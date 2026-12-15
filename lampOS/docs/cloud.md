@@ -631,12 +631,15 @@ this scoped Eyes erasure as forgetting everywhere.
   socket of its own: it only connects to the eyes' socket
   (`/run/lampos-eyes/who.sock`, or `LAMP_EYES_WHO_SOCKET`) and memory's
   (`/run/lampos-memory/memory.sock`, 0600 to memory's user, or
-  `LAMP_MEMORY_FORGET_SOCKET`'s narrow one). So it runs as root; `lampos`
-  only where memory's narrow socket is open and named. Any other user is
-  refused before a socket is touched. Memory's socket is checked first
+  `LAMP_MEMORY_FORGET_SOCKET`'s narrow one). So it runs as root, in a login
+  session (`sudo` over ssh), the one caller the eyes take a request from by
+  hand (their who socket's caller check, eyes.md "Who is there"): any other
+  user, `lampos` included, is
+  refused before a socket is touched (`refused: run as root`). Memory's socket is checked first
   (`access(2)`, write, as the real user): one this user can't open, or
-  that isn't there, is refused before the eyes are asked anything, naming
-  the socket and saying to run as root or name the narrow one, so the face
+  that isn't there (as root, only that), is refused before the eyes are
+  asked anything, naming the socket and asking whether lamp-memory is
+  running, so the face
   never goes while memory keeps the person (Reviewer-lead's P3 on #6580).
   Stricter than the app's: a name the
   eyes don't list (`{"list":true,"waiting":true}`, any case) is refused
@@ -646,9 +649,13 @@ this scoped Eyes erasure as forgetting everywhere.
   is 0 only when the face and memory both went, 1 otherwise (memory `kept`
   included), 2 for a wrong call. The units are left
   as they are.
-- **The waiting names are by convention:** only lamp-cloud sends
-  `{"list":true,"waiting":true}`, but the eyes don't check who asks. It's
-  the same trust their socket already has (anything running as `lampos`).
+- **The eyes check who asks:** they take `{"list":true,"waiting":true}`,
+  `{"forget":NAME}` and `{"remember":NAME,"photo":FILE}` from lamp-cloud as
+  the kernel names it (`lamp-cloud.service` run as `lampos`). Of the other
+  parts running as `lampos`, only the developer kit's bridge may ask
+  anything there, its four requests (`forget` among them) while Connect SDK
+  is on; any other is answered `{"error":"authority"}` (eyes.md, "Who is
+  there", who may ask).
 - **2 s** for the eyes' answer, as `faces.add_photo`'s, for the same reason.
 
 Tests (`faces.rs`): the switch needs the eyes' socket's absolute path; the
@@ -659,7 +666,7 @@ when both were done; both asked over the sockets, and nobody answering
 said. `tests/it/app_contract.rs` pins what the page reads of both (`memory`,
 and `reason` with `kept`), in V1's envelope, and both refused without the
 switch. `online.rs`: only the lamp's own account channel commands it
-(`commanded`). `face_remove.rs`: root and `lampos` only, the product's
+(`commanded`). `face_remove.rs`: root only, the product's
 sockets unless given absolute, an unknown name refused with nothing asked to
 forget, a known one in any case removed from the eyes (in their spelling) and
 memory with each id said, a waiting face removed, memory's refusal a failure,

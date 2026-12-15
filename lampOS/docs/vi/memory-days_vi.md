@@ -3327,12 +3327,15 @@ lệnh không có schedule, còn nút «Remove» của app trong bản product h
 không qua broker và không mở socket nào mới: nó chỉ kết nối tới socket của
 mắt (`/run/lampos-eyes/who.sock`, hoặc `LAMP_EYES_WHO_SOCKET`) và của bộ nhớ
 (`/run/lampos-memory/memory.sock`, 0600 cho user của bộ nhớ, hoặc socket hẹp
-trong `LAMP_MEMORY_FORGET_SOCKET`). Vì vậy lệnh chạy bằng root; `lampos` chỉ
-chạy được khi socket hẹp của bộ nhớ đang mở và được chỉ ra. User khác bị từ
-chối trước khi chạm tới socket nào. Socket của bộ nhớ được kiểm tra trước
+trong `LAMP_MEMORY_FORGET_SOCKET`). Vì vậy lệnh chạy bằng root: khi chạy tay,
+mắt chỉ nhận yêu cầu từ root trong một phiên đăng nhập, `sudo` qua ssh (phần
+kiểm tra người gọi trên socket who của mắt,
+eyes.md «Who is there»). Mọi user khác, kể cả `lampos`, bị từ chối trước khi
+chạm tới socket nào (`refused: run as root`). Socket của bộ nhớ được kiểm tra trước
 tiên (`access(2)`, quyền ghi, theo user thật): nếu user này không mở được nó,
-hoặc nó không có ở đó, lệnh từ chối trước khi hỏi mắt bất cứ điều gì, nêu tên
-socket và bảo chạy bằng root hoặc chỉ ra socket hẹp; nhờ vậy khuôn mặt không
+hoặc nó không có ở đó (với root, chỉ trường hợp này), lệnh từ chối trước khi
+hỏi mắt bất cứ điều gì, nêu tên socket và hỏi lamp-memory có đang chạy không;
+nhờ vậy khuôn mặt không
 bao giờ bị xóa trong khi bộ nhớ vẫn giữ người đó (P3 của Reviewer-lead trên
 #6580).
 
