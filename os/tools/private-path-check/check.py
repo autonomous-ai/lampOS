@@ -202,19 +202,24 @@ def brain_problems(rows, read):
                 why.append(f"{name}: {string!r} no longer in {file}: update the row")
         if row["state"] == "bus":
             quoted = f'"{row["transport"]}"'
-            if not any(quoted in s and code_line(read(f), s) for f, s in row["anchors"]):
+            if not any(quoted in s and code_line(read(f), s, quoted) for f, s in row["anchors"]):
                 why.append(f"{name}: state bus, but no anchor has {quoted} on a code line")
-            if not any("publisher_declared" in s for _, s in row["anchors"]):
+            if not any("publisher_declared" in s and code_line(read(f), s) for f, s in row["anchors"]):
                 why.append(f"{name}: state bus, but no anchor is the publisher (publisher_declared)")
         if row["state"] == "out" and not RULED.search(row["path"] + " " + row["transport"]):
             why.append(f"{name}: state out needs 'ruled c<comment id>' in its path or transport")
     return why
 
 
-def code_line(text, string):
-    """True when some line of text holding string is not a comment."""
-    return any(string in line and not line.lstrip().startswith(("//", "#", "*"))
-               for line in (text or "").splitlines())
+def code_line(text, string, needle=None):
+    """True when string is on a code line of text: not a comment line, not after a trailing //, not in the
+    #[cfg(test)] part. ponytail: a topic inside a block comment's later lines is not seen."""
+    text = (text or "").split("#[cfg(test)]")[0]
+    for line in text.splitlines():
+        at = line.find(needle or string)
+        if string in line and at >= 0 and not line.lstrip().startswith(("//", "/*", "#", "*")) and ("//" not in line or at < line.find("//")):
+            return True
+    return False
 
 
 def brain_number(rows):

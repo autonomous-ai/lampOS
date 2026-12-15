@@ -163,6 +163,19 @@ class Brain(unittest.TestCase):
         why = C.brain_problems(rows, files.get)
         self.assertTrue(any("on a code line" in line for line in why))
 
+    def test_a_partial_trailing_comment_or_test_topic_does_not_count(self):
+        pub = "publisher_declared"
+        for source in ('goes on "tasks/turn"', 'x(); // "turn"', '#[cfg(test)]\n"turn"', '/* "turn"'):
+            rows = C.brain_rows(f"e\tp\tout\tturn\tbus\ta.rs:{source.splitlines()[-1]} && a.rs:{pub}\n")
+            files = {"a.rs": source + "\n" + pub}
+            why = C.brain_problems(rows, files.get)
+            self.assertTrue(any("on a code line" in line for line in why), source)
+
+    def test_a_comment_publisher_does_not_count(self):
+        rows = C.brain_rows("e\tp\tout\ttasks/status\tbus\ta.rs:\"tasks/status\" && a.rs:publisher_declared\n")
+        why = C.brain_problems(rows, {"a.rs": '"tasks/status"\n// publisher_declared'}.get)
+        self.assertTrue(any("publisher" in line for line in why))
+
     def test_a_bus_row_needs_a_publisher_anchor(self):
         rows = C.brain_rows("e\tp\tout\ttasks/status\tbus\ta.rs:TOPIC\n")
         why = C.brain_problems(rows, lambda f: self.FILES.get(f))
