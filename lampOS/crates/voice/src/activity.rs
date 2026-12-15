@@ -1,8 +1,8 @@
 //! Local neural speech activity with finite pre-roll and explicit endpointing.
 //! This detector does not identify a speaker or an addressee. Its thresholds
 //! are initial experiment settings, not socially qualified release defaults.
-use crate::unfinished_words::{Trailing, WAIT_BLOCKS as UNFINISHED_WAIT_BLOCKS, Waited};
 use lamp_audio::{CAPTURE_RATE, CAPTURE_SAMPLES, CaptureBlock, duplex, evidence::EchoEvidence};
+use lamp_msgs::audio_continuity::Stamp;
 use lamp_turn_end_wire::{
     Availability, Classifier, Outcome, Submit, Token, Verdict, WINDOW_SAMPLES,
 };
@@ -23,38 +23,9 @@ pub const MAX_END_SILENCE_BLOCKS: u16 = 200;
 pub(crate) const SILENCE_PROBABILITY: f32 = 0.35;
 /// Conservative onset for playback overlap and echo recovery.
 pub(crate) const START_PROBABILITY: f32 = 0.80;
-/// An utterance with no more speech than this when the lamp's name is
-/// heard in it is only the call ("Hey Lamp," / "Lamp,"): `--call-wait-ms`
-/// holds its end for the rest (#782). "Hey Lamp," played at the office's
-/// rate is about 0.7 s.
-pub const CALL_SPEECH_BLOCKS: u16 = 120;
 /// A name heard this long before the utterance began is its own: the
 /// detector takes a moment to be sure someone is speaking.
 pub const CALL_BEFORE_US: u64 = 500_000;
-/// The longest a call may wait for the rest: 3 s.
-pub const MAX_CALL_WAIT_BLOCKS: u16 = 300;
-/// Quiet at least this long before speech, while a call waits, makes that
-/// speech the rest of what was said, which ends as any other utterance
-/// does. Shorter quiet is a gap between the call's own words: its first
-/// sign (`name/rising`) comes while the name is still being said, and the
-/// call goes on for a moment after it (#891).
-pub const CALL_PAUSE_BLOCKS: u16 = 20;
-
-/// Where the coordinator reads whether a person who speaks over the lamp
-/// keeps their first words (#828). `kept` only.
-///
-/// Why: the duplex rule stops the lamp only once a run of blocks is plainly
-/// someone over it, and what was said before that, under the lamp's voice,
-/// was dropped with the 300 ms before the onset. On lamp-4ace on 16 October
-/// "Lamp, stop. What is two plus two?" was sent as its tail and heard as
-/// "vestido"; in the first builder's two recordings of 01:51 five requests
-/// said over a story began 1.2 to 2.5 s into what was said.
-pub const FIRST_WORDS_ENVIRONMENT: &str = "LAMP_FIRST_WORDS";
-
-/// Whether the voice's environment says `kept`.
-pub fn first_words_kept() -> bool {
-    std::env::var(FIRST_WORDS_ENVIRONMENT).ok().as_deref() == Some("kept")
-}
 
 /// With first words kept, how far back a yield's request may begin: 1.6 s,
 /// the duplex hold's longest retained age.
@@ -178,9 +149,14 @@ pub enum Activity {
     Fault(&'static str),
 }
 
-/// The longest a frame may come after the one before it, by capture time, and
-/// still be the next one heard.
-const CONTINUITY_US: u64 = 50_000;
+impl ObservedAudio {
+    pub(crate) fn stamp(&self) -> Stamp {
+        Stamp {
+            sequence: self.sequence,
+            at_us: self.captured_at_us,
+        }
+    }
+}
 
 /// The most pauses kept for the shadow between takes ([`TurnDetector::take_pause_shadows`]).
 pub const PAUSE_SHADOWS: usize = 64;
@@ -207,12 +183,7 @@ pub struct TurnDetector {
     /// mask, or `None` for a block the duplex rule could not hear, which a
     /// request may not reach back past. Empty otherwise.
     scores: VecDeque<Option<f32>>,
-    first_words: bool,
-    /// The next start is a yield's, and may reach back.
-    reach_back: bool,
-    /// The next start comes as the lamp's sound ends, and may reach back
-    /// to the onset the lamp's sound hid.
-    reach_onset: bool,
+    duplex_history: bool,
     /// With first words kept, whether each prefix
     /// block was heard with the lamp silent; a soft start never reaches back
     /// past one that was not. Empty otherwise.
@@ -232,7 +203,7 @@ pub struct TurnDetector {
     end_silence_blocks: u16,
     active_blocks: u32,
     active: bool,
-    last: Option<(u64, u64)>,
+    last: Option<Stamp>,
     confirmation: Option<Confirmation>,
     /// `LAMP_ENDPOINT_PAUSE_SHADOW=on` (#9658): the pauses kept, at most
     /// [`PAUSE_SHADOWS`]; `None` with the switch off.
@@ -243,36 +214,10 @@ pub struct TurnDetector {
     /// After a capture gap cut someone's utterance (#784): what they still
     /// say of it is dropped until they pause, so it is not a new question.
     await_pause: bool,
-    /// How long an utterance that is only the lamp's name waits for the
-    /// rest (`--call-wait-ms`, #782); None, the default, waits as any other.
-    call_wait_blocks: Option<u16>,
     /// When the utterance in hand began, how much of it was speech, and
     /// whether its end waits for the rest of a call, or already did.
     began_us: u64,
     speech_blocks: u16,
-    waiting: bool,
-    waited: bool,
-    /// The words so far end unfinished, as the second route last told
-    /// ([`crate::unfinished_words`]).
-    unfinished: Option<Trailing>,
-    /// An end that was due while they did, held for [`UNFINISHED_WAIT_BLOCKS`]
-    /// more of quiet.
-    held_end: Option<HeldEnd>,
-    /// Quiet the line in hand was already held for, in blocks: its holds
-    /// add up to [`UNFINISHED_WAIT_BLOCKS`] at most (El on #3045).
-    held_blocks: u16,
-    /// The last held end, for the journal, until taken.
-    held_told: Option<Waited>,
-}
-
-/// An end held for unfinished words: the pause when it was due, how much
-/// more it may wait, the trailing word's class, and the decision then.
-#[derive(Debug)]
-struct HeldEnd {
-    from: u16,
-    most: u16,
-    class: Trailing,
-    decision: EndpointDecision,
 }
 
 impl Default for TurnDetector {
@@ -280,9 +225,7 @@ impl Default for TurnDetector {
         Self {
             prefix: VecDeque::with_capacity(PRE_ROLL_BLOCKS),
             scores: VecDeque::new(),
-            first_words: false,
-            reach_back: false,
-            reach_onset: false,
+            duplex_history: false,
             lamp_silent: VecDeque::new(),
             began_ordinarily: true,
             next_lamp_silent: false,
@@ -300,15 +243,8 @@ impl Default for TurnDetector {
             abandoned: false,
             ignore_through_us: None,
             await_pause: false,
-            call_wait_blocks: None,
             began_us: 0,
             speech_blocks: 0,
-            waiting: false,
-            waited: false,
-            unfinished: None,
-            held_end: None,
-            held_blocks: 0,
-            held_told: None,
         }
     }
 }
@@ -363,35 +299,11 @@ impl TurnDetector {
         Ok(self)
     }
 
-    /// Keep [`REACH_BACK_BLOCKS`] of pre-roll, with each block's own score,
-    /// so that a yield's request can begin at the person's first words
-    /// (`LAMP_FIRST_WORDS=kept`, #828). Without it, as before, 300 ms.
-    pub fn keep_first_words(&mut self, on: bool) {
-        self.first_words = on;
+    /// Enable the duplex capture history for the session.
+    pub fn duplex_history(&mut self, on: bool) {
+        self.duplex_history = on;
     }
 
-    /// The next utterance to start is a yield's, said over the lamp: with
-    /// first words kept, it begins at the earliest speech-like block of the
-    /// pre-roll. Only for the next block pushed.
-    pub fn reach_back(&mut self) {
-        self.reach_back = self.first_words;
-    }
-
-    /// The next utterance to start comes as the lamp's sound ends
-    /// (#1722). With first words kept, it begins
-    /// [`REACH_LEAD_BLOCKS`] before the earliest onset of the pre-roll, a run
-    /// of [`START_BLOCKS`] blocks each scored [`START_PROBABILITY`] or more by
-    /// its own score: where it would have started had the lamp not been
-    /// sounding. Never past a block that was not heard. Only for the next
-    /// block pushed.
-    pub fn reach_back_to_onset(&mut self) {
-        self.reach_onset = self.first_words;
-    }
-
-    /// Whether the last utterance started was an ordinary start: neither a
-    /// yield's reach back ([`Self::reach_back`]) nor one as the lamp's sound
-    /// ends ([`Self::reach_back_to_onset`]). Only such a start keeps a soft
-    /// start's lead (#4226).
     pub fn began_ordinarily(&self) -> bool {
         self.began_ordinarily
     }
@@ -402,121 +314,7 @@ impl TurnDetector {
         self.next_lamp_silent = silent;
     }
 
-    /// Configured silence window; with confirmation it is the fallback.
-    /// An utterance that is only the lamp's name waits this many blocks of
-    /// quiet for the rest (#782): longer than the end-of-speech wait, and
-    /// [`MAX_CALL_WAIT_BLOCKS`] at most.
-    pub fn with_call_wait(mut self, blocks: u16) -> Result<Self, &'static str> {
-        if blocks <= self.end_silence_blocks || blocks > MAX_CALL_WAIT_BLOCKS {
-            return Err(
-                "a call's wait must be longer than the end-of-speech wait, and 3 s at most",
-            );
-        }
-        self.call_wait_blocks = Some(blocks);
-        Ok(self)
-    }
-
-    pub fn call_wait_blocks(&self) -> Option<u16> {
-        self.call_wait_blocks
-    }
-
-    /// The lamp's name was heard, beginning at `began_us` by the capture
-    /// clock. If the utterance in hand is only that call so far, its end
-    /// now waits for the rest, once, for the call wait: until more speech
-    /// comes, which is then ended as any other, or the wait runs out.
-    /// Whether it waits.
-    pub fn name_heard(&mut self, began_us: u64) -> bool {
-        let applies = self.call_wait_blocks.is_some()
-            && self.active
-            && !self.abandoned
-            && !self.waited
-            && began_us.saturating_add(CALL_BEFORE_US) >= self.began_us
-            && self.speech_blocks <= CALL_SPEECH_BLOCKS;
-        if applies {
-            self.waiting = true;
-            self.waited = true;
-        }
-        applies
-    }
-
-    /// The words so far of the utterance in hand end on an unfinished word
-    /// of `class`, or on none ([`crate::unfinished_words`]): while they do, an end that comes due is
-    /// held for [`UNFINISHED_WAIT_BLOCKS`] more of quiet. Nothing with no
-    /// utterance in hand.
-    pub fn words_end(&mut self, class: Option<Trailing>) {
-        if self.active {
-            self.unfinished = class;
-        }
-    }
-
-    /// The last end held for unfinished words, once, for the journal.
-    pub fn take_unfinished_wait(&mut self) -> Option<Waited> {
-        self.held_told.take()
-    }
-
-    /// `decision`, held while the words so far end unfinished: at most
-    /// [`UNFINISHED_WAIT_BLOCKS`] of quiet past when it was due, and let go
-    /// at once when speech comes (the line goes on) or the words are told
-    /// finished after all. The bound is the line's: holds on one line add
-    /// up to no more, and none takes the pause past the silence window plus
-    /// it. An end the model held as incomplete has waited already (El on
-    /// #3045: Smart Turn's 1.5 s plus 1.3 s). `quiet_before` is the pause
-    /// before this block.
-    fn hold_unfinished(
-        &mut self,
-        decision: Option<EndpointDecision>,
-        speech: bool,
-        quiet_before: u16,
-    ) -> Option<EndpointDecision> {
-        if let Some(held) = self.held_end.take() {
-            let pause = if speech {
-                quiet_before
-            } else {
-                self.silence_count
-            };
-            let waited = pause.saturating_sub(held.from);
-            if !speech && waited < held.most && self.unfinished.is_some() {
-                self.held_end = Some(held);
-                return None;
-            }
-            self.held_blocks = self.held_blocks.saturating_add(waited);
-            self.held_told = Some(Waited {
-                class: held.class,
-                waited_ms: u64::from(waited) * 10,
-                went_on: speech,
-            });
-            if speech {
-                return decision;
-            }
-            let mut ended = held.decision;
-            ended.unfinished_wait_ms = Some(u64::from(waited) * 10);
-            return Some(ended);
-        }
-        // What the line has left of its hold, and no quiet past the window
-        // plus the hold in all.
-        let most = UNFINISHED_WAIT_BLOCKS.saturating_sub(self.held_blocks).min(
-            self.end_silence_blocks
-                .saturating_add(UNFINISHED_WAIT_BLOCKS)
-                .saturating_sub(self.silence_count),
-        );
-        match (decision, self.unfinished) {
-            // A call's wait that ran out, or the model's incomplete wait,
-            // has waited already.
-            (Some(due), Some(class))
-                if due.call_wait_ms.is_none() && due.basis != "model_incomplete" && most > 0 =>
-            {
-                self.held_end = Some(HeldEnd {
-                    from: self.silence_count,
-                    most,
-                    class,
-                    decision: due,
-                });
-                None
-            }
-            (decision, _) => decision,
-        }
-    }
-
+    /// Configured silence window, used as fallback with confirmation.
     pub fn endpoint_silence_ms(&self) -> u64 {
         u64::from(self.end_silence_blocks) * 10
     }
@@ -563,8 +361,6 @@ impl TurnDetector {
         probability: f32,
         own: Option<f32>,
     ) -> Activity {
-        let reach_back = std::mem::take(&mut self.reach_back);
-        let reach_onset = std::mem::take(&mut self.reach_onset);
         let lamp_silent = std::mem::take(&mut self.next_lamp_silent);
         if let Err(reason) = self.validate(&frame, probability) {
             return Activity::Fault(reason);
@@ -592,7 +388,6 @@ impl TurnDetector {
         if self.active {
             self.active_blocks += 1;
             let speech = probability >= SILENCE_PROBABILITY;
-            let quiet_before = self.silence_count;
             self.silence_count = if speech { 0 } else { self.silence_count + 1 };
             if speech {
                 self.speech_blocks = self.speech_blocks.saturating_add(1);
@@ -613,38 +408,12 @@ impl TurnDetector {
                 None => (self.silence_count >= self.end_silence_blocks)
                     .then(|| EndpointDecision::silence(self.silence_count)),
             };
-            // Only the lamp's name so far: nothing ends it until the rest
-            // comes or the call's wait runs out (#782).
-            if self.waiting
-                && let Some(wait) = self.call_wait_blocks
-            {
-                if speech {
-                    // The rest, after the call's pause, or more said than
-                    // a call: ended as any other utterance. The call's own
-                    // words, still being said, keep the wait.
-                    if quiet_before >= CALL_PAUSE_BLOCKS || self.speech_blocks > CALL_SPEECH_BLOCKS
-                    {
-                        self.waiting = false;
-                    }
-                } else if self.silence_count < wait {
-                    decision = None;
-                } else {
-                    let mut ran_out =
-                        decision.unwrap_or_else(|| EndpointDecision::silence(self.silence_count));
-                    ran_out.call_wait_ms = Some(u64::from(wait) * 10);
-                    decision = Some(ran_out);
-                }
-            }
-            // Words so far that can't end a request: the end waits a little
-            // longer (`crate::unfinished_words`).
-            decision = self.hold_unfinished(decision, speech, quiet_before);
             // Bound audio and provider work per segment. A continuous speaker
             // can start the next segment immediately, with normal pre-roll.
             // Stopped speech, however, stays discarded through its real pause.
             if decision.is_none() && self.active_blocks >= MAX_UTTERANCE_BLOCKS {
                 self.await_pause = self.abandoned;
                 self.cancel_confirmation();
-                self.held_end = None;
                 decision = Some(EndpointDecision {
                     basis: "segment_limit",
                     ..EndpointDecision::silence(self.silence_count)
@@ -652,8 +421,6 @@ impl TurnDetector {
             }
             if let Some(decision) = decision {
                 self.active = false;
-                self.waiting = false;
-                self.unfinished = None;
                 self.opening_speech = 0;
                 self.start_count = 0;
                 self.silence_count = 0;
@@ -663,7 +430,7 @@ impl TurnDetector {
             }
             return Activity::Continue(frame);
         }
-        let kept = if self.first_words {
+        let kept = if self.duplex_history {
             REACH_BACK_BLOCKS
         } else {
             PRE_ROLL_BLOCKS
@@ -674,7 +441,7 @@ impl TurnDetector {
             self.lamp_silent.pop_front();
         }
         self.prefix.push_back(frame);
-        if self.first_words {
+        if self.duplex_history {
             self.scores.push_back(own);
             self.lamp_silent.push_back(lamp_silent);
         }
@@ -704,8 +471,16 @@ impl TurnDetector {
                 self.prefix[end].sequence,
                 self.prefix[end + 1 - span].sequence,
             ));
-            let begin = self.begin(reach_back, reach_onset);
-            self.began_ordinarily = !(reach_back || reach_onset);
+            let begin = if self.duplex_history {
+                crate::sentence::start(
+                    &self.scores,
+                    &self.lamp_silent,
+                    usize::from(self.end_silence_blocks),
+                )
+            } else {
+                0
+            };
+            self.began_ordinarily = self.lamp_silent.iter().skip(begin).all(|silent| *silent);
             self.prefix.drain(..begin);
             self.scores.clear();
             self.lamp_silent.clear();
@@ -715,11 +490,6 @@ impl TurnDetector {
             self.began_us = self.prefix.front().map_or(0, |first| first.captured_at_us);
             self.speech_blocks = self.start_count.max(opening);
             self.opening_speech = 0;
-            self.waiting = false;
-            self.unfinished = None;
-            self.held_end = None;
-            self.held_blocks = 0;
-            self.waited = false;
             if let Some(confirmation) = self.confirmation.as_mut() {
                 confirmation.begin(&self.prefix, self.speech_blocks);
             }
@@ -734,110 +504,15 @@ impl TurnDetector {
             return Err("invalid speech probability");
         }
         if frame.sequence == 0
-            || self.last.is_some_and(|(sequence, at)| {
-                sequence.checked_add(1) != Some(frame.sequence)
-                    || frame.captured_at_us < at
-                    || frame.captured_at_us.saturating_sub(at) > CONTINUITY_US
-            })
+            || self
+                .last
+                .is_some_and(|previous| !frame.stamp().follows(previous))
         {
             self.reset();
             return Err("capture discontinuity");
         }
-        self.last = Some((frame.sequence, frame.captured_at_us));
+        self.last = Some(frame.stamp());
         Ok(())
-    }
-
-    /// Where an utterance starting now begins in the pre-roll: the last
-    /// [`PRE_ROLL_BLOCKS`], or for a yield with first words kept,
-    /// [`REACH_LEAD_BLOCKS`] before the earliest block scored
-    /// [`SILENCE_PROBABILITY`] or more, never past a block that was not heard.
-    /// As the lamp's sound ends (`reach_onset`), [`REACH_LEAD_BLOCKS`] before
-    /// the earliest onset the same way, so the lamp's own last words, which
-    /// the canceller leaves scored under [`START_PROBABILITY`], aren't taken;
-    /// and only in the line's own stretch, since a pause.
-    fn begin(&self, reach_back: bool, reach_onset: bool) -> usize {
-        let usual = self.prefix.len().saturating_sub(PRE_ROLL_BLOCKS);
-        if !(reach_back || reach_onset) {
-            return self.soft_begin(usual);
-        }
-        if self.scores.len() != self.prefix.len() {
-            return usual;
-        }
-        // Never past a block heard without evidence, wherever it is: every
-        // block of a candidate is checked against what was heard.
-        let floor = self
-            .scores
-            .iter()
-            .rposition(Option::is_none)
-            .map_or(0, |at| at + 1);
-        if reach_onset && !reach_back {
-            // The line's own stretch: back from the usual start to a pause
-            // as long as the one that ends a line. The canceller leaves the
-            // lamp's own last words scored as an onset now and then (#828's
-            // replay), and words before such a pause aren't this line's
-            // (the reviewer's P3 on #2096).
-            let pause = usize::from(self.end_silence_blocks);
-            let mut quiet = 0;
-            let mut stretch = floor;
-            for at in (floor..usual).rev() {
-                if self.scores[at].is_some_and(|score| score >= SILENCE_PROBABILITY) {
-                    quiet = 0;
-                } else {
-                    quiet += 1;
-                    if quiet >= pause {
-                        stretch = at + quiet;
-                        break;
-                    }
-                }
-            }
-            let onset = usize::from(START_BLOCKS);
-            let mut run = 0;
-            for (at, score) in self.scores.iter().enumerate().take(usual).skip(stretch) {
-                if score.is_some_and(|score| score >= START_PROBABILITY) {
-                    run += 1;
-                    if run == onset {
-                        return (at + 1 - onset)
-                            .saturating_sub(REACH_LEAD_BLOCKS)
-                            .max(floor)
-                            .min(usual);
-                    }
-                } else {
-                    run = 0;
-                }
-            }
-            return usual;
-        }
-        self.scores
-            .iter()
-            .enumerate()
-            .take(usual)
-            .skip(floor)
-            .find(|(_, score)| score.is_some_and(|score| score >= SILENCE_PROBABILITY))
-            .map_or(usual, |(earliest, _)| {
-                earliest
-                    .saturating_sub(REACH_LEAD_BLOCKS)
-                    .max(floor)
-                    .min(usual)
-            })
-    }
-
-    /// An ordinary start with soft starts kept: [`SOFT_START_LEAD_BLOCKS`]
-    /// before the usual start, never past a block heard while the lamp was
-    /// sounding, and never later than the usual start: a block so heard at
-    /// or after it (the onset's own, under a reply not yet over) leaves the
-    /// start as it was, never with less (the reviewer's P2 on #3392: `Start`
-    /// with no audio). Without first words kept, the usual start.
-    fn soft_begin(&self, usual: usize) -> usize {
-        if !self.first_words || self.lamp_silent.len() != self.prefix.len() {
-            return usual;
-        }
-        let floor = self
-            .lamp_silent
-            .iter()
-            .rposition(|silent| !silent)
-            .map_or(0, |at| at + 1)
-            .min(usual);
-        usual.saturating_sub(SOFT_START_LEAD_BLOCKS).max(floor)
     }
 
     /// Discard prospective PCM without erasing capture continuity checks.
@@ -862,9 +537,6 @@ impl TurnDetector {
         self.active_blocks = 0;
         self.active = false;
         self.abandoned = false;
-        self.waiting = false;
-        self.unfinished = None;
-        self.held_end = None;
         self.cancel_confirmation();
     }
 
@@ -882,9 +554,6 @@ impl TurnDetector {
         self.abandoned = false;
         self.ignore_through_us = None;
         self.await_pause = false;
-        self.waiting = false;
-        self.unfinished = None;
-        self.held_end = None;
         self.cancel_confirmation();
     }
 
@@ -928,13 +597,6 @@ impl TurnDetector {
         self.cancel_confirmation();
         self.abandoned = self.active;
         self.ignore_through_us = Some(at_us);
-        // A call's wait ends with it, and a sign of the name heard later
-        // cannot arm one for the same utterance (#891): only a new
-        // utterance can wait again.
-        self.waiting = false;
-        self.unfinished = None;
-        self.held_end = None;
-        self.waited = true;
     }
 }
 
@@ -978,7 +640,7 @@ pub struct ConfirmPolicy {
     /// room the question was then held for want of its name. 0: no floor.
     pub least_speech_blocks: u16,
     /// A line under `least_speech_blocks` but with at least this many
-    /// speech blocks is sent to the model as well (`coordinator::endpoint::SHORT_VERDICT_BLOCKS`,
+    /// speech blocks is sent to the model as well (`sentence::SHORT_VERDICT_BLOCKS`,
     /// #2135). Its verdict ends it no sooner: a complete one waits for
     /// `fallback_blocks` as above, an uncertain one ends there too, and only
     /// a clearly incomplete one holds it to `incomplete_blocks`. On lamp-4ace
@@ -997,7 +659,7 @@ pub struct ConfirmPolicy {
     /// The utterance's start counts toward `least_speech_blocks`: the
     /// confirmation's count begins at the speech blocks the detector already
     /// heard to start the line (its [`START_BLOCKS`] speech blocks), not at 0
-    /// (`coordinator::endpoint::LEAST_SPEECH_MS`, the first builder on #2602, 22 Oct
+    /// (`sentence::LEAST_SPEECH_MS`, the first builder on #2602, 22 Oct
     /// 04:28). Without it the six start blocks never count, so a line needs
     /// 0.86 s of speech, not the floor's 0.8 s, to be asked. Absent from the
     /// policy's record when off, so that record is as before.
@@ -1005,7 +667,7 @@ pub struct ConfirmPolicy {
     pub count_start: bool,
     /// An uncertain verdict ends the line at this pause, when it is longer
     /// than the silence window (`fallback_blocks`), in place of the window
-    /// (`coordinator::endpoint::UNSURE_MS`, the first builder's night A/B on
+    /// (`sentence::UNSURE_MS`, the first builder's night A/B on
     /// lamp-4ace, 22 Oct: of 110 Ends, 36 were uncertain verdicts ended at
     /// the 600 ms window, 17 of them at p 0.2 or under, while people's lines
     /// split at natural pauses of 0.6 to 1.4 s). 0: at the window, as before.
@@ -1092,7 +754,7 @@ impl ConfirmPolicy {
     }
 
     /// The commit's floor at `ms` of speech, the line's start counted toward
-    /// it (`coordinator::endpoint::LEAST_SPEECH_MS`, the first builder on #2602, 22 Oct
+    /// it (`sentence::LEAST_SPEECH_MS`, the first builder on #2602, 22 Oct
     /// 04:28), and the short lines' floor kept under it. The switch takes
     /// only 200 ms up to the profile's own floor; this is what it then sets.
     pub fn with_floor_ms(self, ms: u16) -> Self {
@@ -1147,10 +809,6 @@ pub struct EndpointDecision {
     pub fallback: Option<&'static str>,
     /// The verdict this decision used.
     pub verdict: Option<VerdictTrace>,
-    /// The call's wait that ran out first, when the utterance was only the
-    /// lamp's name (`--call-wait-ms`, #782). Absent otherwise.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub call_wait_ms: Option<u64>,
     /// How many times the line was sent to the model under the commit's
     /// floor (`ConfirmPolicy::short_verdict_blocks`): the inferences the
     /// switch adds, one a pause, so a line that pauses twice before the
@@ -1172,10 +830,6 @@ pub struct EndpointDecision {
     /// otherwise.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rechecked_from: Option<f32>,
-    /// The quiet waited past the end that was due, while the words so far
-    /// ended unfinished ([`crate::unfinished_words`]). Absent otherwise.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub unfinished_wait_ms: Option<u64>,
 }
 
 fn is_zero(count: &u16) -> bool {
@@ -1190,11 +844,9 @@ impl EndpointDecision {
             probability: None,
             fallback: None,
             verdict: None,
-            call_wait_ms: None,
             short_asks: 0,
             speech_ms: None,
             rechecked_from: None,
-            unfinished_wait_ms: None,
         }
     }
 
@@ -1202,7 +854,7 @@ impl EndpointDecision {
     /// plus any hold for unfinished words after it (the Reviewer-lead on
     /// #3045: a held end keeps its `silence_ms` from when it was due).
     pub fn quiet_ms(&self) -> u64 {
-        self.silence_ms + self.unfinished_wait_ms.unwrap_or(0)
+        self.silence_ms
     }
 }
 
@@ -1501,38 +1153,15 @@ impl Confirmation {
             probability: heard.map(|heard| heard.probability),
             fallback,
             verdict: heard.map(|heard| heard.trace),
-            call_wait_ms: None,
             short_asks,
             speech_ms,
             rechecked_from,
-            unfinished_wait_ms: None,
         };
         match self.pause {
-            Pause::Heard(heard)
-                if heard.probability >= policy.complete_probability
-                    && pause
-                        >= if self.speech_blocks >= policy.least_speech_blocks {
-                            policy.commit_blocks
-                        } else {
-                            policy.fallback_blocks
-                        } =>
-            {
-                Some(decide("model_complete", Some(heard), None))
-            }
-            Pause::Heard(heard)
-                if heard.probability < policy.incomplete_probability
-                    && pause >= policy.incomplete_blocks =>
-            {
-                Some(decide("model_incomplete", Some(heard), None))
-            }
-            // Uncertain: the silence window, or the longer wait asked for an
-            // uncertain verdict (`ConfirmPolicy::uncertain_blocks`).
-            Pause::Heard(heard)
-                if heard.probability >= policy.incomplete_probability
-                    && heard.probability < policy.complete_probability
-                    && pause >= policy.uncertain_wait_blocks() =>
-            {
-                Some(decide("model_uncertain", Some(heard), None))
+            Pause::Heard(heard) => {
+                let (basis, deadline) =
+                    crate::sentence::deadline(&policy, self.speech_blocks, heard.probability);
+                (pause >= deadline).then(|| decide(basis, Some(heard), None))
             }
             Pause::Unavailable(reason) if pause >= policy.fallback_blocks => {
                 Some(decide("silence_fallback", None, Some(reason)))
@@ -1594,6 +1223,36 @@ mod tests {
             .chunks_exact(CAPTURE_SAMPLES)
             .map(|chunk| chunk.try_into().unwrap())
             .collect()
+    }
+
+    #[test]
+    fn duplex_pre_roll_stops_at_the_closed_call_after_a_nine_tenths_pause() {
+        let mut detector = TurnDetector::default().with_end_silence(60).unwrap();
+        detector.duplex_history(true);
+        let mut starts = Vec::new();
+        let mut ends = Vec::new();
+        // A 500 ms call, 900 ms quiet, then a new request.
+        for sequence in 1..=190 {
+            let score = if (51..=140).contains(&sequence) {
+                0.0
+            } else {
+                0.95
+            };
+            detector.lamp_silent(true);
+            let frame = ObservedAudio {
+                sequence,
+                captured_at_us: sequence * 10_000,
+                samples: [0; CAPTURE_SAMPLES],
+            };
+            match detector.push_heard(frame, score, Some(score)) {
+                Activity::Start(prefix) => starts.push(prefix[0].sequence),
+                Activity::End(block) => ends.push(block.sequence),
+                Activity::Fault(reason) => panic!("{reason}"),
+                _ => {}
+            }
+        }
+        assert_eq!(ends, [110]);
+        assert_eq!(starts, [1, 111]);
     }
 
     #[test]
@@ -1742,57 +1401,6 @@ mod tests {
                 "the ending pause is the End's"
             );
         }
-    }
-
-    /// #3126 ([`crate::unfinished_words`]): words so far ending on a
-    /// filler ("…eggs, um") hold the end that came due, and speech in the
-    /// hold ("and some bread") goes on with the same line: one Start, one
-    /// End, after the rest. The journal tells the filler class.
-    #[test]
-    fn a_filler_ended_line_is_held_and_joined_with_what_follows() {
-        let mut detector = TurnDetector::default();
-        let mut sequence = 0;
-        let mut push = |detector: &mut TurnDetector, probability: f32| {
-            sequence += 1;
-            detector.push(
-                ObservedAudio {
-                    sequence,
-                    captured_at_us: sequence * 10_000,
-                    samples: [0; CAPTURE_SAMPLES],
-                },
-                probability,
-            )
-        };
-        // How many Starts and Ends so far.
-        let mut seen = (0, 0);
-        let count = |activity: Activity, seen: &mut (u32, u32)| match activity {
-            Activity::Start(_) => seen.0 += 1,
-            Activity::End(_) => seen.1 += 1,
-            _ => {}
-        };
-        // "I need eggs, um", then 1 s of quiet: the 0.6 s window is past.
-        for _ in 0..50 {
-            count(push(&mut detector, 1.0), &mut seen);
-        }
-        detector.words_end(Some(Trailing::Filler));
-        for _ in 0..100 {
-            count(push(&mut detector, 0.0), &mut seen);
-        }
-        // "and some bread": the same line, the hold told.
-        for _ in 0..50 {
-            count(push(&mut detector, 1.0), &mut seen);
-        }
-        let waited = detector.take_unfinished_wait().expect("the end was held");
-        assert_eq!(
-            waited.told(Some(1)),
-            "lamp-voice: request 1: unfinished words (filler) held its end 400 ms, more speech came: yes"
-        );
-        assert_eq!(seen, (1, 0));
-        detector.words_end(None);
-        for _ in 0..END_SILENCE_BLOCKS {
-            count(push(&mut detector, 0.0), &mut seen);
-        }
-        assert_eq!(seen, (1, 1));
     }
 
     /// A reset during speech preserves its endpoint. The next line starts

@@ -207,7 +207,7 @@ impl Harness {
         let quiet = super::duplex::evidence(200, None);
         let evidence = Some(&quiet);
         let heard = if self.echo {
-            let (heard, yielded) = hear_capture_block(
+            let (heard, _) = hear_capture_block(
                 &mut self.mask,
                 &self.reply,
                 &mut self.heard_reply,
@@ -218,9 +218,6 @@ impl Harness {
                 at_us,
                 &mut self.trace,
             )?;
-            if yielded {
-                self.detector.reach_back();
-            }
             heard
         } else {
             score
@@ -286,7 +283,6 @@ impl Harness {
             accepted,
             1,
             false,
-            false,
             true,
             None,
             Some(cut),
@@ -316,7 +312,6 @@ impl Harness {
             &mut queue,
             accepted,
             1,
-            false,
             false,
             cut_in,
             after_stop.then_some((1, 1)),
@@ -2072,11 +2067,9 @@ fn a_tail_after_a_confident_pause_is_let_in_and_cuts_the_line() {
             probability: Some(0.91),
             fallback: None,
             verdict: None,
-            call_wait_ms: None,
             short_asks: 0,
             speech_ms: None,
             rechecked_from: None,
-            unfinished_wait_ms: None,
         };
         let mut paused = pause_join_note(
             join,

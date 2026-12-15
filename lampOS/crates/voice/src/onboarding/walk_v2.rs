@@ -25,9 +25,11 @@
 //! route's worker says it as is, no chat asked ([`state_words`]). The model
 //! is never told the steps.
 mod bench_guards;
+#[cfg(test)]
+pub(crate) use bench_guards::try_words;
 pub(crate) use bench_guards::{
     after_its_step, blue_try_words, face_announced, make_refused_note, note_make_refused,
-    try_force, try_words, walk_quote_holds,
+    try_force, walk_quote_holds,
 };
 
 use super::{Step, skill::StepWords};

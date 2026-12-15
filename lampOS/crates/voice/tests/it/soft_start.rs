@@ -1,8 +1,4 @@
-//! With `LAMP_FIRST_WORDS=kept`, a line's sound begins a moment before its
-//! first word. An ordinary start keeps 300 ms more than the
-//! usual 300 ms, never past a block heard while the lamp was sounding, and
-//! never later than the usual start. A yield's start and a start without the
-//! extra retention are unchanged.
+//! Duplex pre-roll retains a contiguous stretch of the current sentence.
 use lamp_voice::activity::{
     Activity, ObservedAudio, PRE_ROLL_BLOCKS, SOFT_START_LEAD_BLOCKS, START_BLOCKS, TurnDetector,
 };
@@ -18,11 +14,11 @@ fn frame(sequence: u64) -> ObservedAudio {
 /// 120 blocks of quiet heard with the lamp silent, then `before`, whether each
 /// block was heard with the lamp silent, the last just ahead of the onset; then
 /// the onset, six blocks over the start's bar, heard with the lamp silent as
-/// `onset_silent` says, marked a yield on its last block when `yield_start`.
+/// `onset_silent` says.
 /// The sequence the start's audio begins at, and the onset's first.
-fn start(kept: bool, before: &[bool], onset_silent: bool, yield_start: bool) -> (u64, u64) {
+fn start(kept: bool, before: &[bool], onset_silent: bool) -> (u64, u64) {
     let mut detector = TurnDetector::v1_baseline();
-    detector.keep_first_words(kept);
+    detector.duplex_history(kept);
     let mut sequence = 0;
     for silent in std::iter::repeat_n(true, 120).chain(before.iter().copied()) {
         sequence += 1;
@@ -33,11 +29,8 @@ fn start(kept: bool, before: &[bool], onset_silent: bool, yield_start: bool) -> 
         ));
     }
     let onset = sequence + 1;
-    for n in 1..=START_BLOCKS {
+    for _ in 1..=START_BLOCKS {
         sequence += 1;
-        if yield_start && n == START_BLOCKS {
-            detector.reach_back();
-        }
         detector.lamp_silent(onset_silent);
         if let Activity::Start(audio) = detector.push_heard(frame(sequence), 0.95, Some(0.95)) {
             assert!(!audio.is_empty());
@@ -63,9 +56,9 @@ fn usual(onset: u64) -> u64 {
 /// kept, the line's sound begins 300 ms earlier still.
 #[test]
 fn a_soft_start_keeps_300_ms_more_only_with_first_words() {
-    let (begins, onset) = start(true, &[true; 40], true, false);
+    let (begins, onset) = start(true, &[true; 40], true);
     assert_eq!(begins, usual(onset) - SOFT_START_LEAD_BLOCKS as u64);
-    let (begins, onset) = start(false, &[true; 40], true, false);
+    let (begins, onset) = start(false, &[true; 40], true);
     assert_eq!(begins, usual(onset));
 }
 
@@ -75,7 +68,7 @@ fn a_soft_start_keeps_300_ms_more_only_with_first_words() {
 fn a_soft_start_never_reaches_into_the_lamps_own_sound() {
     let mut before = [true; 40];
     before[40 - 24 - 10] = false;
-    let (begins, onset) = start(true, &before, true, false);
+    let (begins, onset) = start(true, &before, true);
     assert_eq!(begins, usual(onset) - 9);
 }
 
@@ -84,10 +77,10 @@ fn a_soft_start_never_reaches_into_the_lamps_own_sound() {
 /// with its audio, never one with none.
 #[test]
 fn a_start_heard_all_with_the_lamp_sounding_begins_as_usual() {
-    let (begins, onset) = start(true, &[false; 40], false, false);
+    let (begins, onset) = start(true, &[false; 40], false);
     assert_eq!(begins, usual(onset));
     // Silent until the onset, the onset not: still the usual start.
-    let (begins, onset) = start(true, &[true; 40], false, false);
+    let (begins, onset) = start(true, &[true; 40], false);
     assert_eq!(begins, usual(onset));
 }
 
@@ -97,7 +90,7 @@ fn a_start_heard_all_with_the_lamp_sounding_begins_as_usual() {
 #[test]
 fn a_soft_start_keeps_the_same_300_ms_after_any_quiet() {
     for quiet in [24 + SOFT_START_LEAD_BLOCKS, 60, 200] {
-        let (begins, onset) = start(true, &vec![true; quiet], true, false);
+        let (begins, onset) = start(true, &vec![true; quiet], true);
         assert_eq!(
             begins,
             usual(onset) - SOFT_START_LEAD_BLOCKS as u64,
@@ -108,11 +101,6 @@ fn a_soft_start_keeps_the_same_300_ms_after_any_quiet() {
 
 /// A yield's start reaches back by its own scores (here all 0): the usual
 /// start.
-#[test]
-fn a_yields_start_is_not_a_soft_start() {
-    let (begins, onset) = start(true, &[true; 40], true, true);
-    assert_eq!(begins, usual(onset));
-}
 
 #[test]
 fn soft_speech_can_start_across_gaps_only_while_the_lamp_is_silent() {

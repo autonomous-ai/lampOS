@@ -1,31 +1,50 @@
-//! Capture frames that come before the speaker's clock has started again
-//! (#7224, fault 4). A held turn whose capture frames stop is cut before
-//! its lease lapses (#4332), and both audio workers are revoked with it:
-//! capture reopens its microphone under the fresh authority, its sequence
-//! counting from 1 again, while the speaker re-primes on the same authority,
-//! which clears its clock's start until `ClockStarted`. At first start the
-//! microphone waits for that start; a reopen did not, so a reopened
-//! microphone's first frame could go out before it, and the coordinator,
-//! whose check guards the boot barrier, ended the voice with exit 1
-//! ("capture frame preceded certified running reference clock").
-//!
-//! The capture worker sends no frame after a reopen until the current playback
-//! epoch's clock has started ([`ReopenHold`]): it waits up to
-//! [`WAIT_US`], and past that drops and counts frames until the clock
-//! comes. The person loses at most that sound, never the process. A clock
-//! that still has not come [`RECOVER_US`] after the reopen is recovered
-//! once: capture closes the microphone as a gap and reopens it under the
-//! next fresh authority, as after a stall, while the speaker re-primes on
-//! its own for as long as its clock has not started; if that brings no
-//! started clock within another [`RECOVER_US`], capture ends with the
-//! error the coordinator ended the voice with before, so the voice exits
-//! and systemd restarts it. Never silent for good. The
-//! coordinator, as a backstop, ends the voice on a frame that fails that
-//! check only at the boot barrier, before the first certified start;
-//! anywhere else the frame is a gap's dropped frame, said once per reopen
-//! ([`UnstartedFrames`]).
-
+//! Input continuity for a sentence. Capture waits for a certified playback
+//! clock after a reopen. The coordinator cuts the current sentence across a
+//! dropped frame, an expired input lease or a restarted microphone. A stall
+//! cannot extend authority, even while the worker tries to recover.
 use crate::wire::ReferenceTiming;
+use lamp_msgs::audio_continuity::Stamp;
+use lamp_turn_owner::Snapshot;
+use std::io;
+
+/// Evidence cannot describe a future frame or renew a stale microphone lease.
+pub(crate) fn accepts_evidence(frame: Stamp, produced_at_us: u64, now_us: u64) -> bool {
+    produced_at_us >= frame.at_us && frame.live(now_us)
+}
+
+/// A capture that stops for less than this is a gap, not the end of the
+/// voice: its late frames are dropped and it goes on. On lamp-4ace the
+/// kernel re-tuning the SD/MMC hosts held the microphone's USB reads for
+/// about 0.3 s some eleven times a day, and each ended the whole voice
+/// (#784). The lease itself still lapses at `INPUT_LEASE_US`, so nothing is
+/// retained or admitted while the capture is stalled.
+pub(crate) const CAPTURE_GAP_US: u64 = 1_500_000;
+/// How long before a held turn's lease lapses the coordinator cuts that
+/// turn as a capture gap (#4332). While a turn is held every worker's lease
+/// is clipped to the input leases, the last kept frame's read time +
+/// `INPUT_LEASE_US`, and renewing it does not move that until a newer frame
+/// is kept. On lamp-e82d frames stopped being kept during a turn, every
+/// lease lapsed before the turn was cut, and the privacy worker ended on its
+/// lapsed granting lease (fail-closed, as it must) and the voice with it.
+/// Cut this much early, the revocation reaches the workers as authority
+/// withdrawn, never lapsed: 40 ms is two 20 ms publish ticks, so it is
+/// published at least ~35 ms ahead even at the coordinator's slowest 5 ms
+/// pass. It cuts only a turn whose newest kept frame is 60 ms old, six
+/// 10 ms blocks with none kept; nothing is extended, and the microphone
+/// still closes when the last frame's lease ends.
+pub(crate) const HELD_TURN_LEASE_MARGIN_US: u64 = 40_000;
+/// Whether `snapshot` holds a turn whose lease, clipped to the input
+/// leases, ends within [`HELD_TURN_LEASE_MARGIN_US`] of its issue (#4332).
+/// A held turn's lease has not lapsed: the controller revokes the turn
+/// when an input lease does.
+pub(crate) fn held_turn_lease_ending(snapshot: Snapshot) -> bool {
+    snapshot.owner().is_some()
+        && snapshot.expires_at().as_micros()
+            <= snapshot
+                .issued_at()
+                .as_micros()
+                .saturating_add(HELD_TURN_LEASE_MARGIN_US)
+}
 
 /// How long a reopen waits for the clock before its frames are counted as
 /// dropped past the wait.
@@ -34,7 +53,7 @@ pub const WAIT_US: u64 = 500_000;
 /// How long after a reopen a clock that has not started is recovered by a
 /// fresh reopen, and how long after that reopen it ends capture. Both are
 /// inside the coordinator's own 1.5 s retention heartbeat counted from the
-/// last kept frame (`coordinator::CAPTURE_GAP_US`), which ends the voice
+/// last kept frame ([`CAPTURE_GAP_US`]), which ends the voice
 /// first if neither has.
 pub const RECOVER_US: u64 = 800_000;
 
@@ -231,14 +250,72 @@ pub enum Unstarted {
 
 /// The coordinator's side, a backstop to [`ReopenHold`].
 #[derive(Debug, Default)]
-pub struct UnstartedFrames {
+pub(crate) struct Continuity {
+    previous: Option<Stamp>,
+    pub(crate) dropped: u64,
+    pub(crate) closed: bool,
+    pub(crate) cut: bool,
     /// A frame has passed the check: the first certified start is behind.
     certified: bool,
     /// The microphone epoch last said.
     said_epoch: Option<u64>,
 }
 
-impl UnstartedFrames {
+/// A capture gap that has just ended, for one journal line.
+#[derive(Debug, PartialEq)]
+pub(crate) struct EndedGap {
+    pub(crate) stalled_us: u64,
+    pub(crate) dropped: u64,
+}
+
+impl std::fmt::Display for EndedGap {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "the microphone stalled {} ms; {} late frames dropped, listening again",
+            self.stalled_us / 1_000,
+            self.dropped
+        )
+    }
+}
+
+#[derive(Debug, PartialEq)]
+pub(crate) enum Arrival {
+    Dropped,
+    Kept,
+    Resumed(EndedGap),
+}
+
+impl Continuity {
+    /// Only live audio can renew capture. The next valid frame after a cut
+    /// belongs to fresh detector history, even if the gap was very short.
+    pub(crate) fn accept(&mut self, stamp: Stamp, now_us: u64) -> io::Result<Arrival> {
+        if !stamp.live(now_us) {
+            if now_us
+                .checked_sub(stamp.at_us)
+                .is_none_or(|age| age >= CAPTURE_GAP_US)
+            {
+                return Err(io::Error::other("capture became stale"));
+            }
+            self.dropped += 1;
+            return Ok(Arrival::Dropped);
+        }
+        let previous = self.previous.replace(stamp);
+        if !self.closed
+            && !self.cut
+            && self.dropped == 0
+            && previous.is_none_or(|last| stamp.follows(last))
+        {
+            return Ok(Arrival::Kept);
+        }
+        self.closed = false;
+        self.cut = false;
+        Ok(Arrival::Resumed(EndedGap {
+            stalled_us: previous.map_or(0, |last| stamp.at_us.saturating_sub(last.at_us)),
+            dropped: std::mem::take(&mut self.dropped),
+        }))
+    }
+
     /// A frame passed the check.
     pub fn passed(&mut self) {
         self.certified = true;
@@ -263,6 +340,44 @@ impl UnstartedFrames {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_fresh_adjacent_blocks_keep_sentence_history() {
+        let mut input = Continuity::default();
+        let block = |sequence, at_us| Stamp { sequence, at_us };
+        assert_eq!(input.accept(block(1, 10), 10).unwrap(), Arrival::Kept);
+        assert_eq!(
+            input.accept(block(2, 50_010), 50_010).unwrap(),
+            Arrival::Kept
+        );
+        assert!(matches!(
+            input.accept(block(4, 60_010), 60_010).unwrap(),
+            Arrival::Resumed(_)
+        ));
+        assert!(matches!(
+            input.accept(block(5, 110_011), 110_011).unwrap(),
+            Arrival::Resumed(_)
+        ));
+        assert_eq!(
+            input
+                .accept(
+                    block(6, 120_011),
+                    120_011 + lamp_msgs::audio_continuity::INPUT_LEASE_US
+                )
+                .unwrap(),
+            Arrival::Dropped
+        );
+        assert!(matches!(
+            input.accept(block(7, 230_011), 230_011).unwrap(),
+            Arrival::Resumed(EndedGap { dropped: 1, .. })
+        ));
+        assert!(input.accept(block(8, 240_011), 240_010).is_err());
+        assert!(
+            input
+                .accept(block(8, 240_011), 240_011 + CAPTURE_GAP_US)
+                .is_err()
+        );
+    }
 
     fn started(epoch: u64, at: Option<u64>) -> ReferenceTiming {
         ReferenceTiming {
@@ -494,7 +609,7 @@ mod tests {
     /// however many come: there is no count that ends the voice.
     #[test]
     fn mid_run_unstarted_frames_are_dropped_and_said_once_per_reopen() {
-        let mut frames = UnstartedFrames::default();
+        let mut frames = Continuity::default();
         frames.passed();
         let Unstarted::Drop(Some(line)) = frames.failed(2) else {
             panic!("the first of epoch 2 is said");
@@ -511,7 +626,7 @@ mod tests {
     /// unchanged.
     #[test]
     fn at_boot_the_exit_is_unchanged() {
-        let mut frames = UnstartedFrames::default();
+        let mut frames = Continuity::default();
         assert_eq!(frames.failed(1), Unstarted::Exit);
     }
 }

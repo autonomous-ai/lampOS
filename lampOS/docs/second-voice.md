@@ -1314,66 +1314,9 @@ order is kept. A written turn is the same from the chat on.
   replay of the line before; the lamp's own as an echo of its answer; few
   of either as someone speaking. The route keeps the words of its latest
   answer sent to the voice, with its request, for this (`lamp_said`).
-- **With `LAMP_SECOND_OWN_ECHO=on`, the lamp's own words heard back are
-  held as its echo** (off unless set; #2997; `second_provider/own_echo.rs`).
-  On lamp-4ace on 22 Oct (14:40–16:45) 8 of 214 lines were mostly the
-  lamp's own words by the count above, and 5 of those 8 were answered. With
-  the switch, a line begun while the lamp's answer could be heard (`Start`'s
-  `over_the_lamps_voice`), or within 1.5 s (`TAIL_US`) after its words sent
-  would have played to their end (the end the conversation goes on from,
-  `Did::Said`), is judged against that answer, before the attention rule.
-  A heard word is the lamp's own only inside a run of at least 2 heard
-  words (`STRIP_RUN`) that the answer says one after another in the same
-  order (the same `word_key` matching). The same words out of order are
-  not its own, so this count K can be lower than the journal's count above,
-  which matches words as a set.
-  - **nothing but its own words, at least 3** (`HELD_LEAST`): its answer
-    is held back, and the journal says `request N: its answer is held back:
-    the lamp's own echo: of its W words, K in the lamp's answer to request
-    A, begun over the lamp's voice` (or `within 1.5 s of the lamp's
-    words`). Its verdict is held back; it gets no hum or ask-again, and
-    words it cut short are answered in its place, as for any held line.
-  - **one run of its own words at the line's start or end, the rest new
-    words**: that run is taken out of what the model is sent, and the
-    journal says `request N: K of its W words, the lamp's own answer to
-    request A at its start` (or `end`) `, are taken out of what the model
-    is sent`. Its own words anywhere else, at both ends, or one alone
-    ("so", "no"), leave the line as heard. The heard line is still told as
-    heard. Always (on in the product since the memory stack's switch-on,
-    #9390, its switch removed on 11 Dec; #8570, beside #7569 and #8478), a line whose `Start` says it cut that very
-    answer (`heard_of_cut`, `own_echo::Line::cut_it`) has no run taken from
-    its **end**: the lamp's voice stopped where the line began, so its last
-    words are the person's, and the journal says `of its W words, K at its
-    end in the lamp's answer to request A, but it cut that answer as it
-    began: its end is the person's, sent as heard`. On lamp-06c1 (25 Nov,
-    req 416) "Cancel the reminder to water the plants." cut the reminders
-    read out, was sent as "Cancel the reminder to", and was asked "which
-    reminder?". A run at its start is taken out as before. The guards
-    below are judged first: a cut line one of them answers is journalled
-    by its reason (Jarvis's P3 on #8680); answered either way.
-  - **A line that adds a word the lamp did not say is never held.** At
-    most its own run at its start or end is taken out, as above.
-  - **The person's line is sent as heard, never held nor cut,** when it
-    begins later than the 1.5 s, has the lamp's name
-    (`attention::called_by_name_on`, or only the name called), is a
-    question of its own (`remarks::questions`, a `?` or a question word
-    first, with at least one word not the lamp's: "Did you say five
-    o'clock?"), begins after the lamp's words when they ended on a question
-    ("Yes, start it." after "Shall I start it?"), or answers an offer in the
-    answer's last sentence (`OFFERS`: "I can", "I could", "shall I", "should I", "want me
-    to", "would you like", "do you want", "if you want",
-    "if you'd like", "if you like"; "I can't" is none, and a sign-off such as "let me know if" is none). An offer covers a
-    line begun after the lamp's words, and one over its voice that adds a
-    word: "set a reminder for six" after "I can set a reminder for six." is
-    answered. When such a line would have been held or cut, the journal
-    says `…, but it answers the lamp's offer: answered as the person's` (or
-    the guard that kept it).
-  - **Still held:** a line over the lamp's voice that is nothing but its
-    words, even an offer's or a question's ("shall I start the timer" over
-    "Shall I start the timer?"), and a line of its words within the tail
-    after an answer with no offer and no question. A person who repeats
-    such an answer word for word within 1.5 s is held as its echo.
-  Counts only, never words. Without the switch nothing of this runs.
+- **Echo** is handled by the [sentence detector](sentence.md) before
+  transcription. The route preserves repetitions, even when the person
+  repeats the lamp's words.
 - **With `LAMP_SECOND_STT_WARM=on`, the next line's socket is kept open**
   (off unless set; `Engine::keeping_a_listener_ready`). As a line takes its
   socket, the next is opened in the background and kept with `KeepAlive`
@@ -1406,114 +1349,8 @@ order is kept. A written turn is the same from the chat on.
   `a_kept_listener_goes_after_its_time_or_when_listening_stops` and
   `the_first_line_after_a_start_goes_to_a_socket_opened_before_it` (with
   `no_listener_is_opened_before_a_line_outside_a_runtime`).
-- **A line whose words so far end unfinished waits longer before its
-  end** (always on, `unfinished_words`; #3026). A
-  line's end is decided by the coordinator's detector from the sound
-  alone: the silence window, or the end-of-turn model's verdict
-  (`activity::TurnDetector`); no rule looked at the words. In the owner's
-  test on lamp-4ace on 22 Oct (19:04–19:08) 5 of 28 lines were cut at a
-  mid-sentence pause ("Lamp, I'm thinking about … going for a run tomorrow
-  morning, is that a good idea?") and the second half was answered alone.
-  Now:
-  - **the second route's worker reads each result's words as they come**
-    (`Listener::said`, interim and final) while the line is heard, and
-    tells the coordinator whenever the words so far come to end on an
-    unfinished word, or no longer do (`ProviderOutput::WordsEnd`, the class
-    only, never the words). Unfinished is one list
-    (`unfinished_words::UNFINISHED_WORDS`): a joining word ("about", "the",
-    "a", "and", "to", "so", "like", "but", "or", "of", "for", "with", "my",
-    and Vietnamese "và", "của", "là", "thì", "mà", "để" for a route set to
-    Vietnamese) or a filler ("um", "uh"), compared composed (NFC), so a
-    decomposed "và" matches. No question words: interim results rarely
-    carry the "?", and "tell me why" or "show me how" are whole requests.
-    A last word followed by "?" or "!" was said as an end and is finished;
-  - **the line's speech to text keeps the fillers** (#3126): Deepgram
-    drops "um" and "uh" from its words unless asked, so on lamp-4ace all
-    44 held ends were `joining` and none `filler`. A
-    request's line asks for them (`filler_words=true`,
-    `SttStream::connect_hearing_fillers` from `Net::listen`); the stop
-    words’ streams do not. The fillers are only for this judgement: the line's final
-    words, and its early words for a prepared chat, have them taken out
-    (`unfinished_words::without_fillers`, in the worker as the words come
-    back), so the join, the not-for-me words, the name checks, the thread
-    and the model read the line as before;
-  - **the detector holds an end that comes due while they do**
-    (`TurnDetector::words_end`) for at most 1.3 s more of quiet
-    (`unfinished_words::WAIT_BLOCKS`, the first builder's guess for a real
-    pause is 1.2–1.5 s). Speech in that time goes on with the same line;
-    words told finished meanwhile let it end at once; when the wait runs
-    out the line ends as it would have. The 1.3 s is the line's, not a
-    pause's: a hold let go by a noise leaves only what is left of it for
-    the line's next end, and no end is held past the silence window plus
-    1.3 s of quiet. So a person who truly stopped after "um" is answered
-    at most 1.3 s more per line, never on top of Smart Turn's incomplete
-    wait: an end the model held as incomplete (`model_incomplete`, 1.5 s)
-    is not held again. A finished line ("What's the weather in Hanoi?")
-    gets no extra wait. A call's wait that ran out (`--call-wait-ms`) is
-    not held again;
-  - **the journal says each held end, counts only**: `lamp-voice: request
-    N: unfinished words (joining|filler|say_trigger) held its end N ms, more speech
-    came: yes|no`; the endpoint record has `unfinished_wait_ms`, and its
-    `includes_silence_wait_ms` counts the hold.
-
-  The words come back from speech to text a moment after they are said;
-  an end due before the last words are back is judged on the ones before
-  them. Tests: `unfinished_words`'s own, and `tests/it/unfinished_wait.rs`
-  (unfinished words wait and end within the bound, a finished question
-  doesn't wait, a stop after "um" is answered at the bound, with Smart Turn
-  too, a line's holds add up to the bound, words going on keep one line,
-  and without words told nothing changes);
-  `the_words_so_far_are_told_only_with_the_switch` and
-  `a_line_ending_on_a_filler_is_told_and_the_filler_never_reaches_the_model`
-  on the worker; `fillers_are_asked_for_only_with_the_unfinished_wait` on
-  the query; `a_filler_ended_line_is_held_and_joined_with_what_follows` on
-  the detector; `words_end_holds_the_lines_end_only_with_the_switch`
-  through the coordinator.
-- **A line that opens by naming a phrase is unfinished too** (#10046, no switch of its own: the product
-  owner's yes on #9961). The line's words so far (all its segments: a
-  pause of 300 ms or more starts a new one; a result not yet final is
-  replaced by the next, so a revised first word is read as revised) that
-  open it with "when",
-  "whenever" or "if", then "I say", then at most 3 words
-  (`unfinished_words::SAY_PHRASE_MOST`), with only a greeting, the lamp's
-  name or a filler before them ("Hey Lamp, when I say ocean,"), are told as
-  class `say_trigger` (`unfinished_words::names_a_phrase`), and the
-  detector holds a due end there by the same wait and bound as above;
-  nothing else changes. An ask that says the act first ("Flash the light
-  when I say party.") is whole and waits no longer, also when a pause
-  splits it before "when", and so is one with a comma, ";", ":", "!" or
-  "?" (inside quotes too) inside the phrase's words and a word after it
-  ("When I say night, lights off."); a "." there is not taken, since the
-  service ends a segment's words with one. A last word with a class of its own keeps it. The rule is
-  English only, and the one rule here that reads more than the last word.
-  Why: on 11 Dec 15 of 23 phrase-ask tries (f31–f42) were cut at the comma
-  (`kit-10046-report/gap-1211-hermes-rest.md:24`), a pause of 0.28–0.44 s
-  on the say clips measured (s05, s13, f33, w03;
-  `kit-10046-report/gap-1211-jade-art.md:39`), which a confident verdict
-  ends at 400 ms, so round 1 and the make saw only the act; with
-  `LAMP_SIMPLE_CALL` the cut words are not joined back. That the 1.3 s
-  bound covers the pause with room to spare is not measured on a lamp, and
-  the kit's clips are a TTS voice (ElevenLabs, kit-10046/clips/render.sh): a
-  person's pause may differ. The 1.06–1.26 s "began N ms after them" in the
-  split note (14 of 16 gaps, one 1900 ms; kit-10046-report/gap-1211-hermes-rest.md:24)
-  is not the pause:
-  it is taken on the worker's clock, from the cut line's end to the next
-  line's start as the worker handles them. Its cost: a person who really
-  stops after "when I say hello", or says a short ask with none of those
-  marks ("When I say night lights off.", or "When I say ocean." then
-  "Lights off." as its own segment), is answered at most 1.3 s later;
-  and a pause inside the phrase that the service ends with a comma ("When I
-  say movie," then "time,") reads as the act begun, so that line is not
-  held, as before this rule. Tests:
-  `a_line_opened_by_naming_a_phrase_is_unfinished` (the 23 corpus asks'
-  first halves), `an_ask_ending_on_the_clause_is_finished` (20 asks that
-  end on the clause), `a_whole_line_with_say_is_finished` and
-  `the_say_trigger_class_is_named_say_trigger` in `unfinished_words`;
-  `words_naming_a_phrase_are_told_only_when_they_open_the_line` on the
-  worker ("When I say" growing to "When I say ocean," told once; "Flash
-  the light when I say party." never told; the same with each result a
-  segment of its own; "Win I", not final, then "When I say ocean," told
-  `say_trigger`).
+- **Pauses** use one acoustic deadline. Interim words, fillers and phrase
+  introductions cannot extend it. See [sentence detection](sentence.md).
 - **With `LAMP_SECOND_EARLY_FINALIZE=on` a line's words are asked for at a
   pause** (off unless set; the first builder on #1722, 20 Oct 07:20 and
   07:36). On lamp-4ace Deepgram never ends a line itself: the lamp's quiet
@@ -1575,81 +1412,8 @@ order is kept. A written turn is the same from the chat on.
   - **not the stop words' stream**, which
     never takes a pause's answer as its end. The Live worker takes nothing
     from `Paused`.
-- **A line that ends before its name waits for it** (always on, no
-  longer a switch since 11 Dec 2026; #2135, the first builder on #1722,
-  21 Oct 01:58 and 02:16). On lamp-4ace at 21:25 "Hey Lamp, my name is" and 400 ms
-  of quiet ended a line (`model_complete`, 0.933). The name began 9 ms after
-  the end. It was judged as a sound while the answer was awaited, and let go
-  1.13 s after the end. The lamp answered "my name is" alone, and the person
-  said it all again 14 s later. Now:
-  - **What counts as before a name** (`known_faces::opens_a_name`): the
-    final words end on "my name is", "my name's", "call me", "I'm called",
-    "I am called", "the name is" or "the name's", or in Vietnamese "tên tôi
-    là", "tôi tên là" or "gọi tôi là" (with "mình" or "em" for "tôi"), a
-    trailing "um", "uh" or "ờ" allowed. Not after "what", "don't", "never"
-    or "not". Not a question ("Do you know what my name is?"). Not "call
-    me" in a line that opens with "can", "could", "will", "would" or
-    "please" past a greeting and the lamp's name ("Can you call me", a
-    call asked for, whose "?" speech to text often drops), while "You can
-    call me" still opens a name (the reviewer's P3s on #2355). Not a bare
-    "I'm" or "I am": "Yes, I am." ends a line.
-  - **The second route holds the answer** (`Engine::waiting_for_a_name`):
-    such a line is answered no sooner than `OPEN_NAME_WITHIN` (2.5 s) after
-    its end. A newer line drops the request, and the wait with it; with
-    none, it is answered as it is.
-  - **The coordinator lets the name go on** (`coordinator/open_name.rs`).
-    The route gives it the line's final words before the answer
-    (`Transcript` with no request). When they end before a name and none of
-    the turn's answer has been heard, a sound that began within 2.5 s of
-    the turn’s end can supply that name. The keeper’s pause, the busy-room hold and
-    asker-first (#829) still judge it: they keep the room's next voice off
-    an awaited answer, so a colleague's "…see you at lunch" begun in those
-    2.5 s, in a busy room or well under the person's voice, is never taken
-    as the name (the reviewer's P3 on #2355). In a quiet room a colleague
-    at the person's own level could still be joined; the route's
-    same-voice print would tell them apart, and is to be read here once
-    #2341's one "someone else" check is in. Otherwise it is decided as any
-    line is, and its Start says `continues_cut_off`. So the
-    route puts the held line's words before its own (the `before` path),
-    and the two are asked as one: "Hey Lamp, my name is Jim. Please
-    remember it." Its `input_admitted` says `goes_on_from_its_name`, and
-    the turn's `open_name` record says when it ended.
-  - **Only while the second route answers** (`provider.role` is
-    `second`): the Live route has no such hold.
-  - **The window is its own, 2.5 s** (`OPEN_NAME_WITHIN`, longer than
-    `CARRY_AFTER_END`'s 1.5 s for the kept-sound carry): on lamp-4ace at
-    05:53 a name came about 2.05 s after "my name is" ended, past 1.5 s,
-    and the body's move let it go; a person who says "my name is" and stops
-    is about to say it, and may think a moment (the first builder on #1722,
-    06:00).
-  - **What it costs:** at most 2.5 s before the answer, on lines whose
-    final words end before a name, and nothing on any other.
-  - **What it doesn't do:**
-    - A sound let go before the line's words came is not brought back. On
-      a cold socket the words came 705 ms after the end, before the let-go
-      at 1.13 s.
-    - The turn-end model's decision is unchanged: the line still ends at
-      "my name is".
-    - A line cut mid-name ("Hey Lamp, my…", ended by a silence fallback)
-      doesn't end on an opening, so nothing here covers it. On lamp-4ace
-      at 03:11 one ended 0.66 s in while the body turned to the voice, and
-      the rest of it was let go as the body's motors
-      (`input_let_go_body_moving`); that's the next step (the first
-      builder on #1722, 03:19).
-  - **Tests:** `known_faces::tests::a_line_ending_before_its_name_is_told_apart`,
-    `second_provider::tests::a_line_ending_before_its_name_waits_for_it`,
-    `coordinator::open_name::tests` and, through the session,
-    `coordinator::tests::second_route::a_name_said_just_after_a_line_that_ended_before_it_goes_on_from_it`
-    (always on), and
-    `in_a_busy_room_a_sound_after_a_line_that_ends_before_its_name_is_held_as_before`
-    (the busy-room hold kept, through a loop test's busy room,
-    `TEST_ROOM_BUSY`). The body's motors' skip is not driven by a test: the
-    session's fixture has no body.
-  - **For a lamp:** played name lines that pause 400–800 ms before the
-    name. Count the names that go on (`goes_on_from_its_name`) and the
-    candidates let go after an end. Then one
-    in a busy room, someone else speaking within 2.5 s of "my name is": it
-    is not joined.
+- **Introductions** follow the same endpoint as other requests. A pause
+  before a name has no separate hold or automatic join.
 - **With `LAMP_SECOND_NAME_CARRIES=on`, a line that is only the lamp's
   name waits for the line after it, which is then said by it** (off unless
   set; branch `first/name-carries`, 22 Oct). In played round r01 on
@@ -1787,15 +1551,12 @@ order is kept. A written turn is the same from the chat on.
     sound, and the rule is given its words with the name line's words before them when
     those begin with the name ("Lamp. So I have a meeting at three…"), or
     "Lamp, " for a name misheard ("Life."), unless its own words begin with
-    the name already (the kept sound put the name's words first, within
-    `CARRY_AFTER_END`), and its window from the name's first sound,
+    the name already, and its window from the name's first sound,
     so the name heard there counts for it and earns the name note
     (`LAMP_NAME_NOTE`), as a heard name does. The window and the name's
     words carry over only if the line showed one speaker. The lamp uses
     those words for the request. A line said by
-    the name with no words of its own is the name's line. The kept sound
-    (`KeptSound`) never carries a waiting name's piece: it asks nothing
-    of who spoke.
+    the name with no words of its own is the name's line.
   - **A call whose words come late** (El's P2): when the next line begins
     before the coordinator's call (`Called`) has its words back, the
     call's turn is kept running for them (`Engine::keep_a_coming_name`,
@@ -1803,8 +1564,7 @@ order is kept. A written turn is the same from the chat on.
     and says nothing itself; its words go to the line once back, within
     2.5 s of its end, and are judged as above. Words later than that carry
     nothing. A name by its words alone, with no `Called`, is known only
-    once they are back, so the kept sound's own carry is left as it was
-    for it.
+    once they are back.
   - **Never carried** across sessions or privacy generations, after a
     stop, past the wait, or to any line but the one begun just after the
     name.
@@ -1832,16 +1592,11 @@ order is kept. A written turn is the same from the chat on.
     words for the turn in hand are only the name
     (`attention::only_the_name`: "Lamp.", "Hey Lamp,", "Lamb."), its
     answer unheard, a sound begun within 2.5 s of its end is decided at
-    once (`open_name::called`). The second route joins the two itself.
+    once (`call_handoff::called`). The second route joins the two itself.
     A short line begun with the name ("Lamp, can") is still not known to
     the coordinator. The journal says `request N: only the lamp's name: a
     sound begun within 2.5 s of its end takes the turn at once`, and `request M: the line after the bare
-    name, taken at once`. That line's speech to text hears the call's sound
-    first, as a wordless piece's is (`KeptSound`), while the name is still
-    carried by its rule: on lamp-52e6 "Lamp, go to sleep." cut after
-    "Lamp," left 0.7 s that came back with no words, and was answered as
-    the bare call (#4886). The journal says `request N goes on from request
-    M, the bare call it is said by: its <ms> ms of sound go first`.
+    name, taken at once`. The next line uses its own audio.
   - **Tests:** `second_provider::tests::name_carries` (a line 1.2 s, 2 s
     and 2.4 s after "Lamp." or a misheard name with `Called`; "Lamp. So"
     and the rest 1.0 s later, asked as one line; "So I" held as before; a
@@ -4154,46 +3909,9 @@ after a take-over, but now for every turn:
   DeepSeek answered what the rule let out where Gemini declined, and at
   17:56 it declined "Lamp, what time is it?". The count on played lines is
   `called not_for_me` against `first answer audio`.
-- **A line going on from the last one hears its sound first.** The
-  coordinator ends a line at a short pause, so the owner's "Lamp, … what's
-  the weather?" came as pieces of about 1.3 s, each a speech-to-text stream
-  of its own, and the piece with the name got no words (lamp-4ace, 19 Oct,
-  16:37 to 16:45: four such pieces around lamp-name's hits, `results 0
-  with words`). The engine keeps the last line's sound, its last 1.5 s
-  (`KEPT_SAMPLES`): carried whole, 2 to 4 s of it held each line's words
-  back 1 to 2.5 s while Deepgram worked through it (18:56). Only the name
-  cut off on its own carries: a piece that came back with no words, or with
-  the lamp's name alone (`attention::only_the_name`: "Lamp.", "Hey Lamp,",
-  a word written for the name, greetings at most). One whose other words
-  came back carries nothing. With `LAMP_SECOND_STT_WARM=on` the name's
-  piece comes back as "Lamp", where a socket opened for it heard nothing.
-  On lamp-4ace on 20 Oct, "Lamp" alone was held as a short sound and the
-  rest for no name: 4 of 6 held, twice (#2002's P1, the first builder at
-  01:23). The name's words then begin the next
-  line's, so it is judged and asked whole ("Lamp. what time is it?"), and
-  its sound is not sent again: `request N goes on from request M: its 1
-  words, the lamp's name alone, begin it; its sound is not sent again`. A
-  line in the same session that
-  the coordinator says continues it, or that begins within 1.5 s of its end
-  when it was not answered (`CARRY_AFTER_END`), takes that piece's time,
-  so a name lamp-name heard in it counts for the line. Its sound is sent
-  again only when lamp-name heard no name there (`Engine::knowing_the_name_heard`,
-  `worker::Heeding::name_heard_since`, read from the bus's last hearing):
-  sent again, 1.5 s of it still held the words back about 2 s (the first
-  builder at 19:21). With the name heard, `request N goes on from request
-  M: the name heard in it counts; its sound is not sent again`; without,
-  that sound goes into the line's stream first:
-  `request N goes on from request M: its <ms> ms of sound go first`. Its
-  window then begins at its own first sound, not where the first piece's
-  did (#4226): that piece's time is when its line began, not its last 1.5 s,
-  so on lamp-c0a4 on 29 Oct "Lamp, I want to cook something new this
-  weekend." going on from desk talk read its name about 4.9 to 5.6 s in and
-  was dropped 3 times in 10. A name in the carried sound still calls the
-  lamp by the words it gives the line, and its hearing, come late, counts
-  from up to `NAME_BEFORE_US` before it. The old words are not put before
-  its own as well.
-  The sound is let go 2 s after its line ended (`KEEP_AFTER_END`), at the
-  next start, and never crosses a session.
+- **Audio belongs to one request.** The [sentence detector](sentence.md)
+  supplies a contiguous pre-roll. An explicit continuation can carry words
+  and timing metadata. Its recognizer only receives the new request's audio.
 - **Words cut short by the next line.** A new line ends the turn in
   flight, by the engine's own start and by the coordinator's newer owner,
   before anyone knows whether the new line is for the lamp. A spoken
@@ -4227,30 +3945,9 @@ after a take-over, but now for every turn:
   finished, each call with its result, go with its words, and a held line
   answering them only goes on from them: `request M goes on from K messages
   of the cut answer's finished rounds`. A round still waiting on a call is
-  not carried. A spoken line's round 1 still under way when the line is
-  cut goes on in a task of its own, every event kept
-  (`second_provider::kept_round`, #9697, lamp-dbda on 11 Dec: in an office
-  of people talking, 55 of 165 answers written were never played, 37 of
-  them cut by a line with no words, each held line asking a round of its
-  own that the next sound cut again). A held line with no words of its own
-  answering the words in their place takes it as its prepared round
-  (`request M: request N's round, kept past its cut, is offered for its
-  words (#9697)`), kept where it fits as an early-words round is
-  (`Prepared::misfit`: the same words and conversation, and no note beside
-  them it wasn't asked with), else asked again. A round keeps the memory
-  scope it was asked in (the person its lease is for, none for the room's, and
-  whether read as carried: `kept_round::Scope`), and stands only for a line
-  answering its words in that same scope, so no person's memory reaches a line
-  it wasn't asked for. A known face at the desk, the main case, is kept too
-  (the PM's c7627661409 point 3): the line answering a person's cut words in
-  their place answers in their scope. Test: `a round asked in a person's scope
-  is answered in their place from itself`. Never a round
-  that asked a function, one begun more than 20 s before
-  (`kept_round::KEPT_FOR`). A forget or releasing the words drops it. One round is kept
-  at a time, and a round whose own answer lets it go before any cut stops
-  as before. Tests: `a round cut by a wordless line is answered from itself
-  in its place`, `in a held line's place a kept round fits with no note it
-  wasn't asked with`. The coordinator's call whose words are still out is
+  not carried. An in-flight round ends with its request. A successor
+  answering the cut words starts a fresh round in its settled scope.
+  The coordinator's call whose words are still out is
   kept for them up to 10 s after its end (`WORDS_OUT_FOR`), past its 2.5 s
   for a line with no words of its own only, which is then the call's
   (#9697, Core Loop's case: 4 calls on lamp-dbda on 11 Dec retired by the
@@ -4404,7 +4101,7 @@ after a take-over, but now for every turn:
     each join carries the ones before. A piece cut short before its words
     came back, its sound carried into the next (`CARRY_AFTER_END`), passes
     the link on: that next line goes on from the piece before it
-    (`KeptSound::link`). A piece cut after its words came back but before
+    (`LineTiming::link`). A piece cut after its words came back but before
     it was asked (a Policy wait, a print's wait) goes on in the chain too,
     only in a room that isn't busy (reviewer-three, 23 Oct: there such a
     piece is as likely talk to someone else),
@@ -4730,7 +4427,7 @@ after a take-over, but now for every turn:
   played 1.5 s after desk talk was dropped 5 times in 20: four at 1686 to
   1822 ms and once at 5554 ms, on 8327 and 8389 alike; the 5554 ms one
   was a line dated from sound carried into it, now dated from its own
-  start (the carried sound above). With first words kept (`LAMP_FIRST_WORDS=kept`)
+  start. With the duplex pre-roll
   a line's sound opens up to 0.3 s before its usual start, so every hearing
   reads that much later into it: on a lamp 939 to 1023 ms with them, 654 to
   723 ms without (#4226). With `LAMP_NAME_START_USUAL=on` (off unless set;
@@ -5311,18 +5008,12 @@ after a take-over, but now for every turn:
   back again, and its "Lamp", opening a sentence, is a call by the name
   in passing's reading (`attention::called_by_name_on`), so it was let out
   as `CALLED_IN_TEXT`, and the conversation it opened answered the next two
-  desk lines. The words most likely came twice because the last 1.5 s
-  of an unanswered line's sound
-  (`KEPT_SAMPLES`) goes into the next line's speech to text first when
-  that line begins within `CARRY_AFTER_END` of its end, or within
-  `KEEP_AFTER_END` when it goes on from it, and the line's own words had
-  not come back yet. With the switch, each line's words are kept as soon as
+  desk lines. Each line's words are kept as soon as
   its speech to text writes them (`Engine::telling_words_back` to
   `Attention::words_back`, before the line waits for anything or is judged),
   and the line before is read when this line is judged, not when it began:
   the newest kept line of an earlier request, ended within
-  `attention::REPEAT_WITHIN_US` (2 s, `KEEP_AFTER_END`: no carried sound
-  outlives it) of this line's start. The two lines' tasks run apart, so the
+  `attention::REPEAT_WITHIN_US` (2 s) of this line's start. The two lines' tasks run apart, so the
   first can be judged after the second; its words still count if they came
   back first. A line going on from a first part (`continued_at`) reads that
   part, the repeat then at the join.
@@ -8487,7 +8178,7 @@ Reported by the builders:
   lamp-name heard the name at its own bar, 0.9 (`called::LEAST_SCORE`,
   `lamp-name --least`), or more, and begun clear of the lamp's voice and
   its echo tail (not over its voice, nor within 1.5 s,
-  `own_echo::TAIL_US`, after its words played to their end), is no short sound, its words come back as
+  `second_provider::PLAYBACK_TAIL_US`, after its words played to their end), is no short sound, its words come back as
   another word, and the rule judges it as any line, where a line of one or
   two words, not a question, with nothing written for the name, is still
   not answered on the hearing alone (#7918). The journal says "a short

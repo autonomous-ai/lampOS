@@ -534,29 +534,21 @@ pub fn declared(
     declared
 }
 
-/// The turn's notes for `request`, whose words are `line`: the app tools'
-/// section, on the owner's turn only (as `app_context::notes_for` judges
-/// it: in the private room always, else only when `person`, the known
-/// person in view, is the owner), never while private, in the care hold, or for a line let in
-/// only as the conversation going on; and on the turn after an app's
-/// result, the note that it is narrowed. None of an app's tools is in it
-/// when `line` was told to that app as a phrase ([`told_apps`]). Marks
-/// whether this request is offered the tools, and the apps told, which
-/// [`declared`] and [`answer`] read.
+/// Offer tools to admitted turns subject to privacy, care and ownership.
+/// A phrase already sent to an app excludes that app's tools ([`told_apps`]).
+/// Record which apps were told for [`declared`] and [`answer`].
 pub fn notes_for(
     request: u64,
     line: &str,
     now_ms: u64,
     private: bool,
     care_holds: bool,
-    conversation_alone: bool,
     person: Option<&str>,
 ) -> Vec<String> {
     let owners_turn = crate::person::private_room()
         || person.is_some_and(|person| owners().iter().any(|id| id == person));
     let (offered, left_out, running) = current_with_running();
-    let offer =
-        owners_turn && !private && !care_holds && !conversation_alone && !offered.is_empty();
+    let offer = owners_turn && !private && !care_holds && !offered.is_empty();
     let told = if offer {
         told_apps(&running, line)
     } else {

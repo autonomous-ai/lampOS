@@ -1436,12 +1436,7 @@ pub const ASKS_RULES: &str = "A skill may also start when the person says words 
 /// [`cant_yet`]: "I can't do that yet: sending or writing on its own".
 pub const SENDS_ON_ITS_OWN: &str = "sending or writing on its own";
 
-/// How the say-back of a skill that sends or writes ends (#6066): that it
-/// waits for the person's agreement, never on a word for them to repeat,
-/// so its own last words heard back are no yes. It has no "yes" in it: a
-/// line made only of the say-back's words, begun in its echo tail, is held
-/// while the yes is awaited (`second_provider::own_echo::yes_echo`), and a
-/// person's quick "Yes." must not be one.
+/// The say-back asks for agreement without telling anyone what word to repeat.
 pub const WAITS_FOR_YES: &str = " It waits for you to agree before it sends anything.";
 
 /// The switch for a made skill that carries code of its own (#6307, #6071
