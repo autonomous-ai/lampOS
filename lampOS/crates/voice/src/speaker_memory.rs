@@ -32,8 +32,7 @@ impl Speaker {
     }
 }
 
-pub(crate) const REMOVE_IN_APP: &str =
-    "In the app, open the lamp's list of faces, choose your name, and remove both your face and your memories.";
+pub(crate) const REMOVE_IN_APP: &str = "In the app, open the lamp's list of faces, choose your name, and remove both your face and your memories.";
 
 #[derive(Default)]
 pub(crate) struct Estimates(Mutex<Option<Publisher>>);
