@@ -5444,7 +5444,7 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
     assert_eq!(live.len(), 34);
     assert!(live.iter().any(|skill| skill.name == bedtime.name));
     // Each core skill installed off is disabled on the lamp and adds no
-    // function, its tool or not: the 9 above are all a session is told.
+    // function, its tool or not: the 10 above are all a session is told.
     for (name, _) in install::PRODUCT_SKILLS_OFF {
         let skill = installed.iter().find(|skill| skill.name == *name).unwrap();
         assert!(!skill.enabled, "{name}");

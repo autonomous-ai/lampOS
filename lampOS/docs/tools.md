@@ -262,7 +262,8 @@ and none of the skills' own (`crate::use_skill`):
   `LAMP_SKILL_STATE_TOLD=on` it takes `about` too, a question about any
   skill on the lamp, given alone, and `skill` is then not required
   ([skills.md](skills.md), "Asked about by voice"); `about`'s description
-  comes off the same 4 KB, so a few fewer of the longest names fit (none
+  comes off the same 4 KB of parameters (the function's, not the
+  section's 8,192 below), so a few fewer of the longest names fit (none
   fewer for 40 skills of 18-byte names, more than a product lamp has:
   `skill_about::tests::use_skill_takes_about_with_the_switch_alone`).
 - **What the session is told:** after the rest of its instruction, "Your
@@ -284,8 +285,10 @@ and none of the skills' own (`crate::use_skill`):
   packages installed beside the product's skills (lamp-voice 90525c3717),
   the lines were 3,989 bytes with `set_pose`, `wellbeing_nudges`,
   `study_buddy` and `who_was_here` named alone, so the model no longer knew
-  when to call them; now 4,065, every core line whole, six Store skills
-  shortened and none named alone (`use_skill::tests`). The Live route keeps that
+  when to call them; then 4,065 of the 4,096 bound, every core line whole,
+  six Store skills shortened and none named alone; since #10552's 8,192
+  every line, the Store's too, is whole
+  (`use_skill::tests::with_the_stores_skills_the_core_lines_stay_whole_and_none_is_named_alone`). The Live route keeps that
   room from the thread as it keeps the room for what it can't do right now;
   the cascade (`LAMP_VOICE_ROUTE=second`) tells it in each turn's system
   message.

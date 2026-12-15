@@ -37,6 +37,10 @@ const REACHED: &str = "reached: ";
 /// Each skill whose line `use_skill`'s section names alone or leaves out,
 /// past its bound (`lamp_voice::use_skill::SECTION_MOST_BYTES`).
 const CUT: &str = "cut: ";
+/// `use_skill`'s section as a chat request tells it, in bytes: every line
+/// (`section`), and with each skill's `when` line (`section_told`), the
+/// sizes #10552's 8,192 rests on.
+const SECTION_BYTES: &str = "section bytes: ";
 /// What a chat request with those functions is told to say to "I'm
 /// unplugging you" (#4595): `app`, `plug`, or `none` with
 /// `prepare_to_unplug` offered.
@@ -203,6 +207,19 @@ fn the_product_voice_s_functions_in_a_process_of_their_own() {
     for skill in cut.named_alone.iter().chain(&cut.left_out) {
         println!("{CUT}{skill}");
     }
+    let core = lamp_voice::tools::core_skills(&settings);
+    let offered = lamp_voice::use_skill::offered(&skills);
+    println!(
+        "{SECTION_BYTES}{} lines, {} with when lines, of {}",
+        lamp_voice::use_skill::section(offered, &core).len(),
+        lamp_voice::use_skill::section_told(
+            offered,
+            &core,
+            &lamp_voice::tools::skill_whens(&settings)
+        )
+        .len(),
+        lamp_voice::use_skill::SECTION_MOST_BYTES
+    );
     let told =
         lamp_voice::without_a_tool::for_declared(&chat, settings.shutdown_from_app, settings.head);
     let unplug = if told.contains(lamp_voice::without_a_tool::NO_UNPLUG_APP) {
@@ -228,6 +245,7 @@ struct Product {
     chat: Vec<String>,
     reached: Vec<String>,
     cut: Vec<String>,
+    section_bytes: Vec<String>,
     unplug: Vec<String>,
     parameter_bytes: Vec<String>,
 }
@@ -325,6 +343,7 @@ fn product_with(extra: &[(&str, &str)]) -> Product {
         chat: found(CHAT),
         reached: found(REACHED),
         cut: found(CUT),
+        section_bytes: found(SECTION_BYTES),
         unplug: found(UNPLUG),
         parameter_bytes: found(PARAMETER_BYTES),
     }
@@ -430,7 +449,15 @@ fn a_product_lamp_declares_every_function_it_has_within_the_bound() {
 /// call. The FAQ (`lamp_help`) among them, reached through `use_skill`.
 #[test]
 fn every_product_skill_s_line_is_whole_in_use_skill_s_section() {
-    let Product { reached, cut, .. } = product_with(&[]);
+    let Product {
+        reached,
+        cut,
+        section_bytes,
+        ..
+    } = product_with(&[]);
+    // The sizes, for the record (#10552): run with --nocapture to see them.
+    println!("{SECTION_BYTES}{section_bytes:?}");
+    assert_eq!(section_bytes.len(), 1, "{section_bytes:?}");
     assert!(cut.is_empty(), "cut from use_skill's lines: {cut:?}");
     assert!(
         reached.iter().any(|name| name == "lamp_help"),
