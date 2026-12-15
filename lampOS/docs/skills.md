@@ -1312,7 +1312,13 @@ lamp): `tool = "check_my_work"` in `skill.toml`, described to the model with
 (the units give `/run/lampos-skills`, lamp-skills' own `RuntimeDirectory`),
 `lamp-skills` keeps `DIR/tools.json`, written whole at each load and
 removed when no skill has a tool, and answers on `DIR/call.sock` the way
-the actions part does ([tools.md](tools.md#the-skills)). Beside `tools`,
+the actions part does ([tools.md](tools.md#the-skills)). At its start it
+says where the file is on the bus's `skills/tools` (#10709, the path, never
+the file, which may be over the bus's cap), and the voice reads the skills'
+tools from that path (`tools::skills_catalog`): only a `tools.json` in its
+skills folder, never another file or a file in another folder; with nothing said (a `lamp-skills` from
+before the topic, for one release), the folder's own `tools.json`. The
+executive's and the services' catalogs stay in their own folders. Beside `tools`,
 the file's `body` names the tools whose skill asks for the body
 (`[permissions] body`), when any does: a text from the Autonomous app never
 runs one (#1673, [messages.md](messages.md)). Primary declared tools of disabled
@@ -1697,22 +1703,30 @@ on the same boot (`crates/skills/src/holds.rs`). No switch: it is how
 `for` and `gap` already read, kept through a restart that is no gap in the
 sitting.
 
-- **What is kept.** With `--tools-dir DIR`, `DIR/holds.json` (0600): the
+- **What is kept.** With `--tools-dir DIR`, the kept value of the bus's
+  `skills/holds` (#10709; `holds.json` in that folder before): the
   boot (`--boot-id`, else `/proc/sys/kernel/random/boot_id`; with neither,
   nothing is kept, and the journal says so), when it was written, and each
   hold: the skill, the trigger's place in it, a fingerprint of the trigger
   (the SHA-256 of what the program read of it), when it began and was last
   seen holding, whether its chance was had (once a sitting), its last run
   (for its `cooldown`) and since when its chance waits for its `[[while]]`
-  (`wait`). Nothing about a person. It is written whole beside it and moved
-  over it, when a hold begins, ends or changes, and every 30 s while one is
-  kept (`holds::WRITE_EVERY_US`), never at each message. A write that
-  fails removes the file, best effort, so a hold dropped since (or a chance
-  had since) is never taken back from an older one. The product's
-  unit gives `--tools-dir /run/lampos-skills`, tmpfs, gone at a reboot, and
-  `RuntimeDirectoryPreserve=restart`, so the folder stays through a restart
-  (an update's `systemctl restart`, or `Restart=on-failure`) and goes at a
-  stop.
+  (`wait`). Nothing about a person. It is published whole, when a hold
+  begins, ends or changes, and every 30 s while one is kept
+  (`holds::WRITE_EVERY_US`), never at each message. A value over the bus's
+  cap (`SkillHolds::PAYLOAD_MOST`, 59,000 bytes) or one not published is
+  said unknown in its place (`"unknown": true`, no holds), best effort, so
+  a hold dropped since (or a chance had since) is never taken back from an
+  older one. The bus's root (`/run/lampos-bus`) is tmpfs, gone at a
+  reboot. Since #10709 the holds AND the nudges' limits (snoozes, rests,
+  the day's counts) survive a `systemctl stop` of `lamp-skills` too, until
+  the reboot, where before a stop removed the runtime folder and both with
+  it; a stop longer than a trigger's `gap` still takes back no hold, as the
+  gap rule below says, while its limits are taken back on the same boot.
+  At the update that brings `skills/holds` the long holds kept in
+  `holds.json` are not read, so they begin again once; for one release the
+  program removes a leftover `holds.json` from its tools folder at its
+  start, best effort, saying so in the journal.
 - **Which triggers.** A `present` trigger with a `for` of at least a minute
   (`holds::KEPT_FROM_US`), with no `each`, `rise`, rearm line or
   `once_per_day`, in a skill none of whose triggers works with another
@@ -1805,7 +1819,7 @@ as on a lamp that never restarted),
 `another_boot_restores_nothing`, `another_days_count_is_dropped`,
 `a_reads_hold_is_not_kept_once_its_read_came_due_today`,
 `a_kept_folders_tools_list_is_written_again_at_the_start`; the file's own
-in `src/holds.rs` (`a_failed_write_leaves_no_hold_to_take_back`,
+in `src/holds.rs` (`holds_too_big_for_the_bus_are_said_unknown_and_none_taken_back`,
 `limits_written_at_a_change_and_an_older_file_read_without_them`).
 
 ### A watch
@@ -6675,7 +6689,7 @@ no network:
   voice's own environment, as `lamp-skills` loads it (a `skill.toml`
   missing or not TOML is told off: its files don't load); its name in
   `--state-dir`'s `off` (turned off by voice or in the app); and, from
-  `holds.json` in `lamp-skills`' tools folder (`/run/lampos-skills`), its
+  `lamp-skills`' kept `skills/holds` on the bus (#10709), its
   snooze (until the next morning), its `[rest]` (how many more minutes)
   and its last run by itself (the latest of a kept hold's, its group's and
   its rest's, on the monotonic clock: kept only since the boot, and only
@@ -6727,10 +6741,9 @@ no network:
   is. The lines fit what the link carries as above, the schedule's own
   words whole: lines left out from the end and counted in
   `skills_left_out`, and with no room even for the note, nothing is added.
-  The schedule's route has no settings, so the voice's skills folder is
-  noted as its worker reads `--skills-dir` (`skill_about::note_tools_dir`)
-  for `holds.json`. Off, or any other schedule call, the answer is the
-  schedule's, byte for byte.
+  The holds are read from the bus, so the schedule's route, which has no
+  settings, reads the same records. Off, or any other schedule call, the
+  answer is the schedule's, byte for byte.
 - **A skill asked about may not be one they made.** On lamp-9adf (#7335's
   row) "Lamp, do I have a skill that reads my calendar when I sit down?
   Did it last run?" called `make_skill` for the list of the skills they
@@ -6758,12 +6771,13 @@ no network:
   lines fit what the link carries as for reminders; off, every
   `make_skill` answer is as before, byte for byte.
 - **Never a guess.** A record there and unreadable (the skills folder, the
-  `off` file, `holds.json`, a skill's `SKILL.md` or `skill.toml`) tells the
+  `off` file, `skills/holds`, a skill's `SKILL.md` or `skill.toml`) tells the
   model only that the lamp can't check its skills right now. A missing
-  `off` or pushed folder is nothing turned off or pushed. A missing
-  `holds.json` is unknown, not nothing: lamp-skills writes it at its first
-  turn whenever it runs (an empty one too) and removes it when a write
-  fails, so with none a skill on by its files is told "on, its snooze
+  `off` or pushed folder is nothing turned off or pushed. No kept
+  `skills/holds`, or one that says `"unknown": true`, is unknown, not
+  nothing: lamp-skills keeps it from its first turn whenever it runs (an
+  empty one too) and says it unknown when a keep fails, so then a skill on
+  by its files is told "on, its snooze
   can't be checked right now" in its line and "on, but whether it is
   snoozed or resting, and when it last ran, can't be checked right now" in
   full, never plain "on".
