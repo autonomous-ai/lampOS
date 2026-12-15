@@ -632,8 +632,6 @@ mod implementation {
             VoiceCommand::DirectedFixture => Some(5),
             VoiceCommand::CameraInspect => Some(4),
             VoiceCommand::ProviderCheck => None,
-            VoiceCommand::ProbeToolUse => Some(4),
-            VoiceCommand::ProbeToolCatalog => None,
             // Read-only reports run by hand on a lamp: no output argument,
             // any session file they hold open still protected below.
             VoiceCommand::ShortTurns
@@ -1779,20 +1777,6 @@ mod implementation {
             assert_eq!(error, "unknown voice worker `third`");
             let error = voice_paths(&worker("Third/../x")).unwrap_err().to_string();
             assert_eq!(error, "unknown voice worker command");
-        }
-
-        #[test]
-        fn the_tool_probe_protects_its_output_path() {
-            let argv = [
-                BINARY,
-                "probe-tool-use",
-                "provider",
-                "second",
-                "/memory/run",
-            ]
-            .map(OsString::from);
-            assert_eq!(voice_paths(&argv).unwrap(), vec![Path::new("/memory/run")]);
-            assert!(voice_paths(&argv[..4]).is_err());
         }
 
         #[test]
