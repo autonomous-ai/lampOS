@@ -3233,7 +3233,20 @@ async fn an_onboarding_fixed_line_whose_chat_never_begins_is_said_as_it_is() {
         });
         let (mut engine, calls, _) = scripted(script.clone());
         engine.submit(written(1, note));
-        let labels = turn_within(&mut engine, Duration::from_secs(10)).await;
+        let started = tokio::time::Instant::now();
+        let labels = turn_within(
+            &mut engine,
+            response_policy::BUDGET + Duration::from_secs(1),
+        )
+        .await;
+        if words.is_some() {
+            assert!(started.elapsed() < response_policy::WAIT, "{labels:?}");
+        }
+        assert_eq!(
+            script.asked.lock().unwrap().len(),
+            usize::from(words.is_none()),
+            "{note}"
+        );
         let said: Vec<_> = labels
             .iter()
             .filter(|label| label.starts_with("said:"))
@@ -3290,7 +3303,20 @@ async fn an_onboarding_fixed_line_whose_chat_fails_is_said_as_it_is() {
         });
         let (mut engine, calls, _) = scripted(script.clone());
         engine.submit(written(1, note));
-        let labels = turn_within(&mut engine, Duration::from_secs(10)).await;
+        let started = tokio::time::Instant::now();
+        let labels = turn_within(
+            &mut engine,
+            response_policy::BUDGET + Duration::from_secs(1),
+        )
+        .await;
+        if words.is_some() {
+            assert!(started.elapsed() < response_policy::WAIT, "{labels:?}");
+        }
+        assert_eq!(
+            script.asked.lock().unwrap().len(),
+            usize::from(words.is_none()),
+            "{note}"
+        );
         let said: Vec<_> = labels
             .iter()
             .filter(|label| label.starts_with("said:"))
