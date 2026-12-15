@@ -75,6 +75,7 @@ struct Turn {
 struct Dialogue {
     previous: Option<Turn>,
     current: Option<Turn>,
+    creation: Option<Pending<[u8; 32]>>,
 }
 
 #[cfg(not(test))]
@@ -117,6 +118,7 @@ impl Dialogue {
         Self {
             previous: None,
             current: None,
+            creation: None,
         }
     }
 
@@ -129,6 +131,35 @@ impl Dialogue {
             return;
         }
         self.previous = self.current.replace(turn);
+        if self.creation.as_ref().is_some_and(|p| !matches!(p.origin, Origin::Prepared(id, _) if self.previous.as_ref().is_some_and(|last| last.request == id))) {
+            self.creation = None;
+        }
+    }
+
+    // A heard question about a skill is not permission to install one.
+    // The model can propose a make. Only the next turn can release exactly
+    // that proposal, after the question was actually spoken in full.
+    fn creation(
+        &mut self,
+        request: u64,
+        digest: [u8; 32],
+        spoken_in: Option<u64>,
+        now: Instant,
+    ) -> Option<u64> {
+        let current = self.current.as_ref()?;
+        if current.request != request || current.spent || current.who.is_none() {
+            return None;
+        }
+        if let Some(pending) = self.creation.take()
+            && let Origin::Prepared(asked, _) = pending.origin
+            && spoken_in == Some(asked)
+            && pending.action == digest
+            && self.grant(pending, request, now).is_some()
+        {
+            return Some(asked);
+        }
+        self.creation = Some(Pending::new(Kind::Skill, request, now, WRITE, digest));
+        None
     }
 
     fn grant<T>(&mut self, pending: Pending<T>, request: u64, now: Instant) -> Option<T> {
@@ -198,6 +229,36 @@ impl<T> Pending<T> {
             with_voice(|voice| voice.grant(self, request, now))?
         }
     }
+}
+
+/// Keep only a fingerprint of the proposed arguments. The model's call ID
+/// and its description of what the person said are never evidence of consent.
+pub(crate) fn skill_creation(
+    request: u64,
+    args: &serde_json::Value,
+    question: &str,
+    now: Instant,
+) -> Option<u64> {
+    use sha2::{Digest, Sha256};
+    let digest = Sha256::digest(serde_json::to_vec(args).ok()?).into();
+    let spoken_in = crate::thread::THREAD
+        .lock()
+        .ok()
+        .and_then(|thread| creation_question(&thread, request, question, now));
+    with_voice(|voice| voice.creation(request, digest, spoken_in, now))?
+}
+
+fn creation_question(
+    thread: &crate::thread::Thread,
+    request: u64,
+    question: &str,
+    now: Instant,
+) -> Option<u64> {
+    let (line, ago, cut) = thread.answered_last_but_cut(request, now)?;
+    if cut || ago > WRITE || !line.split_whitespace().eq(question.split_whitespace()) {
+        return None;
+    }
+    thread.answered_request_but(request)
 }
 
 pub(crate) fn addressed(
@@ -927,6 +988,43 @@ mod tests {
                     extra.is_zero().then_some(42)
                 );
             }
+        }
+    }
+
+    #[test]
+    fn creation_rejects_an_unspoken_different_or_interrupted_question() {
+        let now = Instant::now();
+        let mut thread = crate::thread::Thread::new();
+        let question = "Light up every morning. Should I create this skill?";
+        thread.person("Make a daily light skill", true, now);
+        assert_eq!(creation_question(&thread, 2, question, now), None);
+        thread.lamp(1, question, now);
+        assert_eq!(creation_question(&thread, 2, question, now), Some(1));
+        assert_eq!(
+            creation_question(&thread, 2, "Should I create this skill?", now),
+            None
+        );
+        thread.began_over_the_lamps_voice(2);
+        assert_eq!(creation_question(&thread, 2, question, now), None);
+    }
+
+    #[test]
+    fn creation_needs_the_exact_read_back_and_cannot_replay_or_change_the_skill() {
+        let now = Instant::now();
+        for (reply, action, prompt, allowed) in [
+            ("Yes.", [1; 32], Some(1), true),
+            ("Yes.", [2; 32], Some(1), false),
+            ("Yes.", [1; 32], Some(3), false),
+            ("Yes.", [1; 32], None, false),
+            ("No.", [1; 32], Some(1), false),
+            ("Yes, but later.", [1; 32], Some(1), false),
+        ] {
+            let mut d = question(now);
+            assert_eq!(d.creation(1, [1; 32], None, now), None);
+            assert_eq!(d.creation(1, [1; 32], Some(1), now), None);
+            d.admit(turn(2, 3, "owner", reply, now));
+            assert_eq!(d.creation(2, action, prompt, now), allowed.then_some(1));
+            assert_eq!(d.creation(2, action, prompt, now), None);
         }
     }
 
