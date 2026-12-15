@@ -386,11 +386,11 @@ impl SpeakerControlIo for SpeakerReceipts {
 #[test]
 fn coordinator_validates_pcm_then_drain_and_reset_never_proves_output_stopped() {
     let (_directory, bus) = bus();
+    let mut trace = SessionState::default();
+    trace.action_evidence = Some(evidence(&bus));
     let (mut owner, current, permit) = active_reply();
     let turn = current.owner;
     let mut reply = Some(current);
-    let mut trace = SessionState::default();
-    trace.action_evidence = Some(evidence(&bus));
     trace.receipts.admitted(turn, monotonic_us()).unwrap();
     trace.receipts.dispatched(turn, 1).unwrap();
     let mut pending = Some(PendingSpeaker {
