@@ -97,7 +97,7 @@ pub(super) async fn answer(
     let (tx, rx) = mpsc::channel(SENTENCES_AHEAD);
     let writing = stream_reply(&playback, scope.as_ref(), said, tx);
     let writing = response_policy::respond(&playback, tokio::time::Instant::now(), writing);
-    let ended = tokio::try_join!(writing, playback.say(rx));
+    let ended = tokio::try_join!(writing, playback.say(rx, response_policy::Gap::default()));
     let ran = AtomicBool::new(false);
     report_reply(&playback, &ended, &ran, &tools).await;
     finish_reply(&playback, ended, &ran, &ran).await;

@@ -10805,7 +10805,11 @@ for a file read or a reply from another process. These files ship with the
 binaries and are separate from user-installed skills.
 
 Expression's `status::STATUS` holds the offline tint, update breath,
-first and later wait sounds, persistent and temporary light timing, and
-button cues. The wait sound adds no light. Privacy and output limits remain
+wait sounds, persistent and temporary light timing, and button cues.
+The response policy allows one sound per spoken turn. It can play after
+1.5 seconds without speech, or one second after a spoken lead-in ends
+if a tool was called and the answer audio has yet to arrive. The first
+answer packet takes priority. The 12-second deadline never restarts.
+The wait sound adds no light. Privacy and output limits remain
 with the device owners. A temporary request refreshes every 10 seconds and
 expires after 15 seconds without renewal. The person's light then returns.

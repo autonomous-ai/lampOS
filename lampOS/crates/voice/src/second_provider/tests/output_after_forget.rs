@@ -72,11 +72,21 @@ fn turn_noted_with(
         .build()
         .unwrap()
         .block_on(async {
-            check_startup_clips(&engine, &script).await;
-            for line in [
+            let mut lines = vec![
                 crate::spoken_stop::LINE,
                 crate::make_skill_local::WONT_MAKE_LINE,
-            ] {
+            ];
+            for line in lamp_actions::SAID_LINES
+                .into_iter()
+                .chain([LIMIT_TIMER_DONE, LIMIT_REMINDER_DUE])
+                .chain(crate::second_provider::limit_local::time_pieces())
+            {
+                if !lines.contains(&line) {
+                    lines.push(line);
+                }
+            }
+            check_startup_lines(&engine, &script, &lines).await;
+            for line in lines {
                 assert_eq!(speech.try_recv().unwrap(), line);
             }
             engine.submit(start(1));

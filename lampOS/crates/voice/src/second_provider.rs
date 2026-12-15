@@ -255,7 +255,7 @@ fn passing(status: u16) -> bool {
 /// Three kept lines are at most about 1.2 MB.
 const DOWN_LINE_MOST_SAMPLES: usize = 8 * 24_000;
 /// The sounds, said by this route's own voice, so at the reply's level.
-pub const CUE_WORDS: [&str; 3] = ["Hmm.", "Mm.", "Hm."];
+pub const CUE_WORDS: [&str; 3] = lamp_expression::status::STATUS.wait_words;
 /// A sound is at most 0.6 s, its last 30 ms faded out.
 const CUE_MOST_SAMPLES: usize = net::TTS_SAMPLE_RATE as usize * 6 / 10;
 const CUE_FADE_SAMPLES: usize = net::TTS_SAMPLE_RATE as usize * 3 / 100;
@@ -17315,22 +17315,17 @@ fn piece_audio_line(request: u64, piece: usize, samples: usize) -> String {
 }
 
 async fn cue(shared: &Shared, request: u64, clip: Vec<i16>) -> Result<(), Stop> {
-    unspoken(shared, request, clip, true).await
-}
-
-/// Wait audio is never counted as an answer or kept in history.
-async fn unspoken(
-    shared: &Shared,
-    request: u64,
-    clip: Vec<i16>,
-    wait_sound: bool,
-) -> Result<(), Stop> {
     if !shared.kept_for_the_pause(request).await {
         return Err(Stop::Gone);
     }
+    emit_cue(shared, request, clip).await
+}
+
+/// Wait audio is never counted as an answer or kept in history.
+async fn emit_cue(shared: &Shared, request: u64, clip: Vec<i16>) -> Result<(), Stop> {
     // Its time counts in what was heard of the answer, with no words.
     shared.said_piece(request, None);
-    if wait_sound && let Ok(mut only) = shared.wait_sound_only.lock() {
+    if let Ok(mut only) = shared.wait_sound_only.lock() {
         *only = Some(request);
     }
     for part in clip.chunks(PACKET_SAMPLES) {
@@ -17925,6 +17920,7 @@ async fn answer(
     let write_owner_at_end = memory_write_owner.clone();
     // The carried look, for the chat refusing its still ([`Carrying`]).
     let carrying_ref = carrying.as_ref();
+    let (lead_in, gap) = response_policy::Gap::channel();
     let writing = async move {
         if scope.as_ref().is_some_and(|scope| !scope.is_current()) {
             return Err(Stop::Gone);
@@ -19426,7 +19422,9 @@ async fn answer(
                 );
                 return Ok(());
             }
-            // Its calls run now: the next round is out.
+            // Only audio through this piece precedes the tool. Audio from
+            // the next round must never start another wait for this call.
+            lead_in.send_replace(queue.pieces);
             // `LAMP_LOOK_BEFORE_WORDS`: an answer that said it would look and
             // called other functions instead ("Let me look." before a search
             // is a look-up): the rounds after answer from what they find, so
@@ -20700,7 +20698,7 @@ async fn answer(
         agent: false,
     };
     let writing = response_policy::respond(&playback, begun, writing);
-    let saying = playback.say(queued);
+    let saying = playback.say(queued, gap);
     let ended = tokio::try_join!(writing, saying);
     // A stop said over a parked look ended it as the line took it (above);
     // any other line that played nothing puts it back before its turn's end

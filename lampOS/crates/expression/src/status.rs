@@ -4,7 +4,9 @@ use std::time::Duration;
 pub struct Status {
     pub offline: [f32; 3],
     pub update_breath_us: u64,
-    pub slow_answer: [Duration; 2],
+    pub wait_words: [&'static str; 3],
+    pub slow_answer: Duration,
+    pub lead_in_gap: Duration,
     pub keep_path: &'static str,
     pub keep_every_us: u64,
     pub request_refresh: Duration,
@@ -15,7 +17,9 @@ pub struct Status {
 pub const STATUS: Status = Status {
     offline: [1.0, 0.55, 0.12],
     update_breath_us: 10_000_000,
-    slow_answer: [Duration::from_millis(1500), Duration::from_secs(1)],
+    wait_words: ["Hmm.", "Mm.", "Hm."],
+    slow_answer: Duration::from_millis(1500),
+    lead_in_gap: Duration::from_secs(1),
     keep_path: "/var/lib/lampOS/light/person.json",
     keep_every_us: 1_000_000,
     request_refresh: Duration::from_secs(10),

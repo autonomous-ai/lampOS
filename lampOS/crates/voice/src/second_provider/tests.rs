@@ -501,6 +501,10 @@ async fn check_startup_clips(engine: &Engine, script: &Script) {
         crate::spoken_stop::LINE,
         crate::make_skill_local::WONT_MAKE_LINE,
     ];
+    check_startup_lines(engine, script, &lines).await;
+}
+
+async fn check_startup_lines(engine: &Engine, script: &Script, lines: &[&str]) {
     engine.render_fixed_answers();
     tokio::time::timeout(Duration::from_secs(2), async {
         while engine
@@ -4385,6 +4389,109 @@ fn wait_clip_ready(engine: &Engine, ready: bool) {
     if ready {
         *cues.clips.lock().unwrap() = vec![vec![1]];
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_lead_in_whose_next_round_is_out_makes_one_sound() {
+    /// The wait sounds after the reply's first spoken audio: the tool runs
+    /// `tool_ms`, the round after it begins `round_ms` after it is asked,
+    /// and its words' first audio comes `speech_ms` after they do.
+    async fn sounds(
+        initial_ms: u64,
+        lead_in: bool,
+        tool_ms: u64,
+        round_ms: u64,
+        speech_ms: u64,
+    ) -> usize {
+        let mut first = Vec::new();
+        if lead_in {
+            first.push(text("Let me check the news."));
+        }
+        first.push(Ok(ChatEvent::ToolCalls(vec![call(
+            "c1",
+            "get_news",
+            json!({}),
+        )])));
+        first.push(Ok(ChatEvent::Done));
+        let script = Arc::new(Script {
+            heard: Mutex::new([Ok("What's in the news today?".to_owned())].into()),
+            chats: Mutex::new([first, vec![text("Here is the news."), Ok(ChatEvent::Done)]].into()),
+            round_after: Mutex::new(
+                [
+                    Duration::from_millis(initial_ms),
+                    Duration::from_millis(round_ms),
+                ]
+                .into(),
+            ),
+            slow: Some("Here is the news."),
+            slow_by: Some(Duration::from_millis(speech_ms)),
+            ..Script::default()
+        });
+        let tools: ToolRunner = Arc::new(move |_, _, _, _| {
+            Box::pin(async move {
+                tokio::time::sleep(Duration::from_millis(tool_ms)).await;
+                json!({"ok": true})
+            })
+        });
+        let mut engine = Engine::with_clock(
+            script,
+            Arc::new(|| "SYSTEM".to_owned().into()),
+            tools,
+            Arc::new(Instant::now),
+        )
+        .waiting_with_a_sound(true)
+        .announcing(false);
+        wait_clip_ready(&engine, true);
+        spoken_turn(&mut engine);
+
+        let mut cues = 0;
+        loop {
+            match tokio::time::timeout(Duration::from_secs(20), engine.next())
+                .await
+                .expect("the turn ends")
+            {
+                ProviderOutput::Audio {
+                    request: 1, spoken, ..
+                } => {
+                    cues += usize::from(!spoken);
+                }
+                ProviderOutput::TurnComplete { request: 1, .. } => return cues,
+                ProviderOutput::TurnFailed { request: 1, .. } => panic!("turn failed"),
+                _ => {}
+            }
+        }
+    }
+    assert_eq!(sounds(0, true, 3_000, 0, 0).await, 1, "a slow tool");
+    assert_eq!(sounds(0, true, 0, 3_000, 0).await, 1, "a slow round");
+    assert_eq!(sounds(0, true, 300, 300, 0).await, 0, "back in time");
+    assert_eq!(sounds(0, true, 3_000, 3_000, 0).await, 1, "never twice");
+    assert_eq!(
+        sounds(2_000, true, 3_000, 3_000, 0).await,
+        1,
+        "an initial wait consumes the gap cue too"
+    );
+    assert_eq!(
+        sounds(0, false, 1_200, 0, 0).await,
+        0,
+        "no lead-in before 1500 ms"
+    );
+    // The lead-in's audio is 1,500 samples (62.5 ms): its next words come
+    // at once, their audio 1.3 s after it ended, then 0.6 s.
+    assert_eq!(
+        sounds(0, true, 0, 0, 1_363).await,
+        1,
+        "words in time, their audio late"
+    );
+    assert_eq!(
+        sounds(0, true, 0, 0, 663).await,
+        0,
+        "words in time, their audio in time"
+    );
+    assert_eq!(
+        sounds(0, true, 3_000, 0, 1_363).await,
+        1,
+        "a slow tool, then late audio: never twice"
+    );
 }
 
 /// With or without a ready clip, allow seven seconds after the 1.5 s

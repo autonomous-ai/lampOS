@@ -480,6 +480,7 @@ impl Playback<'_> {
     pub(super) async fn say(
         &self,
         mut queued: mpsc::Receiver<(String, Packets, bool)>,
+        mut gap: response_policy::Gap,
     ) -> Result<String, Stop> {
         let Self {
             shared,
@@ -501,7 +502,7 @@ impl Playback<'_> {
         // The answer's pieces handed to the speaker, for their journal line.
         let mut pieces_said = 0;
         loop {
-            let next = queued.recv().await;
+            let next = gap.recv(self, pieces_said, &mut queued).await?;
             let Some((text, mut packets, ends)) = next else {
                 break;
             };
@@ -551,7 +552,11 @@ impl Playback<'_> {
             let mut played = false;
             let mut piece_samples = 0;
             loop {
-                let packet = packets.recv().await;
+                let packet = if played {
+                    packets.recv().await
+                } else {
+                    gap.recv(self, pieces_said, &mut packets).await?
+                };
                 let Some(packet) = packet else {
                     break;
                 };
@@ -559,6 +564,7 @@ impl Playback<'_> {
                 played = true;
                 if answering {
                     piece_samples += samples.len();
+                    gap.play(samples.len());
                 }
                 for part in samples.chunks(PACKET_SAMPLES) {
                     let audio = ProviderOutput::Audio {

@@ -8359,7 +8359,11 @@ kiểm tra các quyết định theo `docs/rules.md`. Vòng đèn có thể th�
 đọc tệp hay chờ tiến trình khác để vẽ từng khung hình.
 
 Bảng `status::STATUS` của Expression quy định màu ngoại tuyến, nhịp cập
-nhật, âm báo chờ, lưu và khôi phục ánh sáng cùng tín hiệu nút bấm. Âm báo
-chờ không đổi ánh sáng. Kỹ năng gia hạn yêu cầu mỗi 10 giây. Sau 15 giây
+nhật, âm báo chờ, lưu và khôi phục ánh sáng cùng tín hiệu nút bấm.
+Mỗi lượt nói có tối đa một âm báo. Âm báo có thể phát sau 1,5 giây nếu
+đèn chưa nói, hoặc một giây sau khi đèn nói xong lời dẫn nếu đã gọi
+công cụ mà vẫn chưa có âm thanh trả lời. Gói âm thanh trả lời đầu tiên
+được ưu tiên. Thời hạn 12 giây không bắt đầu lại. Âm báo chờ không đổi
+ánh sáng. Kỹ năng gia hạn yêu cầu mỗi 10 giây. Sau 15 giây
 không gia hạn, vòng đèn trở về lựa chọn của người dùng. Các giới hạn đầu
 ra và chỉ báo riêng tư vẫn do tiến trình điều khiển thiết bị thực thi.
