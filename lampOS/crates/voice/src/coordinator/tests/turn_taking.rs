@@ -84,6 +84,7 @@ impl Harness {
             privacy_generation: owner.snapshot(time).unwrap().microphone_generation(),
         };
         let reply = Reply {
+            source: crate::speak_now::Source::Answer,
             owner: turn,
             cloud: submitted_request(),
             local_input_ended: true,

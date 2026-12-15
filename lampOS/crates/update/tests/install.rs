@@ -3101,40 +3101,16 @@ fn the_skills_page_loads_skills_with_lamp_skills_own_switches() {
     }
 }
 
-/// A skill the owner asks for by voice at night is told within its run
-/// (#7180; lamp-9adf, 16 Nov 02:28: its answer waited behind quiet hours and
-/// was skipped): `LAMP_TOLD_WHEN_ASKED` on, once, in lamp-voice (its second
-/// route and say service; lamp-skills' told answer is always on), and in no
-/// other.
 #[test]
-fn the_product_tells_a_skill_asked_for_by_voice_in_quiet_hours() {
-    let readers = ["lamp-voice.service"];
-    for (unit, text) in install::PRODUCT {
-        let service = section(text, "Service");
-        let wanted = usize::from(readers.contains(unit));
-        assert_eq!(
-            service
-                .iter()
-                .filter(|line| line.contains("LAMP_TOLD_WHEN_ASKED"))
-                .count(),
-            wanted,
-            "{unit}"
-        );
-        if wanted == 0 {
-            continue;
+fn speech_timing_has_no_product_switches() {
+    for (unit, service) in install::PRODUCT {
+        for name in [
+            "LAMP_TOLD_WHEN_ASKED",
+            "LAMP_TASK_NEWS_AT_PAUSE",
+            "LAMP_SKILL_SAY_WAITS",
+        ] {
+            assert!(!service.contains(name), "{unit} still sets {name}");
         }
-        let line = "Environment=LAMP_TOLD_WHEN_ASKED=on";
-        assert_eq!(
-            service.iter().filter(|set| **set == line).count(),
-            1,
-            "{unit} lacks {line}"
-        );
-    }
-    for unit in readers {
-        assert!(
-            install::PRODUCT.iter().any(|(name, _)| *name == unit),
-            "{unit} is not a product unit"
-        );
     }
 }
 

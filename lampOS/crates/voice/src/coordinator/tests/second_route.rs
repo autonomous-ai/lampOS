@@ -3659,7 +3659,6 @@ fn news_is_told_once_at_the_next_quiet_moment_on_the_second_route_as_on_live() {
             Duration::from_secs(30),
         );
         TEST_TASK_NEWS.with(|given| *given.borrow_mut() = Some(news));
-        TEST_NEWS_AT_PAUSE.with(|at_pause| at_pause.set(true));
         let run = run(Script {
             second: false,
             only,
@@ -3667,7 +3666,6 @@ fn news_is_told_once_at_the_next_quiet_moment_on_the_second_route_as_on_live() {
             mute_at_frame: Some(800),
             ..Script::question(Live::Answer(12))
         });
-        TEST_NEWS_AT_PAUSE.with(|at_pause| at_pause.set(false));
         TEST_TASK_NEWS.with(|given| given.borrow_mut().take());
         (run, heard.try_iter().collect::<Vec<_>>())
     };
@@ -3740,7 +3738,6 @@ fn news_past_its_wait_is_one_short_line_to_a_busy_room_and_whole_to_a_quiet_one(
             Duration::from_secs(ago),
         );
         TEST_TASK_NEWS.with(|given| *given.borrow_mut() = Some(news));
-        TEST_NEWS_AT_PAUSE.with(|at_pause| at_pause.set(true));
         TEST_ROOM_BUSY.with(|room| room.set(busy));
         let run = run(Script {
             second: false,
@@ -3750,7 +3747,6 @@ fn news_past_its_wait_is_one_short_line_to_a_busy_room_and_whole_to_a_quiet_one(
             ..Script::question(Live::Answer(12))
         });
         TEST_ROOM_BUSY.with(|room| room.set(false));
-        TEST_NEWS_AT_PAUSE.with(|at_pause| at_pause.set(false));
         TEST_TASK_NEWS.with(|given| given.borrow_mut().take());
         run
     };
@@ -3817,7 +3813,6 @@ fn with_news_8783(key: &str, short: Option<String>, ago: Duration, script: Scrip
         ago,
     );
     TEST_TASK_NEWS.with(|given| *given.borrow_mut() = Some(news));
-    TEST_NEWS_AT_PAUSE.with(|at_pause| at_pause.set(true));
     let run = run(Script {
         second: false,
         only: true,
@@ -3825,7 +3820,6 @@ fn with_news_8783(key: &str, short: Option<String>, ago: Duration, script: Scrip
         limit: script.limit.max(Duration::from_secs(40)),
         ..script
     });
-    TEST_NEWS_AT_PAUSE.with(|at_pause| at_pause.set(false));
     TEST_TASK_NEWS.with(|given| given.borrow_mut().take());
     run
 }
@@ -4090,13 +4084,9 @@ fn a_sign_ins_news_is_told_while_the_person_is_silent() {
     assert_eq!(news[0]["key"], "sign-in-1-asking");
 }
 
-/// #2602, finding 4 (lamp-75c9, 21 October): a sign-in's news waited for
-/// a quiet room like a task's, though the person had just asked for it and
-/// its question goes unanswered in two minutes. Without
-/// `LAMP_TASK_NEWS_AT_PAUSE`, it is now told at the first pause after the
-/// answer, while a task's news still waits its 15 s.
+/// Sign-in and ordinary news both use the first eligible pause now.
 #[test]
-fn a_sign_ins_news_is_told_at_the_first_pause_without_the_switch() {
+fn sign_in_and_task_news_are_told_at_the_first_pause() {
     let _one = super::pilot_faults::one_session();
     let told = |key: &str| {
         let (news, _heard) = crate::task_news::TaskNews::waiting_for_test_heard(
@@ -4122,29 +4112,20 @@ fn a_sign_ins_news_is_told_at_the_first_pause_without_the_switch() {
         TEST_TASK_NEWS.with(|given| given.borrow_mut().take());
         run
     };
-    let run = told("sign-in-1-asking");
-    run.assert_clean();
-    let news = run.events("task_news");
-    assert_eq!(news.len(), 1, "{}", run.summary());
-    assert_eq!(news[0]["key"], "sign-in-1-asking");
-    assert_eq!(news[0]["at_pause"], true);
-    let since = news[0]["since_turn_ms"].as_u64().unwrap();
-    assert!(
-        (crate::task_news::PAUSE_US / 1_000..crate::task_news::QUIET_US / 1_000).contains(&since),
-        "{since} ms"
-    );
-    // A task's news, the same run: not before its 15 s.
-    let run = told("s1:2:4");
-    run.assert_clean();
-    assert!(
-        run.events("task_news")
-            .iter()
-            .all(|news| news["since_turn_ms"]
-                .as_u64()
-                .is_some_and(|since| since >= crate::task_news::QUIET_US / 1_000)),
-        "{}",
-        run.summary()
-    );
+    for key in ["sign-in-1-asking", "s1:2:4"] {
+        let run = told(key);
+        run.assert_clean();
+        let news = run.events("task_news");
+        assert_eq!(news.len(), 1, "{}", run.summary());
+        assert_eq!(news[0]["key"], key);
+        assert_eq!(news[0]["at_pause"], true);
+        let since = news[0]["since_turn_ms"].as_u64().unwrap();
+        assert!(
+            (crate::task_news::PAUSE_US / 1_000..crate::task_news::QUIET_US / 1_000)
+                .contains(&since),
+            "{key}: {since} ms"
+        );
+    }
 }
 
 #[test]
@@ -4163,7 +4144,6 @@ fn settled_news_at_pause_is_said_once_after_the_answer() {
         Duration::from_secs(30),
     );
     TEST_TASK_NEWS.with(|given| *given.borrow_mut() = Some(news));
-    TEST_NEWS_AT_PAUSE.with(|at_pause| at_pause.set(true));
     let run = run(Script {
         second: false,
         only: true,
@@ -4171,7 +4151,6 @@ fn settled_news_at_pause_is_said_once_after_the_answer() {
         mute_at_frame: Some(800),
         ..Script::question(Live::Answer(12))
     });
-    TEST_NEWS_AT_PAUSE.with(|at_pause| at_pause.set(false));
     TEST_TASK_NEWS.with(|given| given.borrow_mut().take());
     run.assert_clean();
     let news = run.events("task_news");
@@ -4231,7 +4210,6 @@ fn a_still_working_beat_waits_for_no_conversation_even_at_pause() {
             }],
         });
         TEST_TASK_NEWS.with(|given| *given.borrow_mut() = Some(news));
-        TEST_NEWS_AT_PAUSE.with(|at_pause| at_pause.set(true));
         // A face there: a beat waits for someone there (#8783).
         TEST_FACE_THERE.with(|there| there.set(true));
         let run = run(Script {
@@ -4243,7 +4221,6 @@ fn a_still_working_beat_waits_for_no_conversation_even_at_pause() {
             ..Script::question(Live::Answer(12))
         });
         TEST_FACE_THERE.with(|there| there.set(false));
-        TEST_NEWS_AT_PAUSE.with(|at_pause| at_pause.set(false));
         TEST_TASK_NEWS.with(|given| given.borrow_mut().take());
         run
     };
@@ -4317,7 +4294,6 @@ fn a_still_working_beat_after_talk_is_told_while_the_speakers_count_as_there() {
             }],
         });
         TEST_TASK_NEWS.with(|given| *given.borrow_mut() = Some(news));
-        TEST_NEWS_AT_PAUSE.with(|at_pause| at_pause.set(true));
         let run = run(Script {
             second: false,
             only: true,
@@ -4326,7 +4302,6 @@ fn a_still_working_beat_after_talk_is_told_while_the_speakers_count_as_there() {
             limit: Duration::from_secs(40),
             ..Script::question(Live::Answer(12))
         });
-        TEST_NEWS_AT_PAUSE.with(|at_pause| at_pause.set(false));
         TEST_TASK_NEWS.with(|given| given.borrow_mut().take());
         run
     };
@@ -4371,7 +4346,6 @@ fn with_the_switch_on_a_sign_ins_news_goes_ahead_of_a_tasks() {
         Duration::from_secs(30),
     );
     TEST_TASK_NEWS.with(|given| *given.borrow_mut() = Some(news));
-    TEST_NEWS_AT_PAUSE.with(|at_pause| at_pause.set(true));
     let run = run(Script {
         second: false,
         only: true,
@@ -4379,7 +4353,6 @@ fn with_the_switch_on_a_sign_ins_news_goes_ahead_of_a_tasks() {
         mute_at_frame: Some(800),
         ..Script::question(Live::Answer(12))
     });
-    TEST_NEWS_AT_PAUSE.with(|at_pause| at_pause.set(false));
     TEST_TASK_NEWS.with(|given| given.borrow_mut().take());
     run.assert_clean();
     let news = run.events("task_news");
@@ -4418,7 +4391,6 @@ fn speech_holds_the_quiet_with_or_without_words_and_a_wordless_requests_tail_doe
             Duration::from_secs(30),
         );
         TEST_TASK_NEWS.with(|given| *given.borrow_mut() = Some(news));
-        TEST_NEWS_AT_PAUSE.with(|at_pause| at_pause.set(true));
         let run = run(Script {
             second: false,
             live_hears: hears,
@@ -4426,7 +4398,6 @@ fn speech_holds_the_quiet_with_or_without_words_and_a_wordless_requests_tail_doe
             mute_at_frame: Some(800),
             ..Script::question(Live::Answer(0))
         });
-        TEST_NEWS_AT_PAUSE.with(|at_pause| at_pause.set(false));
         TEST_TASK_NEWS.with(|given| given.borrow_mut().take());
         run
     };
@@ -4531,12 +4502,11 @@ fn stuffy_airs_line_with_its_default_life_is_said_a_minute_after_the_talk_throug
     let _one = super::pilot_faults::one_session();
     const MINUTE: u64 = crate::say::HOLD_AFTER_TALK_US;
     const LIFE_US: u64 = 30_000_000;
-    let said = |waits: bool| {
+    let said = || {
         let (says, line, answered) = crate::say::Says::line_for_test(
             r#"{"skill":"stuffy-air","note":"Suggest letting some fresh air in.","priority":5,"expires_in_ms":30000}"#,
         );
         TEST_SAYS.with(|given| *given.borrow_mut() = Some(says));
-        TEST_SKILL_SAY_WAITS.with(|on| on.set(waits));
         // Capture frames are 10 ms: the answer's turn finishes near 2.4 s,
         // the line is read near 7.4 s.
         let run = run(Script {
@@ -4548,7 +4518,6 @@ fn stuffy_airs_line_with_its_default_life_is_said_a_minute_after_the_talk_throug
             limit: Duration::from_secs(110),
             ..Script::question(Live::Answer(12))
         });
-        TEST_SKILL_SAY_WAITS.with(|on| on.set(false));
         TEST_SAYS.with(|given| given.borrow_mut().take());
         (run, answered.try_iter().collect::<Vec<_>>())
     };
@@ -4562,28 +4531,19 @@ fn stuffy_airs_line_with_its_default_life_is_said_a_minute_after_the_talk_throug
         assert_eq!(begun.len(), 1, "{}", run.summary());
         begun[0]
     };
-    for waits in [false, true] {
-        let (run, answered) = said(waits);
+    {
+        let (run, answered) = said();
         run.assert_clean();
         assert!(
             matches!(
                 answered.as_slice(),
                 [Answer::Begun(_), Answer::Done(Outcome::Spoken)]
             ),
-            "{waits}: {answered:?}: {}",
+            "{answered:?}: {}",
             run.summary()
         );
         let begun = begun_at(&run);
         let finished = run.finished(1)["at_us"].as_u64().unwrap();
-        if !waits {
-            assert!(
-                begun.abs_diff(finished + crate::say::QUIET_US) < 1_000_000,
-                "off: begun {begun}, the answer's turn finished {finished}: {}",
-                run.summary()
-            );
-            assert!(run.events("skill_say_held").is_empty());
-            continue;
-        }
         let held = run.events("skill_say_held");
         assert_eq!(held.len(), 1, "{}", run.summary());
         let asked = held[0]["at_us"].as_u64().unwrap();
@@ -4624,12 +4584,11 @@ fn stuffy_airs_line_with_its_default_life_is_said_a_minute_after_the_talk_throug
 fn a_held_note_ended_unsaid_is_journaled_with_why_through_the_loop() {
     use crate::say::{Answer, Outcome, SOMEONE_TALKING};
     let _one = super::pilot_faults::one_session();
-    let said = |waits: bool| {
+    let said = || {
         let (says, line, answered) = crate::say::Says::line_for_test(
             r#"{"skill":"sip-of-water","note":"Suggest a sip of water.","priority":5,"expires_in_ms":120000,"may_end_unsaid":true}"#,
         );
         TEST_SAYS.with(|given| *given.borrow_mut() = Some(says));
-        TEST_SKILL_SAY_WAITS.with(|on| on.set(waits));
         // Capture frames are 10 ms: the answer's turn finishes near 2.4 s,
         // the note is read near 7.4 s, and the line at 40 s is heard as no
         // words, told idle, unanswered.
@@ -4644,23 +4603,10 @@ fn a_held_note_ended_unsaid_is_journaled_with_why_through_the_loop() {
             limit: Duration::from_secs(80),
             ..Script::question(Live::Answer(12))
         });
-        TEST_SKILL_SAY_WAITS.with(|on| on.set(false));
         TEST_SAYS.with(|given| given.borrow_mut().take());
         (run, answered.try_iter().collect::<Vec<_>>())
     };
-    let (run, answered) = said(false);
-    run.assert_clean();
-    assert!(
-        matches!(
-            answered.as_slice(),
-            [Answer::Begun(_), Answer::Done(Outcome::Spoken)]
-        ),
-        "off: {answered:?}: {}",
-        run.summary()
-    );
-    assert!(run.events("skill_say_held").is_empty());
-    assert!(run.events("skill_say_held_ended").is_empty());
-    let (run, answered) = said(true);
+    let (run, answered) = said();
     run.assert_clean();
     assert_eq!(
         answered,
@@ -4706,11 +4652,10 @@ fn a_skills_say_waits_a_minute_after_the_talk_ends_through_the_loop() {
     const NOTE: &str = "Suggest letting some fresh air in.";
     const MINUTE: u64 = crate::say::HOLD_AFTER_TALK_US;
     // Capture frames are 10 ms: muted at `mute_at`, bounded 20 s past it.
-    let said = |waits: bool, speak_at: &'static [u64], mute_at: u64| {
+    let said = |speak_at: &'static [u64], mute_at: u64| {
         let (says, answered) =
             crate::say::Says::note_for_test("stuffy-air", NOTE, crate::say::NORMAL_PRIORITY);
         TEST_SAYS.with(|given| *given.borrow_mut() = Some(says));
-        TEST_SKILL_SAY_WAITS.with(|on| on.set(waits));
         // Both the first turn and the later unanswered call must appear on
         // voice/state to count as talk. Unaddressed room sound stays idle.
         TEST_NAMED_LINES.with(|named| named.set(1 + speak_at.len() as u32));
@@ -4726,7 +4671,6 @@ fn a_skills_say_waits_a_minute_after_the_talk_ends_through_the_loop() {
             ..Script::question(Live::Answer(12))
         });
         TEST_NAMED_LINES.with(|named| named.set(0));
-        TEST_SKILL_SAY_WAITS.with(|on| on.set(false));
         TEST_SAYS.with(|given| given.borrow_mut().take());
         (run, answered.try_iter().collect::<Vec<_>>())
     };
@@ -4770,21 +4714,7 @@ fn a_skills_say_waits_a_minute_after_the_talk_ends_through_the_loop() {
             run.summary()
         );
     };
-    // Off: as today, at its quiet (15 s) after the answer, counted from the
-    // turn's last sound, a pass before its `turn_finished`.
-    let (run, answered) = said(false, &[], 9_000);
-    run.assert_clean();
-    spoken(&answered, &run);
-    let (begun, finished) = times(&run);
-    assert!(
-        begun.abs_diff(finished + crate::say::QUIET_US) < 1_000_000,
-        "off: begun {begun}, the answer's turn finished {finished}: {}",
-        run.summary()
-    );
-    assert!(run.events("skill_say_held").is_empty());
-    assert!(run.events("skill_say_held_ended").is_empty());
-    // On: a minute after the talk's end, not a moment sooner.
-    let (run, answered) = said(true, &[], 9_000);
+    let (run, answered) = said(&[], 9_000);
     run.assert_clean();
     spoken(&answered, &run);
     let (begun, finished) = times(&run);
@@ -4800,7 +4730,7 @@ fn a_skills_say_waits_a_minute_after_the_talk_ends_through_the_loop() {
     assert_eq!(held[0]["skill"], "stuffy-air");
     // A line inside the minute (at 40 s), unanswered: a new talk, and the
     // minute again from its end.
-    let (run, answered) = said(true, &[4_000], 11_500);
+    let (run, answered) = said(&[4_000], 11_500);
     run.assert_clean();
     spoken(&answered, &run);
     assert_eq!(run.events("local_endpoint").len(), 2, "{}", run.summary());
@@ -4825,7 +4755,7 @@ fn a_skills_say_waits_a_minute_after_the_talk_ends_through_the_loop() {
 fn the_lamps_own_worded_say_holds_no_skills_say_after_it_through_the_loop() {
     use crate::say::{Answer, Outcome};
     let _one = super::pilot_faults::one_session();
-    let said = |waits: bool| {
+    let said = || {
         let (mut says, then, then_answered) = crate::say::Says::line_for_test(
             r#"{"skill":"sip-of-water","note":"Suggest a sip of water.","priority":5,"expires_in_ms":120000}"#,
         );
@@ -4835,7 +4765,6 @@ fn the_lamps_own_worded_say_holds_no_skills_say_after_it_through_the_loop() {
             crate::say::NORMAL_PRIORITY,
         );
         TEST_SAYS.with(|given| *given.borrow_mut() = Some(says));
-        TEST_SKILL_SAY_WAITS.with(|on| on.set(waits));
         let run = run(Script {
             second: false,
             only: true,
@@ -4846,7 +4775,6 @@ fn the_lamps_own_worded_say_holds_no_skills_say_after_it_through_the_loop() {
             limit: Duration::from_secs(110),
             ..Script::question(Live::Answer(12))
         });
-        TEST_SKILL_SAY_WAITS.with(|on| on.set(false));
         TEST_SAYS.with(|given| given.borrow_mut().take());
         (
             run,
@@ -4854,8 +4782,8 @@ fn the_lamps_own_worded_say_holds_no_skills_say_after_it_through_the_loop() {
             then_answered.try_iter().collect::<Vec<_>>(),
         )
     };
-    for waits in [false, true] {
-        let (run, first, then) = said(waits);
+    {
+        let (run, first, then) = said();
         run.assert_clean();
         for answered in [&first, &then] {
             assert!(
@@ -4863,7 +4791,7 @@ fn the_lamps_own_worded_say_holds_no_skills_say_after_it_through_the_loop() {
                     answered.as_slice(),
                     [Answer::Begun(_), Answer::Done(Outcome::Spoken)]
                 ),
-                "{waits}: {answered:?}: {}",
+                "{answered:?}: {}",
                 run.summary()
             );
         }
@@ -4889,13 +4817,13 @@ fn the_lamps_own_worded_say_holds_no_skills_say_after_it_through_the_loop() {
         let finished = run.finished(1)["at_us"].as_u64().unwrap();
         assert!(
             begun[1].1.abs_diff(finished + crate::say::QUIET_US) < 2_000_000,
-            "{waits}: the second begun {}, the first's turn finished {finished}: {}",
+            "the second begun {}, the first's turn finished {finished}: {}",
             begun[1].1,
             run.summary()
         );
         assert!(
             run.events("skill_say_held").is_empty(),
-            "{waits}: never held: {}",
+            "never held: {}",
             run.summary()
         );
     }
@@ -4910,12 +4838,11 @@ fn the_lamps_own_worded_say_holds_no_skills_say_after_it_through_the_loop() {
 fn the_stuffy_air_skills_line_said_whole_is_told_to_the_provider_worker() {
     use crate::say::{Answer, Outcome};
     let _one = super::pilot_faults::one_session();
-    let told = |skill: &str, air_facts: bool, waits: bool| {
+    let told = |skill: &str, air_facts: bool| {
         let (says, answered) =
             crate::say::Says::note_for_test(skill, "Suggest a window.", crate::say::URGENT_FROM);
         TEST_SAYS.with(|given| *given.borrow_mut() = Some(says));
         TEST_AIR_FACTS.with(|on| on.set(air_facts));
-        TEST_SKILL_SAY_WAITS.with(|on| on.set(waits));
         let run = run(Script {
             second: false,
             only: true,
@@ -4923,32 +4850,29 @@ fn the_stuffy_air_skills_line_said_whole_is_told_to_the_provider_worker() {
             mute_at_frame: Some(800),
             ..Script::question(Live::Answer(12))
         });
-        TEST_SKILL_SAY_WAITS.with(|on| on.set(false));
         TEST_AIR_FACTS.with(|on| on.set(false));
         TEST_SAYS.with(|given| given.borrow_mut().take());
         (run, answered.try_iter().collect::<Vec<_>>())
     };
-    for (skill, air_facts, waits, tells) in [
-        (crate::air_told::SKILL, true, true, 1),
-        ("stretch", true, true, 0),
-        (crate::air_told::SKILL, true, false, 0),
-        (crate::air_told::SKILL, false, true, 0),
-        (crate::air_told::SKILL, false, false, 0),
+    for (skill, air_facts, tells) in [
+        (crate::air_told::SKILL, true, 1),
+        ("stretch", true, 0),
+        (crate::air_told::SKILL, false, 0),
     ] {
-        let (run, answered) = told(skill, air_facts, waits);
+        let (run, answered) = told(skill, air_facts);
         run.assert_clean();
         assert!(
             matches!(
                 answered.as_slice(),
                 [Answer::Begun(_), Answer::Done(Outcome::Spoken)]
             ),
-            "{skill} {air_facts} {waits}: {answered:?}: {}",
+            "{skill} {air_facts}: {answered:?}: {}",
             run.summary()
         );
         assert_eq!(
             run.seen.air_said.len(),
             tells,
-            "{skill} {air_facts} {waits}: {:?}: {}",
+            "{skill} {air_facts}: {:?}: {}",
             run.seen.air_said,
             run.summary()
         );
@@ -5112,15 +5036,11 @@ fn second_only_skill_line(
     (run, answered.try_iter().collect())
 }
 
-/// #3697 (lamp-52e6, 27 Oct): the shutdown's line asked while a person is
-/// still speaking, the microphone going on: its cached sound (3.5 s at
-/// 24 kHz), and the plain text it falls back to. The line cuts their turn and
-/// begins; the rest of what they say is drained, never queued for a turn that
-/// will not send it, so the voice goes on (it had ended on "microphone to
-/// provider queue exceeded bound").
+/// #3697: shutdown still drains input without overflowing the provider
+/// queue. Its cached and fallback lines both yield before first audio.
 #[test]
-fn the_shutdowns_last_words_over_a_person_speaking_play_and_the_voice_goes_on() {
-    use crate::say::{Answer, Words};
+fn the_shutdowns_last_words_yield_to_a_person_and_the_voice_goes_on() {
+    use crate::say::{Answer, Outcome, Words};
     const LINE: &str = "Going to sleep now.";
     let _one = super::pilot_faults::one_session();
     for cached in [true, false] {
@@ -5146,23 +5066,21 @@ fn the_shutdowns_last_words_over_a_person_speaking_play_and_the_voice_goes_on() 
         let answered: Vec<_> = answered.try_iter().collect();
         run.assert_clean();
         assert!(
-            matches!(answered.first(), Some(Answer::Begun(_))),
+            matches!(answered.as_slice(), [Answer::Begun(_), Answer::Done(Outcome::Dropped(why))] if why == "person_speaking"),
             "cached {cached}: {answered:?}"
         );
+        assert!(
+            run.events("speaker_first_write").is_empty(),
+            "{}",
+            run.summary()
+        );
+        assert!(!run.seen.chunks.iter().any(|chunk| chunk.accepted));
         if cached {
             assert!(
                 run.events("skill_sound")
                     .iter()
                     .any(|event| event["last_words"] == true && event["plays"] == true),
                 "{}",
-                run.summary()
-            );
-            assert!(
-                run.seen
-                    .chunks
-                    .iter()
-                    .any(|chunk| chunk.accepted && chunk.value == 500),
-                "the last words were not played: {}",
                 run.summary()
             );
         } else {
