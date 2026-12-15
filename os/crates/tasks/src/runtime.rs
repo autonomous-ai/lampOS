@@ -1327,6 +1327,11 @@ pub fn read_targets_or_newer(path: &Path) -> io::Result<Result<BTreeMap<String, 
         {
             return Err(invalid("invalid target alias"));
         }
+        // Gemini CLI is the lamp's own engine only (#10676): never a
+        // computer's, whether written by hand or from the machines.
+        if target.engine.lamp_only() && name != LAMP_TARGET {
+            return Err(invalid("a lamp-only engine is a target only as the lamp"));
+        }
         target
             .validate()
             .map_err(|_| invalid("invalid configured target"))?;
@@ -7761,6 +7766,26 @@ mod tests {
     fn write_targets(path: &Path, value: &Value) {
         fs::write(path, serde_json::to_vec(value).unwrap()).unwrap();
         fs::set_permissions(path, fs::Permissions::from_mode(0o600)).unwrap();
+    }
+
+    /// #10676: a computer target on Gemini CLI, by hand or from the
+    /// machines, is refused; the lamp's own target may be on it.
+    #[test]
+    fn a_lamp_only_engine_is_never_a_computers_target() {
+        let dir = root();
+        let path = dir.path().join("targets.json");
+        let mut value = targets();
+        value["targets"]["coding"]["engine"] = json!("gemini");
+        write_targets(&path, &value);
+        assert!(read_targets(&path).is_err());
+        let target = value["targets"]["coding"].take();
+        value["targets"] = json!({});
+        value["targets"][LAMP_TARGET] = target;
+        write_targets(&path, &value);
+        assert_eq!(
+            read_targets(&path).unwrap()[LAMP_TARGET].engine,
+            EngineKind::Gemini
+        );
     }
 
     #[test]

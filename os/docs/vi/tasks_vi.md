@@ -3812,7 +3812,7 @@ phiên quyết định nơi nó chạy, còn việc thật sự chưa đăng nh�
 chạy. Test:
 `the_lamps_fenced_direct_codex_said_signed_out_still_prepares`.
 
-`do.task` của một skill và một make trên Codex hoặc Claude Code, agent mặc
+`do.task` của một skill và một make trên Codex, Claude Code hoặc Gemini CLI, agent mặc
 định của đèn, đi cùng đường như skill run hay make trên phiên trực tiếp của
 Hermes (`skill_turn`: quyền skill-start của run, lời nhắc gọi launcher
 `/usr/local/lib/lampos/skill-start <run-id>`, câu trả lời chỉ được giữ khi
@@ -3827,16 +3827,16 @@ LAMP_CONTROL_TOKEN LAMP_CONTROL_SOCKET LAMP_NS_NET`, và dòng cuối
 namespace cho thấy thư mục skill-start (`Q=/run/lampos-skill-start`). Wrapper
 không có những dòng đó (bản thường đầu tiên của #9671, hay bất kỳ bản nào
 khác) bị từ chối, nên với nó skill run hay make
-trên Codex hoặc Claude Code bị từ chối như trước và không gì được chạy: công
+trên Codex, Claude Code hoặc Gemini CLI bị từ chối như trước và không gì được chạy: công
 tắc không bao giờ đưa một agent ngoài namespace vào skill run. Một make mà
-lamp-tasks của đèn Codex hay Claude Code không nhận (công tắc trực tiếp tắt,
+lamp-tasks của đèn Codex, Claude Code hay Gemini CLI không nhận (công tắc trực tiếp tắt,
 hoặc wrapper không phải bản có namespace) bị từ chối `not_taken`
 (`pai_tasks::skill_make::NOT_TAKEN`), lamp-voice coi như không có make run:
 nó tự làm skill bằng model riêng, như trước (docs/skills.md). Để giọng nói
 không giao make nào cho đèn như vậy, target `lamp` trong câu trả lời targets
-chỉ có `"direct":true` khi Codex hoặc Claude Code của nó nhận make ở đó
+chỉ có `"direct":true` khi Codex, Claude Code hoặc Gemini CLI của nó nhận make ở đó
 (`crate::direct::takes_runs`, đúng như socket make chọn), không có trên mọi
-đèn khác; lamp-voice chỉ giao make cho Codex hoặc Claude Code khi có trường
+đèn khác; lamp-voice chỉ giao make cho Codex, Claude Code hoặc Gemini CLI khi có trường
 này (`make_skill_agent::Agent::takes`), nên khi công tắc tắt lần tạo vẫn như
 trước (test:
 `the_targets_answer_says_direct_only_while_the_lamps_codex_takes_a_make`). Tham số mỗi
@@ -3858,6 +3858,10 @@ nhận Gemini làm remote default, và lời "nhờ Gemini làm trên máy tính
 tôi" không được chuyển tới đó (`EngineKind::lamp_only`, lọc trong
 `Engine::computer_agents` và `remote_default_for`; test:
 `engine::tests::gemini_is_never_a_computers_agent_or_remote_default`).
+Nó cũng không bao giờ là engine target của một máy tính: tệp targets ghi
+`gemini` cho target nào khác `lamp` bị từ chối (`read_targets`), và
+`serve --targets-from-machines gemini` bị từ chối ngay lúc khởi động (test:
+`runtime::tests::a_lamp_only_engine_is_never_a_computers_target`).
 
 Gemini CLI, được cài bằng nút bấm trong app (`gemini_install` của
 lamp-update, docs/install.md, "Gemini CLI on the lamp"), đi cùng đường trực
@@ -4258,7 +4262,7 @@ không thêm gì vào prompt của lượt ngoài một dòng việc-còn-mở b
   không có dòng nào ("Bản ghi công việc", bên dưới).
   Việc được coi là làm trên đèn khi engine là Hermes, OpenClaw, hoặc một
   engine khác của chính đèn theo lần phần tasks báo gần nhất (Codex, Claude
-  Code chạy trực tiếp, #9646, #9647; nên một máy tính ai đó đặt tên `lamp`
+  Code, Gemini CLI chạy trực tiếp, #9646, #9647, #10676; nên một máy tính ai đó đặt tên `lamp`
   vẫn là máy tính). Engine riêng của đèn không bao giờ được nói tên với người dùng (#7930,
   chủ đèn): lời đọc lại, `where` và lời giao việc nói "the lamp", tin báo
   nói "the lamp" và thêm "Never tell the person which agent runs their

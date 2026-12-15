@@ -1841,9 +1841,9 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     (an explicit `installed: false`, from an older Harness or the raw
     probe) is `engine_missing`; known `signedIn: false` (Claude Code and
     Codex only) is `engine_not_signed_in`, in that order. The lamp's own
-    Codex or Claude Code on its direct session (its switch on and its
-    program lamp-update's namespaced one, `pai_tasks::direct::takes_runs`;
-    #9646, #9647) is never refused `engine_not_signed_in`: installed by the
+    Codex, Claude Code or Gemini CLI on its direct session (its switch on,
+    Gemini CLI having none, and its program lamp-update's namespaced one,
+    `pai_tasks::direct::takes_runs`; #9646, #9647, #10676) is never refused `engine_not_signed_in`: installed by the
     app's tap, its login is kept only in its namespace, so Harness's look of
     the lamp reads it signed out; the session's own fence gate decides where
     it runs, and a real logout is learned only at run time. Test:
@@ -2162,7 +2162,7 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     set up, never sent to a computer. A finished task's news adds that it was
     done here on the lamp ("I did it here on the lamp"), for Hermes,
     OpenClaw, or another of the lamp's own engines as the tasks part last
-    said them (Codex, Claude Code run directly, #9646, #9647; so a computer
+    said them (Codex, Claude Code, Gemini CLI run directly, #9646, #9647, #10676; so a computer
     someone named `lamp` stays a computer); a session joined on a computer
     is told as that computer's. The lamp's own engine is never
     named to the person (#7930, the owner): its read-back, `where` and
@@ -7104,7 +7104,7 @@ reads such an agent signed out (its login lives only in its namespace), so a
 spoken task's `prepare` for the lamp never refuses it `engine_not_signed_in`
 while its direct session takes runs (above, "Refused at `prepare`").
 
-A skill's `do.task` and a make on Codex or Claude Code, the lamp's default,
+A skill's `do.task` and a make on Codex, Claude Code or Gemini CLI, the lamp's default,
 take the same path as a skill run or make on Hermes's direct session
 (`skill_turn`: the run's skill-start grant, its prompt naming the launcher
 `/usr/local/lib/lampos/skill-start <run-id>`, the answer kept only when the
@@ -7118,17 +7118,17 @@ LAMP_CONTROL_TOKEN LAMP_CONTROL_SOCKET LAMP_NS_NET`, and as its last line
 `exec /usr/bin/unshare ... /usr/local/lib/lampos/<engine>-ns "$@"`, whose
 script shows the skill-start folder (`Q=/run/lampos-skill-start`). A wrapper
 without those lines (#9671's first, plain one, or any other) is refused, so a
-skill's run or a make on Codex or Claude Code is refused as before and nothing
+skill's run or a make on Codex, Claude Code or Gemini CLI is refused as before and nothing
 is started: the switch
 never puts an agent outside a namespace on a skill's run. A make the
-lamp-tasks of a Codex or Claude Code lamp takes none for (its direct session
+lamp-tasks of a Codex, Claude Code or Gemini CLI lamp takes none for (its direct session
 off, or its wrapper not the namespaced one) is refused `not_taken`
 (`pai_tasks::skill_make::NOT_TAKEN`), which lamp-voice takes as no make run:
 it makes the skill with its own model, as before (docs/skills.md). So that the
 voice hands such a lamp no make at all, the targets answer's `lamp` target
-carries `"direct":true` only while its Codex or Claude Code takes a make
+carries `"direct":true` only while its Codex, Claude Code or Gemini CLI takes a make
 there (`crate::direct::takes_runs`, as the make socket picks it), absent on
-every other lamp; lamp-voice hands a make to Codex or Claude Code only with
+every other lamp; lamp-voice hands a make to Codex, Claude Code or Gemini CLI only with
 it (`make_skill_agent::Agent::takes`), so with the switch off the make is
 as before (test:
 `the_targets_answer_says_direct_only_while_the_lamps_codex_takes_a_make`). Each turn's
@@ -7151,6 +7151,10 @@ Gemini remote default, and a named "have Gemini do it on my computer" is
 not routed there (`EngineKind::lamp_only`, filtered in
 `Engine::computer_agents` and `remote_default_for`; test:
 `engine::tests::gemini_is_never_a_computers_agent_or_remote_default`).
+Nor is it ever a computer's target engine: a targets file naming
+`gemini` for any target but `lamp` is refused (`read_targets`), and
+`serve --targets-from-machines gemini` is refused at the start (test:
+`runtime::tests::a_lamp_only_engine_is_never_a_computers_target`).
 
 Gemini CLI, installed on the app's tap (lamp-update's `gemini_install`,
 docs/install.md, "Gemini CLI on the lamp"), takes the same direct path as

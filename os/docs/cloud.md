@@ -1025,9 +1025,9 @@ check` when no running lamp-update reads it; the reply is
 `{"install": "started"}`. `lamp-update serve` (with its own switch on)
 hears it beside the app's checks: a tap for Hermes, on and missing or
 failed, ends the wait between rounds (one said during a round is kept), and
-the status says `waiting`; a tap for OpenClaw, Codex or Claude Code the
+the status says `waiting`; a tap for OpenClaw, Codex, Claude Code or Gemini CLI the
 same, each agent with its own minute (Codex and Claude Code only with their
-switch `tap`; else refused by lamp-cloud as above, or dropped with a line). An unknown engine, an agent off, or one not missing is dropped
+switch `tap`, Gemini CLI with no switch, #10676; else refused by lamp-cloud as above, or dropped with a line). An unknown engine, an agent off, or one not missing is dropped
 with a journal line. A tap for OpenClaw opens `Window::Asked` for the next
 round's OpenClaw step in the same way, which takes its turn after Hermes's
 in Harness's one-shot. The next round's Hermes step then

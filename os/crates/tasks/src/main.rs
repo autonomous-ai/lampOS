@@ -102,14 +102,18 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             "--reply-named" => reply_named = true,
             "--engines-from-machines" => engines_from_machines = true,
             "--targets-from-machines" => {
-                let engine = args
-                    .next()
-                    .ok_or("--targets-from-machines needs claude, codex or opencode")?;
+                // A computer's engine; Gemini CLI is the lamp's own only
+                // (`EngineKind::lamp_only`, #10676), so it is refused here as
+                // `read_targets` refuses it for a computer.
+                const NEEDS: &str = "--targets-from-machines needs claude, codex, opencode, devin, devin-cloud, hermes or openclaw (never gemini, the lamp's own only)";
+                let engine = args.next().ok_or(NEEDS)?;
                 from_machines = Some(
                     serde_json::from_value::<pai_tasks::harness::EngineKind>(
                         serde_json::Value::String(engine),
                     )
-                    .map_err(|_| "--targets-from-machines needs claude, codex or opencode")?,
+                    .ok()
+                    .filter(|engine| !engine.lamp_only())
+                    .ok_or(NEEDS)?,
                 );
             }
             "--dir" => dir = Some(PathBuf::from(args.next().ok_or("--dir needs a path")?)),
