@@ -967,10 +967,10 @@ separates control from audio. Every new channel needs its own overflow and
 freshness rules; one generic queue setting is insufficient.
 
 **Scheduling:** Assign groups of callbacks to separate executors
-when they need isolation. An event executor reduces polling work, but its
-event queue can grow without bound under overload. Borrow explicit scheduling
-and ready-event handling, while keeping bounded queues and independent audio
-workers. Do not assume that using an executor, async Rust or more threads proves
+when they need isolation. Dispatching ready events can reduce polling.
+Without a queue limit, events accumulate when producers outpace workers.
+Use bounded queues, explicit scheduling and independent audio workers.
+Do not assume that using an executor, async Rust or more threads proves
 a deadline. Measure scheduling delays under concurrent load.
 
 **Real-time discipline:** avoid unbounded blocking and cold allocation on timing
