@@ -234,7 +234,7 @@ class Contracts(unittest.TestCase):
         self.assertLess(build.index("lampos-pr-crates-test.py"), build.index("- name: Rust"))
         self.assertGreater(build.index("lampos-pr-crates-test.py"), build.index("actions/checkout@"))
         self.assertEqual(re.findall(r"^  ([a-z][a-z0-9-]*):$", ARM.split("jobs:\n")[1], re.M),
-                         ["route", "reuse", "arm64", "arm64-release", "arm64-test", "cache",
+                         ["ask", "route", "reuse", "arm64", "arm64-release", "arm64-test", "cache",
                           "publish", "promote-stable", "report-full-run-failure", "mirror-cdn"])
 
     def test_fake_nextest_consumer(self):

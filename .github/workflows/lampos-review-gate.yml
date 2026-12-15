@@ -87,3 +87,26 @@ jobs:
           rc=$?
           [ "$rc" -eq 2 ] && { echo "::error::the review gate could not run (exit 2)"; exit 1; }
           echo "review gate: $([ "$rc" -eq 0 ] && echo PASS || echo 'not ready (the status says why)')"
+
+  start:
+    name: start deferred ARM64 tests
+    permissions:
+      actions: write
+      contents: read
+      pull-requests: read
+      issues: read
+    if: >-
+      github.event_name == 'issue_comment' && github.event.action != 'deleted' &&
+      (github.event.issue.pull_request || github.event.issue.number == 10592) &&
+      startsWith(github.event.comment.body, 'READ ASK ')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: lamp-voice
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B -I .github/scripts/lampos-ask.py
