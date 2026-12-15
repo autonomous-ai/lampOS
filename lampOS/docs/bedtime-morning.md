@@ -373,7 +373,8 @@ described below; missing trust never starts a new or pending Rest/Wake.
 `known` and, when trusted and recent, `day` and `minute`; Skills does not
 subscribe to an external publisher of that name. The engine refuses a
 scheduled sample more than two minutes old. Clock triggers use the same
-conditions and Policy gate as sensor triggers.
+conditions as sensor triggers; no skill asks the Policy since #10683, and a
+moment goes to the brain as its own turn.
 
 Named daily chances use `LAMP_SKILLS_DAILY_FILE` (or `--daily-state PATH`) in a dedicated private directory
 (mode 0700). The ledger is mode 0600, bounded to 128 skill/trigger pairs and
