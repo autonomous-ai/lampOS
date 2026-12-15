@@ -288,6 +288,7 @@ dependencies = [
 name = "lamp-robot-file"
 version = "0.1.0"
 dependencies = [
+ "rustix",
  "serde",
  "toml",
 ]

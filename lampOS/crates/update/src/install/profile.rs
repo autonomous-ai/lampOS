@@ -1,7 +1,9 @@
 //! The local robot identity belongs to the machine, not the update channel.
 use super::{Install, sync_parent, write_whole};
 use crate::regular_file;
-use lamp_robot_file::{PARTS_DIR, Part, ROBOT_PATH, RobotFile};
+use lamp_robot_file::{
+    MAX_ROBOT_BYTES, MAX_WORDS_BYTES, PARTS_DIR, Part, ROBOT_PATH, RobotFile, WORDS_PATH,
+};
 use std::{
     fs, io,
     os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt},
@@ -9,7 +11,15 @@ use std::{
 };
 
 const LAMP: &[u8] = include_bytes!("../../../../deploy/robots/lamp/robot.toml");
-const MAX_ROBOT: u64 = 64 * 1024;
+const LAMP_WORDS: &[u8] = include_bytes!("../../../../deploy/robots/lamp/ROBOT.md");
+
+fn read(path: &Path, limit: usize) -> Result<Option<Vec<u8>>, String> {
+    match regular_file::read(path, limit as u64) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(format!("{}: {e}", path.display())),
+    }
+}
 
 pub(super) struct Profile {
     bytes: Vec<u8>,
@@ -29,17 +39,32 @@ impl Profile {
             }
         }
         let path = source.unwrap_or(&installed);
-        let bytes = match regular_file::read(path, MAX_ROBOT) {
-            Ok(bytes) => bytes,
-            Err(e) if source.is_none() && e.kind() == io::ErrorKind::NotFound => LAMP.to_vec(),
-            Err(e) => return Err(format!("{}: {e}", path.display())),
+        if source.is_some() && path.file_name() != Some("robot.toml".as_ref()) {
+            return Err("--robot expects robots/<id>/robot.toml".into());
+        }
+        let words_path = path.with_file_name("ROBOT.md");
+        // A legacy machine has neither file. Never splice Lamp instructions
+        // into another robot's incomplete profile.
+        let (bytes, words) = match (
+            read(path, MAX_ROBOT_BYTES)?,
+            read(&words_path, MAX_WORDS_BYTES)?,
+        ) {
+            (Some(facts), Some(words)) => (facts, words),
+            (None, None) if source.is_none() => (LAMP.to_vec(), LAMP_WORDS.to_vec()),
+            _ => {
+                return Err(format!(
+                    "{} and {} are both required",
+                    path.display(),
+                    words_path.display()
+                ));
+            }
         };
         let text = std::str::from_utf8(&bytes).map_err(|e| format!("{}: {e}", path.display()))?;
-        let robot = RobotFile::parse(text).map_err(|e| format!("{}: {e}", path.display()))?;
+        let words =
+            std::str::from_utf8(&words).map_err(|e| format!("{}: {e}", words_path.display()))?;
+        let robot =
+            RobotFile::parse(text, words).map_err(|e| format!("{}: {e}", path.display()))?;
         if source.is_some() {
-            if path.file_name() != Some("robot.toml".as_ref()) {
-                return Err("--robot expects robots/<id>/robot.toml".into());
-            }
             robot.check_folder(path.parent().unwrap_or(Path::new(".")))?;
         }
         Ok(Self { bytes, robot })
@@ -69,6 +94,13 @@ impl Profile {
                 remove(config, &format!("{PARTS_DIR}/{}", part.as_str()), changed)?;
             }
         }
+        place(
+            config,
+            WORDS_PATH,
+            self.robot.words.as_bytes(),
+            0o644,
+            changed,
+        )?;
         place(config, ROBOT_PATH, &self.bytes, 0o644, changed)?;
         for part in self.robot.parts() {
             place(
