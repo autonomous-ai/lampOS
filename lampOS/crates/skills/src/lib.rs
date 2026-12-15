@@ -14498,10 +14498,11 @@ not a name!
 
     #[test]
     fn declared_parts_select_the_exact_bundled_skills_and_list_the_reason() {
+        const BUNDLED: usize = 58;
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills");
         let (all, errors) = load_all_with(&root, None);
         assert!(errors.is_empty(), "{errors:?}");
-        assert_eq!(all.len(), 58);
+        assert_eq!(all.len(), BUNDLED);
         let dir = tempfile::tempdir().unwrap();
         for part in ["voice", "ears", "light", "controls"] {
             fs::write(dir.path().join(part), "").unwrap();
@@ -14548,7 +14549,7 @@ not a name!
         assert_ne!(partial, full);
         let mut skills = all;
         assert!(full.keep_by_needs(&mut skills).is_empty());
-        assert_eq!(skills.len(), 50);
+        assert_eq!(skills.len(), BUNDLED);
         let bus = lamp_bus::Bus::new(dir.path().join("bus")).unwrap();
         assert_eq!(Parts::on_bus(dir.path(), Some(&bus)), full);
         let mut health = bus
@@ -16336,4 +16337,48 @@ not a name!
             "{lines:?}"
         );
     }
+}
+
+#[test]
+#[ignore = "run tools/virtual-lamp/rebuild-proof.py"]
+fn head_pat_reply() {
+    let root = std::env::var("PROOF_ROOT").unwrap();
+    let pets: Vec<(u64, Value)> =
+        serde_json::from_slice(&fs::read(Path::new(&root).join("pets.json")).unwrap()).unwrap();
+    let skill = load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills/head-pat")).unwrap();
+    let mut engine = Engine::new(vec![skill], true);
+    let mut runs = Vec::new();
+    engine.clock(0, 1_000_000, 1_700_049_600_000);
+    for at in [1_000_000, 7_000_000] {
+        for (topic, body) in [
+            ("voice/state", json!({"state":"resting"})),
+            ("expression/state", json!({"asleep":false})),
+            ("onboarding/pending", json!({"invitations":[],"walk":false})),
+        ] {
+            runs.extend(engine.observe(topic, at, body.to_string().as_bytes(), Some(30_000)));
+        }
+    }
+    assert!(runs.is_empty());
+    for (offset, pet) in pets {
+        runs.extend(engine.observe(
+            "controls/pet",
+            7_000_000 + offset,
+            pet.to_string().as_bytes(),
+            Some(500),
+        ));
+    }
+    assert_eq!(runs.len(), 1);
+    let [Call::Words(words)] = runs[0].calls.as_slice() else {
+        panic!("expected a pat reply")
+    };
+    assert!(
+        words.exact
+            && !words.words.trim().is_empty()
+            && words.priority == 8
+            && words.expires_ms == 3000
+    );
+    println!(
+        "PROOF {}",
+        json!({"step":"head_touch","input":"stroke, then independent hold","outcome":words.words,"reason":"one pat reply without sleep, stationary hand asleep at 3000 ms"})
+    );
 }

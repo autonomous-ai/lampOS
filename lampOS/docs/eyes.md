@@ -19,9 +19,35 @@ toward one as far as its yaw reach goes (250 counts) with the face still at
 the head turns. How the model gets a picture is under "What the model
 sees".
 
+## Reachy Mini and the Pi camera
+
+In the installed `/etc/lampOS/robot.toml`, use this table for the CSI camera.
+
+```toml
+[eyes]
+driver = "rpicam"
+```
+
+Leave out `eyes.usb` and `--device`. Release Pollen's camera before starting
+`lamp-eyes.service`. The unit needs access to the sensor and
+`/usr/bin/rpicam-vid`. Its legacy `--usb` and `--camera-helper` defaults
+are ignored on CSI. This mode never searches USB, resets a USB device or
+falls back to a second camera. It requests 1280 by 720 at 15 frames per
+second, with the usual working-size fallback. Readers share the frame
+on `camera/image` and do not change the capture size.
+The pipe carries neither exposure timestamps nor a measured frame rate.
+The camera image topic uses the host publication clock for undated frames.
+
+Install `robot.toml` and `ROBOT.md` together. A robot file without an eyes
+table cannot start the eyes. With neither file, the existing USB command
+line still applies. With an eyes table
+and no driver or `driver = "uvc"`, use the table's `usb` identity or the
+command line's identity. An explicitly pinned port must agree with the
+robot. See [the capture contract](camera-runtime.md) for lifetime and faults.
+
 ## What it does and does not do
 
-- One process owns the camera. It opens it through `lamp-camera`'s Linux
+- On a lamp, one process owns the USB camera. It opens it through `lamp-camera`'s Linux
   port, which checks the device against the USB identity given (vendor,
   product and port) and takes the camera's lock before the first frame:
   320 by 240 MJPG at ten frames a second.

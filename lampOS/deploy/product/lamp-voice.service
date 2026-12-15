@@ -120,11 +120,9 @@ Environment=LAMP_SECOND_SPEECH_MODEL=eleven_v4_turbo
 Environment=LAMP_SECOND_LOOK=on
 # A skill's look on this route (Look for things, in the Skills Store): without it the lamp says it will look and never
 # does. On lamp-9adf on 3 Nov "can you find my glasses?" looked five places and said what it saw at each (#4710).
-Environment=LAMP_SECOND_SKILL_LOOK=on
 # Off until each sensor is 95%+ on the body (owner, 26 Nov): LAMP_ROOM_HELD_TALK, LAMP_EYES_SPEAKING.
 Environment=LAMP_JOIN_CUT_WORDS=on
 # An ask cut short by a line let out that the model only declines is answered in its place (#5961).
-Environment=LAMP_CUT_ASK_ANSWERED=on
 # A short spoken stop over the answer stops it as the hand does (#5032, #5905; stop-word.md).
 # PARKED (#5905): off in the product; turning it on waits for the stop keyword spotted by lamp-name's on-mic
 # model (the first builder's ruling on #5905, 15 Nov). To turn it on, uncomment the next line.
@@ -428,11 +426,6 @@ Environment=LAMP_PERSON_NAME_OWNER_ONLY=on
 Environment=LAMP_PRIVATE_ROOM=on
 # LAMP_FACES_AT_DESK_ONLY: its why and rules are its row in docs/switches.md.
 Environment=LAMP_FACES_AT_DESK_ONLY=on
-Environment=LAMP_LOOK_BEFORE_WORDS=on
-Environment=LAMP_LOOK_OUTLASTS_WORDLESS=on
-Environment=LAMP_LOOK_CARRIES_STILL=on
-Environment=LAMP_LOOK_ANSWER_OUTLASTS=on
-Environment=LAMP_LOOK_SAYS_AT_ONCE=on
 # Only the body opens the servo port. Defence in depth, not a mechanical stop.
 # With '-', a servo port that isn't there when the voice starts (a boot race: it comes up after the
 # unit starts; the body unplugged; a lamp without one) is passed over, and then not hidden for that run:

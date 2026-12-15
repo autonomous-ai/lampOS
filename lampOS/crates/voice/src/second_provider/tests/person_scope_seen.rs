@@ -6693,9 +6693,11 @@ async fn carried_ask_cut_by(
 /// room's: "nothing in my memory says that". The cut words keep the scope
 /// their own line settled: A's recall, note and hits.
 #[tokio::test]
-async fn with_carried_memory_cut_words_answered_by_a_0_word_line_stay_theirs() {
+async fn a_wordless_cut_never_repeats_a_private_recall() {
     let a = crate::remember::person_id("A");
     let got = carried_ask_cut_by("cm-cut-empty", "", false, None).await;
+    assert_eq!(got.rounds.len(), 1);
+    assert!(got.calls.is_empty());
     // A fresh round must use the same settled memory scope.
     assert!(
         got.calls.iter().all(|call| call.as_ref() == Some(&a)),
@@ -6728,7 +6730,13 @@ async fn with_carried_memory_cut_words_answered_by_a_0_word_line_stay_theirs() {
 #[tokio::test]
 async fn a_fresh_round_keeps_the_admitted_scope() {
     let a = crate::remember::person_id("A");
-    let got = carried_ask_cut_by("ps-new-round", "", false, None).await;
+    let got = carried_ask_cut_by(
+        "ps-new-round",
+        "Lamp, what did I say about my doctor?",
+        false,
+        None,
+    )
+    .await;
     assert_eq!(got.rounds.len(), 3);
     assert_eq!(
         got.asked.last(),
@@ -6741,7 +6749,7 @@ async fn a_fresh_round_keeps_the_admitted_scope() {
 /// rule never heard its voice" on the 0-word line leaks no narrow into the
 /// cut words' answer either.
 #[tokio::test]
-async fn past_silent_cut_words_answered_by_a_0_word_line_stay_theirs() {
+async fn a_wordless_cut_with_past_silent_never_repeats_a_recall() {
     let a = crate::remember::person_id("A");
     let got = carried_ask_cut_by(
         "ps-cut-empty",
@@ -6753,7 +6761,8 @@ async fn past_silent_cut_words_answered_by_a_0_word_line_stay_theirs() {
         )),
     )
     .await;
-    // A fresh round must use the same settled memory scope.
+    assert_eq!(got.rounds.len(), 1);
+    assert!(got.calls.is_empty());
     assert!(
         got.calls.iter().all(|call| call.as_ref() == Some(&a)),
         "every recall is A's: {:?}",
@@ -6775,7 +6784,7 @@ async fn past_silent_cut_words_answered_by_a_0_word_line_stay_theirs() {
 /// answer to A's own seen words the room's thread; now line 2 stays carried
 /// in A's conversation. Another voice shown still makes it the room's.
 #[tokio::test]
-async fn past_silent_alone_seen_words_answered_by_a_0_word_line_stay_in_their_conversation() {
+async fn a_wordless_cut_never_replays_a_seen_persons_question() {
     let a = crate::remember::person_id("A");
     for (what, another) in [("ps-seen-cut", false), ("ps-seen-cut-another", true)] {
         CUT_FIRST.with(|cut| cut.set(Some(("Let me look.", false))));
@@ -6812,12 +6821,12 @@ async fn past_silent_alone_seen_words_answered_by_a_0_word_line_stay_in_their_co
             Message::system(format!("for {:?}", Some(a.as_str()))),
             "{what}: line 1 is A's, seen"
         );
-        let whose = if another { None } else { Some(a.as_str()) };
         assert_eq!(
-            got.asked.last(),
-            Some(&Message::system(format!("for {whose:?}"))),
-            "{what}: the cut words' answer"
+            got.rounds.len(),
+            1,
+            "{what}: no second chat, even with another voice"
         );
+        assert!(got.calls.is_empty(), "{what}: no tool on silence");
     }
 }
 
@@ -6825,7 +6834,7 @@ async fn past_silent_alone_seen_words_answered_by_a_0_word_line_stay_in_their_co
 /// the room's when it answers cut words in its place: only a line with no
 /// words of its own adds no doubt to whose they are.
 #[tokio::test]
-async fn with_carried_memory_cut_words_answered_by_a_held_line_with_words_are_the_rooms() {
+async fn a_held_line_does_not_replay_the_previous_speakers_private_question() {
     let a = crate::remember::person_id("A");
     let got = carried_ask_cut_by("cm-cut-held", "¿Qué?", true, None).await;
     assert!(
@@ -10899,4 +10908,146 @@ fn a_line_with_no_face_named_keeps_for_the_owner_away_only_where_nothing_else_sp
         let keeps = runtime.block_on(owner_away_line(what, away, another, named_late, in_view));
         assert_eq!(keeps, [expected], "{what}");
     }
+}
+
+#[tokio::test]
+#[ignore = "run tools/virtual-lamp/rebuild-proof.py"]
+async fn memory_round_trip() {
+    use crate::remember::{RECALL, REMEMBER};
+    let socket =
+        std::path::PathBuf::from(std::env::var("PROOF_ROOT").unwrap()).join("memory/m.sock");
+    let kept = || {
+        let reply = lamp_schedule::client::exchange(
+            &socket,
+            &json!({"op":"kept","person":crate::remember::person_id("A"),"max_bytes":4096}),
+            Instant::now() + Duration::from_secs(5),
+        )
+        .unwrap();
+        assert_eq!(reply["ok"], true, "{reply}");
+        reply["entries"].as_array().unwrap().clone()
+    };
+    // Use the product's ID-capable Days store. Start with no IDs shown.
+    crate::remember::days_forget_all_for_test(socket.clone(), "A", &[]);
+    assert!(kept().is_empty());
+    crate::person::set_private_room_for_test(Some(true));
+    crate::remember::heard::set_on_for_test(true);
+    let mut real = Real {
+        socket: socket.clone(),
+        said: vec!["Okay.", "Blue."],
+        base: 99_000_000,
+    };
+    let mut chats = one_call(REMEMBER, json!({"text":"My umbrella is blue."}));
+    chats.extend(one_call(RECALL, json!({"about":"umbrella"})));
+    *chats.last_mut().unwrap() = vec![text("Blue."), Ok(ChatEvent::Done)];
+    let got = lines_known(
+        "proof-save",
+        vec![
+            line(
+                "Lamp, remember that my umbrella is blue.",
+                vec![("f1", true)],
+                0,
+            ),
+            line("What color is my umbrella?", vec![("f1", true)], 3),
+        ],
+        chats,
+        (BOOT, true, true),
+        None,
+        None,
+        true,
+        true,
+        None,
+        Voice::One,
+        (false, &[]),
+        |_, _| {},
+        (true, None, Some(&real)),
+    )
+    .await;
+    assert_eq!(
+        got.ran.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>(),
+        [REMEMBER, RECALL]
+    );
+    let entries = kept();
+    assert_eq!(entries.len(), 1, "{entries:?}");
+    assert!(entries[0]["text"].as_str().unwrap().contains("blue"));
+    let id = entries[0]["id"].as_u64().unwrap();
+    let result = got
+        .rounds
+        .last()
+        .unwrap()
+        .iter()
+        .rev()
+        .find(|m| m.role == "tool")
+        .unwrap();
+    assert!(
+        result
+            .content
+            .as_ref()
+            .unwrap()
+            .to_string()
+            .contains("blue"),
+        "recall tool reply: {result:?}"
+    );
+    assert!(
+        got.labels.iter().any(|s| s == "said:Blue."),
+        "{:?}",
+        got.labels
+    );
+    // A newer unrelated fact must survive. This catches both a last-item
+    // delete and a wholesale clear, even if the requested ID disappears.
+    let other = lamp_schedule::client::exchange(
+        &socket,
+        &json!({"op":"remember","person":crate::remember::person_id("A"),
+            "at_unix_ms":std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as u64,
+            "text":"My bicycle is red."}),
+        Instant::now() + Duration::from_secs(5),
+    ).unwrap();
+    assert_eq!(other["ok"], true, "{other}");
+    let both = kept();
+    assert_eq!(both.len(), 2);
+    let bicycle = both.iter().find(|entry| entry["id"] != id).unwrap();
+    assert_eq!(bicycle["text"], "My bicycle is red.");
+    for (reply, agree) in [("No.", false), ("Yes.", true)] {
+        real.base += 10;
+        real.said = vec![ASKS_UMBRELLA, if agree { "Done." } else { "Okay." }];
+        ONE_FACE_READS.with(|on| on.set(true));
+        let got = lines_known(
+            "proof-forget",
+            vec![
+                line(FORGET_UMBRELLA, vec![("f1", false)], 0),
+                line(reply, vec![("f1", true)], 4),
+            ],
+            if agree {
+                forget_umbrella_agreed()
+            } else {
+                forget_umbrella_then(&["Okay."])
+            },
+            (BOOT, true, true),
+            None,
+            None,
+            true,
+            true,
+            None,
+            Voice::One,
+            (false, &[]),
+            |_, _| {},
+            (true, None, Some(&real)),
+        )
+        .await;
+        assert!(
+            got.labels.contains(&format!("said:{ASKS_UMBRELLA}")),
+            "{:?}",
+            got.labels
+        );
+        if agree {
+            assert_eq!(
+                forgets_ran(&got),
+                [json!({"source_id":id,"about":"umbrella"})]
+            );
+            assert_eq!(kept(), std::slice::from_ref(bicycle));
+        } else {
+            assert!(forgets_ran(&got).is_empty());
+            assert_eq!(kept(), both);
+        }
+    }
+    crate::person::set_private_room_for_test(None);
 }

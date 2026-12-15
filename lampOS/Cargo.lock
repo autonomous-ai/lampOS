@@ -2500,6 +2500,7 @@ dependencies = [
  "lamp-ipc",
  "lamp-local-time",
  "lamp-msgs",
+ "lamp-robot-file",
  "lamp-turn-end",
  "lamp-turn-owner",
  "libc",
