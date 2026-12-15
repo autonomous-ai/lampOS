@@ -4547,35 +4547,10 @@ pub fn serve(
     {
         engine = engine.noting_turn_tools(true);
     }
-    // A face rename's yes is judged by its guards, and a rename the lamp
-    // asked about is held for that yes and run by the voice
-    // (`LAMP_NAMES_RENAME_YES`, #5485): only with names checked.
-    if crate::known_faces::rename_yes_on() {
-        if renames_checked {
-            eprintln!(
-                "lamp-voice second: a face rename's yes is judged by its guards, and a rename asked about is held for it ({})",
-                crate::known_faces::RENAME_YES_ENVIRONMENT
-            );
-            engine = engine.holding_renames_for_yes(true);
-            // A rename question cut before its name was heard is asked
-            // again, once (`LAMP_NAME_LEARN_FIX`, #7331).
-            if crate::known_faces::name_learn_fix_on() {
-                eprintln!(
-                    "lamp-voice second: a face rename whose question was cut before its name was heard is asked again ({})",
-                    crate::known_faces::NAME_LEARN_FIX_ENVIRONMENT
-                );
-                engine = engine.learning_names(true);
-            }
-        } else {
-            eprintln!(
-                "lamp-voice second: {} is on but names are not checked or the eyes' socket is not known: renames are as before",
-                crate::known_faces::RENAME_YES_ENVIRONMENT
-            );
-        }
+    if renames_checked {
+        engine = engine.holding_renames_for_yes(true).learning_names(true);
     }
-    // With `LAMP_FACE_NO_ASK` and names checked, a yes at setup runs no
-    // face save and asks no face question: the setup face is kept only on
-    // the speaker's own proof (the first builder's ruling on #7810).
+    // Setup may also require the speaker’s own proof.
     if crate::known_faces::face_no_ask_on() && renames_checked {
         engine = engine.keeping_faces_unasked(true);
     }

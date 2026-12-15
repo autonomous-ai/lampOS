@@ -1909,10 +1909,6 @@ fn worker_command(
             role,
             var(crate::made_skill::ASKS_ENVIRONMENT).as_deref(),
         ))
-        .envs(made_off_said_worker_environment(
-            role,
-            var(crate::made_skill::OFF_SAID_ENVIRONMENT).as_deref(),
-        ))
         .envs(made_unrelated_worker_environment(
             role,
             var(crate::made_skill::UNRELATED_ENVIRONMENT).as_deref(),
@@ -2107,17 +2103,6 @@ fn made_asks_worker_environment(
 ) -> Option<(&'static str, &'static str)> {
     (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
         .then_some((crate::made_skill::ASKS_ENVIRONMENT, "on"))
-}
-
-// A made skill turned off and on by voice (#7445,
-// `made_skill::off_said_on`), passed the same narrow way: the exact `on`,
-// to the two routes whose `make_skill` offers and takes it.
-fn made_off_said_worker_environment(
-    role: &str,
-    value: Option<&std::ffi::OsStr>,
-) -> Option<(&'static str, &'static str)> {
-    (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
-        .then_some((crate::made_skill::OFF_SAID_ENVIRONMENT, "on"))
 }
 
 // A make with nothing of what was heard refused (#7621,
@@ -3103,10 +3088,6 @@ fn second_route_worker_environment(
         // A known face giving another name calls remember_my_face, which
         // asks before renaming (#5485).
         crate::known_faces::RENAME_ASKED_ENVIRONMENT,
-        // A face rename's yes judged by its guards, and held for (#5485).
-        crate::known_faces::RENAME_YES_ENVIRONMENT,
-        // The owner's name kept on the paths that lost it on lamp-74ff (#7331).
-        crate::known_faces::NAME_LEARN_FIX_ENVIRONMENT,
         // A new face past setup kept with nothing asked (the first builder 18:50).
         // A new face's save past the face question on a known file kept
         // only for a face the eyes know (#7704).
@@ -3432,8 +3413,6 @@ mod tests {
             crate::agent_tasks::AFTER_NEWS_ENVIRONMENT,
             crate::agent_tasks::BEHIND_ENVIRONMENT,
             crate::known_faces::RENAME_ASKED_ENVIRONMENT,
-            crate::known_faces::RENAME_YES_ENVIRONMENT,
-            crate::known_faces::NAME_LEARN_FIX_ENVIRONMENT,
             crate::known_faces::FACE_SAVE_KNOWN_ONLY_ENVIRONMENT,
             crate::known_faces::FACE_QUESTION_NOT_ASK_ENVIRONMENT,
             crate::known_faces::FACE_STICKY_ENVIRONMENT,
@@ -3528,10 +3507,6 @@ mod tests {
             ),
             (
                 crate::made_skill::ASKS_ENVIRONMENT,
-                ["provider", "second"].as_slice(),
-            ),
-            (
-                crate::made_skill::OFF_SAID_ENVIRONMENT,
                 ["provider", "second"].as_slice(),
             ),
             (
@@ -4448,8 +4423,6 @@ mod tests {
                     || name == crate::agent_tasks::AFTER_NEWS_ENVIRONMENT
                     || name == crate::agent_tasks::BEHIND_ENVIRONMENT
                     || name == crate::known_faces::RENAME_ASKED_ENVIRONMENT
-                    || name == crate::known_faces::RENAME_YES_ENVIRONMENT
-                    || name == crate::known_faces::NAME_LEARN_FIX_ENVIRONMENT
                     || name == crate::known_faces::FACE_SAVE_KNOWN_ONLY_ENVIRONMENT
                     || name == crate::known_faces::FACE_QUESTION_NOT_ASK_ENVIRONMENT
                     || name == crate::known_faces::FACE_STICKY_ENVIRONMENT
@@ -4645,8 +4618,6 @@ mod tests {
                     "LAMP_MEMORY_UNSURE_NOT_KEPT=on",
                     "LAMP_MEMORY_WEEKLY_CHAPTERS=on",
                     "LAMP_NAMES_RENAME_ASKED=on",
-                    "LAMP_NAMES_RENAME_YES=on",
-                    "LAMP_NAME_LEARN_FIX=on",
                     "LAMP_NAME_WORDS_BARS=on",
                     "LAMP_NAME_WORDS_SHADOW=on",
                     "LAMP_NEXT_WEEKDAY_NEXT_WEEK=on",

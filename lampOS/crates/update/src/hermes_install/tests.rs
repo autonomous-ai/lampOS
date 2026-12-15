@@ -2747,14 +2747,6 @@ fn the_rename_switches_are_on_in_the_product() {
             lamp_voice::known_faces::RENAME_ASKED_ENVIRONMENT,
             "LAMP_NAMES_RENAME_ASKED",
         ),
-        (
-            lamp_voice::known_faces::RENAME_YES_ENVIRONMENT,
-            "LAMP_NAMES_RENAME_YES",
-        ),
-        (
-            lamp_voice::known_faces::NAME_LEARN_FIX_ENVIRONMENT,
-            "LAMP_NAME_LEARN_FIX",
-        ),
     ] {
         assert_eq!(name, want);
         let switch = format!("Environment={name}=on");

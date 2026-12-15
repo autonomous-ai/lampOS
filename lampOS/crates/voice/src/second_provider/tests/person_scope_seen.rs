@@ -3534,6 +3534,7 @@ async fn a_yes_on_a_line_theirs_by_one_face_alone_runs_no_held_forget() {
                 face_yes: false,
             });
         }
+        crate::confirmation::exchange(1, 2, "Yes.");
         let taken = take_held_forget(
             &engine.shared,
             2,
@@ -3602,6 +3603,7 @@ async fn a_held_keeps_yes_on_their_one_face_line_keeps_it_with_the_switch() {
             ));
         }
         // A line theirs by one face alone has no forget asker.
+        crate::confirmation::exchange(1, 2, "Yes.");
         let taken = take_held_forget(
             &engine.shared,
             2,
@@ -3716,6 +3718,7 @@ async fn the_natural_answers_to_the_one_face_question_run_it_and_a_no_keeps_it()
                 face_yes: false,
             });
         }
+        crate::confirmation::exchange(1, 2, said);
         let taken = take_held_forget(
             &engine.shared,
             2,
@@ -3748,6 +3751,13 @@ async fn the_natural_answers_to_the_one_face_question_run_it_and_a_no_keeps_it()
                     assert_eq!(note, crate::remember::said_no_told(None), "{said:?}");
                     SaidNo
                 }
+            }
+            Taken::Nothing if want == ModelsCall => {
+                assert!(
+                    !crate::confirmation::face::plain_agreement(said)
+                        && !crate::confirmation::task_yes(said)
+                );
+                continue;
             }
             _ => panic!("{said:?}: dropped for another reason"),
         };
@@ -5461,6 +5471,7 @@ async fn a_plain_yes_from_a_later_session_or_with_a_but_runs_nothing_in_code() {
         "a later session runs nothing"
     );
     held_umbrella(&engine, &asker, now);
+    crate::confirmation::exchange(1, 2, "Yes, but keep the umbrella.");
     let taken = take_held_forget(
         &engine.shared,
         2,
@@ -5470,7 +5481,10 @@ async fn a_plain_yes_from_a_later_session_or_with_a_but_runs_nothing_in_code() {
         true,
         now,
     );
-    assert!(matches!(taken, Taken::Agrees(_)), "the model's call");
+    assert!(
+        matches!(taken, Taken::Nothing),
+        "a correction cannot grant a forget"
+    );
     crate::person::set_private_room_for_test(None);
 }
 
@@ -5531,6 +5545,7 @@ async fn a_plain_yes_after_the_hold_was_replaced_runs_only_the_new_one() {
         4,
         Some("Shall I forget what you kept about your coffee?"),
     );
+    crate::confirmation::exchange(4, 5, "Yes.");
     match take_held_forget(
         &engine.shared,
         5,
@@ -8332,6 +8347,7 @@ fn take_face_yes(
     crate::second_provider::set_one_face_forgets_on_yes_for_test(Some(true));
     let at = Instant::now();
     let (engine, path) = held_for_face_yes(what, name, args, speakers, at);
+    crate::confirmation::exchange(1, 2, said);
     let taken = take_held_forget(
         &engine.shared,
         2,

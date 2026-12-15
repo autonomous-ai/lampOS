@@ -423,7 +423,15 @@ pub(super) fn take(
     match verdict(&turn) {
         Ok(()) => {
             eprintln!("{}", runs_line(request, held.request, scope));
-            Taken::Runs(held.call)
+            crate::confirmation::Pending::new(
+                crate::confirmation::Kind::Face,
+                held.request,
+                held.at,
+                HELD_RENAME_FOR,
+                held.call,
+            )
+            .take(request, now)
+            .map_or(Taken::Nothing, Taken::Runs)
         }
         Err((NOT_A_YES, _))
             if shared.name_learn_fix
@@ -439,6 +447,7 @@ pub(super) fn take(
                 && renames.held.is_none()
             {
                 renames.held = Some(HeldRename {
+                    request,
                     asked_again: true,
                     ..held
                 });

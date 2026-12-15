@@ -2386,6 +2386,7 @@ fn taken_said(
             face_yes: false,
         });
     }
+    crate::confirmation::exchange(1, 2, said);
     take_held_forget(
         &engine.shared,
         2,

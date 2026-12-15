@@ -115,7 +115,7 @@ pub const NOT_ASKED_TO_FORGET: &str = "Nothing was forgotten: a forget runs when
 /// yes: the words asked for something else.
 pub const NOT_ASKED_TO_FORGET_EVERYTHING: &str = "Nothing was forgotten: they asked to forget one thing, not everything about them. Use forget for that thing, or ask which thing they mean; do not call forget_everything for these words.";
 /// How long a forget held for a person's yes waits for it.
-pub const HELD_FORGET_FOR: std::time::Duration = std::time::Duration::from_secs(60);
+pub const HELD_FORGET_FOR: std::time::Duration = crate::confirmation::MEMORY;
 /// How long past its window ([`HELD_FORGET_FOR`], or
 /// [`ONE_FACE_FORGET_YES_FOR`] for a one-face forget) a held forget still
 /// takes the next line, as a late answer the model may be told did not
@@ -6130,7 +6130,7 @@ fn forget_which_id() -> Value {
 /// How long a named forget the lamp asked about on a one-face line waits
 /// for the person's yes (`LAMP_PERSON_SCOPE_ONE_FACE_READS`, the PM's cost
 /// ruling on #5627): past it, a yes runs nothing and the thing stays.
-pub const ONE_FACE_FORGET_YES_FOR: std::time::Duration = std::time::Duration::from_secs(30);
+pub const ONE_FACE_FORGET_YES_FOR: std::time::Duration = crate::confirmation::ONE_FACE;
 
 /// What the model is told when the forget their yes agreed to finds the
 /// line no longer theirs (another face or voice came in since): nothing was
@@ -7432,7 +7432,7 @@ fn run_for_guarded(
         call,
         person,
         needs_face::on(),
-        crate::known_faces::name_learn_fix_on(),
+        true,
         // Saved unasked only where the face save is speaker-bound
         // (`LAMP_REMEMBER_SPEAKER`); elsewhere nothing kept and nothing
         // asked (#7787's HOLDs, the first builder 21:13).

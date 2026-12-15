@@ -181,9 +181,6 @@ Environment=LAMP_HOLDING_ANSWER=on
 Environment=LAMP_NAMES=checked
 # A known face giving another name is asked before a rename, old name kept as alias (#5485, #6594, docs/eyes.md); needs LAMP_NAMES=checked.
 Environment=LAMP_NAMES_RENAME_ASKED=on
-Environment=LAMP_NAMES_RENAME_YES=on
-# LAMP_NAME_LEARN_FIX: its why and rules are its row in docs/switches.md (#7331).
-Environment=LAMP_NAME_LEARN_FIX=on
 # LAMP_FACE_QUESTION_NOT_ASK: "Do you remember my face?" is answered, not a face save, and a face already known by
 # the name asked for is told so (lamp-74ff, 19 Nov); its row in docs/switches.md.
 Environment=LAMP_FACE_QUESTION_NOT_ASK=on
@@ -342,8 +339,6 @@ Environment=LAMP_MADE_SKILL_LOOSE=on
 Environment=LAMP_MADE_SKILL_ASKS=on
 # #6526, docs/skills.md; first builder, 17 Nov
 Environment=LAMP_MADE_SKILL_SAID=on
-# #7445, docs/skills.md "Turned off and on by voice": a turn-off by voice is never a remove
-Environment=LAMP_MADE_SKILL_OFF_SAID=on
 # The make flow's five switches (#7814, #7234, #8180; docs/switches.md); grants line also in lamp-control.
 Environment=LAMP_MAKE_NO_CANNOT=on
 Environment=LAMP_MADE_CODE_ON_AT_ONCE=on

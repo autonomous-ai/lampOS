@@ -721,6 +721,7 @@ async fn a_held_setup_saves_yes_on_their_one_face_line_runs_with_the_switch() {
                 session: Some(1),
                 at: now,
             });
+            crate::confirmation::exchange(request - 1, request, "Yes.");
             let taken = take_held_save(&engine.shared, request, heard, Some(&lease), now);
             *engine.shared.held_save.lock().unwrap() = None;
             crate::keep_quietly::set_one_face_for_test(false);

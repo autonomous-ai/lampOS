@@ -392,6 +392,7 @@ pub(crate) async fn serve_with(
                 continue;
             }
             let request = chats.next_request(text.session_id.as_deref().unwrap_or_default());
+            crate::confirmation::typed(request, &text.text);
             answer(
                 &model,
                 &system,
