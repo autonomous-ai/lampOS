@@ -140,6 +140,10 @@ async def play(mini, library, ask, attention):
         # starting change fits the speed limit in the 0.8 s approach.
         head, antennas, yaw = move.evaluate(0.0)
         await report(ask, "began")
+        # The mood tap can deliver sleep while the bus publishes "began".
+        if attention.asleep(time.monotonic()):
+            await report(ask, "dropped")
+            return
         await motor_call(
             mini.goto_target, head=head, antennas=antennas, body_yaw=yaw, duration=0.8
         )

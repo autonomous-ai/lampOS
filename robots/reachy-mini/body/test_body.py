@@ -178,6 +178,26 @@ class Playback(unittest.IsolatedAsyncioTestCase):
                 [call(ask, "dropped"), call(ask, "began"), call(ask, "over")],
             )
 
+    async def test_sleep_during_began_prevents_approach(self):
+        mini = FakeMini()
+        mini.stop.set()
+        attention = Attention()
+        ask = {"name": "nod"}
+        events = []
+
+        async def report(_, state):
+            events.append(state)
+            if state == "began":
+                attention.read(
+                    "mood/state", {"asleep": True, "energy": 0.3}, time.monotonic()
+                )
+
+        with patch.object(main, "report", report):
+            await main.play(mini, {"yes1": clip(3)}, ask, attention)
+        self.assertEqual(events, ["began", "dropped"])
+        self.assertEqual(mini.sent, [])
+        self.assertEqual(mini.played, [])
+
     async def test_shutdown_waits_for_issued_pose(self):
         mini = FakeMini()
         start = time.monotonic()
