@@ -473,13 +473,13 @@ type EngineFiles = (
 /// in the lamp's work folder), their own memory folders; Codex and Claude
 /// Code keep no memory (a fresh process each task) and read no guidance
 /// file lamp-tasks writes. ponytail: the memory folders are the engines'
-/// defaults (OpenClaw's memory-core under its state folder, Hermes'
+/// defaults (OpenClaw's is `<workspace>/memory`, the workspace being
+/// the lamp's work folder `lamp`, not its state folder; Hermes'
 /// `memories` in its home); a lamp's check says whether they are there.
 fn lamp_files() -> Vec<EngineFiles> {
     use lamp_update::{claude_install, codex_install, hermes_install, openclaw_install};
-    let guidance = Path::new(hermes_install::WORK)
-        .join("lamp")
-        .join(crate::hermes_config::GUIDANCE_FILE);
+    let workspace = Path::new(hermes_install::WORK).join("lamp");
+    let guidance = workspace.join(crate::hermes_config::GUIDANCE_FILE);
     let skills = PathBuf::from(crate::hermes_config::SKILLS_DIR);
     vec![
         (
@@ -487,7 +487,7 @@ fn lamp_files() -> Vec<EngineFiles> {
             openclaw_install::CONFIG.into(),
             Some(guidance.clone()),
             skills.clone(),
-            Some(Path::new(openclaw_install::STATE).join("memory")),
+            Some(workspace.join("memory")),
         ),
         (
             "hermes",
@@ -623,6 +623,18 @@ fn approval(engine: EngineKind, allowed: bool) {
 mod tests {
     use super::*;
     use std::time::Instant;
+
+    /// OpenClaw's memory is `<workspace>/memory` (the lamp's work folder),
+    /// never under its state folder, which has no such folder.
+    #[test]
+    fn openclaw_memory_is_in_its_workspace() {
+        let files = lamp_files();
+        let (_, _, guidance, _, memory) = files.iter().find(|f| f.0 == "openclaw").unwrap();
+        let memory = memory.as_ref().unwrap();
+        assert_eq!(memory.parent(), guidance.as_ref().unwrap().parent());
+        assert!(memory.ends_with("lamp/memory"));
+        assert!(!memory.starts_with(lamp_update::openclaw_install::STATE));
+    }
 
     fn turn_message() -> Mirror {
         Mirror::Turn(BrainTurn {
