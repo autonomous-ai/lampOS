@@ -25371,37 +25371,17 @@ async fn answer(
                 }
                 // Or one their turn just before asked for by name.
                 let asked_just_before = heard && asked_before.contains(&call.name.as_str());
-                // Resolve a memory forget before any generic hold. A failed
-                // lookup must never fall through to a last-entry deletion.
-                if call.name == crate::remember::FORGET_EVERYTHING {
-                    messages.push(Message::tool(
-                        call.id.clone(),
-                        serde_json::json!({"error":"Choose one memory to forget."}).to_string(),
-                    ));
-                    continue;
-                }
-                if call.name == crate::remember::FORGET
-                    && !scope
-                        .as_ref()
-                        .is_some_and(|lease| lease.agreed_forget(&call.args))
+                if let Some(told) = crate::speaker_memory::before_forget(
+                    &call.name,
+                    &call.args,
+                    scope.as_ref(),
+                    heard.then_some(heard_words.as_str()),
+                    held_forget_ran,
+                    ask_once_forget(shared, request, heard, &heard_words, call, scope.as_ref()),
+                )
+                .await
                 {
-                    let answer = if !held_forget_ran
-                        && heard
-                        && crate::remember::asks_to_forget(&heard_words)
-                    {
-                        ask_once_forget(shared, request, heard, &heard_words, call, scope.as_ref())
-                            .await
-                    } else {
-                        None
-                    };
-                    messages.push(Message::tool(
-                        call.id.clone(),
-                        answer
-                            .unwrap_or_else(
-                                || serde_json::json!({"error":"No confirmed memory ID."}),
-                            )
-                            .to_string(),
-                    ));
+                    messages.push(Message::tool(call.id.clone(), told.to_string()));
                     continue;
                 }
                 let everything_refused = call.name == crate::remember::FORGET_EVERYTHING

@@ -63,6 +63,32 @@ pub(crate) fn requested(words: Option<&str>) -> bool {
     words.is_some_and(remember::asked::asks_to_keep)
 }
 
+/// Resolve one explicit request before any generic hold. Poll the lookup
+/// only for a new spoken ask. A failed lookup cannot fall through to a
+/// last-entry deletion. The dispatcher checks the lease again at write time.
+pub(crate) async fn before_forget(
+    name: &str,
+    args: &Value,
+    lease: Option<&ScopeLease>,
+    spoken: Option<&str>,
+    already_ran: bool,
+    lookup: impl std::future::Future<Output = Option<Value>>,
+) -> Option<Value> {
+    match name {
+        remember::FORGET_EVERYTHING => Some(json!({"error":"Choose one memory to forget."})),
+        remember::FORGET if !lease.is_some_and(|scope| scope.agreed_forget(args)) => {
+            if !already_ran
+                && spoken.is_some_and(remember::asks_to_forget)
+                && let Some(question) = lookup.await
+            {
+                return Some(question);
+            }
+            Some(json!({"error":"No confirmed memory ID."}))
+        }
+        _ => None,
+    }
+}
+
 /// A model proposal is never authority to mutate memory. A held action
 /// carries its original request and the lease records the confirmed ID.
 pub(crate) fn refusal(
@@ -152,6 +178,36 @@ mod tests {
                 name == remember::RECALL
             );
         }
+    }
+
+    #[tokio::test]
+    async fn only_a_fresh_spoken_ask_resolves_a_forget() {
+        let args = json!({"source_id":7});
+        for (words, ran) in [
+            (None, false),
+            (Some("yes"), false),
+            (Some("forget my bicycle"), true),
+        ] {
+            let result = before_forget(remember::FORGET, &args, None, words, ran, async {
+                panic!("unexpected lookup")
+            })
+            .await
+            .unwrap();
+            assert!(result.get("error").is_some());
+        }
+        let words = Some("Lamp, forget my bicycle.");
+        let failed = before_forget(remember::FORGET, &args, None, words, false, async { None })
+            .await
+            .unwrap();
+        assert!(failed.get("error").is_some());
+        let question = json!({"held":"Forget the bicycle?"});
+        assert_eq!(
+            before_forget(remember::FORGET, &args, None, words, false, async {
+                Some(question.clone())
+            })
+            .await,
+            Some(question.clone())
+        );
     }
 
     #[test]
