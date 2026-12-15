@@ -434,6 +434,24 @@ const notGranted = (missing) => {
   return missing.some((g) => g === 'camera' || g === 'microphone') ? `${said} (only the owner can add it: with a new pairing code that names it, or by changing the grants of this computer)` : said;
 };
 
+// The account list's rules (`lamp_skills::app_account`): a path is plain ASCII segments between single slashes and holds
+// none of the account's own, billing, keys, sign-in or other lamps and people.
+const ACCOUNT_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
+const ACCOUNT_REFUSED = new Set(['account', 'admin', 'apikey', 'auth', 'billing', 'credential', 'device', 'invoice', 'key', 'lamp', 'login', 'logout', 'me', 'oauth', 'organization', 'password', 'payment', 'profile', 'quota', 'secret', 'session', 'subscription', 'team', 'token', 'usage', 'user', 'wallet']);
+function accountPathPlain(path) {
+  if (typeof path !== 'string' || path.length < 1 || path.length > 120 || !path.startsWith('/')) return false;
+  return path.slice(1).split('/').every((segment) => {
+    if (!/^[A-Za-z0-9_][A-Za-z0-9._~-]*$/.test(segment) || segment.includes('..')) return false;
+    const plain = segment.toLowerCase().replace(/[-_]/g, '');
+    return !ACCOUNT_REFUSED.has(plain.endsWith('s') ? plain.slice(0, -1) : plain);
+  });
+}
+function accountNames(pattern, path) {
+  if (!pattern.endsWith('/*')) return pattern === path;
+  const folder = pattern.slice(0, -2);
+  return path.length > folder.length + 1 && path.startsWith(`${folder}/`);
+}
+
 export class FakeLamp {
   static async start(options = {}) {
     const fake = new FakeLamp(options);
@@ -447,7 +465,7 @@ export class FakeLamp {
   // no `done` follows them.
   // `refuses`: ops refused `refused` with this why, as a lamp that doesn't
   // route them yet does (LAMP_CONTROL_REFUSES); none by default.
-  constructor({ code = '12345678', grants = ['body', 'light', 'speak'], lampId = 'lamp-fake', name = 'Fake lamp', language = 'en', build = null, autoDone = true, refuses = {}, followsHand = true, motionDone = true, faceLook = true, face = null, appReach = false, local = false, app = false, appName = 'fake-app', appGrants = ['speak', 'hear', 'light'], appVersion = '1.0.0', appSettings = {}, appTools = false, panelRateS = 60, storeApps = true, appsHelper = true } = {}) {
+  constructor({ code = '12345678', grants = ['body', 'light', 'speak'], lampId = 'lamp-fake', name = 'Fake lamp', language = 'en', build = null, autoDone = true, refuses = {}, followsHand = true, motionDone = true, faceLook = true, face = null, appReach = false, local = false, app = false, appName = 'fake-app', appGrants = ['speak', 'hear', 'light'], appAccount = [], appVersion = '1.0.0', appSettings = {}, appTools = false, panelRateS = 60, storeApps = true, appsHelper = true } = {}) {
     // `local`: also serve lamp-control's control socket (a unix socket, `localPath`) for a skill's run, where a
     // one-run token from `mintToken` is what lets a connection in (`Lamp.local`).
     this.local = local;
@@ -460,6 +478,12 @@ export class FakeLamp {
     this.appName = appName;
     this.appVersion = appVersion;
     this.appGrants = [...appGrants];
+    // `appAccount`: the manifest's `account` list of `{ method, path }` calls the app may make (with the `account` grant),
+    // as lamp-control's app_account.rs holds it. A request it names reaches `accountBackend(method, path, body)` (a test
+    // sets it: `{ status, body }`; the default answers 404) and each such call is kept in `accountCalls`.
+    this.accountList = appAccount.map((call) => ({ ...call }));
+    this.accountBackend = () => ({ status: 404, body: { error: 'not found' } });
+    this.accountCalls = [];
     // `appTools`: LAMP_APP_TOOLS on (#8406): hello says `tools: true`, `callTool` sends the model's call as `app.call`,
     // and `app.answer` is taken (refused `off` without it). The calls in flight, and each call's end as the voice would
     // be told it (`{ result }`, or `{ error }` with the app's words or the lamp's).
@@ -1248,6 +1272,7 @@ export class FakeLamp {
   needs(op, request) {
     if (op === 'phrases.set') return ['hear'];
     if (op === 'apps.remember' || op === 'apps.context') return ['remember'];
+    if (op === 'account.request') return ['account'];
     if (op === 'subscribe') return [...new Set((request.events ?? []).map((e) => FakeLamp.EVENT_GRANT[e]).filter(Boolean))];
     if (op === 'get') return [...new Set((request.state ?? []).map((s) => FakeLamp.STATE_GRANT[s]).filter(Boolean))];
     if (op === 'look') return ['face', 'hand'].includes(request.at) ? ['body', 'look'] : ['body'];
@@ -1351,6 +1376,7 @@ export class FakeLamp {
     const bad = (why) => this.refuse(ws, id, 'bad_request', why);
     const text = (value) => typeof value === 'string' && !/\p{Cc}/u.test(value);
     if (op === 'apps.remember' || op === 'apps.context') return this.appMemory(ws, request);
+    if (op === 'account.request') return this.accountRequest(ws, request);
     if (op === 'phrases.set') {
       const { phrases } = request;
       if (!Array.isArray(phrases) || phrases.some((p) => typeof p !== 'string' || p.length < 1 || [...p].length > 64 || !text(p))) return bad('phrases: 1 to 64 characters each, no control characters');
@@ -1421,6 +1447,30 @@ export class FakeLamp {
     this.rememberedAt.push(at);
     this.appFacts.push(text);
     return this.ok(ws, id, { kept: true });
+  }
+
+  // `account.request`, as lamp-control's app_account.rs answers it: the grant with a list, only method, path and body, a
+  // method and a plain path the list names (never rewritten: refused whole), a body only where the method takes one and
+  // at most 16 KiB, then the backend's answer unless it is a redirect or over 64 KiB.
+  accountRequest(ws, request) {
+    const { id, method, path, body } = request;
+    if (this.accountList.length === 0) return this.refuse(ws, id, 'no_grant', 'not granted: account');
+    const bad = (why) => this.refuse(ws, id, 'bad_request', why);
+    if (Object.keys(request).some((k) => !['id', 'op', 'method', 'path', 'body'].includes(k))) return bad('account.request takes method, path and body');
+    if (!ACCOUNT_METHODS.includes(method)) return bad(`method is one of ${ACCOUNT_METHODS.join(', ')}`);
+    if (!accountPathPlain(path)) return bad('path is plain segments (letters, digits and . _ ~ -) between single slashes');
+    if (!this.accountList.some((call) => call.method === method && accountNames(call.path, path))) return bad(`${method} ${path} is not in this app's account list`);
+    let sent = null;
+    if (body !== undefined && body !== null) {
+      if (method === 'GET' || method === 'DELETE') return bad(`a ${method} has no body`);
+      sent = body;
+      if (Buffer.byteLength(JSON.stringify(body)) > 16 * 1024) return bad('body is at most 16384 bytes');
+    }
+    this.accountCalls.push({ method, path, body: sent });
+    const answered = this.accountBackend(method, path, sent);
+    if (answered.status >= 300 && answered.status < 400) return this.refuse(ws, id, 'unavailable', 'a redirect is never followed');
+    if (Buffer.byteLength(JSON.stringify(answered.body ?? null)) > 64 * 1024) return this.refuse(ws, id, 'unavailable', 'the answer is over 65536 bytes');
+    return this.ok(ws, id, { status: answered.status, body: answered.body ?? null });
   }
 
   // `app.answer`, as lamp-control's app_calls.rs takes it: refused `off` with app tools off; the lamp's own words

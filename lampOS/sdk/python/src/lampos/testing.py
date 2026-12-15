@@ -27,6 +27,7 @@ import json
 import math
 import os
 import random
+import re
 import shutil
 import ssl
 import sys
@@ -35,6 +36,7 @@ import time
 import unicodedata
 import wave
 from collections import defaultdict
+from collections.abc import Callable
 from typing import Any
 
 from cryptography import x509
@@ -552,6 +554,35 @@ def _pushed_moves(tar, skill: str) -> tuple[dict, list[tuple[str, str]]]:
     return kept, sorted(left)
 
 
+# The account list's rules (`lamp_skills::app_account`): a path is plain ASCII segments between single slashes and holds
+# none of the account's own, billing, keys, sign-in or other lamps and people.
+_ACCOUNT_METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE")
+_ACCOUNT_REFUSED = frozenset(
+    "account admin apikey auth billing credential device invoice key lamp login logout me oauth organization password "
+    "payment profile quota secret session subscription team token usage user wallet".split()
+)
+_ACCOUNT_SEGMENT = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._~-]*")
+
+
+def _account_path_plain(path: Any) -> bool:
+    if not isinstance(path, str) or not 1 <= len(path) <= 120 or not path.startswith("/"):
+        return False
+    for segment in path[1:].split("/"):
+        if not _ACCOUNT_SEGMENT.fullmatch(segment) or ".." in segment:
+            return False
+        plain = segment.lower().replace("-", "").replace("_", "")
+        if (plain[:-1] if plain.endswith("s") else plain) in _ACCOUNT_REFUSED:
+            return False
+    return True
+
+
+def _account_names(pattern: str, path: str) -> bool:
+    if not pattern.endswith("/*"):
+        return pattern == path
+    folder = pattern[:-2]
+    return len(path) > len(folder) + 1 and path.startswith(folder + "/")
+
+
 class FakeLamp:
     """A lamp that speaks the protocol on 127.0.0.1 and records what it's asked."""
 
@@ -577,6 +608,7 @@ class FakeLamp:
         app: bool = False,
         app_name: str = "fake-app",
         app_grants: tuple[str, ...] | list[str] = ("speak", "hear", "light"),
+        app_account: tuple[dict[str, str], ...] | list[dict[str, str]] = (),
         app_version: str = "1.0.0",
         app_settings: dict[str, Any] | None = None,
         app_tools: bool = False,
@@ -593,6 +625,16 @@ class FakeLamp:
         self.app_name = app_name
         self.app_version = app_version
         self.app_grants = list(app_grants)
+        # `app_account`: the manifest's `account` list of `{"method", "path"}` calls the app may make (with the `account`
+        # grant), as lamp-control's app_account.rs holds it. A request it names reaches `account_backend(method, path,
+        # body)` (a test sets it: `{"status", "body"}`; the default answers 404) and each such call is kept in
+        # `account_calls`.
+        self.account_list = [dict(call) for call in app_account]
+        self.account_backend: Callable[[str, str, Any], dict[str, Any]] = lambda method, path, body: {
+            "status": 404,
+            "body": {"error": "not found"},
+        }
+        self.account_calls: list[dict[str, Any]] = []
         # `app_tools`: LAMP_APP_TOOLS on (#8406): hello says `tools: true`, `call_tool` sends the model's call as
         # `app.call`, and `app.answer` is taken (refused `off` without it). The calls in flight, and each call's end as
         # the voice would be told it (`{"result": ...}`, or `{"error": ...}` with the app's words or the lamp's).
@@ -1434,6 +1476,8 @@ class FakeLamp:
             return ["hear"]
         if op in ("apps.remember", "apps.context"):
             return ["remember"]
+        if op == "account.request":
+            return ["account"]
         if op == "subscribe":
             return sorted({self.EVENT_GRANT[e] for e in request.get("events", []) if e in self.EVENT_GRANT})
         if op == "get":
@@ -1724,6 +1768,9 @@ class FakeLamp:
         if op in ("apps.remember", "apps.context"):
             await self._app_memory(ws, request)
             return
+        if op == "account.request":
+            await self._account_request(ws, request)
+            return
         if op == "phrases.set":
             phrases = request["phrases"]
             if any(sum(unicodedata.category(c)[0] in "LMN" for c in phrase) < 8 for phrase in phrases):
@@ -1807,6 +1854,42 @@ class FakeLamp:
         frame = json.dumps({"ev": "app.call.stopped", "call": call, "why": why})
         for ws in [ws for ws in list(self._connections) if id(ws) in self._app_ws]:
             await ws.send(frame)
+
+    async def _account_request(self, ws, request: dict) -> None:
+        """`account.request`, as lamp-control's app_account.rs answers it: the grant with a list, only method, path and
+        body, a method and a plain path the list names (never rewritten: refused whole), a body only where the method
+        takes one and at most 16 KiB, then the backend's answer unless it is a redirect or over 64 KiB."""
+        id_ = request["id"]
+        if not self.account_list:
+            await self._refuse(ws, id_, "no_grant", "not granted: account")
+            return
+
+        async def bad(why: str) -> None:
+            await self._refuse(ws, id_, "bad_request", why)
+
+        method, path, body = request.get("method"), request.get("path"), request.get("body")
+        if any(key not in ("id", "op", "method", "path", "body") for key in request):
+            return await bad("account.request takes method, path and body")
+        if method not in _ACCOUNT_METHODS:
+            return await bad(f"method is one of {', '.join(_ACCOUNT_METHODS)}")
+        if not _account_path_plain(path):
+            return await bad("path is plain segments (letters, digits and . _ ~ -) between single slashes")
+        if not any(call["method"] == method and _account_names(call["path"], path) for call in self.account_list):
+            return await bad(f"{method} {path} is not in this app's account list")
+        if body is not None:
+            if method in ("GET", "DELETE"):
+                return await bad(f"a {method} has no body")
+            if len(json.dumps(body, separators=(",", ":"), ensure_ascii=False).encode()) > 16 * 1024:
+                return await bad("body is at most 16384 bytes")
+        self.account_calls.append({"method": method, "path": path, "body": body})
+        answered = self.account_backend(method, path, body)
+        if 300 <= answered["status"] < 400:
+            await self._refuse(ws, id_, "unavailable", "a redirect is never followed")
+            return
+        if len(json.dumps(answered.get("body"), separators=(",", ":"), ensure_ascii=False).encode()) > 64 * 1024:
+            await self._refuse(ws, id_, "unavailable", "the answer is over 65536 bytes")
+            return
+        await self._ok(ws, id_, status=answered["status"], body=answered.get("body"))
 
     async def _app_memory(self, ws, request: dict) -> None:
         """`apps.remember` and `apps.context`, as lamp-control answers them: nothing while the lamp is private, a

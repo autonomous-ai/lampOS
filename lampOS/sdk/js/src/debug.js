@@ -17,7 +17,7 @@ import { createHmac, randomBytes } from 'node:crypto';
 // person's: never logged; the keys that `changed` and a manifest `trigger`'s name are shown.
 // An app's context line (`apps.context` `line`) is what the person is doing now: never logged.
 // A `pose` answer's keypoints are where a person's body is in a picture: never logged.
-export const SECRET = new Set(['proof', 'sig', 'key', 'nonce', 'pin', 'fp', 'value', 'prefix', 'token', 'args', 'result', 'title', 'lines', 'line', 'settings', 'keypoints']);
+export const SECRET = new Set(['path', 'proof', 'sig', 'key', 'nonce', 'pin', 'fp', 'value', 'prefix', 'token', 'args', 'result', 'title', 'lines', 'line', 'settings', 'keypoints']);
 // Fields given only as a summary: a said text or a turn's prompt, a pushed
 // skill part's bytes, a camera picture.
 export const SUMMARISED = new Set(['text', 'prompt', 'data', 'jpeg']);
@@ -28,6 +28,8 @@ export const SUMMARISED = new Set(['text', 'prompt', 'data', 'jpeg']);
 // an MCP client keeps of stderr: a registered phrase and a `phrase.heard`
 // phrase, events' fields, and a refusal's `why`.
 export const SHOWN = new Set([
+  // `account.request`'s method: GET, POST, PUT, PATCH or DELETE (its `path` is secret: an owner's id may sit in it).
+  'method',
   // hello's lamp: the owner's language (en, vi, ja, zh, ko), and the lamp's build (143+ab12cd34ef56, the text the app shows).
   'language',
   'build',
