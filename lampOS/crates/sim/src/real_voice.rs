@@ -185,9 +185,7 @@ pub fn same_voice_model(bin: &Path, models: &Path) -> Result<PathBuf, String> {
 /// The program the voice starts beside itself (`lamp-voice`'s `same_voice::EXECUTABLE`; lamp-sim does not link the voice).
 pub const SAME_VOICE_PROGRAM: &str = "lamp-same-voice";
 
-/// What the voice is set to for the check: the three the product's lamp-voice.service sets for the check
-/// (`LAMP_SAME_VOICE_MODEL`, `LAMP_SAME_VOICE_FOR=services`, and `LAMP_JOIN_SAME_VOICE=on`, which joins one person's cut words). The
-/// prints it makes stay in the voice's memory and are never written.
+/// Match the product's voice model and its scope for linked services.
 pub fn same_voice_environment(model: &Path) -> Vec<(String, String)> {
     vec![
         (
@@ -195,7 +193,6 @@ pub fn same_voice_environment(model: &Path) -> Vec<(String, String)> {
             model.display().to_string(),
         ),
         ("LAMP_SAME_VOICE_FOR".to_owned(), "services".to_owned()),
-        ("LAMP_JOIN_SAME_VOICE".to_owned(), "on".to_owned()),
     ]
 }
 
@@ -1619,14 +1616,27 @@ mod tests {
     use crate::keys::{self, Origin};
 
     #[test]
-    fn same_voice_is_the_products_three_switches() {
+    fn same_voice_matches_the_product_service_settings() {
         let model = Path::new("/models/campplus.onnx");
         let set = same_voice_environment(model);
         let get = |name: &str| set.iter().find(|(n, _)| n == name).map(|(_, v)| v.as_str());
         assert_eq!(get("LAMP_SAME_VOICE_MODEL"), Some("/models/campplus.onnx"));
         assert_eq!(get("LAMP_SAME_VOICE_FOR"), Some("services"));
-        assert_eq!(get("LAMP_JOIN_SAME_VOICE"), Some("on"));
-        assert_eq!(set.len(), 3);
+        assert_eq!(set.len(), 2);
+        let unit = include_str!("../../../deploy/product/lamp-voice.service");
+        let settings: Vec<_> = unit_environment(unit)
+            .filter(|(key, _)| {
+                key.starts_with("LAMP_SAME_VOICE_") || *key == "LAMP_JOIN_SAME_VOICE"
+            })
+            .collect();
+        assert_eq!(settings.len(), set.len());
+        for (key, value) in settings {
+            if key == "LAMP_SAME_VOICE_MODEL" {
+                assert!(value.ends_with(".onnx"));
+            } else {
+                assert_eq!(get(key), Some(value));
+            }
+        }
     }
 
     #[test]

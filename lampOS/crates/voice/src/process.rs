@@ -2762,9 +2762,6 @@ fn second_route_worker_environment(
         crate::attention::ONE_AS_LAMP_ENVIRONMENT,
         // A short line's heard words journaled, test lamps only (#9784).
         crate::second_provider::SHORT_LINE_TEXT_ENVIRONMENT,
-        // A call's heard words past the name judged as words (#8073).
-        crate::second_provider::FIRST_SECONDS_QUIET_ENVIRONMENT,
-        // The name said as a sentence of its own, with the near hearing (#5277).
         // A plain light or volume ask done at the usage limit (#7346).
         // #8570's two: a yes said again after a done yes, and the room's hits
         // never as the asker's.
@@ -2833,9 +2830,7 @@ fn second_route_worker_environment(
         crate::make_skill_local::AGENT_FIRST_ENVIRONMENT,
         // A web watch on OpenClaw made the middle form's watch (#9798).
         crate::make_skill_local::WATCH_ON_OPENCLAW_ENVIRONMENT,
-        // An answer that may open the talk further (#5194).
         crate::second_provider::JOIN_CUT_WORDS_ENVIRONMENT,
-        crate::second_provider::JOIN_SAME_VOICE_ENVIRONMENT,
         // Read by the second worker, which tells the coordinator (#3026).
         // Read by the second route's same-voice check (#2602).
         // A one-face line read as its person's, forgets refused (#5522).
@@ -2851,8 +2846,6 @@ fn second_route_worker_environment(
         // question in the asker's scope.
         crate::look_told::TOLD_ENVIRONMENT,
         crate::look_told::KEPT_ENVIRONMENT,
-        // A picture round says it is still looking at 5 s and waits to 12 s.
-        crate::second_provider::NOT_FOR_ME_WORDS_ENVIRONMENT,
         crate::speaking_faces::ENVIRONMENT,
         crate::speaking_faces::EYES_ENVIRONMENT,
         crate::speaking_faces::READ_LOOKS_ENVIRONMENT,
@@ -3098,9 +3091,7 @@ mod tests {
             crate::make_skill_agent::GUIDE_ENVIRONMENT,
             crate::make_skill_agent::ONE_PATH_ENVIRONMENT,
             crate::second_provider::JOIN_CUT_WORDS_ENVIRONMENT,
-            crate::second_provider::JOIN_SAME_VOICE_ENVIRONMENT,
             crate::second_provider::SHORT_LINE_TEXT_ENVIRONMENT,
-            crate::second_provider::FIRST_SECONDS_QUIET_ENVIRONMENT,
             crate::remember::heard::DONE_YES_AGAIN_ENVIRONMENT,
             crate::remember::LOOKUP_SALT_ENVIRONMENT,
             crate::remember::HITS_JOURNAL_ENVIRONMENT,
@@ -3121,7 +3112,6 @@ mod tests {
             crate::person::BY_DEFAULT_ENVIRONMENT,
             crate::look_told::TOLD_ENVIRONMENT,
             crate::look_told::KEPT_ENVIRONMENT,
-            crate::second_provider::NOT_FOR_ME_WORDS_ENVIRONMENT,
             crate::speaking_faces::ENVIRONMENT,
             crate::speaking_faces::EYES_ENVIRONMENT,
             crate::speaking_faces::READ_LOOKS_ENVIRONMENT,
@@ -3970,9 +3960,7 @@ mod tests {
                     || name == crate::make_skill_local::AGENT_FIRST_ENVIRONMENT
                     || name == crate::make_skill_local::WATCH_ON_OPENCLAW_ENVIRONMENT
                     || name == crate::second_provider::JOIN_CUT_WORDS_ENVIRONMENT
-                    || name == crate::second_provider::JOIN_SAME_VOICE_ENVIRONMENT
                     || name == crate::second_provider::SHORT_LINE_TEXT_ENVIRONMENT
-                    || name == crate::second_provider::FIRST_SECONDS_QUIET_ENVIRONMENT
                     || name == crate::remember::heard::DONE_YES_AGAIN_ENVIRONMENT
                     || name == crate::remember::LOOKUP_SALT_ENVIRONMENT
                     || name == crate::remember::HITS_JOURNAL_ENVIRONMENT
@@ -3991,7 +3979,6 @@ mod tests {
                     || name == crate::person::BY_DEFAULT_ENVIRONMENT
                     || name == crate::look_told::TOLD_ENVIRONMENT
                     || name == crate::look_told::KEPT_ENVIRONMENT
-                    || name == crate::second_provider::NOT_FOR_ME_WORDS_ENVIRONMENT
                     || name == crate::speaking_faces::ENVIRONMENT
                     || name == crate::speaking_faces::EYES_ENVIRONMENT
                     || name == crate::speaking_faces::READ_LOOKS_ENVIRONMENT
@@ -4102,12 +4089,10 @@ mod tests {
                     "LAMP_FACE_QUESTION_NOT_ASK=on",
                     "LAMP_FACE_SAVE_KNOWN_ONLY=on",
                     "LAMP_FACE_STICKY=on",
-                    "LAMP_FIRST_SECONDS_QUIET=on",
                     "LAMP_FOLLOW_UPS=on",
                     "LAMP_FOLLOW_UPS_AFTER_THE_ANSWER=on",
                     "LAMP_FORGET_ASKED=off",
                     "LAMP_JOIN_CUT_WORDS=on",
-                    "LAMP_JOIN_SAME_VOICE=on",
                     "LAMP_KEEP_QUIETLY=on",
                     "LAMP_KEEP_QUIETLY_ONE_FACE=on",
                     "LAMP_KERNEL_CLOCK=on",
@@ -4168,7 +4153,6 @@ mod tests {
                     "LAMP_NAME_WORDS_BARS=on",
                     "LAMP_NAME_WORDS_SHADOW=on",
                     "LAMP_NEXT_WEEKDAY_NEXT_WEEK=on",
-                    "LAMP_NOT_FOR_ME_WORDS=on",
                     "LAMP_ONE_AS_LAMP=on",
                     "LAMP_ONE_FACE_REMINDERS=on",
                     "LAMP_OWNER_PLACE=on",
