@@ -4707,6 +4707,47 @@ fn an_installable_skill_goes_on_and_off_a_running_lamp_with_nothing_restarted() 
     assert!(error.contains("lamp-skills install [--dir DIR]"), "{error}");
 }
 
+/// Temporary tool lights go to the ring. Observe the same skill claim
+/// and its explicit release, even if the test reads both after the run.
+/// A kept scene still changes the person's light through Actions.
+struct ToolRing {
+    requests: std::cell::RefCell<lamp_bus::Subscriber>,
+    source: String,
+    held: std::cell::RefCell<Option<Light>>,
+}
+
+const RELEASED: &str = "<released>";
+
+impl ToolRing {
+    fn new(bus: &Bus, skill: &str) -> Self {
+        Self {
+            requests: std::cell::RefCell::new(bus.subscribe(LightRequest::TOPIC, "ring").unwrap()),
+            source: format!("skill:{skill}"),
+            held: std::cell::RefCell::new(None),
+        }
+    }
+
+    fn next(&self, wait: Duration) -> Option<String> {
+        let message = self.requests.borrow_mut().recv(wait).unwrap()?;
+        let request: LightRequest = message.parse().unwrap();
+        request.check().unwrap();
+        assert_eq!(message.header.source, "skills");
+        assert_eq!(request.claim.source, self.source);
+        assert_eq!(request.claim.priority, Priority::Skill);
+        assert_eq!(request.claim.clock_id, "boot-test");
+        if request.claim.holds_at("boot-test", message.header.at_us) {
+            assert!(request.light.on);
+            let colour = request.light.colour.clone();
+            self.held.replace(Some(request.light));
+            Some(colour)
+        } else {
+            assert!(request.claim.until_us <= message.header.at_us);
+            assert_eq!(self.held.take(), Some(request.light));
+            Some(RELEASED.to_owned())
+        }
+    }
+}
+
 #[test]
 fn a_declared_tool_is_in_the_tools_file_and_a_call_runs_the_skills_steps() {
     // Short: a socket's whole path has to fit in 103 bytes.
@@ -4718,6 +4759,7 @@ fn a_declared_tool_is_in_the_tools_file_and_a_call_runs_the_skills_steps() {
     fs::create_dir(root.join("skills")).unwrap();
     let bus = Bus::new(root.join("bus")).unwrap();
     let mut events = bus.subscribe(SkillEvent::TOPIC, "test").unwrap();
+    let requests = ToolRing::new(&bus, "tutor");
     let mut ring = bus
         .publisher_declared("light/state", &Light::declaration(), "ring")
         .unwrap();
@@ -4854,15 +4896,11 @@ fn a_declared_tool_is_in_the_tools_file_and_a_call_runs_the_skills_steps() {
         ]
     );
     assert!(seen[2].why.contains("still under way"), "{seen:?}");
-    let lights: Vec<String> = lights.try_iter().collect();
-    // The page lit once, and after its second given back: nothing made for
-    // the second call.
-    assert_eq!(lights.len(), 2, "{lights:?}");
-    assert!(
-        lights[0].contains("\"light_colour\"") && lights[0].contains("white"),
-        "{lights:?}"
-    );
-    assert!(lights[1].contains("blue"), "{lights:?}");
+    // One claim, then its release. No duplicate and no persistent edit.
+    assert_eq!(requests.next(Duration::ZERO).as_deref(), Some("white"));
+    assert_eq!(requests.next(Duration::ZERO).as_deref(), Some(RELEASED));
+    assert_eq!(requests.next(Duration::ZERO), None);
+    assert!(lights.try_recv().is_err());
 }
 
 /// Cancels only during explicit fixture teardown. A scoped worker is joined
@@ -5195,6 +5233,7 @@ fn a_repeat_call_with_only_made_steps_is_refused_while_its_run_is_under_way() {
     let root = dir.path();
     fs::create_dir(root.join("skills")).unwrap();
     let bus = Bus::new(root.join("bus")).unwrap();
+    let requests = ToolRing::new(&bus, "glow");
     let mut ring = bus
         .publisher_declared("light/state", &Light::declaration(), "ring")
         .unwrap();
@@ -5204,7 +5243,7 @@ fn a_repeat_call_with_only_made_steps_is_refused_while_its_run_is_under_way() {
     let mut running: Option<Running> = None;
     let cancelled = Arc::new(AtomicBool::new(false));
     std::thread::scope(|scope| {
-        let _cancel = CancelActionReply(Arc::clone(&cancelled));
+        let cancel = CancelActionReply(Arc::clone(&cancelled));
         let worker = scope.spawn(move || one_action_reply(actions, &cancelled, None));
         running = Some(Running(
             Command::new(env!("CARGO_BIN_EXE_lamp-skills"))
@@ -5257,17 +5296,19 @@ fn a_repeat_call_with_only_made_steps_is_refused_while_its_run_is_under_way() {
         let again = call();
         assert_eq!(again["ok"], false, "{again}");
         assert_eq!(again["error"], "I'm still doing that.");
-        // No wait was added before or between those calls. Join the initial
-        // exchange after both assertions, before Running can close its peer.
+        // Keep the calls back to back. The first claimed the ring once,
+        // without changing the person's light through Actions.
+        assert_eq!(
+            requests.next(Duration::from_secs(1)).as_deref(),
+            Some("white")
+        );
+        assert_eq!(requests.next(Duration::ZERO), None);
+        drop(cancel);
         let made = worker
             .join()
             .expect("Actions worker panicked")
-            .expect("Actions exchange failed")
-            .expect("Actions exchange cancelled before teardown");
-        assert_eq!(
-            made,
-            serde_json::json!({"op":"call", "name":"light_colour", "args":{"colour":"white"}})
-        );
+            .expect("Actions exchange failed");
+        assert_eq!(made, None);
     });
     drop(running);
 }
@@ -5285,6 +5326,7 @@ fn a_repeat_tool_call_holds_the_runs_pose_again_and_only_that() {
     let root = dir.path();
     fs::create_dir(root.join("skills")).unwrap();
     let bus = Bus::new(root.join("bus")).unwrap();
+    let requests = ToolRing::new(&bus, "tutor");
     let mut ring = bus
         .publisher_declared("light/state", &Light::declaration(), "ring")
         .unwrap();
@@ -5406,8 +5448,10 @@ fn a_repeat_tool_call_holds_the_runs_pose_again_and_only_that() {
     // voice asks the eyes as the answer's first audio plays, with the head
     // already moving, so the eyes wait for it to settle over the page.
     assert!(posed(), "the pose came after the answer");
-    let lit = lights.try_recv().expect("the light came after the answer");
-    assert!(lit.contains("white"), "{lit}");
+    let lit = requests
+        .next(Duration::ZERO)
+        .expect("the light came after the answer");
+    assert_eq!(lit, "white");
     let first = 1 + poses(Duration::from_millis(3_500), 2);
     // Let go: nothing said between the pose's end and the second call.
     let quiet = poses(Duration::from_millis(1_500), 0);
@@ -5418,6 +5462,7 @@ fn a_repeat_tool_call_holds_the_runs_pose_again_and_only_that() {
     assert_eq!((first, quiet, second), (3, 0, 3));
     // The light was made once, taken above: the second call made only the
     // pose.
+    assert_eq!(requests.next(Duration::ZERO), None);
     let lights: Vec<String> = lights.try_iter().collect();
     assert!(lights.is_empty(), "{lights:?}");
 }
@@ -9022,6 +9067,7 @@ struct ToolProgram {
     tools: PathBuf,
     clock: Clock,
     mood: UnixDatagram,
+    ring: ToolRing,
     /// Each call to the actions part, in order.
     lights: mpsc::Receiver<String>,
     voice: lamp_bus::Publisher,
@@ -9129,6 +9175,7 @@ impl ToolProgram {
                     .unwrap();
             }
         });
+        let requests = ToolRing::new(&bus, name);
         let mut ring = bus
             .publisher_declared("light/state", &Light::declaration(), "ring")
             .unwrap();
@@ -9186,6 +9233,7 @@ impl ToolProgram {
             clock,
             mood,
             lights,
+            ring: requests,
             voice,
             heard: std::sync::Mutex::new(None),
             _running: running,
@@ -9235,14 +9283,34 @@ impl ToolProgram {
         said
     }
 
-    /// The colours the actions part was asked for since the last look,
-    /// waiting up to five seconds for `least` of them.
+    /// Each temporary colour or release, in order on the ring.
     fn colours(&self, least: usize) -> Vec<String> {
         self.colours_within(least, Duration::from_secs(5))
     }
 
-    /// The same, waiting at most `within`.
     fn colours_within(&self, least: usize, within: Duration) -> Vec<String> {
+        let deadline = Instant::now() + within;
+        let mut colours = Vec::new();
+        while colours.len() < least {
+            let Some(colour) = self
+                .ring
+                .next(deadline.saturating_duration_since(Instant::now()))
+            else {
+                break;
+            };
+            colours.push(colour);
+        }
+        std::thread::sleep(Duration::from_millis(100));
+        while let Some(colour) = self.ring.next(Duration::ZERO) {
+            colours.push(colour);
+        }
+        assert!(self.lights.try_recv().is_err(), "unexpected Actions call");
+        colours
+    }
+
+    /// A kept scene goes to Actions and never claims the ring.
+    fn kept_colours(&self, least: usize) -> Vec<String> {
+        let within = Duration::from_secs(5);
         let colour = |line: String| {
             let call: serde_json::Value = serde_json::from_str(&line).ok()?;
             call["args"]["colour"].as_str().map(str::to_owned)
@@ -9257,6 +9325,7 @@ impl ToolProgram {
         // And whatever else came with them.
         std::thread::sleep(Duration::from_millis(100));
         colours.extend(self.lights.try_iter().filter_map(colour));
+        assert_eq!(self.ring.next(Duration::ZERO), None);
         colours
     }
 }
@@ -9289,7 +9358,7 @@ fn a_scene_keeps_the_persons_light_and_the_next_scene_lets_the_pose_go() {
     let reading = program.call("light_scene", r#"{"scene":"reading"}"#);
     assert_eq!(reading["ok"], true, "{reading}");
     assert_eq!(reading["result"]["next"], "Say it is set.");
-    assert_eq!(program.colours(1), ["white"]);
+    assert_eq!(program.kept_colours(1), ["white"]);
     let held = program.poses(Duration::from_secs(2));
     assert!(
         held.len() >= 2
@@ -9302,13 +9371,13 @@ fn a_scene_keeps_the_persons_light_and_the_next_scene_lets_the_pose_go() {
     assert_eq!(relax["ok"], true, "{relax}");
     // The kept light is made after the hold is let go: once it is seen,
     // what the hold said before that is all there is of it.
-    assert_eq!(program.colours(1), ["warm"]);
+    assert_eq!(program.kept_colours(1), ["warm"]);
     let _before = program.said();
     // The pose let go: nothing more said, though its five seconds last.
     assert_eq!(program.poses(Duration::from_secs(5)), Vec::<String>::new());
     // Past the run's end, nothing given back: the warm light stays theirs.
     program.clock.skip(Duration::from_secs(2));
-    assert_eq!(program.colours(0), Vec::<String>::new());
+    assert_eq!(program.kept_colours(0), Vec::<String>::new());
 }
 
 /// The review on #1730: a pose held again by a call while its run was under
@@ -9321,14 +9390,14 @@ fn a_scene_after_the_run_ended_still_lets_a_pose_held_again_go() {
         program.call("light_scene", r#"{"scene":"reading"}"#)["ok"],
         true
     );
-    assert_eq!(program.colours(1), ["white"]);
+    assert_eq!(program.kept_colours(1), ["white"]);
     let _ = program.poses(Duration::from_secs(2));
     // Again at 2 s, under way: its pose held again, for 5 s from now.
     assert_eq!(
         program.call("light_scene", r#"{"scene":"reading"}"#)["ok"],
         true
     );
-    let _ = program.colours(1);
+    let _ = program.kept_colours(1);
     // Past the first run's end (5 s), inside the second hold (7 s).
     let held = program.poses(Duration::from_millis(3_800));
     assert!(!held.is_empty(), "the hold said again: {held:?}");
@@ -9336,7 +9405,7 @@ fn a_scene_after_the_run_ended_still_lets_a_pose_held_again_go() {
         program.call("light_scene", r#"{"scene":"relax"}"#)["ok"],
         true
     );
-    assert_eq!(program.colours(1), ["warm"]);
+    assert_eq!(program.kept_colours(1), ["warm"]);
     let _before = program.said();
     assert_eq!(program.poses(Duration::from_secs(3)), Vec::<String>::new());
 }
@@ -9728,8 +9797,8 @@ show = "short"
     program.clock.skip(Duration::from_millis(2_100));
     assert_eq!(program.colours(1), ["green"]);
     program.clock.skip(Duration::from_millis(2_100));
-    // Given back as it was: blue.
-    assert_eq!(program.colours(1), ["blue"]);
+    // Release the claim so the ring can show the person's blue again.
+    assert_eq!(program.colours(1), [RELEASED]);
     // Again, and someone speaks during its first frame: the next frame is
     // never shown, and the light is given back at once.
     assert_eq!(program.call("light_show", "{}")["ok"], true);
@@ -9749,7 +9818,7 @@ show = "short"
     // frame's two seconds end: a look at the frame's end alone is too late.
     assert_eq!(
         program.colours_within(1, Duration::from_millis(600)),
-        ["blue"]
+        [RELEASED]
     );
     program.clock.skip(Duration::from_secs(5));
     assert_eq!(program.colours(0), Vec::<String>::new());
@@ -9819,7 +9888,7 @@ fn a_line_with_no_words_does_not_stop_a_light_show() {
 #[test]
 fn a_later_turns_words_stop_a_light_show() {
     let (after, done) = show_over_a_line("stop", 24);
-    assert_eq!(after, ["blue"], "{}", done.why);
+    assert_eq!(after, [RELEASED], "{}", done.why);
     assert!(
         done.why
             .contains("show short: stopped in frame 1 of 3, someone spoke to the lamp"),
@@ -10440,7 +10509,7 @@ fn a_found_with_no_look_held_is_refused() {
     program.clock.skip(Duration::from_millis(300));
     assert_eq!(
         program.colours_within(1, Duration::from_millis(600)),
-        ["blue"]
+        [RELEASED]
     );
     let after = program.call("look_for", r#"{"place":"found"}"#);
     assert_eq!(after["ok"], false, "{after}");
@@ -10640,7 +10709,7 @@ fn someone_speaking_ends_a_search_its_pose_and_its_light() {
     // Given back well before the search's ten seconds.
     assert_eq!(
         program.colours_within(1, Duration::from_millis(600)),
-        ["blue"]
+        [RELEASED]
     );
     let _before = program.said();
     assert_eq!(program.poses(Duration::from_secs(3)), Vec::<String>::new());
@@ -10703,7 +10772,7 @@ fn a_line_with_no_words_does_not_end_a_search() {
     program.clock.skip(Duration::from_millis(300));
     assert_eq!(
         program.colours_within(1, Duration::from_millis(600)),
-        ["blue"]
+        [RELEASED]
     );
 }
 
@@ -10723,7 +10792,7 @@ fn words_after_the_voice_starts_again_end_a_search() {
     program.clock.skip(Duration::from_millis(300));
     assert_eq!(
         program.colours_within(1, Duration::from_millis(600)),
-        ["blue"]
+        [RELEASED]
     );
 }
 
@@ -10750,7 +10819,7 @@ fn the_asking_lines_late_words_do_not_end_its_search() {
     program.clock.skip(Duration::from_millis(300));
     assert_eq!(
         program.colours_within(1, Duration::from_millis(600)),
-        ["blue"]
+        [RELEASED]
     );
 }
 
@@ -10779,7 +10848,7 @@ fn a_pause_ends_a_search_its_pose_and_its_light() {
     program.clock.skip(Duration::from_millis(300));
     assert_eq!(
         program.colours_within(1, Duration::from_millis(600)),
-        ["blue"]
+        [RELEASED]
     );
     let _before = program.said();
     assert_eq!(program.poses(Duration::from_secs(3)), Vec::<String>::new());
@@ -10959,7 +11028,13 @@ fn a_searchs_pose_held_past_its_run_ends(paused: bool) {
     assert_eq!(program.call("look_for", r#"{"place":"right"}"#)["ok"], true);
     // The run's ten seconds end: its light given back, the right still held.
     let held = program.poses(Duration::from_secs(3));
-    assert_eq!(program.colours(1), ["blue"]);
+    // The 10 s renewal and end of the run are due together. Either the
+    // release wins or one renewal of the same white precedes it.
+    let mut end = program.colours(1);
+    if end == ["white"] {
+        end.extend(program.colours(1));
+    }
+    assert!(end == [RELEASED] || end == ["white", RELEASED], "{end:?}");
     assert!(
         held.iter().filter(|pose| *pose == right).count() >= 2,
         "{held:?}"
