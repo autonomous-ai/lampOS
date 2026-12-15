@@ -771,7 +771,6 @@ fn launch(setup: &Setup, provider: &Path, language: &Path, extra: Vec<(String, S
         // does. Without them a stall of the whole voice over 50 ms (a loaded laptop, as lamp-06c1's SD flush) lapses the privacy
         // lease and ends the voice with "privacy switch unreadable"; with them it is ridden (privacy_gap.rs).
         ("LAMP_PRIVACY_RIDES_STALL".to_owned(), "on".to_owned()),
-        ("LAMP_PRIVACY_GAP_RIDE".to_owned(), "on".to_owned()),
         (
             "LAMP_VOICE_UNSTARTED_FRAME_DROP".to_owned(),
             "on".to_owned(),
@@ -2056,7 +2055,6 @@ mod tests {
         .unwrap();
         for key in [
             "LAMP_PRIVACY_RIDES_STALL",
-            "LAMP_PRIVACY_GAP_RIDE",
             "LAMP_VOICE_UNSTARTED_FRAME_DROP",
         ] {
             let line = unit
@@ -2150,7 +2148,6 @@ mod tests {
                 ("LAMP_BUS_ROOT".to_owned(), "/lamp/bus".to_owned()),
                 ("LAMP_PRIVACY_CONTROLS".to_owned(), "no-slide".to_owned()),
                 ("LAMP_PRIVACY_RIDES_STALL".to_owned(), "on".to_owned()),
-                ("LAMP_PRIVACY_GAP_RIDE".to_owned(), "on".to_owned()),
                 (
                     "LAMP_VOICE_UNSTARTED_FRAME_DROP".to_owned(),
                     "on".to_owned()

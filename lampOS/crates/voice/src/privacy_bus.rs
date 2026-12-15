@@ -528,7 +528,7 @@ impl SwitchFence {
     /// all hold, with its Bus sequence; nothing is kept until the caller's
     /// own checks pass.
     ///
-    /// With `ride` (`LAMP_PRIVACY_GAP_RIDE`, #8466), a state whose only
+    /// With `ride` (`--gap-ride`, #8466), a state whose only
     /// fault is its age, [`PRIVACY_FRESH_US`] or more by now, is not fatal:
     /// it comes back with `true`, for the caller to take as a lapsed
     /// reading. A worker starved past 50 ms while Controls kept publishing

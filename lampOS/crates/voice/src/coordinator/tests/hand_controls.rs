@@ -1782,9 +1782,7 @@ fn run_loop_ringed(
                     privacy_said_us: None,
                     source: (index == 3 && PRIVACY_SOURCE_EXPIRY.with(std::cell::Cell::get)).then(
                         || SourcePeer {
-                            gap: crate::privacy_bus::SourceGap::new(
-                                TEST_PRIVACY_GAP_RIDE.with(std::cell::Cell::get),
-                            ),
+                            gap: crate::privacy_bus::SourceGap::new(true),
                             gate: PrivacyGate::default(),
                             permitted: false,
                             granted: false,
@@ -2624,13 +2622,12 @@ fn a_hands_sleep_takes_the_persons_light_from_the_bus() {
 
 /// The loop on the Controls privacy route with the switch read open every
 /// 5 ms for `fresh_us`, silent in `silent` (from the loop's start), closed
-/// from `closed_from` if given, and `LAMP_PRIVACY_GAP_RIDE` `ride`, from a
-/// reply under way (#2602). What it left, and when it began.
-fn gap_run(ride: bool, fresh_us: u64, silent: (u64, u64), closed_from: Option<u64>) -> (Ran, u64) {
+/// from `closed_from` if given, from a reply under way (#2602). What it left,
+/// and when it began.
+fn gap_run(fresh_us: u64, silent: (u64, u64), closed_from: Option<u64>) -> (Ran, u64) {
     let began = std::cell::Cell::new(0);
     // Read as the rig and the loop are made, before the controls are.
     RIG_PRIVACY_CONTROLS.with(|on| on.set(true));
-    TEST_PRIVACY_GAP_RIDE.with(|on| on.set(ride));
     let ran = run_loop_with(
         // A tap long gone: nothing the controls ask.
         || {
@@ -2652,7 +2649,6 @@ fn gap_run(ride: bool, fresh_us: u64, silent: (u64, u64), closed_from: Option<u6
         Clocking::Stepped,
     );
     RIG_PRIVACY_CONTROLS.with(|on| on.set(false));
-    TEST_PRIVACY_GAP_RIDE.with(|on| on.set(false));
     PRIVACY_STALE.with(|span| span.set(None));
     PRIVACY_FRESH_UNTIL.with(|until| until.set(None));
     PRIVACY_SILENT.with(|span| span.set(None));
@@ -2674,7 +2670,7 @@ fn gap_marks(ran: &Ran, state: &str) -> Vec<(u64, Option<u64>)> {
 #[test]
 fn the_workers_own_expiry_rides_a_sixty_millisecond_silence_in_one_conversation() {
     PRIVACY_SOURCE_EXPIRY.with(|on| on.set(true));
-    let (ran, began) = gap_run(true, 900_000, (300_000, 360_000), None);
+    let (ran, began) = gap_run(900_000, (300_000, 360_000), None);
     PRIVACY_SOURCE_EXPIRY.with(|on| on.set(false));
     let started = gap_marks(&ran, "began");
     let reopened = gap_marks(&ran, "reopened");
@@ -2713,7 +2709,7 @@ fn the_workers_own_expiry_rides_a_sixty_millisecond_silence_in_one_conversation(
 /// stale reading 4 ms into the ride. Ridden by the worker's rule
 /// (`SourceGap::stale`), whether it begins the gap or comes in one already
 /// begun by a missing reading, the conversation goes on to the reopen;
-/// without the ride it ends at once.
+/// before #7224 the worker ended on it.
 #[test]
 fn a_stale_reading_in_a_ridden_gap_keeps_the_conversation() {
     for (silent, stale) in [
@@ -2722,7 +2718,7 @@ fn a_stale_reading_in_a_ridden_gap_keeps_the_conversation() {
     ] {
         PRIVACY_SOURCE_EXPIRY.with(|on| on.set(true));
         PRIVACY_STALE.with(|span| span.set(Some(stale)));
-        let (ran, began) = gap_run(true, 900_000, silent, None);
+        let (ran, began) = gap_run(900_000, silent, None);
         PRIVACY_STALE.with(|span| span.set(None));
         PRIVACY_SOURCE_EXPIRY.with(|on| on.set(false));
         let started = gap_marks(&ran, "began");
@@ -2751,33 +2747,9 @@ fn a_stale_reading_in_a_ridden_gap_keeps_the_conversation() {
         // Only the second gap, after the readings stop at 900 ms, ends it.
         assert!(ran.ended_us > began + 900_000, "{stale:?}: {}", ran.error);
     }
-    PRIVACY_SOURCE_EXPIRY.with(|on| on.set(true));
-    PRIVACY_STALE.with(|span| span.set(Some((300_000, 360_000))));
-    let (ran, began) = gap_run(false, 900_000, (300_000, 300_000), None);
-    PRIVACY_STALE.with(|span| span.set(None));
-    PRIVACY_SOURCE_EXPIRY.with(|on| on.set(false));
-    assert!(gap_marks(&ran, "began").is_empty());
-    assert!(ran.ended_us < began + 360_000, "{}", ran.error);
-    assert!(
-        ran.error
-            .contains("physical privacy acquisition unavailable"),
-        "{}",
-        ran.error
-    );
 }
 
-#[test]
-fn without_the_ride_the_workers_own_expiry_still_ends_the_conversation() {
-    PRIVACY_SOURCE_EXPIRY.with(|on| on.set(true));
-    let (ran, began) = gap_run(false, 900_000, (300_000, 360_000), None);
-    PRIVACY_SOURCE_EXPIRY.with(|on| on.set(false));
-    assert!(gap_marks(&ran, "began").is_empty());
-    assert!(gap_marks(&ran, "reopened").is_empty());
-    assert!(ran.ended_us < began + 360_000, "{}", ran.error);
-}
-
-/// #2602 (finding 3, the first builder's (B) at 17:4x;
-/// `LAMP_PRIVACY_GAP_RIDE=on`): a 300 ms gap in the switch's readings with
+/// #2602 (finding 3, the first builder's (B) at 17:4x): a 300 ms gap in the switch's readings with
 /// the switch unchanged doesn't end the conversation. From the lapse the
 /// reply under way is cut and not resumed, the capture's authority isn't
 /// renewed (its lease lapses), and nothing is said; a fresh reading that
@@ -2785,7 +2757,7 @@ fn without_the_ride_the_workers_own_expiry_still_ends_the_conversation() {
 /// outlasts a second ends it as before.
 #[test]
 fn a_short_gap_in_the_switchs_readings_is_ridden_and_the_conversation_goes_on() {
-    let (ran, began) = gap_run(true, 1_500_000, (300_000, 600_000), None);
+    let (ran, began) = gap_run(1_500_000, (300_000, 600_000), None);
     let started = gap_marks(&ran, "began");
     let reopened = gap_marks(&ran, "reopened");
     let ended = gap_marks(&ran, "ended");
@@ -2862,13 +2834,12 @@ fn a_short_gap_in_the_switchs_readings_is_ridden_and_the_conversation_goes_on() 
 
 /// #7675: on a slow macOS runner the Controls loop stalled 134 ms, past the
 /// privacy reading's 50 ms, and the voice ended "privacy switch unreadable".
-/// With `LAMP_PRIVACY_GAP_RIDE=on` (the Mac CI step only; no lamp unit sets
-/// it) such a stall is ridden with the microphone closed: nothing taken, the
+/// Such a stall is ridden with the microphone closed: nothing taken, the
 /// capture's lease lapsed, the conversation goes on when a fresh open reading
 /// is steady.
 #[test]
 fn a_134_ms_stall_of_the_controls_loop_is_ridden_with_the_microphone_closed() {
-    let (ran, began) = gap_run(true, 1_500_000, (300_000, 434_000), None);
+    let (ran, began) = gap_run(1_500_000, (300_000, 434_000), None);
     let started = gap_marks(&ran, "began");
     let reopened = gap_marks(&ran, "reopened");
     assert_eq!(reopened.len(), 1, "{}", ran.error);
@@ -2900,26 +2871,10 @@ fn a_134_ms_stall_of_the_controls_loop_is_ridden_with_the_microphone_closed() {
     assert!(ran.capture_authorities.iter().any(|at| *at >= open_at));
 }
 
-/// The same stall with the switch off (every lamp's unit today) ends the
-/// conversation at once: the lamp's rule is not loosened.
+/// A reading that is really closed (the physical mute) is not ridden: the microphones close at once and it ends.
 #[test]
-fn the_same_stall_without_the_switch_still_ends_the_conversation_at_once() {
-    let (ran, began) = gap_run(false, 1_500_000, (300_000, 434_000), None);
-    assert!(gap_marks(&ran, "began").is_empty());
-    assert!(gap_marks(&ran, "reopened").is_empty());
-    assert!(
-        ran.error.contains("privacy switch unreadable"),
-        "{}",
-        ran.error
-    );
-    assert!(ran.ended_us < began + 434_000, "{}", ran.error);
-}
-
-/// With the switch on, a reading that is really closed (the physical mute)
-/// is still not ridden: the microphones close at once and it ends.
-#[test]
-fn a_really_closed_reading_is_not_ridden_even_with_the_switch_on() {
-    let (ran, began) = gap_run(true, 1_500_000, (300_000, 434_000), Some(300_000));
+fn a_really_closed_reading_is_not_ridden() {
+    let (ran, began) = gap_run(1_500_000, (300_000, 434_000), Some(300_000));
     assert!(gap_marks(&ran, "reopened").is_empty(), "{}", ran.error);
     assert!(ran.ended_us < began + 500_000, "{}", ran.error);
 }
@@ -2941,7 +2896,7 @@ fn a_ridden_gap_gives_the_camera_and_the_eyes_nothing_until_it_reopens() {
         )
     });
     RIG_CAMERA.with(|on| on.set(true));
-    let (ran, _) = gap_run(true, 1_500_000, (300_000, 600_000), None);
+    let (ran, _) = gap_run(1_500_000, (300_000, 600_000), None);
     RIG_CAMERA.with(|on| on.set(false));
     TEST_EYES.with(|eyes| eyes.borrow_mut().take());
     let (gap_at, _) = gap_marks(&ran, "began")[0];
@@ -2995,7 +2950,7 @@ fn a_ridden_gap_gives_the_camera_and_the_eyes_nothing_until_it_reopens() {
 #[test]
 fn a_privacy_worker_failing_in_a_ridden_gap_marks_its_end() {
     PRIVACY_FAULT_IN_GAP.with(|fault| fault.set(true));
-    let (ran, _) = gap_run(true, 1_500_000, (300_000, 600_000), None);
+    let (ran, _) = gap_run(1_500_000, (300_000, 600_000), None);
     PRIVACY_FAULT_IN_GAP.with(|fault| fault.set(false));
     assert_eq!(gap_marks(&ran, "began").len(), 1);
     assert!(gap_marks(&ran, "reopened").is_empty());
@@ -3098,7 +3053,7 @@ fn a_300_ms_coordinator_stall_during_playback_keeps_the_voice_up_closed_and_list
     let woke = began + stall_at + stall_us;
     assert!(gap_marks(&ran, "began").is_empty());
     assert!(
-        ran.error.contains("service privacy freshness lost"),
+        ran.error.contains("privacy switch unreadable"),
         "{}",
         ran.error
     );
@@ -3112,7 +3067,8 @@ fn a_300_ms_coordinator_stall_during_playback_keeps_the_voice_up_closed_and_list
     let (stalled, woke) = (began + stall_at, began + stall_at + stall_us);
     let started = gap_marks(&ran, "began");
     let reopened = gap_marks(&ran, "reopened");
-    assert_eq!(started.len(), 1, "{started:?}: {}", ran.error);
+    // The stall's gap, and the one the readings' stop at 1.5 s begins.
+    assert_eq!(started.len(), 2, "{started:?}: {}", ran.error);
     assert_eq!(reopened.len(), 1, "{reopened:?}: {}", ran.error);
     let (gap_at, _) = started[0];
     let (open_at, lasted) = reopened[0];
@@ -3200,11 +3156,7 @@ fn a_300_ms_coordinator_stall_during_playback_keeps_the_voice_up_closed_and_list
     // The voice stayed up: it ended only when the readings stopped at 1.5 s,
     // as every conversation of this run does.
     assert!(ran.ended_us >= began + 1_500_000, "{}", ran.error);
-    assert!(
-        ran.error.contains("service privacy freshness lost"),
-        "{}",
-        ran.error
-    );
+    assert_eq!(gap_marks(&ran, "ended").len(), 1, "{}", ran.error);
     assert!(
         !ran.trace.iter().any(|row| row["kind"] == "physical_mute"),
         "muted"
@@ -3281,7 +3233,8 @@ fn a_120_ms_stall_inside_a_pass_is_ridden_and_the_voice_stays_up() {
             );
             continue;
         }
-        assert_eq!(gap_marks(&ran, "began").len(), 1, "{}", ran.error);
+        // The stall's gap, and the one the readings' stop at 1.5 s begins.
+        assert_eq!(gap_marks(&ran, "began").len(), 2, "{}", ran.error);
         let reopened = gap_marks(&ran, "reopened");
         assert_eq!(reopened.len(), 1, "{}", ran.error);
         let open_at = reopened[0].0;
@@ -3327,9 +3280,10 @@ fn a_275_ms_stall_as_a_session_begins_ends_it_off_and_is_ridden_on() {
 
         let (ran, began) = stall_run(true, stall_at, stall_us, None);
         let (stalled, woke) = (began + stall_at, began + stall_at + stall_us);
+        // The stall's gap, and the one the readings' stop at 1.5 s begins.
         assert_eq!(
             gap_marks(&ran, "began").len(),
-            1,
+            2,
             "on at {stall_at}: {}",
             ran.error
         );
@@ -3385,9 +3339,9 @@ fn a_275_ms_stall_as_a_session_begins_ends_it_off_and_is_ridden_on() {
     }
 }
 
-/// A coordinator hung past 1.5 s (#5611): with the switch on, the loop ends
-/// at its waking exactly as it does off, on the freshness lost, with no gap
-/// ridden. The workers' own guards end them as before
+/// A coordinator hung past 1.5 s (#5611): with the stall switch on, the loop
+/// ends at its waking exactly as it does off, on its turns' authority gone,
+/// with no gap ridden. The workers' own guards end them as before
 /// (`a_granting_lapse_past_1_5_s_still_ends_the_worker`,
 /// `silence_past_1_5_s_still_ends_the_route`).
 #[test]
@@ -3408,22 +3362,9 @@ fn a_coordinator_hung_past_1_5_s_exits_as_today() {
     }
     assert_eq!(ends[0], ends[1]);
     assert!(
-        ends[0].contains("service privacy freshness lost"),
+        ends[0].contains("turn ownership has been revoked"),
         "{}",
         ends[0]
-    );
-}
-
-/// #2602: off, the same gap ends the conversation at its lapse, as always.
-#[test]
-fn without_the_switch_a_gap_in_the_readings_ends_the_conversation_as_before() {
-    let (ran, began) = gap_run(false, 1_500_000, (300_000, 600_000), None);
-    assert!(gap_marks(&ran, "began").is_empty());
-    assert!(ran.error.contains("freshness lost"), "{}", ran.error);
-    assert!(
-        (began + 300_000..began + 400_000).contains(&ran.ended_us),
-        "{}",
-        ran.ended_us - began
     );
 }
 
@@ -3431,7 +3372,7 @@ fn without_the_switch_a_gap_in_the_readings_ends_the_conversation_as_before() {
 /// mute, as before: never reopened.
 #[test]
 fn a_closed_switch_read_in_a_ridden_gap_is_the_mute() {
-    let (ran, _) = gap_run(true, 1_500_000, (300_000, 500_000), Some(500_000));
+    let (ran, _) = gap_run(1_500_000, (300_000, 500_000), Some(500_000));
     assert_eq!(gap_marks(&ran, "began").len(), 1);
     assert!(gap_marks(&ran, "reopened").is_empty());
     // Its end is marked as every exit in a gap is.
@@ -4791,7 +4732,8 @@ fn a_boot_session_stall_under_the_product_unit_is_ridden_not_an_exit() {
         ran.ended_us.saturating_sub(began) / 1_000,
         ran.error
     );
-    assert_eq!(gap_marks(&ran, "began").len(), 1, "{}", ran.error);
+    // The stall's gap, and the one the readings' stop at 1.5 s begins.
+    assert_eq!(gap_marks(&ran, "began").len(), 2, "{}", ran.error);
 }
 
 #[test]
