@@ -10988,14 +10988,18 @@ The same queue and worker also carry, always (no switch):
 - `brain/cut`: each abort sent to a direct engine's run (a person's stop, a
   cancel, a stuck run, an agent switch), once the engine answered
   (`a_stop_is_said_on_brain_cut`).
-- `tasks/approvals`: each approval prompt the fence policy answered for
-  OpenClaw or Hermes: `allow_once` or `deny`, never the command
-  (`an_approval_answered_is_said_on_tasks_approvals`).
+- `tasks/approvals`: each exec approval prompt the fence policy decided
+  for OpenClaw or Hermes: `allow_once` or `deny`, never the command
+  (`an_approval_answered_is_said_on_tasks_approvals`). It is said as the
+  decision is made, before the answer is sent to the engine, so an answer
+  the engine then fails to take still reads decided. OpenClaw's plugin
+  approval prompts, which its gateway session denies itself without the
+  policy, are not said.
 - `brain/config`, a kept value: each engine's settings file, guidance,
   skills folder and memory folder by their paths (there, size, last
   change), lamp-tasks' store and the copies lost. The worker looks at the
   files at its start and every 30 s and publishes only a change; a look is
-  a few `stat`s, never on a turn's path.
+  a few `stat`s and the folders' entries counted, never on a turn's path.
 
 lamp-cloud says each model call and search its forwarder answered on
 `cloud/model_calls` (its route, status, bytes and time; never a body, a

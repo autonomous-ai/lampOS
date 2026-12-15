@@ -310,9 +310,11 @@ impl BrainCut {
 
 /// An engine's approval prompt answered (`tasks/approvals`, #10724 step
 /// 5): OpenClaw's `exec.approval.resolve` or Hermes'
-/// `/v1/runs/{id}/approval`, answered at once by lamp-tasks' fence policy
-/// (allow once only the skill-start launcher, deny the rest). Never the
-/// command asked.
+/// `/v1/runs/{id}/approval`, decided at once by lamp-tasks' fence policy
+/// (allow once only the skill-start launcher, deny the rest) and said as
+/// decided, before the answer is sent. OpenClaw's plugin prompts, denied by
+/// its gateway session without the policy, are not said. Never the command
+/// asked.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TaskApproval {
     /// `openclaw` or `hermes`.
@@ -479,11 +481,16 @@ pub fn brain_caller(unit: Option<&str>) -> &'static str {
     }
 }
 
+/// Each a code's shape: 1..32 lowercase letters, digits or underscores, so
+/// no sentence, path or id fits. The publishers pass only their own fixed
+/// literals (and Harness's failure codes, held to the same shape).
 fn codes(codes: &[&str]) -> Result<(), Invalid> {
     if codes.iter().all(|code| code_named(code)) {
         Ok(())
     } else {
-        Err(Invalid("a code from a fixed list".into()))
+        Err(Invalid(
+            "a code is 1..32 lowercase letters, digits or underscores".into(),
+        ))
     }
 }
 

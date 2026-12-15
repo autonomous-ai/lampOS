@@ -869,11 +869,7 @@ impl Server {
         // `refused` unless the grant was sent.
         let mut receipt = StartReceipt {
             began: std::time::Instant::now(),
-            caller: lamp_msgs::brain_caller(
-                lamp_ipc::caller::of_stream(&stream)
-                    .and_then(|caller| caller.unit)
-                    .as_deref(),
-            ),
+            stream: &stream,
             outcome: "refused",
         };
         if stream.set_nonblocking(false).is_err()
@@ -998,18 +994,20 @@ impl Server {
 }
 
 /// One launcher's connection said on `brain/calls` when it ends
-/// ([`Server::one`]): how it went and how long it took, nothing it sent.
-struct StartReceipt {
+/// ([`Server::one`]): how it went, how long it took and who called (its
+/// unit, read as it ends, off the start's path), nothing it sent.
+struct StartReceipt<'a> {
     began: std::time::Instant,
-    caller: &'static str,
+    stream: &'a UnixStream,
     outcome: &'static str,
 }
 
-impl Drop for StartReceipt {
+impl Drop for StartReceipt<'_> {
     fn drop(&mut self) {
+        let unit = lamp_ipc::caller::of_stream(self.stream).and_then(|caller| caller.unit);
         crate::brain_bus::call(
             lamp_msgs::BrainCallKind::SkillStart,
-            self.caller,
+            lamp_msgs::brain_caller(unit.as_deref()),
             self.outcome,
             0,
             0,

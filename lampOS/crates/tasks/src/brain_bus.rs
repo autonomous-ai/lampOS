@@ -189,13 +189,19 @@ fn publish_loop(receive: Receiver<Mirror>, mut out: Publishers, store: &Path) {
     let mut looked: Option<Instant> = None;
     loop {
         // The config looked at first, then every CONFIG_EVERY, between
-        // copies: a file's stat only, published when it changed.
+        // copies: the files' stats and the folders' entries counted,
+        // published when it changed (a change that fails its check counted
+        // as not published, said with the others).
         if looked.is_none_or(|at| at.elapsed() >= CONFIG_EVERY) {
             looked = Some(Instant::now());
             let dropped = MIRRORS.get().map_or(0, Mirrors::dropped);
             let now = brain_config(&lamp_files(), store, dropped, errors);
-            if config.as_ref() != Some(&now) && now.check().is_ok() {
-                crate::runtime::publish(&mut out.config, &now, &mut errors);
+            if config.as_ref() != Some(&now) {
+                if now.check().is_ok() {
+                    crate::runtime::publish(&mut out.config, &now, &mut errors);
+                } else {
+                    errors = errors.saturating_add(1);
+                }
                 config = Some(now);
             }
         }
@@ -496,6 +502,7 @@ fn lamp_files() -> Vec<EngineFiles> {
 /// change; not there, all 0.
 fn file_seen(path: &Path) -> BrainFile {
     let metadata = std::fs::metadata(path).ok();
+    let there = metadata.is_some();
     let size = match &metadata {
         Some(metadata) if metadata.is_dir() => {
             std::fs::read_dir(path).map_or(0, |dir| dir.count() as u64)
@@ -509,7 +516,7 @@ fn file_seen(path: &Path) -> BrainFile {
         .map_or(0, ms);
     BrainFile {
         path: path.to_string_lossy().into_owned(),
-        there: size > 0 || modified_unix_ms > 0,
+        there,
         size,
         modified_unix_ms,
     }
