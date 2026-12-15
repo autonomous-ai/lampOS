@@ -3174,6 +3174,7 @@ dependencies = [
  "lamp-near-call",
  "lamp-policy",
  "lamp-ring",
+ "lamp-robot-file",
  "lamp-schedule",
  "lamp-services",
  "lamp-tasks",
