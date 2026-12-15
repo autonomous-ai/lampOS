@@ -117,6 +117,7 @@ def test_a_hostile_path_is_refused_whole_never_decoded_or_rewritten(path):
     [
         "/radio-drama/account", "/radio-drama/billing", "/radio-drama/Billing", "/radio-drama/api-keys",
         "/radio-drama/api_keys", "/radio-drama/tokens", "/radio-drama/lamps", "/radio-drama/users", "/radio-drama/login",
+        "/radio-drama/account.json", "/radio-drama/billing.", "/radio-drama/users.csv", "/radio-drama/userss", "/radio-drama/Org", "/radio-drama/webhooks",
     ],
 )
 def test_the_account_itself_billing_keys_and_other_lamps_are_refused_wherever_they_stand(path):

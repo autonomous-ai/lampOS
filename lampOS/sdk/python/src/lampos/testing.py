@@ -558,8 +558,9 @@ def _pushed_moves(tar, skill: str) -> tuple[dict, list[tuple[str, str]]]:
 # none of the account's own, billing, keys, sign-in or other lamps and people.
 _ACCOUNT_METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE")
 _ACCOUNT_REFUSED = frozenset(
-    "account admin apikey auth billing credential device invoice key lamp login logout me oauth organization password "
-    "payment profile quota secret session subscription team token usage user wallet".split()
+    "account admin apikey auth billing credential customer device invoice key lamp login logout me member oauth org "
+    "organization password payment permission profile quota role secret session setting subscription team token usage "
+    "user wallet webhook".split()
 )
 _ACCOUNT_SEGMENT = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._~-]*")
 
@@ -570,8 +571,8 @@ def _account_path_plain(path: Any) -> bool:
     for segment in path[1:].split("/"):
         if not _ACCOUNT_SEGMENT.fullmatch(segment) or ".." in segment:
             return False
-        plain = segment.lower().replace("-", "").replace("_", "")
-        if (plain[:-1] if plain.endswith("s") else plain) in _ACCOUNT_REFUSED:
+        plain = segment.split(".")[0].lower().replace("-", "").replace("_", "").rstrip("s")
+        if plain in _ACCOUNT_REFUSED:
             return False
     return True
 

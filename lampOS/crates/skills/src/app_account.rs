@@ -27,34 +27,41 @@ pub const METHODS: [&str; 5] = ["GET", "POST", "PUT", "PATCH", "DELETE"];
 /// A segment, in any case and with `-` and `_` and one trailing `s` taken off, that no path may hold: the account
 /// itself, billing, keys and tokens, sign-in, and other lamps and people. To be settled with the cloud team (#10592,
 /// c7725893295); the list only grows.
-pub const REFUSED_SEGMENTS: [&str; 27] = [
+pub const REFUSED_SEGMENTS: [&str; 34] = [
     "account",
     "admin",
     "apikey",
     "auth",
     "billing",
     "credential",
+    "customer",
     "device",
     "invoice",
     "key",
     "lamp",
     "login",
     "logout",
+    "member",
     "me",
     "oauth",
+    "org",
     "organization",
     "password",
     "payment",
+    "permission",
     "profile",
     "quota",
+    "role",
     "secret",
     "session",
+    "setting",
     "subscription",
     "team",
     "token",
     "usage",
     "user",
     "wallet",
+    "webhook",
 ];
 
 /// One call an app asks to make: a method and a path, `/radio-drama/episodes` or `/radio-drama/*` (anything below).
@@ -93,13 +100,16 @@ fn segment_ok(segment: &str) -> bool {
         && !segment.contains("..")
 }
 
+/// A segment names a refused resource by its stem too: `account.json` and `billing.` are `account` and `billing`,
+/// and `userss` is `users`, so the name is read before the first `.`, with `-` and `_` dropped and every trailing `s` cut.
 fn refused_segment(segment: &str) -> bool {
-    let plain: String = segment
+    let stem = segment.split('.').next().unwrap_or(segment);
+    let plain: String = stem
         .chars()
         .filter(|c| !matches!(c, '-' | '_'))
         .flat_map(char::to_lowercase)
         .collect();
-    let plain = plain.strip_suffix('s').unwrap_or(&plain);
+    let plain = plain.trim_end_matches('s');
     REFUSED_SEGMENTS.contains(&plain)
 }
 
@@ -265,6 +275,35 @@ mod tests {
 
     fn refused(path: &str) -> bool {
         check_request(&radio(), &ask("GET", path)).is_err()
+    }
+
+    #[test]
+    fn a_refused_name_with_an_extension_a_dot_or_a_doubled_plural_is_still_refused() {
+        for path in [
+            "/radio/account.json",
+            "/radio/billing.",
+            "/radio/users.csv",
+            "/radio/userss",
+            "/radio/Org",
+            "/radio/webhooks",
+            "/radio/Settings.json",
+        ] {
+            assert!(
+                check_request(
+                    &[Call {
+                        method: "GET".into(),
+                        path: "/radio/*".into()
+                    }],
+                    &Request {
+                        method: "GET".into(),
+                        path: path.into(),
+                        body: None
+                    }
+                )
+                .is_err(),
+                "{path}"
+            );
+        }
     }
 
     #[test]

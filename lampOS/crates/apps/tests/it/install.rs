@@ -33,6 +33,7 @@ fn package(name: &str, version: &str, grants: &[&str], net: bool) -> AppPackage 
             net,
             logs: false,
             grants: grants.iter().map(|g| (*g).to_owned()).collect(),
+            account: Vec::new(),
             entry: "app.main".into(),
         },
         files,
@@ -812,6 +813,62 @@ fn an_update_that_only_turns_net_on_needs_a_yes_that_says_so() {
         &mut rig.skills,
         &mut again,
         &StubReader::new(newest),
+        &bytes,
+        Some(200),
+    )
+    .unwrap();
+}
+
+#[test]
+fn an_update_that_widens_the_account_list_asks_for_the_account_grant_again() {
+    let mut rig = rig();
+    let mut old = package("x", "1.0.0", &["speak", "account"], false);
+    old.app.account = vec!["GET /radio/*".into()];
+    put(&mut rig, &old, "a", Op::Install, &["account", "speak"]).unwrap();
+    assert_eq!(
+        installed_record(&rig.layout, "x").unwrap().account,
+        vec!["GET /radio/*".to_owned()]
+    );
+    // The same grants, one more call: the yes with no new grants is refused.
+    let mut wider = package("x", "1.1.0", &["speak", "account"], false);
+    wider.app.account = vec!["DELETE /radio/*".into(), "GET /radio/*".into()];
+    let bytes = bytes_of("b");
+    let mut plain = FakeYes::granting(vec![key(Op::Update, &wider, &bytes, &[])]);
+    assert!(
+        install(
+            &rig.layout,
+            &mut rig.fx,
+            &mut rig.skills,
+            &mut plain,
+            &StubReader::new(wider.clone()),
+            &bytes,
+            Some(200)
+        )
+        .is_err()
+    );
+    assert_eq!(installed_record(&rig.layout, "x").unwrap().version, "1.0.0");
+    // The yes that names the account grant takes it; an update that keeps the same calls asks nothing.
+    let mut yes = FakeYes::granting(vec![key(Op::Update, &wider, &bytes, &["account"])]);
+    install(
+        &rig.layout,
+        &mut rig.fx,
+        &mut rig.skills,
+        &mut yes,
+        &StubReader::new(wider.clone()),
+        &bytes,
+        Some(200),
+    )
+    .unwrap();
+    let mut same = package("x", "1.2.0", &["speak", "account"], false);
+    same.app.account = wider.app.account.clone();
+    let bytes = bytes_of("c");
+    let mut none = FakeYes::granting(vec![key(Op::Update, &same, &bytes, &[])]);
+    install(
+        &rig.layout,
+        &mut rig.fx,
+        &mut rig.skills,
+        &mut none,
+        &StubReader::new(same),
         &bytes,
         Some(200),
     )

@@ -23,6 +23,8 @@ pub struct AppSpec {
     /// The manifest's top-level `logs`: who may read the app's journal.
     pub logs: bool,
     pub grants: Vec<String>,
+    /// The manifest's `account` calls, each `METHOD path`.
+    pub account: Vec<String>,
     pub entry: String,
 }
 

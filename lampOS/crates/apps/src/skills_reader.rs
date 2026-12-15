@@ -46,6 +46,11 @@ fn mapped(read: Read) -> Result<AppPackage, String> {
             net: m.net,
             logs: m.logs,
             grants: m.grants.clone(),
+            account: m
+                .account
+                .iter()
+                .map(|call| format!("{} {}", call.method, call.path))
+                .collect(),
             entry: m.runtime.entry.clone(),
         },
         files,

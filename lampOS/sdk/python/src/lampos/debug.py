@@ -157,8 +157,10 @@ def redact(value: Any, key: str | None = None) -> Any:
         return f"<{len(value)} chars>"
     if isinstance(value, dict):
         pairing = value.get("op") == "pair"
+        # An `account.request` and its answer (a `status` beside a `body`) carry the owner's account data: never shown.
+        account = value.get("op") == "account.request" or ("status" in value and "body" in value)
         return {
-            k: "<redacted>" if pairing and k == "code" else redact(v, k) if _decided(k) else "<not shown>"
+            k: "<redacted>" if (pairing and k == "code") or (account and k == "body") else redact(v, k) if _decided(k) else "<not shown>"
             for k, v in value.items()
         }
     if isinstance(value, list):

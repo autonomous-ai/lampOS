@@ -72,7 +72,8 @@ test('a hostile path is refused whole, never decoded or rewritten', async () => 
 test('the account itself, billing, keys and other lamps are refused wherever they stand', async () => {
   await withApp({ appAccount: [{ method: 'GET', path: '/radio-drama/*' }] }, async (fake, lamp) => {
     for (const path of ['/radio-drama/account', '/radio-drama/billing', '/radio-drama/Billing', '/radio-drama/api-keys', '/radio-drama/api_keys',
-      '/radio-drama/tokens', '/radio-drama/lamps', '/radio-drama/users', '/radio-drama/login']) {
+      '/radio-drama/tokens', '/radio-drama/lamps', '/radio-drama/users', '/radio-drama/login',
+      '/radio-drama/account.json', '/radio-drama/billing.', '/radio-drama/users.csv', '/radio-drama/userss', '/radio-drama/Org', '/radio-drama/webhooks']) {
       await assert.rejects(lamp.account('GET', path), byCode.bad_request, path);
     }
     assert.deepEqual(fake.accountCalls, []);

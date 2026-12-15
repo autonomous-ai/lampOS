@@ -130,8 +130,10 @@ export function redact(value, key) {
   if (Array.isArray(value)) return value.map((item) => redact(item));
   if (value && typeof value === 'object') {
     const pairing = value.op === 'pair';
+    // An `account.request` and its answer (a `status` beside a `body`) carry the owner's account data: never shown.
+    const account = value.op === 'account.request' || ('status' in value && 'body' in value);
     const decided = (k) => SECRET.has(k) || SUMMARISED.has(k) || SHOWN.has(k) || SHOWN_BEYOND_SCHEMA.has(k);
-    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, pairing && k === 'code' ? '<redacted>' : decided(k) ? redact(v, k) : '<not shown>']));
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, (pairing && k === 'code') || (account && k === 'body') ? '<redacted>' : decided(k) ? redact(v, k) : '<not shown>']));
   }
   return value;
 }

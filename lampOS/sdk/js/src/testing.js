@@ -437,13 +437,13 @@ const notGranted = (missing) => {
 // The account list's rules (`lamp_skills::app_account`): a path is plain ASCII segments between single slashes and holds
 // none of the account's own, billing, keys, sign-in or other lamps and people.
 const ACCOUNT_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
-const ACCOUNT_REFUSED = new Set(['account', 'admin', 'apikey', 'auth', 'billing', 'credential', 'device', 'invoice', 'key', 'lamp', 'login', 'logout', 'me', 'oauth', 'organization', 'password', 'payment', 'profile', 'quota', 'secret', 'session', 'subscription', 'team', 'token', 'usage', 'user', 'wallet']);
+const ACCOUNT_REFUSED = new Set(['account', 'admin', 'apikey', 'auth', 'billing', 'credential', 'customer', 'device', 'invoice', 'key', 'lamp', 'login', 'logout', 'me', 'member', 'oauth', 'org', 'organization', 'password', 'payment', 'permission', 'profile', 'quota', 'role', 'secret', 'session', 'setting', 'subscription', 'team', 'token', 'usage', 'user', 'wallet', 'webhook']);
 function accountPathPlain(path) {
   if (typeof path !== 'string' || path.length < 1 || path.length > 120 || !path.startsWith('/')) return false;
   return path.slice(1).split('/').every((segment) => {
     if (!/^[A-Za-z0-9_][A-Za-z0-9._~-]*$/.test(segment) || segment.includes('..')) return false;
-    const plain = segment.toLowerCase().replace(/[-_]/g, '');
-    return !ACCOUNT_REFUSED.has(plain.endsWith('s') ? plain.slice(0, -1) : plain);
+    const plain = segment.split('.')[0].toLowerCase().replace(/[-_]/g, '').replace(/s+$/, '');
+    return !ACCOUNT_REFUSED.has(plain);
   });
 }
 function accountNames(pattern, path) {
