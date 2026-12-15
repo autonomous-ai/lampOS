@@ -543,6 +543,7 @@ mod tests {
                     name: format!("m{skill:02}-{n:02}"),
                     step_ms: 40,
                     frames: frames.clone(),
+                    hand_over_at_ms: None,
                 })
                 .collect();
             let found = Found {

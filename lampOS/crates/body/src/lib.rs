@@ -68,6 +68,7 @@ pub mod trajectory;
 pub mod units;
 pub mod unplug;
 pub mod unseat_in;
+pub mod blend;
 pub mod vary;
 
 /// The most a lamp may raise its head's pitch stall bound to

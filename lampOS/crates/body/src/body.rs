@@ -7217,6 +7217,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // how far they moved in the step before, counts a step.
     let mut easing_out: Option<EaseOut> = None;
     let mut gesture_moved = [0.0f32; 5];
+    // A gesture begun over one on its way home ([`crate::blend`]): the pose
+    // it is laid over, from the ask until the gesture waiting begins, then
+    // with the time it began.
+    let mut blend_from: Option<crate::blend::Carry> = None;
+    let mut carry: Option<(crate::blend::Carry, Duration)> = None;
     // The gesture waiting stood a folded lamp up; and what to say of a
     // gesture asked from outside, on the next glimpse.
     let mut pending_woke = false;
@@ -8323,7 +8328,15 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 // ends one of `skill` or lower, with or without
                 // arbitration; over the conversation or the person it is
                 // refused, the person always first.
-                if asked_now.replace && by.0 <= Priority::Skill && asked_by >= by.0 {
+                let handing_on = playing.is_some_and(|(old, since)| {
+                    from_outside(old)
+                        && !idle::is_move(old)
+                        && from_outside(clip)
+                        && crate::blend::past_hand_over(old, now.saturating_sub(since))
+                }) && asked_by >= by.0
+                    && by.0 <= Priority::Skill;
+                if handing_on || (asked_now.replace && by.0 <= Priority::Skill && asked_by >= by.0)
+                {
                     None
                 } else if asked_now.replace
                     && by.0 > Priority::Skill
@@ -8383,7 +8396,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         source: None,
                         by: asked_source,
                     };
-                    if let Some((old, _)) = playing.filter(|(old, _)| !idle::is_move(old)) {
+                    let mut ended_old = false;
+                    if let Some((old, old_since)) = playing.filter(|(old, _)| !idle::is_move(old)) {
+                        ended_old = from_outside(old);
+                        let handed_on = !asked_now.replace
+                            && crate::blend::past_hand_over(old, now.saturating_sub(old_since));
                         if asked_now.replace {
                             handed_over = Some((old.name, clip.name));
                         }
@@ -8393,6 +8410,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                                     old.name,
                                     if asked_now.replace {
                                         crate::moves::REPLACED
+                                    } else if handed_on {
+                                        crate::moves::HANDED_ON
                                     } else {
                                         crate::moves::ended(asked_by)
                                     },
@@ -8437,6 +8456,47 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     } else {
                         clip
                     };
+                    // Begun over a gesture on its way home, it is laid
+                    // over the pose and speed the lamp has, if the sum
+                    // of the two (looked at ahead) stays inside the reach
+                    // and the anti-tip rule; else the old way (eased out,
+                    // then it plays).
+                    blend_from = None;
+                    if ended_old
+                        && from_outside(clip)
+                        && upright
+                        && paused.is_none()
+                        && gesture_now != [0.0; 5]
+                    {
+                        let pose = [
+                            written[0],
+                            written[1],
+                            written[2],
+                            arm_written[0],
+                            arm_written[1],
+                        ];
+                        let base: [u16; 5] = std::array::from_fn(|joint| {
+                            (f32::from(pose[joint]) - gesture_now[joint])
+                                .round()
+                                .clamp(0.0, f32::from(u16::MAX)) as u16
+                        });
+                        let speed = gesture_moved.map(|moved| moved / TICK.as_secs_f32());
+                        let step = clip.step_within_us(0, stretch.unwrap_or(f32::MAX)) as f32
+                            / 1e6;
+                        blend_from = crate::blend::fade_for(
+                            gesture_now,
+                            speed,
+                            clip.frames,
+                            step,
+                            base,
+                            gesture_low,
+                            gesture_high,
+                        );
+                        if blend_from.is_some() {
+                            yielding = false;
+                            easing_out = None;
+                        }
+                    }
                     let earlier = pending;
                     let begins = (now + Duration::from_secs_f32(rising))
                         .max(earlier.map_or(now, |(_, since)| since));
@@ -8467,6 +8527,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 playing = Some((clip, now));
                 playing_by = pending_by;
                 pending = None;
+                carry = blend_from.take().map(|fade| (fade, now));
                 report.gestures += 1;
                 began_woke = Some(pending_woke);
             } else if now.saturating_sub(since) >= GESTURE_WAIT {
@@ -8615,6 +8676,17 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                             );
                         }
                     }
+                    if let Some((fade, began)) = carry {
+                        let t = now.saturating_sub(began).as_secs_f32();
+                        if t >= fade.len {
+                            carry = None;
+                        } else {
+                            let over = fade.at(t);
+                            for (wanted, add) in gesture_wanted.iter_mut().zip(over) {
+                                *wanted += add;
+                            }
+                        }
+                    }
                     if let Some((at, held)) = resumed {
                         let t = now.saturating_sub(at).as_secs_f32() / EASE_OUT.as_secs_f32();
                         if t < 1.0 {
@@ -8652,6 +8724,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 }
                 _ => playing = None,
             }
+        }
+        if playing.is_none() {
+            carry = None;
         }
         // Played on blind, it holds the frame it has: the arm's offsets as
         // the head's goals (below), nothing new asked until the wire answers.

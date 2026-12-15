@@ -175,6 +175,12 @@ pub struct Move {
     pub name: String,
     pub step_ms: u16,
     pub frames: Vec<[i16; 5]>,
+    /// Where its way home begins, in ms from its start (a multiple of
+    /// `step_ms`, more than 0, at most its length): a newer gesture of the
+    /// same or a higher rank may take over from there, laid over the pose
+    /// it has ([`crate::blend`]). Absent, only at its end.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hand_over_at_ms: Option<u32>,
 }
 
 /// Who asks for a gesture on the mood socket (#940, `docs/skills.md`): the
@@ -210,6 +216,9 @@ pub fn from_control(source: &str) -> bool {
 /// Why a gesture playing was ended for a `replace` one: it eases out from
 /// where it is, and the new one plays after.
 pub const REPLACED: &str = "ended: replaced by a newer motion";
+/// Said of a move whose way home was left for a newer gesture's start
+/// ([`crate::blend`]).
+pub const HANDED_ON: &str = "ended: handed on to the next motion";
 
 /// Why a gesture playing was ended for one asked at this priority.
 pub fn ended(by: Priority) -> &'static str {
@@ -611,6 +620,16 @@ pub fn check_reach(file: &Move, reach: &Reach) -> Result<(), String> {
     if frames.first() != Some(&[0; 5]) || frames.last() != Some(&[0; 5]) {
         return Err("it does not begin and end at nothing".into());
     }
+    if let Some(at) = file.hand_over_at_ms
+        && (at == 0
+            || u64::from(at) > duration_us / 1_000
+            || at % u32::from(file.step_ms) != 0)
+    {
+        return Err(format!(
+            "hand_over_at_ms {at} is not a multiple of step_ms inside the move (1 to {})",
+            duration_us / 1_000
+        ));
+    }
     let step = f32::from(file.step_ms) / 1_000.0;
     for (at, pair) in frames.windows(2).enumerate() {
         for joint in 0..5 {
@@ -654,11 +673,16 @@ fn left(clip: &Clip) -> usize {
 
 /// A checked move as a clip that lasts as long as the body.
 fn keep(file: Move) -> &'static Clip {
-    Box::leak(Box::new(Clip {
+    let hand_over = file.hand_over_at_ms;
+    let clip: &'static Clip = Box::leak(Box::new(Clip {
         name: Box::leak(file.name.into_boxed_str()),
         step_ms: file.step_ms,
         frames: Box::leak(file.frames.into_boxed_slice()),
-    }))
+    }));
+    if let Some(at) = hand_over {
+        crate::blend::register(clip, at);
+    }
+    clip
 }
 
 #[cfg(test)]
@@ -687,6 +711,7 @@ mod tests {
             frames.push([0, 0, step * 30, 0, 0]);
         }
         let far = Move {
+            hand_over_at_ms: None,
             name: "control".to_owned(),
             step_ms: 100,
             frames: frames.clone(),
@@ -923,6 +948,7 @@ mod tests {
         let half = reach / 2;
         let yaw = [0, half, reach, half, 0, -half, -reach, -half, 0];
         Move {
+            hand_over_at_ms: None,
             name: name.into(),
             step_ms: 250,
             frames: yaw.iter().map(|yaw| [0, 0, *yaw, 0, 0]).collect(),
@@ -980,6 +1006,7 @@ mod tests {
         let full = sign * reach;
         let at = [0, half, full, half, 0, half, full, half, 0];
         Move {
+            hand_over_at_ms: None,
             name: name.into(),
             step_ms: 1_000,
             frames: at
@@ -1207,6 +1234,7 @@ mod tests {
         assert!(sent.take(br#"{"mood":"listening","level":3}"#).is_none());
         // The widest move check could take (not one it takes) fits in a datagram.
         let largest = Move {
+            hand_over_at_ms: None,
             name: "a".repeat(32),
             step_ms: 40,
             frames: (0..251)
@@ -1231,6 +1259,7 @@ mod tests {
                 continue;
             }
             let file = Move {
+                hand_over_at_ms: None,
                 name: format!("{}-again", clip.name),
                 step_ms: clip.step_ms,
                 frames: clip.frames.to_vec(),
