@@ -1749,7 +1749,7 @@ order is kept. A written turn is the same from the chat on.
   the fix is the product's behaviour). The line's words so far (all its
   segments, as above) that, past a greeting, the lamp's name or a filler,
   open with "every", "everyday", "each", "at", "daily", "weekday" or a
-  plural day ("Sundays", "Weekdays") and go on with clock words only (`unfinished_words::CLOCK_WORDS`:
+  plural day ("Sundays", "Weekdays") and go on with clock words only (`clock_words::WORDS`:
   parts of the day, days, "around", "noon", "midnight", "hour", "am"/"pm",
   "o'clock", "half", "past", "hundred", "and", number words with the
   teens, and numbers as the service

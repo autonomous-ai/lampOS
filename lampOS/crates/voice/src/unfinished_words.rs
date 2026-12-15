@@ -167,99 +167,10 @@ pub fn trailing(words: &str) -> Option<Trailing> {
         .or_else(|| only_a_clock(words).then_some(Trailing::ClockOpener))
 }
 
-/// The words a clock phrase may open with ([`only_a_clock`]).
-const CLOCK_OPENS: &[&str] = &[
-    "every",
-    "everyday",
-    "each",
-    "at",
-    "daily",
-    "weekday",
-    "weekdays",
-    "weekends",
-    "mondays",
-    "tuesdays",
-    "wednesdays",
-    "thursdays",
-    "fridays",
-    "saturdays",
-    "sundays",
-];
-
-/// The words a clock phrase may go on with, besides [`CLOCK_OPENS`] and
-/// numbers ("8", "6:30", "3pm").
-const CLOCK_WORDS: &[&str] = &[
-    "the",
-    "around",
-    "other",
-    "on",
-    "in",
-    "day",
-    "days",
-    "morning",
-    "mornings",
-    "afternoon",
-    "afternoons",
-    "evening",
-    "evenings",
-    "night",
-    "nights",
-    "noon",
-    "midnight",
-    "hour",
-    "hours",
-    "minute",
-    "minutes",
-    "week",
-    "weekday",
-    "weekend",
-    "monday",
-    "tuesday",
-    "wednesday",
-    "thursday",
-    "friday",
-    "saturday",
-    "sunday",
-    "am",
-    "pm",
-    "a.m",
-    "p.m",
-    "o'clock",
-    "oclock",
-    "half",
-    "past",
-    "quarter",
-    "oh",
-    "and",
-    "hundred",
-    "one",
-    "two",
-    "three",
-    "four",
-    "five",
-    "six",
-    "seven",
-    "eight",
-    "nine",
-    "ten",
-    "eleven",
-    "twelve",
-    "thirteen",
-    "fourteen",
-    "fifteen",
-    "sixteen",
-    "seventeen",
-    "eighteen",
-    "nineteen",
-    "twenty",
-    "thirty",
-    "forty",
-    "fifty",
-];
-
 /// `words` are, past any greeting, the lamp's name or a filler
-/// ([`opens_a_call`]), a word of [`CLOCK_OPENS`] and then clock words only
-/// ([`CLOCK_WORDS`], numbers, fillers): a clock phrase opens the line and
+/// ([`opens_a_call`]), a word of [`crate::clock_words::OPENS`] and then
+/// clock words only ([`crate::clock_words::clock_word`], fillers): a clock
+/// phrase opens the line and
 /// its act has not begun. English only.
 fn only_a_clock(words: &str) -> bool {
     let bare: Vec<String> = words.split_whitespace().map(bare).collect();
@@ -267,12 +178,9 @@ fn only_a_clock(words: &str) -> bool {
     let Some((first, rest)) = bare.get(at..).and_then(<[String]>::split_first) else {
         return false;
     };
-    CLOCK_OPENS.contains(&first.as_str())
+    crate::clock_words::OPENS.contains(&first.as_str())
         && rest.iter().all(|word| {
-            class(word) == Some(Trailing::Filler)
-                || word.split('-').all(|part| {
-                    CLOCK_OPENS.contains(&part) || CLOCK_WORDS.contains(&part) || is_a_time(part)
-                })
+            class(word) == Some(Trailing::Filler) || crate::clock_words::clock_word(word)
         })
 }
 
@@ -320,17 +228,6 @@ fn opens_a_call(word: &str) -> bool {
     crate::attention::is_greeting(word)
         || crate::attention::written_for_the_name(word)
         || class(word) == Some(Trailing::Filler)
-}
-
-/// Whether `word` (bare) is a number the service wrote for a time: "8",
-/// "6:30", "3pm".
-fn is_a_time(word: &str) -> bool {
-    let number = word
-        .strip_suffix("am")
-        .or_else(|| word.strip_suffix("pm"))
-        .unwrap_or(word);
-    number.starts_with(|c: char| c.is_ascii_digit())
-        && number.chars().all(|c| c.is_ascii_digit() || c == ':')
 }
 
 /// `word` composed, lower case, any punctuation around it aside.

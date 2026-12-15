@@ -1561,7 +1561,7 @@ Bản đầy đủ: [second-voice.md](../second-voice.md).
 
 Không có công tắc: đây là hành vi của sản phẩm. Các từ nghe được đến lúc đó mà, sau lời
 chào, tên đèn hoặc từ đệm, MỞ ĐẦU bằng "every", "everyday", "each", "at", "daily",
-"weekday" hoặc tên ngày số nhiều ("Sundays", "Weekdays") và sau đó chỉ toàn từ chỉ giờ (`unfinished_words::CLOCK_WORDS`:
+"weekday" hoặc tên ngày số nhiều ("Sundays", "Weekdays") và sau đó chỉ toàn từ chỉ giờ (`clock_words::WORDS`:
 buổi trong ngày, thứ, "around", "noon", "midnight", "hour", "am"/"pm", "o'clock", "half", "past",
 "hundred", "and", số viết bằng chữ kể cả các số 13-19, và số như dịch vụ viết "8", "6:30", "3pm"; bỏ qua từ đệm) được coi là
 chưa nói xong, loại `clock_opener` (`unfinished_words::only_a_clock`). Đèn giữ điểm kết
