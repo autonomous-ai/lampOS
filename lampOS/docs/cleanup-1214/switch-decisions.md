@@ -222,6 +222,21 @@ Paths in the table start at `lampOS/crates/`. The last column lists the main sou
 | `LAMP_CONTROL_MUTE_REHOLD` | lamp-control | REMOVE | The paired computer path is normally closed. Automatically muting again could leave the lamp unexpectedly unresponsive. | `control/src/parts.rs:364` | Keep connection-scoped mute and normal manual release. `control/src/parts.rs` |
 | `LAMP_APP_REMEMBER` | lamp-control | REMOVE | The product test excludes app writes and one paired exercise does not prove reliable privacy across apps. | `control/src/app_remember.rs:62` | Keep app memory writes disabled and existing deletion rights intact. `control/src/app_remember.rs` `control/src/server.rs` |
 
+## Eight product defaults removed by build 20876
+
+The [15 December product review](https://github.com/autonomous-ai/lampOS/issues/9961#issuecomment-7727277196) confirmed these eight REMOVE decisions from the [old rules audit](old-rules-audit.md). Stable build 20760 already used these settings, so they are outside the 176 waiting switches counted above. The effects below describe code changes. They do not establish how often a person will notice them.
+
+| Setting in 20760 | Program(s) | Verdict | What changes in 20876 | Removal commit |
+|---|---|---|---|---|
+| `LAMP_WAIT_KEEPS_ANSWER=on` | lamp-voice | REMOVE | A correction can interrupt the first three seconds of waiting for an answer. A cough can also cut off the answer. | `d7087db399` |
+| `LAMP_NAME_NEAR=on` | lamp-voice | REMOVE | The lamp leaves a similar-sounding first word as heard instead of rewriting it to “Lamp”. | `b6e25d8b72` |
+| `LAMP_BODY_CALL_NEEDS_LINE=on` | lamp-body | REMOVE | A fresh name signal can turn the head before a spoken line arrives, even if nobody is there. | `56fba298b9` |
+| `--faint-floor-db -28` | lamp-voice | REMOVE | A sound below −28 dB can start or interrupt a turn. This includes distant voices and motor noise. | `a633b13848` |
+| `LAMP_MAKE_NO_ASKS=on` | lamp-voice | REMOVE | The lamp asks before creating or replacing a skill. | `d3eaf96621` |
+| `LAMP_TASK_NO_YES=on` | lamp-control, lamp-services, lamp-skills, lamp-voice | REMOVE | A Store skill’s task or a write by a skill named aloud waits for confirmation. | `06d570503e` |
+| `LAMP_PROGRESS_NEWS=still` | lamp-voice | REMOVE | Long tasks no longer trigger timed “still working” announcements. | `d3eaf96621` |
+| `LAMP_ONBOARDING_FIRST_TRIES=on` | lamp-voice | REMOVE | Setup finishes without suggesting sample tasks. | `7250b6e014` |
+
 ## Product unit lines for ON
 
 These examples record the 14 December plan after the [21:02 decision][ruling]. The current product units live in `lampOS/deploy/product/`. Later changes made some behaviors permanent and removed their assignments.
