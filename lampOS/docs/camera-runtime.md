@@ -21,7 +21,9 @@ and the eyes check permission again. No rate or driver timestamp is inferred.
 Each poll consumes buffered bytes or makes one nonblocking read of at most
 64 KiB. The splitter retains marker state across reads. A new JPEG start
 discards an unfinished frame. Oversized frames, wrong dimensions and
-incomplete tails never reach the output slice. EOF or one second without
+incomplete tails never reach the output slice. A frame header alone cannot
+confirm a picture or renew the timer. Segment lengths must fit, and a
+scan must contain image data. EOF or one second without
 a valid frame fails the stream. The eyes close it and use the usual
 permission-checked reopen path. Stop drops the pipe, kills the child and
 waits within the supplied budget. If reaping takes longer, a thread keeps

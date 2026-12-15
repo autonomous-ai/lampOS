@@ -25,3 +25,60 @@ pub fn jpeg_size(jpeg: &[u8]) -> Option<(u32, u32)> {
     }
     None
 }
+
+/// A Pi MJPEG picture must have bounded segments, a complete frame
+/// header and a nonempty scan before EOI. This validates framing only,
+/// without decoding pixels or changing the UVC header-only lookup.
+#[cfg(unix)]
+pub(crate) fn mjpeg_size(jpeg: &[u8]) -> Option<(u32, u32)> {
+    let size = jpeg_size(jpeg)?;
+    let mut rest = jpeg.get(2..)?;
+    let mut components = None;
+    let mut scanned = false;
+    loop {
+        rest = rest.strip_prefix(&[0xff])?;
+        while rest.first() == Some(&0xff) {
+            rest = &rest[1..];
+        }
+        let (&marker, tail) = rest.split_first()?;
+        if marker == 0xd9 {
+            return (scanned && tail.is_empty()).then_some(size);
+        }
+        if matches!(marker, 0 | 1 | 0xd0..=0xd8) {
+            return None;
+        }
+        let length = usize::from(u16::from_be_bytes(tail.get(..2)?.try_into().ok()?));
+        let segment = tail.get(2..length)?;
+        rest = tail.get(length..)?;
+        if (0xc0..=0xcf).contains(&marker) && !matches!(marker, 0xc4 | 0xc8 | 0xcc) {
+            let count = usize::from(*segment.get(5)?);
+            if count == 0 || segment.len() != 6 + 3 * count || components.is_some() {
+                return None;
+            }
+            components = Some(count);
+        }
+        if marker == 0xda {
+            let count = usize::from(*segment.first()?);
+            if count == 0 || count > components? || segment.len() != 4 + 2 * count {
+                return None;
+            }
+            // FF 00 is escaped data. Restart markers alone aren't a scan.
+            let mut payload = false;
+            loop {
+                let at = rest.iter().position(|&b| b == 0xff)?;
+                payload |= at != 0;
+                rest = &rest[at..];
+                match rest.get(1)? {
+                    0 => payload = true,
+                    0xd0..=0xd7 => (),
+                    _ => break,
+                }
+                rest = &rest[2..];
+            }
+            if !payload {
+                return None;
+            }
+            scanned = true;
+        }
+    }
+}

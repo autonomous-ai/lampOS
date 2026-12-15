@@ -3,7 +3,7 @@
 //! back to the owner's normal close and permission-checked reopen.
 use crate::{
     CaptureConfig, CaptureId, FRAME_SILENCE_DEADLINE_US, NegotiatedMode, OperationBudget,
-    PixelFormat, PortError, PortFrame, PortIo, SourceId, jpeg_size,
+    PixelFormat, PortError, PortFrame, PortIo, SourceId, jpeg::mjpeg_size,
 };
 use lamp_ipc::monotonic_us;
 use rustix::fs::{OFlags, fcntl_getfl, fcntl_setfl};
@@ -112,7 +112,7 @@ impl Stream {
         for i in self.unread.by_ref() {
             if self.jpeg.push(self.chunk[i]) {
                 check(budget)?;
-                if jpeg_size(&self.jpeg.bytes) == Some((self.config.width, self.config.height)) {
+                if mjpeg_size(&self.jpeg.bytes) == Some((self.config.width, self.config.height)) {
                     self.last_frame = monotonic_us();
                     self.sequence = self.sequence.wrapping_add(1);
                     return Ok(true);
@@ -352,6 +352,55 @@ mod tests {
                 b"\xff\xd8c\xff\xd9"
             ]
         );
+    }
+
+    #[test]
+    fn a_frame_header_without_scan_data_never_establishes_or_renews_a_stream() {
+        let header = b"\xff\xd8\xff\xc0\x00\x0b\x08\x02\xd0\x05\x00\x01\x01\x11\x00";
+        for bad in [
+            b"".as_slice(),
+            b"\xff\xda\x00\x08\x01\x01\x00\x00\x3f\x00",
+            b"\xff\xda\x00\x08\x01\x01\x00\x00\x3f\x00\xff\xd0",
+            b"\xff\xda\x00\x0a\x01\x01\x00\x00\x3f\x00\x01",
+            b"\xff\xe0\xff\xff",
+        ] {
+            assert_eq!(
+                mjpeg_size(&[header.as_slice(), bad, b"\xff\xd9"].concat()),
+                None
+            );
+        }
+        // The same SOF-only example at the fixture's own dimensions.
+        let mut invalid = header.to_vec();
+        invalid[7..11].copy_from_slice(&[0, 240, 1, 64]);
+        invalid.extend([0xff, 0xd9]);
+        let octal = invalid
+            .iter()
+            .map(|b| format!("\\{b:03o}"))
+            .collect::<String>();
+        let junk = format!("printf '{octal}{octal}'");
+        let mut port = replay(&junk);
+        assert_eq!(
+            port.start(config(), id(1), budget(2_000_000)),
+            Err(PortError::Disconnected)
+        );
+        let mut port = replay(&format!(
+            "{junk}; cat camera-320x240-420.jpg; {junk}; cat restarts-320x240-420.jpg"
+        ));
+        port.start(config(), id(1), budget(2_000_000)).unwrap();
+        let mut dst = vec![0; config().max_frame_bytes];
+        let deadline = budget(2_000_000);
+        loop {
+            if let Some(frame) = port.try_frame(&mut dst, deadline).unwrap() {
+                assert_eq!(frame.driver_sequence, 2);
+                assert_eq!(
+                    &dst[..frame.bytes_used],
+                    include_bytes!("../../../dev/python/tests/jpeg/restarts-320x240-420.jpg")
+                );
+                break;
+            }
+            thread::sleep(Duration::from_millis(1));
+        }
+        port.stop(budget(250_000)).unwrap();
     }
 
     #[test]
