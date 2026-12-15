@@ -667,3 +667,60 @@ fn log_completion_waits_for_the_later_repeated_terminal_record() {
     let later_unrelated = [complete.as_slice(), b"unrelated\n"].concat();
     assert!(!log_reached(&later_unrelated, 6, terminal, 2));
 }
+
+#[test]
+fn memory_services_are_declared_and_a_claimed_voice_source_cannot_erase() {
+    // Use a short path even on hosts with long TMPDIRs.
+    let path = PathBuf::from(format!("/tmp/lm-bs-{}", std::process::id()));
+    fs::create_dir(&path).unwrap();
+    let scratch = Scratch(path);
+    let bus_path = scratch.path("b");
+    let bus = lamp_bus::Bus::new(&bus_path).unwrap();
+    let _process = Process::start_with(
+        &scratch,
+        "store",
+        "m",
+        "log",
+        &["--memory-days", "--bus-root", &bus_path],
+    );
+    let socket = scratch.0.join("m");
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as u64;
+    let wrote = ask(
+        &socket,
+        json!({"op":"remember","text":"private apricot","at_unix_ms":now}),
+    );
+    assert_eq!(wrote["ok"], true);
+    for (name, stem) in [
+        ("remember", "Remember"),
+        ("recall", "Recall"),
+        ("forget", "Forget"),
+    ] {
+        for (suffix, ty) in [("request", "Request"), ("reply", "Reply")] {
+            let topic = format!("memory/{name}/{suffix}");
+            let declaration = bus
+                .declaration(&topic)
+                .unwrap()
+                .unwrap_or_else(|| panic!("missing {topic}"));
+            assert_eq!(declaration.type_name, format!("lamp_msgs/{stem}{ty}"));
+            assert_eq!(declaration.kind, lamp_bus::Kind::Event);
+        }
+    }
+    // The actual program takes the caller from the kernel. This test
+    // process is not a lamp unit, even with a plausible source and body.
+    let mut caller =
+        lamp_bus::service::Client::new(&bus, "memory/forget", "lamp_msgs/Forget", "voice").unwrap();
+    let denied = caller
+        .call("erase", &json!({"op":"forget_all"}), LOG_WAIT)
+        .unwrap_err();
+    assert_eq!(denied.kind(), std::io::ErrorKind::PermissionDenied);
+    let recalled = ask(&socket, json!({"op":"recall","query":"apricot"}));
+    assert_eq!(recalled["entries"][0]["id"], wrote["id"]);
+    assert!(
+        !fs::read_to_string(scratch.0.join("log"))
+            .unwrap()
+            .contains("private apricot")
+    );
+}

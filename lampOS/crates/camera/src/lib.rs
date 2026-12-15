@@ -16,7 +16,11 @@
 //! [`frames`] is that bounded, nonblocking cross-process copy.
 
 mod capture;
+mod jpeg;
+pub use jpeg::jpeg_size;
 pub mod frames;
+#[cfg(unix)]
+pub mod rpicam;
 mod types;
 
 pub use capture::Capture;

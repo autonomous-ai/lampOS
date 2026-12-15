@@ -1,7 +1,10 @@
 # The bus
 
-`lamp-bus` (`crates/bus`) is how the lamp's processes tell each other what
-they sense and what they make of it. A sensor publishes its stream once
+Programs on the lamp use `lamp-bus` (`crates/bus`) to share data on topics,
+ask for a reply through a [service](#services) or follow a longer job
+through an [action](#following-an-action).
+
+A sensor publishes its stream once
 (`mic2/audio`, `camera/image`, `body/joint_states`), any number of consumers
 subscribe, and a consumer publishes what it derives (`humans/faces/tracked`,
 `voice/heard`) the same way. It is decision 15 and step 0 of
@@ -10,7 +13,8 @@ subscribe, and a consumer publishes what it derives (`humans/faces/tracked`,
 There is no broker: the lamp is several processes with different owners, one
 failing must take no other down, and a process in the middle is one they
 would all need. A topic is a directory, a subscriber a datagram socket in it,
-and a publisher sends each message straight to every socket it finds there.
+and a publisher sends public messages straight to the sockets it finds there.
+[Private calls](#private-calls) restrict who receives each message.
 
 ## Source-name CI guard
 
@@ -34,8 +38,8 @@ another (an absolute path, on a filesystem with hard links):
     <root>/<topic>/latest                                 the newest message, kind `latest` only
 
 Directories are made when first needed, mode 0770 unless the `Bus` is told
-another; sockets and files are 0660. A topic's name follows ROS's rule
-and only it: tokens of `[a-z][a-z0-9_]{0,31}` joined by `/`, each a directory
+another; sockets and files are 0660. A topic name consists of
+tokens matching `[a-z][a-z0-9_]{0,31}` joined by `/`, each a directory
 under the one before, grouped by the part the data comes from and named for
 the data (`mic2/audio`, `body/joint_states`, `room/state`). It is 96 bytes at
 most, and no token is `subs`, `latest`, `pubs` or `declaration`, which a
@@ -137,8 +141,7 @@ its topic publishes a small message naming a file the publisher keeps.
 
 ## Declaring a topic
 
-ROS checks, when a subscriber connects, that both ends mean the same
-message. Here nothing connects, so the agreement is a file. A publisher made
+Publishers and subscribers agree on a message type through a file. A publisher made
 with a declaration (`Bus::publisher_declared`) writes it to
 `<topic>/declaration` before it is returned: one line of JSON, written
 beside and put in place whole.
@@ -327,9 +330,8 @@ at most 64 counts per publish while a drop waits to be said, one formatted
 line a minute per dropping subscriber, and, after a drop, the entry's
 refresh writing a small file instead of touching it.
 
-The queue is where this differs from ROS on purpose for now: each
-subscriber's socket is its own queue and the kernel cannot evict from it, so
-a full one loses the newest message, where ROS drops the oldest.
+Each subscriber has its own socket queue. Once it fills, the kernel drops
+the newest message for that subscriber. Other readers keep up independently.
 
 ## Writers checked
 
@@ -447,6 +449,8 @@ for public observers and recording. Use opaque references for private output.
 ## The tool
 
     lamp-bus topics                                 # body/joint_states subscribers=2 latest=yes type=lamp_msgs/JointState
+    lamp-bus services                               # declared request and reply pairs
+    lamp-bus actions                                # declared actions with all seven topics
     lamp-bus info body/joint_states                 # declaration, publishers, subscribers, the kept value
     lamp-bus hz mic2/audio --seconds 5              # rate, gaps between messages, age, what was missed
     lamp-bus drops                                  # mic2/audio voice.420.0 dropped=412, for every subscriber
@@ -544,37 +548,160 @@ every second (lines `<subscriber> <count>` in it, if it keeps any, are its
 drops for `lamp-bus drops`); to be held to a type it puts `type` in each
 header.
 
-## What is taken from ROS
+## Services and actions
 
-The owner's direction on 2026-10-13: do not use ROS 2 itself, which is
-built for robots without a brain of this kind, but study how ROS designed
-publish and subscribe over ten years and bring the design over. The study
-is in three documents kept outside the repository (ROS's publish and
-subscribe design with its reasons, its conventions, and what else it has
-worked out), each claim with its source. This table is what is taken from
-it. **It is a design decision record: except where the last column says
-so, the crate does not do it yet.**
+Your lamp is a set of programs. `lamp-eyes` sees, `lamp-ears` hears, `lamp-voice` talks,
+`lamp-body` moves and `lamp-tasks` runs longer jobs. Yours can join them.
 
-| What ROS does, and its reason | What the lamp's bus does about it | In the crate |
+Programs on the lamp share a bus. They can send news, ask a question or
+start a job. Here’s how each exchange works.
+
+```text
+  TOPICS    One program shares news with anyone listening. Nobody waits.
+
+     lamp-eyes ──▶ room/presence ──┬──▶ a skill
+                                   └──▶ your program
+
+  SERVICES  One program asks and waits for one answer.
+
+     lamp-voice ──── schedule/call  "status" ──▶ lamp-schedule
+     lamp-voice ◀─── 1 item ──────────────────── lamp-schedule
+
+  ACTIONS   Start work, follow it and get one result. You can ask it to stop.
+
+     lamp-skills ─── voice/say  "Hi there" ────▶ lamp-voice
+     lamp-skills ◀── accepted, with a goal ID ── lamp-voice
+     lamp-skills ◀── feedback (begun) ────────── lamp-voice
+     lamp-skills ◀── result (spoken) ─────────── lamp-voice
+```
+
+| Use | When | Does the sender wait? |
 |---|---|---|
-| Names are `/`-separated lower-case tokens with underscores, grouped by the part the data comes from and named for the data, never for who uses it | The same rule, and only it: `mic2/audio`, `camera/image`, `body/joint_states`. The `.` separator and `-` in a token are refused, in a publisher's or subscriber's name too | Yes |
-| One declared message type per topic, checked when a subscriber connects: both ends "must agree on the layout" | Each topic carries a declaration written by its publisher (type name, kind, how often, how long a value lasts). A subscriber names the type it expects and is refused another. The types are Rust structures in one shared crate, sent as JSON | Yes. The bus compares names and does not check a payload against its type. The types of the first topics are in `lamp-msgs` ([msgs.md](msgs.md)), and the parts publish with them: the voice's `voice/*` below, the body's, the ears', Controls' and the others' |
-| The registry only introduces; data goes straight from publisher to subscriber: "no central point of failure" | The filesystem is the registry and each message goes straight to each subscriber's socket | Yes |
-| A bounded queue per subscriber, so that one slow subscriber cannot hold the publisher or the others | Each subscriber's socket is its own queue; a full one loses that subscriber's message and is counted. ROS drops the oldest, this drops the newest; to be revisited for sound | Yes, with that difference, which is unchanged |
-| Latched topics: "new subscribers always get the latest state" | The `latest` kind: the newest value is kept and read by a late joiner. It also outlives its publisher, which ROS's does not | Yes |
+| A **topic** | Share a change or the latest state | No |
+| A **service** | Ask one program for a short answer | Yes, up to a time limit |
+| An **action** | Start longer work such as speaking or running a task | Only for acceptance. Progress and the result follow separately |
+
+### How you build for it
+
+```text
+  YOUR LAPTOP                                 YOUR LAMP
+ ┌────────────────────────────┐    Wi-Fi     ┌────────────────────────────┐
+ │  your program  (Python)    │              │           ┌─▶ lamp-eyes    │
+ │  lm            (terminal)  │◀────────────▶│  bridge ──┼─▶ lamp-voice   │
+ │  Mirror        (browser)   │              │           └─▶ lamp-body …  │
+ └────────────────────────────┘              └────────────────────────────┘
+               │                                            ▲
+               └──────────────── lm deploy ─────────────────┘
+                     your program then runs on the lamp, no laptop needed
+```
+
+The bridge gives your laptop access to the lamp's [topics and services](../dev/reference/).
+For example, you can use the bridge's `voice/say` service to speak a line.
+On the lamp, the `voice/say` action lets a permitted program follow the speech
+and ask it to stop.
+
+### Finding programs on the bus
+
+Use `lamp-bus topics` to see topics on the lamp. `lamp-bus services` and
+`lamp-bus actions` list declared names and their types in name order.
+A name in a list does not guarantee a live server.
+The [bridge reference](../dev/reference/) describes the separate
+interface available to programs on a laptop.
+
+### Services
+
+One server owns a name such as `schedule/call`. A second live server cannot
+claim it. The service declares two event topics with matching types.
+This example is a [private call](#private-calls) because reminders can
+contain personal text. The declarations identify the service without
+exposing the request or the reply.
+
+| Topic | Type | Purpose |
+|---|---|---|
+| `schedule/call/request` | `lamp_msgs/ScheduleCallRequest` | Ask the server to do one thing |
+| `schedule/call/reply` | `lamp_msgs/ScheduleCallReply` | Return the answer or an error |
+
+The reply's `to` field echoes the request header's `source`, `boot` and
+`seq`. Callers ignore replies addressed elsewhere. The server checks the
+caller's unit and user ID against its allowed callers using credentials
+from the kernel. A sender cannot grant itself access by choosing a name.
+
+The caller sets a time limit with `expires_ms`. A missing server fails the
+call immediately. A full queue allows a few retries within the limit.
+The server skips expired requests and the caller stops waiting at the
+deadline. A timeout alone cannot tell you whether a write took effect.
+Reuse the same `call_id` on a retry so the server can return a recent
+reply for that caller and ID without repeating the write.
+
+A message must fit in 60,000 bytes. Refer to a picture or sound by its
+topic and sequence number instead of copying it into the request.
+
+### Following an action
+
+For an action such as `tasks/run`, the caller first asks if the task can
+start. Acceptance gives the caller a `goal_id` to follow through completion.
+The program doing the work decides which goals can run together.
+See [Actions](#actions) for the message types and server methods.
+
+| Under the action name | Kind | What happens |
+|---|---|---|
+| `goal` | Service | Accept with a goal ID or refuse with a reason |
+| `feedback` | Event | Report progress for that ID |
+| `status` | Latest | List active goal IDs, including for a reader joining late |
+| `cancel` | Service | The goal owner asks to stop. Confirm success only once work has stopped |
+| `result` | Event | Finish an accepted goal once with `succeeded`, `cancelled` or `failed` |
+
+If the worker cannot confirm a stop, it can refuse cancellation and keep
+the goal active. A request to cancel alone does not finish a goal.
+
+Discovery checks version 1 types in the `lamp_msgs` package.
+Both `goal` and `cancel` appear in the services list. The actions list
+requires all seven declarations with matching types. These comprise
+two request and reply pairs, two events and one kept status.
+
+### Private calls
+
+Use a private service when either side carries a person's words, identity
+or memories. Only the server can listen for requests. It sends the reply
+directly to the caller. Observers can record a content-free `<name>/done`
+receipt with the caller's unit, outcome, sizes and duration.
+
+The `voice/say` and `tasks/run` actions send the words through a private
+goal service. Keep the words out of feedback, status, cancellation and
+results. The `actions/call`, `schedule/call` and `eyes/who` services also
+use private calls.
+
+### Moving from sockets
+
+Programs add bus endpoints alongside existing sockets. Each caller moves
+after checks in the virtual lamp and on a lamp. The socket can go when
+its last caller has moved. Secrets, locks and leases that carry no data,
+camera device access and read-only settings stay off the bus.
+
+## Bus design decisions
+
+The last column distinguishes working features from plans.
+
+| Design goal | How the bus meets it | In the crate |
+|---|---|---|
+| Names are `/`-separated lower-case tokens with underscores, grouped by the part the data comes from and named for the data, never for who uses it | Examples include `mic2/audio`, `camera/image`, `body/joint_states`. The `.` separator and `-` in a token are refused, in a publisher's or subscriber's name too | Yes |
+| Check that both programs expect the same message type | Each topic carries a declaration written by its publisher (type name, kind, how often, how long a value lasts). A subscriber names the type it expects and is refused another. The types are Rust structures in one shared crate, sent as JSON | Yes. The bus compares names and does not check a payload against its type. The types of the first topics are in `lamp-msgs` ([msgs.md](msgs.md)), and the parts publish with them: the voice's `voice/*` below, the body's, the ears', Controls' and the others' |
+| Keep messages flowing if another program stops | The filesystem is the registry and each message goes straight to each subscriber's socket | Yes |
+| A bounded queue per subscriber, so that one slow subscriber cannot hold the publisher or the others | A full queue drops the newest message for that reader and counts the drop | Yes |
+| New subscribers need the current state | The `latest` kind: the newest value is kept and read by a late joiner. It also outlives its publisher | Yes |
 | Liveliness and deadline: a publisher must show it is alive, a topic may promise a period, and missing either raises an event | Each publisher keeps a small entry it refreshes; the subscriber's library reports "the source has gone" and "this is late". This is how a part says whether it is ready | Yes: `pubs/`, a lease of 3 s, `Notice`. A subscriber is told when it asks, not called. The publishers call `alive()` between messages: the voice (`bus_out.rs`), the body, the ears, Controls, Expression, the eyes and the others |
-| Lifespan: a message older than its limit is dropped, not delivered | The header already carries how long a value lasts; the subscriber's library is to drop what has expired | Yes: `recv` passes an expired message over and counts it. A kept value is returned marked `expired`, not hidden, which ROS does not do |
+| Limit the lifetime of a message | The header says how long the value lasts. `recv` skips expired messages and counts them. A kept value is returned marked `expired` | Yes |
 | The graph: any tool can list topics, their types, who publishes and who subscribes | `lamp-bus info TOPIC` and `lamp-bus hz TOPIC` beside the tools there are | Yes, and `topics` shows each type. The same from a program: `Bus::declaration`, `publishers`, `subscribers`. Nothing says when the graph changes: a tool asks again |
-| Topics, services and actions | Topics publish to listeners. A service pairs request and reply events. An action combines goal and cancel services with feedback, one result and a latest status snapshot. Existing direct sockets remain during caller migration. | All three in the bus library |
+| Topics, services and actions | A topic shares news. [Services and actions](#services-and-actions) use request and reply pairs. Actions add feedback, a result and a snapshot of active goals. | All three are in the bus library. Existing sockets remain while callers move. |
 | Recordings store each message's type and when it was sent and received | `record` and `replay` exist; the type name is to be stored with each topic | Yes: a recording holds each topic's declaration and each message's type and send time, and `replay` declares the topic again. The time a message was received is not stored |
-| People (ROS4HRI, REP-155): a permanent id for a person, passing ids for a face or a voice present now, lists of who is here, and engagement as five levels | The same shape for what the eyes and the voice know of people (`humans/...`). Engagement is what "is this said to me?" needs ([attention.md](attention.md)) | No |
+| Track who is here with permanent person IDs, temporary face and voice IDs and five levels of engagement | The eyes and voice could share what they know about people (`humans/...`). Engagement is what "is this said to me?" needs ([attention.md](attention.md)) | No |
 | Several requesters, one actuator: priorities and time limits at the actuator's owner | For the ring, the servos and the speaker: the owner arbitrates, and a request that is not renewed lapses | The ring's light, with `LAMP_LIGHT_REQUESTS=on` (#940); not the servos or the speaker yet |
 
-Not taken: negotiation of delivery settings between each pair of ends,
-a binary encoding with generated code, renaming topics at start-up,
-security beyond file ownership and modes (but for a subscriber that names
-the units it takes a topic from, "Writers checked" above, #10152), and a
-replaceable clock. One machine and one team do not need them yet.
+The bus runs on one machine with one clock. Topic names and delivery
+settings are fixed. Programs use the shared message types directly.
+File ownership and permissions control access to the bus. A subscriber
+can also [check who wrote a topic](#writers-checked) by accepting messages
+only from the units and user IDs it names. Services check the caller.
 
 ### The first topics
 
@@ -587,7 +714,7 @@ of each, and its kind and period as a declaration, are in
 |---|---|---|---|---|
 | `mic1/audio`, `mic2/audio` | Sound, 20 ms at a time (16 kHz, one channel), as `json+pcm`: what the voice hears after its echo canceller | stream | The voice, only with `LAMP_BUS=on` and `LAMP_BUS_AUDIO=on` (`bus_out.rs`, `MicOut`); the capture worker itself never touches the bus | 50 a second |
 | `camera/image` | Where the newest picture is, and when it was taken. The picture itself stays in a file. Read by the voice for take a look's picture (#10152, always since #10242; subscriber `voice_look`, only while a look waits, which the eyes take as a look pending; [second-voice.md](second-voice.md)) and by lamp-seen, and by lamp-control's fast camera stream (subscriber `control`, only while a computer's stream runs, #10547), and by lamp-bridge's `camera/jpeg` (its kept message, `Bus::latest`, at each look while a kit client subscribes, the kit is on, the lamp is not private and the ring shows its mark: the PM's c7719145864 ruling 2; [developer-kit-product.md](developer-kit-product.md)) | latched | Eyes | Every frame the camera makes, 25 a second (its one rate since #10314) |
-| `body/joint_states` | Each joint: where it is, how fast, how loaded (ROS's `JointState`) | latched | Body | 10 to 20 a second |
+| `body/joint_states` | Position, speed and load of each joint | latched | Body | 10 to 20 a second |
 | `humans/faces/tracked` | The faces in view: a passing id, where, and whether it is turned to the lamp | latched | Eyes | With each look |
 | `humans/hands/tracked` | A hand in view: where, how wide, open or not, and how sure; never the picture | stream | Eyes (when built), only while a hand is wanted | One a look while a hand is wanted and seen |
 | `humans/hands/wanted` | Whether anyone wants a hand looked for | latched | lamp-control | When a computer's look at a hand starts or ends |

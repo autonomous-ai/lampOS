@@ -70,17 +70,17 @@ LAMP_RELAY_KEY=your-key
 
 ## How your lamp works
 
-Your lamp is a set of programs: `lamp-eyes` sees, `lamp-ears` hears, `lamp-voice` talks,
-`lamp-body` moves, `lamp-tasks` thinks. Yours is one more. They talk through **topics** (one program
-tells, any listens) and **services** (one asks, another answers), from your laptop over Wi-Fi.
+```text
+TOPICS    lamp-eyes   ─▶ room/presence ─▶ anyone listening            Share news without waiting.
+SERVICES  lamp-voice  ─▶ schedule/call ─▶ lamp-schedule ─▶ answer     Ask once and wait for one reply.
+ACTIONS   lamp-skills ─▶ voice/say     ─▶ accepted, feedback, result  Follow work and ask it to stop.
+```
+[See the diagrams for topics, services and actions, and how to build for your lamp](lampOS/docs/bus.md#services-and-actions).
 
-- **Any language:** Python has the library; others talk to the bridge directly ([WebSocket, JSON](lampOS/dev/reference/wire.md)).
-- **Moves and gestures:** the body plays them and says when each is done.
-- **Light:** borrow the ring for a while, then give it back.
-- **Think fast:** a quick line from the lamp's chat model, in its character.
-- **Think slow:** a task for the lamp's agent (OpenClaw or Hermes); by voice, also Claude Code, Codex or OpenCode.
-
-More in [Concepts](lampOS/dev/concepts.md).
+- Use Python or talk to the bridge directly over [WebSocket with JSON](lampOS/dev/reference/wire.md).
+- Play moves and gestures, or borrow the light ring and give it back.
+- Ask the lamp’s chat model for a quick reply in character.
+- Give longer tasks to the lamp’s agent (OpenClaw or Hermes). By voice, you can also use Claude Code, Codex or OpenCode.
 
 ## Part 1: CLI
 
@@ -152,14 +152,14 @@ It runs on the lamp, no laptop needed.
 
 ## Concepts
 
-[How a lamp program fits together](lampOS/dev/concepts.md): body, senses, brains, topics and services.
+[How a lamp program fits together](lampOS/dev/concepts.md) covers the body, senses and brains. [Choose a topic, service or action](#how-your-lamp-works).
 
 ## Reference
 
 - [The Python library](lampOS/dev/python/README.md): every call.
 - [The `lm` command](lampOS/dev/cli.md): every command.
 - [For coding agents](lampOS/dev/AGENTS.md): one page for an AI coding agent.
-- [Topics and services](lampOS/dev/reference/): every one, with its fields and an example.
+- [Bridge topics and services](lampOS/dev/reference/) and [on-lamp topics, services and actions](lampOS/docs/bus.md#services-and-actions).
 - [Any language](lampOS/dev/reference/wire.md): the bridge's wire, with a whole program in Node.
 
 - [Repository layout](lampOS/README.md#repository-layout)

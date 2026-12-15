@@ -223,10 +223,10 @@ personal conversation text or arbitrary configuration dumps. The small message
 bound is not a content classifier; producers remain responsible for these
 rules. Codes and concise operational summaries are the intended content.
 
-The ROS design intent in [bus.md](bus.md#what-is-taken-from-ros) is reused:
-one shared typed stream, known source/severity, direct publication, and slow
-subscriber isolation. This does not introduce ROS 2 or claim ROS wire or
-delivery-policy compatibility. Health's diagnostic levels remain separate.
+Logs follow the [bus design](bus.md#bus-design-decisions). Programs publish
+directly to one typed stream. Each entry names its source and severity.
+Each subscriber has its own queue so a slow reader cannot delay the rest.
+Health's diagnostic levels remain separate.
 
 The V1 source baseline inspected was `origin/main`
 `84d6d818cf35b28b507c983a97430c64274fe504`. Its

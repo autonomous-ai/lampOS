@@ -16,7 +16,7 @@ use std::{
 
 const USAGE: &str = "usage: lamp-memory --dir ABSOLUTE_DIR --socket ABSOLUTE_SOCKET_PATH [--keep-days N] [--utc-offset-minutes M | --zone system|NAME] [--memory-days] [--bus-root ABSOLUTE_DIR] [--forget-socket ABSOLUTE_SOCKET_PATH --forget-group NAME]";
 
-const HELP: &str = "Keeps what the lamp remembers under --dir, a directory only its owner can enter (made\nwith mode 0700 if it is not there; refused if its group or everyone can enter it).\nThe default stores a journal file for each local day and a kept file per person.\n--memory-days opts into SQLite, ranked search and linked observations, importing and\nremoving the old files before serving. That directory then requires --memory-days;\nno model is configured or called. See docs/memory-days.md before enabling it.\nAnswers one JSON object per line on --socket (mode 0600), with ready beside the\nsocket while taking requests. --keep-days N (default 30, at least 1): delete journal\ndays more than N days before today. --utc-offset-minutes M (default 0, -720 to 840):\nminutes east of UTC for day boundaries, the same all year. --zone system takes the\nlamp's own time zone (/etc/localtime, written at setup) at each moment, across daylight\nsaving and a zone setup changes while it runs; --zone NAME names one. Not both.\n--bus-root ABSOLUTE_DIR opts into a memory health report once a second. The bus\nis optional and cannot hold the request loop; without this flag no reports run.\nWith it, each forget of everything kept under a person is told on memory/forgot.\n--forget-socket ABSOLUTE_SOCKET_PATH --forget-group NAME (both or neither) opens a\nsecond socket, mode 0660 and owned by group NAME from /etc/group, that takes only\n{\"op\":\"forget_person\",\"person\":ID}: the app's removal of a person, and\n{\"op\":\"forget_app_facts\",\"source\":\"app:NAME\"}: lamp-control's removal of an app.\nSee docs/memory.md.";
+const HELP: &str = "Keeps what the lamp remembers under --dir, a directory only its owner can enter (made\nwith mode 0700 if it is not there; refused if its group or everyone can enter it).\nThe default stores a journal file for each local day and a kept file per person.\n--memory-days opts into SQLite, ranked search and linked observations, importing and\nremoving the old files before serving. That directory then requires --memory-days;\nno model is configured or called. See docs/memory-days.md before enabling it.\nAnswers one JSON object per line on --socket (mode 0600), with ready beside the\nsocket while taking requests. --keep-days N (default 30, at least 1): delete journal\ndays more than N days before today. --utc-offset-minutes M (default 0, -720 to 840):\nminutes east of UTC for day boundaries, the same all year. --zone system takes the\nlamp's own time zone (/etc/localtime, written at setup) at each moment, across daylight\nsaving and a zone setup changes while it runs; --zone NAME names one. Not both.\n--bus-root ABSOLUTE_DIR also serves memory/remember and memory/recall privately\nand memory/forget by ID, reports health once a second and publishes full\nforgets on memory/forgot. Without it the sockets work on their own.\n--forget-socket ABSOLUTE_SOCKET_PATH --forget-group NAME (both or neither) opens a\nsecond socket, mode 0660 and owned by group NAME from /etc/group, that takes only\n{\"op\":\"forget_person\",\"person\":ID}: the app's removal of a person, and\n{\"op\":\"forget_app_facts\",\"source\":\"app:NAME\"}: lamp-control's removal of an app.\nSee docs/memory.md.";
 
 #[derive(Debug, Eq, PartialEq)]
 struct Arguments {
@@ -190,17 +190,6 @@ fn run(
     {
         eprintln!("lamp-memory: the forget socket is not open: {error}");
     }
-    // Each forget of everything kept under a person is told on the bus
-    // (`memory/forgot`), for the lamp's other parts to let theirs go too.
-    if let Some(root) = arguments.bus_root.as_ref() {
-        if server.report_forget_calls(root).is_err() {
-            log("forget call reporting could not start");
-        }
-        match lamp_memory::forgot::ForgotOut::on(root) {
-            Ok(out) => server = server.telling_forgets(out),
-            Err(_) => log("forgets are not told: the bus could not be opened"),
-        }
-    }
     let mut reporter = arguments.bus_root.as_ref().and_then(|root| {
         start_reporter(
             root.clone(),
@@ -244,6 +233,28 @@ fn days_start_line(arguments: &Arguments) -> String {
     format!("started memory_days=true{zone}; the model adapter is not configured")
 }
 
+/// Claim the bus only after the selected store opens and before readiness.
+fn bind_bus(arguments: &Arguments, mut server: Server) -> io::Result<Server> {
+    // A second live owner must not start. Other bus failures leave the
+    // sockets serving, as with the health and forget publishers.
+    if let Some(root) = arguments.bus_root.as_ref() {
+        if server.report_forget_calls(root).is_err() {
+            log("forget call reporting could not start");
+        }
+        match lamp_memory::forgot::ForgotOut::on(root) {
+            Ok(out) => server = server.telling_forgets(out),
+            Err(_) => log("forgets are not told: the bus could not be opened"),
+        }
+        if let Err(error) = server.bind_services(root) {
+            if error.kind() == io::ErrorKind::AddrInUse {
+                return Err(error);
+            }
+            log("memory bus services unavailable; serving sockets");
+        }
+    }
+    Ok(server)
+}
+
 fn serve(arguments: &Arguments, server: Server, health: Option<&State>) -> io::Result<()> {
     if arguments.memory_days {
         let mut store = lamp_memory::days::Days::open(
@@ -255,6 +266,7 @@ fn serve(arguments: &Arguments, server: Server, health: Option<&State>) -> io::R
             now_unix_ms(),
         )
         .map_err(io::Error::other)?;
+        let server = bind_bus(arguments, server)?;
         // #9762: word searches rank by match count.
         store.enable_rank_match_first();
         // #9388: about_me answers up to 24 lines, off unless exactly `on`.
@@ -336,6 +348,7 @@ fn serve(arguments: &Arguments, server: Server, health: Option<&State>) -> io::R
         },
         now_unix_ms(),
     )?;
+    let server = bind_bus(arguments, server)?;
     let found = store.found();
     log(&format!(
         "started dir={} socket={} keep_days={} {} people={} skipped_lines={} expired_days={} unfinished_files={}",
