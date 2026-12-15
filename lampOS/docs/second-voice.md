@@ -525,24 +525,15 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
   Always (sixth-P3), a spoken turn whose first
   round has not begun 1.5 s after the words makes one soft sound ("Hmm.",
   "Mm." or "Hm.", the next never the last one played), and is then given up
-  only 3 s after that scheduled sound (`BEGIN_WITHIN_AFTER_CUE`), at 4.5 s
-  from the words with the default cue time: a "hmm" followed by silence
-  is the worst of both. With `LAMP_SECOND_CHAT_WAIT_LONGER=on` (#10046,
-  on in the product) it waits 7 s after the sound
-  (`BEGIN_WITHIN_AFTER_CUE_LONGER`), 8.5 s from the words, so a slow first
-  round still coming is answered rather than dropped (journal at start,
-  with the wait sound on: `a spoken turn's first round may begin as late
-  as 7000 ms after the wait's sound`). 7 s is a chosen bound; the 12 Dec
-  kit rows with it on and off had no unanswered turn in either arm (its row in
-  `switches.md`). The own-keys relay also has longer to rescue the turn after
-  `OWN_HEAD_WITHIN` (4.5 s left, not 0.5 s).
+  7 s after that scheduled sound (`BEGIN_WITHIN_AFTER_CUE`), or 8.5 s from
+  the words (#10046). This leaves the relay 4.5 s to answer after the
+  4 s own-key timeout (`OWN_HEAD_WITHIN`).
   A lamp the backend places in mainland China (#6414: `CN` in the region
   file, `LAMP_REGION_FILE`, default `/var/lib/lampos-cloud/region`, which
   lamp-cloud keeps from the ping's reply; see `cloud.md`) waits 5 s for a
-  spoken turn's first round (`CN_BEGIN_WITHIN`) and 4 s after the sound
-  (`CN_BEGIN_WITHIN_AFTER_CUE`), read once as the worker starts (journal:
-  `region CN: a first round may begin as late as …`). Empty, missing or
-  unreadable is 3 s and 3 s, as before. With region `CN` and the second
+  spoken turn's first round without a cue (`CN_BEGIN_WITHIN`). An empty,
+  missing or unreadable region file gives 3 s. Both regions allow 7 s
+  after the cue. With region `CN` and the second
   route configured, Gemini Live is refused: `LAMP_VOICE_ROUTE` unset or
   `gemini` runs the second route alone (journal: `region CN: Gemini Live is
   refused, the voice route is second`). The sounds are said once by this route's own
@@ -5616,7 +5607,7 @@ after a take-over, but now for every turn:
   played 1.5 s after desk talk was dropped 5 times in 20: four at 1686 to
   1822 ms and once at 5554 ms, on 8327 and 8389 alike; the 5554 ms one
   was a line dated from sound carried into it, now dated from its own
-  start (the carried sound above). With soft starts on (`LAMP_SOFT_START`)
+  start (the carried sound above). With first words kept (`LAMP_FIRST_WORDS=kept`)
   a line's sound opens up to 0.3 s before its usual start, so every hearing
   reads that much later into it: on a lamp 939 to 1023 ms with them, 654 to
   723 ms without (#4226). With `LAMP_NAME_START_USUAL=on` (off unless set;

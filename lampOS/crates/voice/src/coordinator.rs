@@ -533,7 +533,7 @@ fn reply_sounding(mask: &PlaybackMask, reply: &Option<Reply>, at_us: u64) -> boo
 }
 
 /// Whether a block is heard with the lamp silent, for a soft start
-/// (`LAMP_SOFT_START`, `TurnDetector::lamp_silent`): its sound not reaching
+/// (`TurnDetector::lamp_silent`): its sound not reaching
 /// the microphone by the echo evidence (`sounding`), nothing of a reply to
 /// yield as the duplex mask hears the block ([`reply_sounding`]: audio still
 /// to hand over, or the lamp's sound accepted, queued or within its tail),
@@ -5873,9 +5873,6 @@ thread_local! {
     static TEST_PASS_HELD: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
     /// A loop test's `LAMP_PRIVACY_RIDES_STALL=on` (#5611), as `TEST_FULL_LOOK`.
     static TEST_PRIVACY_RIDES_STALL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// A loop test's `LAMP_VOICE_UNSTARTED_FRAME_DROP=on` (#7224), as
-    /// `TEST_FULL_LOOK`.
-    static TEST_UNSTARTED_FRAME_DROP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// A loop test's stall inside a pass (#5633): at the first time, on the
     /// scenario clock, the pass after its top is held this many
     /// microseconds with nothing read, as a page fault in running code is.
@@ -6218,14 +6215,8 @@ fn conversation_with_gate_inner(
     let mut capture_epoch = None;
     let mut last_capture = None;
     let mut capture_gap = CaptureGap::default();
-    // Frames before the speaker's clock has started again, taken as a gap's
-    // with LAMP_VOICE_UNSTARTED_FRAME_DROP=on (#7224).
-    #[cfg(test)]
-    let unstarted_on = crate::unstarted_frames::from_environment()
-        || TEST_UNSTARTED_FRAME_DROP.with(std::cell::Cell::get);
-    #[cfg(not(test))]
-    let unstarted_on = crate::unstarted_frames::from_environment();
-    let mut unstarted_frames = crate::unstarted_frames::UnstartedFrames::new(unstarted_on);
+    // Treat frames before the restarted clock as a gap after boot (#7224).
+    let mut unstarted_frames = crate::unstarted_frames::UnstartedFrames::default();
     // The epoch a stall closed: its frames still in flight are dropped.
     let mut closed_epoch = None;
     // A gap cut into someone's utterance: it is abandoned as a hand Stop
@@ -7011,18 +7002,11 @@ fn conversation_with_gate_inner(
     // A yield's request begins at the person's first words, said under the
     // lamp's voice, as far back as 1.6 s (#828). Off unless set.
     let first_words = duplex && crate::activity::first_words_kept();
-    // And a line begun as the lamp's sound ends, at the onset that sound
-    // hid (#1722, `LAMP_REPLY_END_REACH=on`). Off unless set.
-    let reply_end_reach = first_words && crate::activity::reply_end_reach();
     // Listening gaps (#828, `LAMP_LISTEN_GAPS=on`): a long reply's
     // sentence ends held quiet, and a person heard in the lamp's own
     // silence. Off unless set; only with ears.
     let listen_gaps = duplex && crate::listen_gaps::on_from_environment();
     detector.keep_first_words(first_words);
-    // A line that begins softly keeps its first word (`LAMP_SOFT_START=on`):
-    // an ordinary start, the lamp silent, may begin at it. Off unless set;
-    // only with first words kept.
-    detector.keep_soft_starts(first_words && crate::activity::soft_start());
     let hold = match (duplex, first_words) {
         (true, true) => Hold::DUPLEX.keeping_first_words(),
         (true, false) => Hold::DUPLEX,
@@ -7132,7 +7116,7 @@ fn conversation_with_gate_inner(
             "keeps_listening":null,
             "decision_budget_us":hold.decision_budget_us,
             "first_words_kept_blocks":first_words.then_some(crate::activity::REACH_BACK_BLOCKS),
-            "reply_end_reach_within_blocks":reply_end_reach.then_some(lamp_audio::evidence::QUIET_BLOCKS_CEILING),
+            "reply_end_reach_within_blocks":first_words.then_some(lamp_audio::evidence::QUIET_BLOCKS_CEILING),
             "listen_gaps":listen_gaps.then_some(json!({"after_ms":crate::listen_gaps::AFTER_FRAMES * 1_000 / u64::from(lamp_audio::RENDER_RATE),"quiet_run_ms":crate::listen_gaps::LOW_RUN_CHUNKS * 10,"gap_ms":crate::listen_gaps::GAP_US / 1_000,"silence_heard":true})),
             "stop_words_after_still_blocks":(stop_words.is_some() && !always).then_some(crate::stop_words::FINALIZE_AFTER_STILL_BLOCKS),
             "stop_words_always":(stop_words.is_some() && always).then_some(true),
@@ -9604,11 +9588,10 @@ fn conversation_with_gate_inner(
                     unstarted_frames.passed();
                     closed
                 }
-                // With LAMP_VOICE_UNSTARTED_FRAME_DROP=on (#7224), a frame
-                // before the speaker's clock has started again (a reopen
+                // A frame before the speaker's clock has started again (a reopen
                 // racing a re-prime) ends the voice only at the boot
                 // barrier; mid-run it is a gap's dropped frame, said once
-                // per reopen. Off, the voice ends as before.
+                // per reopen (#7224).
                 CheckedFrame::Unstarted(closed) => {
                     match unstarted_frames.failed(frame.epoch) {
                         crate::unstarted_frames::Unstarted::Exit => {
@@ -9973,7 +9956,7 @@ fn conversation_with_gate_inner(
             // evidence, by each block's own score (#828).
             if yielded {
                 detector.reach_back();
-            } else if reaches_past_reply(reply_end_reach, frame.echo.as_ref()) {
+            } else if reaches_past_reply(first_words, frame.echo.as_ref()) {
                 detector.reach_back_to_onset();
             }
             let samples = observation.samples;
@@ -11423,13 +11406,11 @@ fn conversation_with_gate_inner(
             && !gap_cancelled
             && held_turn_lease_ending(owner.snapshot(now())?);
         // Capture's reopen hold closed the microphone for a clock that had
-        // not started (#7224): with the switch, the heartbeat counts from
+        // not started (#7224): the heartbeat counts from
         // that recovery, as from a ridden privacy gap's reopen, so the
         // hold's two steps have their bound; its second ends capture
         // within 0.8 s of the recovery's reopen, so this moves once a hold.
-        if let Some(at) = trace.clock_recovery_at_us.take()
-            && unstarted_on
-        {
+        if let Some(at) = trace.clock_recovery_at_us.take() {
             frames_from_us = frames_from_us.max(at);
         }
         // A device gone mid-run (#8269): while capture waits for it the
@@ -14480,14 +14461,19 @@ fn clear_capture_lineage(
 }
 
 /// Whether a start heard now comes as the lamp's sound ends, so that with
-/// `LAMP_REPLY_END_REACH=on` it may begin at the onset that sound hid
+/// first words kept it may begin at the onset that sound hid
 /// ([`crate::activity::TurnDetector::reach_back_to_onset`], #1722): the
 /// lamp's sound quiet under [`lamp_audio::evidence::QUIET_BLOCKS_CEILING`]
 /// blocks, 640 ms, past the 300 ms the duplex rule waits before it lets a
 /// person start.
-fn reaches_past_reply(on: bool, echo: Option<&lamp_audio::evidence::EchoEvidence>) -> bool {
-    on && echo
-        .is_some_and(|echo| echo.render_quiet_blocks < lamp_audio::evidence::QUIET_BLOCKS_CEILING)
+fn reaches_past_reply(
+    first_words: bool,
+    echo: Option<&lamp_audio::evidence::EchoEvidence>,
+) -> bool {
+    first_words
+        && echo.is_some_and(|echo| {
+            echo.render_quiet_blocks < lamp_audio::evidence::QUIET_BLOCKS_CEILING
+        })
 }
 
 /// Duplex hearing for one capture block, before admission sees it. Returns
@@ -17175,7 +17161,7 @@ fn lamps_voice_heard(reply: Option<&Reply>) -> bool {
 }
 
 /// How long a line's sound begins before its usual start, by the soft
-/// start's lead (`LAMP_SOFT_START=on`, #4226): from `prefix`'s first block to
+/// start's lead (#4226): from `prefix`'s first block to
 /// its usual start, the block [`crate::activity::PRE_ROLL_BLOCKS`] back from
 /// the one that triggered it, by when each was read. 0 when that block is
 /// not in `prefix`, or for a start that was not an ordinary one (a yield's

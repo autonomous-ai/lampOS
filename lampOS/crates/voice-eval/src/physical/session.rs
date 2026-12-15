@@ -2116,7 +2116,7 @@ mod runtime_flag_tests {
             "--serve-config",
             "/p.json",
             "--runtime-env",
-            "LAMP_SECOND_KEY_TERMS=on",
+            "LAMP_SKILL_KEYTERM=on",
         ])
         .unwrap();
         // A fixture has no provider: a route or setting for it is refused.
@@ -2146,7 +2146,10 @@ mod runtime_flag_tests {
                 "--runtime-env",
                 "LAMP_VOICE_SECOND_CONFIG=/etc/lampOS/voice/second.json",
             ),
-            ("--runtime-env", "LAMP_SECOND_SPEECH=elevenlabs"),
+            (
+                "--runtime-env",
+                "LAMP_SECOND_SPEECH_MODEL=eleven_flash_v2_5",
+            ),
         ] {
             assert!(flags.take(flag, value).unwrap());
         }

@@ -734,7 +734,7 @@ pub enum ProviderInput {
         heard_of_cut: Option<crate::said_as_heard::HeardOfCut>,
         /// How long the line's sound begins before its usual start, the
         /// detector's 300 ms pre-roll, by the soft start's lead
-        /// (`LAMP_SOFT_START=on`), in microseconds: never more than
+        /// in microseconds, never more than
         /// [`crate::activity::SOFT_START_LEAD_BLOCKS`] blocks' worth, and 0
         /// for any start that is not an ordinary one (#4226). The second
         /// route dates the name at the line's start from the usual start with
@@ -4302,7 +4302,7 @@ impl ToolDesk {
         // Being asked to keep or forget something is not itself
         // something to keep.
         if crate::tools::keeps_out(&route, &call.name) {
-            crate::remember::keep_out(request);
+            crate::remember::memory_called(request, &call.name);
         }
         // A call done though its answer is held is not the lamp answering:
         // the room is told nothing of it, as of any held line.
@@ -11765,6 +11765,8 @@ pub(crate) mod tests {
         let asked = memory.join().unwrap();
         assert_eq!(asked["op"], "remember");
         assert_eq!(asked["text"], "takes coffee black");
+        // Its line still moves its talk's idle clock (#10486).
+        assert!(crate::remember::is_memory_called(request));
         assert!(
             asked["at_unix_ms"]
                 .as_u64()

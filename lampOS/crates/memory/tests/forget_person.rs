@@ -100,11 +100,12 @@ impl Lamp {
     fn start<M: Memory + Send + 'static>(scratch: &Scratch, mut store: M) -> Self {
         let (socket, narrow) = (scratch.path("m.sock"), scratch.path("f.sock"));
         let gid = own_group().map_or_else(|| rustix::process::getegid().as_raw(), |(_, gid)| gid);
-        let server = Server::bind(&socket)
+        let mut server = Server::bind(&socket)
             .unwrap()
             .forget_socket(&narrow, gid)
             .unwrap()
             .telling_forgets(ForgotOut::on(&scratch.path("b")).unwrap());
+        server.report_forget_calls(&scratch.path("b")).unwrap();
         let stopper = server.stopper();
         let serving = thread::spawn(move || {
             let mut now = NOON;
@@ -490,4 +491,52 @@ fn the_narrow_socket_forgets_a_removed_apps_facts_and_nothing_else() {
         "the person's own kept thing stays"
     );
     lamp.stop();
+}
+
+#[test]
+fn forget_calls_report_only_numbers_once_per_answer() {
+    let scratch = Scratch::new("calls");
+    let root = scratch.path("b");
+    fs::create_dir_all(&root).unwrap();
+    let mut calls = lamp_bus::Bus::new(&root)
+        .unwrap()
+        .subscribe_typed("memory/forget_calls", "t", "lamp_msgs/ServiceCall")
+        .unwrap();
+    let lamp = Lamp::start(&scratch, Days::open(scratch.options(), NOON).unwrap());
+    let _ = lamp.ask(json!({"op":"unknown"}));
+    let before = lamp_ipc::monotonic_us();
+    let mut client = BufReader::new(UnixStream::connect(&lamp.narrow).unwrap());
+    client
+        .get_mut()
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .unwrap();
+    writeln!(
+        client.get_mut(),
+        "private\n{}",
+        json!({"op":"forget_person", "person":P1})
+    )
+    .unwrap();
+    for result in [1, 0] {
+        let mut answer = String::new();
+        client.read_line(&mut answer).unwrap();
+        assert_eq!(
+            serde_json::from_str::<Value>(&answer).unwrap()["ok"],
+            result == 0
+        );
+        let event = calls
+            .recv(Duration::from_secs(2))
+            .unwrap()
+            .expect("missing service event");
+        let value = event.parse::<Value>().unwrap();
+        let start = value["started_us"].as_u64().unwrap();
+        let elapsed = value["duration_us"].as_u64().unwrap();
+        assert!(start >= before && start + elapsed <= lamp_ipc::monotonic_us());
+        assert_eq!(
+            value,
+            json!({"started_us":start, "duration_us":elapsed, "result":result})
+        );
+    }
+    drop(client);
+    lamp.stop();
+    assert!(calls.recv(Duration::from_millis(100)).unwrap().is_none());
 }

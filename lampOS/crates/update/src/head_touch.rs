@@ -176,13 +176,117 @@ pub fn acceleration_only(drop_in: &str, unit: &str) -> bool {
     differs <= 1
 }
 
+/// The two words the HAT v2 kit's drop-in adds to lamp-controls' command
+/// (#9865): its privacy slide read from the kit's `lamp-dev-privacy`.
+const DEV_PRIVACY_FROM: [&str; 2] = ["--privacy-from", "/run/lamp-dev/privacy"];
+
+/// The kit's drop-in's `[Unit]`: lamp-controls after `lamp-dev-privacy`.
+const DEV_PRIVACY_UNIT: [&str; 2] = [
+    "After=lamp-dev-privacy.service",
+    "Wants=lamp-dev-privacy.service",
+];
+
+/// The kit's drop-in's copies before each start: its v2 controls files.
+const DEV_PRIVACY_COPIES: [&str; 2] = [
+    "ExecStartPre=+/bin/cp /etc/lampOS/controls/controls-hatv2.json /etc/lampOS/controls/controls.json",
+    "ExecStartPre=+/bin/cp /etc/lampOS/controls/controls-pins-hatv2.json /etc/lampOS/controls/controls-pins.json",
+];
+
+/// One section's settings, as [`service`] reads `[Service]`, blank lines
+/// left out.
+fn section_lines(text: &str, name: &str) -> Vec<String> {
+    let mut inside = false;
+    text.lines()
+        .map(str::trim)
+        .filter_map(|line| {
+            if line.starts_with('[') {
+                inside = line == name;
+                return None;
+            }
+            if !inside || line.is_empty() || line.starts_with(['#', ';']) {
+                return None;
+            }
+            Some(match line.split_once('=') {
+                Some((key, value)) => format!("{}={}", key.trim(), value.trim()),
+                None => line.to_owned(),
+            })
+        })
+        .collect()
+}
+
+/// Whether `drop_in` is the HAT v2 factory kit's privacy drop-in for
+/// `unit`, a lamp-controls unit (#9865). The kit's `hatv2-setup.sh` wrote
+/// it as `zz-hatv2-dev.conf` on every v2 lamp it set up on a build before
+/// lamp-controls took v2's privacy section (#9964): the slide is read
+/// backwards there, so lamp-controls reads the kit's `lamp-dev-privacy`
+/// instead. It holds exactly a `[Unit]` of `Wants=` and `After=`
+/// `lamp-dev-privacy.service`, and a `[Service]` of the kit's two copies of
+/// its v2 controls files, an `ExecStart=` reset and one `ExecStart=` that is
+/// the unit's own last command word for word with `--privacy-from
+/// /run/lamp-dev/privacy` after it. The privacy of the lamp it is on rests
+/// on it, so it is admitted and kept, never moved aside; anything else in
+/// it, or any other difference, is still a mode override.
+pub fn hatv2_dev_privacy(drop_in: &str, unit: &str) -> bool {
+    if drop_in
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with(['#', ';']))
+        .enumerate()
+        .any(|(index, line)| {
+            // Before any section, or a third kind of section.
+            (index == 0 && !line.starts_with('['))
+                || (line.starts_with('[') && line != "[Unit]" && line != "[Service]")
+        })
+    {
+        return false;
+    }
+    let mut own_unit = section_lines(drop_in, "[Unit]");
+    own_unit.sort();
+    if own_unit != DEV_PRIVACY_UNIT {
+        return false;
+    }
+    let lines = section_lines(drop_in, "[Service]");
+    let [first, second, reset, command] = lines.as_slice() else {
+        return false;
+    };
+    if [first.as_str(), second.as_str()] != DEV_PRIVACY_COPIES || reset != "ExecStart=" {
+        return false;
+    }
+    let Some(command) = command.strip_prefix("ExecStart=") else {
+        return false;
+    };
+    let unit = service(unit);
+    let Some(own) = unit
+        .lines()
+        .filter_map(|line| line.strip_prefix("ExecStart="))
+        .rfind(|command| !command.is_empty())
+    else {
+        return false;
+    };
+    let (ours, theirs): (Vec<&str>, Vec<&str>) = (
+        command.split_whitespace().collect(),
+        own.split_whitespace().collect(),
+    );
+    ours.len() == theirs.len() + DEV_PRIVACY_FROM.len()
+        && ours[..theirs.len()] == theirs[..]
+        && ours[theirs.len()..] == DEV_PRIVACY_FROM
+}
+
 // The product uses literal Environment and ExecStart settings. Do not guess
 // when a local override can change those: leave the installed lamp untouched.
-// The one exception is lamp-body's factory acceleration drop-in
-// ([`acceleration_only`], #7946), matched against the installed unit.
-fn no_mode_overrides(inputs: &mut dyn HeadInputs, root: &Path, name: &str) -> Result<(), String> {
-    // The installed lamp-body unit, read only once a drop-in of it is found,
-    // so a lamp without one reads exactly what it read before.
+// The exceptions, each only in its unit's own folder under /etc: lamp-body's
+// factory acceleration drop-in ([`acceleration_only`], #7946), matched
+// against the installed unit; and the HAT v2 kit's lamp-controls privacy
+// drop-in ([`hatv2_dev_privacy`], #9865), matched against the installed unit
+// and the build's, so that the command it keeps running is the build's own.
+fn no_mode_overrides(
+    inputs: &mut dyn HeadInputs,
+    root: &Path,
+    name: &str,
+    carried: &BTreeMap<String, String>,
+) -> Result<(), String> {
+    // The installed unit, read only once a drop-in of it is found, so a lamp
+    // without one reads exactly what it read before.
     let mut installed: Option<Option<String>> = None;
     for base in [
         "etc/systemd/system",
@@ -216,6 +320,27 @@ fn no_mode_overrides(inputs: &mut dyn HeadInputs, root: &Path, name: &str) -> Re
                         .as_ref()
                         .and_then(Option::as_deref)
                         .is_some_and(|unit| acceleration_only(&text, unit))
+                    {
+                        continue;
+                    }
+                }
+                // Only where the kit wrote it: lamp-controls' own folder
+                // under /etc. The build's unit, when this switch carries
+                // one, must still be the command the drop-in runs.
+                if name == CONTROLS
+                    && base == "etc/systemd/system"
+                    && folder == format!("{CONTROLS}.d")
+                {
+                    if installed.is_none() {
+                        installed = Some(inputs.text(&root.join("etc/systemd/system").join(name))?);
+                    }
+                    if installed
+                        .as_ref()
+                        .and_then(Option::as_deref)
+                        .is_some_and(|unit| hatv2_dev_privacy(&text, unit))
+                        && carried
+                            .get(name)
+                            .is_none_or(|build| hatv2_dev_privacy(&text, build))
                     {
                         continue;
                     }
@@ -261,7 +386,7 @@ fn reader(
     carried: &BTreeMap<String, String>,
     name: &str,
 ) -> Result<Option<String>, String> {
-    no_mode_overrides(inputs, root, name)?;
+    no_mode_overrides(inputs, root, name, carried)?;
     let text = match carried.get(name) {
         Some(text) => text.clone(),
         None => match inputs.text(&units.join(name))? {
@@ -683,6 +808,76 @@ mod tests {
         assert_ne!(null.rdev(), zero.rdev());
         assert!(is_null_device(&null));
         assert!(!is_null_device(&zero));
+    }
+
+    /// lampOS's lamp-controls unit as installed on lamp-9e5f and lamp-c08a,
+    /// 14 Dec (builds 18439, 18890 and 20540 install the same command).
+    const CONTROLS_UNIT: &str = "[Unit]\nDescription=lampOS controls\n[Service]\n\
+        Environment=LAMP_PRIVACY_CONTROLS=on\n\
+        ExecStart=/opt/lampOS/controls/current/lamp-controls serve --touch --config /etc/lampOS/controls/controls.json --pins /etc/lampOS/controls/controls-pins.json --bus-root /run/lampos-bus --enable\n";
+
+    /// The kit's `zz-hatv2-dev.conf` as its `hatv2-setup.sh` wrote it on
+    /// both lamps (sha256 314ae6d58e2c0e91…), comments included.
+    const KIT_DROP_IN: &str = "\
+# HAT v2 internal dev lamp (9 Dec 2026): lamp-controls on a v2 map until lampOS ships its own (#9865).
+# Pins: Touch 2 (line 98, active low, pull-up) as head-4; no buttons; no reset (line 100 floats on v2 and
+# gives phantom reset presses); lines 37/96/97 left free (MUTE_AMP for lamp-amp-auto, fan tacho, ENA_PWR).
+# Both files are put back before each start, in case an update rewrote them; the lamp's own are kept as
+# *.before-hatv2-dev.json. Privacy: read from /run/lamp-dev/privacy (lamp-dev-privacy.service), so privacy
+# ON is slide position 2. Remove this drop-in and lamp-dev-privacy once lampOS has its own HAT v2 map.
+[Unit]
+Wants=lamp-dev-privacy.service
+After=lamp-dev-privacy.service
+[Service]
+ExecStartPre=+/bin/cp /etc/lampOS/controls/controls-hatv2.json /etc/lampOS/controls/controls.json
+ExecStartPre=+/bin/cp /etc/lampOS/controls/controls-pins-hatv2.json /etc/lampOS/controls/controls-pins.json
+ExecStart=
+ExecStart=/opt/lampOS/controls/current/lamp-controls serve --touch --config /etc/lampOS/controls/controls.json --pins /etc/lampOS/controls/controls-pins.json --bus-root /run/lampos-bus --enable --privacy-from /run/lamp-dev/privacy
+";
+
+    #[test]
+    fn the_hatv2_kits_privacy_drop_in_is_known_as_written() {
+        assert!(hatv2_dev_privacy(KIT_DROP_IN, CONTROLS_UNIT));
+        // Its [Unit] lines in either order, and blank lines, change nothing.
+        let swapped = KIT_DROP_IN
+            .replace(
+                "Wants=lamp-dev-privacy.service\nAfter=lamp-dev-privacy.service\n",
+                "After=lamp-dev-privacy.service\n\nWants=lamp-dev-privacy.service\n",
+            )
+            .replace("[Service]\n", "\n[Service]\n");
+        assert!(hatv2_dev_privacy(&swapped, CONTROLS_UNIT));
+    }
+
+    #[test]
+    fn any_other_hatv2_privacy_drop_in_is_still_a_mode_override() {
+        let command = "--bus-root /run/lampos-bus --enable --privacy-from /run/lamp-dev/privacy";
+        for other in [
+            // Another file, or no file, for the slide.
+            KIT_DROP_IN.replace("/run/lamp-dev/privacy\n", "/run/other\n"),
+            KIT_DROP_IN.replace(" --privacy-from /run/lamp-dev/privacy", ""),
+            // Any other option changed or added in the command.
+            KIT_DROP_IN.replace(
+                command,
+                "--bus-root /run/other --enable --privacy-from /run/lamp-dev/privacy",
+            ),
+            KIT_DROP_IN.replace(command, &format!("{command} --record /tmp/x")),
+            KIT_DROP_IN.replace(" --touch", ""),
+            // More, less or other in [Service] or [Unit], or another section.
+            format!("{KIT_DROP_IN}Environment=LAMP_HEAD_TOUCH=off\n"),
+            format!("{KIT_DROP_IN}ExecStartPre=+/bin/true\n"),
+            KIT_DROP_IN.replace("controls-pins-hatv2.json", "controls-pins-other.json"),
+            KIT_DROP_IN.replace("ExecStart=\n", ""),
+            KIT_DROP_IN.replace("Wants=lamp-dev-privacy.service\n", ""),
+            KIT_DROP_IN.replace("[Unit]\n", "[Unit]\nDescription=x\n"),
+            format!("{KIT_DROP_IN}[Install]\nWantedBy=multi-user.target\n"),
+            KIT_DROP_IN.replace("[Unit]\n", ""),
+        ] {
+            assert!(!hatv2_dev_privacy(&other, CONTROLS_UNIT), "{other}");
+        }
+        // The same drop-in over a unit whose command is another.
+        let unit = CONTROLS_UNIT.replace(" --enable", " --enable --record /tmp/x");
+        assert!(!hatv2_dev_privacy(KIT_DROP_IN, &unit));
+        assert!(!hatv2_dev_privacy(KIT_DROP_IN, "[Service]\nExecStart=\n"));
     }
 }
 

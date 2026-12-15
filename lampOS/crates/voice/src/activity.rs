@@ -56,49 +56,11 @@ pub fn first_words_kept() -> bool {
     std::env::var(FIRST_WORDS_ENVIRONMENT).ok().as_deref() == Some("kept")
 }
 
-/// With first words kept, a line that starts as the lamp's sound ends begins
-/// at the onset the lamp's sound hid ([`TurnDetector::reach_back_to_onset`]),
-/// with `on`; off unless set (#1722, the first builder at 06:56).
-///
-/// Why: under the lamp's last words the duplex rule takes a person for the
-/// lamp's own sound, and the line starts only once the lamp has been quiet
-/// 300 ms, without what was said under it. On lamp-4ace on 20 October "Hey
-/// Lamp, ask Codex to write a haiku about coffee." said as a story ended
-/// came as its last 8 words, held for no name, in 3 of 4 hand-overs.
-pub const REPLY_END_REACH_ENVIRONMENT: &str = "LAMP_REPLY_END_REACH";
-
-/// Whether the voice's environment says `on`.
-pub fn reply_end_reach() -> bool {
-    std::env::var(REPLY_END_REACH_ENVIRONMENT).ok().as_deref() == Some("on")
-}
-
 /// With first words kept, how far back a yield's request may begin: 1.6 s,
 /// the duplex hold's longest retained age.
 pub const REACH_BACK_BLOCKS: usize = 160;
 /// And how much before its earliest speech-like block it begins.
 pub const REACH_LEAD_BLOCKS: usize = 20;
-
-/// Where the coordinator reads whether a line's sound begins a moment before
-/// its first word (`on`; off unless set). With first words kept, an ordinary
-/// start, the lamp silent, keeps [`SOFT_START_LEAD_BLOCKS`] more than the
-/// usual 300 ms, never past a block heard while the lamp was sounding, and
-/// never later than the usual start.
-///
-/// Why: a line starts on [`START_BLOCKS`] blocks scored [`START_PROBABILITY`]
-/// and keeps 300 ms before that. A slow onset can leave the recording
-/// beginning at the first word, or
-/// in it, and speech to text then drops the word. On lamp-4ace on 24 October
-/// "Lamp, what did I just ask you?" (the name, 1.5 s, the question) was heard
-/// as "Did I just ask you?" with the question's sound beginning 12 ms before
-/// its "what", and "Lamp, what time is it in London?" as "Time is it in
-/// London?" with it beginning about 100 ms into the "what"; with 171 ms
-/// before the "what" the same line was heard whole.
-pub const SOFT_START_ENVIRONMENT: &str = "LAMP_SOFT_START";
-
-/// Whether the voice's environment says `on`.
-pub fn soft_start() -> bool {
-    std::env::var(SOFT_START_ENVIRONMENT).ok().as_deref() == Some("on")
-}
 
 /// How much more than the usual 300 ms a soft start keeps: 300 ms, so 600
 /// ms before the start's sixth block. The detector can take that long to be
@@ -251,11 +213,10 @@ pub struct TurnDetector {
     /// The next start comes as the lamp's sound ends, and may reach back
     /// to the onset the lamp's sound hid.
     reach_onset: bool,
-    /// With first words kept, `LAMP_SOFT_START=on`: whether each prefix
+    /// With first words kept, whether each prefix
     /// block was heard with the lamp silent; a soft start never reaches back
     /// past one that was not. Empty otherwise.
     lamp_silent: VecDeque<bool>,
-    soft_start: bool,
     /// Whether the last start was an ordinary one, neither a yield's
     /// reach back nor one as the lamp's sound ends ([`Self::began_ordinarily`]).
     began_ordinarily: bool,
@@ -323,7 +284,6 @@ impl Default for TurnDetector {
             reach_back: false,
             reach_onset: false,
             lamp_silent: VecDeque::new(),
-            soft_start: false,
             began_ordinarily: true,
             next_lamp_silent: false,
             opening_speech: 0,
@@ -418,7 +378,7 @@ impl TurnDetector {
     }
 
     /// The next utterance to start comes as the lamp's sound ends
-    /// (`LAMP_REPLY_END_REACH=on`, #1722): with first words kept, it begins
+    /// (#1722). With first words kept, it begins
     /// [`REACH_LEAD_BLOCKS`] before the earliest onset of the pre-roll, a run
     /// of [`START_BLOCKS`] blocks each scored [`START_PROBABILITY`] or more by
     /// its own score: where it would have started had the lamp not been
@@ -426,12 +386,6 @@ impl TurnDetector {
     /// block pushed.
     pub fn reach_back_to_onset(&mut self) {
         self.reach_onset = self.first_words;
-    }
-
-    /// `LAMP_SOFT_START=on`: with first words kept, an ordinary start keeps
-    /// [`SOFT_START_LEAD_BLOCKS`] more ([`SOFT_START_ENVIRONMENT`]).
-    pub fn keep_soft_starts(&mut self, on: bool) {
-        self.soft_start = on;
     }
 
     /// Whether the last utterance started was an ordinary start: neither a
@@ -722,9 +676,7 @@ impl TurnDetector {
         self.prefix.push_back(frame);
         if self.first_words {
             self.scores.push_back(own);
-            if self.soft_start {
-                self.lamp_silent.push_back(lamp_silent);
-            }
+            self.lamp_silent.push_back(lamp_silent);
         }
         self.start_count = if probability >= START_PROBABILITY {
             self.start_count + 1
@@ -874,9 +826,9 @@ impl TurnDetector {
     /// sounding, and never later than the usual start: a block so heard at
     /// or after it (the onset's own, under a reply not yet over) leaves the
     /// start as it was, never with less (the reviewer's P2 on #3392: `Start`
-    /// with no audio). Without the switch, the usual start.
+    /// with no audio). Without first words kept, the usual start.
     fn soft_begin(&self, usual: usize) -> usize {
-        if !self.soft_start || self.lamp_silent.len() != self.prefix.len() {
+        if !self.first_words || self.lamp_silent.len() != self.prefix.len() {
             return usual;
         }
         let floor = self

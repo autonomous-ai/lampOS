@@ -193,6 +193,9 @@ fn run(
     // Each forget of everything kept under a person is told on the bus
     // (`memory/forgot`), for the lamp's other parts to let theirs go too.
     if let Some(root) = arguments.bus_root.as_ref() {
+        if server.report_forget_calls(root).is_err() {
+            log("forget call reporting could not start");
+        }
         match lamp_memory::forgot::ForgotOut::on(root) {
             Ok(out) => server = server.telling_forgets(out),
             Err(_) => log("forgets are not told: the bus could not be opened"),

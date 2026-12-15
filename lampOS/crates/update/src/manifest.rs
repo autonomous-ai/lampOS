@@ -42,8 +42,10 @@ pub const SCHEMA: u32 = 1;
 /// among the settings ([`UPDATE_ENV_UPDATER`], #6607). 13: the factory's
 /// acceleration drop-in admitted and moved aside ([`ACCELERATION_UPDATER`],
 /// #7946). 14: the developer kit unit and shared setting before switching
-/// parts ([`DEVELOPER_KIT_UPDATER`], #9418).
-pub const UPDATER: u64 = 14;
+/// parts ([`DEVELOPER_KIT_UPDATER`], #9418). 15: the HAT v2 kit's
+/// lamp-controls privacy drop-in admitted ([`HATV2_DEV_PRIVACY_UPDATER`],
+/// #9865).
+pub const UPDATER: u64 = 15;
 /// The developer kit: install its unit and shared owner setting before parts switch.
 pub const DEVELOPER_KIT_UPDATER: u64 = 14;
 
@@ -54,6 +56,15 @@ pub const DEVELOPER_KIT_UPDATER: u64 = 14;
 /// updates. Asked for this level, such an updater takes only the lamp-update
 /// the build carries, and that one admits the drop-in and moves it aside.
 pub const ACCELERATION_UPDATER: u64 = 13;
+/// The level every product build asks for since #9865: an updater at 14 or
+/// below refuses the HAT v2 factory kit's privacy drop-in
+/// (`lamp-controls.service.d/zz-hatv2-dev.conf`, on every v2 lamp the kit set
+/// up on a build before #9964) as a head-touch mode override before it
+/// switches anything, so such a lamp never updates. Asked for this level,
+/// such an updater takes only the lamp-update the build carries, and that
+/// one admits the drop-in and keeps it: the lamp's privacy slide is read
+/// through it (`head_touch::hatv2_dev_privacy`).
+pub const HATV2_DEV_PRIVACY_UPDATER: u64 = 15;
 /// Reserved lamp marker for the product's ordinary service templates.
 pub const PRODUCT_LAMP: &str = "product";
 /// Older updaters do not select product-marked units.
@@ -1783,11 +1794,27 @@ mod tests {
             said.iter().all(|level| *level == UPDATER),
             "{said:?} against {UPDATER}"
         );
-        let floors = levels("raises the floor to ", " (`manifest::ACCELERATION_UPDATER`");
+        let floors = levels(
+            "raises the floor to ",
+            " (`manifest::HATV2_DEV_PRIVACY_UPDATER`",
+        );
         assert!(!floors.is_empty());
         assert!(
-            floors.iter().all(|level| *level == ACCELERATION_UPDATER),
-            "{floors:?} against {ACCELERATION_UPDATER}"
+            floors
+                .iter()
+                .all(|level| *level == HATV2_DEV_PRIVACY_UPDATER),
+            "{floors:?} against {HATV2_DEV_PRIVACY_UPDATER}"
+        );
+        let acceleration = levels(
+            "acceleration drop-in (",
+            ", `manifest::ACCELERATION_UPDATER`",
+        );
+        assert!(!acceleration.is_empty());
+        assert!(
+            acceleration
+                .iter()
+                .all(|level| *level == ACCELERATION_UPDATER),
+            "{acceleration:?} against {ACCELERATION_UPDATER}"
         );
     }
 }
