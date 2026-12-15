@@ -17,7 +17,7 @@ CALLS = [  # A: 20 single-person calls, a fresh call each time (the 20 s window 
     "Hey Lamp, how many hours are in a day?", "Hey Lamp, what is nine plus one?",
 ]
 
-PAUSE_CALLS = [  # B: 10 call-then-pause: "Hey Lamp" … 2 s … the question (the line after a call is the call's)
+PAUSE_CALLS = [  # B: 10 call + question, said as one line in one voice (20631+)
     ("Hey Lamp.", "What is three plus three?"), ("Hey Lamp.", "What is the capital of Italy?"),
     ("Hey Lamp.", "How many wheels does a bicycle have?"), ("Hey Lamp.", "What color is grass?"),
     ("Hey Lamp.", "What is eight minus two?"), ("Hi Lamp.", "How many months are in a year?"),

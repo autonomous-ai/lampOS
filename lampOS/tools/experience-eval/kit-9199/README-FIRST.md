@@ -172,6 +172,18 @@ One baseline night run on a team lamp: scenes A-E on the installed build, nothin
 `--judge-answers`: the Mac's microphone is never opened, answer correctness stays unknown), played with `say` from the
 Mac beside the lamp at volume 70; with `EMPTY_ROOM=1` also `diagnostics.py`'s blocks (no microphone).
 
+`row-build-arms.sh` (#10671) compares two whole builds instead of a switch, A below B, and refuses unless the stable
+feed names B. Before each block it puts the lamp on the arm's build and pins its feed there (`feedhold.sh`): a drop to
+A with Fifth's `restore-stable-lamp.sh` and `FIFTH_REFUSE_FROM=1` (B refused, so no climb back); a climb to B by the
+lamp's own updater, after Fifth's `unrefuse.sh` under the lamp lock, waited for up to 15 min. Then one plain
+`row-9784.sh` block of every scene with `RUN_CAP_MIN=60`. At the end the lamp goes back to the build it was found on,
+unpinned. `NOT_AFTER=HH:MM` is required: no move or block starts if its cap (+10 min) would end after it or inside
+12:30-13:30. It keeps -next line 1 as its own between blocks; a block that does not end DONE, a failed move or a stop
+mid-block leaves line 1 `HELD: row-build-arms put-back STOP` with no put-back. A block whose scene B has fewer than 5 of
+10 lines answered or late is VOID. Each pair's order is drawn at random into `order.txt`; `PREP=1` draws it and makes
+only the first move, `ONLY_PAIR=N` runs one pair, `PUTBACK=1` only puts back. The blocks are scored by `ab_report.py`
+with `AB_BUILD_ARMS=1`, which accepts one build per arm when the two differ. `dry-build-arms.sh` is its DRY.
+
 `AB=1` (the night of 8 Dec on Finn, lamp-b028, installed stable 18533; the Lead 18:04) runs the interleaved A/B
 instead: blocks A, B, A, B ... (`PAIRS`, default 2) of scenes A-E, one `run.py` run each, on one lamp in one session.
 Arm A is the installed build as is; arm B adds the `AB_B` config at the top of `row-9784.sh` (pinned in the kit sha):
@@ -196,8 +208,9 @@ Both arms' B binaries are built on stable 18533's source, so the `ab-base` guard
 installed build is 18533 (Sixth's HOLD, 9 Dec): on any other build, arm B would also undo every change since 18533.
 `AB_ARM=9941` (9 Dec, Leo's OK) is #9941 alone: lamp-voice from its artifact with `LAMP_NAME_ALONE_LOOKS=on` (the product
 unit already sets `LAMP_SECOND_NAME_CARRIES=on`), no scene F; its base is stable 18765, so ab-base needs build 18765.
-Scene B is scored per call on its question play (the bare name is an unscored `call` play, bad_moments.py:34), so a
-name held with a look is not a missed call; the report counts `name_alone_looked` per arm.
+Scene B was scored per call on its question play, with the bare name an unscored `call` play. Since #10671 (the 20631+
+rule) B is one scored `question` play holding the call and the question in one voice, so its `early_call` is "unknown"
+and its `call_moved_within_1s` is None (evaluation.py); the report still counts `name_alone_looked` per arm.
 
 Staging (once): the dead-man (`systemd-run` timer running the put-back) first, lamp-update held at `--apply off`, the
 binary in `/var/lib/ee9784-ab` (a `cp -as` of its current); each arm switch moves the kit's own `zzzz-ee9784-ab.conf`
