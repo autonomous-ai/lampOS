@@ -2728,13 +2728,9 @@ fn setup_has_no_first_tries_switch() {
     }
 }
 
-/// A known face giving another name is asked, and only their yes renames
-/// it (#5485, 9 of 9 on lamp-52e6, 9 Nov): both rename switches are on in
-/// the product, and so is the name-learn fix (#7331). Only `lamp-voice`
-/// reads them, which sets each `on` once, and no product file sets any of
-/// them to anything else.
+/// A known face giving another name is asked before a rename.
 #[test]
-fn the_rename_switches_are_on_in_the_product() {
+fn the_voice_asks_before_renaming_a_known_face() {
     let product = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy/product");
     let voice = fs::read_to_string(product.join("lamp-voice.service")).unwrap();
     assert!(
@@ -2742,26 +2738,20 @@ fn the_rename_switches_are_on_in_the_product() {
             .lines()
             .any(|line| line == "Environment=LAMP_NAMES=checked")
     );
-    for (name, want) in [
-        (
-            lamp_voice::known_faces::RENAME_ASKED_ENVIRONMENT,
-            "LAMP_NAMES_RENAME_ASKED",
-        ),
-    ] {
-        assert_eq!(name, want);
-        let switch = format!("Environment={name}=on");
-        let setting = format!("{name}=");
-        assert_eq!(
-            voice.lines().filter(|line| *line == switch).count(),
-            1,
-            "{name}"
-        );
-        for entry in fs::read_dir(&product).unwrap() {
-            let path = entry.unwrap().path();
-            if let Ok(text) = fs::read_to_string(&path) {
-                for line in text.lines().filter(|line| line.contains(&setting)) {
-                    assert_eq!(line, switch, "{}", path.display());
-                }
+    let name = lamp_voice::known_faces::RENAME_ASKED_ENVIRONMENT;
+    assert_eq!(name, "LAMP_NAMES_RENAME_ASKED");
+    let switch = format!("Environment={name}=on");
+    let setting = format!("{name}=");
+    assert_eq!(
+        voice.lines().filter(|line| *line == switch).count(),
+        1,
+        "{name}"
+    );
+    for entry in fs::read_dir(&product).unwrap() {
+        let path = entry.unwrap().path();
+        if let Ok(text) = fs::read_to_string(&path) {
+            for line in text.lines().filter(|line| line.contains(&setting)) {
+                assert_eq!(line, switch, "{}", path.display());
             }
         }
     }

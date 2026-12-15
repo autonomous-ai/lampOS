@@ -3640,47 +3640,41 @@ async fn a_held_keeps_yes_on_their_one_face_line_keeps_it_with_the_switch() {
 enum OneFaceTaken {
     PlainYes,
     ModelsCall,
+    Unconfirmed,
     OnlyNo,
     SaidNo,
     AskedAgain,
 }
 
-/// Thirteen's P2 on #6673, under the first builder's leg (e) ruling (no yes
-/// word list): a yes, and any answer that is not a no, to "Shall I forget
-/// what you kept about …?", in English or Vietnamese, leaves the held
-/// one-face forget to the model's call on that line (`Taken::Agrees`,
-/// carrying exactly the held call). #8165: a no keeps it whatever the
-/// model calls (`Taken::OnForget` with the said-no note), a negated forget
-/// word ("No, don't forget it.") among them, and a line that says forget and
-/// takes it back is asked once more. Run through
-/// `take_held_forget` in the private room, on a line theirs by one face.
+/// A refusal keeps the memory. Only an affirmative answer can
+/// authorize the held action, even when the model also calls forget.
 #[tokio::test]
 async fn the_natural_answers_to_the_one_face_question_run_it_and_a_no_keeps_it() {
     let script = Arc::new(Script::default());
     let (engine, _, _) = scripted(script);
     let asker = (7, crate::remember::person_id("A"));
     crate::person::set_private_room_for_test(Some(true));
-    use OneFaceTaken::{AskedAgain, ModelsCall, OnlyNo, PlainYes, SaidNo};
+    use OneFaceTaken::{AskedAgain, ModelsCall, OnlyNo, PlainYes, SaidNo, Unconfirmed};
     for (said, want) in [
         ("Yes.", PlainYes),
         ("Yes please.", PlainYes),
         ("Yeah, go ahead.", PlainYes),
         ("Okay lamp, please do.", PlainYes),
-        ("Loan. Yes.", ModelsCall),
+        ("Loan. Yes.", Unconfirmed),
         ("C\u{f3}.", ModelsCall),
-        ("Yes, forget it.", ModelsCall),
-        ("Yes, please forget that.", ModelsCall),
-        ("Sure, forget it.", ModelsCall),
-        ("Sure, go ahead and forget it.", ModelsCall),
-        ("\u{1eea}, qu\u{ea}n \u{111}i.", ModelsCall),
-        ("V\u{e2}ng, qu\u{ea}n \u{111}i \u{1ea1}.", ModelsCall),
-        ("C\u{f3}, qu\u{ea}n \u{111}i.", ModelsCall),
-        ("Forget it.", ModelsCall),
-        ("Qu\u{ea}n \u{111}i.", ModelsCall),
+        ("Yes, forget it.", Unconfirmed),
+        ("Yes, please forget that.", Unconfirmed),
+        ("Sure, forget it.", Unconfirmed),
+        ("Sure, go ahead and forget it.", Unconfirmed),
+        ("\u{1eea}, qu\u{ea}n \u{111}i.", Unconfirmed),
+        ("V\u{e2}ng, qu\u{ea}n \u{111}i \u{1ea1}.", Unconfirmed),
+        ("C\u{f3}, qu\u{ea}n \u{111}i.", Unconfirmed),
+        ("Forget it.", Unconfirmed),
+        ("Qu\u{ea}n \u{111}i.", Unconfirmed),
         ("No problem, go ahead.", ModelsCall),
-        ("No, just forget it.", ModelsCall),
-        ("No no, delete it.", ModelsCall),
-        ("No, I don't need it.", ModelsCall),
+        ("No, just forget it.", Unconfirmed),
+        ("No no, delete it.", Unconfirmed),
+        ("No, I don't need it.", Unconfirmed),
         ("No.", OnlyNo),
         ("No, keep it.", OnlyNo),
         ("No, no, keep it.", OnlyNo),
@@ -3697,11 +3691,11 @@ async fn the_natural_answers_to_the_one_face_question_run_it_and_a_no_keeps_it()
             "No, don't keep it, forget it. No wait, don't delete it.",
             AskedAgain,
         ),
-        // Not a no in words: the model's to judge, as today.
-        ("Keep it.", ModelsCall),
-        ("Wait.", ModelsCall),
-        ("Forget it?", ModelsCall),
-        ("Yes, what's the weather?", ModelsCall),
+        // An unclear reply grants nothing.
+        ("Keep it.", Unconfirmed),
+        ("Wait.", Unconfirmed),
+        ("Forget it?", Unconfirmed),
+        ("Yes, what's the weather?", Unconfirmed),
     ] {
         let now = Instant::now();
         if let Ok(mut hold) = engine.shared.held_forget.lock() {
@@ -3752,13 +3746,7 @@ async fn the_natural_answers_to_the_one_face_question_run_it_and_a_no_keeps_it()
                     SaidNo
                 }
             }
-            Taken::Nothing if want == ModelsCall => {
-                assert!(
-                    !crate::consent::face::plain_agreement(said)
-                        && !crate::consent::task_yes(said)
-                );
-                continue;
-            }
+            Taken::Nothing => Unconfirmed,
             _ => panic!("{said:?}: dropped for another reason"),
         };
         assert_eq!(got, want, "{said:?}");

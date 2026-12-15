@@ -1610,14 +1610,8 @@ fn confirmed(
         if turn.owner != Some(owner.as_str()) {
             return None;
         }
-        crate::consent::Pending::new(
-            crate::consent::Kind::Service,
-            asked,
-            at,
-            PENDING_FOR,
-            call,
-        )
-        .take(request, now)
+        crate::consent::Pending::new(crate::consent::Kind::Service, asked, at, PENDING_FOR, call)
+            .take(request, now)
     });
     grant.ok_or_else(
         || json!({"error": "Not sent. The person who asked must confirm the read-back."}),
