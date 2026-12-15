@@ -64,7 +64,8 @@ CHECKS = dict([
     ("slow_answer", "A slow answer gives exactly one wait cue at 1.5 s and none after the answer begins."),
     ("failed_tool", "A tool that fails says so once and no second confirmation follows."),
     ("memory_round_trip", "A save asked aloud is kept, recalled later and forgotten only after a clear yes."),
-    ("written_during_speech", "A skill line arriving during speech is dropped, never started or played late."),
+    ("reminder_after_pause", "13a. A reminder due during speech waits for one second of quiet and is said once."),
+    ("skill_quiet", "13b. An optional skill line waits through speech, 15 s of quiet and the 60 s hold after a conversation."),
     ("cut_history", "An interrupted answer stops within the turn and the next answer knows where it was cut."),
     ("head_touch", "A stroke gives a pat reply without sleep and a stationary 3 s hold gives sleep."),
 ])
@@ -118,10 +119,14 @@ def run(root, bins, tests):
                         raise RuntimeError("Memory exited during the check")
                     output = 'PROOF ' + json.dumps(dict(step=case, input="save, recall, no, yes",
                         outcome="one item forgotten", reason="recalled blue, retained after no, gone after yes"))
-                elif case == "written_during_speech":
-                    check(voice, "coordinator::tests::say::written_during_speech", root, env)
-                    output = 'PROOF ' + json.dumps(dict(step=case, input="skill during speech",
-                        outcome="dropped", reason="no start during speech or after quiet returned"))
+                elif case == "reminder_after_pause":
+                    check(voice, "coordinator::tests::reminders::reminder_after_pause", root, env)
+                    output = 'PROOF ' + json.dumps(dict(step=case, input="13a reminder during speech",
+                        outcome="said once", reason="one second of quiet, audio retired, one completion"))
+                elif case == "skill_quiet":
+                    check(voice, "coordinator::tests::say::skill_quiet", root, env)
+                    output = 'PROOF ' + json.dumps(dict(step=case, input="13b optional skill during speech",
+                        outcome="held", reason="no start before 15 s quiet or 60 s after conversation"))
                 elif case == "head_touch":
                     check(voice, "hand_controls::tests::touch_input", root, env)
                     output = check(tests["lamp_skills"], "head_pat_reply", root, env)
@@ -144,7 +149,7 @@ def main():
     tests = artifacts("test", "lamp-voice", "lamp-skills")
     with tempfile.TemporaryDirectory(prefix="lp-", dir="/tmp") as directory:
         run(Path(directory).resolve(), bins, tests)
-    print("PASS 15/15")
+    print("PASS 15/15 (13a and 13b passed)")
 
 
 if __name__ == "__main__":

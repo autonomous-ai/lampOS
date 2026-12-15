@@ -8,7 +8,7 @@ python3 lampOS/tools/virtual-lamp/rebuild-proof.py
 
 Dùng máy Unix có Python 3 và bộ công cụ Rust của dự án. Cargo biên dịch mã
 hiện tại theo tệp khóa. Dùng bản mã sạch để tái hiện đúng mã phiên bản in ra.
-Kết quả đạt gồm mười lăm dòng JSON theo thứ tự và `PASS 15/15`. Mã thoát khác 0 nghĩa
+Kết quả đạt gồm mười sáu dòng JSON (13a và 13b tính chung) theo thứ tự và `PASS 15/15`. Mã thoát khác 0 nghĩa
 là chưa đạt. Giữ lại lỗi đầu tiên và mã phiên bản.
 
 Đèn ảo không cần giao diện. Actions và Schedule chạy với socket, kho dữ liệu
@@ -36,7 +36,9 @@ Nếu bước này lỗi, tám kết quả trước vẫn hiển thị.
 10. Khi trả lời chậm, đèn phát đúng một âm báo chờ tại 1,5 giây và không báo sau khi bắt đầu trả lời.
 11. Khi công cụ lỗi, đèn báo lỗi một lần và không xác nhận thêm.
 12. Đèn lưu theo yêu cầu bằng lời, nhớ lại ở lượt sau và chỉ xóa mục đó khi người nói đồng ý rõ ràng.
-13. Đèn bỏ câu của kỹ năng đến khi người dùng đang nói và không phát lại sau đó.
+13. Cả hai phần phải đạt theo [quyết định đã sửa](https://github.com/autonomous-ai/lampOS/issues/10529#issuecomment-7747961917).
+    - 13a. Lời nhắc đến hạn khi người dùng đang nói phải chờ một giây yên lặng, phát một lần và hoàn tất một lần.
+    - 13b. Câu tùy chọn của kỹ năng phải chờ người dùng nói xong và yên lặng 15 giây, hoặc 60 giây sau cuộc trò chuyện. Câu dùng trong phép thử vẫn còn hiệu lực suốt khoảng chờ.
 14. Khi bị ngắt lời, đèn dừng ngay trong lượt đó và câu trả lời tiếp theo biết đã dừng ở đâu.
 15. Vuốt đầu khiến đèn đáp một lần mà không ngủ, còn giữ yên 3 giây khiến đèn ngủ.
 
