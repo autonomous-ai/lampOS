@@ -14,13 +14,14 @@
 //!   #10152), in full.
 //! - **pai-cloud**, `pai-cloud.service` run as `pai`: the app's face
 //!   from a photo (`faces.add_photo`), its remove (`face.remove`) and its
-//!   list with the faces that wait for a yes (`face.list`), and whether
-//!   guard mode's named text may name those it names
+//!   list with the faces that wait for a yes (`face.list`), and whether a
+//!   named text from an older sender may name those it names
 //!   (`{"tellable_check":[ids]}`: a yes or no, no name; #2562, #10152).
 //! - **pai-skills**, `pai-skills.service` run as `lampos`: who is known at
 //!   the lamp now, for a watch and a hello (`{"known":true}`, given the name,
 //!   its id and its age alone, never the face, a hold or the one held
-//!   unsure), and guard mode's check of a yes to being named (#10152).
+//!   unsure; #10152). Guard mode names nobody, so it asks no yes to being
+//!   named.
 //! - **The developer kit's bridge**, `pai-bridge.service` run as `pai`,
 //!   and only while the app's Connect SDK is on ([`pai_msgs::kit::on`],
 //!   read at each of its requests, as the skills' manage helper reads it):
@@ -204,9 +205,9 @@ pub fn may(asker: Asker, ask: &Ask) -> bool {
         // The one known at the lamp (#10152): the voice's, in full; the
         // skills', the name and id alone ([`known_in_full`]).
         Ask::Known => &[Voice, Skills],
-        // A yes to being named, checked as guard mode's named text goes:
-        // the cloud's and the skills' (#2562, #10152).
-        Ask::TellableCheck(_) => &[Cloud, Skills],
+        // A yes to being named, checked as a named text (from an older
+        // sender) goes to the broker: the cloud's alone (#2562, #10152).
+        Ask::TellableCheck(_) => &[Cloud],
     };
     asker == Asker::ByHand || askers.contains(&asker)
 }
@@ -386,7 +387,7 @@ mod tests {
             (r#"{"known":true}"#, &[Voice, Skills]),
             (
                 r#"{"tellable_check":["p-be9688998f085098"]}"#,
-                &[Cloud, Skills],
+                &[Cloud],
             ),
         ]
     }

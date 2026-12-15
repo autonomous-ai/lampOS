@@ -358,8 +358,8 @@ is the same light. Two differences from V1 the page should know:
   until `lamp-update` says one on the bus) through `LoadCredential=`, so no file is widened. It starts only once all
   three are there and setup is done. Its
   `PAI_EYES_WHO_SOCKET=/run/pai-eyes/who.sock` (an absolute path only)
-  is also where guard mode's named text is checked as it goes (#2562,
-  #10152): the eyes take `{"tellable_check":[ids]}` there from
+  is also where a named text from an older sender is checked as it goes
+  (#2562, #10152): the eyes take `{"tellable_check":[ids]}` there from
   `pai-cloud.service` and answer a yes or a no; with no socket, or no yes,
   the text goes unnamed. There is no known file and no
   `PAI_CLOUD_KNOWN_FILE` any more.
