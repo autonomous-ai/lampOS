@@ -12567,16 +12567,13 @@ fn about_me_note(
         // the note inside the facts, so no thread line was told, and with it
         // the self-introduction ("I'm Cormac, I'm an engineer on a ferry"),
         // which the night filed as a thread (kit-corpus17f
-        // out-rowbatch-2132451536 request 51). A kept thing and a thread keep
-        // theirs: a thread is still going on. So does a preference or
-        // profile line with a time word ([`is_when_word`]: "wants to try the
-        // ramen place next week"), whose time reads right only from when it
-        // was said; a fact is already only one said with no end day, and on
-        // the cor17y8 replay its when-said cost the gain (memory-builder
-        // `bench-offline/miss1215/aboutme-when-sim.txt`).
+        // out-rowbatch-2132451536 request 51). Every preference or profile
+        // line is told so, whatever its words: no word of it is checked. A
+        // kept thing and a thread keep theirs: a thread is still going on
+        // (the replay: memory-builder `bench-offline/miss1215/aboutme-when-sim.txt`,
+        // variant now-nowhen).
         let lasting = entry["kind"] == "fact"
-            || matches!(entry["category"].as_str(), Some("preference" | "profile"))
-                && !content_words(&text).iter().any(|word| is_when_word(word));
+            || matches!(entry["category"].as_str(), Some("preference" | "profile"));
         let when = said_last(entry)
             .filter(|_| !lasting)
             .map_or_else(String::new, |at| {
@@ -36803,34 +36800,28 @@ mod tests {
         );
     }
 
-    /// A preference or profile line with a time word keeps when it was
-    /// said: "next week" reads right only from that day. A fact (only one
-    /// said, with no end day) is told without it, as before.
+    /// A preference or profile line is told without when it was said even
+    /// when it holds a time word ("next week", "Saturdays"): no word of the
+    /// line is checked. A kept thing with the same words keeps its when-said.
     #[test]
-    fn an_about_me_line_with_a_time_word_keeps_when_it_was_said() {
+    fn an_about_me_profile_line_with_a_time_word_is_still_told_without_when_it_was_said() {
         const NOW: u64 = 1_792_000_000_000;
         let answer = json!({"ok":true,"summary":null,"entries":[
             {"id":1,"at_unix_ms":NOW,"kind":"observation","category":"preference",
                 "text":"Wants to try the ramen place next week."},
             {"id":2,"at_unix_ms":NOW,"kind":"observation","category":"profile",
                 "text":"Swims on Saturdays."},
-            {"id":3,"at_unix_ms":NOW,"kind":"fact","text":"Has swum every Sunday for years."},
-            {"id":4,"at_unix_ms":NOW,"kind":"observation","category":"preference",
-                "text":"Likes ramen."},
+            {"id":3,"at_unix_ms":NOW,"kind":"kept","text":"Flies to Oslo next week."},
         ]});
         let note = about_me_note(&answer, NOW, None).0.unwrap();
         for line in [
             "Wants to try the ramen place next week.",
             "Swims on Saturdays.",
         ] {
-            assert!(
-                note.contains(&format!("\n- {line} (said today, ")),
-                "{note}"
-            );
+            assert!(note.contains(&format!("\n- {line}\n")), "{note}");
         }
-        assert!(note.contains("\n- Likes ramen.\n"), "{note}");
         assert!(
-            note.contains("\n- Has swum every Sunday for years.\n"),
+            note.contains("\n- Flies to Oslo next week. (said today, "),
             "{note}"
         );
     }

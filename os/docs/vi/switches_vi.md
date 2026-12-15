@@ -1425,9 +1425,8 @@ tối đa 6 điều họ đã giữ, sở thích và dòng hồ sơ (24 với
 `LAMP_MEMORY_ABOUT_ME_MORE`, bật trong sản phẩm, khi số byte còn đủ), mới nhất trước, rồi tối đa 24 dòng fact và 12
 dòng thread với `LAMP_MEMORY_ABOUT_ME_THREADS` của lamp-memory, bật trong sản phẩm
 (mỗi loại mới nhất trước, các dòng thread bị cắt trước, rồi tới fact); một dòng
-fact, sở thích hay hồ sơ được kể không kèm lúc nói (nó lâu dài; điều đã giữ,
-dòng thread và dòng sở thích hay hồ sơ có từ chỉ thời gian,
-`remember::is_when_word`, như "wants to try the ramen place next week", vẫn kèm), vì ở câu "what do you know about me?" của cor17y8, phần
+fact, sở thích hay hồ sơ được kể không kèm lúc nói (nó lâu dài, dù dòng nói gì: không từ nào của dòng được xét; điều đã giữ
+và dòng thread vẫn kèm), vì ở câu "what do you know about me?" của cor17y8, phần
 lúc nói của 24 dòng hồ sơ (khoảng 40 byte mỗi dòng) làm ghi chú bị cắt ngay
 giữa các fact, không dòng thread nào được kể, kể cả lời tự giới thiệu
 (kit-corpus17f out-rowbatch-2132451536 request 51); trong 4.096
@@ -1480,9 +1479,8 @@ gia đình, sở thích) nằm cuối: trên ba bản dump kho corpus 1208k mộ
 tới 21 dòng như vậy, các dòng kể đầu tiên nằm ở hạng 4/5, 8, 9/10, 15/16 và 17
 (memory-builder `score-v2/ABOUTME-FIX.md:46-47`); 12 dòng không bao giờ tới được
 15/16. Chỗ 3.594 byte của ghi chú (3.735 trước khi lời dẫn hỏi tên từng điều cụ
-thể) từng chứa khoảng 17 dòng 160 ký tự kèm lúc nói (nay chỉ điều đã giữ, dòng
-thread và dòng sở thích hay hồ sơ có từ chỉ thời gian còn kèm lúc nói, nên vừa
-nhiều dòng hơn), và
+thể) từng chứa khoảng 17 dòng 160 ký tự kèm lúc nói (nay chỉ điều đã giữ và dòng
+thread còn kèm lúc nói, nên vừa nhiều dòng hơn), và
 khoảng 9 dòng bên cạnh một bản tóm tắt 1.748 byte (cỡ bản tóm tắt trên bản dump
 1114, memory-builder `score-v2/FIX-9395.md:53`), nên 24 dòng chỉ tới phần đuôi
 khi các dòng của người đó ngắn. Tắt thì 6 dòng, từng byte như trước.
