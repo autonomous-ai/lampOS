@@ -17656,7 +17656,17 @@ async fn only_the_lamps_name_is_told_so_and_asked_as_the_name_with_no_words() {
         wordless[0].last(),
         Some(&Message::user(super::CALLED_WORDS))
     );
-    let not_called = asked_with("Lamp", |engine| engine, start(1), false, false).await;
+    // A recognized bare name also stands alone without a detector event.
+    let named = asked_with("Lamp", |engine| engine, start(1), false, false).await;
+    assert!(named[0].contains(&called));
+    let not_called = asked_with(
+        "Lamp, what time is it?",
+        |engine| engine,
+        start(1),
+        false,
+        false,
+    )
+    .await;
     assert!(!not_called[0].contains(&called), "{:?}", not_called[0]);
     assert!(
         asked_with("", |engine| engine, start(1), false, false)

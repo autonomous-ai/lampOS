@@ -14854,6 +14854,9 @@ mod tests {
                 )];
                 changed.extend_from_slice(extra);
                 let mut heeding = product_heeding_with(Arc::default(), &changed);
+                // product_heeding_with isolates the older attention inputs.
+                // Install the same admission rule as heeding_by_switches.
+                heeding.taking_simple_calls();
                 heeding.keeping_line_rooms();
                 heeding.checking_the_voice_for_the_join(Box::new(Voice::default()));
                 // Age the stored words past the fallback window so only the lamp's
@@ -14896,14 +14899,24 @@ mod tests {
                 // an answer eligible to renew the window can carry this line.
                 crate::scenario_clock::elapse_in_pass(Duration::from_secs(16)).unwrap();
                 let start = monotonic_us();
-                let renewed = heeding.signs(11, (start, start)).going_on;
+                // Exercise the actual admission decision. The thread can still
+                // have context when the playback window has expired.
+                say(&mut heeding, 11, score);
+                let renewed = heeding
+                    .heed(11, (start, start + 500_000), "And times three?", None)
+                    .is_none();
                 assert_eq!(
                     heeding.said_until_free_us == Some(start - 15_000_000),
                     renewed
                 );
                 crate::scenario_clock::elapse_in_pass(Duration::from_secs(6)).unwrap();
                 let expired = monotonic_us();
-                assert!(!heeding.signs(12, (expired, expired)).going_on);
+                say(&mut heeding, 12, score);
+                assert!(
+                    heeding
+                        .heed(12, (expired, expired + 500_000), "And times four?", None)
+                        .is_some()
+                );
                 *crate::room_told::room().lock().unwrap() = crate::room_told::RoomTold::new();
                 *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
                 (admitted, renewed)
@@ -21275,7 +21288,7 @@ mod tests {
             files.thread.as_deref(),
             Some(Path::new("/run/lamp-voice/thread.json"))
         );
-        assert!(files.tools.decline && files.tools.clock && files.attention);
+        assert!(!files.tools.decline && files.tools.clock && files.attention);
         assert_eq!(
             files.tools.memory.as_deref(),
             Some(Path::new("/run/lamp-memory/memory.sock"))

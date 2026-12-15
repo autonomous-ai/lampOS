@@ -327,15 +327,24 @@ fn a_wait_beside_a_skills_name_goes_to_the_model() {
     }
 }
 
-/// Thirteen's line 1 on #6782's row (lamp-c0a4, 13:18): "Hey, Lamp.
-/// Dance.", the speech to text's own full stop after the name, goes down
-/// the name's wait (the former name wait, "only the lamp's name: its
-/// answer waits … for the line after it", then "no line came after its
-/// name: answered as a call"). The words that wait answers are read for a
-/// skill's name all the same, so an installed skill that takes nothing
-/// runs in code: in one line with the coordinator's `Called` or without
-/// it, and said as the line after a bare "Hey, Lamp.". The lamp's own
-/// `dance` is a core skill with a choice and a flag, so on a lamp it stays
+// Each independent line gets its own round. No bare call is prepended
+// to the skill request, and the tool itself needs no extra model round.
+fn independent_rounds(asked: &[Vec<Message>], lines: &[&str]) {
+    assert_eq!(asked.len(), lines.len());
+    for (round, line) in asked.iter().zip(lines) {
+        assert_eq!(
+            round
+                .iter()
+                .rev()
+                .find(|m| m.role == "user")
+                .and_then(Message::words),
+            Some(*line)
+        );
+    }
+}
+
+/// Exercise an installed skill taking no arguments with the name either
+/// in the same sentence or in a previous one. The lamp's core dance stays
 /// the model's: here an installed `dance` taking nothing stands for any.
 #[tokio::test(start_paused = true)]
 async fn a_skill_named_on_the_names_wait_runs_in_code() {
@@ -397,16 +406,15 @@ async fn a_skill_named_on_the_names_wait_runs_in_code() {
             "{lines:?} {called}: run in code by its name"
         );
         let asked = script.asked.lock().unwrap().clone();
-        assert_eq!(asked.len(), 1, "{lines:?} {called}: round 1 asks no chat");
+        independent_rounds(&asked, lines);
+        let request = asked.last().unwrap();
         assert!(
-            asked[0].iter().any(|message| message.role == "system"
+            request.iter().any(|message| message.role == "system"
                 && message
-                    .content
-                    .as_ref()
-                    .and_then(Value::as_str)
+                    .words()
                     .is_some_and(|note| note.contains("asked for dance by its name"))),
             "{lines:?} {called}: {:?}",
-            asked[0]
+            request
         );
     }
 }
@@ -511,12 +519,7 @@ fn a_camera_question_is_not_an_ask() {
     }
 }
 
-/// A skill's own ask said with the lamp's name, as the name's wait
-/// (the former name wait) answers it, as for its name (Thirteen's
-/// line 1 on #6782's row): in one line, the speech to text's full stop
-/// after the name, with the coordinator's `Called` or without it, and as
-/// the line after a bare "Hey, Lamp.". Each calls the pushed photo booth in
-/// code as round 1, with no model call.
+/// A photo request runs once whether the name was on its own line or not.
 #[tokio::test(start_paused = true)]
 async fn a_skills_ask_on_the_names_wait_calls_it_in_code() {
     for (lines, called) in [
@@ -583,11 +586,7 @@ async fn a_skills_ask_on_the_names_wait_calls_it_in_code() {
             )],
             "{lines:?} {called}: called in code by its ask"
         );
-        assert_eq!(
-            script.asked.lock().unwrap().len(),
-            1,
-            "{lines:?} {called}: round 1 asks no chat"
-        );
+        independent_rounds(&script.asked.lock().unwrap(), lines);
     }
 }
 

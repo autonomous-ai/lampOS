@@ -11273,7 +11273,10 @@ async fn spoken(
     // Its words too: only a plain yes the code reads confirms a made
     // skill's remove (`skill_write_yes::plain_answer`, #7683), and only a
     // plain replace a clash's replace (`made_clash::line_heard`).
-    let name_only = called
+    // A name-only event vetoes a write even if the recognizer supplied
+    // words that the current language does not recognize as a greeting.
+    let name_only = marks.called.load(Ordering::Acquire)
+        || called
         || text.trim().is_empty()
         || name_alone(&text)
         || crate::attention::only_the_name(&text);
