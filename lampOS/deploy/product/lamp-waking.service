@@ -3,6 +3,9 @@
 # voice has asked within 5 minutes. On in the product (#2848), after cold power-ons 3 of 3 on lamp-06c1 (#2847).
 [Unit]
 Description=lampOS: the waking face, the ring's light until the voice takes it
+# A lamp updated before its first robot file still has every part.
+ConditionPathExists=|!/etc/lampOS/robot.toml
+ConditionPathExists=|/etc/lampOS/parts/light
 # Early in boot, before most of the system, so the ring is lit soon after power.
 DefaultDependencies=no
 After=local-fs.target systemd-udevd.service

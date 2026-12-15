@@ -71,6 +71,13 @@ pub fn take_heard_as(flags: &[String]) -> (bool, &[String]) {
 
 /// The note the model is given, with the name heard as another word or not.
 pub fn note(heard_as: bool) -> &'static str {
+    if let Some(robot) = crate::call_name::robot() {
+        return if heard_as {
+            &robot.heard_as
+        } else {
+            &robot.heard
+        };
+    }
     if heard_as { NOTE_HEARD_AS } else { NOTE }
 }
 

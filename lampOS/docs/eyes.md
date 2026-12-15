@@ -83,60 +83,96 @@ sees".
 ## When the camera is open
 
 Only while the voice service says so. `lamp-voice serve`, when
-`LAMP_EYES_PERMIT_SOCKET` is set, sends `{"camera":true}` to that socket twice
-a second while the microphone is permitted, and `{"camera":false}` once, at
-once, when it is not (`crates/voice/src/body_link.rs`, `EyesLink`). The eyes
-open the camera on the first yes and close it on a no or when no yes has come
-for 1.5 s. A mute (the switch, the button or a head put to sleep) tells the
-eyes no at once, as the voice's conversation ends and before anything is
-written about it, and so does any other end of that conversation (a fault, a
-stop): the camera closes on the mute, not 1.0 to 1.5 s after it (#1802). The
-no is one datagram the voice never waits on, sent once; with no eyes
-listening it is nothing. The journal marks it with `lamp-voice: the eyes are
+`LAMP_EYES_PERMIT_SOCKET` is set (the product sets `voice/camera_permit`),
+says yes on the bus's `voice/camera_permit` (`lamp_msgs::CameraPermit`,
+`{"allowed":true}`) twice a second while the microphone is permitted, and no
+(`{"allowed":false}`) once, at once, when it is not
+(`crates/voice/src/body_link.rs`, `EyesLink`). The eyes open the camera on
+the first yes and close it on a no or when no yes has come for 1.5 s. A mute
+(the switch, the button or a head put to sleep) tells the eyes no at once, as
+the voice's conversation ends and before anything is written about it, and so
+does any other end of that conversation (a fault, a stop): the camera closes
+on the mute, not 1.0 to 1.5 s after it (#1802). The no is a datagram to the
+eyes' subscriber that the voice never waits on, said at once and again twice,
+10 ms apart, from a thread of the voice's own, so one lost on a full queue
+still closes the camera at once; anything the voice says meanwhile (a yes, a
+receipt's ask) stops the repeats, so no no ever follows a newer yes. With no
+eyes listening it is nothing. The journal marks it with `lamp-voice: the eyes are
 told no at once: software mute` (or `head sleep`, `physical mute (privacy
 event)`, `physical mute (privacy gate)`), and the eyes' own `lamp-eyes:
 camera closed: not permitted` marks the camera shut. A voice service killed
-outright says nothing, and the eyes close on the 1.5 s. The rule is the same as for its ears: the camera may look
-exactly while the microphone may listen.
+outright says nothing, and the eyes close on the 1.5 s. The rule is the same
+as for its ears: the camera may look exactly while the microphone may
+listen.
 
-**Only the voice service is heard there.** The socket is the eyes' own
-(`lampos`, in `/run/lampos-eyes`), so root and every part that runs as
-`lampos` (lamp-skills, lamp-cloud, lamp-tasks' agents and the rest) could
-write to it, and before this check any of them could turn the camera on.
-Now the kernel names each datagram's sender. The socket passes credentials
-from before it is bound (`SO_PASSCRED`,
-`lamp_ipc::caller::bind_passing_credentials`), and each datagram comes with
-its sender's pid and uid (`SCM_CREDENTIALS`, `recv_with_caller`). Only root
-can attach credentials other than its own. The sender's unit is read from
-its pid's cgroup when the datagram is read (`lamp_ipc::caller::unit_of`).
-Only `lamp-voice.service` run as root is heard (`permit::sender_may`, the
-same check the who socket makes for a required-face ask). A datagram from
-anyone else, or from a sender the kernel did not name, is dropped before it
-is parsed: it never opens, keeps or extends the camera, and asks for no close
-receipt and no full look. Each one is counted. The first from each sender (by
-unit and uid, up to 16 senders) is said once, with numbers and a unit name
-only, never what it sent:
+Until #10152 the grant came as datagrams on the eyes' own socket,
+`/run/lampos-eyes/permit.sock` (`{"camera":true}`, `{"camera":false}`,
+`{"close_receipt":N}`), under the same check; the owner's strict rule puts
+all vision data on bus topics (#10152 c7726864919), so the socket is gone. A
+unit from before it still passes `--permit-socket` to the eyes, which is
+taken once and ignored, and still sets `LAMP_EYES_PERMIT_SOCKET` to the
+socket's path, which the voice takes as before for "given eyes" and says once
+it no longer uses. The eyes subscribe as they start; after a start the camera
+opens with the voice's next yes, within 0.5 s. Two dev lamps keep the socket
+for now: lamp-4ace's and lamp-52e6's own units (`deploy/lamp-4ace`,
+`deploy/lamp-52e6`, owned by first and fifth) pin October voice and eyes
+builds that pair over it, and are left as they are until both parts are
+re-pinned together; one re-pinned alone would leave the camera shut there
+(`only_a_dev_lamp_pinning_both_parts_still_names_the_permit_socket`, and the
+socket's row in `tools/private-path-check/paths.tsv` stays `keep` until
+then).
+
+**Only the voice service is heard there.** Any part in the bus's group
+(`lampos`: lamp-skills, lamp-cloud, lamp-tasks' agents and the rest) and
+root can publish on any topic, so the eyes take the grant from its one
+writer only: they subscribe with `lamp_msgs::CameraPermit::WRITERS`,
+`lamp-voice.service` run as root (`lamp_bus::Bus::subscribe_from`,
+[bus.md](bus.md), "Writers checked"). The kernel names each datagram's
+sender. The subscriber's socket passes credentials from before it is bound
+(`SO_PASSCRED`, `lamp_bus::caller::bind_passing_credentials`), and each
+datagram comes with its sender's pid and uid (`SCM_CREDENTIALS`,
+`recv_with_caller`). Only root can attach credentials other than its own.
+The sender's unit is read from its pid's cgroup when the datagram is read
+(`lamp_bus::caller::unit_of`). A datagram from anyone else, or from a sender
+the kernel did not name, is passed over before it is parsed: it never
+opens, keeps or extends the camera, and asks for no close receipt. Each one
+is counted (`Permit::refused`). The first from each sender (by unit and uid,
+up to 16 senders) is said once, by the bus in the eyes' journal, with
+numbers and a unit name only, never what it sent:
 
 ```
-lamp-eyes: a permit datagram from lamp-skills.service as uid 990 refused: only lamp-voice.service as root may grant the camera (1 refused so far)
+lamp-bus: voice/camera_permit: a message from lamp-skills.service as uid 990 refused: only lamp-voice.service as root may write it (1 refused so far)
 ```
 
-There is no switch: every lamp has the check. The voice's own datagrams work
-as before: the yes every 0.5 s, the no, the close receipt's ask and the full
-look's ask. The check reads one small file in `/proc` per datagram, about two
-a second. Credentials are attached when the datagram is sent, but the unit is
-read when it is received. A voice that says no and is gone before the eyes
-read it names no unit, so that no is dropped and the camera closes on the
-1.5 s. Only a stop that ends the process that fast can do this; a mute leaves
-the voice running. The eyes' unit must not hide other users' processes
+The topic's kept file (`latest`), which any group member can write, is never
+read by the eyes: a grant comes only as a datagram. There is no switch:
+every lamp has the check, as it had on the socket (#10556). The check reads
+one small file in `/proc` per datagram, about two a second. Credentials are
+attached when the datagram is sent, but the unit is read when it is
+received. A voice that says no and is gone before the eyes read it names no
+unit, so that no is dropped and the camera closes on the 1.5 s. Only a stop
+that ends the process that fast can do this; a mute leaves the voice
+running. The eyes' unit must not hide other users' processes
 (`ProtectProc=invisible`), or no sender would be named and the camera would
 never open. Off Linux no sender is named, so nothing is heard. The simulator
-and the virtual lamp don't run lamp-eyes, and their stand-in eyes
-(`crates/sim/src/eyes.rs`, on the lamp folder's own `eyes.sock`) are
-unchanged. Tests supply their own check (`Permit::listen_allowing`).
+and the virtual lamp don't run lamp-eyes; their stand-in eyes
+(`crates/sim/src/eyes.rs`) subscribe to `voice/camera_permit` with no writer
+list, since one user runs the whole virtual lamp. Tests name the sender
+themselves (`Bus::subscribe_from_naming`).
 
-For the onboarding privacy step the voice may follow its no with
-`{"close_receipt":N}`. Once the camera is shut, after the device's stop has
+From the voice's send to the eyes' permit changing, a yes or a no takes
+about 50 µs at p50 and 120 to 150 µs at p95 on the topic, against the
+socket's 12 to 22 µs and 30 to 110 µs (Linux in a container on an M-series
+Mac, release builds, 3 rounds of 500 each, `permit::tests::grant_latency`, a
+bench run by hand; #10152). The topic adds its header, the publisher's look
+at `subs/` (with each yes, as the voice says one every 0.5 s) and the
+subscriber's checks: some 30 µs, against the 1.5 s a grant lasts and the
+eyes' loop, which acts on a no at its next turn. A lamp's numbers are its
+kit's.
+
+For the onboarding privacy step the voice may follow its no with a no that
+asks for a receipt (`{"allowed":false,"close_receipt":N}`). Once the camera
+is shut, after the device's stop has
 returned and never while it is open, the eyes say so on `eyes/camera_closed`
 (`lamp_msgs::CameraClosed`, `{"close":N,"released":true|false}`, with
 `LAMP_BUS=on`): `released` is whether that last stop (STREAMOFF, buffers
@@ -159,7 +195,7 @@ frame link. Joining the two is still to do.
 
 ### The runtime folder (#10243)
 
-`/run/lampos-eyes` holds what the eyes write while they run: `permit.sock`,
+`/run/lampos-eyes` holds what the eyes write while they run:
 `who.sock` (no `frames.sock` since #10547), `known` and `tellable` (no
 sight file, `sight.jpg`, and no full look, `look.jpg`, since #10152). lamp-seen and lamp-npu
 run as the same user (`lampos`) and must not read it, so they hide it
@@ -284,7 +320,7 @@ none now ("What the model sees", above).
 The eyes make no still of their own for a look (#10152). Take a look's
 picture is a `camera/image` frame that the voice keeps itself ("The voice's
 look from `camera/image`", below). Until #10242 the voice asked the eyes
-for a still (`{"look_full":ID}` on `--permit-socket`), and the eyes waited
+for a still (`{"look_full":ID}` on the eyes' permit socket, gone since #10152), and the eyes waited
 for the head to settle, made the still to fit 64 KiB and 1024 across (184
 KiB at an asked side), marked it with the ask's id and kept it in
 `--full-look-file` for 15 s. All of that is gone:
@@ -302,10 +338,10 @@ KiB at an asked side), marked it with the ask's id and kept it in
 
   Either one given twice is refused, as any option is ("unknown or
   duplicate option").
-- `{"look_full":ID}` on `--permit-socket`, with a side or without, is
-  ignored and asks nothing, as is anything there but the camera's yes and
-  no and `{"close_receipt":N}`. A voice from before #10242 that sends it
-  gets no still, and its look says the eye was shut.
+- `{"look_full":ID}`, which a voice from before #10242 sent on the eyes'
+  permit socket, asks nothing: that voice gets no still, and its look says
+  the eye was shut. The socket itself is gone since #10152 (the grant is
+  `voice/camera_permit`, "When the camera is open").
 - Nothing is written to `/run/lampos-eyes/look.jpg` or
   `/run/lampos-eyes/full-look.jpg`, and the full look's journal lines ("a
   full look: W by H, N bytes, the head waited for N ms, made in N ms", "no
@@ -2633,7 +2669,8 @@ off nothing is declared, written or said. Code:
   product unit has it in `InaccessiblePaths`, and a unit that moves onto
   `camera/image` is given it by its own change (#10152): lamp-seen's, the
   voice's for take a look since #10242, and lamp-control's for a
-  computer's camera (#10547). It is the
+  computer's camera (#10547). The NPU also has read-only access for
+  [inference services](eyes-npu-services.md). It is the
   camera's own size: 1280 by 960 in the product (`--full-look`; 320 by 240
   while it falls back after a failed open at that size), 320 by 240
   without a full look. No reader opens the camera at another size: a
@@ -2710,7 +2747,7 @@ off nothing is declared, written or said. Code:
   each frame as the camera made it (#10152). Every product unit that runs as
   a part hides that folder (`InaccessiblePaths=-/run/lampos-eyes-image`,
   #10303; as `lampos` or `lampos-memory`) but the eyes', which write it, and
-  lamp-seen's, the voice's, lamp-control's and lamp-bridge's, which read it
+  the NPU's, lamp-seen's, the voice's, lamp-control's and lamp-bridge's, which read it
   (lamp-update's install test holds it); root
   helpers such as lamp-update and lamp-setup don't hide it. Under the hide
   the file is never there and a look has no picture, so the voice's unit
@@ -4655,7 +4692,7 @@ hold as before, so the eyes decide exactly as they did.
 ## Running it
 
 ```text
-lamp-eyes --lock-directory /home/WORKER/private-camera-locks --usb 01da:5875@3-1.1.4 --model /opt/lampOS/eyes/face_detection_yunet_2023mar.onnx --permit-socket /run/lampos-eyes/permit.sock --body-socket /run/lampos-body/gaze.sock
+lamp-eyes --lock-directory /home/WORKER/private-camera-locks --usb 01da:5875@3-1.1.4 --model /opt/lampOS/eyes/face_detection_yunet_2023mar.onnx --body-socket /run/lampos-body/gaze.sock
 ```
 
 Optional inputs here include `--full-look 1280x960` (up to `3264x2448`) and `--mouth-model ABSOLUTE_PATH` (`--sight-file` and `--sight-from-look`, from units before #10152, are taken once and ignored, "What the model sees" above). `--mouth-diagnostics on` observes the enabled speaking judge.
@@ -4691,13 +4728,15 @@ outlast the 1.5 s permission, or the permission can be taken back while it
 blocks: so the permission is checked again as soon as the open returns, and a
 camera opened without it is closed at once, before any frame is read, kept or
 published. A blocked open is not interrupted; it is closed when it returns.
-The permit socket is heard all the while by a thread of its own
-(`crates/eyes/src/permit.rs`), which drops every datagram not from
-`lamp-voice.service` run as root ("When the camera is open"). Each
-`{"camera":true}` counts from when it
-arrived, not from when the eyes read it: a renewal that came early in a long
-open and was the last one has run out by the time the open returns, and does
-not keep the camera open. Each open and each failed one is logged
+The voice's grant (`voice/camera_permit`) is heard all the while by a thread
+of its own (`crates/eyes/src/permit.rs`), whose subscriber passes over every
+datagram not from `lamp-voice.service` run as root ("When the camera is
+open"). Each yes counts from when the voice gave it, by its header's stamp
+on this boot's monotonic clock (`permit::given_at`; from its arrival for a
+header that names no such clock), not from when it arrived or the eyes read
+it: a yes that waited in a queue has aged all that while, and a renewal that
+came early in a long open and was the last one has run out by the time the
+open returns, and does not keep the camera open. Each open and each failed one is logged
 with how long it took: about 50 ms on lamp-52e6.
 
 To look at one JPEG file without a camera:

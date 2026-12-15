@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Offline tests of check.py: no repository, its scan given as data."""
+"""Offline tests of check.py."""
 import importlib.util
 import pathlib
 import unittest
+import subprocess
+import tempfile
 
 SPEC = importlib.util.spec_from_file_location("check", pathlib.Path(__file__).with_name("check.py"))
 C = importlib.util.module_from_spec(SPEC)
@@ -17,6 +19,26 @@ def listed(*rows):
 
 
 class Check(unittest.TestCase):
+    def test_product_socket_count_follows_each_drop(self):
+        with tempfile.TemporaryDirectory() as repo:
+            units = pathlib.Path(repo) / "lampOS/deploy/product"
+            units.mkdir(parents=True)
+            subprocess.run(["git", "init", "-q", repo], check=True)
+            service = units / "test.service"
+            service.write_text(f"# {SOCK} and {SOCK}\nExecStart=test --path=/run/test.sock\n")
+            (units / "test.socket").write_text("ListenStream=/run/activation.sock\n")
+            subprocess.run(["git", "-C", repo, "add", "lampOS"], check=True)
+            tree = subprocess.check_output(["git", "-C", repo, "write-tree"], text=True).strip()
+            before = C.product_sockets(repo, tree)
+            self.assertEqual(before, {SOCK, "/run/test.sock"})
+            service.write_text(f"# {SOCK}\n")
+            after = C.product_sockets(repo)
+            self.assertEqual(after, {SOCK})
+            self.assertFalse(C.socket_problems(before, before))
+            self.assertFalse(C.socket_problems(after, before))
+            self.assertIn("/run/test.sock", C.socket_problems(before, after)[0])
+
+
     def test_every_named_path_listed_passes(self):
         entries = listed((SOCK, "move", "body"), (FILE, "own", "one program's own"))
         self.assertEqual(C.problems({SOCK: {"a.rs"}, FILE: {"b.rs"}}, entries), [])

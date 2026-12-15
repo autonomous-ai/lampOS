@@ -955,6 +955,7 @@ pub(crate) fn said_once_note(said: &str) -> String {
 /// reminder again in other words ("Two minutes — I'll nudge you at 12:03.",
 /// the first builder on #4710).
 pub(crate) fn asks_more(said: &str, calls: &[net::ToolCall]) -> bool {
+    let said = crate::call_name::without_call(said);
     const JOINING: [&str; 4] = ["and", "also", "then", "plus"];
     const FILLER: [&str; 18] = [
         "thanks", "thank", "you", "please", "okay", "ok", "cheers", "lamp", "hey", "hi", "hello",
@@ -2334,6 +2335,13 @@ pub(crate) enum LikeTheName {
 /// shape on [`NAMES_OF_ITS_SHAPE`], compared after a silent "e" is let go
 /// ("Lynne", "Lane"). Never a word with an apostrophe.
 fn like_the_name(word: &str) -> LikeTheName {
+    if let Some(robot) = crate::call_name::robot() {
+        return if robot.alone(word) {
+            LikeTheName::AsHeard
+        } else {
+            LikeTheName::Not
+        };
+    }
     let word = word.to_ascii_lowercase();
     if !word.chars().all(|c| c.is_ascii_alphabetic()) || word.is_empty() {
         return LikeTheName::Not;
@@ -2469,6 +2477,11 @@ pub(crate) const OPENS_SET_OFF: &[&str] = &[
 /// greeting of its own before it, set off too ("Hello. Gaswa, I changed
 /// jobs."), which [`GREETINGS`] passes over.
 pub(crate) fn wake_heard_as(text: &str) -> Option<(&str, &str)> {
+    if crate::call_name::robot()
+        .is_some_and(|robot| robot.called(text) || robot.after_name(text).is_some())
+    {
+        return None;
+    }
     let text = past_greeting(text);
     let (start, end) = first_word_set_off(text)?;
     let word = &text[start..end];
@@ -2560,6 +2573,9 @@ fn past_greeting(text: &str) -> &str {
 /// Lamp, …"), set off as [`first_word_set_off`] reads it; `None` when the
 /// line opens with no such call, or the call is all there is.
 fn name_call_rest(text: &str) -> Option<&str> {
+    if let Some(robot) = crate::call_name::robot() {
+        return robot.after_call(text).filter(|rest| !rest.is_empty());
+    }
     let text = past_greeting(text);
     let (start, end) = first_word_set_off(text)?;
     let word = &text[start..end];
@@ -2580,6 +2596,9 @@ fn name_call_rest(text: &str) -> Option<&str> {
 /// is too bright", "lamps", "the lamp's shade". Named limit: a list
 /// ("desk, lamp, and chair") reads as a call.
 fn addresses_the_name(text: &str) -> bool {
+    if let Some(robot) = crate::call_name::robot() {
+        return robot.called(text);
+    }
     let words: Vec<(usize, usize)> = text
         .char_indices()
         .filter(|&(at, c)| {
@@ -2715,8 +2734,9 @@ pub(crate) const NOT_A_NAME: &[&str] = &[
 
 /// What the model is told of [`wake_heard_as`]'s word: not a name.
 pub(crate) fn wake_note(word: &str) -> String {
+    let name = crate::call_name::name();
     format!(
-        "(For you to know, not to answer: \"{word}\" at the start of what they said is how your name, Lamp, was heard. It is nobody's name: never call them by it, and never keep it as a name or in anything you remember.)"
+        "(For you to know, not to answer: \"{word}\" at the start of what they said is how your name, {name}, was heard. It is nobody's name: never call them by it, and never keep it as a name or in anything you remember.)"
     )
 }
 
@@ -3792,6 +3812,14 @@ struct Marks {
 /// The attention judges such a line by these words too
 /// (`attention::opens_with_the_name`, `LAMP_NAME_HEY_ONLY`).
 pub(crate) const CALLED_WORDS: &str = "Lamp.";
+
+fn called_words() -> String {
+    if crate::call_name::robot().is_some() {
+        format!("{}.", crate::call_name::name())
+    } else {
+        CALLED_WORDS.to_owned()
+    }
+}
 /// Acknowledge a call without repeating a private offer or saying yes.
 pub(crate) const CALL_ACK: &str = "I'm here.";
 
@@ -3818,6 +3846,9 @@ fn past_a_greeting(text: &str) -> Vec<&str> {
 /// "hey" or "ok" before it at most (the former name wait); or the
 /// name alone as the owner's language writes it ("エイランク。", #4473).
 fn name_alone(text: &str) -> bool {
+    if let Some(robot) = crate::call_name::robot() {
+        return robot.alone(text);
+    }
     matches!(past_a_greeting(text)[..], [word] if word.eq_ignore_ascii_case(net::key_terms::NAME))
         || crate::attention::only_the_name_as_written(text, crate::language::at_start())
 }
@@ -3842,6 +3873,9 @@ const NAME_HEARD_AS: &[&str] = &["lam", "alam", "aram", "halan", "ma'am", "ma\u{
 /// another word ("Thank you, ma'am.", "Lamb for dinner tonight?") nor a
 /// question ("Ma'am?").
 fn name_heard_as(text: &str) -> bool {
+    if crate::call_name::robot().is_some() {
+        return false;
+    }
     if text.contains('?') {
         return false;
     }
@@ -3901,6 +3935,9 @@ const GREETED_NAME_MOST: usize = 4;
 /// and "lamb" is food (#2191's "Lamb for dinner tonight?"; the
 /// Reviewer-lead's P2-1 on #10037).
 fn greeted_name_alone(text: &str) -> bool {
+    if let Some(robot) = crate::call_name::robot() {
+        return robot.alone(text);
+    }
     if name_alone(text) {
         return true;
     }
@@ -3937,6 +3974,9 @@ fn greeted_name_alone(text: &str) -> bool {
 /// rule still judges the line as before (a repeat of the line before's end
 /// stays no call, `LAMP_NAME_REPEAT_NOT_A_CALL`).
 fn name_at_start(text: &str) -> bool {
+    if let Some(robot) = crate::call_name::robot() {
+        return robot.called(text);
+    }
     past_a_greeting(text)
         .first()
         .is_some_and(|first| first.eq_ignore_ascii_case(net::key_terms::NAME))
@@ -3952,7 +3992,10 @@ fn name_at_start(text: &str) -> bool {
 /// end over two words is the simplest bound that keeps "Lamp. So",
 /// "Lamp, can" and "Lamp. So." waiting.
 fn whole_already(text: &str) -> bool {
-    let past = past_a_greeting(text).len().saturating_sub(1);
+    let (text, past) = match crate::call_name::robot().and_then(|robot| robot.after_call(text)) {
+        Some(rest) => (rest, rest.split_whitespace().count()),
+        None => (text, past_a_greeting(text).len().saturating_sub(1)),
+    };
     let end = text.trim_end();
     says_stop(text) || past >= 1 && end.ends_with('?') || past >= 2 && end.ends_with(['.', '!'])
 }
@@ -9969,7 +10012,7 @@ async fn spoken(
         eprintln!(
             "lamp-voice second: request {request}: only the lamp's name was said, and no words of it came back: asked as the name"
         );
-        CALLED_WORDS.to_owned()
+        called_words()
     } else {
         text
     };
@@ -9990,7 +10033,11 @@ async fn spoken(
     // it is, not told it was a call and answered with "Yes?" (lamp-4ace,
     // 25 Oct: the name heard in "Nice. And what was my sister's name
     // again?" was told as a call, and the model answered "May.").
-    let called = called && !whole_already(&text);
+    // A short answer after the name may not count as a whole sentence.
+    // Even a final call mark must not give that answer a call-only note.
+    // A plain refusal also answers the question even without the name.
+    let call_only = |line: &str| name_call_rest(line).is_none() && !crate::services::plain_no(line);
+    let called = called && !whole_already(&text) && call_only(&text);
     let empty = text.trim().is_empty();
     // A line of no words, even one asked as the name ("Lamp."), or one that
     // was a call of the lamp's name alone (`called` and `only_the_name`:
@@ -11062,9 +11109,10 @@ async fn spoken(
     // And a write read back and waiting for its "send", with what it holds
     // (#5962): never asked for again.
     // A plain no to a task read back drops it at once (#6582).
-    // A name-only event vetoes a write even if the recognizer supplied
-    // words that the current language does not recognize as a greeting.
-    let name_only = marks.called.load(Ordering::Acquire)
+    // The coordinator can signal a call before the full transcript arrives.
+    // When the name introduces more words, let the shared matcher judge
+    // the entire line. Keep the detector veto for an unrecognized greeting.
+    let name_only = (marks.called.load(Ordering::Acquire) && call_only(&text))
         || called
         || text.trim().is_empty()
         || name_alone(&text)
@@ -11234,7 +11282,7 @@ async fn spoken(
         eprintln!(
             "lamp-voice second: request {request}: only the lamp's name was said, and the model is told so"
         );
-        crate::provider_worker::CALLED_NOTE.to_owned()
+        crate::provider_worker::called_note().to_owned()
     });
     // A stuffy room, told beside what a person says (#1712's map, item 6).
     let air = shared.air.as_ref().and_then(|(note, _)| note(request));
@@ -12812,7 +12860,8 @@ impl Prepared {
         let asked = asked.get(..asked.len().saturating_sub(self.notes.len()));
         let named = !self.exact_user_text && crate::attention::called_by_name_on(said, true);
         let told = notes.iter().filter(|note| {
-            !(named && [crate::called::NOTE, crate::called::NOTE_HEARD_AS].contains(&note.as_str()))
+            !(named
+                && [crate::called::note(false), crate::called::note(true)].contains(&note.as_str()))
         });
         if !self.matches_words(said) {
             Some("the final words are not the early ones")
@@ -17565,7 +17614,7 @@ async fn answer(
     let named = heard
         && (crate::attention::called_by_name_on(&said, true)
             || notes.iter().any(|note| {
-                [crate::called::NOTE, crate::called::NOTE_HEARD_AS].contains(&note.as_str())
+                [crate::called::note(false), crate::called::note(true)].contains(&note.as_str())
             }));
     // (#7346): only a line said to the lamp is
     // acted on without the model: one named, or one not let out only as the

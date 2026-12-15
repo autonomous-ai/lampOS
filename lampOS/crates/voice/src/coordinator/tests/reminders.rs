@@ -445,6 +445,7 @@ impl Test {
     fn followup(&mut self, note: &str, look: bool, basis: &'static str) -> VecDeque<ProviderInput> {
         let mut queue = VecDeque::new();
         self.snapshot = commit_written_turn(
+            crate::speak_now::Source::Answer,
             &mut self.owner,
             &mut self.reply,
             &mut queue,

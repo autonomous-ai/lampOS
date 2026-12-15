@@ -284,7 +284,11 @@ pub const LOCAL_WRITES: [&str; 10] = [
 /// lists every literal and named constant passed at a `cancel_reply` call
 /// site, and the reasons a say's guard gives (`cut_why`), so a new one fails
 /// the tests instead of reading as `cancelled_other` for weeks.
-pub const CANCEL_REASONS: [(&str, Terminal); 38] = [
+pub const CANCEL_REASONS: [(&str, Terminal); 42] = [
+    ("person_speaking", Terminal::CancelledPerson),
+    ("newer_line", Terminal::CancelledPerson),
+    ("playback_in_progress", Terminal::CancelledOther),
+    ("quiet_hours", Terminal::CancelledOther),
     ("user_interrupted", Terminal::CancelledPerson),
     ("barge_in", Terminal::CancelledPerson),
     ("asker_stopped", Terminal::CancelledPerson),
@@ -1822,6 +1826,20 @@ mod tests {
                 checked += 1;
             }
         }
+        use lamp_msgs::OnboardingStep;
+        for (_, basis) in [
+            crate::coordinator::PHOTO_PROMPT,
+            crate::coordinator::invitation_origin(OnboardingStep::Privacy),
+            crate::coordinator::invitation_origin(OnboardingStep::HowYouSound),
+            crate::coordinator::invitation_origin(OnboardingStep::GivingWay),
+            crate::coordinator::invitation_origin(OnboardingStep::Unknown),
+        ] {
+            assert!(
+                WRITTEN_ORIGINS.iter().any(|(listed, _)| *listed == basis),
+                "{basis}"
+            );
+            checked += 1;
+        }
         assert!(checked >= 15, "{checked}");
         for name in ["crate::run_write_yes::BASIS", "crate::long_make::BASIS"] {
             assert!(COORDINATOR.contains(name));
@@ -1837,37 +1855,9 @@ mod tests {
         assert_eq!(origin_of(&json!({})), Origin::Unknown);
     }
 
-    /// `commit_written_turn`'s `basis` (its sixth argument) at each call.
+    /// Source, owner, reply, queue, note, look, then the ledger basis.
     fn written_bases(text: &str) -> Vec<String> {
-        let mut found = Vec::new();
-        for (at, _) in text.match_indices("commit_written_turn(") {
-            if text[..at].ends_with("fn ") {
-                continue;
-            }
-            let rest = &text[at + "commit_written_turn(".len()..];
-            let (mut depth, mut args, mut current) = (0, Vec::new(), String::new());
-            let mut quoted = false;
-            for c in rest.chars() {
-                match c {
-                    '"' => quoted = !quoted,
-                    _ if quoted => {}
-                    '(' | '{' | '[' => depth += 1,
-                    ')' | '}' | ']' if depth == 0 => break,
-                    ')' | '}' | ']' => depth -= 1,
-                    ',' if depth == 0 => {
-                        args.push(std::mem::take(&mut current));
-                        continue;
-                    }
-                    _ => {}
-                }
-                current.push(c);
-            }
-            // owner, reply, provider_queue, note, look, basis, ...
-            if let Some(basis) = args.get(5) {
-                found.push(basis.trim().to_owned());
-            }
-        }
-        found
+        nth_arguments(text, "commit_written_turn", 6)
     }
 
     #[test]

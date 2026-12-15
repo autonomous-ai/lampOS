@@ -2065,6 +2065,7 @@ pub(crate) fn early_adds(early: &str, asked: &str) -> usize {
 /// lamp's name left off and the month and year after them; `None` for
 /// anything else. A question, or a request to tell, check or look up.
 pub(crate) fn early_query(heard: &str, month_and_year: Option<String>) -> Option<String> {
+    let heard = crate::call_name::without_call(heard);
     let lower = heard.to_lowercase();
     let words: Vec<&str> = lower
         .split(|c: char| !(c.is_alphanumeric() || c == '\''))
@@ -2110,17 +2111,19 @@ pub(crate) fn early_query(heard: &str, month_and_year: Option<String>) -> Option
                 lower
                     .trim_start_matches(|c: char| !c.is_alphanumeric())
                     .starts_with(said)
-                    || phrase(&format!("lamp, {said}"))
+                    || (crate::call_name::robot().is_none() && phrase(&format!("lamp, {said}")))
             });
     if !(new && asks) {
         return None;
     }
     // The name the person called it by is no part of the query.
     let mut rest = heard.trim();
-    for name in ["hey lamp", "hi lamp", "ok lamp", "okay lamp", "lamp"] {
-        if rest.to_lowercase().starts_with(name) {
-            rest = rest[name.len()..].trim_start_matches(|c: char| !c.is_alphanumeric());
-            break;
+    if crate::call_name::robot().is_none() {
+        for name in ["hey lamp", "hi lamp", "ok lamp", "okay lamp", "lamp"] {
+            if rest.to_lowercase().starts_with(name) {
+                rest = rest[name.len()..].trim_start_matches(|c: char| !c.is_alphanumeric());
+                break;
+            }
         }
     }
     let query = match month_and_year {

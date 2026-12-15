@@ -26,6 +26,10 @@ pub const ENVIRONMENT: &str = "LAMP_SECOND_LOOK";
 /// What the model is given in place of something heard.
 pub const NOTE: &str = "(Your own ears caught your name, Lamp, at the start of what was just said to you, so you were being called. If it is something a lamp on a desk could answer or chat about, answer it now in your usual way, as if you had not waited, and do not mention the wait or your name. If it is other people's own business, say nothing.)";
 
+pub(crate) fn note() -> &'static str {
+    crate::call_name::robot().map_or(NOTE, |robot| robot.second_look.as_str())
+}
+
 /// The least a hearing scores for the lamp to pass it on: the score from
 /// which the part that listens reports one at all (`docs/name.md`). It was
 /// 0.98 for a morning. On lamp-4ace on 2026-10-14 about a quarter of the

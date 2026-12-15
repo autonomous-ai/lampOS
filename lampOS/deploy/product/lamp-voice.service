@@ -5,6 +5,9 @@
 # speaker real-time.
 [Unit]
 Description=lampOS voice (lamp-voice serve)
+# A lamp updated before its first robot file still has every part.
+ConditionPathExists=|!/etc/lampOS/robot.toml
+ConditionPathExists=|/etc/lampOS/parts/voice
 PartOf=lampos.target
 # Not before setup has finished (#806). The target's own condition holds back none of its parts.
 ConditionPathExists=/var/lib/lampos-setup/done
@@ -154,7 +157,6 @@ Environment=LAMP_NAMES=checked
 # LAMP_FACE_QUESTION_NOT_ASK: "Do you remember my face?" is answered, not a face save, and a face already known by
 # the name asked for is told so (lamp-74ff, 19 Nov); its row in docs/switches.md.
 Environment=LAMP_FACE_QUESTION_NOT_ASK=on
-Environment=LAMP_TASK_NEWS_AT_PAUSE=on
 Environment=LAMP_MEMORY_RULES=on
 # A silent service costs no connection and no line waiting on it: the provider file's unset
 # waits become assume_over, 8 s with no output = unanswered, 12 s for a first output (#705).
@@ -214,9 +216,6 @@ Environment=LAMP_ROOM_FACTS=on
 # through the say service below.
 Environment=LAMP_SAY=on
 Environment=LAMP_SAY_GROUP=lampos
-# A skill's unasked line waits while a person talks with the lamp and a minute after (#8773, #9078 ROW PASS 3 Dec;
-# docs/switches.md LAMP_SKILL_SAY_WAITS); a reminder and priority 8 are not held.
-Environment=LAMP_SKILL_SAY_WAITS=on
 Environment=LAMP_ACTIONS_DIR=/run/lampos-actions
 # The skills' functions, in lamp-skills' own folder; the old one inside the actions part's is still
 # read after it for one release.
@@ -288,8 +287,6 @@ Environment=LAMP_MEMORY_SOCKET=/run/lampos-memory/memory.sock
 Environment=LAMP_MEMORY_DAYS=on
 # LAMP_MEMORY_PERSONAL_NEEDS_FACE: its why and rules are its row in docs/switches.md.
 Environment=LAMP_MEMORY_PERSONAL_NEEDS_FACE=on
-# #7180, docs/skills.md; first builder, 16 Nov
-Environment=LAMP_TOLD_WHEN_ASKED=on
 # LAMP_ONE_FACE_REMINDERS: its why and rules are its row in docs/switches.md.
 Environment=LAMP_ONE_FACE_REMINDERS=on
 # The memory a friend has (#1693, #3127): OBSERVE (a pass at each conversation's end), EVENTS, THREADS (docs/memory-days.md).
@@ -417,7 +414,9 @@ Environment=LAMP_SERVICE_REDO=on
 # LAMP_SERVICE_READ_IDS_KEPT: its why and rules are its row in docs/switches.md (#6546).
 Environment=LAMP_SERVICE_READ_IDS_KEPT=on
 Environment=LAMP_BODY_MOOD_SOCKET=/run/lampos-body/mood.sock
-Environment=LAMP_EYES_PERMIT_SOCKET=/run/lampos-eyes/permit.sock
+# The camera's grant to the eyes, said on the bus (lamp_msgs::CameraPermit; the eyes take it from this
+# service as root alone, #10152). Set: this voice is given eyes. Until #10152 the eyes' permit socket's path.
+Environment=LAMP_EYES_PERMIT_SOCKET=voice/camera_permit
 Environment=LAMP_EYES_WHO_SOCKET=/run/lampos-eyes/who.sock
 # LAMP_PHOTO_FACES: its why and rules are its row in docs/switches.md (#1968, #5750).
 Environment=LAMP_PHOTO_FACES=on

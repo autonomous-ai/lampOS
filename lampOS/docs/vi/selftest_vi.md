@@ -10,7 +10,8 @@ Chế độ này chỉ in một kết quả. Robot không di chuyển, không ph
 không ghi đè báo cáo và không gửi lên `lamp/selftest`. Quy trình tự kiểm tra
 thông thường vẫn giữ nguyên.
 
-- [Bộ đọc cấu hình](../robot-file.md) đọc `/etc/lampOS/robot.toml`. Bản tin
+- [Bộ đọc cấu hình](../robot-file.md) cần cả `/etc/lampOS/robot.toml` và
+  `/etc/lampOS/ROBOT.md`. Bản tin
   `lamp/health` mới nhất từ `health` phải còn hạn. Từng bộ phận đã khai báo
   phải có báo cáo. Kiểm tra thất bại nếu thiếu báo cáo, báo cáo bị đánh dấu
   đã cũ hoặc đã đủ năm giây khi tổng hợp. Cảnh báo hay lỗi mới vẫn được tính
@@ -27,10 +28,13 @@ Mã thoát 0 là đạt, 1 là không khớp, 2 là sai tham số hoặc không 
 bus, 3 là thiếu dữ liệu để kiểm tra, kể cả bản cũ chưa có tệp cấu hình.
 
 Trong thư mục `lampOS` của kho mã đầy đủ, chạy
+`cargo test --locked -p lamp-robot-file` và
 `cargo test --locked -p lamp-selftest --test robots --bin lamp-selftest`.
-CI dùng bộ đọc của sản phẩm cho mọi `robots/*/robot.toml` và so sánh từng
-byte của hai bản cấu hình đèn. Mỗi tệp có `id` trùng tên thư mục, `name`
-và `describe`. Mỗi bảng bộ phận khai báo sự hiện diện của bộ phận đó.
+CI dùng bộ đọc của sản phẩm cho mọi `robots/*/robot.toml` cùng `ROBOT.md`
+trong cùng thư mục và so sánh từng byte của cả hai tệp với bản đèn độc lập.
+Hướng dẫn trong `ROBOT.md` phải nhắc đến `robot.toml` và không vượt quá
+4096 byte UTF-8 kể cả khoảng trắng. Tệp TOML có `id` trùng tên thư mục và
+`name`. Mỗi bảng bộ phận khai báo sự hiện diện của bộ phận đó.
 Mọi robot đều cần `[voice]`. Đèn có đủ tám bộ phận. Reachy Mini có
 giọng nói, tai, mắt và cơ thể. Unitree Go2-W chỉ có giọng nói trong khi
 chờ thiết kế phần cứng.

@@ -357,6 +357,29 @@ fn skeleton(token: Option<&String>) -> String {
 /// What `words`, a read as the speech to text wrote it, opens with.
 pub fn opening(words: &str) -> Opening {
     let all = tokens(words);
+    // The aliases, phonetic skeletons and edit distances below were measured
+    // for Lamp alone. A different robot uses its full opening as written.
+    if let Some(robot) = crate::call_name::robot() {
+        let calls = robot.called(words);
+        let greeting_first = all.first().is_some_and(|w| GREETINGS.contains(&w.as_str()));
+        let class = if calls {
+            Class::GreetingLamp
+        } else if all.is_empty() {
+            Class::NoWords
+        } else if greeting_first && all.len() > 1 {
+            Class::GreetingAnotherName
+        } else {
+            Class::Other
+        };
+        return Opening {
+            class,
+            words: all.len(),
+            greeting_first,
+            calls,
+            vowel_and_name: false,
+            near: false,
+        };
+    }
     let fillers = all
         .iter()
         .take_while(|token| FILLERS.contains(&token.as_str()))

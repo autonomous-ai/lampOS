@@ -72,6 +72,7 @@ pub mod watches;
 // A developer's computer reads the microphone off the bus (`--microphone-device bus:mic1`).
 #[cfg(unix)]
 pub mod bus_capture;
+pub mod call_name;
 pub mod called;
 pub mod camera_config;
 pub mod camera_inspect;
@@ -163,6 +164,7 @@ pub mod world_told;
 // A microphone that hears nothing, for `directed-fixture` alone (`--microphone-device silent`).
 #[cfg(unix)]
 pub mod silent_capture;
+pub use coordinator::speak_now;
 pub mod spoken_stop;
 pub mod turned_away;
 pub mod untied_going_on;

@@ -1419,7 +1419,7 @@ and `product_skills::tests`, `publish::tests`.
 lamp-update check|once|serve --channel-url URL [--channel NAME] [--key-file PATH] [--lamp NAME]
                              [--apply on|off] [--every-s N] [--quiet-wait-s N] [--watch-s N]
                              [--keep-free-mb N] [--root DIR] [--bus-root DIR]
-lamp-update install --channel-url URL [--channel NAME] [--key-file PATH] [--setup on|off]
+lamp-update install --channel-url URL [--channel NAME] [--key-file PATH] [--setup on|off] [--robot PATH]
 lamp-update harness-off
 lamp-update harness-on
 lamp-update harness-install
@@ -2814,7 +2814,10 @@ With `LAMP_UPDATE_APPLY=on` in `lamp-update.service`'s environment:
   `lampos.conf` it writes; on a lamp installed before that, a
   `lampos.conf` with no record that is one install ever shipped
   (`apply::TMPFILES_SHIPPED`) is the build's before, and any other is the
-  lamp's own. The round looks at this at step 4. A build whose only change is its settings is switched too.
+  lamp's own. Even a comment changes the SHA-256. When editing
+  `deploy/product/lampos.conf`, append the new digest to
+  `apply::TMPFILES_SHIPPED` and keep all earlier entries.
+  The round looks at this at step 4. A build whose only change is its settings is switched too.
 - **The Store's switch file.** `/etc/lampOS/skills/store.env`
   (`manifest::STORE_ENV`) is install's, recorded as the other settings are,
   and from updater 10 a build carries it too (`install::product_settings`),
@@ -4347,3 +4350,25 @@ update. Failed kit recovery retains its debt and attempts closure, but does not
 block fetching and applying a fixing build; closure errors are logged. Its
 lifecycle and reset behavior are in
 [developer-kit-product.md](developer-kit-product.md).
+
+## Robot part conditions (#10751)
+
+The running updater has read-only access to `/etc/lampOS`. An ordinary
+channel update can deliver new units to a legacy lamp with neither
+`robot.toml` nor `ROBOT.md`.
+Such a lamp keeps all hardware until an explicit install provisions the
+profile pair and markers together. The installer writes markers before units.
+Each hardware unit therefore accepts either a missing `/etc/lampOS/robot.toml`
+or the corresponding `/etc/lampOS/parts/<part>` marker. These are the only
+two systemd trigger conditions in each unit. Setup, privacy and any other
+ordinary conditions still apply. A round leaves inactive units alone. The
+existing restart rule still accepts a condition skip only when the previous
+unit had the same conditions. Install the profile and units together before
+starting a new robot.
+
+Voice includes name and phonon, eyes includes the camera socket, camera
+service and seen, body includes the motor port, light controls waking,
+and air includes the sensor clock. Ears, expression and controls each have
+their own marker. Shared services such as actions and policy still run.
+Health reads the same hardware choices when it starts. Install a robot profile
+before starting the product. A condition does not stop a running service.

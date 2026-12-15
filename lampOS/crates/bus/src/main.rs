@@ -23,6 +23,11 @@ usage: lamp-bus [--root PATH] COMMAND ...
   topics
       The topics under the root, how many listen, whether a value is kept
       and the type each was declared to carry.
+  services
+      Declared request/reply pairs, including action goal and cancel
+      services. A declaration does not guarantee a server is running.
+  actions
+      Declared actions with both services, feedback, result and status.
   info TOPIC
       What the topic was declared to carry, who publishes it now, who
       listens, and how old its kept value is. Status 1 if nobody has
@@ -215,6 +220,11 @@ fn run(given: impl Iterator<Item = String>) -> Result<ExitCode, Failure> {
         "topics" => {
             arguments.words(0, 0)?;
             topics(&bus)
+        }
+        "services" | "actions" => {
+            let actions = command == "actions";
+            arguments.words(0, 0)?;
+            endpoints(&bus, actions)
         }
         "info" => {
             let words = arguments.words(1, 1)?;
@@ -448,6 +458,72 @@ fn topics(bus: &Bus) -> Result<ExitCode, Failure> {
             topic.subscribers,
             if topic.latest { "yes" } else { "no" }
         ));
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+/// A service is a pair of declared events. An action has two such pairs
+/// and three more declarations. Neither discovery nor a missing peer
+/// should create a topic or read a message.
+fn endpoints(bus: &Bus, actions: bool) -> Result<ExitCode, Failure> {
+    use Kind::{Event, Latest};
+    const SERVICE: &[(&str, &str, Kind)] = &[("/reply", "Reply", Event)];
+    const ACTION: &[(&str, &str, Kind)] = &[
+        ("/goal/reply", "GoalReply", Event),
+        ("/cancel/request", "CancelRequest", Event),
+        ("/cancel/reply", "CancelReply", Event),
+        ("/feedback", "Feedback", Event),
+        ("/result", "Result", Event),
+        ("/status", "Status", Latest),
+    ];
+    let (request_path, request_type, rest) = if actions {
+        ("/goal/request", "GoalRequest", ACTION)
+    } else {
+        ("/request", "Request", SERVICE)
+    };
+
+    // Read each relevant declaration once. A missing, unreadable or
+    // malformed member leaves that endpoint incomplete, as in topics.
+    let mut declared = BTreeMap::new();
+    for topic in bus.topics()? {
+        if (topic.name.ends_with(request_path)
+            || rest
+                .iter()
+                .any(|(suffix, _, _)| topic.name.ends_with(suffix)))
+            && let Ok(Some(d)) = bus.declaration(&topic.name)
+        {
+            declared.insert(topic.name, d);
+        }
+    }
+    let mut found = BTreeMap::new();
+    for (path, request) in &declared {
+        let Some(name) = path.strip_suffix(request_path) else {
+            continue;
+        };
+        let Some(stem) = request.type_name.strip_suffix(request_type) else {
+            continue;
+        };
+        if !name.contains('/')
+            || request.kind != Event
+            || request.version != 1
+            || !matches!(stem.rsplit_once('/'), Some(("lamp_msgs", ty)) if !ty.is_empty())
+        {
+            continue;
+        }
+        if rest.iter().all(|(suffix, ending, kind)| {
+            declared.get(&format!("{name}{suffix}")).is_some_and(|d| {
+                d.kind == *kind
+                    && d.version == request.version
+                    && d.type_name.strip_suffix(ending) == Some(stem)
+            })
+        }) {
+            found.insert(name, stem);
+        }
+    }
+    for (name, stem) in found {
+        if !say(&format!("{name} type={stem}")) {
+            break;
+        }
     }
     Ok(ExitCode::SUCCESS)
 }
