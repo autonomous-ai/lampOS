@@ -605,7 +605,9 @@ Its own process, its own owner, like every part
   also says its `source` as the run counts name it (`core`, `store`,
   `made_voice`, `made_app`, `made_unknown`, `pushed`, `other`).
   `lamp-cloud`'s health report counts the skills from it ([cloud.md](cloud.md),
-  "Skills, counted"), instead of walking the folder.
+  "Skills, counted"), and the voice finds the skill a heard function names
+  for the quiet hours' spoken asks (`told_when_asked::skill_of`), instead
+  of walking the folders.
 
 As built on 2026-10-16 (#938, `crates/skills`, not yet run on a lamp):
 

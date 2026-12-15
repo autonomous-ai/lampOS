@@ -8421,4 +8421,6 @@ nó ở đường dẫn danh mục đưa. Danh mục quá giới hạn của bus
 rồi bỏ các thư mục cuối, đếm trong `left_out`. Mỗi thư mục cũng ghi
 `source` (nguồn) như bộ đếm lượt chạy gọi tên (`core`, `store`, `made_voice`,
 `made_app`, `made_unknown`, `pushed`, `other`). Báo cáo sức khoẻ của
-`lamp-cloud` đếm kỹ năng từ danh mục này thay vì duyệt thư mục.
+`lamp-cloud` đếm kỹ năng từ danh mục này, và giọng nói tìm kỹ năng mà một
+hàm được nghe gọi tên (cho các lời hỏi nói ra trong giờ yên tĩnh,
+`told_when_asked::skill_of`) cũng từ đó, thay vì duyệt thư mục.

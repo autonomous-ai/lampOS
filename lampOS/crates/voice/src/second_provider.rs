@@ -22668,10 +22668,9 @@ async fn answer(
                 // Under the function the call named and under its skill's
                 // own name, which lamp-services looks a run's send up by
                 // (#8475, the first builder's P2 on #8550).
-                let folders = crate::told_when_asked::SKILLS_FOLDERS.map(std::path::Path::new);
                 if let Err(error) = crate::told_when_asked::keep_asked(
                     std::path::Path::new(crate::told_when_asked::SPOKEN_ASKS_FILE),
-                    &folders,
+                    crate::told_when_asked::catalog_here().as_ref(),
                     &skill,
                     now_ms,
                 ) {

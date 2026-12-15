@@ -78,73 +78,48 @@ pub fn keep(path: &Path, skill: &str, at_ms: u64) -> Result<(), String> {
 /// named (`function`: its tool, or a made skill's own name), at `at_ms` on
 /// the boot clock (`lamp_services::task_no_yes::boot_ms`), kept in `path`
 /// under the function and under the skill's own name beside it, the skill
-/// the lamp's skills folders `skills` name for that tool ([`skill_of`]):
+/// `catalog` names for that tool ([`skill_of`]):
 /// `lamp-services` looks the record up by the run's skill, which is often
 /// not its tool (#8437 again, the first builder's P2 on #8550: ee17's
 /// `pear-probe`, tool `fruit_check`), and the quiet hours' readers by
 /// either (`skill_task_yes::asked_aloud_in`). One no skill names is kept
 /// under the function alone, as before.
-pub fn keep_asked(path: &Path, skills: &[&Path], function: &str, at_ms: u64) -> Result<(), String> {
+pub fn keep_asked(
+    path: &Path,
+    catalog: Option<&lamp_msgs::SkillCatalog>,
+    function: &str,
+    at_ms: u64,
+) -> Result<(), String> {
     keep(path, function, at_ms)?;
-    match skill_of(skills, function) {
+    match skill_of(catalog, function) {
         Some(skill) if key(&skill) != key(function) => keep(path, &skill, at_ms),
         _ => Ok(()),
     }
 }
 
-/// The skill whose tool is `function`, by its folder's name, in the first
-/// of the skills folders `skills` that has one (each `<skill>/skill.toml`'s
-/// `tool`, as lamp-skills loads it); or a folder named `function` itself
-/// (a made skill, which a heard line names by its own name). None for no
-/// such skill, or one whose file can't be read. At most [`SKILLS_READ`]
-/// folders a place, each file at most 64 KiB: read on the keep's own
-/// thread, never a turn's.
-pub fn skill_of(skills: &[&Path], function: &str) -> Option<String> {
-    let plain =
-        |name: &str| !name.is_empty() && !name.starts_with('.') && !name.contains(['/', '\\']);
-    for place in skills {
-        if plain(function) && place.join(function).join("skill.toml").is_file() {
-            return Some(function.to_owned());
-        }
-        let Ok(entries) = std::fs::read_dir(place) else {
-            continue;
-        };
-        for entry in entries.flatten().take(SKILLS_READ) {
-            let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
-                continue;
-            };
-            if !plain(&name) {
-                continue;
-            }
-            let tool = std::fs::read(entry.path().join("skill.toml"))
-                .ok()
-                .filter(|bytes| bytes.len() <= 64 * 1024)
-                .and_then(|bytes| String::from_utf8(bytes).ok())
-                .and_then(|text| toml::from_str::<toml::Table>(&text).ok())
-                .and_then(|table| {
-                    table
-                        .get("tool")
-                        .and_then(|tool| tool.as_str().map(str::to_owned))
-                });
-            if tool.as_deref() == Some(function) {
-                return Some(name);
-            }
-        }
-    }
-    None
+/// The skill whose tool is `function`, by its folder's name, as
+/// `lamp-skills`' kept `skills/catalog` says them (#10709): in its own
+/// folder first, then the pushed skills'; or a folder named `function`
+/// itself (a made skill, which a heard line names by its own name). None
+/// for no such skill, or with no catalog.
+pub fn skill_of(catalog: Option<&lamp_msgs::SkillCatalog>, function: &str) -> Option<String> {
+    catalog?
+        .by_tool_or_name(function)
+        .map(|skill| skill.name.clone())
 }
 
-/// The most skill folders [`skill_of`] reads in one place.
-pub const SKILLS_READ: usize = 512;
+/// `skills/catalog` as `bus` keeps it; none when nothing is kept.
+pub fn catalog_on(bus: &lamp_bus::Bus) -> Option<lamp_msgs::SkillCatalog> {
+    bus.latest(lamp_msgs::SkillCatalog::TOPIC)
+        .ok()??
+        .parse()
+        .ok()
+}
 
-/// The lamp's skills folders [`skill_of`] reads: the installed skills
-/// ([`crate::skill_words::INSTALLED`]) and those the owner's computer
-/// pushed ([`crate::upload_skill::PUSHED_FOLDER`]), as lamp-skills loads
-/// them, its own first.
-pub const SKILLS_FOLDERS: [&str; 2] = [
-    crate::skill_words::INSTALLED,
-    crate::upload_skill::PUSHED_FOLDER,
-];
+/// [`catalog_on`] the lamp's bus.
+pub fn catalog_here() -> Option<lamp_msgs::SkillCatalog> {
+    catalog_on(&lamp_bus::Bus::from_environment().ok()?)
+}
 
 /// The owner's spoken asks let go whole (#8475, the first builder's P3 on
 /// #8550): a forget, a stop or a privacy close ends what the owner asked
@@ -248,36 +223,51 @@ mod tests {
             std::env::temp_dir().join(format!("lamp-voice-told-skill-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        let skills = dir.join("skills");
-        let pushed = dir.join("skills-dev");
-        for (place, name, tool) in [
-            (&skills, "pear-probe", Some("fruit_check")),
-            (&skills, "mail-made", None),
-            (&pushed, "desk-booth", Some("booth_now")),
-        ] {
-            std::fs::create_dir_all(place.join(name)).unwrap();
-            let toml = tool.map_or_else(String::new, |tool| format!("tool = \"{tool}\"\n"));
-            std::fs::write(place.join(name).join("skill.toml"), toml).unwrap();
-        }
-        let places = [skills.as_path(), pushed.as_path()];
+        // lamp-skills' kept catalog, on a bus of the test's own (#10709).
+        let bus = lamp_bus::Bus::new(dir.join("bus")).unwrap();
+        assert_eq!(catalog_on(&bus), None);
+        let skill = |name: &str, tool: Option<&str>, pushed: bool| lamp_msgs::CatalogSkill {
+            name: name.into(),
+            folder: format!("/var/lib/lampOS/skills/{name}"),
+            pushed,
+            loads: true,
+            enabled: true,
+            tool: tool.map(str::to_owned),
+            ..lamp_msgs::CatalogSkill::default()
+        };
+        bus.publisher_declared(
+            lamp_msgs::SkillCatalog::TOPIC,
+            &lamp_msgs::SkillCatalog::declaration(),
+            "skills",
+        )
+        .unwrap()
+        .publish_json(
+            1,
+            &lamp_msgs::SkillCatalog::fitted(vec![
+                skill("pear-probe", Some("fruit_check"), false),
+                skill("mail-made", None, false),
+                skill("desk-booth", Some("booth_now"), true),
+            ]),
+        )
+        .unwrap();
+        let catalog = catalog_on(&bus);
+        let places = catalog.as_ref();
         assert_eq!(
-            skill_of(&places, "fruit_check").as_deref(),
+            skill_of(places, "fruit_check").as_deref(),
             Some("pear-probe")
         );
-        assert_eq!(
-            skill_of(&places, "booth_now").as_deref(),
-            Some("desk-booth")
-        );
-        assert_eq!(skill_of(&places, "mail-made").as_deref(), Some("mail-made"));
-        assert_eq!(skill_of(&places, "no_such_tool"), None);
-        assert_eq!(skill_of(&places, "../skills"), None);
+        assert_eq!(skill_of(places, "booth_now").as_deref(), Some("desk-booth"));
+        assert_eq!(skill_of(places, "mail-made").as_deref(), Some("mail-made"));
+        assert_eq!(skill_of(places, "no_such_tool"), None);
+        assert_eq!(skill_of(places, "../skills"), None);
+        assert_eq!(skill_of(None, "fruit_check"), None);
         let path = dir.join("spoken-asks.json");
-        keep_asked(&path, &places, "fruit_check", 1_000).unwrap();
+        keep_asked(&path, places, "fruit_check", 1_000).unwrap();
         assert!(asked_within(&path, "pear-probe", 2_000));
         assert!(asked_within(&path, "fruit_check", 2_000));
         assert!(!asked_within(&path, "desk-booth", 2_000));
-        keep_asked(&path, &places, "mail-made", 3_000).unwrap();
-        keep_asked(&path, &places, "unknown_tool", 3_000).unwrap();
+        keep_asked(&path, places, "mail-made", 3_000).unwrap();
+        keep_asked(&path, places, "unknown_tool", 3_000).unwrap();
         let kept: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
         let mut keys: Vec<&String> = kept.as_object().unwrap().keys().collect();
         keys.sort();
