@@ -35,9 +35,7 @@ fn serve(dir: &Path, port: u16, door: bool) -> Child {
             "serve",
             "--name",
             "test-lamp",
-            "--sight-file",
-            "off",
-            "--frames-socket",
+            "--camera-image-folder",
             "off",
         ])
         .arg("--state-dir")

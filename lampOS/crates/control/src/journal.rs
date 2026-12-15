@@ -270,8 +270,8 @@ pub fn went(op: &Op) -> &'static str {
         Op::SkillPush { .. } | Op::SkillList {} | Op::SkillRemove { .. } => "the skill helper",
         Op::AgentTask { .. } => "the lamp's agent, by lamp-tasks' app.sock",
         Op::AppPush { .. } | Op::AppList {} | Op::AppRemove { .. } => "the apps' helper",
-        Op::CameraSnapshot {} => "the eyes' newest frame, by sight.jpg",
-        Op::CameraStream { .. } => "the eyes, by sight.jpg or their frames socket",
+        Op::CameraSnapshot {} => "the eyes' newest frame, by camera/image",
+        Op::CameraStream { .. } => "the eyes, by camera/image",
         Op::MicrophoneStream { .. } => "the ears, by mic1/audio",
         Op::Pose { .. } => "the NPU, by lamp-npu's npu.sock",
         Op::ServiceRead { .. } | Op::ServiceWrite { .. } => {
