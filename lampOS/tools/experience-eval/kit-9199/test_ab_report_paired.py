@@ -8,8 +8,10 @@ from unittest import mock
 import ab_report
 
 
-def line(scene, i, outcome, expect="answer", role="line"):
-    return {"scene": scene, "i": i, "role": role, "outcome": outcome, "expect": expect}
+def line(scene, i, outcome, expect="answer", role="line", latency_s=1.0):
+    # An answered line answers within the goal's 5 s unless a test says otherwise.
+    return {"scene": scene, "i": i, "role": role, "outcome": outcome, "expect": expect,
+            "latency_s": latency_s if outcome == "answered" else None}
 
 
 class PairedTests(unittest.TestCase):
@@ -55,6 +57,31 @@ class PairedTests(unittest.TestCase):
         g = ab_report.paired([({"lines": [line("A", 0, "unknown")]}, {"lines": [line("A", 0, "held")]})])["bad"]
         self.assertEqual((g["n"], g["unknown"], g["ratio"]), (0, 1, None))
 
+    def test_an_answer_after_five_seconds_is_bad_and_one_with_no_latency_unknown(self):
+        # #10173 (c7640436605): an answer line is bad when not answered within 5 s of its end.
+        a = {"lines": [line("A", 0, "answered", latency_s=5.1), line("A", 1, "answered", latency_s=4.9),
+                       line("A", 2, "answered", latency_s=None), line("D", 0, "answered", "hold", latency_s=None)]}
+        b = {"lines": [line("A", 0, "answered", latency_s=1.0), line("A", 1, "answered", latency_s=1.0),
+                       line("A", 2, "answered", latency_s=1.0), line("D", 0, "held", "hold")]}
+        r = ab_report.paired([(a, b)])
+        g = r["bad"]
+        self.assertEqual((g["n"], g["a_only"], g["b_only"], g["neither"], g["unknown"]), (3, 2, 0, 1, 1))
+        # The per-line answered compare is unchanged: all three answer lines were answered in both arms.
+        self.assertEqual(r["answer"]["both"], 3)
+        # Spoken over without yielding is bad whatever its latency.
+        spoke = dict(line("A", 0, "answered", latency_s=None), lamp_spoke_over_it=True, lamp_yielded=False)
+        self.assertEqual(ab_report.paired([({"lines": [spoke]}, {"lines": [line("A", 0, "answered")]})])["bad"]["a_only"], 1)
+
+
+    def test_a_hold_line_answered_late_is_bad_and_an_answer_before_the_end_is_in_time(self):
+        # Sixth's P2s on #10706: a room line answered by a later request is a room answer (bad_moments counts it);
+        # an answer begun before its line ended is within 5 s, not unknown.
+        self.assertTrue(ab_report.bad_line({"outcome": "late"}, "hold"))
+        self.assertFalse(ab_report.bad_line({"outcome": "held"}, "hold"))
+        self.assertFalse(ab_report.bad_line({"outcome": "answered", "latency_s": None,
+                                             "latency_exclusion": "before_play_end"}, "answer"))
+        self.assertIsNone(ab_report.bad_line({"outcome": "answered", "latency_s": None,
+                                              "latency_exclusion": "missing_question_start"}, "answer"))
     def test_a_second_read_never_replaces_the_folders_report(self):
         with tempfile.TemporaryDirectory() as d, mock.patch.object(ab_report, "report", return_value={"ok": True, "n": 1}), \
                 mock.patch.object(ab_report, "text", return_value="report"):
