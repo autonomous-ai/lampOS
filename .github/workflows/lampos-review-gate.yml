@@ -46,11 +46,44 @@ permissions:
 jobs:
   gate:
     name: review gate (sets the "lampOS review gate" status)
+    # Check the previous body too: editing away a verdict must revoke it.
+    # Keep ambiguous Markdown, Pipeline and whitespace prefixes for the
+    # Python parser, which reads the first nonblank line and verifies authors.
     if: >-
       github.event_name != 'issue_comment' ||
       (github.event.issue.pull_request &&
-       (contains(github.event.comment.body, 'READ-OK') || contains(github.event.comment.body, 'HOLD') ||
-        contains(github.event.comment.body, 'PM-LIFT')))
+       (startsWith(github.event.comment.body, 'READ ASK') ||
+       startsWith(github.event.comment.body, 'READ-OK') ||
+       startsWith(github.event.comment.body, 'HOLD') ||
+       startsWith(github.event.comment.body, 'PM-LIFT') ||
+       startsWith(github.event.comment.body, 'PM-HOLD-STANDS') ||
+       ((startsWith(github.event.comment.body, 'Pipeline:') ||
+         startsWith(github.event.comment.body, '*') ||
+         startsWith(github.event.comment.body, ' ') ||
+         startsWith(toJSON(github.event.comment.body), '"\n') ||
+         startsWith(toJSON(github.event.comment.body), '"\r') ||
+         startsWith(toJSON(github.event.comment.body), '"\t') ||
+         startsWith(toJSON(github.event.comment.body), '"\u')) &&
+        (contains(github.event.comment.body, 'READ ASK') ||
+         contains(github.event.comment.body, 'READ-OK') ||
+         contains(github.event.comment.body, 'HOLD') ||
+         contains(github.event.comment.body, 'PM-LIFT'))) ||
+       startsWith(github.event.changes.body.from, 'READ ASK') ||
+       startsWith(github.event.changes.body.from, 'READ-OK') ||
+       startsWith(github.event.changes.body.from, 'HOLD') ||
+       startsWith(github.event.changes.body.from, 'PM-LIFT') ||
+       startsWith(github.event.changes.body.from, 'PM-HOLD-STANDS') ||
+       ((startsWith(github.event.changes.body.from, 'Pipeline:') ||
+         startsWith(github.event.changes.body.from, '*') ||
+         startsWith(github.event.changes.body.from, ' ') ||
+         startsWith(toJSON(github.event.changes.body.from), '"\n') ||
+         startsWith(toJSON(github.event.changes.body.from), '"\r') ||
+         startsWith(toJSON(github.event.changes.body.from), '"\t') ||
+         startsWith(toJSON(github.event.changes.body.from), '"\u')) &&
+        (contains(github.event.changes.body.from, 'READ ASK') ||
+         contains(github.event.changes.body.from, 'READ-OK') ||
+         contains(github.event.changes.body.from, 'HOLD') ||
+         contains(github.event.changes.body.from, 'PM-LIFT')))))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

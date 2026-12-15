@@ -1,8 +1,24 @@
 # The lamp's character
 
-Who the lamp is, how it talks and when it keeps quiet are not in the
-runtime. They are a text file the voice service is given as its system
-instruction (`instruction_file` in the provider configuration, see
+## Voice on a robot
+
+When loading the provider, `lamp-voice` reads `/etc/lampOS/robot.toml`. If
+the file is absent or its `id` is `lamp`, voice keeps the compiled instruction
+for its camera mode or the provider's explicit `instruction_file`.
+
+For any other robot, voice starts with the built-in v2 instruction for
+that camera mode. It puts `name` in the opening identity and `describe`
+in place of the desk lamp's body description. These values take precedence
+over a provider instruction file. Both routes retain the same tool, camera
+and conversation rules. Language and personal settings still apply. After
+a forget the voice rebuilds the same robot character without the owner's
+name. The wake phrase is independent of this identity.
+
+[Tiếng Việt](vi/character_vi.md)
+
+## Lamp's private instruction file
+
+The provider configuration can name an `instruction_file` on Lamp (see
 [live-runtime.md](live-runtime.md)). The one lamp-4ace runs is kept here
 as [`deploy/character/lamp.txt`](../deploy/character/lamp.txt). Change it
 there, install it on the lamp, and run the checks below again: several of

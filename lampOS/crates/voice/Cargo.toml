@@ -22,6 +22,7 @@ lamp-gemini = { path = "../gemini" }
 lamp-turn-end-wire = { path = "../turn-end-wire" }
 lamp-bus = { path = "../bus" }
 lamp-msgs = { path = "../msgs" }
+lamp-robot-file = { path = "../robot-file" }
 # The real light functions for `provider-check --tool-turns` (#6456).
 lamp-actions = { path = "../actions" }
 # A made skill's read (#5288): the services it may read and how it is
@@ -125,3 +126,6 @@ test = true
 [[example]]
 name = "stop_words_stt_replay"
 test = true
+
+[build-dependencies]
+lamp-voice-rule-check = { path = "rule-check" }

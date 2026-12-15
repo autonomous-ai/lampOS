@@ -2320,8 +2320,10 @@ version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "futures-util",
+ "jpeg-encoder",
  "lamp-bus",
  "lamp-msgs",
+ "libc",
  "rustix",
  "serde",
  "serde_json",
@@ -2405,6 +2407,7 @@ dependencies = [
  "base64 0.22.1",
  "futures-util",
  "hound",
+ "jpeg-encoder",
  "lamp-body",
  "lamp-bus",
  "lamp-ipc",
@@ -2762,9 +2765,7 @@ version = "0.1.0"
 name = "lamp-policy"
 version = "0.1.0"
 dependencies = [
- "base64 0.22.1",
  "httparse",
- "jpeg-encoder",
  "lamp-bus",
  "lamp-ipc",
  "lamp-local-time",
@@ -2773,7 +2774,6 @@ dependencies = [
  "serde",
  "serde_json",
  "webpki-roots 1.0.9",
- "zune-jpeg",
 ]
 
 [[package]]
@@ -2796,6 +2796,14 @@ dependencies = [
  "lamp-ipc",
  "lamp-turn-owner",
  "spidev",
+]
+
+[[package]]
+name = "lamp-robot-file"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "toml",
 ]
 
 [[package]]
@@ -2864,6 +2872,7 @@ dependencies = [
  "lamp-controls",
  "lamp-ipc",
  "lamp-msgs",
+ "lamp-robot-file",
  "serde",
  "serde_json",
 ]
@@ -3166,12 +3175,14 @@ dependencies = [
  "lamp-near-call",
  "lamp-policy",
  "lamp-ring",
+ "lamp-robot-file",
  "lamp-schedule",
  "lamp-services",
  "lamp-tasks",
  "lamp-turn-end-wire",
  "lamp-turn-owner",
  "lamp-voice-processes",
+ "lamp-voice-rule-check",
  "lamp-weather-skill",
  "nix 0.29.0",
  "reqwest",
@@ -3225,6 +3236,16 @@ dependencies = [
 [[package]]
 name = "lamp-voice-processes"
 version = "0.1.0"
+
+[[package]]
+name = "lamp-voice-rule-check"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "sha2",
+ "syn 2.0.119",
+]
 
 [[package]]
 name = "lamp-weather-skill"

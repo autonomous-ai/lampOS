@@ -17,11 +17,20 @@ import sys
 ALWAYS = {"lamp-cloud", "lamp-voice-eval", "lamp-update"}
 SHARED_CRATES = {"msgs", "bus", "ipc"}
 READ_DOCS = {
-    "lampOS/docs/" + name + ".md" for name in (
-        "attention", "brain-build", "control", "endpoint-detection",
-        "endpoint-pilot", "install", "memory", "msgs", "setup",
-        "skill-format", "skills", "switches", "updates",
-    )
+    "lampOS/docs/attention.md",
+    "lampOS/docs/brain-build.md",
+    "lampOS/docs/control.md",
+    "lampOS/docs/endpoint-detection.md",
+    "lampOS/docs/endpoint-pilot.md",
+    "lampOS/docs/install.md",
+    "lampOS/docs/memory.md",
+    "lampOS/docs/msgs.md",
+    "lampOS/docs/rules.md",
+    "lampOS/docs/setup.md",
+    "lampOS/docs/skill-format.md",
+    "lampOS/docs/skills.md",
+    "lampOS/docs/switches.md",
+    "lampOS/docs/updates.md",
 }
 NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_-]*", re.ASCII)
 SHA = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})")

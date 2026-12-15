@@ -7153,22 +7153,30 @@ mỗi bản cập nhật (một đèn sản phẩm, bản 11756, khởi động 
 vốn được đọc, giữ qua một lần khởi động lại vốn không phải khoảng trống
 trong lần ngồi.
 
-- **Giữ gì.** Với `--tools-dir DIR`, `DIR/holds.json` (0600): lần khởi động
+- **Giữ gì.** Với `--tools-dir DIR`, giá trị được giữ của topic `skills/holds`
+  trên bus (#10709; trước đó là `holds.json` trong thư mục đó): lần khởi động
   máy (`--boot-id`, không thì `/proc/sys/kernel/random/boot_id`; không có cả
   hai thì không giữ gì, và journal nói vậy), lúc ghi, và mỗi lần giữ: kỹ
   năng, vị trí của trigger trong nó, dấu vân tay của trigger (SHA-256 của
   những gì chương trình đọc được từ nó), lúc bắt đầu và lúc thấy giữ lần
   cuối, cơ hội đã dùng chưa (một lần mỗi lần ngồi), lần chạy cuối (cho
   `cooldown`) và từ lúc nào cơ hội chờ `[[while]]` (`wait`). Không có gì về
-  một người. Tệp được ghi trọn bên cạnh rồi chuyển đè, khi một lần giữ bắt
-  đầu, kết thúc hay đổi, và mỗi 30 s khi còn giữ (`holds::WRITE_EVERY_US`),
-  không bao giờ ở mỗi tin nhắn. Một lần ghi thất bại thì xóa tệp (cố hết
-  sức), để một lần giữ đã bỏ từ đó (hay một cơ hội đã dùng từ đó) không bao
-  giờ được lấy lại từ tệp cũ hơn. Unit sản phẩm cho `--tools-dir
-  /run/lampos-skills`, tmpfs, mất khi khởi động lại máy, và
-  `RuntimeDirectoryPreserve=restart`, nên thư mục còn qua một lần khởi động
-  lại (`systemctl restart` của bản cập nhật, hoặc `Restart=on-failure`) và
-  mất khi dừng.
+  một người. Giá trị được công bố trọn, khi một lần giữ bắt đầu, kết thúc
+  hay đổi, và mỗi 30 s khi còn giữ (`holds::WRITE_EVERY_US`), không bao giờ ở
+  mỗi tin nhắn. Một giá trị vượt giới hạn của bus (`SkillHolds::PAYLOAD_MOST`,
+  59.000 byte) hoặc không công bố được thì được báo là không rõ thay vào đó
+  (`"unknown": true`, không có lần giữ nào), cố hết sức, để một lần giữ đã bỏ
+  từ đó (hay một cơ hội đã dùng từ đó) không bao giờ được lấy lại từ giá trị
+  cũ hơn. Gốc của bus (`/run/lampos-bus`) là tmpfs, mất khi khởi động lại máy.
+  Từ #10709 cả các lần giữ VÀ giới hạn của lời nhắc (snooze, nghỉ, số lần
+  trong ngày) còn qua một lần `systemctl stop` `lamp-skills` cho tới khi khởi
+  động lại máy, trong khi trước đây một lần dừng xóa thư mục runtime và cả
+  hai; một lần dừng dài hơn `gap` của trigger vẫn không lấy lại lần giữ nào,
+  như luật gap bên dưới, còn giới hạn thì được lấy lại trong cùng lần khởi
+  động máy. Ở bản cập nhật mang `skills/holds`, các lần giữ dài trong
+  `holds.json` không được đọc, nên chúng bắt đầu lại một lần; trong một bản
+  phát hành, chương trình xóa `holds.json` còn sót trong thư mục tools lúc
+  khởi động, cố hết sức, và ghi vào journal.
 - **Trigger nào.** Một trigger `present` có `for` ít nhất một phút
   (`holds::KEPT_FROM_US`), không có `each`, `rise`, đường rearm hay
   `once_per_day`, trong một kỹ năng không có trigger nào làm việc cùng
@@ -7265,10 +7273,22 @@ Kiểm thử (`crates/skills/tests/it/holds.rs`):
 `another_boot_restores_nothing`, `another_days_count_is_dropped`,
 `a_reads_hold_is_not_kept_once_its_read_came_due_today`,
 `a_kept_folders_tools_list_is_written_again_at_the_start`; của chính tệp
-trong `src/holds.rs` (`a_failed_write_leaves_no_hold_to_take_back`,
+trong `src/holds.rs` (`holds_too_big_for_the_bus_are_said_unknown_and_none_taken_back`,
 `limits_written_at_a_change_and_an_older_file_read_without_them`). Bản
 đầy đủ ở [skills.md](../skills.md),
 "A hold kept across a restart".
+
+### Đường dẫn danh sách công cụ trên bus (`skills/tools`, #10709)
+
+Khi khởi động với `--tools-dir DIR`, `lamp-skills` báo trên topic
+`skills/tools` của bus đường dẫn tệp `DIR/tools.json` (chỉ đường dẫn, không
+phải tệp, vì tệp có thể vượt giới hạn của bus). Giọng nói đọc công cụ của các
+kỹ năng từ đường dẫn đó (`tools::skills_catalog`): chỉ một `tools.json` nằm
+trong thư mục kỹ năng của giọng nói, không bao giờ một tệp khác hay một tệp ở
+thư mục khác;
+khi chưa có gì được báo (một `lamp-skills` cũ hơn topic này, trong một bản
+phát hành), đọc `tools.json` của chính thư mục đó. Danh sách công cụ của
+executive và của các dịch vụ vẫn ở thư mục riêng của chúng.
 
 ## Tác vụ của kỹ năng (`do.task`, #6305)
 
@@ -7739,7 +7759,7 @@ nudge', 'no more eye nudges'), give that kind: never all, and never the one
 that came last.", và lời của `kind` bảo đưa loại mỗi khi người dùng gọi tên
 một loại, số ít hay số nhiều (#7473: trên lamp-06c1, chỉ được nghe `about`,
 mô hình dừng cái sau cùng cho "snooze only the eyes nudges", 3 trên 3);
-không có loại thì mô tả là `about`, từng byte. Mười kỹ năng wellbeing khai loại của mình (#7473, HOLD của Heron; `posture` từ khi quyết định của chủ sở hữu ngày 23/11 tách nó khỏi Sit back; `stretch` của Stretch break thêm vào theo chủ sở hữu, 27/11): `water`, `eyes`, `stand-up`, `break`, `meal`, `sit-back`, `posture`, `wind-down`, `focus` và `stretch`, nên trên sản phẩm hàm luôn có `kind`, và `about` của chúng nói `all` là cho "the nudges" khi không gọi tên loại nào, nên "no more eye nudges" chỉ dừng nhắc mắt.
+không có loại thì mô tả là `about`, từng byte. Mười kỹ năng wellbeing khai loại của mình (#7473, HOLD của Heron; `posture` từ khi quyết định của chủ sở hữu ngày 23/11 tách nó khỏi Sit back; `stretch` của Stretch break thêm vào theo chủ sở hữu, 27/11): `water`, `eyes`, `stand-up`, `break`, `meal`, `sit-back`, `posture`, `wind-down`, `focus` và `stretch`, nên trên sản phẩm hàm luôn có `kind`, và `about` của chúng nói `all` là cho "the nudges" khi không gọi tên loại nào, nên "no more eye nudges" chỉ dừng nhắc mắt. Bốn phản ứng khi thấy cũng khai loại (kit-10682 lượt 1, #10682: không có loại, "stop commenting when you see me celebrate" dừng cả bốn, và chỉ được nghe "Remarks: snooze, off or on." mô hình chọn `keep_rule` hay `wellbeing_nudges` cho "stop saying I look tired"): loại của mỗi cái là chính tên nó, `seen-celebrate`, `seen-drink`, `seen-eat` và `seen-tired`, nên nhật ký của lamp-skills, vốn ẩn các tên ấy ("Journal names", lượt đọc quyền riêng tư trên #8375), không ghi loại nào trong dòng của một lời gọi; `about` của chúng nói mỗi cái nhận xét về gì (uống, ăn, ngáp, vươn vai hay trông mệt, ăn mừng) và dùng nó, không phải `keep_rule` hay `wellbeing_nudges`, cho những lời nhận xét đó.
 
 **Đèn đọc lời người nói** (#7473, quyết định của chủ sản phẩm, 19/11: trên
 lamp-06c1 mô hình không đưa `kind` lẫn `all`, 0 trên 7), đọc chặt để một câu
@@ -7769,8 +7789,15 @@ câu khác) trước khi lời gọi tới lamp-skills, không gọi mô hình l
   stretch break reminders" chỉ là stretch, không thêm Comfort break);
   sit-back: "sit back", "lean"; posture: "posture", "slouch"; wind-down:
   "wind down", "bedtime", "evening"; meal: "meal", "eat", "food", "lunch",
-  "dinner"; focus: "focus") đứng ngay trước "nudge", "reminder" hay "one"
-  (số ít hay số nhiều, `NOUNS`), hoặc trước từ của một loại khác như vậy,
+  "dinner"; focus: "focus") đứng ngay trước "nudge", "reminder" hay "one", hoặc (từ
+  kit-10682 lượt 1, #10682: "the posture hints" và "the break suggestions"
+  đã dừng cả tám) "hint", "suggestion", "tip", "prompt" hay "alert"
+  (số ít hay số nhiều, `NOUNS`; giới hạn đã biết: cảnh báo của ứng dụng
+  khác mang từ của một loại, "mute the stand-up alerts from slack", "stop
+  the dinner alerts from doordash", "turn off the focus alerts", được đọc
+  là loại đó; việc này chỉ thu hẹp một lần dừng `wellbeing_nudges` mô hình
+  đã gọi, nên tác hại nhỏ, và `another_apps_alerts_name_no_kind` chỉ phủ
+  cảnh báo không có từ chỉ loại), hoặc trước từ của một loại khác như vậy,
   sau "and" hay "or" ("the water and eye nudges", danh sách cả hai,
   `["water","eyes"]`). Chỉ các loại hàm có, trọn từ, không phân biệt hoa
   thường. Cho `kind` đó, bỏ `all`. Từ chỉ loại ở chỗ khác không gọi tên gì
@@ -7789,7 +7816,9 @@ trên Live (`Thread::hold_line` lấy lời nghe mới nhất) chỉ thêm loạ
 như "the dinner nudges", và nhật ký ghi điều đã đặt.
 
 Một phạm vi rõ thì thay phạm vi của mô hình. Câu không ai nói, cách
-`[stop.done]` và hàm dừng không có loại thì như mô hình gửi. **Hiện chỉ đọc
+`[stop.done]`, hàm dừng không có loại và `seen_remarks` của các phản ứng khi thấy
+(#10682: loại của nó gọi tên điều đèn thấy, và nhật ký của giọng nói không ẩn
+chúng) thì như mô hình gửi. **Hiện chỉ đọc
 tiếng Anh**: câu bằng ngôn ngữ khác không khớp gì, nên đèn tiếng Việt giữ lời
 gọi của mô hình; từ tiếng Việt sẽ thêm sau khi chủ sản phẩm duyệt bảng từ.
 Nhật ký ghi "the heard words set kind=… all=… (the model sent kind=… all=…)".
@@ -8028,7 +8057,7 @@ phản ứng với điều thấy được đọc nó, là kỹ năng sản ph�
 trong tệp `seen_more` của `--state-dir`, như lời đồng ý camera (tệp
 `camera`). Chưa có lời đồng ý, kể cả kỹ năng lõi, không trigger nào trên chủ
 đề này đúng, không `[[while]]` hay `sooner` nào đọc nó: nó như một chủ đề
-chưa nói gì, nên `unknown = "holds"` đúng trên nó. **Tên trong nhật ký** (bài đọc quyền riêng tư trên #8375): tên kỹ năng nói điều đã thấy, và nhật ký còn lại sau một lần quên, nên trừ khi `LAMP_SEEN_JOURNAL_LABELS=on` có trong môi trường của lamp-skills (đọc một lần lúc khởi động; không có trong unit nào), mọi dòng nhật ký của lamp-skills (Triggered, Asked, Answered, Done, từ chối, dừng hay tắt, lỗi) ghi `a seen reaction` thay cho kỹ năng đọc chủ đề này (bốn phản ứng với điều thấy, mọi kỹ năng được nạp có ghi nó, mọi tên có lời đồng ý `seen_more`), và trên dòng như vậy hay dòng nêu `humans/doing_more`, các số đọc nêu loại (`drank_seen`, `yawn`, …) ghi `a reading` (`lamp_skills::journal`; test `a_seen_reaction_is_never_named_with_the_switch_off`). Bus vẫn như trước. Nhật ký ghi `skill:NAME:
+chưa nói gì, nên `unknown = "holds"` đúng trên nó. **Tên trong nhật ký** (bài đọc quyền riêng tư trên #8375): tên kỹ năng nói điều đã thấy, và nhật ký còn lại sau một lần quên, nên trừ khi `LAMP_SEEN_JOURNAL_LABELS=on` có trong môi trường của lamp-skills (đọc một lần lúc khởi động; không có trong unit nào), mọi dòng nhật ký của lamp-skills (Triggered, Asked, Answered, Done, từ chối, dừng hay tắt, lỗi) ghi `a seen reaction` thay cho kỹ năng đọc chủ đề này (bốn phản ứng với điều thấy, mọi kỹ năng được nạp có ghi nó, mọi tên có lời đồng ý `seen_more`), và trên dòng như vậy hay dòng nêu `humans/doing_more`, các số đọc nêu loại (`drank_seen`, `yawn`, …) ghi `a reading` (`lamp_skills::journal`; test `a_seen_reaction_is_never_named_with_the_switch_off`). Trên dòng nêu kỹ năng như vậy hay hàm của nó (`seen_remarks`), mọi loại được đưa ghi là `"<kind>"` (giá trị `"kind":` của lời gọi và lời từ chối "none of these is …" của hàm dừng) và mọi giá trị khác được đưa (một `"key":` với chuỗi, danh sách hay đối tượng) ghi là `"<value>"`, trừ `how` là `snooze`, `off` hay `on`, nên một loại gửi dưới dạng khác tên bị ẩn ("seen drink", "seen_tired", "Seen-Eat") hay một từ thường ("tired", "drinking") không bao giờ bị ghi tên vào nhật ký; và dòng Triggered của hàm dừng ghi loại đã khai của từng kỹ năng bị dừng, không bao giờ ghi chữ mô hình gửi. Các hàm được ghi nhận từ mọi kỹ năng được nạp, lúc khởi động và mỗi lần nạp lại (`Engine::replace`, cách lamp-skills nạp kỹ năng), và một hàm được tính khi bất kỳ kỹ năng nào của nó bị ẩn, dù kỹ năng đó bị ẩn bằng cách nào (HOLD của RL và lần đọc trước trên #10750; test `a_kind_in_any_form_is_never_named_with_the_switch_off`, `the_seen_remarks_stop_says_what_they_are_and_stops_one_kind`, `skills_loaded_by_replace_hide_their_function_in_the_journal`). Bus vẫn như trước. Nhật ký ghi `skill:NAME:
 humans/doing_more not given to it: the owner hasn't said yes to its
 seen_more` một lần cho mỗi kỹ năng như vậy, chỉ ghi lại sau một lần đồng ý.
 Các lời đồng ý được đọc lúc khởi động và đọc lại cùng tệp off, trong vòng
@@ -8255,7 +8284,7 @@ nhắn, không camera, không lịch sử hay tìm kiếm), và mọi lệnh g�
 về khuôn mặt hoặc một câu (`nothing_the_reactions_see_leaves_the_lamp_through_them`);
 điều rời khỏi đèn vẫn là của riêng lamp-seen, không đổi khi bật. Nhịp clip
 vẫn là tối đa một đợt mỗi phút. Một hàm `[stop]`, `seen_remarks`, dùng chung nhờ
-`[stop] group = "seen-remarks"`; một câu không ai nghe thấy không phải là
+`[stop] group = "seen-remarks"`, với tên của mỗi phản ứng là `[stop] kind` của nó (#10682), nên "stop commenting when you see me celebrate" chỉ dừng Seen celebrating (test `the_seen_remarks_stop_says_what_they_are_and_stops_one_kind`); một câu không ai nghe thấy không phải là
 câu gần nhất. Của ai: lamp-seen không kiểm tra người lạ
 ([seen.md](../seen.md), "No stranger check"): cổng mở với bất kỳ khuôn mặt nào
 ở bàn, kể cả một vị khách bên cạnh chủ đèn, nên điều thấy có thể là của khách
@@ -8263,8 +8292,7 @@ và một câu có thể được nói khi có khách trong khung hình; bốn k
 quy tắc nào về người khác trong khung hình (không có `faces_at_most`), và chưa
 có quy tắc chủ đèn riêng cho tới khi `humans/familiar` nói ai là chủ. Chưa
 thể diễn đạt: kết quả "không nói gì" (một ghi chú luôn được nói), số đếm
-trong lời (ghi chú không có chỗ cho số), tắt theo loại (hàm chung tắt cái
-gần nhất hoặc tất cả). Các ca trong `tests/` của mỗi thư mục; bốn kỹ năng
+trong lời (ghi chú không có chỗ cho số). Các ca trong `tests/` của mỗi thư mục; bốn kỹ năng
 cùng nhau, khoảng nghỉ, một lần tăng giữa lượt nói, một lần tăng quá muộn bị
 bỏ, nắp riêng tư, một lời nhận xét vào ban đêm và một câu không ai nghe:
 `crates/skills/tests/it/seen.rs`. Khóa `[[while]]` mới

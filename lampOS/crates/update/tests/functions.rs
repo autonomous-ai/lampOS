@@ -59,7 +59,12 @@ const SERVICES: &str = "services";
 
 /// The lamp's own functions a product lamp's chat request offers now, on the
 /// product's route (`LAMP_VOICE_ROUTE=second`, bound
-/// `lamp_voice::second_provider::MAX_TOOLS`): the voice's own 34 (the desk
+/// `lamp_voice::second_provider::MAX_TOOLS`): the voice's own 36 (the
+/// voice asked out loud's `change_voice` beside it, #10737, with
+/// `LAMP_CHOSEN_VOICE` on in the product; before it 35: the language asked out loud's `change_language`
+/// since #10737, declared wherever root's change helper's socket is, a
+/// set-up lamp; before it 34:
+/// the desk
 /// time's `desk_time` since `LAMP_DESK_TIME` is on in the product, #7694,
 /// and before it 33: a made skill's change, `change_skill`, beside `make_skill` since #8008, so
 /// `make_skill`'s parameters stay within
@@ -89,14 +94,14 @@ const SERVICES: &str = "services";
 /// Pose's `set_pose` and the wellbeing skills' `[stop]`, `wellbeing_nudges`,
 /// were 3 before it; the FAQ's `lamp_help` since #5790, Light show's
 /// `light_show` since #5745, Light scenes' `light_scene` and Point the
-/// light's `point_light` since #5744): 54, and 58 with the route's 4 (the
+/// light's `point_light` since #5744): 56, and 60 with the route's 4 (the
 /// search, its fetch, the weather and the look), within the bound of 64;
 /// 52 was past the bound of 48 it had until #7433, which left out the
 /// fetch, the time elsewhere, `reports_state` and the weather on every lamp. However many skills
 /// are installed, the skills' stay 1. The test prints this split. A change
 /// to it is a change to what every session is told: say in its pull
 /// request what is left out past the bound, if anything.
-const PRODUCT_FUNCTIONS: usize = 54;
+const PRODUCT_FUNCTIONS: usize = 56;
 
 /// Every `Environment=` of a voice unit's `[Service]`.
 fn voice_environment(unit: &str) -> Vec<(String, String)> {
@@ -137,6 +142,23 @@ fn the_product_voice_s_functions_in_a_process_of_their_own() {
             .join(SERVICES)
             .to_string_lossy()
             .into_owned();
+    }
+    // The language asked out loud: declared on a set-up lamp, where the
+    // change helper's socket is, which no build machine has. Passed where
+    // `take` reads it, right after the requested audio flag.
+    if !flags
+        .iter()
+        .any(|flag| flag == lamp_voice::language_asked::FLAG)
+    {
+        let at = flags
+            .iter()
+            .position(|flag| flag == lamp_voice::requested_audio::FLAG)
+            .expect("the product's requested audio flag");
+        flags.insert(at + 1, lamp_voice::language_asked::FLAG.to_owned());
+        // The voice's beside it, as the product's chosen-voice switch says.
+        if std::env::var(lamp_msgs::chosen_voice::ENVIRONMENT).as_deref() == Ok("on") {
+            flags.insert(at + 2, lamp_voice::language_asked::VOICE_FLAG.to_owned());
+        }
     }
     let (mut settings, rest) = lamp_voice::tools::take(&flags).unwrap();
     // The coordinator passes head controls separately from the tools.

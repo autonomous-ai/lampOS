@@ -165,10 +165,59 @@ impl SkillTask {
     }
 }
 
+/// `lamp-skills`' long held triggers and the nudges' limits kept across a
+/// short restart of it (`skills/holds`, #10709; before, `holds.json` in its
+/// runtime folder): the kept value is `lamp_skills::holds`' own record,
+/// `{"version", "boot", "written_us", "holds", "limits"}`, read back by
+/// `lamp-skills` at its start on the same boot and by the voice for a
+/// skill's snooze, rest and last run. When the holds can't be kept (too
+/// big for the bus, or not published), the value says so, `"unknown":
+/// true` with no holds, and nothing is taken back. The bus's root is
+/// tmpfs: gone at a reboot, as the holds should be.
+pub struct SkillHolds;
+
+impl SkillHolds {
+    pub const TYPE: &str = "lamp_msgs/SkillHolds";
+    pub const VERSION: u32 = 2;
+    pub const TOPIC: &str = "skills/holds";
+    /// The most bytes of the payload: the bus's cap less room for the
+    /// header.
+    pub const PAYLOAD_MOST: usize = lamp_bus::MOST_BYTES - 1_000;
+
+    /// Said at a change and every 30 s while a hold is kept; never stale.
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
+    }
+}
+
+/// Where `lamp-skills` keeps its tool catalog for the voice
+/// (`skills/tools`, #10709): the path of its `tools.json`, never the file,
+/// which may be larger than the bus's 60,000-byte cap (the voice reads up
+/// to 65,536 bytes of it). Said at its start; the
+/// file is there only while a skill has a tool.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SkillTools {
+    /// The absolute path of the tools file.
+    pub file: String,
+}
+
+impl SkillTools {
+    pub const TYPE: &str = "lamp_msgs/SkillTools";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "skills/tools";
+
+    /// A setting, said once a start; never stale.
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
+    }
+}
+
 /// The skills part's optional topics, apart from the first topics.
 pub fn skills_topics() -> Vec<(&'static str, Declaration)> {
     vec![
         (SkillEvent::TOPIC, SkillEvent::declaration()),
         (SkillTask::TOPIC, SkillTask::declaration()),
+        (SkillHolds::TOPIC, SkillHolds::declaration()),
+        (SkillTools::TOPIC, SkillTools::declaration()),
     ]
 }

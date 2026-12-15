@@ -10,6 +10,8 @@ use lamp_skills::{CARRIED_FILE, Engine, OFF_FILE, holds, load, read_names};
 use std::{fs, path::Path};
 
 const BOOT: &str = "boot-a";
+/// Where a test keeps the holds: a bus root of its own (`skills/holds`).
+const HOLDS: &str = "bus";
 
 /// A nudge on stuffy air named `name`, with its own stop `stop_<name>`
 /// (`more` added to the `[stop]`).
@@ -47,7 +49,11 @@ fn started(dir: &Path, state: &Path, runtime: &Path, at_s: u64) -> Engine {
     let mut engine = Engine::new(skills(dir), true);
     engine.keep_off_in(state).unwrap();
     engine
-        .keep_holds_in(runtime.join(holds::FILE), BOOT.into(), at_s * 1_000_000)
+        .keep_holds_on(
+            &lamp_bus::Bus::new(runtime.join(HOLDS)).unwrap(),
+            BOOT.into(),
+            at_s * 1_000_000,
+        )
         .unwrap();
     engine
 }
@@ -57,7 +63,11 @@ fn started(dir: &Path, state: &Path, runtime: &Path, at_s: u64) -> Engine {
 fn before(dir: &Path, state: &Path, runtime: &Path, how: &str) {
     let mut engine = Engine::new(skills(dir), true);
     engine
-        .keep_holds_in(runtime.join(holds::FILE), BOOT.into(), 0)
+        .keep_holds_on(
+            &lamp_bus::Bus::new(runtime.join(HOLDS)).unwrap(),
+            BOOT.into(),
+            0,
+        )
         .unwrap();
     if how == "off" {
         fs::write(state.join(OFF_FILE), "sit-back\n").unwrap();
@@ -136,7 +146,7 @@ fn a_done_rest_of_sit_back_from_before_rests_posture_as_long() {
     // Kept as a rest, not a snooze alone: its done_until is written.
     engine.keep_holds(130_000_000);
     let kept: serde_json::Value =
-        serde_json::from_slice(&fs::read(runtime.path().join(holds::FILE)).unwrap()).unwrap();
+        holds::kept_on(&lamp_bus::Bus::new(runtime.path().join(HOLDS)).unwrap()).unwrap();
     let skills = &kept["limits"]["skills"];
     assert_eq!(skills["posture"]["done_until_us"], 700_000_000u64, "{kept}");
     assert_eq!(

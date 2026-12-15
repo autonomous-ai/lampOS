@@ -808,9 +808,9 @@ pub fn parse_flags(dir: &Path, flags: &[String]) -> io::Result<crate::provider_w
     // One list of watches, the Live worker's: this route does not declare the
     // tools, so none is set here that nothing would hear. One list for both
     // routes is the coordinator's, later (#7761).
-    parsed.2.tools.watch = false;
-    parsed.2.tools.decline = false;
-    if parsed.2.keep_link {
+    parsed.1.tools.watch = false;
+    parsed.1.tools.decline = false;
+    if parsed.1.keep_link {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             "the second voice route has no link to keep",
@@ -20972,15 +20972,14 @@ mod tests {
     #[test]
     fn the_second_worker_has_no_watch_tools() {
         let dir = Path::new("/run/lamp-voice");
-        let (_, _, files, _) =
-            parse_flags(dir, &strings(&["--tools", crate::watches::FLAG])).unwrap();
+        let (_, files, _) = parse_flags(dir, &strings(&["--tools", crate::watches::FLAG])).unwrap();
         assert!(!files.tools.watch);
     }
 
     #[test]
     fn the_second_worker_takes_the_task_switches_as_live_does() {
         let dir = Path::new("/run/lamp-voice");
-        let (_, _, files, _) = parse_flags(
+        let (_, files, _) = parse_flags(
             dir,
             &strings(&[
                 "--tools",
@@ -20995,7 +20994,7 @@ mod tests {
         let place = files.tools.tasks.expect("the tasks part");
         assert_eq!(place.directory, Path::new("/run/lampos-tasks"));
         assert!(place.who && place.lead_in && place.asked);
-        let (_, _, files, _) = parse_flags(
+        let (_, files, _) = parse_flags(
             dir,
             &strings(&["--tools", crate::agent_tasks::FLAG, "/run/lampos-tasks"]),
         )
@@ -21008,7 +21007,7 @@ mod tests {
     #[test]
     fn the_second_worker_takes_the_same_voice_flags_together() {
         let dir = Path::new("/run/lamp-voice");
-        let (_, _, files, _) = parse_flags(
+        let (_, files, _) = parse_flags(
             dir,
             &strings(&[
                 crate::same_voice::FLAG,
@@ -21021,7 +21020,7 @@ mod tests {
         assert_eq!(files.same_voice.as_deref(), Some(Path::new("/m.onnx")));
         assert!(files.same_voice_for_services);
         assert!(files.addressed, "the flag after them is still read");
-        let (_, _, files, _) = parse_flags(
+        let (_, files, _) = parse_flags(
             dir,
             &strings(&[crate::same_voice::FLAG, "/m.onnx", crate::addressed::FLAG]),
         )
@@ -21430,7 +21429,7 @@ mod tests {
             "--bus-root",
             "/run/lampos-bus",
         ]);
-        let (_, _, files, visual) = parse_flags(dir, &flags).unwrap();
+        let (_, files, visual) = parse_flags(dir, &flags).unwrap();
         assert_eq!(
             files.thread.as_deref(),
             Some(Path::new("/run/lamp-voice/thread.json"))

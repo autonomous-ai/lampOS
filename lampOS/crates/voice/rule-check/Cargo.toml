@@ -1,0 +1,15 @@
+[package]
+name = "lamp-voice-rule-check"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+syn = { version = "2", features = ["full", "visit"] }
+quote = "1"
+proc-macro2 = { version = "1", features = ["span-locations"] }
+sha2.workspace = true
+
+[lints]
+workspace = true

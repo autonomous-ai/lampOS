@@ -138,11 +138,8 @@ pub struct Places {
     /// linked, for each row's `needs_link` and the [`NEEDS_LINK_KIND`]
     /// event; none in a test that names no socket.
     pub link: Option<PathBuf>,
-    /// The parts this lamp lacks, as `lamp/health` says them, with
-    /// [`lamp_skills::NEEDS_ENVIRONMENT`] on in this program's own unit
-    /// (#9668, as [`Places::addons`] is read): a row whose skill needs one
-    /// does not load, and says "needs <part>". Empty with the switch off.
-    pub lacked: BTreeSet<String>,
+    /// The same marker and health snapshot used by the skill loader.
+    pub parts: lamp_skills::Parts,
 }
 
 impl Places {
@@ -159,7 +156,7 @@ impl Places {
             seen_more: std::env::var(SEEN_MORE_ENVIRONMENT).is_ok_and(|value| value == "on"),
             desk_noticing: lamp_skills::DESK_NOTICING_YES.into(),
             link: Some(crate::services::ADMIN_SOCKET.into()),
-            lacked: BTreeSet::new(),
+            parts: Default::default(),
         }
     }
 }
@@ -578,7 +575,7 @@ pub fn list(places: &Places) -> Result<Value, String> {
     let mut rows: Vec<Listed> = lamp_skills::load_each(&places.folder)
         .into_iter()
         .map(|(folder, loaded)| {
-            let mut listed = row(&folder, loaded, off.as_ref(), places.addons, &places.lacked);
+            let mut listed = row(&folder, loaded, off.as_ref(), places.addons, &places.parts);
             listed.camera_allowed = listed
                 .may_use
                 .iter()
@@ -655,7 +652,7 @@ pub(crate) fn located(places: &Places, name: &str) -> Option<(PathBuf, Group)> {
         if !fs::symlink_metadata(&folder).is_ok_and(|meta| meta.is_dir()) {
             return None;
         }
-        let group = row(&folder, loaded, None, places.addons, &places.lacked).group;
+        let group = row(&folder, loaded, None, places.addons, &places.parts).group;
         return Some((folder, group));
     }
     pushed_rows(places, None)
@@ -686,7 +683,7 @@ pub(crate) fn pushed_rows(places: &Places, off: Option<&BTreeSet<String>>) -> Ve
             Some((folder, loaded, from))
         })
         .map(|(folder, loaded, from)| {
-            let mut listed = row(&folder, loaded, off, places.addons, &places.lacked);
+            let mut listed = row(&folder, loaded, off, places.addons, &places.parts);
             listed.pushed_by = Some(PushedBy {
                 computer: cut(&from.computer, 64),
                 client: cut(&from.client, 64),
@@ -752,7 +749,7 @@ pub fn remove(places: &Places, data: &Value) -> Result<Value, String> {
         }
         return Err(format!("no skill {name} on this lamp"));
     };
-    if row(&folder, loaded, None, places.addons, &places.lacked).group == Group::Core {
+    if row(&folder, loaded, None, places.addons, &places.parts).group == Group::Core {
         return Err(format!(
             "{name} is a core skill: it comes with the lamp, so it can't be removed"
         ));
@@ -1024,7 +1021,7 @@ fn row(
     loaded: Result<lamp_skills::Skill, String>,
     off: Option<&BTreeSet<String>>,
     addons: bool,
-    lacked: &BTreeSet<String>,
+    parts: &lamp_skills::Parts,
 ) -> Listed {
     let name = folder
         .file_name()
@@ -1045,7 +1042,9 @@ fn row(
                 skill.permissions,
                 skill.description,
                 // Not loaded on a lamp that lacks a part it needs (#9668).
-                lamp_skills::need_lacked(&skill.needs, lacked).map(|part| format!("needs {part}")),
+                parts
+                    .missing(&skill.needs)
+                    .map(|part| format!("needs {part}")),
             )
         }
         // What a folder that does not load says of itself, read on its own,
@@ -1218,7 +1217,7 @@ pub mod tests {
             seen_more: false,
             desk_noticing: root.join("seen-activity.json"),
             link: None,
-            lacked: BTreeSet::new(),
+            parts: Default::default(),
         }
     }
 
@@ -1545,7 +1544,9 @@ pub mod tests {
         skill(&places, "sniff", "Sniff", "", needs);
         let rows = listed(&places);
         assert_eq!(rows[0]["loads"], true, "{rows:?}");
-        places.lacked = ["air".to_owned()].into();
+        let markers = tempfile::tempdir().unwrap();
+        fs::write(markers.path().join("body"), "").unwrap();
+        places.parts = lamp_skills::Parts::read(markers.path(), None);
         let rows = listed(&places);
         assert_eq!(rows[0]["loads"], false, "{rows:?}");
         assert_eq!(rows[0]["why"], "needs air");
@@ -1913,7 +1914,7 @@ pub mod tests {
             Ok(loaded.clone()),
             off.as_ref(),
             false,
-            &BTreeSet::new(),
+            &places.parts,
         );
         assert_eq!((stopped.can_turn_off, stopped.off), (true, Some(true)));
         let none = read_off(&places.off.with_file_name("none"));
@@ -1923,10 +1924,10 @@ pub mod tests {
             Ok(loaded.clone()),
             none.as_ref(),
             false,
-            &BTreeSet::new(),
+            &places.parts,
         );
         assert_eq!((on.can_turn_off, on.off), (true, Some(false)));
-        let unknown = row(&folder, Ok(loaded), None, false, &BTreeSet::new());
+        let unknown = row(&folder, Ok(loaded), None, false, &places.parts);
         assert_eq!((unknown.can_turn_off, unknown.off), (true, None));
     }
 

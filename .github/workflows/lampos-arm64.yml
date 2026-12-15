@@ -84,38 +84,15 @@ name: lampOS on ARM64
 on:
   push:
     branches: ['lamp-voice']
-    paths: ['lampOS/**', '.github/workflows/lampos-arm64.yml', '.github/scripts/lampos-pr-crates.py', '.github/scripts/lampos-pr-crates-test.py', '.github/scripts/lampos-source-times.py', '.github/scripts/lampos-route*.py', '.github/scripts/lampos-publish*.py', '.github/scripts/lampos-reuse*.py', '.github/scripts/lampos-stable-notes*.py', '.github/tools/lampos-promote/**']
-  # A pull request that changes only docs a build never reads skips this run (the
-  # project lead, 19 Oct 2026, #1711): the docs' and the role files' Markdown. The
-  # docs that code or tests read are named again below, so a change to one still
-  # runs. lampOS/crates/update/tests/it/ci_paths.rs fails when a crate reads one that
-  # isn't (#1791's guard). A
-  # skill's SKILL.md is part of the skill, so lampOS/skills/** always runs. The
-  # push to lamp-voice keeps every run: its artifact is what lamps install.
-  # Such a PR merges without ARM64 once the reviewer has read it
-  # (builders/reviewer.md).
-  # #1712's branch too while the second route is built on it: a pull request
-  # onto it gets its run on open and on each push (19 Oct 21:1x). Back to
-  # lamp-voice alone once #1712 lands.
+    paths: ['lampOS/**', '!lampOS/docs/**/*.md', '.github/workflows/lampos-arm64.yml', '.github/scripts/lampos-pr-crates.py', '.github/scripts/lampos-pr-crates-test.py', '.github/scripts/lampos-source-times.py', '.github/scripts/lampos-route*.py', '.github/scripts/lampos-publish*.py', '.github/scripts/lampos-reuse*.py', '.github/scripts/lampos-stable-notes*.py', '.github/tools/lampos-promote/**']
+  # Docs Markdown skips builds. Embedded docs still require a reader
+  # (READ_DOCS) and force full coverage in a mixed change. Skills still build.
   pull_request:
     branches: ['lamp-voice', 'first/voice-cascade-gemini']
     paths:
       - 'lampOS/**'
       - '!lampOS/docs/**/*.md'
       - '!lampOS/builders/**'
-      - 'lampOS/docs/attention.md'
-      - 'lampOS/docs/brain-build.md'
-      - 'lampOS/docs/control.md'
-      - 'lampOS/docs/endpoint-detection.md'
-      - 'lampOS/docs/endpoint-pilot.md'
-      - 'lampOS/docs/install.md'
-      - 'lampOS/docs/memory.md'
-      - 'lampOS/docs/msgs.md'
-      - 'lampOS/docs/setup.md'
-      - 'lampOS/docs/skill-format.md'
-      - 'lampOS/docs/skills.md'
-      - 'lampOS/docs/switches.md'
-      - 'lampOS/docs/updates.md'
       - '.github/workflows/lampos-arm64.yml'
       - '.github/scripts/lampos-pr-crates.py'
       - '.github/scripts/lampos-pr-crates-test.py'
