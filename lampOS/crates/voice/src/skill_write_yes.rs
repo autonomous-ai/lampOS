@@ -435,6 +435,16 @@ pub fn clear_for_test() {
     kept::agreed(|agreed| *agreed = None);
 }
 
+/// The worker has already verified the app or trigger note and created
+/// its wait. A written command without that exact wait is not a question.
+pub(crate) fn noted_in(request: u64) -> bool {
+    kept::waiting(|waiting| {
+        waiting
+            .as_ref()
+            .is_some_and(|w| w.noted && w.request == request)
+    })
+}
+
 /// Whether the wait `id` is the one waiting: a voice make's, a read-back's,
 /// a task's or an app make's code alike.
 pub fn waits(id: &str) -> bool {
@@ -1521,6 +1531,8 @@ pub fn approve(
             return json!({ "error": REMOVE_NOT_TAKEN });
         }
         crate::consent::Kind::Remove
+    } else if waiting.asks.code {
+        crate::consent::Kind::Activate
     } else {
         crate::consent::Kind::Skill
     };

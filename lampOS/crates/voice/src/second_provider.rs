@@ -7574,6 +7574,14 @@ impl Engine {
                     })
                 };
                 let lease = memory_scope.as_ref().map(|scope| scope.lease());
+                if !quoted && !look {
+                    crate::consent::skill_prompt(
+                        request,
+                        session,
+                        lease.as_ref(),
+                        (self.shared.clock)(),
+                    );
+                }
                 // What was said of the look goes beside the picture, before
                 // its note (`LAMP_LOOK_TOLD`); never without a picture.
                 let told = look_turn
@@ -10761,8 +10769,7 @@ async fn spoken(
         && let Some(heard) = short_line_text(&text)
     {
         eprintln!(
-            "lamp-voice second: request {request}: a short line is answered: heard {heard:?}, called {called}, said by a name {}, whole {} (LAMP_SHORT_LINE_TEXT)",
-            false,
+            "lamp-voice second: request {request}: a short line is answered: heard {heard:?}, called {called}, said by a name false, whole {} (LAMP_SHORT_LINE_TEXT)",
             whole_already(&text)
         );
         #[cfg(test)]
@@ -11055,13 +11062,24 @@ async fn spoken(
     // And a write read back and waiting for its "send", with what it holds
     // (#5962): never asked for again.
     // A plain no to a task read back drops it at once (#6582).
-    crate::consent::addressed(
-        request,
-        turn.session,
-        scope.as_ref(),
-        &text,
-        (shared.clock)(),
-    );
+    // A name-only event vetoes a write even if the recognizer supplied
+    // words that the current language does not recognize as a greeting.
+    let name_only = marks.called.load(Ordering::Acquire)
+        || called
+        || text.trim().is_empty()
+        || name_alone(&text)
+        || crate::attention::only_the_name(&text);
+    // A bare call has no reply to consume. The matching question keeps
+    // its original timestamp and owner until an actual reply arrives.
+    if !name_only {
+        crate::consent::addressed(
+            request,
+            turn.session,
+            scope.as_ref(),
+            &text,
+            (shared.clock)(),
+        );
+    }
     let declined = shared
         .task_declined
         .as_ref()
@@ -11086,10 +11104,10 @@ async fn spoken(
         {
             let (yes, words) = (yes.clone(), text.clone());
             let person = crate::services::owner_of(scope.as_ref());
-            tokio::task::spawn_blocking(move || yes(request, &words, person.as_deref()))
-                .await
-                .ok()
-                .flatten()
+            let take = move || yes(request, &words, person.as_deref());
+            #[cfg(test)]
+            let take = crate::consent::in_worker(take);
+            tokio::task::spawn_blocking(take).await.ok().flatten()
         }
         _ => None,
     };
@@ -11205,13 +11223,6 @@ async fn spoken(
     // Its words too: only a plain yes the code reads confirms a made
     // skill's remove (`skill_write_yes::plain_answer`, #7683), and only a
     // plain replace a clash's replace (`made_clash::line_heard`).
-    // A name-only event vetoes a write even if the recognizer supplied
-    // words that the current language does not recognize as a greeting.
-    let name_only = marks.called.load(Ordering::Acquire)
-        || called
-        || text.trim().is_empty()
-        || name_alone(&text)
-        || crate::attention::only_the_name(&text);
     crate::skill_write_yes::line_heard(request, name_only, &text);
     crate::made_clash::line_heard(request, name_only, &text);
     // A remove on the line right after one that found nothing is asked
@@ -17767,10 +17778,7 @@ async fn answer(
     let event_words = said.clone();
     // The line's words, for a carried keep held on it ([`hold_carried_keep`]).
     let carried_line = said.clone();
-    // One of the onboarding walk's fixed lines, written by the lamp: if its
-    // chat has not begun in time, its exact words are said as they are
-    // rather than the walk's line left unsaid (lamp-52e6, 28 Oct 16:42).
-    // Never a person's line, a reminder, a look or an add-on's quoted line.
+    // Only an unquoted, non-look instruction from the lamp can own its words.
     let written = matches!(
         asked,
         Asker::Written {
@@ -17779,12 +17787,6 @@ async fn answer(
             quoted: false
         }
     );
-    let mut fixed = written
-        .then(|| crate::onboarding::fixed_words(&said).map(str::to_owned))
-        .flatten();
-    // One the walk says itself (#3769, lamp-52e6 30 Oct 08:22: the model
-    // said its own small talk in place of the sentence prompt): its words,
-    // and no chat at all.
     // The photo face's ask (`photo_faces::turn`), the coordinator's: a yes
     // is held for it from now ([`a_yes_held`]), known from the turn alone.
     if written
@@ -17794,7 +17796,13 @@ async fn answer(
         *asked = Some(Instant::now());
     }
     let own = written
-        .then(|| crate::onboarding::own_words(&said).map(str::to_owned))
+        // A fixed instruction already has the exact words. Send it through
+        // the same output path even when no chat service is available.
+        .then(|| {
+            crate::onboarding::own_words(&said)
+                .or_else(|| crate::onboarding::fixed_words(&said))
+                .map(str::to_owned)
+        })
         .flatten()
         // A made skill's line (#7937): its words as written, no chat asked.
         // Asked of the model beside the conversation, "Here is your daily
@@ -18558,7 +18566,10 @@ async fn answer(
                         .iter()
                         .any(|name| hold(request, name))
                 });
-            let mut before_result = may_hold.then(String::new);
+            // A replacement attempted in the words-only round cannot run.
+            // Wait for the result before speaking a predicted success.
+            let pending_cancel = words_round && change.cancelled_unreplaced();
+            let mut before_result = (may_hold || pending_cancel).then(String::new);
             // After a turn's candidates, the round's words wait for its end
             let mut calls = Vec::new();
             let mut reasoning = None;
@@ -18616,20 +18627,6 @@ async fn answer(
                             kept_calls_dropped = true;
                             refused = true;
                             break;
-                        }
-                        // An onboarding fixed line whose chat failed before
-                        // any word (a 402 in 0.9 s, lamp-52e6 29 Oct 07:35)
-                        // is said in its own words, as one not begun in time.
-                        if first
-                            && round == 1
-                            && let Some(words) = fixed.take()
-                        {
-                            eprintln!(
-                                "lamp-voice second: request {request} chat round {round} failed; the onboarding line's own words are said"
-                            );
-                            shared.emit(ProviderOutput::OwnWordsSaid { request }).await;
-                            queue.push(words).await?;
-                            return Ok(());
                         }
                         // `LAMP_LOOK_SAYS_AT_ONCE`: after the look's phrase a
                         // round 1 that fails ends in the look as one not begun
@@ -18962,10 +18959,21 @@ async fn answer(
                     }
                     // The round past the cap declares no function: a call
                     // in it is never run.
-                    ChatEvent::ToolCalls(asked) if words_round => eprintln!(
-                        "lamp-voice second: request {request} chat round {round}: {} call(s) past the round cap not run",
-                        asked.len()
-                    ),
+                    ChatEvent::ToolCalls(asked) if words_round => {
+                        eprintln!(
+                            "lamp-voice second: request {request} chat round {round}: {} call(s) past the round cap not run",
+                            asked.len()
+                        );
+                        if pending_cancel
+                            && asked.iter().any(|call| {
+                                crate::policy_holds::SETS_TO_COME.contains(&call.name.as_str())
+                            })
+                        {
+                            return queue
+                                .push(shared.fixed(CANCELLED_NOT_SET_LINE).to_owned())
+                                .await;
+                        }
+                    }
                     ChatEvent::ToolCalls(asked) => {
                         called_us = monotonic_us();
                         calls = asked;
@@ -20318,13 +20326,13 @@ async fn answer(
                     answer.told = crate::made_turn::turned_on_for_ask(&spoken, &answer.told);
                     on_ran = Some(((call.name.clone(), call.args.clone()), answer.told.clone()));
                 }
-                if crate::made_turn::turned(&call.name, &call.args, &answer.told) {
-                    if answer.told["off"] == false {
-                        turned_on_now = true;
-                        model_on = answer.told[crate::made_turn::TURN_ON]
-                            .as_str()
-                            .map(str::to_owned);
-                    }
+                if crate::made_turn::turned(&call.name, &call.args, &answer.told)
+                    && answer.told["off"] == false
+                {
+                    turned_on_now = true;
+                    model_on = answer.told[crate::made_turn::TURN_ON]
+                        .as_str()
+                        .map(str::to_owned);
                 }
                 // The first setup save refused only for the read-back's yes
                 // is held for that yes ([`HeldSave`]); any other answer to a
