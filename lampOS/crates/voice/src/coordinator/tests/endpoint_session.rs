@@ -3013,6 +3013,7 @@ fn speak_now_name_pause_request_only_the_request_reaches_playback() {
         None,
         PeerMode::Stepped,
         Lamp {
+            retires: true,
             end_silence_blocks: Some(60),
             levels: Some(|block| if script(block) == SPEECH { 2_000 } else { 20 }),
             echo: Some(over_at_1000),

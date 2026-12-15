@@ -67,6 +67,14 @@ impl Test {
         written: &str,
         (source, basis): (crate::speak_now::Source, &'static str),
     ) -> Self {
+        Self::writing_ticket(written, (source, basis), crate::say::ticket_for_test(skill))
+    }
+
+    fn writing_ticket(
+        written: &str,
+        (source, basis): (crate::speak_now::Source, &'static str),
+        (ticket, answered): (crate::say::Ticket, mpsc::Receiver<Answer>),
+    ) -> Self {
         let directory = SessionDirectory::create().unwrap();
         let (channels, peer) = pair(&directory, "speaker");
         let (mut provider, mut provider_peer) = pair(&directory, "provider");
@@ -82,7 +90,6 @@ impl Test {
         owner
             .set_admission(now(), AdmissionState::OpenUntil(until))
             .unwrap();
-        let (ticket, answered) = crate::say::ticket_for_test(skill);
         let mut reply = None;
         let mut queue = VecDeque::new();
         let mut trace = SessionState::default();
@@ -168,8 +175,7 @@ impl Test {
         .unwrap();
     }
 
-    /// One generation of the model's audio, handed to the speaker.
-    fn generation(&mut self, value: i16) -> SpeakerChunk {
+    fn queue_generation(&mut self, value: i16) {
         self.renew_input_evidence();
         let request = self.reply.as_ref().unwrap().owner.turn();
         let received_at = monotonic_us();
@@ -197,6 +203,11 @@ impl Test {
             &ProviderOutput::GenerationComplete { request },
         )
         .unwrap();
+    }
+
+    /// One generation of the model's audio, handed to the speaker.
+    fn generation(&mut self, value: i16) -> SpeakerChunk {
+        self.queue_generation(value);
         dispatch_speaker_chunk(
             &mut self.owner,
             &mut self.reply,
@@ -2638,4 +2649,72 @@ fn speak_now_rechecks_photo_and_onboarding_when_night_begins_before_playback() {
         TEST_QUIET_HOURS.with(|hours| hours.set(false));
         assert_eq!(night, Ok(()));
     }
+}
+
+/// Use the shipped trigger and words. The skill waits before submitting its
+/// say, but a person can still start talking while the audio is being made.
+fn skill_yields_before_first_packet(skill: &str, manifest: &str, wait: &str, cooldown: &str) {
+    use crate::say::{NORMAL_PRIORITY, Says};
+    use crate::speak_now::{Arbiter, Source};
+
+    let file: toml::Table = toml::from_str(manifest).unwrap();
+    let trigger = &file["trigger"][0];
+    assert_eq!(trigger["wait"].as_str(), Some(wait));
+    assert_eq!(trigger["cooldown"].as_str(), Some(cooldown));
+    let say = file["do"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find_map(|action| action.get("say"))
+        .unwrap();
+    let note = say.as_str().or_else(|| say["note"].as_str()).unwrap();
+    let (mut says, answered) = Says::note_for_test(skill, note, NORMAL_PRIORITY);
+    let (written, _, ticket, _) = says.take(0).unwrap();
+    assert_eq!(ticket.skill(), skill);
+    assert!(ticket.unasked());
+    let mut test =
+        Test::writing_ticket(&written, (Source::Answer, "skill_says"), (ticket, answered));
+    test.queue_generation(17);
+    let mut arbiter = Arbiter::default();
+    let current = test.reply.as_ref().unwrap();
+    assert!(current.awaiting_start() && current.has_speaker_chunk());
+    assert_eq!(current.may_begin(&arbiter, test.snapshot), Ok(()));
+    arbiter.observe(true, Some(current.owner.turn()));
+    assert!(
+        arbiter
+            .cancel_denied(
+                &mut test.owner,
+                &mut test.reply,
+                &mut test.trace,
+                test.snapshot,
+                test.pending.is_some()
+            )
+            .unwrap()
+    );
+    assert_eq!(
+        test.answered.try_recv(),
+        Ok(Answer::Done(Outcome::Dropped("person_speaking".into())))
+    );
+    assert!(test.reply.is_none());
+    assert!(test.peer.data.receive::<SpeakerChunk>().unwrap().is_none());
+}
+
+#[test]
+fn speak_now_welcome_back_yields_to_a_person() {
+    skill_yields_before_first_packet(
+        "welcome-back",
+        include_str!("../../../../../skills/welcome-back/skill.toml"),
+        "60s",
+        "20m",
+    );
+}
+
+#[test]
+fn speak_now_sit_back_yields_to_a_person() {
+    skill_yields_before_first_packet(
+        "sit-back",
+        include_str!("../../../../../skills/sit-back/skill.toml"),
+        "10m",
+        "30m",
+    );
 }
