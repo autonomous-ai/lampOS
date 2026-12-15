@@ -998,11 +998,18 @@ sau:
      động ngoài danh sách ("…, remind me to stretch", "…, wake me up", "…, set
      a timer …", "…, tell me to stretch"): vẫn là việc của set_reminder,
      repeat_reminder, set_timer hay mô hình như trước. Sau một mốc giờ lặp,
-     "tell me" chỉ là việc lấy dữ liệu khi đứng trước "my", "the", "if",
-     "whether", "who", "what", "when", "where", "which", "any", "new",
-     "next", "a", "an", "how many", "how much" hoặc một từ kết thúc bằng "'s"
-     (`FETCHED`): "Every day at noon, tell me lunch time" và "…, tell me it
-     is bedtime" vẫn là việc của repeat_reminder. Chỉ tiếng Anh: mốc giờ nói
+     "tell me" chỉ là việc lấy dữ liệu khi đứng trước "if", "whether", "who",
+     "which", "any", "new", "next", "how many" hoặc "how much" (`FETCHED`),
+     hoặc trước "my", "the" hay một từ kết thúc bằng "'s" mà trong ba từ sau
+     có một danh từ lấy dữ liệu (`FETCH_NOUNS`: inbox, email, calendar,
+     agenda, schedule, meeting(s), weather, forecast, news, headlines, price,
+     count và tương tự); hành động có "remind" hoặc "reminder" (`REMINDING`)
+     không bao giờ bị ép. Vì vậy "Every day at noon, tell me lunch time",
+     "…, tell me the trash goes out", "…, tell me my pills", "…, tell me
+     when to leave", "…, tell me a joke" và "…, tell me a reminder to drink
+     water" vẫn là việc của repeat_reminder hay mô hình. Lời nhắc có danh từ
+     lấy dữ liệu ("…, tell me the news is on") vẫn bị ép: một lần tạo sai,
+     chưa đo. Chỉ tiếng Anh: mốc giờ nói
      bằng ngôn ngữ khác không bao giờ được đọc. Chưa đo trên đèn. Những
      chỗ bỏ sót an toàn (được hỏi như trước): lời chào khác trước phần mở
      đầu, một từ `DOUBT` bên trong hành động ("stop the music", "make sure

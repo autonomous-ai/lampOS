@@ -4612,10 +4612,17 @@ gone ([switches.md](switches.md)). What happens:
      me to stretch", "…, wake me up", "…, set a timer …", "…, tell me to
      stretch"): set_reminder's, repeat_reminder's, set_timer's or the
      model's, as before. Behind a clock opener "tell me" is a fetch only
-     before "my", "the", "if", "whether", "who", "what", "when", "where",
-     "which", "any", "new", "next", "a", "an", "how many", "how much" or a
-     word ending "'s" (`FETCHED`): "Every day at noon, tell me lunch time"
-     and "…, tell me it is bedtime" stay repeat_reminder's. English only: a
+     before "if", "whether", "who", "which", "any", "new", "next", "how
+     many" or "how much" (`FETCHED`), or before "my", "the" or a word ending
+     "'s" with a fetch noun (`FETCH_NOUNS`: inbox, email, calendar, agenda,
+     schedule, meeting(s), weather, forecast, news, headlines, price, count
+     and the like) in the next three words; and an act holding "remind" or
+     "reminder" (`REMINDING`) is never forced. So "Every day at noon, tell
+     me lunch time", "…, tell me the trash goes out", "…, tell me my pills",
+     "…, tell me when to leave", "…, tell me a joke" and "…, tell me a
+     reminder to drink water" stay repeat_reminder's or the model's. A
+     reminder worded with a fetch noun ("…, tell me the news is on") is
+     still forced: a wrong make, not measured. English only: a
      clock said in another language is never read. Not yet measured on a
      lamp. Misses that fail safe (asked as before): other
      greetings before the opening, a `DOUBT` word inside the act ("stop the

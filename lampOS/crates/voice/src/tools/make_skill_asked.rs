@@ -345,28 +345,59 @@ const TOLD_BACK: &[&[&str]] = &[
     &["a", "compliment"],
 ];
 /// Behind a standing clock opener, "tell me" is a fetch only before one of
-/// these or a word ending "'s" ("tell me my inbox", "tell me if Anna
-/// emailed", "tell me tomorrow's meetings"); any other words ("tell me lunch
-/// time", "tell me it is bedtime") are a repeat reminder the person may
-/// mean, left to the model (#10680 review).
+/// these ("tell me if Anna emailed", "tell me how many emails came"), or
+/// before "my", "the" or a word ending "'s" with a [`FETCH_NOUNS`] word in
+/// the three words after it ("tell me my unread email count", "tell me
+/// tomorrow's meetings"); any other words ("tell me lunch time", "tell me
+/// the trash goes out", "tell me my pills", "tell me when to leave") are a
+/// repeat reminder the person may mean, left to the model (#10680 review).
 const FETCHED: &[&[&str]] = &[
-    &["my"],
-    &["the"],
     &["if"],
     &["whether"],
     &["who"],
-    &["what"],
-    &["when"],
-    &["where"],
     &["which"],
     &["any"],
     &["new"],
     &["next"],
-    &["a"],
-    &["an"],
     &["how", "many"],
     &["how", "much"],
 ];
+/// What a clock's "tell me my/the/X's …" fetches ([`FETCHED`]).
+const FETCH_NOUNS: &[&str] = &[
+    "inbox",
+    "email",
+    "emails",
+    "mail",
+    "mails",
+    "calendar",
+    "agenda",
+    "schedule",
+    "meeting",
+    "meetings",
+    "events",
+    "weather",
+    "forecast",
+    "temperature",
+    "news",
+    "headlines",
+    "headline",
+    "article",
+    "story",
+    "stories",
+    "post",
+    "posts",
+    "price",
+    "prices",
+    "stock",
+    "stocks",
+    "score",
+    "scores",
+    "issues",
+    "count",
+];
+/// A reminder's words: behind a clock opener an act holding one is
+/// repeat_reminder's, never forced ("…, tell me a reminder to drink water").
+const REMINDING: &[&str] = &["remind", "reminds", "reminder", "reminders"];
 
 /// Whether `words`, the line's opening clauses, are only a standing clock
 /// time (#10680, kit-10046's f27 on lamp-9adf, 14 Dec: "Every Sunday at ten
@@ -408,7 +439,9 @@ fn clock_said(word: &str) -> bool {
 /// morning at seven, wake me up", "…, remind me to stretch", "…, tell me to
 /// stretch") stay the model's, and a one-off time is never read. Behind a
 /// clock opener "tell me" is a fetch only before one of [`FETCHED`] or a
-/// word ending "'s", so "…, tell me lunch time" stays repeat_reminder's.
+/// before "my", "the" or a word ending "'s" ahead of a [`FETCH_NOUNS`] word,
+/// and an act holding a word of [`REMINDING`] is never forced, so "…, tell
+/// me lunch time" and "…, tell me my pills" stay repeat_reminder's.
 pub fn asks_standing(said: &str) -> bool {
     // "10 a.m." is a time, not the end of a sentence.
     let said = ["a.m.", "p.m.", "a.m", "p.m"].iter().fold(
@@ -452,15 +485,24 @@ pub fn asks_standing(said: &str) -> bool {
         let Some(taken) = taken else { break };
         act.drain(..taken);
     }
+    // "tell me my/the/X's <a fetch noun>": the noun in the next 3 words.
+    let names_a_fetch = |told: usize| {
+        act.get(told)
+            .is_some_and(|word| matches!(word.as_str(), "my" | "the") || word.ends_with("'s"))
+            && act
+                .iter()
+                .skip(told + 1)
+                .take(3)
+                .any(|word| FETCH_NOUNS.contains(&word.as_str()))
+    };
     let fetch = phrase_at(&act, 0, TOLD).is_some_and(|told| {
         phrase_at(&act, told, TOLD_BACK).is_none()
-            && (!clock
-                || phrase_at(&act, told, FETCHED).is_some()
-                || act.get(told).is_some_and(|word| word.ends_with("'s")))
+            && (!clock || phrase_at(&act, told, FETCHED).is_some() || names_a_fetch(told))
     });
     let colour = phrase_at(&act, 0, &[&["make", "it"]]).is_some_and(|it| one_of(&act, it, COLOURS));
     (fetch || colour || phrase_at(&act, 0, ACTS).is_some())
         && phrase_at(&act, 0, REFUSED).is_none()
+        && !(clock && act.iter().any(|word| REMINDING.contains(&word.as_str())))
         && !(0..act.len()).any(|at| phrase_at(&act, at, NAMING).is_some())
         && !act.iter().any(|word| {
             [DOUBT, ANSWERING, SAYS_BACK, KIDDING]
@@ -872,8 +914,9 @@ mod tests {
             "Every Sunday, at ten am, hum something cheerful.",
             "Every day, at noon, tell me my unread email count.",
             // A fetch's object after "tell me" behind a clock.
-            "Every day at noon, tell me a joke.",
             "Every hour, tell me whether it rains.",
+            "Every hour, tell me which emails are urgent.",
+            "Every hour, tell me any new emails.",
             "Every morning at eight, tell me what's on my calendar.",
             "Every day at five, tell me how much Bitcoin moved.",
         ] {
@@ -916,6 +959,19 @@ mod tests {
             "Every evening at nine, tell me sleep well.",
             "Every evening at nine, tell me nite.",
             "Every day at noon, tell me lunch time.",
+            "Every Friday, tell me the trash goes out.",
+            "Every Tuesday night, tell me the bins go out.",
+            "Every day at noon, tell me a reminder to drink water.",
+            "Every morning at eight, tell me my pills.",
+            "Every morning at eight, tell me my vitamins.",
+            "Every morning at seven, tell me the kids need lunch.",
+            "Every day at five, tell me when to leave.",
+            "Every evening, tell me what to pack for tomorrow.",
+            "Every day at noon, tell me mom's birthday is coming.",
+            "Every morning, tell me where my keys are.",
+            "Every evening at six, tell me an affirmation.",
+            "Every day at noon, tell me a joke.",
+            "Every morning at eight, read my calendar and remind me to stretch.",
             // Not a clock time, or a doubt, a question, a second sentence.
             "Every time I sit down, turn the light on.",
             "Every one of these lights, turn them blue.",
