@@ -3850,6 +3850,54 @@ kiểm tra của make cần namespace riêng, được namespace của agent gi�
 hai được dặn chạy launcher ở foreground và chờ nó kết thúc. Tham số của việc
 nói như trên. Cần phần 1 (đường model) và phần 2 (cài đặt) để chạy thật.
 
+#### Gemini CLI chạy trực tiếp (#10676)
+
+Gemini CLI, được cài bằng nút bấm trong app (`gemini_install` của
+lamp-update, docs/install.md, "Gemini CLI on the lamp"), đi cùng đường trực
+tiếp như Codex và Claude Code ở trên, không có công tắc riêng (luật không
+thêm cờ của chủ, #10584): session của nó (`pai_agent_gateway::gemini`,
+`direct::GEMINI_LAMP`) được dựng trên mọi đèn và chỉ sẵn sàng khi
+`/usr/local/bin/gemini` là wrapper có namespace của lamp-update (cùng
+`fence_gate`, `# lampOS: gemini in its own namespace ...`) và thư mục làm
+việc `/var/lib/lampos-gemini/work` có ở đó. Vì vậy nó là một engine của
+đèn, và app có thể đặt nó làm mặc định (`engines.default`,
+`app_engine_default`), đúng khi wrapper đó có ở đó, như Codex và Claude Code
+(`LampSide::direct`, `lamp_order`,
+`direct::per_turn`, luật chung mà mọi kiểm tra engine chạy theo lượt đọc).
+Mỗi lượt là một lần chạy headless, `gemini --skip-trust --output-format
+stream-json [tham số theo loại] -p <lời>`, trong thư mục riêng của lượt:
+`--skip-trust` vì thư mục đó mới mỗi lượt và Gemini CLI 0.73.0 từ chối chạy
+headless trong thư mục nó chưa tin; không dùng `--resume` hay
+`--session-id`, nên mỗi việc bắt đầu mới, như Codex và Claude Code. Việc nói
+chạy ở chế độ duyệt mặc định của Gemini CLI (công cụ nào cần hỏi thì bị từ
+chối, vì ở headless không ai trả lời); skill run chỉ được chạy launcher
+(`--allowed-tools run_shell_command(/usr/local/lib/lampos/skill-start)`, chặn
+mọi lệnh shell khác); make chạy với `--approval-mode yolo`, được namespace
+của agent giữ lại; cả hai được dặn chạy launcher ở foreground. Các dòng
+stream-json được đọc như sự kiện của một run Hermes: `init` là bắt đầu,
+`message` của `assistant` (gửi từng phần) là lời, nối lại từ sau `tool_use`
+cuối thành câu trả lời, `tool_use` và `tool_result` là bắt đầu và kết thúc
+một công cụ, `error` được giữ làm lời lỗi, `result` có `status` `success` là
+kết thúc, `result` khác là lỗi với `error.message` của nó. Gemini CLI đăng
+nhập qua forwarder của đèn, không cần key cá nhân (Lead trên #10676; route
+của forwarder là #10688): lamp-tasks không đưa gì cho nó, namespace của nó
+(`gemini-ns`) đọc token của forwarder như của Codex và Claude Code và đưa
+vào `GEMINI_API_KEY`, với forwarder là `GOOGLE_GEMINI_BASE_URL`, nên một lần
+chạy qua Harness cũng đăng nhập như vậy. Cài đặt hệ thống của nó chọn đăng
+nhập bằng API key đó và nén hội thoại ở 10% ngữ cảnh mà Gemini CLI tưởng là
+của model (`model.compressionThreshold` 0.1, khoảng 105K token, dưới ~128K
+của DeepSeek sau forwarder; docs/install.md, "Gemini CLI on the lamp").
+Store có việc của Gemini CLI được ghi là schema 10 (`SCHEMA` trong
+`engine.rs`), mà bản build trước sẽ để sang một bên. **Quay lui:** quay về
+một bản build đọc schema 9 sau khi đã lưu bất kỳ việc nào của Gemini CLI sẽ
+để CẢ store sang một bên, không chỉ các việc của Gemini CLI
+(`tasks.sqlite3.newer-10-<secs>`, có tên trong `set_aside` của summary), và
+bắt đầu store trống: mọi việc còn đang theo dõi và mọi câu trả lời chưa báo,
+dù của engine nào, bị mất với bản build đó, và nó không báo cho ai. Cập nhật
+lên lại không gộp nó về; chỉ đổi tên file bằng tay mới được. Các lời "có"
+đã nhớ và kỹ năng đã tạo nằm ở lamp-control và lamp-skills, không bị ảnh
+hưởng. Test: `engine::tests::a_new_stored_value_comes_with_a_schema_bump`.
+
 #### Người dùng dừng một việc đang chạy (`stop`)
 
 Câu "dừng việc đó" của giọng nói là op `stop` của phần tasks:
@@ -4806,7 +4854,8 @@ lamp-c0a4) thì không đổi gì: OpenClaw vẫn là engine của đèn, và ph
   (hoặc khi đăng xuất, #6407), các engine của đèn là những engine đang bật,
   như trước. Dù thế nào, Codex và Claude Code có công tắc trực tiếp đang bật
   (`LAMP_TASKS_CODEX_DIRECT`, `LAMP_TASKS_CLAUDE_DIRECT`,
-  `LampSide::direct`, #9646, #9647) nằm trong số đó khi wrapper của chúng có
+  `LampSide::direct`, #9646, #9647), và Gemini CLI, không có công tắc
+  (#10676), nằm trong số đó khi wrapper của chúng có
   ở đó, kể cả khi Harness chưa báo, sau các engine kia: lamp-tasks tự
   chạy chúng, nên agent vừa được cài bằng nút bấm trong app có thể đặt làm
   mặc định ngay, không phải chờ lần xem sau của Harness (khoảng 5 phút; Finn,

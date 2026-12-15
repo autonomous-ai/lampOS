@@ -383,7 +383,7 @@ pub const AGENT_NOT_LINKED: &str = "is an agent the lamp can run, not a service 
 /// no spaces, hyphens or case (`lamp_tasks`' engines, as people call them).
 // ponytail: a fixed list of the agents people name; a new Harness engine
 // people say as a service joins it.
-const AGENTS: [&str; 8] = [
+const AGENTS: [&str; 10] = [
     "openclaw",
     "hermes",
     "claudecode",
@@ -391,6 +391,8 @@ const AGENTS: [&str; 8] = [
     "codex",
     "opencode",
     "devin",
+    "geminicli",
+    "gemini",
     "agent",
 ];
 
@@ -6799,7 +6801,14 @@ mod tests {
     fn an_agent_named_as_a_service_is_never_sent_to_linked_accounts() {
         let dir = tempfile::tempdir().unwrap();
         let services = services(dir.path(), "{}");
-        for agent in ["OpenClaw", "Open Claw", "hermes", "Claude Code", "Codex"] {
+        for agent in [
+            "OpenClaw",
+            "Open Claw",
+            "hermes",
+            "Claude Code",
+            "Codex",
+            "Gemini CLI",
+        ] {
             let read = run(services.tool(&read_line(json!({"service":agent,"what":"recent"}))));
             let told = read["error"].as_str().unwrap();
             assert_eq!(told, format!("{agent} {AGENT_NOT_LINKED}"));

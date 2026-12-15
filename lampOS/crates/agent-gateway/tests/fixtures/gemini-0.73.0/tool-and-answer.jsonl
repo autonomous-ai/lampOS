@@ -1,0 +1,8 @@
+{"type":"init","timestamp":"2026-12-15T02:40:00.000Z","session_id":"6f1c2a9e-0d3b-4c55-9b7e-1a2b3c4d5e6f","model":"gemini-2.5-pro"}
+{"type":"message","timestamp":"2026-12-15T02:40:00.010Z","role":"user","content":"New task t1: say hi"}
+{"type":"message","timestamp":"2026-12-15T02:40:01.200Z","role":"assistant","content":"I will run it.","delta":true}
+{"type":"tool_use","timestamp":"2026-12-15T02:40:01.300Z","tool_name":"run_shell_command","tool_id":"run_shell_command-1765766401300-0","parameters":{"command":"echo hi","description":"Say hi"}}
+{"type":"tool_result","timestamp":"2026-12-15T02:40:01.900Z","tool_id":"run_shell_command-1765766401300-0","status":"success","output":"hi"}
+{"type":"message","timestamp":"2026-12-15T02:40:02.400Z","role":"assistant","content":"Done: ","delta":true}
+{"type":"message","timestamp":"2026-12-15T02:40:02.450Z","role":"assistant","content":"hi","delta":true}
+{"type":"result","timestamp":"2026-12-15T02:40:02.500Z","status":"success","stats":{"total_tokens":32,"input_tokens":20,"output_tokens":12,"cached":0,"input":20,"duration_ms":2500,"tool_calls":1,"models":{"gemini-2.5-pro":{"total_tokens":32,"input_tokens":20,"output_tokens":12,"cached":0,"input":20}}}}
