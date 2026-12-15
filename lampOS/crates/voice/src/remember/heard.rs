@@ -65,9 +65,7 @@ pub(crate) fn set_on_for_test(on: bool) {
 /// Only the exact value `on` (#8570, S13). A yes said again after a yes
 /// told the write is done ([`done_already`]) is told it is done too: the
 /// turn between, only a yes answered with no memory call, does not end
-/// "your last turn" ([`done_last_turn`]). And a done forget's yes backs the
-/// "Forgotten." its turn says, so the action-claim check never asks it
-/// again (`second_provider`, lamp-06c1 req 467). Off, both as before.
+/// "your last turn" ([`done_last_turn`]).
 pub const DONE_YES_AGAIN_ENVIRONMENT: &str = "LAMP_MEMORY_DONE_YES_AGAIN";
 static DONE_YES_AGAIN: OnceLock<bool> = OnceLock::new();
 
@@ -75,10 +73,6 @@ static DONE_YES_AGAIN: OnceLock<bool> = OnceLock::new();
 thread_local! {
     /// [`DONE_YES_AGAIN_ENVIRONMENT`] for one test's own thread.
     static DONE_YES_AGAIN_FOR_TEST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// What [`done_already`] gives in one test's own thread, in place of the
-    /// memory's done write: the seam a turn-level test needs, since the
-    /// write lives in the process's one Days client.
-    static DONE_ALREADY_FOR_TEST: std::cell::Cell<Option<super::MemoryDone>> = const { std::cell::Cell::new(None) };
 }
 
 /// Whether [`DONE_YES_AGAIN_ENVIRONMENT`] is on in this process, read once.
@@ -95,13 +89,6 @@ pub fn done_yes_again_on() -> bool {
 #[cfg(test)]
 pub(crate) fn set_done_yes_again_for_test(on: bool) {
     DONE_YES_AGAIN_FOR_TEST.with(|cell| cell.set(on));
-}
-
-/// [`done_already`]'s answer for the calling test's thread alone: `done`,
-/// its note told.
-#[cfg(test)]
-pub(crate) fn set_done_already_for_test(done: Option<super::MemoryDone>) {
-    DONE_ALREADY_FOR_TEST.with(|cell| cell.set(done));
 }
 
 #[cfg(test)]
@@ -491,13 +478,6 @@ pub(crate) fn done_already(
     request: u64,
     lease: Option<&crate::memory_scope::ScopeLease>,
 ) -> Option<(Option<String>, super::MemoryDone)> {
-    #[cfg(test)]
-    if let Some(done) = DONE_ALREADY_FOR_TEST.with(std::cell::Cell::get) {
-        return Some((
-            Some(format!("{DONE_ALREADY_TOLD} {})", done_note(done))),
-            done,
-        ));
-    }
     if !on() || released(lease).is_some() {
         return None;
     }
@@ -570,63 +550,6 @@ fn yes_to_done(line: &str, done: super::MemoryDone) -> bool {
                 let rest: Vec<String> = words(line).filter(|word| !asks_to_forget(word)).collect();
                 only_a_yes(&rest.join(" "))
             })
-}
-
-/// Whether a done forget backs what heard line's turn says, with
-/// [`DONE_YES_AGAIN_ENVIRONMENT`]: [`done_already`]'s answer was a forget,
-/// its note told. Then "Forgotten." on that yes's turn is true, and is no
-/// forget claimed with no call (lamp-06c1, 25 Nov, req 467: told it is done,
-/// it said so, and was asked again). A keep is never backed by it
-/// ([`done_backs_a_keep`]).
-pub(crate) fn done_backs_a_forget(done: Option<&(Option<String>, super::MemoryDone)>) -> bool {
-    done_yes_again_on()
-        && done.is_some_and(|(note, done)| note.is_some() && *done == super::MemoryDone::Forgotten)
-}
-
-/// What heard line `request`, only a yes, answers: the line the lamp's
-/// offer before it was about ([`crate::thread::Thread::offered_line`]),
-/// else the person's line of the exchange just before it, when that says
-/// more than yes, its lead-in ([`LEAD_INS`]: "Keep in mind …") left out. A
-/// said-back keep after a found `recall` must name what this line holds
-/// (`remember::said_kept_found`, Thirteen's P2 and P3 on #5701).
-pub(crate) fn yes_answers(
-    request: u64,
-    lease: Option<&crate::memory_scope::ScopeLease>,
-) -> Option<String> {
-    let thread = crate::thread::THREAD.lock().ok()?;
-    thread
-        .offered_line(
-            request,
-            writes_for(lease),
-            Instant::now(),
-            offers_to_keep,
-            only_a_yes,
-        )
-        .or_else(|| {
-            thread
-                .said_last_but(request, &[])
-                .map(|(person, _)| person)
-                .filter(|person| !only_a_yes(person))
-        })
-        .map(|line| yes_line(&line).to_owned())
-}
-
-/// [`yes_answers`]'s line without its lead-in ([`without_lead_in`]),
-/// unless a negation comes before the lead-in ([`super::negates`]): "I
-/// never said remember that my bike is red." stays whole, so its "never"
-/// is kept (Thirteen's P3 at aed324db5d on #5701).
-fn yes_line(line: &str) -> &str {
-    let rest = without_lead_in(line);
-    let before = &line[..line.len() - rest.len()];
-    if super::negates(before) { line } else { rest }
-}
-
-/// Whether [`done_already`]'s answer backs this turn's keep claim
-/// (`second_provider`'s `kept_now`): a done keep or change does, with its
-/// note or without ("Okay." after a done keep, Thirteen's P2 on #5701); a
-/// done forget does not.
-pub(crate) fn done_backs_a_keep(done: Option<&(Option<String>, super::MemoryDone)>) -> bool {
-    done.is_some_and(|(_, done)| *done != super::MemoryDone::Forgotten)
 }
 
 /// The words of a line that is only a yes that make it a real yes, or an
@@ -1783,7 +1706,6 @@ mod tests {
             assert_eq!(told, Some((None, MemoryDone::Kept)), "{said}");
             // Thirteen's P2 on #5701: the done keep still backs "Great, Pip
             // is kept.", so it is said, never "I didn't keep that".
-            assert!(done_backs_a_keep(told.as_ref()), "{said}");
         }
         for said in [
             "Yes.",
@@ -1799,7 +1721,6 @@ mod tests {
                 told.as_ref().is_some_and(|(note, _)| note.is_some()),
                 "{said}"
             );
-            assert!(done_backs_a_keep(told.as_ref()), "{said}");
         }
     }
 
@@ -1933,23 +1854,6 @@ mod tests {
         );
     }
 
-    /// #8570, req 467: a done forget backs the turn's "Forgotten." only with
-    /// the switch, only when its note was told, and never a keep.
-    #[test]
-    fn a_done_forget_backs_a_forget_said_only_with_the_switch() {
-        use super::super::MemoryDone;
-        let told = |done| Some((Some("(note)".to_owned()), done));
-        set_done_yes_again_for_test(false);
-        assert!(!done_backs_a_forget(told(MemoryDone::Forgotten).as_ref()));
-        set_done_yes_again_for_test(true);
-        assert!(done_backs_a_forget(told(MemoryDone::Forgotten).as_ref()));
-        assert!(!done_backs_a_forget(told(MemoryDone::Kept).as_ref()));
-        assert!(!done_backs_a_forget(Some(&(None, MemoryDone::Forgotten))));
-        assert!(!done_backs_a_forget(None));
-        assert!(!done_backs_a_keep(told(MemoryDone::Forgotten).as_ref()));
-        set_done_yes_again_for_test(false);
-    }
-
     /// #8570 F1 (lamp-06c1, 26 Nov, S8 reqs 141-144): "Lily visits on
     /// Saturday after all." was changed in request 1, whose answer was cut;
     /// request 2 heard nothing and answered request 1's words in its place
@@ -2023,27 +1927,6 @@ mod tests {
             without_lead_in("Keep in mind that my goldfish is called Pip."),
             "my goldfish is called Pip."
         );
-    }
-
-    /// Thirteen's P3 at aed324db5d on #5701: the line a yes answers loses
-    /// its lead-in only when nothing before it negates the line.
-    #[test]
-    fn a_yes_line_keeps_a_negation_before_its_lead_in() {
-        assert_eq!(
-            yes_line("Keep in mind my goldfish is called Pip."),
-            "my goldfish is called Pip."
-        );
-        assert_eq!(
-            yes_line("Hey Lamp, please remember that my tea is green."),
-            "my tea is green."
-        );
-        for line in [
-            "I never said remember that my bike is red.",
-            "I didn't say remember that my bike is red.",
-            "No, don't remember that my bike is red.",
-        ] {
-            assert_eq!(yes_line(line), line);
-        }
     }
 
     /// #8570 F3 (lamp-06c1, 26 Nov, S8 req 147): the model wrote "441" for

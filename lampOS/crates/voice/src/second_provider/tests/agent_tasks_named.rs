@@ -427,7 +427,7 @@ fn not_named_no_start_twice_makes_none_in_code() {
         went.said
             .last()
             .map(|line| line.trim_start_matches("said:").trim()),
-        Some(crate::action_claim::NOT_DONE_LINE),
+        Some(crate::confirmation::NOT_DONE_LINE),
         "{went:?}"
     );
     assert_eq!(
@@ -552,7 +552,7 @@ fn a_read_back_twice_says_it_was_not_done_and_never_loops() {
     assert_eq!(went.said, lines, "{went:?}");
     assert_eq!(
         lines[2].trim_start_matches("said:").trim(),
-        crate::action_claim::NOT_DONE_LINE
+        crate::confirmation::NOT_DONE_LINE
     );
     assert_eq!((went.asked, went.ran.len()), (2, 0), "{went:?}");
     assert_eq!(

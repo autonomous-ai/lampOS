@@ -2978,23 +2978,6 @@ fn second_route_worker_environment(
         crate::stop_words::KEYTERM_ENVIRONMENT,
         // A timer or reminder whose length or time was not heard is asked (#8182).
         lamp_actions::schedule::ASKS_HOW_LONG_SWITCH,
-        // A claimed action no call made is never said as it is (#5215).
-        crate::action_claim::ENVIRONMENT,
-        // And one worded its own way (#5215).
-        crate::action_claim::WORDED_ENVIRONMENT,
-        // A made skill with code not on is never said to be on (#7270).
-        crate::made_not_on::ENVIRONMENT,
-        // And a light act told as under way (#7285).
-        crate::action_claim::DOING_ENVIRONMENT,
-        // And a made skill said removed, off or on (#7683).
-        crate::action_claim::SKILL_ENVIRONMENT,
-        // A keep claimed anywhere in a reply, read whole (#7878).
-        crate::remember::WHOLE_ENVIRONMENT,
-        // And a wellbeing nudge said stopped, snoozed or off (#7878).
-        crate::action_claim::NUDGE_ENVIRONMENT,
-        // A live figure said with no lookup behind it (#7605).
-        crate::live_fact::ENVIRONMENT,
-        crate::live_fact::SEEN_ENVIRONMENT,
         // A slow recall, desk time or reminder-list turn says a short line (#9784).
         // A plain due reminder said as a fixed line (#9784).
         // An empty answer to a line said by name asked again (#3704).
@@ -3005,10 +2988,6 @@ fn second_route_worker_environment(
         // An ask cut by a line let out that only declines is answered (#5961).
         crate::second_provider::CUT_ASK_ANSWERED_ENVIRONMENT,
         crate::remember::HITS_ENVIRONMENT,
-        // A don't-know about the person recalls their kept things first (C57).
-        crate::dont_know::ENVIRONMENT,
-        // That recall's bound, a number of ms or `hits` the worker reads.
-        crate::dont_know::WITHIN_MS_ENVIRONMENT,
         // A keep the round after it doubts is taken back for their yes (C37).
         crate::remember::doubted::UNDOES_ENVIRONMENT,
         // An unsure line is not kept, and nothing is asked (#7739).
@@ -3354,20 +3333,9 @@ mod tests {
             crate::attention::ONE_AS_LAMP_ENVIRONMENT,
             crate::second_config::OWN_KEYS_ENV,
             lamp_actions::schedule::ASKS_HOW_LONG_SWITCH,
-            crate::action_claim::ENVIRONMENT,
-            crate::action_claim::WORDED_ENVIRONMENT,
-            crate::made_not_on::ENVIRONMENT,
-            crate::action_claim::DOING_ENVIRONMENT,
-            crate::action_claim::SKILL_ENVIRONMENT,
-            crate::remember::WHOLE_ENVIRONMENT,
-            crate::action_claim::NUDGE_ENVIRONMENT,
-            crate::live_fact::ENVIRONMENT,
-            crate::live_fact::SEEN_ENVIRONMENT,
             crate::cut_in_wordless::ENVIRONMENT,
             crate::cut_in_prompt_log::ENVIRONMENT,
             crate::second_provider::CUT_ASK_ANSWERED_ENVIRONMENT,
-            crate::dont_know::ENVIRONMENT,
-            crate::dont_know::WITHIN_MS_ENVIRONMENT,
             crate::remember::doubted::UNDOES_ENVIRONMENT,
             crate::remember::doubted::UNSURE_ENVIRONMENT,
             crate::remember::guest::ENVIRONMENT,
@@ -4336,8 +4304,6 @@ mod tests {
                     "150"
                 } else if name == crate::remember::HITS_MEANING_MS_ENVIRONMENT {
                     "250"
-                } else if name == crate::dont_know::WITHIN_MS_ENVIRONMENT {
-                    "400"
                 } else if name == crate::remember::NOTE_ABOUT_MOST_ENVIRONMENT {
                     "640"
                 } else if name == crate::person::ENVIRONMENT {
@@ -4369,20 +4335,10 @@ mod tests {
                     || name == crate::day_tally::SWITCH
                     || name == crate::stop_words::KEYTERM_ENVIRONMENT
                     || name == lamp_actions::schedule::ASKS_HOW_LONG_SWITCH
-                    || name == crate::action_claim::ENVIRONMENT
-                    || name == crate::action_claim::WORDED_ENVIRONMENT
-                    || name == crate::made_not_on::ENVIRONMENT
-                    || name == crate::action_claim::DOING_ENVIRONMENT
-                    || name == crate::action_claim::SKILL_ENVIRONMENT
-                    || name == crate::remember::WHOLE_ENVIRONMENT
-                    || name == crate::action_claim::NUDGE_ENVIRONMENT
-                    || name == crate::live_fact::ENVIRONMENT
-                    || name == crate::live_fact::SEEN_ENVIRONMENT
                     || name == crate::cut_in_wordless::ENVIRONMENT
                     || name == crate::cut_in_prompt_log::ENVIRONMENT
                     || name == crate::second_provider::CUT_ASK_ANSWERED_ENVIRONMENT
                     || name == crate::remember::HITS_ENVIRONMENT
-                    || name == crate::dont_know::ENVIRONMENT
                     || name == crate::remember::doubted::UNDOES_ENVIRONMENT
                     || name == crate::remember::doubted::UNSURE_ENVIRONMENT
                     || name == crate::remember::guest::ENVIRONMENT
@@ -4538,9 +4494,6 @@ mod tests {
                 "second",
                 vec![
                     "CREDENTIALS_DIRECTORY=/run/credentials/lamp-voice.service",
-                    "LAMP_ACTION_CLAIM_CHECKED=on",
-                    "LAMP_ACTION_CLAIM_DOING=on",
-                    "LAMP_ACTION_CLAIM_WORDED=on",
                     "LAMP_APP_TRIGGERS=on",
                     "LAMP_ATTACHMENTS=on",
                     "LAMP_CARE_LINE=on",
@@ -4564,7 +4517,6 @@ mod tests {
                     "LAMP_FORGET_ASKED=off",
                     "LAMP_JOIN_CUT_WORDS=on",
                     "LAMP_JOIN_SAME_VOICE=on",
-                    "LAMP_KEEP_CLAIM_WHOLE=on",
                     "LAMP_KEEP_QUIETLY=on",
                     "LAMP_KEEP_QUIETLY_ONE_FACE=on",
                     "LAMP_KERNEL_CLOCK=on",
@@ -4572,13 +4524,11 @@ mod tests {
                     "LAMP_LANGUAGE_FILE=/etc/lampOS/setup/language",
                     "LAMP_LEDGER_REFENCE=on",
                     "LAMP_LIGHT_TOLD=on",
-                    "LAMP_LIVE_FACT_CHECKED=on",
                     "LAMP_LOOK_ANSWER_OUTLASTS=on",
                     "LAMP_LOOK_ASKED_ABOUT=on",
                     "LAMP_LOOK_ASKED_FORCED=on",
                     "LAMP_LOOK_BEFORE_WORDS=on",
                     "LAMP_LOOK_CARRIES_STILL=on",
-                    "LAMP_LOOK_FIGURES_SEEN=on",
                     "LAMP_LOOK_KEPT_WITH_ASK=on",
                     "LAMP_LOOK_ODD_WORDS=on",
                     "LAMP_LOOK_OUTLASTS_WORDLESS=on",
@@ -4586,7 +4536,6 @@ mod tests {
                     "LAMP_LOOK_SAYS_CANT_TELL=on",
                     "LAMP_LOOK_TOLD=on",
                     "LAMP_LOOK_WAITS_LONGER=on",
-                    "LAMP_MADE_NOT_ON_TOLD=on",
                     "LAMP_MAKE_AGENT_FIRST=on",
                     "LAMP_MAKE_AGENT_GUIDE=on",
                     "LAMP_MAKE_AGENT_ONE_PATH=on",
@@ -4603,8 +4552,6 @@ mod tests {
                     "LAMP_MEMORY_DAYS=on",
                     "LAMP_MEMORY_DAY_LINES_NO_WORD=on",
                     "LAMP_MEMORY_DONE_YES_AGAIN=on",
-                    "LAMP_MEMORY_DONT_KNOW_RECALLS=on",
-                    "LAMP_MEMORY_DONT_KNOW_WITHIN_MS=400",
                     "LAMP_MEMORY_DOUBT_UNDOES=on",
                     "LAMP_MEMORY_EVENTS=on",
                     "LAMP_MEMORY_EXCHANGE_WAIT=on",
@@ -4651,7 +4598,6 @@ mod tests {
                     "LAMP_NAME_WORDS_SHADOW=on",
                     "LAMP_NEXT_WEEKDAY_NEXT_WEEK=on",
                     "LAMP_NOT_FOR_ME_WORDS=on",
-                    "LAMP_NUDGE_CLAIM_CHECKED=on",
                     "LAMP_ONE_AS_LAMP=on",
                     "LAMP_ONE_FACE_REMINDERS=on",
                     "LAMP_OWNER_PLACE=on",
@@ -4694,7 +4640,6 @@ mod tests {
                     "LAMP_SIMPLE_CALL=on",
                     "LAMP_SKILL_ASKED=on",
                     "LAMP_SKILL_ASK_SPEECH=on",
-                    "LAMP_SKILL_CLAIM_CHECKED=on",
                     "LAMP_SKILL_KEYTERM=on",
                     "LAMP_SKILL_NAMED=on",
                     "LAMP_SKILL_RECURRING_TOLD=on",

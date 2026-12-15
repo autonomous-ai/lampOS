@@ -268,8 +268,7 @@ mod tests {
         let tools: ToolRunner = Arc::new(|_, _, _, _| panic!("no local tools"));
         let mut engine = Engine::new(adapter.clone(), Told::default, tools)
             .holding_answers(true)
-            .speaking_tags(Some(true))
-            .checking_live_facts(true);
+            .speaking_tags(Some(true));
         engine.begin(7, 3);
         (adapter, engine)
     }

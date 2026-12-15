@@ -13900,15 +13900,6 @@ const NOT_MADE_TOLD: &str = "Tell the person this, in the language of the conver
                              remove, or turn a skill off or on calls make_skill again. Add \
                              nothing else: ";
 
-/// Whether `note` is the lamp's note of a skill made: it opens on
-/// [`ALREADY_DONE`] and isn't [`not_made_in_their_language`]'s note of
-/// one not made. `LAMP_ACTION_CLAIM_CHECKED` counts only these as the
-/// turn's make (#7128).
-pub fn tells_made(note: &str) -> bool {
-    note.strip_prefix(ALREADY_DONE)
-        .is_some_and(|told| !told.starts_with(NOT_MADE_TOLD))
-}
-
 /// What the lamp says when a kept skill couldn't be put on: why, in the
 /// plain words [`put_on`] gives.
 pub fn not_on_line(why: &str) -> String {
@@ -17862,9 +17853,6 @@ light = { colour = "green", level = 3, for = "20s" }
         assert!(note.starts_with(ALREADY_DONE), "{note}");
         assert!(note.contains("call no tool"), "{note}");
         assert!(in_their_language("I made x, and it's on.").starts_with(ALREADY_DONE));
-        assert!(!tells_made(&note), "{note}");
-        assert!(tells_made(&in_their_language("I made x, and it's on.")));
-        assert!(!tells_made("I made x, and it's on."));
     }
 
     /// Fourteen on lamp-9adf, 17 Nov 21:37–21:57: one make not made ("I
@@ -17873,7 +17861,7 @@ light = { colour = "green", level = 3, for = "20s" }
     /// made skill's turn-off was answered "CloudFact was never actually
     /// made" with no call. The note of a make not made tells it as that one
     /// make's outcome, never as making, removing or turning skills off or on
-    /// not working, and still opens on what [`tells_made`] reads.
+    /// not working.
     #[test]
     fn a_make_not_made_is_told_as_that_one_makes_outcome() {
         let line = not_made_line("I can't do that yet: hearing what is said");
@@ -17890,7 +17878,6 @@ light = { colour = "green", level = 3, for = "20s" }
             "{note}"
         );
         assert!(note.ends_with(&format!("\"{line}\"")), "{note}");
-        assert!(!tells_made(&note), "{note}");
     }
 
     /// With reads on, a read refused as unsaid goes back with lines that
