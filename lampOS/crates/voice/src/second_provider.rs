@@ -2782,9 +2782,6 @@ struct Carried {
     /// the earlier request and the later: a line cut short before it was
     /// asked ([`Engine::chain_heard`]), or one cut while its join waited.
     unchecked: Vec<(u64, u64)>,
-    /// The request that first tried a memory write for these words
-    /// ([`WriteOwner`]), shared with a held line answering them again.
-    memory_write_owner: WriteOwner,
     /// The chat rounds its answer finished before it was cut, each call
     /// with its result: a held line answering these words again goes on
     /// from them, never searching again from nothing (#5026, lamp-0529,
@@ -2915,7 +2912,6 @@ impl Carried {
             at: Instant::now(),
             said_by,
             unchecked: Vec::new(),
-            memory_write_owner: WriteOwner::default(),
             rounds: Vec::new(),
             rounds_epoch: 0,
             earlier: Vec::new(),
@@ -5473,8 +5469,6 @@ impl Engine {
     /// and its question goes with the joined line, asked once with both
     /// (the first builder on #2602, 23 Oct 02:43: lamp-4ace's "Twenty past
     /// eight in…", never played, kept as said, and only Saigon answered).
-    /// Words answered in a held line's place, not joined (#1712's carry),
-    /// are unsaid too ([`unsay_carried`], reviewer-three's P3 on #3129).
     /// Before any turn only.
     pub fn unsaying_joined(mut self, unsay: Arc<dyn Fn(u64) + Send + Sync>) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
@@ -10427,7 +10421,6 @@ async fn spoken(
             at: Instant::now(),
             said_by: request,
             unchecked: Vec::new(),
-            memory_write_owner: memory_write_owner.clone(),
             rounds: Vec::new(),
             rounds_epoch: 0,
             // The earlier words told first stay with these, never joined:
@@ -11231,19 +11224,8 @@ fn put_in_flight(shared: &Shared, mut carried: Carried) {
     }
 }
 
-/// The line still holds its words after its join's wait: no newer line's
-/// cut took them. Once one has, the line stops, as a cut line's task does,
-/// and the newer line has the words.
-fn still_holding(shared: &Shared, request: u64) -> bool {
-    shared.in_flight.lock().ok().is_some_and(|in_flight| {
-        in_flight
-            .as_ref()
-            .is_some_and(|held| held.request == request)
-    })
-}
-
 /// Whether `request`'s line is asked after its join: with `joining`, only
-/// while it still holds its words ([`still_holding`]). Then the pieces
+/// while it still holds its words. Then the pieces
 /// joined into it (`parts`, but its own) had none of their answers heard,
 /// and with [`Engine::unsaying_joined`] those answers leave the thread,
 /// newest first so the oldest question leads the joined line's words
@@ -11323,7 +11305,6 @@ fn waiting_chain(request: u64, marks: &Marks, carried: &Carried, own: Part) -> C
         said_by: request,
         // New words, so a write of their own ([`WriteOwner`]), and a
         // question of their own to search for.
-        memory_write_owner: WriteOwner::default(),
         rounds: Vec::new(),
         rounds_epoch: 0,
         ..chain
@@ -11642,22 +11623,6 @@ async fn joined_with_cut(
 }
 
 /// Words cut short and answered in held line `request`'s place, not joined
-/// (#1712's carry): they are carried only while none of their answer was
-/// heard, so any of it the thread kept was never played. With
-/// [`Engine::unsaying_joined`] (`LAMP_JOIN_CUT_WORDS`) those answers leave
-/// the thread as a joined line's do, newest first so the oldest question
-/// leads: the request that last answered them (a held line's, when carried
-/// through one) and each piece's own (reviewer-three's P3 on #3129: else
-/// "Twenty past eight in…" stays the lamp's words and London is asked again
-/// after it).
-fn unsay_carried(shared: &Shared, request: u64, carried: &Carried) {
-    if let Some(unsaid) = unsay_pieces(shared, request, carried) {
-        eprintln!(
-            "lamp-voice second: request {request}: the words answered in its place had none of their answers played; those answers are not kept as the lamp's words ({unsaid} requests, LAMP_JOIN_CUT_WORDS)"
-        );
-    }
-}
-
 /// Unsays `carried`'s pieces other than `request`, newest first: none of
 /// their answers was played ([`Engine::unsaying_joined`]). How many, or
 /// none without the unsaying.

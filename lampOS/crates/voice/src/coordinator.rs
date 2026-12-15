@@ -951,10 +951,6 @@ struct Reply {
     /// The speaker has accepted some of it (its playback started), now or
     /// before a pause: it has sounded. Never reset.
     sounded: bool,
-    /// The samples of audio that is not its answer (`spoken: false`: a wait
-    /// sound, or a look's holding line, `LAMP_LOOK_WAITS_LONGER`) it was
-    /// given before any of its answer's ([`Self::answer_played`]).
-    unspoken_lead: u64,
     generation_done: bool,
     provider_idle: bool,
     input_sequence: u64,
@@ -1321,25 +1317,9 @@ impl Reply {
         skill
     }
 
-    /// Whether any of its answer has played (`LAMP_LOOK_ANSWER_OUTLASTS`'s
-    /// cut): audio handed to the speaker past what came before its answer
-    /// unspoken ([`Self::unspoken_lead`]: a wait sound, or a look's holding
-    /// line, "Still looking."), which is handed first. With none such, as
-    /// before: anything sounded or handed (the Reviewer-lead's P2 on #9930).
-    fn answer_played(&self) -> bool {
-        if self.unspoken_lead == 0 {
-            self.sounded || self.handed > 0
-        } else {
-            self.handed > self.unspoken_lead
-        }
-    }
-
     /// Called after the current request and packet bounds have been checked.
     /// Text alone cannot prove speech: TTS may leave a piece unsaid.
     fn append_provider_packet(&mut self, samples: Vec<i16>, received_at_us: u64, spoken: bool) {
-        if !spoken && !self.media.spoken_audio {
-            self.unspoken_lead += samples.len() as u64;
-        }
         self.media.spoken_audio |= spoken && !samples.is_empty();
         self.append_provider_audio(samples, received_at_us);
     }
@@ -15959,7 +15939,6 @@ fn commit_written_turn(
         input_sequence: 0,
         setup_input: None,
         had_audio: false,
-        unspoken_lead: 0,
         voice_level: 0,
         told_stop: None,
         final_chunk: None,
@@ -16171,7 +16150,6 @@ fn commit_admitted_input(
         input_sequence: 0,
         setup_input: None,
         had_audio: false,
-        unspoken_lead: 0,
         voice_level: 0,
         told_stop: after_stop,
         final_chunk: None,
@@ -16286,7 +16264,6 @@ fn commit_offline_input(
         input_sequence: 0,
         setup_input: None,
         had_audio: false,
-        unspoken_lead: 0,
         voice_level: 0,
         told_stop: None,
         final_chunk: None,
@@ -16432,7 +16409,6 @@ fn commit_own_line(
         input_sequence: 0,
         setup_input: None,
         had_audio: false,
-        unspoken_lead: 0,
         voice_level: 0,
         told_stop: None,
         final_chunk: None,
@@ -16550,7 +16526,6 @@ fn continue_after_early_end(
         input_sequence: 0,
         setup_input: None,
         had_audio: false,
-        unspoken_lead: 0,
         voice_level: 0,
         told_stop: None,
         final_chunk: None,
@@ -19319,7 +19294,6 @@ mod tests {
                 input_sequence: 1,
                 setup_input: None,
                 had_audio: true,
-                unspoken_lead: 0,
                 voice_level: 0,
                 told_stop: None,
                 final_chunk: None,
@@ -19342,38 +19316,6 @@ mod tests {
             },
             permit,
         )
-    }
-
-    /// The Reviewer-lead's P2 on #9930: a look's holding line ("Still
-    /// looking.", `LAMP_LOOK_WAITS_LONGER`) comes unspoken before the look's
-    /// answer, so a line that cuts the look's turn after it alone finds none
-    /// of the answer played, and `LAMP_LOOK_ANSWER_OUTLASTS` parks the look.
-    /// Once any of the answer is handed, it has played. Unspoken audio after
-    /// the answer began is the answer's. With no unspoken lead, as before.
-    #[test]
-    fn a_looks_holding_line_alone_is_no_answer_played() {
-        let (_owner, mut reply, _permit) = active_reply();
-        reply.pcm.clear();
-        assert!(!reply.answer_played(), "nothing handed or sounded");
-        reply.append_provider_packet(vec![5; 480], monotonic_us(), false);
-        assert_eq!(reply.unspoken_lead, 480);
-        reply.handed = 480;
-        reply.sounded = true;
-        assert!(!reply.answer_played(), "the holding line alone");
-        reply.append_provider_packet(vec![6; 480], monotonic_us(), true);
-        reply.append_provider_packet(vec![7; 240], monotonic_us(), false);
-        assert_eq!(reply.unspoken_lead, 480, "counted only before the answer");
-        assert!(!reply.answer_played(), "the answer not handed yet");
-        reply.handed = 481;
-        assert!(reply.answer_played(), "some of the answer handed");
-
-        let (_owner, mut plain, _permit) = active_reply();
-        assert!(!plain.answer_played());
-        plain.sounded = true;
-        assert!(plain.answer_played(), "no unspoken lead: sounded is played");
-        plain.sounded = false;
-        plain.handed = 1;
-        assert!(plain.answer_played(), "no unspoken lead: handed is played");
     }
 
     /// A reminder's reply with `handed` samples handed to the speaker and
@@ -21131,7 +21073,6 @@ mod tests {
             input_sequence: 1,
             setup_input: None,
             had_audio: true,
-            unspoken_lead: 0,
             voice_level: 0,
             told_stop: None,
             final_chunk: None,
@@ -21485,7 +21426,6 @@ mod tests {
             input_sequence: 1,
             setup_input: None,
             had_audio: true,
-            unspoken_lead: 0,
             voice_level: 0,
             told_stop: None,
             final_chunk: None,

@@ -68,26 +68,6 @@ enum Live {
     /// A skill's tool answered with a look, then as `FailThenLate`: the
     /// second route takes the turn.
     LookFail(Fault, usize),
-    /// Alone: the line carried the still of the look asked in turn `look`
-    /// (`LookCarried`, `LAMP_LOOK_CARRIES_STILL`), then completes with no
-    /// audio, as a stop heeded does.
-    Carried(u64),
-    /// As `Carried`, but said of a request not in hand (this one's + 1000).
-    CarriedOther(u64),
-    /// Alone: the line carried the still of the look asked in turn `look`
-    /// (`LookCarried`, before its audio, as the route tells it), then
-    /// answers with `packets` of audio: a worded line answered from it.
-    CarriedAnswer(u64, usize),
-    /// Alone: the line carried the look asked in turn `look` and is cut by
-    /// the next line before its answer: its `LookCarried` reaches the
-    /// coordinator only once that next line has begun (the race in the
-    /// independent re-review's P3 on #9756).
-    CarriedLate(u64),
-    /// Alone: the line carried the look asked in turn `look`, played
-    /// `packets` of a wait sound while its chat had not begun, then gave up
-    /// with no answer and put the look back (`LookPutBack`), as "22." did in
-    /// the look run of 9 Dec (#9756).
-    PlayedThenPutBack(usize, u64),
     /// Alone, a line whose look phrase the route says at once
     /// (`LAMP_LOOK_SAYS_AT_ONCE`): told so (`LookAtOnce`) when `told`, else
     /// the model's own phrase; its words `text` with `packets` of audio; then
@@ -633,8 +613,6 @@ struct Peers {
     speech_offset: Option<u64>,
     /// Requests by Live Start order.
     live_requests: Vec<u64>,
-    /// A `Live::CarriedLate` line's tell, held for the next line's start.
-    late_carry: Option<(u64, u64)>,
     ended: BTreeSet<u64>,
     settled: usize,
     audio_sequence: u64,
@@ -1231,16 +1209,6 @@ impl Peers {
                         session,
                         waiting_for_barrier: false,
                     });
-                    // A cut line's carry, told only now, a newer line in hand.
-                    if let Some((of, look)) = self.late_carry.take() {
-                        self.peers[index]
-                            .queued
-                            .push_back(ProviderOutput::LookCarried {
-                                request: of,
-                                session: self.second_session,
-                                look,
-                            });
-                    }
                     if !live
                         && self.script.second_makes
                         && !std::mem::replace(&mut self.second_made, true)
@@ -1455,76 +1423,6 @@ impl Peers {
                             self.finish(index, request);
                             continue;
                         }
-                        // Alone, a line that carried the parked look's
-                        // still and is cut before its answer: its tell waits
-                        // for the next line.
-                        let late = self
-                            .live_requests
-                            .iter()
-                            .position(|&r| r == request)
-                            .and_then(|p| self.script.live.get(p).copied())
-                            .and_then(|answer| match answer {
-                                Live::CarriedLate(look) if self.script.only => Some(look),
-                                _ => None,
-                            });
-                        if let Some(look) = late {
-                            self.late_carry = Some((request, look));
-                            continue;
-                        }
-                        // Alone, a line that carried the look, played a wait
-                        // sound, and put the look back with no answer.
-                        let put_back = self
-                            .live_requests
-                            .iter()
-                            .position(|&r| r == request)
-                            .and_then(|p| self.script.live.get(p).copied())
-                            .and_then(|answer| match answer {
-                                Live::PlayedThenPutBack(packets, look) if self.script.only => {
-                                    Some((packets, look))
-                                }
-                                _ => None,
-                            });
-                        if let Some((packets, look)) = put_back {
-                            self.audio(index, request, packets, SECOND);
-                            self.peers[index]
-                                .queued
-                                .push_back(ProviderOutput::LookPutBack {
-                                    request,
-                                    session: self.second_session,
-                                    look,
-                                });
-                            self.finish(index, request);
-                            continue;
-                        }
-                        // Alone, a line that carried the parked look's
-                        // still and then plays nothing (a stop heeded).
-                        let carried = self
-                            .live_requests
-                            .iter()
-                            .position(|&r| r == request)
-                            .and_then(|p| self.script.live.get(p).copied())
-                            .and_then(|answer| match answer {
-                                Live::Carried(look) if self.script.only => Some((request, look, 0)),
-                                Live::CarriedOther(look) if self.script.only => {
-                                    Some((request + 1000, look, 0))
-                                }
-                                Live::CarriedAnswer(look, packets) if self.script.only => {
-                                    Some((request, look, packets))
-                                }
-                                _ => None,
-                            });
-                        if let Some((said_of, look, packets)) = carried {
-                            self.peers[index]
-                                .queued
-                                .push_back(ProviderOutput::LookCarried {
-                                    request: said_of,
-                                    session: self.second_session,
-                                    look,
-                                });
-                            self.audio(index, request, packets, SECOND);
-                            self.finish(index, request);
-                            continue;
-                        }
                         // Alone, a line whose look phrase is said at once.
                         let phrase = self
                             .live_requests
@@ -1721,13 +1619,7 @@ impl Peers {
                             });
                             self.finish(index, request);
                         }
-                        // Only the second route carries a look's still.
-                        Live::Carried(_)
-                        | Live::CarriedOther(_)
-                        | Live::CarriedLate(_)
-                        | Live::CarriedAnswer(..)
-                        | Live::PlayedThenPutBack(..)
-                        | Live::LookPhrase { .. } => self.finish(index, request),
+                        Live::LookPhrase { .. } => self.finish(index, request),
                         Live::LookSilent | Live::LookUnclear | Live::LookFail(..) => {
                             let queued = &mut self.peers[index].queued;
                             queued.push_back(ProviderOutput::LookAsked {
@@ -2138,7 +2030,6 @@ fn run(script: Script) -> Run {
         accepted_at: Vec::new(),
         speech_offset: None,
         live_requests: Vec::new(),
-        late_carry: None,
         ended: BTreeSet::new(),
         settled: 0,
         audio_sequence: 0,
