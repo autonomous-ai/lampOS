@@ -786,6 +786,7 @@ const BUS_TOPICS: &[&str] = &[
     "skills/ask",
     "skills/catalog",
     "skills/events",
+    "skills/holds",
     "skills/tasks",
     "speaker/audio",
     "speaker/state",

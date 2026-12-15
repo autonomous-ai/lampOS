@@ -7153,22 +7153,24 @@ mỗi bản cập nhật (một đèn sản phẩm, bản 11756, khởi động 
 vốn được đọc, giữ qua một lần khởi động lại vốn không phải khoảng trống
 trong lần ngồi.
 
-- **Giữ gì.** Với `--tools-dir DIR`, `DIR/holds.json` (0600): lần khởi động
+- **Giữ gì.** Với `--tools-dir DIR`, giá trị được giữ của topic `skills/holds`
+  trên bus (#10709; trước đó là `holds.json` trong thư mục đó): lần khởi động
   máy (`--boot-id`, không thì `/proc/sys/kernel/random/boot_id`; không có cả
   hai thì không giữ gì, và journal nói vậy), lúc ghi, và mỗi lần giữ: kỹ
   năng, vị trí của trigger trong nó, dấu vân tay của trigger (SHA-256 của
   những gì chương trình đọc được từ nó), lúc bắt đầu và lúc thấy giữ lần
   cuối, cơ hội đã dùng chưa (một lần mỗi lần ngồi), lần chạy cuối (cho
   `cooldown`) và từ lúc nào cơ hội chờ `[[while]]` (`wait`). Không có gì về
-  một người. Tệp được ghi trọn bên cạnh rồi chuyển đè, khi một lần giữ bắt
-  đầu, kết thúc hay đổi, và mỗi 30 s khi còn giữ (`holds::WRITE_EVERY_US`),
-  không bao giờ ở mỗi tin nhắn. Một lần ghi thất bại thì xóa tệp (cố hết
-  sức), để một lần giữ đã bỏ từ đó (hay một cơ hội đã dùng từ đó) không bao
-  giờ được lấy lại từ tệp cũ hơn. Unit sản phẩm cho `--tools-dir
-  /run/lampos-skills`, tmpfs, mất khi khởi động lại máy, và
-  `RuntimeDirectoryPreserve=restart`, nên thư mục còn qua một lần khởi động
-  lại (`systemctl restart` của bản cập nhật, hoặc `Restart=on-failure`) và
-  mất khi dừng.
+  một người. Giá trị được công bố trọn, khi một lần giữ bắt đầu, kết thúc
+  hay đổi, và mỗi 30 s khi còn giữ (`holds::WRITE_EVERY_US`), không bao giờ ở
+  mỗi tin nhắn. Một giá trị vượt giới hạn của bus (`SkillHolds::PAYLOAD_MOST`,
+  59.000 byte) hoặc không công bố được thì được báo là không rõ thay vào đó
+  (`"unknown": true`, không có lần giữ nào), cố hết sức, để một lần giữ đã bỏ
+  từ đó (hay một cơ hội đã dùng từ đó) không bao giờ được lấy lại từ giá trị
+  cũ hơn. Gốc của bus (`/run/lampos-bus`) là tmpfs, mất khi khởi động lại máy;
+  giá trị còn qua một lần khởi động lại chương trình và một lần dừng, và một
+  lần dừng dài hơn `gap` của trigger thì không lấy lại gì, như luật gap bên
+  dưới.
 - **Trigger nào.** Một trigger `present` có `for` ít nhất một phút
   (`holds::KEPT_FROM_US`), không có `each`, `rise`, đường rearm hay
   `once_per_day`, trong một kỹ năng không có trigger nào làm việc cùng

@@ -1,8 +1,8 @@
 //! `skills/events`: what a physical skill did and why.
 use lamp_bus::Kind;
 use lamp_msgs::{
-    CatalogSkill, SkillCatalog, SkillEvent, SkillStage, SkillTask, SkillTaskStage, declaration_of,
-    skills_topics,
+    CatalogSkill, SkillCatalog, SkillEvent, SkillHolds, SkillStage, SkillTask, SkillTaskStage,
+    declaration_of, skills_topics,
 };
 use serde_json::{Value, json};
 
@@ -60,7 +60,7 @@ fn the_topic_is_an_event_found_by_its_name() {
     let declared = declaration_of(SkillEvent::TOPIC).unwrap();
     assert_eq!(declared.type_name, SkillEvent::TYPE);
     assert_eq!(declared.kind, Kind::Event);
-    assert_eq!(skills_topics().len(), 3);
+    assert_eq!(skills_topics().len(), 4);
     let declared = declaration_of(SkillTask::TOPIC).unwrap();
     assert_eq!(declared.type_name, SkillTask::TYPE);
     assert_eq!(declared.kind, Kind::Event);
@@ -126,6 +126,9 @@ fn a_skill_task_carries_its_run_engine_and_gate_with_their_stages_only() {
 fn the_catalog_is_kept_and_finds_a_skill_by_its_tool_or_name() {
     let declared = declaration_of(SkillCatalog::TOPIC).unwrap();
     assert_eq!(declared.type_name, SkillCatalog::TYPE);
+    assert_eq!(declared.kind, Kind::Latest);
+    let declared = declaration_of(SkillHolds::TOPIC).unwrap();
+    assert_eq!(declared.type_name, SkillHolds::TYPE);
     assert_eq!(declared.kind, Kind::Latest);
     let skill = |name: &str, tool: Option<&str>, pushed: bool| CatalogSkill {
         name: name.into(),

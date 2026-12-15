@@ -20,7 +20,7 @@
 //!   `description`, its `skill.toml`'s `enabled` (its `[present]`'s with
 //!   `LAMP_NUDGES_PRESENT=on`, as `lamp-skills` loads it), its name in
 //!   `lamp-skills`' `off` file, and its snooze, its `[rest]` and its last
-//!   run as `lamp-skills` keeps them in `holds.json` beside its tools file.
+//!   run as `lamp-skills` keeps them on the bus (`skills/holds`, #10709).
 //!   The model is told each skill's state in one short line, and the few
 //!   whose words come nearest to what was asked ([`nearest`]) in full:
 //!   which of them the person means is the model's to judge.
@@ -109,11 +109,6 @@ pub const NOT_ASKED_ALOUD: &str = "the lamp's skills are told only when the pers
 pub const STATE_DIR: &str = "/var/lib/lampos-skills-state";
 /// The skills turned off by voice or in the app, a name a line, in it.
 pub const OFF_FILE: &str = "off";
-/// `lamp-skills`' tools folder (the product unit's `--tools-dir`), where
-/// it keeps [`HOLDS_FILE`].
-pub const TOOLS_DIR: &str = "/run/lampos-skills";
-/// `lamp-skills`' holds and the nudges' limits (`lamp_skills::holds::FILE`).
-pub const HOLDS_FILE: &str = "holds.json";
 
 /// The most skills listed with their state.
 pub const LISTED_MOST: usize = 80;
@@ -130,43 +125,32 @@ pub struct Places {
     pub installed: PathBuf,
     pub pushed: PathBuf,
     pub state: PathBuf,
-    pub tools: PathBuf,
+    /// The bus `lamp-skills` keeps its holds on (`skills/holds`, #10709);
+    /// the lamp's (`Bus::from_environment`) when none.
+    pub bus: Option<PathBuf>,
 }
 
 impl Places {
-    /// The product's, with `tools` the voice's skills folder when it has
-    /// one (`LAMP_SKILLS_DIR`).
-    pub fn product(tools: Option<&Path>) -> Self {
+    /// The product's.
+    pub fn product() -> Self {
         let installed = PathBuf::from(crate::skill_words::INSTALLED);
         Self {
             pushed: made_skill::pushed_folder(&installed),
             installed,
             state: PathBuf::from(STATE_DIR),
-            tools: tools
-                .or_else(|| NOTED_TOOLS_DIR.get().map(PathBuf::as_path))
-                .map_or_else(|| PathBuf::from(TOOLS_DIR), Path::to_path_buf),
+            bus: None,
         }
     }
-}
-
-/// The voice's skills folder (`--skills-dir`, the voice's `settings.skills`),
-/// noted as the worker reads its flags: a route with no settings (the
-/// schedule's) still reads the same records ([`Places::product`]).
-static NOTED_TOOLS_DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
-
-/// Note the voice's skills folder, once.
-pub fn note_tools_dir(folder: &Path) {
-    let _ = NOTED_TOOLS_DIR.set(folder.to_path_buf());
 }
 
 /// A skill's state, as the lamp's records say it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum State {
     On,
-    /// On by its files and the `off` file, but `holds.json` isn't there:
-    /// `lamp-skills` writes it at its first turn whenever it runs, and
-    /// removes it when a write fails, so whether it is snoozed or resting
-    /// can't be told.
+    /// On by its files and the `off` file, but `skills/holds` keeps
+    /// nothing, or says unknown: `lamp-skills` keeps it from its first turn
+    /// whenever it runs, and says it unknown when a keep fails, so whether
+    /// it is snoozed or resting can't be told.
     OnRestUnknown,
     /// Its name is in the `off` file: turned off by voice or in the app.
     TurnedOff,
@@ -247,11 +231,13 @@ pub fn turned_off(state: &Path) -> Result<BTreeSet<String>, String> {
         .collect())
 }
 
-/// What this module reads of `lamp-skills`' holds file: by skill, its
+/// What this module reads of `lamp-skills`' holds (`skills/holds`): by skill, its
 /// snooze, its rest and its last run, each on the monotonic clock.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 struct Holds {
+    /// The holds couldn't be kept: what they were is not known.
+    unknown: bool,
     holds: Vec<Hold>,
     limits: Limits,
 }
@@ -284,16 +270,27 @@ struct Rest {
     resting_until_us: u64,
 }
 
-/// `lamp-skills`' holds file; none when it isn't there (lamp-skills not
-/// yet at its first turn, or a write of it failed: snoozes and rests
-/// unknown, [`State::OnRestUnknown`]), why when it can't be read.
-fn holds(tools: &Path) -> Result<Option<Holds>, String> {
-    match read_record(&tools.join(HOLDS_FILE))? {
-        None => Ok(None),
-        Some(text) => serde_json::from_str(&text)
-            .map(Some)
-            .map_err(|error| format!("{HOLDS_FILE} can't be read: {error}")),
+/// `lamp-skills`' holds as it keeps them on the bus (`skills/holds`,
+/// #10709); none when nothing is kept (lamp-skills not yet at its first
+/// turn since the lamp started) or it says them unknown (a keep failed):
+/// snoozes and rests unknown, [`State::OnRestUnknown`]. Why when the bus or
+/// the value can't be read.
+fn holds(bus: Option<&Path>) -> Result<Option<Holds>, String> {
+    let bus = match bus {
+        Some(root) => lamp_bus::Bus::new(root),
+        None => lamp_bus::Bus::from_environment(),
     }
+    .map_err(|error| format!("the bus: {error}"))?;
+    let Some(message) = bus
+        .latest(lamp_msgs::SkillHolds::TOPIC)
+        .map_err(|error| format!("{}: {error}", lamp_msgs::SkillHolds::TOPIC))?
+    else {
+        return Ok(None);
+    };
+    let holds: Holds = message
+        .parse()
+        .map_err(|error| format!("{} can't be read: {error}", lamp_msgs::SkillHolds::TOPIC))?;
+    Ok((!holds.unknown).then_some(holds))
 }
 
 /// Whether `skill.toml`'s text turns the skill on, and whether it hands
@@ -338,7 +335,7 @@ fn made_here(card: &str) -> bool {
 /// `lamp-skills`' that is there can't be read: never a guess.
 pub fn skills(places: &Places, now_us: u64, present: bool) -> Result<Vec<Skill>, String> {
     let off = turned_off(&places.state)?;
-    let holds = holds(&places.tools)?;
+    let holds = holds(places.bus.as_deref())?;
     let rests_known = holds.is_some();
     let holds = holds.unwrap_or_default();
     let mut folders: BTreeMap<String, PathBuf> = BTreeMap::new();
@@ -892,15 +889,13 @@ pub fn with_made(
 }
 
 /// [`with_made`] on the lamp, with the switch on, for a `make_skill`
-/// `call`: the product's places with the voice's skills folder `skills`,
-/// the owner's hearing as [`told_here`]'s. Off, `told` is untouched.
+/// `call`: the product's places, the owner's hearing as [`told_here`]'s. Off, `told` is untouched.
 pub fn with_made_here(
     call: &lamp_gemini::ToolCall,
     told: &mut Value,
     request: u64,
     heard: bool,
     lease: Option<&crate::memory_scope::ScopeLease>,
-    skills: Option<&Path>,
 ) {
     if !on() {
         return;
@@ -909,7 +904,7 @@ pub fn with_made_here(
     with_made(
         &call.args,
         told,
-        &Places::product(skills),
+        &Places::product(),
         lamp_ipc::monotonic_us(),
         present,
         request,
@@ -920,8 +915,7 @@ pub fn with_made_here(
 
 /// [`with_reminders`] on the lamp, for the call `name` with the switch on
 /// (only [`LIST_REMINDERS`]) that the schedule `answered` without an
-/// `error`: the product's places with the voice's skills folder
-/// ([`note_tools_dir`]), the owner's hearing as [`told_here`]'s. Off,
+/// `error`: the product's places, the owner's hearing as [`told_here`]'s. Off,
 /// another call or a failure, `told` is untouched.
 pub fn with_reminders_here(
     name: &str,
@@ -938,7 +932,7 @@ pub fn with_reminders_here(
     let present = std::env::var(PRESENT_ENVIRONMENT).ok().as_deref() == Some("on");
     with_reminders(
         told,
-        &Places::product(None),
+        &Places::product(),
         lamp_ipc::monotonic_us(),
         present,
         request,
@@ -947,8 +941,8 @@ pub fn with_reminders_here(
     );
 }
 
-/// [`told`] on the lamp, by `use_skill`'s call: the product's places,
-/// `skills` the voice's skills folder, the owner's hearing as a list's
+/// [`told`] on the lamp, by `use_skill`'s call: the product's places, the
+/// owner's hearing as a list's
 /// (`services::owner_hears`), and a task's yes as lamp-control keeps it
 /// (`skill_task_yes::asks_by`).
 pub fn told_here(
@@ -956,12 +950,11 @@ pub fn told_here(
     request: u64,
     heard: bool,
     lease: Option<&crate::memory_scope::ScopeLease>,
-    skills: Option<&Path>,
 ) -> Value {
     let present = std::env::var(PRESENT_ENVIRONMENT).ok().as_deref() == Some("on");
     told(
         asked,
-        &Places::product(skills),
+        &Places::product(),
         lamp_ipc::monotonic_us(),
         present,
         request,
@@ -984,6 +977,21 @@ mod tests {
 
     const MINUTE: u64 = 60_000_000;
 
+    /// `value` kept on `places`' bus as `lamp-skills` keeps its holds
+    /// (`skills/holds`, #10709).
+    fn put_holds(places: &Places, value: &Value) {
+        lamp_bus::Bus::new(places.bus.clone().unwrap())
+            .unwrap()
+            .publisher_declared(
+                lamp_msgs::SkillHolds::TOPIC,
+                &lamp_msgs::SkillHolds::declaration(),
+                "skills",
+            )
+            .unwrap()
+            .publish_json(1, value)
+            .unwrap();
+    }
+
     /// A lamp with `skills`, each its folder name, its `SKILL.md`
     /// description and its `skill.toml`, under a fresh folder.
     fn lamp(test: &str, skills: &[(&str, &str, &str)]) -> (PathBuf, Places) {
@@ -993,18 +1001,13 @@ mod tests {
             installed: root.join("skills"),
             pushed: root.join("skills-dev"),
             state: root.join("state"),
-            tools: root.join("tools"),
+            bus: Some(root.join("bus")),
         };
-        for folder in [
-            &places.installed,
-            &places.pushed,
-            &places.state,
-            &places.tools,
-        ] {
+        for folder in [&places.installed, &places.pushed, &places.state] {
             std::fs::create_dir_all(folder).unwrap();
         }
         // lamp-skills running: its holds file written, nothing held.
-        std::fs::write(places.tools.join(HOLDS_FILE), "{}").unwrap();
+        put_holds(&places, &json!({}));
         for (name, description, toml) in skills {
             let folder = places.installed.join(name);
             std::fs::create_dir_all(&folder).unwrap();
@@ -1066,9 +1069,9 @@ mod tests {
         let (root, places) = product_lamp("state");
         std::fs::write(places.state.join(OFF_FILE), "stretch-break\nnot-a-skill\n").unwrap();
         let now = 1_000 * MINUTE;
-        std::fs::write(
-            places.tools.join(HOLDS_FILE),
-            json!({
+        put_holds(
+            &places,
+            &json!({
                 "version": 2, "boot": "b", "written_us": now,
                 "holds": [{"skill": "sip-of-water", "trigger": 0, "fingerprint": "f",
                            "since_us": 1, "last_held_us": 2, "ran_us": now - 42 * MINUTE}],
@@ -1079,10 +1082,8 @@ mod tests {
                     "morning-mail": {"rest": {"at_us": now - 3 * 60 * MINUTE,
                                               "resting_until_us": now + 10 * MINUTE}}
                 }}
-            })
-            .to_string(),
-        )
-        .unwrap();
+            }),
+        );
         let skills = skills(&places, now, true).unwrap();
         assert_eq!(skills.len(), 6);
         let sip = by_name(&skills, "sip-of-water");
@@ -1103,11 +1104,12 @@ mod tests {
             by_name(&without, "comfort-break").state,
             State::InstalledOff
         );
-        // No records at all: every skill as its file says, and with no
-        // holds file (lamp-skills not yet at its first turn, or a write of
-        // it failed) a snooze or rest can't be told: never said "on" alone.
+        // No records at all: every skill as its file says, and with the
+        // holds said unknown (a keep of them failed; #10709: said on the
+        // bus, never guessed) a snooze or rest can't be told: never said
+        // "on" alone.
         std::fs::remove_file(places.state.join(OFF_FILE)).unwrap();
-        std::fs::remove_file(places.tools.join(HOLDS_FILE)).unwrap();
+        put_holds(&places, &json!({"unknown": true}));
         let bare = super::skills(&places, now, true).unwrap();
         assert_eq!(by_name(&bare, "stretch-break").state, State::OnRestUnknown);
         assert_eq!(by_name(&bare, "dance").state, State::InstalledOff);
@@ -1127,11 +1129,10 @@ mod tests {
         let (root, places) = product_lamp("told");
         std::fs::write(places.state.join(OFF_FILE), "stretch-break\n").unwrap();
         let now = 1_000 * MINUTE;
-        std::fs::write(
-            places.tools.join(HOLDS_FILE),
-            json!({"holds": [{"skill": "sip-of-water", "ran_us": now - 42 * MINUTE}]}).to_string(),
-        )
-        .unwrap();
+        put_holds(
+            &places,
+            &json!({"holds": [{"skill": "sip-of-water", "ran_us": now - 42 * MINUTE}]}),
+        );
         let told = told(
             "water reminder",
             &places,
@@ -1377,7 +1378,7 @@ mod tests {
     #[test]
     fn records_that_cant_be_read_are_never_guessed() {
         let (root, places) = product_lamp("unread");
-        std::fs::write(places.tools.join(HOLDS_FILE), "not json").unwrap();
+        put_holds(&places, &json!("not holds"));
         let ask = |places: &Places| {
             told(
                 "sip of water",
@@ -1391,7 +1392,7 @@ mod tests {
             )
         };
         assert_eq!(ask(&places), json!({"error": CANT_CHECK}));
-        std::fs::remove_file(places.tools.join(HOLDS_FILE)).unwrap();
+        put_holds(&places, &json!({"unknown": true}));
         // The off file a folder, not a file: there, and unreadable.
         std::fs::create_dir_all(places.state.join(OFF_FILE)).unwrap();
         assert_eq!(ask(&places), json!({"error": CANT_CHECK}));
@@ -1456,7 +1457,7 @@ mod tests {
         assert_eq!(text["result"], "You have no reminders.");
         assert!(text[SKILLS_ON_THE_LAMP].is_array());
         // A record that can't be read: never a guess.
-        std::fs::write(places.tools.join(HOLDS_FILE), "not json").unwrap();
+        put_holds(&places, &json!("not holds"));
         let mut unread = schedule.clone();
         with_reminders(&mut unread, &places, MINUTE, true, 5, true, || true);
         assert_eq!(
@@ -1560,7 +1561,7 @@ mod tests {
         });
         assert_eq!(unheard, list);
         // A record that can't be read: never a guess.
-        std::fs::write(places.tools.join(HOLDS_FILE), "not json").unwrap();
+        put_holds(&places, &json!("not holds"));
         let mut unread = list.clone();
         with_made(&made, &mut unread, &places, MINUTE, true, 6, true, || true);
         let mut expected = list.clone();
@@ -1580,7 +1581,7 @@ mod tests {
         let list = json!({"made_count": 2, "next": "Say how many."});
         set_on_here(Some(false));
         let mut told = list.clone();
-        with_made_here(&call, &mut told, 1, true, None, None);
+        with_made_here(&call, &mut told, 1, true, None);
         set_on_here(None);
         assert_eq!(told.to_string(), list.to_string());
     }
@@ -1763,20 +1764,6 @@ mod tests {
         assert_eq!(told["nearest"][0][YES_UNCHECKED], YES_UNCHECKED_TOLD);
         let _ = std::fs::remove_dir_all(&root);
         let _ = std::fs::remove_dir_all(&lamp_root);
-    }
-
-    /// #7360's P3: the schedule's route has no settings, so the voice's
-    /// skills folder noted from its flags gives the product's places their
-    /// tools folder.
-    #[test]
-    fn the_product_places_use_the_voices_skills_folder() {
-        assert_eq!(
-            Places::product(Some(Path::new("/given"))).tools,
-            PathBuf::from("/given")
-        );
-        note_tools_dir(Path::new("/run/lampos-skills-noted"));
-        let noted = NOTED_TOOLS_DIR.get().unwrap().clone();
-        assert_eq!(Places::product(None).tools, noted);
     }
 
     /// A long description is cut at a word's end within its bound.
