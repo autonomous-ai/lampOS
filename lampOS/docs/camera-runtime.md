@@ -3,12 +3,29 @@
 `lamp-camera` owns privacy-controlled capture lifetime and bounded latest-frame
 retention behind a provider-neutral `PortIo`. Its opt-in Linux V4L2 backend
 implements explicit USB identity checks, MJPG negotiation and a bounded MMAP
-queue. It has no process launcher, image decoder, vision inference, cloud image
+queue. The CSI port launches the Pi camera tool. Neither port includes an image decoder, vision inference, cloud image
 input, light cue or motor operation. Synthetic tests do not qualify hardware,
 optical freshness, privacy response time or real-time performance. This composed candidate does not establish physical camera qualification.
 The latest native startup rejected an otherwise valid first frame because its
 reported exposure was 400,929 microseconds old. The bounded startup-discard
 correction below is host-tested only; native acceptance remains unqualified.
+
+## Raspberry Pi CSI port (#10751)
+
+With [the CSI driver selected](eyes.md), a permitted open starts one
+`/usr/bin/rpicam-vid` child with MJPEG on stdout, no preview and no file.
+The first complete JPEG of the requested dimensions verifies the mode
+within the opening budget (at most two seconds). That probe is discarded
+and the eyes check permission again. No rate or driver timestamp is inferred.
+
+Each poll consumes buffered bytes or makes one nonblocking read of at most
+64 KiB. The splitter retains marker state across reads. A new JPEG start
+discards an unfinished frame. Oversized frames, wrong dimensions and
+incomplete tails never reach the output slice. EOF or one second without
+a valid frame fails the stream. The eyes close it and use the usual
+permission-checked reopen path. Stop drops the pipe, kills the child and
+waits within the supplied budget. If reaping takes longer, a thread keeps
+only the process handle. A new capture starts with empty buffers.
 
 ## Local ownership and privacy
 
