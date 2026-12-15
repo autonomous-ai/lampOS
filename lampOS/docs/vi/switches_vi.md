@@ -1557,6 +1557,28 @@ một đoạn riêng), sẽ được trả lời chậm hơn tối đa 1,3 s. Jo
 `request N: unfinished words (say_trigger) held its end N ms, more speech came: yes/no`.
 Bản đầy đủ: [second-voice.md](../second-voice.md).
 
+## Chờ phần còn lại sau câu mở đầu bằng giờ (#10680, thuộc `unfinished_words`)
+
+Không có công tắc: đây là hành vi của sản phẩm. Các từ nghe được đến lúc đó mà, sau lời
+chào, tên đèn hoặc từ đệm, MỞ ĐẦU bằng "every", "each", "at", "daily" hoặc tên ngày số
+nhiều ("Sundays", "Weekdays") và sau đó chỉ toàn từ chỉ giờ (`unfinished_words::CLOCK_WORDS`:
+buổi trong ngày, thứ, "noon", "midnight", "hour", "am"/"pm", "o'clock", "half", "past",
+số viết bằng chữ, và số như dịch vụ viết "8", "6:30", "3pm"; bỏ qua từ đệm) được coi là
+chưa nói xong, loại `clock_opener` (`unfinished_words::only_a_clock`). Đèn giữ điểm kết
+thúc bằng đúng khoảng chờ hiện có (tối đa 1,3 s mỗi câu). Từ đầu tiên không chỉ giờ
+("Every morning at eight, read") làm câu thành đủ; từ chỉ giờ đứng sau từ khác ("Remind me
+every morning at eight") không thuộc luật này; câu kết thúc bằng "?" là câu đủ. Chỉ áp
+dụng cho tiếng Anh.
+
+Lý do: ngày 14/12, s01 ("Every morning at eight, read me my new emails.") và s06
+("Every hour, tell me if Anna emailed me.") trên Finn (Hermes) bị cắt ở dấu phẩy (khoảng
+ngừng 0,31 và 0,34 s trên clip), model chỉ thấy nửa sau và không tạo skill
+(`forced=none`, gọi `service_read`). Cái giá: ai thật sự dừng sau cụm giờ ("At noon.")
+sẽ được trả lời chậm hơn tối đa 1,3 s; khoảng ngừng giữa câu không tốn thêm vì tiếng nói
+tiếp theo nhả ngay. Journal:
+`request N: unfinished words (clock_opener) held its end N ms, more speech came: yes/no`.
+Bản đầy đủ: [second-voice.md](../second-voice.md).
+
 ### Nhận biết người đang nói bằng hình ảnh (#10529)
 
 `lamp-eyes` luôn loại mẫu có khoảng cách giữa hai mắt lệch từ 30% so với
