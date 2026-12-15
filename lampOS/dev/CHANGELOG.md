@@ -26,6 +26,12 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 | `say` for think fast and think slow | 0.1.48 |
 | `lm deploy` takes the library along to an older lamp | 0.1.46 |
 
+## 0.1.109 · not released
+
+- Both SDK catalogs list `voice/camera_permit`, the voice's grant to the eyes (#10152): readable, and only the
+  lamp's voice service may write it; `lm mcp` treats publishing there as a permission, as for `privacy/`.
+- The `eyes/camera_closed` description names the close's token on `voice/camera_permit`, not the eyes' old socket.
+
 ## 0.1.108 · not released
 
 - The `world/state` description no longer names `LAMP_WORLD`: lamp-world runs on every lamp.
