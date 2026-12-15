@@ -19,7 +19,7 @@ SHARED_CRATES = {"msgs", "bus", "ipc"}
 READ_DOCS = {
     "lampOS/docs/" + name + ".md" for name in (
         "attention", "brain-build", "control", "endpoint-detection",
-        "endpoint-pilot", "install", "memory", "msgs", "setup",
+        "endpoint-pilot", "install", "memory", "msgs", "rules", "setup",
         "skill-format", "skills", "switches", "updates",
     )
 }

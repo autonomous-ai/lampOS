@@ -111,6 +111,7 @@ on:
       - 'lampOS/docs/install.md'
       - 'lampOS/docs/memory.md'
       - 'lampOS/docs/msgs.md'
+      - 'lampOS/docs/rules.md'
       - 'lampOS/docs/setup.md'
       - 'lampOS/docs/skill-format.md'
       - 'lampOS/docs/skills.md'
