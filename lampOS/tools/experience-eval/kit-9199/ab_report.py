@@ -11,7 +11,7 @@ accepted wake's time less its began_ms_ago) to lamp-body's first "gesture called
 turns; B's not-turned), B's held-for-the-line ms (#9820 c80b650f4f), self-started skill runs (the Policy's moment
 decisions, each skill say's outcome), each arm's lamp-body exe sha (arms.txt) and the installed build. Then
 bad_moments.compare(A blocks, B blocks), paired by pair number; with B at zero events it gives ratio_at_least.
-Exit 0 when every pair has both arms on one build, else 2 (the report is still printed).
+Exit 0 when every pair has both arms on one build (with AB_BUILD_ARMS=1: each arm on its own one build), else 2 (the report is still printed).
 """
 import glob
 import json
@@ -282,7 +282,7 @@ def goal(row):
 
 
 def report(folder):
-    arms, builds = {"A": {}, "B": {}}, set()
+    arms, builds, arm_builds = {"A": {}, "B": {}}, set(), {"A": set(), "B": set()}
     for pair, arm, build, path in blocks(folder):
         with open(path) as f:
             result = json.load(f)
@@ -293,6 +293,7 @@ def report(folder):
                 events = score.parse(f)
         arms[arm][pair] = (pair, f"{arm}{pair}", result, events)
         builds.add(build)
+        arm_builds[arm].add(build)
     pairs = sorted(arms["A"].keys() & arms["B"].keys())
     single = sorted(arms["A"].keys() ^ arms["B"].keys())
     out = {"pairs": len(pairs), "unpaired_blocks": single, "builds": sorted(builds),
@@ -308,7 +309,10 @@ def report(folder):
     out["installed"] = installed_build(folder)
     for arm, shas in arm_exes(folder).items():
         out[arm]["body_exe"] = shas
-    out["ok"] = bool(pairs) and not single and len(builds) == 1
+    # #10671: AB_BUILD_ARMS=1 compares two whole builds, one per arm (each arm's blocks all on its own build).
+    one_each = (os.environ.get("AB_BUILD_ARMS") == "1" and all(len(v) == 1 for v in arm_builds.values())
+                and arm_builds["A"] != arm_builds["B"])
+    out["ok"] = bool(pairs) and not single and (len(builds) == 1 or one_each)
     return out
 
 
