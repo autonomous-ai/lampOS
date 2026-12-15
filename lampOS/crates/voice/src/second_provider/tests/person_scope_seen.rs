@@ -193,7 +193,7 @@ fn failed_reader(engine: Engine, known: &std::path::Path, seen: bool) -> Engine 
         eyes.is_none() && reader.is_none(),
         "the reader never started"
     );
-    engine.scoping_by_sight(seen).naming_by_one_face(seen)
+    engine.scoping_by_sight().naming_by_one_face(seen)
 }
 
 fn clean(path: &std::path::Path) {
@@ -314,7 +314,6 @@ type HitsRead = Option<(Option<String>, crate::remember::HitsPath)>;
 struct Outcome {
     calls: Vec<Option<String>>,
     lease: Option<String>,
-    told: Message,
     /// Each memory note asked, as it was asked.
     noted: Vec<Noted>,
     /// Whose context each chat was told, in the order asked.
@@ -749,7 +748,7 @@ async fn lines_known(
     let engine = if eyes_up {
         engine
             .seeing_who_speaks(eyes.clone(), path.clone())
-            .scoping_by_sight(seen)
+            .scoping_by_sight()
     } else {
         failed_reader(engine, &path, seen)
     };
@@ -1023,7 +1022,6 @@ async fn lines_known(
     Outcome {
         calls: calls.lock().unwrap().clone(),
         lease,
-        told: asked[0].clone(),
         noted: noted.lock().unwrap().clone(),
         asked,
         labels,
@@ -1051,15 +1049,13 @@ fn forget_everything() -> Vec<Vec<net::Result<ChatEvent>>> {
 
 const FORGET_ME: &str = "Lamp, forget everything about me.";
 
-/// The owner's face in view and silent; an off-camera voice asks the lamp
-/// to forget everything about "me". The forget runs in the room's scope,
-/// where `forget_everything` refuses (`remember.rs`, nobody known), never
-/// in the owner's: their memory is untouched (reviewer-three's P1).
+/// An off-camera bulk request gets app directions without access to owner memory.
 #[tokio::test]
 async fn an_off_camera_forget_everything_never_reaches_the_silent_owners_memory() {
     let got = one_line("forget", FORGET_ME, forget_everything(), false, BOOT, true).await;
-    assert_eq!(got.calls, [None], "the forget runs as the room's");
-    assert_eq!(got.told, Message::system("for None"));
+    assert!(got.calls.is_empty() && got.asked.is_empty());
+    assert!(got.noted.iter().all(|(person, _)| person.is_none()));
+    assert!(said_line(&got, crate::speaker_memory::REMOVE_IN_APP));
 }
 
 /// An off-camera colleague's "I'm flying to Tokyo next week" with the owner
@@ -1079,7 +1075,7 @@ async fn an_off_camera_line_is_not_observed_or_kept_as_the_silent_owners() {
     )
     .await;
     assert_eq!(got.lease, None, "the line's lease is the room's");
-    assert_eq!(got.told, Message::system("for None"));
+    assert_eq!(got.asked[0], Message::system("for None"));
 }
 
 /// The owner's own face seen speaking the line keeps it theirs.
@@ -1092,77 +1088,61 @@ async fn the_owners_own_face_seen_speaking_keeps_their_scope() {
     assert_eq!(got.lease, Some(a.clone()));
     assert_eq!(got.lease, Some(a.clone()));
     assert_eq!(
-        got.told,
+        got.asked[0],
         Message::system(format!("for {:?}", Some(a.as_str())))
     );
 }
 
-/// Second's P1 on #3437: A's fresh files name `f1` from before the eyes
-/// started again, and the new eyes' `f1`, a different face, says "forget
-/// everything about me". The bare id matches, the boot does not: the line
-/// is the room's. Off, it stays A's, as before.
+/// A face ID reused after an eyes restart grants no private scope.
 #[tokio::test]
 async fn a_reused_id_after_the_eyes_restart_is_not_the_known_persons_face() {
-    let a = crate::remember::person_id("A");
-    let got = one_line(
-        "restart",
-        FORGET_ME,
-        forget_everything(),
-        true,
-        "restarted",
-        true,
-    )
-    .await;
-    assert_eq!(got.calls, [None], "the forget runs as the room's");
-    assert_eq!(got.lease, None);
-    assert_eq!(got.told, Message::system("for None"));
-    let got = one_line(
-        "restart-off",
-        FORGET_ME,
-        forget_everything(),
-        true,
-        "restarted",
-        false,
-    )
-    .await;
-    // A's own: held for their yes, never run on the ask (#3504, N3).
-    assert!(got.calls.is_empty(), "held for A's yes");
-    assert_eq!(got.lease, Some(a));
+    for seen in [true, false] {
+        let got = one_line(
+            "restart",
+            FORGET_COFFEE,
+            forget_coffee(),
+            true,
+            "restarted",
+            seen,
+        )
+        .await;
+        assert!(got.calls.is_empty(), "no unconfirmed writes: {:?}", got.ran);
+        assert_eq!(got.lease, None);
+        assert!(got.noted.iter().all(|(person, _)| person.is_none()));
+        assert!(!got.asked.is_empty());
+        assert!(
+            got.asked
+                .iter()
+                .all(|told| *told == Message::system("for None"))
+        );
+    }
 }
 
-/// Reviewer-two's P2 on #3437: the eyes' reader never started (the bus
-/// would not open), so nothing reads who spoke. With the switch that is no
-/// face seen speaking it: the line is the room's. Off, it stays A's.
+/// A missing eyes reader cannot bind a request to a known face.
 #[tokio::test]
 async fn with_no_eyes_to_read_a_line_is_the_rooms() {
-    let a = crate::remember::person_id("A");
-    let got = one_line_eyes(
-        "blind",
-        FORGET_ME,
-        forget_everything(),
-        true,
-        BOOT,
-        true,
-        false,
-        None,
-    )
-    .await;
-    assert_eq!(got.calls, [None], "the forget runs as the room's");
-    assert_eq!(got.lease, None);
-    let got = one_line_eyes(
-        "blind-off",
-        FORGET_ME,
-        forget_everything(),
-        true,
-        BOOT,
-        false,
-        false,
-        None,
-    )
-    .await;
-    // A's own: held for their yes, never run on the ask (#3504, N3).
-    assert!(got.calls.is_empty(), "held for A's yes");
-    assert_eq!(got.lease, Some(a));
+    for seen in [true, false] {
+        let got = one_line_eyes(
+            "blind",
+            FORGET_COFFEE,
+            forget_coffee(),
+            true,
+            BOOT,
+            seen,
+            false,
+            None,
+        )
+        .await;
+        assert!(got.calls.is_empty(), "no unconfirmed writes: {:?}", got.ran);
+        assert_eq!(got.lease, None);
+        assert!(got.noted.iter().all(|(person, _)| person.is_none()));
+        assert!(!got.asked.is_empty());
+        assert!(
+            got.asked
+                .iter()
+                .all(|told| *told == Message::system("for None"))
+        );
+    }
 }
 
 const TOKYO: &str = "I'm flying to Tokyo next week.";
@@ -1251,54 +1231,52 @@ async fn the_owner_seen_speaking_is_answered_as_theirs_on_the_final_words() {
     spoken(&got, "answered as theirs");
 }
 
-/// Off, the early words prepare as before: memory asked on them for the
-/// owner, and the prepared round stands.
+/// Early words never open private context before the speaker estimate.
 #[tokio::test]
-async fn without_the_switch_the_early_words_still_prepare() {
-    let a = crate::remember::person_id("A");
+async fn early_words_cannot_prepare_an_owners_context_before_the_estimate() {
     let got = prepared_line("early-off", false, false).await;
-    assert_eq!(got.noted, [(Some(a.clone()), TOKYO_EARLY.to_owned())]);
-    assert_eq!(
-        got.asked,
-        [Message::system(format!("for {:?}", Some(a.as_str())))]
-    );
+    assert_eq!(got.noted, [(None, TOKYO.to_owned())]);
+    assert_eq!(got.asked, [Message::system("for None")]);
+    assert!(got.calls.is_empty());
+    assert_eq!(got.lease, None);
 }
 
-/// Off, nothing changes: the silent owner's line stays theirs, as on
-/// lamp-voice before the switch.
+/// A silent owner cannot lend a guest private context, even with legacy settings off.
 #[tokio::test]
-async fn without_the_switch_an_off_camera_line_stays_the_silent_owners() {
-    let a = crate::remember::person_id("A");
-    let got = one_line("off", FORGET_ME, forget_everything(), false, BOOT, false).await;
-    // A's own: held for their yes, never run on the ask (#3504, N3).
-    assert!(got.calls.is_empty(), "held for A's yes");
-    assert_eq!(got.lease, Some(a.clone()));
-    assert_eq!(got.lease, Some(a.clone()));
-    let got = one_line(
-        "owner-off",
-        FORGET_ME,
-        forget_everything(),
-        true,
-        BOOT,
-        false,
-    )
-    .await;
-    // A's own: held for their yes, never run on the ask (#3504, N3).
-    assert!(got.calls.is_empty(), "held for A's yes");
-    assert_eq!(got.lease, Some(a));
+async fn an_off_camera_guest_never_borrows_the_silent_owners_scope() {
+    for seen in [true, false] {
+        let got = one_line(
+            "off-camera",
+            FORGET_COFFEE,
+            forget_coffee(),
+            false,
+            BOOT,
+            seen,
+        )
+        .await;
+        assert!(got.calls.is_empty(), "no unconfirmed writes: {:?}", got.ran);
+        assert_eq!(got.lease, None);
+        assert!(got.noted.iter().all(|(person, _)| person.is_none()));
+        assert!(!got.asked.is_empty());
+        assert!(
+            got.asked
+                .iter()
+                .all(|told| *told == Message::system("for None"))
+        );
+    }
 }
 
 /// Second's case at 09:24 on #3435: after a restart the cache is cold, so
 /// the line is admitted as the room's and looks later. The owner's face is
 /// in view and silent from the line's start, their identity arrives within
 /// the keeper bound, and an off-camera voice asks for a keep: the late
-/// identity alone gives no keeper with the switch, and does without it.
+/// identity alone never grants a keeper.
 #[tokio::test]
 async fn a_late_looks_keeper_needs_the_owners_own_face_seen_speaking() {
     let a = crate::remember::person_id("A");
     for (what, f1_speaks, boot, seen, eyes_up, expected) in [
         ("silent, on", false, BOOT, true, true, None),
-        ("silent, off", false, BOOT, false, true, Some(a.clone())),
+        ("silent, off", false, BOOT, false, true, None),
         ("speaking, on", true, BOOT, true, true, Some(a.clone())),
         // Second's P1 on #3437: the eyes started again and their new `f1`,
         // a different face, says it.
@@ -1309,11 +1287,11 @@ async fn a_late_looks_keeper_needs_the_owners_own_face_seen_speaking() {
             "restarted",
             false,
             true,
-            Some(a.clone()),
+            None,
         ),
         // Reviewer-two's P2 on #3437: the eyes' reader never started.
         ("no eyes, on", true, BOOT, true, false, None),
-        ("no eyes, off", true, BOOT, false, false, Some(a.clone())),
+        ("no eyes, off", true, BOOT, false, false, None),
     ] {
         let eyes = Arc::new(SpeakingFaces::default());
         let path = known_file("late", &eyes);
@@ -1365,7 +1343,7 @@ async fn a_late_looks_keeper_needs_the_owners_own_face_seen_speaking() {
         let engine = if eyes_up {
             engine
                 .seeing_who_speaks(eyes.clone(), path.clone())
-                .scoping_by_sight(seen)
+                .scoping_by_sight()
         } else {
             failed_reader(engine, &path, seen)
         };
@@ -1435,7 +1413,7 @@ async fn an_unseen_line_in_their_conversation_going_on_keeps_that_conversation()
         );
         assert!(got.held, "{what}: told from the conversation as it stood");
         assert_eq!(
-            got.told,
+            got.asked[0],
             Message::system(format!("for {:?}", Some(a.as_str()))),
             "{what}"
         );
@@ -1498,7 +1476,7 @@ async fn without_their_conversation_or_with_another_face_an_unseen_line_is_the_r
         .await;
         assert_eq!(got.lease, None, "{what}: the room's");
         assert!(!got.held, "{what}");
-        assert_eq!(got.told, Message::system("for None"), "{what}");
+        assert_eq!(got.asked[0], Message::system("for None"), "{what}");
     }
 }
 
@@ -1682,7 +1660,7 @@ async fn a_silent_second_face_does_not_keep_their_conversations_line_the_rooms()
         } else {
             assert_eq!(got.lease, None, "{what}: the room's");
             assert!(!got.held, "{what}");
-            assert_eq!(got.told, Message::system("for None"), "{what}");
+            assert_eq!(got.asked[0], Message::system("for None"), "{what}");
         }
     }
 }
@@ -1709,7 +1687,7 @@ async fn a_line_carried_past_a_silent_face_is_the_rooms_once_another_voice_shows
         "asked again after the rule"
     );
     assert_eq!(got.lease, None, "the room's");
-    assert_eq!(got.told, Message::system("for None"));
+    assert_eq!(got.asked[0], Message::system("for None"));
 }
 
 /// The Reviewer-lead's P2 on #4610: with the switch on but the same-voice
@@ -1731,7 +1709,7 @@ async fn without_the_same_voice_check_a_silent_second_face_still_blocks_the_carr
     .await;
     assert_eq!(got.lease, None, "the room's");
     assert!(!got.held);
-    assert_eq!(got.told, Message::system("for None"));
+    assert_eq!(got.asked[0], Message::system("for None"));
     let got =
         past_silent_line_hearing("alone-unheard", vec![("f1", false)], true, false, quiet).await;
     assert_eq!(got.lease, Some(a), "carried as before the switch");
@@ -3021,7 +2999,7 @@ async fn one_known_face_and_one_voice_keep_their_keep_but_read_the_rooms_unseen_
     assert_eq!(got.lease, None, "told and read as the room's");
     assert!(!got.held);
     assert_eq!(got.calls, [Some(a.clone())], "the keep lands in A's scope");
-    assert_eq!(got.told, Message::system("for None"), "no A context");
+    assert_eq!(got.asked[0], Message::system("for None"), "no A context");
     assert!(
         got.noted.iter().all(|(person, _)| person.is_none()),
         "no A note: {:?}",
@@ -3062,7 +3040,7 @@ async fn without_the_same_voice_check_a_one_face_keep_is_theirs_and_its_reads_th
     );
     assert_eq!(got.lease, None, "told and read as the room's");
     assert!(!got.held);
-    assert_eq!(got.told, Message::system("for None"), "no A context");
+    assert_eq!(got.asked[0], Message::system("for None"), "no A context");
     assert!(
         got.noted.iter().all(|(person, _)| person.is_none()),
         "no A note: {:?}",
@@ -3131,7 +3109,7 @@ async fn a_guest_off_camera_asking_about_a_silent_one_face_reads_nothing_of_thei
         assert_eq!(got.calls, [None], "{what}: the recall is the room's");
         assert_eq!(got.lease, None, "{what}");
         assert_eq!(
-            got.told,
+            got.asked[0],
             Message::system("for None"),
             "{what}: no A context"
         );
@@ -3166,7 +3144,7 @@ async fn a_second_face_an_unknown_face_no_face_or_another_voice_is_as_before() {
         assert_eq!(got.calls, [None], "{what}: the keep is the room's");
         // The chat is asked only after the line is judged, so another
         // voice heard as it was judged is told the room's too.
-        assert_eq!(got.told, Message::system("for None"), "{what}");
+        assert_eq!(got.asked[0], Message::system("for None"), "{what}");
     }
     // Another voice, in A's conversation going on: carried, as before.
     let a = crate::remember::person_id("A");
@@ -3247,7 +3225,7 @@ async fn a_lone_known_face_the_mouth_rule_named_is_named_by_the_one_face_count_t
     assert_eq!(got.named_for_reply, Some(a), "the reply told A's name");
     assert_eq!(got.lease, None, "told and read as the room's");
     assert!(!got.held);
-    assert_eq!(got.told, Message::system("for None"), "no A context");
+    assert_eq!(got.asked[0], Message::system("for None"), "no A context");
     // The switch off: named by the mouth rule alone, no face name.
     let got = whats_my_name_read(
         "name-one-face-mouth-rule-off",
@@ -3275,7 +3253,7 @@ async fn a_lone_known_face_never_read_speaking_is_named_for_the_reply_with_the_s
     assert_eq!(got.named_for_reply, Some(a), "the reply told A's name");
     assert_eq!(got.lease, None, "told and read as the room's");
     assert!(!got.held);
-    assert_eq!(got.told, Message::system("for None"), "no A context");
+    assert_eq!(got.asked[0], Message::system("for None"), "no A context");
     assert!(
         got.noted.iter().all(|(person, _)| person.is_none()),
         "no A note: {:?}",
@@ -3357,7 +3335,7 @@ async fn a_one_face_line_asks_for_its_persons_own_reminders_and_nobody_elses() {
     .await;
     assert_eq!(got.calls, [Some(a)], "A's own reminders");
     assert_eq!(got.lease, None, "told and read as the room's");
-    assert_eq!(got.told, Message::system("for None"), "no A context");
+    assert_eq!(got.asked[0], Message::system("for None"), "no A context");
     for (what, in_view, voice) in [
         (
             "reminders-second-face",
@@ -3400,15 +3378,9 @@ fn forget_coffee() -> Vec<Vec<net::Result<ChatEvent>>> {
 
 const FORGET_COFFEE: &str = "Lamp, forget my coffee.";
 
-/// Fourteen's forget FAIL on lamp-9adf (build 9699): A's face the one face
-/// in view, never seen speaking, and no other voice. "Forget my coffee"
-/// reaches A's scope, where A's `remember` on the same rule kept it, while
-/// the line is still told and read as the room's. A second face, a face the
-/// eyes don't know, no face, another voice, or the switch off: the room's
-/// only, never A's.
+/// A face alone cannot authorize a forget in either private or room scope.
 #[tokio::test]
-async fn a_one_face_forget_reaches_what_its_keep_kept_and_nobody_elses() {
-    let a = crate::remember::person_id("A");
+async fn a_face_alone_never_authorizes_a_private_or_room_forget() {
     let got = one_face_line(
         "one-face-forget-one",
         FORGET_COFFEE,
@@ -3418,9 +3390,9 @@ async fn a_one_face_forget_reaches_what_its_keep_kept_and_nobody_elses() {
         Voice::One,
     )
     .await;
-    assert_eq!(got.calls, [Some(a.clone())], "the forget reaches A's scope");
+    assert!(got.calls.is_empty());
     assert_eq!(got.lease, None, "told and read as the room's");
-    assert_eq!(got.told, Message::system("for None"), "no A context");
+    assert_eq!(got.asked[0], Message::system("for None"), "no A context");
     // With `LAMP_PERSON_SCOPE_ONE_FACE_READS` (#5522): the mouth not read
     // saying it, the forget reaches nobody's scope (the memory owner, 16:49).
     let got = one_face_reading(
@@ -3454,7 +3426,7 @@ async fn a_one_face_forget_reaches_what_its_keep_kept_and_nobody_elses() {
         ("forget-off", vec![("f1", false)], Voice::Off),
     ] {
         let got = one_face_line(what, FORGET_COFFEE, forget_coffee(), in_view, None, voice).await;
-        assert_eq!(got.calls, [None], "{what}: the room's only");
+        assert!(got.calls.is_empty(), "{what}: no room fallback");
         assert_eq!(got.lease, None, "{what}");
     }
 }
@@ -3872,7 +3844,7 @@ async fn a_lone_known_face_never_read_speaking_writes_its_words_in_their_memory_
     assert!(!got.held);
     assert_eq!(got.calls, [Some(a.clone())], "the keep lands in A's scope");
     assert_eq!(
-        got.told,
+        got.asked[0],
         Message::system(format!("for {:?}", Some(a.as_str()))),
         "A's context"
     );
@@ -3944,7 +3916,7 @@ async fn with_reads_a_second_face_an_unknown_face_or_another_voice_is_the_rooms(
         assert_eq!(got.lease, None, "{what}: the room's");
         assert!(!got.held, "{what}");
         assert_eq!(got.calls, [None], "{what}: the keep is the room's");
-        assert_eq!(got.told, Message::system("for None"), "{what}");
+        assert_eq!(got.asked[0], Message::system("for None"), "{what}");
     }
     let a = crate::remember::person_id("A");
     let got = one_face_reading(
@@ -3974,7 +3946,17 @@ async fn with_reads_a_forget_the_mouth_was_not_read_saying_never_runs() {
     ] {
         let got = one_face_reading(what, words, chats, vec![("f1", false)], None, Voice::One).await;
         assert!(got.calls.is_empty(), "{what}: never run: {:?}", got.calls);
-        assert!(refused_by_one_face(&got), "{what}: told why");
+        if words == FORGET_ME {
+            assert!(got.asked.is_empty());
+            assert!(said_line(&got, crate::speaker_memory::REMOVE_IN_APP));
+        } else {
+            assert!(
+                got.rounds
+                    .iter()
+                    .flatten()
+                    .any(|m| format!("{m:?}").contains("No confirmed memory ID"))
+            );
+        }
     }
 }
 
@@ -5849,7 +5831,7 @@ async fn services_sight(on: bool, request: u64) -> Option<crate::speaking_faces:
             Some(Arc::new(|_: &ScopeLease| Told::from("SYSTEM".to_owned()))),
         )
         .seeing_who_speaks(eyes.clone(), path.clone())
-        .scoping_by_sight(true)
+        .scoping_by_sight()
         .keeping_sight_for_services(on)
         .announcing(false);
     engine.memory_camera(true, 1);
@@ -5947,7 +5929,7 @@ async fn a_line_with_one_silent_known_face_and_no_speaking_evidence_gets_the_fac
             "{what}: the face's hits, by the fallback"
         );
         assert_eq!(got.lease, None, "{what}: all else the room's");
-        assert_eq!(got.told, Message::system("for None"), "{what}");
+        assert_eq!(got.asked[0], Message::system("for None"), "{what}");
     }
 }
 
@@ -6196,7 +6178,7 @@ async fn with_carried_memory_a_carried_recall_reads_their_memory() {
     .await;
     assert_eq!(got.calls, [Some(a.clone())], "the recall is A's");
     assert_eq!(
-        got.told,
+        got.asked[0],
         Message::system(format!("for {:?}", Some(a.as_str()))),
         "A's context"
     );
@@ -6273,8 +6255,9 @@ async fn with_carried_memory_a_carried_line_never_forgets_corrects_or_keeps_rule
                 "{what} {memory}: never run: {:?}",
                 got.calls
             );
-            if memory {
-                assert!(refused_by_one_face(&got), "{what}: told why");
+            if words == FORGET_ME {
+                assert!(got.asked.is_empty());
+                assert!(said_line(&got, crate::speaker_memory::REMOVE_IN_APP));
             }
         }
     }
@@ -6797,7 +6780,7 @@ async fn past_silent_alone_seen_words_answered_by_a_0_word_line_stay_in_their_co
         )
         .await;
         assert_eq!(
-            got.told,
+            got.asked[0],
             Message::system(format!("for {:?}", Some(a.as_str()))),
             "{what}: line 1 is A's, seen"
         );
@@ -7475,10 +7458,7 @@ async fn privacy_on_makes_the_line_the_rooms_either_way() {
     }
 }
 
-/// A forget on a session line their mouth wasn't seen saying, a passer-by in
-/// view: with the switch it is refused, nothing forgotten in anyone's
-/// memory; without, the line is the room's and the forget runs there, as
-/// before.
+/// A session alone gives no authority to erase a memory.
 #[tokio::test]
 async fn a_forget_without_the_session_persons_mouth_is_refused() {
     for on in [true, false] {
@@ -7512,19 +7492,13 @@ async fn a_forget_without_the_session_persons_mouth_is_refused() {
             .iter()
             .filter(|(name, _)| name == crate::remember::FORGET)
             .count();
-        if on {
-            assert_eq!(forgets, 0, "refused: {:?}", got.ran);
-            assert!(
-                got.rounds.iter().flatten().any(|message| {
-                    format!("{message:?}")
-                        .contains("Say it again when only you are in front of me.")
-                }),
-                "told why"
-            );
-        } else {
-            assert_eq!(forgets, 1, "the room's forget: {:?}", got.ran);
-            assert_eq!(got.calls, [None]);
-        }
+        assert_eq!(forgets, 0, "no write for a session alone: {:?}", got.ran);
+        assert!(
+            got.rounds
+                .iter()
+                .flatten()
+                .any(|m| format!("{m:?}").contains("No confirmed memory ID"))
+        );
     }
 }
 
@@ -10820,7 +10794,7 @@ async fn owner_away_line(
             })),
         )
         .seeing_who_speaks(eyes.clone(), path.clone())
-        .scoping_by_sight(true);
+        .scoping_by_sight();
     let engine = match another {
         Some(heard) => engine.scoping_by_one_face(Arc::new(AtomicBool::new(heard))),
         None => engine,

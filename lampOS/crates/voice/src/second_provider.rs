@@ -5042,9 +5042,9 @@ impl Engine {
     /// look's keeper alike (`LAMP_PERSON_SCOPE_SEEN=on`,
     /// `speaking_faces::not_theirs`). Without [`Self::seeing_who_speaks`]
     /// (its reader never started) no face is seen: every line the room's.
-    pub fn scoping_by_sight(mut self, on: bool) -> Self {
+    pub fn scoping_by_sight(mut self) -> Self {
         let shared = Arc::get_mut(&mut self.shared).expect("configured before admission");
-        shared.scope_seen = on;
+        shared.scope_seen = true;
         self
     }
 
@@ -13182,14 +13182,10 @@ fn prepared_on(
     if marks.count_only.load(Ordering::Acquire) {
         return None;
     }
-    // With `LAMP_PERSON_SCOPE_SEEN`, a person's line is not theirs until
-    // their face is seen speaking it, which is read only at its end: no
-    // memory, context or chat for them before that (Second's P2 on #3437).
-    // The final words are asked as ever; a room's line may still prepare.
-    if shared.scope_seen
-        && scope
-            .and_then(|lease| lease.scope())
-            .is_some_and(|scope| scope.person().is_some())
+    // Wait for the final speaker estimate before preparing personal context.
+    if scope
+        .and_then(|lease| lease.scope())
+        .is_some_and(|scope| scope.person().is_some())
     {
         return None;
     }
@@ -17487,8 +17483,11 @@ async fn answer(
         .flatten()
         // A spoken bulk request gets directions only, with no model or tool round.
         .or_else(|| {
-            (everything_now == Some(true))
-                .then(|| shared.fixed(crate::speaker_memory::REMOVE_IN_APP).to_owned())
+            (everything_now == Some(true)).then(|| {
+                shared
+                    .fixed(crate::speaker_memory::REMOVE_IN_APP)
+                    .to_owned()
+            })
         })
         // A made skill's line (#7937): its words as written, no chat asked.
         // Asked of the model beside the conversation, "Here is your daily

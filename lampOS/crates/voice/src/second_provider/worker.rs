@@ -7137,7 +7137,7 @@ pub(super) fn see_who_speaks(
     // A line is a known person's only when their own face was seen
     // speaking it, else the room's.
     let seen = speaking;
-    engine = engine.scoping_by_sight(seen);
+    engine = engine.scoping_by_sight();
     // A line narrowed for want of a face seen speaking it is still named for
     // its reply when their own face was the one face in view, the mouth not
     // read (the memory owner's call of 5 Nov), beside the scoping by sight.
