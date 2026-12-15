@@ -11,7 +11,7 @@
 //! heard beginning (`name/rising`, lamp-name's first sign of every hearing)
 //! from [`CALL_CARRIES_US`] before the line to
 //! [`crate::attention::HEY_AT_THE_START_US`] into it, the lamp's words ended
-//! within [`crate::thread::GOING_ON_FOR`] (45 s) of it, a head tap within
+//! within [`crate::follows_on::WITHIN_US`] (20 s) of it, a head tap within
 //! [`crate::attention::TAPPED_BEFORE_US`] of it, a turn a computer
 //! opened, or a call so shown within [`CALL_CARRIES_US`] before it (the
 //! rule's `after_the_call`). Words alone are no sign: under the one rule they never make a
@@ -145,7 +145,7 @@ fn called(began_us: u64, signs: Signs) -> bool {
 
 /// Whether the line follows on from the lamp's words.
 fn followed_on(began_us: u64, signs: Signs) -> bool {
-    crate::thread::continuing_call(signs.last_spoke_us, began_us)
+    crate::follows_on::due(true, false, signs.last_spoke_us, began_us)
 }
 
 #[cfg(test)]
@@ -168,7 +168,7 @@ mod tests {
         let mut quiet = line(false);
         let long_ago = Signs {
             name_began_us: Some(BEGAN - CALL_CARRIES_US - 1),
-            last_spoke_us: Some(BEGAN - 45 * S - 1),
+            last_spoke_us: Some(BEGAN - 20 * S - 1),
             tapped_us: Some(BEGAN - crate::attention::TAPPED_BEFORE_US - 1),
         };
         for signs in [Signs::default(), long_ago] {
@@ -190,13 +190,13 @@ mod tests {
         assert!(!quiet.holds(true, Some(7), Signs::default(), BEGAN + 2 * S));
     }
 
-    /// The rule's other signs say a line at once: inside the 45 s after the
+    /// The rule's other signs say a line at once: inside the 20 s after the
     /// lamp's words, 15 s after a call, a head tap, a computer's turn.
     #[test]
     fn the_rules_other_signs_say_the_line_at_once() {
         let signs = [
             Signs {
-                last_spoke_us: Some(BEGAN - 45 * S),
+                last_spoke_us: Some(BEGAN - 20 * S),
                 ..Signs::default()
             },
             Signs {
