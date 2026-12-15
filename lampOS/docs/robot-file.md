@@ -1,26 +1,39 @@
-# Robot file
+# Robot profiles
 
-Each robot supplies `robots/<id>/robot.toml`. The installer also carries the
-[standalone Lamp copy](../deploy/robots/lamp/robot.toml). Keep the two Lamp
-files byte-identical so a build from lampOS alone has the same defaults.
+Each `robots/<id>/` directory contains two required files. The installer
+also carries the [standalone Lamp defaults](../deploy/robots/lamp/robot.toml).
+Keep each standalone file byte-identical to the corresponding Lamp source.
 
-Use `lamp_robot_file::RobotFile::read_robot(dir)` on a robot directory.
-It checks the directory name against the id (lowercase ASCII letters,
-digits, hyphen and underscore, starting with a letter or digit).
-`read(path)` reads a relocated file. `installed()` reads
-`/etc/lampOS/robot.toml` and returns None only for a missing file.
-Use `parse(text)` when reading through a bounded file descriptor.
+- `robot.toml` holds facts for programs, up to 65,536 UTF-8 bytes. Provide
+  id, name and a voice table. The optional schema number defaults to 1.
+- `ROBOT.md` tells the brain who the robot is and how it behaves. Refer
+  to `robot.toml` by that literal filename for hardware and limits. Keep
+  the facts in one place. A hand-written parts list can drift.
 
-Provide id, name, describe and a voice table. The optional schema number
-defaults to 1. Describe the body to the brain in one or two sentences
-(up to 512 characters). The robot supplies no separate persona file.
+The words must be nonblank, NUL-free UTF-8. Count every byte, including
+whitespace and the pointer, toward the 4,096-byte maximum. This leaves
+12,288 of the 16,384 bytes available to the voice instruction for the
+generated parts list and runtime additions. Oversized files fail validation.
+
+For example, a small desktop robot could have this `robot.toml`
 
 ```toml
 id = "desk-robot"
 name = "Desk Robot"
-describe = "You are a small robot sitting on a desk."
 [voice]
 ```
+
+Its `ROBOT.md` might read “You are a small robot sitting on a desk.
+See robot.toml for my parts.”
+
+Use `lamp_robot_file::RobotFile::read_robot(dir)` to check the pair and the
+directory name against the id (lowercase ASCII letters, digits, hyphen and
+underscore, starting with a letter or digit). `read(path)` takes the path
+to a relocated TOML file and reads its sibling. `installed()` reads
+`/etc/lampOS/robot.toml` and `/etc/lampOS/ROBOT.md`. Only a legacy
+installation missing both returns None. An incomplete pair fails.
+Use `parse(toml, words)` for already bounded inputs. The returned
+`words` preserves the exact text. The old `describe` key is rejected.
 
 Each part exists when its table exists. Empty tables use defaults. The Lamp
 copy shows the device settings. Eyes also accepts a driver string and body
