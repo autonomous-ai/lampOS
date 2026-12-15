@@ -58,9 +58,11 @@ chính xác từng byte của tập lệnh khởi chạy cũ và đưa nó về 
 21233 mà không cài lại gói. Nếu người dùng đã chỉnh sửa tập lệnh, trình
 cập nhật không ghi đè.
 
-Hai thay đổi có chủ đích là bỏ tên công tắc cũ khỏi chú thích trong tệp
-cấu hình bổ sung của CDN (#10932) và đổi tiêu đề lược đồ kỹ năng thành
-PhysicalAI (#10971). Mỗi phép thử chỉ áp dụng đúng thay đổi tương ứng lên
+Ba thay đổi có chủ đích là bỏ tên công tắc cũ khỏi chú thích trong tệp
+cấu hình bổ sung của CDN (#10932), đổi tiêu đề lược đồ kỹ năng thành
+PhysicalAI (#10971), và thêm `,gaze` vào `LAMP_EYES_NPU` trong
+`lamp-eyes.service` và `lamp-npu.service` của sản phẩm, mỗi tệp kèm một dòng
+chú thích (#10797). Mỗi phép thử chỉ áp dụng đúng thay đổi tương ứng lên
 dữ liệu cũ trước khi so sánh. Khi cần đổi nội dung, hãy rà soát phần khác
 biệt cùng tác động đến cập nhật và khôi phục, giữ nguyên các mẫu lịch sử.
 Kết quả khớp từng byte chưa chứng minh rằng có thể hạ phiên bản trên đèn.

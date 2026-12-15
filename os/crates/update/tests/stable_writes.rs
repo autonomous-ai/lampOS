@@ -96,6 +96,29 @@ fn compare(name: &str, actual: &[u8]) {
             )
             .into_bytes();
     }
+    // #10797 deliberately turns the eyes' gaze on in the product: lamp-eyes and
+    // lamp-npu add `,gaze` to LAMP_EYES_NPU, each with its comment. Keep the
+    // original fixtures and allow only this exact change.
+    let gaze = match name {
+        "product/lamp-eyes.service" => Some(
+            "# `,gaze`: the largest face's gaze from its mesh and the NPU's gaze model, said as `looking` on\n\
+             # humans/faces/tracked (docs/eyes.md, \"Whether a face looks at the lamp\"); the mesh alone until the model is fetched.\n",
+        ),
+        "product/lamp-npu.service" => Some(
+            "# `,gaze`: the gaze model (ETH-XGaze ResNet-18), from the Store's gaze/ folder: whether a face looks at the lamp.\n",
+        ),
+        _ => None,
+    };
+    if let Some(comment) = gaze {
+        expected = String::from_utf8(expected)
+            .unwrap()
+            .replacen(
+                "Environment=LAMP_EYES_NPU=on,mesh,print,asd\n",
+                &format!("{comment}Environment=LAMP_EYES_NPU=on,mesh,print,asd,gaze\n"),
+                1,
+            )
+            .into_bytes();
+    }
     if actual != expected {
         let offset = actual
             .iter()

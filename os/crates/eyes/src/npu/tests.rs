@@ -600,6 +600,7 @@ fn the_switch_takes_mesh_only_after_shadow_or_on() {
             mesh: false,
             print: None,
             asd: false,
+            gaze: false,
         })
     );
     assert_eq!(
@@ -609,6 +610,7 @@ fn the_switch_takes_mesh_only_after_shadow_or_on() {
             mesh: true,
             print: None,
             asd: false,
+            gaze: false,
         })
     );
     assert_eq!(
@@ -618,6 +620,7 @@ fn the_switch_takes_mesh_only_after_shadow_or_on() {
             mesh: true,
             print: None,
             asd: false,
+            gaze: false,
         })
     );
     for refused in [
@@ -977,6 +980,7 @@ fn the_switch_takes_print_after_shadow_or_on_in_either_order_with_its_own_mode()
         mesh,
         print,
         asd: false,
+        gaze: false,
     };
     assert_eq!(
         parse("on,print"),
@@ -1023,6 +1027,7 @@ fn the_switch_takes_asd_for_lamp_npu_and_changes_nothing_else_the_eyes_read() {
             mesh: true,
             print: Some(Mode::On),
             asd: true,
+            gaze: false,
         })
     );
     assert_eq!(
@@ -1032,9 +1037,31 @@ fn the_switch_takes_asd_for_lamp_npu_and_changes_nothing_else_the_eyes_read() {
             mesh: false,
             print: None,
             asd: true,
+            gaze: false,
         })
     );
     for refused in ["asd", "off,asd", "on,asd,asd", "on,asd=on"] {
+        assert!(parse(refused).is_err(), "{refused}");
+    }
+}
+
+#[test]
+fn the_switch_takes_gaze_once_after_shadow_or_on() {
+    // `,gaze`: the gaze model on lamp-npu, which the eyes ask with `,mesh`
+    // `on` for the largest face's gaze.
+    let parse = |value: &str| Switch::parse(Some(value));
+    assert_eq!(
+        parse("on,mesh,print,asd,gaze"),
+        Ok(Switch {
+            mode: Mode::On,
+            mesh: true,
+            print: Some(Mode::On),
+            asd: true,
+            gaze: true,
+        })
+    );
+    assert_eq!(parse("on,gaze,mesh").map(|switch| switch.gaze), Ok(true));
+    for refused in ["gaze", "off,gaze", "on,gaze,gaze", "on,gaze=on"] {
         assert!(parse(refused).is_err(), "{refused}");
     }
 }

@@ -1124,18 +1124,18 @@ impl SpeakingFaces {
 
     /// How many looks from `from` to `to` read a face turned to the lamp
     /// speaking while it faced the lamp: the turned face read `yes`, its
-    /// pitch inside `said_to_me::PITCH_DEG` and not looking away when the
-    /// eyes give them (unknown blocks nothing) (`LAMP_SAID_TO_ME`, #7891).
+    /// pitch inside `said_to_me::PITCH_DEG` when the eyes give it (unknown
+    /// blocks nothing) (`LAMP_SAID_TO_ME`, #7891). Where its eyes look is
+    /// not counted here: the line's own vote ([`Self::turned_pose_between`])
+    /// holds a line looked away from, so one look read away never makes a
+    /// line too few looks.
     pub fn turned_speaking_facing_looks(&self, from: Instant, to: Instant) -> usize {
         self.looks.lock().map_or(0, |looks| {
             looks
                 .kept
                 .iter()
                 .filter(|look| look.at >= from && look.at <= to && !look.turned.is_empty())
-                .filter(|look| {
-                    !crate::said_to_me::outside_pitch(look.turned_pose.0)
-                        && look.turned_pose.1 != Some(false)
-                })
+                .filter(|look| !crate::said_to_me::outside_pitch(look.turned_pose.0))
                 .count()
         })
     }
@@ -1709,10 +1709,12 @@ pub fn seen_speaking_note(
     }
 }
 
-/// A pose over looks (each `(pitch, looking)`): the median pitch, `looking`
-/// false when more looks read it false than true, and how many looks gave
-/// either; with `drop_lost`, the eyes' lost marks
-/// ([`crate::said_to_me::LOST_DEG`]) are no pitch.
+/// A pose over looks (each `(pitch, looking)`): the median pitch; `looking`
+/// false only when at least [`AWAY_LOOKS_LEAST`] looks read it false and
+/// more read it false than true, true when some read it true and no more
+/// false, else unknown (one look read away among unread ones holds no
+/// line); and how many looks gave either. With `drop_lost`, the eyes' lost
+/// marks ([`crate::said_to_me::LOST_DEG`]) are no pitch.
 fn pose_over(
     poses: impl Iterator<Item = (Option<f32>, Option<bool>)>,
     drop_lost: bool,
@@ -1732,9 +1734,23 @@ fn pose_over(
         _ => Some((pitches[half - 1] + pitches[half]) / 2.0),
     };
     let away = gaze.iter().filter(|looking| !**looking).count();
-    let looking = (!gaze.is_empty()).then_some(away * 2 <= gaze.len());
+    let toward = gaze.len() - away;
+    let looking = if away >= AWAY_LOOKS_LEAST && away > toward {
+        Some(false)
+    } else if toward > 0 && toward >= away {
+        Some(true)
+    } else {
+        None
+    };
     (pitch, looking, used)
 }
+
+/// The fewest looks read looking away that make a line's `looking` false
+/// ([`pose_over`]): the eyes say each look's `looking` from their own vote
+/// over the face's last second (false at a median 18 degrees or more from
+/// the camera, docs/eyes.md "Whether a face looks at the lamp"), and the
+/// line holds only on more than one.
+pub const AWAY_LOOKS_LEAST: usize = 2;
 
 #[cfg(test)]
 mod tests {
@@ -2994,6 +3010,38 @@ mod tests {
             (pitch.map(f32::to_degrees), looking, looks),
             (Some(40.0), None, 4)
         );
+    }
+
+    /// The line's gaze: one look read away among unread ones is unknown,
+    /// never away; two, more than those read looking, are away; looking
+    /// wins a tie.
+    #[test]
+    fn one_look_read_away_holds_no_line() {
+        let gaze = |reads: &[Option<bool>]| {
+            pose_over(reads.iter().map(|looking| (None, *looking)), false).1
+        };
+        assert_eq!(gaze(&[None, Some(false), None]), None);
+        assert_eq!(gaze(&[Some(false), Some(false), None]), Some(false));
+        assert_eq!(gaze(&[Some(false), Some(false), Some(true)]), Some(false));
+        assert_eq!(
+            gaze(&[Some(false), Some(false), Some(true), Some(true)]),
+            Some(true)
+        );
+        assert_eq!(gaze(&[Some(false), Some(true)]), Some(true));
+        assert_eq!(gaze(&[None, None]), None);
+        // A look read away still counts as facing: the line's vote decides.
+        let eyes = SpeakingFaces::default();
+        let from = Instant::now();
+        for (index, looking) in [Some(false), Some(true), None].into_iter().enumerate() {
+            let mut seen = faces(&[("f1", Yes)]);
+            seen.faces[0].facing = Some(true);
+            seen.faces[0].looking = looking;
+            eyes.look(
+                from + EVERY * index as u32,
+                Some((("b", index as u64), &seen)),
+            );
+        }
+        assert_eq!(eyes.turned_speaking_facing_looks(from, from + EVERY * 3), 3);
     }
 
     /// Seventh's P2 on #7457: a bystander turned to the lamp, still and

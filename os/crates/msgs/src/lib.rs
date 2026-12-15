@@ -572,8 +572,12 @@ pub struct Face {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pitch: Option<f32>,
     /// Whether the eyes themselves look toward the lamp, if that was read:
-    /// only for the face the eyes' Blendshape V2 read ran on, with
-    /// `LAMP_EYES_PITCH_GAZE=on` (#7442). Absent is unknown, not away.
+    /// for the largest face, with the eyes' NPU mesh on (`LAMP_EYES_NPU`'s
+    /// `,mesh`, the gaze model with `,gaze`), the median of its gaze's
+    /// angles from the camera over the last second: `true` at 10 degrees or
+    /// less, `false` at 18 or more (docs/eyes.md, "Whether a face looks at
+    /// the lamp", #10529). Absent is unknown (between, too few looks, or
+    /// not read), not away.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub looking: Option<bool>,
     /// Whether the face's mouth moves as a speaking mouth does, if the

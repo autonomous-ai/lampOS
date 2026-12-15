@@ -57,6 +57,17 @@
 //! own pinned file and heat budget (`Config::print_each`); the same peer
 //! check, privacy rule, framing and thread as `faces`.
 //!
+//! With `,gaze` in the switch (its model from the Store's `gaze` folder) or
+//! `--faces-gaze-model`, the same socket also answers `gaze`: an ETH-XGaze
+//! ResNet-18 (trained on ETH-XGaze, the product owner's decision of 15 Dec
+//! 2026), uint8 inside, u8 in: [`gaze_ask_line`], then the face's
+//! [`GAZE_BYTES`] bytes as `pai_eyes::gaze::patch` cuts it from the frame
+//! (224 square, red, green and blue interleaved, the face normalised as
+//! ETH-XGaze takes it). The answer is two little-endian f32, the gaze's
+//! pitch and yaw in radians in the patch's own camera, `(0, 0)` straight
+//! into it. Its own pinned file and heat budget (`Config::gaze_each`); the
+//! same peer check, privacy rule, framing and thread as `faces`.
+//!
 //! Only `lamp-eyes.service` run as `lampos` may ask, as the kernel names
 //! the connector (`SO_PEERCRED` and its cgroup); any other is closed
 //! unanswered and counted. Its own heat budget (`Config::each`), apart from
@@ -179,6 +190,22 @@ pub const ASD_AUDIO_POS: i32 = 8;
 pub const ASD_FEATURES: usize = 128;
 pub const ASD_ANSWER_SHAPE: [usize; 2] = [ASD_FRAMES, ASD_FEATURES];
 
+/// The gaze's op (`gaze`), its converted model and its pin: ptgaze's
+/// ETH-XGaze ResNet-18, uint8 asymmetric affine inside (2.9 ms a run on
+/// lamp-6baf against int16's 8.5, within 0.71 degrees of float), its 224
+/// square patch's bytes in (`models/training/npu-yunet/gaze/`).
+pub const GAZE_OP: &str = "gaze";
+pub const GAZE_MODEL_FILE: &str = "xgaze_resnet18_224_uint8.nb";
+pub const GAZE_MODEL_BYTES: u64 = 7_375_528;
+pub const GAZE_MODEL_SHA256: &str =
+    "fb24973a8adda212b4027b7d86856c4f615979e58930bb1a86d5a956c91ed31f";
+/// The face's patch: 224 square, red, green, blue interleaved.
+pub const GAZE_SIDE: usize = 224;
+pub const GAZE_BYTES: usize = 3 * GAZE_SIDE * GAZE_SIDE;
+pub const GAZE_LAYOUT: &str = "rgb_interleaved";
+/// Its answer: the gaze's pitch and yaw, sent as two f32.
+pub const GAZE_ANSWER_SHAPE: [usize; 2] = [1, 2];
+
 /// How each model's outputs are read, as its Store manifest's `head` says
 /// (`model::heads_for`): YuNet's twelve raw tensors, decoded by the eyes;
 /// Face Mesh V2's 1434 landmark numbers.
@@ -189,12 +216,14 @@ pub const PRINT_HEAD: &str = "sface";
 /// Light-ASD's two encoders' 25 x 128 features, read by the eyes' GRUs.
 pub const ASD_VISUAL_HEAD: &str = "light-asd-visual";
 pub const ASD_AUDIO_HEAD: &str = "light-asd-audio";
+/// The gaze's two numbers, pitch and yaw.
+pub const GAZE_HEAD: &str = "eth-xgaze-resnet18";
 
 /// The eyes' switch, read here too (the same line in lamp-npu.service and
 /// lamp-eyes.service): with `shadow` or `on` the Store's `faces` model is
 /// fetched and served, with `,mesh` after either the `mesh` model too,
-/// with `,print` (or `,print=shadow`) the `print` model, and with `,asd`
-/// Light-ASD's two encoders (#9157).
+/// with `,print` (or `,print=shadow`) the `print` model, with `,asd`
+/// Light-ASD's two encoders (#9157), and with `,gaze` the gaze's model.
 pub const SWITCH: &str = "LAMP_EYES_NPU";
 
 /// What [`SWITCH`] asks of lamp-npu, read as lamp-eyes reads it
@@ -205,6 +234,7 @@ pub struct Wanted {
     pub mesh: bool,
     pub print: bool,
     pub asd: bool,
+    pub gaze: bool,
 }
 
 impl Wanted {
@@ -213,16 +243,17 @@ impl Wanted {
         mesh: false,
         print: false,
         asd: false,
+        gaze: false,
     };
 
     /// `shadow` or `on`: faces; then any of `,mesh`, `,print` or
-    /// `,print=shadow`, and `,asd`, each once, in any order
-    /// (`on,mesh,print,asd`): those too. Unset, empty or `off` is off;
+    /// `,print=shadow`, `,asd` and `,gaze`, each once, in any order
+    /// (`on,mesh,print,asd,gaze`): those too. Unset, empty or `off` is off;
     /// anything else is off and said, as the eyes say it.
     pub fn parse(value: Option<&str>) -> Result<Self, String> {
         let refused = || {
             format!(
-                "{SWITCH}={:?} is not off, or shadow or on with ,mesh, ,print or ,print=shadow, and ,asd: off",
+                "{SWITCH}={:?} is not off, or shadow or on with ,mesh, ,print or ,print=shadow, ,asd and ,gaze: off",
                 value.unwrap_or("")
             )
         };
@@ -241,6 +272,7 @@ impl Wanted {
                 "mesh" if !wanted.mesh => wanted.mesh = true,
                 "print" | "print=shadow" if !wanted.print => wanted.print = true,
                 "asd" if !wanted.asd => wanted.asd = true,
+                "gaze" if !wanted.gaze => wanted.gaze = true,
                 _ => return Err(refused()),
             }
         }
@@ -274,6 +306,11 @@ pub fn mesh_ask_line() -> Value {
 /// The ask's line for an aligned face of [`PRINT_BYTES`].
 pub fn print_ask_line() -> Value {
     json!({"op": PRINT_OP, "width": PRINT_SIDE, "height": PRINT_SIDE, "layout": PRINT_LAYOUT, "bytes": PRINT_BYTES})
+}
+
+/// The ask's line for a gaze patch of [`GAZE_BYTES`].
+pub fn gaze_ask_line() -> Value {
+    json!({"op": GAZE_OP, "width": GAZE_SIDE, "height": GAZE_SIDE, "layout": GAZE_LAYOUT, "bytes": GAZE_BYTES})
 }
 
 /// The ask's line for one second of a face's crops, [`ASD_VISUAL_BYTES`].
@@ -312,8 +349,8 @@ pub struct Spec {
     /// two are served on a thread of their own and wait for the NPU.
     pub first: bool,
     /// How many runs the heat budget lets through in each of its windows:
-    /// two for the visual encoder (one each for up to two faces a second),
-    /// one for any other.
+    /// two for the visual encoder (one each for up to two faces a second)
+    /// and for the mesh (a look's mouth and gaze crops), one for any other.
     pub per_window: usize,
 }
 
@@ -377,7 +414,7 @@ pub const MESH: Spec = Spec {
     outputs: MESH_OUTPUTS,
     answer: Answered::Tensors,
     first: true,
-    per_window: 1,
+    per_window: 2,
 };
 
 /// SFace's: the eyes' aligned face, f32 values on the wire, half floats in
@@ -438,6 +475,28 @@ pub const ASD_AUDIO: Spec = Spec {
         shape: ASD_ANSWER_SHAPE,
     },
     first: false,
+    per_window: 1,
+};
+
+/// The gaze's: the face's 224 square patch, interleaved, its answer two f32.
+pub const GAZE: Spec = Spec {
+    op: GAZE_OP,
+    line: &[("width", GAZE_SIDE), ("height", GAZE_SIDE)],
+    layout: GAZE_LAYOUT,
+    bytes: GAZE_BYTES,
+    input: Input {
+        width: GAZE_SIDE,
+        height: GAZE_SIDE,
+        planar: false,
+        half: false,
+        raw: None,
+    },
+    convert: Convert::AsAsked,
+    outputs: 1,
+    answer: Answered::F32 {
+        shape: GAZE_ANSWER_SHAPE,
+    },
+    first: true,
     per_window: 1,
 };
 
@@ -521,7 +580,11 @@ pub struct Config {
     /// (the tests pin a file of their own).
     pub model_bytes: u64,
     pub model_sha256: String,
-    /// The mesh's own budget at ok, warm and hot: 20, 8 and 2 a second.
+    /// The mesh's own budget at ok, warm and hot: two crops each 100 ms,
+    /// 250 ms and 1 s, 20, 8 and 2 a second as before, so a look's two
+    /// crops of one face (the mouth's, from the picture, and the gaze's,
+    /// from the frame at its own size) go together ([`MESH`]'s
+    /// `per_window`).
     pub mesh_each: [Duration; 3],
     /// The mesh model's size and SHA-256: [`MESH_MODEL_BYTES`] and
     /// [`MESH_MODEL_SHA256`].
@@ -548,6 +611,13 @@ pub struct Config {
     pub asd_visual_sha256: String,
     pub asd_audio_bytes: u64,
     pub asd_audio_sha256: String,
+    /// The gaze's own budget at ok, warm and hot: one patch each 250 ms,
+    /// 1 s and 4 s (the eyes ask one a look, at most four a second).
+    pub gaze_each: [Duration; 3],
+    /// The gaze model's size and SHA-256: [`GAZE_MODEL_BYTES`] and
+    /// [`GAZE_MODEL_SHA256`].
+    pub gaze_bytes: u64,
+    pub gaze_sha256: String,
 }
 
 impl Default for Config {
@@ -564,9 +634,9 @@ impl Default for Config {
             model_bytes: MODEL_BYTES,
             model_sha256: MODEL_SHA256.to_owned(),
             mesh_each: [
-                Duration::from_millis(50),
-                Duration::from_millis(125),
-                Duration::from_millis(500),
+                Duration::from_millis(100),
+                Duration::from_millis(250),
+                Duration::from_secs(1),
             ],
             mesh_bytes: MESH_MODEL_BYTES,
             mesh_sha256: MESH_MODEL_SHA256.to_owned(),
@@ -586,6 +656,13 @@ impl Default for Config {
             asd_visual_sha256: ASD_VISUAL_MODEL_SHA256.to_owned(),
             asd_audio_bytes: ASD_AUDIO_MODEL_BYTES,
             asd_audio_sha256: ASD_AUDIO_MODEL_SHA256.to_owned(),
+            gaze_each: [
+                Duration::from_millis(250),
+                Duration::from_secs(1),
+                Duration::from_secs(4),
+            ],
+            gaze_bytes: GAZE_MODEL_BYTES,
+            gaze_sha256: GAZE_MODEL_SHA256.to_owned(),
         }
     }
 }
@@ -611,6 +688,9 @@ pub struct Settings {
     /// Light-ASD's two encoders (#9157), both or neither: from the Store
     /// with `,asd` in the switch, or by path ([`Settings::with_asd_paths`]).
     pub asd_models: Option<(Origin, Origin)>,
+    /// The gaze's model: from the Store with `,gaze` in the switch, or by
+    /// path ([`Settings::with_gaze_path`]).
+    pub gaze_model: Option<Origin>,
 }
 
 impl Settings {
@@ -634,6 +714,7 @@ impl Settings {
                 mesh_model: by_path(mesh_model),
                 print_model: by_path(print_model),
                 asd_models: None,
+                gaze_model: None,
             })),
             (Some(_), None) if mesh_model.is_some() || print_model.is_some() => Err(
                 "--faces-mesh-model and --faces-print-model need --faces-model (from the Store, give none)"
@@ -645,6 +726,7 @@ impl Settings {
                 mesh_model: wanted.mesh.then_some(Origin::Store),
                 print_model: wanted.print.then_some(Origin::Store),
                 asd_models: wanted.asd.then_some((Origin::Store, Origin::Store)),
+                gaze_model: wanted.gaze.then_some(Origin::Store),
             })),
         }
     }
@@ -679,11 +761,31 @@ impl Settings {
         }
     }
 
+    /// The gaze's model by path, for development (`--faces-gaze-model`):
+    /// only beside `faces`' own model by path. None given: the settings as
+    /// they are.
+    pub fn with_gaze_path(
+        settings: Option<Self>,
+        gaze: Option<&str>,
+    ) -> Result<Option<Self>, String> {
+        match (gaze, settings) {
+            (None, settings) => Ok(settings),
+            (Some(gaze), Some(mut settings)) if matches!(settings.model, Origin::Path(_)) => {
+                settings.gaze_model = Some(Origin::Path(gaze.into()));
+                Ok(Some(settings))
+            }
+            (Some(_), _) => {
+                Err("--faces-gaze-model needs --faces-socket and --faces-model".to_owned())
+            }
+        }
+    }
+
     /// Whether any of its models comes from the Store.
     pub fn from_store(&self) -> bool {
         self.model == Origin::Store
             || self.mesh_model == Some(Origin::Store)
             || self.print_model == Some(Origin::Store)
+            || self.gaze_model == Some(Origin::Store)
             || matches!(
                 self.asd_models,
                 Some((Origin::Store, _) | (_, Origin::Store))
@@ -812,6 +914,16 @@ impl Slot {
     }
 }
 
+/// The models served beside the detector's, each where it comes from, if
+/// it is served.
+#[derive(Default)]
+struct Beside {
+    mesh: Option<Origin>,
+    print: Option<Origin>,
+    asd: Option<(Origin, Origin)>,
+    gaze: Option<Origin>,
+}
+
 pub struct Faces {
     config: Config,
     backend: Box<dyn Backend>,
@@ -820,6 +932,7 @@ pub struct Faces {
     print: Option<Slot>,
     /// Light-ASD's visual and audio encoders (#9157), both or neither.
     asd: Option<(Slot, Slot)>,
+    gaze: Option<Slot>,
     /// The Store, for a slot whose model comes from it.
     from_store: Option<Arc<FromStore>>,
     /// The NPU, one network at a time: a look's op takes it only if it is
@@ -861,9 +974,30 @@ impl Faces {
         Self::build(
             config,
             Origin::Path(model),
-            mesh_model.map(Origin::Path),
-            print_model.map(Origin::Path),
+            Beside {
+                mesh: mesh_model.map(Origin::Path),
+                print: print_model.map(Origin::Path),
+                ..Beside::default()
+            },
+            backend,
             None,
+        )
+    }
+
+    /// `faces`, and `gaze` with `gaze_model`, both by path.
+    pub fn with_gaze(
+        config: Config,
+        model: PathBuf,
+        gaze_model: Option<PathBuf>,
+        backend: Box<dyn Backend>,
+    ) -> Arc<Self> {
+        Self::build(
+            config,
+            Origin::Path(model),
+            Beside {
+                gaze: gaze_model.map(Origin::Path),
+                ..Beside::default()
+            },
             backend,
             None,
         )
@@ -880,9 +1014,10 @@ impl Faces {
         Self::build(
             config,
             Origin::Path(model),
-            None,
-            None,
-            asd_models.map(|(visual, audio)| (Origin::Path(visual), Origin::Path(audio))),
+            Beside {
+                asd: asd_models.map(|(visual, audio)| (Origin::Path(visual), Origin::Path(audio))),
+                ..Beside::default()
+            },
             backend,
             None,
         )
@@ -904,9 +1039,12 @@ impl Faces {
         Ok(Self::build(
             config,
             settings.model.clone(),
-            settings.mesh_model.clone(),
-            settings.print_model.clone(),
-            settings.asd_models.clone(),
+            Beside {
+                mesh: settings.mesh_model.clone(),
+                print: settings.print_model.clone(),
+                asd: settings.asd_models.clone(),
+                gaze: settings.gaze_model.clone(),
+            },
             backend,
             from_store.map(Arc::new),
         ))
@@ -915,12 +1053,16 @@ impl Faces {
     fn build(
         config: Config,
         model: Origin,
-        mesh_model: Option<Origin>,
-        print_model: Option<Origin>,
-        asd_models: Option<(Origin, Origin)>,
+        beside: Beside,
         backend: Box<dyn Backend>,
         from_store: Option<Arc<FromStore>>,
     ) -> Arc<Self> {
+        let Beside {
+            mesh: mesh_model,
+            print: print_model,
+            asd: asd_models,
+            gaze: gaze_model,
+        } = beside;
         let detector = Slot::new(
             DETECTOR,
             model,
@@ -959,6 +1101,14 @@ impl Faces {
                 ),
             )
         });
+        let gaze = gaze_model.map(|origin| {
+            Slot::new(
+                GAZE,
+                origin,
+                (config.gaze_bytes, config.gaze_sha256.clone()),
+                config.gaze_each,
+            )
+        });
         Arc::new(Self {
             config,
             backend,
@@ -966,6 +1116,7 @@ impl Faces {
             mesh,
             print,
             asd,
+            gaze,
             from_store,
             npu: Mutex::new(()),
             running: Mutex::new(None),
@@ -976,13 +1127,14 @@ impl Faces {
 
     /// Loads the models now, if they are not, so the first look does not
     /// wait for them. What failed first, if anything did.
-    /// A look's models (`faces`, `mesh`, `print`), on the socket's own
+    /// A look's models (`faces`, `mesh`, `print`, `gaze`), on the socket's own
     /// thread; Light-ASD's are [`Faces::preload_asd`], on theirs.
     pub fn preload(&self, now: Instant) -> Result<(), Refused> {
         self.preload_slots(
             std::iter::once(&self.detector)
                 .chain(self.mesh.as_ref())
-                .chain(self.print.as_ref()),
+                .chain(self.print.as_ref())
+                .chain(self.gaze.as_ref()),
             now,
         )
     }
@@ -1185,6 +1337,13 @@ impl Faces {
                     None,
                 )
             })?,
+            Some(GAZE_OP) => self.gaze.as_ref().ok_or_else(|| {
+                Refused::new(
+                    "bad_request",
+                    "gaze: not served here (no --faces-gaze-model, or no ,gaze in LAMP_EYES_NPU)",
+                    None,
+                )
+            })?,
             Some(op @ (ASD_VISUAL_OP | ASD_AUDIO_OP)) => {
                 let (visual, audio) = self.asd.as_ref().ok_or_else(|| {
                     Refused::new(
@@ -1200,7 +1359,7 @@ impl Faces {
             _ => {
                 return Err(Refused::new(
                     "bad_request",
-                    "op: faces, mesh, print, asd_visual or asd_audio",
+                    "op: faces, mesh, print, gaze, asd_visual or asd_audio",
                     None,
                 ));
             }

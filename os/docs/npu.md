@@ -204,8 +204,11 @@ converted at its 256x256 input.
   `bad_request` ("not served here").
 - **The same rules as `faces`:** only lamp-eyes, the privacy rule before and
   after the run, one thread and one frame in flight, the watchdog. **Its
-  own heat budget:** at most one crop each 50 ms at `ok`, 125 ms at `warm`
-  and 500 ms at `hot`.
+  own heat budget:** at most two crops each 100 ms at `ok`, 250 ms at
+  `warm` and 1 s at `hot` (20, 8 and 2 a second), so a look's two crops of
+  its largest face go together: the mouth's, cut from the picture, and the
+  gaze's, cut from the frame at its own size (eyes.md, "Whether a face looks
+  at the lamp").
 - **Measured** on lamp-6baf, 4 Dec, by `vpm_run` with the vision builder's
   pack of 252 face crops from a recorded session, cut by the eyes' own crop
   code: 4.5 ms p50 a crop on the NPU (the CPU's mesh is about 150 ms a look).
@@ -448,7 +451,43 @@ without it once the reads are lost (eyes.md, `asd::READS_LOST_AFTER_US`).
   7.4 ms is not in that comment either: it was written here from the run's
   printed last line, so no file or comment holds it.
 
-### When the NPU doesn't work (`faces`, `mesh`, `print`, `asd_visual`, `asd_audio`)
+### `gaze`: the eyes' gaze model on the same socket (#10529, on in the product)
+
+With `,gaze` in `LAMP_EYES_NPU` (its model from the Store's `gaze/<board>/`
+folder), or `--faces-gaze-model PATH` beside `--faces-model` for
+development, the faces socket also answers `gaze`: ptgaze's ETH-XGaze
+ResNet-18 (trained on ETH-XGaze; the product owner's decision of 15 Dec
+2026), for whether a face looks at the lamp (eyes.md, "Whether a face looks
+at the lamp").
+
+- **The model, pinned:** `xgaze_resnet18_224_uint8.nb`, 7,375,528 bytes,
+  SHA-256 `fb24973a8adda212b4027b7d86856c4f615979e58930bb1a86d5a956c91ed31f`,
+  uint8 asymmetric affine, a pre-process node doing ImageNet's mean and
+  standard deviation on the patch's bytes; its manifest's head is
+  `eth-xgaze-resnet18` (`models/training/npu-yunet/gaze/`).
+- **The ask:** `{"op":"gaze","width":224,"height":224,"layout":"rgb_interleaved","bytes":150528}`
+  and the face's patch as `pai_eyes::gaze::patch` cuts it from the frame:
+  red, green and blue bytes, interleaved, the face normalised as ETH-XGaze
+  takes one (a camera looking straight at its centre, 0.6 m away, focal 960
+  on 224). **The answer:** `{"ok":true,"op":"gaze","shape":[1,2],"bytes":8}`
+  and two little-endian f32, the gaze's pitch and yaw in radians in the
+  patch's own camera, `(0, 0)` straight into it: plain bytes in and two
+  numbers out.
+- **The same rules as `faces`:** only lamp-eyes, the privacy rule before and
+  after the run, one thread and one frame in flight, the watchdog. **Its own
+  heat budget:** one patch each 250 ms at `ok`, 1 s at `warm` and 4 s at
+  `hot`; the eyes ask one a look for the largest face, and with no answer
+  read its gaze from the mesh alone, never on the CPU.
+- **Measured** on lamp-6baf, 15 Dec, by `vpm_run` (lamp-vision-evals
+  `data/look-at-lamp-20261215/npu/run.sh`, 20 generated faces' patches, 200
+  loops): 2.88 ms p50 and 3.49 p95 a run, within 0.71 degrees of the float
+  model. The int16 conversion took 8.50 ms (10.07 p95), within 0.11 degrees:
+  uint8 is pinned for the NPU's time beside the faces, mesh, print and
+  Light-ASD. In ACUITY's simulation of 140 held-out patches uint8 was within
+  0.9 degrees at p95 and 6.6 at worst; adding those errors to MPIIFaceGaze's
+  reads moved the fused reader's score at the desk from 88.3% to 88.2%.
+
+### When the NPU doesn't work (`faces`, `mesh`, `print`, `gaze`, `asd_visual`, `asd_audio`)
 
 The eyes fall back to their CPU models for every op and every failure
 (eyes.md, "When the NPU doesn't work", for the eyes' side, their breaker
@@ -462,7 +501,7 @@ and its journal lines). The table gives lamp-npu's side of each failure.
 | the heat budget, a run under way, private | refuses `rate`, `busy` or `private` at once | CPU for that look; no breaker | nothing |
 | Light-ASD's visual encoder holding the NPU (about 0.3 s) | `busy` at once, `retry_ms` 50 | CPU for that look, no breaker | no queue |
 | a value off an aligned face (not a number, more than 0.5 past 0 or 255) | refuses `bad_request` before any budget | CPU for that check | nothing |
-| an op it does not serve (no `--faces-mesh-model`, `--faces-print-model` or `--faces-asd-visual-model`, or its token not in the switch) | refuses `bad_request` ("not served here") | CPU; the breaker opens after 3; for Light-ASD, the speaking read without it (#9796's rule) | nothing |
+| an op it does not serve (no `--faces-mesh-model`, `--faces-print-model`, `--faces-gaze-model` or `--faces-asd-visual-model`, or its token not in the switch) | refuses `bad_request` ("not served here") | CPU; the breaker opens after 3; for Light-ASD, the speaking read without it (#9796's rule); for `gaze`, the mesh's gaze alone | nothing |
 | Light-ASD's own thread stopped (it panicked) | refuses its asks `unavailable` at once, with no `retry_ms`, never `busy`; the journal says `[lamp-npu] faces: Light-ASD's thread has stopped: N of its ask(s) answered unavailable` at the first and each hundredth (`crates/npu/src/faces.rs`); looks, meshes and prints are served as before | a failed read, counted toward the op's breaker (open after 3); the speaking read without Light-ASD (#9796's rule); with `LAMP_EYES_SPEAKING_SPAN`, its reads lost after 30 s | until lamp-npu restarts |
 
 ## Models and heads
@@ -695,11 +734,11 @@ file, no NPU, no network.
 
 Since #8964's delivery it also gives `--faces-socket /run/lampos-npu/faces.sock`
 and no model by path, and both units set
-`Environment=LAMP_EYES_NPU=on,mesh,print,asd`, the same line (`on,mesh,print`
-since #9746, `,asd` since #9157's switch-on)
+`Environment=LAMP_EYES_NPU=on,mesh,print,asd,gaze`, the same line (`on,mesh,print`
+since #9746, `,asd` since #9157's switch-on, `,gaze` since #10529's)
 (`the_product_units_turn_the_faces_on_in_both_with_every_model_from_the_store`
 in `crates/npu/tests/faces.rs`): lamp-npu fetches the pinned models from the
-Store's `faces/`, `mesh/`, `print/`, `asd_visual/` and `asd_audio/` folders
+Store's `faces/`, `mesh/`, `print/`, `asd_visual/`, `asd_audio/` and `gaze/` folders
 and serves the socket, and the eyes ask it. A drop-in with `LAMP_EYES_NPU=off` (or the line cleared) in both
 units turns it off: no second socket, no fetch, no file. Off in lamp-eyes
 alone, nobody asks the socket; off in lamp-npu alone, the eyes find no socket

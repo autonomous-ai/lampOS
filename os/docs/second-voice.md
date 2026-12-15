@@ -6260,8 +6260,11 @@ after a take-over, but now for every turn:
   `the lone face's pose skipped: another voice`; the Reviewer-lead's HOLD
   on #7726: an off-camera follow-up is not held by the pose of someone
   head down in view), and the line's pose is the
-  median `pitch` and the most-read `looking` over its looks, so one level
-  look among many down is still down
+  median `pitch` and the most-read `looking` over its looks (away only
+  when at least two looks read `looking` false and more read it false than
+  true, `speaking_faces::AWAY_LOOKS_LEAST`: the eyes say each look's
+  `looking` from their own vote over the face's last second, #10529), so
+  one level look among many down is still down
   (`SpeakingFaces::speaker_pose_between`); the eyes' lost marks (pitch 90
   degrees, `said_to_me::LOST_DEG`) are no pitch, and a pose unread lets the
   line out as `said to the lamp, in a conversation, the speaker's pose
@@ -6271,7 +6274,9 @@ after a take-over, but now for every turn:
   (head pitch from 20 degrees up to 25 degrees down, `said_to_me::PITCH_DEG`
   as the eyes' `facing` window, and not looking away: the median `pitch`
   and the most-read `looking` of the one turned face read speaking over the
-  line's looks, each look's from that face, in legacy messages (a
+  line's looks (away only on two or more looks read away, more than read
+  looking; the looks it counts as facing are counted by pitch alone), each
+  look's from that face, `pitch` in legacy messages (a
   bystander turned to the lamp says nothing; two speaking faces give none),
   `SpeakingFaces::turned_pose_between`; not the newest look alone, #7891:
   head down to a phone at 40 degrees in three looks and 10 in the last was

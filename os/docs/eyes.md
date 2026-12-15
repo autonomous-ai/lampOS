@@ -677,9 +677,10 @@ The same detector can run on the lamp's NPU instead of the CPU. The CPU
 run (tract) takes about 57 ms a look on lamp-dbda; the NPU about 2 ms
 (lamp-6baf, 4 Dec, below). `LAMP_EYES_NPU` is `off` (unset, empty or `off`;
 anything else is off and said once in the journal), `shadow` or `on`.
-The product sets `on,mesh,print,asd` in both `lamp-eyes.service` and
+The product sets `on,mesh,print,asd,gaze` in both `lamp-eyes.service` and
 `lamp-npu.service` (`on,mesh,print` since 8 Dec, `,asd` since #9157's
-switch-on):
+switch-on, `,gaze` since #10529's, [whether a face looks at the
+lamp](#whether-a-face-looks-at-the-lamp-gaze-10529)):
 
 - **off:** nothing of this runs. Each look runs the CPU detector alone,
   exactly as before (`pai_eyes::npu::Npu::from_environment` is `None`, and
@@ -2671,7 +2672,10 @@ process, shows there before any trial waits for it. For each face:
   the lens shows a straight face turned). A face narrower than 7.5% of
   the picture, or with an eye or the nose outside it, has neither: it
   counts for nothing either way;
-- no pitch or gaze estimate.
+- **whether its eyes look at the lamp** (`looking`), for the largest face
+  only, with the NPU's mesh on: `true`, `false` or absent (unknown)
+  ([below](#whether-a-face-looks-at-the-lamp-gaze-10529));
+- no pitch estimate.
 
 ### The camera stream: `camera/image` (always on with the bus, #9416)
 
@@ -3384,6 +3388,60 @@ setup.md). The journal says what was kept and whether it was taken back.
 Pure tests in `sitting.rs`: kept across a 10 s restart on one boot; not past
 the gap, across a boot, or without the sitter at their place; told by face,
 someone else at the place begins a new sitting.
+
+### Whether a face looks at the lamp (`,gaze`, #10529)
+
+Each look, the largest face's `looking` on `humans/faces/tracked` says
+whether its eyes look at the lamp, as a pet notices your eyes
+(`crates/eyes/src/gaze.rs`). It needs `LAMP_EYES_NPU` `on` with `,mesh`
+(the product's); without them it is never said.
+
+- **The gaze.** The same face the mouth's mesh reads is cut again, from
+  the frame at its own size (`mesh::crop_full`, about 80 px between the
+  eyes at the desk where the picture has 20), and meshed by lamp-npu's
+  `mesh` alone: never on the CPU, which would cost a look about 150 ms; a
+  face under `MESH_LEAST_EYES_PX` (12 px in the picture) or a crop the NPU
+  doesn't answer gives no gaze that look (counted in the mesh's minute
+  line: `gaze: N crops meshed by the NPU, M not answered`). lamp-npu's mesh
+  budget lets a look's two crops of one face go together (npu.md,
+  `mesh`). From the mesh: the head's pose (its steady points fitted to
+  MediaPipe's canonical face) and where each iris sits between its eye's
+  corners and lids. With `,gaze`, the face's patch (224 square, normalised
+  as ETH-XGaze takes a face: a camera turned to look straight at the face's
+  centre, brought to 0.6 m) goes to lamp-npu's `gaze` too (npu.md), an
+  ETH-XGaze ResNet-18 (the product owner's decision of 15 Dec 2026), and
+  its two angles join the mesh's. A linear map, fitted on MPIIFaceGaze,
+  gives the gaze's angle from the ray to the camera; the mesh's alone when
+  the model doesn't answer or isn't fetched yet. The camera's focal length
+  is its datasheet's 78 degrees across (`gaze::FOCAL_SHARE`; no measured
+  intrinsic is in the repository, and hardware.md's 128 degrees, as the
+  gaze was measured on lamp-4ace, disagrees): on MPIIFaceGaze a focal
+  length 30% off either way moved the fused reader's score by 0.3 points at
+  most (86.0 to 88.6%).
+- **The vote.** Each passing id keeps its gaze angles of the last second
+  (`gaze::Votes`, in memory, forgotten with the id) and says the median's
+  call: `true` at 10 degrees or less, `false` at 18 or more, nothing
+  between or with fewer than two angles in the second.
+- **How right** (lamp-vision-evals `data/look-at-lamp-20261215/`,
+  MPIIFaceGaze, 15 people each held out in turn; truth looking under 10
+  degrees from the camera, away from 20): `facing` alone calls every face
+  looking (50% balanced); the mesh alone 84.8% at the desk's distance
+  (eyes 25 px apart in the picture), the fused reader 87.6% (88.5% near,
+  86.3% far). Per look at the desk the three-way call says `false` of a
+  face looking at the lamp on 2.2% of looks (mesh alone, 39 of 1,794) and
+  catches 54% of those looking away. **On lamp-6baf's own frames** (15 Dec,
+  the look-at-lamp monitor run: 180 of those photos on the display it
+  faces, the eyes recording each look; `examples/gaze_replay.rs`), with the
+  vote's median against one line (13.5 degrees for the mesh alone, 14.25
+  fused): `facing` read 53.7% per look, the mesh alone 83.6%, the fused
+  reader 90.3% (looking 410 of 483 looks, away 471 of 492; 90.6% per
+  second). Only the gaze's numbers and the vote are kept; no point,
+  picture or angle is said or written.
+- **Who reads it.** The voice's said-to-me rule holds a line out of a
+  conversation that the speaker said looking away (second-voice.md): only
+  on two or more of the line's looks reading `false`, more than read
+  `true`. Skills see `looking` only with the face-expressions yes
+  (`Faces::for_skills`).
 
 ### Whether a face is speaking (`LAMP_EYES_SPEAKING=on`, #720)
 

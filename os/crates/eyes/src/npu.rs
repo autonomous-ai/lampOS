@@ -143,6 +143,9 @@ pub struct Switch {
     /// so the same line serves both units; the eyes' read that asks them
     /// is its own switch (`LAMP_EYES_SPEAKING_ASD`).
     pub asd: bool,
+    /// `,gaze`: lamp-npu serves the gaze model, which the eyes ask for the
+    /// largest face's gaze with `,mesh` `on` ([`Npu::gaze_angles`]).
+    pub gaze: bool,
 }
 
 impl Switch {
@@ -151,17 +154,18 @@ impl Switch {
         mesh: false,
         print: None,
         asd: false,
+        gaze: false,
     };
 
     /// `shadow` or `on`, then any of `,mesh`, `,print` or `,print=shadow`,
-    /// and `,asd`, each once, in any order: `shadow,mesh`,
-    /// `on,mesh,print=shadow`, `on,print`, `on,mesh,print,asd`. Unset, empty or `off` is off;
+    /// `,asd` and `,gaze`, each once, in any order: `shadow,mesh`,
+    /// `on,mesh,print=shadow`, `on,print`, `on,mesh,print,asd,gaze`. Unset, empty or `off` is off;
     /// anything else (`mesh` or `print` alone, after `off`, twice, or
     /// another word) is off and said.
     pub fn parse(value: Option<&str>) -> Result<Self, String> {
         let refused = || {
             format!(
-                "{ENVIRONMENT}={:?} is not off, or shadow or on with ,mesh, ,print or ,print=shadow, and ,asd: off",
+                "{ENVIRONMENT}={:?} is not off, or shadow or on with ,mesh, ,print or ,print=shadow, ,asd and ,gaze: off",
                 value.unwrap_or("")
             )
         };
@@ -172,6 +176,7 @@ impl Switch {
             mesh: false,
             print: None,
             asd: false,
+            gaze: false,
         };
         for part in parts {
             match part {
@@ -180,6 +185,7 @@ impl Switch {
                 "print" if switch.print.is_none() => switch.print = Some(mode),
                 "print=shadow" if switch.print.is_none() => switch.print = Some(Mode::Shadow),
                 "asd" if !switch.asd => switch.asd = true,
+                "gaze" if !switch.gaze => switch.gaze = true,
                 _ => return Err(refused()),
             }
         }
@@ -860,6 +866,56 @@ pub fn ask_mesh(socket: &Path, crop: &[f32], wait: Duration) -> Result<MeshAnswe
     })
 }
 
+/// The ask's line for one gaze patch (`gaze::patch`: 224 square, red,
+/// green, blue interleaved bytes).
+pub fn gaze_ask_line() -> Value {
+    json!({"op": "gaze", "width": crate::gaze::PATCH_SIDE, "height": crate::gaze::PATCH_SIDE, "layout": "rgb_interleaved", "bytes": crate::gaze::PATCH_BYTES})
+}
+
+/// The gaze model's answer for one patch: its pitch and yaw in radians in
+/// the patch's own camera, and how long the ask took.
+#[derive(Clone, Debug, PartialEq)]
+pub struct GazeAnswer {
+    pub angles: [f32; 2],
+    pub took: Duration,
+}
+
+/// The two numbers an answer carries: `{"shape":[1,2],"bytes":8}` and two
+/// little-endian f32, each a number within a half turn.
+pub fn gaze_of(answer: &Value, bytes: &[u8]) -> Result<[f32; 2], String> {
+    if answer["shape"] != json!([1, 2]) || bytes.len() != 8 {
+        return Err(format!(
+            "a gaze of {} in {} bytes, not [1, 2] in 8",
+            answer["shape"],
+            bytes.len()
+        ));
+    }
+    let number =
+        |at: usize| f32::from_le_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]]);
+    let angles = [number(0), number(4)];
+    if angles
+        .iter()
+        .any(|angle| !angle.is_finite() || angle.abs() > std::f32::consts::PI)
+    {
+        return Err(format!("a gaze of {angles:?} radians"));
+    }
+    Ok(angles)
+}
+
+/// Asks the socket at `socket` for one patch's gaze, within `wait`.
+pub fn ask_gaze(socket: &Path, patch: &[u8], wait: Duration) -> Result<GazeAnswer, Failure> {
+    let began = Instant::now();
+    if patch.len() != crate::gaze::PATCH_BYTES {
+        return Err(Failure::Failed(format!("a patch of {} bytes", patch.len())));
+    }
+    let (answer, bytes) = exchange(socket, &gaze_ask_line(), patch, wait)?;
+    let angles = gaze_of(&answer, &bytes).map_err(Failure::Failed)?;
+    Ok(GazeAnswer {
+        angles,
+        took: began.elapsed(),
+    })
+}
+
 /// A face's eyes apart, in the pixels of the picture the detector ran on.
 pub fn eye_distance(face: &Face) -> f32 {
     let (eye, other) = (face.marks[0], face.marks[1]);
@@ -1057,6 +1113,15 @@ pub struct MeshAgreement {
     pub npu_faces: u64,
     pub fallbacks: u64,
     pub failures: BTreeMap<String, u64>,
+    /// `on`: the gaze's crops from the frame at its own size the NPU meshed
+    /// ([`Npu::gaze_landmarks`]), and those it did not answer (never the
+    /// CPU's: no gaze is read that look).
+    pub gaze_faces: u64,
+    pub gaze_unanswered: u64,
+    /// With `,gaze`: the patches the gaze model read ([`Npu::gaze_angles`]),
+    /// and those it did not answer (the gaze then from the mesh alone).
+    pub gaze_model_faces: u64,
+    pub gaze_model_unanswered: u64,
 }
 
 impl MeshAgreement {
@@ -1104,8 +1169,13 @@ impl MeshAgreement {
         );
         match mode {
             Mode::On => format!(
-                "{ENVIRONMENT}=on,mesh, last minute: {} faces meshed by the NPU, {} fell back to the CPU (NPU failed: {failures}), {gated}; {npu}, {cpu}",
-                self.npu_faces, self.fallbacks
+                "{ENVIRONMENT}=on,mesh, last minute: {} faces meshed by the NPU, {} fell back to the CPU (NPU failed: {failures}), {gated}; {npu}, {cpu}; gaze: {} crops meshed by the NPU, {} not answered; {} patches read by the gaze model, {} not answered",
+                self.npu_faces,
+                self.fallbacks,
+                self.gaze_faces,
+                self.gaze_unanswered,
+                self.gaze_model_faces,
+                self.gaze_model_unanswered
             ),
             _ => {
                 let (drift, mouth) = if self.compared == 0 {
@@ -1141,6 +1211,8 @@ impl MeshAgreement {
 pub type Asker = Box<dyn FnMut(&Picture) -> Result<Answer, Failure> + Send>;
 /// Asks the NPU for a crop's landmarks.
 pub type MeshAsker = Box<dyn FnMut(&[f32]) -> Result<MeshAnswer, Failure> + Send>;
+/// Asks the NPU for one gaze patch's pitch and yaw.
+pub type GazeAsker = Box<dyn FnMut(&[u8]) -> Result<GazeAnswer, Failure> + Send>;
 
 /// The switch's state on the look's thread.
 pub struct Npu {
@@ -1158,6 +1230,9 @@ pub struct Npu {
     mesh_said_at: Instant,
     /// With `,print`: the print's asker, mode and counts.
     pub print: Option<print::Prints>,
+    /// With `,gaze` (and `,mesh`): the gaze model's asker and its breaker.
+    gaze: Option<GazeAsker>,
+    pub gaze_breaker: Breaker,
     /// With `,mesh` and [`MESH_SMALL_SKIP_ENVIRONMENT`]: faces under
     /// [`MESH_LEAST_EYES_PX`] are not meshed ([`Npu::skips_mesh`]).
     skips_small: bool,
@@ -1231,11 +1306,23 @@ impl Npu {
                     "lamp-eyes: {MESH_SMALL_SKIP_ENVIRONMENT}=on: a face under MESH_LEAST_EYES_PX ({MESH_LEAST_EYES_PX} px between the eyes) is not meshed on the look, instead of on the CPU; a Blendshape V2 seems read due on one meshes its crop on its own thread"
                 );
             }
-            npu.with_mesh(Box::new({
-                let socket = socket.clone();
-                move |crop| ask_mesh(&socket, crop, WAIT)
-            }))
-            .skipping_small(skip_small)
+            let npu = npu
+                .with_mesh(Box::new({
+                    let socket = socket.clone();
+                    move |crop| ask_mesh(&socket, crop, WAIT)
+                }))
+                .skipping_small(skip_small);
+            if switch.gaze && switch.mode == Mode::On {
+                eprintln!(
+                    "lamp-eyes: {ENVIRONMENT} ,gaze: the largest face's gaze read from its mesh and the NPU's gaze model, from the frame at its own size; the mesh alone when the model gives none, never the CPU"
+                );
+                npu.with_gaze(Box::new({
+                    let socket = socket.clone();
+                    move |patch| ask_gaze(&socket, patch, WAIT)
+                }))
+            } else {
+                npu
+            }
         } else {
             npu
         };
@@ -1271,8 +1358,48 @@ impl Npu {
             mesh_agreement: MeshAgreement::default(),
             mesh_said_at: now,
             print: None,
+            gaze: None,
+            gaze_breaker: Breaker::new("gaze"),
             skips_small: false,
             next_look: None,
+        }
+    }
+
+    /// Whether a look's gaze asks the NPU's gaze model too (`,gaze`, and
+    /// its breaker not open): the patch is cut only then.
+    pub fn asks_gaze_model(&self) -> bool {
+        self.reads_gaze() && self.gaze.is_some() && !self.gaze_breaker.is_open(Instant::now())
+    }
+
+    /// With the gaze model asked of the NPU too (`,gaze`).
+    pub fn with_gaze(mut self, asker: GazeAsker) -> Self {
+        self.gaze = Some(asker);
+        self
+    }
+
+    /// The gaze model's pitch and yaw (radians) for one face's patch
+    /// (`gaze::patch`): only while the gaze is read ([`Npu::reads_gaze`])
+    /// with `,gaze`; none when it does not answer (counted), and the gaze
+    /// is then read from the mesh alone. Never the CPU's.
+    pub fn gaze_angles(&mut self, patch: &[u8]) -> Option<[f32; 2]> {
+        if !self.reads_gaze() {
+            return None;
+        }
+        let asker = self.gaze.as_mut()?;
+        match through(&mut self.gaze_breaker, || asker(patch)) {
+            Ok(answer) => {
+                self.mesh_agreement.gaze_model_faces += 1;
+                Some(answer.angles)
+            }
+            Err(failure) => {
+                *self
+                    .mesh_agreement
+                    .failures
+                    .entry(format!("gaze {}", failure.word()))
+                    .or_default() += 1;
+                self.mesh_agreement.gaze_model_unanswered += 1;
+                None
+            }
         }
     }
 
@@ -1315,6 +1442,7 @@ impl Npu {
     pub fn cool_off(mut self, cool_off: Duration) -> Self {
         self.breaker.cool_off = cool_off;
         self.mesh_breaker.cool_off = cool_off;
+        self.gaze_breaker.cool_off = cool_off;
         if let Some(prints) = self.print.as_mut() {
             prints.breaker.cool_off = cool_off;
         }
@@ -1397,6 +1525,40 @@ impl Npu {
                     found
                 }
             },
+        }
+    }
+
+    /// Whether a look's gaze may be read: the mesh asked of the NPU, `on`
+    /// (`gaze`, docs/eyes.md "Whether a face looks at the lamp").
+    pub fn reads_gaze(&self) -> bool {
+        self.mesh.is_some() && self.mode == Mode::On
+    }
+
+    /// The landmarks of the gaze's crop (`mesh::crop_full`, the face cut
+    /// from the frame at its own size), its eyes `eyes_px` apart in the
+    /// picture: the NPU's alone. Under [`MESH_LEAST_EYES_PX`], not `on`, or
+    /// unanswered (counted), none: a gaze is never meshed on the CPU, which
+    /// would cost a look about 150 ms.
+    pub fn gaze_landmarks(&mut self, eyes_px: f32, crop: Vec<f32>) -> Option<Vec<f32>> {
+        if !self.reads_gaze() || eyes_px.is_nan() || eyes_px < MESH_LEAST_EYES_PX {
+            return None;
+        }
+        let asker = self.mesh.as_mut()?;
+        match through(&mut self.mesh_breaker, || asker(&crop)) {
+            Ok(answer) => {
+                Agreement::time(&mut self.mesh_agreement.npu_times, answer.took);
+                self.mesh_agreement.gaze_faces += 1;
+                Some(answer.landmarks)
+            }
+            Err(failure) => {
+                *self
+                    .mesh_agreement
+                    .failures
+                    .entry(failure.word().to_owned())
+                    .or_default() += 1;
+                self.mesh_agreement.gaze_unanswered += 1;
+                None
+            }
         }
     }
 
