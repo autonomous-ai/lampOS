@@ -2705,11 +2705,34 @@ impl Rules {
     }
 }
 
+/// The bridge and the body agree on both latest-target headers even when
+/// the first publisher is a developer client.
+pub mod body_command {
+    use super::{Declaration, Kind};
+    use std::time::Duration;
+
+    pub const MAX_AGE_MS: u64 = 250;
+    pub const GAZE_TOPIC: &str = "body/gaze_command";
+    pub const MOOD_TOPIC: &str = "body/mood_command";
+    pub const GAZE_TYPE: &str = "lamp_msgs/BodyGazeCommand";
+    pub const MOOD_TYPE: &str = "lamp_msgs/BodyMoodCommand";
+
+    pub fn gaze() -> Declaration {
+        Declaration::new(GAZE_TYPE, 1, Kind::Latest).lasting(Duration::from_millis(MAX_AGE_MS))
+    }
+
+    pub fn mood() -> Declaration {
+        Declaration::new(MOOD_TYPE, 1, Kind::Latest).lasting(Duration::from_millis(MAX_AGE_MS))
+    }
+}
+
 /// The body's topics beside the first ones.
 pub fn body_topics() -> Vec<(&'static str, Declaration)> {
     vec![
         (Hand::TOPIC, Hand::declaration()),
         (BodyGesture::TOPIC, BodyGesture::declaration()),
+        (body_command::GAZE_TOPIC, body_command::gaze()),
+        (body_command::MOOD_TOPIC, body_command::mood()),
         (StandAsked::TOPIC, StandAsked::declaration()),
         (BodyLimits::TOPIC, BodyLimits::declaration()),
     ]
