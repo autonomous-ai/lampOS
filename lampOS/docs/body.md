@@ -2391,7 +2391,7 @@ The body reads requests (a mood, a gesture, a move sent whole) from the mood
 socket and from the bus topic `body/request`. Neither is trusted by what its
 payload says: the socket passes each sender's credentials (`SO_PASSCRED`) and the
 topic's subscriber is told the sender the kernel named for each datagram
-(`Bus::subscribe_passing_senders`, docs/bus.md). The sender's unit is read from
+(`Bus::subscribe_passing_callers`, docs/bus.md). The sender's unit is read from
 its cgroup; the cache is keyed by the process id and its start time, so an id
 given to another process is looked up again (a lamp's 5.15 kernel has no
 `SO_PASSPIDFD`).

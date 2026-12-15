@@ -24,7 +24,7 @@ impl Requests {
     pub const TOPIC: &'static str = "body/request";
 
     pub fn on(bus: &lamp_bus::Bus) -> io::Result<Self> {
-        bus.subscribe_passing_senders(Self::TOPIC, "lamp_body")
+        bus.subscribe_passing_callers(Self::TOPIC, "lamp_body")
             .map(Self)
     }
 
