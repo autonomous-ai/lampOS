@@ -3039,8 +3039,12 @@ pub fn asked_for(request: &Request, now: std::time::Instant) -> bool {
 /// A reminder's or Smoky air's 8, a run's yes asked aloud (8, #8414), a
 /// line answering the person, what the voice keeps (`from`), a sound and a
 /// paired computer's line never are.
+/// Never a hello's moment (`who`, Welcome back alone; #10683, Leo's ruling on
+/// Q3): it goes to the brain at once, told whether the room talks
+/// ([`crate::person::hello_facts`]).
 fn waits_out_talk(request: &Request, now: std::time::Instant) -> bool {
     request.priority < URGENT_FROM
+        && !request.who
         && (taken_as_a_turn(request)
             || request.quiet && matches!(request.words, Words::ExactSound { .. }))
         && !asked_for(request, now)
@@ -4757,6 +4761,21 @@ mod tests {
             );
             assert!(turn.contains(note), "{turn}");
         }
+    }
+
+    /// #10683, Leo's ruling on Q3: a hello's moment (`who`) is never held
+    /// for a talk; any other note nobody asked for still is.
+    #[test]
+    fn a_hello_moment_waits_out_no_talk() {
+        let hello = parse(
+            r#"{"skill":"welcome-back","note":"Say hello.","who":true,"expires_in_ms":60000}"#,
+        )
+        .unwrap();
+        let other =
+            parse(r#"{"skill":"stretch","note":"Stretch.","expires_in_ms":60000}"#).unwrap();
+        let now = std::time::Instant::now();
+        assert!(!waits_out_talk(&hello, now));
+        assert!(waits_out_talk(&other, now));
     }
 
     /// #10683, Leo's ruling on Q2: a due reminder's moment says it is a

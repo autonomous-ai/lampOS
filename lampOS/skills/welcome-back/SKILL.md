@@ -17,6 +17,10 @@ people walking past or speak into a conversation.
 - **After a rested night:** with Bedtime and Morning on, the first face of
   the morning waits for its morning greeting, which is the welcome back;
   if that chance is dropped, the hello comes as usual (`yields_to`, #1672).
+- **No wait** (#10683, Leo's ruling on Q3): no talk holds it; the moment
+  goes to the brain at once. With the room talking it is told so, and
+  greets by a glance or a nod only, speaking later when the room is quiet,
+  or not at all.
 - **The brain decides** (#10683): nothing is asked before it. Its note is a
   moment for the brain at the voice, told as facts when it last greeted
   this person (one hello an hour to the same person; every face not known

@@ -1,9 +1,6 @@
-# Derived from back-at-the-desk-while-the-room-talks (lamp-06c1, 2026-10-16 17:50–17:58): the same faces and voice/state,
-# with the lamp's one reply (speaking at 406.2–408.4 s, 3 messages) turned into thinking, as for talk it let pass. The
-# person sits down at 399.3 s; the office's talk keeps the voice busy until 408.4 s; the chance waits (wait = "60s")
-# and is taken at the first 5 s of rest: a hello at 413.5 s (17:56:53.6). Without wait, nothing (#1140).
+# Since #10683 (Leo's ruling on Q3): no talk hold; the moment goes to the brain at once.
 [[expect]]
-at = "413500ms"
+at = "402398ms"
 within = "1s"
 call = "body.gaze"
 args = { look_at = "face" }
@@ -14,4 +11,5 @@ args = { colour = "warm" }
 
 [[expect]]
 call = "say"
-args = { note = "They are back at their desk. Say only a hello and their name if you know it, in one short line: nothing else.", priority = 5, expires_ms = 60000 }
+args = { expires_ms = 60000, note = "They are back at their desk. Say only a hello and their name if you know it, in one short line: nothing else.", priority = 5 }
+

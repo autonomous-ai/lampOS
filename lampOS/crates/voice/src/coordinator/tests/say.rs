@@ -608,7 +608,7 @@ fn a_hello_moment_is_told_its_facts_and_a_second_hello_how_long_ago() {
     let name = "Test-Person-10683";
     let now = std::time::Instant::now();
     let (mut first, _answered) = crate::say::hello_moment_ticket_for_test();
-    let turn = told_hello_facts("hello".into(), &mut first, Some(name), now);
+    let turn = told_hello_facts("hello".into(), &mut first, Some(name), now, || false);
     assert!(turn.contains("Facts for this moment"), "{turn}");
     assert!(
         turn.contains("not greeted this person in the last hour"),
@@ -618,11 +618,28 @@ fn a_hello_moment_is_told_its_facts_and_a_second_hello_how_long_ago() {
     crate::person::greeted(name, now);
     let (mut second, _answered) = crate::say::hello_moment_ticket_for_test();
     let later = now + std::time::Duration::from_secs(7 * 60);
-    let turn = told_hello_facts("hello".into(), &mut second, Some(name), later);
+    let turn = told_hello_facts("hello".into(), &mut second, Some(name), later, || false);
     assert!(turn.contains("7 minutes ago"), "{turn}");
+    assert!(
+        !turn.contains("People in the room are talking"),
+        "a quiet room: {turn}"
+    );
+    // Leo's ruling on Q3: with the room talking, told so, and a gesture only.
+    let (mut talking, _answered) = crate::say::hello_moment_ticket_for_test();
+    let turn = told_hello_facts("hello".into(), &mut talking, Some(name), later, || true);
+    assert!(
+        turn.contains("People in the room are talking now"),
+        "{turn}"
+    );
+    assert!(
+        turn.contains("Greet by a gesture only, a glance or a nod"),
+        "{turn}"
+    );
     let (mut other, _answered) = crate::say::moment_ticket_for_test("stuffy-air");
     assert_eq!(
-        told_hello_facts("air".into(), &mut other, Some(name), later),
+        told_hello_facts("air".into(), &mut other, Some(name), later, || panic!(
+            "not asked"
+        )),
         "air"
     );
     assert_eq!(other.hello_of(), None);

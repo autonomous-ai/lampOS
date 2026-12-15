@@ -1,4 +1,15 @@
-# Synthetic (lamp-bus pub --at-us on a private bus, #1140). Nobody for 400 s; someone sits down at 400 s while the room
-# talks (to 440 s, never 5 s of rest) and leaves at 431 s, away past the trigger's 3 s gap. Leaving ends the wait:
-# nothing, though the room rests from 440 s.
-none = true
+# Since #10683 (Leo's ruling on Q3): no talk hold; the moment goes to the brain at once.
+[[expect]]
+at = "403000ms"
+within = "1s"
+call = "body.gaze"
+args = { look_at = "face" }
+
+[[expect]]
+call = "light"
+args = { colour = "warm" }
+
+[[expect]]
+call = "say"
+args = { expires_ms = 60000, note = "They are back at their desk. Say only a hello and their name if you know it, in one short line: nothing else.", priority = 5 }
+

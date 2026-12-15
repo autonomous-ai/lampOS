@@ -182,6 +182,20 @@ fn welcome_back_with(dir: &Path, from: &str, to: &str) -> PathBuf {
     skill
 }
 
+/// #10683, Leo's ruling on Q3: Welcome back holds for no talk (no `wait`,
+/// and its recorded cases greet at once), while its `absent_for` of five
+/// minutes and its 20-minute cooldown are unchanged.
+#[test]
+fn welcome_back_keeps_its_absence_and_cooldown_and_waits_for_no_talk() {
+    let skill = load(&skills_root().join("welcome-back")).unwrap();
+    let trigger = &skill.triggers[0];
+    assert_eq!(trigger.absent_for_us, 5 * 60_000_000);
+    assert_eq!(trigger.cooldown_us, 20 * 60_000_000);
+    assert_eq!(trigger.wait_us, 0);
+    let toml = fs::read_to_string(skills_root().join("welcome-back/skill.toml")).unwrap();
+    assert!(!toml.contains("[[while]]"), "no talk hold");
+}
+
 #[test]
 fn every_skill_folder_passes_its_own_recorded_tests() {
     let mut skills = 0;
@@ -681,9 +695,9 @@ fn a_skill_reads_and_does_only_what_its_permissions_declare() {
     let dir = tempfile::tempdir().unwrap();
     for (skill, from, to, why) in [
         (
-            "welcome-back",
-            "topics = [\"humans/faces/tracked\", \"voice/state\"]",
-            "topics = [\"humans/faces/tracked\"]",
+            "stuffy-air",
+            "topics = [\"air/state\", \"voice/state\"]",
+            "topics = [\"air/state\"]",
             "not permitted: a [[while]] reads voice/state, and voice/state is not in [permissions] topics",
         ),
         (
@@ -828,7 +842,9 @@ fn a_skill_reads_and_does_only_what_its_permissions_declare() {
         "\"voice/state\", \"air/state\"]",
     );
     let engine = Engine::new(vec![load(&skill).unwrap()]);
-    assert_eq!(engine.topics(), ["humans/faces/tracked", "voice/state"]);
+    // Welcome back reads no voice/state since #10683: it declares more than
+    // it reads already.
+    assert_eq!(engine.topics(), ["humans/faces/tracked"]);
 }
 
 /// A skill's read of a linked service (#5288): the skill's only step, from

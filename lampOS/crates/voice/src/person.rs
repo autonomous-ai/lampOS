@@ -950,13 +950,26 @@ pub fn greeted(person: &str, now: std::time::Instant) {
 
 /// A hello moment's turn, told the hello's facts ([`HELLO_EVERY`]) as of
 /// `now` for `person`.
-pub fn hello_facts(turn: String, person: &str, now: std::time::Instant) -> String {
+pub fn hello_facts(
+    turn: String,
+    person: &str,
+    now: std::time::Instant,
+    room_talks: bool,
+) -> String {
     let last = GREETED
         .lock()
         .ok()
         .and_then(|greeted| greeted.get(person).copied());
-    turn + &hello_facts_since(last.map(|at| now.saturating_duration_since(at)))
+    let turn = turn + &hello_facts_since(last.map(|at| now.saturating_duration_since(at)));
+    if room_talks { turn + ROOM_TALKS } else { turn }
 }
+
+/// What a hello moment is told while people in the room are talking (#10683,
+/// Leo's ruling on Q3; the room as the second route judges it, `room/state`
+/// busy, [`crate::bus_out::room_now`]): no talk over them, a gesture only.
+pub const ROOM_TALKS: &str = "\n\n(People in the room are talking now: do not talk over \
+    them. Greet by a gesture only, a glance or a nod with your body functions, and speak later \
+    when the room is quiet, or not at all.)";
 
 /// The facts' words, for a person last greeted `since` ago (none: never
 /// since the voice started).
@@ -998,7 +1011,7 @@ mod tests {
         assert!(recent.contains("rule they or the room kept"));
         let now = std::time::Instant::now();
         greeted("a-test-person", now);
-        let told = hello_facts("turn".into(), "a-test-person", now + 2 * minute);
+        let told = hello_facts("turn".into(), "a-test-person", now + 2 * minute, false);
         assert!(
             told.starts_with("turn") && told.contains("2 minutes ago"),
             "{told}"

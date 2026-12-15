@@ -13135,11 +13135,18 @@ fn conversation_with_gate_inner(
                     crate::local_time::hello_told_here,
                 );
                 let mut ticket = ticket;
+                // Whether people in the room are talking, as the second
+                // route judges it (`room/state`, Leo's ruling on Q3).
                 let turn = told_hello_facts(
                     turn,
                     &mut ticket,
                     known.as_deref(),
                     std::time::Instant::now(),
+                    || {
+                        lamp_bus::Bus::from_environment().is_ok_and(|bus| {
+                            crate::bus_out::room_now(&bus) == crate::room_told::Room::Busy
+                        })
+                    },
                 );
                 snapshot = commit_written_turn(
                     owner,
@@ -15787,19 +15794,21 @@ fn for_skill(
 /// A hello moment's turn (#10683, the Lead's Q3): a moment whose skill is
 /// told who is at the lamp (Welcome back) is told the hello's rules as facts
 /// for this person (`known`, a known face's name, else everyone not known
-/// shares one), and its ticket marks whom, counted as greeted once spoken.
-/// Any other turn as it came.
+/// shares one), and whether people in the room are talking (`room_talks`,
+/// asked only for a hello), and its ticket marks whom, counted as greeted
+/// once spoken. Any other turn as it came.
 fn told_hello_facts(
     turn: String,
     ticket: &mut crate::say::Ticket,
     known: Option<&str>,
     now: std::time::Instant,
+    room_talks: impl FnOnce() -> bool,
 ) -> String {
     if !(ticket.moment() && ticket.told_who()) {
         return turn;
     }
     let person = crate::person::hello_person(known);
-    let turn = crate::person::hello_facts(turn, &person, now);
+    let turn = crate::person::hello_facts(turn, &person, now, room_talks());
     ticket.set_hello_of(person);
     turn
 }

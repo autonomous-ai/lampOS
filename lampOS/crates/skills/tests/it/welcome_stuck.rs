@@ -67,15 +67,14 @@ fn an_arrival_after_a_say_that_expired_is_greeted() {
 }
 
 /// What lamp-06c1 showed: arrivals after the first gave no line at all.
-/// A chance the `[[while]]` holds back past `wait` is let go in silence on
-/// a trigger that is not daily, where a daily one says "chance dropped".
-/// Here the voice never rests 2 s from 64 s on (as when the say expired),
-/// so the arrival at 160 s is let go at 223 s: the journal must say so.
+/// Since #10683 (Leo's ruling on Q3) no talk holds a hello: with the voice
+/// listening every other two seconds from 64 s on, the arrival at 160 s is
+/// a moment for the brain at once, at 163 s, as the first was at 63 s.
 #[test]
-fn a_chance_let_go_after_its_wait_says_so() {
+fn an_arrival_while_the_voice_listens_is_greeted_at_once() {
     let dir = tempfile::tempdir().unwrap();
     let mut engine = Engine::new(vec![lamp_copy(dir.path())]);
-    let mut said = Vec::new();
+    let mut greeted = Vec::new();
     for at in 0..400u64 {
         let faces = match at {
             0..60 => Some(NOBODY),
@@ -94,23 +93,13 @@ fn a_chance_let_go_after_its_wait_says_so() {
         if let Some(faces) = faces {
             runs.extend(engine.observe("humans/faces/tracked", at * S, faces, Some(2_000)));
         }
-        for run in runs {
-            for event in run.events {
-                said.push((at, event.stage, event.why));
-            }
+        if runs.iter().any(|run| !run.calls.is_empty()) {
+            greeted.push(at);
         }
     }
-    let after_first: Vec<_> = said.iter().filter(|(at, _, _)| *at > 100).collect();
-    assert!(
-        after_first
-            .iter()
-            .any(|(_, stage, why)| *stage == SkillStage::Answered && why.contains("dropped")),
-        "the arrival at 160 s was let go with no line: {said:?}"
-    );
+    assert_eq!(greeted, [63, 163]);
 }
 
-/// Exercise the real drop event, with no process, bus or wall-clock wait.
-/// This fixture owns its files and never edits a product skill's wording.
 fn dropped_condition_note(topic: &str, condition: &str, payload: serde_json::Value) -> String {
     let dir = tempfile::tempdir().unwrap();
     let folder = dir.path().join("drop-mask");

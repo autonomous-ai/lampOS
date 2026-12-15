@@ -1,18 +1,15 @@
-# Someone there when the program starts was never away: no hello. Away 96 s:
-# nothing. The lamp speaks at 440-445 s; someone back at 450 s after 345 s
-# away is not greeted, since the lamp spoke 8 s before (it waits for 30 s of
-# quiet), and that arrival has had its chance. Away again 500-900 s with the
-# voice resting since 445 s: a hello at 903 s.
+# Since #10683 (Leo's ruling on Q3): no talk hold; the moment goes to the brain at once.
 [[expect]]
-at = "903s"
+at = "453000ms"
+within = "1s"
 call = "body.gaze"
-args = { look_at = "face", x = -0.5, y = 0.0, size = 0.5 }
+args = { look_at = "face" }
 
 [[expect]]
-at = "903s"
 call = "light"
 args = { colour = "warm" }
 
 [[expect]]
-at = "903s"
 call = "say"
+args = { expires_ms = 60000, note = "They are back at their desk. Say only a hello and their name if you know it, in one short line: nothing else.", priority = 5 }
+

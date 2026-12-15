@@ -1161,7 +1161,14 @@ the one judge; no Policy is asked before it.
   is told, as facts, when the brain last greeted this person (by known face,
   or one key for faces not known) against one hello an hour
   (`person::HELLO_EVERY`), and that the rules they kept about speaking first
-  hold. Its 20-minute cooldown and the say's wait for a talk stay as rules.
+  hold. No wait rule (Leo's ruling on Q3): Welcome back's two `[[while]]`
+  on `voice/state` and its minute's `wait` are gone, and the say's hold for
+  a talk (`LAMP_SKILL_SAY_WAITS`) never holds a `who` say, so the moment
+  goes to the brain at once. With people in the room talking (`room/state`
+  busy, as the second route judges it, `bus_out::room_now`), it is told so
+  and to greet by a gesture only, a glance or a nod, speaking later when the
+  room is quiet, or not at all (`person::ROOM_TALKS`). Its `absent_for` of
+  five minutes and 20-minute cooldown stay in lamp-skills.
 - **Body and light only with words.** A moment's say is `begun` at its
   first audio, not when the turn is written, so a silent choice makes no
   look, glow or gesture.
