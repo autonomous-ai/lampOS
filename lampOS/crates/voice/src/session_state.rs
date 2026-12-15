@@ -108,7 +108,7 @@ pub(crate) struct SessionState {
     pub(crate) mic_at_start: Option<crate::wire::OpenWaited>,
     /// When capture's reopen hold last closed the microphone for a clock
     /// that had not started (#7224, `ClockNotStarted`), as read; taken by
-    /// the loop with `LAMP_VOICE_UNSTARTED_FRAME_DROP=on`.
+    /// the loop to reset the retention heartbeat.
     pub(crate) clock_recovery_at_us: Option<u64>,
     /// Since when capture has waited for a device gone mid-run (#8269), the
     /// microphone or the speaker, as its gap said (`closed_at_us`); until

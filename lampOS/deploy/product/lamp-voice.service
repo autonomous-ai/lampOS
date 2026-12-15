@@ -95,8 +95,6 @@ Environment=LAMP_BUS=on
 Environment=LAMP_PRIVACY_CONTROLS=on
 # LAMP_PRIVACY_RIDES_STALL: its why and rules are its row in docs/switches.md (#5611, #5224).
 Environment=LAMP_PRIVACY_RIDES_STALL=on
-# LAMP_VOICE_UNSTARTED_FRAME_DROP: its why and rules are its row in docs/switches.md (#7224).
-Environment=LAMP_VOICE_UNSTARTED_FRAME_DROP=on
 # LAMP_PRIVACY_LIGHT: #8696, the privacy light red, dim or off as the person picks in the app; on in the product by the
 # lead's call (c7207644723, 27 Nov). The same line in lamp-cloud.service; its rules are its row in docs/switches.md.
 Environment=LAMP_PRIVACY_LIGHT=on
@@ -135,7 +133,6 @@ Environment=LAMP_SIMPLE_CALL=on
 Environment=LAMP_JOIN_CUT_WORDS=on
 # An ask cut short by a line let out that the model only declines is answered in its place (#5961).
 Environment=LAMP_CUT_ASK_ANSWERED=on
-Environment=LAMP_REPLY_END_REACH=on
 # Its own voice heard back, a cut-in told as one, words said once, and a reply that is not for it.
 Environment=LAMP_SECOND_OWN_ECHO=on
 Environment=LAMP_CUT_IN_TOLD=on
@@ -259,8 +256,6 @@ Environment=LAMP_SPEAKING_READ_LOOKS=on
 # LAMP_ONE_AS_LAMP: its why and rules are its row in docs/switches.md (#4710).
 Environment=LAMP_ONE_AS_LAMP=on
 Environment=LAMP_FIRST_WORDS=kept
-# LAMP_SOFT_START: its why and rules are its row in docs/switches.md (#3411).
-Environment=LAMP_SOFT_START=on
 # LAMP_TASKS_AFTER_NEWS: new work asked right after the lamp's news is handed over in code, not left to the model (#8701).
 # Its why and rules are its row in docs/switches.md.
 Environment=LAMP_TASKS_AFTER_NEWS=on

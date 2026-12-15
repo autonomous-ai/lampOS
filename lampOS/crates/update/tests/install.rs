@@ -1706,23 +1706,6 @@ fn the_product_keeps_nothing_personal_while_nobody_is_known() {
     }
 }
 
-/// #7224, fault 4 (the first builder, 23:14): a capture reopen racing the
-/// speaker's re-prime mid-run is dropped as a gap, never the voice's exit,
-/// in the product from landing.
-#[test]
-fn the_product_voice_drops_frames_before_a_restarted_clock() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "lamp-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    assert!(
-        service.contains(&"Environment=LAMP_VOICE_UNSTARTED_FRAME_DROP=on"),
-        "the voice lacks LAMP_VOICE_UNSTARTED_FRAME_DROP=on"
-    );
-}
-
 /// The tiered store beside Days is on in the product as `shadow`
 /// (`LAMP_MEMORY_TIERS`, #4746; the owner's call of 27 Nov, C143 and C144):
 /// set once in lamp-memory's unit, which mirrors and forgets, and once in
@@ -3414,22 +3397,6 @@ fn the_product_names_a_known_face_only_on_its_own_seen_line() {
         .1;
     let service = section(voice, "Service");
     let line = "Environment=LAMP_SECOND_SPEAKING_FACE=on";
-    assert!(service.contains(&line), "the voice lacks {line}");
-}
-
-/// The lamp's name at a line's start is dated from the line's usual start,
-/// not the soft start's lead (#4226, always), which only
-/// matters with soft starts on: #5234's 3+3 on lamp-c0a4 (4 Nov) held no
-/// "Lamp, …" for a late name in 6 rounds, answered 3/3 on and 2/3 off.
-#[test]
-fn the_product_dates_the_name_from_a_lines_usual_start() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "lamp-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    let line = "Environment=LAMP_SOFT_START=on";
     assert!(service.contains(&line), "the voice lacks {line}");
 }
 

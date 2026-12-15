@@ -1797,10 +1797,6 @@ fn worker_command(
             role,
             var(crate::second_provider::worker::SESSION_PERSON_ENVIRONMENT).as_deref(),
         ))
-        .envs(unstarted_frame_drop_worker_environment(
-            role,
-            var(crate::unstarted_frames::ENVIRONMENT).as_deref(),
-        ))
         .envs(capture_cores_worker_environment(
             role,
             var(crate::capture_cores::ENVIRONMENT),
@@ -2762,16 +2758,6 @@ fn face_sticky_worker_environment(
 ) -> Option<(&'static str, &'static str)> {
     (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
         .then_some((crate::known_faces::STICKY_ENVIRONMENT, "on"))
-}
-
-// A reopen's wait for the speaker's clock (#7224), to the capture worker
-// only.
-fn unstarted_frame_drop_worker_environment(
-    role: &str,
-    value: Option<&std::ffi::OsStr>,
-) -> Option<(&'static str, &'static str)> {
-    (role == "capture" && value == Some(std::ffi::OsStr::new("on")))
-        .then_some((crate::unstarted_frames::ENVIRONMENT, "on"))
 }
 
 // The per-stage minute line, to the one worker it times: capture.
@@ -4045,12 +4031,6 @@ mod tests {
                         kernel_clock_worker_environment,
                         "LAMP_KERNEL_CLOCK",
                         ["provider", "second"].as_slice(),
-                    ),
-                    // A reopen's wait for the clock, the capture worker's.
-                    (
-                        unstarted_frame_drop_worker_environment,
-                        "LAMP_VOICE_UNSTARTED_FRAME_DROP",
-                        ["capture"].as_slice(),
                     ),
                     // The per-stage line, the capture worker's.
                     (

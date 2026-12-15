@@ -1156,7 +1156,7 @@ With the switch, a yield's request begins at the person's first words:
 
 ### A line begun as the lamp's sound ends (#1722)
 
-Off unless `LAMP_REPLY_END_REACH=on`, and nothing without
+Always active in duplex with
 `LAMP_FIRST_WORDS=kept` (built by the fourth builder on 20 October 2026,
 for the first builder's 06:56 on #1722).
 
@@ -1169,7 +1169,7 @@ for the first builder's 06:56 on #1722).
   lighthouse story ended, reached speech to text as its last 8 words. It was
   held for no name in 3 of the last 4 hourly hand-overs. lamp-name heard
   nothing under the story's end, so the name's own hit can't anchor it.
-- **With the switch,** a start while the lamp's sound has been quiet under
+- **With first words kept,** a start while the lamp's sound has been quiet under
   640 ms (`QUIET_BLOCKS_CEILING`, which the duplex rule's 300 ms falls
   inside) begins 200 ms (`REACH_LEAD_BLOCKS`) before the earliest onset of
   the kept 1.6 s. An onset here is the detector's own: a run of six blocks
@@ -1187,11 +1187,10 @@ for the first builder's 06:56 on #1722).
   and words before such a pause aren't this line's (the reviewer's P3 on
   #2096).
 - **The rest is as for a yield's first words:** never past a block heard
-  without echo evidence, never later than without the switch, the same 2.0 s
+  without echo evidence, never later than the usual start, the same 2.0 s
   first-words age at the commit, and the same hold. A line begun 640 ms or
-  more after the lamp's sound, and every line without the switch, starts as
-  before.
-- `duplex_policy` records `reply_end_reach_within_blocks` (64) with it on.
+  more after the lamp's sound uses the usual start unless it has a soft lead.
+- `duplex_policy` records `reply_end_reach_within_blocks` (64) with first words kept.
   As before, `input_candidate`'s `first_read_at_us` shows where the audio
   began.
 
@@ -1210,9 +1209,9 @@ A start found after the 1.6 s is still late.
 
 ### A line's sound begins before its first word (24 Oct)
 
-Off unless `LAMP_SOFT_START=on`, and nothing without `LAMP_FIRST_WORDS=kept`
+Always active in duplex with `LAMP_FIRST_WORDS=kept`
 (the first builder, 24 October 2026, for the lost first word after a pause
-on #3126). The product and lamp-4ace units set it since 25 October, after
+on #3126). It became product behavior on 25 October after
 lamp-4ace's third A/B (#3411).
 
 - **The fault:** "Lamp, what time is it in London?", said with a pause after
@@ -1224,7 +1223,7 @@ lamp-4ace's third A/B (#3411).
   began 12 ms before the word, and speech to text dropped it ("Did I just
   ask you?", four times of four that evening). With 171 ms of quiet before
   the "what", the same kind of line was heard whole.
-- **With the switch,** an ordinary start (not a yield's, nor a line begun as
+- **With first words kept,** an ordinary start (not a yield's, nor a line begun as
   the lamp's sound ends) keeps 300 ms more than the usual 300 ms
   (`SOFT_START_LEAD_BLOCKS`, `TurnDetector::soft_begin`). That's 600 ms before
   the start's sixth block.

@@ -5616,7 +5616,7 @@ after a take-over, but now for every turn:
   played 1.5 s after desk talk was dropped 5 times in 20: four at 1686 to
   1822 ms and once at 5554 ms, on 8327 and 8389 alike; the 5554 ms one
   was a line dated from sound carried into it, now dated from its own
-  start (the carried sound above). With soft starts on (`LAMP_SOFT_START`)
+  start (the carried sound above). With first words kept (`LAMP_FIRST_WORDS=kept`)
   a line's sound opens up to 0.3 s before its usual start, so every hearing
   reads that much later into it: on a lamp 939 to 1023 ms with them, 654 to
   723 ms without (#4226). With `LAMP_NAME_START_USUAL=on` (off unless set;
