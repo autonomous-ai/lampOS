@@ -23421,3 +23421,209 @@ fn a_fold_waits_only_under_a_far_head_and_a_safety_one_only_so_long() {
         );
     }
 }
+
+/// lamp-f76a's servos' own stored limits (14 Dec 2026, after the factory's calibration), by `Joint::index`: yaw, shoulder,
+/// elbow, roll, pitch.
+const LAMP_F76A_RANGES: [(u16, u16); 5] = [
+    (840, 3_285),
+    (0, 4_095),
+    (0, 4_095),
+    (880, 3_252),
+    (779, 2_455),
+];
+
+/// Lamp body v2's stands, as the hardware lead posed them on lamp-f76a on 14 Dec 2026, from this lamp's rest: the lower one, its
+/// elbow a count off its fold (shoulder 431 up, head pitch 994 under home), and the high one (701, 342 and 810 under).
+fn v2_stand(high: bool) -> Standing {
+    let (shoulder, elbow, pitch) = if high { (701, 342, 810) } else { (431, 1, 994) };
+    Standing::new(
+        [2_050, 2_047],
+        [
+            HOME[0] - pitch,
+            HOME[1],
+            HOME[2],
+            2_050 + shoulder,
+            2_047 + elbow,
+        ],
+        100,
+        6,
+        60,
+        [950, 950],
+    )
+    .unwrap()
+}
+
+/// A lamp with f76a's servos and the product's reach, standing in `up`, its mood `mood` and asked `clip` at 12 s.
+fn v2_run(
+    up: Standing,
+    ranges: [(u16, u16); 5],
+    seconds: u64,
+    clip: Option<&'static Clip>,
+    mood: impl Fn(Duration) -> Mood,
+    prepare: impl FnOnce(&mut Lamp),
+) -> (BodyReport, Lamp, Vec<Step>, f32) {
+    let (mut lamp, mut clock) = ranged(ranges, Duration::from_secs(seconds));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    prepare(&mut lamp);
+    let (time, mood_at, seen_at) = (clock.time.clone(), clock.time.clone(), clock.time.clone());
+    let (mut asked, mut highest, mut seen) = (false, 0.0f32, Vec::new());
+    let report = run_alive(
+        &mut lamp,
+        &mut clock,
+        gesture_limits(),
+        Some(HOME),
+        Some(up),
+        None,
+        || Some((mood(mood_at.get()), 60)),
+        move || {
+            let due = !asked && time.get() >= Duration::from_secs(12);
+            asked |= due;
+            Asked {
+                gesture: clip.filter(|_| due),
+                ..Asked::default()
+            }
+        },
+        |glimpse| {
+            highest = highest.max(glimpse.stand);
+            seen.push((
+                seen_at.get(),
+                glimpse.gesture,
+                glimpse.goals,
+                glimpse.arm_goals,
+            ));
+        },
+    );
+    (report, lamp, seen, highest)
+}
+
+/// Lamp body v2 (lamp-f76a, 14 Dec): a stand whose head pitch is under the floor tuned for lamp-4ace's head (1,670) is reached,
+/// held and folded from. The floor had stayed over the pose, so the head's bounds crossed partway up and the body panicked.
+#[test]
+fn a_stand_with_the_head_under_the_floor_is_reached_held_and_folded_from() {
+    for high in [false, true] {
+        let up = v2_stand(high);
+        let spoken = |at: Duration| match at.as_secs() {
+            1..20 => Mood::Speaking,
+            _ => Mood::Resting,
+        };
+        let (report, lamp, seen, highest) = v2_run(up, LAMP_F76A_RANGES, 100, None, spoken, |_| {});
+        assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+        assert_eq!((report.standing, report.stood), (Some(up), true));
+        assert!(report.retreats.is_empty(), "{:?}", report.retreats);
+        assert_eq!(highest, 1.0);
+        let pitch: Vec<u16> = seen.iter().map(|step| step.2[0]).collect();
+        let least = *pitch.iter().min().unwrap();
+        // No lower than its reach from the pose, and over the servo's own limit less the margin.
+        assert!(least >= (up.pose[0] - 150).max(799), "{least}");
+        // It stood there: within its sway of the pose, where 1,670 would have held it hundreds of counts off.
+        let stood: Vec<u16> = seen
+            .iter()
+            .filter(|step| (10..20).contains(&step.0.as_secs()))
+            .map(|step| step.2[0])
+            .collect();
+        assert!(
+            !stood.is_empty() && stood.iter().all(|at| at.abs_diff(up.pose[0]) <= 150),
+            "{:?}",
+            (stood.iter().min(), stood.iter().max())
+        );
+        // And down again: folded, the head home.
+        assert_eq!((lamp.servos[1].goal, lamp.servos[2].goal), (2_050, 2_047));
+        assert!(
+            lamp.servos[PITCH].goal.abs_diff(HOME[0]) <= 60,
+            "{}",
+            lamp.servos[PITCH].goal
+        );
+    }
+}
+
+/// Such a stand needs the head pitch servo's own limits: without any (0 to 4,095, never calibrated), or past them, the body does
+/// not start, writes nothing and says why.
+#[test]
+fn a_stand_with_the_head_under_the_floor_and_past_its_servo_is_refused() {
+    for (range, why) in [
+        (
+            (0, 4_095),
+            "its head pitch servo stores no limits of its own",
+        ),
+        ((1_200, 2_455), "outside its head pitch servo's own"),
+    ] {
+        let mut ranges = LAMP_F76A_RANGES;
+        ranges[PITCH] = range;
+        let (report, lamp, _, _) =
+            v2_run(v2_stand(false), ranges, 4, None, |_| Mood::Resting, |_| {});
+        match &report.stop {
+            Stop::Refused { why: said } => {
+                assert!(said.contains("stand") && said.contains(why), "{said}");
+            }
+            stop => panic!("{stop:?}"),
+        }
+        assert!(lamp.nothing_was_written());
+    }
+}
+
+/// A stand over the floor reads no limit of the head pitch servo's, so every lamp standing as today starts as before.
+#[test]
+fn a_stand_over_the_floor_reads_no_pitch_limit() {
+    let (report, lamp, _, _) = v2_run(
+        standing(100, 60),
+        [(2_000, 2_001); 5],
+        8,
+        None,
+        |_| Mood::Speaking,
+        |_| {},
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert!(lamp.limit_reads.is_empty(), "{:?}", lamp.limit_reads);
+}
+
+/// Found standing in it (started again while it stood), the body takes the lamp as it is, as it does at the usual stand.
+#[test]
+fn found_standing_with_the_head_under_the_floor_it_is_taken_as_it_is() {
+    let up = v2_stand(false);
+    let (report, lamp, seen, highest) = v2_run(
+        up,
+        LAMP_F76A_RANGES,
+        3,
+        None,
+        |_| Mood::Speaking,
+        |lamp| {
+            for (index, at) in [(1usize, up.pose[3]), (2, up.pose[4]), (PITCH, up.pose[0])] {
+                lamp.servos[index].position = f32::from(at);
+                lamp.servos[index].goal = at;
+                lamp.servos[index].status = 0;
+            }
+        },
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert_eq!(report.standing_refused, None);
+    assert!(highest > 0.98, "{highest}");
+    assert!(seen[0].2[0].abs_diff(up.pose[0]) <= 20, "{:?}", seen[0]);
+    assert_eq!((lamp.servos[1].goal, lamp.servos[2].goal), (2_050, 2_047));
+}
+
+/// An elbow standing on its fold has no room under it: a gesture that dips the arm, and a lean, stop at the fold. On lamp-f76a
+/// (14 Dec, 19:11) the greeting asked it under its stop, it pushed to load 600 and the lamp sat down for a strain.
+#[test]
+fn a_gesture_never_asks_the_arm_under_its_fold() {
+    for clip in crate::clips::ALL {
+        let up = v2_stand(false);
+        let (report, _, seen, _) = v2_run(
+            up,
+            LAMP_F76A_RANGES,
+            30,
+            Some(clip),
+            |_| Mood::Speaking,
+            |_| {},
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{}: {report:?}", clip.name);
+        assert_eq!(report.gestures, 1, "{}", clip.name);
+        let least = [0, 1].map(|index| seen.iter().map(|step| step.3[index]).min().unwrap());
+        assert!(
+            least[0] >= up.folded[0] && least[1] >= up.folded[1],
+            "{}: {least:?} under the fold {:?}",
+            clip.name,
+            up.folded
+        );
+    }
+}
