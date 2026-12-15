@@ -101,7 +101,8 @@ Environment=LAMP_SESSION_FACT=on
 # Nor the second route (LAMP_VOICE_ROUTE=second): nothing in this package writes
 # /etc/lampOS/voice/second.json, and without it that voice does not start.
 Environment=LAMP_BODY_MOOD_SOCKET=/run/lampos-body/mood.sock
-Environment=LAMP_EYES_PERMIT_SOCKET=/run/lampos-eyes/permit.sock
+# The camera's grant to the eyes, on the bus (voice/camera_permit, #10152): set, this voice has eyes.
+Environment=LAMP_EYES_PERMIT_SOCKET=voice/camera_permit
 Environment=LAMP_MEMORY_SOCKET=@MEMORY_SOCKET@
 Environment=LAMP_ACTIONS_DIR=@ACTIONS_DIR@
 Environment=LAMP_SKILLS_DIR=/run/lampos-skills

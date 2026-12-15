@@ -447,6 +447,16 @@ impl Held {
         std::os::unix::net::UnixDatagram::bind(self.join(name))
     }
 
+    /// The same, passing each sender's credentials from before the bind
+    /// ([`crate::caller::bind_passing_credentials`]): a writer-checked
+    /// subscriber's socket.
+    pub(crate) fn bind_passing_credentials(
+        &self,
+        name: &str,
+    ) -> io::Result<std::os::unix::net::UnixDatagram> {
+        crate::caller::bind_passing_credentials(&self.join(name))
+    }
+
     /// `to` made another name of the socket `from`, both in this folder, by
     /// the handle; `from` must still be a socket.
     pub(crate) fn link_socket(&self, from: &str, to: &str) -> io::Result<()> {

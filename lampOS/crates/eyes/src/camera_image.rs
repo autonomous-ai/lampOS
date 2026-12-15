@@ -570,8 +570,28 @@ mod tests {
             return;
         }
         let mut at = place("lci-debt");
-        let (voice, eyes) = std::os::unix::net::UnixDatagram::pair().unwrap();
-        let permit = crate::permit::Permit::listen_allowing(eyes, Box::new(|_| true)).unwrap();
+        // The voice's grant on the test's bus, every message taken.
+        use lamp_msgs::CameraPermit;
+        let permits = at
+            .bus
+            .subscribe_typed(CameraPermit::TOPIC, "eyes_permit", CameraPermit::TYPE)
+            .unwrap();
+        let permit = crate::permit::Permit::hear(permits).unwrap();
+        let mut voice = at
+            .bus
+            .publisher_declared(CameraPermit::TOPIC, &CameraPermit::declaration(), "voice")
+            .unwrap();
+        let mut say = |allowed| {
+            voice
+                .publish_json(
+                    lamp_bus::monotonic_us(),
+                    &CameraPermit {
+                        allowed,
+                        close_receipt: None,
+                    },
+                )
+                .unwrap();
+        };
         let until = |wanted: &dyn Fn(Option<u64>) -> bool| {
             let waited = std::time::Instant::now();
             loop {
@@ -583,7 +603,7 @@ mod tests {
                 std::thread::sleep(Duration::from_millis(1));
             }
         };
-        voice.send(br#"{"camera":true}"#).unwrap();
+        say(true);
         let first = until(&|held| held.is_some()).unwrap();
         let mut image = CameraImage::new(&at.bus, &at.path).unwrap();
         let frame = jpeg(16, 16);
@@ -602,8 +622,8 @@ mod tests {
         assert_eq!(fs::read(&at.beside).unwrap(), frame);
         assert!(image.pending() && !at.path.exists());
         // Taken back and given again between two turns, as another hold.
-        voice.send(br#"{"camera":false}"#).unwrap();
-        voice.send(br#"{"camera":true}"#).unwrap();
+        say(false);
+        say(true);
         let second = until(&|held| held.is_some_and(|hold| hold != first)).unwrap();
         folder(0o700).unwrap();
         image.alive(permit.held());
@@ -637,7 +657,7 @@ mod tests {
             "the frame in place stays"
         );
         // Taken back: everything goes at the next turn.
-        voice.send(br#"{"camera":false}"#).unwrap();
+        say(false);
         until(&|held| held.is_none());
         image.alive(permit.held());
         assert!(!at.path.exists() && !at.beside.exists() && !image.pending());

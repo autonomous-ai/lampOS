@@ -1675,11 +1675,12 @@ identity through the same privacy worker channel. Close observation only
 captures bounded evidence in memory. The outer service persists a close only
 after the voice's own revocation and verified teardown. That proves the
 microphones closed. The camera (#1802): on every mute, before any record or
-onboarding work, the voice tells the eyes `{"camera":false}` (and a voice
+onboarding work, the voice tells the eyes no (`{"allowed":false}` on
+`voice/camera_permit`, the eyes' permit socket until #10152; and a voice
 cycle that ends any other way says it as it goes, `EyesLink` on drop), so the
 camera no longer waits out the eyes' 1.5 s permit timeout. When a close is
 taken as evidence and the eyes' `eyes/camera_closed` publisher is alive on
-the bus, the voice also sends `{"close_receipt":N}` (N a fresh random token,
+the bus, the voice also sends `{"allowed":false,"close_receipt":N}` (N a fresh random token,
 kept with the close in `privacy-pending.json` as `camera`). The eyes answer
 on `eyes/camera_closed` (`lamp_msgs::CameraClosed`, `{"close":N,"released":
 bool}`, kept as the topic's latest) once the capture device's stop has

@@ -497,7 +497,7 @@ impl VoicePlan {
                     .extend(lamp_sim::real_voice::tasks_environment(folder, harness));
             }
         }
-        // Only with the camera grant: as the product's lamp-voice.service names the eyes' socket, so the voice takes a look, whose picture
+        // Only with the camera grant: the voice grants access on `voice/camera_permit` and takes a look, whose picture
         // is the first `camera/image` frame after the head settles (#10152). `lamp_sim::eyes` says those frames from the lamp's picture
         // into the lamp's own `/run` (`DIR/run`), which a `sim-paths` voice is told (`LAMP_SIM_RUN_DIR`) and keeps its still in.
         if self.eyes {
@@ -1091,7 +1091,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             let eyes_looking = eyes_on_page && lamp_sim::page::connected();
             let marked = ring.camera_marked_us != 0
                 && lamp_ipc::monotonic_us().saturating_sub(ring.camera_marked_us) < 1_500_000;
-            // A client's mark (`--camera`) or the always switch opens any camera. The voice's permit (the eyes' socket) opens only the SIMULATED head
+            // A client's mark (`--camera`) or the always switch opens any camera. The voice's permit (`voice/camera_permit`) opens only the SIMULATED head
             // (the MuJoCo world's): the host's own webcam is never opened for the voice's listening, only for a mark or `--camera=always`.
             let (head_open, host_open) = lamp_sim::eyes::camera_open(
                 camera_always,
@@ -1461,7 +1461,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     // said; more than five times in ten minutes, or the door or a part of lamp-sim
     // ending, ends the lamp.
     let mut restarts: Vec<std::time::Instant> = Vec::new();
-    // An interrupt or a TERM ends the lamp the orderly way (the parts, the still and the eyes' socket go), not by being cut off.
+    // An interrupt or a TERM ends the lamp the orderly way (the parts stop and the still goes), not by being cut off.
     let interrupted = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     for signal in [
         signal_hook::consts::SIGINT,
