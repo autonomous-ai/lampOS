@@ -404,12 +404,6 @@ mod kept {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner()))
     }
-    static ENDED: Mutex<Option<std::time::Instant>> = Mutex::new(None);
-    pub fn ended<R>(f: impl FnOnce(&mut Option<std::time::Instant>) -> R) -> R {
-        f(&mut ENDED
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner()))
-    }
 }
 
 /// Tests: each test thread has its own.
@@ -419,54 +413,10 @@ mod kept {
     use std::cell::RefCell;
     thread_local! {
         static WAITING: RefCell<Option<Waiting>> = const { RefCell::new(None) };
-        static ENDED: RefCell<Option<std::time::Instant>> = const { RefCell::new(None) };
     }
     pub fn waiting<R>(f: impl FnOnce(&mut Option<Waiting>) -> R) -> R {
         WAITING.with(|cell| f(&mut cell.borrow_mut()))
     }
-    pub fn ended<R>(f: impl FnOnce(&mut Option<std::time::Instant>) -> R) -> R {
-        ENDED.with(|cell| f(&mut cell.borrow_mut()))
-    }
-}
-
-/// How long after a clash ended (chosen, cancelled, let go) a reply that
-/// asks a clash's choice with no `make_skill` call is held and judged
-/// ([`lately_ended`]): the history still carries its question then, and
-/// the model may copy it (lamp-9adf, 18 Nov, #7554's ROW at 2e864a0:
-/// request 94, 56 s after a cancel, asked one for a skill never made).
-/// Past it, no reply waits for it (App Only's P2 on #7554: held on every
-/// later turn, each reply's first audio waited two sentences).
-pub const COPIED_WITHIN: Duration = Duration::from_secs(120);
-
-/// A clash ended at `now`: chosen, cancelled or let go.
-fn ended_at(now: Instant) {
-    kept::ended(|ended| *ended = Some(now));
-}
-
-/// Whether a clash waits for the person's choice at `now`, read only: one
-/// past [`CLASH_WITHIN`] does not ([`awaited`] lets it go).
-pub fn waits(now: Instant) -> bool {
-    kept::waiting(|waiting| {
-        waiting
-            .as_ref()
-            .is_some_and(|waiting| now.saturating_duration_since(waiting.at) <= CLASH_WITHIN)
-    })
-}
-
-/// Whether no clash waits at `now` and one ended within [`COPIED_WITHIN`]
-/// before it: a reply asking a clash's choice then, with no `make_skill`
-/// call, copied it (`make_skill_agent::clash_claimed`).
-pub fn lately_ended(now: Instant) -> bool {
-    !waits(now)
-        && kept::ended(|ended| {
-            ended.is_some_and(|at| now.saturating_duration_since(at) <= COPIED_WITHIN)
-        })
-}
-
-/// Tests: a clash ended at `at`, or none.
-#[cfg(test)]
-pub fn set_ended(at: Option<Instant>) {
-    kept::ended(|ended| *ended = at);
 }
 
 static IDS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
@@ -657,7 +607,6 @@ fn let_go(waiting: &Waiting, why: &str) {
         waiting.name
     );
     made_skill::forget_unput(&waiting.keeping.directory, &waiting.sha256);
-    ended_at(Instant::now());
 }
 
 /// Whether a clash waits for the person's choice at `now`: the echo hold
@@ -1116,8 +1065,6 @@ pub fn chosen(
         }
         Took::Taken(waiting, choice) => (waiting, choice),
     };
-    // Chosen: its question may still be copied for a while.
-    ended_at(now);
     let new = made_skill::spoken_name(&waiting.name);
     let others = spoken_list(&waiting.others);
     let many = waiting.others.len() > 1;
@@ -2454,55 +2401,6 @@ pub(crate) mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// App Only's P1 on #7554: with `dim-light-at-night` made, not on, and
-    /// its clash waiting, the lamp asks its choice again ("what?"): its own
-    /// sentence and the model's words are no claim, read from the clash's
-    /// own state, and no reply is held for it while it waits. Once it ended
-    /// (here let go past its time), a choice asked with no call within
-    /// [`COPIED_WITHIN`] is a claim; past that, no reply is held.
-    #[test]
-    fn a_clash_asked_again_while_it_waits_is_no_claim() {
-        use crate::make_skill_agent::clash_claimed;
-        let (root, keeping) = keeping("clash-asked-again");
-        let now = Instant::now();
-        set_ended(None);
-        let told = asked(
-            &keeping,
-            &made("dim-light-at-night"),
-            &clashes_of(&["rest-glow"]),
-            3,
-            now,
-        );
-        let question = told["next"].as_str().unwrap().split('"').nth(1).unwrap();
-        assert!(waits(now));
-        assert!(!lately_ended(now), "no reply is held while it waits");
-        for again in [
-            "Shall I replace rest glow, keep both (they may take turns), or cancel?",
-            "Do you want me to replace rest glow, keep both, or cancel?",
-            question,
-        ] {
-            assert_eq!(
-                clash_claimed(again, true, || waits(now)),
-                Some(false),
-                "{again}"
-            );
-        }
-        // Past its time: let go, and so ended.
-        let late = now + CLASH_WITHIN + Duration::from_secs(1);
-        assert!(!awaited(late));
-        assert!(!waits(late));
-        assert!(lately_ended(Instant::now()));
-        assert_eq!(
-            clash_claimed(question, true, || waits(Instant::now())),
-            Some(true)
-        );
-        assert!(!lately_ended(
-            Instant::now() + COPIED_WITHIN + Duration::from_secs(1)
-        ));
-        set_ended(None);
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
     /// App Only's P2 on #7554: a newer clash made in a cut turn lets the
     /// older one go, and its line, said through the say service, tells that
     /// first: never dropped silently.
@@ -2548,7 +2446,6 @@ pub(crate) mod tests {
             "{line}"
         );
         forget_waiting();
-        set_ended(None);
         let _ = std::fs::remove_dir_all(&root);
     }
 }

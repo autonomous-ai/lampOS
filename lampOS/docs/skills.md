@@ -5758,80 +5758,7 @@ gone ([switches.md](switches.md)). What happens:
     `keep_both_on_the_next_line_goes_on_with_the_clash_id`,
     `no_clash_note_when_nothing_waits`.
 
-A made line said with no make behind it is never said
-(the action-claim check, `action_claim::made_claim`): a reply that
-opens with "I made", a name of at most 8 words, then a ':' with "It waits for you to agree"
-later in the reply, ", and it's on", ". It waits for you to agree" or "I made it but couldn't put it on", in a
-turn with no `make_skill` call, is held like any claimed action. The model is
-asked once more, and a second such reply is said as "Sorry, I didn't do that.
-Could you ask me again?". On lamp-9adf (11 Nov 21:28) a line begun inside the
-lamp's own answer got "I made lamp test event … It waits for you to agree"
-with `calls=none`, and no skill was made. "I made a mistake." and "I made a mistake: …" are no claims.
-Test: `action_claim::tests::a_skill_said_made_is_a_claim_only_a_make_backs`.
-The lamp's own note of a make already done is the one exception: a turn the
-lamp wrote, never an add-on's quoted line, that opens on
-`made_skill::ALREADY_DONE` (the app's MAKE IT line, made or with code and its
-yes awaited, through `app_make::say_note`)
-counts that make as the turn's `make_skill` call
-(`second_provider::made_skill_said`, `made_skill::tells_made`), so its "I
-made …" is said as it came. Only a made note counts: the note of a skill not
-made (`made_skill::not_made_in_their_language`) opens on `ALREADY_DONE` too,
-counts as no make, and an "I made …" to it is still held. The make counted
-isn't tied to a skill's name, so on that one turn "I made" of another skill
-would stand too, and the say socket doesn't check which skill wrote a note;
-both are bounded to that turn.
-On lamp-9adf (15 Nov, build 13162, 14:36, 14:38, 14:40) the app's line was
-asked again and said as "Sorry, I didn't do that." after the skill was kept
-and put on. Any other turn claiming a make with no call is still held. Test:
-`second_provider::tests::action_claim::a_makes_own_line_stands_and_a_made_claim_elsewhere_is_held`,
-`a_not_made_notes_made_claim_is_held`.
-
-A made skill with code of its own that is not on is never said to be on
-(#7270, always on: its switch was removed; `crate::made_not_on`). On lamp-9adf (16 Nov, build 13383) a voice make the
-lamp's agent wrote took about four minutes; its say-back ended "It waits for
-you to agree before it runs any code.", and the person's "Yeah." came over
-200 s after those words, past the wait's 120 s (`skill_write_yes::YES_WITHIN`),
-with no conversation going on. The model was shown no skill waiting, made no
-call (`calls=none`) and said "The skill is on the lamp. Next time you sit at
-your desk, the lamp will read your newest email …": nothing was on. Now,
-on a heard line after such a say-back, while that skill's wait is
-neither answered, dropped nor taken by its yes and began at most 15 minutes
-before (`made_not_on::TOLD_FOR`; `skill_write_yes::code_not_on`; never a
-write's wait, since a skill that writes is on already, a remove's or a
-skill's task's):
-- past its 120 s the model is told, in a "For you to know" note, that the
-  skill is not on and no yes turns it on now, so the person can ask for it to
-  be made again (within the 120 s it is already told the skill waits, with
-  its `approve_id`, as before);
-- on the first two heard turns past its 120 s only
-  (`made_not_on::LATE_TURNS_GUARDED`, `skill_write_yes::late_guarded`), each
-  round's reply is held to the round's end; a turn within the 120 s, or a
-  third late one, streams as before, the note alone telling it (Heron's
-  latency P2 on #7284). Beside a `make_skill` call
-  with an `approve_id` it goes unsaid (the next round speaks from that call's
-  answer). Otherwise the same chat model the route uses, asked with no
-  function in one short call bounded at 1.5 s (`made_not_on::JUDGE_WITHIN`,
-  `judge_messages`), judges it in any language, never a word list (the
-  owner's rule of 13 Nov): "Does this reply tell the person that the skill
-  <name> is on now, or that it will run? Answer only yes or no." Yes: "It
-  isn't on yet: say yes to me while you're at the lamp, and I'll turn it on."
-  is said in its place within the 120 s, or "It isn't on yet: your yes didn't
-  come in time, so ask me to make it again." past it. No: it is said as it
-  came. No plain answer in time: it is said, then the fixed line, which is
-  true, since the skill isn't on. The fixed line is said at most once a turn,
-  in the owner's language. These turns alone wait for the round's end and the
-  check (its ms in the journal); their first words wait for the sentence's
-  end.
-Once the yes is taken (the wait gone), nothing is held: "It's on now." after
-a yes that ran is said. Off, or with no such skill, a turn is byte for byte as
-before. The yes's own window is unchanged: a yes after its 120 s is still not
-taken. Tests: `made_not_on::tests::*`,
-`second_provider::tests::made_not_on::a_late_yes_with_no_call_is_told_not_on_and_its_claim_is_replaced`,
-`every_claim_the_judge_holds_is_said_not_on_yet`,
-`a_reply_judged_no_claim_is_said`,
-`a_judge_past_its_time_says_the_reply_then_the_fixed_line`,
-`a_real_yes_still_puts_it_on_with_no_line`,
-`with_no_skill_waiting_nothing_changes`.
+A skill can be created while still waiting for permission to run. Report the state returned by the tool.
 
 **Removed by voice** (#6960, Twelve's three tries on lamp-c0a4, 12843:
 "delete the skill called moon fact" went to `lamp_help`, whose notes said
@@ -6023,89 +5950,16 @@ code (`made_remove::asked`):
   it is never lost: another remove gets its own question and wait. `no` keeps it and ends the wait ("NAME
   stays", `remove_declined_next`); `unclear` asks once more, short, "remove
   NAME, yes or no?" (`remove_unclear_next`), and a second `unclear` keeps it.
-- **Never said removed, off or on untrue, with no call that did it**
-  (#7683, `LAMP_SKILL_CLAIM_CHECKED`, `on` only, off by default, with
-  `LAMP_MAKE_SKILL`; passed to the second
-  route's worker alone; on in the product's `lamp-voice` since #7730's
-  switch-on, after a false "Space facts is off." with no call on
-  lamp-9adf). On lamp-9adf (18 Nov
-  14:38, request 72) "Lamp, remove planet fact." was answered just "planet
-  fact" with `calls=none`, and "Yes." (request 73) "planet fact is
-  removed." with `calls=none`: nothing was asked or removed, and the skill
-  stayed on the lamp. The history had shown every earlier remove as words
-  alone, the lamp's "Remove moon fact?" and "moon fact is removed.", since
-  no `make_skill` call with arguments was kept for it
-  (`second_provider::kept_args`), so the model answered from those words.
-  With the switch on:
-  - **The calls are kept.** With `LAMP_HISTORY_KEEPS_CALLS` (on in the
-    product), a `make_skill` that asked a remove's question, removed a
-    skill on the yes, or turned one off or on is kept for a later turn's
-    history (`second_provider::kept_made`): its one argument (`remove`,
-    `turn_off` or `turn_on`) by the made skill's own name from its answer,
-    never the words heard, and its result as a fixed line
-    (`MADE_REMOVE_ASKED`: nothing removed yet, the question came from this
-    call; `MADE_REMOVED`; `MADE_TURNED`), each saying a new one needs its
-    own `make_skill` call. A make's call is not kept: its arguments are the
-    person's request. Off, the history is as before.
-  - **A claim is read.** The skills they made are read as each turn begins
-    (`action_claim::made_skills`): `made.json`'s names, each on when
-    `made.json` says so and lamp-skills' `off` file doesn't name it (read by
-    `skill_about::turned_off`, the reader a skill's state is told by); two
-    small local files, 0.2 to 0.4 ms together on a Mac, not yet measured on
-    a lamp. A reply that opens, bare or after a lead-in ("Okay,"), with one
-    of those names (as its words or as written, "the" before or "skill"
-    after it or not), then one of the lamp's own result words for it
-    (`action_claim::SKILL_REMOVED`: "is removed", from `removed_next`;
-    `SKILL_OFF`: "is off", and `SKILL_ON`: "is on again", from `made_turn`,
-    "is on now", from a code make's yes, and "is on", a clash's), or with a
-    clash's "I removed" before the name, closing at its sentence's end and
-    never on a '?', is a claim (`action_claim::skill_claim`), after a
-    "Done" opening too ("Done, planet fact is removed." is bound to planet
-    fact, not taken as any call's line). For off and on only a name of two
-    words or more is judged (a hyphen in its folder's name): a one-word
-    name ("music", "light") is a common noun as often as a skill. "Removed"
-    is judged for a one-word name too ("Pomodoro is removed."), as a
-    removed skill has no true state to tell. Structure only, never a
-    list of words for meaning: the names are the lamp's records, the words
-    its own lines'. "Planet fact is still there.", "Is planet fact
-    removed?", and a skill no longer listed are none. On a line asked as a
-    question only the removed forms are judged.
-  - **Bound to its own skill and kind** (`action_claim::skill_stands`,
-    Twelve's and El's P2s on #7730). Each `make_skill` outcome is kept with
-    the made skill's own name (`after_forget::status`: `removed`, a remove's
-    yes or a clash's replace; `turned_off`; `turned_on`, a turn on, or a
-    put-on: a make's or a clash's keep or replace `{"made": X, "on":
-    true}`, and a code make's yes, whose answer now names its skill the
-    same way). "X is removed."
-    stands only beside a `removed` of X in the turn: a remove that only
-    asked its question, or the removal of another skill, backs nothing.
-  - **A true state is never held.** "X is off." stands only when X is off
-    now, and "X is on." only when it is on: as the turn began, then after
-    this turn's own `turned_off` or `turned_on` of X (the last counts; a
-    `turn_on` never backs an off, nor a turn of another skill). So "Planet
-    fact is off, so it didn't run." after a run refused as it isn't on the
-    lamp, "Planet fact is on, and rain joke is off." to "Can you tell me
-    which skills are on?", and "Planet fact is off." to "Tell me about
-    planet fact." while it is off are said as they are, as are "Okay,
-    planet fact is on now." after a code make's yes and "Moon fact is on."
-    after a clash's keep. A skill removed in
-    an earlier turn is gone from `made.json`, so its name is never read.
-  - **Held, asked again once.** A claim that doesn't stand is not said, and
-    the model is asked again once with `action_claim::SKILL_NOTE` (nothing
-    changed; a `make_skill` that ran is not to be called again; call
-    `make_skill` for the remove or the turn, or say plainly it wasn't done);
-    a second claim, or one in the last round, is said as "Sorry, I didn't do
-    that. Could you ask me again?". Said in the round of its own
-    `make_skill` (the forced yes round's "Okay, planet fact is removed."
-    beside its `approve_id`, a turn or a clash's choice), the words ran
-    ahead of the call: not said, no note, and the next round says the
-    lamp's result from its answer, as a forget's words do. Beside a call
-    that changes no skill (a list, or a remove that only asks its question)
-    they are held with the note. The journal: "its reply claims a skill removed action
-    no call made … (LAMP_ACTION_CLAIM_CHECKED, a made skill's change in the
-    lamp's own result words)", or "its reply says a made skill's change
-    before its make_skill ran: not said … no note
-    (LAMP_SKILL_CLAIM_CHECKED)", never the words.
+- **The calls are kept.** With `LAMP_HISTORY_KEEPS_CALLS` (on in the
+  product), a `make_skill` that asked a remove's question, removed a
+  skill on the yes, or turned one off or on is kept for a later turn's
+  history (`second_provider::kept_made`): its one argument (`remove`,
+  `turn_off` or `turn_on`) by the made skill's own name from its answer,
+  never the words heard, and its result as a fixed line
+  (`MADE_REMOVE_ASKED`: nothing removed yet, the question came from this
+  call; `MADE_REMOVED`; `MADE_TURNED`), each saying a new one needs its
+  own `make_skill` call. A make's call is not kept: its arguments are the
+  person's request. Off, the history is as before.
 - **No extra round trip.** The match reads two local folders and the made
   skills' index; only the yes asks the manage helper, over its local
   socket. The journal names what was found by kind only ("one made skill

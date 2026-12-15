@@ -1879,23 +1879,6 @@ pub(crate) fn says_at_once(language: Option<crate::language::Language>) -> bool 
     language.is_none()
 }
 
-/// Told after the character's notes when such turns are answered at once
-/// ([`says_at_once`]): the model says nothing beside the call, since words
-/// in that reply come before its result. On lamp-4ace on 31 Oct "Warmest it
-/// is." went with the call and the result was no change, so the next round
-/// said so ("I'm already as warm as I go", the first builder on #4710,
-/// 15:34). The acting part says what was done instead.
-pub(crate) const QUIET_WITH_CALL_NOTE: &str = " When you call a function that changes your light or how loud you are, or sets a timer, say nothing in that same reply: the lamp says what was done itself.";
-
-/// The spoken character with [`QUIET_WITH_CALL_NOTE`] after it when `on`.
-pub(crate) fn quiet_with_calls(character: String, on: bool) -> String {
-    if on {
-        format!("{character}{QUIET_WITH_CALL_NOTE}")
-    } else {
-        character
-    }
-}
-
 /// Whether a hearing of the name at `at_us` with `score` is one since
 /// `from_us`, as the rule takes a hearing for a line.
 fn name_counts(score: f32, at_us: u64, from_us: u64) -> bool {
@@ -3287,12 +3270,6 @@ pub fn serve(
         }),
         task_yes,
     );
-    // The round after a live figure was held must call the lookup its note
-    // names (`LAMP_LIVE_FACT_CHECKED`, #7605).
-    let task_yes = first_force(
-        crate::live_fact::force_when(crate::live_fact::on()),
-        task_yes,
-    );
     // The walk's bounded blue try must call the light even when the
     // transcription is imperfect (lamp-9adf run 17).
     let task_yes = first_force(
@@ -3382,9 +3359,6 @@ pub fn serve(
     crate::nightly::chapters_from_environment();
     // For what memory holds that fits a turn's words (#2176 row 5c).
     let (hits_socket, hits_who) = (socket.clone(), who.clone());
-    // For a reply's don't-know, the person's own kept things
-    // (`LAMP_MEMORY_DONT_KNOW_RECALLS`).
-    let (dont_know_socket, dont_know_who) = (socket.clone(), who.clone());
     // Told after the character with `LAMP_TASKS_ASKED=on`, as the Live route is (#854).
     let tasks = tools.tasks.clone();
     // What a Live session is told of the moment, with `--session-fact` and
@@ -3444,7 +3418,7 @@ pub fn serve(
         let character = spoken_character(&character, look_by_call, tools.memory.is_some());
         // Nothing said beside a call the acting part answers at once
         // (`LAMP_SECOND_SAY_WITH_CALL`, #2135).
-        let character = quiet_with_calls(character, says_at_once(crate::language::at_start()));
+        let character = crate::confirmation::with_instructions(character);
         if speech_tags {
             format!("{character}{}", crate::second_provider::speech_tags::NOTE)
         } else {
@@ -3461,7 +3435,6 @@ pub fn serve(
     // session the turn is opened for (the reviewer's P2 on #2268).
     let sessions = Arc::new(Mutex::new(Sessions::reopening_after_quiet(reopen_quiet)));
     let hits_sessions = sessions.clone();
-    let dont_know_sessions = sessions.clone();
     // Whose a greeting turn is, for a dated follow-up's line (#2805).
     let (event_sessions, event_who) = (sessions.clone(), who.clone());
     // The Days note asked as each spoken line begins, off the loop (lamp-4ace,
@@ -4100,57 +4073,6 @@ pub fn serve(
         ),
         (false, _) => {}
     }
-    // A reply that opens with a don't-know on a line about the person
-    // (`LAMP_MEMORY_DONT_KNOW_RECALLS`, task C57, Days only): their own kept
-    // things that share the line's words, read as memory's hits read them
-    // and within the same bound (with `LAMP_MEMORY_HITS_TOLD`, the reply's
-    // first sentence held up to 120 ms: 60 kept + 60 their own search, no
-    // room's, #9390), only when the request's own scope names a
-    // person ([`dont_know_whose`]). Never the room's, and never by the face
-    // in view alone.
-    match (crate::dont_know::on(), dont_know_socket) {
-        (true, Some(socket)) if days => {
-            eprintln!(
-                "lamp-voice second: a reply that opens with a don't-know about the person recalls their kept things first ({})",
-                crate::dont_know::ENVIRONMENT
-            );
-            let who = dont_know_who;
-            engine = engine.recalling_before_a_dont_know(Arc::new(move |request, heard, lease| {
-                let started = Instant::now();
-                let person =
-                    dont_know_whose(request, lease, &dont_know_sessions, who.as_deref(), started)?;
-                let now_unix_ms = std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .map_or(0, |since| since.as_millis() as u64);
-                // With `LAMP_MEMORY_HITS_TOLD` (#9390), what they told
-                // too, their own scope only.
-                let (note, told) = crate::remember::dont_know_note(
-                    &socket,
-                    &person,
-                    heard,
-                    now_unix_ms,
-                    crate::local_time::system(),
-                );
-                // Counts only, never the words, and not added to the hits'
-                // per-path turn counts (#2510 take 1 c).
-                let count = note.as_ref().map(|(_, count)| *count).unwrap_or_default();
-                eprintln!(
-                    "lamp-voice second: request {request}: memory searched for a don't-know in {} ms (theirs) told={} bytes_told={}{} ({})",
-                    started.elapsed().as_millis(),
-                    count.told,
-                    count.bytes,
-                    crate::remember::hits_journal_counts(told),
-                    crate::dont_know::ENVIRONMENT
-                );
-                note.map(|(note, _)| note)
-            }));
-        }
-        (true, _) => eprintln!(
-            "lamp-voice second: a don't-know recalls nothing: {} needs the Days memory",
-            crate::dont_know::ENVIRONMENT
-        ),
-        (false, _) => {}
-    }
     // A dated follow-up the session was offered, asked about in its first
     // turn's own instructions when that line only greets
     // (`LAMP_MEMORY_EVENTS`, the first builder on #2805, 22 Oct 20:28, and
@@ -4579,12 +4501,6 @@ pub fn serve(
     if crate::known_faces::face_no_ask_on() && renames_checked {
         engine = engine.keeping_faces_unasked(true);
     }
-    // A reply that says it saved their face with no remember_my_face call
-    // is judged as a keep claim with no keep (`LAMP_MEMORY_KEEP_ASKED`,
-    // #5141 row 8).
-    if crate::remember::asked::on() {
-        engine = engine.claiming_faces(true);
-    }
     // A keep the round right after it doubts is taken back and held for
     // their yes (`LAMP_MEMORY_DOUBT_UNDOES`, C37). It forgets by id, so it
     // needs the Days memory.
@@ -4785,40 +4701,6 @@ pub fn serve(
     engine = engine.rendering_make_opening(
         std::env::var(crate::made_skill::ENVIRONMENT).as_deref() == Ok("on"),
     );
-    // A reply that claims a light, volume or Schedule action in the acting
-    // part's own words, with no call of that kind, is never said as it is
-    // (`LAMP_ACTION_CLAIM_CHECKED=on`, #5215).
-    let action_claims = crate::action_claim::on();
-    if action_claims {
-        eprintln!(
-            "lamp-voice second: a reply claiming a light, volume or timer action no call made is asked again once, then said not done (LAMP_ACTION_CLAIM_CHECKED)"
-        );
-    }
-    engine = engine.checking_action_claims(action_claims);
-    // The same for a claim in other words ("I've set a timer for one
-    // minute.", "I've kept the light on until ten.";
-    // `LAMP_ACTION_CLAIM_WORDED=on`, #5215), only beside the check above.
-    let worded_claims = crate::action_claim::worded_on();
-    if worded_claims {
-        eprintln!(
-            "{}",
-            if action_claims {
-                "lamp-voice second: a reply claiming a timer, light or volume action in other words, with no call or with a limit no call carried, is held the same way (LAMP_ACTION_CLAIM_WORDED)"
-            } else {
-                "lamp-voice second: LAMP_ACTION_CLAIM_WORDED does nothing without LAMP_ACTION_CLAIM_CHECKED"
-            }
-        );
-    }
-    engine = engine.checking_worded_claims(action_claims && worded_claims);
-    // A made skill with code not on after its say-back is never said to be
-    // on (`LAMP_MADE_NOT_ON_TOLD=on`, #7270).
-    let made_not_on = crate::made_not_on::on();
-    if made_not_on {
-        eprintln!(
-            "lamp-voice second: while a made skill with code is not on after its say-back, the model is told so and a reply saying it is on is said not on yet (LAMP_MADE_NOT_ON_TOLD)"
-        );
-    }
-    engine = engine.telling_made_not_on(made_not_on);
     // The desk noticing's state told beside a line naming the looking, with
     // it on by default and its functions declared (#7767).
     let desk_noticing = seen_activity && lamp_msgs::consent::noticing_by_default();
@@ -4828,95 +4710,6 @@ pub fn serve(
         );
     }
     engine = engine.telling_desk_noticing(desk_noticing.then(crate::seen_yes::path));
-    // The same for a light act told as under way ("Warming that up.";
-    // `LAMP_ACTION_CLAIM_DOING=on`, #7285), only beside the check above.
-    let doing_claims = crate::action_claim::doing_on();
-    if doing_claims {
-        eprintln!(
-            "{}",
-            if action_claims {
-                "lamp-voice second: a reply telling a light act as under way with no call is held the same way (LAMP_ACTION_CLAIM_DOING)"
-            } else {
-                "lamp-voice second: LAMP_ACTION_CLAIM_DOING does nothing without LAMP_ACTION_CLAIM_CHECKED"
-            }
-        );
-    }
-    engine = engine.checking_doing_claims(action_claims && doing_claims);
-    // A keep claimed anywhere in a reply to a line about the person, read
-    // whole (`LAMP_KEEP_CLAIM_WHOLE=on`, #7878).
-    let keep_whole = crate::remember::whole_on();
-    if keep_whole {
-        eprintln!(
-            "lamp-voice second: a reply to a line about the person is held whole until a remember runs, and a keep or replace said in any sentence with none is asked again, then said not kept (LAMP_KEEP_CLAIM_WHOLE)"
-        );
-    }
-    engine = engine.checking_keep_claims_whole(keep_whole);
-    // A wellbeing nudge said stopped, snoozed or turned off with no
-    // `wellbeing_nudges` that ran (`LAMP_NUDGE_CLAIM_CHECKED=on`, #7878),
-    // only beside the check above.
-    let nudge_claims = crate::action_claim::nudge_on();
-    if nudge_claims {
-        eprintln!(
-            "{}",
-            if action_claims {
-                "lamp-voice second: a reply saying a wellbeing nudge was stopped, snoozed or turned off with no wellbeing_nudges that ran is held the same way (LAMP_NUDGE_CLAIM_CHECKED)"
-            } else {
-                "lamp-voice second: LAMP_NUDGE_CLAIM_CHECKED does nothing without LAMP_ACTION_CLAIM_CHECKED"
-            }
-        );
-    }
-    engine = engine.checking_nudge_claims(action_claims && nudge_claims);
-    // A made skill said removed, turned off or on in the lamp's own result
-    // words, untrue and with no `make_skill` that did it, is held the same
-    // way (`LAMP_SKILL_CLAIM_CHECKED=on`, #7683), with a voice make offered:
-    // the skills read from `made.json` and lamp-skills' `off` file as each
-    // turn begins.
-    let skill_claims = action_claims
-        && crate::action_claim::skill_on()
-        && std::env::var(crate::made_skill::ENVIRONMENT).as_deref() == Ok("on");
-    if skill_claims {
-        eprintln!(
-            "lamp-voice second: a reply saying a made skill was removed, turned off or on, untrue and with no make_skill that did it, is held the same way (LAMP_SKILL_CLAIM_CHECKED)"
-        );
-    } else if crate::action_claim::skill_on() {
-        eprintln!(
-            "lamp-voice second: LAMP_SKILL_CLAIM_CHECKED does nothing without LAMP_ACTION_CLAIM_CHECKED and LAMP_MAKE_SKILL"
-        );
-    }
-    engine = engine.reading_made_names(skill_claims.then(|| {
-        let read: crate::second_provider::MadeNames = Arc::new(|| {
-            crate::action_claim::made_skills(
-                std::path::Path::new(crate::made_skill::DIRECTORY),
-                std::path::Path::new(crate::skill_about::STATE_DIR),
-            )
-        });
-        read
-    }));
-    // A live figure said with no lookup behind it ("around $4,050 an
-    // ounce" to "the gold price today?"; `LAMP_LIVE_FACT_CHECKED=on`,
-    // #7605): held, and asked again with the lookup required.
-    let live_facts = crate::live_fact::on();
-    if live_facts {
-        eprintln!(
-            "lamp-voice second: a live figure (a price, rate, score or the weather) said with no lookup in its turn is not said; asked again with the lookup required (LAMP_LIVE_FACT_CHECKED)"
-        );
-    }
-    engine = engine.checking_live_facts(live_facts);
-    // A look's held figure that needs no lookup is asked again from the
-    // picture alone (`LAMP_LOOK_FIGURES_SEEN`): only where live figures are
-    // checked.
-    if crate::live_fact::seen_on() {
-        if live_facts {
-            eprintln!(
-                "lamp-voice second: in a look turn, a held figure that needs no lookup is asked again once from the picture alone, never backed by the reply's words (LAMP_LOOK_FIGURES_SEEN)"
-            );
-            engine = engine.asking_figures_off_the_picture(true);
-        } else {
-            eprintln!(
-                "lamp-voice second: LAMP_LOOK_FIGURES_SEEN does nothing without LAMP_LIVE_FACT_CHECKED"
-            );
-        }
-    }
     engine = engine.waiting_on_one_path(
         crate::make_skill_agent::one_path_on().then_some(crate::make_skill_agent::LONG_WAIT_AFTER),
     );
@@ -12038,24 +11831,6 @@ pub(super) fn hits_of_lease(
     } else {
         (None, HitsPath::Room)
     })
-}
-
-/// Whose kept things a reply's don't-know is recalled from
-/// (`LAMP_MEMORY_DONT_KNOW_RECALLS`): the person [`hits_whose`] names for the
-/// request, and nobody for the room's or a revoked one. Never the face in
-/// view alone, the hits' accepted fallback: a don't-know is only ever
-/// answered with the asker's own kept things.
-/// With `LAMP_MEMORY_UNPLACED_SOLE_OWNER`, an unplaced asker in a sole
-/// enrolled owner's room is the owner ([`crate::remember::sole_owner`]).
-fn dont_know_whose(
-    request: u64,
-    lease: Option<&crate::memory_scope::ScopeLease>,
-    sessions: &Mutex<Sessions>,
-    who: Option<&Path>,
-    now: Instant,
-) -> Option<String> {
-    hits_whose(request, lease, sessions, who, now)?
-        .or_else(|| crate::remember::sole_owner::asker(None, Some(request)))
 }
 
 /// Whether a line was judged where talk not for the lamp may be
@@ -22672,48 +22447,6 @@ mod tests {
         assert_eq!(whose(&lease), None);
     }
 
-    /// `LAMP_MEMORY_DONT_KNOW_RECALLS`: a don't-know is recalled only from the
-    /// request's own person: never the room's once another face spoke the
-    /// line, never anyone's for a revoked lease, and without a lease only
-    /// when the face and the session's person agree.
-    #[test]
-    fn a_dont_know_recalls_only_the_requests_own_persons_kept_things() {
-        let _one = crate::provider_worker::tests::one_thread();
-        use crate::memory_scope::{RequestKey, RequestScope, ScopeSnapshot};
-        let dir = std::env::temp_dir().join(format!(
-            "lamp-voice-second-dont-know-{}",
-            std::process::id()
-        ));
-        std::fs::create_dir_all(&dir).unwrap();
-        let file = dir.join("known");
-        std::fs::write(&file, "Kesh\n").unwrap();
-        let now = Instant::now();
-        let sessions = Mutex::new(Sessions::default());
-        let key = RequestKey {
-            worker: lamp_turn_owner::BootId::new([7; 16]).unwrap(),
-            session: 1,
-            request: 3,
-        };
-        let scope = RequestScope::new(key, ScopeSnapshot::of("Ossa"));
-        let lease = scope.lease();
-        let theirs = dont_know_whose(3, Some(&lease), &sessions, Some(&file), now);
-        lease.narrow_to_room();
-        assert!(lease.fall_back_to_face_for_hits());
-        let narrowed = dont_know_whose(3, Some(&lease), &sessions, Some(&file), now);
-        scope.revoke();
-        let revoked = dont_know_whose(3, Some(&lease), &sessions, Some(&file), now);
-        let room = RequestScope::new(key, ScopeSnapshot::room());
-        let rooms = dont_know_whose(3, Some(&room.lease()), &sessions, Some(&file), now);
-        std::fs::remove_dir_all(&dir).unwrap();
-        assert_eq!(theirs, Some(crate::remember::person_id("Ossa")));
-        assert_eq!(
-            narrowed, None,
-            "the face in view alone, its hits fallback taken: nobody's"
-        );
-        assert_eq!(revoked, None, "a revoked lease: nobody's");
-        assert_eq!(rooms, None, "the room's line: nobody's");
-    }
-
     /// #1712: as the lamp's only voice, the rule judges in the room this
     /// route keeps (`room_told::room`), not in an unknown one; without the
     /// switch, and with no bus, the room stays unknown.
@@ -29159,20 +28892,12 @@ mod tests {
         }
     }
 
-    /// With such turns answered at once, the model is told to say nothing
-    /// beside the call (the first builder's run of 31 Oct, 15:34: "Warmest
-    /// it is." before a result of no change); without, nothing is added.
     #[test]
-    fn the_model_is_told_to_say_nothing_beside_a_call_answered_at_once() {
+    fn the_model_is_told_to_wait_for_the_result_before_confirming() {
         let spoken = super::spoken_character("CHARACTER", false, true);
-        assert_eq!(super::quiet_with_calls(spoken.clone(), false), spoken);
-        let told = super::quiet_with_calls(spoken.clone(), true);
-        assert_eq!(told, format!("{spoken}{}", super::QUIET_WITH_CALL_NOTE));
-        assert!(super::QUIET_WITH_CALL_NOTE.starts_with(' '));
-        assert!(super::QUIET_WITH_CALL_NOTE.contains("say nothing in that same reply"));
-        for word in ["remember", "keep", "forget"] {
-            assert!(!super::QUIET_WITH_CALL_NOTE.contains(word), "{word}");
-        }
+        let told = crate::confirmation::with_instructions(spoken.clone());
+        assert!(told.starts_with(&spoken));
+        assert!(told.contains("only what its result confirms"));
     }
 
     /// #7415: `start_app` is asked for at each chat request from the apps

@@ -144,11 +144,6 @@ Environment=LAMP_CUT_IN_WORDLESS_ASKS=on
 # Each turn is told the light as light/state says it now: on lamp-52e6 at 9928 (4 Nov), "what colour is the light?"
 # was answered "White" three times while the light was warm at level 1, as the voice could not read it.
 Environment=LAMP_LIGHT_TOLD=on
-# #7730, docs/switches.md; first builder, 18 Nov ("Space facts is off." with no call on lamp-9adf)
-Environment=LAMP_SKILL_CLAIM_CHECKED=on
-# LAMP_LIVE_FACT_CHECKED: its why and rules are its row in docs/switches.md (#7605, #7719). A live figure (a price,
-# a rate, a score, the weather) said with no lookup in its turn is asked again with the lookup required.
-Environment=LAMP_LIVE_FACT_CHECKED=on
 # The owner's line is told which services are linked in the app, so "what can you do with my calendar?"
 # is answered from it, not as the app's job (#5523).
 Environment=LAMP_SERVICES_TOLD=on
@@ -526,7 +521,6 @@ Environment=LAMP_LOOK_OUTLASTS_WORDLESS=on
 Environment=LAMP_LOOK_CARRIES_STILL=on
 Environment=LAMP_LOOK_ANSWER_OUTLASTS=on
 Environment=LAMP_LOOK_SAYS_CANT_TELL=on
-Environment=LAMP_LOOK_FIGURES_SEEN=on
 Environment=LAMP_LOOK_WAITS_LONGER=on
 # LAMP_LOOK_ODD_WORDS: a question about this or these that the ears garbled still calls the look. LAMP_LOOK_SAYS_AT_ONCE:
 # a line the look's force makes look hears "Let me look." as its round is asked, not after the call (#9680). Shown on

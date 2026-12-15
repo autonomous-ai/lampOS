@@ -1592,32 +1592,6 @@ Ghi chú cuộc trò chuyện vẫn chỉ đến qua `recall`: không ghi chú n
 khi một phiên bắt đầu. `probe-tools ... --recall` đo quy tắc này so với lời
 trước nó trên mô hình thật ([second-voice.md](../second-voice.md)).
 
-## Lời «không biết» tìm trước (luôn bật)
-
-Việc này (nhiệm vụ C57, `crate::dont_know`; đường voice thứ hai với Days)
-luôn bật; nó đã bật trong bản sản phẩm từ 5/11, theo quyết định của
-người phụ trách trí nhớ, sau khi sáng hôm đó lamp-06c1 nói «tôi không nhớ kế
-hoạch kỳ nghỉ nào» mà không gọi `recall` (C56). Khi câu đầu của câu trả lời
-có một lời không biết ở bất kỳ chỗ nào («Cá vàng của bạn — mình không nhớ.»,
-«mình không có…», «bạn chưa nói…», «chưa có gì về…») về điều của chính người
-hỏi (không bao giờ với một câu được mang vào cuộc trò chuyện đang diễn ra,
-`LAMP_CONVERSATION_CARRIES`, vì một vị khách ngoài khung hình trông cũng như
-vậy; một số cụm như «I can't tell you», «nothing about» chỉ tính khi có từ phù
-hợp theo sau), những điều đã giữ của người đó
-được tìm ngay (tối đa bằng giới hạn tìm nhanh: 400 ms trong sản phẩm, 60 ms khi không đặt); có tìm thấy thì lời không biết không được nói và
-mô hình được hỏi lại một lần với chúng. Chỉ người của chính yêu cầu, không bao
-giờ của căn phòng hay của người khác. Chi tiết: [memory.md](../memory.md),
-"A don't-know recalls first".
-
-Với `LAMP_MEMORY_DONT_KNOW_RECALL_TOOL=on` (tắt nếu không đặt, #9390): khi
-cách tìm nhanh theo từ không thấy gì, đèn chạy một lần chính `recall` mà công
-cụ `recall` dùng, cho cùng người đó, theo cùng quy tắc, trong giới hạn riêng
-300 ms (`DONT_KNOW_RECALL_WITHIN`; `LAMP_MEMORY_DONT_KNOW_WITHIN_MS` đặt lại được, 20 đến
-1.000 ms hoặc `hits` để theo giới hạn của cách tìm nhanh; tách khỏi giới hạn của cách tìm nhanh, 400 ms trong sản phẩm, 60 ms khi không đặt, chỉ dùng
-khi cách tìm nhanh không thấy gì). Chỉ những điều của chính người đó được báo, không bao giờ của căn
-phòng; có thì mô hình được hỏi lại một lần với chúng, không có (hoặc hết giờ)
-thì lời giữ lại được nói như cũ. Kiểm tra trên đèn: bộ kit corpus của trí nhớ.
-
 ## Người hỏi chưa nhận ra được, hỏi về chính mình
 
 Đèn là của riêng chủ; người là người mà khuôn mặt cho biết (phán quyết 9/11, 5/12, 9/12); rò rỉ nghĩa là một người đã nhận diện nhận được dòng riêng tư của người khác.
