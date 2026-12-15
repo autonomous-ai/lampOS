@@ -14501,7 +14501,7 @@ not a name!
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills");
         let (all, errors) = load_all_with(&root, None);
         assert!(errors.is_empty(), "{errors:?}");
-        assert_eq!(all.len(), 50);
+        assert_eq!(all.len(), 58);
         let dir = tempfile::tempdir().unwrap();
         for part in ["voice", "ears", "light", "controls"] {
             fs::write(dir.path().join(part), "").unwrap();
@@ -14517,6 +14517,7 @@ not a name!
                 "bedtime-morning",
                 "faq",
                 "head-pat",
+                "hold-to-sleep",
                 "light-show",
                 "onboarding"
             ])
