@@ -47,9 +47,6 @@ use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-/// Only the exact value `on`; off unless set.
-pub const ENVIRONMENT: &str = "LAMP_SKILL_STATE_TOLD";
-
 /// `lamp-skills`' own switch for a skill's `[present]` values, read here
 /// from the voice's environment so a skill is told on or off as
 /// `lamp-skills` runs it.
@@ -67,7 +64,7 @@ pub fn on() -> bool {
     if let Some(on) = ON_HERE.with(std::cell::Cell::get) {
         return on;
     }
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
+    true
 }
 
 /// The switch for this test's thread alone.
@@ -182,7 +179,7 @@ pub enum State {
 
 impl State {
     /// In one or two words, for a skill's line.
-    fn short(&self) -> &'static str {
+    pub(crate) fn short(&self) -> &'static str {
         match self {
             Self::On => "on",
             Self::OnRestUnknown => "on, its snooze can't be checked right now",

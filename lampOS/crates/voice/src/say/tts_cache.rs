@@ -506,10 +506,7 @@ impl TtsCache {
             .chain(WARM.iter().copied())
             .chain(
                 (self.outage_lines && self.owners.is_none())
-                    .then_some([
-                        crate::language::TURN_LOST,
-                        crate::second_provider::DOWN_LINE,
-                    ])
+                    .then_some([crate::second_provider::DOWN_LINE])
                     .into_iter()
                     .flatten(),
             )
