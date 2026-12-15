@@ -24,7 +24,7 @@ Exit 0 when it passes, 1 when it doesn't, 2 on an error.
     check.py --brain [--repo DIR]
 
 The goal "brain data over bus topics" (#10724): checks brain-paths.tsv beside this script, one row per path of data
-between the lamp and its brain, against the code (every anchor still there; a bus row's anchor names its topic), and
+between the lamp and its brain, against the code (every anchor still there; a bus row has its quoted topic on a code line and a publisher_declared anchor; an out row cites its ruling; no duplicate row), and
 prints bus n / all rows not ruled out, overall and per engine.
 """
 import argparse
@@ -178,24 +178,43 @@ def brain_rows(text):
         anchors = [tuple(a.split(":", 1)) for a in fields[5].split(" && ")]
         if not all(len(a) == 2 and all(a) for a in anchors):
             raise ValueError(f"brain-paths.tsv line {number}: an anchor is file:string: {fields[5]!r}")
-        rows.append(dict(engine=fields[0], path=fields[1], transport=fields[3], state=fields[4], anchors=anchors))
+        rows.append(dict(engine=fields[0], path=fields[1], direction=fields[2], transport=fields[3],
+                         state=fields[4], anchors=anchors))
     return rows
 
 
 def brain_problems(rows, read):
-    """Stale anchors, and bus rows whose anchors don't name their topic. read(file) gives the text or None."""
+    """Stale anchors; a bus row needs its topic quoted on a code line and a publisher anchor; no duplicate row;
+    an out row cites its ruling. read(file) gives the text or None."""
     why = []
+    seen = set()
     for row in rows:
         name = f"{row['engine']} / {row['path']}"
+        key = (row["engine"], row["path"], row["direction"])
+        if key in seen:
+            why.append(f"{name}: a second row for the same engine, path and direction")
+        seen.add(key)
         for file, string in row["anchors"]:
             text = read(file)
             if text is None:
                 why.append(f"{name}: {file} not found")
             elif string not in text:
                 why.append(f"{name}: {string!r} no longer in {file}: update the row")
-        if row["state"] == "bus" and not any(row["transport"] in s for _, s in row["anchors"]):
-            why.append(f"{name}: state bus, but no anchor names the topic {row['transport']!r}")
+        if row["state"] == "bus":
+            quoted = f'"{row["transport"]}"'
+            if not any(quoted in s and code_line(read(f), s) for f, s in row["anchors"]):
+                why.append(f"{name}: state bus, but no anchor has {quoted} on a code line")
+            if not any("publisher_declared" in s for _, s in row["anchors"]):
+                why.append(f"{name}: state bus, but no anchor is the publisher (publisher_declared)")
+        if row["state"] == "out" and not RULED.search(row["path"] + " " + row["transport"]):
+            why.append(f"{name}: state out needs 'ruled c<comment id>' in its path or transport")
     return why
+
+
+def code_line(text, string):
+    """True when some line of text holding string is not a comment."""
+    return any(string in line and not line.lstrip().startswith(("//", "#", "*"))
+               for line in (text or "").splitlines())
 
 
 def brain_number(rows):

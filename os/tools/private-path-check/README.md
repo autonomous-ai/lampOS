@@ -50,14 +50,22 @@ private path list.
 
 `check.py --brain` scores `brain-paths.tsv`: one row per path of data between
 the lamp and its brain (each engine lamp-tasks runs: OpenClaw, Hermes, Codex,
-Claude Code), with its transport, its state (`bus`, `not`, or `out` by a ruling)
-and code anchors (`file:string`), each of which must still be in the code, so a
-stale row fails. A `bus` row counts only when an anchor names its topic. It
-prints `bus n/62` overall and per engine. The agent adapter (#10528) is not
-adopted (Leo, 15 Dec), so it has no rows. The Lead's rulings (c7726772248): a
-mirror and a kept service that says each call on a topic count as bus; no words
-on brain topics; the 4 credential rows are out, so the denominator is 62 (66
-rows). Baseline at lamp-voice `3204458d9f`: 13/62.
+Claude Code, and the Harness path to a person's computer), with its transport,
+its state (`bus`, `not`, or `out` by a ruling) and code anchors
+(`file:string`), each of which must still be in the code, so a stale row fails.
+A `bus` row counts only when one anchor has `"<transport>"` in quotes on a
+non-comment line and another is the publisher (`publisher_declared`); two rows
+may not share engine, path and direction; an `out` row cites `ruled c<id>`.
+It prints `bus n/79` overall and per engine. The agent adapter (#10528) is not
+adopted (Leo, 15 Dec), so it has no rows. The Lead's rulings: a mirror and a
+kept service that says each call on a topic count as bus; no words on brain
+topics; the 4 credential rows are out (c7726772248); on the Harness path the
+lamp's own hops (hand-off, reply, result and progress back, status) are in and
+the computer's session is out (c7728352461). So 84 rows, 5 out, denominator 79.
+Baseline at lamp-voice `3204458d9f`: 13/79 (openclaw 4/20, hermes 3/20, codex
+3/17, claude 3/17, harness 0/5). The OpenClaw `tasks/step` row is monitor-only:
+the topic is read only while lamp-peek monitors, so it is no live product
+traffic. Anchors in `not` rows may still be doc comments.
 
 Not in CI and no may-only-shrink rule yet: run it by hand on each step's head
 and post the line on #10724.

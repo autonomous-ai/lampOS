@@ -133,10 +133,10 @@ class Check(unittest.TestCase):
 
 class Brain(unittest.TestCase):
     TEXT = ("# a comment\n"
-            "e\tstatus\tout\ttasks/status\tbus\ta.rs:TOPIC = \"tasks/status\"\n"
+            "e\tstatus\tout\ttasks/status\tbus\ta.rs:TOPIC = \"tasks/status\" && a.rs:bus.publisher_declared(TOPIC\n"
             "e\tturn\tin\tHTTP\tnot\tb.py:def chat( && b.py:/v1/chat\n"
-            "f\tkey\tin\tkey file\tout\ta.rs:KEY\n")
-    FILES = {"a.rs": 'TOPIC = "tasks/status"; KEY', "b.py": "def chat(): '/v1/chat'"}
+            "f\tkey\tin\tkey file (ruled c1234567)\tout\ta.rs:KEY\n")
+    FILES = {"a.rs": 'TOPIC = "tasks/status"; KEY\nbus.publisher_declared(TOPIC', "b.py": "def chat(): '/v1/chat'"}
 
     def test_anchors_present_pass_and_count(self):
         rows = C.brain_rows(self.TEXT)
@@ -153,9 +153,30 @@ class Brain(unittest.TestCase):
         self.assertTrue(any("b.py not found" in line for line in why))
 
     def test_a_bus_row_must_name_its_topic(self):
-        rows = C.brain_rows("e\tstatus\tout\ttasks/status\tbus\ta.rs:KEY\n")
+        rows = C.brain_rows("e\tstatus\tout\ttasks/status\tbus\ta.rs:KEY && a.rs:publisher_declared\n")
         why = C.brain_problems(rows, lambda f: self.FILES.get(f))
-        self.assertTrue(any("no anchor names the topic" in line for line in why))
+        self.assertTrue(any("on a code line" in line for line in why))
+
+    def test_a_topic_only_in_a_comment_does_not_count(self):
+        rows = C.brain_rows("e\tp\tout\ttasks/status\tbus\ta.rs:\"tasks/status\" && a.rs:publisher_declared\n")
+        files = {"a.rs": '// one day \"tasks/status\"\npublisher_declared'}
+        why = C.brain_problems(rows, files.get)
+        self.assertTrue(any("on a code line" in line for line in why))
+
+    def test_a_bus_row_needs_a_publisher_anchor(self):
+        rows = C.brain_rows("e\tp\tout\ttasks/status\tbus\ta.rs:TOPIC\n")
+        why = C.brain_problems(rows, lambda f: self.FILES.get(f))
+        self.assertTrue(any("publisher" in line for line in why))
+
+    def test_a_duplicate_row_fails(self):
+        rows = C.brain_rows("e\tp\tin\tHTTP\tnot\ta.rs:KEY\ne\tp\tin\tHTTP2\tnot\ta.rs:KEY\n")
+        why = C.brain_problems(rows, lambda f: self.FILES.get(f))
+        self.assertTrue(any("second row" in line for line in why))
+
+    def test_an_out_row_needs_a_ruling(self):
+        rows = C.brain_rows("e\tkey\tin\tkey file\tout\ta.rs:KEY\n")
+        why = C.brain_problems(rows, lambda f: self.FILES.get(f))
+        self.assertTrue(any("ruled c<comment id>" in line for line in why))
 
     def test_a_bad_brain_line_is_an_error(self):
         for line in ("e\tp\tin\tt\tmaybe\ta.rs:x", "e\tp\tin\tt\tbus\ta.rs:x\textra",
@@ -166,9 +187,9 @@ class Brain(unittest.TestCase):
 
     def test_the_list_is_well_formed(self):
         rows = C.brain_rows(C.BRAIN.read_text(encoding="utf-8"))
-        self.assertEqual(len(rows), 66)
+        self.assertEqual(len(rows), 84)
         states = [r["state"] for r in rows]
-        self.assertEqual((states.count("bus"), states.count("not"), states.count("out")), (13, 49, 4))
+        self.assertEqual((states.count("bus"), states.count("not"), states.count("out")), (13, 66, 5))
 
 
 if __name__ == "__main__":
