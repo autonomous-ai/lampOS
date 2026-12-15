@@ -985,17 +985,27 @@ fn a_forget_reopens_keep_offers_without_a_second_judge() {
 
 #[test]
 fn words_streamed_after_call_start_cannot_preempt_its_result() {
-    for (name, expected, rounds) in [
-        ("light_brighter", "Brighter.", 1),
-        ("light_cooler", "I'm already as cool as I go.", 1),
-        ("light_warmer", "I couldn't change it.", 2),
+    for (heard, name, expected, rounds) in [
+        ("Make it brighter.", "light_brighter", "Brighter.", 1),
+        (
+            "Make it cooler.",
+            "light_cooler",
+            "I'm already as cool as I go.",
+            1,
+        ),
+        (
+            "Make it warmer.",
+            "light_warmer",
+            "I couldn't change it.",
+            2,
+        ),
     ] {
         let mut first = vec![Ok(ChatEvent::Calling(name.to_owned())), text("All done!")];
         first.extend(calling(&[name]));
         first.insert(first.len() - 1, text("It worked!"));
         let went = turn_with(
             true,
-            "Change it.",
+            heard,
             first,
             vec![vec![text("I couldn't change it."), Ok(ChatEvent::Done)]],
         );
