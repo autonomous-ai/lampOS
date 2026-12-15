@@ -3456,7 +3456,13 @@ face is out of view: standing at the desk, a back turned) and the gestures
   more for larger ones, so ten a second would be 3 to 5% of a core on the
   lamp. The gestures' wave, which needs 8 to 10 a second, is its own case.
   On the lamp, the presence kit's `bodies.sh` measures both parts' CPU and
-  a look's time at each arrival, the first being MoveNet's first load.
+  a look's time at each arrival, the first being MoveNet's first load. Its
+  run on lamp-6baf (15 Dec, 18:37, the build before the review's fixes,
+  whose fit is this one): 2,654 runs at 2.0 a second, the fit 4.1 ms a run
+  by the body thread's own clock (far over the Mac's estimate above), and
+  lamp-eyes' CPU over the block 25.1% of a core against the base's 24.7%;
+  lamp-npu's 3.8% against 1.7% (npu.md). A look's p95 was 10.6 ms (median
+  of the ten-second windows) against the base's 11.5 ms.
 
 ### Whether a face is speaking (`LAMP_EYES_SPEAKING=on`, #720)
 
