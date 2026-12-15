@@ -6768,13 +6768,16 @@ Cùng hàng đợi và worker đó cũng mang, luôn bật (không có công t�
   mỗi lần brain gọi công cụ skill trên `call.sock` của nó trên cùng topic.
 - `brain/cut`: mỗi lệnh dừng gửi tới lượt chạy của một engine trực tiếp
   (người dùng dừng, huỷ, lượt bị kẹt, đổi agent), sau khi engine trả lời.
-- `tasks/approvals`: mỗi lời hỏi phê duyệt mà fence policy đã trả lời cho
-  OpenClaw hoặc Hermes: `allow_once` hoặc `deny`, không bao giờ kèm lệnh.
+- `tasks/approvals`: mỗi lời hỏi phê duyệt exec mà fence policy đã quyết cho
+  OpenClaw hoặc Hermes: `allow_once` hoặc `deny`, không bao giờ kèm lệnh. Nó
+  được báo lúc quyết định, trước khi câu trả lời gửi tới engine, nên một câu
+  trả lời engine không nhận được vẫn đọc là đã quyết. Lời hỏi phê duyệt plugin
+  của OpenClaw, do session gateway tự từ chối không qua policy, không được báo.
 - `brain/config`, một giá trị giữ lại: file cấu hình, hướng dẫn
   (`AGENTS.md`), thư mục skills và thư mục bộ nhớ của từng engine theo đường
   dẫn (có hay không, kích thước, lần đổi cuối), store của lamp-tasks và số
-  bản sao bị mất. Worker xem các file lúc khởi động và mỗi 30 giây, chỉ đăng
-  khi có thay đổi; không bao giờ nằm trên đường đi của một lượt.
+  bản sao bị mất. Worker xem các file (stat và đếm mục trong thư mục) lúc
+  khởi động và mỗi 30 giây, chỉ đăng khi có thay đổi; không bao giờ nằm trên đường đi của một lượt.
 
 lamp-cloud báo mỗi lần gọi model và tìm kiếm mà forwarder của nó đã trả lời
 trên `cloud/model_calls` (route, mã trạng thái, số byte, thời gian; không bao

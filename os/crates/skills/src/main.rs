@@ -4175,11 +4175,12 @@ fn brain_calls(bus: &Bus) -> Option<pai_ipc::receipts::Receipts<pai_msgs::BrainC
 }
 
 /// One brain's skill call, said on `brain/calls` when its connection
-/// ends: who called (its unit), how it went, the bytes, the time. Never
-/// the tool's name, its arguments or its result.
+/// ends: who called (its unit, read once answered, off the call's path),
+/// how it went, the bytes, the time. Never the tool's name, its arguments
+/// or its result.
 struct CallReceipt<'a> {
     receipts: &'a pai_ipc::receipts::Receipts<pai_msgs::BrainCall>,
-    caller: &'static str,
+    stream: &'a UnixStream,
     began: Instant,
     bytes_in: usize,
     bytes_out: usize,
@@ -4189,13 +4190,12 @@ struct CallReceipt<'a> {
 impl<'a> CallReceipt<'a> {
     fn new(
         receipts: &'a pai_ipc::receipts::Receipts<pai_msgs::BrainCall>,
-        stream: &UnixStream,
+        stream: &'a UnixStream,
         bytes_in: usize,
     ) -> Self {
-        let unit = pai_ipc::caller::of_stream(stream).and_then(|caller| caller.unit);
         Self {
             receipts,
-            caller: pai_msgs::brain_caller(unit.as_deref()),
+            stream,
             began: Instant::now(),
             bytes_in,
             bytes_out: 0,
@@ -4203,16 +4203,20 @@ impl<'a> CallReceipt<'a> {
         }
     }
 
-    fn answered(&mut self, outcome: &'static str, bytes_out: usize) {
-        (self.outcome, self.bytes_out) = (outcome, bytes_out);
+    /// The answer `line` and how its write went: a failed write is
+    /// `failed`, whatever the answer said.
+    fn answered(&mut self, outcome: &'static str, line: &str, written: &io::Result<()>) {
+        self.outcome = if written.is_ok() { outcome } else { "failed" };
+        self.bytes_out = line.len();
     }
 }
 
 impl Drop for CallReceipt<'_> {
     fn drop(&mut self) {
+        let unit = pai_ipc::caller::of_stream(self.stream).and_then(|caller| caller.unit);
         self.receipts.tell(pai_msgs::BrainCall {
             kind: pai_msgs::BrainCallKind::SkillCall,
-            caller: self.caller.into(),
+            caller: pai_msgs::brain_caller(unit.as_deref()).into(),
             outcome: self.outcome.into(),
             bytes_in: self.bytes_in as u64,
             bytes_out: self.bytes_out as u64,
@@ -4325,10 +4329,11 @@ fn listen(
                     );
                     let error = format!("{}: {why}", watch::PRIVATE_FOR_OTHERS);
                     let line = json!({"ok": false, "error": error}).to_string();
+                    let written = writeln!(&stream, "{line}");
                     if let Some(receipt) = receipt.as_mut() {
-                        receipt.answered("refused", line.len());
+                        receipt.answered("refused", &line, &written);
                     }
-                    return writeln!(&stream, "{line}");
+                    return written;
                 }
                 // The skill run under way stopped, as the person asked by
                 // voice (#8475 part 2): only the voice's, as a run now is;
@@ -4377,18 +4382,23 @@ fn listen(
                         .map(str::to_owned),
                     _ => None,
                 };
+                // Whether the call reached the main loop: one that never
+                // did (no name, a name refused here) is `refused`, not late.
+                let mut sent = false;
                 let result = name
                     .filter(|name| {
-                        asks.send((
-                            name.clone(),
-                            args.clone(),
-                            context.clone(),
-                            reply,
-                            admission.clone(),
-                            voice,
-                            named,
-                        ))
-                        .is_ok()
+                        sent = asks
+                            .send((
+                                name.clone(),
+                                args.clone(),
+                                context.clone(),
+                                reply,
+                                admission.clone(),
+                                voice,
+                                named,
+                            ))
+                            .is_ok();
+                        sent
                     })
                     .and_then(|_| match told.recv_timeout(TOOL_TIMEOUT) {
                         Ok(result) => Some(result),
@@ -4397,7 +4407,7 @@ fn listen(
                         Err(_) if admission.cancel() => None,
                         Err(_) => told.recv_timeout(TOOL_TIMEOUT).ok(),
                     });
-                let result_told = result.is_some();
+                let late = sent && result.is_none();
                 let line = match result {
                     Some(result) => match result.get("error") {
                         Some(error) => json!({"ok": false, "error": error}),
@@ -4405,15 +4415,17 @@ fn listen(
                     },
                     None => json!({"ok": false, "error": "My skills did not answer in time."}),
                 };
+                let text = line.to_string();
+                let written = writeln!(&stream, "{text}");
                 if let Some(receipt) = receipt.as_mut() {
-                    let outcome = match (line["ok"].as_bool(), result_told) {
-                        (Some(true), _) => "ok",
-                        (_, false) => "timeout",
+                    let outcome = match line["ok"].as_bool() {
+                        Some(true) => "ok",
+                        _ if late => "timeout",
                         _ => "refused",
                     };
-                    receipt.answered(outcome, line.to_string().len());
+                    receipt.answered(outcome, &text, &written);
                 }
-                writeln!(&stream, "{line}")
+                written
             };
             if let Err(error) = answer() {
                 eprintln!("lamp-skills: a tool call was not answered: {error}");
