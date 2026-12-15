@@ -1562,28 +1562,25 @@ impl MakeGateway {
                 {
                     Ok(MakeAgent::Gateway(engine))
                 }
-                // Codex and Claude Code (#9646, #9647): a make only on
+                // Codex, Claude Code and OpenCode (#9646, #9647, #10733): a make only on
                 // their direct path, only while their
                 // program is lamp-update's namespaced one
                 // (`crate::direct::takes_runs`).
-                Some((
-                    engine @ (crate::harness::EngineKind::Codex
-                    | crate::harness::EngineKind::Claude),
-                    false,
-                )) if crate::direct::takes_runs(engine, false) => Ok(MakeAgent::Gateway(engine)),
+                Some((engine, false))
+                    if crate::direct::per_turn(engine)
+                        && crate::direct::takes_runs(engine, false) =>
+                {
+                    Ok(MakeAgent::Gateway(engine))
+                }
                 // Hermes lamps unchanged (#7245's done-when): the lamp's
                 // Hermes, and with Harness not set up (no gateway agent
                 // can be reached), as without the field, with no Harness
                 // check.
                 Some((crate::harness::EngineKind::Hermes, false)) | None => Ok(MakeAgent::Hermes),
-                // Codex or Claude Code not on its direct path, or its
+                // Codex, Claude Code or OpenCode not on its direct path, or its
                 // program not lamp-update's namespaced one: [`NOT_TAKEN`],
                 // so the voice makes the skill with its own model as before.
-                Some((
-                    engine @ (crate::harness::EngineKind::Codex
-                    | crate::harness::EngineKind::Claude),
-                    false,
-                )) => Err(format!(
+                Some((engine, false)) if crate::direct::per_turn(engine) => Err(format!(
                     "{NOT_TAKEN}: the lamp's default agent ({}) takes no make here (its direct switch is off or its program is not lamp-update's namespaced wrapper), so nothing was started",
                     engine.argument()
                 )),

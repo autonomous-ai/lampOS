@@ -558,6 +558,7 @@ pub fn carry_out_turns(
         &openclaw_install::TURN,
         &crate::codex_install::TURN,
         &crate::claude_install::TURN,
+        &crate::opencode_install::TURN,
     ];
     let at = turns
         .iter()

@@ -1580,6 +1580,33 @@ Chi tiết: [danh mục tiếng Anh](../switches.md), [memory.md](../memory.md).
 | Công tắc | Giá trị và mặc định | Người dùng nhận thấy gì |
 |---|---|---|
 
+## OpenCode cài khi bấm trong ứng dụng (#10733, không có công tắc)
+
+Không có công tắc riêng (quy tắc không thêm công tắc mới của người phụ trách
+sản phẩm, #10584): chỉ khi người dùng bấm cài trong ứng dụng (lệnh
+`engines.install` cho `opencode`) và OpenClaw đang bật (Node của nó chạy npm),
+lamp-update cài OpenCode ở vòng cập nhật kế tiếp: `opencode-ai` 1.19.6 và bản
+glibc `opencode-linux-arm64` 1.19.6 bằng `npm ci` từ lockfile của bản build
+(kiểm SHA-256 và sha512), vào `/var/lib/lampos-opencode`, cùng
+`/usr/local/bin/opencode` chỉ chạy bên trong namespace riêng
+`/usr/local/lib/lampos/opencode-ns`. Không vòng nào tự cài. Nó đăng nhập qua
+bộ chuyển tiếp của đèn, không cần khoá cá nhân, trên route chat mà Hermes
+đang dùng: namespace của nó đọc token của bộ chuyển tiếp, như của Codex, và
+đưa vào `LAMP_HERMES_TOKEN`, biến mà cấu hình của nó dùng làm khoá của nhà
+cung cấp duy nhất; home của nó là một tmpfs mới mỗi lần chạy. Vòng cập nhật
+chỉ gỡ nó khi lamp-update không có Harness (`LAMP_HARNESS_AT_ONBOARDING`
+tắt), vì chỉ khi đó OpenClaw mới tắt; khi công tắc đó bật (mặc định của sản
+phẩm) thì không có gì gỡ nó, và khôi phục cài đặt gốc vẫn giữ chương trình
+(`npm/`) và tệp cấu hình. Nút gỡ trong ứng dụng (`engines.uninstall`, #9648)
+chưa có. Bản glibc giải nén 212.651.141 B (`dist.unpackedSize` của npm cho
+1.19.6); mức trống tối thiểu 2 GiB chưa đo trên đèn. Khi đã cài, lamp-tasks
+chạy nó trực tiếp làm agent mặc định của đèn khi ứng dụng chọn nó, cũng
+không có công tắc. Trên máy tính, OpenCode vẫn là target qua Harness. Chỉ có
+code; ROW (cài bằng nút bấm trên đèn thử) chưa chạy.
+
+Chi tiết: [install.md](../install.md) mục "OpenCode on the lamp";
+[tasks_vi.md](tasks_vi.md) mục "OpenCode chạy trực tiếp".
+
 ## Chờ phần còn lại sau "When I say X," (#10046, thuộc `unfinished_words`)
 
 Không có công tắc riêng (người phụ trách sản phẩm đã đồng ý trên #9961): luật này chạy

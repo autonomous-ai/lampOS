@@ -219,11 +219,12 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             lamp: pai_tasks::runtime::lamp_side(std::env::var_os("HOME").map(PathBuf::from)).map(
                 |side| pai_tasks::runtime::LampSide {
                     robot_default: robot_default(),
-                    // Codex and Claude Code are the lamp's engines while their
-                    // wrapper is here (#9646, #9647).
+                    // Codex, Claude Code and OpenCode are the lamp's engines
+                    // while their wrapper is here (#9646, #9647, #10733).
                     direct: vec![
                         pai_tasks::harness::EngineKind::Codex,
                         pai_tasks::harness::EngineKind::Claude,
+                        pai_tasks::harness::EngineKind::Opencode,
                     ],
                     ..side
                 },

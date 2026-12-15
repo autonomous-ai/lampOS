@@ -548,14 +548,19 @@ pub struct AgentFolder {
 ///   exactly the install's text: a person's sessions, history, logins and
 ///   anything else go; the work root `work` (`codex_install::WORK`,
 ///   `claude_install::WORK`: each spoken turn's folder, #9671) kept,
-///   emptied.
+///   emptied;
+/// - OpenCode's folder (`opencode_install::PLACE`, #10733), as theirs:
+///   `npm` and `home` kept, `home` only with its config `opencode.json`
+///   written again as the install's text (no sign-in is kept there:
+///   OpenCode signs in with the forwarder token its namespace gives it, its
+///   home a fresh tmpfs each run; anything else goes), `work` kept, emptied.
 ///
 /// Beside them, the Hermes a pin change moved aside
 /// (`hermes_install::ASIDE`, kept until a new Hermes runs) is removed
 /// whole: it holds the old Hermes's sessions, memories and keys; so is the
 /// one a pin bump cut off before its rename left staged
 /// (`hermes_install::STAGE`), with the person's state carried into it.
-pub const AGENT_FOLDERS: [AgentFolder; 12] = [
+pub const AGENT_FOLDERS: [AgentFolder; 14] = [
     AgentFolder {
         folder: "/var/lib/lampos-hermes",
         keep: &[".hermes", ".local", ".bashrc", ".profile"],
@@ -640,6 +645,16 @@ pub const AGENT_FOLDERS: [AgentFolder; 12] = [
     AgentFolder {
         folder: "/var/lib/lampos-claude/home",
         keep: &[".claude.json"],
+        empty: &[],
+    },
+    AgentFolder {
+        folder: "/var/lib/lampos-opencode",
+        keep: &["npm", "home"],
+        empty: &["work"],
+    },
+    AgentFolder {
+        folder: "/var/lib/lampos-opencode/home",
+        keep: &["opencode.json"],
         empty: &[],
     },
 ];
@@ -974,7 +989,7 @@ fn walk_agents(
             },
         )?);
     }
-    // Codex's and Claude Code's one file each, as their install writes it.
+    // Codex's, Claude Code's and OpenCode's one file each, as their install writes it.
     for (folder, name, cut) in [
         (
             pai_update::codex_install::HOME,
@@ -984,6 +999,13 @@ fn walk_agents(
         ),
         (pai_update::claude_install::HOME, ".claude.json", |_| {
             Some(pai_update::claude_install::SEED_TEXT.as_bytes().to_vec())
+        }),
+        (pai_update::opencode_install::HOME, "opencode.json", |_| {
+            Some(
+                pai_update::opencode_install::CONFIG_TEXT
+                    .as_bytes()
+                    .to_vec(),
+            )
         }),
     ] {
         removed += usize::from(kept.cut(

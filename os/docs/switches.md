@@ -680,6 +680,34 @@ them off. `LAMP_UPDATE_MODELS` works the same way from `/etc/lampOS/models.env`.
 | `LAMP_PHONON_PIN` (`lamp-phonon`) | `big` or `all`; `big` unless set (#8754, [phonon.md](phonon.md)). `big` pins the process, before any thread, to the cores with the highest `cpuinfo_max_freq`, journalled; with no cpufreq it stays on every core | — | `big` (product `lamp-phonon.service`) | #8754 | lamp-361f: unpinned 1.02-2.09 of real time, on cpu6-7 0.80-0.86 | `big` | Phonon under 1× real time on the lamp's A76 cores | setting |
 
 
+## OpenCode installed on the app's tap (#10733, no switch)
+
+No switch of its own (the owner's no-new-flags rule, #10584): only when the
+person taps install in the app (`engines.install` for `opencode`) and
+OpenClaw is on (its Node runs npm) does lamp-update install OpenCode at the
+next round: `opencode-ai` 1.19.6 and its glibc build `opencode-linux-arm64`
+1.19.6 by `npm ci` from the build's lockfile (SHA-256 and sha512 checked)
+into `/var/lib/lampos-opencode`, with `/usr/local/bin/opencode` running it
+only inside its own namespace `/usr/local/lib/lampos/opencode-ns`. No round
+installs it on its own. It signs in through the lamp's forwarder with no
+personal key, on the chat route Hermes already uses: its namespace reads the
+forwarder token, as Codex's does, and gives it as `LAMP_HERMES_TOKEN`, which
+its config names as its one provider's key; its home is a fresh tmpfs each
+run. A round takes it out only when lamp-update has no Harness
+(`LAMP_HARNESS_AT_ONBOARDING` off), as only then is OpenClaw off; with it on
+(the product default) nothing takes it out, and a factory reset keeps its
+program (`npm/`) and config. A Remove in the app (`engines.uninstall`,
+#9648) is not built yet. The glibc build unpacks to 212,651,141 B (the npm
+registry's `dist.unpackedSize` for 1.19.6); the 2 GiB free-disk floor is
+not yet measured on a lamp. Once installed, lamp-tasks runs it directly as
+the lamp's default agent when the app picks it, with no switch either. On a
+computer, OpenCode stays a Harness target. Code only; its ROW (install by
+tap on a test lamp) is owed.
+
+Details: [install.md](install.md), "OpenCode on the lamp";
+[tasks.md](tasks.md), "OpenCode runs directly".
+
+
 ## Test seams (not product switches)
 
 Read by the code only for a test or a check from a desk. No product unit

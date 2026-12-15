@@ -79,11 +79,12 @@ harness-install run by lamp-update-harness.service, which a `serve` round starts
         with its gateway lamp-openclaw-gateway.service on loopback, enabled and always
         on while the switch is (disabled and stopped with it off); with
         LAMP_OPENCLAW_SKILLS (on by default on a product lamp) its namespace shows
-        lamp-skills' socket (#6226). Then Codex and Claude Code, each only when the
-        app's tap asked for it with LAMP_CODEX_ON_LAMP / LAMP_CLAUDE_ON_LAMP `tap`
-        (off by default; npm runs on OpenClaw's Node, there under Harness): the
+        lamp-skills' socket (#6226). Then Codex, Claude Code and OpenCode, each
+        only when the app's tap asked for it, Codex and Claude Code only with
+        LAMP_CODEX_ON_LAMP / LAMP_CLAUDE_ON_LAMP `tap` (off by default; OpenCode
+        has no switch; npm runs on OpenClaw's Node, there under Harness): the
         pinned npm package as lampos into its own folder, its wrapper in
-        /usr/local/bin (#9646, #9647);
+        /usr/local/bin (#9646, #9647, #10733);
         with the switch off, taken out, its folder with it.
 agents-preinstall  on an image being built, in its root after install --setup on
         (#7274): Harness, Hermes and OpenClaw as a round on a product lamp would ask
@@ -1335,11 +1336,11 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
     }
     // Codex and Claude Code (#9646, #9647): on only with their switch `tap`
     // (`switches.taps`: lamp-update's environment, else the carried
-    // /etc/lampOS/update.env) and OpenClaw on for this `serve` (its Node;
+    // /etc/lampOS/update.env); OpenCode (#10733) has no switch, so it is
+    // on always. Each also needs OpenClaw on for this `serve` (its Node;
     // always on under Harness), by a `serve` that acts; installed only on
     // the app's tap, never by a round on its own.
-    let taps = switches
-        .taps
+    let taps = pai_update::tap_install::switched_on(switches.taps)
         .map(|on| on && matches!(openclaw, Some((true, _))));
     // Hermes's schedule (#5978): each install watched while it runs, the
     // voice heard from the start, so speech freezes it and a lost privacy
@@ -1580,7 +1581,7 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
                 );
                 engines.settle_openclaw(&records);
             }
-            // Codex and Claude Code after OpenClaw (#9646, #9647): only a
+            // Codex, Claude Code and OpenCode after OpenClaw (#9646, #9647, #10733): only a
             // tap the round has not taken up yet installs one; its window
             // is then `Asked`, never while the setup walk is under way.
             for (engine, on) in pai_update::tap_install::ENGINES.into_iter().zip(taps) {
@@ -1641,7 +1642,7 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
                 &mut say,
             );
         }
-        // Codex or Claude Code off (#9646, #9647): what an install left is
+        // A tap's agent off (#9646, #9647, #10733): what an install left is
         // taken out by the one-shot, its folder with it (the disk freed).
         if openclaw.is_some()
             && !matches!(

@@ -2259,6 +2259,24 @@ fn a_running_tool_is_stuck_only_at_six_times_the_base_limit() {
     assert!(quiet_past(base, &progress, at + Duration::from_secs(1800)));
 }
 
+/// #10733: OpenCode says a tool only once it ended, so its run, quiet and
+/// thinking as far as its events go, is judged stuck only at a tool's
+/// limit; Codex's the same run at the base limit.
+#[test]
+fn an_opencode_run_quiet_past_the_base_limit_is_not_stuck() {
+    let mut progress = mid_run(RunId("run-1".into()));
+    progress.phase = Phase::Thinking;
+    progress.last_tool.as_mut().unwrap().running = false;
+    progress.updated_at = SystemTime::now() - Duration::from_secs(6 * 60);
+    let session = |engine| Direct::new(Box::new(Fake::of(engine)), Arc::new(AtomicBool::new(true)));
+    let opencode = session(Engine::Opencode);
+    assert_eq!(opencode.quiet_of(&progress), STUCK_AFTER * TOOL_QUIET_TIMES);
+    assert!(!opencode.is_stuck(Some(&progress)));
+    assert!(session(Engine::Codex).is_stuck(Some(&progress)));
+    progress.updated_at = SystemTime::now() - STUCK_AFTER * TOOL_QUIET_TIMES;
+    assert!(opencode.is_stuck(Some(&progress)));
+}
+
 /// `LAMP_TASKS_DIRECT_STUCK_S`: whole seconds, 10 or more; else the default.
 #[test]
 fn the_stuck_limit_override_is_read() {
@@ -3372,6 +3390,9 @@ pub(crate) fn process_direct(
     let quiet: pai_agent_gateway::hermes::Logger = Arc::new(|_: &str| {});
     let session: Box<dyn DirectSession> = match engine {
         EngineKind::Codex => Box::new(pai_agent_gateway::codex::session(cfg).with_logger(quiet)),
+        EngineKind::Opencode => {
+            Box::new(pai_agent_gateway::opencode::session(cfg).with_logger(quiet))
+        }
         _ => Box::new(pai_agent_gateway::claude::session(cfg).with_logger(quiet)),
     };
     let stop = Arc::new(AtomicBool::new(false));
@@ -3494,7 +3515,7 @@ pub(crate) fn put_fenced(root: &Path, engine: EngineKind, wrapper: &str, script:
 /// plain one is refused, lamp-update's namespaced one is let through.
 #[test]
 fn the_lamps_codex_and_claude_sessions_are_gated_on_the_namespaced_wrapper() {
-    for engine in [EngineKind::Codex, EngineKind::Claude] {
+    for engine in [EngineKind::Codex, EngineKind::Claude, EngineKind::Opencode] {
         let root = tempfile::tempdir().unwrap();
         set_test_root(Some(root.path().to_path_buf()));
         let gate = process_config(engine)
@@ -3524,7 +3545,7 @@ fn the_lamps_codex_and_claude_sessions_are_gated_on_the_namespaced_wrapper() {
 /// switch never puts an agent outside a namespace on a skill's run.
 #[test]
 fn codex_and_claude_take_runs_only_through_the_namespaced_wrapper() {
-    for engine in [EngineKind::Codex, EngineKind::Claude] {
+    for engine in [EngineKind::Codex, EngineKind::Claude, EngineKind::Opencode] {
         let root = tempfile::tempdir().unwrap();
         set_test_root(Some(root.path().to_path_buf()));
         let wrapper = fenced_wrapper(engine);
@@ -3805,7 +3826,7 @@ fn a_skill_run_on_codex_or_claude_goes_direct_only_through_the_namespaced_wrappe
 /// keeps it closed, in words naming the wrapper.
 #[test]
 fn the_fence_gate_closes_on_the_plain_tap_wrapper() {
-    for engine in [EngineKind::Codex, EngineKind::Claude] {
+    for engine in [EngineKind::Codex, EngineKind::Claude, EngineKind::Opencode] {
         let root = tempfile::tempdir().unwrap();
         set_test_root(Some(root.path().to_path_buf()));
         let why = fence_gate(engine).unwrap_err();
@@ -3820,5 +3841,57 @@ fn the_fence_gate_closes_on_the_plain_tap_wrapper() {
         put_fenced(root.path(), engine, &fenced_wrapper(engine), FENCED_SCRIPT);
         assert_eq!(fence_gate(engine), Ok(()));
         set_test_root(None);
+    }
+}
+
+/// #10733: OpenCode is a direct per-turn engine on the lamp: its slot,
+/// label and gateway engine are its own, every per-turn check reads it
+/// ([`per_turn`]), and a skill run's words tell it to wait for the
+/// launcher in the foreground, as Codex's and Claude Code's.
+#[test]
+fn opencode_is_a_direct_per_turn_engine() {
+    assert!(ENGINES.contains(&EngineKind::Opencode));
+    assert!(per_turn(EngineKind::Opencode));
+    assert!(per_turn(EngineKind::Codex) && per_turn(EngineKind::Claude));
+    assert!(!per_turn(EngineKind::Hermes) && !per_turn(EngineKind::Openclaw));
+    assert!(slot(EngineKind::Opencode).is_some());
+    assert_eq!(label(EngineKind::Opencode), "OpenCode");
+    assert_eq!(
+        engine_kind(pai_agent_gateway::Engine::Opencode),
+        EngineKind::Opencode
+    );
+    assert_eq!(
+        process_config(EngineKind::Opencode).unwrap().work_dir,
+        Path::new("/var/lib/lampos-opencode/work")
+    );
+    assert!(
+        skill_words(EngineKind::Opencode, "run it", Duration::from_secs(60))
+            .ends_with(FOREGROUND_WORDS)
+    );
+}
+
+/// #10733 (pre-review): lamp-update's own wrapper and namespace script for
+/// each per-turn engine, under every switch, are what [`fenced`] lets
+/// through, so the direct session is ready once the tap installed it.
+#[test]
+fn lamp_updates_own_wrappers_are_fenced() {
+    use pai_update::{claude_install, codex_install, hermes_install::Shown, opencode_install};
+    for (engine, tap) in [
+        (EngineKind::Codex, &codex_install::ENGINE),
+        (EngineKind::Claude, &claude_install::ENGINE),
+        (EngineKind::Opencode, &opencode_install::ENGINE),
+    ] {
+        for bits in 0..8u8 {
+            let shown = Shown {
+                skills: bits & 1 != 0,
+                tasks: bits & 2 != 0,
+                one_path: bits & 4 != 0,
+            };
+            let script = pai_update::tap_install::ns_text(tap, shown);
+            assert!(
+                fenced(engine, tap.wrapper_text, &script),
+                "{engine:?} {shown:?}"
+            );
+        }
     }
 }
