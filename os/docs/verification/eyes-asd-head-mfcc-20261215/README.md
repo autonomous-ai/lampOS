@@ -69,7 +69,9 @@ saved may be larger; the lamp check measures it.
 ## How it was run
 
 From `lampOS/` of the branch's worktree, `CARGO_TARGET_DIR` its own
-`target/`. The base binaries were built first at lamp-voice `0470d59c71`
+`target/`. (`lampOS/` and `-p lamp-eyes` were the workspace's and the
+package's names before the 16 Dec restructure; they are `os/` and
+`-p pai-eyes` now.) The base binaries were built first at lamp-voice `0470d59c71`
 (the branch's source stashed), with the example alone added:
 
     cargo build --locked --release -p lamp-eyes --example asd_sound_head --bin lamp-eyes-replay

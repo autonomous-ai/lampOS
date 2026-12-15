@@ -9,10 +9,10 @@
 //! - **What:** 13 MFCCs per 10 ms of 16 kHz mono, 25 ms windows, as
 //!   `python_speech_features.mfcc(audio, 16000, numcep=13, winlen=0.025,
 //!   winstep=0.010)` with its defaults ([`Mfcc`]): the stand-in's arithmetic
-//!   in its order, a filter's sum taken over its nonzero bins only (the bins
-//!   left out add nothing but zeros), so the frames are the stand-in's bit
-//!   for bit (`the_frames_are_python_speech_features_own` checks them against
-//!   python_speech_features' own, from a fixture, within 1e-5).
+//!   in its order (but the FFT's, a real-input split), a filter's sum over its
+//!   nonzero bins only (the rest add only zeros), so the frames are the
+//!   stand-in's on every frame measured (`the_frames_are_python_speech_features_own`
+//!   checks them against python_speech_features' own, a fixture, within 1e-5).
 //! - **When:** while the camera is open with seeing permitted (the ring
 //!   [`Target::is_open`], from `Asd::seeing` to `Asd::clear`) and looks are
 //!   made (one within `own_speech::LOOKS_GONE_US`): every block the

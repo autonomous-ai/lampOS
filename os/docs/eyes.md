@@ -4127,12 +4127,14 @@ with the known face's id the eyes keep beside the known file
     frames at once, each weight row read once for all of them, before the
     steps that need the state; every sum runs in eight lanes the compiler
     keeps in vector registers, and a read allocates 11 buffers, not 256. The
-    scores are within 1e-6 of the step-by-step code it replaced (3.7e-8 at
-    most on 12 made-up heads of 128), and the pinned head is still within
-    1e-5 of PyTorch's (`asd::tests`); on the Mac a read took 1.4 ms against
-    3.3 to 3.4 ms, the two in turn (median; the Mac busy;
-    verification/eyes-asd-head-mfcc-20261215). A frame read twice (two reads a little less
-    than a second apart) scores the mean of its two reads (`asd::merged`). A
+    scores are within 1e-6 of the step-by-step code it replaced on the tests
+    (3.7e-8 at most on 12 made-up heads of 128) and within 2e-6 on the real
+    head's replay of 9 Dec's capture (no verdict changed), and the pinned
+    head is still within 1e-5 of PyTorch's (`asd::tests`); on the Mac a read
+    took 1.4 ms against 3.3 to 3.4 ms, the two in turn (median; the Mac
+    busy; verification/eyes-asd-head-mfcc-20261215). A frame read twice (two
+    reads a little less than a second apart) scores the mean of its two
+    reads (`asd::merged`). A
     lone face every half second was measured (the table) and not kept: no
     better at the frames that arrive, twice the NPU's time, and lamp-npu takes
     one `asd_audio` a second.
@@ -4158,8 +4160,10 @@ with the known face's id the eyes keep beside the known file
     replaced by the log energy, as python_speech_features' `mfcc` with its
     defaults, and as `lamp-eyes-mfcc-standin` made them for every measured
     run with `LAMP_MFCC_STANDIN_ALWAYS=on`: its arithmetic in its order (but
-    the FFT's, above, which leaves every f32 frame as it was), a filter
-    summed over its nonzero bins only, so the frames are its bit for bit. Each block is timed as the stand-in timed it: its count times 20 ms
+    the FFT's, above), a filter summed over its nonzero bins only, so the
+    frames are its own on every frame measured (a test holds each
+    coefficient within one f32 step of the f64 spectrum's). Each block is
+    timed as the stand-in timed it: its count times 20 ms
     after the first block's, plus the smallest publish delay of the last
     5 s; a block lost starts the framing again (no window spans the gap), a
     voice restart the timing too; each frame takes its first sample's time.

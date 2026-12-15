@@ -155,8 +155,10 @@ const LANES: usize = 8;
 /// wait on one another, so the compiler keeps them in vector registers and
 /// the multiplies and adds go at the core's width. The order of the sum is
 /// not a running sum's, so the last bits may differ: the head's scores move
-/// by under a millionth (`the_batched_head_matches_the_step_by_step_one`).
+/// by under 1e-6 on the tests (`the_batched_head_matches_the_step_by_step_one`)
+/// and by 2e-6 at most on the real head's replay of a recording.
 fn dot(a: &[f32], b: &[f32]) -> f32 {
+    debug_assert_eq!(a.len(), b.len());
     let mut lanes = [0.0f32; LANES];
     let (whole_a, whole_b) = (a.chunks_exact(LANES), b.chunks_exact(LANES));
     let (rest_a, rest_b) = (whole_a.remainder(), whole_b.remainder());
