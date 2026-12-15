@@ -27,6 +27,7 @@ async fn first_piece(on: bool) -> (Vec<String>, Vec<String>) {
         .announcing(false)
         .cutting_first_words(4)
         .cutting_first_at_mark(on);
+    check_startup_clips(&engine, &script).await;
     engine.submit(start(1));
     engine.submit(audio(1, 1));
     engine.submit(end(1));

@@ -494,6 +494,34 @@ fn call(id: &str, name: &str, args: Value) -> ToolCall {
 /// Each tool call: its name, its arguments, and whether it was heard.
 type Calls = Arc<Mutex<Vec<(String, Value, bool)>>>;
 
+/// Script records all synthesis, even clips cached before a turn. Check
+/// those requests separately so the turn's exact speech log starts empty.
+async fn check_startup_clips(engine: &Engine, script: &Script) {
+    let lines = [
+        crate::spoken_stop::LINE,
+        crate::make_skill_local::WONT_MAKE_LINE,
+    ];
+    engine.render_fixed_answers();
+    tokio::time::timeout(Duration::from_secs(2), async {
+        while engine
+            .shared
+            .fixed_clips
+            .rendering
+            .load(std::sync::atomic::Ordering::Acquire)
+        {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+    })
+    .await
+    .expect("startup clips ready");
+    assert!(
+        lines
+            .iter()
+            .all(|line| engine.shared.fixed_clips.kept(line).is_some())
+    );
+    assert_eq!(std::mem::take(&mut *script.spoken.lock().unwrap()), lines);
+}
+
 /// An engine on `script` whose tools answer `{"ok": true}`, with a clock
 /// the test moves.
 fn scripted(script: Arc<Script>) -> (Engine, Calls, Arc<Mutex<Instant>>) {
@@ -14686,6 +14714,7 @@ async fn a_wordless_call_between_a_read_back_and_its_yes_keeps_the_write() {
         ..Script::default()
     });
     let (mut engine, _, _) = scripted(script.clone());
+    check_startup_clips(&engine, &script).await;
     engine.submit(start(1));
     engine.submit(audio(1, 1));
     engine.submit(ProviderInput::Called {

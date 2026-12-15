@@ -99,6 +99,13 @@ fn turn_noted_with(
         .build()
         .unwrap()
         .block_on(async {
+            check_startup_clips(&engine, &script).await;
+            for line in [
+                crate::spoken_stop::LINE,
+                crate::make_skill_local::WONT_MAKE_LINE,
+            ] {
+                assert_eq!(speech.try_recv().unwrap(), line);
+            }
             engine.submit(start(1));
             engine.submit(audio(1, 1));
             engine.submit(end(1));

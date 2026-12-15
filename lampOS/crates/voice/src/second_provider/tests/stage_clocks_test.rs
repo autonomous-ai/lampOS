@@ -144,6 +144,7 @@ async fn provider_stage_clocks_belong_only_to_the_answered_chat() {
         .announcing(false)
         .preparing(early.is_some())
         .measuring_provider_stages(enabled);
+        check_startup_clips(&engine, &service.script).await;
         engine.submit(start(1));
         engine.submit(audio(1, 1));
         engine.submit(end(1));

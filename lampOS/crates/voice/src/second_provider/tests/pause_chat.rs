@@ -70,6 +70,7 @@ async fn run(row: &Row, arm: &str) -> ResultRow {
         .taking_simple_calls()
         .noting_whether_called(Arc::new(|_, _| Some(worker::SIMPLE_NOTE)))
         .preparing(arm != "ordinary");
+    check_startup_clips(&engine, &script).await;
     engine.submit(start(1));
     engine.submit(audio(1, 1));
     let first = row.events.first().map_or(row.end_ms as f64, |e| e.0);
