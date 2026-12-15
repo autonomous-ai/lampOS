@@ -802,13 +802,13 @@ that build could never be promoted. Now:
   release eligible for stable promotion.
 
 `min_updater` remains a signed level, not the build sequence:
-`manifest::UPDATER` is 14 (2 reads models, 3 settings, 4 image, 5 reset plans,
+`manifest::UPDATER` is 15 (2 reads models, 3 settings, 4 image, 5 reset plans,
 6 product service units, 7 a part's templates, sockets and timers, 8 a
 product unit the lamp lacks added, 9 the switch in the build's own order,
 which every product build asks for: `ORDER_UPDATER`, #4582, 10 the Skills
 Store's switch file among the settings: `STORE_ENV_UPDATER`, 11 the models
 switch file among the settings: `MODELS_ENV_UPDATER`, 12 lamp-update's own
-switch file among the settings: `UPDATE_ENV_UPDATER`, #6607, 13 the factory's acceleration drop-in admitted and moved aside, which every product build asks for since: `ACCELERATION_UPDATER`, #7946; 14 adds the developer Bridge unit and lifecycle: `DEVELOPER_KIT_UPDATER`, #9438). With its product deploy tree, this workflow now
+switch file among the settings: `UPDATE_ENV_UPDATER`, #6607, 13 the factory's acceleration drop-in admitted and moved aside, which every product build asks for since: `ACCELERATION_UPDATER`, #7946; 14 adds the developer Bridge unit and lifecycle: `DEVELOPER_KIT_UPDATER`, #9438; 15 the HAT v2 kit's privacy drop-in admitted and kept, which every product build asks for since: `HATV2_DEV_PRIVACY_UPDATER`, #9865). With its product deploy tree, this workflow now
 carries ordinary service templates, allowlisted settings and the reset plan
 by default. Models and image inputs remain separate; publication does not
 enable their lamp switches. The manifest CLI can specify `--min-updater N`;
@@ -2361,7 +2361,7 @@ A build can carry the models its parts read (`models.rs`, #1680): a
 an optional `archive` for a file inside a pinned `.tgz`).
 `lamp-update manifest --models deploy/product/models.json` writes it and
 raises `min_updater` to 2 (`manifest::MODELS_UPDATER`), so an updater from
-before the field climbs first. The current `UPDATER` is 14; a build with the product's units raises the floor to 13 (`manifest::ACCELERATION_UPDATER`, #7946: an updater at 12 or below refuses the factory's acceleration drop-in, so it climbs first), past the switch in the build's own order (9), their service units (6), a part's templates, sockets and timers (7) and the units it adds (8): see "Every lamp switches in its build's order". A manifest
+before the field climbs first. The current `UPDATER` is 15; a build with the product's units raises the floor to 15 (`manifest::HATV2_DEV_PRIVACY_UPDATER`, #9865: an updater at 14 or below refuses the HAT v2 kit's privacy drop-in, so it climbs first), past the factory's acceleration drop-in (13, `manifest::ACCELERATION_UPDATER`, #7946), the switch in the build's own order (9), their service units (6), a part's templates, sockets and timers (7) and the units it adds (8): see "Every lamp switches in its build's order". A manifest
 without models doesn't write the field and is byte for byte what it was.
 The publish (`.github/scripts/lampos-publish.py`) passes `--models` with
 the product's `deploy/product/models.json`, so every published build
@@ -2788,7 +2788,7 @@ production key after any round on the channel, because every round writes the
 file again. A test-environment Store check needs a lamp off the channel. Settings alone need
 `min_updater` 3 (`manifest::SETTINGS_UPDATER`); `--settings on` also carries
 the reset plan described below and therefore raises the floor to 5
-(`manifest::RESET_PLAN_UPDATER`). The current `UPDATER` is 14; a build with the product's units raises the floor to 13 (`manifest::ACCELERATION_UPDATER`, #7946: an updater at 12 or below refuses the factory's acceleration drop-in, so it climbs first), past the switch in the build's own order (9), their service units (6), a part's templates, sockets and timers (7) and the units it adds (8): see "Every lamp switches in its build's order".
+(`manifest::RESET_PLAN_UPDATER`). The current `UPDATER` is 15; a build with the product's units raises the floor to 15 (`manifest::HATV2_DEV_PRIVACY_UPDATER`, #9865: an updater at 14 or below refuses the HAT v2 kit's privacy drop-in, so it climbs first), past the factory's acceleration drop-in (13, `manifest::ACCELERATION_UPDATER`, #7946), the switch in the build's own order (9), their service units (6), a part's templates, sockets and timers (7) and the units it adds (8): see "Every lamp switches in its build's order".
 A manifest without settings doesn't write the field. A path must be
 `/etc/lampOS/records.json`, `/etc/tmpfiles.d/lampos.conf`,
 `/etc/lampOS/skills/store.env` (from updater 10), `/etc/lampOS/models.env`
@@ -2932,7 +2932,20 @@ With `LAMP_UPDATE_APPLY=on` in `lamp-update.service`'s environment:
   build's own unit runs (its lamp-body takes each servo's cap itself,
   docs/body.md). A build put back, or a round cut short, puts it back where
   it was (`Journal::aside`). Any other change in such a file is refused as
-  before. Controls' effective `--pins` path selects the
+  before. Nor does the HAT v2 factory kit's privacy drop-in (#9865): a
+  `lamp-controls.service.d/*.conf` under `/etc` holding exactly the kit's
+  `[Unit]` (`Wants=` and `After=lamp-dev-privacy.service`), its two
+  `ExecStartPre=` copies of the v2 controls files, an `ExecStart=` reset and
+  the installed unit's own command word for word with `--privacy-from
+  /run/lamp-dev/privacy` after it (`head_touch::hatv2_dev_privacy`); a build
+  that carries lamp-controls must run that same command. The kit's
+  `hatv2-setup.sh` wrote it (`zz-hatv2-dev.conf`) on each v2 lamp it set up
+  on a build before lamp-controls took v2's privacy section (#9964), where
+  the slide reads backwards; an updater at 14 or below refused it every
+  round, so those lamps never updated. Unlike the acceleration drop-in it is
+  kept where it is, never moved aside: the lamp reads its slide through it
+  until a build moves it to lamp-controls' own v2 reading. Any other change
+  in such a file is refused as before. Controls' effective `--pins` path selects the
   file checked: build-local/custom active pins are kept byte-for-byte and
   checked against their readers, while an unused product pins file follows
   ordinary settings handling without imposing a head-reader restart.
@@ -3072,7 +3085,7 @@ by install as "this lamp's own" and never carried by a round.
 - **Carried.** `lamp-update manifest --settings on` also writes
   `reset_plan`, the fixture `crates/setup/fixtures/reset-plan-product.json`
   as one setting (`install::reset_plan_setting`), 0644, and raises
-  `min_updater` to 5 (`manifest::RESET_PLAN_UPDATER`). `UPDATER` is 14. It
+  `min_updater` to 5 (`manifest::RESET_PLAN_UPDATER`). `UPDATER` is 15. It
   is a field of its own, not in `settings`, for the image's reason: a
   lamp-update-back from before it refuses a setting path it doesn't know,
   and passes over a field it doesn't know. Its path must be the plan's,
@@ -4326,10 +4339,10 @@ The [developer kit product lifecycle](developer-kit-product.md) describes the sh
 
 ### Developer kit updater floor (#9438)
 
-The current updater level is 14. A build carrying `lamp-bridge.service` requires
+The current updater level is 15. A build carrying `lamp-bridge.service` requires
 `manifest::DEVELOPER_KIT_UPDATER` (14), so a level-13 updater climbs before
-installing the kit unit and reconciling developer mode. Builds without Bridge
-retain the existing acceleration floor of 13. Connect SDK enables the kit on
+installing the kit unit and reconciling developer mode. Every product build
+now asks for 15 (`manifest::HATV2_DEV_PRIVACY_UPDATER`, #9865), above both. Connect SDK enables the kit on
 customer and developer lamps alike, including choices enabled before this
 update. Failed kit recovery retains its debt and attempts closure, but does not
 block fetching and applying a fixing build; closure errors are logged. Its
