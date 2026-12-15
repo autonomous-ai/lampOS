@@ -223,14 +223,17 @@ def bad_line(line, kind):
     """#10173's one definition (c7640436605): a line is one bad moment when an answer line is not answered within
     ANSWER_WITHIN_S of its end (held, not heard, late, or answered later), a hold line is answered, or the lamp spoke
     over it and did not yield. None when unknown: an answered answer line with no latency_s (no first sound measured,
-    or excluded, e.g. before_play_end), unless spoken over without yielding, which is bad whatever its latency."""
+    or excluded as missing_question_start), unless spoken over without yielding, which is bad whatever its latency.
+    An answer begun before its line ended (before_play_end) is within 5 s; a hold line answered late is bad."""
     if line.get("lamp_spoke_over_it") and not line.get("lamp_yielded"):
         return True
     answered = line.get("outcome") == "answered"
-    if kind == "hold":
-        return answered
+    if kind == "hold":   # answered at once or by a later request, as bad_moments counts a room answer (Sixth, P2)
+        return line.get("outcome") in ("answered", "late")
     if not answered:
         return True
+    if line.get("latency_exclusion") == "before_play_end":   # its answer began before the line ended: within 5 s
+        return False
     latency = line.get("latency_s")
     return None if latency is None else latency > ANSWER_WITHIN_S
 

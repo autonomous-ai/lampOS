@@ -72,6 +72,16 @@ class PairedTests(unittest.TestCase):
         spoke = dict(line("A", 0, "answered", latency_s=None), lamp_spoke_over_it=True, lamp_yielded=False)
         self.assertEqual(ab_report.paired([({"lines": [spoke]}, {"lines": [line("A", 0, "answered")]})])["bad"]["a_only"], 1)
 
+
+    def test_a_hold_line_answered_late_is_bad_and_an_answer_before_the_end_is_in_time(self):
+        # Sixth's P2s on #10706: a room line answered by a later request is a room answer (bad_moments counts it);
+        # an answer begun before its line ended is within 5 s, not unknown.
+        self.assertTrue(ab_report.bad_line({"outcome": "late"}, "hold"))
+        self.assertFalse(ab_report.bad_line({"outcome": "held"}, "hold"))
+        self.assertFalse(ab_report.bad_line({"outcome": "answered", "latency_s": None,
+                                             "latency_exclusion": "before_play_end"}, "answer"))
+        self.assertIsNone(ab_report.bad_line({"outcome": "answered", "latency_s": None,
+                                              "latency_exclusion": "missing_question_start"}, "answer"))
     def test_a_second_read_never_replaces_the_folders_report(self):
         with tempfile.TemporaryDirectory() as d, mock.patch.object(ab_report, "report", return_value={"ok": True, "n": 1}), \
                 mock.patch.object(ab_report, "text", return_value="report"):
