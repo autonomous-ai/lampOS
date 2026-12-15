@@ -27,7 +27,7 @@ about the provider: a call is one line on a local socket.
 
 ## The process
 
-    lamp-actions --dir ABSOLUTE_DIR [--mixer-card NAME --mixer-control NAME [--volume-ceiling 1..100]] [--bus-root ABSOLUTE_DIR]
+    lamp-actions --dir ABSOLUTE_DIR [--mixer-card NAME --mixer-control NAME [--volume-ceiling 1..100]] [--bus-root ABSOLUTE_DIR] [--caps-dir ABSOLUTE_PERSISTENT_DIR]
 
 In `--dir` it keeps `tools.json` (what it can do now), `call.sock` and
 `ready`. Calls are taken one at a time, and two changes to one control
@@ -75,7 +75,7 @@ rest of the sleep: on the Intel Mac, the median `list_reminders` took 64 to
 ## Optional reminders and timers
 
 With the exact environment value `LAMP_SCHEDULE_TOOLS=on`, Actions appends
-six Schedule tools to its ordinary catalog. Other values, including `ON`,
+seven Schedule tools to its ordinary catalog. Other values, including `ON`,
 leave its original catalog and dispatch unchanged. Voice separately gates
 the same declarations and routing; enabling Actions alone is insufficient.
 `LAMP_SCHEDULE_SOCKET` selects the absolute Schedule socket, defaulting to
@@ -102,6 +102,7 @@ honest failure when called. It does not disable unrelated volume/light calls.
 | `repeat_reminder` | `text`, `time`, `every` (`daily` or `weekly`); `weekday` required only for weekly; optional `zone` | Set a local daily/weekly recurrence |
 | `list_reminders` | Optional boolean `pending_only`, optional nonnegative `after_id` | Read one bounded page of the line's own and the room's reminders and timers; each item says when it was set (`set_day`, `set_clock`), `said_recently` lists the line's own already said (29e7), and any question about their own reminders or timers, at any point in a conversation, in any wording or language, even one that sounds a word short, is answered only after calling it in that turn, not recall or faq's `lamp_help` ([schedule.md](schedule.md)) |
 | `cancel_reminder` | Positive `id` from the current list | Cancel that timer or whole series, only the line's own or the room's (one set with nobody sure; [schedule.md](schedule.md)) |
+| `move_reminder` | Local `time`, exactly one of a positive `id` or `text`, optional `day` for a one-time reminder | Move one matching clock reminder. Keep its words and repeat pattern. [Schedule](schedule.md) describes partial failures. |
 | `snooze_reminder` | Positive `id`, whole `seconds` | Get the exact current pending delivery, then snooze it, only the line's own or the room's; a one-time one said within the last two minutes is set again and snoozed (C68, [schedule.md](schedule.md)), and one said longer ago is `said_too_long_ago` |
 
 Each schedule call on the socket may carry a fourth key, `caller`
@@ -138,7 +139,7 @@ one-off time unless the caller makes that choice. Weekdays are full lower-case
 English names. Daily requests cannot carry a weekday. Unknown arguments and
 malformed values are refused before any Schedule connection.
 
-The six new model schemas use the existing provider's small Schema vocabulary.
+The seven model schemas use the existing provider's small Schema vocabulary.
 They deliberately omit `additionalProperties` and `maxLength`; Actions still
 enforces exact fields and UTF-8 byte bounds at runtime. Provider schema
 acceptance must be qualified on the configured lamp model.
@@ -203,7 +204,7 @@ it with a fresh guard. Reissuing the same model intention as a new call can
 create a second reminder, so inspect the current list first. This does not
 promise exactly-once tool execution. The separate due-speech consumer owns
 durable delivery tracking and acknowledges only qualified completed playout;
-these six tools never send `ack` or speak a due reminder themselves. See
+these seven tools never send `ack` or speak a due reminder themselves. See
 [Schedule](schedule.md) for that boundary.
 
 ## The actions
