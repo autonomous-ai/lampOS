@@ -3487,8 +3487,7 @@ in the order of their servos' numbers, 1 to 5.
   message has none.
 - **`effort`** is the share of its full strength each servo reports
   (its load register over 1,000), from 0 to 1 and without a direction. It
-  is not a torque in newton metres, which is what ROS's field of that
-  name holds.
+  is a relative load. The servos do not report torque in newton metres.
 - **`commanded`** is the goal the body last wrote; for a shoulder or an
   elbow it never wrote, where it found them.
 - A message means nothing a second after it was sent, so a body that has

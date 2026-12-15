@@ -37,7 +37,7 @@ measurement of this lamp:
 |---|---|
 | [BML 1.0](https://projects.cs.ru.is/projects/behavior-markup-language/wiki/Wiki) | Preparation, stroke and relaxation on explicit time anchors; a missed gesture does not delay speech; report requested behavior separately from execution |
 | [Reachy Mini movement API](https://huggingface.co/docs/reachy_mini/API/reachymini) | Sample an authored move at a fixed cadence, compose small offsets and make cancellation explicit |
-| [ROS twist_mux source](https://raw.githubusercontent.com/ros-teleop/twist_mux/rolling/include/twist_mux/topic_handle.hpp) | Actuator-side priority and expiring command authority; an expression lease is not a privacy/safety lock |
+| `twist_mux` input priority and timeout logic | Actuator-side priority and expiring command authority; an expression lease is not a privacy/safety lock |
 | [Apple ELEGNT paper](https://arxiv.org/html/2501.12493v1) | Social expression and functional task motion serve different needs; keep stillness available during work |
 | [Murray et al., CoRL](https://proceedings.mlr.press/v164/murray22a.html) | Listener feedback depends on timing. Use observed pauses and sparse gestures; our rule is not their learned policy |
 

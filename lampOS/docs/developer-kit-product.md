@@ -68,7 +68,7 @@ size, where before it could read only the eyes' 320-across still. Bridge sends
 what any such program could read anyway.
 
 The PM ruled yes to that (Queue/PR comment c7719145864, ruling 2: the kit is
-fully open, as ROS is, and developer mode is its only switch), with three
+fully open and developer mode is its only switch), with three
 conditions Bridge holds at every look of the camera, in this order
 (`dev/bridge/src/feeds.rs`; the unit's comment names their tests):
 

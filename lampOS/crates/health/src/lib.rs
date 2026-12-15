@@ -1,9 +1,9 @@
 //! How the lamp is. See `docs/health.md`.
 //!
-//! ROS gives every robot a `/diagnostics` stream, to which each part says
-//! how it is, and one view of all of them put together. The lamp has the
-//! same: each part publishes a `Diagnostic` on `diagnostics` once a second,
-//! and this crate is the program that puts them together.
+//! Each part publishes a `Diagnostic` on the `diagnostics` stream once
+//! a second. This crate combines the latest reports into a single
+//! view of the lamp's health so readers can see both the overall
+//! state and the part responsible for it.
 //!
 //! - [`parts`]: every part's newest report, and how they become one
 //!   `Health`. Arithmetic, and nothing else.

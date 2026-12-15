@@ -1,11 +1,11 @@
-# Reuse decisions: V1, ROS 2 and existing Rust systems
+# Reuse decisions: V1, robotics interfaces and existing Rust systems
 
 ## Robot file (#10751)
 
 Use the skills reader's existing serde and TOML dependencies for one
 typed robot schema. Each device table supplies its own presence and
 settings. The product units supply Lamp's wiring defaults. No v1 runtime,
-device files or ROS device registry are required.
+device files or external device registry are required.
 
 ## Evaluation timer request observation (#10173, 2026-12-13)
 
@@ -945,49 +945,43 @@ datagrams for both providers; no new bus, callback authority, timer thread or
 network dependency belongs on this observation path.
 
 
-## Borrow from current ROS 2
+## Worker and communication contracts
 
-**Lifecycle:** ROS 2 distinguishes configuration, inactivity, activation and
+**Lifecycle:** Distinguish configuration, inactivity, activation and
 terminal states. Adopt that separation in worker supervision: opening a device
 does not prove useful input or output readiness. A worker restart must establish
 new identity and fresh evidence. The current finite Rust runtime fails visibly
 and reaps workers; a general automatic restart supervisor is not implemented.
-[Managed nodes](https://design.ros2.org/articles/node_lifecycle.html)
 
-**Actions:** ROS 2 separates an accepted goal, execution, cancellation in progress
+**Actions:** Separate an accepted goal, execution, cancellation in progress
 and terminal outcomes. Use those distinctions for speech and motion. A request
 to stop, device acceptance and observed physical completion are different
 events. Keep a bounded result with the original action identity; a delayed
 callback cannot complete a newer action. This is a contract to reuse, without
-requiring the entire ROS action transport in the first release.
-[Actions](https://design.ros2.org/articles/actions.html)
+requiring an external action transport in the first release.
 
-**Communication policy:** ROS 2 makes history depth, reliability, durability,
+**Communication policy:** Make history depth, reliability, durability,
 deadline, lifespan and liveliness explicit. Use per-channel policies and expose
 incompatibility or loss. Current Rust Unix IPC already bounds messages and
 separates control from audio. Every new channel needs its own overflow and
 freshness rules; one generic queue setting is insufficient.
-[QoS policies](https://github.com/ros2/ros2_documentation/blob/rolling/source/ROS-Framework/interfaces/topics/About-Quality-of-Service-Settings.rst)
 
-**Scheduling:** ROS 2 supports callback groups and assigning them to different
-executors. Its current event executor reduces polling work, but the documented
+**Scheduling:** Assign groups of callbacks to separate executors
+when they need isolation. An event executor reduces polling work, but its
 event queue can grow without bound under overload. Borrow explicit scheduling
 and ready-event handling, while keeping bounded queues and independent audio
 workers. Do not assume that using an executor, async Rust or more threads proves
 a deadline. Measure scheduling delays under concurrent load.
-[Executors](https://github.com/ros2/ros2_documentation/blob/rolling/source/ROS-Framework/client-libraries/About-Executors/About-Executors.rst)
 
 **Real-time discipline:** avoid unbounded blocking and cold allocation on timing
 paths, report overruns and distinguish mean throughput from worst-tail timing.
 The OS, drivers and device buffers remain part of the path. Rust's memory
 safety is useful but does not supply a real-time scheduling guarantee.
-[Real-time programming](https://github.com/ros2/ros2_documentation/blob/rolling/source/Capabilities/Motion-planning/Real-Time-Programming.rst)
 
-**Deployment:** a ROS node is a logical component, not necessarily an OS process.
+**Deployment:** multiple logical components can share an OS process.
 Lamp's separate physical workers are a deliberate isolation choice. The five
 servos still need one owner because they share a bus. Do not create competing
 drivers simply to give each joint a process.
-[Launch design](https://design.ros2.org/articles/roslaunch.html)
 
 ### Channel contracts for Lamp
 
@@ -1016,7 +1010,7 @@ hardware contracts and end-to-end experience; dependencies remain explicit.
 |---|---|---|
 | [iceoryx2](https://github.com/eclipse-iceoryx/iceoryx2) | Rust shared-memory IPC, bounded-resource communication mechanisms and large-payload transfer without serialization copies. | Evaluate before implementing a custom cross-process camera frame pool. No replacement of working control IPC is selected. ARM64 support and crash recovery need qualification; upstream desktop results are not Lamp results. |
 | [dora](https://github.com/dora-rs/dora) | Rust dataflow runtime, process lifecycle, declared graphs, record/replay and observability. | Evaluate reuse for launch/supervision/tooling before building a general robot framework. Verify cancellation, bounded overload, device exclusivity and our local timing targets. No runtime dependency has been added. |
-| [Zenoh / ROS 2 integration](https://github.com/ros2/rmw_zenoh/blob/rolling/docs/design.md) | Current ROS 2 can use Zenoh; its design separates discovery from direct same-host peer communication. | Consider when remote components or ROS interoperation are actually required. Network discovery does not belong in the immediate local interruption path. No network middleware is required for the desk-chat slice. |
+| Zenoh middleware | Discovery runs separately from direct communication between peers on the same host. | Consider when remote components or middleware interoperation are actually required. Network discovery does not belong in the immediate local interruption path. No network middleware is required for the desk-chat slice. |
 
 These are inspected candidates, not benchmark winners. Any dependency decision
 must include license, maintenance, platform, failure behavior and memory review.
@@ -1141,7 +1135,7 @@ second before its offsets start changing; it is not a listening-pause nod.
 | What exists; primary source inspected on 2026-10-14 | What Expression takes |
 |---|---|
 | [BML 1.0](https://projects.cs.ru.is/projects/behavior-markup-language/wiki/Wiki) describes gesture sync points, composition, progress and warning feedback, and dropping a behavior whose timing constraints cannot be met. | Preparation, stroke and relaxation in authored data; a late gesture shrinks or is omitted; requested timing is separate from observed completion. No XML realizer dependency or BML compliance claim. |
-| Maintained [ROS `twist_mux`](https://raw.githubusercontent.com/ros-teleop/twist_mux/rolling/include/twist_mux/topic_handle.hpp) selects by priority and expiry. Expired motion is masked; an expired safety lock remains locked. | Short leases and explicit precedence at the output owner. Expression expiry restores fallback; it must never clear a privacy or safety denial. |
+| `twist_mux` selects inputs by priority and expiry. Expired motion is masked; an expired safety lock remains locked. | Short leases and explicit precedence at the output owner. Expression expiry restores fallback; it must never clear a privacy or safety denial. |
 | The current [Reachy Mini API](https://huggingface.co/docs/reachy_mini/API/reachymini) evaluates recorded moves at a chosen frequency, cancels at the next playback iteration, and composes audio-derived motion with the target pose. | Pure sampling on an injected clock, bounded cancellation and additive offsets. Reuse the pattern, without a Python service or SDK dependency. |
 | [ELEGNT](https://arxiv.org/html/2501.12493v1) reports 21 valid video-study participants: expressive motion helped especially in social tasks, while motion and motor noise could interfere with lighting tasks. [Murray et al.](https://proceedings.mlr.press/v164/murray22a.html) found learned nod timing preferable to random and rule-based baselines in their robot study. | Stillness while working and sparse, event-linked listening cues. These published results motivate tests; they do not validate this lamp's pause heuristic or comfort over weeks. |
 
@@ -1506,7 +1500,7 @@ is unchanged, and actual rest motion is still outside this task's authority.
 |---|---|
 | [Reachy Mini SDK](https://huggingface.co/docs/reachy_mini/API/reachymini) and [conversation motion worker](https://raw.githubusercontent.com/pollen-robotics/reachy_mini_conversation_app/main/src/reachy_mini_conversation_app/moves.py) | Explicit sampling/cancellation and one motion owner. Its breathing after a short idle interval is not copied; this lamp's rest is finite and sparse. No Python dependency is added. |
 | [Pipecat frame processor](https://raw.githubusercontent.com/pipecat-ai/pipecat/main/src/pipecat/processors/frame_processor.py) | Separate pause/resume from interruption and remove interruptible queued work. Independent lamp bus topics additionally require the generation and creation-time fences above. |
-| [BML 1.0](https://projects.cs.ru.is/projects/behavior-markup-language/wiki/Wiki) and [ROS twist_mux](https://raw.githubusercontent.com/ros-teleop/twist_mux/rolling/include/twist_mux/topic_handle.hpp) | BML's historical start/stroke/relaxation vocabulary and current actuator priority/expiry semantics. Neither missed motion nor lease expiry may clear a safety or privacy denial. No BML compliance claim. |
+| [BML 1.0](https://projects.cs.ru.is/projects/behavior-markup-language/wiki/Wiki) and `twist_mux` input priority and timeout logic | BML's historical start/stroke/relaxation vocabulary and current actuator priority/expiry semantics. Neither missed motion nor lease expiry may clear a safety or privacy denial. No BML compliance claim. |
 | [Murray et al.](https://proceedings.mlr.press/v164/murray22a.html) and [ELEGNT](https://arxiv.org/html/2501.12493v1) | Motivation to test turn-linked cues and retain stillness during functional work. Published studies do not validate this 240 ms pause rule, rest frequency, amplitude or comfort at a customer's desk. |
 
 The new [replay cases](expression.md#commands-and-replay) use authored arrival
@@ -1776,11 +1770,9 @@ in `hal/telemetry/client.py` and `system/telemetry/telemetry.go` distinguish
 delivery failures from operation failures. Keep that distinction, with no
 queue of per-request health events and no V1 runtime dependency.
 
-Current ROS 2's [DiagnosticStatus definition](https://raw.githubusercontent.com/ros2/common_interfaces/rolling/diagnostic_msgs/msg/DiagnosticStatus.msg),
-[Updater](https://raw.githubusercontent.com/ros/diagnostics/ros2/diagnostic_updater/diagnostic_updater/_diagnostic_updater.py)
-and [windowed checks](https://raw.githubusercontent.com/ros/diagnostics/ros2/diagnostic_updater/diagnostic_updater/_update_functions.py)
-support reusing this component-level report and explicit recent window.
-No ROS client, new message type or external crate is needed. Use the existing
+Use one diagnostic status per component and update it over an explicit
+recent window. This reuses the existing message and needs no additional
+middleware client or external crate. Use the existing
 SQLite transaction machinery for optional TEMP aggregate counters, so
 reporting adds no competing database reader. Legacy counts stream off the
 socket thread and reject snapshots overlapping a request.

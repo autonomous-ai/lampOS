@@ -201,7 +201,7 @@ parallel edits or integrating another agent's changes.
   in the office tomorrow. Do not continue discovery, SSH, audio or movement
   experiments while that restriction applies. Local builds/replays continue.
 
-- The owner requested an evidence-based V1/ROS review and reuse of suitable
+- The owner requested an evidence-based review of V1 and robotics interfaces and reuse of suitable
   existing technology. See [reuse decisions](docs/reuse-decisions.md).
 - Lamp's previous address is unreachable. The authorized full local-subnet scan
   found no matching 4ace host key or public identity. Other Lamps were not

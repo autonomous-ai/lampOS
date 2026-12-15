@@ -510,11 +510,11 @@ the body must subscribe to.
 
 ## 8. A shared log, settings, and reports from the parts that give none
 
-Documents: `docs/bus.md` ("What is taken from ROS"), `docs/health.md`,
+Documents: `docs/bus.md`, `docs/health.md`,
 `docs/msgs.md`.
 
-**Why.** The owner asked for "all the helpful topics ROS has for default
-for users". Each part's own report and the lamp's health are done. Still
+**Why.** The owner asked for useful topics to be available by default.
+Each part's own report and the lamp's health are done. Still
 missing from that list: one log every part writes to and a person can
 follow; settings a part declares, with their kinds and limits, that can
 be read and changed while it runs and are kept; and reports from the two
@@ -523,8 +523,8 @@ parts that give none, the memory and the executive.
 **What to build:** in `crates/msgs` and `crates/bus`, a log message and a
 small way for any part to write one, and `lamp-bus` able to follow it by
 part and by level; a settings part of its own (`crates/settings`,
-`lamp-settings`), studied against what ROS 2 parameters do well and
-badly. (The reports for `lamp-memory` and `lamp-actions` are no longer
+`lamp-settings`), with a review of typed parameters, runtime updates and
+persistence. (The reports for `lamp-memory` and `lamp-actions` are no longer
 part of it: Actions has reported to Health since 2026-10-14, and memory's
 report is task 28.) Fourth builder, from 2026-10-14, 15:15, after 28 and
 29.
@@ -1162,7 +1162,7 @@ be installed for real. `lamp-health` already folds every part's
 acts on it.
 
 **What exists and what we take.** systemd is the process manager: do not
-write another. Study first, briefly, how ROS 2's managed nodes and its
+write another. Study first, briefly, how managed components and a
 diagnostics aggregator, Android's init and watchdog, and launchd do this,
 and say what is taken.
 

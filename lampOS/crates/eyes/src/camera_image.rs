@@ -1,4 +1,4 @@
-//! The camera stream for any program on the lamp, as a ROS image topic
+//! The camera stream for any program on the lamp, published on one topic
 //! (`camera/image`, #9416): always, whenever the eyes' bus is on
 //! (`LAMP_BUS=on`, as every product lamp has it). It had a switch of its own,
 //! `LAMP_EYES_CAMERA_IMAGE`, off by default; the owner had it taken out
@@ -345,7 +345,7 @@ pub fn jpeg_size(jpeg: &[u8]) -> Option<(u32, u32)> {
 }
 
 /// When a frame captured at `captured_us` by the monotonic clock was, in
-/// seconds since 1970 (ROS's stamp): the wall clock now less the frame's
+/// seconds since 1970: the wall clock now less the frame's
 /// age. A frame with no capture time (0), or one ahead of now, is now.
 pub fn stamp(captured_us: u64, now_us: u64, now_unix_us: u64) -> f64 {
     let age_us = if captured_us == 0 {

@@ -1,6 +1,6 @@
 //! Where the body is, as the door's `body.state` event (docs/control.md,
 //! "Where the body is"): each joint from `body/joint_states` (the body's
-//! ROS JointState, radians from the middle of each servo's turn) in degrees
+//! `JointState`, radians from the middle of each servo's turn) in degrees
 //! from its home, as `get` `body` counts them (`crate::body_info::from_home`,
 //! from `body/limits`), and its temperature from the body's once-a-second
 //! `diagnostics` report, under the protocol's joint names. Pure: each bus
