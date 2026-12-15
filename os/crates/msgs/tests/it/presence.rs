@@ -114,7 +114,7 @@ fn someone_now_is_said_beside_someone_and_never_without_it() {
         by: None,
     };
     assert!(wrong.check().unwrap_err().0.contains("someone_now"));
-    assert!(RoomPresence::NOW_WITHIN_S < RoomPresence::SOMEONE_WITHIN_S);
+    const { assert!(RoomPresence::NOW_WITHIN_S < RoomPresence::SOMEONE_WITHIN_S) };
 }
 
 #[test]
