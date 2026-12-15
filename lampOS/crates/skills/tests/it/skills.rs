@@ -194,6 +194,40 @@ fn welcome_back_with(dir: &Path, from: &str, to: &str) -> PathBuf {
     skill
 }
 
+/// C45 has no periodic cooldown. It rearms only after recovery. The
+/// recordings exercise the droop and capped white breath, release, quiet
+/// hours, brief restarts, a missing part and waiting out a conversation.
+#[test]
+fn c45_not_feeling_well_waits_for_rest_and_rearms_on_recovery() {
+    let dir = skills_root().join("not-feeling-well");
+    let skill = fs::read_to_string(dir.join("skill.toml"))
+        .unwrap()
+        .parse::<toml::Table>()
+        .unwrap();
+    let triggers = skill["trigger"].as_array().unwrap();
+    assert_eq!(triggers.len(), 2);
+    for trigger in triggers {
+        assert_eq!(trigger["topic"].as_str(), Some("lamp/health"));
+        assert_eq!(trigger["gap"].as_str(), Some("10s"));
+        assert_eq!(trigger["rearm"].as_str(), Some("ends"));
+        assert_eq!(trigger["wait"].as_str(), Some("1h"));
+        assert!(trigger.get("cooldown").is_none());
+    }
+    assert_eq!(triggers[0]["field"].as_str(), Some("level"));
+    assert_eq!(triggers[0]["equals"].as_str(), Some("error"));
+    assert_eq!(triggers[0]["for"].as_str(), Some("30s"));
+    assert_eq!(triggers[1]["field"].as_str(), Some("quiet_ms"));
+    assert_eq!(triggers[1]["above"].as_integer(), Some(299_999));
+    let voice = &skill["while"][0];
+    assert_eq!(voice["topic"].as_str(), Some("voice/state"));
+    assert_eq!(voice["equals"].as_str(), Some("resting"));
+    assert_eq!(skill["quiet"]["from"].as_str(), Some("22:00"));
+    assert_eq!(skill["quiet"]["to"].as_str(), Some("08:00"));
+    let (passed, missing) = run_tests(&dir).unwrap();
+    assert_eq!(missing, 0);
+    assert!(passed >= 11, "{passed} C45 recordings");
+}
+
 #[test]
 fn every_skill_folder_passes_its_own_recorded_tests() {
     let mut skills = 0;
