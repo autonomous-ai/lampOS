@@ -55,7 +55,11 @@ do_() { log "+ $*"; [[ -n ${DRY:-} ]] && { [[ $1 != "$RESTORE" || -z ${DRY_RESTO
 L() { ssh -o BatchMode=yes -o ConnectTimeout=8 "orangepi@$LAMP.local" "$@"; }
 stable_seq() { [[ -n ${DRY:-} ]] && { echo "${DRY_STABLE:-$B_SEQ}"; return; }
   curl -fsS -m 15 https://cdn.autonomous.ai/lampos/stable/lampos-manifest.json | jq -r .manifest | base64 -d | jq -r .sequence; }
-switching() { [[ -n ${DRY:-} ]] && return 1; L 'test -e /var/lib/lampos-update/journal.json -o -e /var/lib/lampos-update/self.json'; }
+switching() { [[ -n ${DRY:-} ]] && return 1; L 'sudo -n test -e /var/lib/lampos-update/journal.json -o -e /var/lib/lampos-update/self.json'; }   # root-only folder
+# The Lead 15 Dec: the default agent is outside the measure, but both arms must have the same agent state; it is read
+# before each block and logged (non-secret signs only: the agent drop-in's presence and /run/lampos-agent's names).
+agent_state() { [[ -n ${DRY:-} ]] && { echo "${DRY_AGENT:-dry}"; return; }
+  L 'printf "dropin=%s sockets=%s" "$(test -e /etc/systemd/system/lamp-control.service.d/agent.conf && echo there || echo none)" "$(ls /run/lampos-agent 2>/dev/null | tr "\n" , )"'; }
 installed() { [[ -n ${DRY:-} ]] && { echo "${DRY_SEQ:-$B_SEQ}"; return; }; L 'sudo -n jq -r .installed.sequence /var/lib/lampos-update/state.json'; }
 refused() { [[ -n ${DRY:-} ]] && { [[ " ${DRY_REFUSED:-} " == *" $1 "* ]]; return; }
   L "sudo -n jq -e --argjson s $1 '[.refused[]? | .sequence] | index(\$s) != null' /var/lib/lampos-update/state.json" >/dev/null; }
@@ -162,6 +166,7 @@ for ((p = ${ONLY_PAIR:-1}; p <= ${ONLY_PAIR:-$PAIRS}; p++)); do
     (( r == 0 )) || { RC=1; [[ $r == 2 ]] || { LEAVE=; stop_held "block $a$p could not be put on $seq"; }; break 2; }
     installed >"$OUT/last.txt"
     in_time "$BLOCK_CAP_MIN" "block $a$p" || { RC=1; break 2; }
+    ag=$(agent_state); log "block $a$p agent: $ag"; echo "$a$p $seq $ag" >>"$OUT/agent.txt"
     log "block $a$p on $seq: row-9784.sh (plain, the installed build as is)"
     if [[ -n ${DRY:-} ]]; then r="RESULT: ${DRY_BLOCK:-DONE}: dry out /nonexistent"; log "+ LAMP=$LAMP $HERE/row-9784.sh"
     else LEAVE=held; r=$(LAMP=$LAMP "$HERE/row-9784.sh" 2>&1 | tee -a "$OUT/rows.txt" | grep '^RESULT:' | tail -n 1); LEAVE=putback; fi
