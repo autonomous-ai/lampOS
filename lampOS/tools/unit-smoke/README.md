@@ -18,7 +18,9 @@ Persistent services must remain running with the same PID and invocation
 and zero restarts for 30 seconds together. Sockets must listen. One-shot
 tasks must execute successfully. Addons and peek exit when disabled, and
 play is a compatibility stub. They must exit cleanly too. The log lists
-every exclusion and reason. A new unclassified service fails the check.
+every exclusion and reason. Records needs a real voice invocation ID even
+while the voice is inactive (crates/records/src/guard.rs). Exercise it with
+a provisioned voice session on the hardware lane. A new unclassified service fails the check.
 This exercises startup only. Registration, inference, audio and physical
 device behavior still require their own checks.
 
