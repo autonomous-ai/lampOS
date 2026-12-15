@@ -25,26 +25,13 @@ name: lampOS clippy
 on:
   push:
     branches: ['lamp-voice']
-    paths: ['lampOS/**', '.github/workflows/lampos-clippy.yml', '.github/scripts/lampos-pr-crates.py', '.github/scripts/lampos-pr-crates-test.py', '.github/scripts/lampos-source-times.py', '.github/tools/lampos-promote/**']
+    paths: ['lampOS/**', '!lampOS/docs/**/*.md', '.github/workflows/lampos-clippy.yml', '.github/scripts/lampos-pr-crates.py', '.github/scripts/lampos-pr-crates-test.py', '.github/scripts/lampos-source-times.py', '.github/tools/lampos-promote/**']
   pull_request:
     branches: ['lamp-voice', 'first/voice-cascade-gemini']
     paths:
       - 'lampOS/**'
       - '!lampOS/docs/**/*.md'
       - '!lampOS/builders/**'
-      - 'lampOS/docs/attention.md'
-      - 'lampOS/docs/brain-build.md'
-      - 'lampOS/docs/control.md'
-      - 'lampOS/docs/endpoint-detection.md'
-      - 'lampOS/docs/endpoint-pilot.md'
-      - 'lampOS/docs/install.md'
-      - 'lampOS/docs/memory.md'
-      - 'lampOS/docs/msgs.md'
-      - 'lampOS/docs/setup.md'
-      - 'lampOS/docs/skill-format.md'
-      - 'lampOS/docs/skills.md'
-      - 'lampOS/docs/switches.md'
-      - 'lampOS/docs/updates.md'
       - '.github/workflows/lampos-clippy.yml'
       # The ARM64 workflow too: a pull request (or a train) of that file alone
       # otherwise starts ARM64 and no clippy, and the train bot waits for one
