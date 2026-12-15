@@ -347,8 +347,8 @@ CREATE TABLE IF NOT EXISTS history_unsent (
 -- person's exchange they asked it in. The night reads the news only while
 -- every hand-off is still active and not before a forget mark of its day
 -- (`nightly::NIGHT_READS`): a forgotten ask never comes back through its
--- news. The news is also a `sources` child of each hand-off, so a forget
--- of the hand-off takes the news and what was made from it. Read only by
+-- news. A forget of a hand-off (`forget_in`) takes the news line and what
+-- was made from it; nothing else. Read only by
 -- the nightly pass, never told: the words an episode's task line may take
 -- from the news (`nightly::Apply`), where the rest of the news (the
 -- agent's answer) is the lamp's words. Its rows go with the news entry.
