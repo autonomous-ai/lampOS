@@ -1,0 +1,121 @@
+# Light-ASD only for a line: the Mac, 15 December 2026
+
+These are the host figures behind "Only for a line" in `docs/eyes.md`
+(`asd::Cropper::lazy`). Numbers only: no picture, crop or sound is kept here.
+Not run on a lamp yet. The lamp check is lamp-vision-evals
+`data/eyes-cpu-20261215/asdlazy/` (base build against branch build).
+
+## What ran
+
+On the builders' Mac (M1 Max, loaded at about 100 to 200 by other builds),
+built in the worktree's own target:
+
+    cargo build --locked --release -p pai-eyes --example asd_lazy_check
+    target/release/examples/asd_lazy_check --lag-ms 272 capture FRAMES25_BIN FACES_JSONL
+    target/release/examples/asd_lazy_check --lag-ms 272 looks DIR...
+    (and again with --lag-ms 700)
+
+`examples/asd_lazy_check.rs` runs two croppers side by side on the same
+frames, each with the same made-up sound (each MFCC frame numbered, so every
+second's differs):
+
+- **As before:** `Cropper::new` decodes every frame and reads every due
+  second.
+- **Lazy:** `Cropper::lazy`, as the eyes' crop thread now does. It gets a
+  seeded schedule of lines: gaps of 2 to 8 s, lines of 1 to 6 s, each found
+  0 to `--lag-ms` after it began, as `Job::line` gives it.
+
+Every second the lazy read hands the NPU is compared, byte for byte (its 25
+crops and its 100 MFCC frames' bits), with the same face's same second read
+as before. Every second a line wants must be among them: one ending after the
+line began, and at most `LINE_TAIL_US` after the newest frame offered with
+it.
+
+**The read as before is lamp-voice's own, byte for byte.** `askdigest.rs.txt`
+is a scratch tool, not committed as code. It hashes every second
+`Cropper::new` asks, in order, with the same made-up sound. Built against
+lamp-voice's lamp-eyes (`0470d59c71`), it gave `lamp-voice-digests.txt`. The
+branch's "as before" read gives the same eight digests (the last line of
+each set in `lazy-check-lag272.txt`). So the rework of `Cropper::crop` (the
+crops cut first, then the due seconds read, `Cropper::read`) changes no byte
+of any second read.
+
+**The recordings** are in `lamp-vision-evals` on the builders' Mac, under
+`data/`, not in git:
+
+- 9 Dec's 25-a-second capture (640 x 480, its looks' held boxes);
+- the look frames of seven `--record on` sessions (1280 x 960, a look every
+  third frame, the boxes held between, the frames 40 ms apart).
+
+These are the sets of `verification/eyes-cpu-cut-20261214`.
+
+**The lag:** `span-lag.txt`. The eyes' own speech detector found its spans
+224 ms (p50) and at most 272 ms after they began, on three monitor runs'
+`mic2.wav` (158 spans, through lamp-eyes' `own_speech_wav` example, the gate
+and bursts of 4 as on the lamp). So `--lag-ms 272` is the measured worst case
+for every line. `--lag-ms 700` is a stress run.
+
+## Results, at the measured lag (`lazy-check-lag272.txt`)
+
+| | 8 sets |
+|---|---|
+| Lines | 246; 803 s of 1,958 s (41%) on a line |
+| Seconds read, as before / lazy | 1,740 / 912 |
+| Seconds a line wants | 912: **0 missing, 0 extra, 0 differ** |
+| Decodes, as before / lazy | 43,362 / 28,130 (**35.1% fewer**); 15,131 frames never decoded |
+| Seconds read late (due before their line was found) | 3 |
+| Seconds let go (frames past the hold) | 0 |
+
+The decodes saved are the time no line is heard, less each line's first
+second's frames, which are decoded when it begins. With 41% of the time on a
+line, 35% fewer decodes. With nobody talking, almost none are decoded. With
+talk all the time, none are saved.
+
+**A line's first read.** Two things can make it later than before (223 lines
+with a first second):
+
+- **frames later than before:** p50 0, p95 0, at most 2 frames (80 ms), in a
+  line found after its first second was due;
+- **the frames the step decodes:** when a line begins, its waiting frames
+  are decoded, at most 29 in one step. On lamp-6baf, at 1.87 ms a decode and
+  crop (15 Dec), that is about 54 ms. In most lines the first second falls
+  due after that step, so its own step decodes 1 frame, as before.
+
+Together, on lamp-6baf (40 ms a frame, 1.87 ms a decode, the step's one
+frame included): p50 2 ms, p95 2 to 45 ms by set, at most 132 ms (one line
+in 223). No reply waits for it. The voice reads who spoke a line from the
+looks it already has at the line's end (`crates/voice`, `speaking_faces.rs`,
+`speakers_with_boot`; `FOLLOW_DECIDED_WITHIN` waits for the known file, not
+for Light-ASD). So a late first read can only move SPAN's veto to a later
+look, at most one look (250 ms apart), in a few lines in a hundred.
+
+**Stress, lines found up to 700 ms late** (`lazy-check-lag700.txt`, 2.6
+times the measured worst):
+
+- 5 of 912 wanted seconds were let go, their frames past the 1.5 s hold,
+  counted and not read short;
+- 0 extra, 0 differ;
+- 48 seconds read late;
+- the first read up to 384 ms later.
+
+## The tests that fail without it
+
+In `asd::tests`:
+
+- `with_no_line_the_lazy_read_decodes_no_frame_and_reads_no_second`;
+- `a_line_reads_the_seconds_it_wants_byte_for_byte_as_if_every_frame_were_decoded`;
+- `a_second_due_before_its_line_was_found_is_read_late_the_same_bytes`;
+- `frames_wait_undecoded_no_longer_than_the_hold_and_go_at_a_clear`;
+- `the_crop_thread_decodes_nothing_while_no_line_is_heard` (the threads, with
+  `Job::line` `None`);
+- `the_minute_line_counts_the_frames_and_seconds_no_line_read`.
+
+## Files
+
+| File | What |
+|---|---|
+| `lazy-check-lag272.txt` | the check at the measured lag, one block a set |
+| `lazy-check-lag700.txt` | the stress run |
+| `lamp-voice-digests.txt` | lamp-voice's own read hashed (`askdigest.rs.txt`) |
+| `askdigest.rs.txt` | the scratch hashing tool (built against a lamp-eyes by path) |
+| `span-lag.txt` | when the eyes' spans are found |

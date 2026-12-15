@@ -2584,6 +2584,20 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             // asks pai-npu nothing).
                             if span_on || heard.hears(at_us) {
                                 let fresh = std::mem::take(&mut asd_fresh);
+                                // The line this frame is in, as the looks'
+                                // SPAN reads it (`own_speech::feed_heard`): the
+                                // read decodes frames and reads seconds only
+                                // for one (`asd::Cropper::lazy`). Without SPAN
+                                // the frame comes only while a line is heard,
+                                // and every second is read, as before.
+                                let line = if span_on {
+                                    match own_speech.as_ref() {
+                                        Some(own) => own.span_at(at_us),
+                                        None => heard.span(at_us),
+                                    }
+                                } else {
+                                    Some(0)
+                                };
                                 let offered = asd.offer(pai_eyes::asd::Job {
                                     at_us,
                                     jpeg: frame[..newest].to_vec(),
@@ -2591,6 +2605,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                     look: fresh,
                                     look_us: asd_look_us,
                                     generation: asd.generation(),
+                                    line,
                                 });
                                 // A dropped frame's look goes with the next one.
                                 if !offered {

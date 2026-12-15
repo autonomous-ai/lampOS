@@ -1,0 +1,182 @@
+//! Scratch (not committed): Light-ASD's crop thread as it reads every
+//! second (`Cropper::new`, `frame_jpeg`) on recorded frames, every second it
+//! would ask of the NPU hashed in order (id, end, 25 crops, 100 MFCC
+//! frames' bits), with made-up numbered sound. Built against lamp-voice's
+//! lamp-eyes and against the branch's, the two digests must be equal.
+use lamp_eyes::asd::{Counts, Cropper, FaceBox, MfccRecord, Sound, header_size, jpeg_size};
+use serde_json::Value;
+use sha2::{Digest, Sha256};
+use std::{
+    io::{BufRead, Read},
+    path::PathBuf,
+    sync::{Arc, Mutex},
+};
+
+struct Run {
+    cropper: Cropper,
+    counts: Arc<Mutex<Counts>>,
+    sound: Sound,
+    fed_us: u64,
+    last_look_us: u64,
+    hash: Sha256,
+    asks: u64,
+}
+
+impl Run {
+    fn new() -> Self {
+        let counts = Arc::new(Mutex::new(Counts::default()));
+        Self {
+            cropper: Cropper::new(counts.clone()),
+            counts,
+            sound: Sound::default(),
+            fed_us: 0,
+            last_look_us: 0,
+            hash: Sha256::new(),
+            asks: 0,
+        }
+    }
+
+    fn frame(&mut self, at_us: u64, jpeg: Vec<u8>, shares: Vec<(u32, FaceBox)>, look: bool) {
+        if shares.is_empty() || shares.len() > 2 {
+            return;
+        }
+        let Ok(size) = header_size(&jpeg) else { return };
+        if look {
+            self.last_look_us = at_us;
+        }
+        if self.fed_us == 0 {
+            self.fed_us = at_us.saturating_sub(2_000_000) / 100_000 * 100_000;
+        }
+        while self.fed_us <= at_us + 100_000 {
+            self.sound.push(&MfccRecord {
+                at_us: self.fed_us,
+                line: 1,
+                frames: (0..10u64)
+                    .map(|k| [((self.fed_us / 10_000 + k) % 9_973) as f32; 13])
+                    .collect(),
+            });
+            self.fed_us += 100_000;
+        }
+        let asks = self.cropper.frame_jpeg(
+            at_us,
+            jpeg,
+            size,
+            &shares,
+            look,
+            self.last_look_us,
+            &self.sound,
+        );
+        for ask in asks {
+            self.asks += 1;
+            self.hash.update(ask.id.to_le_bytes());
+            self.hash.update(ask.end_us.to_le_bytes());
+            self.hash.update(&ask.crops);
+            for v in &ask.mfcc {
+                self.hash.update(v.to_bits().to_le_bytes());
+            }
+        }
+    }
+
+    fn say(self, what: &str) {
+        let c = self.counts.lock().unwrap().clone();
+        let digest: String = self
+            .hash
+            .finalize()
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        println!(
+            "{what}: {} frames, {} decodes, {} crops, {} seconds asked, few frames {}, no sound {}; digest {digest}",
+            c.frames, c.decodes, c.crops, self.asks, c.few_frames, c.no_sound
+        );
+    }
+}
+
+fn shares_of(boxes: &[(u32, FaceBox)], size: (usize, usize)) -> Vec<(u32, FaceBox)> {
+    let (w, h) = (size.0 as f32, size.1 as f32);
+    boxes
+        .iter()
+        .map(|(id, b)| {
+            (*id, FaceBox { x1: b.x1 / w, y1: b.y1 / h, x2: b.x2 / w, y2: b.y2 / h })
+        })
+        .collect()
+}
+
+fn capture(frames: &str, faces: &str) {
+    let mut source = std::io::BufReader::new(std::fs::File::open(frames).unwrap());
+    let lines = std::io::BufReader::new(std::fs::File::open(faces).unwrap());
+    let mut run = Run::new();
+    for line in lines.lines() {
+        let line = line.unwrap();
+        let mut head = [0u8; 12];
+        source.read_exact(&mut head).unwrap();
+        let length = u32::from_le_bytes(head[8..12].try_into().unwrap()) as usize;
+        let mut jpeg = vec![0u8; length];
+        source.read_exact(&mut jpeg).unwrap();
+        let value: Value = serde_json::from_str(&line).unwrap();
+        let at_us = value["at_us"].as_u64().unwrap();
+        let look = value["look"].as_u64() == Some(1);
+        let boxes: Vec<(u32, FaceBox)> = value["faces"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|face| {
+                let f = face.as_array()?;
+                let n = |i: usize| f.get(i).and_then(Value::as_f64).map(|v| v as f32);
+                Some((n(0)? as u32, FaceBox { x1: n(1)?, y1: n(2)?, x2: n(3)?, y2: n(4)? }))
+            })
+            .collect();
+        let shares = match jpeg_size(&jpeg) {
+            Some(size) => shares_of(&boxes, size),
+            None => Vec::new(),
+        };
+        run.frame(at_us, jpeg, shares, look);
+    }
+    run.say(frames);
+}
+
+fn looks(dir: &str) {
+    let root = PathBuf::from(dir);
+    let lines = std::io::BufReader::new(std::fs::File::open(root.join("looks.jsonl")).unwrap());
+    let mut run = Run::new();
+    let mut held: Vec<(u32, FaceBox)> = Vec::new();
+    for (index, line) in lines.lines().enumerate() {
+        let Ok(value) = serde_json::from_str::<Value>(&line.unwrap()) else { continue };
+        let Some(name) = value["frame"].as_str() else { continue };
+        let Ok(jpeg) = std::fs::read(root.join("frames").join(name)) else { continue };
+        let look = index % 3 == 0;
+        if look {
+            let mut near: Vec<(u32, FaceBox)> = value["faces"]
+                .as_array()
+                .map(|faces| {
+                    faces
+                        .iter()
+                        .enumerate()
+                        .filter_map(|(id, face)| {
+                            let n = |k: &str| face[k].as_f64().map(|v| v as f32);
+                            let (x, y, w, h) = (n("x")?, n("y")?, n("width")?, n("height")?);
+                            (h >= lamp_eyes::who::NEAR_ENOUGH).then_some((
+                                id as u32 + 1,
+                                FaceBox { x1: x, y1: y, x2: x + w, y2: y + h },
+                            ))
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            near.sort_by(|a, b| (b.1.y2 - b.1.y1).total_cmp(&(a.1.y2 - a.1.y1)));
+            near.truncate(2);
+            held = near;
+        }
+        run.frame(1_000_000 + index as u64 * 40_000, jpeg, held.clone(), look);
+    }
+    run.say(dir);
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    match args.first().map(String::as_str) {
+        Some("capture") => capture(&args[1], &args[2]),
+        Some("looks") => args[1..].iter().for_each(|dir| looks(dir)),
+        _ => eprintln!("usage: askdigest capture FRAMES FACES | looks DIR.."),
+    }
+}
