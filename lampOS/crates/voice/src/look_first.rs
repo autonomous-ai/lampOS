@@ -31,14 +31,6 @@
 
 use crate::speak_up::{LookOpening, look_opening};
 
-/// The switch: `on`, and nothing else; off unless set.
-pub const ENVIRONMENT: &str = "LAMP_LOOK_BEFORE_WORDS";
-
-/// Whether `value` (the switch's) turns it on.
-pub fn on(value: Option<&str>) -> bool {
-    value == Some("on")
-}
-
 /// The most of an opening read for the lamp's words for a look, as the
 /// coordinator reads it (`record_look_intent`): past it, never a look.
 const OPENING_MOST: usize = 64;
@@ -234,20 +226,5 @@ mod tests {
             Some(" look. A dog.")
         );
         assert!(!first.said());
-    }
-
-    #[test]
-    fn only_on_turns_it_on() {
-        assert!(on(Some("on")));
-        for value in [
-            None,
-            Some(""),
-            Some("off"),
-            Some("ON"),
-            Some("1"),
-            Some("on "),
-        ] {
-            assert!(!on(value), "{value:?}");
-        }
     }
 }

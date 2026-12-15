@@ -29,8 +29,13 @@ async fn cut_again_while_writing(
     delay: Duration,
     cuts: u64,
 ) -> (Vec<Message>, Vec<String>, Vec<Value>) {
+    crate::person::set_private_room_for_test(Some(true));
     let heard = std::iter::once(Ok("Go ahead and send it.".to_owned()))
-        .chain((0..cuts).map(|_| Ok(String::new())))
+        .chain(
+            (1..cuts)
+                .map(|_| Ok(String::new()))
+                .chain(std::iter::once(Ok("Did it send?".to_owned()))),
+        )
         .collect();
     let script = Arc::new(Script {
         heard: Mutex::new(heard),
@@ -132,6 +137,7 @@ async fn cut_again_while_writing(
 /// saw the one send and nothing prepared again.
 #[tokio::test]
 async fn a_send_cut_in_flight_is_answered_with_its_result_and_never_prepared_again() {
+    crate::person::set_private_room_for_test(Some(true));
     let send = call(
         "c1",
         crate::services::WRITE,
@@ -140,7 +146,7 @@ async fn a_send_cut_in_flight_is_answered_with_its_result_and_never_prepared_aga
     let (held, said, writes) = cut_while_writing(send, Duration::from_millis(300)).await;
     let words = held
         .iter()
-        .position(|message| message == &Message::user("Go ahead and send it."))
+        .position(|message| message == &Message::user("Did it send?"))
         .expect("the words cut short are asked again");
     let carried = &held[words + 1..];
     assert!(
@@ -178,6 +184,7 @@ async fn a_send_cut_in_flight_is_answered_with_its_result_and_never_prepared_aga
 /// line is asked with the words alone, as before, and its write runs.
 #[tokio::test]
 async fn a_prepare_cut_in_flight_is_answered_as_before() {
+    crate::person::set_private_room_for_test(Some(true));
     let prepare = call(
         "c1",
         crate::services::WRITE,
@@ -186,7 +193,7 @@ async fn a_prepare_cut_in_flight_is_answered_as_before() {
     let (held, said, writes) = cut_while_writing(prepare, Duration::from_millis(300)).await;
     assert_eq!(
         held.last(),
-        Some(&Message::user("Go ahead and send it.")),
+        Some(&Message::user("Did it send?")),
         "the words alone, nothing carried: {held:?}"
     );
     assert!(
@@ -208,6 +215,7 @@ async fn a_prepare_cut_in_flight_is_answered_as_before() {
 /// write was sent, given its result, and runs no `service_write`.
 #[tokio::test]
 async fn a_send_cut_twice_before_its_answer_is_still_answered_as_sent() {
+    crate::person::set_private_room_for_test(Some(true));
     let send = call(
         "c1",
         crate::services::WRITE,
@@ -244,8 +252,15 @@ async fn a_send_cut_twice_before_its_answer_is_still_answered_as_sent() {
 /// "sent", and runs no `service_write`.
 #[tokio::test]
 async fn a_send_fenced_after_the_cut_is_told_by_the_services_own_answer() {
+    crate::person::set_private_room_for_test(Some(true));
     let script = Arc::new(Script {
-        heard: Mutex::new([Ok("Go ahead and send it.".to_owned()), Ok(String::new())].into()),
+        heard: Mutex::new(
+            [
+                Ok("Go ahead and send it.".to_owned()),
+                Ok("Did it send?".to_owned()),
+            ]
+            .into(),
+        ),
         chats: Mutex::new(
             [
                 vec![
@@ -369,6 +384,7 @@ async fn a_send_fenced_after_the_cut_is_told_by_the_services_own_answer() {
 /// went, told it was sent, and runs no `service_write`.
 #[tokio::test]
 async fn a_refused_second_send_in_one_batch_never_hides_the_first() {
+    crate::person::set_private_room_for_test(Some(true));
     let send = |id: &str| {
         call(
             id,
@@ -377,7 +393,13 @@ async fn a_refused_second_send_in_one_batch_never_hides_the_first() {
         )
     };
     let script = Arc::new(Script {
-        heard: Mutex::new([Ok("Go ahead and send it.".to_owned()), Ok(String::new())].into()),
+        heard: Mutex::new(
+            [
+                Ok("Go ahead and send it.".to_owned()),
+                Ok("Did it send?".to_owned()),
+            ]
+            .into(),
+        ),
         chats: Mutex::new(
             [
                 vec![
@@ -493,6 +515,7 @@ async fn a_refused_second_send_in_one_batch_never_hides_the_first() {
 /// prepared again.
 #[tokio::test]
 async fn an_older_slow_send_finishing_late_never_hides_a_newer_one() {
+    crate::person::set_private_room_for_test(Some(true));
     let send = |id: &str, send_id: &str| {
         call(
             id,
@@ -506,7 +529,7 @@ async fn an_older_slow_send_finishing_late_never_hides_a_newer_one() {
                 Ok("Go ahead and send it.".to_owned()),
                 Ok("Save a note called Notes, buy milk.".to_owned()),
                 Ok("Go ahead and send it.".to_owned()),
-                Ok(String::new()),
+                Ok("Did it send?".to_owned()),
             ]
             .into(),
         ),
@@ -676,6 +699,7 @@ async fn an_older_slow_send_finishing_late_never_hides_a_newer_one() {
 /// [`SENT_WRITE_NOTE`], and no `service_write` runs.
 #[tokio::test]
 async fn a_ninth_send_try_never_takes_the_first_ones_receipt() {
+    crate::person::set_private_room_for_test(Some(true));
     let mut batch = vec![call(
         "c1",
         crate::services::WRITE,
@@ -689,7 +713,13 @@ async fn a_ninth_send_try_never_takes_the_first_ones_receipt() {
         )
     }));
     let script = Arc::new(Script {
-        heard: Mutex::new([Ok("Go ahead and send it.".to_owned()), Ok(String::new())].into()),
+        heard: Mutex::new(
+            [
+                Ok("Go ahead and send it.".to_owned()),
+                Ok("Did it send?".to_owned()),
+            ]
+            .into(),
+        ),
         chats: Mutex::new(
             [
                 vec![Ok(ChatEvent::ToolCalls(batch)), Ok(ChatEvent::Done)],
@@ -796,8 +826,15 @@ async fn a_ninth_send_try_never_takes_the_first_ones_receipt() {
 /// given.
 #[tokio::test]
 async fn a_send_reusing_a_carried_calls_id_still_brings_its_receipt() {
+    crate::person::set_private_room_for_test(Some(true));
     let script = Arc::new(Script {
-        heard: Mutex::new([Ok("Go ahead and send it.".to_owned()), Ok(String::new())].into()),
+        heard: Mutex::new(
+            [
+                Ok("Go ahead and send it.".to_owned()),
+                Ok("Did it send?".to_owned()),
+            ]
+            .into(),
+        ),
         chats: Mutex::new(
             [
                 vec![
@@ -901,14 +938,15 @@ async fn a_send_reusing_a_carried_calls_id_still_brings_its_receipt() {
 /// admitted forget is interrupted, but its no-repeat accounting must survive.
 #[tokio::test]
 async fn a_send_then_cut_forget_then_cut_never_restores_payload_or_repeats_send() {
+    crate::person::set_private_room_for_test(Some(true));
     const ARG: &str = "private-send-argument-canary";
     const RESULT: &str = "private-send-result-canary";
     let script = Arc::new(Script {
         heard: Mutex::new(
             [
                 Ok("Go ahead and send it, then forget my face.".to_owned()),
-                Ok(String::new()),
-                Ok(String::new()),
+                Ok("Did it send?".to_owned()),
+                Ok("Did it send?".to_owned()),
             ]
             .into(),
         ),
@@ -1050,14 +1088,15 @@ async fn a_send_then_cut_forget_then_cut_never_restores_payload_or_repeats_send(
 /// An unasked face forget must preserve both the receipt payload and repeat protection.
 #[tokio::test]
 async fn an_unadmitted_face_forget_keeps_send_payload_and_repeat_protection() {
+    crate::person::set_private_room_for_test(Some(true));
     const ARG: &str = "private-send-argument-canary";
     const RESULT: &str = "private-send-result-canary";
     let script = Arc::new(Script {
         heard: Mutex::new(
             [
                 Ok("Go ahead and send it.".to_owned()),
-                Ok(String::new()),
-                Ok(String::new()),
+                Ok("Did it send?".to_owned()),
+                Ok("Did it send?".to_owned()),
             ]
             .into(),
         ),
@@ -1212,6 +1251,7 @@ async fn an_unadmitted_face_forget_keeps_send_payload_and_repeat_protection() {
 /// A result arriving after actual forget admission cannot refill scrubbed send payloads.
 #[tokio::test]
 async fn a_late_send_result_after_forget_updates_status_without_restoring_payload() {
+    crate::person::set_private_room_for_test(Some(true));
     const CALL_ID: &str = "private-send-call-id-canary";
     const ARG: &str = "private-send-argument-canary";
     const RESULT: &str = "private-send-result-canary";
@@ -1219,8 +1259,8 @@ async fn a_late_send_result_after_forget_updates_status_without_restoring_payloa
         heard: Mutex::new(
             [
                 Ok("Go ahead and send it, then forget my face.".to_owned()),
-                Ok(String::new()),
-                Ok(String::new()),
+                Ok("Did it send?".to_owned()),
+                Ok("Did it send?".to_owned()),
             ]
             .into(),
         ),
@@ -1403,6 +1443,7 @@ async fn a_late_send_result_after_forget_updates_status_without_restoring_payloa
 /// Tokio's current-thread runtime keeps the cfg(test) receipt store thread-local.
 #[tokio::test]
 async fn a_services_fallback_after_admitted_forget_keeps_status_without_private_payload() {
+    crate::person::set_private_room_for_test(Some(true));
     const CALL_ID: &str = "private-send-call-id-canary";
     const ARG: &str = "private-send-argument-canary";
     const RESULT: &str = "private-send-result-canary";
@@ -1410,8 +1451,8 @@ async fn a_services_fallback_after_admitted_forget_keeps_status_without_private_
         heard: Mutex::new(
             [
                 Ok("Go ahead and send it, then forget my face.".to_owned()),
-                Ok(String::new()),
-                Ok(String::new()),
+                Ok("Did it send?".to_owned()),
+                Ok("Did it send?".to_owned()),
             ]
             .into(),
         ),
@@ -1929,6 +1970,7 @@ async fn forget_ledger_host_admission_latency_diagnostic() {
             let receipt = json!({"sent":true,"service":"google_drive","detail":result.clone()});
             let (answered, told) = tokio::sync::watch::channel(Some(receipt));
             ledger.push(SentWrite {
+                audience: None,
                 request: 1 + (index / net::MOST_CALLS) as u64,
                 attempt: 1 + index as u64,
                 content: Arc::new(Mutex::new(SendContent {
