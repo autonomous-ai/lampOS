@@ -1992,7 +1992,7 @@ Fields of `HumanSeems` (`crates/msgs/src/seems.rs`):
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
 | `kind` | one of `positive`, `negative`, `unsure` | — | — |
-| `confidence` | number | 0 to 1 | The model's share for the kind, 0 to 1; for `unsure`, the larger of the positive and negative shares. |
+| `confidence` | number | 0 to 1 | How sure the read is, 0 to 1: FER+'s and Blendshape V2's, the model's share for the kind (for `unsure`, the larger of the positive and negative shares); the expression read's, its named group's sha… |
 | `from` | one of `fer_plus`, `blendshapes`, `expression` (may be absent) | — | — |
 | `mood` | one of `happy`, `sad`, `stressed`, `tired`, `none` (may be absent) | — | The mood this read names (#1671), said by the product's readers; absent from FER+'s and from an older eyes'. |
 
@@ -2000,10 +2000,10 @@ Example values (made up from the type, not from a lamp):
 
 ```json
 {
-  "kind": "positive",
-  "confidence": 0.5,
-  "from": "fer_plus",
-  "mood": "happy"
+  "kind": "negative",
+  "confidence": 0.7,
+  "from": "expression",
+  "mood": "sad"
 }
 ```
 

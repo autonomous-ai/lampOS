@@ -1187,6 +1187,8 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         reader: Reader,
         read_at: Option<Instant>,
         reads: u32,
+        /// Of them, those the expression model said (#1671).
+        by_model: u32,
         spent: Duration,
         /// The longest read: the most one look was held back by it.
         longest: Duration,
@@ -1205,8 +1207,10 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     if let Some(model) = &arguments.seems_blendshapes {
         let reader = pai_eyes::blendshapes::Reader::load(model)?;
         let mut mesh = load_mesh()?.ok_or("--seems-blendshapes needs --mouth-model")?;
-        let mut expression_breaker =
-            expression_npu.then(|| pai_eyes::npu::Breaker::new("expression"));
+        let mut expression_breaker = expression_npu.then(|| {
+            pai_eyes::npu::Breaker::new("expression")
+                .standing_in("Blendshape V2's read", pai_eyes::npu::EXPRESSION_COOL_OFF)
+        });
         if expression_npu {
             eprintln!(
                 "pai-eyes: {} ,expression: the seems read asks pai-npu's expression model at {} for the near face's mood",
@@ -1257,9 +1261,16 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                     }
                     _ => None,
                 };
+                // Without `,expression`, Blendshape V2's read exactly as
+                // before; with it, the yawn and the model's mood, or else
+                // Blendshape V2's kind with its smile.
                 let read = movements.and_then(|movements| {
-                    pai_eyes::expression::read(scores.as_deref(), &movements)
-                        .ok_or_else(|| "the model gave no 52 scores".to_owned())
+                    if expression_npu {
+                        pai_eyes::expression::read(scores.as_deref(), &movements)
+                    } else {
+                        pai_eyes::blendshapes::judge(&movements)
+                    }
+                    .ok_or_else(|| "the model gave no 52 scores".to_owned())
                 });
                 (read, began.elapsed(), at_us)
             },
@@ -1272,6 +1283,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             reader,
             read_at: None,
             reads: 0,
+            by_model: 0,
             spent: Duration::ZERO,
             longest: Duration::ZERO,
             told_at: Instant::now(),
@@ -3561,6 +3573,9 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                 match read {
                                     Ok(read) => {
                                         seems.reads += 1;
+                                        if read.from == pai_msgs::SeemsReader::Expression {
+                                            seems.by_model += 1;
+                                        }
                                         seems.spent += took;
                                         seems.longest = seems.longest.max(took);
                                         // As of when the face was seen, so a
@@ -3581,11 +3596,12 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                         "pai-eyes: {} face reads by {} in the last minute, {} ms each, the longest {} ms ({})",
                                         seems.reads,
                                         match seems.reader {
-                                            Reader::FerPlus(_) => "FER+",
-                                            Reader::Blendshapes { .. } if expression_npu => {
-                                                "Blendshape V2 and the expression model"
-                                            }
-                                            Reader::Blendshapes { .. } => "Blendshape V2",
+                                            Reader::FerPlus(_) => "FER+".to_owned(),
+                                            Reader::Blendshapes { .. } if expression_npu => format!(
+                                                "Blendshape V2 and the expression model ({} the model's)",
+                                                seems.by_model
+                                            ),
+                                            Reader::Blendshapes { .. } => "Blendshape V2".to_owned(),
                                         },
                                         seems.spent.as_millis() / u128::from(seems.reads),
                                         seems.longest.as_millis(),
@@ -3597,6 +3613,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                 }
                                 seems.told_at = Instant::now();
                                 seems.reads = 0;
+                                seems.by_model = 0;
                                 seems.spent = Duration::ZERO;
                                 seems.longest = Duration::ZERO;
                             }

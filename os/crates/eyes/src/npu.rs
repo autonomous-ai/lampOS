@@ -367,6 +367,14 @@ pub struct Breaker {
     open_until: Option<Instant>,
     /// The one ask after a cool-off is under way.
     probing: bool,
+    /// What stands in while it is open: the CPU's model, or for the
+    /// expression read (no CPU model) Blendshape V2's read alone.
+    alone: &'static str,
+    /// Whether a failed try after a cool-off is said only when its word
+    /// changes (the expression read, which waits for the Store's model).
+    quiet: bool,
+    /// The word of the last failure said.
+    said: Option<String>,
     pub opened: u64,
     pub closed: u64,
 }
@@ -380,9 +388,23 @@ impl Breaker {
             open_since: None,
             open_until: None,
             probing: false,
+            alone: "the CPU's",
+            quiet: false,
+            said: None,
             opened: 0,
             closed: 0,
         }
+    }
+
+    /// For an op with no CPU model (the expression read, #1671): `alone`
+    /// stands in while it is open, for `cool_off` each time, and a failed
+    /// try after it is said only when its word changes, so a lamp whose
+    /// Store has no model yet says so once, not every cool-off.
+    pub fn standing_in(mut self, alone: &'static str, cool_off: Duration) -> Self {
+        self.alone = alone;
+        self.cool_off = cool_off;
+        self.quiet = true;
+        self
     }
 
     /// Whether it is open now: the op the CPU's alone.
@@ -418,8 +440,13 @@ impl Breaker {
                         self.open_since = Some(now);
                         self.opened += 1;
                     }
+                    let word = failure.word().to_owned();
+                    if self.quiet && again && self.said.as_deref() == Some(word.as_str()) {
+                        return None;
+                    }
+                    self.said = Some(word);
                     return Some(format!(
-                        "{ENVIRONMENT} {}: {} ({}): the CPU's alone for {} s (breaker open)",
+                        "{ENVIRONMENT} {}: {} ({}): {} alone for {} s (breaker open)",
                         self.op,
                         if again {
                             "the NPU failed again".to_owned()
@@ -427,6 +454,7 @@ impl Breaker {
                             format!("{} failures in a row", self.in_a_row)
                         },
                         failure.word(),
+                        self.alone,
                         self.cool_off.as_secs_f32()
                     ));
                 }
@@ -437,6 +465,7 @@ impl Breaker {
                 self.in_a_row = 0;
                 self.probing = false;
                 self.open_until = None;
+                self.said = None;
                 self.open_since.take().map(|since| {
                     self.closed += 1;
                     format!(
@@ -1341,8 +1370,13 @@ pub fn expression_scores_of(tensors: &[Value], bytes: &[u8]) -> Result<Vec<f32>,
 }
 
 /// How long the seems thread waits for pai-npu's expression answer: off
-/// the look, so longer than a look's [`WAIT`].
+/// the look, so longer than a look's [`WAIT`], and time to wait behind one
+/// Light-ASD encoder run (about 0.3 s).
 pub const EXPRESSION_WAIT: Duration = Duration::from_millis(400);
+/// How long the expression read's breaker stays open: pai-npu answers
+/// `unavailable` until the Store has the model, which comes once, so a
+/// try each 5 minutes is enough.
+pub const EXPRESSION_COOL_OFF: Duration = Duration::from_secs(300);
 
 /// Asks the socket at `socket` for one face's eight expression scores
 /// (`face`: [`crate::expression::face_bytes`]), within `wait`.

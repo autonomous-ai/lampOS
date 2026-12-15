@@ -245,7 +245,7 @@ mod tests {
             );
         }
         // Stressed is the four unhappy ones together: anger and fear at
-        // 0.35 each make 0.7 of stressed.
+        // 0.35 each, with contempt's and disgust's 0.05, make 0.8 of it.
         let mut split = vec![(0.3f32 / 6.0).ln(); 8];
         split[0] = 0.35f32.ln();
         split[3] = 0.35f32.ln();
@@ -327,13 +327,13 @@ mod tests {
         let bytes = face_bytes(&even).unwrap();
         assert_eq!(bytes.len(), BYTES);
         assert!(bytes.chunks_exact(3).all(|pixel| pixel == [10, 20, 30]));
-        // A left half dark and a right half light stays so, and values past
-        // 255 (the crop's float error) are clamped.
-        let mut halves = vec![0.0f32; 3 * plane];
+        // A left half dark and a right half light stays so, and values out
+        // of 0 to 255 are clamped.
+        let mut halves = vec![-20.0f32; 3 * plane];
         for colour in 0..3 {
             for row in 0..ALIGNED {
                 for column in ALIGNED / 2..ALIGNED {
-                    halves[colour * plane + row * ALIGNED + column] = 255.00002;
+                    halves[colour * plane + row * ALIGNED + column] = 300.0;
                 }
             }
         }

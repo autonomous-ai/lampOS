@@ -1423,6 +1423,9 @@ EXAMPLES_OF_TYPES: dict[str, object] = {
         "claim": {"source": "example", "priority": "idle", "clock_id": "example", "until_us": 1},
         "light": {"on": True, "colour": "blue", "level": 2},
     },
+    # A read that names a mood is the expression read's (#1671): FER+ never
+    # says one.
+    "HumanSeems": {"kind": "negative", "confidence": 0.7, "from": "expression", "mood": "sad"},
 }
 
 # What a source says that the code no longer does: per topic, the words in
