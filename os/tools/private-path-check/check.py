@@ -271,15 +271,34 @@ def code_window(text, string):
 
 
 def owner_type(text, quoted):
-    """The type of the nearest `impl X {` / `impl T for X {` above the line holding quoted, or None."""
-    lines = code_only(text).splitlines()
-    for n, line in enumerate(lines):
-        if quoted in line:
-            for above in reversed(lines[:n]):
-                found = re.match(r"\s*impl\b.*?(\w+)\s*(?:<[^>]*>)?\s*\{", above)
-                if found:
-                    return found.group(1)
-    return None
+    """The type of the innermost `impl X {` / `impl<T> Tr for X<T> where .. {` block holding quoted, or None."""
+    code = code_only(text)
+    at = code.find(quoted)
+    best = None
+    for found in re.finditer(r"\bimpl\b", code):
+        start = code.find("{", found.end())
+        if start < 0 or start > at:
+            continue
+        depth, end = 0, start
+        for end in range(start, len(code)):
+            depth += (code[end] == "{") - (code[end] == "}")
+            if depth == 0:
+                break
+        if end >= at and (best is None or start > best[0]):
+            best = (start, code[found.end():start])
+    if best is None:
+        return None
+    head = re.sub(r"\bwhere\b.*", "", best[1], flags=re.S).strip()
+    if head.startswith("<"):                       # the impl's own generics, balanced
+        depth = 0
+        for n, c in enumerate(head):
+            depth += (c == "<") - (c == ">")
+            if depth == 0:
+                head = head[n + 1:]
+                break
+    head = head.split(" for ")[-1] if " for " in f" {head} " else head
+    found = re.search(r"[A-Za-z_][\w:]*", head)
+    return found.group(0).split("::")[-1] if found else None
 
 
 def brain_number(rows):

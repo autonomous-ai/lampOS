@@ -190,6 +190,13 @@ class Brain(unittest.TestCase):
         # the type on the line after the call still counts
         self.assertEqual(self.bus(self.GOOD, "bus.publisher_declared(\n    Status::TOPIC,\n"), [])
 
+    def test_the_owner_is_the_open_impl_holding_the_topic(self):
+        for source, owner in (('impl A {}\nimpl B for Bar<Vec<u8>> {\nconst T: &str = "x";\n}', "Bar"),
+                              ('impl A {}\nimpl C\n{\nconst T: &str = "x";\n}', "C"),
+                              ('impl<T: Foo> X<T> where T: Y {\nconst T: &str = "x";\n}', "X"),
+                              ('impl A {}\nfn f() { let x = "x"; }', None)):
+            self.assertEqual(C.owner_type(source, '"x"'), owner, source)
+
     def test_a_duplicate_row_fails(self):
         why = self.why("e\tp\tin\tHTTP\tnot\ta.rs:KEY\ne\tp\tin\tHTTP2\tnot\ta.rs:KEY\n")
         self.assertTrue(any("second row" in line for line in why))
