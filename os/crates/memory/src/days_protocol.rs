@@ -38,6 +38,17 @@ enum Extra {
         keeper: Option<String>,
         #[serde(default)]
         keeper_ids: Vec<u64>,
+        /// #10672: `agent_task` ([`pai_msgs::known::AGENT_TASK`]) on the
+        /// lamp's news of work handed to the person's agent, so the night
+        /// reads it in a known person's own scope; any other value is
+        /// `bad_request`. Absent, as before.
+        #[serde(default)]
+        category: Option<String>,
+        /// With `category`, what the person asked the agent for: the words
+        /// an episode's task line may take from the news. Without it,
+        /// `bad_request`.
+        #[serde(default)]
+        asked: Option<String>,
     },
     /// #2849 (the first builder's yes, 23 Oct 09:37): the room's lines
     /// `speaker` said, and what was made only from them, removed
@@ -1094,7 +1105,20 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             speaker,
             keeper,
             keeper_ids,
+            category,
+            asked,
         } => {
+            if category
+                .as_deref()
+                .is_some_and(|category| category != pai_msgs::known::AGENT_TASK)
+                || (category.is_none() && asked.is_some())
+            {
+                return Err(Error::new(
+                    "bad_request",
+                    "an exchange's category is agent_task or none, and asked goes with it",
+                ));
+            }
+            let agent_task = category.map(|_| asked.unwrap_or_default());
             if keeper.is_none() && !keeper_ids.is_empty() {
                 return Err(Error::new(
                     "bad_request",
@@ -1102,7 +1126,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                 ));
             }
             let keeper = keeper.as_deref().map(|keeper| (keeper, &keeper_ids[..]));
-            json!({"ok":true,"id":store.append_keeper(&one(person)?,at_unix_ms,(&heard,&said),&source_ids,&rule_ids,speaker.as_deref(),keeper)?})
+            json!({"ok":true,"id":store.append_keeper(&one(person)?,at_unix_ms,(&heard,&said),&source_ids,&rule_ids,speaker.as_deref(),keeper,agent_task.as_deref())?})
         }
         Extra::ForgetSaid { person, speaker } => {
             if one(person)?.as_str() != Person::EVERYONE {

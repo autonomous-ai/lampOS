@@ -76,36 +76,48 @@ const AGAIN_AFTER: Duration = Duration::from_millis(100);
 
 /// The work this voice started, each by its store and id, with the memory
 /// id of the person whose yes started it (`agent_tasks::Asker::person`:
-/// the lamp's owner, heard), or none (#8995). A stop sees only the
+/// the lamp's owner, heard), or none (#8995), and what they asked for, as
+/// "<agent>: <task>" (#10672, [`asked_by`]). A stop sees only the
 /// speaker's own ([`handed_by`]).
 // ponytail: memory only, the last HANDED_BY_MOST; work started before a
 // restart, or from elsewhere, is nobody's to stop by voice. Keep it on
 // disk if that matters.
-static HANDED_BY: Mutex<VecDeque<(String, u64, Option<String>)>> = Mutex::new(VecDeque::new());
+type HandedBy = (String, u64, Option<String>, String);
+static HANDED_BY: Mutex<VecDeque<HandedBy>> = Mutex::new(VecDeque::new());
 const HANDED_BY_MOST: usize = 64;
 
 /// Work `id` of `store` was started on `person`'s yes (none: not the
-/// owner's, or not heard).
-pub(crate) fn keep_handed_by(store: &str, id: u64, person: Option<&str>) {
+/// owner's, or not heard), asking for `asked`.
+pub(crate) fn keep_handed_by(store: &str, id: u64, person: Option<&str>, asked: &str) {
     if let Ok(mut all) = HANDED_BY.lock() {
-        all.retain(|(kept, kept_id, _)| !(kept == store && *kept_id == id));
+        all.retain(|(kept, kept_id, _, _)| !(kept == store && *kept_id == id));
         if all.len() >= HANDED_BY_MOST {
             all.pop_front();
         }
-        all.push_back((store.to_owned(), id, person.map(str::to_owned)));
+        all.push_back((
+            store.to_owned(),
+            id,
+            person.map(str::to_owned),
+            asked.to_owned(),
+        ));
     }
 }
 
 /// Whether work `id` of `store` was started on `speaker`'s own yes: a
 /// known speaker only, and only their own work.
 pub(crate) fn handed_by(store: &str, id: u64, speaker: Option<&str>) -> bool {
-    let Some(speaker) = speaker else {
-        return false;
-    };
-    HANDED_BY.lock().is_ok_and(|all| {
-        all.iter().any(|(kept, kept_id, person)| {
-            kept == store && *kept_id == id && person.as_deref() == Some(speaker)
-        })
+    speaker.is_some_and(|speaker| asked_by(store, id, speaker).is_some())
+}
+
+/// What `person` asked for in work `id` of `store`, when it was started
+/// on their own yes (#10672): the one record [`handed_by`] reads too.
+pub(crate) fn asked_by(store: &str, id: u64, person: &str) -> Option<String> {
+    HANDED_BY.lock().ok().and_then(|all| {
+        all.iter()
+            .find(|(kept, kept_id, by, _)| {
+                kept == store && *kept_id == id && by.as_deref() == Some(person)
+            })
+            .map(|(_, _, _, asked)| asked.clone())
     })
 }
 
@@ -1313,9 +1325,9 @@ mod tests {
     #[test]
     fn stop_only_the_speakers_own_work() {
         const STORE: &str = "s-own-8995";
-        keep_handed_by(STORE, 9, Some("p-me"));
-        keep_handed_by(STORE, 7, Some("p-other"));
-        keep_handed_by(STORE, 5, None);
+        keep_handed_by(STORE, 9, Some("p-me"), "Claude Code: plan the London trip");
+        keep_handed_by(STORE, 7, Some("p-other"), "Claude Code: book a table");
+        keep_handed_by(STORE, 5, None, "Claude Code: tidy the notes");
         assert!(handed_by(STORE, 9, Some("p-me")));
         assert!(!handed_by(STORE, 7, Some("p-me")));
         assert!(!handed_by(STORE, 5, None), "no speaker owns nothing");

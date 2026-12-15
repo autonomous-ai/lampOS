@@ -6321,6 +6321,51 @@ with its answer. A reminder is still kept out of the journal; its exchange
 is the owner's in the thread. Telling it to the owner's next turn is #9364's
 ("The lamp's own lines" above, with both switches).
 
+**Kept past the word window (#10672).** Such a line is said only (its
+`heard` empty), and the night passes said-only lines over, so after the 30
+days of word search it was gone. An agent's task news is the one kept
+longer, in its asker's scope only:
+
+- The coordinator tags the note of what became of a task (finished,
+  stopped, asking, or a hand-over that never reached the agent) with the
+  tasks it tells (`task_news::note_told`). Both route workers, the second
+  route's and the Live one's, take the tag off before anything reads the
+  note, so the model is told it as before, and keep those tasks for the
+  request (`task_news::kept_here`).
+- The Days writer marks the line `category: agent_task`, with what was
+  asked (`asked`, "<agent>: <task>"), only when every task it tells was
+  started on the yes of the person whose scope the line is in
+  (`task_news::asked_in`, from `task_stop`'s record of whose yes started
+  each task, the owner's, heard). Another person's task news told in the
+  owner's scope, a task started before a restart, and the room's line go
+  unmarked and stay short-term, as before. An older memory that refuses
+  the mark gets the line once more without it.
+- The night reads a marked line there only (`nightly::NIGHT_READS`, the
+  one rule for both `nightly_prepare` and `nightly_pending`; never the
+  room's, never another said-only line), and its prompt keeps it as an
+  episode's task line: what they asked the agent for and whether it
+  finished.
+- What the agent came back with is never kept as the person's, in code:
+  an episode whose topic or gist takes a word only the news said, nobody
+  in its range heard and that is not the ask's nor a word of what became
+  of the task, and any fact, profile line, pattern, plan or feeling taking
+  such a word from anywhere in the night's batch, whatever it cites, are
+  dropped `lamp_words`.
+
+No switch. Tests:
+`nightly::tests::nightly_pending_names_a_day_of_agent_task_news_alone_and_not_one_of_a_lamp_remark`,
+`nightly::tests::nightly_prepare_reads_agent_task_news_and_passes_over_other_said_only_lines`,
+`nightly::tests::agent_task_news_outside_a_persons_scope_is_not_read_by_the_night`,
+`nightly::tests::an_agents_returned_content_is_never_kept_as_a_fact_about_the_person`,
+`nightly::tests::a_task_line_is_kept_from_the_news_alone_in_the_words_of_the_ask`,
+`nightly::tests::a_fact_of_the_agents_answer_is_dropped_whatever_it_cites`,
+`nightly::tests::an_exchange_category_other_than_agent_task_is_refused`,
+`task_news::tests::only_what_became_of_a_task_is_tagged_and_kept_for_its_asker_alone`,
+`remember::tests::agent_task_news_is_marked_only_in_its_askers_scope`,
+`remember::tests::an_agent_task_mark_falls_back_for_an_older_memory`,
+`second_provider::worker::tests::an_agent_task_news_note_reaches_the_engine_untagged`
+and `provider_worker::tests::spoken_to::an_agent_task_news_note_reaches_the_service_untagged`.
+
 Not covered: the Live route (`PAI_VOICE_ROUTE=gemini`) keeps admitting
 written turns and reminders as the room's, and a skill's look walk that
 gives up (`look_walk_gave_up`) or a face from a photo asked about is not

@@ -804,7 +804,16 @@ impl Days {
         rules: &[u64],
         speaker: Option<&str>,
     ) -> Result<u64> {
-        self.append_keeper(person, at, (heard, said), sources, rules, speaker, None)
+        self.append_keeper(
+            person,
+            at,
+            (heard, said),
+            sources,
+            rules,
+            speaker,
+            None,
+            None,
+        )
     }
 
     /// [`Self::append_ruled_by`], citing `keeper`'s kept things (the
@@ -817,7 +826,12 @@ impl Days {
     /// in the room's log after Henry's forget), and their forget everything
     /// takes it whole ([`empty`]). No other room line is reached: only one
     /// that cites what goes. Nothing of theirs is told in the room's reads:
-    /// a record's `source_ids` are its own scope's only.
+    /// a record's `source_ids` are its own scope's only. `agent_task`, when
+    /// some, marks the exchange as the lamp's news of what became of work
+    /// handed to the person's agent (#10672, `category`
+    /// [`pai_msgs::known::AGENT_TASK`]), which the night reads in a known
+    /// person's own scope (`nightly::NIGHT_READS`), with what they asked for
+    /// (`agent_asks`).
     #[allow(clippy::too_many_arguments)]
     pub fn append_keeper(
         &mut self,
@@ -828,6 +842,7 @@ impl Days {
         rules: &[u64],
         speaker: Option<&str>,
         keeper: Option<(&str, &[u64])>,
+        agent_task: Option<&str>,
     ) -> Result<u64> {
         let speaker = speaker_of(person, speaker)?;
         let keeper = keeper_of(person, keeper)?;
@@ -847,6 +862,7 @@ impl Days {
                 on: None,
                 speaker,
                 keeper: keeper.as_ref().map(|(keeper, ids)| (keeper, *ids)),
+                agent_task: agent_task.map(|asked| store::tidy(asked, store::HEARD_BYTES)),
             },
         )
     }
@@ -1208,6 +1224,7 @@ impl Days {
             on,
             speaker,
             keeper,
+            agent_task,
         }: Said<'_>,
     ) -> Result<u64> {
         if Day::at(at, &self.local).is_none() {
@@ -1264,6 +1281,18 @@ impl Days {
             )?;
         }
         insert_record(&tx, &record, &self.local, self.now)?;
+        // An agent's task news (#10672): marked, with what was asked, in
+        // the entry's transaction.
+        if let Some(asked) = &agent_task {
+            tx.execute(
+                "UPDATE entries SET category=?3 WHERE person=?1 AND id=?2",
+                params![person.as_str(), id, pai_msgs::known::AGENT_TASK],
+            )?;
+            tx.execute(
+                "INSERT INTO agent_asks(rid,asked) SELECT rid,?3 FROM entries WHERE person=?1 AND id=?2",
+                params![person.as_str(), id, asked],
+            )?;
+        }
         // An exchange linked to a kept thing said again (#4753) is the line
         // that said it: the time is recorded now, with this line its origin.
         let mut said = Vec::new();
@@ -4160,17 +4189,20 @@ impl Days {
 /// What an entry keeps beside it in side tables ([`Days::add`]): the day
 /// it is about (`event_days`), who said it (`speakers`, #2849), and, for a
 /// room line, the kept things of the one known person whose keep it was
-/// that it cites (`keeper`, [`Days::append_keeper`]).
+/// that it cites (`keeper`, [`Days::append_keeper`]), and, for an agent's
+/// task news, what the person asked for (`agent_task`, #10672).
 struct Said<'a> {
     on: Option<Day>,
     speaker: Option<&'a str>,
     keeper: Option<(&'a Person, &'a [u64])>,
+    agent_task: Option<String>,
 }
 fn on_said(on: Option<Day>, speaker: Option<&str>) -> Said<'_> {
     Said {
         on,
         speaker,
         keeper: None,
+        agent_task: None,
     }
 }
 
