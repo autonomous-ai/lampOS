@@ -996,9 +996,13 @@ second row and column. In office light the camera holds it near 120.
     lifted one: 1,418 of 4,000 found without it, 2,643 with it.
   - **MPIIFaceGaze's dim webcam photos** (faces lit by the screen): 3,649
     of 3,651 without it, 3,650 with it.
-  - **Empty seconds** (75): no false face added. The only detection it adds
-    there is a person passing at the picture's edge, 0.7 of it tall, that
-    the office-light look scored 0.34.
+  - **Empty rooms** (1,618 looks, 16 minutes of three empty stretches,
+    darkened to luma 25, 10 and 15), looks with a face: 2, 0 and 1 without
+    it, 2, 0 and 0 with it. No phantom face is added.
+  - **Holds:** in a sitter's 1,800 looks played in order, the runs of more
+    than two looks with no face (each lets a held known person go) go from
+    7, 19 and 12 to 6, 6 and 7. A lifted miss handing back to the plain
+    picture drops no more sitters than the base.
 
 ## Required face setup trial (#8971)
 
