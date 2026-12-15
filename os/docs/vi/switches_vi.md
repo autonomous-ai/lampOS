@@ -1580,6 +1580,27 @@ Chi tiết: [danh mục tiếng Anh](../switches.md), [memory.md](../memory.md).
 | Công tắc | Giá trị và mặc định | Người dùng nhận thấy gì |
 |---|---|---|
 
+## Gemini CLI cài khi bấm trong ứng dụng (#10676, không có công tắc)
+
+Không có công tắc riêng (quy tắc không thêm công tắc mới của người phụ trách
+sản phẩm, #10584): chỉ khi người dùng bấm cài trong ứng dụng (lệnh
+`engines.install` cho `gemini`) và OpenClaw đang bật (Node của nó chạy npm),
+lamp-update cài Gemini CLI ở vòng cập nhật kế tiếp: `@google/gemini-cli` 0.73.0
+và `@lydell/node-pty-linux-arm64` 1.1.0 bằng `npm ci` từ lockfile của bản build
+(kiểm SHA-256 và sha512), vào `/var/lib/lampos-gemini`, cùng `/usr/local/bin/gemini`
+chỉ chạy bên trong namespace riêng `/usr/local/lib/lampos/gemini-ns`. Không vòng
+nào tự cài. Không nhận token của bộ chuyển tiếp: người dùng tự đăng nhập bằng
+tài khoản Google hoặc khoá của mình. Vòng cập nhật chỉ gỡ nó khi lamp-update
+không có Harness (Harness tắt, hoặc trước khi người dùng đăng nhập), vì chỉ khi đó
+OpenClaw mới tắt; trên đèn đã đăng nhập thì không có gì gỡ nó, và khôi phục cài
+đặt gốc vẫn giữ chương trình (`npm/`) và tệp cài đặt. Nút gỡ trong ứng dụng
+(`engines.uninstall`, #9648) chưa có. Gói giải nén 98.895.589 B
+(`dist.unpackedSize` của npm cho 0.73.0); mức trống tối thiểu 2 GiB chưa đo
+trên đèn. Chỉ có code; ROW (cài bằng nút bấm
+trên đèn thử) chưa chạy.
+
+Chi tiết: [install.md](../install.md) mục "Gemini CLI on the lamp".
+
 ## Chờ phần còn lại sau "When I say X," (#10046, thuộc `unfinished_words`)
 
 Không có công tắc riêng (người phụ trách sản phẩm đã đồng ý trên #9961): luật này chạy

@@ -1,5 +1,5 @@
 use super::*;
-use crate::{claude_install, codex_install, engines, judge::UnitState};
+use crate::{claude_install, codex_install, engines, gemini_install, judge::UnitState};
 use std::{cell::RefCell, path::PathBuf};
 
 /// What a round asked systemd, in order: Harness's one-shot started in
@@ -256,13 +256,25 @@ fn the_switch_is_tap_exactly_and_off_by_default() {
     for value in [None, Some("on"), Some("off"), Some("TAP"), Some("")] {
         assert!(!on(value), "{value:?}");
     }
-    const { assert!(!codex_install::PRODUCT_DEFAULT && !claude_install::PRODUCT_DEFAULT) };
+    const {
+        assert!(
+            !codex_install::PRODUCT_DEFAULT
+                && !claude_install::PRODUCT_DEFAULT
+                && !gemini_install::PRODUCT_DEFAULT
+        )
+    };
     assert_eq!(codex_install::SWITCH, "LAMP_CODEX_ON_LAMP");
     assert_eq!(claude_install::SWITCH, "LAMP_CLAUDE_ON_LAMP");
+    // Gemini CLI has no switch (#10676, #10584): always on as far as a
+    // switch goes, so the person's tap alone installs it.
+    assert_eq!(gemini_install::ENGINE.switch, "");
+    assert_eq!(switched_on([false; 3]), [false, false, true]);
+    assert_eq!(switched_on([true, false, false]), [true, false, true]);
     // The product's lamp-update unit sets each `tap` exactly once and names
     // it in no other line.
     let unit = include_str!("../../../../deploy/product/lamp-update.service");
-    for engine in ENGINES {
+    assert!(!unit.contains("GEMINI"));
+    for engine in ENGINES.into_iter().filter(|e| !e.switch.is_empty()) {
         let set = format!("Environment={}={TAP}", engine.switch);
         assert_eq!(unit.lines().filter(|line| *line == set).count(), 1, "{set}");
         assert_eq!(
@@ -417,17 +429,24 @@ fn the_lockfiles_pin_each_package_by_its_integrity() {
     }
     assert_eq!(codex_install::VERSION, "0.174.0");
     assert_eq!(claude_install::VERSION, "2.1.337");
+    assert_eq!(gemini_install::VERSION, "0.73.0");
 }
 
 /// The model route: the lamp's forwarder, with the token only in the
-/// wrapper's environment, never in a file the install writes; npm runs as
+/// wrapper's environment, never in a file the install writes (Gemini CLI,
+/// #10676: no token read at all, the person signs in); npm runs as
 /// `lampos` with no install scripts, by OpenClaw's Node, bounded as a long
 /// step.
 #[test]
 fn the_agents_run_on_the_forwarder_with_no_key_in_a_file() {
     let base = "http://127.0.0.1:7741/v1/deepseek";
     for engine in ENGINES {
-        assert!(ns_text(engine, Shown::default()).contains(hermes_install::TOKEN));
+        assert_eq!(
+            ns_text(engine, Shown::default()).contains(hermes_install::TOKEN),
+            !engine.token_env.is_empty(),
+            "{}",
+            engine.name
+        );
         assert!(!engine.wrapper_text.contains("hermes-token"));
         assert!(engine.wrapper_text.starts_with("#!/bin/sh\n"));
         assert!(engine.wrapper_text.ends_with("\"$@\"\n"));
@@ -466,6 +485,44 @@ fn the_agents_run_on_the_forwarder_with_no_key_in_a_file() {
         "\nunset ANTHROPIC_API_KEY\n",
     ] {
         assert!(claude.contains(word), "{word}");
+    }
+    // Gemini CLI (#10676): signs in through the lamp's forwarder (#10688),
+    // its token read as Codex's and Claude Code's and given as
+    // GEMINI_API_KEY, the forwarder its base URL; no other Google key. Its
+    // system settings (root's, read-only) take the API key, compress at
+    // 10% of the context, and turn off auto-update, its notice, usage
+    // statistics and telemetry.
+    let gemini = ns_text(&gemini_install::ENGINE, Shown::default());
+    assert_eq!(gemini_install::ENGINE.token_env, "GEMINI_API_KEY");
+    for word in [
+        "fail \"no forwarder token at /var/lib/lampos-cloud/hermes-token\"",
+        "\nGEMINI_API_KEY=$T\nexport GEMINI_API_KEY\nunset T\n",
+        &format!("export GOOGLE_GEMINI_BASE_URL={base} "),
+        "\nunset GOOGLE_API_KEY GOOGLE_CLOUD_PROJECT GOOGLE_GENAI_USE_VERTEXAI\n",
+    ] {
+        assert!(gemini.contains(word), "{word}");
+    }
+    assert!(gemini.contains(&format!(
+        " GEMINI_CLI_SYSTEM_SETTINGS_PATH={} GEMINI_TELEMETRY_ENABLED=false ",
+        gemini_install::CONFIG
+    )));
+    let settings: serde_json::Value = serde_json::from_str(gemini_install::CONFIG_TEXT).unwrap();
+    assert_eq!(
+        settings,
+        serde_json::json!({
+            "general": {"enableAutoUpdate": false, "enableAutoUpdateNotification": false},
+            "privacy": {"usageStatisticsEnabled": false},
+            "telemetry": {"enabled": false},
+            "security": {"auth": {"selectedType": "gemini-api-key"}},
+            "model": {"compressionThreshold": 0.1},
+        })
+    );
+    // Every tap agent's namespace reads the token, Gemini CLI's too.
+    for engine in ENGINES {
+        assert!(
+            ns_text(engine, Shown::default())
+                .contains("# the forwarder token before /var/lib is hidden, shows ")
+        );
     }
     assert!(!runs_long_step(&["npm".into(), "ci".into()]));
 }
@@ -595,6 +652,10 @@ fn a_tap_waits_its_turn_behind_another_install() {
     assert_eq!(
         named("claude").map(|engine| engine.title),
         Some("Claude Code")
+    );
+    assert_eq!(
+        named("gemini").map(|engine| engine.title),
+        Some("Gemini CLI")
     );
     assert!(named("hermes").is_none());
 }
@@ -794,7 +855,9 @@ fn the_wrapper_execs_only_the_agents_namespace() {
                 "\nH={} W=/var/lib/lampos-tasks/harnesses/lamp-tasks ",
                 engine.place
             )));
-            assert!(at("cat /var/lib/lampos-cloud/hermes-token") < at("none /var/lib ||"));
+            if !engine.token_env.is_empty() {
+                assert!(at("cat /var/lib/lampos-cloud/hermes-token") < at("none /var/lib ||"));
+            }
             assert!(
                 at(
                     "unset HERMES_YOLO_MODE LAMP_NS_HOME LAMP_NS_NET LAMP_NS_EGRESS LAMP_CONTROL_TOKEN LAMP_CONTROL_SOCKET\n"
@@ -825,6 +888,10 @@ fn the_wrapper_execs_only_the_agents_namespace() {
     assert!(codex.contains("\nN=/var/lib/lampos-openclaw/node\n"));
     assert!(codex.contains("mount --move \"$S/n\" \"$N\" && ro \"$N\""));
     assert!(ns_text(&claude_install::ENGINE, Shown::default()).contains("\nN=\n"));
+    // Gemini CLI's bundled script runs on the same Node, shown read-only.
+    let gemini = ns_text(&gemini_install::ENGINE, Shown::default());
+    assert!(gemini.contains("\nN=/var/lib/lampos-openclaw/node\n"));
+    assert!(gemini.contains("mount --move \"$S/n\" \"$N\" && ro \"$N\""));
     // Claude Code's Bash commands bounded past a make's ten minutes.
     let claude = ns_text(&claude_install::ENGINE, Shown::default());
     assert!(claude.contains(" BASH_DEFAULT_TIMEOUT_MS=1800000 BASH_MAX_TIMEOUT_MS=1800000\n"));
@@ -967,7 +1034,9 @@ fn a_21365_tap_refreshes_to_21233_but_an_edited_wrapper_stays_foreign() {
 /// ci), and the round after finds it present.
 #[test]
 fn a_plain_old_wrapper_is_replaced_on_the_next_round() {
-    for engine in ENGINES {
+    // Gemini CLI (#10676) came with its namespace: no earlier wrapper.
+    assert!(gemini_install::ENGINE.old_wrappers.is_empty());
+    for engine in ENGINES.into_iter().filter(|e| !e.old_wrappers.is_empty()) {
         let lamp = Lamp::new();
         let mut systemd = Fake::default();
         round(&lamp, engine, true, &mut systemd);
@@ -1136,6 +1205,15 @@ fn the_agents_config_is_pinned_read_only_and_its_home_fresh() {
     assert_eq!(
         claude_install::ENGINE.seeds,
         &[(claude_install::SEED, claude_install::SEED_TEXT)]
+    );
+    // Gemini CLI's system settings are root's text, pinned, in its home.
+    assert_eq!(
+        gemini_install::ENGINE.config,
+        &[(gemini_install::CONFIG, gemini_install::CONFIG_TEXT)]
+    );
+    assert_eq!(
+        gemini_install::CONFIG,
+        format!("{}/settings.json", gemini_install::HOME)
     );
 }
 
