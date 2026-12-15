@@ -985,7 +985,7 @@ pub(crate) const SHORT_DONE_TOGETHER: &str = "Done.";
 /// wake for a line (its "Hey Lamp" heard at the line's start; the words,
 /// only for understanding the request, decide nothing), a tap, a computer's
 /// turn, or the lamp's own turn; a line begun within
-/// [`crate::thread::GOING_ON_FOR`] (45 s) of the end of the lamp's last
+/// [`crate::follows_on::WITHIN_US`] (20 s) of the end of the lamp's last
 /// words is the lamp's and is answered, and every answer renews it; any
 /// other line is never answered
 /// ([`worker::Heeding::taking_simple_calls`]). The model is offered no
@@ -6557,7 +6557,7 @@ impl Engine {
     /// the lamp's name after a calling greeting ("Hi Lamp.", "Hello,
     /// Lamp.", "Oh hi Lamp", "Hi Lamb."; never a bare "Lamb." or "Okay,
     /// lamb."; [`greeted_name_alone`]) is the name alone, as a call.
-    /// [`name_alone`] passes over "hey" and "ok" only, so in the 45 s
+    /// [`name_alone`] passes over "hey" and "ok" only, so in the 20 s
     /// window, where no call's wait ends the line and the coordinator sends
     /// no `Called`, "Hi Lamp." is answered at once as a window line (the
     /// code's behaviour, shown by the test; no such line is known to have
@@ -7714,7 +7714,7 @@ impl Engine {
     }
 
     /// With `LAMP_SIMPLE_CALL`: whether a line was let out only as begun
-    /// within 45 s of the lamp's words, with no "Hey Lamp", while those
+    /// within 20 s of the lamp's words, with no "Hey Lamp", while those
     /// words asked nothing. Such a line is offered no app's tools, so a
     /// stray "forty five minutes" changes no plan (the First builder on
     /// #7570, 7 Dec). Before any turn only.
@@ -9776,7 +9776,7 @@ impl Engine {
         // stop, the mute or a gap cut its words now, and a turn over ended
         // them already: they end here at the latest, in the route and the
         // rule, so a later line, told of the stop or not, never starts a
-        // fresh 45 s (Reviewer-three's P2 on #8892).
+        // fresh 20 s (Reviewer-three's P2 on #8892).
         self.shared.went_quiet();
         // `LAMP_NAME_WORDS`: a stopped turn's second read ends here.
         if let Some(rule) = &self.shared.name_rule {
@@ -12239,7 +12239,7 @@ async fn spoken(
     // so the question after it is still said by it.
     // `LAMP_NAME_ALONE_GREETED` (#9995): the name after a calling greeting
     // ("Hi Lamp.") is the name alone, as a call, though no call's wait ended it:
-    // in the 45 s window it waits for the line after it, and is held with
+    // in the 20 s window it waits for the line after it, and is held with
     // `LAMP_NAME_ALONE_LOOKS`, as the same words are when lamp-name's call
     // opened the line.
     // A short line that is the name as speech-to-text misheard it, after a
