@@ -4352,9 +4352,10 @@ lifecycle and reset behavior are in
 ## Robot part conditions (#10751)
 
 The running updater has read-only access to `/etc/lampOS`. An ordinary
-channel update can deliver new units before a legacy lamp has a robot file.
+channel update can deliver new units to a legacy lamp with neither
+`robot.toml` nor `ROBOT.md`.
 Such a lamp keeps all hardware until an explicit install provisions the
-profile and markers together. The installer writes markers before units.
+profile pair and markers together. The installer writes markers before units.
 Each hardware unit therefore accepts either a missing `/etc/lampOS/robot.toml`
 or the corresponding `/etc/lampOS/parts/<part>` marker. These are the only
 two systemd trigger conditions in each unit. Setup, privacy and any other

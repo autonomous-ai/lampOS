@@ -952,11 +952,14 @@ lamp-update install --channel-url URL [--channel NAME] [--key-file PATH] [--setu
 
 For a new robot add `--robot robots/<id>/robot.toml` from a trusted local
 checkout. Keep the product stopped during provisioning. The installer checks
-the [schema and folder](robot-file.md) and writes the same bytes to
-`/etc/lampOS/robot.toml` (up to 64 KiB). A bare install preserves the
-installed profile. Only a machine without one defaults to the standalone
-Lamp profile. The installer copies no legacy persona or executable.
-Provision a robot's body program separately.
+the [profile and folder](robot-file.md) before writing any product file.
+It installs the exact bytes of both `robot.toml` (up to 65,536 bytes) and
+its sibling `ROBOT.md` (up to 4,096 UTF-8 bytes) under `/etc/lampOS/`.
+A bare install preserves the installed pair. A machine with neither file
+defaults to the standalone Lamp pair. If either file alone is missing,
+supply both files again with `--robot`. The installer never fills in the
+missing half from a different robot. Provision a robot's body program
+separately.
 
 The installer removes stale known markers and writes one empty file per
 declared part in `/etc/lampOS/parts/` before writing units. Lamp gets all
