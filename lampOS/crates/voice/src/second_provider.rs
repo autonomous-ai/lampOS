@@ -7733,6 +7733,14 @@ impl Engine {
                     })
                 };
                 let lease = memory_scope.as_ref().map(|scope| scope.lease());
+                if !quoted && !look {
+                    crate::consent::skill_prompt(
+                        request,
+                        session,
+                        lease.as_ref(),
+                        (self.shared.clock)(),
+                    );
+                }
                 // What was said of the look goes beside the picture, before
                 // its note (`LAMP_LOOK_TOLD`); never without a picture.
                 let told = look_turn
@@ -11211,13 +11219,24 @@ async fn spoken(
     // And a write read back and waiting for its "send", with what it holds
     // (#5962): never asked for again.
     // A plain no to a task read back drops it at once (#6582).
-    crate::consent::addressed(
-        request,
-        turn.session,
-        scope.as_ref(),
-        &text,
-        (shared.clock)(),
-    );
+    // A name-only event vetoes a write even if the recognizer supplied
+    // words that the current language does not recognize as a greeting.
+    let name_only = marks.called.load(Ordering::Acquire)
+        || called
+        || text.trim().is_empty()
+        || name_alone(&text)
+        || crate::attention::only_the_name(&text);
+    // A bare call has no reply to consume. The matching question keeps
+    // its original timestamp and owner until an actual reply arrives.
+    if !name_only {
+        crate::consent::addressed(
+            request,
+            turn.session,
+            scope.as_ref(),
+            &text,
+            (shared.clock)(),
+        );
+    }
     let declined = shared
         .task_declined
         .as_ref()
@@ -11242,10 +11261,10 @@ async fn spoken(
         {
             let (yes, words) = (yes.clone(), text.clone());
             let person = crate::services::owner_of(scope.as_ref());
-            tokio::task::spawn_blocking(move || yes(request, &words, person.as_deref()))
-                .await
-                .ok()
-                .flatten()
+            let take = move || yes(request, &words, person.as_deref());
+            #[cfg(test)]
+            let take = crate::consent::in_worker(take);
+            tokio::task::spawn_blocking(take).await.ok().flatten()
         }
         _ => None,
     };
@@ -11361,13 +11380,6 @@ async fn spoken(
     // Its words too: only a plain yes the code reads confirms a made
     // skill's remove (`skill_write_yes::plain_answer`, #7683), and only a
     // plain replace a clash's replace (`made_clash::line_heard`).
-    // A name-only event vetoes a write even if the recognizer supplied
-    // words that the current language does not recognize as a greeting.
-    let name_only = marks.called.load(Ordering::Acquire)
-        || called
-        || text.trim().is_empty()
-        || name_alone(&text)
-        || crate::attention::only_the_name(&text);
     crate::skill_write_yes::line_heard(request, name_only, &text);
     crate::made_clash::line_heard(request, name_only, &text);
     // A remove on the line right after one that found nothing is asked

@@ -9759,15 +9759,6 @@ mod tests {
             (4_720_002_u64, "Yes.", true),
             (4_720_012, "What's on my calendar tomorrow?", false),
         ] {
-            let mut waiting = crate::services::Pending::new(
-                "s1",
-                request - 1,
-                Instant::now(),
-                "To Ann: hello",
-                "Ann",
-            );
-            waiting.service = "gmail".into();
-            crate::services::pending_for_test(Some(waiting));
             crate::thread::THREAD.lock().unwrap().line_of(request, said);
             let owner = crate::memory_scope::RequestScope::new(
                 crate::memory_scope::RequestKey {
@@ -9777,6 +9768,17 @@ mod tests {
                 },
                 crate::memory_scope::ScopeSnapshot::of("Ann"),
             );
+            let person = crate::services::owner_of(Some(&owner.lease())).expect("the owner");
+            let mut waiting = crate::services::Pending::new(
+                "s1",
+                request - 1,
+                Instant::now(),
+                "To Ann: hello",
+                &person,
+            );
+            waiting.service = "gmail".into();
+            crate::services::pending_for_test(Some(waiting));
+            crate::consent::exchange(request - 1, request, said);
             let (_, (told, _)) = run_call_scoped(
                 &services,
                 &call(
