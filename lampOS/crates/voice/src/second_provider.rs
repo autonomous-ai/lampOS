@@ -19024,20 +19024,28 @@ fn take_held_forget(
                     "their face the one face in view"
                 };
                 match one_face_answer(said, held.offered_alone) {
-                    OneFaceAnswer::PlainYes => {
-                        eprintln!(
-                            "lamp-voice second: request {request}: their plain yes runs the one-face forget held in request {} before round 1 ({how}, LAMP_PERSON_SCOPE_ONE_FACE_READS)",
-                            held.request
-                        );
-                        crate::consent::Pending::new(
+                    answer @ (OneFaceAnswer::PlainYes | OneFaceAnswer::ModelsCall) => {
+                        // A rejected reply must also intercept a matching model
+                        // call. Otherwise an empty forget can reach the runner.
+                        if crate::consent::Pending::new(
                             crate::consent::Kind::Forget,
                             held.request,
                             held.at,
                             crate::remember::ONE_FACE_FORGET_YES_FOR,
-                            held.call,
+                            &held.call,
                         )
                         .take(request, now)
-                        .map_or(Taken::Nothing, |call| Taken::Runs(call, None, true))
+                        .is_none()
+                        {
+                            let note =
+                                crate::remember::still_unclear_told(kept_subject(&held.call));
+                            return Taken::OnForget(held.call, note);
+                        }
+                        if matches!(answer, OneFaceAnswer::PlainYes) {
+                            Taken::Runs(held.call, None, true)
+                        } else {
+                            Taken::Agrees(held.call)
+                        }
                     }
                     OneFaceAnswer::OnlyNo => {
                         eprintln!(
@@ -19046,21 +19054,6 @@ fn take_held_forget(
                         );
                         let note = crate::remember::said_no_told(kept_subject(&held.call));
                         Taken::KeptAtOnce(held.call, note)
-                    }
-                    OneFaceAnswer::ModelsCall => {
-                        eprintln!(
-                            "lamp-voice second: request {request}: the one-face forget held in request {} runs on the model's forget call on this line, naming nothing else ({how})",
-                            held.request
-                        );
-                        crate::consent::Pending::new(
-                            crate::consent::Kind::Forget,
-                            held.request,
-                            held.at,
-                            crate::remember::ONE_FACE_FORGET_YES_FOR,
-                            held.call,
-                        )
-                        .take(request, now)
-                        .map_or(Taken::Nothing, Taken::Agrees)
                     }
                     OneFaceAnswer::Refuses => {
                         eprintln!(

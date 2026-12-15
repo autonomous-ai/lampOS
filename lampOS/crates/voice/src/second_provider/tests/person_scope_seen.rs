@@ -4788,15 +4788,9 @@ async fn a_line_the_model_answers_with_no_forget_is_told_nothing() {
     }
 }
 
-/// Leg (e) of #7960's ROW (lamp-06c1, 19 Nov: "Lamp, yes." heard as
-/// "Loan. Yes." was no plain yes, and the forget was lost), the first
-/// builder's ruling: no yes word list. While the one-face forget is held,
-/// the model's `forget` on the next line, naming nothing else, is their
-/// yes: the held forget runs exactly, by its kept id and words, never the
-/// model's raw call.
+/// A model call cannot supply consent missing from the admitted reply.
 #[tokio::test]
-async fn the_models_forget_on_a_misheard_yes_runs_the_held_forget_exactly() {
-    let a = crate::remember::person_id("A");
+async fn a_misheard_reply_cannot_release_the_held_forget() {
     let got = asked_once_chats(
         "ask-once-loan-yes",
         vec![
@@ -4808,11 +4802,8 @@ async fn the_models_forget_on_a_misheard_yes_runs_the_held_forget_exactly() {
         None,
     )
     .await;
-    assert_eq!(
-        forgets_ran(&got),
-        [json!({"source_id": UMBRELLA.0, "about": UMBRELLA.1})]
-    );
-    assert_eq!(got.calls, [Some(a)], "in A's scope only");
+    assert!(forgets_ran(&got).is_empty());
+    assert!(got.calls.is_empty());
 }
 
 /// The same ruling: a "No." or a line on something else, which the model
@@ -5001,18 +4992,16 @@ async fn a_no_and_a_forget_said_together_is_asked_once_more() {
     );
 }
 
-/// #8165: a yes, a misheard "Lamp, yes.", a pleasantry's no ("No problem,
-/// go ahead.") and a no that forgets ("No, just forget it.") still run the
-/// one-face forget on the model's call.
+/// The matcher accepts a pleasantry but requires unambiguous agreement.
 #[tokio::test]
-async fn a_yes_and_lamp_yes_still_run_the_one_face_forget() {
-    for (at, said) in [
-        "Yes.",
-        "Lamp, yes.",
-        "No problem, go ahead.",
-        "No, just forget it.",
-        "No, get rid of it.",
-        "No, drop it.",
+async fn a_one_face_forget_requires_an_unambiguous_reply() {
+    for (at, (said, agreed)) in [
+        ("Yes.", true),
+        ("Lamp, yes.", true),
+        ("No problem, go ahead.", true),
+        ("No, just forget it.", false),
+        ("No, get rid of it.", false),
+        ("No, drop it.", false),
     ]
     .into_iter()
     .enumerate()
@@ -5028,6 +5017,10 @@ async fn a_yes_and_lamp_yes_still_run_the_one_face_forget() {
             None,
         )
         .await;
+        if !agreed {
+            assert!(forgets_ran(&got).is_empty(), "{said:?}");
+            continue;
+        }
         assert_eq!(
             forgets_ran(&got),
             [json!({"source_id": UMBRELLA.0, "about": UMBRELLA.1})],

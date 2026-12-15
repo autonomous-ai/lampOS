@@ -66,6 +66,8 @@ impl Agreement {
 struct Turn {
     request: u64,
     who: Option<Conversation>,
+    // Only a pending keep may name a person while the line's scope is the room.
+    keep_for: Option<String>,
     at: Instant,
     agrees: Agreement,
     spent: bool,
@@ -178,7 +180,14 @@ impl Dialogue {
             crate::messages::same_chat(asked, request) && asked.checked_add(1) == Some(request)
         } else {
             self.previous.as_ref().is_some_and(|last| {
-                last.request == asked && last.who.is_some() && last.who == reply.who
+                let (Some(from), Some(to)) = (&last.who, &reply.who) else {
+                    return false;
+                };
+                let person = match pending.kind {
+                    Kind::Keep => last.keep_for.as_ref().or(from.person.as_ref()),
+                    _ => from.person.as_ref(),
+                };
+                last.request == asked && from.session == to.session && person == to.person.as_ref()
             })
         };
         if !same || now.checked_duration_since(at)? > pending.within {
@@ -280,6 +289,7 @@ pub(crate) fn addressed(
     let turn = Turn {
         request,
         who,
+        keep_for: scope.and_then(|s| s.saves_carried()).map(str::to_owned),
         at: now,
         agrees: Agreement::from_line(line),
         spent: false,
@@ -300,6 +310,7 @@ pub(crate) fn typed(request: u64, line: &str) {
         chat.current = Some(Turn {
             request,
             who: None,
+            keep_for: None,
             at: Instant::now(),
             agrees: Agreement::from_line(line),
             spent: false,
@@ -914,6 +925,7 @@ mod tests {
     fn turn(request: u64, session: u64, person: &str, line: &str, at: Instant) -> Turn {
         Turn {
             request,
+            keep_for: None,
             who: Some(Conversation {
                 session,
                 person: Some(person.into()),
@@ -928,6 +940,26 @@ mod tests {
         let mut d = Dialogue::new();
         d.admit(turn(1, 3, "owner", "", at));
         d
+    }
+
+    #[test]
+    fn a_carried_identity_only_binds_the_keep_to_its_recipient() {
+        let now = Instant::now();
+        for (kind, person, granted) in [
+            (Kind::Keep, "owner", true),
+            (Kind::Keep, "visitor", false),
+            (Kind::Forget, "owner", false),
+            (Kind::Service, "owner", false),
+        ] {
+            let mut d = Dialogue::new();
+            let mut ask = turn(1, 3, "owner", "", now);
+            ask.who.as_mut().unwrap().person = None;
+            ask.keep_for = Some("owner".into());
+            d.admit(ask);
+            d.admit(turn(2, 3, person, "Yes.", now));
+            let pending = Pending::new(kind, 1, now, MEMORY, ());
+            assert_eq!(d.grant(pending, 2, now).is_some(), granted);
+        }
     }
 
     #[test]

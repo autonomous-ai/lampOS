@@ -344,12 +344,10 @@ fn last_notes(ran: &Ran) -> Vec<String> {
         .collect()
 }
 
-/// The 29e7 yeses, replayed: the rename asked by the eyes' `known_as`
-/// (request 18), or by a `replace` before the yes (request 61, when the
-/// model then made no call), runs on the yes with no model call, once, and
-/// the model is told it is done.
+/// A reply agreeing to the rename runs it once. A request to repeat a
+/// name is a question, even if the speaker opens with "Okay".
 #[tokio::test]
-async fn the_29e7_yeses_run_the_held_rename_with_no_call() {
+async fn a_rename_runs_on_agreement_but_not_a_question() {
     let request_18: [Turn; 2] = [
         ASKS,
         (
@@ -382,7 +380,7 @@ async fn the_29e7_yeses_run_the_held_rename_with_no_call() {
             &["f1"],
         ),
     ];
-    assert_eq!(run(&request_61, true).await.sent, renamed());
+    assert!(run(&request_61, true).await.sent.is_empty());
 }
 
 /// `LAMP_SAID_TO_ME` (#7442): the rule judging the yes to a held rename is
