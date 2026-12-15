@@ -11636,6 +11636,9 @@ pub(crate) mod tests {
                 ..Default::default()
             }),
         );
+        // LiveRig holds one_thread but starts its request numbers at 1.
+        // Another rig's first transcript must not own this request.
+        *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
         let mut dial = rig.ready().await;
         let request = rig.speak(&mut dial, false, true).await;
         dial.service
