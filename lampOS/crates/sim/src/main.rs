@@ -1296,7 +1296,6 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                     children.push(
                         watched_group(program)
                             .args(given)
-                            .env("LAMP_REST_REQUESTS", "on")
                             .stdout(log.try_clone()?)
                             .stderr(log)
                             .spawn()?,

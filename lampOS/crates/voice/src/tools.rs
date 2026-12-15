@@ -455,7 +455,7 @@ pub(crate) fn schedule_arguments(tools: Option<&str>, speak: Option<&str>) -> Ve
 }
 
 /// The six [`SCHEDULE_NAMES`], and `move_reminder` (#8840), which the
-/// executive's catalog offers only with `LAMP_SCHEDULE_MOVE=on`.
+/// executive's catalog offers after the six.
 pub fn is_schedule_tool(name: &str) -> bool {
     SCHEDULE_NAMES.contains(&name) || name == lamp_actions::schedule::MOVE
 }

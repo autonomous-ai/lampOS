@@ -269,7 +269,7 @@ impl Drop for Actions {
 }
 
 #[test]
-fn all_six_voice_routes_reach_actual_actions_and_return_schedule_resolved_results() {
+fn every_voice_route_reaches_actual_actions_and_returns_schedule_resolved_results() {
     let schedule = Schedule::new();
     let actions = Actions::new(Some(schedule.adapter()));
     let declared = declared(&actions.settings(true));
@@ -279,6 +279,9 @@ fn all_six_voice_routes_reach_actual_actions_and_return_schedule_resolved_result
             .map(|tool| tool.name.as_str())
             .collect::<Vec<_>>(),
         SCHEDULE_NAMES
+            .into_iter()
+            .chain([lamp_actions::schedule::MOVE])
+            .collect::<Vec<_>>()
     );
     assert!(declared.iter().all(|tool| tool.validate().is_ok()));
     for (name, args) in [

@@ -172,7 +172,7 @@ fi
 EXPRPID=""
 if [ "${LAMP_EXPRESSION_BODY:-}" = on ]; then
   for _ in $(seq 1 100); do [ -d "$dir/bus" ] && break; sleep 0.2; done
-  ( LAMP_REST_REQUESTS=on exec /usr/local/bin/lamp-expression serve --enable --bus-root "$dir/bus" --catalogue /etc/lampOS/expression/expression.json --zone system --kernel-clock --head-touch >> "$PRIV/expression.log" 2>&1 ) &
+  ( exec /usr/local/bin/lamp-expression serve --enable --bus-root "$dir/bus" --catalogue /etc/lampOS/expression/expression.json --zone system --kernel-clock --head-touch >> "$PRIV/expression.log" 2>&1 ) &
   EXPRPID=$!
 fi
 # The lamp's executive (lamp-actions, as lamp-actions.service runs it): the voice's light functions come from it, offered while the ring's owner says what it
@@ -180,8 +180,8 @@ fi
 if [ -x /usr/local/bin/lamp-actions ]; then
   mkdir -p -m 700 "$dir/actions"
   for _ in $(seq 1 100); do [ -d "$dir/bus" ] && break; sleep 0.2; done
-  ( LAMP_SCHEDULE_TOOLS=on LAMP_SCHEDULE_SOCKET="$dir/schedule/call.sock" LAMP_SCHEDULE_MOVE=on \
-    LAMP_SHORT_DONE=on LAMP_VOLUME_KEPT=on LAMP_REQUESTED_AUDIO=on \
+  ( LAMP_SCHEDULE_TOOLS=on LAMP_SCHEDULE_SOCKET="$dir/schedule/call.sock" \
+    LAMP_SHORT_DONE=on LAMP_REQUESTED_AUDIO=on \
     exec /usr/local/bin/lamp-actions --dir "$dir/actions" --bus-root "$dir/bus" >> "$PRIV/actions.log" 2>&1 ) &
   ACTIONSPID=$!
 fi

@@ -27,7 +27,7 @@ pub fn enabled(value: Option<&str>) -> bool {
 
 /// The route on a lamp with a slide (`on` exactly), the only one the room's
 /// sound classes run under (#1669): with `no-slide` the classifier never
-/// starts, whatever `LAMP_EARS_CLASSES` says (the reviewer's P2 on #2086).
+/// starts (the reviewer's P2 on #2086).
 pub fn slide(value: Option<&str>) -> bool {
     value == Some("on")
 }

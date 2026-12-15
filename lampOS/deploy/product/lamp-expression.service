@@ -15,9 +15,6 @@ User=lampos
 Group=lampos
 Slice=lampos-parts.slice
 Nice=5
-# Night sleep is a skill (#940): Expression takes the night-sleep skill's rest while lamp-skills
-# claims the night, and with no fresh claim sleeps by its own schedule, a fallback for one release.
-Environment=LAMP_REST_REQUESTS=on
 # "I'm unplugging you" folds the arm first (#1674, unplug.md): set on Body, Expression, Skills and Voice together
 # (#5747); lamp-52e6 20 Oct, #1699 row 1: ask, fold 6.7 s, head and base home, ready, Expression asleep.
 Environment=LAMP_UNPLUG=on

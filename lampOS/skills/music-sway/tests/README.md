@@ -3,7 +3,7 @@
 **How they were made.** Not on a lamp: no lamp publishes `ears/classes` yet
 (#1923). Each case's `.jsonl` files were written by a script in the format
 `lamp-bus record` writes: `ears/classes` every 500 ms, each message good for
-1.5 s (`expires_ms`), as lamp-ears says it with `LAMP_EARS_CLASSES=on`
+1.5 s (`expires_ms`), as lamp-ears says it
 (`crates/ears/src/classes.rs`), with a music score of 0.85 while music plays
 and 0.05 otherwise (a mute: `unavailable`, with no scores); and `voice/state`, kept until replaced (the three own-music cases say it on
 each change and once a second, as lamp-voice does). Each

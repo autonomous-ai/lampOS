@@ -70,7 +70,7 @@ pub struct Service<G: PinReader, S: StripReader> {
     primary: Option<Primary>,
     state: Publisher,
     events: Publisher,
-    /// `controls/pet`, declared only with `LAMP_HEAD_PET` on
+    /// `controls/pet`, declared only with head pads
     /// ([`Self::head_pet`]).
     pets: Option<Publisher>,
     /// With `LAMP_SHUTDOWN=on`: [`lamp_msgs::ShutdownRequest`], which setup's
@@ -409,7 +409,7 @@ impl<G: PinReader, S: StripReader> Service<G, S> {
         Ok(())
     }
 
-    /// `LAMP_HEAD_PET` on (#3997): a hand petting the head is said on
+    /// With head pads (#3997): a hand petting the head is said on
     /// `controls/pet`, and a kept hand's sleep is as `hold` says. Never
     /// called with it off, so `controls/pet` is not even declared then.
     pub fn head_pet(&mut self, bus: &Bus, hold: crate::touch::HoldSleeps) -> io::Result<()> {

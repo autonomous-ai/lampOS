@@ -838,7 +838,7 @@ pub const HEAD_PET_MOST_PER_SECOND: f32 = 25.0;
 /// `controls/touch` or `controls/touch_state` sees a new meaning. Said when
 /// the pet is told apart, again while it lasts (at most ten a second) with
 /// its intensity, and once more, `ended`, when the contact is let go. Only
-/// with `LAMP_HEAD_PET` on in Controls; off, nothing is said here.
+/// by Controls where the lamp has head pads.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct HeadPet {
     pub stamp: ClockStamp,

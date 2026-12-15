@@ -5148,9 +5148,6 @@ fn a_blank_lamp_runs_every_product_skill_as_the_skill() {
     );
     // A pet on the head is said in the product, and Head pat and its wiggle
     // answer it (#4133's design owner's yes, 29 Oct).
-    let controls =
-        fs::read_to_string(lamp.on("/etc/systemd/system/lamp-controls.service")).unwrap();
-    assert!(section(&controls, "Service").contains(&"Environment=LAMP_HEAD_PET=on"));
     for skill in ["head-pat", "head-pat-wiggle"] {
         assert!(install::PRODUCT_SKILLS.contains(&skill), "{skill}");
         assert!(
@@ -5407,37 +5404,28 @@ fn product_routine_state_is_private_persistent_and_its_switches_owned() {
         );
         assert!(Path::new(path).starts_with(format!("/var/lib/{directory}")));
     }
-    // Night sleep is a skill (#940): Expression's rest requests are on, in
-    // its own unit only; Bedtime and Morning's
+    // Bedtime and Morning's
     // night caps are on in Actions, Skills and the voice (#5753).
     for (unit, text) in install::PRODUCT {
         for line in section(text, "Service") {
-            for (switch, owner) in [
-                ("LAMP_REST_REQUESTS", "lamp-expression.service"),
-                ("LAMP_OUTPUT_CAPS", "lamp-actions.service"),
-            ] {
-                assert_eq!(
-                    line == format!("Environment={switch}=on"),
-                    line.contains(&format!("{switch}=on")),
-                    "{unit}: {line}"
+            assert_eq!(
+                line == "Environment=LAMP_OUTPUT_CAPS=on",
+                line.contains("LAMP_OUTPUT_CAPS=on"),
+                "{unit}: {line}"
+            );
+            if line.contains("LAMP_OUTPUT_CAPS=on") {
+                assert!(
+                    [
+                        "lamp-actions.service",
+                        "lamp-skills.service",
+                        "lamp-voice.service"
+                    ]
+                    .contains(unit),
+                    "{line}"
                 );
-                if line.contains(&format!("{switch}=on")) {
-                    let caps = switch == "LAMP_OUTPUT_CAPS"
-                        && ["lamp-skills.service", "lamp-voice.service"].contains(unit);
-                    assert!(*unit == owner || caps, "{line}");
-                }
             }
         }
     }
-    let (owner, switch) = ("lamp-expression.service", "LAMP_REST_REQUESTS");
-    let (_, text) = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == owner)
-        .unwrap();
-    assert!(
-        section(text, "Service").contains(&format!("Environment={switch}=on").as_str()),
-        "{owner}"
-    );
     // Health and crash reports are on in Cloud, which sends them only after
     // the person's yes, and in the voice, which can only stop them (#2862).
     // No other product unit sets the switch.
@@ -6361,7 +6349,6 @@ fn the_product_ears_score_room_sounds_for_music_sway() {
         .1;
     let service = section(ears, "Service");
     for line in [
-        "Environment=LAMP_EARS_CLASSES=on",
         "Environment=LAMP_PRIVACY_CONTROLS=on",
         "Environment=LAMP_EARS_CLASSES_MODEL=/opt/lampOS/ears/models/yamnet.onnx",
     ] {

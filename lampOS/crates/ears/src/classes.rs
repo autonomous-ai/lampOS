@@ -1,6 +1,6 @@
 //! Room sound classes on `ears/classes` (#1669): speech, music and laughter
 //! scores from YAMNet over mic1, and a door (a door, a sliding door, a slam
-//! or a knock) and footsteps (#2562). Off unless `LAMP_EARS_CLASSES=on`, and
+//! or a knock) and footsteps (#2562). It runs only with the privacy route, and
 //! only with `LAMP_PRIVACY_CONTROLS=on` (docs/sound-events.md).
 //!
 //! Capture hands each admitted 20 ms block to a bounded queue and never waits:
@@ -35,34 +35,23 @@ use std::{
 };
 use tract_onnx::{model::ParseResult, prelude::*};
 
-/// Only an exact `on` selects it, as with the other Ears switches.
-pub fn enabled(classes: Option<&str>) -> bool {
-    classes == Some("on")
-}
-
-/// Whether the classifier starts, from its switch (`LAMP_EARS_CLASSES`),
-/// the privacy route (`LAMP_PRIVACY_CONTROLS`) and, on a lamp with no slide,
+/// Whether the classifier starts, from the privacy route (`LAMP_PRIVACY_CONTROLS`) and, on a lamp with no slide,
 /// the person's stored yes to room sounds ([`room_sounds_yes`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Start {
-    /// The switch is not exactly `on`: nothing to say.
-    Off,
-    /// The switch is on, but the route is neither `on` (a lamp with a
+    /// The route is neither `on` (a lamp with a
     /// slide) nor `no-slide`: it never runs, said once.
     NotOnThisRoute,
-    /// The switch is on, on a lamp with no slide, and no yes is stored
+    /// On a lamp with no slide, no yes is stored
     /// (the lead's decision, First on #1722 at 07:33): said once.
     NoYes,
     /// It starts.
     Start,
 }
 
-/// [`Start`] for `classes` and `route`; `yes` is asked only on a lamp with
-/// no slide, with the switch on.
-pub fn start(classes: Option<&str>, route: Option<&str>, yes: impl FnOnce() -> bool) -> Start {
-    if !enabled(classes) {
-        Start::Off
-    } else if crate::privacy::slide(route) {
+/// [`Start`] for `route`; `yes` is asked only on a lamp with no slide.
+pub fn start(route: Option<&str>, yes: impl FnOnce() -> bool) -> Start {
+    if crate::privacy::slide(route) {
         Start::Start
     } else if route != Some("no-slide") {
         Start::NotOnThisRoute

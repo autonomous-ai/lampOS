@@ -11,7 +11,7 @@
 # (`ears/classes`, `voice/state`, `humans/faces/tracked`) while the sound
 # plays, and the recording is then replayed to the skill offline
 # (`lamp-skills test`) at noon, outside its quiet hours, to count what it would
-# have asked. lamp-ears runs with `LAMP_EARS_CLASSES=on` and EARS_MODEL for the
+# have asked. lamp-ears runs with EARS_MODEL for the
 # run only, in a drop-in under /run, removed on any exit and lamp-ears
 # restarted.
 #
@@ -143,7 +143,7 @@ for unit in $UNITS; do
   {
     echo '[Service]'
     [[ -n $SET_ROUTE ]] && echo "Environment=LAMP_PRIVACY_CONTROLS=$SET_ROUTE"
-    [[ $unit == lamp-ears ]] && printf 'Environment=LAMP_EARS_CLASSES=on\nEnvironment=LAMP_EARS_CLASSES_MODEL=%s\n' "$EARS_MODEL"
+    [[ $unit == lamp-ears ]] && printf 'Environment=LAMP_EARS_CLASSES_MODEL=%s\n' "$EARS_MODEL"
     true
   } >"$dropin"
 done

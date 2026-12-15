@@ -36,7 +36,7 @@ The voice keeps mic2 to itself; the two parts never share a device.
 | `ears/level` | `RoomSound` | latest, every 100 ms | The last 100 ms in dBFS; the room's quiet (the tenth percentile of the last 30 s heard while the lamp was not speaking; none for the first two seconds); whether the lamp's own voice is in it |
 | `ears/sudden` | `SuddenSound` | event | Its loudest 20 ms, the quiet it rose out of, how long it stayed 10 dB over the quiet in the 300 ms it was watched, whether that was under 200 ms ("short": a knock, a clap) or not (a voice, a chair, music), and how long ago it began |
 | `diagnostics` | `Diagnostic` | every second | `ears`: ok, or an error with why the microphone does not open; the quiet now, how many sudden sounds, overruns. With `LAMP_PRIVACY_CONTROLS=on` (the product's), always ok, "microphone observed open" or "closed", with `privacy_controls`, `capture_open_observed`, `capture_observed_us`, `capture_clock_id` and `capture_failures` (`privacy_runtime.rs`) |
-| `ears/classes` | `SoundClasses` | latest, every 500 ms | Only with `LAMP_EARS_CLASSES=on` and `LAMP_PRIVACY_CONTROLS=on`, or `no-slide` with the person's stored yes ([privacy-switch.md](privacy-switch.md)): speech, music, laughter, door and footsteps scores (#2562) of the last patch, or why there are none (below, and [sound-events.md](sound-events.md)) ; `own_voice` `present` for a window the lamp spoke into, else `unknown` ([sound-events.md](sound-events.md)) |
+| `ears/classes` | `SoundClasses` | latest, every 500 ms | Only with `LAMP_PRIVACY_CONTROLS=on`, or `no-slide` with the person's stored yes ([privacy-switch.md](privacy-switch.md)): speech, music, laughter, door and footsteps scores (#2562) of the last patch, or why there are none (below, and [sound-events.md](sound-events.md)) ; `own_voice` `present` for a window the lamp spoke into, else `unknown` ([sound-events.md](sound-events.md)) |
 
 **When a sound is sudden.** A 20 ms block at least 30 dB over the quiet
 (`--rise-db`, 10 to 60) and at least -40 dBFS, after 200 ms that averaged under 10 dB over the quiet.
@@ -272,19 +272,18 @@ private storage and retention limits are required policy, not a property the
 publisher can enforce after handing a block to a subscriber.
 
 
-## Optional room sound classes (#1669)
+## Room sound classes (#1669)
 
-`LAMP_EARS_CLASSES=on` (exactly `on`) scores speech, music, laughter, a door
+lamp-ears scores speech, music, laughter, a door
 and footsteps (#2562) with a pinned YAMNet and publishes them on
-`ears/classes`. It is off unless set (on in the product unit since 9 Nov,
-#5748), and runs only with
+`ears/classes`. It runs only with
 `LAMP_PRIVACY_CONTROLS=on`, a lamp with a slide, or with `no-slide`
 ([privacy-switch.md](privacy-switch.md#a-lamp-with-no-slide-no-slide)) and
 the person's stored yes (`/var/lib/lampOS/consent/room-sounds.json`,
 `classes::start`); otherwise one journal line says no classifier runs. `LAMP_EARS_CLASSES_MODEL` is the absolute path to
 `yamnet.onnx`, with `yamnet.data` beside it; both must match their pinned
 SHA256 or the topic says `invalid_model`. The product's `lamp-ears.service`
-sets both (`/opt/lampOS/ears/models/yamnet.onnx`), and `models.json` places
+sets it (`/opt/lampOS/ears/models/yamnet.onnx`), and `models.json` places
 the two files there (our own conversion, #6232, sound-events.md).
 
 Capture offers each admitted block, from the same post-read callback as the
@@ -295,7 +294,7 @@ writes nothing; any gap, mute, epoch or fence change, overflow or age past
 2 s purges it. The Bus pump publishes a score only while that era still
 holds authority and the result is under 2 s old. The retention, timing and
 measurements are in [sound-events.md](sound-events.md), "The publisher
-behind LAMP_EARS_CLASSES". Guard mode's watch reads the topic
+of the room sound classes". Guard mode's watch reads the topic
 (`skills/src/watch.rs`, arrivals by sound), and so does the control door's watch
 (`control/src/watch.rs`).
 

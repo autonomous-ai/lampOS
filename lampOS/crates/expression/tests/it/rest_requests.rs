@@ -639,17 +639,6 @@ fn wrong_boot_or_target_and_default_off_fail_quiet() {
     assert_eq!(cold.rest_state(START).unwrap().phase, Phase::Refused);
     let output = cold.tick(START);
     assert!(output.body.is_none() && output.light.is_none());
-    assert!(runtime::rest_requests_on(Some("on")));
-    for value in [
-        None,
-        Some("off"),
-        Some("true"),
-        Some("1"),
-        Some("ON"),
-        Some(" on"),
-    ] {
-        assert!(!runtime::rest_requests_on(value));
-    }
 }
 
 #[test]

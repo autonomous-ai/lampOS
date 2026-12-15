@@ -482,7 +482,7 @@ filled in from another topic, such as `room/state` for `room/presence`:
 | `room/presence` | lamp-eyes | `LAMP_PRESENCE=on` (not in `docs/switches.md` yet) |
 | `mood/state` | lamp-mood | Published while the service runs |
 | `light/state` | lamp-actions (the ring) | always |
-| `ears/classes` | lamp-ears | `LAMP_EARS_CLASSES=on`, which needs `LAMP_PRIVACY_CONTROLS=on` |
+| `ears/classes` | lamp-ears | `LAMP_PRIVACY_CONTROLS=on` |
 | `clock/local` | no bus part: lamp-skills computes it inside its engine | the service computes it from the lamp's local time the same way |
 
 A remote add-on that needs a topic the lamp doesn't publish gets nothing to

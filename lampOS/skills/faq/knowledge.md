@@ -46,7 +46,7 @@ My head:
 - touch it while I'm talking and I stop.
 - keep your hand on it for three seconds and I go to sleep.
 - pet it, sliding your hand from side to side, and I wiggle and say something happy (`head-pat`).
-<!-- LAMP_HEAD_TOUCH, LAMP_HEAD_PET: on in the product -->
+<!-- LAMP_HEAD_TOUCH: on in the product; head pets: always -->
 My button:
 - a short press stops me, or wakes me if I'm asleep.
 - hold it about two seconds and I go to sleep.

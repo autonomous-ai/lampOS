@@ -685,7 +685,7 @@ second actuator writer into lampOS.
 
 Reuse the current Expression sleep/wake renderer and the body's #1192
 fold/pause guard. Move automatic local-night/absence and first-person morning
-selection into skill data when `LAMP_REST_REQUESTS=on`; retain manual sleep,
+selection into skill data; retain manual sleep,
 privacy, name, reminder and conversation reflexes. A session-bound leased
 intent, terminal episode history and a separate planning receipt keep an
 old skill or owner from resuming cancelled work. The morning Say hum waits

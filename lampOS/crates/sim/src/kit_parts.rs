@@ -12,10 +12,9 @@ use std::{
 const SCHEDULE: &[(&str, &str)] = &[];
 /// lamp-expression.service's switches, less `LEFT_OUT`.
 #[cfg(test)]
-const EXPRESSION: &[(&str, &str)] = &[("LAMP_REST_REQUESTS", "on")];
+const EXPRESSION: &[(&str, &str)] = &[];
 /// lamp-actions.service's switches for timers, reminders and short answers, given to the lamp-actions beside the kit.
-const ACTIONS_SCHEDULE: &[(&str, &str)] =
-    &[("LAMP_SCHEDULE_TOOLS", "on"), ("LAMP_SCHEDULE_MOVE", "on")];
+const ACTIONS_SCHEDULE: &[(&str, &str)] = &[("LAMP_SCHEDULE_TOOLS", "on")];
 /// The units' switches a desktop lamp does not set, as the container does not: unplugging and the body's energy are set on four parts
 /// together.
 #[cfg(test)]

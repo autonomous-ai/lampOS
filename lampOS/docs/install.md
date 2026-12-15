@@ -254,7 +254,7 @@ lamp-06c1 (#2803, #2804), with `LAMP_OUTPUT_CAPS=on` in the Actions, Skills
 and voice units for its night ceilings; it adds no advertised tool. Watches
 you leave (#1669) is on in the product since #2834, with
 the eyes' `LAMP_ACTIVITY=place`, and Music sway (#1669) since #5770, with
-the ears' sound classes (`LAMP_EARS_CLASSES=on` since #5748, YAMNet's files
+the ears' sound classes (since #5748, YAMNet's files
 placed by `models.json`, #6232). Watches you leave follows the sitter
 by place only, never by a face print. With `room/activity` said, Stretch
 break, already on, also waits while a head is down (reading, writing) and
@@ -316,7 +316,7 @@ and `LAMP_MEMORY_ROLE=on`'s `set_role` and `end_role` since 9 Nov, and
 `LAMP_SLEEP_ASKED=on`'s `go_to_sleep` since #6853, and seen activity's
 `look_at_my_desk` and `stop_looking_at_my_desk` since #6543, its
 `offer_desk_noticing` only with `LAMP_SEEN_VOICE_OFFER=on`, off in the product), the
-actions part's 17 and `use_skill`, reaching Dance's `dance` and Pose's
+actions part's 18 and `use_skill`, reaching Dance's `dance` and Pose's
 `set_pose`, which comes with the product since #4135 (`PRODUCT_FUNCTIONS` in
 `crates/update/tests/functions.rs`, which fails if one is left out or the
 count changes). On the product's route a chat request takes 64
@@ -372,8 +372,8 @@ with `StateDirectory=lampos-skills-state`; Actions is given
 `StateDirectoryMode=0700` and run as `lampos`; systemd creates and owns these
 directories when their services start. Install writes the unit declarations,
 not the runtime journals. The paths do not enable a feature.
-`LAMP_REST_REQUESTS` (Expression) is on
-in the product units for Night sleep (#940): its rest leased to Expression
+Expression takes
+rest requests for Night sleep (#940): its rest leased to Expression
 and its claim on the night, with Expression's built-in sleep as the
 fallback for one release; `LAMP_OUTPUT_CAPS=on` in the same units since
 #5753, for Bedtime and Morning's night caps. Actions

@@ -326,7 +326,7 @@ removal or measured handle-close/visible-light latency.
 |---|---|---|---|---|
 | `TouchEvent` | `controls/touch` | event | none / 500 ms | A touch gesture on the head or the strip, from `lamp-controls --touch` |
 | `TouchState` | `controls/touch_state` | latest | 100 ms / 300 ms | Each touch source's state now, and its events kept |
-| `HeadPet` | `controls/pet` | event | none / 500 ms | A pet on the head (#3997), only with `LAMP_HEAD_PET=on` |
+| `HeadPet` | `controls/pet` | event | none / 500 ms | A pet on the head (#3997) |
 
 `touch_topics()` declares `controls/touch` (`TouchEvent`, event, 500 ms
 transport lifespan) and `controls/touch_state` (`TouchState`, latest,
@@ -338,8 +338,8 @@ older readers refuse an unknown gesture and would then refuse the whole
 retained `controls/touch_state`. `HeadPet` ignores additional fields; its
 check holds `began_us <= petted_us <= observed_us <= stamp.at_us`, at least 3
 swaps, `swaps_per_second` from 0 to 25, and `ended` only with `resting`
-([controls.md](controls.md), "A pet"). Only `lamp-controls` with
-`LAMP_HEAD_PET=on` declares and publishes it.
+([controls.md](controls.md), "A pet"). Only `lamp-controls`, on a
+lamp with head pads, declares and publishes it.
 Only the explicit `lamp-controls --touch` path publishes them: a change at
 once, what only grows while a hand stays at most every 20 ms, events, and
 every 100 ms otherwise ([controls.md](controls.md)). `TouchEvent`,
@@ -571,7 +571,7 @@ topic catalogue. Neither carries any sound.
 |---|---|---|---|---|
 | `RoomSound` | `ears/level` | latest | 100 ms / none | The room microphone's last 100 ms in dBFS, the room's quiet (none for the first two seconds), whether the lamp's own voice is in it |
 | `SuddenSound` | `ears/sudden` | event | none / none | A sound that rose suddenly out of the quiet: its loudest 20 ms, the quiet, how long it stayed loud in 300 ms, whether that was short, how long ago it began |
-| `SoundClasses` | `ears/classes` | latest | 500 ms / 1,500 ms | Unavailable with no scores, or multi-label speech/music/laughter scores with original window times, completion, capture epoch, model id and own-voice evidence; Ears publishes it only with `LAMP_EARS_CLASSES=on` and `LAMP_PRIVACY_CONTROLS=on`, or `no-slide` with the person's stored yes, off by default (#1669, sound-events.md) |
+| `SoundClasses` | `ears/classes` | latest | 500 ms / 1,500 ms | Unavailable with no scores, or multi-label speech/music/laughter scores with original window times, completion, capture epoch, model id and own-voice evidence; Ears publishes it only with `LAMP_PRIVACY_CONTROLS=on`, or `no-slide` with the person's stored yes, off by default (#1669, sound-events.md) |
 | `BodySound` | `ears/body` | event | none / none | Reserved. No product publisher. |
 | `LampDid` | `lamp/did` | event | none / none | One outward action the lamp took, with its reason: who decided (the part and the skill or rule), what (spoke, moved, lit, started a task), a short fact in plain words as the reason (at most 120 characters; what the lamp measured or decided, never a word a person said), when and how it went (done, refused, cut); local, no action history kept by the voice (#7757) |
 | `AppTriggers` | `apps/triggers` | latest | 10 s / 30 s | The spoken triggers of the apps running now (each manifest's `triggers`, at most 8 an app); written by lamp-control, read by the voice; local, no audio (#7415 piece 6, [apps.md](apps.md)) |

@@ -1,5 +1,5 @@
 //! Off the lamp (#1669): a WAV file's room sound scores, as `lamp-ears`
-//! with `LAMP_EARS_CLASSES=on` would publish them, so a track or a line can
+//! would publish them, so a track or a line can
 //! be checked on a Mac before a lamp run and the lamp's numbers read
 //! against it. Run only when named:
 //!

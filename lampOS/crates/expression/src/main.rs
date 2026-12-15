@@ -33,8 +33,8 @@ Output files are created new, never overwritten. Live --record is bounded to 64 
 local time's minutes east of UTC (420 in Vietnam), the same all year; --zone system reads the\n\
 lamp's own time zone (or names one), follows its daylight saving and takes up a zone setup\n\
 changes without a restart. A catalogue with autonomous sleep needs one.\n\
-LAMP_REST_REQUESTS=on selects leased skill rest/wake requests instead of the automatic\n\
-night/presence schedule; off otherwise. It does not enable actuator output without --enable.\n\
+Skills' leased rest and wake requests are taken; the built-in night/presence schedule is the\n\
+fallback while no skill claims the night. Actuator output still needs --enable.\n\
 --kernel-clock gives the time of day only while the kernel says the clock is set.\n\
 --head-touch reads the head's requests from --touch Controls: a hand kept on the head is leaned\n\
 into, a three-second hold puts it to sleep, a tap wakes it (docs/alive.md, #711).\n\
@@ -306,13 +306,8 @@ fn run(args: Arguments) -> Result<(), Box<dyn std::error::Error>> {
             Err(error) => eprintln!("lamp-expression: no startle until a restart: {error}"),
         }
     }
-    let rest_requests = runtime::rest_requests_on(
-        std::env::var(runtime::REST_REQUESTS_ENVIRONMENT)
-            .ok()
-            .as_deref(),
-    );
-    // With rest requests on as well: with no skill claiming the night, the
-    // built-in schedule is the fallback (#940), and it needs the zone too.
+    // With no skill claiming the night, the built-in schedule is the
+    // fallback (#940), and it needs the zone too.
     if args.command == "serve"
         && catalogue
             .alive
@@ -361,9 +356,7 @@ fn run(args: Arguments) -> Result<(), Box<dyn std::error::Error>> {
     if args.head_touch {
         service = service.with_head_touch(&bus)?;
     }
-    if rest_requests {
-        service = service.with_rest_requests(&bus)?;
-    }
+    service = service.with_rest_requests(&bus)?;
     // The character's energy level, under the body's own switch (#6893).
     if lamp_body::energy_in::enabled_from_environment() {
         service = service.with_energy(&bus);

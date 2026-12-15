@@ -93,8 +93,8 @@ product's `lamp-cloud.service` sets it since 9 Nov (#5752).
   least 0.10 of the picture's height is seen) until it says nobody again,
   which the eyes say 20 s after the last face or voice.
 - **Arrivals by sound** (#2562). The ears'
-  room sound classes (`ears/classes`, `lamp_msgs::SoundClasses`, with
-  `LAMP_EARS_CLASSES=on` in `lamp-ears`) now score a door and footsteps too
+  room sound classes (`ears/classes`, `lamp_msgs::SoundClasses`, from
+  `lamp-ears`) now score a door and footsteps too
   (YAMNet's `Walk, footsteps`, and for a door the highest of `Door`,
   `Sliding door`, `Slam` and `Knock`: a knock on a door is AudioSet's
   `Knock`, not `Door`; `Tap`, which desk taps and typing raise, is left
@@ -230,7 +230,7 @@ it as `Environment=LAMP_SKILLS_KNOWN_FILE=/run/lampos-eyes/known`, not as the
 flag: `--known-file` is as new as guard mode, and an older `lamp-skills`
 would end at its start on it (#2157), where it ignores the line. Without the
 file, the watch knows no face, says "someone I don't know" or "someone", and
-ends only when you say stop. Arrivals by sound need `LAMP_EARS_CLASSES=on`
+ends only when you say stop. Arrivals by sound need the room sound classes
 in `lamp-ears`. The
 turn of the head needs the body's gaze socket (`--gaze-socket`), and "I'm
 off guard" the voice's say service (`LAMP_SAY=on`).

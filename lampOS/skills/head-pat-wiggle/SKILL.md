@@ -6,7 +6,7 @@ description: When a hand that petted the lamp's head lifts and stays off for two
 # Head pat wiggle
 
 A pet is a hand sliding left and right across the lamp's head (docs/controls.md,
-"A pet"). Controls says it on `controls/pet`, only with `LAMP_HEAD_PET=on`,
+"A pet"). Controls says it on `controls/pet`,
 and says `ended` when the hand lifts.
 
 When the hand lifts and stays off the head for two seconds, the lamp is pleased: its base gives a small, quick
