@@ -156,6 +156,18 @@ impl Clock {
     }
 }
 
+// The limits worker reads its snapshot independently of the light tool calls
+// under test. Answer that private operation without counting it as a call.
+const EMPTY_CAPS: &[u8] = b"{\"ok\":true,\"snapshot\":{\"active\":[]}}\n";
+
+fn answered_caps(mut stream: &UnixStream, line: &str) -> bool {
+    if serde_json::from_str::<serde_json::Value>(line).unwrap()["op"] != "caps_get" {
+        return false;
+    }
+    let _ = stream.write_all(EMPTY_CAPS);
+    true
+}
+
 fn skills_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills")
 }
@@ -180,6 +192,40 @@ fn welcome_back_with(dir: &Path, from: &str, to: &str) -> PathBuf {
     assert!(toml.contains(from), "{from}");
     fs::write(skill.join("skill.toml"), toml.replace(from, to)).unwrap();
     skill
+}
+
+/// C45 has no periodic cooldown. It rearms only after recovery. The
+/// recordings exercise the droop and capped white breath, release, quiet
+/// hours, brief restarts, a missing part and waiting out a conversation.
+#[test]
+fn c45_not_feeling_well_waits_for_rest_and_rearms_on_recovery() {
+    let dir = skills_root().join("not-feeling-well");
+    let skill = fs::read_to_string(dir.join("skill.toml"))
+        .unwrap()
+        .parse::<toml::Table>()
+        .unwrap();
+    let triggers = skill["trigger"].as_array().unwrap();
+    assert_eq!(triggers.len(), 2);
+    for trigger in triggers {
+        assert_eq!(trigger["topic"].as_str(), Some("lamp/health"));
+        assert_eq!(trigger["gap"].as_str(), Some("10s"));
+        assert_eq!(trigger["rearm"].as_str(), Some("ends"));
+        assert_eq!(trigger["wait"].as_str(), Some("1h"));
+        assert!(trigger.get("cooldown").is_none());
+    }
+    assert_eq!(triggers[0]["field"].as_str(), Some("level"));
+    assert_eq!(triggers[0]["equals"].as_str(), Some("error"));
+    assert_eq!(triggers[0]["for"].as_str(), Some("30s"));
+    assert_eq!(triggers[1]["field"].as_str(), Some("quiet_ms"));
+    assert_eq!(triggers[1]["above"].as_integer(), Some(299_999));
+    let voice = &skill["while"][0];
+    assert_eq!(voice["topic"].as_str(), Some("voice/state"));
+    assert_eq!(voice["equals"].as_str(), Some("resting"));
+    assert_eq!(skill["quiet"]["from"].as_str(), Some("22:00"));
+    assert_eq!(skill["quiet"]["to"].as_str(), Some("08:00"));
+    let (passed, missing) = run_tests(&dir).unwrap();
+    assert_eq!(missing, 0);
+    assert!(passed >= 11, "{passed} C45 recordings");
 }
 
 #[test]
@@ -538,11 +584,19 @@ fn every_skill_folder_says_its_kind_and_version() {
         named(SkillKind::Core),
         [
             "bedtime-morning",
+            "body-default-gaze",
+            "body-energy",
+            "body-idle",
+            "body-look-at-name",
+            "body-presence",
+            "body-rest-glance",
+            "body-wake",
             "dance",
             "faq",
             "feelings",
             "head-pat",
             "head-pat-wiggle",
+            "hold-to-sleep",
             "laugh-glance",
             "light-out",
             "light-scenes",
@@ -1782,7 +1836,7 @@ struct Seen {
 /// How the program is to light (#940).
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Ring {
-    /// Without `LAMP_LIGHT_REQUESTS`: through the actions part.
+    /// Without a ring clock: through the actions part.
     Off,
     /// With it, and a ring that takes `light/request`.
     Asked,
@@ -1941,6 +1995,9 @@ fn the_program_timed(
         for stream in actions.incoming().flatten() {
             let mut line = String::new();
             BufReader::new(&stream).read_line(&mut line).unwrap();
+            if answered_caps(&stream, &line) {
+                continue;
+            }
             let call: serde_json::Value = serde_json::from_str(&line).unwrap();
             match call["name"].as_str().unwrap() {
                 "light_colour" => {
@@ -2018,9 +2075,7 @@ fn the_program_timed(
     if skip {
         command.env("LAMP_SKILLS_ASK", "skip");
     }
-    command.env_remove("LAMP_LIGHT_REQUESTS");
     if lighting != Ring::Off {
-        command.env("LAMP_LIGHT_REQUESTS", "on");
         command.args(["--boot-id", "boot-test"]);
     }
     let mut requests =
@@ -2292,7 +2347,7 @@ fn with_the_switch_and_nothing_to_take_it_the_light_is_left_and_the_run_says_why
     assert!(seen.lights.is_empty(), "{:?}", seen.lights);
     let done = &seen.events[3].why;
     assert!(
-        done.contains("light warm: left alone, since nothing takes light/request (the ring needs LAMP_LIGHT_REQUESTS=on)"),
+        done.contains("light warm: left alone, since nothing takes light/request"),
         "{done}"
     );
     assert!(!done.contains("given back"), "{done}");
@@ -4677,6 +4732,9 @@ fn a_declared_tool_is_in_the_tools_file_and_a_call_runs_the_skills_steps() {
         for stream in actions.incoming().flatten() {
             let mut line = String::new();
             BufReader::new(&stream).read_line(&mut line).unwrap();
+            if answered_caps(&stream, &line) {
+                continue;
+            }
             let call: serde_json::Value = serde_json::from_str(&line).unwrap();
             if let Some(colour) = call["args"]["colour"].as_str() {
                 shown
@@ -4698,6 +4756,7 @@ fn a_declared_tool_is_in_the_tools_file_and_a_call_runs_the_skills_steps() {
     let _running = Running(
         Command::new(env!("CARGO_BIN_EXE_lamp-skills"))
             .env("LAMP_SKILLS_ANY_ASKER", "on")
+            .args(["--boot-id", "boot-test"])
             .args([
                 "--dir".as_ref(),
                 root.join("skills").as_os_str(),
@@ -4841,6 +4900,24 @@ fn one_action_reply(
     cancelled: &AtomicBool,
     watch: Option<ActionReplyWatch>,
 ) -> io::Result<Option<serde_json::Value>> {
+    let accept_by = Instant::now() + Duration::from_secs(20);
+    loop {
+        let request = reply_to_request(&listener, cancelled, watch.as_ref(), accept_by)?;
+        if !request
+            .as_ref()
+            .is_some_and(|call| call["op"] == "caps_get")
+        {
+            return Ok(request);
+        }
+    }
+}
+
+fn reply_to_request(
+    listener: &UnixListener,
+    cancelled: &AtomicBool,
+    watch: Option<&ActionReplyWatch>,
+    accept_by: Instant,
+) -> io::Result<Option<serde_json::Value>> {
     use rustix::event::{PollFd, PollFlags, Timespec, poll};
 
     const SLICE: Duration = Duration::from_millis(20);
@@ -4860,7 +4937,6 @@ fn one_action_reply(
     listener.set_nonblocking(true)?;
     record(ActionReplyStage::Listening)?;
     // Longer than the unchanged 10 s registry wait; neither call waits here.
-    let accept_by = Instant::now() + Duration::from_secs(20);
     let mut stream = loop {
         if cancelled.load(Ordering::SeqCst) {
             return Ok(None);
@@ -4869,7 +4945,7 @@ fn one_action_reply(
         match listener.accept() {
             Ok((stream, _)) => break stream,
             Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
-                lamp_ipc::readable(&listener, left.min(SLICE))?;
+                lamp_ipc::readable(listener, left.min(SLICE))?;
             }
             Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
             Err(error) => return Err(error),
@@ -4921,8 +4997,13 @@ fn one_action_reply(
             record(ActionReplyStage::PartialRequest)?;
         }
     }
-    let request = serde_json::from_slice(&line)
+    let request: serde_json::Value = serde_json::from_slice(&line)
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
+    let ack = if request["op"] == "caps_get" {
+        EMPTY_CAPS
+    } else {
+        ACK
+    };
     // Configure before the control may close the peer. The ACK's absolute
     // budget is enforced around nonblocking writes and bounded POLLOUT waits.
     stream.set_nonblocking(true)?;
@@ -4940,12 +5021,12 @@ fn one_action_reply(
         }
     }
     let mut written = 0;
-    while written < ACK.len() {
+    while written < ack.len() {
         if cancelled.load(Ordering::SeqCst) {
             return Ok(None);
         }
         remaining(exchange_by)?;
-        match stream.write(&ACK[written..]) {
+        match stream.write(&ack[written..]) {
             Ok(0) => return Err(io::Error::new(io::ErrorKind::WriteZero, "Actions mock ACK")),
             Ok(n) => written += n,
             Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
@@ -5128,6 +5209,7 @@ fn a_repeat_call_with_only_made_steps_is_refused_while_its_run_is_under_way() {
         running = Some(Running(
             Command::new(env!("CARGO_BIN_EXE_lamp-skills"))
                 .env("LAMP_SKILLS_ANY_ASKER", "on")
+                .args(["--boot-id", "boot-test"])
                 .args([
                     "--dir".as_ref(),
                     root.join("skills").as_os_str(),
@@ -5212,6 +5294,9 @@ fn a_repeat_tool_call_holds_the_runs_pose_again_and_only_that() {
         for stream in actions.incoming().flatten() {
             let mut line = String::new();
             BufReader::new(&stream).read_line(&mut line).unwrap();
+            if answered_caps(&stream, &line) {
+                continue;
+            }
             // Kept before it is answered: a call answered was seen.
             let _ = called.send(line);
             (&stream)
@@ -5227,7 +5312,6 @@ fn a_repeat_tool_call_holds_the_runs_pose_again_and_only_that() {
     let _running = Running(
         Command::new(env!("CARGO_BIN_EXE_lamp-skills"))
             .env("LAMP_SKILLS_ANY_ASKER", "on")
-            .env_remove("LAMP_LIGHT_REQUESTS")
             .env_remove("LAMP_BODY_REQUESTS")
             .args(["--boot-id", "boot-test"])
             .args([
@@ -5893,6 +5977,9 @@ fn a_held_dim_asked_of_the_policy(moved: bool) -> (SkillEvent, Option<SkillEvent
         for stream in actions.incoming().flatten() {
             let mut line = String::new();
             BufReader::new(&stream).read_line(&mut line).unwrap();
+            if answered_caps(&stream, &line) {
+                continue;
+            }
             if line.contains("light_dimmer") {
                 light.level -= 1;
             } else if line.contains("light_brighter") {
@@ -6616,6 +6703,9 @@ fn the_dance_asking(
         for stream in actions.incoming().flatten() {
             let mut line = String::new();
             BufReader::new(&stream).read_line(&mut line).unwrap();
+            if answered_caps(&stream, &line) {
+                continue;
+            }
             let call: serde_json::Value = serde_json::from_str(&line).unwrap();
             if call["name"] == "light_colour" {
                 light.colour = call["args"]["colour"].as_str().unwrap().into();
@@ -7440,9 +7530,8 @@ fn without_the_ring_the_light_is_never_put_out() {
         .find(|event| event.stage == SkillStage::Done)
         .expect("done");
     assert!(
-        done.why.contains(
-            "light out: left alone, since only the ring puts it out (LAMP_LIGHT_REQUESTS=on)"
-        ),
+        done.why
+            .contains("light out: left alone, since only the ring puts it out"),
         "{}",
         done.why
     );
@@ -9024,6 +9113,9 @@ impl ToolProgram {
             for stream in actions.incoming().flatten() {
                 let mut line = String::new();
                 BufReader::new(&stream).read_line(&mut line).unwrap();
+                if answered_caps(&stream, &line) {
+                    continue;
+                }
                 let call: serde_json::Value = serde_json::from_str(&line).unwrap();
                 if let Some(colour) = call["args"]["colour"].as_str() {
                     shown
@@ -12626,7 +12718,6 @@ fn guard_mode_texts_a_visit_on_messages_out_and_ends_on_the_askers_face() {
                 OsStr::new("boot-test"),
             ])
             .args(clock.args())
-            .env("LAMP_LIGHT_REQUESTS", "on")
             .env_remove("LAMP_SKILLS_ASK")
             .spawn()
             .unwrap(),
@@ -12924,7 +13015,6 @@ fn guard_mode_counts_only_while_its_mark_shows_and_asks_for_it_again() {
                 OsStr::new("boot-test"),
             ])
             .args(clock.args())
-            .env("LAMP_LIGHT_REQUESTS", "on")
             .env_remove("LAMP_SKILLS_ASK")
             .spawn()
             .unwrap(),
@@ -13127,7 +13217,6 @@ fn guard_mode_pauses_under_the_persons_light_until_they_ask_again() {
                 OsStr::new("boot-test"),
             ])
             .args(clock.args())
-            .env("LAMP_LIGHT_REQUESTS", "on")
             .env_remove("LAMP_SKILLS_ASK")
             .spawn()
             .unwrap(),
@@ -13355,7 +13444,6 @@ fn guard_mode_counts_nothing_once_the_ring_has_not_confirmed_its_mark_for_30_s()
                 OsStr::new("boot-test"),
             ])
             .args(clock.args())
-            .env("LAMP_LIGHT_REQUESTS", "on")
             .env_remove("LAMP_SKILLS_ASK")
             .spawn()
             .unwrap(),
@@ -16068,6 +16156,43 @@ fn unplug_operation_is_the_core_grant_not_the_skill_name() {
     }
 }
 
+#[test]
+fn body_reflex_accepts_only_the_shipped_core_definition_and_no_actions() {
+    let dir = tempfile::tempdir().unwrap();
+    let valid = include_str!("../../../../skills/body-idle/skill.toml");
+    let skill = load(&skill_with(dir.path(), "body-idle", valid)).unwrap();
+    assert!(skill.tool.is_none());
+    assert!(skill.permissions.grants("body_reflex"));
+    for (from, to) in [
+        ("kind = \"core\"", "kind = \"addon\""),
+        ("kind = \"core\"", "kind = \"installable\""),
+        ("needs = [\"body\"]", "needs = []"),
+        ("version = \"1.0.0\"", "version = \"2.0.0\""),
+        ("core = [\"body_reflex\"]", "core = []"),
+        ("[\"body_reflex\"]", "[\"body_reflex\", \"sleep\"]"),
+        ("[permissions]", "[permissions]\nspeak = true"),
+        ("[permissions]", "tool = \"wake_up\"\n[permissions]"),
+        ("[body_reflex]", "[[do]]\nsay = \"Hi\"\n[body_reflex]"),
+        (
+            "[body_reflex]",
+            "[trigger]\ntopic = \"voice/state\"\n[body_reflex]",
+        ),
+        ("[body_reflex]", "[present]\nenabled = false\n[body_reflex]"),
+        ("[40, 180]", "[41, 180]"),
+    ] {
+        let changed = valid.replace(from, to);
+        assert_ne!(valid, changed);
+        assert!(
+            load(&skill_with(dir.path(), "body-idle", &changed)).is_err(),
+            "{to}"
+        );
+    }
+    let missing = valid.split_once("[body_reflex]").unwrap().0;
+    assert!(load(&skill_with(dir.path(), "body-idle", missing)).is_err());
+    assert!(load(&skill_with(dir.path(), "body-wake", valid)).is_err());
+    assert!(load(&skill_with(dir.path(), "my-reflex", valid)).is_err());
+}
+
 /// The startle (#2822): its move is its own `[startle]`, only with the
 /// `startle` grant, held to Expression's check, and it is Expression's
 /// reflex, so the skill has no trigger, tool or steps of its own.
@@ -18266,4 +18391,22 @@ fn a_held_reminder_is_not_asked_again() {
     let put: Vec<serde_json::Value> = put.try_iter().collect();
     assert!(put.iter().all(|ask| ask["act"] == "reminder"), "{put:?}");
     assert_eq!(put.len(), 1, "{put:?}");
+}
+
+#[test]
+fn hold_to_sleep_accepts_only_the_bundled_core_bindings() {
+    let dir = tempfile::tempdir().unwrap();
+    load(&skills_root().join("hold-to-sleep")).unwrap();
+    for (i, (from, to)) in [
+        ("kind = \"core\"", "kind = \"app\""),
+        ("core = [\"hold_to_sleep\"]", "core = []"),
+        ("head = \"cue\"", "head = \"conversation_cue\""),
+        ("base = \"conversation_cue\"", "base = \"shutdown\""),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let folder = repo_skill_with(&dir.path().join(i.to_string()), "hold-to-sleep", from, to);
+        assert!(load(&folder).is_err(), "{to}");
+    }
 }

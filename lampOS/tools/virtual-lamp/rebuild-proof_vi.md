@@ -22,6 +22,8 @@ hẹn giờ cho Voice đúng hạn theo đồng hồ ảo, kiểm tra câu báo 
 và trạng thái hoàn tất. Phép thử không đo độ trễ của micrô và loa thật hay
 kiểm tra toàn bộ trình giám sát thiết bị.
 
+Actions dùng thư mục riêng `output-caps` (0700) trong thư mục tạm. Trình kiểm tra truyền đường dẫn bằng `--caps-dir`.
+
 Bước chín, `name_pause_request`, đưa vào bộ phát hiện tiếng nói một tiếng gọi
 “Lamp.” dài 400 ms, 900 ms im lặng rồi một câu hỏi dài 1 giây. Hai đoạn có
 dấu âm thanh riêng. Mô hình giả lập đợi 500 ms sau khi nhận câu. Âm thanh

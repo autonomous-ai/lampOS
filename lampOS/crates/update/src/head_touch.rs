@@ -348,6 +348,7 @@ fn no_mode_overrides(
                 if service(&text).lines().any(|line| {
                     line.ends_with('\\')
                         || line.starts_with("ExecStart=")
+                        || line.starts_with(HEAD_READER)
                         || line == "Environment="
                         || line.starts_with("EnvironmentFile=")
                         || line.starts_with("PassEnvironment=")
@@ -567,6 +568,30 @@ fn body_reader(
         .ok_or("head touch needs installed lamp-body.service".into())
 }
 
+// New units identify the built-in reader with service metadata. A missing
+// environment variable alone cannot distinguish them from pre-touch units.
+const HEAD_READER: &str = "X-LampOS-HeadReader=";
+
+#[derive(PartialEq, Eq)]
+enum HeadReader {
+    Absent,
+    Switched,
+    BuiltIn,
+}
+
+fn head_reader(service: &str) -> Result<HeadReader, String> {
+    let mut versions = service
+        .lines()
+        .filter_map(|line| line.strip_prefix(HEAD_READER));
+    let switch = unit::environment(service, "LAMP_HEAD_TOUCH");
+    match (versions.next(), versions.next(), switch.as_deref()) {
+        (Some("1"), None, None) => Ok(HeadReader::BuiltIn),
+        (None, None, Some("on")) => Ok(HeadReader::Switched),
+        (None, None, _) => Ok(HeadReader::Absent),
+        _ => Err("head touch needs an unambiguous reader version".into()),
+    }
+}
+
 fn legacy(
     inputs: &mut dyn HeadInputs,
     root: &Path,
@@ -580,7 +605,8 @@ fn legacy(
                 .ok_or_else(|| format!("head touch needs installed {name}"))?,
         );
     }
-    let voice = unit::environment(&texts[0], "LAMP_HEAD_TOUCH").as_deref() == Some("on");
+    let mode = head_reader(&texts[0])?;
+    let voice = mode != HeadReader::Absent;
     let expression = flag(&texts[1], "--head-touch");
     let mute = argument(&texts[0], "--controls-mute")?
         .is_some_and(|path| Path::new(path).is_absolute() && Path::new(path).file_name().is_some());
@@ -602,10 +628,25 @@ fn legacy(
     }
     if voice {
         let body = body_reader(inputs, root, units, carried)?;
-        if unit::environment(&body, "LAMP_HEAD_TOUCH").as_deref() != Some("on")
+        if head_reader(&body)? != mode
             || Path::new(&bus_root(&body, None, true)?) != Path::new(&controls)
         {
             return Err("head touch needs Body's sleep reader enabled on the same bus as Voice and Controls".into());
+        }
+    } else {
+        // A partial downgrade must not leave an installed built-in reader
+        // beside a legacy Voice. Unrelated legacy rounds need no Body query.
+        let body = match carried.get(BODY) {
+            Some(text) => Some(text.clone()),
+            None if carried.contains_key(VOICE) || carried.contains_key(EXPRESSION) => {
+                inputs.text(&units.join(BODY))?
+            }
+            None => None,
+        };
+        if let Some(text) = body
+            && head_reader(&service(&text))? == HeadReader::BuiltIn
+        {
+            return Err("the built-in Body head reader needs its paired Voice".into());
         }
     }
     Ok(!voice)

@@ -257,12 +257,9 @@ fn the_product_voice_s_functions_in_a_process_of_their_own() {
         lamp_voice::use_skill::section(offered, &core).len(),
         lamp_voice::use_skill::SECTION_MOST_BYTES
     );
-    let told =
-        lamp_voice::without_a_tool::for_declared(&chat, settings.shutdown_from_app, settings.head);
+    let told = lamp_voice::without_a_tool::for_declared(&chat, settings.head);
     let unplug = if told.contains(lamp_voice::without_a_tool::NO_UNPLUG_APP) {
         "app"
-    } else if told.contains(lamp_voice::without_a_tool::NO_UNPLUG) {
-        "plug"
     } else {
         "none"
     };
@@ -504,13 +501,8 @@ fn every_product_skill_s_line_is_whole_in_use_skill_s_section() {
     );
 }
 
-/// Migrate's #4595, option (b) (the first builder, 22:1x on 30 Oct): a lamp
-/// with no `prepare_to_unplug` (`LAMP_UNPLUG` unset), told "I'm unplugging
-/// you", says to turn it off from the app first (`LAMP_SHUTDOWN` on, as in
-/// the product since #3697), or with that switch off, that pulling the plug
-/// is the only way for now, naming no app. Since #5747 the product's skills
-/// set `LAMP_UNPLUG=on`, so a product lamp offers the tool and is told
-/// neither: it folds first.
+/// With the product unplug skill available, the session offers the tool
+/// and omits the fallback prompt to turn the lamp off from the app.
 #[test]
 fn a_product_lamp_told_it_is_being_unplugged_folds_first() {
     let Product { chat, unplug, .. } = product_with(&[]);
@@ -519,10 +511,6 @@ fn a_product_lamp_told_it_is_being_unplugged_folds_first() {
         "{chat:?}"
     );
     assert_eq!(unplug, ["none"]);
-    assert_eq!(
-        product_with(&[(lamp_msgs::SHUTDOWN_SWITCH, "off")]).unplug,
-        ["none"]
-    );
 }
 
 /// A product lamp's chat request (lamp-0c89, 21 Oct: "Lamp. Please dance

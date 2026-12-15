@@ -155,7 +155,7 @@ fn missing_electrode_crossings_keep_one_contact_and_physical_distance_without_ta
     near(rig.state().distance, 6.0 / 11.0);
     rig.to(3_000_000, 1 << 9);
     assert_eq!(rig.count(StripEffectKind::Touch), 0);
-    assert_eq!(rig.count(StripEffectKind::Sleep), 0);
+    assert_eq!(rig.count(StripEffectKind::Hold), 0);
     assert_eq!(rig.count(StripEffectKind::Slide), 3);
     assert!(rig.events.iter().all(|event| event.released_us.is_none()));
 }
@@ -179,7 +179,7 @@ fn qualified_chord_crosses_known_missing_pads_without_retouch_release_or_sleep()
     }
     rig.to(3_000_000, rig.mask);
     assert_eq!(rig.count(StripEffectKind::Touch), 1);
-    assert_eq!(rig.count(StripEffectKind::Sleep), 0);
+    assert_eq!(rig.count(StripEffectKind::Hold), 0);
     assert_eq!(rig.count(StripEffectKind::Stroke), 0);
     assert_eq!(rig.count(StripEffectKind::Slide), 5);
     assert!(
@@ -240,7 +240,7 @@ fn three_pad_sparse_set_qualifies_only_all_three_selected_electrodes() {
         assert_eq!(rig.state().active_mask, active);
         assert!(!rig.state().ambiguous);
         assert_eq!(rig.count(StripEffectKind::Touch), touches);
-        assert_eq!(rig.count(StripEffectKind::Sleep), sleeps);
+        assert_eq!(rig.count(StripEffectKind::Hold), sleeps);
     }
 }
 
@@ -272,14 +272,14 @@ fn excluded_only_input_releases_without_current_presence_or_extending_a_hold() {
     assert_eq!(rig.state().held_us, 1_980_000);
     rig.to(2_029_999, excluded);
     assert_eq!(rig.state().held_us, 1_980_000);
-    assert_eq!(rig.count(StripEffectKind::Sleep), 0);
+    assert_eq!(rig.count(StripEffectKind::Hold), 0);
     rig.sample(2_030_000, excluded);
     assert_eq!(rig.state().contact_id, None);
     rig.to(2_040_000, 7 | excluded);
     rig.to(2_060_000, 7 | excluded);
     assert_ne!(rig.state().contact_id, original);
     assert_eq!(rig.count(StripEffectKind::Touch), 2);
-    assert_eq!(rig.count(StripEffectKind::Sleep), 0);
+    assert_eq!(rig.count(StripEffectKind::Hold), 0);
 }
 
 #[test]
@@ -493,7 +493,7 @@ fn one_and_two_pads_have_position_but_cannot_touch_or_sleep() {
         rig.to(20_000, mask);
         rig.to(3_000_000, mask);
         assert!(rig.state().position.is_some());
-        assert!(!rig.state().sleep_sent);
+        assert!(!rig.state().hold_sent);
         assert!(rig.events.is_empty());
     }
 }
@@ -503,20 +503,20 @@ fn sleep_emits_at_exact_observed_two_seconds_once_until_verified_repress() {
     let mut rig = Rig::new();
     rig.to(20_000, 7);
     rig.to(20_000 + SLEEP_US - 1, 7);
-    assert_eq!(rig.count(StripEffectKind::Sleep), 0);
+    assert_eq!(rig.count(StripEffectKind::Hold), 0);
     rig.sample(20_000 + SLEEP_US, 7);
-    assert_eq!(rig.count(StripEffectKind::Sleep), 1);
-    assert!(rig.state().sleep_sent);
+    assert_eq!(rig.count(StripEffectKind::Hold), 1);
+    assert!(rig.state().hold_sent);
     let first = *rig.events.last().unwrap();
     assert_eq!(first.observed_us - first.started_us, SLEEP_US);
     assert_eq!(first.released_us, None);
     rig.to(6_000_000, 7);
-    assert_eq!(rig.count(StripEffectKind::Sleep), 1);
+    assert_eq!(rig.count(StripEffectKind::Hold), 1);
     rig.to(6_010_000, 0);
     rig.to(6_050_000, 0);
     rig.to(6_060_000, 7);
     rig.to(8_060_000, 7);
-    assert_eq!(rig.count(StripEffectKind::Sleep), 2);
+    assert_eq!(rig.count(StripEffectKind::Hold), 2);
     assert_ne!(rig.events.last().unwrap().contact_id, first.contact_id);
 }
 
@@ -526,7 +526,7 @@ fn release_grace_cannot_promote_a_short_hold_into_sleep() {
     rig.to(20_000, 7);
     rig.to(20_000 + SLEEP_US - 1, 0);
     rig.to(20_000 + SLEEP_US + RELEASE_US, 0);
-    assert_eq!(rig.count(StripEffectKind::Sleep), 0);
+    assert_eq!(rig.count(StripEffectKind::Hold), 0);
     assert_eq!(rig.events.len(), 1);
 }
 
@@ -542,7 +542,7 @@ fn delayed_receipt_and_ticks_cannot_advance_observed_hold() {
     assert!(!rig.strip.state(2_119_999).ready);
     let update = rig.strip.update(2_110_000, 2_020_000, Some(7)).unwrap();
     assert_eq!(update.effects.len(), 1);
-    assert_eq!(update.effects[0].kind, StripEffectKind::Sleep);
+    assert_eq!(update.effects[0].kind, StripEffectKind::Hold);
     assert_eq!(update.effects[0].observed_us, 2_020_000);
 }
 
@@ -572,7 +572,7 @@ fn short_zero_chatter_keeps_one_contact_and_cannot_rearm_sleep() {
     rig.to(4_500_000, 7);
     assert_eq!(rig.state().contact_id, id);
     assert_eq!(rig.count(StripEffectKind::Touch), 1);
-    assert_eq!(rig.count(StripEffectKind::Sleep), 1);
+    assert_eq!(rig.count(StripEffectKind::Hold), 1);
 }
 
 #[test]
@@ -600,7 +600,7 @@ fn staggered_lift_and_palm_growth_do_not_create_slide_or_new_touch() {
     rig.to(350_000, 0);
     assert_eq!(rig.count(StripEffectKind::Touch), 1);
     assert_eq!(rig.count(StripEffectKind::Slide), 0);
-    assert_eq!(rig.count(StripEffectKind::Sleep), 0);
+    assert_eq!(rig.count(StripEffectKind::Hold), 0);
 }
 
 #[test]
@@ -611,7 +611,7 @@ fn recruitment_then_original_departure_does_not_slide_but_consumes_sleep() {
     rig.to(200_000, 24);
     rig.to(3_000_000, 24);
     assert_eq!(rig.count(StripEffectKind::Slide), 0);
-    assert_eq!(rig.count(StripEffectKind::Sleep), 0);
+    assert_eq!(rig.count(StripEffectKind::Hold), 0);
 }
 
 #[test]
@@ -620,7 +620,7 @@ fn subthreshold_travel_cannot_creep_into_sleep() {
     rig.to(20_000, 0x07df);
     rig.to(100_000, 0x07ef);
     rig.to(3_000_000, 0x07ef);
-    assert_eq!(rig.count(StripEffectKind::Sleep), 0);
+    assert_eq!(rig.count(StripEffectKind::Hold), 0);
     assert_eq!(rig.count(StripEffectKind::Slide), 0);
     assert!(rig.state().position.is_some());
 }
@@ -631,9 +631,9 @@ fn raw_movement_at_sleep_boundary_suppresses_sleep_before_new_pad_filter_settles
     rig.to(20_000, 7);
     rig.to(20_000 + SLEEP_US - 1, 7);
     rig.sample(20_000 + SLEEP_US, 14);
-    assert_eq!(rig.count(StripEffectKind::Sleep), 0);
+    assert_eq!(rig.count(StripEffectKind::Hold), 0);
     rig.to(3_000_000, 14);
-    assert_eq!(rig.count(StripEffectKind::Sleep), 0);
+    assert_eq!(rig.count(StripEffectKind::Hold), 0);
     assert!(rig.state().moving);
 }
 
@@ -647,7 +647,7 @@ fn single_pad_travel_produces_continuous_positions_without_tap_or_sleep() {
     }
     assert_eq!(rig.count(StripEffectKind::Touch), 0);
     assert!(rig.count(StripEffectKind::Slide) >= 11);
-    assert_eq!(rig.count(StripEffectKind::Sleep), 0);
+    assert_eq!(rig.count(StripEffectKind::Hold), 0);
     rig.to(3_000_000, 1 << 11);
     assert!(rig.state().moving);
     rig.to(3_010_000, 0);
@@ -676,7 +676,7 @@ fn reversal_changes_direction_without_new_contact_and_pause_keeps_consumption() 
     assert_eq!(rig.state().contact_id, id);
     rig.to(3_000_000, 14);
     assert_eq!(rig.count(StripEffectKind::Touch), 1);
-    assert_eq!(rig.count(StripEffectKind::Sleep), 0);
+    assert_eq!(rig.count(StripEffectKind::Hold), 0);
     assert!(rig.state().moving);
 }
 
@@ -705,7 +705,7 @@ fn disjoint_second_finger_invalidates_geometry_until_whole_release() {
     rig.to(200_000, 7);
     rig.to(3_000_000, 7);
     assert!(rig.state().ambiguous);
-    assert_eq!(rig.count(StripEffectKind::Sleep), 0);
+    assert_eq!(rig.count(StripEffectKind::Hold), 0);
     assert_eq!(rig.count(StripEffectKind::Slide), 0);
     rig.to(3_010_000, 0);
     rig.to(3_050_000, 0);
@@ -819,7 +819,7 @@ fn slow_sampled_travel_keeps_position_and_emits_one_stroke_after_motion_span() {
     }
     assert_eq!(rig.count(StripEffectKind::Touch), 1);
     assert_eq!(rig.count(StripEffectKind::Stroke), 1);
-    assert_eq!(rig.count(StripEffectKind::Sleep), 0);
+    assert_eq!(rig.count(StripEffectKind::Hold), 0);
     assert!(rig.count(StripEffectKind::Slide) >= 6);
     let stroke = rig
         .events
@@ -834,7 +834,7 @@ fn initial_long_hold_is_excluded_from_stroke_speed_and_pause_alone_cannot_stroke
     let mut rig = Rig::new();
     rig.to(20_000, 7);
     rig.to(3_000_000, 7);
-    assert_eq!(rig.count(StripEffectKind::Sleep), 1);
+    assert_eq!(rig.count(StripEffectKind::Hold), 1);
     for step in 1..=8 {
         rig.to(3_000_000 + step * 40_000, 7 << step);
         rig.to(3_010_000 + step * 40_000, 7 << step);
@@ -842,7 +842,7 @@ fn initial_long_hold_is_excluded_from_stroke_speed_and_pause_alone_cannot_stroke
     assert_eq!(rig.count(StripEffectKind::Stroke), 0);
     rig.to(12_000_000, rig.mask);
     assert_eq!(rig.count(StripEffectKind::Stroke), 0);
-    assert_eq!(rig.count(StripEffectKind::Sleep), 1);
+    assert_eq!(rig.count(StripEffectKind::Hold), 1);
     // Further travel after a pause can satisfy the documented pattern
     // heuristic; it still does not prove continuous physical finger speed.
     rig.to(12_020_000, 7 << 7);
@@ -1016,7 +1016,7 @@ fn issue711_authored_reconstruction_is_one_hold_with_reversing_slides_not_multip
     }
     let of_kind = |kind| effects.iter().filter(|event| event.kind == kind).count();
     assert_eq!(of_kind(StripEffectKind::Touch), 1);
-    assert_eq!(of_kind(StripEffectKind::Sleep), 1);
+    assert_eq!(of_kind(StripEffectKind::Hold), 1);
     assert_eq!(of_kind(StripEffectKind::Slide), 52);
     assert_eq!(of_kind(StripEffectKind::Stroke), 0);
     assert!(effects.iter().all(|event| event.contact_id == 1));
