@@ -239,23 +239,6 @@ pub(crate) async fn post_reading_the_key(
     post_chat(client, url, auth, body, key_400, None).await
 }
 
-/// `LAMP_SECOND_CHAT_GZIP=on` (#9658, off unless set): a chat request to the
-/// company relay goes with its JSON body gzip-compressed
-/// (`content-encoding: gzip`); a person's own-key service never does. A spoken
-/// turn's request is 23 to 35 KB, over the 10 segments (about 14.5 KB) a new or
-/// idle TCP connection may send before its first acknowledgement, so it waits a
-/// round trip more; compressed it fits the first flight. A compressed request
-/// answered 400 or 415 is asked again plain at once; only when that plain one
-/// is answered (2xx) is compression taken as refused, and that client's every
-/// request after goes plain for the rest of the run. Any other answer, a 5xx
-/// among them, is the request's own, as for a plain one.
-pub const CHAT_GZIP_ENVIRONMENT: &str = "LAMP_SECOND_CHAT_GZIP";
-
-/// Whether chat requests go compressed ([`CHAT_GZIP_ENVIRONMENT`]).
-pub(crate) fn chat_gzip_on() -> bool {
-    std::env::var(CHAT_GZIP_ENVIRONMENT).ok().as_deref() == Some("on")
-}
-
 /// `body` gzip-compressed at the fastest level: the request's time is what
 /// is saved, not its bytes alone.
 pub(crate) fn gzipped(body: &[u8]) -> Vec<u8> {
@@ -298,7 +281,7 @@ async fn send_post(
 }
 
 /// [`post_reading_the_key`], with the body gzip-compressed when `gzip` is
-/// the client's refusal latch ([`CHAT_GZIP_ENVIRONMENT`]) and it is not set.
+/// the company relay client's refusal latch and it is not set (#9658).
 pub(crate) async fn post_chat(
     client: &reqwest::Client,
     url: &str,
@@ -324,7 +307,7 @@ pub(crate) async fn post_chat(
         {
             refused.store(true, std::sync::atomic::Ordering::Relaxed);
             eprintln!(
-                "lamp-voice second: the chat service refused a compressed request (HTTP {first}) and took it plain, so every one after goes plain ({CHAT_GZIP_ENVIRONMENT})"
+                "lamp-voice second: the chat service refused a compressed request (HTTP {first}) and took it plain, so every one after goes plain"
             );
         }
     }

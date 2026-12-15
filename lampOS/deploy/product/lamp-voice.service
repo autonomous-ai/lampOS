@@ -119,14 +119,10 @@ Environment=LAMP_SECOND_CHAT=deepseek
 Environment=LAMP_SECOND_SEARCH=deepseek
 Environment=LAMP_SECOND_SPEECH_MODEL=eleven_v4_turbo
 # DeepSeek via the relay address from second.json unless the person's own DeepSeek key (LAMP_OWN_KEYS) (#2978, #1934); no LAMP_SECOND_DEEPSEEK_BASE_URL here (#2882).
-# A spoken turn's first chat round may begin up to 7 s after the wait's sound, not 3 s: its row in docs/switches.md (#10262, #10046).
-Environment=LAMP_SECOND_CHAT_WAIT_LONGER=on
 Environment=LAMP_SECOND_LOOK=on
 # A skill's look on this route (Look for things, in the Skills Store): without it the lamp says it will look and never
 # does. On lamp-9adf on 3 Nov "can you find my glasses?" looked five places and said what it saw at each (#4710).
 Environment=LAMP_SECOND_SKILL_LOOK=on
-# LAMP_SECOND_CHAT_GZIP: its why and rules are its row in docs/switches.md (#9658).
-Environment=LAMP_SECOND_CHAT_GZIP=on
 # LAMP_SECOND_NAME_CARRIES: its why and rules are its row in docs/switches.md.
 Environment=LAMP_SECOND_NAME_CARRIES=on
 # LAMP_FIRST_SECONDS_QUIET: its why and rules are its row in docs/switches.md (#3711).
