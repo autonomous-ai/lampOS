@@ -10476,6 +10476,9 @@ async fn spoken(
         held || went_on,
         || {
             could_be_echo()
+                // A request to withdraw desk consent needs the current state
+                // and the stop tool, even immediately after an answer.
+                || (shared.desk_noticing.is_some() && crate::seen_yes::names_the_looking(&text))
                 || crate::make_skill_local::more_than_a_take_back(request, &text, over)
                 || (shared.task_stops
                     && crate::agent_tasks::work_handed()
