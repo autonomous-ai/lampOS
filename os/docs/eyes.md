@@ -2074,8 +2074,11 @@ no longer pass it.
   stopped from eyes with nothing new. Each answer also carries `changed_us`,
   when who is known last changed on the host's monotonic clock (a renewal
   is no change), for the voice's count of how late it heard a change. The
-  eyes keep at most 8 subscribers (`known_now::MOST_SUBSCRIBERS`); a ninth
-  is answered `{"error":"busy"}`. A write never waits: one that can't be
+  eyes keep at most 8 subscribers (`known_now::MOST_SUBSCRIBERS`), each
+  caller within its own share (`known_now::Of::most`): 5 for the voice, 2
+  for pai-skills and 1 for root by hand. A caller past its own share is
+  answered `{"error":"busy"}`, so a pai-skills that subscribes again and
+  again never takes the voice's room. A write never waits: one that can't be
   made whole at once (a reader that stopped reading, or one gone) drops
   that subscriber, who subscribes again. A subscription takes one of the
   four connections a pass takes as it comes, never one after. Once a
