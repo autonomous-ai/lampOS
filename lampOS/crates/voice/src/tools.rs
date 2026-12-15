@@ -335,6 +335,9 @@ pub struct Settings {
     /// The person may put the lamp to sleep by voice
     /// ([`crate::sleep_asked`], `LAMP_SLEEP_ASKED=on`, #3748).
     pub sleep_asked: bool,
+    /// The person at the lamp may change its language or voice by voice
+    /// ([`crate::language_asked`]): on a lamp with root's change helper.
+    pub language_asked: bool,
     /// The owner may turn seen activity on by voice, and anyone off
     /// ([`crate::seen_yes`], #6543).
     pub seen_activity: bool,
@@ -421,6 +424,9 @@ pub fn arguments_from_environment() -> Vec<String> {
             .ok()
             .as_deref(),
     ));
+    flags.extend(crate::language_asked::arguments(Path::new(
+        crate::language_asked::SOCKET,
+    )));
     flags.extend(crate::without_a_tool::arguments(
         std::env::var(lamp_msgs::SHUTDOWN_SWITCH).ok().as_deref(),
     ));
@@ -662,6 +668,12 @@ pub fn take(flags: &[String]) -> std::io::Result<(Settings, &[String])> {
         && flag == crate::sleep_asked::FLAG
     {
         settings.sleep_asked = true;
+        flags = rest;
+    }
+    if let [flag, rest @ ..] = flags
+        && flag == crate::language_asked::FLAG
+    {
+        settings.language_asked = true;
         flags = rest;
     }
     if let [flag, rest @ ..] = flags
@@ -1113,6 +1125,11 @@ fn core_tools_within(settings: &Settings, bound: usize, described: usize) -> Vec
     if settings.sleep_asked {
         tools.push(crate::sleep_asked::tool());
     }
+    // "Speak Spanish from now on": the language or the voice, to root's
+    // change helper as the app's are (`language_asked`).
+    if settings.language_asked {
+        tools.push(crate::language_asked::tool());
+    }
     if settings.seen_activity {
         // The offer only with the voice's own (`LAMP_SEEN_VOICE_OFFER`).
         tools.extend(
@@ -1205,6 +1222,7 @@ pub(crate) fn voices_own(name: &str) -> bool {
         || crate::devices_tools::is_tool(name)
         || crate::watches::is_tool(name)
         || crate::sleep_asked::is_tool(name)
+        || crate::language_asked::is_tool(name)
         || crate::seen_yes::is_tool(name)
         || crate::services::is_tool(name)
         || crate::desk_time::is_tool(name)
@@ -1342,6 +1360,9 @@ pub enum Route {
     /// answered here, at once, with the line to say, or not now while
     /// onboarding is under way.
     Sleep,
+    /// The language or the voice changed from now on
+    /// ([`crate::language_asked`]): answered here, at once.
+    Language,
     /// The owner's yes to seen activity kept, or any "stop looking" taking
     /// it back ([`crate::seen_yes`], #6543). True when the offer also names
     /// posture (`LAMP_SEEN_POSTURE`), then true when the voice's own offer is
@@ -1501,6 +1522,13 @@ pub fn route(settings: &Settings, name: &str) -> Route {
             .services
             .clone()
             .map_or(Route::Nobody, Route::Services);
+    }
+    if crate::language_asked::is_tool(name) {
+        return if settings.language_asked {
+            Route::Language
+        } else {
+            Route::Nobody
+        };
     }
     if crate::sleep_asked::is_tool(name) {
         return if settings.sleep_asked {
@@ -1793,6 +1821,12 @@ fn answer_inner(
                 ..ToolAnswer::plain(crate::sleep_asked::told(onboarding))
             }
         }
+        Route::Language => ToolAnswer::plain(crate::language_asked::answer(
+            &call.args,
+            heard,
+            crate::sleep_asked::during_onboarding(request),
+            Path::new(crate::language_asked::SOCKET),
+        )),
         Route::Nobody => ToolAnswer::plain(unavailable()),
         route => {
             let marked = keeps_out(&route, &call.name) && crate::remember::keep_out(request);
@@ -3316,6 +3350,7 @@ fn run_call_routed(
         | Route::Clock
         | Route::ReportsState
         | Route::Sleep
+        | Route::Language
         | Route::DeskTime
         | Route::Goals
         | Route::Nobody => ("nobody", (unavailable(), false)),
@@ -4085,6 +4120,7 @@ mod tests {
     fn with_every_switch_on_the_voices_own_functions_are_a_list_the_link_takes() {
         let settings = Settings {
             sleep_asked: false,
+            language_asked: false,
             seen_activity: false,
             seen_posture: false,
             seen_voice_offer: false,
@@ -4442,6 +4478,7 @@ mod tests {
             settings,
             Settings {
                 sleep_asked: false,
+                language_asked: false,
                 seen_activity: false,
                 seen_posture: false,
                 seen_voice_offer: false,

@@ -725,11 +725,14 @@ fn change(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::erro
         return Err("change takes --config, --bus-root and --enable".into());
     }
     let config = serve_config(&config_path)?;
-    // Only lamp-cloud may ask on the socket, as for the keys, and
-    // lamp-skills for the unplug's turn-off alone (#5747): any other peer is
-    // refused before its line is read.
-    let turn_off_only = lamp_setup::keys::socket_peer_refused();
-    if turn_off_only && !lamp_setup::keys::peer_is_turn_off_asker() {
+    // Only lamp-cloud may ask on the socket, as for the keys, lamp-skills
+    // for the unplug's turn-off alone (#5747), and lamp-voice for the
+    // language or the voice asked out loud alone: any other peer is refused
+    // before its line is read.
+    let not_the_cloud = lamp_setup::keys::socket_peer_refused();
+    let turn_off_only = not_the_cloud && lamp_setup::keys::peer_is_turn_off_asker();
+    let voice_only = not_the_cloud && !turn_off_only && lamp_setup::keys::peer_is_voice_asker();
+    if not_the_cloud && !turn_off_only && !voice_only {
         let mut out = io::stdout().lock();
         writeln!(out, "{}", serde_json::json!({"refused": NOT_THE_CLOUD}))?;
         out.flush()?;
@@ -751,6 +754,16 @@ fn change(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::erro
         eprintln!(
             "lamp-setup: change refused: {} may ask the turn-off only",
             lamp_setup::keys::TURN_OFF_UNIT
+        );
+        return Ok(true);
+    }
+    if voice_only && !change::voice_asker_may(&line) {
+        let mut out = io::stdout().lock();
+        writeln!(out, "{}", serde_json::json!({"refused": NOT_THE_CLOUD}))?;
+        out.flush()?;
+        eprintln!(
+            "lamp-setup: change refused: {} may ask the language or the voice only",
+            lamp_setup::keys::VOICE_UNIT
         );
         return Ok(true);
     }

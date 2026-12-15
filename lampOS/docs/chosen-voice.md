@@ -109,6 +109,30 @@ lamp's own character (and after the language's rule), in quotes, as a wish
 about its manner that never changes the rules above it
 (`lamp_msgs::chosen_voice::told`).
 
+## Asked out loud at the lamp
+
+The person at the lamp can change the language or the voice by asking for
+it: "Lamp, speak Spanish from now on", "use Adam's voice". The voice's
+function `change_language_or_voice` (`crates/voice/src/language_asked.rs`)
+takes `language` (one of the 8 codes) or `voice` (a name in
+`ELEVENLABS_VOICES`, matched without case or accents), one of them per call,
+and sends the same line the app's change sends, `{"language": code}` or
+`{"voice": name}`, to root's helper on `/run/lampos-setup-change/change.sock`.
+The helper takes that line from a peer in `lamp-voice.service`'s cgroup
+(`keys::VOICE_CGROUP`) and nothing else from it
+(`change::voice_asker_may`), checks the value again and restarts the voice
+once it rests, as below.
+
+- Declared only where the helper's socket is (a set-up lamp), never as a
+  skill. Only for a line heard at the lamp: a typed line or a skill's call
+  is told the change is asked out loud or made in the app. Not while
+  onboarding is under way.
+- Saying a word or a line in another language is not a change: the model
+  just says it.
+- The same language again, a language the lamp does not speak, or an unknown
+  voice name changes nothing: the model says so, and for a name it is told
+  the voices to offer. A refusal or no helper is never told as done.
+
 ## Where they are kept, and when they take
 
 Root's helper (`lamp-setup change`) keeps them beside the language, one line

@@ -1215,6 +1215,21 @@ pub fn turn_off_asker_may(line: &str) -> bool {
     Power::of(line) == Some(Power::Shutdown)
 }
 
+/// What the voice (`keys::VOICE_UNIT`) may ask the helper: the language or
+/// the voice, one of them, as the app's `language.set` and `voice.set` send
+/// them, and nothing else. The value is checked again as any change is.
+pub fn voice_asker_may(line: &str) -> bool {
+    serde_json::from_str::<Value>(line.trim_end_matches(['\n', '\r']))
+        .ok()
+        .and_then(|value| value.as_object().cloned())
+        .is_some_and(|object| {
+            object.len() == 1
+                && object.iter().all(|(key, value)| {
+                    matches!(key.as_str(), "language" | "voice") && value.is_string()
+                })
+        })
+}
+
 /// The reply to a restart or shutdown that `line` asks, read against
 /// lamp-update's lock in `records`, and the lock to hold while acting when
 /// it is to act; `None` when `line` asks neither. Off (no `--enable`),
