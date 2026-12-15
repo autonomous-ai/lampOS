@@ -104,8 +104,9 @@ impl CloseReceipt {
 /// nor when it reached them. One that queued up while the camera was blocked
 /// opening, or in the socket's queue, has aged all that time and cannot
 /// renew a permission that has run out.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct Permit {
+    last_us: Arc<Mutex<Option<u64>>>,
     at: Arc<Mutex<Option<Instant>>>,
     /// The receipts asked for, newest last, at most [`HEARD`].
     receipts: Arc<Mutex<Vec<u64>>>,
@@ -142,10 +143,7 @@ impl Permit {
     /// closes once it has run out.
     pub fn hear(mut subscriber: Subscriber) -> io::Result<Self> {
         let permit = Permit::default();
-        let at = Arc::clone(&permit.at);
-        let receipts = Arc::clone(&permit.receipts);
-        let hold = Arc::clone(&permit.hold);
-        let refused = Arc::clone(&permit.refused);
+        let reader = permit.clone();
         std::thread::Builder::new()
             .name("permit".into())
             .spawn(move || {
@@ -161,7 +159,7 @@ impl Permit {
                         }
                     };
                     let arrived = Instant::now();
-                    refused.store(subscriber.refused(), Ordering::Relaxed);
+                    reader.refused.store(subscriber.refused(), Ordering::Relaxed);
                     // Anything but a grant (an expired one, another type, a
                     // payload that does not read as one) says nothing.
                     let Some(message) = message else {
@@ -170,27 +168,46 @@ impl Permit {
                     let Ok(grant) = message.parse::<CameraPermit>() else {
                         continue;
                     };
-                    let given = given_at(&message.header, &subscriber.now(), arrived);
-                    {
-                        let mut at = at.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-                        if !grant.allowed || at.is_none_or(|at| at.elapsed() >= STALE) {
-                            hold.fetch_add(1, Ordering::Relaxed);
-                        }
-                        // A yes too old for this clock is no grant at all.
-                        *at = if grant.allowed { given } else { None };
-                    }
-                    if let Some(close) = grant.close_receipt {
-                        let mut receipts = receipts
-                            .lock()
-                            .unwrap_or_else(|poisoned| poisoned.into_inner());
-                        if receipts.len() >= HEARD {
-                            receipts.remove(0);
-                        }
-                        receipts.push(close);
-                    }
+                    reader.apply(grant, &message.header, &subscriber.now(), arrived);
                 }
             })?;
         Ok(permit)
+    }
+
+    // One order for both transports. A queued yes cannot undo a newer no.
+    pub(crate) fn apply(
+        &self,
+        grant: CameraPermit,
+        header: &Header,
+        now: &Now<'_>,
+        arrived: Instant,
+    ) -> bool {
+        let stamp = if header.stamp_clock(now) == StampClock::Monotonic {
+            header.at_us
+        } else {
+            now.monotonic_us
+        };
+        let given = given_at(header, now, arrived);
+        let mut last = self.last_us.lock().unwrap_or_else(|p| p.into_inner());
+        if grant.allowed
+            && (last.is_some_and(|v| stamp <= v) || given.is_none_or(|at| at.elapsed() >= STALE))
+        {
+            return false;
+        }
+        *last = Some(last.map_or(stamp, |v| v.max(stamp)));
+        let mut at = self.at.lock().unwrap_or_else(|p| p.into_inner());
+        if !grant.allowed || at.is_none_or(|at| at.elapsed() >= STALE) {
+            self.hold.fetch_add(1, Ordering::Relaxed);
+        }
+        *at = if grant.allowed { given } else { None };
+        if let Some(close) = grant.close_receipt {
+            let mut receipts = self.receipts.lock().unwrap_or_else(|p| p.into_inner());
+            if receipts.len() >= HEARD {
+                receipts.remove(0);
+            }
+            receipts.push(close);
+        }
+        true
     }
 
     /// Datagrams refused so far for their sender (not the voice's service).

@@ -2669,7 +2669,8 @@ off nothing is declared, written or said. Code:
   product unit has it in `InaccessiblePaths`, and a unit that moves onto
   `camera/image` is given it by its own change (#10152): lamp-seen's, the
   voice's for take a look since #10242, and lamp-control's for a
-  computer's camera (#10547). It is the
+  computer's camera (#10547). The NPU also has read-only access for
+  [inference services](eyes-npu-services.md). It is the
   camera's own size: 1280 by 960 in the product (`--full-look`; 320 by 240
   while it falls back after a failed open at that size), 320 by 240
   without a full look. No reader opens the camera at another size: a
@@ -2746,7 +2747,7 @@ off nothing is declared, written or said. Code:
   each frame as the camera made it (#10152). Every product unit that runs as
   a part hides that folder (`InaccessiblePaths=-/run/lampos-eyes-image`,
   #10303; as `lampos` or `lampos-memory`) but the eyes', which write it, and
-  lamp-seen's, the voice's, lamp-control's and lamp-bridge's, which read it
+  the NPU's, lamp-seen's, the voice's, lamp-control's and lamp-bridge's, which read it
   (lamp-update's install test holds it); root
   helpers such as lamp-update and lamp-setup don't hide it. Under the hide
   the file is never there and a look has no picture, so the voice's unit
