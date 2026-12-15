@@ -14,9 +14,34 @@ struct Run {
 }
 
 fn run(interval_us: u64, delivery_us: u64, every_us: u64, look_us: u64, seconds: u64) -> Run {
-    let mut pace = Pace::new(Duration::from_micros(interval_us));
+    run_mode(
+        interval_us,
+        interval_us,
+        delivery_us,
+        every_us,
+        look_us,
+        seconds,
+    )
+}
+
+/// [`run`] with the camera's mode saying `mode_us` while its frames come
+/// every `interval_us`; each turn costs `TURN_US` of the loop's own work,
+/// and a look counts from [`look_start`] as the loop's does.
+fn run_mode(
+    mode_us: u64,
+    interval_us: u64,
+    delivery_us: u64,
+    every_us: u64,
+    look_us: u64,
+    seconds: u64,
+) -> Run {
+    const TURN_US: u64 = 300;
+    let mut pace = Pace::new(Duration::from_micros(mode_us));
     let start = 1_000_000u64;
     let end = start + seconds * 1_000_000;
+    // The made-up clock's instants, from one real one.
+    let epoch = Instant::now();
+    let at = |us: u64| epoch + Duration::from_micros(us);
     let (mut now, mut frame, mut held, mut looked_at) = (start, 0u64, false, None::<u64>);
     let mut out = Run {
         turns: 0,
@@ -25,6 +50,7 @@ fn run(interval_us: u64, delivery_us: u64, every_us: u64, look_us: u64, seconds:
     };
     while now < end {
         out.turns += 1;
+        now += TURN_US;
         while start + frame * interval_us + delivery_us <= now {
             let captured = start + frame * interval_us;
             pace.framed(captured, now);
@@ -32,13 +58,17 @@ fn run(interval_us: u64, delivery_us: u64, every_us: u64, look_us: u64, seconds:
             held = true;
             frame += 1;
         }
-        if held && looked_at.is_none_or(|at| now - at >= every_us) {
+        if held && looked_at.is_none_or(|last| now - last >= every_us) {
             held = false;
-            looked_at = Some(now);
+            let began = match looked_at {
+                Some(last) => look_start(at(last), Duration::from_micros(every_us), at(now)),
+                None => at(now),
+            };
+            looked_at = Some(u64::try_from(began.duration_since(epoch).as_micros()).unwrap());
             out.looks += 1;
             now += look_us;
         }
-        let due = looked_at.filter(|_| held).map(|at| at + every_us);
+        let due = looked_at.filter(|_| held).map(|last| last + every_us);
         now += u64::try_from(pace.wait(now, due).as_micros()).unwrap();
     }
     out
@@ -105,16 +135,17 @@ fn the_looks_keep_their_cadence() {
 
 /// A long turn (a look of 60 to 90 ms) does not make the frames after it
 /// late: the pace counts from each frame's capture, so the frames queued
-/// behind the look are read together and the next on time. Counted from
-/// the read, as first written, they stayed late and the median read delay
-/// rose from about 4 to 19 ms (the review).
+/// behind the look are read together and the next on time: the median
+/// read delay stays under 10 ms (3 of them the delivery, the rest the
+/// wake's and the turns'). Counted from the read, as first written, they
+/// stayed late and it rose to 19 ms (the review).
 #[test]
 fn a_long_turn_does_not_make_the_frames_after_it_late() {
     for look_us in [60_000, 90_000] {
         let mut out = run(FRAME_US, 3_000, 250_000, look_us, 20);
         let median = p50(&mut out.delays_us);
         assert!(
-            median <= 8_000,
+            median <= 10_000,
             "read p50 {median} us at {look_us} us a look"
         );
     }
@@ -167,4 +198,58 @@ fn an_opening_takes_its_modes_interval_and_forgets_the_last() {
     pace.opened(None);
     pace.framed(3_000_000, 3_002_000);
     assert_eq!(pace.next_frame_us(), Some(3_035_333));
+}
+
+#[test]
+fn a_look_begun_just_after_its_due_time_counts_from_it() {
+    let last = Instant::now();
+    let every = Duration::from_millis(250);
+    let due = last + every;
+    assert_eq!(look_start(last, every, due), due);
+    assert_eq!(look_start(last, every, due + Duration::from_millis(3)), due);
+    assert_eq!(look_start(last, every, due + POLL), due);
+    // Later than one of the old turns (a look that waited for Light-ASD's
+    // read): from when it began.
+    let late = due + Duration::from_millis(6);
+    assert_eq!(look_start(last, every, late), late);
+}
+
+/// A camera slower than its mode (a dim room: 15 a second in a mode of 25)
+/// is not polled for the frames that are not coming: the frames' own gap
+/// stands for the mode's once five are known. With the mode's 40 ms the
+/// loop turned about 94 times a second (the review).
+#[test]
+fn a_camera_slower_than_its_mode_is_not_polled_for_frames_not_coming() {
+    let out = run_mode(40_000, 66_667, 3_000, 250_000, 57_000, 20);
+    let turns = out.turns as f64 / 20.0;
+    assert!(turns <= 50.0, "{turns} turns a second");
+    assert!((80..=81).contains(&out.looks), "{} looks", out.looks);
+}
+
+/// A mode that says a longer interval than the camera keeps (25 a second in
+/// a mode of 10) still reads the frames on time: the frames' own gap stands
+/// for it.
+#[test]
+fn a_camera_faster_than_its_mode_is_read_on_time() {
+    let mut out = run_mode(100_000, FRAME_US, 3_000, 250_000, 57_000, 20);
+    let median = p50(&mut out.delays_us);
+    assert!(median <= 8_000, "read p50 {median} us");
+}
+
+#[test]
+fn the_frames_own_interval_needs_five_gaps_and_forgets_a_close() {
+    let mut pace = Pace::new(Duration::from_millis(40));
+    for k in 0..5u64 {
+        pace.framed(1_000_000 + k * 66_000, 1_003_000 + k * 66_000);
+        let want = if k >= 5 { 66_000 } else { 40_000 };
+        assert_eq!(pace.interval_us(), want, "after {} frames", k + 1);
+    }
+    pace.framed(1_330_000, 1_333_000);
+    assert_eq!(pace.interval_us(), 66_000);
+    // A frame with no capture time gives no gap, and breaks the run.
+    pace.framed(0, 1_400_000);
+    pace.framed(1_462_000, 1_465_000);
+    assert_eq!(pace.interval_us(), 66_000);
+    pace.opened(None);
+    assert_eq!(pace.interval_us(), 40_000);
 }

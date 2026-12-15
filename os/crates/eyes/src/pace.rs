@@ -12,14 +12,19 @@
 //! So the loop sleeps between the moments something is due:
 //!
 //! - **The next frame:** its capture is the last frame's capture plus the
-//!   camera's interval (its negotiated mode's), and it can be read the
-//!   smallest read delay seen lately after that ([`DELAYS`] frames). The
-//!   loop wakes [`EARLY`] before then. Counting from the capture, not from
+//!   frames' interval: the smallest gap between the captures of the last
+//!   [`DELAYS`] frames, the opened mode's until [`GAPS_KNOWN`] are known
+//!   ([`Pace::interval_us`]), so a camera slower than its mode (a dim room)
+//!   is not polled for frames that are not coming. It can be read the
+//!   smallest read delay seen lately after that. The loop wakes [`EARLY`]
+//!   before then. Counting from the capture, not from
 //!   when the last frame was read, keeps a long turn (a look takes 50 to
 //!   90 ms on the lamp) from making every later frame late as well.
 //! - **A look:** while a frame is held, the loop wakes when the look is due
 //!   (`LOOK_EVERY` or `GLANCE_EVERY` after the last), so the looks keep
-//!   their cadence and take the newest frame, as on the old pace.
+//!   their cadence and take the newest frame, as on the old pace; one begun
+//!   within [`POLL`] of its due time counts from that time ([`look_start`]),
+//!   so a turn's own work never pushes the next one later.
 //! - **At most [`MOST`] apart**, so the who socket and the bus wait at most
 //!   that long for a turn. Once something is due or late, every turn is
 //!   [`POLL`] apart, as before; with no frame read yet, the same.
@@ -28,7 +33,10 @@
 //! from the voice (a yes, a no, a receipt's ask) wakes the loop at once, so
 //! the camera still closes the moment it is taken back.
 
-use std::{collections::VecDeque, time::Duration};
+use std::{
+    collections::VecDeque,
+    time::{Duration, Instant},
+};
 
 /// How long before the next frame can be read the loop wakes for it: under
 /// [`POLL`], so a frame on time is read at that turn or the one after.
@@ -37,28 +45,50 @@ pub const EARLY: Duration = Duration::from_millis(4);
 pub const POLL: Duration = Duration::from_millis(5);
 /// The longest sleep between turns while the camera is open.
 pub const MOST: Duration = Duration::from_millis(40);
-/// Frames whose read delay (read less capture) the smallest is taken of.
+/// Frames whose read delay (read less capture), and whose capture gaps, the
+/// smallest is taken of.
 pub const DELAYS: usize = 50;
+/// Capture gaps known before the frames' own interval stands for the mode's.
+pub const GAPS_KNOWN: usize = 5;
+
+/// When a look that begins at `now` counts from, the last one having
+/// counted from `last` and looks being due `every`: its due time, if it
+/// begins within [`POLL`] of it, so the looks keep their cadence whatever
+/// the turn's own work; else `now`.
+pub fn look_start(last: Instant, every: Duration, now: Instant) -> Instant {
+    let due = last + every;
+    match now.checked_duration_since(due) {
+        Some(late) if late <= POLL => due,
+        _ => now,
+    }
+}
 
 /// When the loop turns next, all times in microseconds of the monotonic
 /// clock (`pai_ipc::monotonic_us`).
 #[derive(Debug)]
 pub struct Pace {
-    interval_us: u64,
+    /// The opened mode's interval: the frames' until their own gaps are known.
+    mode_us: u64,
     /// The newest frame read: its capture, or when it was read if the
     /// driver gave no capture time.
     last_us: Option<u64>,
     /// The read delays of the last [`DELAYS`] frames with a capture time.
     delays: VecDeque<u64>,
+    /// The last frame's capture time, if it had one, and the gaps between
+    /// the captures of the last [`DELAYS`] frames.
+    last_capture_us: Option<u64>,
+    gaps: VecDeque<u64>,
 }
 
 impl Pace {
     /// For a camera giving a frame every `interval`.
     pub fn new(interval: Duration) -> Self {
         Self {
-            interval_us: micros(interval),
+            mode_us: micros(interval),
             last_us: None,
             delays: VecDeque::with_capacity(DELAYS),
+            last_capture_us: None,
+            gaps: VecDeque::with_capacity(DELAYS),
         }
     }
 
@@ -67,10 +97,26 @@ impl Pace {
     /// delays are the last opening's: forgotten.
     pub fn opened(&mut self, interval: Option<Duration>) {
         if let Some(interval) = interval.filter(|interval| !interval.is_zero()) {
-            self.interval_us = micros(interval);
+            self.mode_us = micros(interval);
         }
         self.last_us = None;
         self.delays.clear();
+        self.last_capture_us = None;
+        self.gaps.clear();
+    }
+
+    /// The frames' interval: the smallest gap between the captures of the
+    /// last [`DELAYS`] frames once [`GAPS_KNOWN`] are known, else the opened
+    /// mode's. The camera's own pace, not its mode's: a camera slower than
+    /// its mode (a dim room, 15 a second in a 25-a-second mode) is not polled
+    /// for frames that are not coming, and one faster than its mode says is
+    /// read on time.
+    pub fn interval_us(&self) -> u64 {
+        if self.gaps.len() >= GAPS_KNOWN {
+            self.gaps.iter().min().copied().unwrap_or(self.mode_us)
+        } else {
+            self.mode_us
+        }
     }
 
     /// A frame captured at `captured_us` (0: the driver gave no time) was
@@ -78,12 +124,21 @@ impl Pace {
     pub fn framed(&mut self, captured_us: u64, read_us: u64) {
         if captured_us == 0 || captured_us > read_us {
             self.last_us = Some(read_us);
+            self.last_capture_us = None;
             return;
         }
         if self.delays.len() == DELAYS {
             self.delays.pop_front();
         }
         self.delays.push_back(read_us - captured_us);
+        // The gap from the last frame's capture, when it had one.
+        if let Some(last) = self.last_capture_us.filter(|last| *last < captured_us) {
+            if self.gaps.len() == DELAYS {
+                self.gaps.pop_front();
+            }
+            self.gaps.push_back(captured_us - last);
+        }
+        self.last_capture_us = Some(captured_us);
         self.last_us = Some(captured_us);
     }
 
@@ -93,7 +148,7 @@ impl Pace {
     pub fn next_frame_us(&self) -> Option<u64> {
         let last = self.last_us?;
         let delay = self.delays.iter().min().copied().unwrap_or(0);
-        Some(last + self.interval_us + delay)
+        Some(last + self.interval_us() + delay)
     }
 
     /// How long to sleep from `now_us` before the next turn: until

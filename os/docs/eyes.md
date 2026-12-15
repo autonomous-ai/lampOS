@@ -234,8 +234,12 @@ frame comes only every 40 ms, and a look only follows one.
 So the loop sleeps between the moments something is due (`pace`):
 
 - **The next frame.** Its capture is the last frame's capture plus the
-  camera's interval (the opened mode's own, 40 ms at 25 a second). It can be
-  read the smallest read delay of the last 50 frames after that. The loop
+  frames' interval: the smallest gap between the captures of the last 50
+  frames, and the opened mode's own (40 ms at 25 a second) until five gaps
+  are known. A camera slower than its mode (a dim room, 15 a second in a
+  mode of 25) is not polled for frames that are not coming, and one faster
+  than its mode says is read on time. It can be read the smallest read delay
+  of the last 50 frames after that. The loop
   wakes 4 ms before then (`pace::EARLY`). Counting from the capture, not from
   when the last frame was read, keeps a long turn from making every later
   frame late too (a look takes 50 to 90 ms on the lamp, and the frames queued
@@ -244,7 +248,9 @@ So the loop sleeps between the moments something is due (`pace`):
   (`LOOK_EVERY`, 250 ms, while following; `GLANCE_EVERY`, 600 ms, with nobody
   there). So the looks keep their cadence (four a second while following,
   `pace::tests::the_looks_keep_their_cadence`) and take the newest frame, as
-  on the old pace.
+  on the old pace. A look begun within 5 ms of its due time counts from that
+  time (`pace::look_start`), so a turn's own work never pushes the next one
+  later.
 - **At most 40 ms apart** (`pace::MOST`). Once something is due or late,
   every turn is 5 ms apart as before (`pace::POLL`), and the same with no
   frame read yet.

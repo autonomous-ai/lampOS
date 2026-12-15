@@ -2520,7 +2520,13 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 let frame_unix_ms = pai_eyes::full_look::unix_ms().saturating_sub(age_ms);
                 (joint_history.head_moved_at(frame_unix_ms), age_ms)
             });
-            looked_at = Instant::now();
+            // Held to the cadence: a look begun within one of the old turns
+            // of its due time counts from that time, so a turn's own work
+            // never pushes the looks later (`pace`; four a second while
+            // following, not 3.95 to 3.98). A look that waited longer (for
+            // Light-ASD's read) counts from now.
+            let look_began = Instant::now();
+            looked_at = pai_eyes::pace::look_start(looked_at, every, look_began);
             // Keep the full frame for the known hold and,
             // with `LAMP_EYES_MOUTH_FULL_LOOK=on`, `--full-look` and
             // `--mouth-model`, for the mouths' mesh
@@ -3227,7 +3233,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                     })
                     .map_err(|error| error.to_string())
             });
-            spent += looked_at.elapsed();
+            spent += look_began.elapsed();
             // With --record on: the name held after this look, then its line.
             if let (Some(recorder), Some(mut record)) = (recorder.as_mut(), look_record.take()) {
                 record.known = who

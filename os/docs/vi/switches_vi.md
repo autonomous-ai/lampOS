@@ -820,16 +820,19 @@ một lần nhìn chỉ theo sau một khung hình.
 
 Nay vòng lặp ngủ giữa những thời điểm có việc đến hạn (`pace`):
 
-- **Khung kế tiếp:** được chụp sau khung trước một khoảng bằng chu kỳ của
-  chế độ camera đã mở (40 ms ở 25 khung/giây), và đọc được sau đó bằng độ
-  trễ đọc nhỏ nhất của 50 khung gần nhất. Vòng lặp thức dậy 4 ms trước lúc
+- **Khung kế tiếp:** được chụp sau khung trước một khoảng bằng khoảng cách
+  chụp nhỏ nhất của 50 khung gần nhất (chu kỳ của chế độ camera đã mở, 40 ms
+  ở 25 khung/giây, cho đến khi biết năm khoảng cách), nên camera chậm hơn
+  chế độ của nó (phòng tối, 15 khung/giây) không bị hỏi những khung chưa đến,
+  và đọc được sau đó bằng độ trễ đọc nhỏ nhất của 50 khung gần nhất. Vòng lặp thức dậy 4 ms trước lúc
   đó (`pace::EARLY`). Vì tính từ lúc chụp chứ không từ lúc đọc, một vòng dài
   (một lần nhìn tốn 50 đến 90 ms trên đèn) không làm mọi khung sau đó bị trễ
   theo.
 - **Một lần nhìn:** khi đang giữ một khung, vòng lặp thức dậy đúng lúc lần
   nhìn đến hạn (250 ms khi đang theo dõi, 600 ms khi không có ai), nên các
   lần nhìn giữ nhịp (bốn lần mỗi giây khi theo dõi) và dùng khung mới nhất
-  như trước.
+  như trước; một lần nhìn bắt đầu trong vòng 5 ms sau lúc đến hạn được tính
+  từ lúc đến hạn, nên việc của một vòng không đẩy lần sau muộn đi.
 - **Cách nhau tối đa 40 ms** (`pace::MOST`). Khi có việc đã đến hạn hay trễ,
   mọi vòng cách nhau 5 ms như trước.
 
