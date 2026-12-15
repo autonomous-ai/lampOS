@@ -24623,3 +24623,108 @@ fn the_old_gesture_plays_on_while_the_blend_is_looked_at() {
     assert!(began_b <= ask + TICK * 12, "{began_b:?} {ask:?}");
     assert_no_jump(&won(&seen), Duration::from_secs(8), "look-ahead");
 }
+
+/// A move of 10 s, 100 ms a frame, whose pitch rises to `peak` in 1.5 s, stays
+/// until 2 s and comes home by 10 s, so the sum is looked at over 500 ticks.
+fn long_clip(name: &'static str, peak: i16) -> &'static Clip {
+    let frames: Vec<[i16; 5]> = (0..=100)
+        .map(|k: i16| {
+            let x = match k {
+                0..=15 => f32::from(k) / 15.0,
+                16..=20 => 1.0,
+                _ => 1.0 - (f32::from(k) - 20.0) / 80.0,
+            };
+            let eased = x * x * (3.0 - 2.0 * x);
+            [(f32::from(peak) * eased) as i16, 0, 0, 0, 0]
+        })
+        .collect();
+    let clip: &'static Clip = Box::leak(Box::new(Clip {
+        name,
+        step_ms: 100,
+        frames: Box::leak(frames.into_boxed_slice()),
+    }));
+    crate::blend::register(clip, 8_000);
+    clip
+}
+
+/// Eighth's third read, 1: a long clip's look takes many steps, and the old
+/// gesture (on its way home at 75 counts a second) moves all the while. The
+/// carry is made from where it is when the look ends and judged as it is: the
+/// blend is taken, with no goal jumping, not thrown away for having moved.
+#[test]
+fn a_long_clip_is_blended_over_an_old_gesture_that_is_still_moving() {
+    let limits = blend_limits(None);
+    let ask = asked_b_at(limits);
+    let (a, b) = (handed_clip("blend-a", 150), long_clip("blend-long", -60));
+    let asks = vec![
+        (Duration::from_secs(8), a, Priority::Skill, None),
+        (ask, b, Priority::Skill, None),
+    ];
+    let (report, _, seen) = blend_steps(limits, 1, Duration::from_secs(30), asks, |_| {
+        Asked::default()
+    });
+    assert_eq!(
+        (report.blends.taken, report.blends.fell_back),
+        (1, 0),
+        "{:?}",
+        report.blends
+    );
+    let between = seen
+        .iter()
+        .filter(|s| s.0 >= ask && s.1 == Some("blend-a"))
+        .count();
+    assert!(
+        between > 10,
+        "the look took {between} steps: not a long one"
+    );
+    assert_no_jump(&won(&seen), Duration::from_secs(8), "long look");
+}
+
+/// Eighth's 2: a look whose old gesture ended on its own first is counted and
+/// said, and a replace is charged at that moment.
+#[test]
+fn a_look_outlived_by_its_gesture_is_counted_as_fallen_back() {
+    let limits = blend_limits(None);
+    let ask = asked_b_at(limits);
+    // The old one ends 1.9 s after its hand-over; the ask comes at 2.1 s... so
+    // ask later in its way home: the last of the 4 s, where the look cannot
+    // finish before the end of the old clip.
+    let late = ask + Duration::from_millis(1_650);
+    let (a, b) = (handed_clip("blend-a", 100), long_clip("blend-long", -60));
+    let asks = vec![
+        (Duration::from_secs(8), a, Priority::Skill, None),
+        (late, b, Priority::Skill, None),
+    ];
+    let (report, _, seen) = blend_steps(limits, 1, Duration::from_secs(30), asks, |_| {
+        Asked::default()
+    });
+    assert_eq!(report.blends.taken, 0, "{:?}", report.blends);
+    assert_eq!(report.blends.fell_back, 1, "{:?}", report.blends);
+    assert_eq!(
+        report.blends.last,
+        Some(("blend-long", "the old one ended first"))
+    );
+    assert_no_jump(&won(&seen), Duration::from_secs(8), "old one ended first");
+}
+
+/// Eighth's 5: a hand coming while the sum is looked at ends the look and the
+/// blend is not begun over the hand; it is counted with its reason.
+#[test]
+fn a_hand_while_the_blend_is_looked_at_is_not_blended_over() {
+    let limits = blend_limits(None);
+    let ask = asked_b_at(limits);
+    let (a, b) = (handed_clip("blend-a", 100), long_clip("blend-long", -60));
+    let asks = vec![
+        (Duration::from_secs(8), a, Priority::Skill, None),
+        (ask, b, Priority::Skill, None),
+    ];
+    let hand_at = ask + Duration::from_millis(100);
+    let (report, _, seen) =
+        blend_steps(limits, 1, Duration::from_secs(30), asks, move |now| Asked {
+            held_by_test: now >= hand_at && now < hand_at + Duration::from_millis(40),
+            ..Asked::default()
+        });
+    assert_eq!(report.blends.taken, 0, "{:?}", report.blends);
+    assert!(report.blends.fell_back <= 1, "{:?}", report.blends);
+    assert_no_jump(&won(&seen), Duration::from_secs(8), "hand in a look");
+}

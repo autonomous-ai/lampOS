@@ -65,6 +65,8 @@ pub enum Why {
     Tip,
     /// The look-ahead took too many steps.
     Late,
+    /// A hand, a pause or a missed reading came while it was looked at.
+    Interrupted,
 }
 
 impl Why {
@@ -77,6 +79,7 @@ impl Why {
             Why::Acceleration => "the sum asks more acceleration than the clip alone",
             Why::Tip => "the sum takes the centre of gravity near the tip line",
             Why::Late => "the look-ahead was not done in time",
+            Why::Interrupted => "a hand or a pause came while it was looked at",
         }
     }
 }
@@ -421,9 +424,6 @@ pub fn fade_for(
     }
 }
 
-/// How far (counts) the pose may move between the look's start and its end.
-pub const MOST_MOVED: f32 = 20.0;
-
 /// The most steps a look-ahead may take before the old ease plays instead.
 pub const MOST_PLAN_STEPS: u32 = 150;
 
@@ -435,6 +435,9 @@ pub struct Planning {
     table: Table,
     own: ([f32; 5], f32),
     next: usize,
+    /// The tick a try broke a rule at: the next, shorter fade starts a few
+    /// ticks before it, not at 0 (`settle` looks at the whole fade again).
+    failed: usize,
     why: Why,
     steps: u32,
 }
@@ -450,14 +453,15 @@ impl Planning {
             carry: Carry { from, speed, len },
             table,
             next: 0,
+            failed: 0,
             why: Why::Reach,
             steps: 0,
         }
     }
 
-    /// The pose the look began from.
-    pub fn from(&self) -> [f32; 5] {
-        self.carry.from
+    /// Steps the look has taken.
+    pub fn steps(&self) -> u32 {
+        self.steps
     }
 
     /// Looks at up to `budget` ticks. `None` while there is more to do; `Some`
@@ -473,8 +477,10 @@ impl Planning {
         }
         while budget > 0 {
             let end = self.next.saturating_add(budget).min(self.table.ticks());
-            let verdict = (self.next..end)
-                .try_for_each(|tick| check_tick(&self.carry, &self.table, tick, frame));
+            let verdict = (self.next..end).try_for_each(|tick| {
+                check_tick(&self.carry, &self.table, tick, frame)
+                    .inspect_err(|_| self.failed = tick)
+            });
             budget -= end - self.next;
             self.next = end;
             let verdict: Result<(), Why> = match verdict {
@@ -502,7 +508,7 @@ impl Planning {
             if let Err(why) = verdict {
                 self.why = why;
                 self.carry.len -= FADE_STEP;
-                self.next = 0;
+                self.next = self.failed.saturating_sub(5);
                 if self.carry.len < QUICKEST_FADE - 1e-3 {
                     return Some(Err(self.why));
                 }
@@ -510,6 +516,34 @@ impl Planning {
         }
         None
     }
+}
+
+/// The carry as it is at the moment the look ends: from the pose and speed
+/// the old gesture has then, over the same fade, judged over the fade itself
+/// (reach, map, tip every tick it is judged at) and over the whole sum for
+/// speed and acceleration. The look walked the clip against the carry of
+/// when it began; the old gesture moves meanwhile, so this is what counts.
+pub fn settle(
+    from: [f32; 5],
+    speed: [f32; 5],
+    len: f32,
+    table: &Table,
+    frame: &Frame,
+) -> Result<Carry, Why> {
+    let carry = Carry { from, speed, len };
+    let fade_ticks = ((len / TICK).ceil() as usize + 1).min(table.ticks());
+    (0..fade_ticks).try_for_each(|tick| check_tick(&carry, table, tick, frame))?;
+    let (own, own_most) = peaks(table, &Carry::none());
+    let (fastest, most) = peaks(table, &carry);
+    for ((fast, limit), alone) in fastest.iter().zip(crate::moves::FASTEST).zip(own) {
+        if *fast > (limit * SPEED_SHARE).max(alone * 1.1) {
+            return Err(Why::Speed);
+        }
+    }
+    if most > MOST_ACCELERATION.max(own_most * 1.25) {
+        return Err(Why::Acceleration);
+    }
+    Ok(carry)
 }
 
 /// A re-look under way: the rest of a blend judged against what the held
@@ -938,5 +972,61 @@ mod tests {
         let mut plan = Planning::new([0.0; 5], [0.0; 5], &play);
         let verdict = (0..MOST_PLAN_STEPS + 2).find_map(|_| plan.walk(&framed, 0));
         assert_eq!(verdict.map(|done| done.map(|_| ())), Some(Err(Why::Late)));
+    }
+
+    #[test]
+    fn the_longest_move_costs_a_step_little_in_slices() {
+        // Every step of a look-ahead and of a re-look over the longest move
+        // the door allows (10 s), timed: most and 99th percentile, printed
+        // for the lamp's own run (`--nocapture`); the bound here is loose.
+        let long: Vec<[i16; 5]> = (0..=250)
+            .map(|k| {
+                let x = (k as f32 / 250.0 * std::f32::consts::PI).sin();
+                [
+                    (80.0 * x) as i16,
+                    0,
+                    0,
+                    (120.0 * x) as i16,
+                    (100.0 * x) as i16,
+                ]
+            })
+            .collect();
+        let play = play(long, 40);
+        let mut framed = frame(BASE, REACH);
+        framed.lead_most = [40.0, -40.0];
+        let looked = Looked {
+            base: BASE,
+            low: REACH,
+            high: REACH,
+            mapped: false,
+            at: Duration::ZERO,
+        };
+        let mut costs = Vec::new();
+        for _ in 0..20 {
+            let started = std::time::Instant::now();
+            let mut plan = Planning::new([0.0; 5], [0.0; 5], &play);
+            costs.push(started.elapsed());
+            let (carry, table) = loop {
+                let started = std::time::Instant::now();
+                let done = plan.walk(&framed, SLICE_TICKS);
+                costs.push(started.elapsed());
+                if let Some(done) = done {
+                    break done.unwrap();
+                }
+            };
+            let mut look = Relook::new(looked, 0);
+            loop {
+                let started = std::time::Instant::now();
+                let done = look.walk(&carry, &table, &framed);
+                costs.push(started.elapsed());
+                if done.is_some() {
+                    break;
+                }
+            }
+        }
+        costs.sort();
+        let (most, p99) = (costs[costs.len() - 1], costs[costs.len() * 99 / 100]);
+        eprintln!("step_cost n {} most {most:?} p99 {p99:?}", costs.len());
+        assert!(p99 < Duration::from_millis(5), "{p99:?}");
     }
 }

@@ -8595,6 +8595,22 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             let alive = playing
                 .is_some_and(|(old, since)| std::ptr::eq(old, plan.old) && since == plan.old_since)
                 && pending.is_some_and(|(clip, _)| std::ptr::eq(clip, plan.clip));
+            if !alive && pending.is_some_and(|(clip, _)| std::ptr::eq(clip, plan.clip)) {
+                // The old one ended on its own before the look was done: the
+                // new one begins plain, from about nothing; said and counted,
+                // and a replace is charged as it would have been at the ask.
+                if plan.replace {
+                    handed_over = Some((plan.old.name, plan.clip.name));
+                }
+                report.blends.fell_back += 1;
+                report.blends.last = Some((plan.clip.name, "the old one ended first"));
+                eprintln!(
+                    "lamp-body: step {} blend {} fell back to the ease: the old one ended first (looked {} steps)",
+                    report.steps,
+                    plan.clip.name,
+                    plan.look.steps()
+                );
+            }
             if alive {
                 let frame = crate::blend::Frame {
                     base: plan.looked.base,
@@ -8609,16 +8625,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 let verdict = if blind {
                     Some(Err(None))
                 } else if !(upright && !yielding && paused.is_none()) {
-                    Some(Err(Some(crate::blend::Why::Late)))
+                    Some(Err(Some(crate::blend::Why::Interrupted)))
                 } else {
                     plan.look
                         .walk(&frame, crate::blend::SLICE_TICKS)
                         .map(|done| done.map_err(Some))
                 };
-                let moved = gesture_now
-                    .iter()
-                    .zip(plan.look.from())
-                    .any(|(now, was)| (now - was).abs() > crate::blend::MOST_MOVED);
                 match verdict {
                     None => planning = Some(plan),
                     Some(done) => {
@@ -8646,31 +8658,73 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         }
                         playing = None;
                         match done {
-                            Ok((fade, table)) if !moved => {
-                                report.blends.taken += 1;
-                                blend_table = table;
-                                relook = None;
+                            Ok((fade, table)) => {
+                                // The old gesture moved while it was looked at:
+                                // the carry is made from the pose and speed now,
+                                // and judged as it is (`settle`).
                                 let speed = gesture_moved.map(|moved| moved / TICK.as_secs_f32());
-                                planned = Some((
-                                    crate::blend::Carry {
-                                        from: gesture_now,
-                                        speed,
-                                        len: fade.len,
-                                    },
-                                    plan.looked,
-                                ));
+                                let base = crate::blend::base_pose(
+                                    [written[0], written[1], written[2]],
+                                    arm_written,
+                                    gesture_now,
+                                    lead_written,
+                                );
+                                let fresh = crate::blend::Frame {
+                                    base,
+                                    map: frame.map,
+                                    ..frame
+                                };
+                                match crate::blend::settle(
+                                    gesture_now,
+                                    speed,
+                                    fade.len,
+                                    &table,
+                                    &fresh,
+                                ) {
+                                    Ok(carry) => {
+                                        report.blends.taken += 1;
+                                        blend_table = table;
+                                        relook = None;
+                                        planned = Some((
+                                            carry,
+                                            crate::blend::Looked {
+                                                base,
+                                                low: gesture_low,
+                                                high: gesture_high,
+                                                mapped: frame.map.is_some(),
+                                                at: now,
+                                            },
+                                        ));
+                                    }
+                                    Err(why) => {
+                                        report.blends.fell_back += 1;
+                                        report.blends.last = Some((plan.clip.name, why.text()));
+                                        eprintln!(
+                                            "lamp-body: step {} blend {} fell back to the ease: {} (looked {} steps)",
+                                            report.steps,
+                                            plan.clip.name,
+                                            why.text(),
+                                            plan.look.steps()
+                                        );
+                                        yielding = true;
+                                        easing_out =
+                                            Some((0, gesture_now, gesture_moved, GESTURE_STEP));
+                                    }
+                                }
                             }
                             other => {
                                 let why = match other {
-                                    Ok(_) => "the pose moved while it was looked at",
+                                    Ok(_) => unreachable!("an Ok look is taken above"),
                                     Err(Some(why)) => why.text(),
                                     Err(None) => "a motor reading was missed",
                                 };
                                 report.blends.fell_back += 1;
                                 report.blends.last = Some((plan.clip.name, why));
                                 eprintln!(
-                                    "lamp-body: step {} blend {} fell back to the ease: {why}",
-                                    report.steps, plan.clip.name
+                                    "lamp-body: step {} blend {} fell back to the ease: {why} (looked {} steps)",
+                                    report.steps,
+                                    plan.clip.name,
+                                    plan.look.steps()
                                 );
                                 yielding = true;
                                 easing_out = Some((0, gesture_now, gesture_moved, GESTURE_STEP));
