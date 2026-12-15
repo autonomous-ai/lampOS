@@ -2731,9 +2731,11 @@ bị bỏ và đếm theo lý do, mục tốt được ghi.
   khi nhờ. Giữ ở `category` của lượt và trong bảng
   `agent_asks(rid, handoff, asked)` (xoá theo lượt, `user_version` giữ
   nguyên; điều nhờ lặp lại hay chung một lượt nhờ vẫn giữ dấu, mỗi điều một
-  lần), không bao giờ kể ra. Tin báo còn là con `sources` của mỗi lượt nhờ,
-  nên quên lượt nhờ (`forget {id}`, hay quên theo từ của nó) xoá luôn tin báo
-  và mọi mục đêm đã làm từ nó. Đêm chỉ đọc lượt đó trong phạm vi riêng của
+  lần), không bao giờ kể ra. Lệnh quên nào xoá một lượt nhờ (`forget {id}`,
+  `forget_last`, quên theo từ của nó, đều qua `forget_in`) xoá lượt tin báo
+  và những gì đêm đã làm từ nó; không gì khác: không có liên kết `sources`,
+  nên lượt sau chỉ dẫn tới tin báo vẫn còn. Tin báo cho hai việc mất cùng
+  lượt nhờ nào của nó, cả phần của việc kia (một lượt kể cả hai). Đêm chỉ đọc lượt đó trong phạm vi riêng của
   một người đã biết (`p-`; không bao giờ của phòng hay phạm vi quy tắc), và
   chỉ khi mọi lượt nhờ vẫn còn, còn hiệu lực và nói sau mọi dấu quên của
   ngày đó (`nightly::NIGHT_READS`, kiểm lại lúc apply): điều nhờ đã quên

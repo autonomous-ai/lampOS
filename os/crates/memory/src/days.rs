@@ -1289,10 +1289,9 @@ impl Days {
         // An agent's task news (#10672): marked, with what was asked and
         // the person's own exchange it was asked in, in the entry's
         // transaction; a hand-off that is no exchange of theirs refuses it.
-        // The news is also linked as a source child of each hand-off, so a
-        // forget of the hand-off takes the news and all made from it
-        // ([`descendants`], [`crate::nightly::with_doomed`]): a forgotten ask
-        // never comes back through what the night kept of its news.
+        // A forget of a hand-off takes the news by this row ([`forget_in`]),
+        // never by a source link: one would walk on to every later line
+        // whose session was shown the news.
         if let Some(asks) = &agent_task {
             let news: i64 = tx.query_row(
                 "SELECT rid FROM entries WHERE person=?1 AND id=?2",
@@ -1315,10 +1314,6 @@ impl Days {
                 tx.execute(
                     "INSERT OR IGNORE INTO agent_asks(rid,handoff,asked) VALUES(?1,?2,?3)",
                     params![news, handoff, asked],
-                )?;
-                tx.execute(
-                    "INSERT OR IGNORE INTO sources(child,parent) VALUES(?1,?2)",
-                    params![news, handoff],
                 )?;
             }
         }
@@ -4755,6 +4750,13 @@ fn forget_in(
     for rid in evidence {
         tx.execute("INSERT OR IGNORE INTO doomed VALUES (?1)", [rid])?;
     }
+    // An agent's task news whose hand-off goes (#10672): the news line, and
+    // below what was made from it (its talk notes, the night's items);
+    // nothing else, never a later line that only cites the news.
+    tx.execute(
+        "INSERT OR IGNORE INTO doomed SELECT rid FROM agent_asks WHERE handoff IN (SELECT rid FROM doomed)",
+        [],
+    )?;
     if !origins_kept {
         keep_origins(tx)?;
     }

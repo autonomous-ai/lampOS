@@ -4715,8 +4715,7 @@ mod tests {
         }
 
         // Kept by the night from its news, then the hand-off forgotten: the
-        // news is a source child of the exchange it was asked in, so the
-        // forget takes the news and the episode made from it.
+        // forget takes the news line and the episode made from it.
         let mut s = Scratch::new("agent-task-forgot-after-night");
         let handoff = hand_off(&mut s, NOW - 3 * DAY_MS);
         let news = agent_news(&mut s, MAI, NOW - DAY_MS, ANSWER, handoff)["id"]
@@ -4748,7 +4747,8 @@ mod tests {
     }
 
     /// #10672: two tasks asked in the same exchange, or one ask sent twice,
-    /// share a hand-off: the mark is kept, each ask once, one link.
+    /// share a hand-off: the mark is kept, each ask once, and no source link
+    /// is made (a forget takes the news by its asks, never by a walk).
     #[test]
     fn asks_sharing_a_hand_off_keep_the_mark() {
         let mut s = Scratch::new("agent-task-shared-hand-off");
@@ -4766,18 +4766,75 @@ mod tests {
         assert_eq!(told["ok"], true, "{told}");
         let count = |sql: &str| -> u64 { s.1.db.query_row(sql, [], |r| r.get(0)).unwrap() };
         assert_eq!(count("SELECT count(*) FROM agent_asks"), 2);
-        assert_eq!(
-            count(
-                "SELECT count(*) FROM sources s JOIN agent_asks a ON a.rid=s.child AND a.handoff=s.parent"
-            ),
-            2,
-            "one link, joined to each of its two asks"
-        );
-        assert_eq!(count("SELECT count(*) FROM sources"), 1);
+        assert_eq!(count("SELECT count(*) FROM sources"), 0);
         assert_eq!(
             count("SELECT count(*) FROM entries WHERE category='agent_task'"),
             1
         );
+    }
+
+    /// #10672: forgetting a hand-off takes the news line and what the night
+    /// made from it, nothing else: a later line of the person's whose
+    /// session was shown the news (it cites the news) stays.
+    #[test]
+    fn a_later_line_citing_the_news_survives_forgetting_the_hand_off() {
+        let mut s = Scratch::new("agent-task-later-line");
+        let handoff = hand_off(&mut s, NOW - 3 * DAY_MS);
+        let news = agent_news(&mut s, MAI, NOW - DAY_MS, ANSWER, handoff)["id"]
+            .as_u64()
+            .unwrap();
+        let later = s.ask(
+            json!({"op":"append_linked","person":MAI,"at_unix_ms":NOW - DAY_MS + 10,
+                "heard":"I am allergic to peanuts.","said":"Noted.","source_ids":[news]}),
+            NOW - DAY_MS + 10,
+        )["id"]
+            .as_u64()
+            .unwrap();
+        let forgot = s.ask(json!({"op":"forget","person":MAI,"id":handoff}), NOW);
+        assert_eq!(forgot["ok"], true, "{forgot}");
+        assert_eq!(s.active(handoff), None);
+        assert_eq!(s.active(news), None);
+        assert_eq!(s.active(later), Some(true), "an unrelated line went");
+    }
+
+    /// #10672: a news of two tasks is read only while both hand-offs are;
+    /// forgetting one takes the whole news line and what the night made
+    /// from it, the other task's part too (accepted: one line tells both).
+    #[test]
+    fn a_news_of_two_tasks_goes_with_either_hand_off() {
+        let mut s = Scratch::new("agent-task-two-tasks");
+        let first = hand_off(&mut s, NOW - 3 * DAY_MS);
+        let second = s.say(
+            NOW - 3 * DAY_MS + 1,
+            "Ask Codex to tidy my notes.",
+            "Handing it to Codex.",
+        );
+        let told = s.ask(
+            json!({"op":"append_linked","person":MAI,"at_unix_ms":NOW - DAY_MS,"said":ANSWER,
+            "source_ids":[],"category":pai_msgs::known::AGENT_TASK,
+            "asks":[
+                {"asked":ASKED,"handoff_id":first},
+                {"asked":"Codex: tidy my notes","handoff_id":second}
+            ]}),
+            NOW - DAY_MS,
+        );
+        let news = told["id"].as_u64().unwrap();
+        let input = s.prepare(NOW - DAY_MS, NOW);
+        let applied = s.apply(
+            &input["input"]["job"],
+            json!({"episodes":[
+                {"first":news,"last":news,"topic":"notes",
+                    "gist":"Codex finished: tidy my notes.","importance":0.5}
+            ]}),
+            false,
+            NOW + 10,
+        );
+        assert_eq!(applied["accepted"]["episode"], 1, "{applied}");
+        let episode = applied["ids"][0].as_u64().unwrap();
+        s.ask(json!({"op":"forget","person":MAI,"id":first}), NOW + 20);
+        assert_eq!(s.active(news), None);
+        assert_eq!(s.active(episode), None, "the second task's line goes too");
+        assert_eq!(s.active(second), Some(true));
     }
 
     /// #10672: an exchange's `category` is `agent_task` with its asks, or

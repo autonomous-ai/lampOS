@@ -6350,9 +6350,11 @@ longer, in its asker's scope only:
   its day (`nightly::NIGHT_READS`, the one rule for `nightly_prepare`,
   `nightly_pending` and the apply's check; never the room's, never another
   said-only line): a forgotten ask never comes back through its news; such
-  news is not read at all. The news is also a `sources` child of its
-  hand-off, so a forget of the hand-off takes the news and every item the
-  night already made from it. Its prompt keeps it as an episode's task line:
+  news is not read at all. A forget that takes the hand-off takes the news
+  line and what the night made from it; nothing else (no source link, so a
+  later line that only cites the news stays). A news of two tasks goes with
+  either hand-off, the other task's part too. Its prompt keeps it as an
+  episode's task line:
   what they asked the agent for and whether it finished.
 - What the agent came back with is never kept as the person's, in code:
   any episode, fact, profile line, pattern, plan or feeling taking a word
@@ -6371,6 +6373,8 @@ No switch. Tests:
 `nightly::tests::an_episode_over_the_hand_off_alone_never_carries_the_answer`,
 `nightly::tests::a_forgotten_hand_off_never_comes_back_through_its_news`,
 `nightly::tests::asks_sharing_a_hand_off_keep_the_mark`,
+`nightly::tests::a_later_line_citing_the_news_survives_forgetting_the_hand_off`,
+`nightly::tests::a_news_of_two_tasks_goes_with_either_hand_off`,
 `nightly::tests::an_exchange_category_other_than_agent_task_is_refused`,
 `task_news::tests::only_what_became_of_a_task_is_tagged_and_kept_for_its_asker_alone`,
 `remember::tests::agent_task_news_is_marked_only_in_its_askers_scope`,
