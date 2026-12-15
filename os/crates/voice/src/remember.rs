@@ -11377,6 +11377,17 @@ pub(crate) fn set_hits_places_20_for_test(on: bool) {
 pub const FOLLOW_WITHIN_MS: u64 = 5 * 60_000;
 /// The most lines (next lines and changes) one turn's own told lines gain.
 pub const FOLLOW_MOST: usize = 2;
+/// The told tier (#10743, always on): after the told lines and their
+/// linked lines, at most this many more of their lines sharing a word, in
+/// the answer's order, each only while the told text stays within `most`
+/// lines of [`HIT_CHARS`] characters: a line ranked 7th to 16th was found
+/// and never told (cor17y8: saoirse-a11.p3 at the 16th place, viktor-a42.p2
+/// at the 10th). Retrieval breadth only: no rule on what is said or
+/// answered.
+pub const TOLD_TIER: usize = 3;
+/// The told tier takes lines from the answer's first this many places
+/// (indices from 0 below it): ranks 1 to 16.
+pub const TOLD_TIER_PLACES: usize = 16;
 
 /// The places a told search held before [`HITS_PLACES_20_ENVIRONMENT`],
 /// counted in `entries`, the wider answer's: up to [`HITS_JOURNAL_ASKED`],
@@ -13337,6 +13348,13 @@ fn journal_told_traced(
     // the meaning fill: the lines only meaning found, in
     // the answer's order, for the places left free below.
     let unshared: Vec<Found<'_>> = found.iter().filter(|line| !line.6).cloned().collect();
+    // the told tier: their lines sharing a word in the first
+    // [`TOLD_TIER_PLACES`], for the bytes the told lines leave (below).
+    let tier: Vec<Found<'_>> = found
+        .iter()
+        .filter(|line| line.6 && line.7 < TOLD_TIER_PLACES)
+        .cloned()
+        .collect();
     let (found, extra): (Vec<_>, Vec<_>) = found
         .into_iter()
         .partition(|line| first.is_none_or(|first| line.7 < first));
@@ -13496,6 +13514,23 @@ fn journal_told_traced(
         }
         with.extend(cut);
         found = with;
+        // the told tier (#10743): after all of that, up to [`TOLD_TIER`]
+        // more of their lines sharing a word, ranked within
+        // [`TOLD_TIER_PLACES`], each only while the told text stays within
+        // the same `room`; counted as linked, so they take no place the
+        // room's lines would get.
+        let mut tiered = 0;
+        for line in tier {
+            let length = line.2.chars().count();
+            if tiered >= TOLD_TIER || told.contains(&line.1) || chars + length > room {
+                continue;
+            }
+            tiered += 1;
+            chars += length;
+            told.push(line.1);
+            added_ids.push(line.1);
+            found.push(line);
+        }
     }
     let lines: Vec<String> = found
         .into_iter()
@@ -35936,23 +35971,23 @@ mod tests {
         assert_eq!(
             ids,
             ToldIds {
-                journal: vec![12, 13, 16],
+                // 17, past the cap, is told in the told tier (#10743).
+                journal: vec![12, 13, 16, 17],
                 kept: vec![1],
                 // Each entry found and left out, with its rule: the kept
                 // thing's own exchange, the conversation going on, a line
-                // past the week, one sharing no word, and one past the cap.
+                // past the week and one sharing no word.
                 dropped: vec![
                     (10, "kept-told"),
                     (11, "conversation-going-on"),
                     (14, "keep-window"),
                     (15, "no-shared-word"),
-                    (17, "cap"),
                 ],
             }
         );
         assert_eq!(
             told_ids_text(7, &ids),
-            "request 7: told ids journal=[12,13,16] kept=[1]"
+            "request 7: told ids journal=[12,13,16,17] kept=[1]"
         );
         assert_eq!(
             told_drop_texts(7, &ids)[..2],
@@ -35989,7 +36024,7 @@ mod tests {
         assert_eq!(
             note,
             format!(
-                "{HITS_NOTE}\n- Their sister's wedding is in Hue. (said 3 days ago, Sunday 11 October)\n{journal_note}\n- The wedding cake was lemon. (they said yesterday, Tuesday 13 October)\n- A blue dress would suit the wedding. (you said 2 days ago, Monday 12 October)\n- The wedding band plays jazz. (they said 4 days ago, Saturday 10 October)\n{HITS_OWN_NOTE}"
+                "{HITS_NOTE}\n- Their sister's wedding is in Hue. (said 3 days ago, Sunday 11 October)\n{journal_note}\n- The wedding cake was lemon. (they said yesterday, Tuesday 13 October)\n- A blue dress would suit the wedding. (you said 2 days ago, Monday 12 October)\n- The wedding band plays jazz. (they said 4 days ago, Saturday 10 October)\n- Wedding photos are tomorrow. (they said 5 days ago, Friday 9 October)\n{HITS_OWN_NOTE}"
             )
         );
         // The kept things' count as before; the journal's apart, counted only.
@@ -36005,15 +36040,15 @@ mod tests {
         assert_eq!(
             journal,
             HitsCount {
-                told: 3,
-                bytes: 27 + 36 + 28,
+                told: 4,
+                bytes: 27 + 36 + 28 + 28,
                 cut: 0,
-                linked: 0,
+                linked: 1,
             }
         );
         assert_eq!(
             hits_journal_counts(Some(journal)),
-            " journal_told=3 journal_bytes_told=91"
+            " journal_told=4 journal_bytes_told=119"
         );
         assert_eq!(hits_journal_counts(None), "");
         let asked = served.join().unwrap();
@@ -39235,7 +39270,7 @@ mod tests {
         set_hits_told_for_test(false);
         let _ = std::fs::remove_file(&socket);
         let note = note.unwrap().0;
-        assert_eq!(ids.journal, vec![1, 2, 3, 4, 5, 6, 21]);
+        assert_eq!(ids.journal, vec![1, 2, 3, 4, 5, 6, 21, 20]);
         assert!(note.contains(TOLD_CURRENT_MARK), "{note}");
         assert!(
             note.contains("they want synthwave. (they said earlier on"),
@@ -39305,6 +39340,66 @@ mod tests {
         assert_eq!(ids, vec![1, 2, 3]);
     }
 
+    /// #10743: a line of theirs ranked 10th (index 9) is told in the told
+    /// tier after the first six; one ranked 17th, past
+    /// [`TOLD_TIER_PLACES`], is not; and the tier never takes the told text
+    /// past `most` lines of [`HIT_CHARS`] characters.
+    #[test]
+    fn the_told_tier_tells_a_tenth_place_line_within_the_told_bytes() {
+        let entries = |first: &str| -> Value {
+            let lines: Vec<Value> = (0..18u64)
+                .map(|place| {
+                    let heard = match place {
+                        0..=5 => format!("{first} {place}"),
+                        9 => "the kayak paddles are in the shed".to_owned(),
+                        16 => "the kayak roof rack is broken".to_owned(),
+                        _ => "the weather is fine".to_owned(),
+                    };
+                    follow_line(place + 1, place, &heard)
+                })
+                .collect();
+            json!({"ok":true,"entries":lines})
+        };
+        let told = |answer: &Value| {
+            set_hits_told_for_test(true);
+            set_lookup_focus_for_test(true);
+            let told = journal_told_up_to(
+                answer,
+                "kayak",
+                Some("p-1"),
+                local_day(FOLLOW_NOW, None),
+                None,
+                &[],
+                &[],
+                FOCUS_JOURNAL,
+                false,
+                0,
+            );
+            set_lookup_focus_for_test(false);
+            set_hits_told_for_test(false);
+            let (_, count, ids) = told.unwrap();
+            (ids, count)
+        };
+        let (ids, count) = told(&entries("the kayak trip"));
+        assert_eq!(
+            ids,
+            vec![1, 2, 3, 4, 5, 6, 10],
+            "the 10th told, the 17th not"
+        );
+        assert_eq!(count.linked, 1, "a tier line takes no room's place");
+        assert!(count.bytes <= FOCUS_JOURNAL * HIT_CHARS, "{}", count.bytes);
+        // Six lines of 147 characters leave 78 of the 960, room for the 10th's 33;
+        // six of 157 leave 18, none.
+        let long = format!("the kayak trip {}", "x".repeat(130));
+        let (ids, count) = told(&entries(&long));
+        assert_eq!(ids, vec![1, 2, 3, 4, 5, 6, 10]);
+        assert!(count.bytes <= FOCUS_JOURNAL * HIT_CHARS, "{}", count.bytes);
+        let long = format!("the kayak trip {}", "x".repeat(140));
+        let (ids, count) = told(&entries(&long));
+        assert_eq!(ids, vec![1, 2, 3, 4, 5, 6], "no room left for the tier");
+        assert!(count.bytes <= FOCUS_JOURNAL * HIT_CHARS, "{}", count.bytes);
+    }
+
     /// #10404 pre-review P3-1: the change of a line the cap cut is told only
     /// within the told lines' bound.
     #[test]
@@ -39323,7 +39418,7 @@ mod tests {
             1,
             false,
         );
-        assert_eq!(ids, vec![1, 22]);
+        assert_eq!(ids, vec![1, 22, 2]);
         let long = format!("the kayak trip {}", "x".repeat(140));
         let (ids, _) = follow_told(&answer(&long), "kayak", Some("p-1"), &[], &[], 1, false);
         assert_eq!(ids, vec![1]);
@@ -39600,7 +39695,7 @@ mod tests {
         }
         let answer = json!({"ok":true,"entries":entries});
         let (ids, _) = follow_told(&answer, "kayak", Some("p-1"), &[], &[], 1, false);
-        assert_eq!(ids, vec![1, 22, 23]);
+        assert_eq!(ids, vec![1, 22, 23, 2, 3, 4]);
     }
 
     /// Pre-review round 3 on the told-batch: a change the search already
@@ -39790,11 +39885,12 @@ mod tests {
             set_hits_told_for_test(false);
             told.unwrap()
         };
+        // Each with the told tier's 3 more (#10743).
         let (off, count, _) = told(false);
-        assert_eq!(count.told, 3, "{off}");
+        assert_eq!(count.told, 6, "{off}");
         assert!(!off.contains("dawn"), "{off}");
         let (on, count, _) = told(true);
-        assert_eq!(count.told, 6, "{on}");
+        assert_eq!(count.told, 8, "{on}");
         assert!(
             on.lines()
                 .next()
@@ -39841,18 +39937,18 @@ mod tests {
         // Ranked 8th, past the six: off it cuts the 6th line, on it does not.
         let below: Vec<Value> = (1..=7).map(exchange).chain([noticed.clone()]).collect();
         let (off, _, off_ids) = told(below.clone(), false);
-        assert_eq!(off_ids, vec![9, 1, 2, 3, 4, 5], "{off}");
+        // The cut lines come back in the told tier (#10743), after the six.
+        assert_eq!(off_ids, vec![9, 1, 2, 3, 4, 5, 6, 7], "{off}");
         let (on, count, on_ids) = told(below, true);
-        assert_eq!(count.told, 6, "{on}");
-        assert_eq!(on_ids, vec![1, 2, 3, 4, 5, 6], "{on}");
-        assert!(!on.contains("dawn"), "{on}");
+        assert_eq!(count.told, 8, "{on}");
+        assert_eq!(on_ids, vec![1, 2, 3, 4, 5, 6, 7, 9], "{on}");
         // Ranked 2nd, inside the six: told, and first, as without the switch.
         let inside: Vec<Value> = [exchange(1), noticed]
             .into_iter()
             .chain((2..=7).map(exchange))
             .collect();
         let (on, _, on_ids) = told(inside.clone(), true);
-        assert_eq!(on_ids, vec![9, 1, 2, 3, 4, 5], "{on}");
+        assert_eq!(on_ids, vec![9, 1, 2, 3, 4, 5, 6, 7], "{on}");
         assert_eq!(on, told(inside, false).0);
     }
 
@@ -40006,8 +40102,8 @@ mod tests {
             line(5, "The wedding dress is blue", false),
             noticed,
         ];
-        assert_eq!(told(&past, 4, false), Some(vec![9, 1, 2, 4]));
-        assert_eq!(told(&past, 4, true), Some(vec![1, 2, 4, 5]));
+        assert_eq!(told(&past, 4, false), Some(vec![9, 1, 2, 4, 5]));
+        assert_eq!(told(&past, 4, true), Some(vec![1, 2, 4, 5, 9]));
     }
 
     /// `LAMP_MEMORY_HITS_PLACES_20` (#9388): places past the first ones only
@@ -40051,8 +40147,12 @@ mod tests {
             set_hits_told_for_test(false);
             told.unwrap().2
         };
-        assert_eq!(told(false), [9, 10, 11, 12, 13, 14], "off: noticed first");
-        assert_eq!(told(true), [9, 6, 10, 11, 12, 13]);
+        assert_eq!(
+            told(false),
+            [9, 10, 11, 12, 13, 14, 15, 6],
+            "off: noticed first, then the told tier (#10743)"
+        );
+        assert_eq!(told(true), [9, 6, 10, 11, 12, 13, 14, 15]);
     }
 
     /// `LAMP_MEMORY_HITS_PLACES_20` (#9388): their own told search asks 20
@@ -40166,7 +40266,11 @@ mod tests {
             told.unwrap().2
         };
         assert_eq!(told(false), [1, 2, 3], "off: the first places only");
-        assert_eq!(told(true), [1, 2, 3, 11, 12, 13], "the meant line 2 kept");
+        assert_eq!(
+            told(true),
+            [1, 2, 3, 11, 12, 13, 14],
+            "the meant line 2 kept"
+        );
     }
 
     /// `LAMP_MEMORY_HITS_PLACES_20` on the product's path, with
@@ -40220,7 +40324,7 @@ mod tests {
         assert_eq!(told(false), [1, 2, 3], "off: the first places only");
         assert_eq!(
             told(true),
-            [11, 12, 13, 1, 2, 3],
+            [11, 12, 13, 1, 2, 3, 14],
             "the meant line 2 kept, noticed first after the cut"
         );
     }
@@ -40277,7 +40381,7 @@ mod tests {
             ids.journal
         };
         assert_eq!(run(false), [1, 40], "off: theirs, then the room's");
-        assert_eq!(run(true), [1, 11, 40], "the room's line 40 kept");
+        assert_eq!(run(true), [1, 11, 12, 13, 40], "the room's line 40 kept");
     }
 
     /// `LAMP_MEMORY_HITS_PLACES_20` (#9388 pre-review P3): an overall ask's
