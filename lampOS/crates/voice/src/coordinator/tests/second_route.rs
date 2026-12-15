@@ -68,9 +68,6 @@ enum Live {
     /// A skill's tool answered with a look, then as `FailThenLate`: the
     /// second route takes the turn.
     LookFail(Fault, usize),
-    /// `packets` of a holding phrase ("One moment."), then `HoldingAnswer`
-    /// for session 1 before completion (`LAMP_HOLDING_ANSWER`).
-    Holding(usize),
     /// Alone: the line carried the still of the look asked in turn `look`
     /// (`LookCarried`, `LAMP_LOOK_CARRIES_STILL`), then completes with no
     /// audio, as a stop heeded does.
@@ -1437,26 +1434,6 @@ impl Peers {
                             });
                         continue;
                     }
-                    // Alone, a holding phrase is answered as the second worker
-                    // answers one (the holding answers, #1722).
-                    if !live
-                        && self.script.only
-                        && let Some(Live::Holding(packets)) = self
-                            .live_requests
-                            .iter()
-                            .position(|&r| r == request)
-                            .and_then(|p| self.script.live.get(p).copied())
-                    {
-                        self.audio(index, request, packets, SECOND);
-                        self.peers[index]
-                            .queued
-                            .push_back(ProviderOutput::HoldingAnswer {
-                                request,
-                                session: 1,
-                            });
-                        self.finish(index, request);
-                        continue;
-                    }
                     if !live {
                         // Alone, a line the script makes unclear is held
                         // as the second worker holds one (the hums, #828).
@@ -1734,16 +1711,6 @@ impl Peers {
                                     call: None,
                                 });
                             self.audio(index, request, packets, LIVE);
-                            self.finish(index, request);
-                        }
-                        Live::Holding(packets) => {
-                            self.audio(index, request, packets, LIVE);
-                            self.peers[index]
-                                .queued
-                                .push_back(ProviderOutput::HoldingAnswer {
-                                    request,
-                                    session: 1,
-                                });
                             self.finish(index, request);
                         }
                         Live::Unclear | Live::UnclearCutIn => {
