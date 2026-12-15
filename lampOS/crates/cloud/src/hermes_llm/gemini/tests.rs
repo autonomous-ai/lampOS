@@ -305,6 +305,24 @@ fn an_upstream_refusal_is_googles_error_and_a_cut_stream_an_error_chunk() {
         "Hal"
     );
 
+    // Cut after its finish reason: the turn was all received, so it ends.
+    let mut reply = Reply::new(asked("gemini-2.5-pro", true));
+    reply.begin(200, "text/event-stream");
+    let said = reply.feed(
+        b"data: {\"choices\":[{\"delta\":{\"content\":\"Hi\"},\"finish_reason\":\"stop\"}]}\n\n",
+    );
+    let cut = reply.cut();
+    assert!(!String::from_utf8_lossy(&cut).contains("error"));
+    let read = sdk_reads(&[&said, &cut]).unwrap();
+    assert_eq!(
+        read[0]["candidates"][0]["content"]["parts"][0]["text"],
+        "Hi"
+    );
+    assert_eq!(
+        read.last().unwrap()["candidates"][0]["finishReason"],
+        "STOP"
+    );
+
     // Upstream ending with no finish reason is an error, never a turn.
     let mut reply = Reply::new(asked("gemini-2.5-pro", true));
     reply.begin(200, "text/event-stream");

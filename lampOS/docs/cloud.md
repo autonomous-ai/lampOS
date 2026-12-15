@@ -3914,7 +3914,9 @@ adds the key itself (`lamp_cloud::hermes_llm`).
   no `data:` (`@google/genai` 1.30.0 throws an API error for a read that
   is that JSON alone, and throws an incomplete segment for one left in
   its buffer; a `data:` line holding it would read as an empty answer, a
-  finished turn after a tool result), so it is never a finished turn.
+  finished turn after a tool result), so it is never a finished turn. A
+  stream cut only after its `finish_reason` was all received and ends as
+  a finished one.
   `streamGenerateContent` is always answered as Server-Sent Events, its
   query dropped: one asked without `alt=sse` gets SSE too, not Google's
   JSON array (Gemini CLI always asks `alt=sse`). Not served: the key as a

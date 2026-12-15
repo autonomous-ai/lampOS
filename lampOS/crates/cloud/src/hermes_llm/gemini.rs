@@ -466,9 +466,11 @@ impl Reply {
         out
     }
 
-    /// The answer cut on the way: its error, as [`Reply::end`] would send it.
+    /// The answer cut on the way: its error, as [`Reply::end`] would send it;
+    /// cut only after its `finish_reason`, the turn was all received, so it
+    /// ends as [`Reply::end`] ends it.
     pub fn cut(&mut self) -> Vec<u8> {
-        if self.failed || !self.ok {
+        if self.failed || !self.ok || self.finish.is_some() {
             return self.end();
         }
         self.fail("the model's answer was cut on the way")
