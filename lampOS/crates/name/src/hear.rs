@@ -715,12 +715,20 @@ impl Hearer {
     /// silence: a file that is not the model it is named for is found out
     /// here and not at the first word.
     pub fn load(directory: &Path) -> Result<Self, String> {
+        Self::load_with_name(directory, None)
+    }
+
+    /// Keep both front-end models in the bundle. An explicit classifier
+    /// replaces only name.onnx and must pass the same startup check.
+    pub fn load_with_name(directory: &Path, classifier: Option<&Path>) -> Result<Self, String> {
         let [mel, embedding, name] = FILES;
+        let default_name = directory.join(name);
+        let classifier = classifier.unwrap_or(&default_name);
         let mut hearer = Self {
             models: Models {
                 mel: load(&directory.join(mel), &[1, CHUNK])?,
                 embedding: load(&directory.join(embedding), &[1, FRAMES, BINS, 1])?,
-                name: load(&directory.join(name), &[1, CONTEXT, EMBEDDING])?,
+                name: load(classifier, &[1, CONTEXT, EMBEDDING])?,
                 stop: None,
             },
             streams: vec![Stream::new(0)],

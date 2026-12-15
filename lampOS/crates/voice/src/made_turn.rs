@@ -1052,7 +1052,7 @@ mod tests {
             installed: keeping.installed.clone(),
             pushed: place.pushed.clone(),
             state: root.join("state"),
-            tools: root.join("tools"),
+            bus: Some(root.join("bus")),
         };
         std::fs::create_dir_all(&places.state).unwrap();
         (root, keeping, places)

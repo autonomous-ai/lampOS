@@ -5859,7 +5859,7 @@ after a take-over, but now for every turn:
       A line going on from a call is the call's, and so is a line begun within
       `CALL_CARRIES_FOR` (15 s) of a call (`called_at`, which an answer
       doesn't clear).
-    - **The window**: a line begun within `thread::GOING_ON_FOR` (45 s) of
+    - **The window**: a line begun within `follows_on::WITHIN_US` (20 s) of
       the end of the lamp's last words, measured to the line's start
       (`said_until_us`), is answered, whatever the camera, the room, the
       voices or its length. Every answer's words move that end on, the lamp's
@@ -5872,7 +5872,7 @@ after a take-over, but now for every turn:
       lamp's words when it is delivered, as the authority with no owner
       (`Engine::stop_through`), in the route (`Shared::said_until_us`) and
       in the rule (`Did::WentQuiet`), so a later line, told of the stop
-      (`after_stop`) or not, never starts a fresh 45 s, though
+      (`after_stop`) or not, never starts a fresh 20 s, though
       the stop told keeps the stop for 120 s (Reviewer-three's P2 on
       #8892). A stop said aloud ("never mind", "stop", "enough") is told to
       the rule at the stop, before its own line (`Shared::stop_said`), and
@@ -5902,7 +5902,7 @@ after a take-over, but now for every turn:
     - **Follow-ups under the simple rule.** Admitted lines keep the simple call note. The model cannot decline a follow-up, a cut-in or a carried line with `not_for_me`.
       - **Caller similarity is diagnostic only** (#10529). A line admitted by
         `SIMPLE_GOING_ON` stays admitted regardless of its CAM++ cosine to
-        the conversation's first caller. The 45 s window still expires
+        the conversation's first caller. The 20 s window still expires
         normally and a reply can renew it. A nearby TV can also continue
         the conversation. The worker logs the score against the historical
         0.30 reference, or the reason it is missing, and ends the counts
@@ -5945,7 +5945,7 @@ after a take-over, but now for every turn:
       beginning (`name/rising`, lamp-name's first sign of every hearing)
       from 15 s before it (`CALL_CARRIES_FOR`) to 2.5 s into it
       (`attention::HEY_AT_THE_START_US`), the lamp's words ended within
-      45 s of it (`thread::GOING_ON_FOR`), a head tap within 2 s before it
+      20 s of it (`follows_on::WITHIN_US`), a head tap within 2 s before it
       (`attention::TAPPED_BEFORE_US`), a turn a computer opened, or a
       call so shown within 15 s before it (the rule's `after_the_call`). Words
       alone are unavailable at this stage. Until a sign it is said resting
@@ -5999,7 +5999,7 @@ after a take-over, but now for every turn:
     Journal at start: `a conversation opens only with "Hey Lamp" at a line's
     start, a tap or the lamp's own turn; …(LAMP_SIMPLE_CALL)`. A line let out
     says `its answer is played: "Hey Lamp", or a tap, called it` or `begun
-    within 45 s of the end of the lamp's last words (LAMP_SIMPLE_CALL)`.
+    within 20 s of the end of the lamp's last words (LAMP_SIMPLE_CALL)`.
     Latency: none. Tests: `second_provider/worker/simple_call_tests.rs`.
   - **One reply window, with `LAMP_ONE_REPLY_WINDOW=on`** (on in the
     product's lamp-voice.service; the product owner's ruling of 26 Nov 2026:
@@ -7095,12 +7095,13 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   product's) alone sets the camera's size: `camera/image`'s frame, so the
   look's picture. Gone from the voice with it: `LAMP_LOOK_FULL_SIDE`, which
   set every look's still side and only shaped the eyes' still; a unit that
-  still sets it changes nothing. Kept, each a follow-up of the topic rule:
+  still sets it changes nothing. Gone from the voice too (#10152):
   `LAMP_EYES_SIGHT_FILE` (`--eyes-sight`, the eyes' sight file offered as
-  someone begins to speak, off in the product), and the sight file
-  (`/run/lampos-eyes/sight.jpg`, which other parts read) with
-  `tools/played/full-look-row.sh`, which measures its `--sight-from-look`
-  cost; and a skill's `look = { side = N }` (#941), which is not made: the
+  someone begins to speak, which no unit set); a unit that still sets it
+  changes nothing. Gone from the eyes since (#10152): the sight file itself
+  (`--sight-file`, `--sight-from-look`), whose last readers take
+  `camera/image` now, with `tools/played/full-look-row.sh`, which measured
+  its cost. Kept: a skill's `look = { side = N }` (#941), which is not made: the
   frame is the camera's own size, and the journal says a side was asked. As the coordinator asks for the still (`ask_for_still`,
   at the same moments as before), a thread of the voice's
   (`look_topic::TopicLook`) subscribes to `camera/image` as `voice_look`
@@ -8336,7 +8337,8 @@ not the lamp's end-of-speech-to-sound time, which also has speech to text's
 last words and the playout hold. Any other OpenAI-compatible endpoint is
 timed by giving it a configuration of its own as `SECOND_CONFIG`. It reads
 the credential files the configurations name and the unit's credentials,
-so on a lamp it runs under systemd with them:
+so on a lamp it runs under systemd with them (the JPEG is one of your own:
+the eyes' sight file this once named is gone, #10152):
 
 ```sh
 systemd-run --pty --wait \
@@ -8344,7 +8346,7 @@ systemd-run --pty --wait \
   -p LoadCredential=deepseek.key:/etc/lampOS/voice/deepseek.key \
   -p LoadCredential=gemini.key:/etc/lampOS/voice/gemini.key \
   /opt/lampOS/voice/current/lamp-voice probe-cascade \
-  /etc/lampOS/voice/provider.json /etc/lampOS/voice/second.json 20 --look /run/lampos-eyes/sight.jpg
+  /etc/lampOS/voice/provider.json /etc/lampOS/voice/second.json 20 --look /root/probe-look.jpg
 ```
 
 ### Where the relay's time goes (`probe-cascade --wire`)

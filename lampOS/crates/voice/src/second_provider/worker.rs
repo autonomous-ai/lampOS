@@ -812,15 +812,15 @@ pub fn parse_flags(dir: &Path, flags: &[String]) -> io::Result<crate::provider_w
     // One list of watches, the Live worker's: this route does not declare the
     // tools, so none is set here that nothing would hear. One list for both
     // routes is the coordinator's, later (#7761).
-    parsed.2.tools.watch = false;
+    parsed.1.tools.watch = false;
     // `LAMP_SIMPLE_CALL`: every line let out is the lamp's, so the model is
     // offered no `not_for_me`, and no note tells it a line may be people's
     // talk (the product owner, 27 Nov 2026).
-    parsed.2.tools.decline = decline_offered(
-        parsed.2.tools.decline,
+    parsed.1.tools.decline = decline_offered(
+        parsed.1.tools.decline,
         crate::second_provider::simple_call_on(),
     );
-    if parsed.2.keep_link {
+    if parsed.1.keep_link {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             "the second voice route has no link to keep",
@@ -1923,10 +1923,10 @@ pub(crate) const SIMPLE_NOTE: &str =
 pub(crate) const SIMPLE_CALLED: &str =
     "a detector wake, direct greeting, tap or computer turn called the lamp";
 
-/// Why a line is let out with `LAMP_SIMPLE_CALL`: begun within 45 s of the
+/// Why a line is let out with `LAMP_SIMPLE_CALL`: begun within 20 s of the
 /// end of the lamp's last words.
 pub(crate) const SIMPLE_GOING_ON: &str =
-    "begun within 45 s of the end of the lamp's last words (LAMP_SIMPLE_CALL)";
+    "begun within 20 s of the end of the lamp's last words (LAMP_SIMPLE_CALL)";
 
 /// Why a line is let out with `LAMP_SIMPLE_CALL`: begun within 15 s of a
 /// call, before the lamp said anything back ([`CALL_CARRIES_FOR`]).
@@ -5153,7 +5153,7 @@ pub fn serve(
             .is_ok_and(|value| value == "on")
         {
             eprintln!(
-                "lamp-voice second: a conversation opens only with \"Hey Lamp\" at a line's start, a tap or the lamp's own turn; a line begun within 45 s of the end of the lamp's last words is answered, every answer renewing it; no camera, voice print, room or words rule holds or lets out a line, and the model is offered no decline (LAMP_SIMPLE_CALL)"
+                "lamp-voice second: a conversation opens only with \"Hey Lamp\" at a line's start, a tap or the lamp's own turn; a line begun within 20 s of the end of the lamp's last words is answered, every answer renewing it; no camera, voice print, room or words rule holds or lets out a line, and the model is offered no decline (LAMP_SIMPLE_CALL)"
             );
             engine = engine.taking_simple_calls();
             let unasked = heeding.clone();
@@ -5387,7 +5387,7 @@ pub fn serve(
             .is_ok_and(|heeding| heeding.gates_by_caller());
         if gates_by_caller {
             eprintln!(
-                "lamp-voice second: a line let out only as begun within 45 s of the lamp's words is never held by caller cosine (reference {:.2} only); each such line gets a counts line of its likeness, speech, and the lamp's own words, motion and sound in the 15 s before it",
+                "lamp-voice second: a line let out only as begun within 20 s of the lamp's words is never held by caller cosine (reference {:.2} only); each such line gets a counts line of its likeness, speech, and the lamp's own words, motion and sound in the 15 s before it",
                 crate::second_provider::same_caller::BAR
             );
             if let Some(root) = files.bus_root.as_deref()
@@ -7035,7 +7035,7 @@ pub(crate) struct Heeding {
     /// own news (`attention::AFTER_NEWS`), for [`AFTER_NEWS_NOTE`] (#8701).
     after_news: Option<u64>,
     /// With `LAMP_SIMPLE_CALL`, the request last let out only as begun
-    /// within 45 s of the lamp's words ([`SIMPLE_GOING_ON`]) when the lamp's
+    /// within 20 s of the lamp's words ([`SIMPLE_GOING_ON`]) when the lamp's
     /// last words asked nothing ([`Self::unasked_follow_up`]).
     unasked: Option<u64>,
     /// The same caller ([`Self::checking_the_caller`]).
@@ -8430,7 +8430,7 @@ impl Heeding {
     }
 
     /// The same caller (#9697 goal 2), with the one simple rule: a line let
-    /// out only as begun within 45 s of the lamp's words
+    /// out only as begun within 20 s of the lamp's words
     /// ([`SIMPLE_GOING_ON`]) keeps its verdict, and
     /// each such line gets a counts line
     /// ([`crate::second_provider::same_caller`]).
@@ -8733,7 +8733,7 @@ impl Heeding {
             Verdict::Play(SIMPLE_CALLED)
         } else if !heard.chars().any(char::is_alphanumeric) {
             Verdict::Hold(crate::second_provider::SIMPLE_NO_WORDS)
-        } else if crate::thread::continuing_call(said_until_us, began_us) {
+        } else if crate::follows_on::due(true, false, said_until_us, began_us) {
             Verdict::Play(SIMPLE_GOING_ON)
         } else if after_the_call {
             Verdict::Play(SIMPLE_AFTER_THE_CALL)
@@ -11540,7 +11540,7 @@ impl Heeding {
             .then_some(request);
             if self.unasked.is_some() {
                 eprintln!(
-                    "lamp-voice second: request {request}: no app's tools offered: begun within 45 s of the lamp's words, which asked nothing, with no \"Hey Lamp\""
+                    "lamp-voice second: request {request}: no app's tools offered: begun within 20 s of the lamp's words, which asked nothing, with no \"Hey Lamp\""
                 );
             }
             // A line the one rule holds gets no reply of any kind: not the
@@ -11807,7 +11807,7 @@ impl Heeding {
     ///
     /// Only what sets something to come: a cancel or a move said back to the
     /// lamp runs (#8840, the first builder's ruling of 28 Nov 08:18: every
-    /// line in the 45 s after the lamp's words is answered). On lamp-52e6 on
+    /// line in the 20 s after the lamp's words is answered). On lamp-52e6 on
     /// 28 Nov at 14:22 (#8945's ROW) "Actually, cancel that.", said right after
     /// the lamp set a reminder, was held here, and the reminder stayed.
     ///
@@ -11916,7 +11916,7 @@ impl Heeding {
     }
 
     /// Whether `request` was let out with `LAMP_SIMPLE_CALL` only as begun
-    /// within 45 s of the lamp's words, with no "Hey Lamp", while the lamp's
+    /// within 20 s of the lamp's words, with no "Hey Lamp", while the lamp's
     /// newest words before it asked nothing (`thread::lamp_asked`, or by its
     /// end): it is offered no app's tools (`app_tools::notes_for`).
     pub(crate) fn unasked_follow_up(&self, request: u64) -> bool {
@@ -21252,15 +21252,14 @@ mod tests {
     #[test]
     fn the_second_worker_has_no_watch_tools() {
         let dir = Path::new("/run/lamp-voice");
-        let (_, _, files, _) =
-            parse_flags(dir, &strings(&["--tools", crate::watches::FLAG])).unwrap();
+        let (_, files, _) = parse_flags(dir, &strings(&["--tools", crate::watches::FLAG])).unwrap();
         assert!(!files.tools.watch);
     }
 
     #[test]
     fn the_second_worker_takes_the_task_switches_as_live_does() {
         let dir = Path::new("/run/lamp-voice");
-        let (_, _, files, _) = parse_flags(
+        let (_, files, _) = parse_flags(
             dir,
             &strings(&[
                 "--tools",
@@ -21275,7 +21274,7 @@ mod tests {
         let place = files.tools.tasks.expect("the tasks part");
         assert_eq!(place.directory, Path::new("/run/lampos-tasks"));
         assert!(place.who && place.lead_in && place.asked);
-        let (_, _, files, _) = parse_flags(
+        let (_, files, _) = parse_flags(
             dir,
             &strings(&["--tools", crate::agent_tasks::FLAG, "/run/lampos-tasks"]),
         )
@@ -21288,7 +21287,7 @@ mod tests {
     #[test]
     fn the_second_worker_takes_the_same_voice_flags_together() {
         let dir = Path::new("/run/lamp-voice");
-        let (_, _, files, _) = parse_flags(
+        let (_, files, _) = parse_flags(
             dir,
             &strings(&[
                 crate::same_voice::FLAG,
@@ -21301,7 +21300,7 @@ mod tests {
         assert_eq!(files.same_voice.as_deref(), Some(Path::new("/m.onnx")));
         assert!(files.same_voice_for_services);
         assert!(files.addressed, "the flag after them is still read");
-        let (_, _, files, _) = parse_flags(
+        let (_, files, _) = parse_flags(
             dir,
             &strings(&[crate::same_voice::FLAG, "/m.onnx", crate::addressed::FLAG]),
         )
@@ -21710,7 +21709,7 @@ mod tests {
             "--bus-root",
             "/run/lampos-bus",
         ]);
-        let (_, _, files, visual) = parse_flags(dir, &flags).unwrap();
+        let (_, files, visual) = parse_flags(dir, &flags).unwrap();
         assert_eq!(
             files.thread.as_deref(),
             Some(Path::new("/run/lamp-voice/thread.json"))
