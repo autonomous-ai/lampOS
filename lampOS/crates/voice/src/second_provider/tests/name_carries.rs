@@ -121,7 +121,7 @@ fn say_the_name(engine: &mut Engine, called: bool, sound: bool) {
 }
 
 /// The line after it, `after` its end on both clocks: the runtime's and
-/// the engine's, which the kept sound reads.
+/// the engine's.
 async fn say_after(engine: &mut Engine, now: &Arc<Mutex<Instant>>, after: Duration) {
     tokio::time::sleep(after).await;
     *now.lock().unwrap() += after;
@@ -140,9 +140,7 @@ fn last_words(asked: &[Message]) -> Option<&Message> {
 
 /// "Lamp." and a line the rule would hold, begun 1.2 s after its end: the
 /// line is let out as said by the name, judged with the name's window and
-/// told the name note, and the name itself gets no answer. At 1.2 s the
-/// name's words already begin the line (the kept sound, `KeptSound`); at
-/// 2 s, past its 1.5 s, this route puts them before it. A name misheard,
+/// told the name note, and the name itself gets no answer. A name misheard,
 /// with the coordinator's `Called`, carries the same, "Lamp, " before the
 /// line; and so does the name with more, its words before the line.
 #[tokio::test(start_paused = true)]
@@ -1688,12 +1686,10 @@ async fn a_line_said_by_the_name_never_goes_on_from_talk_before_the_name() {
 
 /// #4226 (busy_cook's c11 on lamp-4ace, played again on lamp-c0a4 on 29
 /// Oct): a short sound held with no words, then "Lamp, I want to cook
-/// something new this weekend." 1 s after it. The held sound goes first in
-/// the line's stream, but the line is judged from its own first sound: the
-/// name said at its start is at its start, not seconds into it from when
-/// the held sound began.
+/// something new this weekend." 1 s after it. The new line's first sound
+/// dates its name independently of the previous utterance.
 #[tokio::test(start_paused = true)]
-async fn a_sound_carried_with_no_name_leaves_the_line_dated_from_its_own_start() {
+async fn a_wordless_sound_leaves_the_next_line_dated_from_its_own_start() {
     let played = script(&["", "Lamp, I want to cook something new this weekend."]);
     let judged = Judged::default();
     let (mut engine, now) = lamp(&played, true, &judged);
@@ -1761,7 +1757,7 @@ async fn completed(engine: &mut Engine, request: u64) {
 
 /// #4226: a line's soft lead (`Start`'s `soft_lead_us`) reaches the rule
 /// only while the line is judged from its own first sound: a line alone,
-/// or one after a short sound carried with no name in it. A line said by
+/// or one after a short sound with no name in it. A line said by
 /// the lamp's name before it, its window that line's, is given none: the
 /// lead says nothing of where the name's line began.
 #[tokio::test(start_paused = true)]
@@ -1775,8 +1771,8 @@ async fn a_lines_soft_lead_reaches_the_rule_only_from_its_own_first_sound() {
     engine.submit(ended(1, false));
     completed(&mut engine, 1).await;
     assert_eq!(leads.lock().unwrap().clone(), [(1, LEAD)]);
-    // After a short sound carried with no name heard: its own first sound.
-    // After the lamp's name alone, carried at 1.2 s or put before the line
+    // After a short sound with no name heard: its own first sound.
+    // After the lamp's name alone, carried as words at 1.2 s or
     // at 2 s: the name's line's, so none.
     for (first, after, lead) in [("", 1_000, LEAD), ("Lamp.", 1_200, 0), ("Lamp.", 2_000, 0)] {
         let line = if first.is_empty() {
@@ -1807,14 +1803,9 @@ async fn a_lines_soft_lead_reaches_the_rule_only_from_its_own_first_sound() {
     }
 }
 
-/// #4886: "Lamp, go to sleep." in one breath, cut after "Lamp," by the
-/// coordinator's pause, its words back as the name alone, and the line
-/// after it begun 100 ms after its end: the line's speech to text hears the
-/// call's sound first, as a wordless piece's is (#1712), since its own
-/// 0.7 s alone came back empty on lamp-52e6. The name is still carried by
-/// its rule, and the line is asked with its whole words, never as a call.
+/// A carried name does not cause the recognizer to replay the call's frame.
 #[tokio::test(start_paused = true)]
-async fn the_line_after_a_bare_call_hears_the_calls_sound_first() {
+async fn the_line_after_a_bare_call_hears_only_its_own_sound() {
     let frame = lamp_audio::CAPTURE_SAMPLES;
     let played = script(&["Lamp", "Lamp, go to sleep."]);
     let judged = Judged::default();
@@ -1824,8 +1815,8 @@ async fn the_line_after_a_bare_call_hears_the_calls_sound_first() {
     assert_eq!(turn(&mut engine).await.last().unwrap(), "complete");
     assert_eq!(
         played.samples_heard.load(Ordering::Relaxed),
-        3 * frame,
-        "the call's own frame, then the line's stream: the call's frame first, then its own"
+        2 * frame,
+        "the call and the following line each sent one frame"
     );
     let asked = asked(&played);
     assert_eq!(asked.len(), 1, "the call got no answer of its own");

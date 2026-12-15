@@ -4014,7 +4014,7 @@ pub(crate) fn code_asks(made: &Made) -> crate::skill_write_yes::Asks {
 /// within the say service's longest wait, `app_make::LINE_WAITS_MS`), that
 /// skill's yes is awaited from this request on through the very wait a
 /// voice make starts ([`code_asks`], every guard of it: said whole in this
-/// answer or a later one, a later heard line, the echo hold, this route),
+/// answer or a later one, a later heard line, this route),
 /// its id told to each later heard line
 /// ([`crate::skill_write_yes::waiting_note`]), and the turn ends as a voice
 /// make's does ([`crate::skill_write_yes::then_wait`]). Outside the
@@ -4335,7 +4335,7 @@ pub struct Asking {
     /// face in view and in their voice on the judge route
     /// (`services::owner_hears`).
     pub owner_hears: bool,
-    /// The route with the echo judge, where a yes may be taken
+    /// The second route, where a yes may be taken
     /// (`services::sends_here`).
     pub sends_here: bool,
 }
@@ -4386,7 +4386,7 @@ pub fn changed_since_made(spoken: &str) -> String {
 /// word for word) and its writes wait for the yes again, through the very
 /// wait a make starts ([`crate::skill_write_yes::wait_for_yes`]): the yes
 /// comes as `approve_id` in a later heard line, with every guard of the
-/// make's (said whole, uncut; the echo held; the second route; the
+/// make's (said whole, uncut; the second route; the
 /// package said back; the link). Approved already, it is said with
 /// [`made_skill::approved_line`] and nothing is asked. On a route that
 /// can't take a yes (`sends_here` false), it is said to wait, no wait
@@ -10057,8 +10057,7 @@ light = { dim = 1 }
     /// Items 2, 4 and 5 (#6066): a write whose words aren't the request's
     /// goes back for repair; the one kept is put on, said back whole with
     /// its wait, and its writes wait for a yes in a later heard line, which
-    /// approves exactly its contents; the say-back's own words heard back
-    /// approve nothing.
+    /// approves exactly its contents.
     #[test]
     fn a_made_write_is_said_back_whole_and_waits_for_a_later_yes() {
         made_skill::set_writes_here(Some(true));
@@ -10193,8 +10192,7 @@ light = { dim = 1 }
         (root, keeping, line.to_owned())
     }
 
-    /// A heard line of `request`, the owner's, on the route with the echo
-    /// judge: who a read-back is read whole to.
+    /// A heard line of `request`, the owner's, on the second route: who a read-back is read whole to.
     fn asking(request: u64) -> Asking {
         Asking {
             request,
@@ -10244,7 +10242,10 @@ light = { dim = 1 }
             .as_str()
             .unwrap()
             .to_owned();
-        assert!(crate::skill_write_yes::awaited(now), "the echo hold is on");
+        assert!(
+            crate::skill_write_yes::awaited(now),
+            "the write must await agreement"
+        );
         // A yes before it was said: not taken, said again.
         let early = crate::skill_write_yes::approve(&id, 21, true, true, now, never);
         assert_eq!(early["error"], crate::skill_write_yes::NOT_SAID_WHOLE);
@@ -10271,12 +10272,9 @@ light = { dim = 1 }
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// A read-back cut (a Stop, a line over it) is no read-back: a yes
-    /// after it is not taken; nor is the read-back's own tail heard back
-    /// (held as the lamp's echo, `own_echo::yes_echo`), a yes on the Live
-    /// route, or one in the read-back's own request.
+    /// A cut read-back, same-turn approval and Live approval all fail.
     #[test]
-    fn a_cut_or_echoed_read_back_approves_nothing() {
+    fn a_cut_read_back_approves_nothing() {
         let (root, keeping, _) = made_write("read-back-cut");
         let now = std::time::Instant::now();
         let ask = |request| {
@@ -10295,15 +10293,6 @@ light = { dim = 1 }
         crate::skill_write_yes::lamp_cut(20);
         let told = crate::skill_write_yes::approve(id, 21, true, true, now, never);
         assert_eq!(told["error"], crate::skill_write_yes::NOT_SAID_WHOLE);
-        // Read back again and said whole: its own last words heard back in
-        // the tail are held, and an approval in that line is refused.
-        let told = ask(30);
-        let id = told[crate::skill_write_yes::APPROVE_ID].as_str().unwrap();
-        crate::skill_write_yes::lamp_said(30, line);
-        assert!(crate::skill_write_yes::awaited(now));
-        crate::skill_write_yes::echo_held(31);
-        let told = crate::skill_write_yes::approve(id, 31, true, true, now, never);
-        assert_eq!(told["error"], crate::skill_write_yes::NOT_APPROVED);
         // In its own request, or on the Live route: refused too.
         for (request, sends_here, refused) in [
             (40, true, crate::skill_write_yes::NOT_APPROVED),

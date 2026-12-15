@@ -117,7 +117,6 @@ mod tests {
             short_asks: 0,
             speech_ms: None,
             rechecked_from: None,
-            unfinished_wait_ms: None,
         }
     }
 

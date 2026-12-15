@@ -1364,16 +1364,6 @@ pub enum ProviderOutput {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         provider_clocks: Option<ProviderStageClocks>,
     },
-    /// The second route only ([`crate::unfinished_words`]), while
-    /// `request`'s line is still heard: its words so far now end on an
-    /// unfinished word of this class, or no longer do (`None`)
-    /// ([`crate::unfinished_words`]). Sent only when that changes; the
-    /// words themselves never go. The coordinator's detector holds a due
-    /// end while they do.
-    WordsEnd {
-        request: u64,
-        unfinished: Option<crate::unfinished_words::Trailing>,
-    },
     TurnFailed {
         request: u64,
         stage: FailedStage,
@@ -1750,7 +1740,6 @@ fn prune_retired_output(output: &mut VecDeque<Outbound>, retired_through: u64) {
         | ProviderOutput::OwnWordsSaid { request }
         | ProviderOutput::DownLineSaid { request }
         | ProviderOutput::MakeWaiting { request }
-        | ProviderOutput::WordsEnd { request, .. }
         | ProviderOutput::Stages { request, .. } => Some(*request),
         };
         request.is_none_or(|request| request > retired_through)

@@ -4,13 +4,14 @@
 //! directed harness explicitly accepts VAD-only evidence. No provider event or
 //! session-scoped transcript is converted into a candidate decision here.
 use crate::activity::{Activity, ObservedAudio, PRE_ROLL_BLOCKS, REACH_BACK_BLOCKS, START_BLOCKS};
+use lamp_msgs::audio_continuity::Stamp;
 use lamp_turn_owner::{BootId, MonoTime, Snapshot, TurnOwner};
 use serde::Serialize;
 use std::io;
 
 pub const DECISION_BUDGET_US: u64 = 200_000;
 pub const MAX_RETAINED_AGE_US: u64 = 600_000;
-pub const MAX_EVIDENCE_AGE_US: u64 = 100_000;
+pub use lamp_msgs::audio_continuity::INPUT_LEASE_US as MAX_EVIDENCE_AGE_US;
 pub const MAX_DECISION_BLOCKS: usize = 20;
 /// The oldest a yield's first words may be when it is committed (#828):
 /// the provider refuses audio older than [`lamp_gemini::MAX_INPUT_AGE`]
@@ -28,7 +29,7 @@ pub struct Hold {
     pub retained_age_us: u64,
     pub decision_blocks: usize,
     /// Blocks a candidate may hold before its 300 ms of pre-roll: a yield's
-    /// first words, with `LAMP_FIRST_WORDS=kept` (#828). They count toward
+    /// first words, in duplex mode (#828). They count toward
     /// neither its deadline nor its retained age.
     pub lead_blocks: usize,
 }
@@ -208,8 +209,7 @@ struct Pending {
 #[derive(Clone, Copy)]
 struct Streaming {
     capture: CaptureLineage,
-    last_sequence: u64,
-    last_read_at_us: u64,
+    last: Stamp,
 }
 
 enum Phase {
@@ -633,11 +633,7 @@ impl InputAdmission {
         else {
             return Ok(Decision::Ignored);
         };
-        if evidence.produced_at_us < frame.captured_at_us
-            || at_us
-                .checked_sub(frame.captured_at_us)
-                .is_none_or(|age| age >= MAX_EVIDENCE_AGE_US)
-        {
+        if evidence.produced_at_us < frame.captured_at_us || !frame.stamp().live(at_us) {
             return Ok(Decision::Ignored);
         }
         let Verdict::Accept(basis) = evidence.verdict else {
@@ -650,8 +646,7 @@ impl InputAdmission {
             let last = pending.audio.last().expect("nonempty candidate");
             self.phase = Phase::Streaming(Streaming {
                 capture: pending.candidate.capture,
-                last_sequence: last.sequence,
-                last_read_at_us: last.captured_at_us,
+                last: last.stamp(),
             });
         }
         Ok(Decision::Accepted(Accepted {
@@ -696,17 +691,10 @@ impl InputAdmission {
                 Ok(Step::None)
             }
             Phase::Streaming(stream) | Phase::Draining(Some(stream)) => {
-                if stream.last_sequence.checked_add(1) != Some(audio.sequence)
-                    || audio.captured_at_us < stream.last_read_at_us
-                    || audio.captured_at_us.saturating_sub(stream.last_read_at_us) > 50_000
-                    || at_us
-                        .checked_sub(audio.captured_at_us)
-                        .is_none_or(|age| age >= MAX_EVIDENCE_AGE_US)
-                {
+                if !audio.stamp().follows(stream.last) || !audio.stamp().live(at_us) {
                     return Err(io::Error::other("accepted capture discontinuity"));
                 }
-                stream.last_sequence = audio.sequence;
-                stream.last_read_at_us = audio.captured_at_us;
+                stream.last = audio.stamp();
                 stream.capture = context.capture;
                 if ended {
                     self.phase = Phase::Idle;
@@ -764,21 +752,14 @@ fn validate_prefix(audio: &[ObservedAudio], lead_blocks: usize, at_us: u64) -> i
     for frames in audio.windows(2) {
         validate_next(&frames[0], &frames[1], at_us)?;
     }
-    if at_us
-        .checked_sub(audio.last().expect("nonempty prefix").captured_at_us)
-        .is_none_or(|age| age >= MAX_EVIDENCE_AGE_US)
-    {
+    if !audio.last().expect("nonempty prefix").stamp().live(at_us) {
         return Err(io::Error::other("candidate trigger is stale or future"));
     }
     Ok(())
 }
 
 fn validate_next(previous: &ObservedAudio, next: &ObservedAudio, at_us: u64) -> io::Result<()> {
-    if previous.sequence.checked_add(1) != Some(next.sequence)
-        || next.captured_at_us < previous.captured_at_us
-        || next.captured_at_us.saturating_sub(previous.captured_at_us) > 50_000
-        || next.captured_at_us > at_us
-    {
+    if !next.stamp().follows(previous.stamp()) || next.captured_at_us > at_us {
         return Err(io::Error::other("candidate capture discontinuity"));
     }
     Ok(())

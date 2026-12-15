@@ -1789,17 +1789,8 @@ pub fn hearing_counts_for_line(at_us: u64, began_us: u64, ended_us: u64) -> bool
 /// How soon after the line before ended a line must begin for its opening
 /// words to be read as that line's last words repeated
 /// (`LAMP_NAME_REPEAT_NOT_A_CALL=on`, [`Attention::not_calling_on_a_repeat`],
-/// #3923). The second route puts the last 1.5 s of an unanswered line's
-/// sound ([`crate::second_provider::KEPT_SAMPLES`]) in front of the next
-/// line's speech to text when that line begins within
-/// [`crate::second_provider::CARRY_AFTER_END`] of its end, or within
-/// [`crate::second_provider::KEEP_AFTER_END`] when it goes on from it, and
-/// its words are not back yet: those words are then written twice. Never
-/// past [`crate::second_provider::KEEP_AFTER_END`], when that sound is let
-/// go, so this is that bound: no repeat of this kind begins later. Measured
-/// from the line before's last sound to the line's first, its pre-roll
-/// with it, so a carried line reads sooner here than the carry's own clock.
-pub const REPEAT_WITHIN_US: u64 = crate::second_provider::KEEP_AFTER_END.as_micros() as u64;
+/// #3923). Measured from the previous line's last sound to the next start.
+pub const REPEAT_WITHIN_US: u64 = 2_000_000;
 
 /// With `LAMP_NAME_REPEAT_NOT_A_CALL=on`, the fewest of a line's opening
 /// words, the lamp's name first, that must repeat the line before's closing

@@ -45,7 +45,7 @@ UMask=0077
 # camera/image's folder (/run/lampos-eyes-image) is not hidden here, as it is from every other part but the eyes and
 # lamp-seen: take a look's picture is the frame camera/image names (#10152, the topic rule). The voice runs as root, so
 # this unit, its workers included, can read every frame while the camera is open; it subscribes only while a look waits.
-ExecStart=/opt/lampOS/voice/current/lamp-voice serve /etc/lampOS/voice/provider.json /var/lib/lampOS/voice/sessions/${INVOCATION_ID} --noise-suppression off --turn-taking duplex --microphone mic2 --reference-clock capture --reference-recovery bounded --provider-continuation kept-start --playout-start-ms 350 --ring-channel-ceiling 30 --end-silence-ms 600 --controls-stop --endpoint smart-turn-fast --call-wait-ms 2000 --controls-mute /var/lib/lampOS/voice/mute/record.json --failure-notice-dir /opt/lampOS/voice/notices --failure-notice-language en-US
+ExecStart=/opt/lampOS/voice/current/lamp-voice serve /etc/lampOS/voice/provider.json /var/lib/lampOS/voice/sessions/${INVOCATION_ID} --noise-suppression off --turn-taking duplex --microphone mic2 --reference-clock capture --reference-recovery bounded --provider-continuation kept-start --playout-start-ms 350 --ring-channel-ceiling 30 --controls-stop --controls-mute /var/lib/lampOS/voice/mute/record.json --failure-notice-dir /opt/lampOS/voice/notices --failure-notice-language en-US
 # The lines recorded in the lamp's own voice, loaded once at start (lampOS/docs/failure-notices.md): the offline line,
 # back online, the voice service's line and the Wi-Fi helper's no-Wi-Fi line, placed by lamp-update install from
 # deploy/product/models.json (#1844). With no directory or no manifest every notice stays silent, and
@@ -129,8 +129,7 @@ Environment=LAMP_SIMPLE_CALL=on
 Environment=LAMP_JOIN_CUT_WORDS=on
 # An ask cut short by a line let out that the model only declines is answered in its place (#5961).
 Environment=LAMP_CUT_ASK_ANSWERED=on
-# Its own voice heard back, a cut-in told as one, words said once, and a reply that is not for it.
-Environment=LAMP_SECOND_OWN_ECHO=on
+# Tell the provider when the person cuts in.
 Environment=LAMP_CUT_IN_TOLD=on
 # A stop said over the lamp's answer, or within 3 s after it ended ("Stop", "Stop Lamp", "That's enough."), is
 # answered "Okay, I'll stop there." and kept in the thread, never asked of the model (#3985, #4710).
@@ -251,7 +250,6 @@ Environment=LAMP_FOLLOW_UPS=on
 Environment=LAMP_SPEAKING_READ_LOOKS=on
 # LAMP_ONE_AS_LAMP: its why and rules are its row in docs/switches.md (#4710).
 Environment=LAMP_ONE_AS_LAMP=on
-Environment=LAMP_FIRST_WORDS=kept
 # LAMP_TASKS_AFTER_NEWS: new work asked right after the lamp's news is handed over in code, not left to the model (#8701).
 # Its why and rules are its row in docs/switches.md.
 Environment=LAMP_TASKS_AFTER_NEWS=on

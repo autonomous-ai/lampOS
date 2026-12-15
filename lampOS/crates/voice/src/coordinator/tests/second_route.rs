@@ -270,9 +270,6 @@ struct Script {
     /// holds a line that ends before its name (#2135); the requests after
     /// it are answered as usual.
     second_waits_first: bool,
-    /// The rig's `open_name` (#2135): always on a lamp, off unless a test
-    /// asks.
-    open_name: bool,
     /// The call taking the next line in the rig.
     call_takes_next: bool,
     /// The second route fails each turn before any audio, as its worker
@@ -393,7 +390,6 @@ impl Script {
             expression: false,
             second_holds: false,
             second_waits_first: false,
-            open_name: false,
             call_takes_next: false,
             second_fails: None,
             second_fails_first: None,
@@ -2017,9 +2013,7 @@ fn run(script: Script) -> Run {
         end_silence_blocks: None,
         early_end_blocks: script.early_end_blocks,
         early_finalize: false,
-        open_name: script.open_name,
         call_takes_next: script.call_takes_next,
-        unfinished_wait: false,
         faint_level: script.faint_level,
         speaker: spawn("speaker"),
         capture: spawn("capture"),
@@ -6919,54 +6913,6 @@ fn a_call_line_ended_early_tells_the_step_its_end_once() {
     );
 }
 
-/// #2135 (the first builder on #1722 at 02:16): with the second route
-/// alone, a line whose words end before a name ("Hey Lamp, my name is"), its
-/// answer held, and speech again as soon as its End is sent. The new line
-/// goes on from it: its Start says so (`continues_cut_off`), so the route
-/// asks the two as one, and its record says why.
-#[test]
-fn a_name_said_just_after_a_line_that_ended_before_it_goes_on_from_it() {
-    let _one = super::pilot_faults::one_session();
-    let run = run(Script {
-        second: false,
-        only: true,
-        open_name: true,
-        second_hears: Some("Hey Lamp, my name is"),
-        second_waits_first: true,
-        speak_again: Some(When::Ended(1)),
-        turns: 2,
-        turn_taking: TurnTaking::VadOnly,
-        ..Script::question(Live::Answer(12))
-    });
-    run.assert_clean();
-    let continues: Vec<(u64, bool)> = run
-        .seen
-        .second
-        .iter()
-        .filter_map(|input| match input {
-            ProviderInput::Start {
-                request,
-                continues_cut_off,
-                ..
-            } => Some((*request, *continues_cut_off)),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(continues, [(1, false), (2, true)], "{}", run.summary());
-    assert_eq!(run.events("open_name").len(), 1);
-    let went_on = run
-        .events("input_admitted")
-        .into_iter()
-        .filter(|admitted| admitted["goes_on_from_its_name"] == true)
-        .count();
-    assert_eq!(went_on, 1, "{}", run.summary());
-    assert_eq!(
-        run.finished(1)["outcome"],
-        "user_interrupted",
-        "name continuation"
-    );
-}
-
 /// The call taking the next line (24 Oct): with the second route alone, a line
 /// that is only the lamp's name ("Lamp."), its answer held as the name's
 /// carry holds it, and speech again as soon as its End is sent. The new line
@@ -7014,50 +6960,6 @@ fn the_line_just_after_the_bare_name_takes_the_turn_at_once() {
         );
         assert_eq!(run.finished(1)["outcome"], "user_interrupted", "on {on}");
     }
-}
-
-/// The reviewer's P3s on #2355: in a room busy with other people's talk, a
-/// sound begun just after a line that ended before its name is still held
-/// by the busy-room floor, as the room's next voice is, never joined to the
-/// line as its name. The colleague's "…see you at lunch" never becomes the
-/// person's name.
-#[test]
-fn in_a_busy_room_a_sound_after_a_line_that_ends_before_its_name_is_held_as_before() {
-    let _one = super::pilot_faults::one_session();
-    TEST_ROOM_BUSY.with(|busy| busy.set(true));
-    let run = run(Script {
-        second: false,
-        only: true,
-        open_name: true,
-        second_hears: Some("Hey Lamp, my name is"),
-        second_waits_first: true,
-        speak_again: Some(When::Ended(1)),
-        mute_at_frame: Some(300),
-        turn_taking: TurnTaking::VadOnly,
-        ..Script::question(Live::Answer(12))
-    });
-    TEST_ROOM_BUSY.with(|busy| busy.set(false));
-    run.assert_clean();
-    assert_eq!(run.events("open_name").len(), 1, "{}", run.summary());
-    assert!(!run.events("floor_held").is_empty(), "{}", run.summary());
-    assert!(
-        !run.events("input_admitted")
-            .iter()
-            .any(|admitted| admitted["goes_on_from_its_name"] == true),
-        "{}",
-        run.summary()
-    );
-    assert!(
-        !run.seen.second.iter().any(|input| matches!(
-            input,
-            ProviderInput::Start {
-                continues_cut_off: true,
-                ..
-            }
-        )),
-        "{}",
-        run.summary()
-    );
 }
 
 /// #1803, the sentence part: a line ending in onboarding's sentence window

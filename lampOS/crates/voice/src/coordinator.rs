@@ -6,6 +6,9 @@
 //! presentation while retaining the child and truthful cleanup evidence.
 #[cfg(test)]
 use crate::scenario_clock::monotonic_us;
+use crate::sentence::capture::{
+    self, Arrival, CAPTURE_GAP_US, Continuity, HELD_TURN_LEASE_MARGIN_US, held_turn_lease_ending,
+};
 use crate::{
     activity::{Activity, EndpointDecision, ObservedAudio, TurnDetector},
     admission::{
@@ -46,6 +49,7 @@ use lamp_audio::{
 };
 #[cfg(not(test))]
 use lamp_ipc::monotonic_us;
+use lamp_msgs::audio_continuity::{INPUT_LEASE_US, Stamp};
 use lamp_turn_owner::{
     AdmissionState, AdmittedInput, BootId, CaptureState, Controller, MonoTime, OutputKind,
     OutputOwner, OutputPermit, Permission, PlaybackToken, Snapshot, TurnOwner,
@@ -69,6 +73,7 @@ use motor::{OptionalMotor, PreparedMotor};
 mod cleanup;
 mod cloud;
 use cleanup::{Failures as ShutdownFailures, Stage as CleanupStage};
+mod call_handoff;
 mod early_end;
 pub mod early_finalize;
 mod endpoint;
@@ -80,7 +85,6 @@ mod line_speech;
 mod look_note;
 mod model_refusing;
 mod notices;
-mod open_name;
 mod quiet_line;
 mod requested_media;
 use requested_media::RequestedMedia;
@@ -120,7 +124,7 @@ const UNIT_STOP_TIMEOUT: Duration = Duration::from_secs(5);
 /// wait fails the cleanup. With the other workers' shared grace it stays
 /// well inside the unit's 5 s `TimeoutStopSec`.
 const ENDPOINT_EXIT_WAIT: Duration = Duration::from_millis(1_500);
-const INPUT_LEASE_US: u64 = 100_000;
+
 /// How often the conversation loop renews every worker's authority when
 /// nothing else has published one: each renewal is one `Control::Authority`
 /// on each worker's control queue, so a worker stalled alone finds one
@@ -140,27 +144,6 @@ fn session_instant() -> Instant {
         Instant::now()
     }
 }
-/// A capture that stops for less than this is a gap, not the end of the
-/// voice: its late frames are dropped and it goes on. On lamp-4ace the
-/// kernel re-tuning the SD/MMC hosts held the microphone's USB reads for
-/// about 0.3 s some eleven times a day, and each ended the whole voice
-/// (#784). The lease itself still lapses at `INPUT_LEASE_US`, so nothing is
-/// retained or admitted while the capture is stalled.
-const CAPTURE_GAP_US: u64 = 1_500_000;
-/// How long before a held turn's lease lapses the coordinator cuts that
-/// turn as a capture gap (#4332). While a turn is held every worker's lease
-/// is clipped to the input leases, the last kept frame's read time +
-/// `INPUT_LEASE_US`, and renewing it does not move that until a newer frame
-/// is kept. On lamp-e82d frames stopped being kept during a turn, every
-/// lease lapsed before the turn was cut, and the privacy worker ended on its
-/// lapsed granting lease (fail-closed, as it must) and the voice with it.
-/// Cut this much early, the revocation reaches the workers as authority
-/// withdrawn, never lapsed: 40 ms is two 20 ms publish ticks, so it is
-/// published at least ~35 ms ahead even at the coordinator's slowest 5 ms
-/// pass. It cuts only a turn whose newest kept frame is 60 ms old, six
-/// 10 ms blocks with none kept; nothing is extended, and the microphone
-/// still closes when the last frame's lease ends.
-const HELD_TURN_LEASE_MARGIN_US: u64 = 40_000;
 /// How long a just-asked lamp keeps the floor from the next voice in a busy
 /// room while its answer has not begun. Answers begin 1.0 to 1.5 s after the
 /// question ends.
@@ -1597,15 +1580,9 @@ struct Rig {
     /// A line's words asked for at a pause (`LAMP_SECOND_EARLY_FINALIZE`,
     /// [`early_finalize`]).
     early_finalize: bool,
-    /// A sound just after a line that ended before its name goes on from it
-    /// ([`open_name`], #2135): always on a lamp; a test rig may leave it off.
-    open_name: bool,
     /// A sound just after a line that was only the lamp's name takes the turn
-    /// at once ([`open_name::called`]).
+    /// at once ([`call_handoff::called`]).
     call_takes_next: bool,
-    /// A due end of the line in hand held while the second route's words so
-    /// far end unfinished (`LAMP_SECOND_UNFINISHED_WAIT`, [`crate::unfinished_words`]).
-    unfinished_wait: bool,
     faint_level: Option<u8>,
     playout_start: PlayoutStart,
     /// `directed-fixture --fixture-at-ms`: the fixture's own turn, this long
@@ -2977,7 +2954,8 @@ const REFUSAL_WAIT: Duration = Duration::from_secs(120);
 const KEY_REFUSED_STAMP: &str = ".key-refused";
 const KEY_REFUSED_AGAIN_WITHIN: Duration = Duration::from_secs(600);
 
-pub fn run_serve(config: &Path, output: &Path, options: SessionOptions) -> Result<()> {
+pub fn run_serve(config: &Path, output: &Path, mut options: SessionOptions) -> Result<()> {
+    crate::sentence::configure(&mut options.directed);
     options.validate_serve()?;
     // Which route is the voice: refused here, before anything starts (the
     // signal handler, the hand controls, the session folder, any worker),
@@ -4194,7 +4172,6 @@ fn observe_provider_output(
         | ProviderOutput::InputDiscarded { .. } => {}
         ProviderOutput::LongMakeFinished { .. } => {}
         // About the line still heard, for the detector, taken by the loop.
-        ProviderOutput::WordsEnd { .. } => {}
         // Only a provider configured to take a silent earlier response as
         // over reports this. It grants nothing here: the request still needs
         // its own Started before any of its output is usable.
@@ -5136,9 +5113,7 @@ fn spawn_rig(
         end_silence_blocks: options.end_silence_blocks,
         early_end_blocks: options.early_end_blocks,
         early_finalize: early_finalize::from_environment(),
-        open_name: true,
-        call_takes_next: open_name::call_takes_next_from_environment(),
-        unfinished_wait: crate::unfinished_words::on(),
+        call_takes_next: call_handoff::call_takes_next_from_environment(),
         faint_level: options.faint_level,
         playout_start: options.playout_start,
         fixture_at_ms,
@@ -6212,9 +6187,7 @@ fn conversation_with_gate_inner(
     let mut capture_requested = false;
     let mut capture_epoch = None;
     let mut last_capture = None;
-    let mut capture_gap = CaptureGap::default();
-    // Treat frames before the restarted clock as a gap after boot (#7224).
-    let mut unstarted_frames = crate::unstarted_frames::UnstartedFrames::default();
+    let mut capture_gap = Continuity::default();
     // The epoch a stall closed: its frames still in flight are dropped.
     let mut closed_epoch = None;
     // A gap cut into someone's utterance: it is abandoned as a hand Stop
@@ -6342,9 +6315,6 @@ fn conversation_with_gate_inner(
     // The turn the lamp last ended, for speech that goes on with it
     // (`LAMP_CUT_KEEPS_NAME`, #782). Never kept without the switch.
     let mut ended_turn: Option<EndedTurn> = None;
-    // The turn whose words ended before a name, and when its speech ended,
-    // for the name said next ([`open_name`], #2135).
-    let mut open_name_turn: Option<(u64, u64)> = None;
     // The turn in hand that was only the lamp's name, and when its speech
     // ended (the call taking the next line).
     let mut call_turn: Option<(u64, u64)> = None;
@@ -6977,9 +6947,6 @@ fn conversation_with_gate_inner(
     let mut early_finalize = rig
         .early_finalize
         .then(early_finalize::EarlyFinalize::from_switches);
-    // A due end held while the second route's words so far end unfinished
-    // (`LAMP_SECOND_UNFINISHED_WAIT`): off unless set.
-    let unfinished_wait = rig.unfinished_wait;
     if let Some(early) = early.as_ref() {
         record(
             trace,
@@ -6997,18 +6964,15 @@ fn conversation_with_gate_inner(
     // the lamp is held until the lamp's own sound has gone, so its decision
     // budget is longer; everything else about admission is unchanged.
     let duplex = rig.turn_taking == TurnTaking::Duplex;
-    // A yield's request begins at the person's first words, said under the
-    // lamp's voice, as far back as 1.6 s (#828). Off unless set.
-    let first_words = duplex && crate::activity::first_words_kept();
     // Listening gaps (#828, `LAMP_LISTEN_GAPS=on`): a long reply's
     // sentence ends held quiet, and a person heard in the lamp's own
     // silence. Off unless set; only with ears.
     let listen_gaps = duplex && crate::listen_gaps::on_from_environment();
-    detector.keep_first_words(first_words);
-    let hold = match (duplex, first_words) {
-        (true, true) => Hold::DUPLEX.keeping_first_words(),
-        (true, false) => Hold::DUPLEX,
-        (false, _) => Hold::STANDARD,
+    detector.duplex_history(duplex);
+    let hold = if duplex {
+        Hold::DUPLEX.keeping_first_words()
+    } else {
+        Hold::STANDARD
     };
     // A yield's words, listened for with the second voice's speech-to-text
     // (#828, `LAMP_STOP_WORDS=heard`): a stop word ends the reply. Or all
@@ -7113,8 +7077,8 @@ fn conversation_with_gate_inner(
             "onset_fade":null,
             "keeps_listening":null,
             "decision_budget_us":hold.decision_budget_us,
-            "first_words_kept_blocks":first_words.then_some(crate::activity::REACH_BACK_BLOCKS),
-            "reply_end_reach_within_blocks":first_words.then_some(lamp_audio::evidence::QUIET_BLOCKS_CEILING),
+            "pre_roll_blocks":duplex.then_some(crate::activity::REACH_BACK_BLOCKS),
+
             "listen_gaps":listen_gaps.then_some(json!({"after_ms":crate::listen_gaps::AFTER_FRAMES * 1_000 / u64::from(lamp_audio::RENDER_RATE),"quiet_run_ms":crate::listen_gaps::LOW_RUN_CHUNKS * 10,"gap_ms":crate::listen_gaps::GAP_US / 1_000,"silence_heard":true})),
             "stop_words_after_still_blocks":(stop_words.is_some() && !always).then_some(crate::stop_words::FINALIZE_AFTER_STILL_BLOCKS),
             "stop_words_always":(stop_words.is_some() && always).then_some(true),
@@ -7127,7 +7091,7 @@ fn conversation_with_gate_inner(
             "addressee_inference":false}),
         )?;
         let mut mask = PlaybackMask::duplex();
-        if first_words {
+        if duplex {
             mask.keep_first_words();
         }
         if listen_gaps {
@@ -8745,21 +8709,6 @@ fn conversation_with_gate_inner(
                     }
                     record(trace, event)?;
                 }
-                // The second route's words so far end unfinished, or no
-                // longer do: a due end of the line in hand waits a little
-                // longer while they do (`LAMP_SECOND_UNFINISHED_WAIT`).
-                ProviderOutput::WordsEnd {
-                    request,
-                    unfinished,
-                } => {
-                    if unfinished_wait
-                        && reply
-                            .as_ref()
-                            .is_some_and(|current| current.owner.turn() == request)
-                    {
-                        detector.words_end(unfinished);
-                    }
-                }
                 ProviderOutput::RequestedAudio {
                     request,
                     session,
@@ -9191,30 +9140,6 @@ fn conversation_with_gate_inner(
                     {
                         walk.heard_line(&text);
                     }
-                    // A line whose words end before a name, its answer
-                    // unheard: a sound begun just after its end goes on
-                    // from it (#2135). The second route
-                    // holds the answer meanwhile. Never the words.
-                    if request.is_none()
-                        && finished
-                        && let Some((turn, ended_us)) = open_name::opened(
-                            rig.open_name && rig.provider.role == "second",
-                            &text,
-                            reply
-                                .as_ref()
-                                .map(|current| (current.owner.turn(), answer_unheard(current))),
-                            speech_ended,
-                        )
-                    {
-                        open_name_turn = Some((turn, ended_us));
-                        eprintln!(
-                            "lamp-voice: request {turn}: its words end before a name: a sound begun within 2.5 s of its end goes on from it (#2135)"
-                        );
-                        record(
-                            trace,
-                            json!({"kind":"open_name","turn":turn,"ended_at_us":ended_us,"at_us":monotonic_us()}),
-                        )?;
-                    }
                     // A line that was only the lamp's name, its answer
                     // unheard and held by the second route for the line
                     // after it: a sound begun within 2.5 s of its end takes
@@ -9222,7 +9147,7 @@ fn conversation_with_gate_inner(
                     // the words.
                     if request.is_none()
                         && finished
-                        && let Some((turn, ended_us)) = open_name::called(
+                        && let Some((turn, ended_us)) = call_handoff::called(
                             rig.call_takes_next && rig.provider.role == "second",
                             &text,
                             reply
@@ -9579,7 +9504,7 @@ fn conversation_with_gate_inner(
                 trace,
             )? {
                 CheckedFrame::Valid(closed) => {
-                    unstarted_frames.passed();
+                    capture_gap.passed();
                     closed
                 }
                 // A frame before the speaker's clock has started again (a reopen
@@ -9587,11 +9512,11 @@ fn conversation_with_gate_inner(
                 // barrier; mid-run it is a gap's dropped frame, said once
                 // per reopen (#7224).
                 CheckedFrame::Unstarted(closed) => {
-                    match unstarted_frames.failed(frame.epoch) {
-                        crate::unstarted_frames::Unstarted::Exit => {
+                    match capture_gap.failed(frame.epoch) {
+                        capture::Unstarted::Exit => {
                             return Err(unstarted_clock_error());
                         }
-                        crate::unstarted_frames::Unstarted::Drop(line) => {
+                        capture::Unstarted::Drop(line) => {
                             if let Some(line) = line {
                                 eprintln!("{line}");
                             }
@@ -9619,19 +9544,18 @@ fn conversation_with_gate_inner(
                 check.observe(frame.echo.as_ref(), frame.read_completed_at_us);
             }
             let at = monotonic_us();
-            let Some(age) = at.checked_sub(frame.read_completed_at_us) else {
-                return Err(io::Error::other("capture became stale").into());
+            let stamp = Stamp {
+                sequence: frame.frame_sequence,
+                at_us: frame.read_completed_at_us,
             };
-            if age >= INPUT_LEASE_US {
-                if age >= CAPTURE_GAP_US {
-                    return Err(io::Error::other("capture became stale").into());
-                }
-                // Read before a stall and delivered after it: too old to
-                // retain or admit, so it is dropped as part of the gap.
-                capture_gap.dropped += 1;
+            let arrival = capture_gap.accept(stamp, at)?;
+            if arrival == Arrival::Dropped {
                 continue;
             }
-            if let Some(gap) = capture_gap.ended(last_capture, frame.read_completed_at_us) {
+            if let Arrival::Resumed(gap) = arrival {
+                if let Some(mic) = mic_out.as_mut() {
+                    mic.cut();
+                }
                 // An utterance the gap cut into is abandoned on the next
                 // pass, as a hand Stop abandons one: the model is never
                 // answered over a hole in what it heard.
@@ -9650,6 +9574,12 @@ fn conversation_with_gate_inner(
                     trace,
                     json!({"kind":"capture_gap","stalled_us":gap.stalled_us,"dropped_frames":gap.dropped,"at_us":at}),
                 )?;
+                // This frame arrived after a break inside a live turn.
+                // Finish its revocation before taking any more audio.
+                if gap_cut_utterance {
+                    capture_gap.dropped += 1;
+                    continue;
+                }
             }
             last_capture = Some(frame.read_completed_at_us);
             holding_answer.observe_capture(&frame);
@@ -9713,7 +9643,7 @@ fn conversation_with_gate_inner(
             };
             heard_level = crate::ring_face::level_of(&frame.samples);
             if let Some(mic) = mic_out.as_mut() {
-                mic.block(&frame.samples, at);
+                mic.block(&frame.samples, frame.read_completed_at_us);
             }
             // While keeping an answer in a busy room, let it finish.
             let keeping_answer = reply.as_ref().is_some_and(|current| {
@@ -9827,7 +9757,7 @@ fn conversation_with_gate_inner(
                     .and_then(|current| rule.level_of(current.owner.turn()))
                     .map(crate::asker_first::level_db)
             }));
-            let (heard, yielded) = hear_capture_block(
+            let (heard, signal) = hear_capture_block(
                 &mut playback_mask,
                 reply,
                 &mut heard_reply,
@@ -9932,7 +9862,7 @@ fn conversation_with_gate_inner(
             // Before the canceller, or its linear output, for the stop
             // words, when they asked; otherwise they hear `samples`.
             let words_block = stop_words_block(&mut frame);
-            let observation = ObservedAudio {
+            let mut observation = ObservedAudio {
                 sequence: frame.frame_sequence,
                 captured_at_us: frame.read_completed_at_us,
                 samples: frame
@@ -9946,14 +9876,10 @@ fn conversation_with_gate_inner(
                 early.keep_current(reply.as_ref().map(|current| current.owner.turn()));
             }
             let observed_at_us = monotonic_us();
-            // A yield's start may reach back over what was heard with echo
-            // evidence, by each block's own score (#828).
-            if yielded {
-                detector.reach_back();
-            } else if reaches_past_reply(first_words, frame.echo.as_ref()) {
-                detector.reach_back_to_onset();
-            }
+            // The separate stop listener must still hear a quiet stop under playback.
             let samples = observation.samples;
+            let evidence_score = crate::sentence::filter(&mut observation, signal, probability);
+
             let captured_at_us = observation.captured_at_us;
             // The lamp's sound still reaches the microphone (#828,
             // `heard-always`).
@@ -9973,7 +9899,7 @@ fn conversation_with_gate_inner(
                 observation,
                 frame.timing.first_read_started_at_us,
                 heard,
-                frame.echo.is_some().then_some(probability),
+                evidence_score,
                 observed_at_us,
             )?;
             // The pauses the person went on from (`LAMP_ENDPOINT_PAUSE_SHADOW`,
@@ -9985,13 +9911,6 @@ fn conversation_with_gate_inner(
                     "utterance":shadow.utterance,"pause_ms":shadow.pause_ms,
                     "probability":shadow.probability,"heard_at_ms":shadow.heard_at_ms}),
                 )?;
-            }
-            // An end held for unfinished words, let go: counts only.
-            if let Some(waited) = detector.take_unfinished_wait() {
-                eprintln!(
-                    "{}",
-                    waited.told(reply.as_ref().map(|current| current.owner.turn()))
-                );
             }
             check_speaker_progress(speaker_pending.as_ref(), observed_at_us)?;
             let discarded_endpoint = submission_draining && input_ended;
@@ -10187,19 +10106,10 @@ fn conversation_with_gate_inner(
                                     })
                                 }
                         });
-                    // A line ending before a name can carry its continuation
-                    // through normal admission, including the busy-room checks.
-                    let goes_on_from_name = open_name::goes_on(
-                        open_name_turn,
-                        reply
-                            .as_ref()
-                            .map(|current| (current.owner.turn(), answer_unheard(current))),
-                        candidate.first_read_at_us,
-                    );
                     // The line after a bare name: decided at once, as the
                     // name's carry waits for it; it is not marked as going on
                     // from that line, which the second route joins itself.
-                    let after_the_call = open_name::goes_on(
+                    let after_the_call = call_handoff::goes_on(
                         call_turn,
                         reply
                             .as_ref()
@@ -10387,15 +10297,21 @@ fn conversation_with_gate_inner(
                     let own_start_us = candidate
                         .trigger_read_at_us
                         .saturating_sub(u64::from(crate::activity::START_BLOCKS - 1) * BLOCK_US);
-                    // Its last chance: before its deadline, or its oldest
-                    // block's read history, runs out.
+                    // The extra lead already has duplex evidence. Only the base
+                    // pre-roll needs the short read history. Use its real stamp
+                    // so a longer lead cannot force judgement at the trigger.
+                    let base_sequence = candidate
+                        .trigger_sequence
+                        .saturating_sub(crate::activity::PRE_ROLL_BLOCKS as u64 - 1);
+                    let base_read = admission
+                        .pending_audio(candidate.id)
+                        .and_then(|audio| {
+                            audio.iter().find(|block| block.sequence >= base_sequence)
+                        })
+                        .map_or(candidate.first_read_at_us, |block| block.captured_at_us);
                     let last_chance_at_us = candidate
                         .decision_deadline_us
-                        .min(
-                            candidate
-                                .first_read_at_us
-                                .saturating_add(crate::turn_taking::HISTORY_US),
-                        )
+                        .min(base_read.saturating_add(crate::turn_taking::HISTORY_US))
                         .saturating_sub(ASKER_LAST_CHANCE_US);
                     // A line the rule waits on is judged on its own blocks
                     // until its last chance, though the answer begins over
@@ -10623,21 +10539,19 @@ fn conversation_with_gate_inner(
                         onboarding.as_ref(),
                     );
                     let trigger_us = accepted.candidate.trigger_read_at_us;
-                    let setup_input = (crate::onboarding::walk_v2::on()
-                        && !continues
-                        && !goes_on_from_name
-                        && onboarding.is_some())
-                    .then(|| {
-                        SetupInputProof::from_audio(
-                            &playback_mask,
-                            &accepted.audio,
-                            (
-                                snapshot.microphone_generation(),
-                                snapshot.camera_generation(),
-                            ),
-                        )
-                    })
-                    .flatten();
+                    let setup_input =
+                        (crate::onboarding::walk_v2::on() && !continues && onboarding.is_some())
+                            .then(|| {
+                                SetupInputProof::from_audio(
+                                    &playback_mask,
+                                    &accepted.audio,
+                                    (
+                                        snapshot.microphone_generation(),
+                                        snapshot.camera_generation(),
+                                    ),
+                                )
+                            })
+                            .flatten();
                     // `LAMP_LOOK_ANSWER_OUTLASTS`: the look's own answer in
                     // hand, none of it played, is cut by this line.
                     let answer_cut = match look_answer.as_mut() {
@@ -10661,7 +10575,6 @@ fn conversation_with_gate_inner(
                         accepted,
                         provider_session,
                         continues,
-                        goes_on_from_name,
                         took_over,
                         stop_untold.take_for(provider_session, monotonic_us()),
                         heard_of_cut,
@@ -10781,13 +10694,6 @@ fn conversation_with_gate_inner(
                             trace,
                             json!({"kind":"onboarding_step_call","turn":current.owner.turn(),"at_us":monotonic_us()}),
                         )?;
-                    }
-                    if goes_on_from_name {
-                        open_name_turn = None;
-                        eprintln!(
-                            "lamp-voice: request {}: goes on from the line that ended before its name (#2135)",
-                            reply.as_ref().map_or(0, |current| current.owner.turn())
-                        );
                     }
                     if after_the_pause {
                         pause_join_taken(&mut pause_turn, reply.as_ref(), trace)?;
@@ -14450,22 +14356,6 @@ fn clear_capture_lineage(
     Ok(())
 }
 
-/// Whether a start heard now comes as the lamp's sound ends, so that with
-/// first words kept it may begin at the onset that sound hid
-/// ([`crate::activity::TurnDetector::reach_back_to_onset`], #1722): the
-/// lamp's sound quiet under [`lamp_audio::evidence::QUIET_BLOCKS_CEILING`]
-/// blocks, 640 ms, past the 300 ms the duplex rule waits before it lets a
-/// person start.
-fn reaches_past_reply(
-    first_words: bool,
-    echo: Option<&lamp_audio::evidence::EchoEvidence>,
-) -> bool {
-    first_words
-        && echo.is_some_and(|echo| {
-            echo.render_quiet_blocks < lamp_audio::evidence::QUIET_BLOCKS_CEILING
-        })
-}
-
 /// Duplex hearing for one capture block, before admission sees it. Returns
 /// the score the turn detector is to be given: the block's own, except that
 /// the lamp's own voice counts as silence and a person over it as speech.
@@ -14481,9 +14371,9 @@ fn hear_capture_block(
     echo: Option<&lamp_audio::evidence::EchoEvidence>,
     at_us: u64,
     trace: &mut SessionState,
-) -> Result<(f32, bool)> {
+) -> Result<(f32, Option<lamp_audio::duplex::Heard>)> {
     if !mask.is_duplex() {
-        return Ok((probability, false));
+        return Ok((probability, None));
     }
     let owner = reply.as_ref().map(|current| current.owner);
     if owner != *heard_reply {
@@ -14542,7 +14432,7 @@ fn hear_capture_block(
                     Some(captured_at_us),
                 )?;
             }
-            return Ok((listened.score, false));
+            return Ok((listened.score, listened.heard));
         }
         DuplexStep::Yield => "duplex_yield",
         DuplexStep::Commit => "duplex_commit",
@@ -14597,7 +14487,7 @@ fn hear_capture_block(
         )?,
         _ => {}
     }
-    Ok((listened.score, listened.step == DuplexStep::Yield))
+    Ok((listened.score, listened.heard))
 }
 
 /// The asker-first rule's record, once for `turn` (`crate::asker_first`):
@@ -17179,9 +17069,6 @@ fn commit_admitted_input(
     accepted: Accepted,
     provider_session: u64,
     continues: bool,
-    // It goes on from a line that ended before its name, whose words the
-    // second route asks with its own (#2135).
-    goes_on_from_name: bool,
     // It takes over from the lamp's own answer: its End, if queued here, says so (#926).
     cut_in: bool,
     // The Stop this request tells of, when it is the first after one
@@ -17245,19 +17132,13 @@ fn commit_admitted_input(
     if let Some(cut) = heard_of_cut {
         admitted["heard_of_cut"] = json!({"request":cut.request,"samples":cut.samples});
     }
-    if goes_on_from_name {
-        admitted["goes_on_from_its_name"] = json!(true);
-    }
     record(trace, admitted)?;
     provider_queue.push_back(ProviderInput::Start {
         session: provider_session,
         request: turn.turn(),
         privacy_generation: snapshot.microphone_generation(),
-        // The same utterance going on after the lamp ended it (#782). The
-        // model is told of a cut only after an end sent early, or here when
-        // it goes on from a line that ended before its name.
         continues,
-        continues_cut_off: goes_on_from_name,
+        continues_cut_off: false,
         // Said with a reply in hand: no staff's note. Its voice is judged
         // unless the lamp's could be heard (`over_the_lamps_voice`, #829).
         over_the_lamp: replacing,
@@ -18476,7 +18357,7 @@ fn drain_capture_control(
                     closed_at_us,
                     ..
                 } = &event
-                    && reason == crate::unstarted_frames::CLOCK_NOT_STARTED
+                    && reason == capture::CLOCK_NOT_STARTED
                 {
                     trace.clock_recovery_at_us = Some(*closed_at_us);
                 }
@@ -18531,19 +18412,6 @@ fn drain_capture_control(
     Ok(closed)
 }
 
-/// Whether `snapshot` holds a turn whose lease, clipped to the input
-/// leases, ends within [`HELD_TURN_LEASE_MARGIN_US`] of its issue (#4332).
-/// A held turn's lease has not lapsed: the controller revokes the turn
-/// when an input lease does.
-fn held_turn_lease_ending(snapshot: Snapshot) -> bool {
-    snapshot.owner().is_some()
-        && snapshot.expires_at().as_micros()
-            <= snapshot
-                .issued_at()
-                .as_micros()
-                .saturating_add(HELD_TURN_LEASE_MARGIN_US)
-}
-
 /// Whether a capture gap's reason is a device gone mid-run (#8269): the
 /// microphone disconnected or suspended, or the speaker gone, as capture
 /// names them. The worker waits up to `GONE_AT_START` for it, not a stall's
@@ -18559,56 +18427,6 @@ fn device_gone_reason(reason: &str) -> bool {
 /// voice for good.
 const DEVICE_GONE_MOST_US: u64 =
     crate::open_at_start::GONE_AT_START.as_micros() as u64 + CAPTURE_GAP_US;
-
-/// Frames dropped since the capture last delivered one on time.
-#[derive(Default)]
-struct CaptureGap {
-    dropped: u64,
-    /// The worker closed the microphone: the next frame on time, of a new
-    /// epoch that counts from 1 again, ends a gap however short it was.
-    closed: bool,
-    /// A held turn was cut before its lease lapsed (#4332): the next frame
-    /// on time ends that gap however short it was, so the next gap cuts
-    /// again.
-    cut: bool,
-}
-
-/// A capture gap that has just ended, for one journal line.
-#[derive(Debug, PartialEq)]
-struct EndedGap {
-    stalled_us: u64,
-    dropped: u64,
-}
-
-impl std::fmt::Display for EndedGap {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            f,
-            "the microphone stalled {} ms; {} late frames dropped, listening again",
-            self.stalled_us / 1_000,
-            self.dropped
-        )
-    }
-}
-
-impl CaptureGap {
-    /// A frame on time arrived, read at `read_at`. If the one before it was
-    /// read a lease or more earlier, or late frames were dropped since, a
-    /// gap has just ended.
-    fn ended(&mut self, previous: Option<u64>, read_at: u64) -> Option<EndedGap> {
-        let stalled_us = previous.map_or(0, |at| read_at.saturating_sub(at));
-        if stalled_us < INPUT_LEASE_US && self.dropped == 0 && !self.closed && !self.cut {
-            return None;
-        }
-        self.closed = false;
-        self.cut = false;
-        let dropped = std::mem::take(&mut self.dropped);
-        Some(EndedGap {
-            stalled_us,
-            dropped,
-        })
-    }
-}
 
 #[cfg(test)]
 fn validate_capture_frame(
@@ -18633,7 +18451,7 @@ fn validate_capture_frame(
 }
 
 fn unstarted_clock_error() -> Box<dyn std::error::Error + Send + Sync> {
-    io::Error::other("capture frame preceded certified running reference clock").into()
+    io::Error::other(capture::UNSTARTED_ERROR).into()
 }
 
 /// A capture frame's check, with the one failure the coordinator may take
@@ -18671,7 +18489,7 @@ fn check_capture_frame(
     if Some(frame.epoch) != *epoch || frame.privacy_generation != privacy_generation {
         return Err(io::Error::other("microphone lineage changed during test").into());
     }
-    if crate::unstarted_frames::unstarted(frame.frame_sequence, &frame.timing.reference) {
+    if capture::unstarted(frame.frame_sequence, &frame.timing.reference) {
         return Ok(CheckedFrame::Unstarted(closed));
     }
     Ok(CheckedFrame::Valid(closed))
@@ -19701,9 +19519,7 @@ mod tests {
             end_silence_blocks: None,
             early_end_blocks: None,
             early_finalize: false,
-            open_name: false,
             call_takes_next: false,
-            unfinished_wait: false,
             faint_level: None,
             microphone: crate::options::Microphone::Mic2,
             speaker,
@@ -20161,7 +19977,7 @@ mod tests {
             .control
             .send(WorkerEvent::CaptureGap {
                 epoch: 3,
-                reason: crate::unstarted_frames::CLOCK_NOT_STARTED.to_owned(),
+                reason: crate::sentence::capture::CLOCK_NOT_STARTED.to_owned(),
                 closed_at_us,
             })
             .unwrap();

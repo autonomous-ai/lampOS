@@ -1896,12 +1896,6 @@ pub(crate) fn quiet_with_calls(character: String, on: bool) -> String {
     }
 }
 
-/// Whether a hearing of the name at `at_us` with `score` is one since
-/// `from_us`, as the rule takes a hearing for a line.
-fn name_counts(score: f32, at_us: u64, from_us: u64) -> bool {
-    score >= crate::called::LEAST_SCORE && at_us.saturating_add(crate::called::BEFORE_US) >= from_us
-}
-
 /// Told beside a spoken line that its words or the lamp's name heard in its
 /// sound called the lamp for: answer it (the first builder on #1712, 18:09:
 /// at 17:56 DeepSeek declined "Lamp, what time is it?" and "Hey Lamp, tell
@@ -4459,11 +4453,6 @@ pub fn serve(
     // The next line's speech to text kept connected (#1712), and the first
     // line's opened before it (#2135).
     engine = engine.keeping_a_listener_ready(true);
-    // A line whose words end before a name waits for it (#2135).
-    eprintln!(
-        "lamp-voice second: a line whose words end before a name is answered no sooner than 2.5 s after its end"
-    );
-    engine = engine.waiting_for_a_name(true);
     // A line that is only the lamp's name waits for the line after it, which
     // is then said by it.
     if std::env::var(crate::second_provider::NAME_CARRIES_ENVIRONMENT)
@@ -4501,18 +4490,6 @@ pub fn serve(
     // A line the coordinator ended as only the lamp's name is a call only
     // while its heard words are none or only the name (#8073).
     engine = engine.judging_call_words(true);
-    // The lamp's own words heard back are held as its echo, or taken out
-    // of a mixed line's start or end (#2997).
-    if std::env::var(crate::second_provider::OWN_ECHO_ENVIRONMENT)
-        .ok()
-        .as_deref()
-        == Some("on")
-    {
-        eprintln!(
-            "lamp-voice second: a line begun over the lamp's answer or within 1.5 s after it, nothing but its own words in their order, is held as its echo; its own words at a line's start or end are taken out (LAMP_SECOND_OWN_ECHO)"
-        );
-        engine = engine.holding_own_echo(true);
-    }
     // `LAMP_CARE_LINE` (#7689): words of self-harm answered with care, and
     // the fixed care line for the lamp's region and language after it.
     if crate::care_line::on_from_environment() {
@@ -4527,16 +4504,6 @@ pub fn serve(
             care.region().as_deref().unwrap_or("not known")
         );
         engine = engine.caring(Some(std::sync::Arc::new(care)));
-    }
-    // Whether a line's words so far end unfinished, told to the
-    // coordinator, which holds its end a little longer then (#3026).
-    if crate::unfinished_words::on() {
-        eprintln!(
-            "lamp-voice second: a line whose words so far end unfinished is told, and its end waits up to {} ms more ({})",
-            u64::from(crate::unfinished_words::WAIT_BLOCKS) * 10,
-            crate::unfinished_words::ENVIRONMENT
-        );
-        engine = engine.telling_unfinished_words(true);
     }
     // Each turn's tools in the journal, names and counts only (#2510).
     if crate::remember::days_from_environment()
@@ -5240,16 +5207,6 @@ pub fn serve(
                 heeding
                     .lock()
                     .is_ok_and(|heeding| heeding.name_led_for(request))
-            }));
-        }
-        // The name heard in a wordless piece counts for the line going on from
-        // it without its sound sent again (#1712).
-        {
-            let heeding = heeding.clone();
-            engine = engine.knowing_the_name_heard(Arc::new(move |from_us| {
-                heeding
-                    .lock()
-                    .is_ok_and(|heeding| heeding.name_heard_since(from_us))
             }));
         }
         // Said by name, or perhaps not for the lamp: its note (#1712).
@@ -9526,7 +9483,7 @@ impl Heeding {
     /// lamp's words (`crate::services`).
     fn tell_a_waiting_write(&self, request: u64, over_the_lamps_voice: bool) {
         let in_tail = self.said_until_us.is_some_and(|until_us| {
-            monotonic_us() <= until_us.saturating_add(super::own_echo::TAIL_US)
+            monotonic_us() <= until_us.saturating_add(super::PLAYBACK_TAIL_US)
         });
         crate::services::voice_began(
             request,
@@ -10262,8 +10219,8 @@ impl Heeding {
     /// request: [`HELD_LINE_WORDS`] or more, not a short word or hum. No
     /// words, a hum, the lamp's own "hm?" heard back after a head tap, or
     /// the room's sounds, are no one talking (lamp-c0a4's run 1 on
-    /// #3864); the lamp's own words heard back are held as its echo
-    /// before the rule. A wait for the Policy is no hold; a bare name
+    /// #3864). Playback echo is checked on the signal upstream.
+    /// A wait for the Policy is no hold. A bare name
     /// waiting for its request is never judged here.
     fn held_since_start_by(&mut self, verdict: Option<&str>, heard: &str) {
         if self.first_seconds_quiet
@@ -11848,26 +11805,6 @@ impl Heeding {
                         .split(|c: char| !(c.is_alphanumeric() || c == '\''))
                         .any(|word| MEMORY_WORDS.contains(&word.to_lowercase().as_str()))
             })
-    }
-
-    /// Whether the lamp's name was heard (`name/heard`, at
-    /// `called::LEAST_SCORE` or more) since `from_us`, less
-    /// `called::BEFORE_US`, by this process's clock. Read from the bus's last
-    /// hearing, so the rule's own queue of hearings keeps it.
-    pub(crate) fn name_heard_since(&self, from_us: u64) -> bool {
-        let Some((bus, _)) = &self.bus else {
-            return false;
-        };
-        let Ok(Some(message)) = bus.latest(lamp_msgs::NameHeard::TOPIC) else {
-            return false;
-        };
-        let Ok(name) = message.parse::<lamp_msgs::NameHeard>() else {
-            return false;
-        };
-        let now_ms = unix_ms(SystemTime::now());
-        let ago_ms = now_ms.saturating_sub(message.header.at_unix_ms) + u64::from(name.ago_ms);
-        let at_us = monotonic_us().saturating_sub(ago_ms * 1_000);
-        name_counts(name.score, at_us, from_us)
     }
 
     /// The note for `request` judged: [`BY_NAME_NOTE`] if its words or the
@@ -29726,26 +29663,6 @@ mod tests {
         assert!(super::BY_NAME_NOTE.contains("answer it"));
         assert!(!super::BY_NAME_NOTE.contains("not_for_me"));
         assert!(super::DECLINE_NOTE.contains("call not_for_me and say nothing"));
-    }
-
-    /// #1712: a hearing of the name counts for a piece begun at `from` when
-    /// it is sure enough and no earlier than the rule's own allowance before.
-    #[test]
-    fn a_name_hearing_counts_from_its_time_and_score() {
-        let from = 10_000_000;
-        let sure = crate::called::LEAST_SCORE;
-        assert!(super::name_counts(sure, from + 200_000, from));
-        assert!(super::name_counts(
-            sure,
-            from - crate::called::BEFORE_US,
-            from
-        ));
-        assert!(!super::name_counts(
-            sure,
-            from - crate::called::BEFORE_US - 1,
-            from
-        ));
-        assert!(!super::name_counts(sure - 0.01, from + 200_000, from));
     }
 
     /// A fetcher of Open-Meteo's answers with no network, counting each

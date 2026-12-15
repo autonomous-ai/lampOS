@@ -4362,12 +4362,8 @@ gone ([switches.md](switches.md)). What happens:
      public GitHub repositories, and the model then says "anyone can see"
      what it posts there. No identity check: whoever is at the lamp is
      its owner.
-   - **The echo hold** (`second_provider::own_echo::yes_echo`): while the
-     yes is awaited, a line made only of the lamp's own words, in runs its
-     answer says in order, begun over its voice or within the 1.5 s tail,
-     is held whatever its length, its name or a question, with
-     `LAMP_SECOND_OWN_ECHO` on or off and in the private room; its request
-     is kept and an approval in it refused.
+   - **Playback** is filtered by the [sentence detector](sentence.md) before
+     transcription. Repeated words alone do not disqualify a spoken yes.
    - **The name alone answers nothing** (`skill_write_yes::line_heard`;
      lamp-9adf, 17 Nov 13:58): a line that is a call with nothing past
      it, as the second route asks the model it (told it was a call, the
@@ -6992,10 +6988,10 @@ Tests:
   `a_writes_say_back_is_whole_and_ends_on_its_wait`,
   `a_github_writes_say_back_says_who_can_see_it_before_the_yes`,
   `a_writes_words_and_recipients_are_the_requests_own`;
-  `skill_write_yes::tests` (a later heard yes approves once; an echo, the
+  `skill_write_yes::tests` (a later heard yes approves once,
   make's own request, an unheard, stale or other id, or the Live route
   approves nothing; a decline or a change approves nothing);
-  `own_echo::yes_tests::the_say_backs_own_words_in_its_tail_are_held`;
+  `sentence::tests::matched_playback_is_silent_and_overlap_survives`;
   `skill_writes_told::tests` (each send told once after the mark, said
   with its time).
 - `made_skill::tests`: the brief within 30,960 bytes with a 30,000-byte
