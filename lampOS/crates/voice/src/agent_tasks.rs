@@ -12959,7 +12959,7 @@ description: "Prepare the requested task for Claude Code. Supply the work the pe
         assert!(chosen(&on, &staff, &json!({"who": "George Jones"})).is_err());
         let start = &declared(&on, &staff)[0].description;
         assert!(
-            start.contains("(\"ask Claude Code to …\", \"get Codex to …\")"),
+            start.contains("Supply the task and any named recipient."),
             "{start}"
         );
     }

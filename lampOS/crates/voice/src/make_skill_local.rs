@@ -4353,46 +4353,50 @@ fn made_and_journaled_by(
     let needs_net = std::cell::Cell::new(false);
     let needs_net_watch = std::cell::Cell::new(false);
     let net_code_draft = std::cell::Cell::new(false);
-    let kept_by = |answer: Result<String, String>, asked: &made_skill::Asked<'_>| {
-        models_cannot.set(matches!(&answer, Ok(text) if made_skill::says_cannot(text)));
-        // Inspect only the returned package. Never classify the transcript
-        // or ask a second model to choose a tool.
-        let draft = answer.as_deref().ok().filter(|_| net);
-        let local = asked.made_with == made_skill::MadeWith::DeepSeek;
-        let watch = draft.is_some_and(|text| {
-            (local || !net_code_draft.get())
-                && (web_watch(text).is_some() || (!local && agent_hands_back(text)))
-        });
-        needs_net_watch.set(watch);
-        needs_net.set(
-            watch
-                || draft.is_some_and(|text| {
-                    crate::make_no_cannot::says_needs_net(text)
-                        || (local && net_code_draft.get() && web_task_for_agent(text, |_| true))
-                }),
-        );
-        if needs_net.get() {
-            return Err(Refused(crate::make_no_cannot::NEEDS_NET_HELD.into(), None));
-        }
-        match answer {
-            // The maker's own example is never kept: refused as the check
-            // refuses, so it goes back to the model once.
-            Ok(text) if is_example(&text) => {
-                eprintln!("lamp-voice: a skill made here: the model gave back the example");
-                Err(Refused(
-                    made_skill::EXAMPLE_GIVEN_BACK_WHY.into(),
-                    Some(EXAMPLE_GIVEN_BACK.into()),
-                ))
+    let kept_by =
+        |answer: Result<String, String>, asked: &made_skill::Asked<'_>, is_draft: bool| {
+            models_cannot.set(matches!(&answer, Ok(text) if made_skill::says_cannot(text)));
+            // Inspect only the returned package. Never classify the transcript
+            // or ask a second model to choose a tool.
+            let draft = answer.as_deref().ok().filter(|_| net && is_draft);
+            let local = asked.made_with == made_skill::MadeWith::DeepSeek;
+            let watch = draft.is_some_and(|text| {
+                (local || !net_code_draft.get())
+                    && (web_watch(text).is_some() || (!local && agent_hands_back(text)))
+            });
+            needs_net_watch.set(watch);
+            needs_net.set(
+                watch
+                    || draft.is_some_and(|text| {
+                        crate::make_no_cannot::says_needs_net(text)
+                            || (local && net_code_draft.get() && web_task_for_agent(text, |_| true))
+                    }),
+            );
+            if needs_net.get() {
+                return Err(Refused(crate::make_no_cannot::NEEDS_NET_HELD.into(), None));
             }
-            Ok(text) => made_skill::keep_asked(&text, false, from, keeping, asked),
+            match answer {
+                // The maker's own example is never kept: refused as the check
+                // refuses, so it goes back to the model once.
+                Ok(text) if is_example(&text) => {
+                    eprintln!("lamp-voice: a skill made here: the model gave back the example");
+                    Err(Refused(
+                        made_skill::EXAMPLE_GIVEN_BACK_WHY.into(),
+                        Some(EXAMPLE_GIVEN_BACK.into()),
+                    ))
+                }
+                Ok(text) => made_skill::keep_asked(&text, false, from, keeping, asked),
 
-            Err(why) => {
-                eprintln!("lamp-voice: a skill made here: the model didn't answer: {why}");
-                Err(Refused(made_skill::MODEL_SILENT.into(), None))
+                Err(why) => {
+                    eprintln!("lamp-voice: a skill made here: the model didn't answer: {why}");
+                    Err(Refused(made_skill::MODEL_SILENT.into(), None))
+                }
             }
-        }
-    };
-    let kept = |answer: Result<String, String>| kept_by(answer, &asked);
+        };
+    let kept = |answer| kept_by(answer, &asked, true);
+    // The converted task already has a trigger and grants. Check it once
+    // without treating its network grant as another request for conversion.
+    let keep_package = |answer| kept_by(answer, &asked, false);
     // With the switch and an agent on the lamp, DeepSeek gets
     // [`REPAIRS_BEFORE_AGENT`] repairs (#9052); what it doesn't make goes
     // to the agent, which gets its own. Without either, DeepSeek's repairs stay as they are; for
@@ -4420,7 +4424,7 @@ fn made_and_journaled_by(
         }),
         ..asked.clone()
     };
-    let agent_kept = |answer: Result<String, String>| kept_by(answer, &agent_asked);
+    let agent_kept = |answer: Result<String, String>| kept_by(answer, &agent_asked, true);
     let unknown = matches!(seen, Some((agent, (None, false))) if agent.one_path);
     if missing {
         eprintln!(
@@ -4489,7 +4493,7 @@ fn made_and_journaled_by(
             request,
             &chat,
             began,
-            &kept,
+            &keep_package,
             (from, keeping, asked.named),
         );
         let line = kept_line(&made, models_cannot.get(), began.elapsed().as_millis());
@@ -4724,7 +4728,7 @@ fn made_and_journaled_by(
         request,
         &chat,
         began,
-        &kept,
+        &keep_package,
         (from, keeping, asked.named),
     );
     let line = kept_line(&made, models_cannot.get(), began.elapsed().as_millis());
@@ -6608,30 +6612,6 @@ light = { dim = 1 }
                     std::thread::sleep(std::time::Duration::from_millis(5));
                 }
                 Err(error) => panic!("test helper accept: {error}"),
-            }
-        }
-    }
-
-    /// [`accept_within`] for a stub chat on TCP: the same bound, so a make
-    /// that never calls it fails plainly instead of hanging its join.
-    pub(crate) fn accept_within_tcp(listener: &std::net::TcpListener) -> std::net::TcpStream {
-        listener.set_nonblocking(true).unwrap();
-        let deadline = std::time::Instant::now() + ACCEPT_WITHIN;
-        loop {
-            match listener.accept() {
-                Ok((stream, _)) => {
-                    stream.set_nonblocking(false).unwrap();
-                    return stream;
-                }
-                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
-                    assert!(
-                        std::time::Instant::now() < deadline,
-                        "no call to the test chat's socket within {} s",
-                        ACCEPT_WITHIN.as_secs()
-                    );
-                    std::thread::sleep(std::time::Duration::from_millis(5));
-                }
-                Err(error) => panic!("test chat accept: {error}"),
             }
         }
     }
@@ -9051,7 +9031,7 @@ light = { dim = 1 }
                 "its hum, or a read or a write to a linked service as below, on one of the \
                  triggers below",
                 "no step or trigger here or below does",
-                "(\"I can't do that yet: hearing what is said.\")",
+                "(\"I can't do that yet: a camera view from another room.\")",
                 "A skill may also send or write to one linked service by itself",
                 "write = { service = \"CODE\", action = \"ACTION\", its keys }",
                 "google_calendar create_event: title, start",
@@ -11972,6 +11952,7 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
     fn a_made_skills_own_words_are_told_to_the_maker_only_with_their_switch() {
         let request = "when I say send my test note, email me a note saying hello";
         made_skill::set_asks_here(None);
+        made_skill::set_said_here(Some(false));
         let unset = (
             system_with(false),
             system_for(true, true),
@@ -14264,6 +14245,12 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
                 .replace("take a photo", task),
             CODE_CARD.replace("photo-booth", "web-watch"),
         );
+        // This case exercises a direct lookup. Triggered internet scripts
+        // go through watch conversion, covered separately below.
+        let deepseeks = deepseeks.replace(
+            &deepseeks[deepseeks.find("[trigger]").unwrap()..deepseeks.find("[ask]").unwrap()],
+            "",
+        );
         assert!(web_task_for_agent(&deepseeks, |_| true), "{deepseeks}");
         let toml = CODE_TOML
             .replace("grants = [\"camera\"]", "grants = [\"net\"]")
@@ -15211,23 +15198,6 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// OpenClaw's answer for a web make written as code granted `net`
-    /// (#7742), and its stub agent; the agent's rules not read.
-    fn openclaw_writing_net_code() -> crate::make_skill_agent::tests::StubTasks {
-        let toml = CODE_TOML
-            .replace("grants = [\"camera\"]", "grants = [\"net\"]")
-            .replace("take a photo", "fetch the news from the web");
-        let code = format!(
-            "```skill.toml\n{toml}```\n\n```SKILL.md\n{AGENT_CODE_CARD}```\n\n\
-             ```scripts/main.py\n{}```\n",
-            net_code_main()
-        );
-        crate::make_skill_agent::tests::stub(
-            Some("openclaw"),
-            std::sync::Arc::new(move |_: &str| Some(code.clone())),
-        )
-    }
-
     /// One of the OKR's asks (o07): "Every morning at seven, tell me the top
     /// BBC headline."
     const BBC: &str = "Every morning at seven, tell me the top BBC headline.";
@@ -15311,39 +15281,6 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
             "{calendar}"
         );
         made_skill::set_scripts_here(None);
-    }
-
-    /// The OKR's phrase asks o05 and o08, and a real watch.
-    const QUAKE: &str = "When I say quake, tell me the latest big earthquake.";
-    const GAS: &str = "When I say gas, tell me US gas prices.";
-    const BTC_ABOVE: &str = "Tell me when Bitcoin goes above one hundred thousand dollars.";
-
-    /// The OKR's phrase ask o01, as spoken on Alex.
-    const SPACE_LAUNCH: &str = "When I say space news, tell me the latest launch.";
-
-    /// DeepSeek's answer for [`SPACE_LAUNCH`] on Alex lamp-9adf, 11 Dec:
-    /// one fixed say, no `net`, no script.
-    fn space_news_fixed_say() -> String {
-        "```skill.toml\nasks = [\"space news\"]\nkind = \"installable\"\n\
-         version = \"1.0.0\"\n[permissions]\nspeak = true\n\n[[do]]\n\
-         say = { text = \"Here is the latest rocket launch news.\" }\n```\n\n\
-         ```SKILL.md\n---\nname: space-news\ndescription: Tells me the latest launch.\n\
-         ---\n\n# Space news\n```\n"
-            .to_owned()
-    }
-
-    /// A reminder at nine that only names a web topic, and DeepSeek's
-    /// fixed say for it on the lamp's clock.
-    const MARKET_REMINDER: &str = "At nine, remind me to check the stock market.";
-    fn market_reminder_say() -> String {
-        "```skill.toml\nkind = \"installable\"\nversion = \"1.0.0\"\n[permissions]\n\
-         speak = true\ntopics = [\"clock/local\"]\n\n[trigger]\ntopic = \"clock/local\"\n\
-         field = \"known\"\nequals = true\nrearm = \"ends\"\n\
-         during = { from = \"09:00\", to = \"09:01\" }\n\n[[do]]\n\
-         say = { text = \"Time to check the stock market.\" }\n```\n\n\
-         ```SKILL.md\n---\nname: market-reminder\ndescription: Reminds me to check the stock \
-         market at nine.\n---\n\n# Market reminder\n```\n"
-            .to_owned()
     }
 
     /// #9798's row on Kai, 8 Dec 19:1x: an OpenClaw lamp's DeepSeek is told
@@ -16271,9 +16208,6 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         assert!(!agent_hands_back(&presence), "{presence}");
         lamp_c0a4_here(None);
     }
-
-    /// The ask Nova heard in row M on 7 Dec 23:2x (#8079, try m5).
-    const COSMOS_UNDER_FIVE: &str = "Make a skill that tells me when Cosmos drops under five";
 
     /// `request` made on lamp-c0a4's switches with Hermes the lamp's agent:
     /// DeepSeek's answer a skill.toml alone, handed to the agent, whose

@@ -10134,11 +10134,6 @@ fn a_looks_scope_and_hits_follow_the_asker_held_ones_get_none() {
     assert!(told["properties"]["told"].is_object());
 }
 
-/// The sentence `LAMP_LOOK_ODD_WORDS` tells after the asked-about
-/// description, word for word as the offline replay ran it
-/// (`docs/verification/look-odd-words-replay-20261211`, its D).
-const ODD_WORDS_SENTENCE: &str = "Your ears garble words, so a question to you about this or these, how many there are, or what something says (a sign, a label, a code or password) is about what is in front of you even if a word in it is odd, unless what was just said names what it means: call it rather than ask what they mean, and call it again even if you looked a moment ago. Never say you can't see, read or know something in front of you without calling it first. Not for okay, yeah or other talk that asks you nothing.";
-
 /// A skill's answer's note for its picture: the words after "When the
 /// picture comes:", bounded and cut at a character's end; none without them.
 #[test]
@@ -25988,19 +25983,12 @@ async fn a_carried_look_s_price_is_asked_again_from_its_still() {
     );
 }
 
-/// `LAMP_LOOK_ASKED_FORCED` with `LAMP_LOOK_ANSWER_OUTLASTS` (the
-/// integration of #9903 and #9896): a person's plain question is forced to
-/// call `take_a_look` (the request the route sent, as the worker's chat
-/// wires it), and the look's turn, cut by a wordless line before any of its
-/// answer was said, has its ask parked as any look's is; the look's turn
-/// sent on takes it. That turn is the lamp's own, so its request forces
-/// nothing, and it asks no second look.
+/// A model-selected look interrupted before speech resumes once.
 #[tokio::test]
-async fn a_forced_look_cut_before_its_answer_is_parked_and_goes_on_once() {
+async fn a_model_selected_look_cut_before_its_answer_is_parked_and_goes_on_once() {
     const STILL: &str = "\n\n(Your head did not move for this look: say only what is in front of you, and never say you turned or looked to a side.)";
     const LINE: &str = "Lamp, what is this?";
     let jpeg = [0xFF, 0xD8, 0xFF];
-    let spoken = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let script = Arc::new(Script {
         heard: Mutex::new([Ok(LINE.to_owned()), Ok(String::new())].into()),
         chats: Mutex::new(
@@ -26028,8 +26016,6 @@ async fn a_forced_look_cut_before_its_answer_is_parked_and_goes_on_once() {
     engine.submit(audio(9601, 1));
     engine.submit(end(9601));
     assert_eq!(look_and_words(&mut engine).await.0, Some((9601, 1, None)));
-    // A person's line: the request its first round sent is forced to look.
-    let first = script.asked.lock().unwrap()[0].clone();
     engine.stop_through(9601);
     // The look's turn, its picture sent: its task has not yet run when the
     // newer owner and its line come.

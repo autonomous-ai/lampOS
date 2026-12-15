@@ -16988,7 +16988,7 @@ light = { colour = "green", level = 3, for = "20s" }
     fn the_brief_and_the_triggers_say_what_coming_back_to_the_desk_is() {
         let brief = brief("glow green when I come back to my desk").unwrap();
         assert!(
-            brief.contains("one [trigger] as listed (coming to the desk is room/presence)"),
+            brief.contains("one [trigger] as listed or [said] as above"),
             "{brief}"
         );
         assert!(TRIGGER_MEANINGS.contains("someone comes or comes back to the desk"));
@@ -22026,28 +22026,6 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
         }));
         assert!(parts.contains(&Loose::Step(0)));
     }
-
-    /// #7621: the line heard on c0a4, transcribed whole.
-    const FOURTEEN: &str = "Lamp, make a skill: every day at four fifteen in the morning, look \
-                            up the title of the example dot com web page and tell me what it says.";
-    /// What was asked in that line, as the voice model should write it.
-    const FOURTEEN_ASK: &str = "every day at 4:15 in the morning, look up the title of the \
-                                example.com web page and tell me what it says";
-    /// What DeepSeek made from an old moon ask in `request`.
-    const MOON_TIME: &str = "asks = [\"moon time\"]\nkind = \"installable\"\nversion = \
-                             \"1.0.0\"\n[permissions]\nspeak = true\n[[do]]\nsay = { text = \
-                             \"The moon is moving away from Earth, a little more each year.\" }\n";
-    const MOON_CARD: &str = "---\nname: moon-time\ndescription: A moon fact.\n---\n\n# Moon time\n";
-    /// What was made from Fourteen's line on c0a4: the time kept, the
-    /// doing swapped.
-    const MORNING_SKIP: &str = "kind = \"installable\"\nversion = \"1.0.0\"\n[permissions]\n\
-                                topics = [\"voice/state\"]\nbody = true\n[trigger]\ntopic = \
-                                \"voice/state\"\nfield = \"state\"\nequals = \"resting\"\n\
-                                cooldown = \"12h\"\nduring = { from = \"04:15\", to = \"04:30\" }\n\
-                                [ask]\npolicy = \"nudge\"\n[[do]]\nbody = { gesture = \
-                                \"dance_hype\" }\n";
-    const MORNING_SKIP_CARD: &str =
-        "---\nname: morning-skip\ndescription: Every day at 04:15 it dances.\n---\n\n# Skip\n";
 
     /// #7245: a made skill started by its asks alone that plays a light
     /// show: "traffic light", green, yellow, red, three seconds each, five
