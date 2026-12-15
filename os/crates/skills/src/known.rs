@@ -53,9 +53,11 @@ const MOST_ANSWER_BYTES: u64 = 16 * 1024;
 /// room for any letters.
 const MOST_NAME_BYTES: usize = 160;
 
-/// The eyes' who socket as the environment gives it.
+/// The eyes' who socket as the environment gives it: an absolute path
+/// only ([`socket_of`]).
 pub fn socket_from_environment() -> Option<PathBuf> {
-    socket_of(std::env::var_os(SOCKET_ENVIRONMENT))
+    let value = pai_env::var_os(SOCKET_ENVIRONMENT);
+    socket_of(value)
 }
 
 /// `value` as the eyes' who socket: an absolute path only, else none.
