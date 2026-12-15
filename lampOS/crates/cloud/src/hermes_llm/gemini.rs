@@ -36,10 +36,15 @@
 //! Upstream is always asked to stream, as for [`super::messages`]. Text and
 //! reasoning (`thought` parts) are sent as they come; the function calls,
 //! whole, with `finishReason` and `usageMetadata` in the last chunk. An
-//! upstream refusal is Google's error JSON with its status; an error inside
-//! the stream, a `data:` line holding Google's `error`, which Gemini CLI
-//! throws as an API error. `countTokens` is answered here as a guess, a
-//! token per four bytes ([`count_tokens`]).
+//! upstream refusal is Google's error JSON with its status. An error inside
+//! the stream (a cut answer, one with no `finish_reason`) is Google's
+//! `error` JSON bare, with no `data:` and no line end: `@google/genai`
+//! 1.30.0 throws an API error for a read that is that JSON alone, and a
+//! read it shares with `data:` lines stays unparsed in its buffer, which
+//! it throws as an incomplete segment when the stream ends. A `data:` line
+//! holding the error would be an empty response instead, a finished turn
+//! after a tool result. `countTokens` is answered here as a guess, a token
+//! per four bytes ([`count_tokens`]).
 use super::messages::{MOST_HELD, MOST_TOKENS, whole};
 use base64::Engine;
 use serde_json::{Value, json};
@@ -484,9 +489,12 @@ impl Reply {
         }
     }
 
+    /// The error, bare JSON even in a stream (see the module's words).
     fn fail(&mut self, message: &str) -> Vec<u8> {
         self.failed = true;
-        self.said(&json!({"error": {"code": 500, "message": message, "status": "INTERNAL"}}))
+        json!({"error": {"code": 500, "message": message, "status": "INTERNAL"}})
+            .to_string()
+            .into_bytes()
     }
 
     fn line(&mut self, line: &[u8]) -> Vec<u8> {

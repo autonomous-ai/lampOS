@@ -3910,11 +3910,24 @@ adds the key itself (`lamp_cloud::hermes_llm`).
   back as `reasoning_content`. A stream is `data:` lines; else one JSON.
   An upstream refusal is Google's error JSON (`code`, `message`,
   `status`) with its status; an error in the stream, a cut answer or one
-  ending with no `finish_reason` is a `data:` line holding Google's
-  `error`, which Gemini CLI throws as an API error, never a finished
-  turn. Not served: a stream without `alt=sse` (Google's JSON array), the
-  key as a `?key=` query, and Gemini's other methods (embeddings, cached
-  contents, files, the model list). Tests: `hermes_llm::gemini::tests`,
+  ending with no `finish_reason` is Google's `error` JSON sent bare, with
+  no `data:` (`@google/genai` 1.30.0 throws an API error for a read that
+  is that JSON alone, and throws an incomplete segment for one left in
+  its buffer; a `data:` line holding it would read as an empty answer, a
+  finished turn after a tool result), so it is never a finished turn.
+  `streamGenerateContent` is always answered as Server-Sent Events, its
+  query dropped: one asked without `alt=sse` gets SSE too, not Google's
+  JSON array (Gemini CLI always asks `alt=sse`). Not served: the key as a
+  `?key=` query, and Gemini's other methods (embeddings, cached contents,
+  files, the model list). **Context:** Gemini CLI compresses its history
+  only at `model.compressionThreshold` (default 0.5) of its model's
+  context, 1,048,576 tokens for any Gemini model name, about 524K tokens,
+  while DeepSeek's chat holds about 128K and the forwarder takes a body
+  of at most 2 MiB; so a long session's request would be refused before
+  Gemini CLI compresses. The lamp's Gemini CLI settings (`settings.json`,
+  #10685) set `"model": {"compressionThreshold": 0.1}` (about 104,858
+  tokens, under DeepSeek's context with room for the 8,192-token answer);
+  this route does not set it. Tests: `hermes_llm::gemini::tests`,
   `gemini_clis_stream_goes_as_a_chat_and_comes_back_as_geminis`,
   `gemini_clis_generate_content_is_one_json_answer`,
   `gemini_count_tokens_is_answered_here_and_wrong_asks_are_refused`.

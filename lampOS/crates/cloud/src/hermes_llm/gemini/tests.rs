@@ -284,29 +284,82 @@ fn an_upstream_refusal_is_googles_error_and_a_cut_stream_an_error_chunk() {
         json!({"error": {"code": 429, "message": "slow down", "status": "RESOURCE_EXHAUSTED"}})
     );
 
+    // Cut on the way: the error is bare JSON, its own bytes exactly.
     let mut reply = Reply::new(asked("gemini-2.5-pro", true));
     reply.begin(200, "text/event-stream");
-    let mut out = reply.feed(b"data: {\"choices\":[{\"delta\":{\"content\":\"Hal\"}}]}\n\n");
-    out.extend(reply.cut());
-    let all = chunks(&String::from_utf8(out).unwrap());
+    let said = reply.feed(b"data: {\"choices\":[{\"delta\":{\"content\":\"Hal\"}}]}\n\n");
+    let cut = reply.cut();
     assert_eq!(
-        all[0]["candidates"][0]["content"]["parts"][0]["text"],
+        String::from_utf8(cut.clone()).unwrap(),
+        r#"{"error":{"code":500,"message":"the model's answer was cut on the way","status":"INTERNAL"}}"#
+    );
+    // Gemini CLI throws, whether the error is read alone or with the text.
+    assert_eq!(sdk_reads(&[&said, &cut]).unwrap_err(), "ApiError 500");
+    let together = [said.clone(), cut].concat();
+    assert_eq!(
+        sdk_reads(&[&together]).unwrap_err(),
+        "Incomplete JSON segment at the end"
+    );
+    assert_eq!(
+        sdk_reads(&[&said]).unwrap()[0]["candidates"][0]["content"]["parts"][0]["text"],
         "Hal"
     );
-    assert_eq!(all[1]["error"]["status"], "INTERNAL");
-    assert_eq!(all.len(), 2);
 
     // Upstream ending with no finish reason is an error, never a turn.
     let mut reply = Reply::new(asked("gemini-2.5-pro", true));
-    let out = through(
-        &mut reply,
-        200,
-        "text/event-stream",
-        &["data: {\"choices\":[{\"delta\":{\"content\":\"Hal\"}}]}\n\n"],
+    reply.begin(200, "text/event-stream");
+    let said = reply.feed(b"data: {\"choices\":[{\"delta\":{\"content\":\"Hal\"}}]}\n\n");
+    let end = reply.end();
+    assert!(!String::from_utf8_lossy(&end).contains("finishReason"));
+    assert_eq!(sdk_reads(&[&said, &end]).unwrap_err(), "ApiError 500");
+
+    // A finished stream reads whole, its last chunk finished.
+    let mut reply = Reply::new(asked("gemini-2.5-pro", true));
+    reply.begin(200, "text/event-stream");
+    let said = reply.feed(
+        b"data: {\"choices\":[{\"delta\":{\"content\":\"Hi\"},\"finish_reason\":\"stop\"}]}\n\n",
     );
-    let all = chunks(&out);
-    assert!(all.last().unwrap()["error"].is_object(), "{out}");
-    assert!(!out.contains("finishReason"));
+    let end = reply.end();
+    let read = sdk_reads(&[&said, &end]).unwrap();
+    assert_eq!(
+        read.last().unwrap()["candidates"][0]["finishReason"],
+        "STOP"
+    );
+}
+
+/// `@google/genai` 1.30.0's `processStreamResponse` (Gemini CLI 0.73.0's
+/// bundle), replayed over `reads`, each one `reader.read()`'s value: a read
+/// that is error JSON alone throws an API error; `data:` lines are the
+/// responses; anything left in the buffer at the end throws.
+fn sdk_reads(reads: &[&[u8]]) -> Result<Vec<Value>, String> {
+    let mut buffer = String::new();
+    let mut responses = vec![];
+    for read in reads {
+        let read = String::from_utf8(read.to_vec()).unwrap();
+        if let Ok(alone) = serde_json::from_str::<Value>(&read)
+            && let Some(code) = alone["error"]["code"].as_u64()
+            && (400..600).contains(&code)
+        {
+            return Err(format!("ApiError {code}"));
+        }
+        buffer.push_str(&read);
+        // /^\s*data: (.*)(?:\n\n|\r\r|\r\n\r\n)/
+        while let Some(rest) = buffer.trim_start().strip_prefix("data: ") {
+            let line = rest.find(['\n', '\r']).unwrap_or(rest.len());
+            let Some(end) = ["\n\n", "\r\r", "\r\n\r\n"]
+                .iter()
+                .find(|end| rest[line..].starts_with(**end))
+            else {
+                break;
+            };
+            responses.push(serde_json::from_str(&rest[..line]).map_err(|e| e.to_string())?);
+            buffer = rest[line + end.len()..].to_owned();
+        }
+    }
+    if !buffer.trim().is_empty() {
+        return Err("Incomplete JSON segment at the end".into());
+    }
+    Ok(responses)
 }
 
 #[test]
