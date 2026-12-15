@@ -1730,6 +1730,7 @@ mod tests {
             look: false,
             search: false,
             quoted: false,
+            news: false,
             look_of: None,
         }
     }

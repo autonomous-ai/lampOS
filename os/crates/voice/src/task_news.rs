@@ -44,6 +44,10 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
+/// The admission basis of the turn that tells a task's news, its short
+/// line or the whole; the second route gives that turn's first round
+/// `second_provider::WRITTEN_NEWS_BEGIN_WITHIN` with no switch (#10162).
+pub const BASIS: &str = "lamp_tells_news";
 /// Where the coordinator reads the file of what was told.
 pub const TOLD_ENVIRONMENT: &str = "PAI_TASKS_TOLD";
 /// `skill`: news of work finished, stopped or asking waits for a skill's
