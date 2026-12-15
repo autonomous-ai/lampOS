@@ -275,7 +275,7 @@ def owner_type(text, quoted):
     code = code_only(text)
     at = code.find(quoted)
     best = None
-    for found in re.finditer(r"\bimpl\b", code):
+    for found in re.finditer(r"^[ \t]*(?:unsafe[ \t]+)?impl\b", code, re.M):   # a block starts its line
         start = code.find("{", found.end())
         if start < 0 or start > at:
             continue
@@ -288,7 +288,7 @@ def owner_type(text, quoted):
             best = (start, code[found.end():start])
     if best is None:
         return None
-    head = re.sub(r"\bwhere\b.*", "", best[1], flags=re.S).strip()
+    head = re.sub(r"\bwhere\b.*", "", best[1].replace("->", "  "), flags=re.S).strip()
     if head.startswith("<"):                       # the impl's own generics, balanced
         depth = 0
         for n, c in enumerate(head):
@@ -297,8 +297,8 @@ def owner_type(text, quoted):
                 head = head[n + 1:]
                 break
     head = head.split(" for ")[-1] if " for " in f" {head} " else head
-    found = re.search(r"[A-Za-z_][\w:]*", head)
-    return found.group(0).split("::")[-1] if found else None
+    found = re.match(r"[&\s]*(?:dyn\s+)?([A-Za-z_][\w:]*)", head)
+    return found.group(1).split("::")[-1] if found else None
 
 
 def brain_number(rows):

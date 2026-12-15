@@ -194,7 +194,12 @@ class Brain(unittest.TestCase):
         for source, owner in (('impl A {}\nimpl B for Bar<Vec<u8>> {\nconst T: &str = "x";\n}', "Bar"),
                               ('impl A {}\nimpl C\n{\nconst T: &str = "x";\n}', "C"),
                               ('impl<T: Foo> X<T> where T: Y {\nconst T: &str = "x";\n}', "X"),
-                              ('impl A {}\nfn f() { let x = "x"; }', None)):
+                              ('impl A {}\nfn f() { let x = "x"; }', None),
+                              ('impl A {\nfn f() -> impl Iterator<Item = u8> { "x" }\n}', "A"),
+                              ('impl A {\nfn g(a: impl Into<String>) { "x" }\n}', "A"),
+                              ('impl dyn Tr {\nconst T: &str = "x";\n}', "Tr"),
+                              ('impl<F: Fn() -> u8> Z<F> {\nconst T: &str = "x";\n}', "Z"),
+                              ('impl Tr for (A, B) {\nconst T: &str = "x";\n}', None)):
             self.assertEqual(C.owner_type(source, '"x"'), owner, source)
 
     def test_a_duplicate_row_fails(self):
