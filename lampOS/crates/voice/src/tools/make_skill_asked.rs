@@ -27,8 +27,9 @@ pub fn on() -> bool {
     true
 }
 
-/// A phrase trigger ask read as a make too ([`asks_standing`], #10046): only the
-/// exact value `on`; off unless set. It widens [`make_asked`], so it acts
+/// A phrase trigger or standing clock ask read as a make too
+/// ([`asks_standing`], #10046, #10680): only the exact value `on`; off unless
+/// set. It widens [`make_asked`], so it acts
 /// only where the force is installed: wherever `make_skill` is declared
 /// (offered).
 pub const TRIGGER_ENVIRONMENT: &str = "LAMP_STANDING_MAKE_ASKED";
@@ -344,10 +345,30 @@ const TOLD_BACK: &[&[&str]] = &[
     &["a", "compliment"],
 ];
 
+/// Whether `words`, the line's opening clauses, are only a standing clock
+/// time (#10680, kit-10046's f27 on lamp-9adf, 14 Dec: "Every Sunday at ten
+/// am, hum something cheerful." heard as 6 of 8 words, within the kit's ±3,
+/// went unforced, and OpenClaw answered in words): clock words only
+/// ([`clock_said`]) with a repeat
+/// ([`crate::clock_words::repeats`]). A one-off time ("at five", "tomorrow at
+/// five", "on Sunday at ten") is never one: a reminder or a timer is set for
+/// it, or the model answers, as before.
+fn standing_clock(words: &[String]) -> bool {
+    crate::clock_words::repeats(words) && words.iter().all(|word| clock_said(word))
+}
+
+/// Whether `word` (lower case) may stand in a standing clock opener: a clock
+/// word ([`crate::clock_words::clock_word`]) or a repeat's
+/// ([`crate::clock_words::repeat_word`]: "hourly", "every two hours").
+fn clock_said(word: &str) -> bool {
+    crate::clock_words::clock_word(word) || crate::clock_words::repeat_word(word)
+}
+
 /// Whether what the person said, one sentence and no question, opens with a
-/// phrase trigger set off by a comma and then a lamp act or a fetch
-/// (#10046, kit-10046c-jade's s13 on lamp-361f, 11 Dec: "When I say
-/// urgent, read urgent emails." heard whole called `make_skill` on try 14
+/// phrase trigger or a standing clock time ([`standing_clock`]) set off by
+/// a comma and then a lamp act or a fetch (#10046, kit-10046c-jade's s13 on
+/// lamp-361f, 11 Dec: "When I say urgent, read urgent emails." heard whole
+/// called `make_skill` on try 14
 /// and `remember` on try 29): "when (whenever, if) I say X, <act>", or
 /// "when I say, X, <act>" as speech to text may set the phrase off, past a
 /// greeting or the lamp's name. The act, past [`ADVERBS`] and [`BEFORE`],
@@ -359,18 +380,24 @@ const TOLD_BACK: &[&[&str]] = &[
 /// to answer ("…, say hi back", "…, call me boss", "…, use shorter
 /// answers"), a reminder ("…, remind me to …"). Never with a word of
 /// [`DOUBT`] or a take-back in the act (the phrase said is theirs: "when I
-/// say stop, …" holds), nor a line heard with no comma. Clock asks ("every
-/// morning, …") are not read here: the model makes them, and a force would
-/// take alarms and reminders.
+/// say stop, …" holds), nor a line heard with no comma. A clock opener's
+/// act is read the same way, so its alarms, reminders and words back ("every
+/// morning at seven, wake me up", "…, remind me to stretch", "…, tell me to
+/// stretch") stay the model's, and a one-off time is never read.
 pub fn asks_standing(said: &str) -> bool {
-    if said.contains('?') || sentences(said).len() != 1 {
+    // "10 a.m." is a time, not the end of a sentence.
+    let said = ["a.m.", "p.m.", "a.m", "p.m"].iter().fold(
+        said.replace('\u{2019}', "'").to_lowercase(),
+        |said, dotted| said.replace(dotted, &dotted.replace('.', "")),
+    );
+    if said.contains('?') || sentences(&said).len() != 1 {
         return false;
     }
-    let said = said.replace('\u{2019}', "'");
     let mut clauses = said
         .split(',')
         .map(lower_words)
-        .filter(|words| !words.is_empty());
+        .filter(|words| !words.is_empty())
+        .peekable();
     let greeting =
         |word: &String| BEFORE.contains(&word.as_str()) || GREETING.contains(&word.as_str());
     let Some(mut opening) = clauses.find(|words| !words.iter().all(greeting)) else {
@@ -378,12 +405,19 @@ pub fn asks_standing(said: &str) -> bool {
     };
     let before = opening.iter().take_while(|word| greeting(word)).count();
     opening.drain(..before);
-    let Some(taken) = phrase_at(&opening, 0, SAYING) else {
-        return false;
-    };
-    // "When I say, urgent, …": the phrase set off on its own.
-    if opening.len() == taken && clauses.next().is_none() {
-        return false;
+    if let Some(taken) = phrase_at(&opening, 0, SAYING) {
+        // "When I say, urgent, …": the phrase set off on its own.
+        if opening.len() == taken && clauses.next().is_none() {
+            return false;
+        }
+    } else {
+        // "Every Sunday, at ten am, …": a clock opener set off twice.
+        while let Some(more) = clauses.next_if(|words| words.iter().all(|word| clock_said(word))) {
+            opening.extend(more);
+        }
+        if !standing_clock(&opening) {
+            return false;
+        }
     }
     let mut act: Vec<String> = clauses.flatten().collect();
     loop {
@@ -494,8 +528,8 @@ pub fn named(said: &str) -> bool {
 /// matcher reads too): "Hey, Lynn, make me a skill that …" (kit-8101's
 /// ROW, lamp-52e6, 20 Nov 14:38). Said to a person ("Hey, Anna, make me a
 /// skill that …"), the line names nothing, and is read as said. With
-/// [`TRIGGER_ENVIRONMENT`] on, a phrase trigger ask ([`standing_asked`])
-/// is read so too, the same two ways.
+/// [`TRIGGER_ENVIRONMENT`] on, a phrase trigger or standing clock ask
+/// ([`standing_asked`]) is read so too, the same two ways.
 pub fn make_asked(said: &str) -> bool {
     let past = crate::second_provider::past_the_name(said);
     asks_to_make(said) || past.is_some_and(asks_to_make) || (trigger_on() && standing_asked(said))
@@ -602,8 +636,8 @@ mod tests {
     }
 
     /// #10046: a phrase trigger with a lamp act after it is told apart from
-    /// questions, the past, words to say back, a way to answer, clock asks
-    /// and lines heard with no comma.
+    /// questions, the past, words to say back, a way to answer, a clock
+    /// opener's alarms and keeps, and lines heard with no comma.
     #[test]
     fn a_phrase_trigger_ask_is_told_apart() {
         for said in [
@@ -737,16 +771,116 @@ mod tests {
             "When I say urgent, maybe read my emails.",
             "When I say urgent, read urgent emails. Never mind.",
             "When I say urgent, read urgent emails. Thanks.",
-            // Clock asks are the model's, as are alarms and keeps.
-            "Every morning at nine, read me my new emails.",
+            // A clock opener's alarms and keeps are the model's (#10680).
             "Every morning at 7, wake me up.",
-            "At noon every day, tell me how many unread emails I have.",
             "Each time, keep it short.",
             "Every one of these lights, turn them blue.",
             "At noon, tell me how many unread emails I have.",
             // Not a trigger at all, or reported speech before it.
             "Read my urgent emails.",
             "She said, when I say urgent, read urgent emails.",
+        ] {
+            assert!(!asks_standing(said), "{said}");
+        }
+    }
+
+    /// #10680: a standing clock opener with a lamp act or a fetch after it is
+    /// read as a standing ask; a one-off time, and a clock opener before a
+    /// reminder, an alarm, a timer or words back, are not. The kit-10046
+    /// corpus's clock asks (`kit-10046c-jade` and `kit-10046c-planb`
+    /// `clips/lines.txt`), and the asks set_reminder, repeat_reminder and
+    /// set_timer take.
+    #[test]
+    fn a_standing_clock_ask_is_told_apart_from_a_one_off_reminder() {
+        for said in [
+            // f27 on lamp-9adf, 14 Dec: OpenClaw answered in words.
+            "Every Sunday at ten am, hum something cheerful.",
+            "Every Sunday at 10 AM, hum something cheerful.",
+            "Every Sunday at 10AM, hum something cheerful.",
+            "Every Sunday at 10 a.m., hum something cheerful.",
+            "Every day at five, play a tune.",
+            "Every night at ten, dim the light a step.",
+            "Every morning at seven, turn the light on warm.",
+            "At nine every night, dim the light warm.",
+            "Every weekday at six pm, turn the light off.",
+            "At noon each day, hum a short tune.",
+            "Every day at three pm, flash the light blue.",
+            "At eleven every night, turn the light off.",
+            "Every morning at eight, make the light bright white.",
+            "At half past five every day, turn the light orange.",
+            "Every night at midnight, turn the light red.",
+            "At seven thirty each evening, glow the light purple.",
+            "At nine each weekday, sum up my inbox.",
+            "Every evening at eight, tell me tomorrow's meetings.",
+            "Every morning at eight, read me the top Hacker News story.",
+            "Every day at nine, tell me Wikipedia's article of the day.",
+            "Every morning at eight, read me my new emails.",
+            "At six every evening, tell me who emailed me today.",
+            "Every hour, tell me if Anna emailed me.",
+            "Hourly, tell me if Litecoin drops under thirty.",
+            "Every night at nine, tell me my unread email count.",
+            "Every weekday at nine, read my calendar for today.",
+            "Sundays at six pm, tell me next week's meetings.",
+            "Every morning at eight thirty, tell me my first meeting.",
+            "Weekdays at five, tell me new GitHub issues.",
+            "Every day at 8:30 pm, tell me my meetings and new emails.",
+            "At noon every day, tell me how many unread emails I have.",
+            "Hey Lamp, every morning at seven, turn the light warm white.",
+            "Good morning, every day at nine, read me my new emails.",
+            // The shared clock words (`clock_words`): one word for "every
+            // day", every other day, every few hours or minutes, "around",
+            // a singular weekday, and "a.m" with no last dot.
+            "Everyday at eight, read me my new emails.",
+            "Every other day, flash the light green.",
+            "Every two hours, tell me the Bitcoin price.",
+            "Every 30 minutes, check my inbox.",
+            "Every morning around eight, turn the light warm.",
+            "Weekday mornings at seven, read my calendar for today.",
+            "Every Sunday at 10 a.m, hum something cheerful.",
+            // A clock opener set off by a second comma folds into it.
+            "Every Sunday, at ten am, hum something cheerful.",
+            "Every day, at noon, tell me my unread email count.",
+        ] {
+            assert!(asks_standing(said), "{said}");
+        }
+        for said in [
+            // One-off times: set_reminder's, or the model's. The corpus's five
+            // one-off clock asks (o09, s09, s21, s32, s38) are left to the
+            // model on purpose, though the kit expects a make for each.
+            "At five, play a tune.",
+            "At six pm, tell me the day's top Reddit post.",
+            "At noon, tell me how many emails came this morning.",
+            "At seven pm, list merged pull requests.",
+            "Tomorrow at five, play a tune.",
+            "On Sunday at ten, hum something cheerful.",
+            "Tonight at ten, dim the light.",
+            "In ten minutes, turn the light off.",
+            "Remind me at five to call my sister.",
+            "Remind me every day at five to stretch.",
+            "Set a timer for ten minutes.",
+            "Set an alarm for seven am.",
+            "Wake me up every day at seven.",
+            // A clock opener before a reminder, an alarm, a timer or words
+            // back: repeat_reminder's, set_timer's or the model's.
+            "Every day at five, remind me to stretch.",
+            "Every morning at seven, wake me up.",
+            "Every day at five, set a timer for ten minutes.",
+            "Every day at five, set a reminder to stretch.",
+            "Every day at five, tell me to stretch.",
+            "Every morning, tell me good morning.",
+            "Every night at ten, say good night.",
+            "Every morning at seven, tell me I'm great.",
+            // Not a clock time, or a doubt, a question, a second sentence.
+            "Every time I sit down, turn the light on.",
+            "Every one of these lights, turn them blue.",
+            "When I sit down in the morning, read my agenda.",
+            "Every day at five, don't play a tune.",
+            "Every day at five, play a tune?",
+            "Every day at five, play a tune. Never mind.",
+            "Every day at five play a tune.",
+            "Every day at five.",
+            "Every one, turn the lights blue.",
+            "Every Sunday, at ten am.",
         ] {
             assert!(!asks_standing(said), "{said}");
         }
@@ -776,9 +910,23 @@ mod tests {
             "When I say urgent, what happens?",
             "When I say hi, call me boss.",
             "Every morning at 7, wake me up.",
+            "Remind me at five to call my sister.",
+            "At five, play a tune.",
         ] {
             assert_eq!(force(&[Message::user(said)]), None, "{said}");
         }
+        assert_eq!(
+            force(&[Message::user(
+                "Every Sunday at ten am, hum something cheerful."
+            )])
+            .map(|forced| forced.name),
+            Some(crate::made_skill::MAKE)
+        );
+        // Off, a standing clock ask is not forced either (#10680).
+        set_trigger_here(Some(false));
+        let clock = "Every Sunday at ten am, hum something cheerful.";
+        assert!(!make_asked(clock));
+        assert_eq!(force(&[Message::user(clock)]), None);
         set_trigger_here(None);
     }
 
@@ -796,6 +944,12 @@ mod tests {
         assert!(make_asked(misheard));
         assert!(!standing_asked(to_a_person));
         assert!(!make_asked(to_a_person));
+        // A standing clock ask past the name too (#10680).
+        let clock = "Hey, Lynn, every day at five, play a tune.";
+        heard_named(clock, true);
+        assert!(standing_asked(clock));
+        assert!(make_asked(clock));
+        heard_named(clock, false);
         set_trigger_here(None);
         heard_named(misheard, false);
     }

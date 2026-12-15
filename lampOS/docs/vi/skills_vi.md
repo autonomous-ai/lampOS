@@ -976,14 +976,39 @@ sau:
      answers", "give me shorter answers", "switch to Spanish", "greet me",
      "say hi back", "always call me boss", "remind me to …", "note that …",
      "set a timer …". Một từ `DOUBT` hay lời rút lại trong hành động, một câu
-     thứ hai và một dòng nghe được không có dấu phẩy được hỏi như trước. Yêu
-     cầu theo giờ ("every morning, …") không bao giờ được đọc ở đây. Những
+     thứ hai và một dòng nghe được không có dấu phẩy được hỏi như trước. Một
+     mốc giờ lặp lại mở đầu, ngăn bằng dấu phẩy, được đọc như cụm từ kích
+     hoạt (#10680, f27 của kit-10046 trên lamp-9adf ngày 14/12: "Every Sunday
+     at ten am, hum something cheerful." nghe được 6 trên 8 từ, trong biên ±3
+     của kit, `forced=none standing=n`, OpenClaw trả lời bằng lời, không gọi
+     gì; `make_skill_asked::standing_clock`): các mệnh đề chỉ toàn từ chỉ giờ
+     (`clock_words`, cùng danh sách mà phần giữ cuối dòng sau mốc giờ trong
+     `unfinished_words` đọc) có phần lặp (`clock_words::repeats`: "hourly",
+     "daily", "everyday", "weekday(s)", "Sundays", hoặc "every"/"each" trước
+     day, morning, evening, night, hour(s), minute(s), week hay tên một ngày,
+     nên "every other day", "every two hours", "every 30 minutes" cũng được),
+     và từ chỉ giờ hoặc chữ số ("at ten am", "at 8:30 pm", "at half past
+     five", "around eight", "at noon"; "10 a.m." không phải hết câu; "Every
+     Sunday, at ten am, …" gộp cả hai mệnh đề vào phần mở đầu), rồi cùng loại
+     hành động như trên: "Every day at five, play a tune", "At nine each
+     weekday, sum up my inbox", "Hourly, tell me if Litecoin drops under
+     thirty". Một mốc giờ một lần ("at five, …", "tomorrow at five, …", "on
+     Sunday at ten, …") không bao giờ được đọc (o09, s09, s21, s32 và s38 của
+     corpus được cố ý để cho mô hình), cũng không mốc giờ lặp trước một hành
+     động ngoài danh sách ("…, remind me to stretch", "…, wake me up", "…, set
+     a timer …", "…, tell me to stretch"): vẫn là việc của set_reminder,
+     repeat_reminder, set_timer hay mô hình như trước. Một mốc giờ lặp trước
+     "tell me" và một từ không phải lời chào là việc lấy dữ liệu và bị ép:
+     "Every day at noon, tell me lunch time" tạo một kỹ năng, không phải một
+     lời nhắc. Chưa đo trên đèn. Những
      chỗ bỏ sót an toàn (được hỏi như trước): lời chào khác trước phần mở
      đầu, một từ `DOUBT` bên trong hành động ("stop the music", "make sure
      …", "…, not spam"), "keep the light bright", "tell me good news", "give
      me the …", "get me the …", "look at my calendar", "make it" trước thứ
-     không phải màu, một "switch" đứng một mình, hẹn giờ, và mọi động từ
-     không có trong danh sách. Journal không giữ lời nghe được, nên việc
+     không phải màu, một "switch" đứng một mình, hẹn giờ, mọi động từ
+     không có trong danh sách, và một hành động có động từ bị speech to text
+     bỏ đi như từ đệm ("hum": f27 nghe được 6 trên 8 từ và f36 8 trên 9, có
+     lẽ thiếu nó, chưa kiểm chứng). Journal không giữ lời nghe được, nên việc
      speech to text có đặt dấu phẩy đó hay không chưa được kiểm chứng; một
      dòng nghe được không có dấu phẩy thì không bị ép. Nó chỉ có tác dụng nơi
      `make_skill` được khai báo (được đưa ra), như lệnh ép tạo kỹ năng luôn

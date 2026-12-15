@@ -417,7 +417,7 @@ and none of the skills' own (`crate::use_skill`):
   the line asked to make a skill (`request N: round 1: task_offered=…
   make_offered=… forced=… make_ask=… sentences=… ask_in=… opening=…
   standing=…`, #8022 case 2; `standing`, `y` or `n` whether it reads as a
-  phrase trigger ask, forced only with `LAMP_STANDING_MAKE_ASKED`, and `?`
+  phrase trigger or standing clock ask (#10680), forced only with `LAMP_STANDING_MAKE_ASKED`, and `?`
   when the last message is no person's line, #10046).
 - **A skill installed or removed** changes no function's name, so each skill
   `use_skill` reaches is counted as `use_skill:<skill>` against what the

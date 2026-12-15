@@ -16630,8 +16630,8 @@ impl TurnTools {
 /// the line opens: with the lamp's own name set off (`name`,
 /// [`name_call_rest`]), its name heard as another word on a line that names
 /// it (`misheard`, [`wake_heard_as`]) or neither (`none`); and whether it
-/// reads as a phrase trigger ask
-/// (`crate::tools::make_skill_asked::standing_asked`, #10046), with its
+/// reads as a phrase trigger or standing clock ask
+/// (`crate::tools::make_skill_asked::standing_asked`, #10046, #10680), with its
 /// switch on or off. `?` where the
 /// services cannot say, or where the last message is no person's line.
 /// Names, `y`/`n` and counts: never a word.
