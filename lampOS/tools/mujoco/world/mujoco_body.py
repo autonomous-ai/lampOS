@@ -5,7 +5,8 @@
 - `DIR/world.sock`: lamp-sim's link (crates/sim/src/mujoco.rs). Each line in is the five servos' goals (counts), torque and
   whether the eyes want a picture. Each line out is where the joints are (counts) and their loads (0.1% of the drive).
   lamp-sim connects again after a restart. Simulated time follows the wall clock, because the real lamp-body runs on it.
-- `DIR/sight.jpg`: the head camera's render while lamp-sim says the eyes want it (lamp-control's `--sight-file`).
+- `DIR/sight.jpg`: the head camera's render while lamp-sim says the eyes want it (lamp-sim's own picture file: its stand-in
+  eyes say each one on `camera/image`, where lamp-control and the developer kit take it).
 - `DIR/people`: 1 while the person stand-in is in the room, else 0 (lamp-sim's eyes' stand-in reads it).
 - `DIR/world-stream.sock`: the room for the twin page, one JSON line per frame at 25 Hz to every client, the newest
   at once on connect (frame shape: the twin page's `/world.ws`, agreed with h2). Lamp-base frame, metres: x to the

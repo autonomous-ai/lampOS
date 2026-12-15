@@ -41,8 +41,58 @@ other parts run as, so its unit hides the paths of every other part's state,
 settings and credentials (`InaccessiblePaths=`): each product unit's state,
 settings, private runtime folders, credentials and writable paths, the private
 tmpfiles folders, everything the reset wipes, and the agents' homes and keys.
-It keeps the bus, the sockets its services call, the eyes' sight file, its own
-store, the lamp's skills folders (read only) and developer.conf. Bridge and its apps
+It keeps the bus, the sockets its services call, the eyes' `camera/image`
+folder, its own store, the lamp's skills folders (read only) and developer.conf.
+
+Since #10152 `camera/jpeg` is the eyes' newest `camera/image` frame, which
+Bridge reads from `/run/lampos-eyes-image/camera.jpg` with lamp-control's
+checks (the eyes' message, not expired, captured within 1 s, the file not a
+link, at most 512 KiB, a whole sequential JPEG of the size its message says,
+not replaced since) and sends as the camera made it, with no decode or
+encode (1280 by 960 on the product), at most 5 a second, only while a client
+subscribes. Scaling each frame to 320 across in libjpeg-turbo's DCT (p50 2.2
+to 2.5 ms a frame on the builders' M1 Max, in 5,956 recorded frames:
+`docs/verification/eyes-sight-gone-20261215/`, the path not taken) would have
+cost about 5 to 6 points of a lamp core at 5 frames a second, an estimate from
+#10547's lamp check, where halving each frame in lamp-control cost 41.5% of a
+core against 7.0% passed through (about 15 ms a frame, some 5 times the Mac's
+time). What developers get instead: frames of about 104 to 136 kB (the means
+of two recordings, `docs/verification/control-camera-topic-20261214/`), where
+320 across was 11 to 17.5 kB, so about 0.7 to 0.9 MB/s of base64 to their
+computer at 5 a second; `lamp.thumbnail` decodes more data, so it costs more on
+their side; an agent's `"picture": true` gets the full frame. What it costs in
+privacy: the unit no longer hides that folder. It runs as `lampos` and, while
+Connect SDK is on, runs programs anyone on the lamp's network deploys, so it
+can read every camera frame the eyes write while the camera is open, at full
+size, where before it could read only the eyes' 320-across still. Bridge sends
+what any such program could read anyway.
+
+The PM ruled yes to that (Queue/PR comment c7719145864, ruling 2: the kit is
+fully open, as ROS is, and developer mode is its only switch), with three
+conditions Bridge holds at every look of the camera, in this order
+(`dev/bridge/src/feeds.rs`; the unit's comment names their tests):
+
+- **The kit on.** Asked before anything else: the Connect SDK switch,
+  developer.conf, validated as lamp-control and the Setup check validate it
+  (`lamp_msgs::kit`). Off, Bridge reads nothing (neither `camera/image`'s
+  message nor its file), sends nothing and asks no mark. A simulator names its
+  own switch with `--kit-flag FILE` (a file of Bridge's own user, as lamp-sim
+  writes it for its lamp-control); the product's unit never passes it.
+- **Not private**, as lamp-control judges it: the kept `voice/privacy` lease
+  saying capture is not permitted or the switch is closed, or said 1 s ago or
+  more (a stalled voice), is private. Bridge then reads and sends nothing and
+  stops renewing the ring's mark. A lamp that never said a lease (no privacy
+  worker) is not private.
+- **The ring shows the camera in use** while any client reads, as for a
+  computer's camera stream: Bridge asks `light/mark` (kind `camera`, claim
+  source `bridge:camera`, priority skill, 2 s ahead) each second while a
+  client is subscribed to `camera/jpeg`, and reads and sends a frame only
+  within 1 s of the ring's `light/mark_drawn` for `bridge:camera`. It fails
+  closed: the first second is held back while the ring starts drawing, and a
+  ring that never says it drew the mark leaves the camera unread while Bridge
+  keeps asking. When the last client lets go the mark lapses within 2 s.
+
+Bridge and its apps
 together share `MemoryMax=1G`, `TasksMax=512`, `CPUQuota=200%` and Unix
 and IP sockets only, with the kernel's modules, control groups and clock
 protected. The updater crate's test

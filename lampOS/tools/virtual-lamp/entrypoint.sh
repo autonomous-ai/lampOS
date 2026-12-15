@@ -354,7 +354,9 @@ if [ "${LAMP_KIT:-on}" = on ] && [ -x /usr/local/bin/lamp-bridge ]; then
   ln -sfn "$dir/skills-tools" "$KIT/lampos-skills"
   ln -sfn "$dir/schedule/call.sock" "$KIT/lampos-schedule/call.sock"
   ln -sfn "$PRIV/mem/memory.sock" "$KIT/lampos-memory/memory.sock"
-  ln -sfn "$dir/sight.jpg" "$KIT/lampos-eyes/sight.jpg"
+  # The camera: the bridge's camera/jpeg reads only the frames lamp-sim's stand-in eyes say on camera/image, from their folder (eyes.rs), which
+  # /run/lampos-eyes-image leads to through this link, as on a lamp; no picture file of its own.
+  ln -sfn "$dir/run/lampos-eyes-image" "$KIT/lampos-eyes-image"
   # tasks/call, with the agent (lamp-tasks serves it); think/fast is bound by lamp-tasks itself in the same folder.
   # With no key the think stand-in owns request.sock there.
   [ "$runsteps" = yes ] || [ ! -w /run/lampos-tasks ] || ln -sfn "$dir/tasks/request.sock" /run/lampos-tasks/request.sock
@@ -369,7 +371,11 @@ if [ "${LAMP_KIT:-on}" = on ] && [ -x /usr/local/bin/lamp-bridge ]; then
     apps="$dir/apps"; mkdir -p -m 700 "$apps"
     echo "lamp-container: the developer kit may deploy programs here (this lamp holds no relay key)" >&2
   fi
-  /usr/local/bin/lamp-bridge --bind 127.0.0.1 --port 8765 --bus-root "$dir/bus" --apps "$apps" >> "$PRIV/bridge.log" 2>&1 &
+  # The kit's switch this lamp's lamp-control reads, which lamp-sim writes in its folder (kit_skills.rs `control_flag`): the bridge's camera/jpeg
+  # reads the camera only while it is on, the lamp is not private and the ring shows the camera's mark (the PM's conditions, c7719145864 ruling 2).
+  KITFLAG="$dir/kit-switch/on/developer.conf"
+  for _ in $(seq 1 100); do [ -f "$KITFLAG" ] && break; sleep 0.2; done
+  /usr/local/bin/lamp-bridge --bind 127.0.0.1 --port 8765 --bus-root "$dir/bus" --apps "$apps" --kit-flag "$KITFLAG" >> "$PRIV/bridge.log" 2>&1 &
   KITPIDS+=($!)
   node /opt/lampos/lampOS/tools/virtual-lamp/door-relay.mjs "$IP" 8765 &
   KITPIDS+=($!)

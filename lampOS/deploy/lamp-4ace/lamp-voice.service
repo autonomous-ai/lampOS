@@ -172,14 +172,9 @@ Environment=LAMP_EYES_PERMIT_SOCKET=/run/lampos-eyes/permit.sock
 # Remembering a face when asked, and the name told with what a known person says and with a skill's note
 # (lampOS/docs/eyes.md, "Who is there"); the eyes' known file is beside this socket.
 Environment=LAMP_EYES_WHO_SOCKET=/run/lampos-eyes/who.sock
-# Let the lamp take a look when it says "Let me look" (lampOS/docs/speaking-first.md): the eyes'
-# newest frame goes to the model with that one request and with no other.
-Environment=LAMP_EYES_LOOK_FILE=/run/lampos-eyes/sight.jpg
-# And show the model what the eyes see, one picture with each thing a person says
-# (lampOS/docs/eyes.md, "What the model sees"). Take this line out and it sees nothing.
-# Off since 2026-10-13 13:40: a picture anywhere in a session made every later answer about
-# 0.45 s later (lampOS/docs/eyes.md). Remove the next line's '#' to give the model its eyes again.
-#Environment=LAMP_EYES_SIGHT_FILE=/run/lampos-eyes/sight.jpg
+# Take a look's picture is a camera/image frame the voice keeps itself (#10242), and the eyes keep no
+# sight file (#10152): no file of the eyes' is named here, as in the product unit (#10669, the PM's
+# c7719145864).
 # Defence in depth only: this is not a mechanical stop.
 # With '-', a servo port that isn't there when the voice starts (a boot race: it comes up after the
 # unit starts; the body unplugged; a lamp without one) is passed over, and then not hidden for that run:

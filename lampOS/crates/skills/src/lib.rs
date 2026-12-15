@@ -80,12 +80,14 @@ pub const BODY_REQUESTS_ENVIRONMENT: &str = "LAMP_BODY_REQUESTS";
 pub const ADDONS_ENVIRONMENT: &str = "LAMP_ADDONS";
 
 /// `lamp-cloud`'s switch for the app's "needs a part" mark (#9668).
-/// `lamp-skills` itself always keeps by needs ([`keep_by_needs`]).
+/// `lamp-skills` itself always keeps by needs ([`Parts::keep_by_needs`]).
 pub const NEEDS_ENVIRONMENT: &str = "LAMP_SKILL_NEEDS";
 
-/// The parts a skill's `needs` may name (docs/skills.md). A need not among
-/// them never holds a skill back, so a new or misspelled part hides nothing.
-pub const NEED_PARTS: [&str; 7] = [
+/// The installer writes one marker per declared part here (#10751).
+pub const PARTS_DIR: &str = "/etc/lampOS/parts";
+
+/// Only these fixed names are ever looked up on disk, never manifest input.
+pub const NEED_PARTS: [&str; 8] = [
     "voice",
     "body",
     "eyes",
@@ -93,6 +95,7 @@ pub const NEED_PARTS: [&str; 7] = [
     "ears",
     "air",
     "expression",
+    "controls",
 ];
 
 /// The formats of `skill.toml` this build reads: 1 (no `format` key, or
@@ -7048,52 +7051,95 @@ pub fn parts_lacked(health: &lamp_msgs::Health) -> BTreeSet<String> {
         .collect()
 }
 
-/// The first of `needs` that is one of [`NEED_PARTS`] and in `lacked`.
-pub fn need_lacked<'a>(needs: &'a [String], lacked: &BTreeSet<String>) -> Option<&'a str> {
-    needs
-        .iter()
-        .map(String::as_str)
-        .find(|need| NEED_PARTS.contains(need) && lacked.contains(*need))
+/// A single snapshot for a reload or listing. An absent directory means
+/// legacy health-only discovery. An empty directory declares no parts.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Parts {
+    declared: Option<BTreeSet<&'static str>>,
+    not_fitted: Option<BTreeSet<String>>,
 }
 
-/// Takes out of `skills` each one that
-/// needs a part `health` says this lamp lacks ([`parts_lacked`]); its folder
-/// is left as it is, and it loads again once the part is there. Returns the
-/// lines for the journal: each skill taken out, each need that is no part
-/// this build knows (loaded all the same), and, with no `lamp/health` to
-/// read, that every skill loads.
-pub fn keep_by_needs(skills: &mut Vec<Skill>, health: Option<&lamp_msgs::Health>) -> Vec<String> {
-    let mut told: Vec<String> = skills
-        .iter()
-        .flat_map(|skill| {
-            skill
-                .needs
-                .iter()
-                .filter(|need| !NEED_PARTS.contains(&need.as_str()))
-                .map(|need| {
-                    format!(
-                        "skill {} needs {need:?}, not a part this build knows: loaded",
-                        skill.name
-                    )
-                })
-        })
-        .collect();
-    let Some(health) = health else {
-        told.push("no lamp/health to read this lamp's parts from: every skill loads".to_string());
-        return told;
-    };
-    let lacked = parts_lacked(health);
-    skills.retain(|skill| {
-        let Some(part) = need_lacked(&skill.needs, &lacked) else {
-            return true;
+impl Parts {
+    /// Service and management commands use the same last known health.
+    /// Unavailable bus or unreadable health leaves marker checks intact.
+    pub fn on_bus(dir: &Path, bus: Option<&lamp_bus::Bus>) -> Self {
+        let health = bus
+            .and_then(|bus| bus.latest(lamp_msgs::Health::TOPIC).ok().flatten())
+            .and_then(|message| message.parse::<lamp_msgs::Health>().ok());
+        Self::read(dir, health.as_ref())
+    }
+
+    fn installed() -> Self {
+        Self::on_bus(
+            Path::new(PARTS_DIR),
+            lamp_bus::Bus::from_environment().ok().as_ref(),
+        )
+    }
+
+    pub fn read(dir: &Path, health: Option<&lamp_msgs::Health>) -> Self {
+        // Only a missing directory selects legacy behavior. A malformed
+        // directory or unreadable marker cannot establish that a part exists.
+        let declared = match fs::symlink_metadata(dir) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            Ok(meta) if meta.is_dir() => Some(
+                NEED_PARTS
+                    .into_iter()
+                    .filter(|name| fs::symlink_metadata(dir.join(name)).is_ok_and(|m| m.is_file()))
+                    .collect(),
+            ),
+            _ => Some(BTreeSet::new()),
         };
-        told.push(format!(
-            "skill {} not loaded: needs {part}, which this lamp lacks",
-            skill.name
-        ));
-        false
-    });
-    told
+        Self {
+            declared,
+            not_fitted: health.map(parts_lacked),
+        }
+    }
+
+    /// First unmet need in manifest order. A marker never overrides a
+    /// sensor reporting that it is not fitted.
+    pub fn missing<'a>(&self, needs: &'a [String]) -> Option<&'a str> {
+        needs.iter().map(String::as_str).find(|&part| {
+            self.declared
+                .as_ref()
+                .is_some_and(|set| !set.contains(part))
+                || (NEED_PARTS.contains(&part)
+                    && self
+                        .not_fitted
+                        .as_ref()
+                        .is_some_and(|set| set.contains(part)))
+        })
+    }
+
+    /// Leave the folders intact so a changed part can bring a skill back.
+    pub fn keep_by_needs(&self, skills: &mut Vec<Skill>) -> Vec<String> {
+        let mut told = Vec::new();
+        skills.retain(|skill| {
+            if let Some(part) = self.missing(&skill.needs) {
+                told.push(format!(
+                    "skill {} not loaded: needs {part}, which this lamp lacks",
+                    skill.name
+                ));
+                return false;
+            }
+            if self.declared.is_none() {
+                for need in &skill.needs {
+                    if !NEED_PARTS.contains(&need.as_str()) {
+                        told.push(format!(
+                            "skill {} needs {need:?}, not a part this build knows: loaded",
+                            skill.name
+                        ));
+                    }
+                }
+            }
+            true
+        });
+        if self.declared.is_none() && self.not_fitted.is_none() {
+            told.push(
+                "no lamp/health to read this lamp's parts from: every skill loads".to_string(),
+            );
+        }
+        told
+    }
 }
 
 /// The developer folder, and the pushed skills the owner said yes to
@@ -7864,7 +7910,7 @@ pub struct Engine {
     off_file: Option<PathBuf>,
     /// Set at this start's [`Engine::keep_off_in`] when the
     /// [`CARRIED_POSTURE`] carry had not been made: Sit back's snooze read
-    /// back after it ([`Engine::keep_holds_in`]) is carried too.
+    /// back after it ([`Engine::keep_holds_on`]) is carried too.
     posture_carry: bool,
     /// Who was at the lamp, from `room/presence`, for a `[history]` (#1685).
     visits: visits::Visits,
@@ -8129,26 +8175,42 @@ fn event(skill: &str, stage: SkillStage, why: String, allowed: Option<bool>) -> 
     }
 }
 
+/// `skills` told to the journal: a skill that names `humans/doing_more`
+/// hidden ([`journal`]), and each one's functions known, so a line naming
+/// a hidden skill's function is redacted too ([`journal::know_tools`]).
+/// At the start and at every [`Engine::replace`]: lamp-skills loads its
+/// skills by `replace` (the pre-review on #10750).
+fn tell_the_journal(skills: &[Skill]) {
+    journal::hide(
+        skills
+            .iter()
+            .filter(|skill| {
+                skill
+                    .permissions
+                    .topics
+                    .iter()
+                    .any(|topic| topic == SEEN_MORE_TOPIC)
+            })
+            .map(|skill| skill.name.as_str()),
+    );
+    journal::know_tools(skills.iter().map(|skill| {
+        let functions = skill
+            .tool
+            .iter()
+            .cloned()
+            .chain(skill.stop.as_ref().map(|stop| stop.tool.clone()))
+            .collect();
+        (skill.name.as_str(), functions)
+    }));
+}
+
 impl Engine {
     /// `skip_ask`: act without asking the Policy (`LAMP_SKILLS_ASK=skip`),
     /// but for a skill whose `[ask]` is the Policy's `hello`, which is
     /// asked still ([`asks_anyway`]). Without it, or `asking_the_policy`,
     /// nothing a skill starts is done.
     pub fn new(skills: Vec<Skill>, skip_ask: bool) -> Self {
-        // A skill that names `humans/doing_more` is kept out of the journal
-        // ([`journal`]).
-        journal::hide(
-            skills
-                .iter()
-                .filter(|skill| {
-                    skill
-                        .permissions
-                        .topics
-                        .iter()
-                        .any(|topic| topic == SEEN_MORE_TOPIC)
-                })
-                .map(|skill| skill.name.as_str()),
-        );
+        tell_the_journal(&skills);
         Self {
             generation: Arc::new(()),
             skills: skills.into_iter().filter(|skill| skill.enabled).collect(),
@@ -8274,20 +8336,20 @@ impl Engine {
         }
     }
 
-    /// The long holds kept in `file` across a short restart of the program
-    /// ([`holds`], `docs/skills.md`, "A hold kept across a restart"), on the
-    /// boot `boot`: what the file keeps of this boot is read now, and taken
+    /// The long holds kept on `bus`'s `skills/holds` across a short restart
+    /// of the program ([`holds`], `docs/skills.md`, "A hold kept across a
+    /// restart"), on the boot `boot`: what it keeps of this boot is read now, and taken
     /// back at the first load of skills; the nudges' limits kept with them
     /// ([`holds::Limits`]) are taken back now. From then on
     /// [`Engine::keep_holds`] writes both. How many holds were read is
     /// returned.
-    pub fn keep_holds_in(
+    pub fn keep_holds_on(
         &mut self,
-        file: PathBuf,
+        bus: &lamp_bus::Bus,
         boot: String,
         now_us: u64,
     ) -> Result<usize, String> {
-        let keeper = holds::Keeper::new(file, boot);
+        let keeper = holds::Keeper::new(bus, boot).map_err(|error| error.to_string())?;
         let read = keeper.read(now_us);
         self.holds = Some(keeper);
         let mut read = read.map_err(|error| error.to_string())?;
@@ -8304,7 +8366,7 @@ impl Engine {
     }
 
     /// The long holds and the nudges' limits written where they are kept
-    /// ([`Engine::keep_holds_in`]), when they changed, or every
+    /// ([`Engine::keep_holds_on`]), when they changed, or every
     /// [`holds::WRITE_EVERY_US`] while any hold is kept. The program calls
     /// it at each turn of its loop.
     pub fn keep_holds(&mut self, now_us: u64) {
@@ -9130,6 +9192,24 @@ impl Engine {
             Some(named) => named.clone(),
             None => last.map_or_else(|| sharing.to_vec(), |one| vec![one]),
         };
+        // The journal's line names each stopped skill's declared kind (else
+        // its name), never the kind as the model sent it: a variant ("seen
+        // drink", "Seen-Eat") is no hidden name (the RL HOLD on #10750).
+        let journaled;
+        let args = match (&named, args) {
+            (Some(_), Value::Object(given)) => {
+                let mut given = given.clone();
+                let words: Vec<&str> = kinds
+                    .iter()
+                    .filter(|(skill, _)| targets.contains(skill))
+                    .map(|(skill, declared)| declared.as_deref().unwrap_or(skill))
+                    .collect();
+                given.insert(STOP_KIND.into(), json!(words));
+                journaled = Value::Object(given);
+                &journaled
+            }
+            _ => args,
+        };
         // What the person hears it is about: "these" for a skill's own, else
         // the one by its name, the kind named, or the group's.
         // A `[stop.done]` way rests only the skills that declare it, each
@@ -9863,6 +9943,7 @@ impl Engine {
     /// Their daily claims remain consumed; ordinary runs still revalidate.
     pub fn replace(&mut self, skills: Vec<Skill>) -> Vec<Run> {
         self.generation = Arc::new(());
+        tell_the_journal(&skills);
         let old = std::mem::replace(
             &mut self.skills,
             skills.into_iter().filter(|skill| skill.enabled).collect(),
@@ -14363,6 +14444,106 @@ not a name!
         }
     }
 
+    #[test]
+    fn declared_parts_select_the_exact_bundled_skills_and_list_the_reason() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills");
+        let (all, errors) = load_all_with(&root, None);
+        assert!(errors.is_empty(), "{errors:?}");
+        assert_eq!(all.len(), 50);
+        let dir = tempfile::tempdir().unwrap();
+        for part in ["voice", "ears", "light", "controls"] {
+            fs::write(dir.path().join(part), "").unwrap();
+        }
+        let partial = Parts::read(dir.path(), None);
+        let mut skills = all.clone();
+        let journal = partial.keep_by_needs(&mut skills);
+        let listed = package::list_with_parts(&root, &partial).unwrap();
+        let names: BTreeSet<_> = skills.iter().map(|s| s.name.as_str()).collect();
+        assert_eq!(
+            names,
+            BTreeSet::from([
+                "bedtime-morning",
+                "faq",
+                "head-pat",
+                "light-show",
+                "onboarding"
+            ])
+        );
+        assert_eq!(journal.len(), all.len() - names.len());
+        let absent = ["body", "eyes", "air", "expression"];
+        for skill in &all {
+            let row = listed
+                .lines()
+                .find(|line| line.split_whitespace().next() == Some(&skill.name))
+                .unwrap();
+            let unmet = skill.needs.iter().find(|p| absent.contains(&p.as_str()));
+            assert_eq!(
+                names.contains(skill.name.as_str()),
+                unmet.is_none(),
+                "{row}"
+            );
+            if let Some(part) = unmet {
+                assert!(row.ends_with(&format!("not loaded: needs {part}")), "{row}");
+            } else {
+                assert!(!row.contains("not loaded"), "{row}");
+            }
+        }
+        for part in absent {
+            fs::write(dir.path().join(part), "").unwrap();
+        }
+        let full = Parts::read(dir.path(), None);
+        assert_ne!(partial, full);
+        let mut skills = all;
+        assert!(full.keep_by_needs(&mut skills).is_empty());
+        assert_eq!(skills.len(), 50);
+        let bus = lamp_bus::Bus::new(dir.path().join("bus")).unwrap();
+        assert_eq!(Parts::on_bus(dir.path(), Some(&bus)), full);
+        let mut health = bus
+            .publisher_declared(
+                lamp_msgs::Health::TOPIC,
+                &lamp_msgs::Health::declaration(),
+                "health",
+            )
+            .unwrap();
+        health.publish_json(1, &health_without_air()).unwrap();
+        fs::remove_file(dir.path().join("voice")).unwrap();
+        let no_sensor = Parts::on_bus(dir.path(), Some(&bus));
+        assert_eq!(
+            no_sensor.missing(&["air".into(), "voice".into()]),
+            Some("air")
+        );
+        assert_eq!(no_sensor.missing(&["air".into()]), Some("air"));
+    }
+
+    #[test]
+    fn declared_parts_distinguish_an_empty_folder_from_a_legacy_lamp() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("parts");
+        let need = ["controls".to_owned()];
+        let legacy = Parts::read(&path, None);
+        assert_eq!(legacy.missing(&need), None);
+        fs::create_dir(&path).unwrap();
+        let empty = Parts::read(&path, None);
+        assert_ne!(legacy, empty);
+        assert_eq!(empty.missing(&[]), None);
+        assert_eq!(empty.missing(&need), Some("controls"));
+        fs::write(path.join("controls"), "").unwrap();
+        let controls = Parts::read(&path, None);
+        assert_eq!(controls.missing(&need), None);
+        assert_eq!(
+            controls.missing(&["controls".into(), "eyes".into()]),
+            Some("eyes")
+        );
+        fs::remove_file(path.join("controls")).unwrap();
+        assert_eq!(Parts::read(&path, None), empty);
+        fs::create_dir(path.join("body")).unwrap();
+        fs::write(dir.path().join("voice"), "").unwrap();
+        std::os::unix::fs::symlink("../voice", path.join("voice")).unwrap();
+        let invalid = Parts::read(&path, None);
+        assert_eq!(invalid, empty);
+        assert_eq!(invalid.missing(&["../voice".into()]), Some("../voice"));
+    }
+
     /// #9668: with `LAMP_SKILL_NEEDS` on, a skill that needs a part the
     /// lamp's health says is not fitted is not loaded, and the journal is
     /// told why; its folder stays as it is.
@@ -14370,7 +14551,8 @@ not a name!
     fn a_skill_needing_a_part_the_lamp_lacks_is_not_loaded_and_told() {
         let dir = tempfile::tempdir().unwrap();
         let mut skills = vec![needing(dir.path(), "dusty", "[\"air\", \"voice\"]")];
-        let told = keep_by_needs(&mut skills, Some(&health_without_air()));
+        let told = Parts::read(&dir.path().join("parts"), Some(&health_without_air()))
+            .keep_by_needs(&mut skills);
         assert!(skills.is_empty());
         assert_eq!(
             told,
@@ -14385,7 +14567,8 @@ not a name!
     fn a_skill_needing_a_part_the_lamp_has_loads() {
         let dir = tempfile::tempdir().unwrap();
         let mut skills = vec![needing(dir.path(), "wave", "[\"body\", \"voice\"]")];
-        let told = keep_by_needs(&mut skills, Some(&health_without_air()));
+        let told = Parts::read(&dir.path().join("parts"), Some(&health_without_air()))
+            .keep_by_needs(&mut skills);
         assert_eq!(skills.len(), 1);
         assert!(told.is_empty(), "{told:?}");
     }
@@ -14399,7 +14582,7 @@ not a name!
         let mut skills = vec![needing(dir.path(), "sniff", "[\"aire\"]")];
         let mut health = health_without_air();
         health.items[0].name = "aire".into();
-        let told = keep_by_needs(&mut skills, Some(&health));
+        let told = Parts::read(&dir.path().join("parts"), Some(&health)).keep_by_needs(&mut skills);
         assert_eq!(skills.len(), 1);
         assert_eq!(
             told,
@@ -14417,7 +14600,7 @@ not a name!
             needing(dir.path(), "sniff", "[\"aire\"]"),
         ];
         let mut skills = all.clone();
-        let told = keep_by_needs(&mut skills, None);
+        let told = Parts::read(&dir.path().join("parts"), None).keep_by_needs(&mut skills);
         assert_eq!(skills.len(), 2);
         assert!(
             told.iter().any(|line| line.contains("every skill loads")),

@@ -65,6 +65,9 @@ pub struct ProviderConfig {
     /// A private text file that replaces the built-in instruction.
     #[serde(default)]
     instruction_file: Option<String>,
+    /// Read once from the installed robot, never from the provider JSON.
+    #[serde(skip)]
+    robot_persona: Option<RobotPersona>,
     /// The fields this build does not read, by name.
     #[serde(flatten)]
     unread: Unread,
@@ -231,6 +234,11 @@ pub fn take_patience(flags: &[String]) -> (bool, &[String]) {
     }
 }
 
+struct RobotPersona {
+    name: String,
+    describe: String,
+}
+
 impl ProviderConfig {
     /// The Live route's voice, by its name (Kore on the lamps).
     pub fn voice(&self) -> &str {
@@ -259,8 +267,21 @@ impl ProviderConfig {
             eprintln!("lamp-voice: {line}");
         }
         config.unread_line = line;
-        config.checked()
+        config
+            .with_robot(lamp_robot_file::RobotFile::installed()?)
+            .checked()
     }
+
+    fn with_robot(mut self, robot: Option<lamp_robot_file::RobotFile>) -> Self {
+        self.robot_persona = robot
+            .filter(|robot| robot.id != "lamp")
+            .map(|robot| RobotPersona {
+                name: robot.name,
+                describe: robot.describe,
+            });
+        self
+    }
+
     /// The journal line [`Self::load`] wrote for the file's fields this
     /// build does not read, if any.
     pub fn unread_line(&self) -> Option<&str> {
@@ -404,9 +425,8 @@ impl ProviderConfig {
             ..RecoveryPolicy::default()
         }
     }
-    /// The character the model is given: the private instruction file's
-    /// text, or the built-in one (with or without a camera). The same for
-    /// every voice route.
+    /// Both routes use the installed robot's version of the live instruction.
+    /// Lamp keeps its private override or the original camera-specific text.
     ///
     /// With `LAMP_PERSON_NAME`, the name the person typed at setup is told
     /// after it ([`crate::person`], #806). With
@@ -440,6 +460,13 @@ impl ProviderConfig {
     }
 
     fn character(&self, camera: bool) -> io::Result<String> {
+        if let Some(robot) = &self.robot_persona {
+            return Ok(lamp_msgs::persona::robot_instruction(
+                camera,
+                &robot.name,
+                &robot.describe,
+            ));
+        }
         let Some(path) = &self.instruction_file else {
             return Ok(if camera {
                 CAMERA_CHAT_INSTRUCTION
@@ -798,6 +825,62 @@ mod tests {
         assert_eq!(instruction(Some(&name)), character);
         crate::person::set_owner_only_for_test(None);
         fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn missing_robot_and_declared_lamp_keep_the_original_character() {
+        let lamp = lamp_robot_file::RobotFile::parse(
+            r#"
+id = "lamp"
+name = "Unused name"
+describe = "Unused description."
+[voice]
+"#,
+        )
+        .unwrap();
+        for robot in [None, Some(lamp)] {
+            let mut config = parsed("").unwrap().with_robot(robot);
+            assert_eq!(config.character(false).unwrap(), CHAT_INSTRUCTION);
+            assert_eq!(config.character(true).unwrap(), CAMERA_CHAT_INSTRUCTION);
+            config.instruction_file = Some("/nonexistent/private-voice-instruction".into());
+            assert_eq!(
+                config.character(false).unwrap_err().kind(),
+                io::ErrorKind::NotFound
+            );
+        }
+    }
+
+    #[test]
+    fn installed_robot_uses_the_live_rules_on_both_routes_and_after_forget() {
+        let robot = lamp_robot_file::RobotFile::parse(
+            r#"
+id = "reachy-mini"
+name = "Reachy Mini"
+describe = "Your head tilts and turns. You have two antennas."
+[voice]
+"#,
+        )
+        .unwrap();
+        let config = parsed(r#","instruction_file":"/nonexistent/private-voice-instruction""#)
+            .unwrap()
+            .with_robot(Some(robot))
+            .checked()
+            .unwrap();
+        for camera in [false, true] {
+            let base = config.character(camera).unwrap();
+            assert!(base.starts_with("You are Reachy Mini,"));
+            assert!(base.contains("Your head tilts and turns. You have two antennas."));
+            assert!(!base.contains("a desk lamp with a body"));
+            assert!(
+                config
+                    .instruction(camera)
+                    .unwrap()
+                    .starts_with("You are Reachy Mini,")
+            );
+            let clean = config.instruction_without_person(camera).unwrap();
+            assert!(clean.starts_with("You are Reachy Mini,"));
+            assert!(clean.ends_with(&crate::care_line::instruction(&crate::care_line::line_now())));
+        }
     }
 
     #[test]

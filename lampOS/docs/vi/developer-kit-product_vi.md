@@ -38,9 +38,60 @@ cùng user với các phần khác, nên unit của nó ẩn đường dẫn t�
 cài đặt và thông tin xác thực của phần khác (`InaccessiblePaths=`): trạng thái,
 cài đặt, thư mục runtime riêng, credential và đường dẫn ghi được của từng unit sản phẩm,
 các thư mục riêng do tmpfiles tạo, mọi thứ bản reset xóa, cùng thư mục home và
-khóa của các agent. Nó giữ bus, các socket mà dịch vụ của nó gọi, file ảnh
-sight của Eyes, kho riêng của nó, các thư mục skill của đèn (chỉ đọc) và
-developer.conf. Bridge cùng các app chia sẻ `MemoryMax=1G`, `TasksMax=512`,
+khóa của các agent. Nó giữ bus, các socket mà dịch vụ của nó gọi, thư mục
+`camera/image` của Eyes, kho riêng của nó, các thư mục skill của đèn (chỉ đọc)
+và developer.conf.
+
+Từ #10152, `camera/jpeg` là khung hình `camera/image` mới nhất của Eyes, Bridge
+đọc từ `/run/lampos-eyes-image/camera.jpg` với các kiểm tra của lamp-control
+(tin nhắn của Eyes, chưa hết hạn, chụp trong vòng 1 s, file không phải link,
+tối đa 512 KiB, JPEG tuần tự trọn vẹn đúng kích thước tin nhắn nói, chưa bị
+thay từ đó) và gửi nguyên khung như camera tạo ra, không giải mã hay mã hóa
+lại (1280 x 960 trên sản phẩm), tối đa 5 khung một giây, chỉ khi có client đăng
+ký. Thu nhỏ mỗi khung còn 320 điểm ảnh ngang trong DCT của libjpeg-turbo (p50
+2,2 đến 2,5 ms một khung trên M1 Max của nhóm build, với 5.956 khung đã ghi:
+`docs/verification/eyes-sight-gone-20261215/`, hướng không chọn) sẽ tốn khoảng
+5 đến 6 điểm phần trăm của một core trên đèn ở 5 khung một giây, một ước tính
+từ lần kiểm tra trên đèn của #10547, nơi việc thu nửa mỗi khung trong
+lamp-control tốn 41,5% một core so với 7,0% khi chuyển nguyên (khoảng 15 ms
+một khung, gấp khoảng 5 lần thời gian trên Mac). Đổi lại, nhà phát triển nhận
+khung khoảng 104 đến 136 kB (trung bình của hai bản ghi,
+`docs/verification/control-camera-topic-20261214/`), trong khi 320 điểm ảnh
+ngang là 11 đến 17,5 kB, nên khoảng 0,7 đến 0,9 MB/s base64 tới máy của họ ở 5
+khung một giây; `lamp.thumbnail` giải mã nhiều dữ liệu hơn nên tốn hơn ở phía
+họ; `"picture": true` của một agent nhận khung đầy đủ. Cái giá về quyền riêng
+tư: unit không còn ẩn thư mục đó. Nó chạy bằng `lampos` và, khi Connect SDK
+bật, chạy chương trình mà bất kỳ ai trong mạng của đèn deploy, nên nó đọc được
+mọi khung hình camera mà Eyes ghi khi camera mở, ở kích thước đầy đủ, trong khi
+trước đây nó chỉ đọc được ảnh tĩnh 320 điểm ảnh ngang của Eyes. Bridge gửi
+đúng những gì mọi chương trình như vậy vốn đã đọc được.
+
+PM đã đồng ý (bình luận Queue/PR c7719145864, phán quyết 2: kit mở hoàn toàn,
+như ROS, và chế độ nhà phát triển là công tắc duy nhất của nó), với ba điều kiện
+mà Bridge giữ ở mỗi lần nhìn camera, theo thứ tự này
+(`dev/bridge/src/feeds.rs`; chú thích của unit nêu tên các test):
+
+- **Kit bật.** Được hỏi trước mọi thứ: công tắc Connect SDK, developer.conf,
+  được kiểm như lamp-control và bước kiểm của Setup kiểm (`lamp_msgs::kit`).
+  Khi tắt, Bridge không đọc gì (cả tin nhắn `camera/image` lẫn file của nó),
+  không gửi gì và không xin dấu nào. Một trình mô phỏng chỉ công tắc riêng
+  bằng `--kit-flag FILE` (file của chính user chạy Bridge, như lamp-sim ghi
+  cho lamp-control của nó); unit sản phẩm không bao giờ truyền cờ này.
+- **Không ở chế độ riêng tư**, như lamp-control xét: lease `voice/privacy`
+  được giữ nói không cho thu hoặc công tắc đang đóng, hoặc đã được nói từ 1 s
+  trở lên (Voice bị treo), là riêng tư. Khi đó Bridge không đọc, không gửi và
+  ngừng gia hạn dấu trên vòng đèn. Một đèn chưa từng nói lease nào (không có
+  privacy worker) thì không riêng tư.
+- **Vòng đèn cho thấy camera đang được dùng** khi có bất kỳ client nào đọc,
+  như với luồng camera của một máy tính: Bridge xin `light/mark` (loại
+  `camera`, nguồn claim `bridge:camera`, ưu tiên skill, giữ 2 s) mỗi giây khi
+  có client đăng ký `camera/jpeg`, và chỉ đọc và gửi một khung trong vòng 1 s
+  kể từ `light/mark_drawn` của vòng đèn cho `bridge:camera`. Nó đóng khi lỗi:
+  giây đầu bị giữ lại trong lúc vòng đèn bắt đầu vẽ, và nếu vòng đèn không bao
+  giờ nói đã vẽ dấu thì camera không được đọc trong khi Bridge vẫn tiếp tục
+  xin. Khi client cuối cùng rời đi, dấu tắt trong vòng 2 s.
+
+Bridge cùng các app chia sẻ `MemoryMax=1G`, `TasksMax=512`,
 `CPUQuota=200%`, chỉ socket Unix và IP, với module, control group và đồng hồ
 của kernel được bảo vệ. Test
 `the_bridge_reaches_no_other_parts_state_config_or_credentials` của crate

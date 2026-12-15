@@ -114,14 +114,14 @@ fn both_workers_take_the_flag_that_checks_sounds() {
         "/run/lamp-voice/first-output",
         crate::not_speech::CHECKED_FLAG,
     ]);
-    let (_, _, files, visual) = parse_flags(dir, &checked).unwrap();
+    let (_, files, visual) = parse_flags(dir, &checked).unwrap();
     assert!(files.attention && files.sounds_checked && visual.is_none());
-    let (_, _, files, _) = parse_flags(dir, &flags(&["--attention"])).unwrap();
+    let (_, files, _) = parse_flags(dir, &flags(&["--attention"])).unwrap();
     assert!(!files.sounds_checked);
-    let (_, _, files, _) = crate::second_provider::worker::parse_flags(dir, &checked).unwrap();
+    let (_, files, _) = crate::second_provider::worker::parse_flags(dir, &checked).unwrap();
     assert!(crate::second_provider::worker::checks_sounds(&files));
     // As on the Live route, only with the attention rule on.
-    let (_, _, files, _) = crate::second_provider::worker::parse_flags(
+    let (_, files, _) = crate::second_provider::worker::parse_flags(
         dir,
         &flags(&[crate::not_speech::CHECKED_FLAG]),
     )

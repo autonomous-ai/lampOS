@@ -323,6 +323,14 @@ pub struct Settings {
     /// The person may put the lamp to sleep by voice
     /// ([`crate::sleep_asked`], `LAMP_SLEEP_ASKED=on`, #3748).
     pub sleep_asked: bool,
+    /// The person at the lamp may change its language (and, with
+    /// [`Self::voice_asked`], its voice) by voice
+    /// ([`crate::language_asked`]): on a lamp with root's change helper.
+    pub language_asked: bool,
+    /// The person at the lamp may change its voice by voice too
+    /// ([`crate::language_asked::VOICE_NAME`]): with the helper and the
+    /// chosen voice's switch on (`LAMP_CHOSEN_VOICE=on`).
+    pub voice_asked: bool,
     /// The owner may turn seen activity on by voice, and anyone off
     /// ([`crate::seen_yes`], #6543).
     pub seen_activity: bool,
@@ -406,6 +414,12 @@ pub fn arguments_from_environment() -> Vec<String> {
     flags.extend(crate::requested_audio::arguments_from_environment());
     flags.extend(crate::sleep_asked::arguments(
         std::env::var(crate::sleep_asked::ENVIRONMENT)
+            .ok()
+            .as_deref(),
+    ));
+    flags.extend(crate::language_asked::arguments(
+        Path::new(crate::language_asked::SOCKET),
+        std::env::var(lamp_msgs::chosen_voice::ENVIRONMENT)
             .ok()
             .as_deref(),
     ));
@@ -514,10 +528,6 @@ pub fn take(flags: &[String]) -> std::io::Result<(Settings, &[String])> {
             return Err(std::io::Error::other("--skills-dir must be absolute"));
         }
         settings.skills = Some(PathBuf::from(folder));
-        // The voice's skills folder, for the skills' records a schedule
-        // answer carries (`skill_about::with_reminders_here`), whose route
-        // has no settings.
-        crate::skill_about::note_tools_dir(Path::new(folder));
         flags = rest;
     }
     if let [flag, rest @ ..] = flags
@@ -650,6 +660,18 @@ pub fn take(flags: &[String]) -> std::io::Result<(Settings, &[String])> {
         && flag == crate::sleep_asked::FLAG
     {
         settings.sleep_asked = true;
+        flags = rest;
+    }
+    if let [flag, rest @ ..] = flags
+        && flag == crate::language_asked::FLAG
+    {
+        settings.language_asked = true;
+        flags = rest;
+    }
+    if let [flag, rest @ ..] = flags
+        && flag == crate::language_asked::VOICE_FLAG
+    {
+        settings.voice_asked = true;
         flags = rest;
     }
     if let [flag, rest @ ..] = flags
@@ -991,7 +1013,7 @@ fn skills_after(settings: &Settings, told: &[Tool]) -> Vec<Tool> {
     // a name the skills' own folder gives is its ([`skills_folders`]).
     let mut skills: Vec<Tool> = Vec::new();
     for folder in skills_folders(settings) {
-        for tool in catalog(&folder.join(CATALOG_FILE)) {
+        for tool in catalog(&skills_catalog(&folder)) {
             if !voices_own(&tool.name)
                 && !is_schedule_tool(&tool.name)
                 && !told.iter().any(|earlier| earlier.name == tool.name)
@@ -1085,6 +1107,11 @@ fn core_tools_within(settings: &Settings, bound: usize, described: usize) -> Vec
     if settings.sleep_asked {
         tools.push(crate::sleep_asked::tool());
     }
+    // "Speak Spanish from now on", "use Brian's voice": the language or
+    // the voice, to root's change helper as the app's are (`language_asked`).
+    if settings.language_asked {
+        tools.extend(crate::language_asked::tools(settings.voice_asked));
+    }
     if settings.seen_activity {
         // The offer only with the voice's own (`LAMP_SEEN_VOICE_OFFER`).
         tools.extend(
@@ -1134,6 +1161,37 @@ pub fn skills_folders(settings: &Settings) -> Vec<PathBuf> {
         .collect()
 }
 
+/// The skills' tools file in the skills folder `folder` (#10709): where
+/// `lamp-skills` says on `skills/tools` it keeps it, when that is in
+/// `folder` and named [`CATALOG_FILE`]; none (a path never there) when it
+/// says another folder or another file, so nothing else is ever read. With nothing said (a
+/// `lamp-skills` from before the topic, for one release), `folder`'s own.
+/// The executive's and the services' catalogs are not the skills': they
+/// stay `CATALOG_FILE` in their own folders.
+pub fn skills_catalog(folder: &Path) -> PathBuf {
+    skills_catalog_on(lamp_bus::Bus::from_environment().ok().as_ref(), folder)
+}
+
+/// [`skills_catalog`] with the bus `bus`.
+pub fn skills_catalog_on(bus: Option<&lamp_bus::Bus>, folder: &Path) -> PathBuf {
+    let said = bus
+        .and_then(|bus| bus.latest(lamp_msgs::SkillTools::TOPIC).ok().flatten())
+        .and_then(|message| message.parse::<lamp_msgs::SkillTools>().ok());
+    match said {
+        None => folder.join(CATALOG_FILE),
+        Some(said) => {
+            let file = PathBuf::from(said.file);
+            if file.parent() == Some(folder)
+                && file.file_name() == Some(std::ffi::OsStr::new(CATALOG_FILE))
+            {
+                file
+            } else {
+                folder.join(".not-lamp-skills-tools.json")
+            }
+        }
+    }
+}
+
 /// Both of the skills' folders, their own first, whether or not each is
 /// read now: what is looked at for a change, and what counts as a skills'
 /// route.
@@ -1170,6 +1228,7 @@ pub(crate) fn voices_own(name: &str) -> bool {
         || crate::devices_tools::is_tool(name)
         || crate::watches::is_tool(name)
         || crate::sleep_asked::is_tool(name)
+        || crate::language_asked::is_tool(name)
         || crate::seen_yes::is_tool(name)
         || crate::services::is_tool(name)
         || crate::desk_time::is_tool(name)
@@ -1188,7 +1247,7 @@ fn skills_for(settings: &Settings, name: &str) -> Option<PathBuf> {
     }
     skills_folders(settings)
         .into_iter()
-        .find(|folder| has(folder.join(CATALOG_FILE)))
+        .find(|folder| has(skills_catalog(folder)))
 }
 
 /// The executive's list, or nothing: a missing file, one too large, one
@@ -1307,6 +1366,9 @@ pub enum Route {
     /// answered here, at once, with the line to say, or not now while
     /// onboarding is under way.
     Sleep,
+    /// The language or the voice changed from now on
+    /// ([`crate::language_asked`]): answered here, at once.
+    Language,
     /// The owner's yes to seen activity kept, or any "stop looking" taking
     /// it back ([`crate::seen_yes`], #6543). True when the offer also names
     /// posture (`LAMP_SEEN_POSTURE`), then true when the voice's own offer is
@@ -1462,6 +1524,15 @@ pub fn route(settings: &Settings, name: &str) -> Route {
             .services
             .clone()
             .map_or(Route::Nobody, Route::Services);
+    }
+    if crate::language_asked::is_tool(name) {
+        let declared = settings.language_asked
+            && (name != crate::language_asked::VOICE_NAME || settings.voice_asked);
+        return if declared {
+            Route::Language
+        } else {
+            Route::Nobody
+        };
     }
     if crate::sleep_asked::is_tool(name) {
         return if settings.sleep_asked {
@@ -1754,6 +1825,13 @@ fn answer_inner(
                 ..ToolAnswer::plain(crate::sleep_asked::told(onboarding))
             }
         }
+        Route::Language => ToolAnswer::plain(crate::language_asked::answer(
+            &call.name,
+            &call.args,
+            heard,
+            crate::sleep_asked::during_onboarding(request),
+            Path::new(crate::language_asked::SOCKET),
+        )),
         Route::Nobody => ToolAnswer::plain(unavailable()),
         route => {
             let marked = keeps_out(&route, &call.name)
@@ -2037,7 +2115,7 @@ fn tools_files(settings: &Settings) -> Vec<Value> {
     for folder in skills_folders(settings) {
         // As one regular file in the tools' folder, of at most its bound (`others_file`).
         let Ok(Some(text)) =
-            crate::others_file::read_text(&folder.join(CATALOG_FILE), MAX_CATALOG_BYTES)
+            crate::others_file::read_text(&skills_catalog(&folder), MAX_CATALOG_BYTES)
         else {
             continue;
         };
@@ -2093,13 +2171,12 @@ fn run_spoken_call_inner(
             && context.call_id == call.id
             && context.check().is_ok()
     });
-    let result = if let Route::UseSkill(settings) = route
+    let result = if let Route::UseSkill(_) = route
         && let Some(asked) = crate::skill_about::asked(call)
     {
         // A question about a skill on the lamp (`LAMP_SKILL_STATE_TOLD`,
         // #7335): told from the lamp's own records, no skill run.
-        let told =
-            crate::skill_about::told_here(asked, request, heard, lease, settings.skills.as_deref());
+        let told = crate::skill_about::told_here(asked, request, heard, lease);
         (crate::skill_about::WHOM, ToolAnswer::plain(told), true)
     } else if let Route::UseSkill(settings) = route {
         let skills = skill_tools(settings);
@@ -2957,14 +3034,7 @@ fn run_call_routed(
             // A question about their skills that came to the made ones
             // (`LAMP_SKILL_STATE_TOLD`, #7335's row): the answer carries
             // every skill's line too. A make's is untouched; off, as before.
-            crate::skill_about::with_made_here(
-                call,
-                &mut told,
-                request,
-                heard,
-                lease,
-                skills.as_deref(),
-            );
+            crate::skill_about::with_made_here(call, &mut told, request, heard, lease);
             ("the lamp's own model", (told, true))
         }
         Route::Schedule(directory) => {
@@ -3203,7 +3273,7 @@ fn run_call_routed(
         ),
         // A question about a skill on the lamp (`LAMP_SKILL_STATE_TOLD`,
         // #7335): told from the lamp's own records, no skill run.
-        Route::UseSkill(settings) if crate::skill_about::asked(call).is_some() => (
+        Route::UseSkill(_) if crate::skill_about::asked(call).is_some() => (
             crate::skill_about::WHOM,
             (
                 crate::skill_about::told_here(
@@ -3211,7 +3281,6 @@ fn run_call_routed(
                     request,
                     heard,
                     lease,
-                    settings.skills.as_deref(),
                 ),
                 true,
             ),
@@ -3273,6 +3342,7 @@ fn run_call_routed(
         | Route::Clock
         | Route::ReportsState
         | Route::Sleep
+        | Route::Language
         | Route::DeskTime
         | Route::Goals
         | Route::Nobody => ("nobody", (unavailable(), false)),
@@ -3673,6 +3743,53 @@ fn fault(tool: &Tool, described: usize) -> String {
 mod tests {
     use super::*;
 
+    /// #10709: the skills' tools file is where lamp-skills says on
+    /// `skills/tools`, in the skills folder; another folder's is never
+    /// read; with nothing said (an older lamp-skills), the folder's own.
+    #[test]
+    fn the_skills_tools_file_is_where_skills_tools_says() {
+        let dir = std::env::temp_dir().join(format!("lv-skills-tools-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let bus = lamp_bus::Bus::new(dir.join("bus")).unwrap();
+        let folder = dir.join("skills");
+        assert_eq!(
+            skills_catalog_on(Some(&bus), &folder),
+            folder.join(CATALOG_FILE)
+        );
+        assert_eq!(skills_catalog_on(None, &folder), folder.join(CATALOG_FILE));
+        let mut said = bus
+            .publisher_declared(
+                lamp_msgs::SkillTools::TOPIC,
+                &lamp_msgs::SkillTools::declaration(),
+                "skills",
+            )
+            .unwrap();
+        let say = |said: &mut lamp_bus::Publisher, file: &Path| {
+            said.publish_json(
+                1,
+                &lamp_msgs::SkillTools {
+                    file: file.to_string_lossy().into_owned(),
+                },
+            )
+            .unwrap();
+        };
+        say(&mut said, &folder.join("tools.json"));
+        assert_eq!(
+            skills_catalog_on(Some(&bus), &folder),
+            folder.join("tools.json")
+        );
+        say(&mut said, &dir.join("elsewhere/tools.json"));
+        let read = skills_catalog_on(Some(&bus), &folder);
+        assert_ne!(read, folder.join(CATALOG_FILE));
+        assert_ne!(read, dir.join("elsewhere/tools.json"));
+        // Another file in the folder: never read as the tools.
+        say(&mut said, &folder.join("call.sock"));
+        let read = skills_catalog_on(Some(&bus), &folder);
+        assert_ne!(read, folder.join("call.sock"));
+        assert_ne!(read, folder.join(CATALOG_FILE));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// Unset, `LAMP_REFUSED_KEEP_KEEPS_EXCHANGE` is off; the product unit
     /// turns it on with the memory stack (#9390).
     #[test]
@@ -4023,6 +4140,8 @@ mod tests {
     fn with_every_switch_on_the_voices_own_functions_are_a_list_the_link_takes() {
         let settings = Settings {
             sleep_asked: false,
+            language_asked: false,
+            voice_asked: false,
             seen_activity: false,
             seen_posture: false,
             seen_voice_offer: false,
@@ -4378,6 +4497,8 @@ mod tests {
             settings,
             Settings {
                 sleep_asked: false,
+                language_asked: false,
+                voice_asked: false,
                 seen_activity: false,
                 seen_posture: false,
                 seen_voice_offer: false,

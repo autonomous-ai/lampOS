@@ -388,9 +388,10 @@ silent_response assume_over (filled), response 12000 ms (filled), no-reply
 it such a request fails the connection at the response timeout. On lamp-4ace a
 service instructed to stay quiet for speech not meant for it sent nothing at
 all for such a request, and the ten-second timeout ended the process;
-`instruction_file` names a private text file of at most 16 KiB that replaces
-the built-in instruction. The one lamp-4ace runs, and what it has to say for
-the lamp to behave, is in [character.md](character.md).
+on Lamp, `instruction_file` names a private text file of at most 16 KiB
+that replaces the built-in instruction. Other robots use the live
+instruction with the name and body description from `robot.toml`.
+See [character.md](character.md).
 
 Two more optional fields, both `false` unless set. `search` lets the model
 use the service's own web search for what it cannot know by itself (the

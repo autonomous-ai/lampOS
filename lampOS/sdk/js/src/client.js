@@ -1107,7 +1107,7 @@ export class Lamp {
   // The camera (the `camera` grant): the eyes' own newest picture, never
   // while the lamp is private.
 
-  /** The camera's newest picture, a JPEG about 320 across, as a Buffer. */
+  /** The camera's newest picture, a JPEG as the camera made it (1280x960 on the product), as a Buffer. */
   async cameraSnapshot() {
     const reply = await this.request('camera.snapshot');
     return unb64(reply.jpeg);
@@ -1138,7 +1138,7 @@ export class Lamp {
   }
 
   /** Pictures as `camera.frame` events (`lamp.on('camera.frame', ...)`, each
-   * with its `jpeg` in base64), `fps` a second at most (1 to 30; each new frame once as it comes, about 1 to 2 a second today: the answer and each frame carry `fps_now`), until
+   * with its `jpeg` in base64), `fps` a second at most (1 to 30; each new frame once as it comes: the answer and each frame carry `fps_now`), until
    * `cameraStream(false)`, `stop`, or a `camera.ended` event. */
   cameraStream(on = true, fps = undefined, size = undefined) {
     const fields = { on };

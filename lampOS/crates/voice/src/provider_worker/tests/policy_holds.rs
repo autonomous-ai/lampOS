@@ -448,9 +448,9 @@ fn the_switch_is_read_after_sounds_checked() {
     let flags: Vec<String> = [crate::not_speech::CHECKED_FLAG, crate::policy_holds::FLAG]
         .map(String::from)
         .into();
-    let (_, _, files, _) = parse_flags(dir, &flags).unwrap();
+    let (_, files, _) = parse_flags(dir, &flags).unwrap();
     assert!(files.sounds_checked && files.policy_holds);
-    let (_, _, files, _) = parse_flags(dir, &[]).unwrap();
+    let (_, files, _) = parse_flags(dir, &[]).unwrap();
     assert!(!files.policy_holds);
     // Out of its place it is refused.
     let wrong: Vec<String> = [crate::policy_holds::FLAG, crate::not_speech::CHECKED_FLAG]
@@ -904,11 +904,11 @@ fn follows_run_is_read_right_after_policy_holds() {
     let flags: Vec<String> = [crate::policy_holds::FLAG, crate::policy_holds::FOLLOWS_FLAG]
         .map(String::from)
         .into();
-    let (_, _, files, _) = parse_flags(dir, &flags).unwrap();
+    let (_, files, _) = parse_flags(dir, &flags).unwrap();
     assert!(files.policy_holds && files.follows_run);
-    let (_, _, files, _) = crate::second_provider::worker::parse_flags(dir, &flags).unwrap();
+    let (_, files, _) = crate::second_provider::worker::parse_flags(dir, &flags).unwrap();
     assert!(files.follows_run);
-    let (_, _, files, _) = parse_flags(dir, &flags[..1]).unwrap();
+    let (_, files, _) = parse_flags(dir, &flags[..1]).unwrap();
     assert!(!files.follows_run);
     let wrong: Vec<String> = [crate::policy_holds::FOLLOWS_FLAG, crate::policy_holds::FLAG]
         .map(String::from)
@@ -924,11 +924,11 @@ fn provider_patience_is_read_after_the_staff_note() {
     let flags: Vec<String> = [crate::staff_note::FLAG, crate::config::PATIENCE_FLAG]
         .map(String::from)
         .into();
-    let (_, _, files, _) = parse_flags(dir, &flags).unwrap();
+    let (_, files, _) = parse_flags(dir, &flags).unwrap();
     assert!(files.provider_patience);
-    let (_, _, files, _) = crate::second_provider::worker::parse_flags(dir, &flags).unwrap();
+    let (_, files, _) = crate::second_provider::worker::parse_flags(dir, &flags).unwrap();
     assert!(files.provider_patience);
-    let (_, _, files, _) = parse_flags(dir, &flags[..1]).unwrap();
+    let (_, files, _) = parse_flags(dir, &flags[..1]).unwrap();
     assert!(!files.provider_patience);
     let wrong: Vec<String> = [crate::config::PATIENCE_FLAG, crate::staff_note::FLAG]
         .map(String::from)
@@ -950,12 +950,12 @@ fn the_transcription_language_is_read_after_ask_unclear() {
     ]
     .map(String::from)
     .into();
-    let (_, _, files, _) = parse_flags(dir, &flags).unwrap();
+    let (_, files, _) = parse_flags(dir, &flags).unwrap();
     assert!(files.ask_unclear && files.policy_holds);
     assert_eq!(files.transcription_language.as_deref(), Some("en-US"));
-    let (_, _, files, _) = crate::second_provider::worker::parse_flags(dir, &flags).unwrap();
+    let (_, files, _) = crate::second_provider::worker::parse_flags(dir, &flags).unwrap();
     assert_eq!(files.transcription_language.as_deref(), Some("en-US"));
-    let (_, _, files, _) = parse_flags(dir, &flags[..1]).unwrap();
+    let (_, files, _) = parse_flags(dir, &flags[..1]).unwrap();
     assert_eq!(files.transcription_language, None);
     // Out of its place it is refused.
     let wrong: Vec<String> = [

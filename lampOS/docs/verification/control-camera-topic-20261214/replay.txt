@@ -1,0 +1,24 @@
+# 2026-12-14 15:37 +0700, M1 Max, load 8.49 18.92 29.86; TMPDIR=/tmp camera_topic_replay data/attention-live-20261209/monitor-looksfirst-a/talk10-20261210-212629/1796912826585/frames 20 640x480 25
+data/attention-live-20261209/monitor-looksfirst-a/talk10-20261210-212629/1796912826585/frames: 1613 source frames; answer {"fast":true,"fps":25,"fps_now":null,"size":"640x480","stream":"on"}
+  sent 497 frames in 20 s, 25.0 a second after the first 2 s, first after 33 ms, sizes {"640x480"}
+  kB a frame mean 37.8 p50 37.9 p95 41.1
+  age_ms mean 4.4 p50 3.0 p95 11.0
+  CPU, % of one core: the stand-in eyes alone 2.7, with the stream 14.1, the stream's 11.5
+# 2026-12-14 15:38 +0700, M1 Max, load 6.19 17.04 28.67; TMPDIR=/tmp camera_topic_replay data/two-person-20261204/1796379548829/frames 20 640x480 25
+data/two-person-20261204/1796379548829/frames: 4343 source frames; answer {"fast":true,"fps":25,"fps_now":null,"size":"640x480","stream":"on"}
+  sent 488 frames in 20 s, 24.6 a second after the first 2 s, first after 26 ms, sizes {"640x480"}
+  kB a frame mean 47.6 p50 48.0 p95 51.0
+  age_ms mean 5.7 p50 3.0 p95 13.0
+  CPU, % of one core: the stand-in eyes alone 3.4, with the stream 15.7, the stream's 12.3
+# 2026-12-14 15:38 +0700, M1 Max, load 7.19 15.69 27.57; TMPDIR=/tmp camera_topic_replay data/two-person-20261204/1796379548829/frames 20 1280x720 25
+data/two-person-20261204/1796379548829/frames: 4343 source frames; answer {"fast":true,"fps":25,"fps_now":null,"size":"1280x720","stream":"on"}
+  sent 498 frames in 20 s, 25.0 a second after the first 2 s, first after 25 ms, sizes {"1280x960"}
+  kB a frame mean 128.1 p50 130.9 p95 137.8
+  age_ms mean 0.0 p50 0.0 p95 0.0
+  CPU, % of one core: the stand-in eyes alone 3.1, with the stream 2.2, the stream's -0.8
+# 2026-12-14 15:39 +0700, M1 Max, load 5.62 14.22 26.48; TMPDIR=/tmp camera_topic_replay data/two-person-20261204/1796379548829/frames 20 640x480 2
+data/two-person-20261204/1796379548829/frames: 4343 source frames; answer {"fast":true,"fps":2,"fps_now":null,"size":"640x480","stream":"on"}
+  sent 41 frames in 20 s, 2.0 a second after the first 2 s, first after 189 ms, sizes {"640x480"}
+  kB a frame mean 47.3 p50 48.0 p95 51.0
+  age_ms mean 2.7 p50 3.0 p95 3.0
+  CPU, % of one core: the stand-in eyes alone 2.1, with the stream 3.4, the stream's 1.3
