@@ -13,8 +13,9 @@
 #      reads the slide v1's way: open reads muted, the microphones closed, but CLOSED READS OPEN.
 #      So the slide is read every second, and if it reads open before v2's section is written,
 #      the dev way is put back at once (or, on a new build, v2's section written) and it stops.
-#   4. writes v2's privacy section into the pins file, which updates and the reset keep, and
-#      checks the slide reads open with the microphones allowed.
+#   4. writes v2's privacy section into the pins file (on a build that has it already, before step 2
+#      takes the dev way off), which updates and the reset keep, and checks the slide reads open.
+# A lamp it left asleep (the microphones not allowed, the slide open) wakes when the slide is closed and opened.
 # Prints RECORD lines; exit 0 when the lamp is on lampOS's own way, 1 when it stopped (the lamp
 # left on the dev way, or on lampOS's own way, as the last RECORD says).
 set -uo pipefail
@@ -32,13 +33,13 @@ slide() {   # open, closed, or what lamp-controls says instead, from the bus
 }
 mic_permitted() { tail -1 /run/lampos-bus/voice/privacy/latest 2>/dev/null | jq -r .permitted 2>/dev/null; }
 
-write_v2_section() {   # lamp-controls restarted only when the file changed
+write_v2_section() {   # lamp-controls restarted only when the file changed; "quiet": never restarted here
   jq -e --argjson p "$V2_PRIVACY" '.privacy == $p' $PINS >/dev/null 2>&1 && return 0
   cp -p $PINS "$PINS.before-v2-privacy-$(date +%Y%m%d-%H%M%S)" || return 1
   jq --argjson p "$V2_PRIVACY" '.privacy = $p' $PINS > $PINS.new && chmod "$(stat -c %a $PINS)" $PINS.new &&
     mv $PINS.new $PINS || return 1
   jq -e --argjson p "$V2_PRIVACY" '.privacy == $p' $PINS >/dev/null || return 1
-  systemctl restart lamp-controls
+  [ "${1:-}" = quiet ] || systemctl restart lamp-controls
 }
 put_dev_way_back() {
   install -m 644 "$KEEP/zz-hatv2-dev.conf" "$DEV_DROPIN"
@@ -72,6 +73,9 @@ from=$(build)
 
 # 2. the dev way off, the profile on
 [ -n "$(lsusb -d 2886:0019 2>/dev/null)" ] && profile=pro-respeaker-lite || profile=""
+# A build that reads v2's section gets it before the dev way goes: read v1's way even for a few seconds,
+# the open slide looks closed and the lamp goes to sleep until the slide is moved (lamp-5291, 15 Dec).
+if new_enough; then write_v2_section quiet || fail "v2's privacy section could not be written into $PINS: nothing else changed"; fi
 rm -f "$DEV_DROPIN"; systemctl disable -q --now lamp-dev-privacy
 [ -n "$profile" ] && { mkdir -p /etc/autonomous; printf '%s\n' "$profile" > $PROFILE_FILE; }
 systemctl daemon-reload; systemctl restart lamp-controls; sleep 5
