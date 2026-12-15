@@ -294,10 +294,6 @@ async fn walk_try_echo_reaches_tools_only_with_person_words_and_original_authori
         .unwrap()
         .target_digest();
     let face = std::env::temp_dir().join(format!("walk-echo-face-{}", std::process::id()));
-    let known_v2 = face.with_file_name(format!(
-        "walk-echo-face-{}-required-face-v2",
-        std::process::id()
-    ));
     // Exact named tail: yes_echo holds even a named line while a yes waits.
     // Ordinary judge intentionally exempts "Hey Lamp" by name; do not
     // mislabel that existing admission as a Held fixture.
@@ -483,11 +479,7 @@ async fn walk_try_echo_reaches_tools_only_with_person_words_and_original_authori
                 at_us: pai_ipc::monotonic_us(),
             },
         };
-        std::fs::write(
-            &known_v2,
-            serde_json::to_vec(&json!({"required_face_known_v2": known})).unwrap(),
-        )
-        .unwrap();
+        crate::eyes_known::v2(&face, Some(known));
         let (engine, _, _) = scripted(script.clone());
         let mut engine = engine.holding_own_echo(true).with_memory_scope(
             pai_turn_owner::BootId::new([91; 16]).unwrap(),
@@ -536,6 +528,6 @@ async fn walk_try_echo_reaches_tools_only_with_person_words_and_original_authori
         }
         crate::skill_write_yes::clear_for_test();
     }
-    std::fs::remove_file(known_v2).unwrap();
+    crate::eyes_known::v2(&face, None);
     *crate::thread::THREAD.lock().unwrap() = kept_thread;
 }

@@ -1504,7 +1504,7 @@ fn face_switches(settings: &Settings) -> crate::known_faces::FaceSwitches {
         // A new face past setup kept with nothing asked (`PAI_FACE_NO_ASK`,
         // the first builder 18:50): only with names checked.
         face_no_ask: settings.names_checked && crate::known_faces::face_no_ask_on(),
-        // A new face's save past the face question on a known file kept
+        // A new face's save past the face question on a known answer kept
         // only for a face the eyes know (`PAI_FACE_SAVE_KNOWN_ONLY`,
         // #7704): only with names checked.
         face_save_known_only: settings.names_checked
@@ -3097,7 +3097,7 @@ fn run_call_routed(
             };
             // A face saved by this tool: the face cache goes cold at once
             // (#2807, `FaceCache::face_remembered`), without waiting for the
-            // refresh to see the eyes' known file change.
+            // refresh to see the eyes' known answer change.
             if call.name == crate::known_faces::REMEMBER
                 && told.0["ok"] == true
                 && let Some(lease) = lease
@@ -3827,9 +3827,9 @@ mod tests {
         let (_, (told, answered)) = run_call(&route, &call, 2, true);
         assert_eq!(told["error"], crate::known_faces::NOT_THEIRS);
         assert!(answered);
-        let known = crate::known_faces::known_file_of(&socket);
-        std::fs::write(&known, "Sam\n").unwrap();
-        std::fs::write(crate::speaking_faces::known_face_of(&known), "f1\n").unwrap();
+        let known = crate::known_faces::known_of(&socket);
+        crate::eyes_known::name(&known, "Sam", None);
+        crate::eyes_known::face(&known, Some("f1"));
         let (_, (told, _)) = run_call(&route, &call, 2, true);
         assert_eq!(told["error"], crate::known_faces::NOT_THEIRS);
         // Request numbers of this test's own: the lines seen are the
@@ -5950,14 +5950,14 @@ mod tests {
             let dir = schedule_directory("memory-audio-scope");
             let file = dir.join("face");
             let cache = crate::memory_scope::FaceCache::default();
-            std::fs::write(&file, "speaker-first").unwrap();
+            crate::eyes_known::text(&file, "speaker-first");
             let token = cache.begin_refresh();
             assert!(cache.replace(token, crate::known_faces::FaceObservation::read(&file)));
             let (owner, context) = audio_scope(cache.snapshot(Instant::now()));
             let lease = owner.lease();
             let admitted = crate::remember::person_id("speaker-first");
             assert_eq!(lease.scope().unwrap().person(), Some(admitted.as_str()));
-            std::fs::write(&file, "speaker-next").unwrap();
+            crate::eyes_known::text(&file, "speaker-next");
             let token = cache.begin_refresh();
             assert!(cache.replace(token, crate::known_faces::FaceObservation::read(&file)));
             assert_eq!(
@@ -8191,9 +8191,9 @@ mod tests {
         let face = |name: &str| {
             let path =
                 std::env::temp_dir().join(format!("keep-late-face-{name}-{}", std::process::id()));
-            std::fs::write(&path, "Ann").unwrap();
+            crate::eyes_known::text(&path, "Ann");
             let seen = crate::known_faces::FaceObservation::read(&path);
-            std::fs::remove_file(path).unwrap();
+            crate::eyes_known::nobody(&path);
             seen
         };
         // Named between the line's start and its end.
@@ -9181,9 +9181,9 @@ mod tests {
         let cache = std::sync::Arc::new(crate::memory_scope::FaceCache::default());
         let filled = cache.clone();
         let face = std::env::temp_dir().join(format!("forget-late-face-{}", std::process::id()));
-        std::fs::write(&face, "Ann").unwrap();
+        crate::eyes_known::text(&face, "Ann");
         let seen = crate::known_faces::FaceObservation::read(&face);
-        std::fs::remove_file(face).unwrap();
+        crate::eyes_known::nobody(&face);
         let asked = forget(
             "known",
             cache,
