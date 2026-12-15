@@ -567,4 +567,98 @@ mod tests {
             .collect();
         assert!(fade_for([0.0; 5], [0.0; 5], &play(quick, 30), &frame(BASE, REACH)).is_ok());
     }
+
+    fn looked(base: [u16; 5], high: [f32; 5], mapped: bool, ms: u64) -> Looked {
+        Looked {
+            base,
+            low: high,
+            high,
+            mapped,
+            at: Duration::from_millis(ms),
+        }
+    }
+
+    /// The look-ahead is made again when the pose without the gesture moves
+    /// more than a little, when the reach or the map's standing changes, and
+    /// at least every half second; not for a few counts.
+    #[test]
+    fn a_blend_is_looked_at_again_when_what_it_was_looked_at_against_changes() {
+        let was = looked(BASE, REACH, true, 1_000);
+        let near = [BASE[0] + 10, BASE[1], BASE[2], BASE[3], BASE[4]];
+        assert!(!was.stale(&looked(near, REACH, true, 1_200)));
+        let far = [BASE[0] + 60, BASE[1], BASE[2], BASE[3], BASE[4]];
+        assert!(was.stale(&looked(far, REACH, true, 1_200)));
+        let mut narrower = REACH;
+        narrower[3] = 200.0;
+        assert!(was.stale(&looked(BASE, narrower, true, 1_200)), "reach");
+        assert!(was.stale(&looked(BASE, REACH, false, 1_200)), "the stand");
+        assert!(
+            was.stale(&looked(BASE, REACH, true, 1_500)),
+            "half a second"
+        );
+    }
+
+    /// The pose the blend takes as held is the one without the gesture and
+    /// without the arm's lead, so a lead growing to 40 counts never reads as
+    /// the held pose having moved.
+    #[test]
+    fn the_held_pose_is_taken_without_the_gesture_and_without_the_arm_lead() {
+        let written = [1772u16, 2043, 2015];
+        let gesture = [30.0, 0.0, -10.0, 50.0, 20.0];
+        let arm_written = [2657u16 + 50 + 40, 2602 + 20 + 25];
+        let base = base_pose(written, arm_written, gesture, [40.0, 25.0]);
+        assert_eq!(base, [1742, 2043, 2025, 2657, 2602]);
+        let first = looked(base, REACH, true, 0);
+        // The lead growing by 15 counts changes what is written, not the base.
+        let later = base_pose(
+            written,
+            [arm_written[0] + 15, arm_written[1] + 15],
+            gesture,
+            [55.0, 40.0],
+        );
+        assert!(!first.stale(&looked(later, REACH, true, 100)));
+    }
+
+    /// The arm's lead is allowed for in the look-ahead: an arm swing that
+    /// sits at the tip share without it is not blended with it.
+    #[test]
+    fn the_look_ahead_allows_for_the_arms_lead() {
+        let arm_up: Vec<[i16; 5]> = (0..=40)
+            .map(|k| {
+                let x = (k as f32 / 40.0 * std::f32::consts::PI).sin();
+                [0, 0, 0, (230.0 * x) as i16, (200.0 * x) as i16]
+            })
+            .collect();
+        let (mut with, mut without) = (None, None);
+        for lead in [0u16, 40] {
+            let base = [
+                BASE[0],
+                BASE[1],
+                BASE[2],
+                BASE[3] - 120 + lead,
+                BASE[4] - 100 + lead,
+            ];
+            let over = [BASE[0], BASE[1], BASE[2], base[3] + 40, base[4] + 40];
+            let worst_plain = cog::worst_frame(base, &arm_up).1;
+            let worst_led = cog::worst_frame(over, &arm_up).1;
+            if lead == 0 {
+                without = Some((worst_plain, worst_led));
+            } else {
+                with = Some((worst_plain, worst_led));
+            }
+        }
+        // Whatever the geometry, the look-ahead takes the worse of the two.
+        let (a, b) = without.unwrap();
+        let framed = frame(
+            [BASE[0], BASE[1], BASE[2], BASE[3] - 120, BASE[4] - 100],
+            REACH,
+        );
+        let verdict = fade_for([0.0; 5], [0.0; 5], &play(arm_up, 50), &framed);
+        let worst = a.max(b);
+        assert_eq!(
+            verdict.is_ok(),
+            worst <= cog::CLIP_MM * TIP_SHARE,
+            "{a:.1} {b:.1} {verdict:?} {with:?}"
+        );
+    }
 }
