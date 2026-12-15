@@ -1,21 +1,24 @@
 //! Gestures (the vision goal "95% of waves and gestures seen"): a raised
-//! hand, judged from the hands each look finds ([`crate::hands`], on the
-//! NPU), and said once on `humans/gestures` (`pai_msgs::HumanGesture`).
-//! This module is the judging alone, numbers in and gestures out; the
-//! eyes' look feeds it ([`crate::hands_look`]). The thumbs-up and the point
-//! (their rules said 1.1 and 6.8 an hour on the desk's nobody-gesturing
-//! video, over the 1 an hour bar) and the wave (from the body's points)
-//! come later.
+//! hand, a thumbs-up and an index finger held up, judged from the hands
+//! each look finds ([`crate::hands`], on the NPU; the thumbs-up and the
+//! index up by [`crate::hands::pose_net`] on the CPU), and said once on
+//! `humans/gestures` (`pai_msgs::HumanGesture`). This module is the
+//! judging alone, numbers in and gestures out; the eyes' look feeds it
+//! ([`crate::hands_look`]). The wave (from the body's points) comes later.
 //!
-//! - **Held, and still.** A raised hand is said when the same hand holds it
-//!   [`HOLD_LOOKS`] looks in a row, moving no more than [`STILL_PALMS`] of
-//!   its palm from look to look: about 1 s at four looks a second. Once,
-//!   and again only after the hand is seen without it [`RE_ARM_LOOKS`]
-//!   looks in a row or is gone: a finger misread for a look while the hand
-//!   stays up says nothing twice.
-//! - **Where a person shows it.** An open, upright palm above the neck and
-//!   beside the head ([`RAISED_BESIDE`] face widths or more from the face's
-//!   middle): not a hand over the face, at the mouth or in the hair.
+//! - **Held, and still.** A gesture is said when the same hand holds it
+//!   [`Kind::hold_looks`] looks in a row (a raised hand [`HOLD_LOOKS`], a
+//!   thumbs-up or an index up [`HAND_SIGN_HOLD_LOOKS`]), moving no more than
+//!   [`STILL_PALMS`] of its palm from look to look: about 1 s at four looks
+//!   a second. Once, and again only after the hand is seen without it
+//!   [`RE_ARM_LOOKS`] looks in a row or is gone: a finger misread for a look
+//!   while the hand stays up says nothing twice.
+//! - **Where a person shows it.** A raised hand is an open, upright palm
+//!   above the neck and beside the head ([`RAISED_BESIDE`] face widths or
+//!   more from the face's middle): not a hand over the face, at the mouth
+//!   or in the hair. A thumbs-up or an index up is anywhere in reach but at
+//!   the chin ([`CHIN_ACROSS`], [`CHIN_DOWN`]): a hand at the mouth or the
+//!   chin, thinking, is not one.
 //! - **Only a near person's.** Hands are judged only in a look that found
 //!   a near face, and only inside the square they were looked for in around
 //!   it ([`Face::reaches`], `hands::Square::around_face`).
@@ -27,6 +30,15 @@ use crate::hands::Pose;
 
 /// A raised hand is said after this many looks of it in a row.
 pub const HOLD_LOOKS: u32 = 5;
+/// A thumbs-up or an index up is said after this many looks of it in a
+/// row.
+pub const HAND_SIGN_HOLD_LOOKS: u32 = 4;
+/// A thumbs-up or an index up whose hand is less than this many face
+/// widths across from the face's middle and less than [`CHIN_DOWN`] below
+/// it is a hand at the chin or the mouth, not one.
+pub const CHIN_ACROSS: f32 = 0.5;
+/// See [`CHIN_ACROSS`].
+pub const CHIN_DOWN: f32 = 1.3;
 /// A hold starts again when the hand moved more than this share of its
 /// palm since the look before: a gesture shown is held still.
 pub const STILL_PALMS: f32 = 0.5;
@@ -44,6 +56,10 @@ pub const SAME_HAND_PALMS: f32 = 2.5;
 /// A gesture.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Kind {
+    ThumbsUp,
+    /// The index finger held up (a finger raised, not a point at
+    /// something).
+    IndexUp,
     RaisedHand,
 }
 
@@ -51,7 +67,17 @@ impl Kind {
     /// Its word on `humans/gestures`.
     pub fn word(self) -> &'static str {
         match self {
+            Self::ThumbsUp => "thumbs_up",
+            Self::IndexUp => "index_up",
             Self::RaisedHand => "raised_hand",
+        }
+    }
+
+    /// The looks in a row it is held before it is said.
+    pub fn hold_looks(self) -> u32 {
+        match self {
+            Self::ThumbsUp | Self::IndexUp => HAND_SIGN_HOLD_LOOKS,
+            Self::RaisedHand => HOLD_LOOKS,
         }
     }
 }
@@ -122,7 +148,7 @@ pub struct Said {
     pub at_us: u64,
 }
 
-const STILL: [Kind; 1] = [Kind::RaisedHand];
+const STILL: [Kind; 3] = [Kind::ThumbsUp, Kind::IndexUp, Kind::RaisedHand];
 
 /// One hand followed from look to look.
 #[derive(Clone, Debug)]
@@ -133,9 +159,9 @@ struct Track {
     at_us: u64,
     /// Each gesture's looks in a row, whether it was said, and the looks
     /// in a row the hand was seen without it since.
-    runs: [u32; 1],
-    said: [bool; 1],
-    without: [u32; 1],
+    runs: [u32; 3],
+    said: [bool; 3],
+    without: [u32; 3],
 }
 
 /// The judging's state: the hands followed.
@@ -193,9 +219,9 @@ impl Gestures {
                         y: hand.y,
                         palm: hand.palm,
                         at_us: now_us,
-                        runs: [0; 1],
-                        said: [false; 1],
-                        without: [0; 1],
+                        runs: [0; 3],
+                        said: [false; 3],
+                        without: [0; 3],
                     });
                     taken.push(false);
                     self.tracks.len() - 1
@@ -207,7 +233,7 @@ impl Gestures {
             let moved =
                 (hand.x - track.x).hypot((hand.y - track.y) / aspect) / track.palm.max(hand.palm);
             if moved > STILL_PALMS {
-                track.runs = [0; 1];
+                track.runs = [0; 3];
             }
             track.x = hand.x;
             track.y = hand.y;
@@ -218,7 +244,15 @@ impl Gestures {
                     hand.y < face.neck()
                         && face.from_middle(hand.x, hand.y, aspect).0.abs() >= RAISED_BESIDE
                 });
-            let now = [raised];
+            let at_chin = face.is_some_and(|face| {
+                let (across, down) = face.from_middle(hand.x, hand.y, aspect);
+                across.abs() < CHIN_ACROSS && down < CHIN_DOWN
+            });
+            let now = [
+                hand.pose == Some(Pose::ThumbsUp) && !at_chin,
+                hand.pose == Some(Pose::IndexUp) && !at_chin,
+                raised,
+            ];
             for (k, &holds) in now.iter().enumerate() {
                 if !holds {
                     track.runs[k] = 0;
@@ -230,7 +264,7 @@ impl Gestures {
                 }
                 track.without[k] = 0;
                 track.runs[k] += 1;
-                if track.runs[k] >= HOLD_LOOKS && !track.said[k] {
+                if track.runs[k] >= STILL[k].hold_looks() && !track.said[k] {
                     track.said[k] = true;
                     said.push(Said {
                         kind: STILL[k],
@@ -252,8 +286,8 @@ impl Gestures {
         // twice.
         for (index, track) in self.tracks.iter_mut().enumerate() {
             if !taken.get(index).copied().unwrap_or(false) {
-                track.runs = [0; 1];
-                track.without = [0; 1];
+                track.runs = [0; 3];
+                track.without = [0; 3];
             }
         }
         said

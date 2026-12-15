@@ -3217,24 +3217,26 @@ off nothing is declared, written or said. Code:
 
 ### Gestures: `humans/gestures` and `humans/hands/tracked` (the hands on the NPU)
 
-A person near the lamp who raises a hand to it is said on `humans/gestures`
-(`pai_msgs::HumanGesture`: the kind, where the hand is and how large, how
-sure, never the picture or who), for the parts that answer it (the body,
-skills, attention). The eyes only say what they saw. Code:
-`crates/eyes/src/hands.rs` (the models' inputs and outputs, the fingers'
-rules), `gestures.rs` (the judging) and `hands_look.rs` (when, the asks, the
-bus). No switch: it runs wherever the NPU runs the faces (`PAI_EYES_NPU`, on
-in the product). The thumbs-up, the point and the wave come later: on the
-desk video below, the thumbs-up's rules said 1.1 an hour and the point's 6.8
-(the bar is 1), and the wave needs the body's points
-(`humans/bodies/tracked`) faster than the looks.
+A person near the lamp who raises a hand to it, shows it a thumbs-up or
+holds an index finger up is said on `humans/gestures`
+(`pai_msgs::HumanGesture`: the kind, `raised_hand`, `thumbs_up` or
+`index_up`, where the hand is and how large, how sure, never the picture or
+who), for the parts that answer it (the body, skills, attention). The eyes
+only say what they saw. Code: `crates/eyes/src/hands.rs` (the models'
+inputs and outputs, the fingers' rules), `hands/pose_net.rs` (the
+thumbs-up and the index up), `gestures.rs` (the judging) and
+`hands_look.rs` (when, the asks, the bus). No switch: it runs wherever the
+NPU runs the faces (`PAI_EYES_NPU`, on in the product). The index up is a
+finger raised (HaGRID's `one`), not a point at something: a point at the
+lamp, the finger toward the camera, comes later, as does the wave, which
+needs the body's points (`humans/bodies/tracked`) faster than the looks.
 
 - **Only while someone is near.** A look searches for hands only when it
   found a near face (`who::NEAR_ENOUGH`, a face a tenth of the picture tall
   or more), or while a computer wants a hand followed
   (`humans/hands/wanted`). With nobody near, a look does nothing of this:
   no input cut, no ask.
-- **On the NPU, never the CPU.** pai-npu's `palm` (MediaPipe's palm
+- **The models on the NPU, never the CPU.** pai-npu's `palm` (MediaPipe's palm
   detector, 192 square) and `hand` (its 21 hand landmarks, 224 square) on
   the faces socket (npu.md, "`palm` and `hand`"). The palm detector looks at
   a square 5.5 face widths across around the near face (from above the head
@@ -3244,10 +3246,24 @@ desk video below, the thumbs-up's rules said 1.1 an hour and the point's 6.8
   asked for the two surest palms at most. A failed or refused ask leaves the
   look without hands, each op behind its own breaker (three failures in a
   row, then one ask each 30 s); there is no CPU path.
-- **The fingers' rules** (`hands::pose`): an open palm is the four fingers
-  out (each bent under 40 degrees, its tip past 1.15 times its middle
-  joint's reach from the wrist) with the hand within 45 degrees of upright.
-  `hands::pose` also knows a thumbs-up and a point, which are not said yet.
+- **The pose net** (`hands::pose_net`): a thumbs-up or an index up when a
+  small net on the hand's 21 landmarks gives it a chance of 0.95 or more
+  (`LEAST_SURE`). Its 63 inputs are the points from the wrist in palm
+  lengths, the picture's up kept; two hidden layers of 64 and 32 (ReLU),
+  four chances out (other, thumbs-up, index up, open palm): 6,208
+  multiply-adds on the CPU, on landmarks the NPU already made (cost below).
+  It was trained by `lamp-vision-evals/tools/gestures/classifier.py` on
+  4,805 HaGRID hands (none of a person in HaGRID's dev or test stills below)
+  and 13,967 hands of half the desk video below (nobody gesturing), all
+  through the lamp's palm and landmark path; `export_rust.py` wrote its
+  weights into `hands/pose_net/weights.rs`. The fingers' rules for these
+  two said 1.75 and 10.5 an hour on the desk video's other half, over the
+  bar.
+- **The fingers' rules** (`hands::pose`, for the raised hand): an open palm
+  is the four fingers out (each bent under 40 degrees, its tip past 1.15
+  times its middle joint's reach from the wrist) with the hand within 45
+  degrees of upright. The net's open palm is not used: a raised hand stays
+  the rules'.
 - **The judging** (`gestures::Gestures`): the same hand is followed from
   look to look (within 2.5 palms). A raised hand is an open palm above the
   neck (the face's bottom plus a quarter of its height) and beside the head,
@@ -3255,12 +3271,18 @@ desk video below, the thumbs-up's rules said 1.1 an hour and the point's 6.8
   (`RAISED_BESIDE`): a hand over the face, at the mouth or in the hair is
   not one. It is said when held five looks in a row (`HOLD_LOOKS`), the hand
   moving no more than half its palm from look to look (`STILL_PALMS`): a
-  raised hand is held still, one passing on its way, or waving, is not.
-  Once, again only after the hand is seen without it three looks in a row
+  raised hand is held still, one passing on its way, or waving, is not. A
+  thumbs-up or an index up is said when held four looks in a row
+  (`HAND_SIGN_HOLD_LOOKS`), still the same way, anywhere in the square but
+  at the chin: less than half a face width across from the face's middle
+  and less than 1.3 face widths below it (`CHIN_ACROSS`, `CHIN_DOWN`), a
+  hand at the mouth or the chin, thinking, is not one. Each gesture is said
+  once, again only after the hand is seen without it three looks in a row
   (`RE_ARM_LOOKS`: a finger misread for a look says nothing twice) or is
   gone for 0.7 s; a hand missed for a look keeps what it said. A hand outside the square
-  around the near face is not theirs. At four looks a second it is said 1 to
-  1.25 s after the hand is first seen raised.
+  around the near face is not theirs. At four looks a second a raised hand
+  is said 1 to 1.25 s after the hand is first seen raised, a thumbs-up or an
+  index up 0.75 to 1 s after it is first seen.
 - **`humans/hands/tracked`** (`pai_msgs::HandTrack`, the hand a computer's
   `look` at `hand` follows, control.md): one a look while a hand is wanted
   and one is seen, the hand with the widest palm: its palm's centre (the
@@ -3296,11 +3318,23 @@ desk video below, the thumbs-up's rules said 1.1 an hour and the point's 6.8
   133 minutes of AMI's close-ups (ES2004a, IS1009a), 56 of HMDB51's talk,
   eat, drink, chew, smile, laugh and smoke, and 130 of this lamp's own
   recordings of people at its desk (seated, working, head down, in dim
-  light, covering their face, arriving, an empty seat). The CPU around the
-  asks (`examples/hands_cost.rs`: the inputs cut, the outputs decoded, the
-  rules) took 1.0 ms a searching look at the median (1.4 ms at p99) on the
-  office Mac, about 0.4% of a core at four looks a second; nothing with
-  nobody near. While the hands are on,
+  light, covering their face, arriving, an empty seat). The thumbs-up and
+  the index up (the pose net, with `classifier.py score --lamp`, which
+  judges as this section says): said on 146 of 167 thumbs-ups (87.4%) and
+  142 of 157 index fingers up (90.4%) of HaGRID's test stills with a near
+  face, the raised hand unchanged (306 of 330). On the half of the desk
+  video the net never learnt from (2.3 hours: AMI's IS1009a 55 minutes,
+  half of HMDB's clips 29, half of the lamp's recordings 53), one thumbs-up
+  (0.44 an hour), no index up, no raised hand. The 0.95 was chosen on that
+  same half, and so few hours bound little: with none seen, the true rate is
+  under 1.3 an hour (95%), with one under 2.1; the lamp's own runs and longer
+  desk recordings are the real check. The CPU around the asks
+  (`examples/hands_cost.rs`: the inputs cut, the outputs decoded, the rules
+  and the net) took 1.4 to 1.6 ms a searching look on the office Mac, about
+  0.6% of a core at four looks a second; nothing with nobody near. The net
+  alone (`examples/pose_net_cost.rs`) takes 0.41 µs a hand on the Mac;
+  6,208 multiply-adds would take a few µs on one of the A733's little cores,
+  under 0.01% of a core at two hands a look and four looks a second. While the hands are on,
   each look decodes its frame at its full size (`Picture::from_jpeg_full`),
   as the gaze already does: the product's eyes have the gaze on
   (`PAI_EYES_NPU=on,mesh,print,asd,gaze`), so the hands add nothing there,

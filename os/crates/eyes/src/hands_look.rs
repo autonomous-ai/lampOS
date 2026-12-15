@@ -203,6 +203,8 @@ pub fn message(said: &Said) -> HumanGesture {
     };
     HumanGesture {
         kind: match said.kind {
+            Kind::ThumbsUp => HumanGestureKind::ThumbsUp,
+            Kind::IndexUp => HumanGestureKind::IndexUp,
             Kind::RaisedHand => HumanGestureKind::RaisedHand,
         },
         x: share(said.x),

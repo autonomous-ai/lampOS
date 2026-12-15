@@ -369,7 +369,7 @@ pub const USES: [Use; 25] = [
     // never the lamp's own state.
     use_of(
         "hands",
-        "sees your hands and the gestures you make, such as a raised hand, with the camera",
+        "sees your hands and the gestures you make, such as a raised hand or a thumbs-up, with the camera",
         true,
     ),
     // What the person at the desk was seen doing and how they sat, from
