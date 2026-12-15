@@ -10228,6 +10228,21 @@ impl Heeding {
         self.heed_signs(request, said, heard, signs)
     }
 
+    #[cfg(test)]
+    pub(super) fn heed_with_detection(
+        &mut self,
+        request: u64,
+        window: (u64, u64),
+        heard: &str,
+        detection: Option<u64>,
+    ) -> Option<&'static str> {
+        let mut signs = self.signs(request, window);
+        if let Some(at) = detection {
+            signs.names.push((at, 1.0));
+        }
+        self.heed_signs(request, window, heard, signs)
+    }
+
     /// [`Self::heed`] once the signs are read: the line judged, then its
     /// name note, which a name dropped in the judging does not earn
     /// (`LAMP_NAME_SECOND_SIGN=on`, the reviewer's P3 on #2313).

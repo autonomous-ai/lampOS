@@ -75,11 +75,15 @@ use net::ToolCall;
 use serde_json::json;
 use std::sync::atomic::AtomicUsize;
 
+type ListenTrace = Arc<Mutex<Vec<(usize, Vec<i16>)>>>;
+
 /// Scripted services. Speech of a sentence is one 1,500-sample packet
 /// whose every sample is the sentence's length, so order can be read
 /// back; a sentence containing "FAIL" cannot be spoken.
 #[derive(Default)]
 struct Script {
+    listen_trace: Option<ListenTrace>,
+    reply_for: Option<fn(&str) -> &'static str>,
     agent_route: bool,
     listen_error: Option<net::Error>,
     /// How long each stream takes to open, in the order they are asked for.
@@ -183,6 +187,7 @@ struct FinishGate {
 }
 
 struct ScriptListener {
+    trace: Option<(usize, ListenTrace)>,
     heard: net::Result<String>,
     samples: Arc<AtomicUsize>,
     early: Vec<net::Early>,
@@ -230,6 +235,9 @@ impl Listener for ScriptListener {
             .is_some_and(|full| full.load(Ordering::SeqCst))
         {
             return Err(net::Error::Protocol("the stream's queue is full"));
+        }
+        if let Some((stream, trace)) = &self.trace {
+            trace.lock().unwrap().push((*stream, samples.to_vec()));
         }
         self.own.fetch_add(samples.len(), Ordering::SeqCst);
         let sent = self.sent.fetch_add(samples.len(), Ordering::Relaxed) + samples.len();
@@ -286,6 +294,7 @@ impl Services for Script {
             Some(error) => Err(error.clone()),
             // A listener kept for a line the script never plays hears none.
             None => Ok(Box::new(ScriptListener {
+                trace: self.listen_trace.clone().map(|log| (earlier, log)),
                 heard: self
                     .heard
                     .lock()
@@ -334,11 +343,15 @@ impl Services for Script {
 
     fn chat(&self, messages: Vec<Message>) -> BoxStream<'static, net::Result<ChatEvent>> {
         self.withheld.lock().unwrap().push(&[]);
+        let reply = self.reply_for.map(|respond| {
+            let line = messages.iter().rev().find(|m| m.role == "user").unwrap();
+            vec![text(respond(line.words().unwrap())), Ok(ChatEvent::Done)]
+        });
         self.asked.lock().unwrap().push(messages);
         if let Some(began) = &self.chat_began {
             began.notify_one();
         }
-        let events = self.chats.lock().unwrap().pop_front().unwrap();
+        let events = reply.unwrap_or_else(|| self.chats.lock().unwrap().pop_front().unwrap());
         let token = self.token.clone();
         let delay = self
             .round_after
