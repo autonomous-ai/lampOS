@@ -11606,6 +11606,25 @@ pub(crate) mod tests {
     #[tokio::test]
     async fn a_call_to_remember_is_asked_of_the_memory_and_what_it_established_goes_back() {
         use std::io::{BufRead, Write};
+        // LiveRig starts at request 1. Earlier rigs can own its transcript,
+        // and app_tools tests keep that ID out of the journal independently
+        // of the transcript lock. Start with both registries fresh.
+        const CHILD: &str = "TEST_LIVE_SAVE_CHILD";
+        if std::env::var_os(CHILD).is_none() {
+            let name = std::thread::current().name().unwrap().to_owned();
+            let output = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", &name, "--nocapture"])
+                .env(CHILD, "1")
+                .output()
+                .unwrap();
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            assert!(
+                output.status.success() && stdout.contains("1 passed"),
+                "{stdout}\n{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            return;
+        }
         let home = crate::process::SessionDirectory::create().unwrap();
         let socket = home.path.join("memory.sock");
         let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();

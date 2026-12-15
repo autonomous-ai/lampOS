@@ -5,15 +5,14 @@ no unit starts it, and no existing component reads it yet.
 
 ## What exists and what we take
 
-[ROS 2 parameters](https://docs.ros.org/en/rolling/Concepts/Basic/About-Parameters.html)
-provide declared names, types, descriptions and ranges, owned by a node.
+Each component owns its settings and declares their names, types,
+descriptions and ranges.
 Keep those contracts and an atomic batch operation. Reject duplicate names
 instead of silently choosing the last value. Validation must have no side
-effects. ROS runtime updates and saving a parameter file are separate;
-Settings instead acknowledges a mutation only after durable persistence.
-ROS parameter events are currently reliable, keep-last 1000 and volatile,
-as the [rmw defaults](https://github.com/ros2/rmw/blob/rolling/rmw/include/rmw/qos_profiles.h)
-show. A new reader needs the authoritative snapshot, not just events.
+effects. Settings acknowledges a mutation only after saving it durably.
+A reliable, volatile event stream with a history of 1,000 changes still
+cannot tell a new reader the full current state. Start with the authoritative
+snapshot before following changes.
 
 V1's `system/server/config/config.go` serializes mutations and notifies
 readers after writing, but mutates memory before a direct `WriteFile`.

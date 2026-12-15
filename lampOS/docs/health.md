@@ -7,9 +7,9 @@ person with one command.
 
 ## What it is for
 
-ROS gives every robot a `/diagnostics` stream, to which each part reports
-on itself, and one aggregated view of all of them. The owner asked for the
-same defaults. Here that is three things:
+Each part reports its own state on the `diagnostics` stream. The lamp
+combines those reports into one view of the whole system. By default
+the health service provides three things:
 
 1. Every part's newest report, put together into `lamp/health`
    (`lamp_msgs/Health`): the worst level, one sentence, every part with its

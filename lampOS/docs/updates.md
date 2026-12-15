@@ -2868,8 +2868,10 @@ With `LAMP_UPDATE_APPLY=on` in `lamp-update.service`'s environment:
   for the two tap switches), and that always wins; not set there at all, this file, by the models switch
   file's rule (`LAMP_SKILL_DEFAULT_AGENT` from the
   file only on a product lamp); a
-  missing or garbled file is off. `LAMP_OPENCLAW_GATEWAY_BY_DEFAULT` (#8105) is
-  read the same way, but this file doesn't set it, so it is off unless set. A round places it as it does
+  missing or garbled file is off. The product file sets
+  `LAMP_HERMES_GATEWAY=on`. This controls both Hermes and OpenClaw
+  gateway selection according to the current default agent. A round
+  places the file as it does
   `models.env`. After each `serve` round lamp-update reads them again, and
   when they differ from its start's (the round wrote or changed the file,
   as the promote round that first carries it does) it starts itself again

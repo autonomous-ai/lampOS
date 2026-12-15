@@ -17,6 +17,12 @@ Code runs get the same text in their fresh configuration directories, in
 pair of files under `/etc/lampOS`, both read-only. On a lamp with neither
 file, the existing instructions stay unchanged.
 
+For local work, lamp-tasks reads the optional `[agent].default` preference
+from the installed profile at startup. Among eligible engines it tries
+the app choice, then the robot preference, then the build order, then
+the first remaining engine. The preference installs no software. Reachy
+Mini requests Codex. Lamp leaves the preference unset.
+
 ## Task calls on the bus
 
 The existing sockets keep serving their callers. A bus client uses private
@@ -848,7 +854,7 @@ inspection evidence, not a playback grant.
 | `get_progress` | `id` | With `serve --progress` only: the agent's progress line as last read, and what was read with it (["Progress on the bus"](#progress-on-the-bus-serve---progress-732)) |
 | `tasks_now` | none | With `serve --progress` only: every task being worked on or lately settled, newest first, with its last step in the agent's words marked untrusted, in under 2 KiB (["Tasks now"](#tasks-now-4342-serve---progress)) |
 | `prepare` | `guard`, `text`, `target` alias; optional `no_news` boolean | Immutable proposal; no CLI call; `no_news:true` leaves unsolicited task-news speech to the caller |
-| `session` | `look` (the voice's id for it), `target` alias, `session` (the person's words), optional `join` | Trusted, with `serve --reply-named` only (else `reply_named_off`, #6274): a look at a named session, to open it (`join`) or to say how it is. Answers at once, `done:false`, while the look runs on its own lane; asked again with the same `look`, `done:true` with `found` (`near` when found only by a name said nearly right) or `code`. Never types or routes; with `join` it may reopen a closed session named as it is (`LAMP_TASKS_RESUME_CLOSED`), never one found near. The voice asks only for the lamp's owner, heard |
+| `session` | `look` (the voice's id for it), `target` alias, `session` (the person's words), optional `join` | Trusted, with `serve --reply-named` only (else `reply_named_off`, #6274): a look at a named session, to open it (`join`) or to say how it is. Answers at once, `done:false`, while the look runs on its own lane; asked again with the same `look`, `done:true` with `found` (`near` when found only by a name said nearly right) or `code`. Never types or routes; with `join` the production Harness adapter tries to reopen an exactly named closed session, never one found near. The voice asks only for the lamp's owner, heard |
 | `forget_sessions` | none | Trusted (#6274): the index of the sessions the lamp started (`sessions-started.json`) removed, for the owner's "forget everything"; answers `forgotten` |
 | `remote_default` | `computer` alias, `agent` (an engine's name) | Trusted (#8697): the person's default agent on a paired computer kept in `remote-default.json`, apart from the lamp's own default engine; `computer_unknown`, `agent_not_there`; answers `remote_default` |
 | `remote_default_clear` | none | Trusted (#8697): back to the lamp's own agent, the file removed; answers `remote_default: null` |
@@ -1926,9 +1932,9 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
       targets written before go: none can be reached signed out. Not
       installed here, a target written so before is removed; any other
       file is left as it is. The engine is the first in `lamp_order` (the
-      lamp's engines, the app's choice first, else Hermes
-      first (#6498), OpenClaw left out while the Harness here is too old
-      for it) that is installed here; neither engine is named anywhere else.
+      lamp's eligible engines in the order described above under
+      [Instructions for an installed robot](#instructions-for-an-installed-robot-10751))
+      that is installed here.
       One journal line a change.
     - **No machines look and no `--machine`.** A target naming this
       computer's id is started with no `machines --json` preflight, and every call for its
@@ -2194,8 +2200,8 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     name no computer has still reaches the code. An `engine` the model sends
     anyway is never read. One agent per lamp (the owner's
     design, 25 Nov: Hermes and OpenClaw have the same role and replace each
-    other); the lamp's default is the person's choice in the app, Hermes
-    when none is chosen. The rules (`START` in `agent_tasks.rs`), the same
+    other). The lamp uses the first eligible engine in app, robot and
+    build preference order. The rules (`START` in `agent_tasks.rs`), the same
     both ways ("OpenClaw" named on a Hermes lamp, "Hermes" named on an
     OpenClaw lamp):
     1. **None named, or the default named:** prepared on the lamp with no
@@ -2706,13 +2712,12 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     has not reported at all (no look back yet, or Harness's CLI not
     answering; Kai, 13 Dec: every `harness` call `executable_changed`).
     The default comes first, then every other in Harness's order
-    (`lamp_order`): the owner's choice in the app when it is among them,
-    else the build's (`lamp_engines`' first), else the first of them.
+    (`lamp_order`). Among eligible engines, the app choice takes precedence,
+    followed by the robot preference, the build order and the first remaining engine.
     The default is the same before any look (`lamp_default`, #7019): after
     a start, while the first look is not back (about 30 s) or when it times
-    out, work naming no engine runs on it (Hermes first, by the build's
-    order), never on the `lamp` target's engine left in the targets file;
-    that engine is used only while the lamp has no engine of its own, or
+    out, work naming no engine runs on that default. The `lamp` target's
+    saved engine is used only while the lamp has no engine of its own, or
     while the owner's choice in the app is an
     engine outside the lamp's order, such as a third engine Harness
     reports on the lamp: that can't be checked before a look, so the
@@ -2730,8 +2735,8 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     always runs on the lamp's default, whatever engine is named, installed
     or not, blank or unknown; a name is never refused (`engine_not_here` is
     no longer returned) and never moves the lamp's work to another engine,
-    to Harness or to a computer. The default is the person's choice in the
-    app, Hermes when none is chosen. Another target runs on its own agent, as
+    to Harness or to a computer. The default follows the app, robot and
+    build preferences above. Another target runs on its own agent, as
     before, unless the `prepare` names an agent that computer is known to have
     now (`Engine::computer_agents`: installed in its engines look, not
     offline or known signed out; rule 2a, 25 Nov), which then runs there; the
@@ -3893,7 +3898,7 @@ for each run, and is answered once the run ends
     `/etc/lampOS/update.env`). One way to run a skill for every agent in the lamp's Harness:
     no per-agent code and no engine name in the run path. lamp-tasks reads
     the lamp's default engine at each run (`runtime::lamp_default`, the
-    app's choice first; before Harness has said, the build's order, #7019)
+    app choice first, then the robot preference and build order, #7019)
     and makes one check for whichever it is
     (`skill_task::default_agent_takes_runs`):
     - an agent in its maker's cloud (`EngineKind::cloud`, Devin Cloud) never
@@ -4857,7 +4862,7 @@ Tests: `a_run_step_tries_its_script_and_a_task_each_of_its_scripts`,
 `a_try_is_given_every_grant_its_draft_declares`,
 `a_try_granted_net_camera_and_microphone_gets_each_with_no_yes`,
 `a_tried_runs_fence_is_a_run_steps_with_no_admin_socket_and_its_caps`;
-lamp-tasks' run step's `a_net_run_step_gets_its_egress_socket_with_no_yes`,
+lamp-tasks' run step's `a_net_run_step_gets_its_egress_socket_only_as_control_agrees`,
 lamp-tasks' run step's `a_run_steps_script_has_its_own_memory_and_cpu_caps`
 and, on Linux,
 `a_script_past_its_process_cap_fails_its_run_while_another_task_answers`;
@@ -4865,8 +4870,8 @@ lamp-control's
 `a_tried_runs_ops_are_live_within_its_grants`,
 `a_tried_runs_write_is_sent_live_as_a_runs`,
 `a_tried_runs_notes_are_kept_after_its_end`,
-`a_runs_says_are_counted_to_its_end`,
-`a_runs_says_are_counted_and_a_tried_run_is_marked`,
+`a_say_said_whole_is_counted_for_its_client_until_taken`,
+`a_tried_runs_say_alone_is_answered_at_once_not_sent_to_the_voice`,
 `a_tried_runs_grants_are_the_drafts_own` and
 `a_tried_run_is_minted_the_drafts_grants_and_its_end_tells_its_says`.
 
@@ -5990,7 +5995,7 @@ typed into it (`crates/tasks/src/one_session.rs`).
   never read, followed, pushed or closed again, and an `observe` of it is
   refused, since its session is the later task's. The voice still lists
   it and tells it once, as any newest settled answer (lamp-voice
-  `read_once_with`, key `<store>:<task>:<observation>`). Once told, the
+  `task_news::read_once`, key `<store>:<task>:<observation>`). Once told, the
   next join drops it as before; one from an earlier boot is dropped too.
   It counts toward the store's 16 tasks, and a full store lets the oldest
   spent task give way, as before. Journaled `tasks: task <B> joins the session of <n>
@@ -6863,8 +6868,8 @@ engine is the lamp's default (`direct::serves_now`, the first of `lamp_order`,
 read live so the app's choice counts at once), because lamp-update runs one
 agent's gateway at a time, the default's. One agent per lamp: Hermes and
 OpenClaw have the same role on the lamp and replace each other; the default is
-the person's choice in the app, Hermes when none is chosen (the build's
-default, `runtime::lamp_default`). Every task for the lamp's own target is
+the first eligible choice from the app, robot profile and build order
+(`runtime::lamp_default`). Every task for the lamp's own target is
 prepared on that default, whatever engine is named (the voice sends an agent
 that is not the default to a computer that has it, or says it isn't
 available, never to the lamp), so this is only a guard for a launch prepared
@@ -8682,8 +8687,7 @@ every description is byte-for-byte as before
 `a_start_over_the_lamps_voice_or_after_a_stop_marks_the_read_back_cut`
 (in both `provider_worker` and `second_provider`),
 `thread::tests::answered_last_but_cut_says_a_read_back_was_cut`,
-`a_confirm_with_nothing_prepared_says_to_prepare_it_with_the_switch`,
-`the_one_yes_switch_is_on_only_with_the_tasks_part`. Not yet played: a
+`a_confirm_with_nothing_prepared_says_to_prepare_it_with_the_switch`. Not yet played: a
 count of 10 spoken hand-overs with a real yes on each side of the switch,
 counting those that needed only one yes (#5169).
 
@@ -8759,10 +8763,11 @@ on the computer. The ordinary read-back and confirmation rules apply.
 See `the_session_note_does_not_delegate_personal_accounts_by_default`.
 
 
-### A question for one of the staff is theirs (off unless `LAMP_TASKS_QUESTIONS=on`)
+### A question for one of the staff is theirs
 
-With the tasks part (the voice's `--tasks-questions`, taken
-after `--tasks-correct`). The person's rule (28 Oct, 18:1x): "just spawn a
+This path requires the voice worker's `--tasks-questions` flag with
+`--tasks-asked`. The standard launcher does not add the questions flag.
+The person's rule (28 Oct, 18:1x): "just spawn a
 new agent of type <...> to ask". A question about or for a named agent
 ("what did Devin build last week?", "ask Hermes what it's working on") is
 handed over as a question task. The lamp never answers it itself, never
@@ -10979,7 +10984,7 @@ Tests: `a_task_record_is_opened_updated_then_overwritten_by_a_later_observation`
 `an_unknown_id_has_no_record` (`works.rs`);
 `a_task_handed_over_is_on_the_work_records_queued_working_then_done`
 (`engine.rs`); `a_work_record_gets_its_step_and_the_bus_the_whole_step`
-(`steps/tests.rs`); `no_steps_read_with_the_switch_off_and_peek_not_in_monitor_mode` (`runtime.rs`);
+and `steps_are_read_only_while_peek_is_in_monitor_mode` (`steps/tests.rs`);
 `the_work_operations_take_an_id_or_a_limit_and_nothing_else`
 (`protocol.rs`). The work-records ROW kit (legs L0, L1, L2, L4, L4s, HW and
 the put-back; drop-ins under `/run`, so a reboot drops them while the test
@@ -11200,7 +11205,7 @@ Tests (`crates/tasks/src/steps/tests.rs`):
 - `the_fixtures_tool_calls_give_that_many_steps_with_their_tools`
 - `a_result_is_cut_at_120_bytes_on_a_whole_character`
 - `at_most_50_steps_a_task_the_rest_counted`
-- `switched_off_unless_exactly_on`
+- `steps_are_read_only_while_peek_is_in_monitor_mode`
 - `nothing_is_written_to_disk`
 - `a_database_in_wal_is_read_while_its_writer_has_it_open`
 - `a_read_goes_on_after_its_last_event`
@@ -11465,8 +11470,7 @@ Shown in `task_news::tests` (`beats_come_at_first_then_every_at_most_most_in_oth
 `no_beat_once_the_task_settles_or_its_news_waits_or_its_slot_passed`,
 `a_tasks_progress_is_told_once_a_quiet_window`,
 `beats_are_capped_a_lamp_in_five_minutes_across_tasks`,
-`the_beats_settings_parse_and_bad_values_fall_back`,
-`the_product_beats_first_at_60_s_and_at_most_2_a_task`, `beat_timelines`,
+`beat_timelines`,
 `an_agent_line_like_answer_text_is_no_news`), on a bus in
 `still_alone_beats_a_task_at_work_at_most_most_times_with_no_decision`
 (`crates/voice/tests/it/progress_news.rs`), and in the coordinator's loop

@@ -108,8 +108,8 @@ fn in_order(glimpse: &Glimpse) -> ([u16; 5], [u16; 5]) {
 /// Where the joints are at this step, as the message.
 ///
 /// Angles are in radians from the middle of each servo's turn, the way
-/// its own counts grow. `effort` is not ROS's newton metres: it is the
-/// share of its full strength each servo reports, from 0 to 1, without a
+/// its own counts grow. `effort` reports relative load
+/// (0 to 1). It gives neither torque in newton metres nor a
 /// direction. `velocity` is worked out from where the joints were at
 /// `before` (a step's number and its positions in counts), and is left
 /// empty when there is no such step.

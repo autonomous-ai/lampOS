@@ -23,8 +23,8 @@ StateDirectoryMode=0700
 # The first bridge binary is usable by hand; the product unit gates launch.
 ExecCondition=/opt/lampOS/setup/current/lamp-setup kit check
 # camera/image's folder, /run/lampos-eyes-image, is not hidden here: camera/jpeg is the eyes' newest camera/image
-# frame, read from it (#10152). The PM's ruling, Queue/PR comment c7719145864, ruling 2: yes. The kit is fully open,
-# as ROS is (no pairing, grant or filter), and developer mode (Connect SDK) is its only switch. What that costs in
+# frame, read from it (#10152). The PM's ruling, Queue/PR comment c7719145864, ruling 2: yes. The kit is fully open
+# (no pairing, grant or filter), and developer mode (Connect SDK) is its only switch. What that costs in
 # privacy: this unit runs as lampos and, while Connect SDK is on, runs programs anyone on the lamp's network deploys,
 # so it can read every camera frame the eyes write while the camera is open, at full size (1280 by 960), where before
 # it could read only the eyes' sight file, 320 across. The bridge reads one frame only while a client subscribes to

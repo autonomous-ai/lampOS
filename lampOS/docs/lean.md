@@ -44,7 +44,7 @@ distance in the old check but can change clearance in an asymmetric footprint.
 Positions and lengths are **metres**, masses **kilograms**, rotations
 **radians**. The fixed base frame lies on the support plane, `z = 0` at the
 desk contacts, with **x forward, y left, z up**. It is right-handed; gravity is
-assumed down. These match [ROS REP-103](https://raw.githubusercontent.com/ros-infrastructure/rep/master/rep-0103.rst).
+assumed down. This follows the usual robotics convention for body frames.
 
 The [schema](../crates/lean/src/data.rs) puts these facts in one JSON file:
 `schema_version`, `measurement`, a provenance `label`, counterclockwise

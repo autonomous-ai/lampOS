@@ -25,11 +25,13 @@ processes within one. Taken: all of these, as they are. Not taken:
 process where it is: a frozen body holds its servos at their last goal with
 nothing watching their load or heat, so it is not a pause.
 
-**ROS 2 managed (lifecycle) nodes** have named states (unconfigured,
+**Managed components with a lifecycle** have named states (unconfigured,
 inactive, active, finalized) and transitions driven by a manager; Nav2's
 lifecycle manager also keeps a heartbeat (a "bond") with each node and
-brings the set down when one is lost. Its **diagnostics aggregator** groups
-every node's `/diagnostics` into one view with OK, WARN, ERROR and STALE.
+brings the set down when one is lost.
+
+A **diagnostics aggregator** groups each component's reports into one view
+with OK, WARN, ERROR and STALE.
 Taken: a few named states each part says, and a pause ("inactive") that is
 not a stop; the heartbeat, as systemd's watchdog. The aggregator was
 already taken, as `lamp-health` ([health.md](health.md)). Not taken: the

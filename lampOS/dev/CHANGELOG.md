@@ -17,7 +17,7 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 | world/state's `quiet_hours` as the owner's quiet hours from the app | 0.1.89 |
 | `lm sim --background` and `lm sim stop`; `lm sim` writes what the lamp does | 0.1.87 |
 | `lm echo --count`; `lm login` with no one to type | 0.1.87 |
-| `lm ros2` (the lamp in ROS 2) | removed in 0.1.94 |
+| `lm ros2` | removed in 0.1.94 |
 | `lm mcp` (the lamp as tools for an agent) | 0.1.58 |
 | `lm app`, `lm login`, `lm logout` | 0.1.56 |
 | `lm info`, `lamp.api`, every topic and service in `lm sim` | 0.1.54 |
@@ -99,7 +99,7 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 
 ## 0.1.94 · 11 December 2026
 
-- `lm ros2` is removed, with its ROS 2 package and page: the lamp's interface is its topics and services.
+- `lm ros2` is removed, with its adapter package and page: the lamp's interface is its topics and services.
 
 ## 0.1.93 · 11 December 2026
 
@@ -124,7 +124,7 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 ## 0.1.87 · 9 December 2026
 
 - Nothing new here: it is the kit of 0.1.59 to 0.1.85 (those entries below) without `lm app check`'s code warnings and its `bus` grant,
-  which need the lamp's ROS door, not being built now.
+  which need the lamp's external middleware bridge, not being built now.
 
 ## 0.1.85 · not released yet
 
@@ -249,7 +249,7 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 
 ## 0.1.59 · not released yet
 
-- `lm ros2`: the lamp's topics and services in ROS 2, on this computer only unless `--lan`.
+- `lm ros2`: the lamp's topics and services through the local adapter, on this computer only unless `--lan`.
 
 ## 0.1.58 · 8 December 2026
 

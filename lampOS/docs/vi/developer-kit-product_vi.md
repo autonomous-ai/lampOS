@@ -67,7 +67,7 @@ trước đây nó chỉ đọc được ảnh tĩnh 320 điểm ảnh ngang c�
 đúng những gì mọi chương trình như vậy vốn đã đọc được.
 
 PM đã đồng ý (bình luận Queue/PR c7719145864, phán quyết 2: kit mở hoàn toàn,
-như ROS, và chế độ nhà phát triển là công tắc duy nhất của nó), với ba điều kiện
+và chế độ nhà phát triển là công tắc duy nhất của nó), với ba điều kiện
 mà Bridge giữ ở mỗi lần nhìn camera, theo thứ tự này
 (`dev/bridge/src/feeds.rs`; chú thích của unit nêu tên các test):
 

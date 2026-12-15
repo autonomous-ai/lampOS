@@ -2675,10 +2675,10 @@ process, shows there before any trial waits for it. For each face:
 
 ### The camera stream: `camera/image` (always on with the bus, #9416)
 
-So that any program on the lamp can follow what the camera sees, the way a
-ROS program follows an image topic, without opening the camera the eyes
-own: a new vision program, a recorder, or the developer kit's bridge (to
-come), which streams the file to a laptop as `camera/jpeg`. Always on
+Any program on the lamp can subscribe to `camera/image` without opening
+the camera the eyes own. Subscribers can include a vision program, a
+recorder or the developer kit's planned bridge, which streams the file
+to a laptop as `camera/jpeg`. The topic is on
 whenever the eyes' bus is (`LAMP_BUS=on`, which every eyes unit sets): it
 had a switch of its own, `LAMP_EYES_CAMERA_IMAGE`, off by default, and the
 owner had it taken out on 11 Dec ("It should always be on"). With the bus

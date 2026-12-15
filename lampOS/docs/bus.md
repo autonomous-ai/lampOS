@@ -38,7 +38,10 @@ another (an absolute path, on a filesystem with hard links):
     <root>/<topic>/latest                                 the newest message, kind `latest` only
 
 Directories are made when first needed, mode 0770 unless the `Bus` is told
-another; sockets and files are 0660. A topic name consists of
+another. Ordinary sockets and files use 0660. For a [private call](#private-calls),
+the request directory `subs/` uses 0750 with any setgid bit preserved,
+`service.sock` uses 0620 and the `.private` marker uses 0600.
+A topic name consists of
 tokens matching `[a-z][a-z0-9_]{0,31}` joined by `/`, each a directory
 under the one before, grouped by the part the data comes from and named for
 the data (`mic2/audio`, `body/joint_states`, `room/state`). It is 96 bytes at
@@ -397,13 +400,16 @@ features that carry the vision sockets onto topics, F1):
 - **The cost** is one small `/proc` read per datagram, on top of the
   `recvmsg`: `voice/camera_permit`'s two a second.
 
-Readers are not limited: any group member may still subscribe and read the
+On ordinary topics, writer checks do not restrict readers. Any group
+member may still subscribe and read the
 kept file. A topic whose readers matter needs another feature (a closed
 topic, F2 of #10152's plan) that this one does not provide.
 
 | Topic | Writers taken | Subscriber |
 |---|---|---|
 | `voice/camera_permit` | `lamp-voice.service` as root | lamp-eyes (`eyes_permit`, `crates/eyes/src/permit.rs`) |
+| `body/gaze_command` | lamp-eyes, lamp-skills or lamp-bridge services as `lampos` | lamp-body (`crates/body/src/targets.rs`) |
+| `body/mood_command` | lamp-voice as `root`, lamp-skills or lamp-bridge as `lampos` | lamp-body (`crates/body/src/targets.rs`) |
 
 ## Actions
 
@@ -1152,12 +1158,12 @@ Version 2 (#8830) is for the lamp's recorder, and lamp-control tells an app vers
 
 ## Direct-call receipts (#9145)
 
-`actions/done` is an optional `lamp_msgs/ActionDone` v1 event, without a
-retained value or promised period. Six direct socket boundaries submit through
-a 64-entry queue after their existing reply/intake decision; the queue worker
-uses this bus, with no command-path publication I/O. A full queue loses a
-receipt, never a command. [The contract and read-only audit](actions-done.md)
-name the fixed metadata, drop limits and the holder’s one-hour check.
+The `actions/done` contract uses `lamp_msgs/ActionDone` v1 events with
+no retained value or promised period. The six direct socket handlers
+use `Reporter::from_environment`, which leaves reporting disabled.
+An explicit `Reporter::new` creates a 64-entry queue. Its worker publishes
+receipts asynchronously. A full queue loses a receipt and the command
+continues. See [the contract and read-only audit](actions-done.md).
 
 V2 adds a distinct `record=observation` shape on the same wire declaration;
 it does not reinterpret a command reply or invent commands for physical and
@@ -1168,7 +1174,7 @@ publishers stamp the host monotonic clock; their header boots are distinct, so
 the coverage payload names the observation publisher's boot. Old readers
 refuse an unknown observation shape safely. The [v2 contract](actions-done.md#v2-owner-observations-and-coverage)
 defines authoritative owners, deduplication, unknown intervals and why source
-uptime is not exposure. The switch remains off.
+uptime is not exposure. The V2 environment constructor also leaves reporting disabled.
 
 ## Historical privacy capture
 
