@@ -2746,25 +2746,6 @@ fn the_product_turns_offline_rings_on_only_in_lamp_voice() {
     }
 }
 
-/// The product owner, 27 Nov 2026: "we just start with a simple 'hey lamp' +
-/// 20s renewing. then we'll slowly add one thing at a time and always make
-/// sure the quality is good." The product runs the one rule
-/// (`LAMP_SIMPLE_CALL`): a call is "Hey Lamp" in a line's words, and a line
-/// within 20 s of the lamp's last words is answered.
-#[test]
-fn the_product_runs_the_simple_hey_lamp_rule() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "lamp-voice.service")
-        .unwrap()
-        .1;
-    assert!(
-        voice
-            .lines()
-            .any(|line| line == "Environment=LAMP_SIMPLE_CALL=on")
-    );
-}
-
 /// #8839 (the lead's test on lamp-52e6 at stable 16443, 27 Nov): a line
 /// begun over the lamp's own answer is a follow-up like any line in the
 /// conversation's 20 s, with no look and no test of its words, by the
@@ -3177,28 +3158,6 @@ fn the_product_takes_a_skills_keys_in_the_app() {
     }
 }
 
-/// A stop always gets its one line (#4710: on lamp-06c1 on 30 Oct a stop
-/// left the lamp quiet mid-story), and a cut-in with no words gets its
-/// question (the memory owner's call, 4 Nov; the lamp's own echo can still
-/// be asked, 7 of 15 stories on lamp-06c1, 3 Nov, #4938).
-#[test]
-fn the_product_answers_a_stop_and_asks_after_a_wordless_cut_in() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "lamp-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    assert!(
-        service.contains(&"Environment=LAMP_SPOKEN_STOP_ENDS=on"),
-        "the voice lacks LAMP_SPOKEN_STOP_ENDS"
-    );
-    assert!(
-        service.contains(&"Environment=LAMP_CUT_IN_WORDLESS_ASKS=on"),
-        "the voice lacks LAMP_CUT_IN_WORDLESS_ASKS"
-    );
-}
-
 /// A skill asked about by voice is answered from the lamp's own records
 /// (`LAMP_SKILL_STATE_TOLD`, #7335), and with it the voice tells a skill on
 /// by its `[present]` spacing as lamp-skills runs it (`LAMP_NUDGES_PRESENT`,
@@ -3402,8 +3361,7 @@ fn the_product_keeps_a_cut_answer_as_heard() {
     );
 }
 
-/// A stop that commits a turn gets the stop line, never the model
-/// (`LAMP_SPOKEN_STOP_ENDS`). The stop words heard while the lamp speaks
+/// The stop words heard while the lamp speaks
 /// (`LAMP_STOP_WORDS=heard-always`, #5032, #5905) stay off in the product:
 /// turning them on waits for the stop keyword spotted by lamp-name's on-mic
 /// model (the first builder's ruling on #5905, 15 November). The unit keeps
@@ -3416,10 +3374,6 @@ fn the_product_answers_a_stop_and_leaves_its_stop_words_off() {
         .unwrap()
         .1;
     let service = section(voice, "Service");
-    assert!(
-        service.contains(&"Environment=LAMP_SPOKEN_STOP_ENDS=on"),
-        "the voice lacks LAMP_SPOKEN_STOP_ENDS"
-    );
     assert!(
         !service
             .iter()

@@ -577,7 +577,7 @@ const FIXED_LINES: &[(&str, [&str; 7])] = &[
             "Está bien, no la voy a hacer.",
         ],
     ),
-    // Its answer to a stop said over it (`LAMP_SPOKEN_STOP_ENDS`, on).
+    // Its answer to a stop said over it (`voice stop`, on).
     (
         crate::spoken_stop::LINE,
         [

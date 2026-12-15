@@ -30,15 +30,7 @@
 //!   ([`crate::services::read_back_said`]). A yes before that is not taken,
 //!   and the model is told to say it again whole ([`NOT_SAID_WHOLE`]); the
 //!   wait goes on.
-//! - **Only a later heard line** of the second route, the one with the echo
-//!   judge ([`crate::services::sends_here`]): never the make's own request,
-//!   a turn nobody spoke, or the Live route.
-//! - **The echo hold.** While a yes is awaited, a line made only of the
-//!   lamp's own words, begun over its voice or within the echo tail
-//!   (`second_provider::own_echo::yes_echo`), is held even in the private
-//!   room, so the say-back's own last words heard back never reach the
-//!   model; such a line's request is also kept here ([`echo_held`]), and an
-//!   approval in it is refused.
+//! - **Only a later heard line** on the second route can approve the write.
 //! - **No identity check** (the owner, 10 Nov): whoever is at the lamp is
 //!   its owner (`LAMP_PRIVATE_ROOM`).
 use serde_json::{Value, json};
@@ -91,8 +83,6 @@ pub struct Waiting {
     /// The request the skill was made in: its yes comes in a later one.
     pub request: u64,
     pub at: Instant,
-    /// Later requests whose line was held as the lamp's own echo.
-    pub echoes: Vec<u64>,
     /// The lamp's words in each request from the make's on, and whether
     /// that answer was cut.
     pub said: VecDeque<(u64, String, bool)>,
@@ -267,7 +257,6 @@ fn wait_for_yes_with(asks: Asks, request: u64, now: Instant, noted: bool) -> Str
             asks,
             request,
             at: now,
-            echoes: Vec::new(),
             said: VecDeque::new(),
             noted,
             unclear: false,
@@ -641,8 +630,7 @@ pub fn late_guarded(request: u64, now: Instant, within: Duration, most: u8) -> O
     })
 }
 
-/// Whether a made skill's writes wait for the yes at `now`: the echo hold
-/// is on ([`crate::second_provider`]).
+/// Whether a made skill's writes still await agreement.
 pub fn awaited(now: Instant) -> bool {
     kept::waiting(|waiting| {
         waiting
@@ -1319,19 +1307,6 @@ pub fn answered(
     })
 }
 
-/// The line of `request` was held as the lamp's own echo while the yes was
-/// awaited: no approval in it.
-pub fn echo_held(request: u64) {
-    kept::waiting(|waiting| {
-        if let Some(waiting) = waiting.as_mut()
-            && request > waiting.request
-            && !waiting.echoes.contains(&request)
-        {
-            waiting.echoes.push(request);
-        }
-    });
-}
-
 /// The lamp said `words` in `request` (`thread::Thread::lamp_for`, as
 /// played): kept toward the say-back while a yes waits, for the make's
 /// request and any after it.
@@ -1575,8 +1550,6 @@ fn refused(waiting: &Waiting, request: u64, heard: bool, now: Instant) -> Option
         Some("no one spoke it")
     } else if request <= waiting.request {
         Some("it came in the make's own request")
-    } else if waiting.echoes.contains(&request) {
-        Some("its line was the lamp's own words heard back")
     } else if now.saturating_duration_since(waiting.at) > YES_WITHIN {
         Some("it came too late")
     } else {
@@ -1588,8 +1561,7 @@ fn refused(waiting: &Waiting, request: u64, heard: bool, now: Instant) -> Option
 /// someone spoke), at `now`: the waiting skill's writes approved through
 /// `approve` (`skill_write_approve`, with its name, its package's SHA-256
 /// and its writes) when it is the very one waiting, in a later heard
-/// request of the route with the echo judge (`sends_here`), not a line
-/// held as the lamp's echo, within [`YES_WITHIN`], once the lamp's words
+/// request on the second route (`sends_here`) within [`YES_WITHIN`], once the lamp's words
 /// held its whole say-back uncut. A yes before that is told to say it
 /// again, and the wait goes on; any other try ends it. What the model is
 /// told.
@@ -1684,7 +1656,7 @@ pub fn approve(
     }
     if !sends_here {
         eprintln!(
-            "lamp-voice: request {request}: a made skill's yes not taken: this route has no echo judge"
+            "lamp-voice: request {request}: a made skill's yes not taken: this route cannot approve changes"
         );
         return json!({ "error": if remove { REMOVE_NOT_HERE } else { NOT_HERE } });
     }
@@ -2360,15 +2332,11 @@ mod tests {
         );
     }
 
-    /// The say-back's own last words heard back within the tail are held
-    /// (`own_echo::yes_echo`) and their request kept: an approval in it is
-    /// refused, and so is one in the make's own request, a turn nobody
-    /// spoke, another id, one too late, or one on the Live route.
+    /// A yes requires a later heard request and the current approval id.
     #[test]
-    fn an_echo_or_an_unheard_or_stale_yes_approves_nothing() {
+    fn an_unheard_or_stale_yes_approves_nothing() {
         let now = Instant::now();
         for (request, heard, sends, at, id_ok) in [
-            (5, true, true, now, true),
             (3, true, true, now, true),
             (6, false, true, now, true),
             (6, true, true, now, false),
@@ -2381,7 +2349,6 @@ mod tests {
             ),
         ] {
             let id = said_back("leaving-mail", &[mail()], 3, now);
-            echo_held(5);
             let id = if id_ok { id } else { "yes-other".into() };
             let told = approve(&id, request, heard, sends, at, never);
             assert_eq!(told["error"], NOT_APPROVED, "{request} {heard}");

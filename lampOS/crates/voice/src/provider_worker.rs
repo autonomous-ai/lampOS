@@ -327,10 +327,6 @@ pub struct Files {
     /// Whether a spoken cut-in over the lamp's answer is told to the model
     /// (`--cut-in-told`, `LAMP_CUT_IN_TOLD`, [`crate::cut_in_told`], #828).
     pub cut_in_told: bool,
-    /// Whether a stop said over the lamp's answer is answered with one fixed
-    /// line, not asked of the model (`--spoken-stop-ends`,
-    /// `LAMP_SPOKEN_STOP_ENDS`, [`crate::spoken_stop`], #3985).
-    pub spoken_stop_ends: bool,
     /// Whether a misheard cut-in gets the lamp's "hm?" rather than a model
     /// turn, and the model is told with the next request (`--misheard-hum`,
     /// `LAMP_MISHEARD_HUM`, [`crate::misheard_hum`], #828).
@@ -508,7 +504,6 @@ pub fn parse_flags(dir: &std::path::Path, flags: &[String]) -> io::Result<Parsed
     let (staff_note, flags) = crate::staff_note::take(flags);
     let (provider_patience, flags) = crate::config::take_patience(flags);
     let (cut_in_told, flags) = crate::cut_in_told::take(flags);
-    let (spoken_stop_ends, flags) = crate::spoken_stop::take(flags);
     let (misheard_hum, flags) = crate::misheard_hum::take(flags);
     let (holding_answer, flags) = crate::holding_answer::take(flags);
     let (messages, flags) = crate::messages::take(flags);
@@ -561,7 +556,6 @@ pub fn parse_flags(dir: &std::path::Path, flags: &[String]) -> io::Result<Parsed
         staff_note,
         provider_patience,
         cut_in_told,
-        spoken_stop_ends,
         misheard_hum,
         holding_answer,
         messages,
@@ -806,7 +800,7 @@ pub enum ProviderInput {
     /// (`LAMP_STOP_WORDS_COMMIT_WAITS=on`, #5076), sent before its End,
     /// only then: the second route takes `words` as the line's when its own
     /// are no stop, and ends it with the stop line
-    /// (`LAMP_SPOKEN_STOP_ENDS`). The Live worker takes nothing from it.
+    /// (`voice stop`). The Live worker takes nothing from it.
     StopWords {
         request: u64,
         privacy_generation: u64,
@@ -1254,7 +1248,7 @@ pub enum ProviderOutput {
         key: String,
     },
     /// The second route answered `request` as a stop said over, or just
-    /// after, the lamp's answer (`LAMP_SPOKEN_STOP_ENDS`): a reminder's ring
+    /// after, the lamp's answer (`voice stop`): a reminder's ring
     /// that line cut is held, not rung once more (always, the
     /// Reviewer-lead's P2 on #5351).
     StopAnswered {
@@ -1357,16 +1351,6 @@ pub enum ProviderOutput {
         audio_ms: Option<u64>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         provider_clocks: Option<ProviderStageClocks>,
-    },
-    /// The second route only ([`crate::unfinished_words`]), while
-    /// `request`'s line is still heard: its words so far now end on an
-    /// unfinished word of this class, or no longer do (`None`)
-    /// ([`crate::unfinished_words`]). Sent only when that changes; the
-    /// words themselves never go. The coordinator's detector holds a due
-    /// end while they do.
-    WordsEnd {
-        request: u64,
-        unfinished: Option<crate::unfinished_words::Trailing>,
     },
     TurnFailed {
         request: u64,
@@ -1744,7 +1728,6 @@ fn prune_retired_output(output: &mut VecDeque<Outbound>, retired_through: u64) {
         | ProviderOutput::OwnWordsSaid { request }
         | ProviderOutput::DownLineSaid { request }
         | ProviderOutput::MakeWaiting { request }
-        | ProviderOutput::WordsEnd { request, .. }
         | ProviderOutput::Stages { request, .. } => Some(*request),
         };
         request.is_none_or(|request| request > retired_through)
@@ -3900,8 +3883,7 @@ struct Asked {
     took: Duration,
     /// When the call reached the worker.
     called_us: u64,
-    /// Done though its line's answer is held, as a call that withdraws
-    /// consent ([`crate::attention::DONE_THOUGH_HELD`]).
+    /// Keep held replies out of requested audio even if a tool returns an offer.
     held: bool,
     /// The news key a `check_agent_task` answer held, taken out of what the
     /// model is told (#1390).
@@ -3982,21 +3964,6 @@ impl ToolDesk {
                 .is_ok();
             (sent, monotonic_us())
         };
-        // A call that withdraws consent is done though its line's answer
-        // is held: stopping what leaves the lamp never waits for the room
-        // (the first builder on #1722, 16:44). Its answer stays held: the
-        // model is told, and nothing it says is played.
-        if held
-            && crate::attention::done_though_held(&call.name)
-            && self.waiting < lamp_gemini::MAX_TOOL_CALLS
-            && let Route::ReportsStop(_) = crate::tools::route(&self.settings, &call.name)
-        {
-            // Kept by `lamp-cloud` as a held line's stop, shown in the app
-            // and told when asked (the first builder on #1722, 18:44).
-            let route = Route::ReportsStop(true);
-            self.run(provider, lineage, call, route, called_us, memory, true);
-            return;
-        }
         // Requested recordings never run after the model declined their
         // spoken request. Keep the existing non-recording behavior when off;
         // report-consent withdrawal retains its separate route, and so does
@@ -4262,7 +4229,7 @@ impl ToolDesk {
             | Route::SeenActivity(..))
                 if self.waiting < lamp_gemini::MAX_TOOL_CALLS =>
             {
-                self.run(provider, lineage, call, route, called_us, memory, false);
+                self.run(provider, lineage, call, route, called_us, memory, held);
             }
             Route::Executive(_)
             | Route::Services(_)
@@ -4670,22 +4637,6 @@ impl ToolDesk {
                         "not sent: its connection has gone"
                     }
                 );
-                if done.held {
-                    if done.answered {
-                        let line = format!(
-                            "request {}: {} done though the answer was held (consent withdrawn)",
-                            done.request, done.call.name
-                        );
-                        eprintln!("lamp-voice provider: {line}");
-                        #[cfg(test)]
-                        seen_in_tests::held_done(&done.call.id, line);
-                    } else {
-                        eprintln!(
-                            "lamp-voice provider: request {}: {} asked though the answer was held (consent withdrawn); not shown done",
-                            done.request, done.call.name
-                        );
-                    }
-                }
             },
         );
     }
@@ -6826,17 +6777,10 @@ pub(crate) mod seen_in_tests {
     use std::sync::Mutex;
 
     static TOLD_ANSWERED: Mutex<Vec<String>> = Mutex::new(Vec::new());
-    static HELD_DONE: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
 
     pub(super) fn told_answered(id: &str) {
         if let Ok(mut ids) = TOLD_ANSWERED.lock() {
             ids.push(id.to_owned());
-        }
-    }
-
-    pub(super) fn held_done(id: &str, line: String) {
-        if let Ok(mut lines) = HELD_DONE.lock() {
-            lines.push((id.to_owned(), line));
         }
     }
 
@@ -6845,20 +6789,6 @@ pub(crate) mod seen_in_tests {
         TOLD_ANSWERED
             .lock()
             .is_ok_and(|ids| ids.iter().any(|told| told == id))
-    }
-
-    /// The journal lines for a held call with this id.
-    pub(crate) fn held_done_lines(id: &str) -> Vec<String> {
-        HELD_DONE.lock().map_or_else(
-            |_| Vec::new(),
-            |lines| {
-                lines
-                    .iter()
-                    .filter(|(of, _)| of == id)
-                    .map(|(_, line)| line.clone())
-                    .collect()
-            },
-        )
     }
 }
 

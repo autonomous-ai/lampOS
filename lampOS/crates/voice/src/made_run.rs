@@ -172,25 +172,6 @@ impl UnderWay {
         let run = self.run.take()?;
         (now.saturating_duration_since(run.1) <= UNDER_WAY_FOR).then_some(run)
     }
-
-    /// A line heard while the lamp is quiet (`text`, the lamp's name heard
-    /// for it: `named`; the said-to-me rule let it out: `facing`), when it
-    /// is a stop said to the lamp ([`quiet_stop_said_to_lamp`]) and a run
-    /// is under way: that run, taken as stopped. None otherwise, and the
-    /// run stays under way.
-    pub fn quiet_stop(
-        &mut self,
-        text: &str,
-        named: bool,
-        facing: bool,
-        now: std::time::Instant,
-    ) -> Option<String> {
-        self.under_way(now)?;
-        if !quiet_stop_said_to_lamp(text, named, facing) {
-            return None;
-        }
-        self.stopped(now).map(|(skill, _)| skill)
-    }
 }
 
 /// This process's [`UnderWay`].
@@ -221,7 +202,7 @@ fn with_under_way<R>(f: impl FnOnce(&mut UnderWay) -> R) -> R {
 
 /// `skill` answered `ran` at `at`, in this process: the second route's
 /// worker notes the run it asked, so a quiet stop said to the lamp can be
-/// told from one said to the room ([`quiet_stop_taken`], #8475). Never
+/// told from one said to the room ([`take_stop`], #8475). Never
 /// `RAN_NOW`: the say service reads that in the coordinator alone.
 pub fn ran_here(skill: &str, at: std::time::Instant) {
     with_under_way(|record| record.ran(skill, at));
@@ -238,67 +219,8 @@ pub fn still_under_way(skill: &str, ran_at: std::time::Instant, now: std::time::
     })
 }
 
-/// [`UnderWay::quiet_stop`] on this process's record.
-pub fn quiet_stop_taken(
-    text: &str,
-    named: bool,
-    facing: bool,
-    now: std::time::Instant,
-) -> Option<String> {
-    with_under_way(|record| record.quiet_stop(text, named, facing, now))
-}
-
-/// Words that soften a stop and say nothing else: "okay, stop", "please
-/// stop", "stop now".
-const STOP_SOFT: &[&str] = &[
-    "okay", "ok", "please", "hey", "oh", "alright", "right", "just", "so", "now",
-];
-
-/// What may follow a bare "stop" in a short stop line: "stop it", "stop
-/// that".
-const STOP_WHAT: &[&str] = &["it", "that", "this", "there"];
-
-/// The most words a stop said to the lamp by its name or face has, as a
-/// spoken stop over its answer (`spoken_stop::is_stop_request`).
-const QUIET_STOP_MOST_WORDS: usize = 6;
-
-/// Whether a line heard while the lamp is NOT speaking is a stop said to
-/// the lamp, so it ends a run under way (#8475). Over the lamp's own voice
-/// the spoken stop's rules stand as they are; this is the quiet case only.
-///
-/// - **A short stop line on its own:** the whole line, soft words and the
-///   lamp's name aside, is "stop", "stop it", "stop that" ("Stop.", "Okay,
-///   stop.", "Please stop.", "Stop it.", "Lamp, stop.").
-/// - **Named** (`named`, or the lamp's name in its words) **or said facing
-///   it** (`facing`: the said-to-me rule let it out): a short ask to stop
-///   that opens with "stop" past the name and soft words ("Lamp, stop the
-///   photo booth."), never a question nor "don't stop".
-/// - Never a "stop" inside a longer sentence ("Don't stop now.", "I can't
-///   stop laughing.", "Tom, stop it." said to someone else).
-pub fn quiet_stop_said_to_lamp(text: &str, named: bool, facing: bool) -> bool {
-    if text.contains('?') {
-        return false;
-    }
-    let name = crate::second_provider::net::key_terms::NAME.to_ascii_lowercase();
-    let words = crate::not_speech::plain_words(text);
-    let named = named || words.contains(&name);
-    let own: Vec<&str> = words
-        .iter()
-        .map(String::as_str)
-        .filter(|word| *word != name && !STOP_SOFT.contains(word))
-        .collect();
-    let short = match own.as_slice() {
-        [] => false,
-        ["stop", what] => STOP_WHAT.contains(what) || *what == "stop",
-        all => all.iter().all(|word| *word == "stop"),
-    };
-    if short {
-        return true;
-    }
-    (named || facing)
-        && words.len() <= QUIET_STOP_MOST_WORDS
-        && own.first() == Some(&"stop")
-        && crate::spoken_stop::is_stop_request(text)
+pub(crate) fn take_stop(now: std::time::Instant) -> bool {
+    with_under_way(|record| record.stopped(now).is_some())
 }
 
 /// The journal's line for a run lamp-skills stopped at the voice's ask:
@@ -1826,139 +1748,6 @@ mod tests {
         (folder, served)
     }
 
-    /// #8475: a short "stop" heard while the lamp is quiet, with a run the
-    /// voice asked under way, takes that run as stopped and asks lamp-skills
-    /// to end it, on its call socket's `cancel`; with no run under way, or
-    /// one started over 15 min ago, nothing is sent.
-    #[test]
-    fn a_short_quiet_stop_with_a_run_under_way_sends_the_cancel() {
-        use std::time::{Duration, Instant};
-        for short in [
-            "Stop.",
-            "stop",
-            "Stop it.",
-            "Okay, stop.",
-            "Stop that!",
-            "Please stop.",
-            "Stop, stop.",
-            "Okay stop now.",
-        ] {
-            assert!(quiet_stop_said_to_lamp(short, false, false), "{short}");
-        }
-        let now = Instant::now();
-        let mut runs = UnderWay::new();
-        assert_eq!(runs.quiet_stop("Stop.", false, false, now), None, "no run");
-        runs.ran("photo-booth", now);
-        let later = now + Duration::from_secs(4);
-        let skill = runs.quiet_stop("Stop.", false, false, later);
-        assert_eq!(skill.as_deref(), Some("photo-booth"));
-        // Taken as stopped: a second stop sends nothing more.
-        assert_eq!(runs.quiet_stop("Stop.", false, false, later), None);
-        let (folder, served) = skills_answering(
-            "quiet",
-            json!({"ok": true, "result": {"stopped": "photo-booth", "ms": 4_200}}),
-        );
-        let stopped = cancel_run(&folder, skill.unwrap(), now, "a test's stop")
-            .expect("its thread")
-            .join()
-            .unwrap();
-        assert_eq!(
-            served.join().unwrap(),
-            json!({"op": CANCEL_OP, "skill": "photo-booth"})
-        );
-        assert_eq!(stopped, Some(("photo-booth".to_owned(), 4_200)));
-        let _ = std::fs::remove_dir_all(&folder);
-        // Started more than 15 min ago: no longer taken as under way.
-        let mut old = UnderWay::new();
-        old.ran("photo-booth", now);
-        let past = now + UNDER_WAY_FOR + Duration::from_secs(1);
-        assert_eq!(old.quiet_stop("Stop.", false, false, past), None);
-        // lamp-skills not there: the stop's thread ends with nothing.
-        let gone = cancel_run(
-            Path::new("/nonexistent-run-stop"),
-            "photo-booth".to_owned(),
-            now,
-            "a test's stop",
-        )
-        .expect("its thread")
-        .join()
-        .unwrap();
-        assert_eq!(gone, None);
-    }
-
-    /// #8475: a "stop" inside a longer sentence, heard while the lamp is
-    /// quiet, is no stop of the run, named, facing or not: the run stays
-    /// under way and nothing is sent.
-    #[test]
-    fn a_quiet_sentence_with_stop_in_it_stops_no_run() {
-        let now = std::time::Instant::now();
-        let mut runs = UnderWay::new();
-        runs.ran("photo-booth", now);
-        for sentence in [
-            "Don't stop now.",
-            "Don\u{2019}t stop now.",
-            "I can't stop laughing.",
-            "Tom, stop it.",
-            "You two, stop it right now.",
-            "We had to stop at the shop on the way.",
-            "Why did it stop?",
-            "Stop?",
-        ] {
-            for (named, facing) in [(false, false), (false, true), (true, false), (true, true)] {
-                assert!(
-                    !quiet_stop_said_to_lamp(sentence, named, facing),
-                    "{sentence} named {named} facing {facing}"
-                );
-                assert_eq!(runs.quiet_stop(sentence, named, facing, now), None);
-            }
-        }
-        assert_eq!(
-            runs.under_way(now).map(|(skill, _)| skill),
-            Some("photo-booth")
-        );
-        // A longer ask to stop counts only named or said facing the lamp.
-        assert!(!quiet_stop_said_to_lamp(
-            "Stop the photo booth.",
-            false,
-            false
-        ));
-        assert!(quiet_stop_said_to_lamp(
-            "Stop the photo booth.",
-            true,
-            false
-        ));
-        assert!(quiet_stop_said_to_lamp(
-            "Stop the photo booth.",
-            false,
-            true
-        ));
-    }
-
-    /// #8475: "Lamp, stop." heard while quiet names the lamp: it stops the
-    /// run under way.
-    #[test]
-    fn lamp_stop_said_while_quiet_stops_the_run() {
-        for named in [
-            "Lamp, stop.",
-            "Lamp stop",
-            "Stop, Lamp!",
-            "Hey Lamp, stop it.",
-            "Lamp, stop the photo booth.",
-        ] {
-            assert!(quiet_stop_said_to_lamp(named, false, false), "{named}");
-        }
-        let now = std::time::Instant::now();
-        let mut runs = UnderWay::new();
-        runs.ran("photo-booth", now);
-        assert_eq!(
-            runs.quiet_stop("Lamp, stop.", false, false, now).as_deref(),
-            Some("photo-booth")
-        );
-        assert_eq!(runs.under_way(now), None);
-    }
-
-    /// #8475: a run's name line is said once, about 1 s after its `ran`
-    /// answer, in words made from the skill's own folder name; with a turn
     /// in hand at 1 s it waits for that turn to end quietly.
     #[test]
     fn a_runs_name_line_is_said_once_from_its_skill_name() {

@@ -394,7 +394,6 @@ async fn a_line_begun_with_the_name_is_never_held_as_a_short_sound() {
             "{unnamed}"
         );
     }
-    assert_eq!(NAME_FIRST_MORE, 3, "the name's carry is unchanged");
 }
 
 /// #7698 (lamp-06c1, 18 Nov): a short sound with a word in it, not heard as

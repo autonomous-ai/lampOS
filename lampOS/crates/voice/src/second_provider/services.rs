@@ -31,10 +31,7 @@ pub trait Services: Send + Sync + 'static {
     /// The answer to `messages`, as it is written; a failure to connect is
     /// the stream's first item.
     fn chat(&self, messages: Vec<Message>) -> BoxStream<'static, net::Result<ChatEvent>>;
-    /// [`Self::chat`], told only the lamp's functions named in `only`, for
-    /// a held line's calls done though its answer is held
-    /// ([`crate::attention::DONE_THOUGH_HELD`]); never narrowed further.
-    /// None, from services that cannot.
+    /// Chat with just the named tools. An empty list requests words only.
     fn chat_only(
         &self,
         messages: Vec<Message>,
@@ -141,15 +138,8 @@ pub trait Listener: Send {
         None
     }
     /// Each result's words as they come, interim and final, for one taker
-    /// (`LAMP_SECOND_UNFINISHED_WAIT`); none from a listener that never has
-    /// any.
+    /// when supported.
     fn said(&mut self) -> Option<mpsc::UnboundedReceiver<String>> {
-        None
-    }
-    /// Beside each of [`Self::said`]'s results, sent just before it, whether
-    /// it was final and where in the audio it ends, for one taker (#10046);
-    /// none from a listener that does not tell.
-    fn said_finals(&mut self) -> Option<mpsc::UnboundedReceiver<(bool, f64)>> {
         None
     }
     /// Whether it can still take a line: one kept ready whose socket has
@@ -176,9 +166,6 @@ impl Listener for SttStream {
     }
     fn said(&mut self) -> Option<mpsc::UnboundedReceiver<String>> {
         self.take_words()
-    }
-    fn said_finals(&mut self) -> Option<mpsc::UnboundedReceiver<(bool, f64)>> {
-        self.take_finals()
     }
     fn flush(&self) -> net::Result<()> {
         SttStream::paused(self)
@@ -1485,14 +1472,11 @@ impl Services for Net {
     fn listen(&self) -> BoxFuture<'static, net::Result<Box<dyn Listener>>> {
         let config = self.config.clone();
         let near = self.near_hearing();
-        // A line ending on "um" waits only if the service keeps it
-        // (`LAMP_SECOND_UNFINISHED_WAIT`, #3126).
-        let fillers = crate::unfinished_words::on();
         Box::pin(async move {
             // Near, unless it fails on the link: then once at its own
             // address (#2882).
             if let Some((hearing, url, near)) = near {
-                match SttStream::connect_hearing_fillers(&hearing, fillers).await {
+                match SttStream::connect(&hearing).await {
                     Ok(stream) => return Ok(Box::new(stream) as Box<dyn Listener>),
                     Err(error) => match routes::fallback_why(&error) {
                         // Its own until the routes are next read (El's P2).
@@ -1504,7 +1488,7 @@ impl Services for Net {
                     },
                 }
             }
-            let stream = SttStream::connect_hearing_fillers(&config, fillers).await?;
+            let stream = SttStream::connect(&config).await?;
             Ok(Box::new(stream) as Box<dyn Listener>)
         })
     }

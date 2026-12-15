@@ -1508,18 +1508,10 @@ on #6009, below): there the asker's voice; anywhere else, whoever says it.
   model is told `NOT_READ_BACK`, "Not sent, and cancelled: the read-back was
   cut off before they agreed. Say it was not sent, and that they can ask
   again." A refused send forgets the id either way.
-- **In the lamp's echo tail, the asker's voice** (Thirteen's option 1 on
-  #6009). A send in a line begun over the lamp's voice or within 1.5 s
-  (`own_echo::TAIL_US`) after its latest words would have played to their
-  end, and sharing at least one word with them
-  (`own_echo::in_tail_with_its_words`, judged on the second route as the
-  line's words come, whether or not `LAMP_SECOND_OWN_ECHO` is on, and kept
-  with the waiting write: `services::line_in_echo_tail`,
-  `Pending.echo_tail`, `Turn.in_echo_tail`), may be the lamp's own words
-  heard back, however short: a person's "Yes, send it." shares "send it"
-  with the read-back's "Shall I send it?" (a line of nothing but the
-  read-back's words is held by `own_echo` however short, below; this check
-  holds with the switch off too). Such a send goes only when the
+- **During playback and for 1.5 s afterwards**, the second route marks
+  admitted lines for speaker verification regardless of their words
+  (`services::line_in_echo_tail`, `Turn.in_echo_tail`). A send requires proof
+  that the
   line's voice is the asker's: `Turn.alike`, against the asker's enrolled
   print (`VoiceAsk::Owner`) or else the line that prepared the write
   (`VoiceAsk::Alike`), at `same_voice::SERVICES_SAME_FROM` (0.55) or over,
@@ -1544,7 +1536,7 @@ on #6009, below): there the asker's voice; anywhere else, whoever says it.
   is no other request (`Pending.asked_again`), and a second send with no
   print is `OTHER_VOICE`. In the private room the voice is taken as the
   asker's (`alike` 1.0, no voice or face asked), as the owner accepted on
-  6 Nov. A line begun past the tail, or with none of the lamp's words, is
+  6 Nov. A line begun past the tail is
   held to no voice: whoever says it agrees, and no print is waited for. The
   journal says "a send begun in the lamp's echo tail; its voice beside
   request N's: cosine 0.62" (or "no print"), a score only.
@@ -1565,7 +1557,7 @@ on #6009, below): there the asker's voice; anywhere else, whoever says it.
   "Yes.", "Send." or "Cancel." isn't held as a short sound or as the room's
   lone words, even with nobody in view, and reaches the model. This applies
   only to a line known to have begun clear of the lamp's words; one begun
-  over its voice, within 1.5 s (`own_echo::TAIL_US`) of its words' end, or
+  over its voice, within 1.5 s (`second_provider::PLAYBACK_TAIL_US`) of its words' end, or
   with no hearing hook to say when it began is judged as any other line.
 - **A yes that came back empty** (#6840). If speech to text's final words
   for such a line come back empty but its words on the way, all of the
@@ -1576,7 +1568,7 @@ on #6009, below): there the asker's voice; anywhere else, whoever says it.
   thrown away and counted in the journal, unless lamp-name heard the line
   called at its start: then it is answered on them (#9697,
   docs/not-speech.md). Those words are read for a line
-  in the clear too (`unfinished_words`). On lamp-9adf
+  in the clear too. On lamp-9adf
   on 13 Nov the owner's "Yes." to a calendar move came back as 0 words and
   the write was dropped at the next line.
 - **No nudge, no lamp-said cancel.** The lamp's own "Say 'send it' to send
@@ -1656,53 +1648,9 @@ on #6009, below): there the asker's voice; anywhere else, whoever says it.
   question cut short), or begun with the name and answered with no send
   ("Hey Lamp, what time is it?"), still counts as another request (the
   Reviewer-lead's P3 on #6367).
-- **The lamp's own echo is no line of the person's** (#5846). A line the
-  second route holds as the lamp's own words heard back (`own_echo`,
-  `Echo::Held`) is told through the thread (`Thread::own_echo_held` →
-  `services::own_echo_held`, journal "the lamp's echo, not counted toward the
-  waiting write"): `Pending.echoes` counts it, and an awaited answer checks
-  the person's lines, so it doesn't matter whether the thread hears of the
-  line's start or of its echo first. Each line is counted twice over: by the
-  thread, with no request (`Thread::person` → `line_began(None)`, `lines`),
-  and on the second route with its request as its words are told
-  (`Thread::line_heard` → `line_began(Some(request))`, `heard`, the newest 8
-  ids kept). The person's lines are the larger count less the echoes, and an
-  echo is taken off only for a request counted with its id, and once: the
-  mark goes with its id among the newest 8, so a repeat of it is never taken
-  off again, and a line the thread never counted (a piece joined to a line
-  going on, or with no letter or digit) takes no person's line off. A cut
-  the echo's start alone made (begun over the lamp's voice, `voice_began`
-  for that request, `Pending.cut_by`) is undone with it; a cut by the lamp's
-  answer stopped, by another line, or by the thread's own timing
-  (`began_in`) stays, and refuses the send as `NOT_READ_BACK`. On lamp-29e7
-  on 9 Nov the read-back's own "go ahead and send it", heard back, was
-  counted as the first line, and the owner said "send" five times.
-- **The read-back's own words heard back never agree for the person**
-  (App Only's and Thirteen's P1s on #6009). A waiting write's read-back is
-  judged by `own_echo` as any line of the lamp's, and held more: a line of
-  nothing but its words (each in a run of at least 2 the read-back says in
-  order), however short, begun over its voice or within the 1.5 s tail, is
-  held as its echo even though the read-back ends on a question, "Shall I
-  send it?", which would pass an ordinary question's echo begun after it
-  (App Only's and Thirteen's P1s on #6206). A late piece of its tail, "send
-  it.", "go ahead.", "save it." or "Gửi nhé.", reads as a yes, and in the
-  private room no voice is judged for a send. The lamp's words are a
-  read-back when a write waits that was prepared in their request, or whose
-  yes the lamp asked for once more there (`services::reads_back_in`,
-  `own_echo::Said::read_back`); no other answer's echo is held more than
-  before. The person's own yes then comes as the next line. A line with a
-  word of the person's, "Yes, send it." or "Um, yes, send it.", begun in the
-  tail, is an answer to the lamp's question and reaches the model whole;
-  what keeps the lamp from sending on its own words there is the send's
-  voice check in the tail ("In the lamp's echo tail, the asker's voice",
-  above): such a line shares "send it" with the read-back, so it is marked,
-  the lamp's own voice is not the asker's, and no print twice cancels. A
-  lone "Yes." the lamp did not say is not marked, and goes whoever says it,
-  as does any line begun after the tail.
-  Until 11 Nov the read-back ended "Say 'yes, send it' to send it.": a
-  person who said that phrase right on the lamp's last word was held once
-  and said it again (lamp-3e83, 10 Nov), and "Okay, yes, send it." reached
-  the model as "Okay,".
+- **Echo and read-back.** The [sentence detector](sentence.md) masks matched
+  playback before recognition. An admitted line counts once. Repeating the
+  lamp's words cannot undo a cut or revive a cancelled read-back.
 - **After a send** the model is told one fixed line: "Say only that it was
   sent, in the conversation's language." when the service answered
   `sent: true`; "Say only that the file was made in their Google Drive,
@@ -2312,10 +2260,8 @@ whole):
   (`services::skill_write_approve`), with the `sha256` of the package
   said back: `lamp-services` refuses "the skill on the lamp is not the
   one said back" when another is installed. Its answer's `public` repositories
-  are said as "anyone can see" what it posts. While the yes is awaited, a
-  line made only of the lamp's own words, begun over its voice or within
-  the 1.5 s echo tail, is held even in the private room
-  (`own_echo::yes_echo`), and an approval in its request is refused. A
+  are said as "anyone can see" what it posts. The [sentence detector](sentence.md)
+  filters playback before recognition. A
   decline, a wait or a change approves nothing. Who says yes is not
   checked.
 - **"I sent …"** (`crate::skill_writes_told`). The second route asks

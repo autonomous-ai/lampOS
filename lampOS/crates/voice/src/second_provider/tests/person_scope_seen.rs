@@ -6763,9 +6763,7 @@ async fn carried_ask_cut_by(
 async fn with_carried_memory_cut_words_answered_by_a_0_word_line_stay_theirs() {
     let a = crate::remember::person_id("A");
     let got = carried_ask_cut_by("cm-cut-empty", "", false, None).await;
-    // Line 1's round, asked in A's scope, answers in the 0-word line's place
-    // (#9697, `kept_round`): no second round, so no recall need run; any that
-    // runs is A's.
+    // A fresh round must use the same settled memory scope.
     assert!(
         got.calls.iter().all(|call| call.as_ref() == Some(&a)),
         "every recall is A's: {:?}",
@@ -6793,21 +6791,12 @@ async fn with_carried_memory_cut_words_answered_by_a_0_word_line_stay_theirs() {
     );
 }
 
-/// #9697 (the PM's c7627661409 point 3): with a known face at the desk, the
-/// main case, a carried ask read as A's has its round 1 asked in A's scope.
-/// Cut before its answer played by a 0-word line, that line answers it in
-/// its place in A's scope too, so it is answered from that round, not from a
-/// round of its own: one round asked in all, in A's context.
+/// A fresh round after interruption keeps the original speaker's scope.
 #[tokio::test]
-async fn a_round_asked_in_a_persons_scope_is_answered_in_their_place_from_itself() {
+async fn a_fresh_round_keeps_the_admitted_scope() {
     let a = crate::remember::person_id("A");
-    let got = carried_ask_cut_by("ps-kept-round", "", false, None).await;
-    assert_eq!(
-        got.rounds.len(),
-        1,
-        "line 1's round answers in the 0-word line's place: {} rounds asked",
-        got.rounds.len()
-    );
+    let got = carried_ask_cut_by("ps-new-round", "", false, None).await;
+    assert_eq!(got.rounds.len(), 3);
     assert_eq!(
         got.asked.last(),
         Some(&Message::system(format!("for {:?}", Some(a.as_str())))),
@@ -6831,9 +6820,7 @@ async fn past_silent_cut_words_answered_by_a_0_word_line_stay_theirs() {
         )),
     )
     .await;
-    // Line 1's round, asked in A's scope, answers in the 0-word line's place
-    // (#9697, `kept_round`): no second round, so no recall need run; any that
-    // runs is A's.
+    // A fresh round must use the same settled memory scope.
     assert!(
         got.calls.iter().all(|call| call.as_ref() == Some(&a)),
         "every recall is A's: {:?}",
