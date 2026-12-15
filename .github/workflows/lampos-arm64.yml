@@ -498,7 +498,7 @@ jobs:
             sudo apt-get -o DPkg::Lock::Timeout=300 update
           fi
           sudo DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 install -y --no-install-recommends \
-            ca-certificates curl git build-essential pkg-config clang libclang-dev libasound2-dev procps file
+            ca-certificates curl git build-essential pkg-config clang libclang-dev libasound2-dev procps file systemd-container
       - uses: actions/checkout@v4
         with:
           # A pull request's merge commit and its first parent (lamp-voice), for the crates it changes.
@@ -598,6 +598,13 @@ jobs:
           --build-log lampOS/arm64-schedule-example.jsonl
           --build-log lampOS/arm64-expression-example.jsonl
           --out lampOS/arm64-out
+      # Exercise the exact release export before a train can lend it to a push.
+      # Shared startup code can live anywhere in the workspace.
+      - name: unit start smoke (product services under systemd)
+        timeout-minutes: 8
+        run: |
+          python3 -B lampOS/tools/unit-smoke/test_smoke.py
+          bash lampOS/tools/unit-smoke/run.sh lampOS/arm64-out
       # The tree built and tested here (a pull request's: its merge's), which publish
       # checks against the commit it publishes (#6556). Not in SHA256SUMS: not a binary.
       - name: record the tested tree
