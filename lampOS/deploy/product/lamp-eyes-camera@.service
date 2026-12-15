@@ -9,6 +9,9 @@
 # channel carries a helper that takes the ids alone since stable 8250 (#4077).
 [Unit]
 Description=lampOS eyes' camera helper (lamp-eyes reauthorize-camera)
+# A lamp updated before its first robot file still has every part.
+ConditionPathExists=|!/etc/lampOS/robot.toml
+ConditionPathExists=|/etc/lampOS/parts/eyes
 CollectMode=inactive-or-failed
 
 [Service]
