@@ -3532,7 +3532,7 @@ fn now() -> MonoTime {
 }
 /// How the last two seconds of 10 ms blocks were judged, for a record:
 /// the detector's score in twentieths, the level on the face's scale, and
-/// how many speech-like blocks were below a diagnostic reference level.
+/// how many the detector scored as speech and the faint floor turned away.
 /// Numbers about the sound, and nothing of the sound itself.
 fn last_blocks(judged: &VecDeque<(u8, u8, bool)>) -> Value {
     json!({
@@ -6741,7 +6741,7 @@ fn conversation_with_gate_inner(
         crate::day_tally::start_from_environment();
     }
     leases.keep(rig, owner, &mut stalls)?;
-    // A legacy level for diagnostics only, with a separate room estimate,
+    // The level under which sound is not speech, which may follow the room;
     // the speech blocks of the turn in hand and of the moment before it,
     // until it is known whether they were for the lamp; and the turn they
     // belong to.
@@ -6749,10 +6749,27 @@ fn conversation_with_gate_inner(
         .faint_level
         .map(|lowest| crate::room_floor::RoomFloor::new(lowest, monotonic_us()));
     let mut floor_recorded: Option<(u8, Option<u8>)> = None;
+    let mut near = crate::room_floor::Near::from_environment();
     // Whether an utterance was said close to the lamp, for the scrap gate.
     let mut rise = crate::room_floor::Rise::from_environment();
-    // Two seconds of score, level and optional diagnostic comparison.
+    // The last two seconds of blocks as the detector and the floor judged
+    // them, for the record of an utterance thrown out as not speech:
+    // twentieths of the detector's score, the level, and whether the floor
+    // turned the block away. Numbers only.
     let mut judged_blocks: VecDeque<(u8, u8, bool)> = VecDeque::new();
+    // The lamp's name heard in a line the faint floor turned away, said in
+    // one log line a hearing (#5540): only with the floor and the bus, read
+    // as its own subscriber so that no rule's reading of `name/heard` moves.
+    let mut faint_named = crate::faint_named::FaintNamed::default();
+    let mut faint_names_in = room_floor
+        .is_some()
+        .then(|| {
+            crate::bus_out::NameIn::from_environment_as(
+                lamp_msgs::NameHeard::TOPIC,
+                crate::faint_named::SUBSCRIBER,
+            )
+        })
+        .flatten();
     let mut turn_blocks: Vec<u8> = Vec::new();
     let mut loose_blocks: VecDeque<(u64, u8)> = VecDeque::new();
     let mut floor_turn: Option<u64> = None;
@@ -8523,6 +8540,7 @@ fn conversation_with_gate_inner(
             }
             if words_heard(&event) {
                 last_turn_us = monotonic_us();
+                second_look.words_heard();
             }
             if let (
                 Some(hold),
@@ -9741,7 +9759,15 @@ fn conversation_with_gate_inner(
             if let Some(mic) = mic_out.as_mut() {
                 mic.block(&frame.samples, at);
             }
-            // While keeping an answer in a busy room, let it finish.
+            // What is too faint to be someone at the lamp is not speech,
+            // whatever the detector makes of it: on lamp-4ace a run of
+            // "utterances" at the bottom of the scale, voices across the
+            // office or its own motors, were sent to the provider, came
+            // back as "¿Qué?", and were taken for the person at the lamp
+            // going on or cutting in.
+            // Nor is a voice over the first seconds of an answer the lamp
+            // is giving to something asked in a busy room: it finishes what
+            // it was asked, as a person among people talking would.
             let keeping_answer = reply.as_ref().is_some_and(|current| {
                 busy_answer_since.is_some_and(|(turn, since)| {
                     turn == current.owner.turn()
@@ -9804,15 +9830,26 @@ fn conversation_with_gate_inner(
                     floor.not_for_the_lamp(level);
                 }
             }
+            let under_floor = faint
+                .is_some_and(|faint| !near.hears(heard_level, faint, frame.read_completed_at_us));
             if judged_blocks.len() == 200 {
                 judged_blocks.pop_front();
             }
             judged_blocks.push_back((
                 (frame.probability.clamp(0.0, 1.0) * 20.0).round() as u8,
                 heard_level,
-                faint.is_some_and(|level| heard_level < level),
+                under_floor,
             ));
-            let probability = if keeping_answer {
+            if faint_names_in.is_some() {
+                faint_named.block(
+                    frame.read_completed_at_us,
+                    frame.probability,
+                    heard_level,
+                    faint,
+                    under_floor,
+                );
+            }
+            let probability = if keeping_answer || under_floor {
                 0.0
             } else {
                 frame.probability
@@ -12478,12 +12515,26 @@ fn conversation_with_gate_inner(
                 }
             }
         }
+        // The name heard in a line the faint floor turned away: one log
+        // line a hearing (#5540).
         if reply_sounding(&playback_mask, reply, clock) {
+            // `LAMP_NAME_QUIET`: nor is it a quiet call (`name_bright`).
             crate::name_bright::sounding(clock);
+        }
+        if let Some(names) = faint_names_in.as_mut()
+            && let Some((began, score)) = names.newest_scored(clock)
+            && let Some(line) = faint_named.named(began, clock, score)
+        {
+            eprintln!("{line}");
         }
         if let Some(names) = name_in.as_mut()
             && let Some((began, score)) = names.newest_scored(clock)
         {
+            // #8136: the floor's verdict on the
+            // hearing, for a request with no words.
+            if faint_named.turned_away(began, clock) {
+                second_look.turned_away(began);
+            }
             second_look.name_heard(began, score);
             name_began_us = name_began_us.max(Some(began));
         }

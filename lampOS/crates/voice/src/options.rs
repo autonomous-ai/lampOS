@@ -461,8 +461,9 @@ pub struct DirectedOptions {
     /// the end-of-speech wait, 3 s at most; it needs the bus, where the
     /// lamp's name is heard (`LAMP_BUS=on` and `lamp-name`).
     pub call_wait_blocks: Option<u16>,
-    /// Optional diagnostic reference for room and sent-audio statistics.
-    /// Retained for existing service command lines. Never gates speech.
+    /// A capture block quieter than this, on the face's scale of loudness
+    /// after cancellation (`ring_face::level_of`), is not speech whatever
+    /// the detector scores it. None leaves every block to the detector.
     pub faint_level: Option<u8>,
 }
 impl DirectedOptions {

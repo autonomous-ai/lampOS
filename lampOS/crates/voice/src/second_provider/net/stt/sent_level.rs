@@ -2,11 +2,13 @@
 //! line's end in the journal (#8776): 16 kHz after the canceller, the same
 //! samples the service gets, counted where each block goes out.
 
-/// The 20 ms at 16 kHz used for each diagnostic level comparison.
+/// The samples in one of the coordinator's capture blocks, 20 ms at
+/// 16 kHz: the block the faint floor judges, by its level
+/// ([`crate::ring_face::level_of`]).
 const BLOCK_SAMPLES: usize = 320;
 
-/// The worker's diagnostic reference from `--faint-floor-db`, on the
-/// face's scale. [`SentLevel`] counts the share over that level.
+/// The worker's flag for the faint floor `--faint-floor-db` sets (its
+/// lowest), on the face's scale: what [`SentLevel`] counts the share over.
 pub const FLAG: &str = "--sent-floor-level";
 
 /// The floor this worker was given, if any ([`take`]).

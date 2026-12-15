@@ -68,15 +68,52 @@ language other than English or Vietnamese is a noise, and is not answered
 ([character.md](character.md)). The lamp's light still shows that it heard
 something for the length of the sound.
 
-### Soft openings and trailing syllables
+### A short phrase thrown out as a sound, and the floor that did it
 
-In an early replay the detector scored 50 blocks as speech, but the old
-−28 dBFS cutoff discarded 28. The remaining 22 fell short of the 30-block
-check. The volume cutoff and both exceptions to it have been removed.
-A quiet opening and a trailing syllable now keep their activity score
-without a louder lead-in or a name. A diagnostic `--faint-floor-db`
-reference, when supplied, counts speech-like blocks below it in
-`last_blocks.under_floor`. It never zeroes their probabilities.
+"Good night, Lamp." was thrown out as a sound in 5 of 8 played runs on
+2026-10-13. Blocks under the faint floor ([character.md](character.md),
+`--faint-floor-db`, -28 dBFS on lamp-4ace) are not counted as speech
+whatever the detector makes of them, and that was applied to each 10 ms
+block alone. A `not_speech` record now carries how the last two seconds
+of blocks were judged (`last_blocks`: twentieths of the detector's score,
+the level, and how many blocks the detector scored as speech and the
+floor turned away). The first one recorded: the detector scored 50 blocks
+of the phrase as speech; it began at about -20 dBFS and trailed to about
+-30; 28 of the 50 were turned away for being 1 to 4 dB under the floor,
+and the 22 left were under the 30 an utterance needs.
+
+So a block under the floor is now still counted for a while after a run of
+blocks over it (`crates/voice/src/room_floor.rs`, `Near`): six blocks in a
+row, as many as begin an utterance, and then 400 ms (`LAMP_FAINT_HOLD_MS`
+in the voice unit; unset or 0, each block is judged alone as before). A
+voice across the room has a block at the floor now and then and no such
+run.
+
+On lamp-4ace with the hold at 400 ms, none of 7 short phrases was thrown
+out (six "Good night, Lamp." and a "Thank you, Lamp."), utterances with a
+middle level of -28 to -31 dBFS and a loudest tenth of -23 to -25 among
+them, and four lines played at a tenth of the volume were not admitted at
+all.
+
+Hearing the lamp's name has no effect on the faint floor. Quiet blocks
+pass only when the preceding run earned the hold described above.
+
+A stricter run was then tried, each of the six blocks 3 dB clear of the
+floor, to make it harder for a colleague's voice at the floor to earn the
+hold. Replaying the one recorded phrase, it made no difference (49 blocks
+counted either way), and on the lamp the next four short phrases passed.
+The fifth did not: its loud start was four blocks 3 dB over, one just
+over, two more and one just over, eight in a row over the floor and never
+six in a row at the stricter level, and it was thrown out with 9 and 12
+blocks counted. The stricter run was taken out again. One recording had
+been too little to choose it by.
+
+Not shown: the thing the floor is for, colleagues' voices from across a
+working office, which nothing played here stands in for. With the hold, a
+voice whose loud moments sit just over the floor is let in where before
+only its loud blocks were counted; how often that happens in the real
+office is to be read from the `not_speech` records and the count of turns
+admitted on a working day.
 
 ### A word thrown out as a sound: "Hello?"
 
