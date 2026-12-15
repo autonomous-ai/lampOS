@@ -6,7 +6,8 @@
 
 A pull request passes when:
 - it is open and not a draft;
-- it has a READ-OK by a reader other than its author at its head, or at an earlier head with the same patch
+- it is text only (Markdown or root goals/ skipped by both build filters), or has a READ-OK
+  by a reader other than its author at its head, or at an earlier head with the same patch
   (each commit's own +/- lines identical: a plain rebase keeps a read, joining.md);
 - every HOLD on it is lifted: by a later READ-OK from the HOLD's own writer, or by the PM's recorded lift: a
   comment carrying the PM's marker whose first line is "PM-LIFT c<id>" alone, naming the HOLD's comment (a
@@ -40,8 +41,10 @@ import argparse
 import json
 import os
 import re
+import runpy
 import subprocess
 import sys
+from pathlib import Path
 
 REPO = os.environ.get("GITHUB_REPOSITORY", "autonomous-ai/lampOS")
 CONTEXT = "lampOS review gate"
@@ -291,9 +294,26 @@ def part_one(text):
     return n or None
 
 
-def readme_flags(base, head):
+def text_only(files, count):
+    """Use the required check's own filters. A truncated compare or a code rename needs a read."""
+    if not files or len(files) != count:
+        return False
+    paths = [f["filename"] for f in files] + [f["previous_filename"] for f in files if "previous_filename" in f]
+    if not all(path.endswith(".md") or path.startswith("goals/") for path in paths):
+        return False
+    scripts = Path(__file__).resolve().parent
+    checks = runpy.run_path(str(scripts / "lampos-required.py"))
+    for workflow in checks["WATCHED"]:
+        patterns = checks["pr_paths"]((scripts.parents[1] / workflow).read_text())
+        if not patterns or checks["taken"](patterns, paths):
+            return False
+    return True
+
+
+def readme_flags(base, head, compare=None):
     """Why base...head breaks the README rule ([] if it doesn't), from the compare API alone."""
-    compare = api(f"repos/{REPO}/compare/{base}...{head}")
+    if compare is None:
+        compare = api(f"repos/{REPO}/compare/{base}...{head}")
     since = compare["merge_base_commit"]["sha"]
     changed = {f["filename"]: f for f in compare.get("files", [])}
     flags = []
@@ -335,6 +355,9 @@ def gate(number):
     why = []
     cache = {}
     train = is_train(pr)
+    base = pr["base"]["sha"]
+    compare = api(f"repos/{REPO}/compare/{base}...{head}")
+    text = not train and text_only(compare.get("files", []), pr.get("changed_files"))
     if train:
         holds = standing_holds(found)
         if holds:
@@ -349,13 +372,18 @@ def gate(number):
                                 same=lambda read, at: same_patch(read, at, cache))
             if not_ok:
                 why.append(f"member #{member} {sha[:10]}: {not_ok}")
+    elif text:
+        if holds := standing_holds(found):
+            why.append(f"a HOLD at {holds[-1][0]} stands")
     else:
         not_ok = read_ok_at(found, head, same=lambda read, at: same_patch(read, at, cache))
         if not_ok:
             why.append(not_ok)
-    why += readme_flags(pr["base"]["sha"], head)
+    why += readme_flags(base, head, compare)
     if why:
         return False, "; ".join(why), head
+    if text:
+        return True, "Text only: ARM64 and clippy skip every path, no standing HOLD, no READ-OK needed", head
     if train:
         listed = ", ".join(f"#{m}" for m, _ in MEMBER.findall(pr.get("body") or ""))
         return True, f"train: no HOLD on it; {listed} each READ-OK'd at its sha (or the same patch) by a non-author", head
