@@ -4137,6 +4137,7 @@ impl ToolDesk {
                     != request;
                 let onboarding = crate::sleep_asked::during_onboarding(request);
                 let told = crate::language_asked::answer(
+                    &call.name,
                     &call.args,
                     heard,
                     onboarding,
@@ -4153,7 +4154,7 @@ impl ToolDesk {
                     sent,
                 );
                 eprintln!(
-                    "lamp-voice provider: request {request}: the model asked to change the language"
+                    "lamp-voice provider: request {request}: the model asked to change the language or the voice"
                 );
             }
             Route::DeskTime => {

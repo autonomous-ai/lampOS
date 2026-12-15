@@ -2,8 +2,9 @@
 //! when the person at the lamp asks it to change the language it speaks in
 //! from now on. Until now only the app, the cloud or the SDK could
 //! (`language.set`), and the lamp answered one turn in the new language, or
-//! agreed, and then went on in the old one. The voice (`voice.set`) is not
-//! changed here: the app keeps it.
+//! agreed, and then went on in the old one. "Lamp, use Brian's voice" is
+//! the second function here, [`VOICE_NAME`], the same way: the app's
+//! `voice.set` line, `{"voice": name}`, a name in the lamp's voices.
 //!
 //! The change goes to the same root helper the app's does, `lamp-setup
 //! change` on [`SOCKET`], as the app's own line, `{"language": code}`, and
@@ -24,8 +25,10 @@ use serde_json::{Value, json};
 use std::path::Path;
 use std::time::Duration;
 
-/// The function the model calls.
+/// The function the model calls for the language.
 pub const NAME: &str = "change_language";
+/// The function the model calls for the voice.
+pub const VOICE_NAME: &str = "change_voice";
 /// Root's change helper (`deploy/product/lamp-setup-change.socket`).
 pub const SOCKET: &str = "/run/lampos-setup-change/change.sock";
 /// How long the helper is waited on: it answers once the file is written,
@@ -115,8 +118,39 @@ pub const LANGUAGES: [(&str, &str, &[&str]); 8] = [
     ),
 ];
 
+/// Either function's name.
 pub fn is_tool(name: &str) -> bool {
-    name == NAME
+    name == NAME || name == VOICE_NAME
+}
+
+/// Both functions, declared together.
+pub fn tools() -> Vec<Tool> {
+    vec![tool(), voice_tool()]
+}
+
+/// The voice's function: a name in the lamp's voices, as said.
+pub fn voice_tool() -> Tool {
+    Tool {
+        name: VOICE_NAME.into(),
+        description: "Call this only when the person at the lamp asks you to use another of your \
+                      voices from now on, by name or kind. Never for louder, softer, faster, \
+                      whispering or acting a character: that is how you speak, not which voice. Give \
+                      the voice's name as they said it. If they ask for a kind of voice (a man's, a \
+                      woman's) and name none, call it with that word: it gives you names to offer. \
+                      Then say exactly what it gives you as \"say\", and nothing else."
+            .into(),
+        parameters: Some(json!({
+            "type": "object",
+            "properties": {
+                "voice": {
+                    "type": "string",
+                    "description": "The voice's name, as the person said it."
+                }
+            },
+            "required": ["voice"]
+        })),
+        silent: false,
+    }
 }
 
 pub fn tool() -> Tool {
@@ -146,25 +180,114 @@ pub fn tool() -> Tool {
 /// What the model is told of `call`'s arguments, `heard` whether its line
 /// was spoken at the lamp, `onboarding` whether onboarding is under way.
 /// Asks the helper on `socket`, counting sends in [`SENT_FILE`].
-pub fn answer(args: &Value, heard: bool, onboarding: bool, socket: &Path) -> Value {
+pub fn answer(name: &str, args: &Value, heard: bool, onboarding: bool, socket: &Path) -> Value {
     let mut helper = Helper::NotAsked;
     let sent = Path::new(SENT_FILE);
     let now = unix_now();
-    let told = answer_with(
-        args,
-        heard,
-        onboarding,
-        crate::language::at_start(),
-        sends_left(&read_sent(sent), now),
-        |line| {
-            record_sent(sent, now);
-            let reply = crate::tools::reached(socket, line, ANSWER_WITHIN);
-            helper = Helper::of(reply.as_ref());
-            reply
-        },
-    );
-    eprintln!("{}", journal_line(args, heard, onboarding, helper));
+    let left = sends_left(&read_sent(sent), now);
+    let ask = |line: &Value| {
+        record_sent(sent, now);
+        let reply = crate::tools::reached(socket, line, ANSWER_WITHIN);
+        helper = Helper::of(reply.as_ref());
+        reply
+    };
+    let (told, line) = if name == VOICE_NAME {
+        let told = voice_answer_with(args, heard, onboarding, left, ask);
+        (told, voice_journal_line(args, heard, onboarding, helper))
+    } else {
+        let told = answer_with(
+            args,
+            heard,
+            onboarding,
+            crate::language::at_start(),
+            left,
+            ask,
+        );
+        (told, journal_line(args, heard, onboarding, helper))
+    };
+    eprintln!("{line}");
     told
+}
+
+/// The journal's line for a voice call: the lamp's own voice name when the
+/// asked one is in its voices (a catalogue name, never a person's), else
+/// `other`, and fixed labels.
+pub fn voice_journal_line(args: &Value, heard: bool, onboarding: bool, helper: Helper) -> String {
+    let asked = args
+        .get("voice")
+        .and_then(Value::as_str)
+        .and_then(known_voice)
+        .unwrap_or("other");
+    format!(
+        "lamp-voice: {VOICE_NAME} asked {asked} heard={heard} onboarding={onboarding}: the change helper {}",
+        helper.label()
+    )
+}
+
+/// The voice's answer, as [`answer_with`] is the language's.
+pub fn voice_answer_with(
+    args: &Value,
+    heard: bool,
+    onboarding: bool,
+    left: usize,
+    ask: impl FnOnce(&Value) -> Option<Option<Value>>,
+) -> Value {
+    if !heard {
+        return say(VOICE_NOT_HEARD);
+    }
+    if onboarding {
+        return say(crate::sleep_asked::NOT_NOW);
+    }
+    let Some(asked) = args
+        .get("voice")
+        .and_then(Value::as_str)
+        .filter(|asked| !asked.trim().is_empty())
+    else {
+        return say(VOICE_ASK_WHICH);
+    };
+    let Some(name) = known_voice(asked) else {
+        return say(&format!("{NO_SUCH_VOICE} {}", voice_names()));
+    };
+    if left == 0 {
+        return say(TOO_SOON);
+    }
+    match Helper::of(ask(&json!({ "voice": name })).as_ref()) {
+        Helper::Done => say(&format!(
+            "Done. Say only one short line, in the language you speak now, that you are switching to the voice {name} now. Nothing else."
+        )),
+        Helper::Refused => say(NOT_SAVED),
+        Helper::NoAnswer | Helper::AnsweredOddly => say(NOT_CONFIRMED),
+        Helper::NotReached | Helper::NotAsked => say(NOT_REACHED),
+    }
+}
+
+/// Told for a typed line or a skill's voice call.
+pub const VOICE_NOT_HEARD: &str = "Say in a few words that your voice is changed by asking you out loud at the lamp, or in the app.";
+/// Told with no voice given.
+pub const VOICE_ASK_WHICH: &str = "Nothing was changed. Ask in a few words which voice they want.";
+/// Told for a name not in the lamp's voices: the names to offer.
+pub const NO_SUCH_VOICE: &str = "Nothing was changed: there is no voice by that name. Say in a few words that you have no voice by that name, and offer two or three of these by name:";
+
+fn voice_names() -> String {
+    lamp_msgs::chosen_voice::ELEVENLABS_VOICES
+        .iter()
+        .map(|(name, _)| *name)
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// The lamp's voice named `asked`, matched without case or accents, as the
+/// person said it, or none.
+fn known_voice(asked: &str) -> Option<&'static str> {
+    let asked = folded(asked);
+    if asked.is_empty() {
+        return None;
+    }
+    lamp_msgs::chosen_voice::ELEVENLABS_VOICES
+        .iter()
+        .map(|(name, _)| *name)
+        .find(|name| folded(name) == asked)
+        .filter(|name| lamp_msgs::chosen_voice::fit_voice(name).is_ok())
 }
 
 /// What became of the helper's exchange, as the journal names it.
@@ -267,8 +390,9 @@ pub const NO_SUCH_LANGUAGE: &str =
     "Nothing was changed: you do not speak that language yet. Say in a few words which you speak:";
 /// Told with no language given.
 pub const ASK_WHICH: &str = "Nothing was changed. Ask in a few words which language they want.";
-/// Told past [`MOST_SENT`] changes in [`SENT_WITHIN`].
-pub const TOO_SOON: &str = "Nothing was changed: the language was changed several times just now. Say in a few words that they can change it again in a few minutes, or in the app.";
+/// Told past [`MOST_SENT`] changes in [`SENT_WITHIN`], language and voice
+/// counted together: each restarts the voice.
+pub const TOO_SOON: &str = "Nothing was changed: the language or the voice was changed several times just now. Say in a few words that they can change it again in a few minutes, or in the app.";
 /// Told when the helper refused.
 pub const NOT_SAVED: &str = "Nothing was changed. Say in a few words that you could not change it just now, and to try again in a minute.";
 /// Told when the helper was asked and its answer was not read.
@@ -600,6 +724,112 @@ mod tests {
         let off = crate::tools::Settings::default();
         assert!(!names(&off).iter().any(|name| name == NAME));
         assert_eq!(crate::tools::route(&off, NAME), crate::tools::Route::Nobody);
+    }
+
+    #[test]
+    fn a_voice_asked_by_name_goes_to_the_helper_by_its_own_name() {
+        for (asked, name) in [
+            ("adam", "Adam"),
+            ("Brian", "Brian"),
+            ("Agustin", "Agustín"),
+            ("juan carlos", "Juan Carlos"),
+            ("Huyền", "Huyen"),
+            ("Ngân", "Ngan"),
+        ] {
+            let sent = RefCell::new(None);
+            let told = voice_answer_with(&json!({"voice": asked}), true, false, 3, |line| {
+                *sent.borrow_mut() = Some(line.clone());
+                Some(Some(json!({"done": {}})))
+            });
+            assert_eq!(sent.into_inner(), Some(json!({"voice": name})), "{asked}");
+            assert!(said(&told).contains(name), "{told}");
+        }
+    }
+
+    #[test]
+    fn a_voice_is_sent_only_heard_known_and_within_the_shared_bound() {
+        let adam = json!({"voice": "Adam"});
+        assert_eq!(
+            said(&voice_answer_with(&adam, false, false, 3, never)),
+            VOICE_NOT_HEARD
+        );
+        assert_eq!(
+            said(&voice_answer_with(&adam, true, true, 3, never)),
+            crate::sleep_asked::NOT_NOW
+        );
+        assert_eq!(
+            said(&voice_answer_with(&adam, true, false, 0, never)),
+            TOO_SOON
+        );
+        for kind in ["a man's voice", "nam", "Gandalf", ""] {
+            let told = voice_answer_with(&json!({"voice": kind}), true, false, 3, never);
+            if kind.is_empty() {
+                assert_eq!(said(&told), VOICE_ASK_WHICH);
+            } else {
+                assert!(said(&told).starts_with(NO_SUCH_VOICE), "{kind}: {told}");
+                assert!(said(&told).contains("Brian") && said(&told).contains("Rachel"));
+            }
+        }
+        assert_eq!(
+            said(&voice_answer_with(&json!({}), true, false, 3, never)),
+            VOICE_ASK_WHICH
+        );
+        let late = voice_answer_with(&adam, true, false, 3, |_| Some(None));
+        assert_eq!(said(&late), NOT_CONFIRMED);
+        let refused = voice_answer_with(&adam, true, false, 3, |_| {
+            Some(Some(json!({"refused": "x"})))
+        });
+        assert_eq!(said(&refused), NOT_SAVED);
+    }
+
+    /// A voice call's journal names a catalogue voice or `other`, never what
+    /// the person said.
+    #[test]
+    fn the_voice_journal_never_holds_a_name_said() {
+        for helper in [Helper::NotAsked, Helper::Done, Helper::Refused] {
+            let line = voice_journal_line(
+                &json!({"voice": "Zyxwvut Sentinelname"}),
+                true,
+                false,
+                helper,
+            );
+            assert!(
+                !line.contains("Zyxwvut") && line.contains("asked other"),
+                "{line}"
+            );
+            let known = voice_journal_line(&json!({"voice": "huyền"}), true, false, helper);
+            assert!(
+                known.contains("asked Huyen") && !known.contains("huyền"),
+                "{known}"
+            );
+        }
+    }
+
+    #[test]
+    fn both_functions_are_declared_together_and_routed_alike() {
+        let flags = vec![FLAG.to_owned()];
+        let (on, _) = crate::tools::take(&flags).unwrap();
+        let names: Vec<String> = crate::tools::declared(&on)
+            .into_iter()
+            .map(|tool| tool.name)
+            .collect();
+        assert!(names.iter().any(|name| name == NAME));
+        assert!(names.iter().any(|name| name == VOICE_NAME));
+        assert_eq!(
+            crate::tools::route(&on, VOICE_NAME),
+            crate::tools::Route::Language
+        );
+        let off = crate::tools::Settings::default();
+        assert_eq!(
+            crate::tools::route(&off, VOICE_NAME),
+            crate::tools::Route::Nobody
+        );
+        let voice = voice_tool();
+        assert!(
+            voice.parameters.unwrap()["properties"]
+                .get("language")
+                .is_none()
+        );
     }
 
     #[test]

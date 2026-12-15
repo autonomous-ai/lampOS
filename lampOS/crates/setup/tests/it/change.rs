@@ -1348,17 +1348,21 @@ fn a_reply_to_a_caller_gone_is_not_taken_and_not_an_error() {
     assert_eq!(taken, b"{\"done\":{\"language\":\"es\"}}\n");
 }
 
-/// lamp-voice may ask the language alone, as the person at the lamp asked
-/// out loud, and no other change: not the voice, not two keys.
+/// lamp-voice may ask the language or the voice, one of them, as the
+/// person at the lamp asked out loud, and no other change.
 #[test]
-fn lamp_voice_may_ask_only_the_language() {
-    for line in [r#"{"language":"fr"}"#, "{\"language\": \"es\"}\n"] {
+fn lamp_voice_may_ask_only_the_language_or_the_voice() {
+    for line in [
+        r#"{"language":"fr"}"#,
+        "{\"language\": \"es\"}\n",
+        r#"{"voice":"Adam"}"#,
+    ] {
         assert!(change::voice_asker_may(line), "{line}");
     }
     for line in [
-        r#"{"voice":"Adam"}"#,
         r#"{"language":"fr","voice":"Adam"}"#,
         r#"{"language":1}"#,
+        r#"{"voice":true}"#,
         r#"{"character":"cheerful"}"#,
         r#"{"shutdown":"lamp"}"#,
         r#"{"restart":"lamp"}"#,

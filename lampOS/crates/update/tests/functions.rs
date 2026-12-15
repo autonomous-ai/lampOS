@@ -59,9 +59,11 @@ const SERVICES: &str = "services";
 
 /// The lamp's own functions a product lamp's chat request offers now, on the
 /// product's route (`LAMP_VOICE_ROUTE=second`, bound
-/// `lamp_voice::second_provider::MAX_TOOLS`): the voice's own 35 (the
-/// language asked out loud's `change_language` since #10737, declared
-/// wherever root's change helper's socket is, a set-up lamp; before it 34:
+/// `lamp_voice::second_provider::MAX_TOOLS`): the voice's own 36 (the
+/// voice asked out loud's `change_voice` beside it since the stacked voice
+/// step; before it 35: the language asked out loud's `change_language`
+/// since #10737, declared wherever root's change helper's socket is, a
+/// set-up lamp; before it 34:
 /// the desk
 /// time's `desk_time` since `LAMP_DESK_TIME` is on in the product, #7694,
 /// and before it 33: a made skill's change, `change_skill`, beside `make_skill` since #8008, so
@@ -92,14 +94,14 @@ const SERVICES: &str = "services";
 /// Pose's `set_pose` and the wellbeing skills' `[stop]`, `wellbeing_nudges`,
 /// were 3 before it; the FAQ's `lamp_help` since #5790, Light show's
 /// `light_show` since #5745, Light scenes' `light_scene` and Point the
-/// light's `point_light` since #5744): 55, and 59 with the route's 4 (the
+/// light's `point_light` since #5744): 56, and 60 with the route's 4 (the
 /// search, its fetch, the weather and the look), within the bound of 64;
 /// 52 was past the bound of 48 it had until #7433, which left out the
 /// fetch, the time elsewhere, `reports_state` and the weather on every lamp. However many skills
 /// are installed, the skills' stay 1. The test prints this split. A change
 /// to it is a change to what every session is told: say in its pull
 /// request what is left out past the bound, if anything.
-const PRODUCT_FUNCTIONS: usize = 55;
+const PRODUCT_FUNCTIONS: usize = 56;
 
 /// Every `Environment=` of a voice unit's `[Service]`.
 fn voice_environment(unit: &str) -> Vec<(String, String)> {

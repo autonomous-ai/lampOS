@@ -1125,10 +1125,10 @@ fn core_tools_within(settings: &Settings, bound: usize, described: usize) -> Vec
     if settings.sleep_asked {
         tools.push(crate::sleep_asked::tool());
     }
-    // "Speak Spanish from now on": the language, to root's
-    // change helper as the app's are (`language_asked`).
+    // "Speak Spanish from now on", "use Brian's voice": the language or
+    // the voice, to root's change helper as the app's are (`language_asked`).
     if settings.language_asked {
-        tools.push(crate::language_asked::tool());
+        tools.extend(crate::language_asked::tools());
     }
     if settings.seen_activity {
         // The offer only with the voice's own (`LAMP_SEEN_VOICE_OFFER`).
@@ -1822,6 +1822,7 @@ fn answer_inner(
             }
         }
         Route::Language => ToolAnswer::plain(crate::language_asked::answer(
+            &call.name,
             &call.args,
             heard,
             crate::sleep_asked::during_onboarding(request),

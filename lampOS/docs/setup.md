@@ -981,14 +981,17 @@ unplug.md step 7): its line is read, and only exactly `{"shutdown":"lamp"}`
 is taken (`change::turn_off_asker_may`); any other line from it, a restart
 or a setting included, gets the same refusal with nothing changed. The
 third is `lamp-voice.service`, by its cgroup (`keys::VOICE_CGROUP`), for the
-language asked out loud at the lamp alone ("Lamp, speak Spanish from now on",
-the voice's `change_language`, `crates/voice/src/language_asked.rs`): its line
-is read, and only exactly one key, `{"language": string}`, is taken
-(`change::voice_asker_may`), the code then checked again by `parse` as the
-app's is; any other line from it, the voice's `{"voice": …}` included, gets
-the same refusal with nothing changed. `LAMP_SETTINGS_CHANGE` does not gate
+language or the voice asked out loud at the lamp alone ("Lamp, speak Spanish
+from now on", "use Brian's voice": the voice's `change_language` and
+`change_voice`, `crates/voice/src/language_asked.rs`): its line is read, and
+only exactly one key, `{"language": string}` or `{"voice": string}`, is taken
+(`change::voice_asker_may`), the value then checked again by `parse` as the
+app's is (the 8 codes; a name in `ELEVENLABS_VOICES`); any other line from
+it, two keys or the character included, gets the same refusal with nothing
+changed. `LAMP_SETTINGS_CHANGE` does not gate
 the voice's asks: the function is declared wherever this socket is (a set-up
-lamp). The voice sends at most 3 changes in 10 minutes (kept in
+lamp). The voice sends at most 3 changes in 10 minutes, the language and the voice
+counted together (kept in
 `/var/lib/lampOS/voice/language-asked` across the restart each makes), far
 under `lamp-voice.service`'s 10 starts in 600 s, and only for a line heard at
 the lamp, not a typed one or a skill's, and not during onboarding. Anyone

@@ -125,11 +125,6 @@ pub const NO_UNPLUG_APP: &str = " You cannot get ready to be unplugged. If someo
 /// is no way to get it ready, so it says so, and names no app.
 pub const NO_UNPLUG: &str = " You cannot get yourself ready to be unplugged. If someone says they are unplugging you, do not say OK as if you were ready: say plainly, in a few words of your own, that you cannot get yourself ready for it, so pulling the plug is the only way for now.";
 
-/// Told always: no function changes its voice yet (`voice.set` comes from
-/// the app, the cloud or the SDK only; the language has `change_language`,
-/// #10737). "Use Brian's voice" got no function and could be agreed to.
-pub const NO_VOICE: &str = " You cannot change your voice by yourself. If someone asks you to use another voice, do not agree and do not say you did: say in a few words of your own that your voice is changed in the app.";
-
 /// The provider worker's flag, with the switch `on`.
 pub fn arguments(value: Option<&str>) -> Vec<String> {
     if value == Some("on") {
@@ -142,10 +137,13 @@ pub fn arguments(value: Option<&str>) -> Vec<String> {
 /// What a session is told, with `sleep` whether it has `go_to_sleep`,
 /// `unplug` whether it has `prepare_to_unplug`, `app` whether the app's
 /// off button turns it off, and `head` what its head touch does: the
-/// section on what it has no function for, always with [`NO_VOICE`],
-/// then the head's line ([`Head::told`]).
+/// section on what it has no function for, empty with both functions, then
+/// the head's line ([`Head::told`]).
 pub fn told(sleep: bool, unplug: bool, app: bool, head: Head) -> String {
-    let mut told = String::from(NEVER_AGREE);
+    let mut told = String::new();
+    if !(sleep && unplug) {
+        told.push_str(NEVER_AGREE);
+    }
     if !sleep {
         told.push_str(if head == Head::Sleep {
             NO_SLEEP
@@ -156,7 +154,6 @@ pub fn told(sleep: bool, unplug: bool, app: bool, head: Head) -> String {
     if !unplug {
         told.push_str(if app { NO_UNPLUG_APP } else { NO_UNPLUG });
     }
-    told.push_str(NO_VOICE);
     told.push_str(head.told());
     told
 }
@@ -217,10 +214,7 @@ mod tests {
     #[test]
     fn no_unplug_tool_with_the_app_off_button_says_the_app() {
         let told = for_declared(&[tool(crate::sleep_asked::NAME)], true, Head::Sleep);
-        assert_eq!(
-            told,
-            format!("{NEVER_AGREE}{NO_UNPLUG_APP}{NO_VOICE}{HEAD_SLEEPS}")
-        );
+        assert_eq!(told, format!("{NEVER_AGREE}{NO_UNPLUG_APP}{HEAD_SLEEPS}"));
         assert!(told.contains("turn you off from the app first"));
     }
 
@@ -229,14 +223,10 @@ mod tests {
     #[test]
     fn no_unplug_tool_without_the_app_off_button_says_the_plug_and_no_app() {
         let told = for_declared(&[tool(crate::sleep_asked::NAME)], false, Head::Sleep);
-        assert_eq!(
-            told,
-            format!("{NEVER_AGREE}{NO_UNPLUG}{NO_VOICE}{HEAD_SLEEPS}")
-        );
+        assert_eq!(told, format!("{NEVER_AGREE}{NO_UNPLUG}{HEAD_SLEEPS}"));
         assert!(told.contains("pulling the plug is the only way for now"));
         assert!(told.contains("do not say OK as if you were ready"));
-        let before_voice = told.split(NO_VOICE).next().unwrap();
-        assert!(!before_voice.contains("app"), "{told}");
+        assert!(!told.contains("app"), "{told}");
     }
 
     /// #4595: with `prepare_to_unplug` (and `go_to_sleep`) nothing is told,
@@ -247,13 +237,13 @@ mod tests {
             let both = [tool(crate::sleep_asked::NAME), tool(UNPLUG_TOOL)];
             assert_eq!(
                 for_declared(&both, app, Head::Sleep),
-                format!("{NEVER_AGREE}{NO_VOICE}{HEAD_SLEEPS}"),
+                HEAD_SLEEPS,
                 "app {app}"
             );
             let unplug_only = for_declared(&[tool(UNPLUG_TOOL)], app, Head::Sleep);
             assert_eq!(
                 unplug_only,
-                format!("{NEVER_AGREE}{NO_SLEEP}{NO_VOICE}{HEAD_SLEEPS}"),
+                format!("{NEVER_AGREE}{NO_SLEEP}{HEAD_SLEEPS}"),
                 "app {app}"
             );
         }
@@ -305,37 +295,17 @@ mod tests {
         assert_eq!(for_turn(&off, &[]), told(false, false, false, Head::None));
         assert_eq!(
             for_turn(&on, &[tool("other"), tool(UNPLUG_TOOL)]),
-            format!("{NEVER_AGREE}{NO_VOICE}{HEAD_NONE}")
+            HEAD_NONE
         );
         assert_eq!(
             for_turn(&on, &[tool("other")]),
-            format!("{NEVER_AGREE}{NO_UNPLUG}{NO_VOICE}{HEAD_NONE}")
+            format!("{NEVER_AGREE}{NO_UNPLUG}{HEAD_NONE}")
         );
         assert_eq!(
             for_turn(&app, &[tool("other")]),
-            format!("{NEVER_AGREE}{NO_UNPLUG_APP}{NO_VOICE}{HEAD_NONE}")
+            format!("{NEVER_AGREE}{NO_UNPLUG_APP}{HEAD_NONE}")
         );
     }
-    /// Every session, whatever its functions, is told it cannot change its
-    /// voice itself and never to agree to it (#10737, until the voice has a
-    /// function of its own).
-    #[test]
-    fn every_session_is_told_it_cannot_change_its_voice() {
-        let both = [tool(crate::sleep_asked::NAME), tool(UNPLUG_TOOL)];
-        for tools in [&both[..], &[][..]] {
-            for app in [false, true] {
-                for head in [Head::None, Head::Touch, Head::Sleep] {
-                    let told = for_declared(tools, app, head);
-                    assert!(told.starts_with(NEVER_AGREE), "{told}");
-                    assert!(told.contains(NO_VOICE), "{told}");
-                }
-            }
-        }
-        assert!(NO_VOICE.contains("do not agree and do not say you did"));
-        assert!(!NO_VOICE.contains("language"));
-        assert!(lamp_gemini::wire::encode_context(NO_VOICE).is_ok());
-    }
-
     /// #8635: the line is true for the lamp. With head sleep, the three
     /// parts; head touch without sleep, never the hold; no head touch, that
     /// it has none, and never a part of the three. Each is told whatever
