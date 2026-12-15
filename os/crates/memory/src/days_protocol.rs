@@ -53,8 +53,8 @@ enum Extra {
         #[serde(default)]
         category: Option<String>,
         /// With `category`, one for each task the news tells: what the
-        /// person asked the agent for (the words an episode's task line may
-        /// take from the news), and `handoff_id`, their exchange they asked
+        /// person asked the agent for (given to the night as the news
+        /// record's `asked`), and `handoff_id`, their exchange they asked
         /// it in. At least one with `category`, at most 8, none without it.
         #[serde(default)]
         asks: Vec<AgentAsk>,

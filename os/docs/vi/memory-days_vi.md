@@ -2688,7 +2688,8 @@ bị bỏ và đếm theo lý do, mục tốt được ghi.
   hoặc chỉ có lời đèn nói và mang `category` `agent_task` (#10672: tin đèn báo
   việc người đó giao cho agent đã ra sao; mọi lượt chỉ có lời đèn khác, như lời
   đèn tự nói, lời nhắc hay câu skill nói, vẫn bị bỏ qua; một quy tắc duy nhất,
-  `nightly::NIGHT_READS`), trừ lượt nói trước một lần quên của người đó trong ngày hoặc trong một
+  `nightly::NIGHT_READS`; tin việc như vậy có thêm `asked`, điều người đó đã nhờ
+  agent), trừ lượt nói trước một lần quên của người đó trong ngày hoặc trong một
   phút sau nó, và điều đã giữ trong ngày), theo id sau `after_id`, tối đa 128 bản ghi và
   64 KiB; kèm `existing` (mọi dòng hồ sơ hiện tại, rồi 32 fact, episode,
   ahead mới nhất). Chỉ người đã biết (`p-` và 16 chữ số hex); phòng hay phạm
@@ -2712,8 +2713,6 @@ bị bỏ và đếm theo lý do, mục tốt được ghi.
   Trích dẫn không được kiểm tra có liên quan hay không (không so từ,
   #10529): một bản ghi không liên quan của chính người đó dẫn cùng mẫu vẫn
   giữ cho thói quen được kể.
-  `lamp_words` gồm cả câu trả lời của agent trong lô (#10672,
-  `Apply::agent_words`).
 - `nightly_pending {days_back}` (#9396): chỉ đọc; trả `pending:[{person,day}]`,
   những người đã biết có lượt trao đổi mà đêm đọc (`heard` không rỗng, hoặc
   tin việc của agent, `nightly::NIGHT_READS`, #10672) trong hôm nay hoặc `days_back` ngày
@@ -2739,19 +2738,14 @@ bị bỏ và đếm theo lý do, mục tốt được ghi.
   một người đã biết (`p-`; không bao giờ của phòng hay phạm vi quy tắc), và
   chỉ khi mọi lượt nhờ vẫn còn, còn hiệu lực và nói sau mọi dấu quên của
   ngày đó (`nightly::NIGHT_READS`, kiểm lại lúc apply): điều nhờ đã quên
-  không bao giờ quay lại qua tin báo; tin như vậy không được đọc. Prompt giữ
-  nó thành một dòng việc trong episode. Trong mã, `nightly_apply` bỏ
-  (`lamp_words`) mọi episode, fact, dòng hồ sơ, pattern, kế hoạch hay cảm
-  xúc lấy một từ riêng (từ ba chữ trở lên) hay một con số viết bằng chữ số,
-  so ở cả hai phía theo chữ số ASCII, bỏ số 0 đầu: từng dãy chữ số, và các
-  dãy nối qua `:` `.` `,` `-` `/` và khoảng trắng ("9:30", "9 30", "9 giờ 30",
-  "09:30" đều khớp "9:30"; "15.12" khớp "15/12"; "090-123-4567" khớp
-  "0901234567"; chặn thừa là phía an toàn; số viết bằng chữ như "chín giờ
-  rưỡi" không được so, giới hạn của cách so theo từ; `nightly::guard_words`) mà một tin báo trong lô đã nói, không gì khác trong lô
-  có (lời người đó nói, điều đã giữ), không nằm trong điều nhờ hay các từ về
-  việc đã ra sao (`nightly::TASK_WORDS`), dù nó dẫn hay bao bản ghi nào: câu
-  trả lời của agent (thư, tệp, trang web) không bao giờ thành điều về người
-  đó. `category` khác, `asks` không có `category`, `category` không có
+  không bao giờ quay lại qua tin báo; tin như vậy không được đọc. `nightly_prepare`
+  đưa nó thành bản ghi có `heard` rỗng, câu đèn đã nói ở `said` và các điều
+  nhờ ở `asked` (nối bằng "; "); không bản ghi nào khác có `asked`. Câu trả
+  lời của agent không bao giờ được ghi vào memory, nên đêm không bao giờ đọc
+  nó; prompt chỉ giữ tin thành một dòng việc trong episode (điều đã nhờ và
+  việc xong hay chưa, hoặc vì sao không xong), và sau đêm không có so khớp
+  từ nào với tin báo (#10529). Fact hay dòng hồ sơ dẫn tới tin báo vẫn bị bỏ
+  `lamp_words` (`tidy::said_by_the_person`: không có lời nào của người đó). `category` khác, `asks` không có `category`, `category` không có
   `asks`, quá 8, hoặc `handoff_id` không phải lượt của người đó:
   `bad_request`, không ghi gì. Voice chỉ gửi khi mỗi việc mà lượt đó báo đều
   do chính người có phạm vi ấy đồng ý bắt đầu và writer đã ghi lượt nhờ của

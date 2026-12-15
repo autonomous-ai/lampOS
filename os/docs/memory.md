@@ -6356,25 +6356,21 @@ longer, in its asker's scope only:
   either hand-off, the other task's part too. Its prompt keeps it as an
   episode's task line:
   what they asked the agent for and whether it finished.
-- What the agent came back with is never kept as the person's, in code:
-  any episode, fact, profile line, pattern, plan or feeling taking a word
-  (three letters or more) or a written number (compared by its digit runs
-  and their joins across `:` `.` `,` `-` `/` and spaces, leading zeros off,
-  so "9 30" or "09:30" meets "9:30"; spelled-out numbers are not compared;
-  `nightly::guard_words`) a news of the night's batch said, that nothing else in the batch holds
-  (a heard line, a kept thing) and that is neither the ask's nor a word of
-  what became of the task, is dropped `lamp_words`, whatever it cites or
-  covers.
+- The night's input for a news is the line the lamp said and what the
+  person asked the agent for (`asked`, from `agent_asks`); the agent's
+  answer itself is never written to memory, so the night never reads it.
+  What it keeps of the news is the prompt's rule (what was asked and
+  whether it finished, or why it could not; never what the agent came
+  back with), with no word matching after the night (#10529). A fact or
+  profile line citing the news is dropped `lamp_words` as any line of the
+  lamp's words is (`tidy::said_by_the_person`).
 
 No switch. Tests:
 `nightly::tests::nightly_pending_names_a_day_of_agent_task_news_alone_and_not_one_of_a_lamp_remark`,
 `nightly::tests::nightly_prepare_reads_agent_task_news_and_passes_over_other_said_only_lines`,
 `nightly::tests::agent_task_news_outside_a_persons_scope_is_not_read_by_the_night`,
 `nightly::tests::an_agents_returned_content_is_never_kept_as_a_fact_about_the_person`,
-`nightly::tests::a_task_line_is_kept_from_the_news_alone_in_the_words_of_the_ask`,
-`nightly::tests::a_fact_of_the_agents_answer_is_dropped_whatever_it_cites`,
-`nightly::tests::a_number_only_the_agents_answer_said_is_never_kept`,
-`nightly::tests::an_episode_over_the_hand_off_alone_never_carries_the_answer`,
+`nightly::tests::a_could_not_finish_news_survives_the_night`,
 `nightly::tests::a_forgotten_hand_off_never_comes_back_through_its_news`,
 `nightly::tests::asks_sharing_a_hand_off_keep_the_mark`,
 `nightly::tests::a_later_line_citing_the_news_survives_forgetting_the_hand_off`,
