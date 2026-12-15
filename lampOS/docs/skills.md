@@ -4613,14 +4613,21 @@ gone ([switches.md](switches.md)). What happens:
      stretch"): set_reminder's, repeat_reminder's, set_timer's or the
      model's, as before. Behind a clock opener "tell me" is a fetch only
      before "if", "whether", "who", "which", "any", "new", "next", "how
-     many" or "how much" (`FETCHED`), or before "my", "the" or a word ending
-     "'s" with a fetch noun (`FETCH_NOUNS`: inbox, email, calendar, agenda,
-     schedule, meeting(s), weather, forecast, news, headlines, price, count
-     and the like) in the next three words; and an act holding "remind" or
-     "reminder" (`REMINDING`) is never forced. So "Every day at noon, tell
-     me lunch time", "…, tell me the trash goes out", "…, tell me my pills",
-     "…, tell me when to leave", "…, tell me a joke" and "…, tell me a
-     reminder to drink water" stay repeat_reminder's or the model's. A
+     many" or "how much" (`FETCHED`), or before "my", "the" or an owner's
+     "'s" (never "there's", "here's", "he's", "she's", "it's", "that's",
+     "let's", "who's": `NOT_OWNING`; "what's" is one) with a fetch noun
+     (`FETCH_NOUNS`: inbox, email, calendar, agenda, schedule, meeting(s),
+     weather, forecast, news, headlines, price, stock, score, tasks,
+     appointments, to do list and the like) in the next three words, and no
+     "is", "are", "goes", "go", "comes", "starts", "ends", "closes",
+     "expires", "due", "over" or "now" after "tell me" (`NEWS_SAID`); and an
+     act holding "remind", "reminds", "reminder to" or "reminder that"
+     (`REMINDING`) is never forced, while "read me my reminders" still is.
+     So "Every day at noon, tell me lunch time", "…, tell me the trash goes
+     out", "…, tell me my pills", "…, tell me when to leave", "…, tell me
+     there's a meeting", "…, tell me the meeting is over", "…, tell me a
+     joke" and "…, tell me a reminder to drink water" stay
+     repeat_reminder's or the model's. A
      reminder worded with a fetch noun ("…, tell me the news is on") is
      still forced: a wrong make, not measured. English only: a
      clock said in another language is never read. Not yet measured on a

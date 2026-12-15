@@ -1000,14 +1000,20 @@ sau:
      repeat_reminder, set_timer hay mô hình như trước. Sau một mốc giờ lặp,
      "tell me" chỉ là việc lấy dữ liệu khi đứng trước "if", "whether", "who",
      "which", "any", "new", "next", "how many" hoặc "how much" (`FETCHED`),
-     hoặc trước "my", "the" hay một từ kết thúc bằng "'s" mà trong ba từ sau
-     có một danh từ lấy dữ liệu (`FETCH_NOUNS`: inbox, email, calendar,
-     agenda, schedule, meeting(s), weather, forecast, news, headlines, price,
-     count và tương tự); hành động có "remind" hoặc "reminder" (`REMINDING`)
-     không bao giờ bị ép. Vì vậy "Every day at noon, tell me lunch time",
-     "…, tell me the trash goes out", "…, tell me my pills", "…, tell me
-     when to leave", "…, tell me a joke" và "…, tell me a reminder to drink
-     water" vẫn là việc của repeat_reminder hay mô hình. Lời nhắc có danh từ
+     hoặc trước "my", "the" hay một từ sở hữu kết thúc bằng "'s" (không phải
+     "there's", "here's", "he's", "she's", "it's", "that's", "let's",
+     "who's": `NOT_OWNING`; "what's" thì được) mà trong ba từ sau có một danh
+     từ lấy dữ liệu (`FETCH_NOUNS`: inbox, email, calendar, agenda, schedule,
+     meeting(s), weather, forecast, news, headlines, price, stock, score,
+     tasks, appointments, to do list và tương tự), và sau "tell me" không có
+     "is", "are", "goes", "go", "comes", "starts", "ends", "closes",
+     "expires", "due", "over" hay "now" (`NEWS_SAID`); hành động có "remind",
+     "reminds", "reminder to" hoặc "reminder that" (`REMINDING`) không bao
+     giờ bị ép, còn "read me my reminders" vẫn bị ép. Vì vậy "Every day at
+     noon, tell me lunch time", "…, tell me the trash goes out", "…, tell me
+     my pills", "…, tell me when to leave", "…, tell me there's a meeting",
+     "…, tell me the meeting is over", "…, tell me a joke" và "…, tell me a
+     reminder to drink water" vẫn là việc của repeat_reminder hay mô hình. Lời nhắc có danh từ
      lấy dữ liệu ("…, tell me the news is on") vẫn bị ép: một lần tạo sai,
      chưa đo. Chỉ tiếng Anh: mốc giờ nói
      bằng ngôn ngữ khác không bao giờ được đọc. Chưa đo trên đèn. Những
