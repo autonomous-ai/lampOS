@@ -130,10 +130,11 @@ phẩm), không còn từ socket riêng của mắt `/run/lampos-eyes/frames.soc
 - Mỗi khung hình được kiểm như ảnh "nhìn" của voice: do mắt nói (`eyes`),
   đúng tệp đó, chụp không quá 1 s trước, mở không theo liên kết, là tệp thường
   tối đa 512 KiB, một JPEG trọn vẹn có kích thước đúng như tin nhắn.
-- Camera chạy ở một kích thước cho mọi bên đọc. `size` `640x480` (mặc định):
-  mỗi khung hình được thu nhỏ một nửa bằng libjpeg-turbo; `1280x720`: khung
-  hình gốc của camera, 1280x960. Phần đầu mỗi khung hình cho biết `width`,
-  `height` thật và `age_ms` (từ lúc chụp đến lúc gửi).
+- Camera chạy ở một kích thước cho mọi bên đọc. Cả hai `size`, `640x480`
+  (mặc định) và `1280x720`, đều nhận khung hình gốc của camera, 1280x960 trên
+  sản phẩm: lamp-control không giải mã hay mã hoá lại ảnh nào. Phần đầu mỗi
+  khung hình cho biết `width`, `height` thật và `age_ms` (từ lúc chụp đến
+  lúc gửi).
 - **Cái giá về riêng tư.** Để đọc tệp này, unit `lamp-control.service` của
   sản phẩm không ẩn thư mục `/run/lampos-eyes-image` như unit của mọi phần
   khác trừ mắt, lamp-seen và voice (PM đã đồng ý: Queue c7688637392, quyết định 1).
@@ -144,11 +145,13 @@ phẩm), không còn từ socket riêng của mắt `/run/lampos-eyes/frames.soc
   (điều kiện của quyết định, có kiểm thử). Trước đây nó cũng có thể xin mọi
   khung hình từ socket của mắt bất cứ lúc nào; khi đó mắt ghi nhật ký từng
   bên đọc, còn việc đọc tệp này thì không được ghi nhật ký.
-- Trên các khung hình đã ghi (đo trên máy Mac, không phải trên đèn), khung
-  640x480 thu nhỏ có trung bình 32,0 và 50,4 kB, so với 104,3 và 135,9 kB
-  của khung 1280x960 gốc (5.956 trên 5.957 khung hình của hai bản ghi; xem
-  [kiểm chứng](../verification/control-camera-topic-20261214/README.md),
-  `half-bench.txt`).
+- Việc thu nhỏ mỗi khung hình xuống 640x480 trong lamp-control đã được thử
+  rồi bỏ: trên lamp-6baf, ở 24 khung hình một giây, nó tốn 41,5% một lõi
+  CPU, so với 4,4% của socket cũ của mắt và 7,0% khi gửi nguyên khung hình
+  (kiểm tra trên đèn của #10547, 15/12; số đo trên máy Mac được giữ trong
+  [kiểm chứng](../verification/control-camera-topic-20261214/README.md)).
+  Ảnh nhỏ hơn sẽ đến từ chế độ 640x480 của chính camera, không phải từ
+  lamp-control.
 - Nơi lamp-control không thấy thư mục đó (ví dụ đèn mô phỏng), luồng gửi tệp
   ảnh nhìn 320 điểm ảnh của mắt như trước. `camera.snapshot` vẫn đọc tệp ảnh
   nhìn đó.

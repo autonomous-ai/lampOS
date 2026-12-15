@@ -37,67 +37,6 @@ fn said(file: &Path, size: (u32, u32), ago_ms: u64) -> Said {
     }
 }
 
-/// The SOF's sampling of each component: (id, across, down).
-fn sampling(jpeg: &[u8]) -> Vec<(u8, u8, u8)> {
-    let mut at = 2usize;
-    while let Some(&[0xff, marker, high, low]) = jpeg.get(at..at + 4) {
-        if marker == 0xc0 {
-            let count = usize::from(jpeg[at + 9]);
-            return (0..count)
-                .map(|index| {
-                    let entry = at + 10 + index * 3;
-                    (jpeg[entry], jpeg[entry + 1] >> 4, jpeg[entry + 1] & 15)
-                })
-                .collect();
-        }
-        at += 2 + usize::from(u16::from_be_bytes([high, low]));
-    }
-    Vec::new()
-}
-
-#[test]
-fn half_gives_the_camera_frame_at_half_size_its_sampling_kept() {
-    let frame = synthetic(1_280, 960);
-    assert_eq!(jpeg_size(&frame), Some((1_280, 960)));
-    let (halved, size) = half(&frame).unwrap();
-    assert_eq!(size, (640, 480));
-    assert!(whole_jpeg(&halved));
-    assert_eq!(jpeg_size(&halved), Some((640, 480)));
-    // Y 2 by 1 and each colour 1 by 1, as the camera samples them.
-    assert_eq!(sampling(&halved), sampling(&frame));
-    assert_eq!(sampling(&halved), [(1, 2, 1), (2, 1, 1), (3, 1, 1)]);
-    assert!(
-        halved.len() < frame.len(),
-        "{} {}",
-        halved.len(),
-        frame.len()
-    );
-}
-
-#[test]
-fn half_refuses_what_is_not_a_jpeg_and_never_panics_out() {
-    assert!(half(b"not a jpeg").is_err());
-    let frame = synthetic(640, 480);
-    // Cut short: libjpeg may fill the rest or refuse it; either way the
-    // call returns.
-    let _ = half(&frame[..frame.len() / 3]);
-    assert!(half(&[]).is_err());
-}
-
-#[test]
-fn only_a_frame_twice_the_size_asked_is_halved() {
-    let big = synthetic(1_280, 960);
-    let (sent, size) = for_size(big.clone(), (1_280, 960), (640, 480)).unwrap();
-    assert_eq!((size, jpeg_size(&sent)), ((640, 480), Some((640, 480))));
-    // 1280x720 asked: the camera's own frame, as it is.
-    let (sent, size) = for_size(big.clone(), (1_280, 960), (1_280, 720)).unwrap();
-    assert_eq!((size, sent), ((1_280, 960), big));
-    // A camera at a smaller size (its working one, 320 by 240): as it is.
-    let small = synthetic(320, 240);
-    let (sent, size) = for_size(small.clone(), (320, 240), (640, 480)).unwrap();
-    assert_eq!((size, sent), ((320, 240), small));
-}
-
 #[test]
 fn a_frame_is_read_only_as_the_eyes_said_it() {
     let dir = folder();
@@ -254,7 +193,7 @@ fn a_message_with_any_stamp_never_panics_the_stream() {
 }
 
 #[test]
-fn a_progressive_or_oversized_file_is_never_read_or_halved() {
+fn a_progressive_or_oversized_file_is_never_read() {
     let dir = folder();
     let file = dir.join(FILE);
     let mut frame = synthetic(640, 480);
@@ -272,7 +211,12 @@ fn a_progressive_or_oversized_file_is_never_read_or_halved() {
         read(&file, &message, lamp_ipc::monotonic_us()),
         Err("not a camera frame")
     );
-    // Wider than any camera frame: refused by `half` before it decodes.
+    // Wider than any camera frame.
     let wide = synthetic(4_112, 16);
-    assert!(half(&wide).is_err());
+    std::fs::write(&file, &wide).unwrap();
+    let message = said(&file, (4_112, 16), 5);
+    assert_eq!(
+        read(&file, &message, lamp_ipc::monotonic_us()),
+        Err("not a camera frame")
+    );
 }

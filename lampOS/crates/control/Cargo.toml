@@ -40,11 +40,6 @@ rustix = { version = "=1.1.5", features = ["fs", "process"] }
 tar = { version = "0.4", default-features = false }
 # A computer's clip checked at upload as the voice checks it (`sounds`).
 hound.workspace = true
-# The camera's fast stream from `camera/image` (#10152): a frame asked at
-# 640x480 is the camera's 1280x960 frame halved in libjpeg-turbo's DCT and
-# encoded again (`camera_topic::half`), as lamp-eyes pins it for Light-ASD's
-# read. NEON on aarch64.
-mozjpeg-sys = "=2.2.3"
 # The door on the network: WebSocket over TLS 1.3, the lamp's own
 # certificate (made on the lamp, pinned at pairing), as lamp-gemini and
 # lamp-voice pin tokio, tokio-tungstenite and rustls.
@@ -60,6 +55,9 @@ rcgen = { version = "0.14", default-features = false, features = ["ring", "crypt
 lamp-skills = { path = "../skills" }
 
 [dev-dependencies]
+# The camera's test frames (`camera_topic::synthetic`), pure Rust, as the voice
+# and lamp-eyes pin it.
+jpeg-encoder = "=0.7.1"
 # The end-to-end test's client: TLS pinned to the lamp's certificate.
 tokio-tungstenite = { version = "=0.30.0", default-features = false, features = ["handshake"] }
 # `express`'s table is checked against the feelings skill's own `[[do]]` and

@@ -16,13 +16,13 @@
 //! checks for a look's picture (`lamp_voice::look_topic`, #10242).
 //!
 //! The camera runs at one size whoever reads it (1280 by 960 on the
-//! product, `lamp-eyes --full-look`). A stream that asks for `640x480`
-//! gets each frame it sends halved by libjpeg-turbo ([`half`]): decoded at
-//! half its size in the DCT itself (no full decode and no resampling),
-//! and encoded again with the camera's own quantisation tables and
-//! sampling, so the picture is the camera's quality at the size asked.
-//! Only a frame that goes is halved: one the stream's `fps` passes over is
-//! never read. A frame no larger than the size asked goes as it is.
+//! product, `lamp-eyes --full-look`), and a stream sends each frame as the
+//! camera made it, whatever `size` it asked for: nothing here decodes or
+//! encodes a picture. Halving each frame to 640x480 in lamp-control was
+//! tried and cost 41.5% of a core on lamp-6baf at 24 frames a second,
+//! against 7.0% passed through (#10547's lamp check, 15 Dec); a smaller
+//! picture is for the camera's own mode to make (lamp-vision-evals
+//! `data/next-npu-topic-20261212/design-640x480.md`).
 use std::io::{self, Read as _};
 use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::{Path, PathBuf};
@@ -52,6 +52,8 @@ pub const FRESH: Duration = Duration::from_secs(1);
 /// rest. The eyes write the file, rename it into place and only then say
 /// it; a file written later is the next frame, taken with its own message.
 pub const WRITTEN_BY_US: u64 = 1_000;
+/// The largest side of a frame read: none of the camera's is near it.
+pub const MOST_SIDE: u32 = 4_096;
 
 /// `camera/image` on the lamp's bus, its frames read only from [`FILE`] in
 /// the eyes' folder.
@@ -243,7 +245,7 @@ pub fn read(expected: &Path, said: &Said, now_us: u64) -> Result<Vec<u8>, &'stat
     if jpeg_size(&frame) != Some((image.width, image.height)) {
         return Err("not the size its message says");
     }
-    if image.width > turbo::MOST_SIDE || image.height > turbo::MOST_SIDE || !sequential(&frame) {
+    if image.width > MOST_SIDE || image.height > MOST_SIDE || !sequential(&frame) {
         return Err("not a camera frame");
     }
     Ok(frame)
@@ -294,273 +296,7 @@ fn frame_header(jpeg: &[u8]) -> Option<(u8, (u32, u32))> {
     None
 }
 
-/// The frame as a stream that asked for `asked` gets it: [`half`] once when
-/// half of it is still at least the size asked (1280 by 960 for
-/// `640x480`), else as it is. Its width and height with it.
-pub fn for_size(
-    jpeg: Vec<u8>,
-    size: (u32, u32),
-    asked: (u32, u32),
-) -> Result<(Vec<u8>, (u32, u32)), String> {
-    if size.0 / 2 >= asked.0 && size.1 / 2 >= asked.1 {
-        half(&jpeg)
-    } else {
-        Ok((jpeg, size))
-    }
-}
-
-/// `jpeg` at half its width and height: decoded at half size in the DCT
-/// itself (libjpeg-turbo's scaled decode, colours left as YCbCr, no
-/// fancy upsampling), and encoded again with libjpeg-turbo's baseline
-/// encoder (mozjpeg's fastest profile: no trellis, no progressive, no
-/// optimised Huffman tables), the camera's own quantisation tables and
-/// sampling. Its width and height with it, or why it could not be.
-pub fn half(jpeg: &[u8]) -> Result<(Vec<u8>, (u32, u32)), String> {
-    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| turbo::half(jpeg))).map_err(|panic| {
-        panic
-            .downcast_ref::<String>()
-            .cloned()
-            .unwrap_or_else(|| "libjpeg failed".to_owned())
-    })
-}
-
-// The workspace denies unsafe code; this module is the one place
-// lamp-control calls C: libjpeg-turbo through mozjpeg-sys, as lamp-eyes does
-// for Light-ASD's read (`lamp_eyes::asd`). Each call is libjpeg's documented
-// order (create, source or destination, header or defaults, start, read or
-// write scanlines, finish, destroy in the guards' drops), on buffers the
-// call owns, and its errors unwind as panics that `half` catches.
-#[allow(unsafe_code)]
-mod turbo {
-    //! libjpeg-turbo's halving, its errors as Rust panics caught at the
-    //! edge, never its `exit`.
-    use mozjpeg_sys::*;
-    use std::os::raw::{c_int, c_uint, c_ulong};
-
-    /// libjpeg's error exit: a panic, caught by [`super::half`].
-    unsafe extern "C-unwind" fn error_exit(cinfo: &mut jpeg_common_struct) {
-        let code = unsafe { (*cinfo.err).msg_code };
-        std::panic::resume_unwind(Box::new(format!("libjpeg error {code}")));
-    }
-
-    /// Warnings (a corrupt frame's) are counted by libjpeg, never printed.
-    unsafe extern "C-unwind" fn output_message(_cinfo: &mut jpeg_common_struct) {}
-
-    struct Decompress(jpeg_decompress_struct);
-
-    impl Drop for Decompress {
-        fn drop(&mut self) {
-            unsafe { jpeg_destroy_decompress(&mut self.0) };
-        }
-    }
-
-    struct Compress(jpeg_compress_struct);
-
-    impl Drop for Compress {
-        fn drop(&mut self) {
-            unsafe { jpeg_destroy_compress(&mut self.0) };
-        }
-    }
-
-    /// The encoder's output: a buffer of ours ([`OUT_FIRST`] bytes, from
-    /// `malloc`), which libjpeg writes into and never frees. When a frame
-    /// outgrows it, libjpeg moves to a larger buffer of its own and frees
-    /// only its own on each further growth; `bytes` is set to the final one
-    /// by `jpeg_finish_compress` alone. So ours is freed here whatever
-    /// happened, and libjpeg's only after a finish (an error after a growth,
-    /// which only a failed `malloc` can make, leaks it rather than free
-    /// something twice).
-    struct Out {
-        ours: *mut u8,
-        bytes: *mut u8,
-        size: c_ulong,
-    }
-
-    impl Drop for Out {
-        fn drop(&mut self) {
-            if !self.ours.is_null() {
-                unsafe { libc::free(self.ours.cast()) };
-            }
-        }
-    }
-
-    /// The output buffer's first size: a halved camera frame (about 30 to
-    /// 75 kB) fits it, so libjpeg needs no buffer of its own.
-    const OUT_FIRST: usize = 256 * 1024;
-    /// The largest side `half` decodes: none of the camera's is near it.
-    pub const MOST_SIDE: u32 = 4_096;
-
-    /// A frame's sampling and quantisation, as the encoder is to keep them.
-    pub struct Keep {
-        /// Each component's horizontal and vertical sampling and its table.
-        pub sampling: Vec<(c_int, c_int, c_int)>,
-        /// The tables by slot, in natural order.
-        pub tables: Vec<(c_int, [c_uint; 64])>,
-    }
-
-    pub fn half(jpeg: &[u8]) -> (Vec<u8>, (u32, u32)) {
-        // The error manager outlives the decoder, which points at it.
-        let mut err = errors();
-        let mut decoder = Decompress(unsafe { std::mem::zeroed() });
-        let d = &mut decoder.0;
-        d.common.err = &mut *err;
-        unsafe {
-            jpeg_create_decompress(d);
-            jpeg_mem_src(d, jpeg.as_ptr(), jpeg.len() as c_ulong);
-            jpeg_read_header(d, 1);
-        }
-        if d.image_width > MOST_SIDE || d.image_height > MOST_SIDE {
-            std::panic::resume_unwind(Box::new("larger than any camera frame".to_owned()));
-        }
-        let colours = match d.jpeg_color_space {
-            J_COLOR_SPACE::JCS_YCbCr => J_COLOR_SPACE::JCS_YCbCr,
-            J_COLOR_SPACE::JCS_GRAYSCALE => J_COLOR_SPACE::JCS_GRAYSCALE,
-            _ => std::panic::resume_unwind(Box::new("colours not YCbCr or grey".to_owned())),
-        };
-        d.out_color_space = colours;
-        d.scale_num = 1;
-        d.scale_denom = 2;
-        d.do_fancy_upsampling = 0;
-        unsafe { jpeg_start_decompress(d) };
-        let (width, height) = (d.output_width, d.output_height);
-        let components = d.output_components as usize;
-        let stride = width as usize * components;
-        let mut pixels = vec![0u8; stride * height as usize];
-        while d.output_scanline < height {
-            let at = d.output_scanline as usize;
-            let mut rows: Vec<*mut u8> = pixels[at * stride..]
-                .chunks_exact_mut(stride)
-                .take(16)
-                .map(<[u8]>::as_mut_ptr)
-                .collect();
-            let got =
-                unsafe { jpeg_read_scanlines(d, rows.as_mut_ptr(), rows.len() as JDIMENSION) };
-            if got == 0 {
-                std::panic::resume_unwind(Box::new("the frame ended early".to_owned()));
-            }
-        }
-        let keep = Keep {
-            sampling: (0..d.num_components as usize)
-                .map(|index| {
-                    let from = unsafe { &*d.comp_info.add(index) };
-                    (from.h_samp_factor, from.v_samp_factor, from.quant_tbl_no)
-                })
-                .collect(),
-            tables: d
-                .quant_tbl_ptrs
-                .iter()
-                .enumerate()
-                .filter(|(_, table)| !table.is_null())
-                .map(|(which, table)| {
-                    (
-                        which as c_int,
-                        unsafe { (**table).quantval }.map(c_uint::from),
-                    )
-                })
-                .collect(),
-        };
-        drop(decoder);
-        let bytes = encode(&pixels, (width, height), colours, &keep);
-        (bytes, (width, height))
-    }
-
-    /// libjpeg's errors as panics.
-    fn errors() -> Box<jpeg_error_mgr> {
-        let mut err: Box<jpeg_error_mgr> = Box::new(unsafe { std::mem::zeroed() });
-        unsafe { jpeg_std_error(&mut err) };
-        err.error_exit = Some(error_exit);
-        err.output_message = Some(output_message);
-        err
-    }
-
-    /// `pixels`, rows of `size.0` pixels of `colours` (YCbCr or grey), as a
-    /// baseline JPEG with `keep`'s sampling and tables.
-    pub fn encode(
-        pixels: &[u8],
-        (width, height): (u32, u32),
-        colours: J_COLOR_SPACE,
-        keep: &Keep,
-    ) -> Vec<u8> {
-        // The error manager and the output outlive the encoder, which points
-        // at both.
-        let mut err = errors();
-        let ours: *mut u8 = unsafe { libc::malloc(OUT_FIRST) }.cast();
-        if ours.is_null() {
-            std::panic::resume_unwind(Box::new("no memory for the output".to_owned()));
-        }
-        let mut out = Box::new(Out {
-            ours,
-            bytes: ours,
-            size: OUT_FIRST as c_ulong,
-        });
-        let components = if colours == J_COLOR_SPACE::JCS_GRAYSCALE {
-            1
-        } else {
-            3
-        };
-        let stride = width as usize * components;
-        if pixels.len() != stride * height as usize {
-            std::panic::resume_unwind(Box::new("pixels not of the size given".to_owned()));
-        }
-        let mut encoder = Compress(unsafe { std::mem::zeroed() });
-        let c = &mut encoder.0;
-        c.common.err = &mut *err;
-        unsafe {
-            jpeg_create_compress(c);
-            jpeg_mem_dest(c, &mut out.bytes, &mut out.size);
-        }
-        c.image_width = width;
-        c.image_height = height;
-        c.input_components = components as c_int;
-        c.in_color_space = colours;
-        unsafe {
-            // libjpeg-turbo's own defaults: baseline, Huffman tables as
-            // given, no trellis. mozjpeg's default is its slowest.
-            jpeg_c_set_int_param(
-                c,
-                J_INT_PARAM::JINT_COMPRESS_PROFILE,
-                JINT_COMPRESS_PROFILE_VALUE::JCP_FASTEST as c_int,
-            );
-            jpeg_set_defaults(c);
-        }
-        for (which, values) in &keep.tables {
-            unsafe { jpeg_add_quant_table(c, *which, values.as_ptr(), 100, 1) };
-        }
-        for (index, (across, down, table)) in keep
-            .sampling
-            .iter()
-            .enumerate()
-            .take(c.num_components as usize)
-        {
-            let to = unsafe { &mut *c.comp_info.add(index) };
-            to.h_samp_factor = *across;
-            to.v_samp_factor = *down;
-            to.quant_tbl_no = *table;
-        }
-        unsafe { jpeg_start_compress(c, 1) };
-        let rows: Vec<*const u8> = pixels.chunks_exact(stride).map(<[u8]>::as_ptr).collect();
-        while c.next_scanline < height {
-            let at = c.next_scanline as usize;
-            let wrote = unsafe {
-                jpeg_write_scanlines(c, rows[at..].as_ptr(), (rows.len() - at) as JDIMENSION)
-            };
-            if wrote == 0 {
-                std::panic::resume_unwind(Box::new("the encoder took no rows".to_owned()));
-            }
-        }
-        unsafe { jpeg_finish_compress(c) };
-        drop(encoder);
-        let bytes = unsafe { std::slice::from_raw_parts(out.bytes, out.size as usize) }.to_vec();
-        if out.bytes != out.ours {
-            // libjpeg's own, after a growth: ours is freed by `Out`.
-            unsafe { libc::free(out.bytes.cast()) };
-        }
-        bytes
-    }
-}
-
-/// A YCbCr frame `width` by `height` of a smooth pattern, Y sampled 2 by 1
-/// as the camera's, at libjpeg's default tables: for tests.
+/// A JPEG `width` by `height` of a smooth pattern, baseline: for tests.
 #[cfg(test)]
 pub(crate) fn synthetic(width: u32, height: u32) -> Vec<u8> {
     let mut pixels = Vec::with_capacity((width * height * 3) as usize);
@@ -573,15 +309,16 @@ pub(crate) fn synthetic(width: u32, height: u32) -> Vec<u8> {
             ]);
         }
     }
-    turbo::encode(
-        &pixels,
-        (width, height),
-        mozjpeg_sys::J_COLOR_SPACE::JCS_YCbCr,
-        &turbo::Keep {
-            sampling: vec![(2, 1, 0), (1, 1, 1), (1, 1, 1)],
-            tables: Vec::new(),
-        },
-    )
+    let mut out = Vec::new();
+    jpeg_encoder::Encoder::new(&mut out, 77)
+        .encode(
+            &pixels,
+            width as u16,
+            height as u16,
+            jpeg_encoder::ColorType::Rgb,
+        )
+        .unwrap();
+    out
 }
 
 #[cfg(test)]

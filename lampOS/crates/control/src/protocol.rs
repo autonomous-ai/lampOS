@@ -812,9 +812,9 @@ pub enum Op {
         on: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         fps: Option<u8>,
-        /// The fast stream's size, `640x480` (the default: each camera frame
-        /// halved) or `1280x720` (the camera's own frame as it is, 1280x960
-        /// on the product); each frame's header says its own.
+        /// The fast stream's size, `640x480` (the default) or `1280x720`:
+        /// either gets the camera's own frame as it is (1280x960 on the
+        /// product); each frame's header says its own.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         size: Option<String>,
     },
