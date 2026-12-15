@@ -924,6 +924,31 @@ async fn a_lamp_topic_not_yet_on_the_bus_is_never_declared_for_a_client() {
 }
 
 #[tokio::test]
+async fn body_targets_have_the_product_type_and_age_even_on_first_advertisement() {
+    use lamp_msgs::body_command::{GAZE_TOPIC, MOOD_TOPIC};
+    let lamp = Lamp::start(|_, _| {}).await;
+    let mut client = Client::connect(&lamp).await;
+    for (id, topic, payload) in [
+        (1, GAZE_TOPIC, json!({"face":null})),
+        (2, MOOD_TOPIC, json!({"mood":"reading","level":0})),
+    ] {
+        let mut heard = lamp.bus.subscribe(topic, "fixture").unwrap();
+        client.send(advertise(id, topic, None)).await;
+        client.publish(id, payload.clone()).await;
+        let msg = tokio::task::spawn_blocking(move || heard.recv(WAIT).unwrap().unwrap())
+            .await
+            .unwrap();
+        assert_eq!(msg.header.kind, Kind::Latest);
+        assert_eq!(msg.header.expires_ms, Some(250));
+        assert_eq!(
+            msg.header.type_name,
+            Some(lamp_msgs::declaration_of(topic).unwrap().type_name)
+        );
+        assert_eq!(msg.json().unwrap(), payload);
+    }
+}
+
+#[tokio::test]
 async fn a_client_publish_goes_on_the_bus_as_the_bridge() {
     let lamp = Lamp::start(|bus, _| {
         // Declared latest: what the client sends there is kept.

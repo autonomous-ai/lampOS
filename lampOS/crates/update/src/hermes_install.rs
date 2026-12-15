@@ -289,14 +289,15 @@ pub const RELAY: &str = "/opt/lampOS/tasks/current/lamp-tasks";
 /// The address [`RELAY`] listens on: where Hermes's model calls go
 /// (`http://127.0.0.1:7741/v1/deepseek`).
 pub const RELAY_LISTEN: &str = "127.0.0.1:7741";
-/// All [`NS`] shows Hermes of what it lays [`OVERLAID`] over: its own
-/// folder, the work folder and the skills (read-only), plus the file
+/// Folders [`NS`] shows Hermes under [`OVERLAID`]: its own
+/// folder, the work folder and the skills (read-only). The files shown
+/// separately are the installed robot pair (read-only) and the file
 /// `/etc/resolv.conf` resolves to when that is under `/run` (read-only,
 /// so names still resolve). An allow-list: a lamp service's runtime or
 /// state folder is hidden unless named here, so a new service is hidden
 /// with no change (`no_lampos_service_folder_is_visible_to_hermes`).
 pub const ALLOWED: [&str; 3] = [PLACE, WORK, SKILLS];
-/// What [`NS`] lays an empty read-only tmpfs over, with only [`ALLOWED`]
+/// What [`NS`] lays an empty read-only tmpfs over, with the entries above
 /// put back: every lamp service's sockets and runtime files, systemd's
 /// credentials (lamp-cloud's relay key), every state folder (lamp-cloud's,
 /// with [`TOKEN`], among them) and the lamp's own settings.
@@ -662,10 +663,10 @@ pub fn ns_for(shown: Shown) -> (&'static str, String) {
 /// 1. a private tmpfs on each of [`PRIVATE`]; on the new `/tmp`, what
 ///    stays visible is staged: [`ALLOWED`] bound there (the work folder
 ///    and the skills only when there) and the file `/etc/resolv.conf`
-///    resolves to when it is under `/run`;
+///    resolves to when it is under `/run`, plus the installed robot pair;
 /// 2. an empty tmpfs over each of [`OVERLAID`] (`/etc/lampOS` when there),
 ///    the mount points made in it and the staged mounts moved back; the
-///    skills and `resolv.conf` remounted read-only (with the flags they
+///    skills, robot files and `resolv.conf` remounted read-only (with the flags they
 ///    had, as a user namespace may only add flags), then each overlay;
 /// 3. `/dev/null` bound over each character device of [`DEVICES`];
 /// 4. back into the folder it was started in, now through the new mounts
@@ -699,9 +700,26 @@ mount --bind "$H" "$S/h" || fail "no $H"
 if [ -d "$W" ]; then mount --bind "$W" "$S/w" || fail "no $W"; else W=; fi
 if [ -d "$K" ]; then mount --bind "$K" "$S/k" || fail "no $K"; else K=; fi
 if [ -n "$R" ]; then touch "$S/r" && mount --bind "$R" "$S/r" || fail "no $R"; fi
+# Stage only the installed robot pair. Keep the rest of /etc/lampOS hidden.
+robot_files=
+if [ -e /etc/lampOS/robot.toml ] || [ -e /etc/lampOS/ROBOT.md ]; then
+  [ ! -L /etc/lampOS ] || fail "linked robot folder"
+  robot_files="robot.toml ROBOT.md"
+  for file in $robot_files; do
+    [ -f "/etc/lampOS/$file" ] && [ ! -L "/etc/lampOS/$file" ] || fail "invalid $file"
+    touch "$S/$file" && mount --bind "/etc/lampOS/$file" "$S/$file" || fail "no $file"
+  done
+fi
 mount -t tmpfs -o size=1m,mode=0755,nosuid,nodev,noexec none /run || fail "/run not hidden"
 mount -t tmpfs -o size=1m,mode=0755,nosuid,nodev,noexec none /var/lib || fail "/var/lib not hidden"
-if [ -d /etc/lampOS ]; then mount -t tmpfs -o size=4k,mode=0555,nosuid,nodev,noexec none /etc/lampOS || fail "/etc/lampOS not hidden"; fi
+if [ -n "$robot_files" ]; then
+  mount -t tmpfs -o size=4k,mode=0755,nosuid,nodev,noexec none /etc/lampOS || fail "/etc/lampOS not hidden"
+  for file in $robot_files; do
+    touch "/etc/lampOS/$file" && mount --move "$S/$file" "/etc/lampOS/$file" && ro "/etc/lampOS/$file" && rm -f "$S/$file" || fail "$file not shown"
+  done
+  unset file
+elif [ -d /etc/lampOS ]; then mount -t tmpfs -o size=4k,mode=0555,nosuid,nodev,noexec none /etc/lampOS || fail "/etc/lampOS not hidden"; fi
+unset robot_files
 mkdir -p "$H" && mount --move "$S/h" "$H" || fail "$H not shown"
 if [ -n "$W" ]; then mkdir -p "$W" && mount --move "$S/w" "$W" || fail "$W not shown"; fi
 if [ -n "$K" ]; then mkdir -p "$K" && mount --move "$S/k" "$K" && ro "$K" || fail "$K not shown"; fi

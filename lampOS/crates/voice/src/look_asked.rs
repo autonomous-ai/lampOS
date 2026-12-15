@@ -588,6 +588,7 @@ fn first_said(said: &str) -> Option<(&str, bool)> {
 /// time is it?" and "What day is it?" never match. It errs toward not
 /// forcing.
 pub fn asks_to_look(said: &str) -> bool {
+    let said = crate::call_name::without_call(said);
     if clause_words(said)
         .iter()
         .any(|word| DOUBT.contains(&word.as_str()))

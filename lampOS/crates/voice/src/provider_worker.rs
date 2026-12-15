@@ -4021,6 +4021,7 @@ impl ToolDesk {
                         | Route::DeskStop
                         | Route::Watch
                         | Route::Sleep
+                        | Route::Language
                         | Route::SeenActivity(..)
                 ))
         {
@@ -4112,6 +4113,35 @@ impl ToolDesk {
                     } else {
                         "told the line"
                     }
+                );
+            }
+            Route::Language => {
+                // Answered at once, only for a line heard at the lamp: the
+                // change goes to root's helper, which restarts the voice
+                // once it rests (`language_asked`).
+                let heard = crate::attention::own_request()
+                    .load(std::sync::atomic::Ordering::Acquire)
+                    != request;
+                let onboarding = crate::sleep_asked::during_onboarding(request);
+                let told = crate::language_asked::answer(
+                    &call.name,
+                    &call.args,
+                    heard,
+                    onboarding,
+                    std::path::Path::new(crate::language_asked::SOCKET),
+                );
+                let (sent, sent_us) = tell(&told);
+                self.line(
+                    lineage.session,
+                    request,
+                    &call.name,
+                    called_us,
+                    sent_us,
+                    true,
+                    sent,
+                );
+                eprintln!(
+                    "lamp-voice provider: request {request}: the model asked to change the language or the voice"
                 );
             }
             Route::DeskTime => {
@@ -6493,7 +6523,7 @@ impl InputHandoff {
             );
             return;
         }
-        let text = note_text(self.noted.as_ref(), request.get(), CALLED_NOTE);
+        let text = note_text(self.noted.as_ref(), request.get(), called_note());
         match input.note(request, &text) {
             Ok(()) => {
                 self.noted = Some((request.get(), text));
@@ -6579,6 +6609,10 @@ trait InputSink {
 /// with nothing more said in the call's wait (`--call-wait-ms`, #782). A
 /// person who hears their name and nothing more says "Yes?" and waits.
 pub(crate) const CALLED_NOTE: &str = "The person said your name, Lamp, and nothing more: they are calling you. Answer as someone who hears their name does, with one short word such as \"Yes?\", and wait for them to go on.";
+
+pub(crate) fn called_note() -> &'static str {
+    crate::call_name::robot().map_or(CALLED_NOTE, |robot| robot.called_note.as_str())
+}
 
 /// What the model is told beside the first request after a hand or the
 /// lamp's head stopped its speech (#829, the first builder at 16:33: after

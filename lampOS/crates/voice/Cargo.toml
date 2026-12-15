@@ -96,6 +96,8 @@ sim-paths = []
 workspace = true
 
 [dev-dependencies]
+# Only host tests name the authenticated caller of a private say goal.
+lamp-bus = { path = "../bus", features = ["test-seam"] }
 # Exercise the actual app erase writer in setup privacy regressions.
 lamp-eyes = { path = "../eyes" }
 lamp-ears = { path = "../ears" }

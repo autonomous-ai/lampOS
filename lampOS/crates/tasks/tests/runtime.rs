@@ -1971,8 +1971,10 @@ fn without_progress_nothing_is_listed_the_topic_is_untouched_and_the_report_is_a
         ]
     );
     assert_eq!(s.counts.listings.load(Ordering::SeqCst), 0);
-    // The topic was never made: no publisher, no declaration, no value.
-    assert!(!s.config.bus_root.join("tasks").exists());
+    // The status service can share this prefix while the progress publisher stays off.
+    let topic = s.config.bus_root.join(TaskStatus::TOPIC);
+    assert!(!topic.join("declaration").exists());
+    assert!(!topic.join("pubs").exists());
     assert!(bus.latest(TaskStatus::TOPIC).unwrap().is_none());
     // Asked for anyway, the words are not there.
     assert_eq!(

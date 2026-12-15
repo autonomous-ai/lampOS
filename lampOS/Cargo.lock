@@ -2224,6 +2224,7 @@ dependencies = [
  "lamp-msgs",
  "lamp-schedule",
  "rusqlite",
+ "rustix",
  "serde",
  "serde_json",
  "sha2",
@@ -2336,6 +2337,7 @@ dependencies = [
 name = "lamp-bus"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "rustix",
  "serde",
  "serde_json",
@@ -2696,6 +2698,7 @@ dependencies = [
  "base64 0.22.1",
  "jpeg-encoder",
  "lamp-bus",
+ "lamp-eyes",
  "lamp-ipc",
  "lamp-msgs",
  "lamp-skills",
@@ -2802,7 +2805,9 @@ dependencies = [
 name = "lamp-robot-file"
 version = "0.1.0"
 dependencies = [
+ "rustix",
  "serde",
+ "tempfile",
  "toml",
 ]
 
@@ -3063,6 +3068,7 @@ dependencies = [
  "lamp-checked-replace",
  "lamp-ipc",
  "lamp-msgs",
+ "lamp-robot-file",
  "lamp-update",
  "nix 0.29.0",
  "reqwest",
@@ -3125,6 +3131,7 @@ dependencies = [
  "lamp-gemini",
  "lamp-local-time",
  "lamp-msgs",
+ "lamp-robot-file",
  "lamp-skills",
  "lamp-voice",
  "libc",

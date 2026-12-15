@@ -2071,6 +2071,38 @@ impl<P: Persistence> Engine<P> {
         Ok(true)
     }
 
+    /// A public action carries only state and a private lookup key. Take
+    /// these together at the same revision as the rest of the report.
+    pub(crate) fn action_states(
+        &self,
+    ) -> std::collections::BTreeMap<u64, (&'static str, Option<u64>)> {
+        self.state
+            .tasks
+            .iter()
+            .map(|task| {
+                let latest = task.observations.last();
+                let state = match task.dispatch.state {
+                    DispatchState::Queued => "queued",
+                    DispatchState::Attempting | DispatchState::Pending => "starting",
+                    DispatchState::Uncertain if checking(task) => "checking",
+                    DispatchState::Cancelled => "cancelled",
+                    DispatchState::Accepted => match latest {
+                        Some(o) if stopped_by_person(&o.data) => "cancelled",
+                        Some(o) if settled(&o.data) => match o.data.state.as_str() {
+                            "idle" => "answered",
+                            "needs-input" => "question",
+                            _ => "failed",
+                        },
+                        _ => "working",
+                    },
+                    DispatchState::Prepared => "prepared",
+                    _ => "failed",
+                };
+                (task.id, (state, latest.map(|o| o.id)))
+            })
+            .collect()
+    }
+
     pub fn summary(&self) -> Value {
         let count = |state| {
             self.state
@@ -4422,6 +4454,37 @@ mod tests {
     }
     fn stored(memory: &Memory) -> State {
         serde_json::from_slice(memory.0.borrow().bytes.as_ref().unwrap()).unwrap()
+    }
+
+    #[test]
+    fn bus_tasks_only_finishes_after_the_answer_and_keeps_words_private() {
+        let (mut engine, _) = opened();
+        let id = accepted(&mut engine, 10);
+        assert_eq!(engine.action_states()[&id], ("working", None));
+        let job = request_read(&mut engine, id, 20);
+        let mut question = data("");
+        question.state = "needs-input".into();
+        question.ask = Some("private question".into());
+        engine
+            .finish_observation(&job, question, &clock(20))
+            .unwrap();
+        let (phase, key) = engine.action_states()[&id];
+        assert_eq!(phase, "question");
+        assert!(key.is_some());
+        let answer = observe(&mut engine, id, "private answer", 30);
+        assert_eq!(engine.action_states()[&id], ("answered", Some(answer)));
+        let read = engine
+            .handle(
+                &Request::GetObservation {
+                    id,
+                    observation_id: answer,
+                },
+                &clock(31),
+                false,
+            )
+            .unwrap();
+        assert!(read.to_string().contains("private answer"));
+        assert!(!format!("{:?}", engine.action_states()).contains("private"));
     }
 
     #[test]

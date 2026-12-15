@@ -20,6 +20,7 @@ getrandom = "0.4"
 signal-hook = "0.4"
 
 [dev-dependencies]
+lamp-bus = { path = "../bus", features = ["test-seam"] }
 tempfile = "3"
 # Real zone files for `--zone system`, from the bundle jiff carries.
 jiff-tzdb = "0.1"

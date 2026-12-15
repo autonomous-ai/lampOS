@@ -20,7 +20,7 @@ const HELP: &str = "The lamp's executive: carries out what the voice's model ask
   --mixer-card      the ALSA card of the speaker's volume control; with --mixer-control, the volume functions are offered\n\
   --mixer-control   the control's name, as `amixer scontrols` prints it\n\
   --volume-ceiling  the loudest the speaker is allowed, in points of 100 (default 100)\n\
-  --bus-root        the bus's directory; with it the light functions are offered while the ring's owner says what it shows\n\
+  --bus-root        the bus's directory for private actions/call; with it the light functions are offered while the ring's owner says what it shows\n\
   --caps-dir        private persistent storage for output caps; required with LAMP_OUTPUT_CAPS=on and --bus-root, never the runtime directory. Ignored when off; relative or dot-component paths are always refused\n\
   LAMP_OUTPUT_CAPS_DIR is the same folder, as the product unit passes it; --caps-dir wins when both are given.\n\
   LAMP_OUTPUT_CAPS=on enables private caps_put/caps_remove/caps_get operations. Every other value leaves storage, hardware and bus behavior unchanged. No cap operations are model tools.\n\
@@ -207,7 +207,18 @@ fn main() -> ExitCode {
             .inspect_err(|error| eprintln!("lamp-actions: its health is not said: {error}"))
             .ok()
     });
-    let light = match arguments.bus.map(lamp_bus::Bus::new) {
+    let bus = arguments.bus.map(lamp_bus::Bus::new);
+    let calls = match &bus {
+        Some(Ok(bus)) => match lamp_actions::server::bind_calls(bus) {
+            Ok(server) => Some(server),
+            Err(error) => {
+                eprintln!("lamp-actions: cannot bind actions/call: {error}");
+                return ExitCode::FAILURE;
+            }
+        },
+        _ => None,
+    };
+    let light = match bus {
         Some(Ok(bus)) => match BusLight::new(bus) {
             Ok(light) => Some(light),
             Err(error) => {
@@ -222,7 +233,7 @@ fn main() -> ExitCode {
         None => None,
     };
     let mut executive = Executive { sound, light };
-    match lamp_actions::server::serve_reporting_with_volume(
+    match lamp_actions::server::serve_with_calls(
         &arguments.dir,
         &mut executive,
         &AtomicBool::new(false),
@@ -231,6 +242,7 @@ fn main() -> ExitCode {
         caps.as_ref(),
         speaker,
         volume_out,
+        calls,
     ) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {

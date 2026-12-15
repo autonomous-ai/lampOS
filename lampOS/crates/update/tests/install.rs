@@ -1479,6 +1479,135 @@ fn section<'a>(text: &'a str, name: &str) -> Vec<&'a str> {
     lines
 }
 
+const HARDWARE_UNITS: [(&str, &str); 15] = [
+    ("lamp-voice.service", "voice"),
+    ("lamp-name.service", "voice"),
+    ("lamp-phonon.service", "voice"),
+    ("lamp-ears.service", "ears"),
+    ("lamp-eyes.service", "eyes"),
+    ("lamp-eyes-camera.socket", "eyes"),
+    ("lamp-eyes-camera@.service", "eyes"),
+    ("lamp-seen.service", "eyes"),
+    ("lamp-body.service", "body"),
+    ("lamp-body-port.service", "body"),
+    ("lamp-waking.service", "light"),
+    ("lamp-air.service", "air"),
+    ("lamp-air-clock.service", "air"),
+    ("lamp-expression.service", "expression"),
+    ("lamp-controls.service", "controls"),
+];
+
+/// Check the product's actual path conditions in a temporary root. Ordinary
+/// conditions are mandatory. At least one of the triggers must also pass.
+fn hardware_start_allowed(root: &Path, name: &str) -> bool {
+    let text = PRODUCT
+        .iter()
+        .find_map(|(unit, text)| (*unit == name).then_some(*text))
+        .unwrap();
+    let mut trigger = false;
+    let mut ordinary = true;
+    let mut conditions = Vec::new();
+    for line in section(text, "Unit")
+        .into_iter()
+        .filter(|line| line.starts_with("Condition"))
+    {
+        let value = line
+            .strip_prefix("ConditionPathExists=")
+            .expect("unexpected product condition");
+        let path = value.trim_start_matches('|').trim_start_matches('!');
+        let local = root.join(path.strip_prefix('/').unwrap());
+        let pass = local.try_exists().unwrap() != value.contains('!');
+        if value.starts_with('|') {
+            trigger |= pass;
+        } else {
+            ordinary &= pass;
+        }
+        conditions.push(line.replace(path, local.to_str().unwrap()));
+    }
+    let allowed = ordinary && trigger;
+    // Also check the real systemd parser on Linux hosts that provide it.
+    let analyze = Path::new("/usr/bin/systemd-analyze");
+    if analyze.is_file() {
+        let output = std::process::Command::new(analyze)
+            .arg("condition")
+            .args(&conditions)
+            .output()
+            .unwrap();
+        assert_eq!(
+            output.status.success(),
+            allowed,
+            "{name}: {conditions:?} {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+    allowed
+}
+
+#[test]
+fn a_legacy_lamp_without_robot_or_markers_can_start_every_hardware_unit_after_an_update() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    // Already set up, including the optional voice that Phonon needs.
+    for path in [
+        "var/lib/lampos-setup/done",
+        "etc/lampOS/voice/own/phonon.voice",
+    ] {
+        let file = root.join(path);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, []).unwrap();
+    }
+    assert!(!root.join("etc/lampOS/robot.toml").exists());
+    assert!(!root.join("etc/lampOS/ROBOT.md").exists());
+    let markers = root.join("etc/lampOS/parts");
+    assert!(!markers.exists());
+    for (name, _) in HARDWARE_UNITS {
+        assert!(hardware_start_allowed(root, name), "{name}");
+    }
+    // A declared profile turns on the marker requirement for each unit.
+    fs::write(root.join("etc/lampOS/ROBOT.md"), SMALL_WORDS).unwrap();
+    fs::write(root.join("etc/lampOS/robot.toml"), SMALL_ROBOT).unwrap();
+    fs::create_dir(&markers).unwrap();
+    for (name, part) in HARDWARE_UNITS {
+        let marker = markers.join(part);
+        assert!(!hardware_start_allowed(root, name), "{name}");
+        fs::write(&marker, []).unwrap();
+        assert!(hardware_start_allowed(root, name), "{name}");
+        fs::remove_file(marker).unwrap();
+    }
+}
+
+/// A round can carry new units to a lamp that predates robot files (#10751).
+/// Its parts must still start. Once installed, only the matching marker
+/// satisfies the alternative. Setup and other ordinary conditions still apply.
+#[test]
+fn every_hardware_unit_waits_for_its_own_part_or_a_legacy_lamp() {
+    let hardware = HARDWARE_UNITS;
+    for (name, part) in hardware {
+        let text = PRODUCT
+            .iter()
+            .find_map(|(unit, text)| (*unit == name).then_some(*text))
+            .unwrap_or_else(|| panic!("missing product unit {name}"));
+        // systemd ORs all trigger conditions, so an extra one could
+        // start the service even without the part.
+        let triggers: Vec<_> = section(text, "Unit")
+            .into_iter()
+            .filter(|line| line.starts_with("Condition") && line.contains("=|"))
+            .collect();
+        let marker = format!("ConditionPathExists=|/etc/lampOS/parts/{part}");
+        assert_eq!(triggers.len(), 2, "{name}: {triggers:?}");
+        assert!(
+            triggers.contains(&"ConditionPathExists=|!/etc/lampOS/robot.toml"),
+            "{name}"
+        );
+        assert!(triggers.contains(&marker.as_str()), "{name}");
+    }
+    for (name, text) in PRODUCT {
+        if !hardware.iter().any(|(unit, _)| unit == name) {
+            assert!(!text.contains("/etc/lampOS/parts/"), "{name}");
+        }
+    }
+}
+
 /// Nothing of the lamp starts before setup has finished, on any boot
 /// (#806). systemd checks a unit's condition only when its own job runs,
 /// after the jobs it pulls in are queued, so the target's condition holds
@@ -3865,7 +3994,7 @@ fn the_product_takes_a_face_from_the_apps_photo_in_all_three_parts() {
 /// folder of its own the product's tmpfiles make, `lampos`'s, 0700, and every
 /// product unit that runs as a part but the eyes, which write it, has that
 /// folder inaccessible: only a unit that reads the camera is given it, by its
-/// own change. Four do: lamp-seen (#10152); the voice, whose take a look
+/// own change. Five do: the NPU (read-only inference), lamp-seen (#10152); the voice, whose take a look
 /// takes its picture from the frame `camera/image` names (#10242; root, so
 /// its whole unit can read every frame while the camera is open, and it
 /// subscribes only while a look waits); lamp-control, whose fast camera
@@ -3983,8 +4112,16 @@ fn only_the_eyes_see_camera_images_folder() {
         assert_eq!(hides(text), hides_it, "{text}");
     }
     let mut seen = Vec::new();
+    let mut npu_reads = false;
     let mut readers = Vec::new();
     for (unit, text) in install::PRODUCT.iter() {
+        // The inference worker can only read the current frame.
+        if *unit == "lamp-npu.service" {
+            assert!(!hides(text));
+            assert!(text.contains("ReadOnlyPaths=-/run/lampos-eyes-image\n"));
+            npu_reads = true;
+            continue;
+        }
         let user = text
             .lines()
             .find_map(|line| line.strip_prefix("User="))
@@ -4030,6 +4167,7 @@ fn only_the_eyes_see_camera_images_folder() {
         ]
     );
     assert!(seen.len() >= 20, "{seen:?}");
+    assert!(npu_reads);
 }
 
 /// The eyes keep a sitting across a short restart of lamp-eyes
@@ -8238,9 +8376,9 @@ fn the_plans_install_shipped_are_listed() {
 /// #2791's product half: a product lamp's camera runs at the full look's
 /// size, 1280 by 960. Take a look's picture is that size's `camera/image`
 /// frame, taken by the voice (#10152, #10242): its unit names no file of the
-/// eyes' for a look, only the eyes' socket, and the eyes write no look file
+/// eyes' for a look, and the eyes write no look file
 /// and no sight file (every reader takes `camera/image`): the unit passes no
-/// `--full-look-file`, no `--full-look-movement`, no `--sight-file` and no
+/// `--full-look-file`, no `--full-look-movement`, no `--permit-socket`, no `--sight-file` and no
 /// `--sight-from-look`, and names none of `/run/lampos-eyes/look.jpg`,
 /// `/run/lampos-eyes/full-look.jpg` and `/run/lampos-eyes/sight.jpg`.
 #[test]
@@ -8260,6 +8398,8 @@ fn the_product_full_look_is_the_eyes_stream_and_the_voice_reads_no_eyes_file() {
             "--sight-from-look",
             "/run/lampos-eyes/look.jpg",
             "/run/lampos-eyes/full-look.jpg",
+            "--permit-socket",
+            "permit.sock",
             "/run/lampos-eyes/sight.jpg",
         ] {
             assert!(!line.contains(name), "{line}");
@@ -8271,6 +8411,7 @@ fn the_product_full_look_is_the_eyes_stream_and_the_voice_reads_no_eyes_file() {
             "LAMP_EYES_FULL_LOOK_FILE",
             "LAMP_EYES_SIGHT_FILE",
             "LAMP_LOOK_FROM_TOPIC",
+            "permit.sock",
         ] {
             assert!(!line.contains(name), "{line}");
         }
@@ -8278,8 +8419,87 @@ fn the_product_full_look_is_the_eyes_stream_and_the_voice_reads_no_eyes_file() {
     assert!(
         voice
             .lines()
-            .any(|line| line == "Environment=LAMP_EYES_PERMIT_SOCKET=/run/lampos-eyes/permit.sock")
+            .any(|line| line == "Environment=LAMP_EYES_PERMIT_SOCKET=voice/camera_permit")
     );
+}
+
+/// The eyes' permit socket is gone from the product's units and the
+/// package's (#10764): the camera's grant is `voice/camera_permit`, and
+/// every unit through `current` runs builds that say and take it there. A
+/// dev lamp's own units that still name the socket (lamp-4ace's and
+/// lamp-52e6's, carried for those lamps by every build) must pin both their
+/// eyes and their voice by build, never through `current`, and name the same
+/// socket in both: the two October builds then still pair over it, as before,
+/// until their owners re-pin both parts together. A new eyes under such a
+/// unit takes `--permit-socket` once and ignores it, so re-pinning one part
+/// alone would leave that lamp's camera shut.
+#[test]
+fn only_a_dev_lamp_pinning_both_parts_still_names_the_permit_socket() {
+    let deploy = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy");
+    for unit in [
+        "product/lamp-eyes.service",
+        "product/lamp-voice.service",
+        "units/lamp-eyes.service",
+        "units/lamp-voice.service",
+    ] {
+        let text = fs::read_to_string(deploy.join(unit)).unwrap();
+        for line in text.lines().filter(|line| !line.starts_with('#')) {
+            assert!(
+                !line.contains("permit.sock") && !line.contains("--permit-socket"),
+                "{unit}: {line}"
+            );
+        }
+    }
+    let exec = |text: &str| {
+        text.lines()
+            .find_map(|line| line.strip_prefix("ExecStart="))
+            .unwrap_or_default()
+            .to_owned()
+    };
+    let mut pinned_pairs = Vec::new();
+    for entry in fs::read_dir(&deploy).unwrap() {
+        let folder = entry.unwrap().path();
+        if !folder.join("LAMP.md").is_file() {
+            continue;
+        }
+        let read = |name: &str| fs::read_to_string(folder.join(name)).ok();
+        let (Some(eyes), Some(voice)) = (read("lamp-eyes.service"), read("lamp-voice.service"))
+        else {
+            continue;
+        };
+        let lamp = folder.file_name().unwrap().to_string_lossy().into_owned();
+        let eyes_exec = exec(&eyes);
+        let socket = eyes_exec
+            .split_whitespace()
+            .skip_while(|word| *word != "--permit-socket")
+            .nth(1);
+        let named = voice
+            .lines()
+            .find_map(|line| line.strip_prefix("Environment=LAMP_EYES_PERMIT_SOCKET="));
+        let Some(socket) = socket else {
+            // A dev lamp moved onto the topic: its voice names no socket.
+            assert!(
+                named.is_none_or(|named| !named.starts_with('/')),
+                "{lamp}: the voice names {named:?}, the eyes none"
+            );
+            continue;
+        };
+        assert_eq!(
+            named,
+            Some(socket),
+            "{lamp}: the voice and the eyes name one socket"
+        );
+        for (part, text) in [("eyes", &eyes), ("voice", &voice)] {
+            let program = lamp_update::unit::program(text);
+            assert!(
+                program.is_some() && lamp_update::unit::linked(text).is_none(),
+                "{lamp}'s {part} must pin its build while its units name the permit socket"
+            );
+        }
+        pinned_pairs.push(lamp);
+    }
+    pinned_pairs.sort();
+    assert_eq!(pinned_pairs, ["lamp-4ace", "lamp-52e6"]);
 }
 
 // Independent #2948 install admission controls, appended without changing
@@ -10277,4 +10497,130 @@ fn the_product_voice_unit_names_no_9303_switch() {
         !voice.contains("LAMP_ONE_FACE_FORGETS_ON_YES"),
         "the voice's unit names LAMP_ONE_FACE_FORGETS_ON_YES (#9303: in no product unit)"
     );
+}
+
+const SMALL_WORDS: &str = "You are a small desktop robot.\n\nSee robot.toml for my parts.\n";
+const SMALL_ROBOT: &str = r#"schema = 1
+id = "test-bot"
+name = "Test Bot"
+[voice]
+[light]
+pixels = 16
+"#;
+
+fn install_robot(lamp: &mut Lamp, path: &Path) -> Result<install::Installed, String> {
+    install::install_with_robot(
+        &lamp.config,
+        Some(path),
+        &mut lamp.channel,
+        &mut lamp.host,
+        &mut |_| {},
+    )
+}
+
+#[test]
+fn install_selects_and_preserves_the_local_robot_and_reconciles_its_markers() {
+    use lamp_robot_file::{PARTS_DIR, Part, ROBOT_PATH, RobotFile, WORDS_PATH};
+    let mut lamp = Lamp::new(188, &[]);
+    lamp.install().unwrap();
+    let markers = lamp.on(PARTS_DIR);
+    let installed = lamp.on(WORDS_PATH);
+    assert_eq!(
+        fs::read_to_string(&installed).unwrap(),
+        include_str!("../../../deploy/robots/lamp/ROBOT.md")
+    );
+    assert_eq!(RobotFile::read(&lamp.on(ROBOT_PATH)).unwrap().id, "lamp");
+    for part in Part::ALL {
+        assert!(fs::read(markers.join(part.as_str())).unwrap().is_empty());
+    }
+    let dir = lamp.on("/robots/test-bot");
+    fs::create_dir_all(&dir).unwrap();
+    let source = dir.join("robot.toml");
+    fs::write(&source, SMALL_ROBOT).unwrap();
+    assert!(
+        install_robot(&mut lamp, &source)
+            .unwrap_err()
+            .contains("ROBOT.md")
+    );
+    assert_eq!(RobotFile::read(&lamp.on(ROBOT_PATH)).unwrap().id, "lamp");
+    fs::write(dir.join("ROBOT.md"), SMALL_WORDS).unwrap();
+    install_robot(&mut lamp, &source).unwrap();
+    assert_eq!(
+        fs::read_to_string(lamp.on(ROBOT_PATH)).unwrap(),
+        SMALL_ROBOT
+    );
+    assert_eq!(fs::read_dir(&markers).unwrap().count(), 2);
+    fs::remove_file(dir.join("ROBOT.md")).unwrap();
+    fs::remove_file(&source).unwrap();
+    fs::remove_file(markers.join("voice")).unwrap();
+    fs::write(markers.join("eyes"), []).unwrap();
+    fs::write(markers.join("light"), "stale").unwrap();
+    lamp.install().unwrap();
+    assert!(!markers.join("eyes").exists());
+    for part in ["voice", "light"] {
+        assert!(fs::read(markers.join(part)).unwrap().is_empty());
+    }
+    assert!(lamp.install().unwrap().changed.is_empty());
+    assert_eq!(fs::read_to_string(&installed).unwrap(), SMALL_WORDS);
+    fs::remove_file(&installed).unwrap();
+    assert!(lamp.install().unwrap_err().contains("ROBOT.md"));
+    fs::write(&installed, SMALL_WORDS).unwrap();
+    fs::remove_file(lamp.on(ROBOT_PATH)).unwrap();
+    assert!(lamp.install().unwrap_err().contains("robot.toml"));
+}
+
+#[test]
+fn reject_bad_robot_inputs_before_installing_product_files() {
+    let mut lamp = Lamp::new(188, &[]);
+    let dir = lamp.on("/robots/test-bot");
+    fs::create_dir_all(&dir).unwrap();
+    let source = dir.join("robot.toml");
+    let words = dir.join("ROBOT.md");
+    fs::write(&source, SMALL_ROBOT).unwrap();
+    for bad in [
+        vec![0xff],
+        vec![b' '; 8],
+        vec![b'x'; lamp_robot_file::MAX_WORDS_BYTES + 1],
+    ] {
+        fs::write(&words, bad).unwrap();
+        assert!(
+            install_robot(&mut lamp, &source)
+                .unwrap_err()
+                .contains("ROBOT.md")
+        );
+    }
+    fs::remove_file(&words).unwrap();
+    std::os::unix::fs::symlink(&source, &words).unwrap();
+    assert!(
+        install_robot(&mut lamp, &source)
+            .unwrap_err()
+            .contains("ROBOT.md")
+    );
+    fs::remove_file(&words).unwrap();
+    fs::write(&words, SMALL_WORDS).unwrap();
+    fs::write(&source, SMALL_ROBOT.replace("test-bot", "lamp")).unwrap();
+    assert!(
+        install_robot(&mut lamp, &source)
+            .unwrap_err()
+            .contains("does not match")
+    );
+    for bad in [
+        SMALL_ROBOT.replace("[voice]", ""),
+        SMALL_ROBOT.replace("[light]", "[bad]"),
+        "x".repeat(65537),
+    ] {
+        fs::write(&source, bad).unwrap();
+        assert!(
+            install_robot(&mut lamp, &source)
+                .unwrap_err()
+                .contains("robot.toml")
+        );
+    }
+    fs::remove_file(&source).unwrap();
+    std::os::unix::fs::symlink("/dev/null", &source).unwrap();
+    assert!(install_robot(&mut lamp, &source).is_err());
+    assert!(!lamp.on("/etc/lampOS/robot.toml").exists());
+    assert!(!lamp.on("/etc/lampOS/ROBOT.md").exists());
+    assert!(!lamp.on("/opt/lampOS/voice/current").exists());
+    assert!(!lamp.on("/etc/systemd/system/lamp-voice.service").exists());
 }

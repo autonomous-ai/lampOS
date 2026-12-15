@@ -9,6 +9,9 @@
 # lamp-cloud's exit note (/run/lampos-exits). lamp-update's own one-shot, as lamp-region.service is.
 [Unit]
 Description=lampOS body, started again when its servo port comes back (lamp-update body-port)
+# A lamp updated before its first robot file still has every part.
+ConditionPathExists=|!/etc/lampOS/robot.toml
+ConditionPathExists=|/etc/lampOS/parts/body
 # Not before setup has finished (#806), as lamp-body itself.
 ConditionPathExists=/var/lib/lampos-setup/done
 After=dev-ttyACM0.device

@@ -7,6 +7,54 @@ restart. It starts no work without `--enable` and a fresh trusted confirmation.
 The lamp's existing Voice, Actions, deployment and account configuration are
 unchanged by this crate.
 
+## Instructions for an installed robot (#10751)
+
+Hermes and OpenClaw read the installed `/etc/lampOS/ROBOT.md` text in the
+project’s `AGENTS.md`, after their usual guidance. Direct Codex and Claude
+Code runs get the same text in their fresh configuration directories, in
+`AGENTS.md` and `CLAUDE.md` respectively. Each instruction points to
+`/etc/lampOS/robot.toml` for parts and limits. The agent sees only this
+pair of files under `/etc/lampOS`, both read-only. On a lamp with neither
+file, the existing instructions stay unchanged.
+
+## Task calls on the bus
+
+The existing sockets keep serving their callers. A bus client uses private
+services and a private goal for `tasks/run` (#10152). Use a new `call_id`
+for each operation and reuse it on a retry. The bus checks the sender's unit
+and user. The JSON body follows the socket request. Its `op` can be omitted
+when the service path already names it.
+
+1. Voice reads `tasks/status` for the store, revision and session. It sends
+   the guarded proposal to `tasks/prepare`. This starts no work.
+2. After the person confirms, Voice sends the exact `confirm` request as a
+   `tasks/run` goal, including the task ID, prepared digest, fresh guard
+   and session ID. Watch must be on. The owner refuses a queued confirmation
+   once the original goal deadline passes. If a write began in time, retry
+   with the same `call_id` to recover the decision and any accepted goal ID.
+3. Feedback gives the state, task `id`, available progress counters and
+   `observation_id`. A `question` keeps the goal open. Read the words
+   privately with `tasks/get_observation` using both IDs. The same lookup
+   gives the answer when the result says `answered`. Success means the
+   agent returned an answer. Its claims still need verification.
+4. Cancel with the returned goal ID. A refused stop leaves the goal open.
+   `tasks/cancel` withdraws a proposal and `tasks/stop` also works for a
+   task begun through a socket.
+
+With skill handovers enabled, lamp-skills sends its usual `skill_task`,
+`skill_run` or enabled `skill_write` line as a goal. The same runner,
+capacity limits and token cleanup apply. Retrieve a skill result with
+`tasks/answer` and `{"goal_id":"…"}`. The last 16 skill results are held
+in this process. The public feedback, status, cancel and result topics
+carry no prompt, question or answer text.
+
+Other private services under `tasks/` are `targets`, `list`, `get_task`,
+`get_progress`, `tasks_now`, `work`, `work_list`, `session`, `forget_sessions`,
+`observe`, `claim_speech`, `ack_speech`, `told`, `remote_default` and
+`remote_default_clear`. With the app socket enabled, lamp-cloud can call
+`app_engine_default` and `app_engine_default_state`. The update units may
+only read the latter. Sign-in exchanges stay on their sockets.
+
 ## What exists and what we take
 
 The chosen route is the installed Harness CLI, as described in

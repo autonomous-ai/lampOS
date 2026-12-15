@@ -1384,7 +1384,7 @@ the peaks' and the unseat reader's own;
 not yet on a lamp.
 
 The pose lamp-4ace is given is the old runtime's idle pose
-(`hal/recordings/idle.csv`, first frame): head pitch 1,772, shoulder 2,657,
+(`crates/body/recordings/idle.csv`, first frame): head pitch 1,772, shoulder 2,657,
 elbow 2,602, with this lamp's own roll and yaw. Its folded arm reads 2,048
 and 2,047. On 2026-10-09 the old runtime saved a pose of this lamp with the
 shoulder at 2,658 and the elbow at 2,650, so it has stood there; nothing
@@ -1560,7 +1560,7 @@ the voice, Expression and lamp-skills (each with `energy_in::EnergyIn`, the body
 
   Level 5 is almost V1 and never past it (the lead, 21 Nov): no joint swings, peak to peak over
   all a level plays, past V1's own swing of it over all of its recording (`clips::V1_SWING`, which
-  the generator writes from `hal/recordings`), and no safety bound is loosened for it. Each
+  the generator writes from `crates/body/recordings`), and no safety bound is loosened for it. Each
   joint's gain is the least of the level's size; what takes the farthest frame of the stretch V2
   cut, as that level plays it, to the reach (the rest of a longer recording held at the reach);
   what swings the joint as far as V1 did (never under x1: a joint the generator's own gains already
@@ -1792,6 +1792,43 @@ calls nothing:
   upright at its full height, as before; the gesture is dropped and said.
 - Rest, sleep, a pause and leaving fold it as before. When it stands again,
   it goes back to the share still kept.
+
+## Gaze and mood command topics
+
+The body also accepts two streams of targets on the bus. Existing callers
+still use their sockets. Publishers use version 1, kind `latest`, JSON
+up to 512 bytes and a 250 ms lifespan. The body rejects an absent, zero
+or longer lifespan. Intake accepts ages from zero through the declared
+lifetime inclusive. With 250 ms declared, 250 ms passes and 251 ms fails.
+There is no 50 ms bus grace here. A same-boot stamp uses monotonic time,
+another boot is refused, and a header without a shared clock uses wall time.
+The declarations are
+`lamp_body::gaze::Seen::declaration()` and
+`lamp_body::targets::MoodCommand::declaration()`.
+
+| Topic and type | Example | Effect |
+|---|---|---|
+| `body/gaze_command` · `lamp_msgs/BodyGazeCommand` | `{"face":{"x":0.25,"y":-0.5,"size":0.2,"turned":0.0}}` | One observation for the existing gaze filter. Send `{"face":null}` for no face. Subscribed only with the gaze socket configured. |
+| `body/mood_command` · `lamp_msgs/BodyMoodCommand` | `{"mood":"reading","level":0,"toward":-0.5}` | `resting`, `listening`, `thinking`, `speaking` or `reading`, level 0–255. Only reading uses an optional horizontal target in −1 to 1. |
+
+The body checks each datagram's kernel credentials against both the systemd
+unit and its user. Gaze accepts lamp-eyes and lamp-skills as `lampos`.
+Mood accepts lamp-voice as `root` and lamp-skills as `lampos`. Control and
+Addons send moves or gestures on the socket, outside these target streams.
+In developer mode the Connect SDK bridge (lamp-bridge.service as `lampos`)
+can publish both, using the same type and lifetime even on the first send.
+A claimed source alone grants nothing. An unknown sender or unavailable
+credential check leaves the command sockets working. Checked subscriptions
+never read retained files.
+
+Each 20 ms step
+takes the newest valid target from each bounded drain (up to 32 messages
+and a 500 µs deadline per topic), then reads the sockets. The socket wins
+a same-step tie and reading retains its usual priority. A topic failure
+leaves the other inputs available. Gestures, whole moves and quiet holds
+remain socket commands. The body lease remains a separate lock. All
+motion still goes through the body's readiness and movement checks.
+See [Vietnamese](vi/body-commands_vi.md).
 
 ## Looking at a face
 
@@ -2357,7 +2394,7 @@ head, a greeting, a laugh, a shy dip, a stretch (`src/clips.rs`, with the
 frames in `src/clips/data.rs`). Each is frames of offsets in encoder counts
 for head pitch, head roll, base yaw, shoulder and elbow, a fixed time apart,
 beginning and ending at nothing. They were recorded on the old runtime
-(`hal/recordings/NAME.csv`) and are generated from those files by
+(`crates/body/recordings/NAME.csv`) and are generated from those files by
 `crates/body/tools/generate_clips.py`. These seven keep 35 to 60% of each one's size, and every clip is
 slowed until no joint is asked to go faster than 900, 1,300, 1,000, 800
 and 800 counts a second:

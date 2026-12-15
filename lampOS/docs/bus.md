@@ -331,6 +331,119 @@ The queue is where this differs from ROS on purpose for now: each
 subscriber's socket is its own queue and the kernel cannot evict from it, so
 a full one loses the newest message, where ROS drops the oldest.
 
+## Writers checked
+
+Every process in the bus's group can publish on any topic and write any
+`latest` file, and a header's `source` is its publisher's own word. For a
+topic whose writer matters, a subscriber names the units it takes the topic
+from, and the kernel names each message's sender (#10152, the first of the
+features that carry the vision sockets onto topics, F1):
+
+    let mut grant = bus.subscribe_from("voice/camera_permit", "eyes_permit",
+        "lamp_msgs/CameraPermit", &[Writer::new("lamp-voice.service", "root")])?;
+
+- **Its socket passes credentials** (`SO_PASSCRED`) from before it is bound,
+  so every datagram, the first included, comes with its sender's pid and uid
+  (`SCM_CREDENTIALS`). A datagram queued before the option was set would come
+  as pid 0 and uid 0, which name no sender and must never read as root.
+  Only root may attach credentials other than its own.
+- **The sender's unit** is the system service its pid's cgroup names when
+  the datagram is read (`/proc/<pid>/cgroup`; only one under
+  `/system.slice/` or `/lampos.slice/`, so a login user's own unit of that
+  name is not it). A writer is a unit and the user it runs as, both
+  (`Writer::new(unit, user)`, the user's uid read from `/etc/passwd` as the
+  subscriber is made, root's 0). This is `lamp_bus::caller`, which moved
+  here from `lamp-ipc` (`lamp_ipc::caller` is the same module).
+- **Anyone else's datagram is passed over before it is parsed**, and
+  counted (`Subscriber::refused`). The first from each sender, by unit and
+  uid, up to 16 senders, is said once on standard error, a unit's name and
+  numbers only:
+
+      lamp-bus: voice/camera_permit: a message from lamp-skills.service as uid 990 refused: only lamp-voice.service as root may write it (1 refused so far)
+
+  A datagram longer than any message is consumed whole and counted as
+  malformed. One refused shows in the next message taken as a gap, as any
+  message not received does.
+- **The `latest` file is never read** by such a subscriber, in `recv` or in
+  `latest()`: any group member can write it, and it says nothing of who did.
+  A `latest` topic's newest value comes with its publisher's next message.
+- **Publishers don't change**, in any language: the kernel attaches the
+  credentials whenever the receiving socket asks for them. A topic
+  subscribed without a writer list (`subscribe`, `subscribe_typed`) is as it
+  always was, nothing read or refused.
+- **The lists are compiled in** by the subscriber (a type's
+  `lamp_msgs::...::WRITERS`), never read from the topic's folder, which any
+  group member can write.
+- **Linux only.** Elsewhere the kernel names no sender, so such a subscriber
+  takes nothing. A test names each sender itself in the kernel's place
+  (`Bus::subscribe_from_naming`, only with the bus's `test-seam` feature,
+  which only tests turn on); a lamp's part never can.
+- **What it can't stop**, as for any caller check (#10557): a child process
+  in an allowed unit's cgroup, a same-user process that can trace an allowed
+  one, and root. A sender that has exited before its datagram is read names
+  no unit and is refused. The subscriber's unit must not set
+  `ProtectProc=invisible`, or no sender is named. Any group member can still
+  deny the topic to its subscriber, as on any topic: delete the subscriber's
+  socket file, or bind 64 live subscribers first, the most a publisher sends
+  to (`MOST_SUBSCRIBERS`; past them "the rest get nothing", said once in the
+  publisher's journal, as `lamp-voice: the camera's grant: …` for the
+  camera's). On `voice/camera_permit` either keeps the camera shut, never
+  open: a denial of service, not a grant or a read. Bounding it needs the
+  publisher to know who listens, which a datagram's connect doesn't say:
+  closed topics (F2, #10152's plan), whose publisher names each reader by
+  the kernel before it sends, are where it closes.
+- **The cost** is one small `/proc` read per datagram, on top of the
+  `recvmsg`: `voice/camera_permit`'s two a second.
+
+Readers are not limited: any group member may still subscribe and read the
+kept file. A topic whose readers matter needs another feature (a closed
+topic, F2 of #10152's plan) that this one does not provide.
+
+| Topic | Writers taken | Subscriber |
+|---|---|---|
+| `voice/camera_permit` | `lamp-voice.service` as root | lamp-eyes (`eyes_permit`, `crates/eyes/src/permit.rs`) |
+
+## Actions
+
+Use `lamp_bus::action` for work that can outlive the first answer. One
+server owns both services. For an action with stem `lamp_msgs/Work`, all
+declarations use version 1. Clients and servers check the action name
+and type before opening either service. Use at least two path components
+(such as `voice/say`) and a type directly in `lamp_msgs`. Leave room for
+`/cancel/request` and `CancelRequest` in the topic and type length limits.
+
+| Suffix | Type after the stem | What travels |
+| --- | --- | --- |
+| `/goal` | GoalRequest, GoalReply | The work, then either accepted with a server-issued `goal_id` or refused with a reason |
+| `/cancel` | CancelRequest, CancelReply | A `goal_id`, then a confirmed stop or a service error |
+| `/feedback` | Feedback | Event with `goal_id` and `body` |
+| `/result` | Result | One event with `goal_id`, `body` and `outcome` (`succeeded`, `cancelled` or `failed`) |
+| `/status` | Status | Latest snapshot of active IDs in `goals`, empty at server start |
+
+The client subscribes before submitting. Reuse the service call ID on a
+retry. Filter events by the returned goal ID. A client can observe other
+goals too. Events have the usual loss and queue limits. A late observer
+can read the last snapshot, which can be stale after a crash. A new server
+starts a fresh ID sequence under a new publisher boot ID.
+
+Poll `goal_fd()` and `cancel_fd()` alongside worker completion. Pass the
+original `Goal.deadline` (the service's `Request.deadline`, a local
+`Instant`) to any queue. Refuse work still queued at expiry. Answer each
+`recv_goal` with `accept` or `refuse` as soon as admission is decided.
+If a commit began in time, keep its request until the decision is known
+so a retry can recover it. The actuator owner decides
+which work can run together (at most 256 active goals). Report progress
+with `feedback`. Only the originating unit and UID can cancel. On
+`recv_cancel`, request a stop. Call `finish` once work has actually ended.
+It publishes the result, updates status and answers up to eight pending
+cancel calls for that goal. A client timeout or departure cannot stop the
+work. If the owner cannot confirm a stop, `refuse_cancel` answers those
+calls with an error and leaves the goal active.
+
+Use `bind_private` and `new_private` for private goal data. Only the goal
+service is private. Keep cancellation, errors, progress and results safe
+for public observers and recording. Use opaque references for private output.
+
 ## The tool
 
     lamp-bus topics                                 # body/joint_states subscribers=2 latest=yes type=lamp_msgs/JointState
@@ -452,15 +565,16 @@ so, the crate does not do it yet.**
 | Liveliness and deadline: a publisher must show it is alive, a topic may promise a period, and missing either raises an event | Each publisher keeps a small entry it refreshes; the subscriber's library reports "the source has gone" and "this is late". This is how a part says whether it is ready | Yes: `pubs/`, a lease of 3 s, `Notice`. A subscriber is told when it asks, not called. The publishers call `alive()` between messages: the voice (`bus_out.rs`), the body, the ears, Controls, Expression, the eyes and the others |
 | Lifespan: a message older than its limit is dropped, not delivered | The header already carries how long a value lasts; the subscriber's library is to drop what has expired | Yes: `recv` passes an expired message over and counts it. A kept value is returned marked `expired`, not hidden, which ROS does not do |
 | The graph: any tool can list topics, their types, who publishes and who subscribes | `lamp-bus info TOPIC` and `lamp-bus hz TOPIC` beside the tools there are | Yes, and `topics` shows each type. The same from a program: `Bus::declaration`, `publishers`, `subscribers`. Nothing says when the graph changes: a tool asks again |
-| Three patterns, not one: topics for streams, services for ask-and-answer, actions for long work with progress, one result and an acknowledged cancel | Topics on the bus. A service stays a direct ask-and-answer on its own socket (the executive's is one, [tools.md](tools.md)), and publishes each call as an event so that it can be watched. A task handed to an agent takes the shape of an action: an id made by the asker, accepted or refused, progress, one result, cancel acknowledged, its status latched | Topics only |
+| Topics, services and actions | Topics publish to listeners. A service pairs request and reply events. An action combines goal and cancel services with feedback, one result and a latest status snapshot. Existing direct sockets remain during caller migration. | All three in the bus library |
 | Recordings store each message's type and when it was sent and received | `record` and `replay` exist; the type name is to be stored with each topic | Yes: a recording holds each topic's declaration and each message's type and send time, and `replay` declares the topic again. The time a message was received is not stored |
 | People (ROS4HRI, REP-155): a permanent id for a person, passing ids for a face or a voice present now, lists of who is here, and engagement as five levels | The same shape for what the eyes and the voice know of people (`humans/...`). Engagement is what "is this said to me?" needs ([attention.md](attention.md)) | No |
 | Several requesters, one actuator: priorities and time limits at the actuator's owner | For the ring, the servos and the speaker: the owner arbitrates, and a request that is not renewed lapses | The ring's light, with `LAMP_LIGHT_REQUESTS=on` (#940); not the servos or the speaker yet |
 
 Not taken: negotiation of delivery settings between each pair of ends,
 a binary encoding with generated code, renaming topics at start-up,
-security beyond file ownership and modes, and a replaceable clock. One
-machine and one team do not need them yet.
+security beyond file ownership and modes (but for a subscriber that names
+the units it takes a topic from, "Writers checked" above, #10152), and a
+replaceable clock. One machine and one team do not need them yet.
 
 ### The first topics
 
@@ -496,6 +610,7 @@ of each, and its kind and period as a declaration, are in
 | `room/activity` | What the face at the desk shows: at the desk, leaning in, head down, or away, with how long and the sitting's length (#1678, [eyes.md](eyes.md)) | latched | Eyes, with `LAMP_ACTIVITY=on` | Once a second while they look, and on a change; each good for 3 s |
 | `room/stood_up` | Someone at the desk stood up and left, and the sitting's length (#1678) | event | Eyes, with `LAMP_ACTIVITY=on` | Once each time |
 | `eyes/camera_closed` | The camera is shut for a close the voice asked a receipt for, and whether the device's last stop released it (#1802, [onboarding.md](onboarding.md)) | latched | Eyes | Once per asked close, after the stop |
+| `voice/camera_permit` | Whether the camera may be open: the voice's yes or no, with a close's token when a no asks the eyes for a receipt (`CameraPermit`, [msgs.md](msgs.md)). Read by the eyes from the voice's service as root alone ("Writers checked"; until #10152 the eyes' `permit.sock`) | latched | Voice, while it is given eyes (`LAMP_EYES_PERMIT_SOCKET`; `body_link.rs`, `EyesLink`) | Twice a second while the microphone is permitted; a no once, at once |
 | `voice/privacy` | Whether the microphones may capture now: a lease from the voice's privacy worker with its controller, microphone generation, whether the switch is closed (or unknown), and when it expires, at most 50 ms on (`MicrophonePrivacy`, [msgs.md](msgs.md)). Read by `lamp-ears`, which captures only under a fresh lease, and by Expression, `lamp-skills`, the add-ons and `lamp-cloud`; and by lamp-bridge (its kept lease at each look of `camera/jpeg`: private, or said 1 s ago or more, and the camera is not read) | latched | Voice, only with `LAMP_PRIVACY_CONTROLS=on` or `no-slide` (`on` in the product; `privacy_bus.rs`) | On each change, and again once 10 ms have passed: about 56 a second through a turn on lamp-52e6 (stable 8670, 30 Oct), the busiest topic after the sound |
 | `account/state` | Whether this lamp's login is no longer accepted, and for how long (`AccountState`, [msgs.md](msgs.md)) | latched | `lamp-cloud`, with `LAMP_SERVICES=on` | When it changes, and every 5 s |
 | `character/energy` | How lively the lamp moves, 1 to 5, kept with the character words (`Energy`, [msgs.md](msgs.md), #6893) | latched | `lamp-cloud`, always (inert data) | On a change (file read every 0.5 s, #7438), else every 5 s |

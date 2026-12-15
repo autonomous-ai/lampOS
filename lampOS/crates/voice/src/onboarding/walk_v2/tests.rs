@@ -1042,3 +1042,22 @@ fn approval_errors_and_malformed_ids_are_not_success_but_real_retry_can_finish()
         assert!(make.ready(c).is_none());
     }
 }
+
+#[test]
+fn robot_call_name_is_taught_after_translation_and_used_for_practice() {
+    let _env = Environment::on();
+    crate::call_name::reachy();
+    for language in [None, Some(crate::language::Language::Vietnamese)] {
+        let prompt = super::super::in_language::said(NEAR_FIRST.to_owned(), language);
+        assert!(prompt.contains("Hey Reachy Mini"));
+        assert!(!prompt.contains("Hey Lamp"));
+        assert_eq!(model_turn_misses(Step::HowYouSound, &prompt, None), None);
+    }
+    assert!(hey_lamp_first("Hey Reachy Mini!"));
+    assert!(!hey_lamp_first("Hey Lamp!"));
+    assert!(!hey_lamp_first("Hey Reachy Mini, pause"));
+    assert_eq!(
+        command_words("Hi Reachy Mini, please pause").as_deref(),
+        Some("pause")
+    );
+}

@@ -56,7 +56,7 @@ pub fn written_own(text: &str, look: bool, search: bool, quoted: bool) -> bool {
         || quoted
         || text == crate::speak_up::NO_LOOK_NOTE
         || text == crate::speak_up::ASK_AGAIN_NOTE
-        || text == crate::second_look::NOTE
+        || text == crate::second_look::note()
         || text == crate::holding_answer::NOTE
         || crate::onboarding::learn_later::is_ask(text))
 }

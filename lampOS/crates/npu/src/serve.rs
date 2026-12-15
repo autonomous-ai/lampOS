@@ -42,7 +42,7 @@ pub const BUSY_RETRY: Duration = Duration::from_millis(100);
 /// The most askers being told `busy` at once; past that one is closed.
 const MOST_TOLD_BUSY: usize = 8;
 /// The longest client name taken.
-const MOST_CLIENT: usize = 64;
+pub(crate) const MOST_CLIENT: usize = 64;
 
 /// The answer to one line.
 pub fn answer(
