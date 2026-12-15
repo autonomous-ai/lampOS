@@ -61,7 +61,7 @@ Two fixes were agreed on #8386 the same evening:
   taken, a Schedule name and the voice's own. With `LAMP_USE_SKILL=on` (on in
   the product), the model is given one function, `use_skill`
   (`crate::use_skill`), whose `skill` names one of them, and the skills'
-  lines go under "Your skills" in the instruction (8,192 bytes at most since #10552; 4,096, a Gemini Live-era value (#1668), before it;
+  lines go under "Your skills" in the instruction (4,096 bytes at most,
   `SECTION_MOST_BYTES`). `use_skill::translate` makes the call the skill's
   own, and `lamp-skills` answers it on `call.sock`, within `ASK_DEADLINE`
   (1.5 s).
@@ -181,8 +181,8 @@ route declares its functions at each request.
   (declared to last 30 s) reads as none.
 - **A section of their own, never `use_skill`'s** (Heron's answer of 20:40
   on #8386 to the first builder's 20:39). `use_skill`'s "Your skills"
-  section was at about 4,066 of its 4,096 bytes (`SECTION_MOST_BYTES`,
-  measured on #8375; 8,192 since #10552): one more line then cut `wellbeing_nudges` again, as train
+  section is at about 4,066 of its 4,096 bytes (`SECTION_MOST_BYTES`,
+  measured on #8375): one more line cuts `wellbeing_nudges` again, as train
   1182 failed. So the app's tools get a section of their own in the
   instruction, under its own bound, **`APP_SECTION_MOST_BYTES` = 1,536
   bytes** (the first builder's 20:41 and Heron's 20:42 on #8386, in place

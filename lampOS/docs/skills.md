@@ -9905,7 +9905,7 @@ made skill is refused at install.
    'said to you' is called when what someone tells you is what its line
    says, even a plain statement with nothing asked."
    (`use_skill::SAID_CALLED`), and the skills' lines end, within their
-   8,192 bytes, "A line that says 'said to you' is a skill the person
+   4,096 bytes, "A line that says 'said to you' is a skill the person
    made to act when they tell you something: when what they tell you is
    what that line says, even a plain statement of how they are or what
    they are doing, with nothing asked, call use_skill for it before you
@@ -10962,12 +10962,12 @@ conversation, went to `lamp_help` with `topic` `reminders`;
 [schedule.md](schedule.md)); "how do reminders work?" is named among its
 asks, since in kit-8206c (#8206's ROW, 22 Nov) that line got no call in 2
 of 4 while the description named reminders only as not its own. Its description and its choice's `about` are kept short:
-`use_skill`'s section of every skill's line is bounded at 8,192 bytes
-(`use_skill::SECTION_MOST_BYTES`; 4,096, a Gemini Live-era value from #1668, until #10552), and with the FAQ's line a product lamp's
+`use_skill`'s section of every skill's line is bounded at 4,096 bytes
+(`use_skill::SECTION_MOST_BYTES`), and with the FAQ's line a product lamp's
 is about 2,390 while #5804 keeps the three light skills installed off (2,234
 before the `about` asks' 65 bytes, 2,299 before #8181's 91); with them on
-again about 4,120, past the 4,096 bound of then and within the 8,192 of
-#10552. Past the bound a core skill's line is kept whole first and the other skills'
+again about 4,120, past the bound. Past
+the bound a core skill's line is kept whole first and the other skills'
 are shortened ([tools.md](tools.md), "Many skills"), so a Store skill's
 line no longer cuts `wellbeing_nudges` or `set_pose` to its name alone.
 
