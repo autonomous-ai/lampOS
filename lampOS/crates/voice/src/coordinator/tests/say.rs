@@ -2679,7 +2679,7 @@ fn skill_yields_before_first_packet(skill: &str, manifest: &str, wait: &str, coo
     let current = test.reply.as_ref().unwrap();
     assert!(current.awaiting_start() && current.has_speaker_chunk());
     assert_eq!(current.may_begin(&arbiter, test.snapshot), Ok(()));
-    arbiter.observe(true, Some(current.owner.turn()));
+    arbiter.observe(0, true, Some(current.owner.turn()));
     assert!(
         arbiter
             .cancel_denied(
@@ -2717,4 +2717,42 @@ fn speak_now_sit_back_yields_to_a_person() {
         "10m",
         "30m",
     );
+}
+
+#[test]
+fn speak_now_due_audio_survives_speech_and_starts_once_after_a_full_pause() {
+    use crate::speak_now::{Arbiter, Source};
+    use crate::task_news::PAUSE_US;
+    for source in [Source::Reminder, Source::News] {
+        let mut test = Test::writing_origin("reminders", "Requested", (source, "skill_says"));
+        test.queue_generation(17);
+        let mut arbiter = Arbiter::default();
+        let turn = test.reply.as_ref().unwrap().owner.turn();
+        arbiter.observe(0, true, Some(turn));
+        assert!(arbiter.hold(test.reply.as_ref(), false, PAUSE_US));
+        arbiter.observe(PAUSE_US, true, Some(turn));
+        arbiter.observe(PAUSE_US + 1, false, None);
+        assert!(arbiter.hold(test.reply.as_ref(), false, 2 * PAUSE_US - 1));
+        assert!(!arbiter.hold(test.reply.as_ref(), false, 2 * PAUSE_US));
+        assert!(test.peer.data.receive::<SpeakerChunk>().unwrap().is_none());
+        assert_eq!(
+            test.reply
+                .as_ref()
+                .unwrap()
+                .may_begin(&arbiter, test.snapshot),
+            Ok(())
+        );
+        dispatch_speaker_chunk(
+            &mut test.owner,
+            &mut test.reply,
+            &mut test.speaker.channels.data,
+            &mut test.pending,
+            &mut test.sequence,
+            &mut test.snapshot,
+            &mut test.mask,
+        )
+        .unwrap();
+        assert!(test.peer.data.receive::<SpeakerChunk>().unwrap().is_some());
+        assert!(test.peer.data.receive::<SpeakerChunk>().unwrap().is_none());
+    }
 }

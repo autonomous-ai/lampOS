@@ -9606,6 +9606,7 @@ fn conversation_with_gate_inner(
                 trace,
             )?;
             arbiter.observe(
+                frame.read_completed_at_us,
                 heard >= crate::activity::SILENCE_PROBABILITY,
                 reply
                     .as_ref()
@@ -11244,17 +11245,16 @@ fn conversation_with_gate_inner(
         }
         // Check after capture and all revocations, before issuing a permit.
         // A later silence must never release an old answer.
-        let notice_attempt = if arbiter
-            .displaced_during_admission(reply.as_ref(), admission.has_candidate())
+        let held = arbiter.hold(reply.as_ref(), admission.has_candidate(), monotonic_us());
+        if !held
+            && arbiter.cancel_denied(owner, reply, trace, snapshot, speaker_pending.is_some())?
         {
-            None
-        } else if arbiter.cancel_denied(owner, reply, trace, snapshot, speaker_pending.is_some())? {
             provider_queue.clear();
             snapshot = owner.snapshot(now())?;
             rig.publish(snapshot)?;
             last_publish = monotonic_us();
-            None
-        } else {
+        }
+        let notice_attempt = crate::speak_now::dispatch_unless_held(held, || {
             dispatch_speaker_chunk(
                 owner,
                 reply,
@@ -11263,8 +11263,8 @@ fn conversation_with_gate_inner(
                 &mut speaker_sequence,
                 &mut snapshot,
                 &mut playback_mask,
-            )?
-        };
+            )
+        })?;
         if let Some(news) = playback_mask
             .listen_gaps()
             .and_then(|gaps| gaps.take_news())
