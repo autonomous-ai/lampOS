@@ -8885,6 +8885,37 @@ mod tests {
     }
 
     #[test]
+    fn recalled_id_must_match_the_spoken_subject_before_confirmation() {
+        use crate::remember::{ForgetNotAsked, ForgetWant, one_face_pick};
+        let socket = std::env::temp_dir().join("unused-forget-pick.sock");
+        if !confirmed_case(
+            "recalled_id_must_match_the_spoken_subject_before_confirmation",
+            0,
+            &socket,
+        ) {
+            return;
+        }
+        let call = ToolCall {
+            id: "forget".into(),
+            name: crate::remember::FORGET.into(),
+            args: json!({"source_id":3,"about":"bicycle"}),
+        };
+        let records = vec![
+            (3, "My dentist appointment is on Friday.".to_owned()),
+            (4, "My bicycle is blue.".to_owned()),
+        ];
+        assert_eq!(
+            one_face_pick(&call, "Lamp, forget my bicycle.", &records),
+            Err(ForgetNotAsked::NoMatch(ForgetWant::Id(3)))
+        );
+        let (id, subject) =
+            one_face_pick(&call, "Lamp, forget my dentist appointment.", &records).unwrap();
+        assert_eq!(id, 3);
+        assert!(subject.contains("dentist"));
+        assert!(!subject.contains("Friday"));
+    }
+
+    #[test]
     fn an_agreed_one_face_forget_runs_in_their_scope_or_not_at_all() {
         let nell = crate::remember::person_id("Nell");
         for (at, narrowed) in [(0u64, false), (1, true)] {

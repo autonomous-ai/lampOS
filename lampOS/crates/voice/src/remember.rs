@@ -6273,7 +6273,12 @@ fn one_face_pick_among(
     kept: Option<&[u64]>,
 ) -> Result<(u64, String), ForgetNotAsked> {
     let (want, subject) = forget_want(call, said)?;
-    let (id, _) = one_kept_among(entries, kept, &want)?;
+    let (id, text) = one_kept_among(entries, kept, &want)?;
+    // A recalled ID identifies a candidate. The question must describe
+    // that very record, even if a different entry matches the speaker.
+    if matches!(want, ForgetWant::Id(_)) && !names_about(&text, &subject) {
+        return Err(ForgetNotAsked::NoMatch(want));
+    }
     Ok((id, subject))
 }
 
