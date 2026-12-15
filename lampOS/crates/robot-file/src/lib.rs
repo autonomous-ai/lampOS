@@ -266,9 +266,12 @@ impl RobotFile {
         if self.schema != 1 {
             return Err("expected schema = 1".into());
         }
-        if !self
-            .id
-            .starts_with(|c: char| c.is_ascii_lowercase() || c.is_ascii_digit())
+        // Reserve one source folder for the copyable, self-tested profile.
+        let valid_start = self.id == "_template"
+            || self
+                .id
+                .starts_with(|c: char| c.is_ascii_lowercase() || c.is_ascii_digit());
+        if !valid_start
             || !self
                 .id
                 .bytes()
@@ -423,7 +426,12 @@ angle = 0.5
         ] {
             assert!(parse(&format!("{top}\n{MINIMAL}")).is_err(), "{top}");
         }
-        for (from, to) in [("reachy-mini", "../a"), ("Reachy Mini", " ")] {
+        for (from, to) in [
+            ("reachy-mini", "../a"),
+            ("reachy-mini", "_template2"),
+            ("reachy-mini", "_other"),
+            ("Reachy Mini", " "),
+        ] {
             assert!(parse(&MINIMAL.replace(from, to)).is_err());
         }
         for extra in [

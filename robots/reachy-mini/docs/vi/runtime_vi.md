@@ -9,8 +9,8 @@ Phần nào giống thì tham chiếu, không chép lại:
 
 | Chủ đề | Tài liệu |
 |--------|----------|
-| Schema `ROBOT.md`, capability mounting, ngữ nghĩa `driver:` | [`robots/contract/ROBOT-SPEC.md`](../../../contract/ROBOT-SPEC.md) |
-| Từ vựng capability | [`robots/contract/capabilities.md`](../../../contract/capabilities.md) |
+| Schema `ROBOT.md`, capability mounting, ngữ nghĩa `driver:` | [`robots/contract/ROBOT-SPEC.md`](https://github.com/autonomous-ai/lampOS/blob/v1-final/robots/contract/ROBOT-SPEC.md) |
+| Từ vựng capability | [`robots/contract/capabilities.md`](https://github.com/autonomous-ai/lampOS/blob/v1-final/robots/contract/capabilities.md) |
 | Layer capability/route/driver của HAL | [`docs/architecture/hal.md`](../../../../docs/architecture/hal.md) |
 | Safety engine | [`docs/vi/safety_vi.md`](../../../../docs/vi/safety_vi.md) |
 | Setup / AP mode / provisioning | [`docs/vi/setup-flow_vi.md`](../../../../docs/vi/setup-flow_vi.md) |
