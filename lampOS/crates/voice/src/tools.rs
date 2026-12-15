@@ -1795,7 +1795,8 @@ fn answer_inner(
         }
         Route::Nobody => ToolAnswer::plain(unavailable()),
         route => {
-            let marked = keeps_out(&route, &call.name) && crate::remember::keep_out(request);
+            let marked = keeps_out(&route, &call.name)
+                && crate::remember::memory_called(request, &call.name);
             let began = std::time::Instant::now();
             let (whom, mut answer, answered) =
                 run_spoken_call_inner(settings, &route, call, request, heard, context, lease);
@@ -5772,6 +5773,31 @@ mod tests {
         assert_eq!(told["remembered"], true, "{told}");
         assert!(crate::remember::kept_out(request), "no double");
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// #10486, through the call site: a `remember` run here marks its
+    /// request memory-called (its line moves its talk's idle clock), not
+    /// only kept out; a `forget` is kept out but moves nothing.
+    #[test]
+    fn a_remember_answered_here_marks_its_request_memory_called() {
+        // No memory answers: the mark is made before the call runs.
+        let settings = Settings {
+            memory: Some(PathBuf::from("/nonexistent/memory-called.sock")),
+            ..Default::default()
+        };
+        for (request, name, called) in [
+            (10_486_201_u64, crate::remember::REMEMBER, true),
+            (10_486_202, crate::remember::FORGET, false),
+        ] {
+            let call = ToolCall {
+                id: "keep".into(),
+                name: name.into(),
+                args: json!({"text": "My bike is blue.", "about": "bike"}),
+            };
+            answer(&settings, &call, request, true);
+            assert!(crate::remember::kept_out(request), "{name}");
+            assert_eq!(crate::remember::is_memory_called(request), called, "{name}");
+        }
     }
 
     /// Only a `remember` that kept nothing and holds nothing gives its line

@@ -4298,7 +4298,7 @@ impl ToolDesk {
         // Being asked to keep or forget something is not itself
         // something to keep.
         if crate::tools::keeps_out(&route, &call.name) {
-            crate::remember::keep_out(request);
+            crate::remember::memory_called(request, &call.name);
         }
         // A call done though its answer is held is not the lamp answering:
         // the room is told nothing of it, as of any held line.
@@ -11761,6 +11761,8 @@ pub(crate) mod tests {
         let asked = memory.join().unwrap();
         assert_eq!(asked["op"], "remember");
         assert_eq!(asked["text"], "takes coffee black");
+        // Its line still moves its talk's idle clock (#10486).
+        assert!(crate::remember::is_memory_called(request));
         assert!(
             asked["at_unix_ms"]
                 .as_u64()
