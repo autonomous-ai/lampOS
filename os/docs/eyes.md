@@ -820,7 +820,8 @@ The product sets `on,mesh,print,asd,gaze,expression` in both `pai-eyes.service` 
 `pai-npu.service` (`on,mesh,print` since 8 Dec, `,asd` since #9157's
 switch-on, `,gaze` since #10529's, [whether a face looks at the
 lamp](#whether-a-face-looks-at-the-lamp-gaze-10529), `,expression` since
-#1671's: the seems read's expression model, "The product's reader" below):
+#1671's: the seems read's expression model, "The mood: the expression model
+beside Blendshape V2" below):
 
 - **off:** nothing of this runs. Each look runs the CPU detector alone,
   exactly as before (`pai_eyes::npu::Npu::from_environment` is `None`, and
@@ -3672,12 +3673,25 @@ and within `npu::EXPRESSION_WAIT` (400 ms, off the look)
   hold before the lamp acts on a mood; nothing else reads `humans/seems`
   (it stays on the lamp, `pai_msgs::STAYS_ON_THE_LAMP`, and no skill reads
   it).
-- **No answer** (no `,expression`, the model not yet in the Store, the op
-  refused, busy or its breaker open): the read is Blendshape V2's alone, as
-  before, its `mood` `happy` for a smile, else `none`, with the yawn beside
-  it. Nothing of the mood falls back to the CPU.
+- **Without `,expression`:** the read is Blendshape V2's exactly as before:
+  no `mood`, no yawn, no face cut for the model.
+- **No answer** (the model not yet in the Store, the op refused, busy or its
+  breaker open): the read is Blendshape V2's kind, its `mood` `happy` for a
+  smile, else `none`, and a yawn still reads `tired`. Nothing of the mood
+  falls back to the CPU.
+- **Its breaker** opens after 3 failures in a row for
+  `npu::EXPRESSION_COOL_OFF` (5 minutes; the model comes once, when the
+  Store has it), and says "Blendshape V2's read alone"; a try after it that
+  fails with the same word (`unavailable` while the Store has no model) is
+  not said again, so a lamp waiting for the model says so once
+  (`Breaker::standing_in`). A new word is said, and so is the close.
+- **The look's part:** when a read is due (at most every 2 s), the look cuts
+  the near face as the print does (`who::align` or `who::align_full`, under
+  1 ms) and hands it over with the read's mesh points or crop; the ask and
+  its wait are the `eyes-seems` thread's, never the look's.
 - **Nothing is kept:** no face, score or mood outlives the read; the journal
-  says only how many reads there were and how long they took.
+  says only how many reads there were, how many the model said ("Blendshape
+  V2 and the expression model (N the model's)"), and how long they took.
 
 **Offline**, on the face exactly as the eyes cut it at desk size (its eyes
 about 24 px apart in the 320x240 picture; lamp-vision-evals
@@ -3693,14 +3707,17 @@ about 24 px apart in the 320x240 picture; lamp-vision-evals
 The yawn: 131 of 277 yawning faces tired; 0 of 582 RAF-DB and 0 of 351
 AffectNet neutral faces; 2 of 1,057 reads over 92 minutes of recorded desk
 sessions. The int16 model on ACUITY's simulator gave the float model's top
-class on 3,060 of 3,068 faces. Not yet run on a lamp.
+class on 3,060 of 3,068 faces. On lamp-6baf (`vpm_run`, 200 runs, 15 Dec)
+it takes 8.58 ms at p50 and 10.82 ms at p95: at one read every 2 s, about
+0.4% of the NPU. Not yet run live on a lamp.
 
 Tests (`expression.rs`): the largest group named at its line and calm none;
 the four unhappy ones together stressed; a yawn tired whatever the model
 says, talking or narrowed eyes alone no yawn; without the NPU's answer the
-read is Blendshape V2's as before; the face enlarged to 224 interleaved
-bytes, clamped; the shares. `npu/tests.rs`: `,expression` in the switch, its
-answer's eight scores.
+read is Blendshape V2's kind with its smile; the face enlarged to 224
+interleaved bytes, clamped; the shares. `npu/tests.rs`: `,expression` in the
+switch, its answer's eight scores, its breaker's words and its kept
+refusal said once.
 
 ### Whether anyone is at the lamp (`PAI_PRESENCE=on`, #1677)
 

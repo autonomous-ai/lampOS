@@ -1728,6 +1728,48 @@ fn the_breaker_says_when_it_opens_and_closes() {
     assert_eq!((BREAK_AFTER, COOL_OFF), (3, Duration::from_secs(30)));
 }
 
+/// The expression read's breaker (#1671): Blendshape V2's read stands in,
+/// for 5 minutes each time, and a model still `unavailable` at each try is
+/// said once, not every 5 minutes; a new word is said, and so is the close.
+#[test]
+fn the_expression_breaker_names_its_stand_in_and_says_a_kept_refusal_once() {
+    let start = Instant::now();
+    let mut breaker =
+        Breaker::new("expression").standing_in("Blendshape V2's read", EXPRESSION_COOL_OFF);
+    let missing = Failure::Refused("unavailable".to_owned());
+    assert_eq!(breaker.answered(Some(&missing), start), None);
+    assert_eq!(breaker.answered(Some(&missing), start), None);
+    assert_eq!(
+        breaker.answered(Some(&missing), start).unwrap(),
+        "PAI_EYES_NPU expression: 3 failures in a row (unavailable): Blendshape V2's read alone for 300 s (breaker open)"
+    );
+    let mut at = start;
+    for _ in 0..3 {
+        assert!(!breaker.allows(at + EXPRESSION_COOL_OFF - Duration::from_millis(1)));
+        at += EXPRESSION_COOL_OFF;
+        assert!(breaker.allows(at));
+        assert_eq!(breaker.answered(Some(&missing), at), None, "said once");
+    }
+    at += EXPRESSION_COOL_OFF;
+    assert!(breaker.allows(at));
+    let late = Failure::Failed("late".to_owned());
+    assert!(
+        breaker
+            .answered(Some(&late), at)
+            .unwrap()
+            .contains("the NPU failed again (failed)")
+    );
+    at += EXPRESSION_COOL_OFF;
+    assert!(breaker.allows(at));
+    assert!(
+        breaker
+            .answered(None, at)
+            .unwrap()
+            .ends_with("(breaker closed)")
+    );
+    assert_eq!((breaker.opened, breaker.closed), (1, 1));
+}
+
 #[test]
 fn an_ask_withdrawn_before_it_was_sent_leaves_the_breaker_as_it_was() {
     let start = Instant::now();
