@@ -6861,7 +6861,7 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   went to (#3699). A face the eyes say `follows` a lost passing id (their
   `PAI_FACE_KNOWN_HOLD=on` and `PAI_FACE_REFOUND=on`, both on in the
   product's eyes since C65, #4885, eyes.md "The followed id") is that face (and a line ending while the eyes mark their
-  hold unsure waits up to 1.75 s for a print:
+  hold unsure waits up to 1 s for a print:
   then the eyes' answer as it stands, or the room's at the bound, #5738,
   eyes.md "Unsure until a print"), but only on the eyes' word as of the line's
   end: each link said in their looks up to it, kept as a chain (longer
@@ -6880,11 +6880,13 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   print decides the line is not theirs. When the eyes' links at the
   line's end still say a new id follows the known face, `line_sight`
   waits for that print (`known_once_decided`, #4966, the Reviewer-lead's
-  P2 on #4967): it reads the eyes' last answer again every 100 ms, at most 1.75 s
+  P2 on #4967): it reads the eyes' last answer again every 100 ms, at most 1 s
   past the line's end (`FOLLOW_DECIDED_WITHIN`: the eyes check a new near
   id at most 0.5 s after their last check, `REFOUND_RETRY`, then a 152 ms
-  print, then the answer, 1 s with margin; and the voice hears it within
-  0.75 s, `eyes_known::HEARD_WITHIN`, as it asks every 250 ms, #10152). The
+  print, then the answer, 1 s with margin; the eyes push it to the voice at
+  the turn of their loop that made it, #10152, so nothing is added for
+  hearing it, and an unsure hold set just before the line ends is seen at
+  its end). The
   name moved to the new id makes the line theirs; still on the old id at the bound, or gone, the room's. Nothing
   waits when no follow of the known face is pending. So a line across a turn away
   and back is one face's to `not_theirs` and `no_other_face_in_view`, not

@@ -230,15 +230,17 @@ light requests (`PAI_LIGHT_REQUESTS=on` in the voice and `pai-skills`), and
 for the known-face words and your face ending it, the eyes' who socket:
 `Environment=PAI_EYES_WHO_SOCKET=/run/pai-eyes/who.sock` in
 `pai-skills.service` (an absolute path only). The eyes keep who is known in
-their own memory and answer `{"known":true}` there to `pai-skills.service`
-with the name, its memory id and its age alone (#10152: there is no known
-file any more, and names travel only on the who socket, whose caller check
-lets only the voice and `pai-skills` ask who is known). While a watch
-is on, `pai-skills` asks every 2 s on a thread of its own and its loop reads
-the last answer, so the loop never waits on the eyes; an answer older than
-5 s, as the eyes gave its age and since, is nobody; eyes that refuse or
-can't be reached are nobody at once, and a late answer leaves the last to
-age out. An older unit's `--known-file PATH` is taken once and ignored, with
+their own memory and push it there to `pai-skills.service`'s
+subscription (`{"known_subscribe":true}`) with the name, its memory id and
+its age alone (#10152: there is no known file any more, and names travel
+only on the who socket, whose caller check lets only the voice and
+`pai-skills` ask who is known). `pai-skills` keeps the subscription on a
+thread of its own for its life, the eyes send each change at once and at
+least every second, and its loop reads the last answer, so a watch and its
+tool call never wait on the eyes; an answer older than 5 s, as the eyes gave
+its age and since, is nobody; eyes that refuse, can't be reached, close the
+subscription or say nothing for 3 s are nobody at once, and it subscribes
+again. An older unit's `--known-file PATH` is taken once and ignored, with
 one journal line, so `pai-skills` still starts under it. Without the who
 socket, the watch knows no face, says "someone I don't know" or "someone",
 and ends only when you say stop. Arrivals by sound need the room sound classes

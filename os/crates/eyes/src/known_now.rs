@@ -15,8 +15,16 @@
 //! changes are the files' own, made at once: no reader ever sees half of
 //! one, so the order the files were written in (the name before the face,
 //! the held mark before the name) no longer matters.
-use pai_msgs::known::{FRESH, KnownAnswer, KnownUnsure};
+//!
+//! A reader that must hear a change as soon as the file would have shown
+//! it subscribes (`{"known_subscribe":true}`, [`Subscribers`]): the eyes
+//! send it the answer at once, again as soon as any part changes or is
+//! renewed, and at least every [`pai_msgs::known::SUBSCRIBE_HEARTBEAT`].
+use pai_msgs::known::{FRESH, KnownAnswer, KnownUnsure, SUBSCRIBE_HEARTBEAT};
 use std::time::Instant;
+
+/// The most subscribers kept: the voice's few processes and the skills.
+pub const MOST_SUBSCRIBERS: usize = 8;
 
 /// One name kept: the old `known` file's words and the face beside them.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -54,7 +62,22 @@ pub struct KnownNow {
     tellable: Vec<String>,
     /// Each change of `tellable` counted (the old file's modified time).
     names_rev: u64,
+    /// Each change or renewal of any part counted: a subscriber is sent
+    /// the answer again when it moves ([`Subscribers::turn`]).
+    revision: u64,
+    /// What who is known was at the last change, renewals aside, and when
+    /// it changed (`pai_ipc::monotonic_us`).
+    said: Option<Said>,
+    changed_us: Option<u64>,
 }
+
+/// The parts of the answer a change is told by: not their ages.
+type Said = (
+    Option<(String, Option<String>, Option<String>)>,
+    Option<(String, Option<String>, Option<String>)>,
+    bool,
+    u64,
+);
 
 impl KnownNow {
     /// The name of the one known at the lamp, replaced whole, or nobody;
@@ -67,6 +90,7 @@ impl KnownNow {
         self.record = name.map(|name| Record::new(name, id, face));
         self.unsure = None;
         self.held = None;
+        self.touched();
     }
 
     /// [`Self::keep`] for a name kept by a hold (`PAI_FACE_STICKY`): the
@@ -75,6 +99,7 @@ impl KnownNow {
         self.mark_held();
         self.record = Some(Record::new(name, id, face));
         self.unsure = None;
+        self.touched();
     }
 
     /// A check's named person: a real match with [`Self::keep`], a T7
@@ -107,6 +132,7 @@ impl KnownNow {
         if let Some(unsure) = self.unsure.as_mut() {
             unsure.at = Instant::now();
         }
+        self.touched();
     }
 
     /// Whether the one known is held unsure now ([`Self::hold_unsure`]).
@@ -129,12 +155,14 @@ impl KnownNow {
     pub fn renew(&mut self) {
         if let Some(record) = self.record.as_mut() {
             record.at = Instant::now();
+            self.touched();
         }
     }
 
     /// The held mark set or renewed, with the name's renewal.
     pub fn mark_held(&mut self) {
         self.held = Some(Instant::now());
+        self.touched();
     }
 
     /// The names of those who said yes to being named, as they are now;
@@ -143,7 +171,34 @@ impl KnownNow {
         if self.tellable != names {
             self.tellable = names.to_vec();
             self.names_rev += 1;
+            self.touched();
         }
+    }
+
+    /// After any change or renewal: counted, and when what is said changed
+    /// (not only an age), its time taken.
+    fn touched(&mut self) {
+        self.revision += 1;
+        let part = |record: &Option<Record>| {
+            record
+                .as_ref()
+                .map(|record| (record.name.clone(), record.id.clone(), record.face.clone()))
+        };
+        let said = (
+            part(&self.record),
+            part(&self.unsure),
+            self.held.is_some(),
+            self.names_rev,
+        );
+        if self.said.as_ref() != Some(&said) {
+            self.said = Some(said);
+            self.changed_us = Some(pai_ipc::monotonic_us());
+        }
+    }
+
+    /// Each change or renewal of any part, counted.
+    pub fn revision(&self) -> u64 {
+        self.revision
     }
 
     /// Whether each of `named`, memory ids, is still someone who said yes
@@ -173,9 +228,125 @@ impl KnownNow {
             }),
             v2: None,
             age_ms: self.record.as_ref().map(|record| age_ms(record.at)),
+            changed_us: self.changed_us,
             names_rev: self.names_rev,
         }
     }
+}
+
+/// One subscriber: its connection, written without waiting, and whether it
+/// is told in full (`who_callers::known_in_full`).
+#[derive(Debug)]
+struct Subscriber<W> {
+    out: W,
+    in_full: bool,
+}
+
+/// Those subscribed to the one known (`{"known_subscribe":true}`), at most
+/// [`MOST_SUBSCRIBERS`]. Each is sent the answer as it subscribes, again at
+/// the eyes' loop's next turn after any change or renewal
+/// ([`KnownNow::revision`]), and at least every [`SUBSCRIBE_HEARTBEAT`].
+/// A write never waits: one that can't be made whole at once (a subscriber
+/// that stopped reading, one gone) drops that subscriber, who subscribes
+/// again. Kept outside the socket's accepts: a subscription takes one
+/// accept as it comes, never one after.
+#[derive(Debug)]
+pub struct Subscribers<W> {
+    subscribed: Vec<Subscriber<W>>,
+    sent_revision: u64,
+    sent_at: Option<Instant>,
+    /// Dropped since the eyes started, and refused for want of room.
+    dropped: u64,
+    refused: u64,
+}
+
+impl<W> Default for Subscribers<W> {
+    fn default() -> Self {
+        Self {
+            subscribed: Vec::new(),
+            sent_revision: 0,
+            sent_at: None,
+            dropped: 0,
+            refused: 0,
+        }
+    }
+}
+
+impl<W: std::io::Write> Subscribers<W> {
+    /// A new subscriber, sent the answer at once: kept, or given back when
+    /// [`MOST_SUBSCRIBERS`] are subscribed (to be answered busy). One whose
+    /// first answer can't be written is dropped.
+    pub fn add(&mut self, out: W, in_full: bool, known: &KnownNow, now: Instant) -> Result<(), W> {
+        if self.subscribed.len() >= MOST_SUBSCRIBERS {
+            self.refused += 1;
+            return Err(out);
+        }
+        let mut subscriber = Subscriber { out, in_full };
+        if !send(&mut subscriber, known, now) {
+            self.dropped += 1;
+            return Ok(());
+        }
+        // The first one: what it was sent is what was last sent.
+        if self.subscribed.is_empty() {
+            self.sent_revision = known.revision();
+            self.sent_at = Some(now);
+        }
+        self.subscribed.push(subscriber);
+        Ok(())
+    }
+
+    /// One turn of the eyes' loop: every subscriber sent the answer when it
+    /// changed or was renewed since the last send, or when the heartbeat is
+    /// due.
+    pub fn turn(&mut self, known: &KnownNow, now: Instant) {
+        if self.subscribed.is_empty() {
+            return;
+        }
+        let due = self
+            .sent_at
+            .is_none_or(|at| now.saturating_duration_since(at) >= SUBSCRIBE_HEARTBEAT);
+        if known.revision() == self.sent_revision && !due {
+            return;
+        }
+        self.sent_revision = known.revision();
+        self.sent_at = Some(now);
+        let before = self.subscribed.len();
+        self.subscribed
+            .retain_mut(|subscriber| send(subscriber, known, now));
+        self.dropped += (before - self.subscribed.len()) as u64;
+    }
+
+    /// How many are subscribed now.
+    pub fn len(&self) -> usize {
+        self.subscribed.len()
+    }
+
+    /// Whether none is.
+    pub fn is_empty(&self) -> bool {
+        self.subscribed.is_empty()
+    }
+
+    /// Dropped (a write that could not be made whole) and refused (no
+    /// room) since the eyes started.
+    pub fn dropped_and_refused(&self) -> (u64, u64) {
+        (self.dropped, self.refused)
+    }
+}
+
+/// One answer line to `subscriber`, whole or not at all: false when it
+/// can't be written whole at once.
+fn send<W: std::io::Write>(subscriber: &mut Subscriber<W>, known: &KnownNow, now: Instant) -> bool {
+    let answer = known.answer(now);
+    let answer = if subscriber.in_full {
+        answer
+    } else {
+        answer.for_skills()
+    };
+    let Ok(mut line) = serde_json::to_vec(&answer) else {
+        return false;
+    };
+    line.push(b'\n');
+    matches!(subscriber.out.write(&line), Ok(written) if written == line.len())
 }
 
 #[cfg(test)]
@@ -219,7 +390,14 @@ mod tests {
         known.keep_found(Some("Generated Person"), None, Some("f4"), true);
         assert!(known.answer(Instant::now()).held, "a rematch is held");
         known.keep(None, None, None);
-        assert_eq!(known.answer(Instant::now()), KnownAnswer::default());
+        let answer = known.answer(Instant::now());
+        assert_eq!(
+            answer,
+            KnownAnswer {
+                changed_us: answer.changed_us,
+                ..KnownAnswer::default()
+            }
+        );
     }
 
     /// Unsure: the name moves aside, so no reader of the name sees it, with
@@ -276,5 +454,166 @@ mod tests {
         known.keep_tellable(&[]);
         assert_eq!(rev(&known), 2, "taken back");
         assert!(!known.tellable_check(&[id]));
+    }
+
+    /// A subscriber's end, as the eyes write to it: every line it was sent,
+    /// or, `full`, a socket whose buffer is full (nothing written).
+    #[derive(Clone, Debug, Default)]
+    struct End {
+        lines: std::rc::Rc<std::cell::RefCell<Vec<u8>>>,
+        full: std::rc::Rc<std::cell::Cell<bool>>,
+    }
+
+    impl std::io::Write for End {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            if self.full.get() {
+                return Err(std::io::ErrorKind::WouldBlock.into());
+            }
+            self.lines.borrow_mut().extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    impl End {
+        fn answers(&self) -> Vec<KnownAnswer> {
+            String::from_utf8(self.lines.borrow().clone())
+                .unwrap()
+                .lines()
+                .map(|line| pai_msgs::known::known_answer(line).expect(line))
+                .collect()
+        }
+    }
+
+    /// A subscriber is sent the answer as it subscribes, again at the very
+    /// next turn after a change or a renewal (a pass of the eyes' loop),
+    /// nothing more until the heartbeat, then the heartbeat.
+    #[test]
+    fn a_subscriber_hears_each_change_at_the_next_turn_and_a_heartbeat_between() {
+        let mut known = KnownNow::default();
+        let mut subscribers = Subscribers::default();
+        let end = End::default();
+        let start = Instant::now();
+        subscribers.add(end.clone(), true, &known, start).unwrap();
+        assert_eq!(end.answers().len(), 1, "at once");
+        subscribers.turn(&known, start);
+        assert_eq!(end.answers().len(), 1, "no change, no heartbeat due");
+        known.keep(Some("Generated Person"), None, Some("f3"));
+        subscribers.turn(&known, start);
+        let said = end.answers();
+        assert_eq!(said.len(), 2, "the change at the next turn");
+        assert_eq!(said[1].name.as_deref(), Some("Generated Person"));
+        assert_eq!(said[1].face.as_deref(), Some("f3"));
+        known.hold_unsure();
+        subscribers.turn(&known, start);
+        let said = end.answers();
+        assert_eq!(said[2].name, None, "held unsure: nobody by name");
+        assert!(said[2].unsure.is_some());
+        known.keep(None, None, None);
+        subscribers.turn(&known, start);
+        assert_eq!(
+            end.answers()[3],
+            KnownAnswer {
+                changed_us: end.answers()[3].changed_us,
+                ..KnownAnswer::default()
+            },
+            "let go"
+        );
+        subscribers.turn(&known, start + SUBSCRIBE_HEARTBEAT / 2);
+        assert_eq!(end.answers().len(), 4);
+        subscribers.turn(&known, start + SUBSCRIBE_HEARTBEAT);
+        assert_eq!(end.answers().len(), 5, "the heartbeat");
+        assert_eq!(subscribers.len(), 1);
+    }
+
+    /// A renewal is sent (its age is new) but is no change of who is known:
+    /// the change's time stays the last change's.
+    #[test]
+    fn a_renewal_is_sent_but_is_no_change() {
+        let mut known = KnownNow::default();
+        known.keep(Some("Generated Person"), None, None);
+        let changed = known.answer(Instant::now()).changed_us;
+        assert!(changed.is_some());
+        let revision = known.revision();
+        known.renew();
+        assert!(known.revision() > revision, "sent again");
+        assert_eq!(known.answer(Instant::now()).changed_us, changed);
+        known.keep(Some("Generated Person"), None, None);
+        assert_eq!(
+            known.answer(Instant::now()).changed_us,
+            changed,
+            "the same name kept again"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        known.keep(Some("Other Person"), None, None);
+        assert!(known.answer(Instant::now()).changed_us > changed);
+    }
+
+    /// A subscriber whose socket can't take a whole line at once is dropped,
+    /// never waited for; past the bound, a new one is refused; the skills'
+    /// subscriber is sent the name, id and age alone.
+    #[test]
+    fn a_slow_subscriber_is_dropped_and_the_bound_holds() {
+        let mut known = KnownNow::default();
+        known.keep(Some("Generated Person"), None, Some("f3"));
+        let now = Instant::now();
+        let mut subscribers = Subscribers::default();
+        let slow = End::default();
+        subscribers.add(slow.clone(), true, &known, now).unwrap();
+        let skills = End::default();
+        subscribers.add(skills.clone(), false, &known, now).unwrap();
+        assert_eq!(skills.answers()[0].face, None, "never the face");
+        assert_eq!(
+            skills.answers()[0].name.as_deref(),
+            Some("Generated Person")
+        );
+        slow.full.set(true);
+        known.renew();
+        subscribers.turn(&known, now);
+        assert_eq!(subscribers.len(), 1, "the slow one dropped");
+        assert_eq!(subscribers.dropped_and_refused(), (1, 0));
+        for _ in 1..MOST_SUBSCRIBERS {
+            subscribers.add(End::default(), true, &known, now).unwrap();
+        }
+        assert_eq!(subscribers.len(), MOST_SUBSCRIBERS);
+        assert!(subscribers.add(End::default(), true, &known, now).is_err());
+        assert_eq!(subscribers.dropped_and_refused(), (1, 1));
+    }
+
+    /// The same on a real socket, as the eyes keep one: a reader that stops
+    /// reading fills its buffer and is dropped, the eyes never waiting on
+    /// it; one gone is dropped at the next send.
+    #[test]
+    fn a_reader_that_stops_reading_or_goes_is_dropped_without_a_wait() {
+        let mut known = KnownNow::default();
+        known.keep(Some("Generated Person"), None, Some("f3"));
+        let mut subscribers = Subscribers::default();
+        let (eyes_end, stopped) = std::os::unix::net::UnixStream::pair().unwrap();
+        eyes_end.set_nonblocking(true).unwrap();
+        subscribers
+            .add(eyes_end, true, &known, Instant::now())
+            .unwrap();
+        let began = Instant::now();
+        let mut turns = 0;
+        while !subscribers.is_empty() && turns < 1_000_000 {
+            known.renew();
+            subscribers.turn(&known, Instant::now());
+            turns += 1;
+        }
+        assert!(subscribers.is_empty(), "still kept after {turns} turns");
+        assert!(began.elapsed() < Duration::from_secs(5));
+        drop(stopped);
+        let (eyes_end, gone) = std::os::unix::net::UnixStream::pair().unwrap();
+        eyes_end.set_nonblocking(true).unwrap();
+        subscribers
+            .add(eyes_end, false, &known, Instant::now())
+            .unwrap();
+        drop(gone);
+        known.renew();
+        subscribers.turn(&known, Instant::now());
+        assert!(subscribers.is_empty());
+        assert_eq!(subscribers.dropped_and_refused(), (2, 0));
     }
 }

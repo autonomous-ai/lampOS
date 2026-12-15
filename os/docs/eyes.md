@@ -2066,33 +2066,58 @@ no longer pass it.
   (`pai_msgs::known::FRESH`, 4 s; the voice's 8 s `known_lately`; the
   skills' 2 s for the owner). `names_rev` is in every answer, so an error
   line is never read as nobody known.
+- **`{"known_subscribe":true}`** keeps the connection open: the eyes send
+  the same answer at once, again at the turn of their loop after any part
+  changes or is renewed (the place the files were written: a recognition's
+  decision, a request, the camera closing), and at least every second
+  (`pai_msgs::known::SUBSCRIBE_HEARTBEAT`), so a reader tells eyes that
+  stopped from eyes with nothing new. Each answer also carries `changed_us`,
+  when who is known last changed on the host's monotonic clock (a renewal
+  is no change), for the voice's count of how late it heard a change. The
+  eyes keep at most 8 subscribers (`known_now::MOST_SUBSCRIBERS`); a ninth
+  is answered `{"error":"busy"}`. A write never waits: one that can't be
+  made whole at once (a reader that stopped reading, or one gone) drops
+  that subscriber, who subscribes again. A subscription takes one of the
+  four connections a pass takes as it comes, never one after. Once a
+  minute, while any were, the journal counts the subscribers dropped and
+  refused, numbers only.
 - **`{"tellable_check":[IDS]}`**, 1 to 20 memory ids (`person_id` of a
   name: `p-` and 16 hex), is answered `{"tellable":true}` only when each is
   someone who said yes to being named, else `false`; never a name. Any
   other shape is `not_understood`.
-- **Who may ask** ([the table above](#who-is-there)): `known` from the
-  voice, in full, and from pai-skills, given the name, its id, its age
-  and `names_rev` alone (`KnownAnswer::for_skills`): never the face, the
-  hold, the one held unsure or the v2 record. `tellable_check` from
-  pai-cloud alone. Root by hand may ask both, `known` in full. Neither is
-  journaled.
-- **The voice** asks on one thread a process
-  (`crates/voice/src/eyes_known.rs`), every 250 ms (`ASK_EVERY`), and
-  keeps the last answer. Every reader reads that copy: none asks, waits or
-  opens a file. `coordinator::run_serve` starts the asks at the service's
-  start, and `known_faces::known_of` keys the reads by the socket. The
-  first ask of a process waits up to 300 ms (`FIRST_WITHIN`). An answer
-  later than 1.5 s (`ANSWER_WITHIN`) leaves the last to age by its own
-  age, as a file the eyes did not renew did. Eyes not reached, a refusal,
-  or old eyes that answer `not_understood` read as nobody at once, never a
-  stale name; the journal says each change of that, with no name. A
-  change at the eyes is heard within 0.75 s (`HEARD_WITHIN`: one ask's
-  period and the eyes' half second between looks).
-- **pai-skills** asks on `PAI_EYES_WHO_SOCKET` in place of reading
+- **Who may ask** ([the table above](#who-is-there)): `known` and
+  `known_subscribe` from the voice, in full, and from pai-skills, given
+  the name, its id, its age and `names_rev` alone
+  (`KnownAnswer::for_skills`): never the face, the hold, the one held
+  unsure, the v2 record or `changed_us`. `tellable_check` from pai-cloud
+  alone. Root by hand may ask all three, in full. None is journaled.
+- **The voice** subscribes on one thread a process
+  (`crates/voice/src/eyes_known.rs`) and keeps the last answer. Every
+  reader reads that copy: none asks, waits or opens a file.
+  `coordinator::run_serve` subscribes at the service's start, and
+  `known_faces::known_of` keys the reads by the socket. The first
+  subscription of a process waits up to 300 ms (`FIRST_WITHIN`) for its
+  first answer. A change is heard at the turn of the eyes' loop that made
+  it, as the file was written then, so the line's end wait adds nothing
+  for hearing it (`speaking_faces::FOLLOW_DECIDED_WITHIN`, 1 s). Nothing
+  for 3 s (`SUBSCRIBE_SILENT`, three heartbeats), the connection closed,
+  eyes not reached, a refusal, or old eyes that answer `not_understood`
+  read as nobody at once, never a stale name, and the thread subscribes
+  again after 100 ms, doubling to at most 2 s (`RESUBSCRIBE_FIRST`,
+  `RESUBSCRIBE_MOST`); an answer sets the wait back. The journal says each
+  change of that, with no name, and once a minute, while any change was
+  heard, how many and how late after the eyes made them (`changes of who
+  is known heard in the last minute: N, after p50 X ms, most Y ms`).
+- **pai-skills** subscribes on one thread for its life
+  (`pai_skills::known::Eyes`), so a watch, a hello and a watch's tool call
+  read the last answer and never wait on the eyes; a service's read, on a
+  thread of its own, asks `{"known":true}` once.
+- **pai-skills** uses `PAI_EYES_WHO_SOCKET` in place of reading
   `PAI_SKILLS_KNOWN_FILE`, and **pai-cloud** asks `tellable_check` in
   place of reading `tellable` beside `PAI_CLOUD_KNOWN_FILE`
   ([skills.md](skills.md), [guard-mode.md](guard-mode.md),
-  [cloud.md](cloud.md)). The simulator's eyes answer `{"known":true}` too
+  [cloud.md](cloud.md)). The simulator's eyes answer `{"known":true}` and
+  keep `{"known_subscribe":true}` too
   ([simulator-lamp.md](simulator-lamp.md)).
 - **One build apart**, see
   [updates.md](updates.md#what-parts-say-to-each-other-one-build-apart).
@@ -2346,9 +2371,9 @@ hold, which needs the match's id, let them go. With both on:
   across the change as one face's ([second-voice.md](second-voice.md)).
   The link alone never makes a line the known person's: before the eyes'
   print decides, it is not theirs. A line ending while a follow of the
-  known face is pending waits, at most 1.75 s (1 s, and the 0.75 s the
-  voice may take to hear the eyes' change,
-  `speaking_faces::FOLLOW_DECIDED_WITHIN`), for the eyes' answer, and is
+  known face is pending waits, at most 1 s
+  (`speaking_faces::FOLLOW_DECIDED_WITHIN`; the eyes push the change to the
+  voice at once, #10152), for the eyes' answer, and is
   theirs only once the hold is carried to the new id (#4966).
 
 With either switch off nothing is followed and no `follows` is said.
@@ -2385,7 +2410,7 @@ the sticky hold's own expiry rules still apply.
   voice a chance to resolve the name within its existing wait.
 - **The second voice waits for it.** A line ending while the answer's
   `unsure` is fresh (4 s, as the name) is tied to no one until it goes, at
-  most 1.75 s past the line's end (`speaking_faces::known_once_printed`,
+  most 1 s past the line's end (`speaking_faces::known_once_printed`,
   `FOLLOW_DECIDED_WITHIN`): then the eyes' answer as it stands, theirs
   only if a print wrote it back; still
   unsure at the bound, the room's ([second-voice.md](second-voice.md)). A

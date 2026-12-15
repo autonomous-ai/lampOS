@@ -12626,53 +12626,80 @@ fn shows_again_after_expiry(
     still_shows(reached, mark, events, "refresh after expiry");
 }
 
-/// A stand-in for the eyes' who socket (#10152): each `{"known":true}`
-/// answered with the one known it is given, renewed just now, or nobody;
-/// the asks it answered counted.
+/// A stand-in for the eyes' who socket (#10152): each
+/// `{"known_subscribe":true}` kept and sent the one known it is given,
+/// renewed just now, or nobody: at once, on each change and every
+/// heartbeat, as the eyes push it.
 struct KnownEyes {
     known: Arc<std::sync::Mutex<Option<String>>>,
-    asks: Arc<AtomicU64>,
+    subscribed: Arc<std::sync::Mutex<Vec<UnixStream>>>,
 }
 
 impl KnownEyes {
     fn at(socket: &Path) -> Self {
         let listener = UnixListener::bind(socket).unwrap();
         let known: Arc<std::sync::Mutex<Option<String>>> = Arc::default();
-        let asks: Arc<AtomicU64> = Arc::default();
-        let (said, counted) = (Arc::clone(&known), Arc::clone(&asks));
+        let subscribed: Arc<std::sync::Mutex<Vec<UnixStream>>> = Arc::default();
+        let (said, kept) = (Arc::clone(&known), Arc::clone(&subscribed));
         std::thread::spawn(move || {
             for mut stream in listener.incoming().flatten() {
                 let mut line = String::new();
                 if BufReader::new(&stream).read_line(&mut line).is_err() {
                     continue;
                 }
-                assert_eq!(line.trim(), pai_msgs::known::KNOWN_ASK);
-                let name = said.lock().unwrap().clone();
-                let answer = pai_msgs::known::KnownAnswer {
-                    age_ms: name.as_ref().map(|_| 0),
-                    name,
-                    ..pai_msgs::known::KnownAnswer::default()
-                };
-                let _ = writeln!(stream, "{}", serde_json::to_string(&answer).unwrap());
-                counted.fetch_add(1, Ordering::SeqCst);
+                assert_eq!(line.trim(), pai_msgs::known::KNOWN_SUBSCRIBE);
+                let mut kept = kept.lock().unwrap();
+                if writeln!(stream, "{}", Self::line(&said)).is_ok() {
+                    kept.push(stream);
+                }
             }
         });
-        Self { known, asks }
+        let (said, beating) = (Arc::clone(&known), Arc::downgrade(&subscribed));
+        std::thread::spawn(move || {
+            loop {
+                std::thread::sleep(pai_msgs::known::SUBSCRIBE_HEARTBEAT);
+                let Some(subscribed) = beating.upgrade() else {
+                    return;
+                };
+                let line = Self::line(&said);
+                subscribed
+                    .lock()
+                    .unwrap()
+                    .retain_mut(|stream| writeln!(stream, "{line}").is_ok());
+            }
+        });
+        Self { known, subscribed }
     }
 
-    /// From now on, `name` is the one known; none, nobody.
+    fn line(known: &std::sync::Mutex<Option<String>>) -> String {
+        let name = known.lock().unwrap().clone();
+        let answer = pai_msgs::known::KnownAnswer {
+            age_ms: name.as_ref().map(|_| 0),
+            name,
+            ..pai_msgs::known::KnownAnswer::default()
+        };
+        serde_json::to_string(&answer).unwrap()
+    }
+
+    /// From now on, `name` is the one known; none, nobody: sent to the
+    /// program at once, and waited for until it has heard it.
     fn know(&self, name: Option<&str>) {
         *self.known.lock().unwrap() = name.map(str::to_owned);
+        let line = Self::line(&self.known);
+        self.subscribed
+            .lock()
+            .unwrap()
+            .retain_mut(|stream| writeln!(stream, "{line}").is_ok());
+        self.heard();
     }
 
-    /// Until the program has heard what the eyes now say, on a watch's
-    /// thread: two asks answered since, the one under way and one begun
-    /// after it.
+    /// Until the program has heard what the eyes now say: it has
+    /// subscribed (it subscribes again within 2 s of the socket appearing)
+    /// and had a moment to read the last push.
     fn heard(&self) {
-        let from = self.asks.load(Ordering::SeqCst);
         let until = Instant::now() + Duration::from_secs(10);
-        while self.asks.load(Ordering::SeqCst) < from + 2 {
-            assert!(Instant::now() < until, "the eyes were not asked again");
+        while self.subscribed.lock().unwrap().is_empty() {
+            assert!(Instant::now() < until, "the program did not subscribe");
             std::thread::sleep(Duration::from_millis(20));
         }
         std::thread::sleep(Duration::from_millis(100));

@@ -34,6 +34,23 @@ pub const FRESH: std::time::Duration = RECOGNISE_EVERY.saturating_mul(2);
 /// The ask for the one known at the lamp on the eyes' who socket, one line.
 pub const KNOWN_ASK: &str = r#"{"known":true}"#;
 
+/// The subscription to the one known on the eyes' who socket, one line: the
+/// eyes keep the connection, send [`KnownAnswer`] at once, then a new one
+/// at once whenever who is known changes or is renewed, and at least every
+/// [`SUBSCRIBE_HEARTBEAT`] (#10152). Taken from the callers that may ask
+/// [`KNOWN_ASK`], answered to each as that ask is.
+pub const KNOWN_SUBSCRIBE: &str = r#"{"known_subscribe":true}"#;
+
+/// The longest the eyes leave a subscriber without an answer: the same
+/// answer again, aged, when nothing changed, so a reader tells eyes that
+/// are there from eyes that stopped.
+pub const SUBSCRIBE_HEARTBEAT: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// How long a subscriber waits for the next answer before it takes the
+/// eyes for gone and reads nobody: three heartbeats, for a pass of the
+/// eyes' loop slowed by a look.
+pub const SUBSCRIBE_SILENT: std::time::Duration = SUBSCRIBE_HEARTBEAT.saturating_mul(3);
+
 /// The most names a yes to being named is checked for at once
 /// ([`tellable_ask`]): the eyes keep twenty people.
 pub const MOST_TELLABLE: usize = 20;
@@ -77,6 +94,12 @@ pub struct KnownAnswer {
     /// How long ago the name was written or renewed, with the name only.
     #[serde(default)]
     pub age_ms: Option<u64>,
+    /// When who is known last changed (the name, id, face, hold or the one
+    /// held unsure, not a renewal), in µs on the host's monotonic clock
+    /// (`pai_ipc::monotonic_us`): so a subscriber can say how late it heard
+    /// a change, numbers only. To the voice alone.
+    #[serde(default)]
+    pub changed_us: Option<u64>,
     /// Counts each change of the names of those who said yes to being
     /// named (the old `tellable` file's modified time, #4493): a change is
     /// a change of who said yes, never the names themselves. Every answer

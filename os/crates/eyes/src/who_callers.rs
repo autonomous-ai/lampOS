@@ -204,7 +204,7 @@ pub fn may(asker: Asker, ask: &Ask) -> bool {
         Ask::Who => &[Voice, Kit],
         // The one known at the lamp (#10152): the voice's, in full; the
         // skills', the name and id alone ([`known_in_full`]).
-        Ask::Known => &[Voice, Skills],
+        Ask::Known | Ask::KnownSubscribe => &[Voice, Skills],
         // A yes to being named, checked as a named text (from an older
         // sender) goes to the broker: the cloud's alone (#2562, #10152).
         Ask::TellableCheck(_) => &[Cloud],
@@ -247,6 +247,7 @@ pub fn kind(ask: Option<&Ask>) -> &'static str {
         Some(Ask::ListWaiting) => "list with the waiting",
         Some(Ask::Who) => "who",
         Some(Ask::Known) => "known",
+        Some(Ask::KnownSubscribe) => "known subscribe",
         Some(Ask::TellableCheck(_)) => "tellable check",
     }
 }
@@ -385,10 +386,8 @@ mod tests {
             (r#"{"list":true,"waiting":true}"#, &[Cloud]),
             (r#"{"who":true}"#, &[Voice, Kit]),
             (r#"{"known":true}"#, &[Voice, Skills]),
-            (
-                r#"{"tellable_check":["p-be9688998f085098"]}"#,
-                &[Cloud],
-            ),
+            (r#"{"known_subscribe":true}"#, &[Voice, Skills]),
+            (r#"{"tellable_check":["p-be9688998f085098"]}"#, &[Cloud]),
         ]
     }
 
@@ -532,14 +531,14 @@ mod tests {
     #[test]
     fn each_request_kind_is_taken_only_from_its_askers() {
         let lines = requests();
-        assert_eq!(lines.len(), 15, "every request kind");
+        assert_eq!(lines.len(), 16, "every request kind");
         let mut kinds: Vec<&str> = lines
             .iter()
             .map(|(line, _)| kind(Some(&ask_of(line.as_bytes()).expect(line))))
             .collect();
         kinds.sort_unstable();
         kinds.dedup();
-        assert_eq!(kinds.len(), 15, "one line of each kind: {kinds:?}");
+        assert_eq!(kinds.len(), 16, "one line of each kind: {kinds:?}");
         for (line, allowed) in lines {
             let ask = ask_of(line.as_bytes()).expect(line);
             for (asker, named, in_session) in askers() {

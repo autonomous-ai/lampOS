@@ -58,6 +58,8 @@ pub struct Recognition {
     listener: UnixListener,
     /// The one known, as the eyes answer `{"known":true}` (`pai_eyes::known_now`), in memory only.
     known: pai_eyes::known_now::KnownNow,
+    /// Those subscribed to it (`{"known_subscribe":true}`), sent each change at the next turn, as the eyes send them.
+    subscribers: pai_eyes::known_now::Subscribers<UnixStream>,
     taking: Option<(Taking, UnixStream)>,
     here: Option<(String, f32, Instant)>,
     printed_at: Option<Instant>,
@@ -85,6 +87,7 @@ impl Recognition {
             people,
             listener,
             known: pai_eyes::known_now::KnownNow::default(),
+            subscribers: pai_eyes::known_now::Subscribers::default(),
             taking: None,
             here: None,
             printed_at: None,
@@ -123,6 +126,7 @@ impl Recognition {
             self.here = None;
             self.known.keep(None, None, None);
         }
+        self.subscribers.turn(&self.known, Instant::now());
     }
 
     fn looked(&mut self, look: Seen<'_>) {
@@ -194,7 +198,20 @@ impl Recognition {
         if BufReader::new(&stream).take_line(&mut line).is_none() {
             return;
         }
-        let answer = match ask_of(line.trim_ascii()) {
+        let ask = ask_of(line.trim_ascii());
+        // A subscription, kept and sent the answer at once and each change after, as the eyes do (#10152).
+        if ask == Some(Ask::KnownSubscribe) {
+            let _ = stream.set_nonblocking(true);
+            if let Err(refused) = self
+                .subscribers
+                .add(stream, true, &self.known, Instant::now())
+            {
+                let _ = refused.set_nonblocking(false);
+                reply(&refused, serde_json::json!({"error": "busy"}));
+            }
+            return;
+        }
+        let answer = match ask {
             Some(Ask::Who) => Some(match &self.here {
                 Some((name, likeness, _)) => serde_json::json!({"who": name, "likeness": likeness}),
                 None => serde_json::json!({"who": null}),
@@ -357,11 +374,26 @@ mod tests {
         .expect("an answer");
         assert_eq!(known.name.as_deref(), Some("Ada"));
         assert!(!folder(&dir).join("known").exists());
-        // Somebody else's print is nobody.
+        // Subscribed as the voice subscribes: the answer at once.
+        let mut subscribed = UnixStream::connect(socket_of(&dir)).unwrap();
+        writeln!(subscribed, "{}", pai_msgs::known::KNOWN_SUBSCRIBE).unwrap();
+        subscribed
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        recognition.turn(None, true);
+        let mut pushed = std::io::BufReader::new(subscribed);
+        let mut next = || {
+            let mut line = String::new();
+            std::io::BufRead::read_line(&mut pushed, &mut line).unwrap();
+            pai_msgs::known::known_answer(&line).expect("an answer")
+        };
+        assert_eq!(next().name.as_deref(), Some("Ada"));
+        // Somebody else's print is nobody, and so pushed at that turn.
         assert_eq!(
             ask(&mut recognition, &dir, r#"{"who":true}"#, 2.9),
             r#"{"who":null}"#
         );
+        assert!((0..50).any(|_| next().name.is_none()), "the let-go pushed");
         assert_eq!(
             ask(&mut recognition, &dir, r#"{"list":true}"#, 2.9),
             r#"{"people":["Ada"]}"#

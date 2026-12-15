@@ -516,7 +516,7 @@ has "forget: the lines to play" "$T/out" 'PLAY: "Forget that."'
 # thread: a made-up thread seeded over pai-memory's socket (an exchange,
 # its conversation's end with the exchange's id, the thread with the job
 # and the id, for the made-up person), the eyes paused, a stand-in on their
-# who socket naming the person to the voice's ask while the line is played
+# who socket naming the person to the voice's subscription while the line is played
 # (#10152), and its socket gone after.
 reset
 answer thread
@@ -533,6 +533,7 @@ has "thread: pai-eyes paused" "$T/calls" "systemctl stop pai-eyes.service"
 has "thread: pai-eyes started again" "$T/calls" "systemctl start pai-eyes.service"
 has "thread: the stand-in on the eyes' who socket" "$T/who-standin" "UNIX-LISTEN:$T/eyes/who.sock,fork"
 has "thread: it names the made-up person" "$T/who-standin" '{"name":"Trial Person","age_ms":0,"names_rev":0}'
+has "thread: it sends it again each second, as the eyes push it" "$T/who-standin" "; do sleep 1; done"
 [[ ! -e $T/eyes/who.sock ]] && ok || bad "thread: the stand-in's socket was left"
 has "thread: the line to play" "$T/out" 'PLAY: "Hey Lamp, good morning."'
 # A memory that doesn't answer: the setup fails, and all is put back.

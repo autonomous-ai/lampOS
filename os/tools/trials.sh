@@ -87,8 +87,8 @@ MOOD_BIN=${TRIALS_MOOD_BIN:-/opt/pai/mood/current/pai-mood}
 #            "keepfile PATH TEXT" (TEXT written to PATH every second until
 #            the end, as a file another part keeps fresh), "keepwho SOCKET
 #            NAME" (with the eyes paused, a stand-in on their who socket
-#            answering the voice's {"known":true} with NAME, just seen, until
-#            the end; socat on the lamp), "call NAME JSON"
+#            sending the voice's {"known_subscribe":true} NAME, just seen,
+#            each second until the end; socat on the lamp), "call NAME JSON"
 #            (a skill's function called on pai-skills' call.sock, as the
 #            voice calls it), "send SOCKET LINE" (one line to a part's
 #            socket as root with socat; a reply without "done" fails, and
@@ -845,9 +845,10 @@ act() { # WHEN LINE
       ;;
     keepwho)
       # keepwho SOCKET NAME: with the eyes paused, a stand-in on their who
-      # socket answers each ask ({"known":true}) with NAME, written just now,
-      # until the end, as the eyes answer the voice (#10152; the voice takes
-      # a name as seen for 4 s, pai_msgs::known::FRESH).
+      # socket sends each subscriber ({"known_subscribe":true}, the voice's)
+      # NAME, written just now, at once and every second until the end, as
+      # the eyes push it (#10152; the voice takes a name as seen for 4 s,
+      # pai_msgs::known::FRESH, and the eyes silent for 3 s as gone).
       local socket name answer
       rest=$(placeholders "$rest")
       socket=${rest%% *}; name=${rest#* }
@@ -855,7 +856,7 @@ act() { # WHEN LINE
       say "$when: $socket answers who is known with \"$name\""
       command -v socat >/dev/null || { say "FAIL: the $when needs socat on the lamp"; return 1; }
       $SUDO rm -f "$socket"
-      $SUDO socat "UNIX-LISTEN:$socket,fork,unlink-early" "SYSTEM:printf '%s\\n' '$answer'" &
+      $SUDO socat "UNIX-LISTEN:$socket,fork,unlink-early" "SYSTEM:while printf '%s\\n' '$answer'; do sleep 1; done" &
       KEEPERS="$KEEPERS $!"
       ;;
     call)
