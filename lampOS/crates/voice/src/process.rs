@@ -1825,10 +1825,6 @@ fn worker_command(
             role,
             var(crate::lamp_lines_owner::ENVIRONMENT).as_deref(),
         ))
-        .envs(services_told_worker_environment(
-            role,
-            var(crate::services_told::ENVIRONMENT).as_deref(),
-        ))
         .envs(tasks_told_worker_environment(
             role,
             var(crate::task_news::TOLD_ENVIRONMENT).as_deref(),
@@ -1866,17 +1862,10 @@ fn worker_command(
             role,
             var(crate::made_skill::WRITES_ENVIRONMENT).as_deref(),
         ))
-        .envs(skill_state_told_worker_environment(
+        .envs(present_worker_environment(
             role,
-            var(crate::skill_about::ENVIRONMENT).as_deref(),
+            var(crate::skill_about::PRESENT_ENVIRONMENT).as_deref(),
         ))
-        .envs(
-            skill_state_told_worker_environment(
-                role,
-                var(crate::skill_about::PRESENT_ENVIRONMENT).as_deref(),
-            )
-            .map(|_| (crate::skill_about::PRESENT_ENVIRONMENT, "on")),
-        )
         .envs(made_scripts_worker_environment(
             role,
             var(crate::made_skill::SCRIPTS_ENVIRONMENT).as_deref(),
@@ -2045,12 +2034,12 @@ fn made_code_at_once_worker_environment(
 // two routes whose `make_skill` answers it; and `LAMP_NUDGES_PRESENT`'s
 // exact `on` beside it, so a skill's `[present]` is read as lamp-skills
 // reads it.
-fn skill_state_told_worker_environment(
+fn present_worker_environment(
     role: &str,
     value: Option<&std::ffi::OsStr>,
 ) -> Option<(&'static str, &'static str)> {
     (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
-        .then_some((crate::skill_about::ENVIRONMENT, "on"))
+        .then_some((crate::skill_about::PRESENT_ENVIRONMENT, "on"))
 }
 
 // An agent skill added from a file (`upload_agent::on`), passed the same
@@ -2840,18 +2829,6 @@ fn lamp_lines_owner_worker_environment(
         .then_some((crate::lamp_lines_owner::ENVIRONMENT, "on"))
 }
 
-// The owner's line told what the app's Connectors linked (#5523), to both
-// routes' workers, which tell it beside the owner's line. Only the exact
-// value `on`.
-fn services_told_worker_environment(
-    role: &str,
-    value: Option<&std::ffi::OsStr>,
-) -> Option<(&'static str, &'static str)> {
-    value
-        .filter(|value| matches!(role, "provider" | "second") && *value == "on")
-        .map(|_| (crate::services_told::ENVIRONMENT, "on"))
-}
-
 // The file of task news already told (#2762), to the two workers that read
 // it as the coordinator does: the second route's text news
 // (`task_news::ForTexts::for_tasks`) and both routes' task tools
@@ -3075,12 +3052,10 @@ fn second_route_worker_environment(
         crate::sight::LOOK_OUTLASTS_WORDLESS_ENVIRONMENT,
         crate::sight::LOOK_CARRIES_STILL_ENVIRONMENT,
         crate::sight::LOOK_ANSWER_OUTLASTS_ENVIRONMENT,
-        crate::look_told::CANT_TELL_ENVIRONMENT,
         crate::look_asked::ENVIRONMENT,
         // A forced look's phrase is said as its round is asked.
         crate::look_at_once::ENVIRONMENT,
         // A picture round says it is still looking at 5 s and waits to 12 s.
-        crate::second_provider::LOOK_WAITS_ENVIRONMENT,
         crate::second_provider::NOT_FOR_ME_WORDS_ENVIRONMENT,
         crate::speaking_faces::ENVIRONMENT,
         crate::speaking_faces::EYES_ENVIRONMENT,
@@ -3130,7 +3105,6 @@ fn second_route_worker_environment(
         crate::care_line::FILE_ENVIRONMENT,
         // Each turn told the light as `light/state` says it now (lamp-52e6,
         // 4 Nov: "what colour is the light?" guessed "White").
-        crate::light_told::ENVIRONMENT,
         // A photo from the owner's app carried to their next line (#7659).
         crate::attachments::ENVIRONMENT,
     ]
@@ -3417,10 +3391,8 @@ mod tests {
             crate::sight::LOOK_OUTLASTS_WORDLESS_ENVIRONMENT,
             crate::sight::LOOK_CARRIES_STILL_ENVIRONMENT,
             crate::sight::LOOK_ANSWER_OUTLASTS_ENVIRONMENT,
-            crate::look_told::CANT_TELL_ENVIRONMENT,
             crate::look_asked::ENVIRONMENT,
             crate::look_at_once::ENVIRONMENT,
-            crate::second_provider::LOOK_WAITS_ENVIRONMENT,
             crate::second_provider::NOT_FOR_ME_WORDS_ENVIRONMENT,
             crate::speaking_faces::ENVIRONMENT,
             crate::speaking_faces::EYES_ENVIRONMENT,
@@ -3437,7 +3409,6 @@ mod tests {
             crate::known_faces::FACE_SAVE_KNOWN_ONLY_ENVIRONMENT,
             crate::known_faces::FACE_QUESTION_NOT_ASK_ENVIRONMENT,
             crate::known_faces::FACE_STICKY_ENVIRONMENT,
-            crate::light_told::ENVIRONMENT,
             crate::attachments::ENVIRONMENT,
         ] {
             let var = |asked: &str| (asked == name).then(|| std::ffi::OsString::from("on"));
@@ -3488,10 +3459,6 @@ mod tests {
             ),
             (
                 crate::made_skill::WRITES_ENVIRONMENT,
-                ["provider", "second"].as_slice(),
-            ),
-            (
-                crate::skill_about::ENVIRONMENT,
                 ["provider", "second"].as_slice(),
             ),
             (
@@ -4178,34 +4145,6 @@ mod tests {
         }
     }
 
-    /// #5523: what the app linked is told by both routes' workers, so the
-    /// switch goes to the provider and second workers only, and only as `on`.
-    #[test]
-    fn the_services_told_switch_reaches_both_routes_alone() {
-        let on = std::ffi::OsStr::new("on");
-        for role in ["provider", "second"] {
-            assert_eq!(
-                services_told_worker_environment(role, Some(on)),
-                Some((crate::services_told::ENVIRONMENT, "on"))
-            );
-            assert_eq!(services_told_worker_environment(role, None), None);
-            for unfit in ["off", "", "ON", "on "] {
-                assert_eq!(
-                    services_told_worker_environment(role, Some(std::ffi::OsStr::new(unfit))),
-                    None,
-                    "{unfit:?}"
-                );
-            }
-        }
-        for role in ["capture", "speaker", "ring", "camera", "privacy"] {
-            assert_eq!(
-                services_told_worker_environment(role, Some(on)),
-                None,
-                "{role}"
-            );
-        }
-    }
-
     /// The a0ae name-forget report (2 Nov): the at-desk switch goes to the
     /// provider and second workers only, and only as `on`.
     #[test]
@@ -4308,8 +4247,6 @@ mod tests {
                     crate::follows_face::ENVIRONMENT,
                     crate::reminders::REFENCE_VARIABLE,
                     crate::local_time::KERNEL_CLOCK_ENVIRONMENT,
-                    crate::light_told::ENVIRONMENT,
-                    crate::services_told::ENVIRONMENT,
                     crate::at_desk::ENVIRONMENT,
                     crate::memory_scope::NO_FACE_HOLD_ENVIRONMENT,
                     crate::known_faces::STICKY_ENVIRONMENT,
@@ -4433,10 +4370,8 @@ mod tests {
                     || name == crate::sight::LOOK_OUTLASTS_WORDLESS_ENVIRONMENT
                     || name == crate::sight::LOOK_CARRIES_STILL_ENVIRONMENT
                     || name == crate::sight::LOOK_ANSWER_OUTLASTS_ENVIRONMENT
-                    || name == crate::look_told::CANT_TELL_ENVIRONMENT
                     || name == crate::look_asked::ENVIRONMENT
                     || name == crate::look_at_once::ENVIRONMENT
-                    || name == crate::second_provider::LOOK_WAITS_ENVIRONMENT
                     || name == crate::second_provider::NOT_FOR_ME_WORDS_ENVIRONMENT
                     || name == crate::speaking_faces::ENVIRONMENT
                     || name == crate::speaking_faces::EYES_ENVIRONMENT
@@ -4529,7 +4464,6 @@ mod tests {
                     "LAMP_PERSON_NAME=/etc/lampOS/person/name",
                     "LAMP_PERSON_NAME_OWNER_ONLY=on",
                     "LAMP_SCHEDULE_DELIVERY_DIR=/var/lib/lampOS/voice/delivery",
-                    "LAMP_SERVICES_TOLD=on",
                     "LAMP_TASKS_TOLD=/var/lib/lampOS/voice/tasks-told",
                     "LAMP_TOLD_DATES=on",
                 ],
@@ -4571,7 +4505,6 @@ mod tests {
                     "LAMP_LAMP_LINES_OWNER=on",
                     "LAMP_LANGUAGE_FILE=/etc/lampOS/setup/language",
                     "LAMP_LEDGER_REFENCE=on",
-                    "LAMP_LIGHT_TOLD=on",
                     "LAMP_LIVE_FACT_CHECKED=on",
                     "LAMP_LOOK_ANSWER_OUTLASTS=on",
                     "LAMP_LOOK_ASKED_ABOUT=on",
@@ -4583,9 +4516,7 @@ mod tests {
                     "LAMP_LOOK_ODD_WORDS=on",
                     "LAMP_LOOK_OUTLASTS_WORDLESS=on",
                     "LAMP_LOOK_SAYS_AT_ONCE=on",
-                    "LAMP_LOOK_SAYS_CANT_TELL=on",
                     "LAMP_LOOK_TOLD=on",
-                    "LAMP_LOOK_WAITS_LONGER=on",
                     "LAMP_MADE_NOT_ON_TOLD=on",
                     "LAMP_MAKE_AGENT_FIRST=on",
                     "LAMP_MAKE_AGENT_GUIDE=on",
@@ -4677,7 +4608,6 @@ mod tests {
                     "LAMP_SECOND_SPEECH_BASE_URL=https://near.example.invalid/ai",
                     "LAMP_SECOND_SPEECH_MODEL=gemini-3.8-flash-lite-tts",
                     "LAMP_SECOND_UNFINISHED_WAIT=on",
-                    "LAMP_SERVICES_TOLD=on",
                     "LAMP_SERVICE_CONTACTS=on",
                     "LAMP_SERVICE_READ_IDS_KEPT=on",
                     "LAMP_SERVICE_RECORDS=on",

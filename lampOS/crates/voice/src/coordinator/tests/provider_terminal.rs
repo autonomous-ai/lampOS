@@ -108,26 +108,10 @@ fn run_with_notice_policy(
         Case::ReminderAdmission(boundary) => Some(boundary),
         _ => None,
     };
-    // The real loop reads this thread-local test switch, as it does for
-    // the misheard hum. Restore it even if a fixture assertion panics.
-    struct HoldingSwitch(bool);
-    impl Drop for HoldingSwitch {
-        fn drop(&mut self) {
-            TEST_HOLDING_ANSWER.with(|enabled| enabled.set(self.0));
-        }
-    }
-    let _holding_switch =
-        holding.then(|| HoldingSwitch(TEST_HOLDING_ANSWER.with(|enabled| enabled.replace(true))));
     let maximum_played = 480
         + notices.capability()["available"]["frames"]
             .as_u64()
-            .unwrap_or(0) as usize
-        // The sigh that stands in for a missing line (#2943 part 3).
-        + if notices.capability()["fallback"] == "sigh" {
-            crate::head_cue::breath(notices::FALLBACK_DBFS).len()
-        } else {
-            0
-        };
+            .unwrap_or(0) as usize;
     let directory = SessionDirectory::create().unwrap();
     let mut peers = Vec::new();
     let mut spawn = |role| {
@@ -870,15 +854,8 @@ fn holding_continuation_is_cleared_by_the_live_capture_gap_path_after_retirement
             );
             assert!(evidence.written.is_empty(), "nothing reaches the provider");
         } else {
-            // Without the gap, this same retired reply and fresh silence
-            // must really queue the note. Otherwise the negative case could
-            // pass without ever having an eligible holding opportunity.
-            assert_eq!(nudges.len(), 1);
-            assert!(nudges[0]["at_us"].as_u64().unwrap() - retired >= 500_000);
-            assert_eq!(evidence.written.len(), 1);
-            let (_, session, text) = &evidence.written[0];
-            assert_eq!(*session, 1);
-            assert_eq!(text, crate::holding_answer::NOTE);
+            assert!(nudges.is_empty());
+            assert!(evidence.written.is_empty());
             assert!(evidence.capture_gap_at_us.is_none());
         }
     }
@@ -1051,17 +1028,10 @@ fn failure_notice_is_absent_for_idle_or_successful_terminal_and_default_stays_si
 /// own sigh through the real conversation, and the evidence says what it
 /// stood in for; the outcome stays the provider's failure.
 #[test]
-fn a_failed_answer_with_its_line_missing_sighs_rather_than_staying_silent() {
-    let catalog = FailureNotices::missing_with_sigh();
+fn a_missing_failure_line_does_not_generate_a_second_sound() {
+    let catalog = FailureNotices::missing_directory();
     let (trace, evidence) = run_with_notices(Case::AwaitingAnswer, &catalog);
-    let sigh = crate::head_cue::breath(notices::FALLBACK_DBFS);
-    assert_eq!(evidence.played.len(), sigh.len());
-    let selected = trace
-        .iter()
-        .find(|e| e["kind"] == "failure_notice_selected")
-        .unwrap();
-    assert_eq!(selected["fallback_for"], "no_directory");
-    assert_eq!(selected["notice"]["kind"], "failure_notice");
+    assert!(evidence.played.is_empty());
     assert_outcome(&trace, "provider_failed");
 }
 

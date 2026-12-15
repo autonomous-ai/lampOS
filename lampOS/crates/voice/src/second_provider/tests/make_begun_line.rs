@@ -34,13 +34,12 @@ async fn after_a_copied_line(
     });
     let ran = Arc::new(Mutex::new(Vec::new()));
     let runs = ran.clone();
-    let tools: ToolRunner = Arc::new(move |request, _, name, _| {
+    let tools: ToolRunner = Arc::new(move |_, _, name, _| {
         runs.lock().unwrap().push(name.to_owned());
         Box::pin(async move {
             // The make's agent begins: the lamp's own waiting line is due.
             if name == crate::made_skill::MAKE {
                 tokio::time::sleep(Duration::from_millis(20)).await;
-                assert!(crate::make_skill_agent::waiting_due(request));
                 tokio::time::sleep(Duration::from_millis(400)).await;
             }
             json!({"ok": true})
@@ -58,8 +57,7 @@ async fn after_a_copied_line(
         }),
         tools,
         Arc::new(Instant::now),
-    )
-    .waiting_on_one_path(Some(Duration::from_secs(60)));
+    );
     engine.submit(written(
         request,
         "Make me a skill called cat joke that tells me a cat joke.",
@@ -117,7 +115,6 @@ async fn a_copied_make_line_with_no_call_is_not_said_and_asked_again_with_make_s
         said,
         [
             format!("said:{}", crate::make_skill_agent::MAKE_OPENING),
-            format!("said:{}", crate::make_skill_agent::ONE_PATH_WAITING_LINE),
             "said:Made cat joke.".into(),
         ]
     );
@@ -178,7 +175,6 @@ async fn a_make_with_its_call_and_other_replies_are_said_as_before() {
         said,
         [
             "said:I'll make it now.".to_owned(),
-            format!("said:{}", crate::make_skill_agent::ONE_PATH_WAITING_LINE),
             "said:Made cat joke.".into(),
         ]
     );
@@ -240,8 +236,7 @@ async fn a_make_line_turn_that_calls_make_skill_has_its_first_audio_unheld() {
         }),
         tools,
         Arc::new(Instant::now),
-    )
-    .waiting_on_one_path(Some(Duration::from_secs(60)));
+    );
     engine.submit(written(
         7_554_600,
         "Make me a skill called cat joke that tells me a cat joke.",
@@ -352,12 +347,11 @@ async fn a_make_turn(
         chats: Mutex::new(rounds.into()),
         ..Script::default()
     });
-    let tools: ToolRunner = Arc::new(move |request, _, name, _| {
+    let tools: ToolRunner = Arc::new(move |_, _, name, _| {
         Box::pin(async move {
             if name == crate::made_skill::MAKE {
                 if agent {
                     tokio::time::sleep(Duration::from_millis(20)).await;
-                    assert!(crate::make_skill_agent::waiting_due(request));
                 }
                 tokio::time::sleep(make_takes).await;
             }
@@ -374,7 +368,6 @@ async fn a_make_turn(
         tools,
         Arc::new(Instant::now),
     )
-    .waiting_on_one_path(Some(Duration::from_secs(60)))
     .checking_action_claims(claims);
     engine.submit(written(
         request,
@@ -423,7 +416,6 @@ fn a_bare_make() -> Vec<net::Result<ChatEvent>> {
 #[tokio::test]
 async fn a_bare_make_skill_call_has_the_lamps_opening_said_first_once() {
     let opening = format!("said:{}", crate::make_skill_agent::MAKE_OPENING);
-    let waiting = format!("said:{}", crate::make_skill_agent::ONE_PATH_WAITING_LINE);
     let made = || vec![text("Made cat joke."), Ok(ChatEvent::Done)];
     let plain = || vec![Message::user("Make me a skill that hums at noon.")];
     let fast = (false, false, Duration::ZERO);
@@ -434,11 +426,7 @@ async fn a_bare_make_skill_call_has_the_lamps_opening_said_first_once() {
     let slow = (false, true, Duration::from_millis(400));
     assert_eq!(
         a_make_turn(7_554_701, plain(), slow, vec![a_bare_make(), made()]).await,
-        [
-            opening.clone(),
-            waiting.clone(),
-            "said:Made cat joke.".into()
-        ]
+        [opening.clone(), "said:Made cat joke.".into()]
     );
     let checked = (true, false, Duration::from_millis(100));
     assert_eq!(
@@ -451,7 +439,7 @@ async fn a_bare_make_skill_call_has_the_lamps_opening_said_first_once() {
     ];
     assert_eq!(
         a_make_turn(7_554_703, copied_history, slow, vec![a_bare_make(), made()]).await,
-        [opening.clone(), waiting, "said:Made cat joke.".into()]
+        [opening.clone(), "said:Made cat joke.".into()]
     );
     // With no stream event, its calls name it at the round's end.
     let no_stream_event = vec![

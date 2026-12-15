@@ -122,7 +122,7 @@ pub const GUIDED_MOST_REPAIRS: usize = 2;
 pub const MAKE_SOCKET_NAME: &str = "skill-make.sock";
 /// What the lamp says as the agent begins, so the person isn't left in
 /// silence: in the make's own voice turn when one waits on it
-/// ([`waiting_due`]), else through the say service.
+/// (handled by the response clock), else through the say service.
 pub const WAITING_LINE: &str = "Let me think about that a little longer.";
 /// The opening a voice make asks of the model before its `make_skill`
 /// call ([`crate::make_skill_local::tool`]: "say in a few words that you'll
@@ -580,13 +580,6 @@ fn on_with(value: Option<&str>) -> bool {
     value == Some("on")
 }
 
-/// The voice turns waiting on a make, each with its request and the
-/// sender its waiting line is told on ([`waiting_in_turn`]).
-static IN_TURN: std::sync::Mutex<Vec<(u64, u64, tokio::sync::oneshot::Sender<()>)>> =
-    std::sync::Mutex::new(Vec::new());
-/// The last [`InTurn`]'s number.
-static IN_TURN_MADE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-
 std::thread_local! {
     /// The voice request whose turn waits on the make on this thread
     /// ([`set_made_for`]); 0 for none.
@@ -602,57 +595,6 @@ pub fn set_made_for(request: u64) {
 /// The voice request whose turn waits on this thread's make, 0 for none.
 pub fn made_for() -> u64 {
     MADE_FOR.with(std::cell::Cell::get)
-}
-
-/// A voice turn waiting on its make (#6749): while it is held, the make's
-/// waiting line is told to it ([`waiting_due`]), to be said in the turn
-/// itself, after its words so far. A say through the say service waits for
-/// the turn to end, as every say does: on lamp-9adf, 14 Nov, the line
-/// asked there was `Some(Expired)` 2 of 2 and the person waited about 49 s
-/// in silence. Dropped, the turn no longer waits.
-pub struct InTurn {
-    made: u64,
-    /// Sent once, when the make's waiting line is due.
-    pub due: tokio::sync::oneshot::Receiver<()>,
-}
-
-impl Drop for InTurn {
-    fn drop(&mut self) {
-        if let Ok(mut waiting) = IN_TURN.lock() {
-            waiting.retain(|(made, ..)| *made != self.made);
-        }
-    }
-}
-
-/// `request`'s turn waits on a make: its waiting line comes to it.
-pub fn waiting_in_turn(request: u64) -> InTurn {
-    let made = IN_TURN_MADE.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
-    let (told, due) = tokio::sync::oneshot::channel();
-    if let Ok(mut waiting) = IN_TURN.lock() {
-        waiting.push((made, request, told));
-    }
-    InTurn { made, due }
-}
-
-/// Tells `request`'s waiting turn ([`waiting_in_turn`]) that its make's
-/// waiting line is due: true when a turn waited on it, which says it (or
-/// was cut, and nobody is left to hear it); false with none, and the say
-/// service is asked instead.
-pub fn waiting_due(request: u64) -> bool {
-    if request == 0 {
-        return false;
-    }
-    let told = IN_TURN.lock().ok().and_then(|mut waiting| {
-        let at = waiting.iter().position(|(_, of, _)| *of == request)?;
-        Some(waiting.remove(at).2)
-    });
-    match told {
-        Some(told) => {
-            let _ = told.send(());
-            true
-        }
-        None => false,
-    }
 }
 
 /// Whether the guide's switch is on ([`GUIDE_ENVIRONMENT`]).
@@ -1075,11 +1017,10 @@ impl Agent {
         None
     }
 
-    /// Say the waiting line ([`waiting_line`]): in the voice turn waiting on this thread's
-    /// make, when one does ([`waiting_due`]); else through the say service
-    /// on a thread of its own, nothing waiting on it.
+    /// A voice turn already has its own cue and deadline. Only a make
+    /// outside a voice turn may ask the say service for progress.
     pub fn say_waiting(&self) {
-        if waiting_due(MADE_FOR.with(std::cell::Cell::get)) {
+        if made_for() != 0 {
             return;
         }
         let Some(socket) = self.say.clone() else {
@@ -1597,7 +1538,7 @@ pub(crate) mod tests {
     /// the say service; told once. With none waiting, the say service is
     /// asked, as before.
     #[test]
-    fn the_waiting_line_goes_to_the_turn_waiting_on_the_make() {
+    fn a_voice_make_never_queues_a_second_waiting_line() {
         let tasks = stub(Some("hermes"), Arc::new(|_: &str| Some("x".to_owned())));
         let dir = tasks.dir.path().to_path_buf();
         let say = dir.join("say.sock");
@@ -1608,15 +1549,11 @@ pub(crate) mod tests {
             ..tasks.agent()
         };
         let request = 6_749_100;
-        let mut in_turn = waiting_in_turn(request);
         set_made_for(request);
         assert_eq!(agent.write("S", "B", true).unwrap(), "x");
         set_made_for(0);
-        assert_eq!(in_turn.due.try_recv(), Ok(()));
-        assert!(!waiting_due(request), "told once");
         std::thread::sleep(Duration::from_millis(100));
         assert!(listener.accept().is_err(), "the say service is not asked");
-        drop(in_turn);
         // No turn waits: the say service is asked.
         assert_eq!(agent.write("S", "B", true).unwrap(), "x");
         let began = Instant::now();

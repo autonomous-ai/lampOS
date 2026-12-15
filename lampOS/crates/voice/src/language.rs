@@ -462,61 +462,11 @@ const FIXED_LINES: &[(&str, [&str; 7])] = &[
             "Déjame ver.",
         ],
     ),
-    (
-        crate::second_provider::CHECKING,
-        [
-            "Để mình kiểm tra nhé.",
-            "ちょっと調べてみるね。",
-            "我查一下。",
-            "잠깐 확인해 볼게요.",
-            "Je vérifie.",
-            "Lad mig tjekke.",
-            "Déjame revisar.",
-        ],
-    ),
-    // The other line said over a slow recall, desk time or reminder list
-    // (`LAMP_RECALL_CHECKING_LINE`, #9784).
-    (
-        crate::second_provider::THINKING,
-        [
-            "Để mình nghĩ xem.",
-            "ちょっと考えてみるね。",
-            "我想一想。",
-            "잠깐 생각해 볼게요.",
-            "Laissez-moi réfléchir.",
-            "Lad mig tænke.",
-            "Déjame pensar.",
-        ],
-    ),
     // Its down lines (always on) and a look that never began
     // (`LAMP_SECOND_LOOK`, on in the product): said in the owner's
     // language too, never English to an owner who chose another (#4473).
     (
         crate::second_provider::DOWN_LINE,
-        [
-            "Xin lỗi, giờ mình đang nghĩ hơi chậm. Lát nữa hỏi lại mình nhé.",
-            "ごめんね、今ちょっと考えるのが遅くなってるんだ。少ししたらもう一度聞いてね。",
-            "抱歉，我现在反应有点慢。过一会儿再问我吧。",
-            "미안해요. 지금 대답이 좀 늦어지네요. 잠시 후 다시 물어봐 주세요.",
-            "Désolée, je réfléchis lentement en ce moment. Redemandez-moi dans un instant.",
-            "Undskyld, jeg tænker langsomt lige nu. Spørg mig igen om lidt.",
-            "Perdón, ahora estoy pensando lento. Pregúntame otra vez en un ratito.",
-        ],
-    ),
-    (
-        crate::second_provider::DOWN_LINE_AGAIN,
-        [
-            "Vẫn còn chậm, xin lỗi nhé.",
-            "まだ遅いんだ、ごめんね。",
-            "还是有点慢，抱歉。",
-            "아직도 대답이 늦네요. 미안해요.",
-            "Toujours lente, désolée.",
-            "Stadig langsom, undskyld.",
-            "Todavía voy lento, perdón.",
-        ],
-    ),
-    (
-        crate::second_provider::DOWN_LINE_CANNOT,
         [
             "Xin lỗi, giờ mình chưa trả lời được.",
             "ごめんね、今は答えられないんだ。",
@@ -527,43 +477,7 @@ const FIXED_LINES: &[(&str, [&str; 7])] = &[
             "Perdón, ahora no puedo responder.",
         ],
     ),
-    (
-        crate::second_provider::DOWN_LINE_LIMIT,
-        [
-            "Mình hết hạn mức rồi.",
-            "利用上限に達しちゃった。",
-            "我的额度用完了。",
-            "사용 한도를 다 썼어요.",
-            "J'ai atteint ma limite d'utilisation.",
-            "Jeg har nået min forbrugsgrænse.",
-            "Llegué a mi límite de uso.",
-        ],
-    ),
-    (
-        crate::second_provider::COULD_NOT_LOOK,
-        [
-            "Mình không nhìn rõ được.",
-            "よく見えなかったよ。",
-            "我没看清楚。",
-            "잘 안 보였어요.",
-            "Je n'ai pas bien vu.",
-            "Jeg kunne ikke se det ordentligt.",
-            "No pude verlo bien.",
-        ],
-    ),
     // A picture round still on its way (`LAMP_LOOK_WAITS_LONGER`).
-    (
-        crate::second_provider::STILL_LOOKING,
-        [
-            "Mình vẫn đang nhìn.",
-            "まだ見てるよ。",
-            "还在看。",
-            "아직 보고 있어요.",
-            "Je regarde toujours.",
-            "Jeg kigger stadig.",
-            "Todavía estoy mirando.",
-        ],
-    ),
     // Its answer to a decline said over it that dropped a make (#7912).
     (
         crate::make_skill_local::WONT_MAKE_LINE,
@@ -621,18 +535,6 @@ const FIXED_LINES: &[(&str, [&str; 7])] = &[
     ),
     // What it says when the round asked past the round cap, with no
     // function, has no words either (#5826).
-    (
-        crate::second_provider::UNFINISHED_LINE,
-        [
-            "Xin lỗi, mình chưa làm xong việc đó. Bạn hỏi lại mình được không?",
-            "ごめんね、最後までできなかった。もう一度聞いてくれる？",
-            "抱歉，我没能完成。你能再问我一次吗？",
-            "미안해요, 끝까지 하지 못했어요. 다시 한 번 물어봐 주세요.",
-            "Désolée, je n'ai pas pu aller jusqu'au bout. Vous pouvez me redemander ?",
-            "Undskyld, jeg nåede ikke at gøre det færdigt. Vil du spørge mig igen?",
-            "Perdón, no alcancé a terminarlo. ¿Me lo preguntas otra vez?",
-        ],
-    ),
     (
         crate::second_provider::CALL_ACK,
         [
@@ -1622,11 +1524,6 @@ mod tests {
         assert_eq!(
             Language::Vietnamese.fixed(lamp_msgs::SLEEP_LINE),
             Some("Mình ngủ đây. Chạm vào đầu mình để đánh thức nhé.")
-        );
-        // The second route's look and search lines (#4707's P2).
-        assert_eq!(
-            fixed_in(Some(Language::Japanese), crate::second_provider::CHECKING),
-            "ちょっと調べてみるね。"
         );
         assert_eq!(
             fixed_in(None, crate::second_provider::LOOKING),

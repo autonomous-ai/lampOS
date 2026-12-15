@@ -7,7 +7,6 @@ mod agent_tasks_named;
 mod app_context_note;
 mod app_triggers_in_code;
 mod care_turn;
-mod checking_line;
 mod clash_note;
 mod code_yes_name_only;
 mod cut_to_a_person;
@@ -957,7 +956,7 @@ async fn a_tool_call_is_run_and_its_result_answered() {
 /// said in the make's own turn, after its words so far and before the
 /// make's answer; a make that never begins its agent says none.
 #[tokio::test]
-async fn a_makes_waiting_line_is_said_in_its_own_turn_as_its_agent_begins() {
+async fn a_make_with_its_own_words_gets_no_waiting_line() {
     let said = |agent: bool| async move {
         let asked = call("c1", crate::made_skill::MAKE, json!({"request": "x"}));
         let script = Arc::new(Script {
@@ -974,13 +973,10 @@ async fn a_makes_waiting_line_is_said_in_its_own_turn_as_its_agent_begins() {
             ),
             ..Script::default()
         });
-        let tools: ToolRunner = Arc::new(move |request, _, name, _| {
+        let tools: ToolRunner = Arc::new(move |_, _, name, _| {
             Box::pin(async move {
                 if name == crate::made_skill::MAKE {
                     tokio::time::sleep(Duration::from_millis(20)).await;
-                    if agent {
-                        assert!(crate::make_skill_agent::waiting_due(request));
-                    }
                     tokio::time::sleep(Duration::from_millis(50)).await;
                 }
                 json!({"ok": true})
@@ -1005,11 +1001,7 @@ async fn a_makes_waiting_line_is_said_in_its_own_turn_as_its_agent_begins() {
     };
     assert_eq!(
         said(true).await,
-        [
-            "said:I'll make it now.".to_owned(),
-            format!("said:{}", crate::make_skill_agent::WAITING_LINE),
-            "said:Made.".into(),
-        ]
+        ["said:I'll make it now.".to_owned(), "said:Made.".into(),]
     );
     assert_eq!(said(false).await, ["said:I'll make it now.", "said:Made."]);
 }
@@ -1349,274 +1341,6 @@ async fn a_make_asked_again_after_one_refused_for_their_words_says_no_opening() 
         .find(|message| message.tool_call_id.as_deref() == Some("c3"))
         .expect("round 3's make answered");
     assert_eq!(again.words(), Some(first));
-}
-
-/// lamp-c0a4, 16 Nov (#7371): a make on the one run path waited about 63 s
-/// after its waiting line in silence. With the one run path the waiting
-/// line says how long, and a make still with no answer past its wait says
-/// one long-wait line, once; a make that answers first says none.
-#[tokio::test]
-async fn a_one_path_makes_waiting_line_says_how_long_and_a_long_one_says_one_more() {
-    let said = |after: Duration| async move {
-        let asked = call("c1", crate::made_skill::MAKE, json!({"request": "x"}));
-        let script = Arc::new(Script {
-            chats: Mutex::new(
-                [
-                    vec![
-                        text("I'll make it now."),
-                        Ok(ChatEvent::ToolCalls(vec![asked])),
-                        Ok(ChatEvent::Done),
-                    ],
-                    vec![text("Made."), Ok(ChatEvent::Done)],
-                ]
-                .into(),
-            ),
-            ..Script::default()
-        });
-        let tools: ToolRunner = Arc::new(move |request, _, name, _| {
-            Box::pin(async move {
-                if name == crate::made_skill::MAKE {
-                    tokio::time::sleep(Duration::from_millis(20)).await;
-                    assert!(crate::make_skill_agent::waiting_due(request));
-                    tokio::time::sleep(Duration::from_millis(400)).await;
-                }
-                json!({"ok": true})
-            })
-        });
-        let mut engine = Engine::with_clock(
-            script,
-            Arc::new(|| "SYSTEM".to_owned().into()),
-            tools,
-            Arc::new(Instant::now),
-        )
-        .waiting_on_one_path(Some(after));
-        engine.submit(written(
-            7_371_000 + after.as_millis() as u64 % 1_000,
-            "Make me x.",
-        ));
-        turn(&mut engine)
-            .await
-            .into_iter()
-            .filter(|label| label.starts_with("said:"))
-            .map(|label| label.replacen("said: ", "said:", 1))
-            .collect::<Vec<_>>()
-    };
-    let waiting = format!("said:{}", crate::make_skill_agent::ONE_PATH_WAITING_LINE);
-    let long = format!("said:{}", crate::make_skill_agent::LONG_WAIT_LINE);
-    assert_eq!(
-        said(Duration::from_millis(30)).await,
-        [
-            "said:I'll make it now.".to_owned(),
-            waiting.clone(),
-            long,
-            "said:Made.".into()
-        ]
-    );
-    assert_eq!(
-        said(Duration::from_secs(60)).await,
-        [
-            "said:I'll make it now.".to_owned(),
-            waiting,
-            "said:Made.".into()
-        ]
-    );
-}
-
-/// #6811 (`LAMP_MAKE_MAY_RUN_ON`, the first builder's 17:23): a make with
-/// no answer a minute after its waiting line is let run on: the lamp says
-/// [`crate::long_make::RUN_ON_LINE`] once, in place of the long-wait line,
-/// and the turn ends while the make goes on, the model told it was said.
-/// One that answers first is waited for as before; off, as before.
-#[tokio::test]
-async fn a_make_past_a_minute_says_its_line_once_and_frees_the_turn() {
-    let said = |run_on: Option<Duration>, request: u64, makes_for: Duration| async move {
-        let asked = call("c1", crate::made_skill::MAKE, json!({"request": "x"}));
-        let script = Arc::new(Script {
-            chats: Mutex::new(
-                [
-                    vec![
-                        text("I'll make it now."),
-                        Ok(ChatEvent::ToolCalls(vec![asked])),
-                        Ok(ChatEvent::Done),
-                    ],
-                    vec![Ok(ChatEvent::Done)],
-                ]
-                .into(),
-            ),
-            ..Script::default()
-        });
-        let directory = std::env::temp_dir().join(format!("run-on-turn-{request}"));
-        let tools: ToolRunner = Arc::new(move |request, _, name, _| {
-            let directory = directory.clone();
-            Box::pin(async move {
-                if name == crate::made_skill::MAKE {
-                    crate::long_make::begin(request, &directory);
-                    tokio::time::sleep(Duration::from_millis(20)).await;
-                    assert!(crate::make_skill_agent::waiting_due(request));
-                    tokio::time::sleep(makes_for).await;
-                    if crate::long_make::settle(request).is_some() {
-                        return json!({"settled_after_let_go": true});
-                    }
-                }
-                json!({"ok": true})
-            })
-        });
-        let engine = Engine::with_clock(
-            script,
-            Arc::new(|| "SYSTEM".to_owned().into()),
-            tools,
-            Arc::new(Instant::now),
-        )
-        .waiting_on_one_path(Some(Duration::from_millis(30)))
-        .running_on_after(run_on);
-        let mut engine = engine;
-        engine.submit(written(request, "Make me x."));
-        let began = Instant::now();
-        let said = turn(&mut engine)
-            .await
-            .into_iter()
-            .filter(|label| label.starts_with("said:"))
-            .map(|label| label.replacen("said: ", "said:", 1))
-            .collect::<Vec<_>>();
-        let _ =
-            std::fs::remove_dir_all(std::env::temp_dir().join(format!("run-on-turn-{request}")));
-        (said, began.elapsed())
-    };
-    let waiting = format!("said:{}", crate::make_skill_agent::ONE_PATH_WAITING_LINE);
-    let run_on = format!("said:{}", crate::long_make::RUN_ON_LINE);
-    let long = format!("said:{}", crate::make_skill_agent::LONG_WAIT_LINE);
-    // Past its minute (here 30 ms): its one line, no long-wait line, and
-    // the turn ends long before the make does.
-    let (lines, took) = said(
-        Some(Duration::from_millis(30)),
-        6_811_301,
-        Duration::from_secs(3),
-    )
-    .await;
-    assert_eq!(
-        lines,
-        [
-            "said:I'll make it now.".to_owned(),
-            waiting.clone(),
-            run_on.clone()
-        ]
-    );
-    assert!(
-        took < Duration::from_secs(2),
-        "the turn was freed: {took:?}"
-    );
-    // Its answer within the minute: waited for, as before.
-    let (lines, _) = said(
-        Some(Duration::from_secs(60)),
-        6_811_302,
-        Duration::from_millis(100),
-    )
-    .await;
-    assert!(!lines.contains(&run_on), "{lines:?}");
-    // The switch off: the long-wait line, and the turn waits for the make.
-    let (lines, took) = said(None, 6_811_303, Duration::from_millis(400)).await;
-    assert!(!lines.contains(&run_on), "{lines:?}");
-    assert!(lines.contains(&long), "{lines:?}");
-    assert!(took >= Duration::from_millis(400));
-}
-
-/// lamp-c0a4, 16 Nov (#7371): after the one run path's waiting line the
-/// turn stays open for the make, about 80 s, and its generation never
-/// completed, so the lamp's playback never ended and it showed speaking
-/// all along. On the one path the line's generation completes once its
-/// last audio is sent, then `MakeWaiting`, before anything more; the
-/// long-wait line's too. With the switch off, no generation completes
-/// before the answer's, as before.
-#[tokio::test]
-async fn a_one_path_makes_waiting_line_completes_its_generation_after_its_audio() {
-    let labels = |after: Option<Duration>, request: u64| async move {
-        let asked = call("c1", crate::made_skill::MAKE, json!({"request": "x"}));
-        let script = Arc::new(Script {
-            chats: Mutex::new(
-                [
-                    vec![
-                        text("I'll make it now."),
-                        Ok(ChatEvent::ToolCalls(vec![asked])),
-                        Ok(ChatEvent::Done),
-                    ],
-                    vec![text("Made."), Ok(ChatEvent::Done)],
-                ]
-                .into(),
-            ),
-            ..Script::default()
-        });
-        let tools: ToolRunner = Arc::new(move |request, _, name, _| {
-            Box::pin(async move {
-                if name == crate::made_skill::MAKE {
-                    tokio::time::sleep(Duration::from_millis(20)).await;
-                    assert!(crate::make_skill_agent::waiting_due(request));
-                    tokio::time::sleep(Duration::from_millis(400)).await;
-                }
-                json!({"ok": true})
-            })
-        });
-        let mut engine = Engine::with_clock(
-            script,
-            Arc::new(|| "SYSTEM".to_owned().into()),
-            tools,
-            Arc::new(Instant::now),
-        );
-        if after.is_some() {
-            engine = engine.waiting_on_one_path(after);
-        }
-        engine.submit(written(request, "Make me x."));
-        let mut labels: Vec<String> = Vec::new();
-        for label in turn(&mut engine).await {
-            let label = if label.starts_with("audio:") {
-                "audio".to_owned()
-            } else {
-                label.replacen("said: ", "said:", 1)
-            };
-            if labels.last() != Some(&label) {
-                labels.push(label);
-            }
-        }
-        // From the waiting line on.
-        let from = labels
-            .iter()
-            .position(|label| {
-                label.ends_with(crate::make_skill_agent::waiting_line(after.is_some()))
-            })
-            .unwrap();
-        labels.split_off(from)
-    };
-    let waiting = format!("said:{}", crate::make_skill_agent::ONE_PATH_WAITING_LINE);
-    let long = format!("said:{}", crate::make_skill_agent::LONG_WAIT_LINE);
-    let answer = ["said:Made.", "audio", "generated", "complete"];
-    let waited = |request: u64| {
-        [
-            "audio".to_owned(),
-            "generated".into(),
-            format!("make_waiting:{request}"),
-        ]
-    };
-    let mut expected = vec![waiting.clone()];
-    expected.extend(waited(7_372_001));
-    expected.extend(answer.map(String::from));
-    assert_eq!(
-        labels(Some(Duration::from_secs(60)), 7_372_001).await,
-        expected
-    );
-    let mut expected = vec![waiting];
-    expected.extend(waited(7_372_002));
-    expected.push(long);
-    expected.extend(waited(7_372_002));
-    expected.extend(answer.map(String::from));
-    assert_eq!(
-        labels(Some(Duration::from_millis(30)), 7_372_002).await,
-        expected
-    );
-    let mut expected = vec![
-        format!("said:{}", crate::make_skill_agent::WAITING_LINE),
-        "audio".into(),
-    ];
-    expected.extend(answer.map(String::from));
-    assert_eq!(labels(None, 7_372_003).await, expected);
 }
 
 /// lamp-4ace, 20 Oct 21:31: "Lamp, what's my name?" was answered with
@@ -2951,132 +2675,6 @@ async fn no_words_twice_is_said_in_the_owners_language() {
     assert_eq!(spoken, [&words], "{out:?}");
 }
 
-/// Words the heed judges not said to the lamp end the turn after them,
-/// with no chat asked; it is given the microphone's times of the line's
-/// first and last packets (#1014).
-/// The first builder's 22:54 on #1722, the holding answers on the second
-/// route (`LAMP_HOLDING_ANSWER=on`): a spoken turn answered only "One
-/// moment." sends `HoldingAnswer` for its request and session before its
-/// idle `TurnComplete`, as the Live worker does, so the coordinator asks it
-/// to go on. Not with more words, not after any call, not for the lamp's own
-/// written turn, and never without the switch.
-#[tokio::test]
-async fn a_holding_only_answer_is_told_so_the_route_is_asked_to_go_on() {
-    let timer = call("c1", "set_timer", json!({"minutes": 5}));
-    /// Each chat round's events.
-    type Rounds = Vec<Vec<net::Result<ChatEvent>>>;
-    let cases: [(&str, bool, Rounds, bool); 5] = [
-        (
-            "holding",
-            true,
-            vec![vec![text("One moment."), Ok(ChatEvent::Done)]],
-            true,
-        ),
-        (
-            "more words",
-            true,
-            vec![vec![text("One moment. It's sunny."), Ok(ChatEvent::Done)]],
-            false,
-        ),
-        (
-            "after a call",
-            true,
-            vec![
-                vec![
-                    Ok(ChatEvent::ToolCalls(vec![timer.clone()])),
-                    Ok(ChatEvent::Done),
-                ],
-                vec![text("Just a moment."), Ok(ChatEvent::Done)],
-            ],
-            false,
-        ),
-        (
-            "written",
-            true,
-            vec![vec![text("One moment."), Ok(ChatEvent::Done)]],
-            false,
-        ),
-        (
-            "switch off",
-            false,
-            vec![vec![text("One moment."), Ok(ChatEvent::Done)]],
-            false,
-        ),
-    ];
-    for (case, on, chats, holds) in cases {
-        let script = Arc::new(Script {
-            heard: Mutex::new([Ok("What's the weather like?".to_owned())].into()),
-            chats: Mutex::new(chats.into()),
-            ..Script::default()
-        });
-        let (engine, _, _) = scripted(script);
-        let mut engine = engine.announcing(false).holding_answers(on);
-        if case == "written" {
-            engine.submit(written(1, "Tell them the weather."));
-        } else {
-            engine.submit(start(1));
-            engine.submit(audio(1, 1));
-            engine.submit(end(1));
-        }
-        let labels = turn(&mut engine).await;
-        let held: Vec<&String> = labels
-            .iter()
-            .filter(|label| label.starts_with("holding:"))
-            .collect();
-        if holds {
-            assert_eq!(held, ["holding:1:1"], "{case}: {labels:?}");
-            assert_eq!(
-                labels[labels.len() - 2..],
-                ["holding:1:1", "complete"],
-                "{case}: just before its completion"
-            );
-        } else {
-            assert!(held.is_empty(), "{case}: {labels:?}");
-        }
-    }
-
-    // "One moment." and a look by its call (the peer read's P2 on #1986): the
-    // look is a call, so the coordinator takes the look and is never also
-    // asked to go on; two answers to one question otherwise.
-    let script = Arc::new(Script {
-        heard: Mutex::new([Ok("Lamp, what do you see?".to_owned())].into()),
-        chats: Mutex::new(
-            [vec![
-                text("One moment."),
-                Ok(ChatEvent::ToolCalls(vec![call("c1", LOOK_CALL, json!({}))])),
-                Ok(ChatEvent::Done),
-            ]]
-            .into(),
-        ),
-        ..Script::default()
-    });
-    let (engine, _, _) = scripted(script);
-    let mut engine = engine
-        .announcing(false)
-        .holding_answers(true)
-        .looking_by_call();
-    engine.submit(start(1));
-    engine.submit(audio(1, 1));
-    engine.submit(end(1));
-    let (mut looked, mut holding) = (false, false);
-    loop {
-        match tokio::time::timeout(Duration::from_secs(2), engine.next())
-            .await
-            .expect("the turn ends")
-        {
-            ProviderOutput::LookAsked { dropped: None, .. } => looked = true,
-            ProviderOutput::HoldingAnswer { .. } => holding = true,
-            ProviderOutput::TurnComplete { .. } => break,
-            _ => {}
-        }
-    }
-    assert!(looked, "the look is asked");
-    assert!(
-        !holding,
-        "a look by its call is a call: no HoldingAnswer beside it"
-    );
-}
-
 /// A failure ends the line without asking again.
 #[tokio::test(start_paused = true)]
 async fn a_failed_chat_is_not_asked_again() {
@@ -3691,7 +3289,7 @@ async fn an_unacted_mixed_requested_audio_and_decline_is_held_back() {
 /// A chat that has not begun within `BEGIN_WITHIN` of the words is given
 /// up: the turn ends unanswered, nothing said, not even the announcement.
 #[tokio::test(start_paused = true)]
-async fn a_chat_not_begun_within_three_seconds_ends_the_turn_unanswered() {
+async fn a_pending_chat_is_bounded_by_the_turn_budget() {
     let script = Arc::new(Script {
         chats: Mutex::new([vec![]].into()),
         hold_chat: true,
@@ -3920,9 +3518,12 @@ async fn the_walks_own_face_question_is_kept_as_said_and_its_yes_names_the_face(
     crate::thread::THREAD.lock().unwrap().written(3, &note);
     engine.submit(written(3, &note));
     loop {
-        let event = tokio::time::timeout(Duration::from_secs(10), engine.next())
-            .await
-            .expect("the turn ends");
+        let event = tokio::time::timeout(
+            response_policy::BUDGET + Duration::from_secs(1),
+            engine.next(),
+        )
+        .await
+        .expect("the turn ends");
         super::worker::keep(&event, None);
         if matches!(
             event,
@@ -4483,7 +4084,7 @@ fn early_words_stand_only_for_the_same_line_asked_the_same_way() {
 /// A round after a tool ran is not given up: the timer is set, so the
 /// turn is not ended in silence, and the tool runs once (Second on #1049).
 #[tokio::test(start_paused = true)]
-async fn a_round_after_a_tool_ran_is_not_given_up() {
+async fn a_round_after_a_tool_shares_the_deadline_and_never_replays_the_tool() {
     let script = Arc::new(Script {
         chats: Mutex::new(
             [
@@ -4504,12 +4105,13 @@ async fn a_round_after_a_tool_ran_is_not_given_up() {
     });
     let (mut engine, calls, _) = scripted(script.clone());
     engine.submit(written(1, "Set a timer for five minutes."));
-    let mut seen = Vec::new();
-    while let Ok(event) = tokio::time::timeout(BEGIN_WITHIN * 4, engine.next()).await {
-        seen.push(format!("{event:?}"));
-    }
-    assert_eq!(seen.len(), 1, "{seen:?}");
-    assert!(seen[0].starts_with("Started"), "{seen:?}");
+    let start = tokio::time::Instant::now();
+    let labels = sent(&mut engine).await;
+    assert_eq!(labels, ["complete"]);
+    assert!(
+        (response_policy::BUDGET..response_policy::BUDGET + Duration::from_millis(100))
+            .contains(&start.elapsed())
+    );
     assert_eq!(calls.lock().unwrap().len(), 1);
     assert_eq!(script.asked.lock().unwrap().len(), 2);
 }
@@ -4644,7 +4246,7 @@ async fn a_slow_first_round_makes_one_soft_sound_and_waits_longer() {
     assert!(before_words(&heard) > 0, "{heard:?}");
     assert!(!heard.contains(&"said".to_owned()));
     assert!(
-        begun.elapsed() >= CUE_AFTER + BEGIN_WITHIN_AFTER_CUE,
+        begun.elapsed() >= response_policy::BUDGET,
         "{:?}",
         begun.elapsed()
     );
@@ -4670,7 +4272,7 @@ async fn a_slow_first_round_is_answered_within_the_cue_deadline() {
     let heard = sent(&mut never).await;
     assert!(!heard.contains(&"said".to_owned()), "{heard:?}");
     assert!(
-        begun.elapsed() >= CUE_AFTER + BEGIN_WITHIN_AFTER_CUE,
+        begun.elapsed() >= response_policy::BUDGET,
         "{:?}",
         begun.elapsed()
     );
@@ -4894,240 +4496,6 @@ async fn each_request_sends_its_times_before_its_end() {
     );
 }
 
-/// #7332 (c): on lamp-74ff tool turns took 4 to 5 s in silence
-/// (`remember_my_face`, `web_search`); people talked on, and the answer was
-/// cut by the newer line. The wait sound came only during a connected
-/// service's call and before round 1. With `LAMP_BUSY_FOLLOW_UP_RENEWS`,
-/// any tool past the wait sound's time makes one sound, and so does the
-/// chat round after a call; one a round, never after a newer line began.
-/// The first audio of a slow tool turn comes at 1.5 s, not with its answer.
-#[tokio::test(start_paused = true)]
-async fn tool_round_past_cue_after_makes_one_sound() {
-    /// The wait sounds a tool turn made, and its first audio from the
-    /// line's end: its tool runs `tool_ms`, the round after it begins
-    /// `round_ms` after it is asked; a newer line begins `newer_ms` after
-    /// the words, if one does.
-    async fn sounds(
-        every: bool,
-        tool_ms: u64,
-        round_ms: u64,
-        newer_ms: Option<u64>,
-    ) -> (usize, Duration) {
-        let script = Arc::new(Script {
-            heard: Mutex::new([Ok("What's in the news today?".to_owned())].into()),
-            chats: Mutex::new(
-                [
-                    vec![
-                        Ok(ChatEvent::ToolCalls(vec![call(
-                            "c1",
-                            "get_news",
-                            json!({}),
-                        )])),
-                        Ok(ChatEvent::Done),
-                    ],
-                    vec![text("Here is the news."), Ok(ChatEvent::Done)],
-                ]
-                .into(),
-            ),
-            round_after: Mutex::new([Duration::ZERO, Duration::from_millis(round_ms)].into()),
-            ..Script::default()
-        });
-        let tools: ToolRunner = Arc::new(move |_, _, _, _| {
-            Box::pin(async move {
-                tokio::time::sleep(Duration::from_millis(tool_ms)).await;
-                json!({"ok": true})
-            })
-        });
-        let mut engine = Engine::with_clock(
-            script,
-            Arc::new(|| "SYSTEM".to_owned().into()),
-            tools,
-            Arc::new(Instant::now),
-        )
-        .waiting_with_a_sound(true)
-        .announcing(false);
-        if every {
-            engine = engine.cueing_every_tool();
-        }
-        wait_clip_ready(&engine, true);
-        spoken_turn(&mut engine);
-        let from = tokio::time::Instant::now();
-        let mut cues = 0;
-        let mut first = None;
-        let mut newer = newer_ms.map(|ms| from + Duration::from_millis(ms));
-        loop {
-            let next = match newer {
-                Some(at) => match tokio::time::timeout_at(at, engine.next()).await {
-                    Ok(next) => next,
-                    Err(_) => {
-                        newer = None;
-                        engine.submit(start(2));
-                        engine.submit(audio(2, 1));
-                        continue;
-                    }
-                },
-                // A turn cut by the newer line ends with no word of its own.
-                None => match tokio::time::timeout(Duration::from_secs(20), engine.next()).await {
-                    Ok(next) => next,
-                    Err(_) => return (cues, first.unwrap_or_else(|| from.elapsed())),
-                },
-            };
-            match next {
-                ProviderOutput::Audio {
-                    request: 1, spoken, ..
-                } => {
-                    first.get_or_insert_with(|| from.elapsed());
-                    cues += usize::from(!spoken);
-                }
-                ProviderOutput::TurnComplete { request: 1, .. }
-                | ProviderOutput::TurnFailed { request: 1, .. } => {
-                    return (cues, first.unwrap_or_else(|| from.elapsed()));
-                }
-                _ => {}
-            }
-        }
-    }
-    let s = Duration::from_secs;
-    // Off: no sound for a tool that is no connected service, nor for the
-    // round after it; the first audio is the answer's.
-    let (off, first_off) = sounds(false, 3_000, 0, None).await;
-    assert_eq!(off, 0, "off: a slow tool");
-    assert!(first_off >= s(3), "off: {first_off:?}");
-    assert_eq!(
-        sounds(false, 0, 3_000, None).await.0,
-        0,
-        "off: a slow round"
-    );
-    // On: one sound for a slow tool, at the wait sound's time.
-    let (on, first_on) = sounds(true, 3_000, 0, None).await;
-    assert_eq!(on, 1, "on: a slow tool");
-    assert!(first_on < s(2), "on: {first_on:?}");
-    assert_eq!(sounds(true, 0, 3_000, None).await.0, 1, "on: a slow round");
-    assert_eq!(
-        sounds(true, 3_000, 3_000, None).await.0,
-        1,
-        "on: one a round"
-    );
-    assert_eq!(sounds(true, 500, 500, None).await.0, 0, "on: quick");
-    // Never over the person's own words.
-    assert_eq!(
-        sounds(true, 3_000, 0, Some(1_000)).await.0,
-        0,
-        "on: a newer line began"
-    );
-    eprintln!(
-        "#7332: a slow tool turn's first audio, off {} ms, on {} ms",
-        first_off.as_millis(),
-        first_on.as_millis()
-    );
-}
-
-/// #8615 item 2 (a customer: "speech pauses at random"): on 70 journals of
-/// 24-25 Nov the gaps of 300 ms or more were nearly all a new chat round
-/// after a lead-in the lamp had said (p50 1.4 s, p90 4.0 s), each of its
-/// waits under the wait sound's own 1.5 s. A lead-in whose next round's
-/// audio has not begun `GAP_CUE_AFTER` after its own audio ended makes the
-/// wait sound once, though that round's words came in time (row-8646, 26
-/// Nov: words in time, its audio 1.3 s after the lead-in's); audio back in
-/// time makes none, a long wait never two, nor with
-/// `LAMP_BUSY_FOLLOW_UP_RENEWS`'s own; with no lead-in, none of this.
-#[tokio::test(start_paused = true)]
-async fn a_lead_in_whose_next_round_is_out_makes_one_sound() {
-    /// The wait sounds after the reply's first spoken audio: the tool runs
-    /// `tool_ms`, the round after it begins `round_ms` after it is asked,
-    /// and its words' first audio comes `speech_ms` after they do.
-    async fn sounds(
-        every: bool,
-        lead_in: bool,
-        tool_ms: u64,
-        round_ms: u64,
-        speech_ms: u64,
-    ) -> usize {
-        let mut first = Vec::new();
-        if lead_in {
-            first.push(text("Let me check the news."));
-        }
-        first.push(Ok(ChatEvent::ToolCalls(vec![call(
-            "c1",
-            "get_news",
-            json!({}),
-        )])));
-        first.push(Ok(ChatEvent::Done));
-        let script = Arc::new(Script {
-            heard: Mutex::new([Ok("What's in the news today?".to_owned())].into()),
-            chats: Mutex::new([first, vec![text("Here is the news."), Ok(ChatEvent::Done)]].into()),
-            round_after: Mutex::new([Duration::ZERO, Duration::from_millis(round_ms)].into()),
-            slow: Some("Here is the news."),
-            slow_by: Some(Duration::from_millis(speech_ms)),
-            ..Script::default()
-        });
-        let tools: ToolRunner = Arc::new(move |_, _, _, _| {
-            Box::pin(async move {
-                tokio::time::sleep(Duration::from_millis(tool_ms)).await;
-                json!({"ok": true})
-            })
-        });
-        let mut engine = Engine::with_clock(
-            script,
-            Arc::new(|| "SYSTEM".to_owned().into()),
-            tools,
-            Arc::new(Instant::now),
-        )
-        .waiting_with_a_sound(true)
-        .announcing(false);
-        if every {
-            engine = engine.cueing_every_tool();
-        }
-        wait_clip_ready(&engine, true);
-        spoken_turn(&mut engine);
-        let mut spoke = false;
-        let mut cues = 0;
-        loop {
-            match tokio::time::timeout(Duration::from_secs(20), engine.next())
-                .await
-                .expect("the turn ends")
-            {
-                ProviderOutput::Audio {
-                    request: 1, spoken, ..
-                } => {
-                    cues += usize::from(spoke && !spoken);
-                    spoke |= spoken;
-                }
-                ProviderOutput::TurnComplete { request: 1, .. }
-                | ProviderOutput::TurnFailed { request: 1, .. } => return cues,
-                _ => {}
-            }
-        }
-    }
-    assert_eq!(sounds(false, true, 3_000, 0, 0).await, 1, "a slow tool");
-    assert_eq!(sounds(false, true, 0, 3_000, 0).await, 1, "a slow round");
-    assert_eq!(sounds(false, true, 300, 300, 0).await, 0, "back in time");
-    assert_eq!(sounds(false, true, 3_000, 3_000, 0).await, 1, "never twice");
-    assert_eq!(
-        sounds(true, true, 3_000, 3_000, 0).await,
-        1,
-        "with the busy room's sounds, never twice"
-    );
-    assert_eq!(sounds(false, false, 3_000, 0, 0).await, 0, "no lead-in");
-    // The lead-in's audio is 1,500 samples (62.5 ms): its next words come
-    // at once, their audio 1.3 s after it ended, then 0.6 s.
-    assert_eq!(
-        sounds(false, true, 0, 0, 1_363).await,
-        1,
-        "words in time, their audio late"
-    );
-    assert_eq!(
-        sounds(false, true, 0, 0, 663).await,
-        0,
-        "words in time, their audio in time"
-    );
-    assert_eq!(
-        sounds(false, true, 3_000, 0, 1_363).await,
-        1,
-        "a slow tool, then late audio: never twice"
-    );
-}
-
 /// #8615 item 3: each spoken piece is journalled with its audio's length
 /// once all of it went to the speaker, so a row can tell the reply's gaps
 /// from its pieces.
@@ -5178,9 +4546,12 @@ async fn the_wait_sound_preserves_the_answer_window() {
         let mut answer = None;
         let mut saying = false;
         loop {
-            match tokio::time::timeout(Duration::from_secs(10), engine.next())
-                .await
-                .expect("the turn ends within its bound")
+            match tokio::time::timeout(
+                response_policy::BUDGET + Duration::from_secs(1),
+                engine.next(),
+            )
+            .await
+            .expect("the turn ends within its bound")
             {
                 ProviderOutput::Transcript {
                     request: Some(1),
@@ -5224,11 +4595,11 @@ async fn the_wait_sound_preserves_the_answer_window() {
     let (cue, answer, ended) = timings(None, true).await;
     near(cue.expect("one ready cue"), cue_after);
     assert!(answer.is_none(), "a pending chat says nothing");
-    near(ended, cue_after + at(7_000));
+    near(ended, response_policy::BUDGET);
 
     let (cue, answer, ended) = timings(None, false).await;
     assert!(cue.is_none() && answer.is_none(), "no clip, no sound");
-    near(ended, cue_after + at(7_000));
+    near(ended, response_policy::BUDGET);
     // #3755's turn: no clip ready, a cold chat that begins at 4 s. Answered,
     // where it was given up at 3 s.
     let (cue, answer, ended) = timings(Some(at(4_000)), false).await;
@@ -5402,7 +4773,7 @@ async fn a_look_sends_the_eyes_picture_or_says_there_is_none() {
     let asked = script.asked.lock().unwrap();
     assert_eq!(
         asked[0].last(),
-        Some(&Message::user_seeing(
+        Some(&look_with_guidance(
             crate::speak_up::LOOK_FULL_NOTE,
             &[0xFF, 0xD8, 0xFF]
         ))
@@ -5434,7 +4805,7 @@ async fn a_look_s_picture_goes_once_and_never_otherwise() {
         quoted: false,
         look_of: None,
     };
-    // Refused: asked again with the note, and answered.
+    // A refused image ends the request without a second chat.
     let script = Arc::new(Script {
         chats: Mutex::new(
             [
@@ -5453,10 +4824,7 @@ async fn a_look_s_picture_goes_once_and_never_otherwise() {
         Some("complete")
     );
     let asked = script.asked.lock().unwrap().clone();
-    assert_eq!(
-        asked[1].last(),
-        Some(&Message::user(crate::speak_up::NO_LOOK_NOTE))
-    );
+    assert_eq!(asked.len(), 1);
     // A tool round after a look: the words alone.
     let script = Arc::new(Script {
         chats: Mutex::new(
@@ -6866,87 +6234,23 @@ async fn written_news_uses_the_regular_first_round_deadline() {
     );
 }
 
-/// The first builder, 21:25: a look's first round may take 5 s, not 3 s;
-/// past it the lamp says it could not look rather than nothing. A refused
-/// picture's retry stays inside the same 5 s (Second on #1154).
-#[tokio::test(start_paused = true)]
-async fn a_look_waits_five_seconds_and_then_says_it_could_not_look() {
-    async fn said(
-        first_event_after: Duration,
-        chats: Vec<Vec<net::Result<ChatEvent>>>,
-    ) -> (Vec<String>, Duration) {
-        let script = Arc::new(Script {
-            chats: Mutex::new(chats.into()),
-            first_event_after: Some(first_event_after),
-            ..Script::default()
-        });
-        let (engine, _, _) = scripted(script);
-        let mut engine = engine.looking(Arc::new(|| Ok(vec![0xFF, 0xD8, 0xFF])));
-        engine.submit(ProviderInput::Written {
-            search: false,
-            request: 1,
-            session: 1,
-            privacy_generation: 1,
-            text: crate::speak_up::LOOK_FULL_NOTE.into(),
-            look: true,
-            quoted: false,
-            look_of: None,
-        });
-        let begun = tokio::time::Instant::now();
-        let mut said = Vec::new();
-        loop {
-            match engine.next().await {
-                // The words' end (`finished`) adds none.
-                ProviderOutput::Transcript {
-                    request: Some(_),
-                    text,
-                    ..
-                } if !text.is_empty() => said.push(text),
-                ProviderOutput::TurnComplete { .. } => return (said, begun.elapsed()),
-                ProviderOutput::TurnFailed { .. } => panic!("failed"),
-                _ => {}
-            }
-        }
-    }
-    let answer = || vec![vec![text("A blue mug."), Ok(ChatEvent::Done)]];
-    let (slow, _) = said(Duration::from_secs(4), answer()).await;
-    assert_eq!(slow, ["A blue mug."]);
-    let (never, after) = said(Duration::from_secs(60), answer()).await;
-    assert_eq!(never, [COULD_NOT_LOOK]);
-    assert!(after >= LOOK_BEGIN_WITHIN, "{after:?}");
-    // Refused at 4 s; the retry, 4 s more, is past the 5 s: the line at 5 s.
-    let refused = vec![vec![Err(net::Error::Status(400))], answer().remove(0)];
-    let (retried, after) = said(Duration::from_secs(4), refused).await;
-    assert_eq!(retried, [COULD_NOT_LOOK]);
-    assert!(
-        after < LOOK_BEGIN_WITHIN + Duration::from_millis(100),
-        "{after:?}"
-    );
-}
-
 /// A look's turn whose chat's first event comes after `first_event_after`,
 /// with `LAMP_LOOK_WAITS_LONGER` `on` or not: what it said, and when it
 /// ended.
-async fn look_said(on: bool, first_event_after: Duration) -> (Vec<String>, Duration) {
+async fn look_said(first_event_after: Duration) -> (Vec<String>, Duration) {
     let script = Arc::new(Script {
         chats: Mutex::new(vec![vec![text("A blue mug."), Ok(ChatEvent::Done)]].into()),
         first_event_after: Some(first_event_after),
         ..Script::default()
     });
-    look_turn_said(script, on, None).await
+    look_turn_said(script).await
 }
 
 /// [`look_said`] on `script`'s chats, a newer line marked begun at
 /// `newer_at` if given.
-async fn look_turn_said(
-    script: Arc<Script>,
-    on: bool,
-    newer_at: Option<Duration>,
-) -> (Vec<String>, Duration) {
+async fn look_turn_said(script: Arc<Script>) -> (Vec<String>, Duration) {
     let (engine, _, _) = scripted(script);
-    let mut engine = engine
-        .looking(Arc::new(|| Ok(vec![0xFF, 0xD8, 0xFF])))
-        .waiting_longer_for_looks(on);
+    let mut engine = engine.looking(Arc::new(|| Ok(vec![0xFF, 0xD8, 0xFF])));
     engine.submit(ProviderInput::Written {
         search: false,
         request: 1,
@@ -6958,10 +6262,6 @@ async fn look_turn_said(
         look_of: None,
     });
     let begun = tokio::time::Instant::now();
-    if let Some(at) = newer_at {
-        tokio::time::sleep(at).await;
-        *engine.shared.begun.lock().unwrap() = Some((2, 1));
-    }
     let mut said = Vec::new();
     loop {
         match engine.next().await {
@@ -6977,113 +6277,11 @@ async fn look_turn_said(
     }
 }
 
-/// `LAMP_LOOK_WAITS_LONGER` (lamp-6baf, 9 Dec 07:17: 12 looks of the quiet
-/// run ended at 5 s with "I couldn't get a good look.", the chat's first
-/// token p90 3.9 s and 12 past 5 s). With it, a look not begun in 5 s says
-/// "Still looking." once; begun at 6 s, its answer follows that line, and
-/// begun in 4 s it has no holding line.
-#[tokio::test(start_paused = true)]
-async fn a_look_begun_at_six_seconds_says_it_is_still_looking_once_then_answers() {
-    let (late, after) = look_said(true, Duration::from_secs(6)).await;
-    assert_eq!(late, [STILL_LOOKING, " A blue mug."]);
-    assert!(
-        after >= Duration::from_secs(6) && after < Duration::from_millis(6_100),
-        "{after:?}"
-    );
-    let (soon, _) = look_said(true, Duration::from_secs(4)).await;
-    assert_eq!(soon, ["A blue mug."]);
-}
-
-/// The Reviewer-lead's P2 on #9930: rendered ahead, the holding line goes
-/// as audio the coordinator never counts as the look's answer (`spoken:
-/// false`, as a wait sound goes), before any of the answer, with no words
-/// of it in the turn; the answer after it is spoken. So a line that cuts the
-/// look's turn after "Still looking." alone still has the look parked
-/// (`LAMP_LOOK_ANSWER_OUTLASTS`; the coordinator's
-/// `a_looks_holding_line_alone_is_no_answer_played`).
-#[tokio::test(start_paused = true)]
-async fn a_looks_holding_line_from_its_clip_is_unspoken_audio() {
-    let script = Arc::new(Script {
-        chats: Mutex::new(vec![vec![text("A blue mug."), Ok(ChatEvent::Done)]].into()),
-        first_event_after: Some(Duration::from_secs(6)),
-        ..Script::default()
-    });
-    let (engine, _, _) = scripted(script);
-    let mut engine = engine
-        .looking(Arc::new(|| Ok(vec![0xFF, 0xD8, 0xFF])))
-        .waiting_longer_for_looks(true);
-    engine
-        .shared
-        .fixed_clips
-        .keep(STILL_LOOKING, vec![9; 2 * PACKET_SAMPLES]);
-    engine.submit(ProviderInput::Written {
-        search: false,
-        request: 1,
-        session: 1,
-        privacy_generation: 1,
-        text: crate::speak_up::LOOK_FULL_NOTE.into(),
-        look: true,
-        quoted: false,
-        look_of: None,
-    });
-    // The clip's samples (9) counted as they come, unspoken or spoken; a
-    // wait sound before it may come unspoken too.
-    let (mut unspoken, mut spoken, mut said) = (0, 0, Vec::new());
-    let mut clip_spoken = 0;
-    loop {
-        match engine.next().await {
-            ProviderOutput::Audio {
-                spoken: false,
-                samples,
-                ..
-            } => {
-                assert_eq!(spoken, 0, "the holding line comes before the answer");
-                unspoken += samples.iter().filter(|sample| **sample == 9).count();
-            }
-            ProviderOutput::Audio {
-                spoken: true,
-                samples,
-                ..
-            } => {
-                clip_spoken += samples.iter().filter(|sample| **sample == 9).count();
-                spoken += samples.len();
-            }
-            ProviderOutput::Transcript {
-                request: Some(_),
-                text,
-                ..
-            } if !text.is_empty() => said.push(text),
-            ProviderOutput::TurnComplete { .. } => break,
-            ProviderOutput::TurnFailed { .. } => panic!("failed"),
-            _ => {}
-        }
-    }
-    assert_eq!(unspoken, 2 * PACKET_SAMPLES, "its clip, unspoken");
-    assert_eq!(clip_spoken, 0, "none of its clip spoken");
-    assert!(spoken > 0, "the answer's audio is spoken");
-    assert_eq!(said, ["A blue mug."]);
-}
-
-/// `LAMP_LOOK_WAITS_LONGER`: a look never begun says "Still looking." at
-/// 5 s and "I couldn't get a good look." at 12 s, from the same start.
-#[tokio::test(start_paused = true)]
-async fn a_look_never_begun_says_it_could_not_look_at_twelve_seconds() {
-    let (never, after) = look_said(true, Duration::from_secs(60)).await;
-    assert_eq!(
-        never,
-        [STILL_LOOKING.to_owned(), format!(" {COULD_NOT_LOOK}")]
-    );
-    assert!(
-        after >= LOOK_WAITS_WITHIN && after < LOOK_WAITS_WITHIN + Duration::from_millis(100),
-        "{after:?}"
-    );
-}
-
 /// The review's P3 on #9930: a look whose still the chat refuses after its
 /// holding line is asked again without it, inside the same 12 s, with no
 /// second "Still looking.".
 #[tokio::test(start_paused = true)]
-async fn a_look_refused_after_its_holding_line_is_asked_again_with_no_second_one() {
+async fn a_refused_look_fails_once_without_retry() {
     let script = Arc::new(Script {
         chats: Mutex::new(
             vec![
@@ -7095,170 +6293,9 @@ async fn a_look_refused_after_its_holding_line_is_asked_again_with_no_second_one
         round_after: Mutex::new([Duration::from_secs(7), Duration::from_secs(1)].into()),
         ..Script::default()
     });
-    let (said, after) = look_turn_said(script, true, None).await;
-    assert_eq!(said, [STILL_LOOKING, " A blue mug."]);
-    assert!(
-        after >= Duration::from_secs(8) && after < Duration::from_millis(8_100),
-        "{after:?}"
-    );
-}
-
-/// The review's P3 on #9930: once a newer line began, no holding line and
-/// no longer wait: the look ends at 5 s as before.
-#[tokio::test(start_paused = true)]
-async fn a_look_says_no_holding_line_once_a_newer_line_began() {
-    let script = Arc::new(Script {
-        chats: Mutex::new(vec![vec![text("A blue mug."), Ok(ChatEvent::Done)]].into()),
-        first_event_after: Some(Duration::from_secs(6)),
-        ..Script::default()
-    });
-    let (said, after) = look_turn_said(script, true, Some(Duration::from_secs(2))).await;
-    assert_eq!(said, [COULD_NOT_LOOK]);
-    assert!(
-        after >= LOOK_BEGIN_WITHIN && after < LOOK_BEGIN_WITHIN + Duration::from_millis(100),
-        "{after:?}"
-    );
-}
-
-/// The review's P2 on #9930: a spoken line that carries the owner's app
-/// photo (`LAMP_ATTACHMENTS`), which rides on any next line, is no look:
-/// with the switch, a slow chat still ends at the line's own bound, with no
-/// "Still looking.".
-#[tokio::test(start_paused = true)]
-async fn a_spoken_line_with_the_owners_photo_keeps_its_own_bound() {
-    crate::attachments::TEST_PHOTO.with(|photo| *photo.borrow_mut() = Some(vec![0xFF, 0xD8, 0xFF]));
-    let script = Arc::new(Script {
-        heard: Mutex::new(vec![Ok("What's the weather like?".to_owned())].into()),
-        chats: Mutex::new(vec![vec![text("Sunny today."), Ok(ChatEvent::Done)]].into()),
-        first_event_after: Some(Duration::from_secs(6)),
-        ..Script::default()
-    });
-    let (engine, _, _) = scripted(script.clone());
-    let mut engine = engine.waiting_longer_for_looks(true);
-    engine.submit(start(1));
-    engine.submit(audio(1, 1));
-    engine.submit(end(1));
-    let begun = tokio::time::Instant::now();
-    let mut said = Vec::new();
-    let ended = loop {
-        match tokio::time::timeout(Duration::from_secs(30), engine.next()).await {
-            Ok(ProviderOutput::Transcript {
-                request: Some(_),
-                text,
-                ..
-            }) if !text.is_empty() => said.push(text),
-            Ok(ProviderOutput::TurnComplete { .. } | ProviderOutput::TurnFailed { .. })
-            | Err(_) => break begun.elapsed(),
-            _ => {}
-        }
-    };
-    assert!(
-        format!("{:?}", script.asked.lock().unwrap()).contains("image_url"),
-        "the photo went with the line"
-    );
-    assert!(
-        !said.iter().any(|line| line.contains(STILL_LOOKING)),
-        "{said:?}"
-    );
-    assert!(ended < LOOK_BEGIN_WITHIN, "{ended:?} {said:?}");
-}
-
-/// `LAMP_LOOK_WAITS_LONGER` off: a look not begun in 5 s says it could not
-/// look at 5 s, with no holding line, as before.
-#[tokio::test(start_paused = true)]
-async fn a_look_without_the_longer_wait_ends_at_five_seconds_as_before() {
-    let (off, after) = look_said(false, Duration::from_secs(6)).await;
-    assert_eq!(off, [COULD_NOT_LOOK]);
-    assert!(
-        after >= LOOK_BEGIN_WITHIN && after < LOOK_BEGIN_WITHIN + Duration::from_millis(100),
-        "{after:?}"
-    );
-}
-
-/// A full look whose still never came arrives as the no-look note without
-/// `look`: it is a look all the same, with 5 s and the line, never a silent
-/// end at 3 s (the reviewer on #1154).
-/// #4473 (Tests' P3 on #4723): with an owner's language, a look that never
-/// began is said in it, never English.
-#[tokio::test(start_paused = true)]
-async fn a_look_that_never_began_is_said_in_the_owners_language() {
-    use crate::language::{Language, fixed_in};
-    let script = Arc::new(Script {
-        chats: Mutex::new([vec![text("My eye was shut."), Ok(ChatEvent::Done)]].into()),
-        first_event_after: Some(Duration::from_secs(60)),
-        ..Script::default()
-    });
-    let (engine, _, _) = scripted(script.clone());
-    let mut engine = engine.in_language(Some(Language::Korean));
-    engine.submit(ProviderInput::Written {
-        search: false,
-        request: 1,
-        session: 1,
-        privacy_generation: 1,
-        text: crate::speak_up::NO_LOOK_NOTE.into(),
-        look: false,
-        quoted: false,
-        look_of: None,
-    });
-    let mut said = Vec::new();
-    loop {
-        match engine.next().await {
-            ProviderOutput::Transcript {
-                request: Some(_),
-                text,
-                ..
-            } if !text.is_empty() => said.push(text),
-            ProviderOutput::TurnComplete { .. } => break,
-            ProviderOutput::TurnFailed { .. } => panic!("failed"),
-            _ => {}
-        }
-    }
-    assert_eq!(said, [fixed_in(Some(Language::Korean), COULD_NOT_LOOK)]);
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_full_look_without_its_still_still_says_it_could_not_look() {
-    let script = Arc::new(Script {
-        chats: Mutex::new([vec![text("My eye was shut."), Ok(ChatEvent::Done)]].into()),
-        first_event_after: Some(Duration::from_secs(60)),
-        ..Script::default()
-    });
-    let (mut engine, _, _) = scripted(script.clone());
-    engine.submit(ProviderInput::Written {
-        search: false,
-        request: 1,
-        session: 1,
-        privacy_generation: 1,
-        text: crate::speak_up::NO_LOOK_NOTE.into(),
-        look: false,
-        quoted: false,
-        look_of: None,
-    });
-    let begun = tokio::time::Instant::now();
-    let mut said = Vec::new();
-    loop {
-        match engine.next().await {
-            // The words' end (`finished`) adds none.
-            ProviderOutput::Transcript {
-                request: Some(_),
-                text,
-                ..
-            } if !text.is_empty() => said.push(text),
-            ProviderOutput::TurnComplete { .. } => break,
-            ProviderOutput::TurnFailed { .. } => panic!("failed"),
-            _ => {}
-        }
-    }
-    assert_eq!(said, [COULD_NOT_LOOK]);
-    assert!(
-        begun.elapsed() >= LOOK_BEGIN_WITHIN,
-        "{:?}",
-        begun.elapsed()
-    );
-    assert_eq!(
-        script.asked.lock().unwrap()[0].last(),
-        Some(&Message::user(crate::speak_up::NO_LOOK_NOTE))
-    );
+    let (said, _) = look_turn_said(script.clone()).await;
+    assert_eq!(said, [response_policy::FAILURE]);
+    assert_eq!(script.asked.lock().unwrap().len(), 1);
 }
 
 /// Jarvis on #2031 (#1803): onboarding's sentence is count-only. Its words
@@ -7783,11 +6820,11 @@ async fn a_stop_goes_with_a_request_going_on_and_never_past_two_minutes() {
 
 /// The first builder, 2026-10-17 02:48: with the down line on, a spoken
 /// turn whose chat never began says [`DOWN_LINE`] as audio only, not as
-/// words; again within the minute, the shorter [`DOWN_LINE_AGAIN`], never the
+/// words; again within the minute, the shorter [`DOWN_LINE`], never the
 /// same line twice in a row (#3755); a written turn (the lamp's own) never
 /// says it; with it off, nothing.
 #[tokio::test(start_paused = true)]
-async fn a_chat_that_never_begins_says_a_slow_moment_then_a_shorter_one_never_the_same_twice() {
+async fn a_timeout_uses_the_same_failure_line_each_turn() {
     async fn turns(on: bool) -> Vec<Vec<String>> {
         let script = Arc::new(Script {
             heard: Mutex::new(
@@ -7835,20 +6872,14 @@ async fn a_chat_that_never_begins_says_a_slow_moment_then_a_shorter_one_never_th
         heard
     }
     let line = format!("audio:{}", DOWN_LINE.len());
-    let again = format!("audio:{}", DOWN_LINE_AGAIN.len());
     let on = turns(true).await;
     assert!(!on[0].contains(&line), "{on:?}");
     assert_eq!(on[1], ["complete"], "a written turn: {on:?}");
     assert!(on[2].contains(&line), "{on:?}");
     assert!(!on[2].iter().any(|event| event == "said"), "{on:?}");
-    assert!(
-        on[3].contains(&again) && !on[3].contains(&line),
-        "within the minute, the shorter line: {on:?}"
-    );
-    assert!(
-        on[4].contains(&line) && !on[4].contains(&again),
-        "never the same line twice in a row: {on:?}"
-    );
+    for turn in &on[3..5] {
+        assert!(turn.contains(&line), "{turn:?}");
+    }
     assert!(on[5].contains(&line), "{on:?}");
     let off = turns(false).await;
     assert!(off[1..].iter().all(|turn| turn == &["complete"]), "{off:?}");
@@ -7861,7 +6892,7 @@ async fn a_chat_that_never_begins_says_a_slow_moment_then_a_shorter_one_never_th
 /// promise of a moment); a written turn never says either; with it off,
 /// nothing.
 #[tokio::test(start_paused = true)]
-async fn a_chat_refused_before_any_word_says_the_down_line_then_the_shorter_one() {
+async fn a_refusal_uses_the_same_failure_line_each_turn() {
     async fn turns(on: bool) -> Vec<Vec<String>> {
         let refused = |status| vec![Err(net::Error::Status(status))];
         let script = Arc::new(Script {
@@ -7907,7 +6938,6 @@ async fn a_chat_refused_before_any_word_says_the_down_line_then_the_shorter_one(
         heard
     }
     let line = format!("audio:{}", DOWN_LINE.len());
-    let again = format!("audio:{}", DOWN_LINE_AGAIN.len());
     let on = turns(true).await;
     assert!(!on[0].contains(&line), "{on:?}");
     assert!(on[1].contains(&line), "the first refusal: {on:?}");
@@ -7916,339 +6946,15 @@ async fn a_chat_refused_before_any_word_says_the_down_line_then_the_shorter_one(
         "still a failed turn: {on:?}"
     );
     assert!(!on[2].contains(&line), "a written turn: {on:?}");
-    let cannot = format!("audio:{}", DOWN_LINE_CANNOT.len());
-    assert!(
-        on[3].contains(&cannot) && !on[3].contains(&line) && !on[3].contains(&again),
-        "a 401 never promises a moment: {on:?}"
-    );
-    assert!(
-        on[4].contains(&cannot),
-        "another spoken refusal a second later still gets its notice: {on:?}"
-    );
-    assert!(on[5].contains(&line), "a 503 past the minute: {on:?}");
+    for turn in &on[3..] {
+        assert!(turn.contains(&line), "{turn:?}");
+    }
     let off = turns(false).await;
-    assert!(
-        off.iter()
-            .all(|turn| !turn.contains(&line) && !turn.contains(&again) && !turn.contains(&cannot)),
-        "{off:?}"
-    );
+    assert!(off.iter().all(|turn| !turn.contains(&line)), "{off:?}");
 }
 
-/// #7346 (lamp-74ff, 16 Nov 18:00-19:07): the relay out of its usage limit
-/// answered 429 for over an hour and the lamp kept promising "a moment".
-/// 429s with no answer between, spanning [`LIMIT_AFTER`], say
-/// [`DOWN_LINE_LIMIT`] instead of the slow line: once a run of 429s,
-/// then nothing; an answered turn ends the
-/// streak; 503s that last as long keep the slow line; a written turn never
-/// says it; with the down line off, nothing.
-#[tokio::test(start_paused = true)]
-async fn a_429_that_lasts_says_the_usage_limit_line_not_the_slow_one() {
-    async fn turns(on: bool, status: u16) -> Vec<Vec<String>> {
-        let refused = || vec![Err(net::Error::Status(status))];
-        let answered = || vec![text("It is noon."), Ok(ChatEvent::Done)];
-        let script = Arc::new(Script {
-            heard: Mutex::new(
-                std::iter::repeat_with(|| Ok("What time is it?".to_owned()))
-                    .take(9)
-                    .collect(),
-            ),
-            chats: Mutex::new(
-                [
-                    answered(),
-                    refused(),
-                    refused(),
-                    refused(),
-                    refused(),
-                    refused(),
-                    refused(),
-                    answered(),
-                    refused(),
-                ]
-                .into(),
-            ),
-            ..Script::default()
-        });
-        let (engine, _, _) = scripted(script);
-        let mut engine = engine.saying_when_down(on);
-        let mut heard = Vec::new();
-        // One chat each, the written turn's too.
-        for (request, wait, spoken) in [
-            (1, 0, true),
-            (2, 1, true),
-            (3, 1, true),
-            (4, 130, true),
-            (5, 1, true),
-            (6, 1, false),
-            (7, 61, true),
-            (8, 1, true),
-            (9, 1, true),
-        ] {
-            tokio::time::sleep(Duration::from_secs(wait)).await;
-            if spoken {
-                engine.submit(start(request));
-                engine.submit(audio(request, 1));
-                engine.submit(end(request));
-            } else {
-                engine.submit(written(request, "Say hello."));
-            }
-            heard.push(sent(&mut engine).await);
-        }
-        heard
-    }
-    let line = format!("audio:{}", DOWN_LINE.len());
-    let again = format!("audio:{}", DOWN_LINE_AGAIN.len());
-    let limit = format!("audio:{}", DOWN_LINE_LIMIT.len());
-    let slow = |turn: &Vec<String>| turn.contains(&line) || turn.contains(&again);
-    let on = turns(true, 429).await;
-    assert!(
-        on[1].contains(&line) && !on[1].contains(&limit),
-        "a first 429: {on:?}"
-    );
-    assert!(on[2].contains(&again) && !on[2].contains(&limit), "{on:?}");
-    assert!(
-        on[3].contains(&limit) && !slow(&on[3]),
-        "429s past the bound: {on:?}"
-    );
-    assert!(
-        on[3].iter().any(|event| event == "failed"),
-        "still a failed turn: {on:?}"
-    );
-    assert!(
-        !on[4].contains(&limit) && !slow(&on[4]),
-        "never twice in a run, nor the slow line: {on:?}"
-    );
-    assert!(
-        !on[5].contains(&limit) && !slow(&on[5]),
-        "a written turn: {on:?}"
-    );
-    assert!(
-        !on[6].contains(&limit) && !slow(&on[6]),
-        "once a run, past the minute too: {on:?}"
-    );
-    assert!(!on[7].contains(&limit), "answered: {on:?}");
-    assert!(
-        on[8].contains(&line) && !on[8].contains(&limit),
-        "an answer ends the streak: {on:?}"
-    );
-    let busy = turns(true, 503).await;
-    assert!(
-        busy.iter().all(|turn| !turn.contains(&limit)),
-        "a 5xx keeps the slow line: {busy:?}"
-    );
-    assert!(slow(&busy[3]) && slow(&busy[6]), "{busy:?}");
-    let off = turns(false, 429).await;
-    assert!(off.iter().all(|turn| !turn.contains(&limit)), "{off:?}");
-}
-
-/// #7346's row on lamp-52e6 (23:21, then 23:24): the limit line came again
-/// 3.5 min later with no answer between. V2's ruling: it is said once a
-/// run of 429s, however long the run; only an answered round ends the run,
-/// and a later run says it once again.
-#[tokio::test(start_paused = true)]
-async fn the_usage_limit_line_is_said_once_a_run_until_an_answer() {
-    let refused = || vec![Err(net::Error::Status(429))];
-    let answered = || vec![text("It is noon."), Ok(ChatEvent::Done)];
-    // Two runs of 429s, each spanning more than LIMIT_AFTER and two
-    // DOWN_LINE_EVERY, an answer between them.
-    let run = [1, 1, 130, 61, 61];
-    let chats: Vec<_> = std::iter::once(answered())
-        .chain(run.iter().map(|_| refused()))
-        .chain(std::iter::once(answered()))
-        .chain(run.iter().map(|_| refused()))
-        .collect();
-    let waits: Vec<u64> = std::iter::once(0)
-        .chain(run)
-        .chain(std::iter::once(1))
-        .chain(run)
-        .collect();
-    let script = Arc::new(Script {
-        heard: Mutex::new(
-            std::iter::repeat_with(|| Ok("What time is it?".to_owned()))
-                .take(waits.len())
-                .collect(),
-        ),
-        chats: Mutex::new(chats.into()),
-        ..Script::default()
-    });
-    let (engine, _, _) = scripted(script);
-    let mut engine = engine.saying_when_down(true);
-    let mut heard = Vec::new();
-    for (request, wait) in (1..).zip(waits) {
-        tokio::time::sleep(Duration::from_secs(wait)).await;
-        engine.submit(start(request));
-        engine.submit(audio(request, 1));
-        engine.submit(end(request));
-        heard.push(sent(&mut engine).await);
-    }
-    assert!(LIMIT_AFTER + 2 * DOWN_LINE_EVERY < Duration::from_secs(run.iter().skip(1).sum()));
-    let limit = format!("audio:{}", DOWN_LINE_LIMIT.len());
-    let said = |turns: &[Vec<String>]| turns.iter().filter(|t| t.contains(&limit)).count();
-    assert_eq!(said(&heard[1..6]), 1, "once in the first run: {heard:?}");
-    assert!(heard[3].contains(&limit), "{heard:?}");
-    assert_eq!(said(&heard[6..7]), 0, "answered: {heard:?}");
-    assert_eq!(
-        said(&heard[7..]),
-        1,
-        "once again after an answer: {heard:?}"
-    );
-    assert!(heard[9].contains(&limit), "{heard:?}");
-}
-
-/// One spoken turn's audio, `down` for its `DownLineSaid`, and how it ended.
-async fn sent_with_down(engine: &mut Engine, request: u64) -> Vec<String> {
-    engine.submit(start(request));
-    engine.submit(audio(request, 1));
-    engine.submit(end(request));
-    let mut sent = Vec::new();
-    loop {
-        match engine.next().await {
-            ProviderOutput::Audio { samples, .. } => sent.push(format!("audio:{}", samples[0])),
-            ProviderOutput::DownLineSaid { request: of } if of == request => {
-                sent.push("down".into());
-            }
-            ProviderOutput::TurnFailed { .. } => {
-                sent.push("failed".into());
-                return sent;
-            }
-            ProviderOutput::TurnComplete { .. } => {
-                sent.push("complete".into());
-                return sent;
-            }
-            _ => {}
-        }
-    }
-}
-
-/// #7346, Backend's relay (#1711): a 429 whose body names `usage_limit`
-/// is a usage limit at once, by the relay's own word, not after 2 min; the
-/// line says when it comes back, in the lamp's local time, rendered then.
-/// Without a time it is the plain line. Later asks in the same run hear
-/// nothing, and still send `DownLineSaid`, so the coordinator says no
-/// `turn_lost` over them (the Reviewer-lead's question on #7362).
-#[tokio::test(start_paused = true)]
-async fn a_usage_limit_in_the_relays_word_says_the_line_at_once_with_the_time() {
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_secs() as i64;
-    let reset = now + 3 * 3_600;
-    let answered = || vec![text("It is noon."), Ok(ChatEvent::Done)];
-    let limited = |reset| vec![Err(net::Error::UsageLimit(reset))];
-    let script = Arc::new(Script {
-        heard: Mutex::new(
-            std::iter::repeat_with(|| Ok("What time is it?".to_owned()))
-                .take(3)
-                .collect(),
-        ),
-        chats: Mutex::new([answered(), limited(Some(reset)), limited(Some(reset))].into()),
-        ..Script::default()
-    });
-    let (engine, _, _) = scripted(script);
-    let mut engine = engine.saying_when_down(true);
-    let first = sent_with_down(&mut engine, 1).await;
-    assert!(first.contains(&"complete".to_owned()), "{first:?}");
-    tokio::time::sleep(Duration::from_secs(1)).await;
-    let timed = crate::local_time::offset_here()
-        .and_then(|offset| usage_limit::line_at(None, reset, now, offset))
-        .unwrap_or_else(|| DOWN_LINE_LIMIT.to_owned());
-    let said = sent_with_down(&mut engine, 2).await;
-    assert!(
-        said.contains(&format!("audio:{}", timed.len()))
-            && said.ends_with(&["down".to_owned(), "failed".to_owned()])
-            && !said.contains(&format!("audio:{}", DOWN_LINE.len())),
-        "at once, with the time ({timed}): {said:?}"
-    );
-    tokio::time::sleep(Duration::from_secs(1)).await;
-    let again = sent_with_down(&mut engine, 3).await;
-    assert_eq!(
-        again,
-        ["down", "failed"],
-        "quiet, and no turn_lost: {again:?}"
-    );
-
-    // No time in the refusal: the plain line, at once.
-    let script = Arc::new(Script {
-        heard: Mutex::new(
-            std::iter::repeat_with(|| Ok("What time is it?".to_owned()))
-                .take(2)
-                .collect(),
-        ),
-        chats: Mutex::new([answered(), limited(None)].into()),
-        ..Script::default()
-    });
-    let (engine, _, _) = scripted(script);
-    let mut engine = engine.saying_when_down(true);
-    sent_with_down(&mut engine, 1).await;
-    tokio::time::sleep(Duration::from_secs(1)).await;
-    let plain = sent_with_down(&mut engine, 2).await;
-    assert!(
-        plain.contains(&format!("audio:{}", DOWN_LINE_LIMIT.len())),
-        "{plain:?}"
-    );
-}
-
-/// The first builder's ruling on #7362 (23:56): after the first limit line
-/// of a run, only a line that names the lamp hears it again, at most once
-/// in [`LIMIT_AGAIN_NAMED`]; every other line hears no words at all, and
-/// still tells the coordinator, so no other line takes its place. A round
-/// that begins ends the run, and the next run's first line hears it.
-#[tokio::test(start_paused = true)]
-async fn after_the_first_limit_line_only_a_line_naming_the_lamp_hears_it_again() {
-    const NAMED: &str = "Lamp, what time is it?";
-    const UNNAMED: &str = "What time is it?";
-    let answered = || vec![text("It is noon."), Ok(ChatEvent::Done)];
-    let limited = || vec![Err(net::Error::UsageLimit(None))];
-    // (words, wait before it in s, its chat)
-    let turns = [
-        (UNNAMED, 0, answered()),
-        (UNNAMED, 1, limited()),
-        (UNNAMED, 1, limited()),
-        (NAMED, 301, limited()),
-        (NAMED, 60, limited()),
-        (UNNAMED, 1, limited()),
-        (NAMED, 300, limited()),
-        (NAMED, 1, answered()),
-        (NAMED, 1, limited()),
-    ];
-    let script = Arc::new(Script {
-        heard: Mutex::new(
-            turns
-                .iter()
-                .map(|(words, _, _)| Ok((*words).to_owned()))
-                .collect(),
-        ),
-        chats: Mutex::new(turns.iter().map(|(_, _, chat)| chat.clone()).collect()),
-        ..Script::default()
-    });
-    let (engine, _, _) = scripted(script);
-    let mut engine = engine.saying_when_down(true);
-    let mut heard = Vec::new();
-    for ((_, wait, _), request) in turns.iter().zip(1..) {
-        tokio::time::sleep(Duration::from_secs(*wait)).await;
-        heard.push(sent_with_down(&mut engine, request).await);
-    }
-    let limit = format!("audio:{}", DOWN_LINE_LIMIT.len());
-    let quiet = ["down".to_owned(), "failed".to_owned()];
-    assert!(heard[1].contains(&limit), "the run's first line: {heard:?}");
-    assert_eq!(heard[2], quiet, "unnamed: {heard:?}");
-    assert!(heard[3].contains(&limit), "named, 5 min on: {heard:?}");
-    assert_eq!(heard[4], quiet, "named again within 5 min: {heard:?}");
-    assert_eq!(heard[5], quiet, "unnamed: {heard:?}");
-    assert!(
-        heard[6].contains(&limit),
-        "named, 5 min on again: {heard:?}"
-    );
-    assert!(heard[7].contains(&"complete".to_owned()), "{heard:?}");
-    assert!(
-        heard[8].contains(&limit),
-        "a new run's first line: {heard:?}"
-    );
-}
-
-/// #7346: the usage-limit line is said in each of the owner's languages,
-/// as the other down lines are.
 #[test]
-fn the_usage_limit_line_has_each_language() {
+fn the_failure_line_has_each_language() {
     use crate::language::{Language, fixed_in};
     for language in [
         Language::Vietnamese,
@@ -8260,8 +6966,8 @@ fn the_usage_limit_line_has_each_language() {
         Language::Spanish,
     ] {
         assert_ne!(
-            fixed_in(Some(language), DOWN_LINE_LIMIT),
-            DOWN_LINE_LIMIT,
+            fixed_in(Some(language), DOWN_LINE),
+            DOWN_LINE,
             "{language:?}"
         );
     }
@@ -8300,7 +7006,7 @@ async fn a_refusal_that_says_the_down_line_tells_the_coordinator_before_it_fails
             }
         }
     }
-    for (status, words) in [(503, DOWN_LINE), (401, DOWN_LINE_CANNOT)] {
+    for (status, words) in [(503, DOWN_LINE), (401, DOWN_LINE)] {
         let line = format!("audio:{}", words.len());
         let events = turn(true, status).await;
         let at = |event: &str| events.iter().rposition(|sent| sent == event);
@@ -8314,39 +7020,6 @@ async fn a_refusal_that_says_the_down_line_tells_the_coordinator_before_it_fails
                 && silent.last().is_some_and(|e| e == "failed"),
             "{status}: {silent:?}"
         );
-    }
-}
-
-/// Third's P2 on #3771: the long line renders but the short one doesn't
-/// (its speech gave nothing). Within the minute the lamp says the long line
-/// again rather than nothing, and the short one is asked again after each
-/// turn, never latched as done.
-#[tokio::test(start_paused = true)]
-async fn a_short_line_that_never_rendered_falls_back_to_the_long_one_never_silence() {
-    let script = Arc::new(Script {
-        heard: Mutex::new(
-            std::iter::repeat_with(|| Ok("What time is it?".to_owned()))
-                .take(3)
-                .collect(),
-        ),
-        chats: Mutex::new([vec![], vec![], vec![]].into()),
-        hold_chat: true,
-        skipped: Some(DOWN_LINE_AGAIN),
-        ..Script::default()
-    });
-    let (engine, _, _) = scripted(script);
-    let mut engine = engine.saying_when_down(true);
-    let line = format!("audio:{}", DOWN_LINE.len());
-    for request in 1..=3 {
-        engine.submit(start(request));
-        engine.submit(audio(request, 1));
-        engine.submit(end(request));
-        let turn = sent(&mut engine).await;
-        assert!(
-            turn.contains(&line),
-            "turn {request}, never silent: {turn:?}"
-        );
-        tokio::time::sleep(Duration::from_secs(1)).await;
     }
 }
 
@@ -8379,11 +7052,7 @@ async fn the_first_turn_after_a_start_says_the_down_line() {
     engine.submit(audio(2, 1));
     engine.submit(end(2));
     let second = sent(&mut engine).await;
-    let again = format!("audio:{}", DOWN_LINE_AGAIN.len());
-    assert!(
-        second.contains(&again) && !second.contains(&line),
-        "within the minute: {second:?}"
-    );
+    assert!(second.contains(&line), "within the minute: {second:?}");
 }
 
 /// #4473: an owner who chose another language hears the down lines in it,
@@ -8407,10 +7076,10 @@ async fn the_down_lines_are_said_in_the_owners_language() {
         .in_language(Some(Language::Japanese))
         .saying_when_down(true);
     let line = fixed_in(Some(Language::Japanese), DOWN_LINE);
-    let again = fixed_in(Some(Language::Japanese), DOWN_LINE_AGAIN);
+    let again = fixed_in(Some(Language::Japanese), DOWN_LINE);
     // The scripted voice's audio carries its text's length.
     assert_ne!(line.len(), DOWN_LINE.len());
-    assert_ne!(again.len(), DOWN_LINE_AGAIN.len());
+    assert_ne!(again.len(), DOWN_LINE.len());
     let heard = |text: &str| format!("audio:{}", text.len());
     engine.submit(start(1));
     engine.submit(audio(1, 1));
@@ -8426,7 +7095,7 @@ async fn the_down_lines_are_said_in_the_owners_language() {
     engine.submit(end(2));
     let second = sent(&mut engine).await;
     assert!(
-        second.contains(&heard(again)) && !second.contains(&heard(DOWN_LINE_AGAIN)),
+        second.contains(&heard(again)) && !second.contains(&heard(DOWN_LINE)),
         "within the minute: {second:?}"
     );
 }
@@ -9530,7 +8199,7 @@ async fn a_skills_note_for_its_picture_goes_once_with_its_look_turn() {
     let jpeg = [0xFF, 0xD8, 0xFF];
     assert_eq!(
         asked[1].last(),
-        Some(&Message::user_seeing(
+        Some(&look_with_guidance(
             format!(
                 "{}\n\n(The skill you called for this look said what to do with the picture: {NOTE})",
                 crate::speak_up::LOOK_FULL_NOTE
@@ -9538,7 +8207,7 @@ async fn a_skills_note_for_its_picture_goes_once_with_its_look_turn() {
             &jpeg
         ))
     );
-    let plain = Message::user_seeing(crate::speak_up::LOOK_FULL_NOTE, &jpeg);
+    let plain = look_with_guidance(crate::speak_up::LOOK_FULL_NOTE, &jpeg);
     assert_eq!(asked[2].last(), Some(&plain), "once");
     assert_eq!(
         asked[5].last(),
@@ -9593,17 +8262,14 @@ async fn the_routes_own_look_tells_the_model_its_head_did_not_move() {
     let jpeg = [0xFF, 0xD8, 0xFF];
     assert_eq!(
         asked[1].last(),
-        Some(&Message::user_seeing(
+        Some(&look_with_guidance(
             format!("{}{STILL}", crate::speak_up::LOOK_FULL_NOTE),
             &jpeg
         ))
     );
     assert_eq!(
         asked[2].last(),
-        Some(&Message::user_seeing(
-            crate::speak_up::LOOK_FULL_NOTE,
-            &jpeg
-        )),
+        Some(&look_with_guidance(crate::speak_up::LOOK_FULL_NOTE, &jpeg)),
         "once"
     );
     let told = super::worker::LOOK_CALL_NOTE;
@@ -9635,8 +8301,7 @@ async fn the_cant_tell_note_reaches_a_called_look_and_one_the_words_began() {
         ),
         ..Script::default()
     });
-    let mut engine =
-        skill_looking(script.clone(), r#"{"ok":true}"#).saying_cant_tell_on_looks(true);
+    let mut engine = skill_looking(script.clone(), r#"{"ok":true}"#);
     let look = |request| ProviderInput::Written {
         search: false,
         request,
@@ -9805,12 +8470,15 @@ async fn a_look_is_told_what_was_asked_and_goes_on_in_the_askers_scope() {
         };
         assert_eq!(
             asked[1].last(),
-            Some(&Message::user_seeing(told, &jpeg)),
+            Some(&Message::user_seeing(
+                format!("{told}\n\n{}", crate::look_told::cant_tell_note(on)),
+                &jpeg
+            )),
             "{on}"
         );
         assert_eq!(
             asked[3].last(),
-            Some(&Message::user_seeing(note, &jpeg)),
+            Some(&look_with_guidance(note, &jpeg)),
             "no arguments, no hits: the note as before ({on})"
         );
         let a_told = Message::system(format!("for {:?}", Some(a.as_str())));
@@ -19357,30 +18025,6 @@ async fn each_answer_asks_for_its_speech_socket_as_it_begins() {
     assert_eq!(*script.sockets_asked.lock().unwrap(), [1, 2]);
 }
 
-/// Region affects only the deadline without a cue (#6414, #10046).
-#[test]
-fn a_lamp_in_china_waits_longer_for_the_first_round() {
-    let secs = Duration::from_secs;
-    for (region, limits) in [
-        (Some("CN\n"), (secs(5), secs(7))),
-        (Some(""), (secs(3), secs(7))),
-        (Some("US"), (secs(3), secs(7))),
-        (None, (secs(3), secs(7))),
-    ] {
-        assert_eq!(begin_limits(in_china(region)), limits, "{region:?}");
-    }
-}
-
-#[tokio::test]
-async fn the_engine_keeps_the_seven_second_cue_wait_in_both_regions() {
-    for china in [true, false] {
-        let (engine, _, _) = scripted(Arc::new(Script::default()));
-        let engine = engine.in_china(china);
-        assert_eq!(engine.shared.begin, begin_limits(china));
-        assert_eq!(engine.shared.begin.1, Duration::from_secs(7));
-    }
-}
-
 /// A skill's search goes on in its own turns (look-for-things on the
 /// second route): in a written turn the coordinator marks as the search's
 /// (`search`: its look's turn), a skill's `look_for`
@@ -23521,7 +22165,7 @@ async fn a_look_parked_by_a_wordless_line_is_taken_by_the_look_turn_after_it() {
         };
         assert_eq!(
             asked.last().and_then(|messages| messages.last()),
-            Some(&Message::user_seeing(expected, &jpeg)),
+            Some(&look_with_guidance(expected, &jpeg)),
             "parking {parking}"
         );
     }
@@ -23621,7 +22265,7 @@ async fn parked_by_a_wordless_line_holding(
     line: &str,
     hold: bool,
 ) -> (Engine, Arc<Script>) {
-    parked_by_a_wordless_line_with(answers, line, hold, false).await
+    parked_by_a_wordless_line_with(answers, line, hold).await
 }
 
 /// As [`parked_by_a_wordless_line_holding`], the route's own looks ending
@@ -23630,7 +22274,6 @@ async fn parked_by_a_wordless_line_with(
     answers: Vec<Vec<Result<ChatEvent, net::Error>>>,
     line: &str,
     hold: bool,
-    cant_tell: bool,
 ) -> (Engine, Arc<Script>) {
     let script = Arc::new(Script {
         heard: Mutex::new(
@@ -23662,7 +22305,6 @@ async fn parked_by_a_wordless_line_with(
         .telling_looks_what_was_said(true)
         .parking_looks_for_wordless_lines(true)
         .carrying_parked_looks(carried_still(Arc::new(Mutex::new(77))))
-        .saying_cant_tell_on_looks(cant_tell)
         .announcing(false);
     engine.submit(start(9211));
     engine.submit(audio(9211, 1));
@@ -23703,7 +22345,7 @@ async fn a_carried_still_says_what_it_cant_make_out_as_its_look_turn_would() {
         )),
         "{with}"
     );
-    for cant_tell in [true, false] {
+    {
         let (mut engine, script) = parked_by_a_wordless_line_with(
             vec![vec![
                 text("It says \"Please knock before entering.\""),
@@ -23711,7 +22353,6 @@ async fn a_carried_still_says_what_it_cant_make_out_as_its_look_turn_would() {
             ]],
             LINE,
             false,
-            cant_tell,
         )
         .await;
         engine.submit(start(9213));
@@ -23719,19 +22360,15 @@ async fn a_carried_still_says_what_it_cant_make_out_as_its_look_turn_would() {
         engine.submit(audio(9213, 1));
         engine.submit(end(9213));
         let (carried, _, _) = carried_and_first_audio(&mut engine, 9213).await;
-        assert_eq!(carried, Some((9213, 1, 9211)), "{cant_tell}");
-        let note = if cant_tell {
-            with.clone()
-        } else {
-            carry_note(LINE, ASKED, Some(&args), None)
-        };
+        assert_eq!(carried, Some((9213, 1, 9211)));
+        let note = with;
         let asked = script.asked.lock().unwrap();
         assert!(
             asked.last().unwrap().contains(&Message::user_seeing(
                 format!("{LINE}{note}"),
                 &crate::sight::still_of(77)
             )),
-            "{cant_tell}: {:?}",
+            "{:?}",
             asked.last()
         );
     }
@@ -23812,7 +22449,12 @@ async fn a_worded_line_over_a_parked_look_carries_its_still_with_the_switch() {
         let seeing = Message::user_seeing(
             format!(
                 "{LINE}{}",
-                carry_note(LINE, "what does this say?", Some(&args), None)
+                carry_note(
+                    LINE,
+                    "what does this say?",
+                    Some(&args),
+                    Some(crate::look_told::CANT_TELL_NOTE)
+                )
             ),
             &crate::sight::still_of(77),
         );
@@ -25422,7 +24064,7 @@ async fn a_look_turn_cut_before_its_answer_parks_its_ask_for_the_next() {
         };
         assert_eq!(
             asked.last().and_then(|messages| messages.last()),
-            Some(&Message::user_seeing(expected, &jpeg)),
+            Some(&look_with_guidance(expected, &jpeg)),
             "parking {parking}"
         );
     }
@@ -25643,7 +24285,7 @@ async fn a_cut_skill_look_turn_parks_its_note_for_the_next() {
         };
         assert_eq!(
             asked.last().and_then(|messages| messages.last()),
-            Some(&Message::user_seeing(expected, &jpeg)),
+            Some(&look_with_guidance(expected, &jpeg)),
             "parking {parking}"
         );
         assert!(engine.shared.look_answer_parked.lock().unwrap().is_none());
@@ -25747,10 +24389,7 @@ async fn a_cut_look_turn_s_park_is_let_go_past_its_limit_or_for_a_newer_look() {
                 let asked = script.asked.lock().unwrap();
                 assert_eq!(
                     asked.last().and_then(|messages| messages.last()),
-                    Some(&Message::user_seeing(
-                        crate::speak_up::LOOK_FULL_NOTE,
-                        &jpeg
-                    )),
+                    Some(&look_with_guidance(crate::speak_up::LOOK_FULL_NOTE, &jpeg)),
                     "neither its ask nor its note"
                 );
             }
@@ -25865,10 +24504,7 @@ async fn a_look_by_the_words_never_takes_a_cut_answer_s_ask() {
     let asked = script.asked.lock().unwrap();
     assert_eq!(
         asked.last().and_then(|messages| messages.last()),
-        Some(&Message::user_seeing(
-            crate::speak_up::LOOK_FULL_NOTE,
-            &jpeg
-        )),
+        Some(&look_with_guidance(crate::speak_up::LOOK_FULL_NOTE, &jpeg)),
         "neither the old question nor its note"
     );
     assert!(engine.shared.look_answer_parked.lock().unwrap().is_none());
@@ -26009,7 +24645,7 @@ async fn a_look_sent_on_for_its_cut_answer_takes_its_older_still() {
         } else if by_call {
             assert_eq!(
                 sent_on,
-                Some(&Message::user_seeing(
+                Some(&look_with_guidance(
                     format!(
                         "They asked: \"how many are there?\"\n\n{}{STILL}",
                         crate::speak_up::LOOK_FULL_NOTE
@@ -26021,10 +24657,7 @@ async fn a_look_sent_on_for_its_cut_answer_takes_its_older_still() {
         } else {
             assert_eq!(
                 sent_on,
-                Some(&Message::user_seeing(
-                    crate::speak_up::LOOK_FULL_NOTE,
-                    &jpeg
-                )),
+                Some(&look_with_guidance(crate::speak_up::LOOK_FULL_NOTE, &jpeg)),
                 "{age} s: the look by the words sent on goes with its still"
             );
         }
@@ -26128,43 +24761,6 @@ async fn a_privacy_close_lets_a_look_s_first_read_go() {
     );
     engine.privacy((true, 1, false, 1));
     assert_eq!(engine.look_read, None, "a mute lets it go");
-}
-
-/// `LAMP_LOOK_SAYS_CANT_TELL` (#9823): the can't-tell note goes last, only
-/// on a look of the route's own that has its picture; off, or a skill's
-/// search, or no picture, the words are as before, byte for byte. Told what
-/// it is (`LAMP_LOOK_TOLD`'s `told`), the variant that keeps "it may be what
-/// they told you", never "Never name an object" (the reviewer's P2: #8019's
-/// toy motorcycle).
-#[test]
-fn the_cant_tell_note_goes_last_on_the_routes_own_look_with_a_picture() {
-    let words = || "LOOK".to_owned();
-    assert_eq!(
-        super::with_cant_tell(words(), true, true, false, true),
-        format!("LOOK\n\n{}", crate::look_told::CANT_TELL_NOTE)
-    );
-    let told = super::with_cant_tell(words(), true, true, true, true);
-    assert_eq!(
-        told,
-        format!("LOOK\n\n{}", crate::look_told::CANT_TELL_NOTE_TOLD)
-    );
-    assert!(told.contains("may be what they told you it is"), "{told}");
-    assert!(!told.contains("Never name an object"), "{told}");
-    // Lamp-6baf's 19:31 run (9 Dec): close-ups and moiré named with no
-    // hedge. The note asks for one when only part of a thing shows.
-    let note = crate::look_told::CANT_TELL_NOTE;
-    assert!(note.contains("only part of it shows"), "{note}");
-    assert!(note.contains("that you're not sure"), "{note}");
-    for (own, picture, on) in [
-        (true, true, false),
-        (false, true, true),
-        (true, false, true),
-    ] {
-        assert_eq!(
-            super::with_cant_tell(words(), own, picture, false, on),
-            "LOOK"
-        );
-    }
 }
 
 /// `LAMP_LOOK_FIGURES_SEEN` with `LAMP_LOOK_CARRIES_STILL` (the integration
@@ -26449,7 +25045,7 @@ async fn a_forced_look_cut_before_its_answer_is_parked_and_goes_on_once() {
     assert_eq!(look_choice(&spoken, &asked[1]), None);
     assert_eq!(
         asked.last().and_then(|messages| messages.last()),
-        Some(&Message::user_seeing(
+        Some(&look_with_guidance(
             format!(
                 "They asked: \"what is this?\"\n\n{}{STILL}",
                 crate::speak_up::LOOK_FULL_NOTE
@@ -26590,7 +25186,6 @@ async fn a_stray_line_carrying_a_parked_look_holds_the_looks_question() {
             .telling_looks_what_was_said(true)
             .parking_looks_for_wordless_lines(true)
             .carrying_parked_looks(carried_still(Arc::new(Mutex::new(77))))
-            .saying_cant_tell_on_looks(true)
             .announcing(false);
         engine.submit(start(9641));
         engine.submit(audio(9641, 1));
@@ -26644,7 +25239,7 @@ async fn a_stray_line_carrying_a_parked_look_holds_the_looks_question() {
 /// look's turn, which takes its parked ask, and that picture round, not
 /// begun in 5 s, says "Still looking." once and is answered at about 6 s.
 #[tokio::test(start_paused = true)]
-async fn a_look_its_timed_out_carrier_puts_back_goes_on_with_the_longer_wait() {
+async fn a_restored_look_uses_the_same_budget_without_a_holding_phrase() {
     const LINE: &str = "Sorry, which one?";
     const READ: &str = "It says \"Please knock.\"";
     let script = Arc::new(Script {
@@ -26687,14 +25282,7 @@ async fn a_look_its_timed_out_carrier_puts_back_goes_on_with_the_longer_wait() {
         .telling_looks_what_was_said(true)
         .parking_looks_for_wordless_lines(true)
         .carrying_parked_looks(carried_still(Arc::new(Mutex::new(77))))
-        .waiting_longer_for_looks(true)
         .announcing(false);
-    // "Still looking." rendered ahead, so it goes as audio that is not the
-    // answer, with no words of it (#9930's P2 fix): its 9s are counted below.
-    engine
-        .shared
-        .fixed_clips
-        .keep(STILL_LOOKING, vec![9; 2 * PACKET_SAMPLES]);
     engine.submit(start(9631));
     engine.submit(audio(9631, 1));
     engine.submit(end(9631));
@@ -26786,11 +25374,7 @@ async fn a_look_its_timed_out_carrier_puts_back_goes_on_with_the_longer_wait() {
         }
     }
     let after = begun.elapsed();
-    assert_eq!(
-        holding,
-        2 * PACKET_SAMPLES,
-        "\"Still looking.\" said, unspoken"
-    );
+    assert_eq!(holding, 0);
     assert_eq!(said, [READ]);
     assert!(
         after >= Duration::from_secs(6) && after < Duration::from_millis(6_100),
@@ -27009,7 +25593,7 @@ async fn agent_reply_admitted_speech_and_written_words_each_reach_the_adapter_on
         ..Script::default()
     });
     let (engine, calls, _) = scripted(script.clone());
-    let mut engine = engine.holding_answers(true).speaking_tags(Some(true));
+    let mut engine = engine.speaking_tags(Some(true));
     engine.submit(start(1));
     engine.submit(audio(1, 1));
     engine.submit(end(1));
@@ -27275,5 +25859,58 @@ async fn agent_quoted_audio_at_the_limit_needs_clean_eof() {
         assert!(engine.try_output().is_none());
         assert!(script.asked.lock().unwrap().is_empty());
         assert!(calls.lock().unwrap().is_empty());
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_six_second_look_speaks_only_its_answer() {
+    let (said, elapsed) = look_said(Duration::from_secs(6)).await;
+    assert_eq!(said, ["A blue mug."]);
+    assert!(elapsed < response_policy::BUDGET);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_holding_phrase_does_not_start_a_continuation() {
+    let script = Arc::new(Script {
+        heard: Mutex::new([Ok("What's the weather?".into())].into()),
+        chats: Mutex::new([vec![text("One moment."), Ok(ChatEvent::Done)]].into()),
+        ..Script::default()
+    });
+    let (engine, _, _) = scripted(script.clone());
+    let mut engine = engine.announcing(false);
+    spoken_turn(&mut engine);
+    let labels = turn(&mut engine).await;
+    assert!(labels.iter().all(|label| !label.starts_with("holding:")));
+    assert_eq!(script.asked.lock().unwrap().len(), 1);
+}
+
+fn look_with_guidance(ask: impl AsRef<str>, jpeg: &[u8]) -> Message {
+    Message::user_seeing(
+        format!("{}\n\n{}", ask.as_ref(), crate::look_told::CANT_TELL_NOTE),
+        jpeg,
+    )
+}
+
+async fn sent_with_down(engine: &mut Engine, request: u64) -> Vec<String> {
+    engine.submit(start(request));
+    engine.submit(audio(request, 1));
+    engine.submit(end(request));
+    let mut sent = Vec::new();
+    loop {
+        match engine.next().await {
+            ProviderOutput::Audio { samples, .. } => sent.push(format!("audio:{}", samples[0])),
+            ProviderOutput::DownLineSaid { request: of } if of == request => {
+                sent.push("down".into());
+            }
+            ProviderOutput::TurnFailed { .. } => {
+                sent.push("failed".into());
+                return sent;
+            }
+            ProviderOutput::TurnComplete { .. } => {
+                sent.push("complete".into());
+                return sent;
+            }
+            _ => {}
+        }
     }
 }

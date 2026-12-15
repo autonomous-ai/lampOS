@@ -554,7 +554,7 @@ async fn engine_down(script: Arc<Script>) -> Engine {
             .down
             .as_ref()
             .unwrap()
-            .limit
+            .cannot
             .lock()
             .unwrap()
             .is_none()

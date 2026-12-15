@@ -3403,28 +3403,6 @@ pub fn serve(
         .filter(|_| files.health_facts)
         .and_then(|root| lamp_bus::Bus::new(root).ok())
         .map(|bus| crate::health_told::watch(bus, crate::health_told::READ_EVERY));
-    // With `LAMP_LIGHT_TOLD=on`, the light as the ring says it shows it on
-    // `light/state`, read from the bus's kept latest value as each turn's
-    // message is made, never waited on (lamp-52e6 at 9928, 4 Nov: "what
-    // colour is the light?" guessed "White" while it was warm).
-    let light_bus = crate::light_told::on_from_environment()
-        .then(|| {
-            let bus = files
-                .bus_root
-                .as_deref()
-                .and_then(|root| lamp_bus::Bus::new(root).ok());
-            eprintln!(
-                "lamp-voice second: {} ({})",
-                if bus.is_some() {
-                    "each turn is told the light as light/state says it now"
-                } else {
-                    "there is no bus to read the light from, so it is never told"
-                },
-                crate::light_told::ENVIRONMENT
-            );
-            bus
-        })
-        .flatten();
     // What the lamp knows of the room now (#9152 step 2), from `lamp-world`'s
     // kept `world/state`, read as each turn's message is made, never waited
     // on: counts and states only.
@@ -3729,8 +3707,6 @@ pub fn serve(
             let facts = facts(session_fact && !going_on, room)
                 + &named_by_default
                 + &health_fact(health.as_deref())
-                + &crate::light_told::fact(light_bus.as_ref())
-                + &crate::world_told::fact(world_bus.as_ref())
                 // Only the line's own person, the face seen speaking it under
                 // LAMP_PERSON_SCOPE_SEEN ([`known_person_for`]): never
                 // `line`'s alone-in-view name (`ScopeLease::named_for_reply`),
@@ -3809,18 +3785,7 @@ pub fn serve(
         );
         place_noting(std::path::PathBuf::from(lamp_msgs::owner_place::FILE))
     });
-    // What the owner linked in the app's Connectors, told beside the
-    // owner's own line, with LAMP_SERVICES_TOLD=on and the services' folder
-    // (#5523): known from `lamp-services` as each line begins, never waited.
-    let linked_told = services_folder
-        .clone()
-        .filter(|_| crate::services_told::on_from_environment())
-        .map(|folder| {
-            eprintln!(
-                "lamp-voice second: the owner's spoken line is told what is linked in the app's Connectors, when anything is; no other line is (LAMP_SERVICES_TOLD)"
-            );
-            crate::services::Linked::new(folder)
-        });
+    let linked_told = services_folder.clone().map(crate::services::Linked::new);
     // Whether work can be handed over: the after-news note's wiring reads it (#8701).
     let has_tasks = tools.tasks.is_some();
     // Whether the model is offered `stop_agent_task` (`LAMP_TASKS_STOP` or
@@ -3917,7 +3882,7 @@ pub fn serve(
     let routes_task = net.routes_task();
     // Forgets reach the account's history (`LAMP_HISTORY_FORGET`, #7771).
     let history_forget_task = net.history_forget_task();
-    crate::cut_in_told::marking_cut_answers(files.cut_in_told);
+    crate::cut_in_told::marking_cut_answers(true);
     let mut engine = Engine::new(
         Arc::new(net),
         {
@@ -3929,7 +3894,8 @@ pub fn serve(
     .with_after_forget_instruction(forget_character)
     .with_memory_scope(boots.own, face_cache.clone(), scoped_runner, scoped_system)
     .checking_sounds(checked)
-    .telling_cut_ins(files.cut_in_told)
+    .reading_state(world_bus)
+    .telling_cut_ins(true)
     .ending_spoken_stops(files.spoken_stop_ends)
     .offering_task_stops(task_stops)
     .holding_hand_on(files.said_as_heard)
@@ -4421,12 +4387,6 @@ pub fn serve(
                 "lamp-voice second: LAMP_LOOK_ANSWER_OUTLASTS does nothing without LAMP_LOOK_OUTLASTS_WORDLESS"
             );
         }
-        if crate::look_told::cant_tell_on() {
-            eprintln!(
-                "lamp-voice second: the route's own look names a thing only when it sees enough of it to be sure, says first what it can't make out, or only what they told it may be (LAMP_LOOK_SAYS_CANT_TELL)"
-            );
-            engine = engine.saying_cant_tell_on_looks(true);
-        }
     }
     // A skill's answer that asks for a look takes the turn's full look, as
     // on the Live route (`LAMP_SECOND_SKILL_LOOK=on`, #941): only where the
@@ -4733,7 +4693,6 @@ pub fn serve(
     }
     // A holding-only answer is asked to go on, as on Live
     // (`LAMP_HOLDING_ANSWER=on`; the first builder's 22:54 on #1722).
-    engine = engine.holding_answers(!agent && files.holding_answer);
     // Words said before a call are not said again after it (the first
     // builder at 06:56 on #1722).
     engine = engine.saying_once(true);
@@ -4760,10 +4719,6 @@ pub fn serve(
         }
     );
     engine = engine.speaking_tags(Some(speech_tags));
-    // A spoken turn whose round 1 only recalls, reads the desk time or lists
-    // reminders says a short line if nothing is said 1.5 s after the person's
-    // words (#9784).
-    engine = engine.saying_while_recalling(true);
     // A light, volume or timer turn answered at once by the part that acted,
     // with the next round no longer waited for (#2135).
     let language = crate::language::at_start();
@@ -4917,21 +4872,9 @@ pub fn serve(
             );
         }
     }
-    engine = engine.waiting_on_one_path(
-        crate::make_skill_agent::one_path_on().then_some(crate::make_skill_agent::LONG_WAIT_AFTER),
-    );
     // The makes under way told to the coordinator as they change, so a
     // make whose turn a stall cut keeps the lamp thinking (#7418).
     engine = engine.telling_makes_under_way(crate::make_skill_agent::one_path_on());
-    // An agent make past a minute runs on, and its person is told when
-    // it's ready (`LAMP_MAKE_MAY_RUN_ON=on`, #6811).
-    let run_on = crate::long_make::on();
-    if run_on {
-        eprintln!(
-            "lamp-voice second: an agent make with no answer a minute after its waiting line runs on up to 10 minutes; its person is told when it's ready, the skill off until then (LAMP_MAKE_MAY_RUN_ON)"
-        );
-    }
-    engine = engine.running_on_after(run_on.then_some(crate::long_make::RUN_ON_AFTER));
     // A cut-in that ended the lamp's answer with no words is asked "Did
     // someone say something?" (`LAMP_CUT_IN_WORDLESS_ASKS=on`).
     let wordless_asks = crate::cut_in_wordless::on();
@@ -4965,40 +4908,6 @@ pub fn serve(
         );
     }
     engine = engine.answering_cut_words_a_decline_leaves(cut_ask_answered);
-    // A first round that carries a picture says it is still looking at 5 s
-    // and waits to 12 s before it says it could not look
-    // (`LAMP_LOOK_WAITS_LONGER=on`, lamp-6baf's look run of 9 Dec).
-    let look_waits_longer = std::env::var(crate::second_provider::LOOK_WAITS_ENVIRONMENT)
-        .ok()
-        .as_deref()
-        == Some("on");
-    if look_waits_longer {
-        eprintln!(
-            "lamp-voice second: a look's round with its own still not begun in {} ms says it is still looking, once, and may begin as late as {} ms (LAMP_LOOK_WAITS_LONGER)",
-            crate::second_provider::LOOK_BEGIN_WITHIN.as_millis(),
-            crate::second_provider::LOOK_WAITS_WITHIN.as_millis()
-        );
-    }
-    engine = engine.waiting_longer_for_looks(look_waits_longer);
-    // A lamp the backend places in mainland China waits longer for a first
-    // round (#6414); read once at the worker's start.
-    let in_china =
-        crate::second_provider::in_china(crate::second_provider::region_from_file().as_deref());
-    if in_china {
-        let (spoken, after_cue) = crate::second_provider::begin_limits(true);
-        eprintln!(
-            "lamp-voice second: region CN: a first round may begin as late as {} ms, {} ms after the wait's sound",
-            spoken.as_millis(),
-            after_cue.as_millis()
-        );
-    }
-    engine = engine.in_china(in_china);
-    if route.wait_cue {
-        eprintln!(
-            "lamp-voice second: a spoken turn's first round may begin as late as {} ms after the wait's sound",
-            crate::second_provider::BEGIN_WITHIN_AFTER_CUE.as_millis()
-        );
-    }
     // As the lamp's only voice this route keeps the room itself (#1712).
     if route.only_voice {
         engine = engine.keeping_room(keeping_room(
@@ -6506,7 +6415,7 @@ fn make_on_this_thread(
     Option<(String, crate::make_skill_local::Outcome)>,
 ) {
     crate::make_skill_local::set_turn(watched);
-    // The agent's waiting line goes to this request's turn (#6749).
+    // The turn owns progress audio while the agent works.
     crate::make_skill_agent::set_made_for(request);
     // Nothing an earlier call left on this thread is taken as this one's.
     let _ = crate::make_skill_local::take_said_outcome();
