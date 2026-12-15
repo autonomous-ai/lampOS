@@ -748,6 +748,14 @@ fn run() -> Result<()> {
                 lamp_voice::second_provider::probe::cut_in::run(Path::new(provider_config), Path::new(second_config), runs),
             )?;
         }
+        // The virtual lamp has no mixer. Declare the product functions for
+        // the non-dispatching tool-use probe without changing its live services.
+        #[cfg(feature = "sim-paths")]
+        [command] if command == "probe-tool-catalog" => {
+            let mut offered = lamp_actions::catalog(true, true);
+            offered.extend(lamp_actions::schedule::catalog());
+            println!("{}", lamp_actions::catalog_file(&offered));
+        }
         #[cfg(feature = "sim-paths")]
         [command, provider, second, output] if command == "probe-tool-use" => {
             tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(

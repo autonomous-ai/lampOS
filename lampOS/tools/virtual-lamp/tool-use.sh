@@ -13,7 +13,11 @@ if [[ ! -r "$CREDENTIALS_DIRECTORY/second.json" || ! -r "$CREDENTIALS_DIRECTORY/
     exit 2
 fi
 export LAMP_TOOLS=on LAMP_CLOCK=on LAMP_TIME_PLACES=on
-export LAMP_SKILLS_DIR="$dir/skills-tools" LAMP_ACTIONS_DIR="$dir/actions" LAMP_USE_SKILL=on
+export LAMP_SKILLS_DIR="$dir/skills-tools" LAMP_USE_SKILL=on
+# Keep simulated capabilities away from the live action directory.
+LAMP_ACTIONS_DIR="$(mktemp -d "$HOME/probe.XXXXXX")"
+export LAMP_ACTIONS_DIR
+/usr/local/bin/lamp-voice probe-tool-catalog > "$LAMP_ACTIONS_DIR/tools.json"
 export LAMP_MEMORY_SOCKET="$HOME/mem/memory.sock"
 export LAMP_SCHEDULE_TOOLS=on LAMP_SCHEDULE_SPEAK=skill LAMP_TIMER_ASKS_HOW_LONG=on
 export LAMP_TASKS_DIR="$dir/tasks" LAMP_TASKS_TARGET=lamp LAMP_TASKS_AFTER_NEWS=on

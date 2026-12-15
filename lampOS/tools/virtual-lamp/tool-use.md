@@ -7,7 +7,10 @@ tool declarations, configured DeepSeek route, reply temperature and streamed
 chat client. Every case starts addressed, with a fixed morning clock and
 empty history. There is no live audio, picture, search, personal memory
 lookup or tool execution. The camera cases ask for a look. This checks
-function names only, including the shared `use_skill` name.
+function names only, including the shared `use_skill` name. The virtual
+lamp lacks a hardware mixer. The wrapper uses `probe-tool-catalog` to
+declare the product light, volume and schedule functions in a private
+directory without modifying the running services.
 
 ## One live run
 
