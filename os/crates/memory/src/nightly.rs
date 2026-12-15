@@ -318,6 +318,24 @@ struct Source {
     agent_task: Option<String>,
 }
 
+/// #10672: what [`Apply::agent_words`] compares of a text: its distinctive
+/// words ([`tidy::about_words`], three characters or more) and its numbers,
+/// short or not, each as its digits alone after a `#`, so "9:30", "9.30"
+/// and "930" are one, "$40" is "40", "the 14" and "14th" are "14", "2B" is
+/// "2", "1,200" is "1200". A number joins its token's digits across `:`,
+/// `.` and `,`; any other mark ends it ("9:30-10:00" is "930" and "1000").
+fn guard_words(text: &str) -> BTreeSet<String> {
+    let mut words = tidy::about_words(text);
+    words.extend(
+        text.split(|c: char| !c.is_alphanumeric() && !matches!(c, ':' | '.' | ','))
+            .filter_map(|token| {
+                let digits: String = token.chars().filter(char::is_ascii_digit).collect();
+                (!digits.is_empty()).then(|| format!("#{digits}"))
+            }),
+    );
+    words
+}
+
 /// #10672: the words a task line may take from an agent's task news beside
 /// those of the ask itself: what became of it. Any other word only the
 /// news said is the agent's answer.
@@ -501,32 +519,32 @@ impl Apply<'_> {
         }
     }
 
-    /// #10672: whether `texts` take a distinctive word
-    /// ([`tidy::about_words`]) that an agent's task news among `ids` said
-    /// and that nothing else among them holds (a person's heard words, a
-    /// kept thing, an item) nor the task's own ask nor [`TASK_WORDS`]: the
+    /// #10672: whether `texts` take a distinctive word or a number
+    /// ([`guard_words`]) that an agent's task news among `ids` said and
+    /// that nothing else among them holds (a person's heard words, a kept
+    /// thing, an item) nor the task's own ask nor [`TASK_WORDS`]: the
     /// agent's answer (mail, file or web text), never kept as the person's.
     fn agent_words(&self, texts: &[&str], ids: &[u64]) -> bool {
         let mut answer = BTreeSet::new();
         let mut known: BTreeSet<String> = TASK_WORDS
             .iter()
-            .flat_map(|word| tidy::about_words(word))
+            .flat_map(|word| guard_words(word))
             .collect();
         for source in ids.iter().filter_map(|id| self.sources.get(id)) {
             match &source.agent_task {
                 Some(asked) => {
-                    answer.extend(tidy::about_words(&source.said));
-                    known.extend(tidy::about_words(asked));
+                    answer.extend(guard_words(&source.said));
+                    known.extend(guard_words(asked));
                 }
                 None if source.kind == "exchange" => {
-                    known.extend(tidy::about_words(&source.heard));
+                    known.extend(guard_words(&source.heard));
                 }
-                None => known.extend(tidy::about_words(&source.text)),
+                None => known.extend(guard_words(&source.text)),
             }
         }
         texts
             .iter()
-            .flat_map(|text| tidy::about_words(text))
+            .flat_map(|text| guard_words(text))
             .any(|word| answer.contains(&word) && !known.contains(&word))
     }
 
@@ -4637,6 +4655,56 @@ mod tests {
         );
         assert_eq!(applied["accepted"]["episode"], 1, "{applied}");
         assert_eq!(applied["reasons"], json!({"lamp_words":2}), "{applied}");
+    }
+
+    /// #10672 (the Reviewer-lead's HOLD at 6d44ed14d2): a number of the
+    /// agent's answer, short or not ("9:30", "the 14", "2B"), is never kept
+    /// as the person's, in an episode or a fact; the same number the person
+    /// said is theirs.
+    #[test]
+    fn a_number_only_the_agents_answer_said_is_never_kept() {
+        const NUMBERS: &str = "Claude Code finished your inbox summary: the meeting moved to the 14 at 9:30 in room 2B.";
+        for (theirs, heard) in [
+            (false, "I have a meeting."),
+            (true, "My meeting is at 9.30 on the 14th in room 2B."),
+        ] {
+            let mut s = Scratch::new(&format!("agent-task-numbers-{theirs}"));
+            let handoff = hand_off(&mut s, NOW - 3 * DAY_MS);
+            let meeting = s.say(NOW - DAY_MS, heard, "Okay.");
+            let news = agent_news(&mut s, MAI, NOW - DAY_MS + 1, NUMBERS, handoff)["id"]
+                .as_u64()
+                .unwrap();
+            let input = s.prepare(NOW - DAY_MS, NOW);
+            let episode = |gist: &str| json!({"first":news,"last":news,"topic":"inbox","gist":gist,"importance":0.5});
+            let fact = |claim: &str| json!({"kind":"event","claim":claim,"cites":[meeting]});
+            let applied = s.apply(
+                &input["input"]["job"],
+                json!({
+                    "episodes":[
+                        episode("Claude Code finished: sum up my inbox, meeting at 9:30."),
+                        episode("Claude Code finished: sum up my inbox, meeting on the 14."),
+                        episode("Claude Code finished: sum up my inbox, meeting in 2B.")
+                    ],
+                    "facts":[
+                        fact("Meeting at 930."),
+                        fact("Meeting on the 14."),
+                        fact("Meeting in 2B.")
+                    ]
+                }),
+                false,
+                NOW + 10,
+            );
+            if theirs {
+                // The first episode takes the range; the others overlap it.
+                assert_eq!(applied["accepted"]["episode"], 1, "{applied}");
+                assert_eq!(applied["accepted"]["fact"], 3, "{applied}");
+                assert_eq!(applied["reasons"], json!({"range":2}), "{applied}");
+            } else {
+                assert_eq!(applied["accepted"]["episode"], 0, "{applied}");
+                assert_eq!(applied["accepted"]["fact"], 0, "{applied}");
+                assert_eq!(applied["reasons"], json!({"lamp_words":6}), "{applied}");
+            }
+        }
     }
 
     /// #10672: a fact citing only the person's own line is still dropped

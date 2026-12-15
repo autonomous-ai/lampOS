@@ -6358,7 +6358,9 @@ longer, in its asker's scope only:
   what they asked the agent for and whether it finished.
 - What the agent came back with is never kept as the person's, in code:
   any episode, fact, profile line, pattern, plan or feeling taking a word
-  a news of the night's batch said, that nothing else in the batch holds
+  (three letters or more) or a number of any length (its digits alone, so
+  "9:30" is "930", "2B" is "2"; `nightly::guard_words`) a news of the
+  night's batch said, that nothing else in the batch holds
   (a heard line, a kept thing) and that is neither the ask's nor a word of
   what became of the task, is dropped `lamp_words`, whatever it cites or
   covers.
@@ -6370,6 +6372,7 @@ No switch. Tests:
 `nightly::tests::an_agents_returned_content_is_never_kept_as_a_fact_about_the_person`,
 `nightly::tests::a_task_line_is_kept_from_the_news_alone_in_the_words_of_the_ask`,
 `nightly::tests::a_fact_of_the_agents_answer_is_dropped_whatever_it_cites`,
+`nightly::tests::a_number_only_the_agents_answer_said_is_never_kept`,
 `nightly::tests::an_episode_over_the_hand_off_alone_never_carries_the_answer`,
 `nightly::tests::a_forgotten_hand_off_never_comes_back_through_its_news`,
 `nightly::tests::asks_sharing_a_hand_off_keep_the_mark`,

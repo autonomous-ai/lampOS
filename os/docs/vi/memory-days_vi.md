@@ -2742,7 +2742,9 @@ bị bỏ và đếm theo lý do, mục tốt được ghi.
   không bao giờ quay lại qua tin báo; tin như vậy không được đọc. Prompt giữ
   nó thành một dòng việc trong episode. Trong mã, `nightly_apply` bỏ
   (`lamp_words`) mọi episode, fact, dòng hồ sơ, pattern, kế hoạch hay cảm
-  xúc lấy một từ riêng mà một tin báo trong lô đã nói, không gì khác trong lô
+  xúc lấy một từ riêng (từ ba chữ trở lên) hay một con số bất kỳ độ dài
+  (chỉ tính chữ số: "9:30", "9.30" và "930" là một, "2B" là "2";
+  `nightly::guard_words`) mà một tin báo trong lô đã nói, không gì khác trong lô
   có (lời người đó nói, điều đã giữ), không nằm trong điều nhờ hay các từ về
   việc đã ra sao (`nightly::TASK_WORDS`), dù nó dẫn hay bao bản ghi nào: câu
   trả lời của agent (thư, tệp, trang web) không bao giờ thành điều về người
