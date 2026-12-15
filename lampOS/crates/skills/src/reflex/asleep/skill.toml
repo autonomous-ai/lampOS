@@ -1,0 +1,4 @@
+on = "muted"
+after_ms = 1500
+fade_ms = 1500
+breath_ms = 6000

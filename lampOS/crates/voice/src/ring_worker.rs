@@ -75,7 +75,7 @@ pub struct Senses {
     /// Expression's night sleep, for the asleep face at rest (#3748) ([`crate::ring_night`]).
     pub night: Option<crate::ring_night::RingNight>,
     /// An update's breath and its one look after (#7516): only with
-    /// `LAMP_RING_UPDATE=on` ([`crate::ring_update`]).
+    /// Update progress ([`crate::ring_update`]).
     pub update: Option<crate::ring_update::RingUpdate>,
     /// The primary button held: from 2 s to 5 s the face's sleep cue
     /// ([`crate::ring_face::Face::button`], #9208); with `LAMP_SHUTDOWN=on`,
@@ -107,12 +107,6 @@ pub fn reset_warning_lit() -> [lamp_ring::Rgb; PIXEL_COUNT] {
     [lamp_ring::Rgb::new(lamp_ring::setup::PEAK_CHANNEL, 0, 0); PIXEL_COUNT]
 }
 
-/// From the reset hold's 2 s the red blinks, this long lit then this long
-/// dark, counted on Controls' own `held_us`, so it needs no clock of its own.
-const RESET_BLINK_US: u64 = 500_000;
-/// When the red begins: the hold is counting toward a reset.
-const RESET_WARN_FROM_US: u64 = 2_000_000;
-
 /// While the reset button is held (`held`, as Controls last said; #5929):
 /// nothing under 2 s; from 2 s the red blinks, counting; from 5 s
 /// ([`lamp_controls::touch::RESET_HOLD_US`]) it stays lit: let go now and
@@ -135,22 +129,14 @@ pub fn setup_press_cue() -> [lamp_ring::Rgb; PIXEL_COUNT] {
 /// to 4 s [`setup_press_cue`]; the red then blinks from 4 s, not 2 s, and
 /// stays lit from 5 s as before.
 pub fn reset_cue(held: Option<u64>, setup_press: bool) -> Option<[lamp_ring::Rgb; PIXEL_COUNT]> {
-    if setup_press && held.is_some_and(lamp_msgs::setup_press) {
-        return Some(setup_press_cue());
-    }
-    let from = if setup_press {
-        lamp_msgs::SETUP_PRESS_UNDER_US
-    } else {
-        RESET_WARN_FROM_US
-    };
-    let held = held.filter(|&held| held >= from)?;
-    let lit = held >= lamp_controls::touch::RESET_HOLD_US
-        || ((held - from) / RESET_BLINK_US).is_multiple_of(2);
-    Some(if lit {
-        reset_warning_lit()
-    } else {
-        [lamp_ring::Rgb::new(0, 0, 0); PIXEL_COUNT]
-    })
+    use lamp_expression::status::{Reset, STATUS};
+    Some(
+        match STATUS.reset(held?, setup_press, lamp_controls::touch::RESET_HOLD_US)? {
+            Reset::Setup => setup_press_cue(),
+            Reset::Red => reset_warning_lit(),
+            Reset::Dark => [lamp_ring::Rgb::new(0, 0, 0); PIXEL_COUNT],
+        },
+    )
 }
 
 /// The power button's sleep hold (#9036, #9208): released from 2 s to 5 s,
@@ -162,9 +148,12 @@ pub fn reset_cue(held: Option<u64>, setup_press: bool) -> Option<[lamp_ring::Rgb
 /// and found it too bright, so it is half that. Blue is no colour of the reset's red or the shutdown's amber. Past
 /// 5 s it goes: the hold no longer sleeps (the shutdown's amber, with its
 /// switch, from 5 s).
-pub const SLEEP_CUE: lamp_ring::Rgb = lamp_ring::Rgb::new(8, 24, 64);
-const SLEEP_CUE_FROM_US: u64 = 2_000_000;
-const SLEEP_CUE_TO_US: u64 = 5_000_000;
+pub const SLEEP_CUE: lamp_ring::Rgb = {
+    let [r, g, b] = lamp_expression::status::STATUS.sleep_rgb;
+    lamp_ring::Rgb::new(r, g, b)
+};
+const SLEEP_CUE_FROM_US: u64 = lamp_expression::status::STATUS.sleep_window_us.0;
+const SLEEP_CUE_TO_US: u64 = lamp_expression::status::STATUS.sleep_window_us.1;
 
 /// [`SLEEP_CUE`] over the whole ring while the primary button is held
 /// `held` in the sleep hold's window, else `None`.
@@ -347,7 +336,6 @@ pub fn run_continuous(
         .transpose()?;
     let night = bus_root.map(crate::ring_night::RingNight::on).transpose()?;
     let update = bus_root
-        .filter(|_| crate::ring_update::enabled())
         .map(crate::ring_update::RingUpdate::on)
         .transpose()?;
     // Whenever there is a bus: the button's sleep hold has no switch

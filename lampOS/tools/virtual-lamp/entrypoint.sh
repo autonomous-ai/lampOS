@@ -202,8 +202,8 @@ if [ -x /usr/local/bin/lamp-skills ] && [ -d /opt/lampos/builtin-skills ]; then
     skills=/var/lib/lampOS/skills
   fi
   ( [ "$runsteps" != yes ] || export LAMP_SKILLS_TASKS_SOCKET=/run/lampos-tasks/skill-task.sock LAMP_SKILLS_DEV_DIR=/var/lib/lampOS/skills-dev
-    LAMP_SKILLS_ASK=skip LAMP_SKILL_ROUTINES=on LAMP_OUTPUT_CAPS=on LAMP_LIGHT_REQUESTS=on LAMP_SKILL_READS=on LAMP_PRIVATE_ROOM=on LAMP_TOLD_WHEN_ASKED=on LAMP_REQUESTED_AUDIO=on \
-    exec /usr/local/bin/lamp-skills --dir "$skills" --bus-root "$dir/bus" --gaze-socket "$dir/gaze.sock" --mood-socket "$dir/mood.sock" --say-socket "$dir/say.sock" --actions-socket "$dir/actions/call.sock" \
+    LAMP_SKILLS_ASK=skip LAMP_SKILL_ROUTINES=on LAMP_OUTPUT_CAPS=on LAMP_SKILL_READS=on LAMP_PRIVATE_ROOM=on LAMP_TOLD_WHEN_ASKED=on LAMP_REQUESTED_AUDIO=on \
+    exec /usr/local/bin/lamp-skills --boot-id "$(cat /proc/sys/kernel/random/boot_id)" --dir "$skills" --bus-root "$dir/bus" --gaze-socket "$dir/gaze.sock" --mood-socket "$dir/mood.sock" --say-socket "$dir/say.sock" --actions-socket "$dir/actions/call.sock" \
       --tools-dir "$dir/skills-tools" --state-dir "$dir/skills-state" --zone system >> "$PRIV/lamp-skills.log" 2>&1 ) &
   SKILLSPID=$!
   # lamp-policy beside lamp-skills, as the product's unit runs it (lamp-policy.service). It answers one thing here, Welcome back's hello, by the hard rules in code

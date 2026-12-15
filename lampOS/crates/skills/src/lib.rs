@@ -3471,7 +3471,7 @@ pub enum Call {
         colour: String,
         level: Option<u8>,
         lasting: Option<String>,
-        /// How it moves, asked of the ring with `LAMP_LIGHT_REQUESTS=on`.
+        /// How it moves, asked of the ring on the ring clock.
         pattern: Option<LightPattern>,
         keep: bool,
         /// Held until the trigger stops holding, then given back (#1681:
@@ -3512,7 +3512,7 @@ pub enum Call {
         until_ends: bool,
     },
     /// The light goes out (#1677): asked of the ring only
-    /// (`LAMP_LIGHT_REQUESTS=on`) as the light shown, off, faded into over
+    /// on the ring clock as the light shown, off, faded into over
     /// `over_ms` when given; with `until_ends`, held until the trigger stops
     /// holding, then given back, and the person's light comes back by itself.
     Out {

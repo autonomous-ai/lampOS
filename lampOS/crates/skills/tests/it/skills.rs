@@ -1782,7 +1782,7 @@ struct Seen {
 /// How the program is to light (#940).
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Ring {
-    /// Without `LAMP_LIGHT_REQUESTS`: through the actions part.
+    /// Without a ring clock: through the actions part.
     Off,
     /// With it, and a ring that takes `light/request`.
     Asked,
@@ -2018,9 +2018,7 @@ fn the_program_timed(
     if skip {
         command.env("LAMP_SKILLS_ASK", "skip");
     }
-    command.env_remove("LAMP_LIGHT_REQUESTS");
     if lighting != Ring::Off {
-        command.env("LAMP_LIGHT_REQUESTS", "on");
         command.args(["--boot-id", "boot-test"]);
     }
     let mut requests =
@@ -2292,7 +2290,7 @@ fn with_the_switch_and_nothing_to_take_it_the_light_is_left_and_the_run_says_why
     assert!(seen.lights.is_empty(), "{:?}", seen.lights);
     let done = &seen.events[3].why;
     assert!(
-        done.contains("light warm: left alone, since nothing takes light/request (the ring needs LAMP_LIGHT_REQUESTS=on)"),
+        done.contains("light warm: left alone, since nothing takes light/request"),
         "{done}"
     );
     assert!(!done.contains("given back"), "{done}");
@@ -5227,7 +5225,6 @@ fn a_repeat_tool_call_holds_the_runs_pose_again_and_only_that() {
     let _running = Running(
         Command::new(env!("CARGO_BIN_EXE_lamp-skills"))
             .env("LAMP_SKILLS_ANY_ASKER", "on")
-            .env_remove("LAMP_LIGHT_REQUESTS")
             .env_remove("LAMP_BODY_REQUESTS")
             .args(["--boot-id", "boot-test"])
             .args([
@@ -7440,9 +7437,8 @@ fn without_the_ring_the_light_is_never_put_out() {
         .find(|event| event.stage == SkillStage::Done)
         .expect("done");
     assert!(
-        done.why.contains(
-            "light out: left alone, since only the ring puts it out (LAMP_LIGHT_REQUESTS=on)"
-        ),
+        done.why
+            .contains("light out: left alone, since only the ring puts it out"),
         "{}",
         done.why
     );
@@ -12626,7 +12622,6 @@ fn guard_mode_texts_a_visit_on_messages_out_and_ends_on_the_askers_face() {
                 OsStr::new("boot-test"),
             ])
             .args(clock.args())
-            .env("LAMP_LIGHT_REQUESTS", "on")
             .env_remove("LAMP_SKILLS_ASK")
             .spawn()
             .unwrap(),
@@ -12924,7 +12919,6 @@ fn guard_mode_counts_only_while_its_mark_shows_and_asks_for_it_again() {
                 OsStr::new("boot-test"),
             ])
             .args(clock.args())
-            .env("LAMP_LIGHT_REQUESTS", "on")
             .env_remove("LAMP_SKILLS_ASK")
             .spawn()
             .unwrap(),
@@ -13127,7 +13121,6 @@ fn guard_mode_pauses_under_the_persons_light_until_they_ask_again() {
                 OsStr::new("boot-test"),
             ])
             .args(clock.args())
-            .env("LAMP_LIGHT_REQUESTS", "on")
             .env_remove("LAMP_SKILLS_ASK")
             .spawn()
             .unwrap(),
@@ -13355,7 +13348,6 @@ fn guard_mode_counts_nothing_once_the_ring_has_not_confirmed_its_mark_for_30_s()
                 OsStr::new("boot-test"),
             ])
             .args(clock.args())
-            .env("LAMP_LIGHT_REQUESTS", "on")
             .env_remove("LAMP_SKILLS_ASK")
             .spawn()
             .unwrap(),

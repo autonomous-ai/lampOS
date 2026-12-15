@@ -178,7 +178,7 @@ pub const BEGIN_WITHIN: Duration = Duration::from_secs(3);
 /// sound, and then waits another [`BEGIN_WITHIN_AFTER_CUE`]: a "hmm" followed
 /// by silence is the worst of both (the first builder, 15:43). On lamp-4ace
 /// on 2026-10-16, 9 of 10 backup turns waited past 1.5 s.
-pub const CUE_AFTER: Duration = Duration::from_millis(1_500);
+pub const CUE_AFTER: Duration = lamp_expression::status::STATUS.slow_answer[0];
 /// With the wait's sound (#8615 item 2, a customer: "speech
 /// pauses at random"): a spoken turn that has said a lead-in and asked a
 /// further chat round (its calls running, or a round asked), and whose
@@ -190,7 +190,7 @@ pub const CUE_AFTER: Duration = Duration::from_millis(1_500);
 /// 122 sentence boundaries had no gap; those of 300 ms or more were nearly
 /// all such a round (7 cases, p50 1.4 s, p90 4.0 s), each of its waits
 /// under [`CUE_AFTER`].
-pub const GAP_CUE_AFTER: Duration = Duration::from_secs(1);
+pub const GAP_CUE_AFTER: Duration = lamp_expression::status::STATUS.slow_answer[1];
 /// A spoken turn with a wait clip allows 7 s after the scheduled cue
 /// (#10046), or 8.5 s from the words with [`CUE_AFTER`], in every region.
 pub const BEGIN_WITHIN_AFTER_CUE: Duration = Duration::from_secs(7);

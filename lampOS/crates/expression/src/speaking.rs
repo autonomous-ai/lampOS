@@ -53,23 +53,9 @@ const STRESS_CEILING: f32 = 0.9;
 /// A sentence's first moments are its onset, not a stressed word: no nod
 /// in them.
 const ONSET_US: u64 = 300_000;
-/// A stressed word stands at least this far over its own sentence's mean
-/// level so far, on the meter's scale (about 5 dB). A voice loud all the
-/// time, as the second route's ElevenLabs on lamp-4ace (a mean of 0.73,
-/// over the stress bar in most frames), passed the bar on most pieces and
-/// nodded 75 times in 150 s, one every 2 s: a nodding toy, not a lamp
-/// leaning into a word (the first builder on #2030, 20 Oct 03:22; CLAUDE.md
-/// rule 8).
-const STRESS_STEP: f32 = 0.15;
-/// At most one nod a sentence, and never two within this, whatever the
-/// catalogue's `nod_gap_us`: people nod on a few stressed words and are
-/// still in between. Each is the default of a catalogue key (`Speaking`).
-const NOD_SPACING_US: u64 = 4_000_000;
 /// The recent level a stressed word is measured against follows the sound
 /// this fast.
 const RECENT_US: f64 = 250_000.0;
-/// About this share of new sentences sways the base.
-const SWAY_SHARE: f64 = 0.4;
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Speaking {
@@ -197,21 +183,7 @@ pub(crate) struct SpeechMotion {
     settle: Option<u64>,
 }
 
-/// 0 at both ends and 1 in the middle, smoothly: one nod.
-fn bump(share: f64) -> f64 {
-    0.5 - 0.5 * (std::f64::consts::TAU * share.clamp(0.0, 1.0)).cos()
-}
-
-/// A share in 0..1 from a count: splitmix64, fixed, so a replay is the same.
-fn fraction(count: u64, salt: u64) -> f64 {
-    let mut z = count
-        .wrapping_mul(0x9E37_79B9_7F4A_7C15)
-        .wrapping_add(salt.wrapping_mul(0xBF58_476D_1CE4_E5B9));
-    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-    z ^= z >> 31;
-    (z >> 11) as f64 / (1_u64 << 53) as f64
-}
+include!("../../skills/src/reflex/playout.rs");
 
 impl SpeechMotion {
     /// A lifetime fence (a new session, turn or audio generation, a hold, a

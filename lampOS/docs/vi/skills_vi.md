@@ -8407,3 +8407,20 @@ Test: `crates/skills/tests/it/store.rs`
 (`a_store_package_never_takes_a_name_the_developer_kit_pushed`),
 `crates/skills/tests/it/kit.rs` (`a_kit_push_never_takes_a_store_skills_name`,
 `a_kit_remove_racing_a_push_never_leaves_the_yes_behind`).
+
+
+### Kỹ năng ánh sáng và chuyển động tích hợp (#10529)
+
+Bảy tệp `skill.toml` trong `crates/skills/src/reflex/` điều khiển ánh sáng
+khi khởi động, nhịp thở khi ngủ, mắt lúc nghỉ, vòng sáng lúc suy nghĩ và
+từ chối, ánh nhìn và gật đầu khi người nói ngừng, cử động lúc nghỉ và
+vươn mình, cùng chuyển động khi phát tiếng và bị ngắt. Khi biên dịch,
+Skills kiểm tra sự kiện và tham số rồi nhúng kỹ năng vào tiến trình giữ
+nhịp tương ứng. Vòng đèn có thể thức dậy trước dịch vụ kỹ năng. Không cần
+đọc tệp hay chờ tiến trình khác để vẽ từng khung hình.
+
+Bảng `status::STATUS` của Expression quy định màu ngoại tuyến, nhịp cập
+nhật, âm báo chờ, lưu và khôi phục ánh sáng cùng tín hiệu nút bấm. Âm báo
+chờ không đổi ánh sáng. Kỹ năng gia hạn yêu cầu mỗi 10 giây. Sau 15 giây
+không gia hạn, vòng đèn trở về lựa chọn của người dùng. Các giới hạn đầu
+ra và chỉ báo riêng tư vẫn do tiến trình điều khiển thiết bị thực thi.

@@ -1854,10 +1854,6 @@ fn worker_command(
             role,
             var(lamp_msgs::SETUP_PRESS_SWITCH).as_deref(),
         ))
-        .envs(ring_update_worker_environment(
-            role,
-            var(crate::ring_update::ENVIRONMENT).as_deref(),
-        ))
         .envs(skill_reads_worker_environment(
             role,
             var(crate::made_skill::READS_ENVIRONMENT).as_deref(),
@@ -3170,16 +3166,6 @@ fn setup_press_worker_environment(
         .then_some((lamp_msgs::SETUP_PRESS_SWITCH, "on"))
 }
 
-// An update on the ring (#7516), the same narrow way: the exact `on`, to
-// the ring only, which shapes its resting face while a build comes.
-fn ring_update_worker_environment(
-    role: &str,
-    value: Option<&std::ffi::OsStr>,
-) -> Option<(&'static str, &'static str)> {
-    (role == "ring" && value == Some(std::ffi::OsStr::new("on")))
-        .then_some((crate::ring_update::ENVIRONMENT, "on"))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -4317,7 +4303,6 @@ mod tests {
                     lamp_body::unplug::ENVIRONMENT,
                     lamp_msgs::SHUTDOWN_SWITCH,
                     lamp_msgs::SETUP_PRESS_SWITCH,
-                    crate::ring_update::ENVIRONMENT,
                     crate::person::OWNER_ONLY_ENVIRONMENT,
                     crate::known_faces::AT_DESK_ENVIRONMENT,
                     crate::lamp_lines_owner::ENVIRONMENT,
@@ -4716,7 +4701,6 @@ mod tests {
                 "ring",
                 vec![
                     "LAMP_RESET_OPENS_SETUP=on",
-                    "LAMP_RING_UPDATE=on",
                     "LAMP_SHUTDOWN=on",
                     "LAMP_UNPLUG=on",
                 ],

@@ -1,0 +1,5 @@
+on = "resting"
+notice_after_us = 3000000
+blink_us = 150000
+blink_low = 0.25
+look_dim_strong = 0.9

@@ -20,7 +20,7 @@ use lamp_msgs::{
     LightRequest, MessageOut, Pause, RequestedAudioContext, RequestedAudioOperation, SkillEvent,
     SkillStage, Speech, StandAsked, Voice, VoiceState,
 };
-use lamp_skills::glow::{GLOW_EVERY, Glow, Glows, REQUESTS_ENVIRONMENT};
+use lamp_skills::glow::{GLOW_EVERY, Glow, Glows};
 use lamp_skills::requested_audio::{self, Authority};
 use lamp_skills::routine::Permit;
 use lamp_skills::watch::{self, Out, Outs, Watches};
@@ -335,7 +335,6 @@ fn main() -> ExitCode {
         tools,
         state,
         ask,
-        light_requests: std::env::var(REQUESTS_ENVIRONMENT).is_ok_and(|value| value == "on"),
         body_requests: std::env::var(BODY_REQUESTS_ENVIRONMENT).is_ok_and(|value| value == "on"),
         addons: std::env::var(lamp_skills::ADDONS_ENVIRONMENT).is_ok_and(|value| value == "on"),
         boot_id,
@@ -897,8 +896,6 @@ struct Options {
     state: Option<PathBuf>,
     /// `LAMP_SKILLS_ASK`: `skip`, `policy`, or anything else for nothing done.
     ask: String,
-    /// `LAMP_LIGHT_REQUESTS=on`: a skill's light is asked of the ring.
-    light_requests: bool,
     /// `LAMP_BODY_REQUESTS=on`: a skill's gestures and moves say who asks,
     /// for a body with `--arbitration on` (#940).
     body_requests: bool,
@@ -1152,7 +1149,7 @@ fn boot_clock(given: Option<&str>) -> io::Result<String> {
                 .to_owned())
         }
         None => Err(io::Error::other(
-            "with LAMP_LIGHT_REQUESTS=on, supply --boot-id on this development host",
+            "for timed requests, supply --boot-id on this development host",
         )),
     }
 }
@@ -1212,7 +1209,7 @@ fn serve(
         requested_audio::from_environment(),
         out.boot().to_owned(),
     )));
-    let glows = if options.light_requests {
+    let glows = if bus.root() == Path::new(lamp_bus::DEFAULT_ROOT) || options.boot_id.is_some() {
         Some(Glows {
             bus: bus.clone(),
             clock_id: boot_clock(options.boot_id.as_deref())?,
@@ -2252,7 +2249,7 @@ struct Runner {
     sockets: Sockets,
     finished: Waking<SkillEvent>,
     bus: Bus,
-    /// With `LAMP_LIGHT_REQUESTS=on`, how a skill's light is asked of the ring.
+    /// With a ring clock, how a skill's light is asked of the ring.
     glows: Option<Glows>,
     /// `LAMP_BODY_REQUESTS=on`: a skill's gestures and moves say who asks.
     body_requests: bool,
@@ -2537,10 +2534,7 @@ fn watched(outs: Outs, watching: &mut Watching, out: &mut Publisher, runner: &Ru
                     continue;
                 }
                 let Some(glows) = &runner.glows else {
-                    said(
-                        out,
-                        format!("mark: not shown: the ring needs {REQUESTS_ENVIRONMENT}=on"),
-                    );
+                    said(out, "mark: not shown: ring unavailable".to_owned());
                     continue;
                 };
                 if let Some(old) = watching.marks.remove(&skill) {
@@ -5427,7 +5421,7 @@ fn act(
 }
 
 /// A light show (#1679): each frame's light in turn, asked of the ring with
-/// `LAMP_LIGHT_REQUESTS=on` or set through the actions part, held its while.
+/// a ring clock or set through the actions part, held its while.
 /// It stops before a frame once the body was pushed, the lamp paused, or
 /// words of a later turn were heard (someone spoke: the lamp stops and
 /// listens), as a search does ([`SearchStop`]). The voice listening alone
@@ -7531,9 +7525,7 @@ fn make(call: &Call, sockets: &Sockets, bus: &Bus, asker: Option<&str>) -> Strin
             // A pattern is the ring's (#940 item 3): through the actions part
             // the light is steady.
             if pattern.is_some() {
-                said.push_str(&format!(
-                    ", steady: its pattern needs the ring's {REQUESTS_ENVIRONMENT}=on"
-                ));
+                said.push_str(", steady: its pattern needs the ring's clock");
             }
             said
         }
@@ -7545,9 +7537,7 @@ fn make(call: &Call, sockets: &Sockets, bus: &Bus, asker: Option<&str>) -> Strin
             .join(", "),
         // Through the actions part it would be the person's light turned
         // off, and kept so across a restart: only the ring is asked (#1677).
-        Call::Out { .. } => format!(
-            "light out: left alone, since only the ring puts it out ({REQUESTS_ENVIRONMENT}=on)"
-        ),
+        Call::Out { .. } => "light out: left alone, since only the ring puts it out".to_owned(),
         Call::Mood {
             mood,
             lasting_us,

@@ -2796,6 +2796,7 @@ dependencies = [
  "lamp-ipc",
  "lamp-turn-owner",
  "spidev",
+ "toml",
 ]
 
 [[package]]

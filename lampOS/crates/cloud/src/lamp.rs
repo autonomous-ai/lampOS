@@ -855,9 +855,7 @@ impl Lamp for Real {
         }
     }
 
-    /// Only where the ring takes lights that lapse (`LAMP_LIGHT_REQUESTS=on`,
-    /// the product's): elsewhere a preview would show nothing, and is
-    /// refused.
+    /// Only preview where a ring subscribes to temporary light requests.
     fn preview_light(&mut self, light: &Light) -> Result<(), String> {
         let bus = self.bus.as_ref().ok_or(NO_RING)?;
         let taken = bus

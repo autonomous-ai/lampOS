@@ -1697,8 +1697,7 @@ fn asleep_face_allowed(switch_on: bool, privacy_controls: bool) -> bool {
 /// with head touch, where the asleep face is the muted look (not while the
 /// Controls privacy route's wait has the ring, [`privacy_ring`], whose ring
 /// is the switch's own indication and has one writer, #755), and not
-/// already shown all the time by
-/// `LAMP_RING_ASLEEP=on`.
+/// already shown all the time by the muted face.
 fn tap_face_allowed(head_touch: bool, asleep_on: bool, privacy_controls: bool) -> bool {
     head_touch && !asleep_on && !privacy_controls
 }
@@ -1706,7 +1705,7 @@ fn tap_face_allowed(head_touch: bool, asleep_on: bool, privacy_controls: bool) -
 /// Whether a hand's sleep shows the asleep face while the service waits
 /// (#1362, the first builder on #1362, 21 Oct 09:21), and if so whether it
 /// yields to a closing slide: with head touch, where the face is not
-/// already shown all along by `LAMP_RING_ASLEEP=on`, and on the Controls
+/// already shown all along by the muted face, and on the Controls
 /// privacy route too, while its slide is open, giving the ring to the
 /// slide's indication when it closes ([`crate::ring_asleep::SleepFace`]).
 /// A dark ring reads as idle.
@@ -3294,7 +3293,7 @@ fn run_source(
             // (#7402), not on a bare `os error 2`.
             crate::process::refuse_removed_binary(&executable)?;
             // While it waits out a mute or a closed privacy switch, a lamp
-            // with a ring shows the asleep face (#712, `LAMP_RING_ASLEEP=on`).
+            // with a ring shows the asleep face (#712).
             // Not with the Controls privacy route's slide: its wait paints the
             // physical-mute indication, and the ring has one writer (#795).
             // With no slide there is no indication, and the faces stay.
@@ -3304,19 +3303,16 @@ fn run_source(
                     .flatten()
                     .map(|(_, route)| route),
             );
-            let asleep_ceiling = options.ring_channel_ceiling.filter(|_| {
-                asleep_face_allowed(
-                    crate::ring_asleep::enabled_from_environment(),
-                    privacy_controls,
-                )
-            });
+            let asleep_ceiling = options
+                .ring_channel_ceiling
+                .filter(|_| asleep_face_allowed(true, privacy_controls));
             // A tap on the head while it waits gets the asleep face for
             // about a second (#711), where that is the muted look and it is
             // not already shown.
             let tap_face_ceiling = options.ring_channel_ceiling.filter(|_| {
                 tap_face_allowed(
                     crate::hand_controls::head_touch_from_environment(),
-                    crate::ring_asleep::enabled_from_environment(),
+                    true,
                     privacy_controls,
                 )
             });
@@ -3325,7 +3321,7 @@ fn run_source(
             // (#1362).
             let sleep_face_ceiling = options.ring_channel_ceiling.zip(sleep_face_allowed(
                 crate::hand_controls::head_touch_from_environment(),
-                crate::ring_asleep::enabled_from_environment(),
+                true,
                 privacy_controls,
             ));
             let supervised = service::supervise(
@@ -4944,18 +4940,18 @@ fn spawn_rig(
     // that runs all day (`ring_light`). A worker is started with no
     // environment, so it is told where the bus is.
     let ring_bus = crate::bus_out::worker_arguments_from_environment();
-    // And whether its face is the eye (`LAMP_RING_EYE=on`, task 34), which
+    // The product uses the strong eye (task 34), which
     // needs that bus to see where people are.
-    let ring_eye = crate::ring_sight::arguments_from_environment();
+    let ring_eye = crate::ring_sight::arguments();
     // And whether a hand kept on the head dims it, a countdown to sleep
     // (`LAMP_HEAD_TOUCH=on`, #711), which reads Controls on that bus.
     let ring_head = crate::ring_head::arguments_from_environment();
     // And whether lights asked for that lapse are shown over the person's
-    // (`LAMP_LIGHT_REQUESTS=on`, #940), on that bus too.
-    let ring_requests = crate::ring_light::arguments_from_environment();
+    // (#940), on that bus too.
+    let ring_requests = crate::ring_light::arguments();
     // And whether the person's light is kept across a restart
-    // (`LAMP_LIGHT_KEEP=on`, #1464).
-    let ring_keep = crate::ring_light::keep_arguments_from_environment();
+    // (#1464).
+    let ring_keep = crate::ring_light::keep_arguments();
     // The ring always enforces the per-asker pulse limit. No override is passed.
     let ring_every_pulse = crate::ring_light::every_pulse_arguments_from_environment();
     let ring_caps = crate::ring_caps::arguments_from_environment();

@@ -27,8 +27,7 @@
 //! team ships builds often, and a lamp telling each one bothers its owner).
 //! Off, an Auto update round says nothing, day or night, not even to someone
 //! who speaks during it (the product owner, 27 Nov: silent when off); a line
-//! heard is answered as any other, and the ring still shows the update
-//! (`LAMP_RING_UPDATE`). Update now's line is not this switch's.
+//! heard is answered as any other, and the ring still shows the update. Update now's line is not this switch's.
 //!
 //! No switch of its own for Update now: lamp-update says this only with `LAMP_UPDATE_NOW`
 //! on, and lamp-cloud asks for it only with its own.
