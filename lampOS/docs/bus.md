@@ -331,6 +331,70 @@ The queue is where this differs from ROS on purpose for now: each
 subscriber's socket is its own queue and the kernel cannot evict from it, so
 a full one loses the newest message, where ROS drops the oldest.
 
+## Writers checked
+
+Every process in the bus's group can publish on any topic and write any
+`latest` file, and a header's `source` is its publisher's own word. For a
+topic whose writer matters, a subscriber names the units it takes the topic
+from, and the kernel names each message's sender (#10152, the first of the
+features that carry the vision sockets onto topics, F1):
+
+    let mut grant = bus.subscribe_from("voice/camera_permit", "eyes_permit",
+        "lamp_msgs/CameraPermit", &[Writer::new("lamp-voice.service", "root")])?;
+
+- **Its socket passes credentials** (`SO_PASSCRED`) from before it is bound,
+  so every datagram, the first included, comes with its sender's pid and uid
+  (`SCM_CREDENTIALS`). A datagram queued before the option was set would come
+  as pid 0 and uid 0, which name no sender and must never read as root.
+  Only root may attach credentials other than its own.
+- **The sender's unit** is the system service its pid's cgroup names when
+  the datagram is read (`/proc/<pid>/cgroup`; only one under
+  `/system.slice/` or `/lampos.slice/`, so a login user's own unit of that
+  name is not it). A writer is a unit and the user it runs as, both
+  (`Writer::new(unit, user)`, the user's uid read from `/etc/passwd` as the
+  subscriber is made, root's 0). This is `lamp_bus::caller`, which moved
+  here from `lamp-ipc` (`lamp_ipc::caller` is the same module).
+- **Anyone else's datagram is passed over before it is parsed**, and
+  counted (`Subscriber::refused`). The first from each sender, by unit and
+  uid, up to 16 senders, is said once on standard error, a unit's name and
+  numbers only:
+
+      lamp-bus: voice/camera_permit: a message from lamp-skills.service as uid 990 refused: only lamp-voice.service as root may write it (1 refused so far)
+
+  A datagram longer than any message is consumed whole and counted as
+  malformed. One refused shows in the next message taken as a gap, as any
+  message not received does.
+- **The `latest` file is never read** by such a subscriber, in `recv` or in
+  `latest()`: any group member can write it, and it says nothing of who did.
+  A `latest` topic's newest value comes with its publisher's next message.
+- **Publishers don't change**, in any language: the kernel attaches the
+  credentials whenever the receiving socket asks for them. A topic
+  subscribed without a writer list (`subscribe`, `subscribe_typed`) is as it
+  always was, nothing read or refused.
+- **The lists are compiled in** by the subscriber (a type's
+  `lamp_msgs::...::WRITERS`), never read from the topic's folder, which any
+  group member can write.
+- **Linux only.** Elsewhere the kernel names no sender, so such a subscriber
+  takes nothing. A test names each sender itself in the kernel's place
+  (`Bus::subscribe_from_naming`); a lamp's part never does.
+- **What it can't stop**, as for any caller check (#10557): a child process
+  in an allowed unit's cgroup, a same-user process that can trace an allowed
+  one, and root. A sender that has exited before its datagram is read names
+  no unit and is refused. The subscriber's unit must not set
+  `ProtectProc=invisible`, or no sender is named. Any group member can still
+  delete a subscriber's socket file, which is a denial of service, not a
+  read, as before.
+- **The cost** is one small `/proc` read per datagram, on top of the
+  `recvmsg`: `voice/camera_permit`'s two a second.
+
+Readers are not limited: any group member may still subscribe and read the
+kept file. A topic whose readers matter needs another feature (a closed
+topic, F2 of #10152's plan) that this one does not provide.
+
+| Topic | Writers taken | Subscriber |
+|---|---|---|
+| `voice/camera_permit` | `lamp-voice.service` as root | lamp-eyes (`eyes_permit`, `crates/eyes/src/permit.rs`) |
+
 ## The tool
 
     lamp-bus topics                                 # body/joint_states subscribers=2 latest=yes type=lamp_msgs/JointState
@@ -459,8 +523,9 @@ so, the crate does not do it yet.**
 
 Not taken: negotiation of delivery settings between each pair of ends,
 a binary encoding with generated code, renaming topics at start-up,
-security beyond file ownership and modes, and a replaceable clock. One
-machine and one team do not need them yet.
+security beyond file ownership and modes (but for a subscriber that names
+the units it takes a topic from, "Writers checked" above, #10152), and a
+replaceable clock. One machine and one team do not need them yet.
 
 ### The first topics
 
@@ -496,6 +561,7 @@ of each, and its kind and period as a declaration, are in
 | `room/activity` | What the face at the desk shows: at the desk, leaning in, head down, or away, with how long and the sitting's length (#1678, [eyes.md](eyes.md)) | latched | Eyes, with `LAMP_ACTIVITY=on` | Once a second while they look, and on a change; each good for 3 s |
 | `room/stood_up` | Someone at the desk stood up and left, and the sitting's length (#1678) | event | Eyes, with `LAMP_ACTIVITY=on` | Once each time |
 | `eyes/camera_closed` | The camera is shut for a close the voice asked a receipt for, and whether the device's last stop released it (#1802, [onboarding.md](onboarding.md)) | latched | Eyes | Once per asked close, after the stop |
+| `voice/camera_permit` | Whether the camera may be open: the voice's yes or no, with a close's token when a no asks the eyes for a receipt (`CameraPermit`, [msgs.md](msgs.md)). Read by the eyes from the voice's service as root alone ("Writers checked"; until #10152 the eyes' `permit.sock`) | latched | Voice, while it is given eyes (`LAMP_EYES_PERMIT_SOCKET`; `body_link.rs`, `EyesLink`) | Twice a second while the microphone is permitted; a no once, at once |
 | `voice/privacy` | Whether the microphones may capture now: a lease from the voice's privacy worker with its controller, microphone generation, whether the switch is closed (or unknown), and when it expires, at most 50 ms on (`MicrophonePrivacy`, [msgs.md](msgs.md)). Read by `lamp-ears`, which captures only under a fresh lease, and by Expression, `lamp-skills`, the add-ons and `lamp-cloud` | latched | Voice, only with `LAMP_PRIVACY_CONTROLS=on` or `no-slide` (`on` in the product; `privacy_bus.rs`) | On each change, and again once 10 ms have passed: about 56 a second through a turn on lamp-52e6 (stable 8670, 30 Oct), the busiest topic after the sound |
 | `account/state` | Whether this lamp's login is no longer accepted, and for how long (`AccountState`, [msgs.md](msgs.md)) | latched | `lamp-cloud`, with `LAMP_SERVICES=on` | When it changes, and every 5 s |
 | `character/energy` | How lively the lamp moves, 1 to 5, kept with the character words (`Energy`, [msgs.md](msgs.md), #6893) | latched | `lamp-cloud`, always (inert data) | On a change (file read every 0.5 s, #7438), else every 5 s |
