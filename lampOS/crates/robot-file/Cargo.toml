@@ -6,8 +6,12 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+rustix = { version = "=1.1.5", features = ["fs"] }
 serde.workspace = true
 toml = { version = "1", default-features = false, features = ["parse", "serde", "std"] }
+
+[dev-dependencies]
+tempfile = "3"
 
 [lints]
 workspace = true
