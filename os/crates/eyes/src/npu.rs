@@ -739,6 +739,57 @@ fn exchange_gated(
     Ok((answer, tensors))
 }
 
+/// One body point in the input's pixels: x, y and its score.
+pub type Point = (f32, f32, f32);
+
+/// One body run's answer: the person's score and 17 points, none when the
+/// model found no person, and the model's id.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Pose {
+    pub person: Option<(f32, Vec<Point>)>,
+    pub model: String,
+}
+
+/// The body's input side (lamp-npu's `faces::POSE_SIDE`): MoveNet's 192.
+pub const POSE_SIDE: usize = 192;
+
+/// Asks the socket at `socket` for the body in one input (192 by 192, red,
+/// green and blue interleaved: `crate::bodies::input`), within `wait`:
+/// lamp-npu's `pose` op, its service's MoveNet.
+pub fn ask_pose(socket: &Path, rgb: &[u8], wait: Duration) -> Result<Pose, Failure> {
+    let failed = |why: &str| Failure::Failed(why.to_owned());
+    if rgb.len() != 3 * POSE_SIDE * POSE_SIDE {
+        return Err(failed("an input of the wrong size"));
+    }
+    let line = serde_json::json!({"op": "pose", "width": POSE_SIDE, "height": POSE_SIDE,
+        "layout": "rgb_interleaved", "bytes": rgb.len()});
+    let (answer, _) = exchange(socket, &line, rgb, wait)?;
+    let model = answer["model"]
+        .as_str()
+        .ok_or_else(|| failed("no model named"))?
+        .to_owned();
+    let person = match &answer["pose"] {
+        Value::Null => None,
+        pose => {
+            let side = POSE_SIDE as f64;
+            let points = pose["keypoints"]
+                .as_array()
+                .ok_or_else(|| failed("no keypoints"))?
+                .iter()
+                .map(|k| {
+                    let (x, y, score) = (k["x"].as_f64()?, k["y"].as_f64()?, k["score"].as_f64()?);
+                    ((0.0..=side).contains(&x) && (0.0..=side).contains(&y) && score.is_finite())
+                        .then_some((x as f32, y as f32, score as f32))
+                })
+                .collect::<Option<Vec<_>>>()
+                .ok_or_else(|| failed("a keypoint off the input"))?;
+            let score = pose["score"].as_f64().ok_or_else(|| failed("no score"))? as f32;
+            Some((score, points))
+        }
+    };
+    Ok(Pose { person, model })
+}
+
 /// Asks the socket at `socket` for one picture's faces, within `wait`.
 pub fn ask(socket: &Path, picture: &Picture, wait: Duration) -> Result<Answer, Failure> {
     ask_next(socket, picture, wait, None)

@@ -557,6 +557,19 @@ impl BusOut {
         })
     }
 
+    /// Whether `room/presence` is said (`LAMP_PRESENCE=on`).
+    pub fn says_presence(&self) -> bool {
+        self.presence.is_some()
+    }
+
+    /// Whether `room/presence` says someone at `now_us`: none said, nobody.
+    pub fn someone(&self, now_us: u64) -> bool {
+        self.presence
+            .as_ref()
+            .and_then(|presence| presence.away.now(now_us))
+            .is_some_and(|now| now.someone)
+    }
+
     /// Also say what the person at the desk is doing, on `room/activity`,
     /// and when they stand up and leave, on `room/stood_up` (#1678).
     pub fn say_activity(&mut self, bus: &Bus, by: ActivityBy) -> io::Result<()> {

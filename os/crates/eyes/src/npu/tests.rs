@@ -1855,3 +1855,63 @@ fn saved_faces_are_read_unchanged_with_print_on_and_no_one_reenrols() {
     assert!(!print::may_ask(false, true));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The body's ask on the faces socket (`humans/bodies/tracked`): lamp-npu's
+/// `pose` line and the 192 by 192 input, its answer read: the person's score
+/// and 17 points in the input's pixels, none for `null`, a point off the
+/// input refused.
+#[test]
+fn the_bodys_ask_is_pose_with_its_input_and_its_answer_is_read() {
+    let dir = tempfile_dir();
+    let socket = dir.join("faces.sock");
+    let listener = UnixListener::bind(&socket).unwrap();
+    let answers = Arc::new(Mutex::new(vec![
+        json!({"ok": true, "op": "pose", "bytes": 0, "model": "m", "pose": {"score": 0.62, "keypoints":
+            (0..17).map(|i| json!({"x": 10.0 + f64::from(i), "y": 20.0, "score": 0.5})).collect::<Vec<_>>()}}),
+        json!({"ok": true, "op": "pose", "bytes": 0, "model": "m", "pose": null}),
+        json!({"ok": true, "op": "pose", "bytes": 0, "model": "m", "pose": {"score": 0.62, "keypoints":
+            (0..17).map(|_| json!({"x": 400.0, "y": 20.0, "score": 0.5})).collect::<Vec<_>>()}}),
+        json!({"ok": false, "code": "rate", "why": "at most one pose each 66 ms now"}),
+    ]));
+    let given = answers.clone();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let stream = stream.unwrap();
+            let mut reader = BufReader::new(&stream);
+            let mut line = String::new();
+            reader.read_line(&mut line).unwrap();
+            let asked: Value = serde_json::from_str(line.trim_end()).unwrap();
+            assert_eq!(
+                asked,
+                json!({"op": "pose", "width": 192, "height": 192, "layout": "rgb_interleaved", "bytes": 110_592})
+            );
+            let mut input = vec![0u8; 110_592];
+            reader.read_exact(&mut input).unwrap();
+            let answer = given.lock().unwrap().remove(0);
+            writeln!(&stream, "{answer}").unwrap();
+        }
+    });
+    let input = vec![0u8; 3 * POSE_SIDE * POSE_SIDE];
+    let one = ask_pose(&socket, &input, Duration::from_secs(2)).unwrap();
+    let (score, points) = one.person.unwrap();
+    assert_eq!(
+        (score, points.len(), points[3]),
+        (0.62, 17, (13.0, 20.0, 0.5))
+    );
+    assert_eq!(one.model, "m");
+    assert_eq!(
+        ask_pose(&socket, &input, Duration::from_secs(2))
+            .unwrap()
+            .person,
+        None
+    );
+    assert!(matches!(
+        ask_pose(&socket, &input, Duration::from_secs(2)),
+        Err(Failure::Failed(_))
+    ));
+    assert!(
+        matches!(ask_pose(&socket, &input, Duration::from_secs(2)), Err(Failure::Refused(code)) if code == "rate")
+    );
+    // An input of another size is never sent.
+    assert!(ask_pose(&socket, &input[..10], Duration::from_secs(2)).is_err());
+}

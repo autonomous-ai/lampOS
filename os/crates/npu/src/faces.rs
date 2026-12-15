@@ -179,6 +179,22 @@ pub const ASD_AUDIO_POS: i32 = 8;
 pub const ASD_FEATURES: usize = 128;
 pub const ASD_ANSWER_SHAPE: [usize; 2] = [ASD_FRAMES, ASD_FEATURES];
 
+/// The body's op (`humans/bodies/tracked`, the eyes' `bodies`): MoveNet,
+/// `pose`'s own model, run by the service's `pose` path on the eyes' input
+/// (`Service::pose_rgb`), not by a slot of this socket: the same Store model,
+/// rules and heat budget as an app's, as the client [`POSE_CLIENT`].
+pub const POSE_OP: &str = "pose";
+/// MoveNet Lightning's input: 192 by 192, red, green and blue interleaved,
+/// as `pai_eyes::bodies::input` fits a frame into it.
+pub const POSE_SIDE: usize = 192;
+pub const POSE_BYTES: usize = 3 * POSE_SIDE * POSE_SIDE;
+pub const POSE_LAYOUT: &str = "rgb_interleaved";
+/// The `pose` client the eyes' body runs are admitted as.
+pub const POSE_CLIENT: &str = "eyes";
+/// The service's `pose` of one input, as the socket runs it.
+pub type Pose =
+    Arc<dyn Fn(&[u8], Instant, &dyn Fn() -> Conditions) -> Result<Value, Refused> + Send + Sync>;
+
 /// How each model's outputs are read, as its Store manifest's `head` says
 /// (`model::heads_for`): YuNet's twelve raw tensors, decoded by the eyes;
 /// Face Mesh V2's 1434 landmark numbers.
@@ -282,6 +298,10 @@ pub fn asd_visual_ask_line() -> Value {
 }
 
 /// The ask's line for one second's MFCCs, [`ASD_AUDIO_BYTES`].
+pub fn pose_ask_line() -> Value {
+    json!({"op": POSE_OP, "width": POSE_SIDE, "height": POSE_SIDE, "layout": POSE_LAYOUT, "bytes": POSE_BYTES})
+}
+
 pub fn asd_audio_ask_line() -> Value {
     json!({"op": ASD_AUDIO_OP, "mfcc": ASD_MFCC, "frames": ASD_MFCC_FRAMES, "layout": ASD_AUDIO_LAYOUT, "bytes": ASD_AUDIO_BYTES})
 }
@@ -1538,6 +1558,19 @@ pub fn serve_within(
     may: May,
     wait: Duration,
 ) {
+    serve_posing(listener, faces, conditions, may, wait, None);
+}
+
+/// [`serve_within`], and with `pose`, [`POSE_OP`] too: the eyes' body
+/// input run by the service's `pose` path on this socket's thread.
+pub fn serve_posing(
+    listener: UnixListener,
+    faces: Arc<Faces>,
+    conditions: Arc<dyn Fn() -> Conditions + Send + Sync>,
+    may: May,
+    wait: Duration,
+    pose: Option<Pose>,
+) {
     let asd = faces.serves_asd().then(|| {
         let (send, receive) = std::sync::mpsc::sync_channel::<Pending>(ASD_QUEUE);
         let (worker, worker_conditions) = (faces.clone(), conditions.clone());
@@ -1568,7 +1601,14 @@ pub fn serve_within(
             let _ = stream.shutdown(std::net::Shutdown::Both);
             continue;
         }
-        one(stream, &faces, conditions.as_ref(), wait, asd.as_ref());
+        one(
+            stream,
+            &faces,
+            conditions.as_ref(),
+            wait,
+            asd.as_ref(),
+            pose.as_ref(),
+        );
     }
 }
 
@@ -1599,6 +1639,7 @@ fn one(
     conditions: &dyn Fn() -> Conditions,
     wait: Duration,
     asd: Option<&SyncSender<Pending>>,
+    pose: Option<&Pose>,
 ) {
     let _ = stream.set_write_timeout(Some(wait));
     // A look's whole ask, its line and its frame, has `wait` from now.
@@ -1637,6 +1678,13 @@ fn one(
         leftover,
         wait,
     };
+    if pending.asked["op"].as_str() == Some(POSE_OP) {
+        let answered = pose_of(&pending, pose, conditions, until);
+        if let Some(answered) = answered {
+            answer(&pending.stream, faces, answered);
+        }
+        return;
+    }
     match (asd, pending.asked["op"].as_str()) {
         (Some(asd), Some(ASD_VISUAL_OP | ASD_AUDIO_OP)) => {
             match asd.try_send(pending) {
@@ -1675,6 +1723,50 @@ fn one(
         }
         _ => pending.finish(faces, conditions, until),
     }
+}
+
+/// The eyes' body input: its line checked, its bytes read by `until`, run by
+/// the service's `pose`; `None` when its bytes did not come (nothing is
+/// answered, as for a frame cut short).
+fn pose_of(
+    pending: &Pending,
+    pose: Option<&Pose>,
+    conditions: &dyn Fn() -> Conditions,
+    until: Instant,
+) -> Option<Result<Answer, Refused>> {
+    let asked = &pending.asked;
+    if asked["width"].as_u64() != Some(POSE_SIDE as u64)
+        || asked["height"].as_u64() != Some(POSE_SIDE as u64)
+        || asked["layout"].as_str() != Some(POSE_LAYOUT)
+        || asked["bytes"].as_u64() != Some(POSE_BYTES as u64)
+    {
+        return Some(Err(Refused::new(
+            "bad_request",
+            format!("pose: {POSE_SIDE}x{POSE_SIDE} {POSE_LAYOUT}, {POSE_BYTES} bytes"),
+            None,
+        )));
+    }
+    let Some(pose) = pose else {
+        return Some(Err(Refused::new(
+            "unavailable",
+            "pose is not served here",
+            None,
+        )));
+    };
+    let mut frame = vec![0u8; POSE_BYTES];
+    let mut reader = std::io::Cursor::new(pending.leftover.clone()).chain(Within {
+        stream: &pending.stream,
+        until,
+    });
+    reader.read_exact(&mut frame).ok()?;
+    Some(pose(&frame, Instant::now(), conditions).map(|mut value| {
+        value["op"] = json!(POSE_OP);
+        value["bytes"] = json!(0);
+        Answer {
+            line: value,
+            bytes: Vec::new(),
+        }
+    }))
 }
 
 /// An ask whose line is read: its frame still to read, then run and
