@@ -5902,7 +5902,7 @@ pub(crate) fn known_person_for(
         return Some(person.to_owned());
     }
     let scope = lease.scope().filter(|scope| !scope.held())?;
-    scope.person().map(str::to_owned)
+    scope.face_person().map(str::to_owned)
 }
 
 /// The known person's name for a turn (#2539),
@@ -11137,7 +11137,7 @@ fn memory_context_carried(
         Chosen::ByLease => told_while_scope_holds(&sessions, lease, |sessions, scope| {
             let line = scope.map(|scope| {
                 scope
-                    .person()
+                    .face_person()
                     .or(lease.and_then(crate::memory_scope::ScopeLease::named_for_reply))
                     .map(str::to_owned)
             });
@@ -11152,7 +11152,7 @@ fn memory_context_carried(
         Chosen::ByPresence => {
             let line = lease
                 .and_then(crate::memory_scope::ScopeLease::scope)
-                .map(|scope| scope.person().map(str::to_owned));
+                .map(|scope| scope.face_person().map(str::to_owned));
             let carried = lease
                 .and_then(crate::memory_scope::ScopeLease::carried_for)
                 .map(str::to_owned);
@@ -13523,6 +13523,69 @@ mod tests {
         // The owner's own face: told.
         let owners = turn(Some(&owner));
         assert!(owners.contains(name), "{owners}");
+        // The private read already exists when the early prompt is made.
+        // Compose it again after the speaker decision, using the same lease.
+        use crate::memory_scope::{RequestKey, RequestScope, ScopeSnapshot};
+        let setup = root.join("name");
+        std::fs::write(&setup, name).unwrap();
+        crate::person::set_for_test(Some(setup));
+        crate::person::set_private_room_for_test(Some(true));
+        let compose = super::memory_context(
+            Default::default(),
+            None,
+            None,
+            false,
+            |_, person, line, memory| {
+                assert_eq!(person.as_deref(), Some(owner.as_str()));
+                super::steady_first_message(
+                    super::with_typed_name(
+                        "You are a lamp.".into(),
+                        crate::person::now().as_deref(),
+                        Some(&bus),
+                        line.as_ref().map(Option::as_deref),
+                    ),
+                    &memory,
+                    None,
+                    person.as_deref(),
+                )
+            },
+        );
+        for (request, faces, snapshot, matched) in [
+            (1, 0, ScopeSnapshot::room(), false),
+            (2, 1, ScopeSnapshot::of("Visitor"), false),
+            (3, 1, ScopeSnapshot::sticky_of(name), false),
+            (4, 1, ScopeSnapshot::of(name), true),
+            (5, 0, ScopeSnapshot::held_of(name), false),
+        ] {
+            let scope = RequestScope::new(
+                RequestKey {
+                    worker: lamp_turn_owner::BootId::new([7; 16]).unwrap(),
+                    session: 1,
+                    request,
+                },
+                crate::speaker_memory::private_context(snapshot),
+            );
+            let lease = scope.lease();
+            for stage in ["early", "final"] {
+                if stage == "final" && !matched {
+                    lease.keep_private_context();
+                }
+                look(faces);
+                assert_eq!(lease.scope().unwrap().note_person(), Some(owner.as_str()));
+                let prompt = compose(Some(&lease), super::Chosen::ByLease).messages();
+                assert_eq!(
+                    prompt.iter().any(|message| message
+                        .content
+                        .as_ref()
+                        .and_then(|text| text.as_str())
+                        .is_some_and(|text| text.contains(name))),
+                    matched,
+                    "{request} {stage}"
+                );
+            }
+        }
+        crate::person::set_private_room_for_test(None);
+        crate::person::set_for_test(None);
         std::fs::remove_dir_all(root).unwrap();
     }
 

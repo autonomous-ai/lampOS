@@ -167,6 +167,11 @@ impl ScopeSnapshot {
     pub fn person(&self) -> Option<&str> {
         self.person.as_deref()
     }
+    /// A private read or a lamp-initiated line can carry the owner's ID
+    /// without a face match. It must never supply a name to the prompt.
+    pub(crate) fn face_person(&self) -> Option<&str> {
+        self.person().filter(|_| !self.sticky())
+    }
     /// Whether this scope is a known face's held only through its gap.
     pub fn held(&self) -> bool {
         self.held
@@ -1882,7 +1887,7 @@ impl ScopeLease {
         (self.is_current()
             && self.context.narrowed.load(Ordering::Acquire)
             && self.context.named.load(Ordering::Acquire))
-        .then(|| self.context.scope.person())
+        .then(|| self.context.scope.face_person())
         .flatten()
     }
 

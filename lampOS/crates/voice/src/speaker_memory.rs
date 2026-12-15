@@ -70,14 +70,14 @@ pub(crate) fn private_context(
         return scope;
     }
     let owners = crate::person::owner_ids();
-    match owners.first() {
-        Some(owner)
-            if !scope
-                .person()
-                .is_some_and(|id| owners.iter().any(|known| known == id)) =>
-        {
-            crate::memory_scope::ScopeSnapshot::lamp_line_of(owner)
-        }
+    let matched = scope
+        .person()
+        .filter(|id| owners.iter().any(|known| known == id));
+    match (matched, owners.first()) {
+        // A short gap carries the last match but supplies no new evidence.
+        // Keep the same owner's note without naming them during the gap.
+        (Some(id), _) if scope.held() => crate::memory_scope::ScopeSnapshot::lamp_line_of(id),
+        (None, Some(owner)) => crate::memory_scope::ScopeSnapshot::lamp_line_of(owner),
         _ => scope,
     }
 }
