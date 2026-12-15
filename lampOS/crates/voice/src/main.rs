@@ -748,6 +748,12 @@ fn run() -> Result<()> {
                 lamp_voice::second_provider::probe::cut_in::run(Path::new(provider_config), Path::new(second_config), runs),
             )?;
         }
+        #[cfg(feature = "sim-paths")]
+        [command, provider, second, output] if command == "probe-tool-use" => {
+            tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(
+                lamp_voice::second_provider::probe::tool_use::run(Path::new(provider), Path::new(second), Path::new(output)),
+            )?;
+        }
         // probe-tools PROVIDER_CONFIG SECOND_CONFIG [RUNS] [--recall | --when | --nightly | --keep [--keep-said] | --face]
         // probe-tools PROVIDER_CONFIG SECOND_CONFIG --doubt [--wording new|old|off] [--times N]
         // probe-tools PROVIDER_CONFIG SECOND_CONFIG --make [--times N] < RELAY.key

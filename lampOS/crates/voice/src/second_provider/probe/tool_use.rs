@@ -1,0 +1,187 @@
+//! First chat decisions on synthetic spoken transcripts. No tool is dispatched.
+//! Only built in the virtual lamp. The scorer runs offline on the private file.
+use super::super::{
+    net::{self, Chat, ChatEvent, Message, ToolCall},
+    worker,
+};
+use serde_json::json;
+use std::{
+    fs::OpenOptions,
+    io::{self, Write},
+    os::unix::fs::OpenOptionsExt,
+    path::Path,
+    sync::Arc,
+    time::Duration,
+};
+
+const CASES: &str = include_str!("tool_use.tsv");
+const FIRST: usize = 200;
+const FOLLOW: usize = 40;
+
+#[derive(Default)]
+struct Turn {
+    text: String,
+    calls: Vec<ToolCall>,
+}
+
+async fn ask(chat: &Chat, messages: &[Message]) -> net::Result<Turn> {
+    let mut stream = chat.send(messages).await?;
+    let mut turn = Turn::default();
+    while let Some(event) = stream.next().await? {
+        match event {
+            ChatEvent::Text(words) => turn.text.push_str(&words),
+            ChatEvent::ToolCalls(calls) => turn.calls.extend(calls),
+            _ => {}
+        }
+    }
+    Ok(turn)
+}
+
+fn cases() -> io::Result<Vec<(&'static str, &'static str, &'static str)>> {
+    let mut cases = Vec::new();
+    for row in CASES.lines() {
+        let fields: Vec<_> = row.split('\t').collect();
+        let [group, expected, said] = fields.as_slice() else {
+            return Err(io::Error::other("bad tool-use row"));
+        };
+        cases.push((*group, *expected, *said));
+    }
+    if cases.len() != FIRST {
+        return Err(io::Error::other("expected 200 rows"));
+    }
+    Ok(cases)
+}
+
+/// Use the running virtual lamp's existing provider paths and tool catalogs.
+/// A new file is required even after an interrupted run. There is no resume.
+pub async fn run(provider: &Path, second: &Path, output: &Path) -> io::Result<()> {
+    let rows = cases()?;
+    let flags = crate::tools::arguments_from_environment();
+    let (settings, rest) = crate::tools::take(&flags)?;
+    if !rest.is_empty()
+        || settings.memory.is_none()
+        || settings.tasks.is_none()
+        || !settings.use_skill
+    {
+        return Err(io::Error::other(
+            "need the virtual lamp's memory, tasks and skills settings",
+        ));
+    }
+    let tools = worker::chat_tools(&settings, &[], true);
+    for (_, name, _) in &rows {
+        if *name != "none" && !tools.iter().any(|tool| tool.name == *name) {
+            return Err(io::Error::other(format!(
+                "missing declaration {name}, no requests sent"
+            )));
+        }
+    }
+    let skills = crate::tools::skill_tools(&settings);
+    let skill_note = crate::use_skill::section_told(
+        &skills,
+        &crate::tools::core_skills(&settings),
+        &crate::tools::skill_whens(&settings),
+    );
+    let character = crate::config::ProviderConfig::load(provider)?.instruction(false)?;
+    let spoken = worker::spoken_character(&character, true, true);
+    let context = format!("{spoken}\n\n{skill_note}");
+    let config = crate::second_config::load_from_path(second)?
+        .with_environment(|name| std::env::var_os(name))?;
+    let credentials = std::env::var_os(crate::second_config::CREDENTIALS_ENV);
+    let (base, key) = super::tools::deepseek_route(&config, credentials.as_deref())?;
+    let model = &config.hosted.deepseek_model;
+    let declare: net::Declare = Arc::new(move || tools.clone());
+    // Plain requests avoid the relay's gzip refusal retry.
+    let chat = Chat::deepseek_at(&base, model, key.expose(), declare, false)
+        .map_err(|_| io::Error::other("chat setup failed"))?
+        .replying();
+    let mut log = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(output)?;
+    writeln!(
+        log,
+        "{}",
+        json!({"model":model,"cases":FIRST,"max_calls":FIRST+FOLLOW})
+    )?;
+    let mut calls = 0;
+    let mut failures = 0;
+    let mut follow = 0;
+    for (index, (group, expected, said)) in rows.into_iter().enumerate() {
+        let id = index + 1;
+        let mut messages=worker::system_message(&context,Some("\n\nIt is Monday 16 November 2026 at 08:00 in Ho Chi Minh City. One person is at the desk."),"",None,None).messages();
+        messages.push(Message::system(worker::call_note(true)));
+        messages.push(Message::user(said));
+        for phase in ["choice", "failed_tool"] {
+            if calls >= FIRST + FOLLOW {
+                return Err(io::Error::other("budget exhausted"));
+            }
+            calls += 1;
+            writeln!(log, "{}", json!({"attempt":calls,"id":id,"phase":phase}))?;
+            log.flush()?;
+            let result = tokio::time::timeout(Duration::from_secs(30), ask(&chat, &messages)).await;
+            let Ok(Ok(turn)) = result else {
+                writeln!(log, "{}", json!({"id":id,"phase":phase,"error":true}))?;
+                failures += 1;
+                if failures == 3 {
+                    return Err(io::Error::other(
+                        "three consecutive request failures, stopped",
+                    ));
+                }
+                break;
+            };
+            failures = 0;
+            let names: Vec<_> = turn.calls.iter().map(|c| &c.name).collect();
+            writeln!(
+                log,
+                "{}",
+                json!({"id":id,"phase":phase,"group":group,"expected":expected,"tools":names,"text":turn.text})
+            )?;
+            // Preselect one in four tool requests across every category.
+            if phase != "choice"
+                || expected == "none"
+                || index % 4 != 0
+                || turn.calls.is_empty()
+                || follow >= FOLLOW
+            {
+                break;
+            }
+            follow += 1;
+            messages.push(Message::assistant_calls(
+                (!turn.text.is_empty()).then_some(turn.text),
+                &turn.calls,
+            ));
+            for call in turn.calls {
+                messages.push(Message::tool(
+                    call.id,
+                    r#"{"ok":false,"error":"unavailable","done":false}"#,
+                ));
+            }
+        }
+    }
+    eprintln!("tool-use: {calls} chat sends, {follow} after a simulated failure");
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn fixed_mix_and_budget() {
+        let rows = cases().unwrap();
+        let mut lines = std::collections::BTreeSet::new();
+        assert!(
+            rows.iter()
+                .all(|(_, _, s)| !s.is_empty() && lines.insert(*s))
+        );
+        assert_eq!(rows.iter().filter(|(_, n, _)| *n == "none").count(), 40);
+        assert_eq!(
+            rows.iter()
+                .step_by(4)
+                .filter(|(_, n, _)| *n != "none")
+                .count(),
+            FOLLOW
+        );
+        assert_eq!(FIRST + FOLLOW, 240);
+    }
+}
