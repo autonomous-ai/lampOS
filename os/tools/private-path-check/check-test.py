@@ -167,9 +167,12 @@ class Brain(unittest.TestCase):
         self.assertTrue(any("on a code line" in l for l in self.bus("KEY")))
 
     def test_a_topic_in_a_comment_or_test_mod_does_not_count(self):
-        for source in ('// one day "tasks/status"', 'x(); // "tasks/status"', '/* "tasks/status"',
-                       '/* first\n   "tasks/status" */', '#[cfg(test)]\nmod tests {\n"tasks/status"',
-                       '#[cfg(test)]\n#[allow(dead_code)]\npub(crate) mod t {\n"tasks/status"'):
+        # each source carries a full const line, so only the comment or test-mod cut can refuse it
+        const = 'pub const TOPIC: &str = "tasks/status";'
+        for source in (f'impl Status {{\n// {const}\n}}', f'impl Status {{\nx(); // {const}\n}}',
+                       f'impl Status {{\n/* {const} */\n}}', f'impl Status {{\n/* first\n   {const} */\n}}',
+                       f'#[cfg(test)]\nmod tests {{\nimpl Status {{\n{const}\n}}\n}}',
+                       f'#[cfg(test)]\n#[allow(dead_code)]\npub(crate) mod t {{\nimpl Status {{\n{const}\n}}\n}}'):
             self.assertTrue(any("on a code line" in l for l in self.bus(source)), source)
 
     def test_a_url_or_a_test_helper_before_the_topic_is_fine(self):
@@ -215,6 +218,9 @@ class Brain(unittest.TestCase):
         self.assertEqual(self.bus(self.GOOD), [])
         # a publisher in a comment, and one for another type's topic
         self.assertTrue(any("Status::TOPIC" in l for l in self.bus(self.GOOD, "// bus.publisher_declared(Status::TOPIC")))
+        self.assertTrue(any("Status::TOPIC" in l for l in self.bus(self.GOOD, "/* bus.publisher_declared(Status::TOPIC) */")))
+        self.assertTrue(any("Status::TOPIC" in l
+                            for l in self.bus(self.GOOD, "/* one\n bus.publisher_declared(Status::TOPIC) */")))
         self.assertTrue(any("Status::TOPIC" in l for l in self.bus(self.GOOD, "bus.publisher_declared(Other::TOPIC")))
         self.assertTrue(any("Status::TOPIC" in l for l in self.bus(
             self.GOOD, "bus.publisher_declared(Other::TOPIC, 1);\nbus.subscribe(Status::TOPIC);")))
