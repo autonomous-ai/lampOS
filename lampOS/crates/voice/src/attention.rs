@@ -541,6 +541,9 @@ fn near_the_lamps_name(word: &str) -> bool {
 /// [`addresses_someone_else`], with the words in `alone` taken as the
 /// lamp's, never as a person's name.
 fn addresses_someone_else_among(heard: &str, alone: &[&str]) -> bool {
+    if crate::call_name::robot().is_some_and(|robot| robot.called(heard)) {
+        return false;
+    }
     let is_name = |word: &str| {
         word.chars().next().is_some_and(char::is_uppercase)
             && word.chars().all(char::is_alphabetic)
@@ -617,10 +620,12 @@ pub fn take_name(flags: &[String]) -> &[String] {
 pub fn name_tool() -> lamp_gemini::Tool {
     lamp_gemini::Tool {
         name: HEARD_MY_NAME.into(),
-        description: "Call this every time someone says your name, Lamp, when speaking to you, \
+        description: format!(
+            "Call this every time someone says your name, {}, when speaking to you, \
                       whatever else they say. It makes no sound and nobody sees it. Then answer \
-                      them exactly as you would have."
-            .into(),
+                      them exactly as you would have.",
+            crate::call_name::name()
+        ),
         parameters: None,
         silent: true,
     }
@@ -647,6 +652,9 @@ pub const FRESH_REQUESTS: u32 = 2;
 /// Each was written for "Lamp" or "Hey Lamp" at least once on lamp-4ace.
 /// Positive evidence only: a text without them says nothing either way.
 pub fn called(heard: &str) -> bool {
+    if let Some(robot) = crate::call_name::robot() {
+        return robot.called(heard);
+    }
     let mut words = heard
         .split(|c: char| !c.is_alphanumeric())
         .filter(|word| !word.is_empty());
@@ -776,6 +784,9 @@ const ONE_CALL_LEAST_WORDS: usize = 3;
 /// "yeah", "yes", "yep", "no", "nope", "if", "or", "sure", "probably",
 /// "perhaps": "One, sure set it for ten.") is missed.
 pub(crate) fn opens_with_one(heard: &str) -> bool {
+    if crate::call_name::robot().is_some() {
+        return false;
+    }
     let bare = |word: &str| word.trim_matches(|c: char| !c.is_alphanumeric()).to_owned();
     let words: Vec<&str> = heard.split_whitespace().collect();
     let Some(at) = words.iter().position(|word| !is_greeting(&bare(word))) else {
@@ -820,6 +831,9 @@ const STAND_INS_WITH_A_SIGN: &[&str] = &["wang", "lung"];
 /// [`STAND_INS_WITH_A_SIGN`] set off by a comma: the worker then reads
 /// whether only one person is at the lamp, as for [`NAMES_ALSO_WORDS`].
 pub(crate) fn opens_with_a_name_needing_a_sign(heard: &str) -> bool {
+    if crate::call_name::robot().is_some() {
+        return false;
+    }
     heard
         .split_whitespace()
         .find(|word| !is_greeting(word.trim_end_matches(',')))
@@ -919,6 +933,9 @@ pub(crate) fn called_by_another_name(heard: &str) -> bool {
 /// the lamp, as any other person's name does. In a home with no face of
 /// that name the stand-in calls the lamp, as before.
 pub(crate) fn called_by_another_name_among(heard: &str, known: &[String]) -> bool {
+    if crate::call_name::robot().is_some_and(|robot| robot.called(heard)) {
+        return false;
+    }
     // "Thank you, Dan.": "Thank" is no word set off, so "Thank you" is passed
     // over first (Twelve's P3 on #8198 and #8207).
     let trimmed = heard.trim_start();
@@ -954,7 +971,7 @@ pub(crate) fn called_by_another_name_among(heard: &str, known: &[String]) -> boo
     word.len() >= 2
         && word.chars().all(char::is_alphabetic)
         && word.chars().next().is_some_and(char::is_uppercase)
-        && !lower.eq_ignore_ascii_case(crate::second_provider::net::key_terms::NAME)
+        && !lower.eq_ignore_ascii_case(crate::call_name::name())
         && lower != "lamb"
         && lower != "one"
         && !STAND_INS.contains(&lower.as_str())
@@ -1050,6 +1067,9 @@ pub(crate) fn opens_with_hey(heard: &str) -> bool {
 /// Whether `heard` opens with the lamp's name itself, past one filler:
 /// "Lamp, how far …", "Lamp.", "Um, lamb, …". Not a word written for it.
 fn opens_with_the_name(heard: &str) -> bool {
+    if let Some(robot) = crate::call_name::robot() {
+        return robot.after_name(heard).is_some();
+    }
     past_a_filler(heard)
         .next()
         .is_some_and(|word| word.eq_ignore_ascii_case("lamp") || word.eq_ignore_ascii_case("lamb"))
@@ -1062,6 +1082,9 @@ pub(crate) fn explicit_greeting(heard: &str) -> bool {
 }
 
 fn explicit_greeting_in(heard: &str, language: Option<Language>) -> bool {
+    if let Some(robot) = crate::call_name::robot() {
+        return robot.called(heard);
+    }
     // Keep compounds and possessives whole. A greeting later in the line
     // is never evidence that the speaker addressed the lamp at its start.
     let mut words = heard
@@ -1094,6 +1117,9 @@ fn explicit_greeting_in(heard: &str, language: Option<Language>) -> bool {
 /// Whether the opening is a greeting and the name itself, past one filler: "Hey Lamp, …", "Hello, Lamp. …", "Um, hi
 /// lamb". Not "Hey man, …" nor "Hey, Lynn.".
 fn greets_the_lamp_by_name(heard: &str) -> bool {
+    if let Some(robot) = crate::call_name::robot() {
+        return robot.called(heard);
+    }
     let mut words = past_a_filler(heard);
     words.next().is_some_and(|word| {
         HEY_GREETINGS
@@ -1172,6 +1198,9 @@ fn word_set_off_after_the_greeting(heard: &str) -> Option<&str> {
 /// Did you move the lamp?", "Hey John, …"). Never "I" and its forms ("Hey,
 /// I need a timer."), nor a word running on (the Reviewer-lead's P2 on #8781).
 fn words_rule_out_hey(heard: &str) -> bool {
+    if crate::call_name::robot().is_some_and(|robot| robot.called(heard)) {
+        return false;
+    }
     let Some(first) = past_a_filler(heard).next() else {
         return false;
     };
@@ -1216,6 +1245,9 @@ const GREETED_STAND_INS: &[&str] = &["lynn", "lyn", "lin", "len", "lan", "lam"];
 /// ("Lynn, pass me that") is not, nor one running on into the sentence
 /// ("Hey lynn what's up"), nor "Hey, man." or "Hi, Mom.".
 pub(crate) fn greeted_stand_in(heard: &str) -> bool {
+    if crate::call_name::robot().is_some() {
+        return false;
+    }
     // The first two words where they stand in the line, so the word is read
     // in its own place (Twelve's P3 on #8672: a search for its letters could
     // land in the greeting).
@@ -1266,6 +1298,9 @@ pub(crate) fn greeted_stand_in(heard: &str) -> bool {
 /// it ([`STAND_INS`], [`STAND_ALONE_INS`]): for a name a person gives, where
 /// such a word opening the line called the lamp (`known_faces`).
 pub(crate) fn written_for_the_name(word: &str) -> bool {
+    if let Some(robot) = crate::call_name::robot() {
+        return robot.alone(word);
+    }
     ["lamp", "lamb"]
         .iter()
         .chain(STAND_INS)
@@ -1300,6 +1335,9 @@ pub(crate) fn called_by_real_name(heard: &str) -> bool {
 /// Whether `heard` says the name to the lamp. With `stand_ins`, the words
 /// the recognizer writes in its place count too.
 fn name_said_to(heard: &str, alone: &[&str], stand_ins: bool) -> bool {
+    if let Some(robot) = crate::call_name::robot() {
+        return robot.called(heard);
+    }
     // Words, and the punctuation between them that marks a sentence's start
     // or a comma.
     #[derive(Clone, Copy, PartialEq)]
@@ -1382,6 +1420,9 @@ pub(crate) fn short_line_without_the_name(heard: &str) -> bool {
 /// read as that route reads a call: [`called_by_name_on`] with the words
 /// written for the name standing alone (#1973).
 pub fn only_the_name(heard: &str) -> bool {
+    if let Some(robot) = crate::call_name::robot() {
+        return robot.alone(heard);
+    }
     let is = |word: &str, list: &[&str]| list.iter().any(|known| word.eq_ignore_ascii_case(known));
     let words: Vec<&str> = heard
         .split(|c: char| !c.is_alphanumeric())
@@ -1404,6 +1445,9 @@ pub fn only_the_name(heard: &str) -> bool {
 /// "plan" is an everyday word), and not "Lamp is broken, …" or
 /// "Lamb for dinner tonight?" (#2191, the reviewer's P2 on #2210).
 pub fn begins_with_the_name(heard: &str) -> bool {
+    if let Some(robot) = crate::call_name::robot() {
+        return robot.called(heard);
+    }
     let is = |word: &str, list: &[&str]| list.iter().any(|known| word.eq_ignore_ascii_case(known));
     let mut rest = heard;
     let mut greeted = false;
@@ -2439,10 +2483,13 @@ impl Attention {
         };
         let own_words = words(own);
         let before_words = words(before);
-        if !own_words
-            .first()
-            .is_some_and(|(word, _)| word == "lamp" || word == "lamb")
-        {
+        let begins_with_name = match crate::call_name::robot() {
+            Some(robot) => robot.after_name(own).is_some(),
+            None => own_words
+                .first()
+                .is_some_and(|(word, _)| word == "lamp" || word == "lamb"),
+        };
+        if !begins_with_name {
             return None;
         }
         let most = own_words.len().min(before_words.len());

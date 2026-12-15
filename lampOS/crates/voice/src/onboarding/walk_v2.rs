@@ -255,7 +255,11 @@ pub(crate) const NEAR_FALLBACK: &str = "(Say only this, nothing before or after 
 /// Only the bare bounded exercise call counts as practice. Commands after
 /// "Hey Lamp", including pause/stop, remain available to their real handler.
 pub(crate) fn hey_lamp_first(text: &str) -> bool {
-    on() && text.len() <= MAX_COMMAND_BYTES && plain(text).trim() == "hey lamp"
+    on() && text.len() <= MAX_COMMAND_BYTES
+        && match crate::call_name::robot() {
+            Some(robot) => robot.after_call(text).is_some_and(str::is_empty),
+            None => plain(text).trim() == "hey lamp",
+        }
 }
 
 /// The model's note for a turn while the walk waits for its step (#8871
@@ -872,7 +876,12 @@ pub(crate) fn model_turn_misses(
         return Some("claimed setup done or skipped");
     }
     let keys = ask_keys(step);
-    if !keys.is_empty() && !keys.iter().any(|key| text.contains(key)) {
+    let missed = if step == Step::HowYouSound && crate::call_name::robot().is_some() {
+        !text.contains(&format!("hey {}", crate::call_name::name().to_lowercase()))
+    } else {
+        !keys.is_empty() && !keys.iter().any(|key| text.contains(key))
+    };
+    if missed {
         return Some("missed the ask");
     }
     if let Some((at, of)) = first {
@@ -993,9 +1002,11 @@ pub(super) fn command_words(text: &str) -> Option<String> {
     {
         return None;
     }
-    let normalized = plain(text);
+    let normalized = plain(crate::call_name::without_call(text));
     let mut text = normalized.trim();
-    if let Some(rest) = text.strip_prefix("hey lamp ") {
+    if crate::call_name::robot().is_none()
+        && let Some(rest) = text.strip_prefix("hey lamp ")
+    {
         text = rest;
     }
     if let Some(rest) = text.strip_prefix("please ") {

@@ -136,6 +136,7 @@ const NO: [&str; 12] = [
 /// The words of an answer as [`YES`] and [`NO`] hold them: lower case,
 /// letters, digits and `'` only, the lamp's name taken off both ends.
 fn plain(words: &str) -> String {
+    let words = crate::call_name::without_call(words);
     let words: String = words
         .to_lowercase()
         .chars()

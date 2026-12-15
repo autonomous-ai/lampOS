@@ -974,6 +974,7 @@ pub fn asks_live_fact(line: &str) -> bool {
 /// Whether `line` opens with a question's words, or a weather condition
 /// sits right after them ([`QUESTION_OPENERS`]).
 fn asks_a_question(line: &str) -> bool {
+    let line = crate::call_name::without_call(line);
     let lower = words(line);
     let start = lower
         .iter()

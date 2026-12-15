@@ -279,7 +279,10 @@ pub fn quiet_stop_said_to_lamp(text: &str, named: bool, facing: bool) -> bool {
     if text.contains('?') {
         return false;
     }
-    let name = crate::second_provider::net::key_terms::NAME.to_ascii_lowercase();
+    let call = crate::call_name::robot().and_then(|robot| robot.after_call(text));
+    let named = named || call.is_some();
+    let text = call.unwrap_or(text);
+    let name = crate::call_name::name().to_ascii_lowercase();
     let words = crate::not_speech::plain_words(text);
     let named = named || words.contains(&name);
     let own: Vec<&str> = words
