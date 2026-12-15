@@ -467,7 +467,7 @@ mod tests {
             let (mut store, dir) = open(&format!("exchanges-{exchanges}"));
             store
                 .enable_semantic(Box::new(
-                    Local::new("fake", Box::new(fake)).with_exchanges(true),
+                    Local::new("fake", Box::new(fake)).with_exchanges(exchanges),
                 ))
                 .unwrap();
             let said = store
