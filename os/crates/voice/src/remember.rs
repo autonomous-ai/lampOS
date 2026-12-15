@@ -12423,7 +12423,11 @@ fn asks_about_me(heard: &str, name: Option<&str>) -> bool {
 /// "learned" and "far", and "you've", were content words, so neither was
 /// told the about-me note; kit-corpus17f out-rowbatch-2223389216 request 80,
 /// out-rowbatch-0007101536 request 49).
-const ABOUT_ME_WHOLE_WORDS: &[&str] = &["far", "learned", "learnt", "you've"];
+/// "learn", "found" ("what have you found out about me?") and "youve"
+/// (heard without its apostrophe) too.
+const ABOUT_ME_WHOLE_WORDS: &[&str] = &[
+    "far", "found", "learn", "learned", "learnt", "you've", "youve",
+];
 
 /// [`asks_about_me`] with [`ABOUT_ME_NARROW_ENVIRONMENT`]: the ask is about
 /// the asker as a whole. It names them (one of [`ABOUT_ME_PHRASES`] as whole
@@ -12580,9 +12584,15 @@ fn about_me_note(
         // the self-introduction ("I'm Cormac, I'm an engineer on a ferry"),
         // which the night filed as a thread (kit-corpus17f
         // out-rowbatch-2132451536 request 51). A kept thing and a thread keep
-        // theirs: a thread is still going on.
+        // theirs: a thread is still going on. So does a preference or
+        // profile line with a time word ([`is_when_word`]: "wants to try the
+        // ramen place next week"), whose time reads right only from when it
+        // was said; a fact is already only one said with no end day, and on
+        // the cor17y8 replay its when-said cost the gain (memory-builder
+        // `bench-offline/miss1215/aboutme-when-sim.txt`).
         let lasting = entry["kind"] == "fact"
-            || matches!(entry["category"].as_str(), Some("preference" | "profile"));
+            || matches!(entry["category"].as_str(), Some("preference" | "profile"))
+                && !content_words(&text).iter().any(|word| is_when_word(word));
         let when = said_last(entry)
             .filter(|_| !lasting)
             .map_or_else(String::new, |at| {
@@ -36496,6 +36506,9 @@ mod tests {
             "Hey Lamp, tell me what you\u{2019}ve learned about me so far.",
             "What have you learnt about me?",
             "What do you know about me so far?",
+            "What did you learn about me?",
+            "What have you found out about me?",
+            "Tell me what youve learned about me so far.",
         ] {
             assert!(asks_about_me_whole(heard, None), "{heard}");
         }
@@ -36504,6 +36517,8 @@ mod tests {
             "What have you learned so far?",
             "How far is the station?",
             "What have you learned about the ferry?",
+            "What did you learn at school?",
+            "Have you found out the score?",
         ] {
             assert!(!asks_about_me_whole(heard, None), "{heard}");
         }
@@ -36833,6 +36848,38 @@ mod tests {
         );
         assert!(
             note.contains("\n- Is training for a 10k. (said today, "),
+            "{note}"
+        );
+    }
+
+    /// A preference or profile line with a time word keeps when it was
+    /// said: "next week" reads right only from that day. A fact (only one
+    /// said, with no end day) is told without it, as before.
+    #[test]
+    fn an_about_me_line_with_a_time_word_keeps_when_it_was_said() {
+        const NOW: u64 = 1_792_000_000_000;
+        let answer = json!({"ok":true,"summary":null,"entries":[
+            {"id":1,"at_unix_ms":NOW,"kind":"observation","category":"preference",
+                "text":"Wants to try the ramen place next week."},
+            {"id":2,"at_unix_ms":NOW,"kind":"observation","category":"profile",
+                "text":"Swims on Saturdays."},
+            {"id":3,"at_unix_ms":NOW,"kind":"fact","text":"Has swum every Sunday for years."},
+            {"id":4,"at_unix_ms":NOW,"kind":"observation","category":"preference",
+                "text":"Likes ramen."},
+        ]});
+        let note = about_me_note(&answer, NOW, None).0.unwrap();
+        for line in [
+            "Wants to try the ramen place next week.",
+            "Swims on Saturdays.",
+        ] {
+            assert!(
+                note.contains(&format!("\n- {line} (said today, ")),
+                "{note}"
+            );
+        }
+        assert!(note.contains("\n- Likes ramen.\n"), "{note}");
+        assert!(
+            note.contains("\n- Has swum every Sunday for years.\n"),
             "{note}"
         );
     }
