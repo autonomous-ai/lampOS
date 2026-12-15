@@ -468,7 +468,7 @@ jobs:
             sudo apt-get -o DPkg::Lock::Timeout=300 update
           fi
           sudo DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 install -y --no-install-recommends \
-            ca-certificates curl git build-essential pkg-config clang libclang-dev libasound2-dev procps file systemd-container
+            ca-certificates curl git build-essential pkg-config clang libclang-dev libasound2-dev procps file
       - uses: actions/checkout@v4
         with:
           # A pull request's merge commit and its first parent (lamp-voice), for the crates it changes.
@@ -571,10 +571,19 @@ jobs:
       # Exercise the exact release export before a train can lend it to a push.
       # Shared startup code can live anywhere in the workspace.
       - name: unit start smoke (product services under systemd)
+        id: unit_smoke
+        continue-on-error: true
         timeout-minutes: 8
         run: |
           python3 -B lampOS/tools/unit-smoke/test_smoke.py
+          sudo DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=60 install -y --no-install-recommends systemd-container
           bash lampOS/tools/unit-smoke/run.sh lampOS/arm64-out
+      - name: report product unit startup before artifact upload
+        env:
+          SMOKE_OUTCOME: ${{ steps.unit_smoke.outcome }}
+          # Record the first confirmed train pass here in UTC, then enforce after seven days.
+          FIRST_GREEN_TRAIN_UTC: ''
+        run: python3 -I lampOS/tools/unit-smoke/report.py
       # The tree built and tested here (a pull request's: its merge's), which publish
       # checks against the commit it publishes (#6556). Not in SHA256SUMS: not a binary.
       - name: record the tested tree

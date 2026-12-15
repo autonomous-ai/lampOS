@@ -1,10 +1,12 @@
 import contextlib
+from datetime import datetime, timedelta, timezone
 import io
 from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
 
+import report
 import smoke
 
 
@@ -15,6 +17,19 @@ RUNNING = dict(ActiveState="active", SubState="running", Result="success",
 
 
 class Startup(unittest.TestCase):
+    def test_rollout(self):
+        first = datetime(2026, 12, 16, 1, tzinfo=timezone.utc)
+        for stamp, seconds, required in (("", 900000, False), (first.isoformat(), 604799, False),
+                                         (first.isoformat(), 604800, True)):
+            for outcome in ("success", "failure", "cancelled", "skipped"):
+                summary, log = io.StringIO(), io.StringIO()
+                with contextlib.redirect_stdout(log):
+                    code = report.report(outcome, stamp, first + timedelta(seconds=seconds), summary)
+                self.assertEqual(code, int(required and outcome != "success"))
+                self.assertIn(outcome, summary.getvalue())
+                if outcome != "success":
+                    self.assertIn("::error::" if required else "::warning::", log.getvalue())
+
     def test_inventory(self):
         live, once, sockets, excluded = smoke.inventory(PRODUCT)
         self.assertIn(NAME, live)

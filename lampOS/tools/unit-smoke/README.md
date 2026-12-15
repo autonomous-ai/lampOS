@@ -27,3 +27,13 @@ For the regression trial use the same binary export twice. Change only
 lamp-npu.service between the pre-10905 version and the fixed version.
 Require the original read-only bus failure and a clean fixed run before
 enabling a blocking step in the ARM64 release job.
+
+## Rollout
+
+The release job runs this after export and before recording TREE or uploading
+the artifact. A reused push inherits its train's test. While the first train
+is unverified, even guest setup failures produce a warning and a job summary
+only. Once a real train passes, record its UTC pass time in FIRST_GREEN_TRAIN_UTC
+in the workflow in a reviewed change. Until that time is recorded, the check
+stays advisory. Seven days after that pass, report.py fails the release job
+on any result other than success. Existing release checks remain required.
