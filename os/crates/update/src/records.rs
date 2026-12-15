@@ -708,12 +708,29 @@ impl Records {
     /// about: what `update/status` says as the last result, read back when
     /// lamp-update starts again (#2194, `crate::status`).
     pub fn log_round(&self, event: &str, line: &str, sequence: Option<u64>) {
+        self.log_result(
+            &pai_msgs::UpdateResult {
+                outcome: event.into(),
+                sequence,
+                at_unix_ms: unix_ms(),
+                cause: (event == "self-put-back")
+                    .then_some(pai_msgs::UpdateCause::SelfUnconfirmed),
+                reason: None,
+                started_at_unix_ms: None,
+            },
+            line,
+        );
+    }
+
+    pub(crate) fn log_result(&self, result: &pai_msgs::UpdateResult, line: &str) {
         self.log_entry(serde_json::json!({
-            "at_unix_ms": unix_ms(),
-            "event": event,
+            "at_unix_ms": result.at_unix_ms,
+            "event": result.outcome,
             "line": line,
             "round": true,
-            "sequence": sequence,
+            "sequence": result.sequence,
+            "cause": result.cause,
+            "phase": result.reason,
         }));
         // A round's end is the last result `update/status` reads back at
         // start: synced, file and folder, so a power cut within the root
@@ -732,6 +749,11 @@ impl Records {
     /// The last round's end the log holds, newest file first: its event,
     /// build and time. Lines a round did not write are passed over.
     pub fn last_round(&self) -> Option<(String, Option<u64>, u64)> {
+        self.last_result()
+            .map(|r| (r.outcome, r.sequence, r.at_unix_ms))
+    }
+
+    pub(crate) fn last_result(&self) -> Option<pai_msgs::UpdateResult> {
         for name in ["log.jsonl", "log.jsonl.1"] {
             // As bytes, a line at a time: a write cut short (power lost) can
             // leave a broken last line, even one that stops inside a
@@ -742,12 +764,16 @@ impl Records {
             };
             let found = bytes.rsplit(|byte| *byte == b'\n').find_map(|line| {
                 let entry: serde_json::Value = serde_json::from_slice(line).ok()?;
-                (entry["round"] == true).then(|| {
-                    (
-                        entry["event"].as_str().unwrap_or_default().to_owned(),
-                        entry["sequence"].as_u64(),
-                        entry["at_unix_ms"].as_u64().unwrap_or(0),
-                    )
+                (entry["round"] == true).then(|| pai_msgs::UpdateResult {
+                    outcome: entry["event"].as_str().unwrap_or_default().to_owned(),
+                    sequence: entry["sequence"].as_u64(),
+                    at_unix_ms: entry["at_unix_ms"].as_u64().unwrap_or(0),
+                    cause: serde_json::from_value(entry["cause"].clone()).ok(),
+                    reason: entry["phase"]
+                        .as_str()
+                        .filter(|s| pai_msgs::UpdateResult::REASONS.contains(s))
+                        .map(str::to_owned),
+                    started_at_unix_ms: None,
                 })
             });
             if found.is_some() {

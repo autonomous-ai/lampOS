@@ -373,6 +373,7 @@ mod tests {
             running: Some(built(running)),
             now: now.into(),
             last: last.map(|(outcome, started, at)| UpdateResult {
+                cause: None,
                 outcome: outcome.into(),
                 sequence: Some(813),
                 at_unix_ms: at,

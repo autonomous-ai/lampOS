@@ -1560,7 +1560,12 @@ bus instead: a round that acts says `update/status` (#2194,
 `state.json` says the lamp runs and no reason text. For a round that refused,
 failed, rolled back, was unreachable or found no quiet moment, the end also
 says where it stopped by a fixed name (`reason`: the last phase it said, or
-`models` for `WaitsForModels`). An end says when its round began
+`models` for `WaitsForModels`). A refusal, failure or rollback also keeps
+the verified sequence when known and a [fixed cause](cloud.md#update-counts)
+in the synced end. Restart restores these and the phase. A self-update
+that failed to confirm uses the sequence saved in `self.json` when available.
+A failed signature check never supplies a target from the untrusted file.
+An end says when its round began
 (`started_at_unix_ms`, its `checking`), for #1683's update alerts. A round
 that ends before its first phase, such as one whose lock is taken
 (`round.rs`, the lock before `checking`), says neither. One whose lock is

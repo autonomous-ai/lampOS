@@ -231,6 +231,7 @@ pub struct Alert {
     pub to: Option<u64>,
     /// A fixed reason code from lamp-update, if it said one.
     pub code: Option<&'static str>,
+    pub cause: Option<pai_msgs::UpdateCause>,
     /// Whole seconds the round took, if lamp-update said when it began.
     pub took_s: Option<u64>,
     /// When the stage was seen, wall seconds.
@@ -250,6 +251,9 @@ impl Alert {
         }
         if let Some(code) = self.code {
             text.push_str(&format!("\ncode: {code}"));
+        }
+        if let Some(cause) = self.cause {
+            text.push_str(&format!("\ncause: {}", cause.name()));
         }
         if let Some(took) = self.took_s {
             text.push_str(&format!("\ntook: {took} s"));
@@ -315,6 +319,7 @@ struct Told {
     /// the start of the rounds that lead to it, until a round ends some
     /// other way.
     repeating: Option<(String, Option<u64>, Option<String>)>,
+    repeating_cause: Option<pai_msgs::UpdateCause>,
 }
 
 /// The file's write, kept to run where it may block: a temporary file,
@@ -423,7 +428,15 @@ impl Watcher {
                             code.map(str::to_owned),
                         )
                     });
-                let again = triple.is_some() && told.repeating == triple;
+                let cause = match stage {
+                    Stage::Refused | Stage::Failed | Stage::RolledBack | Stage::SelfPutBack => {
+                        result.cause
+                    }
+                    _ => None,
+                };
+                let again =
+                    triple.is_some() && told.repeating == triple && told.repeating_cause == cause;
+                told.repeating_cause = cause;
                 told.repeating = triple;
                 if !again {
                     alerts.push(Alert {
@@ -431,6 +444,7 @@ impl Watcher {
                         from,
                         to: result.sequence,
                         code,
+                        cause,
                         took_s: extras
                             .started_at_unix_ms
                             .and_then(|began| result.at_unix_ms.checked_sub(began))
@@ -459,6 +473,7 @@ impl Watcher {
                         from: told.from.as_deref().and_then(Version::kept),
                         to: None,
                         code: None,
+                        cause: None,
                         took_s: None,
                         at_s: now_ms / 1000,
                     });
@@ -647,6 +662,7 @@ mod tests {
             }),
             now: now.into(),
             last: last.map(|(outcome, sequence, at_unix_ms)| UpdateResult {
+                cause: None,
                 outcome: outcome.into(),
                 sequence,
                 at_unix_ms,
@@ -746,12 +762,37 @@ mod tests {
     }
 
     #[test]
+    fn the_alert_keeps_phase_and_cause_distinct_and_a_changed_cause_breaks_suppression() {
+        use pai_msgs::UpdateCause;
+        let mut watcher = Watcher::new(None);
+        watcher.observe(&status("idle", 20876, None), &none(), T0);
+        let mut tell = |n, cause| {
+            let mut current = status("idle", 20876, Some(("refused", Some(21161), T0 + n)));
+            let end = current.last.as_mut().unwrap();
+            end.cause = Some(cause);
+            end.reason = Some("fetching".into());
+            let extras = Extras::of(&serde_json::to_value(&current).unwrap());
+            watcher.observe(&current, &extras, T0 + n)
+        };
+        let first = tell(1_000, UpdateCause::SkillIncompatible);
+        assert_eq!(first.len(), 1);
+        assert!(
+            first[0]
+                .message()
+                .contains("to: 21161\ncode: fetching\ncause: skill_incompatible")
+        );
+        assert!(tell(2_000, UpdateCause::SkillIncompatible).is_empty());
+        assert_eq!(tell(3_000, UpdateCause::Other).len(), 1);
+    }
+
+    #[test]
     fn each_stage_has_its_message_from_the_fixed_template() {
         let alert = |stage, from: Option<&str>, to, code, took_s| Alert {
             stage,
             from: from.map(|from| Version(from.into())),
             to,
             code,
+            cause: None,
             took_s,
             at_s: 5,
         };
@@ -837,6 +878,7 @@ mod tests {
                 from: None,
                 to: None,
                 code: read.reason,
+                cause: None,
                 took_s: None,
                 at_s: 1,
             };
@@ -1445,6 +1487,7 @@ mod tests {
             }),
             now: now.into(),
             last: last.map(|(outcome, sequence, at_unix_ms)| UpdateResult {
+                cause: None,
                 outcome: outcome.into(),
                 sequence,
                 at_unix_ms,

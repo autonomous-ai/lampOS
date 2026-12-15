@@ -736,6 +736,7 @@ fn the_software_update_is_answered_from_lamp_updates_status() {
             }),
             now: "fetching".into(),
             last: Some(pai_msgs::UpdateResult {
+                cause: None,
                 outcome: "up-to-date".into(),
                 sequence: Some(3309),
                 at_unix_ms: 1_760_950_000_000,

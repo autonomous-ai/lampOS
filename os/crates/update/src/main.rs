@@ -1410,6 +1410,7 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
         if let Some(first) = &mut first {
             first.begin(pai_update::records::unix_ms(), &mut say);
         }
+        let mut result = None;
         let outcome = {
             let mut phase = |now: &'static str| {
                 if let Some(telling) = telling.borrow_mut().as_mut() {
@@ -1446,11 +1447,11 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
                     &config,
                     &records,
                     pai_update::records::unix_ms(),
-                    &mut |config| round(config, &mut world),
+                    &mut |config| round::round_with_result(config, &mut world, &mut result),
                     &mut say,
                 )
             } else {
-                round(&config, &mut world)
+                round::round_with_result(&config, &mut world, &mut result)
             }
         };
         // Hermes's gateway switched off: taken out before OpenClaw's step may
@@ -1670,7 +1671,11 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
                 let at_unix_ms = std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
                     .map_or(0, |since| since.as_millis() as u64);
-                telling.ended(&outcome, at_unix_ms);
+                if let Some(end) = result {
+                    telling.finish(&outcome, end);
+                } else {
+                    telling.ended(&outcome, at_unix_ms);
+                }
             } else {
                 telling.let_go();
             }

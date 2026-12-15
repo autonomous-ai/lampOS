@@ -386,6 +386,7 @@ mod tests {
             now: "idle".into(),
             round: None,
             last: Some(pai_msgs::UpdateResult {
+                cause: None,
                 outcome: outcome.into(),
                 sequence: Some(2),
                 at_unix_ms: began + 60_000,

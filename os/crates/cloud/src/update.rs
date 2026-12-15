@@ -71,7 +71,7 @@ pub fn now_from_environment() -> bool {
 
 /// `update.status`: `{"running": {"sequence", "commit"} | null, "now":
 /// "idle" | "checking" | "fetching" | "switching" | "watching" | "unknown",
-/// "last": {"outcome", "sequence", "at_unix_ms", "reason"?,
+/// "last": {"outcome", "sequence", "at_unix_ms", "reason"?, "cause"?,
 /// "started_at_unix_ms"?} | null, "stale": flag}`, `last` as lamp-update said
 /// it (`pai_msgs::UpdateResult`).
 /// Before lamp-update has said anything, `now` is `unknown` and the rest

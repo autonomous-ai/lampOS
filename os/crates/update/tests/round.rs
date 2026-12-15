@@ -1164,6 +1164,9 @@ fn a_bad_signature_or_a_bad_checksum_is_refused_with_nothing_installed() {
         .files
         .insert(format!("{CHANNEL}{}", manifest::ENVELOPE), envelope);
     let outcome = lamp.round();
+    let end = pai_update::status::last_in_records(&lamp.records()).unwrap();
+    assert_eq!(end.sequence, None, "unverified build");
+    assert_eq!(end.cause, Some(pai_msgs::UpdateCause::Other));
     assert!(
         matches!(&outcome, Outcome::Refused(why) if why.contains("signed with key")),
         "{outcome:?}"
@@ -1204,6 +1207,10 @@ fn a_part_that_dies_is_put_back_and_its_build_refused() {
     );
     let before = lamp.lamp_files();
     let outcome = lamp.round();
+    let end = pai_update::status::last_in_records(&lamp.records()).unwrap();
+    assert_eq!(end.sequence, Some(2));
+    assert_eq!(end.cause, Some(pai_msgs::UpdateCause::PartUnwell));
+    assert_eq!(end.reason.as_deref(), Some("restoring"));
     // `update/status` says the put-back as its own phase, not as the
     // forward watch (the reviewer-lead on #2271).
     assert_eq!(lamp.phases.last(), Some(&"restoring"), "{:?}", lamp.phases);
@@ -1244,6 +1251,10 @@ fn a_part_that_dies_is_put_back_and_its_build_refused() {
         matches!(&outcome, Outcome::Refused(why) if why.contains("was put back")),
         "{outcome:?}"
     );
+    let repeated = pai_update::status::last_in_records(&lamp.records()).unwrap();
+    assert_eq!(repeated.cause, end.cause);
+    assert_eq!(repeated.sequence, end.sequence);
+    assert_eq!(repeated.reason.as_deref(), Some("checking"));
     // Nothing more than the first round's seven calls.
     assert_eq!(lamp.calls().len(), 7);
 }
@@ -1920,6 +1931,9 @@ fn a_switch_cut_short_is_put_back_at_the_next_start() {
     .unwrap();
 
     let outcome = lamp.round();
+    let end = pai_update::status::last_in_records(&lamp.records()).unwrap();
+    assert_eq!(end.sequence, Some(2));
+    assert_eq!(end.cause, Some(pai_msgs::UpdateCause::CutShort));
     assert!(
         matches!(&outcome, Outcome::RolledBack { sequence: 2, why, after: Ok(()), .. } if why.contains("cut short")),
         "{outcome:?}"
@@ -2769,6 +2783,12 @@ fn mixed_skill_refusals_name_only_the_blockers() {
     assert!(matches!(lamp.round(), Outcome::Refused(why)
         if why.contains("dance (missing permissions)") && !why.contains("room-humidity")));
     assert!(lamp.calls().is_empty());
+    let end = pai_update::status::last_in_records(&lamp.records()).unwrap();
+    assert_eq!(end.sequence, Some(2));
+    assert_eq!(end.cause, Some(pai_msgs::UpdateCause::SkillIncompatible));
+    assert_eq!(end.reason.as_deref(), Some("fetching"));
+    let wire = serde_json::to_string(&end).unwrap();
+    assert!(!wire.contains("dance") && !wire.contains("missing permissions"));
     assert!(!lamp.said.iter().any(|line| line.contains("room-humidity")));
 }
 
@@ -3920,6 +3940,9 @@ fn a_new_updater_that_exits_at_once_is_put_back() {
 
     let back = lamp.back(update_unit("failed", "failed"), records_now());
     assert!(matches!(back, own::Back::PutBack(_)), "{back:?}");
+    let end = pai_update::status::last_in_records(&lamp.records()).unwrap();
+    assert_eq!(end.sequence, Some(2));
+    assert_eq!(end.cause, Some(pai_msgs::UpdateCause::SelfUnconfirmed));
     assert_eq!(lamp.own_build(), old);
     assert_eq!(
         lamp.read("/opt/lampOS/update/current/lamp-update"),
