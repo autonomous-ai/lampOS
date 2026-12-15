@@ -23,7 +23,7 @@ const USAGE: &str = "\
 lamp-update check|once|serve --channel-url URL [--channel NAME] [--key-file PATH] [--lamp NAME]
                              [--apply on|off] [--every-s N] [--quiet-wait-s N] [--watch-s N]
                              [--keep-free-mb N] [--root DIR] [--bus-root DIR]
-lamp-update install --channel-url URL [--channel NAME] [--key-file PATH] [--setup on|off]
+lamp-update install --channel-url URL [--channel NAME] [--key-file PATH] [--setup on|off] [--robot PATH]
 lamp-update harness-off
 lamp-update harness-on
 lamp-update harness-install
@@ -412,7 +412,10 @@ fn make_manifest(options: &BTreeMap<String, String>) -> Result<(), String> {
 }
 
 fn install(options: &BTreeMap<String, String>) -> Result<(), String> {
-    known(options, &["channel-url", "channel", "key-file", "setup"])?;
+    known(
+        options,
+        &["channel-url", "channel", "key-file", "setup", "robot"],
+    )?;
     let setup = match options.get("setup").map(String::as_str) {
         None | Some("off") => false,
         Some("on") => true,
@@ -445,7 +448,13 @@ fn install(options: &BTreeMap<String, String>) -> Result<(), String> {
     };
     let mut channel = Web::new().map_err(|error| format!("TLS cannot be set up: {error}"))?;
     let mut say = |line: &str| eprintln!("lamp-update: {line}");
-    let done = install::install(&config, &mut channel, &mut System, &mut say)?;
+    let done = install::install_with_robot(
+        &config,
+        options.get("robot").map(Path::new),
+        &mut channel,
+        &mut System,
+        &mut say,
+    )?;
     if done.changed.is_empty() {
         println!("build {} is installed; nothing changed", done.sequence);
     } else {

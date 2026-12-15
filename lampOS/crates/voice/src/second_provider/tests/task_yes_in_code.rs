@@ -165,6 +165,8 @@ fn went(
                 .push((request, name.to_owned(), args.clone(), result));
         },
     )));
+    // The fixture prepared the question before constructing this worker.
+    crate::consent::prompt(1);
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -172,6 +174,20 @@ fn went(
         .block_on(async {
             for input in input() {
                 engine.submit(input);
+            }
+            if hold {
+                // The decision must finish before chat. Only then skip the
+                // response budget of the deliberately stalled stream.
+                tokio::time::timeout(PEER_WAIT, async {
+                    while script.asked.lock().unwrap().is_empty() {
+                        tokio::time::sleep(Duration::from_millis(1)).await;
+                    }
+                })
+                .await
+                .expect("chat began after the task decision");
+                assert_eq!(fake::pending_id(), None);
+                tokio::time::pause();
+                tokio::time::advance(crate::second_provider::BEGIN_WITHIN).await;
             }
             turn_within(&mut engine, Duration::from_secs(10)).await
         });

@@ -989,6 +989,7 @@ pub(crate) mod tests {
             None
         );
         let mut helper = Vec::new();
+        crate::consent::exchange(1, 2, "Yes, remove it.");
         let told = yes::approve(&id, 2, true, true, now, |asks| {
             removed(&keeping, asks, |name| {
                 helper.push(name.to_owned());
@@ -1260,6 +1261,8 @@ pub(crate) mod tests {
         // helper has nothing to take off.
         let id = id_of(&asked(ask("noon fact", 2), &keeping, owner, now));
         yes::lamp_said(2, "Remove noon fact?");
+        crate::consent::exchange(2, 3, "Yes.");
+        yes::line_heard(3, false, "Yes.");
         let told = yes::approve(&id, 3, true, true, now, |asks| {
             removed(&keeping, asks, |_| panic!("asked the helper"))
         });
@@ -1585,6 +1588,8 @@ pub(crate) mod tests {
         let now = Instant::now();
         let id = id_of(&asked(ask("moon fact", 1), &keeping, owner, now));
         yes::lamp_said(1, "Remove moon fact?");
+        crate::consent::exchange(1, 2, "Yes.");
+        yes::line_heard(2, false, "Yes.");
         let told = yes::approve(&id, 2, true, true, now, |asks| {
             removed(&keeping, asks, |_| panic!("asked the helper"))
         });
@@ -1605,6 +1610,8 @@ pub(crate) mod tests {
         let now = Instant::now();
         let id = id_of(&asked(ask("moon fact", 1), &keeping, owner, now));
         yes::lamp_said(1, "Remove moon fact?");
+        crate::consent::exchange(1, 2, "Yes.");
+        yes::line_heard(2, false, "Yes.");
         let told = yes::approve(&id, 2, true, true, now, |asks| {
             removed(&keeping, asks, |_| panic!("asked the helper"))
         });
@@ -1626,6 +1633,8 @@ pub(crate) mod tests {
         let shut = std::fs::Permissions::from_mode(0o555);
         std::fs::set_permissions(&keeping.directory, shut).unwrap();
         let mut helper = Vec::new();
+        crate::consent::exchange(1, 2, "Yes.");
+        yes::line_heard(2, false, "Yes.");
         let told = yes::approve(&id, 2, true, true, now, |asks| {
             removed(&keeping, asks, |name| {
                 helper.push(name.to_owned());

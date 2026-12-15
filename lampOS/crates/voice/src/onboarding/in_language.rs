@@ -2971,6 +2971,15 @@ fn line_in(quoted: &str, language: Language) -> Option<String> {
 /// counter in a quoted line ([`with_counter`]) is said in the language too,
 /// where it stood, around the line's own words.
 pub(super) fn said(note: String, language: Option<Language>) -> String {
+    // Fixed coaching lines are translated by exact match before inserting the name.
+    let line = translated(note, language);
+    if crate::call_name::robot().is_some() && line.contains("Hey Lamp") {
+        return line.replace("Hey Lamp", &format!("Hey {}", crate::call_name::name()));
+    }
+    line
+}
+
+fn translated(note: String, language: Option<Language>) -> String {
     let Some(language) = language else {
         return note;
     };

@@ -60,8 +60,6 @@ const MAX_MESSAGE: usize = 1 << 20;
 /// key term as V1 boosts it: without it, on lamp-52e6 on 2026-10-15, "Hey
 /// Lamp" came back as "Palin", "Palan" and "Len", and the model took the
 /// question for other people's talk.
-// ponytail: the name is the character's own ("Lamp"); a lamp renamed
-// would pass its name here.
 /// The unit's own key terms follow the name ([`SecondConfig::stt_key_terms`]).
 fn query<'a>(language: Option<&'a str>, key_terms: &'a [String]) -> Vec<(&'static str, &'a str)> {
     let mut query = vec![
@@ -78,7 +76,7 @@ fn query<'a>(language: Option<&'a str>, key_terms: &'a [String]) -> Vec<(&'stati
         ("endpointing", "300"),
         ("vad_events", "true"),
     ];
-    query.push(("keyterm", "Lamp"));
+    query.push(("keyterm", crate::call_name::name()));
     query.extend(key_terms.iter().map(|term| ("keyterm", term.as_str())));
     query
 }
@@ -1837,6 +1835,17 @@ mod tests {
         };
         assert_eq!(offers(PauseChat::default()), 2);
         assert_eq!(offers(PauseChat::soon()), 3);
+    }
+
+    #[test]
+    fn robot_call_name_is_the_first_speech_hint() {
+        crate::call_name::reachy();
+        let query = query(None, &[]);
+        assert_eq!(
+            query.iter().find(|(key, _)| *key == "keyterm"),
+            Some(&("keyterm", "Reachy Mini"))
+        );
+        assert!(!query.contains(&("keyterm", "Lamp")));
     }
 
     const QUERY: &str = "model=nova-3-general&encoding=linear16&sample_rate=16000&channels=1\

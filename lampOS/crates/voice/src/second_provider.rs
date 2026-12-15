@@ -955,6 +955,7 @@ pub(crate) fn said_once_note(said: &str) -> String {
 /// reminder again in other words ("Two minutes — I'll nudge you at 12:03.",
 /// the first builder on #4710).
 pub(crate) fn asks_more(said: &str, calls: &[net::ToolCall]) -> bool {
+    let said = crate::call_name::without_call(said);
     const JOINING: [&str; 4] = ["and", "also", "then", "plus"];
     const FILLER: [&str; 18] = [
         "thanks", "thank", "you", "please", "okay", "ok", "cheers", "lamp", "hey", "hi", "hello",
@@ -2334,6 +2335,13 @@ pub(crate) enum LikeTheName {
 /// shape on [`NAMES_OF_ITS_SHAPE`], compared after a silent "e" is let go
 /// ("Lynne", "Lane"). Never a word with an apostrophe.
 fn like_the_name(word: &str) -> LikeTheName {
+    if let Some(robot) = crate::call_name::robot() {
+        return if robot.alone(word) {
+            LikeTheName::AsHeard
+        } else {
+            LikeTheName::Not
+        };
+    }
     let word = word.to_ascii_lowercase();
     if !word.chars().all(|c| c.is_ascii_alphabetic()) || word.is_empty() {
         return LikeTheName::Not;
@@ -2469,6 +2477,11 @@ pub(crate) const OPENS_SET_OFF: &[&str] = &[
 /// greeting of its own before it, set off too ("Hello. Gaswa, I changed
 /// jobs."), which [`GREETINGS`] passes over.
 pub(crate) fn wake_heard_as(text: &str) -> Option<(&str, &str)> {
+    if crate::call_name::robot()
+        .is_some_and(|robot| robot.called(text) || robot.after_name(text).is_some())
+    {
+        return None;
+    }
     let text = past_greeting(text);
     let (start, end) = first_word_set_off(text)?;
     let word = &text[start..end];
@@ -2560,6 +2573,9 @@ fn past_greeting(text: &str) -> &str {
 /// Lamp, …"), set off as [`first_word_set_off`] reads it; `None` when the
 /// line opens with no such call, or the call is all there is.
 fn name_call_rest(text: &str) -> Option<&str> {
+    if let Some(robot) = crate::call_name::robot() {
+        return robot.after_call(text).filter(|rest| !rest.is_empty());
+    }
     let text = past_greeting(text);
     let (start, end) = first_word_set_off(text)?;
     let word = &text[start..end];
@@ -2580,6 +2596,9 @@ fn name_call_rest(text: &str) -> Option<&str> {
 /// is too bright", "lamps", "the lamp's shade". Named limit: a list
 /// ("desk, lamp, and chair") reads as a call.
 fn addresses_the_name(text: &str) -> bool {
+    if let Some(robot) = crate::call_name::robot() {
+        return robot.called(text);
+    }
     let words: Vec<(usize, usize)> = text
         .char_indices()
         .filter(|&(at, c)| {
@@ -2715,8 +2734,9 @@ pub(crate) const NOT_A_NAME: &[&str] = &[
 
 /// What the model is told of [`wake_heard_as`]'s word: not a name.
 pub(crate) fn wake_note(word: &str) -> String {
+    let name = crate::call_name::name();
     format!(
-        "(For you to know, not to answer: \"{word}\" at the start of what they said is how your name, Lamp, was heard. It is nobody's name: never call them by it, and never keep it as a name or in anything you remember.)"
+        "(For you to know, not to answer: \"{word}\" at the start of what they said is how your name, {name}, was heard. It is nobody's name: never call them by it, and never keep it as a name or in anything you remember.)"
     )
 }
 
@@ -3792,6 +3812,14 @@ struct Marks {
 /// The attention judges such a line by these words too
 /// (`attention::opens_with_the_name`, `LAMP_NAME_HEY_ONLY`).
 pub(crate) const CALLED_WORDS: &str = "Lamp.";
+
+fn called_words() -> String {
+    if crate::call_name::robot().is_some() {
+        format!("{}.", crate::call_name::name())
+    } else {
+        CALLED_WORDS.to_owned()
+    }
+}
 /// Acknowledge a call without repeating a private offer or saying yes.
 pub(crate) const CALL_ACK: &str = "I'm here.";
 
@@ -3818,6 +3846,9 @@ fn past_a_greeting(text: &str) -> Vec<&str> {
 /// "hey" or "ok" before it at most (the former name wait); or the
 /// name alone as the owner's language writes it ("エイランク。", #4473).
 fn name_alone(text: &str) -> bool {
+    if let Some(robot) = crate::call_name::robot() {
+        return robot.alone(text);
+    }
     matches!(past_a_greeting(text)[..], [word] if word.eq_ignore_ascii_case(net::key_terms::NAME))
         || crate::attention::only_the_name_as_written(text, crate::language::at_start())
 }
@@ -3842,6 +3873,9 @@ const NAME_HEARD_AS: &[&str] = &["lam", "alam", "aram", "halan", "ma'am", "ma\u{
 /// another word ("Thank you, ma'am.", "Lamb for dinner tonight?") nor a
 /// question ("Ma'am?").
 fn name_heard_as(text: &str) -> bool {
+    if crate::call_name::robot().is_some() {
+        return false;
+    }
     if text.contains('?') {
         return false;
     }
@@ -3901,6 +3935,9 @@ const GREETED_NAME_MOST: usize = 4;
 /// and "lamb" is food (#2191's "Lamb for dinner tonight?"; the
 /// Reviewer-lead's P2-1 on #10037).
 fn greeted_name_alone(text: &str) -> bool {
+    if let Some(robot) = crate::call_name::robot() {
+        return robot.alone(text);
+    }
     if name_alone(text) {
         return true;
     }
@@ -3937,6 +3974,9 @@ fn greeted_name_alone(text: &str) -> bool {
 /// rule still judges the line as before (a repeat of the line before's end
 /// stays no call, `LAMP_NAME_REPEAT_NOT_A_CALL`).
 fn name_at_start(text: &str) -> bool {
+    if let Some(robot) = crate::call_name::robot() {
+        return robot.called(text);
+    }
     past_a_greeting(text)
         .first()
         .is_some_and(|first| first.eq_ignore_ascii_case(net::key_terms::NAME))
@@ -3952,7 +3992,10 @@ fn name_at_start(text: &str) -> bool {
 /// end over two words is the simplest bound that keeps "Lamp. So",
 /// "Lamp, can" and "Lamp. So." waiting.
 fn whole_already(text: &str) -> bool {
-    let past = past_a_greeting(text).len().saturating_sub(1);
+    let (text, past) = match crate::call_name::robot().and_then(|robot| robot.after_call(text)) {
+        Some(rest) => (rest, rest.split_whitespace().count()),
+        None => (text, past_a_greeting(text).len().saturating_sub(1)),
+    };
     let end = text.trim_end();
     says_stop(text) || past >= 1 && end.ends_with('?') || past >= 2 && end.ends_with(['.', '!'])
 }
@@ -7574,6 +7617,14 @@ impl Engine {
                     })
                 };
                 let lease = memory_scope.as_ref().map(|scope| scope.lease());
+                if !quoted && !look {
+                    crate::consent::skill_prompt(
+                        request,
+                        session,
+                        lease.as_ref(),
+                        (self.shared.clock)(),
+                    );
+                }
                 // What was said of the look goes beside the picture, before
                 // its note (`LAMP_LOOK_TOLD`); never without a picture.
                 let told = look_turn
@@ -9961,7 +10012,7 @@ async fn spoken(
         eprintln!(
             "lamp-voice second: request {request}: only the lamp's name was said, and no words of it came back: asked as the name"
         );
-        CALLED_WORDS.to_owned()
+        called_words()
     } else {
         text
     };
@@ -10317,6 +10368,9 @@ async fn spoken(
         held || went_on,
         || {
             could_be_echo()
+                // A request to withdraw desk consent needs the current state
+                // and the stop tool, even immediately after an answer.
+                || (shared.desk_noticing.is_some() && crate::seen_yes::names_the_looking(&text))
                 || crate::make_skill_local::more_than_a_take_back(request, &text, over)
                 || (shared.task_stops
                     && crate::agent_tasks::work_handed()
@@ -10758,8 +10812,7 @@ async fn spoken(
         && let Some(heard) = short_line_text(&text)
     {
         eprintln!(
-            "lamp-voice second: request {request}: a short line is answered: heard {heard:?}, called {called}, said by a name {}, whole {} (LAMP_SHORT_LINE_TEXT)",
-            false,
+            "lamp-voice second: request {request}: a short line is answered: heard {heard:?}, called {called}, said by a name false, whole {} (LAMP_SHORT_LINE_TEXT)",
             whole_already(&text)
         );
         #[cfg(test)]
@@ -11052,13 +11105,24 @@ async fn spoken(
     // And a write read back and waiting for its "send", with what it holds
     // (#5962): never asked for again.
     // A plain no to a task read back drops it at once (#6582).
-    crate::consent::addressed(
-        request,
-        turn.session,
-        scope.as_ref(),
-        &text,
-        (shared.clock)(),
-    );
+    // A name-only event vetoes a write even if the recognizer supplied
+    // words that the current language does not recognize as a greeting.
+    let name_only = marks.called.load(Ordering::Acquire)
+        || called
+        || text.trim().is_empty()
+        || name_alone(&text)
+        || crate::attention::only_the_name(&text);
+    // A bare call has no reply to consume. The matching question keeps
+    // its original timestamp and owner until an actual reply arrives.
+    if !name_only {
+        crate::consent::addressed(
+            request,
+            turn.session,
+            scope.as_ref(),
+            &text,
+            (shared.clock)(),
+        );
+    }
     let declined = shared
         .task_declined
         .as_ref()
@@ -11083,10 +11147,10 @@ async fn spoken(
         {
             let (yes, words) = (yes.clone(), text.clone());
             let person = crate::services::owner_of(scope.as_ref());
-            tokio::task::spawn_blocking(move || yes(request, &words, person.as_deref()))
-                .await
-                .ok()
-                .flatten()
+            let take = move || yes(request, &words, person.as_deref());
+            #[cfg(test)]
+            let take = crate::consent::in_worker(take);
+            tokio::task::spawn_blocking(take).await.ok().flatten()
         }
         _ => None,
     };
@@ -11202,13 +11266,6 @@ async fn spoken(
     // Its words too: only a plain yes the code reads confirms a made
     // skill's remove (`skill_write_yes::plain_answer`, #7683), and only a
     // plain replace a clash's replace (`made_clash::line_heard`).
-    // A name-only event vetoes a write even if the recognizer supplied
-    // words that the current language does not recognize as a greeting.
-    let name_only = marks.called.load(Ordering::Acquire)
-        || called
-        || text.trim().is_empty()
-        || name_alone(&text)
-        || crate::attention::only_the_name(&text);
     crate::skill_write_yes::line_heard(request, name_only, &text);
     crate::made_clash::line_heard(request, name_only, &text);
     // A remove on the line right after one that found nothing is asked
@@ -11220,7 +11277,7 @@ async fn spoken(
         eprintln!(
             "lamp-voice second: request {request}: only the lamp's name was said, and the model is told so"
         );
-        crate::provider_worker::CALLED_NOTE.to_owned()
+        crate::provider_worker::called_note().to_owned()
     });
     // A stuffy room, told beside what a person says (#1712's map, item 6).
     let air = shared.air.as_ref().and_then(|(note, _)| note(request));
@@ -12798,7 +12855,8 @@ impl Prepared {
         let asked = asked.get(..asked.len().saturating_sub(self.notes.len()));
         let named = !self.exact_user_text && crate::attention::called_by_name_on(said, true);
         let told = notes.iter().filter(|note| {
-            !(named && [crate::called::NOTE, crate::called::NOTE_HEARD_AS].contains(&note.as_str()))
+            !(named
+                && [crate::called::note(false), crate::called::note(true)].contains(&note.as_str()))
         });
         if !self.matches_words(said) {
             Some("the final words are not the early ones")
@@ -17551,7 +17609,7 @@ async fn answer(
     let named = heard
         && (crate::attention::called_by_name_on(&said, true)
             || notes.iter().any(|note| {
-                [crate::called::NOTE, crate::called::NOTE_HEARD_AS].contains(&note.as_str())
+                [crate::called::note(false), crate::called::note(true)].contains(&note.as_str())
             }));
     // (#7346): only a line said to the lamp is
     // acted on without the model: one named, or one not let out only as the
@@ -17764,10 +17822,7 @@ async fn answer(
     let event_words = said.clone();
     // The line's words, for a carried keep held on it ([`hold_carried_keep`]).
     let carried_line = said.clone();
-    // One of the onboarding walk's fixed lines, written by the lamp: if its
-    // chat has not begun in time, its exact words are said as they are
-    // rather than the walk's line left unsaid (lamp-52e6, 28 Oct 16:42).
-    // Never a person's line, a reminder, a look or an add-on's quoted line.
+    // Only an unquoted, non-look instruction from the lamp can own its words.
     let written = matches!(
         asked,
         Asker::Written {
@@ -17776,12 +17831,6 @@ async fn answer(
             quoted: false
         }
     );
-    let mut fixed = written
-        .then(|| crate::onboarding::fixed_words(&said).map(str::to_owned))
-        .flatten();
-    // One the walk says itself (#3769, lamp-52e6 30 Oct 08:22: the model
-    // said its own small talk in place of the sentence prompt): its words,
-    // and no chat at all.
     // The photo face's ask (`photo_faces::turn`), the coordinator's: a yes
     // is held for it from now ([`a_yes_held`]), known from the turn alone.
     if written
@@ -17791,7 +17840,13 @@ async fn answer(
         *asked = Some(Instant::now());
     }
     let own = written
-        .then(|| crate::onboarding::own_words(&said).map(str::to_owned))
+        // A fixed instruction already has the exact words. Send it through
+        // the same output path even when no chat service is available.
+        .then(|| {
+            crate::onboarding::own_words(&said)
+                .or_else(|| crate::onboarding::fixed_words(&said))
+                .map(str::to_owned)
+        })
         .flatten()
         // A made skill's line (#7937): its words as written, no chat asked.
         // Asked of the model beside the conversation, "Here is your daily
@@ -18555,7 +18610,10 @@ async fn answer(
                         .iter()
                         .any(|name| hold(request, name))
                 });
-            let mut before_result = may_hold.then(String::new);
+            // A replacement attempted in the words-only round cannot run.
+            // Wait for the result before speaking a predicted success.
+            let pending_cancel = words_round && change.cancelled_unreplaced();
+            let mut before_result = (may_hold || pending_cancel).then(String::new);
             // After a turn's candidates, the round's words wait for its end
             let mut calls = Vec::new();
             let mut reasoning = None;
@@ -18613,20 +18671,6 @@ async fn answer(
                             kept_calls_dropped = true;
                             refused = true;
                             break;
-                        }
-                        // An onboarding fixed line whose chat failed before
-                        // any word (a 402 in 0.9 s, lamp-52e6 29 Oct 07:35)
-                        // is said in its own words, as one not begun in time.
-                        if first
-                            && round == 1
-                            && let Some(words) = fixed.take()
-                        {
-                            eprintln!(
-                                "lamp-voice second: request {request} chat round {round} failed; the onboarding line's own words are said"
-                            );
-                            shared.emit(ProviderOutput::OwnWordsSaid { request }).await;
-                            queue.push(words).await?;
-                            return Ok(());
                         }
                         // `LAMP_LOOK_SAYS_AT_ONCE`: after the look's phrase a
                         // round 1 that fails ends in the look as one not begun
@@ -18959,10 +19003,21 @@ async fn answer(
                     }
                     // The round past the cap declares no function: a call
                     // in it is never run.
-                    ChatEvent::ToolCalls(asked) if words_round => eprintln!(
-                        "lamp-voice second: request {request} chat round {round}: {} call(s) past the round cap not run",
-                        asked.len()
-                    ),
+                    ChatEvent::ToolCalls(asked) if words_round => {
+                        eprintln!(
+                            "lamp-voice second: request {request} chat round {round}: {} call(s) past the round cap not run",
+                            asked.len()
+                        );
+                        if pending_cancel
+                            && asked.iter().any(|call| {
+                                crate::policy_holds::SETS_TO_COME.contains(&call.name.as_str())
+                            })
+                        {
+                            return queue
+                                .push(shared.fixed(CANCELLED_NOT_SET_LINE).to_owned())
+                                .await;
+                        }
+                    }
                     ChatEvent::ToolCalls(asked) => {
                         called_us = monotonic_us();
                         calls = asked;
@@ -20315,13 +20370,13 @@ async fn answer(
                     answer.told = crate::made_turn::turned_on_for_ask(&spoken, &answer.told);
                     on_ran = Some(((call.name.clone(), call.args.clone()), answer.told.clone()));
                 }
-                if crate::made_turn::turned(&call.name, &call.args, &answer.told) {
-                    if answer.told["off"] == false {
-                        turned_on_now = true;
-                        model_on = answer.told[crate::made_turn::TURN_ON]
-                            .as_str()
-                            .map(str::to_owned);
-                    }
+                if crate::made_turn::turned(&call.name, &call.args, &answer.told)
+                    && answer.told["off"] == false
+                {
+                    turned_on_now = true;
+                    model_on = answer.told[crate::made_turn::TURN_ON]
+                        .as_str()
+                        .map(str::to_owned);
                 }
                 // The first setup save refused only for the read-back's yes
                 // is held for that yes ([`HeldSave`]); any other answer to a

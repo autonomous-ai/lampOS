@@ -166,6 +166,8 @@ fn went_in(
         Arc::new(Instant::now),
     )
     .announcing(false);
+    // The fixture prepared the question before constructing this worker.
+    crate::consent::prompt(0);
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()

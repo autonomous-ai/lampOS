@@ -1720,7 +1720,7 @@ const FIXED_OPENING: &str = "(Say only this, nothing before or after it: \"";
 /// The exact words of one of the walk's fixed lines: `(Say only this,
 /// nothing before or after it: "<words>")`, or the same with a trailer that
 /// only forbids (` Do not ...)`, privacy's). The second route says them as
-/// they are when its chat has not begun in time, rather than leaving the
+/// they are without waiting for chat, rather than leaving the
 /// walk's line unsaid (lamp-52e6, 28 Oct 16:42). Any other note (one that
 /// asks the model to ask, wait or call) is none: it keeps the model path.
 pub fn fixed_words(note: &str) -> Option<&str> {

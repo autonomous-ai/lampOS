@@ -12232,7 +12232,7 @@ fn conversation_with_gate_inner(
                     owner,
                     reply,
                     &mut provider_queue,
-                    crate::second_look::NOTE,
+                    crate::second_look::note(),
                     false,
                     "lamp_looks_again",
                     provider_session,
