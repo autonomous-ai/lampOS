@@ -121,6 +121,10 @@ pub const LAZY_HOLD_US: u64 = 1_500_000;
 /// it ([`Job::line`]): its last looks' reads, whose frames the crop thread
 /// reaches [`LOOKAHEAD_FRAMES`] after they came.
 pub const LINE_TAIL_US: u64 = WINDOW_US;
+/// How long a face's seconds that no line read are remembered
+/// ([`Cropper::lazy`]): a line found later that wants one whose frames are
+/// gone counts it let go ([`Counts::let_go`]) rather than forgetting it.
+pub const SKIPPED_KEPT_US: u64 = 10_000_000;
 
 use crate::npu::asd::{EMBEDDING, FRAMES, MFCC, MFCC_FRAMES, SIDE};
 
@@ -2112,6 +2116,9 @@ pub struct Cropper {
     /// The capture time of the newest frame let go undecoded: a second that
     /// reads back to it is never read ([`Counts::let_go`]).
     let_go_us: u64,
+    /// [`Asd::clear`]'s generation and the one this cropper's frames are of
+    /// ([`Cropper::with_generation`]): a clear stops a line's catch-up.
+    generation: Option<(Arc<std::sync::atomic::AtomicU64>, u64)>,
 }
 
 impl Cropper {
@@ -2130,7 +2137,34 @@ impl Cropper {
             line: None,
             undecoded: VecDeque::new(),
             let_go_us: 0,
+            generation: None,
         }
+    }
+
+    /// [`Asd::clear`]'s generation (the crop thread's): once it moves past
+    /// the one this cropper's frames are of ([`Cropper::cleared_to`]), the
+    /// frames waiting for a line go undecoded at once, so a clear never
+    /// waits on a line's catch-up and nothing from before it is decoded
+    /// after it returns, save the one frame being decoded then.
+    pub fn with_generation(mut self, generation: Arc<std::sync::atomic::AtomicU64>) -> Self {
+        let now = generation.load(std::sync::atomic::Ordering::SeqCst);
+        self.generation = Some((generation, now));
+        self
+    }
+
+    /// The frames from now on are of `generation` (the crop thread, after a
+    /// clear's [`Cropper::line_over`]).
+    pub fn cleared_to(&mut self, generation: u64) {
+        if let Some((_, mine)) = self.generation.as_mut() {
+            *mine = generation;
+        }
+    }
+
+    /// Whether a clear came since this cropper's frames' generation.
+    fn cleared(&self) -> bool {
+        self.generation
+            .as_ref()
+            .is_some_and(|(now, mine)| now.load(std::sync::atomic::Ordering::SeqCst) != *mine)
     }
 
     /// Frames decoded, and faces' seconds read, only for a line (the eyes'
@@ -2421,7 +2455,7 @@ impl Cropper {
                 while face
                     .skipped
                     .front()
-                    .is_some_and(|end| at_us.saturating_sub(*end) > LAZY_HOLD_US)
+                    .is_some_and(|end| at_us.saturating_sub(*end) > SKIPPED_KEPT_US)
                 {
                     face.skipped.pop_front();
                 }
@@ -2486,6 +2520,9 @@ impl Cropper {
         }
         // Every frame those seconds read, from the earliest's start.
         self.catch_up(began.saturating_sub(WINDOW_US + FRAME_US / 2));
+        if self.cleared() {
+            return Vec::new();
+        }
         let mut asks = Vec::new();
         for (end, id) in late {
             self.counts.lock().expect("counts").read_late += 1;
@@ -2500,6 +2537,11 @@ impl Cropper {
     /// order from `from_us` on; those before it go undecoded.
     fn catch_up(&mut self, from_us: u64) {
         while let Some((pending, centres)) = self.undecoded.pop_front() {
+            // A clear meanwhile: none of them is decoded (`Asd::clear`).
+            if self.cleared() {
+                self.undecoded.clear();
+                return;
+            }
             if pending.at_us < from_us {
                 self.let_go(pending.at_us);
                 continue;
@@ -3175,6 +3217,7 @@ impl Asd {
         // waited for; frames decoded and seconds read only for a line.
         let mut cropper = Cropper::new(counts.clone())
             .with_verdicts(verdicts.clone())
+            .with_generation(generation.clone())
             .lazy();
         let crop_sound = sound.clone();
         let crop_counts = counts.clone();
@@ -3196,6 +3239,7 @@ impl Asd {
                         // Its waiting frames, crops and the cut's room
                         // (zeroed after every frame already) go.
                         cropper.line_over();
+                        cropper.cleared_to(now_gen);
                         crop_sound.lock().expect("sound").clear();
                         seen = now_gen;
                     }

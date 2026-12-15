@@ -106,6 +106,11 @@ struct Tally {
     lazy_asks: u64,
     wanted: u64,
     missing: u64,
+    /// The seconds the looks' SPAN can use, by the schedule alone (not the
+    /// read's own rule): ending inside a line found while it lasted, after
+    /// it began and by its end. And those the lazy read did not read.
+    used: u64,
+    unused_missing: u64,
     extra: u64,
     differ: u64,
     /// For each line, its first second's read: how many frames (40 ms
@@ -244,6 +249,18 @@ impl Both {
     fn say(&mut self, what: &str) {
         // Every second a line wants, read; and each line's first.
         for key in self.base_asked.keys() {
+            // By the schedule: a line found before it ended, whose span the
+            // looks read from its start to its end.
+            let used = self.lines.iter().any(|line| {
+                let end = line.last - 100_000;
+                line.found <= end && key.1 > line.began && key.1 <= end
+            });
+            if used {
+                self.tally.used += 1;
+                if !self.lazy_asked.contains_key(key) {
+                    self.tally.unused_missing += 1;
+                }
+            }
             if !wanted(&self.seen, key.1) {
                 continue;
             }
@@ -305,7 +322,8 @@ impl Both {
         };
         println!(
             "{what}: {} frames, {} with one or two faces; {} lines, {:.1} s of {:.1} s ({:.0}%) on a line\n  \
-             seconds read: before {}, lazy {}; a line wants {}, missing {}, extra {}, differ {} (bytes: 25 crops and 100 MFCC frames each)\n  \
+             seconds read: before {}, lazy {}; a line wants {}, missing {}, extra {}, differ {} (bytes: 25 crops and 100 MFCC frames each); \
+             the looks' spans can use {} (by the schedule alone), missing {}\n  \
              decodes: before {}, lazy {} ({:.1}% fewer); lazy: {} frames not decoded, {} seconds read late, {} let go\n  \
              each line's first second: {} lines; frames later than before: p50 {} p95 {} max {}; frames the step that read it decoded: p50 {} p95 {} max {}; \
              later on the lamp (40 ms a frame, 1.87 ms a decode): p50 {:.0} p95 {:.0} max {:.0} ms\n  \
@@ -323,6 +341,8 @@ impl Both {
             t.missing,
             t.extra,
             t.differ,
+            t.used,
+            t.unused_missing,
             base.decodes,
             lazy.decodes,
             100.0 * (1.0 - lazy.decodes as f64 / base.decodes.max(1) as f64),

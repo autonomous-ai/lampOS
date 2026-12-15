@@ -3011,3 +3011,126 @@ fn the_minute_line_counts_the_frames_and_seconds_no_line_read() {
         counts.line()
     );
 }
+
+#[test]
+fn a_clear_stops_a_lines_catch_up_so_no_frame_from_before_it_is_decoded() {
+    let counts = Arc::new(Mutex::new(Counts::default()));
+    let generation = Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let mut lazy = Cropper::new(counts.clone())
+        .lazy()
+        .with_generation(generation.clone());
+    let frames = moving_face(60);
+    let sound = Sound::default();
+    // 2.4 s with no line: about 1.5 s of frames wait undecoded, and the
+    // face's seconds ending at 2 s and 3 s... come due unread.
+    for (at_us, jpeg, shares, look, look_us) in &frames {
+        lazy.line(None, *at_us, &sound);
+        lazy.frame_jpeg(
+            *at_us,
+            jpeg.clone(),
+            (320, 240),
+            shares,
+            *look,
+            *look_us,
+            &sound,
+        );
+    }
+    assert!(lazy.held() > 30);
+    assert_eq!(counts.lock().expect("counts").decodes, 0);
+    // A clear returns (`Asd::clear` bumps the generation); then a line that
+    // began before the unread second ending at 2 s is found.
+    generation.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    let asks = lazy.line(Some(1_900_000), frames[59].0, &sound);
+    assert!(asks.is_empty());
+    assert_eq!(
+        counts.lock().expect("counts").decodes,
+        0,
+        "frames from before the clear decoded after it"
+    );
+    // The frames that waited for a line went with the clear.
+    assert!(lazy.held() <= LOOKAHEAD_FRAMES, "{}", lazy.held());
+    // The crop thread's next step: its line over, the cropper of the new
+    // generation catches up again.
+    lazy.line_over();
+    lazy.cleared_to(1);
+    let fresh = moving_face(70);
+    let read = crop_all(&mut lazy, &fresh[..], |at_us| {
+        (at_us >= 2_300_000).then_some(1_900_000)
+    });
+    assert!(read.contains_key(&(7, 2_000_000)), "{:?}", read.keys());
+}
+
+#[test]
+fn a_line_found_after_the_hold_counts_every_second_it_wanted_as_let_go() {
+    // A line that began at 1.9 s, found only with the frame at 5.6 s: the
+    // seconds ending at 2, 3, 4 and 5 s came due unread, and the frames they
+    // read waited at most 1.5 s, so all four are let go and counted, even
+    // those that came due long before; none is read short of frames. The
+    // second ending at 6 s on is read whole.
+    let line = |at_us: u64| (at_us >= 5_600_000).then_some(1_900_000);
+    let frames = moving_face(180);
+    let all = crop_all(
+        &mut Cropper::new(Arc::new(Mutex::new(Counts::default()))),
+        &frames,
+        |_| None,
+    );
+    let counts = Arc::new(Mutex::new(Counts::default()));
+    let mut lazy = Cropper::new(counts.clone()).lazy();
+    let read = crop_all(&mut lazy, &frames, line);
+    for end in [2_000_000, 3_000_000, 4_000_000, 5_000_000] {
+        assert!(!read.contains_key(&(7, end)), "second {end} read");
+    }
+    assert!(read.contains_key(&(7, 6_000_000)), "{:?}", read.keys());
+    for (key, ask) in &read {
+        assert_eq!(Some(ask), all.get(key), "second {key:?}");
+    }
+    assert_eq!(counts.lock().expect("counts").let_go, 4);
+}
+
+#[test]
+fn short_lines_close_together_read_the_seconds_they_want_byte_for_byte() {
+    // Lines of 0.2 to 0.4 s, 0.3 s apart, each found 0.1 s after it began:
+    // the read switches from line to line every few frames.
+    let lines = [
+        (1_500_000u64, 1_900_000u64),
+        (2_200_000, 2_400_000),
+        (2_700_000, 3_100_000),
+        (3_400_000, 3_600_000),
+    ];
+    let line = |at_us: u64| {
+        lines
+            .iter()
+            .find(|(began, end)| at_us >= began + 100_000 && at_us <= *end)
+            .map(|(began, _)| *began)
+    };
+    let frames = moving_face(130);
+    let all = crop_all(
+        &mut Cropper::new(Arc::new(Mutex::new(Counts::default()))),
+        &frames,
+        |_| None,
+    );
+    let counts = Arc::new(Mutex::new(Counts::default()));
+    let mut lazy = Cropper::new(counts.clone()).lazy();
+    let read = crop_all(&mut lazy, &frames, line);
+    // Every second the looks' spans can use (ending inside a line) is read,
+    // the same bytes; so is any the tail keeps; none outside them.
+    for (_, end) in all.keys() {
+        let used = lines
+            .iter()
+            .any(|(began, last)| *end > *began && *end <= *last);
+        let kept = lines
+            .iter()
+            .any(|(began, last)| *end > *began && *end <= last - 40_000 + LINE_TAIL_US);
+        if used {
+            assert!(read.contains_key(&(7, *end)), "second {end} not read");
+        }
+        if !kept {
+            assert!(!read.contains_key(&(7, *end)), "second {end} read");
+        }
+    }
+    assert!(!read.is_empty());
+    for (key, ask) in &read {
+        assert_eq!(Some(ask), all.get(key), "second {key:?}");
+    }
+    assert_eq!(counts.lock().expect("counts").let_go, 0);
+}

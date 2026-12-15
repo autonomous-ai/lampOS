@@ -4756,15 +4756,19 @@ with the known face's id the eyes keep beside the known file
     `mic2.wav`; the crop thread is 0.2 s behind the camera) is read late,
     as soon as the line is known (`asd::Cropper::line`). A second whose
     frames were already let go is not read rather than read short of frames,
-    counted. Without SPAN, a frame comes only while a line is heard and every
+    counted, however long before its line was found it came due (each face's
+    unread seconds are remembered 10 s, `asd::SKIPPED_KEPT_US`). Without
+    SPAN, a frame comes only while a line is heard and every
     second is read, as before (`Job::line` `Some(0)`). The replay and the
     tests' one-thread reader (`asd::Reader`) read every second, as before.
     **Every second read is the same bytes as without this**, and none a line
     wants is missed: on recorded frames (the 25-a-second capture and seven
     sessions' look frames, a seeded schedule of lines each found up to 272 ms
-    late), 912 of 912 seconds wanted read, each the same 25 crops and 100
+    late), every one of the 678 seconds the looks' spans can use read (and
+    912 of the 912 the read's own rule wants), each the same 25 crops and 100
     MFCC frames, none extra, and pai-voice's own read hashed the same; 35%
-    fewer decodes with 41% of the time on a line
+    fewer decodes with 41% of the time on a line; with short lines close
+    together, 744 of 744
     ([verification/eyes-asd-lazy-20261215](verification/eyes-asd-lazy-20261215/README.md)).
     The seconds no line reads, and their frames, are never decoded. A line's
     first read is about as soon as before (p50 2 ms, at most 132 ms later at
@@ -4950,7 +4954,10 @@ with the known face's id the eyes keep beside the known file
     (`Asd::clear`): every frame queued or waiting, every second waiting for
     the NPU's thread, every crop, sound and verdict, and nothing from before
     is decoded, cropped or asked of pai-npu after it returns, save the one
-    ask whose last check came just before it.
+    frame being decoded as it returns and the one ask whose last check came
+    just before it. A line's catch-up ("Only for a line") checks for a clear
+    before each frame it decodes (`asd::Cropper::with_generation`), so a
+    clear never lets the frames waiting for a line be decoded after it.
 
   **Development numbers,** offline, the lamp's own code
   (`pai-eyes-replay --asd`, its encoders by tract), on AMI's held-out meeting

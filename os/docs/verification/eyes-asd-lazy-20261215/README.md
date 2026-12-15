@@ -27,9 +27,15 @@ second's differs):
 
 Every second the lazy read hands the NPU is compared, byte for byte (its 25
 crops and its 100 MFCC frames' bits), with the same face's same second read
-as before. Every second a line wants must be among them: one ending after the
-line began, and at most `LINE_TAIL_US` after the newest frame offered with
-it.
+as before. Two sets of seconds must be among them:
+
+- **the seconds the looks' spans can use, by the schedule alone:** one ending
+  after a line began and by its end, for a line found before it ended. SPAN's
+  veto and CARRY read only those (`asd::Verdicts::running_mean`, `evidence`).
+  This set does not use the lazy read's own rule;
+- **the seconds the lazy rule wants:** those, and the tail kept after a line,
+  up to `LINE_TAIL_US` after the newest frame offered with it, until the next
+  line begins.
 
 **The read as before is lamp-voice's own, byte for byte.** `askdigest.rs.txt`
 is a scratch tool, not committed as code. It hashes every second
@@ -61,7 +67,8 @@ for every line. `--lag-ms 700` is a stress run.
 |---|---|
 | Lines | 246; 803 s of 1,958 s (41%) on a line |
 | Seconds read, as before / lazy | 1,740 / 912 |
-| Seconds a line wants | 912: **0 missing, 0 extra, 0 differ** |
+| Seconds the looks' spans can use (the schedule alone) | 678: **0 missing** |
+| Seconds the lazy rule wants | 912: **0 missing, 0 extra, 0 differ** |
 | Decodes, as before / lazy | 43,362 / 28,130 (**35.1% fewer**); 15,131 frames never decoded |
 | Seconds read late (due before their line was found) | 3 |
 | Seconds let go (frames past the hold) | 0 |
@@ -89,11 +96,20 @@ looks it already has at the line's end (`crates/voice`, `speaking_faces.rs`,
 for Light-ASD). So a late first read can only move SPAN's veto to a later
 look, at most one look (250 ms apart), in a few lines in a hundred.
 
+**Short lines close together** (`lazy-check-short.txt`): gaps of 0.3 to 2 s, lines of 0.2 to 1.5 s, found up to
+272 ms late, 1,028 lines, 49% of the time on a line.
+
+- Of the 744 seconds the looks' spans can use, **0 were missing**.
+- 0 extra, 0 differ, 0 let go. The read as before hashes the same as lamp-voice's.
+- 33 of the rule's 1,530 seconds were not read. They are tail seconds after a line's end that a new line had begun
+  after (the read keeps one line), and no look's span reads them.
+- Lines this close keep almost every frame wanted: 0.3% fewer decodes.
+
 **Stress, lines found up to 700 ms late** (`lazy-check-lag700.txt`, 2.6
 times the measured worst):
 
-- 5 of 912 wanted seconds were let go, their frames past the 1.5 s hold,
-  counted and not read short;
+- 5 of the 678 seconds the looks' spans can use were let go, their frames
+  past the 1.5 s hold, each counted (`let go`) and not read short;
 - 0 extra, 0 differ;
 - 48 seconds read late;
 - the first read up to 384 ms later.
@@ -108,7 +124,14 @@ In `asd::tests`:
 - `frames_wait_undecoded_no_longer_than_the_hold_and_go_at_a_clear`;
 - `the_crop_thread_decodes_nothing_while_no_line_is_heard` (the threads, with
   `Job::line` `None`);
-- `the_minute_line_counts_the_frames_and_seconds_no_line_read`.
+- `the_minute_line_counts_the_frames_and_seconds_no_line_read`;
+- `a_clear_stops_a_lines_catch_up_so_no_frame_from_before_it_is_decoded`
+  (the review's P3). Without the clear's check in the catch-up, 33 frames
+  from before the clear were decoded after it;
+- `a_line_found_after_the_hold_counts_every_second_it_wanted_as_let_go` (the
+  review's P3). With unread seconds forgotten after 1.5 s, 2 of the 4 were
+  counted;
+- `short_lines_close_together_read_the_seconds_they_want_byte_for_byte`.
 
 ## Files
 
@@ -116,6 +139,7 @@ In `asd::tests`:
 |---|---|
 | `lazy-check-lag272.txt` | the check at the measured lag, one block a set |
 | `lazy-check-lag700.txt` | the stress run |
+| `lazy-check-short.txt` | short lines close together |
 | `lamp-voice-digests.txt` | lamp-voice's own read hashed (`askdigest.rs.txt`) |
 | `askdigest.rs.txt` | the scratch hashing tool (built against a lamp-eyes by path) |
 | `span-lag.txt` | when the eyes' spans are found |
