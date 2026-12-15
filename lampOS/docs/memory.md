@@ -17,7 +17,7 @@ comparison are in [memory-days.md](memory-days.md) and
 [memory-evaluation.md](memory-evaluation.md).
 
 Health reporting reuses the existing `Diagnostic` message and its one-second
-cadence, following Actions and ROS diagnostics. It keeps V1 telemetry's
+cadence, as Actions does. It keeps V1 telemetry's
 separation of delivery failures from component failures, with one worker
 instead of synchronous publication in the request loop. The source review is
 in [reuse-decisions.md](reuse-decisions.md#memory-health-task-28-2026-10-14).
