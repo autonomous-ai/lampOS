@@ -357,8 +357,11 @@ fn short_line(skill: &Tool) -> String {
 }
 
 /// A skill's line from its tools file's `when` ([`section_told`]): its name
-/// and `when`, then its choice's name and words and its yes-or-no's name,
-/// as on a short line, so a call can give them.
+/// and `when`, then its choice's name and words, its yes-or-no's name and a
+/// stop's kinds ([`kind`]); this one line is both its whole and short
+/// line, so a call can give them
+/// (#10682: told no kinds, the model made no call for "no wind-down droop
+/// tonight" on every kit run).
 fn when_line(skill: &Tool, when: &str) -> String {
     let mut line = format!("{}: {}", skill.name, when.trim());
     if let Some((name, words, _)) = choice(skill) {
@@ -369,6 +372,9 @@ fn when_line(skill: &Tool, when: &str) -> String {
     }
     if let Some((name, _)) = flag(skill) {
         line.push_str(&format!(" Its yes-or-no is {name}."));
+    }
+    if let Some((words, _)) = kind(skill) {
+        line.push_str(&format!(" Its {KIND} is one of {}.", words.join(", ")));
     }
     line.replace('\n', " ")
 }
@@ -1267,6 +1273,11 @@ mod tests {
         );
         assert!(line(&stop).contains("Its choice is how, one of snooze, off, on"));
         assert!(line(&stop).contains("Its kind is one of drinks, meals"));
+        // Told by its `when` too (#10682), the kinds are named.
+        assert_eq!(
+            when_line(&stop, "When asked to stop a nudge."),
+            "nudges: When asked to stop a nudge. Its choice is how, one of snooze, off, on. Its yes-or-no is all. Its kind is one of drinks, meals."
+        );
         let tool = function(std::slice::from_ref(&stop)).unwrap();
         assert!(tool.parameters.unwrap()["properties"].get(KIND).is_some());
         let made = translate(

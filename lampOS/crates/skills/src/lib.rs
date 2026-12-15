@@ -8155,26 +8155,42 @@ fn event(skill: &str, stage: SkillStage, why: String, allowed: Option<bool>) -> 
     }
 }
 
+/// `skills` told to the journal: a skill that names `humans/doing_more`
+/// hidden ([`journal`]), and each one's functions known, so a line naming
+/// a hidden skill's function is redacted too ([`journal::know_tools`]).
+/// At the start and at every [`Engine::replace`]: lamp-skills loads its
+/// skills by `replace` (the pre-review on #10750).
+fn tell_the_journal(skills: &[Skill]) {
+    journal::hide(
+        skills
+            .iter()
+            .filter(|skill| {
+                skill
+                    .permissions
+                    .topics
+                    .iter()
+                    .any(|topic| topic == SEEN_MORE_TOPIC)
+            })
+            .map(|skill| skill.name.as_str()),
+    );
+    journal::know_tools(skills.iter().map(|skill| {
+        let functions = skill
+            .tool
+            .iter()
+            .cloned()
+            .chain(skill.stop.as_ref().map(|stop| stop.tool.clone()))
+            .collect();
+        (skill.name.as_str(), functions)
+    }));
+}
+
 impl Engine {
     /// `skip_ask`: act without asking the Policy (`LAMP_SKILLS_ASK=skip`),
     /// but for a skill whose `[ask]` is the Policy's `hello`, which is
     /// asked still ([`asks_anyway`]). Without it, or `asking_the_policy`,
     /// nothing a skill starts is done.
     pub fn new(skills: Vec<Skill>, skip_ask: bool) -> Self {
-        // A skill that names `humans/doing_more` is kept out of the journal
-        // ([`journal`]).
-        journal::hide(
-            skills
-                .iter()
-                .filter(|skill| {
-                    skill
-                        .permissions
-                        .topics
-                        .iter()
-                        .any(|topic| topic == SEEN_MORE_TOPIC)
-                })
-                .map(|skill| skill.name.as_str()),
-        );
+        tell_the_journal(&skills);
         Self {
             generation: Arc::new(()),
             skills: skills.into_iter().filter(|skill| skill.enabled).collect(),
@@ -9156,6 +9172,24 @@ impl Engine {
             Some(named) => named.clone(),
             None => last.map_or_else(|| sharing.to_vec(), |one| vec![one]),
         };
+        // The journal's line names each stopped skill's declared kind (else
+        // its name), never the kind as the model sent it: a variant ("seen
+        // drink", "Seen-Eat") is no hidden name (the RL HOLD on #10750).
+        let journaled;
+        let args = match (&named, args) {
+            (Some(_), Value::Object(given)) => {
+                let mut given = given.clone();
+                let words: Vec<&str> = kinds
+                    .iter()
+                    .filter(|(skill, _)| targets.contains(skill))
+                    .map(|(skill, declared)| declared.as_deref().unwrap_or(skill))
+                    .collect();
+                given.insert(STOP_KIND.into(), json!(words));
+                journaled = Value::Object(given);
+                &journaled
+            }
+            _ => args,
+        };
         // What the person hears it is about: "these" for a skill's own, else
         // the one by its name, the kind named, or the group's.
         // A `[stop.done]` way rests only the skills that declare it, each
@@ -9889,6 +9923,7 @@ impl Engine {
     /// Their daily claims remain consumed; ordinary runs still revalidate.
     pub fn replace(&mut self, skills: Vec<Skill>) -> Vec<Run> {
         self.generation = Arc::new(());
+        tell_the_journal(&skills);
         let old = std::mem::replace(
             &mut self.skills,
             skills.into_iter().filter(|skill| skill.enabled).collect(),
