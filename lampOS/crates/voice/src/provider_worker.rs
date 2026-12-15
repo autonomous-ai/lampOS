@@ -460,17 +460,11 @@ pub fn take_keep_link(flags: &[String]) -> (bool, &[String]) {
 }
 /// What the flags after a provider worker's configuration ask for, in the
 /// order `coordinator::provider_arguments` passes them: the continuation,
-/// the sight, the files and the camera context. A flag out of its place or
-/// unknown is refused (by the camera context's parse, which takes the rest).
-pub type Parsed = (
-    Continuation,
-    Option<crate::sight::Sight>,
-    Files,
-    Option<VisualSource>,
-);
+/// the files and the camera context. A flag out of its place or unknown is
+/// refused (by the camera context's parse, which takes the rest).
+pub type Parsed = (Continuation, Files, Option<VisualSource>);
 pub fn parse_flags(dir: &std::path::Path, flags: &[String]) -> io::Result<Parsed> {
     let (continuation, flags) = Continuation::take(flags)?;
-    let (sight, flags) = crate::sight::Sight::take(flags)?;
     let (look, flags) = crate::sight::take_look(flags)?;
     let (look_full, flags) = crate::sight::take_look_full(flags);
     let (thread, flags) = crate::thread::take_file(flags)?;
@@ -577,7 +571,7 @@ pub fn parse_flags(dir: &std::path::Path, flags: &[String]) -> io::Result<Parsed
         scoped_session,
         name_or_follow_up,
     };
-    Ok((continuation, sight, files, visual))
+    Ok((continuation, files, visual))
 }
 /// The eyes' known face as the voice started, before its first session:
 /// that session's person, and where the switch's count starts.
@@ -1833,7 +1827,6 @@ pub async fn run_with_visual_context(
         reporting,
         visual,
         Continuation::Off,
-        None,
         Files::default(),
     )
     .await
@@ -1849,7 +1842,6 @@ pub async fn run_with_continuation(
     reporting: Reporting,
     visual: Option<(VisualSource, BootId)>,
     continuation: Continuation,
-    sight: Option<crate::sight::Sight>,
     files: Files,
 ) -> Result<()> {
     if let Some(path) = files.look {
@@ -2074,7 +2066,7 @@ pub async fn run_with_continuation(
     let visual = visual
         .map(|(source, worker)| ContextDelivery::new(source, boot, worker))
         .transpose()?;
-    serve_with_visual(channels, boot, provider, options, visual, sight).await
+    serve_with_visual(channels, boot, provider, options, visual).await
 }
 
 /// Paired producer/consumer qualification uses the real loop without loading
@@ -2101,7 +2093,7 @@ async fn serve<C: Connect>(
     provider: Supervisor<C>,
     options: Options,
 ) -> Result<()> {
-    serve_with_visual(channels, boot, provider, options, None, None).await
+    serve_with_visual(channels, boot, provider, options, None).await
 }
 
 async fn serve_with_visual<C: Connect>(
@@ -2110,7 +2102,6 @@ async fn serve_with_visual<C: Connect>(
     mut provider: Supervisor<C>,
     options: Options,
     mut visual: Option<ContextDelivery>,
-    mut sight: Option<crate::sight::Sight>,
 ) -> Result<()> {
     channels.control.send(WorkerEvent::Ready)?;
     let coordinated = options.reporting == Reporting::Coordinated;
@@ -3147,10 +3138,6 @@ async fn serve_with_visual<C: Connect>(
                     }
                     visual.send_receipt(|receipt| channels.control.send(WorkerEvent::VisualContext { receipt: receipt.clone() }))?;
                 }
-                // What the lamp's eyes see, with what the person is saying.
-                if let Some(sight) = sight.as_mut() {
-                    sight.offer(intake.handoff.visual_turn().map(|turn| turn.request), &provider);
-                }
                 queue_undelivered(&mut intake.handoff, &mut output);
                 // receive_inputs can observe a newer authority too.
                 prune_retired_output(&mut output, intake.handoff.retired_through);
@@ -4034,6 +4021,7 @@ impl ToolDesk {
                         | Route::DeskStop
                         | Route::Watch
                         | Route::Sleep
+                        | Route::Language
                         | Route::SeenActivity(..)
                 ))
         {
@@ -4125,6 +4113,35 @@ impl ToolDesk {
                     } else {
                         "told the line"
                     }
+                );
+            }
+            Route::Language => {
+                // Answered at once, only for a line heard at the lamp: the
+                // change goes to root's helper, which restarts the voice
+                // once it rests (`language_asked`).
+                let heard = crate::attention::own_request()
+                    .load(std::sync::atomic::Ordering::Acquire)
+                    != request;
+                let onboarding = crate::sleep_asked::during_onboarding(request);
+                let told = crate::language_asked::answer(
+                    &call.name,
+                    &call.args,
+                    heard,
+                    onboarding,
+                    std::path::Path::new(crate::language_asked::SOCKET),
+                );
+                let (sent, sent_us) = tell(&told);
+                self.line(
+                    lineage.session,
+                    request,
+                    &call.name,
+                    called_us,
+                    sent_us,
+                    true,
+                    sent,
+                );
+                eprintln!(
+                    "lamp-voice provider: request {request}: the model asked to change the language or the voice"
                 );
             }
             Route::DeskTime => {
@@ -10234,9 +10251,7 @@ pub(crate) mod tests {
                 owner,
                 snapshot,
                 dials,
-                worker: tokio::spawn(serve_with_visual(
-                    worker, boot, provider, options, visual, None,
-                )),
+                worker: tokio::spawn(serve_with_visual(worker, boot, provider, options, visual)),
                 lease_us: 100_000,
                 _one: one,
             };
@@ -11208,11 +11223,11 @@ pub(crate) mod tests {
             crate::attention::FLAG,
         ]
         .map(str::to_owned);
-        let (_, _, files, _) = parse_flags(dir, &flags).unwrap();
+        let (_, files, _) = parse_flags(dir, &flags).unwrap();
         assert!(files.room_facts && files.cut_ins_not_talk && files.attention);
-        let (_, _, files, _) = crate::second_provider::worker::parse_flags(dir, &flags).unwrap();
+        let (_, files, _) = crate::second_provider::worker::parse_flags(dir, &flags).unwrap();
         assert!(files.cut_ins_not_talk);
-        let (_, _, files, _) = parse_flags(dir, &flags[..1]).unwrap();
+        let (_, files, _) = parse_flags(dir, &flags[..1]).unwrap();
         assert!(!files.cut_ins_not_talk);
         // Puts the process-wide room back when dropped, a failed assertion
         // included.
@@ -11300,7 +11315,7 @@ pub(crate) mod tests {
         let dir = std::path::Path::new("/run/test");
         let flags =
             |list: &[&str]| -> Vec<String> { list.iter().map(|flag| (*flag).to_owned()).collect() };
-        let (_, _, files, _) = parse_flags(
+        let (_, files, _) = parse_flags(
             dir,
             &flags(&[
                 crate::agent_tasks::FLAG,
@@ -11312,7 +11327,7 @@ pub(crate) mod tests {
         .unwrap();
         assert!(files.policy_holds && files.staff_note);
         assert!(files.tools.tasks.as_ref().unwrap().staff_note);
-        let (_, _, files, _) =
+        let (_, files, _) =
             parse_flags(dir, &flags(&[crate::agent_tasks::FLAG, "/run/tasks"])).unwrap();
         assert!(!files.staff_note && !files.tools.tasks.as_ref().unwrap().staff_note);
         assert!(

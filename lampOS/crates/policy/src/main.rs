@@ -19,7 +19,6 @@ use lamp_policy::{
     hedge::Hedged,
     hello::{self, Hello},
     moment::{self, Moment},
-    pictures::{self, Pictures},
     policy::{self, Beside, Options},
     progress::{self, LocalTime, Progress},
     record::private_dir,
@@ -32,7 +31,7 @@ use std::{
     time::Duration,
 };
 
-const USAGE: &str = "usage: lamp-policy --key-file ABSOLUTE_PATH --log-dir ABSOLUTE_DIR [--endpoint URL] [--model NAME] [--deadline-ms N] [--hedge-after-ms N] [--bus-root ABSOLUTE_DIR] [--progress] [--hello] [--utc-offset-minutes N | --zone system|NAME] [--act progress] [--act hello] [--hello-by-rule] [--hello-quiet to-the-lamp] [--rules] [--act attention] [--attention-next] [--rule-decides KIND[;KIND...]] [--gate] [--gate-by-rule] [--addons] [--act addon] [--images MODEL [--sight-file ABSOLUTE_PATH]]";
+const USAGE: &str = "usage: lamp-policy --key-file ABSOLUTE_PATH --log-dir ABSOLUTE_DIR [--endpoint URL] [--model NAME] [--deadline-ms N] [--hedge-after-ms N] [--bus-root ABSOLUTE_DIR] [--progress] [--hello] [--utc-offset-minutes N | --zone system|NAME] [--act progress] [--act hello] [--hello-by-rule] [--hello-quiet to-the-lamp] [--rules] [--act attention] [--attention-next] [--rule-decides KIND[;KIND...]] [--gate] [--gate-by-rule] [--addons] [--act addon]";
 const HELP: &str = "The lamp's policy, in shadow mode: judges whether each thing the voice hears was said to\n\
 the lamp, publishes the decision on the bus (policy/decisions) and writes it down. Nothing\n\
 acts on it. See docs/policy.md.\n\
@@ -101,12 +100,6 @@ acts on it. See docs/policy.md.\n\
                  6 a day unless goals/set changes it, every source counted), the kept rules with
                  --rules, then the rule. The goals are kept in --log-dir and changed on goals/set.
                  Needs --gate. Off unless set\n\
-  --images       also ask MODEL (typesafe/jev-1.14 takes pictures) each attention question twice at once,\n\
-                 without the eyes' newest frame and with it and six questions about it, and write both\n\
-                 to pictures-YYYY-MM-DD.jsonl. Shadow; the decision never waits for it. A frame is sent\n\
-                 only while the eyes keep one (the camera is permitted while the microphone is) and it\n\
-                 is at most 1 s old; it is never written. Off unless set\n\
-  --sight-file   the eyes' frame (default /run/lampos-eyes/sight.jpg). Needs --images\n\
 What is heard is sent to the decision model's service. Do not run this on real speech in the\n\
 office until the owner has said so: it is for played tests.";
 
@@ -159,10 +152,6 @@ struct Arguments {
     /// A question unanswered this long is asked again on a second
     /// connection (`--hedge-after-ms`, #1522): off unless set.
     hedge_after: Option<Duration>,
-    /// The images model asked with the eyes' frame (`--images`, #871): off
-    /// unless set.
-    images: Option<String>,
-    sight_file: Option<PathBuf>,
 }
 
 fn parse(arguments: impl Iterator<Item = String>) -> Result<Option<Arguments>, String> {
@@ -181,7 +170,6 @@ fn parse(arguments: impl Iterator<Item = String>) -> Result<Option<Arguments>, S
     let mut attention_next = false;
     let mut rule_decides: Option<Vec<lamp_policy::replay::Kind>> = None;
     let mut hedge_after = None;
-    let (mut images, mut sight_file) = (None, None);
     let mut arguments = arguments;
     while let Some(option) = arguments.next() {
         if option == "--help" || option == "-h" {
@@ -225,14 +213,6 @@ fn parse(arguments: impl Iterator<Item = String>) -> Result<Option<Arguments>, S
             "--key-file" => key_file.replace(absolute(&value)?).is_some(),
             "--log-dir" => log_dir.replace(absolute(&value)?).is_some(),
             "--bus-root" => bus.replace(absolute(&value)?).is_some(),
-            "--sight-file" => sight_file.replace(absolute(&value)?).is_some(),
-            "--images" => {
-                if value.is_empty() || value.chars().any(char::is_control) || value.starts_with('-')
-                {
-                    return Err("--images is the model asked with the picture".into());
-                }
-                images.replace(value).is_some()
-            }
             "--endpoint" => {
                 Endpoint::parse(&value)?;
                 endpoint.replace(value).is_some()
@@ -358,9 +338,6 @@ fn parse(arguments: impl Iterator<Item = String>) -> Result<Option<Arguments>, S
     if act_addon && !addons {
         return Err("--act addon needs --addons".into());
     }
-    if sight_file.is_some() && images.is_none() {
-        return Err("--sight-file needs --images".into());
-    }
     Ok(Some(Arguments {
         key_file: key_file.ok_or("--key-file is required")?,
         log_dir: log_dir.ok_or("--log-dir is required")?,
@@ -385,8 +362,6 @@ fn parse(arguments: impl Iterator<Item = String>) -> Result<Option<Arguments>, S
         attention_next,
         rule_decides: rule_decides.unwrap_or_default(),
         hedge_after,
-        images,
-        sight_file,
     }))
 }
 
@@ -464,7 +439,7 @@ fn run(arguments: &Arguments) -> io::Result<()> {
         None => Bus::from_environment()?,
     };
     log(&format!(
-        "started endpoint={} model={} deadline_ms={} pause_ms={} log_dir={} bus_root={} shadow={}{}{}{}",
+        "started endpoint={} model={} deadline_ms={} pause_ms={} log_dir={} bus_root={} shadow={}{}{}",
         arguments.endpoint,
         arguments.model,
         arguments.deadline.as_millis(),
@@ -477,10 +452,6 @@ fn run(arguments: &Arguments) -> io::Result<()> {
             .zone
             .as_ref()
             .map_or_else(String::new, |zone| format!(" zone={zone}")),
-        arguments
-            .images
-            .as_ref()
-            .map_or_else(String::new, |model| format!(" images={model}")),
     ));
     let options = Options {
         log_dir: arguments.log_dir.clone(),
@@ -491,24 +462,6 @@ fn run(arguments: &Arguments) -> io::Result<()> {
     };
     // Nothing sets the flag: the process runs until it is killed.
     let stop = AtomicBool::new(false);
-    // The picture's two askings, each on its own connection to the images
-    // model, on a thread of their own (#871).
-    let pictures = match &arguments.images {
-        Some(model) => Some(Pictures::start(
-            Jev::new(&arguments.endpoint, model, &arguments.key_file)?,
-            Jev::new(&arguments.endpoint, model, &arguments.key_file)?,
-            pictures::Options {
-                sight_file: arguments
-                    .sight_file
-                    .clone()
-                    .unwrap_or_else(|| pictures::SIGHT_FILE.into()),
-                deadline: arguments.deadline.max(Duration::from_secs(10)),
-                log_dir: arguments.log_dir.clone(),
-                presence: pictures::Presence::default(),
-            },
-        )?),
-        None => None,
-    };
     // Each question that may speak first a judge of its own, on its own
     // connection: no question waits for another.
     let judge = || Jev::new(&arguments.endpoint, &arguments.model, &arguments.key_file);
@@ -552,7 +505,6 @@ fn run(arguments: &Arguments) -> io::Result<()> {
     let beside = Beside {
         progress,
         hello,
-        pictures,
         attention_next: arguments.attention_next,
         rule_decides: arguments.rule_decides.clone(),
         timing: policy::Timing::LAMP,
@@ -640,8 +592,6 @@ mod tests {
                 attention_next: false,
                 rule_decides: Vec::new(),
                 hedge_after: None,
-                images: None,
-                sight_file: None,
             }
         );
         let least = of("--log-dir /d --key-file /k").unwrap().unwrap();
@@ -671,8 +621,6 @@ mod tests {
                 attention_next: false,
                 rule_decides: Vec::new(),
                 hedge_after: None,
-                images: None,
-                sight_file: None,
             }
         );
         // The progress question, and the lamp's local time for it.
@@ -689,27 +637,11 @@ mod tests {
             (zoned.zone.as_deref(), zoned.utc_offset_minutes),
             (Some("system"), None)
         );
-        // The picture's askings (#871), with the eyes' frame where it is
-        // unless another is named.
-        let pictured = of("--log-dir /d --key-file /k --images typesafe/jev-1.14")
+        // The hello question (#883).
+        let greeting = of("--log-dir /d --key-file /k --hello --act hello")
             .unwrap()
             .unwrap();
-        assert_eq!(
-            (pictured.images.as_deref(), pictured.sight_file.as_deref()),
-            (Some("typesafe/jev-1.14"), None)
-        );
-        let elsewhere = of("--log-dir /d --key-file /k --images m --sight-file /tmp/sight.jpg")
-            .unwrap()
-            .unwrap();
-        assert_eq!(
-            elsewhere.sight_file.as_deref(),
-            Some(std::path::Path::new("/tmp/sight.jpg"))
-        );
-        // Beside the hello question (#883), as on lamp-4ace.
-        let greeting = of("--log-dir /d --key-file /k --hello --act hello --images m")
-            .unwrap()
-            .unwrap();
-        assert!(greeting.hello && greeting.act_hello && greeting.images.is_some());
+        assert!(greeting.hello && greeting.act_hello);
         assert_eq!(questions(&greeting), " hello=true act=hello");
         assert!(!greeting.hello_quiet_to_the_lamp);
         // The hello's quiet counting only talk to the lamp (#1155).
@@ -969,16 +901,22 @@ mod tests {
             "--key-file /k --log-dir /d --zone system --zone system",
             "--key-file /k --log-dir /d --zone system --utc-offset-minutes 420",
             "--key-file /k --log-dir /d --utc-offset-minutes 0 --zone UTC",
-            "--key-file /k --log-dir /d --sight-file /s",
-            "--key-file /k --log-dir /d --images m --sight-file s",
-            "--key-file /k --log-dir /d --images --progress",
-            "--key-file /k --log-dir /d --images m --images m",
         ] {
             assert!(of(refused).is_err(), "{refused:?}");
         }
         assert_eq!(
             of("--key-file /k --log-dir /d --shadow off").unwrap_err(),
             "unknown option --shadow"
+        );
+        // The picture's askings (#871) are gone with the eyes' sight file
+        // (#10152): a line that still names them is refused.
+        assert_eq!(
+            of("--key-file /k --log-dir /d --images m").unwrap_err(),
+            "unknown option --images"
+        );
+        assert_eq!(
+            of("--key-file /k --log-dir /d --sight-file /s").unwrap_err(),
+            "unknown option --sight-file"
         );
         assert_eq!(
             of("--key-file /k --log-dir /d --hello-by-rule").unwrap_err(),

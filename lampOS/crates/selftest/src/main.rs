@@ -1,6 +1,8 @@
 //! `lamp-selftest`: checks each part of the lamp once, keeps the report
 //! under /var/lib/lampOS/selftest/, publishes it on `lamp/selftest`, and
 //! prints one line a part (docs/selftest.md).
+mod compliance;
+
 use lamp_bus::Bus;
 use lamp_msgs::{Occasion, SelfTest, Verdict};
 use lamp_selftest::{
@@ -12,10 +14,13 @@ use std::{
     time::Instant,
 };
 
-const USAGE: &str = "usage: lamp-selftest [--occasion factory|first-boot|on-demand] [--dir ABSOLUTE] [--bus-root ABSOLUTE]";
+const USAGE: &str = "usage: lamp-selftest [--occasion factory|first-boot|on-demand] [--dir ABSOLUTE] [--bus-root ABSOLUTE]\n       lamp-selftest --check-parts [--bus-root ABSOLUTE]";
 const HELP: &str = "Checks each part of the lamp within two minutes and says pass, fail,
 not fitted or not checked for each, with one reason. The report is kept in
 --dir (default /var/lib/lampOS/selftest) and published on lamp/selftest.
+
+--check-parts only compares installed parts with lamp/health and running
+services. It prints the result without touching hardware or replacing the report.
 
 Exit status: 0 every part passed or is not fitted, 1 a part failed,
 3 a part could not be checked, 2 the run could not be made (the arguments
@@ -34,6 +39,7 @@ fn finished(verdict: Verdict) -> u8 {
 }
 
 struct Arguments {
+    check_parts: bool,
     occasion: Occasion,
     dir: PathBuf,
     bus_root: Option<PathBuf>,
@@ -41,16 +47,20 @@ struct Arguments {
 
 fn parse(given: &[String]) -> Result<Option<Arguments>, String> {
     let mut arguments = Arguments {
+        check_parts: false,
         occasion: Occasion::OnDemand,
         dir: report::DIR.into(),
         bus_root: None,
     };
+    let mut full_run = false;
     let mut given = given.iter();
     while let Some(flag) = given.next() {
         let mut value = || given.next().ok_or_else(|| format!("{flag} needs a value"));
         match flag.as_str() {
             "-h" | "--help" => return Ok(None),
+            "--check-parts" => arguments.check_parts = true,
             "--occasion" => {
+                full_run = true;
                 arguments.occasion = match value()?.as_str() {
                     "factory" => Occasion::Factory,
                     "first-boot" => Occasion::FirstBoot,
@@ -58,10 +68,16 @@ fn parse(given: &[String]) -> Result<Option<Arguments>, String> {
                     other => return Err(format!("no occasion {other:?}")),
                 }
             }
-            "--dir" => arguments.dir = absolute(flag, value()?)?,
+            "--dir" => {
+                full_run = true;
+                arguments.dir = absolute(flag, value()?)?;
+            }
             "--bus-root" => arguments.bus_root = Some(absolute(flag, value()?)?),
             other => return Err(format!("unknown argument {other:?}")),
         }
+    }
+    if arguments.check_parts && full_run {
+        return Err("--check-parts accepts only --bus-root".into());
     }
     Ok(Some(arguments))
 }
@@ -95,6 +111,11 @@ fn main() -> ExitCode {
         Ok(bus) => bus,
         Err(status) => return ExitCode::from(status),
     };
+    if arguments.check_parts {
+        let result = compliance::check(&bus);
+        println!("{}", result.line());
+        return ExitCode::from(finished(result.verdict));
+    }
     // A passive run never begins inside a turn (#812): it waits for the
     // voice to rest, and leaves the run for the next time if it does not.
     if arguments.occasion == Occasion::FirstBoot
@@ -199,6 +220,15 @@ mod tests {
     #[test]
     fn arguments_have_defaults_and_refuse_what_they_do_not_know() {
         let plain = args(&[]).unwrap().unwrap();
+        assert!(!plain.check_parts);
+        assert!(
+            args(&["--check-parts", "--bus-root", "/tmp/bus"])
+                .unwrap()
+                .unwrap()
+                .check_parts
+        );
+        assert!(args(&["--check-parts", "--occasion", "factory"]).is_err());
+        assert!(args(&["--dir", "/tmp/out", "--check-parts"]).is_err());
         assert_eq!(plain.occasion, Occasion::OnDemand);
         assert_eq!(plain.dir, PathBuf::from("/var/lib/lampOS/selftest"));
         let factory = args(&["--occasion", "factory", "--dir", "/tmp/x"])

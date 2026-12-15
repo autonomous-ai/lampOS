@@ -287,9 +287,10 @@ fn the_bridge_reaches_no_other_parts_state_config_or_credentials() {
         ("/run/lampos-say", "voice/say"),
         ("/run/lampos-schedule", "schedule/call"),
         ("/run/lampos-body", "body/mood and body/gaze"),
+        ("/run/lampos-eyes", "eyes/who"),
         (
-            "/run/lampos-eyes",
-            "eyes/who, and camera/jpeg from the eyes' sight file",
+            "/run/lampos-eyes-image",
+            "camera/jpeg: the eyes' newest camera/image frame, read while a client subscribes, the kit is on, the lamp is not private and the ring shows its mark (#10152, c7719145864 ruling 2)",
         ),
         (
             "/etc/systemd/system",

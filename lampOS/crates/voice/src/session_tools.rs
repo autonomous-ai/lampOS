@@ -186,7 +186,7 @@ impl Watch {
             .chain(
                 every_skills_folder(settings)
                     .into_iter()
-                    .map(|folder| folder.join(CATALOG_FILE)),
+                    .map(|folder| crate::tools::skills_catalog(&folder)),
             )
             // The connected services' folder too ([`crate::services`]).
             .chain(

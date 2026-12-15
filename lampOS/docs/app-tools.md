@@ -181,7 +181,10 @@ route declares its functions at each request.
   on #8386 to the first builder's 20:39). `use_skill`'s "Your skills"
   section is at about 4,066 of its 4,096 bytes (`SECTION_MOST_BYTES`,
   measured on #8375): one more line cuts `wellbeing_nudges` again, as train
-  1182 failed. So the app's tools get a section of their own in the
+  1182 failed. (On #10682, 15 Dec: 2,768 bytes told with the skills' `when`
+  lines, 4,036 without, of 4,096, from
+  `every_product_skill_s_line_is_whole_in_use_skill_s_section` run with
+  `--nocapture`.) So the app's tools get a section of their own in the
   instruction, under its own bound, **`APP_SECTION_MOST_BYTES` = 1,536
   bytes** (the first builder's 20:41 and Heron's 20:42 on #8386, in place
   of the 1,024 first written), and nothing is added to `use_skill`'s

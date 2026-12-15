@@ -30,9 +30,18 @@ sha2.workspace = true
 tokio = { version = "=1.53.1", features = ["rt", "net", "time", "sync", "macros", "io-util", "signal", "process"] }
 tokio-tungstenite = { version = "=0.30.0", default-features = false, features = ["handshake"] }
 futures-util = { version = "=0.3.34", default-features = false, features = ["std", "sink"] }
+# camera/jpeg's frame from camera/image (#10152), sent as the camera made it:
+# its file opened never through a link and never waiting (`O_NOFOLLOW`,
+# `O_NONBLOCK`), as lamp-control opens it.
+libc = "0.2"
 # A deployed app's process group ended (SIGTERM, then SIGKILL), with
 # rustix's safe calls, as lamp-ipc ends its children.
 rustix = { version = "1.1", features = ["process"] }
+
+[dev-dependencies]
+# The camera's test frames (`camera_topic::test_frame`, `tests/bridge.rs`),
+# pure Rust, as lamp-control, the voice and lamp-eyes pin it.
+jpeg-encoder = "=0.7.1"
 
 [lints]
 workspace = true

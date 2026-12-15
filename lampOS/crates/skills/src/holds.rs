@@ -8,9 +8,9 @@
 //! again at every update (a product lamp, build 11756: restarted at 11:03,
 //! 11:03 and 11:39, and its water nudge rarely came).
 //!
-//! The holds are written to one small file in the program's runtime folder
-//! (`--tools-dir`, `/run/lampos-skills`: tmpfs, gone at a reboot, kept
-//! through a restart by the unit's `RuntimeDirectoryPreserve=restart`): the
+//! The holds are kept on the bus, the kept value of `skills/holds` (#10709;
+//! before, a file in the runtime folder): the bus's root is tmpfs, gone at
+//! a reboot and kept through a restart of the program. It says the
 //! boot, when it was written, and each hold's skill, trigger, a fingerprint
 //! of the trigger, when it began and was last seen holding. A hold is taken
 //! back at the start only on the same boot, for the same skill and the same
@@ -27,18 +27,11 @@
 //! the same after a restart; `daily.json` keeps only which daily chances
 //! were claimed, none of these.
 use crate::{Nudge, Trigger};
+use lamp_bus::{Bus, Publisher};
+use lamp_msgs::SkillHolds;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::{
-    collections::BTreeMap,
-    fs,
-    io::{self, Read, Write},
-    os::unix::fs::OpenOptionsExt,
-    path::{Path, PathBuf},
-};
-
-/// The file in the runtime folder (`--tools-dir`) that keeps the holds.
-pub const FILE: &str = "holds.json";
+use std::{collections::BTreeMap, io};
 /// Only a trigger whose `for` is at least this long is kept: a shorter one
 /// loses little to a restart of a few seconds.
 pub const KEPT_FROM_US: u64 = 60_000_000;
@@ -55,7 +48,6 @@ const VERSION: u32 = 2;
 /// The most holds kept, and the largest file read; the most skills and
 /// groups whose limits are kept, each.
 const MOST_HOLDS: usize = 256;
-const MOST_BYTES: u64 = 64 * 1024;
 
 /// One trigger's hold, as kept.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -182,6 +174,12 @@ struct Kept {
     version: u32,
     boot: String,
     written_us: u64,
+    /// The holds could not be kept (too big for the bus, or not
+    /// published): what was kept before is no longer so, and nothing is
+    /// taken back ([`SkillHolds`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    unknown: bool,
+    #[serde(default)]
     holds: Vec<Hold>,
     #[serde(default)]
     limits: Limits,
@@ -208,44 +206,36 @@ pub fn fingerprint(trigger: &Trigger) -> String {
 
 /// Where the holds are kept, on which boot, and what was last written.
 pub struct Keeper {
-    file: PathBuf,
+    bus: Bus,
+    out: Publisher,
     boot: String,
     written: Option<(u64, Vec<Hold>, Limits)>,
     faulted: bool,
 }
 
 impl Keeper {
-    pub fn new(file: PathBuf, boot: String) -> Self {
-        Self {
-            file,
+    /// Keeping on `bus`'s `skills/holds`, declared now.
+    pub fn new(bus: &Bus, boot: String) -> io::Result<Self> {
+        Ok(Self {
+            out: bus.publisher_declared(SkillHolds::TOPIC, &SkillHolds::declaration(), "skills")?,
+            bus: bus.clone(),
             boot,
             written: None,
             faulted: false,
-        }
+        })
     }
 
-    pub fn file(&self) -> &Path {
-        &self.file
-    }
-
-    /// The holds kept on this boot, if the file is there, is this boot's,
-    /// and was not written after `now_us` (a test's skipped clock is not
-    /// carried into a new process). A file of another boot, or one that
-    /// can't be read, is none.
+    /// The holds kept on this boot, if the bus keeps any, of this boot, not
+    /// said unknown, and not written after `now_us` (a test's skipped clock
+    /// is not carried into a new process). Another boot's, or unknown, is
+    /// none; a value that can't be read is why.
     pub fn read(&self, now_us: u64) -> io::Result<Option<Restored>> {
-        let mut text = String::new();
-        match fs::OpenOptions::new()
-            .read(true)
-            .custom_flags(libc::O_NOFOLLOW)
-            .open(&self.file)
-        {
-            Ok(file) => file.take(MOST_BYTES).read_to_string(&mut text)?,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
-            Err(error) => return Err(error),
+        let Some(message) = self.bus.latest(SkillHolds::TOPIC)? else {
+            return Ok(None);
         };
-        let kept: Kept = serde_json::from_str(&text)
-            .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
-        if !(1..=VERSION).contains(&kept.version)
+        let kept: Kept = message.parse()?;
+        if kept.unknown
+            || !(1..=VERSION).contains(&kept.version)
             || kept.boot != self.boot
             || kept.written_us > now_us
             || kept.holds.len() > MOST_HOLDS
@@ -265,9 +255,10 @@ impl Keeper {
     /// `holds` and `limits` written at `now_us` when they differ from the
     /// last written but for when each hold was last seen holding and each
     /// waiting member last held back, or, while any hold is kept,
-    /// [`WRITE_EVERY_US`] after the last write. A write
-    /// that fails removes the file, so a hold dropped since, or a limit
-    /// older than now, is never taken back; the first failure is said.
+    /// [`WRITE_EVERY_US`] after the last write. A value too big for the bus,
+    /// or one not published, is said unknown in its place, so a hold dropped
+    /// since, or a limit older than now, is never taken back; the first
+    /// failure is said.
     pub(crate) fn keep(&mut self, mut holds: Vec<Hold>, mut limits: Limits, now_us: u64) {
         holds.truncate(MOST_HOLDS);
         limits.truncate();
@@ -290,25 +281,33 @@ impl Keeper {
             version: VERSION,
             boot: self.boot.clone(),
             written_us: now_us,
+            unknown: false,
             holds,
             limits,
         };
-        match write(&self.file, &kept) {
+        match self.publish(&kept) {
             Ok(()) => self.faulted = false,
             Err(error) => {
-                // What the file kept is older than what holds now (a hold
-                // dropped since, or its chance had): removed, best effort,
-                // so a restart takes back nothing rather than that.
-                let gone = match fs::remove_file(&self.file) {
-                    Ok(()) => "removed".to_owned(),
-                    Err(why) if why.kind() == io::ErrorKind::NotFound => "none there".into(),
-                    Err(why) => format!("not removed: {why}"),
+                // What was kept is older than what holds now (a hold
+                // dropped since, or its chance had): said unknown, best
+                // effort, so a restart takes back nothing rather than that.
+                let unknown = Kept {
+                    version: VERSION,
+                    boot: self.boot.clone(),
+                    written_us: now_us,
+                    unknown: true,
+                    holds: Vec::new(),
+                    limits: Limits::default(),
+                };
+                let said = match self.publish(&unknown) {
+                    Ok(()) => "said unknown".to_owned(),
+                    Err(why) => format!("not said unknown: {why}"),
                 };
                 if !self.faulted {
                     self.faulted = true;
                     eprintln!(
-                        "lamp-skills: the holds not kept in {}: {error}; the file {gone}",
-                        self.file.display()
+                        "lamp-skills: the holds not kept on {}: {error}; {said}",
+                        SkillHolds::TOPIC
                     );
                 }
             }
@@ -316,35 +315,27 @@ impl Keeper {
         // Tried again at the next change or the next cadence, not at once.
         self.written = Some((now_us, kept.holds, kept.limits));
     }
-}
 
-/// The file written whole: beside it, made new (never through a link, a
-/// file a cut-off run left there removed first), then moved over it, as
-/// [`crate::keep_names`] writes. Not synced: it is on tmpfs, which a power
-/// cut empties anyway.
-fn write(file: &Path, kept: &Kept) -> io::Result<()> {
-    let text = serde_json::to_vec(kept).map_err(io::Error::other)?;
-    let new = file.with_extension("new");
-    match fs::symlink_metadata(&new) {
-        Ok(meta) if meta.file_type().is_symlink() => {
+    /// `kept` published whole, or refused when over [`SkillHolds::PAYLOAD_MOST`].
+    fn publish(&mut self, kept: &Kept) -> io::Result<()> {
+        let bytes = serde_json::to_vec(kept).map_err(io::Error::other)?;
+        if bytes.len() > SkillHolds::PAYLOAD_MOST {
             return Err(io::Error::other(format!(
-                "{} is a link: refused",
-                new.display()
+                "{} bytes, over the bus's {}",
+                bytes.len(),
+                SkillHolds::PAYLOAD_MOST
             )));
         }
-        Ok(_) => fs::remove_file(&new)?,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-        Err(error) => return Err(error),
+        self.out
+            .publish_json(lamp_ipc::monotonic_us(), kept)
+            .map(drop)
     }
-    let mut out = fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .custom_flags(libc::O_NOFOLLOW)
-        .mode(0o600)
-        .open(&new)?;
-    out.write_all(&text)?;
-    drop(out);
-    fs::rename(&new, file)
+}
+
+/// The kept value of `skills/holds` on `bus`, as JSON, for a test or a
+/// tool; none when nothing is kept.
+pub fn kept_on(bus: &Bus) -> Option<serde_json::Value> {
+    bus.latest(SkillHolds::TOPIC).ok()??.parse().ok()
 }
 
 #[cfg(test)]
@@ -364,17 +355,31 @@ mod tests {
         }
     }
 
+    /// A bus of the test's own, and a value put on it as kept.
+    fn bus() -> (tempfile::TempDir, Bus) {
+        let dir = tempfile::tempdir().unwrap();
+        let bus = Bus::new(dir.path().join("bus")).unwrap();
+        (dir, bus)
+    }
+
+    fn put(bus: &Bus, text: &str) {
+        let value: serde_json::Value = serde_json::from_str(text).unwrap();
+        bus.publisher_declared(SkillHolds::TOPIC, &SkillHolds::declaration(), "test")
+            .unwrap()
+            .publish_json(1, &value)
+            .unwrap();
+    }
+
     /// Written at a change at once, and only every 30 s while it only goes
     /// on holding; read back on its boot only, never one written later.
     #[test]
     fn written_at_a_change_and_on_a_cadence_and_read_on_its_boot() {
-        let dir = tempfile::tempdir().unwrap();
-        let file = dir.path().join(FILE);
-        let mut keeper = Keeper::new(file.clone(), "boot-a".into());
+        let (_dir, bus) = bus();
+        let mut keeper = Keeper::new(&bus, "boot-a".into()).unwrap();
         keeper.keep(vec![hold(10, 10)], Limits::default(), 10);
-        let first = fs::read(&file).unwrap();
+        let first = kept_on(&bus).unwrap();
         keeper.keep(vec![hold(10, 20_000_000)], Limits::default(), 20_000_000);
-        assert_eq!(fs::read(&file).unwrap(), first, "only seen again: not due");
+        assert_eq!(kept_on(&bus).unwrap(), first, "only seen again: not due");
         keeper.keep(vec![hold(10, 31_000_000)], Limits::default(), 31_000_000);
         let read = keeper.read(32_000_000).unwrap().unwrap();
         assert_eq!(read.written_us, 31_000_000);
@@ -389,43 +394,40 @@ mod tests {
             40_000_000
         );
         assert!(keeper.read(39_000_000).unwrap().is_none(), "written later");
-        let other = Keeper::new(file.clone(), "boot-b".into());
+        let other = Keeper::new(&bus, "boot-b".into()).unwrap();
         assert!(other.read(50_000_000).unwrap().is_none(), "another boot");
         keeper.keep(Vec::new(), Limits::default(), 41_000_000);
         assert!(keeper.read(42_000_000).unwrap().unwrap().holds.is_empty());
-        fs::write(&file, "not json").unwrap();
+        put(&bus, "\"not holds\"");
         assert!(keeper.read(42_000_000).is_err());
-        assert!(!dir.path().join("holds.new").exists());
     }
 
-    /// A write that fails (here its new file is a link, refused) removes
-    /// what the file kept: a hold dropped since is never taken back.
+    /// #10709: holds too big for the bus are said unknown in their place,
+    /// so nothing kept before is taken back; the next that fits is kept.
     #[test]
-    fn a_failed_write_leaves_no_hold_to_take_back() {
-        let dir = tempfile::tempdir().unwrap();
-        let file = dir.path().join(FILE);
-        let mut keeper = Keeper::new(file.clone(), "boot-a".into());
+    fn holds_too_big_for_the_bus_are_said_unknown_and_none_taken_back() {
+        let (_dir, bus) = bus();
+        let mut keeper = Keeper::new(&bus, "boot-a".into()).unwrap();
         keeper.keep(vec![hold(10, 10)], Limits::default(), 10);
         assert_eq!(keeper.read(11).unwrap().unwrap().holds.len(), 1);
-        std::os::unix::fs::symlink(dir.path().join("elsewhere"), dir.path().join("holds.new"))
-            .unwrap();
-        keeper.keep(Vec::new(), Limits::default(), 20);
-        assert!(!file.exists(), "the old holds removed");
+        let mut big = hold(10, 10);
+        big.fingerprint = "f".repeat(300);
+        keeper.keep(vec![big; MOST_HOLDS], Limits::default(), 20);
+        let said = kept_on(&bus).unwrap();
+        assert_eq!(said["unknown"], true, "{said}");
+        assert_eq!(said["holds"], serde_json::json!([]));
         assert!(keeper.read(21).unwrap().is_none());
-        assert!(
-            !dir.path().join("elsewhere").exists(),
-            "never through the link"
-        );
+        keeper.keep(Vec::new(), Limits::default(), 30);
+        assert!(keeper.read(31).unwrap().unwrap().holds.is_empty());
     }
 
     /// The limits are written at once when they change, with no hold kept,
-    /// and read back; a version-1 file (holds only) is read with none, and
+    /// and read back; a version-1 value (holds only) is read with none, and
     /// a later version is refused.
     #[test]
     fn limits_written_at_a_change_and_an_older_file_read_without_them() {
-        let dir = tempfile::tempdir().unwrap();
-        let file = dir.path().join(FILE);
-        let mut keeper = Keeper::new(file.clone(), "boot-a".into());
+        let (_dir, bus) = bus();
+        let mut keeper = Keeper::new(&bus, "boot-a".into()).unwrap();
         keeper.keep(Vec::new(), Limits::default(), 10);
         let mut limits = Limits::default();
         limits
@@ -441,11 +443,15 @@ mod tests {
         keeper.keep(Vec::new(), limits.clone(), 11);
         let read = keeper.read(12).unwrap().unwrap();
         assert_eq!((read.written_us, read.limits), (11, limits));
-        let old = r#"{"version":1,"boot":"boot-a","written_us":3,"holds":[]}"#;
-        fs::write(&file, old).unwrap();
+        put(
+            &bus,
+            r#"{"version":1,"boot":"boot-a","written_us":3,"holds":[]}"#,
+        );
         assert_eq!(keeper.read(4).unwrap().unwrap().limits, Limits::default());
-        let new = r#"{"version":3,"boot":"boot-a","written_us":3,"holds":[]}"#;
-        fs::write(&file, new).unwrap();
+        put(
+            &bus,
+            r#"{"version":3,"boot":"boot-a","written_us":3,"holds":[]}"#,
+        );
         assert!(keeper.read(4).unwrap().is_none());
     }
 }

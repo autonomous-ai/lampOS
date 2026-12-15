@@ -12,14 +12,25 @@ use std::{
 use tokio::net::TcpListener;
 
 const USAGE: &str = "usage: lamp-bridge [--port 8765] [--bind 0.0.0.0] [--bus-root ABSOLUTE_DIR] \
-[--run ABSOLUTE_DIR] [--think-fast SOCKET] [--apps ABSOLUTE_DIR] [--app-namespaces]
+[--run ABSOLUTE_DIR] [--think-fast SOCKET] [--apps ABSOLUTE_DIR] [--app-namespaces] \
+[--kit-flag ABSOLUTE_FILE] [--boot-id ID]
 
 Serves the lamp's bus topics and service sockets over Foxglove's WebSocket protocol
 (foxglove.websocket.v1, JSON) and Mirror (the kit's viewer), both on the one port, to anyone who
 can reach it: there is no pairing and no grant.
   --bus-root    the bus (LAMP_BUS_ROOT, else /run/lampos-bus)
   --run         where the lamp's runtime folders are (/run): every service socket and the
-                eyes' sight file under it, as the product's units name them
+                eyes' camera/image folder (lampos-eyes-image) under it, as the product's units
+                name them; camera/jpeg sends the frame a camera/image message of the eyes'
+                names there, at most 5 a second while a client subscribes, as the camera made
+                it (1280 by 960 on the product), and only while the kit is on, the lamp is not
+                private (voice/privacy) and the ring says it shows the camera's mark
+                (light/mark, light/mark_drawn)
+  --kit-flag    the kit's switch as the app's Connect SDK writes it, in a file of this user's
+                (a simulator's), read at every look of the camera; else the lamp's own, root's
+                /etc/systemd/system/lamp-control.service.d/developer.conf
+  --boot-id     the boot's clock id the ring's mark is asked on (else
+                /proc/sys/kernel/random/boot_id, macOS's boot session uuid)
   --think-fast  think/fast's socket (LAMP_BRIDGE_THINK_FAST, else RUN/lampos-tasks/think.sock)
   --apps        where deployed apps live (LAMP_BRIDGE_APPS, else /var/lib/lampos-bridge/apps,
                 made 0700 on first use)
@@ -43,6 +54,8 @@ struct Options {
     think_fast: Option<PathBuf>,
     apps: Option<PathBuf>,
     app_namespaces: bool,
+    kit_flag: Option<PathBuf>,
+    boot_id: Option<String>,
 }
 
 impl Options {
@@ -56,6 +69,8 @@ impl Options {
             think_fast: None,
             apps: None,
             app_namespaces: false,
+            kit_flag: None,
+            boot_id: None,
         };
         let mut given = arguments.iter();
         while let Some(flag) = given.next() {
@@ -92,6 +107,9 @@ impl Options {
                 "--run" => options.run = absolute()?,
                 "--think-fast" => options.think_fast = Some(absolute()?),
                 "--apps" => options.apps = Some(absolute()?),
+                "--kit-flag" => options.kit_flag = Some(absolute()?),
+                "--boot-id" if value.is_empty() => return Err("--boot-id: an id, please".into()),
+                "--boot-id" => options.boot_id = Some(value.clone()),
                 other => return Err(format!("{other}: not an option of lamp-bridge")),
             }
         }
@@ -180,6 +198,29 @@ async fn run(options: Options) -> io::Result<()> {
     config.apps.namespaces = options.app_namespaces;
     config.skills =
         lamp_bridge::skills::SkillsConfig::from_environment(|variable| env::var(variable).ok());
+    // The kit's switch, read at every look of the camera: the lamp's own
+    // unless a simulator names its own (the product's unit never does).
+    let kit_flag = options
+        .kit_flag
+        .clone()
+        .unwrap_or_else(|| PathBuf::from(lamp_msgs::kit::FLAG));
+    if let Some(flag) = &options.kit_flag {
+        config.kit = lamp_bridge::KitGate::flag(flag.clone());
+    }
+    if let Some(id) = &options.boot_id {
+        config.clock_id = id.clone();
+    }
+    eprintln!(
+        "lamp-bridge: camera/jpeg reads the camera only while the kit is on ({}, now {}), the lamp is not private (voice/privacy) and the ring shows its mark ({}, on boot {})",
+        kit_flag.display(),
+        if config.kit.on() { "on" } else { "off" },
+        lamp_bridge::MARK_SOURCE,
+        if config.clock_id.is_empty() {
+            "none: no frame is sent"
+        } else {
+            &config.clock_id
+        }
+    );
     eprintln!(
         "lamp-bridge: apps in {}{}{}",
         config.apps.root.display(),
@@ -272,6 +313,28 @@ mod tests {
         assert!(parse(&["--run", "relative"]).is_err());
         assert!(parse(&["--port"]).is_err());
         assert!(parse(&["--colour", "red"]).is_err());
+    }
+
+    #[test]
+    fn the_kit_flag_and_the_boot_id_are_named_only_when_given() {
+        let options = parse(&[]).unwrap().unwrap();
+        assert_eq!((options.kit_flag, options.boot_id), (None, None));
+        let given = parse(&[
+            "--kit-flag",
+            "/d/kit-switch/on/developer.conf",
+            "--boot-id",
+            "b-1",
+        ])
+        .unwrap()
+        .unwrap();
+        assert_eq!(
+            given.kit_flag,
+            Some(PathBuf::from("/d/kit-switch/on/developer.conf"))
+        );
+        assert_eq!(given.boot_id.as_deref(), Some("b-1"));
+        assert!(parse(&["--kit-flag", "developer.conf"]).is_err());
+        assert!(parse(&["--boot-id", ""]).is_err());
+        assert!(parse(&["--kit-flag"]).is_err());
     }
 
     #[test]

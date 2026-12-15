@@ -7088,7 +7088,7 @@ pub fn answer(
     // change, which changes the skill named.
     if undone.is_none()
         && changing.is_none()
-        && let Some(turned) = crate::make_core_offer::before_make_here(&call.args, request, skills)
+        && let Some(turned) = crate::make_core_offer::before_make_here(&call.args, request)
     {
         return turned;
     }

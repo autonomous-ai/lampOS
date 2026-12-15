@@ -1461,17 +1461,19 @@ class Lamp:
     # while the lamp is private.
 
     async def camera_snapshot(self) -> bytes:
-        """The camera's newest picture, a JPEG about 320 across."""
+        """The camera's newest picture: a JPEG as the camera made it (1280x960 on the product)."""
         reply = await self.request("camera.snapshot")
         return base64.b64decode(reply["jpeg"])
 
     async def camera_stream(self, on: bool = True, fps: int | None = None, size: str | None = None) -> dict:
         """Pictures as `camera.frame` events (`lamp.on("camera.frame", ...)`), at
         most `fps` a second (1 to 30), until `camera_stream(False)`, `stop`, or
-        a `camera.ended` event. Where the eyes serve every frame (the answer's
-        `fast: true`), each comes as the camera made it, `size` `640x480` (the
-        default) or `1280x720`, with the JPEG as `data` (bytes); otherwise the
-        eyes' newest frame, about 1 to 2 a second, with `jpeg` in base64. Each
+        a `camera.ended` event. Where lamp-control reads `camera/image` (the
+        answer's `fast: true`), each frame the camera makes comes with the JPEG
+        as `data` (bytes), the camera's own frame at either `size` (1280x960 on
+        the product), its header giving its own `width`, `height` and
+        `age_ms`; otherwise each new frame as the camera made it, with `jpeg`
+        in base64. Each
         frame and the answer carry `fps_now`."""
         fields: dict[str, Any] = {"on": on}
         if fps is not None:
