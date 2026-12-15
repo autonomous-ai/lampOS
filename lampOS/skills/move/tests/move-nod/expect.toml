@@ -1,0 +1,13 @@
+# "nod": the body's nod clip, and the note.
+[[call_tool]]
+name = "move_lamp"
+at = "0s"
+args = { move = "nod" }
+
+[[expect]]
+call = "say"
+args = { note = "Say one short line that you are moving as asked, and stop. For left or right: \"Turning to look.\" For up or down: \"Let me look.\" For centre: \"Here I am.\" For nod: \"Mm-hm.\" For shake: \"Mm-mm.\"" }
+
+[[expect]]
+call = "body.gesture"
+args = { gesture = "nod" }
