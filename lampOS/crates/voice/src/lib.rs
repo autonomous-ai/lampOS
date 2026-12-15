@@ -108,6 +108,7 @@ pub mod hand_wait;
 pub mod head_qualification;
 pub mod health_told;
 pub mod history_send;
+pub mod hold_to_sleep;
 pub(crate) mod holding_answer;
 pub mod just_made;
 pub mod keep_at_once;

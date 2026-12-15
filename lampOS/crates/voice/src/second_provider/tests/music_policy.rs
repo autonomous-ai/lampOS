@@ -113,7 +113,6 @@ async fn policy_music(verdict: Verdict, delayed: bool, wrapped: bool) {
     let settings = crate::tools::Settings {
         skills: Some(directory.path.clone()),
         use_skill: wrapped,
-        requested_audio: true,
         ..Default::default()
     };
     let requested = music_call(wrapped);

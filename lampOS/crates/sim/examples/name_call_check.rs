@@ -1,5 +1,5 @@
 //! `cargo run --release -p lamp-sim --example name_call_check -- BUS_ROOT [TIMES]`: a fresh `name/heard` on a running virtual lamp's bus, and what answers it. For a lamp started
-//! with `LAMP_SOUNDS=on lamp-sim run DIR --microphone`: the real lamp-body (`--look-at-name on`) plays
+//! with `LAMP_SOUNDS=on lamp-sim run DIR --microphone`: the real lamp-body plays
 //! its called clip on `body/gesture`. The real lamp-name cannot be made to hear its name without speech, and no speech is made or kept here, so the hearing is the
 //! message lamp-name itself would say (score 0.97, as a call scores), sent by this program under its own name. Each line gives the call's time on this machine's monotonic clock, so the gaps between calls can be read. Nothing is written or recorded.
 use lamp_bus::Bus;

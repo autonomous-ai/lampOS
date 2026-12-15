@@ -308,8 +308,8 @@ fn main() -> ExitCode {
         },
         // A restart from the app, asked of setup's change helper (#2193).
         restart: Some(lamp_cloud::settings::SOCKET.into()),
-        // The lamp turned off from the app, asked of setup's change helper (#3697): only with LAMP_SHUTDOWN=on.
-        shutdown: lamp_cloud::lamp::Shutdown::from_environment(),
+        // The lamp turned off from the app, asked of setup's change helper (#3697).
+        shutdown: Some(lamp_cloud::lamp::Shutdown::product()),
         // Harness signed in from the app (#5198): only with LAMP_TASKS_SIGN_IN_APP=on, and the
         // backend there for the code, which never goes on the broker.
         harness_sign_in: lamp_cloud::harness_sign_in::Place::product(&account, &key),

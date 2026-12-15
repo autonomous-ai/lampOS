@@ -105,7 +105,6 @@ Environment=LAMP_AIR_FACTS=on
 # Asked how it is, the lamp names its unwell parts and keeps quiet about them otherwise (#1681, docs/health.md).
 # On lamp-06c1 on 13 Nov (12587, #6860): three parts stopped, "How are you?" named all three, the time question none.
 Environment=LAMP_HEALTH_FACTS=on
-Environment=LAMP_RING_EYE=strong
 Environment=LAMP_SHORT_SOUNDS=quiet-room-checked
 Environment=LAMP_FIRST_OUTPUT=/var/lib/lampOS/voice/first-output
 # The second route since 19 Oct (#1712, docs/second-voice.md): via the relay, or the person's own keys (LAMP_OWN_KEYS above); needs second.json and the relay key, never falls back to Live.
@@ -156,10 +155,6 @@ Environment=LAMP_NAMES=checked
 # the name asked for is told so (lamp-74ff, 19 Nov); its row in docs/switches.md.
 Environment=LAMP_FACE_QUESTION_NOT_ASK=on
 Environment=LAMP_MEMORY_RULES=on
-Environment=LAMP_LIGHT_REQUESTS=on
-# Bedtime and Morning's night caps (#5753, #1732): the ring keeps under Actions' output caps, light 24 from 21:00
-# to 06:00; all night under the caps on lamp-06c1 through restarts and silence (#2804, 22-23 Oct).
-Environment=LAMP_OUTPUT_CAPS=on
 # A silent service costs no connection and no line waiting on it: the provider file's unset
 # waits become assume_over, 8 s with no output = unanswered, 12 s for a first output (#705).
 Environment=LAMP_PROVIDER_PATIENCE=on
@@ -167,14 +162,7 @@ Environment=LAMP_START_OFFLINE=on
 # LAMP_OFFLINE_RINGS: with no link, a due timer or reminder rings on time from its clip; read by the voice and
 # its Schedule consumer, a child with this unit's environment. Its why and rules are its row in docs/switches.md (#8632, #8708).
 Environment=LAMP_OFFLINE_RINGS=on
-Environment=LAMP_RING_ASLEEP=on
-# LAMP_LIGHT_KEEP: the person's light kept in /var/lib/lampOS/light across a restart, so sleep keeps following the
-# app's "Keep a light on while resting" switch after one (#8634, #1464); its row in docs/switches.md.
-Environment=LAMP_LIGHT_KEEP=on
-# LAMP_RING_UPDATE: its why and rules are its row in docs/switches.md (#7516); on with Auto update (#8769), nothing on the ring in the quiet hours.
-Environment=LAMP_RING_UPDATE=on
-# LAMP_HEAD_TOUCH: its why and rules are its row in docs/switches.md (#711, #1798).
-Environment=LAMP_HEAD_TOUCH=on
+X-LampOS-HeadReader=1
 # A hand's 3 s hold says "Going to sleep. Tap my head to wake me." in the owner's language before the mute (#3748,
 # #6028): the speech cache's kept line at the hold's 2 s mark, the breath in the quiet hours (22:00 to 07:00) or
 # while the line is not kept yet. The mute comes once the cue has played, at most 6 s after the hold.
@@ -189,10 +177,6 @@ Environment=LAMP_RESTORED_MUTE=on
 # The privacy slide is the lamp's sleep and wake (migrate-P4, #5182): closing it lays the lamp down, and open for 1 s
 # it wakes as at a tap, with no touch; a POWER mute stays. The lead's yes on 6 Nov, after lamp-e82d's row at 10441.
 Environment=LAMP_SLIDE_WAKES=on
-# On after the checks: the button and the app on lamp-52e6 (#3697, 2 Nov), the app's power-off on lamp-0c89 (#3698, 30 Oct).
-Environment=LAMP_SHUTDOWN=on
-# The reset pinhole's short press (1 to 4 s) opens setup's hotspot, nothing wiped (Queue #9075, 4 Dec; docs/setup.md).
-Environment=LAMP_RESET_OPENS_SETUP=on
 # "I'm unplugging you" folds the arm first (#1674, unplug.md): set on Body, Expression, Skills and Voice together
 # (#5747); lamp-52e6 20 Oct, #1699 row 1: ask, fold 6.7 s, head and base home, ready, Expression asleep.
 Environment=LAMP_UNPLUG=on
@@ -239,8 +223,6 @@ Environment=LAMP_SKILLS_DIR=/run/lampos-skills
 Environment=LAMP_USE_SKILL=on
 # #5207, with the line above; as in lamp-skills
 Environment=LAMP_NUDGES_PRESENT=on
-# Music to relax: a skill's checked recording plays on request (#1685, #5749, requested-audio.md); same line in lamp-skills, lamp-actions.
-Environment=LAMP_REQUESTED_AUDIO=on
 # "Stop sending reports" and asking whether they're sent (#2862, reports_stop.rs): the voice can only
 # turn them off, never on.
 Environment=LAMP_REPORTS=on

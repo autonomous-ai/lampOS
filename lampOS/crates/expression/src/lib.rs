@@ -10,6 +10,7 @@ pub mod replay;
 pub mod runtime;
 mod speaking;
 pub mod startle;
+pub mod status;
 mod unplug;
 
 pub use alive::{

@@ -1855,7 +1855,7 @@ pub(crate) const RECALL_BEFORE_NOT_KNOWING: &str = " Before you say you don't kn
 /// acting part's own words (#2135): with no owner's language chosen. Those words are English
 /// ("Warmer.", "Timer set. It rings at 7:52 pm."), and a turn in the
 /// owner's language must not begin in English (Thirteen's P2 on #4700).
-pub(crate) fn says_at_once(language: Option<crate::language::Language>) -> bool {
+pub(crate) fn can_speak_local_english(language: Option<crate::language::Language>) -> bool {
     language.is_none()
 }
 
@@ -3042,20 +3042,6 @@ pub fn serve(
         Some(_) => with_app_tools(spoken_declare),
         None => spoken_declare,
     };
-    // A few emotion tags, given to the voice only when it reads them
-    // (ElevenLabs, with a model that reads them, the speech socket's too)
-    // (#2901).
-    let speech_tags = {
-        let provider = crate::second_config::TtsProvider::ElevenLabs;
-        route.voice_provider(config.tts_provider) == Some(provider)
-            && crate::second_provider::speech_tags::read_by(
-                config
-                    .tts_model
-                    .as_deref()
-                    .unwrap_or(super::net::default_model(provider)),
-                None,
-            )
-    };
     let net = services(
         config,
         &provider,
@@ -3183,12 +3169,7 @@ pub fn serve(
         let character = crate::tool_choice::instruction(&format!("{character}{SPOKEN_NOTE}"));
         // Nothing said beside a call the acting part answers at once
         // (`LAMP_SECOND_SAY_WITH_CALL`, #2135).
-        let character = crate::confirmation::with_instructions(character);
-        if speech_tags {
-            format!("{character}{}", crate::second_provider::speech_tags::NOTE)
-        } else {
-            character
-        }
+        crate::confirmation::with_instructions(character)
     });
     let reopen_quiet = days;
     if reopen_quiet {
@@ -3583,7 +3564,7 @@ pub fn serve(
     let app_start = app_taker
         .clone()
         .map(|taker| crate::app_triggers::AppStart(taker));
-    let audio_runner = tools.requested_audio.then(|| {
+    let audio_runner = {
         audio_answering_app_help(
             audio_answering_app_start(
                 audio_answering_weather(
@@ -3594,7 +3575,7 @@ pub fn serve(
             ),
             app_help.clone(),
         )
-    });
+    };
     let runner = answering_app_help(
         answering_app_start(
             answering_weather(
@@ -3687,9 +3668,7 @@ pub fn serve(
             }
         }));
     }
-    if let Some(runner) = audio_runner {
-        engine = engine.requesting_audio(boots.own, runner);
-    }
+    engine = engine.requesting_audio(boots.own, audio_runner);
     if let Some(staff) = staff {
         engine = engine.noting_staff(staff);
     }
@@ -3991,12 +3970,6 @@ pub fn serve(
             );
         }));
     }
-    // The answer's first piece goes after a few words, not the whole first
-    // clause or sentence: Gemini's speech is asked a piece at a time, and the
-    // configured voice waited for a 9-word clause on lamp-4ace (#1712).
-    engine = engine.cutting_first_words(crate::second_provider::first_words_for(
-        route.gemini_speech(),
-    ));
     if !agent && look_by_call {
         engine = engine.looking_by_call();
         // What the person asked and told it goes beside the look's picture
@@ -4251,29 +4224,7 @@ pub fn serve(
     // Words said before a call are not said again after it (the first
     // builder at 06:56 on #1722).
     engine = engine.saying_once(true);
-    eprintln!(
-        "lamp-voice second: the chat is told a few speech tags; the voice is given {}",
-        if speech_tags {
-            "one listed tag a reply at most"
-        } else {
-            "none, it reads none"
-        }
-    );
-    engine = engine.speaking_tags(Some(speech_tags));
-    // A light, volume or timer turn answered at once by the part that acted,
-    // with the next round no longer waited for (#2135).
     let language = crate::language::at_start();
-    let say_at_once = says_at_once(language);
-    if say_at_once {
-        eprintln!(
-            "lamp-voice second: a turn whose calls all changed a light or the volume, or set one timer, is answered at once with the acting part's own words"
-        );
-    } else {
-        eprintln!(
-            "lamp-voice second: the acting part's own words are English, and the owner's language is {language:?}; such turns wait for the model's words"
-        );
-    }
-    engine = engine.saying_at_once(say_at_once);
     // Only English has a complete local vocabulary and rendered clips.
     engine = engine.for_limit_language(language);
     // A voice make offered: its opening for a bare make_skill call rendered
@@ -16933,7 +16884,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_production_audio_runner_keeps_skills_identity_and_private_offers() {
-        for mode in ["direct", "wrapped", "off", "executive"] {
+        for mode in ["direct", "wrapped", "executive"] {
             let directory = crate::process::SessionDirectory::create().unwrap();
             std::fs::write(
                 directory.path.join(crate::tools::CATALOG_FILE),
@@ -16944,7 +16895,6 @@ mod tests {
                 skills: (mode != "executive").then(|| directory.path.clone()),
                 exec: (mode == "executive").then(|| directory.path.clone()),
                 use_skill: mode == "wrapped",
-                requested_audio: mode != "off",
                 ..Default::default()
             };
             let (owner, context) = audio_runner_scope();
@@ -17030,7 +16980,6 @@ mod tests {
         let early = Arc::new(Early::default());
         let runner = requested_audio_runner(
             crate::tools::Settings {
-                requested_audio: true,
                 ..Default::default()
             },
             Some(search),
@@ -17114,7 +17063,6 @@ mod tests {
             }
             let runner = requested_audio_runner(
                 crate::tools::Settings {
-                    requested_audio: true,
                     ..Default::default()
                 },
                 None,
@@ -17271,7 +17219,6 @@ mod tests {
         });
         let settings = crate::tools::Settings {
             skills: Some(skills),
-            requested_audio: true,
             ..Default::default()
         };
         let runner = requested_audio_runner(settings, None, None, false);
@@ -21277,46 +21224,42 @@ mod tests {
         assert!(typed.history.is_empty());
         // As the worker gives a text's answer its system message. Music
         // does not change typed isolation or either clock setting (#1921).
-        for requested_audio in [false, true] {
-            for clock in [false, true] {
-                let (texts, _) = texts_ends(
-                    "You are a lamp.".into(),
-                    crate::tools::Settings {
-                        requested_audio,
-                        clock,
-                        ..Default::default()
-                    },
-                );
-                let told = texts();
-                assert!(!told.text.contains("Under the blue mat."), "{}", told.text);
-                assert!(!told.text.contains("spare key"), "{}", told.text);
-                assert!(told.text.starts_with("You are a lamp."), "{}", told.text);
-                assert!(told.history.is_empty());
-                // Told as a spoken turn is how to put the lamp to sleep or
-                // unplug it, with neither function (#4595).
-                assert!(
-                    told.text.ends_with(&crate::without_a_tool::told(
-                        false,
-                        false,
-                        false,
-                        crate::without_a_tool::Head::None
-                    )),
-                    "{}",
-                    told.text
-                );
-                // Told the time as it is asked with LAMP_CLOCK, and as
-                // before without it, where this machine has a local time.
-                if crate::local_time::offset_here().is_some() {
-                    if clock {
-                        assert!(
-                            told.text.contains("Your clock read this as you were asked"),
-                            "{}",
-                            told.text
-                        );
-                    } else {
-                        assert!(told.text.contains("give it roughly"), "{}", told.text);
-                        assert!(!told.text.contains("as you were asked"), "{}", told.text);
-                    }
+        for clock in [false, true] {
+            let (texts, _) = texts_ends(
+                "You are a lamp.".into(),
+                crate::tools::Settings {
+                    clock,
+                    ..Default::default()
+                },
+            );
+            let told = texts();
+            assert!(!told.text.contains("Under the blue mat."), "{}", told.text);
+            assert!(!told.text.contains("spare key"), "{}", told.text);
+            assert!(told.text.starts_with("You are a lamp."), "{}", told.text);
+            assert!(told.history.is_empty());
+            // Told as a spoken turn is how to put the lamp to sleep or
+            // unplug it, with neither function (#4595).
+            assert!(
+                told.text.ends_with(&crate::without_a_tool::told(
+                    false,
+                    false,
+                    crate::without_a_tool::Head::None
+                )),
+                "{}",
+                told.text
+            );
+            // Told the time as it is asked with LAMP_CLOCK, and as
+            // before without it, where this machine has a local time.
+            if crate::local_time::offset_here().is_some() {
+                if clock {
+                    assert!(
+                        told.text.contains("Your clock read this as you were asked"),
+                        "{}",
+                        told.text
+                    );
+                } else {
+                    assert!(told.text.contains("give it roughly"), "{}", told.text);
+                    assert!(!told.text.contains("as you were asked"), "{}", told.text);
                 }
             }
         }
@@ -28025,18 +27968,13 @@ mod tests {
         }
     }
 
-    /// #1712: spoken turns are told how to take what they heard; the
-    /// character comes first, unchanged.
-    /// #2135: with `LAMP_SECOND_SAY_WITH_CALL` (and `LAMP_SECOND_SAID_ONCE`)
-    /// the character ends asking for a changing call's words in the same
-    /// reply; off, it is as it was, byte for byte.
     /// The acting part's own words at once only in English (Thirteen's P2
     /// on #4700): with an owner's language, the turn waits for the model's
     /// words.
     #[test]
     fn the_parts_own_words_are_said_at_once_only_in_english() {
         use crate::language::Language;
-        assert!(super::says_at_once(None));
+        assert!(super::can_speak_local_english(None));
         for language in [
             Language::Vietnamese,
             Language::Japanese,
@@ -28046,7 +27984,10 @@ mod tests {
             Language::Danish,
             Language::Spanish,
         ] {
-            assert!(!super::says_at_once(Some(language)), "{language:?}");
+            assert!(
+                !super::can_speak_local_english(Some(language)),
+                "{language:?}"
+            );
         }
     }
 

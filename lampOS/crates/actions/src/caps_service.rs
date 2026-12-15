@@ -1,4 +1,4 @@
-//! Optional Actions integration for durable output restrictions. The socket
+//! Actions integration for durable output restrictions. The socket
 //! acknowledges durable state separately from mixer readback and bus delivery.
 //! A bus publication is never called a hardware or optical confirmation.
 
@@ -11,13 +11,11 @@ use lamp_msgs::{ClockStamp, OutputCap, OutputCaps};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
-    ffi::OsStr,
     io,
     path::{Component, Path, PathBuf},
     time::{SystemTime, UNIX_EPOCH},
 };
 
-pub const ENVIRONMENT: &str = "LAMP_OUTPUT_CAPS";
 /// The caps folder, as the product unit gives it: an `Environment=` line,
 /// which an Actions built before it ignores, where an unknown `--caps-dir`
 /// would end that older binary at its start (#2157).
@@ -31,30 +29,21 @@ pub struct Config {
 }
 
 impl Config {
-    /// Off means no directory or bus access. Enabled use requires explicit
-    /// persistent storage, separate from Actions' volatile runtime directory.
-    pub fn configured(
-        switch: Option<&OsStr>,
-        directory: Option<&Path>,
-        bus: Option<&Path>,
-    ) -> io::Result<Option<Self>> {
-        if switch != Some(OsStr::new("on")) {
-            return Ok(None);
-        }
+    /// Persistent storage must be separate from Actions' volatile runtime.
+    pub fn configured(directory: Option<&Path>, bus: Option<&Path>) -> io::Result<Self> {
         let directory = directory.ok_or_else(|| {
-            io::Error::other("LAMP_OUTPUT_CAPS=on requires LAMP_OUTPUT_CAPS_DIR or --caps-dir")
+            io::Error::other("output caps require LAMP_OUTPUT_CAPS_DIR or --caps-dir")
         })?;
-        let bus_root =
-            bus.ok_or_else(|| io::Error::other("LAMP_OUTPUT_CAPS=on requires --bus-root"))?;
+        let bus_root = bus.ok_or_else(|| io::Error::other("output caps require --bus-root"))?;
         if !safe_path(directory) || !safe_path(bus_root) {
             return Err(io::Error::other(
                 "cap directories must be absolute without dot components",
             ));
         }
-        Ok(Some(Self {
+        Ok(Self {
             directory: directory.into(),
             bus_root: bus_root.into(),
-        }))
+        })
     }
 }
 
@@ -161,7 +150,19 @@ pub struct Service {
 impl Service {
     pub fn open(config: &Config) -> io::Result<Self> {
         // Host boot identity, never the publisher's randomly chosen session.
+        #[cfg(not(target_os = "macos"))]
         let clock = std::fs::read_to_string("/proc/sys/kernel/random/boot_id")?;
+        // Development hosts have a boot UUID but no Linux procfs.
+        #[cfg(target_os = "macos")]
+        let clock = {
+            let output = std::process::Command::new("/usr/sbin/sysctl")
+                .args(["-n", "kern.bootsessionuuid"])
+                .output()?;
+            if !output.status.success() {
+                return Err(io::Error::other("could not read the host boot UUID"));
+            }
+            String::from_utf8(output.stdout).map_err(io::Error::other)?
+        };
         Self::with_clock(config, clock.trim(), system_moment)
     }
 
@@ -769,42 +770,18 @@ mod tests {
     }
 
     #[test]
-    fn configuration_is_exactly_opt_in_and_never_touches_disabled_paths() {
-        for switch in [
-            None,
-            Some(OsStr::new("off")),
-            Some(OsStr::new("ON")),
-            Some(OsStr::new("true")),
-        ] {
-            assert!(
-                Config::configured(switch, Some(Path::new("relative")), None)
-                    .unwrap()
-                    .is_none()
-            );
-        }
-        assert!(Config::configured(Some(OsStr::new("on")), None, Some(Path::new("/bus"))).is_err());
-        assert!(
-            Config::configured(Some(OsStr::new("on")), Some(Path::new("/caps")), None).is_err()
-        );
+    fn configuration_requires_both_absolute_paths() {
+        let caps = Path::new("/var/lib/lampos-output-caps");
+        let bus = Path::new("/run/lampos-bus");
+        assert!(Config::configured(None, Some(bus)).is_err());
+        assert!(Config::configured(Some(caps), None).is_err());
         for dir in ["relative", "/caps/../other", "/caps/./other"] {
-            assert!(
-                Config::configured(
-                    Some(OsStr::new("on")),
-                    Some(Path::new(dir)),
-                    Some(Path::new("/bus"))
-                )
-                .is_err()
-            );
+            assert!(Config::configured(Some(Path::new(dir)), Some(bus)).is_err());
+            assert!(Config::configured(Some(caps), Some(Path::new(dir))).is_err());
         }
-        assert!(
-            Config::configured(
-                Some(OsStr::new("on")),
-                Some(Path::new("/var/lib/lampOS/output-caps")),
-                Some(Path::new("/run/lampos-bus"))
-            )
-            .unwrap()
-            .is_some()
-        );
+        let config = Config::configured(Some(caps), Some(bus)).unwrap();
+        assert_eq!(config.directory, caps);
+        assert_eq!(config.bus_root, bus);
     }
 
     #[test]

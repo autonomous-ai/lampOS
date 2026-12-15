@@ -22,6 +22,8 @@ The driver delivers the pending timer to Voice at its virtual deadline and check
 the fixed timer wording, audio and completion. This covers neither live
 microphone and speaker timing nor the full device supervisor.
 
+Actions uses a separate private `output-caps` directory (0700) under the temporary root. The proof passes it with `--caps-dir`.
+
 Check nine, `name_pause_request`, feeds the detector 400 ms of “Lamp.”,
 900 ms of silence and a 1 s question with distinct audio markers. The
 scripted model waits 500 ms after receiving a line. The request must reach

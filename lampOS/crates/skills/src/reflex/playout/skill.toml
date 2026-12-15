@@ -1,0 +1,4 @@
+on = "playout_or_interrupt"
+stress_step = 0.15
+nod_spacing_us = 4000000
+sway_share = 0.4

@@ -1221,6 +1221,7 @@ impl Voice {
 pub(crate) const UNSAID: &str = "a sentence's speech";
 
 /// Whether `error` is [`UNSAID`]: a piece not started, never begun.
+#[cfg(test)]
 pub(crate) fn unsaid(error: &net::Error) -> bool {
     matches!(error, net::Error::Timeout(what) if *what == UNSAID)
 }
