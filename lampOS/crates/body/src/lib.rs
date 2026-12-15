@@ -64,6 +64,7 @@ pub mod readback;
 pub(crate) mod repo_file;
 pub mod runtime;
 pub mod seat_say;
+pub mod targets;
 pub mod trajectory;
 pub mod units;
 pub mod unplug;

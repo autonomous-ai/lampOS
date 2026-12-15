@@ -1,0 +1,252 @@
+//! Latest gaze and mood targets. Only the body applies them, under the
+//! same arbitration, stillness and lease rules as the datagram inputs.
+
+use crate::{
+    gaze::{Seen, Sight},
+    gesture::Mood,
+};
+use lamp_bus::{Bus, Declaration, Kind, Message, Subscriber};
+use serde::{Deserialize, Serialize};
+use std::{
+    io,
+    time::{Duration, Instant},
+};
+
+/// Leave room for a few missed control steps, never an enduring instruction.
+const MAX_AGE_MS: u64 = 250;
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct MoodCommand {
+    pub mood: Mood,
+    pub level: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub toward: Option<f32>,
+}
+
+impl MoodCommand {
+    pub const TOPIC: &'static str = "body/mood_command";
+    pub const TYPE: &'static str = "lamp_msgs/BodyMoodCommand";
+
+    pub fn declaration() -> Declaration {
+        command(Self::TYPE)
+    }
+
+    pub fn reading_toward(self) -> Option<f32> {
+        self.toward
+            .filter(|x| self.mood == Mood::Reading && x.abs() <= 1.0)
+    }
+}
+
+impl Seen {
+    pub const TOPIC: &'static str = "body/gaze_command";
+    pub const TYPE: &'static str = "lamp_msgs/BodyGazeCommand";
+
+    pub fn declaration() -> Declaration {
+        command(Self::TYPE)
+    }
+}
+
+fn command(name: &str) -> Declaration {
+    Declaration::new(name, 1, Kind::Latest).lasting(Duration::from_millis(MAX_AGE_MS))
+}
+
+pub struct Targets<T> {
+    input: Subscriber,
+    expected: &'static str,
+    decode: fn(&Message) -> Option<T>,
+}
+
+impl Targets<MoodCommand> {
+    pub fn moods(bus: &Bus) -> io::Result<Self> {
+        Self::on(bus, MoodCommand::TOPIC, MoodCommand::TYPE, |m| {
+            m.parse().ok()
+        })
+    }
+}
+
+impl Targets<Seen> {
+    pub fn gaze(bus: &Bus) -> io::Result<Self> {
+        // Only explicit null releases a look. A missing field is malformed.
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Command {
+            #[serde(deserialize_with = "Deserialize::deserialize")]
+            face: Option<Sight>,
+        }
+        Self::on(bus, Seen::TOPIC, Seen::TYPE, |m| {
+            let Command { face } = m.parse().ok()?;
+            Some(Seen { face })
+        })
+    }
+}
+
+impl<T> Targets<T> {
+    fn on(
+        bus: &Bus,
+        topic: &str,
+        expected: &'static str,
+        decode: fn(&Message) -> Option<T>,
+    ) -> io::Result<Self> {
+        let mut input = bus.subscribe_typed(topic, crate::ask::SOURCE, expected)?;
+        // A retained pose from before this body started is not a new request.
+        let _ = input.latest()?;
+        Ok(Self {
+            input,
+            expected,
+            decode,
+        })
+    }
+
+    /// At most one sample per step. Bound rejected traffic too, since these
+    /// reads run on the 20 ms servo loop.
+    pub fn newest(&mut self) -> Option<T> {
+        let deadline = Instant::now() + Duration::from_micros(500);
+        let mut target = None;
+        for _ in 0..32 {
+            let Ok(Some(message)) = self.input.recv_with_deadline(Duration::ZERO, deadline) else {
+                break;
+            };
+            let h = &message.header;
+            if h.kind == Kind::Latest
+                && h.type_name.as_deref() == Some(self.expected)
+                && matches!(h.expires_ms, Some(1..=MAX_AGE_MS))
+                && message.payload.len() <= 512
+                && let Some(value) = (self.decode)(&message)
+            {
+                target = Some(value);
+            }
+        }
+        target
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    use std::{
+        path::PathBuf,
+        sync::atomic::{AtomicU64, Ordering},
+    };
+
+    struct Scratch(PathBuf);
+
+    impl Scratch {
+        fn new() -> Self {
+            static NEXT: AtomicU64 = AtomicU64::new(0);
+            Self(PathBuf::from(format!(
+                "/tmp/lbt-{}-{}",
+                std::process::id(),
+                NEXT.fetch_add(1, Ordering::Relaxed)
+            )))
+        }
+    }
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn latest_gaze_is_one_observation_and_null_is_a_real_release() {
+        let root = Scratch::new();
+        let bus = Bus::new(&root.0).unwrap();
+        let mut input = Targets::gaze(&bus).unwrap();
+        let mut eyes = bus
+            .publisher_declared(Seen::TOPIC, &Seen::declaration(), "eyes")
+            .unwrap();
+        assert_eq!(
+            bus.declaration(Seen::TOPIC).unwrap(),
+            Some(Seen::declaration())
+        );
+        let face = Seen {
+            face: Some(Sight {
+                x: 0.2,
+                y: -0.3,
+                size: 0.4,
+                turned: 0.0,
+            }),
+        };
+        let gone = Seen { face: None };
+        eyes.publish_json(1, &gone).unwrap();
+        eyes.publish_json(2, &face).unwrap();
+        assert_eq!(input.newest(), Some(face));
+        assert_eq!(input.newest(), None);
+        eyes.publish_json(3, &json!({})).unwrap();
+        assert_eq!(input.newest(), None);
+        eyes.publish_json(4, &gone).unwrap();
+        assert_eq!(input.newest(), Some(gone));
+        assert_eq!(input.newest(), None);
+    }
+
+    #[test]
+    fn mood_targets_only_and_no_replay_on_start_or_expiry() {
+        let root = Scratch::new();
+        let bus = Bus::new(&root.0).unwrap().clocks(|| 1000, || 0);
+        let mut voice = bus
+            .publisher_declared(MoodCommand::TOPIC, &MoodCommand::declaration(), "voice")
+            .unwrap();
+        let pose = MoodCommand {
+            mood: Mood::Reading,
+            level: 64,
+            toward: Some(-0.5),
+        };
+        voice.publish_json(1, &pose).unwrap();
+        let mut input = Targets::moods(&bus).unwrap();
+        assert_eq!(input.newest(), None);
+        // Start a publisher after subscription so discovery needs no sleep.
+        let mut skill = bus
+            .publisher_declared(MoodCommand::TOPIC, &MoodCommand::declaration(), "skills")
+            .unwrap();
+        for value in [
+            json!({"gesture":"nod"}),
+            json!({"quiet":false}),
+            json!({"mood":"speaking","level":256}),
+            json!({"mood":"resting","level":0,"replace":true}),
+        ] {
+            skill.publish_json(2, &value).unwrap();
+            assert_eq!(input.newest(), None);
+        }
+        skill.publish_json(3, &pose).unwrap();
+        assert_eq!(input.newest(), Some(pose));
+        assert_eq!(pose.reading_toward(), Some(-0.5));
+        assert_eq!(input.newest(), None);
+        for age in [None, Some(Duration::from_secs(2))] {
+            skill.expires_after(age);
+            skill.publish_json(4, &pose).unwrap();
+            assert_eq!(input.newest(), None);
+        }
+        let earlier = Bus::new(&root.0).unwrap().clocks(|| 100, || 0);
+        let mut stale = earlier
+            .publisher_declared(MoodCommand::TOPIC, &MoodCommand::declaration(), "old")
+            .unwrap();
+        stale.publish_json(5, &pose).unwrap();
+        assert_eq!(input.newest(), None);
+    }
+
+    #[test]
+    fn wrong_kind_or_missing_type_cannot_command_a_body() {
+        let root = Scratch::new();
+        let bus = Bus::new(&root.0).unwrap();
+        let mut gaze = Targets::gaze(&bus).unwrap();
+        let mut eyes = bus
+            .publisher_declared(
+                Seen::TOPIC,
+                &Declaration::new(Seen::TYPE, 1, Kind::Event).lasting(Duration::from_millis(100)),
+                "eyes",
+            )
+            .unwrap();
+        eyes.publish_json(1, &Seen { face: None }).unwrap();
+        assert_eq!(gaze.newest(), None);
+        let mut moods = Targets::moods(&bus).unwrap();
+        let mut raw = bus
+            .publisher(MoodCommand::TOPIC, Kind::Latest, "raw")
+            .unwrap();
+        raw.expires_after(Some(Duration::from_millis(100)));
+        raw.publish_json(2, &json!({"mood":"listening","level":7}))
+            .unwrap();
+        assert_eq!(moods.newest(), None);
+    }
+}
