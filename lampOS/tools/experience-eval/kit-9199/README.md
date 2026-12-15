@@ -43,6 +43,9 @@ words; anything after the tag keeps plain `held`), each scored line carries it a
 prints per arm `scene A held, by rule: LAMP_SIMPLE_CALL n, …` (an untagged hold is `other`).
 It also prints, per arm, each bare call (B, G) the body moved for by 1 s after its end (`gesture called`, the
 body's own line, not the voice's), and the A/B compared per scripted line with McNemar's exact sign test (#10173).
+Its goal line counts a line meant for an answer bad when it is not answered within 5 s of its end (`ANSWER_WITHIN_S`:
+held, not heard, late, or a first sound more than 5.0 s after it); an answered line with no `latency_s` (none
+measured, or excluded such as `before_play_end`) is unknown, never guessed, unless the lamp spoke over it and did not yield.
 
 Only validated lamp-voice event grammars create request records; chat byte sizes
 are not request IDs. Process IDs separate request epochs. Each request is owned

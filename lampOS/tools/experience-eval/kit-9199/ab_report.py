@@ -215,10 +215,31 @@ def sign_test(b, c):
     return round(min(1.0, 2 * tail), 4)
 
 
+# #10173 (c7640436605): a line meant for an answer is bad when not answered within 5 s of its end.
+ANSWER_WITHIN_S = 5.0
+
+
+def bad_line(line, kind):
+    """#10173's one definition (c7640436605): a line is one bad moment when an answer line is not answered within
+    ANSWER_WITHIN_S of its end (held, not heard, late, or answered later), a hold line is answered, or the lamp spoke
+    over it and did not yield. None when unknown: an answered answer line with no latency_s (no first sound measured,
+    or excluded, e.g. before_play_end), unless spoken over without yielding, which is bad whatever its latency."""
+    if line.get("lamp_spoke_over_it") and not line.get("lamp_yielded"):
+        return True
+    answered = line.get("outcome") == "answered"
+    if kind == "hold":
+        return answered
+    if not answered:
+        return True
+    latency = line.get("latency_s")
+    return None if latency is None else latency > ANSWER_WITHIN_S
+
+
 def paired(pair_results):
     """#10173 (the PM's c7627503646 point 4): every scripted line plays in both arms of a pair, so compare per line.
     A line meant for an answer counts for an arm when answered; a hold line (D, G) counts against an arm when
-    answered. Lines with an unknown outcome in either arm, or in one arm only, are counted apart, never guessed."""
+    answered. Lines with an unknown outcome in either arm, or in one arm only, are counted apart, never guessed.
+    The goal's row ("bad") judges each line by bad_line."""
     out = {}
     for kind in ("answer", "hold", "bad"):
         out[kind] = {"both": 0, "neither": 0, "a_only": 0, "b_only": 0, "unknown": 0, "unpaired": 0}
@@ -249,12 +270,10 @@ def paired(pair_results):
                 continue
             ya, yb = la.get("outcome") == "answered", lb.get("outcome") == "answered"
             row["both" if ya and yb else "neither" if not (ya or yb) else "a_only" if ya else "b_only"] += 1
-            # #10173's one definition (c7640436605): a line is one bad moment when an answer line is not answered,
-            # a hold line is answered, or the lamp spoke over it and did not yield, whichever comes first.
-            def bad(line, answered):
-                spoke = line.get("lamp_spoke_over_it") and not line.get("lamp_yielded")
-                return bool(spoke or (answered if kind == "hold" else not answered))
-            xa, xb = bad(la, ya), bad(lb, yb)
+            xa, xb = bad_line(la, kind), bad_line(lb, kind)
+            if None in (xa, xb):
+                out["bad"]["unknown"] += 1
+                continue
             out["bad"]["both" if xa and xb else "neither" if not (xa or xb) else "a_only" if xa else "b_only"] += 1
     for row in out.values():
         row["p"] = sign_test(row["a_only"], row["b_only"])
