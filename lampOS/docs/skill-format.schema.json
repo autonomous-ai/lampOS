@@ -861,10 +861,10 @@
           "uniqueItems": true,
           "items": {
             "enum": [
+              "hold_to_sleep",
               "onboarding",
               "prepare_unplug",
               "sleep",
-              "hold_to_sleep",
               "startle"
             ]
           }
