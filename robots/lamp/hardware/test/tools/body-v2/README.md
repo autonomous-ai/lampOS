@@ -100,6 +100,8 @@ command. For a newer lampOS: remove the file above, let it update, rebuild the b
 4. A full factory run on this lamp. It has not passed one.
 5. `lamp-hatv2-reset` did not start when the HAT v2 setup was run here. Not looked into.
 6. This lamp's volume is 5 % by request. Normal is 70 %.
+7. **The automatic release at rest has only run in simulation** (15 Dec, 11:30). It is installed here but has not been
+   started yet.
 
 ## How to bring it to mass production
 
