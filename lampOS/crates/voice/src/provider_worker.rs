@@ -4021,6 +4021,7 @@ impl ToolDesk {
                         | Route::DeskStop
                         | Route::Watch
                         | Route::Sleep
+                        | Route::Language
                         | Route::SeenActivity(..)
                 ))
         {
@@ -4112,6 +4113,35 @@ impl ToolDesk {
                     } else {
                         "told the line"
                     }
+                );
+            }
+            Route::Language => {
+                // Answered at once, only for a line heard at the lamp: the
+                // change goes to root's helper, which restarts the voice
+                // once it rests (`language_asked`).
+                let heard = crate::attention::own_request()
+                    .load(std::sync::atomic::Ordering::Acquire)
+                    != request;
+                let onboarding = crate::sleep_asked::during_onboarding(request);
+                let told = crate::language_asked::answer(
+                    &call.name,
+                    &call.args,
+                    heard,
+                    onboarding,
+                    std::path::Path::new(crate::language_asked::SOCKET),
+                );
+                let (sent, sent_us) = tell(&told);
+                self.line(
+                    lineage.session,
+                    request,
+                    &call.name,
+                    called_us,
+                    sent_us,
+                    true,
+                    sent,
+                );
+                eprintln!(
+                    "lamp-voice provider: request {request}: the model asked to change the language or the voice"
                 );
             }
             Route::DeskTime => {
