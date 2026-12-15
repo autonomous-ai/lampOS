@@ -809,6 +809,26 @@ từ nhánh của nó, mỗi lần 5 phút.
 
 Chi tiết: [danh mục tiếng Anh](../switches.md), [eyes.md](../eyes.md).
 
+## Nhịp vòng lặp của mắt (#8964, không có công tắc)
+
+Khi camera mở, vòng lặp duy nhất của lamp-eyes đọc camera, ghi `camera/image`,
+đưa khung hình cho Light-ASD, nhìn và giữ các mục trên bus. Trước đây nó quay
+mỗi 5 ms bất kể có gì đến: 150 đến 170 vòng mỗi giây trên lamp-6baf. Bản chẩn
+đoán looptimers (15/12 19:32) cho thấy riêng việc của các vòng đó tốn khoảng 4
+điểm của một lõi, có mặt người hay không. Một khung hình chỉ đến mỗi 40 ms, và
+một lần nhìn chỉ theo sau một khung hình.
+
+Nay sau mỗi khung hình đọc được, vòng lặp ngủ đến 4 ms trước khi khung kế tiếp
+đến hạn (`pace::EARLY`; tối đa 40 ms, `pace::MOST`), rồi quay mỗi 5 ms như trước
+cho đến khi khung đến. Khi không có khung hình trong một khoảng (camera trễ hay
+đứng), mọi vòng cách nhau 5 ms như trước. Ở 25 khung mỗi giây, vòng lặp quay 40
+đến 50 lần mỗi giây. Giấc ngủ là lúc chờ của chính quyền dùng camera
+(`permit::Permit::wait`): bất kỳ gói nào giọng nói gửi (có, không, hỏi biên
+nhận) đều đánh thức ngay, nên camera vẫn đóng ngay khi giọng nói rút lại. Cái
+giá: một khung đến sớm được đọc muộn tối đa 4 ms cộng 5 ms; một câu hỏi "ai" chờ
+lượt tối đa 40 ms thay vì 5. Dòng mười giây nói số vòng và khung hình được đọc
+bao lâu sau khi chụp (p50 và p95).
+
 ## Camera, NPU và trang theo dõi (14/12/2026)
 
 Đèn giữ nhịp dò mặt bình thường, kể cả khi hình ảnh ít thay đổi.

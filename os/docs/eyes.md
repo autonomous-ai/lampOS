@@ -219,6 +219,38 @@ interaction authority's own camera grant and hands frames to other
 processes. The eyes use that crate's port for the device and nothing of its
 frame link. Joining the two is still to do.
 
+### The loop's pace (#8964, 15 Dec 2026)
+
+While the camera is open the eyes' one loop reads the camera, writes
+`camera/image`, offers Light-ASD its frames, makes the looks and keeps its
+bus entries and sockets. It turned every 5 ms whatever came: 150 to 170
+turns a second on lamp-6baf. On the looptimers diagnostic (lamp-vision-evals
+`data/eyes-cpu-20261215/looptimers/`, 15 Dec 19:32) the turns' own work came
+to about 4 points of a core with or without a face. That was the reads with
+their real-time raise 1.36, the upkeep 0.88, the who socket 0.73, and the
+checks, joints, permit and the time between turns about 1.3 together. A
+frame comes only every 40 ms, and a look only follows one.
+
+So after each frame read the loop sleeps until 4 ms before the next is due
+(`pace::EARLY`): the camera's interval (`tap::FAST_FPS`, 25 a second) after
+the last frame was read, at most 40 ms (`pace::MOST`). From then it turns
+every 5 ms as before (`pace::POLL`) until the frame comes. With no frame for
+an interval (the camera late or stalled), or before the first, every turn
+is 5 ms apart as before. At 25 a second the loop turns 40 to 50 times a
+second (`pace::tests`).
+
+**The camera still closes at once.** The sleep is the camera grant's own
+wait (`permit::Permit::wait`): any datagram the voice sends (a yes, a no, a
+receipt's ask) ends it, so a no is acted on as soon as it is heard, not at
+the sleep's end (`permit::tests::the_loops_sleep_ends_when_the_voice_takes_the_camera_back`).
+
+**What it costs.** A frame that comes early is read up to 4 ms plus 5 ms
+after it came; on time, within 5 ms, as before. The who socket and the
+bus's queued messages are read at each turn, so at most 40 ms apart instead
+of 5. A who ask waits up to 40 ms for its turn instead of 5. The ten-second line says
+the turns and how long after its capture each frame was read (p50 and p95):
+`N turns, each frame read p50 X p95 Y ms after its capture`.
+
 ### The runtime folder (#10243)
 
 `/run/lampos-eyes` holds what the eyes write while they run:

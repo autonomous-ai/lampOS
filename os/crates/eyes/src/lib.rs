@@ -44,6 +44,7 @@ pub mod latest;
 pub mod mesh;
 pub mod npu;
 pub mod own_speech;
+pub mod pace;
 pub mod permit;
 pub mod photo;
 pub mod picture;
