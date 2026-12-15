@@ -3,8 +3,7 @@
 //! asked at night was answered "Running … now", and then nothing: its
 //! agent's answer waited behind the read gate's quiet hours, and was
 //! skipped an hour later. Quiet hours stop the lamp speaking up unasked;
-//! an answer the owner asked for just then is not unasked. Off unless
-//! [`ENVIRONMENT`] is `on`, in `lamp-skills` and `lamp-voice` alike.
+//! an answer the owner asked for just then is not unasked.
 //!
 //! Only a run started by the owner's own spoken ask: in `lamp-skills`, a
 //! run now (`made_run`, the voice's alone, which asked whose line it was);
@@ -20,14 +19,6 @@
 use lamp_services::task_no_yes::{key, read};
 use serde_json::Value;
 use std::path::Path;
-
-/// Only the exact value `on`; off unless set.
-pub const ENVIRONMENT: &str = "LAMP_TOLD_WHEN_ASKED";
-
-/// Whether the switch is on.
-pub fn on() -> bool {
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
-}
 
 /// How long after the owner's spoken ask its run's answer, or its task's
 /// first yes asked, still lifts the quiet: five minutes. And where the

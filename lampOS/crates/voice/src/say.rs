@@ -20,7 +20,7 @@
 //!   reminder has: the keeper's pause, nobody being heard and nothing owed
 //!   or under way, the speaker free; and a quiet since the last turn of
 //!   [`QUIET_US`], or [`URGENT_QUIET_US`] from [`URGENT_FROM`] up. With
-//!   [`WAITS_ENVIRONMENT`] (#8773), a say under [`URGENT_FROM`] nobody
+//!   the after-talk hold (#8773), a say under [`URGENT_FROM`] nobody
 //!   asked for also waits out a talk with the lamp, as `voice/state` says
 //!   it, and [`HOLD_AFTER_TALK_US`] after it ends ([`Talk`],
 //!   [`Says::hold_for_talk`]), told nothing meanwhile, its life paused, and
@@ -248,32 +248,12 @@ pub const URGENT_FROM: u8 = 8;
 /// news (`crate::task_news::QUIET_US`).
 pub const QUIET_US: u64 = crate::task_news::QUIET_US;
 /// Quiet since the last turn before an urgent say.
-pub const URGENT_QUIET_US: u64 = 1_000_000;
+pub const URGENT_QUIET_US: u64 = crate::task_news::PAUSE_US;
 
-/// The quiet since the last turn a say at `priority` waits for.
-fn quiet_for(priority: u8) -> u64 {
-    if priority >= URGENT_FROM {
-        URGENT_QUIET_US
-    } else {
-        QUIET_US
-    }
-}
-
-/// Where the coordinator reads whether a skill's say nobody asked for
-/// waits out a talk with the lamp, and a minute after it (#8773). `on` only.
-pub const WAITS_ENVIRONMENT: &str = "LAMP_SKILL_SAY_WAITS";
-
-/// Whether [`WAITS_ENVIRONMENT`] is `on` in this process's environment.
-pub fn waits_on() -> bool {
-    waits_for(std::env::var(WAITS_ENVIRONMENT).ok().as_deref())
-}
-
-fn waits_for(value: Option<&str>) -> bool {
-    value == Some("on")
-}
+use crate::speak_now::quiet_for;
 
 /// How long after a person's talk with the lamp ends a skill's say nobody
-/// asked for, under [`URGENT_FROM`], still waits ([`WAITS_ENVIRONMENT`],
+/// asked for, under [`URGENT_FROM`], still waits (the after-talk hold,
 /// #8773): the product owner's minute (30 Nov 2026 on #9053, "want 1min
 /// after I finish only"), from the talk's end on `voice/state`, the clock
 /// lamp-skills counts its own wellbeing lines' wait from (`AFTER_TALK_US`,
@@ -281,7 +261,7 @@ fn waits_for(value: Option<&str>) -> bool {
 /// ([`QUIET_US`]) still holds beside it.
 pub const HOLD_AFTER_TALK_US: u64 = 60_000_000;
 
-/// A person's talk with the lamp ([`WAITS_ENVIRONMENT`], #8773), on the
+/// A person's talk with the lamp (the after-talk hold, #8773), on the
 /// clock of `voice/state`: the coordinator tells it, each pass, the state it
 /// publishes there (`crate::bus_out::voice_of`) and whether the turn it
 /// says it of is a person's. Only a person's line opens a talk: a turn the
@@ -3100,7 +3080,7 @@ impl Says {
 
     /// Told on every pass of the voice's loop at `now_us`, before anything
     /// is taken, whether a conversation with the lamp holds what waits it
-    /// out ([`WAITS_ENVIRONMENT`], [`Talk::holds`], [`waits_out_talk`]):
+    /// out (the after-talk hold, [`Talk::holds`], [`waits_out_talk`]):
     /// a skill's say under [`URGENT_FROM`] that nobody asked for. While it
     /// holds, such a say stays waiting, unanswered, as one waiting for its
     /// quiet does, until the talk and its minute are over; everything else
@@ -3643,9 +3623,10 @@ fn serve_client(
                 Words::TaskYes => {
                     request.words =
                         Words::Note(crate::skill_task_yes::asked_aloud_here(&request.skill)?);
-                    request.priority = task_yes_priority(request.priority, || {
-                        crate::skill_task_yes::asked_aloud_on_lamp(&request.skill)
-                    });
+                    // A caller cannot set answers on this wire. Only the
+                    // voice's recent spoken-ask record can mark this reply.
+                    request.answers = crate::skill_task_yes::asked_aloud_on_lamp(&request.skill);
+                    request.priority = task_yes_priority(request.priority, || request.answers);
                 }
                 Words::Quoted(_) if !ADDON_SAY.load(std::sync::atomic::Ordering::Relaxed) => {
                     return Err(format!("add-on says are off ({ADDON_SAY_ENVIRONMENT})"));
@@ -6350,11 +6331,7 @@ mod tests {
     /// same talk is begun at 15 s of quiet since the last turn, as today,
     /// and is never held.
     #[test]
-    fn without_the_switch_a_skills_say_is_begun_at_its_quiet_as_today() {
-        assert!(waits_for(Some("on")));
-        for off in [None, Some(""), Some("On"), Some("1"), Some("off")] {
-            assert!(!waits_for(off), "{off:?}");
-        }
+    fn without_talk_history_a_skill_still_needs_the_normal_quiet_gap() {
         let (mut says, ask) = Says::by_hand();
         let (note, answered) = asked("stuffy-air", NORMAL_PRIORITY, 600 * S);
         ask.send(note).unwrap();

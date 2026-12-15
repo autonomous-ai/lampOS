@@ -289,16 +289,11 @@ fn only_the_stuffy_air_skills_line_said_whole_tells_the_air_told() {
         assert_eq!(test.answered.try_recv(), Ok(Answer::Done(Outcome::Spoken)));
         assert_eq!(test.spoken.as_deref(), Some(skill));
         assert_eq!(
-            tells_air_said(true, true, test.spoken.as_deref()),
+            tells_air_said(true, test.spoken.as_deref()),
             tells,
             "{skill}"
         );
-        for (air_facts, skill_say_waits) in [(true, false), (false, true), (false, false)] {
-            assert!(
-                !tells_air_said(air_facts, skill_say_waits, test.spoken.as_deref()),
-                "{skill}: {air_facts} {skill_say_waits}"
-            );
-        }
+        assert!(!tells_air_said(false, test.spoken.as_deref()));
     }
     let mut cut = Test::writing_for(crate::air_told::SKILL, "Suggest a window.");
     let first = cut.generation(17);
@@ -315,7 +310,7 @@ fn only_the_stuffy_air_skills_line_said_whole_tells_the_air_told() {
         Ok(Answer::Done(Outcome::Dropped(_)))
     ));
     assert_eq!(cut.spoken, None, "cut short: nothing to tell");
-    assert!(!tells_air_said(true, true, None));
+    assert!(!tells_air_said(true, None));
 }
 
 /// Two generations, each accepted and retired, then the provider's
