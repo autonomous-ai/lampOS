@@ -1894,11 +1894,8 @@ pub fn brief_with(request: &str, reads: bool) -> Result<String, &'static str> {
     brief_for(request, reads, agent_services_here() && scripts_on())
 }
 
-/// [`brief_with`], with a linked service made as a task for the lamp's
-/// agent or not (`agent`, [`AGENT_SERVICES_ENVIRONMENT`] with
-/// [`SCRIPTS_ENVIRONMENT`]): on, the brief points to that task ("as
-/// above": the system prompt says its form) in place of a read or a write.
-pub fn brief_for(request: &str, reads: bool, agent: bool) -> Result<String, &'static str> {
+/// Consent and the maker must agree on which requests fit in a brief.
+pub(crate) fn checked_request(request: &str) -> Result<String, &'static str> {
     let request = request.split_whitespace().collect::<Vec<_>>().join(" ");
     if request.is_empty() {
         return Err("Say what the skill should do.");
@@ -1906,6 +1903,15 @@ pub fn brief_for(request: &str, reads: bool, agent: bool) -> Result<String, &'st
     if request.chars().count() > MOST_REQUEST_CHARS {
         return Err(REQUEST_TOO_LONG);
     }
+    Ok(request)
+}
+
+/// [`brief_with`], with a linked service made as a task for the lamp's
+/// agent or not (`agent`, [`AGENT_SERVICES_ENVIRONMENT`] with
+/// [`SCRIPTS_ENVIRONMENT`]): on, the brief points to that task ("as
+/// above": the system prompt says its form) in place of a read or a write.
+pub fn brief_for(request: &str, reads: bool, agent: bool) -> Result<String, &'static str> {
+    let request = checked_request(request)?;
     // A read or a write as the system prompt says them (`make_skill_local`),
     // a write's words only the request's own (#6066).
     let read = match (reads, writes_on()) {

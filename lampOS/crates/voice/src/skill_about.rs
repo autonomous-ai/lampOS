@@ -1271,12 +1271,10 @@ mod tests {
         }
     }
 
-    /// `use_skill` takes `about` with the switch alone; off, it is as
-    /// before, byte for byte, and on, the rest is as before but `skill` is
-    /// no longer required, within the link's bounds, and as many skills are
-    /// offered as before.
+    /// The product offers about alone. Compare with the historical skill-only
+    /// schema to check that the other arguments and the capacity are intact.
     #[test]
-    fn use_skill_takes_about_with_the_switch_alone() {
+    fn use_skill_takes_about_alone_by_default() {
         let skills: Vec<lamp_gemini::Tool> = (0..40)
             .map(|n| skill_tool(&format!("a_product_skill_{n}")))
             .collect();
@@ -1284,19 +1282,11 @@ mod tests {
         let before = crate::use_skill::function(&skills).unwrap();
         let offered_before = crate::use_skill::offered(&skills).len();
         set_on_here(None);
-        let unset = crate::use_skill::function(&skills).unwrap();
-        assert_eq!(
-            serde_json::to_string(&before.parameters).unwrap(),
-            serde_json::to_string(&unset.parameters).unwrap()
-        );
-        assert_eq!(before.description, unset.description);
         let parameters = before.parameters.clone().unwrap();
         assert!(parameters["properties"].get(ABOUT).is_none());
         assert_eq!(parameters["required"], json!(["skill"]));
-        set_on_here(Some(true));
         let tool = crate::use_skill::function(&skills).unwrap();
         let offered_on = crate::use_skill::offered(&skills).len();
-        set_on_here(None);
         assert_eq!(tool.name, crate::use_skill::NAME);
         assert_eq!(offered_on, offered_before);
         assert!(

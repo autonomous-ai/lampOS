@@ -38,6 +38,14 @@ one second to send its line. A second `lamp-actions` on the same directory
 is refused while the first answers. It cannot catch a signal; killed, it
 leaves the call it was in unanswered, and the voice tells its model so.
 
+With `--bus-root`, the same executive also answers the private bus service
+`actions/call` (`lamp_msgs/ActionsCall`). Voice (root), control, skills and
+cloud (lampos) can send the JSON object they would write to `call.sock`.
+The reply body is the same object, including `ok: false` on refusal. Both
+paths take turns on one executive, with one mixer and the same output caps.
+Reuse the same `call_id` when retrying a bus call. Only the receipt on
+`actions/call/done` is public. Existing callers still use the socket.
+
 The units keep its folder, `/run/lampos-actions`, across a restart: a
 crash's, an update's or `systemctl restart`
 (`RuntimeDirectoryPreserve=restart`, El on #1588). Since it cannot catch

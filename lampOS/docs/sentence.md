@@ -2,10 +2,20 @@
 
 `lamp-voice serve --turn-taking duplex` sets the policy in
 `voice/src/sentence.rs`. Both the product unit and the keeper profile use it.
+The simulator and product both use the duplex 600 ms silence fallback
+without passing `--end-silence-ms`.
 Directed replay can still measure separate endpoint profiles.
 
 The second worker publishes Ready and its initial provider link before
 rendering the stop and cancellation clips. Neither render gates listening.
+
+The worker still records whether another person spoke in the conversation
+for privacy checks. Only tests keep the per-line room and speaker history
+used to join separate utterances.
+
+When desk noticing is configured, “stop watching me” goes to the desk
+consent tool path even during or just after an answer. A bare “stop”
+still interrupts speech.
 
 - Capture, admission and the wake-name reader compare adjacent source stamps.
   A skipped sequence, backwards time or interval over 50 ms breaks history.

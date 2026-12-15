@@ -58,7 +58,8 @@ impl Light for NoLight {
 fn root() -> tempfile::TempDir {
     let root = tempfile::Builder::new()
         .prefix("as-")
-        .tempdir_in(fs::canonicalize(std::env::temp_dir()).unwrap())
+        // Leave room for schedule/call/request/subs/service.sock on macOS.
+        .tempdir_in(fs::canonicalize("/tmp").unwrap())
         .unwrap();
     fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
     root

@@ -1706,46 +1706,31 @@ mod tests {
         for on in [true, false] {
             crate::made_skill::set_writes_here(Some(on));
             crate::made_skill::set_scripts_here(Some(on));
-            let tool = crate::make_skill_local::tool();
-            assert!(
-                tool.description
-                    .contains("to run one they made now, run alone"),
-                "{}",
-                tool.description
-            );
-            assert!(
-                tool.description.len() <= 1_024,
-                "{}",
-                tool.description.len()
-            );
-            assert!(!tool.description.contains("yes"), "{}", tool.description);
-            let parameters = tool.parameters.unwrap();
-            assert!(parameters["properties"][RUN].is_object(), "{parameters}");
-            assert!(parameters.to_string().len() <= 4_096);
+            for (controls, instruction) in [
+                (true, "run now: run"),
+                (false, "to run one they made now, run alone"),
+            ] {
+                crate::made_skill::set_off_said_here(Some(controls));
+                let tool = crate::make_skill_local::tool();
+                assert!(
+                    tool.description.contains(instruction),
+                    "{}",
+                    tool.description
+                );
+                assert!(
+                    tool.description.len() <= 1_024,
+                    "{}",
+                    tool.description.len()
+                );
+                assert!(!tool.description.contains("yes"), "{}", tool.description);
+                let parameters = tool.parameters.unwrap();
+                assert!(parameters["properties"][RUN].is_object(), "{parameters}");
+                assert!(parameters.to_string().len() <= 4_096);
+            }
+            crate::made_skill::set_off_said_here(None);
         }
         crate::made_skill::set_scripts_here(None);
         crate::made_skill::set_writes_here(None);
-    }
-
-    /// A fake lamp-skills call socket in a folder of its own, answering one
-    /// line with `answer`: the folder, and the line it was asked.
-    fn skills_answering(test: &str, answer: Value) -> (PathBuf, std::thread::JoinHandle<Value>) {
-        use std::io::{BufRead as _, Write as _};
-        let folder = std::env::temp_dir().join(format!("run-stop-{test}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
-        std::fs::create_dir_all(&folder).unwrap();
-        let listener =
-            std::os::unix::net::UnixListener::bind(folder.join(crate::tools::CALL_SOCKET)).unwrap();
-        let served = std::thread::spawn(move || {
-            let (stream, _) = listener.accept().unwrap();
-            let mut line = String::new();
-            std::io::BufReader::new(&stream)
-                .read_line(&mut line)
-                .unwrap();
-            writeln!(&stream, "{answer}").unwrap();
-            serde_json::from_str(&line).unwrap()
-        });
-        (folder, served)
     }
 
     /// in hand at 1 s it waits for that turn to end quietly.

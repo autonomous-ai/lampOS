@@ -7,6 +7,9 @@
 # lamp_msgs::phonon. Until it serves, the voice speaks in the lamp's own voice.
 [Unit]
 Description=lampOS Phonon (lamp-phonon)
+# A lamp updated before its first robot file still has every part.
+ConditionPathExists=|!/etc/lampOS/robot.toml
+ConditionPathExists=|/etc/lampOS/parts/voice
 PartOf=lampos.target
 ConditionPathExists=/var/lib/lampos-setup/done
 ConditionPathExists=/etc/lampOS/voice/own/phonon.voice

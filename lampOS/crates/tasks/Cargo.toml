@@ -6,6 +6,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+lamp-robot-file = { path = "../robot-file" }
 lamp-ipc = { path = "../ipc" }
 # The one checked replace of a settings file, shared with lamp-update and
 # lamp-setup (#7868): openclaw.json checked by OpenClaw before the rename.
@@ -48,6 +49,7 @@ tokio = { version = "=1.53.1", features = ["rt", "time", "macros", "net", "sync"
 sim-paths = ["lamp-agent-gateway/sim-paths"]
 
 [dev-dependencies]
+lamp-bus = { path = "../bus", features = ["test-seam"] }
 tempfile = "3"
 # The direct path's tests against the real Hermes adapter and its scripted
 # API server (`lamp_agent_gateway::hermes::fake`).

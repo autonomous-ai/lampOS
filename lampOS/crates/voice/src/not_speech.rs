@@ -149,8 +149,16 @@ pub fn plain_words(text: &str) -> Vec<String> {
 
 /// Whether a heard text is, whole, one of [`SHORT_WORDS`].
 pub fn short_word(text: &str) -> bool {
-    let words = plain_words(text);
-    !words.is_empty() && SHORT_WORDS.contains(&words.join(" ").as_str())
+    let words = plain_words(text).join(" ");
+    if let Some(robot) = crate::call_name::robot() {
+        if robot.alone(text) {
+            return true;
+        }
+        if matches!(words.as_str(), "lamp" | "hey lamp") {
+            return false;
+        }
+    }
+    !words.is_empty() && SHORT_WORDS.contains(&words.as_str())
 }
 
 /// Whether an utterance judged a sound is still sent on: with the switch,

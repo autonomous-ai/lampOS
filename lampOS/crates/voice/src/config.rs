@@ -67,7 +67,7 @@ pub struct ProviderConfig {
     instruction_file: Option<String>,
     /// Read once from the installed robot, never from the provider JSON.
     #[serde(skip)]
-    robot_persona: Option<RobotPersona>,
+    robot_persona: Option<String>,
     /// The fields this build does not read, by name.
     #[serde(flatten)]
     unread: Unread,
@@ -234,9 +234,28 @@ pub fn take_patience(flags: &[String]) -> (bool, &[String]) {
     }
 }
 
-struct RobotPersona {
-    name: String,
-    describe: String,
+/// The shipped documents end in a pointer for readers with filesystem
+/// access. Voice expands it at startup, before either route sees the text.
+fn robot_character(robot: lamp_robot_file::RobotFile) -> Option<String> {
+    use lamp_robot_file::Part;
+
+    let words = robot.words.trim_end();
+    let words = words
+        .strip_suffix("\n\nSee robot.toml for my parts.")
+        .unwrap_or(words);
+    // The stock Lamp already describes its body. Preserve both pinned camera
+    // variants and its private override only for the original words and parts.
+    if robot.id == "lamp" && words == CHAT_INSTRUCTION && robot.parts().eq(Part::ALL) {
+        return None;
+    }
+    let parts = robot
+        .parts()
+        .map(Part::as_str)
+        .collect::<Vec<_>>()
+        .join(", ");
+    Some(format!(
+        "{words}\n\nInstalled parts from robot.toml: {parts}."
+    ))
 }
 
 impl ProviderConfig {
@@ -273,12 +292,7 @@ impl ProviderConfig {
     }
 
     fn with_robot(mut self, robot: Option<lamp_robot_file::RobotFile>) -> Self {
-        self.robot_persona = robot
-            .filter(|robot| robot.id != "lamp")
-            .map(|robot| RobotPersona {
-                name: robot.name,
-                describe: robot.describe,
-            });
+        self.robot_persona = robot.and_then(robot_character);
         self
     }
 
@@ -426,7 +440,7 @@ impl ProviderConfig {
         }
     }
     /// Both routes use the installed robot's version of the live instruction.
-    /// Lamp keeps its private override or the original camera-specific text.
+    /// Stock Lamp keeps its private override or the original camera-specific text.
     ///
     /// With `LAMP_PERSON_NAME`, the name the person typed at setup is told
     /// after it ([`crate::person`], #806). With
@@ -460,12 +474,8 @@ impl ProviderConfig {
     }
 
     fn character(&self, camera: bool) -> io::Result<String> {
-        if let Some(robot) = &self.robot_persona {
-            return Ok(lamp_msgs::persona::robot_instruction(
-                camera,
-                &robot.name,
-                &robot.describe,
-            ));
+        if let Some(character) = &self.robot_persona {
+            return Ok(character.clone());
         }
         let Some(path) = &self.instruction_file else {
             return Ok(if camera {
@@ -828,20 +838,29 @@ mod tests {
     }
 
     #[test]
-    fn missing_robot_and_declared_lamp_keep_the_original_character() {
-        let lamp = lamp_robot_file::RobotFile::parse(
-            r#"
-id = "lamp"
-name = "Unused name"
-describe = "Unused description."
-[voice]
-"#,
+    fn installed_and_legacy_lamp_keep_both_instructions_byte_for_byte() {
+        let lamp = lamp_robot_file::RobotFile::read_robot(
+            &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy/robots/lamp"),
         )
         .unwrap();
+        assert_eq!(
+            lamp.words.trim_end(),
+            format!("{CHAT_INSTRUCTION}\n\nSee robot.toml for my parts.")
+        );
+        let original = parsed("").unwrap();
         for robot in [None, Some(lamp)] {
             let mut config = parsed("").unwrap().with_robot(robot);
-            assert_eq!(config.character(false).unwrap(), CHAT_INSTRUCTION);
-            assert_eq!(config.character(true).unwrap(), CAMERA_CHAT_INSTRUCTION);
+            for (camera, expected) in [(false, CHAT_INSTRUCTION), (true, CAMERA_CHAT_INSTRUCTION)] {
+                assert_eq!(config.character(camera).unwrap(), expected);
+                assert_eq!(
+                    config.instruction(camera).unwrap(),
+                    original.instruction(camera).unwrap()
+                );
+                assert_eq!(
+                    config.instruction_without_person(camera).unwrap(),
+                    original.instruction_without_person(camera).unwrap()
+                );
+            }
             config.instruction_file = Some("/nonexistent/private-voice-instruction".into());
             assert_eq!(
                 config.character(false).unwrap_err().kind(),
@@ -851,14 +870,18 @@ describe = "Unused description."
     }
 
     #[test]
-    fn installed_robot_uses_the_live_rules_on_both_routes_and_after_forget() {
+    fn both_routes_and_forget_use_the_document_and_only_the_declared_parts() {
+        let words = "You are Reachy Mini.\n\nTake turns.\n\nSee robot.toml for my parts.\n";
         let robot = lamp_robot_file::RobotFile::parse(
             r#"
 id = "reachy-mini"
 name = "Reachy Mini"
-describe = "Your head tilts and turns. You have two antennas."
+[body]
+device = "/dev/test"
 [voice]
+[eyes]
 "#,
+            words,
         )
         .unwrap();
         let config = parsed(r#","instruction_file":"/nonexistent/private-voice-instruction""#)
@@ -866,21 +889,35 @@ describe = "Your head tilts and turns. You have two antennas."
             .with_robot(Some(robot))
             .checked()
             .unwrap();
+        let expected = "You are Reachy Mini.\n\nTake turns.\n\nInstalled parts from robot.toml: voice, eyes, body.";
         for camera in [false, true] {
-            let base = config.character(camera).unwrap();
-            assert!(base.starts_with("You are Reachy Mini,"));
-            assert!(base.contains("Your head tilts and turns. You have two antennas."));
-            assert!(!base.contains("a desk lamp with a body"));
-            assert!(
-                config
-                    .instruction(camera)
-                    .unwrap()
-                    .starts_with("You are Reachy Mini,")
-            );
+            assert_eq!(config.character(camera).unwrap(), expected);
+            assert!(config.instruction(camera).unwrap().starts_with(expected));
             let clean = config.instruction_without_person(camera).unwrap();
-            assert!(clean.starts_with("You are Reachy Mini,"));
+            assert!(clean.starts_with(expected));
             assert!(clean.ends_with(&crate::care_line::instruction(&crate::care_line::line_now())));
         }
+    }
+
+    #[test]
+    fn lamp_id_alone_does_not_hide_a_changed_document_or_parts() {
+        let lamp = include_str!("../../../deploy/robots/lamp/robot.toml");
+        let custom =
+            lamp_robot_file::RobotFile::parse(lamp, "My new words. See robot.toml.").unwrap();
+        assert!(
+            robot_character(custom)
+                .unwrap()
+                .starts_with("My new words. See robot.toml.")
+        );
+        let minimal = lamp_robot_file::RobotFile::parse(
+            "id = 'lamp'\nname = 'Lamp'\n[voice]",
+            &format!("{CHAT_INSTRUCTION}\n\nSee robot.toml for my parts."),
+        )
+        .unwrap();
+        assert_eq!(
+            robot_character(minimal).unwrap(),
+            format!("{CHAT_INSTRUCTION}\n\nInstalled parts from robot.toml: voice.")
+        );
     }
 
     #[test]

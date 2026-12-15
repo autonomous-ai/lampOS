@@ -2640,3 +2640,13 @@ recording lease and turn-owner authority. One output module uses these
 for streamed replies and handoffs. Reuse the existing controller on stop
 and reject stale output even after a new turn begins. Keep synthesis and
 speaker control separate so a stalled voice cannot delay cancellation.
+
+## Bus actions and the product socket count (#10152, 2026-12-15)
+
+The two services already supply one server per name, kernel identity,
+request expiry and call replay. Keep pending cancellation requests until
+the owner confirms stop. Existing typed event publishers carry progress
+and results. A latest publisher supplies the active set to late readers.
+No extra transport, runtime or worker thread is required. The existing
+private path check already runs with the base revision available, so it
+also compares distinct socket paths in product service units.

@@ -54,6 +54,7 @@ pub(crate) fn interrupt(
     protected: impl FnOnce() -> bool,
     take_run: impl FnOnce() -> bool,
 ) -> Option<bool> {
+    let words = crate::call_name::without_call(words);
     let bare = crate::wait_words::only_a_stop(words);
     if suppressed
         || !(crate::spoken_stop::is_stop_request(words) || (playing && bare))

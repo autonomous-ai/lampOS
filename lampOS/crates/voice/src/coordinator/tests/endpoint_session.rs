@@ -132,8 +132,6 @@ impl PrivacyDelivery {
 #[derive(Clone, Debug)]
 struct SeenRequest {
     request: u64,
-    /// Whether its Start said it goes on with the request before (#782).
-    continues: bool,
     audio_blocks: usize,
     capture: Option<crate::provider_worker::SetupCapture>,
     setup_input: Option<crate::provider_worker::SetupCapture>,
@@ -650,15 +648,11 @@ fn provider_peer(
             let mut seen = seen.lock().unwrap();
             match input {
                 ProviderInput::Start {
-                    request,
-                    session,
-                    continues,
-                    ..
+                    request, session, ..
                 } => {
                     seen.provider.push("start");
                     seen.requests.push(SeenRequest {
                         request,
-                        continues,
                         audio_blocks: 0,
                         capture: None,
                         setup_input: None,
@@ -1308,9 +1302,9 @@ fn run_policy_with_peers_held(
         );
         trace.onboarding_test_file = Some(file);
         TEST_EYES.with(|eyes| {
-            *eyes.borrow_mut() = Some(
-                crate::body_link::EyesLink::to(dir.path.join("fixture-eyes-permit.sock")).unwrap(),
-            );
+            *eyes.borrow_mut() = Some(crate::body_link::EyesLink::on(
+                lamp_bus::Bus::new(dir.path.join("fixture-eyes-bus")).unwrap(),
+            ));
         });
     }
     let mut reply = None;
