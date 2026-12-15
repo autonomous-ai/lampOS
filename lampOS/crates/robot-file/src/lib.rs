@@ -65,6 +65,7 @@ pub struct RobotFile {
     #[serde(skip)]
     pub words: String,
     pub limits: Option<BTreeMap<String, f64>>,
+    pub agent: Option<Agent>,
     pub voice: Voice,
     pub ears: Option<Ears>,
     pub eyes: Option<Eyes>,
@@ -73,6 +74,21 @@ pub struct RobotFile {
     pub air: Option<Air>,
     pub expression: Option<Expression>,
     pub controls: Option<Controls>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Agent {
+    pub default: AgentKind,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AgentKind {
+    Codex,
+    Claude,
+    Hermes,
+    Openclaw,
 }
 
 #[derive(Debug, Deserialize)]
@@ -177,8 +193,7 @@ impl RobotFile {
         // Serde can decode a struct from a positional array. Only tables
         // declare hardware, including empty and inline tables.
         let table = text.parse::<toml::Table>().map_err(|e| e.to_string())?;
-        for part in Part::ALL {
-            let name = part.as_str();
+        for name in Part::ALL.map(Part::as_str).into_iter().chain(["agent"]) {
             if table.get(name).is_some_and(|value| !value.is_table()) {
                 return Err(format!("{name} must be a table"));
             }
@@ -324,6 +339,7 @@ name = "Reachy Mini"
         for part in Part::ALL {
             assert_eq!(part.as_str(), format!("{part:?}").to_lowercase());
         }
+        assert!(lamp.agent.is_none());
         assert_eq!(lamp.light.unwrap().pixels, Some(32));
 
         assert!(RobotFile::optional(&dir).is_err());
@@ -336,6 +352,21 @@ name = "Reachy Mini"
         assert!(robot.check_folder(Path::new("robots/reachy-mini")).is_ok());
         assert!(robot.check_folder(Path::new("robots/lamp")).is_err());
         assert!(parse(&MINIMAL.replace("[voice]", "[eyes]")).is_err());
+    }
+
+    #[test]
+    fn agent_is_a_preference_only() {
+        for (name, kind) in [
+            ("codex", AgentKind::Codex),
+            ("claude", AgentKind::Claude),
+            ("hermes", AgentKind::Hermes),
+            ("openclaw", AgentKind::Openclaw),
+        ] {
+            let text = format!("{MINIMAL}\n[agent]\ndefault = '{name}'");
+            let robot = parse(&text).unwrap();
+            assert_eq!(robot.parts().collect::<Vec<_>>(), [Part::Voice]);
+            assert_eq!(robot.agent.unwrap().default, kind);
+        }
     }
 
     #[test]
@@ -382,6 +413,7 @@ angle = 0.5
     #[test]
     fn reject_schema_drift_and_invalid_settings() {
         for top in [
+            "agent = ['codex']",
             "schema = 2",
             "describe = 'old words'",
             "words = 'inline'",
@@ -404,6 +436,9 @@ angle = 0.5
             "[light]\npixels=0",
             "[light]\npixels=160",
             "[light]\nspi='/dev/spidev.2'",
+            "[agent]",
+            "[agent]\ndefault = 'picoclaw'",
+            "[agent]\ndefault = 'codex'\nenabled = true",
             "[wings]",
         ] {
             assert!(parse(&format!("{MINIMAL}{extra}")).is_err(), "{extra}");

@@ -8,7 +8,7 @@ python3 lampOS/tools/virtual-lamp/rebuild-proof.py
 
 Use a Unix build host with Python 3 and the workspace Rust toolchain. Cargo builds
 the checked-out sources with the lockfile. Use a clean checkout to reproduce the
-printed revision. Expect nine ordered JSON records and `PASS 9/9`. Any nonzero
+printed revision. Expect sixteen ordered JSON records (13a and 13b count together) and `PASS 15/15`. Any nonzero
 exit blocks the proof. Keep the first failing assertion and the revision.
 
 The headless virtual lamp starts Actions and Schedule with private sockets,
@@ -30,3 +30,21 @@ scripted model waits 500 ms after receiving a line. The request must reach
 recognition without call audio and the model with only its own words as the
 current line. Only the request may produce an answer, with no audio during
 either speech interval. A failure leaves the first eight records visible.
+
+## Checks 10–15 (#10529)
+
+10. A slow answer gives exactly one wait cue at 1.5 s and none after the answer begins.
+11. A failed tool gets one spoken failure and no second confirmation.
+12. A spoken save persists, is recalled later and is forgotten only after a clear yes.
+13. Both parts must pass under [the corrected ruling](https://github.com/autonomous-ai/lampOS/issues/10529#issuecomment-7747961917).
+    - 13a. A reminder due during speech waits for one second of quiet, plays once and completes once.
+    - 13b. An optional skill line waits through speech and 15 seconds of quiet, or 60 seconds after a conversation. The test uses a line that stays valid throughout.
+14. An interrupted answer stops within the turn and the next answer knows where it was cut.
+15. A stroke gives one pat reply without sleep and a stationary 3 s hold gives sleep.
+
+The tool failure and model responses are scripted. Memory runs with an empty
+Days store and a private socket. The proof checks that “no” keeps both facts
+and “yes” removes only the umbrella, leaving a newer bicycle fact intact. Controls receives virtual
+pad samples every 10 ms. Voice observes sleep and Skills produces the pat
+speech request. The proof ends at that request, before physical playback.
+Independent cases continue after a failure. Only a complete run prints PASS.

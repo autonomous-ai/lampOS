@@ -47,18 +47,46 @@ reserves future Harness task and shared-memory boundaries without making them
 runtime dependencies. Suggested team assignments are in
 [team ownership](docs/team-ownership.md).
 
-## Build and check
+## Repository layout
 
-Use the pinned Rust toolchain in `rust-toolchain.toml`. Linux audio builds also
-need ALSA development headers and pkg-config. macOS runs the portable core and
-fixture tooling. Linux hardware modules require separate Linux/ARM64 checks
-and real-Lamp qualification; a passing Mac suite does not exercise those paths.
+| Path | What lives here |
+| --- | --- |
+| [`lampOS/`](./) | The Rust workspace, runtime services, skills, [developer guide](dev/README.md) and deployment files. |
+| [`robots/`](../robots/) | Hardware files and instructions for each robot. |
+| [`goals/`](../goals/Goals.md) | Product goals and the measurements used to track them. |
+| [`scripts/imager/`](../scripts/imager/) | The Orange Pi image builder. See the [installation guide](docs/install.md). |
+
+The planned robot format requires two files per robot.
+
+- `robots/<id>/robot.toml` lists the parts, devices and limits that programs use.
+- `robots/<id>/ROBOT.md` tells the brain who the robot is and how it behaves.
+  It points to `robot.toml` for hardware details.
+
+Read the [architecture](docs/architecture.md) to follow a signal from
+sensing to action. The [brain guide](docs/brain.md) explains how the
+robot makes decisions. The [joining guide](docs/joining.md) covers
+the team’s review and release process.
+
+<a id="build-and-check"></a>
+
+## Build and test
+
+Install Rust with rustup. For native builds on Debian or Ubuntu, install
+`build-essential`, `pkg-config`, `clang`, `libclang-dev` and `libasound2-dev`.
+From the repository root, enter the workspace so rustup uses its
+[pinned toolchain](rust-toolchain.toml).
 
 ```sh
-cargo test --workspace --locked
+cd lampOS
+cargo build --workspace --locked
+cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
-cargo fmt --all -- --check
+cargo test --workspace --locked
 ```
+
+For a smaller first check, run `cargo test --locked -p lamp-body --lib` from
+`lampOS/`. macOS can run the portable tests. Linux ARM64 and real hardware
+are needed to verify device behavior.
 
 The Linux Clippy workflow explicitly runs `cargo +1.96.0 fmt --all --check`
 before Clippy. Installing rustfmt or passing the ARM64 tests alone does not

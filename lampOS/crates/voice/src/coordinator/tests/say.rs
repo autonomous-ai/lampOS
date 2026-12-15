@@ -2756,3 +2756,60 @@ fn speak_now_due_audio_survives_speech_and_starts_once_after_a_full_pause() {
         assert!(test.peer.data.receive::<SpeakerChunk>().unwrap().is_none());
     }
 }
+
+#[test]
+#[ignore = "run tools/virtual-lamp/rebuild-proof.py"]
+fn skill_quiet() {
+    use lamp_msgs::Voice;
+    for (conversation, limit) in [(false, 15_000_000), (true, 60_000_000)] {
+        let clock =
+            crate::scenario_clock::Scope::enter_at(Duration::from_secs(24), 2_000_000).unwrap();
+        clock.set_pump(|_| Ok(())).unwrap();
+        let (mut says, answered) = crate::say::Says::quiet_exact_for_test(
+            "dusty-air",
+            vec![400; 480],
+            crate::say::NORMAL_PRIORITY,
+        );
+        let mut talk = crate::say::Talk::default();
+        let start = monotonic_us();
+        talk.voice(Voice::Listening, conversation, start);
+        for (speaking, elapsed) in [
+            (true, 0),
+            (false, 0),
+            (false, 14_999_999),
+            (false, limit - 1),
+            (false, limit),
+        ] {
+            crate::scenario_clock::elapse_in_pass(Duration::from_micros(
+                start + elapsed - monotonic_us(),
+            ))
+            .unwrap();
+            let at = monotonic_us();
+            if !speaking {
+                talk.voice(Voice::Resting, false, at);
+            }
+            says.hold_for_talk(talk.holds(at), at);
+            let mut owner = resting_owner();
+            let (mut reply, mut trace) = (None, SessionState::default());
+            let rest = sound_now(&mut owner, &reply, &InputAdmission::default(), &says);
+            let now = crate::say::SoundNow {
+                listening: speaking || !reminder_quiet(at, start, start, Some(at)),
+                conversing: talk.open(),
+                since_turn_us: if speaking { limit } else { elapsed },
+                ..rest
+            };
+            let began = take_exact(&mut says, &now, &mut owner, &mut reply, &mut trace);
+            assert_eq!(
+                began,
+                elapsed == limit,
+                "conversation={conversation} speaking={speaking} quiet_us={elapsed}"
+            );
+            if elapsed < limit {
+                assert!(reply.is_none());
+                assert!(answered.try_recv().is_err());
+            } else {
+                assert!(matches!(answered.try_recv(), Ok(Answer::Begun(_))));
+            }
+        }
+    }
+}

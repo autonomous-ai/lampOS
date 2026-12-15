@@ -816,3 +816,87 @@ fn with_no_slide_missing_restarted_or_unmarked_controls_never_keep_capture() {
         );
     }
 }
+
+/// Reachy's pinless service must feed the real Voice fence. The software
+/// mute survives restart, and losing the publisher expires both grants.
+#[test]
+fn reachy_pinless_publisher_requires_fresh_state_and_persistent_permission() {
+    use lamp_controls::{
+        mute::MuteRecord,
+        runtime::{MissingPins, Service},
+    };
+    use lamp_voice::privacy_bus::{Route, refuse_no_slide_without_mute};
+    use std::{fs, os::unix::fs::DirBuilderExt};
+
+    let config = include_str!("../../../../deploy/robots/reachy-mini/privacy.conf");
+    let route = config
+        .lines()
+        .find_map(|line| line.strip_prefix("Environment=LAMP_PRIVACY_CONTROLS="));
+    assert_eq!(Route::from_value(route), Some(Route::NoSlide));
+    assert!(lamp_ears::privacy::enabled(route));
+    let unit = include_str!("../../../../deploy/product/lamp-voice.service");
+    refuse_no_slide_without_mute(
+        Route::from_value(route),
+        unit.contains(" --controls-mute /var/lib/lampOS/voice/mute/record.json "),
+    )
+    .unwrap();
+
+    let dir = std::env::temp_dir().join(format!("reachy-privacy-{}", std::process::id()));
+    fs::DirBuilder::new().mode(0o700).create(&dir).unwrap();
+    let record = dir.join("record.json");
+    for mute in [false, true] {
+        let mut pipeline = Pipeline::no_slide(Permission::Allowed);
+        let bus = lamp_controls::privacy::selected_bus(
+            lamp_bus::Bus::new(dir.join(if mute { "mute" } else { "expiry" }))
+                .unwrap()
+                .boot_id(Some(CLOCK))
+                .clocks(|| wall(now()), now),
+        );
+        let mut publisher = Service::new(
+            &bus,
+            Config {
+                enabled: true,
+                buttons: vec!["primary".into()],
+                ..Config::default()
+            },
+            MissingPins,
+            CLOCK,
+        )
+        .unwrap();
+        publisher.mark_no_slide().unwrap();
+        for offset in [0, 20_000, 40_000, 60_000] {
+            advance(START + offset);
+            publisher.step(now);
+            let state = bus.latest(ControlsState::TOPIC).unwrap().unwrap();
+            assert_eq!(state.header.at_us, now());
+            pipeline.worker.accept(&state).unwrap();
+            let (_, lease) = pipeline.forward();
+            assert_eq!(lease.permitted, offset == 60_000);
+        }
+        assert!(pipeline.tick(127).is_none());
+        assert!(pipeline.ears.is_open());
+        if mute {
+            let mut preference = MuteRecord::new(CLOCK).unwrap();
+            assert!(preference.request_mute(now()));
+            preference.save(&record).unwrap();
+            advance(now() + 1);
+            let restored = MuteRecord::load(&record, CLOCK, now()).unwrap();
+            let permission = if restored.muted {
+                Permission::Denied
+            } else {
+                Permission::Allowed
+            };
+            pipeline
+                .controller
+                .set_microphone_permission(clock(), permission)
+                .unwrap();
+        } else {
+            drop(publisher);
+            advance(now() + FRESH_US);
+            assert!(pipeline.ears.maintain(now()).unwrap().is_none());
+        }
+        assert!(!pipeline.forward().1.permitted);
+        assert!(!pipeline.ears.is_open());
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
