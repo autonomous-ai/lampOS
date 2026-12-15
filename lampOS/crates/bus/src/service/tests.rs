@@ -314,3 +314,39 @@ fn oversized_request_never_reaches_the_server_and_production_fails_closed() {
         E::PermissionDenied
     );
 }
+
+#[test]
+fn only_discoverable_service_pairs_are_declared() {
+    let root = Root::new();
+    for (name, ty) in [
+        ("ping", "lamp_msgs/Ping"),
+        ("demo/ping", "other/Ping"),
+        ("demo/ping", "lamp_msgs/other/Ping"),
+    ] {
+        assert_eq!(
+            Server::bind(&root.0, name, ty, "server", ALLOWED)
+                .err()
+                .unwrap()
+                .kind(),
+            E::InvalidInput
+        );
+        assert_eq!(
+            Client::new(&root.0, name, ty, "client")
+                .err()
+                .unwrap()
+                .kind(),
+            E::InvalidInput
+        );
+        assert!(!root.0.root().join(name).exists());
+    }
+    let name = "voice/say/goal";
+    let ty = "lamp_msgs/SayGoal";
+    let _server = Server::bind_private(&root.0, name, ty, "server", ALLOWED).unwrap();
+    let _client = Client::new_private(&root.0, name, ty, "client").unwrap();
+    for (topic, suffix) in [("request", "Request"), ("reply", "Reply")] {
+        assert_eq!(
+            root.0.declaration(&format!("{name}/{topic}")).unwrap(),
+            Some(Declaration::new(&format!("{ty}{suffix}"), 1, Kind::Event))
+        );
+    }
+}

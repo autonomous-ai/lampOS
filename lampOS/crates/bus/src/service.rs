@@ -111,6 +111,13 @@ struct Protocol {
 }
 impl Protocol {
     fn new(name: &str, ty: &str) -> io::Result<Self> {
+        // Match the service pairs that lamp-bus lists, including nested action endpoints.
+        if !name.contains('/') || !matches!(ty.rsplit_once('/'), Some(("lamp_msgs", _))) {
+            return Err(io::Error::new(
+                E::InvalidInput,
+                "expected part/verb and lamp_msgs/Type",
+            ));
+        }
         let request = format!("{name}/request");
         let reply = format!("{name}/reply");
         crate::name::topic(&request)?;

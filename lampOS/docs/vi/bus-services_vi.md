@@ -8,6 +8,9 @@ phiên bản 1, `memory/recall/request` kiểu `lamp_msgs/RecallRequest` và
 `memory/recall/reply` kiểu `lamp_msgs/RecallReply`. Mỗi gói gồm cả phần đầu
 tối đa 60.000 byte. Tham chiếu ảnh hoặc âm thanh bằng chủ đề và seq.
 
+Tên dịch vụ phải có ít nhất hai thành phần, ví dụ `part/verb` hoặc
+`voice/say/goal`. Kiểu gốc phải nằm trực tiếp trong gói `lamp_msgs`.
+
 - Dùng `Server::bind` một lần với danh sách `Writer::new(unit, user)`.
   Linux cung cấp pid và uid của bên gửi cho từng yêu cầu. Máy chủ lấy tên
   đơn vị từ cgroup. Cả tên và uid phải khớp trước khi xử lý hoặc gửi lại
