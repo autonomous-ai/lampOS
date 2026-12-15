@@ -1447,29 +1447,49 @@ fn grok_is_kept_only_with_its_pinned_sha256() {
     }
 }
 
-/// Kai 15 Dec (#10768): the forwarder refused a tokenless GET (Grok's model
-/// list, sent with `XAI_API_KEY` only) and two chats for a model other than
-/// `deepseek-flash` (its title, summary and suggestion calls). The config
-/// must switch the first off and keep every model slot on the one model.
+/// Kai 15 Dec (#10768): the forwarder refused a request to another path and
+/// two chats for a model other than `deepseek-flash`. Each key below is in
+/// Grok 1.0.98's embedded config reference under exactly this table (a key
+/// elsewhere is ignored by Grok), so a misplaced one fails here.
 #[test]
-fn grok_config_makes_no_request_the_forwarder_refuses() {
-    let config = grok_install::CONFIG_TEXT;
-    for line in [
-        "remote_fetch = false\n",
-        "model_list_refresh = false\n",
-        "title_refresh = false\n",
-        "turn_summary = false\n",
-        "session_recap = false\n",
-        "prompt_suggestions = false\n",
-        "session_summary = \"lamp\"\n",
-        "prompt_suggestion = \"lamp\"\n",
-        "image_description = \"lamp\"\n",
-        "web_search = \"lamp\"\n",
-        "image_gen = false\n",
-        "model = \"deepseek-flash\"\n",
-    ] {
-        assert!(config.contains(line), "{line}");
+fn grok_config_keys_sit_in_the_tables_grok_reads() {
+    let mut at = String::new();
+    let mut found = Vec::new();
+    for line in grok_install::CONFIG_TEXT.lines() {
+        let line = line.trim();
+        if let Some(table) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
+            at = table.to_owned();
+        } else if let Some((key, value)) = line.split_once(" = ") {
+            if !line.starts_with('#') {
+                found.push((at.clone(), key.to_owned(), value.to_owned()));
+            }
+        }
     }
+    let has = |table: &str, key: &str, value: &str| {
+        found
+            .iter()
+            .any(|(t, k, v)| (t, k, v) == (&table.to_owned(), &key.to_owned(), &value.to_owned()))
+    };
+    for key in [
+        "remote_fetch",
+        "model_list_refresh",
+        "title_refresh",
+        "turn_summary",
+        "session_recap",
+        "image_gen",
+    ] {
+        assert!(has("features", key, "false"), "[features] {key}");
+    }
+    assert!(has("ui", "prompt_suggestions", "false"));
+    for key in [
+        "session_summary",
+        "prompt_suggestion",
+        "image_description",
+        "web_search",
+    ] {
+        assert!(has("models", key, "\"lamp\""), "[models] {key}");
+    }
+    assert!(has("model.lamp", "model", "\"deepseek-flash\""));
 }
 
 /// #10734 (the Lead's ruling): Grok signs in through the lamp's forwarder
