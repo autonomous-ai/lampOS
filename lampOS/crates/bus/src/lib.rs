@@ -57,6 +57,25 @@
 //! }
 //! # Ok::<(), std::io::Error>(())
 //! ```
+//!
+//! A topic whose writer matters (the camera's grant) is taken only from the
+//! units its subscriber names, as the kernel names each message's sender;
+//! anyone else's message is refused, counted and said once (Linux only):
+//!
+//! ```no_run
+//! use lamp_bus::{Bus, Writer};
+//! use std::time::Duration;
+//!
+//! const VOICE: &[Writer] = &[Writer::new("lamp-voice.service", "root")];
+//! let bus = Bus::from_environment()?;
+//! let mut grant = bus.subscribe_from("voice/camera_permit", "eyes", "lamp_msgs/CameraPermit", VOICE)?;
+//! if let Some(message) = grant.recv(Duration::from_millis(100))? {
+//!     println!("{}", message.json()?);
+//! }
+//! println!("{} refused", grant.refused());
+//! # Ok::<(), std::io::Error>(())
+//! ```
+pub mod caller;
 mod clock;
 mod declare;
 pub mod files;
@@ -69,6 +88,9 @@ mod publish;
 mod room;
 mod subscribe;
 mod wire;
+mod writers;
+#[cfg(test)]
+mod writers_tests;
 
 pub use clock::{BOOT_ID_PATH, kernel_boot_id, monotonic_us};
 pub use declare::Declaration;
@@ -77,6 +99,7 @@ pub use name::MOST_TOPIC_BYTES;
 pub use publish::{MOST_SUBSCRIBERS, Published, Publisher, SubscriberTotals, Totals};
 pub use subscribe::{Notice, Statistics, Subscriber};
 pub use wire::{EXPIRY_GRACE_MS, Header, JSON, Kind, MOST_BYTES, Message, NONE, Now, StampClock};
+pub use writers::{Namer, REFUSED_SAID, Writer, refused_line};
 
 use std::{
     env, io,
@@ -284,7 +307,7 @@ impl Bus {
     /// Bind a socket in the topic's `subs/`, creating the directories that
     /// are missing. Publishers already running find it at their next look.
     pub fn subscribe(&self, topic: &str, name: &str) -> io::Result<Subscriber> {
-        Subscriber::new(self, topic, name, None)
+        Subscriber::new(self, topic, name, None, None)
     }
 
     /// Subscribe to `topic` expecting messages of `type_name`. It fails,
@@ -299,7 +322,47 @@ impl Bus {
         name: &str,
         type_name: &str,
     ) -> io::Result<Subscriber> {
-        Subscriber::new(self, topic, name, Some(type_name))
+        Subscriber::new(self, topic, name, Some(type_name), None)
+    }
+
+    /// Subscribe to `topic` expecting `type_name`, as [`Self::subscribe_typed`],
+    /// taking a message only from one of `writers`: the system service the
+    /// kernel names as its sender (`SCM_CREDENTIALS` and its pid's cgroup,
+    /// [`caller`]), run as that writer's user. Any other sender's datagram is
+    /// passed over before it is parsed, counted ([`Subscriber::refused`]) and
+    /// its sender said once on standard error, by unit and uid. The topic's
+    /// `latest` file, which any group member can write, is never read: a
+    /// value comes only as a datagram, so a `latest` topic's newest value
+    /// arrives with its publisher's next message. Linux only: elsewhere no
+    /// sender is named, and nothing is taken. A topic without a writer list
+    /// ([`Self::subscribe`], [`Self::subscribe_typed`]) is as it always was.
+    pub fn subscribe_from(
+        &self,
+        topic: &str,
+        name: &str,
+        type_name: &str,
+        writers: &'static [Writer],
+    ) -> io::Result<Subscriber> {
+        let writers = writers::Writers::new(writers, None);
+        Subscriber::new(self, topic, name, Some(type_name), Some(writers))
+    }
+
+    /// [`Self::subscribe_from`] with each sender named by `name_sender`, given
+    /// what the kernel named (nothing off Linux), before the writer list is
+    /// applied: a test's seam, on a Mac or as a unit it is not. Only with
+    /// the `test-seam` feature, which only tests turn on: no part's build has
+    /// it.
+    #[cfg(any(test, feature = "test-seam"))]
+    pub fn subscribe_from_naming(
+        &self,
+        topic: &str,
+        name: &str,
+        type_name: &str,
+        writers: &'static [Writer],
+        name_sender: Namer,
+    ) -> io::Result<Subscriber> {
+        let writers = writers::Writers::new(writers, Some(name_sender));
+        Subscriber::new(self, topic, name, Some(type_name), Some(writers))
     }
 
     /// The topic's current value, if it keeps one. A value that has

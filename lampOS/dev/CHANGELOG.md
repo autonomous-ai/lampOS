@@ -26,6 +26,12 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 | `say` for think fast and think slow | 0.1.48 |
 | `lm deploy` takes the library along to an older lamp | 0.1.46 |
 
+## 0.1.110 · not released
+
+- Both SDK catalogs list `voice/camera_permit`, the voice's grant to the eyes (#10152): readable, and only the
+  lamp's voice service may write it; `lm mcp` treats publishing there as a permission, as for `privacy/`.
+- The `eyes/camera_closed` description names the close's token on `voice/camera_permit`, not the eyes' old socket.
+
 ## 0.1.109 · not released
 
 - `camera/jpeg` sends the camera's own frame (1280 x 960 on the product), not a 320 x 240 one: `lamp.thumbnail`'s notes say so, and that a larger frame takes longer.

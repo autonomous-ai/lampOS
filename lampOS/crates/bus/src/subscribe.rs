@@ -11,8 +11,14 @@
 //! gone, that a topic which promised a period is late, and how many messages
 //! were passed over because they had expired or were of another type than
 //! the one it asked for (`Notice`, `Statistics`).
+//!
+//! A subscriber may also take its topic from named writers only
+//! (`Bus::subscribe_from`, `writers.rs`): each datagram's sender is then
+//! named by the kernel, one not listed is passed over before it is parsed,
+//! and the `latest` file is never read.
 use crate::{
     Bus, FILE_MODE, MOST_SOCKET_PATH_BYTES,
+    caller::Caller,
     declare::{self, Declaration},
     live::{self, Source},
     name,
@@ -163,8 +169,9 @@ pub struct Subscriber {
     socket: UnixDatagram,
     buffer: Vec<u8>,
     /// So many bytes of `buffer` are a datagram read ahead of the caller's
-    /// next `recv`, to find out whether anything was waiting.
-    held: Option<usize>,
+    /// next `recv`, to find out whether anything was waiting, with its
+    /// sender as the kernel named it (only for a writer-checked one).
+    held: Option<(usize, Option<Caller>)>,
     /// What the socket has been told to wait: nothing yet, or this long.
     waits: Option<Duration>,
     heard: Vec<Heard>,
@@ -202,6 +209,9 @@ pub struct Subscriber {
     /// The bus's clocks: what has expired, and the gap between two sends.
     clocks: crate::clock::Clocks,
     history: Option<crate::privacy_recording::CaptureState>,
+    /// The units this subscriber takes its topic from, if it named any
+    /// (`Bus::subscribe_from`): every other sender's datagram is refused.
+    writers: Option<crate::writers::Writers>,
 }
 
 /// The subscriber's socket, for a caller that waits on several at once
@@ -225,6 +235,7 @@ impl Subscriber {
             "voice/privacy",
             "privacy_record",
             Some("lamp_msgs/MicrophonePrivacy"),
+            None,
         )?;
         subscriber.history = Some(crate::privacy_recording::CaptureState::default());
         Ok(subscriber)
@@ -249,11 +260,21 @@ impl Subscriber {
         topic: &str,
         subscriber: &str,
         expects: Option<&str>,
+        writers: Option<crate::writers::Writers>,
     ) -> io::Result<Self> {
         name::topic(topic)?;
         name::subscriber(subscriber)?;
         if let Some(expects) = expects {
             name::type_name(expects)?;
+        }
+        if writers
+            .as_ref()
+            .is_some_and(|writers| writers.listed().is_empty())
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("{topic}: a writer list names nobody: nothing could be taken"),
+            ));
         }
         let directory = bus.root.join(topic);
         let subs = directory.join("subs");
@@ -301,9 +322,19 @@ impl Subscriber {
             // replace whatever had that name.
             let birth = subs.join(format!("{stem}.new"));
             let (birth_name, own_name) = (format!("{stem}.new"), format!("{stem}.sock"));
-            let socket = match held.bind(&birth_name).or_else(|error| {
+            // A writer-checked socket passes credentials from before its
+            // bind: a datagram queued before would come with pid 0 and uid 0,
+            // which name no sender and must never read as root.
+            let bind = |name: &str| {
+                if writers.is_some() {
+                    held.bind_passing_credentials(name)
+                } else {
+                    held.bind(name)
+                }
+            };
+            let socket = match bind(&birth_name).or_else(|error| {
                 if error.kind() == io::ErrorKind::AddrInUse && cleared_at(&held, &birth_name) {
-                    held.bind(&birth_name)
+                    bind(&birth_name)
                 } else {
                     Err(error)
                 }
@@ -393,6 +424,7 @@ impl Subscriber {
                 notices: VecDeque::new(),
                 clocks: bus.clocks.clone(),
                 history: None,
+                writers,
             });
         }
         Err(io::Error::new(
@@ -422,6 +454,20 @@ impl Subscriber {
     /// already been returned, and were passed over.
     pub fn repeated(&self) -> u64 {
         self.repeated
+    }
+
+    /// Datagrams passed over, before they were read, because the kernel
+    /// named their sender as none of this subscriber's writers
+    /// (`Bus::subscribe_from`). Always 0 for one that named none.
+    pub fn refused(&self) -> u64 {
+        self.writers
+            .as_ref()
+            .map_or(0, crate::writers::Writers::refused)
+    }
+
+    /// The units this subscriber takes its topic from, if it named any.
+    pub fn writers(&self) -> Option<&'static [crate::Writer]> {
+        self.writers.as_ref().map(crate::writers::Writers::listed)
     }
 
     /// Messages `recv` passed over because they had outlived the time their
@@ -562,10 +608,11 @@ impl Subscriber {
         if self.wait(Duration::ZERO).is_err() {
             return false;
         }
+        let credentials = self.writers.is_some();
         loop {
-            match self.socket.recv(&mut self.buffer) {
-                Ok(length) => {
-                    self.held = Some(length);
+            match take(&self.socket, &mut self.buffer, credentials) {
+                Ok(read) => {
+                    self.held = Some(read);
                     return true;
                 }
                 Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
@@ -835,14 +882,17 @@ impl Subscriber {
         timeout: Duration,
         deadline: Option<Instant>,
     ) -> io::Result<Option<Message>> {
-        self.queued_from(timeout, deadline, UnixDatagram::recv)
+        let credentials = self.writers.is_some();
+        self.queued_from(timeout, deadline, move |socket, buffer| {
+            take(socket, buffer, credentials)
+        })
     }
 
     fn queued_from(
         &mut self,
         timeout: Duration,
         deadline: Option<Instant>,
-        mut receive: impl FnMut(&UnixDatagram, &mut [u8]) -> io::Result<usize>,
+        mut receive: impl FnMut(&UnixDatagram, &mut [u8]) -> io::Result<(usize, Option<Caller>)>,
     ) -> io::Result<Option<Message>> {
         let started = Instant::now();
         let mut left = timeout;
@@ -859,7 +909,7 @@ impl Subscriber {
             // What was read ahead to see whether anything was waiting
             // comes first.
             let read = match self.held.take() {
-                Some(length) => Ok(length),
+                Some(held) => Ok(held),
                 None => {
                     self.wait(left)?;
                     if deadline_reached(deadline) {
@@ -875,15 +925,29 @@ impl Subscriber {
                 }
             };
             match read {
-                Ok(length) => {
+                Ok((length, sender)) => {
                     if deadline_reached(deadline) {
-                        self.held = Some(length);
+                        self.held = Some((length, sender));
                         return Ok(None);
+                    }
+                    // Writers checked: a datagram from anyone not listed is
+                    // passed over before a byte of it is parsed; one longer
+                    // than any message, whose sender the kernel no longer
+                    // says, is not a message.
+                    if let Some(writers) = self.writers.as_mut()
+                        && (length > wire::MOST_BYTES
+                            || !writers.admit(&self.topic, sender.as_ref()))
+                    {
+                        if length > wire::MOST_BYTES {
+                            self.malformed += 1;
+                        }
+                        left = timeout.saturating_sub(started.elapsed());
+                        continue;
                     }
                     let arrived = wire::split(&self.topic, &self.buffer[..length])
                         .map(|(header, payload)| (header, payload.to_vec()));
                     if deadline_reached(deadline) {
-                        self.held = Some(length);
+                        self.held = Some((length, sender));
                         return Ok(None);
                     }
                     match arrived {
@@ -927,8 +991,14 @@ impl Subscriber {
     /// `expired` set: it is the last thing known of the topic, and whether
     /// that is worth anything is the caller's to say. A value of another
     /// type than this subscriber asked for is not returned.
+    ///
+    /// A writer-checked subscriber (`Bus::subscribe_from`) returns none: the
+    /// file is any group member's to write, and says nothing of who wrote it.
     pub fn latest(&mut self) -> io::Result<Option<Message>> {
         self.looked = Some(Instant::now());
+        if self.writers.is_some() {
+            return Ok(None);
+        }
         let Some((header, payload)) = wire::kept(&self.latest, &self.topic)? else {
             return Ok(None);
         };
@@ -986,6 +1056,11 @@ impl Subscriber {
     /// What the topic keeps, if this subscriber has not had it and has not
     /// looked a moment ago.
     fn kept_news(&mut self) -> Option<(wire::Header, Vec<u8>)> {
+        // Never for a writer-checked subscriber: the file says nothing of
+        // who wrote it.
+        if self.writers.is_some() {
+            return None;
+        }
         let now = Instant::now();
         if self
             .looked
@@ -1078,6 +1153,25 @@ impl Subscriber {
             publisher_restarted,
             expired: false,
         }
+    }
+}
+
+/// One datagram from `socket` into `buffer`: its length, and with
+/// `credentials` its sender as the kernel named it (`caller`). A datagram
+/// longer than `buffer`, which the kernel then names no sender for, is
+/// consumed whole and given as `buffer`'s length, as a plain read gives it,
+/// and so is never a message (`wire::split`).
+fn take(
+    socket: &UnixDatagram,
+    buffer: &mut [u8],
+    credentials: bool,
+) -> io::Result<(usize, Option<Caller>)> {
+    if !credentials {
+        return socket.recv(buffer).map(|length| (length, None));
+    }
+    match crate::caller::recv_with_caller(socket, buffer) {
+        Err(error) if error.kind() == io::ErrorKind::InvalidData => Ok((buffer.len(), None)),
+        read => read,
     }
 }
 
@@ -1271,7 +1365,7 @@ mod tests {
                 assert!(reads <= 4, "retried after the absolute deadline");
                 if reads < 4 {
                     buffer[0] = b'?';
-                    Ok(1)
+                    Ok((1, None))
                 } else {
                     // Deterministic EINTR at the boundary, without process-wide
                     // signals or a race with another thread.
@@ -1299,7 +1393,7 @@ mod tests {
                 .queued_from(Duration::from_secs(5), Some(deadline), |socket, buffer| {
                     let read = socket.recv(buffer);
                     std::thread::sleep(deadline.saturating_duration_since(Instant::now()));
-                    read
+                    read.map(|length| (length, None))
                 })
                 .unwrap()
                 .is_none()
@@ -1343,7 +1437,7 @@ mod tests {
                     assert!(sent < 1_000_000, "deadline failed to stop the drain");
                     sender.send_to(b"malformed", &path).unwrap();
                     sent += 1;
-                    socket.recv(buffer)
+                    socket.recv(buffer).map(|length| (length, None))
                 })
                 .unwrap()
                 .is_none()
