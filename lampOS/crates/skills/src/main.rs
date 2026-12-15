@@ -1627,22 +1627,18 @@ fn serve(
                     None,
                 )
             }));
-            // The parts lamp/health says this lamp lacks (#9668): a part
-            // that comes or goes loads the skills again.
+            // Reload on marker changes even when lamp/health is absent or unchanged.
             let health = runner
                 .bus
                 .latest(lamp_msgs::Health::TOPIC)
                 .ok()
                 .flatten()
                 .and_then(|message| message.parse::<lamp_msgs::Health>().ok());
-            print.extend(
-                health
-                    .iter()
-                    .flat_map(lamp_skills::parts_lacked)
-                    .map(|part| (PathBuf::from(format!("lacks:{part}")), 0, None)),
-            );
-            if !accepted || seen.as_ref() != Some(&print) {
-                seen = Some(print);
+            let parts =
+                lamp_skills::Parts::read(Path::new(lamp_skills::PARTS_DIR), health.as_ref());
+            let snapshot = (print, parts);
+            if !accepted || seen.as_ref() != Some(&snapshot) {
+                let (_, parts) = &snapshot;
                 let pushed = options.dev_dir.as_deref().map(|dir| lamp_skills::Pushed {
                     dir,
                     picture_yes: &picture_yes,
@@ -1660,11 +1656,12 @@ fn serve(
                     }
                     kept
                 });
-                for line in lamp_skills::keep_by_needs(&mut skills, health.as_ref()) {
+                for line in parts.keep_by_needs(&mut skills) {
                     if needs_said.insert(line.clone()) {
                         eprintln!("lamp-skills: {line}");
                     }
                 }
+                seen = Some(snapshot);
                 for error in errors {
                     eprintln!("lamp-skills: not loaded: {error}");
                 }

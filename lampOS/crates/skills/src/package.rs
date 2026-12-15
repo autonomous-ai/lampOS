@@ -2896,6 +2896,7 @@ fn kit_request(
                 .and_then(|done| serde_json::to_value(done).map_err(|error| error.to_string()))
         }
         "list_kit" => {
+            let parts = super::Parts::read(Path::new(super::PARTS_DIR), None);
             let offs = super::read_names(&state.join(super::OFF_FILE)).unwrap_or_default();
             // Each as the running program loads it with every other skill on
             // the lamp: one whose function another took first is not on, and
@@ -2916,7 +2917,8 @@ fn kit_request(
                     let folder = dev.join(&name);
                     let loads = loaded
                         .remove(&folder)
-                        .unwrap_or_else(|| super::load(&folder));
+                        .unwrap_or_else(|| super::load(&folder))
+                        .and_then(|skill| available(skill, &parts));
                     // What it is, said even when it does not load now.
                     let alone = loads
                         .as_ref()
@@ -4280,6 +4282,20 @@ pub fn asked(
 /// may use, or why it does not load, as the running program loads them
 /// ([`load_each`]); then the functions they give the model.
 pub fn list(skills: &Path) -> Result<String, String> {
+    list_with_parts(
+        skills,
+        &super::Parts::read(Path::new(super::PARTS_DIR), None),
+    )
+}
+
+fn available(skill: Skill, parts: &super::Parts) -> Result<Skill, String> {
+    if let Some(part) = parts.missing(&skill.needs) {
+        return Err(format!("needs {part}"));
+    }
+    Ok(skill)
+}
+
+pub(super) fn list_with_parts(skills: &Path, parts: &super::Parts) -> Result<String, String> {
     fs::read_dir(skills).map_err(|error| format!("{}: {error}", skills.display()))?;
     let mut loaded = Vec::new();
     let mut rows = vec![[
@@ -4293,7 +4309,7 @@ pub fn list(skills: &Path) -> Result<String, String> {
             .file_name()
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_default();
-        rows.push(match skill {
+        rows.push(match skill.and_then(|skill| available(skill, parts)) {
             Ok(skill) => {
                 let row = [
                     skill.name.clone(),
