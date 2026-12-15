@@ -4483,7 +4483,7 @@ fn made_and_journaled_by(
     let service = (agent_services && (engine.is_some() || missing))
         .then(|| {
             let words = format!("{request}\n{}", heard.unwrap_or_default());
-            crate::make_skill_agent::service_asked(&words, || linked_services())
+            crate::make_skill_agent::service_asked(&words, linked_services)
         })
         .flatten();
     let agents_made = |made: Result<Made, Refused>| {

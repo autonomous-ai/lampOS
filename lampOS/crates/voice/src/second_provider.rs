@@ -20618,13 +20618,13 @@ async fn answer(
                     answer.told = crate::made_turn::turned_on_for_ask(&spoken, &answer.told);
                     on_ran = Some(((call.name.clone(), call.args.clone()), answer.told.clone()));
                 }
-                if crate::made_turn::turned(&call.name, &call.args, &answer.told) {
-                    if answer.told["off"] == false {
-                        turned_on_now = true;
-                        model_on = answer.told[crate::made_turn::TURN_ON]
-                            .as_str()
-                            .map(str::to_owned);
-                    }
+                if crate::made_turn::turned(&call.name, &call.args, &answer.told)
+                    && answer.told["off"] == false
+                {
+                    turned_on_now = true;
+                    model_on = answer.told[crate::made_turn::TURN_ON]
+                        .as_str()
+                        .map(str::to_owned);
                 }
                 // The first setup save refused only for the read-back's yes
                 // is held for that yes ([`HeldSave`]); any other answer to a
