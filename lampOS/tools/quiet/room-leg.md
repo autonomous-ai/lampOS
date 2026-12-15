@@ -1,7 +1,7 @@
 # No-name room talk • #10792
 
 Use a booked, isolated lamp with explicit SSH and playback approval. Only one
-lamp may be tested in the room. Keep 12:30–13:30 local free. Reserve 46 minutes
+lamp may be tested in the room. Keep 12:30–13:30 local free. Reserve 48 minutes
 plus lock overhead. The first 15 minutes are a continuous empty-view check.
 The 30 minutes of playback include no calls. Leave the slide and mute alone.
 
@@ -76,8 +76,8 @@ other intrusion. A watch failure voids the run. Never override it.
 
 The observer follows journal cursors every 15 s. Only status and totals
 leave the lamp. Count each lamp-name hearing at score ≥0.900 from the
-ready signal for 1,800 s. The Mac starts afplay on receipt, so the boundary
-includes SSH and player startup skew. Allow 10 s after playback for late
+ready signal through confirmation of player exit. The Mac starts afplay on receipt, so the boundary
+includes SSH and player startup skew. Hold the lock and watch for the first detector report covering player exit (80 s timeout). Any loss in that report voids the run. Allow 10 s after playback for late
 voice delivery. Count distinct played requests including carried lines,
 and report first-audio or positive speaker handoffs separately, once per
 request. Neither proves physical sound at the desk. Only 0 hearings and

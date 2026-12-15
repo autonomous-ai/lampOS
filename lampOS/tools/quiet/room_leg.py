@@ -98,7 +98,7 @@ def play(link, path, volume, device):
     checked = [0]
     sent = False
     try:
-        while time.monotonic() - started < 2800:
+        while time.monotonic() - started < 2860:
             readable = select.select([link.stdout], [], [], 0.05)[0]
             now = time.monotonic()
             require(not failed.is_set(), "speaker changed")
@@ -152,7 +152,7 @@ def play(link, path, volume, device):
                     require(
                         player.returncode == 0 and elapsed >= 1799.75, "short playback"
                     )
-                    if elapsed >= 1810:
+                    if elapsed >= 1800:
                         link.stdin.write(b"done\n")
                         sent = True
         raise Invalid("run timeout")

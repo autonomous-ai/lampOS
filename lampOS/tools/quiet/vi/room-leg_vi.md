@@ -2,7 +2,7 @@
 
 Chỉ dùng đèn đã đặt lịch, được phép SSH và phát âm thanh. Không thử đèn
 khác cùng phòng. Không thử trong giờ nghỉ 12:30–13:30. Dành ít nhất
-46 phút và thời gian lấy khóa. Không thay đổi trạng thái tắt tiếng hoặc
+48 phút và thời gian lấy khóa. Không thay đổi trạng thái tắt tiếng hoặc
 công tắc riêng tư.
 
 ## Chuẩn bị trên máy Mac
@@ -47,8 +47,8 @@ một giây khi phát cũng dừng máy Mac. Dừng bằng tay nếu có ngườ
 tầm nhìn của camera.
 
 Đọc nhật ký mỗi 15 giây. Chỉ gửi trạng thái và tổng số. Đếm từng lần
-nghe tên với điểm ≥0,900 trong 1.800 giây từ tín hiệu sẵn sàng, có sai
-lệch do SSH và khởi động afplay. Chờ thêm 10 giây cho câu trả lời muộn.
+nghe tên với điểm ≥0,900 từ tín hiệu sẵn sàng đến lúc xác nhận phát xong, có sai
+lệch do SSH và khởi động afplay. Giữ khóa và giám sát đến khi nhận báo cáo đầu tiên bao trùm thời điểm phát xong (tối đa 80 giây). Nếu mất mẫu thì hủy kết quả. Chờ thêm 10 giây cho câu trả lời muộn.
 Đếm một lần cho mỗi yêu cầu đã quyết định phát, kể cả câu nối tiếp.
 Báo riêng số yêu cầu có âm thanh đầu tiên hoặc chuyển âm thanh tới loa.
 Nhật ký không chứng minh âm thanh thực sự nghe được. Chỉ đạt khi không

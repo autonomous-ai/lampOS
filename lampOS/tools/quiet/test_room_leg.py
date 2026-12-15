@@ -20,7 +20,7 @@ VOICE = "lamp-voice second: request "
 class Leg(unittest.TestCase):
     def setUp(self):
         self.counts = watch.Counts()
-        for t in range(30, 1800, 60):
+        for t in range(30, 1860, 60):
             self.counts.add(t, BEAT)
 
     def result(self):
@@ -66,7 +66,7 @@ class Leg(unittest.TestCase):
         for counts, duration in [(watch.Counts(), 1800), (self.counts, 1799)]:
             with self.assertRaises(watch.Invalid):
                 counts.result(0, duration)
-        for at, msg in [(1900, BEAT), (1800, BEAT.replace("lost=0", "lost=5"))]:
+        for at, msg in [(1901, BEAT), (1800, BEAT.replace("lost=0", "lost=5"))]:
             with self.assertRaises(watch.Invalid):
                 self.counts.add(at, msg)
 
@@ -158,12 +158,7 @@ class Leg(unittest.TestCase):
             with self.assertRaises(watch.Invalid):
                 leg.verify(folder, "bad")
 
-    @patch("room_watch.identity")
-    @patch("room_watch.journal")
-    @patch("room_watch.time.monotonic", side_effect=[100, 1910])
-    @patch("room_watch.select.select", return_value=([1], [], []))
-    @patch("room_watch.sys.stdin")
-    def test_drain(self, stdin, _select, _clock, journal, identity):
+    def drain(self, final, *, finish=1900):
         def event(t, text):
             return {
                 "__MONOTONIC_TIMESTAMP": t * 1000000,
@@ -171,19 +166,43 @@ class Leg(unittest.TestCase):
                 "MESSAGE": text,
             }
 
-        identity.return_value = ["same"]
-        stdin.readline.return_value = "done\n"
-        journal.side_effect = [
-            [event(90, BEAT)],
-            [event(t, BEAT) for t in range(150, 1900, 60)]
-            + [
-                event(1899, HIT.format("0.950")),
-                event(1900, HIT.format("0.950")),
+        rows = [
+            [event(45, BEAT)],
+            [event(t, BEAT) for t in range(105, 1900, 60)]
+            + [event(1899, HIT.format("0.950"))],
+            [
+                event(1905, final),
                 event(1906, VOICE + "8: its answer is played: reason"),
+                event(1907, HIT.format("0.95")),
             ],
+            [event(1920, VOICE + "9: its answer is played: late"), event(1965, BEAT)],
+            [],
         ]
-        with patch("builtins.print"):
-            result = watch.collect("20876")
+        with (
+            patch("room_watch.identity", return_value=["same"]),
+            patch("room_watch.journal", side_effect=rows),
+            patch(
+                "room_watch.time.monotonic",
+                side_effect=[100, finish, finish + 10, 1966, 1990],
+            ),
+            patch(
+                "room_watch.select.select",
+                side_effect=[([1], [], [])] + [([], [], [])] * 3,
+            ),
+            patch("room_watch.sys.stdin", **{"readline.return_value": "done\n"}),
+            patch("builtins.print"),
+        ):
+            return watch.collect("20876")
+
+    def test_drain(self):
+        result = self.drain(BEAT)
         self.assertEqual(result["hearings"], 1)
         self.assertEqual(result["played"], 1)
-        self.assertEqual(identity.call_count, 2)
+        self.assertEqual(result["minutes_seen"], 31)
+        with self.assertRaisesRegex(watch.Invalid, "sound-gap"):
+            self.drain(BEAT.replace("lost=0", "lost=5"))
+        with self.assertRaisesRegex(watch.Invalid, "detector-gap"):
+            self.drain("unrelated")
+
+    def test_report_before_player_exit_needs_another_report(self):
+        self.assertEqual(self.drain(BEAT, finish=1906)["minutes_seen"], 32)

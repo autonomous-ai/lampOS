@@ -113,7 +113,7 @@ class Counts:
             1800 <= end - start <= 1815
             and self.minutes >= 29
             and self.beat is not None
-            and start + 1800 - self.beat <= 70,
+            and self.beat >= end,
             "incomplete",
         )
         return {
@@ -163,23 +163,40 @@ def collect(build):
     counts.minutes = 0
     cursor = rows[-1]["__CURSOR"]
     print("ready")
+    finished = None
     while True:
-        done = select.select([sys.stdin], [], [], 15)[0]
-        end = time.monotonic()
-        require(end - start <= 1815, "timeout")
-        if done:
-            require(sys.stdin.readline() == "done\n", "interrupted")
+        readable = select.select([sys.stdin], [], [], 15 if finished is None else 5)[0]
+        now = time.monotonic()
+        if finished is None:
+            require(now - start <= 1815, "timeout")
+        if readable:
+            require(
+                finished is None and sys.stdin.readline() == "done\n", "interrupted"
+            )
+            # Receipt follows afplay exit, including SSH and startup skew.
+            finished = now
         for row in journal(cursor):
             cursor = row["__CURSOR"]
             at = int(row["__MONOTONIC_TIMESTAMP"]) / 1e6
-            # Allow trailing answer delivery, without extending detector exposure.
-            if start <= at < start + 1800 or (
-                start + 1800 <= at <= end and row["MESSAGE"].startswith("lamp-voice")
+            if at < start:
+                continue
+            msg = row["MESSAGE"]
+            if (
+                finished is None
+                or at < finished
+                or msg.startswith("lamp-voice")
+                and at <= finished + 10
             ):
-                counts.add(at, row["MESSAGE"])
-        if done:
-            require(identity(build) == original, "service-changed")
-            return counts.result(start, end)
+                counts.add(at, msg)
+            elif msg.startswith("lamp-name: last minute:") and counts.beat < finished:
+                # This reports loss for the preceding minute, including the
+                # final playback samples. Ignore post-playback hearings.
+                counts.add(at, msg)
+        if finished is not None:
+            require(now - finished <= 80, "missing-final-report")
+            if now - finished >= 10 and counts.beat >= finished:
+                require(identity(build) == original, "service-changed")
+                return counts.result(start, finished)
 
 
 def protective_watch():
