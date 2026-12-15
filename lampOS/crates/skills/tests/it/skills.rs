@@ -10538,8 +10538,9 @@ fn exact_words_reach_the_voice_unchanged_at_their_priority() {
     assert!(done.contains("light given back to on blue at 3"), "{done}");
 }
 
-/// #5999: the skills' word-for-word lines (Smoky air's and each of Head
-/// pat's; Dusty air's is worded by the voice since #9608) reach the voice as its exact words (`exact: true`), which
+/// #5999: the skills' word-for-word lines (each of Head pat's; Dusty air's
+/// is worded by the voice since #9608, Smoky air's since #10683, a safety
+/// moment for the brain) reach the voice as its exact words (`exact: true`), which
 /// the voice takes as a line said as written, never a chat turn the model
 /// may decline or reword; and each is one of the voice's fixed lines, so it
 /// is said in the owner's language and kept in the thread as the lamp's.
@@ -10547,7 +10548,8 @@ fn exact_words_reach_the_voice_unchanged_at_their_priority() {
 fn the_skills_word_for_word_lines_reach_the_voice_as_exact_fixed_lines() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills");
     let (mut exact_asks, mut fixed_lines) = (0, 0);
-    for name in ["smoky-air", "head-pat"] {
+    {
+        let name = "head-pat";
         let file: toml::Table =
             toml::from_str(&fs::read_to_string(root.join(name).join("skill.toml")).unwrap())
                 .unwrap();
@@ -10612,7 +10614,7 @@ fn the_skills_word_for_word_lines_reach_the_voice_as_exact_fixed_lines() {
             .filter(|line| lamp_voice::language::is_fixed(line))
             .count();
     }
-    assert_eq!((exact_asks, fixed_lines), (2, 8));
+    assert_eq!((exact_asks, fixed_lines), (1, 7));
 }
 
 /// A nudge started by a stuffy room, as the nudges' limits are tested with

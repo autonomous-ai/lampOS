@@ -7,9 +7,14 @@ description: When the air at the desk suddenly reads like smoke, the lamp says s
 
 When the fine dust at the desk (PM2.5) jumps by at least 100 µg/m³ within
 three minutes, to 150 or more, and stays there for 30 seconds, the lamp
-lifts its head a little and says, in its normal voice, exactly:
+lifts its head a little and says, in its normal voice and its own words,
+a line such as:
 
 > The air reads like smoke. If something's burning, please check it.
+
+Since #10683 the brain words it: a safety warning it should tell, choosing
+only how, and left unsaid only if the person already heard or acknowledged
+it, or muted the lamp.
 
 Say only what the sensor shows: the air reads like smoke. Never call it
 anything more than that, and never say what is burning.

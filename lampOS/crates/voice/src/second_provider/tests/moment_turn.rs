@@ -53,19 +53,31 @@ async fn a_moment_answered_with_nothing_says_nothing() {
 }
 
 #[test]
-fn the_moment_line_names_the_skill_and_the_brains_verdict() {
+fn the_moment_line_names_the_skill_its_kind_and_the_brains_verdict() {
+    use crate::say::MomentKind;
     assert_eq!(
-        moment_line("welcome-back", true, &[]),
-        "lamp-voice: moment welcome-back: the brain spoke"
+        moment_line("welcome-back", MomentKind::Other, true, &[]),
+        "lamp-voice: moment welcome-back [other]: the brain spoke"
     );
     assert_eq!(
-        moment_line("stuffy-air", false, &[]),
-        "lamp-voice: moment stuffy-air: stayed silent"
+        moment_line("stuffy-air", MomentKind::Safety, false, &[]),
+        "lamp-voice: moment stuffy-air [safety]: stayed silent"
     );
     assert_eq!(
-        moment_line("feelings", true, &["use_skill"]),
-        "lamp-voice: moment feelings: called use_skill"
+        moment_line("reminders", MomentKind::Reminder, true, &["use_skill"]),
+        "lamp-voice: moment reminders [reminder]: called use_skill"
     );
-    assert_eq!(crate::say::moment_skill(&moment()), Some("welcome-back"));
+    assert_eq!(
+        moment_no_verdict(
+            "welcome-back",
+            MomentKind::Other,
+            &stopped_why(&Stop::GaveUp)
+        ),
+        "lamp-voice: moment welcome-back [other]: no verdict (gave_up)"
+    );
+    assert_eq!(
+        crate::say::moment_skill(&moment()),
+        Some(("welcome-back", MomentKind::Other))
+    );
     assert_eq!(crate::say::moment_skill("Tell them the weather."), None);
 }

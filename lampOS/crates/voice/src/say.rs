@@ -32,8 +32,8 @@
 //!   nobody asked for is written as a moment ([`moment_turn`]): the brain
 //!   says one line, uses a skill, or says nothing. It is begun only at its
 //!   first audio, so a silence moves no body and no light, and a silence is
-//!   answered `unsaid` with [`BRAIN_SILENT`]. [`ALWAYS_SPOKEN`]'s notes are
-//!   no moment. No Policy is asked anywhere before it (`docs/skills.md`).
+//!   answered `unsaid` with [`BRAIN_SILENT`]. A safety warning's note and a
+//!   due reminder are framed as ones to tell ([`MomentKind`]), never forced. No Policy is asked anywhere before it (`docs/skills.md`).
 //! - **What the voice keeps** (#939, (c), the first builder's 12:32): in
 //!   place of `note` or `text`, `from` asks for words the voice keeps
 //!   itself, `schedule` (the reminder due) or `tasks` (the news of work
@@ -691,48 +691,152 @@ impl Words {
     }
 }
 
-/// The skills whose note is always spoken, the brain wording it but never
-/// declining it (#10683, the Lead's Q2, provisional): a safety warning.
-/// A reminder the person set (`from = "schedule"`) and Smoky air's exact
-/// line are no note, so they are never a moment and always spoken already.
-/// Flip the decision here, in this one place.
-pub const ALWAYS_SPOKEN: &[&str] = &["dusty-air"];
-
 /// What a moment the brain chose to leave unsaid is answered
 /// (`unsaid (the brain chose silence)`, #10683): lamp-skills counts the
 /// moment decided, its start spent, never given back and asked again.
 pub const BRAIN_SILENT: &str = "the brain chose silence";
 
+/// What kind of moment the brain decides (#10683; Leo's ruling on Q2: no
+/// hard rule, the brain decides every moment). A reminder the person set
+/// and a safety warning are framed as things to tell, the brain choosing
+/// only how; any other moment is the brain's to say or leave unsaid. The
+/// kind is in the journal's line, so skips of each are counted.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MomentKind {
+    /// A reminder the person set (`from = "schedule"`).
+    Reminder,
+    /// A warning about the air ([`SAFETY_SKILLS`]).
+    Safety,
+    Other,
+}
+
+impl MomentKind {
+    /// Its word in the turn and the journal's line.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Reminder => "reminder",
+            Self::Safety => "safety",
+            Self::Other => "other",
+        }
+    }
+
+    fn parse(word: &str) -> Option<Self> {
+        [Self::Reminder, Self::Safety, Self::Other]
+            .into_iter()
+            .find(|kind| kind.as_str() == word)
+    }
+
+    /// A skill's note's kind: a safety warning for [`SAFETY_SKILLS`].
+    pub fn of_skill(skill: &str) -> Self {
+        if SAFETY_SKILLS.contains(&skill) {
+            Self::Safety
+        } else {
+            Self::Other
+        }
+    }
+}
+
+/// The skills whose note is a safety warning: framed as one to tell, never
+/// forced (Leo's ruling on Q2, #10683). The wording's list, not a gate.
+pub const SAFETY_SKILLS: &[&str] = &["dusty-air", "stuffy-air", "smoky-air"];
+
+/// The skill whose moment a due reminder is (`skills/reminders`).
+pub const REMINDER_SKILL: &str = "reminders";
+
 /// Whether `request`, a say nobody asked for, is a moment the brain decides
-/// (#10683): a skill's note, but for [`ALWAYS_SPOKEN`]'s.
+/// (#10683): every skill's note.
 fn is_moment(request: &Request) -> bool {
-    matches!(request.words, Words::Note(_)) && !ALWAYS_SPOKEN.contains(&request.skill.as_str())
+    matches!(request.words, Words::Note(_))
 }
 
 /// How [`moment_turn`] opens, before the skill's name: [`moment_skill`]
-/// reads the skill back from it.
+/// reads the skill and its kind back from it.
 const MOMENT_TURN_OPENS: &str = "A moment for your skill \"";
 
+/// What a reminder or a safety warning's moment asks of the brain: to tell
+/// it, choosing how, and to leave it unsaid only if the person already
+/// heard or acknowledged it, or muted the lamp.
+const SHOULD_BE_TOLD: &str = "so it should be told; you choose only how, in your own \
+    words. Leave it unsaid only if the person already heard or acknowledged it, or muted the \
+    lamp: then reply with nothing at all, no words, not even \"nothing\" or \"(silence)\".";
+
 /// The written turn for a moment the lamp's own skill found (#10683): the
-/// brain is the one judge of it. Told the skill and its note, it says one
-/// short line, uses a skill, or says nothing at all. Its functions are
-/// offered as for any turn the lamp writes.
+/// brain is the one judge of it. Told the skill, its kind and its note, it
+/// says one short line, uses a skill, or says nothing at all; a reminder or
+/// a safety warning is framed as one to tell ([`SHOULD_BE_TOLD`]). Its
+/// functions are offered as for any turn the lamp writes.
 pub fn moment_turn(skill: &str, note: &str) -> String {
-    format!(
-        "{MOMENT_TURN_OPENS}{skill}\": nobody asked for it; the lamp noticed it itself. What \
-         the skill would have you do: {note}\n\nYou decide whether this fits now, from the \
-         conversation, the room, the time and what you know of the person and the rules they \
-         kept: say one short line as the skill asks, use a skill if that is better, or, if it \
-         does not fit, reply with nothing at all: no words."
-    )
+    moment_turn_of(skill, MomentKind::of_skill(skill), note)
 }
 
-/// The skill of a moment's turn ([`moment_turn`]); `None` for any other
-/// turn. For the journal's one line a moment
-/// (`moment <skill>: the brain spoke | stayed silent | called <tool>`).
-pub fn moment_skill(turn: &str) -> Option<&str> {
-    let (skill, _) = turn.strip_prefix(MOMENT_TURN_OPENS)?.split_once('"')?;
-    (!skill.is_empty()).then_some(skill)
+/// [`moment_turn`] of this kind.
+pub fn moment_turn_of(skill: &str, kind: MomentKind, note: &str) -> String {
+    let opens = format!("{MOMENT_TURN_OPENS}{skill}\" ({}): ", kind.as_str());
+    match kind {
+        MomentKind::Reminder => format!(
+            "{opens}this is a reminder the person set, {SHOULD_BE_TOLD}\n\nThe reminder: {note}"
+        ),
+        MomentKind::Safety => format!(
+            "{opens}this is a safety warning, {SHOULD_BE_TOLD}\n\nWhat the skill would have \
+             you say: {note}"
+        ),
+        MomentKind::Other => format!(
+            "{opens}nobody asked for it; the lamp noticed it itself. What the skill would have \
+             you do: {note}\n\nYou decide whether this fits now, from the conversation, the \
+             room, the time and what you know of the person and the rules they kept: say one \
+             short line as the skill asks, use a skill if that is better, or, if it does not \
+             fit, reply with nothing at all: no words, not even \"nothing\" or \"(silence)\"."
+        ),
+    }
+}
+
+/// What a moment's answer that means silence reads as, once
+/// [`says_silence`] has kept its letters and digits alone, lowercased.
+const SILENT_ANSWERS: &[&str] = &[
+    "nothing",
+    "nothing at all",
+    "silence",
+    "silent",
+    "stay silent",
+    "staying silent",
+    "stays silent",
+    "say nothing",
+    "saying nothing",
+    "no words",
+    "no reply",
+    "no response",
+    "none",
+];
+
+/// Whether a moment's answer means silence (#10683): no letter or digit
+/// at all (\"...\"), or only a word for it (\"Nothing.\", \"(silence)\"),
+/// which the brain wrote in place of leaving the answer empty.
+pub fn says_silence(text: &str) -> bool {
+    let kept: String = text
+        .chars()
+        .map(|c| if c.is_alphanumeric() { c } else { ' ' })
+        .collect::<String>()
+        .to_lowercase();
+    let kept = kept.split_whitespace().collect::<Vec<_>>().join(" ");
+    kept.is_empty() || SILENT_ANSWERS.contains(&kept.as_str())
+}
+
+/// [`says_silence`] for a piece of an answer still coming: only one that
+/// ends as a whole answer does (a full stop, `!`, or a closing bracket or
+/// `*`), so the first piece \"Nothing\" of \"Nothing new here\" is no
+/// silence.
+pub fn says_silence_whole(piece: &str) -> bool {
+    piece.trim_end().ends_with(['.', '!', ')', ']', '*']) && says_silence(piece)
+}
+
+/// The skill and kind of a moment's turn ([`moment_turn_of`]); `None` for
+/// any other turn. For the journal's one line a moment
+/// (`moment <skill> [<kind>]: the brain spoke | stayed silent | called <tool>`).
+pub fn moment_skill(turn: &str) -> Option<(&str, MomentKind)> {
+    let (skill, rest) = turn.strip_prefix(MOMENT_TURN_OPENS)?.split_once("\" (")?;
+    let (kind, _) = rest.split_once("): ")?;
+    let kind = MomentKind::parse(kind)?;
+    (!skill.is_empty() && !skill.contains('"')).then_some((skill, kind))
 }
 
 /// The written turn for an add-on's line: quoted, marked untrusted and never
@@ -2120,6 +2224,15 @@ pub(crate) fn app_ticket_for_test(words: &str) -> Ticket {
 pub(crate) fn moment_ticket_for_test(skill: &str) -> (Ticket, mpsc::Receiver<Answer>) {
     let (mut ticket, answered) = unasked_ticket_for_test(skill);
     ticket.moment = true;
+    (ticket, answered)
+}
+
+/// A hello moment's ticket, Welcome back's (`who`, #10683), for a test of
+/// the hello's facts.
+#[cfg(test)]
+pub(crate) fn hello_moment_ticket_for_test() -> (Ticket, mpsc::Receiver<Answer>) {
+    let (mut ticket, answered) = moment_ticket_for_test("welcome-back");
+    ticket.who = true;
     (ticket, answered)
 }
 
@@ -4578,27 +4691,92 @@ pub fn may_play_last_words(now: &SoundNow) -> Result<(), &'static str> {
 mod tests {
     use super::*;
 
+    /// #10683 (P3-6 of the pre-review): an answer that means silence counts
+    /// as silence, whatever its marks; one that says anything else does not.
+    #[test]
+    fn a_moments_answer_meaning_silence_is_silence() {
+        for silent in [
+            "",
+            "...",
+            "Nothing.",
+            "(silence)",
+            "*stays silent*",
+            "[No words]",
+            "None",
+        ] {
+            assert!(says_silence(silent), "{silent:?}");
+        }
+        for said in [
+            "Welcome back.",
+            "Nothing new here, Ana!",
+            "Hi",
+            "Silence is golden, isn't it?",
+        ] {
+            assert!(!says_silence(said), "{said:?}");
+        }
+        assert!(says_silence_whole("Nothing.") && says_silence_whole("(silence)"));
+        assert!(
+            !says_silence_whole("Nothing"),
+            "a first piece of \"Nothing new\""
+        );
+    }
+
     /// #10683: a skill's note nobody asked for is taken as a moment for the
-    /// brain: its skill, its note, and the choice of a line, a skill or no
-    /// words; a moment's ticket. [`ALWAYS_SPOKEN`]'s note is taken as the
-    /// order it always was.
+    /// brain: its skill, its kind, its note, and the choice of a line, a
+    /// skill or no words; a moment's ticket. A safety warning's note (Dusty
+    /// and Stuffy air) is a moment too, framed as one that should be told,
+    /// skipped only if heard, acknowledged or muted (Leo's ruling on Q2).
     #[test]
     fn a_skills_note_nobody_asked_for_is_a_moment_for_the_brain() {
         let note = "They are back at their desk. Say a hello.";
         let (mut says, _answered) = Says::note_for_test("welcome-back", note, NORMAL_PRIORITY);
         let (turn, _, ticket, _) = says.take(u64::MAX / 2).unwrap();
         assert!(ticket.moment());
-        assert_eq!(moment_skill(&turn), Some("welcome-back"));
+        assert_eq!(
+            moment_skill(&turn),
+            Some(("welcome-back", MomentKind::Other))
+        );
         assert!(turn.contains(note), "{turn}");
         assert!(
             turn.contains("use a skill") && turn.contains("nothing at all"),
             "{turn}"
         );
-        let (mut says, _answered) = Says::note_for_test("dusty-air", note, NORMAL_PRIORITY);
-        let (turn, _, ticket, _) = says.take(u64::MAX / 2).unwrap();
-        assert!(!ticket.moment());
-        assert_eq!(turn, note);
+        assert!(!turn.contains("should be told"), "{turn}");
+        for skill in ["dusty-air", "stuffy-air"] {
+            let (mut says, _answered) = Says::note_for_test(skill, note, NORMAL_PRIORITY);
+            let (turn, _, ticket, _) = says.take(u64::MAX / 2).unwrap();
+            assert!(ticket.moment(), "{skill}");
+            assert_eq!(moment_skill(&turn), Some((skill, MomentKind::Safety)));
+            assert!(
+                turn.contains("safety warning, so it should be told"),
+                "{turn}"
+            );
+            assert!(
+                turn.contains("already heard or acknowledged it, or muted the lamp"),
+                "{turn}"
+            );
+            assert!(turn.contains(note), "{turn}");
+        }
     }
+
+    /// #10683, Leo's ruling on Q2: a due reminder's moment says it is a
+    /// reminder the person set, so it should be told, the brain choosing
+    /// only how; and its kind reads back.
+    #[test]
+    fn a_reminder_moment_says_it_should_be_told() {
+        let turn = moment_turn_of(REMINDER_SKILL, MomentKind::Reminder, "Call the bank.");
+        assert_eq!(
+            moment_skill(&turn),
+            Some(("reminders", MomentKind::Reminder))
+        );
+        assert!(
+            turn.contains("a reminder the person set, so it should be told"),
+            "{turn}"
+        );
+        assert!(turn.ends_with("The reminder: Call the bank."), "{turn}");
+        assert_eq!(moment_skill("Tell them the weather."), None);
+    }
+
     use std::io::{BufRead as _, BufReader};
 
     /// A WAV of `samples`, as `spec` says.

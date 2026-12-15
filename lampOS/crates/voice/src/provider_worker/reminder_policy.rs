@@ -109,7 +109,15 @@ pub(super) fn checked_note(
     if (again || !also.is_empty()) && note.len() > lamp_gemini::wire::MAX_NOTE_BYTES {
         return Err(ReminderDeferral::Invalid);
     }
-    Ok(note)
+    // A moment the brain decides (#10683, Leo's ruling on Q2): a reminder the
+    // person set, to be told, the brain choosing only how; unsaid only if
+    // they already heard or acknowledged it, or muted the lamp. The bound
+    // above is the reminder's own words', as before the frame.
+    Ok(crate::say::moment_turn_of(
+        crate::say::REMINDER_SKILL,
+        crate::say::MomentKind::Reminder,
+        &note,
+    ))
 }
 
 /// Whether a due item's `text` is said as it stands, with no note for the
@@ -265,15 +273,21 @@ mod tests {
     /// repeat ("Again: …"), once; the first time, as before.
     #[test]
     fn one_said_again_after_a_cut_is_a_repeat() {
-        let first = checked_note("drink some water", &[], false, None, false).unwrap();
-        let again = checked_note("drink some water", &[], false, None, true).unwrap();
+        // The reminder's own note, after its moment's frame (#10683).
+        let inner = |note: String| {
+            note.split_once("The reminder: ")
+                .map(|(_, inner)| inner.to_owned())
+                .unwrap()
+        };
+        let first = inner(checked_note("drink some water", &[], false, None, false).unwrap());
+        let again = inner(checked_note("drink some water", &[], false, None, true).unwrap());
         assert!(!first.contains("Again:"));
         assert!(again.starts_with(AGAIN), "{again}");
         assert!(
             again.ends_with(&first),
             "the same note after the repeat's words"
         );
-        let joined = checked_note("a", &["b".to_owned()], true, None, true).unwrap();
+        let joined = inner(checked_note("a", &["b".to_owned()], true, None, true).unwrap());
         assert!(joined.starts_with(AGAIN) && joined.contains(JOINED));
     }
 

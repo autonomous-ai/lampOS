@@ -547,6 +547,87 @@ fn a_moment_the_brain_left_silent_is_unsaid_and_never_begun() {
     );
 }
 
+/// #10683, P2-1 of the pre-review: a moment whose turn failed is no
+/// verdict of the brain's: `dropped` as `provider_failed`, never `unsaid`
+/// as its silence, so lamp-skills gives its place back.
+#[test]
+fn a_moment_whose_turn_failed_is_dropped_not_the_brains_silence() {
+    let mut test = moment();
+    test.reply
+        .as_mut()
+        .unwrap()
+        .cloud
+        .failed(
+            crate::provider_worker::FailedStage::Responding,
+            crate::provider_worker::Fault::Transport,
+        )
+        .unwrap();
+    // As the turn ends with its failure: the say answered from it.
+    let (pending, snapshot) = (test.pending.take(), test.snapshot);
+    assert_eq!(
+        test.reply.as_mut().unwrap().answer_say(&pending, snapshot),
+        None
+    );
+    assert_eq!(
+        test.answered.try_recv(),
+        Ok(Answer::Done(Outcome::Dropped("provider_failed".into())))
+    );
+}
+
+/// #10683: a moment whose answer opened with no word ("...") is cut as
+/// `nothing_said`, and that is the brain's silence: `unsaid`, never begun.
+/// Any other cut of a moment is `dropped` as before.
+#[test]
+fn a_moment_cut_as_nothing_said_is_the_brains_silence() {
+    for (reason, outcome) in [
+        (
+            "nothing_said",
+            Outcome::Unsaid(crate::say::BRAIN_SILENT.into()),
+        ),
+        (
+            "user_interrupted",
+            Outcome::Dropped("user_interrupted".into()),
+        ),
+    ] {
+        let mut test = moment();
+        let reply = test.reply.take().unwrap();
+        record_cancelled_reply(reply, &mut test.trace, reason, monotonic_us()).unwrap();
+        assert_eq!(
+            test.answered.try_recv(),
+            Ok(Answer::Done(outcome)),
+            "{reason}"
+        );
+    }
+}
+
+/// #10683, the Lead's Q3: Welcome back's moment is told the hello's rules
+/// as facts for the person at the lamp; once greeted, a second hello is
+/// told how many minutes ago. Any other moment is told none.
+#[test]
+fn a_hello_moment_is_told_its_facts_and_a_second_hello_how_long_ago() {
+    let name = "Test-Person-10683";
+    let now = std::time::Instant::now();
+    let (mut first, _answered) = crate::say::hello_moment_ticket_for_test();
+    let turn = told_hello_facts("hello".into(), &mut first, Some(name), now);
+    assert!(turn.contains("Facts for this moment"), "{turn}");
+    assert!(
+        turn.contains("not greeted this person in the last hour"),
+        "{turn}"
+    );
+    assert_eq!(first.hello_of(), Some(name));
+    crate::person::greeted(name, now);
+    let (mut second, _answered) = crate::say::hello_moment_ticket_for_test();
+    let later = now + std::time::Duration::from_secs(7 * 60);
+    let turn = told_hello_facts("hello".into(), &mut second, Some(name), later);
+    assert!(turn.contains("7 minutes ago"), "{turn}");
+    let (mut other, _answered) = crate::say::moment_ticket_for_test("stuffy-air");
+    assert_eq!(
+        told_hello_facts("air".into(), &mut other, Some(name), later),
+        "air"
+    );
+    assert_eq!(other.hello_of(), None);
+}
+
 /// #10683: a moment the brain speaks is begun at its first audio, not at
 /// the turn's start, and then spoken.
 #[test]

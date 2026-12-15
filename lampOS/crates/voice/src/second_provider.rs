@@ -9559,6 +9559,15 @@ impl Engine {
                     // Untrusted reminder data must never be a prompt for a
                     // tool-capable agent. The agent route has no legacy chat.
                     if shared.services.agent_route() {
+                        // No brain words it here (#10683): no verdict.
+                        eprintln!(
+                            "{}",
+                            moment_no_verdict(
+                                crate::say::REMINDER_SKILL,
+                                crate::say::MomentKind::Reminder,
+                                "agent route",
+                            )
+                        );
                         let earlier =
                             !crate::provider_worker::reminder_plain(&also, late, late_by_ms, false);
                         let mut prefix = String::new();
@@ -21464,6 +21473,13 @@ async fn answer(
     // Only a conversational request may reach a tool-capable agent. Quoted
     // add-on data and due reminders retain their no-tools delivery contract.
     if agent_reply::handles(shared.services.as_ref(), asked) {
+        // The agent route keeps no verdict a moment's line could tell
+        // (#10683): it is counted in N, not n.
+        if asked != Asker::Spoken
+            && let Some((skill, kind)) = crate::say::moment_skill(&said)
+        {
+            eprintln!("{}", moment_no_verdict(skill, kind, "agent route"));
+        }
         return agent_reply::answer(shared, context, said, asked, times).await;
     }
     let (request, scope) = context;
@@ -21476,7 +21492,7 @@ async fn answer(
     let heard = asked == Asker::Spoken;
     // A moment the lamp's own skill found (#10683): its verdict's one line.
     let moment = (!heard)
-        .then(|| crate::say::moment_skill(&said).map(str::to_owned))
+        .then(|| crate::say::moment_skill(&said).map(|(skill, kind)| (skill.to_owned(), kind)))
         .flatten();
     // The look's force reads a person's line only (`LAMP_LOOK_ASKED_FORCED`).
     if let Some(spoken) = &shared.look_spoken {
@@ -27366,14 +27382,20 @@ async fn answer(
         ));
     }
     report_reply(&playback, &ended, &ran, &turn_tools).await;
-    if let Some(skill) = &moment
+    if let Some((skill, kind)) = &moment
         && let Ok(noted) = turn_tools.lock()
     {
         let calls: Vec<&str> = noted.calls.keys().map(String::as_str).collect();
-        eprintln!(
-            "{}",
-            moment_line(skill, answered.load(Ordering::Relaxed), &calls)
-        );
+        let line = match &ended {
+            Ok((_, whole)) => moment_line(
+                skill,
+                *kind,
+                answered.load(Ordering::Relaxed) && !crate::say::says_silence(whole),
+                &calls,
+            ),
+            Err(stop) => moment_no_verdict(skill, *kind, &stopped_why(stop)),
+        };
+        eprintln!("{line}");
     }
     // A forget held in this turn stands only on its answer said whole; one
     // held for a yes by their face whose answer asked nothing runs anyway
@@ -27768,10 +27790,11 @@ impl Playback<'_> {
     }
 }
 
-/// The journal's one line a moment (#10683, its n of N): what the brain
-/// did with it, `called <tool>` when it called any (names only), else
-/// whether its words played.
-fn moment_line(skill: &str, spoke: bool, calls: &[&str]) -> String {
+/// The journal's one line a moment (#10683, its n of N), with its kind
+/// (`reminder`, `safety` or `other`, so skips of each are counted): what
+/// the brain did with it, `called <tool>` when it called any (names only),
+/// else whether its words played.
+fn moment_line(skill: &str, kind: crate::say::MomentKind, spoke: bool, calls: &[&str]) -> String {
     let verdict = if !calls.is_empty() {
         format!("called {}", calls.join(","))
     } else if spoke {
@@ -27779,7 +27802,28 @@ fn moment_line(skill: &str, spoke: bool, calls: &[&str]) -> String {
     } else {
         "stayed silent".to_owned()
     };
-    format!("lamp-voice: moment {skill}: {verdict}")
+    format!("lamp-voice: moment {skill} [{}]: {verdict}", kind.as_str())
+}
+
+/// A moment's line when its turn ended with no verdict of the brain's
+/// (#10683): failed, given up, held, taken or gone. Counted in N, not n.
+fn moment_no_verdict(skill: &str, kind: crate::say::MomentKind, why: &str) -> String {
+    format!(
+        "lamp-voice: moment {skill} [{}]: no verdict ({why})",
+        kind.as_str()
+    )
+}
+
+/// Why a turn stopped short, in a word for the journal.
+fn stopped_why(stop: &Stop) -> String {
+    match stop {
+        Stop::GaveUp => "gave_up".into(),
+        Stop::Declined => "declined".into(),
+        Stop::Held => "held".into(),
+        Stop::Taken => "taken".into(),
+        Stop::Failed(fault) => fault_code(fault),
+        Stop::Gone => "gone".into(),
+    }
 }
 
 async fn report_reply(

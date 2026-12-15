@@ -24,4 +24,4 @@ args = { colour = "warm", level = 2 }
 at = "360s"
 within = "5s"
 call = "say"
-args = { text = "The air reads like smoke. If something's burning, please check it.", priority = 8, expires_ms = 120000 }
+args = { note = "The air reads like smoke. Say so plainly, in one short line, and ask them to check whether something is burning; never call it more than smoke, and never say what is burning.", priority = 8, expires_ms = 120000 }

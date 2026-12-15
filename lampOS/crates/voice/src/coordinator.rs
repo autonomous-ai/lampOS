@@ -1370,8 +1370,9 @@ impl Reply {
         let moment = say.moment();
         say.answer(if spoken {
             crate::say::Outcome::Spoken
-        } else if moment && !self.sounded {
-            // The brain left the moment unsaid (#10683).
+        } else if moment && !self.sounded && self.delivery_outcome() == "no_audio_answer" {
+            // The brain left the moment unsaid (#10683); a failed turn is
+            // no verdict, dropped below, so lamp-skills gives its place back.
             crate::say::Outcome::Unsaid(crate::say::BRAIN_SILENT.to_owned())
         } else {
             let why = if played_whole && !reminder_complete {
@@ -9307,7 +9308,16 @@ fn conversation_with_gate_inner(
                         if answer_words.map(|(of, _)| of) != Some(turn) {
                             answer_words = Some((turn, false));
                         }
-                        let worded = text.chars().any(char::is_alphanumeric);
+                        // A moment's answer that only means silence
+                        // ("Nothing.", "(silence)") is no word either
+                        // (#10683): a piece ended as a whole answer, so a
+                        // first piece "Nothing" of "Nothing new" is kept.
+                        let moment = reply.as_ref().is_some_and(|current| {
+                            current.reminder.is_some()
+                                || current.say.as_ref().is_some_and(crate::say::Ticket::moment)
+                        });
+                        let worded = text.chars().any(char::is_alphanumeric)
+                            && !(moment && crate::say::says_silence_whole(&text));
                         let had_word = answer_words.is_some_and(|(_, word)| word);
                         answer_words = Some((turn, had_word || worded));
                         // Nor is the name of a function said aloud where it
@@ -13113,11 +13123,7 @@ fn conversation_with_gate_inner(
                 )?;
                 // A hello moment (#10683, the Lead's Q3) is told the
                 // hello's rules as facts, for this person: the brain judges.
-                let hello_of = (ticket.moment() && ticket.told_who()).then(|| {
-                    crate::person::hello_person(
-                        here.as_ref().and_then(|(known, _)| known.as_deref()),
-                    )
-                });
+                let known = here.as_ref().and_then(|(known, _)| known.clone());
                 let turn = crate::person::told_who(turn, ticket.told_who(), here);
                 // And the part of the day from the lamp's own time, and a
                 // hello and the name only (the first builder, 30 Oct, on the
@@ -13129,15 +13135,12 @@ fn conversation_with_gate_inner(
                     crate::local_time::hello_told_here,
                 );
                 let mut ticket = ticket;
-                let turn = match hello_of {
-                    Some(person) => {
-                        let turn =
-                            crate::person::hello_facts(turn, &person, std::time::Instant::now());
-                        ticket.set_hello_of(person);
-                        turn
-                    }
-                    None => turn,
-                };
+                let turn = told_hello_facts(
+                    turn,
+                    &mut ticket,
+                    known.as_deref(),
+                    std::time::Instant::now(),
+                );
                 snapshot = commit_written_turn(
                     owner,
                     reply,
@@ -15779,6 +15782,26 @@ fn for_skill(
     } else {
         None
     }
+}
+
+/// A hello moment's turn (#10683, the Lead's Q3): a moment whose skill is
+/// told who is at the lamp (Welcome back) is told the hello's rules as facts
+/// for this person (`known`, a known face's name, else everyone not known
+/// shares one), and its ticket marks whom, counted as greeted once spoken.
+/// Any other turn as it came.
+fn told_hello_facts(
+    turn: String,
+    ticket: &mut crate::say::Ticket,
+    known: Option<&str>,
+    now: std::time::Instant,
+) -> String {
+    if !(ticket.moment() && ticket.told_who()) {
+        return turn;
+    }
+    let person = crate::person::hello_person(known);
+    let turn = crate::person::hello_facts(turn, &person, now);
+    ticket.set_hello_of(person);
+    turn
 }
 
 /// The key a reminder offer is held by for its skill: its store, item and

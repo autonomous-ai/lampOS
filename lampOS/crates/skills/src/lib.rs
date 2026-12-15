@@ -12216,13 +12216,28 @@ fn decide(
     // What it is answered: an add-on's proposals go to their judge
     // (`docs/addons.md`); the night's sleep (#940) is the creature's own.
     let mut events = vec![event(&skill.name, SkillStage::Triggered, held, None)];
+    let calls = made();
+    // A moment for the brain only with something it words: a note of the
+    // skill's own, a safety warning's among them, or a due reminder the
+    // voice keeps (Leo's ruling on Q2: the brain decides every moment).
+    let moment = calls.iter().any(|call| {
+        matches!(call, Call::Say(_) | Call::SayFrom(Source::Schedule, _))
+            || matches!(call, Call::Words(words) if !words.exact)
+    });
     let why = match (skill.kind, skill.permissions.grants("sleep")) {
         (SkillKind::Addon, _) => "an add-on: its proposals go to the judge on addon/proposal",
         (_, true) => "the lamp's own sleep: asked of nobody",
+        // Its moment is the brain's: asked of it at the voice, as a turn.
+        // Without a note for the brain nobody is asked; the stage stays, so
+        // a run's events are as many either way.
         _ => {
-            // Its moment is the brain's: asked of it at the voice, as a turn.
-            events.push(event(&skill.name, SkillStage::Asked, ASKED_OF.into(), None));
-            BRAIN_DECIDES
+            let (asked, why) = if moment {
+                (ASKED_OF, BRAIN_DECIDES)
+            } else {
+                (ASKED_NOBODY, NO_SAY)
+            };
+            events.push(event(&skill.name, SkillStage::Asked, asked.into(), None));
+            why
         }
     };
     events.push(event(
@@ -12236,11 +12251,18 @@ fn decide(
         generation: generation.cloned(),
         skill: skill.name.clone(),
         events,
-        calls: made(),
+        calls,
         queue: false,
         from: None,
     }
 }
+
+/// What a trigger's run with no note for the brain is answered (#10683): it
+/// acts on its trigger alone, its steps no moment.
+pub const NO_SAY: &str = "acts on its trigger: no say";
+
+/// Whom a trigger's run with no note for the brain is asked of: nobody.
+pub const ASKED_NOBODY: &str = "nobody: no note for the brain";
 
 /// Whom a trigger's run is asked of: the brain, at the voice (#10683).
 pub const ASKED_OF: &str = "the brain, as a moment turn at the voice";
@@ -14776,6 +14798,58 @@ not a name!
             .contains("LAMP_SKILL_WRITES")
         );
         service_write::set_on_here(None);
+    }
+
+    /// #10683 (P2-3 of the pre-review): a trigger's run is asked of the
+    /// brain only with something it words: a note (a safety warning's
+    /// too, Dusty air) or a due reminder (Leo's ruling on Q2); a run with no
+    /// say, or exact words, asks nobody and acts on its trigger. Either way its events are as many, and its steps are made.
+    #[test]
+    fn only_a_run_with_a_note_for_the_brain_is_a_moment() {
+        let dir = tempfile::tempdir().unwrap();
+        let head = "version = \"1.0.0\"\n[trigger]\ntopic = \"room/presence\"\nfield = \"someone\"\n\
+                    equals = true\n[ask]\npolicy = \"nudge\"\n[permissions]\nspeak = true\nbody = true\n\
+                    topics = [\"room/presence\", \"schedule/due\"]\n[[do]]\n";
+        for (name, step, asked, answered) in [
+            (
+                "hello-note",
+                "say = \"Greet them.\"\n",
+                ASKED_OF,
+                BRAIN_DECIDES,
+            ),
+            (
+                "only-a-nod",
+                "body = { gesture = \"nod\" }\n",
+                ASKED_NOBODY,
+                NO_SAY,
+            ),
+            (
+                "dusty-air",
+                "say = \"The air is dusty.\"\n",
+                ASKED_OF,
+                BRAIN_DECIDES,
+            ),
+            (
+                "my-reminders",
+                "say = { from = \"schedule\" }\n",
+                ASKED_OF,
+                BRAIN_DECIDES,
+            ),
+            (
+                "exact-line",
+                "say = { text = \"Hello there.\" }\n",
+                ASKED_NOBODY,
+                NO_SAY,
+            ),
+        ] {
+            let skill = load(&write_skill(dir.path(), name, &format!("{head}{step}"))).unwrap();
+            let mut engine = Engine::new(vec![skill]);
+            let runs = engine.observe("room/presence", 0, br#"{"someone":true}"#, None);
+            assert_eq!(runs.len(), 1, "{name}: {runs:?}");
+            let whys: Vec<&str> = runs[0].events.iter().map(|e| e.why.as_str()).collect();
+            assert_eq!(whys[1..], [asked, answered], "{name}");
+            assert!(!runs[0].calls.is_empty(), "{name}");
+        }
     }
 
     /// Lamp 9adf, 12 Nov: a made skill whose only step is a write still

@@ -697,7 +697,9 @@ skills".)
   `LAMP_SKILLS_ASK`, no `skills/ask`, no Policy's gate. Its events are
   `triggered`, `asked` (`the brain, as a moment turn at the voice`) and
   `answered` (`no gate here: a moment's say is the brain's to decide at the
-  voice`, `lamp_skills::BRAIN_DECIDES`), and its steps are made. Its say is
+  voice`, `lamp_skills::BRAIN_DECIDES`), and its steps are made; a run with
+  no note for the brain is `asked` `nobody: no note for the brain` and
+  `answered` `acts on its trigger: no say`. Its say is
   the brain's moment ([below](#a-moment-is-the-brains-to-decide-10683)):
   the body and light wait for the say's `begun`, which comes only with the
   brain's words. Test: `no_skill_asks_on_skills_ask_the_hello_included`.
@@ -1145,10 +1147,14 @@ its note, and the choice to say one short line, use a skill (`use_skill`
 and the rest of the turn's functions), or say nothing at all. The brain is
 the one judge; no Policy is asked before it.
 
-- **Always spoken** (`say::ALWAYS_SPOKEN`, the Lead's Q2, provisional):
-  Dusty air's note is worded by the brain but is no moment, so it cannot be
-  declined. A reminder the person set (`from = "schedule"`) and Smoky air's
-  exact line are no note, so they were never moments.
+- **No hard rule: the brain decides every moment** (Leo's ruling on Q2).
+  A reminder the person set (`from = "schedule"`, the due reminder's note
+  framed in `provider_worker::reminder_note`) and a safety warning (Dusty,
+  Stuffy and Smoky air, `say::SAFETY_SKILLS`; Smoky air's line is a note
+  since #10683) are moments too, framed as ones that should be told: the
+  brain chooses only how, and leaves one unsaid only if the person already
+  heard or acknowledged it, or muted the lamp (`say::MomentKind`). Nothing
+  forces them out.
 - **Reflexes** (the Lead's Q1, provisional): startle (Expression) and Head
   pat wiggle make no say, so no brain turn.
 - **The hello's facts** (the Lead's Q3, provisional): Welcome back's moment
@@ -1160,16 +1166,38 @@ the one judge; no Policy is asked before it.
   first audio, not when the turn is written, so a silent choice makes no
   look, glow or gesture.
 - **A silence** is answered `{"outcome":"unsaid","why":"the brain chose
-  silence"}` (`say::BRAIN_SILENT`). lamp-skills counts that moment decided
-  (`lamp_skills::brain_silent`): its start stays spent and is never given
-  back to ask the brain again.
+  silence"}` (`say::BRAIN_SILENT`): a turn that ended with no audio and no
+  fault, or an answer that only means silence (`say::says_silence`: no
+  letter at all, "...", or a word for it alone, "Nothing.", "(silence)",
+  cut as `nothing_said` once a piece ends as a whole answer). lamp-skills
+  counts that moment decided (`lamp_skills::brain_silent`): its start stays
+  spent and is never given back to ask the brain again. A turn that failed
+  (`provider_failed`) is no verdict: `dropped`, and its place given back.
 - **The measure** (n of N): the second route writes one line a moment,
-  `lamp-voice: moment <skill>: the brain spoke | stayed silent | called
-  <tool>`, from the turn's own calls and its first answer audio.
+  with its kind, `lamp-voice: moment <skill> [reminder|safety|other]: the
+  brain spoke | stayed silent | called <tool>`, from the turn's own calls
+  and its first answer audio, or `moment <skill> [<kind>]: no verdict
+  (<why>)` for a turn that failed, gave up or was held: skips of reminders
+  and safety warnings are counted apart. The agent route (a coding agent as the brain) keeps no verdict
+  to tell: it writes `no verdict (agent route)`.
+- **What the brain is told** is the skill's name and its note, no more:
+  its `SKILL.md` line is not carried, a deviation from the design (#10683
+  §2), since the say's wire takes no new field an older voice would refuse.
+- **Only what the brain words is a moment.** A trigger's run with no note of its own
+  for the brain (only body or light, a sound, exact words, or news the
+  voice keeps) asks nobody: `asked` says `nobody: no
+  note for the brain` and `answered` `acts on its trigger: no say`
+  (`lamp_skills::NO_SAY`).
 
 Tests: `say::tests::a_skills_note_nobody_asked_for_is_a_moment_for_the_brain`,
 `coordinator::tests::say::a_moment_the_brain_left_silent_is_unsaid_and_never_begun`,
 `coordinator::tests::say::a_moment_the_brain_spoke_is_begun_at_its_first_audio`,
+`coordinator::tests::say::a_moment_whose_turn_failed_is_dropped_not_the_brains_silence`,
+`coordinator::tests::say::a_moment_cut_as_nothing_said_is_the_brains_silence`,
+`coordinator::tests::say::a_hello_moment_is_told_its_facts_and_a_second_hello_how_long_ago`,
+`say::tests::a_moments_answer_meaning_silence_is_silence`,
+`say::tests::a_reminder_moment_says_it_should_be_told`,
+`lamp_skills::tests::only_a_run_with_a_note_for_the_brain_is_a_moment`,
 `second_provider::tests::moment_turn::*`,
 `person::tests::a_hello_moment_is_told_the_hellos_rules_as_facts`.
 
