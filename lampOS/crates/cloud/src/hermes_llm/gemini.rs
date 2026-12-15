@@ -420,7 +420,7 @@ impl Reply {
     pub fn end(&mut self) -> Vec<u8> {
         let held = std::mem::take(&mut self.held);
         if !self.ok {
-            return refusal(self.status, &held).to_string().into_bytes();
+            return wire(&refusal(self.status, &held)).into_bytes();
         }
         let mut out = if self.sse {
             self.line(&held)
@@ -485,17 +485,16 @@ impl Reply {
     /// `response` as sent: a `data:` line when streamed, else the one JSON.
     fn said(&self, response: &Value) -> Vec<u8> {
         if self.asked.stream {
-            format!("data: {response}\n\n").into_bytes()
+            format!("data: {}\n\n", wire(response)).into_bytes()
         } else {
-            response.to_string().into_bytes()
+            wire(response).into_bytes()
         }
     }
 
     /// The error, bare JSON even in a stream (see the module's words).
     fn fail(&mut self, message: &str) -> Vec<u8> {
         self.failed = true;
-        json!({"error": {"code": 500, "message": message, "status": "INTERNAL"}})
-            .to_string()
+        wire(&json!({"error": {"code": 500, "message": message, "status": "INTERNAL"}}))
             .into_bytes()
     }
 
@@ -590,6 +589,17 @@ fn usage(usage: &Value) -> Value {
         "thoughtsTokenCount": thoughts,
         "cachedContentTokenCount": cached,
         "totalTokenCount": prompt + answer})
+}
+
+/// `value` as JSON for the stream: U+2028 and U+2029, which serde leaves
+/// raw in strings, escaped, since `@google/genai`'s line regex `.` stops at
+/// them and its stream would stall on that line. Still the same JSON: they
+/// only ever sit inside strings.
+fn wire(value: &Value) -> String {
+    value
+        .to_string()
+        .replace('\u{2028}', "\\u2028")
+        .replace('\u{2029}', "\\u2029")
 }
 
 /// An upstream refusal of `status` as Google's error, its message kept.

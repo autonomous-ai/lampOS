@@ -3908,6 +3908,8 @@ adds the key itself (`lamp_cloud::hermes_llm`).
   of a turn that calls a function is kept in the first call's
   `thoughtSignature` (Gemini CLI keeps it in its history), so it goes
   back as `reasoning_content`. A stream is `data:` lines; else one JSON.
+  U+2028 and U+2029 go out escaped (`\u2028`, `\u2029`): the SDK's
+  line regex `.` stops at them, so a raw one would stall the stream.
   An upstream refusal is Google's error JSON (`code`, `message`,
   `status`) with its status; an error in the stream, a cut answer or one
   ending with no `finish_reason` is Google's `error` JSON sent bare, with
@@ -3924,7 +3926,8 @@ adds the key itself (`lamp_cloud::hermes_llm`).
   files, the model list). **Context:** Gemini CLI compresses its history
   only at `model.compressionThreshold` (default 0.5) of its model's
   context, 1,048,576 tokens for any Gemini model name, about 524K tokens,
-  while DeepSeek's chat holds about 128K and the forwarder takes a body
+  while DeepSeek's chat holds about 128K (`HERMES_CONTEXT_TOKENS`,
+  `crates/tasks/src/direct.rs`) and the forwarder takes a body
   of at most 2 MiB; so a long session's request would be refused before
   Gemini CLI compresses. The lamp's Gemini CLI settings (`settings.json`,
   #10685) set `"model": {"compressionThreshold": 0.1}` (about 104,858

@@ -361,9 +361,12 @@ fn sdk_reads(reads: &[&[u8]]) -> Result<Vec<Value>, String> {
             return Err(format!("ApiError {code}"));
         }
         buffer.push_str(&read);
-        // /^\s*data: (.*)(?:\n\n|\r\r|\r\n\r\n)/
+        // /^\s*data: (.*)(?:\n\n|\r\r|\r\n\r\n)/, where JS `.` stops at
+        // \n, \r, U+2028 and U+2029: a line holding one raw never matches.
         while let Some(rest) = buffer.trim_start().strip_prefix("data: ") {
-            let line = rest.find(['\n', '\r']).unwrap_or(rest.len());
+            let line = rest
+                .find(['\n', '\r', '\u{2028}', '\u{2029}'])
+                .unwrap_or(rest.len());
             let Some(end) = ["\n\n", "\r\r", "\r\n\r\n"]
                 .iter()
                 .find(|end| rest[line..].starts_with(**end))
@@ -393,4 +396,36 @@ fn a_body_that_isnt_a_generate_request_is_refused() {
             "{body}"
         );
     }
+}
+
+#[test]
+fn line_and_paragraph_separators_go_out_escaped_so_the_sdk_reads_the_line() {
+    let mut reply = Reply::new(asked("gemini-2.5-pro", true));
+    reply.begin(200, "text/event-stream");
+    let said = reply.feed(
+        "data: {\"choices\":[{\"delta\":{\"content\":\"a\u{2028}b\u{2029}c\"}}]}\n\n\
+         data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_1\",\"function\":{\"name\":\"write\",\"arguments\":\"{\\\"t\\\":\\\"a\u{2028}b\\\"}\"}}]},\"finish_reason\":\"tool_calls\"}]}\n\n"
+            .as_bytes(),
+    );
+    let end = reply.end();
+    for sent in [&said, &end] {
+        let sent = String::from_utf8_lossy(sent);
+        assert!(!sent.contains(['\u{2028}', '\u{2029}']), "{sent}");
+    }
+    let read = sdk_reads(&[&said, &end]).unwrap();
+    assert_eq!(
+        read[0]["candidates"][0]["content"]["parts"][0]["text"],
+        "a\u{2028}b\u{2029}c"
+    );
+    assert_eq!(
+        read.last().unwrap()["candidates"][0]["content"]["parts"][0]["functionCall"]["args"],
+        json!({"t": "a\u{2028}b"})
+    );
+
+    // Raw, the SDK never matches the line and the stream stalls.
+    let raw = "data: {\"t\":\"a\u{2028}b\"}\n\n";
+    assert_eq!(
+        sdk_reads(&[raw.as_bytes()]).unwrap_err(),
+        "Incomplete JSON segment at the end"
+    );
 }
