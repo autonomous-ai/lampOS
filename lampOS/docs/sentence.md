@@ -2,6 +2,8 @@
 
 `lamp-voice serve --turn-taking duplex` sets the policy in
 `voice/src/sentence.rs`. Both the product unit and the keeper profile use it.
+The simulator and product both use the duplex 600 ms silence fallback
+without passing `--end-silence-ms`.
 Directed replay can still measure separate endpoint profiles.
 
 The second worker publishes Ready and its initial provider link before

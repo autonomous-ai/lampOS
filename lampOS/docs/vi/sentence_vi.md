@@ -2,6 +2,8 @@
 
 `lamp-voice serve --turn-taking duplex` dùng chính sách trong
 `voice/src/sentence.rs` cho cả dịch vụ sản phẩm và cấu hình do keeper tạo.
+Trình mô phỏng và thiết bị đều dùng mốc im lặng dự phòng 600 ms của chế độ
+song công mà không truyền `--end-silence-ms`.
 Có thể đo các cấu hình khác khi phát lại trong thử nghiệm.
 
 Tiến trình thứ hai phát Ready và trạng thái kết nối ban đầu trước khi
