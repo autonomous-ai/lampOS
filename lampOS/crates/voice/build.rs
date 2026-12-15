@@ -1,4 +1,8 @@
+#[path = "../skills/src/reflex/build.rs"]
+mod reflex;
+
 fn main() {
+    reflex::main();
     println!("cargo:rerun-if-changed=src");
     println!("cargo:rerun-if-changed=../../docs/rules.md");
     println!("cargo:rerun-if-changed=rule-check/legacy.txt");

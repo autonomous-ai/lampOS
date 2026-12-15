@@ -1,0 +1,4 @@
+on = "power_on"
+top_share = 0.6
+closed_half = 2.5
+edge = 2.0

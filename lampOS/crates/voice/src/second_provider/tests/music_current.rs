@@ -11,7 +11,6 @@ fn music_tools() -> (crate::process::SessionDirectory, crate::tools::Settings) {
     .unwrap();
     let settings = crate::tools::Settings {
         skills: Some(directory.path.clone()),
-        requested_audio: true,
         ..Default::default()
     };
     (directory, settings)

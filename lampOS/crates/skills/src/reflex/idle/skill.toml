@@ -1,0 +1,3 @@
+on = "idle_or_wake"
+ring_hour_us = 3600000000
+ring_breath_us = 5200000

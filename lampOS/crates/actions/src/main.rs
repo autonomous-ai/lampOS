@@ -14,19 +14,19 @@ use lamp_actions::{
 };
 use std::{path::PathBuf, process::ExitCode, sync::atomic::AtomicBool};
 
-const USAGE: &str = "usage: lamp-actions --dir ABSOLUTE_DIR [--mixer-card NAME --mixer-control NAME [--volume-ceiling 1..100]] [--bus-root ABSOLUTE_DIR] [--caps-dir ABSOLUTE_PERSISTENT_DIR]";
+const USAGE: &str = "usage: lamp-actions --dir ABSOLUTE_DIR [--mixer-card NAME --mixer-control NAME [--volume-ceiling 1..100]] --bus-root ABSOLUTE_DIR [--caps-dir ABSOLUTE_PERSISTENT_DIR]";
 const HELP: &str = "The lamp's executive: carries out what the voice's model asks the lamp to do to itself.\n\
   --dir             where tools.json, call.sock and ready are kept (the unit's runtime directory)\n\
   --mixer-card      the ALSA card of the speaker's volume control; with --mixer-control, the volume functions are offered\n\
   --mixer-control   the control's name, as `amixer scontrols` prints it\n\
   --volume-ceiling  the loudest the speaker is allowed, in points of 100 (default 100)\n\
-  --bus-root        the bus's directory; with it the light functions are offered while the ring's owner says what it shows\n\
-  --caps-dir        private persistent storage for output caps; required with LAMP_OUTPUT_CAPS=on and --bus-root, never the runtime directory. Ignored when off; relative or dot-component paths are always refused\n\
+  --bus-root        the required bus directory; the light functions are offered while the ring's owner says what it shows\n\
+  --caps-dir        private persistent storage for output caps; required unless supplied by environment, never the runtime directory. Relative or dot-component paths are refused\n\
   LAMP_OUTPUT_CAPS_DIR is the same folder, as the product unit passes it; --caps-dir wins when both are given.\n\
-  LAMP_OUTPUT_CAPS=on enables private caps_put/caps_remove/caps_get operations. Every other value leaves storage, hardware and bus behavior unchanged. No cap operations are model tools.\n\
+  caps_put/caps_remove/caps_get are private operations and never model tools.\n\
   LAMP_SCHEDULE_TOOLS=on enables six reminder tools; LAMP_SCHEDULE_SOCKET is an absolute socket path (default /run/lampos-schedule/call.sock). Other switch values leave the old tool list unchanged.\n\
   The person's volume is kept in LAMP_OUTPUT_CAPS_DIR/kept-volume after each change (never a mute), and sets it back at the start.\n\
-  LAMP_REQUESTED_AUDIO=on publishes speaker mute generations and volume observations; requires --bus-root and the Linux host boot clock. Other values add no mixer polling or speaker topic.";
+  With --bus-root and a boot clock, publishes speaker mute generations and volume observations.";
 
 #[derive(Debug, Default, Eq, PartialEq)]
 struct Arguments {
@@ -134,7 +134,6 @@ fn main() -> ExitCode {
         }
     };
     let caps = match lamp_actions::caps_service::Config::configured(
-        std::env::var_os(lamp_actions::caps_service::ENVIRONMENT).as_deref(),
         arguments.caps_dir.as_deref(),
         arguments.bus.as_deref(),
     ) {
@@ -177,14 +176,13 @@ fn main() -> ExitCode {
             sound = volume;
         }
     }
-    let speaker =
-        match lamp_actions::speaker_state::Service::from_environment(arguments.bus.as_deref()) {
-            Ok(speaker) => speaker,
-            Err(error) => {
-                eprintln!("lamp-actions: invalid speaker observation configuration: {error}");
-                return ExitCode::from(2);
-            }
-        };
+    let speaker = match lamp_actions::speaker_state::Service::on_bus(arguments.bus.as_deref()) {
+        Ok(speaker) => speaker,
+        Err(error) => {
+            eprintln!("lamp-actions: invalid speaker observation configuration: {error}");
+            return ExitCode::from(2);
+        }
+    };
     // The speaker's volume said on the bus after each change, for every
     // reader (lamp-control's `volume.changed`): with a bus and a mixer.
     let volume_out = match (arguments.bus.as_ref(), sound.as_ref()) {
@@ -228,7 +226,7 @@ fn main() -> ExitCode {
         &AtomicBool::new(false),
         health,
         schedule.as_ref(),
-        caps.as_ref(),
+        Some(&caps),
         speaker,
         volume_out,
     ) {

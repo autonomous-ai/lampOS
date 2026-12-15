@@ -19,13 +19,8 @@ pub struct Effects {
     pub stop: bool,
     /// Only a fresh, deduplicated Stop, for owners with an independent switch.
     pub stop_requested: bool,
-    /// A fresh 2 to 5 s hold of the button or the base asks the lamp to
-    /// sleep (#9036, the first builder's 09:36), as a hand's 3 s hold on the
-    /// head does: when its contact began and when it was let go. The record
-    /// is unchanged here; the owner asks the sleep ([`Receiver::request_sleep`]),
-    /// at once or once its sleep line has played. Never a mute, and a second
-    /// hold never clears anything.
-    pub sleep_asked: Option<(u64, u64)>,
+    /// Source, start and release of a fresh hold. The skill decides its effect.
+    pub released_hold: Option<(lamp_msgs::ControlSource, u64, u64)>,
     /// A fresh short press on a muted lamp asked to wake it (#9036), as a
     /// head tap does ([`Receiver::request_wake_after_fault`]): the clear is
     /// pending, and the live latch remains muted until it is committed.
@@ -172,7 +167,7 @@ impl Receiver {
     }
 
     /// A hand kept three seconds on the head asks for sleep (#711), and so
-    /// does a 2 to 5 s hold of the button or the base ([`Effects::sleep_asked`],
+    /// does a 2 to 5 s hold of the button or the base ([`Effects::released_hold`],
     /// #9036): the software latch, with the reason `sleep`. Call only with a
     /// hold that `TouchReceiver` or [`Self::observe`] accepted, and persist it.
     /// The lamp is awake or asleep as it was when that hand arrived: a
@@ -384,11 +379,13 @@ impl Receiver {
         // The hold (`ControlIntent::SoftwareMute` on the wire, its name kept
         // for older readers) asks sleep, fresh and once (#9036).
         if let Some(hold) = &state.latest_mute
+            && crate::gesture::released(hold.duration_us) == crate::gesture::Gesture::Hold
             && hold.stamp.sequence > self.event_sequence
             && hold.fresh_at(&self.record.clock_id, now_us)
             && now_us - hold.released_us < CONTROL_EVENT_TTL_US
         {
-            effects.sleep_asked = Some((
+            effects.released_hold = Some((
+                hold.source,
                 hold.released_us.saturating_sub(hold.duration_us),
                 hold.released_us,
             ));
@@ -426,7 +423,7 @@ impl Receiver {
                 .is_none_or(|hold| stop.stamp.sequence > hold.stamp.sequence)
             {
                 self.fence_clear(now_us)?;
-                effects.sleep_asked = None;
+                effects.released_hold = None;
             }
             if wakes {
                 self.pending_clear_release_us = Some(stop.released_us);

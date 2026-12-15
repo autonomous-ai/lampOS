@@ -432,6 +432,7 @@ pub const PRODUCT_SKILLS: &[&str] = &[
     "bedtime-morning",
     // When the lamp sleeps at night (#940): Expression's built-in trigger,
     // moved into a skill. On, as the built-in sleep was.
+    "hold-to-sleep",
     "night-sleep",
     // A failed part shown as a creature a little unwell (#1681): row 8 on
     // lamp-52e6 with the lead, 20 Oct 11:35, read it as unwell, not broken.
@@ -440,6 +441,14 @@ pub const PRODUCT_SKILLS: &[&str] = &[
     // The startle (#2822): Expression's glance at a sudden sound, its move
     // read from this skill's file when Expression starts.
     "startle",
+    // Install the same core definitions the body embeds.
+    "body-default-gaze",
+    "body-energy",
+    "body-idle",
+    "body-look-at-name",
+    "body-presence",
+    "body-rest-glance",
+    "body-wake",
     // Watch you leave (#2834): a core skill on in the product, reading the
     // eyes' activity (`LAMP_ACTIVITY=place` in lamp-eyes).
     "watch-you-leave",
@@ -725,6 +734,8 @@ pub const SETTINGS: &[(&str, &str)] = &[
     skill_file!("dance", "SKILL.md"),
     skill_file!("bedtime-morning", "skill.toml"),
     skill_file!("bedtime-morning", "SKILL.md"),
+    skill_file!("hold-to-sleep", "skill.toml"),
+    skill_file!("hold-to-sleep", "SKILL.md"),
     skill_file!("night-sleep", "skill.toml"),
     skill_file!("night-sleep", "SKILL.md"),
     skill_file!("not-feeling-well", "skill.toml"),
@@ -734,6 +745,20 @@ pub const SETTINGS: &[(&str, &str)] = &[
     skill_file!("prepare-unplug", "SKILL.md"),
     skill_file!("startle", "skill.toml"),
     skill_file!("startle", "SKILL.md"),
+    skill_file!("body-default-gaze", "skill.toml"),
+    skill_file!("body-default-gaze", "SKILL.md"),
+    skill_file!("body-energy", "skill.toml"),
+    skill_file!("body-energy", "SKILL.md"),
+    skill_file!("body-idle", "skill.toml"),
+    skill_file!("body-idle", "SKILL.md"),
+    skill_file!("body-look-at-name", "skill.toml"),
+    skill_file!("body-look-at-name", "SKILL.md"),
+    skill_file!("body-presence", "skill.toml"),
+    skill_file!("body-presence", "SKILL.md"),
+    skill_file!("body-rest-glance", "skill.toml"),
+    skill_file!("body-rest-glance", "SKILL.md"),
+    skill_file!("body-wake", "skill.toml"),
+    skill_file!("body-wake", "SKILL.md"),
     // Installed disabled (PRODUCT_SKILLS_OFF).
     skill_file_off!("light-out"),
     skill_file!("light-out", "SKILL.md"),

@@ -81,10 +81,10 @@ of the lamp's current state or of an action applied.
 | Qualified three-pad base touch | Stop if speaking, Attend if quiet | Wake |
 | Stationary qualified base held two seconds | Sleep | Wake |
 | Moving base contact | Slide; an eligible slow movement also emits Stroke | No further request |
-| Optional primary button, short release | Stop; with `LAMP_HEAD_TOUCH=on` the voice also takes it as a head tap's call: quiet, the next line within 8 s is let in without "Hey Lamp" ([attention.md](attention.md#a-tap-on-its-head-is-a-call-711), #9641) | Wake, as a head tap (#9036): any software mute or sleep; with the privacy switch read closed, nothing |
+| Optional primary button, short release | Stop; the voice also takes it as a head tap's call: quiet, the next line within 8 s is let in without "Hey Lamp" ([attention.md](attention.md#a-tap-on-its-head-is-a-call-711), #9641) | Wake, as a head tap (#9036): any software mute or sleep; with the privacy switch read closed, nothing |
 | Optional primary button, release after two seconds | Sleep, the same sleep a hand's 3 s hold asks (#9036; `ControlIntent::SoftwareMute` on the wire, its name kept for older readers) | No request (already asleep) |
-| Optional primary button, release after 5 to 15 s, only with `LAMP_SHUTDOWN=on` | Shutdown (no mute), and a `lamp/shutdown_request` for setup ([shutdown.md](shutdown.md#the-button-held)); released after 15 s, nothing | the same |
-| Optional reset button, release from 1 s to under 4 s, only with `LAMP_RESET_OPENS_SETUP=on` | Tap, `OpenSetup`: setup's hotspot opens, nothing wiped ([setup.md](setup.md#setting-the-wi-fi-again-the-pinholes-short-press)); released from 4 s to under 5 s, nothing | the same |
+| Optional primary button, release after 5 to 15 s | Shutdown (no mute), and a `lamp/shutdown_request` for setup ([shutdown.md](shutdown.md#the-button-held)); released after 15 s, nothing | the same |
+| Optional reset button, release from 1 s to under 4 s | Tap, `OpenSetup`: setup's hotspot opens, nothing wiped ([setup.md](setup.md#setting-the-wi-fi-again-the-pinholes-short-press)); released from 4 s to under 5 s, nothing | the same |
 | Optional reset button, release after five seconds | FactoryReset only | FactoryReset only |
 
 **Easy to wake, and never asleep in onboarding (#3747, the lead, 27 Oct).**
@@ -110,8 +110,8 @@ second. Before, a drift held 3 s would have put an awake one to sleep.
 A pet is a hand sliding left and right across the head, so the head pads are
 touched by turns. A tap and a still hand never do that: on lamp-06c1 (28 Oct,
 read-only) a still hand held both pads together all through, and a tap was
-one pad, or both, for 120 to 150 ms. With the switch on, Controls counts the
-pads taking turns alone within one contact (`touch::Head::count_turns`):
+one pad, or both, for 120 to 150 ms. Controls counts the
+pads taking turns alone within one contact (`gesture::Head::observe`):
 
 - a pad counts once it has been touched alone `PET_ALONE_MIN_US` (40 ms), so
   the 10-20 ms single-pad slivers of a still hand shifting never do (the
@@ -124,7 +124,7 @@ pads taking turns alone within one contact (`touch::Head::count_turns`):
 On lamp-06c1's measured pet the swaps came at +0.16, +1.13 and +1.23 s, so
 the pet is told apart at about 1.2 s, after the Stroke at 1 s. So a pet never
 skips the Stroke: the lean, and a sleeping lamp's wake by a kept hand, stay.
-From the pet on, that contact asks no Hold, and its `held_us` reads none, as
+From the first confirmed swap on, that contact asks no Hold, and its `held_us` reads none, as
 a pushed head's does, so neither the ring's countdown nor the voice's sleep
 breath plays toward a sleep that will not come. Expression lets its lean go
 as for a hand let go. A pet let go under a second is never a Tap.
@@ -147,21 +147,18 @@ most every `PET_EVERY_US` (100 ms) while the contact lasts, and once more,
 | `resting` | No swap for `PET_RESTING_US` (400 ms), or let go: the hand is still between strokes |
 | `ended` | The contact was let go: the last message of this pet (always `resting`) |
 
-`touch::HEAD_PET_HOLD` is the one line that decides a kept hand's sleep with
-the switch on: `HoldSleeps::PetOnly` (a pet's contact asks no Hold, any other
-still does, as today) or `HoldSleeps::Never` (no head contact asks sleep,
-#4133's design; a still hand keeps its `held_us` and its lean). It is
-`PetOnly` until the design owner and the growth lead say yes on a lamp.
-`Never` is not ready by itself: a still hand's `held_us` keeps counting, so
-the ring's countdown and the voice's sleep breath would play toward a sleep
-that never comes. The voice must change before it is used.
+The first confirmed swap cancels sleep for this contact even when the
+hand moves too slowly for a pet. Between a pad and its neighbour the
+reader waits through both pads and the neighbour's first 40 ms before
+allowing a hold. Movement entirely within one pad cannot be distinguished
+from a still hand. A push spoils the contact until release.
 
-With the switch off (unset), `controls/pet` is not even
-declared, `TouchOutput` carries no `pets` (a replay's frames are byte for
-byte as before) and every head gesture and `held_us` is as before; the test
-`head_pet::the_switch_off_is_identical_to_today` replays lamp-06c1's whole
-timeline through both. The product's lamp-controls turns it on (29 Oct,
-#4133's design owner's yes). The response to a pet is the core skills
+The core skill `hold-to-sleep` binds still head holds and released button
+and base holds to sleep. Voice applies its bundled table in the input
+poll, with no model turn or file read. Voice owns the onboarding veto,
+cue completion, newer wake checks and durable microphone record. Controls
+retains the wire fields for existing readers. Setup still owns reset and
+shutdown. The response to a pet is the core skills
 `head-pat` (`skills/head-pat`, a line) and `head-pat-wiggle`
 (`skills/head-pat-wiggle`, a wiggle of the base 2 s after the hand lifts), never
 Controls'. Tests:
@@ -186,7 +183,7 @@ poll while its input is still open. A turn whose input is closed (its End
 queued or sent, as a lamp's own written line's is from its start, or a
 local-only turn) takes no mark: it could never be sent, and outliving its
 turn it ended the voice (#7219). What is still queued for a turn as it
-settles is dropped with it. Only with head sleep (`LAMP_HEAD_TOUCH=on` and the durable
+settles is dropped with it. Only with head sleep (the head reader and the durable
 mute), since a tap on the head is how it wakes: without it the function is
 not declared at all, and the journal says so once. A held line's call is
 refused, as every action's is.
@@ -209,9 +206,7 @@ that lamp, so "what does touching your head do?" is answered from it in one
 short line of its own: with head sleep, a tap stops it if it speaks and
 makes it listen, a hand resting on it makes it lean in, and a hand kept
 still three seconds puts it to sleep, a tap waking it; with
-`LAMP_HEAD_TOUCH=on` but no durable mute, the tap and the resting hand
-only; without `LAMP_HEAD_TOUCH`, that its head has no touch sensor and
-touching it does nothing. The voice passes head sleep to its provider
+no durable mute, the tap and the resting hand only. The voice passes head sleep to its provider
 workers as `--head-sleep`, right after their `--head-touch`. Not a function
 and no switch of its own.
 
@@ -321,9 +316,9 @@ on there, #711; the reviewer on #1167): a pat is then still the old engine's `Pe
 which wakes a lamp asleep at night, and `head_active` on `controls/state`.
 A `Pet` never touches the mute, nothing reads `head_active`, and the voice
 counts pets only for its trace. `legacy_head` goes only with neither
-`LAMP_HEAD_TOUCH=on` nor Expression's `--head-touch`, which read the head
+the built-in head reader nor Expression's `--head-touch`, which read the head
 from `controls/touch`. And `--head-touch` goes only with the voice's
-`LAMP_HEAD_TOUCH=on` and `--controls-mute`: without the voice's sleep mute,
+head reader and `--controls-mute`: without the voice's sleep mute,
 a hand held 3 s puts the face to sleep with the microphones open (the
 reviewer on #1176). Install's test
 `head_touch_comes_whole_and_never_beside_the_old_engines_head` holds the
@@ -900,17 +895,16 @@ means neither a stopped speaker nor a closed microphone.
 |---|---|---|
 | Mechanical button | Short release, under 2 s | Stop speech/playback/following through their owners |
 | Mechanical button | Double or further short releases | Another Stop; no reboot. On a muted or sleeping lamp each is a wake, as below |
-| Mechanical button | Release after at least 2 s, including 5 s and longer | Sleep (#9036) |
-| Mechanical button, with `LAMP_SHUTDOWN=on` | Release after 2 s to under 5 s | Sleep (#9036); from 5 s none here: 5 to 15 s is the touch path's shutdown, later nothing ([shutdown.md](shutdown.md#the-button-held)) |
+| Mechanical button | Release after 2 s to under 5 s | Sleep (#9036); from 5 s none here: 5 to 15 s is the touch path's shutdown, later nothing ([shutdown.md](shutdown.md#the-button-held)) |
 | MPR121 base | Qualified stationary short release | Stop |
 | MPR121 base | Second short contact | Stop, with double-tap classification |
-| MPR121 base | Qualified stationary hold, released after at least 2 s | Sleep (#9036) |
+| MPR121 base | Qualified stationary hold, released from 2 s to under 5 s | Sleep (#9036) |
 | TTP223 known head pads | Completed grouped touch/pet | Advisory Pet, never Stop or mute |
 
 Stop and sleep are separate from physical privacy, **the only mute left**:
 no gesture opens capture through a closed privacy switch. **The button's
 hold puts the lamp to sleep, as in V1** (#9036, the first builder's 09:36):
-a release after 2 s (2 to 5 s with `LAMP_SHUTDOWN=on`) is the sleep a hand's
+a release from 2 s to under 5 s is the sleep a hand's
 3 s hold on the head and a spoken "go to sleep" ask, through the same path
 (`Effects::sleep_asked`, `Receiver::request_sleep`, the owed sleep of
 `HandControls::land_owed_sleep`): in a conversation with `LAMP_SLEEP_LINE=on`
@@ -947,8 +941,7 @@ switch keeps its own cue. There is no voice-mode toggle, Harness entry, shutdown
 or reset from a press. Tests: `a_short_press_wakes_a_lamp_the_buttons_hold_put_to_sleep`,
 `a_short_press_wakes_a_sleep_asked_aloud`, `a_short_press_on_a_listening_lamp_is_stop`,
 `a_short_press_with_the_privacy_switch_closed_opens_nothing`, and Controls'
-`a_press_on_a_muted_lamp_asks_its_own_wake_saved_before_it_opens`. The 2 s and 5 s feedback tiers both mean sleep on release; the 5 s
-tier does not arm shutdown, unless `LAMP_SHUTDOWN=on`, when a release from
+`a_press_on_a_muted_lamp_asks_its_own_wake_saved_before_it_opens`. The 2 s tier means sleep. A release from
 5 to 15 s asks to turn the lamp off instead (#3697,
 [shutdown.md](shutdown.md#the-button-held)). Feedback carries duration and intent, not an old
 red shutdown cue. A press while asleep is a wake, never a way through the
@@ -1450,7 +1443,6 @@ Voice's switches are independent and absent by default:
 | `--controls-stop` | Consume fresh, deduplicated Stop in the coordinator. |
 | `--controls-mute ABS_PRIVATE_RECORD` | Restore the sleep record, take a released hold as sleep and a short press, a tap or the app's `mic.set` as its clear (#9036). The parent directory must already exist, be trusted and private (0700). |
 | `--controls-bus-root ABS_PATH` | Override `LAMP_BUS_ROOT` or `/run/lampos-bus`; this option alone enables nothing. |
-| `LAMP_HEAD_TOUCH=on` (environment) | Consume the head pads' requests from `--touch` Controls (#711). A qualified head touch stops the lamp while it says its answer (its reply has audio or playback), through the same cancellation as Stop (the speaker's discard of the rest of the answer is then expected, as for the button's Stop, the mute, sleep and a capture gap; before 16 Oct it ended the voice, which came back muted); while it is quiet or still thinking, it is only noted (`head_touch_noticed`). With `--controls-mute` too, a hand held 3 s on the head puts the lamp to sleep: the software mute with the reason `sleep`, traced as `head_sleep` (`hand_control_cancel` and `service_cycle_muted`); a later tap on the head wakes it through the saved clear, as the usual unmute does. A tap on a quiet lamp plays a soft "hm?" of its own, at most once in 30 s ([attention.md](attention.md#a-tap-on-its-head-is-a-call-711)). With `--controls-mute`, a hand kept on the head 2 s gets a falling breath in the hold's last second, before the sleep, which it never moves; and the conversation a person's wake opens says the "hm?" first (#1362, [attention.md](attention.md#a-tap-on-its-head-is-a-call-711)). The voice then says `voice/mute` (muted, and `reason: sleep` while asleep) when it changes and every second, in a conversation and in the wait, from its one controls pump. Without `--controls-mute` a hold is not a sleep and `voice/mute` is not said. A head tap counts as a call for 8 s in the attention rule, with `LAMP_BUS=on` ([attention.md](attention.md#a-tap-on-its-head-is-a-call-711)). A hand kept on the head dims the ring's face from 1 to 3 s, a countdown to sleep ([ring-choreography.md](ring-choreography.md#a-hand-kept-on-the-head-the-countdown-711)). A tap while the lamp waits out a mute or a closed privacy slide shows the asleep face for about a second, where that face is the muted look (not with `LAMP_PRIVACY_CONTROLS=on` or `LAMP_RING_ASLEEP=on`), traced as `head_tap_muted_face` ([ring-choreography.md](ring-choreography.md#the-asleep-face-712)). While a hand's sleep keeps it muted, the wait shows the asleep face, on the privacy route too while the slide is open, giving the ring to the slide's indication when it closes, traced as `head_sleep_face` (#1362, [ring-choreography.md](ring-choreography.md#the-asleep-face-712)). |
 
 For example, append the selected options to `lamp-voice serve
 PRIVATE_CONFIG.json NEW_OUTPUT`. No controls clock/file read or pump starts
@@ -1531,7 +1523,7 @@ Before audio starts, `arm_active` durably stores a conservative muted recovery
 record without changing the live preference. A crash, provider fault or failed
 cleanup therefore restores muted, even if no hand mute had been requested. This
 is a deliberate availability cost: a fresh local hold is needed after restart
-(or, with `LAMP_RESTORED_MUTE=on` and `LAMP_HEAD_TOUCH=on`, a fresh head tap,
+(or, with `LAMP_RESTORED_MUTE=on` and the head reader, a fresh head tap,
 below).
 Only verified clean destruction permits `disarm_after_cleanup` to store the
 actual unmuted preference, and so does a stop the service was asked for
@@ -1755,7 +1747,7 @@ The marker is written with its folder synced before the guard is saved, so a
 power cut soon after arming cannot leave it empty.
 
 **Who muted it, on `voice/mute`** (#4332). Where the voice says `voice/mute`
-(`LAMP_HEAD_TOUCH=on` with `--controls-mute`), a mute carries `muted_by`, so
+(head reader with `--controls-mute`), a mute carries `muted_by`, so
 `lamp-cloud`'s `mic.get` can tell the app: `sleep` for a hand's sleep,
 `restart_guard` while `HandControls::restored_after_fault` holds, `unreadable`
 for a record `load_noting` read as muted with its note (a newer build's, or a
@@ -1891,8 +1883,7 @@ on lamp-4ace on 2026-10-16 a crash at 12:20 brought the voice up muted, and
 with no main button and the base strip off nothing at the lamp could open it.
 The tap is checked as a wake is (fresh, begun after the clear fence and the
 mute, released within the event lifetime), and only makes the clear pending
-for the quiescent owner to save. It needs `LAMP_HEAD_TOUCH=on` too: there is
-no head receiver without it. Since #9036 a tap clears a person's own mute
+for the quiescent owner to save. Since #9036 a tap clears a person's own mute
 too, and any mute without the switch (`HandControls::head_wake_any`); a hand
 kept a second still wakes only a sleep and the guard's mute. With `LAMP_RING_ASLEEP=on` (#1025) the
 wait shows the asleep face, not a dark ring.

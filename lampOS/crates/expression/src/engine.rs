@@ -299,6 +299,7 @@ struct ClipState {
     last_completed: Option<u64>,
 }
 
+include!("../../skills/src/reflex/attention.rs");
 #[derive(Clone, Copy)]
 struct Delivery {
     generation: u64,
@@ -1703,31 +1704,10 @@ impl Engine {
             }
             let elapsed = match clip.trigger {
                 Trigger::Thinking if mode == Voice::Thinking && !self.retired_turn => {
-                    now_us.checked_sub(self.voice_since.saturating_add(clip.delay_us))
+                    glance(now_us, self.voice_since, clip.delay_us)
                 }
                 Trigger::Pause if can_pause => {
-                    let runtime = &mut self.clips[index];
-                    if let Some(pause) = self.pause_since {
-                        let start = pause.saturating_add(clip.delay_us);
-                        if runtime.pause_seen != Some(pause) && now_us >= start {
-                            runtime.pause_seen = Some(pause);
-                            // Skip a stroke missed by a stalled loop, rather
-                            // than starting a fresh full nod after the pause.
-                            if now_us <= start.saturating_add(clip.stroke_us)
-                                && runtime.last_started.is_none_or(|last| {
-                                    now_us.saturating_sub(last)
-                                        >= lamp_body::energy::pause_cooldown_us(
-                                            clip.cooldown_us,
-                                            self.energy,
-                                        )
-                                })
-                            {
-                                runtime.started = Some(start);
-                                runtime.last_started = Some(now_us);
-                            }
-                        }
-                    }
-                    runtime.started.and_then(|at| now_us.checked_sub(at))
+                    self.clips[index].pause(now_us, self.pause_since, clip, self.energy)
                 }
                 Trigger::Pause if continuing => self.clips[index]
                     .started
@@ -1830,7 +1810,7 @@ impl Engine {
             offsets = blend(
                 interruption.from,
                 offsets,
-                ease(elapsed as f64 / self.catalogue.timing.interrupt_us as f64),
+                crate::speaking::yield_share(elapsed, self.catalogue.timing.interrupt_us),
             );
             if elapsed >= self.catalogue.timing.interrupt_us {
                 self.interruption = None;

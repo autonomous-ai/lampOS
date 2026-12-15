@@ -42,7 +42,7 @@ pub struct StripTiming {
     pub release_us: u64,
     /// Movement this long, slow enough, is a Stroke.
     pub stroke_us: u64,
-    /// A stationary qualified contact held this long is Sleep.
+    /// A stationary qualified contact held this long is Hold.
     pub sleep_us: u64,
 }
 
@@ -68,7 +68,7 @@ pub enum StripEffectKind {
     Touch,
     Slide,
     Stroke,
-    Sleep,
+    Hold,
 }
 
 /// A request for the current interaction owner, never evidence that Voice has
@@ -105,7 +105,7 @@ pub struct StripState {
     pub speed: f32,
     pub held_us: u64,
     pub moving: bool,
-    pub sleep_sent: bool,
+    pub hold_sent: bool,
     /// A disconnected footprint is consumed until the whole contact ends.
     pub ambiguous: bool,
 }
@@ -124,7 +124,7 @@ impl StripState {
             speed: 0.0,
             held_us: 0,
             moving: false,
-            sleep_sent: false,
+            hold_sent: false,
             ambiguous: false,
         }
     }
@@ -197,9 +197,9 @@ struct Contact {
     release_us: Option<u64>,
     qualified: bool,
     touch_sent: bool,
-    sleep_sent: bool,
+    hold_sent: bool,
     stroke_sent: bool,
-    sleep_blocked: bool,
+    hold_blocked: bool,
     travel_evidence: bool,
     ambiguous: bool,
     moving_since_us: Option<u64>,
@@ -342,7 +342,7 @@ impl StripRecognizer {
             .unwrap_or(contact.started_us)
             .saturating_sub(contact.started_us);
         state.moving = contact.moving_since_us.is_some();
-        state.sleep_sent = contact.sleep_sent;
+        state.hold_sent = contact.hold_sent;
         state.ambiguous = contact.ambiguous;
         state
     }
@@ -400,7 +400,7 @@ impl StripRecognizer {
         // Validate the whole sensor sample first. Excluded electrode levels
         // cannot seed, prolong, qualify or move a selected contact. If no
         // working electrode is present, this is a real logical release; the
-        // existing bounded grace never fabricates a current position or Sleep.
+        // existing bounded grace never fabricates a current position or Hold.
         let mask = mask & self.selected;
         if !self.seeded {
             self.seeded = true;
@@ -486,7 +486,7 @@ impl StripRecognizer {
         let disconnected = self.disconnected(mask);
         // An irregular poll can first prove both debounce intervals on the
         // actual falling edge. Retain that qualified brief contact without
-        // fabricating a still-active level or extending it into Sleep.
+        // fabricating a still-active level or extending it into Hold.
         let brief_release = released_press
             .filter(|began| self.qualified && observed_us - began >= CONTACT_DEBOUNCE_US);
         let origin_mask = if brief_release.is_some() {
@@ -520,9 +520,9 @@ impl StripRecognizer {
                 release_us: None,
                 qualified: false,
                 touch_sent: false,
-                sleep_sent: false,
+                hold_sent: false,
                 stroke_sent: false,
-                sleep_blocked: false,
+                hold_blocked: false,
                 travel_evidence: false,
                 ambiguous: disconnected || self.disconnected(origin_mask),
                 moving_since_us: None,
@@ -549,12 +549,12 @@ impl StripRecognizer {
         let departed = contact.origin_mask & !self.effective;
         let arrivals = self.effective & !contact.seen_mask;
         // Recruitment then shrinking is not a Slide. It is nevertheless too
-        // ambiguous to authorize Sleep once old pads depart while new remain.
-        contact.sleep_blocked |=
+        // ambiguous to authorize Hold once old pads depart while new remain.
+        contact.hold_blocked |=
             mask & !contact.origin_mask != 0 && contact.origin_mask & !mask != 0;
         contact.travel_evidence |= departed != 0 && arrivals != 0;
         contact.seen_mask |= self.effective;
-        contact.sleep_blocked |= contact.ambiguous || contact.travel_evidence;
+        contact.hold_blocked |= contact.ambiguous || contact.travel_evidence;
         if !contact.ambiguous
             && let Some(position) = position
         {
@@ -571,12 +571,15 @@ impl StripRecognizer {
         if contact.qualified
             && mask != 0
             && self.effective != 0
-            && !contact.sleep_sent
-            && !contact.sleep_blocked
-            && observed_us - contact.started_us >= self.timing.sleep_us
+            && !contact.hold_sent
+            && crate::gesture::still_hold(
+                observed_us - contact.started_us,
+                self.timing.sleep_us,
+                !contact.hold_blocked,
+            )
         {
-            contact.sleep_sent = true;
-            effects.push(contact.effect(StripEffectKind::Sleep, observed_us));
+            contact.hold_sent = true;
+            effects.push(contact.effect(StripEffectKind::Hold, observed_us));
         }
         debug_assert!(effects.len() <= MAX_EFFECTS);
         Ok(effects)

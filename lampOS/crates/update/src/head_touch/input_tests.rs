@@ -140,6 +140,60 @@ fn fixture(head: bool) -> (tempfile::TempDir, BTreeMap<String, String>, Setting)
 }
 
 #[test]
+fn built_in_head_readers_require_a_pair_with_expression_mute_and_the_same_bus() {
+    let (root, mut units, _) = fixture(true);
+    let check = |carried: &BTreeMap<String, String>| {
+        legacy(
+            &mut OrdinaryInputs,
+            root.path(),
+            &root.path().join("etc/systemd/system"),
+            carried,
+        )
+    };
+    assert_eq!(check(&units), Ok(false));
+    let marker = "X-LampOS-HeadReader=1";
+    for name in [VOICE, BODY] {
+        let text = units.get_mut(name).unwrap();
+        *text = text.replace("Environment=LAMP_HEAD_TOUCH=on", marker);
+    }
+    assert_eq!(check(&units), Ok(false));
+    for name in [VOICE, BODY] {
+        for invalid in [
+            "",
+            "X-LampOS-HeadReader=2",
+            "Environment=LAMP_HEAD_TOUCH=on",
+            "X-LampOS-HeadReader=1\nX-LampOS-HeadReader=1",
+            "X-LampOS-HeadReader=1\nEnvironment=LAMP_HEAD_TOUCH=off",
+            "X-LampOS-HeadReader=1\nEnvironment=LAMP_BUS_ROOT=/run/isolated",
+        ] {
+            let mut bad = units.clone();
+            let text = bad.get_mut(name).unwrap();
+            *text = text.replace(marker, invalid);
+            assert!(check(&bad).is_err(), "{name} accepted {invalid:?}");
+        }
+    }
+    let (_, mut disabled, _) = fixture(false);
+    disabled.insert(BODY.into(), units[BODY].clone());
+    assert!(check(&disabled).is_err());
+    disabled.remove(BODY);
+    put(
+        root.path(),
+        &format!("etc/systemd/system/{BODY}"),
+        &units[BODY],
+    );
+    assert!(check(&disabled).is_err());
+    for (name, flag) in [
+        (VOICE, "--controls-mute /run/lampos-bus/mute"),
+        (EXPRESSION, "--head-touch"),
+    ] {
+        let mut bad = units.clone();
+        let text = bad.get_mut(name).unwrap();
+        *text = text.replace(flag, "");
+        assert!(check(&bad).is_err(), "{name} accepted without {flag}");
+    }
+}
+
+#[test]
 fn projection_and_verification_replay_closed_inputs_without_filesystem_fallback() {
     for head in [false, true] {
         for omitted in [false, true] {

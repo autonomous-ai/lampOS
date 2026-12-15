@@ -94,17 +94,8 @@ pub struct ControlsOptions {
     /// stops the lamp while it speaks. With `mute_record` too, a hand held on
     /// the head puts it to sleep (the software mute, reason `sleep`), a tap
     /// wakes it, and `voice/mute` says which (it is said with the durable
-    /// mute alone too, [`Self::says_mute`]). `LAMP_HEAD_TOUCH=on`; off
-    /// unless set.
+    /// mute alone too, [`Self::says_mute`]). Enabled by the voice service.
     pub head_touch: bool,
-}
-
-/// `on` for the head pads' requests ([`ControlsOptions::head_touch`]).
-pub const HEAD_TOUCH_ENVIRONMENT: &str = "LAMP_HEAD_TOUCH";
-
-/// Whether the environment says `LAMP_HEAD_TOUCH=on`.
-pub fn head_touch_from_environment() -> bool {
-    std::env::var(HEAD_TOUCH_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 impl ControlsOptions {
@@ -112,7 +103,7 @@ impl ControlsOptions {
         self.stop || self.mute_record.is_some() || self.head_touch
     }
 
-    /// Sleep from the head needs both its switch and the durable mute.
+    /// Sleep from the head needs the head reader and a durable mute.
     pub fn head_sleep(&self) -> bool {
         self.head_touch && self.mute_record.is_some()
     }
@@ -120,8 +111,7 @@ impl ControlsOptions {
     /// `voice/mute` is said wherever there is a durable mute, whatever head
     /// touch says: the button's mute, the restart guard's and an untrusted
     /// record are the voice's to say with head touch off too, and with no
-    /// publisher every reader keeps the last voice's value, stale (the PM
-    /// on #9697, 11 Dec 02:54: `LAMP_HEAD_TOUCH=off`, 2 h 55 min stale).
+    /// publisher every reader keeps the last voice's value, stale (#9697).
     pub fn says_mute(&self) -> bool {
         self.mute_record.is_some()
     }
@@ -499,6 +489,7 @@ pub struct HandControls {
     late_sleep: Option<LateSleep>,
     /// A sleep asked aloud, for the next poll ([`Self::ask_sleep`]).
     sleep_asked: bool,
+    hold_skill: crate::hold_to_sleep::Definition,
     /// `LAMP_SLEEP_LINE=on` ([`SLEEP_LINE_ENVIRONMENT`], #3748).
     sleep_line: bool,
     /// A hold's sleep owed until its cue has played: when the Hold was
@@ -1137,6 +1128,7 @@ impl HandControls {
             closed_unreadable: false,
             late_sleep: None,
             sleep_asked: false,
+            hold_skill: crate::hold_to_sleep::Definition::shipped(),
             sleep_line: false,
             hold_owed: None,
             head_had_hand: false,
@@ -1229,7 +1221,7 @@ impl HandControls {
         self.options.mute_record.is_some() && self.receiver.mute_record().muted
     }
 
-    /// The head pads' requests are read (`LAMP_HEAD_TOUCH=on`, #711).
+    /// The head pads' requests are read (#711).
     pub fn head_touch(&self) -> bool {
         self.options.head_touch
     }
@@ -1689,23 +1681,16 @@ impl HandControls {
                                 earlier(&mut observation.acquired_at_us, stop.released_us);
                             }
                         }
-                        // A 2 to 5 s hold of the button or the base asks the
-                        // sleep a hand's 3 s hold on the head asks (#9036,
-                        // the first builder's 09:36): in a conversation with
-                        // the line switch on, owed to the sleep line; else at
-                        // once. Never during the walk. Never a mute.
-                        if let Some((began_us, released_us)) = effects.sleep_asked
+                        if let Some((source, began_us, released_us)) = effects.released_hold
                             && self.options.mute_record.is_some()
+                            && let Some(action) = self.hold_skill.on_hold(
+                                source,
+                                self.onboarding,
+                                self.sleep_line,
+                                ready_for_line && !self.muted() && self.hold_owed.is_none(),
+                            )
                         {
-                            if self.onboarding {
-                                eprintln!(
-                                    "lamp-voice: the button's hold: no sleep, onboarding is under way"
-                                );
-                            } else if ready_for_line
-                                && self.sleep_line
-                                && !self.muted()
-                                && self.hold_owed.is_none()
-                            {
+                            if action == crate::hold_to_sleep::Action::CueThenSleep {
                                 self.hold_line_asked = Some(began_us);
                                 observation.hold_line = true;
                             } else {
@@ -1952,28 +1937,38 @@ impl HandControls {
             // and is said so, so Expression doesn't fold either.
             // With `LAMP_SLEEP_LINE=on` (#3748) the hold's sleep is owed
             // until its cue has played ([`Self::land_owed_sleep`]).
-            TouchGesture::Hold if mute && !self.onboarding && self.sleep_line => {
-                if self.hold_owed.is_none() {
-                    self.hold_owed = Some(OwedHold {
-                        held_at: now_us,
-                        began_us: event.began_us,
-                        who: BY_HOLD.0,
-                        since: BY_HOLD.1,
-                    });
-                }
-            }
-            TouchGesture::Hold if mute && !self.onboarding => {
-                match self
-                    .receiver
-                    .request_sleep(now_us, event.began_us, event.observed_us)
-                {
-                    Ok(true) => {
-                        self.dirty = true;
-                        observation.mute_changed = true;
-                        earlier(&mut observation.acquired_at_us, event.observed_us);
+            TouchGesture::Hold if mute => {
+                match self.hold_skill.on_hold(
+                    lamp_msgs::ControlSource::Headpad,
+                    self.onboarding,
+                    self.sleep_line,
+                    false,
+                ) {
+                    None => (),
+                    Some(crate::hold_to_sleep::Action::CueThenSleep) => {
+                        if self.hold_owed.is_none() {
+                            self.hold_owed = Some(OwedHold {
+                                held_at: now_us,
+                                began_us: event.began_us,
+                                who: BY_HOLD.0,
+                                since: BY_HOLD.1,
+                            });
+                        }
                     }
-                    Ok(false) => {}
-                    Err(_) => add(&self.shared.rejected, 1),
+                    Some(crate::hold_to_sleep::Action::Sleep) => {
+                        match self
+                            .receiver
+                            .request_sleep(now_us, event.began_us, event.observed_us)
+                        {
+                            Ok(true) => {
+                                self.dirty = true;
+                                observation.mute_changed = true;
+                                earlier(&mut observation.acquired_at_us, event.observed_us);
+                            }
+                            Ok(false) => {}
+                            Err(_) => add(&self.shared.rejected, 1),
+                        }
+                    }
                 }
             }
             // A tap, and a hand kept a second below, lift the paired
