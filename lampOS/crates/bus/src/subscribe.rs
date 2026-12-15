@@ -212,6 +212,11 @@ pub struct Subscriber {
     /// The units this subscriber takes its topic from, if it named any
     /// (`Bus::subscribe_from`): every other sender's datagram is refused.
     writers: Option<crate::writers::Writers>,
+    /// Whether the socket passes each sender's credentials without a writer
+    /// list (`Bus::subscribe_passing_callers`), asked for when it was made.
+    callers: bool,
+    /// Who sent the message `recv` last returned, for [`Self::recv_from`].
+    last_caller: Option<Caller>,
 }
 
 /// The subscriber's socket, for a caller that waits on several at once
@@ -272,6 +277,21 @@ impl Subscriber {
         expects: Option<&str>,
         writers: Option<crate::writers::Writers>,
         endpoint: Option<crate::service::Endpoint>,
+    ) -> io::Result<Self> {
+        Self::bind_callers(bus, topic, subscriber, expects, writers, endpoint, false)
+    }
+
+    /// [`Self::bind`]; with `callers`, the socket passes each sender's
+    /// credentials, as a writer-checked one does, so [`Self::recv_from`]
+    /// can name the sender of each message.
+    pub(crate) fn bind_callers(
+        bus: &Bus,
+        topic: &str,
+        subscriber: &str,
+        expects: Option<&str>,
+        writers: Option<crate::writers::Writers>,
+        endpoint: Option<crate::service::Endpoint>,
+        callers: bool,
     ) -> io::Result<Self> {
         name::topic(topic)?;
         name::subscriber(subscriber)?;
@@ -352,7 +372,7 @@ impl Subscriber {
             // bind: a datagram queued before would come with pid 0 and uid 0,
             // which name no sender and must never read as root.
             let bind = |name: &str| {
-                if server || writers.is_some() {
+                if server || writers.is_some() || callers {
                     held.bind_passing_credentials(name)
                 } else {
                     held.bind(name)
@@ -473,6 +493,8 @@ impl Subscriber {
                 clocks: bus.clocks.clone(),
                 history: None,
                 writers,
+                callers,
+                last_caller: None,
             });
         }
         Err(io::Error::new(
@@ -656,7 +678,7 @@ impl Subscriber {
         if self.wait(Duration::ZERO).is_err() {
             return false;
         }
-        let credentials = self.writers.is_some();
+        let credentials = self.writers.is_some() || self.callers;
         loop {
             match take(&self.socket, &mut self.buffer, credentials) {
                 Ok(read) => {
@@ -863,6 +885,23 @@ impl Subscriber {
         self.recv_before(timeout, None)
     }
 
+    /// As [`Self::recv`], with who sent the message, as the kernel named
+    /// the sender of its datagram ([`Caller`]: pid, uid and unit). The caller
+    /// is `None` for a subscriber whose socket does not pass credentials
+    /// (neither `Bus::subscribe_passing_callers` nor `Bus::subscribe_from`),
+    /// on any system but Linux (only Linux names a sender, `SCM_CREDENTIALS`),
+    /// and for a message from the topic's kept value (a file, with no
+    /// datagram to name anyone): a part that acts on who sent a message must
+    /// treat `None` as nobody it knows and drop the message. The user does
+    /// not tell parts apart, the unit and the pid do.
+    pub fn recv_from(
+        &mut self,
+        timeout: Duration,
+    ) -> io::Result<Option<(Message, Option<Caller>)>> {
+        let message = self.recv(timeout)?;
+        Ok(message.map(|message| (message, self.last_caller.take())))
+    }
+
     /// Like [`Self::recv`], with an absolute monotonic deadline in addition
     /// to the socket wait. At the deadline, stop even if rejected datagrams
     /// keep arriving; do not drain the queue or fall back to `latest`.
@@ -887,6 +926,7 @@ impl Subscriber {
         timeout: Duration,
         deadline: Option<Instant>,
     ) -> io::Result<Option<Message>> {
+        self.last_caller = None;
         if let Some(message) = self.queued(timeout, deadline)? {
             return Ok(Some(message));
         }
@@ -930,7 +970,7 @@ impl Subscriber {
         timeout: Duration,
         deadline: Option<Instant>,
     ) -> io::Result<Option<Message>> {
-        let credentials = self.writers.is_some();
+        let credentials = self.writers.is_some() || self.callers;
         self.queued_from(timeout, deadline, move |socket, buffer| {
             take(socket, buffer, credentials)
         })
@@ -1002,6 +1042,7 @@ impl Subscriber {
                         Ok((header, payload)) if self.news(&header) => {
                             let message = self.account(header, payload);
                             if let Some(message) = self.admit(message, true) {
+                                self.last_caller = sender;
                                 return Ok(Some(message));
                             }
                         }
@@ -1684,5 +1725,92 @@ mod tests {
         assert!(one.path.exists() && two.path.exists());
         drop((one, two, publisher, held));
         fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// The process and user this test runs as, as the kernel names them.
+    #[cfg(target_os = "linux")]
+    fn ourselves(caller: Option<Caller>) -> (u32, u32) {
+        use std::os::unix::fs::MetadataExt;
+        let caller = caller.expect("the kernel names this process");
+        assert_eq!(caller.pid, process::id());
+        assert_eq!(caller.uid, fs::metadata("/proc/self").unwrap().uid());
+        (caller.pid, caller.uid)
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn a_subscriber_passing_callers_is_told_who_sent_each_message() {
+        let root = DeadlineRoot::new();
+        let bus = root.bus();
+        let mut subscriber = bus.subscribe_passing_callers("servos", "body").unwrap();
+        let mut publisher = bus.publisher("servos", Kind::Latest, "voice").unwrap();
+        for seq in 1..=2u64 {
+            publisher.publish_json(seq, &seq).unwrap();
+            let (message, caller) = subscriber
+                .recv_from(Duration::from_secs(5))
+                .unwrap()
+                .unwrap();
+            assert_eq!(message.header.seq, seq);
+            ourselves(caller);
+        }
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn a_datagram_read_ahead_keeps_its_caller() {
+        let root = DeadlineRoot::new();
+        let bus = root.bus();
+        let mut subscriber = bus.subscribe_passing_callers("servos", "body").unwrap();
+        let mut publisher = bus.publisher("servos", Kind::Latest, "voice").unwrap();
+        publisher.publish_json(1, &1u64).unwrap();
+        assert!(subscriber.waiting());
+        assert!(subscriber.holds());
+        let (message, caller) = subscriber
+            .recv_from(Duration::from_secs(5))
+            .unwrap()
+            .unwrap();
+        assert_eq!(message.header.seq, 1);
+        ourselves(caller);
+    }
+
+    #[test]
+    fn a_subscriber_not_asking_for_callers_is_told_none_and_gets_the_same_messages() {
+        let root = DeadlineRoot::new();
+        let bus = root.bus();
+        let mut plain = bus.subscribe("servos", "plain").unwrap();
+        let mut asking = bus.subscribe_passing_callers("servos", "asking").unwrap();
+        let mut publisher = bus.publisher("servos", Kind::Latest, "voice").unwrap();
+        assert_eq!(publisher.publish_json(1, &7u64).unwrap().delivered, 2);
+        let (first, caller) = plain.recv_from(Duration::from_secs(5)).unwrap().unwrap();
+        assert_eq!(caller, None);
+        let (second, _) = asking.recv_from(Duration::from_secs(5)).unwrap().unwrap();
+        assert_eq!(first, second, "the bytes and the header are the same");
+    }
+
+    /// A message from the kept value, a file, has no datagram to name a
+    /// caller: it comes with none, never with a stale or an invented one.
+    #[test]
+    fn a_kept_value_comes_with_no_caller() {
+        let root = DeadlineRoot::new();
+        let bus = root.bus();
+        let mut publisher = bus.publisher("servos", Kind::Latest, "voice").unwrap();
+        publisher.publish_json(1, &1u64).unwrap();
+        let mut subscriber = bus.subscribe_passing_callers("servos", "late").unwrap();
+        let (message, caller) = subscriber
+            .recv_from(Duration::from_secs(5))
+            .unwrap()
+            .unwrap();
+        assert_eq!(message.header.seq, 1);
+        assert_eq!(caller, None);
+        // Only Linux names a sender: a datagram after it is named again there.
+        #[cfg(target_os = "linux")]
+        {
+            publisher.publish_json(2, &2u64).unwrap();
+            let (_, caller) = subscriber
+                .recv_from(Duration::from_secs(5))
+                .unwrap()
+                .unwrap();
+            ourselves(caller);
+        }
     }
 }

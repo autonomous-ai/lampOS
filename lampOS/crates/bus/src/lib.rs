@@ -312,6 +312,18 @@ impl Bus {
         Subscriber::new(self, topic, name, None, None)
     }
 
+    /// As [`Self::subscribe`], and the subscriber is told who sent each
+    /// message ([`Subscriber::recv_from`]): the [`caller::Caller`] the kernel
+    /// names for the datagram's sender, unit included (Linux only: on any
+    /// other system every caller is `None`). Nothing is refused: a part that
+    /// judges the callers itself uses this; one that takes a topic from named
+    /// writers only uses [`Self::subscribe_from`]. Messages arrive and are
+    /// counted as for any subscriber, and nothing changes for the topic's
+    /// other subscribers or its publishers.
+    pub fn subscribe_passing_callers(&self, topic: &str, name: &str) -> io::Result<Subscriber> {
+        Subscriber::bind_callers(self, topic, name, None, None, None, true)
+    }
+
     /// Subscribe to `topic` expecting messages of `type_name`. It fails,
     /// with nothing created, if the topic is declared to carry another
     /// type. A topic that nobody has declared yet is subscribed to: its

@@ -403,6 +403,26 @@ topic, F2 of #10152's plan) that this one does not provide.
 |---|---|---|
 | `voice/camera_permit` | `lamp-voice.service` as root | lamp-eyes (`eyes_permit`, `crates/eyes/src/permit.rs`) |
 
+
+### Who sent a message (`Bus::subscribe_passing_callers`)
+
+A part that judges its senders itself, and refuses nobody at the bus, makes
+its subscriber with `Bus::subscribe_passing_callers(topic, name)`. Its socket
+passes credentials as a writer-checked one does (from before its bind), and
+`Subscriber::recv_from` gives each message with its `Caller` (pid, uid and
+unit, as above): the same one way of naming a sender, with no writer list and
+no refusing. A subscriber made with `subscribe`, or one with a writer list,
+gets `None` unless it was made to pass callers.
+
+Only Linux names a sender (`SCM_CREDENTIALS`); on any other system, the
+laptop simulator's Mac included, `recv_from` gives `None` for every message,
+so a part that drops what it cannot name drops all of it there. The user does
+not tell parts apart on a lamp (they may share one); the unit and the pid do.
+
+A message that comes from the topic's kept value (the `latest` file, when
+nothing is queued) has no datagram, so it comes with `None`: a part that acts
+on who sent a message treats `None` as nobody it knows and drops it.
+
 ## Actions
 
 Use `lamp_bus::action` for work that can outlive the first answer. One
