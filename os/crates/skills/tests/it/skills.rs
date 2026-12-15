@@ -5403,7 +5403,8 @@ fn asking_the_policy_with(
 }
 
 /// [`asking_the_policy_with`] with `PAI_SKILLS_ASK` as `ask` says, and the
-/// eyes' known file at `known` in `root` (none there unless a test puts it).
+/// eyes' who socket at `who.sock` in `root` (no eyes there unless a test puts
+/// them: [`KnownEyes`]).
 fn asking_with(
     root: &Path,
     clock: &Clock,
@@ -5458,7 +5459,7 @@ fn asking_with_env(
         ])
         .args(clock.args())
         .env("PAI_SKILLS_ASK", ask)
-        .env("PAI_SKILLS_KNOWN_FILE", root.join("known"))
+        .env("PAI_EYES_WHO_SOCKET", root.join("who.sock"))
         .envs(envs.iter().copied());
     let running = Running(command.spawn().unwrap());
     clock.started();
@@ -5657,8 +5658,9 @@ fn skipping_the_ask_a_hello_is_still_asked_of_the_policy() {
     let mut eyes = bus
         .publisher_declared(Faces::TOPIC, &Faces::declaration(), "eyes")
         .unwrap();
-    // A known face at the lamp, as the eyes write it.
-    fs::write(root.join("known"), "Alpha\n").unwrap();
+    // A known face at the lamp, as the eyes answer it.
+    let known = KnownEyes::at(&root.join("who.sock"));
+    known.know(Some("Alpha"));
     let deadline = Instant::now() + Duration::from_secs(30);
     let mut answered = Vec::new();
     let mut put = Vec::new();
@@ -12624,12 +12626,66 @@ fn shows_again_after_expiry(
     still_shows(reached, mark, events, "refresh after expiry");
 }
 
+/// A stand-in for the eyes' who socket (#10152): each `{"known":true}`
+/// answered with the one known it is given, renewed just now, or nobody;
+/// the asks it answered counted.
+struct KnownEyes {
+    known: Arc<std::sync::Mutex<Option<String>>>,
+    asks: Arc<AtomicU64>,
+}
+
+impl KnownEyes {
+    fn at(socket: &Path) -> Self {
+        let listener = UnixListener::bind(socket).unwrap();
+        let known: Arc<std::sync::Mutex<Option<String>>> = Arc::default();
+        let asks: Arc<AtomicU64> = Arc::default();
+        let (said, counted) = (Arc::clone(&known), Arc::clone(&asks));
+        std::thread::spawn(move || {
+            for mut stream in listener.incoming().flatten() {
+                let mut line = String::new();
+                if BufReader::new(&stream).read_line(&mut line).is_err() {
+                    continue;
+                }
+                assert_eq!(line.trim(), pai_msgs::known::KNOWN_ASK);
+                let name = said.lock().unwrap().clone();
+                let answer = pai_msgs::known::KnownAnswer {
+                    age_ms: name.as_ref().map(|_| 0),
+                    name,
+                    ..pai_msgs::known::KnownAnswer::default()
+                };
+                let _ = writeln!(stream, "{}", serde_json::to_string(&answer).unwrap());
+                counted.fetch_add(1, Ordering::SeqCst);
+            }
+        });
+        Self { known, asks }
+    }
+
+    /// From now on, `name` is the one known; none, nobody.
+    fn know(&self, name: Option<&str>) {
+        *self.known.lock().unwrap() = name.map(str::to_owned);
+    }
+
+    /// Until the program has heard what the eyes now say, on a watch's
+    /// thread: two asks answered since, the one under way and one begun
+    /// after it.
+    fn heard(&self) {
+        let from = self.asks.load(Ordering::SeqCst);
+        let until = Instant::now() + Duration::from_secs(10);
+        while self.asks.load(Ordering::SeqCst) < from + 2 {
+            assert!(Instant::now() < until, "the eyes were not asked again");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
 /// Guard mode through the program, on a bus of its own (#1685): a call
 /// with nothing heard at the lamp is refused; asked out loud, its faint mark
 /// is asked of the ring, a visit gives one text on `messages/out`, and the
-/// face of the person who asked, back in the eyes' known file, ends it and
-/// gives the mark back, with no text, and "I'm off guard" said aloud
-/// through the voice's say service (#2562).
+/// face of the person who asked, known by the eyes again, ends it and gives
+/// the mark back, with no text, and "I'm off guard" said aloud through the
+/// voice's say service (#2562). The eyes are asked on their who socket
+/// (#10152); an older unit's `--known-file` is taken and ignored.
 #[test]
 fn guard_mode_texts_a_visit_on_messages_out_and_ends_on_the_askers_face() {
     use pai_msgs::{LightReached, MessageOut, RoomPresence};
@@ -12657,6 +12713,7 @@ fn guard_mode_texts_a_visit_on_messages_out_and_ends_on_the_askers_face() {
         .publisher_declared(LightReached::TOPIC, &LightReached::declaration(), "ring")
         .unwrap();
     let known = root.join("known");
+    let eyes = KnownEyes::at(&root.join("who.sock"));
     let tools = root.join("tools");
     // The voice's say service: each ask, said at once.
     let voice = UnixListener::bind(root.join("say.sock")).unwrap();
@@ -12689,6 +12746,7 @@ fn guard_mode_texts_a_visit_on_messages_out_and_ends_on_the_askers_face() {
             ])
             .args(clock.args())
             .env("PAI_LIGHT_REQUESTS", "on")
+            .env("PAI_EYES_WHO_SOCKET", root.join("who.sock"))
             .env_remove("PAI_SKILLS_ASK")
             .spawn()
             .unwrap(),
@@ -12750,7 +12808,7 @@ fn guard_mode_texts_a_visit_on_messages_out_and_ends_on_the_askers_face() {
     );
     assert!(next(&mut requests, Duration::from_millis(300)).is_none());
     // A, whose face the eyes know, asks out loud.
-    fs::write(&known, "known-a\n").unwrap();
+    eyes.know(Some("known-a"));
     let asked = heard
         .publish_json(
             1,
@@ -12797,7 +12855,8 @@ fn guard_mode_texts_a_visit_on_messages_out_and_ends_on_the_askers_face() {
         "initial or re-asked mark",
     );
     // A leaves; someone comes and stays two minutes, then goes.
-    fs::remove_file(&known).unwrap();
+    eyes.know(None);
+    eyes.heard();
     say(&mut presence, true);
     say(&mut presence, false);
     say(&mut presence, true);
@@ -12818,7 +12877,7 @@ fn guard_mode_texts_a_visit_on_messages_out_and_ends_on_the_askers_face() {
     assert!(!text.text.contains("known-a"));
     // A back, known again: the watch ends, its mark given back.
     say(&mut presence, true);
-    fs::write(&known, "known-a\n").unwrap();
+    eyes.know(Some("known-a"));
     let mut back = None;
     let until = Instant::now() + Duration::from_secs(10);
     while back.is_none() && Instant::now() < until {
