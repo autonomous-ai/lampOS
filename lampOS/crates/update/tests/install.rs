@@ -4968,7 +4968,7 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
         .map(|name| lamp_skills::load(&root.join(name)).unwrap())
         .collect();
     // Eight desk and air nudges are now installed only by choice.
-    assert_eq!(installed.len(), 30);
+    assert_eq!(installed.len(), 31);
     // The four the desk-noticing yes covers (the owner's call, 23 Nov on
     // #7668) are installed, each core and on.
     for name in lamp_skills::SEEN_PRODUCT {
@@ -5000,7 +5000,7 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
     assert!(root.join("bedtime-morning/SKILL.md").is_file());
     // Sit back and Posture still share wellbeing_nudges.
     let inventory = lamp_skills::load_each(&root);
-    assert_eq!(inventory.len(), 30);
+    assert_eq!(inventory.len(), 31);
     assert!(inventory.iter().all(|(_, skill)| skill.is_ok()));
     let listed = lamp_skills::package::list(&root).unwrap();
     let row = listed
@@ -5018,16 +5018,16 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
             .last()
             .unwrap()
             .starts_with(
-                "The skills here give the model 9 functions (dance, lamp_help, light_scene, light_show, point_light, prepare_to_unplug, seen_remarks, set_pose, wellbeing_nudges)."
+                "The skills here give the model 10 functions (dance, lamp_help, light_scene, light_show, move_lamp, point_light, prepare_to_unplug, seen_remarks, set_pose, wellbeing_nudges)."
             ),
         "{listed}"
     );
     let (live, errors) = lamp_skills::load_all(&root);
     assert!(errors.is_empty(), "{errors:?}");
-    assert_eq!(live.len(), 25);
+    assert_eq!(live.len(), 26);
     assert!(live.iter().any(|skill| skill.name == bedtime.name));
     // Each core skill installed off is disabled on the lamp and adds no
-    // function, its tool or not: the 9 above are all a session is told.
+    // function, its tool or not: the 10 above are all a session is told.
     for (name, _) in install::PRODUCT_SKILLS_OFF {
         let skill = installed.iter().find(|skill| skill.name == *name).unwrap();
         assert!(!skill.enabled, "{name}");
