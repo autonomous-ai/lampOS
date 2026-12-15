@@ -17931,10 +17931,7 @@ async fn answer(
     let event_words = said.clone();
     // The line's words, for a carried keep held on it ([`hold_carried_keep`]).
     let carried_line = said.clone();
-    // One of the onboarding walk's fixed lines, written by the lamp: if its
-    // chat has not begun in time, its exact words are said as they are
-    // rather than the walk's line left unsaid (lamp-52e6, 28 Oct 16:42).
-    // Never a person's line, a reminder, a look or an add-on's quoted line.
+    // Only an unquoted, non-look instruction from the lamp can own its words.
     let written = matches!(
         asked,
         Asker::Written {
@@ -17943,12 +17940,6 @@ async fn answer(
             quoted: false
         }
     );
-    let mut fixed = written
-        .then(|| crate::onboarding::fixed_words(&said).map(str::to_owned))
-        .flatten();
-    // One the walk says itself (#3769, lamp-52e6 30 Oct 08:22: the model
-    // said its own small talk in place of the sentence prompt): its words,
-    // and no chat at all.
     // The photo face's ask (`photo_faces::turn`), the coordinator's: a yes
     // is held for it from now ([`a_yes_held`]), known from the turn alone.
     if written
@@ -17958,7 +17949,13 @@ async fn answer(
         *asked = Some(Instant::now());
     }
     let own = written
-        .then(|| crate::onboarding::own_words(&said).map(str::to_owned))
+        // A fixed instruction already has the exact words. Send it through
+        // the same output path even when no chat service is available.
+        .then(|| {
+            crate::onboarding::own_words(&said)
+                .or_else(|| crate::onboarding::fixed_words(&said))
+                .map(str::to_owned)
+        })
         .flatten()
         // A made skill's line (#7937): its words as written, no chat asked.
         // Asked of the model beside the conversation, "Here is your daily
@@ -18729,7 +18726,10 @@ async fn answer(
                         .iter()
                         .any(|name| hold(request, name))
                 });
-            let mut before_result = may_hold.then(String::new);
+            // A replacement attempted in the words-only round cannot run.
+            // Wait for the result before speaking a predicted success.
+            let pending_cancel = words_round && change.cancelled_unreplaced();
+            let mut before_result = (may_hold || pending_cancel).then(String::new);
             // After a turn's candidates, the round's words wait for its end
             let mut calls = Vec::new();
             let mut reasoning = None;
@@ -18801,20 +18801,6 @@ async fn answer(
                             kept_calls_dropped = true;
                             refused = true;
                             break;
-                        }
-                        // An onboarding fixed line whose chat failed before
-                        // any word (a 402 in 0.9 s, lamp-52e6 29 Oct 07:35)
-                        // is said in its own words, as one not begun in time.
-                        if first
-                            && round == 1
-                            && let Some(words) = fixed.take()
-                        {
-                            eprintln!(
-                                "lamp-voice second: request {request} chat round {round} failed; the onboarding line's own words are said"
-                            );
-                            shared.emit(ProviderOutput::OwnWordsSaid { request }).await;
-                            queue.push(words).await?;
-                            return Ok(());
                         }
                         // `LAMP_LOOK_SAYS_AT_ONCE`: after the look's phrase a
                         // round 1 that fails ends in the look as one not begun
@@ -19176,10 +19162,21 @@ async fn answer(
                     }
                     // The round past the cap declares no function: a call
                     // in it is never run.
-                    ChatEvent::ToolCalls(asked) if words_round => eprintln!(
-                        "lamp-voice second: request {request} chat round {round}: {} call(s) past the round cap not run",
-                        asked.len()
-                    ),
+                    ChatEvent::ToolCalls(asked) if words_round => {
+                        eprintln!(
+                            "lamp-voice second: request {request} chat round {round}: {} call(s) past the round cap not run",
+                            asked.len()
+                        );
+                        if pending_cancel
+                            && asked.iter().any(|call| {
+                                crate::policy_holds::SETS_TO_COME.contains(&call.name.as_str())
+                            })
+                        {
+                            return queue
+                                .push(shared.fixed(CANCELLED_NOT_SET_LINE).to_owned())
+                                .await;
+                        }
+                    }
                     ChatEvent::ToolCalls(asked) => {
                         called_us = monotonic_us();
                         calls = asked;

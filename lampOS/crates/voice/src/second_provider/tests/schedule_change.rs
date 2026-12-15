@@ -700,7 +700,7 @@ fn a_set_held_after_a_move_leaves_nothing_missing() {
 /// then the second timer's cancel runs and the Policy holds its new one. The
 /// second timer is gone with nothing in its place, so the lamp says so: an
 /// earlier completed change never hides it.
-fn a_later_cancel_with_its_set_held_says_so(first_moves: bool) {
+fn a_later_cancel_with_its_set_held_says_so(first_moves: bool, at_cap: bool) {
     let _one = crate::provider_worker::tests::one_thread();
     let heard = "Actually, make both ten.";
     let (first, first_after) = if first_moves {
@@ -725,26 +725,31 @@ fn a_later_cancel_with_its_set_held_says_so(first_moves: bool) {
             json!({"id": 7, "time": "16:30"}),
         )])]
     } else {
-        vec![
-            calling(vec![call(
-                "cancel_first",
-                "cancel_reminder",
-                json!({"id": 7}),
-            )]),
-            calling(vec![call("set_first", "set_timer", first_after.clone())]),
-        ]
+        let cancel = call("cancel_first", "cancel_reminder", json!({"id": 7}));
+        let set = call("set_first", "set_timer", first_after.clone());
+        if at_cap {
+            vec![calling(vec![cancel]), calling(vec![set])]
+        } else {
+            vec![calling(vec![cancel, set])]
+        }
     };
+    let second = vec![call(
+        "set_second",
+        "set_timer",
+        json!({"text": "second timer", "seconds": 600}),
+    )];
     rounds.extend([
         calling(vec![call(
             "cancel_second",
             "cancel_reminder",
             json!({"id": 9}),
         )]),
-        calling(vec![call(
-            "set_second",
-            "set_timer",
-            json!({"text": "second timer", "seconds": 600}),
-        )]),
+        // The cap prevents even a predicted success from taking effect.
+        if at_cap {
+            saying_beside("Done.", second)
+        } else {
+            calling(second)
+        },
         saying("Done."),
     ]);
     let script = Arc::new(Script {
@@ -792,8 +797,11 @@ fn a_later_cancel_with_its_set_held_says_so(first_moves: bool) {
     };
     assert_eq!(schedule.ran(), ran);
     assert_eq!(schedule.kept(), [first_after], "the second timer is gone");
-    assert_eq!(put.lock().unwrap().len(), ran.len() + 1);
-    assert_eq!(script.asked.lock().unwrap().len(), ran.len() + 1);
+    assert_eq!(put.lock().unwrap().len(), ran.len() + usize::from(!at_cap));
+    assert_eq!(
+        script.asked.lock().unwrap().len(),
+        if at_cap { MAX_ROUNDS } else { 3 }
+    );
     let said_lines: Vec<String> = labels
         .into_iter()
         .filter(|label| label.starts_with("said:"))
@@ -807,12 +815,17 @@ fn a_later_cancel_with_its_set_held_says_so(first_moves: bool) {
 
 #[test]
 fn an_earlier_set_never_hides_a_later_cancels_missing_set() {
-    a_later_cancel_with_its_set_held_says_so(false);
+    a_later_cancel_with_its_set_held_says_so(false, false);
+}
+
+#[test]
+fn a_set_blocked_by_the_round_cap_still_reports_the_missing_replacement() {
+    a_later_cancel_with_its_set_held_says_so(false, true);
 }
 
 #[test]
 fn an_earlier_move_never_hides_a_later_cancels_missing_set() {
-    a_later_cancel_with_its_set_held_says_so(true);
+    a_later_cancel_with_its_set_held_says_so(true, false);
 }
 
 /// #8840's two wins stay: "Actually, cancel that.", said right after the

@@ -439,7 +439,7 @@ fn a_plain_let_me_look_gets_the_look_calls_head_still_note() {
     let asked = script.asked.lock().unwrap();
     assert_eq!(
         asked[1].last(),
-        Some(&Message::user_seeing(
+        Some(&look_with_guidance(
             format!(
                 "{}{}",
                 crate::speak_up::LOOK_FULL_NOTE,
