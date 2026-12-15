@@ -10,3 +10,6 @@ driver = "rpicam"
 
 [body]
 program = "/opt/lampOS/robots/reachy-mini/body/main.py"
+
+[agent]
+default = "codex"
