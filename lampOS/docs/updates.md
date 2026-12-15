@@ -2814,7 +2814,10 @@ With `LAMP_UPDATE_APPLY=on` in `lamp-update.service`'s environment:
   `lampos.conf` it writes; on a lamp installed before that, a
   `lampos.conf` with no record that is one install ever shipped
   (`apply::TMPFILES_SHIPPED`) is the build's before, and any other is the
-  lamp's own. The round looks at this at step 4. A build whose only change is its settings is switched too.
+  lamp's own. Even a comment changes the SHA-256. When editing
+  `deploy/product/lampos.conf`, append the new digest to
+  `apply::TMPFILES_SHIPPED` and keep all earlier entries.
+  The round looks at this at step 4. A build whose only change is its settings is switched too.
 - **The Store's switch file.** `/etc/lampOS/skills/store.env`
   (`manifest::STORE_ENV`) is install's, recorded as the other settings are,
   and from updater 10 a build carries it too (`install::product_settings`),

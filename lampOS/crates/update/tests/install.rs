@@ -4711,7 +4711,7 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
         .map(|name| lamp_skills::load(&root.join(name)).unwrap())
         .collect();
     // Eight desk and air nudges are now installed only by choice.
-    assert_eq!(installed.len(), 31);
+    assert_eq!(installed.len(), 39);
     // The four the desk-noticing yes covers (the owner's call, 23 Nov on
     // #7668) are installed, each core and on.
     for name in lamp_skills::SEEN_PRODUCT {
@@ -4743,7 +4743,7 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
     assert!(root.join("bedtime-morning/SKILL.md").is_file());
     // Sit back and Posture still share wellbeing_nudges.
     let inventory = lamp_skills::load_each(&root);
-    assert_eq!(inventory.len(), 31);
+    assert_eq!(inventory.len(), 39);
     assert!(inventory.iter().all(|(_, skill)| skill.is_ok()));
     let listed = lamp_skills::package::list(&root).unwrap();
     let row = listed
@@ -4767,7 +4767,7 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
     );
     let (live, errors) = lamp_skills::load_all(&root);
     assert!(errors.is_empty(), "{errors:?}");
-    assert_eq!(live.len(), 26);
+    assert_eq!(live.len(), 34);
     assert!(live.iter().any(|skill| skill.name == bedtime.name));
     // Each core skill installed off is disabled on the lamp and adds no
     // function, its tool or not: the 10 above are all a session is told.
