@@ -2,6 +2,9 @@
 # The product unit (lampOS/docs/install.md).
 [Unit]
 Description=lampOS air (lamp-air)
+# A lamp updated before its first robot file still has every part.
+ConditionPathExists=|!/etc/lampOS/robot.toml
+ConditionPathExists=|/etc/lampOS/parts/air
 PartOf=lampos.target
 # Not before setup has finished (#806). The target's own condition holds back none of its parts.
 ConditionPathExists=/var/lib/lampos-setup/done

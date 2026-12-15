@@ -6,6 +6,9 @@
 # would give a pat to the old engine as well (docs/controls.md).
 [Unit]
 Description=lampOS controls (lamp-controls)
+# A lamp updated before its first robot file still has every part.
+ConditionPathExists=|!/etc/lampOS/robot.toml
+ConditionPathExists=|/etc/lampOS/parts/controls
 PartOf=lampos.target
 # Not before setup has finished (#806). The target's own condition holds back none of its parts.
 ConditionPathExists=/var/lib/lampos-setup/done

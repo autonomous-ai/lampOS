@@ -1495,6 +1495,54 @@ fn section<'a>(text: &'a str, name: &str) -> Vec<&'a str> {
     lines
 }
 
+/// A round can carry new units to a lamp that predates robot files (#10751).
+/// Its parts must still start. Once installed, only the matching marker
+/// satisfies the alternative. Setup and other ordinary conditions still apply.
+#[test]
+fn every_hardware_unit_waits_for_its_own_part_or_a_legacy_lamp() {
+    let hardware = [
+        ("lamp-voice.service", "voice"),
+        ("lamp-name.service", "voice"),
+        ("lamp-phonon.service", "voice"),
+        ("lamp-ears.service", "ears"),
+        ("lamp-eyes.service", "eyes"),
+        ("lamp-eyes-camera.socket", "eyes"),
+        ("lamp-eyes-camera@.service", "eyes"),
+        ("lamp-seen.service", "eyes"),
+        ("lamp-body.service", "body"),
+        ("lamp-body-port.service", "body"),
+        ("lamp-waking.service", "light"),
+        ("lamp-air.service", "air"),
+        ("lamp-air-clock.service", "air"),
+        ("lamp-expression.service", "expression"),
+        ("lamp-controls.service", "controls"),
+    ];
+    for (name, part) in hardware {
+        let text = PRODUCT
+            .iter()
+            .find_map(|(unit, text)| (*unit == name).then_some(*text))
+            .unwrap_or_else(|| panic!("missing product unit {name}"));
+        // systemd ORs all trigger conditions, so an extra one could
+        // start the service even without the part.
+        let triggers: Vec<_> = section(text, "Unit")
+            .into_iter()
+            .filter(|line| line.starts_with("Condition") && line.contains("=|"))
+            .collect();
+        let marker = format!("ConditionPathExists=|/etc/lampOS/parts/{part}");
+        assert_eq!(triggers.len(), 2, "{name}: {triggers:?}");
+        assert!(
+            triggers.contains(&"ConditionPathExists=|!/etc/lampOS/robot.toml"),
+            "{name}"
+        );
+        assert!(triggers.contains(&marker.as_str()), "{name}");
+    }
+    for (name, text) in PRODUCT {
+        if !hardware.iter().any(|(unit, _)| unit == name) {
+            assert!(!text.contains("/etc/lampOS/parts/"), "{name}");
+        }
+    }
+}
+
 /// Nothing of the lamp starts before setup has finished, on any boot
 /// (#806). systemd checks a unit's condition only when its own job runs,
 /// after the jobs it pulls in are queued, so the target's condition holds

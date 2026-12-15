@@ -7,6 +7,9 @@
 # 100 kHz. The product unit (lampOS/docs/install.md).
 [Unit]
 Description=lampOS air's bus clock (lamp-air limit-clock)
+# A lamp updated before its first robot file still has every part.
+ConditionPathExists=|!/etc/lampOS/robot.toml
+ConditionPathExists=|/etc/lampOS/parts/air
 PartOf=lampos.target
 # Not before setup has finished (#806), as the air itself.
 ConditionPathExists=/var/lib/lampos-setup/done

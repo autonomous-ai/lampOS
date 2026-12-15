@@ -4335,3 +4335,21 @@ update. Failed kit recovery retains its debt and attempts closure, but does not
 block fetching and applying a fixing build; closure errors are logged. Its
 lifecycle and reset behavior are in
 [developer-kit-product.md](developer-kit-product.md).
+
+## Robot part conditions (#10751)
+
+An update can deliver new units before a legacy lamp has a robot file.
+Each hardware unit therefore accepts either a missing `/etc/lampOS/robot.toml`
+or the corresponding `/etc/lampOS/parts/<part>` marker. These are the only
+two systemd trigger conditions in each unit. Setup, privacy and any other
+ordinary conditions still apply. A round leaves inactive units alone. The
+existing restart rule still accepts a condition skip only when the previous
+unit had the same conditions. Install the profile and units together before
+starting a new robot.
+
+Voice includes name and phonon, eyes includes the camera socket, camera
+service and seen, body includes the motor port, light controls waking,
+and air includes the sensor clock. Ears, expression and controls each have
+their own marker. Shared services such as actions and policy still run.
+Health reads the same hardware choices when it starts. Install a body
+before starting the product. A condition does not stop a running service.

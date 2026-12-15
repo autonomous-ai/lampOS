@@ -7,6 +7,9 @@
 # In lamp-update's install list (install::PRODUCT): the socket enabled, the template never.
 [Unit]
 Description=lampOS eyes' camera helper socket
+# A lamp updated before its first robot file still has every part.
+ConditionPathExists=|!/etc/lampOS/robot.toml
+ConditionPathExists=|/etc/lampOS/parts/eyes
 
 [Socket]
 ListenStream=/run/lampos-eyes-camera/camera.sock
