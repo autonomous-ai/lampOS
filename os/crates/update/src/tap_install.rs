@@ -46,7 +46,8 @@
 //!   ([`START_DIR`]) shown read-only and the launcher first on `PATH` as
 //!   `skill-start`; `/run` read-only. Codex's and Claude Code's config
 //!   names the forwarder, `http://127.0.0.1:7741/v1/deepseek`, and no key;
-//!   Gemini CLI's names no route and no key. A round
+//!   Gemini CLI's names no route and no key (its route and key are in its
+//!   namespace's environment). A round
 //!   keeps [`START_DIR`] there at each boot by [`START_UNIT`], while an
 //!   agent of the tap's is there ([`keep_start_dir`]).
 //!

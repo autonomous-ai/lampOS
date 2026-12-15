@@ -62,8 +62,8 @@ pub const INSTALLABLE: [&str; 5] = ["hermes", "openclaw", "codex", "claude", "ge
 /// Of [`INSTALLABLE`], those installed only on a tap, said `off` when
 /// lamp-update will not install them (Codex's and Claude Code's switch,
 /// `LAMP_CODEX_ON_LAMP`, `LAMP_CLAUDE_ON_LAMP`, not `tap`; Gemini CLI, with
-/// no switch, only with OpenClaw off, that is no Harness: Harness off or
-/// before the sign-in): `off` is [`NO_ENGINE`], as an agent
+/// no switch, only with OpenClaw off, that is no Harness:
+/// `LAMP_HARNESS_AT_ONBOARDING` off): `off` is [`NO_ENGINE`], as an agent
 /// this lamp does not have.
 pub const TAP_ONLY: [&str; 3] = ["codex", "claude", "gemini"];
 
