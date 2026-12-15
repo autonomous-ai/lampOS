@@ -67,7 +67,8 @@ robot. See [the capture contract](camera-runtime.md) for lifetime and faults.
   change detector and glance recorder are no longer command-line options.
   Offline tools can still read previously recorded scores.
 - It sends one datagram per look to the body's gaze socket and nothing else
-  anywhere:
+  anywhere. The one exception is a look passed over in the dark ("A dark
+  picture"), which sends none:
 
   ```json
   {"face":{"x":0.05,"y":-0.43,"size":0.41,"turned":0.04}}
@@ -944,22 +945,32 @@ second row and column. In office light the camera holds it near 120.
     (`LAMP_FACE_REFOUND`), or the sitter's print. These are judged before
     the look, from the last look's near face. While one is due and the lift
     is on, a plain look is tried half a second after the last plain look,
-    and the lifted looks follow the face in between. In a room where only
-    the lift finds the face, they take turns: the face is found every other
-    look. While someone is being remembered, every look is plain.
+    and the lifted looks follow the face in between. The look after a plain
+    miss in the dark is always lifted, however late it comes (a look can
+    wait up to 650 ms for Light-ASD's read). While someone is being
+    remembered, every look is plain.
   - A plain try that finds the face keeps the plain picture, and the check
     runs on it.
   - A plain try that misses while the lift was following a face is passed
-    over, as a frame not read (`dark::Made::PrintTryMissed`). Nothing is
-    told for it: no "no face" for the body's gaze, no miss for the hold, no
-    sitter lost. The next look is lifted again.
+    over, as a frame not read (`dark::Looked::PassedOver`, which carries no
+    faces). Nothing is told for it: no "no face" for the body's gaze, no
+    miss for the hold, no sitter lost. The next look is lifted again.
+  - After a missed try the next waits 1 s, and a plain look that finds
+    the face starts again from half a second. In a room where only the lift
+    finds the face, the gaze gets three sights in four looks. With looks
+    every 250 ms the tries come at looks 2, 6, 10 and so on.
   - So in a room dark enough that only the lift finds the face, the face
     is followed, and a name already held stays held for as long as the
     hold keeps it. No new check can name or confirm anyone there; on the
     base the face is not even seen.
-  - The look loop's wiring is `dark::look`, tested with a fake detector. A
-    `--record` look says `"lifted": true` when it was lifted, and the
-    replay makes no check on one.
+  - The look loop's whole step is `dark::Dark::look`: what asks for a
+    print, the look and what it found. It is tested with a fake detector.
+  - A `--record` look says `"lifted": true` when it was lifted and
+    `"passed_over": true` when it was passed over. The replay makes no
+    check on a lifted look and nothing of a passed-over one.
+  - The 30 s journal line (`looked at N, a face in F, ...`) counts a
+    passed-over look apart, as `P passed over in the dark`, after the faces
+    and only when there was one.
   - Each look is still one picture and one detector run, on the NPU or the
     CPU as before, in every `LAMP_EYES_NPU` mode. lamp-npu takes one
     `faces` run each 100 ms (more apart when warm), so asking it again for
@@ -1031,14 +1042,21 @@ second row and column. In office light the camera holds it near 120.
     | Mean luma | Branch | Base |
     |---|---|---|
     | 25 | 1 and 9 | 1 and 9 |
-    | 15, 3.5 times the noise | 5 and 15 | 5 and 16 |
-    | 10 | 11 and 15 | 8 and 16 |
+    | 15, 3.5 times the noise | 6 and 17 | 5 and 16 |
+    | 10 | 11 and 16 | 8 and 16 |
 
-    The branch is as the base at 25 and 15. At 10 it is 3 s worse in one
-    run and 1 s better in the other. Plain tries 1 s apart gave 2 and 9,
-    8 and 19, and 10 and 18; 2 s apart, 3 and 12, 10 and 19, and 13 and
-    25. The seconds seen were the same at every spacing. Without the plain
-    try, the name lapsed for 152 to 272 s.
+    The branch is as the base at 25 and 1 s worse at 15. At 10 it is 3 s
+    worse in one run and level in the other. The other choices measured,
+    at luma 25, 15 and 10:
+    - tries always half a second apart: 1 and 9, 5 and 15, 11 and 15,
+      with fewer sights for the gaze where only the lift finds the face;
+    - a back-off to 2 s: 1 and 9, 8 and 17, 11 and 21;
+    - before the look after a plain miss was always lifted, tries 1 s
+      apart gave 2 and 9, 8 and 19, 10 and 18, and tries 2 s apart gave 3
+      and 12, 10 and 19, 13 and 25.
+
+    The seconds seen were the same for each. Without the plain try, the
+    name lapsed for 152 to 272 s.
 
 ## Required face setup trial (#8971)
 

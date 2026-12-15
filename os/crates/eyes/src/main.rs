@@ -1424,8 +1424,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     // what the dark pictures came to, said in the journal once a minute
     // (`dark.rs`).
     let mut light_out = pai_eyes::dark::LightOut::from_environment();
-    let mut dark_counts = pai_eyes::dark::Counts::new(Instant::now());
-    let mut lift = pai_eyes::dark::Lift::default();
+    let mut dark_looks = pai_eyes::dark::Dark::new(Instant::now());
     // The faces in view, for whoever listens on the lamp's bus.
     let mut bus_out = if arguments.mouth_diagnostics {
         diagnostic_bus
@@ -1538,7 +1537,8 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     } else {
         None
     };
-    let (mut frames, mut looks, mut with_face, mut unreadable) = (0u32, 0u32, 0u32, 0u32);
+    let (mut frames, mut looks, mut with_face, mut unreadable, mut passed) =
+        (0u32, 0u32, 0u32, 0u32, 0u32);
     let mut spent = Duration::ZERO;
     let mut reported_at = Instant::now();
     // How the camera is, for the lamp's health.
@@ -1565,7 +1565,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             eprintln!("lamp-eyes: {said}");
         }
         // Every minute with a dark picture: its plain and lifted looks.
-        if let Some(said) = dark_counts.report(Instant::now()) {
+        if let Some(said) = dark_looks.counts.report(Instant::now()) {
             eprintln!("lamp-eyes: {said}");
         }
         // With `,mesh`, every minute: how the two meshes agreed.
@@ -2082,7 +2082,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 image.closed();
             }
             // The next open's first look is plain, and says its light at once.
-            lift.reset();
+            dark_looks.lift.reset();
             if let Some(light) = light_out.as_mut() {
                 light.closed();
             }
@@ -2407,7 +2407,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 image.closed();
             }
             // The next open's first look is plain, and says its light at once.
-            lift.reset();
+            dark_looks.lift.reset();
             if let Some(light) = light_out.as_mut() {
                 light.closed();
             }
@@ -2467,7 +2467,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 image.closed();
             }
             // The next open's first look is plain, and says its light at once.
-            lift.reset();
+            dark_looks.lift.reset();
             if let Some(light) = light_out.as_mut() {
                 light.closed();
             }
@@ -2546,6 +2546,8 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             };
             // Set when this look sends nothing (an answer's held face is gone).
             let mut quiet = false;
+            // Set when this look was passed over in the dark (`dark::Looked`).
+            let mut passed_over = false;
             let found = decoded.and_then(|picture| {
                 // With `,asd`: the next look due at this cadence, or at
                 // four a second if slower (nobody followed: someone
@@ -2572,7 +2574,9 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 // remembered) waits for a plain look, as a lifted look
                 // gives none (`dark::PrintDue`).
                 let look_us = pai_ipc::monotonic_us();
-                let due = pai_eyes::dark::print_due(
+                let seen = dark_looks.look(
+                    &picture,
+                    light,
                     who.as_ref()
                         .map(|who| pai_eyes::dark::Asking {
                             taking: who.taking.is_some(),
@@ -2586,29 +2590,29 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                     bus_out
                         .as_ref()
                         .is_some_and(|bus| bus.activity_print_wanted(look_us)),
-                    Instant::now(),
-                );
-                let (faces, made) = pai_eyes::dark::look(
-                    &picture,
-                    light,
-                    due,
-                    look_us,
-                    &mut lift,
-                    &mut dark_counts,
+                    (Instant::now(), look_us),
                     |looked| match npu.as_mut() {
                         None => detector.find(looked),
                         Some(npu) => npu.find(looked, |picture| detector.find(picture)),
                     },
                 );
-                // A plain try for a print that missed while the lift
-                // followed a face is passed over, as a frame not read: no
-                // "no face" for the gaze, no miss for the hold, no sitter
-                // lost (`dark::Made::PrintTryMissed`).
-                if made == pai_eyes::dark::Made::PrintTryMissed {
-                    quiet = true;
-                    return Ok(None);
-                }
-                let lifted_look = made == pai_eyes::dark::Made::Lifted;
+                let (faces, lifted_look) = match seen {
+                    // A plain try for a print that missed while the lift
+                    // followed a face is passed over, as a frame not read:
+                    // no "no face" for the gaze, no miss for the hold, no
+                    // sitter lost (`dark::Looked::PassedOver`).
+                    Ok(pai_eyes::dark::Looked::PassedOver) => {
+                        quiet = true;
+                        passed_over = true;
+                        if let Some(record) = look_record.as_mut() {
+                            record.passed_over = true;
+                        }
+                        return Ok(None);
+                    }
+                    Ok(pai_eyes::dark::Looked::Plain(faces)) => (Ok(faces), false),
+                    Ok(pai_eyes::dark::Looked::Lifted(faces)) => (Ok(faces), true),
+                    Err(error) => (Err(error), false),
+                };
                 faces
                     .map(|faces| {
                         // How open the largest face's mouth is (#720), how far apart
@@ -3299,6 +3303,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 recorder.finish(record);
             }
             match found {
+                Ok(_) if passed_over => passed += 1,
                 Ok(face) => {
                     looks += 1;
                     with_face += u32::from(face.is_some());
@@ -3318,11 +3323,17 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             }
         }
         if reported_at.elapsed() >= REPORT_EVERY {
+            // A look passed over in the dark is no look with no face.
+            let passed_line = if passed > 0 {
+                format!(", {passed} passed over in the dark")
+            } else {
+                String::new()
+            };
             eprintln!(
-                "lamp-eyes: {frames} frames, looked at {looks}, a face in {with_face}, {unreadable} unreadable, {:.0} ms a look",
-                spent.as_secs_f32() * 1e3 / (looks + unreadable).max(1) as f32,
+                "lamp-eyes: {frames} frames, looked at {looks}, a face in {with_face}{passed_line}, {unreadable} unreadable, {:.0} ms a look",
+                spent.as_secs_f32() * 1e3 / (looks + passed + unreadable).max(1) as f32,
             );
-            (frames, looks, with_face, unreadable) = (0, 0, 0, 0);
+            (frames, looks, with_face, unreadable, passed) = (0, 0, 0, 0, 0);
             spent = Duration::ZERO;
             reported_at = Instant::now();
         }

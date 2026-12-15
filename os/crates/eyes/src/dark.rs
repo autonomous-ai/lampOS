@@ -111,22 +111,29 @@ pub fn lifted(picture: &Picture, luma: f32) -> Option<Picture> {
 /// While a print is due (a recognition check, the sitter's print) and the
 /// lift is on, a plain look is tried this long after the last plain look,
 /// so the print can be read: a lifted look gives none. The lift is on only
-/// after a plain look missed in the dark. In a room where only the lift
-/// finds the face, lifted looks and plain tries take turns, and a try that
-/// misses there is passed over ([`Made::PrintTryMissed`]): the body's gaze
-/// gets a sight every other look and is never told "no face". Spaced half
-/// a second, the name lapses about as on the base; 1 or 2 s apart, longer,
-/// with the same seconds seen (lamp-vision-evals
-/// `data/dim-light-20261215`).
+/// after a plain look missed in the dark, and the look after a plain miss
+/// is always lifted. A try that misses while the lift follows a face is
+/// passed over ([`Made::PrintTryMissed`]): the body's gaze is never told
+/// "no face" for it. After a missed try the wait doubles to
+/// [`PLAIN_TRY_MOST_US`], so in a room where only the lift finds the face
+/// the gaze gets three sights in four looks; a plain look that finds the
+/// face starts again from half a second. Spaced half a second, the name
+/// lapses about as on the base; 1 or 2 s apart, longer, with the same
+/// seconds seen. A back-off to 2 s lapsed it longer still where the plain
+/// picture finds the face now and then, and to 1 s about as the base
+/// (lamp-vision-evals `data/dim-light-20261215`).
 pub const PLAIN_TRY_EVERY_US: u64 = 500_000;
+/// The longest wait between plain tries, after missed ones.
+pub const PLAIN_TRY_MOST_US: u64 = 1_000_000;
 
 /// Whether a print is due before a look, for [`Lift::now`] ([`print_due`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PrintDue {
     /// No print is due: the order alone decides.
     No,
-    /// A check or the sitter's print is due: a plain look each
-    /// [`PLAIN_TRY_EVERY_US`].
+    /// A check or the sitter's print is due: a plain try
+    /// [`PLAIN_TRY_EVERY_US`] after the last plain look, longer after
+    /// missed tries.
     Soon,
     /// Someone is being remembered: every look plain.
     EveryLook,
@@ -198,8 +205,69 @@ pub enum Made {
     /// and it found none in the dark. The plain picture was too dark to
     /// tell, which is no sign that the face has gone. The look is passed
     /// over, as a frame not read: no "no face" to the body's gaze, no miss
-    /// for the hold, no sitter lost. The next look is lifted.
+    /// for the hold, no sitter lost. The next look is lifted, however long
+    /// it is in coming.
     PrintTryMissed,
+}
+
+/// What a look found, as the look loop takes it ([`Dark::look`]).
+#[derive(Debug, PartialEq)]
+pub enum Looked {
+    /// The plain picture's faces, perhaps none: told as any look's.
+    Plain(Vec<Face>),
+    /// The lifted picture's faces, perhaps none: told, but no print from
+    /// them.
+    Lifted(Vec<Face>),
+    /// A plain try that missed while the lift followed a face
+    /// ([`Made::PrintTryMissed`]): nothing to tell, so it carries no faces.
+    PassedOver,
+}
+
+/// The look loop's dark pictures: the order of plain and lifted looks, and
+/// the minute's counts.
+#[derive(Debug)]
+pub struct Dark {
+    pub lift: Lift,
+    pub counts: Counts,
+}
+
+impl Dark {
+    pub fn new(now: Instant) -> Self {
+        Self {
+            lift: Lift::default(),
+            counts: Counts::new(now),
+        }
+    }
+
+    /// One look, as the look loop makes it, at `at` (the same moment on
+    /// both clocks): what asks for a print ([`print_due`] from `asking` and
+    /// `sitter_print`), then [`look`] through `find`, and what it found as
+    /// the loop takes it ([`Looked`]).
+    pub fn look<E>(
+        &mut self,
+        picture: &Picture,
+        luma: f32,
+        asking: Option<&Asking<'_>>,
+        sitter_print: bool,
+        at: (Instant, u64),
+        find: impl FnOnce(&Picture) -> Result<Vec<Face>, E>,
+    ) -> Result<Looked, E> {
+        let due = print_due(asking, sitter_print, at.0);
+        let (found, made) = look(
+            picture,
+            luma,
+            due,
+            at.1,
+            &mut self.lift,
+            &mut self.counts,
+            find,
+        );
+        found.map(|faces| match made {
+            Made::Plain => Looked::Plain(faces),
+            Made::Lifted => Looked::Lifted(faces),
+            Made::PrintTryMissed => Looked::PassedOver,
+        })
+    }
 }
 
 /// Which picture the next look is made from: the plain one, or, after a
@@ -213,6 +281,11 @@ pub struct Lift {
     following: bool,
     /// When the last plain look was made, on the monotonic clock.
     plain_at_us: Option<u64>,
+    /// The last look was plain and missed in the dark: the next is lifted,
+    /// whatever print is due and however late it comes.
+    plain_missed: bool,
+    /// Plain tries in a row that missed while the lift followed a face.
+    missed_tries: u32,
 }
 
 impl Lift {
@@ -229,10 +302,20 @@ impl Lift {
         match due {
             PrintDue::No => false,
             PrintDue::EveryLook => true,
-            PrintDue::Soon => self
-                .plain_at_us
-                .is_none_or(|at| now_us.saturating_sub(at) >= PLAIN_TRY_EVERY_US),
+            PrintDue::Soon => {
+                !self.plain_missed
+                    && self
+                        .plain_at_us
+                        .is_none_or(|at| now_us.saturating_sub(at) >= self.plain_try_wait_us())
+            }
         }
+    }
+
+    /// How long after the last plain look the next plain try comes: half a
+    /// second, doubled for each missed try in a row, up to
+    /// [`PLAIN_TRY_MOST_US`] (1 s, so one doubling).
+    fn plain_try_wait_us(&self) -> u64 {
+        (PLAIN_TRY_EVERY_US << self.missed_tries.min(8)).min(PLAIN_TRY_MOST_US)
     }
 
     /// The look just made at `now_us`, at this luma, lifted or not, found a
@@ -242,7 +325,11 @@ impl Lift {
     pub fn looked(&mut self, luma: f32, lifted: bool, found: bool, now_us: u64) {
         if !lifted {
             self.plain_at_us = Some(now_us);
+            if found {
+                self.missed_tries = 0;
+            }
         }
+        self.plain_missed = !lifted && !found && is_dark(luma);
         self.following = lifted && found;
         self.next = is_dark(luma) && (lifted == found);
     }
@@ -293,6 +380,7 @@ pub fn look<E>(
     if let Ok(faces) = &found {
         if print_try && faces.is_empty() {
             made = Made::PrintTryMissed;
+            lift.missed_tries = lift.missed_tries.saturating_add(1);
         }
         lift.looked(luma, was_lifted, !faces.is_empty(), now_us);
         counts.looked(luma, was_lifted, !faces.is_empty());
@@ -772,10 +860,10 @@ mod tests {
     }
 
     /// In a room where only the lift finds the face, with a print always
-    /// due (an unsure hold, the sitter's print wanted), lifted looks and
-    /// plain tries take turns, and each plain try that misses is passed
-    /// over: the face is found every other look, and never a "no face" for
-    /// the body's gaze.
+    /// due (an unsure hold, the sitter's print wanted), each plain try that
+    /// misses is passed over, never a "no face" for the body's gaze, and the
+    /// tries back off from half a second to 1 s: the face is found in three
+    /// looks of four.
     #[test]
     fn with_a_print_always_due_the_lift_follows_in_runs_and_a_missed_try_is_passed_over() {
         let start = Instant::now();
@@ -808,12 +896,8 @@ mod tests {
         );
         assert_eq!(
             tries,
-            (2..60).step_by(2).collect::<Vec<_>>(),
-            "one plain try each half second"
-        );
-        assert!(
-            (1..60).step_by(2).all(|n| made_all[n] == Made::Lifted),
-            "the face found every other look: {made_all:?}"
+            (2..60).step_by(4).collect::<Vec<_>>(),
+            "plain tries 0.5, then 1 s apart"
         );
         // A plain try that finds the face keeps the plain picture.
         let (mut lift, mut counts) = (Lift::default(), Counts::new(start));
@@ -1006,6 +1090,155 @@ mod tests {
             PrintDue::No,
             "its print read"
         );
+    }
+
+    /// The look after a plain miss in the dark is lifted however late it
+    /// comes: a look that waited (Light-ASD's read, `LAMP_EYES_ASD_LOOK_WAITS`)
+    /// never turns a passed-over try into a told "no face".
+    #[test]
+    fn the_look_after_a_plain_miss_is_lifted_however_late() {
+        let start = Instant::now();
+        let dark = grey(12.0);
+        let light = luma(&dark);
+        let given = std::cell::RefCell::new(Vec::new());
+        let find = sees_from(60.0, &given);
+        let made_at = |times: &[u64]| {
+            let (mut lift, mut counts) = (Lift::default(), Counts::new(start));
+            times
+                .iter()
+                .map(|&at| {
+                    look(
+                        &dark,
+                        light,
+                        PrintDue::Soon,
+                        at,
+                        &mut lift,
+                        &mut counts,
+                        &find,
+                    )
+                    .1
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            made_at(&[0, 250_000, 500_000, 1_100_000]),
+            vec![
+                Made::Plain,
+                Made::Lifted,
+                Made::PrintTryMissed,
+                Made::Lifted
+            ]
+        );
+        let slow: Vec<u64> = (0..9).map(|n| n * 600_000).collect();
+        assert_eq!(
+            made_at(&slow),
+            vec![
+                Made::Plain,
+                Made::Lifted,
+                Made::PrintTryMissed,
+                Made::Lifted,
+                Made::PrintTryMissed,
+                Made::Lifted,
+                Made::PrintTryMissed,
+                Made::Lifted,
+                Made::PrintTryMissed,
+            ],
+            "looks 600 ms apart"
+        );
+        let mut lift = Lift::default();
+        lift.looked(12.0, false, false, 0);
+        assert!(
+            lift.now(12.0, PrintDue::Soon, 5_000_000),
+            "5 s later, still lifted"
+        );
+        assert!(
+            !lift.now(12.0, PrintDue::EveryLook, 5_000_000),
+            "remembering: plain"
+        );
+    }
+
+    /// The back-off starts again once a plain look finds the face.
+    #[test]
+    fn a_plain_face_starts_the_back_off_again() {
+        let mut lift = Lift {
+            missed_tries: 1,
+            ..Lift::default()
+        };
+        assert_eq!(lift.plain_try_wait_us(), 1_000_000);
+        lift.missed_tries = 3;
+        assert_eq!(lift.plain_try_wait_us(), PLAIN_TRY_MOST_US);
+        lift.looked(12.0, false, true, 0);
+        assert_eq!(lift.plain_try_wait_us(), PLAIN_TRY_EVERY_US);
+        lift.missed_tries = 40;
+        assert_eq!(lift.plain_try_wait_us(), PLAIN_TRY_MOST_US, "no overflow");
+        lift.looked(12.0, false, false, 0);
+        assert_eq!(lift.missed_tries, 40, "a plain miss is no plain face");
+        lift.reset();
+        assert_eq!(lift.plain_try_wait_us(), PLAIN_TRY_EVERY_US);
+    }
+
+    /// The look loop's whole step (`Dark::look`): a check due from the
+    /// recognition state makes the look a plain try, a missed try is passed
+    /// over with no faces to tell, and nothing due leaves the lift alone.
+    #[test]
+    fn the_look_loops_step_asks_from_the_recognition_state_and_passes_over_a_missed_try() {
+        use crate::who::NewFace;
+        use std::collections::VecDeque;
+        let start = Instant::now() + Duration::from_secs(10);
+        let dark = grey(12.0);
+        let light = luma(&dark);
+        let given = std::cell::RefCell::new(Vec::new());
+        let find = sees_from(60.0, &given);
+        let (new_face, printed) = (NewFace::default(), VecDeque::new());
+        let checked = |ago_ms: u64| Asking {
+            taking: false,
+            looked_for: start.checked_sub(Duration::from_millis(ago_ms)),
+            new_face: &new_face,
+            unsure: false,
+            refound: false,
+            printed: &printed,
+        };
+        let at = |ms: u64| (start, ms * 1_000);
+        let mut looks = Dark::new(start);
+        let quiet = checked(100);
+        assert_eq!(
+            looks.look(&dark, light, Some(&quiet), false, at(0), &find),
+            Ok(Looked::Plain(Vec::new()))
+        );
+        assert!(matches!(
+            looks.look(&dark, light, Some(&quiet), false, at(250), &find),
+            Ok(Looked::Lifted(faces)) if faces.len() == 1
+        ));
+        // Nothing due: the lift goes on.
+        assert!(matches!(
+            looks.look(&dark, light, Some(&quiet), false, at(500), &find),
+            Ok(Looked::Lifted(_))
+        ));
+        // A check due (2 s on): a plain try, passed over.
+        let due = checked(2_000);
+        assert_eq!(
+            looks.look(&dark, light, Some(&due), false, at(750), &find),
+            Ok(Looked::PassedOver)
+        );
+        assert!(matches!(
+            looks.look(&dark, light, Some(&due), false, at(1_000), &find),
+            Ok(Looked::Lifted(_))
+        ));
+        // The sitter's print alone asks too, a second after the last try.
+        assert_eq!(
+            looks.look(&dark, light, None, true, at(1_750), &find),
+            Ok(Looked::PassedOver)
+        );
+        // Someone being remembered: plain, and told once the try is spent.
+        let taking = Asking {
+            taking: true,
+            ..checked(100)
+        };
+        assert_eq!(
+            looks.look(&dark, light, Some(&taking), false, at(2_000), &find),
+            Ok(Looked::Plain(Vec::new()))
+        );
+        assert_eq!(looks.counts.lifted, 3);
     }
 
     /// A lifted look's speck is no face for the look loop either.

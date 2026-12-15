@@ -93,6 +93,11 @@ pub struct Look {
     /// left out when not.
     #[serde(skip_serializing_if = "is_false")]
     pub lifted: bool,
+    /// Whether the look was a plain try passed over in the dark
+    /// (`dark::Looked::PassedOver`): no faces, and nothing told; left out
+    /// when not.
+    #[serde(skip_serializing_if = "is_false")]
+    pub passed_over: bool,
     /// Frames and lines dropped so far in this recording.
     pub dropped: u64,
 }
@@ -263,6 +268,7 @@ impl Recorder {
             known: None,
             taking: false,
             lifted: false,
+            passed_over: false,
             dropped: self.dropped,
         })
     }

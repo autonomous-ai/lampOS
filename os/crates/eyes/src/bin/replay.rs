@@ -174,6 +174,10 @@ struct Recorded {
     /// Made from the picture lifted (`dark::Made::Lifted`): no check.
     #[serde(default)]
     lifted: bool,
+    /// A plain try passed over in the dark (`dark::Looked::PassedOver`):
+    /// the look made nothing.
+    #[serde(default)]
+    passed_over: bool,
     #[serde(default)]
     dropped: u64,
 }
@@ -674,10 +678,12 @@ impl<'a> Replay<'a> {
             known: None,
             taking: recorded.taking,
             lifted: recorded.lifted,
+            passed_over: recorded.passed_over,
             dropped: recorded.dropped,
         };
-        // A frame that cannot be read is a look that made nothing.
-        if let Some(sight) = sight {
+        // A frame that cannot be read, or a look passed over in the dark,
+        // is a look that made nothing.
+        if let Some(sight) = sight.filter(|_| !recorded.passed_over) {
             self.seen(&mut line, now_us, now, sight, recorded, people);
         }
         line.known = self.known.as_ref().map(|known| known.0.clone());
@@ -853,6 +859,7 @@ mod tests {
             path: None,
             taking,
             lifted: false,
+            passed_over: false,
             dropped: 0,
         }
     }
@@ -863,6 +870,16 @@ mod tests {
     fn a_recorded_look_says_whether_it_was_lifted() {
         let read = |line: &str| serde_json::from_str::<Recorded>(line).unwrap().lifted;
         assert!(read(r#"{"look":1,"at_us":1,"at_unix_ms":1,"lifted":true}"#));
+        assert!(!read(r#"{"look":1,"at_us":1,"at_unix_ms":1}"#));
+    }
+
+    /// A recorded look says whether it was passed over in the dark.
+    #[test]
+    fn a_recorded_look_says_whether_it_was_passed_over() {
+        let read = |line: &str| serde_json::from_str::<Recorded>(line).unwrap().passed_over;
+        assert!(read(
+            r#"{"look":1,"at_us":1,"at_unix_ms":1,"passed_over":true}"#
+        ));
         assert!(!read(r#"{"look":1,"at_us":1,"at_unix_ms":1}"#));
     }
 
