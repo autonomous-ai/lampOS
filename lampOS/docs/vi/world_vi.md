@@ -3,8 +3,7 @@
 Bước 2 của vòng lặp lõi (#9152, #9154): các giác quan của đèn được gộp thành
 một ảnh chụp duy nhất của khoảnh khắc hiện tại để các phần khác đọc, thay vì
 mỗi phần tự ghép lại căn phòng. lamp-world không quyết định gì và không làm
-cử động gì. Nó tắt trừ khi `LAMP_WORLD=on`; khi tắt, nó thoát ngay mà không
-chạm vào gì.
+cử động gì. Unit sản phẩm khởi động nó sau khi thiết lập.
 
 ```
  humans/faces/tracked ─┐
@@ -76,13 +75,7 @@ không từ nào đến được ảnh chụp (`crates/world/src/tests.rs`).
 Unit sản phẩm `deploy/product/lamp-world.service` chạy
 `lamp-world --zone system --bus-root /run/lampos-bus` dưới người dùng
 `lampos`, trong `lampos-parts.slice` với `Nice=10`, sau dấu hoàn tất thiết lập,
-và không có đường dẫn nào được ghi ngoài bus. Với `LAMP_WORLD=on` được đặt
-bằng một drop-in:
-
-```
-[Service]
-Environment=LAMP_WORLD=on
-```
+và không có đường dẫn nào được ghi ngoài bus. Muốn ngừng phát, dừng hoặc mask unit.
 
 Nó phát dưới tên `lamp_world` và đọc mọi topic dưới tên `world`, những tên
 mà bus chấp nhận (`[a-z][a-z0-9_]{0,31}`; một bài kiểm tra giữ mọi tên nó dùng

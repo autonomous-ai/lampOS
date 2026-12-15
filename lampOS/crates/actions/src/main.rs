@@ -26,7 +26,6 @@ const HELP: &str = "The lamp's executive: carries out what the voice's model ask
   LAMP_OUTPUT_CAPS=on enables private caps_put/caps_remove/caps_get operations. Every other value leaves storage, hardware and bus behavior unchanged. No cap operations are model tools.\n\
   LAMP_SCHEDULE_TOOLS=on enables six reminder tools; LAMP_SCHEDULE_SOCKET is an absolute socket path (default /run/lampos-schedule/call.sock). Other switch values leave the old tool list unchanged.\n\
   The person's volume is kept in LAMP_OUTPUT_CAPS_DIR/kept-volume after each change (never a mute), and sets it back at the start.\n\
-  LAMP_SHORT_DONE=on tells the model to say only a word or two after a light or volume change it asked for.\n\
   LAMP_REQUESTED_AUDIO=on publishes speaker mute generations and volume observations; requires --bus-root and the Linux host boot clock. Other values add no mixer polling or speaker topic.";
 
 #[derive(Debug, Default, Eq, PartialEq)]
@@ -222,18 +221,7 @@ fn main() -> ExitCode {
         }
         None => None,
     };
-    let short =
-        std::env::var_os(lamp_actions::SHORT_ENVIRONMENT).is_some_and(|value| value == "on");
-    if short {
-        eprintln!(
-            "lamp-actions: the light's and the volume's calls are answered short (LAMP_SHORT_DONE)"
-        );
-    }
-    let mut executive = Executive {
-        sound,
-        light,
-        short,
-    };
+    let mut executive = Executive { sound, light };
     match lamp_actions::server::serve_reporting_with_volume(
         &arguments.dir,
         &mut executive,

@@ -269,8 +269,7 @@ mod tests {
         let mut engine = Engine::new(adapter.clone(), Told::default, tools)
             .holding_answers(true)
             .speaking_tags(Some(true))
-            .checking_live_facts(true)
-            .answering_short(true);
+            .checking_live_facts(true);
         engine.begin(7, 3);
         (adapter, engine)
     }

@@ -401,7 +401,7 @@ fn opens_as_a_written_call(rest: &str, ended: bool) -> Option<Option<String>> {
 
 /// The actions part's own words after a light or volume step, each with
 /// its function (`lamp_actions::short_say`; a test holds the two the
-/// same). With `LAMP_SHORT_DONE` they end the chat's earlier turns, kept
+/// same). They end the chat's earlier turns, kept
 /// in the thread as the lamp's lines, and the model copies them with no
 /// call. "Done." is no step's own and is left out: alone it answers many
 /// things.

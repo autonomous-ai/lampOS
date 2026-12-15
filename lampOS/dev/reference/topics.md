@@ -3441,7 +3441,7 @@ Deciding, remembering and working: the policy, the world, tasks, skills, apps, t
 | [`tasks/status`](#topic-tasks-status) | `lamp_msgs/TaskStatus` | latest | as it happens | 1 in 4 s | How each piece of work handed over is going (tasks.md): the store, the run of the tasks part that counted the changes (counts begin again at each run), and for each task its engine, `AgentState`, s… |
 | [`tasks/step`](#topic-tasks-step) | `lamp_msgs/TaskStep` | event | as it happens | none in 4 s | One step an agent took on a task handed over (#7267): the task's number (as `tasks/status` and `voice/decision` give it), its engine, the step's number from 1, or 0 for the task's prompt (#9211), w… |
 | [`think/slow/events`](#topic-think-slow-events) | `json` | event | as a job goes | none in 4 s | Events of a job handed to the lamp's agent with `think/slow`, made by the bridge (`dev/bridge/src/slow.rs`). |
-| [`world/state`](#topic-world-state) | `lamp_msgs/WorldState` | latest | at least every 1 s; each good for 3 s | none in 4 s | One snapshot of the moment from lamp-world (world.md, #9154), enabled by the product unit with `LAMP_WORLD=on`: `people_in_view`, `known_in_view` (a count, never who, never more than `people_in_vie`… |
+| [`world/state`](#topic-world-state) | `lamp_msgs/WorldState` | latest | at least every 1 s; each good for 3 s | none in 4 s | One snapshot of the moment from lamp-world (world.md, #9154): `people_in_view`, `known_in_view` (a count, never who, never more than `people_in_vie`… |
 
 <a id="topic-actions-coverage"></a>
 
@@ -4775,7 +4775,7 @@ Events of a job handed to the lamp's agent with `think/slow`, made by the bridge
 
 **Type** `lamp_msgs/WorldState` v1 · **Kind** latest · **Rate** at least every 1 s; each good for 3 s · **Seen** none in 4 s
 
-One snapshot of the moment from lamp-world (world.md, #9154), enabled by the product unit with `LAMP_WORLD=on`: `people_in_view`, `known_in_view` (a count, never who, never more than `people_in_view`) and `facing_lamp`; `someone_talking`, `talking_to` (`lamp`, `each_other` or `unknown`) and `voices_recent` (0, 1 or 2); `lamp_last_spoke_ms_ago` and `lamp_last_spoke_kind` (`answer`, `reminder`, `greeting` or `other`), both absent until it has spoken; `conversation_open` and `window_left_ms` (the voice's 20 s window, after answers and after its own reminders); `tasks_running`; `privacy` (`open`, `closed` or `unknown`, never guessed open); `muted`; `quiet_hours`; `room`; `at_ms` and `seq`. Counts and states only: no field is text
+One snapshot of the moment from lamp-world (world.md, #9154): `people_in_view`, `known_in_view` (a count, never who, never more than `people_in_view`) and `facing_lamp`; `someone_talking`, `talking_to` (`lamp`, `each_other` or `unknown`) and `voices_recent` (0, 1 or 2); `lamp_last_spoke_ms_ago` and `lamp_last_spoke_kind` (`answer`, `reminder`, `greeting` or `other`), both absent until it has spoken; `conversation_open` and `window_left_ms` (the voice's 20 s window, after answers and after its own reminders); `tasks_running`; `privacy` (`open`, `closed` or `unknown`, never guessed open); `muted`; `quiet_hours`; `room`; `at_ms` and `seq`. Counts and states only: no field is text
 
 Fields of `WorldState` (`crates/msgs/src/world.rs`):
 

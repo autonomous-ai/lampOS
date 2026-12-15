@@ -216,18 +216,16 @@ could not confirm my speaker's volume changed.", "I asked for it but could
 not confirm my light changed.", and for anything not offered "I can't do
 that."
 
-**Short after a change (`LAMP_SHORT_DONE=on`, on in the product's
-lamp-actions unit since 31 Oct for the voice's answer at once,
-`LAMP_SECOND_SAY_WITH_CALL`; the voice's own unit leaves it off).** A light or
+**Short after a change** (#1520; no switch).
+A light or
 volume call that changed the lamp is answered with what was established and
 `"next": "It is done. About this change, say only a word or two, in your own
 words and not the same each time. Answer anything else they asked as you
 would."` (`lamp_actions::SHORT_NEXT`), and the call's own words, `"say"`
 (`lamp_actions::short_say`: "Brighter.", "Dimmer.", "Warmer.", "Cooler.",
-"Louder.", "Quieter.", else "Done."; at most two words, #2877). With the
-switch, the voice's second route says that line itself when every call of
-the turn is so answered and the model's next round adds nothing
-(second-voice.md). The change itself is the answer: on
+"Louder.", "Quieter.", else "Done."; at most two words, #2877). With
+`LAMP_SECOND_SAY_WITH_CALL`, the voice's second route says that line itself
+at once when every call of the turn is so answered (second-voice.md). The change itself is the answer: on
 lamp-4ace on 17–18 October a light turn's model reached its call at a median
 0.88 s and our part took 0.06 s, so the change lands at about 0.94 s, while
 the model's sentence about it after our answer took another 0.80 s median to
@@ -237,7 +235,7 @@ and not the same word every time (the character file; Third on #1520). A
 call that changed nothing (`Outcome::Already`: "My light is already
 orange.", "My speaker is already as loud as it is allowed to go.", or
 "My speaker is muted." for quieter while muted) is never answered as if it
-had changed (the reviewer and Third on #1520). With the switch it carries
+had changed (the reviewer and Third on #1520). It carries
 `"already": true`, `"next": "Nothing changed: it already was so. …"`
 (`lamp_actions::SHORT_ALREADY_NEXT`) and its own words, `"say"`
 (`lamp_actions::already_say`: "I'm already as warm as I go.", "…as bright",
@@ -245,8 +243,7 @@ had changed (the reviewer and Third on #1520). With the switch it carries
 The voice says them at once: on lamp-4ace on 31 Oct, a light that couldn't
 change waited 2.8–3.3 s for the next round without them (the first builder
 on #4710, 17:35). A call not done is said as before, and the app's two calls
-are numbers as before. The journal says so once at start: `lamp-actions: the light's
-and the volume's calls are answered short (LAMP_SHORT_DONE)`. Its measure on
+are numbers as before. Its measure on
 lamp-4ace is the model's first audio after our answer plus the reply's
 length, before and after, in the same hour, with a two-part line and
 several light changes in a row listened to for repeats.
