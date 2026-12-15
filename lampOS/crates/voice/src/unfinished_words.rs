@@ -20,7 +20,9 @@
 //! is told in the journal, counts only: the trailing word's class, how long
 //! it waited, and whether more speech came.
 //!
-//! One rule looks at more than the last word (#10046, no switch of its
+//! Two rules look at more than the last word: this one ([`names_a_phrase`])
+//! and the clock opener below ([`only_a_clock`], #10680). The first
+//! (#10046, no switch of its
 //! own, the product owner's yes on #9961): the line's words so far, all its
 //! segments, that open it with "when", "whenever" or "if", then "I say",
 //! then at most [`SAY_PHRASE_MOST`] words, with only a greeting, the lamp's
@@ -40,14 +42,21 @@
 //! A line opened by a clock is unfinished the same way (#10680, no switch
 //! of its own, the fix is the product's): words so far that, past a
 //! greeting, the lamp's name or a filler, are only a clock phrase opened by
-//! "every", "each", "at", "daily" or a plural day ("Every morning at
-//! eight,", "At noon each day,", "Sundays at six pm,") are
-//! [`Trailing::ClockOpener`]: when comes first and what comes next. The
-//! first word that is not a clock word ("read") makes the line whole. On
-//! 14 Dec s01 and s06 (Hermes, Finn) were cut at the comma, a pause of 0.31
-//! and 0.34 s on their clips (f26 0.31, f27 0.30), and the act was asked
-//! alone with no make (try-2-s01, try-7-s06). A person who did stop there
-//! ("At noon.") waits the same [`WAIT_BLOCKS`] at most.
+//! "every", "everyday", "each", "at", "daily", "weekday" or a plural day
+//! ("Every morning at eight,", "At noon each day,", "Sundays at six pm,")
+//! are [`Trailing::ClockOpener`]: when comes first and what comes next. The
+//! first word that is not a clock word ("read") makes the line whole.
+//! English words only. On 14 Dec s01 and s06 (Hermes, Finn) were cut at
+//! the comma, a pause of 0.30 and 0.34 s on their clips
+//! (kit-10046-report/gap-1214-hermes-gmail.md:36), and the act was asked
+//! alone with no make (try-2-s01, try-7-s06); on the art they split 7 of
+//! 11 (s01) and 4 of 6 (s06) tries (gap-1214-hermes-gmail.md:66). That the
+//! 1.3 s bound covers this pause is not measured on a lamp, and the clips
+//! are a TTS voice (ElevenLabs): a person's pause may differ. The 1.06 to
+//! 1.33 s gap mark on those splits is the worker's clock, not the pause.
+//! Its cost: a person who did stop there ("At noon.", or "At eight." said
+//! in answer to the lamp's question) is answered at most [`WAIT_BLOCKS`]
+//! later.
 use serde::{Deserialize, Serialize};
 use unicode_normalization::UnicodeNormalization;
 
@@ -111,7 +120,7 @@ impl Trailing {
 /// why", "show me how" or "you know what" are whole requests (El on #3045).
 /// A rule by the words before one would be one more guess; none is simpler,
 /// but for the one the product owner said yes to ([`names_a_phrase`],
-/// #10046).
+/// #10046) and the clock opener ([`only_a_clock`], #10680).
 pub const UNFINISHED_WORDS: &[(&str, Trailing)] = &[
     ("about", Trailing::Joining),
     ("the", Trailing::Joining),
@@ -158,9 +167,11 @@ pub fn trailing(words: &str) -> Option<Trailing> {
 /// The words a clock phrase may open with ([`only_a_clock`]).
 const CLOCK_OPENS: &[&str] = &[
     "every",
+    "everyday",
     "each",
     "at",
     "daily",
+    "weekday",
     "weekdays",
     "weekends",
     "mondays",
@@ -176,6 +187,7 @@ const CLOCK_OPENS: &[&str] = &[
 /// numbers ("8", "6:30", "3pm").
 const CLOCK_WORDS: &[&str] = &[
     "the",
+    "around",
     "other",
     "on",
     "in",
@@ -573,7 +585,8 @@ mod tests {
 
     /// #10680: the first half of each corpus clock ask (s01 s03 s06 s07
     /// s09 s12 s14 s16 s19 s21 s23 s26 s27 s29 s32 s34 s36 s38, f19-f30,
-    /// o02 o04 o07 o09, w02), as cut at the comma, is unfinished, alone or
+    /// o02 o04 o07 o09, w02), as cut at the comma and listed below as said,
+    /// is unfinished, alone or
     /// after a greeting, the lamp's name or a filler, and so are the words
     /// so far before it is whole ("Every", "Every morning at"), so its end
     /// waits for the act. On 14 Dec s01 and s06 were cut there and the act
@@ -604,6 +617,17 @@ mod tests {
             "At half past five every day,",
             "Every night at midnight,",
             "At seven thirty each evening,",
+            "Every morning at seven,",
+            "Every morning at nine,",
+            "Every day at eight,",
+            "Every day at nine,",
+            "At six pm,",
+            "At nine every night,",
+            // Not in the corpus: one word for "every day", a singular
+            // weekday opener, and "around".
+            "Everyday at eight,",
+            "Weekday mornings at seven,",
+            "Every morning around eight,",
             // As the service may write the time.
             "Every morning at 8,",
             "Every Sunday at 10 a.m.,",
@@ -673,6 +697,11 @@ mod tests {
             "\"say_trigger\""
         );
         assert_eq!(Trailing::SayTrigger.name(), "say_trigger");
+        assert_eq!(
+            serde_json::to_string(&Trailing::ClockOpener).unwrap(),
+            "\"clock_opener\""
+        );
+        assert_eq!(Trailing::ClockOpener.name(), "clock_opener");
     }
 
     #[test]
