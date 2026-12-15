@@ -7139,7 +7139,8 @@ của lamp-voice (`/lampos.slice/lampos-voice.slice/lamp-voice.service`,
 Mỗi `call` từ một bên không phải giọng nói (lệnh `lamp-tasks skill call` của
 một brain) được báo trên `brain/calls` sau khi đã trả lời (#10724 bước 4,
 `skill_call`): bên gọi theo unit của nó (`openclaw`, `hermes`, `tasks`,
-`other`), `ok`, `refused`, `timeout` hoặc `failed`, số byte vào và ra và số
+`other`), `ok`, `refused` (lệnh gọi bị từ chối, hoặc công cụ đã chạy và trả
+về lỗi), `timeout` hoặc `failed`, số byte vào và ra và số
 mili giây; không bao giờ có tên công cụ, tham số hay câu trả lời. Một hàng đợi
 64 biên nhận và một worker (`lamp_ipc::receipts`) giữ việc này ngoài đường đi
 của lệnh gọi: hàng đợi đầy thì bỏ biên nhận, không bao giờ bỏ lệnh gọi.
@@ -8021,7 +8022,10 @@ và vì sao, #7757) và `voice/exchange` (trao đổi của một lượt với 
 tool theo thứ tự gọi và thời gian từng chặng, #9211) cùng các bản sao của
 bộ não `brain/turn`, `brain/reply` và `tasks/run` (#10724, chính `do.task` của
 một kỹ năng tạo ra cả ba, nên kỹ năng bị chúng kích sẽ bị chính lượt chạy
-của mình kích) nằm trong `NEVER_READ`
+của mình kích), các biên nhận của những gì lượt chạy của kỹ năng tạo ra
+(`brain/calls`: lúc kỹ năng bắt đầu và các lần gọi tool của nó,
+`cloud/model_calls`, `brain/cut`, `tasks/approvals`) và `brain/config`
+(cấu hình của bộ não theo các file của nó) nằm trong `NEVER_READ`
 (#7267): không kỹ năng nào được đọc, và kỹ năng nào ghi một trong các chủ đề
 này trong `[permissions] topics` đều bị từ chối lúc nạp
 (`[permissions] topics: <topic> is never a skill's to read`). Từ #9211 không

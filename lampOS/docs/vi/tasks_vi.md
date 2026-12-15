@@ -6738,7 +6738,8 @@ Cùng hàng đợi và worker đó cũng mang, luôn bật (không có công t�
   dẫn (có hay không, kích thước, lần đổi cuối), store của lamp-tasks và số
   bản sao bị mất. Worker xem các file (stat và đếm mục trong thư mục) lúc
   khởi động và mỗi 30 giây, chỉ đăng khi file hoặc store thay đổi (số bản
-  sao bị mất đi kèm); không bao giờ nằm trên đường đi của một lượt.
+  sao bị mất đi kèm), và ghi lại ở lần xem sau nếu lần ghi trước thất bại;
+  không bao giờ nằm trên đường đi của một lượt.
 
 lamp-cloud báo mỗi lần gọi model và tìm kiếm mà forwarder của nó đã trả lời
 trên `cloud/model_calls` (route, mã trạng thái, số byte, thời gian; không bao

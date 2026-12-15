@@ -135,8 +135,12 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// (#10724) are the rest: `brain/turn`, `brain/reply` and `tasks/run` (a
 /// run's phases and its tools' names, the same kind of data as `tasks/step`),
 /// and a skill's own `do.task` publishes all three, so a skill triggered by
-/// them would be triggered by its own runs.
-pub const NEVER_READ: [&str; 7] = [
+/// them would be triggered by its own runs. So are the receipts of what a
+/// skill's runs make: its start and its tool calls (`brain/calls`), its
+/// brain's model calls (`cloud/model_calls`), stops (`brain/cut`) and
+/// approvals (`tasks/approvals`); and `brain/config`, the brain's setup by
+/// its files, is no skill's business.
+pub const NEVER_READ: [&str; 12] = [
     "tasks/step",
     "voice/decision",
     "lamp/did",
@@ -144,6 +148,11 @@ pub const NEVER_READ: [&str; 7] = [
     lamp_msgs::BrainTurn::TOPIC,
     lamp_msgs::BrainReply::TOPIC,
     lamp_msgs::TaskRun::TOPIC,
+    lamp_msgs::BrainCall::TOPIC,
+    lamp_msgs::BrainCut::TOPIC,
+    lamp_msgs::TaskApproval::TOPIC,
+    lamp_msgs::ModelCall::TOPIC,
+    lamp_msgs::BrainConfig::TOPIC,
 ];
 
 /// The topics a `[[while]]`'s `broken_by` may name, each with its rule
