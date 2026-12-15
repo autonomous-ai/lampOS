@@ -349,3 +349,35 @@ the ring was down said "your light is all set to orange now" five times and
 made no call (lamp-4ace, 18 Oct 13:57), and with `lamp-actions` down one said
 "I've turned my voice down" for "turn your light down a little", having no
 function at all (the first builder's lamp run on #1513).
+
+## Short spoken answers (#9695, December 2026)
+
+The built-in shared wording (chat and camera) asks for one short sentence for a
+short factual question, usually 5 to 15 words, keeping the requested names,
+numbers and essential qualifiers, then to stop. It allows more when asked or
+when accuracy needs it, and leaves out lookup prefaces, unrequested background
+and closing offers. For a supplied passage it keeps the passage's dates, places
+and relationships, uses only what the passage states or directly entails, and
+says in one brief sentence what is missing when the passage doesn't answer.
+It is an instruction, not an output cut: there is no word cap or truncation.
+
+Why: extra length was the largest tagged class of Lamp's losses in the
+7 December preference comparison (54 of 91 lost pairs; overlapping tags, agent
+judges): `~/lamp-voice-data/reply-eval-9695/preference-loss-audit-1209/REPORT.txt`
+on the builder's Mac, sha256 `8257cc24c6c5bc93…`. The host comparison behind
+this change (180 questions, two blind agent judges) is
+`~/lamp-voice-data/reply-eval-9695/v9-vs-product-1210/judge/RESULT.json` there,
+sha256 `6c5df883b88ccb62…`; its figures and limits are on #9695. Copies of both, with the
+experiment and both arms' instruction files, are in
+[verification/9695-v9-vs-product-20261210](verification/9695-v9-vs-product-20261210/) (`SHA256SUMS`).
+
+## Say it once and stop (#9695, December 2026)
+
+After the short-answer wording, the shared wording asks Lamp to say the answer once and end there: no hedge or
+caveat before or after it, no extra date or definition, and no closing question.
+
+Why: in the host comparison of 11 December (120 questions, facts, context and social; two blind agent judges),
+this sentence over the short-answer wording gave 98 good replies against 93, with every kind equal or better and
+fewer replies both judges called too long (5 against 8). Paired, 13 questions were good only with it and 8 only
+without (p = 0.38), short of its pre-registered bar (p < 0.05); it ships because it was measured as not worse
+anywhere (the owner, 11 December: features ship on unless a measurement shows them worse).

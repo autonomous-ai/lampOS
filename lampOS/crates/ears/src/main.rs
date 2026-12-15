@@ -6,13 +6,13 @@ use std::{
     process::ExitCode,
 };
 
-#[cfg(target_os = "linux")]
 mod privacy_runtime;
 
 const USAGE: &str = "usage: lamp-ears [--device ALSA_NAME] [--rise-db DB] [--bus-root ABSOLUTE_DIR]\n       lamp-ears check [--rise-db DB] FILE...";
 const HELP: &str = "Listens to the room microphone and says how loud the room is. See docs/ears.md.
 
-  --device    the room microphone (plug:device_micro1)
+  --device    the room microphone (plug:device_micro1); bus:mic1 reads mic1/audio off the bus instead
+              (a developer's computer beside lamp-sim --microphone; privacy route on or no-slide only)
   --rise-db   how far over the room's quiet a sound must rise to be sudden, 10 to 60 (30)
   --bus-root  the bus's directory (LAMP_BUS_ROOT, or /run/lampos-bus)
 
@@ -22,13 +22,10 @@ While the voice says it is speaking, and half a second after, nothing is sudden.
 By default it keeps no sound and writes none down; only metadata leaves it.
 LAMP_BUS_AUDIO=on exports raw mic1/audio (16 kHz mono S16LE), only with
 LAMP_PRIVACY_CONTROLS=on or no-slide. Missing privacy enablement refuses startup.
-LAMP_EARS_CLASSES=on scores speech, music and laughter on ears/classes with the
+Speech, music and laughter are scored on ears/classes with the
 pinned YAMNet at LAMP_EARS_CLASSES_MODEL (yamnet.onnx, yamnet.data beside it),
 only with LAMP_PRIVACY_CONTROLS=on (a lamp with a slide); without it, and with
 no-slide, no classifier runs.
-LAMP_EARS_BODY_SOUNDS=on (with it) also scores a person's cough, throat clearing, sneeze, sniff
-and wheeze and tells each one heard, with its score and time and nothing else, on ears/body;
-a class with no measured bar is never told. They stay on the lamp.
 Ears remains the only microphone reader; an explicit bus recorder may retain PCM.
 
 lamp-ears check FILE... runs the same listening over files of sound (16 kHz, one channel,
@@ -36,10 +33,8 @@ lamp-ears check FILE... runs the same listening over files of sound (16 kHz, one
 what quiet, for how long) and the file's quiet and loudest level. It touches no bus.";
 
 /// The name it publishes under, and reports as.
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 const NAME: &str = "ears";
 
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 fn log(line: &str) {
     let _ = writeln!(io::stderr(), "lamp-ears: {line}");
 }
@@ -200,6 +195,10 @@ mod serve {
 
     pub fn run(arguments: &Arguments) -> io::Result<()> {
         let privacy = std::env::var("LAMP_PRIVACY_CONTROLS").ok();
+        lamp_ears::bus_input::refuse_with_export(
+            &arguments.device,
+            std::env::var("LAMP_BUS_AUDIO").ok().as_deref(),
+        )?;
         lamp_ears::pcm::export_enabled(
             std::env::var("LAMP_BUS_AUDIO").ok().as_deref(),
             privacy.as_deref(),
@@ -207,9 +206,12 @@ mod serve {
         if lamp_ears::privacy::enabled(privacy.as_deref()) {
             return crate::privacy_runtime::run(arguments);
         }
-        if lamp_ears::classes::enabled(std::env::var("LAMP_EARS_CLASSES").ok().as_deref()) {
-            log("LAMP_EARS_CLASSES=on needs LAMP_PRIVACY_CONTROLS=on; no classifier runs");
+        if lamp_ears::bus_input::is_bus_device(&arguments.device) {
+            return Err(io::Error::other(
+                "--device bus:mic1 needs LAMP_PRIVACY_CONTROLS=on or no-slide (the lamp's own privacy owner reads it)",
+            ));
         }
+        log("the sound classes need LAMP_PRIVACY_CONTROLS=on; no classifier runs");
         if let Some(value) = privacy.filter(|value| !value.is_empty() && value != "off") {
             eprintln!(
                 "lamp-ears: LAMP_PRIVACY_CONTROLS={value:?} is not \"on\" or \"no-slide\"; the room microphone ignores the privacy switch"
@@ -392,6 +394,23 @@ fn main() -> ExitCode {
     }
     #[cfg(not(target_os = "linux"))]
     {
+        // The bus's microphone is read on any system (a developer's computer beside lamp-sim).
+        if lamp_ears::bus_input::is_bus_device(&arguments.device)
+            && lamp_ears::privacy::enabled(std::env::var("LAMP_PRIVACY_CONTROLS").ok().as_deref())
+        {
+            return match lamp_ears::bus_input::refuse_with_export(
+                &arguments.device,
+                std::env::var("LAMP_BUS_AUDIO").ok().as_deref(),
+            )
+            .and_then(|()| privacy_runtime::run(&arguments))
+            {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(error) => {
+                    eprintln!("lamp-ears: {error}");
+                    ExitCode::FAILURE
+                }
+            };
+        }
         eprintln!(
             "lamp-ears: listening to {} needs the lamp's Linux; `check` runs anywhere",
             arguments.device

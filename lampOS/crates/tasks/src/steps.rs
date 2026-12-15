@@ -1,6 +1,5 @@
-//! An OpenClaw task's own steps on the bus (`tasks/step`, #7267,
-//! `docs/tasks.md`, "An agent's steps"), read while lamp-peek's monitor
-//! flag is there or with [`SWITCH`] on ([`Steps::wanted`]).
+//! An OpenClaw task's own steps on the bus (`tasks/step`, #7267).
+//! Read only while lamp-peek is in monitor mode.
 //!
 //! While a task lamp-tasks started on the lamp's own OpenClaw is watched,
 //! its session's transcript is read every [`EVERY_MS`], and each tool call,
@@ -18,8 +17,7 @@
 //! whose key ends `:harness-<agentId>`. The database is opened read-only
 //! (`mode=ro`, never through a link), once a read.
 //!
-//! A task handed straight to OpenClaw's gateway (`LAMP_TASKS_OPENCLAW_DIRECT`,
-//! [`crate::direct`], #9211) runs in the one kept session
+//! A task handed straight to OpenClaw's gateway ([`crate::direct`], #9211) runs in the one kept session
 //! (`lamp_agent_gateway::openclaw::SESSION_KEY`, [`kept`]) as a run of its
 //! own, every task in the same session. Its steps are read only once its
 //! run is handed over, and only its own events: an event that names a run
@@ -45,8 +43,7 @@
 //! #9211: each task's prompt, as lamp-tasks handed it over, is its step 0
 //! (`prompt`), once a run; a reply (the agent's answer) is cut at 4 KB, not
 //! 120 bytes. On the bus a step has no words ([`deliver`]): its arguments,
-//! result, reply and prompt go only to lamp-peek's words socket, while its
-//! monitor flag is there (`lamp_ipc::monitor`).
+//! result, reply and prompt go only to lamp-peek's words socket, while it is in monitor mode (`lamp_ipc::monitor`).
 use crate::direct::RunSeen;
 use crate::engine::Watched;
 use lamp_msgs::{
@@ -61,11 +58,6 @@ use std::{
     path::{Path, PathBuf},
 };
 
-/// `LAMP_TASKS_STEPS`: `on` exactly reads steps always, a developer's
-/// force-on; off unless set, and off in the product unit. Off, steps are
-/// read only while lamp-peek's monitor flag is there (#9211): their words
-/// go only to its socket, never on the bus.
-pub const SWITCH: &str = "LAMP_TASKS_STEPS";
 /// `LAMP_TASKS_STEPS_STATE`: an absolute path, OpenClaw's state folder to
 /// read transcripts under in place of [`roots`]' defaults. A setting.
 pub const STATE_SETTING: &str = "LAMP_TASKS_STEPS_STATE";
@@ -89,21 +81,10 @@ const MOST_EVENT_BYTES: usize = 256 * 1024;
 /// The most calls kept waiting for their result, per task.
 const MOST_RUNNING: usize = 64;
 
-/// The reader, forced on by [`SWITCH`]'s value `on` exactly; else it reads
-/// only while lamp-peek's monitor flag is there ([`Steps::wanted`]), and
-/// otherwise nothing, for the work records neither (#7930).
-pub fn switched(value: Option<&str>, roots: Vec<PathBuf>) -> Steps {
-    Steps {
-        forced: value == Some("on"),
-        ..Steps::new(roots)
-    }
-}
-
-/// Whether steps are read now: [`SWITCH`] on ([`on`]), or lamp-peek's
-/// monitor flag there (`lamp_ipc::monitor::on`, one `lstat`). The store's
+/// Only watch steps in monitor mode. The store’s
 /// owner hands the watched tasks over only then.
 pub fn wanted() -> bool {
-    on() || lamp_ipc::monitor::on()
+    lamp_ipc::monitor::on()
 }
 
 /// How often the steps' own thread looks at the watch: a task new to it is
@@ -150,12 +131,12 @@ pub fn spawn(
 }
 
 /// What becomes of one step read (#7930), the reader running with
-/// [`SWITCH`] on only: a tool call's number and the tool's name alone go
+/// in monitor mode: a tool call’s number and the tool’s name alone go
 /// to `record` (its task's work record, [`crate::works`]); the step with
 /// no words ([`TaskStep::without_words`]) to `publish` (`tasks/step`, the
 /// bus any part may read, #9211); the step whole, with its arguments,
 /// result, reply or prompt, to `words` alone: lamp-peek's words socket,
-/// which takes it only while its monitor flag is there
+/// which takes it only while it is in monitor mode
 /// (`lamp_ipc::monitor::send_words`).
 pub fn deliver(
     step: &TaskStep,
@@ -170,12 +151,6 @@ pub fn deliver(
     if !step.args.is_empty() || !step.result.is_empty() {
         words(step);
     }
-}
-
-/// Whether [`SWITCH`] is on in this process's environment, read once.
-pub fn on() -> bool {
-    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var(SWITCH).as_deref() == Ok("on"))
 }
 
 /// Where OpenClaw's state is looked for: `override_dir`
@@ -234,10 +209,9 @@ type DirectLookup = Box<dyn Fn(&str) -> Option<RunSeen> + Send>;
 /// Every watched OpenClaw task's session, read on a 1 s schedule.
 pub struct Steps {
     roots: Vec<PathBuf>,
-    /// [`SWITCH`] on: read whatever the flag.
-    forced: bool,
-    /// lamp-peek's monitor flag (`lamp_ipc::monitor::FLAG`).
-    flag: PathBuf,
+    /// Whether lamp-peek runs in monitor mode now (`peek/monitor`,
+    /// `lamp_ipc::monitor::on`; once a flag file, #10152).
+    monitoring: Box<dyn Fn() -> bool + Send>,
     /// The lamp's direct OpenClaw session's turns.
     direct: DirectLookup,
     tails: BTreeMap<u64, Tail>,
@@ -254,8 +228,7 @@ impl Steps {
     pub fn new(roots: Vec<PathBuf>) -> Self {
         Self {
             roots,
-            forced: false,
-            flag: PathBuf::from(lamp_ipc::monitor::FLAG),
+            monitoring: Box::new(lamp_ipc::monitor::on),
             direct: Box::new(|agent: &str| {
                 crate::direct::lamp_for(crate::harness::EngineKind::Openclaw)?.run_seen(agent)
             }),
@@ -266,12 +239,12 @@ impl Steps {
         }
     }
 
-    /// Whether steps are read now: forced on ([`SWITCH`]), or lamp-peek's
-    /// monitor flag there, looked at again at each [`Self::tick`] and
-    /// [`Self::prompts`] (one `lstat`). Not read, every task is let go and
-    /// nothing is read or published.
+    /// Whether lamp-peek is in
+    /// monitor mode (`peek/monitor`), read again at each [`Self::tick`] and
+    /// [`Self::prompts`]. Not read, every task is let go and nothing is read
+    /// or published.
     pub fn wanted(&self) -> bool {
-        self.forced || lamp_ipc::monitor::flag_at(&self.flag)
+        (self.monitoring)()
     }
 
     /// Step 0 of each watched OpenClaw task new to this run (#9211): its
@@ -576,8 +549,7 @@ pub fn session(roots: &[PathBuf], agent: &str) -> Result<Option<(PathBuf, String
     })
 }
 
-/// lamp-tasks' kept session on OpenClaw's gateway (#9211,
-/// `LAMP_TASKS_OPENCLAW_DIRECT`): the node keyed
+/// lamp-tasks' kept session on OpenClaw's gateway (#9211): the node keyed
 /// `lamp_agent_gateway::openclaw::SESSION_KEY` (case ignored), found as
 /// [`session`] finds Harness's.
 pub fn kept(roots: &[PathBuf]) -> Result<Option<(PathBuf, String)>, Unread> {

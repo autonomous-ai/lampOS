@@ -21,7 +21,7 @@ pub const MIN_END_SILENCE_BLOCKS: u16 = 30;
 pub const MAX_END_SILENCE_BLOCKS: u16 = 200;
 /// Scores below this are a low-activity block for every endpoint policy.
 pub(crate) const SILENCE_PROBABILITY: f32 = 0.35;
-/// [`START_BLOCKS`] blocks in a row scoring this or more begin an utterance.
+/// Conservative onset for playback overlap and echo recovery.
 pub(crate) const START_PROBABILITY: f32 = 0.80;
 /// An utterance with no more speech than this when the lamp's name is
 /// heard in it is only the call ("Hey Lamp," / "Lamp,"): `--call-wait-ms`
@@ -85,8 +85,8 @@ pub const REACH_LEAD_BLOCKS: usize = 20;
 /// never later than the usual start.
 ///
 /// Why: a line starts on [`START_BLOCKS`] blocks scored [`START_PROBABILITY`]
-/// and over the faint floor, and keeps 300 ms before that. A first word that
-/// takes longer to reach both leaves the line's sound beginning at it, or
+/// and keeps 300 ms before that. A slow onset can leave the recording
+/// beginning at the first word, or
 /// in it, and speech to text then drops the word. On lamp-4ace on 24 October
 /// "Lamp, what did I just ask you?" (the name, 1.5 s, the question) was heard
 /// as "Did I just ask you?" with the question's sound beginning 12 ms before
@@ -110,52 +110,7 @@ pub fn soft_start() -> bool {
 /// it, so a reach along them stopped short (the first builder's A/B, 25 Oct).
 pub const SOFT_START_LEAD_BLOCKS: usize = 30;
 
-/// Where the coordinator reads whether a line that ends leaves its trailing
-/// quiet as the next line's pre-roll (`on`; off unless set, #7095): at most
-/// [`END_LEAD_BLOCKS`] of it, never a block from its last speech back, so a
-/// line that starts right after an End reaches back as any other start does,
-/// bounded as any other is.
-///
-/// Why: while a line is in hand its blocks go to it, not to the pre-roll,
-/// and a start drains the pre-roll, so a line started just after an End
-/// began no earlier than that End. When "Hey Lamp," ends as a line of its
-/// own (the name's first sign came too late for the call's wait), a request
-/// said straight after it lost its first word: on lamp-52e6 on 14 November
-/// "Hey Lamp, play me something to relax." was heard as "Hey, Lamp. Me
-/// something to relax.", and offline, on relax.wav ("Hey Lamp, please
-/// play…"), the line after the name was measured beginning 20 ms before
-/// "please", where a word needs about 100 ms ([`SOFT_START_ENVIRONMENT`]).
-pub const END_LEAD_ENVIRONMENT: &str = "LAMP_END_KEEPS_REACH_BACK";
-
-/// Whether the voice's environment says `on`.
-pub fn end_keeps_reach_back() -> bool {
-    std::env::var(END_LEAD_ENVIRONMENT).ok().as_deref() == Some("on")
-}
-
-/// The most of an ended line's trailing quiet the next pre-roll keeps: 600
-/// ms, the usual 300 ms and a soft start's 300 ms more.
-pub const END_LEAD_BLOCKS: usize = PRE_ROLL_BLOCKS + SOFT_START_LEAD_BLOCKS;
-
-/// With `linear`, the detector reads the echo canceller's linear output in
-/// place of the processed block (#828): the residual suppressor that follows
-/// the canceller can take a person's "Stop." said over the lamp's own voice
-/// down with the echo. Only the detector: the provider's audio, the residual
-/// and the evidence keep the processed block. Off unless set.
-///
-/// With `linear-gated`, it reads the linear output only on a block where
-/// speech would plainly be a person: the room clear of the lamp
-/// (`Heard::Clear`), or someone over it that the render explains no more
-/// than `plain_percent` (20 %) of (`Hearing::plain`), judged at a score of 1.
-/// Elsewhere, the lamp's own voice, a block between 20 and 75 % explained, one
-/// not yet judged, or no evidence, it reads the processed block, as without
-/// the switch. The linear output keeps most of the lamp's voice (3.1–4.1 dB
-/// taken out on lamp-4ace's mic2), and the lamp's own voice misjudged as a
-/// person was 30 to 75 % explained, so a gate at the duplex rules' 75 % gave
-/// `linear`'s false yields; at 20 %, replayed on the #828 tables, it gave 2
-/// against `clean`'s 1 and `linear`'s 12, and `clean`'s 10 of 19 yields.
-pub const INPUT_ENVIRONMENT: &str = "LAMP_VAD_INPUT";
-
-/// What the detector reads, from `LAMP_VAD_INPUT`.
+/// Input for the detector. Live capture uses processed audio.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DetectorInput {
     Processed,
@@ -164,11 +119,6 @@ pub enum DetectorInput {
 }
 
 impl DetectorInput {
-    /// This worker's, read once.
-    pub fn from_environment() -> Self {
-        Self::parse(std::env::var(INPUT_ENVIRONMENT).ok().as_deref())
-    }
-
     /// Only the exact values; anything else is the processed block.
     pub fn parse(value: Option<&str>) -> Self {
         match value {
@@ -270,6 +220,25 @@ pub enum Activity {
 /// still be the next one heard.
 const CONTINUITY_US: u64 = 50_000;
 
+/// The most pauses kept for the shadow between takes ([`TurnDetector::take_pause_shadows`]).
+pub const PAUSE_SHADOWS: usize = 64;
+
+/// One pause of a line that the person then went on from
+/// (`LAMP_ENDPOINT_PAUSE_SHADOW=on`, #9658): recorded, never acted on, so a
+/// shorter commit's would-be cut-offs can be counted. The line's last pause,
+/// the one that ended it, is its End's own record.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub struct PauseShadow {
+    /// The detector's utterance number.
+    pub utterance: u64,
+    /// The pause's length when speech resumed, in ms.
+    pub pause_ms: u64,
+    /// The end-of-turn model's verdict on it, if one came.
+    pub probability: Option<f32>,
+    /// The pause's length when that verdict came, in ms.
+    pub heard_at_ms: Option<u64>,
+}
+
 pub struct TurnDetector {
     prefix: VecDeque<ObservedAudio>,
     /// With first words kept: each prefix block's own score, before any
@@ -292,17 +261,11 @@ pub struct TurnDetector {
     began_ordinarily: bool,
     /// Whether the next block pushed is heard with the lamp silent.
     next_lamp_silent: bool,
-    /// `LAMP_END_KEEPS_REACH_BACK=on` (#7095): the line in hand's quiet
-    /// blocks since its last speech, at most [`END_LEAD_BLOCKS`], each with
-    /// its own score and whether it was heard with the lamp silent; at its
-    /// End they become the next pre-roll. Empty otherwise.
-    end_lead: bool,
-    trailing: VecDeque<(ObservedAudio, Option<f32>, bool)>,
-    /// The capture time of the last block carried from an ended line into
-    /// the pre-roll: a line begun inside that lead is judged by
-    /// [`Self::name_heard`] from after it, as before the carry, so the last
-    /// line's late name sign never starts a call wait on this one.
-    carried_through_us: u64,
+    // The silent lamp counts speech anywhere in the retained pre-roll.
+    // Clear this history across playback, stops and discarded prefixes.
+    opening_speech: u32,
+    // Trigger sequence and first contributing block, for late mask evidence.
+    onset: Option<(u64, u64)>,
     start_count: u16,
     silence_count: u16,
     end_silence_blocks: u16,
@@ -310,6 +273,9 @@ pub struct TurnDetector {
     active: bool,
     last: Option<(u64, u64)>,
     confirmation: Option<Confirmation>,
+    /// `LAMP_ENDPOINT_PAUSE_SHADOW=on` (#9658): the pauses kept, at most
+    /// [`PAUSE_SHADOWS`]; `None` with the switch off.
+    pause_shadows: Option<VecDeque<PauseShadow>>,
     decision: Option<EndpointDecision>,
     abandoned: bool,
     ignore_through_us: Option<u64>,
@@ -326,7 +292,7 @@ pub struct TurnDetector {
     waiting: bool,
     waited: bool,
     /// The words so far end unfinished, as the second route last told
-    /// (`LAMP_SECOND_UNFINISHED_WAIT`, [`crate::unfinished_words`]).
+    /// ([`crate::unfinished_words`]).
     unfinished: Option<Trailing>,
     /// An end that was due while they did, held for [`UNFINISHED_WAIT_BLOCKS`]
     /// more of quiet.
@@ -360,9 +326,8 @@ impl Default for TurnDetector {
             soft_start: false,
             began_ordinarily: true,
             next_lamp_silent: false,
-            end_lead: false,
-            trailing: VecDeque::new(),
-            carried_through_us: 0,
+            opening_speech: 0,
+            onset: None,
             start_count: 0,
             silence_count: 0,
             end_silence_blocks: END_SILENCE_BLOCKS,
@@ -370,6 +335,7 @@ impl Default for TurnDetector {
             active: false,
             last: None,
             confirmation: None,
+            pause_shadows: None,
             decision: None,
             abandoned: false,
             ignore_through_us: None,
@@ -411,6 +377,21 @@ impl TurnDetector {
 
     /// Confirm earlier endpoints with a classifier. Without a usable verdict
     /// the detector still ends after this detector's silence window.
+    /// `LAMP_ENDPOINT_PAUSE_SHADOW=on` (#9658): keep a [`PauseShadow`] of each
+    /// pause the person went on from, for [`Self::take_pause_shadows`]. It
+    /// changes no decision.
+    pub fn keep_pause_shadows(&mut self, on: bool) {
+        self.pause_shadows = on.then(VecDeque::new);
+    }
+
+    /// The pauses kept since the last take, oldest first.
+    pub fn take_pause_shadows(&mut self) -> Vec<PauseShadow> {
+        self.pause_shadows
+            .as_mut()
+            .map(|kept| kept.drain(..).collect())
+            .unwrap_or_default()
+    }
+
     pub fn with_confirmation(
         mut self,
         classifier: Box<dyn Classifier>,
@@ -451,14 +432,6 @@ impl TurnDetector {
     /// [`SOFT_START_LEAD_BLOCKS`] more ([`SOFT_START_ENVIRONMENT`]).
     pub fn keep_soft_starts(&mut self, on: bool) {
         self.soft_start = on;
-    }
-
-    /// `LAMP_END_KEEPS_REACH_BACK=on` (#7095): a line's trailing quiet, at
-    /// most [`END_LEAD_BLOCKS`] and none of its speech, is the next
-    /// pre-roll when it ends ([`END_LEAD_ENVIRONMENT`]).
-    pub fn keep_end_leads(&mut self, on: bool) {
-        self.end_lead = on;
-        self.trailing.clear();
     }
 
     /// Whether the last utterance started was an ordinary start: neither a
@@ -503,8 +476,7 @@ impl TurnDetector {
             && self.active
             && !self.abandoned
             && !self.waited
-            && began_us.saturating_add(CALL_BEFORE_US)
-                >= self.began_us.max(self.carried_through_us)
+            && began_us.saturating_add(CALL_BEFORE_US) >= self.began_us
             && self.speech_blocks <= CALL_SPEECH_BLOCKS;
         if applies {
             self.waiting = true;
@@ -514,8 +486,7 @@ impl TurnDetector {
     }
 
     /// The words so far of the utterance in hand end on an unfinished word
-    /// of `class`, or on none (`LAMP_SECOND_UNFINISHED_WAIT`,
-    /// [`crate::unfinished_words`]): while they do, an end that comes due is
+    /// of `class`, or on none ([`crate::unfinished_words`]): while they do, an end that comes due is
     /// held for [`UNFINISHED_WAIT_BLOCKS`] more of quiet. Nothing with no
     /// utterance in hand.
     pub fn words_end(&mut self, class: Option<Trailing>) {
@@ -620,6 +591,12 @@ impl TurnDetector {
         if self.active { self.silence_count } else { 0 }
     }
 
+    pub(crate) fn onset_first(&self, trigger: u64) -> Option<u64> {
+        self.onset
+            .filter(|(at, _)| *at == trigger)
+            .map(|(_, first)| first)
+    }
+
     pub fn push(&mut self, frame: ObservedAudio, probability: f32) -> Activity {
         self.push_heard(frame, probability, Some(probability))
     }
@@ -660,36 +637,25 @@ impl TurnDetector {
         self.ignore_through_us = None;
         if self.active {
             self.active_blocks += 1;
-            if self.active_blocks >= MAX_UTTERANCE_BLOCKS {
-                self.reset();
-                return Activity::Fault("utterance exceeded 120 second bound");
-            }
             let speech = probability >= SILENCE_PROBABILITY;
             let quiet_before = self.silence_count;
             self.silence_count = if speech { 0 } else { self.silence_count + 1 };
             if speech {
                 self.speech_blocks = self.speech_blocks.saturating_add(1);
             }
-            // The quiet since the line's last speech, kept for the next
-            // pre-roll (`LAMP_END_KEEPS_REACH_BACK=on`): the line keeps the
-            // block as before, and a speech block lets go of what was kept.
-            if self.end_lead {
-                // Quiet by its own score too: a block masked under the
-                // lamp's sound but scored speech by itself is the person's
-                // words, already the line's, and a yield's reach-back by its
-                // own score would say them again.
-                let own_speech = own.is_some_and(|own| own >= SILENCE_PROBABILITY);
-                if speech || own_speech {
-                    self.trailing.clear();
-                } else {
-                    if self.trailing.len() == END_LEAD_BLOCKS {
-                        self.trailing.pop_front();
-                    }
-                    self.trailing.push_back((frame.clone(), own, lamp_silent));
-                }
-            }
             let mut decision = match self.confirmation.as_mut().filter(|_| !self.abandoned) {
-                Some(confirmation) => confirmation.observe(&frame.samples, speech),
+                Some(confirmation) => {
+                    let decision = confirmation.observe(&frame.samples, speech);
+                    if let Some(resumed) = confirmation.resumed.take()
+                        && let Some(kept) = self.pause_shadows.as_mut()
+                    {
+                        if kept.len() == PAUSE_SHADOWS {
+                            kept.pop_front();
+                        }
+                        kept.push_back(resumed);
+                    }
+                    decision
+                }
                 None => (self.silence_count >= self.end_silence_blocks)
                     .then(|| EndpointDecision::silence(self.silence_count)),
             };
@@ -716,13 +682,25 @@ impl TurnDetector {
                 }
             }
             // Words so far that can't end a request: the end waits a little
-            // longer (`LAMP_SECOND_UNFINISHED_WAIT`).
+            // longer (`crate::unfinished_words`).
             decision = self.hold_unfinished(decision, speech, quiet_before);
+            // Bound audio and provider work per segment. A continuous speaker
+            // can start the next segment immediately, with normal pre-roll.
+            // Stopped speech, however, stays discarded through its real pause.
+            if decision.is_none() && self.active_blocks >= MAX_UTTERANCE_BLOCKS {
+                self.await_pause = self.abandoned;
+                self.cancel_confirmation();
+                self.held_end = None;
+                decision = Some(EndpointDecision {
+                    basis: "segment_limit",
+                    ..EndpointDecision::silence(self.silence_count)
+                });
+            }
             if let Some(decision) = decision {
-                self.carry_end_lead();
                 self.active = false;
                 self.waiting = false;
                 self.unfinished = None;
+                self.opening_speech = 0;
                 self.start_count = 0;
                 self.silence_count = 0;
                 self.abandoned = false;
@@ -753,7 +731,27 @@ impl TurnDetector {
         } else {
             0
         };
-        if self.start_count >= START_BLOCKS {
+        // Use the same speech decision as an active turn. A quiet syllable
+        // or a gap no longer erases the start. Keep the stricter overlap
+        // test while the lamp may be audible.
+        self.opening_speech = if lamp_silent {
+            ((self.opening_speech << 1) | u32::from(probability >= SILENCE_PROBABILITY))
+                & ((1_u32 << PRE_ROLL_BLOCKS) - 1)
+        } else {
+            0
+        };
+        let opening = self.opening_speech.count_ones() as u16;
+        if self.start_count.max(opening) >= START_BLOCKS {
+            let span = if self.start_count >= START_BLOCKS {
+                usize::from(START_BLOCKS)
+            } else {
+                (u32::BITS - self.opening_speech.leading_zeros()) as usize
+            };
+            let end = self.prefix.len() - 1;
+            self.onset = Some((
+                self.prefix[end].sequence,
+                self.prefix[end + 1 - span].sequence,
+            ));
             let begin = self.begin(reach_back, reach_onset);
             self.began_ordinarily = !(reach_back || reach_onset);
             self.prefix.drain(..begin);
@@ -763,7 +761,8 @@ impl TurnDetector {
             self.active_blocks = self.prefix.len() as u32;
             self.silence_count = 0;
             self.began_us = self.prefix.front().map_or(0, |first| first.captured_at_us);
-            self.speech_blocks = self.start_count;
+            self.speech_blocks = self.start_count.max(opening);
+            self.opening_speech = 0;
             self.waiting = false;
             self.unfinished = None;
             self.held_end = None;
@@ -775,54 +774,6 @@ impl TurnDetector {
             return Activity::Start(self.prefix.drain(..).collect());
         }
         Activity::Quiet
-    }
-
-    /// As the line in hand ends: its trailing quiet becomes the pre-roll
-    /// (`LAMP_END_KEEPS_REACH_BACK=on`), its last blocks if more than the
-    /// pre-roll keeps, with their scores and lamp-silent marks as a block
-    /// pushed between lines has them. Not for a line a hand Stop abandoned:
-    /// what came before the Stop never starts a new request.
-    fn carry_end_lead(&mut self) {
-        let trailing = std::mem::take(&mut self.trailing);
-        if self.abandoned || trailing.is_empty() {
-            return;
-        }
-        let kept = if self.first_words {
-            REACH_BACK_BLOCKS
-        } else {
-            PRE_ROLL_BLOCKS
-        };
-        let skip = trailing.len().saturating_sub(kept);
-        if let Some((last, _, _)) = trailing.back() {
-            self.carried_through_us = last.captured_at_us;
-        }
-        for (frame, own, silent) in trailing.into_iter().skip(skip) {
-            if self.prefix.len() == kept {
-                self.prefix.pop_front();
-                self.scores.pop_front();
-                self.lamp_silent.pop_front();
-            }
-            self.prefix.push_back(frame);
-            if self.first_words {
-                self.scores.push_back(own);
-                if self.soft_start {
-                    self.lamp_silent.push_back(silent);
-                }
-            }
-        }
-    }
-
-    /// A frame that would break [`Self::validate`]'s continuity going forward, with no gap
-    /// declared (#9069, `LAMP_VOICE_STALL_KEEPS_VOICE`): how many blocks its sequence skipped
-    /// (zero for a time jump alone). `None` for a frame that keeps it, and for one read before
-    /// the last or not after it in sequence: those stay the check's own error.
-    pub(crate) fn unmarked_gap(&self, sequence: u64, captured_at_us: u64) -> Option<u64> {
-        let (last, at) = self.last?;
-        if sequence <= last || captured_at_us < at {
-            return None;
-        }
-        let skipped = sequence - last - 1;
-        (skipped > 0 || captured_at_us - at > CONTINUITY_US).then_some(skipped)
     }
 
     fn validate(&mut self, frame: &ObservedAudio, probability: f32) -> Result<(), &'static str> {
@@ -952,7 +903,8 @@ impl TurnDetector {
         self.prefix.clear();
         self.scores.clear();
         self.lamp_silent.clear();
-        self.trailing.clear();
+        self.opening_speech = 0;
+        self.onset = None;
         self.start_count = 0;
         self.silence_count = 0;
         self.active_blocks = 0;
@@ -968,7 +920,8 @@ impl TurnDetector {
         self.prefix.clear();
         self.scores.clear();
         self.lamp_silent.clear();
-        self.trailing.clear();
+        self.opening_speech = 0;
+        self.onset = None;
         self.start_count = 0;
         self.silence_count = 0;
         self.active_blocks = 0;
@@ -990,6 +943,12 @@ impl TurnDetector {
         self.await_pause = true;
     }
 
+    /// A segment boundary is not a pause that can rearm rejected speech.
+    /// Unlike a capture gap, sequence validation remains in force.
+    pub(crate) fn discard_segment_tail(&mut self) {
+        self.await_pause = true;
+    }
+
     /// Pending and late verdicts can never end a later utterance.
     fn cancel_confirmation(&mut self) {
         if let Some(confirmation) = self.confirmation.as_mut() {
@@ -999,16 +958,12 @@ impl TurnDetector {
 
     /// A changed DSP history must not relabel an old inactive prefix. Preserve
     /// sequence validation and an already active utterance across planned AEC resets.
-    /// The quiet a line in hand keeps for the next pre-roll
-    /// (`LAMP_END_KEEPS_REACH_BACK`) is dropped either way: it is the old
-    /// history too, and the next start must never lead with it (El's read
-    /// of #8243).
     pub fn discard_inactive_prefix(&mut self) {
-        self.trailing.clear();
         if !self.active {
             self.prefix.clear();
             self.scores.clear();
             self.lamp_silent.clear();
+            self.opening_speech = 0;
             self.start_count = 0;
         }
     }
@@ -1071,7 +1026,7 @@ pub struct ConfirmPolicy {
     /// room the question was then held for want of its name. 0: no floor.
     pub least_speech_blocks: u16,
     /// A line under `least_speech_blocks` but with at least this many
-    /// speech blocks is sent to the model as well (`LAMP_ENDPOINT_SHORT_VERDICT`,
+    /// speech blocks is sent to the model as well (`coordinator::endpoint::SHORT_VERDICT_BLOCKS`,
     /// #2135). Its verdict ends it no sooner: a complete one waits for
     /// `fallback_blocks` as above, an uncertain one ends there too, and only
     /// a clearly incomplete one holds it to `incomplete_blocks`. On lamp-4ace
@@ -1089,8 +1044,8 @@ pub struct ConfirmPolicy {
     pub recheck_uncertain: bool,
     /// The utterance's start counts toward `least_speech_blocks`: the
     /// confirmation's count begins at the speech blocks the detector already
-    /// heard to start the line (its [`START_BLOCKS`] run), not at 0
-    /// (`LAMP_ENDPOINT_LEAST_SPEECH_MS`, the first builder on #2602, 22 Oct
+    /// heard to start the line (its [`START_BLOCKS`] speech blocks), not at 0
+    /// (`coordinator::endpoint::LEAST_SPEECH_MS`, the first builder on #2602, 22 Oct
     /// 04:28). Without it the six start blocks never count, so a line needs
     /// 0.86 s of speech, not the floor's 0.8 s, to be asked. Absent from the
     /// policy's record when off, so that record is as before.
@@ -1098,7 +1053,7 @@ pub struct ConfirmPolicy {
     pub count_start: bool,
     /// An uncertain verdict ends the line at this pause, when it is longer
     /// than the silence window (`fallback_blocks`), in place of the window
-    /// (`LAMP_ENDPOINT_UNSURE_MS`, the first builder's night A/B on
+    /// (`coordinator::endpoint::UNSURE_MS`, the first builder's night A/B on
     /// lamp-4ace, 22 Oct: of 110 Ends, 36 were uncertain verdicts ended at
     /// the 600 ms window, 17 of them at p 0.2 or under, while people's lines
     /// split at natural pauses of 0.6 to 1.4 s). 0: at the window, as before.
@@ -1107,19 +1062,19 @@ pub struct ConfirmPolicy {
     pub uncertain_blocks: u16,
 }
 
-/// The probabilities `LAMP_ENDPOINT_UNFINISHED_BELOW` takes for
+/// The probabilities the night A/B took for
 /// [`ConfirmPolicy::incomplete_probability`] (the first builder's night A/B
 /// on lamp-4ace, 22 Oct), and `turn_end_replay --unfinished-below` with it.
 pub const UNFINISHED_BELOW_RANGE: std::ops::RangeInclusive<f32> = 0.01..=0.6;
 
-/// The waits `LAMP_ENDPOINT_UNSURE_MS` takes for
+/// The waits the night A/B took for
 /// [`ConfirmPolicy::uncertain_blocks`], in ms: from the lamp's window to the
 /// unfinished window. `turn_end_replay --unsure-ms` takes the same.
 pub const UNSURE_RANGE_MS: std::ops::RangeInclusive<u16> = 600..=1500;
 
 /// The probability `value` asks for, if it is one in
 /// [`UNFINISHED_BELOW_RANGE`]: the voice's read of
-/// `LAMP_ENDPOINT_UNFINISHED_BELOW`, after trimming, shared with the replay.
+/// the unfinished bar, after trimming, for the replay.
 pub fn unfinished_below(value: &str) -> Option<f32> {
     value
         .parse::<f32>()
@@ -1129,7 +1084,7 @@ pub fn unfinished_below(value: &str) -> Option<f32> {
 
 /// The wait in ms `value` asks for, if it is a whole number in
 /// [`UNSURE_RANGE_MS`] and a multiple of 10: the voice's read of
-/// `LAMP_ENDPOINT_UNSURE_MS`, after trimming, shared with the replay.
+/// the uncertain wait, after trimming, for the replay.
 pub fn unsure_ms(value: &str) -> Option<u16> {
     value
         .parse::<u16>()
@@ -1185,7 +1140,7 @@ impl ConfirmPolicy {
     }
 
     /// The commit's floor at `ms` of speech, the line's start counted toward
-    /// it (`LAMP_ENDPOINT_LEAST_SPEECH_MS`, the first builder on #2602, 22 Oct
+    /// it (`coordinator::endpoint::LEAST_SPEECH_MS`, the first builder on #2602, 22 Oct
     /// 04:28), and the short lines' floor kept under it. The switch takes
     /// only 200 ms up to the profile's own floor; this is what it then sets.
     pub fn with_floor_ms(self, ms: u16) -> Self {
@@ -1228,7 +1183,7 @@ impl ConfirmPolicy {
 /// Recorded with each local endpoint; not an acoustic speech-end measurement.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct EndpointDecision {
-    /// `silence`, `model_complete`, `model_incomplete`, `model_uncertain`
+    /// `segment_limit`, `silence`, `model_complete`, `model_incomplete`, `model_uncertain`
     /// (a verdict between the thresholds, ended on the silence window) or
     /// `silence_fallback` (no usable verdict).
     pub basis: &'static str,
@@ -1266,7 +1221,7 @@ pub struct EndpointDecision {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rechecked_from: Option<f32>,
     /// The quiet waited past the end that was due, while the words so far
-    /// ended unfinished (`LAMP_SECOND_UNFINISHED_WAIT`). Absent otherwise.
+    /// ended unfinished ([`crate::unfinished_words`]). Absent otherwise.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub unfinished_wait_ms: Option<u64>,
 }
@@ -1356,6 +1311,9 @@ struct Confirmation {
     first: Option<Heard>,
     rechecked: bool,
     rechecked_from: Option<f32>,
+    /// The last pause the person went on from, for the detector's shadow
+    /// (`LAMP_ENDPOINT_PAUSE_SHADOW`, #9658); taken at once.
+    resumed: Option<PauseShadow>,
 }
 
 impl Confirmation {
@@ -1373,6 +1331,7 @@ impl Confirmation {
             first: None,
             rechecked: false,
             rechecked_from: None,
+            resumed: None,
         }
     }
 
@@ -1517,6 +1476,20 @@ impl Confirmation {
             }
         }
         if speech {
+            // A pause long enough to be asked about, which the person went
+            // on from: what an earlier commit would have done with it.
+            if self.pause_blocks >= self.policy.check_blocks {
+                let heard = match self.pause {
+                    Pause::Heard(heard) => Some(heard),
+                    _ => self.first,
+                };
+                self.resumed = Some(PauseShadow {
+                    utterance: self.utterance,
+                    pause_ms: u64::from(self.pause_blocks) * 10,
+                    probability: heard.map(|heard| heard.probability),
+                    heard_at_ms: heard.map(|heard| heard.trace.heard_at_ms),
+                });
+            }
             self.speech_blocks = self.speech_blocks.saturating_add(1);
             if !matches!(self.pause, Pause::Listening) {
                 self.generation = self.generation.wrapping_add(1);
@@ -1635,6 +1608,25 @@ impl Confirmation {
 mod tests {
     use super::*;
 
+    #[test]
+    fn delayed_playback_evidence_protects_the_whole_sparse_opening() {
+        let mut detector = TurnDetector::v1_baseline();
+        for sequence in 1..=11 {
+            detector.lamp_silent(true);
+            let frame = ObservedAudio {
+                sequence,
+                captured_at_us: sequence * 10_000,
+                samples: [0; CAPTURE_SAMPLES],
+            };
+            let result = detector.push(frame, if sequence % 2 == 1 { 0.5 } else { 0.0 });
+            assert_eq!(matches!(result, Activity::Start(_)), sequence == 11);
+        }
+        assert_eq!(detector.onset_first(11), Some(1));
+        assert_eq!(detector.onset_first(10), None);
+        detector.clear_prospective();
+        assert_eq!(detector.onset_first(11), None);
+    }
+
     /// "Stop. Please stop talking." generated with Piper's
     /// `en_US-libritts-high` voice, speaker 0 (trained on LibriTTS, CC BY 4.0,
     /// openslr.org/60; voices repository MIT), as `docs/stop-word.md` chose
@@ -1652,7 +1644,155 @@ mod tests {
             .collect()
     }
 
-    /// #3126 (`LAMP_SECOND_UNFINISHED_WAIT`): words so far ending on a
+    #[test]
+    fn continuous_speech_splits_without_missing_or_repeating_a_block() {
+        let mut detector = TurnDetector::default()
+            .with_confirmation(Box::new(Answers(0.97, None)), ConfirmPolicy::responsive())
+            .unwrap();
+        let limit = u64::from(MAX_UTTERANCE_BLOCKS);
+        let mut seen = Vec::new();
+        let mut ends = Vec::new();
+        for sequence in 1..=2 * limit + 40 {
+            match detector.push(
+                ObservedAudio {
+                    sequence,
+                    captured_at_us: sequence * 10_000,
+                    samples: [0; CAPTURE_SAMPLES],
+                },
+                0.95,
+            ) {
+                Activity::Start(prefix) => seen.extend(prefix.iter().map(|block| block.sequence)),
+                Activity::Continue(block) => seen.push(block.sequence),
+                Activity::End(block) => {
+                    seen.push(block.sequence);
+                    ends.push(block.sequence);
+                    let end = detector.last_endpoint().unwrap();
+                    assert_eq!(end.basis, "segment_limit");
+                    assert_eq!(end.quiet_ms(), 0);
+                }
+                Activity::Quiet => (),
+                Activity::Fault(reason) => panic!("{reason}"),
+            }
+        }
+        assert_eq!(ends, [limit, 2 * limit]);
+        assert!(seen.into_iter().eq(1..=2 * limit + 40));
+    }
+
+    #[test]
+    fn a_hand_stop_near_the_limit_still_waits_for_a_pause() {
+        let mut detector = TurnDetector::default();
+        let limit = u64::from(MAX_UTTERANCE_BLOCKS);
+        let mut sequence = 0;
+        let mut push = |detector: &mut TurnDetector, p| {
+            sequence += 1;
+            detector.push(
+                ObservedAudio {
+                    sequence,
+                    captured_at_us: sequence * 10_000,
+                    samples: [0; CAPTURE_SAMPLES],
+                },
+                p,
+            )
+        };
+        for _ in 1..limit {
+            push(&mut detector, 0.95);
+        }
+        detector.abandon_input((limit - 1) * 10_000);
+        assert!(matches!(push(&mut detector, 0.95), Activity::End(_)));
+        for _ in 0..100 {
+            assert!(matches!(push(&mut detector, 0.95), Activity::Quiet));
+        }
+        for _ in 0..END_SILENCE_BLOCKS {
+            assert!(matches!(push(&mut detector, 0.0), Activity::Quiet));
+        }
+        assert!((0..START_BLOCKS).any(|_| matches!(push(&mut detector, 0.95), Activity::Start(_))));
+    }
+
+    /// A classifier that answers every request at once with `probability`.
+    struct Answers(f32, Option<lamp_turn_end_wire::Token>);
+    impl Classifier for Answers {
+        fn submit(
+            &mut self,
+            token: lamp_turn_end_wire::Token,
+            _pcm: &[i16],
+        ) -> lamp_turn_end_wire::Submit {
+            self.1 = Some(token);
+            lamp_turn_end_wire::Submit::Accepted
+        }
+        fn poll(&mut self) -> Option<lamp_turn_end_wire::Outcome> {
+            let token = self.1.take()?;
+            Some(lamp_turn_end_wire::Outcome {
+                token,
+                worker: 1,
+                request: 1,
+                result: Ok(lamp_turn_end_wire::Verdict {
+                    probability: self.0,
+                    ..Default::default()
+                }),
+            })
+        }
+        fn availability(&self) -> lamp_turn_end_wire::Availability {
+            lamp_turn_end_wire::Availability::Ready
+        }
+        fn cancel(&mut self) {}
+    }
+
+    /// #9658, `LAMP_ENDPOINT_PAUSE_SHADOW`: a 300 ms pause, its verdict in
+    /// (0.97, under the 400 ms commit), then more speech: the pause is kept
+    /// with its length and verdict, and nothing ends. The line's last pause
+    /// ends it and is not kept. Off, nothing is kept and the line ends the same.
+    #[test]
+    fn a_pause_the_person_goes_on_from_is_kept_with_its_verdict_and_changes_nothing() {
+        for on in [true, false] {
+            let mut detector = TurnDetector::default()
+                .with_confirmation(Box::new(Answers(0.97, None)), ConfirmPolicy::responsive())
+                .unwrap();
+            detector.keep_pause_shadows(on);
+            let mut sequence = 0;
+            let mut push = |detector: &mut TurnDetector, probability: f32| {
+                sequence += 1;
+                detector.push(
+                    ObservedAudio {
+                        sequence,
+                        captured_at_us: sequence * 10_000,
+                        samples: [0; CAPTURE_SAMPLES],
+                    },
+                    probability,
+                )
+            };
+            let mut feed = |detector: &mut TurnDetector, n: usize, p: f32| {
+                (0..n)
+                    .filter(|_| matches!(push(detector, p), Activity::End(_)))
+                    .count()
+            };
+            let mut ends = feed(&mut detector, 120, 0.95);
+            ends += feed(&mut detector, 30, 0.01);
+            ends += feed(&mut detector, 60, 0.95);
+            assert_eq!(ends, 0, "on {on}: the pause ended nothing");
+            let kept = detector.take_pause_shadows();
+            if on {
+                assert_eq!(kept.len(), 1, "{kept:?}");
+                assert_eq!(kept[0].pause_ms, 300);
+                assert_eq!(kept[0].probability, Some(0.97));
+                assert!(
+                    kept[0]
+                        .heard_at_ms
+                        .is_some_and(|ms| (200..300).contains(&ms)),
+                    "{kept:?}"
+                );
+            } else {
+                assert!(kept.is_empty());
+            }
+            ends += feed(&mut detector, 80, 0.01);
+            assert_eq!(ends, 1, "on {on}: the last pause ends the line");
+            assert!(
+                detector.take_pause_shadows().is_empty(),
+                "the ending pause is the End's"
+            );
+        }
+    }
+
+    /// #3126 ([`crate::unfinished_words`]): words so far ending on a
     /// filler ("…eggs, um") hold the end that came due, and speech in the
     /// hold ("and some bread") goes on with the same line: one Start, one
     /// End, after the rest. The journal tells the filler class.
@@ -1703,13 +1843,11 @@ mod tests {
         assert_eq!(seen, (1, 1));
     }
 
-    /// El's read of #8243: a capture-lineage change while a line is in hand
-    /// (`discard_inactive_prefix`) drops the quiet it kept, so the start
-    /// right after its End never leads with audio from before the change.
+    /// A reset during speech preserves its endpoint. The next line starts
+    /// with fresh audio even when speech resumes immediately.
     #[test]
-    fn a_lineage_change_drops_the_kept_quiet() {
+    fn a_lineage_change_during_speech_keeps_the_endpoint_and_the_next_start_separate() {
         let mut detector = TurnDetector::default();
-        detector.keep_end_leads(true);
         let mut sequence = 0;
         let mut push = |detector: &mut TurnDetector, probability: f32| {
             sequence += 1;
@@ -1726,61 +1864,27 @@ mod tests {
         for _ in 0..50 {
             push(&mut detector, 1.0);
         }
-        let mut changed_at = 0;
         for _ in 0..u32::from(END_SILENCE_BLOCKS) - 5 {
-            changed_at = push(&mut detector, 0.0).0;
+            push(&mut detector, 0.0);
         }
         assert!(detector.active);
         detector.discard_inactive_prefix();
-        let mut ended = false;
+        let mut ended = None;
         for _ in 0..5 {
-            ended |= matches!(push(&mut detector, 0.0).1, Activity::End(_));
+            if let (sequence, Activity::End(_)) = push(&mut detector, 0.0) {
+                ended = Some(sequence);
+            }
         }
-        assert!(ended, "the line did not end");
+        let end = ended.expect("the line did not end");
         let start = loop {
             if let (_, Activity::Start(frames)) = push(&mut detector, 1.0) {
                 break frames;
             }
         };
         assert!(
-            start.iter().all(|frame| frame.sequence > changed_at),
-            "the start leads with quiet from before the change"
+            start.iter().all(|frame| frame.sequence > end),
+            "the start leads with quiet from the previous line"
         );
-    }
-
-    /// #7095 (`LAMP_END_KEEPS_REACH_BACK=on`): however long a held line's
-    /// quiet runs, what it keeps for the next pre-roll stays at
-    /// [`END_LEAD_BLOCKS`], the latest of it, and a speech block clears it.
-    #[test]
-    fn the_kept_trailing_quiet_stays_within_its_bound() {
-        let mut detector = TurnDetector::default();
-        detector.keep_end_leads(true);
-        let mut sequence = 0;
-        let mut push = |detector: &mut TurnDetector, probability: f32| {
-            sequence += 1;
-            detector.push(
-                ObservedAudio {
-                    sequence,
-                    captured_at_us: sequence * 10_000,
-                    samples: [0; CAPTURE_SAMPLES],
-                },
-                probability,
-            );
-            sequence
-        };
-        for _ in 0..50 {
-            push(&mut detector, 1.0);
-        }
-        detector.words_end(Some(Trailing::Filler));
-        let mut last = 0;
-        for _ in 0..100 {
-            last = push(&mut detector, 0.0);
-        }
-        assert!(detector.active, "the filler hold ended the line");
-        assert_eq!(detector.trailing.len(), END_LEAD_BLOCKS);
-        assert_eq!(detector.trailing.back().unwrap().0.sequence, last);
-        push(&mut detector, 1.0);
-        assert!(detector.trailing.is_empty());
     }
 
     /// The first builder's test for #828: the processed block suppressed to
@@ -1948,8 +2052,7 @@ mod tests {
         }
     }
 
-    /// The night's dials (`LAMP_ENDPOINT_UNFINISHED_BELOW`,
-    /// `LAMP_ENDPOINT_UNSURE_MS`, `turn_end_replay`'s two flags) take only
+    /// The night's dials (`turn_end_replay`'s two flags) take only
     /// their ranges, and `with_dials` sets exactly the two fields: none
     /// leaves the policy as it was, as the replay's "before" is.
     #[test]

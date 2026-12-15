@@ -303,10 +303,6 @@ struct State {
     authority: BoundaryGuard,
     started_at: u64,
     previous_at: u64,
-    /// Whether the indication just held begins a showing, for `lamp/did`.
-    shown: crate::did_ring::Episode,
-    /// The showings told as `lamp/did`, in any look.
-    notices: u64,
     /// The person's kept look, with [`LOOK_FLAG`]; red without it.
     looks: Option<LookWatch>,
     /// The look last said in the journal while shown.
@@ -325,8 +321,6 @@ impl State {
             authority: BoundaryGuard::new(controller_boot, MonoTime::from_micros(at_us)),
             started_at: at_us,
             previous_at: at_us,
-            shown: crate::did_ring::Episode::default(),
-            notices: 0,
             looks: None,
             said: None,
         }
@@ -405,7 +399,6 @@ impl State {
                 Control::StartCapture
                 | Control::ConnectReference { .. }
                 | Control::ProviderOutputCapacity { .. }
-                | Control::NameGrant { .. }
                 | Control::CheckLink
                 | Control::AirSaid { .. }
                 | Control::RingHold { .. } => {
@@ -484,13 +477,6 @@ impl State {
                 receipt.started_at().as_micros()
             );
             self.said = Some(look);
-        }
-        // Held, in any look, dark too (#8696): told once as the showing
-        // begins, that the lamp was private and nothing from while it was
-        // (#7757). The person's app shows the mute whatever the ring shows.
-        if ring.privacy_shown() && self.shown.seen(monotonic_us()) {
-            self.notices += 1;
-            crate::did_ring::told(crate::did_ring::Face::PrivacyMuted);
         }
         Ok(false)
     }
@@ -862,19 +848,27 @@ mod tests {
         ] {
             keep(&path, look);
             let asked = std::time::Instant::now();
-            while state.look() != painted {
+            // A changed look is painted on the step that reads it. The watch
+            // takes the change on its own thread, so it can come during a
+            // step, and that step is the one that paints it: the step after
+            // it, the same look within the ring's 25 ms, paints nothing
+            // (#9674: ARM64 run 48464062352, 10 Dec, `Red`, 12 frames). The
+            // step is known by the look it said it painted.
+            let before = loop {
                 assert!(
                     asked.elapsed() < LOOK_EVERY * 2,
                     "{look:?} not followed within {:?}",
                     LOOK_EVERY * 2
                 );
+                let before = sink.0.borrow().len();
                 fresh_step(&mut state, &mut ring, &mut link, &mut controller, true);
+                if state.said == Some(painted) {
+                    break before;
+                }
                 std::thread::sleep(Duration::from_millis(2));
-            }
-            let before = sink.0.borrow().len();
-            fresh_step(&mut state, &mut ring, &mut link, &mut controller, true);
+            };
+            assert_eq!(state.look(), painted, "{look:?}");
             let frames = sink.0.borrow();
-            // A changed look is painted on the very next step.
             assert_eq!(frames.len(), before + 1, "{look:?}");
             let last = frames.last().unwrap();
             match painted {
@@ -908,8 +902,6 @@ mod tests {
             );
             drop(frames);
             assert!(ring.privacy_shown());
-            // The mute notice is told in every look, dark too.
-            assert_eq!(state.notices, 1, "{look:?}");
             let _ = std::fs::remove_dir_all(path.parent().unwrap());
         }
     }
@@ -935,7 +927,6 @@ mod tests {
         let (mut state, mut ring, sink, mut link, mut controller) = live();
         fresh_step(&mut state, &mut ring, &mut link, &mut controller, true);
         assert!(sink.0.borrow().last().unwrap().peak() >= 2);
-        assert_eq!(state.notices, 1);
         let _ = std::fs::remove_dir_all(path.parent().unwrap());
     }
 
@@ -974,7 +965,7 @@ mod tests {
                     other => format!("{other:?}"),
                 })
                 .collect();
-            (stopped, events, ring.is_stopped(), state.notices)
+            (stopped, events, ring.is_stopped())
         };
         let red = told(Look::Red);
         assert_eq!(red.0.last(), Some(&true));

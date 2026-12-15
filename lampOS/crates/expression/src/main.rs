@@ -20,7 +20,7 @@ use std::{
     time::Duration,
 };
 
-const USAGE: &str = "lamp-expression serve [--enable] [--bus-root PATH] [--clock-id ID] [--catalogue FILE] [--startle FILE] [--record FILE] [--seconds N] [--utc-offset-minutes N | --zone system|NAME] [--kernel-clock] [--head-touch] [--offline-face]\n\
+const USAGE: &str = "lamp-expression serve [--enable] [--bus-root PATH] [--clock-id ID] [--catalogue FILE] [--startle FILE] [--record FILE] [--seconds N] [--utc-offset-minutes N | --zone system|NAME] [--kernel-clock] [--head-touch]\n\
 lamp-expression replay --input FILE [--output FILE] --clock-id ID [--enable] [--catalogue FILE] [--startle FILE] [--until-us N] [--long]\n\
 lamp-expression import --clock-id ID [--long] [--utc-offset-minutes N | --zone system|NAME] FILE...\n\
 lamp-expression catalogue\n\
@@ -33,22 +33,13 @@ Output files are created new, never overwritten. Live --record is bounded to 64 
 local time's minutes east of UTC (420 in Vietnam), the same all year; --zone system reads the\n\
 lamp's own time zone (or names one), follows its daylight saving and takes up a zone setup\n\
 changes without a restart. A catalogue with autonomous sleep needs one.\n\
-LAMP_REST_REQUESTS=on selects leased skill rest/wake requests instead of the automatic\n\
-night/presence schedule; off otherwise. It does not enable actuator output without --enable.\n\
-LAMP_REST_THROUGH_SOUNDS=on: asleep for the night, the voice thinking does not wake the lamp,\n\
-only its own answer does (#1672); its name stirs it, settling back with no answer in 5 s\n\
-(#4285); a touch and a reminder still wake it. Off otherwise.\n\
+Skills' leased rest and wake requests are taken; the built-in night/presence schedule is the\n\
+fallback while no skill claims the night. Actuator output still needs --enable.\n\
 --kernel-clock gives the time of day only while the kernel says the clock is set.\n\
 --head-touch reads the head's requests from --touch Controls: a hand kept on the head is leaned\n\
 into, a three-second hold puts it to sleep, a tap wakes it (docs/alive.md, #711).\n\
---offline-face draws listening as not ready while lamp/online says the lamp is offline.\n\
 --startle reads the startle, a glance at a sudden sound, from its skill's file (#2822): serve\n\
 reads /var/lib/lampOS/skills/startle/skill.toml without it, replay none. No other startle.\n\
-LAMP_EXPRESSION_HEAD_DOWN=on stops every expressive move (no nod, look or tilt) while room/activity has said head_down\n\
-for a few seconds, so the lamp does not fidget while you read or write; the breath and the idle light stay, and it moves\n\
-again as the head comes up; off otherwise.\n\
-LAMP_REMARK_GLANCE=on glances once, with the startle's move, when someone in a busy room said\n\
-something about the lamp and the voice said nothing (voice/remarked, #4175); off otherwise.\n\
 No command opens hardware, launches a provider, or changes a device's service settings.";
 
 #[derive(Debug, Default)]
@@ -56,7 +47,6 @@ struct Arguments {
     command: String,
     enabled: bool,
     kernel_clock: bool,
-    offline_face: bool,
     bus_root: Option<PathBuf>,
     clock: Option<String>,
     catalogue: Option<PathBuf>,
@@ -113,7 +103,6 @@ fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Option<Arguments
                 "--kernel-clock",
                 "--head-touch",
                 "--zone",
-                "--offline-face",
             ]
             .contains(&option.as_str()),
             "replay" => [
@@ -137,10 +126,6 @@ fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Option<Arguments
         }
         if option == "--enable" {
             out.enabled = true;
-            continue;
-        }
-        if option == "--offline-face" {
-            out.offline_face = true;
             continue;
         }
         if option == "--kernel-clock" {
@@ -312,37 +297,17 @@ fn run(args: Arguments) -> Result<(), Box<dyn std::error::Error>> {
         (None, "serve") => Some(PathBuf::from(startle::INSTALLED)),
         (None, _) => None,
     };
-    // The glance at a remark (#4175) is the startle's move, off unless
-    // `LAMP_REMARK_GLANCE=on`: without the startle there is none.
-    let remark_glance = runtime::remark_glance_on(
-        std::env::var(runtime::REMARK_GLANCE_ENVIRONMENT)
-            .ok()
-            .as_deref(),
-    );
     if let Some(path) = startle {
         match startle::read(&path) {
             Ok(clip) => {
                 eprintln!("lamp-expression: the startle from {}", path.display());
-                if remark_glance {
-                    match startle::remark(&clip) {
-                        Ok(remark) => catalogue.behaviours.push(remark),
-                        Err(error) => eprintln!(
-                            "lamp-expression: no glance at a remark until a restart: {error}"
-                        ),
-                    }
-                }
                 catalogue.behaviours.push(clip);
             }
             Err(error) => eprintln!("lamp-expression: no startle until a restart: {error}"),
         }
     }
-    let rest_requests = runtime::rest_requests_on(
-        std::env::var(runtime::REST_REQUESTS_ENVIRONMENT)
-            .ok()
-            .as_deref(),
-    );
-    // With rest requests on as well: with no skill claiming the night, the
-    // built-in schedule is the fallback (#940), and it needs the zone too.
+    // With no skill claiming the night, the built-in schedule is the
+    // fallback (#940), and it needs the zone too.
     if args.command == "serve"
         && catalogue
             .alive
@@ -391,43 +356,9 @@ fn run(args: Arguments) -> Result<(), Box<dyn std::error::Error>> {
     if args.head_touch {
         service = service.with_head_touch(&bus)?;
     }
-    if rest_requests {
-        service = service.with_rest_requests(&bus)?;
-    }
-    if runtime::rest_through_sounds_on(
-        std::env::var(runtime::REST_THROUGH_SOUNDS_ENVIRONMENT)
-            .ok()
-            .as_deref(),
-    ) {
-        eprintln!(
-            "lamp-expression: {}=on: asleep for the night, only the voice speaking wakes it, not its thinking (#1672); its name stirs it (#4285)",
-            runtime::REST_THROUGH_SOUNDS_ENVIRONMENT
-        );
-        service = service.with_rest_through_sounds();
-    }
-    if remark_glance {
-        service = service.with_remark_glance(&bus)?;
-    }
-    if runtime::head_down_on(
-        std::env::var(runtime::HEAD_DOWN_ENVIRONMENT)
-            .ok()
-            .as_deref(),
-    ) {
-        eprintln!(
-            "lamp-expression: {}=on: a head held down stops the expressive moves while it lasts",
-            runtime::HEAD_DOWN_ENVIRONMENT
-        );
-        service = service.with_head_down(&bus)?;
-    }
-    if args.offline_face {
-        service = service.with_offline_face(&bus);
-    }
-    // The character's energy level, under the body's own switch (#6893).
-    if lamp_body::energy_in::enabled_from_environment() {
-        service = service.with_energy(&bus);
-    }
-    // The lamp's one breath, where Mood keeps it (#1670); Mood is off unless
-    // `LAMP_MOOD=on`, and with no fresh mood the breath is as before.
+    service = service.with_rest_requests(&bus)?;
+    service = service.with_energy(&bus);
+    // Keep the plain breath when the shared mood is stale.
     service = service.with_mood_breath(&bus);
     eprintln!(
         "lamp-expression: started mode={} clock_id={} root={}{}{}",

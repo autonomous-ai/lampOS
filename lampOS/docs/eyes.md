@@ -34,199 +34,10 @@ sees" with what has and has not been shown of it.
   service had ended once that afternoon on a late audio reference, in the
   same second as the SD card retuned itself; whether heat had a part in
   that is not known.
-- With `--steady-rate on` (off unless given, so four a second stays the
-  default and one install can show both), while one face has sat still
-  for 3 s it looks every 500 ms instead (`src/steady.rs`, #705). Still
-  means the one face near enough to follow (at least 0.15 of the height;
-  with `--recogniser`, a known face, and the same name throughout) has
-  kept its centre within 0.06 of a half-picture and its height within
-  0.03 of where it settled. Those are the eyes' own numbers: a person
-  sitting at the desk wanders 0.01 to 0.02 of the picture from look to
-  look, `still.rs` holds a place to 0.03 of it, and the body turns for
-  nothing under 0.15 across. With `--recogniser` (the product unit and
-  lamp-4ace), someone who never asked to be remembered is never steady,
-  and a missed print or a name flip starts the 3 s again.
-- It goes back to every 250 ms when the face moves past those margins, a
-  second face comes near, it is lost, looks stop coming for a second (a
-  camera closed), another name is known, or a full look or a remember is
-  under way. The change is seen at the first look after it, and while
-  steady that look comes up to 500 ms after the last one, so a move, a
-  second face or a face leaving is seen up to 250 ms later than before.
-  Turning toward someone who moves starts up to 250 ms later too: the
-  body waits 400 ms of stillness and then three sights, and from the
-  second sight on they are 250 ms apart again. A face that settled
-  within 0.06 of the body's 0.15 line (common, since a correction takes
-  out 70 % of the offset and leaves a face at 0.09 to 0.15) can stay
-  steady while it waits for a correction, and its three sights then
-  take 1.5 s instead of 0.75 s.
-- Downstream, the body is still sent every look and its gaze has no
-  staleness for a face but `LOST_US`, 6 s without one. Two places come
-  closer to their edge: the ring's eye (`crates/voice/src/ring_sight.rs`,
-  `FRESH_MS` 700) gets looks 500 to 600 ms apart, so its margin before a
-  look counts as stale falls from about 450 ms to 100 to 200 ms, and on a
-  hot, busy board a late look sends the eye toward the middle for about
-  100 ms; Expression's `faces_stale_us` 500000 (`deploy/*/expression*.json`)
-  runs out near the end of each gap, which nothing reads today. The
-  presence file (stale after 1.5 s), the bus (`LASTS`, 2 s) and the
-  others that keep a face for 2 s or more are fresh at 500 ms.
-- The cost, measured at four looks a second with someone at the lamp:
-  on lamp-4ace 44 % of a core; on lamp-52e6 (1280x960, no
-  `--recogniser`) 61 to 66 ms a look and 26 % of a core at 39 to 40 looks
-  per 10 s. The half rate itself is not measured on any lamp yet.
-  Recognition (one print every 2 s, over 100 ms on the lamp) does not
-  halve, so the saving is less than half of those numbers.
-- With `--look-on-change on` (off unless given; `src/change.rs`, #705, the
-  lamp's heat), once no face has been found for 4 s, and no full look or
-  remember is under way, a glance whose frame is like the last one the
-  detector ran on is said to hold no face without running the detector;
-  the detector still runs at least every 3 s, and at every glance until
-  the picture has been still for two glances in a row. So someone who
-  walks in and sits down is detected at each glance while they move and
-  at the two after: a frame the detector misses (dim light, half turned,
-  at the edge) costs one glance, not 3 s (the reviewer on #1441). It was
-  3 s of glances after each change, which on lamp-4ace's empty office kept
-  64 % of the glances detected as "settling" (#1460, 18 Oct, 11:22 to
-  11:42). With nobody in view the
-  glances cost lamp-4ace 104 to 130 ms of a core each, 16 or 17 every 10 s
-  (02:00 to 05:00 on 18 Oct, 0 faces): about 20 % of one core all night,
-  which a look every 3 s brings to about 4 % for a still room and a
-  still head. The frame is compared as a
-  32 by 24 grid of cells, each the mean grey of its pixels (ten by ten in
-  the working frame), against the last frame the detector ran on, not the
-  last one seen, so a slow change in one place adds up. Each cell's change
-  is taken less its row's median change, so what the whole frame does
-  (the camera's exposure, the room's light) and what a whole row does (a
-  light's flicker, drawn by the rolling shutter as bands across) are not
-  a change; and each cell learns its own noise from the empty room's
-  glances, so a screen or a plant that flickers in one place stops
-  counting once learned. A cell's noise falls about twenty glances back but
-  rises five times slower, so a person moving in one place unseen (their
-  back turned, pacing, fidgeting) is not taken for noise in a few
-  seconds: their first eight seconds of glances are detected, and after
-  that the 3 s look still finds them. The lamp check should try it (the
-  reviewer on #1460). Three cells or more past 12
-  greys and eight times their own noise are a change. Rising slower than
-  it falls, the noise settles low, near 0.4 of a steady noise's spread:
-  at four times it (as it was), about 48 of 768 cells pass on noise
-  alone in a simulation of steady noise, which is consistent with
-  lamp-4ace's empty office (33 cells a glance after eleven minutes, #1479,
-  18 Oct) but not yet shown to be its cause: the 10 s line's new numbers
-  will show it; at eight times, with rates of 0.01
-  up and 0.05 down, under one does, a person moving in one place stays a
-  change for fourteen glances, and a cell is deaf for about 26 glances
-  after a learned flicker stops (the 3 s look still runs). A test with
-  every cell moving by a spread of 8 greys a glance counts 99 of 100
-  glances changed by the old rule and at most 5 by this one. The 10 s line
-  says the learned noise's median and p90 over the cells, and how far a
-  glance's cells move, to check it on the lamp. On lamp-4ace's empty
-  office the plain rule, against the previous frame, saw 49 cells change
-  a frame (#1441, 18 Oct, 10:00 to 10:20), and no glance was skipped;
-  this is the rule that followed (#705). A sensor's noise averages out over a
-  cell (no false change on a dark wall with ±20 greys a pixel, in the
-  reviewer's probe); a face at 0.15 of the height (`sight::LEAST_SIZE`,
-  the smallest the body turns to) changes six cells or more from 15 greys
-  of contrast. A smaller or fainter face, such as a co-worker's at 0.08
-  to 0.14 across the office, may change fewer and wait for the 3 s look. Someone coming into
-  view changes the picture, so the glance after it runs the detector, as
-  before; the head moving is a change too, and each change past the bar
-  brings back detection for the changed glance and the two after: a head
-  that idles every few seconds keeps more of today's rate. The whole room's light
-  changing is not a change; the 3 s look still covers it. Nor is a change
-  while the lamp's own light changes: at each glance the eyes read
-  `light/state` from the bus, and a glance whose light differs from one of
-  the two before (the change and the ring's fade) counts a change as the
-  lamp's own (`OwnLight`): not detected, and its noise not learned. The
-  first glance after is compared with the frame from before, so the new
-  light counts once. On lamp-4ace the twenty minutes with the light scene
-  and the battery changed far more cells than a quiet twenty (#1479,
-  18 Oct), but the two ran different builds, so the light's share is for
-  the next run to show. The lamp speaking does not count: people come
-  over or turn to a lamp exactly when it talks (the reviewer on #1479).
-  What it costs: someone who comes in during the light's two glances is
-  seen at the first glance after. Any face found, even
-  one too small to follow (but not one `--leave-still-faces` leaves out),
-  keeps every glance detected for 4 s. A glance not detected tells the
-  body, the bus and the known file what a look with no face tells them,
-  as often as today. **The trade the switch makes:** someone in view but
-  not found (their back turned, reading) who has kept still for two
-  glances and
-  then turns slowly to the camera, changing the picture less than the
-  bar, is found at the next 3 s look, not the next 600 ms one; the lamp
-  check should try it. Tests: `change.rs`'s
-  `noise_is_no_change_and_a_face_is_and_the_frames_light_is_not`,
-  `flicker_bands_exposure_and_a_screen_are_no_change_but_a_face_is`,
-  `a_flicker_that_stops_does_not_leave_its_cells_deaf_for_long`,
-  `a_person_moving_in_one_place_is_not_learned_as_noise_in_seconds`,
-  `the_lamps_own_light_changing_is_not_a_change`,
-  `an_empty_still_room_is_detected_every_three_seconds_and_a_change_at_once`,
-  `a_walk_in_and_sit_down_is_detected_at_every_glance_until_still_for_two`,
-  `without_the_switch_every_glance_is_detected` and
-  `a_face_an_ask_or_a_remember_is_never_an_empty_room`. Raising the bar to
-  40 cells, lowering it to 2 greys, waiting 6 s instead of 3, comparing
-  with the last frame seen, or never detecting a changed frame each fails
-  one of them. Not yet run
-  on a lamp: the saving and a sit-down's time to a look are to be measured
-  on lamp-4ace.
-- With `--change-persist on` (only with `--look-on-change on`; off unless
-  given; `src/change.rs`, `Rule::Persist2`) the change bar uses the
-  "persist-2" rule: a cell counts only if it was past the bar (12 greys and
-  eight times its noise, after the row's median change) in this compared
-  glance and in the one compared before it, and the frame has changed when
-  three or more such cells are; the first compared glance has none before
-  it. Noise in a dark room lands in a few scattered cells for one glance
-  at a time, so it stops running the detector; a person who walks in
-  changes the same cells two glances running, so they are a change at the
-  second glance: at most one glance (about 0.6 s with nobody in view)
-  more before the first detection. The 3 s look, the two settling glances
-  after a change, the lamp's own light and the busy room (a face under 4 s
-  ago, a full look asked for, someone being remembered) are as without it,
-  and without it the bar is exactly as before. Why: `--glance-log` on
-  lamp-c0a4's dark empty office, 1027 glances replayed by
-  `examples/glance_replay.rs` (the same definition as the code), skipped
-  22.8% of the empty-room glances by the current rule and 64.2% by
-  persist-2. Not yet run live on a lamp: a night's looks and a walk-in's
-  time to a look are owed.
-- With `--glance-log /var/lib/lampos-eyes/glance.log` (only with
-  `--look-on-change on`; off unless given; `src/glance_log.rs`) each
-  compared glance is written to that file as one JSON line of numbers, so the change bar's rules can be
-  replayed offline: `at_us` (monotonic), `changed` (the active rule's
-  verdict), `rule` (only with `--change-persist on`: `persist-2`; absent,
-  the line is the current rule's, as before), `lit` (the lamp's own light changing), `cells` (cells past the
-  bar), `mask` (the 768 cells past the bar by the current rule, one bit a
-  cell in row order, as hex), `ratio` (each cell's change over its learned
-  noise before this glance teaches it, times 8, floored, at most 255; 255
-  while the noise is 0; hex, a byte a cell), `resid_greys_q` (each cell's
-  change in greys after its row's median change is taken out, floored, at
-  most 255; hex, a byte a cell), `frame_shift` (the frame's median change
-  in greys), `detect` and `why` (`changed`, `settling`, `every`, `face`,
-  `asked`, `remembering`, `lit` or `skipped`) and `faces` (how many faces the
-  detector found that `--leave-still-faces` kept, so the faces the body
-  was told of; 0 when the detector did not run). It holds no picture: no pixel and
-  no cell's grey, only how much each cell changed after the frame's and
-  its row's shift are taken out (test
-  `a_line_per_compared_glance_with_no_grey_in_it`). It is still a
-  timeline of when someone was at the lamp (`faces` and `at_us`, with each
-  glance's change map), so it is kept in one place only: the path is
-  pinned to `/var/lib/lampos-eyes/glance.log` (any other is refused at
-  start), beside `seems.log`, and the reset plan
-  (`reset-plan-product.json`) names it, so a reset wipes it. Each start
-  makes it new: a log an earlier start left is removed (a link is removed,
-  not followed), then the file is created 0600 with `O_EXCL` and
-  `O_NOFOLLOW`, in a folder no one else may read (0700) (test
-  `each_start_makes_the_log_new`); it stops 20 minutes after its first line or at
-  50 MB, whichever comes first (a line is about 3.4 KB). `cargo run -q -p
-  lamp-eyes --example glance_replay LOG...` scores each log's glances
-  under the current rule, `persist-2` (a cell counts only if past the bar
-  in this glance and the one before), `ratio-12` and `ratio-16` (12 or 16
-  times the noise), and the noise learned again at other rates: the share
-  of empty-room glances each would skip and, with a face in the log, how
-  many looks after the first glance with a face it would have run the
-  detector. A replay cannot know what a rule that detected other glances
-  would have compared later glances to: the log's changes are against the
-  frames the eyes really ran on. It is a test and measurement flag: no
-  product unit passes it, and no file under `deploy/` may (test
-  `nothing_deployed_passes_glance_log`); a builder adds it by hand for a
-  measure, copies the log off and takes the flag away again.
+- Face detection runs on every scheduled look, even if the frame has
+  barely changed. A small stationary face remains eligible. The old
+  change detector and glance recorder are no longer command-line options.
+  Offline tools can still read previously recorded scores.
 - It sends one datagram per look to the body's gaze socket and nothing else
   anywhere:
 
@@ -240,8 +51,8 @@ sees" with what has and has not been shown of it.
   share of the picture's. `turned` is how far its nose is from the point
   between its eyes, in eye distances: about 0 for a face turned to the
   camera.
-- Without `--sight-file` (and without `LAMP_EYES_CAMERA_IMAGE=on`, "The
-  camera stream" below) no frame is written anywhere, kept between looks
+- Without `--sight-file`, no frame is written anywhere other than the
+  camera stream's file ("The camera stream" below), kept between looks
   or sent anywhere, but for one: with `LAMP_EYES_NPU=shadow` or `on`, each
   look's 320 by 256 picture goes to lamp-npu's `faces` socket for the
   detector's run (with `,mesh` a meshed face's crop, with `,print` a
@@ -249,19 +60,7 @@ sees" with what has and has not been shown of it.
   ("YuNet on the NPU", below). With it, the newest frame and no other is kept in that
   one file ("What the model sees", below). A line in the journal every ten
   seconds says how many frames came, how many were looked at, in how many
-  there was a face and how long a look took, and ends `, steady` while it
-  looks half as often (only with `--steady-rate on`). With
-  `--look-on-change on` it also says how many of the looks were unchanged
-  and not detected, and the detector's own time as "ms a detected look":
-  a skipped glance costs only the JPEG decode and the grid (not measured
-  on a lamp; the line's two numbers show it), so the line's "ms a look"
-  is then per glance, far under a detection's cost, and the heat
-  comparisons read "ms a detected look". With a sight file it also says
-  the file's size a frame and what its check, write and rename each took.
-  With `--full-look`, the "sight file" stage also holds the working
-  frame's decode and re-encode at 320 across (`full_look::working`), which
-  those three do not time. That was about 41 ms of every look on lamp-4ace
-  (#1441), while the write itself is about 0.01 ms. **With
+  there was a face and the mean time per look. **With
   `--sight-from-look on`** (with `--full-look` and `--sight-file`, off unless
   given), the working frame is encoded from the look's own picture, decoded
   and shrunk to 320 across for the detector already
@@ -269,30 +68,17 @@ sees" with what has and has not been shown of it.
   laptop, 0.72 ms against the shrink's 5.9 ms for a 1280 by 960 frame (Ten
   on #2602, 22 Oct 05:4x). It's the same file and size, and no reader
   changes. It's kept just after the decode, so a frame that doesn't decode
-  leaves the one before it, and the stage still counts it as "sight file".
+  leaves the one before it.
   The product passes `--full-look 1280x960` with `--sight-from-look on`
   since #2791's product half: on lamp-75c9 a look went from about 125 ms
   at 320 by 240 to 137.5 ms (an empty desk, 4 minutes each), for a
-  "what do you see" still 1024 across instead of 320. Since 8 Dec it is
+  "what do you see" still 1024 across instead of 320 (the eyes' still then;
+  since #10242 the camera's own 1280 by 960 frame). Since 8 Dec it is
   one encode a look (`full_look::encode_best_first`): the best quality
   (85) first, which a 320-across frame fits within 64 KiB, where the
   lowest quality's probe (50) made it two. A frame that does not fit at
   85 goes on as before, so the file's bytes are the same; on an M-series
   Mac the two encodes took 1.1 ms of a look's 4.4 ms of picture work.
-  It goes on to say why each
-  glance was detected, or not because the lamp's own light changed
-  (the picture changed, it was settling within two glances of
-  a change, the 3 s look, the first glance, a face found under 4 s ago, a
-  full look asked, or someone being remembered), the most and the mean
-  cells changed against the bar of 3, over the empty-room glances it
-  compared (and how many: none while a face keeps the room busy), the
-  same glances counted the plain way and with only the rows taken out,
-  and the frame's mean shift in greys, where a look's time went (the sight
-  file, the decode, the grid, the detector and the rest), and how many
-  looks found faces but none to follow. On lamp-4ace's first hour with the
-  switch (18 Oct, 08:30 to 09:30) almost no glance was skipped and half a
-  look was not the detector; these say which reason held and where the
-  rest of the time goes.
 - It never moves anything and decides nothing about the conversation. It
   recognises a face only for someone who asked the lamp to remember them
   ("Who is there", below), and nobody else.
@@ -316,6 +102,42 @@ camera closed: not permitted` marks the camera shut. A voice service killed
 outright says nothing, and the eyes close on the 1.5 s. The rule is the same as for its ears: the camera may look
 exactly while the microphone may listen.
 
+**Only the voice service is heard there.** The socket is the eyes' own
+(`lampos`, in `/run/lampos-eyes`), so root and every part that runs as
+`lampos` (lamp-skills, lamp-cloud, lamp-tasks' agents and the rest) could
+write to it, and before this check any of them could turn the camera on.
+Now the kernel names each datagram's sender. The socket passes credentials
+from before it is bound (`SO_PASSCRED`,
+`lamp_ipc::caller::bind_passing_credentials`), and each datagram comes with
+its sender's pid and uid (`SCM_CREDENTIALS`, `recv_with_caller`). Only root
+can attach credentials other than its own. The sender's unit is read from
+its pid's cgroup when the datagram is read (`lamp_ipc::caller::unit_of`).
+Only `lamp-voice.service` run as root is heard (`permit::sender_may`, the
+same check the who socket makes for a required-face ask). A datagram from
+anyone else, or from a sender the kernel did not name, is dropped before it
+is parsed: it never opens, keeps or extends the camera, and asks for no close
+receipt and no full look. Each one is counted. The first from each sender (by
+unit and uid, up to 16 senders) is said once, with numbers and a unit name
+only, never what it sent:
+
+```
+lamp-eyes: a permit datagram from lamp-skills.service as uid 990 refused: only lamp-voice.service as root may grant the camera (1 refused so far)
+```
+
+There is no switch: every lamp has the check. The voice's own datagrams work
+as before: the yes every 0.5 s, the no, the close receipt's ask and the full
+look's ask. The check reads one small file in `/proc` per datagram, about two
+a second. Credentials are attached when the datagram is sent, but the unit is
+read when it is received. A voice that says no and is gone before the eyes
+read it names no unit, so that no is dropped and the camera closes on the
+1.5 s. Only a stop that ends the process that fast can do this; a mute leaves
+the voice running. The eyes' unit must not hide other users' processes
+(`ProtectProc=invisible`), or no sender would be named and the camera would
+never open. Off Linux no sender is named, so nothing is heard. The simulator
+and the virtual lamp don't run lamp-eyes, and their stand-in eyes
+(`crates/sim/src/eyes.rs`, on the lamp folder's own `eyes.sock`) are
+unchanged. Tests supply their own check (`Permit::listen_allowing`).
+
 For the onboarding privacy step the voice may follow its no with
 `{"close_receipt":N}`. Once the camera is shut, after the device's stop has
 returned and never while it is open, the eyes say so on `eyes/camera_closed`
@@ -337,6 +159,37 @@ This is a narrower arrangement than the camera worker described in
 interaction authority's own camera grant and hands frames to other
 processes. The eyes use that crate's port for the device and nothing of its
 frame link. Joining the two is still to do.
+
+### The runtime folder (#10243)
+
+`/run/lampos-eyes` holds what the eyes write while they run: `permit.sock`,
+`who.sock`, `frames.sock`, the sight file (`sight.jpg`), the full look
+(`look.jpg`), `known` and `tellable`. lamp-seen and lamp-npu
+run as the same user (`lampos`) and must not read it, so they hide it
+(`InaccessiblePaths=-/run/lampos-eyes`); lamp-cloud and lamp-skills read
+`known` there by design. A `-` path is skipped when it
+is not there as the part starts, so the folder is made at boot by the
+product's tmpfiles (`lampos.conf`, `lampos`'s, 0755), before any part
+starts: lamp-seen starts before the eyes. And the eyes' unit keeps it
+across a stop (`RuntimeDirectory=lampos-eyes`,
+`RuntimeDirectoryPreserve=yes`): a folder removed under another part's
+hide takes the hide with it (the kernel detaches a mount on a removed
+folder), so the folder made again at the next start would be open to that
+part. In place of the removal, the unit empties it at each start and after
+each stop, a crash or a kill included (`ExecStartPre=` and
+`ExecStopPost=`, `find /run/lampos-eyes -mindepth 1 -delete`, as
+`lampos`), so no frame, full look, known name or socket outlives the run
+that wrote it, as when systemd removed it. Nothing in it was ever kept
+across a restart: the sitting is in `/run/lampos-eyes-kept` ("A sitting
+kept across a restart") and `camera/image`'s file in
+`/run/lampos-eyes-image` ("The camera stream"), each a folder of its own. A
+reset that starts setup in place empties it too, the folder kept
+(`reset::VOLATILE`, setup.md, "The reset"). Before this the folder was the
+eyes' `RuntimeDirectory=` alone, and both gaps were open in the product: at
+boot lamp-seen started with no hide, and after any stop of the eyes (an
+update, a restart on a crash) lamp-seen and lamp-npu were without it until
+their own next start. That is read from the units and the kernel's rule,
+not yet shown on a lamp.
 
 ## What the model sees
 
@@ -429,25 +282,61 @@ what do you see?". The picture that went with the look was the working
 frame, 320 by 240: the office, the person side-on, and nothing to tell what
 was held up. The answer was wrong.
 
-With `--full-look WIDTHxHEIGHT` and `--full-look-file PATH` (the two go
-together, and the path is not the sight file's) the eyes' stream is
-opened at that size instead of 320 by 240, and nothing else about the faces
-changes: the detector shrinks every frame to its own 320 by 256, as it
-always could, and every face size is a share of the picture. The working
-frame is kept in `--sight-file` as before, at each look, 320 across: the
-full-size frame is shrunk by averaging and encoded again (decoded a second
-time after the detector's decode), so `lamp-policy --images` (#873) and
-anything else reading the sight file still finds a picture under a second
-old at any time; a stream fallen back to 320 by 240 is kept as it comes.
-The still never goes there. `--full-look-file` holds only a still taken
-when the voice service asks, `{"look_full":ID}` on `--permit-socket` (an id from 1),
-or `{"look_full":ID,"side":PIXELS}` for a larger one (below; anything else in
-the ask, or a side outside 320 to 4096, asks nothing):
+With `--full-look WIDTHxHEIGHT` the eyes' stream is opened at that size
+instead of 320 by 240, and nothing else about the faces changes: the
+detector shrinks every frame to its own 320 by 256, as it always could, and
+every face size is a share of the picture. The working frame is kept in
+`--sight-file` as before, at each look, 320 across: the full-size frame is
+shrunk by averaging and encoded again (decoded a second time after the
+detector's decode), so `lamp-policy --images` (#873) and anything else
+reading the sight file still finds a picture under a second old at any
+time; a stream fallen back to 320 by 240 is kept as it comes. That size is
+the size of `camera/image`'s frame ("The camera stream", below), which is
+take a look's picture: the product passes `--full-look 1280x960`.
+
+The eyes make no still of their own for a look (#10152). Take a look's
+picture is a `camera/image` frame that the voice keeps itself ("The voice's
+look from `camera/image`", below). Until #10242 the voice asked the eyes
+for a still (`{"look_full":ID}` on `--permit-socket`), and the eyes waited
+for the head to settle, made the still to fit 64 KiB and 1024 across (184
+KiB at an asked side), marked it with the ask's id and kept it in
+`--full-look-file` for 15 s. All of that is gone:
+
+- `--full-look` alone sets the camera's size; it no longer needs
+  `--full-look-file`.
+- `--full-look-file PATH` and `--full-look-movement on|off`, which older
+  units still pass, are each taken once and ignored, their
+  values never read, with one journal line at start:
+
+  ```text
+  lamp-eyes: --full-look-file is no longer used: the eyes make no still for a look, whose picture is a camera/image frame (#10152)
+  lamp-eyes: --full-look-movement is no longer used: the eyes make no still for a look (#10152)
+  ```
+
+  Either one given twice is refused, as any option is ("unknown or
+  duplicate option").
+- `{"look_full":ID}` on `--permit-socket`, with a side or without, is
+  ignored and asks nothing, as is anything there but the camera's yes and
+  no and `{"close_receipt":N}`. A voice from before #10242 that sends it
+  gets no still, and its look says the eye was shut.
+- Nothing is written to `/run/lampos-eyes/look.jpg` or
+  `/run/lampos-eyes/full-look.jpg`, and the full look's journal lines ("a
+  full look: W by H, N bytes, the head waited for N ms, made in N ms", "no
+  full look: ...", "a full look asked for with the camera shut") are gone.
+  The sight file (`/run/lampos-eyes/sight.jpg`) stays: lamp-control, the
+  dev bridge, lamp-4ace's lamp-policy and the simulator read it.
+
+**The head's settling** (`lamp_msgs::head_settle`, re-exported in
+`lamp_eyes::full_look`, where its tests and
+`crates/eyes/tests/full_look_replay.rs` stay). A look's picture is taken
+once the head has settled. The rule was first written for the eyes' still
+(#842, #1251); the voice's look from `camera/image` waits by it now, and the
+eyes wait for nothing.
 
 1. The head is the body's. It already turns to the face the eyes see
    (`--gaze-socket`) and to a call (`--look-at-name on`); nothing new is
-   asked of it. The still waits only while the head moves, as
-   `body/joint_states` on the bus says (read twenty times a second):
+   asked of it. A look waits only while the head moves, as
+   `body/joint_states` on the bus says:
    `base_yaw`, `head_pitch` or `head_roll` turning faster than 25 counts a
    second (two counts in the 80 ms over which the body works out a joint's
    speed), or asked to a place more than 64 counts from where it stands,
@@ -466,10 +355,10 @@ the ask, or a side outside 320 to 4096, asks nothing):
    resting goals by up to 7 counts, all inside 64. Once the head has moved
    since the ask, a slow reading may be a pause inside the move (52e6 at
    18.88 s: base_yaw at -263 counts a second, then -25 and 0, then +225),
-   so the still waits for 0.3 s with each head joint within 6 counts
+   so the look waits for 0.3 s with each head joint within 6 counts
    (0.0092 rad) of where it stopped, as it does when the body does not say
    how fast the joints turn. Replaying that 52e6 file (an ask every 10 ms,
-   joints read at the ask and every 50 ms, a frame every 33 ms), a still
+   joints read at the ask and every 50 ms, a frame every 33 ms), a picture
    taken while the head turned: 15 of 522 asks with the head turning at the
    ask (15 before), 174 of 531 with it moving within 300 ms (82 before), 0
    of 3,070 with it still (73 before), and ask to still 17 ms at rest (349
@@ -478,7 +367,9 @@ the ask, or a side outside 320 to 4096, asks nothing):
    joint states on the bus (no body, `LAMP_BUS` off on either side) it does
    not wait; a paused body's joints do not turn.
 
-   With `--full-look-movement on` (off unless given) the head settles on
+   With `head_of`'s `movement` argument (the eyes' `--full-look-movement
+   on` while they made a still; no flag sets it now, and the voice's look
+   passes it off) the head settles on
    movement only: no joint's distance to its goal counts, and what is
    waited for is the camera's aim turning faster than 25 counts a second
    about any axis: base yaw, head roll, and in the arm's plane head pitch
@@ -503,39 +394,53 @@ the ask, or a side outside 320 to 4096, asks nothing):
    second it is under a pixel a frame at 1 m and 1024 across. The 0.3 s wait
    after a move, the 160 ms freshness and the 2 s bound are as above. Off,
    the head settles as described above and the arm is not read.
-2. The still is the first frame after that. It is passed as it is when it is
-   a whole JPEG of at most 64 KiB and 1024 across; otherwise it is decoded,
-   shrunk to 1024 across by averaging, and encoded (`jpeg-encoder`, pure
-   Rust) at quality 85, 75, 65 or 50, the first that fits 64 KiB less 64
-   bytes, smaller again if none does. 64 KiB is the provider's image bound
-   (`lamp_gemini::MAX_IMAGE_BYTES`). Each size is tried at quality 50 first,
-   and one that does not fit even then is shrunk without the other three
-   (the same still as before, in fewer encodes). An ask with a side
-   (`full_look::Ask::bounds`) is made the same way to that side across, never
-   enlarged, and to 184 KiB less 64 bytes (`full_look::LARGE_MOST_BYTES`);
-   `--full-look-file` takes up to 184 KiB. Without a side nothing changes.
-3. It is marked with the ask's id: a JPEG comment right after the start of
-   the image, `lamp-look ID` (`full_look::tagged`), a number and nothing
-   more. The voice service takes a still only with its own ask's id, so a
-   still of an earlier ask that is written late, after a newer ask was
-   sent, is never taken for the newer one.
-4. It is written to `--full-look-file` (mode 0600, replaced whole as the
-   sight file is), and removed 15 s later, or when the camera closes. 15 s
-   is how long the voice service waits for a look to begin
-   (`sight::LOOK_BEGINS_WITHIN`): the look goes once the lamp has finished
-   saying it will look, and the still is made while it is saying so. The
-   first build removed it after 3 s, and on lamp-4ace at 03:57 on
-   2026-10-16 the first full-size still was made 2 s after the ask and the
-   look went without it, its answer 8.52 s after the end of speech against
-   4.63 s for the next look, which got its still (#842). One line in the journal: its size, its bytes,
-   how long the head was waited for and how long it took to make. No
-   picture is logged.
+2. The picture is the first frame captured after that. No frame within
+   2.5 s of the ask (`head_settle::GIVE_UP_US`) and there is none: the
+   look then says the eye was shut (`NO_LOOK_NOTE`), rather than guess
+   from nothing.
 
-No still within 2.5 s of the ask (no frame, a frame that does not decode)
-and there is none: the voice service's look then says the eye was shut
-(`NO_LOOK_NOTE`), rather than guess from nothing.
+**The voice's look from `camera/image`** (#10152, the product owner's rule
+that every program but the eyes takes its pictures from the camera's topic;
+always so since #10242, with no switch). The voice never sends
+`{"look_full":ID}` and reads no file of the eyes' for a look but
+`camera/image`'s own; the eyes make no still for it. The voice waits for
+the head itself, by the rule above (with `movement` off), reading
+`body/joint_states` with every frame that comes (25 a second since #10314)
+and every 50 ms without one, and the still is the first `camera/image`
+frame captured after the reading that found the head settled: the
+camera's own 1280 by 960 MJPEG (a median of 136 KB in the eyes'
+recordings), as it is when it fits 184 KiB with the ask's id
+(`lamp_gemini::MAX_LOOK_IMAGE_BYTES`). One that does not (1.6% of the
+recorded frames) is decoded and encoded again (`jpeg-encoder`, pure Rust)
+at quality 85, 75, 65 or 50, the first that fits, each size tried at 50
+first and shrunk by a quarter, by averaging, when even that does not fit
+(`look_topic::fit`, as the eyes once made their still fit). It is marked
+with the ask's id, a JPEG comment right after the start of the image,
+`lamp-look ID` (`look_topic::tagged`), so a still of an earlier ask kept
+late is never taken for a newer one, and kept in the voice's own
+`/run/lampos-voice/look.jpg` (0600, its time the frame's capture). It is
+removed 15 s after it was kept (`look_topic::KEPT`, as long as the worker
+takes it for), or as soon as the camera's permission ends. 15 s is how
+long a look may wait to begin (`sight::LOOK_BEGINS_WITHIN`): the eyes'
+first build removed their still after 3 s, and on lamp-4ace on 2026-10-16
+a look that began late went without it (#842). No picture is logged. A
+side asked (`{"side":N}`, #941) is not made: the frame is the camera's
+size. The eyes publish `camera/image` always with the bus since #10156
+(before it, only with `LAMP_EYES_CAMERA_IMAGE=on`). The eyes take a look
+as pending while the voice listens on `camera/image` by its look's name
+(`voice_look`, `ImageRef::LOOK_SUBSCRIBER`), which it does only while a
+look waits (`full_look::look_listens`, read only when a try at the full
+size is due): a stream fallen back to 320 by 240 is not closed to try the
+full size (`full_look::Upgrade`) in the middle of a look. The voice's side,
+its checks on each frame and its timing are in
+[second-voice.md](second-voice.md) ("A look's picture from
+`camera/image`"). The virtual lamp's stand-in eyes say `camera/image`
+frames for its voice's looks as the eyes do
+([simulator-lamp.md](simulator-lamp.md), "Take a look"). Taking the sight
+file out once its last readers move is a follow-up of the topic rule
+(#10152).
 
-The stream is not switched to a larger mode for the still and back. On UVC a
+The stream is not switched to a larger mode for a look and back. On UVC a
 mode switch is a stop and a start, and lamp-52e6's camera often fails to
 start again for 6 to 18 minutes (#763), which would leave the lamp unable to
 see faces. One mode, opened once, costs a larger decode on every look
@@ -547,10 +452,10 @@ seconds, one try every five), then at 320 by 240 and the full size in turn
 and one that lasts minutes (lamp-52e6 and lamp-4ace refused StreamOn for 6
 to 18 minutes after a close, #763; lamp-4ace 169 times in 14 minutes on
 2026-10-16) lets the eyes see at 320 by 240 as soon as the camera allows,
-with the still then whatever that stream gives. A stream at 320 by 240 for
+with a look's picture then whatever that stream gives. A stream at 320 by 240 for
 want of the full size is closed and tried at the full size once
 (`full_look::Upgrade`) after it has run 10 minutes with nobody in view and no
-look asked for, so nobody sees the eyes shut; if that does not open, it is
+look waiting for its frame, so nobody sees the eyes shut; if that does not open, it is
 back at 320 by 240 by the turns above and the next try is 30 minutes later,
 then every hour. One journal line for each try ("closing the camera to try
 the full size again (try N)") and the usual "camera open, W by H" after it.
@@ -628,13 +533,13 @@ refused at SetFormat: the camera sizes a 1280 by 960 MJPG buffer at
 frame bound 16 MiB (two bytes a pixel is 15,980,544 there; the frame buffer
 is allocated zeroed, and only what a frame uses is touched).
 
-Measured on a laptop (Apple M-series, release build), not yet on a lamp: a
-1280 by 960 synthetic frame of 548 KB made into a 768 by 576 still of
-58.5 KB in 38 to 65 ms. The camera's own frames compress better than that
-fixture, so a real frame should come out larger. The lamp's ARM cores are
-several times slower; the eyes' journal line gives the real time. What the
-larger decode costs on every look, in time and heat, is to be measured on
-the lamp before the switch is left on (the eyes' ten-second line gives the
+Measured on a laptop (Apple M-series, release build), not on a lamp,
+while the eyes made a still (before #10152): a 1280 by 960 synthetic frame
+of 548 KB made into a 768 by 576 still of 58.5 KB in 38 to 65 ms. The
+voice's look now sends the camera's own frame when it fits 184 KiB, and
+fits the rest the same way ("The voice's look from `camera/image`",
+above). What the larger decode costs on every look, in time and heat, is
+to be measured on the lamp before the switch is left on (the eyes' ten-second line gives the
 milliseconds a look): at 320 by 240 a look takes 64 to 81 ms on lamp-52e6
 today, and a frame of 1280 by 960 has sixteen times the pixels to decode.
 That time is how quickly the head follows a face and what is left for the
@@ -642,21 +547,22 @@ voice. Compare it, and the eyes' processor time, at both sizes on lamp-4ace
 and lamp-52e6 and write the numbers here; if the full size is too slow,
 640x480 is the knob.
 
-On the voice service's side, `LAMP_LOOK_FULL=on` ([speaking-first.md](speaking-first.md),
-"Taking a look"). The voice asks for a still when the lamp says it will
-look, or when a skill's tool that looks is called (#941), whatever the
-model says then. The two are turned on together: eyes with `--full-look`
-and a voice service without it look with the working frame, as before. Privacy is as before: the still goes with the one look it
-was taken for, is on the lamp for at most 15 s, in memory, and is never kept
-or logged.
+On the voice service's side, a look's still is taken from `camera/image`
+by the voice itself, when the lamp says it will look, or when a skill's
+tool that looks is called (#941), whatever the model says then ("The
+voice's look from `camera/image`", above;
+[speaking-first.md](speaking-first.md), "Taking a look"). `--full-look`
+sets the camera's size, which is the size of that frame. Privacy is
+as before: the still goes with the one look it was taken for, is on the
+lamp for at most 15 s, in memory, and is never kept or logged.
 
-#### A larger still for writing on paper (#941)
+#### A larger picture for writing on paper (#941)
 
-Desk tutor reads handwriting, which a 1024-across still of a page does not
-keep. The ask names the still's longer side, `"side":3264` for the whole
-frame of a camera run at `--full-look 3264x2448`, and the still is made to
-184 KiB instead of 64. Why 184 KiB: the provider worker sends a still as
-base64 in one websocket message, and `lamp_gemini` bounds every message at
+Desk tutor reads handwriting, which a 1024-across still of a page (the
+eyes' still, until #10242) did not keep. A look's picture is the camera's
+own frame, as large as `--full-look` runs it (the whole frame of a camera
+run at `--full-look 3264x2448`), up to 184 KiB instead of 64. Why 184
+KiB: the provider worker sends a still as base64 in one websocket message, and `lamp_gemini` bounds every message at
 `MAX_WIRE_BYTES`, 256 KiB (its write buffer `MAX_WIRE_BYTES` + 4 KiB, so a
 larger message fails to send). 184 KiB is 245 KiB as base64, which leaves
 room for the look's note (`MAX_NOTE_BYTES`, 1 KiB) and the JSON. Google's
@@ -665,9 +571,12 @@ one. The voice takes it: a full look's still is read up to 184 KiB
 (`sight::fresh_up_to`) and goes in the look's written turn up to
 `lamp_gemini::MAX_LOOK_IMAGE_BYTES`, 184 KiB, the turn refused if it is not
 one message under `MAX_WIRE_BYTES`. Pictures with speech (`try_image`) stay
-at 64 KiB. The voice asks for a side with `LAMP_LOOK_FULL_SIDE=N` for every
-look, or for one look (`sight::Look::side_next`, a skill tool's
-`look = { side = N }` once #984 carries it; [speaking-first.md](speaking-first.md)).
+at 64 KiB. One look may still ask a side (`sight::Look::side_next`, a
+skill tool's `look = { side = N }` once #984 carries it;
+[speaking-first.md](speaking-first.md)). No side is made: the picture is
+the camera's own frame, and the voice's journal says a side was asked. The
+eyes made a still at an asked side until #10242; `LAMP_LOOK_FULL_SIDE=N`,
+which asked a side for every look, went with it (#10152).
 What the model makes of it is set by its own media resolution:
 `small_pictures` (`MEDIA_RESOLUTION_LOW`) would undo the detail.
 
@@ -680,17 +589,19 @@ past 4 s added to a look, and on lamp-52e6 and lamp-4ace a start after a
 close is refused for 6 to 18 minutes now and then (#763), which would leave
 someone sitting at the desk with the lamp unable to see them. One mode costs
 the decode instead, on every look. Measured on a laptop (Apple M-series,
-release build, `full_look::tests::the_camera_s_largest_frame_fits_the_larger_bound`),
-a synthetic 3264 by 2448 frame of 3.27 MB, noisier than a page of paper:
-the detector's decode 37 to 50 ms (one run 227 ms), the working frame 41 to
-62 ms, and a still of 1377 by 1033 and 186,605 bytes in 222 to 509 ms (500 ms
-before the quality-50-first order). That is six and a half times 1280 by
+release build, `full_look::tests::the_camera_s_largest_frame_fits_the_larger_bound`,
+a test that went with the eyes' still, #10152), a synthetic 3264 by 2448
+frame of 3.27 MB, noisier than a page of paper: the detector's decode 37
+to 50 ms (one run 227 ms), the working frame 41 to 62 ms, and the eyes'
+still of 1377 by 1033 and 186,605 bytes in 222 to 509 ms (500 ms before
+the quality-50-first order). That is six and a half times 1280 by
 960's pixels, and a look decodes the frame twice (detector and working frame); at
 320 by 240 a look takes 64 to 81 ms on lamp-52e6, so expect several hundred
 ms a look on the lamp, fewer looks a second while a face is followed, and
 more heat. Still to be measured on lamp-52e6: the rate the camera gives at
-3264x2448 (the eyes ask for 10 a second), a look's ms and the eyes'
-processor time at 1280x960 and 3264x2448, and how long the still takes. A
+3264x2448 (the eyes ask for 25 a second, their one rate since #10152), a look's ms and the eyes'
+processor time at 1280x960 and 3264x2448, and how long the voice takes to
+fit a frame that large (`look_topic::fit`). A
 still that takes longer than the voice service's `STILL_WAIT` (2.6 s from
 the ask, with up to 2 s of it settling) goes unsent. If the large size is
 too slow, 2592x1944 or 2048x1536 are the knob.
@@ -717,8 +628,9 @@ The same detector can run on the lamp's NPU instead of the CPU. The CPU
 run (tract) takes about 57 ms a look on lamp-dbda; the NPU about 2 ms
 (lamp-6baf, 4 Dec, below). `LAMP_EYES_NPU` is `off` (unset, empty or `off`;
 anything else is off and said once in the journal), `shadow` or `on`.
-The product sets `on,mesh,print` in both `lamp-eyes.service` and
-`lamp-npu.service` (since 8 Dec):
+The product sets `on,mesh,print,asd` in both `lamp-eyes.service` and
+`lamp-npu.service` (`on,mesh,print` since 8 Dec, `,asd` since #9157's
+switch-on):
 
 - **off:** nothing of this runs. Each look runs the CPU detector alone,
   exactly as before (`lamp_eyes::npu::Npu::from_environment` is `None`, and
@@ -754,10 +666,12 @@ What goes and what comes back (`crates/eyes/src/npu.rs`):
 - **Bounded.** One ask at a time on the look's thread, connected, written and
   answered within 150 ms; in `shadow` the CPU still runs, so a look is the
   CPU's time plus the NPU's (about 3 ms).
+- With `,asd`, the eyes still send `next_ms` and `shares` for compatibility
+  with older NPU services. The current service ignores them and the eyes
+  keep their normal cadence and existing encoder wait.
 
 **The face mesh too (`,mesh`).** With `shadow,mesh` or `on,mesh` (`,mesh`
-after `off`, or alone, is off and said), each face the look meshes (the
-largest, or up to three with `LAMP_EYES_SPEAKING_ALL_FACES`) is also asked of
+after `off`, or alone, is off and said), the mesh of the largest face is also asked of
 lamp-npu's `mesh` on the same socket (npu.md, "`mesh`"): its crop as
 `mesh::crop_of` cuts it, as bytes (each value times 255, rounded), and its
 1434 landmark numbers back, the same numbers in the same order as the CPU's
@@ -867,8 +781,6 @@ said.
   stay on the CPU. A print that may be kept is the CPU's too
   (`npu::print::may_ask`):
   - while a face is being remembered;
-  - while `LAMP_REMEMBER_SPEAKER` may keep a recognition print as a
-    speaker's anchor;
   - while a face from a photo waits for its person's yes: a check's print
     that matches it is kept with it on that yes.
 
@@ -911,6 +823,15 @@ said.
   - soak B (5 Dec 22:19 to 7 Dec 12:41): 39,993 looks on the NPU, 0 back
     on the CPU.
 
+**Light-ASD's encoders (`,asd`, #9157).** `,asd` after `shadow` or `on`
+(the same line in both units) is lamp-npu's: its `faces` socket then also
+answers Light-ASD's `asd_visual` and `asd_audio` (npu.md, "`asd_visual` and
+`asd_audio`"). The looks, meshes and prints above are asked and used as
+without it, save that a look's op lamp-npu answers `busy` while an encoder
+runs is made on the CPU (never against the breaker). In the eyes `,asd` is
+one of what `LAMP_EYES_SPEAKING_ASD` needs ("Light-ASD while a line is
+heard", below); without that switch the eyes ask nothing of the encoders.
+
 **When the NPU doesn't work.** Each op (`faces`, `mesh`, `print`) falls
 back to the eyes' own CPU model for that look, face or check, whatever the
 failure; no look is skipped. The CPU models (the detector, `--mouth-model`,
@@ -923,7 +844,11 @@ op also has its own breaker (`npu::Breaker`):
 - **Trying again:** then one ask tries the NPU. An answer closes the
   breaker; a failure opens it for another 30 s.
 - **What counts:** a refusal that shows lamp-npu alive (`rate`, `busy`,
-  `private`) falls back but does not count.
+  `private`) falls back but does not count. A refusal lamp-npu gives from
+  the ask's line alone, before it reads the bytes (three of Light-ASD's
+  asks already waiting: `busy`), and then closes under the eyes' write is
+  still read once the write fails, and counts as its code, not as a failed
+  ask (`npu::exchange_gated`).
 - **Connecting:** the eyes connect without waiting (`npu::connect_now`), so
   a lamp-npu whose queue is full fails at once.
 
@@ -941,57 +866,10 @@ op also has its own breaker (`npu::Breaker`):
 `tools/npu-faults.sh` runs these faults on a lamp in turn, and times them
 from this journal (`tools/npu-faults.md`).
 
-### A face at a place where no person has been seen (#763)
-
-With `--leave-still-faces on` (off unless given; `src/still.rs`), a face
-at a place where only small, faint faces have ever been seen is not a
-person. lamp-4ace's eyes reported a face all night in an empty office (14
-to 15 October, 01:00 to 05:59): 55 of 55 detections at one spot, about 0.7
-across and 0.6 down, 0.09 to 0.12 of the picture's height, at 0.60 to
-0.79. Its box is not still: it wanders 0.01 to 0.02 of the picture from
-look to look, as much as a person sitting at the desk does, so a stillness
-rule cannot tell them apart. Replayed through the day's recording, a box
-held within two pixels for two minutes left out 4 of the 55, and a centre
-held within 0.02 for five minutes left out over a third of the morning's
-real faces. What tells them apart is that the spot never gave a face 0.14
-of the height or taller, nor one scored 0.8 or more, in a day, while the
-people at the desk did within seconds and the people at the picture's edge,
-small too, scored up to 0.90.
-
-So each place a face is seen is remembered: its centre and height, a face
-being at it when both coordinates of its centre and its height are within
-0.03 of the place's; with how many faces came from it, since when, and
-whether any of them was a person's (0.14 of the height or more, or scored
-0.8 or more). A face at a place that has given faces for half an hour or
-more, ten or more of them, none of them a person's, is left out before
-anything else uses the look: the body is not told of it, it is not on the
-bus, and it is not recognised. A place nothing has been seen at for two
-hours is forgotten (the night's face came back after at most 52 minutes);
-at most 32 places are remembered, the one seen longest ago going first. The
-journal's ten-second line says how many faces were left out so far.
-
-Replayed in order through the whole recording (14 Oct 18:23 to 15 Oct
-13:17, `docs/verification/still-face-lamp-4ace-20261014/`, a host test):
-the night's 55 faces are all left out; at the false spot the rest of the
-time 448 of 540 are (the first half hour after it is forgotten passes);
-none of the 390 faces of the people at the edge in the evening, nor of the
-10,853 at the desk in the morning, is.
-
-Raising the detector's least score (`LEAST_SCORE`, 0.6) instead would cost
-real faces before it removed the false one: at 0.75 it drops 574 of the
-595 false-spot faces but also 105 of the 390 at the edge and 1,526 of the
-10,853 at the desk; at 0.8, all 595 false ones, 160 at the edge and 2,398
-at the desk.
-
-Not shown yet: the day's recording replayed through it, with the counts
-before and after, and whether raising the 0.6 score would do the same.
-
 ## Required face setup trial (#8971)
 
-`LAMP_ONBOARDING_WALK_V2=on` selects the required-face runtime in
-`src/required_face.rs`, `src/required_face/{trial,runtime,gallery}.rs` and
-the existing `--who-socket` caller. It is off by default; this change enables
-no product unit. The trial reuses YuNet, SFace and native-frame alignment.
+The camera service refuses required-face setup requests. The following
+trial design is retained for offline tests and old recordings only.
 It introduces no trained model and has not been qualified on a lamp.
 The older recognition and enrollment paths described under "Who is there"
 remain the behavior with this switch off.
@@ -1271,13 +1149,12 @@ this room" until someone asks to be recognised.
   (`who::recognise_due_near`). It needs a passing id, so `LAMP_EYES_SPEAKING`;
   off, the two seconds stand as before. With `LAMP_FACE_KNOWN_HOLD=on` as
   well, that first check of a new id that follows the held one carries the
-  hold to it ([below](#held-through-a-miss-lamp_face_full_cropon-3126), #4885). A face from a photo is not: it is
+  hold to it ([below](#held-through-a-miss), #4885). A face from a photo is not: it is
   named only on its person's yes. The detector's picture is 320 by 240, so a face at the desk is 35 to
   65 of its pixels tall. With the hold on, the face is cut from the camera's
   frame at its own size instead (`who::align_full`,
-  [below](#held-through-a-miss-lamp_face_full_cropon-3126)): the hold is on with
-  `LAMP_FACE_FULL_CROP=on` **or** `LAMP_FACE_KNOWN_HOLD=on`
-  (`who::hold_on`), and the product's unit sets the second, so on a product
+  [below](#held-through-a-miss)). The product enables the hold with
+  `LAMP_FACE_KNOWN_HOLD=on` (`who::known_hold_on`), so on a product
   lamp with `--full-look 1280x960` every print is cut from the 1280 by 960
   frame, a seated face about 140 to 260 of its pixels tall (found reading
   the code for the replay, scholes, 2 December 2026).
@@ -1418,8 +1295,8 @@ this room" until someone asks to be recognised.
     written for answers `{"error":"storage"}`, as a failed forget does.
   - **A forget is the face only, the eyes' side.** The eyes forget the
     face alone. "Forget my face" at the lamp leaves what memory keeps for
-    that person, unless they also say "forget everything", or
-    `LAMP_MEMORY_FORGET_ALL=on` (#2850): then, once the eyes forgot the face
+    that person, unless they also say "forget everything", or the voice has the Days
+    memory (#2850): then, once the eyes forgot the face
     of the known person whose line it is, the voice empties their memory as
     their `forget_everything` would (their scope only, never the room's;
     memory.md). The voice asks the eyes for that person under the name the
@@ -1456,8 +1333,7 @@ this room" until someone asks to be recognised.
 - **Said.** With `--known-file` (on lamp-4ace `/run/lampos-eyes/known`,
   beside the socket), the name of the known person at the lamp is kept
   there and renewed every two seconds while they are there. The file is
-  removed when nobody is near (with `LAMP_FACE_FULL_CROP=on` or
-  `LAMP_FACE_KNOWN_HOLD=on`, once the hold is over, [below](#held-through-a-miss-lamp_face_full_cropon-3126)). With `LAMP_MEMORY_STABLE_ID=on` the
+  removed when nobody is near (with `LAMP_FACE_KNOWN_HOLD=on`, once the hold is over, [below](#held-through-a-miss)). With `LAMP_MEMORY_STABLE_ID=on` the
   person's memory id is on the line after the name (`NAME\nID\n`,
   `lamp_msgs::known`); off, the name alone, as before. Every reader (the
   voice's `known_faces`, the skills' `known::name_in`) reads the first
@@ -1472,8 +1348,9 @@ this room" until someone asks to be recognised.
   The voice reads it as it reads `known`, so whatever access a deploy gives
   the voice to `known` it needs to `known-face` too (the voice runs as root
   on lamp-4ace and in the product unit).
-- **Named in Who was here, only with their yes** (#1997, the lead's yes on
-  20 Oct; nothing asks it until the voice's question is built):
+- **Permission to name a visitor in guard mode** (#1997, #2562).
+  The eyes still accept these socket requests. The voice does not offer
+  tools to make them.
   - `{"visits_yes":NAME}` keeps a remembered person's yes to being named to
     others: `tell_visits` on their record, absent for no, an optional field
     that an older build drops (which only narrows). It's taken only from
@@ -1490,63 +1367,13 @@ this room" until someone asks to be recognised.
     cold, so a `who` or `list` ask leaves the file as it was.
     There's no file when nobody said yes. A new remembering, even under a
     name that had a yes, starts without one: the prints are whoever is at
-    the lamp then, so the voice asks again. The reset wipes their record,
+    the lamp then. The reset wipes their record,
     and `tellable` lives in `/run`.
-  - lamp-skills reads `tellable`, read-only, for Who was here's names
-    ([skills.md](skills.md)).
+  - lamp-skills reads `tellable`, read-only, for [guard mode](guard-mode.md).
 - **The voice** (`crates/voice/src/known_faces.rs`, when
   `LAMP_EYES_WHO_SOCKET` names the socket):
   - The model has two functions, `remember_my_face` and `forget_my_face`,
     each with the name. They are called only when the person asks.
-  - With `LAMP_WHO_WAS_HERE_NAMES=on` (the worker's `--who-visits`, after
-    `--names-checked`; #1997), two more: `tell_others_i_was_here` and
-    `dont_tell_others_i_was_here`, each with the name, sent to the eyes as
-    `visits_yes` and `visits_no`. Off, neither is offered.
-    - Someone just remembered is asked once whether the lamp may tell
-      anyone who asks when they've been at the desk, by name
-      (`known_faces::ASK_TO_NAME`); they can also say so, or take it back,
-      in their own words later.
-    - **Nothing asked** (`LAMP_FACE_NO_ASK=on`; the first builder 19:47,
-      18 Nov: `ASK_TO_NAME` is in the no-asks rule). Past setup, a
-      remembering that would carry that question carries none: the voice
-      sends the eyes `visits_yes` for the name just kept, as a yes would
-      (the eyes take it only for that face at the lamp now), and in the
-      question's place the model says once "I'll mention you stopped by.
-      Say 'keep my visits private' to undo." (`known_faces::VISITS_UNDO`,
-      `no_ask_visits`), after the visits line when visits are counted. If
-      the eyes don't take it, nothing is asked and the undo is not said.
-      "Keep my visits private" is the existing no,
-      `dont_tell_others_i_was_here`, whose description names it with the
-      switch on. Faces kept from a photo are never at the lamp as they are
-      kept, so they get no yes this way. The setup walk's visits ask, after
-      its first save (`at_setup`), is the setup walk's own part, worked on
-      apart from this switch: it is asked there as before, with or without
-      it. Off, the question as before
-      (`known_faces::tests::with_no_ask_being_named_is_taken_and_the_undo_said_once`).
-    - **A yes only from the named person's own scope** (Third on #1997).
-      It's taken only when the request's admitted scope
-      (`memory_scope::ScopeLease`) is that person's, and not narrowed to the
-      room by the speaking face. "That person's" is the memory id of the
-      name (`known_faces::memory_person`): with `LAMP_MEMORY_STABLE_ID`, the
-      id the eyes gave that name, so someone renamed A to B can say yes as
-      B, and a new face later saved as A (a `-2` id) is not theirs to agree
-      for (#5150's P3; `whose_yes`). With the room's scope, someone else's, or
-      none, it's refused with nothing sent, and the model is told not to ask
-      again then (`known_faces::NOT_SURE_WHOSE_YES`). The eyes' own check,
-      the face at the lamp now, stays under it.
-    - **Its limit:** the scope says whose face was in view as the line
-      began, not who spoke. Someone off camera saying "yes, you can tell
-      people when they've been here" for the person in view is taken. Only
-      a face seen speaking that isn't the known person's narrows the line
-      to the room (`LAMP_SECOND_SPEAKING_FACE=on`, the second route, off by
-      default). The person in view hears the lamp confirm, and can say no.
-    - **Only with the memory** (`LAMP_MEMORY_SOCKET`): the scope is a known
-      person's only through the memory's face cache, so without it neither
-      function is offered and nobody is asked.
-    - **A no from anyone at the lamp,** since it only narrows.
-    - Like the face functions, neither is run for a text or a line the
-      lamp wrote. The journal names nobody: "someone the lamp knows said
-      yes to being named in Who was here", or why a yes wasn't taken.
   - A forget that waits for set-aside files (#1586) is told as what it is,
     never "My eye could not do that just now": forgotten, or not known by
     that name, and that a few old face records the lamp couldn't read are
@@ -1673,9 +1500,10 @@ Tests: `angles::tests`, `who::tests::a_face_by_angle_keeps_prints_and_pictures_a
 `twenty_people_by_angle_keep_the_people_file_small`,
 `the_angle_asks_are_read_alone_and_strictly`, and setup's reset census.
 
-### Held through a miss (`LAMP_FACE_FULL_CROP=on`, #3126)
+### Held through a miss
 
-Off unless set. On lamp-4ace on 23 Oct a face just remembered was not kept
+`LAMP_FACE_KNOWN_HOLD=on` enables the hold and full-frame crop.
+The product sets it (#5522). On lamp-4ace on 23 Oct a face just remembered was not kept
 known: with `--full-look 1280x960` the picture is the frame shrunk four
 times by taking every fourth pixel, so a face at the desk is 29 to 65
 pixels stretched to 112, the same person scored either side of 0.363 look
@@ -1690,16 +1518,17 @@ analysis on #3126). With the switch on:
   matched against them come the same way: faces remembered before the
   switch are best remembered again. The sitter's prints
   (`LAMP_ACTIVITY=on`), the expression read and photos are cut as before.
-- **Held through a miss.** A check that finds nobody (no match, no face
-  from a photo, or no face near enough) keeps the one known, their name in
-  `who` and the known file, if they matched within the last 4 s
-  (`who::KNOWN_HOLD`, `who::Held`): one missed check, two seconds on, keeps
-  them, and the next lets them go, so someone who leaves is let go within
-  4 s of their last match. The match is stamped with its look's own time,
+- **Held through a miss.** The standard hold keeps a recent match in
+  memory for up to 4 s (`who::KNOWN_HOLD`, `who::Held`). If the check
+  cannot read a print, the known file stays visible only for the same
+  continuously tracked face. Otherwise the eyes move it aside until
+  a print decides or the hold expires (see **Unsure until a print**).
+  The match is stamped with its look's own time,
   not after the print's 152 ms, so the second check after it, at 4 s or
   more on the same clock, always lets go (the Reviewer-lead's P2 on
-  #5546; stamped after the print it held a third check, past 6 s). A held check does not count a visit, and it
-  leaves the known file's words and `known-face` as they were and only
+  #5546; stamped after the print it held a third check, past 6 s). A held check
+  does not count a visit. A sure hold on the same passing id leaves
+  the known file's words and `known-face` as they were and only
   sets both their modified times to now (`who::renew_known`, #4493; the
   face too since #7146): the voice takes both as fresh for 4 s after they
   were written (`lamp_msgs::known::FRESH`, twice the eyes' 2 s check,
@@ -1737,26 +1566,15 @@ analysis on #3126). With the switch on:
   check, as with the hold off (the Reviewer-lead's HOLD at 180cc84ebb).
   Anything else lets them go at once,
   the known file with them, so a stranger sitting down is never named.
-  A check with no print and no face near keeps the held name to the 4 s
-  bound alone, however long the looks before it found no face: on
-  lamp-52e6 on 9 Nov the kit's 1.5 to 3 s screen blanks (15 to 30
-  face-less looks) let the hold go there, and the voice's cold face cache
-  lines were not reduced (#5546). A check whose near face was seen but not
-  printed (turned, too small) keeps it only if that face has the passing
-  id their face had at the match, and that id has been in every look
-  since, flickers aside (`Held::looked`, `Held::keeps_unprinted`). A face that cannot be read lets go at the
-  next check, as with the hold off: someone who sits into their place
-  within 1.5 s inherits the id from the box overlap, and unprinted would
-  carry their name to the 4 s bound (the Reviewer-lead's HOLD on #5546). With
-  `LAMP_EYES_SPEAKING` off there is no passing id: a printed face relies
-  on the 0.30 bar alone, and an unprinted near face lets go at once.
+  With no print, even an apparently familiar id after a gap cannot
+  restore the public name. A new person may have inherited that id from
+  overlapping boxes within 1.5 s (#5546). With `LAMP_EYES_SPEAKING` off
+  there is no passing id, so a missing print leaves the hold unsure.
 - **The camera closed lets them go at once**: the name and the known file
   go as it closes, held or not.
 
-`LAMP_FACE_KNOWN_HOLD=on` (off unless set, #4493; on in the product unit
-since #5522) gives the same hold
-without the full-frame crop, for a lamp that keeps the shrunk picture's
-prints: on lamp-52e6 on 27 Oct each missed check removed the known file
+The hold also reduces churn in the voice cache (#4493).
+On lamp-52e6 on 27 Oct each missed check removed the known file
 and the next match wrote it back, and the voice journaled its face cache
 cold each time (8 to 23 times a run). On lamp-29e7 (#5522) it was 122
 times in a day and a half, and a line said while the file named nobody,
@@ -1794,12 +1612,13 @@ near-face-only read. With it on, once someone is matched:
 
 - **Hard to lose (T3).** Missed prints, no face, a turned head and any
   print, whatever its likeness, on the held face's own passing id or the
-  id that follows it keep the name (`Held::keeps_print`,
+  id that follows it keep the internal match (`Held::keeps_print`,
   `Held::keeps_unprinted`, `Held::on_held_face`). After a gap, a print not
   read as theirs keeps it too while it is on that id (`Held::printed`).
   Only a new id, or nobody near for `who::STICKY_HOLD` (30 s, the voice's
-  `GONE_AFTER`), clears it. Each check that finds their face on that id,
-  printed or not, renews the 30 s (`Held::seen_theirs`): an owner eating
+  `GONE_AFTER`), clears it. A sure check on that id renews the 30 s
+  (`Held::seen_theirs`). An unsure check
+  hides the name and does not extend that window. An owner eating
   with his hands over his face (lamp-74ff, 19 Nov at lunch, matched in 0 of
   about 230 looks) keeps his name. `LAMP_FACE_KNOWN_ON_ID` (on) is
   subsumed. Off, 4 s as before.
@@ -1937,13 +1756,13 @@ Off, nothing changes: each miss lets go, as before. The lamp check: on
 lamp-52e6, the lead's face from a seat with the switch on and off, the
 score in the journal, the known file held and `who` naming them.
 
-**Unsure until a print** (#5738), only with `LAMP_FACE_KNOWN_UNSURE=on` and
-the hold on (off unless set; `who::known_unsure_on`). A check with no
-print, within the 4 s bound, no longer lets the one known go for a near face
-that isn't their unbroken id, and no longer holds them sure with nobody
-near: both hold them **unsure** (`who::Held::unprinted`). Sure stays only
-for their own id in every look since, with nothing unsure since the last
-print.
+**Unsure until a print** (#5738) is part of the known-face hold in both
+the live camera loop and replay. It has no separate switch. Without the
+hold, a missing print still releases the match immediately. With the hold,
+a missing print keeps the match sure only while the near face meets
+`Held::keeps_unprinted` and no previous check has marked it unsure. Nobody
+near or a gap in tracking makes the hold unsure. The usual 4 s bound and
+the sticky hold's own expiry rules still apply.
 
 - **The known file moved aside.** An unsure check moves the known file to
   `known-unsure` and its face to `known-unsure-face` (`who::hold_unsure`,
@@ -1955,13 +1774,12 @@ print.
   writes it back with the name and the face held (or the carried id); a
   let-go removes it. Only after that write or remove do the hold's files go
   (`who::keep_known`, `who::clear_unsure`), so the voice, seeing them go,
-  reads the decision. A held print counts at the hold's own bar
-  (`HOLD_LIKENESS`, 0.30, `who::Held::printed_theirs`); after a gap such a
-  print keeps them only once `who::Held::printed` read the same face at
-  `SAME_PERSON` (0.363), on their id or a followed one.
+  reads the decision.
+  The existing match and hold rules decide which prints qualify
+  (`who::Held::keeps_print`). Moving the file aside changes no thresholds.
 - **Checked every half second.** While unsure with a near face, a check is
-  due every 0.5 s (`who::recognise_due_unsure`), not every 2 s, so a print
-  comes within the voice's wait.
+  due every 0.5 s (`who::recognise_due_unsure`). This gives the second
+  voice a chance to resolve the name within its existing wait.
 - **The second voice waits for it.** A line ending while `known-unsure` is
   fresh (4 s, as the known file) is tied to no one until it goes, at most
   1 s past the line's end (`speaking_faces::known_once_printed`): then the
@@ -1970,7 +1788,7 @@ print.
   line begun while unsure was admitted as nobody's and stays the room's
   unless the late keeper finds their face.
 
-With `LAMP_FACE_KNOWN_UNSURE` off, nothing changes. The lamp check: on lamp-52e6, row-5738a (from
+The original check on lamp-52e6 used row-5738a (from
 row-5546i): A's lines after a gap to A with miss-cold 0, the swap and C's
 lines to the room.
 
@@ -2275,11 +2093,7 @@ With the switch:
     you, Marie! May I remember your face?" "Yes.") is no read-back, since
     its yes may answer only the face (`known_faces::said_back`). Otherwise
     nothing is sent and the model is told to say the name back and ask if
-    it is right (`SAY_IT_BACK`). With `LAMP_FACE_NO_ASK=on` the setup save
-    needs no read-back's yes and none is held: the face is kept only on the
-    speaker-bound route's proof, the eyes seeing that face say its own
-    name, and without it nothing is kept and nothing asked
-    ([onboarding.md](onboarding.md), "With nothing asked"). The voice keeps that refused save
+    it is right (`SAY_IT_BACK`). The voice keeps that refused save
     (`second_provider::HeldSave`, as a held forget is kept) and runs it
     itself once the person agrees to their face being kept
     (`known_faces::face_agreed`): a plain yes to the face question after
@@ -2413,7 +2227,7 @@ With the switch:
     unchanged. Letters that disagree with a count
     they gave ("four letters", five spelled) are refused, as above.
 
-  Past setup, and on the speaker's own line (`LAMP_REMEMBER_SPEAKER`), the
+  Past setup, the
   check is as before. Nobody is known yet at setup, so the line is the
   room's: another voice's "Yes." or spelling counts the same as theirs
   ([onboarding.md](onboarding.md), step 2).
@@ -2433,11 +2247,7 @@ With the switch:
   held for their yes, and two faces are the eyes' own refusal (#7653,
   row-7422c on lamp-52e6;
   `a_known_face_giving_another_name_reaches_the_eyes_and_is_asked_to_rename`).
-  With `LAMP_REMEMBER_SPEAKER` on too and `LAMP_FACE_NO_ASK` off, the
-  speaker-bound save asks the same (`known_faces::run_speaker`, Heron's P1
-  on #7622), read from the speaker's own line, after the name's own checks,
-  and not for a face the eyes know that is the one seen saying it (the
-  first builder's P2 on #7622). On either save, a line keeping the face out
+  A line keeping the face out
   (face words with "out", "off" or "forget" and no refusal word: "Keep my
   face out of this, I'm Kesh.") keeps nothing and asks nothing, never the
   face question it just refused (`FACE_KEPT_OUT`, at setup
@@ -2446,12 +2256,11 @@ With the switch:
   on the call as before
   (`known_faces::tests::a_new_face_is_kept_only_on_a_yes_to_keeping_it`).
 - **A known face only, when the known file let the save past the face
-  question** (`LAMP_FACE_SAVE_KNOWN_ONLY=on`, lamp-voice; off unless set,
-  on in the product unit; #7704). The known file stays up to its 3 s after a
+  question** (always, #7704). The known file stays up to its 3 s after a
   known face leaves, so a stranger who steps in and gives a name in that
-  gap was saved as a new person with no face question. With the switch,
+  gap was saved as a new person with no face question. Now
   that save alone (the face question skipped only because the known file
-  named a face; never with `LAMP_FACE_NO_ASK`) is sent with
+  named a face) is sent with
   `"known_only":true`. The eyes refuse a capture recognised as nobody,
   under a name nobody is kept under, with `{"error":"not_known"}` before
   the new-person save (`who::People::remember_one_known_only`,
@@ -2463,8 +2272,7 @@ With the switch:
   (`a_save_for_a_known_face_only_refuses_a_face_known_as_nobody`,
   `with_known_only_a_face_the_eyes_do_not_know_is_asked_the_face_question`).
   `known_only` is sent only when true: eyes from before it refuse a field
-  they don't know, so voice and eyes ship in one build. Off, the line is
-  as before.
+  they don't know, so voice and eyes ship in one build.
 - **A question is no ask, and a known face is told so**
   (`LAMP_FACE_QUESTION_NOT_ASK=on`, on in the product unit; lamp-74ff,
   19 Nov: "Did you remember my face then?" and "Do you remember my face?",
@@ -2496,11 +2304,6 @@ With the switch:
     answers `{"already_known": <name>}` with a note to say the lamp already
     knows them (`ALREADY_KNOWN_NOTE`). Nothing is sent to the eyes and
     nothing saved.
-  - on the speaker-bound route (`LAMP_REMEMBER_SPEAKER`), only when the
-    line's own speaking face (`line.enrollment`) is the known face read
-    with it (`known_faces::said_by_known_face`, as the save's own check):
-    an off-camera voice giving the in-view person's name goes on as before,
-    never told "I already know your face".
   - any other call, a question or not, goes on as before.
 
   A face known by another name, a rename and the setup walk's first save
@@ -2543,15 +2346,6 @@ With the switch:
     a name kept for another face is refused there, told as `NOT_LIKE_THEM`,
     which never says the name is kept. The faces are the second worker's
     own reader (`second_provider::worker`, `known_faces::sees_tracks_with`).
-    Only on the save with no speaking proof (`run_switched`), never a rename
-    and never the speaker-bound save (`LAMP_REMEMBER_SPEAKER`), which takes
-    the speaker's own words. **Dark until `LAMP_FACE_NO_ASK` is on** (#8010,
-    deferred; off in the product): without it the no-proof save has no
-    speaking proof, so the name is never reused and the save goes as today.
-    With it on, that save keeps no new face with nobody known, so the reuse
-    reaches only a save while the eyes' known file names someone. The
-    already-known answer comes first on both routes
-    (`known_faces::face_question_first`).
   - **A face kept again is said to be known already.** The eyes answer a
     remembering of a name already kept, the face matched as theirs as a
     whole (`SAME_PERSON`) and no `replace`, with `"already":true` beside
@@ -2567,59 +2361,6 @@ With the switch:
     the other lines, `ok` and `remembered` stay
     (`known_faces::told_already`). A replace that replaced nothing is a
     first save and keeps the line. Off, as before.
-- **A new face with nothing asked** (`LAMP_FACE_NO_ASK=on`, with names
-  checked; off unless set; the first builder 18:50, 18 Nov, from the
-  product owner). A face is kept unasked **only with speaking-face proof**
-  (Thirteen's and Heron's HOLDs on #7787): past setup, on the speaker-bound
-  route (`LAMP_REMEMBER_SPEAKER`, `known_faces::run_speaker`), where the
-  request's own words must name the speaker (`speaker_named_self`) and
-  the eyes keep only the face seen saying them. Kept (the eyes'
-  `remembered`, and only then), the model is told to say one line, "I'll
-  know you next time. Say 'forget my face' to undo.", and ask nothing
-  (`KEPT_NO_ASK`). A face the eyes could not see alone (`two_faces`,
-  `no_face`, `too_far`, `eyes_shut`) keeps nothing, and unless the person
-  asked for their face in words, the model is told to ask nothing and
-  never to say it will know them (`NOT_SEEN_NO_ASK`). Another person's name
-  ("this is Tom") or a voice with no face seen saying it (a TV, someone off
-  camera) sends nothing, and is not asked to look and say it again
-  (`NOT_SEEN` and `NOT_OWN_NAME` are told as below, `no_ask_speaker`).
-  **Not speaker-bound, nothing is kept and nothing is asked** (the first
-  builder 21:13, 18 Nov): without that route, `one_face` says only that one
-  face is in view, not whose voice it was, so no new face is kept past
-  setup (`no_ask_unkept`, even with `LAMP_NAME_LEARN_FIX` off): "I'm Ada",
-  "I'm Anna" from a TV, "This is my son Tom" then a yes to "Tom, right?",
-  and "Remember my face, this is Tom" send nothing, and the model is told
-  to ask nothing and say nothing about the face (`NOT_KEPT_NO_ASK`), not
-  the face question. Only when they asked in words for their face, under a
-  name they gave as their own ("Remember my face, my name is Ada.") or as a
-  yes to a face question, is the model told the plain reason ("I could not
-  see that the face in view was the one saying it"), still asking nothing
-  (`CANT_KEEP_NO_ASK`), as the eyes' own reason is told on the speaker
-  route. A rename agreed to and "Forget my face" are unchanged. A face
-  the eyes' known file names at the lamp is no new face: on either route
-  its "Call me Jay." still goes to the eyes' "known as" and the rename's
-  own yes, never a no-ask "not kept" (`known_now`, #7800). A
-  `remember` of their own name while nobody is known
-  (`LAMP_MEMORY_PERSONAL_NEEDS_FACE` with `LAMP_NAME_LEARN_FIX`) is told to
-  call `remember_my_face` at once, not to ask, with `LAMP_REMEMBER_SPEAKER`
-  on too; without it, that nothing was kept, to ask nothing and say nothing
-  about it, but the plain reason if they asked for their face in words
-  (`needs_face::NAME_QUIET`). The setup walk's first save (`at_setup`)
-  takes the same proof (#7810, the Reviewer-lead's HOLD and the first
-  builder's ruling): on the speaker-bound route the face seen saying its
-  own name is kept with no face question (`FACE_LEAVE` not asked) and the
-  model says the same line (`SETUP_KEPT_NO_ASK`); a face seen silent while
-  another voice says the name, another person's name, two faces in view,
-  or a save off that route keep nothing and ask nothing, not the read-back
-  nor the face question, and the step ends with the name only
-  (`SETUP_NOT_KEPT_NO_ASK`, `setup_no_ask_speaker`); a plain yes at setup
-  runs no save (`second_provider::yes_save`). Off, as above, the face question included
-  (`known_faces::tests::with_no_ask_and_no_speaker_proof_nothing_is_kept_or_asked`,
-  `known_faces::tests::with_no_ask_the_setup_face_is_kept_only_on_the_speakers_proof`,
-  `remember_speaker::tests::remember_speaker_at_setup_with_no_ask_keeps_only_the_face_seen_saying_the_name`,
-  `remember_speaker::tests::remember_speaker_with_no_ask_keeps_only_the_speakers_own_face`,
-  `needs_face::tests::with_no_ask_a_name_goes_to_the_face_save_unasked`,
-  `needs_face::tests::with_no_ask_not_speaker_bound_a_name_keeps_nothing_and_asks_nothing`).
 - **The word that called the lamp is not their name**
   (`known_faces::only_the_call`, 25 Oct).
   - **What's refused:** a name heard only as the line's opening word, past any greeting and set off by a comma or a
@@ -2720,7 +2461,7 @@ With the switch:
     `LAMP_NAME_LEARN_FIX=on` (on in the product unit, #7331), one turn that is no
     yes only because the question was cut before its name was heard (the
     thread holds the question's answer as the one cut last, and what played
-    of it does not say A, `LAMP_SAID_AS_HEARD`; `Thread::cut_played`) keeps
+    of it does not say A, `crate::said_as_heard`; `Thread::cut_played`) keeps
     the hold instead, once, and the model is told the question was not
     heard and to ask it again (`held_rename::ask_again_note`); the 60 s and
     every other guard stand, and nothing is renamed without the yes to the
@@ -2888,43 +2629,7 @@ With the switch:
   condition, so that a match that is no name ("I'm Irish.") costs
   nothing. The journal says "they gave their
   name, and the model is told to keep it".
-- **On the second route, an ask with a name calls it**
-  (`LAMP_SECOND_REMEMBER_ASKED=on`, off by default; the owner's try on
-  lamp-4ace, 23 Oct 18:30). There "Lamp, remember my face, I'm …" was
-  given every function and its first round called `take_a_look`. The
-  spelled name after it called nothing, and the lamp said it knew the
-  face while the eyes held no one. With the switch, names checked and the
-  eyes' who socket, a line whose own words plainly ask the lamp to
-  remember the speaker's face or who they are, at a sentence's start
-  after a greeting or the lamp's name and an optional "please" or "can,
-  could, would or will you" ("remember my face", "remember me", "remember
-  who I am", "remember what I look like", "learn my face", "save my face",
-  "remember my name"; `known_faces::asks_to_remember`) and give their name
-  (`known_faces::gives_a_name`) has its first round sent with
-  `tool_choice` naming `remember_my_face`. The name is still checked, so
-  one not in their words is refused, and the model asks them to spell it.
-  The ask is read past the lamp's name too
-  (`second_provider::forced_past_the_name`, #8022): "Hey, Lynn, remember
-  my face, I'm …" on a line that names the lamp, never "Hey, Anna, …" said
-  to a person.
-  Not forced, the model's as before:
-  - an ask with no name;
-  - a name in the line after an ask, since the thread doesn't say the two
-    lines were the same person's;
-  - a line with a refusal anywhere in it ("I don't want you to remember my
-    face", "I'd rather you didn't", "You cannot remember my face", any word
-    ending in "n't", and the same written without the apostrophe);
-  - the phrase further into a sentence: reported speech ("She said remember
-    my face"), a question whether the lamp knows them ("Do you still
-    remember me?"), "Help me remember my name tag", or an ask said another
-    way ("I want you to remember my face");
-  - a bare question ("Remember me?");
-  - someone else's face, and a round after a call;
-  - Vietnamese, which `gives_a_name` doesn't read (reviewer-three's P2s on
-    #3298).
-
-  The line that names one of the staff (`LAMP_TASKS_NAMED_ASK`) is forced
-  first. A forced save, like the model's, checks the name and that one
+  A save by the model checks the name and that one
   face is in view, but not that the face is the speaker's.
 - **On the second route, a known face giving another name asks first**
   (`LAMP_NAMES_RENAME_ASKED=on`, off unless set, #5485; on in the product
@@ -2983,145 +2688,11 @@ and the ask's two new lines (the eyes);
 exercised: a played name in a busy room on a lamp, and how often the
 service writes a name said once right.
 
-### Remember only the person who spoke (`LAMP_REMEMBER_SPEAKER=on`)
+### Face enrollment
 
-Off by default in both Voice and Eyes, and off in the product units: it goes
-on together with `LAMP_FACE_NO_ASK` and the coming `LAMP_FACE_LEARN_LATER`
-(the first builder's ruling on #7622, 18 Nov). Eyes needs its recognizer and who
-socket, `LAMP_BUS=on` and `LAMP_EYES_SPEAKING=on`; Voice also needs
-`LAMP_EYES_SPEAKING=on` and the bus. With `LAMP_NAMES=checked`, the second
-voice route binds `remember_my_face` to the current microphone line, its
-monotonic audio interval, and exactly one face positively seen speaking.
-A different face speaking even briefly refuses the request. At least three
-distinct looks must positively show that speaker, at least half the looks
-in the line must be positive, and all must share one Eyes boot. Unknown
-looks do not count as positive evidence. The complete audio interval is
-at most 30 seconds. Short or missed camera evidence therefore refuses.
-The requested name must belong to a direct self-introduction in that line,
-or be its entire bare-name or spelling response. A line containing a
-greeting, polite preface or remember-my-face/name request needs an explicit
-self-introduction too:
-"Hi, Kess" and "Remember my face, Kess" may address Kess, so they refuse. Merely mentioning a name
-is insufficient: "Remember her face, she's Kess" cannot save the speaker
-as Kess. A self-introduction elsewhere in mixed-person narration does not
-authorize another name; ambiguous mixed clauses, quoted/reported speech,
-negation and tentative introductions refuse and need a fresh direct
-introduction. Both the heard line and raw requested name are limited to
-4 KiB. Existing spelling and letter-count checks still apply. A word name
-that collides with the refusal vocabulary needs a spelling-only response.
-Earlier exchanges and model-supplied face identifiers are not evidence.
-At setup (while "who you are" is open), a name alone keeps no face
-(B3472, after #3472): the same line must also give the speaker's own leave
-for their face. Either it asks to keep their own face ("My name is Kess,
-remember my face."), or the lamp's last line was setup's face question
-("May I remember your face, so I know you next time?") and the line agrees
-to it without asking anything ("Yes, my name is Kess."). A refusal word
-anywhere in the line, someone else's face ("remember her face") or a plain
-"I'm Kess." refuses before Eyes is asked, and the model is told to ask the
-face question and wait for a yes that includes the name. The lamp's last
-line is its own words and never supplies a name. Past setup, with
-`LAMP_NAME_LEARN_FIX` on (as in the product, #7331), a name alone keeps no
-face either: the same leave is needed, except for a rename or a line
-correcting letters the lamp just spelled back, and the model is told
-`ASK_FACE_FIRST` (Heron's P1 on #7622), unless `LAMP_FACE_NO_ASK` is on:
-then the speaker-bound proof replaces the ask, and a face seen saying
-"I'm X" is kept with nothing asked
-(`remember_speaker_with_no_ask_and_name_learn_fix_keeps_the_speaker_unasked`).
-Past setup with that switch off, and with this switch off, nothing changes.
-With `LAMP_MEMORY_ROOM_SPEAKER` also on, its background attribution keeps
-this same request's enrollment proof through the live scope check. It does
-not replace the proof with visibility or a room speaker. A cancelled,
-expired or mismatched request cannot publish a late proof. The off path
-continues to publish room attribution without enrollment evidence.
-With no eyes, missing or stale evidence,
-or an unsupported route, nothing is saved. Guarded `replace=true` is refused:
-the earlier confirmation is not yet bound to the same speaker. Ordinary
-enrollment with the switch off keeps its existing behavior.
-
-If Eyes says the face is already known by another name, the guarded reply
-says the name has not changed. It neither reveals that stored name nor
-asks for a replacement confirmation that this path cannot honor. The
-ordinary switch-off name/read-back behavior remains unchanged.
-
-The text check is not general language understanding. A bare name after a
-question about a friend is indistinguishable from the speaker naming themself.
-Folding punctuation can also join a name and an addressee: "I'm Kess, Mai"
-can pass for the requested name "Kess Mai", although "Mai" alone refuses.
-A question mark lost in transcription cannot be recovered from these words,
-including in "em là…". These remain explicit physical/model trial limits.
-
-Some ordinary forms refuse conservatively: "Remember my face, I'm Kess,
-and this is Mai" refuses even Kess; "Remember me please, I'm Kess", "Im
-Kess", "It's Kess", and "anh/chị là…" need a fresh supported introduction.
-The refusal fixtures and the physical sheet record these expected outcomes.
-
-These are checks on the classifier's observations, not independent proof
-of acoustic identity. An unread, far or turned-away second face does not
-automatically refuse the request: only a second face positively read as
-speaking does. If that requester speaks while a near bystander's mouth is
-misclassified as speaking in enough looks, the bystander can still be saved
-under the requester's name. Unknown is not positive evidence, but it does
-not prove that an unobserved person is quiet. The two-person trial must
-cover these cases before activation; this change does not fix the classifier.
-
-Voice refuses enrollment evidence above 4 KiB of transcript or a 128-byte
-face identifier rather than truncating away a correction. Its existing
-64-line store bounds the number of proofs; expiry, stop and privacy
-invalidation discard their enrollment words and identity.
-
-Voice sends a distinct internal operation on the existing who socket:
-
-```json
-{"remember_speaker":{"name":"Fixture Speaker","face":"boot/f3","began_us":1000000,"ended_us":3000000,"replace":false,"apart":false}}
-```
-
-The proof is built by Voice, never accepted as model tool arguments. Old
-Eyes refuses this unknown operation; Voice never retries it as a plain
-remember. New Eyes with the switch off also refuses it. With the switch on,
-Eyes refuses legacy live `remember` operations with `speaker_required`, so
-an older Voice cannot silently bypass the check. Photo enrollment retains
-its separate confirmation path.
-
-Eyes reuses its already-computed SFace prints, only when exactly one near
-face is seen speaking in that same look. At most 16 prints, less than
-30 seconds old, stay in RAM under one camera permission hold. No image is
-kept and no background inference is added. The anchor must have the driver's
-capture time inside the spoken interval; missing history after capacity
-eviction is a refusal. Closing/reopening the camera clears these anchors,
-and a buffered frame from before the new hold cannot refill them. A request
-spanning a camera-hold reset or forget is refused even if the same tracking
-ID has a later print.
-
-Anchors are made only on the existing two-second recognition tick, and
-only when that tick's near face reads as speaking. A roughly 1.8-second
-enrollment line can fall wholly between ticks and return `speaker_not_seen`
-despite correct speaking observations at every camera look. Such short
-requests may refuse frequently; shifting the same line across a tick can
-succeed. The cadence regression exercises both phases through
-`recognise_due` and the actual anchor cache, without forcing extra inference.
-
-Five distinct fresh frames captured after the request must show the same
-face, each matching the immutable anchor at the existing SFace threshold
-0.363. A passing tracking ID alone is insufficient: another person can
-inherit it. A missing, ambiguous, unreadable or different face terminates
-the capture. Forget clears both anchors and a pending guarded capture even
-if the subsequent file removal fails. Caller closure, permission, expiry
-and capture failure are checked again immediately before the People write.
-Voice closes its connection on cancellation, privacy loss or lease loss;
-only Eyes' actual success may be reported as remembered.
-
-Latency target: add no wait or inference to the microphone path or the
-background recognition cadence. The existing four-second Eyes capture
-limit and six-second tool deadline remain; absent proof refuses immediately.
-Software tests cover the protocol, collector, identity replacement, stale
-and buffered frames, cancellation, recognition cadence and legacy behavior.
-They do not launch Linux's camera/model-backed `main.rs` loop: its legacy
-request refusal, tick wiring and unreadable-frame dispatch are source-read
-and compiled by native CI, while the shared protocol/cache/collector paths
-are executed in host tests. End-to-end coverage of that loop remains part
-of the lamp qualification. Physical first-use,
-repeated-use and slow-dependency latency, and speaking-classifier accuracy
-in a room, still need a lamp trial. The switch remains off pending that trial.
+A request to remember a face uses the ordinary live capture. The eyes
+reject speaker-bound enrollment messages. A photo still needs a separate
+confirmation from the person present at the lamp.
 
 ## On the bus
 
@@ -3139,7 +2710,7 @@ process, shows there before any trial waits for it. For each face:
   for as long as its box overlaps where it was within the last 1.5 s,
   a new one after that, never given twice, and never a person's name;
   with `LAMP_FACE_KNOWN_HOLD=on` and `LAMP_FACE_REFOUND=on`, a new one may
-  say which lost id it follows (`follows`, [above](#held-through-a-miss-lamp_face_full_cropon-3126), #4885);
+  say which lost id it follows (`follows`, [above](#held-through-a-miss), #4885);
 - **its box**, each edge as a fraction of the picture;
 - **how sure the detector was**;
 - **how far it is turned**, in radians, and **whether that counts as
@@ -3148,80 +2719,30 @@ process, shows there before any trial waits for it. For each face:
   the lens shows a straight face turned). A face narrower than 7.5% of
   the picture, or with an eye or the nose outside it, has neither: it
   counts for nothing either way;
-- with `LAMP_EYES_PITCH_GAZE=on` (#7442, off unless set), **how far the
-  head is tipped** (`pitch`, radians, positive down as ROS has it) and,
-  for one face, **whether its eyes look toward the lamp** (`looking`).
-  Off, both are left out and the message is as before.
+- no pitch or gaze estimate.
 
-#### Pitch and gaze (`LAMP_EYES_PITCH_GAZE=on`, #7442)
-
-**Pitch** ([`facing::pitch_deg`](../crates/eyes/src/facing.rs)) comes from
-the same five marks as the turn: the nose's drop `r` and the mouth
-corners' midpoint's drop `m` below the point between the eyes, square to
-the eye line (a head tilted over reads the same). A head tipped by `t`
-gives `r = 0.64 cos t + 0.5 sin t` and `m = 1.15 cos t + 0.2 sin t`; the
-two are solved for `cos t` and `sin t`, and `t` is their angle. That has
-one answer for every bow, so a phone's deep bow (60, 75 degrees) reads
-deeper, never back inside the window as the nose alone did past about 41
-degrees (the Reviewer-lead's P3 on #7450). Only the ratio counts, so the
-face's size and a turn's narrowing fall out. On a level face the nose sits
-0.64 eye distances below the eyes and the mouth corners 1.15
-(`LEVEL_NOSE_DROP`, `LEVEL_MOUTH_DROP`). The mouth's is InsightFace's
-ArcFace five-point template, the mean frontal face recognisers align to;
-the nose's was that template's 0.57 until row-7442a (lamp-52e6, 17 Nov):
-a person facing the lamp level read Q1-Q5 medians 7.8-17.6 degrees down
-(pooled median 10.75 over 234 looks), since YuNet puts the nose lower. The
-nose drop the model gives a face tipped 10.75 degrees, against the mouth's
-level, is `1.15 (0.57 + 0.5 tan 10.75) / (1.15 + 0.2 tan 10.75)` = 0.644,
-so 0.64: that face now reads within a degree of 0, and the template itself
-about 10 degrees up. The nose's tip stands 0.5 in front of the eyes and
-the mouth 0.2 (`NOSE_DEPTH`, `MOUTH_DEPTH`, guesses). A face
-too small for a turn, or turned past 60 degrees, has no pitch (not
-measured). Marks no head could make (a mark not a number, the eyes on one
-another, the mouth above the eyes with the nose below) read `LOST_DEG`,
-90 degrees down (`pitch` π/2 radians on the bus; `pitch_deg` works in
-degrees, the message in radians): outside the window, so a lost pitch never counts as
-facing. The window the voice may use is `MAX_PITCH_UP_DEG` 20 to
-`MAX_PITCH_DOWN_DEG` 25 (`facing::pitch_within`); authored, to be set on
-the row.
-
-**Looking** ([`blendshapes::looking`](../crates/eyes/src/blendshapes.rs))
-is read from the Blendshape V2 scores the seems read already makes (no new
-model): false when either eye's `eyeLookDown`, `eyeLookIn` or `eyeLookOut`
-is 0.5 or more (MediaPipe's order of the 52, 11-16), true otherwise;
-`eyeLookUp` is not read. It is said only for the face that read ran on,
-for 2.5 s after its frame (`LOOKING_LASTS_US`: one read every 2 s and its
-thread's time), so it needs `--seems-blendshapes`. It works on every lamp,
-the face-expressions yes or not (the lead's call on #7442): with no yes,
-the Blendshape V2 read still runs on the near face on the same timing, but
-gaze-only (`seems::Due::GazeOnly`, `blendshapes::from_scores`): only the
-eye-look scores are read, for `looking`, and every other score is dropped
-at once, with no kind: nothing on `humans/seems`, nothing in
-`--seems-log`, no count in the minute's journal line, and the yawn's own
-read and count (`LAMP_EYES_YAWN`) still need the yes. `looking` goes only
-on `humans/faces/tracked`, on the lamp's bus; no product reader stores or
-sends it. With the yes, the read is
-the full seems read as before. With the switch off and no yes, no read
-runs, as before. Every other face, or no read, leaves it out: unknown,
-not away.
-
-### The camera stream: `camera/image` (`LAMP_EYES_CAMERA_IMAGE=on`, #9416)
+### The camera stream: `camera/image` (always on with the bus, #9416)
 
 So that any program on the lamp can follow what the camera sees, the way a
 ROS program follows an image topic, without opening the camera the eyes
 own: a new vision program, a recorder, or the developer kit's bridge (to
-come), which streams the file to a laptop as `camera/jpeg`. Off unless set, and no
-product unit sets it: a developer turns it on with a drop-in on the eyes'
-unit. It needs `LAMP_BUS=on` too (every eyes unit sets it); without the
-bus the journal says so once and nothing is written. Code:
+come), which streams the file to a laptop as `camera/jpeg`. Always on
+whenever the eyes' bus is (`LAMP_BUS=on`, which every eyes unit sets): it
+had a switch of its own, `LAMP_EYES_CAMERA_IMAGE`, off by default, and the
+owner had it taken out on 11 Dec ("It should always be on"). With the bus
+off nothing is declared, written or said. Code:
 `crates/eyes/src/camera_image.rs`.
 
 - **The file.** While the camera is open, its newest frame, as the camera
   made it (MJPEG, never decoded or encoded for this), replaces
-  `/run/lampos-eyes/camera.jpg` at most every 250 ms: written beside it
+  `/run/lampos-eyes-image/camera.jpg` with every frame the camera makes: written beside it
   (`camera.jpg.new`) and renamed over it, so a reader gets one whole frame
-  or the one before, never part of one. Mode 0640, set whatever the umask:
-  the eyes' user and the `lampos` group may read it, nobody else. It is the
+  or the one before, never part of one. Mode 0640, set whatever the umask,
+  in a folder of its own (`/run/lampos-eyes-image`, 0700, made by
+  `lampos.conf`) that only the units reading the camera see: every other
+  product unit has it in `InaccessiblePaths`, and a unit that moves onto
+  `camera/image` is given it by its own change (#10152): lamp-seen's, and
+  the voice's for take a look since #10242. It is the
   camera's own size: 1280 by 960 in the product (`--full-look`; 320 by 240
   while it falls back after a failed open at that size), 320 by 240
   without a full look, 640 by 480 or 1280 by 720 while a computer's fast
@@ -3235,22 +2756,32 @@ bus the journal says so once and nothing is written. Code:
   the frame's own header), `encoding` `jpeg`, and `stamp` (when the camera
   captured it: the driver's monotonic timestamp taken onto the wall clock,
   in seconds since 1970). Each message is good for 2 s, as the faces' are.
-  At most four a second: with the camera's ten frames a second, one comes
-  within the declared 500 ms unless a look between two reads runs past
-  about 250 ms (the frames are read on the look's thread; not measured on a
-  lamp). The
+  Every frame the camera makes, at its one rate of 25 a second (#10152:
+  for the app's live view and Mirror, and so a reader gets every frame the
+  eyes read). The camera opens at 25 whoever reads it: the eyes, Light-ASD,
+  a frames reader and this topic alike. Until 12 Dec it ran at 10 unless
+  Light-ASD or a frames reader asked for 25, and the topic was gated at
+  66 ms, which gave it 12.5 a second at 25. Only a frame captured no later
+  than the last one said is refused, so a capture stamp's jitter never
+  costs a frame. Each is the camera's
+  own frame at its own size (1280 by 960 in the product), not a smaller
+  copy. One comes well within the declared 500 ms unless a look between
+  two reads runs long (the frames are read on the look's thread). The
   publisher is kept alive while the camera is shut, so a subscriber sees
   the topic late, not its source gone.
 - **The camera closed** (not permitted, failed, reopened at another size):
   the file, and anything left beside it, is removed at once, with the sight
   file, and nothing is said until the next frame, which goes as soon as it
   comes. A removal that fails is tried again at every turn of the eyes
-  until it works. The eyes' runtime folder is emptied when they stop. So
+  until it works. The folder is not the eyes' runtime folder, so
+  `lamp-eyes.service` empties it itself after every stop, a crash or a
+  kill included (`ExecStopPost=`), and again before a start: no frame
+  outlives the eyes. So
   the stream follows the camera's own rule ("When the camera is open"): it
   runs while the microphone may listen, and a mute ends it.
 - **Only under the permission it was read under** (#9426). Each frame
   carries the permission's hold from its read (the same on both sides of
-  its dequeue, as the frame link's; a frame read across a change carries
+  its dequeue; a frame read across a change carries
   none and is passed over). The hold is asked again before the write,
   before the rename and before the message: a hold that has ended, or been
   given again as another, at any of them leaves nothing of that frame, nor
@@ -3269,11 +2800,28 @@ bus the journal says so once and nothing is written. Code:
   hold ends or changes.
 - **Its cost.** No decode and no encode: a header read, one write of the
   frame into memory (tmpfs), a mode set, a rename, and one small message,
-  at most four times a second. The sight file and the looks are unchanged.
+  25 times a second, every frame the camera makes. The sight file and the looks are
+  unchanged.
+- **Who reads it.** lamp-seen (#10393), and the voice (#10242): subscribed
+  as `voice_look` only while a look waits for its frame (the eyes then keep
+  their camera as it is), it takes a look's picture from the topic, never
+  from the eyes ("A full look", above; [second-voice.md](second-voice.md)).
+  It reads only `/run/lampos-eyes-image/camera.jpg` from a message whose
+  source is `eyes`; it runs as root, so the folder's 0700 and the file's
+  0640 are no bar to it. Every product unit that runs as a part hides that
+  folder (`InaccessiblePaths=-/run/lampos-eyes-image`, #10303; as `lampos`
+  or `lampos-memory`) but the eyes', which write it, and lamp-seen's and
+  the voice's, which read it (lamp-update's install test holds it); root
+  helpers such as lamp-update and lamp-setup don't hide it. Under the hide
+  the file is never there and a look has no picture, so the voice's unit
+  does not hide it (a host test holds it). The privacy cost: the whole voice
+  unit, its workers included, can read every frame while the camera is
+  open, as root; it subscribes only while a look waits, and only the
+  look's thread reads the file.
 - **Where the sight file comes from, for comparison.** `--sight-file`
   (`/run/lampos-eyes/sight.jpg` in the product) is written at each look
-  (every 250 ms with a face in view, 500 ms while one sits still with
-  `--steady-rate on`, 600 ms with nobody there), mode 0600, at most 64 KiB:
+  (every 250 ms with a face in view,
+  600 ms with nobody there), mode 0600, at most 64 KiB:
   in the product a 320-across JPEG encoded from the look's own picture
   (`--sight-from-look on`); without a full look the camera's own 320 by 240
   frame; with a full look and without that flag, the frame decoded, shrunk
@@ -3284,8 +2832,8 @@ bus the journal says so once and nothing is written. Code:
 - **Not shown on a lamp yet:** host tests only
   (`camera_image::tests`: a frame said on a temporary bus root with its file
   renamed into place at 0640 and decodable, the next held for 250 ms, a cut
-  frame not said, the file gone at a close; with the switch off or the bus
-  off, nothing declared, written or said; a failed rename leaving nothing
+  frame not said, the file gone at a close; with the bus off, nothing
+  declared, written or said; a failed rename leaving nothing
   beside the file, at once and after the close; a failed removal tried
   again each turn; a first write whose rename and removal both fail, its
   frame gone at the first turn after the permission is taken back and
@@ -3432,51 +2980,7 @@ kept **unconfirmed**, until its person says yes at the lamp:
   someone (the reviewer on #1968, 22:28): `photo_asked` for a face not here
   is `not_here`, and `photo_yes` is `not_here` or, if it wasn't asked,
   `not_asked`.
-  - **The face that said it** (`LAMP_PHOTO_SPEAKER=on` on lamp-eyes, off
-    unless set, #2856): `photo_here` also gives `"face":"<boot>/f<id>"`, the
-    passing id of the near face that matched the photo under the faces
-    publisher's boot, the voice's `boot/f3` form, or `null` while speaking
-    isn't judged (`LAMP_EYES_SPEAKING`) or no face is fresh here. A yes must
-    carry it, `{"photo_yes":NAME,"face":"<boot>/f<id>"}`, and is kept only
-    if it is that same id under that same boot (`photo::is_that_face`):
-    another, an older boot's, `null`, or a bare yes is `not_that_face`, and
-    the face stays unconfirmed. A passing id can't tell two people apart:
-    another face in the same place within 1.5 s takes it
-    (`bus_out::Ids::of`; reviewer-three's P2). So a yes that passes is not
-    kept at once: it waits (`photo::PendingYes`), pinned to the name's
-    unconfirmed record (`Unconfirmeds::record_of`), the camera permission's
-    hold (`permit::Permit::held`) and when it reached the eyes, and the eyes
-    force one look. That look counts only on a frame captured strictly after
-    the yes reached the eyes, in a later microsecond, not the same one
-    (the driver's monotonic time, `photo::frame_us`; a frame without one
-    never counts, so the yes runs out rather than take a frame dated by its
-    read): a frame
-    buffered before it leaves the yes waiting. It is kept only if that
-    look's near face has the yes's id and prints as the photo's face
-    (`photo::yes_after_look`). No face, no print, another print or another
-    id is `not_that_face`, nothing kept. Checked where it is kept, after the
-    look, and at every turn of the loop: past `photo::YES_LOOK_WITHIN` (1 s)
-    from its arrival, a slow look included, it is `not_that_face`, so the
-    yes is answered within about a second, inside the voice's 6 s; the camera
-    shut meanwhile, by a `{"camera":false}` or a permission run out, though
-    it opens again, is `eyes_shut`, and the yes is gone for good; the name
-    added again from another photo, let go, forgotten or answered no is
-    another record or none, `not_unconfirmed` if a look comes before the
-    deadline, else `not_that_face` (Fourth's three P2s on #2856). The
-    voice closing its connection withdraws the yes, `peer_closed`, nothing
-    kept (`photo::Caller`, Fourth's 17:01 on #2856): checked at every turn,
-    at the look, and once more right before the save
-    (`photo::YesEnded::fenced`). That last check is the commit point: a
-    close seen before it refuses; a close after it can't undo the save.
-    It is not an atomic revocation across the two processes. One yes waits
-    at a time: another meanwhile is `busy`.
-    And a look whose near print isn't the photo's drops the face from
-    `photo_here` at once (`photo::print_is_photos`), rather than leaving it
-    there for `KNOWN_FOR`. The id is held in memory only, beside the
-    name, and means nothing after a restart. The voice judges who spoke the
-    yes; the eyes only name the face and check it again. Off, both answer
-    as before, without `face`, and a yes with `face`, even `"face":null`,
-    is `not_understood`; a `face` key beside any other ask, `null` too, is
+  - Confirmation uses the name alone. A supplied face ID is refused.
     not understood either way.
   - `{"photo_yes":NAME}` makes it an ordinary person (`People::remember_one`),
     with the photo's print and those the lamp took of them (`Taken::prints`),
@@ -3565,27 +3069,6 @@ Tests (`photo.rs`):
 The asks' parsing is in `who.rs`, `--photo-dir` in `main.rs`, and the reset's
 wipe in `crates/setup/tests/it/reset.rs`. Not run on a lamp.
 
-**With nothing asked** (`LAMP_FACE_NO_ASK=on` on lamp-eyes, off unless set;
-the first builder 18:50, 18 Nov, from the product owner: nothing is asked
-of the person). The photo's one face, found and printed as above, is kept
-**at once** in the people's file (`photo::keep_at_once`): the answer is the
-eyes' `{"remembered":NAME,…}`, which lamp-cloud tells the app as
-`{"remembered":NAME}`, and nothing is said at the lamp (it is the app's
-flow). A photo with more than one face, or none, is still refused, and a
-face known by another name is `known_as`. Never put beside someone already
-kept (no `apart`): with nobody at the lamp to judge it, a photo under a name
-already kept that is only near that person (a sibling's photo sent under the
-owner's name) is refused `near_to`, and one not like them `not_like_them`,
-the owner's record unchanged (Heron's P2-2 on #7787). "Forget my face" and
-the app's removal forget it as any other face. **Photos already waiting**,
-added unconfirmed before the switch or by eyes without it, are not kept
-unasked: the voice asks about them at the lamp as before, and their yes or
-no is theirs (Heron's P3 on #7787; the simpler and safer of the two ways).
-Off, all of this section stands as written
-(tests `photo::tests::with_no_ask_a_face_from_a_photo_is_kept_at_once_and_forgets`,
-`photo::tests::with_no_ask_a_near_photo_under_a_kept_name_is_refused`).
-Not run on a lamp.
-
 ### How familiar a remembered person is (`--visits on`, #1670)
 
 Off unless `lamp-eyes --visits on`, which needs the recogniser (`--recogniser`, `--people`, `--who-socket`). Only
@@ -3641,7 +3124,7 @@ run on a lamp.
 Off unless `lamp-eyes --seems /opt/lampOS/eyes/models/emotion-ferplus-8.onnx`
 is given. It doesn't need the recogniser, and it never asks who anyone is. It's a
 read for **measuring how often it is wrong**. Only Mood takes it, with
-`LAMP_MOOD_SEEMS=on`, and only as the breath's pace and the idle head's
+consent, and only as the breath's pace and the idle head's
 liveliness (#1671, mood.md), and
 the lamp never says how anyone looks (#1671; the first builder's 14:04).
 
@@ -3669,12 +3152,8 @@ the lamp never says how anyone looks (#1671; the first builder's 14:04).
   only a JSON object whose `face_expressions` is exactly `"yes"` counts
   (`seems::face_expressions_yes`). Missing, unreadable, over 4096 bytes or
   anything else is no: no face is read, by either reader, nothing goes on
-  `humans/seems` or into `--seems-log`, and the ask comes again 2 s later.
-  With `LAMP_EYES_PITCH_GAZE=on`, Blendshape V2 still reads where the near
-  face looks, and only that, for `looking` ("Pitch and gaze" above).
-  The journal says once each time the yes comes or goes, and with that
-  switch that only where the face looks is read. The eyes still
-  look, follow faces and say who is there. Who writes the file:
+  `humans/seems`, and the ask comes again 2 s later. Detection and
+  tracking continue. Who writes the file:
   privacy-switch.md, "Face reads stay off without a yes".
 - **The journal** says only how many reads there were in the last minute,
   how long one took on average and the longest, for the cost on a lamp.
@@ -3683,84 +3162,8 @@ the lamp never says how anyone looks (#1671; the first builder's 14:04).
   on the lamp takes over about 100 ms, it moves to its own thread before
   anything turns `--seems` on (the reviewer on #1859).
 
-**The measure (#1671, step 0; the first builder, 20 Oct 16:16).** With
-`--seems-log /var/lib/lampos-eyes/seems.log` (beside a reader; that path
-only, which both reset plans wipe, so a factory reset never leaves it
-behind; any other is refused), each read
-is also one line in that file, made 0600: `{"t": unix_s, "kind",
-"confidence", "from"}`, nothing of whose face. An existing file that's a
-link or open to others is refused. It stops writing at 20,000 lines (about
-11 hours of face time with one reader, 5.5 with both: a day at the desk), and says so once, and a write that fails is said once too. The ground truth is a labelled
-session at a lamp, with its person's yes: they say how they feel at moments
-a builder notes, one line each, `{"t": unix_s, "says":
-"positive"|"negative"|"neutral"}`. Nothing of what people say at other
-times is matched. `lamp-seems-measure READS LABELS --delete` counts, for
-each reader and each confidence from 0.5 to 0.9, the reads that named a kind
-within 10 s of a label, and the wrong ones (any named kind is wrong beside a
-`neutral` label; `unsure` is never judged, and the reader's own confidence
-is written and judged, unrounded). It prints whether each is under the bar,
-wrong at most 1 in 10, or "too few" under 20 reads judged, and removes both
-files: stop lamp-eyes, or take `--seems-log` off it, first. Only after that may
-the conversation be told "they seem low".
-
-**The session's plan (#1671, #2132).** With its person's yes and nobody
-else near, both readers on (`--seems`, `--mouth-model`,
-`--seems-blendshapes`) with `--seems-log`, and `LAMP_SEEMS_BROW_LOW=on`, so
-the brows' long face is measured with the rest. About 3 minutes each, a
-label every 5 s from a builder's notes:
-1. resting, looking at the lamp: `neutral`;
-2. smiling: `positive`;
-3. resting again: `neutral`;
-4. a long face, as when tired or low: `negative`;
-5. **reading or working at the desk, concentrating:** `neutral`. Drawn-down
-   brows there must not read `negative` (the first builder's P3 on #2723);
-6. talking, as to someone at the desk: `neutral`, the mouth moving.
-Then `lamp-seems-measure … --delete`, by reader and confidence.
-`tools/seems-session.sh` runs it (the first builder on #2602, 22 Oct
-03:56):
-- `on`, on the lamp, adds both readers, the log and `LAMP_SEEMS_BROW_LOW`
-  to the eyes' own unit, and `LAMP_MOOD_SEEMS` to Mood, through `/run`
-  drop-ins, and keeps `mood/state` for the session. Without `FERPLUS`
-  (FER+'s model isn't shipped, #811) it runs Blendshape alone, and `read`
-  prints Blendshape's rows only.
-- `labels`, at the person's keyboard, says each stretch in turn. Space
-  labels it, and p, n or u say how they feel instead. No camera frame is
-  taken or kept.
-- `read` prints each stretch's reads by reader and kind and Mood's smiles
-  and quiets, then the measure, which deletes the reads and the labels.
-- `off` puts it all back, and does so by itself after an hour.
-Only the counts go on GitHub. A screen
-face is no stand-in for it: on lamp-75c9 a screen face sits under the 10 px
-line and isn't read.
-
-**Only for the session:** it reads whoever is near the lamp, not only the
-labelled person, so at a desk it would keep the reads of anyone who stops by
-and never said yes. Nothing is read at all without the lamp's kept yes
-(`face-expressions.json`, above), so the session needs it too. Turn `--seems-log` on for the labelled session alone,
-with nobody else near, and off right after it; don't leave it running to its
-cap. Measure and delete it before a lamp is passed on (a reset wipes it too).
-
-Tests (`seems_log.rs`): a read's line is its time, kind, confidence (as
-read) and reader only, and 0.695 is not judged at 0.7; the log is 0600,
-counts on from its lines when reopened, stops at its most and says so once,
-says a failed write once, and refuses a link (`O_NOFOLLOW`) or a file open
-to others; under 20 reads judged is "too few"; reads are counted right or wrong against the nearest label
-by reader and confidence, an unsure read and one far from any label not at
-all, and bad lines are refused. The flag needs a reader (`main.rs`).
-
-The failed-write check uses a real file opened read-only, so the write fails
-on macOS as well as Linux. Linux also runs the same checks against `/dev/full`:
-the first failure is reported, the next is silent, and no line is counted.
-Only the fixture differs; the log's file handling is unchanged.
-
-Tests: a face made grey and 64 by 64; the eight scores made shares;
-`positive`, `negative` and `unsure` at the line and just under it; a file
-that isn't the pinned model refused; with the model present
-(`LAMP_SEEMS_MODEL`), a read in eight shares (`seems.rs`). The read is said
-only with the switch, from the eyes, as a kind and a confidence
-(`bus_out.rs`); `--seems` is a short absolute path, given once (`main.rs`).
-One read takes about 45 ms on an x86 laptop's release build. **The cost on a
-lamp is not measured yet**, and it is the first thing to measure.
+Live per-face score logging has been removed. Archived logs from the
+labelled sessions can still be analysed offline with `lamp-seems-measure`.
 
 **FER+ is only for that measure, on our own lamps**, never on a customer's
 lamp: it was learnt from web-scraped pictures whose rights aren't cleared
@@ -3796,10 +3199,9 @@ newest, whichever reader that was.
   as with `--mouth-model` alone (below), and a read due on the face it
   meshed takes the same points (`blendshapes::input`): the thread then
   runs only the blendshapes. Only a read due on another face, or on a
-  look with no mouth pass (`--mouth-on-heard on` and no line heard), sends
+  look with no mouth pass, sends
   the face's crop (`mesh::crop`), and the thread runs its own mesh on it
-  (85 ms under tract on lamp-52e6's big core, 290 ms on a small one, 33
-  under `--mouth-runtime`), at most once in 2 s. #3158 had the thread
+  (85 ms under tract on lamp-52e6's big core, 290 ms on a small one), at most once in 2 s. #3158 had the thread
   mesh every look's crop for the mouth instead and the next look take it:
   on lamp-52e6, in 60 s of talking, the looks fell to 97 from 234 (the
   thread kept a second core meshing back to back while the look ran
@@ -3819,24 +3221,7 @@ newest, whichever reader that was.
   with the mesh at `face_mesh_v2.onnx` beside it, from the models release
   (`deploy/product/models.json`, 22 Oct). The product's unit passes
   both, `--mouth-model` and `--seems-blendshapes` (#2799), and never
-  `--seems` or `--seems-log`: FER+ isn't installed on any lamp.
-- **The brows' long face (`LAMP_SEEMS_BROW_LOW=on`, #2132; off unless
-  set).** With it, a face is also `negative` with the brows drawn down
-  (`browDown`, left and right's mean) at or over 0.80 and the smiles under
-  0.3, its confidence the brows' (`blendshapes::judge_with`,
-  `BROW_LOW_FROM`, `BROW_LOW_SMILE_UNDER`). It's there because the frowns
-  never rise on a long face. Offline, through this pipeline on the screen
-  man's clips at 320 across (Ten on #2602, 22 Oct 02:1x), the frowns scored
-  0.03 at most on 70 long-face frames, while the brows held a median of
-  0.84–0.94 there against 0.63–0.72 on his smiles and resting face. This
-  line named 33 of the 70 and none of 50 others. It's one generated face,
-  so the line is authored, for the real person's labelled session to set.
-  **Drawn-down brows also come with concentration** (the first builder's P3
-  on #2723): someone reading or working at the desk the lamp lights, which
-  isn't a low mood, and the smiles' brows already sat at 0.63–0.72. So the
-  session has a stretch of plain reading and concentrating, labelled
-  `neutral` (below), and the switch goes on only if those stay under the
-  bar.
+  `--seems`. FER+ isn't installed on any lamp.
 - **A far face gets no read** (Ten on #2602, 22 Oct 02:4x). One smile frame
   of a screen face, shrunk, reads smile 0.97 with the eyes 14.2 px apart,
   0.87 at 9.9 px and 0.18 at 7.0 px (`unsure`). On lamp-75c9 a screen
@@ -4010,13 +3395,14 @@ said, the eyes keep the sitting in `/run/lampos-eyes-kept/sitting.json`
 0600, written whole beside it and moved over it, never through a link. The
 folder is `lampos`'s, 0700, made at boot by the product's tmpfiles
 (install.md), on tmpfs, so a reboot empties it. It is not the eyes'
-runtime folder `/run/lampos-eyes`, which a restart still empties, so no
-sight frame, full look or known file outlives the run that wrote it. The
+runtime folder `/run/lampos-eyes`, which each start and stop still
+empty, the folder itself kept ("The runtime folder"), so no sight frame
+or known file outlives the run that wrote it. The
 file holds the boot id, when it was written, when the sitting began, when
 and where the sitter's face was last seen (its box and pitch), the
 sitting's baseline and the state said, on the bus's monotonic clock. Never
-a print, a yawn count or a picture: after a restart the yawns begin at 0,
-and with the recogniser the sitter's prints are taken again.
+a print or a picture: after a restart
+with the recogniser the sitter's prints are taken again.
 
 At the start it is read only if it is this boot's
 (`/proc/sys/kernel/random/boot_id`) and was written within the sitting's
@@ -4040,65 +3426,12 @@ Pure tests in `sitting.rs`: kept across a 10 s restart on one boot; not past
 the gap, across a boot, or without the sitter at their place; told by face,
 someone else at the place begins a new sitting.
 
-#### A sitting's yawns (`LAMP_EYES_YAWN=on`, #3709)
-
-With `LAMP_EYES_YAWN=on`, `--mouth-model` and `--seems-blendshapes` (as
-the product runs), the eyes count the largest face's yawns into the
-sitting, said as `yawns` on `room/activity` (left out at 0). This is the
-largest face's count, whoever that is: a visitor's yawn goes into the
-sitting's count too. It is a guess at a yawn from the mouth's shape, not a
-reading of how tired anyone is.
-
-**The yes:** they count only while the face-expressions yes that gates
-`humans/seems` is kept, checked at most every 2 s. When the yes is
-withdrawn, the sitting's count goes to 0 at once, and no yawn counts until
-the yes is back. Because of that 2 s check, a withdrawal and a new yes
-inside one 2 s window are never seen as a withdrawal, and a yawn counted in
-that window still counts (Fourteen's P3 on #3898). A closed camera forgets the count too, as it forgets the
-sitter's prints. Each look offered to the yawn thread carries
-what its frame was captured under: the permission's own hold
-(`Permit::held`, another at every close and every permission after one ran
-out, counted on the permit's thread), the yes's epoch (moved on at every
-look without it) and the frame's time (`yawn::Grant`). A hold begun under
-another starts afresh. A count is taken only under the hold and the epoch
-the look has now, from a frame at most 2 s old (`yawn::current_counts`), so
-one finished after a close and a regrant is dropped (Fourth and Fourteen
-on #3898). Without either model the journal says so, and no yawn is
-counted.
-
-**What counts as a yawn** (`yawn.rs`): the mouth held at `mouth_open`
-0.08 or wider for 1.5 s, over at least four looks with no more than one
-misread. On those looks the smiles' mean must be under 0.3 and the inner
-brows raised under 0.5. Once a yawn is counted, the next can count only
-after the mouth has closed (under 0.03), the face has gone, or a second has
-passed with no look.
-
-**How the blendshapes are read:** from the look's own mesh points of that
-face, only while its mouth is open that wide. The read runs on a thread of
-its own, `eyes-yawn`, fed through a one-item slot as the seems read is
-(`latest.rs`), so the look never waits for it. A look it hasn't taken yet
-is replaced by a newer one. No mesh is added, and the seems thread's 2 s
-pace is untouched. Its cost on a lamp's small core is not measured yet.
-
-**Why not the gap alone:** on the screen man's generated clips, at four
-looks a second, a broad open smile held 0.18 to 0.20 for 5 s, and surprise
-held 0.10 to 0.14. Of the looks open 0.08 or wider, 29 of his yawn's 30
-passed both scores, and none of the smile's 61, the surprise's 30 or his
-talk's 3 did. His yawns stayed open only 1 to 1.5 s, shorter than a
-person's. These lines come from one generated face on a screen. Real faces
-laugh, sing, eat and say "oh" with the mouth wide open, and a camera with a
-different look pace changes what four looks mean. So the lines are to be
-measured on a few people at a lamp before any unit turns this on.
-
-**What is kept:** a count only. No picture, score or time is kept, and
-nothing goes to the journal for each look.
-
 ### Whether a face is speaking (`LAMP_EYES_SPEAKING=on`, #720)
 
 Off unless `LAMP_EYES_SPEAKING=on` is in the eyes' unit beside `LAMP_BUS=on`.
 Off, nothing is computed and `humans/faces/tracked` is byte for byte as
 before. On, each face also has `speaking`:
-`{"state":"yes"|"no"|"unknown","score":0.03,"from":"corners"|"mesh"}`
+`{"state":"yes"|"no"|"unknown","score":0.03,"from":"corners"|"mesh"|"heard"}`
 ([`speaking.rs`](../crates/eyes/src/speaking.rs)). It is read from the five
 landmarks YuNet already gives: a few additions a face a look, no new model,
 and no picture is kept or leaves the lamp. `from` says what judged it, and
@@ -4131,21 +3464,17 @@ with the known face's id the eyes keep beside the known file
   `LAMP_EYES_SPEAKING_STEADY=on`) or
   its turn was not measured (see above), or
   the eye line bends more than 0.1 radians a look.
-- **One misread look (`LAMP_EYES_SPEAKING_DROP_OUTLIER=on`, off unless
-  set, #3296).** Off, one look whose landmarks misread (on lamp-52e6 a look
-  at 14 px between the eyes among 28 to 33 px, its eye line bent) trips the
-  jitter gate or leaves the window without the mesh, and the face reads
-  `unknown` for the whole 2 s while the mouth was plainly open and shutting.
-  On, a look whose eye distance is 30% (`OUTLIER_SHARE`) or more off its
+- **One misread look (#3296).** A look whose eye distance differs by
+  30% (`OUTLIER_SHARE`) or more from its
   window's median is left out, and the rest is judged as above, with the same
   gates: still at least 5 looks, every one with the mesh for the mesh to
   judge. The look it leaves out is a gap: the change from look to look and
   the eye line's bend are measured only between looks that were next to each
   other, so the two looks around it are never joined as if 500 ms were one
   250 ms step. A window with more than one such look (`MOST_OUTLIERS`) is
-  `unknown` (`reason` `outliers`, after `small`: a far face reads `small`). A window with none is judged exactly as
-  with it off. Offline only: a talking face with one 14 px look reads `yes`,
-  a still one `no`; two such looks, or one in a window of five, `unknown`.
+  `unknown` (reason `outliers`, after the size check). In host tests a
+  talking face with one 14 px look among 30 to 32 px reads `yes`, a still
+  face reads `no`, and two such looks or one in five give `unknown`.
 - **The head's own moves, and a meshed face's eye floor
   (`LAMP_EYES_SPEAKING_STEADY=on`, off unless set, #4558; on in the
   product's `lamp-eyes.service`, the memory owner's yes on #4710).** Off, a look
@@ -4232,33 +3561,858 @@ with the known face's id the eyes keep beside the known file
   moving; no reading within 160 ms either side unknown and taken as moving;
   the history held to about a second; and a window with
   one held pair `few_steady_pairs`. Off, nothing is read and nothing changes.
-- **One look's eye jump at the desk (`LAMP_EYES_SPEAKING_SKIP_JUMP=on`, with
-  `LAMP_EYES_SPEAKING_STEADY=on`; off unless set, off in the product,
-  #5522).** With the steady read alone, a talking face at the desk is mostly
-  `unknown`: its own landmarks step its eye distance past 5% on 61 to 71% of
-  steps (lamp-52e6, 2 Nov, 17 to 28 px between the eyes, median 1.5 to 3
-  px), mostly one look away from two neighbours that agree, and each such
-  look drops both its pairs, so the window has under two steady pairs
-  (`few_steady_pairs`, 84 of 117 unread looks of a talking face at about
-  19 px). A lone known face then reads speaking in too few of a line's looks
-  for the voice's half (`speaking_faces::speakers`), and the line goes to
-  the room. On, a still look that jumps past `MOST_EYES_STEP` from both its
-  neighbours, they agreeing within it, is skipped and its neighbours are
-  paired across it; every other step past 5% still drops its pair, and a
-  window with a look skipped is held to `LEAST_HELD_PAIRS_YES` for `yes`. A
-  box that flips for one look on a still face then pairs its fit with
-  itself. In an offline replay of the lamp-52e6 `--mouth-diagnostics` lines
+- **One look's eye jump at the desk (#5522).** In steady mode
+  (`LAMP_EYES_SPEAKING_STEADY=on`), the eyes skip a stationary look whose
+  eye distance jumps by more than 5% (`MOST_EYES_STEP`) from both neighbours
+  if those neighbours agree within 5%. The eyes pair those neighbours across
+  the jump. They never bridge a gap left by the 30% outlier filter. Other
+  steps over 5% still lose their pair. A window with a skipped look needs
+  four held pairs (`LEAST_HELD_PAIRS_YES`) for `yes`. This keeps a single
+  box flip on a still face from looking like speech. In an offline replay
+  of the lamp-52e6 `--mouth-diagnostics` lines
   (PR #4984, matching the lamp on every fully logged look) talking at about
   19 px read `yes` in 102 of 145 looks instead of 70, at about 27 px 45 of
-  71 instead of 31, and still faces stayed at no `yes`. Host tests only: a
-  real 8-look talking window from that run `unknown` off and `yes` on; the
-  #4585 still face whose box flips for one look, the flipping box, and a
-  still face with the desk window's eye jumps never `yes`. Not played on a
-  lamp.
+  71 instead of 31, and still faces stayed at zero `yes`. In host tests
+  the eight-look desk talking window reads `yes`. The still faces from
+  #4585 and the still desk face with the same jumps never read `yes`.
+- **The lips opening and shutting (read by `LAMP_EYES_SPEAKING_HEARD` while
+  a line is heard; its own switch, `LAMP_EYES_SPEAKING_LIPS`, which let it
+  decide alone, was deleted on 13 Dec 2026, #9157).** Over a window the mesh
+  read on every look (`speaking::lips`), the lips opened and shut when at
+  least two (`LIPS_LEAST_OPEN`) fit looks read `mouth_open` at 0.015 or more
+  (`LIPS_OPEN_AT`, its own bar, the same value as `MESH_SPEAKING_AT` today)
+  and the readings cross at least once between that and 0.008
+  (`LIPS_SHUT_AT`; a reading between the two leaves the side as it was);
+  fewer than five fit looks (`LEAST_LOOKS`) give no read. A look is fit when
+  the face is turned no further than 30 degrees (`MOST_TURN_DEG`), its eyes
+  are at least 80% of the window's widest (`LIPS_EYES_SHARE`; a face turning
+  or leaning away shrinks them and the mesh misreads the lips), and, with
+  `LAMP_EYES_SPEAKING_STEADY=on`, the head was still at it. The eye
+  distance's steps are not read: in the identity recordings of 2 to 4 Dec
+  they stepped past 5% on 30% of a talking face's steps and 41% of a silent
+  one's, and leaving those pairs out lost the lips' moves
+  ([the verification](verification/speaking-lips-20261206/README.md)). Its
+  `score` is the window's widest fit `mouth_open` less its narrowest. A still
+  face shut or resting open, and #4585's box flipping between two open
+  readings, never cross; one opening that stays open (a smile, a yawn) is
+  read open and shut only while shut looks are in the window.
+- **Only while a line is heard (`LAMP_EYES_SPEAKING_HEARD=on`; off unless
+  set, on in the product since #9157's switch-on).** With `LAMP_BUS=on` the eyes subscribe to
+  the voice's lines (`voice/heard`) and keep `mesh::Heard`: for the speaking
+  read a line is heard from its first words until 2 s after it is finished,
+  and one still coming only 3 s past its last piece (`SPEECH_AFTER_PIECE_US`:
+  a line whose end was lost stops counting at once, not after the mesh
+  gate's 15 s); a late piece of a line already finished is heard as any
+  piece, those 3 s at most (the voice gives a line's pieces and finish
+  written after the next line's input began that next line's number, so no
+  number tells a late piece from the next line's own, and dropping it could
+  swallow that line; the product voice says only finished lines, so it
+  sends no piece to come late), and the voice restarting or its topic going
+  silent clears it. It needs
+  `LAMP_EYES_SPEAKING=on` and `LAMP_BUS=on` (without either it is said once
+  at start and nothing changes), and a `voice/heard` the eyes cannot read is
+  said once and the switch dropped, never a failed start. With no line heard, a window that would read `yes`
+  reads `no` (`not_heard`), whichever read gave it. While one is heard, a
+  meshed window is `yes` when the look-to-look score says so or the lips
+  opened and shut, as above. A face at the desk that
+  moves its mouth in a quiet room (chewing, a smile, reading under its
+  breath) is not speaking, and either read alone misses words the other
+  catches. Development numbers only, offline, with the gate simulated 0.7 s
+  late as the first words come (lamp-vision-evals
+  `data/attention-climb-20261208/`, recounted with n/N in
+  [verification/attention-20261208-10/heard-oneface](verification/attention-20261208-10/heard-oneface/README.md)):
+  on the 2 to 4 Dec desk recordings, talk caught 28 of 31 two-second
+  stretches (16 today), silent stretches read speaking 0 of 377 (3 today);
+  on AMI's held-out meetings (IS1009a and b) talk caught 1022 of 1179
+  two-second stretches (86.7%; 969, 82.2%, today) and silent stretches read
+  speaking 595 of 3687 (16.1%; 334, 9.1%, today), because a listener
+  nodding and smiling while someone else talks is not told apart at the
+  eyes' 4 looks a second. The mouth against the room's loudness at that
+  pace scored AUC 0.52 over 51,728 looks (10,211 talking), on the four
+  meetings with the room's mixed sound, ES2002a, ES2004a, IS1008a and
+  IS1009a, chosen-from and held-out together. Host tests
+  (`speaking::heard_tests`). On a lamp only within #10098's switched-on
+  set, where with the one face near `LAMP_EYES_SPEAKING_SPAN`'s reading
+  stands in for this one's (its live rows under "HEARD_SPAN with the
+  Light-ASD veto" below). This reading itself is not measured alone on a
+  lamp; it was given in 11 Dec 00:02's Store probe, on 73 looks of one
+  minute, once no Light-ASD read had landed for 30 s
+  ([row-10098-lines.txt](verification/attention-live-20261210/product-path-20261211/row-10098-lines.txt)).
+  - **The voice's own detector too (`LAMP_EYES_HEARD_ACTIVITY=on`;
+    on in the product since #9157's switch-on).** The product voice
+    says a line on `voice/heard` only once it is finished (lamp-6baf, 9 Dec:
+    430 of 430 messages in two look runs, no piece), so the gate above would
+    open after the words. With this on as well, each `speaking` mark of a
+    request on `voice/activity` opens its line (`Heard::activity`), for the
+    speaking read and the mesh gate alike: heard from its first speech until
+    3 s past its last, or 2 s past its finish; a pause mark, or a mark made at
+    or before its request's finish, changes nothing (a mark after it counts:
+    the voice can give a late transcript the next turn's number), and the
+    voice restarting clears the finished requests with the line. A
+    `voice/activity` the eyes cannot read is said once, and the lines come
+    from `voice/heard` alone.
+  - **HEARD_SPAN with the Light-ASD veto (`LAMP_EYES_SPEAKING_SPAN=on`;
+    on in the product since #9157's switch-on).** The climb's best rule so far, live. The
+    voice's line by its speech marks (`Heard::span`) runs from a request's
+    first `speaking` mark until 0.5 s past its last (`SPAN_HOLD_US`); a new
+    request is a new line. While it is open the one face near enough to be at
+    the lamp reads `yes` (`from: heard`, reason `span`); with two or more,
+    `LAMP_EYES_SPEAKING_HEARD`'s reading; with none open, `no`. That `yes` is
+    a guess from the voice, never counted as a face seen talking by the eyes
+    (`bus_out.rs`), so it never anchors
+    the gaze during an answer, unlike Light-ASD's own `yes` (below). The
+    voice's readers of `speaking` take any `yes` whatever its `from`
+    (`speaking_faces` checks `from` only for a still face): there it is a
+    face seen speaking, so a TV's line heard while the owner sits alone at
+    the desk reads as the owner's, unless the veto below says no. A `yes` is
+    `no` (reason `asd_veto`) when the face's Light-ASD reads since the line
+    began average under -1.75 over all their frames
+    (`asd::Verdicts::running_mean`; for the one near face, every passing id's
+    reads, so a track found again mid-line keeps the line's mean); a face
+    with no read yet is not vetoed. Light-ASD's own verdict is not used while
+    it is on. With it on, every frame of a near face goes to Light-ASD's crops
+    (a read without the voice's sound asks lamp-npu nothing), so a line's
+    first second can be read at once. Without a readable `voice/activity`
+    and without `LAMP_EYES_SPEECH_OWN` in force it is dropped, said once,
+    and `LAMP_EYES_SPEAKING_HEARD`'s reading stands.
+    **With `LAMP_EYES_SPEAKING_ASD=on` and no read to veto by, it reads as
+    without it:** nothing else would stop a TV or a call reading as the one
+    face. That is no Light-ASD read started (no head, a part missing; said
+    once at start, until the eyes start again), or its reads lost: failing,
+    none landing, from the first failed second to the last 30 s apart
+    (`asd::READS_LOST_AFTER_US`, counted across lines), a failure being
+    lamp-npu refusing or failing a read (`asd_visual` or `asd_audio` not
+    loaded, its breaker open) or a due second with no sound for it: the
+    eyes make the sound whatever the line, so one with none counts. Each
+    change is said once, each look read so counted on Light-ASD's minute
+    line (`looks without SPAN for no read`), and SPAN reads again from the
+    next read that lands. Host tests:
+    `with_light_asd_asked_and_no_head_span_reads_as_without_it`,
+    `with_the_npu_lacking_light_asd_span_reads_as_without_it_and_counts_it`,
+    `a_read_landing_again_brings_span_back`,
+    `the_npu_refusing_light_asd_for_half_a_minute_loses_the_reads_until_one_lands`,
+    `due_seconds_with_no_sound_for_half_a_minute_lose_the_reads`,
+    `a_face_through_a_minute_with_no_sound_reads_the_next_line_without_span`.
+    With `LAMP_EYES_SPEECH_OWN` too, the line is the union of the voice's
+    line and the eyes' own span at each look (`Heard::own_span`), neither
+    overwriting the other, and it began at the earlier of the two starts
+    that hold the look: the own-VAD re-score's union (`joint_veto.py`'s
+    `union_looks`), 87.3 / 8.0 / 6.6 on 9 Dec's quiet run with the
+    long-span veto (193 of 221, 26 of 324, 12 of 183) and 90.0 / 8.0 / 6.6
+    without (199 of 221). With the voice's parts held to their last mark as
+    the lamp holds them, as lamp-vision-evals
+    `attention-live-20261209/scripts/mirror_union.py` now scores it, silent
+    false is 7.4% (24 of 324) both ways
+    ([verification/attention-20261208-10/span](verification/attention-20261208-10/span/README.md)). Host tests:
+    `a_look_only_the_voices_line_holds_is_in_the_span`,
+    `the_spans_start_is_the_earlier_of_the_two_sources`,
+    `both_sources_on_do_not_clobber_each_other`.
+    With the eyes' own detector on, the look's own thread reads neither
+    `voice/heard` nor `voice/activity`, so `Heard`'s voice line is never fed
+    there: with `LAMP_EYES_HEARD_ACTIVITY` on, as SPAN's voice line needs, the
+    detector's thread, which reads every `voice/activity` mark, keeps the
+    voice's lines too (`Spans::voice_line_mark`: each request's from its first
+    speech mark to 0.5 s past its last, a pause mark changing nothing, the
+    last four kept so a look framed just before a new request's first mark
+    is still held by the one before) and joins the newest that holds a look
+    with the eyes' own span in `Spans::span_at`, the start `feed_heard` gives
+    `Heard::own_span`; with it off, SPAN's line is the eyes' own spans. Before that, the lamp's SPAN line
+    was the eyes' own spans alone: on 9 and 10 Dec's quiet monitor runs the
+    lamp caught 77-87% of the talk seconds on its own looks (171 of 221 and
+    198 of 228), as the mirror with no voice line does (78.3% and 87.3%, 173
+    and 199), against 90.0% and 91.7% with it (199 and 209)
+    (lamp-vision-evals `attention-next-20261210/scripts/livegap.py`,
+    recounted in [verification/attention-20261208-10/span](verification/attention-20261208-10/span/README.md)).
+    Host tests: `the_span_line_joins_the_voices_line_from_its_requests_first_mark`,
+    `a_look_only_the_voices_line_holds_reaches_spans_line`,
+    `with_heard_activity_off_the_voices_line_is_not_joined`,
+    `a_look_framed_before_the_next_requests_first_mark_keeps_the_line_before`.
+    **Live on lamp-6baf** with #10098's switched-on set, the played set on
+    a display in a quiet room, sound from the Mac's speakers, nobody at the
+    desk (756 scored seconds): on 10 Dec 22:30, build `9a9aed3f`, talk
+    caught 201 of 228 (88.2%), silent read speaking 23 of 332 (6.9%),
+    others' talk read speaking 10 of 196 (5.1%); on 11 Dec 05:48, #10147's
+    build `62397eb8`, 208 of 228 (91.2%), 23 of 332 (6.9%) and 4 of 196
+    (2.0%); today's rule replayed on 22:30's recording 108, 39 and 17
+    (47.4%, 11.7%, 8.7%)
+    ([verification/attention-live-20261210](verification/attention-live-20261210/README.md),
+    [verification/attention-confirm-20261211](verification/attention-confirm-20261211/README.md)).
+  - **A new line keeps the face's last veto (`LAMP_EYES_ASD_CARRY=on`, with
+    `LAMP_EYES_SPEAKING_SPAN`; on in the product since #9157's switch-on).** Others' speech
+    (a TV, a call on speaker, someone else in the room) pauses and comes
+    back as a new line, and a line with no Light-ASD read of its own reads
+    the one near face speaking until its first read lands, 1 to 2 s later.
+    With it on, while the line has no read of its own, a `yes` is `no`
+    (reason `asd_carried_veto`) when the lone face's own reads at its last
+    look judged on reads (`asd::Verdicts::evidence`) average under -1.75
+    (`SPAN_ASD_VETO`), the newest of them ended at most 8 s before
+    (`CARRY_US`: reads that stop let it lapse, however many looks are made)
+    and they read at least 2 s of its sound (`CARRY_SOUND_US`, the union of
+    their seconds; a short line of the person's own is often vetoed on its
+    one second). The evidence goes when the lone face
+    changes, a second near face comes or none is near, and when the camera
+    closes (`Verdicts::cleared`). The line's own first read then decides as
+    before. Re-scored offline on the monitor runs with the lamp's own
+    microphone, reads landing 1.0 s after their second (lamp-vision-evals
+    `attention-next-20261210/cv/carry-p3.txt`, kept with its runs in
+    [verification/attention-20261208-10/carry](verification/attention-20261208-10/carry/README.md)):
+    in 9 Dec's quiet room the silent face read
+    speaking while others talk 4 of 183 seconds against 12, talk caught 199
+    of 221 and the person's silent seconds 24 of 324, both as without it; in
+    the two office runs others' talk 16 of 187 and 15 of 178 against 22 and
+    17, talk caught 169 and 189 of 222 against 169 and 190; on 10 Dec's quiet run,
+    held out, others' talk 5 of 196 against 11, talk caught 208 of 228
+    against 209. Without SPAN in force it is said once at start and nothing
+    changes. With Light-ASD's reads lost, SPAN reads as without it, so the
+    carry cannot act (host test `with_light_asds_reads_lost_the_carry_cannot_act`).
+  - **A look waits for Light-ASD's NPU read (`LAMP_EYES_ASD_LOOK_WAITS=on`;
+    on in the product since #9157's switch-on).** A look due while the NPU thread asks
+    lamp-npu waits, at most 400 ms past due, the camera's frames read
+    meanwhile, instead of running on the CPU. A CPU look ran past the
+    camera's four buffers at 25 a second, and frames were lost about once a
+    second while a line was heard. The wait stands aside only for legacy
+    NPU replies with `looks_first`, reported once
+    in the journal: the eyes would hold a look while lamp-npu holds
+    Light-ASD for it, each waiting on the other (host test
+    `look_waits_stands_aside_only_while_lamp_npu_says_looks_first`). The
+    wait itself has no host test: it is the camera loop's own; on lamp-6baf on 9 Dec it left 0
+    looks on the CPU and the frames at 23.9 a second, against 459 of 3,210
+    looks on the CPU and 22.5 a second without it.
+  - **Camera reads held off their CPU (`LAMP_EYES_CAMERA_READ_RT`; `21`
+    in the product since #9157's switch-on, with `LimitRTPRIO=21`).** A camera read
+    has 10 ms; one past it fails the camera, closed and opened again about
+    5 s later. On lamp-6baf on 9 Dec the failing reads ran 19 to 156 ms in
+    dequeue, copy or queue alike (a failed read says its stage and time):
+    the main thread, at Nice=10, held off its CPU or waiting in the kernel,
+    while lamp-voice runs at real-time priority 20. READ_RT (a priority, 1
+    to 49) runs each read at `SCHED_FIFO` (`read_rt::ReadRt::around`) and
+    the thread's own policy and priority again as it returns or unwinds; the unit's
+    `LimitRTPRIO` must allow it; a thread that cannot go back aborts. A
+    failed read is some milliseconds raised: the camera crate clears its
+    16 MiB buffer twice before returning the error. 8 minutes of the monitor
+    clip each, the lamp speaking a test line a minute: 2 stalls off, 0 at
+    READ_RT=21, the voice's playback no worse (gaps 1.5 an answer against
+    2.0, no underrun or xrun); 19 with the main thread kept on CPUs 6 and 7
+    instead, the fast cores lamp-name is kept on at Nice=5
+    (`deploy/units/lamp-name.service`), so that way is not kept. Host tests:
+    `read_rt::tests`.
+  - **Each frame cut to its faces' rows (always; no switch, #10241).** The
+    region decode below, given the whole frame, still entropy-decodes every
+    row above the faces' region: Huffman-coded blocks can't be passed over
+    unread. The lamp's camera starts a restart interval at every MCU row
+    (`DRI` 80 at 1280 x 960 and 40 at 640 x 480, 4:2:2: every one of 48,941
+    recorded frames from 2 to 10 Dec with a frame header,
+    [verification/eyes-decode-cost-20261211](verification/eyes-decode-cost-20261211/README.md);
+    10 Dec's 1,613 at 1280 x 960 and 9 Dec's 20,692 at 640 x 480 were taken
+    at 25 a second, the camera's one rate since #10152), and an interval
+    decodes with none before it. So the crop thread cuts each frame at its
+    RST markers to the rows from the interval at or above the top of the
+    rows it decodes to the one holding their bottom (`asd::rows::cut`): at
+    its crop, the rows its crops read (`asd::decode_region_cut`, "The
+    frame", below); as it comes, for a frame whose header libjpeg can't
+    read, the faces' region (`asd::decode_rows_for_faces`). The cut is the
+    frame's own header with its height changed, those
+    intervals' bytes, their markers numbered from RST0 again as they are
+    copied, in a buffer that keeps its room from frame to frame and
+    allocates nothing more. It takes room for the whole frame before it
+    writes, so it never moves half-way, and is zeroed after every frame's
+    decode and again at a clear (`asd::forget_cut`): none of a frame's rows
+    stays in it. libjpeg-turbo decodes the cut as below, and its rows are the
+    whole frame's, byte for byte, so every crop is the same bytes: its grey is
+    one component decoded without the rows around it (a grey frame's, or a
+    YCbCr frame's Y when Y is sampled the finest across and down).
+    `asd::rows::layout` reads the colours as libjpeg does (a JFIF APP0 is
+    YCbCr; else an Adobe APP14's transform, 1 YCbCr and 0 RGB; else the
+    component IDs, RGB only for 'R', 'G', 'B'); the camera's frames have
+    neither marker, IDs 1, 2, 3 and Y at 2 x 1 (every recorded one). An RGB
+    frame's grey is made from G and B too, each upsampled from the rows around
+    it, so its cut would differ at the cut's edge (the review's probe of an
+    RGB-coded 4:2:0 frame: 55 to 88 pixels), and a colour sampled finer than Y
+    would leave Y upsampled the same way: neither is cut. A region that begins
+    in the frame's first interval row is decoded from the frame as it is. A
+    frame it can't cut (no restart interval, intervals that don't begin at a
+    row, progressive or arithmetic coding, colours not YCbCr or grey, Y not
+    sampled the finest, markers out of order, a scan cut short, a cut libjpeg
+    refuses) is decoded whole-width as before (`asd::decode_for_faces`), said
+    in the journal once for each reason (`asd::NotCut`: `a frame not cut to
+    its faces' rows (why): decoded whole-width`, or for a frame neither decode
+    gives, such as a broken one, `(why): not decoded whole-width either,
+    counted undecoded`): a frame the whole-width decode gives is never lost,
+    and a broken frame's line never hides another reason. The minute line
+    counts the frames cut to their rows (`N by their faces' rows`) and the
+    frames decoded whole-width (`N whole-width`), each said only when there
+    were some; a frame whose rows begin in the first interval row is in
+    neither (`asd::ByRows`). The cut's room is the crop thread's
+    (`asd::Cropper`), zeroed after every decode and at a line's end.
+    `lamp-eyes-replay --asd` decodes as it comes, cut the same way.
+    **On lamp-6baf** (14 Dec, base against this build, 5-minute blocks in
+    turn, a face at the desk): 87.9% of frames cut to their rows and 0.03%
+    decoded whole-width. A decode and crop took the same time, 4.39 ms on base
+    and 4.41 ms here (by pair 5.00 to 5.10 and 3.75 to 3.72 ms), and lamp-eyes
+    used 0.9 points of a core less (40.6% to 39.8%). Light-ASD read alike
+    (58.0 and 59.9 seconds a minute). With a face near the desk, the rows above
+    it are a small part of the frame, so the Mac's 17-41% does not carry to
+    the lamp.
+    - **On the Mac** (M1 Max, busy; `asd_rows_bench looks`, each way's best
+      of five, the ways in turn; 13 Dec, at this code), the look frames at
+      1280 x 960 with a near face of five `--record on` sessions (19,346):
+      0.98 to 1.33 ms a whole-width decode, 17% to 41% less time cut to the
+      rows (the most where the face is lowest in the picture, 10 Dec's
+      monitor run), every decoded region the same bytes and every crop at
+      its look's box the same.
+    - **9 Dec's capture at 25 a second** (640 x 480, 19,455 frames with a
+      face): `asd_rows_bench crops` on 13 Dec, every one of 19,275 crops of
+      771 seconds read the same; on 11 Dec, with the cut behind its first
+      switch, `lamp-eyes-replay --asd` gave 0.46 ms a frame with a face
+      whole-width and 0.28 ms cut, every score the same (`scores.jsonl` byte
+      for byte, 183 yes).
+    - Host tests: `asd::rows::tests` (odd sizes, a grey frame, a 4:2:0
+      YCbCr frame cut; progressive, broken, RGB by its IDs or an Adobe
+      transform 0, CMYK and Y-not-the-finest frames refused, the RGB, Adobe
+      and Y ones decoded as the whole-width decode gives them, and an RGB
+      frame's cut shown to differ),
+      `asd::tests::a_frame_cut_to_its_faces_rows_gives_the_same_crops`,
+      `the_cut_is_the_whole_width_decode_wherever_the_faces_are`,
+      `every_frame_the_cut_refuses_comes_out_as_the_whole_width_decode`,
+      `a_frames_cut_is_zeroed_after_its_decode`,
+      `a_cut_libjpeg_refuses_is_decoded_whole_width`,
+      `a_frame_without_row_markers_is_decoded_whole_width_with_why`,
+      `each_reason_a_frame_was_not_cut_is_said_once`.
+- **The eyes' own speech detector as the line (`LAMP_EYES_SPEECH_OWN=on`;
+  off unless set, only with `LAMP_EYES_SPEAKING_HEARD` in force; on in the
+  product since #9157's switch-on, its model named at the path
+  `models.json` places it).**
+  The line gate above opens on the
+  eyes' own spans of speech sound instead of `voice/heard`
+  (`own_speech`). Silero VAD v6 (`models/speech/SOURCE.md`, pinned by size
+  and SHA-256, at `/opt/lampOS/eyes/models/silero_vad_16k_op15.onnx` or
+  `LAMP_EYES_SPEECH_OWN_MODEL`) runs under tract on a thread of its own on
+  `mic2/audio`, the voice's echo-cancelled 16 kHz in 20 ms blocks, one
+  probability per 32 ms window with its state carried. A span opens after 2
+  windows in a row at 0.98 or over (64 ms of speech Silero is sure of),
+  from 96 ms before the first; a
+  pause with no window at 0.05 or over is inside it while it is under
+  0.64 s; it ends with its last such window. **The line is these spans or
+  the voice's own speech parts** (`voice/activity`'s runs of `speaking`,
+  each held 0.5 s past its end), so the eyes' spans fill in talk the
+  voice's detector misses. A part going on covers no look past its last
+  `speaking` mark and 0.5 s; with no mark for 1 s it ends at its last one,
+  and a voice that restarted ends it at once. If `voice/activity` cannot be
+  subscribed, that is said once at start and the line is the eyes' spans
+  alone. No span starts before reading began again after a break (the
+  lamp's own speech, a mute, a hole, a restart): its 96 ms pre-roll never
+  reaches into what was not read. Each block is timed by the voice's
+  sequence from the smallest publish delay of the last 5 s; a block lost, a
+  voice restart or 0.2 s with no sound (a mute, sleep) ends a span at once
+  and starts the model afresh, as does a hole the voice's count does not
+  show (every block of the last 0.5 s 60 ms or more later than the timing
+  has them). No sound is read while no look has been made for 5 s (the
+  camera closed) or while the lamp itself speaks (`voice/state`, read at
+  most every 100 ms, so up to about the first 0.1 s of the lamp's own
+  speech is still read) and 0.3 s after: what is left of its voice after
+  the echo canceller opens
+  nothing. **Its limit: someone who cuts in while the lamp speaks is not
+  read speaking until 0.3 s after the lamp stops.** On the take-a-look
+  runs a new line cut the lamp's audible answer 7 times in 141 answers
+  (4 Dec) and 17 times in the 48 the rotated journal kept (7 Dec, a
+  played slideshow in a busier room). Whether a strong span could be let
+  through over the lamp's voice is unmeasured: no microphone recording
+  of the lamp speaking exists yet. At each look the spans at its frame's time are the line
+  (`own_speech::feed_heard` into `mesh::Heard`): an open span covers its
+  start to its end so far and, while its newest window is speech, up to
+  0.2 s past that window's end (`GAP_US`, after which the detector's thread
+  ends it anyway), so a look asked while the talk goes on is in the line and
+  one in a pause is not until the talk comes back. A model or bus that
+  cannot be had is said once and the gate reads `voice/heard`, as without
+  the switch. The sound is in memory only, at most 160 ms of it at a time
+  (the windows waiting for their burst of 4 and the samples not yet in a
+  window, in a buffer of 2,560 samples; one 32 ms window before #10240),
+  never written, logged or said on
+  the bus; the journal says counts once a minute. Why: the voice's line
+  detector is made for conversation turns; on 9 Dec's first two monitor
+  runs its lines covered 73% and 86% of the played talk (172 and 201 of
+  235 s), opened late and missed short or quiet bursts, while the rule with
+  the talk itself as its lines caught 95.0% of the speaking seconds (433 of
+  456; HEARD_SPAN with the running-mean veto at -1.75). Development numbers
+  only, offline; every count is in
+  [verification/attention-20261208-10/own-speech](verification/attention-20261208-10/own-speech/README.md).
+  **Which sound:** those two figures, the first rounds and the babble figure
+  below are from the PLAYED wav standing in for the microphone (9 Dec's
+  first two runs kept no microphone; lamp-vision-evals
+  `data/attention-own-vad-20261209/`); every held-out figure is from the
+  lamp's own microphone. The settings now in force were chosen on the
+  lamp's own microphone, mic2 as lamp-6baf recorded it over the three live
+  monitor runs that kept it (9 Dec: quiet room 20:45, noisy office 13:34,
+  loud office 15:14), Light-ASD reading the same sound, tuned on two and
+  tested on the third each way (`lampmic-cv/`), scored as the live
+  attention read is, per look (reads landing 1 s late); the settings in
+  force are those tuned on the two offices. Held out (each run by the
+  settings tuned on the other two, re-scored with Silero restarted after
+  each hold and no span before reading began again, `joint-r7/`), alone
+  talk seconds caught, alone silent seconds read speaking and TV seconds
+  read speaking, with today's veto: quiet room 87.3% (193 of 221), 8.0% (26
+  of 324), 6.6% (12 of 183) (the spans alone before: 77.8%, 7.7%, 13.1%,
+  172, 25 and 24; the voice's lines alone 78.7%, 6.5%, 12.6%, 174, 21 and
+  23); noisy office 69.4% (154 of 222), 3.3% (11 of 329), 11.8% (22 of
+  187); loud office 79.7% (177 of 222), 20.1% (65 of 323), 12.4% (22 of
+  178). The hold while the lamp speaks is in those numbers: without it the
+  quiet room reads 6 more silent seconds speaking (32 of 324). Tuned with
+  the spans, Light-ASD's veto (#9827's bars) gains catch with a lower bar
+  and no veto on long lines (held out, quiet 90.5%, 8.3%, 9.3%: 200, 27
+  and 17) but reads more of the TV as speaking; that setting's remaining
+  false seconds in the quiet room are talk edges (17 of 27) and short room
+  sounds over before a read lands (6). With office babble mixed in 10 dB
+  under the talk (the played wav through a simulated room, the eyes' spans
+  alone) the gate stays open and the running-mean veto lets 329 and 328 of
+  332 alone silent seconds through on the two runs, about 99% (about 90%
+  with the second round's spans). Host tests
+  (`own_speech::tests`; with the model, which is not in git, tract
+  against ONNX Runtime to 1e-4). On lamp-6baf it was the line of #10098's
+  switched-on set in both live runs, through the lamp's microphone with
+  nobody at the desk (the rows under "HEARD_SPAN with the Light-ASD
+  veto": 201 and 208 of 228 talk seconds caught, 23 of 332 silent ones
+  read speaking both times). Its minute lines, 14 a run
+  ([22:30's](verification/attention-live-20261210/journal-counters.txt),
+  [05:48's](verification/attention-confirm-20261211/journal-counters.txt)):
+  38,633 and 38,843 blocks read, none failed, 0 and 1 holes; the model's
+  time by the clock on its thread (a wait for a CPU counts too) 71.2 s for
+  24,144 windows (772.6 s of sound, 9.2%) and 69.8 s for 24,274 (776.8 s,
+  9.0%), 2.59 to 3.46 ms a 32 ms window by minute. A person talking at
+  the desk is in no lamp run yet.
+  - **Cheaper on the CPU (#10240; always, whenever the detector runs).**
+    Read one at a time, a window cost the detector 3.44 ms on lamp-6baf
+    (its minute lines, 73,906 windows over four runs of 9-11 Dec, 2.93 to
+    3.90 ms by run), about a tenth of a core's time at 31 windows a second,
+    mostly a cold call on a waking core: the model itself is about 0.68 M
+    multiply-adds. So the detector does two things, from the vision
+    builder's study (lamp-vision-evals `data/npu-silero-20261211/`; every
+    count in
+    [verification/eyes-speech-cost-20261211](verification/eyes-speech-cost-20261211/README.md)):
+    - **The gate:** a window under -50 dBFS (10 log10 of its mean square,
+      `own_speech::GATE_DBFS`) is not given to the model unless a window it
+      read reached 0.05 within the 20 before it (640 ms, `GATE_HOLD_BAR`,
+      `GATE_HOLD_WINDOWS`); it counts as probability 0, the model's state
+      stays as it was and the next window's context is its last 64 samples;
+      a break (the lamp speaking, a lost block, a mute, a hole, a restart)
+      ends the hold with the model's state. This is the study's variant
+      `g50k20` exactly: on lamp-6baf's microphone it leaves unread 21.7% of
+      the windows in the quiet room 20:45 (4571 of 21087), 32.6% and 37.5%
+      in 10 and 11 Dec's quiet runs (7877 of 24141, 9080 of 24186) and
+      15.5% in the loud office 15:14 (3863 of 24907). Scored as the
+      attention read is (alone talk caught, alone silent read speaking, TV
+      read speaking, with the voice's parts and today's veto): the quiet
+      room unchanged, 193 of 221, 26 of 324, 12 of 183; the loud office 180
+      of 222, 60 of 323, 17 of 178, against 177, 56 and 17 with every window
+      read.
+    - **Quieter talk** (#10240's review; offline, the
+      `own_speech_sweep` example and the study's scoring): talk whose
+      windows all stay under -50 dBFS never wakes the model, so the four
+      recordings were turned down 10, 20 and 30 dB and read gated and with
+      every window read at the same level. As recorded, the talk's windows
+      are at -18 dBFS RMS, about a person at the lamp's microphone
+      (-18 dBFS on lamp 4ace, -33 on a0ae, [duplex-listening](duplex-listening.md)),
+      so 10 dB down is a soft-spoken person there and 20 and 30 dB down
+      softer or farther still. Against every window read, the gate misses
+      7 of 238 spans at full level (1.9% of their seconds), 5 of 243 at
+      10 dB down (1.7%), 12 of 231 at 20 dB (4.7%) and 11 of 188 at 30 dB
+      (6.6%); of those only one at 20 dB (1.4 s) and five at 30 dB (24.2 s)
+      had no window at or over -50 dBFS. The others were read: the model's
+      state, kept across the unread windows before them, left them just
+      under 0.98. Against the truth, alone talk caught by the eyes' spans
+      alone: the quiet room within a second either way (gated 172, 171,
+      172 and 170 of 221 at 0, 10, 20 and 30 dB down, against 170, 172,
+      171 and 169 with every window read); the loud office within a second
+      or better at 0 and 10 dB (176, 176 against 177, 173), and 14 and 17
+      seconds fewer at 20 and 30 dB (155 and 144 of 222 against 169 and
+      161). A bar of -60 dBFS reads
+      every one of those quiet spans but does not win the seconds back
+      (152 and 125 in the loud office; 172 and 167 in the quiet room)
+      and leaves fewer windows unread (25.5% of all four recordings'
+      windows at full level against 26.9%), so the bar stays -50 dBFS.
+      The voice's own parts, joined in the line, were not turned down in
+      this check.
+    - **Bursts of 4** (`BURST_WINDOWS`): the windows wait until 4 have come
+      and are read back to back, each into the spans at its own time, and
+      each timed as one at a time would time it (from the block its first
+      sample came in, though the timing's base moves). The probabilities
+      and the spans' times are the same; they are known later: a window's
+      probability comes 0 to 96 ms of sound later, at most 100 ms in the
+      voice's 20 ms blocks (48 ms on average over a steady stream). On the
+      four recordings the 231 spans opened 0 to 100 ms later, 41 to 51 ms
+      on average by recording. A break reads the whole windows waiting
+      before it (a mute: when it is seen, 0.2 s after the last block). The
+      model runs with the spans' lock free, taken for each window's push
+      alone, so a look never waits for a burst. Light-ASD's sound
+      (`LAMP_EYES_ASD_MFCC=own`) is made from each block as it comes, not
+      from the windows, and SPAN's veto begins at the span's own start, so
+      neither moves. **What moves is the line, both ways:** it opens up to
+      100 ms later, and it also lasts up to that much longer into a pause,
+      until the pause's first window is read (never past 0.2 s after the
+      last speech window, `GAP_US`). In steady talk the newest window read
+      is at most 124 ms behind the newest block, inside those 0.2 s, so a
+      look mid-talk still reads the line. The 76 ms margin assumes no audio
+      jitter and a look at its block's own time, as the host test asks; on
+      the lamp a look, made a frame's latency after its frame, asks about
+      the frame's capture time, and the newest block may then be up to
+      20 ms old, so there the margin is the frame's latency and 56 ms, less
+      the audio's jitter. A check at build time keeps a whole burst
+      (4 x 32 ms), a 20 ms block and 50 ms for that jitter within `GAP_US`:
+      bursts of 5 do not build (230 ms), and bursts of 6 could fall 188 ms
+      behind, 208 with the block, and drop such looks. Another keeps the
+      gate from leaving a window unread inside an open span: the hold's bar
+      is at or under the span's (0.05) and the hold at least as long as the
+      pause that ends a span (640 ms), so a span's quiet tail is always
+      read and the gate never cuts a span short. Scored with each window's probability coming with its
+      burst's last: the quiet room 192 of 221, 24 of 324, 12 of 183 (one
+      talk second fewer), the loud office 176 of 222, 55 of 323, 17 of 178;
+      with the gate too, as the detector runs, 192, 25 and 12, and 178, 59
+      and 17. Under tract one window each 32 ms took 0.56 to 0.65 ms against
+      0.43 to 0.46 in fours, 27% less (three runs in an arm64 Linux
+      container on the Mac, not a lamp; the Mac's own cores show no saving,
+      as they do not sleep).
+    - **What the journal says:** the start line names the gate and the
+      bursts. The minute line adds the windows the gate left unread, those
+      the model read and their mean time, the bursts of 4, the time of all
+      windows, and windows read whose spans could not be had (a poisoned
+      lock: a look panicked). Its own "N windows at X ms each" counts the
+      unread windows too, so it falls with the gate: to compare the model's
+      own time between builds, use "read by the model at X ms each".
+    - This detector reproduces the study: on the four recordings its gate
+      reads exactly the windows the study's did, every score above is the
+      same, and bursts give the same probabilities bit for bit
+      (`npu-silero-20261211/branch-check/`, through the `own_speech_wav`
+      example). Host tests (`own_speech::cost_tests`: the study's loop
+      window for window; bursts of 4 against the same detector flushed
+      after every block, one window at a time; with the model, which is not
+      in git, the same bit for bit, ignored in CI). Its lamp check comes
+      before the merge: lamp-6baf runs lamp-eyes built from #10240's base
+      and from its branch in turn, 5 minutes each (lamp-vision-evals
+      `data/next-npu-topic-20261212/scripts/10240/`), for lamp-eyes' CPU,
+      the detector's minute lines and the attention read's own.
+- **Light-ASD while a line is heard (`LAMP_EYES_SPEAKING_ASD=on`; off unless
+  set, only with `LAMP_EYES_SPEAKING_HEARD` and `LAMP_EYES_SPEECH_OWN` in
+  force, whose thread makes its sound; on in the product since #9157's
+  switch-on, its head named at the path `models.json` places it).** An audio-visual speaker
+  model: whether a face's lips move in time with the sound heard. With it on,
+  the camera opens at 25 frames a second with 4 buffers (`tap::FAST_FPS`,
+  `FAST_BUFFERS`; about 21 a second arrive, sdk/GUIDE.md); a frame that comes
+  while no line is heard is only taken from the camera, never decoded for
+  this. While the voice hears a line and one or two faces are near, every
+  frame gives each a 112 x 112 grey crop, cut as Light-ASD's own
+  Columbia_test cuts it (`asd::crop`: padded with 110, a square of 2.8 half
+  sizes, OpenCV's bilinear to 224, the middle 112), kept in memory and never
+  written (`asd::Ring`).
+  - **The frame:** kept as the camera made it until it is cropped (the
+    box below, 0.2 s later), then decoded by libjpeg-turbo (`mozjpeg-sys`),
+    grey, only where its crops read it (`asd::decode_rows_read`). Across,
+    the faces' region: each face's crop region widened by a quarter on each
+    side (`asd::faces_region`, `REGION_MARGIN`), cut to whole blocks
+    (`jpeg_crop_scanline`). Down, only the rows the crops read: the middle
+    half of each crop's square, since the resize to 224 keeps its middle
+    112 (`asd::rows_read`). The frame is first cut at its restart markers to
+    those rows ("Each frame cut to its faces' rows", above;
+    `asd::decode_region_cut`), so the rows above them are never
+    entropy-decoded, and none is read below. The looks' boxes come as
+    shares of their picture and are scaled to the frame's size by its
+    header (`asd::header_size`, `asd::to_pixels`). A crop's pixel outside
+    the frame is 110; one inside the frame but outside the faces' region
+    takes the region's nearest edge (`asd::crop_rows` holds each row read
+    to the region's rows, as the whole region's decode would). So every
+    crop is the same bytes as one cut from the faces' whole region decoded
+    as the frame came (`asd::decode_for_faces`): on recorded frames, 46,447
+    of 46,447 crops of 43,403 frames with a face the same
+    (`examples/asd_rows_read_check.rs`;
+    [verification/eyes-cpu-cut-20261214](verification/eyes-cpu-cut-20261214/README.md)).
+    Decoding the region as it
+    came had to cover where the box settles 0.2 s later, so it decoded a
+    quarter of a square more on each side and the square's outer half,
+    about three times the rows the crop reads. A frame whose header libjpeg
+    can't read is decoded as it comes, as before
+    (`asd::decode_rows_for_faces`). One whose crops' rows libjpeg won't give
+    is decoded at its crop as it would have been as it came, in its faces'
+    whole region, counted in the minute line (`N in their faces' whole
+    region`) and its reason said once; zune-jpeg's whole decode is the
+    fallback if libjpeg fails there too; libjpeg's errors are caught as
+    panics, never its exit. The minute line's `ms a decode and crop` is the
+    decode's time per decode, the frames dropped while they waited (a clear,
+    a line's end) not among them.
+  - **The box:** a frame is cropped 5 frames (0.2 s) after it came
+    (`LOOKAHEAD_FRAMES`), so its box is the median over the 5 frames before
+    and after it, and a box held between two looks moves on the straight line
+    from the look's own frame time to the next look's (`asd::between`).
+    Columbia_test smooths over the whole track; the lamp has 0.2 s of it.
+  - **The second read:** 25 slots of 40 ms for the second that ends at the
+    newest crop. Slot k holds the frame captured within half a frame (20 ms)
+    of the second's start + k × 40 ms, and pairs with the sound of start +
+    k × 40 ms to start + (k + 1) × 40 ms: the frame at T with the sound from T
+    to T + 40 ms, as Columbia_test pairs them. The slots are centred on the
+    frames' times, so a timestamp off by a millisecond or so never moves a
+    frame to the next slot. A slot with no frame of its own takes the mean of
+    its neighbours (`Ring::second_filled`), at most `MOST_MISSING_FRAMES` (10)
+    of 25. The lamp's offset between the camera's capture time and the
+    MFCCs' time (`mic2/audio`'s stamps) is not measured.
+  - **The read:** each near face once a second (`HOP_US`), on a fixed grid
+    from its first crop: a read brought by a late frame (dropped ones before
+    it, or its timestamp's jitter) never pushes the later ones later. A face's
+    last second of crops goes to lamp-npu's `asd_visual`, the same second's
+    100 MFCC frames, made here (below), to `asd_audio` (asked once for two
+    faces' same second: two faces cropped together fall due on the same
+    frame), and the two 25 x 128 embeddings to
+    Light-ASD's two GRUs and classifier here on the CPU (`asd::Head`, its
+    weights `asd_head_f32.bin`, pinned by SHA-256 to the fine-tune whose
+    encoders lamp-npu pins, #9821: `asd::HEAD_SHA256`; any other head is
+    refused at the start with a journal line, and the hearing's reading
+    stands). A frame read twice (two reads a little less
+    than a second apart) scores the mean of its two reads (`asd::merged`). A
+    lone face every half second was measured (the table) and not kept: no
+    better at the frames that arrive, twice the NPU's time, and lamp-npu takes
+    one `asd_audio` a second.
+  - **The sound made here (always; its switch, `LAMP_EYES_ASD_MFCC=own`,
+    on in the product since #9157's switch-on, was removed on 14 Dec with
+    the voice's MFCC socket it chose against, which no product part served,
+    for the topic rule, #10152).** The MFCCs are made inside lamp-eyes
+    (`asd::mfcc`), and the read has no other source of sound: so Light-ASD
+    needs `LAMP_EYES_SPEECH_OWN` in force, and without it is said once at
+    start and not started. The speech detector's thread (above) already
+    takes every `mic2/audio` block. While the camera is
+    open with seeing permitted (from `Asd::seeing`, at each open, to
+    `Asd::clear`, at every close, failure or end of permission) and a look
+    has been made within 5 s, each block it takes, the lamp speaking too,
+    also goes through `asd::mfcc::Filler`, before the detector asks whether
+    it is held, and a voice restart starts its timing over before the block
+    is even split: preemphasis, 25 ms windows every 10 ms, a 512-point
+    FFT, 26 mel filters, the log, a DCT to 13 and the lifter, the first
+    replaced by the log energy, as python_speech_features' `mfcc` with its
+    defaults, and as `lamp-eyes-mfcc-standin` made them for every measured
+    run with `LAMP_MFCC_STANDIN_ALWAYS=on`: its arithmetic in its order, a
+    filter summed over its nonzero bins only, so the frames are its bit for
+    bit. Each block is timed as the stand-in timed it: its count times 20 ms
+    after the first block's, plus the smallest publish delay of the last
+    5 s; a block lost starts the framing again (no window spans the gap), a
+    voice restart the timing too; each frame takes its first sample's time.
+    Beyond the stand-in, a hole the voice's count does not show (every
+    block of the last 0.5 s 60 ms or more later than the timing has them:
+    sound dropped by an overrun) starts the timing and the framing over from
+    that block, as the detector's own timing does, instead of timing 5 s of
+    frames early by the hole; on the two recordings' own bus stamps it never
+    fires. The frames go into the read's own ring (`asd::Sound`, the last
+    2 s: the read's second and as much again) as the socket's records went,
+    each a record of its own, so nothing after the ring changes; the ASD
+    minute line's MFCC records then count single frames, about 6,000 a
+    minute while looks are made, where the stand-in's records carried up to
+    10 frames each (about a tenth as many). **Closed:** a close, a failure
+    or seeing not permitted shuts the ring before `Asd::clear` empties it,
+    and the filler checks it under the ring's lock, so the ring stays empty
+    until the camera opens again; with the ring shut or no look for 5 s no
+    block is framed, and the samples not yet framed and the timing are let
+    go. The crop thread copies the sound a frame needs out of the ring and
+    lets go of its lock before it crops (the copy emptied after), so the
+    detector's thread never waits on a crop. Bounded: under a window and a
+    block of samples, the blocks they came in, 5 s of publish delays and
+    the ring, all grown in the first seconds, after which a block allocates
+    nothing (`tests/asd_mfcc_alloc.rs` counts every allocation over 10 s of
+    blocks: none). In memory only, never written, logged or said on the
+    bus; the detector's minute line (`the eyes' own MFCCs, last minute:`,
+    `LAMP_EYES_ASD_MFCC=own, last minute:` before 14 Dec) says the blocks,
+    the frames, the mean and longest time a block took, and the holes.
+    **Equivalence:** python_speech_features' own MFCCs of a made-up 0.5 s
+    (a triangle chirp, two tones in noise, silence, a triangle clipped at
+    full scale, loud noise; `tests/fixtures/asd_mfcc/`, numbers only, with
+    the script that makes them) within 1e-5: 1.9e-6 at most. Off the tree,
+    1ad1a45e6b's stand-in against this, with looks on, over the two
+    microphone recordings kept from 10 Dec's monitor runs (quiet
+    `run-20261210-062055` and noisy `run-20261210-102755`, 848 s each, kept
+    off git) with their blocks on their own bus stamps (`mic2-clock.json`):
+    84,792 and 84,782 frames, every time, ring and coefficient identical
+    (largest difference 0), no hole. **Cost** on the Mac (M1 Max, busy with
+    other builds, load about 37, best of three over both recordings on
+    their bus stamps): about 500 µs of work a second of sound, the gate and
+    the hole check in, against about 895 µs for 1ad1a45e6b's stand-in's
+    framing and MFCCs alone, before its bus read, socket and the eyes'
+    parsing; the longest block 94 µs on the quietest run. By the
+    Mac-to-lamp scale (×7) about 0.35% of a lamp core. **On lamp-6baf**,
+    live with #10098's switched-on set and the stand-in gone
+    (`mfcc stand-in: none` at the start of
+    [22:30's run](verification/attention-live-20261210/session-start.txt)
+    and [05:48's](verification/attention-confirm-20261211/session-start.txt)):
+    14 minute lines a run, 83,858 MFCC frames made with no hole (10 Dec
+    22:30, build `9a9aed3f`) and 83,866 with 1 (11 Dec 05:48, #10147's
+    build `62397eb8`); the ASD minute lines' MFCC records 83,916 and
+    83,920, 5,918 to 6,006 a minute, one a frame, with no fallback for no
+    sound; about 235 µs a block on average in each (216 to 258 µs by
+    minute; the longest 16.3 and 11.2 ms), about 1.2% of the time by the
+    clock on the detector's thread, above the ×7 estimate
+    ([22:30's journal counters](verification/attention-live-20261210/journal-counters.txt),
+    [05:48's](verification/attention-confirm-20261211/journal-counters.txt)).
+  - **The verdict:** a frame over `ASD_BAR` (0.4, picked on validation only
+    for the pinned fine-tune: 75.4% (494 of 655) and 75.1% (538 of 716) of
+    the held-out meetings' speaking seconds at 2.6% (67 of 2,535) and 2.4%
+    (79 of 3,334) false while a line is heard; bar 0 gave 80.5% (527 of
+    655) and 81.7% (585 of 716) at 4.1% (105 of 2,535) and 4.4% (148 of
+    3,334); the replay of #9827 at ad7d19da24, before its slots were
+    centred, counted in
+    [verification/attention-20261208-10/asd](verification/attention-20261208-10/asd/README.md))
+    reads speaking; a read with
+    half its frames over it is `yes` (reason `asd`), else `no`, and stands
+    1.5 s. Its `yes` is a read of the lips against the sound (`from` none),
+    so it counts as a face seen talking: it can anchor
+    the gaze during an answer, as a mesh `yes`
+    can. It comes 0.2 s after the frames it judges. Without a verdict
+    (outside lines, no sound for it, too few frames, lamp-npu failing,
+    each counted every minute), `LAMP_EYES_SPEAKING_HEARD`'s reading decides.
+  - **Two threads, neither waited for:** the look loop hands each frame to
+    the crop thread (`asd`), a frame it has no room for dropped and counted;
+    the crop thread decodes and crops and hands each due second to the NPU's
+    thread (`asd-npu`) through a queue of one per face (`ASK_QUEUE`, 2), a
+    second due while that is full skipped and counted. A slow NPU never stops
+    the crops. A second waiting in that queue goes by its oldest crop's age
+    like any crop: the crop thread drops it on every frame and every 200 ms
+    once that crop is past 2 s, the NPU's thread on taking it, and a clear
+    empties the queue at once, not after the ask at lamp-npu ends
+    (`asd::AskQueue`). Before each of its two asks the NPU's thread checks
+    again that no clear came since the second was read and that its oldest
+    crop is not past 2 s (`asd::may_ask`), and checks once more after
+    connecting to lamp-npu, its bytes already built, just before the first
+    byte is written (`npu::Failure::Withdrawn`, which leaves the breaker as
+    it was): a close while `asd_audio` is asked sends none of that second's
+    crops to `asd_visual` after it. What is left: a clear that lands between
+    that last check and the write (a few microseconds) still sends that one
+    ask, and a second already at lamp-npu keeps its crops until lamp-npu
+    answers, at most its 1.2 s wait (`npu::asd::WAIT`) past the last check,
+    so a crop at lamp-npu is held at most about 3.2 s, none waiting more than
+    about 2.2 s.
+  - **What it keeps:** crops and MFCCs, in memory only, and the frames
+    waiting for their crop: each a whole camera frame as the camera made it
+    (its JPEG, colour; not the faces' grey region), at most the lookahead's
+    5, the same 2 s age and clears as a crop, so none is held more than
+    about 2.2 s. Each crop and MFCC goes by its own
+    age once 2 s have passed since it was captured (`RING_US`), whatever came
+    after it: the crop thread checks on every frame and every 200 ms when
+    none comes (`IDLE_CHECK_US`), so none is held more than about 2.2 s
+    (the second being asked of lamp-npu, above, the one exception), and
+    a line's last crops and MFCCs go 2 s after they were taken. The camera
+    closing, seeing not permitted or the camera failing clears them at once
+    (`Asd::clear`): every frame queued or waiting, every second waiting for
+    the NPU's thread, every crop, sound and verdict, and nothing from before
+    is decoded, cropped or asked of lamp-npu after it returns, save the one
+    ask whose last check came just before it.
+
+  **Development numbers,** offline, the lamp's own code
+  (`lamp-eyes-replay --asd`, its encoders by tract), on AMI's held-out meeting
+  (IS1009a, four close-ups: 287 talk and 1,041 silent two-second
+  stretches), by `asd_eval.py` at W 1 s, caught / false in %, with the AVA
+  weights (before the fine-tune and its bar of 0.4). Every cell's counts are
+  in [verification/attention-20261208-10/asd](verification/attention-20261208-10/asd/README.md)
+  (`ava-table-counts.txt`):
+
+  | The read | Bar 0 | Bar −0.1 | Bar −0.2 |
+  |---|---|---|---|
+  | #9796's rule | 75.6 / 16.7 | | |
+  | Looks' boxes held, the past's 13, a read a second (#9827's first) | 85.0 / 1.5 | 88.5 / 2.9 | 92.7 / 4.3 |
+  | + the lookahead and the boxes moved between looks | 88.9 / 2.0 | 92.7 / 3.2 | 93.7 / 4.6 |
+  | + a lone face read every half second | 88.5 / 0.9 | 90.9 / 1.6 | 94.4 / 3.1 |
+  | Boxes from YuNet on every frame, the lookahead, a read a second | 88.2 / 0.9 | 91.6 / 1.8 | 94.1 / 2.6 |
+  | One frame in two (12.5 a second) | 80.8 / 1.1 | 83.3 / 2.1 | 86.4 / 3.0 |
+  | Columbia_test's slots, a read a second, all 25 frames arriving | 89.2 / 2.2 | 91.6 / 2.8 | 93.4 / 4.9 |
+  | **The same, 21 of 25 arriving, the rest filled (#9827 at ad7d19da24)** | **86.8 / 1.2** | **88.9 / 2.7** | **91.3 / 4.2** |
+  | 21 arriving, a lone face every half second | 83.6 / 1.0 | 87.1 / 1.4 | 90.2 / 3.1 |
+  | The offline study (ASD.md: 1, 2 and 4 s chunks averaged) | 90.6 / 1.0 | | 95.8 / 2.0 |
+
+  The rows above Columbia_test's slots paired each frame with the 40 ms of
+  sound before it and had every frame. Detection on every frame isn't
+  needed: moving the looks' boxes does as well, without its NPU time. 12.5
+  frames a second loses 8 points (255 to 232 of 287 stretches at bar 0).
+  The 4 missing of 25 move the scores down more than they lose: at equal
+  false the two read alike (all 25 at bar 0.1: 86.1 / 1.1, 247 and 11). A
+  listener's false reads at bar 0: 1.6% (13 of 801). The row marked with
+  #9827's ad7d19da24 is the replay before #9827 centred its slots on the
+  frames (9c24357052); the merged read was not scored on its own.
+
+  **Cost while a line is heard,** a 1280 x 960 MJPEG frame on the Mac:
+  zune-jpeg's whole grey decode 2.9 ms; libjpeg-turbo's whole frame 2.65 ms;
+  a face's region with its margin (640 x 640) 1.74 ms; two faces' span
+  (1120 x 640) 1.87 ms. Entropy decoding reads every block above the region's
+  bottom whichever region is asked for, so the region saves about 40%, not
+  more when given the whole frame (each frame is cut to the faces' rows
+  first, above, so the rows above the region are left out); DCT scaling
+  saves little on top. The NPU: about 0.30 s a second for one face, 0.58 s
+  for two.
+  Without `LAMP_EYES_SPEAKING_SPAN`, nothing is decoded for it while no line
+  is heard; the camera's 25 frames a second are only taken. With SPAN on,
+  every frame of a near face is decoded and cropped, line or not.
+
+  **Only the rows the crops read** (`asd::decode_rows_read`, 14 Dec, #10543).
+  Cutting the rows above the faces' region at the restart markers alone saved
+  no decode time on lamp-6baf (4.39 against 4.41 ms, "Each frame cut to its
+  faces' rows", above): a face near the lamp sits high and fills much of the
+  picture, so its region began near the top, and its rows below the face
+  (the margin, and the outer half of the crop's square) were most of the
+  work. Decoding at the crop, in the rows the crops read, the frame cut at
+  the markers to those rows, leaves out both. On the Mac
+  ([verification/eyes-cpu-cut-20261214](verification/eyes-cpu-cut-20261214/README.md):
+  `asd_rows_read_check` at `dde7cf56d6`, lamp-voice's decode as the frame
+  comes against this one on the same frames, the Mac busy, so the ratio is
+  the figure): 9 Dec's 25-a-second capture (640 x 480), 0.451 to 0.107 ms a
+  frame (76% less); the look frames of seven recordings, 63% to 77% less;
+  46,447 of 46,447 crops the same over 43,403 frames with a face; of 43,362
+  decodes at a crop, 43,359 cut at the markers, 3 whole-width, none in the
+  faces' whole region. Reading a frame's header as it comes: 1 to 6 us. On
+  lamp-6baf, the stacked head with the markers' cut (`dde7cf56d6`, #10241
+  and #10543; the lamp ROW on #10543, c7691036441), pair 1 (pair 2 void:
+  nobody near in its base block): a decode 3.25 to 1.30 ms, lamp-eyes 38.5%
+  to 32.4% of a core.
+
+  **Measured on lamp-6baf** (10 Dec, 22:30, the quiet monitor run behind
+  #10098's first ROW, with that switch-on's set: this switch with
+  `LAMP_EYES_SPEAKING_SPAN`, `LAMP_EYES_SPEECH_OWN`, `LAMP_EYES_ASD_MFCC=own`
+  (its switch since removed, its sound always made here),
+  `LAMP_EYES_ASD_CARRY` and `LAMP_EYES_ASD_LOOK_WAITS`; lamp-eyes' CPU time
+  sampled every 2 s): 41.1% of a core while a person's close-up played in
+  front of the lamp, talking or silent (278 samples; p90 47.3%), 43.2% while
+  the TV steps played (98 samples) and 16.5% with no face (14 samples)
+  ([verification/attention-20261208-10/cost](verification/attention-20261208-10/cost/README.md)).
+  11 Dec 05:48's confirming run, #10147's build `62397eb8` with the same
+  set, measured 41.4% (278 samples), 42.6% (97) and 15.4% (14)
+  ([verification/attention-confirm-20261211](verification/attention-confirm-20261211/README.md)).
+  These replace the Mac-to-lamp estimate (×7: about 26% of a core for the
+  decode at 21 frames a second, 32% with the looks that fall to the CPU
+  while lamp-npu reads, about 49% in all while someone talks). Both runs
+  faced the played set on a display; a dim room's exposure at 25 a second
+  is not measured on a lamp.
+
+  **The switch's cost against the NPU goal.** The NPU goal (#8964, #9674)
+  is lamp-eyes at 20% of a core or less at the desk, measured with nobody
+  talking: about 17% with #9750's skip, and 16.5% and 15.4% with no face
+  in the runs above. With a face near, they measured 41-43% of a core,
+  about twice that goal's 20%. Both had `LAMP_EYES_SPEAKING_SPAN` on, which
+  decodes every frame of a near face, line or not: with it, the goal was met
+  only with no face near; with this switch off it is met. Without SPAN the
+  read decodes only while a line is heard, which no lamp run has measured.
+  Bringing the read under it needs the decode off the CPU (the A733's video
+  engine, not used yet).
+
+  Host tests (`asd::tests`, `npu::asd::tests`; among them a 300 ms NPU that
+  drops no frame, two faces both read every second, a camera close while a
+  read is at the NPU, a timestamp's jitter that keeps each frame in its slot,
+  and crops and MFCCs gone 2 s after they were taken). **On lamp-6baf**,
+  live with #10098's switched-on set (10 Dec 22:30, build `9a9aed3f`;
+  11 Dec 05:48, #10147's build `62397eb8`;
+  [22:30's journal counters](verification/attention-live-20261210/journal-counters.txt),
+  [05:48's](verification/attention-confirm-20261211/journal-counters.txt)):
+  Light-ASD read 767 seconds in 14 minute lines in each run, 54 to 60 a
+  minute after the first minute's 30; none skipped while the NPU was busy,
+  none cleared or aged, no fallback for no sound or the NPU, and 0 and 4
+  for too few frames; 19,335 and 19,305 frames cropped, none dropped, 4
+  and 2 undecoded; 2,544 of 2,548 and 2,547 of 2,550 looks on the NPU (4
+  and 3 fell to the CPU, told busy, once at the rate limit). On 11 Dec
+  00:02's product paths it read 287 seconds in 5 minute lines (49, 59, 60,
+  59, 60;
+  [journal-counters-main.txt](verification/attention-live-20261210/product-path-20261211/journal-counters-main.txt)).
+  With SPAN on its own verdict is not used: live, it decides through
+  SPAN's veto (the rows under "HEARD_SPAN with the Light-ASD veto"), and
+  the verdict figures above are offline.
 - **The pace:** the eyes look every 250 ms while they follow a face, up to
-  350 ms on the 10 fps camera (`main.rs`), so 2 s holds 5 to 8 looks. With
-  `--steady-rate` a still face is looked at 500 to 600 ms apart, 4 looks a
-  window, under the 5 the score needs, so in practice `unknown` (below).
+  350 ms on the 10 fps camera, so 2 s holds 5 to 8 looks.
 - **How fast it answers** (looks every 250 to 350 ms): `yes` on the first
   look after talking starts (0.06 to 0.18 s), and held 1.3 to 1.8 s after
   it stops, the 2 s window emptying.
@@ -4297,7 +4451,7 @@ looks right, still / talking):
 A face at 1 m fills about 25 pixels of mouth in the detector's 320-wide
 picture, so its eyes are about 27 pixels apart. On this model, that is too
 small at any jitter. The signal holds only for a near face (60 px, about
-0.45 m) with steady marks, and not under `--steady-rate`. **What a lamp
+0.45 m) with steady marks. **What a lamp
 still has to show,** numbers only: YuNet's corner jitter on a still face at
 0.5 and 1 m, and the score for a person silent, talking, nodding and
 turning. If 1 m matters, the next step is a landmark model with inner-lip
@@ -4323,7 +4477,7 @@ either: a look with a moving mouth to mesh takes about 0.4 to 0.5 s there,
 so the eyes reach about 2 looks a second with a talking face (asked for 10,
 with the full frame or the 320 crop alike), too few for the lips' rhythm.
 Who a line belongs to rests on the voice's own evidence instead. The detector's box and marks are
-scaled back to the frame's pixels, as `LAMP_FACE_FULL_CROP=on` does for a
+scaled back to the frame's pixels, as the known hold does for a
 print (`who::align_full`), and the frame is the one the look's picture was
 shrunk from, kept for the look, never a second decode. On lamp-52e6 a face
 seated at the desk, about 1 m away, has a box 0.20 to 0.25 of the height,
@@ -4359,40 +4513,9 @@ faces gave them 98% at 60 px. The clip has no silent face, so `no` is not
 shown there: how far the gap moves on a still, silent face on the lamp's
 camera, at 0.5 and 1 m, is the next run.
 
-**Every face's mouth (`LAMP_EYES_SPEAKING_ALL_FACES=on`, off unless set).**
-Off, only the largest face is meshed, so another face's `speaking` is the
-corners' and a colleague talking beside the one at the lamp is not read
-from the lips. On, up to three faces a look (`MOST_MESHED_FACES`,
-`src/mesh.rs`), largest first, are meshed, each from its own box, and
-each face's mouth goes to its own passing id's window, as every face's
-corners already do. A face after the largest is meshed only if the look's
-meshing so far plus the last mesh's time stays within 200 ms
-(`EXTRA_MESH_BUDGET_MS`): on lamp-52e6 that is two faces under tract on a
-big core (85 ms each), three under ONNX Runtime (33 ms each), and the
-largest only on a small core (290 ms). The look's pace stays at 250 ms
-while it follows a face, so a 2 s window keeps its five looks. Faces are
-not meshed in turn across looks: a window reads the mesh only when every
-one of its looks has it, so a face meshed every other look would be judged
-on the corners all the same. A face the budget skips on a look is judged
-on the corners until its window is all mesh again. The voice reads every
-face's `speaking` on `humans/faces/tracked` (`crates/voice/src/speaking_faces.rs`),
-so a second face's `yes` is a face seen speaking with nothing more. The
-cost is one more mesh a look while two faces are in view (with
-`--mouth-on-heard on`, only while a line is heard). Not yet run on a lamp.
-
-**Only while the voice hears a line (`--mouth-on-heard on`, off unless
-given, with `--mouth-model`).** lamp-eyes subscribes to `voice/heard` and
-runs the mesh from a line's first words until 2 s after it is finished
-(the speaking judge's window), or 15 s after its last words if its end
-never comes (`mesh::Heard`). Otherwise the mesh is not run, and the corners
-judge as before. A quiet room, or one with faces and nobody speaking, costs
-the mesh nothing. The first look or two of a line are judged on the corners,
-since the words reach the bus after they start; a line is timed by when
-the voice heard it (its header's `at_us`), so lines that waited while the
-camera was closed count as old as they are. It subscribes on the bus's
-root (`LAMP_BUS_ROOT`, or `/run/lampos-bus`) and lamp-eyes does not start
-if it cannot. Monday's silent-face measurement runs without it, so a
-silent face is read.
+**Which mouth is meshed.** The speaking read meshes only the largest face
+(`mesh::largest_face`). Ties go to the first face in detector order. Other
+faces keep their mouth-corner observations.
 
 **Explaining an unknown mouth (`--mouth-diagnostics on`, off by default,
 #720).** This is an observation-only CLI option. It requires an already usable
@@ -4431,9 +4554,10 @@ without stretching. Mesh crop upsampling does not change `eyes_px`. The box
 helps interpret framing but does not prove identity or physical distance.
 
 `reason` names the first returning branch: `invalid_eyes`, `turn_unavailable`,
-`turned`, `small`, `outliers` (with `LAMP_EYES_SPEAKING_DROP_OUTLIER=on`
-only), `too_few_looks`, `jitter`, `few_steady_pairs` (with
-`LAMP_EYES_SPEAKING_STEADY=on` only), `mesh`, or `corners`. With that switch,
+`turned`, `small`, `outliers`, `too_few_looks`, `jitter`, `few_steady_pairs` (with
+`LAMP_EYES_SPEAKING_STEADY=on` only), `mesh`, `corners`, or `not_heard` (with
+`LAMP_EYES_SPEAKING_HEARD=on` only: the window read `yes` but no line was
+heard, so it is `no`). With that switch,
 `window_looks` and `window_span_us` count the whole window, while
 `window_mean_eyes_px` and `mesh_window_looks` count the looks kept, and two
 more fields say the look's frame: `frame_age_ms`, how old it was at the look,
@@ -4466,30 +4590,11 @@ and capture-to-decision latency remain unmeasured.
 mesh is done: up to 85 ms on a big core and 290 ms on a small one under
 tract, 33 and 154 under ONNX Runtime.
 
-**Under ONNX Runtime (`--mouth-runtime PATH`, with `--mouth-model`).** The
-mesh runs on one thread under the same pinned `libonnxruntime.so.1.30.0`
-the voice's turn-end worker loads, its size and SHA-256 checked against
-that worker's pin (`lamp_turn_end::ONNX_RUNTIME`) before it is loaded: 33
-ms a face on lamp-52e6's big core against tract's 85 (#720, 10:3x). The
-same crop gives the same `mouth_open` under both, to 1.5e-7 on the Mac
-(`onnx_runtime_reads_the_mouth_as_tract_does`, ignored without the
-library). Without it the mesh runs under tract.
-The file is checked by size and SHA-256 before it is parsed. It adds the
-mesh's time, 85 ms on a big core under tract on lamp-52e6, to every look
-with a face in it.
+### Turning to the one it answers (#1810)
 
-Once it can be trusted, the voice's "spoken to" judging is to read it
-(`LAMP_SPOKEN_TO=on`, `crates/voice/src/attention.rs`, #829). A line heard
-while the only face turned to the lamp reads `no` is not for it, and a face
-that reads `yes` with the voice's speech is the one speaking.
-
-### Turning to the one it answers (`LAMP_TURN_TO_ANSWERED=on`, #1810)
-
-Off unless `LAMP_TURN_TO_ANSWERED=on` is in the eyes' unit beside
-`LAMP_BUS=on` and `LAMP_EYES_SPEAKING=on`; off, the body is sent the largest
-near face as before. With the bus off, the journal says it is on without the
-bus and nothing changes; with `LAMP_EYES_SPEAKING` off, the journal says no
-face reads speaking, so the lamp turns to nobody. On ([`answered.rs`](../crates/eyes/src/answered.rs)):
+With the bus and speaking judge available, [the eyes](../crates/eyes/src/answered.rs)
+select a gaze target from the speaking faces when `voice/state` announces
+an answer. Without these inputs the body gets the usual largest near face.
 
 - **Who:** each look, the passing ids whose `speaking` read `yes` are kept
   for 10 s, in memory only, and none while an answer is under way; each
@@ -4521,158 +4626,19 @@ face reads speaking, so the lamp turns to nobody. On ([`answered.rs`](../crates/
 `speaking` it rests on holds only for a near face (above), so the asker sits
 within about half a metre. Tested on the host only.
 
-## The camera's frame link for lamp-seen (`--frame-link`, #6543)
+## The camera's frame link for lamp-seen (removed)
 
-`lamp-seen` ([#6543](https://github.com/autonomous-ai/lampOS/issues/6543),
-what the lamp sees from cloud perception) reads camera frames through the
-camera's private frame link, `lamp_camera::frames`, as its `perception`
-reader. On a lamp where the voice's camera worker owns the camera, that
-worker serves the link. In the product the eyes own the camera and that
-worker does not run, so **the eyes serve the same link**, from the same
-server (`FrameServer`), with the same rules (`crates/eyes/src/frame_link.rs`).
-**`lamp-seen` reads from here.** Nothing is new on the wire: `lamp-seen`'s
-client (`FrameClient`) is unchanged.
-
-It is off unless given; the product's unit gives it (below):
-
-```text
---frame-link /run/lampos-eyes-frames/camera.frames --frame-link-boots /run/lampos-seen/frame-link.env
-```
-
-The two go together. **The two boots come from the file, never the command
-line**: every process running as the eyes' user could read a boot on the
-command line in `/proc/<pid>/cmdline`. `--frame-link-controller` and
-`--frame-link-reader` are refused with that reason. The file is the one
-`lamp-seen frame-link` keeps (#6693, `lamp_seen::link`), read once when the
-eyes start:
-
-```text
-LAMP_EYES_FRAME_LINK=--frame-link SOCKET --frame-link-controller HEX32 --frame-link-reader HEX32
-LAMP_EYES_VISITS=--visits on
-```
-
-- The `LAMP_EYES_FRAME_LINK` line must name the same socket as
-  `--frame-link`. Its two boots are 32 hex digits each, not all zero, and
-  differ. The `LAMP_EYES_VISITS` line may be there and is not read here; any
-  other line is refused.
-- The file must be a regular file, not a link, of the eyes' user, mode 0600
-  or 0640. Its folder must be the eyes' user's or root's, with no group write
-  or other access. The file is read up to 1 KiB.
-- No file means the switch is off, so no link is served, and the journal
-  says so once. A file that does not pass stops the eyes with the reason.
-
-The two boots are the ones `lamp-seen` says as its controller and own boot.
-A hello with any other boot, or a second connection, is refused.
-
-**In the product** (#6543, [seen.md](seen.md#the-product-unit)),
-`lamp-eyes.service` always passes `--frame-link
-/run/lampos-eyes-frames/camera.frames --frame-link-boots
-/run/lampos-seen/frame-link.env`. Only `lamp-seen.service` with
-`LAMP_SEEN_ACTIVITY=on` writes that file, before the eyes start, as
-`lampos`, 0600, in its own 0700 runtime folder: two boots from
-`/dev/urandom` as the voice makes its camera worker's, kept until the lamp
-restarts. With the switch off the file is removed, so the eyes serve no
-link, as before. The file is never an `EnvironmentFile=`: the boots are
-in neither the eyes' environment nor their command line. Beside it,
-`lamp-seen frame-link` keeps `/run/lampos-seen/eyes-visits.env`, only
-`LAMP_EYES_VISITS=--visits on`, which the unit loads (`EnvironmentFile=-`)
-and puts on the line: `humans/familiar`, a level with no name, face or
-picture (the first builder's yes on #6543), once for `lamp-seen`'s
-stranger check, which is gone (seen.md, "No stranger check"); with the switch off it is removed and the eyes run without it. The
-folder `/run/lampos-eyes-frames` is made 0700 `lampos` by `lampos.conf`;
-`lamp-seen` runs as `lampos` too, so it may connect. The eyes take a new
-link only at their next start.
-
-- **Only `lamp-seen`.** The eyes run as `lampos`, as lamp-skills, lamp-cloud,
-  lamp-actions and other parts do, so the socket's mode lets every one of
-  them connect. Each connection's peer is therefore checked as the kernel
-  names it (`SO_PEERCRED` and its pid's cgroup, `lamp_ipc::caller`), before
-  a byte of it is read. Only `lamp-seen.service` run as the eyes' own user is
-  taken (`frame_link::reader_may`). This is the same check `tap.rs` makes for
-  lamp-control's frames, through the same helper
-  (`lamp_ipc::caller::is_unit_as`), but here root is not let in either. Any
-  other peer is closed (`PeerRefused`), counted (`peer_refused`) and said in
-  the journal. Off Linux the kernel names no peer, so every connection is
-  refused. The tests take a check of their own (`FrameLink::new_allowing`).
-  The check lives in `FrameServer::with_peer_check`, given by each caller. The
-  voice's camera worker sets none: its readers are its own workers in
-  `lamp-voice.service`, run as root, and its socket is in root's private
-  folder.
-- **Private.** The socket is mode 0600, in a directory owned by the eyes' user
-  with no group or other access, checked when the eyes start (a directory
-  that is not private stops them with the reason). A socket left at the path
-  by an eyes that ended is replaced; anything else there is refused.
-- **Nothing while privacy is closed.** The link is bound only while the
-  eyes' camera permission holds. When the permission ends, or a new hold
-  begins (a close and reopen between two turns of the loop), the reader is
-  closed, any frame still being written is abandoned unfinished, and the
-  socket is removed. The closed link's events are kept before it is dropped,
-  so the journal says the reader was cut (`PrivacyClosed`: "cut, the camera's
-  permission ended or changed"). The next hold binds a new link, and the
-  reader reconnects.
-- **Each frame carries its `CameraGrant`.** The grant comes from a
-  turn-owner `Controller` of the eyes' own, under the controller boot given.
-  Each hold is a new camera generation, so `lamp-seen`, which keeps the first
-  grant and drops a frame under another, sees every privacy change. A frame
-  read under an earlier hold is never offered.
-- **Pull, one frame per request.** A frame is copied only when the reader has
-  asked and has nothing in transit: one copy of the newest frame read in that
-  turn of the loop, with its size, the driver's sequence and timestamp, and
-  the host time around the read. A frame older than the request allows is not
-  sent. A frame that does not start and end as a JPEG is not offered.
-- **A slow reader is dropped, never waited for.** Writes are nonblocking and
-  sliced, from one buffer per reader allocated when it connects. A frame left
-  unsent for 0.5 s closes that reader. Nothing is queued.
-
-The frames are the camera's as the eyes open it: 320 by 240 by default, the
-`--full-look` size with it, or a `--frames-socket` reader's size while one is
-connected.
-
-**What it costs the eyes.** With no reader, each turn of the loop makes one
-nonblocking `accept` and nothing else: no frame is copied. With a reader, one
-copy per request. Measured on a MacBook (Intel, release build) with
-`cargo run --release -p lamp-eyes --example frame_link_bench`. The loop's
-frame work is the look's decode and shrink of a 640 by 480 JPEG. The reader
-asks for every frame it can, far more often than `lamp-seen`'s one frame in
-5 s. Times are per frame:
-
-| Run (2,000 frames, 106 KB each) | Loop, mean | Loop, p99 | Link's part, mean | Link's part, p99 |
-|---|---|---|---|---|
-| No link | 4.14 ms | 5.86 ms | — | — |
-| Link bound, no reader | 4.04 ms | 5.73 ms | 8 µs | 24 µs |
-| One reader, asking for every frame it can (286 frames delivered) | 3.80 ms | 5.23 ms | 27 µs | 90 µs |
-
-The loop's own spread between runs, about 0.3 ms, is larger than the link's
-part, so the loop shows no slowdown. The link's part is the turn (`accept`,
-reading requests, continuing a write) and, with a reader, one copy. That is
-under 1% of a 4 ms frame here, and of a 52 to 55 ms look on lamp-4ace.
-
-Tests (`cargo test -p lamp-eyes --lib frame_link`) use real sockets and
-`lamp-seen`'s client. They cover:
-- a reader gets each frame with its grant;
-- nothing is bound or served without the permission;
-- the permission ending closes the reader, abandons a frame in transit and
-  removes the socket;
-- each hold has a new grant, and a frame from the old hold is not offered;
-- a reader that has not asked gets no copy;
-- a slow reader is dropped at the deadline with every call returning at once;
-- a stranger's boot is refused;
-- a peer that is not `lamp-seen.service` is refused and counted, even with
-  the right boots, and a peer the check takes is accepted;
-- only `lamp-seen.service` as the eyes' user passes `reader_may`: not another
-  `lampos` part, root, another user, or a peer with no unit;
-- the boots come from the file `lamp-seen` keeps (0600 or 0640). The file is
-  refused when it is open to others, a link, in an open folder, names another
-  socket, has a bad or repeated boot, or has a line of another kind. No file
-  means no link;
-- a reader cut for privacy is journaled;
-- a directory that is not private is refused.
-
-The parser's test (`cargo test -p lamp-eyes --bin lamp-eyes frame_link`)
-refuses `--frame-link-controller` and `--frame-link-reader` on the command
-line.
-
-Not yet shown on a lamp.
+`lamp-seen` reads the camera from `camera/image` since #10393
+([seen.md](seen.md), "Where the frames come from"; #10152, "everything over
+topics"), in stable builds from 20485. So the eyes' private frame link for it
+is gone with its code (`frame_link.rs`, its tests and its bench): the eyes'
+`--frame-link` and `--frame-link-boots` (#6543, #6693), the socket they
+served at `/run/lampos-eyes-frames/camera.frames`, and that folder, which
+`lampos.conf` made. Both options are now refused like any unknown one, so a
+unit from before #10393 no longer starts the eyes. An update writes the
+build's own units with its binaries, and a rollback puts both back together. The voice's
+camera worker still serves its own frame link (`lamp_camera::frames`,
+[camera-runtime.md](camera-runtime.md)), which this does not touch.
 
 ## Recording looks for measuring (`--record`, scholes-P1)
 
@@ -4794,7 +4760,7 @@ hold as before, so the eyes decide exactly as they did.
 lamp-eyes --lock-directory /home/WORKER/private-camera-locks --usb 01da:5875@3-1.1.4 --model /opt/lampOS/eyes/face_detection_yunet_2023mar.onnx --permit-socket /run/lampos-eyes/permit.sock --body-socket /run/lampos-body/gaze.sock
 ```
 
-Every option shown is required; `--sight-file ABSOLUTE_PATH`, `--leave-still-faces on`, `--steady-rate on`, `--look-on-change on` (with `--glance-log ABSOLUTE_PATH`) and `--full-look 1280x960 --full-look-file /run/lampos-eyes/full-look.jpg` (up to `3264x2448`) may be added, the last with `--full-look-movement on`, and `--mouth-model ABSOLUTE_PATH` (with `--mouth-on-heard on` and `--mouth-runtime ABSOLUTE_PATH`). `--mouth-diagnostics on` observes the already enabled speaking judge as described above.
+Optional inputs here include `--sight-file ABSOLUTE_PATH`, `--full-look 1280x960` (up to `3264x2448`) and `--mouth-model ABSOLUTE_PATH`. `--mouth-diagnostics on` observes the enabled speaking judge.
 `--usb` is `VENDOR:PRODUCT@TOPOLOGY`, the two numbers as four hex digits; or
 `VENDOR:PRODUCT` alone (#2190). `--device` is given only with a port, and
 may be left out. Without it, at each open the eyes take the one camera with
@@ -4828,7 +4794,9 @@ blocks: so the permission is checked again as soon as the open returns, and a
 camera opened without it is closed at once, before any frame is read, kept or
 published. A blocked open is not interrupted; it is closed when it returns.
 The permit socket is heard all the while by a thread of its own
-(`crates/eyes/src/permit.rs`), and each `{"camera":true}` counts from when it
+(`crates/eyes/src/permit.rs`), which drops every datagram not from
+`lamp-voice.service` run as root ("When the camera is open"). Each
+`{"camera":true}` counts from when it
 arrived, not from when the eyes read it: a renewal that came early in a long
 open and was the last one has run out by the time the open returns, and does
 not keep the camera open. Each open and each failed one is logged

@@ -1,0 +1,50 @@
+{
+ "program": "cli04",
+ "source": "2226b2e40d6ddb91",
+ "exit": [
+  0,
+  0,
+  0,
+  0
+ ],
+ "actions": [
+  {
+   "t": 0.0,
+   "kind": "publish",
+   "name": "demo/team",
+   "payload": {
+    "ready": true
+   }
+  },
+  {
+   "t": 1.053,
+   "kind": "publish",
+   "name": "demo/team_event",
+   "payload": {
+    "button": "pressed"
+   }
+  },
+  {
+   "t": 1.811,
+   "kind": "publish",
+   "name": "demo/team_event",
+   "payload": {
+    "button": "pressed"
+   }
+  }
+ ],
+ "end": {
+  "joints": {
+   "base_yaw": -0.014,
+   "shoulder": 0.773,
+   "elbow": 0.676,
+   "head_roll": -0.009,
+   "head_pitch": -0.239
+  },
+  "light": {
+   "on": true,
+   "colour": "warm",
+   "level": 2
+  }
+ }
+}

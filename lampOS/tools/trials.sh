@@ -224,7 +224,7 @@ lamp-eyes.service|LAMP_ACTIVITY=on"
       ABOUT="forget on request: 'Forget that.' calls forget (#1723, #1930)"
       NOTE="the second route, LAMP_VOICE_ROUTE=second, as lamp-4ace runs: the proof is its chat's line, which Live never writes; and LAMP_MEMORY_DAYS=on in the voice (lamp-4ace has it). Play the four lines in order, each when the answer before has ended. 'Forget everything' needs a face the eyes know, so it isn't tried here. The memory store is set aside and put back"
       SETASIDE="copy @MEMORY_DIR@ lamp-memory.service"
-      SWITCHES="lamp-voice.service|LAMP_MEMORY_FORGET_ALL=on"
+      SWITCHES="lamp-voice.service|LAMP_MEMORY_DAYS=on"
       CAUSE="play Hey Lamp, remember my violet umbrella is in the car.
 play What do you remember about my umbrella?
 play Forget that.
@@ -413,7 +413,7 @@ run systemctl stop lamp-setup-change.socket 'lamp-setup-change@*.service'; rm -f
       # and the head is up about 2 s later. Its line: the skill's Done, when
       # the search ends (spoken over, or two minutes after the last look).
       ABOUT="look for my keys: look_for searches the desk, then a few places either side, until it's found or told to stop (#1871)"
-      NOTE="a build with #1871, the voice's full look (LAMP_LOOK_FULL=on, lamp-eyes --full-look; lamp-4ace has both) and the second route giving every function (no LAMP_SECOND_FEW_TOOLS). It MOVES: the head comes down over the desk and the base turns, so a hand near the arm. Put keys on the desk to one side first. Say the line; say \"stop\" to end it, or wait two minutes after it finds them"
+      NOTE="a build with #1871, the voice's full look (LAMP_LOOK_FULL=on, lamp-eyes --full-look; lamp-4ace has both) and the second route giving every function. It MOVES: the head comes down over the desk and the base turns, so a hand near the arm. Put keys on the desk to one side first. Say the line; say \"stop\" to end it, or wait two minutes after it finds them"
       SETASIDE="copy @SKILLS_DIR@/look-for-things"
       SETUP="rm -rf @SKILLS_DIR@/look-for-things && cp -a @SRC@/look-for-things @SKILLS_DIR@/look-for-things
 chown -R @SKILLS_USER@:@SKILLS_GROUP@ @SKILLS_DIR@/look-for-things"
@@ -541,7 +541,7 @@ mkdir -p @UNIT_DIR@/lamp-expression.service.d && printf "[Service]\nExecStart=\n
       # 25 s and the liveliness about 40 s, and only one counts in 120 s
       # (mood SUDDEN_COOLDOWN_US), so it's asked for 40 s in, to be still
       # there at the minute (the reviewer on #2042, P2-1).
-      CAUSE='run systemd-run --unit=lamp-trial-mood --uid=@EXPRESSION_USER@ --gid=@EXPRESSION_GROUP@ -p NoNewPrivileges=yes -p ProtectSystem=strict -p ReadWritePaths=@BUS_ROOT@ -E LAMP_MOOD=on @MOOD_BIN@ serve --zone system --bus-root @BUS_ROOT@ && sleep 1 && systemctl is-active --quiet lamp-trial-mood
+      CAUSE='run systemd-run --unit=lamp-trial-mood --uid=@EXPRESSION_USER@ --gid=@EXPRESSION_GROUP@ -p NoNewPrivileges=yes -p ProtectSystem=strict -p ReadWritePaths=@BUS_ROOT@ @MOOD_BIN@ serve --zone system --bus-root @BUS_ROOT@ && sleep 1 && systemctl is-active --quiet lamp-trial-mood
 wait 40
 play one clap, close to the lamp, now (by day: Mood breathes at the plain pace until it; at night it need not)'
       AFTER='run systemctl stop lamp-trial-mood 2>/dev/null; systemctl reset-failed lamp-trial-mood 2>/dev/null; true

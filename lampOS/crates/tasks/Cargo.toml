@@ -13,7 +13,7 @@ lamp-checked-replace = { path = "../checked-replace" }
 # OpenClaw's own-namespace check and its gateway's MainPID, as lamp-update
 # and lamp-setup run them (#8060): one command, never a copy.
 lamp-update = { path = "../update" }
-# OpenClaw's gateway spoken to directly (`direct`, LAMP_TASKS_OPENCLAW_DIRECT).
+# OpenClaw's gateway spoken to directly (`direct`).
 lamp-agent-gateway = { path = "../agent-gateway" }
 serde.workspace = true
 # `raw_value`: the stored receipt is read as its own text, so a field
@@ -40,6 +40,12 @@ reqwest = { version = "0.13", default-features = false, features = ["rustls-no-p
 # Explicit private TLS provider keeps reqwest safe under workspace feature unification.
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 tokio = { version = "=1.53.1", features = ["rt", "time", "macros", "net", "sync", "io-util"] }
+
+[features]
+# The simulator's native bundle only: the OpenClaw gateway's token file may be
+# named (LAMP_SIM_OPENCLAW_TOKEN), and then lamp-tasks writes no OpenClaw
+# settings. A lamp's build leaves it off.
+sim-paths = ["lamp-agent-gateway/sim-paths"]
 
 [dev-dependencies]
 tempfile = "3"

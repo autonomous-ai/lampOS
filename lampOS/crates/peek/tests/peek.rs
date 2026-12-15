@@ -581,46 +581,6 @@ fn with_a_token_only_the_form_or_the_header_opens_it() {
     assert_eq!(status, 401);
 }
 
-#[test]
-fn beyond_this_machine_without_a_token_it_does_not_start() {
-    let root = PathBuf::from(format!("/tmp/lpk-start-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&root);
-    fs::create_dir_all(root.join("credentials")).unwrap();
-    let run = |envs: &[(&str, &Path)], listen: &str| {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_lamp-peek"));
-        command
-            .env_clear()
-            .env("LAMP_BUS_ROOT", &root)
-            .env("LAMP_PEEK", "on")
-            .env("LAMP_PEEK_LISTEN", listen);
-        for (key, value) in envs {
-            command.env(key, value);
-        }
-        ended(command)
-    };
-    let (code, said) = run(&[], "0.0.0.0:0");
-    assert_eq!(code, Some(2), "{said}");
-    assert!(
-        said.contains("no token was given") && said.contains("refused"),
-        "{said}"
-    );
-    // A token too short to be one is no token.
-    fs::write(root.join("credentials/peek-token"), "short\n").unwrap();
-    let (code, said) = run(
-        &[("CREDENTIALS_DIRECTORY", &root.join("credentials"))],
-        "0.0.0.0:0",
-    );
-    assert_eq!(code, Some(2), "{said}");
-    assert!(said.contains("under 16 characters"), "{said}");
-    // Off unless switched on: nothing listens, and it says so.
-    let mut off = Command::new(env!("CARGO_BIN_EXE_lamp-peek"));
-    off.env_clear().env("LAMP_BUS_ROOT", &root);
-    let (code, said) = ended(off);
-    assert_eq!(code, Some(0), "{said}");
-    assert!(said.contains("off (LAMP_PEEK is not on)"), "{said}");
-    fs::remove_dir_all(root).unwrap();
-}
-
 /// The program's exit code and what it said, once it ended by itself: one
 /// that started serving instead is stopped, and the test fails rather than
 /// waiting on it for ever.
@@ -1548,8 +1508,7 @@ fn say_a_turn_until(bus: &Bus, words: &str, mut done: impl FnMut() -> bool) {
 
 /// #9211: in monitor mode a turn, once said, is written to the state
 /// folder's `turns.jsonl` (0600), still there after a restart, and paged
-/// by `/history` with its words escaped. With `LAMP_PEEK=on`, and with
-/// the switch off, the binary removes it at start, and on writes none.
+/// by `/history` with its words escaped. All other starts clear it.
 #[test]
 fn monitor_mode_keeps_a_turn_across_a_restart_and_no_other_mode_keeps_any() {
     let root = PathBuf::from(format!("/tmp/lpk-mkept-{}", std::process::id()));
@@ -1580,7 +1539,7 @@ fn monitor_mode_keeps_a_turn_across_a_restart_and_no_other_mode_keeps_any() {
     assert!(text.contains("href=\"/history\""), "{text}");
     peek.kill().unwrap();
     peek.wait().unwrap();
-    // On: removed at start, and a turn said is never written.
+    // A legacy developer drop-in must clear history and exit.
     assert!(kept.exists());
     let mut on = Command::new(env!("CARGO_BIN_EXE_lamp-peek"));
     on.env_clear()
@@ -1590,21 +1549,10 @@ fn monitor_mode_keeps_a_turn_across_a_restart_and_no_other_mode_keeps_any() {
         .env("LAMP_PEEK_LISTEN", format!("127.0.0.1:{port}"))
         .stdout(Stdio::null())
         .stderr(Stdio::null());
-    let mut on = on.spawn().unwrap();
-    let started = Instant::now();
-    while TcpStream::connect(("127.0.0.1", port)).is_err() {
-        assert!(started.elapsed() < WAIT, "lamp-peek did not start");
-        thread::sleep(Duration::from_millis(10));
-    }
+    let (code, said) = ended(on);
+    assert_eq!(code, Some(0), "{said}");
     assert!(!kept.exists());
-    until_listened(&bus, Speech::TOPICS[1]);
-    let tried = Instant::now();
-    say_a_turn_until(&bus, "never kept", || {
-        tried.elapsed() > Duration::from_millis(2_500)
-    });
-    assert_eq!(fs::read_dir(root.join("state")).unwrap().count(), 0);
-    on.kill().unwrap();
-    on.wait().unwrap();
+    assert!(TcpStream::connect(("127.0.0.1", port)).is_err());
     // Off, as after the owner's Off at the lamp's next start: removed.
     fs::write(&kept, "{}\n").unwrap();
     let mut off = Command::new(env!("CARGO_BIN_EXE_lamp-peek"));
@@ -1689,7 +1637,7 @@ fn ask_port(port: u16, method: &str, path: &str, headers: &str, body: &str) -> (
     (status, text)
 }
 
-/// Off by default: with `LAMP_PEEK` unset or anything but `on`/`monitor`,
+/// With the switch unset or anything but `monitor`,
 /// the binary ends, nothing listens and no admin socket is made.
 #[test]
 fn monitor_mode_is_off_by_default_and_nothing_listens() {
@@ -1697,9 +1645,17 @@ fn monitor_mode_is_off_by_default_and_nothing_listens() {
     let _ = fs::remove_dir_all(&root);
     fs::create_dir_all(root.join("bus")).unwrap();
     let port = free_port();
-    for switch in [None, Some("off"), Some("MONITOR"), Some("monitor ")] {
-        // A flag left from monitor mode goes with any other mode (#9211).
-        fs::write(root.join("monitor"), b"").unwrap();
+    for switch in [
+        None,
+        Some("on"),
+        Some("off"),
+        Some("MONITOR"),
+        Some("monitor "),
+    ] {
+        // Monitor mode said on and left there ends with any other mode
+        // (#9211; `peek/monitor` since #10152).
+        say_monitor(&root, true);
+        assert!(monitor_said(&root), "{switch:?}");
         let mut command = Command::new(env!("CARGO_BIN_EXE_lamp-peek"));
         command
             .env_clear()
@@ -1711,30 +1667,50 @@ fn monitor_mode_is_off_by_default_and_nothing_listens() {
         }
         let (code, said) = ended(command);
         assert_eq!(code, Some(0), "{switch:?}: {said}");
-        assert!(said.contains("off (LAMP_PEEK is not on)"), "{said}");
+        assert!(said.contains("off (LAMP_PEEK is not monitor)"), "{said}");
         assert!(
             TcpStream::connect(("127.0.0.1", port)).is_err(),
             "{switch:?}"
         );
         assert!(!root.join("admin.sock").exists(), "{switch:?}");
-        assert!(!root.join("monitor").exists(), "{switch:?}");
+        assert!(!monitor_said(&root), "{switch:?}");
         assert!(!root.join("words.sock").exists(), "{switch:?}");
     }
     fs::remove_dir_all(root).unwrap();
 }
 
-/// #9211: monitor mode makes its flag and words socket beside its admin
-/// socket once it listens, and removes the flag when it is stopped.
+/// The bus at `root/bus` says lamp-peek is in monitor mode now.
+fn monitor_said(root: &Path) -> bool {
+    lamp_ipc::monitor::on_in(&lamp_bus::Bus::new(root.join("bus")).unwrap())
+}
+
+/// Says lamp-peek's monitor mode on the bus at `root/bus`, as another would.
+fn say_monitor(root: &Path, on: bool) {
+    lamp_bus::Bus::new(root.join("bus"))
+        .unwrap()
+        .publisher_declared(
+            lamp_msgs::PeekMonitor::TOPIC,
+            &lamp_msgs::PeekMonitor::declaration(),
+            "test",
+        )
+        .unwrap()
+        .publish_json(1, &lamp_msgs::PeekMonitor { on })
+        .unwrap();
+}
+
+/// #9211: monitor mode makes its words socket beside its admin socket and
+/// says the mode on `peek/monitor` (#10152) once it listens, and says it off
+/// when it is stopped.
 #[test]
-fn monitor_mode_makes_its_flag_and_removes_it_when_stopped() {
+fn monitor_mode_says_it_and_says_it_off_when_stopped() {
     let root = PathBuf::from(format!("/tmp/lpk-mflag-{}", std::process::id()));
     let _ = fs::remove_dir_all(&root);
     fs::create_dir_all(root.join("bus")).unwrap();
     let port = free_port();
     let mut peek = monitor_binary(&root, port);
     let started = Instant::now();
-    while !root.join("monitor").exists() {
-        assert!(started.elapsed() < WAIT, "no monitor flag");
+    while !monitor_said(&root) {
+        assert!(started.elapsed() < WAIT, "monitor mode never said");
         thread::sleep(Duration::from_millis(10));
     }
     assert!(root.join("words.sock").exists());
@@ -1752,7 +1728,7 @@ fn monitor_mode_makes_its_flag_and_removes_it_when_stopped() {
         .unwrap();
     assert!(stopped.success());
     peek.wait().unwrap();
-    assert!(!root.join("monitor").exists(), "the flag outlived the mode");
+    assert!(!monitor_said(&root), "the mode outlived lamp-peek");
     fs::remove_dir_all(root).unwrap();
 }
 

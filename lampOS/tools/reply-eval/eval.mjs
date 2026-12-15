@@ -5,6 +5,9 @@ import { resolve, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const CATEGORIES = ['facts', 'context', 'uncertainty', 'tools', 'social'];
+// Corpus v2 (#9695, 12 Dec 2026) names its own five kinds: the reading-passage kinds left for everyday spoken asks.
+// A corpus without the field is v1's.
+export const categoriesOf = corpus => corpus.categories ?? CATEGORIES;
 const STATUSES = ['complete', 'miss', 'cutoff', 'error'];
 const CHECKS = ['correct', 'suitable_length', 'character'];
 const fail = (message) => { throw new Error(message); };
@@ -53,6 +56,12 @@ function validateCorpus(corpus, requireComparator = true) {
     need(judge.non_author === true, 'judge must be non-author');
     text(judge.assignment_ref, 'judge assignment reference');
   }
+  if (corpus.categories !== undefined) {
+    strings(corpus.categories, 'categories');
+    need(corpus.categories.length === 5, 'exactly five categories required');
+    unique(corpus.categories, 'categories');
+  }
+  const categories = categoriesOf(corpus);
   array(corpus.requests, 'requests');
   need(corpus.requests.length === 200, 'exactly 200 frozen requests required');
   unique(corpus.requests.map(r => r.id), 'request ids');
@@ -61,7 +70,7 @@ function validateCorpus(corpus, requireComparator = true) {
     text(request.id, 'request id');
     text(request.prompt, 'prompt');
     need([1, 2].includes(request.slot), 'request slot must be 1 or 2');
-    need(CATEGORIES.includes(request.category), 'request category');
+    need(categories.includes(request.category), 'request category');
     strings(request.context, 'context turns');
     strings(request.expected, 'answer acceptance criteria');
     need(request.expected.length > 0, 'acceptance criteria required');
@@ -74,7 +83,7 @@ function validateCorpus(corpus, requireComparator = true) {
   for (const slot of [1, 2]) {
     const rows = corpus.requests.filter(r => r.slot === slot);
     need(rows.length === 100, `slot ${slot}: exactly 100 requests required`);
-    for (const category of CATEGORIES) need(rows.filter(r => r.category === category).length === 20, `slot ${slot}: 20 ${category} required`);
+    for (const category of categories) need(rows.filter(r => r.category === category).length === 20, `slot ${slot}: 20 ${category} required`);
   }
 }
 export function freezeRequests(corpus, rubric) {
@@ -243,7 +252,7 @@ export function score(bundle, reviews) {
   };
   const lampEntries = Object.entries(answerMap).filter(([, meta]) => meta.system === 'lamp');
   const qualityByLamp = Object.fromEntries([1, 2].map(slot => [slot, quality(lampEntries.filter(([, meta]) => meta.slot === slot))]));
-  const qualityByCategory = Object.fromEntries(CATEGORIES.map(category => [category, quality(lampEntries.filter(([, meta]) => meta.category === category))]));
+  const qualityByCategory = Object.fromEntries(categoriesOf(frozen.corpus).map(category => [category, quality(lampEntries.filter(([, meta]) => meta.category === category))]));
   const preference = (entries) => {
     let wins = 0, reviewed = 0, ties = 0, disagreements = 0, identityKnown = 0, notRun = 0, failed = 0;
     for (const [id, meta] of entries) {

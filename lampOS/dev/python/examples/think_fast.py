@@ -15,8 +15,8 @@ def main(address: str | None = None) -> None:
             "Say something kind to someone who has worked all afternoon.",
             system="Answer in one short sentence.",  # your own instructions, after the lamp's character
         )
-        print(line)
-        print(lamp.say(line))  # {'outcome': 'spoken'}
+        print(line, flush=True)
+        print(lamp.say(line), flush=True)  # {'outcome': 'spoken'}
 
 
 if __name__ == "__main__":

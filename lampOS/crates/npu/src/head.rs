@@ -338,6 +338,7 @@ mod tests {
         height: 192,
         planar: false,
         half: false,
+        raw: None,
     };
 
     #[derive(serde::Deserialize)]
@@ -556,6 +557,7 @@ mod tests {
             height: 32,
             planar: false,
             half: false,
+            raw: None,
         };
         let mut outputs = Vec::new();
         for (level, stride) in STRIDES.iter().enumerate() {
@@ -585,6 +587,7 @@ mod tests {
             height: 32,
             planar: false,
             half: false,
+            raw: None,
         };
         // Stride 16: a 4x2 grid; anchor 5 is column 1, row 1.
         let outputs = yolo_outputs(5);

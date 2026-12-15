@@ -1,0 +1,5 @@
+# bar-check.py on lamp-6baf's raw outputs of 9 Dec 05:05 (asd-npu-ft2/lamp/out), re-run on 11 Dec:
+# ASD_NB_DIR=.../asd-npu-ft2/nb ASD_MODEL=.../asd-ft2-all/best.model python -I bar-check.py .../asd-npu-ft2/lamp TOOLS
+frames 300; score max|npu-onnx| 0.0012
+bar 0.0: frames on the other side 0 of 300; nearest NPU score to the bar 0.044, nearest ONNX score 0.043
+bar 0.4: frames on the other side 0 of 300; nearest NPU score to the bar 0.030, nearest ONNX score 0.030

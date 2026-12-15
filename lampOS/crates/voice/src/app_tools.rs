@@ -1,5 +1,5 @@
 //! An installed app's tools for the model, on the voice's side (#8406,
-//! `LAMP_APP_TOOLS`, off; docs/app-tools.md). lamp-control lists the tools
+//! always on; docs/app-tools.md). lamp-control lists the tools
 //! of each running app, as checked, on `apps/tools`; on the second route,
 //! on the owner's turn, the model is given them as functions of their own,
 //! `<app>_<tool>`, beside a section of their own in the turn's notes, and
@@ -15,8 +15,8 @@
 //! outcome (`second_provider::kept_args`), and its exchange is kept out of
 //! memory (`remember::keep_out`).
 //!
-//! With the switch off, or no app running, nothing here runs and the
-//! model is given nothing new.
+//! With no app running, nothing here runs and the model is given nothing
+//! new.
 use lamp_msgs::{AppCall, AppCalled, AppTool, AppTools, AppsTools};
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
@@ -24,8 +24,6 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock, mpsc};
 use std::time::Duration;
 
-/// `on`, and nothing else.
-pub const ENVIRONMENT: &str = "LAMP_APP_TOOLS";
 /// The app tools' lines in a turn's notes, in bytes (docs/app-tools.md,
 /// `APP_SECTION_MOST_BYTES`): 8 tools at the Store's caps fit whole.
 pub const SECTION_MOST_BYTES: usize = 1_536;
@@ -42,18 +40,8 @@ pub const RESULT_WORDS_MOST: usize = 200;
 /// What the model is told of a call it may not make now.
 pub const NOT_NOW: &str = "not now: nothing was done";
 
-/// Whether [`ENVIRONMENT`] is `on`.
-pub fn on() -> bool {
-    #[cfg(test)]
-    if let Some(on) = ON_FOR_TEST.with(std::cell::Cell::get) {
-        return on;
-    }
-    std::env::var(ENVIRONMENT).is_ok_and(|value| value == "on")
-}
-
 #[cfg(test)]
 thread_local! {
-    static ON_FOR_TEST: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
     static OWNERS_FOR_TEST: std::cell::RefCell<Option<Vec<String>>> = const { std::cell::RefCell::new(None) };
 }
 
@@ -180,11 +168,8 @@ impl Apps for AppCaller {
 /// The apps the second route asks, set once by its worker.
 static APPS: OnceLock<Arc<dyn Apps>> = OnceLock::new();
 
-/// The worker's apps, with the switch on and a bus: set once a process.
+/// The worker's apps, with a bus: set once a process.
 pub fn start(root: &Path) -> Option<Arc<dyn Apps>> {
-    if !on() {
-        return None;
-    }
     // The process's start, for each call's id.
     std::sync::LazyLock::force(&BOOT_MS);
     if let Some(apps) = APPS.get() {
@@ -366,18 +351,6 @@ const HEAD: &str = "Apps running on this lamp give you tools, as functions named
 /// The section the model is told on a turn the tools are offered: the
 /// head, then each app's title and its tools' lines.
 pub fn section(offered: &[Offered]) -> Option<String> {
-    section_with(offered, |_| None)
-}
-
-/// [`section`], with each app's summary (`summary`, by the app's name)
-/// beside its title (`LAMP_APP_KNOWN`, `crate::app_known::summary`): told
-/// again as `app_installed::summary_of` tells it, so no quote, markup or
-/// link reaches the line and it is at most 120 characters, quoted as the
-/// app's note. With none, the app's line is as before.
-pub fn section_with(
-    offered: &[Offered],
-    summary: impl Fn(&str) -> Option<String>,
-) -> Option<String> {
     if offered.is_empty() {
         return None;
     }
@@ -387,19 +360,10 @@ pub fn section_with(
         if one.app != app {
             app = &one.app;
             let functions = one.app.replace('-', "_");
-            match summary(&one.app)
-                .as_deref()
-                .and_then(lamp_msgs::app_installed::summary_of)
-            {
-                Some(what) => told.push_str(&format!(
-                    "{}, which says what it does: \"{what}\"; its functions {functions}_<tool>:\n",
-                    frame(&one.title)
-                )),
-                None => told.push_str(&format!(
-                    "{}, its functions {functions}_<tool>:\n",
-                    frame(&one.title)
-                )),
-            }
+            told.push_str(&format!(
+                "{}, its functions {functions}_<tool>:\n",
+                frame(&one.title)
+            ));
         }
         told.push_str(&line(&one.tool));
     }
@@ -428,8 +392,7 @@ pub fn functions(offered: &[Offered]) -> Vec<lamp_gemini::Tool> {
 /// Whether `name` is an app tool's function: one offered from the apps
 /// running now.
 pub fn is_app_function(name: &str) -> bool {
-    on() && with_state(|state| state.declared.iter().any(|declared| declared == name))
-        .unwrap_or(false)
+    with_state(|state| state.declared.iter().any(|declared| declared == name)).unwrap_or(false)
         && current().0.iter().any(|one| one.function == name)
 }
 
@@ -439,7 +402,7 @@ pub fn is_app_function(name: &str) -> bool {
 /// whatever is offered now (an app's `tools` or its stop may take it out
 /// of the offer after its call).
 pub fn was_called(name: &str) -> bool {
-    on() && with_state(|state| state.called.iter().any(|called| called == name)).unwrap_or(false)
+    with_state(|state| state.called.iter().any(|called| called == name)).unwrap_or(false)
 }
 
 /// Marks `name` as given the model as an app's function ([`was_called`]).
@@ -514,9 +477,6 @@ pub fn declared(
     most: usize,
     now_ms: u64,
 ) -> Vec<lamp_gemini::Tool> {
-    if !on() {
-        return declared;
-    }
     // None routed until this request's functions are declared.
     with_state(|state| state.declared.clear());
     if with_state(|state| state.offered_for).flatten().is_none() {
@@ -552,14 +512,14 @@ pub fn declared(
         if lamps.contains(&function.name) || declared.iter().any(|tool| tool.name == function.name)
         {
             eprintln!(
-                "lamp-voice second: app tool {} not offered: the name is taken ({ENVIRONMENT})",
+                "lamp-voice second: app tool {} not offered: the name is taken",
                 function.name
             );
             continue;
         }
         if declared.len() >= most {
             eprintln!(
-                "lamp-voice second: app tool {} not offered: past the {most} functions ({ENVIRONMENT})",
+                "lamp-voice second: app tool {} not offered: past the {most} functions",
                 function.name
             );
             continue;
@@ -592,9 +552,6 @@ pub fn notes_for(
     conversation_alone: bool,
     person: Option<&str>,
 ) -> Vec<String> {
-    if !on() {
-        return Vec::new();
-    }
     let owners_turn = crate::person::private_room()
         || person.is_some_and(|person| owners().iter().any(|id| id == person));
     let (offered, left_out, running) = current_with_running();
@@ -628,13 +585,13 @@ pub fn notes_for(
     }
     for app in &left_out {
         eprintln!(
-            "lamp-voice second: request {request}: the app {app}'s tools not offered: they don't fit beside the apps running longer ({ENVIRONMENT})"
+            "lamp-voice second: request {request}: the app {app}'s tools not offered: they don't fit beside the apps running longer"
         );
     }
     for app in &told {
         // By name only: never the phrase, nor the line.
         eprintln!(
-            "lamp-voice second: request {request}: the app {app}'s tools not offered: the line was told to it as a phrase ({ENVIRONMENT})"
+            "lamp-voice second: request {request}: the app {app}'s tools not offered: the line was told to it as a phrase"
         );
     }
     let offered: Vec<Offered> = offered
@@ -645,9 +602,7 @@ pub fn notes_for(
         Some(app) => offered.into_iter().filter(|one| &one.app == app).collect(),
         None => offered,
     };
-    let mut notes: Vec<String> = section_with(&offered, crate::app_known::summary)
-        .into_iter()
-        .collect();
+    let mut notes: Vec<String> = section(&offered).into_iter().collect();
     if let (Some(_), Some(first)) = (&narrowed, offered.first()) {
         notes.push(format!(
             "The app {} just answered a call. On this turn, of the apps only its functions are offered, beside the lamp's own: call one of them, or answer the person plainly.",
@@ -735,13 +690,13 @@ pub fn answer(request: u64, function: &str, args: &Value, blocked: bool, now_ms:
         with_state(|state| state.declared.iter().any(|name| name == function)).unwrap_or(false);
     if blocked || !offered_here || narrowed_away || !declared_here {
         eprintln!(
-            "lamp-voice second: request {request}: app tool {function} refused: not the owner's turn, private, the care hold, an answer awaited, or narrowed to another app ({ENVIRONMENT})"
+            "lamp-voice second: request {request}: app tool {function} refused: not the owner's turn, private, the care hold, an answer awaited, or narrowed to another app"
         );
         return not_now();
     }
     if let Err(why) = lamp_msgs::check_args(one.tool.parameters.as_ref(), args) {
         eprintln!(
-            "lamp-voice second: request {request}: app tool {function} refused: its arguments don't fit its schema ({ENVIRONMENT})"
+            "lamp-voice second: request {request}: app tool {function} refused: its arguments don't fit its schema"
         );
         return json!({"error": format!("{why}; nothing was sent to the app"), "not_done": true});
     }
@@ -827,7 +782,7 @@ pub fn answer(request: u64, function: &str, args: &Value, blocked: bool, now_ms:
         },
     };
     eprintln!(
-        "lamp-voice second: request {request}: app {} tool {}: {} in {} ms ({ENVIRONMENT})",
+        "lamp-voice second: request {request}: app {} tool {}: {} in {} ms",
         one.app,
         one.tool.name,
         outcome(&told),

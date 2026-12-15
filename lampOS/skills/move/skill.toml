@@ -1,0 +1,71 @@
+# Move (#10552): "turn to the left", "look up", "nod", "shake your head".
+# Started by its tool alone: no trigger and no [ask], since a person asked.
+# Built only from what skills already send the body: a move file of its
+# own for a turn or a look up or down, the body's nod and headshake clips,
+# and a look at the face for centre. Each move begins and ends where the
+# lamp was, so it never stays turned; the body judges each as it begins,
+# with its own reach, speeds and holds. A body that has stopped, gone
+# quiet, is let go asking for a hand or does not stand this run refuses the
+# call aloud (lamp-skills' CANNOT_MOVE, `body_down`); a hand on the lamp is
+# not read there, and the body drops the move under it.
+needs = ["voice", "body"]
+# Comes with the lamp (docs/skills.md, "Core and installable skills").
+kind = "core"
+version = "1.0.0"
+tool = "move_lamp"
+
+# What it may read and use, and nothing more: the faces, for centre's look
+# at the face (`look_at = "face"` reads `humans/faces/tracked`), the model's
+# line and the body.
+[permissions]
+topics = ["humans/faces/tracked"]
+speak = true
+body = true
+
+[choice]
+name = "move"
+about = "left or right to turn, up or down to look, centre to face them, nod, or shake."
+one_of = ["left", "right", "up", "down", "centre", "nod", "shake"]
+
+# Every call: the note for the model's one short line.
+[[do]]
+say = "Say one short line that you are moving as asked, and stop. For left or right: \"Turning to look.\" For up or down: \"Let me look.\" For centre: \"Here I am.\" For nod: \"Mm-hm.\" For shake: \"Mm-mm.\""
+
+# A turn of the base, held about two seconds, then back: 120 counts, twice
+# Watch you leave's glance (watch-left, 60) and within the body's default
+# yaw reach of 150 (`lamp_body::moves::YAW_REACH_DEFAULT`). The sign is
+# Watch you leave's: negative is the lamp's left on a lamp whose `--gaze`
+# yaw is positive; the lamp row checks it.
+[[do]]
+if_choice = ["left"]
+body = { move = "turn-left" }
+
+[[do]]
+if_choice = ["right"]
+body = { move = "turn-right" }
+
+# A look up or down of the head alone, held about two seconds, then back:
+# 100 counts of pitch, half the most a move may take it (200). A lift of
+# the head is a pitch below nothing, as in the body's own look_up.
+[[do]]
+if_choice = ["up"]
+body = { move = "head-up" }
+
+[[do]]
+if_choice = ["down"]
+body = { move = "head-down" }
+
+# Centre: every move above comes back by itself, so centre faces them, a
+# look at the largest face in view. With none in view nothing moves.
+[[do]]
+if_choice = ["centre"]
+body = { look_at = "face" }
+
+# The body's own clips, the same ones the voice plays for a "yes" or "no".
+[[do]]
+if_choice = ["nod"]
+body = { gesture = "nod" }
+
+[[do]]
+if_choice = ["shake"]
+body = { gesture = "headshake" }

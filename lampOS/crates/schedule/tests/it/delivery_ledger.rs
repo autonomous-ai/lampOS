@@ -765,7 +765,7 @@ fn store_switch_and_revision_rollback_preserve_all_existing_evidence() {
 /// revision, and compacted, is pending again in the older store; it must not
 /// be admitted again, so the ledger keeps the acknowledged keys.
 ///
-/// The voice arms the re-fence at its start with LAMP_LEDGER_REFENCE on
+/// The voice always arms the re-fence at its start
 /// (#5560); unarmed, the reopened ledger refuses as before.
 #[test]
 fn a_reopened_ledger_ahead_of_its_store_refences_but_never_readmits_an_acknowledged_item() {

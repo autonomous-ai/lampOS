@@ -1,0 +1,59 @@
+# 9 December 2026: start.sh timed on a second team lamp (kit 0.1.58, the pin on lamp-voice then).
+# The full output of the run, each line of the timed part stamped with the seconds since Enter.
+# Source of the figures in lampOS/dev/start-timing.md. The lamp's name and address are replaced:
+# lamp-xxxx for the name, 192.0.2.1 for the address. The 'clean computer' is the ubuntu:24.04 container there.
+# The clock lines (HH:MM:SS) are the container's, in UTC.
+
+== awake check (reason: sleep means asleep)
+muted: false
+---
+== doctor
+ok    python 3.12.3, websockets 16.1.1, lampos-kit 0.1.58
+ok    the lamp: lamp-xxxx.local
+ok    lamp-xxxx.local is 192.0.2.1
+ok    192.0.2.1:8765 takes connections
+ok    the bridge answers: lamp-bridge, foxglove.websocket.v1, 111 topics, 24 services
+ok    think fast is on: lm fast, lamp.think_fast
+ok    lampos-kit 0.1.58 here, as on your lamp
+all good: lm ls lists what the lamp has
+== first run, 11:13:53
+0.6 s | installing uv (https://docs.astral.sh/uv/)...
+1.0 s | downloading uv 0.13.13 x86_64-unknown-linux-gnu
+2.6 s | installing to /tmp/new/.local/bin
+2.6 s |   uv
+2.6 s |   uvx
+2.6 s | everything's installed!
+2.7 s | 
+2.7 s | To add $HOME/.local/bin to your PATH, either restart your shell or run:
+2.7 s | 
+2.7 s |     source $HOME/.local/bin/env (sh, bash, zsh)
+2.7 s |     source $HOME/.local/bin/env.fish (fish)
+2.7 s | installing the lamp kit...
+5.6 s | found lamp-xxxx.local
+8.7 s | it nodded.
+8.7 s | next:
+8.7 s |   export LAMP=lamp-xxxx.local
+8.7 s |   lm ls
+8.7 s |   lm call voice/say '{"text": "Hi"}'
+8.8 s | JavaScript? It needs Node 22 or newer (no node here). See https://github.com/autonomous-ai/lampOS/blob/lamp-voice/lampOS/dev/js/README.md#set-up (Python or ROS only: skip this).
+8.8 s |   To get it in this terminal: curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.41.0/install.sh | bash && . ~/.nvm/nvm.sh && nvm install 22
+8.8 s | An app that runs on the lamp (lamp app push)? It needs the SDK too: https://github.com/autonomous-ai/lampOS/blob/lamp-voice/lampOS/sdk/python/README.md#install
+8.8 s | paste this first, so lm works in this terminal:
+8.8 s |   export PATH="/tmp/new/.local/bin:$PATH" LAMP=lamp-xxxx.local
+8.8 s | for Python (import lamp), this too:
+8.8 s |   . "/tmp/new/.local/share/uv/tools/lampos-kit/bin/activate"
+== repeat run, 11:14:02
+0.2 s | installing the lamp kit...
+0.9 s | found lamp-xxxx.local
+4.1 s | it nodded.
+4.1 s | next:
+4.1 s |   export LAMP=lamp-xxxx.local
+4.1 s |   lm ls
+4.1 s |   lm call voice/say '{"text": "Hi"}'
+4.1 s | JavaScript? It needs Node 22 or newer (no node here). See https://github.com/autonomous-ai/lampOS/blob/lamp-voice/lampOS/dev/js/README.md#set-up (Python or ROS only: skip this).
+4.1 s |   To get it in this terminal: curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.41.0/install.sh | bash && . ~/.nvm/nvm.sh && nvm install 22
+4.1 s | An app that runs on the lamp (lamp app push)? It needs the SDK too: https://github.com/autonomous-ai/lampOS/blob/lamp-voice/lampOS/sdk/python/README.md#install
+4.1 s | paste this first, so lm works in this terminal:
+4.1 s |   export PATH="/tmp/new/.local/bin:$PATH" LAMP=lamp-xxxx.local
+4.1 s | for Python (import lamp), this too:
+4.1 s |   . "/tmp/new/.local/share/uv/tools/lampos-kit/bin/activate"

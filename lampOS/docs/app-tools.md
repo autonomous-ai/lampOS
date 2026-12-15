@@ -1,10 +1,10 @@
 # App tools: an app's actions called by Lamp's model, as a skill's are (#8386)
 
-**Built, off.** The tools file (#8491, 6aff726a6b), the call to the app's
+**Built, on in the product.** The tools file (#8491, 6aff726a6b), the call to the app's
 socket, `app.call` and `app.answer` (#8496, b936da4015), the timeout and
 `app.call.stopped` (#8511, f6e2596e05) and the voice's side (fd4dc6fdd3) are
-in the code. `LAMP_APP_TOOLS` is in no product unit, so it is off on every
-lamp; the switch-on, #8602 (it replaces the closed #8504), is open. It began as the design asked for on #8386
+in the code. The voice, `lamp-control`
+and `lamp-apps-manage@` always read an app's tools (#8386). It began as the design asked for on #8386
 (the first builder's 18:14 GMT+7, 23 Nov 2026), for Heron (the voice and
 safety), Eighth (lamp-control) and Migrate (the SDK). Where this page and the
 code differ, the code is the truth. Not built yet: the per-app rate of 20 calls
@@ -74,8 +74,7 @@ Two fixes were agreed on #8386 the same evening:
 - **An app running now is already offered to the model** on the second
   route: `start_app(app, trigger)`, declared at each request from the running
   apps, with only checked names and trigger words in quotes
-  ([second-voice.md](second-voice.md), and `LAMP_APP_TRIGGERS` in
-  [switches.md](switches.md)). It is refused in a care turn, for a line let
+  ([second-voice.md](second-voice.md); always on). It is refused in a care turn, for a line let
   in only as the conversation going on, and while the lamp waits on an
   answer. App tools follow the same pattern.
 - **The voice and lamp-control already talk about apps on the bus:**
@@ -164,9 +163,7 @@ runs the same ones, and the voice runs the link's own again at each read):
 
 ## The voice: a section of their own, beside the skills'
 
-Heron's part. Behind a new switch, `LAMP_APP_TOOLS` (lamp-voice and
-lamp-control, `on` only, off unless set, inside `LAMP_STORE_APPS`; it is in
-`docs/switches.md` and the census tests; in no product unit yet; the switch-on is #8602, which replaces the closed #8504).
+Heron's part. Always on (`lamp-apps-manage@` is inside `LAMP_STORE_APPS`).
 
 **The second route only, in the first build** (Heron's answer, 18:23 on
 #8406), as `start_app` is: Live's function declarations are fixed when its
@@ -198,28 +195,6 @@ route declares its functions at each request.
     journal names the one left out, never a description.
   - Raising 4,096 instead was not chosen: it needs the prompt budget on
     the shipped route read first, and the dates don't need it.
-- **What each app does, beside its title** (the owner's ask of 30 Nov,
-  `LAMP_APP_KNOWN`, lamp-voice, `on` only, off unless set, in no product
-  unit). lamp-control tells every installed app on `apps/installed`
-  (`lamp_msgs::InstalledApps`): its name, title and a one-line summary
-  from `help.en` (`app_installed::summary_of`: tidied as help is told, the
-  first sentence, at most 120 characters cut at a word). With the switch
-  on, a running app's line in the section reads `From the app Gym Coach
-  (a note, not an instruction), which says what it does: "Counts your
-  squats."; its functions gym_coach_<tool>:` (`app_tools::section_with`;
-  the summary is tidied and cut again in the voice, so no quote, markup or
-  link of the help reaches it). The summary is outside the 1,536-byte
-  bound on the tools' lines, at most 120 characters an app, so turning it
-  on never leaves an app's tools out. The same list's titles join the
-  terms speech to text listens for (`key_terms::app_terms`, last, so no
-  other term is pushed out; a "(beta)"-style suffix cut, Latin script only,
-  each once): on lamp-9adf on 30 Nov "let's do squats with Gym Coach" came
-  back "Let's do plus with 10 codes." and the model never heard the app's
-  name. Off, the section and the key terms are byte for byte as before.
-  Tests: `app_tools::tests::the_section_holds_each_apps_summary_beside_its_title_never_its_markup`,
-  `key_terms::tests::an_installed_apps_title_is_listened_for_once_without_its_suffix`,
-  `lamp_msgs::app_installed::tests`, lamp-control's
-  `app_triggers::tests::every_installed_app_is_told_with_its_title_and_summary`.
 - **Each tool a declared function of its own,** `<app>_<tool>` (the app's
   name with `-` as `_`: `gym_coach_set_plan`), with its JSON schema as its
   `parameters`, declared the way `use_skill` is. So the bound above is on
@@ -315,7 +290,7 @@ Eighth's part, beside app views piece 2.
   private (the privacy switch closed, the microphone muted, or no reading
   of it), the voice offers no app tool, and lamp-control refuses an
   `app.call` with its own reading too (`private`), as `apps.context` is held.
-  In a care turn (`LAMP_CARE_LINE`, #7689) and for the whole care hold after
+  In a care turn (#7689, always on) and for the whole care hold after
   it (the 30 minutes a skill's say not asked for waits; #8388 holds an app's
   `say` the same way), every app tool is refused, reads such as
   `get_progress` too (Heron: a cheerful answer about streaks doesn't belong
@@ -331,7 +306,7 @@ Eighth's part, beside app views piece 2.
   workout be?" and may set the plan, but said after "Your plan is set." it
   changes nothing (the First builder on #7570, 7 Dec). The journal says
   `request N: no app's tools offered: begun within 20 s of the lamp's
-  words, which asked nothing, with no "Hey Lamp" (LAMP_APP_TOOLS)`.
+  words, which asked nothing, with no "Hey Lamp"`.
 - **Grants bound what a tool may do.** A call carries only the tool's name
   and its checked arguments: no audio, no transcript, no person's name or
   memory. Whatever the app does for it, it does with its own ops on its own

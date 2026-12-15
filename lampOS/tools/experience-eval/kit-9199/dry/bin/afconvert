@@ -1,0 +1,4 @@
+#!/bin/bash
+# DRY stub afconvert (#9784): writes 0.5 s of silent 16-bit wav to the last argument; converts nothing.
+echo "afconvert $*" >>"${DRY_WORLD_DIR:?}/afconvert.log"
+python3 -c 'import sys, wave; w = wave.open(sys.argv[1], "wb"); w.setnchannels(1); w.setsampwidth(2); w.setframerate(22050); w.writeframes(bytes(22050)); w.close()' "${!#}"

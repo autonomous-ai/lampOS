@@ -1,11 +1,4 @@
-# Sip of water's line through the lamp's agent: a pilot, read only with
-# LAMP_CORE_VIA_AGENT=on in lamp-skills and its manage helper (docs/skills.md,
-# "A core skill's line through the lamp's agent"); off, nothing reads it.
-# It stands in for skill.toml's grants, [[do]] and [[present.do]] alone: the
-# trigger, the [[while]] guards, most_a_day, [active], [quiet], cooldown,
-# rearm and wait are skill.toml's own, never copied here. Every [[do]] but
-# the task is skill.toml's, word for word (lamp-skills checks it): the say is
-# the fallback, said at once when the agent's line has not come within 10 s.
+# Bundled pilot manifest retained for task approval checks.
 grants = []
 
 [[do]]

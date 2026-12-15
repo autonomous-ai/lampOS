@@ -89,7 +89,7 @@ as it is admitted to the owner's scope, before the chat begins, whenever
 `LAMP_SERVICES=on` (`Engine::keeping_sight_for_services`; the second
 route's worker knows it by the services folder it is given, `--services-dir`,
 not by its own environment), whatever
-`LAMP_MEMORY_ROOM_SPEAKER` says. Even then, a read is said in full
+the room speaker says. Even then, a read is said in full
 only on the second route, while the eyes count one face in view
 (`known_faces::most_faces_lately`, counted whenever `LAMP_SERVICES=on` there)
 and the line is in the conversation's voice
@@ -101,7 +101,8 @@ for a print. With `LAMP_SAME_VOICE_MODEL` and
 judgements alone, and only while the services are on and at least one is
 linked (a line heard with nothing linked is never printed, a guest's or the
 owner's): every conversation
-rule then reads no print, as without the model
+rule then reads no print, as without the model, but for the same-caller
+gate, which has prints of its own where these are not made
 ([same-voice.md](same-voice.md), "For the services only"); there, an owner
 with an enrolled voice print has the line held to that print instead of the
 conversation's voice (`VoiceAsk::Owner`, same-voice.md, "The owner's voice
@@ -128,15 +129,9 @@ connected apps.
 | Switch | Read by | Off (the default) |
 |---|---|---|
 | `LAMP_SERVICES=on` | `lamp-cloud` (with `LAMP_CLOUD=on`), `lamp-voice` and `lamp-services` | `lamp-cloud` answers the app's `connector.*` and `services.list` with V1's "not on this lamp: <kind>" and puts nothing in `can`; the voice declares none of the three functions and routes none; `lamp-services` opens no socket and exits |
-| `LAMP_SERVICES_WRITE=on` (on in the product's `lamp-services.service`) | `lamp-services` | `service_write` answers "writing to services is off on this lamp", and nothing is prepared or sent; reads are as before |
-| `LAMP_CALENDAR_EDITS=on` (on in the product's `lamp-services.service` since 11 Nov) | `lamp-services`, with `LAMP_SERVICES_WRITE=on` | `service_write`'s `update_event` and `delete_event` answer "changing or cancelling a calendar event is off on this lamp" before anything is read, held or sent, and `tools.json` lists only `create_event` for Google Calendar ("Changing or cancelling a calendar event", below) |
-| `LAMP_CALENDAR_EVENT_SEARCH=on` (tracker row C132; off in the product until its lamp check) | `lamp-services`, with `LAMP_CALENDAR_EDITS=on` | A Calendar `events` read takes no words: a `query` is ignored, and the read lists the next events from its start, so an event weeks away or behind a busy day is never found to move or cancel ("Finding an event to move or cancel", below) |
-| `LAMP_GMAIL_DRAFT_EDITS=on` (off in the product until its lamp check) | `lamp-services`, with `LAMP_SERVICES_WRITE=on` | `service_write`'s `update_draft` and `delete_draft` are unknown actions, answered with Gmail's list of writes as any other ("gmail writes: send_mail …, save_draft …") before anything is read, held or saved, and `tools.json` lists only `send_mail` and `save_draft` for Gmail ("Changing or deleting a saved Gmail draft", below) |
-| `LAMP_SERVICES_LINKED_TOOLS=on` (#6218, off in the product until its rows) | `lamp-services` | `tools.json` names every service the lamp can link, linked or not, with every read's and write's fields (about 7.8 KB of the voice's request). On, it names only the linked ones: their codes in the `service` enums, their lines in what each reads and writes, and only the fields those lines name (`service`, `what`, `action`, `send_id`, `said` always). A read or a write no linked service has is left out, so with nothing linked the voice is offered `services_connected` alone, which still says what the lamp can link. It is written at start and again after each link, unlink and wipe on the admin socket, one write at a time under a lock (the newest list always wins, and the file is never torn), and the voice reads it for each request, so a link counts from the next turn. Measured offline on the product's spoken turn: 49,064 B with every service, 46,522 B with Gmail and Calendar, 45,539 B with Gmail alone, 43,249 B with nothing linked. **Off in every product unit until a privacy condition is met (#6476 read):** the file is declared on every request, whoever speaks, so with the switch on a guest's line, the room's, a held one, an app text and a scheduled turn would see the linked codes, where "The voice is told what is linked" keeps them to the owner's line. It is turned on only after non-owner lines are given the whole catalog (or `services_connected` alone), or after the memory and privacy owner accepts in writing that linked names reach every line, with this row saying so |
 | `LAMP_SERVICES_TOLD=on` (#5523) | `lamp-voice`'s two routes, with `LAMP_SERVICES=on` | The owner's line is told nothing of what is linked: the model knows only the three functions and asks `services_connected` when it thinks to ("The voice is told what is linked", below) |
 | `LAMP_SKILL_WRITES=on` (#6066; on in the product's four units since 11 Nov) | `lamp-services`, `lamp-skills` (and its `lamp-skills-manage@` helper) and `lamp-voice` | A made skill writes to no service: a skill with a `write` step or a `"write"` permission does not load, `lamp-services` refuses `skill_write` and `skill_write_approve`, and the voice makes none ("I can't do that yet: sending or writing on its own") nor takes a yes ("A made skill's write", below) |
 | `LAMP_SKILL_READS=on` (on in the product's four units) | `lamp-services`, `lamp-skills` (and its `lamp-skills-manage@` helper) and `lamp-voice` | A made skill reaches no service: `lamp-services` refuses `lamp-skills` on its tools socket, a skill's `read` step does nothing at its run ("not made: LAMP_SKILL_READS is not on"), and the making model is told to answer a request for a skill naming a service with `cannot:` ("A made skill's read", below) |
-| `LAMP_SKILL_TASKS=on` (#6432; on in the product units) | `lamp-services`, `lamp-control` (and `lamp-tasks`, which runs the task) and `lamp-voice` | A skill's run reaches no service: lamp-control answers `service.read` and `service.write` `off`, `lamp-services` refuses the `lamp-control.service` cgroup on its tools socket and the voice's `run_write_waiting`, and the voice reads no run's write back ("A skill's run on the lamp's Hermes", below) |
 | `lamp-services --run-calls` (the linked-service memory plan, slice 4; in `lamp-services.service` since 19 Nov) | `lamp-services` | No skill run's calls are kept and the voice's `run_calls_since` is refused ("The last 64 calls across all runs kept", below) |
 | `LAMP_SERVICE_READ_IDS_KEPT=on` (tracker row C132; on in the product's lamp-voice unit, beside #6410) | `lamp-voice`'s second route, with `LAMP_SERVICES=on` | A calendar read keeps nothing: a move or cancel of an event from an earlier conversation reads in each request and is refused by the after-read rule there ("After a read", below) |
 
@@ -158,8 +153,7 @@ lamp-75c9, a dev lamp never set up from the app, it failed in a loop on
 units, `lamp-services.service`, `lamp-cloud.service` and
 `lamp-voice.service`, each set `LAMP_SERVICES=on`: read on lamp-9adf on
 build 9928's own binaries on 4 Nov. A drop-in setting `LAMP_SERVICES=off`
-turns them off. Since 4 November `lamp-services.service` also sets
-`LAMP_SERVICES_WRITE=on`, and `lamp-voice.service` sets
+turns them off. Since 4 November `lamp-voice.service` sets
 `LAMP_SAME_VOICE_MODEL` (CAM++, pinned in `deploy/product/models.json`) with
 `LAMP_SAME_VOICE_FOR=services`, so a "send" and a read in full have a voice
 print, made for the services alone; every conversation rule reads none.
@@ -171,8 +165,7 @@ services only").
 Before it, with no print, every send on lamp-9adf was refused for its voice
 ([switches.md](switches.md)). Without the model or `lamp-same-voice` in the
 voice's folder the check is off after three starts (`MOST_UNREADY`), and
-every send is refused and every read brief, as before. A drop-in setting
-`LAMP_SERVICES_WRITE=off` leaves reads only. A lamp updated by a `lamp-update` older than
+every send is refused and every read brief, as before. A lamp updated by a `lamp-update` older than
 the one that installs `lamp-services` has no tools folder until its next
 switch, and the voice then declares no services' functions.
 
@@ -261,10 +254,8 @@ Wiped:
 - **Factory reset:** `/var/lib/lampos-services` is one of the reset plan's
   paths (`crates/setup/fixtures/reset-plan-product.json`, hash added to
   `RESET_PLAN_SHIPPED`; [setup.md](setup.md)).
-- **Sign-out:** whenever `LAMP_SERVICES=on`, whatever `LAMP_SIGNED_OUT` says,
-  `lamp-cloud` counts the ping's answers for a sign-out (`watches_login`)
-  and says it on `account/state` (it tells the app of it, and the voice holds
-  turns, only with `LAMP_SIGNED_OUT=on`). Once it
+- **Sign-out:** with `LAMP_SERVICES=on`, `lamp-cloud` counts rejected
+  pings and publishes the result on `account/state`. Once it
   finds the lamp signed out ([cloud.md](cloud.md), "Signed out"), it asks
   `{"op":"wipe"}`: every file in the folder deleted, the folder kept, any
   waiting write forgotten. Once a spell; tried again every 30 s while it
@@ -292,7 +283,7 @@ refresh goes to the lamp's backend, never to Google).
 
 | Code | Name | Hosts | Reads (`what`) | Writes (`action`) |
 |---|---|---|---|---|
-| `gmail` | Gmail | `imap.gmail.com`, `smtp.gmail.com` (an app password); `gmail.googleapis.com` (a Google sign-in) | `recent {count}`, `search {query}`, `drafts {count}` (an app password only), `message {id}`, `attachment {id, name \| index}` | `send_mail {to, cc, subject, text}`, `save_draft {to, cc, subject, text}` (an app password only); with `LAMP_GMAIL_DRAFT_EDITS=on`, `update_draft {draft_id, to, cc, subject, text}` and `delete_draft {draft_id}` (an app password only) |
+| `gmail` | Gmail | `imap.gmail.com`, `smtp.gmail.com` (an app password); `gmail.googleapis.com` (a Google sign-in) | `recent {count}`, `search {query}`, `drafts {count}` (an app password only), `message {id}`, `attachment {id, name \| index}` | `send_mail {to, cc, subject, text}`, `save_draft {to, cc, subject, text}` (an app password only); `update_draft {draft_id, to, cc, subject, text}` and `delete_draft {draft_id}` (an app password only) |
 | `gmail-app` | Gmail with Google sign-in | `gmail.googleapis.com` | none: it only sends | `send_mail {to, cc, subject, text}` |
 | `google_calendar` | Google Calendar | `www.googleapis.com` | `events {from, to, calendar, count}` | `create_event {title, start, end, calendar, attendees, text}` |
 | `google_drive` | Google Drive | `www.googleapis.com` | `files {query, count}`, `file {id}`, `text {id}` | `create_doc {title, text}`, `create_sheet {title, rows}`, `create_file {title, text}`: one new file in My Drive |
@@ -379,7 +370,7 @@ sign-in, as Google Calendar does. Each credential goes to its own hosts
 alone: an app password never to `gmail.googleapis.com`, which refuses it,
 and a sign-in's token never to IMAP or SMTP. Both kinds keep every rule
 below: the same `service_read` answer and limits, security mails masked in
-your own reads and left out of a made skill's, a write only on a spoken "send" with `LAMP_SERVICES_WRITE`, the owner's
+your own reads and left out of a made skill's, a write only on a spoken "send", the owner's
 heard line only, nothing kept.
 
 **An app password:**
@@ -458,7 +449,7 @@ heard line only, nothing kept.
   `draft_id` the new draft's id in Drafts from `APPEND`'s
   `[APPENDUID <validity> <uid>]` (UIDPLUS, RFC 4315; left out when the
   server names none), so the draft can be changed or deleted later
-  (`LAMP_GMAIL_DRAFT_EDITS`) and its service record keeps it as its result
+  (`update_draft`, `delete_draft`) and its service record keeps it as its result
   id; a refused `APPEND` is "not saved: Gmail couldn't be reached". The prepare's `next` says
   "Nothing is saved yet. Read read_back to the person in full; save the
   draft only if they agree, in any words."
@@ -796,8 +787,7 @@ an answer read as `application/json` or a `text/event-stream`.
   before its read-back, as is an allowed one whose arguments carry
   `archived`, `in_trash`, `is_archived` or `trashed` at any depth
   (`mcp::WRITE_KEYS_REFUSED`). An allowed write is still read back with its
-  tool and target and sent only on the owner's "send", behind
-  `LAMP_SERVICES_WRITE`. The other MCP services have no such list.
+  tool and target and sent only on the owner's "send". The other MCP services have no such list.
 
 ## Reads
 
@@ -1035,7 +1025,7 @@ every other service.
 
 ## Writes: read back, then a spoken yes
 
-Off unless `LAMP_SERVICES_WRITE=on`. Two phases (`writes.rs`):
+Two phases (`writes.rs`):
 
 1. **`service_write` without `send_id`** checks what was asked, holds it in
    memory and answers `{"read_back", "send_id", "sent": false, "next"}`.
@@ -1196,12 +1186,9 @@ in Google's words (`ACCESS_TOKEN_SCOPE_INSUFFICIENT` or
 after "not sent: " (for a service not in the table, `<what>` is "make this
 change"). Any other 401 or 403 keeps its words.
 
-### Changing or cancelling a calendar event (`LAMP_CALENDAR_EDITS`)
+### Changing or cancelling a calendar event
 
-Off unless `LAMP_CALENDAR_EDITS=on` and `LAMP_SERVICES_WRITE=on` in
-`lamp-services` (both on in the product's `lamp-services.service` since
-11 Nov; a drop-in with `LAMP_CALENDAR_EDITS=off` turns it off). On, Google
-Calendar's actions in `tools.json` add `update_event {event_id, title, start,
+Google Calendar's actions in `tools.json` add `update_event {event_id, title, start,
 end, text, calendar}` and `delete_event {event_id, calendar}`
 (`writes::CALENDAR_EDITS`), and `service_write` takes an `event_id`: the id a
 calendar read or a create gave (a confirmed `create_event` now answers
@@ -1263,7 +1250,7 @@ them within the 1,024 bytes its link takes.
   there, and offer to create it again with create_event." (after "not sent:
   " on a send). Nothing is held.
 
-### Finding an event to move or cancel (`LAMP_CALENDAR_EVENT_SEARCH`)
+### Finding an event to move or cancel
 
 Tracker row C132. An event made in an earlier conversation has no
 `event_id` in the talk, so "cancel my dentist" reads the calendar first,
@@ -1271,24 +1258,21 @@ and a Calendar `events` read took no words: it listed the next events from
 its start, at most 10, and `LAMP_SERVICE_READ_IDS_KEPT` keeps only the
 first 5. An event weeks away, or behind a busy day, was never in the list.
 
-Off unless `LAMP_CALENDAR_EVENT_SEARCH=on` and `LAMP_CALENDAR_EDITS=on` in
-`lamp-services` (off in the product until its lamp check). On, a Google
+A Google
 Calendar `events` read may carry `query`, the person's words (one line, at
 most 300 characters, as Gmail's and Drive's searches take them), asked as
-Calendar's own `q` (`reads::plan_with`):
+Calendar's own `q` (`reads::plan`):
 
 - **A bounded window.** From the asked `from`, or now, never more than a day
   ago (`reads::EVENT_SEARCH_BACK_SECS`), to the asked `to`, or 90 days after
   that start, never later (`reads::EVENT_SEARCH_AHEAD_SECS`); both sent in
   UTC, the answer still in the lamp's own zone. An end before its start is
   refused before Calendar is asked (`reads::EVENT_SEARCH_WINDOW`).
-- **Without words** a read is as before, switch on or off. Off, a `query`
-  changes nothing.
+- **Without words** a read lists the next events from its start.
 - **What the model is told.** `tools.json`'s `query` field says it, for
   `google_calendar` events, is the person's words for the one event to move
   or cancel (`reads::CALENDAR_SEARCH_QUERY`); the read's own description,
-  at its 1,024 bytes, is unchanged. With `LAMP_SERVICES_LINKED_TOOLS` on and
-  only the calendar linked, the read keeps its `query` field.
+  at its 1,024 bytes, is unchanged.
 - **Everything else stays.** The read is a read: owner-only as every
   service read, quoted as data, and the after-read rule ("After a read",
   below) still refuses a write in its own request. With
@@ -1300,13 +1284,11 @@ Calendar's own `q` (`reads::plan_with`):
   kept or told. The words reach only the owner's own linked calendar, and
   nothing new is stored.
 
-### Changing or deleting a saved Gmail draft (`LAMP_GMAIL_DRAFT_EDITS`)
+### Changing or deleting a saved Gmail draft
 
 On a tester's lamp on 11 Nov, "add my address and 'wear something casual'"
 to a draft the lamp had saved could only prepare a second draft, which left
-the old one in Drafts. Off unless `LAMP_GMAIL_DRAFT_EDITS=on` and
-`LAMP_SERVICES_WRITE=on` in `lamp-services` (off in the product until its
-lamp check). On, Gmail's actions in `tools.json` add `update_draft
+the old one in Drafts. Gmail's actions in `tools.json` add `update_draft
 {draft_id, to, cc, subject, text}` and `delete_draft {draft_id}`
 (`writes::GMAIL_DRAFT_EDITS`), and `service_write` takes a `draft_id`. The
 write's description lists Gmail as `send_mail, save_draft, update_draft,
@@ -1591,9 +1573,10 @@ on #6009, below): there the asker's voice; anywhere else, whoever says it.
   or no, those words are taken as said while the write waits
   (`second_provider::answer_on_the_way`, docs/not-speech.md): "Wait, not
   that one." then "Okay." is no answer. Any other words on the way are
-  thrown away and counted in the journal. Those words are read for a line
-  in the clear only with `LAMP_SECOND_UNFINISHED_WAIT` on; without it,
-  nothing changes. On lamp-9adf
+  thrown away and counted in the journal, unless lamp-name heard the line
+  called at its start: then it is answered on them (#9697,
+  docs/not-speech.md). Those words are read for a line
+  in the clear too (`unfinished_words`). On lamp-9adf
   on 13 Nov the owner's "Yes." to a calendar move came back as 0 words and
   the write was dropped at the next line.
 - **No nudge, no lamp-said cancel.** The lamp's own "Say 'send it' to send
@@ -1655,15 +1638,11 @@ on #6009, below): there the asker's voice; anywhere else, whoever says it.
   (`services::answered_in_place`, `Pending.in_place`, as the lamp asking
   once more is not): on a tester's lamp on 11 Nov a 0-word noise cut the
   lamp's answer to the yes, was answered in its place, and the next yes
-  dropped the write. So is a line of no words heard as a call and asked as
-  the name ("Lamp."), unless said by the name just before; and while the
-  write waits for the answer its read-back asked for, such a call is not
-  answered at all but left as a sound (`services::awaits_an_answer`,
-  journal "only the lamp's name, and no words of it came back, while a
-  write waits for its answer: not answered as a call"): on a tester's lamp
-  on 13 Nov a line of no words at the second of the lamp's own arrival move
-  was answered as the name, and the one "Yes." after it found the mail
-  dropped (#6363). So too a line that is only the lamp's name ("Hey
+  dropped the write. An admitted detector call with no words or carried
+  question during this wait now gets a fixed “I'm here.” in the selected
+  language (#10573). The acknowledgment is recorded in place. It cannot
+  send, describe or cancel the write. The later answer must still pass the
+  usual authorization checks. So too a line that is only the lamp's name ("Hey
   Lamp", told to the model as only the name and answered as a call, with or
   without `LAMP_SECOND_NAME_CARRIES`), unless said by the name just before:
   it is answered, and the yes after it still sends. Only the name alone
@@ -1971,7 +1950,7 @@ publishes, every 250 ms:
 | An owner face is enrolled | The owner's typed setup name (`LAMP_SKILLS_OWNER_FILE`; the product's `lamp-skills.service` gives it as `%d/owner`, `LoadCredential=owner:/etc/lampOS/person/name` with `SetCredential=owner:\n` as its blank fallback, so a lamp with no name skips the read and still starts the unit; one newline, never empty, since systemd 252 fails an empty `SetCredential=` at CREDENTIALS with the file or its folder missing, lamp-75c9, 5 Nov) and the eyes' known file | "no owner's face enrolled": skipped at once (an empty name too) |
 | Not private: the microphones known open, the lamp not asleep or muted | `routine::kept_asleep`, `voice/privacy` (`permitted`) | "private" |
 | Not paused (the lamp's stand-in for do-not-disturb) | `lamp/pause` | "paused" |
-| Not quiet hours: 22:00–07:00 local, or the skill's `[quiet]`; an unknown local time counts as quiet | `lamp_local_time::quiet_hours` | "quiet hours" |
+| Not quiet hours: the owner's from the app (off by default), or the skill's `[quiet]`; an unknown local time counts as quiet while either is set | `lamp_local_time::quiet_hours` | "quiet hours" |
 | One face in view, at most (`faces_at_most = 1`) | `humans/faces/tracked`, fresh within 3 s | "not alone" |
 | That face is the owner's known face | The eyes' known file (fresh within 2 s), its name the owner's, case aside | "not the owner" / "the owner not in view" |
 | No voice heard in the last minute | Each line on `voice/heard`, marked as it comes by a thread of `lamp-skills`' own (the topic is an event: the bus keeps no latest of it, so before this fix the row never held a read back; lamp-9adf, 5 Nov) | "a voice heard" |
@@ -2052,9 +2031,7 @@ apart stopped a read before a word. Anything else closes it at once.
 "stopped: someone came in, 2 of 5 read", "not read: <the service's plain
 error>", never a title, sender or subject.
 
-**Not linked at the run** (`LAMP_SKILL_LINK_NOTE=on` in `lamp-skills`,
-with its `--state-dir`; on in the product unit, off unless set,
-[switches.md](switches.md)). A read refused
+**Not linked at the run** (`lamp-skills`, with its `--state-dir`). A read refused
 because the service isn't linked (`NOT_LINKED`; never "couldn't be
 reached" or another refusal) is said once, as exact words through the say
 socket after the gate is judged again: "Gmail isn't linked to this lamp
@@ -2238,7 +2215,7 @@ shell) is refused at the door (`Services::skill_caller`). The run's line is
 **What `lamp-services` checks,** in order. A refusal names no recipient
 and no text:
 
-1. `LAMP_SKILL_WRITES=on` and `LAMP_SERVICES_WRITE=on`.
+1. `LAMP_SKILL_WRITES=on`.
 2. Not signed out: after a wipe (a sign-out, an unpairing or a reset), no
    skill's write goes until a service is linked again, even if the wipe
    failed. This is held in memory. A restart clears it, because the wipe
@@ -2362,13 +2339,11 @@ whole):
 - A contact named without an address: the lamp keeps no contact book, so
   the making model asks for the address.
 
-### Through the lamp's agent (`LAMP_SKILL_WRITE_AGENT`, on in the product)
+### Through the lamp's agent
 
 The owner's ruling (13 Nov, here in chat; the first builder's task asked on
 Queue #6809): everything that touches a linked service runs through the
-lamp's agent. With `LAMP_SKILL_WRITE_AGENT=on` (exactly `on`; on in the
-product's `lamp-skills`, `lamp-tasks`, `lamp-control` and `lamp-services`
-units, each once), and `LAMP_AGENT_SERVICES=on`, a made skill's fixed write
+lamp's agent. With `LAMP_AGENT_SERVICES=on`, a made skill's fixed write
 is sent by a skill's run on the lamp's Hermes, not by `lamp-skills`:
 
 - **lamp-skills** never calls this program for it. It hands the write to
@@ -2438,7 +2413,7 @@ Tests: `a_fixed_write_is_handed_to_lamp_tasks_with_its_one_grant`,
 `a_fixed_writes_contentless_call_is_given_the_skills_write`,
 `a_fixed_writes_run_sends_the_approved_content_once_within_the_bounds`.
 
-## A skill's run on the lamp's Hermes (#6432, `LAMP_SKILL_TASKS`, on in the product)
+## A skill's run on the lamp's Hermes (#6432)
 
 A skill that uses a linked service is run by the lamp's Hermes with that
 service as a tool, as in V1: a `do.task` run (#6417, lamp-tasks) holds a
@@ -2471,7 +2446,7 @@ token ever leaves root's store: neither lamp-control nor the run holds one.
   to this program's tools socket, off the door's lock (at most 20 s). The
   reply is `{"re":N,"ok":true,"result":...}`, or this program's refusal in
   its own words as `refused`.
-- **Who may call.** With `LAMP_SKILL_TASKS=on` here, the
+- **Who may call.** The
   `lamp-control.service` cgroup (`CONTROL_ASKER_CGROUP`) is a third caller
   of the tools socket, answered by `Services::run_tool` alone: `service_read`
   and `service_write`, nothing else (`services_connected`, a made skill's
@@ -2482,10 +2457,9 @@ token ever leaves root's store: neither lamp-control nor the run holds one.
   `gmail-app`, `figma` and `figma-api`, one grant each) goes to whichever of
   the pair is linked, the folded name's own (`gmail`, `figma`) when both are
   (`Services::run_code`). lamp-control sends these calls
-  only with `LAMP_SKILL_TASKS=on` in its own environment
-  (`--services-socket` moves the socket from
-  `/run/lampos-services/tools/call.sock`); off there, they are `off`, "a
-  skill's linked services are off on this lamp (LAMP_SKILL_TASKS)".
+  to the tools socket (`--services-socket` moves it from
+  `/run/lampos-services/tools/call.sock`); a door built with no socket
+  answers them `off`, "a skill's linked services are off on this lamp".
 - **A read** goes on the grant alone, quoted as a made skill's read is
   (`Asker::Skill`: a security mail left out, never masked), with the same
   allow-lists. Unlike a made skill's fixed read, a run may read a whole text
@@ -2527,8 +2501,7 @@ token ever leaves root's store: neither lamp-control nor the run holds one.
   existing send, the spoken yes through the voice's gate, and then counts
   against the skills' bounds as a made skill's write does (50 a day a skill,
   200 across every skill, `skill_writes::Ledger`): over them it is "not sent".
-- **The voice reads it back** (`crates/voice/src/run_write_yes.rs`, with
-  `LAMP_SKILL_TASKS=on` in `lamp-voice` too). The coordinator asks this
+- **The voice reads it back** (`crates/voice/src/run_write_yes.rs`). The coordinator asks this
   program for the run's held write, the voice's own call on the tools
   socket, never offered to its model: `run_write_waiting` answers
   `{"waiting": {"send_id","service","skill","read_back","left_ms"}}` or
@@ -2543,8 +2516,8 @@ token ever leaves root's store: neither lamp-control nor the run holds one.
   owner's, the one face in view, `services::owner_sees_alone`, as a read in
   full is held; otherwise it is not said and the hold lapses quietly); never
   in the lamp's quiet
-  hours (`lamp_local_time::quiet_hours`; a local time not known is quiet,
-  as for a skill). The model is told to say this program's read-back word
+  hours (`lamp_local_time::quiet_hours`; a local time not known is quiet
+  while the owner has quiet hours set, as for a skill). The model is told to say this program's read-back word
   for word after the skill's name: "Your <skill> skill wants to send: ….
   Shall I send it?", and to call nothing. The line goes in the note as one
   JSON string after a header the worker reads first, so nothing the run
@@ -2587,7 +2560,7 @@ token ever leaves root's store: neither lamp-control nor the run holds one.
   (`services::answered`); over the skills' bounds or refused, "not sent".
 - **Not yet (said so the code is not read as more):** lamp-control keeps
   no skill yes yet (#6408's `SkillYes`; #6509 adds it), so no token is
-  minted; the product units set `LAMP_SKILL_TASKS` (12 Nov). A no in other words than a plain
+  minted. A no in other words than a plain
   no drops the voice's waiting write only, and this program's hold lapses
   after its 2 minutes. The coordinator does not know which route answers: on the Live route the
   read-back is said but its yes is "not done on this voice". Tests:
@@ -2643,11 +2616,9 @@ Nov that everything is on by default (https://github.com/autonomous-ai/lampOS/is
   (--run-calls)".
 - **Its reader.** The voice's agent rows (slice 5, below): it pulls this
   ring and names each run's person itself; no `t-` task row is needed.
-- **Rollback.** Drop the flag, or an older build: nothing is kept and the
-  call is "no such function". lamp-control's extra `run` is passed over.
-  That `run` is on every service line lamp-control sends wherever
-  `LAMP_SKILL_TASKS=on` (the product path); with the flag off lamp-services
-  reads nothing of it, so it is inert.
+- **Rollback.** An older build: nothing is kept and the call is "no such
+  function". lamp-control's extra `run` is passed over. That `run` is on
+  every service line lamp-control sends.
 - **Tests.** `run_calls::tests` (the last 64 kept and a late pull's
   `missed`, no content field and free words as `other`, a dotted run id
   kept, only the catalog's words for the tool and service kept, each answer
@@ -2705,8 +2676,8 @@ the voice's linked outbox (memory-days.md, "The voice's linked outbox").
   and read-backs go before it is sent, as the linked outbox's own.
 - **Not done here.** No `t-` task row: a skill's run is started by
   lamp-skills on the kept yes, never through the voice's Harness hand-over,
-  so it has no task row for `linked.sock`'s owner check (memory-days.md,
-  "Linked records: `linked.sock`"). These rows go over the voice's own
+  so it has no task row for the `linked_record` owner check (memory-days.md,
+  "Linked records"). These rows go over the voice's own
   socket, with the person the voice named, and link to nothing. A run
   that only reads is not named.
 - **Off.** Unless `LAMP_SERVICE_RECORDS_AGENT=on` beside
@@ -2789,8 +2760,7 @@ never through an open socket.
   (`run_write_yes`, "Your <skill> skill wants to send: …") and waits for the
   owner's plain spoken yes (#6558's wait); only then does this program send
   it, counted in the skills' bounds (20 a day a skill, 100 across them). A
-  made skill's fixed write run through the agent (`LAMP_SKILL_WRITE_AGENT`,
-  on in the product) is the one write sent on a run's call, and only as the
+  made skill's fixed write run through the agent is the one write sent on a run's call, and only as the
   owner's kept yes has it, once ("A made skill's write", "Through the
   lamp's agent").
 - **The journal** gets a refusal's length only from the server; the parts it
@@ -2815,138 +2785,6 @@ never through an open socket.
   socket), lamp-tasks' `hermes_config::tests::the_lamps_mcp_server_*` and
   `the_settings_written_follow_the_switch`, and lamp-setup's
   `a_reset_cuts_the_agents_kept_settings_to_the_lamps_keys`.
-
-### Reads through the lamp's agent (`LAMP_SERVICES_TO_AGENT`, off unless set)
-
-The owner's ruling of 17 Nov: connector work goes to the lamp's agent,
-never the second route's own model; and (~17:55) that agent is the lamp's
-default, Hermes or OpenClaw, never pinned to Hermes. On lamp-a63e that day the
-second route's model sent Gmail an invalid `what` four times, and the owner
-heard "gmail read keeps erroring out". With the switch `on` in lamp-voice,
-lamp-tasks and lamp-control (and `LAMP_SERVICES`, `LAMP_AGENT_SERVICES` and
-`LAMP_SKILL_TASKS` on):
-
-- **The voice's gates hold first.** A `service_read` on the second route is
-  gated exactly as before (`services::gate`): heard live, the owner's own
-  line; a guest, the room, a scheduled run or a text are refused as before,
-  and nothing is handed over. The Live route is as before.
-- **The voice reads nothing itself.** The person's words heard in that
-  request, and what the model asked of the service as a hint, go to
-  lamp-tasks' make socket as one line, `{"op":"voice_ask","ask","grants":
-  ["<code>-read"],"within_ms":120000}` (`agent_asks::hand`), on a thread
-  of its own. The model is answered at once,
-  `{"handed_to_agent":true,"next":…}`, and says one short holding line
-  ("Let me check."). One ask at a time: a second while one runs is told the
-  agent is still on the last one. As after the voice's own read, nothing
-  else runs in that request (`AFTER_READ`) and it is kept out of the
-  summary (`Thread::private_for`). An unlinked service is told "isn't
-  linked" as lamp-services tells it (`services_connected` asked first; when
-  it can't say, the read is handed over).
-- **The agent** (`lamp_tasks::voice_ask`): the lamp's default agent, picked
-  at each ask as a voice make on the one run path picks it
-  (`skill_make::MakeGateway`, `HarnessRunner::make_agent`: the agent's
-  wrapper data and `default_agent_takes_runs`). On a lamp whose default is
-  OpenClaw, a read is refused `no_services` before any token is minted:
-  OpenClaw's gateway keeps the lamp's network and has no per-run
-  lamp-services MCP server or token, so a read can't be held off the
-  network or reach the services through lamp-control there yet. The voice
-  then says a fixed line, "Your lamp's agent can't read your linked
-  services yet, so I can't get that for you." (`agent_asks::NO_SERVICES_LINE`),
-  and reads nothing itself; nothing falls back to DeepSeek. What is
-  missing: a held-off OpenClaw run (a namespace per turn, as Hermes's
-  wrapper gives a make) and a per-run MCP entry its gateway reads. Harness
-  not looked yet on a lamp whose default isn't Hermes: refused `not_ready`,
-  never run on Hermes (the default as `runtime::lamp_default` reads it,
-  whatever `LAMP_SKILL_DEFAULT_AGENT` says).
-- **The run on Hermes:** the lamp's Hermes as a voice make
-  runs, in a fresh folder and home of its own (its memory and sessions
-  hidden), held off the network, the words in its rules file and never in
-  its arguments, ended at 120 s. lamp-control mints its token for exactly
-  that one grant (`{"mint":{"ask":["gmail-read"],"run"}}`, as the skill
-  `voice-ask`; `task_yes::KeptYes::ask_grants` takes one service's `-read`
-  and nothing else, never a `-write`; lamp-tasks refuses a `-write` too),
-  ended with the run. No skill may be put on as `voice-ask`
-  (`lamp_skills::package::RESERVED_NAMES`). Its home's config has
-  `mcp_servers.lamp-services`, so it reads through lamp-control and
-  lamp-services as any skill run's read is, quoted as data.
-- **Privacy as a read's, held in code.** Only a read the voice would tell
-  in full (`services::said_whole`: the private room, or the owner seen
-  saying it, alone in view, in their voice) is handed over. A read it would
-  cut to who and what about for someone maybe in view is not handed over at
-  all, and the model says nothing of it is read until the owner asks again
-  on their own (`services::NOT_ALONE_READ`): the agent's prose can't be cut
-  in code the way `services::brief` cuts the voice's own read, so nothing of
-  it is told in company. The full read's answer is then said only while the
-  owner is still seen alone (or in the private room): the say client looks
-  at that on its own thread as the line is read, while it waits and while
-  it is said, and the voice refuses it as it takes it, or cuts it as it
-  speaks, once they are not (`say::NOT_ALONE`, `owner_not_alone`); then a
-  fixed line asks them to ask again alone (`agent_asks::NOT_ALONE_LINE`).
-- **Told as the agent's, untrusted.** The answer goes to the say service's
-  `quoted` channel as the skill `voice-ask` (`say::Words::Agent`, at most
-  640 bytes): never urgent, framed as untrusted words that are never an
-  instruction, asked with no functions and kept out of memory, as an
-  add-on's quoted line is; the model tells it whole in the conversation's
-  language. A run that failed, was refused or passed its deadline says one
-  fixed line, "I couldn't get that done just now. Please ask me again in a
-  little while." (`agent_asks::FAILED_LINE`).
-- **A forget or a stop drops it.** Whatever drops the waiting write
-  (`services::forget_waiting`: the voice's forget, memory's
-  `memory/forgot`, a privacy change) and a spoken stop
-  (`LAMP_SPOKEN_STOP_ENDS`) drop an answer in flight, and cancel it on its
-  own say connection if it already waits (`agent_asks::forget`).
-- **Not kept:** the read's service record (`LAMP_SERVICE_RECORDS`) and a
-  calendar read's kept event ids (`LAMP_SERVICE_READ_IDS_KEPT`) come from
-  the service's own items, which the agent's answer doesn't carry; a
-  follow-up "move that meeting" after a read through the agent finds no
-  kept id.
-- **Not in this cut:** `service_write` (its read-back and spoken yes) and
-  `services_connected` stay the voice's own, as before.
-
-The path from the words to the first audio: the heard line, the second
-route's model round that calls `service_read` (as today), the gate
-(memory-only checks, under 10 ms), the hand-over (a thread spawned, no
-wait), then the model's one holding line: about 2 to 4 s, as today's
-service_read rounds, and without the read's own 1 to 20 s. To the answer:
-the agent's start (Hermes in a fresh home) and its read, typically 20 to 90 s (a voice
-make's agent run took about 65 s on lamp-9adf), at most 120 s plus 10 s of
-grace before the fixed line; then the say service's next free moment.
-These are expected numbers, not measured on a lamp.
-
-Lines heard by the voice's own ask for the lamp's agent that is not a
-service's (`LAMP_HARD_ASKS_TO_AGENT`, [switches.md](switches.md)) take the
-same path with no grant and no token, only for the owner's own line (as a
-`service_read` is held, `services::owner_of`). On an OpenClaw default,
-that run is one turn in the owner's own Gateway, not a fresh home: it
-keeps the owner's workspace, memory and sessions (and the turn's
-transcript), and has the Gateway's tools, messaging channels and network.
-It is held to an answer by its rules, not by isolation
-(`voice_ask::ANSWER_ONLY`): send, buy, change, delete or post nothing, run
-nothing that does, use no messaging channel, and say what would be needed
-instead. Its answer may come from the owner's memory, so lamp-tasks marks
-it `"owner_alone":true` (`voice_ask::OWNER_ALONE`, AppOnly's P2 on #7509)
-and it is said only while the owner is seen alone, as a full read's is
-(`say::NOT_ALONE`), else `agent_asks::NOT_ALONE_LINE`; a Hermes hard ask's
-answer, from a fresh home, is not held. A stop or a forget drops the
-answer, but the OpenClaw turn runs on to its 120 s (no cancel reaches it
-yet), and the next ask is refused busy until it ends. `not_ready` is told
-the lamp's not-ready line (`made_skill::NOT_READY_LINE`). Still open: that run keeps
-the host network, the lamp's local ports included, until the net runner
-lands; and a service read already in the model's context could be handed
-on to it in the owner's words.
-
-Tests: lamp-voice's `agent_asks::tests`, `say::alone_guard::tests`,
-`say::tests::the_agents_answer_is_quoted_and_held_to_the_owner_seen_alone`,
-`services::tests::with_the_switch_a_read_goes_to_the_agent_and_off_it_is_the_voices`
-and `services::tests::a_forget_drops_an_ask_with_the_lamps_agent`,
-lamp-tasks' `voice_ask::tests` and the `harness` tests
-`a_read_on_an_openclaw_default_is_refused_plainly_and_nothing_runs` and
-`a_hermes_default_runs_the_lamps_hermes_and_an_unlooked_openclaw_is_not_ready`,
-lamp-control's
-`task_yes::tests::a_live_ask_is_minted_one_services_grants_alone`,
-lamp-skills' `package::tests::a_skill_is_never_put_on_as_the_voice_asks_name`,
-and lamp-update's `functions` test
-`with_hard_asks_on_the_lamps_agent_is_counted_within_the_bound`.
 
 ## Refresh
 
@@ -3050,7 +2888,7 @@ up as the skills' folders are), routed to its `call.sock` and nowhere else,
 and never taken from the executive's or a skill's folder.
 
 - **`services_connected {}`**: `{"connected": [{"service", "name",
-  "account", "expired"}], "writes": <LAMP_SERVICES_WRITE>}`. Its
+  "account", "expired"}], "writes": true}`. Its
   description names each service the lamp can link, by its catalogue name
   once ("The lamp can link only: Gmail, Gmail with Google sign-in, Google
   Calendar, …, Notion."), and tells the model: "If the person names a service
@@ -3067,10 +2905,7 @@ and never taken from the executive's or a skill's folder.
   own, never other words: gmail: recent, search, drafts, message,
   attachment; google_calendar: events, get; …" (#7498: on lamp-a63e on 17
   Nov Gmail reads with a `what` none of Gmail's kinds were refused four
-  times, and only each retry with `search` answered). With no kind offered
-  (only a send-only `gmail-app` linked, under
-  `LAMP_SERVICES_LINKED_TOOLS=on`), `what` names no empty `enum`, and its
-  read hears how to link Gmail for reading. A `what` none of the
+  times, and only each retry with `search` answered). A `what` none of the
   service's kinds is refused before anything is asked of it, with the same
   kinds, so the next call is right: "what is one of gmail's kinds of read,
   the word alone: recent, search, drafts, message, attachment. gmail reads:
@@ -3238,7 +3073,7 @@ with `LAMP_SERVICE_RECORDS` on; the connector records plan, PR 1b,
   words but never their `service_write` calls (`LAMP_HISTORY_KEEPS_CALLS`
   keeps no call with arguments), and the records said those writes were
   done. No reply check holds a read-back or a "done" said with no services
-  call in the turn yet (`LAMP_ACTION_CLAIM_CHECKED` covers the light, the
+  call in the turn yet (the action-claim check covers the light, the
   volume, the Schedule and forgets only). Read from what the voice holds, never waited for; after a
   start the owner's records are asked of the memory once beside the turns
   (an answer asked before a forget that ran since is dropped), and a write
@@ -3350,8 +3185,7 @@ after a cancelled event needs nothing repeated, and "move it to 8 PM" or
   instead (`redo::EVENT_DONE`). `event_id`'s description in `tools.json`
   says the same. A `done` Gmail draft (`save_draft` or `update_draft`) is
   never saved again beside the old one. While lamp-services' `tools.json`
-  lists `update_draft` (`LAMP_GMAIL_DRAFT_EDITS=on`, a switch of
-  lamp-services alone, so the voice reads it from the write's own words
+  lists `update_draft` (as it does with Gmail linked, so the voice reads it from the write's own words
   each time it reads the functions), it is refused with the way to change
   it, `redo::DRAFT_DONE`: "call service_write with action update_draft (or
   delete_draft) and from_record set to its key, giving only what changed".
@@ -3367,7 +3201,7 @@ after a cancelled event needs nothing repeated, and "move it to 8 PM" or
   unless the call gives one, and only what the call gave is laid on;
   nothing else of the record is filled. The services then read the event,
   read the change back and send it only on a yes, as any edit ("Changing
-  or cancelling a calendar event", above, with `LAMP_CALENDAR_EDITS` on).
+  or cancelling a calendar event", above).
   A record with no `result_id` is refused: "Not done: that record keeps no
   event id, so the event can't be found from it. …" (`NO_EVENT_ID`).
   `from_record`'s description says so in one sentence.
@@ -3620,6 +3454,5 @@ after 60 minutes, stopping before a word, stopping with "I'll tell you the
 rest later." when someone comes, and the lines said; one read at a time
 (two due together said one after the other, a minute apart; one queued
 behind another skipping at its own hour). `-p lamp-update` (the unit installed with `LAMP_SERVICES=on` in it, as in
-`lamp-cloud.service` and `lamp-voice.service`, `LAMP_SERVICES_WRITE=on` in
-`lamp-services.service` alone, `LAMP_SAME_VOICE_FOR=services` beside the
+`lamp-cloud.service` and `lamp-voice.service`,  `LAMP_SAME_VOICE_FOR=services` beside the
 pinned model in `lamp-voice.service`, no `--enable`, the reset plan's hash) and `-p lamp-setup` (`tests/it/reset.rs`).

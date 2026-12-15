@@ -1,5 +1,68 @@
 # Reuse decisions: V1, ROS 2 and existing Rust systems
 
+## Evaluation timer request observation (#10173, 2026-12-13)
+
+The follow-on creation mode reuses Schedule's private SQLite `Store` for its
+bounded intent ledger, including exclusive ownership, commit and directory
+sync. It uses the existing kit generation and recovery flock, fixes scene D's
+duration/label and sends one guarded Set after saving its exact guard. This
+replaces neither the live store nor Schedule policy. Commit uncertainty ends
+the invocation; it does not trigger another mutation. Keep the existing
+manager's process bound. The separately invoked restoration mode reuses the
+same flock, generation file, typed Get/Cancel and snapshot observer. It syncs
+generation closure, each cancellation guard, and each completed absence
+revision through the existing filesystem and SQLite interfaces. Repeated
+invocations reconcile retained records; they never create another timer.
+Host tests reuse the real engine and store for uncertain commits and replies,
+concurrent changes, partial completion and retained revision bounds. Manager
+dispatch and the watchdog still require integration. No Python runtime or
+product protocol is added.
+
+The shared restoration mode uses the caller's standard-input descriptor as
+the existing recovery lock. Rust's safe close-on-exec duplication retains the open
+file description; file ownership/type and device/inode are checked against
+the fixed lock path before reasserting its exclusive flock. This reuses the
+watchdog's serialization across restoration without a second lock, an unlock
+window or a new runtime dependency. The same closure/ledger code handles
+both invocation modes. Host tests include a killed subprocess inheriting the
+lock and verify that the parent still excludes other open descriptions.
+The actual watchdog invocation and its bounded process ownership remain
+integration work.
+
+Reuse Schedule's typed requests, bounded IPC client, retained request IDs,
+store identity and monotonic revision. The V1 schedule behavior remains the
+user-facing baseline described in `schedule.md`; this helper observes the
+Rust store and implements no new timer policy. The existing evaluation
+receipt helper retains unresolved Actions calls as incomplete because their
+local operation key never reaches Schedule. The PM approved a direct guarded
+Schedule fixture for scene D (#9697 comment 7659692379); #10421 compares it
+with the real Actions room-timer path, using identical injected clocks.
+
+The standalone Rust `recovery_timer` example makes a bounded, consistent
+snapshot and returns only a numeric candidate, absent observation or
+incomplete code. It uses retained keys rather than a timer label, nearby
+identifier or latest mutation receipt to associate an active item with the
+recorded intent. Observation mode sends no mutation request. The creation and
+restoration modes own durable intent, creator closure and fresh guarded
+cancellation; no new Python runtime or product protocol is introduced.
+Reuse the existing engine and SQLite store
+in host controls; device latency and complete recovery remain unmeasured.
+
+## Keep the newest admitted turn separately from memory excerpts (#9695, 2026-12-08)
+
+Inspected V1 at `4a878bb80b`: `hal/realtime/context_manager/base.py` selects
+whole formatted recent turns within a budget separate from the summary;
+`voice_agent/pipecat_pipeline.py` appends the user's whole text as a message.
+Keep that separation between recent verbatim context and bounded summaries.
+Reuse V2's admitted request IDs, existing history scope/room/age/note selection,
+sign-in scrubbing and stop/forget boundaries. Change only the newest second-route
+chat line to a bounded 4 KiB in-memory entry, with an explicit omitted-tail mark;
+do not port V1's persistence or widen V2's file/journal excerpts. There is no new
+provider, dependency, background summarizer or service call. Tests inspect the
+model request and memory boundaries; physical transfer and provider latency are
+not established by those tests. See [the contract](conversation-thread.md) and
+[its Vietnamese counterpart](vi/conversation-thread_vi.md).
+
 ## Developer fast completion reuses the local cloud forwarder (#9419, 2026-12-02)
 
 Reuse Tasks' existing `hermes_config::TOKEN_PATH`, token validation and private
@@ -622,7 +685,7 @@ second actuator writer into lampOS.
 
 Reuse the current Expression sleep/wake renderer and the body's #1192
 fold/pause guard. Move automatic local-night/absence and first-person morning
-selection into skill data when `LAMP_REST_REQUESTS=on`; retain manual sleep,
+selection into skill data; retain manual sleep,
 privacy, name, reminder and conversation reflexes. A session-bound leased
 intent, terminal episode history and a separate planning receipt keep an
 old skill or owner from resuming cancelled work. The morning Say hum waits
@@ -1971,29 +2034,10 @@ What was taken and what was not:
 
 ## One lost spoken line retried (#705, Step B, 2026-10-18)
 
-V1's `hal/drivers/voice/_internal/realtime_turn.py::_commit_turn_output`
-rebinds and uploads a captured turn once if its session changes during
-flush/commit. It deliberately does not replay a failure while consuming a
-committed response; `hal/test/test_capture_session_replay.py` checks that
-recovery and audio upload are not repeated after such a failure.
-
-Keep the single retry and the prohibition on repeating a tool-bearing or
-partly answered request. Change the eligibility boundary for this opt-in:
-`LAMP_RESEND_LOST_LINE=on` can retry an ended request on the Rust worker's
-replacement connection when no answer or tool call was observed, even if
-its End had already been sent. The existing supervisor's request/session
-lineage and stage tracking supply that evidence; cancellation and microphone
-generation remain authoritative. This is a deliberate extension beyond V1's
-uncommitted-upload retry, not a claim of behavioral parity.
-
-Reuse the existing Gemini supervisor, bounded input queue and 2 ms worker
-upkeep. Keep at most 15 seconds of PCM and accept a retry only within five
-seconds of End; do not add a transport, service, dependency or retry loop.
-The worker and supervisor both enforce one accepted retry. Queue-full End
-waits without blocking control. The [host verification](verification/resend-lost-line-host-20261018/README.md)
-covers lost connections, output/tool exclusions, repeated loss, capacity and
-cancellation. The switch remains off pending the lamp check; reconnect and
-acoustic latency on hardware have not been measured.
+The [October host verification](verification/resend-lost-line-host-20261018/README.md)
+covered an experimental retry of an ended line before any output or tool
+call. V1 only retried a captured turn during upload. The Rust worker now
+reports a lost turn and sends no audio from it on the next connection.
 
 ## A holding phrase followed by the promised answer (#1579)
 
@@ -2561,3 +2605,23 @@ failure; no probe while off. Its board cost is unmeasured. Coverage is not
 exposure, uptime is not a denominator, and nothing becomes a reward. The
 [EN](actions-done.md#v2-owner-observations-and-coverage) and
 [VI](vi/actions-done_vi.md) contracts name the precise limits.
+
+## Evaluation recovery voice observation (2026-12-13, #10173)
+
+Reuse `VoiceTiming` and its validation, the voice's InvocationID session
+convention, and `Bus::latest`'s bounded regular-file reader. The input bit
+already combines current authority with microphone permission and capture
+and admission leases (`turn-owner::Snapshot::listening_ready`). The example
+in `crates/health/examples/recovery_voice.rs` adds observation only: two
+progressing reports bracketed by the service's identity, with typed boot and
+monotonic freshness. It publishes and changes nothing. Publisher enumeration
+is deliberately unused because that operation prunes old leases.
+
+V1's `readHALUptime` (`system/server/health/delivery/http/handler.go`) reads
+systemd's activation timestamp and returns zero on failure. Keep this as an
+uptime measure; it cannot supply input acceptance or current-publisher proof.
+Likewise, `lamp/health`'s aggregate level and `voice/state` do not carry the
+input leases. No duplicate readiness publisher or product policy is added.
+The example uses bounded fixed-property systemctl reads plus a documented
+outer timeout. Synthetic tests establish parser and observation behavior;
+target collection latency, acoustics and complete recovery remain unmeasured.

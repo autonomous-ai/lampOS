@@ -1,11 +1,13 @@
 [Unit]
-Description=Create the ReSpeaker Lite softvol "Speaker" control before HAL restores volume
-# The softvol control in /etc/asound.conf only exists after the first PCM
-# open. Pulled in by udev when the Lite card appears; ordered before hal.
+Description=Create the softvol "Speaker" control (card allwinnerhdmi) on the ReSpeaker Lite's speaker before its level is restored
+# The softvol control in /etc/asound.conf (device_speaker) only exists after the first open.
+# Pulled in by udev when the Lite card appears; ordered before hal.
 Before=hal.service
 ConditionPathExists=/etc/asound.conf
 
 [Service]
 Type=oneshot
-ExecStart=/bin/sh -c 'head -c 64 /dev/zero | aplay -q -D respeaker_playback_vol -t raw -f S16_LE -c 2 -r 16000 -'
+# "-": the voice may already hold the speaker, and a failed open must not fail the unit (the control
+# exists by then, or the voice's open makes it).
+ExecStart=-/bin/sh -c 'head -c 64 /dev/zero | aplay -q -D device_speaker -t raw -f S16_LE -c 2 -r 16000 -'
 RemainAfterExit=yes

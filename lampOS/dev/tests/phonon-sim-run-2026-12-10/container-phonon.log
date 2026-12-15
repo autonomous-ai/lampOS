@@ -1,0 +1,3 @@
+lamp-phonon: on every core (LAMP_PHONON_PIN=all), 1 tensor thread(s)
+lamp-phonon: the model kept (27 fetched, 0 checked) in 31509 ms
+lamp-phonon: loaded and warm in 2091 ms, 1 threads, 24 voices, chosen Freya

@@ -44,6 +44,7 @@ fn turn(task: &str, message: &str) -> Turn {
         task_id: task.to_owned(),
         message: message.to_owned(),
         kind: TurnKind::Spoken,
+        folder: None,
     }
 }
 

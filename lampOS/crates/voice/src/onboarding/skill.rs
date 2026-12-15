@@ -26,13 +26,6 @@ const ROOM_SOUNDS_CONSENT: &str = "done only after a clear yes";
 pub(crate) const PREFERENCES_HELLO: &str =
     "(Say only this, nothing before or after it: \"May I say hello when you sit down?\")";
 
-/// "Face expressions"' lines, the walk's own once it hears a plain yes or no
-/// (#3769): the words the model is told to say after its `setup_step`.
-pub(crate) const FACE_EXPRESSIONS_YES: &str =
-    "(Say only this, nothing before or after it: \"Got it, I'll notice how people look.\")";
-pub(crate) const FACE_EXPRESSIONS_NO: &str =
-    "(Say only this, nothing before or after it: \"Okay, I won't.\")";
-
 /// "Preferences"' done line, the walk's own once the step is done: the
 /// walk's last words, so they also say where the app's buttons and gestures
 /// guide is (#1711 item 1).
@@ -72,22 +65,11 @@ pub(crate) const WHO_YOU_ARE_NO_ASK: &str = "(Nobody has spoken. Ask exactly thi
 /// save end it, a no or silence leaves it, and it is never asked again.
 pub(crate) const FACE_AGAIN: &str = "(Nobody has spoken. Ask exactly this: \"One more thing: may I remember your face now, so I can remember things for you?\" Only after a clear yes call remember_my_face with the name they told you; if you don't know it, ask it first. Never use remember for this. If they would rather not, say only: \"That's fine.\")";
 
-/// [`PREFERENCES_DONE`] that also names a few things to try first, said
-/// once per setup with `LAMP_ONBOARDING_FIRST_TRIES` on (#5316, the first
-/// customers' stage 2 on #5296): the introduction ends on what to do next,
-/// a few everyday things, never a list of features.
-pub(crate) const PREFERENCES_DONE_TRIES: &str = "(Say only this, nothing before or after it: \"All done! You can add more skills in the Autonomous app. Now, ask me anything. If you'd like somewhere to start, ask me for a timer, the weather, or anything you're curious about. You can also add a skill from the Skill Store in the app, or just ask me to make one.\")";
-
 /// [`PREFERENCES_DONE`] ending with the one sentence about Harness
 /// (`harness_line::SENTENCE`), inside the same quoted line: one closing
 /// turn (#5488, with `LAMP_ONBOARDING_HARNESS_LINE` on and Harness not
 /// signed in).
 pub(crate) const PREFERENCES_DONE_HARNESS: &str = "(Say only this, nothing before or after it: \"All done! You can add more skills in the Autonomous app. Now, ask me anything. If you work on a computer, I can take on tasks for you: open Harness in the app to connect.\")";
-
-/// [`PREFERENCES_DONE_TRIES`] ending with the same sentence, with
-/// `LAMP_ONBOARDING_FIRST_TRIES` on too: still one closing turn, so a new
-/// owner never hears two speeches at the end (the PM on #5488).
-pub(crate) const PREFERENCES_DONE_TRIES_HARNESS: &str = "(Say only this, nothing before or after it: \"All done! You can add more skills in the Autonomous app. Now, ask me anything. If you'd like somewhere to start, ask me for a timer, the weather, or anything you're curious about. You can also add a skill from the Skill Store in the app, or just ask me to make one. If you work on a computer, I can take on tasks for you: open Harness in the app to connect.\")";
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]

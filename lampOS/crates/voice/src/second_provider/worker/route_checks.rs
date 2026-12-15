@@ -57,7 +57,7 @@ fn skills_socket(folder: &Path) -> std::thread::JoinHandle<serde_json::Value> {
 }
 
 /// `LAMP_REPORTS=on` (#1683): `reports_stop` is declared to the second
-/// route's chat, and only then; with `LAMP_SECOND_FEW_TOOLS=on` it waits
+/// route's chat, and only then; in the `few` probe arm it waits
 /// behind `more_functions`, which names it. Its call is run on the reports,
 /// never told "not running" as a call nobody here runs is: on a machine
 /// with no `lamp-cloud` on the bus, the reports' own words say so.
@@ -121,7 +121,7 @@ async fn dance_is_declared_from_the_skills_tools_file_and_reaches_their_socket()
     );
     assert_eq!(
         served.join().unwrap(),
-        json!({"op":"call","name":"dance","args":{"style":"jazz"}})
+        json!({"op":"call","spoken_ask":false,"name":"dance","args":{"style":"jazz"}})
     );
 
     // Through `use_skill`: the one function names it, and its call dances.
@@ -160,7 +160,7 @@ async fn dance_is_declared_from_the_skills_tools_file_and_reaches_their_socket()
     );
     assert_eq!(
         served.join().unwrap(),
-        json!({"op":"call","name":"dance","args":{}})
+        json!({"op":"call","spoken_ask":false,"name":"dance","args":{}})
     );
     std::fs::remove_dir_all(skills).unwrap();
 }

@@ -1,0 +1,2 @@
+O="-n -o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no -o LogLevel=ERROR -o ConnectTimeout=6"
+sshpass -p orangepi ssh $O orangepi@$1 'hostname; cat /opt/lampOS/VERSION 2>/dev/null; for s in lamp-voice lamp-controls lampos.target lamp-update; do echo "$s $(systemctl is-active $s)"; done; ls -l /run/lampos-say/ 2>&1; amixer -c device_cmedia sget Speaker | tail -2; journalctl -u lamp-controls -n 30 --no-pager | grep -iE "pad|touch|head" | tail -10; which espeak espeak-ng pico2wave python3; python3 -c "import gpiod;print(gpiod.__version__)"'

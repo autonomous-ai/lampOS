@@ -88,7 +88,7 @@ pub enum Request {
     /// A look at the session the person named on `target`'s computer, in
     /// their words (#6274, [`crate::harness::Cli::look_session`]), on the
     /// voice's route only: with `join`, to open it to them (one stopped is
-    /// reopened under `LAMP_TASKS_RESUME_CLOSED`); without, to say how it
+    /// reopened); without, to say how it
     /// stands. Answered at once, `done` false while the look runs; asked
     /// again with the same `look` (the voice's own id) for its `found` or
     /// its `code`.

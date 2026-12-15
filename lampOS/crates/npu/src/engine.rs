@@ -131,19 +131,55 @@ pub fn f16_to_f32(bits: u16) -> f32 {
 /// `half`: IEEE half floats, little-endian, instead of bytes (SFace's print,
 /// whose input keeps the aligned face's fractions, #8964); only `faces`'
 /// `print` takes such a model, never an app's.
+///
+/// `raw`: not a frame at all, one tensor of int16 numbers in dynamic fixed
+/// point (Light-ASD's two encoders, `faces`' `asd_visual` and `asd_audio`
+/// alone, #9157); `width`, `height`, `planar` and `half` are then 0 and
+/// false. Never an app's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Input {
     pub width: usize,
     pub height: usize,
     pub planar: bool,
     pub half: bool,
+    pub raw: Option<Raw>,
+}
+
+/// A model's input that is one int16 tensor in dynamic fixed point:
+/// `values` numbers, each the real one times `2^pos`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Raw {
+    pub values: usize,
+    pub pos: i32,
 }
 
 impl Input {
-    /// The bytes one frame takes.
-    pub fn bytes(self) -> usize {
-        self.width * self.height * 3 * if self.half { 2 } else { 1 }
+    /// A tensor of `values` int16 numbers at `pos`.
+    pub const fn raw(values: usize, pos: i32) -> Self {
+        Self {
+            width: 0,
+            height: 0,
+            planar: false,
+            half: false,
+            raw: Some(Raw { values, pos }),
+        }
     }
+
+    /// The bytes one frame (or raw tensor) takes.
+    pub fn bytes(self) -> usize {
+        match self.raw {
+            Some(raw) => raw.values * 2,
+            None => self.width * self.height * 3 * if self.half { 2 } else { 1 },
+        }
+    }
+}
+
+/// A real number as int16 dynamic fixed point at `pos`: times `2^pos`,
+/// rounded to the nearest (ties away from zero, as the converter's
+/// simulation does), and clamped to int16's range.
+pub fn dfp16(value: f32, pos: i32) -> i16 {
+    let scaled = (value * 2f32.powi(pos)).round();
+    scaled.clamp(f32::from(i16::MIN), f32::from(i16::MAX)) as i16
 }
 
 /// A float as an IEEE half's bits, rounded to the nearest, ties to even (as

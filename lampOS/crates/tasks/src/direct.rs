@@ -1,6 +1,5 @@
 //! The lamp's own agent spoken to directly: every turn of the lamp's
-//! OpenClaw (`LAMP_TASKS_OPENCLAW_DIRECT`) or the lamp's Hermes
-//! (`LAMP_TASKS_HERMES_DIRECT`) handed straight to that agent's gateway
+//! OpenClaw or the lamp's Hermes handed straight to that agent's gateway
 //! through [`lamp_agent_gateway::AgentSession`], one connection and one kept
 //! session, in place of the Harness CLI (`harness new/reply/ensure/wait/
 //! show/close/ps`, `openclaw tui` or `hermes chat -q` in tmux: the stuck
@@ -13,8 +12,9 @@
 //! (`LAMP_TASKS_CLAUDE_DIRECT`, #9647) have no gateway: their session runs
 //! one process of the agent's CLI per turn
 //! ([`lamp_agent_gateway::process`]) and is ready only once lamp-update
-//! installed the agent; they take spoken tasks only, never a skill's run
-//! or a make ([`takes_runs`]).
+//! installed the agent, and every turn only while that program is
+//! lamp-update's namespaced wrapper ([`fence_gate`]): spoken tasks, a
+//! skill's run and a make alike ([`takes_runs`]).
 //!
 //! # The plan
 //!
@@ -126,40 +126,20 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
-/// OpenClaw's switch, in lamp-tasks' own environment: `on` exactly ([`on`]).
-pub const SWITCH: &str = "LAMP_TASKS_OPENCLAW_DIRECT";
-/// Hermes's switch, in lamp-tasks' own environment: `on` exactly ([`on`]).
-/// On in the product (`deploy/product/lamp-tasks.service`), with
-/// lamp-update's `LAMP_HERMES_GATEWAY`.
-pub const HERMES_SWITCH: &str = "LAMP_TASKS_HERMES_DIRECT";
-/// Codex's switch (#9646), the same: each turn one `codex exec --json` of
-/// the program lamp-update installed on tap ([`lamp_agent_gateway::codex`]).
-/// Off in the product; with it on, a lamp with no Codex installed never
-/// hands it a turn (its session is not ready, and the lamp's default is
-/// never an engine not installed).
-pub const CODEX_SWITCH: &str = "LAMP_TASKS_CODEX_DIRECT";
-/// Claude Code's switch (#9647), as [`CODEX_SWITCH`]: each turn one
-/// `claude -p --output-format stream-json` ([`lamp_agent_gateway::claude`]).
-pub const CLAUDE_SWITCH: &str = "LAMP_TASKS_CLAUDE_DIRECT";
-
-/// A switch's value: `on` exactly; anything else (unset too) is off.
-pub fn on(value: Option<&str>) -> bool {
-    value == Some("on")
-}
-
-/// The engines with a direct path, and each one's switch.
-pub const ENGINES: [(EngineKind, &str); 4] = [
-    (EngineKind::Openclaw, SWITCH),
-    (EngineKind::Hermes, HERMES_SWITCH),
-    (EngineKind::Codex, CODEX_SWITCH),
-    (EngineKind::Claude, CLAUDE_SWITCH),
+/// The engines with a direct path, all of them always direct (Hermes's with
+/// lamp-update's `LAMP_HERMES_GATEWAY`).
+pub const ENGINES: [EngineKind; 4] = [
+    EngineKind::Openclaw,
+    EngineKind::Hermes,
+    EngineKind::Codex,
+    EngineKind::Claude,
 ];
 
 /// The lamp's direct OpenClaw session: set once at `serve`'s start, only
-/// with [`SWITCH`] on and a session built ([`lamp_session`]). Never set in
+/// with a session built ([`lamp_session`]). Never set in
 /// the crate's tests, which make their own.
 pub static LAMP: OnceLock<Arc<Direct>> = OnceLock::new();
-/// The lamp's direct Hermes session, the same with [`HERMES_SWITCH`].
+/// The lamp's direct Hermes session, the same.
 pub static HERMES_LAMP: OnceLock<Arc<Direct>> = OnceLock::new();
 /// The lamp's direct Codex session, the same with [`CODEX_SWITCH`].
 pub static CODEX_LAMP: OnceLock<Arc<Direct>> = OnceLock::new();
@@ -276,9 +256,11 @@ impl DirectSession for lamp_agent_gateway::hermes::Session {
 }
 
 /// Codex and Claude Code have no gateway and no kept conversation: each
-/// turn is its own process ([`lamp_agent_gateway::process`]). No
-/// allow-list (a skill's run never comes here, [`takes_runs`]) and no size
-/// to read, so a rotation's reset is a no-op.
+/// turn is its own process ([`lamp_agent_gateway::process`]). No exec
+/// allow-list to read or put back (a skill's run, [`takes_runs`], gets its
+/// rules in its arguments, Claude Code's `--allowedTools` naming the
+/// launcher alone, inside the agent's namespace) and no size to read, so a
+/// rotation's reset is a no-op.
 impl DirectSession for lamp_agent_gateway::process::Session {
     fn skill_start_allowed(&mut self) -> Result<bool, Error> {
         Ok(true)
@@ -325,16 +307,21 @@ pub fn desk_gateway(value: Option<&str>) -> Option<String> {
 /// approvals answered by the skill-start fence's policy
 /// ([`crate::skill_start::LAUNCHER`]);
 /// - Codex, Claude Code: one process per turn of the program lamp-update
-///   wrote for it (`/usr/local/bin/<engine>`, the agent namespace's
-///   wrapper), in its home (`/var/lib/lampos-agents/<engine>`), as
-///   lamp-tasks' own user; not ready while it is not installed.
+///   wrote for it on the app's tap (`/usr/local/bin/<engine>`, which runs
+///   the agent only inside its own namespace,
+///   `/usr/local/lib/lampos/<engine>-ns`, built as Hermes's gateway's), each
+///   turn in its own folder (a spoken turn's fresh in
+///   `/var/lib/lampos-<engine>/work`, a skill run's or a make's its run's
+///   own), as lamp-tasks' own user; not ready while it is not installed or
+///   while that wrapper is not the namespaced one ([`fence_gate`]), so no
+///   turn of any kind, a spoken one too, runs outside it.
 ///
 /// `None` for any other engine.
 pub fn lamp_session(engine: EngineKind) -> Option<Box<dyn DirectSession>> {
     match engine {
         EngineKind::Openclaw => {
             let mut cfg = lamp_agent_gateway::openclaw::Config {
-                url: format!("ws://127.0.0.1:{}", crate::gateway::PORT),
+                url: format!("ws://127.0.0.1:{}", crate::gateway::port()),
                 fence: crate::skill_start::LAUNCHER.into(),
                 ..lamp_agent_gateway::openclaw::Config::default()
             };
@@ -356,14 +343,36 @@ pub fn lamp_session(engine: EngineKind) -> Option<Box<dyn DirectSession>> {
             };
             Some(Box::new(lamp_agent_gateway::hermes::Session::new(cfg)))
         }
-        EngineKind::Codex => Some(Box::new(lamp_agent_gateway::codex::session(
-            lamp_agent_gateway::process::Config::lamp(lamp_agent_gateway::codex::NAME),
-        ))),
-        EngineKind::Claude => Some(Box::new(lamp_agent_gateway::claude::session(
-            lamp_agent_gateway::process::Config::lamp(lamp_agent_gateway::claude::NAME),
-        ))),
+        // Every turn, a spoken one too, only while the agent's program is
+        // lamp-update's namespaced one ([`fenced_here`]): never ready
+        // otherwise, so nothing is handed to an agent outside it.
+        EngineKind::Codex => process_config(engine)
+            .map(|cfg| Box::new(lamp_agent_gateway::codex::session(cfg)) as Box<dyn DirectSession>),
+        EngineKind::Claude => process_config(engine).map(|cfg| {
+            Box::new(lamp_agent_gateway::claude::session(cfg)) as Box<dyn DirectSession>
+        }),
         _ => None,
     }
+}
+
+/// The lamp's Codex or Claude Code session's process config
+/// ([`lamp_session`]): its `gate` is [`fence_gate`], so every turn waits
+/// until the agent's program is lamp-update's namespaced one. Other
+/// engines have none.
+pub fn process_config(engine: EngineKind) -> Option<lamp_agent_gateway::process::Config> {
+    let (name, gate): (_, fn() -> Result<(), String>) = match engine {
+        EngineKind::Codex => (lamp_agent_gateway::codex::NAME, || {
+            fence_gate(EngineKind::Codex)
+        }),
+        EngineKind::Claude => (lamp_agent_gateway::claude::NAME, || {
+            fence_gate(EngineKind::Claude)
+        }),
+        _ => return None,
+    };
+    Some(lamp_agent_gateway::process::Config {
+        gate: Some(gate),
+        ..lamp_agent_gateway::process::Config::lamp(name)
+    })
 }
 
 /// Not ready this long while something waits, the getting-ready hook is
@@ -546,6 +555,10 @@ pub fn near_limit(
 /// it, and the run would end before its script.
 pub const HERMES_FOREGROUND_MOST_S: u64 = 600;
 
+/// The line after a skill run's words for Codex and Claude Code
+/// ([`skill_words`]).
+pub const FOREGROUND_WORDS: &str = "Run it with your shell tool, in the foreground, never in the background, and wait for it to end.";
+
 /// A skill run's words for `engine` (`prompt`, the run's
 /// `gateway::open_start` prompt, which names the skill-start launcher by
 /// its full path, [`crate::skill_start::LAUNCHER`], and the run's id):
@@ -556,10 +569,15 @@ pub const HERMES_FOREGROUND_MOST_S: u64 = 600;
 /// takes its `PATH` from a login shell's snapshot (`/etc/profile`), not
 /// from the gateway's, so a bare `skill-start` is not found there (ee17,
 /// 24 Nov 02:51: `skill-start: command not found`, exit 127).
+/// Codex and Claude Code (#9646, #9647) are told to run it with their
+/// shell in the foreground and wait for its end ([`FOREGROUND_WORDS`]);
+/// their program gives the shell the run's time (#9671's wrapper).
 /// OpenClaw's are `prompt` as it is.
 pub fn skill_words(engine: EngineKind, prompt: &str, deadline: Duration) -> String {
-    if engine != EngineKind::Hermes {
-        return prompt.to_owned();
+    match engine {
+        EngineKind::Hermes => {}
+        EngineKind::Codex | EngineKind::Claude => return format!("{prompt}\n{FOREGROUND_WORDS}"),
+        _ => return prompt.to_owned(),
     }
     let timeout = deadline.as_secs().clamp(1, HERMES_FOREGROUND_MOST_S);
     format!(
@@ -648,6 +666,8 @@ struct Run {
     /// Its own agent id (a UUID), as the store follows it.
     agent: String,
     kind: TurnKind,
+    /// The folder its turn works in (a make's), else none.
+    folder: Option<std::path::PathBuf>,
     message: String,
     /// The task's own words, for the observation's `ask`.
     asked: String,
@@ -1114,6 +1134,7 @@ impl Direct {
             name: "lamp-test".into(),
             agent: agent.to_owned(),
             kind: TurnKind::Spoken,
+            folder: None,
             message: String::new(),
             asked: String::new(),
             queued_at: SystemTime::now(),
@@ -1522,6 +1543,17 @@ impl Direct {
 
     /// Queues one turn; its agent id. The pump hands it over in order.
     pub fn enqueue(&self, name: &str, kind: TurnKind, words: &str) -> Result<String, String> {
+        self.enqueue_in(name, kind, words, None)
+    }
+
+    /// [`Self::enqueue`], its turn working in `folder` (a make's own).
+    pub fn enqueue_in(
+        &self,
+        name: &str,
+        kind: TurnKind,
+        words: &str,
+        folder: Option<&Path>,
+    ) -> Result<String, String> {
         let agent = new_agent_id()?;
         let engine = self.engine;
         let mut inner = self.lock();
@@ -1530,6 +1562,7 @@ impl Direct {
             name: name.to_owned(),
             agent: agent.clone(),
             kind,
+            folder: folder.map(Path::to_path_buf),
             message: crate::one_session::hand_over(name, words),
             asked: words.to_owned(),
             queued_at: SystemTime::now(),
@@ -1589,6 +1622,7 @@ impl Direct {
                         task_id: run.name.clone(),
                         message: run.message.clone(),
                         kind: run.kind,
+                        folder: run.folder.clone(),
                     },
                     run.kind == TurnKind::Make,
                     run.rotated,
@@ -2660,7 +2694,8 @@ pub fn not_ready_for(launch: &Launch, within: Duration) -> Option<LaunchOutcome>
 /// the one session's pane: `words` (the run's prompt, the skill-start line
 /// in it for a skill) handed into the kept session, its end waited for to
 /// `until` or `stopped`. `live` is the run's skill-start grant (none for a
-/// make), `folder` the make's own folder.
+/// make), `folder` the run's own folder (a make's or a skill run's), the
+/// turn's working folder on a per-turn agent.
 #[allow(clippy::too_many_arguments)]
 pub fn skill_turn(
     direct: &Arc<Direct>,
@@ -2703,7 +2738,12 @@ pub fn skill_turn(
         TurnKind::SkillTask
     };
     let name = turn_name(run)?;
-    let agent = direct.enqueue(&name, kind, words)?;
+    // The turn works in the run's own folder, a make's or a skill run's
+    // (`folder`): a per-turn agent's namespace (#9671) binds only its turn's
+    // folder writable, where a make writes its files and a skill run's
+    // fence, started by the launcher inside that namespace, binds the
+    // run's folder for its script. A gateway's session takes no folder.
+    let agent = direct.enqueue_in(&name, kind, words, Some(folder))?;
     run.started.store(true, Ordering::Release);
     let ended = direct.wait_end(&agent, until, stopped);
     let took = began.elapsed().as_secs();
@@ -2715,9 +2755,11 @@ pub fn skill_turn(
     match ended {
         Some(End::Answered(answer)) if makes => {
             eprintln!("{line}");
-            if let Some((text, _)) =
-                crate::skill_make::make_answer(folder, Some((answer.as_str(), false)))
-            {
+            // As the Harness path: a make's answer is its folder's
+            // `answer.md`, else a make's answer in its chat (`make_answer`).
+            let chat = Some((answer.as_str(), false));
+            let taken = crate::skill_make::make_answer(folder, chat);
+            if let Some((text, _)) = taken {
                 let _ = run.answer.set(text);
             }
             Ok(0)
@@ -3015,13 +3057,96 @@ pub fn lamp_for(engine: EngineKind) -> Option<Arc<Direct>> {
 /// Whether a skill's run or a make on the lamp's default agent `engine`
 /// (`gateway`: a gateway agent by its wrapper's data) goes to its direct
 /// session ([`skill_turn`]): OpenClaw as a gateway agent with its switch
-/// on; the lamp's Hermes with its switch on, whatever its wrapper.
+/// on; the lamp's Hermes with its switch on, whatever its wrapper; Codex
+/// and Claude Code with their switch on and only while their program is
+/// lamp-update's namespaced one ([`fenced_here`]), never the plain tap
+/// wrapper, so no run ever goes to an agent outside a namespace.
 pub fn takes_runs(engine: EngineKind, gateway: bool) -> bool {
     match engine {
         EngineKind::Openclaw => gateway && lamp_for(engine).is_some(),
         EngineKind::Hermes => lamp_for(engine).is_some(),
+        EngineKind::Codex | EngineKind::Claude => lamp_for(engine).is_some() && fenced_here(engine),
         _ => false,
     }
+}
+
+/// The second line of lamp-update's namespaced wrapper for Codex or Claude
+/// Code (`/usr/local/bin/<engine>`, #9671), `@E@` the engine.
+pub const FENCED_MARK: &str = "# lampOS: @E@ in its own namespace for lamp-tasks' direct runs (#9646 #9647). Written by lamp-update.\n";
+/// A line that wrapper has: no caller's token, socket or run network
+/// reaches the agent.
+pub const FENCED_UNSET: &str = "unset LAMP_CONTROL_TOKEN LAMP_CONTROL_SOCKET LAMP_NS_NET\n";
+/// That wrapper's last line, `@E@` the engine: the agent starts only in
+/// its namespace script ([`FENCED_NS`]).
+pub const FENCED_EXEC: &str = "exec /usr/bin/unshare --map-root-user --mount --pid --kill-child --mount-proc --propagation private /usr/local/lib/lampos/@E@-ns \"$@\"\n";
+/// The namespace script of that wrapper, `@E@` the engine.
+pub const FENCED_NS: &str = "/usr/local/lib/lampos/@E@-ns";
+/// The line that namespace script has when it shows lamp-tasks'
+/// skill-start socket folder (as `hermes-gateway-ns` does): without it, the
+/// agent can't claim a run's start.
+pub const FENCED_NS_START: &str = "Q=/run/lampos-skill-start\n";
+
+/// Whether `wrapper` is lamp-update's namespaced wrapper for `engine`
+/// ([`FENCED_MARK`], [`FENCED_UNSET`], [`FENCED_EXEC`] last) and `script`
+/// its namespace script showing the skill-start folder
+/// ([`FENCED_NS_START`]).
+pub fn fenced(engine: EngineKind, wrapper: &str, script: &str) -> bool {
+    let name = engine.argument();
+    wrapper
+        .strip_prefix("#!/bin/sh\n")
+        .is_some_and(|rest| rest.starts_with(&FENCED_MARK.replace("@E@", name)))
+        && wrapper
+            .lines()
+            .any(|line| format!("{line}\n") == FENCED_UNSET)
+        && wrapper.ends_with(&FENCED_EXEC.replace("@E@", name))
+        && script
+            .lines()
+            .any(|line| format!("{line}\n") == FENCED_NS_START)
+}
+
+/// [`fenced_here`] as a per-turn agent's readiness (`lamp_session`): why
+/// not, in words.
+pub fn fence_gate(engine: EngineKind) -> Result<(), String> {
+    if fenced_here(engine) {
+        Ok(())
+    } else {
+        Err(format!(
+            "{} is not in its own namespace: /usr/local/bin/{} is not lamp-update's namespaced wrapper",
+            label(engine),
+            engine.argument()
+        ))
+    }
+}
+
+/// [`fenced`] for what is on the lamp now (in the crate's tests, under the
+/// test's own root, [`set_test_root`]).
+pub(crate) fn fenced_here(engine: EngineKind) -> bool {
+    #[cfg(test)]
+    let root = TEST_ROOT.with(|root| root.borrow().clone());
+    #[cfg(not(test))]
+    let root: Option<std::path::PathBuf> = None;
+    let on = |path: &str| match &root {
+        Some(root) => root.join(path.trim_start_matches('/')),
+        None => std::path::PathBuf::from(path),
+    };
+    let name = engine.argument();
+    let read = |path: &str| std::fs::read_to_string(on(path)).ok();
+    read(&format!("{}/{name}", crate::skill_task::AGENT_WRAPPERS))
+        .zip(read(&FENCED_NS.replace("@E@", name)))
+        .is_some_and(|(wrapper, script)| fenced(engine, &wrapper, &script))
+}
+
+#[cfg(test)]
+thread_local! {
+    /// A test's own root for [`fenced_here`], on its thread only.
+    static TEST_ROOT: std::cell::RefCell<Option<std::path::PathBuf>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// A test's root for [`fenced_here`] on its own thread.
+#[cfg(test)]
+pub(crate) fn set_test_root(root: Option<std::path::PathBuf>) {
+    TEST_ROOT.with(|cell| *cell.borrow_mut() = root);
 }
 
 /// A test's lamp session on its own thread.
@@ -3255,6 +3380,7 @@ pub fn listed_of(
         name: String::new(),
         agent: agent.to_owned(),
         kind: TurnKind::Spoken,
+        folder: None,
         message: String::new(),
         asked: String::new(),
         queued_at: SystemTime::now(),
@@ -3310,6 +3436,7 @@ pub fn observation_of(agent: &str, progress: Option<&Progress>, end: Option<&End
         name: String::new(),
         agent: agent.to_owned(),
         kind: TurnKind::Spoken,
+        folder: None,
         message: String::new(),
         asked: String::new(),
         queued_at: SystemTime::now(),

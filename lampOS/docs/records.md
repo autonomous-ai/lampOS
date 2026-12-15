@@ -806,7 +806,7 @@ run by hand, `short-turns`, `stt-check`, `marked`, `turn-times`, `stalls`,
 `probe-cascade`, `probe-cache`, `probe-tools`, `probe-reminders`), its worker
 roles
 (`capture`, `speaker`, `provider`, `second`, `camera`, `ring`, `privacy`,
-`probe`, and `sleep`, the sleep capture of migrate-P2) and its helpers
+and `probe`) and its helpers
 (`lamp-turn-end`, and `lamp-same-voice`, the same-voice child the provider
 worker starts). Both crates use that list:
 

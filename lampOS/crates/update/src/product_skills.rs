@@ -268,11 +268,33 @@ fn on_root(root: &Path, path: &str) -> PathBuf {
     root.join(path.trim_start_matches('/'))
 }
 
+/// What [`now_sha`] gives a file that can't be one of the build's: never a
+/// sha, so it is "changed on this lamp" and put back by the safe writer.
+const NOT_A_FILE_OF_ITS_OWN: &str = "not a regular file within its bound";
+
+/// The sha of the file at `path` as the lamp has it now, `None` when it
+/// isn't there. A link is followed: what it points at is content that
+/// differs, never an error. It is opened without waiting on what is there,
+/// and only a regular file of at most [`FILE_MOST`] is read (by `fstat` on
+/// the file opened); anything else (a FIFO, a folder, a device, one over the
+/// bound, one that can't be opened) is [`NOT_A_FILE_OF_ITS_OWN`], so its
+/// step puts the build's file back.
 fn now_sha(root: &Path, path: &str) -> io::Result<Option<String>> {
-    match fs::read(on_root(root, path)) {
-        Ok(bytes) => Ok(Some(manifest::sha256_hex(&bytes))),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(io::Error::new(error.kind(), format!("{path}: {error}"))),
+    use std::io::Read;
+    let flags =
+        rustix::fs::OFlags::RDONLY | rustix::fs::OFlags::NONBLOCK | rustix::fs::OFlags::CLOEXEC;
+    let file = match rustix::fs::open(on_root(root, path), flags, rustix::fs::Mode::empty()) {
+        Ok(file) => fs::File::from(file),
+        Err(rustix::io::Errno::NOENT) => return Ok(None),
+        Err(_) => return Ok(Some(NOT_A_FILE_OF_ITS_OWN.to_owned())),
+    };
+    if !file.metadata().is_ok_and(|meta| meta.file_type().is_file()) {
+        return Ok(Some(NOT_A_FILE_OF_ITS_OWN.to_owned()));
+    }
+    let mut bytes = Vec::new();
+    match file.take(FILE_MOST + 1).read_to_end(&mut bytes) {
+        Ok(_) if bytes.len() as u64 <= FILE_MOST => Ok(Some(manifest::sha256_hex(&bytes))),
+        _ => Ok(Some(NOT_A_FILE_OF_ITS_OWN.to_owned())),
     }
 }
 
@@ -310,16 +332,15 @@ pub fn plan(
     Ok(steps)
 }
 
-/// The file's bytes, never through a link (`O_NOFOLLOW`: a link is ELOOP).
+/// The most a product skill's file, or [`ON`], is read to: the whole
+/// bundle's bound, which no one file of it passes.
+const FILE_MOST: u64 = MOST_BYTES;
+
+/// The file's bytes, as one regular file of at most [`FILE_MOST`]
+/// (`regular_file`): never through a link (a link is ELOOP, as before) and
+/// never waiting on what is there.
 fn read_no_link(path: &Path) -> io::Result<Vec<u8>> {
-    use std::{io::Read, os::unix::fs::OpenOptionsExt};
-    let mut bytes = Vec::new();
-    fs::OpenOptions::new()
-        .read(true)
-        .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32)
-        .open(path)?
-        .read_to_end(&mut bytes)?;
-    Ok(bytes)
+    crate::regular_file::read(path, FILE_MOST)
 }
 
 /// The core skills turned on on this lamp, beside lamp-skills' `off` in its
@@ -414,8 +435,14 @@ pub fn keep_turned_on<'a>(
         }
         let now = match read_no_link(&on_root(root, path)) {
             Ok(bytes) => Some(String::from_utf8_lossy(&bytes).into_owned()),
+            // Not there, a link, or anything but a regular file of its bound
+            // (a FIFO, a folder, one too large): no turn-on of the person's to
+            // carry, as [`now_sha`] reads it as changed (Reviewer 1's P3 on
+            // #10373).
             Err(error)
                 if error.kind() == io::ErrorKind::NotFound
+                    || error.kind() == io::ErrorKind::InvalidData
+                    || error.kind() == io::ErrorKind::FileTooLarge
                     || error.raw_os_error() == Some(rustix::io::Errno::LOOP.raw_os_error()) =>
             {
                 None
@@ -485,6 +512,11 @@ pub fn backs(root: &Path, steps: &[Step]) -> io::Result<Vec<SkillBack>> {
             Err(error) if error.raw_os_error() == Some(rustix::io::Errno::LOOP.raw_os_error()) => {
                 None
             }
+            // Not a regular file (a FIFO, a folder, a device): changed, with
+            // nothing of it to keep, as a link (Reviewer 1's P3 on #10373).
+            // A regular file over the bound is still an error that stops the
+            // round: it is the person's, and it couldn't be kept to put back.
+            Err(error) if error.kind() == io::ErrorKind::InvalidData => None,
             Err(error) => {
                 return Err(io::Error::new(
                     error.kind(),
@@ -852,6 +884,87 @@ mod tests {
         assert_eq!(fs::read_to_string(&secret).unwrap(), "not the skill's");
     }
 
+    /// A FIFO, or a link to a folder, at a bundle path: planned as changed on
+    /// this lamp (put back by the safe writer), at once, never waited on.
+    #[test]
+    fn a_fifo_or_a_link_to_a_folder_at_a_core_file_is_put_back_without_waiting() {
+        for kind in ["fifo", "folder link"] {
+            let folder = tempfile::tempdir().unwrap();
+            let root = folder.path();
+            let at = |rest: &str| on_root(root, &format!("{FOLDER}/{rest}"));
+            fs::create_dir_all(at("a")).unwrap();
+            if kind == "fifo" {
+                assert!(
+                    std::process::Command::new("mkfifo")
+                        .arg(at("a/skill.toml"))
+                        .status()
+                        .unwrap()
+                        .success()
+                );
+            } else {
+                fs::create_dir(root.join("elsewhere")).unwrap();
+                std::os::unix::fs::symlink(root.join("elsewhere"), at("a/skill.toml")).unwrap();
+            }
+            let recorded = BTreeMap::from([(
+                format!("{FOLDER}/a/skill.toml"),
+                manifest::sha256_hex(b"old"),
+            )]);
+            let began = std::time::Instant::now();
+            let steps = plan(
+                root,
+                &bundle(&[("a/skill.toml", "new")]),
+                &recorded,
+                &BTreeMap::new(),
+            )
+            .unwrap();
+            assert!(
+                began.elapsed() < std::time::Duration::from_secs(1),
+                "{kind}"
+            );
+            assert_eq!(steps[0].act, Act::PutBack("changed on this lamp"), "{kind}");
+            // Nothing of it to keep, as a link (Reviewer 1's P3 on #10373),
+            // and the build's file takes its place.
+            let backs = backs(root, &steps).unwrap();
+            assert_eq!(backs[0].before, None, "{kind}");
+            write(root, &steps).unwrap();
+            assert_eq!(
+                fs::read_to_string(at("a/skill.toml")).unwrap(),
+                "new",
+                "{kind}"
+            );
+        }
+    }
+
+    /// A regular file at a core file's place too large to keep stops the
+    /// round before anything is written: it is the person's, and it couldn't
+    /// be put back.
+    #[test]
+    fn a_core_file_too_large_to_keep_stops_the_round_and_is_left() {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path();
+        let at = |rest: &str| on_root(root, &format!("{FOLDER}/{rest}"));
+        fs::create_dir_all(at("a")).unwrap();
+        let big = "x".repeat(FILE_MOST as usize + 1);
+        fs::write(at("a/skill.toml"), &big).unwrap();
+        let recorded = BTreeMap::from([(
+            format!("{FOLDER}/a/skill.toml"),
+            manifest::sha256_hex(b"old"),
+        )]);
+        let steps = plan(
+            root,
+            &bundle(&[("a/skill.toml", "new")]),
+            &recorded,
+            &BTreeMap::new(),
+        )
+        .unwrap();
+        assert_eq!(steps[0].act, Act::PutBack("changed on this lamp"));
+        assert_eq!(
+            backs(root, &steps).unwrap_err().kind(),
+            io::ErrorKind::FileTooLarge
+        );
+        assert_eq!(fs::read_to_string(at("a/skill.toml")).unwrap(), big);
+    }
+
     /// The bundle CI makes from `lampOS/skills` is, file for file, what
     /// install writes from `install::SETTINGS`: a lamp gets the same
     /// product skills from a round as from an install of that build. And
@@ -881,7 +994,7 @@ mod tests {
             .keys()
             .filter(|path| path.ends_with(&format!("/{CORE_BRIEF}")))
             .collect();
-        assert_eq!(briefs.len(), 9, "{briefs:?}");
+        assert_eq!(briefs.len(), 2, "{briefs:?}");
         for path in briefs {
             let name = path.split('/').nth_back(2).unwrap();
             let pilot = lamp_skills::core_agent::pilot(name).unwrap();

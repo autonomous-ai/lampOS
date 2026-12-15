@@ -148,56 +148,6 @@ pub const AFTER_LAMP_US: u64 = 3_000_000;
 pub const LAMP_TAIL_US: u64 =
     lamp_audio::duplex::Hearing::EVALUATED.clear_after_blocks as u64 * 10_000;
 
-/// `on`: settled news (done, failed, stopped, or waiting for the person)
-/// taken to tell but not heard whole is told once more (#4342). On
-/// lamp-c0a4 a task's done news rode on a `check_agent_task` answer that
-/// the person cut short (`user_interrupted`); the answer had kept it as
-/// told already, the Task news skill's ask expired, and the person never
-/// heard it. With this on, such news is told once more, by the voice, at
-/// the next quiet pause: nothing said by or to the lamp for [`QUIET_US`]
-/// (no conversation going on, whatever [`AT_PAUSE_ENVIRONMENT`] says),
-/// someone there, within [`RETELL_WITHIN_MS`] of the work settling. Not
-/// heard whole again, it is never told again unasked: two tries at most,
-/// the first one included. It stays answerable by `check_agent_task` and
-/// `tasks_now`. Progress and a sign-in's news are never told again this
-/// way. Read at start; off unless set.
-pub const RETELL_ENVIRONMENT: &str = "LAMP_TASK_NEWS_RETELL";
-/// News is told once more only within this of its work settling
-/// ([`RETELL_ENVIRONMENT`]): later, the moment it belonged to has passed.
-pub const RETELL_WITHIN_MS: u64 = 30 * 60_000;
-
-/// Whether news not heard whole is told once more
-/// ([`RETELL_ENVIRONMENT`]): `on`, and nothing else.
-pub fn retell_on(value: Option<&str>) -> bool {
-    value == Some("on")
-}
-
-/// Whether the news `key` may be told once more ([`RETELL_ENVIRONMENT`]):
-/// a settled observation or a hand-over that failed; never progress (the
-/// Policy's to time, and old once missed) nor a sign-in's question (asked
-/// again its own way, `crate::sign_in::AskAgain`).
-fn retellable(key: &str) -> bool {
-    !crate::sign_in::is_news(key) && !key.contains(":progress-") && News::task_of(key).is_some()
-}
-
-thread_local! {
-    /// The news whose turn was cut short ([`cut_short`]), for the
-    /// coordinator to hand to [`TaskNews::not_heard`] at its next tick: a
-    /// reply is let go in many places that hold no task news. Of the
-    /// coordinator's own thread.
-    static CUT_SHORT: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
-}
-
-/// The news `keys` a turn was telling when it was cut short.
-pub(crate) fn cut_short(keys: &[String]) {
-    CUT_SHORT.with(|cut| cut.borrow_mut().extend(keys.iter().cloned()));
-}
-
-/// The news cut short since the last call ([`cut_short`]).
-pub(crate) fn take_cut_short() -> Vec<String> {
-    CUT_SHORT.with(|cut| std::mem::take(&mut *cut.borrow_mut()))
-}
-
 thread_local! {
     /// The news whose telling began ([`begun`]), for the coordinator to
     /// hand to [`TaskNews::begun`] at its next tick. Of the coordinator's
@@ -309,19 +259,8 @@ pub fn someone_there(
         said_at_us,
     )
 }
-/// Progress news is told only with this set to `on` (the policy's),
-/// `still` (the beats, [`Still`]) or `on,still`, read at start (#752).
-/// Off unless set: without it no decision is subscribed to and no progress
-/// is asked for or kept. `tasks/status` is listened to either way, only for
-/// a task newly settled (#560).
+/// Only a policy decision can enable progress news.
 pub const PROGRESS_ENVIRONMENT: &str = "LAMP_PROGRESS_NEWS";
-/// With `still`: the first beat, seconds after the hand-over (60); then
-/// the gap to the next, in seconds (90), each later gap a third of it
-/// longer ([`beat_after`]); at most this many a task (2).
-pub const STILL_FIRST_ENVIRONMENT: &str = "LAMP_PROGRESS_STILL_FIRST_S";
-pub const STILL_EVERY_ENVIRONMENT: &str = "LAMP_PROGRESS_STILL_EVERY_S";
-pub const STILL_MOST_ENVIRONMENT: &str = "LAMP_PROGRESS_STILL_MOST";
-
 /// The still-working beats (`still`): while a task's agent works, a fixed
 /// line ([`note_beat`]) at `first` after the hand-over, then at gaps that
 /// begin at `every` and grow ([`beat_after`]), at most `most`, with no
@@ -331,64 +270,6 @@ pub struct Still {
     pub first: Duration,
     pub every: Duration,
     pub most: u32,
-}
-
-impl Still {
-    fn from_environment() -> Self {
-        let read = |name| std::env::var(name).ok();
-        Self::of(
-            read(STILL_FIRST_ENVIRONMENT).as_deref(),
-            read(STILL_EVERY_ENVIRONMENT).as_deref(),
-            read(STILL_MOST_ENVIRONMENT).as_deref(),
-        )
-    }
-
-    /// From the settings' values, each unset at its default: the product
-    /// owner chose "quieter" (#9308), so the first beat at 60 s and at most
-    /// 2 a task.
-    fn of(first: Option<&str>, every: Option<&str>, most: Option<&str>) -> Self {
-        Self {
-            first: Duration::from_secs(setting(STILL_FIRST_ENVIRONMENT, first, 1..=3_600, 60)),
-            every: still_every(every),
-            most: u32::try_from(setting(STILL_MOST_ENVIRONMENT, most, 1..=20, 2)).unwrap_or(2),
-        }
-    }
-}
-
-/// The least `EVERY` (#8977 review): at 10 s the gap from one beat to the
-/// next was the 10 s a beat waits after talk ([`TALK_OVER_US`]); over the
-/// quiet window ([`QUIET_US`]) always.
-const EVERY_LEAST_S: u64 = 20;
-const _: () = assert!(EVERY_LEAST_S * 1_000_000 > QUIET_US);
-
-/// `EVERY` ([`STILL_EVERY_ENVIRONMENT`]): seconds 1 to 3600, else 90; one
-/// under [`EVERY_LEAST_S`] is that, with a journal line.
-fn still_every(value: Option<&str>) -> Duration {
-    let every = setting(STILL_EVERY_ENVIRONMENT, value, 1..=3_600, 90);
-    if every < EVERY_LEAST_S {
-        eprintln!(
-            "lamp-voice: {STILL_EVERY_ENVIRONMENT} is under {EVERY_LEAST_S}: {EVERY_LEAST_S} instead"
-        );
-    }
-    Duration::from_secs(every.max(EVERY_LEAST_S))
-}
-
-/// A setting's `value`: a whole number in `range`, else `default`, with a
-/// journal line when it was set to something else.
-fn setting(
-    name: &str,
-    value: Option<&str>,
-    range: std::ops::RangeInclusive<u64>,
-    default: u64,
-) -> u64 {
-    match value.map(|value| value.trim().parse::<u64>()) {
-        None => default,
-        Some(Ok(read)) if range.contains(&read) => read,
-        Some(_) => {
-            eprintln!("lamp-voice: {name} is not a whole number in {range:?}: {default} instead");
-            default
-        }
-    }
 }
 
 /// What progress news tells: the policy's, and the beats. `true` is the
@@ -431,9 +312,6 @@ pub(crate) enum Wake {
     /// A task newly settled on `tasks/status` (#560): read now, not at the
     /// next of [`READ_EVERY`].
     Settled,
-    /// News not heard whole, to tell once more ([`RETELL_ENVIRONMENT`]):
-    /// offered again at the next read though it is kept as told.
-    Retell(String),
     /// A sign-in's question told (`Told` before) but talked over or cut
     /// short, its key (#5198): offered again at once, to be asked at the
     /// next pause, not once [`crate::sign_in::ASK_AGAIN_AFTER`] is past.
@@ -565,33 +443,13 @@ fn still_current(status: Option<&TaskStatus>, of: &ProgressOf) -> bool {
     })
 }
 
-/// Where news not heard whole stands ([`RETELL_ENVIRONMENT`]), and since
-/// when: kept [`RETELL_WITHIN_MS`], then forgotten.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Retelling {
-    /// To tell once more: offered again though kept as told.
-    Due(Instant),
-    /// Taken to tell the second time: never again unasked.
-    Retold(Instant),
-    /// Not heard twice, or heard after all: never again unasked.
-    Spent(Instant),
-}
-
-impl Retelling {
-    fn since(self) -> Instant {
-        match self {
-            Self::Due(since) | Self::Retold(since) | Self::Spent(since) => since,
-        }
-    }
-}
-
-/// Where a turn's news not heard whole goes ([`TaskNews::not_heard`]):
+/// Where a turn's interrupted sign-in question goes,
 /// kept on the turn, so a turn cancelled anywhere tells it (#5198).
 #[derive(Debug, Clone)]
 pub struct NotHeard(pub(crate) Sender<Wake>);
 
 impl NotHeard {
-    /// [`TaskNews::not_heard`]. Never waits.
+    /// Ask again only for sign-in questions. Never waits.
     pub fn not_heard(&self, keys: Vec<String>) {
         for key in keys {
             if crate::sign_in::asked_of(&key).is_some() {
@@ -619,10 +477,6 @@ pub struct TaskNews {
     status: Arc<Mutex<Option<TaskStatus>>>,
     /// News heard whole, for the tasks part to be told ([`Self::heard`]).
     heard: Sender<(String, u64)>,
-    /// [`RETELL_ENVIRONMENT`] is on.
-    retell: bool,
-    /// News not heard whole, by key ([`Self::not_heard`]).
-    retelling: BTreeMap<String, Retelling>,
     /// The newest news sent to the tasks part as begun ([`Self::begun`]),
     /// at most [`BEGUN_KEPT`]: each is sent once.
     begun: VecDeque<String>,
@@ -668,8 +522,6 @@ pub enum Overdue {
 pub struct Gates {
     /// A reminder is held for its moment.
     pub reminder: bool,
-    /// The lamp's agent is still wording the news.
-    pub wording: bool,
     /// Not quiet enough: someone spoke, or the lamp did, too lately.
     pub not_quiet: bool,
     /// Nobody seen at the lamp, nor heard lately.
@@ -690,7 +542,6 @@ impl Gates {
     pub fn reason(self) -> Option<&'static str> {
         [
             (self.reminder, "reminder_waiting"),
-            (self.wording, "agent_wording"),
             (self.not_quiet, "speech_not_paused"),
             (self.nobody, "nobody_there"),
             (self.room_busy, "room_busy"),
@@ -713,24 +564,9 @@ impl Drop for TaskNews {
     }
 }
 
-/// Whether the policy's progress news is on: `on` or `on,still`.
+/// Retired timer values cannot enable progress announcements.
 pub fn progress_on(value: Option<&str>) -> bool {
-    progress_words(value).is_some_and(|words| words.contains(&"on"))
-}
-
-/// Whether the still-working beats are on: `still` or `on,still`.
-pub fn still_on(value: Option<&str>) -> bool {
-    progress_words(value).is_some_and(|words| words.contains(&"still"))
-}
-
-/// The words of [`PROGRESS_ENVIRONMENT`], if each is `on` or `still`: a
-/// value with any other word turns nothing on.
-fn progress_words(value: Option<&str>) -> Option<Vec<&str>> {
-    let words: Vec<&str> = value?.split(',').map(str::trim).collect();
-    words
-        .iter()
-        .all(|word| matches!(*word, "on" | "still"))
-        .then_some(words)
+    value == Some("on")
 }
 
 /// The file of what was told.
@@ -1064,10 +900,7 @@ impl TaskNews {
             .map(PathBuf::from)
             .filter(|path| path.is_absolute())?;
         let switch = std::env::var(PROGRESS_ENVIRONMENT).ok();
-        let progress = Progress {
-            policy: progress_on(switch.as_deref()),
-            still: still_on(switch.as_deref()).then(Still::from_environment),
-        };
+        let progress = Progress::from(progress_on(switch.as_deref()));
         let bus = match Bus::from_environment() {
             Ok(bus) => Some(bus),
             Err(error) => {
@@ -1221,8 +1054,6 @@ impl TaskNews {
             stopping,
             status,
             heard,
-            retell: retell_on(std::env::var(RETELL_ENVIRONMENT).ok().as_deref()),
-            retelling: BTreeMap::new(),
             begun: VecDeque::new(),
             held_said: None,
             short_said: BTreeMap::new(),
@@ -1236,16 +1067,10 @@ impl TaskNews {
     /// part is told so, so that with `--close-told` the harness its task
     /// started is closed (#1390), and a sign-in's question may be answered
     /// in a later request (#1676). News taken to tell but cut short, or not
-    /// heard, never comes here ([`Self::not_heard`]). Heard, it is never
-    /// told once more. One sent as begun already ([`Self::begun`]) is not
+    /// heard, never comes here. One sent as begun already ([`Self::begun`]) is not
     /// sent again. Never waits.
     pub fn heard(&mut self, request: u64, keys: Vec<String>) {
         for key in keys {
-            if let Some(retelling) = self.retelling.get_mut(&key)
-                && matches!(retelling, Retelling::Due(_))
-            {
-                *retelling = Retelling::Spent(retelling.since());
-            }
             if crate::sign_in::asked_of(&key).is_none() && self.begun.contains(&key) {
                 continue;
             }
@@ -1259,11 +1084,7 @@ impl TaskNews {
     /// finished task's harness is closed a few seconds after its news
     /// begins. On a lamp on 12 Nov a news played with gaps
     /// (`audio_written_with_playback_gaps_unscored`) kept its harness open
-    /// 71 s after the task went idle. Whether it was heard whole still
-    /// decides only whether it is told once more ([`Self::not_heard`],
-    /// [`RETELL_ENVIRONMENT`]): this leaves that as it is, and news told
-    /// once more is read from the tasks part's store, which a closed
-    /// harness leaves as it was. The tasks part closes only an agent idle
+    /// 71 s after the task went idle. The tasks part closes only an agent idle
     /// with an answer: one waiting for the person or failed stays open. A
     /// sign-in's question is never sent here: its answer waits on it being
     /// heard whole (#1676). Each key is sent once. Never waits.
@@ -1283,63 +1104,11 @@ impl TaskNews {
         }
     }
 
-    /// News taken to tell, unasked or in an answer, whose turn was not
-    /// heard whole (talked over, cut short, never played or played with
-    /// gaps), as the turn ends (`coordinator`). A sign-in's question among
-    /// it is offered again now, to be asked at the next pause (#5198), not
-    /// [`crate::sign_in::ASK_AGAIN_AFTER`] later, whatever
-    /// [`RETELL_ENVIRONMENT`] says. With [`RETELL_ENVIRONMENT`]
-    /// on, each other settled piece is told once more at the next quiet pause
-    /// ([`Self::retelling_first`]), offered again by the reader though it
-    /// is kept as told. One not heard a second time is never told again
-    /// unasked: two tries at most. Off, other news is left as it was.
-    /// Never waits.
-    pub fn not_heard(&mut self, keys: Vec<String>) {
-        let (asked, keys): (Vec<String>, Vec<String>) = keys
-            .into_iter()
-            .partition(|key| crate::sign_in::asked_of(key).is_some());
-        self.not_heard_by().not_heard(asked);
-        if !self.retell {
-            return;
-        }
-        let now = Instant::now();
-        self.forget_old(now);
-        for key in keys.into_iter().filter(|key| retellable(key)) {
-            match self.retelling.get(&key).copied() {
-                None => {
-                    eprintln!(
-                        "lamp-voice: the news ({key}) was not heard whole: told once more at the next quiet pause"
-                    );
-                    self.retelling.insert(key.clone(), Retelling::Due(now));
-                    let _ = self.told.send(Wake::Retell(key));
-                }
-                Some(Retelling::Spent(_)) => {}
-                Some(retelling) => {
-                    eprintln!(
-                        "lamp-voice: the news ({key}) was not heard whole twice: not told again unasked"
-                    );
-                    self.retelling
-                        .insert(key, Retelling::Spent(retelling.since()));
-                }
-            }
-        }
-    }
-
-    /// [`Self::not_heard`] for a sign-in's question, to be called where
+    /// Report an interrupted sign-in question where
     /// only the turn is at hand: put on the turn that tells the news, for
     /// when it is cancelled (#5198).
     pub fn not_heard_by(&self) -> NotHeard {
         NotHeard(self.told.clone())
-    }
-
-    /// Whether the news first in line is news told once more
-    /// ([`Self::not_heard`]): told only when nothing was said by or to the
-    /// lamp for [`QUIET_US`], by the voice itself, and alone. Call after
-    /// [`Self::waiting`]; it never blocks.
-    pub fn retelling_first(&self) -> bool {
-        self.waiting
-            .front()
-            .is_some_and(|news| matches!(self.retelling.get(&news.key), Some(Retelling::Due(_))))
     }
 
     /// Whether the news first in line is a beat ([`Still`]): told only
@@ -1347,30 +1116,6 @@ impl TaskNews {
     /// [`AT_PAUSE_ENVIRONMENT`] says.
     pub fn beat_first(&self) -> bool {
         self.waiting.front().and_then(News::beat).is_some()
-    }
-
-    /// Whether the news `key` was taken to tell a second time
-    /// ([`Self::not_heard`]).
-    pub fn retold(&self, key: &str) -> bool {
-        matches!(self.retelling.get(key), Some(Retelling::Retold(_)))
-    }
-
-    /// News not heard whole is let go [`RETELL_WITHIN_MS`] after: one still
-    /// due is then not told again (it is kept as told).
-    fn forget_old(&mut self, now: Instant) {
-        let within = Duration::from_millis(RETELL_WITHIN_MS);
-        self.retelling
-            .retain(|_, retelling| now.saturating_duration_since(retelling.since()) < within);
-    }
-
-    /// The news `key` taken to tell: one due to be told once more is now
-    /// told the second time.
-    fn taken(&mut self, key: &str) {
-        if let Some(retelling) = self.retelling.get_mut(key)
-            && matches!(retelling, Retelling::Due(_))
-        {
-            *retelling = Retelling::Retold(retelling.since());
-        }
     }
 
     /// Whether any news waits, as the last [`Self::waiting`] left it, without
@@ -1389,17 +1134,8 @@ impl TaskNews {
                 self.waiting.push_back(news);
             }
         }
-        // News due to be told once more is kept as told already
-        // ([`Self::not_heard`]); it is let go once its time is over.
-        if !self.retelling.is_empty() {
-            self.forget_old(Instant::now());
-        }
         if let Ok(told) = self.told_already.try_lock() {
-            let retelling = &self.retelling;
-            self.waiting.retain(|news| {
-                !told.contains(&news.key)
-                    || matches!(retelling.get(&news.key), Some(Retelling::Due(_)))
-            });
+            self.waiting.retain(|news| !told.contains(&news.key));
         }
         // Progress not told in time is old news, and progress whose task
         // has finished, gone or moved on would say what is no longer so:
@@ -1418,7 +1154,7 @@ impl TaskNews {
                     "task settled",
                 )
         });
-        // With `LAMP_PROGRESS_NEWS=on,still`, a task's policy note and
+        // When a fixture also schedules beats, a policy note and
         // its beat are never said back to back: one a quiet window.
         let window = Duration::from_micros(QUIET_US);
         self.progress_told
@@ -1540,8 +1276,6 @@ impl TaskNews {
             stopping: Arc::new(AtomicBool::new(false)),
             status: Arc::new(Mutex::new(None)),
             heard,
-            retell: false,
-            retelling: BTreeMap::new(),
             begun: VecDeque::new(),
             held_said: None,
             short_said: BTreeMap::new(),
@@ -1557,20 +1291,6 @@ impl TaskNews {
     pub(crate) fn status_for_test(self, status: TaskStatus) -> Self {
         if let Ok(mut newest) = self.status.lock() {
             *newest = Some(status);
-        }
-        self
-    }
-
-    /// For a test of the voice's turn: [`RETELL_ENVIRONMENT`] on, and the
-    /// news `keys` not heard whole once already, so due to be told once
-    /// more.
-    #[cfg(test)]
-    pub(crate) fn retelling_for_test(mut self, keys: &[&str]) -> Self {
-        self.retell = true;
-        let now = Instant::now();
-        for key in keys {
-            self.retelling
-                .insert((*key).to_owned(), Retelling::Due(now));
         }
         self
     }
@@ -1593,7 +1313,6 @@ impl TaskNews {
         };
         let news = self.waiting.pop_front()?;
         let landed = self.found.get(&news.key).copied();
-        self.taken(&news.key);
         self.held_said = None;
         if past || moved_on {
             news.kept(false, if past { "slot passed" } else { "task settled" });
@@ -1627,12 +1346,11 @@ impl TaskNews {
     /// waits). Its short line first, if it has one and none was said ("By
     /// the way, ..." after an answer); after that the whole news only once
     /// the lamp answered someone since the short line. None for progress,
-    /// for news told once more (the person speaking always wins, #4342) and
     /// for news neither waited so long nor asked over: those wait as
     /// before. Never blocks.
     pub fn overdue(&self, answered_us: Option<u64>) -> Option<Overdue> {
         let front = self.waiting.front()?;
-        if front.progress.is_some() || self.retelling_first() {
+        if front.progress.is_some() {
             return None;
         }
         let waited = self.found.get(&front.key)?.elapsed() >= WAITS_AT_MOST;
@@ -1762,7 +1480,6 @@ impl TaskNews {
                     .collect();
                 others.reverse();
                 for other in &others {
-                    self.taken(&other.key);
                     let _ = self.told.send(Wake::Told(other.key.clone()));
                 }
                 news.note = note;
@@ -1803,19 +1520,12 @@ fn read_forever(
             keep_told(told_file, key);
         }
     };
-    // News not heard whole, to offer once more at the next read though it
-    // is kept as told ([`Wake::Retell`]).
-    let mut retelling = BTreeSet::new();
     loop {
         // A settled task's wake waiting here is answered by the read just
         // below.
         while let Ok(wake) = told.try_recv() {
             match wake {
                 Wake::Told(key) => keep(&key, &mut again),
-                Wake::Retell(key) => {
-                    offered.remove(&key);
-                    retelling.insert(key);
-                }
                 Wake::Cut(key) => {
                     again.cut(&key);
                 }
@@ -1829,16 +1539,13 @@ fn read_forever(
             shared.clone_from(&told_keys);
         }
         if let Some(now) = clock() {
-            let unheard: BTreeSet<String> = told_keys.difference(&retelling).cloned().collect();
-            for news in read_once_with(&socket, &now, &unheard, &offered, &retelling) {
+            for news in read_once(&socket, &now, &told_keys, &offered) {
                 offered.insert(news.key.clone());
                 if offer.send(news).is_err() {
                     return;
                 }
             }
         }
-        // Offered once more, or past telling: either way not again.
-        retelling.clear();
         // A sign-in the person began by voice (#1676, `crate::sign_in`): its
         // code if it came late, the question once approved in Harness, and
         // how it ended, each told once; read again soon while one is open.
@@ -1905,11 +1612,6 @@ fn read_forever(
             match told.recv_timeout(left) {
                 Ok(Wake::Told(key)) => keep(&key, &mut again),
                 Ok(Wake::Settled) => next = next.min(read_at + woken_gap),
-                Ok(Wake::Retell(key)) => {
-                    offered.remove(&key);
-                    retelling.insert(key);
-                    next = next.min(read_at + woken_gap);
-                }
                 // A question talked over (#5198): read now, so it is
                 // offered again by the next pause.
                 Ok(Wake::Cut(key)) => {
@@ -2005,28 +1707,6 @@ fn read_once(
     told: &BTreeSet<String>,
     offered: &BTreeSet<String>,
 ) -> Vec<News> {
-    read_once_with(socket, now, told, offered, &BTreeSet::new())
-}
-
-/// Until when news settled `age_ms` ago may be told once more
-/// ([`RETELL_WITHIN_MS`]); none when that is over already.
-fn retell_until(age_ms: u64) -> Option<Instant> {
-    let left = RETELL_WITHIN_MS
-        .checked_sub(age_ms)
-        .filter(|left| *left > 0)?;
-    Instant::now().checked_add(Duration::from_millis(left))
-}
-
-/// [`read_once`], with the news in `retelling` being offered once more
-/// ([`RETELL_ENVIRONMENT`]): only within [`RETELL_WITHIN_MS`] of its work
-/// settling, let go when that is over.
-fn read_once_with(
-    socket: &Path,
-    now: &BootClock,
-    told: &BTreeSet<String>,
-    offered: &BTreeSet<String>,
-    retelling: &BTreeSet<String>,
-) -> Vec<News> {
     // Read once there is news to put in words, not at each look.
     let words = std::cell::LazyCell::new(NewsWords::installed);
     let mut news = Vec::new();
@@ -2050,16 +1730,7 @@ fn read_once_with(
             // news of its own, below.
             if let Some(session) = joined_hand_over(item, now) {
                 let key = format!("{store}:{id}:joined");
-                let until = if retelling.contains(&key) {
-                    let ended = item["dispatch"]["finished"]["monotonic_ms"]
-                        .as_u64()
-                        .unwrap_or_default();
-                    retell_until(now.ms.saturating_sub(ended)).map(Some)
-                } else {
-                    Some(None)
-                };
-                if let Some(until) = until
-                    && !told.contains(&key)
+                if !told.contains(&key)
                     && !offered.contains(&key)
                     && let Some(task) = ask(socket, &json!({"op":"get_task","id":id}))
                     && !no_news(&task)
@@ -2068,7 +1739,7 @@ fn read_once_with(
                     news.push(News {
                         key,
                         note,
-                        until,
+                        until: None,
                         progress: None,
                         finished: None,
                         also: Vec::new(),
@@ -2081,8 +1752,7 @@ fn read_once_with(
             // failed, and once settled told by what became of it.
             if checking_hand_over(item, now) {
                 let key = format!("{store}:{id}:checking");
-                if !retelling.contains(&key)
-                    && !told.contains(&key)
+                if !told.contains(&key)
                     && !offered.contains(&key)
                     && let Some(task) = ask(socket, &json!({"op":"get_task","id":id}))
                     && !no_news(&task)
@@ -2118,19 +1788,6 @@ fn read_once_with(
                     item["dispatch"]["code"].as_str(),
                     item["dispatch"]["finished"]["monotonic_ms"].as_u64(),
                 );
-                // Told once more only within its time of the hand-over
-                // ending, as `failed_hand_over` read it.
-                let until = if retelling.contains(&key) {
-                    let ended = item["dispatch"]["finished"]["monotonic_ms"]
-                        .as_u64()
-                        .unwrap_or_default();
-                    match retell_until(now.ms.saturating_sub(ended)) {
-                        Some(until) => Some(until),
-                        None => continue,
-                    }
-                } else {
-                    None
-                };
                 if !told.contains(&key)
                     && !offered.contains(&key)
                     && let Some(task) = ask(socket, &json!({"op":"get_task","id":id}))
@@ -2144,7 +1801,7 @@ fn read_once_with(
                     news.push(News {
                         key,
                         note,
-                        until,
+                        until: None,
                         progress: None,
                         finished: None,
                         also: Vec::new(),
@@ -2174,14 +1831,6 @@ fn read_once_with(
             if told.contains(&key) || offered.contains(&key) || age_ms > OLDEST_MS {
                 continue;
             }
-            let until = if retelling.contains(&key) {
-                match retell_until(age_ms) {
-                    Some(until) => Some(until),
-                    None => continue,
-                }
-            } else {
-                None
-            };
             let Some(observation) = ask(
                 socket,
                 &json!({"op":"get_observation","id":id,"observation_id":observation_id}),
@@ -2207,7 +1856,7 @@ fn read_once_with(
                 news.push(News {
                     key,
                     note: unprompted(&crate::task_stop::say(&words.stopped_as_asked)),
-                    until,
+                    until: None,
                     progress: None,
                     finished: None,
                     also: Vec::new(),
@@ -2238,7 +1887,7 @@ fn read_once_with(
                 news.push(News {
                     key,
                     note,
-                    until,
+                    until: None,
                     progress: None,
                     finished,
                     also: Vec::new(),
@@ -2426,7 +2075,7 @@ fn note_joined(words: &NewsWords, task: &Value, session: &Value) -> Option<Strin
         (None, Some(ask)) => (&words.joined_asked, "earlier", ask),
         (None, None) => return None,
     };
-    // Closed, and reopened for it (lamp-tasks' `LAMP_TASKS_RESUME_CLOSED`):
+    // Closed, and reopened for it (lamp-tasks):
     // said so, and whether its earlier conversation came back.
     let reopened = match session["resumed"].as_bool() {
         Some(true) => Some(&words.joined_reopened),
@@ -2505,7 +2154,7 @@ fn note_failed(
         // builder's ruling on #5784's follow-up): how to open it again, or
         // a new one in the same project; nothing is started on its own.
         Some("session_closed" | "session_stopped") => Some(&words.failed_closed),
-        // Reopening it could not be confirmed yet (`LAMP_TASKS_RESUME_CLOSED`):
+        // Reopening it could not be confirmed yet:
         // the same, and that they may try again in a moment.
         Some("session_resume_unconfirmed") => Some(&words.failed_closed_soon),
         // The lamp is still getting ready: its OpenClaw Gateway did not
@@ -2625,10 +2274,7 @@ pub(crate) fn who(task: &Value) -> &'static str {
         .unwrap_or("Claude Code")
 }
 
-/// Where the rest of a task's answer is: "their MacBook Air" for a computer
-/// known by its own name (`LAMP_TASKS_MACHINE_NAMES`, #1676), else "their
-/// computer", as without it; for Devin Cloud, which works on no computer,
-/// "the Devin session in Harness".
+/// Where to find the rest of a task's answer, without naming the device.
 pub(crate) fn their_computer(task: &Value) -> String {
     if engine_of(task) == "devin-cloud" {
         return "the Devin session in Harness".to_owned();
@@ -2636,21 +2282,23 @@ pub(crate) fn their_computer(task: &Value) -> String {
     if on_the_lamp(task) {
         return "the lamp".to_owned();
     }
-    alias_of(task)
-        .as_str()
-        .and_then(crate::agent_tasks::machine_name)
-        .map_or_else(
-            || "their computer".to_owned(),
-            |name| format!("their {name}"),
-        )
+    "their computer".to_owned()
 }
 
 /// Whether the work was done on the lamp itself, by OpenClaw or Hermes
-/// there (`lamp-tasks` with `LAMP_OPENCLAW_ON_LAMP` or `LAMP_HERMES_ON_LAMP`,
-/// #5978, #6226).
+/// there (`lamp-tasks`, #5978, #6226), or by another of the lamp's own
+/// engines as the tasks part last said them (Codex, Claude Code run
+/// directly, #9646, #9647; `crate::agent_tasks::lamp_engines`), so a
+/// computer someone named `lamp` by hand is still no lamp.
 pub(crate) fn on_the_lamp(task: &Value) -> bool {
     *alias_of(task) == crate::agent_tasks::LAMP_TARGET
-        && (*engine_of(task) == "hermes" || *engine_of(task) == "openclaw")
+        && engine_of(task).as_str().is_some_and(|engine| {
+            engine == "hermes"
+                || engine == "openclaw"
+                || crate::agent_tasks::lamp_engines()
+                    .iter()
+                    .any(|own| own == engine)
+        })
 }
 
 /// Where the task's work is, as a `get_task` answer names it: the machine
@@ -5190,7 +4838,7 @@ mod tests {
         assert!(plain.contains("stopped without finishing"), "{plain}");
     }
 
-    /// `LAMP_TASKS_RESUME_CLOSED` (openharness#3606): a named session that was
+    /// openharness#3606: a named session that was
     /// closed and reopened for the work is said reopened, and whether it
     /// starts fresh; one whose reopening wasn't confirmed is told closed,
     /// and to try again in a moment.
@@ -5821,8 +5469,6 @@ mod tests {
             stopping: Arc::new(AtomicBool::new(false)),
             status: Arc::new(Mutex::new(None)),
             heard: mpsc::channel().0,
-            retell: false,
-            retelling: BTreeMap::new(),
             begun: VecDeque::new(),
             held_said: None,
             short_said: BTreeMap::new(),
@@ -5858,8 +5504,6 @@ mod tests {
             stopping: Arc::new(AtomicBool::new(false)),
             status: Arc::new(Mutex::new(None)),
             heard: mpsc::channel().0,
-            retell: false,
-            retelling: BTreeMap::new(),
             begun: VecDeque::new(),
             held_said: None,
             short_said: BTreeMap::new(),
@@ -5901,8 +5545,6 @@ mod tests {
             stopping: Arc::new(AtomicBool::new(false)),
             status: Arc::new(Mutex::new(None)),
             heard: mpsc::channel().0,
-            retell: false,
-            retelling: BTreeMap::new(),
             begun: VecDeque::new(),
             held_said: None,
             short_said: BTreeMap::new(),
@@ -6009,8 +5651,6 @@ mod tests {
             stopping: Arc::new(AtomicBool::new(false)),
             status: Arc::new(Mutex::new(None)),
             heard: mpsc::channel().0,
-            retell: false,
-            retelling: BTreeMap::new(),
             begun: VecDeque::new(),
             held_said: None,
             short_said: BTreeMap::new(),
@@ -6361,7 +6001,7 @@ mod tests {
     }
 
     /// #5198: a sign-in's question talked over ([`Wake::Cut`], from
-    /// [`TaskNews::not_heard`]) is offered again at once, to be asked at
+    /// [`NotHeard::not_heard`]) is offered again at once, to be asked at
     /// the next pause, not [`crate::sign_in::ASK_AGAIN_AFTER`] later: the
     /// person's "Yes." to the question asked again is taken. Here the wait
     /// is the lamp's own 30 s, and the question comes back within a second.
@@ -6692,57 +6332,16 @@ mod tests {
         }
     }
 
-    /// #4342 (b), lamp-c0a4: news taken to tell but not heard whole is
-    /// offered once more though it is kept as told, is first in line as
-    /// news told once more, and taken the second time is never told a
-    /// third: not heard again, it is let go. Two tries at most.
-    #[test]
-    fn news_not_heard_whole_is_told_once_more_and_never_a_third_time() {
-        let (mut news, offer, wakes) = waiting_news();
-        news.retell = true;
-        let one = plain_news("s:1:1");
-        offer.send(one.clone()).unwrap();
-        assert_eq!(news.waiting(), Some(&one));
-        assert!(!news.retelling_first());
-        assert_eq!(news.tell(), Some(one.clone()));
-        assert_eq!(wakes.try_recv().unwrap(), Wake::Told("s:1:1".into()));
-        // Kept as told by the reader from here on.
-        news.told_already.lock().unwrap().insert("s:1:1".into());
-        // Cut short: the reader is asked to offer it once more.
-        news.not_heard(vec!["s:1:1".into()]);
-        assert_eq!(wakes.try_recv().unwrap(), Wake::Retell("s:1:1".into()));
-        offer.send(one.clone()).unwrap();
-        assert_eq!(
-            news.waiting(),
-            Some(&one),
-            "kept as told, yet due once more"
-        );
-        assert!(news.retelling_first());
-        assert!(!news.retold("s:1:1"));
-        assert_eq!(news.tell(), Some(one.clone()));
-        assert!(news.retold("s:1:1"));
-        assert_eq!(wakes.try_recv().unwrap(), Wake::Told("s:1:1".into()));
-        // Cut short the second time: never again unasked.
-        news.not_heard(vec!["s:1:1".into()]);
-        assert!(wakes.try_recv().is_err());
-        offer.send(one.clone()).unwrap();
-        assert!(news.waiting().is_none());
-        news.not_heard(vec!["s:1:1".into()]);
-        assert!(wakes.try_recv().is_err());
-    }
-
     /// #6530, on a lamp on 12 Nov: news played with gaps kept its finished
     /// task's harness open 71 s after the task went idle. News whose telling
     /// began is sent to the tasks part at once, heard whole or not, so its
     /// harness closes; each key once, and never a sign-in's question,
-    /// progress or a hand-over, which close nothing. Whether it was heard
-    /// whole still decides alone whether it is told once more.
+    /// progress or a hand-over, which close nothing.
     #[test]
-    fn news_begun_closes_its_harness_at_once_and_is_still_told_once_more() {
+    fn news_begun_closes_its_harness_at_once_without_repeating() {
         let (mut news, offer, wakes) = waiting_news();
         let (heard, sent) = mpsc::channel();
         news.heard = heard;
-        news.retell = true;
         let one = plain_news("s:1:1");
         offer.send(one.clone()).unwrap();
         assert_eq!(news.waiting(), Some(&one));
@@ -6763,21 +6362,13 @@ mod tests {
         );
         news.begun(4, vec!["s:1:1".into()]);
         assert_eq!(sent.try_iter().collect::<Vec<_>>(), [("s:1:1".into(), 3)]);
-        // Not heard whole: told once more all the same.
-        news.not_heard(vec!["s:1:1".into()]);
-        assert_eq!(wakes.try_recv().unwrap(), Wake::Retell("s:1:1".into()));
-        offer.send(one.clone()).unwrap();
-        assert_eq!(news.waiting(), Some(&one), "due once more");
-        assert!(news.retelling_first());
-        assert_eq!(news.tell(), Some(one.clone()));
-        // Heard whole the second time: spent, and not sent again.
+        news.not_heard_by().not_heard(vec!["s:1:1".into()]);
+        assert!(wakes.try_recv().is_err());
+        offer.send(one).unwrap();
+        assert!(news.waiting().is_none());
+        // A later report that it was heard does not close the harness twice.
         news.heard(9, vec!["s:1:1".into()]);
         assert!(sent.try_recv().is_err());
-        news.not_heard(vec!["s:1:1".into()]);
-        assert!(!matches!(
-            news.retelling.get("s:1:1"),
-            Some(Retelling::Due(_))
-        ));
 
         // Heard whole the first time, without a begun before: sent as heard.
         let (mut news, _offer, _wakes) = waiting_news();
@@ -6801,108 +6392,32 @@ mod tests {
         assert_eq!(news.begun.front().map(String::as_str), Some("s:5:1"));
     }
 
-    /// #4342 (b): without `LAMP_TASK_NEWS_RETELL=on` news not heard whole is
-    /// as before: kept as told, never offered again. Heard after all (the
-    /// person asked and heard the answer whole), news due once more is not
-    /// told again. Progress and a sign-in's question never are (the
-    /// question is offered again at once instead, #5198).
     #[test]
-    fn news_is_told_once_more_only_with_the_switch_and_not_once_heard() {
+    fn only_an_interrupted_sign_in_question_is_offered_again() {
         let (mut news, offer, wakes) = waiting_news();
         news.told_already.lock().unwrap().insert("s:1:1".into());
-        news.not_heard(vec!["s:1:1".into()]);
+        news.not_heard_by().not_heard(vec!["s:1:1".into()]);
         assert!(wakes.try_recv().is_err());
         offer.send(plain_news("s:1:1")).unwrap();
         assert!(news.waiting().is_none());
 
-        let (mut news, offer, wakes) = waiting_news();
-        news.retell = true;
-        news.told_already.lock().unwrap().insert("s:2:1".into());
-        news.not_heard(vec!["s:2:1".into()]);
-        assert_eq!(wakes.try_recv().unwrap(), Wake::Retell("s:2:1".into()));
-        news.heard(7, vec!["s:2:1".into()]);
-        offer.send(plain_news("s:2:1")).unwrap();
-        assert!(news.waiting().is_none(), "heard after all");
-
-        news.not_heard(vec![
+        news.not_heard_by().not_heard(vec![
             "s:3:progress-1-2".into(),
             "sign-in-1-asking".into(),
             "nonsense".into(),
         ]);
-        // A sign-in's question is offered again at once instead (#5198),
-        // never told once more.
         assert_eq!(
             wakes.try_recv().unwrap(),
             Wake::Cut("sign-in-1-asking".into())
         );
         assert!(wakes.try_recv().is_err());
-        assert_eq!(
-            news.retelling.keys().collect::<Vec<_>>(),
-            ["s:2:1"],
-            "only the settled news"
-        );
-    }
-
-    /// #4342 (b): news is told once more only within 30 minutes of its
-    /// work settling: the reader offers it with that as its `until`, and
-    /// not at all after. One kept as told and not due is not offered.
-    #[test]
-    fn news_is_told_once_more_only_within_thirty_minutes_of_settling() {
-        let root = std::env::temp_dir().join(format!("task-news-retell-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(&root).unwrap();
-        let socket = root.join("request.sock");
-        let listener = UnixListener::bind(&socket).unwrap();
-        std::thread::spawn(move || {
-            for stream in listener.incoming() {
-                let mut stream = stream.unwrap();
-                let mut line = String::new();
-                BufReader::new(&stream).read_line(&mut line).unwrap();
-                let asked: Value = serde_json::from_str(&line).unwrap();
-                let answer = match asked["op"].as_str().unwrap() {
-                    "list" => {
-                        json!({"ok":true,"store_id":"s1","items":[{"id":1,"observations":1}]})
-                    }
-                    "get_task" => task("claude", json!([seen(1, "idle", "boot-a", NOW - 60_000)])),
-                    "get_observation" => {
-                        json!({"ok":true,"data":{"state":"idle","answer":"Lumi, Sunny and Archie.","truncated":false}})
-                    }
-                    _ => json!({"ok":false}),
-                };
-                writeln!(stream, "{answer}").unwrap();
-            }
-        });
-        let none = BTreeSet::new();
-        let due = BTreeSet::from(["s1:1:1".to_owned()]);
-        // Kept as told, and due once more: the reader leaves it out of the
-        // told it reads with.
-        let news = read_once_with(&socket, &now(), &none, &none, &due);
-        assert_eq!(news.len(), 1);
-        let until = news[0].until.expect("told once more until");
-        let left = until.saturating_duration_since(Instant::now());
-        assert!(
-            left > Duration::from_secs(28 * 60) && left <= Duration::from_secs(29 * 60),
-            "{left:?}"
-        );
-        // Not due: as before, nothing until.
-        assert_eq!(read_once(&socket, &now(), &none, &none)[0].until, None);
-        // Settled more than 30 minutes ago: not told once more.
-        let late = BootClock {
-            boot_id: "boot-a".into(),
-            ms: NOW + RETELL_WITHIN_MS,
-        };
-        assert!(read_once_with(&socket, &late, &none, &none, &due).is_empty());
-        assert!(retell_until(RETELL_WITHIN_MS).is_none());
-        assert!(retell_until(0).is_some());
-        std::fs::remove_dir_all(root).unwrap();
     }
 
     /// #4342 (c): a task the person handed over that stops to ask them
     /// something is said once, as waiting for them on their computer, the
-    /// same question never again; and with `LAMP_TASK_NEWS_RETELL=on`, cut
-    /// short, it is offered once more ([`Wake::Retell`]) and then not again.
+    /// same question never again.
     #[test]
-    fn a_task_waiting_for_the_person_is_said_once_and_once_more_if_cut_short() {
+    fn a_task_waiting_for_the_person_is_said_once() {
         let root =
             std::env::temp_dir().join(format!("task-news-needs-input-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
@@ -6972,30 +6487,9 @@ mod tests {
         }
         assert!(offered.recv_timeout(Duration::from_millis(150)).is_err());
         assert!(read_told(&told_file).contains("s1:3:1"));
-        // Cut short: offered once more, though kept as told.
-        wake.send(Wake::Retell("s1:3:1".into())).unwrap();
-        let again = offered.recv_timeout(Duration::from_secs(5)).unwrap();
-        assert_eq!(again.key, "s1:3:1");
-        assert!(again.until.is_some());
-        // And no more.
-        for _ in 0..2 {
-            std::thread::sleep(Duration::from_millis(40));
-            wake.send(Wake::Settled).unwrap();
-        }
-        assert!(offered.recv_timeout(Duration::from_millis(150)).is_err());
         drop(wake);
         reader.join().unwrap();
         std::fs::remove_dir_all(root).unwrap();
-    }
-
-    /// #4342: news a cancelled turn was telling reaches the coordinator's
-    /// next tick on its own thread, once.
-    #[test]
-    fn news_cut_short_is_taken_once() {
-        assert!(take_cut_short().is_empty());
-        cut_short(&["s:1:1".into(), "s:2:1".into()]);
-        assert_eq!(take_cut_short(), ["s:1:1", "s:2:1"]);
-        assert!(take_cut_short().is_empty());
     }
 
     /// #5978: work done on the lamp itself is told as done here on the
@@ -7026,6 +6520,31 @@ mod tests {
         assert_eq!(their_computer(&on("office", "claude")), "their computer");
         // A computer someone named `lamp` by hand is no lamp.
         assert_eq!(their_computer(&on("lamp", "claude")), "their computer");
+    }
+
+    /// #9646, #9647: work done by Codex or Claude Code on the lamp itself
+    /// (one of the lamp's own engines, as the tasks part said them) is told
+    /// as done here on the lamp, never naming it; without it among the
+    /// lamp's engines, a computer named `lamp` by hand stays a computer.
+    #[test]
+    fn work_done_by_codex_or_claude_on_the_lamp_is_told_as_done_here() {
+        let done =
+            json!({"state":"idle","answer":"A short poem about the rain.","truncated":false});
+        for (engine, name) in [("codex", "Codex"), ("claude", "Claude Code")] {
+            let on =
+                json!({"text":"Write a poem","target":{"engine":engine},"target_alias":"lamp"});
+            crate::agent_tasks::tests::lamp_engines_here(Some(&["hermes"]));
+            assert!(!on_the_lamp(&on), "{engine}");
+            assert_eq!(their_computer(&on), "their computer");
+            crate::agent_tasks::tests::lamp_engines_here(Some(&[engine, "hermes"]));
+            assert!(on_the_lamp(&on), "{engine}");
+            assert_eq!(who(&on), crate::agent_tasks::OWN_ENGINE);
+            assert_eq!(their_computer(&on), "the lamp");
+            let lamp = note(&own(), &on, &done, 0).unwrap();
+            assert!(!lamp.contains(name), "{lamp}");
+            assert!(lamp.ends_with(&format!("{})", *ON_THE_LAMP)), "{lamp}");
+            crate::agent_tasks::tests::lamp_engines_here(None);
+        }
     }
 
     /// #6226: work done by OpenClaw on the lamp itself is told as done
@@ -7102,12 +6621,6 @@ mod tests {
                 .overdue(None),
             None
         );
-        let retold = TaskNews::waiting_for_test(
-            settled_news(Some("short")),
-            WAITS_AT_MOST + Duration::from_secs(1),
-        )
-        .retelling_for_test(&["s1:2:4"]);
-        assert_eq!(retold.overdue(None), None);
     }
 
     /// #8240: past its wait, news goes only to a room someone was seen in
@@ -7527,7 +7040,6 @@ mod tests {
         };
         assert_eq!(gaps(2), [90, 123, 153]);
         assert_eq!(gaps(3), [93, 123, 144]);
-        assert!(!retellable("s1:2:progress-1-1-b0"));
         // Each line other than the one before; the last one last.
         let words = own();
         let lines: Vec<String> = (0..4).map(|n| note_beat(&words, n, 4)).collect();
@@ -7855,27 +7367,9 @@ mod tests {
         }
     }
 
-    /// A setting: a value of the person's own; one out of range or not a
-    /// whole number is its default; unset, the default.
+    /// `true` is the policy's news alone, as before the beats.
     #[test]
-    fn the_beats_settings_parse_and_bad_values_fall_back() {
-        let first = |value| setting(STILL_FIRST_ENVIRONMENT, value, 1..=3_600, 30);
-        assert_eq!(first(None), 30);
-        assert_eq!(first(Some(" 20 ")), 20);
-        for bad in ["0", "x", "-1", "", "3601", "1.5"] {
-            assert_eq!(first(Some(bad)), 30, "{bad}");
-        }
-        // `EVERY` above the quiet window (#8977 review): under 20 s is 20.
-        let every = |value| still_every(value).as_secs();
-        assert_eq!(
-            (every(None), every(Some("45")), every(Some("x"))),
-            (90, 45, 90)
-        );
-        for under in ["1", "10", "15", "19", "20"] {
-            assert_eq!(every(Some(under)), 20, "{under}");
-        }
-        assert_eq!(setting(STILL_MOST_ENVIRONMENT, Some("6"), 1..=20, 4), 6);
-        assert_eq!(setting(STILL_MOST_ENVIRONMENT, Some("21"), 1..=20, 4), 4);
+    fn progress_true_is_the_policys_alone() {
         assert_eq!(
             Progress::from(true),
             Progress {
@@ -7885,29 +7379,13 @@ mod tests {
         );
     }
 
-    /// #9308, the product owner's "quieter": unset, the first beat at 60 s
-    /// and at most 2 a task, the second at 150 s; none after, however long
-    /// the task works.
     #[test]
-    fn the_product_beats_first_at_60_s_and_at_most_2_a_task() {
-        let still = Still::of(None, None, None);
-        assert_eq!(
-            still,
-            Still {
-                first: Duration::from_secs(60),
-                every: Duration::from_secs(90),
-                most: 2,
-            }
-        );
-        let status = status_of(AgentState::Working, 0, Some(0));
-        let (base, mut beats, mut offered) = (Instant::now(), Beats::new(), Vec::new());
-        for t in 0..=900u64 {
-            let now = base + Duration::from_secs(t);
-            for (of, ..) in beats_due(&still, Some(&status), Duration::ZERO, &mut beats, now) {
-                offered.push((of.beat.unwrap(), t));
-            }
+    fn retired_timer_settings_do_not_schedule_progress() {
+        for value in [None, Some("still"), Some("on,still"), Some("on")] {
+            let progress = Progress::from(progress_on(value));
+            assert_eq!(progress.policy, value == Some("on"));
+            assert!(progress.still.is_none());
         }
-        assert_eq!(offered, [(0, 60), (1, 150)]);
     }
 
     /// The beats' timelines, second by second, through the beats' own code

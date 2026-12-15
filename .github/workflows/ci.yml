@@ -19,10 +19,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: image test tools (same Ubuntu release as the builder)
+      - name: require image test tools from the Ubuntu runner
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends jq openssl e2fsprogs
+          python -B -m unittest discover -s scripts/ci -p 'test_check_imager_tools.py' -v
+          python -B scripts/ci/check_imager_tools.py
+      - name: image Python test dependency
+        run: |
           python -m pip install pytest
       - name: image shell syntax
         run: |

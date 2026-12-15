@@ -1,6 +1,6 @@
 //! A conversation going on holds only for the one the lamp answered, on the
 //! second route in a busy room (#2191, the first builder at 15:25 on #1722),
-//! off unless `LAMP_GOING_ON_SAME_ONE=on`.
+//! only for workers started with `--going-on-same-one`.
 //!
 //! On lamp-52e6 on 20 October at 15:2x, in a busy room, after the lamp
 //! answered one named line, four to five lines of two others talking about
@@ -17,21 +17,15 @@
 //! face turned to the lamp still lets a line out, and a quiet room is as
 //! before.
 
-/// Where the coordinator reads the switch.
-pub const ENVIRONMENT: &str = "LAMP_GOING_ON_SAME_ONE";
-/// The provider worker's flag for it, right after `--others-answer`.
+/// The provider worker's flag for it, right after `--messages`.
 pub const FLAG: &str = "--going-on-same-one";
 
 /// Why the rule holds such a line, as its journal says it after "held
 /// back: ".
 pub const HELD: &str = "a busy room: a conversation with the lamp is going on, but nothing shows the line is from the one it answered: not a reply to its question, not the conversation's voice";
 
-/// The worker's flags for the switch, from the coordinator's environment.
-pub fn arguments_from_environment() -> Vec<String> {
-    arguments(std::env::var(ENVIRONMENT).ok().as_deref())
-}
-
-fn arguments(value: Option<&str>) -> Vec<String> {
+#[cfg(test)]
+pub(crate) fn arguments(value: Option<&str>) -> Vec<String> {
     if value == Some("on") {
         vec![FLAG.to_owned()]
     } else {

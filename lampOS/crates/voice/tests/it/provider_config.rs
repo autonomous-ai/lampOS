@@ -1,6 +1,14 @@
 use lamp_gemini::{Error, wire};
 use lamp_voice::config::{CHAT_INSTRUCTION, ProviderConfig};
 use serde_json::{Value, json};
+
+/// The care line (#7689) is always on: every route's instruction ends with it.
+fn with_care_line(character: &str) -> String {
+    format!(
+        "{character}\n\n{}",
+        lamp_voice::care_line::instruction(&lamp_voice::care_line::line_now())
+    )
+}
 use std::{
     fs::{self, DirBuilder, OpenOptions},
     io::{self, Write},
@@ -111,7 +119,7 @@ fn private_file_to_setup_preserves_explicit_model_thinking_and_language() {
     );
     assert_eq!(
         setup["setup"]["systemInstruction"],
-        json!({"parts": [{"text": CHAT_INSTRUCTION}]})
+        json!({"parts": [{"text": with_care_line(CHAT_INSTRUCTION)}]})
     );
     assert!(setup["setup"].get("thinkingConfig").is_none());
     assert_eq!(setup["setup"]["inputAudioTranscription"], json!({}));
@@ -345,7 +353,7 @@ fn camera_instruction_is_explicit_without_changing_model_voice_or_turn_policy() 
     let visual: Value = serde_json::from_str(&wire::encode_setup(&session).unwrap()).unwrap();
     assert_eq!(
         visual["setup"]["systemInstruction"],
-        json!({"parts":[{"text":lamp_voice::config::CAMERA_CHAT_INSTRUCTION}]})
+        json!({"parts":[{"text":with_care_line(lamp_voice::config::CAMERA_CHAT_INSTRUCTION)}]})
     );
     for field in [
         "model",

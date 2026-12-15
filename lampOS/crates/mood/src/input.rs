@@ -1,6 +1,6 @@
 //! Bounded, metadata-only bus inputs. This adapter performs no I/O and keeps
 //! no transcript, face list, sensor recording, or durable user history.
-use crate::engine::{Event, EventKind, FaceTarget, ToneKind, tone_kind};
+use crate::engine::{Event, EventKind, FaceTarget};
 use lamp_bus::{Declaration, Kind, Message};
 use lamp_msgs::{
     AirState, ClockStamp, ControlGesture, ControlIntent, ControlsState, Faces, HumanFamiliar,
@@ -40,7 +40,7 @@ impl InputSpec {
     }
 }
 
-pub const INPUTS: [InputSpec; 13] = [
+pub const INPUTS: [InputSpec; 12] = [
     InputSpec {
         topic: VoiceState::TOPIC,
         type_name: VoiceState::TYPE,
@@ -123,8 +123,7 @@ pub const INPUTS: [InputSpec; 13] = [
         source: "eyes",
         max_age_ms: 5_000,
     },
-    // How the near face seems (#1671): at most every 2 s, good for 5. Taken
-    // only with `LAMP_MOOD_SEEMS=on` ([`InputAdapter::with_seems`]).
+    // How the near face seems (#1671): at most every 2 s, good for 5.
     InputSpec {
         topic: HumanSeems::TOPIC,
         type_name: HumanSeems::TYPE,
@@ -144,28 +143,12 @@ pub const INPUTS: [InputSpec; 13] = [
         source: "addons",
         max_age_ms: 3_000,
     },
-    // How a line sounded (#1722): once a line, when its words come, good
-    // for 5 s. Taken only with `LAMP_MOOD_TONE=on`
-    // ([`InputAdapter::with_tone`]).
-    InputSpec {
-        topic: VoiceTone::TOPIC,
-        type_name: VoiceTone::TYPE,
-        version: VoiceTone::VERSION,
-        kind: Kind::Event,
-        source: "voice",
-        max_age_ms: 5_000,
-    },
 ];
 
 /// How long after Blendshape V2's last read FER+'s aren't taken: a read
 /// comes at most every 2 s, and with both readers taking turns, one every
 /// 4 s, so this covers a look or two missed.
 pub const BLENDSHAPES_HOLD_US: u64 = 10_000_000;
-
-/// The switch for how the near face seems as an input (#1671): `on` only.
-pub const SEEMS_ENVIRONMENT: &str = "LAMP_MOOD_SEEMS";
-/// The switch for how a line sounded as an input (#1722): `on` only.
-pub const TONE_ENVIRONMENT: &str = "LAMP_MOOD_TONE";
 
 /// Reasons contain no payload values or words and are safe to count. A failed
 /// source is optional: the runtime leaves the other inputs running.
@@ -276,8 +259,6 @@ enum Payload {
     Familiar(HumanFamiliar),
     Seems(SeemsKind, SeemsReader),
     Nudge(MoodNudge),
-    /// What a line's tone counts as, if anything: only the kind is kept.
-    Tone(Option<ToneKind>),
 }
 
 impl Payload {
@@ -306,10 +287,6 @@ pub struct InputAdapter {
     reminders: BTreeSet<(String, u64, u64)>,
     reminders_exhausted: bool,
     counts: InputCounts,
-    /// How the near face seems is taken (`LAMP_MOOD_SEEMS=on`).
-    seems: bool,
-    /// How a line sounded is taken (`LAMP_MOOD_TONE=on`).
-    tone: bool,
     /// Until when FER+'s reads are not taken: [`BLENDSHAPES_HOLD_US`] after
     /// Blendshape V2's last.
     blendshapes_until_us: u64,
@@ -332,26 +309,8 @@ impl InputAdapter {
             reminders: BTreeSet::new(),
             reminders_exhausted: false,
             counts: InputCounts::default(),
-            seems: false,
-            tone: false,
             blendshapes_until_us: 0,
         })
-    }
-
-    /// Take how the near face seems (#1671, `LAMP_MOOD_SEEMS=on`); without
-    /// it the runtime doesn't subscribe, and any message is ignored before
-    /// it is read.
-    pub fn with_seems(mut self, on: bool) -> Self {
-        self.seems = on;
-        self
-    }
-
-    /// Take how a line sounded (#1722, `LAMP_MOOD_TONE=on`); without it the
-    /// runtime doesn't subscribe, and any message is ignored before it is
-    /// read.
-    pub fn with_tone(mut self, on: bool) -> Self {
-        self.tone = on;
-        self
     }
 
     pub fn counts(&self) -> InputCounts {
@@ -413,16 +372,15 @@ impl InputAdapter {
             return Err(InputError::ClockReset);
         }
         self.last_now_us = Some(now_us);
+        // Keep ignoring a voice tone delivered directly to the adapter.
+        if message.header.topic == VoiceTone::TOPIC {
+            return Ok(Vec::new());
+        }
         let index = INPUTS
             .iter()
             .position(|spec| spec.topic == message.header.topic)
             .ok_or(InputError::UnknownTopic)?;
         let spec = INPUTS[index];
-        if (spec.topic == HumanSeems::TOPIC && !self.seems)
-            || (spec.topic == VoiceTone::TOPIC && !self.tone)
-        {
-            return Ok(Vec::new());
-        }
         let (mut observed_us, mut valid_until_us) = envelope(message, spec, now_us, now_unix_ms)?;
         let payload = parse(message, index)?;
         if let Some(stamp) = payload.stamp() {
@@ -594,7 +552,6 @@ impl InputAdapter {
                     ))
                 }
             }
-            Payload::Tone(kind) => kind.map(EventKind::Tone),
             Payload::Name(value) => (value.score >= 0.9).then_some(EventKind::Name),
             Payload::Nudge(value) => Some(EventKind::Nudge {
                 energy_milli: (value.energy * 1_000.0).round() as i16,
@@ -788,19 +745,6 @@ fn parse(message: &Message, index: usize) -> Result<Payload, InputError> {
             let value: MoodNudge = message.parse().map_err(malformed)?;
             value.check().map_err(|_| InputError::InvalidPayload)?;
             Payload::Nudge(value)
-        }
-        12 => {
-            // Numbers in their ranges, or nothing; the request and the
-            // numbers go no further than the kind.
-            let value: VoiceTone = message.parse().map_err(malformed)?;
-            let within = |value: f32, low: f32| value.is_finite() && (low..=1.0).contains(&value);
-            if !within(value.arousal, -1.0)
-                || !within(value.sure, 0.0)
-                || value.valence.is_some_and(|valence| !within(valence, -1.0))
-            {
-                return Err(InputError::InvalidPayload);
-            }
-            Payload::Tone(tone_kind(value.arousal, value.sure, value.valence))
         }
         _ => return Err(InputError::UnknownTopic),
     })

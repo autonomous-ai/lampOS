@@ -1,0 +1,153 @@
+name: lampOS virtual lamp bundle
+
+# The virtual lamp as binaries a developer downloads and runs with no Docker
+# (lampOS/tools/native-sim.sh): lamp-sim, lamp-body, lamp-control, lamp-bridge, lamp-skills, lamp-actions, lamp-phonon, lamp-ears,
+# lamp-name, lamp-tasks, lamp-schedule, lamp-expression and lamp-controls, with a lamp's built-in skills, for
+# Linux x86_64 and macOS arm64. Each bundle is run (the kit's `lm hello`) before it is kept.
+# When a kit release (tag lampos-kit-*) is published, the two bundles and their .sha256 are built
+# from its tag's commit, which must be on lamp-voice, and attached to it. By hand, with a tag,
+# lamp-voice's bundles are attached to that kit release. Every other run keeps artifacts only.
+on:
+  push:
+    branches: [lamp-voice]
+    paths:
+      - 'lampOS/crates/sim/**'
+      - 'lampOS/dev/bridge/**'
+      - 'lampOS/crates/ears/**'
+      - 'lampOS/crates/name/**'
+      - 'lampOS/tools/native-sim*.sh'
+      - 'lampOS/tools/mujoco/**'
+      - '.github/workflows/lampos-sim-bundle.yml'
+  pull_request:
+    branches: [lamp-voice]
+    paths:
+      - 'lampOS/tools/native-sim*.sh'
+      - 'lampOS/tools/mujoco/**'
+      - '.github/workflows/lampos-sim-bundle.yml'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'A kit release to attach the bundles to (lampos-kit-X.Y.Z); empty: none'
+        required: false
+        type: string
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lampos-sim-bundle-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bundle:
+    name: lampOS virtual lamp bundle — ${{ matrix.platform }}
+    if: github.event_name != 'release' || startsWith(github.event.release.tag_name, 'lampos-kit-')
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # 22.04, not newer: its glibc (2.35) is the oldest the Linux bundle then asks for.
+          - platform: linux-x64
+            runner: ubuntu-22.04
+          - platform: macos-arm64
+            runner: macos-15
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - name: system packages (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          # The runner image's own third-party apt sources (packages.microsoft.com and the like): nothing is installed from
+          # them, and with --error-on=any one that answers 403 fails the job (train 1468). Ubuntu's own stay: ubuntu.sources,
+          # and any that names an Ubuntu archive or the image's mirror list (mirror+file:).
+          for s in /etc/apt/sources.list.d/*; do
+            [ -f "$s" ] || continue
+            [ "${s##*/}" = ubuntu.sources ] && continue
+            grep -qE '(archive|security|ports)\.ubuntu\.com|mirror\+file:' "$s" || { echo "apt: without $s"; sudo rm -f "$s"; }
+          done
+          sudo apt-get --error-on=any update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            ca-certificates curl git build-essential pkg-config clang libclang-dev libasound2-dev
+      - uses: actions/checkout@v4
+      - name: Rust 1.96.0
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.96.0
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: restore the registry
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: lampos-sim-bundle-${{ matrix.platform }}-${{ hashFiles('lampOS/Cargo.lock') }}
+          restore-keys: lampos-sim-bundle-${{ matrix.platform }}-
+      - name: native-sim.sh takes only a kit release's bundle, checked
+        run: bash lampOS/tools/native-sim-test.sh
+      - name: build (release)
+        working-directory: lampOS
+        run: |
+          cargo build --release --locked -p lamp-sim -p lamp-body -p lamp-control -p lamp-skills -p lamp-bridge \
+            -p lamp-actions -p lamp-phonon -p lamp-ears -p lamp-name -p lamp-tasks \
+            -p lamp-schedule -p lamp-expression -p lamp-controls \
+            -p lamp-voice -p lamp-same-voice -p lamp-memory -p lamp-policy --features lamp-tasks/sim-paths,lamp-voice/sim-paths
+          cargo build --release --locked -p lamp-cloud --example forwarder
+          cargo build --release --locked -p lamp-update --bin lamp-update
+      - name: pack, then run the unpacked bundle with the kit
+        working-directory: lampOS
+        run: |
+          bash tools/native-sim-bundle.sh target/release ${{ matrix.platform }} "$RUNNER_TEMP/bundle"
+          cat "$RUNNER_TEMP/bundle"/*.txt >> "$GITHUB_STEP_SUMMARY"
+      # `native-sim.sh --mujoco`'s download, the same for both platforms: built once, on Linux, and run there.
+      - uses: actions/setup-python@v5
+        if: matrix.platform == 'linux-x64'
+        with:
+          python-version: '3.12'
+      - name: pack the MuJoCo world, then one line starts it
+        if: matrix.platform == 'linux-x64'
+        run: |
+          git lfs pull --include robots/lamp/hardware/cad/glb/lamp.glb
+          python -m venv "$RUNNER_TEMP/mj" && "$RUNNER_TEMP/mj/bin/pip" install -q -r lampOS/tools/mujoco/requirements-build.txt
+          "$RUNNER_TEMP/mj/bin/python" lampOS/tools/mujoco/lamp/build_assets.py --out "$RUNNER_TEMP/model"
+          bash lampOS/tools/native-sim-mujoco-pack.sh "$RUNNER_TEMP/model" "$RUNNER_TEMP/bundle"
+          bash lampOS/tools/native-sim-mujoco-check.sh "$RUNNER_TEMP/bundle/lamp-sim-linux-x64.tar.gz"
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
+        with:
+          name: lamp-sim-${{ matrix.platform }}
+          path: ${{ runner.temp }}/bundle/
+          if-no-files-found: error
+          retention-days: 30
+
+  # The only job that may write: it runs no code of the checkout, it moves the built files.
+  attach:
+    name: lampOS virtual lamp bundle — on the kit's release
+    needs: bundle
+    if: >-
+      (github.event_name == 'release' && startsWith(github.event.release.tag_name, 'lampos-kit-'))
+      || (github.event_name == 'workflow_dispatch' && inputs.tag != '')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - name: only lamp-voice's code goes on a kit release
+        run: |
+          case $TAG in lampos-kit-*) ;; *) echo "not a kit release: $TAG"; exit 1 ;; esac
+          state=$(gh api "repos/$GH_REPO/compare/lamp-voice...$GITHUB_SHA" -q .status)
+          case $state in identical | behind) ;; *) echo "$GITHUB_SHA is not on lamp-voice ($state)"; exit 1 ;; esac
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: lamp-sim-*
+          merge-multiple: true
+          path: bundles
+      - name: attach both bundles and their checksums
+        working-directory: bundles
+        run: |
+          for part in linux-x64 macos-arm64 mujoco voice-linux-x64 voice-macos-arm64 full-linux-x64 full-macos-arm64; do sha256sum -c "lamp-sim-$part.tar.gz.sha256"; done
+          gh release upload "$TAG" lamp-sim-*.tar.gz lamp-sim-*.tar.gz.sha256 --clobber

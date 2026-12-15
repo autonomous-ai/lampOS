@@ -1,20 +1,15 @@
-//! `lamp-peek`: the read-only page on an office lamp (#2141, docs/peek.md).
-//! Off unless `LAMP_PEEK=on`. Answers on `LAMP_PEEK_LISTEN` (127.0.0.1:8077
-//! unless set); anywhere but this machine only with a token, from
-//! `$CREDENTIALS_DIRECTORY/peek-token` (`LoadCredential=peek-token:...`).
-//! `LAMP_PEEK=monitor` is monitor mode instead (#5883): on 0.0.0.0:80
+//! Only the owner's `LAMP_PEEK=monitor` starts the page, on 0.0.0.0:80
 //! unless set, to the local network only, by one-time codes from the admin
 //! socket (`LAMP_PEEK_ADMIN_SOCKET`), never the token. In monitor mode
 //! the turns are kept 7 days in `$STATE_DIRECTORY/turns.jsonl` (#9211);
 //! in any other mode, the switch off too, that file is removed at start.
 use lamp_bus::Bus;
 use lamp_peek::{
-    DEFAULT_LISTEN, DEFAULT_SESSIONS, LISTEN, SESSIONS, SWITCH, TOKEN_CREDENTIAL, check_listen,
+    DEFAULT_SESSIONS, LISTEN, SESSIONS, SWITCH,
     history::{self, History},
     monitor::{self, Monitor},
     monitor_mode,
     serve::{self, Peek},
-    switched_on,
     timeline::Timeline,
     units,
     watch::{self, Seen},
@@ -31,14 +26,6 @@ use std::{
     },
     thread,
 };
-
-/// The token from systemd's credentials, if it gave one.
-fn token() -> Option<String> {
-    let directory = env::var_os("CREDENTIALS_DIRECTORY")?;
-    let text = std::fs::read_to_string(PathBuf::from(directory).join(TOKEN_CREDENTIAL)).ok()?;
-    let token = text.trim();
-    (!token.is_empty()).then(|| token.to_owned())
-}
 
 /// lamp-peek's own folder: its admin socket's (`/run/lampos-peek` unless
 /// `LAMP_PEEK_ADMIN_SOCKET` says), where monitor mode's flag and words
@@ -64,40 +51,21 @@ fn main() -> ExitCode {
     if !monitor && let Some(kept) = &kept {
         history::forget(kept);
     }
-    let kept = kept.filter(|_| monitor);
-    // Monitor mode's flag (#9211): removed in any other mode before
-    // anything else, so words stop with the mode; made in it only once its
-    // words socket listens ([`run`]).
-    if !monitor && let Err(error) = words::set_flag(&own_folder(), false) {
-        eprintln!("lamp-peek: monitor flag not removed: {error}");
-    }
-    if !monitor && !switched_on(switch.as_deref()) {
-        eprintln!("lamp-peek: off ({SWITCH} is not on)");
+    // Monitor mode (#9211, said on `peek/monitor` since #10152): said off
+    // in any other mode before anything else, so words stop with the mode;
+    // said on only once its words socket listens ([`run`]).
+    if !monitor {
+        drop(words::Mode::say(lamp_bus::Bus::from_environment(), false));
+        eprintln!("lamp-peek: off ({SWITCH} is not monitor)");
         return ExitCode::SUCCESS;
     }
-    let default_listen = if monitor {
-        monitor::DEFAULT_LISTEN
-    } else {
-        DEFAULT_LISTEN
-    };
-    let listen = env::var(LISTEN).unwrap_or_else(|_| default_listen.to_owned());
+    let listen = env::var(LISTEN).unwrap_or_else(|_| monitor::DEFAULT_LISTEN.to_owned());
     let Ok(listen) = listen.parse::<SocketAddr>() else {
         eprintln!("lamp-peek: {LISTEN}={listen} is not an address and port");
         return ExitCode::from(2);
     };
-    // Monitor mode drops the static token for one-time codes.
-    let token = if monitor { None } else { token() };
-    if !monitor && let Err(why) = check_listen(listen, token.as_deref()) {
-        eprintln!("lamp-peek: {why}");
-        return ExitCode::from(2);
-    }
-    let monitor = monitor.then(|| Arc::new(Monitor::new(monitor::own_names())));
-    let monitoring = monitor.is_some();
-    let ran = run(listen, token, monitor, kept);
-    // Its words end with it, whatever stopped it (#9211).
-    if monitoring {
-        let _ = words::set_flag(&own_folder(), false);
-    }
+    let ran = run(listen, kept);
+    drop(words::Mode::say(lamp_bus::Bus::from_environment(), false));
     match ran {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
@@ -107,32 +75,23 @@ fn main() -> ExitCode {
     }
 }
 
-fn run(
-    listen: SocketAddr,
-    token: Option<String>,
-    monitor: Option<Arc<Monitor>>,
-    kept: Option<PathBuf>,
-) -> std::io::Result<()> {
+fn run(listen: SocketAddr, kept: Option<PathBuf>) -> std::io::Result<()> {
     let bus = Bus::from_environment()?;
-    if let Some(monitor) = &monitor {
+    let monitor = Arc::new(Monitor::new(monitor::own_names()));
+    {
         let path = env::var_os(monitor::ADMIN_SOCKET).map_or_else(
             || PathBuf::from(monitor::DEFAULT_ADMIN_SOCKET),
             PathBuf::from,
         );
         let admin = monitor::bind_admin(&path)?;
-        let monitor = Arc::clone(monitor);
+        let monitor = Arc::clone(&monitor);
         // Ends with the process.
         thread::Builder::new()
             .name("lamp-peek-admin".into())
             .spawn(move || monitor::admin(&admin, &monitor))?;
     }
-    let mode = if monitor.is_some() {
-        "dev monitor, local network only"
-    } else {
-        "read-only"
-    };
-    // Words heard and said are kept in monitor mode only.
-    let mut timeline = Timeline::new(monitor.is_some());
+    let mode = "dev monitor, local network only";
+    let mut timeline = Timeline::new(true);
     // And there, the turns kept before a restart come back (#9211).
     let writing = match &kept {
         Some(path) => {
@@ -152,10 +111,12 @@ fn run(
     let at_stop = Arc::clone(&seen);
     // Monitor mode's words socket (#9211): a turn's exchange and a task's
     // steps with their words, from the voice and lamp-tasks alone, as the
-    // kernel names them. Ends with the process.
-    if monitor.is_some() {
+    // kernel names them. Ends with the process. The mode is said on
+    // `peek/monitor` once it listens, for as long as this runs, and off when
+    // it ends (#10152).
+    let _said_mode = {
         let listener = words::bind(&own_folder())?;
-        words::set_flag(&own_folder(), true)?;
+        let said = words::Mode::say(Ok(bus.clone()), true);
         let seen = Arc::clone(&seen);
         let lampos = lamp_ipc::caller::uid_named("lampos");
         thread::Builder::new()
@@ -165,7 +126,8 @@ fn run(
                     lamp_ipc::monitor::writer_may(caller, lampos)
                 });
             })?;
-    }
+        said
+    };
     let stop = Arc::new(AtomicBool::new(false));
     let watching = thread::Builder::new()
         .name("lamp-peek-watch".into())
@@ -176,11 +138,11 @@ fn run(
     let peek = Arc::new(Peek {
         bus,
         seen,
-        token,
+        token: None,
         sessions: env::var_os(SESSIONS)
             .map_or_else(|| PathBuf::from(DEFAULT_SESSIONS), PathBuf::from),
         units: Arc::new(units::read),
-        monitor,
+        monitor: Some(monitor),
         history: kept,
     });
     let runtime = tokio::runtime::Builder::new_current_thread()

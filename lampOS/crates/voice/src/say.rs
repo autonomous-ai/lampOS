@@ -42,7 +42,7 @@
 //!   [`SKILL_WAITS_US`], and then says it itself.
 //! - **A skill's own sound** (#938, `sounds/`): in place of the words,
 //!   `sound` is the absolute path of a short WAV under the skills folder
-//!   ([`SOUNDS_ENVIRONMENT`]), read and checked ([`read_sound`]) on the
+//!   ([`DEFAULT_SOUNDS`]), read and checked ([`read_sound`]) on the
 //!   client's thread when the ask arrives, never on the voice's loop. Its
 //!   samples are taken at the voice's next pass and played at once as a
 //!   turn of the lamp's own, as the head tap's "hm?" is, through the same
@@ -105,7 +105,7 @@
 //! - **A paired computer's clip** (the local leader's 3 Nov, lamp-control's
 //!   `sound` of a clip it keeps): in place of the words, `clip` is the
 //!   absolute path of a WAV under lamp-control's clips folder
-//!   ([`CLIPS_ENVIRONMENT`]), read on the client's thread with a skill
+//!   ([`DEFAULT_CLIPS`]), read on the client's thread with a skill
 //!   sound's format and loudness checks and up to 30 s ([`read_clip`]), and
 //!   played as an exact line is, through [`may_play_exact`].
 //! - **A built-in cue**: `cue: "hum"` makes the existing short hum at its
@@ -147,7 +147,7 @@
 //!   (the lamp's quiet hours, the owner not seen alone outside the private
 //!   room, agreed already); the Live route refuses it as it is taken.
 //!
-//! - **The lamp's agent's answer** (`crate::agent_asks`, Heron's P2s on
+//! - **The lamp's agent's answer** (Heron's P2s on
 //!   #7509): `quoted` from the skill [`AGENT_SKILL`] is the agent's answer
 //!   ([`Words::Agent`], at most [`MOST_AGENT_BYTES`]), taken without
 //!   `LAMP_ADDON_SAY`, never urgent, framed by [`agent_turn`] as untrusted
@@ -197,17 +197,10 @@ pub const ENVIRONMENT: &str = "LAMP_SAY";
 pub const ADDON_SAY_ENVIRONMENT: &str = "LAMP_ADDON_SAY";
 /// Whether [`ADDON_SAY_ENVIRONMENT`] was `on` when the service started.
 static ADDON_SAY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-/// A dev lamp's switch, off unless `on`: a skill's sound is not held to
-/// one in [`SOUND_EVERY_US`], so a demo can sound as often as it asks; every
-/// other gate stays. Never on a product: there a living thing chimes
-/// rarely.
-pub const EVERY_SOUND_ENVIRONMENT: &str = "LAMP_VOICE_EVERY_SOUND";
-/// Whether [`EVERY_SOUND_ENVIRONMENT`] was `on` when the service started.
-static EVERY_SOUND: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// An add-on's quoted line, at most, as its folder holds it.
 pub const MOST_QUOTED_BYTES: usize = 300;
-/// The skill name of the lamp's agent's answers (`crate::agent_asks`,
-/// `lamp_services::VOICE_ASK_SKILL`): a `quoted` line asked as it is the
+/// The skill name of the lamp's agent's answers
+/// (`lamp_services::VOICE_ASK_SKILL`): a `quoted` line asked as it is the
 /// agent's answer ([`Words::Agent`]). No skill is ever put on so named
 /// (`lamp_skills::package::RESERVED_NAMES`).
 pub const AGENT_SKILL: &str = "voice-ask";
@@ -221,17 +214,13 @@ pub const GROUP_ENVIRONMENT: &str = "LAMP_SAY_GROUP";
 /// The voice runs as root and its own runtime directory is closed to
 /// others: the socket has a directory of its own.
 pub const DEFAULT_SOCKET: &str = "/run/lampos-say/say.sock";
-/// The skills folder, absolute: a sound is played only from under it.
-pub const SOUNDS_ENVIRONMENT: &str = "LAMP_SAY_SOUNDS";
-/// `lamp-skills`'s own folder, when [`SOUNDS_ENVIRONMENT`] is unset.
+/// The skills folder, absolute, `lamp-skills`'s own: a sound is played
+/// only from under it.
 pub const DEFAULT_SOUNDS: &str = "/var/lib/lampOS/skills";
 /// At most one skill's sound this often: a living thing chimes rarely.
 pub const SOUND_EVERY_US: u64 = 30_000_000;
-/// lamp-control's folder of paired computers' clips, absolute: a clip is
-/// played only from under it.
-pub const CLIPS_ENVIRONMENT: &str = "LAMP_SAY_CLIPS";
-/// lamp-control's own (its state folder's `sounds`), when
-/// [`CLIPS_ENVIRONMENT`] is unset.
+/// lamp-control's folder of paired computers' clips, absolute, its own
+/// (its state folder's `sounds`): a clip is played only from under it.
 pub const DEFAULT_CLIPS: &str = "/var/lib/lampos-control/sounds";
 /// The longest note or text: a written turn is at most 1,024 bytes, and a
 /// text goes with the words that tell the model to say it as it is.
@@ -531,7 +520,7 @@ enum Taking {
     Refused,
     /// Near the end of the lamp's day: all but [`unasked_worded`].
     NearDayEnd,
-    /// During the care hold (`LAMP_CARE_LINE`): only what a person asked
+    /// During the care hold (#7689): only what a person asked
     /// for ([`asked_for`]).
     Asked,
 }
@@ -543,8 +532,7 @@ enum Taking {
 /// (`crate::made_run::answers_now`, whatever its words: a made skill's
 /// `Made` line answers the run, the first builder's P1 on #7738), or one of
 /// the lamp's agent's lines ([`AGENT_SKILL`], a reserved name): its answer
-/// and its fixed lines answer the owner's own ask (`crate::agent_asks`,
-/// the Reviewer-lead's P2 on #7738).
+/// and its fixed lines answer the owner's own ask (the Reviewer-lead's P2 on #7738).
 fn unasked_worded(request: &Request) -> bool {
     if request.skill == AGENT_SKILL || crate::made_run::answers_now(&request.skill, Instant::now())
     {
@@ -588,7 +576,7 @@ pub enum Words {
     /// An add-on's line (#2530 part 2): a partner's words, untrusted, never
     /// an instruction; the model is told so and may leave it unsaid.
     Quoted(String),
-    /// The lamp's agent's answer to a live ask (`crate::agent_asks`, a
+    /// The lamp's agent's answer to a live ask (a
     /// `quoted` line of [`AGENT_SKILL`]): untrusted words, framed as never
     /// an instruction ([`agent_turn`]), asked with no functions and kept
     /// out of memory as an add-on's quoted line is, and never urgent. With
@@ -634,7 +622,7 @@ pub enum Words {
         pieces: Option<Arc<tts_cache::Pieces>>,
     },
     /// A paired computer's own clip (docs/control.md, "Sounds"), by its
-    /// path under lamp-control's clips folder ([`CLIPS_ENVIRONMENT`]),
+    /// path under lamp-control's clips folder ([`DEFAULT_CLIPS`]),
     /// until the client's thread reads it ([`read_clip`]) into an
     /// [`Self::ExactSound`]: played as an exact line is.
     ClipAt(PathBuf),
@@ -646,8 +634,7 @@ pub enum Words {
     TurnStart {
         prompt: Option<String>,
         after: Option<u64>,
-        /// The language the turn is heard in (`language`, one value:
-        /// [`crate::turn_language`]); none is the lamp's own, as always.
+        /// Legacy language request, accepted and ignored.
         language: Option<crate::turn_language::TurnLanguage>,
     },
     /// lamp-control asks for the turn it opened as `id` to be ended
@@ -701,8 +688,8 @@ impl Words {
 }
 
 /// The written turn for an add-on's line: quoted, marked untrusted and never
-/// an instruction, the model free to leave it unsaid. Both routes take it
-/// from here, so they say it alike.
+/// an instruction. Local chat can leave it unsaid. The agent route reads
+/// the validated payload directly without asking a model.
 pub fn quoted_turn(line: &str) -> String {
     let line: String = line.chars().filter(|c| !matches!(c, '«' | '»')).collect();
     format!(
@@ -751,6 +738,21 @@ pub fn made_words(turn: &str) -> Option<&str> {
         .strip_prefix('«')?
         .strip_suffix('»')
         .filter(|words| !words.is_empty() && !words.contains(['«', '»']))
+}
+
+/// Recover only the payload of a canonical quoted say. Matching the whole
+/// envelope keeps a malformed note or nested quote out of speech. The caller
+/// must also check the written turn's quoted bit.
+pub(crate) fn quoted_words(turn: &str) -> Option<&str> {
+    let (_, tail) = turn.split_once('«')?;
+    let words = tail.strip_suffix('»')?;
+    if words.is_empty() || words.chars().any(char::is_control) {
+        return None;
+    }
+    ((words.len() <= MOST_QUOTED_BYTES && quoted_turn(words) == turn)
+        || (words.len() <= MOST_AGENT_BYTES && agent_turn(words) == turn)
+        || (words.len() <= MOST_WORDS_BYTES && made_turn(words) == turn))
+        .then_some(words)
 }
 
 /// Where the words of a `from` ask are kept, in the voice.
@@ -927,8 +929,7 @@ struct Wire {
     #[serde(default)]
     after: Option<u64>,
     /// With `turn: "start"` only: the language the turn is heard in
-    /// ([`crate::turn_language::TurnLanguage`], a closed set), ignored
-    /// unless `LAMP_SECOND_TURN_LANGUAGE=on`.
+    /// ([`crate::turn_language::TurnLanguage`], a closed set), validated but ignored.
     #[serde(default)]
     language: Option<String>,
     /// A computer's mute: `false` holds one, `true` lifts it
@@ -1343,6 +1344,7 @@ pub fn parse_from(line: &str, caller: Caller) -> Result<Request, String> {
     if !(1..=LONGEST_EXPIRY_MS).contains(&expires_in_ms) {
         return Err(format!("expires_in_ms is 1 to {LONGEST_EXPIRY_MS}"));
     }
+    let answers = wire.answers || answers_by_caller(caller, &skill);
     Ok(Request {
         skill,
         words,
@@ -1362,8 +1364,19 @@ pub fn parse_from(line: &str, caller: Caller) -> Result<Request, String> {
             app,
         },
         quiet: wire.quiet,
-        answers: wire.answers,
+        answers,
     })
+}
+
+/// Whether `skill` from `caller` answers what the person is doing now, so a
+/// talk never holds it ([`waits_out_talk`], #9766): the WiFi helper's line on
+/// the WiFi change the person asked for aloud (`lamp-setup`'s
+/// `say_as("wifi", ..)`) and lamp-cloud's setup note in the person's language
+/// (`onboarding_page::SAY_SKILL`). Told by the caller, as [`APP_SKILL`] is,
+/// since `answers` on the wire goes only with an exact line.
+fn answers_by_caller(caller: Caller, skill: &str) -> bool {
+    (caller == Caller::WifiHelper && skill == "wifi")
+        || (caller == Caller::Cloud && skill == "onboarding-app")
 }
 
 /// A `task_yes` ask's priority as said (#8414, the Reviewer-lead's P3 on
@@ -1871,7 +1884,7 @@ pub struct Ticket {
     pieces: Option<Arc<tts_cache::Pieces>>,
     /// A skill's say, exact line, sound or stream nobody asked for
     /// ([`asked_for`] false when it was taken): the care hold
-    /// (`LAMP_CARE_LINE`, #7689) cuts it if it is under way.
+    /// (#7689) cuts it if it is under way.
     unasked: bool,
 }
 
@@ -2228,31 +2241,6 @@ impl Says {
             std::env::var(ADDON_SAY_ENVIRONMENT).ok().as_deref() == Some("on"),
             std::sync::atomic::Ordering::Relaxed,
         );
-        crate::speaker_stream::set(
-            std::env::var(crate::speaker_stream::ENVIRONMENT)
-                .ok()
-                .as_deref()
-                == Some("on"),
-        );
-        crate::speaker_stream::set_long_form(
-            std::env::var(crate::speaker_stream::LONG_FORM_ENVIRONMENT)
-                .ok()
-                .as_deref()
-                == Some("on"),
-        );
-        crate::speaker_stream::set_gain(
-            std::env::var(crate::speaker_stream::GAIN_ENVIRONMENT)
-                .ok()
-                .as_deref()
-                == Some("on"),
-        );
-        let every_sound = std::env::var(EVERY_SOUND_ENVIRONMENT).ok().as_deref() == Some("on");
-        if every_sound {
-            eprintln!(
-                "lamp-voice: every skill sound may play, a dev lamp's switch (LAMP_VOICE_EVERY_SOUND=on)"
-            );
-        }
-        EVERY_SOUND.store(every_sound, std::sync::atomic::Ordering::Relaxed);
         let path = socket_path();
         let group = match std::env::var(GROUP_ENVIRONMENT) {
             Ok(name) => match fs::read_to_string("/etc/group")
@@ -2269,12 +2257,14 @@ impl Says {
             },
             Err(_) => None,
         };
-        let sounds = std::env::var_os(SOUNDS_ENVIRONMENT)
-            .map_or_else(|| PathBuf::from(DEFAULT_SOUNDS), PathBuf::from);
-        let clips = std::env::var_os(CLIPS_ENVIRONMENT)
-            .map_or_else(|| PathBuf::from(DEFAULT_CLIPS), PathBuf::from);
         let recordings = recordings.with_cache(tts_cache::from_environment());
-        match Self::serve_with_clips(&path, group, &sounds, &clips, recordings) {
+        match Self::serve_with_clips(
+            &path,
+            group,
+            Path::new(DEFAULT_SOUNDS),
+            Path::new(DEFAULT_CLIPS),
+            recordings,
+        ) {
             Ok(says) => {
                 eprintln!("lamp-voice: the say service listens at {}", path.display());
                 Some(says)
@@ -2813,7 +2803,7 @@ impl Says {
         self.next_of(|request| taken_as_a_turn(request) && asked_for(request, now))
     }
 
-    /// While the care hold holds (`LAMP_CARE_LINE`, #7689): every waiting
+    /// While the care hold holds (#7689): every waiting
     /// exact line, sound and stream nobody asked for ([`asked_for`]) is
     /// answered refused with [`CARE_HELD`] now, as their takers would play
     /// them at once; what a person asked for (the shutdown's last words, a
@@ -2844,7 +2834,7 @@ impl Says {
 }
 
 /// What a say nobody asked for is told when the care hold
-/// (`LAMP_CARE_LINE`, #7689) refuses or cuts it. It says nothing of why: a
+/// (#7689) refuses or cuts it. It says nothing of why: a
 /// skill or a computer is never told that words of self-harm were heard.
 pub const CARE_HELD: &str = "held: the lamp is not taking lines nobody asked for just now";
 
@@ -2853,7 +2843,7 @@ pub const CARE_HELD: &str = "held: the lamp is not taking lines nobody asked for
 pub const CARE_CUT: &str = "held";
 
 /// Whether `request` is one a person asked for, which the care hold
-/// (`LAMP_CARE_LINE`, #7689) lets through: the shutdown's last words, the
+/// (#7689) lets through: the shutdown's last words, the
 /// lamp's agent's answer to the owner's ask, a made skill's run the owner
 /// asked for now, or a line marked as answering the owner.
 pub fn asked_for(request: &Request, now: std::time::Instant) -> bool {
@@ -3278,7 +3268,7 @@ impl Says {
         self.take_of(now_us, Taking::NearDayEnd)
     }
 
-    /// [`Self::take`] during the care hold (`LAMP_CARE_LINE`, #7689): only
+    /// [`Self::take`] during the care hold (#7689): only
     /// a say a person asked for ([`asked_for`]); what nobody asked for
     /// waits, or expires.
     pub fn take_asked(&mut self, now_us: u64) -> Option<(String, u8, Ticket, bool)> {
@@ -4417,15 +4407,8 @@ pub struct SoundNow {
 
 /// Whether a skill's sound plays now, or why not: only at rest as a say
 /// needs it, [`QUIET_US`] after the last turn, and one sound in
-/// [`SOUND_EVERY_US`] (lifted on a dev lamp, [`EVERY_SOUND_ENVIRONMENT`]).
-/// It never waits for rest.
+/// [`SOUND_EVERY_US`]. It never waits for rest.
 pub fn may_play_sound(now: &SoundNow) -> Result<(), &'static str> {
-    may_play_sound_with(now, EVERY_SOUND.load(std::sync::atomic::Ordering::Relaxed))
-}
-
-/// [`may_play_sound`], with the dev lamp's switch said: `every_sound` lifts
-/// only the one-in-30-s rarity, never the other gates.
-pub fn may_play_sound_with(now: &SoundNow, every_sound: bool) -> Result<(), &'static str> {
     if now.paused {
         Err("the lamp is paused")
     } else if now.muted {
@@ -4440,10 +4423,9 @@ pub fn may_play_sound_with(now: &SoundNow, every_sound: bool) -> Result<(), &'st
         Err("a reminder is said first")
     } else if now.since_turn_us < QUIET_US {
         Err("the lamp spoke a moment ago")
-    } else if !every_sound
-        && now
-            .since_sound_us
-            .is_some_and(|since| since < SOUND_EVERY_US)
+    } else if now
+        .since_sound_us
+        .is_some_and(|since| since < SOUND_EVERY_US)
     {
         Err("a sound played less than 30 s ago")
     } else {
@@ -4696,61 +4678,6 @@ mod tests {
         playing: false,
         conversing: false,
     };
-
-    /// A dev lamp's `LAMP_VOICE_EVERY_SOUND=on`: a sound a moment after
-    /// another plays; off (the default and the product's), it is held to one
-    /// in 30 s. Every other gate holds either way.
-    #[test]
-    fn every_sound_lifts_only_the_thirty_seconds_on_a_dev_lamp() {
-        let soon = SoundNow {
-            since_sound_us: Some(1_000_000),
-            ..REST
-        };
-        assert_eq!(
-            may_play_sound_with(&soon, false),
-            Err("a sound played less than 30 s ago")
-        );
-        assert_eq!(may_play_sound_with(&soon, true), Ok(()));
-        for (gate, busy) in [
-            (
-                "paused",
-                SoundNow {
-                    paused: true,
-                    ..soon
-                },
-            ),
-            (
-                "muted",
-                SoundNow {
-                    muted: true,
-                    ..soon
-                },
-            ),
-            (
-                "speaking",
-                SoundNow {
-                    speaking: true,
-                    ..soon
-                },
-            ),
-            (
-                "listening",
-                SoundNow {
-                    listening: true,
-                    ..soon
-                },
-            ),
-            (
-                "just spoke",
-                SoundNow {
-                    since_turn_us: 0,
-                    ..soon
-                },
-            ),
-        ] {
-            assert!(may_play_sound_with(&busy, true).is_err(), "{gate}");
-        }
-    }
 
     #[test]
     fn a_sound_plays_only_at_rest_as_a_say_needs_it_and_once_in_30_s() {
@@ -5670,8 +5597,8 @@ mod tests {
         assert_eq!(ticket.skill, skill);
     }
 
-    /// The lamp's agent's fixed line (`crate::agent_asks`'s `FAILED_LINE`,
-    /// a note) answers the owner's own ask: near the day's end it still
+    /// The lamp's agent's fixed line (a note) answers the owner's own ask:
+    /// near the day's end it still
     /// goes, while a skill's note waits (the Reviewer-lead's P2 on #7738).
     #[test]
     fn near_the_day_end_the_agents_line_to_the_owners_ask_still_goes() {
@@ -6399,6 +6326,59 @@ mod tests {
         );
     }
 
+    /// #9766: a say that answers what the person is doing now is never held
+    /// by a talk: the WiFi helper's line on the voice-asked WiFi change
+    /// (`lamp-setup`'s `say_as("wifi", ..)`) and lamp-cloud's onboarding
+    /// note in the person's language (`onboarding_page::say_request`), each
+    /// as its own caller sends it. The same lines from any other caller, and
+    /// a normal skill's text from the WiFi helper, are held as ever.
+    #[test]
+    fn the_voice_asked_wifi_change_and_the_apps_setup_note_are_never_held() {
+        let wifi = r#"{"skill":"wifi","text":"Switching to Home now.","priority":7,"expires_in_ms":60000}"#;
+        let setup = r#"{"skill":"onboarding-app","note":"(Say only this, nothing before or after it: \"Open the app.\")","expires_in_ms":30000}"#;
+        let guard = r#"{"skill":"guard","text":"Hi.","expires_in_ms":60000}"#;
+        let (talk, last_turn) = talk_ended_at_100();
+        for (line, caller, held) in [
+            (wifi, Caller::WifiHelper, false),
+            (setup, Caller::Cloud, false),
+            (wifi, Caller::Other, true),
+            (setup, Caller::Other, true),
+            (guard, Caller::WifiHelper, true),
+            (guard, Caller::Other, true),
+        ] {
+            let request = parse_from(line, caller).unwrap();
+            let skill = request.skill.clone();
+            let (mut one, _answered) = asked(&skill, NORMAL_PRIORITY, 600 * S);
+            one.request = request;
+            let (mut says, ask) = Says::by_hand();
+            ask.send(one).unwrap();
+            let begun = pass(&mut says, &talk, true, last_turn, 115 * S);
+            assert_eq!(begun.is_none(), held, "{line} from {caller:?}");
+        }
+    }
+
+    /// #9766, the Lead's decision: the first stand's line (lamp-body's
+    /// priority-5 text, the owner's words swapped in as it is taken) is the
+    /// lamp's own, not an answer to the person, so a talk holds it by design:
+    /// not begun within the minute after the talk, begun once it is over.
+    #[test]
+    fn the_first_stands_line_is_held_by_a_talk_by_design_and_said_after() {
+        use lamp_body::first_stand::{GOING, SAY_EXPIRES_MS, SKILL};
+        let line = json!({"skill": SKILL, "text": GOING, "priority": 5,
+            "expires_in_ms": SAY_EXPIRES_MS});
+        let request = parse_from(&line.to_string(), Caller::Other).unwrap();
+        let (mut one, _answered) = asked(SKILL, NORMAL_PRIORITY, 600 * S);
+        one.request = request;
+        let (talk, last_turn) = talk_ended_at_100();
+        let (mut says, ask) = Says::by_hand();
+        ask.send(one).unwrap();
+        assert_eq!(pass(&mut says, &talk, true, last_turn, 115 * S), None);
+        assert_eq!(
+            pass(&mut says, &talk, true, last_turn, 160 * S).as_deref(),
+            Some(SKILL)
+        );
+    }
+
     /// #8773: without the switch nothing changes: the same say after the
     /// same talk is begun at 15 s of quiet since the last turn, as today,
     /// and is never held.
@@ -6857,7 +6837,7 @@ mod tests {
     }
 
     /// Dusty air's fixed line asked `quiet` (#5999), which a talk holds as a
-    /// note, refused by the care hold (`LAMP_CARE_LINE`, #7689).
+    /// note, refused by the care hold (#7689).
     fn refused_by_the_care_hold() -> LetGo {
         let (mut line, answered) = skills_ask("dusty-air", 600_000, 105 * S);
         line.request.words = Words::ExactSound {
@@ -9388,7 +9368,7 @@ mod tests {
         assert_eq!(mutes.count(), 0);
     }
 
-    /// The care hold (`LAMP_CARE_LINE`, #7689) over waiting asks: one of
+    /// The care hold (#7689) over waiting asks: one of
     /// each kind, from a skill and from the shutdown, in one queue.
     fn care_queue() -> (Says, Vec<(&'static str, mpsc::Receiver<Answer>)>) {
         let (mut says, ask) = Says::by_hand();

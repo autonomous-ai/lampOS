@@ -103,7 +103,9 @@ struct Counts {
     waits: Mutex<Vec<Vec<String>>>,
     /// What the held `wait` comes back with, once set.
     wait_ends: Mutex<Option<Vec<Ended>>>,
-    /// Each `watch` held, with the agent it named (`--push-watch`).
+    /// Simulate older Harness versions with no event stream.
+    no_watch_lane: AtomicBool,
+    /// Each `watch` held, with the agent it named.
     watches: Mutex<Vec<String>>,
     /// The `watch`es held now.
     watching: AtomicUsize,
@@ -366,6 +368,9 @@ impl Adapter for Script {
         Some(Arc::new(ScriptLane(self.counts.clone())))
     }
     fn watch_lane(&self) -> Option<Arc<dyn WatchLane>> {
+        if self.counts.no_watch_lane.load(Ordering::SeqCst) {
+            return None;
+        }
         Some(Arc::new(ScriptWatch(self.counts.clone())))
     }
     fn engines_lane(&self) -> Option<Arc<dyn EnginesLane>> {
@@ -618,7 +623,6 @@ impl Running {
             watch,
             progress,
             push_wait: false,
-            push_watch: false,
             close_told,
             targets_newer: None,
             set_up_later: None,
@@ -1125,6 +1129,7 @@ fn a_start_found_late_already_idle_is_done_told_and_closed() {
     for pushed in [true, false] {
         let what = if pushed { "wait" } else { "looks" };
         let mut s = Running::unstarted(false, true, true, true);
+        s.counts.no_watch_lane.store(true, Ordering::SeqCst);
         s.config.push_wait = pushed;
         s.start();
         *s.counts.plain.lock().unwrap() = Some("A poem about coffee.".into());
@@ -2119,6 +2124,7 @@ fn with_progress_tasks_now_says_each_task_and_its_last_step_and_the_words_stay_h
 #[test]
 fn a_held_wait_that_comes_back_reads_the_agent_at_once_and_keeps_its_idle_answer() {
     let mut s = Running::unstarted(false, false, true, false);
+    s.counts.no_watch_lane.store(true, Ordering::SeqCst);
     s.config.push_wait = true;
     s.start();
     // Nothing handed over: nothing waited on.
@@ -2157,7 +2163,19 @@ fn a_held_wait_that_comes_back_reads_the_agent_at_once_and_keeps_its_idle_answer
     assert_eq!(s.counts.reads.load(Ordering::SeqCst), 1);
 }
 
-/// #5230: with `--push-watch`, one Harness `watch` is held on the task's
+/// A stale product command would prevent the owner from starting.
+#[test]
+fn product_monitors_tasks_without_a_separate_event_flag() {
+    let command = include_str!("../../../deploy/product/lamp-tasks.service")
+        .lines()
+        .find_map(|line| line.strip_prefix("ExecStart="))
+        .unwrap();
+    let args: Vec<_> = command.split_whitespace().collect();
+    assert!(!args.contains(&"--push-watch"));
+    assert!(!args.contains(&"--no-watch"));
+}
+
+/// #5230: one Harness `watch` is held on the task's
 /// agent, a `working` line reads nothing, and `done` reads the agent at
 /// once and keeps its idle answer; the watch is then let go. With
 /// `--push-wait` too, the followed task is never also waited on. The
@@ -2165,7 +2183,6 @@ fn a_held_wait_that_comes_back_reads_the_agent_at_once_and_keeps_its_idle_answer
 #[test]
 fn a_held_watch_reads_the_agent_at_once_on_done_and_is_let_go() {
     let mut s = Running::unstarted(false, false, true, false);
-    s.config.push_watch = true;
     s.config.push_wait = true;
     s.start();
     let prepared = s.prepare();
@@ -2204,7 +2221,6 @@ fn a_held_watch_reads_the_agent_at_once_on_done_and_is_let_go() {
 #[test]
 fn a_watch_given_up_still_leaves_the_task_to_the_looks_and_it_settles_once() {
     let mut s = Running::unstarted(false, true, true, false);
-    s.config.push_watch = true;
     s.counts.watch_fails.store(true, Ordering::SeqCst);
     s.start();
     let bus = Bus::new(&s.config.bus_root).unwrap();
@@ -2281,7 +2297,6 @@ fn a_watch_given_up_still_leaves_the_task_to_the_looks_and_it_settles_once() {
 #[test]
 fn every_held_watch_ends_when_the_part_stops() {
     let mut s = Running::unstarted(false, false, true, false);
-    s.config.push_watch = true;
     s.start();
     let prepared = s.prepare();
     assert_eq!(s.trusted(s.confirmation(&prepared))["ok"], true);
@@ -2294,10 +2309,10 @@ fn every_held_watch_ends_when_the_part_stops() {
     assert_eq!(s.counts.watching.load(Ordering::SeqCst), 0);
 }
 
-/// Without `--push-watch` no watch is ever held, whatever the adapter has.
+/// Disabling the whole monitor still leaves the event stream idle.
 #[test]
-fn without_push_watch_no_watch_is_held() {
-    let s = Running::configured(false, false, true);
+fn without_monitoring_no_watch_is_held() {
+    let s = Running::configured(false, false, false);
     let prepared = s.prepare();
     assert_eq!(s.trusted(s.confirmation(&prepared))["ok"], true);
     s.wait(&prepared["id"], |v| {
@@ -2984,9 +2999,9 @@ fn prepared_for(s: &Running, target: &str, done: impl Fn(&Value) -> bool) -> Val
     }
 }
 
-/// #5978: with `LAMP_HERMES_ON_LAMP` (`lamp`), the lamp's own machine is a
+/// #5978: the lamp's own machine is a
 /// target, `lamp` with Hermes, only while its look says Hermes is
-/// installed; off, or Hermes missing there, it is left out as before. A
+/// installed; Hermes missing there, it is left out as before. A
 /// `prepare` for the office computer goes there while it is not known
 /// offline, and to the lamp, saying so, once it is; one asking for the
 /// lamp goes there whatever the computers. #8664: the computer's entry
@@ -3122,11 +3137,23 @@ fn a_lamp_with_no_computer_hands_work_to_its_own_hermes() {
     );
 }
 
+/// The app's choice of the lamp's default engine, as `app_engine_default`
+/// keeps it in the tasks folder: put there before the start.
+fn app_chose(s: &Running, engine: EngineKind) {
+    fs::create_dir_all(&s.config.dir).unwrap();
+    fs::set_permissions(&s.config.dir, fs::Permissions::from_mode(0o700)).unwrap();
+    fs::write(
+        s.config.dir.join(lamp_tasks::runtime::ENGINE_DEFAULT_FILE),
+        json!({"version": 1, "engine": engine}).to_string(),
+    )
+    .unwrap();
+}
+
 /// #6498, the lead's default (back from #6226's OpenClaw): with both of
 /// the lamp's engines on and installed, the lamp's target is Hermes and a
 /// hand-over to `lamp` starts Hermes on the lamp's own machine, its
-/// guidance in the lamp's folder; `LAMP_LAMP_ENGINE=openclaw` picks
-/// OpenClaw; with only one installed that one is the lamp's, whichever is
+/// guidance in the lamp's folder; the app's choice of OpenClaw picks
+/// it; with only one installed that one is the lamp's, whichever is
 /// chosen (unset with only OpenClaw: OpenClaw).
 #[test]
 fn the_lamps_engine_is_hermes_by_default_openclaw_when_chosen_or_the_one_installed() {
@@ -3139,22 +3166,22 @@ fn the_lamps_engine_is_hermes_by_default_openclaw_when_chosen_or_the_one_install
     let only_hermes = vec![row("hermes", Some(true), None)];
     for (chosen, rows, want) in [
         (None, both.clone(), Hermes),
-        (Some("openclaw"), both.clone(), Openclaw),
+        (Some(Openclaw), both.clone(), Openclaw),
         (None, only_openclaw, Openclaw),
-        (Some("openclaw"), only_hermes, Hermes),
+        (Some(Openclaw), only_hermes, Hermes),
     ] {
         let rows_names: Vec<String> = rows.iter().map(|row| row.engine.clone()).collect();
         let home = tempfile::tempdir().unwrap();
         let bin = wrapped_bin(&["hermes", "openclaw"]);
-        let side =
-            lamp_side(Some("on"), Some("on"), chosen, Some(home.path().to_owned())).map(|side| {
-                LampSide {
-                    bin: bin.path().to_owned(),
-                    ..side
-                }
-            });
+        let side = lamp_side(Some(home.path().to_owned())).map(|side| LampSide {
+            bin: bin.path().to_owned(),
+            ..side
+        });
         let (mut s, _) = engines_running(true);
         s.config.set_up_later.as_mut().unwrap().lamp = side;
+        if let Some(engine) = chosen {
+            app_chose(&s, engine);
+        }
         s.counts.machines.lock().unwrap().truncate(1);
         s.counts
             .engines
@@ -3210,8 +3237,8 @@ const COMPUTER: &str = "9d14f36b-e73a-4acb-9922-0bbb39cbc22e";
 /// answered "I can't reach Hermes", since the lamp's target came only from
 /// `harness machines`, which needs the sign-in. Now, signed out, the lamp
 /// is its own target while its engine is installed here (on Harness's
-/// `PATH`) and switched on, the one `LAMP_LAMP_ENGINE` puts first
-/// (Hermes unless set, #6498) among those installed: `lamp`, under this
+/// `PATH`) and switched on, the app's choice first (Hermes without one,
+/// #6498) among those installed: `lamp`, under this
 /// computer's own id, which Harness starts work on with no `--machine`.
 /// Harness's daemon is started at boot signed out too, the machines are
 /// never asked, and the health line says only the computers need the
@@ -3222,17 +3249,13 @@ fn a_lamp_never_signed_in_hands_work_to_its_own_engine() {
     let bin = tempfile::tempdir().unwrap();
     let (mut s, path) = engines_running(true);
     s.config.sign_in_by_code = true;
-    // Both of the lamp's engines on, OpenClaw chosen first (unset is
-    // Hermes first, #6498): each installed in turn becomes the target.
-    let mut side = lamp_side(
-        Some("on"),
-        Some("on"),
-        Some("openclaw"),
-        Some(home.path().to_owned()),
-    )
-    .unwrap();
+    // Both of the lamp's engines on, OpenClaw chosen in the app (Hermes
+    // first without a choice, #6498): each installed in turn becomes the
+    // target.
+    let mut side = lamp_side(Some(home.path().to_owned())).unwrap();
     side.bin = bin.path().to_owned();
     s.config.set_up_later.as_mut().unwrap().lamp = Some(side);
+    app_chose(&s, EngineKind::Openclaw);
     s.counts.signed_out.store(true, Ordering::SeqCst);
     *s.counts.computer.lock().unwrap() = Some(COMPUTER.into());
     s.start();
@@ -3409,7 +3432,8 @@ fn lamp_started(signed_out: bool, hold: bool) -> (Running, tempfile::TempDir, te
     let bin = tempfile::tempdir().unwrap();
     let (mut s, _) = engines_running(true);
     s.config.sign_in_by_code = true;
-    let mut side = lamp_side(Some("on"), None, None, Some(home.path().to_owned())).unwrap();
+    let mut side = lamp_side(Some(home.path().to_owned())).unwrap();
+    side.order = vec![EngineKind::Hermes];
     side.bin = bin.path().to_owned();
     s.config.set_up_later.as_mut().unwrap().lamp = Some(side);
     s.counts.signed_out.store(signed_out, Ordering::SeqCst);
@@ -3535,73 +3559,65 @@ fn a_hand_over_whose_daemon_never_starts_ends_not_sent_after_one_try() {
     assert_eq!(s.counts.daemon_starts.load(Ordering::SeqCst), 2);
 }
 
-/// #5978, the PM: with `LAMP_HERMES_ON_LAMP` off (unset, `off`, or any
-/// value but `on`), routing is as on stable. The lamp is listed as a
-/// Harness machine with Hermes installed, yet it is no target: the targets
-/// are the office computer alone, work naming no machine (the voice's
-/// `prepare` for its place's target, `office`) is started on the office
-/// computer with Claude Code, and a `prepare` for `lamp` is refused as no
-/// such target, never moved anywhere.
+/// #5978, the PM: with no home for the lamp's own machine, routing is as on
+/// stable. The lamp is listed as a Harness machine with Hermes installed,
+/// yet it is no target: the targets are the office computer alone, work
+/// naming no machine (the voice's `prepare` for its place's target,
+/// `office`) is started on the office computer with Claude Code, and a
+/// `prepare` for `lamp` is refused as no such target, never moved anywhere.
 #[test]
-fn with_hermes_on_lamp_off_work_naming_no_machine_goes_to_the_computer() {
+fn with_no_home_for_the_lamp_work_naming_no_machine_goes_to_the_computer() {
     let home = tempfile::tempdir().unwrap();
-    for value in [None, Some("off"), Some(""), Some("ON")] {
-        let side = lamp_side(value, None, None, Some(home.path().to_owned()));
-        assert!(side.is_none(), "{value:?}");
-        let (mut s, path) = engines_running(true);
-        s.config.set_up_later.as_mut().unwrap().lamp = side;
-        office_engines(&s, Ok(vec![row("claude", Some(true), Some(true))]));
-        s.counts
-            .engines
-            .lock()
-            .unwrap()
-            .insert("a".repeat(32), Ok(vec![row("hermes", Some(true), None)]));
-        s.start();
-        // The computer's agents are its own; the lamp's Hermes is not one.
-        let office = json!([{"alias":"office","engine":"claude","name":"Office iMac","agents":["claude"],"status":"online"}]);
-        targets_until(&s, office.clone());
-        // Looked at again, the lamp is still left out.
-        let looks = s.counts.engine_looks.load(Ordering::SeqCst);
-        let start = Instant::now();
-        while s.counts.engine_looks.load(Ordering::SeqCst) < looks + 3 {
-            assert!(start.elapsed() < LOOKED_AGAIN_WITHIN, "not looked again");
-            thread::sleep(Duration::from_millis(10));
-        }
-        assert_eq!(s.ask(json!({"op":"targets"}))["targets"], office);
-        let written: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
-        let targets = written["targets"].as_object().unwrap();
-        assert_eq!(targets.len(), 1, "{value:?}: {written}");
-        assert!(!targets.contains_key("lamp"), "{value:?}: {written}");
-        assert!(
-            !home.path().join("harnesses/lamp-tasks/lamp").exists(),
-            "{value:?}"
-        );
-        // The lamp asked for: no such target, nothing prepared.
-        assert_eq!(
-            s.ask(json!({"op":"prepare","guard":s.guard(),"text":"Private scripted task","target":"lamp"}))["error"],
-            "target",
-            "{value:?}"
-        );
-        // Work naming no machine: prepared and started on the computer.
-        let prepared = prepared_until(&s, None);
-        let id = prepared["id"].clone();
-        let task = s.ask(json!({"op":"get_task","id":id}));
-        assert_eq!(task["target"]["engine"], "claude", "{value:?}: {task}");
-        assert_eq!(task["target"]["machine_id"], "b".repeat(32));
-        assert_eq!(task["task"]["target_alias"], "office");
-        s.counts.idle.store(true, Ordering::SeqCst);
-        let confirm = json!({"op":"confirm","guard":s.guard(),"id":id,"prepared_digest":prepared["prepared_digest"],"session_id":s.status()["summary"]["session_id"]});
-        assert_eq!(s.trusted(confirm)["ok"], true, "{value:?}");
-        s.wait(&id, |v| v["task"]["dispatch"]["state"] == "accepted");
-        assert_eq!(
-            *s.counts.launched_on.lock().unwrap(),
-            [("b".repeat(32), EngineKind::Claude)],
-            "{value:?}"
-        );
+    let side = lamp_side(None);
+    let (mut s, path) = engines_running(true);
+    s.config.set_up_later.as_mut().unwrap().lamp = side;
+    office_engines(&s, Ok(vec![row("claude", Some(true), Some(true))]));
+    s.counts
+        .engines
+        .lock()
+        .unwrap()
+        .insert("a".repeat(32), Ok(vec![row("hermes", Some(true), None)]));
+    s.start();
+    // The computer's agents are its own; the lamp's Hermes is not one.
+    let office = json!([{"alias":"office","engine":"claude","name":"Office iMac","agents":["claude"],"status":"online"}]);
+    targets_until(&s, office.clone());
+    // Looked at again, the lamp is still left out.
+    let looks = s.counts.engine_looks.load(Ordering::SeqCst);
+    let start = Instant::now();
+    while s.counts.engine_looks.load(Ordering::SeqCst) < looks + 3 {
+        assert!(start.elapsed() < LOOKED_AGAIN_WITHIN, "not looked again");
+        thread::sleep(Duration::from_millis(10));
     }
-    // On, with a home: the lamp's side, as the on-case above.
-    assert!(lamp_side(Some("on"), None, None, Some(home.path().to_owned())).is_some());
-    assert!(lamp_side(Some("on"), None, None, None).is_none());
+    assert_eq!(s.ask(json!({"op":"targets"}))["targets"], office);
+    let written: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    let targets = written["targets"].as_object().unwrap();
+    assert_eq!(targets.len(), 1, "{written}");
+    assert!(!targets.contains_key("lamp"), "{written}");
+    assert!(!home.path().join("harnesses/lamp-tasks/lamp").exists());
+    // The lamp asked for: no such target, nothing prepared.
+    assert_eq!(
+        s.ask(
+            json!({"op":"prepare","guard":s.guard(),"text":"Private scripted task","target":"lamp"})
+        )["error"],
+        "target"
+    );
+    // Work naming no machine: prepared and started on the computer.
+    let prepared = prepared_until(&s, None);
+    let id = prepared["id"].clone();
+    let task = s.ask(json!({"op":"get_task","id":id}));
+    assert_eq!(task["target"]["engine"], "claude", "{task}");
+    assert_eq!(task["target"]["machine_id"], "b".repeat(32));
+    assert_eq!(task["task"]["target_alias"], "office");
+    s.counts.idle.store(true, Ordering::SeqCst);
+    let confirm = json!({"op":"confirm","guard":s.guard(),"id":id,"prepared_digest":prepared["prepared_digest"],"session_id":s.status()["summary"]["session_id"]});
+    assert_eq!(s.trusted(confirm)["ok"], true);
+    s.wait(&id, |v| v["task"]["dispatch"]["state"] == "accepted");
+    assert_eq!(
+        *s.counts.launched_on.lock().unwrap(),
+        [("b".repeat(32), EngineKind::Claude)]
+    );
+    // With a home, the lamp's side, as in the cases above.
+    assert!(lamp_side(Some(home.path().to_owned())).is_some());
 }
 
 /// #5199, as #8283 left it: an engine said not installed on that computer

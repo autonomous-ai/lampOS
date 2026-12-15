@@ -1,11 +1,11 @@
 //! The walk in the owner's language (#4473 (b), `docs/onboarding.md`, "The
 //! owner's language"). English never comes here: its rules and lines are
 //! the walk's own, byte for byte. For Vietnamese, Japanese, Chinese, Korean,
-//! French and Danish ([`crate::language::Language`]):
+//! French, Danish and Spanish ([`crate::language::Language`]):
 //! - what the person says is read by the same rules English is read by
 //!   (a yes, a no, the hello's answer, a question that is no answer, the
 //!   quiet hours), from each language's own words ([`Lexicon`]): whole words
-//!   in Vietnamese, French and Danish, the start of a word in Korean, whose endings join the
+//!   in Vietnamese, French, Danish and Spanish, the start of a word in Korean, whose endings join the
 //!   word, and anywhere in the line in Japanese and Chinese, which have no
 //!   spaces;
 //! - the walk's fixed lines keep their English note around them, the
@@ -1160,6 +1160,203 @@ const DANISH: Lexicon = Lexicon {
     short_name: 2,
 };
 
+// Spanish (#10520): whole words, as French and Danish; neutral Latin American
+// Spanish (the first owner is in Argentina), so "dale", "de una" and the
+// voseo "llamame" are heard too. "no" is a no word as "pas" and "ikke" are;
+// the yes phrases that hold it ("no hay problema", "por qué no", "cómo no")
+// and "no está mal" are taken out first. Not checked by a Spanish speaker yet.
+const SPANISH: Lexicon = Lexicon {
+    found: Found::Whole,
+    yes: &[
+        "sí",
+        "claro",
+        "claro que sí",
+        "dale",
+        "de una",
+        "ok",
+        "okay",
+        "okey",
+        "bueno",
+        "de acuerdo",
+        "está bien",
+        "perfecto",
+        "por supuesto",
+        "obvio",
+        "exacto",
+        "seguro",
+        "sin duda",
+        "adelante",
+        "listo",
+    ],
+    no: &["no", "nunca", "jamás", "para nada"],
+    yes_phrases: &[
+        "no hay problema",
+        "no hay drama",
+        "ningún problema",
+        "sin problema",
+        "sin problemas",
+        "no me molesta",
+        "no tengo problema",
+        "no pasa nada",
+        "por qué no",
+        "cómo no",
+    ],
+    strict_yes: &[
+        "sí",
+        "claro",
+        "claro que sí",
+        "sí claro",
+        "dale",
+        "de una",
+        "ok",
+        "okay",
+        "okey",
+        "de acuerdo",
+        "está bien",
+        "perfecto",
+        "por supuesto",
+        "obvio",
+        "exacto",
+        "seguro",
+        "sin duda",
+        "adelante",
+        "listo",
+    ],
+    strict_no: &[
+        "no",
+        "no gracias",
+        "nunca",
+        "jamás",
+        "para nada",
+        "de ninguna manera",
+        "ni hablar",
+    ],
+    put_off: &[
+        "quizás",
+        "quizá",
+        "tal vez",
+        "a lo mejor",
+        "capaz que",
+        "puede ser",
+        "probablemente",
+        "espera",
+        "esperá",
+        "espere",
+        "un momento",
+        "un segundo",
+        "no sé",
+        "no lo sé",
+        "ni idea",
+        "eh",
+        "em",
+        "mmm",
+        "hmm",
+        "pero",
+        "déjame pensar",
+        "dejame pensar",
+        "lo pienso",
+        "lo voy a pensar",
+        "vamos a ver",
+        "a ver",
+        "más tarde",
+        "luego",
+        "en un rato",
+        "todavía no",
+        "aún no",
+        "más despacio",
+        "explica",
+        "explícame",
+        "explicame",
+        "revisar",
+    ],
+    but: &[],
+    // Longest first: "muchas gracias" before its "gracias".
+    polite: &["por favor", "muchas gracias", "mil gracias", "gracias"],
+    question: &[],
+    hello: &["hola", "saludar", "saluda", "salúdame", "saludes"],
+    // Longest first: "buenas noches" before "buenas", so its "noches" is
+    // never read as a time.
+    greet: &[
+        "buenos días",
+        "buenas tardes",
+        "buenas noches",
+        "buen día",
+        "buenas",
+        "hola",
+        "hello",
+        "hi",
+    ],
+    again: &[
+        "repite",
+        "repítelo",
+        "repetí",
+        "repetir",
+        "otra vez",
+        "de nuevo",
+        "perdón",
+        "qué dijiste",
+        "cómo dijiste",
+        "no entendí",
+        "no te entendí",
+        "no escuché",
+        "no te escuché",
+    ],
+    ignore: &["no está mal", "nada mal"],
+    when: &[
+        "mañana",
+        "mediodía",
+        "tarde",
+        "noche",
+        "medianoche",
+        "madrugada",
+        "después",
+        "antes",
+        "la una",
+        "las dos",
+        "las tres",
+        "las cuatro",
+        "las cinco",
+        "las seis",
+        "las siete",
+        "las ocho",
+        "las nueve",
+        "las diez",
+        "las once",
+        "las doce",
+    ],
+    quiet: &[
+        "silencio",
+        "callada",
+        "callado",
+        "tranquila",
+        "tranquilo",
+        "calma",
+        "hora",
+        "horas",
+    ],
+    name_marks: &[
+        "me llamo",
+        "mi nombre es",
+        "mi nombre",
+        "llámame",
+        "llamame",
+        "llamarme",
+        "me dicen",
+        "yo soy",
+        "soy",
+    ],
+    not_a_name: &[
+        "bien", "listo", "lista", "aquí", "acá", "ocupado", "ocupada", "cansado", "cansada",
+        "lamp", "lámpara", "lampara",
+        // The call as Deepgram `es` may write it, as Danish's "hej"
+        // (#10520): "Ey", "Hei" or "Hay".
+        "hey", "ey", "hei", "hay", "eh", "mmm", "gracias", "nada", "súper", "genial", "perfecto",
+        "eso", "yo",
+    ],
+    short_answer: 5,
+    short_name: 2,
+};
+
 fn lexicon(language: Language) -> &'static Lexicon {
     match language {
         Language::Vietnamese => &VIETNAMESE,
@@ -1168,6 +1365,7 @@ fn lexicon(language: Language) -> &'static Lexicon {
         Language::Korean => &KOREAN,
         Language::French => &FRENCH,
         Language::Danish => &DANISH,
+        Language::Spanish => &SPANISH,
     }
 }
 
@@ -1378,8 +1576,8 @@ pub(super) fn read(language: Language, text: &str) -> Reading {
 }
 
 /// One fixed line in English and in each language, in that order: vi, ja,
-/// zh, ko, fr, da. A `{slot}` is filled before the line is said, in any language.
-type Line = (&'static str, [&'static str; 6]);
+/// zh, ko, fr, da, es. A `{slot}` is filled before the line is said, in any language.
+type Line = (&'static str, [&'static str; 7]);
 
 /// Every quoted line of the walk's notes: the skill's (`skills/onboarding/
 /// skill.toml`) and the code's (`skill.rs`).
@@ -1395,6 +1593,7 @@ pub(super) const LINES: &[Line] = &[
         "알겠어요, 나중에 마저 해요. 준비되면 앱을 열어 주세요.",
         "D'accord, on terminera plus tard. Ouvrez l'application quand vous serez prêt.",
         "Okay, vi gør det færdigt senere. Åbn appen, når du er klar.",
+        "De acuerdo, terminamos más tarde. Abre la app cuando estés listo.",
     ]),
     ("Your photos are already taken, so let's go on.", [
         "Ảnh của bạn đã chụp xong rồi, mình làm tiếp nhé.",
@@ -1403,6 +1602,7 @@ pub(super) const LINES: &[Line] = &[
         "사진은 이미 찍었으니 계속할게요.",
         "Vos photos sont déjà prises, alors continuons.",
         "Dine billeder er allerede taget, så lad os fortsætte.",
+        "Tus fotos ya están tomadas, así que sigamos.",
     ]),
     ("No problem, you can set me up again in the app any time.", [
         "Không sao, bạn có thể làm lại phần cài đặt trong app bất cứ lúc nào.",
@@ -1411,6 +1611,7 @@ pub(super) const LINES: &[Line] = &[
         "괜찮아요. 앱에서 언제든 다시 설정할 수 있어요.",
         "Pas de souci, vous pourrez me configurer à nouveau dans l'app quand vous voulez.",
         "Det gør ikke noget, du kan sætte mig op igen i appen når som helst.",
+        "No pasa nada, puedes configurarme de nuevo en la app cuando quieras.",
     ]),
     // A redo asked by voice with the walk led from the app
     // (`app_leads::REDO_IN_THE_APP`): the menu names stay as the app has them.
@@ -1421,6 +1622,7 @@ pub(super) const LINES: &[Line] = &[
         "다시 설정하려면 앱을 열고 Onboarding에서 Re-onboarding을 선택해 주세요.",
         "Pour me configurer à nouveau, ouvrez l'application et choisissez Onboarding, puis Re-onboarding.",
         "For at sætte mig op igen skal du åbne appen og vælge Onboarding og derefter Re-onboarding.",
+        "Para configurarme de nuevo, abre la app y elige Onboarding y luego Re-onboarding.",
     ]),
     ("Let's try another one, like: tell me to stand up every hour.", [
         "Mình thử việc khác nhé, chẳng hạn: nhắc mình đứng dậy mỗi giờ.",
@@ -1429,6 +1631,7 @@ pub(super) const LINES: &[Line] = &[
         "다른 걸 해 봐요. 예를 들어, 한 시간마다 일어서라고 알려 달라고 해 보세요.",
         "Essayons autre chose, par exemple : rappelle-moi de me lever toutes les heures.",
         "Lad os prøve noget andet, for eksempel: mind mig om at rejse mig hver time.",
+        "Probemos otra cosa, por ejemplo: recuérdame levantarme cada hora.",
     ]),
     // Approved required-face walk, #8971. Keep older entries unchanged for the
     // switch-off walk; these exact sentences and slots introduce no new cues.
@@ -1439,6 +1642,7 @@ pub(super) const LINES: &[Line] = &[
         "안녕하세요! 저는 당신의 램프예요. 서로 알아가 봐요. 첫 단계인 Wi-Fi는 이미 끝났어요. 5분 정도 걸려요. 평소 앉는 자리에 앉아 저를 봐 주세요.",
         "Bonjour ! Je suis votre lampe. Faisons connaissance. La première étape, le Wi-Fi, est déjà faite. Cela prend environ cinq minutes. Asseyez-vous à votre place habituelle et regardez-moi.",
         "Hej! Jeg er din lampe. Lad os lære hinanden at kende. Første trin, Wi-Fi, er allerede klaret. Det tager omkring fem minutter. Sæt dig, hvor du plejer at sidde, og kig på mig.",
+        "¡Hola! Soy tu lámpara. Vamos a conocernos. El primer paso, el Wi-Fi, ya está listo. Toma unos cinco minutos. Siéntate donde sueles sentarte y mírame.",
     ]),
     ("I'll learn your face so I know you and keep your memories yours.", [
         "Mình sẽ học khuôn mặt bạn để nhận ra bạn và giữ những ký ức của bạn đúng là của bạn.",
@@ -1447,6 +1651,7 @@ pub(super) const LINES: &[Line] = &[
         "당신을 알아보고 당신의 기억을 당신만의 것으로 지킬 수 있도록 얼굴을 익힐게요.",
         "Je vais apprendre à reconnaître votre visage pour savoir qui vous êtes et garder vos souvenirs bien à vous.",
         "Jeg lærer dit ansigt at kende, så jeg ved, at det er dig, og dine minder forbliver dine.",
+        "Voy a aprender tu cara para reconocerte y para que tus recuerdos sigan siendo solo tuyos.",
     ]),
     ("Could you scoot a little closer? I'd love a good look at you.", [
         "Bạn nhích lại gần một chút nhé? Mình muốn nhìn bạn rõ hơn.",
@@ -1455,6 +1660,7 @@ pub(super) const LINES: &[Line] = &[
         "조금만 더 가까이 와 주실래요? 얼굴을 잘 보고 싶어요.",
         "Pourriez-vous vous rapprocher un peu ? J'aimerais bien vous voir.",
         "Kan du rykke lidt tættere på? Jeg vil gerne se dig ordentligt.",
+        "¿Puedes acercarte un poquito? Me encantaría verte bien.",
     ]),
     ("Now turn your head a little to the left… and to the right. Perfect!", [
         "Giờ bạn quay đầu sang trái một chút… rồi sang phải. Tuyệt rồi!",
@@ -1463,6 +1669,7 @@ pub(super) const LINES: &[Line] = &[
         "이제 고개를 왼쪽으로 조금 돌려 주세요… 그리고 오른쪽으로요. 좋아요!",
         "Maintenant, tournez un peu la tête à gauche… puis à droite. Parfait !",
         "Drej nu hovedet lidt til venstre… og til højre. Perfekt!",
+        "Ahora gira la cabeza un poco a la izquierda… y a la derecha. ¡Perfecto!",
     ]),
     ("Take your time. Just look my way, like we're chatting.", [
         "Bạn cứ thong thả nhé. Chỉ cần nhìn về phía mình như lúc mình trò chuyện thôi.",
@@ -1471,6 +1678,7 @@ pub(super) const LINES: &[Line] = &[
         "천천히 하셔도 돼요. 우리 대화하듯이 저를 바라봐 주세요.",
         "Prenez votre temps. Regardez simplement vers moi, comme si nous discutions.",
         "Tag dig god tid. Kig bare hen på mig, som om vi snakker sammen.",
+        "Tómate tu tiempo. Solo mírame, como si estuviéramos conversando.",
     ]),
     ("Got it! I'll know you from now on.", [
         "Được rồi! Từ giờ mình sẽ nhận ra bạn.",
@@ -1479,6 +1687,7 @@ pub(super) const LINES: &[Line] = &[
         "기억했어요! 이제부터 당신을 알아볼 거예요.",
         "Ça y est ! Je vous reconnaîtrai désormais.",
         "Sådan! Nu kender jeg dig.",
+        "¡Listo! Desde ahora te voy a reconocer.",
     ]),
     ("Got it, {name}! I'll know you from now on.", [
         "Được rồi, {name}! Từ giờ mình sẽ nhận ra bạn.",
@@ -1487,6 +1696,7 @@ pub(super) const LINES: &[Line] = &[
         "기억했어요, {name}님! 이제부터 당신을 알아볼 거예요.",
         "Ça y est, {name} ! Je vous reconnaîtrai désormais.",
         "Sådan, {name}! Nu kender jeg dig.",
+        "¡Listo, {name}! Desde ahora te voy a reconocer.",
     ]),
     ("I couldn't finish learning your face just now. Let's try again.", [
         "Vừa rồi mình chưa học xong khuôn mặt bạn. Mình thử lại nhé.",
@@ -1495,6 +1705,7 @@ pub(super) const LINES: &[Line] = &[
         "방금은 얼굴을 다 익히지 못했어요. 다시 해 봐요.",
         "Je n'ai pas pu finir d'apprendre à reconnaître votre visage. Essayons encore.",
         "Jeg nåede ikke at lære dit ansigt at kende lige nu. Lad os prøve igen.",
+        "No pude terminar de aprender tu cara. Intentémoslo otra vez.",
     ]),
     ("{name}, did I get that right?", [
         "{name}, mình nghe đúng chưa?",
@@ -1503,6 +1714,7 @@ pub(super) const LINES: &[Line] = &[
         "{name}님, 제가 제대로 들었나요?",
         "{name}, j'ai bien compris ?",
         "{name}, fik jeg det rigtigt?",
+        "{name}, ¿lo entendí bien?",
     ]),
     ("Pet my head. A tap wakes me up or gets my attention, and a touch while I talk hushes me.", [
         "Vuốt đầu mình nhé. Chạm nhẹ là mình thức dậy hoặc chú ý tới bạn, còn chạm khi mình đang nói là mình im.",
@@ -1511,6 +1723,7 @@ pub(super) const LINES: &[Line] = &[
         "제 머리를 쓰다듬어 주세요. 톡 치면 깨어나거나 집중하고, 말하는 중에 만지면 조용해져요.",
         "Caressez-moi la tête. Une petite tape me réveille ou attire mon attention, et une caresse pendant que je parle me fait taire.",
         "Ae mit hoved. Et let tryk vækker mig eller fanger min opmærksomhed, og en berøring, mens jeg taler, får mig til at tie stille.",
+        "Acaríciame la cabeza. Un toquecito me despierta o llama mi atención, y si me tocas mientras hablo, me callo.",
     ]),
     ("Whenever you want me, start with 'Hey Lamp'. Give it a try when I stop talking.", [
         "Khi nào cần mình, bạn bắt đầu bằng 'Hey Lamp' nhé. Thử nói khi mình ngừng nói nha.",
@@ -1519,6 +1732,7 @@ pub(super) const LINES: &[Line] = &[
         "제가 필요할 때는 'Hey Lamp'로 시작해 주세요. 제가 말을 마치면 한번 해 보세요.",
         "Quand vous avez besoin de moi, commencez par « Hey Lamp ». Essayez quand j'aurai fini de parler.",
         "Når du vil have fat i mig, så start med »Hey Lamp«. Prøv det, når jeg er færdig med at tale.",
+        "Cuando me necesites, empieza con 'Hey Lamp'. Pruébalo cuando termine de hablar.",
     ]),
     ("That's me! Say 'Hey Lamp' whenever you need me.", [
         "Mình đây! Cứ nói 'Hey Lamp' mỗi khi cần mình nhé.",
@@ -1527,6 +1741,7 @@ pub(super) const LINES: &[Line] = &[
         "저예요! 필요할 때마다 'Hey Lamp'라고 불러 주세요.",
         "C'est moi ! Dites « Hey Lamp » chaque fois que vous avez besoin de moi.",
         "Det er mig! Sig »Hey Lamp«, når du har brug for mig.",
+        "¡Esa soy yo! Di 'Hey Lamp' cuando me necesites.",
     ]),
     ("Almost! Say 'Hey Lamp' one more time, a little louder.", [
         "Gần được rồi! Nói 'Hey Lamp' thêm một lần nữa, to hơn chút nhé.",
@@ -1535,6 +1750,7 @@ pub(super) const LINES: &[Line] = &[
         "거의 됐어요! 'Hey Lamp'를 조금 더 크게 한 번만 더 말해 주세요.",
         "Presque ! Dites encore une fois « Hey Lamp », un peu plus fort.",
         "Næsten! Sig »Hey Lamp« én gang til, lidt højere.",
+        "¡Casi! Di 'Hey Lamp' una vez más, un poco más fuerte.",
     ]),
     ("No worries. Just say 'Hey Lamp' whenever you need me.", [
         "Không sao đâu. Cứ nói 'Hey Lamp' mỗi khi cần mình nhé.",
@@ -1543,6 +1759,7 @@ pub(super) const LINES: &[Line] = &[
         "괜찮아요. 필요할 때마다 'Hey Lamp'라고 불러 주세요.",
         "Pas de souci. Dites simplement « Hey Lamp » quand vous avez besoin de moi.",
         "Det gør ikke noget. Sig bare »Hey Lamp«, når du har brug for mig.",
+        "No te preocupes. Solo di 'Hey Lamp' cuando me necesites.",
     ]),
     // How to call the lamp, ending the closing of the walk led from the app
     // (`app_leads::CALL_GUIDE`, the owner, 11 Dec): the call and the
@@ -1554,6 +1771,7 @@ pub(super) const LINES: &[Line] = &[
         "제가 필요할 때는 'Hey Lamp'라고 하고 바로 질문해 주세요. 예를 들면 'Hey Lamp, 지금 몇 시야?'처럼요.",
         "Quand vous avez besoin de moi, dites simplement « Hey Lamp » suivi de votre question, par exemple « Hey Lamp, quelle heure est-il ? »",
         "Når du har brug for mig, så sig bare »Hey Lamp« og derefter dit spørgsmål, for eksempel »Hey Lamp, hvad er klokken?«",
+        "Cuando me necesites, solo di 'Hey Lamp' y luego tu pregunta, por ejemplo 'Hey Lamp, ¿qué hora es?'",
     ]),
     ("Want to see something fun? Say 'Hey Lamp, turn blue.'", [
         "Muốn xem điều thú vị không? Nói 'Hey Lamp, chuyển sang màu xanh dương.' nhé.",
@@ -1562,6 +1780,7 @@ pub(super) const LINES: &[Line] = &[
         "재미있는 걸 보고 싶으세요? 'Hey Lamp, 파란색으로 바꿔 줘.'라고 말해 보세요.",
         "Envie de voir quelque chose d'amusant ? Dites « Hey Lamp, passe au bleu. »",
         "Vil du se noget sjovt? Sig »Hey Lamp, bliv blå.«",
+        "¿Quieres ver algo divertido? Di 'Hey Lamp, ponte azul.'",
     ]),
     ("Ta-da! That's a skill. I can learn lots of them.", [
         "Ta-da! Đó là một kỹ năng. Mình có thể học nhiều kỹ năng lắm.",
@@ -1570,6 +1789,7 @@ pub(super) const LINES: &[Line] = &[
         "짜잔! 이런 게 스킬이에요. 저는 많은 스킬을 배울 수 있어요.",
         "Et voilà ! C'est une compétence. Je peux en apprendre plein.",
         "Ta-da! Det er en færdighed. Jeg kan lære en masse af dem.",
+        "¡Tadá! Eso es una habilidad. Puedo aprender muchísimas.",
     ]),
     ("Now let's make one together. Tell me something you'd like, like 'Hey Lamp, remind me to drink water every 30 minutes.'", [
         "Giờ mình cùng tạo một kỹ năng nhé. Bạn nói điều bạn muốn, chẳng hạn 'Hey Lamp, nhắc mình uống nước mỗi 30 phút.'",
@@ -1578,6 +1798,7 @@ pub(super) const LINES: &[Line] = &[
         "이제 함께 하나 만들어 봐요. 'Hey Lamp, 30분마다 물 마시라고 알려 줘.'처럼 원하는 걸 말해 주세요.",
         "Maintenant, créons-en une ensemble. Dites-moi ce que vous aimeriez, par exemple « Hey Lamp, rappelle-moi de boire de l'eau toutes les 30 minutes. »",
         "Lad os nu lave en sammen. Fortæl mig noget, du gerne vil have, for eksempel »Hey Lamp, mind mig om at drikke vand hver 30. minut.«",
+        "Ahora hagamos una juntos. Dime algo que te gustaría, por ejemplo 'Hey Lamp, recuérdame tomar agua cada 30 minutos.'",
     ]),
     ("I made {skill}. You can change it any time in the app.", [
         "Mình đã tạo {skill}. Bạn có thể đổi bất cứ lúc nào trong app.",
@@ -1586,6 +1807,7 @@ pub(super) const LINES: &[Line] = &[
         "{skill}을 만들었어요. 언제든 앱에서 바꿀 수 있어요.",
         "J'ai créé {skill}. Vous pouvez la modifier à tout moment dans l'application.",
         "Jeg har lavet {skill}. Du kan ændre den når som helst i appen.",
+        "Hice {skill}. Puedes cambiarla cuando quieras en la app.",
     ]),
     ("Just a moment, I'm getting my latest update.", [
         "Chờ mình một chút nhé, mình đang tải bản cập nhật mới nhất.",
@@ -1594,6 +1816,7 @@ pub(super) const LINES: &[Line] = &[
         "잠깐만 기다려 주세요. 최신 업데이트를 받고 있어요.",
         "Un instant, je récupère ma dernière mise à jour.",
         "Et øjeblik, jeg henter min nyeste opdatering.",
+        "Un momento, estoy descargando mi última actualización.",
     ]),
     ("My software update is finished.", [
         "Mình đã cập nhật phần mềm xong rồi.",
@@ -1602,10 +1825,12 @@ pub(super) const LINES: &[Line] = &[
         "소프트웨어 업데이트가 끝났어요.",
         "La mise à jour de mon logiciel est terminée.",
         "Min softwareopdatering er færdig.",
+        "La actualización de mi software terminó.",
     ]),
     ("All set!", [
         "Xong rồi!", "準備できました！", "准备好了！", "준비됐어요!", "Tout est prêt !",
         "Så er alt klar!",
+        "¡Todo listo!",
     ]),
     ("Thanks for your patience. There are lots of skills in the Store, in the app. Now it's your turn: say 'Hey Lamp' and ask me anything. Talk to me often, the more we chat, the better I get to know you. Have fun!", [
         "Cảm ơn bạn đã kiên nhẫn. Có nhiều kỹ năng trong Store ở trong app. Giờ đến lượt bạn: nói 'Hey Lamp' rồi hỏi mình bất cứ điều gì. Nói chuyện với mình thường xuyên nhé, càng trò chuyện mình càng hiểu bạn hơn. Chúc bạn vui!",
@@ -1614,6 +1839,7 @@ pub(super) const LINES: &[Line] = &[
         "기다려 줘서 고마워요. 앱의 Store에는 많은 스킬이 있어요. 이제 당신 차례예요. 'Hey Lamp'라고 말하고 무엇이든 물어보세요. 자주 이야기해 주세요. 대화할수록 당신을 더 잘 알게 돼요. 즐겁게 지내요!",
         "Merci de votre patience. Il y a plein de compétences dans le Store, dans l'app. À vous maintenant : dites « Hey Lamp » et demandez-moi ce que vous voulez. Parlez-moi souvent : plus on discute, mieux je vous connais. Amusez-vous bien !",
         "Tak for din tålmodighed. Der er masser af færdigheder i Store, i appen. Nu er det din tur: sig »Hey Lamp«, og spørg mig om hvad som helst. Snak tit med mig, jo mere vi snakker, jo bedre lærer jeg dig at kende. God fornøjelse!",
+        "Gracias por tu paciencia. Hay muchas habilidades en la Store, en la app. Ahora te toca a ti: di 'Hey Lamp' y pregúntame lo que quieras. Háblame seguido: mientras más conversemos, mejor te voy a conocer. ¡Que te diviertas!",
     ]),
     // The walk Lamp leads by voice (#8871, `onboarding::walk_v2`).
     ("Sit where you usually do and look at me, so I always know where to find you.", [
@@ -1623,6 +1849,7 @@ pub(super) const LINES: &[Line] = &[
         "평소 앉는 자리에 앉아서 저를 봐 주세요. 그래야 늘 당신을 찾을 수 있어요.",
         "Asseyez-vous à votre place habituelle et regardez-moi, pour que je sache toujours où vous trouver.",
         "Sæt dig, hvor du plejer, og kig på mig, så jeg altid ved, hvor jeg kan finde dig.",
+        "Siéntate donde sueles sentarte y mírame, así siempre sé dónde encontrarte.",
     ]),
     ("There you are.", [
         "Thấy bạn rồi.",
@@ -1631,6 +1858,7 @@ pub(super) const LINES: &[Line] = &[
         "보여요.",
         "Vous voilà.",
         "Der er du.",
+        "Ahí estás.",
     ]),
     ("Pet my head. That's how you can say hi or hush me without a word.", [
         "Vuốt đầu mình nhé. Vậy là bạn chào hay bảo mình im mà không cần nói.",
@@ -1639,6 +1867,7 @@ pub(super) const LINES: &[Line] = &[
         "제 머리를 쓰다듬어 주세요. 말없이 인사하거나 조용히 시킬 수 있어요.",
         "Caressez-moi la tête. C'est dire bonjour ou me faire taire sans un mot.",
         "Ae mit hoved. Sådan kan du sige hej eller få mig til at tie stille uden et ord.",
+        "Acaríciame la cabeza. Así puedes saludarme o hacerme callar sin decir nada.",
     ]),
     ("Mmm, nice.", [
         "Ưm, dễ chịu quá.",
@@ -1647,6 +1876,7 @@ pub(super) const LINES: &[Line] = &[
         "음, 좋아요.",
         "Mmm, agréable.",
         "Mmm, dejligt.",
+        "Mmm, qué lindo.",
     ]),
     // The walk v2's phase 2 (#8871): coached re-asks, missing hardware and
     // Call Lamp.
@@ -1657,6 +1887,7 @@ pub(super) const LINES: &[Line] = &[
         "아직 안 보여요. 제 앞에 앉아서 저를 봐 주세요.",
         "Je ne vous vois pas encore. Asseyez-vous devant moi et regardez-moi.",
         "Jeg kan ikke se dig endnu. Sæt dig foran mig, og kig hen på mig.",
+        "Todavía no te veo. Siéntate frente a mí y mírame.",
     ]),
     ("Come sit where you usually do, facing me.", [
         "Lại ngồi chỗ quen thuộc của bạn, quay về phía mình nhé.",
@@ -1665,6 +1896,7 @@ pub(super) const LINES: &[Line] = &[
         "평소 앉는 자리에 앉아서 저를 향해 주세요.",
         "Venez vous asseoir à votre place habituelle, face à moi.",
         "Kom og sæt dig, hvor du plejer, med ansigtet mod mig.",
+        "Ven a sentarte donde sueles, de frente a mí.",
     ]),
     ("Just look at me from your seat for a moment.", [
         "Chỉ cần nhìn mình từ chỗ bạn ngồi một chút thôi.",
@@ -1673,6 +1905,7 @@ pub(super) const LINES: &[Line] = &[
         "앉은 자리에서 잠깐만 저를 봐 주세요.",
         "Regardez-moi juste un instant depuis votre place.",
         "Kig bare på mig fra din plads et øjeblik.",
+        "Solo mírame un momento desde tu lugar.",
     ]),
     ("Pet the top of my head, right here.", [
         "Vuốt đỉnh đầu mình nhé, ngay đây này.",
@@ -1681,6 +1914,7 @@ pub(super) const LINES: &[Line] = &[
         "제 머리 위를 쓰다듬어 주세요, 바로 여기요.",
         "Caressez le haut de ma tête, juste ici.",
         "Ae toppen af mit hoved, lige her.",
+        "Acaríciame la parte de arriba de la cabeza, justo aquí.",
     ]),
     ("Just a light tap on top.", [
         "Chỉ cần chạm nhẹ lên đỉnh đầu thôi.",
@@ -1689,6 +1923,7 @@ pub(super) const LINES: &[Line] = &[
         "위쪽을 가볍게 톡 쳐 주기만 하면 돼요.",
         "Juste une petite tape sur le dessus.",
         "Bare et let tryk på toppen.",
+        "Solo un toquecito arriba.",
     ]),
     ("Touch the top of my head, gently.", [
         "Chạm nhẹ nhàng lên đỉnh đầu mình nhé.",
@@ -1697,6 +1932,7 @@ pub(super) const LINES: &[Line] = &[
         "제 머리 위를 살짝 만져 주세요.",
         "Touchez doucement le haut de ma tête.",
         "Rør blidt ved toppen af mit hoved.",
+        "Tócame la parte de arriba de la cabeza, con suavidad.",
     ]),
     ("Try it: Hey Lamp, turn blue.", [
         "Thử đi: Hey Lamp, chuyển sang màu xanh dương.",
@@ -1705,6 +1941,7 @@ pub(super) const LINES: &[Line] = &[
         "해 보세요: Hey Lamp, 파란색으로 바꿔 줘.",
         "Essayez : Hey Lamp, passe au bleu.",
         "Prøv det: Hey Lamp, bliv blå.",
+        "Pruébalo: Hey Lamp, ponte azul.",
     ]),
     ("Say 'Hey Lamp, turn blue', and watch my light.", [
         "Nói 'Hey Lamp, chuyển sang màu xanh dương', rồi xem đèn của mình nhé.",
@@ -1713,6 +1950,7 @@ pub(super) const LINES: &[Line] = &[
         "'Hey Lamp, 파란색으로 바꿔 줘'라고 말하고 제 불빛을 보세요.",
         "Dites « Hey Lamp, passe au bleu » et regardez ma lumière.",
         "Sig »Hey Lamp, bliv blå«, og hold øje med mit lys.",
+        "Di 'Hey Lamp, ponte azul' y mira mi luz.",
     ]),
     ("Just ask me for a colour, like blue.", [
         "Cứ bảo mình đổi màu, ví dụ màu xanh dương.",
@@ -1721,6 +1959,7 @@ pub(super) const LINES: &[Line] = &[
         "색깔을 말해 보세요. 파란색처럼요.",
         "Demandez-moi juste une couleur, comme le bleu.",
         "Bed mig bare om en farve, for eksempel blå.",
+        "Solo pídeme un color, por ejemplo azul.",
     ]),
     ("Try: remind me to drink water every 30 minutes.", [
         "Thử nói: nhắc tôi uống nước mỗi 30 phút.",
@@ -1729,6 +1968,7 @@ pub(super) const LINES: &[Line] = &[
         "이렇게 말해 보세요: 30분마다 물 마시라고 알려 줘.",
         "Essayez : rappelle-moi de boire de l'eau toutes les 30 minutes.",
         "Prøv: mind mig om at drikke vand hver 30. minut.",
+        "Prueba: recuérdame tomar agua cada 30 minutos.",
     ]),
     ("Tell me one thing to do for you, like a reminder.", [
         "Nói mình một việc để làm giúp bạn, như một lời nhắc.",
@@ -1737,6 +1977,7 @@ pub(super) const LINES: &[Line] = &[
         "제가 해 드릴 일 하나를 말해 주세요. 알림 같은 거요.",
         "Dites-moi une chose à faire pour vous, comme un rappel.",
         "Fortæl mig én ting, jeg kan gøre for dig, for eksempel en påmindelse.",
+        "Dime una cosa que pueda hacer por ti, por ejemplo un recordatorio.",
     ]),
     ("My head pads aren't working right now, so we'll skip touch.", [
         "Cảm biến trên đầu mình đang không hoạt động, nên mình bỏ qua bước chạm nhé.",
@@ -1745,6 +1986,7 @@ pub(super) const LINES: &[Line] = &[
         "지금 머리 센서가 작동하지 않아서 터치는 건너뛸게요.",
         "Les capteurs de ma tête ne marchent pas pour l'instant, alors on passe le toucher.",
         "Puderne på mit hoved virker ikke lige nu, så vi springer berøring over.",
+        "Los sensores de mi cabeza no funcionan ahora, así que nos saltamos el toque.",
     ]),
     ("My camera's off, so I'll learn where you sit later.", [
         "Camera của mình đang tắt, nên mình sẽ học chỗ bạn ngồi sau nhé.",
@@ -1753,6 +1995,7 @@ pub(super) const LINES: &[Line] = &[
         "카메라가 꺼져 있어서 앉는 자리는 나중에 배울게요.",
         "Ma caméra est éteinte, alors j'apprendrai votre place plus tard.",
         "Mit kamera er slukket, så jeg lærer, hvor du sidder, senere.",
+        "Mi cámara está apagada, así que más adelante aprendo dónde te sientas.",
     ]),
     ("Say 'Hey Lamp' three times, so I learn your voice from your seat and never miss you.", [
         "Nói 'Hey Lamp' ba lần nhé, để mình học giọng bạn từ chỗ bạn ngồi và không bao giờ bỏ lỡ bạn.",
@@ -1761,6 +2004,7 @@ pub(super) const LINES: &[Line] = &[
         "'Hey Lamp'를 세 번 말해 주세요. 앉은 자리에서 목소리를 배워 절대 놓치지 않을게요.",
         "Dites « Hey Lamp » trois fois, pour que j'apprenne votre voix depuis votre place et ne vous manque jamais.",
         "Sig »Hey Lamp« tre gange, så jeg lærer din stemme at kende fra din plads og aldrig overhører dig.",
+        "Di 'Hey Lamp' tres veces, así aprendo tu voz desde tu lugar y nunca dejo de escucharte.",
     ]),
     ("Got it, two more.", [
         "Được rồi, thêm hai lần nữa.",
@@ -1769,6 +2013,7 @@ pub(super) const LINES: &[Line] = &[
         "좋아요, 두 번 더요.",
         "C'est noté, encore deux.",
         "Forstået, to gange til.",
+        "Listo, dos más.",
     ]),
     ("One more.", [
         "Thêm một lần nữa.",
@@ -1777,6 +2022,7 @@ pub(super) const LINES: &[Line] = &[
         "한 번 더요.",
         "Encore une.",
         "Én gang til.",
+        "Una más.",
     ]),
     ("I didn't catch that. Try again when I stop talking.", [
         "Mình chưa nghe rõ. Thử lại khi mình nói xong nhé.",
@@ -1785,6 +2031,7 @@ pub(super) const LINES: &[Line] = &[
         "잘 못 들었어요. 제 말이 끝나면 다시 해 보세요.",
         "Je n'ai pas bien entendu. Réessayez quand j'ai fini de parler.",
         "Det fangede jeg ikke. Prøv igen, når jeg er færdig med at tale.",
+        "No te entendí. Inténtalo de nuevo cuando termine de hablar.",
     ]),
     ("Wait till I finish, then say it.", [
         "Đợi mình nói xong rồi hãy nói nhé.",
@@ -1793,6 +2040,7 @@ pub(super) const LINES: &[Line] = &[
         "제 말이 끝날 때까지 기다렸다가 말해 주세요.",
         "Attendez que j'aie fini, puis dites-le.",
         "Vent, til jeg er færdig, og sig det så.",
+        "Espera a que termine y después dilo.",
     ]),
     ("Say 'Hey Lamp' a bit louder.", [
         "Nói 'Hey Lamp' to hơn một chút nhé.",
@@ -1801,6 +2049,7 @@ pub(super) const LINES: &[Line] = &[
         "'Hey Lamp'를 조금 더 크게 말해 주세요.",
         "Dites « Hey Lamp » un peu plus fort.",
         "Sig »Hey Lamp« lidt højere.",
+        "Di 'Hey Lamp' un poco más fuerte.",
     ]),
     ("Come a little closer.", [
         "Lại gần mình một chút nhé.",
@@ -1809,6 +2058,7 @@ pub(super) const LINES: &[Line] = &[
         "조금 더 가까이 와 주세요.",
         "Approchez-vous un peu.",
         "Kom lidt tættere på.",
+        "Acércate un poquito.",
     ]),
     ("Just say 'Hey Lamp'.", [
         "Chỉ cần nói 'Hey Lamp'.",
@@ -1817,6 +2067,7 @@ pub(super) const LINES: &[Line] = &[
         "'Hey Lamp'라고만 말하면 돼요.",
         "Dites simplement « Hey Lamp ».",
         "Sig bare »Hey Lamp«.",
+        "Solo di 'Hey Lamp'.",
     ]),
     ("Can I remember your face? Then I'll know it's you, not a guest. It stays on this lamp.", [
         "Mình nhớ khuôn mặt bạn được không? Vậy mình sẽ biết là bạn, không phải khách. Nó chỉ ở trên đèn này.",
@@ -1825,6 +2076,7 @@ pub(super) const LINES: &[Line] = &[
         "얼굴을 기억해도 될까요? 손님이 아니라 당신인 걸 알 수 있어요. 이 램프에만 남아요.",
         "Puis-je retenir votre visage ? Je saurai que c'est vous, pas un invité. Il reste sur cette lampe.",
         "Må jeg huske dit ansigt? Så ved jeg, at det er dig og ikke en gæst. Det bliver på denne lampe.",
+        "¿Puedo recordar tu cara? Así sabré que eres tú y no una visita. Se queda en esta lámpara.",
     ]),
     ("We'll do this later.", [
         "Mình làm phần này sau nhé.",
@@ -1833,6 +2085,7 @@ pub(super) const LINES: &[Line] = &[
         "이건 나중에 해요.",
         "On fera ça plus tard.",
         "Det gør vi senere.",
+        "Lo hacemos más tarde.",
     ]),
     ("Say 'Hey Lamp, turn blue.' See how easy asking is.", [
         "Hãy nói 'Hey Lamp, đổi sang màu xanh dương.' Xem nhờ mình dễ thế nào.",
@@ -1841,6 +2094,7 @@ pub(super) const LINES: &[Line] = &[
         "'Hey Lamp, 파란색으로 바꿔 줘'라고 말해 보세요. 부탁이 얼마나 쉬운지 보세요.",
         "Dites « Hey Lamp, passe au bleu. » Vous verrez comme c'est simple.",
         "Sig »Hey Lamp, bliv blå.« Se, hvor nemt det er at spørge.",
+        "Di 'Hey Lamp, ponte azul.' Mira qué fácil es pedir algo.",
     ]),
     ("Just say: turn blue.", [
         "Chỉ cần nói: đổi sang màu xanh dương.",
@@ -1849,6 +2103,7 @@ pub(super) const LINES: &[Line] = &[
         "그냥 '파란색으로 바꿔 줘'라고 하세요.",
         "Dites simplement : passe au bleu.",
         "Sig bare: bliv blå.",
+        "Solo di: ponte azul.",
     ]),
     ("See? Just ask.", [
         "Thấy chưa? Cứ nhờ là được.",
@@ -1857,6 +2112,7 @@ pub(super) const LINES: &[Line] = &[
         "봤죠? 말만 하면 돼요.",
         "Vous voyez ? Il suffit de demander.",
         "Kan du se? Bare spørg.",
+        "¿Ves? Solo pídelo.",
     ]),
     ("Okay, we'll skip trying a skill for now.", [
         "Được, mình bỏ qua phần thử kỹ năng lúc này nhé.",
@@ -1865,6 +2121,7 @@ pub(super) const LINES: &[Line] = &[
         "알겠어요, 스킬 써 보기는 지금은 건너뛸게요.",
         "D'accord, on passe l'essai d'une compétence pour l'instant.",
         "Okay, vi springer over at prøve en færdighed for nu.",
+        "Está bien, por ahora nos saltamos probar una habilidad.",
     ]),
     ("Earlier we skipped trying a skill. Let's try it now.", [
         "Lúc nãy mình bỏ qua phần thử kỹ năng. Giờ thử nhé.",
@@ -1873,6 +2130,7 @@ pub(super) const LINES: &[Line] = &[
         "아까 스킬 써 보기를 건너뛰었어요. 지금 해 봐요.",
         "Tout à l'heure, on a passé l'essai d'une compétence. Essayons maintenant.",
         "Før sprang vi over at prøve en færdighed. Lad os prøve det nu.",
+        "Antes nos saltamos probar una habilidad. Probemos ahora.",
     ]),
     ("Teach me something you'd like, for example 'remind me to drink water every 30 minutes'.", [
         "Dạy mình một điều bạn thích, ví dụ 'nhắc tôi uống nước mỗi 30 phút'.",
@@ -1881,6 +2139,7 @@ pub(super) const LINES: &[Line] = &[
         "원하는 걸 가르쳐 주세요. 예를 들면 '30분마다 물 마시라고 알려 줘'.",
         "Apprenez-moi une chose que vous aimeriez, par exemple « rappelle-moi de boire de l'eau toutes les 30 minutes ».",
         "Lær mig noget, du gerne vil have, for eksempel »mind mig om at drikke vand hver 30. minut«.",
+        "Enséñame algo que te gustaría, por ejemplo 'recuérdame tomar agua cada 30 minutos'.",
     ]),
     ("Or: turn the light warm at 8 pm, or tell me to stand up every hour.", [
         "Hoặc: bật đèn vàng ấm lúc 8 giờ tối, hay nhắc tôi đứng dậy mỗi giờ.",
@@ -1889,6 +2148,7 @@ pub(super) const LINES: &[Line] = &[
         "아니면: 저녁 8시에 불빛을 따뜻하게 해 줘, 또는 한 시간마다 일어나라고 말해 줘.",
         "Ou : passe la lumière en chaud à 20 h, ou dis-moi de me lever toutes les heures.",
         "Eller: gør lyset varmt klokken 20, eller sig til mig, at jeg skal rejse mig hver time.",
+        "O: pon la luz cálida a las 8 de la noche, o recuérdame levantarme cada hora.",
     ]),
     ("I made {skill}. Change it any time in the app.", [
         "Mình đã tạo {skill}. Bạn đổi được bất cứ lúc nào trong app.",
@@ -1897,6 +2157,7 @@ pub(super) const LINES: &[Line] = &[
         "{skill}을(를) 만들었어요. 앱에서 언제든 바꿀 수 있어요.",
         "J'ai créé {skill}. Modifiable à tout moment dans l'app.",
         "Jeg har lavet {skill}. Ret den når som helst i appen.",
+        "Hice {skill}. Cámbiala cuando quieras en la app.",
     ]),
     ("Okay, we'll skip making a skill for now.", [
         "Được, mình bỏ qua phần tạo kỹ năng lúc này nhé.",
@@ -1905,6 +2166,7 @@ pub(super) const LINES: &[Line] = &[
         "알겠어요, 스킬 만들기는 지금은 건너뛸게요.",
         "D'accord, on passe la création d'une compétence pour l'instant.",
         "Okay, vi springer over at lave en færdighed for nu.",
+        "Está bien, por ahora nos saltamos crear una habilidad.",
     ]),
     ("Earlier we skipped making a skill. Let's try it now.", [
         "Lúc nãy mình bỏ qua phần tạo kỹ năng. Giờ thử nhé.",
@@ -1913,6 +2175,7 @@ pub(super) const LINES: &[Line] = &[
         "아까 스킬 만들기를 건너뛰었어요. 지금 해 봐요.",
         "Tout à l'heure, on a passé la création d'une compétence. Essayons maintenant.",
         "Før sprang vi over at lave en færdighed. Lad os prøve det nu.",
+        "Antes nos saltamos crear una habilidad. Probemos ahora.",
     ]),
     ("Let's get set up first! It'll only take a few minutes. Please follow my instructions step-by-step, and once we're done, you can ask me anything. Sit where you usually sit and look at me. I'll tell you when I see you.", [
         "Mình cùng cài đặt trước nhé! Chỉ mất vài phút thôi. Bạn làm theo từng bước mình hướng dẫn, xong rồi thì hỏi mình gì cũng được. Bạn ngồi chỗ quen thuộc và nhìn về phía mình. Khi thấy bạn, mình sẽ báo.",
@@ -1921,6 +2184,7 @@ pub(super) const LINES: &[Line] = &[
         "먼저 설정부터 시작할게요! 몇 분이면 끝나요. 제 안내에 따라 하나씩 해 주세요. 다 끝나면 무엇이든 물어보셔도 돼요. 평소 앉는 자리에 앉아 저를 바라봐 주세요. 얼굴이 보이면 알려 드릴게요.",
         "Commençons par la configuration ! Cela ne prend que quelques minutes. Suivez mes instructions étape par étape, et une fois terminé, vous pourrez me demander ce que vous voulez. Asseyez-vous là où vous vous asseyez d'habitude et regardez-moi. Je vous dirai quand je vous vois.",
         "Lad os komme i gang med opsætningen! Det tager kun et par minutter. Følg mine instruktioner trin for trin, og når vi er færdige, kan du spørge mig om hvad som helst. Sæt dig, hvor du plejer at sidde, og kig på mig. Jeg siger til, når jeg kan se dig.",
+        "¡Primero hagamos la configuración! Solo toma unos minutos. Sigue mis instrucciones paso a paso y, cuando terminemos, puedes preguntarme lo que quieras. Siéntate donde sueles sentarte y mírame. Te aviso cuando te vea.",
     ]),
     ("Sit where you usually sit and look at me. I'll tell you when I see you.", [
         "Bạn ngồi chỗ quen thuộc và nhìn về phía mình. Khi thấy bạn, mình sẽ báo.",
@@ -1929,6 +2193,7 @@ pub(super) const LINES: &[Line] = &[
         "평소 앉는 자리에 앉아 저를 바라봐 주세요. 얼굴이 보이면 알려 드릴게요.",
         "Asseyez-vous là où vous vous asseyez d'habitude et regardez-moi. Je vous dirai quand je vous vois.",
         "Sæt dig, hvor du plejer at sidde, og kig på mig. Jeg siger til, når jeg kan se dig.",
+        "Siéntate donde sueles sentarte y mírame. Te aviso cuando te vea.",
     ]),
     ("Okay, we'll skip where you sit for now.", [
         "Được rồi, tạm bỏ qua phần chỗ ngồi nhé.",
@@ -1937,6 +2202,7 @@ pub(super) const LINES: &[Line] = &[
         "알겠어요. 앉는 자리는 일단 건너뛸게요.",
         "D'accord, on passe l'étape de votre place pour l'instant.",
         "Okay, vi springer over, hvor du sidder, for nu.",
+        "Está bien, por ahora nos saltamos dónde te sientas.",
     ]),
     ("One more thing: sit where you usually sit and look at me. I'll tell you when I see you.", [
         "Còn một việc nữa: bạn ngồi chỗ quen thuộc và nhìn về phía mình. Khi thấy bạn, mình sẽ báo.",
@@ -1945,6 +2211,7 @@ pub(super) const LINES: &[Line] = &[
         "아, 아직 안 한 게 하나 있어요. 평소 앉는 자리에 앉아 저를 바라봐 주세요. 얼굴이 보이면 알려 드릴게요.",
         "Encore une chose : asseyez-vous là où vous vous asseyez d'habitude et regardez-moi. Je vous dirai quand je vous vois.",
         "En ting mere: sæt dig, hvor du plejer at sidde, og kig på mig. Jeg siger til, når jeg kan se dig.",
+        "Una cosa más: siéntate donde sueles sentarte y mírame. Te aviso cuando te vea.",
     ]),
     ("What should I call you?", [
         "Mình nên gọi bạn là gì?",
@@ -1953,6 +2220,7 @@ pub(super) const LINES: &[Line] = &[
         "어떻게 불러 드릴까요?",
         "Comment dois-je vous appeler ?",
         "Hvad skal jeg kalde dig?",
+        "¿Cómo quieres que te llame?",
     ]),
     ("May I remember your face, so I know you next time?", [
         "Mình nhớ khuôn mặt bạn được không, để lần sau nhận ra bạn?",
@@ -1961,6 +2229,7 @@ pub(super) const LINES: &[Line] = &[
         "다음에 알아볼 수 있게 얼굴을 기억해도 될까요?",
         "Puis-je retenir votre visage, pour vous reconnaître la prochaine fois ?",
         "Må jeg huske dit ansigt, så jeg kender dig næste gang?",
+        "¿Puedo recordar tu cara, para reconocerte la próxima vez?",
     ]),
     ("That's fine. You can tell me your name any time.", [
         "Không sao đâu. Lúc nào bạn cũng có thể cho mình biết tên.",
@@ -1969,6 +2238,7 @@ pub(super) const LINES: &[Line] = &[
         "괜찮아요. 이름은 언제든 알려 주세요.",
         "Pas de souci. Vous pourrez me dire votre prénom quand vous voudrez.",
         "Det er helt fint. Du kan fortælle mig dit navn når som helst.",
+        "Está bien. Puedes decirme tu nombre cuando quieras.",
     ]),
     ("Earlier we didn't get to your name. Let's try it now.", [
         "Lúc nãy mình chưa kịp hỏi tên bạn. Giờ mình thử nhé.",
@@ -1977,6 +2247,7 @@ pub(super) const LINES: &[Line] = &[
         "아까는 이름을 여쭤보지 못했어요. 지금 여쭤볼게요.",
         "Tout à l'heure, on n'a pas eu le temps pour votre prénom. Essayons maintenant.",
         "Før nåede vi ikke til dit navn. Lad os prøve det nu.",
+        "Antes no llegamos a tu nombre. Probemos ahora.",
     ]),
     // The lead's lines for the walk (#4080, 9 Nov).
     ("Sit where you usually sit, and look at me.", [
@@ -1986,6 +2257,7 @@ pub(super) const LINES: &[Line] = &[
         "평소 앉는 자리에 앉아서 저를 봐 주세요.",
         "Asseyez-vous à votre place habituelle, et regardez-moi.",
         "Sæt dig, hvor du plejer at sidde, og kig på mig.",
+        "Siéntate donde sueles sentarte y mírame.",
     ]),
     ("One more thing: sit where you usually sit, and look at me.", [
         "Còn một việc nữa: bạn ngồi ở chỗ quen thuộc và nhìn mình nhé.",
@@ -1994,6 +2266,7 @@ pub(super) const LINES: &[Line] = &[
         "아, 하나 더 있어요. 평소 앉는 자리에 앉아서 저를 봐 주세요.",
         "Encore une chose : asseyez-vous à votre place habituelle, et regardez-moi.",
         "En ting mere: sæt dig, hvor du plejer at sidde, og kig på mig.",
+        "Una cosa más: siéntate donde sueles sentarte y mírame.",
     ]),
     ("I can't see you yet. Look at me for a moment.", [
         "Mình chưa thấy bạn. Bạn nhìn mình một chút nhé.",
@@ -2002,6 +2275,7 @@ pub(super) const LINES: &[Line] = &[
         "아직 안 보여요. 잠깐 저를 봐 주세요.",
         "Je ne vous vois pas encore. Regardez-moi un instant.",
         "Jeg kan ikke se dig endnu. Kig på mig et øjeblik.",
+        "Todavía no te veo. Mírame un momento.",
     ]),
     ("There you are. I can see you.", [
         "Thấy bạn rồi. Mình nhìn thấy bạn rồi.",
@@ -2010,6 +2284,7 @@ pub(super) const LINES: &[Line] = &[
         "거기 계셨네요. 잘 보여요.",
         "Vous voilà. Je vous vois.",
         "Der er du. Jeg kan se dig.",
+        "Ahí estás. Ya te veo.",
     ]),
     ("No problem. You can turn me toward you any time.", [
         "Không sao. Lúc nào bạn cũng có thể xoay mình về phía bạn.",
@@ -2018,6 +2293,7 @@ pub(super) const LINES: &[Line] = &[
         "괜찮아요. 언제든 저를 당신 쪽으로 돌려 주세요.",
         "Pas de problème. Vous pourrez me tourner vers vous quand vous voudrez.",
         "Intet problem. Du kan dreje mig hen mod dig når som helst.",
+        "No hay problema. Puedes girarme hacia ti cuando quieras.",
     ]),
     ("Pet the top of my head.", [
         "Bạn vuốt nhẹ đỉnh đầu mình nhé.",
@@ -2026,6 +2302,7 @@ pub(super) const LINES: &[Line] = &[
         "제 머리 맨 위를 쓰다듬어 주세요.",
         "Caressez le haut de ma tête.",
         "Ae toppen af mit hoved.",
+        "Acaríciame la parte de arriba de la cabeza.",
     ]),
     ("Gently, on top of my head.", [
         "Nhẹ nhàng thôi, trên đỉnh đầu mình.",
@@ -2034,6 +2311,7 @@ pub(super) const LINES: &[Line] = &[
         "부드럽게, 제 머리 맨 위를요.",
         "Doucement, sur le haut de ma tête.",
         "Blidt, på toppen af mit hoved.",
+        "Con suavidad, arriba de mi cabeza.",
     ]),
     ("May I remember your face, so I know you next time?", [
         "Mình nhớ khuôn mặt bạn nhé, để lần sau mình nhận ra bạn?",
@@ -2042,6 +2320,7 @@ pub(super) const LINES: &[Line] = &[
         "다음에 알아볼 수 있게 얼굴을 기억해도 될까요?",
         "Puis-je retenir votre visage, pour vous reconnaître la prochaine fois ?",
         "Må jeg huske dit ansigt, så jeg kender dig næste gang?",
+        "¿Puedo recordar tu cara, para reconocerte la próxima vez?",
     ]),
     ("Mmm, that feels nice.", [
         "Ưm, dễ chịu quá.",
@@ -2050,6 +2329,7 @@ pub(super) const LINES: &[Line] = &[
         "음, 기분 좋아요.",
         "Mmm, c'est agréable.",
         "Mmm, det føles dejligt.",
+        "Mmm, qué agradable.",
     ]),
     ("That's okay. You can pet my head any time.", [
         "Không sao đâu. Lúc nào bạn cũng có thể vuốt đầu mình.",
@@ -2058,6 +2338,7 @@ pub(super) const LINES: &[Line] = &[
         "괜찮아요. 언제든 제 머리를 쓰다듬어 주세요.",
         "Pas de souci. Vous pourrez caresser ma tête quand vous voudrez.",
         "Det er okay. Du kan ae mit hoved når som helst.",
+        "Está bien. Puedes acariciarme la cabeza cuando quieras.",
     ]),
     ("When you want me, start with 'Hey Lamp'. When I stop talking, give it a try.", [
         "Khi cần mình, bạn hãy bắt đầu bằng 'Hey Lamp'. Khi mình nói xong, bạn thử nhé.",
@@ -2066,6 +2347,7 @@ pub(super) const LINES: &[Line] = &[
         "저를 부를 땐 'Hey Lamp'로 시작해 주세요. 제 말이 끝나면 한번 해 보세요.",
         "Quand vous voulez me parler, commencez par 'Hey Lamp'. Quand j'aurai fini de parler, essayez.",
         "Når du vil have fat i mig, så start med 'Hey Lamp'. Prøv det, når jeg er færdig med at tale.",
+        "Cuando me necesites, empieza con 'Hey Lamp'. Cuando termine de hablar, pruébalo.",
     ]),
     ("That's me! Say 'Hey Lamp' whenever you need me.", [
         "Là mình đây! Khi nào cần mình, cứ nói 'Hey Lamp' nhé.",
@@ -2074,6 +2356,7 @@ pub(super) const LINES: &[Line] = &[
         "저예요! 제가 필요할 땐 언제든 'Hey Lamp'라고 말해 주세요.",
         "C'est moi ! Dites 'Hey Lamp' dès que vous avez besoin de moi.",
         "Det er mig! Sig 'Hey Lamp', når du har brug for mig.",
+        "¡Esa soy yo! Di 'Hey Lamp' cuando me necesites.",
     ]),
     ("I didn't catch that. Try once more when I stop talking.", [
         "Mình chưa nghe rõ. Khi mình nói xong, bạn thử lại lần nữa nhé.",
@@ -2082,6 +2365,7 @@ pub(super) const LINES: &[Line] = &[
         "잘 못 들었어요. 제가 말을 마치면 한 번 더 해 보세요.",
         "Je n'ai pas bien entendu. Réessayez quand j'aurai fini de parler.",
         "Det fangede jeg ikke. Prøv en gang til, når jeg er færdig med at tale.",
+        "No te entendí. Inténtalo una vez más cuando termine de hablar.",
     ]),
     ("No worries. Just say 'Hey Lamp' whenever you need me.", [
         "Không sao. Khi nào cần mình, cứ nói 'Hey Lamp' nhé.",
@@ -2090,6 +2374,7 @@ pub(super) const LINES: &[Line] = &[
         "괜찮아요. 제가 필요할 땐 언제든 'Hey Lamp'라고 말해 주세요.",
         "Pas de souci. Dites simplement 'Hey Lamp' dès que vous avez besoin de moi.",
         "Det gør ikke noget. Sig bare 'Hey Lamp', når du har brug for mig.",
+        "No te preocupes. Solo di 'Hey Lamp' cuando me necesites.",
     ]),
     // #4080: petting and "Hey Lamp" taught (the lead, 9 Nov).
     ("When you want me, say 'Hey Lamp' first. Try it now.", [
@@ -2099,6 +2384,7 @@ pub(super) const LINES: &[Line] = &[
         "저를 부르고 싶을 땐 먼저 'Hey Lamp'라고 말해 주세요. 지금 해 보세요.",
         "Quand vous voulez me parler, dites d'abord 'Hey Lamp'. Essayez maintenant.",
         "Når du vil have fat i mig, så sig 'Hey Lamp' først. Prøv det nu.",
+        "Cuando me necesites, di primero 'Hey Lamp'. Pruébalo ahora.",
     ]),
     ("Earlier we skipped saying 'Hey Lamp'. Let's try it now.", [
         "Lúc nãy mình bỏ qua phần nói 'Hey Lamp'. Giờ mình thử nhé.",
@@ -2107,6 +2393,7 @@ pub(super) const LINES: &[Line] = &[
         "아까 'Hey Lamp'라고 말하는 단계를 건너뛰었어요. 지금 해 볼게요.",
         "Tout à l'heure, on a passé 'Hey Lamp'. Essayons maintenant.",
         "Før sprang vi over at sige 'Hey Lamp'. Lad os prøve det nu.",
+        "Antes nos saltamos decir 'Hey Lamp'. Probemos ahora.",
     ]),
     ("I didn't catch that. Say 'Hey Lamp' once more.", [
         "Mình chưa nghe rõ. Bạn nói 'Hey Lamp' thêm lần nữa nhé.",
@@ -2115,6 +2402,7 @@ pub(super) const LINES: &[Line] = &[
         "잘 못 들었어요. 'Hey Lamp'라고 한 번 더 말해 주세요.",
         "Je n'ai pas bien entendu. Dites encore une fois 'Hey Lamp'.",
         "Det fangede jeg ikke. Sig 'Hey Lamp' en gang til.",
+        "No te entendí. Di 'Hey Lamp' una vez más.",
     ]),
     ("Got it. Just say 'Hey Lamp' whenever you want me.", [
         "Rồi. Khi nào cần mình, bạn chỉ cần nói 'Hey Lamp'.",
@@ -2123,6 +2411,7 @@ pub(super) const LINES: &[Line] = &[
         "좋아요. 저를 부르고 싶을 땐 언제든 'Hey Lamp'라고 말해 주세요.",
         "C'est noté. Dites simplement 'Hey Lamp' quand vous voulez me parler.",
         "Forstået. Sig bare 'Hey Lamp', når du vil have fat i mig.",
+        "Entendido. Solo di 'Hey Lamp' cuando me necesites.",
     ]),
     ("Try petting the top of my head.", [
         "Bạn thử vuốt nhẹ đỉnh đầu mình xem.",
@@ -2131,6 +2420,7 @@ pub(super) const LINES: &[Line] = &[
         "제 머리 맨 위를 쓰다듬어 보세요.",
         "Essayez de caresser le haut de ma tête.",
         "Prøv at ae toppen af mit hoved.",
+        "Prueba acariciarme la parte de arriba de la cabeza.",
     ]),
     ("One more thing: try petting the top of my head.", [
         "Còn một việc nữa: bạn thử vuốt nhẹ đỉnh đầu mình xem.",
@@ -2139,6 +2429,7 @@ pub(super) const LINES: &[Line] = &[
         "아, 아직 안 한 게 하나 있어요. 제 머리 맨 위를 쓰다듬어 보세요.",
         "Encore une chose : essayez de caresser le haut de ma tête.",
         "En ting mere: prøv at ae toppen af mit hoved.",
+        "Una cosa más: prueba acariciarme la parte de arriba de la cabeza.",
     ]),
     ("Earlier we skipped petting my head. Let's try it now.", [
         "Lúc nãy mình bỏ qua phần vuốt đầu. Giờ mình thử nhé.",
@@ -2147,6 +2438,7 @@ pub(super) const LINES: &[Line] = &[
         "아까 제 머리를 쓰다듬는 단계를 건너뛰었어요. 지금 해 볼게요.",
         "Tout à l'heure, on a passé la caresse sur la tête. Essayons maintenant.",
         "Før sprang vi over at ae mit hoved. Lad os prøve det nu.",
+        "Antes nos saltamos acariciarme la cabeza. Probemos ahora.",
     ]),
     ("I didn't feel that. Try petting the top of my head.", [
         "Mình chưa cảm thấy. Bạn thử vuốt nhẹ đỉnh đầu mình xem.",
@@ -2155,6 +2447,7 @@ pub(super) const LINES: &[Line] = &[
         "방금은 느껴지지 않았어요. 제 머리 맨 위를 쓰다듬어 보세요.",
         "Je n'ai rien senti. Essayez de caresser le haut de ma tête.",
         "Det mærkede jeg ikke. Prøv at ae toppen af mit hoved.",
+        "No lo sentí. Prueba acariciarme la parte de arriba de la cabeza.",
     ]),
     ("That feels nice.", [
         "Dễ chịu quá.",
@@ -2163,6 +2456,7 @@ pub(super) const LINES: &[Line] = &[
         "기분 좋아요.",
         "C'est agréable.",
         "Det føles dejligt.",
+        "Qué agradable se siente.",
     ]),
     ("Now I'll learn how you call me. When I stop talking, say 'Hey Lamp' from your seat, the way you'd get my attention. I'll ask until I've heard you three times.", [
         "Giờ mình sẽ học cách bạn gọi mình. Khi mình nói xong, bạn ngồi tại chỗ và nói 'Hey Lamp', như khi muốn gọi mình. Mình sẽ nhờ bạn cho đến khi nghe được ba lần.",
@@ -2171,6 +2465,7 @@ pub(super) const LINES: &[Line] = &[
         "이제 저를 부르는 목소리를 익혀 볼게요. 제 말이 끝나면 평소처럼 앉은 자리에서 'Hey Lamp'라고 불러 주세요. 제가 세 번 들을 때까지 다시 부탁드릴게요.",
         "Maintenant, je vais apprendre comment vous m'appelez. Quand j'aurai fini de parler, dites 'Hey Lamp' depuis votre place, comme pour attirer mon attention. Je vous le redemanderai jusqu'à vous avoir entendu trois fois.",
         "Nu lærer jeg, hvordan du kalder på mig. Når jeg er færdig med at tale, så sig 'Hey Lamp' fra din plads, ligesom når du vil have min opmærksomhed. Jeg spørger, indtil jeg har hørt dig tre gange.",
+        "Ahora voy a aprender cómo me llamas. Cuando termine de hablar, di 'Hey Lamp' desde tu lugar, como cuando quieres mi atención. Te lo voy a pedir hasta escucharte tres veces.",
     ]),
     ("Earlier we skipped how you call me. Let's try it now.", [
         "Lúc nãy mình bỏ qua phần bạn gọi mình. Giờ mình thử nhé.",
@@ -2179,6 +2474,7 @@ pub(super) const LINES: &[Line] = &[
         "아까 저를 부르는 단계를 건너뛰었어요. 지금 해 볼게요.",
         "Tout à l'heure, on a passé la façon dont vous m'appelez. Essayons maintenant.",
         "Før sprang vi over, hvordan du kalder på mig. Lad os prøve det nu.",
+        "Antes nos saltamos cómo me llamas. Probemos ahora.",
     ]),
     ("Okay, we'll skip how you call me for now.", [
         "Được rồi, tạm bỏ qua phần bạn gọi mình nhé.",
@@ -2187,6 +2483,7 @@ pub(super) const LINES: &[Line] = &[
         "알겠어요. 부르는 단계는 일단 건너뛸게요.",
         "D'accord, on passe pour l'instant la façon dont vous m'appelez.",
         "Okay, vi springer over, hvordan du kalder på mig, for nu.",
+        "Está bien, por ahora nos saltamos cómo me llamas.",
     ]),
     ("OK, next step. Tap the top of my head once, then let go.", [
         "Được rồi, bước tiếp theo. Bạn chạm nhẹ lên đỉnh đầu mình một lần, rồi buông tay ra.",
@@ -2195,6 +2492,7 @@ pub(super) const LINES: &[Line] = &[
         "좋아요. 다음 단계예요. 제 머리 맨 위를 한 번 톡 두드리고 손을 떼 주세요.",
         "D'accord, étape suivante. Tapotez une fois le haut de ma tête, puis lâchez.",
         "Okay, næste trin. Tryk én gang på toppen af mit hoved, og slip så.",
+        "Bien, siguiente paso. Toca una vez la parte de arriba de mi cabeza y luego suelta.",
     ]),
     ("One more thing: tap the top of my head once, then let go.", [
         "Còn một việc nữa: bạn chạm nhẹ lên đỉnh đầu mình một lần, rồi buông tay ra.",
@@ -2203,6 +2501,7 @@ pub(super) const LINES: &[Line] = &[
         "아, 아직 안 한 게 하나 있어요. 제 머리 맨 위를 한 번 톡 두드리고 손을 떼 주세요.",
         "Encore une chose : tapotez une fois le haut de ma tête, puis lâchez.",
         "En ting mere: tryk én gang på toppen af mit hoved, og slip så.",
+        "Una cosa más: toca una vez la parte de arriba de mi cabeza y luego suelta.",
     ]),
     ("Earlier we skipped the tap on my head. Let's try it now.", [
         "Lúc nãy mình bỏ qua phần chạm đầu. Giờ mình thử nhé.",
@@ -2211,6 +2510,7 @@ pub(super) const LINES: &[Line] = &[
         "아까 제 머리를 톡 두드리는 단계를 건너뛰었어요. 지금 해 볼게요.",
         "Tout à l'heure, on a passé le tapotement sur ma tête. Essayons maintenant.",
         "Før sprang vi over trykket på mit hoved. Lad os prøve det nu.",
+        "Antes nos saltamos el toque en mi cabeza. Probemos ahora.",
     ]),
     ("Okay, we'll skip the touch for now.", [
         "Được rồi, tạm bỏ qua phần chạm nhé.",
@@ -2219,6 +2519,7 @@ pub(super) const LINES: &[Line] = &[
         "알겠어요. 터치는 일단 건너뛸게요.",
         "D'accord, on passe le toucher pour l'instant.",
         "Okay, vi springer berøringen over for nu.",
+        "Está bien, por ahora nos saltamos el toque.",
     ]),
     ("Find my privacy switch {location}. Close it, then open it again.", [
         "Bạn tìm công tắc riêng tư của mình ({location}). Gạt đóng lại, rồi mở ra lại.",
@@ -2227,6 +2528,7 @@ pub(super) const LINES: &[Line] = &[
         "제 프라이버시 스위치를 찾아 주세요({location}). 밀어서 닫았다가 다시 열어 주세요.",
         "Trouvez mon interrupteur de confidentialité ({location}). Fermez-le, puis rouvrez-le.",
         "Find min privatlivskontakt ({location}). Luk den, og åbn den så igen.",
+        "Busca mi interruptor de privacidad ({location}). Ciérralo y luego ábrelo otra vez.",
     ]),
     ("Earlier we skipped my privacy switch. Let's try it now.", [
         "Lúc nãy mình bỏ qua công tắc riêng tư. Giờ mình thử nhé.",
@@ -2235,6 +2537,7 @@ pub(super) const LINES: &[Line] = &[
         "아까 프라이버시 스위치를 건너뛰었어요. 지금 해 볼게요.",
         "Tout à l'heure, on a passé mon interrupteur de confidentialité. Essayons maintenant.",
         "Før sprang vi over min privatlivskontakt. Lad os prøve det nu.",
+        "Antes nos saltamos mi interruptor de privacidad. Probemos ahora.",
     ]),
     ("Hold my base with one hand. With the other, tilt my head gently to one side. Let go when I say so.", [
         "Một tay giữ đế của mình. Tay kia nhẹ nhàng nghiêng đầu mình sang một bên. Khi mình bảo thì buông tay.",
@@ -2243,6 +2546,7 @@ pub(super) const LINES: &[Line] = &[
         "한 손으로 제 받침대를 잡고, 다른 손으로 제 머리를 한쪽으로 살짝 기울여 주세요. 제가 손을 떼라고 하면 떼 주세요.",
         "Tenez mon socle d'une main. De l'autre, inclinez doucement ma tête sur le côté. Lâchez quand je vous le dirai.",
         "Hold på min fod med den ene hånd. Med den anden vipper du forsigtigt mit hoved til den ene side. Slip, når jeg siger til.",
+        "Sostén mi base con una mano. Con la otra, inclina mi cabeza suavemente hacia un lado. Suelta cuando te diga.",
     ]),
     ("Earlier we skipped my head giving way. Let's try it now.", [
         "Lúc nãy mình bỏ qua phần đầu mình đi theo tay bạn. Giờ mình thử nhé.",
@@ -2251,6 +2555,7 @@ pub(super) const LINES: &[Line] = &[
         "아까 제 머리가 손을 따라 움직이는지 확인하는 단계를 건너뛰었어요. 지금 해 볼게요.",
         "Tout à l'heure, on a passé l'étape où ma tête suit votre main. Essayons maintenant.",
         "Før sprang vi over, at mit hoved følger med din hånd. Lad os prøve det nu.",
+        "Antes nos saltamos que mi cabeza siga tu mano. Probemos ahora.",
     ]),
     ("Okay, we'll skip my head giving way for now.", [
         "Được rồi, tạm bỏ qua phần đầu mình đi theo tay bạn nhé.",
@@ -2259,6 +2564,7 @@ pub(super) const LINES: &[Line] = &[
         "알겠어요. 머리를 움직이는 단계는 일단 건너뛸게요.",
         "D'accord, on passe pour l'instant l'étape où ma tête suit votre main.",
         "Okay, vi springer over, at mit hoved følger med din hånd, for nu.",
+        "Está bien, por ahora nos saltamos que mi cabeza siga tu mano.",
     ]),
     ("May I notice music and laughter in the room? Nothing is recorded. Just say yes or no.", [
         "Mình để ý tiếng nhạc và tiếng cười trong phòng được không? Không có gì bị ghi lại đâu. Bạn chỉ cần nói có hoặc không.",
@@ -2267,6 +2573,7 @@ pub(super) const LINES: &[Line] = &[
         "방 안에서 음악이나 웃음소리가 나는지 알아봐도 될까요? 아무것도 녹음하지 않아요. '네' 또는 '아니요'로 대답해 주세요.",
         "Puis-je remarquer la musique et les rires dans la pièce ? Rien n'est enregistré. Répondez simplement oui ou non.",
         "Må jeg lægge mærke til musik og latter i rummet? Intet bliver optaget. Sig bare ja eller nej.",
+        "¿Puedo notar la música y las risas en la habitación? No se graba nada. Solo di sí o no.",
     ]),
     ("Sorry, was that a yes or a no?", [
         "Xin lỗi, vậy là có hay không?",
@@ -2275,6 +2582,7 @@ pub(super) const LINES: &[Line] = &[
         "죄송해요. '네'라고 하셨나요, '아니요'라고 하셨나요?",
         "Pardon, c'était oui ou non ?",
         "Undskyld, var det et ja eller et nej?",
+        "Perdón, ¿eso fue un sí o un no?",
     ]),
     ("Got it, I'll notice music and laughter.", [
         "Rồi, mình sẽ để ý tiếng nhạc và tiếng cười.",
@@ -2283,6 +2591,7 @@ pub(super) const LINES: &[Line] = &[
         "알겠어요. 음악이나 웃음소리가 나는지 알아볼게요.",
         "C'est noté, je remarquerai la musique et les rires.",
         "Forstået, jeg lægger mærke til musik og latter.",
+        "Entendido, voy a notar la música y las risas.",
     ]),
     ("Okay, I won't.", [
         "Được rồi, mình sẽ không làm vậy.",
@@ -2291,6 +2600,7 @@ pub(super) const LINES: &[Line] = &[
         "알겠어요, 안 할게요.",
         "D'accord, je ne le ferai pas.",
         "Okay, det gør jeg ikke.",
+        "Está bien, no lo haré.",
     ]),
     ("May I notice when people look happy or upset, so I can answer more warmly? A yes covers everyone at this lamp. I never say it aloud and keep no pictures. Just say yes or no.", [
         "Mình để ý khi mọi người trông vui hay buồn được không, để trả lời ấm áp hơn? Đồng ý là áp dụng cho mọi người ở đây. Mình không bao giờ nói ra và không lưu ảnh nào. Bạn chỉ cần nói có hoặc không.",
@@ -2299,6 +2609,7 @@ pub(super) const LINES: &[Line] = &[
         "사람들이 기뻐 보이는지 속상해 보이는지 알아봐도 될까요? 그러면 더 다정하게 대답할 수 있어요. '네'라고 하시면 여기 계신 모든 분께 적용돼요. 제가 알아챈 감정은 소리 내어 말하지 않고, 사진도 저장하지 않아요. '네' 또는 '아니요'로 대답해 주세요.",
         "Puis-je remarquer quand les gens ont l'air heureux ou contrariés, pour répondre avec plus de chaleur ? Un oui vaut pour tout le monde près de cette lampe. Je ne le dis jamais à voix haute et je ne garde aucune photo. Répondez simplement oui ou non.",
         "Må jeg lægge mærke til, når folk ser glade eller kede af det ud, så jeg kan svare varmere? Et ja gælder for alle ved denne lampe. Jeg siger det aldrig højt og gemmer ingen billeder. Sig bare ja eller nej.",
+        "¿Puedo notar cuando las personas se ven contentas o molestas, para responder con más cariño? Un sí vale para todos los que usan esta lámpara. Nunca lo digo en voz alta y no guardo fotos. Solo di sí o no.",
     ]),
     ("Got it, I'll notice how people look.", [
         "Rồi, mình sẽ để ý vẻ mặt mọi người.",
@@ -2307,6 +2618,7 @@ pub(super) const LINES: &[Line] = &[
         "알겠어요. 사람들의 표정을 살펴볼게요.",
         "C'est noté, je ferai attention à l'expression des gens.",
         "Forstået, jeg lægger mærke til, hvordan folk ser ud.",
+        "Entendido, voy a notar cómo se ven las personas.",
     ]),
     ("Are there hours when I should keep quiet? For example, 'after ten at night', or 'no'.", [
         "Có khung giờ nào mình nên giữ yên lặng không? Ví dụ: 'sau mười giờ tối', hoặc 'không'.",
@@ -2315,6 +2627,7 @@ pub(super) const LINES: &[Line] = &[
         "제가 조용히 해야 하는 시간이 있나요? 예를 들어 '밤 열 시 이후'라고 하시거나, 없으면 '없어요'라고 말씀해 주세요.",
         "Y a-t-il des heures où je dois rester silencieuse ? Par exemple, 'après dix heures du soir', ou 'non'.",
         "Er der tidspunkter, hvor jeg skal være stille? For eksempel 'efter klokken ti om aftenen' eller 'nej'.",
+        "¿Hay horas en las que debo quedarme callada? Por ejemplo, 'después de las diez de la noche', o 'no'.",
     ]),
     ("Earlier we didn't get to your preferences. Let's do them now.", [
         "Lúc nãy mình chưa kịp hỏi bạn thích thế nào. Giờ mình làm nhé.",
@@ -2323,6 +2636,7 @@ pub(super) const LINES: &[Line] = &[
         "아까는 원하시는 설정을 여쭤보지 못했어요. 지금 해 볼게요.",
         "Tout à l'heure, on n'a pas eu le temps pour vos préférences. Faisons-les maintenant.",
         "Før nåede vi ikke til dine indstillinger. Lad os tage dem nu.",
+        "Antes no llegamos a tus preferencias. Hagámoslas ahora.",
     ]),
     ("I can't see your face yet. Sit where you usually sit, and look at me.", [
         "Mình chưa thấy mặt bạn. Bạn ngồi chỗ quen thuộc và nhìn về phía mình nhé.",
@@ -2331,6 +2645,7 @@ pub(super) const LINES: &[Line] = &[
         "아직 얼굴이 안 보여요. 평소에 앉는 자리에 앉아서 저를 봐 주세요.",
         "Je ne vois pas encore votre visage. Asseyez-vous à votre place habituelle, et regardez-moi.",
         "Jeg kan ikke se dit ansigt endnu. Sæt dig, hvor du plejer at sidde, og kig på mig.",
+        "Todavía no veo tu cara. Siéntate donde sueles sentarte y mírame.",
     ]),
     ("You're a little far. Move me closer to you, or stay as you are.", [
         "Bạn hơi xa. Bạn dời mình lại gần hơn, hoặc cứ giữ nguyên cũng được.",
@@ -2339,6 +2654,7 @@ pub(super) const LINES: &[Line] = &[
         "조금 멀리 계시네요. 저를 더 가까이 옮겨 주셔도 되고, 지금 그대로 계셔도 돼요.",
         "Vous êtes un peu loin. Rapprochez-moi de vous, ou restez comme vous êtes.",
         "Du er lidt langt væk. Flyt mig tættere på dig, eller bliv, hvor du er.",
+        "Estás un poco lejos. Acércame a ti, o quédate como estás.",
     ]),
     ("I can see you at the edge of my view. Turn my head toward you until I'm facing you, or stay as you are.", [
         "Mình thấy bạn ở rìa tầm nhìn. Bạn xoay đầu mình về phía bạn cho tới khi mình nhìn thẳng vào bạn, hoặc cứ giữ nguyên cũng được.",
@@ -2347,6 +2663,7 @@ pub(super) const LINES: &[Line] = &[
         "제 시야 가장자리에 보여요. 제 머리를 돌려 저와 마주 보게 해 주시거나, 그대로 계셔도 돼요.",
         "Je vous vois au bord de mon champ de vision. Tournez ma tête vers vous jusqu'à ce que je sois face à vous, ou restez comme vous êtes.",
         "Jeg kan se dig i kanten af mit synsfelt. Drej mit hoved hen mod dig, til jeg kigger på dig, eller bliv, hvor du er.",
+        "Te veo en el borde de mi vista. Gira mi cabeza hacia ti hasta que te esté mirando, o quédate como estás.",
     ]),
     ("Got it, I can see you well there.", [
         "Rồi, ở đó mình thấy bạn rõ lắm.",
@@ -2355,6 +2672,7 @@ pub(super) const LINES: &[Line] = &[
         "좋아요. 그 자리에서는 얼굴이 잘 보여요.",
         "C'est noté, je vous vois bien de là.",
         "Forstået, jeg kan se dig godt der.",
+        "Entendido, ahí te veo bien.",
     ]),
     ("I still can't see you well there. That's fine, you can turn me toward your seat later.", [
         "Ở đó mình vẫn chưa thấy rõ bạn. Không sao, lát nữa bạn xoay mình về phía chỗ ngồi cũng được.",
@@ -2363,6 +2681,7 @@ pub(super) const LINES: &[Line] = &[
         "거기서는 아직 잘 안 보여요. 괜찮아요, 나중에 저를 자리 쪽으로 돌려 주세요.",
         "Je ne vous vois toujours pas bien de là. Ce n'est pas grave, vous pourrez me tourner vers votre place plus tard.",
         "Jeg kan stadig ikke se dig godt der. Det er helt fint, du kan dreje mig hen mod din plads senere.",
+        "Todavía no te veo bien ahí. No pasa nada, puedes girarme hacia tu lugar más tarde.",
     ]),
     ("Sorry, what should I call you?", [
         "Xin lỗi, mình nên gọi bạn là gì?",
@@ -2371,6 +2690,7 @@ pub(super) const LINES: &[Line] = &[
         "죄송해요, 어떻게 불러 드릴까요?",
         "Pardon, comment dois-je vous appeler ?",
         "Undskyld, hvad skal jeg kalde dig?",
+        "Perdón, ¿cómo quieres que te llame?",
     ]),
     ("I didn't feel that. Touch the very top of my head with your fingertip, once.", [
         "Mình chưa cảm thấy. Bạn dùng đầu ngón tay chạm lên chính giữa đỉnh đầu mình một lần nhé.",
@@ -2379,6 +2699,7 @@ pub(super) const LINES: &[Line] = &[
         "방금은 터치가 느껴지지 않았어요. 손끝으로 제 머리 맨 위를 한 번 톡 건드려 주세요.",
         "Je n'ai rien senti. Touchez une fois le sommet de ma tête du bout du doigt.",
         "Det mærkede jeg ikke. Rør én gang ved det øverste af mit hoved med fingerspidsen.",
+        "No lo sentí. Toca una vez la parte más alta de mi cabeza con la punta del dedo.",
     ]),
     ("Got it, I felt that.", [
         "Rồi, mình cảm thấy rồi.",
@@ -2387,6 +2708,7 @@ pub(super) const LINES: &[Line] = &[
         "좋아요, 느꼈어요.",
         "C'est noté, je l'ai senti.",
         "Forstået, det mærkede jeg.",
+        "Entendido, lo sentí.",
     ]),
     ("I didn't feel a tap this time. That's fine, you can redo the setup later. Just ask me to redo the setup.", [
         "Lần này mình chưa cảm thấy cái chạm. Không sao, bạn có thể cài đặt lại sau. Chỉ cần bảo mình cài đặt lại.",
@@ -2395,6 +2717,7 @@ pub(super) const LINES: &[Line] = &[
         "이번에는 터치를 못 느꼈어요. 괜찮아요. 설정은 나중에 다시 하실 수 있어요. 다시 설정하고 싶을 땐 저에게 말씀해 주세요.",
         "Je n'ai pas senti de tapotement cette fois. Ce n'est pas grave, vous pourrez refaire la configuration plus tard. Demandez-moi simplement de refaire la configuration.",
         "Jeg mærkede ikke noget tryk denne gang. Det er helt fint, du kan lave opsætningen igen senere. Bed mig bare om at lave opsætningen igen.",
+        "Esta vez no sentí ningún toque. No pasa nada, puedes repetir la configuración más tarde. Solo pídeme que repita la configuración.",
     ]),
     ("Got it, the switch closes my microphones.", [
         "Rồi, công tắc đó tắt micrô của mình.",
@@ -2403,6 +2726,7 @@ pub(super) const LINES: &[Line] = &[
         "좋아요. 스위치를 닫으면 제 마이크가 차단돼요.",
         "C'est noté, l'interrupteur coupe mes micros.",
         "Forstået, kontakten slukker mine mikrofoner.",
+        "Entendido, el interruptor apaga mis micrófonos.",
     ]),
     ("Got it, the switch closes my microphones and my camera.", [
         "Rồi, công tắc đó tắt micrô và camera của mình.",
@@ -2411,6 +2735,7 @@ pub(super) const LINES: &[Line] = &[
         "좋아요. 스위치를 닫으면 제 마이크와 카메라가 차단돼요.",
         "C'est noté, l'interrupteur coupe mes micros et ma caméra.",
         "Forstået, kontakten slukker mine mikrofoner og mit kamera.",
+        "Entendido, el interruptor apaga mis micrófonos y mi cámara.",
     ]),
     ("The switch check didn't finish. You can try it again later by redoing the setup. Just ask me to redo the setup.", [
         "Phần kiểm tra công tắc chưa xong. Bạn có thể thử lại sau bằng cách cài đặt lại. Chỉ cần bảo mình cài đặt lại.",
@@ -2419,6 +2744,7 @@ pub(super) const LINES: &[Line] = &[
         "스위치 확인을 끝내지 못했어요. 나중에 설정을 다시 하면 이 단계도 다시 해 볼 수 있어요. 다시 설정하고 싶을 땐 저에게 말씀해 주세요.",
         "La vérification de l'interrupteur n'est pas terminée. Vous pourrez réessayer plus tard en refaisant la configuration. Demandez-moi simplement de refaire la configuration.",
         "Tjekket af kontakten blev ikke færdigt. Du kan prøve igen senere ved at lave opsætningen igen. Bed mig bare om at lave opsætningen igen.",
+        "La prueba del interruptor no terminó. Puedes intentarlo otra vez más tarde repitiendo la configuración. Solo pídeme que repita la configuración.",
     ]),
     ("Got it. Say 'Hey Lamp' once more.", [
         "Rồi. Bạn nói 'Hey Lamp' thêm lần nữa nhé.",
@@ -2427,6 +2753,7 @@ pub(super) const LINES: &[Line] = &[
         "좋아요. 'Hey Lamp'라고 한 번 더 말해 주세요.",
         "C'est noté. Dites encore une fois 'Hey Lamp'.",
         "Forstået. Sig 'Hey Lamp' en gang til.",
+        "Entendido. Di 'Hey Lamp' una vez más.",
     ]),
     ("I didn't catch that. Say 'Hey Lamp' again, from your seat.", [
         "Mình chưa nghe rõ. Bạn ngồi tại chỗ nói lại 'Hey Lamp' nhé.",
@@ -2435,6 +2762,7 @@ pub(super) const LINES: &[Line] = &[
         "잘 못 들었어요. 자리에서 다시 'Hey Lamp'라고 말해 주세요.",
         "Je n'ai pas bien entendu. Redites 'Hey Lamp', depuis votre place.",
         "Det fangede jeg ikke. Sig 'Hey Lamp' igen, fra din plads.",
+        "No te entendí. Di 'Hey Lamp' otra vez, desde tu lugar.",
     ]),
     ("Got it, that's three.", [
         "Rồi, đủ ba lần rồi.",
@@ -2443,6 +2771,7 @@ pub(super) const LINES: &[Line] = &[
         "좋아요, 세 번 들었어요.",
         "C'est noté, ça fait trois.",
         "Forstået, det var tre.",
+        "Entendido, ya van tres.",
     ]),
     ("I couldn't learn how you call me this time. That's fine, you can redo the setup later. Just ask me to redo the setup.", [
         "Lần này mình chưa học được cách bạn gọi mình. Không sao, bạn có thể cài đặt lại sau. Chỉ cần bảo mình cài đặt lại.",
@@ -2451,6 +2780,7 @@ pub(super) const LINES: &[Line] = &[
         "이번에는 저를 부르는 목소리를 익히지 못했어요. 괜찮아요. 나중에 설정을 다시 하실 수 있어요. 다시 설정하고 싶을 땐 저에게 말씀해 주세요.",
         "Je n'ai pas pu apprendre comment vous m'appelez cette fois. Ce n'est pas grave, vous pourrez refaire la configuration plus tard. Demandez-moi simplement de refaire la configuration.",
         "Jeg kunne ikke lære, hvordan du kalder på mig, denne gang. Det er helt fint, du kan lave opsætningen igen senere. Bed mig bare om at lave opsætningen igen.",
+        "Esta vez no pude aprender cómo me llamas. No pasa nada, puedes repetir la configuración más tarde. Solo pídeme que repita la configuración.",
     ]),
     ("Now say any sentence to me, the way you'd talk to me.", [
         "Giờ bạn nói với mình một câu bất kỳ, như lúc bình thường nói chuyện với mình.",
@@ -2459,6 +2789,7 @@ pub(super) const LINES: &[Line] = &[
         "이제 평소 저에게 이야기하듯 아무 문장이나 하나 말해 주세요.",
         "Maintenant, dites-moi n'importe quelle phrase, comme quand vous me parlez.",
         "Sig nu en hvilken som helst sætning til mig, ligesom når du taler med mig.",
+        "Ahora dime cualquier frase, como si me estuvieras hablando.",
     ]),
     ("Say another sentence from your seat, a little louder.", [
         "Bạn ngồi tại chỗ nói thêm một câu nữa, to hơn một chút nhé.",
@@ -2467,6 +2798,7 @@ pub(super) const LINES: &[Line] = &[
         "앉은 자리에서 조금 더 큰 목소리로 다른 문장 하나를 말해 주세요.",
         "Dites une autre phrase depuis votre place, un peu plus fort.",
         "Sig en sætning til fra din plads, lidt højere.",
+        "Di otra frase desde tu lugar, un poco más fuerte.",
     ]),
     ("Come a little closer and say another sentence.", [
         "Bạn lại gần hơn một chút và nói thêm một câu nữa nhé.",
@@ -2475,6 +2807,7 @@ pub(super) const LINES: &[Line] = &[
         "조금 더 가까이 오셔서 다른 문장 하나를 말해 주세요.",
         "Approchez-vous un peu et dites une autre phrase.",
         "Kom lidt tættere på, og sig en sætning til.",
+        "Acércate un poquito y di otra frase.",
     ]),
     ("Say another sentence from your seat.", [
         "Bạn ngồi tại chỗ nói thêm một câu nữa nhé.",
@@ -2483,6 +2816,7 @@ pub(super) const LINES: &[Line] = &[
         "앉은 자리에서 다른 문장 하나를 말해 주세요.",
         "Dites une autre phrase depuis votre place.",
         "Sig en sætning til fra din plads.",
+        "Di otra frase desde tu lugar.",
     ]),
     ("Got it, I hear you well from there.", [
         "Rồi, từ chỗ đó mình nghe bạn rõ lắm.",
@@ -2491,6 +2825,7 @@ pub(super) const LINES: &[Line] = &[
         "좋아요, 거기서 잘 들려요.",
         "C'est noté, je vous entends bien de là.",
         "Forstået, jeg kan høre dig godt derfra.",
+        "Entendido, desde ahí te escucho bien.",
     ]),
     ("I couldn't hear you well enough this time. I'll get used to your voice as we talk.", [
         "Lần này mình chưa nghe bạn đủ rõ. Mình sẽ quen dần với giọng bạn khi mình trò chuyện.",
@@ -2499,6 +2834,7 @@ pub(super) const LINES: &[Line] = &[
         "이번에는 말씀을 충분히 또렷하게 듣지 못했어요. 앞으로 대화하면서 목소리에 익숙해질게요.",
         "Je n'ai pas pu vous entendre assez bien cette fois. Je m'habituerai à votre voix au fil de nos conversations.",
         "Jeg kunne ikke høre dig godt nok denne gang. Jeg vænner mig til din stemme, efterhånden som vi snakker.",
+        "Esta vez no pude escucharte lo suficientemente bien. Me voy a ir acostumbrando a tu voz mientras conversamos.",
     ]),
     ("I didn't feel my head move. Hold my base with one hand. With the other, tilt my head gently to one side. Let go when I say so.", [
         "Mình chưa thấy đầu mình chuyển động. Một tay giữ đế của mình. Tay kia nhẹ nhàng nghiêng đầu mình sang một bên. Khi mình bảo thì buông tay.",
@@ -2507,6 +2843,7 @@ pub(super) const LINES: &[Line] = &[
         "제 머리가 움직이는 걸 느끼지 못했어요. 한 손으로 제 받침대를 잡고, 다른 손으로 제 머리를 한쪽으로 살짝 기울여 주세요. 제가 손을 떼라고 하면 떼 주세요.",
         "Je n'ai pas senti ma tête bouger. Tenez mon socle d'une main. De l'autre, inclinez doucement ma tête sur le côté. Lâchez quand je vous le dirai.",
         "Jeg mærkede ikke mit hoved bevæge sig. Hold på min fod med den ene hånd. Med den anden vipper du forsigtigt mit hoved til den ene side. Slip, når jeg siger til.",
+        "No sentí que mi cabeza se moviera. Sostén mi base con una mano. Con la otra, inclina mi cabeza suavemente hacia un lado. Suelta cuando te diga.",
     ]),
     ("That's it, now let go.", [
         "Đúng rồi, giờ buông tay ra nhé.",
@@ -2515,6 +2852,7 @@ pub(super) const LINES: &[Line] = &[
         "바로 그거예요. 이제 손을 떼 주세요.",
         "C'est ça, maintenant lâchez.",
         "Sådan, slip nu.",
+        "Eso es, ahora suelta.",
     ]),
     ("Hold my base with one hand. With the other, tilt my head gently to one side, then let go.", [
         "Một tay giữ đế của mình. Tay kia nhẹ nhàng nghiêng đầu mình sang một bên, rồi buông tay.",
@@ -2523,6 +2861,7 @@ pub(super) const LINES: &[Line] = &[
         "한 손으로 제 받침대를 잡고, 다른 손으로 제 머리를 한쪽으로 살짝 기울인 다음 손을 떼 주세요.",
         "Tenez mon socle d'une main. De l'autre, inclinez doucement ma tête sur le côté, puis lâchez.",
         "Hold på min fod med den ene hånd. Med den anden vipper du forsigtigt mit hoved til den ene side, og så slipper du.",
+        "Sostén mi base con una mano. Con la otra, inclina mi cabeza suavemente hacia un lado y luego suelta.",
     ]),
     ("A little more, then let go.", [
         "Thêm chút nữa, rồi buông tay nhé.",
@@ -2531,6 +2870,7 @@ pub(super) const LINES: &[Line] = &[
         "조금만 더 기울인 다음 손을 떼 주세요.",
         "Encore un peu, puis lâchez.",
         "Lidt mere, og slip så.",
+        "Un poco más, y luego suelta.",
     ]),
     ("No problem, we'll try that one later.", [
         "Không sao, mình sẽ thử lại phần đó sau nhé.",
@@ -2539,6 +2879,7 @@ pub(super) const LINES: &[Line] = &[
         "괜찮아요, 그건 나중에 해 볼게요.",
         "Pas de problème, on réessaiera plus tard.",
         "Intet problem, vi prøver den senere.",
+        "No hay problema, eso lo intentamos más tarde.",
     ]),
     ("Got it, my head moved with your hand.", [
         "Rồi, đầu mình đã đi theo tay bạn.",
@@ -2547,6 +2888,7 @@ pub(super) const LINES: &[Line] = &[
         "좋아요, 손을 따라 머리가 움직였어요.",
         "C'est noté, ma tête a suivi votre main.",
         "Forstået, mit hoved fulgte med din hånd.",
+        "Entendido, mi cabeza se movió con tu mano.",
     ]),
     ("I didn't feel my head move this time. That's fine, you can redo the setup later. Just ask me to redo the setup.", [
         "Lần này mình chưa thấy đầu mình chuyển động. Không sao, bạn có thể cài đặt lại sau. Chỉ cần bảo mình cài đặt lại.",
@@ -2555,6 +2897,7 @@ pub(super) const LINES: &[Line] = &[
         "이번에는 제 머리가 움직이는 걸 느끼지 못했어요. 괜찮아요. 나중에 설정을 다시 하실 수 있어요. 다시 설정하고 싶을 땐 저에게 말씀해 주세요.",
         "Je n'ai pas senti ma tête bouger cette fois. Ce n'est pas grave, vous pourrez refaire la configuration plus tard. Demandez-moi simplement de refaire la configuration.",
         "Jeg mærkede ikke mit hoved bevæge sig denne gang. Det er helt fint, du kan lave opsætningen igen senere. Bed mig bare om at lave opsætningen igen.",
+        "Esta vez no sentí que mi cabeza se moviera. No pasa nada, puedes repetir la configuración más tarde. Solo pídeme que repita la configuración.",
     ]),
     ("Did I get that right, {name}?", [
         "{name}, mình nghe đúng chưa?",
@@ -2563,6 +2906,7 @@ pub(super) const LINES: &[Line] = &[
         "{name} 님이라고 들었는데, 맞나요?",
         "J'ai bien compris, {name} ?",
         "Fik jeg det rigtigt, {name}?",
+        "¿Lo entendí bien, {name}?",
     ]),
     ("May I say hello when you sit down?", [
         "Khi bạn ngồi xuống, mình chào bạn được không?",
@@ -2571,6 +2915,7 @@ pub(super) const LINES: &[Line] = &[
         "자리에 앉으시면 인사해도 될까요?",
         "Puis-je vous dire bonjour quand vous vous asseyez ?",
         "Må jeg sige hej, når du sætter dig?",
+        "¿Puedo saludarte cuando te sientes?",
     ]),
     ("You can add more skills in the Autonomous app. Now, ask me anything.", [
         "Bạn có thể thêm kỹ năng trong app Autonomous. Giờ thì hỏi mình bất cứ điều gì nhé.",
@@ -2579,14 +2924,7 @@ pub(super) const LINES: &[Line] = &[
         "Autonomous 앱에서 스킬을 더 추가할 수 있어요. 이제 무엇이든 물어보세요.",
         "Vous pouvez ajouter d'autres compétences dans l'application Autonomous. Maintenant, demandez-moi ce que vous voulez.",
         "Du kan tilføje flere færdigheder i Autonomous-appen. Spørg mig nu om hvad som helst.",
-    ]),
-    ("You can add more skills in the Autonomous app. Now, ask me anything. If you'd like somewhere to start, ask me for a timer, the weather, or anything you're curious about. You can also add a skill from the Skill Store in the app, or just ask me to make one.", [
-        "Bạn có thể thêm kỹ năng trong app Autonomous. Giờ thì hỏi mình bất cứ điều gì nhé. Nếu bạn muốn bắt đầu từ đâu đó, cứ nhờ mình hẹn giờ, hỏi thời tiết, hay hỏi bất cứ điều gì bạn tò mò. Bạn cũng có thể thêm kỹ năng từ Skill Store trong app, hoặc cứ nhờ mình tạo một kỹ năng.",
-        "Autonomous アプリでスキルを追加できます。では、何でも聞いてください。まずは、タイマーや天気、気になることを何でも聞いてみてください。アプリの Skill Store からスキルを追加したり、私にスキルを作ってと頼んだりもできますよ。",
-        "你可以在 Autonomous App 里添加更多技能。现在，问我什么都行。想先试试的话，可以让我定个计时器、问问天气，或者问任何你好奇的事。你也可以在 App 的 Skill Store 里添加技能，或者直接让我帮你做一个。",
-        "Autonomous 앱에서 스킬을 더 추가할 수 있어요. 이제 무엇이든 물어보세요. 처음이라면 타이머나 날씨, 아니면 궁금한 건 뭐든 물어봐 주세요. 앱의 Skill Store에서 스킬을 추가하거나, 저한테 하나 만들어 달라고 하셔도 돼요.",
-        "Vous pouvez ajouter d'autres compétences dans l'application Autonomous. Maintenant, demandez-moi ce que vous voulez. Pour commencer, demandez-moi un minuteur, la météo, ou tout ce qui vous intrigue. Vous pouvez aussi ajouter une compétence depuis le Skill Store de l'application, ou simplement me demander d'en créer une.",
-        "Du kan tilføje flere færdigheder i Autonomous-appen. Spørg mig nu om hvad som helst. Hvis du vil have et sted at starte, så bed mig om en timer, vejret eller hvad som helst, du er nysgerrig på. Du kan også tilføje en færdighed fra Skill Store i appen eller bare bede mig om at lave en.",
+        "Puedes agregar más habilidades en la app de Autonomous. Ahora, pregúntame lo que quieras.",
     ]),
     // The sentence about Harness (#5488, `harness_line::SENTENCE`), alone
     // and ending each closing it goes into.
@@ -2597,6 +2935,7 @@ pub(super) const LINES: &[Line] = &[
         "컴퓨터로 일하신다면 앱의 Harness에서 연결해 주세요, 제가 일을 맡아 드릴게요.",
         "Si vous travaillez sur un ordinateur, je peux prendre des tâches en charge pour vous : ouvrez Harness dans l'application pour vous connecter.",
         "Hvis du arbejder ved en computer, kan jeg tage opgaver for dig: åbn Harness i appen for at forbinde.",
+        "Si trabajas en una computadora, puedo encargarme de tareas por ti: abre Harness en la app para conectarte.",
     ]),
     ("You can add more skills in the Autonomous app. Now, ask me anything. If you work on a computer, I can take on tasks for you: open Harness in the app to connect.", [
         "Bạn có thể thêm kỹ năng trong app Autonomous. Giờ thì hỏi mình bất cứ điều gì nhé. Nếu bạn làm việc trên máy tính, mình có thể nhận việc giúp bạn: mở mục Harness trong app để kết nối nhé.",
@@ -2605,14 +2944,7 @@ pub(super) const LINES: &[Line] = &[
         "Autonomous 앱에서 스킬을 더 추가할 수 있어요. 이제 무엇이든 물어보세요. 컴퓨터로 일하신다면 앱의 Harness에서 연결해 주세요, 제가 일을 맡아 드릴게요.",
         "Vous pouvez ajouter d'autres compétences dans l'application Autonomous. Maintenant, demandez-moi ce que vous voulez. Si vous travaillez sur un ordinateur, je peux prendre des tâches en charge pour vous : ouvrez Harness dans l'application pour vous connecter.",
         "Du kan tilføje flere færdigheder i Autonomous-appen. Spørg mig nu om hvad som helst. Hvis du arbejder ved en computer, kan jeg tage opgaver for dig: åbn Harness i appen for at forbinde.",
-    ]),
-    ("You can add more skills in the Autonomous app. Now, ask me anything. If you'd like somewhere to start, ask me for a timer, the weather, or anything you're curious about. You can also add a skill from the Skill Store in the app, or just ask me to make one. If you work on a computer, I can take on tasks for you: open Harness in the app to connect.", [
-        "Bạn có thể thêm kỹ năng trong app Autonomous. Giờ thì hỏi mình bất cứ điều gì nhé. Nếu bạn muốn bắt đầu từ đâu đó, cứ nhờ mình hẹn giờ, hỏi thời tiết, hay hỏi bất cứ điều gì bạn tò mò. Bạn cũng có thể thêm kỹ năng từ Skill Store trong app, hoặc cứ nhờ mình tạo một kỹ năng. Nếu bạn làm việc trên máy tính, mình có thể nhận việc giúp bạn: mở mục Harness trong app để kết nối nhé.",
-        "Autonomous アプリでスキルを追加できます。では、何でも聞いてください。まずは、タイマーや天気、気になることを何でも聞いてみてください。アプリの Skill Store からスキルを追加したり、私にスキルを作ってと頼んだりもできますよ。パソコンでお仕事をしているなら、アプリの Harness でつなぐと、私が作業を引き受けられますよ。",
-        "你可以在 Autonomous App 里添加更多技能。现在，问我什么都行。想先试试的话，可以让我定个计时器、问问天气，或者问任何你好奇的事。你也可以在 App 的 Skill Store 里添加技能，或者直接让我帮你做一个。如果你在电脑上工作，我可以帮你接手任务：在 App 里打开 Harness 就能连接。",
-        "Autonomous 앱에서 스킬을 더 추가할 수 있어요. 이제 무엇이든 물어보세요. 처음이라면 타이머나 날씨, 아니면 궁금한 건 뭐든 물어봐 주세요. 앱의 Skill Store에서 스킬을 추가하거나, 저한테 하나 만들어 달라고 하셔도 돼요. 컴퓨터로 일하신다면 앱의 Harness에서 연결해 주세요, 제가 일을 맡아 드릴게요.",
-        "Vous pouvez ajouter d'autres compétences dans l'application Autonomous. Maintenant, demandez-moi ce que vous voulez. Pour commencer, demandez-moi un minuteur, la météo, ou tout ce qui vous intrigue. Vous pouvez aussi ajouter une compétence depuis le Skill Store de l'application, ou simplement me demander d'en créer une. Si vous travaillez sur un ordinateur, je peux prendre des tâches en charge pour vous : ouvrez Harness dans l'application pour vous connecter.",
-        "Du kan tilføje flere færdigheder i Autonomous-appen. Spørg mig nu om hvad som helst. Hvis du vil have et sted at starte, så bed mig om en timer, vejret eller hvad som helst, du er nysgerrig på. Du kan også tilføje en færdighed fra Skill Store i appen eller bare bede mig om at lave en. Hvis du arbejder ved en computer, kan jeg tage opgaver for dig: åbn Harness i appen for at forbinde.",
+        "Puedes agregar más habilidades en la app de Autonomous. Ahora, pregúntame lo que quieras. Si trabajas en una computadora, puedo encargarme de tareas por ti: abre Harness en la app para conectarte.",
     ]),
     // The first update's line (#6284, `FIRST_UPDATE_LINE`), said while the
     // walk waits for it.
@@ -2623,6 +2955,7 @@ pub(super) const LINES: &[Line] = &[
         "먼저 소프트웨어를 업데이트할게요. 몇 분 걸려요.",
         "Je mets d'abord mon logiciel à jour. Cela prend quelques minutes.",
         "Jeg opdaterer min software først. Det tager et par minutter.",
+        "Primero estoy actualizando mi software. Esto toma unos minutos.",
     ]),
     // Said to a person who talks to the lamp while that first update holds
     // the walk (#6284, `FIRST_UPDATE_WAIT_LINE`).
@@ -2633,6 +2966,7 @@ pub(super) const LINES: &[Line] = &[
         "아직 소프트웨어를 업데이트하고 있어요. 조금만 기다려 주세요, 곧 준비돼요.",
         "Je suis encore en train de mettre mon logiciel à jour. Patientez un instant, je serai bientôt prête.",
         "Jeg er stadig ved at opdatere min software. Vent et øjeblik, jeg er snart klar.",
+        "Todavía estoy actualizando mi software. Espera un momento, ya casi termino.",
     ]),
     // Said once that first update has switched the lamp (#6284,
     // `FIRST_UPDATE_DONE_LINE`), just before the walk begins.
@@ -2643,6 +2977,7 @@ pub(super) const LINES: &[Line] = &[
         "소프트웨어 업데이트가 끝났어요. 이제 준비됐어요.",
         "La mise à jour de mon logiciel est terminée, et je suis prête.",
         "Min softwareopdatering er færdig, og nu er jeg klar.",
+        "La actualización de mi software terminó y ya estoy lista.",
     ]),
     ("That's fine, you can redo the setup later. Just ask me to redo the setup.", [
         "Không sao, bạn có thể cài đặt lại sau. Chỉ cần bảo mình cài đặt lại.",
@@ -2651,6 +2986,7 @@ pub(super) const LINES: &[Line] = &[
         "괜찮아요. 나중에 다시 설정하실 수 있어요. 다시 설정하고 싶을 땐 저에게 말씀해 주세요.",
         "Ce n'est pas grave, vous pourrez refaire la configuration plus tard. Demandez-moi simplement de refaire la configuration.",
         "Det er helt fint, du kan lave opsætningen igen senere. Bed mig bare om at lave opsætningen igen.",
+        "No pasa nada, puedes repetir la configuración más tarde. Solo pídeme que repita la configuración.",
     ]),
 ];
 
@@ -2662,6 +2998,7 @@ fn column(language: Language) -> usize {
         Language::Korean => 3,
         Language::French => 4,
         Language::Danish => 5,
+        Language::Spanish => 6,
     }
 }
 
@@ -2729,9 +3066,10 @@ fn quoted_in(part: &str, language: Language) -> String {
             || part.to_owned(),
             |said| {
                 let said = match language {
-                    Language::Vietnamese | Language::French | Language::Danish => {
-                        first_letter(&said, false)
-                    }
+                    Language::Vietnamese
+                    | Language::French
+                    | Language::Danish
+                    | Language::Spanish => first_letter(&said, false),
                     _ => said,
                 };
                 format!("{}{said}", counter.said(Some(language)))
@@ -2792,6 +3130,9 @@ const FR_NUMBERS: [&str; 9] = [
 /// Danish's, for "trin" (a neuter word: "trin et").
 const DA_NUMBERS: [&str; 9] = [
     "et", "to", "tre", "fire", "fem", "seks", "syv", "otte", "ni",
+];
+const ES_NUMBERS: [&str; 9] = [
+    "uno", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve",
 ];
 
 fn number(words: &[&str; 9], count: usize) -> String {
@@ -2910,6 +3251,22 @@ impl Counter {
                     format!("Trin {}: ", number(&DA_NUMBERS, at))
                 },
             ),
+            Some(Language::Spanish) => (
+                if of == 1 {
+                    "¡Hola! Soy tu lámpara. Vamos a conocernos. Un paso rápido, solo unos minutos. "
+                        .to_owned()
+                } else {
+                    format!(
+                        "¡Hola! Soy tu lámpara. Vamos a conocernos. {} pasos rápidos, solo unos minutos. ",
+                        first_letter(&number(&ES_NUMBERS, of), true)
+                    )
+                },
+                if last {
+                    "Último paso: ".to_owned()
+                } else {
+                    format!("Paso {}: ", number(&ES_NUMBERS, at))
+                },
+            ),
         };
         if intro { opening + &step } else { step }
     }
@@ -3012,6 +3369,8 @@ fn wifi_step(at: usize, of: usize, language: Option<Language>) -> String {
         (Some(Language::French), true) => format!("Étape {at} sur {of}, la dernière : "),
         (Some(Language::Danish), false) => format!("Trin {at} af {of}: "),
         (Some(Language::Danish), true) => format!("Trin {at} af {of}, det sidste: "),
+        (Some(Language::Spanish), false) => format!("Paso {at} de {of}: "),
+        (Some(Language::Spanish), true) => format!("Paso {at} de {of}, el último: "),
     }
 }
 
@@ -3052,6 +3411,11 @@ fn wifi_opening(at: usize, of: usize, language: Option<Language>) -> String {
             number(&DA_NUMBERS, of),
             number(&DA_NUMBERS, at)
         ),
+        Some(Language::Spanish) => format!(
+            "¡Hola! Vamos a conocernos. Toma unos minutos, pero me ayuda a funcionar bien para ti. Tenemos {} pasos. El Wi-Fi ya está listo. Ahora, el paso {}: ",
+            number(&ES_NUMBERS, of),
+            number(&ES_NUMBERS, at)
+        ),
     }
 }
 
@@ -3090,6 +3454,7 @@ fn step_words() -> Vec<String> {
         Some(Language::Korean),
         Some(Language::French),
         Some(Language::Danish),
+        Some(Language::Spanish),
     ];
     languages
         .into_iter()
@@ -3222,6 +3587,8 @@ fn all_done(language: Language, name: Option<&str>) -> String {
         (Language::French, Some(name)) => format!("C'est terminé, {name} ! "),
         (Language::Danish, None) => "Så er vi færdige! ".into(),
         (Language::Danish, Some(name)) => format!("Så er vi færdige, {name}! "),
+        (Language::Spanish, None) => "¡Terminamos! ".into(),
+        (Language::Spanish, Some(name)) => format!("¡Terminamos, {name}! "),
     }
 }
 
@@ -3266,13 +3633,14 @@ pub(super) fn with_counter(note: &str, counter: Counter) -> String {
 mod tests {
     use super::*;
 
-    const ALL: [Language; 6] = [
+    const ALL: [Language; 7] = [
         Language::Vietnamese,
         Language::Japanese,
         Language::Chinese,
         Language::Korean,
         Language::French,
         Language::Danish,
+        Language::Spanish,
     ];
 
     /// Every note the walk can say: the shipped skill's, and the code's.
@@ -3293,13 +3661,9 @@ mod tests {
             [
                 super::super::skill::PREFERENCES_HELLO,
                 super::super::skill::PREFERENCES_DONE,
-                super::super::skill::PREFERENCES_DONE_TRIES,
-                super::super::skill::FACE_EXPRESSIONS_YES,
-                super::super::skill::FACE_EXPRESSIONS_NO,
                 super::super::skill::LATER,
                 super::super::skill::LAST_LATER,
                 super::super::skill::PREFERENCES_DONE_HARNESS,
-                super::super::skill::PREFERENCES_DONE_TRIES_HARNESS,
             ]
             .map(str::to_owned),
         );
@@ -3441,6 +3805,10 @@ mod tests {
                 Some(Language::Danish),
                 "Så er vi færdige! Du kan tilføje flere færdigheder i Autonomous-appen. Spørg mig nu om hvad som helst.",
             ),
+            (
+                Some(Language::Spanish),
+                "¡Terminamos! Puedes agregar más habilidades en la app de Autonomous. Ahora, pregúntame lo que quieras.",
+            ),
         ];
         for (language, line) in closing {
             let told = said(done.to_owned(), language);
@@ -3449,65 +3817,30 @@ mod tests {
         }
     }
 
-    /// #5316: the done line that names things to try is the done line, word
-    /// for word, then the tries, in English and in each language, so the
-    /// introduction ends the same way with something to do next.
-    #[test]
-    fn the_done_line_with_tries_is_the_done_line_then_the_tries() {
-        let plain = super::super::skill::PREFERENCES_DONE;
-        let tries = super::super::skill::PREFERENCES_DONE_TRIES;
-        for language in std::iter::once(None).chain(ALL.into_iter().map(Some)) {
-            let plain = said(plain.to_owned(), language);
-            let plain = super::super::fixed_words(&plain).unwrap();
-            let told = said(tries.to_owned(), language);
-            let words = super::super::fixed_words(&told).unwrap();
-            let rest = words.strip_prefix(plain);
-            assert!(
-                rest.is_some_and(|rest| rest.len() > 20),
-                "{language:?}: {words}"
-            );
-            if language.is_some() {
-                assert!(
-                    !words.contains("anything you're curious"),
-                    "{language:?}: {words}"
-                );
-            }
-        }
-    }
-
     /// #5488: each closing with the sentence about Harness is that closing,
     /// word for word, then the sentence, in English and in each language.
     #[test]
     fn a_closing_with_harness_is_the_closing_then_the_sentence() {
         let sentence = super::super::harness_line::SENTENCE;
-        for (plain, with) in [
-            (
-                super::super::skill::PREFERENCES_DONE,
-                super::super::skill::PREFERENCES_DONE_HARNESS,
-            ),
-            (
-                super::super::skill::PREFERENCES_DONE_TRIES,
-                super::super::skill::PREFERENCES_DONE_TRIES_HARNESS,
-            ),
-        ] {
-            for language in std::iter::once(None).chain(ALL.into_iter().map(Some)) {
-                let words = |note: &str| {
-                    let told = said(note.to_owned(), language);
-                    super::super::fixed_words(&told).unwrap().to_owned()
-                };
-                let alone = language.map_or_else(
-                    || sentence.to_owned(),
-                    |language| line_in(sentence, language).unwrap(),
-                );
-                // Japanese and Chinese write no space after their full stop.
-                let plain = words(plain);
-                let space = if plain.ends_with('。') { "" } else { " " };
-                assert_eq!(
-                    words(with),
-                    format!("{plain}{space}{alone}"),
-                    "{language:?}"
-                );
-            }
+        let plain = super::super::skill::PREFERENCES_DONE;
+        let with = super::super::skill::PREFERENCES_DONE_HARNESS;
+        for language in std::iter::once(None).chain(ALL.into_iter().map(Some)) {
+            let words = |note: &str| {
+                let told = said(note.to_owned(), language);
+                super::super::fixed_words(&told).unwrap().to_owned()
+            };
+            let alone = language.map_or_else(
+                || sentence.to_owned(),
+                |language| line_in(sentence, language).unwrap(),
+            );
+            // Japanese and Chinese write no space after their full stop.
+            let plain = words(plain);
+            let space = if plain.ends_with('。') { "" } else { " " };
+            assert_eq!(
+                words(with),
+                format!("{plain}{space}{alone}"),
+                "{language:?}"
+            );
         }
     }
 
@@ -3646,6 +3979,23 @@ mod tests {
                 greetings: &["Hej Lamp.", "Godaften."],
                 names: &["Mads", "Jeg hedder Mads."],
             },
+            Language::Spanish => Said {
+                yes: &["Sí.", "Sí, claro.", "Dale, no hay problema."],
+                no: &["No.", "No, gracias.", "Para nada."],
+                questions: &[
+                    "¿Qué son las horas de silencio?",
+                    "¿Qué dijiste?",
+                    "¿Qué significa eso?",
+                ],
+                hello_yes: &["Sí, por favor.", "Sí, dale."],
+                times: &[
+                    "Después de las diez de la noche.",
+                    "De 22 a 6 de la mañana.",
+                    "después de las diez de la noche",
+                ],
+                greetings: &["Hola Lamp.", "Buenas noches."],
+                names: &["Camila", "Me llamo Camila."],
+            },
         }
     }
 
@@ -3682,6 +4032,26 @@ mod tests {
         // "moi" alone, or a word that is no name after the mark, still isn't.
         for line in ["Moi.", "C'est moi.", "Je suis prêt.", "Moi c'est bien."] {
             assert!(!read(Language::French, line).names_someone, "{line}");
+        }
+    }
+
+    /// #10520: a Spanish name told the ways a Spanish speaker tells it
+    /// ("Llámame Camila", as #8516's "Appelez-moi Camille"), the voseo's
+    /// "Llamame" too; the call as Deepgram `es` may write it is no name.
+    #[test]
+    fn a_spanish_mark_names_someone() {
+        for line in [
+            "Llámame Camila.",
+            "Llamame Camila.",
+            "Me llamo Camila.",
+            "Mi nombre es Camila.",
+            "Soy Camila.",
+            "Me dicen Cami.",
+        ] {
+            assert!(read(Language::Spanish, line).names_someone, "{line}");
+        }
+        for line in ["Soy yo.", "Estoy lista.", "Ey.", "Hay.", "Lámpara."] {
+            assert!(!read(Language::Spanish, line).names_someone, "{line}");
         }
     }
 
@@ -3877,6 +4247,23 @@ mod tests {
                     "Hmm",
                 ][..],
             ),
+            (
+                Language::Spanish,
+                &[
+                    "Quizás",
+                    "Sí, tal vez",
+                    "Eh",
+                    "No sé",
+                    "Sí, pero más tarde",
+                    "Espera un momento",
+                    "Déjame pensar",
+                    "Sí, más tarde",
+                    "Vamos a ver",
+                    "Dale, pero explícame primero",
+                    "Sí, eh",
+                    "Mmm",
+                ][..],
+            ),
         ] {
             for line in lines {
                 let read = read(language, line);
@@ -3895,6 +4282,7 @@ mod tests {
             (Language::Korean, "아니요"),
             (Language::French, "Non"),
             (Language::Danish, "Nej"),
+            (Language::Spanish, "No"),
         ] {
             assert_eq!(read(language, no).yes_or_no, Some(false), "{language:?}");
         }
@@ -3921,6 +4309,10 @@ mod tests {
             (
                 Language::Danish,
                 &["Ja", "Okay", "Selvfølgelig", "Jep", "Intet problem"][..],
+            ),
+            (
+                Language::Spanish,
+                &["Sí", "Dale", "Claro", "De acuerdo", "No hay problema"][..],
             ),
         ] {
             for line in lines {
@@ -3998,6 +4390,17 @@ mod tests {
                     "Gerne",
                     "Ja, gerne",
                     "Ja, det er fint",
+                ][..],
+            ),
+            (
+                Language::Spanish,
+                &[
+                    "Sí, gracias",
+                    "Sí, por favor",
+                    "Dale, gracias",
+                    "Claro que sí",
+                    "Sí, dale",
+                    "Sí, está bien",
                 ][..],
             ),
         ] {

@@ -71,6 +71,15 @@ const TOP_ACCEL: f64 = 20_000.0;
 /// top speed, about 0.7 turn a second).
 const TOP_SPEED: f64 = 3_000.0;
 
+/// A push (`lamp-sim push DIR`): a hand turns the base this far over [`PUSH_MOVES`] seconds, holds it there until
+/// [`PUSH_LASTS`], then lets go. The load is a hand's, over the body's bound.
+const PUSH_COUNTS: f64 = 150.0;
+const PUSH_MOVES: f64 = 0.6;
+const PUSH_LASTS: f64 = 2.5;
+const PUSH_LOAD: u16 = 400;
+/// How often the bus looks for a push asked.
+const PUSH_LOOK: f64 = 0.05;
+
 /// One servo: its registers and where it is.
 #[derive(Clone, Debug)]
 pub struct Servo {
@@ -92,6 +101,8 @@ pub struct Servo {
     /// While a world answers: where the profile (speed, acceleration, range) has taken the goal, ahead of the world's joint by
     /// at most [`MOST_LEAD`]. This is what the world is asked to reach; the model's own `position` is the world's.
     carrot: f64,
+    /// A hand pushing it: from where, which way (counts), and for how long so far.
+    push: Option<(f64, f64, f64)>,
 }
 
 impl Servo {
@@ -108,6 +119,7 @@ impl Servo {
             world: None,
             world_velocity: 0.0,
             carrot: f64::from(position),
+            push: None,
         };
         servo.put(reg::MODEL, &MODEL_NUMBER.to_le_bytes());
         servo.put(reg::LIMITS, &min.to_le_bytes());
@@ -129,6 +141,21 @@ impl Servo {
 
     fn word(&self, at: usize) -> u16 {
         u16::from_le_bytes([self.regs[at], self.regs[at + 1]])
+    }
+
+    /// A hand takes hold of it and turns it, toward the side with more room.
+    pub fn push(&mut self) {
+        let (min, max) = (
+            f64::from(self.word(reg::LIMITS)),
+            f64::from(self.word(reg::LIMITS + 2)),
+        );
+        let way = if max - self.position >= self.position - min {
+            1.0
+        } else {
+            -1.0
+        };
+        let to = (self.position + way * PUSH_COUNTS).clamp(min, max);
+        self.push = Some((self.position, to - self.position, 0.0));
     }
 
     /// Where it is, in counts.
@@ -268,9 +295,16 @@ impl Servo {
     }
 
     fn step_model(&mut self, dt: f64) {
+        let by_hand = self.push.is_some();
+        if let Some((from, by, held)) = self.push {
+            let held = held + dt;
+            self.position = from + by * (held / PUSH_MOVES).min(1.0);
+            self.velocity = 0.0;
+            self.push = (held < PUSH_LASTS).then_some((from, by, held));
+        }
         let before = self.position;
         let before_velocity = self.velocity;
-        if self.torque() && dt > 0.0 {
+        if self.torque() && dt > 0.0 && !by_hand {
             let (min, max) = (
                 f64::from(self.word(reg::LIMITS)),
                 f64::from(self.word(reg::LIMITS + 2)),
@@ -317,7 +351,9 @@ impl Servo {
         // little for moving (0.1% units); a joint held at rest with no arm to hold
         // shows none (the base, roll and pitch of lamp-75c9 read 0).
         let index = usize::from(self.id.saturating_sub(1)).min(4);
-        let load: u16 = if self.torque() {
+        let load: u16 = if self.torque() && by_hand {
+            PUSH_LOAD
+        } else if self.torque() {
             (self.gravity(index)
                 + accelerating.abs() / 1_000.0 * LOAD_PER_ACCEL
                 + velocity.abs() / 1_000.0 * LOAD_PER_SPEED)
@@ -344,6 +380,8 @@ pub struct Bus {
     pose: Pose,
     /// A MuJoCo world the servos follow (`--mujoco`).
     world: Option<crate::mujoco::Link>,
+    /// Set by the watcher of the file `lamp-sim push` writes ([`Bus::pushed_by`]) when it found the file and took it.
+    pushed: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
 /// What every servo stores unless told otherwise: the full 0..=4095, which `lamp-body` takes
@@ -479,7 +517,27 @@ impl Bus {
             buffer: Vec::new(),
             pose: Pose::default(),
             world: None,
+            pushed: Default::default(),
         }
+    }
+
+    /// A push is asked by writing `file` ([`Servo::push`], on the base). Nothing in a MuJoCo world, which owns the joints.
+    ///
+    /// The file is looked for by a thread of its own, every [`PUSH_LOOK`] seconds: a file-system call in the thread that
+    /// serves the servo port held it past the body's wait for a reply (an unlink on a busy disk), the body's reads went
+    /// unanswered meanwhile, and 5 missed in a row end a gesture ("the body dropped nod: the body gave no reason").
+    pub fn pushed_by(self, file: std::path::PathBuf) -> Self {
+        let flag = std::sync::Arc::downgrade(&self.pushed);
+        std::thread::spawn(move || {
+            while let Some(pushed) = flag.upgrade() {
+                if std::fs::remove_file(&file).is_ok() {
+                    pushed.store(true, std::sync::atomic::Ordering::Release);
+                }
+                drop(pushed);
+                std::thread::sleep(std::time::Duration::from_secs_f64(PUSH_LOOK));
+            }
+        });
+        self
     }
 
     /// The servos follow `world` while it answers (`--mujoco`).
@@ -502,6 +560,14 @@ impl Bus {
         // A process that was stopped (a laptop asleep) hands the whole gap over:
         // the servos move and warm for at most this long, as one tick of a lamp would.
         let dt = dt.min(MOST_STEP);
+        if self
+            .pushed
+            .swap(false, std::sync::atomic::Ordering::Acquire)
+            && self.world.is_none()
+            && let Some(base) = self.servos.first_mut()
+        {
+            base.push();
+        }
         let answer = self.world.as_ref().and_then(|world| world.answer_at());
         let mut targets = [0u16; 5];
         for (k, (servo, slot)) in self.servos.iter_mut().zip(self.pose.iter()).enumerate() {
@@ -529,19 +595,29 @@ impl Bus {
 
     /// Bytes from the body; what the servos answer, in order. A packet cut
     /// short waits for the rest; bytes that start no packet are dropped.
+    ///
+    /// Of several requests fed at once only the last is answered. lamp-body sends one request and waits 12 ms for its
+    /// reply, then sends the next: when the thread serving the port was held off from the CPU (the lamp's other programs
+    /// starting together on a busy machine), the requests of that wait are all in the port, every one but the last given
+    /// up by the body, and answering them all leaves a pile of replies it ends on ("64 unexpected bytes before a
+    /// request"). The requests are all carried out; only the replies of the abandoned ones are left out.
     pub fn feed(&mut self, bytes: &[u8]) -> Vec<u8> {
         self.buffer.extend_from_slice(bytes);
         let mut out = Vec::new();
+        // Where the last request's answer starts in `out`.
+        let mut last = 0;
         loop {
             let Some(start) = self.buffer.windows(2).position(|w| w == [0xff, 0xff]) else {
                 // Keep a lone 0xff, which may be a packet's first byte.
                 let keep = usize::from(self.buffer.last() == Some(&0xff));
                 let cut = self.buffer.len() - keep;
                 self.buffer.drain(..cut);
+                out.drain(..last);
                 return out;
             };
             self.buffer.drain(..start);
             if self.buffer.len() < 4 {
+                out.drain(..last);
                 return out;
             }
             let length = usize::from(self.buffer[3]);
@@ -551,6 +627,7 @@ impl Bus {
                 continue;
             }
             if self.buffer.len() < total {
+                out.drain(..last);
                 return out;
             }
             let packet: Vec<u8> = self.buffer.drain(..total).collect();
@@ -560,6 +637,7 @@ impl Bus {
             if !sum != packet[total - 1] {
                 continue;
             }
+            last = out.len();
             self.packet(packet[2], packet[4], &packet[5..total - 1], &mut out);
         }
     }
@@ -641,6 +719,27 @@ mod tests {
 
     fn bus() -> Bus {
         Bus::new([2000, 2100, 2200, 2048, 2048], [(0, 4095); 5])
+    }
+
+    /// Two reads in one feed (the body gave up on the first while the serving thread was held off): the answer is the
+    /// second's alone, and a write fed with them is still carried out.
+    #[test]
+    fn of_several_requests_fed_at_once_only_the_last_is_answered() {
+        let mut bus = bus();
+        let one = bus.feed(&request(1, READ, &[reg::LOAD as u8, 2]));
+        let two = bus.feed(&request(2, READ, &[reg::LOAD as u8, 2]));
+        assert!(!one.is_empty() && !two.is_empty());
+        let mut both = request(1, READ, &[reg::LOAD as u8, 2]);
+        both.extend(request(2, READ, &[reg::LOAD as u8, 2]));
+        assert_eq!(bus.feed(&both), two, "only the second's answer");
+        // A write after a read: nothing of the read's answer is left (the body gave up on it).
+        let mut mixed = request(1, READ, &[reg::LOAD as u8, 2]);
+        mixed.extend(request(2, WRITE, &[reg::TORQUE as u8, 1]));
+        assert_eq!(
+            bus.feed(&mixed),
+            bus.feed(&request(2, WRITE, &[reg::TORQUE as u8, 1]))
+        );
+        assert!(bus.servos()[1].torque_on());
     }
 
     /// `--mujoco`: the body's goal and torque reach the world, and the world's
@@ -1156,5 +1255,33 @@ mod tests {
             "the journal's standing read and get body's arm"
         );
         assert_eq!(L75C9.home, [1791, 2057, 2000]);
+    }
+
+    #[test]
+    fn a_push_turns_the_base_holds_it_against_its_goal_and_lets_go() {
+        let file = crate::test_root().join(format!("lsm-push-{}", std::process::id()));
+        std::fs::write(&file, "").unwrap();
+        let mut bus = Bus::new([2000; 5], [(1000, 3000); 5]).pushed_by(file.clone());
+        bus.servos[0].put(reg::TORQUE, &[1]);
+        // The file is taken, and the flag set, by the watcher thread within a look or two.
+        let by = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while !bus.pushed.load(std::sync::atomic::Ordering::Acquire)
+            && std::time::Instant::now() < by
+        {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        for _ in 0..150 {
+            bus.step(0.01); // 1.5 s: taken and held, the goal still 2000
+        }
+        let base = &bus.servos()[0];
+        assert!(!file.exists());
+        assert_eq!(base.position(), 2150);
+        assert_eq!(base.word(reg::LOAD), PUSH_LOAD);
+        assert_eq!(bus.servos()[1].position(), 2000);
+        for _ in 0..300 {
+            bus.step(0.01); // let go: back to its goal
+        }
+        assert_eq!(bus.servos()[0].position(), 2000);
+        assert_eq!(bus.servos()[0].word(reg::LOAD), 0);
     }
 }

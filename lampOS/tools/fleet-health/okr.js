@@ -391,7 +391,7 @@
     ]
   });
   appendReview(ownModelReview,['work.routing','work.handover','work.fulfillment','work.failure','control.settings','control.permissions','reliability.recovery'],
-    ['app_operation.keys.get','app_operation.keys.set','app_operation.keys.remove','service.lamp-setup-keys.template.service','service.lamp-cloud.service','action.start_agent_task','action.ask_agent']);
+    ['app_operation.keys.get','app_operation.keys.set','app_operation.keys.remove','service.lamp-setup-keys.template.service','service.lamp-cloud.service','action.start_agent_task']);
   const deskConsentReview=interactionReview({
     id:'spoken_desk_consent_2026_11_27',
     sources:['crates/voice/src/seen_yes.rs:203','crates/voice/src/seen_yes.rs:1107','crates/voice/src/seen_yes.rs:1209','crates/voice/src/seen_yes.rs:1230','crates/voice/src/seen_yes.rs:1280','crates/voice/src/tools.rs:3123'],
@@ -476,7 +476,7 @@
       {id:'per_region_repeat_policy',basis:'source_observed',expected:'Posture has a 15 minute cooldown per region, no rearm and no shared wellbeing budget. The same region may recur after its cooldown; a different region may qualify sooner. This is not a lamp-wide 15 minute limit or verified acceptable repetition.'},
       {id:'voice_and_context_guards',basis:'source_observed',expected:'Posture waits for voice resting 5 s and not speaking 10 s. It deliberately has no faces_at_most guard and no quiet-hours table. Others in view or a late hour alone are not policy failures under this version; actual disruption and usefulness still need independent reference judgments.'},
       {id:'privacy_wipe_and_transient_hold',basis:'source_observed',expected:'A closing gate passed to step, standing up or forget clears the window and cancels the request. A transient hold cancels the request, takes no frame and emits nothing but retains samples subject to their two-minute age bound. Reopening does not authorize stale or cross-person evidence; validate both paths separately.'},
-      {id:'optional_agent_brief_duration_gap',basis:'source_observed',knownGap:true,expected:'The optional LAMP_CORE_VIA_AGENT posture brief still says most of the last ten minutes, while the trigger uses a 60 s reported window. Its per-region task asks for no numerical duration; this does not remove the conflicting prompt premise. The product unit does not enable the variant. Actual spoken misinformation is unmeasured.'},
+      {id:'optional_agent_brief_duration_gap',basis:'source_observed',knownGap:true,expected:'The retired posture pilot previously said most of the last ten minutes, while the trigger uses a 60 s reported window. Its per-region task asks for no numerical duration; this does not remove the conflicting prompt premise. The runtime no longer loads the variant. Actual spoken misinformation is unmeasured.'},
       {id:'wire_enum_compatibility_gap',basis:'source_observed',knownGap:true,expected:'HumanPosture replaces the old none region with general without an alias while VERSION remains 1. Typed old/new enum readers accept different values. Test both mixed-build directions and generic-skill matching before claiming compatibility; do not silently merge old ten-minute and new two-sample producer cohorts.'},
       {id:'journal_is_not_an_export',basis:'source_observed',expected:'Default posture journal lines report window/sample counts and answered/scored timing, not risk or region. The explicit debug-label switch adds verdicts and regions. Neither raw journal nor source log wording is a complete opportunity denominator or an approved fleet record.'},
       {id:'timing_boundary',basis:'proposed_reference',expected:'Measure from a qualifying fresh sample through policy admission to first audible speech and physical face-oriented motion, with voice busy, slow inference and thermal sampling holds. The 30 s sampling cadence and two-sample window are not action latency measurements; no new approved timing target is supplied here.'},
@@ -863,7 +863,7 @@
     measurementLimit:"The optional reach-map path observes proposed goals and holds no movement. Its transition log is neither an enforced safety guard, every-pose history, physical attainment nor a fleet outcome signal.",
     privacy:"Calibration maps, device identifiers, paths, pose goals and raw journal lines remain local. A future aggregate needs a separately reviewed numeric contract and reporting choice.",
     cases:[
-      {id:"explicit_shadow_not_product_default",basis:"source_observed",expected:"Only LAMP_BODY_REACH_MAP=shadow selects the mode; other values leave it off, and the product body unit does not set it. Enabled configuration and actual usable map are separate applicability conditions."},
+      {id:"explicit_shadow_not_product_default",basis:"source_observed",expected:"There is no switch: the body reads the lamp's map whenever it has one, and holds to it. A usable map is the applicability condition."},
       {id:"trusted_own_map_or_inactive",basis:"source_observed",expected:"The body reads the trusted map once at startup. Missing stand, unreadable/invalid map, wrong lamp or unsafe stand pose leaves it inactive; none of those states is proof that movement is safe."},
       {id:"proposed_pose_and_margin",basis:"source_observed",expected:"At full height when the step is not letting go, the shadow checks proposed shoulder/elbow/pitch goals with a 48-count map margin before joint writes. Folding, rising, letting go, actual feedback and other joints are not this observation population."},
       {id:"transitions_are_not_duration",basis:"source_observed",expected:"It logs only inside/outside changes, never every pose, and inhibits nothing. No transition log cannot prove that every operation stayed safe; counts cannot be treated as unsafe duration or safety success."},
@@ -956,7 +956,7 @@
     return Object.freeze({...details,contractState:'draft',
       sourceCommit:'fb20984dbdf39c09da929e8504a102028ddff125',
       producerCommit:'7b0e689d1649ebc0f2285860baa9b9e832af77a2',
-      applicability:'TurnRecord v2 and TurnAccounting v1 from #8988 only. LAMP_DOCTOR_TURNS and LAMP_DOCTOR_REPORT remain absent from product units; establish installed versions and effective switches separately. Preserve earlier producer, app and evaluator cohorts.',
+      applicability:'TurnRecord v2 and TurnAccounting v1 from #8988 only. Report grants are disabled and LAMP_DOCTOR_TURNS is absent from product units; establish installed versions and effective switches separately. Preserve earlier producer, app and evaluator cohorts.',
       sources:Object.freeze(details.sources),cases:Object.freeze(details.cases.map(Object.freeze))});
   }
   const turnRecordReview=turnWireReview({

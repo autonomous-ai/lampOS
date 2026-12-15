@@ -5,8 +5,8 @@ use lamp_msgs::{
     BodyOffsets, ClockStamp, ControlGesture, ExpressionBody, ExpressionFace, ExpressionGaze,
     ExpressionLease, ExpressionLight, ExpressionState, Faces, JointState, Light, NameHeard,
     PersonActivity, Room, RoomActivity, RoomState, ScheduleDue, Speech, SuddenSound, TouchEvent,
-    TouchState, Voice, VoiceEvent, VoiceMute, VoicePlayout, VoiceProgress, VoiceRemarked,
-    VoiceSound, VoiceState, VoiceTiming,
+    TouchState, Voice, VoiceEvent, VoiceMute, VoicePlayout, VoiceProgress, VoiceSound, VoiceState,
+    VoiceTiming,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, VecDeque};
@@ -25,7 +25,7 @@ pub const MAX_PLAYOUT_FRAMES: usize = 128;
 /// that is still running could come back, and `lamp-voice.service` (one unit,
 /// `KillMode=mixed`) does not allow that.
 pub const MAX_VOICE_SESSIONS: usize = 32;
-const STREAMS: usize = 22;
+const STREAMS: usize = 21;
 const CONTEXT_BYTES: usize = 16 * 1024;
 
 /// Arrival time is supplied separately to ingest. Stamps retain the source
@@ -38,10 +38,7 @@ pub enum Input {
     Activity(PersonActivity),
     Playout(VoicePlayout),
     Sound(VoiceSound),
-    /// The person at the desk has their head down, fresh from `room/activity`
-    /// (`LAMP_EXPRESSION_HEAD_DOWN=on`): `down` once the state has held a few
-    /// seconds, false for any other state. The only thing that stops
-    /// expressive motion for a person reading or writing.
+    /// A replay can supply the head-down state of a person at the desk.
     HeadDown {
         stamp: ClockStamp,
         down: bool,
@@ -121,13 +118,6 @@ pub enum Input {
         stamp: ClockStamp,
         value: VoiceMute,
     },
-    /// Someone in a busy room said something about the lamp and the voice
-    /// said nothing (`voice/remarked`, #4175): one glance, with
-    /// `LAMP_REMARK_GLANCE=on`.
-    Remarked {
-        stamp: ClockStamp,
-        value: VoiceRemarked,
-    },
 }
 
 /// The name `Input::DayTime` goes by where a topic is asked for.
@@ -156,8 +146,7 @@ impl Input {
             | Self::DayTime { stamp, .. }
             | Self::HeadTouch { stamp, .. }
             | Self::HeadHand { stamp, .. }
-            | Self::VoiceMute { stamp, .. }
-            | Self::Remarked { stamp, .. } => stamp,
+            | Self::VoiceMute { stamp, .. } => stamp,
         }
     }
 
@@ -184,7 +173,6 @@ impl Input {
             Self::HeadTouch { .. } => TouchEvent::TOPIC,
             Self::HeadHand { .. } => TouchState::TOPIC,
             Self::VoiceMute { .. } => VoiceMute::TOPIC,
-            Self::Remarked { .. } => VoiceRemarked::TOPIC,
         }
     }
 
@@ -211,7 +199,6 @@ impl Input {
             Self::HeadTouch { .. } => 18,
             Self::HeadHand { .. } => 19,
             Self::VoiceMute { .. } => 20,
-            Self::Remarked { .. } => 21,
         }
     }
 
@@ -288,7 +275,7 @@ impl Input {
                     ));
                 }
             }
-            Self::VoiceState { .. } | Self::Room { .. } | Self::Remarked { .. } => {}
+            Self::VoiceState { .. } | Self::Room { .. } => {}
         }
         Ok(())
     }
@@ -307,7 +294,6 @@ pub struct Output {
 struct ClipState {
     pause_seen: Option<u64>,
     sudden_seen: Option<u64>,
-    remarked_seen: Option<u64>,
     started: Option<u64>,
     last_started: Option<u64>,
     last_completed: Option<u64>,
@@ -358,8 +344,6 @@ pub struct Engine {
     pause_since: Option<u64>,
     /// When the newest short sudden sound was heard, as Expression received it.
     sudden_since: Option<u64>,
-    /// When the newest remark about the lamp was said (#4175).
-    remarked_since: Option<u64>,
     clips: Vec<ClipState>,
     playout: VecDeque<VoicePlayout>,
     recent_playout: Option<RecentLevel>,
@@ -381,9 +365,6 @@ pub struct Engine {
     rejected: u64,
     /// The idle layer, sleep and waking, when the catalogue has them.
     life: Option<Life>,
-    /// The internet cannot be reached (`lamp/online` false, #830): the
-    /// listening face is not drawn as ready.
-    offline: bool,
     routine: Option<rest::Rest>,
     routine_paused: bool,
     privacy_muted: bool,
@@ -395,7 +376,7 @@ pub struct Engine {
     sleep_claim: Option<String>,
 }
 
-/// One glance at a moment `heard` (a sudden sound or a remark), not yet
+/// One glance at a moment `heard` (a sudden sound), not yet
 /// `seen`: started now if inside its stroke and past its cooldown, else let
 /// go. Returns the moment once it is due, so it is never taken twice.
 fn glance_once(
@@ -464,7 +445,6 @@ impl Engine {
             has_speech: false,
             pause_since: None,
             sudden_since: None,
-            remarked_since: None,
             clips,
             playout: VecDeque::new(),
             recent_playout: None,
@@ -483,7 +463,6 @@ impl Engine {
             legacy_voice: None,
             rejected: 0,
             life,
-            offline: false,
             routine: None,
             routine_paused: false,
             privacy_muted: false,
@@ -787,7 +766,7 @@ impl Engine {
                 // A finishing nod has already observed a genuine pause. Once
                 // its allowed Thinking transition happens, Voice need not keep
                 // publishing the Listening detector's quiet heartbeat.
-                // A glance at a sudden sound or a remark is the room's and
+                // A glance at a sudden sound is the room's and
                 // finishes.
                 if !clip.trigger.is_rooms()
                     && !self.voice.as_ref().is_some_and(|voice| {
@@ -819,8 +798,7 @@ impl Engine {
         self.pause_since = None;
         // A sudden sound is the room's, not the voice's: it outlives a turn,
         // and a glance already under way finishes. It still stops if the lamp
-        // begins to speak, since its clip is not allowed while speaking. So
-        // does a glance at a remark (#4175).
+        // begins to speak, since its clip is not allowed while speaking.
         for (behaviour, clip) in self.catalogue.behaviours.iter().zip(&mut self.clips) {
             if !behaviour.trigger.is_rooms() {
                 clip.started = None;
@@ -853,8 +831,7 @@ impl Engine {
             .is_some_and(|at| now_us.saturating_sub(at) < self.catalogue.timing.joints_stale_us)
     }
 
-    /// Whether the person at the desk has their head down, as `room/activity`
-    /// said it within the last `context_stale_us` (`LAMP_EXPRESSION_HEAD_DOWN`):
+    /// Whether replay supplied a head-down state within the last `context_stale_us` for
     /// reading or writing, so no expressive move (no nod, look or tilt) while
     /// it lasts; the breath and the idle light stay. A stale or missing
     /// reading is not concentrating, never a quiet room alone.
@@ -899,13 +876,6 @@ impl Engine {
         }
     }
 
-    /// Whether the lamp can reach the internet: while it cannot, listening
-    /// is drawn as not ready (#830). The voice's ring shows the offline
-    /// breath; the work light does not say "go ahead".
-    pub fn set_offline(&mut self, offline: bool) {
-        self.offline = offline;
-    }
-
     /// The lamp's one breath's phase now, from 0 to 1, where Mood keeps it
     /// (#1670), or `None` for the plain breath on the boot clock.
     pub fn set_mood_breath(&mut self, phase: Option<f64>) {
@@ -924,7 +894,7 @@ impl Engine {
     }
 
     /// The character's energy level (`character/energy`, read under
-    /// `LAMP_BODY_ENERGY=on`, #6893): above 1 a pause nod may come sooner
+    /// the energy level, #6893): above 1 a pause nod may come sooner
     /// after the last (`lamp_body::energy::pause_cooldown_us`, never under
     /// 3 s); 1, the catalogue's own.
     pub fn set_energy(&mut self, level: u8) {
@@ -1054,7 +1024,7 @@ impl Engine {
                     self.has_speech = true;
                     self.pause_since = None;
                     // Speech stops what the lamp was doing for the voice; a
-                    // glance at a sudden sound or a remark is the room's and
+                    // glance at a sudden sound is the room's and
                     // finishes.
                     for (behaviour, clip) in self.catalogue.behaviours.iter().zip(&mut self.clips) {
                         if !behaviour.trigger.is_rooms() {
@@ -1158,9 +1128,6 @@ impl Engine {
                     self.sudden_since = Some(stamp.at_us);
                 }
             }
-            // Its own moment, never the startle's: a remark and a bang each
-            // keep their own once and their own cooldown (#4175).
-            Input::Remarked { stamp, .. } => self.remarked_since = Some(stamp.at_us),
         }
         self.update_rest_eligibility(now_us);
         self.marks[stream] = Some((stamp.at_us, stamp.sequence));
@@ -1702,10 +1669,8 @@ impl Engine {
                 || (!clip.states.contains(&clip_mode) && !continuing)
                 || (clip.quiet_only && room != Room::Quiet)
                 || (clip.stop_when_concentrating && concentrating)
-                || (matches!(
-                    clip.trigger,
-                    Trigger::Pause | Trigger::Sudden | Trigger::Remarked
-                ) && (held || !joints_fresh))
+                || (matches!(clip.trigger, Trigger::Pause | Trigger::Sudden)
+                    && (held || !joints_fresh))
             {
                 self.clips[index].started = None;
                 continue;
@@ -1798,7 +1763,7 @@ impl Engine {
                     .as_ref()
                     .and_then(|v| now_us.checked_sub(v.at_us.saturating_add(clip.delay_us))),
                 Trigger::Concentrating if concentrating => Some(0),
-                // A glance answers a sound or a remark now or not at all:
+                // A glance answers a sound now or not at all:
                 // one heard by a stalled loop is let go, as a living thing
                 // lets go of a sound it missed, and a second inside the
                 // cooldown gets nothing.
@@ -1808,16 +1773,6 @@ impl Engine {
                     if let Some(heard) = glance_once(runtime, seen, self.sudden_since, clip, now_us)
                     {
                         runtime.sudden_seen = Some(heard);
-                    }
-                    runtime.started.and_then(|at| now_us.checked_sub(at))
-                }
-                Trigger::Remarked => {
-                    let runtime = &mut self.clips[index];
-                    let seen = runtime.remarked_seen;
-                    if let Some(heard) =
-                        glance_once(runtime, seen, self.remarked_since, clip, now_us)
-                    {
-                        runtime.remarked_seen = Some(heard);
                     }
                     runtime.started.and_then(|at| now_us.checked_sub(at))
                 }
@@ -1937,9 +1892,7 @@ impl Engine {
         let levels = self.catalogue.face_levels;
         match voice {
             Voice::Resting => (ExpressionFace::Resting, levels.resting),
-            Voice::Listening if ready && !self.offline => {
-                (ExpressionFace::Listening, levels.listening)
-            }
+            Voice::Listening if ready => (ExpressionFace::Listening, levels.listening),
             Voice::Listening => (ExpressionFace::Unavailable, levels.unavailable),
             Voice::Thinking => (ExpressionFace::Thinking, levels.thinking),
             Voice::Speaking => (ExpressionFace::Speaking, levels.speaking),

@@ -15,16 +15,16 @@
 //!     [--keyterm] [--gain-db N] BUNDLE[:PLAYS] ...
 //! ```
 //!
-//! - `--keyterm` asks with the stop words as key terms, as the voice does
-//!   with `LAMP_STOP_WORDS_KEYTERM=on` ([`stop_words::with_key_terms`]).
+//! - `--keyterm` asks with the stop words as key terms, as the voice always
+//!   does ([`stop_words::with_key_terms`]).
 //! - `--gain-db N` raises the `aec_only` (`processed`) source by N dB, over 0
-//!   and at most 24, as the voice does with `LAMP_STOP_WORDS_GAIN_DB`
+//!   and at most 24 for replay
 //!   ([`StopWords::with_gain`]); the other sources are never raised.
 //!
 //! - `--second-config` is the voice's own second route (default the
 //!   product's, [`lamp_voice::second_config::PRODUCT_PATH`]), read as the
 //!   voice and `lamp-voice stt-check` read it, the voice unit's environment
-//!   (`LAMP_SECOND_SPEECH_MODEL`, the key terms, Flux) over it. Its
+//!   (`LAMP_SECOND_SPEECH_MODEL`, the key terms) over it. Its
 //!   speech-to-text credential is the file it names: `deepgram_credential_file`,
 //!   else `stt_credential_file`, else `llm_credential_file`, an absolute
 //!   path, private. No key is printed: only the host the words are heard at.
@@ -192,12 +192,7 @@ fn sources_of(value: &str) -> Result<Vec<usize>> {
 fn run(args: Vec<String>) -> Result<()> {
     let options = options(&args)?;
     // The voice's own files of what it heard are for the lamp, not a replay.
-    for name in [
-        stop_words::AUDIO_ENVIRONMENT,
-        stop_words::COUNTS_ENVIRONMENT,
-        stop_words::KEYTERM_ENVIRONMENT,
-        stop_words::GAIN_ENVIRONMENT,
-    ] {
+    for name in [stop_words::COUNTS_ENVIRONMENT] {
         if std::env::var_os(name).is_some() {
             return Err(format!("{name} is set: unset it for a replay"));
         }

@@ -1,6 +1,6 @@
 //! Telling the model a request names one of the staff, while the request is
-//! still being heard (`docs/tasks.md`, "Named in the words"), off unless
-//! `LAMP_STAFF_NOTE=on`.
+//! still being heard (`docs/tasks.md`, "Named in the words"). Always on: it
+//! was `LAMP_STAFF_NOTE`, on in the product.
 //!
 //! On lamp-4ace on 2026-10-16 "Hey Lamp, ask Codex to write a haiku about
 //! coffee." was heard right at 22:51:02, and the lamp said a haiku of its
@@ -27,8 +27,6 @@
 //! note before it is sent. It says only which of the staff were named,
 //! never what was said.
 
-/// `on` for the note to be sent. Anything else: never.
-pub const ENVIRONMENT: &str = "LAMP_STAFF_NOTE";
 /// The provider worker's flag for it, after `--policy-holds-actions`.
 pub const FLAG: &str = "--staff-note";
 
@@ -49,17 +47,10 @@ pub fn note(who: &[&str]) -> String {
     }
 }
 
-/// The provider worker's arguments for the switch in the environment.
+/// The provider worker's arguments for the note: always its [`FLAG`]. The
+/// name stays for the coordinator's and the probe's callers.
 pub fn arguments_from_environment() -> Vec<String> {
-    arguments(std::env::var(ENVIRONMENT).ok().as_deref())
-}
-
-fn arguments(value: Option<&str>) -> Vec<String> {
-    if value == Some("on") {
-        vec![FLAG.to_owned()]
-    } else {
-        Vec::new()
-    }
+    vec![FLAG.to_owned()]
 }
 
 /// Take a leading [`FLAG`] off a worker's flags.
@@ -144,10 +135,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_switch_and_its_flag() {
-        assert_eq!(arguments(Some("on")), vec![FLAG.to_owned()]);
-        assert!(arguments(Some("yes")).is_empty());
-        assert!(arguments(None).is_empty());
+    fn the_note_is_always_flagged() {
+        assert_eq!(arguments_from_environment(), vec![FLAG.to_owned()]);
         let flags = [FLAG.to_owned(), "--camera".to_owned()];
         assert_eq!(take(&flags), (true, &flags[1..]));
         assert_eq!(take(&flags[1..]), (false, &flags[1..]));

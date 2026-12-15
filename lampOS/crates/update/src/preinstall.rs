@@ -38,16 +38,16 @@ use std::path::Path;
 pub struct Wanted {
     /// Harness before the sign-in: on or not, and its pin.
     pub harness: product::Wanted,
-    /// Hermes's own switch, and what its namespace shows.
+    /// Hermes on, and what its namespace shows.
     pub hermes: (bool, hermes_install::Shown),
-    /// OpenClaw's own switch, and what its namespace shows.
+    /// OpenClaw on, and what its namespace shows.
     pub openclaw: (bool, hermes_install::Shown),
 }
 
 /// The agents' switches on a lamp that is the product's (`product`) or not,
 /// from lamp-update's environment (`env`) and its switches as read
 /// (`switches`, crate::switches::update_switches). Hermes and OpenClaw ride
-/// on Harness's one-shot: their own switch on says nothing about Harness,
+/// on Harness's one-shot: their being on says nothing about Harness,
 /// which a caller checks.
 pub fn wanted(
     product: bool,
@@ -63,11 +63,7 @@ pub fn wanted(
     );
     let hermes = {
         use hermes_install as hermes;
-        let on = hermes::wanted(
-            env(hermes::SWITCH).as_deref(),
-            product,
-            hermes::PRODUCT_DEFAULT,
-        );
+        let on = true;
         let skills = hermes::wanted(
             env(hermes::SKILLS_SWITCH).as_deref(),
             product,
@@ -75,18 +71,14 @@ pub fn wanted(
         );
         let shown = hermes::Shown {
             skills,
-            tasks: switches.tasks,
+            tasks: true,
             one_path: switches.one_path,
         };
         (on, shown)
     };
     let openclaw = {
         use openclaw_install as openclaw;
-        let on = openclaw::wanted(
-            env(openclaw::SWITCH).as_deref(),
-            product,
-            openclaw::PRODUCT_DEFAULT,
-        );
+        let on = true;
         let skills = openclaw::wanted(
             env(openclaw::SKILLS_SWITCH).as_deref(),
             product,
@@ -179,7 +171,7 @@ pub fn on_image<'a>(
 /// in name order, each later value of a variable winning and an empty
 /// `Environment=` clearing what came before. On an image there is no
 /// systemd to have read it, and a switch the product's unit sets
-/// (`LAMP_SKILL_TASKS`, `LAMP_SKILL_DEFAULT_AGENT`) changes what Hermes's and
+/// (`LAMP_SKILL_DEFAULT_AGENT`) changes what Hermes's and
 /// OpenClaw's namespaces show. `EnvironmentFile=` is not read: the product's
 /// unit names none (the carried `/etc/lampOS/update.env` is read by
 /// crate::switches itself).

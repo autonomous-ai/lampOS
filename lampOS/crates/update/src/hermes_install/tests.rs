@@ -14,7 +14,7 @@ const SKILLS_ON: Shown = Shown {
     tasks: false,
     one_path: false,
 };
-/// [`TASKS_SWITCH`] on alone.
+/// `tasks` alone.
 const TASKS_ON: Shown = Shown {
     skills: false,
     tasks: true,
@@ -417,28 +417,9 @@ fn mode(path: &Path) -> u32 {
 const AS_LAMPOS: &str = "runuser -u lampos -- env HOME=/var/lib/lampos-hermes \
      HERMES_HOME=/var/lib/lampos-hermes/.hermes PATH=/usr/bin:/bin SHELL=/bin/sh ";
 
-/// On by default on a product lamp, the product owner's decision (10
-/// Nov), under the first builder's schedule: unset on a product lamp is
-/// the build's default, on; unset on any other lamp is off; set, only
-/// `on` is on, so `off` turns a product lamp off. `serve` with it off
-/// takes an earlier record and ask away.
+/// `serve` with Hermes off takes an earlier record and ask away.
 #[test]
-fn the_switch_is_on_by_default_on_a_product_lamp_only() {
-    const { assert!(PRODUCT_DEFAULT) };
-    assert!(wanted(None, true, PRODUCT_DEFAULT), "a product lamp, unset");
-    assert!(!wanted(None, false, PRODUCT_DEFAULT), "another lamp, unset");
-    assert!(!wanted(Some("off"), true, PRODUCT_DEFAULT), "off wins");
-    assert!(
-        !wanted(None, true, false),
-        "a default of off: a product lamp"
-    );
-    for value in ["off", "", "ON", "1"] {
-        for product in [true, false] {
-            assert!(!wanted(Some(value), product, true), "{value:?}");
-        }
-    }
-    assert!(wanted(Some("on"), false, PRODUCT_DEFAULT));
-    assert!(wanted(Some("on"), true, PRODUCT_DEFAULT));
+fn serve_with_hermes_off_takes_an_earlier_record_and_ask_away() {
     let lamp = Lamp::new();
     at_start(lamp.root(), &lamp.records(), false, OFF, 1);
     assert_eq!(fs::read_dir(lamp.records()).unwrap().count(), 0);
@@ -921,14 +902,14 @@ fn the_namespace_script_stages_the_allowed_and_stops_at_any_failing_step() {
     stages_the_allowed_and_stops_at_any_failing_step(OFF, false);
 }
 
-/// A run started with [`NET_ENV`] `run` while [`TASKS_SWITCH`] is off:
+/// A run started with [`NET_ENV`] `run` while `tasks` is off:
 /// the script takes no notice, shows no bridge and starts no relay.
 #[test]
 fn with_the_tasks_switch_off_a_net_run_is_the_script_as_before() {
     stages_the_allowed_and_stops_at_any_failing_step(OFF, true);
 }
 
-/// [`TASKS_SWITCH`] on and [`NET_ENV`] `run` (a skill's run, #6306): the
+/// `tasks` and [`NET_ENV`] `run` (a skill's run, #6306): the
 /// script also stages [`MODEL_SOCKET`], the file alone, shows it
 /// read-only, brings `lo` up and starts [`RELAY`] `net-relay` as the
 /// caller's own ids, waiting for its `ready`, all before Hermes; each of
@@ -958,7 +939,7 @@ fn with_the_skills_switch_on_the_namespace_script_shows_the_skills_socket_read_o
     stages_the_allowed_and_stops_at_any_failing_step(SKILLS_ON, false);
 }
 
-/// [`TASKS_SWITCH`] on (#6306): the same script, run the same way, also
+/// `tasks` (#6306): the same script, run the same way, also
 /// stages [`CONTROL_SOCKET`], the file alone, before `/run` is hidden,
 /// moves it back and remounts it read-only, and removes its staging file;
 /// each of those steps failing ends it before Hermes runs. `admin.sock`
@@ -2540,6 +2521,7 @@ fn a_hermes_stage_gets_the_installers_bound() {
 fn the_one_shot_may_write_only_where_the_entry_points_go() {
     let lines: Vec<&str> = harness_install::TEXT.lines().collect();
     assert!(lines.contains(&"ReadWritePaths=/usr/local/bin -/usr/local/lib/lampos"));
+    assert!(lines.contains(&"Environment=PATH=/usr/sbin:/usr/bin:/sbin:/bin"));
     assert!(lines.contains(&"ProtectSystem=full"));
     assert!(lines.contains(&"TimeoutStartSec=3600"));
     assert!(!harness_install::TEXT.contains(" /etc\n"));
@@ -2586,19 +2568,13 @@ fn too_little_free_space_is_no_space_and_nothing_is_made() {
 }
 
 /// The product units turn the lamp's Hermes on for voice work (#5978, the
-/// first builder's (a), 11 Nov): lamp-tasks and lamp-cloud each set the
-/// switch, and lamp-tasks has `--engines-from-machines`, without which the
-/// lamp's own Hermes is never looked for. lamp-update's own unit still
-/// decides the install by its `PRODUCT_DEFAULT`, with the schedule; neither
-/// unit names Hermes's folder.
+/// first builder's (a), 11 Nov): lamp-tasks has `--engines-from-machines`,
+/// without which the lamp's own Hermes is never looked for; neither unit
+/// names Hermes's folder.
 #[test]
 fn the_product_units_turn_the_lamps_hermes_on_for_voice_work() {
     let tasks = include_str!("../../../../deploy/product/lamp-tasks.service");
     let cloud = include_str!("../../../../deploy/product/lamp-cloud.service");
-    let switch = format!("Environment={SWITCH}=on");
-    for (unit, text) in [("lamp-tasks", tasks), ("lamp-cloud", cloud)] {
-        assert!(text.lines().any(|line| line == switch), "{unit}");
-    }
     let serve = tasks
         .lines()
         .find(|line| line.starts_with("ExecStart="))
@@ -2616,7 +2592,7 @@ fn the_product_units_turn_the_lamps_hermes_on_for_voice_work() {
     }
 }
 
-/// The skills switch (#6128) is read as [`SWITCH`] is, on by default on
+/// The skills switch (#6128) is on by default on
 /// every product lamp (the product owner's decision, 11 Nov: a person has
 /// no way to turn it on): unset is on on a product lamp, off on any other;
 /// set, only `on` is on, so `off` turns a product lamp off.
@@ -2683,43 +2659,21 @@ fn the_skills_text_is_the_namespace_script_with_only_the_skills_socket_added() {
     );
 }
 
-/// The tasks switch (#6306) is lamp-tasks' own name, off unless `on`
-/// exactly on any lamp. The product turns it on (#6071, #6305, #6306,
-/// #6432): lamp-update's unit and lamp-tasks' each set it `on`, and no
-/// product file sets it to anything else.
+/// The tasks switch (#6306) is gone: no product unit and no carried switch
+/// file sets it, whatever reads a skill's tasks reads none.
 #[test]
-fn the_tasks_switch_is_lamp_tasks_own_and_on_in_the_product() {
-    assert_eq!(TASKS_SWITCH, "LAMP_SKILL_TASKS");
-    for product in [true, false] {
-        assert!(!wanted(None, product, false), "unset");
-        for value in ["off", "", "ON", "1", "yes"] {
-            assert!(!wanted(Some(value), product, false), "{value:?}");
-        }
-        assert!(wanted(Some("on"), product, false));
-    }
-    let switch = format!("Environment={TASKS_SWITCH}=on");
-    let setting = format!("{TASKS_SWITCH}=");
+fn no_product_file_sets_the_removed_tasks_switch() {
     let product = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy/product");
-    // One name turns a skill's tasks on: every unit whose part reads it.
-    for unit in [
-        "lamp-control",
-        "lamp-services",
-        "lamp-skills",
-        "lamp-skills-manage@",
-        "lamp-tasks",
-        "lamp-update",
-        "lamp-voice",
-    ] {
-        let text = fs::read_to_string(product.join(format!("{unit}.service"))).unwrap();
-        let lines = text.lines().filter(|line| *line == switch).count();
-        assert_eq!(lines, 1, "{unit}");
-    }
     for entry in fs::read_dir(&product).unwrap() {
         let path = entry.unwrap().path();
         if let Ok(text) = fs::read_to_string(&path) {
-            for line in text.lines().filter(|line| line.contains(&setting)) {
-                assert_eq!(line, switch, "{}", path.display());
-            }
+            assert!(
+                !text
+                    .lines()
+                    .any(|line| line.contains(concat!("LAMP_SKILL_", "TASKS="))),
+                "{}",
+                path.display()
+            );
         }
     }
 }
@@ -2759,24 +2713,17 @@ fn the_made_scripts_switch_is_on_in_the_product() {
     }
 }
 
-/// The walk's few things to try first (#5316) is on in the product: only
-/// `lamp-voice` reads it, which sets it `on` once, and no product file sets
-/// it to anything else.
 #[test]
-fn the_first_tries_switch_is_on_in_the_product() {
-    let name = lamp_voice::onboarding::FIRST_TRIES_ENVIRONMENT;
-    assert_eq!(name, "LAMP_ONBOARDING_FIRST_TRIES");
-    let switch = format!("Environment={name}=on");
-    let setting = format!("{name}=");
+fn setup_has_no_first_tries_switch() {
     let product = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy/product");
-    let text = fs::read_to_string(product.join("lamp-voice.service")).unwrap();
-    assert_eq!(text.lines().filter(|line| *line == switch).count(), 1);
-    for entry in fs::read_dir(&product).unwrap() {
+    for entry in fs::read_dir(product).unwrap() {
         let path = entry.unwrap().path();
         if let Ok(text) = fs::read_to_string(&path) {
-            for line in text.lines().filter(|line| line.contains(&setting)) {
-                assert_eq!(line, switch, "{}", path.display());
-            }
+            assert!(
+                !text.contains("LAMP_ONBOARDING_FIRST_TRIES="),
+                "{}",
+                path.display()
+            );
         }
     }
 }
@@ -2828,7 +2775,7 @@ fn the_rename_switches_are_on_in_the_product() {
     }
 }
 
-/// [`ns_text`] with [`TASKS_SWITCH`] on: each of [`TASKS_EDITS`] found
+/// [`ns_text`] with `tasks`: each of [`TASKS_EDITS`] found
 /// once in [`NS_TEXT`] (and once with [`SKILLS_EDITS`] made) and made, so
 /// the text names [`CONTROL_SOCKET`], the file alone, and stages it before
 /// `/run` is hidden, moves it back after, remounts it read-only and
@@ -2883,13 +2830,13 @@ fn the_tasks_text_is_the_namespace_script_with_only_the_control_socket_added() {
             - on.matches(NET_ENV).count()
             - on.matches(HOME_ENV).count()
             - on.matches(EGRESS_ENV).count(),
-        NS_TEXT.matches("LAMP_").count() + 1,
-        "only the comment names the switch"
+        NS_TEXT.matches("LAMP_").count(),
+        "the added lines name no switch"
     );
     assert!(!NS_TEXT.contains(NET_ENV) && !NS_TEXT.contains(MODEL_SOCKET));
 }
 
-/// With [`TASKS_SWITCH`] on, a run started with [`NET_ENV`] `run` (and
+/// With `tasks`, a run started with [`NET_ENV`] `run` (and
 /// only then: every step tests it) also gets: [`MODEL_SOCKET`], the file
 /// alone, staged before `/run` is hidden and shown read-only after; `lo`
 /// brought up with `ip` from its two places, failing closed without one;
@@ -2963,7 +2910,7 @@ fn a_net_run_shows_the_bridge_brings_lo_up_and_starts_the_relay() {
 }
 
 /// [`wrapper_text`]: off, [`WRAPPER_TEXT`] unchanged; with
-/// [`TASKS_SWITCH`] on, `--net` is added to the first `unshare` only when
+/// `tasks`, `--net` is added to the first `unshare` only when
 /// the caller's [`NET_ENV`] is `run` exactly, and the variable passed on
 /// then (unset otherwise). Run under `sh` with a stand-in `unshare`.
 #[test]
@@ -3027,7 +2974,7 @@ fn the_wrapper_adds_net_only_for_a_net_run_with_the_tasks_switch_on() {
     assert_eq!(ran(WRAPPER_TEXT, None), format!("net=unset\n{plain}"));
 }
 
-/// #6510 Part 1 step 2: Hermes's wrapper with [`TASKS_SWITCH`] on finds a
+/// #6510 Part 1 step 2: Hermes's wrapper with `tasks` finds a
 /// skill's run by its folder alone ([`RUN_LINES`]): started in
 /// [`RUN_FOLDERS`]`/skill-<run-id>`, it reads [`RUNS`]`/<run-id>` once,
 /// deletes it, and gives the run the token, the socket, the SDK's
@@ -3167,7 +3114,7 @@ fn hermes_finds_a_skill_run_by_its_folder_and_reads_its_token_once() {
 }
 
 /// The first builder's 19:14 ruling on #6643: a voice make's run gets a
-/// fresh home of its own. With [`TASKS_SWITCH`] on, the wrapper takes
+/// fresh home of its own. With `tasks`, the wrapper takes
 /// [`HOME_ENV`] only for a make's home ([`MAKE_HOME_GLOB`], never with
 /// `..`) and puts `HERMES_HOME` under it; the namespace script then makes
 /// it `HOME` and Hermes's lasting folder read-only. Off, neither line.
@@ -3282,7 +3229,7 @@ fn both_switches_on_make_both_edits() {
             - both.matches(NET_ENV).count()
             - both.matches(HOME_ENV).count()
             - both.matches(EGRESS_ENV).count(),
-        NS_TEXT.matches("LAMP_").count() + 2
+        NS_TEXT.matches("LAMP_").count() + 1
     );
 }
 
@@ -4898,7 +4845,7 @@ fn with_the_one_path_a_make_still_runs_in_its_own_home() {
 }
 
 /// A run granted `net` ([`NET_ENV`] `run` and [`EGRESS_ENV`] its folder's
-/// name, the design note on #7200): [`ns_text`] with [`TASKS_SWITCH`] on
+/// name, the design note on #7200): [`ns_text`] with `tasks`
 /// run under `sh`, every mount stubbed. Held as every run, it also shows
 /// its egress socket alone, read-only; lowers the unprivileged port start
 /// to 53 in its own network namespace; binds a `resolv.conf` naming
@@ -5372,4 +5319,125 @@ fn hermes_put_back_with_the_gateway_on_writes_the_gateway_script_in_the_same_one
         );
         assert!(!lamp.records().join(ASK).exists(), "the ask is spent");
     }
+}
+
+/// The cutover reaches each Hermes folder and its home by handle (#10152's
+/// follow-up): a mark already at the carry's name is made new, and what it
+/// pointed to is left as it was.
+#[test]
+fn the_carry_mark_is_made_new_and_nothing_it_pointed_to_is_touched() {
+    let lamp = Lamp::new();
+    lamp.hermes_at(OTHER);
+    put_state(&lamp, PLACE);
+    put_hermes_in(lamp.root(), STAGED, COMMIT);
+    let outside = lamp.at("/etc/kept");
+    fs::create_dir_all(outside.parent().unwrap()).unwrap();
+    fs::write(&outside, "as it was").unwrap();
+    std::os::unix::fs::symlink(&outside, lamp.at(&format!("{PLACE}/{}", cutover::CARRYING)))
+        .unwrap();
+    let mut said = Vec::new();
+    let swapped = cutover::swap_in(lamp.root(), &mut |line| said.push(line.to_owned()));
+    assert!(swapped.is_ok(), "{swapped:?} {said:?}");
+    assert_eq!(fs::read_to_string(&outside).unwrap(), "as it was");
+    let mark = lamp.at(&format!("{ASIDE}/{}", cutover::CARRYING));
+    assert!(fs::symlink_metadata(&mark).unwrap().file_type().is_file());
+}
+
+/// A staged home put in its place by a link is refused: nothing is carried
+/// into what it points to, nothing there is removed, and the Hermes that ran
+/// keeps its state.
+#[test]
+fn a_staged_home_put_in_its_place_is_refused_and_nothing_outside_is_touched() {
+    let lamp = Lamp::new();
+    lamp.hermes_at(OTHER);
+    put_state(&lamp, PLACE);
+    put_hermes_in(lamp.root(), STAGED, COMMIT);
+    let away = lamp.at("/etc/away");
+    fs::create_dir_all(away.join("memories")).unwrap();
+    fs::write(away.join("state.db"), "not Hermes's").unwrap();
+    fs::write(away.join("memories/one"), "kept").unwrap();
+    let home = lamp.at(&format!("{STAGED}/.hermes"));
+    fs::remove_dir_all(&home).unwrap();
+    std::os::unix::fs::symlink(&away, &home).unwrap();
+    let swapped = cutover::swap_in(lamp.root(), &mut |_| {});
+    assert!(swapped.is_err());
+    assert_eq!(
+        fs::read_to_string(away.join("state.db")).unwrap(),
+        "not Hermes's"
+    );
+    assert_eq!(
+        fs::read_to_string(away.join("memories/one")).unwrap(),
+        "kept"
+    );
+    assert_eq!(
+        state_in_place(&lamp),
+        STATE.map(|text| Some(text.to_owned()))
+    );
+    assert!(!lamp.at(&format!("{PLACE}/{}", cutover::CARRYING)).exists());
+}
+
+/// Hermes's commit and its installed files are read as themselves, from
+/// root's folders by handle: a link at the file or at a folder on the way, a
+/// pipe there (answered at once, not waited on) and a file far larger than
+/// it can be are each no commit, or not held, and nothing behind them is
+/// read.
+#[test]
+fn hermes_files_are_read_only_as_themselves() {
+    use std::os::unix::fs::symlink;
+    let lamp = Lamp::new();
+    put_hermes(lamp.root(), COMMIT);
+    assert_eq!(head(lamp.root()).as_deref(), Some(COMMIT));
+    let head_file = lamp.at(&format!("{CHECKOUT}/.git/HEAD"));
+    let outside = lamp.at("/etc/kept");
+    fs::write(&outside, format!("{OTHER}\n")).unwrap();
+    let fifo = |path: &Path| {
+        assert!(
+            std::process::Command::new("mkfifo")
+                .arg(path)
+                .status()
+                .unwrap()
+                .success()
+        );
+    };
+    // A link at HEAD.
+    fs::remove_file(&head_file).unwrap();
+    symlink(&outside, &head_file).unwrap();
+    assert_eq!(head(lamp.root()), None);
+    // A pipe at HEAD: no commit, at once.
+    fs::remove_file(&head_file).unwrap();
+    fifo(&head_file);
+    let began = std::time::Instant::now();
+    assert_eq!(head(lamp.root()), None);
+    assert!(began.elapsed() < std::time::Duration::from_secs(1));
+    // A HEAD far over what a commit needs: not read.
+    fs::remove_file(&head_file).unwrap();
+    fs::write(&head_file, format!("{COMMIT}\n{}", "x".repeat(8192))).unwrap();
+    assert_eq!(head(lamp.root()), None);
+    // A folder on the way put in another's place: not gone through.
+    let away = lamp.at("/etc/away");
+    fs::create_dir_all(away.join("hermes-agent/.git")).unwrap();
+    fs::write(away.join("hermes-agent/.git/HEAD"), format!("{OTHER}\n")).unwrap();
+    let dot_hermes = lamp.at(&format!("{PLACE}/.hermes"));
+    fs::remove_dir_all(&dot_hermes).unwrap();
+    symlink(&away, &dot_hermes).unwrap();
+    assert_eq!(head(lamp.root()), None);
+
+    // `holds`: a file as written is held; a link to the same text, a pipe and a longer file are not.
+    let text = "#!/bin/sh\nexec hermes\n";
+    let wrapper = lamp.at(WRAPPER);
+    fs::write(&wrapper, text).unwrap();
+    assert!(holds(lamp.root(), WRAPPER, text));
+    let same = lamp.at("/etc/same-text");
+    fs::write(&same, text).unwrap();
+    fs::remove_file(&wrapper).unwrap();
+    symlink(&same, &wrapper).unwrap();
+    assert!(!holds(lamp.root(), WRAPPER, text));
+    fs::remove_file(&wrapper).unwrap();
+    fifo(&wrapper);
+    let began = std::time::Instant::now();
+    assert!(!holds(lamp.root(), WRAPPER, text));
+    assert!(began.elapsed() < std::time::Duration::from_secs(1));
+    fs::remove_file(&wrapper).unwrap();
+    fs::write(&wrapper, format!("{text}{}", "x".repeat(1 << 20))).unwrap();
+    assert!(!holds(lamp.root(), WRAPPER, text));
 }

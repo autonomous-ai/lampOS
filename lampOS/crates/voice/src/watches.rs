@@ -1,7 +1,7 @@
 //! The conversation's watches (#7761, slice 1): "tell me when the air gets
 //! stuffy". The model takes a watch with a tool, the lamp watches one fixed
 //! fact for a while, says ONE line when it holds, and the watch is over.
-//! Behind [`ENVIRONMENT`] (`LAMP_WATCH`, off); in no unit until its row.
+//! Live voice sessions do not advertise watches.
 //!
 //! - **One process, many cycles.** The tool is called in the provider worker
 //!   (`tools.rs`'s `Route::Watch`), so the watches AND the watcher thread live
@@ -53,8 +53,6 @@ use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
 use std::{thread, time::Duration};
 
-/// `on` for the tools to be declared and the watcher to run.
-pub const ENVIRONMENT: &str = "LAMP_WATCH";
 /// The provider worker's flag for it.
 pub const FLAG: &str = "--watch";
 /// The tools.
@@ -770,8 +768,7 @@ pub fn may_speak(bus: Option<&Bus>, now_us: u64) -> bool {
     !asleep
 }
 
-/// The say service's socket, as the voice's own worker finds it for its
-/// other asks (`agent_asks`): the default one.
+/// The say service's default socket.
 fn socket() -> PathBuf {
     PathBuf::from(crate::say::DEFAULT_SOCKET)
 }

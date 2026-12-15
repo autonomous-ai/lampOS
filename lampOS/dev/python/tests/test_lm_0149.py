@@ -59,12 +59,12 @@ def test_the_simulated_body_refuses_a_move_past_the_lamps_reach_in_its_words(bri
         with pytest.raises(lamp.ServiceError) as far:
             lamp.move([[0] * 5, [0, 0, 30, 0, 0], [0] * 5], step_ms=1000, name="far")
         assert str(far.value) == (
-            'the body dropped far: a move this body cannot play: move "far": frame 1 takes joint 2 341 counts, '
-            "farther than 250, this lamp's yaw reach (--reach)"
+            'the body dropped far: a move this body cannot play: move "far": frame 1 asks base_yaw for 30.0° right, '
+            "farther than 250 counts, which is 22.0° right, this lamp's yaw reach"
         )
         for frames, said in (
-            ([[0] * 5, [0, 0, 0, 31, 0], [0] * 5], "frame 1 takes joint 3 353 counts, farther than 350, this lamp's reach"),
-            ([[0] * 5, [5, 0, 0, 0, 0], [18, 0, 0, 0, 0], [0] * 5], "frame 2 takes joint 0 -205 counts, farther than 200, this lamp's reach"),
+            ([[0] * 5, [0, 0, 0, 31, 0], [0] * 5], "frame 1 asks shoulder for +31.0°, farther than 350 counts, which is +30.8°, this lamp's reach"),
+            ([[0] * 5, [5, 0, 0, 0, 0], [18, 0, 0, 0, 0], [0] * 5], "frame 2 asks head_pitch for 18.0° up, farther than 200 counts, which is 17.6° up, this lamp's reach"),
         ):
             with pytest.raises(lamp.ServiceError, match=re.escape(said)):
                 lamp.move(frames, step_ms=1000, name="far")
@@ -75,7 +75,7 @@ def test_the_simulated_body_refuses_a_move_past_the_lamps_reach_in_its_words(bri
     assert far_said[0]["why"].startswith('dropped: a move this body cannot play: move "far": frame 1 takes joint 2')
     assert re.fullmatch(r"[0-9a-f]{16}", far_said[0]["mark"])
     code, _, err = lm(capsys, "move", "[[0,0,0,0,0],[0,0,30,0,0],[0,0,0,0,0]]", "--step-ms", "1000", "--name", "far", "--lamp", at)
-    assert code == 1 and "the body dropped far: a move this body cannot play" in err and "farther than 250" in err
+    assert code == 1 and "the body dropped far: a move this body cannot play" in err and "farther than 250 counts, which is 22.0° right" in err
 
 
 # 2. A program deployed on the simulated lamp has the lamp library alone.

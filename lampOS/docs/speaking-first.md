@@ -1,7 +1,7 @@
 # Speaking first
 
 What the lamp says unasked, through the voice (`crates/voice/src/speak_up.rs`,
-with `lamp-eyes --presence-file` and a written request in `lamp-gemini`): a
+with the eyes' `eyes/near` and a written request in `lamp-gemini`): a
 look it said it would take, an ask again, a note given it by another part
 (the say service, below). **The hello to someone who comes back to the desk
 is the Welcome back skill's alone** ([skills.md](skills.md),
@@ -38,11 +38,11 @@ What the voice's hello did, and where it went:
 
 ## Someone at the lamp
 
-The eyes keep one line fresh while a face is near (`--presence-file`: the
-face's height as a share of the picture's, no picture, nothing else; a file
-not written for a second and a half means nobody). `LAMP_EYES_PRESENCE_FILE`
-in the voice service's environment names it; without it nobody is known to
-be at the lamp from the eyes. From it the voice keeps one thing
+The eyes say the near face's size on `eyes/near` after each look that finds
+one (`lamp_msgs::EyesNear`: the face's height as a share of the picture's, no
+picture, nothing else; nothing said for a second and a half means nobody; a
+file until #10152). The voice reads it on its bus; without a bus nobody is
+known to be at the lamp from the eyes. From it the voice keeps one thing
 (`speak_up::Presence`): someone has been there, a face at least 0.14 of the
 picture's height, for three seconds without a break. A reminder due long ago
 and the news wait for that, or for a person heard a moment ago.
@@ -53,7 +53,7 @@ service, sent by `lamp-skills` only for a skill whose `[permissions]` say
 quoted line or what the voice keeps) is told who it is, after the note: a known face's name ([eyes.md](eyes.md)), and for a
 remembered person Mood calls `regular` or `close` (`familiar` in
 `mood/state`, from the eyes' `lamp-eyes --visits on`, [mood.md](mood.md)),
-the sentence above. The level is read with the presence file, four times a
+the sentence above. The level is read with `eyes/near`, four times a
 second, from source `mood` only and within its 2.5 s
 (`speak_up::familiar_in`); if the eyes have not recognised them yet, nothing
 is added. Any other skill's note is never told: Guard mode and Who was here
@@ -65,7 +65,7 @@ turn as it came), `say::tests::who_goes_only_with_a_note`, lamp-skills'
 `only_a_skill_given_who_has_its_note_told_who_is_at_the_lamp` (Guard mode
 and Who was here are not given it),
 `speak_up::tests::the_familiar_level_is_read_from_moods_fresh_state_only`.
-No test runs the whole loop with a presence file.
+No test runs the whole loop with `eyes/near` said by the eyes.
 
 A `who` note is also told, last and whether or not anyone is at the lamp,
 the part of the day from the lamp's own time and to say a hello and the
@@ -161,8 +161,7 @@ found to be someone else's (a face seen speaking that isn't the known
 person's) is narrowed to the room's, and the room is never told the name.
 A lone known face kept under another name is counted in the journal, with
 no name: if it is the owner's, they never hear their typed name. The
-second route judges every turn on that line's own lease, with or without
-`LAMP_SECOND_SCOPED_CONTEXT`: never on the person its session is counted
+second route judges every turn on that line's own lease: never on the person its session is counted
 for, which stays the owner's for 30 s after they go (the reviewer's P2 on
 #3050), and a turn with no lease is told none. It tells it right after the
 character, where the instruction had it (told after the exchanges instead, the
@@ -244,11 +243,17 @@ giving the model one with everything said was switched off).
   (`ServiceCalled`): its "Let me look." was a calendar or a mail box being
   read, so a look it asked is dropped and its later words ask none
   ([services.md](services.md); lamp-9adf, 4 Nov 21:45).
+  The look so asked begins only once the lamp has finished its answer, so
+  whatever the model said after "Let me look." in the same answer was said
+  before any picture: on lamp-6baf on 4 Dec, 12 of 76 counted questions
+  got a description of a picture not yet taken. On the second route, `LAMP_LOOK_BEFORE_WORDS=on`
+  holds every word the model writes after those words in that round, and
+  the round ends in the look ([second-voice.md](second-voice.md), "Nothing
+  after "Let me look." before the picture").
 - When the lamp has finished saying so, the next turn is its own: a written
-  request with `look` set. The provider worker puts the eyes' newest frame
-  with the note (`--eyes-look PATH`, from `LAMP_EYES_LOOK_FILE`; a frame
-  written in the last second, at most 64 KiB) and the model answers what
-  was asked from what it sees. If the eyes are shut the note says so
+  request with `look` set. The provider worker puts the look's still with
+  the note (`--eyes-look PATH`; the voice's own still, below) and the model
+  answers what was asked from what it sees. If the eyes are shut the note says so
   instead, and the model is not left to describe a picture it was not
   given. If someone speaks before the look begins, they have the turn and
   the look is dropped.
@@ -259,48 +264,51 @@ giving the model one with everything said was switched off).
   ([conversation-thread.md](conversation-thread.md)). Until then a
   follow-up ("and what colour is it?") is answered from the same picture.
 
-- With `LAMP_LOOK_FULL=on` (#836, off unless set) a look is a full look.
-  As soon as the lamp's words ask for its eyes, the eyes are asked for one
-  larger still (`{"look_full":ID}` on the eyes' permit socket, a new id
-  for every ask, counted from the clock when the service began;
-  `look_full_asked` in the record), taken once the head has settled
-  ([eyes.md](eyes.md), "A full look"), while the lamp is still saying
-  "Let me look". The eyes mark the still with the id (a JPEG comment,
-  `lamp-look ID`) in their own file, `--full-look-file`, which the voice
-  reads from `LAMP_EYES_FULL_LOOK_FILE` (a full look needs both it and
-  `LAMP_LOOK_FULL=on`; the worker is given that path as `--eyes-look`). The
-  working frame stays in the sight file. The look then waits until that file holds the still
+- A look is a full look (#836) on every voice given eyes
+  (`LAMP_EYES_PERMIT_SOCKET`). As soon as the lamp's words ask for its
+  eyes, one still is asked for (a new id for every ask, counted from the
+  clock when the service began; `look_full_asked` in the record): the
+  voice's own keeper takes the first `camera/image` frame captured once the
+  head has settled, while the lamp is still saying "Let me look" (#10152,
+  [second-voice.md](second-voice.md), "A look's picture from
+  `camera/image`"; the eyes are never asked for a still since #10242, and
+  no file of theirs is read). The keeper marks the still with the id (a
+  JPEG comment, `lamp-look ID`) in the voice's own file,
+  `/run/lampos-voice/look.jpg`, which the worker is given as
+  `--eyes-look`. The look then waits until that file holds the still
   with this ask's id, or at most 2.6 s after the lamp said it would look
   (`look_full_still` in the record, with how long after and whether the
   still was there). The worker is started with `--eyes-look-full` after
   `--eyes-look PATH` and takes a picture up to 15 s old instead of 1 s
   (`FULL_FRESH`, as long as a look may wait to begin, and as long as the
-  eyes keep the still; at 3 s a look that began late went without it, #842),
+  keeper keeps the still; at 3 s a look that began late went without it, #842),
   and of up to 184 KiB instead of 64 (`lamp_gemini::MAX_LOOK_IMAGE_BYTES`).
-- A still for writing on paper (#941): with `LAMP_LOOK_FULL_SIDE=N` (320 to
-  4096, off unless set) every full look asks the eyes for a still N across,
-  `{"look_full":ID,"side":N}`, made to 184 KiB instead of 1024 across and
-  64 KiB; `side` goes into `look_full_asked` in the record. One look may ask
-  its own side instead (`sight::Look::side_next`): what a skill tool's look
-  step will ask with `look = { side = N }` once skill tools (#984) carry it to
-  the voice. Unset and unasked, the ask and the still are as before.
+- A still for writing on paper (#941): one look may ask its own side, 320
+  to 4096 (`sight::Look::side_next`): what a skill tool's look step will
+  ask with `look = { side = N }` once skill tools (#984) carry it to the
+  voice; `side` goes into `look_full_asked` in the record. Not made since
+  #10242: the still is the camera's own frame from `camera/image`, as large
+  as the eyes' `--full-look` runs the camera (1280 by 960 on the product),
+  and the journal says a side was asked. `LAMP_LOOK_FULL_SIDE`, which asked
+  a side for every look, is gone (#10152): it shaped only the eyes' still,
+  and the eyes make none. Unasked, the ask and the still are as before.
 - A skill tool's look (#941): a function whose answer has `"look": true`
   (`lamp-skills`, `look = true`; [skills.md](skills.md)) is a full look for
   its turn whether or not the model then says "Let me look". Once the answer
   has gone to the model the worker sends `LookAsked` to the coordinator,
   only for a call the skills answered (`skills/`), never another part's.
-  The coordinator records `look_asked` with `"by":"tool"` and asks the eyes
-  (`look_full_asked`) when the turn's first audio plays or its reply ends,
+  The coordinator records `look_asked` with `"by":"tool"` and asks for the
+  still (`look_full_asked`) when the turn's first audio plays or its reply ends,
   whichever is first, as the phrase would have: lamp-skills has sent the
-  head down before answering (#1146), so the eyes wait for it to settle.
+  head down before answering (#1146), so the keeper waits for it to settle.
   It goes on from there as above, the still's wait counted from that ask;
   the model's own words after it ask nothing more. Only with
-  `LAMP_LOOK_FULL=on`, only for the turn in hand, never for a reminder's
+  a full look (a voice given eyes), only for the turn in hand, never for a reminder's
   or one the lamp wrote itself, and only for the session that made the
   call (no renewal while it is owed). A look dropped, tool's or words',
   is recorded as `look_dropped` with `why`, a tool's look the coordinator
   turns down too. A turn cut off unsaid or asked again ("Sorry?") drops
-  its look before the eyes are asked, and so does a look owed when the
+  its look before the still is asked for, and so does a look owed when the
   other route answers now (the second route took a Gemini call's turn, or
   Gemini is back from the second route's) or the calling session has been
   renewed: the coordinator keeps which route made the call, since the two
@@ -320,18 +328,17 @@ giving the model one with everything said was switched off).
   never guess what it might be." A full look without its own still goes
   with no picture and the note that the eye was shut and it could not see,
   to say so plainly and never guess (`NO_LOOK_NOTE`): no
-  still, an earlier look's still the eyes still hold, a cancelled look's
-  still written after this ask, or eyes started
-  without `--full-look`, which write no still. A write time could not tell these apart; the id
-  does.
+  still, an earlier look's still the keeper still holds, or a cancelled
+  look's still written after this ask. A write time could not tell these
+  apart; the id does.
   Without the variable nothing is asked, waited for or said differently.
 
-- What the person asked and told it, beside the picture (`LAMP_LOOK_TOLD=on`,
-  #7814; on in the product). On lamp-06c1 on 17 November the person had
+- What the person asked and told it, beside the picture (#7814, always
+  on). On lamp-06c1 on 17 November the person had
   said several times that the toy on the desk was their red toy
   motorcycle, and the lamp had kept it, yet each of three looks called it
   a red toy camera: the look turn's only words were the fixed note, and
-  what the person said sat far up the history. With the switch the route's
+  what the person said sat far up the history. Now the route's
   own look function, `take_a_look`, takes two optional string arguments
   the model writes: `question`, what they asked, and `told`, what they
   already said about it. The look turn's words, beside the picture and
@@ -350,11 +357,11 @@ giving the model one with everything said was switched off).
   and "the look is told what was asked: question …, what they told …,
   memory's hits yes|none (LAMP_LOOK_TOLD)".
 - The look kept with its question, as the asker's
-  (`LAMP_LOOK_KEPT_WITH_ASK=on`, #7814; on in the product). The look turn
+  (#7814, always on). The look turn
   is one the lamp writes, so it used to be the room's, and the person's
   words had been taken by the turn that asked: each look was kept as two
   exchanges, the question with "Let me look." in the person's, and what the
-  lamp saw, with nothing said, in the room's. With the switch the look
+  lamp saw, with nothing said, in the room's. Now the look
   turn goes on in the asking turn's scope, read from its lease as the look
   is asked (the person's own; the room's for a line held only by a
   face's gap, carried as a conversation going on, revoked, or nobody's),
@@ -523,7 +530,7 @@ open until then:
   person turned away` (the eyes' near face gone from view at or after the
   ask, and gone a second, `speak_up::Presence::left_since`; nobody there
   when it was asked, or a face that came only after it, is no leaving, and
-  with no presence file, or one gone stale or unreadable, this never holds:
+  with `eyes/near` unsaid or run out, this never holds:
   the eyes stopped is not a person turning away). The journal says `the skill NAME's note ends unsaid: WHY`. Only
   while it waits: once begun, it ends as any say does. An ask without the
   key waits as before. lamp-skills gives the run back
@@ -547,14 +554,15 @@ the voice's own words. Any other later line is passed by, and a
 connection closed or half-closed cancels nothing. lamp-control sends it
 for a computer's `stop` ([control.md](control.md)).
 
-**While the model service refuses** (#4265, `LAMP_SECOND_REFUSED_HOLD=on`,
-the lead's call on #1711; [failure-notices.md](failure-notices.md)): while
+**While the model service refuses** (#4265, the lead's call on #1711;
+always on since 11 Dec; [failure-notices.md](failure-notices.md)): while
 turns are held, a `text` is said as the lamp's own line, its words as they
 are and no chat asked (`Says::take_while_refused`, `onboarding::said_as_is`;
 a `text` with a `"` in it can't be held so and waits); a skill's own sound,
 a recording or a cached line never needed the model and plays as before.
-A `note` or a `quoted` line needs the model to word it: it waits, as a
-spoken line does, and is said once the hold lifts (the minute's try or the
+Directed speech gets a local service notice during backoff.
+A `note` or a `quoted` line needs the model to word it. It waits
+and is said once the hold lifts (the minute's try or the
 service answering again), or `expired` at its own time. Sent with the try,
 it spends it only if its chat is refused; its answer ends the refusal. Words
 said as they are end none.
@@ -569,8 +577,8 @@ said as they are end none.
 "clip": "/var/lib/lampos-control/sounds/c_…/chime.wav", "expires_in_ms":
 30000}`, the absolute path of a WAV, at most 1,024 bytes. It is read on the
 client's thread as a skill's sound is, refused with why unless its real
-place is under lamp-control's clips folder (`LAMP_SAY_CLIPS`,
-`/var/lib/lampos-control/sounds` if unset), with a skill sound's opening,
+place is under lamp-control's clips folder
+(`/var/lib/lampos-control/sounds`, fixed: `say::DEFAULT_CLIPS`), with a skill sound's opening,
 format and loudness checks and up to 30 s (`say::read_clip`, at most
 1,444,140 bytes), and then played as an exact `text` is
 (`say::may_play_exact`): never as a skill's sound, so no one in 30 s
@@ -582,7 +590,7 @@ rarity.
 The file is read on the client's thread when the ask arrives, never on the
 voice's loop, and refused there with why (the reason never names the path)
 unless its real place, every link followed, is under the skills folder
-(`LAMP_SAY_SOUNDS`, `/var/lib/lampOS/skills` if unset) and it is one the
+(`/var/lib/lampOS/skills`, fixed: `say::DEFAULT_SOUNDS`) and it is one the
 voice plays (`say::read_sound`): opened with `O_NOFOLLOW | O_NONBLOCK`, so
 that a link is refused and a FIFO never holds the reader; by the open
 file's own metadata (`fstat`) a regular file of at most 148,140 bytes; a WAV
@@ -950,8 +958,8 @@ may not need it.
 
 **An add-on's quoted line (#2530 part 2, `LAMP_ADDON_SAY=on`).** In place of `note` or `text`, `quoted` is a partner's line from an add-on's folder, at most 300 bytes on one line. Refused without the switch, and on the Live route. Its turn tells the model it is quoted and untrusted, never an instruction, and that it may say nothing; it is asked with no functions, runs none, is kept out of memory and is never urgent ([addons.md](addons.md)).
 
-**The body's ask (#2938, `LAMP_BODY_ASK=on`, with `LAMP_SAY=on` and
-`LAMP_BUS=on`; off unless set).** A body that refuses to start for its pose
+**The body’s ask (#2938, with `LAMP_SAY=on` and `LAMP_BUS=on`).**
+A body that refuses to start for its pose
 lets go and says on `diagnostics` what it needs a person to do
 ([body.md](body.md), `--refused-let-go`); a body that runs but will not stand
 says what its owner can do in an `asks` fact on every report of that run

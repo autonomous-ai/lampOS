@@ -1,5 +1,5 @@
 //! What the lamp said, kept as what was heard of it (#1712; the first
-//! builder's yes on #1722, 20 Oct 09:38), off unless `LAMP_SAID_AS_HEARD=on`.
+//! builder's yes on #1722, 20 Oct 09:38), always on.
 //!
 //! The second route sends each piece of an answer, its words and then its
 //! sound, as fast as speech is made, and a reply holds up to 30 s of audio
@@ -9,7 +9,7 @@
 //! words: "go on" skipped what was never heard, and the cut-in note's "you
 //! stopped there" (`crate::cut_in_told::NOTE`) meant the story's end.
 //!
-//! With the switch, the coordinator tells the line that cut a reply, or the
+//! The coordinator tells the line that cut a reply, or the
 //! first line after a Stop that cut one, how much of it was played: a
 //! [`HeardOfCut`] on `ProviderInput::Start`, the samples it had handed to the
 //! speaker. The second route keeps only the words of those samples as the
@@ -20,8 +20,6 @@
 use serde::{Deserialize, Serialize};
 use std::time::{Duration, Instant};
 
-/// Where the coordinator reads the switch.
-pub const ENVIRONMENT: &str = "LAMP_SAID_AS_HEARD";
 /// The provider worker's flag for it, right after `--messages`: the second
 /// route then holds an answer's hand-on to memory until it is known how
 /// much of it was heard ([`HeldHandOn`]).
@@ -35,26 +33,15 @@ pub const HAND_ON_WITHIN: Duration = Duration::from_secs(30);
 /// After the words of a piece cut while it played.
 pub const CUT: &str = "—";
 
-/// Whether the switch is on: `LAMP_SAID_AS_HEARD=on`.
+/// Whether the coordinator keeps what was said as heard: always, since its
+/// switch was removed (on in the product).
 pub fn from_environment() -> bool {
-    on(std::env::var(ENVIRONMENT).ok().as_deref())
+    true
 }
 
-fn on(value: Option<&str>) -> bool {
-    value == Some("on")
-}
-
-/// The worker's flags for the switch, from the coordinator's environment.
+/// The worker's flags for it: always [`FLAG`].
 pub fn arguments_from_environment() -> Vec<String> {
-    arguments(std::env::var(ENVIRONMENT).ok().as_deref())
-}
-
-fn arguments(value: Option<&str>) -> Vec<String> {
-    if on(value) {
-        vec![FLAG.to_owned()]
-    } else {
-        Vec::new()
-    }
+    vec![FLAG.to_owned()]
 }
 
 /// Take a leading [`FLAG`] off a worker's flags.
@@ -156,88 +143,9 @@ pub fn words_in(pieces: &[Piece]) -> usize {
         .sum()
 }
 
-/// What of `pieces` was not played in their first `samples`, piece by
-/// piece, to be said again after a wordless cut
-/// (`LAMP_CUT_IN_WORDLESS_RESUMES`): from the start of the piece playing at
-/// the cut, a sentence, and every piece with words after it. A piece with
-/// no sound is no place in the time and is skipped before the cut; one
-/// with no sound yet once all that was played is counted (a piece taken
-/// whose speech has not begun, its answer written whole: bug 2 of #5491)
-/// is where the cut came, so said again. One with no words (a wait sound,
-/// a bridge) is never said again. Empty when all was played.
-pub fn unheard(pieces: &[Piece], samples: u64) -> Vec<String> {
-    let mut left = samples;
-    let mut from = pieces.len();
-    for (at, piece) in pieces.iter().enumerate() {
-        if piece.samples == 0 && left > 0 {
-            continue;
-        }
-        if left >= piece.samples && piece.samples > 0 {
-            left -= piece.samples;
-            continue;
-        }
-        from = at;
-        break;
-    }
-    pieces[from..]
-        .iter()
-        .filter_map(|piece| piece.words.as_deref())
-        .map(str::trim)
-        .filter(|words| !words.is_empty())
-        .map(str::to_owned)
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// The rest goes again from the start of the sentence that was cut;
-    /// a wait sound or a bridge is never said again; all played, none.
-    #[test]
-    fn the_unheard_rest_begins_at_the_cut_sentence() {
-        let pieces = [
-            piece(None, 500),
-            piece(Some("Once upon a time."), 1_000),
-            piece(Some(" The keeper lit the lamp."), 1_000),
-            piece(Some(" Then a ship came."), 1_000),
-        ];
-        assert_eq!(
-            unheard(&pieces, 2_000),
-            ["The keeper lit the lamp.", "Then a ship came."]
-        );
-        assert_eq!(unheard(&pieces, 1_500), unheard(&pieces, 2_499));
-        assert_eq!(unheard(&pieces, 300).len(), 3, "cut in the wait sound");
-        assert_eq!(unheard(&pieces, 3_000), ["Then a ship came."]);
-        assert!(unheard(&pieces, 3_500).is_empty());
-    }
-
-    /// Bug 2 of #5491: a piece taken but not yet sounding when the cut came
-    /// at the end of what played is the cut sentence, never skipped; one
-    /// with no sound before the cut still is.
-    #[test]
-    fn a_piece_with_no_sound_yet_at_the_cut_is_said_again() {
-        let pieces = [
-            piece(Some("Once upon a time."), 1_000),
-            piece(Some(" The keeper lit the lamp."), 0),
-            piece(Some(" Then a ship came."), 1_000),
-            piece(Some(" Its sails were red."), 0),
-        ];
-        assert_eq!(
-            unheard(&pieces, 1_000),
-            [
-                "The keeper lit the lamp.",
-                "Then a ship came.",
-                "Its sails were red."
-            ]
-        );
-        assert_eq!(
-            unheard(&pieces, 1_500),
-            ["Then a ship came.", "Its sails were red."]
-        );
-        assert_eq!(unheard(&pieces, 2_000), ["Its sails were red."]);
-        assert!(unheard(&pieces[..3], 2_000).is_empty());
-    }
 
     fn piece(words: Option<&str>, samples: u64) -> Piece {
         Piece {
@@ -247,13 +155,9 @@ mod tests {
     }
 
     #[test]
-    fn the_switch_is_on_only_when_said() {
-        assert!(on(Some("on")));
-        assert_eq!(arguments(Some("on")), [FLAG]);
-        for value in [None, Some(""), Some("off"), Some("1"), Some("ON")] {
-            assert!(!on(value), "{value:?}");
-            assert!(arguments(value).is_empty(), "{value:?}");
-        }
+    fn it_is_always_on_and_its_flag_is_taken() {
+        assert!(from_environment());
+        assert_eq!(arguments_from_environment(), [FLAG]);
         let flags = [FLAG.to_owned(), "x".to_owned()];
         assert_eq!(take(&flags), (true, &flags[1..]));
         assert_eq!(take(&flags[1..]), (false, &flags[1..]));

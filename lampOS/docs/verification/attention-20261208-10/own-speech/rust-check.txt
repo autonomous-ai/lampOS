@@ -1,0 +1,2 @@
+played: lamp-eyes own_speech (tract, Feed in 20 ms blocks) 77 spans, the Python mirror (ONNX Runtime) 77; identical 77; differing []; model time 1.345 s for 827.4 s of sound (0.16% of one core, 0.052 ms a window) on this Mac (Apple Silicon, arm64)
+room: lamp-eyes own_speech (tract, Feed in 20 ms blocks) 77 spans, the Python mirror (ONNX Runtime) 77; identical 76; differing [((11.584, 19.296), (11.552, 19.296))]; model time 1.345 s for 827.4 s of sound (0.16% of one core, 0.052 ms a window) on this Mac (Apple Silicon, arm64)

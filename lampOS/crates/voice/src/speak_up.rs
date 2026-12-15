@@ -5,20 +5,12 @@
 //! back skill's alone (`lampOS/skills/welcome-back`, said through the say
 //! service): the voice's own hello, built here once, is gone (#2825), so
 //! one arrival can never get two. What stays here is [`Presence`]: the eyes
-//! (`lamp-eyes --presence-file`) keep a small file fresh while a face is
-//! near, and from it the voice knows someone is at the lamp, for a reminder
+//! say the near face's size on `eyes/near` after each look that finds one
+//! (#10152: once a file the eyes kept), and from it the voice knows someone is at the lamp, for a reminder
 //! or news that waits for a person, and how familiar Mood says that person
 //! is (#1670), told with a skill's note ([`crate::person::at_the_lamp`]).
 use lamp_bus::{Bus, Message};
 use lamp_msgs::{FamiliarLevel, MOOD_STATE_TTL_US, MoodState};
-use std::{
-    path::PathBuf,
-    time::{Duration, SystemTime},
-};
-
-/// Where the coordinator reads the path of the eyes' presence file. Unset:
-/// nobody is ever known to be at the lamp from the eyes.
-pub const ENVIRONMENT: &str = "LAMP_EYES_PRESENCE_FILE";
 
 /// What the model is given with the picture when the lamp takes a look,
 /// and without one when its eyes are shut.
@@ -43,6 +35,33 @@ pub const NO_LOOK_NOTE: &str = "(You tried to look, but your eye is shut just no
 /// model described the desk unasked (#1712). Until the closing mark comes,
 /// more words may follow, so it is not yet a look.
 pub fn asks_to_look(opening: &str) -> bool {
+    matches!(look_opening(opening), LookOpening::Said(_))
+}
+
+/// The lamp's words for a look ([`asks_to_look`]), each word lowercased.
+const LOOK_PHRASES: [&[&str]; 3] = [
+    &["let", "me", "look"],
+    &["let", "me", "take", "a", "look"],
+    &["let", "me", "have", "a", "look"],
+];
+
+/// Where an answer's opening stands against the lamp's words for a look,
+/// by the one rule [`asks_to_look`] reads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LookOpening {
+    /// It says it will look; the byte just past the phrase's closing mark.
+    Said(usize),
+    /// Not yet: every word so far may still be the phrase's (the last one
+    /// perhaps only begun), or the phrase has no closing mark yet.
+    Undecided,
+    /// It is not the lamp saying it will look, whatever follows.
+    Not,
+}
+
+/// [`asks_to_look`]'s rule, read as an answer streams: whether `opening`
+/// says it will look, may yet, or never will; and where the phrase ends
+/// (`LAMP_LOOK_BEFORE_WORDS`, [`crate::look_first`]).
+pub fn look_opening(opening: &str) -> LookOpening {
     // Each word, lowercased, with where it ends in `opening`.
     let mut words: Vec<(String, usize)> = Vec::new();
     let mut began = None;
@@ -56,45 +75,67 @@ pub fn asks_to_look(opening: &str) -> bool {
     if let Some(from) = began {
         words.push((opening[from..].to_lowercase(), opening.len()));
     }
-    let closes = |rest: &str| {
-        rest.trim_start()
-            .chars()
-            .next()
-            .is_some_and(|c| matches!(c, '.' | '!' | '…' | ',' | ';' | ':' | '—' | '–' | '-'))
-    };
-    [
-        &["let", "me", "look"][..],
-        &["let", "me", "take", "a", "look"][..],
-        &["let", "me", "have", "a", "look"][..],
-    ]
-    .iter()
-    .any(|phrase| {
-        words.len() >= phrase.len()
-            && words
-                .iter()
-                .zip(phrase.iter())
-                .all(|((word, _), said)| word == said)
-            && closes(&opening[words[phrase.len() - 1].1..])
-    })
+    let closes = |c: char| matches!(c, '.' | '!' | '…' | ',' | ';' | ':' | '—' | '–' | '-');
+    let last = words.len().checked_sub(1);
+    let mut undecided = false;
+    for phrase in LOOK_PHRASES {
+        // The opening's last word, still being written, may be one of the
+        // phrase's only begun.
+        let fits = words
+            .iter()
+            .zip(phrase.iter())
+            .enumerate()
+            .all(|(at, ((word, end), said))| {
+                word == said
+                    || (Some(at) == last
+                        && *end == opening.len()
+                        && said.starts_with(word.as_str()))
+            });
+        if !fits {
+            continue;
+        }
+        let Some((word, end)) = words.get(phrase.len() - 1) else {
+            undecided = true;
+            continue;
+        };
+        if word != phrase[phrase.len() - 1] {
+            undecided = true;
+            continue;
+        }
+        let rest = opening[*end..].trim_start();
+        match rest.chars().next() {
+            Some(mark) if closes(mark) => {
+                return LookOpening::Said(opening.len() - rest.len() + mark.len_utf8());
+            }
+            Some(_) => {}
+            None => undecided = true,
+        }
+    }
+    if undecided {
+        LookOpening::Undecided
+    } else {
+        LookOpening::Not
+    }
 }
 
 const THERE_FOR_US: u64 = 3_000_000;
 /// How long a face must stay gone before it counts as having left
 /// ([`Presence::left_since`]): a lost frame or two is no leaving.
 const LEFT_FOR_US: u64 = 1_000_000;
-/// The file is read this often, and counts while it is this fresh.
+/// `eyes/near` is read this often.
 const READ_EVERY_US: u64 = 250_000;
-const FRESH: Duration = Duration::from_millis(1_500);
 /// A face smaller than this share of the picture's height is across the
 /// room. People at the lamp were 0.12 to 0.27 on lamp-4ace.
 const NEAR: f32 = 0.14;
 
-/// Whether someone is at the lamp, from the eyes' presence file.
+/// Whether someone is at the lamp, from `eyes/near`.
 pub struct Presence {
-    path: Option<PathBuf>,
+    /// The bus `eyes/near` is read on: none, and nobody is ever known to be
+    /// at the lamp from the eyes.
+    eyes: Option<Bus>,
     read_us: u64,
-    /// Whether the eyes have a near face, or `None` while their file is
-    /// stale, absent or unreadable (the eyes not running): not known.
+    /// Whether the eyes have a near face, or `None` while `eyes/near` is
+    /// unsaid or run out (the eyes not running, the camera shut): not known.
     near: Option<bool>,
     /// Since when someone has been there without a break.
     there_since: Option<u64>,
@@ -120,23 +161,20 @@ pub fn familiar_in(message: Option<Message>, now_us: u64) -> Option<FamiliarLeve
 }
 
 impl Presence {
+    /// On the bus the environment names: none without one.
     pub fn from_environment() -> Option<Self> {
-        let path = std::env::var_os(ENVIRONMENT).filter(|path| !path.is_empty())?;
-        let path = PathBuf::from(path);
-        if !path.is_absolute() {
-            return None;
-        }
+        let eyes = Bus::from_environment().ok()?;
         Some(Self {
             // How familiar the person at the lamp is, where Mood says it
-            // (#1670); without a bus, nothing changes.
+            // (#1670), from the same bus.
             mood: Bus::from_environment().ok(),
-            ..Self::new(Some(path))
+            ..Self::new(Some(eyes))
         })
     }
 
-    fn new(path: Option<PathBuf>) -> Self {
+    fn new(eyes: Option<Bus>) -> Self {
         Self {
-            path,
+            eyes,
             read_us: 0,
             near: None,
             there_since: None,
@@ -152,8 +190,8 @@ impl Presence {
         self.familiar
     }
 
-    /// Whether the eyes have a near face now, from their file; `None` while
-    /// it is stale, absent or unreadable.
+    /// Whether the eyes have a near face now, from `eyes/near`; `None` while
+    /// it is unsaid or run out.
     fn near_now(&mut self, now_us: u64) -> Option<bool> {
         if now_us.saturating_sub(self.read_us) < READ_EVERY_US {
             return self.near;
@@ -162,20 +200,9 @@ impl Presence {
         if let Some(bus) = self.mood.as_ref() {
             self.familiar = familiar_in(bus.latest(MoodState::TOPIC).ok().flatten(), now_us);
         }
-        self.near = self.path.as_ref().and_then(|path| {
-            let fresh = std::fs::metadata(path)
-                .and_then(|about| about.modified())
-                .ok()
-                .and_then(|at| SystemTime::now().duration_since(at).ok())
-                .is_some_and(|age| age < FRESH);
-            if !fresh {
-                return None;
-            }
-            std::fs::read_to_string(path)
-                .ok()
-                .and_then(|text| text.trim().parse::<f32>().ok())
-                .filter(|size| size.is_finite())
-                .map(|size| size >= NEAR)
+        self.near = self.eyes.as_ref().and_then(|bus| {
+            let said = bus.latest(lamp_msgs::EyesNear::TOPIC).ok().flatten();
+            lamp_msgs::EyesNear::size_in(said.as_ref()).map(|size| size >= NEAR)
         });
         self.near
     }
@@ -229,6 +256,7 @@ impl Presence {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::{path::PathBuf, time::Duration};
 
     const S: u64 = 1_000_000;
 
@@ -418,41 +446,74 @@ mod tests {
         }
     }
 
+    /// `LAMP_LOOK_BEFORE_WORDS`: the same rule read as an answer streams,
+    /// with where the lamp's words for a look end.
     #[test]
-    fn the_eyes_file_counts_only_fresh_and_only_for_a_near_face() {
-        let directory = std::env::temp_dir().join(format!(
-            "lamp-voice-arrival-{}-{:?}",
-            std::process::id(),
-            std::thread::current().id()
-        ));
-        std::fs::create_dir_all(&directory).unwrap();
-        let path = directory.join("present");
-        let mut arrival = Presence::new(Some(path.clone()));
-        assert_eq!(arrival.near_now(S), None, "no file: not known");
-        std::fs::write(&path, "0.21\n").unwrap();
+    fn a_streaming_opening_says_where_the_look_ends_or_that_it_may_yet() {
+        for (opening, stands) in [
+            ("Let me look.", LookOpening::Said(12)),
+            (
+                "Let me look. It says \"Tuesday\" across the top.",
+                LookOpening::Said(12),
+            ),
+            ("let me take a look, one moment", LookOpening::Said(19)),
+            ("\"Let me have a look!\" A dog.", LookOpening::Said(20)),
+            ("Let me look — a dog.", LookOpening::Said(15)),
+            ("Let me look ... okay.", LookOpening::Said(13)),
+            ("", LookOpening::Undecided),
+            ("  ", LookOpening::Undecided),
+            ("L", LookOpening::Undecided),
+            ("Let me", LookOpening::Undecided),
+            ("Let me lo", LookOpening::Undecided),
+            ("Let me look", LookOpening::Undecided),
+            ("Let me look ", LookOpening::Undecided),
+            ("Let me ta", LookOpening::Undecided),
+            ("let me take a look", LookOpening::Undecided),
+            ("Let me look that up.", LookOpening::Not),
+            ("Let me looks.", LookOpening::Not),
+            ("Let me check.", LookOpening::Not),
+            ("Let me see.", LookOpening::Not),
+            ("Your middle monitor shows a dog.", LookOpening::Not),
+            ("Sure, let me look.", LookOpening::Not),
+            ("Lo", LookOpening::Not),
+        ] {
+            assert_eq!(look_opening(opening), stands, "{opening:?}");
+            if let LookOpening::Said(end) = stands {
+                assert!(asks_to_look(&opening[..end]), "{opening:?}");
+            }
+        }
+    }
+
+    /// #10152: `eyes/near` (once the eyes' file): a near face counts, read at most
+    /// four times a second; a far one doesn't; unsaid is not known.
+    #[test]
+    fn the_eyes_near_face_counts_only_when_said_and_near() {
+        let (bus, root) = bus("near");
+        let mut out = bus
+            .publisher_declared(
+                lamp_msgs::EyesNear::TOPIC,
+                &lamp_msgs::EyesNear::declaration(),
+                "eyes",
+            )
+            .unwrap();
+        let mut say = |size: f32| {
+            out.publish_json(1, &lamp_msgs::EyesNear { size }).unwrap();
+        };
+        let mut arrival = Presence::new(Some(Bus::new(&root).unwrap()));
+        assert_eq!(arrival.near_now(S), None, "nothing said: not known");
+        say(0.21);
         assert_eq!(
             arrival.near_now(S + 1),
             None,
             "read at most four times a second"
         );
         assert_eq!(arrival.near_now(2 * S), Some(true));
-        std::fs::write(&path, "0.09\n").unwrap();
+        say(0.09);
         assert_eq!(
             arrival.near_now(3 * S),
             Some(false),
             "a face across the room"
         );
-        std::fs::write(&path, "not a number").unwrap();
-        assert_eq!(arrival.near_now(4 * S), None);
-        std::fs::write(&path, "0.30").unwrap();
-        let old = SystemTime::now() - Duration::from_secs(5);
-        std::fs::File::options()
-            .write(true)
-            .open(&path)
-            .unwrap()
-            .set_modified(old)
-            .unwrap();
-        assert_eq!(arrival.near_now(5 * S), None, "the eyes stopped writing");
-        std::fs::remove_dir_all(&directory).unwrap();
+        std::fs::remove_dir_all(root).unwrap();
     }
 }

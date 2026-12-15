@@ -560,3 +560,19 @@ def test_lm_stop_does_not_claim_success_while_the_process_is_alive(capsys, bridg
     assert (code, out) == (1, '')
     assert f"loop isn't stopped yet: it is {state}" in err
     assert 'run lm apps to check again, and lm logs loop to see why' in err
+
+
+def test_an_apps_folder_is_said_to_be_an_app(tmp_path):
+    app = tmp_path / "my-app"
+    (app / "src").mkdir(parents=True)
+    (app / "app.json").write_text("{}")
+    (app / "src" / "my_app.py").write_text("")
+    with pytest.raises(ValueError, match="is an app's folder .* lamp app push"):
+        lamp.client.app_files(app)
+    # Its code alone, named, is still a program's folder.
+    assert lamp.client.app_files(app / "src", "my_app.py")[1] == "my_app.py"
+    # app.json without src/ is a program's own file: the missing entry is what's said.
+    (tmp_path / "program").mkdir()
+    (tmp_path / "program" / "app.json").write_text("{}")
+    with pytest.raises(ValueError, match="'main.py' isn't among the program's files"):
+        lamp.client.app_files(tmp_path / "program")

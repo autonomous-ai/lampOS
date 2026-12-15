@@ -6,11 +6,9 @@ skill (`skills/guard-mode/`), off until you turn it on. Built to the first
 builder's design on [#1685](https://github.com/autonomous-ai/lampOS/issues/1685)
 (19 Oct, 12:08), from the owner's decision that guard mode is an installable
 skill (19 Oct, 07:1x). Items 2 to 6 of [#2562](https://github.com/autonomous-ai/lampOS/issues/2562)'s
-design add arrivals by sound, turning it on from the app, one turn of the
+design add arrivals by sound, one turn of the
 head to an arrival, "I'm off guard", and the privacy switch ending it.
-Naming a known person (its item 1, the first builder's ruling of 22 Oct)
-is behind its own switch, `LAMP_GUARD_NAMES`, off unless set: without it
-nobody is named.
+Guard alerts never include a visitor’s name.
 
 **Status:** built, with tests; played on lamp-9adf (6 and 7 Nov, #1685) from a
 drop-in. An installable skill: its owner puts it on from the Skills Store,
@@ -20,10 +18,7 @@ the phone only with `LAMP_SKILL_MESSAGES=on`** (or `LAMP_MESSAGES=on`) in
 `messages/out` on the lamp's bus, and `lamp-cloud` carries each up as the
 backend's unasked news, which it keeps for the owner and pushes to their
 phones ([messages.md](messages.md), "Unasked texts"). Off unless set; the
-product's `lamp-cloud.service` sets it since 9 Nov (#5752), and its
-`lamp-skills.service` sets `LAMP_GUARD_WORDS_V2=on`. Names, arrivals by sound
-and turning it on from the app stay off in the product until their own lamp
-checks.
+product's `lamp-cloud.service` sets it since 9 Nov (#5752).
 
 ## What it does
 
@@ -41,8 +36,7 @@ checks.
   can say ("I keep an eye on things only when someone asks me out loud, at
   the lamp."). It never turns itself on: a watch has no trigger, and a load,
   a reload or a restart of `lamp-skills` leaves it off.
-- **Off when you're back, in any words** (#2827, with
-  `LAMP_GUARD_WORDS_V2=on` in `lamp-skills`). The model reads `keep_watch`
+- **Off when you're back, in any words** (#2827). The model reads `keep_watch`
   in `lamp-skills`' `tools.json` (`/run/lampos-skills/tools.json`), which
   the voice declares as it is: the skill's `SKILL.md` description and its
   `[choice]` `about`. Those put on first and name "keep an eye" for it, and
@@ -93,43 +87,14 @@ checks.
 
   So the mark never replaces a light you just chose unasked, and the lamp
   never watches unseen.
-- **From the owner's app** (#2562, with `LAMP_GUARD_FROM_APP=on`).
-  `guard.on` and `guard.off` from the app, as `skills.remove` comes: on the
-  lamp's own account channel only (`online::commanded`), so the owner's
-  alone, and handed by `lamp-cloud` to `lamp-skills`' call socket
-  (`/run/lampos-skills/call.sock`) as
-  `{"op":"guard","turn":"on","deadline_us":...}`. `lamp-skills` takes that
-  op only with the same switch in its own unit and only from `lamp-cloud`'s
-  unit, by the peer's credentials (`SO_PEERCRED`) and cgroup, as the manage
-  helper tells its askers; any other peer is refused, "guard mode is turned
-  on and off from afar only by the owner's app", and a tool's call can't
-  name the app's kinds.
-  `deadline_us` is when `lamp-cloud` stops waiting for the answer: the
-  moment it sent the op plus its 2 s (`watch::FROM_APP_WAIT`, shared by
-  both programs), on the host's shared monotonic clock
-  (`lamp_ipc::monotonic_us`, `CLOCK_MONOTONIC`). The call socket answers one
-  connection at a time, and a voice call ahead can hold it 2 to 3 s, so an
-  op can arrive after the app was already told nothing was turned. Read at
-  or past its deadline, when it is read and again before the main loop
-  turns anything, the op is let go, "guard.on let go: it waited N ms behind
-  another call, past the app's 2 s", with no mark and nothing counted, so
-  the lamp and the app never disagree. An op with no `deadline_us`, from an
-  older `lamp-cloud`, is let go too; that costs nothing, since the switch is
-  off by default. No voice is needed,
-  but the mark rule holds: the mark is asked of the ring and nothing is
-  counted until the ring confirms it. Turned on from the app, no face is
-  the asker's, so no face ends it. Paused under the person's own light, it
-  goes on only when asked at the lamp ("Guard is paused while your light is
-  off: ask at the lamp for it to go on."). The app is answered
-  `{"guard": "on"}` or `{"guard": "off"}`, or why not.
 - **It counts from when you leave.** A visit counts only once the desk has
   been empty since you asked (`room/presence` says nobody). A visit is
   someone at the lamp: from when `room/presence` says someone (or a face at
   least 0.10 of the picture's height is seen) until it says nobody again,
   which the eyes say 20 s after the last face or voice.
-- **Arrivals by sound** (#2562, with `LAMP_GUARD_SOUNDS=on`). The ears'
-  room sound classes (`ears/classes`, `lamp_msgs::SoundClasses`, with
-  `LAMP_EARS_CLASSES=on` in `lamp-ears`) now score a door and footsteps too
+- **Arrivals by sound** (#2562). The ears'
+  room sound classes (`ears/classes`, `lamp_msgs::SoundClasses`, from
+  `lamp-ears`) now score a door and footsteps too
   (YAMNet's `Walk, footsteps`, and for a door the highest of `Door`,
   `Sliding door`, `Slam` and `Knock`: a knock on a door is AudioSet's
   `Knock`, not `Door`; `Tap`, which desk taps and typing raise, is left
@@ -172,42 +137,8 @@ checks.
   a face was seen and not known, and "Someone" when there was a voice or a
   presence but no face near. Never a name: in a shared home, a name would
   tell you whom another person visited.
-- **By name, only with a yes** (#2562 item 1, `LAMP_GUARD_NAMES=on` in
-  `lamp-skills`, off unless set). A face the eyes know is named only when
-  its person said yes to being named: the eyes' `tellable` file beside
-  their known file, the same yes Who was here reads
-  (`lamp_skills::known::tellable_in`). "Minh came in at 18:10 and was here
-  for about 2 minutes." Two known people at one visit, one who said yes
-  and one who didn't: "Minh and someone the lamp knows came in at 18:10
-  and were here…" (`[watch.words]`' `named_and_known`; two names or three
-  are joined by `and`, "Minh and Lan"; a visit keeps at most 3). More than
-  one person says "were" (`visit_many`, `came_in_many`): "Minh and Lan were
-  at your desk…"; one says "was", as before. Known but no yes stays
-  "someone you've introduced me to", a stranger "someone I don't know".
-  **Read as the text goes,** never as the face was seen: a yes taken back,
-  or a forget, before the visit's text is sent names nobody in it. A name
-  comes only from the eyes' known file, a face they know, never from a
-  voice or from what someone says. The name is in the text alone: the
-  journal and `skills/events` say "naming someone the eyes say said yes",
-  never the words. Without a known file the switch names nobody, and the
-  journal says so at start. **Checked again as it leaves the lamp:** a
-  named text goes on `messages/out` with its words as they read with names
-  off (`MessageOut::unnamed`) and who it names as the eyes' person ids,
-  never names (`named`). `lamp-cloud` reads the eyes' `tellable` again just
-  before it sends the text to the broker (`LAMP_CLOUD_KNOWN_FILE`, the same
-  `lamp_msgs::known` reading), and sends the named words only if each one
-  named still said yes; a yes taken back by any of them, a forget, or a
-  file it can't read sends the unnamed words, as does a text it holds while
-  the broker is away or sends again after a failed or lost send. So a text
-  waiting on the bus or in `lamp-cloud` never names someone who took their
-  yes back. And it goes named only straight to the wire: with a send of
-  `lamp-cloud`'s own still not acknowledged by the broker, the MQTT client
-  could hold it behind that one past the eyes' word, so it goes unnamed then
-  too ([messages.md](messages.md), "Unasked texts"). **Too long
-  named:** three long names can make the line longer than a text may be
-  (280 bytes); then the unnamed words go alone, not nothing.
 - **It ends** when you say stop (`turn = "off"`, which needs no voice), or
-  `guard.off` from the app, or when the eyes know your own face at the lamp
+  when the eyes know your own face at the lamp
   again after you'd left: the mark is given back, no text is sent for you
   coming back, and the lamp says aloud, as written, "I'm off guard." (the
   voice's say service, priority 5, spent if not begun within 30 s; #2562).
@@ -221,7 +152,7 @@ checks.
   off at once, its mark given back, with one text, "Guard is off: the
   privacy switch is closed.", and nothing more while the switch stays
   closed or is flicked again: it is off until asked for again. It doesn't
-  go on while the switch is closed, by voice or from the app ("The privacy
+  go on while the switch is closed ("The privacy
   switch is closed, so I can't see: I won't keep an eye on things."). Once
   it has ended nothing about the desk is taken, whoever says it, so the
   promise is the watch's own, not only the eyes closing with the switch
@@ -243,9 +174,9 @@ thing leaves `lamp-skills`:
 | `topics`: `humans/faces/tracked` | the faces' sizes, for a face near, and the largest face's place, for the one turn of the head |
 | `topics`: `voice/heard` | that someone spoke just before the call: asked out loud |
 | `topics`: `voice/privacy` | the privacy switch, looked at as it goes (the voice says it a hundred times a second, so it is read, never listened to) |
-| `topics`: `ears/classes` | a door, footsteps and speech, as scores, with `LAMP_GUARD_SOUNDS=on` (#2562); no sound is read or kept |
+| `topics`: `ears/classes` | a door, footsteps and speech, as scores (#2562); no sound is read or kept |
 | `topics`: `voice/state` | that the lamp wasn't speaking over a window the ears scored with its own voice unknown (#2562) |
-| `known_faces` | whether the face at the lamp is one the eyes know, and whether it's yours, from the eyes' known file (`lamp-eyes --known-file`, read by `lamp-skills --known-file`); the name read there stays in the program, never in an event or the journal, and in a text only with `LAMP_GUARD_NAMES=on` and the eyes' `tellable` yes, read as it goes (#2562) |
+| `known_faces` | Whether the visitor is known or is the person who started the watch. Alerts omit names. |
 | `messages` | one short line on `messages/out` |
 | `light` | only its faint mark |
 | `body` | only one turn of the head to an arrival, at most one in 2 minutes |
@@ -280,8 +211,7 @@ A watch is the runtime's kind for a skill that is on only while a person has
 asked for it ([skills.md](skills.md), "A watch"): `[watch]` in `skill.toml`
 instead of triggers and steps, its tool's `[choice]` exactly `on` and
 `off`. The logic is `crates/skills/src/watch.rs`, the program's wiring
-`crates/skills/src/main.rs` (`watch_call`, `app_call`, `app_turn`,
-`watched`, `watch_look`), the app's side `crates/cloud/src/guard.rs`, and
+`crates/skills/src/main.rs` (`watch_call`, `watched`, `watch_look`), and
 the text's type `lamp_msgs::MessageOut` (`crates/msgs/src/chat.rs`).
 
 ```toml
@@ -300,10 +230,8 @@ it as `Environment=LAMP_SKILLS_KNOWN_FILE=/run/lampos-eyes/known`, not as the
 flag: `--known-file` is as new as guard mode, and an older `lamp-skills`
 would end at its start on it (#2157), where it ignores the line. Without the
 file, the watch knows no face, says "someone I don't know" or "someone", and
-ends only when you say stop. Arrivals by sound need `LAMP_EARS_CLASSES=on`
-in `lamp-ears` and `LAMP_GUARD_SOUNDS=on` in `lamp-skills`; turning it on
-from the app, `LAMP_GUARD_FROM_APP=on` in both `lamp-cloud` and
-`lamp-skills` (`lamp-cloud`'s unit may reach `/run/lampos-skills`). The
+ends only when you say stop. Arrivals by sound need the room sound classes
+in `lamp-ears`. The
 turn of the head needs the body's gaze socket (`--gaze-socket`), and "I'm
 off guard" the voice's say service (`LAMP_SAY=on`).
 
@@ -320,8 +248,6 @@ off guard" the voice's say service (`LAMP_SAY=on`).
   #2562's: `a_door_with_no_face_within_thirty_seconds_texts_nothing`,
   `a_door_then_a_face_gives_one_arrival` (and speech after footsteps),
   `a_second_arrival_within_two_minutes_does_not_turn_the_head`,
-  `guard_from_the_app_is_on_without_a_voice_and_counts_only_once_its_mark_shows`,
-  `only_lamp_clouds_unit_is_the_app`,
   `sounds_are_taken_only_with_the_switch_and_the_lamps_voice_clear`
   (unknown with the voice resting over the window, then a face, is one
   arrival; unknown while it spoke, with a stale state or none, and
@@ -329,16 +255,7 @@ off guard" the voice's say service (`LAMP_SAY=on`).
   `the_privacy_switch_closed_ends_it_with_one_text`,
   `once_the_switch_has_ended_it_nothing_about_the_desk_is_taken`, and
   "I'm off guard" in `the_face_of_the_person_who_asked_ends_it`.
-  #2562 item 1's names:
-  `two_known_one_tellable_names_one_and_says_someone_the_lamp_knows_for_the_other`
-  (and both named, neither, the order seen),
-  `with_names_off_nobody_is_ever_named`,
-  `a_yes_taken_back_before_the_text_goes_names_nobody` (a no and a
-  forget), `a_voice_alone_never_names`,
-  `a_watch_without_known_faces_names_nobody` and
-  `the_named_lines_have_only_their_own_slots`; the named text's `unnamed`
-  and `named` in the first;
-  `names_too_long_for_one_line_send_the_unnamed_text_not_nothing`.
+  The following tests cover compatibility with older message producers in
   `crates/cloud/src/unasked.rs`,
   `a_named_text_goes_named_only_at_once_and_is_held_unnamed`;
   `crates/cloud/tests/it/texts.rs`,
@@ -353,13 +270,11 @@ off guard" the voice's say service (`LAMP_SAY=on`).
   `lamp_msgs::chat::tests::a_named_text_carries_its_unnamed_words_and_older_readers_are_unaffected`,
   `lamp_msgs::known::tests::still_tellable_is_every_one_named_now_and_nothing_unverifiable`.
 - `crates/skills/tests/it/skills.rs`,
-  `guard_modes_new_words_come_only_with_their_switch` (#2827): with
-  `LAMP_GUARD_WORDS_V2` on, `keep_watch`'s description and `turn` choice in
-  the tools file are the new words, off first, inside the provider's 1024
-  and 256 bytes; off, they are `SKILL.md`'s and `skill.toml`'s byte for
-  byte; other skills' tools unchanged either way.
+  `guard_modes_new_words_come_only_with_their_switch` (#2827): `keep_watch`'s
+  description and `turn` choice in the tools file are the new words, off
+  first, inside the provider's 1024 and 256 bytes.
 - `skills/guard-mode/tests/`: fourteen cases replayed through the
-  watch, arrivals by sound taken as with `LAMP_GUARD_SOUNDS=on` ([tests/README.md](../skills/guard-mode/tests/README.md)). A
+  watch, arrivals by sound taken ([tests/README.md](../skills/guard-mode/tests/README.md)). A
   replay looks at no time between messages, so one `light/reached` holds
   there: the 30 s rule and the 12 hours are the program's, tested in
   `watch.rs` and `skills.rs`.
@@ -376,23 +291,7 @@ off guard" the voice's say service (`LAMP_SAY=on`).
   (`guard_mode_counts_nothing_once_the_ring_has_not_confirmed_its_mark_for_30_s`).
   The program tests' stand-in ring says the mark still shows after each
   skip of the clock past 30 s, as a ring does after each renewal.
-- `crates/skills/tests/it/skills.rs`,
-  `guard_mode_from_the_app_is_the_owners_alone_and_the_switch_closed_ends_it`
-  (#2562): the `guard` op refused without `LAMP_GUARD_FROM_APP=on` and from
-  a peer that isn't `lamp-cloud`'s unit, a tool's call naming `guard.on`
-  refused; an op with no `deadline_us`, one past it, and one read past it
-  behind a slow call holding the socket let go, with no mark and guard
-  still off; from the app's link, on with its mark, and the switch closed
-  ending it with one text, and refusing it on again while closed.
-- `crates/cloud/src/guard.rs`,
-  `guard_from_the_app_is_handed_to_lamp_skills_call_socket`, the op
-  carrying `deadline_us` 2 s after it was sent;
-  `crates/skills/src/watch.rs`,
-  `the_apps_op_past_its_deadline_or_with_none_is_let_go`; `guard.on` and
-  `guard.off` not on this lamp without the switch
-  (`unmuting_from_the_app_and_what_this_lamp_lacks_are_refused_plainly`);
-  `lamp-cloud`'s unit reaching the call socket
-  (`the_unit_may_reach_lamp_skills_call_socket_where_lamp_skills_makes_it`).
+- `crates/skills/src/watch.rs`, `nobody_is_ever_named` checks the outgoing message and retained watch state.
 - `lamp_msgs::sound_classes::tests::scores_without_a_door_or_footsteps_read_as_none`.
 - `lamp_ears::classes::tests::a_knock_a_slam_or_a_sliding_door_is_the_door_and_a_tap_is_not`.
 - `lamp_msgs::chat::tests::a_text_sent_unasked_is_one_short_line_from_its_sender`.

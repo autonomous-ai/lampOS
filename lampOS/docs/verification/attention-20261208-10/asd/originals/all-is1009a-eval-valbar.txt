@@ -1,0 +1,6 @@
+recordings: IS1009a-A IS1009a-B IS1009a-C IS1009a-D  W 1.0
+test  9796                   caught  75.6% (217/287)  false  16.7% (174/1041)  listener false  20.7% (166/801)
+test  asd>0.0                caught  96.2% (276/287)  false   2.3% (24/1041)  listener false   3.0% (24/801)
+test  asd>0.0 AND 9796       caught  73.9% (212/287)  false   0.9% (9/1041)  listener false   1.1% (9/801)
+test  asd>0.4                caught  94.8% (272/287)  false   0.9% (9/1041)  listener false   1.1% (9/801)
+test  asd>0.4 AND 9796       caught  73.2% (210/287)  false   0.5% (5/1041)  listener false   0.6% (5/801)

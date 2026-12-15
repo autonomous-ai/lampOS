@@ -191,6 +191,7 @@ impl CloudRequest {
             }
             ProviderInput::Audio { .. }
             | ProviderInput::Called { .. }
+            | ProviderInput::Voiced { .. }
             | ProviderInput::Paused { .. }
             | ProviderInput::PauseJoin { .. }
             | ProviderInput::StopWords { .. }
@@ -199,8 +200,9 @@ impl CloudRequest {
             | ProviderInput::SetupInput { .. }
             | ProviderInput::Onboarding { .. }
             | ProviderInput::TurnOpened { .. }
+            | ProviderInput::LookHeld { .. }
+            | ProviderInput::LookLetGo { .. }
             | ProviderInput::WalkUnderWay { .. }
-            | ProviderInput::WokenByName { .. }
             | ProviderInput::End { .. }
                 if self.start_submitted && !self.input_end_submitted =>
             {
@@ -228,6 +230,7 @@ impl CloudRequest {
             ProviderInput::End { .. } => self.input_end_submitted = true,
             ProviderInput::Audio { .. }
             | ProviderInput::Called { .. }
+            | ProviderInput::Voiced { .. }
             | ProviderInput::Paused { .. }
             | ProviderInput::PauseJoin { .. }
             | ProviderInput::StopWords { .. }
@@ -236,9 +239,10 @@ impl CloudRequest {
             | ProviderInput::SetupInput { .. }
             | ProviderInput::Onboarding { .. }
             | ProviderInput::TurnOpened { .. }
+            | ProviderInput::LookHeld { .. }
+            | ProviderInput::LookLetGo { .. }
             | ProviderInput::WalkUnderWay { .. }
-            | ProviderInput::LongMakeHeard { .. }
-            | ProviderInput::WokenByName { .. } => {}
+            | ProviderInput::LongMakeHeard { .. } => {}
             ProviderInput::Written { .. } | ProviderInput::Reminder { .. } => {
                 self.start_submitted = true;
                 self.input_end_submitted = true;
@@ -361,7 +365,6 @@ mod tests {
                         over_the_lamps_voice: false,
                         heard_of_cut: None,
                         soft_lead_us: 0,
-                        language: None,
                     })
                     .is_err()
             );
@@ -382,7 +385,6 @@ mod tests {
                 over_the_lamps_voice: false,
                 heard_of_cut: None,
                 soft_lead_us: 0,
-                language: None,
             })
             .unwrap();
         assert!(request.confirm_start(3).is_err());
@@ -410,7 +412,6 @@ mod tests {
                     over_the_lamps_voice: false,
                     heard_of_cut: None,
                     soft_lead_us: 0,
-                    language: None,
                 })
                 .unwrap();
             if stage == FailedStage::AwaitingResponse {
@@ -460,7 +461,6 @@ mod tests {
                 over_the_lamps_voice: false,
                 heard_of_cut: None,
                 soft_lead_us: 0,
-                language: None,
             })
             .unwrap();
         if ended {
@@ -609,6 +609,7 @@ mod tests {
             input_sequence: 0,
             setup_input: None,
             had_audio: false,
+            unspoken_lead: 0,
             voice_level: 0,
             told_stop: None,
             final_chunk: None,
@@ -834,7 +835,6 @@ mod tests {
                             over_the_lamps_voice: false,
                             heard_of_cut: None,
                             soft_lead_us: 0,
-                            language: None,
                         })
                         .unwrap();
                     fresh.confirm_start(2).unwrap();

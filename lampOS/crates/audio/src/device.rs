@@ -132,7 +132,7 @@ pub trait CaptureDevice: Sized {
     /// Wait in one `poll` until `frames` samples may be read (the device's
     /// `avail_min`, so a microphone that hands over whole blocks wakes once a
     /// block, as it arrives) or one of `others` is readable, for at most
-    /// `timeout` (`LAMP_CAPTURE_WAIT`, #705). `None`: this device cannot be
+    /// `timeout`. `None`: this device cannot be
     /// waited on, and the caller paces itself.
     fn wait(
         &mut self,

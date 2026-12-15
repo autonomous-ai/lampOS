@@ -17,7 +17,7 @@
 //! voice's lines on `voice/heard`, said once a second while the eyes look.
 use crate::{
     activity::{Judge, Look},
-    away::{Away, Seen},
+    away::Away,
     faces, facing,
     sitting::{self, Keeper, Sitting},
     speaking,
@@ -39,10 +39,6 @@ pub const PRESENCE_ENVIRONMENT: &str = "LAMP_PRESENCE";
 /// `addressed`, only a turn the voice answered as said to the lamp
 /// (`voice/turn`); otherwise every line heard (`voice/heard`).
 pub const PRESENCE_VOICE_ENVIRONMENT: &str = "LAMP_PRESENCE_VOICE";
-/// Where the eyes read whether a face far from the lamp counts (#1678):
-/// `moving`, a face under `away::NEAR_TALL` only while it moves or just
-/// after a near one ([`Away::far_moving`]); otherwise every face.
-pub const PRESENCE_FAR_ENVIRONMENT: &str = "LAMP_PRESENCE_FAR";
 
 /// Where the eyes read whether to say what the person at the desk is doing
 /// (#1678), with the bus on: `on`, or `place` ([`activity_by`]).
@@ -67,14 +63,6 @@ pub fn activity_by(value: Option<&str>) -> Option<ActivityBy> {
         _ => None,
     }
 }
-/// Where the eyes read whether each face gets `pitch`, and the face the
-/// Blendshape V2 read ran on `looking` (#7442): `on` only. Off, both stay
-/// absent and the faces are published as before.
-pub const PITCH_GAZE_ENVIRONMENT: &str = "LAMP_EYES_PITCH_GAZE";
-/// A face's `looking` is said for this long after the frame it was read
-/// from: one seems read ([`crate::seems::READ_EVERY`]) and the half second
-/// its thread may take.
-pub const LOOKING_LASTS_US: u64 = 2_500_000;
 /// The name the eyes publish under.
 pub const SOURCE: &str = "eyes";
 /// How long a list of faces means anything.
@@ -104,12 +92,6 @@ pub struct Ids {
     pub follows: bool,
     /// Each new id and the id it follows, while both are kept.
     followed: Vec<(u32, u32)>,
-    /// With [`PITCH_GAZE_ENVIRONMENT`] on: each face's `pitch`, and
-    /// `looking` from [`Ids::gaze`].
-    pub pitch_gaze: bool,
-    /// The last Blendshape V2 read's gaze: the passing id it was read for,
-    /// whether its eyes looked toward the lamp, and when that face was seen.
-    gaze: Option<(u32, bool, u64)>,
 }
 
 /// Whether passing ids are followed across a new track: both the hold and
@@ -235,13 +217,6 @@ impl Ids {
     pub fn index_of(&self, id: u32) -> Option<usize> {
         self.last.iter().position(|seen| *seen == id)
     }
-
-    /// A Blendshape V2 read's gaze for the face `id`, seen at `at_us`
-    /// (#7442): said as its `looking` while it lasts. A read with no gaze
-    /// forgets the last one.
-    pub fn gazed(&mut self, id: u32, looking: Option<bool>, at_us: u64) {
-        self.gaze = looking.map(|looking| (id, looking, at_us));
-    }
 }
 
 /// A face's box as fractions of the picture: (xmin, ymin, xmax, ymax).
@@ -288,6 +263,21 @@ pub struct MouthObservation {
     pub decision: speaking::MouthDiagnostic,
 }
 
+/// The id of the one face near enough to be someone at the lamp
+/// (`who::NEAR_ENOUGH` of the picture's `height` tall), or `None` when there
+/// is none or more than one (`LAMP_EYES_SPEAKING_SPAN`, Light-ASD's veto).
+fn alone_near(found: &[faces::Face], ids: &[u32], height: f32) -> Option<u32> {
+    let mut near = found
+        .iter()
+        .zip(ids)
+        .filter(|(face, _)| face.height / height >= crate::who::NEAR_ENOUGH)
+        .map(|(_, id)| *id);
+    match (near.next(), near.next()) {
+        (Some(id), None) => Some(id),
+        _ => None,
+    }
+}
+
 fn message_observed(
     found: &[faces::Face],
     opens: &[Option<f32>],
@@ -306,6 +296,11 @@ fn message_observed(
     let (width, height) = (filled.0.max(1) as f32, filled.1.max(1) as f32);
     let boxes: Vec<[f32; 4]> = found.iter().map(|face| edges(face, filled)).collect();
     let numbers = ids.of(&boxes, now_us);
+    // LAMP_EYES_SPEAKING_SPAN and Light-ASD's veto: the one face near enough
+    // to be someone at the lamp, if exactly one is.
+    if let Some(mouths) = ids.mouths.as_mut() {
+        mouths.set_alone(alone_near(found, &numbers, height));
+    }
     ids.talking.clear();
     let faces = found
         .iter()
@@ -340,24 +335,18 @@ fn message_observed(
                     mouths.judge(id, &face.marks, turn, open, now_us)
                 }
             });
-            if speaking.is_some_and(|speaking| speaking.state == lamp_msgs::SpeakingState::Yes) {
+            // A face seen talking. SPAN's guess from the voice
+            // (`SpeakingFrom::Heard`) is said on the bus as it is, but never
+            // counts as seen talking: a TV could be speaking instead.
+            if speaking.is_some_and(|speaking| {
+                speaking.state == lamp_msgs::SpeakingState::Yes
+                    && speaking.from != Some(lamp_msgs::SpeakingFrom::Heard)
+            }) {
                 ids.talking.push(id);
             }
-            let pitch = (ids.pitch_gaze && measured)
-                .then(|| facing::pitch_deg(&face.marks))
-                .flatten()
-                .map(f32::to_radians);
-            let looking = ids
-                .gaze
-                .filter(|(gazed, _, at_us)| {
-                    ids.pitch_gaze
-                        && *gazed == id
-                        && now_us.saturating_sub(*at_us) <= LOOKING_LASTS_US
-                })
-                .map(|(_, looking, _)| looking);
             Face {
-                pitch,
-                looking,
+                pitch: None,
+                looking: None,
                 speaking,
                 follows: ids.followed(id).map(|old| format!("f{old}")),
                 id: format!("f{id}"),
@@ -556,7 +545,6 @@ impl BusOut {
             ids: Ids {
                 mouths: speaking::from_environment(),
                 follows: follows_from_environment(),
-                pitch_gaze: std::env::var(PITCH_GAZE_ENVIRONMENT).as_deref() == Ok("on"),
                 ..Ids::default()
             },
             alive_at_us: 0,
@@ -607,22 +595,6 @@ impl BusOut {
         }
     }
 
-    /// A yawn of the largest face (`yawn`, #3709): one more in the sitting's
-    /// count on `room/activity`. Without activity, nothing.
-    pub fn activity_yawned(&mut self, now_us: u64) {
-        if let Some(activity) = self.activity.as_mut() {
-            activity.judge.yawned(now_us);
-        }
-    }
-
-    /// Whether the face-expressions yes is kept (`Judge::yawns_allowed`):
-    /// without it the sitting's yawns are forgotten.
-    pub fn activity_yawns_allowed(&mut self, yes: bool) {
-        if let Some(activity) = self.activity.as_mut() {
-            activity.judge.yawns_allowed(yes);
-        }
-    }
-
     /// Which face of the last look the judge wants printed, if any.
     pub fn activity_wants_print(&mut self, now_us: u64) -> Option<usize> {
         self.activity.as_mut()?.judge.wants_print(now_us)
@@ -644,19 +616,7 @@ impl BusOut {
     pub fn say_presence(&mut self, bus: &Bus) -> io::Result<()> {
         let addressed =
             std::env::var(PRESENCE_VOICE_ENVIRONMENT).ok().as_deref() == Some("addressed");
-        self.say_presence_by(bus, addressed)?;
-        if std::env::var(PRESENCE_FAR_ENVIRONMENT).ok().as_deref() == Some("moving") {
-            self.judge_far_faces();
-        }
-        Ok(())
-    }
-
-    /// With presence said, a face far from the lamp counts only while it
-    /// moves or just after a near one (`LAMP_PRESENCE_FAR=moving`, #1678).
-    pub fn judge_far_faces(&mut self) {
-        if let Some(presence) = self.presence.as_mut() {
-            presence.away = Away::far_moving();
-        }
+        self.say_presence_by(bus, addressed)
     }
 
     /// As [`BusOut::say_presence`], with which voice counts given.
@@ -716,10 +676,15 @@ impl BusOut {
         }
     }
 
+    /// Gaze can follow an answer only when this bus reads speaking faces.
+    pub fn reads_speaking(&self) -> bool {
+        self.ids.mouths.is_some()
+    }
+
     /// Diagnostics observe an already enabled judge; they never enable inference
     /// or speaking publication. The existing nonblocking log relay owns output.
     pub fn enable_mouth_diagnostics(&mut self) -> Result<(), &'static str> {
-        if self.ids.mouths.is_none() {
+        if !self.reads_speaking() {
             return Err("--mouth-diagnostics needs LAMP_EYES_SPEAKING=on");
         }
         self.mouth_diagnostics = true;
@@ -739,6 +704,60 @@ impl BusOut {
     pub fn set_head_moved(&mut self, moved: Option<bool>, frame_age_ms: u64) {
         if let Some(mouths) = self.ids.mouths.as_mut() {
             mouths.set_head_moved(moved, frame_age_ms);
+        }
+    }
+
+    /// `LAMP_EYES_SPEAKING_HEARD` (and `SPAN` with it) dropped: the
+    /// eyes could not read `voice/heard` (`speaking::Mouths::drop_heard`).
+    pub fn drop_speaking_heard(&mut self) {
+        if let Some(mouths) = self.ids.mouths.as_mut() {
+            mouths.drop_heard();
+        }
+    }
+
+    /// `LAMP_EYES_SPEAKING_SPAN` dropped: its line can't be read
+    /// (`speaking::Mouths::drop_span`).
+    pub fn drop_speaking_span(&mut self) {
+        if let Some(mouths) = self.ids.mouths.as_mut() {
+            mouths.drop_span();
+        }
+    }
+
+    /// `LAMP_EYES_SPEAKING_ASD`: Light-ASD's verdicts for the speaking read
+    /// (`speaking::Mouths::set_asd`).
+    pub fn set_asd(&mut self, verdicts: std::sync::Arc<crate::asd::Verdicts>) {
+        if let Some(mouths) = self.ids.mouths.as_mut() {
+            mouths.set_asd(verdicts);
+        }
+    }
+
+    /// The last look's faces near enough to be someone at the lamp
+    /// ([`crate::who::NEAR_ENOUGH`] tall), each with its passing id and its
+    /// box as shares of the frame (xmin, ymin, xmax, ymax): the faces
+    /// Light-ASD crops (`crate::asd`).
+    pub fn near_faces(&self) -> Vec<(u32, [f32; 4])> {
+        self.ids
+            .last
+            .iter()
+            .filter_map(|id| self.ids.seen.iter().find(|(seen, _, _)| seen == id))
+            .filter(|(_, edges, _)| edges[3] - edges[1] >= crate::who::NEAR_ENOUGH)
+            .map(|(id, edges, _)| (*id, *edges))
+            .collect()
+    }
+
+    /// Whether the voice hears a line at this look
+    /// (`speaking::Mouths::set_line_heard`, `LAMP_EYES_SPEAKING_HEARD`).
+    pub fn set_line_heard(&mut self, heard: bool) {
+        if let Some(mouths) = self.ids.mouths.as_mut() {
+            mouths.set_line_heard(heard);
+        }
+    }
+
+    /// When the voice's line open at this look began, by its speech marks
+    /// (`speaking::Mouths::set_span`, `LAMP_EYES_SPEAKING_SPAN`).
+    pub fn set_span(&mut self, began: Option<u64>) {
+        if let Some(mouths) = self.ids.mouths.as_mut() {
+            mouths.set_span(began);
         }
     }
 
@@ -764,18 +783,12 @@ impl BusOut {
         if let Some(presence) = self.presence.as_mut() {
             // The faces as published, clamped to the picture, so the
             // journal's height matches `humans/faces/tracked`.
-            let faces: Vec<Seen> = seen
+            let tallest = seen
                 .faces
                 .iter()
-                .map(|face| Seen {
-                    id: face.id.clone(),
-                    across: (face.xmin + face.xmax) / 2.0,
-                    down: (face.ymin + face.ymax) / 2.0,
-                    tall: face.ymax - face.ymin,
-                    wide: filled.0 as f32 / filled.1.max(1) as f32,
-                })
-                .collect();
-            presence.away.looked_at(now_us, &faces);
+                .map(|face| face.ymax - face.ymin)
+                .max_by(f32::total_cmp);
+            presence.away.looked(now_us, tallest);
         }
         if let Some(activity) = self.activity.as_mut() {
             let looks = Look::all(found, filled);
@@ -810,12 +823,6 @@ impl BusOut {
         self.ids.last.get(index).map(|id| format!("f{id}"))
     }
 
-    /// The faces publisher's boot: a passing id means a face only under it
-    /// (`boot/f3`, as the voice keeps it).
-    pub fn faces_boot(&self) -> &str {
-        self.faces.boot()
-    }
-
     /// The passing ids that read speaking in the last look (none unless
     /// speaking is judged), and the detector's index of a passing id in it:
     /// for turning to the one the lamp answers (`crate::answered`).
@@ -830,16 +837,6 @@ impl BusOut {
     /// The passing id the last look gave the face at `index`.
     pub fn id_at(&self, index: usize) -> Option<u32> {
         self.ids.last.get(index).copied()
-    }
-
-    /// Whether `LAMP_EYES_PITCH_GAZE` is on ([`Ids::pitch_gaze`], #7442).
-    pub fn pitch_gaze(&self) -> bool {
-        self.ids.pitch_gaze
-    }
-
-    /// A Blendshape V2 read's gaze ([`Ids::gazed`], #7442).
-    pub fn gazed(&mut self, id: u32, looking: Option<bool>, at_us: u64) {
-        self.ids.gazed(id, looking, at_us);
     }
 
     /// Whether the face `id` (`f3`) is in the last look.
@@ -988,6 +985,20 @@ mod tests {
     const PICTURE: (usize, usize) = (640, 480);
 
     #[test]
+    fn one_face_is_alone_only_when_no_other_face_is_near() {
+        let height = PICTURE.1 as f32;
+        let near = face(240.0, 120.0, 160.0, 200.0, 0.0);
+        let other_near = face(40.0, 100.0, 120.0, 150.0, 0.0);
+        // 0.10 of 480 is 48 px tall: one under it is not someone at the lamp.
+        let far = face(500.0, 40.0, 30.0, 40.0, 0.0);
+        assert_eq!(alone_near(&[near], &[7], height), Some(7));
+        assert_eq!(alone_near(&[near, far], &[7, 8], height), Some(7));
+        assert_eq!(alone_near(&[near, other_near], &[7, 8], height), None);
+        assert_eq!(alone_near(&[far], &[8], height), None);
+        assert_eq!(alone_near(&[], &[], height), None);
+    }
+
+    #[test]
     fn a_face_becomes_a_box_in_fractions_with_an_angle_and_whether_it_faces_the_lamp() {
         let mut ids = Ids::default();
         let seen = message(
@@ -1033,65 +1044,19 @@ mod tests {
         assert_eq!(turned(-0.95).faces[0].facing, Some(false));
     }
 
-    /// #7442: with the switch each measured face has a pitch, and the face
-    /// the Blendshape V2 read ran on has `looking` while the read lasts;
-    /// without it neither is said, whatever was read.
     #[test]
-    fn with_the_switch_faces_get_a_pitch_and_the_read_face_whether_it_looks() {
+    fn tracked_faces_omit_pitch_and_eye_direction() {
         let faces = [
             face(240.0, 120.0, 160.0, 200.0, 0.0),
             face(40.0, 100.0, 120.0, 150.0, 0.0),
             face(300.0, 200.0, 40.0, 50.0, 0.0),
         ];
-        let mut off = Ids::default();
-        message(&faces, &[], PICTURE, &mut off, 0);
-        off.gazed(1, Some(false), 0);
-        let seen = message(&faces, &[], PICTURE, &mut off, 100);
+        let seen = message(&faces, &[], PICTURE, &mut Ids::default(), 100);
+        assert_eq!(seen.faces.len(), faces.len());
         assert!(
             seen.faces
                 .iter()
                 .all(|f| (f.pitch, f.looking) == (None, None))
-        );
-        let mut on = Ids {
-            pitch_gaze: true,
-            ..Ids::default()
-        };
-        message(&faces, &[], PICTURE, &mut on, 0);
-        let seen = message(&faces, &[], PICTURE, &mut on, 100);
-        // The fixture's nose sits a little high against its mouth, beside
-        // the level YuNet gives on the lamp (`facing::LEVEL_NOSE_DROP`): a
-        // head tipped a little up.
-        let pitch = seen.faces[0].pitch.unwrap().to_degrees();
-        assert!((-15.0..0.0).contains(&pitch), "{pitch}");
-        assert!(seen.faces[1].pitch.is_some());
-        // Too small to measure: no pitch, as no yaw.
-        assert_eq!(seen.faces[2].pitch, None);
-        assert!(seen.faces.iter().all(|f| f.looking.is_none()));
-        on.gazed(1, Some(false), 50);
-        let seen = message(&faces, &[], PICTURE, &mut on, 100);
-        assert_eq!(seen.faces[0].looking, Some(false));
-        assert_eq!((seen.faces[1].looking, seen.faces[2].looking), (None, None));
-        // A read with no gaze forgets the last.
-        on.gazed(1, Some(true), 200);
-        assert_eq!(
-            message(&faces, &[], PICTURE, &mut on, 300).faces[0].looking,
-            Some(true)
-        );
-        on.gazed(1, None, 300);
-        assert_eq!(
-            message(&faces, &[], PICTURE, &mut on, 400).faces[0].looking,
-            None
-        );
-        // A read is said only while it lasts (the same face looked at
-        // throughout, so it keeps its passing id).
-        on.gazed(1, Some(false), 400);
-        message(&faces, &[], PICTURE, &mut on, 1_400_000);
-        let last = message(&faces, &[], PICTURE, &mut on, 400 + LOOKING_LASTS_US);
-        assert_eq!(last.faces[0].looking, Some(false));
-        let later = message(&faces, &[], PICTURE, &mut on, 400 + LOOKING_LASTS_US + 1);
-        assert_eq!(
-            (later.faces[0].id.as_str(), later.faces[0].looking),
-            ("f1", None)
         );
     }
 
@@ -1552,11 +1517,8 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
-    /// #1678: with far faces judged, a small steady face (0.06 of the
-    /// picture tall, its box moving a pixel or two) is nobody; a near one is
-    /// someone.
     #[test]
-    fn with_far_faces_judged_a_small_steady_face_is_nobody() {
+    fn a_small_steady_face_still_counts_as_someone() {
         let root = std::path::PathBuf::from(format!("/tmp/lpf-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
@@ -1566,7 +1528,6 @@ mod tests {
             .unwrap();
         let mut out = BusOut::on(&bus).unwrap();
         out.say_presence_by(&bus, false).unwrap();
-        out.judge_far_faces();
         let s = 1_000_000u64;
         let mut last = None;
         for look in 0..60u64 {
@@ -1578,13 +1539,6 @@ mod tests {
             while let Some(message) = hears.recv(Duration::ZERO).unwrap() {
                 last = Some(message.parse::<RoomPresence>().unwrap());
             }
-        }
-        assert_eq!(last.map(|now| now.someone), Some(false), "{last:?}");
-        // A face 96 of 480 tall is near: someone at once.
-        out.saw(&[face(300.0, 200.0, 80.0, 96.0, 0.0)], &[], PICTURE, 32 * s);
-        out.tick(32 * s);
-        while let Some(message) = hears.recv(Duration::ZERO).unwrap() {
-            last = Some(message.parse::<RoomPresence>().unwrap());
         }
         assert_eq!(last.map(|now| now.someone), Some(true), "{last:?}");
         std::fs::remove_dir_all(&root).unwrap();
@@ -1881,6 +1835,120 @@ mod tests {
                 began.elapsed().as_secs_f64() * 1e6 / n as f64
             );
         }
+    }
+
+    /// #9157: `set_alone` reaches SPAN through `message`, and its guess
+    /// is said as `heard` but never counted as a face seen talking.
+    #[test]
+    fn spans_guess_is_said_from_heard_and_never_seen_talking() {
+        let mut ids = Ids {
+            mouths: Some(speaking::Mouths::heard_for_tests(true)),
+            ..Ids::default()
+        };
+        let looks = [face(240.0, 120.0, 160.0, 200.0, 0.0)];
+        let mut last = None;
+        for look in 0..16u64 {
+            ids.mouths.as_mut().unwrap().set_line_heard(true);
+            ids.mouths.as_mut().unwrap().set_span(Some(0));
+            let open = if look % 2 == 0 { 0.003 } else { 0.006 };
+            last = Some(message(
+                &looks,
+                &[Some(open)],
+                PICTURE,
+                &mut ids,
+                look * 250_000,
+            ));
+            assert!(ids.talking.is_empty(), "{look}: {:?}", ids.talking);
+        }
+        let said = last.unwrap().faces[0].speaking.unwrap();
+        assert_eq!(said.state, lamp_msgs::SpeakingState::Yes);
+        assert_eq!(said.from, Some(lamp_msgs::SpeakingFrom::Heard));
+        // Two near faces: nobody is alone, so nothing is guessed.
+        let mut two = Ids {
+            mouths: Some(speaking::Mouths::heard_for_tests(true)),
+            ..Ids::default()
+        };
+        let both = [looks[0], face(20.0, 120.0, 160.0, 200.0, 0.0)];
+        for look in 0..16u64 {
+            two.mouths.as_mut().unwrap().set_line_heard(true);
+            two.mouths.as_mut().unwrap().set_span(Some(0));
+            let open = if look % 2 == 0 { 0.003 } else { 0.006 };
+            let seen = message(
+                &both,
+                &[Some(open), Some(open)],
+                PICTURE,
+                &mut two,
+                look * 250_000,
+            );
+            assert!(seen.faces.iter().all(|face| {
+                face.speaking
+                    .is_none_or(|said| said.from != Some(lamp_msgs::SpeakingFrom::Heard))
+            }));
+        }
+    }
+
+    /// #9157: `BusOut::set_line_heard` reaches the speaking read: with HEARD,
+    /// a talking face is seen talking only while a line is heard.
+    #[test]
+    fn a_line_heard_reaches_the_speaking_read() {
+        let root = std::path::PathBuf::from(format!("/tmp/lelh-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let bus = Bus::new(&root).unwrap();
+        let looks = [face(240.0, 120.0, 160.0, 200.0, 0.0)];
+        let talking = [0.003, 0.03, 0.004, 0.022, 0.002, 0.035];
+        for heard in [true, false] {
+            let mut output = BusOut::on(&bus).unwrap();
+            output.ids.mouths = Some(speaking::Mouths::heard_for_tests(false));
+            let mut seen_talking = false;
+            for look in 0..16u64 {
+                output.set_line_heard(heard);
+                output.saw(
+                    &looks,
+                    &[Some(talking[look as usize % talking.len()])],
+                    PICTURE,
+                    look * 250_000,
+                );
+                seen_talking |= !output.talking().is_empty();
+            }
+            assert_eq!(seen_talking, heard, "a line heard: {heard}");
+        }
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// #9827's HOLD P2-2: the faces Light-ASD crops are the last look's
+    /// faces at least `who::NEAR_ENOUGH` tall (a box's clamped height, 48 of
+    /// 480 px is in, 47 is not), each with its passing id and its box as
+    /// shares of the frame; a face still kept as seen but not in the last
+    /// look is not among them.
+    #[test]
+    fn the_faces_light_asd_crops_are_the_last_looks_near_ones() {
+        let root = std::path::PathBuf::from(format!("/tmp/lenf-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let bus = Bus::new(&root).unwrap();
+        let mut output = BusOut::on(&bus).unwrap();
+        let near = face(240.0, 120.0, 160.0, 200.0, 0.0);
+        let far = face(500.0, 40.0, 30.0, 40.0, 0.0);
+        let at_bar = face(20.0, 0.0, 40.0, 48.0, 0.0);
+        let under = face(100.0, 400.0, 40.0, 47.0, 0.0);
+        output.saw(&[far, near, at_bar, under], &[None; 4], PICTURE, 0);
+        let ids: Vec<u32> = (0..4).map(|index| output.id_at(index).unwrap()).collect();
+        assert_eq!(
+            output.near_faces(),
+            vec![
+                (ids[1], edges(&near, PICTURE)),
+                (ids[2], edges(&at_bar, PICTURE)),
+            ]
+        );
+        // The near face moved a little: the same id, its new box.
+        let moved = face(250.0, 124.0, 160.0, 200.0, 0.0);
+        output.saw(&[far, moved], &[None; 2], PICTURE, 250_000);
+        assert_eq!(output.near_faces(), vec![(ids[1], edges(&moved, PICTURE))]);
+        // Gone from the look, though its id is kept a while: none near.
+        output.saw(&[far], &[None], PICTURE, 500_000);
+        assert!(output.near_faces().is_empty());
+        output.saw(&[], &[], PICTURE, 750_000);
+        assert!(output.near_faces().is_empty());
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

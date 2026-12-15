@@ -5,8 +5,7 @@
 //! `who::Recogniser::print` makes the CPU's.
 //!
 //! Only recognition checks ask it. A print that may be kept is the CPU's
-//! ([`may_ask`]): a face being remembered, a speaker's anchor with
-//! `LAMP_REMEMBER_SPEAKER`, and, while a face from a photo waits for its
+//! ([`may_ask`]): a face being remembered and, while a face from a photo waits for its
 //! person's yes, every check's print, since one that matches the photo is
 //! kept with it on that yes (`photo::Unconfirmeds::saw`). So every kept
 //! print stays a CPU print, as all the kept prints the NPU's were measured
@@ -59,12 +58,11 @@ pub const PRINT_BORDER: f32 = 0.005;
 pub const REPORT_EVERY: Duration = Duration::from_secs(60);
 
 /// Whether this check's print may come from the NPU: never while a face
-/// is being remembered, while a recognition print may become a speaker's
-/// kept anchor (`LAMP_REMEMBER_SPEAKER`), nor while a face from a photo
+/// is being remembered or while a face from a photo
 /// waits for its person's yes (`photo_waiting`), whose matching prints are
 /// kept with it on that yes.
-pub fn may_ask(taking: bool, remember_speaker: bool, photo_waiting: bool) -> bool {
-    !taking && !remember_speaker && !photo_waiting
+pub fn may_ask(taking: bool, photo_waiting: bool) -> bool {
+    !taking && !photo_waiting
 }
 
 /// The ask's line for one aligned face.

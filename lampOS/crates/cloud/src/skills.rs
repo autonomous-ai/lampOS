@@ -9,7 +9,7 @@
 //! `LAMP_SKILLS_STORE=on` too, `skills.install`, a package from the Skills
 //! Store at a URL, which root's manage helper fetches, checks against the
 //! Store's key and installs ([`install`]). Nothing here writes the
-//! skills folder. Off unless `LAMP_SKILLS_PAGE=on`, with
+//! skills folder. On with
 //! `LAMP_CLOUD=on`; without it each kind is answered as any this lamp
 //! lacks, `not on this lamp: skills.list` (`docs/cloud.md`, "The skills
 //! page").
@@ -26,10 +26,6 @@ use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-
-/// `on` answers `skills.list`, `skills.remove`, `skills.off` and `skills.on`, with `LAMP_CLOUD=on`. Anything else: the
-/// kind is one this lamp lacks.
-pub const ENVIRONMENT: &str = "LAMP_SKILLS_PAGE";
 
 /// The reply's own version. Adding a field keeps 1; removing, renaming or
 /// retyping one is 2.
@@ -75,9 +71,9 @@ pub const PRIVACY: &str = "the privacy switch stops it";
 /// (`lamp-skills-manage@.service`), so this is not the only gate.
 pub const STORE_ENVIRONMENT: &str = lamp_skills::package::STORE_SWITCH;
 
-/// Whether the Store's switch is on, with the page's ([`gates`]).
-pub fn store_gates(cloud: Option<&str>, page: Option<&str>, store: Option<&str>) -> bool {
-    gates(cloud, page) && lamp_skills::package::store_switched_on(store)
+/// Whether the Store's switch is on, with the cloud's ([`gates`]).
+pub fn store_gates(cloud: Option<&str>, store: Option<&str>) -> bool {
+    gates(cloud) && lamp_skills::package::store_switched_on(store)
 }
 
 /// [`store_gates`] as the environment says, and the Store's own public key,
@@ -89,23 +85,19 @@ pub fn store_gates(cloud: Option<&str>, page: Option<&str>, store: Option<&str>)
 pub fn store_on_from_environment(folder: &Path) -> bool {
     store_gates(
         std::env::var("LAMP_CLOUD").ok().as_deref(),
-        std::env::var(ENVIRONMENT).ok().as_deref(),
         std::env::var(STORE_ENVIRONMENT).ok().as_deref(),
     ) && lamp_skills::package::store_keys(folder, Path::new(lamp_skills::package::STORE_KEY))
         .is_ok()
 }
 
-/// Whether the switch is on: both `LAMP_CLOUD` and `LAMP_SKILLS_PAGE` are `on`.
-pub fn gates(cloud: Option<&str>, page: Option<&str>) -> bool {
-    cloud == Some("on") && page == Some("on")
+/// Whether the skills page answers: with `LAMP_CLOUD=on`.
+pub fn gates(cloud: Option<&str>) -> bool {
+    cloud == Some("on")
 }
 
 /// [`gates`] as the environment says.
 pub fn on_from_environment() -> bool {
-    gates(
-        std::env::var("LAMP_CLOUD").ok().as_deref(),
-        std::env::var(ENVIRONMENT).ok().as_deref(),
-    )
+    gates(std::env::var("LAMP_CLOUD").ok().as_deref())
 }
 
 /// Where the skills are read.
@@ -144,7 +136,7 @@ pub struct Places {
     pub desk_noticing: PathBuf,
     /// `lamp-services`' admin socket, asked once a list which services are
     /// linked, for each row's `needs_link` and the [`NEEDS_LINK_KIND`]
-    /// event, with [`LINK_ENVIRONMENT`] on; none without it.
+    /// event; none in a test that names no socket.
     pub link: Option<PathBuf>,
     /// The parts this lamp lacks, as `lamp/health` says them, with
     /// [`lamp_skills::NEEDS_ENVIRONMENT`] on in this program's own unit
@@ -166,8 +158,7 @@ impl Places {
             addons: std::env::var(lamp_skills::ADDONS_ENVIRONMENT).is_ok_and(|value| value == "on"),
             seen_more: std::env::var(SEEN_MORE_ENVIRONMENT).is_ok_and(|value| value == "on"),
             desk_noticing: lamp_skills::DESK_NOTICING_YES.into(),
-            link: link_on_from(std::env::var(LINK_ENVIRONMENT).ok().as_deref())
-                .then(|| crate::services::ADMIN_SOCKET.into()),
+            link: Some(crate::services::ADMIN_SOCKET.into()),
             lacked: BTreeSet::new(),
         }
     }
@@ -177,17 +168,6 @@ impl Places {
 /// (`lamp_seen::sitting::ENVIRONMENT`, #6543), read by `lamp-cloud` from
 /// its own unit for [`Places::seen_more`]: `on` only.
 pub const SEEN_MORE_ENVIRONMENT: &str = "LAMP_SEEN_MORE_DOINGS";
-
-/// `on` tells the app a skill that needs a connector not linked (App
-/// Only's proposal on #6059): `skills.list` rows carry `needs_link`, and an
-/// install or an app make that lands one sends [`NEEDS_LINK_KIND`]. Off
-/// unless set.
-pub const LINK_ENVIRONMENT: &str = "LAMP_SKILL_LINK_APP";
-
-/// Whether `value`, [`LINK_ENVIRONMENT`] as set or not, is on: `on` only.
-pub fn link_on_from(value: Option<&str>) -> bool {
-    value == Some("on")
-}
 
 /// The unasked event on the lamp's account channel: `{"skill", "title",
 /// "needs": [{"code", "name"}], "why": "installed" | "made"}`, codes and
@@ -567,7 +547,7 @@ pub struct Listed {
     #[serde(skip)]
     pub services: Vec<String>,
     /// Those not linked now, `[{"code", "name"}]`, with
-    /// [`LINK_ENVIRONMENT`] on: the app opens that connector's Connect.
+    /// The app opens that connector's Connect.
     /// Left out when all are linked, or when `lamp-services` can't say.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub needs_link: Option<Vec<Value>>,
@@ -2329,16 +2309,10 @@ pub mod tests {
     }
 
     #[test]
-    fn the_switch_is_on_only_with_the_cloud() {
-        assert!(gates(Some("on"), Some("on")));
-        for (cloud, page) in [
-            (None, Some("on")),
-            (Some("on"), None),
-            (Some("on"), Some("1")),
-            (Some("off"), Some("on")),
-            (Some("on"), Some("")),
-        ] {
-            assert!(!gates(cloud, page), "{cloud:?} {page:?}");
+    fn the_page_answers_only_with_the_cloud() {
+        assert!(gates(Some("on")));
+        for cloud in [None, Some("off"), Some("")] {
+            assert!(!gates(cloud), "{cloud:?}");
         }
     }
 
@@ -2626,19 +2600,15 @@ pub mod tests {
     }
 
     #[test]
-    fn the_store_is_on_only_with_its_own_switch_and_the_pages() {
-        assert!(store_gates(Some("on"), Some("on"), Some("on")));
-        for (cloud, page, store) in [
-            (Some("on"), Some("on"), None),
-            (Some("on"), Some("on"), Some("off")),
-            (Some("on"), None, Some("on")),
-            (None, Some("on"), Some("on")),
-            (Some("on"), Some("on"), Some("ON")),
+    fn the_store_is_on_only_with_its_own_switch_and_the_clouds() {
+        assert!(store_gates(Some("on"), Some("on")));
+        for (cloud, store) in [
+            (Some("on"), None),
+            (Some("on"), Some("off")),
+            (None, Some("on")),
+            (Some("on"), Some("ON")),
         ] {
-            assert!(
-                !store_gates(cloud, page, store),
-                "{cloud:?} {page:?} {store:?}"
-            );
+            assert!(!store_gates(cloud, store), "{cloud:?} {store:?}");
         }
     }
 
@@ -2780,13 +2750,5 @@ pub mod tests {
             note_made(&told);
         }
         assert!(told_of("inbox-peek").is_empty());
-    }
-
-    #[test]
-    fn the_link_switch_is_on_only_with_on() {
-        assert!(link_on_from(Some("on")));
-        for value in [None, Some("off"), Some("ON"), Some("")] {
-            assert!(!link_on_from(value), "{value:?}");
-        }
     }
 }

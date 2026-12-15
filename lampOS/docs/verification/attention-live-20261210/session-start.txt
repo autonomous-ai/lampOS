@@ -1,0 +1,26 @@
+# Warning: lamp-eyes.service changed on disk, the version systemd has loaded is outdated.
+# This output shows the current version of the unit's original fragment and drop-in files.
+# If fragments or drop-ins were added or removed, they are not properly reflected in this output.
+# Run 'systemctl daemon-reload' to reload units.
+[lamp-npu] faces on /run/lampos-npu/faces.sock for lamp-eyes.service only (model /var/lib/lampos-npu/models/faces/yunet_2023mar_320x256_int16.nb, mesh /var/lib/lampos-npu/models/mesh/face_mesh_v2_256_int16_hard.nb, print /var/lib/lampos-npu/models/print/face_recognition_sface_112_int16_f16in.nb, Light-ASD visual /opt/lampOS/eyes/9a9aed3fb89cd1564f4e91522248e370e1ae99054f5e859a5806d0df3a9b7015/asd_visual_conv3d_int16.nb and audio /opt/lampOS/eyes/9a9aed3fb89cd1564f4e91522248e370e1ae99054f5e859a5806d0df3a9b7015/asd_audio_int16.nb)
+[lamp-npu] faces model /var/lib/lampos-npu/models/faces/yunet_2023mar_320x256_int16.nb loaded
+[lamp-npu] asd_visual model /opt/lampOS/eyes/9a9aed3fb89cd1564f4e91522248e370e1ae99054f5e859a5806d0df3a9b7015/asd_visual_conv3d_int16.nb loaded
+[lamp-npu] asd_audio model /opt/lampOS/eyes/9a9aed3fb89cd1564f4e91522248e370e1ae99054f5e859a5806d0df3a9b7015/asd_audio_int16.nb loaded
+MFCC=own: the eyes' own MFCCs, no stand-in
+Dec 10 22:31:18 lamp-6baf lamp-eyes[2603836]: lamp-eyes: recording each look in /var/lib/lampos-eyes/record/1796916678951
+lamp-eyes: LAMP_EYES_SPEECH_OWN=on: the speaking read's line is the eyes' own speech spans on mic2/audio (Silero VAD, /opt/lampOS/eyes/9a9aed3fb89cd1564f4e91522248e370e1ae99054f5e859a5806d0df3a9b7015/silero_vad_16k_op15.onnx) or the voice's own speech parts on voice/activity, in place of voice/heard
+lamp-eyes: LAMP_EYES_SPEAKING_SPAN=on: while the voice's line is open by its speech marks (until 500 ms past the last), the one near face is read speaking, vetoed when its Light-ASD reads since the line began average under -1.75; with two or more, LAMP_EYES_SPEAKING_HEARD's reading; with none open, no
+lamp-eyes: LAMP_EYES_ASD_CARRY=on: a SPAN line with no Light-ASD read of its own yet is no while the lone face's own reads at its last look judged on them, the newest at most 8 s old and 2 s of its sound or more, average under -1.75
+lamp-eyes: LAMP_EYES_SPEAKING_ASD=on: while a line is heard, each near face's crops (the camera at 25 a second) and the eyes' own MFCCs go to Light-ASD a second at a time (lamp-npu's asd_visual and asd_audio, the head here); a face with half its frames over 0.4 reads speaking, its verdict standing 1500 ms; kept in memory only, 2000 ms at most, none once the camera closes
+lamp-eyes: LAMP_EYES_ASD_MFCC=own: Light-ASD's MFCCs are made from mic2/audio on the eyes' own speech detector's thread while the camera is open and looks are made, in place of the voice's /run/lampos-voice-eyes/mfcc.sock
+lamp-eyes: recording each look in /var/lib/lampos-eyes/record/1796916678951
+unit files: /etc/systemd/system/lamp-eyes.service /run/lampos-npu/faces.sock, the CPU's for any look, face or check the NPU fails; on, the same line here and in /etc/systemd/system/lamp-eyes.service.d/exit-note.conf /etc/systemd/system/UNIT.d/exit-note.conf for every fixed reports::UNITS name, including /etc/systemd/system/lamp-eyes.service.d/zz-attention.conf /etc/systemd/system/lamp-eyes.service.d/zz-vision-record.conf 
+drop-ins: exit-note.conf zz-attention.conf zz-vision-record.conf 
+ExecStart binary: /opt/lampOS/eyes/9a9aed3fb89cd1564f4e91522248e370e1ae99054f5e859a5806d0df3a9b7015/lamp-eyes
+current: /opt/lampOS/eyes/b0f8d25bd524ce16a4ea21753837ca9b76200f65f39e55a7aecb95286ccdd695/lamp-eyes
+running: pid 2603836 /opt/lampOS/eyes/9a9aed3fb89cd1564f4e91522248e370e1ae99054f5e859a5806d0df3a9b7015/lamp-eyes sha256 9a9aed3fb89cd1564f4e91522248e370e1ae99054f5e859a5806d0df3a9b7015
+running env: LAMP_EYES_ASD_CARRY=on LAMP_EYES_ASD_HEAD=/opt/lampOS/eyes/9a9aed3fb89cd1564f4e91522248e370e1ae99054f5e859a5806d0df3a9b7015/asd_head_f32.bin LAMP_EYES_ASD_LOOK_WAITS=on LAMP_EYES_ASD_MFCC=own LAMP_EYES_HEARD_ACTIVITY=on LAMP_EYES_NPU=on,mesh,print,asd LAMP_EYES_SPEAKING_ASD=on LAMP_EYES_SPEAKING_HEARD=on LAMP_EYES_SPEAKING=on LAMP_EYES_SPEAKING_SPAN=on LAMP_EYES_SPEAKING_STEADY=on LAMP_EYES_SPEECH_OWN_MODEL=/opt/lampOS/eyes/9a9aed3fb89cd1564f4e91522248e370e1ae99054f5e859a5806d0df3a9b7015/silero_vad_16k_op15.onnx LAMP_EYES_SPEECH_OWN=on 
+npu drop-ins: exit-note.conf zz-attention.conf 
+npu running: /opt/lampOS/eyes/9a9aed3fb89cd1564f4e91522248e370e1ae99054f5e859a5806d0df3a9b7015/lamp-npu LAMP_EYES_NPU=on,mesh,print,asd 
+mfcc stand-in: none; /run/lampos-voice-eyes absent
+active: lamp-eyes active, lamp-voice active, lamp-npu active

@@ -210,6 +210,7 @@ impl Shared {
             sight: self.config.sockets.sight.clone(),
             every: self.config.camera_every,
             fresh: self.config.camera_fresh,
+            wanted: feeds::wanted_file(|name| std::env::var_os(name)),
         }
     }
 }

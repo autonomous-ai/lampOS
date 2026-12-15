@@ -1,0 +1,22 @@
+# attention-live-20261209/scripts/mirror_union.py, unchanged, run 11 Dec 2026 on each run (python -I -B).
+# LINE_PARTS=lamp is the script's default (the voice's parts to their last speaking mark, as the lamp keeps them);
+# LINE_PARTS=lines is the own-VAD re-score's own parts (lines.py, to the first silent mark).
+# Counts: alone talk seconds caught, alone silent seconds read speaking, TV seconds read speaking.
+LINE_PARTS=lamp
+quiet 20:45, union, land 1.0, long-span on: caught 87.3%  silent false 7.4%  tv false 6.6%  (193/221, 24/324, 12/183)
+quiet 20:45, union, land 1.0, long-span off: caught 90.0%  silent false 7.4%  tv false 6.6%  (199/221, 24/324, 12/183)
+LINE_PARTS=lines
+quiet 20:45, union, land 1.0, long-span on: caught 87.3%  silent false 8.0%  tv false 6.6%  (193/221, 26/324, 12/183)
+quiet 20:45, union, land 1.0, long-span off: caught 90.0%  silent false 8.0%  tv false 6.6%  (199/221, 26/324, 12/183)
+LINE_PARTS=lamp
+noisy 13:34, union, land 1.0, long-span on: caught 74.3%  silent false 4.9%  tv false 11.8%  (165/222, 16/329, 22/187)
+noisy 13:34, union, land 1.0, long-span off: caught 76.1%  silent false 4.9%  tv false 11.8%  (169/222, 16/329, 22/187)
+LINE_PARTS=lines
+noisy 13:34, union, land 1.0, long-span on: caught 75.2%  silent false 4.9%  tv false 11.8%  (167/222, 16/329, 22/187)
+noisy 13:34, union, land 1.0, long-span off: caught 76.6%  silent false 4.9%  tv false 11.8%  (170/222, 16/329, 22/187)
+LINE_PARTS=lamp
+loud 15:14, union, land 1.0, long-span on: caught 79.3%  silent false 17.3%  tv false 9.6%  (176/222, 56/323, 17/178)
+loud 15:14, union, land 1.0, long-span off: caught 85.6%  silent false 18.6%  tv false 9.6%  (190/222, 60/323, 17/178)
+LINE_PARTS=lines
+loud 15:14, union, land 1.0, long-span on: caught 79.7%  silent false 17.3%  tv false 9.6%  (177/222, 56/323, 17/178)
+loud 15:14, union, land 1.0, long-span off: caught 85.6%  silent false 18.6%  tv false 9.6%  (190/222, 60/323, 17/178)

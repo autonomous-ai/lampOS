@@ -205,7 +205,7 @@ pub(crate) fn set_writes_here(on: Option<bool>) {
 /// The switch that loosens a skill made here (the owner's ask on the Queue,
 /// #6059, 11 Nov: a made skill is the person's own): here and in
 /// `lamp-skills`' manage helper (which holds it again to [`capped`]). `on`
-/// only; off unless set, in no product unit. On, for a skill made here alone
+/// only; off unless set, on in the product units. On, for a skill made here alone
 /// (never one added from a file, from the Store or installed):
 ///
 /// - a `[[do]]` step, or a key of a step, `lamp-skills pack` refuses is left
@@ -369,7 +369,7 @@ pub fn set_asks_here(on: Option<bool>) {
 /// The switch for a made skill turned off and back on by voice (#7445: on
 /// lamp-9adf "turn off the coffee time skill" was asked "Remove coffee
 /// time?", since `make_skill` had only a remove for it): `on` only, off
-/// unless set, in no product unit. On, `make_skill` takes `turn_off` or
+/// unless set, on in the product's `lamp-voice.service`. On, `make_skill` takes `turn_off` or
 /// `turn_on`, the name as heard, given alone, and its description tells a
 /// turn-off, a pause or a stop from a remove, so the model never reaches
 /// for the remove to turn one off (`crate::made_turn`): the owner's alone,
@@ -399,41 +399,28 @@ pub fn set_off_said_here(on: Option<bool>) {
     OFF_SAID_HERE.with(|here| here.set(on));
 }
 
-/// The switch for a made skill that has nothing to do with what was asked
-/// (#7621: "every day at four fifteen in the morning, look up the title of
-/// the example dot com web page and tell me what it says" was made as
-/// `moon-time`, a say on "moon time", from an old ask the voice model
+/// The removed switch for a made skill that has nothing to do with what was
+/// asked (#7621: "every day at four fifteen in the morning, look up the
+/// title of the example dot com web page and tell me what it says" was made
+/// as `moon-time`, a say on "moon time", from an old ask the voice model
 /// wrote into `make_skill`'s `request`, and as `morning-skip`, a dance at
-/// 04:15): `on` only, off unless set, in no product unit. On, with the
-/// lamp in English, a voice make whose made skill shares no content word
-/// with the person's own line and the request ([`unrelated_words`], a fast
-/// pass of no cost) is judged in one short call ([`Judge`], [`judge_ask`]);
-/// a clear no refuses it, before anything is kept, and the person is
-/// asked again ([`UNRELATED`]). Yes or an unclear answer keeps it; a
-/// timeout or an error does as [`on_judge_lost`] says: kept when it runs only when asked and never moves the body, asked again otherwise. Off,
-/// every make is byte for byte as before. Read by the voice alone: set it
-/// in `lamp-voice`.
+/// 04:15). Always on since 11 Dec 2026 (the owner: features ship on): with
+/// the lamp in English, a voice make whose made skill shares no content
+/// word with the person's own line and the request ([`unrelated_words`], a
+/// fast pass of no cost) is judged in one short call ([`Judge`],
+/// [`judge_ask`]); a clear no refuses it, before anything is kept, and the
+/// person is asked again ([`UNRELATED`]). Yes or an unclear answer keeps
+/// it; a timeout or an error does as [`on_judge_lost`] says: kept when it
+/// runs only when asked and never moves the body, asked again otherwise.
+/// Kept only as the name `process`'s pass list still gives the workers;
+/// nothing reads it.
 pub const UNRELATED_ENVIRONMENT: &str = "LAMP_MADE_UNRELATED_REFUSED";
 
-thread_local! {
-    /// [`UNRELATED_ENVIRONMENT`] as a test of this thread sets it.
-    static UNRELATED_HERE: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
-}
-
-/// Whether a make unrelated to what was heard is refused in this process.
-pub fn unrelated_on() -> bool {
-    if let Some(on) = UNRELATED_HERE.with(std::cell::Cell::get) {
-        return on;
-    }
-    std::env::var(UNRELATED_ENVIRONMENT).ok().as_deref() == Some("on")
-}
-
-/// [`unrelated_on`] for the calling thread alone, for tests; `None` reads
-/// the environment again. The product never calls it.
+/// Once the removed switch for the calling thread alone; the check is
+/// always on now and this does nothing. Kept for `second_provider/worker/made_line.rs`'s
+/// tests, which still call it.
 #[doc(hidden)]
-pub fn set_unrelated_here(on: Option<bool>) {
-    UNRELATED_HERE.with(|here| here.set(on));
-}
+pub fn set_unrelated_here(_on: Option<bool>) {}
 
 thread_local! {
     /// The lamp's language as a test of this thread sets it: `Some(true)`
@@ -448,157 +435,10 @@ pub fn set_english_here(english: Option<bool>) {
     ENGLISH_HERE.with(|here| here.set(english));
 }
 
-/// The switch for a skill made by the lamp's agent unless it is a quick
-/// reaction (the first builder's ruling on #6811, 18 Nov 16:23, points 1
-/// to 3, with the scope asked after it: only quick reactions stay with
-/// DeepSeek; his 19:50 ruling, the middle form; the owner's "do it like V1"
-/// on #7764): `on` only, off unless set, in no product unit. On, a voice
-/// or app make is first judged a quick reaction or not by DeepSeek
-/// ([`REACTION_JUDGE`]); only one judged so is drafted, and a draft that
-/// is no quick reaction ([`quick_reaction`]) is never kept. Any other is
-/// written by the lamp as one task for its agent, on the trigger its own
-/// model picks, with sip-of-water's guards ([`template_guards`],
-/// `crate::make_skill_local`, `crate::make_no_cannot::skill_text`); a `[[while]]` on
-/// [`GUARD_TOPICS`] is a guard, granted and said plainly ([`guards_said`]);
-/// a skill on a presence or person topic ([`BEHAVIOUR_TOPICS`]) keeps the
-/// lamp's manners even loosened; and who made it is written
-/// ([`MADE_WITH`]). Off, every make is byte for byte as before. Read by
-/// the voice alone (both routes' makes and the app's): set it in
-/// `lamp-voice`.
-pub const REACTIONS_ENVIRONMENT: &str = "LAMP_MAKE_REACTIONS_ONLY_DEEPSEEK";
-
-thread_local! {
-    /// [`REACTIONS_ENVIRONMENT`] as a test of this thread sets it.
-    static REACTIONS_HERE: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
-}
-
-/// Whether only a quick reaction is made by DeepSeek in this process.
-pub fn reactions_on() -> bool {
-    if let Some(on) = REACTIONS_HERE.with(std::cell::Cell::get) {
-        return on;
-    }
-    std::env::var(REACTIONS_ENVIRONMENT).ok().as_deref() == Some("on")
-}
-
-/// [`reactions_on`] for the calling thread alone, for tests (this crate's
-/// and `lamp-skills`' own against the real check); `None` reads the
-/// environment again. The product never calls it.
-#[doc(hidden)]
-pub fn set_reactions_here(on: Option<bool>) {
-    REACTIONS_HERE.with(|here| here.set(on));
-}
-
-/// The presence and person topics a behaviour nudge starts on (#6811,
-/// point 1): someone at the desk, a face in view, what the sitter is doing
-/// and what the eyes see them do. With [`reactions_on`], a made skill on
-/// one keeps the lamp's manners (`most_a_day`, the `wellbeing` budget,
-/// `[rest]`) even loosened, as sip-of-water's ([`keep_asked`]).
-pub const BEHAVIOUR_TOPICS: [&str; 4] = [
-    lamp_msgs::RoomPresence::TOPIC,
-    FACES_TOPIC,
-    lamp_msgs::RoomActivity::TOPIC,
-    lamp_msgs::HumanDoing::TOPIC,
-];
-
-/// The topics a person's own hand on the lamp says: a touch, a pat, a
-/// gesture, the button (`controls/*`).
-const CONTROLS_PREFIX: &str = "controls/";
-
-/// The step kinds a quick reaction may have: the light, a gesture, its
-/// exact words and its hum.
-const REACTION_STEPS: [&str; 4] = ["light", "body", "say", "cue"];
-
-/// The read-only guards of a behaviour nudge (#6811, point 3): the voice's
-/// state and the sitter's activity, as sip-of-water reads them in its
-/// `[[while]]`s. In a `[[while]]` they are guards: granted in
-/// `[permissions] topics` by the lamp ([`topic_granted`]) and said plainly
-/// ([`guards_said`]); no made-skill cap counts topics since #6066, so they
-/// count toward none. In `[trigger]` they are a trigger like any other.
-pub const GUARD_TOPICS: [&str; 2] = [lamp_msgs::VoiceState::TOPIC, ACTIVITY_TOPIC];
-
-/// Whether a made skill's `skill.toml` is a quick reaction, the only make
-/// DeepSeek keeps with [`reactions_on`] (#6811): structural, by its start
-/// and its step kinds alone, never a word. Both must hold:
-/// - its start is the person's own act: words they say (`asks`, or a
-///   `[said]` start), a hand on the lamp (a `[trigger]` on `controls/*`:
-///   a touch, a pat, a gesture, the button), or nothing at all, run only
-///   when asked (no `[trigger]`);
-/// - its steps are only the light, a gesture, its exact words or its hum
-///   ([`REACTION_STEPS`]), with no `task`, no `[[while]]` and no code.
-///
-/// A clock, presence, person or any other sensor trigger, a guard, or a
-/// step of any other kind (a read, a write, a task) is not: the lamp's
-/// agent makes it. What can't be read is no reaction either.
-pub fn quick_reaction(toml: &str) -> bool {
-    let Ok(table) = toml::from_str::<toml::Table>(toml) else {
-        return false;
-    };
-    let started_by_person = match table.get("trigger") {
-        None => true,
-        Some(trigger) => trigger
-            .get("topic")
-            .and_then(toml::Value::as_str)
-            .is_some_and(|topic| topic.starts_with(CONTROLS_PREFIX)),
-    };
-    let reaction_steps = table
-        .get("do")
-        .and_then(toml::Value::as_array)
-        .is_some_and(|steps| {
-            !steps.is_empty()
-                && steps.iter().all(|step| {
-                    step.as_table().is_some_and(|step| {
-                        step.keys()
-                            .any(|key| REACTION_STEPS.contains(&key.as_str()))
-                            && step.keys().all(|key| {
-                                REACTION_STEPS.contains(&key.as_str())
-                                    || matches!(key.as_str(), "on" | "after")
-                            })
-                    })
-                })
-        });
-    started_by_person
-        && reaction_steps
-        && !table.contains_key("while")
-        && !table.contains_key("grants")
-        && !says_a_marker(&table)
-}
-
-/// What the lamp's own model is told for a make's first call with
-/// [`reactions_on`] (the owner's "do it like V1" on #7764): a judgement of
-/// the request's meaning alone, never a draft and never a word list: is it
-/// a quick reaction? Judged one, DeepSeek drafts it, the draft still held
-/// to [`quick_reaction`]; judged none, unsure or no answer, the make goes
-/// straight to the lamp's agent ([`reaction_judged`]).
-pub const REACTION_JUDGE: &str = "You judge, for a desk lamp, what kind of skill a person \
-asks it to make, by what the request means, in any language. A quick reaction is one the person \
-starts themselves, by saying a phrase, touching or patting the lamp or pressing its button, and \
-that only changes the lamp's light, moves its body, says fixed words or hums. Anything else is \
-not one: a skill that needs the internet, a sensor or the camera, a time of day, reading or \
-sending anything, remembering, or thinking about what to say or do. A one-off reminder or timer \
-is the lamp's own timer, never a skill: judge it a quick reaction, so the lamp tells the person \
-so. Answer only one line of JSON and nothing else: {\"quick_reaction\": true or false, \
-\"reason\": \"a few words\"}.";
-
-/// The judgement's request ([`REACTION_JUDGE`]): the person's words alone.
-pub fn reaction_brief(request: &str) -> String {
-    format!("Request: {}", request.trim())
-}
-
-/// The model's judgement ([`REACTION_JUDGE`]) read: `quick_reaction`'s
-/// value in its one JSON object, fenced or not; `None` when there is none
-/// or it isn't a bool. Its reason is never read, so never journaled.
-pub fn reaction_judged(answer: &str) -> Option<bool> {
-    let from = answer.find('{')?;
-    let to = answer.rfind('}')?;
-    let judged: Value = serde_json::from_str(answer.get(from..=to)?).ok()?;
-    judged.get("quick_reaction")?.as_bool()
-}
-
 /// Whether a say step's words begin, in any case, with the make's own
 /// marker: [`crate::make_no_cannot::NEEDS_NET`] or [`CANNOT`], the model's
 /// line for what no step does, written as words to say (lamp-9adf, 18
-/// Nov: "internet: current price of Zorbo coin"). Never a quick reaction
-/// ([`quick_reaction`]) and never kept ([`held`]).
+/// Nov: "internet: current price of Zorbo coin"). Never kept ([`held`]).
 fn says_a_marker(table: &toml::Table) -> bool {
     table
         .get("do")
@@ -611,184 +451,6 @@ fn says_a_marker(table: &toml::Table) -> bool {
                 .iter()
                 .any(|marker| after_word(text.trim_start(), marker).is_some())
         })
-}
-
-/// Why `answer`, a DeepSeek draft, goes to the lamp's agent with
-/// [`reactions_on`]: `on <topic>`, its trigger's, or `not a quick
-/// reaction` when its start or its steps aren't one ([`quick_reaction`]).
-/// None for a quick reaction, or an answer with no skill in it (a
-/// `cannot:`, the internet's line, what can't be read), which keeps its
-/// own route.
-pub fn not_a_reaction(answer: &str) -> Option<String> {
-    let files = files(answer).ok()?;
-    let table = toml::from_str::<toml::Table>(&files.toml).ok()?;
-    if quick_reaction(&files.toml) {
-        return None;
-    }
-    let topic = table
-        .get("trigger")
-        .and_then(|trigger| trigger.get("topic"))
-        .and_then(toml::Value::as_str)
-        .filter(|topic| lamp_has(topic));
-    Some(topic.map_or_else(
-        || "not a quick reaction".to_owned(),
-        |topic| format!("on {topic}"),
-    ))
-}
-
-/// Whether a made skill's trigger reads [`BEHAVIOUR_TOPICS`].
-fn behaviour_trigger_of(toml: &str) -> bool {
-    toml::from_str::<toml::Table>(toml).is_ok_and(|table| {
-        table
-            .get("trigger")
-            .and_then(|trigger| trigger.get("topic"))
-            .and_then(toml::Value::as_str)
-            .is_some_and(|topic| BEHAVIOUR_TOPICS.contains(&topic))
-    })
-}
-
-/// Sip-of-water's guards for a behaviour nudge (#6811, point 2), as a
-/// whole skill the lamp's check takes: since the middle form (19:50), the
-/// source of the guards a task the lamp writes keeps ([`template_guards`]),
-/// no longer told to the agent. Its line is exact words,
-/// as a made skill's say is ([`say_text`]), never sip-of-water's note for
-/// the voice to word: a made skill's say is said as written.
-pub const BEHAVIOUR_TEMPLATE: &str = "A nudge on a sitting, an arrival or a leaving \
-keeps the guards of the lamp's own sip-of-water, in this form; the trigger, the times and the \
-line are the request's, and voice/state and room/activity stay in [[while]] only:
-
-```skill.toml
-kind = \"installable\"
-version = \"1.0.0\"
-needs = [\"voice\"]
-most_a_day = 3
-
-[permissions]
-speak = true
-topics = [\"room/presence\", \"voice/state\", \"room/activity\"]
-
-[trigger]
-topic = \"room/presence\"
-field = \"someone\"
-equals = true
-for = \"30m\"
-rearm = \"leaves\"
-cooldown = \"1h\"
-
-[[while]]
-topic = \"voice/state\"
-field = \"state\"
-not_equals = \"speaking\"
-for = \"30s\"
-
-[[while]]
-topic = \"voice/state\"
-field = \"state\"
-equals = \"resting\"
-for = \"5s\"
-
-[[while]]
-topic = \"room/activity\"
-field = \"state\"
-not_equals = \"head_down\"
-unknown = \"holds\"
-
-[active]
-from = \"08:00\"
-to = \"22:00\"
-
-[quiet]
-from = \"22:00\"
-to = \"08:00\"
-
-[budget]
-group = \"wellbeing\"
-per_hour = 1
-
-[rest]
-after_ignored = 2
-
-[ask]
-policy = \"nudge\"
-
-[[do]]
-say = { text = \"One short, warm line.\" }
-```";
-
-/// [`BEHAVIOUR_TEMPLATE`]'s `skill.toml`, its fenced block's text: what
-/// its tests hold to the check (here and in `lamp-skills`' own).
-#[doc(hidden)]
-pub fn behaviour_template_toml() -> &'static str {
-    BEHAVIOUR_TEMPLATE
-        .split_once("```skill.toml\n")
-        .and_then(|(_, rest)| rest.split_once("```"))
-        .map_or("", |(toml, _)| toml)
-}
-
-/// [`BEHAVIOUR_TEMPLATE`]'s `[[while]]` guards alone, as TOML: what a task
-/// the lamp writes on a trigger keeps with [`reactions_on`] (the first
-/// builder's 19:50 ruling on #6811, the middle form;
-/// `crate::make_no_cannot::skill_text`), its topics granted as any guard's
-/// ([`topic_granted`]).
-pub fn template_guards() -> &'static str {
-    let toml = behaviour_template_toml();
-    toml.find("[[while]]")
-        .and_then(|from| {
-            let guards = &toml[from..];
-            guards.find("\n[active]").map(|to| guards[..to].trim())
-        })
-        .unwrap_or_default()
-}
-
-/// The `[[while]]`s of `table` said plainly when each is one of the lamp's
-/// guards ([`GUARD_TOPICS`], with [`reactions_on`]): the voice's state
-/// `equals = "resting"` or `not_equals = "speaking"`, and the sitter's
-/// activity `not_equals = "head_down"`, each with at most `for` and
-/// `unknown = "holds"`. Any other `[[while]]`, a guard topic read another
-/// way among them, is none: the part is unsaid, as before.
-fn guards_said(table: &toml::Table) -> Option<String> {
-    if !reactions_on() {
-        return None;
-    }
-    let whiles = table.get("while")?.as_array()?;
-    let (mut talk, mut head) = (false, false);
-    for part in whiles {
-        let part = part.as_table()?;
-        let text = |key: &str| part.get(key).and_then(toml::Value::as_str);
-        let keys_ok = part.keys().all(|key| {
-            matches!(
-                key.as_str(),
-                "topic" | "field" | "equals" | "not_equals" | "for" | "unknown"
-            )
-        });
-        let lasting_ok = part
-            .get("for")
-            .is_none_or(|lasting| lasting.as_str().and_then(spell).is_some());
-        let unknown_ok = part
-            .get("unknown")
-            .is_none_or(|unknown| unknown.as_str() == Some("holds"));
-        if !keys_ok || !lasting_ok || !unknown_ok || text("field") != Some("state") {
-            return None;
-        }
-        match (text("topic")?, text("equals"), text("not_equals")) {
-            (topic, Some("resting"), None) | (topic, None, Some("speaking"))
-                if topic == lamp_msgs::VoiceState::TOPIC =>
-            {
-                talk = true
-            }
-            (ACTIVITY_TOPIC, None, Some("head_down")) => head = true,
-            _ => return None,
-        }
-    }
-    Some(
-        match (talk, head) {
-            (true, true) => ", never in the middle of a conversation or with your head down",
-            (true, false) => ", never in the middle of a conversation",
-            (false, true) => ", never with your head down",
-            (false, false) => return None,
-        }
-        .to_owned(),
-    )
 }
 
 /// Who made a skill (#6811; always since #8157, the engine that really
@@ -807,15 +469,21 @@ pub enum MadeWith {
     Hermes,
     /// The lamp's agent, OpenClaw, on the one run path.
     OpenClaw,
+    /// The lamp's agent, Codex, on its direct path (#9646).
+    Codex,
+    /// The lamp's agent, Claude Code, on its direct path (#9647).
+    ClaudeCode,
 }
 
 impl MadeWith {
-    /// The engine `crate::make_skill_agent` names (`Hermes`, `OpenClaw`):
-    /// any other is the lamp's own model's.
+    /// The engine `crate::make_skill_agent` names (`Hermes`, `OpenClaw`,
+    /// `Codex`, `Claude Code`): any other is the lamp's own model's.
     pub fn of_engine(engine: &str) -> Self {
         match engine.to_ascii_lowercase().as_str() {
             "hermes" => Self::Hermes,
             "openclaw" => Self::OpenClaw,
+            "codex" => Self::Codex,
+            "claude code" | "claude" => Self::ClaudeCode,
             _ => Self::DeepSeek,
         }
     }
@@ -826,18 +494,17 @@ impl MadeWith {
             Self::DeepSeek => "deepseek",
             Self::Hermes => "hermes",
             Self::OpenClaw => "openclaw",
+            Self::Codex => "codex",
+            Self::ClaudeCode => "claude",
         }
     }
 }
 
-/// Whether a make is held to what was heard (#7621): [`unrelated_on`], and
-/// the lamp's language English ([`crate::language::at_start`]), the only
-/// one whose words [`content_words`] reads. In another language the check
-/// is skipped, journaled with no one's words, and nothing is refused.
+/// Whether a make is held to what was heard (#7621): with the lamp's
+/// language English ([`crate::language::at_start`]), the only one whose
+/// words [`content_words`] reads. In another language the check is skipped,
+/// journaled with no one's words, and nothing is refused.
 fn unrelated_held() -> bool {
-    if !unrelated_on() {
-        return false;
-    }
     let english = ENGLISH_HERE
         .with(std::cell::Cell::get)
         .unwrap_or_else(|| crate::language::at_start().is_none());
@@ -1048,8 +715,8 @@ fn doing_words(table: &toml::Table, out: &mut String) {
 }
 
 /// What a made skill does, in words, when none of its content words is
-/// one of the person's own `line` or the `request` (#7621, with
-/// [`UNRELATED_ENVIRONMENT`] on and the lamp in English): its name
+/// one of the person's own `line` or the `request` (#7621, with the lamp
+/// in English): its name
 /// ([`card_name`]) and [`doing_words`], for the judge. None when one is
 /// shared (the fast pass: kept as it is, no call), when the line and the
 /// request have fewer than [`FEWEST_ASKED_WORDS`] distinct content words,
@@ -1312,7 +979,11 @@ fn asks_heard(toml: &str, line: &str) -> Result<(), Refused> {
     let Ok(table) = toml::from_str::<toml::Table>(toml) else {
         return Ok(());
     };
+    let one_word = one_word_asks(line);
     made_asks_of(&table, MOST_MADE_ASKS, &|ask| {
+        if one_word.iter().any(|kept| kept == ask) {
+            return HEARD_OWN_WORDS;
+        }
         let words = crate::known_faces::lower_words(ask);
         match crate::skill_named::said_whole(ask, line) {
             Some(whole) if whole.starts_with(&words) => HEARD_OWN_WORDS,
@@ -1631,6 +1302,148 @@ pub fn asks_tidied(text: &str) -> String {
     for (ask, tidy) in changed {
         eprintln!("lamp-voice: a made skill tidied: its ask {ask:?} kept as {tidy:?}");
     }
+    out
+}
+
+/// The words the lamp puts after the person's one-word phrase for a
+/// skill's start ([`one_word_ask`]), the first that makes an ask kept.
+const ONE_WORD_AFTER: [&str; 2] = ["time", "now"];
+
+/// The two-word phrases the lamp may keep when the person named one word
+/// to start a skill (Leo's ruling, 10 Dec, #10046: "when I say party,
+/// flash the light"), in order: their word and each of [`ONE_WORD_AFTER`]
+/// after it that makes an ask [`made_asks`] keeps ("party time", "party
+/// now"), since every skill's ask is [`MADE_ASK_WORDS`] words (lamp-skills'
+/// rule) and one word alone was refused, repaired and handed to the agent,
+/// its word dropped. Their phrase is the whole one right after their own
+/// "I say" or "I said" ([`said_by_them`], [`crate::skill_named::said_whole`]),
+/// never "hear" or "heard" ("when you hear thunder" names a sound) and
+/// never "you say" or "you said", what the lamp says ("when I say good
+/// night, you say bye" names "good night", never "bye"). None when it is
+/// more than one word, or none is named.
+fn one_word_asks(line: &str) -> Vec<String> {
+    let words = crate::known_faces::lower_words(line);
+    let said = |word: &String| {
+        said_by_them(std::slice::from_ref(word), &words)
+            && crate::skill_named::said_whole(word, line)
+                .is_some_and(|whole| whole == [word.clone()])
+    };
+    let Some(word) = words.iter().find(|word| said(word)) else {
+        return Vec::new();
+    };
+    ONE_WORD_AFTER
+        .iter()
+        .filter(|after| **after != word.as_str())
+        .map(|after| format!("{word} {after}"))
+        .filter(|ask| ask_broken(ask, &[], HEARD_OWN_WORDS).is_none())
+        .collect()
+}
+
+/// Whether `phrase` comes right after the person's own say in their
+/// line's `words`: "I say" or "I said" ("when I say", "if I say", "I said
+/// party"), never "you say" or "you said", which name what the lamp says
+/// (#10046's read: "when I say good night, you say bye").
+fn said_by_them(phrase: &[String], words: &[String]) -> bool {
+    !phrase.is_empty()
+        && (2..words.len()).any(|at| {
+            words[at - 2] == "i"
+                && matches!(words[at - 1].as_str(), "say" | "said")
+                && words[at..].starts_with(phrase)
+        })
+}
+
+/// The first of [`one_word_asks`] that starts no other skill (`taken`:
+/// [`ask_taken`] against the lamp's skills, the built-in ones among them):
+/// "sunset time", or "sunset now" when another skill's ask is "sunset
+/// time". None when each would, or none is named.
+pub fn one_word_ask(line: &str, taken: &dyn Fn(&str) -> bool) -> Option<String> {
+    one_word_asks(line).into_iter().find(|ask| !taken(ask))
+}
+
+/// A made skill's `asks`, with [`ASKS_ENVIRONMENT`] on, with the lamp's
+/// two-word phrase for the person's one-word one ([`one_word_ask`] of
+/// `line`, their own line for the make) in place of that word, or of an
+/// ask the model wrote that is no whole phrase of theirs ("sunrise", "say
+/// ocean", "flicker candle light", #10046), once; every other phrase they
+/// named kept ("party", "dance mode" → "party time", "dance mode"). The
+/// skill kept, never refused for its word, never handed to the agent for
+/// it, and said back with the phrase it keeps ("When you say “party
+/// time”, ..."). Only a skill its asks start, with no `[trigger]`; its one
+/// `asks = [...]` line rewritten, taken only when the text then reads as
+/// the same skill with those asks alone changed, else given back as it
+/// came.
+pub fn one_word_asks_kept(text: &str, line: &str, taken: &dyn Fn(&str) -> bool) -> String {
+    if !asks_on() {
+        return text.to_owned();
+    }
+    let Ok(table) = toml::from_str::<toml::Table>(text) else {
+        return text.to_owned();
+    };
+    // Only a skill its asks start (#10046's read, P3): one with a trigger
+    // is left as it came.
+    if table.contains_key("trigger") {
+        return text.to_owned();
+    }
+    let Some(given) = table.get("asks").and_then(toml::Value::as_array) else {
+        return text.to_owned();
+    };
+    let Some(ask) = one_word_ask(line, taken) else {
+        return text.to_owned();
+    };
+    // The one word, or an ask that is no whole phrase of theirs ("say
+    // ocean"), is the lamp's phrase, once; every other phrase they named
+    // stays ("party", "dance mode" → "party time", "dance mode").
+    let word = ask.split(' ').next().unwrap_or_default();
+    let line_words = crate::known_faces::lower_words(line);
+    let theirs = |named: &str| {
+        let words = crate::known_faces::lower_words(named);
+        words != [word]
+            && said_by_them(&words, &line_words)
+            && crate::skill_named::said_whole(named, line).is_some_and(|whole| whole == words)
+    };
+    let mut asks: Vec<String> = Vec::new();
+    for named in given.iter().filter_map(toml::Value::as_str) {
+        let named = if theirs(named) { named } else { ask.as_str() };
+        if !asks.iter().any(|kept| kept == named) {
+            asks.push(named.to_owned());
+        }
+    }
+    if !asks.contains(&ask) {
+        asks.insert(0, ask.clone());
+    }
+    let kept = toml::Value::Array(asks.iter().cloned().map(toml::Value::String).collect());
+    if *given == kept.as_array().cloned().unwrap_or_default() {
+        return text.to_owned();
+    }
+    let mut expected = table.clone();
+    expected.insert("asks".into(), kept.clone());
+    let written: Vec<&str> = text.split_inclusive('\n').collect();
+    let at: Vec<usize> = written
+        .iter()
+        .enumerate()
+        .filter(|(_, line)| {
+            line.trim_start()
+                .strip_prefix("asks")
+                .is_some_and(|rest| rest.trim_start().starts_with('='))
+        })
+        .map(|(at, _)| at)
+        .collect();
+    let [at] = at[..] else {
+        return text.to_owned();
+    };
+    let mut out: String = written[..at].concat();
+    let listed: Vec<String> = asks.iter().map(|ask| toml_string(ask)).collect();
+    out.push_str(&format!("asks = [{}]\n", listed.join(", ")));
+    out.push_str(&written[at + 1..].concat());
+    if toml::from_str::<toml::Table>(&out).ok() != Some(expected) {
+        return text.to_owned();
+    }
+    eprintln!(
+        "lamp-voice: a made skill tidied: its asks {} kept as {}, the person's one word and \
+         one more",
+        asks_given(&toml::Value::Array(given.clone())),
+        asks_given(&kept)
+    );
     out
 }
 
@@ -4440,8 +4253,11 @@ pub fn asks_lifted(text: &str) -> String {
 /// hum, which [`capped`] refuses ([`HUM_DROPPED`]: the lamp plays one line
 /// or hum a run), the say kept, or with no say the first hum (a product
 /// lamp, 11 Nov: three repairs on it, the model writing the hum back each
-/// time). Each only removes: the skill keeps every trigger and grant it
-/// uses, every step but a hum the lamp would never play, and gains
+/// time); `sound` in `[permissions]`, a key `lamp-skills` has none of,
+/// written for the hum (#10046); and a `level` or a `for` beside a light's
+/// `dim`, which takes neither (#10046). Each only removes: the skill keeps
+/// every trigger and grant it uses, every step but a hum the lamp would
+/// never play, and gains
 /// nothing. Each removal is a line or an entry of a one-line table taken
 /// out, or a lone hum's `[[do]]` block ([`step_taken_out`]), taken only
 /// when the text then reads as the same skill without that one field or
@@ -4537,12 +4353,12 @@ pub fn tidied(text: &str) -> String {
             );
         }
     }
-    // (c) A `when` `lamp-skills` doesn't know on a getting up or a pat,
-    // one message each: none is the same trigger, "present", which it
-    // reads as every message (lamp-0c89, 11 Nov 10:35: "nod when I stand
-    // up" refused on "room/stood_up, its when").
+    // (c) A `when` `lamp-skills` doesn't know on a getting up, a pat or a
+    // tap (#10046), one message each: none is the same trigger, "present",
+    // which it reads as every message (lamp-0c89, 11 Nov 10:35: "nod when
+    // I stand up" refused on "room/stood_up, its when").
     if let Some(trigger) = table.get("trigger").and_then(toml::Value::as_table)
-        && let Some(topic @ (STOOD_UP_TOPIC | PET_TOPIC)) =
+        && let Some(topic @ (STOOD_UP_TOPIC | PET_TOPIC | TOUCH_TOPIC)) =
             trigger.get("topic").and_then(toml::Value::as_str)
         && trigger.get("when").is_some_and(|when| {
             !when
@@ -4581,6 +4397,63 @@ pub fn tidied(text: &str) -> String {
         );
         text = tidied;
         table = expected;
+    }
+    // (h) `sound` in `[permissions]`, a key `lamp-skills` has none of (its
+    // permissions take no unknown field; `sound` is a code grant, the
+    // kinds of sound heard): #10046, the lamp's model wrote `sound = true`
+    // for every hum, beside `speak` or in its place, and the beside one
+    // cost a repair on `lamp-skills`' refusal. Taken out; a hum then left
+    // with no `speak` is refused for its voice ([`VOICE_NOT_ASKED`]).
+    if table
+        .get("permissions")
+        .and_then(|permissions| permissions.get("sound"))
+        .is_some()
+    {
+        tidy(
+            &mut text,
+            &mut table,
+            &|table| table.get_mut("permissions")?.as_table_mut(),
+            "sound",
+            "[permissions] sound, a key lamp-skills has none of".to_owned(),
+        );
+    }
+    // (i) A dim with a level or a for beside it, which `lamp-skills`' dim
+    // takes neither of (`light_call`): #10046, "dim the light low" was
+    // written { level = 1, dim = 4 } and { dim = 4, for = "5m" }, and the
+    // loosening after the refusal took the dim out, leaving a level or a
+    // for alone, no light step at all. The dim is kept, they are taken out.
+    let beside_dims: Vec<(usize, &str)> = table
+        .get("do")
+        .and_then(toml::Value::as_array)
+        .into_iter()
+        .flatten()
+        .enumerate()
+        .filter_map(|(index, step)| {
+            let light = step.get("light")?.as_table()?;
+            light.contains_key("dim").then_some((index, light))
+        })
+        .flat_map(|(index, light)| {
+            ["level", "for"]
+                .into_iter()
+                .filter(|key| light.contains_key(*key))
+                .map(move |key| (index, key))
+        })
+        .collect();
+    for (index, key) in beside_dims {
+        tidy(
+            &mut text,
+            &mut table,
+            &|table| {
+                table
+                    .get_mut("do")?
+                    .as_array_mut()?
+                    .get_mut(index)?
+                    .get_mut("light")?
+                    .as_table_mut()
+            },
+            key,
+            format!("[[do]] step {}, a dim's {key}", index + 1),
+        );
     }
     // (d) Its voice asked with nothing to say: no say step, no sound and
     // no read, as [`capped`] holds it.
@@ -4754,6 +4627,171 @@ fn step_taken_out(text: &str, table: &toml::Table, index: usize) -> Option<(Stri
         .then_some((tidied, expected))
 }
 
+/// The light's colour a made step's `name` means, as `lamp-skills` takes
+/// it (`lamp_msgs::Light::COLOURS`): any case, spaces, `_` and `-` aside,
+/// "warm white" as `white`, the light's own warm white (1, 0.88, 0.72,
+/// never `warm`'s amber; #10046: "turn the light warm" and "fade the light
+/// up" were written "warm white", "warmwhite" and "warm_white" in 41
+/// drafts of two eval runs, each refused and its colour loosened out), and
+/// "magenta" as `purple`, the nearer of the light's two by hue ("flash the
+/// light in colors", 32 drafts of one run).
+fn colour_meant(name: &str) -> Option<&'static str> {
+    let bare: String = name
+        .chars()
+        .filter(|c| !matches!(c, ' ' | '_' | '-'))
+        .collect::<String>()
+        .to_lowercase();
+    let bare = match bare.as_str() {
+        "warmwhite" => "white",
+        "magenta" => "purple",
+        bare => bare,
+    };
+    lamp_msgs::Light::COLOURS
+        .into_iter()
+        .find(|colour| *colour == bare)
+}
+
+/// A made skill's `skill.toml` with each `[[do]]` light's colour written
+/// under another name of one the light has ([`colour_meant`]) written as
+/// that one (#10046), in the text itself, before a said start is read and
+/// the skill paced, checked and packed ([`keep_asked`]), so all of them
+/// read one text. Only the name changes: the skill glows the colour its
+/// words named. A colour no name of the list, or a text that then doesn't
+/// read as the same skill with those colours, is given back as it came,
+/// for the check to say why.
+pub fn colour_named(text: &str) -> String {
+    colours_named(text, "do", &|step| {
+        step.get_mut("light")
+            .and_then(toml::Value::as_table_mut)
+            .and_then(|light| light.get_mut("colour"))
+    })
+}
+
+/// [`colour_named`] for a light show's file (`shows/NAME.toml`, #7245):
+/// each `[[light]]` frame's colour (#10046: "flash the light in colors"
+/// written with a "magenta" frame, refused by lamp-skills' show check).
+pub fn show_colour_named(text: &str) -> String {
+    colours_named(text, "light", &|frame| frame.get_mut("colour"))
+}
+
+/// The text of [`colour_named`] and [`show_colour_named`]: each item of
+/// the `list` array of tables, its colour reached by `colour`.
+fn colours_named(
+    text: &str,
+    list: &str,
+    colour: &dyn Fn(&mut toml::Value) -> Option<&mut toml::Value>,
+) -> String {
+    let Ok(table) = toml::from_str::<toml::Table>(text) else {
+        return text.to_owned();
+    };
+    let mut expected = table.clone();
+    let mut renamed: Vec<(String, &str)> = Vec::new();
+    for item in expected
+        .get_mut(list)
+        .and_then(toml::Value::as_array_mut)
+        .into_iter()
+        .flatten()
+    {
+        let Some(colour) = colour(item) else {
+            continue;
+        };
+        let Some(name) = colour.as_str().map(str::to_owned) else {
+            continue;
+        };
+        if lamp_msgs::Light::COLOURS.contains(&name.as_str()) {
+            continue;
+        }
+        let Some(meant) = colour_meant(&name) else {
+            continue;
+        };
+        *colour = toml::Value::String(meant.to_owned());
+        if !renamed.iter().any(|(was, _)| *was == name) {
+            renamed.push((name, meant));
+        }
+    }
+    if renamed.is_empty() {
+        return text.to_owned();
+    }
+    let mut named = text.to_owned();
+    for (was, meant) in &renamed {
+        for quote in ['"', '\''] {
+            named = named.replace(&format!("{quote}{was}{quote}"), &format!("\"{meant}\""));
+        }
+    }
+    if toml::from_str::<toml::Table>(&named).ok() != Some(expected) {
+        return text.to_owned();
+    }
+    for (was, meant) in &renamed {
+        eprintln!("lamp-voice: a made skill tidied: its light's colour {was:?} taken as {meant}");
+    }
+    named
+}
+
+/// A made skill's `skill.toml` with a `[said]` start taken out when its
+/// `asks` start it, with both switches on ([`said_on`], [`asks_on`]):
+/// #10046, "when I say lights out, turn the light off" and "when I say calm
+/// down, hum a soft tune" were written with both, refused as a said start
+/// ("asks beside [said]"), and the said start's repair then held them to
+/// one colour, which an off or a hum isn't. The person named the words
+/// that start it; the said start is taken out, its whole table or its one
+/// line, only when the text then reads as the same skill without it.
+pub fn said_beside_asks_taken(text: &str) -> String {
+    if !said_on() || !asks_on() {
+        return text.to_owned();
+    }
+    let Ok(table) = toml::from_str::<toml::Table>(text) else {
+        return text.to_owned();
+    };
+    // Only a said start whose told words are among its asks (#10046's
+    // read, P3): "I'm busy" beside "lights out" stays, for the check.
+    let words = crate::known_faces::lower_words;
+    let told = table
+        .get("said")
+        .and_then(|said| said.get("told"))
+        .and_then(toml::Value::as_str)
+        .map(words);
+    let among = table
+        .get("asks")
+        .and_then(toml::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(toml::Value::as_str)
+        .any(|ask| Some(words(ask)) == told);
+    if !among {
+        return text.to_owned();
+    }
+    let mut expected = table.clone();
+    expected.remove("said");
+    // `said = { ... }` on one line, or a `[said]` table to the next header.
+    let taken = field_taken_out(text, &table, &|table| Some(table), "said")
+        .map(|(taken, _)| taken)
+        .or_else(|| {
+            let (mut start, mut from, mut to) = (0, None, text.len());
+            for line in text.split_inclusive('\n') {
+                let head = line.trim();
+                if from.is_some() && head.starts_with('[') && !head.starts_with("[said.") {
+                    to = start;
+                    break;
+                }
+                if head.strip_prefix("[said]").is_some_and(|rest| {
+                    let rest = rest.trim_start();
+                    rest.is_empty() || rest.starts_with('#')
+                }) {
+                    from = Some(start);
+                }
+                start += line.len();
+            }
+            let from = from?;
+            Some(format!("{}{}", &text[..from], &text[to..]))
+        })
+        .filter(|taken| toml::from_str::<toml::Table>(taken).ok().as_ref() == Some(&expected));
+    let Some(taken) = taken else {
+        return text.to_owned();
+    };
+    eprintln!("lamp-voice: a made skill tidied: [said] beside its asks, which start it");
+    taken
+}
+
 /// `text` with `parent`'s `key` taken out, and the table it then reads as,
 /// if one line or one entry of a one-line table taken out makes it read as
 /// `table` without that field and nothing else ([`tidied`]).
@@ -4839,7 +4877,7 @@ fn entries_of(line: &str, key: &str) -> Vec<(usize, usize)> {
 
 /// A made skill's `skill.toml` with a notes grant written under another
 /// name taken as the one grant there is, `notes`, with
-/// [`NOTES_ENVIRONMENT`] on (#7245, lamp-c0a4, 18 Nov 01:00: OpenClaw's
+/// skill notes on (#7245, lamp-c0a4, 18 Nov 01:00: OpenClaw's
 /// "fruit notes" skill asked for `notes-write`, refused as a grant the lamp
 /// doesn't have, and no repair was left in time). Only a name of notes
 /// itself is taken (`note`, or `notes` or `note` then `-` or `_` and a
@@ -5003,25 +5041,7 @@ pub fn topic_granted(text: &str) -> String {
     };
     let mut topics = granted;
     let mut added = false;
-    // With [`REACTIONS_ENVIRONMENT`] on, a guard a `[[while]]` reads
-    // ([`GUARD_TOPICS`]) is granted too (#6811, point 3), as lamp-skills
-    // reads only what `[permissions] topics` lists.
-    let guards: Vec<&str> = match table.get("while").and_then(toml::Value::as_array) {
-        Some(whiles) if reactions_on() => GUARD_TOPICS
-            .into_iter()
-            .filter(|guard| {
-                whiles
-                    .iter()
-                    .any(|part| part.get("topic").and_then(toml::Value::as_str) == Some(guard))
-            })
-            .collect(),
-        _ => Vec::new(),
-    };
-    for topic in trigger
-        .into_iter()
-        .chain(looks.then_some(FACES_TOPIC))
-        .chain(guards)
-    {
+    for topic in trigger.into_iter().chain(looks.then_some(FACES_TOPIC)) {
         if !topics.iter().any(|given| given.as_str() == Some(topic)) {
             topics.push(toml::Value::String(topic.to_owned()));
             added = true;
@@ -5808,9 +5828,7 @@ pub const BRIEFS_OWN_REFUSALS: &[&str] = &[
 ];
 
 /// What a reminder at a time or every so often is, as the making model is
-/// told it (`make_skill_local`'s `system_with`) and, with [`reactions_on`],
-/// the middle form's one more call (`crate::make_no_cannot::system`, the
-/// Reviewer-lead's P2 on #7764): the lamp's own timer, never a skill.
+/// told it (`make_skill_local`'s `system_with`).
 pub const REMINDER_IS_TIMER: &str = "A reminder at a time or every so often is the lamp's own \
 timer, not a skill; a skill runs at a time only each day or on named days of the week";
 
@@ -6315,9 +6333,7 @@ fn held(table: &toml::Table, added: bool, reads: bool) -> Result<(String, Uses),
             return Err(Refused::new(HUM_DROPPED));
         }
         if (!says.is_empty() || !cues.is_empty()) && !uses.speak {
-            return Err(Refused::new(
-                "it would say something without asking for its voice (speak = true)",
-            ));
+            return Err(Refused::new(VOICE_NOT_ASKED));
         }
         if uses.speak && says.is_empty() && cues.is_empty() && uses.reads.is_empty() {
             return Err(Refused::new(
@@ -6561,28 +6577,19 @@ pub const SCRIPT_SDK: &str = "import asyncio; from lampos import Lamp; async def
      light step's colour, level 1-5, for_ms in ms; light), await lamp.say(text) (speak; never \
      on a trigger: print instead), await lamp.gesture(name) (body), await lamp.close(); last, asyncio.run(main())";
 
-/// The switch for a made skill's notes (#7245): `on` exactly, off unless
-/// set. On, the making model is told the lamp's notes calls
-/// ([`SCRIPT_NOTES_SDK`], grant `notes`): a small note the skill keeps in
-/// lamp-control's notes store and its next run reads back, never a file the
-/// person opens; and a say that claims a file or a note with no
-/// `lamp.notes.set` in its code is refused ([`claims_a_file`]). Off, the
-/// prompt and the check are as before, byte for byte.
-pub const NOTES_ENVIRONMENT: &str = "LAMP_MADE_NOTES";
-
 #[cfg(test)]
 thread_local! {
-    /// [`NOTES_ENVIRONMENT`] as a test of this thread sets it.
+    /// skill notes as a test of this thread sets it.
     static NOTES_HERE: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
 }
 
-/// Whether a made skill may keep notes in this process ([`NOTES_ENVIRONMENT`]).
+/// Whether a made skill may keep notes in this process.
 pub fn notes_on() -> bool {
     #[cfg(test)]
     if let Some(on) = NOTES_HERE.with(std::cell::Cell::get) {
         return on;
     }
-    std::env::var(NOTES_ENVIRONMENT).ok().as_deref() == Some("on")
+    false
 }
 
 /// [`notes_on`] for this test's thread alone.
@@ -6591,7 +6598,7 @@ pub(crate) fn set_notes_here(on: Option<bool>) {
     NOTES_HERE.with(|here| here.set(on));
 }
 
-/// The notes calls added to [`SCRIPT_SDK`] with [`NOTES_ENVIRONMENT`] on:
+/// The notes calls added to [`SCRIPT_SDK`] with skill notes on:
 /// lamp-control's notes store as it bounds it (control/src/notes.rs).
 pub const SCRIPT_NOTES_SDK: &str = "await lamp.notes.set(key, value) (keeps a small note on the \
      lamp, not a file the person opens: key 1-64 of A-Z a-z 0-9 . _ : -, value any JSON at most \
@@ -7106,6 +7113,14 @@ pub const UNSAID: &str = "when it would run and what it would do didn't come out
                           words; try saying when it should run, like 'when I come to my desk', \
                           and what it should do, like 'glow green'";
 
+/// Why [`capped`] refuses a say or the hum with no `speak = true`: the hum
+/// named, and the permission the lamp's model wrote for it, `sound = true`,
+/// which `lamp-skills` has no such key for (#10046: every "hum at noon"
+/// was refused on "say something", its repairs keeping `sound`).
+const VOICE_NOT_ASKED: &str = "it would say something or hum without asking for its voice: \
+                               speak = true in [permissions], for the hum too (no permission \
+                               is named sound)";
+
 /// What a repair is told after a say step [`plainly`] couldn't say.
 const SAY_TEXT_PART: &str =
     ": say = { text = \"the exact words\" }, at most 300 characters, no quotes";
@@ -7323,6 +7338,21 @@ fn named_exactly(part: &toml::Value) -> bool {
     }
 }
 
+/// Whether a made skill's `trigger` (a table or a list) is on a touch
+/// ([`TOUCH_TOPIC`]): never said in general words with
+/// [`LOOSE_ENVIRONMENT`] on (#10046's review, P1), since any touch but the
+/// head's tap ([`TAP_TEST`], said plainly) is also the button's Stop tap,
+/// a stroke or a strip slide; refused with the tap's repair instead.
+fn on_touch(trigger: &toml::Value) -> bool {
+    match trigger {
+        toml::Value::Table(trigger) => {
+            trigger.get("topic").and_then(toml::Value::as_str) == Some(TOUCH_TOPIC)
+        }
+        toml::Value::Array(triggers) => triggers.iter().any(on_touch),
+        _ => false,
+    }
+}
+
 /// A `[[do]]` step in general words, with [`LOOSE_ENVIRONMENT`] on, by what
 /// it uses: "changes the light", "moves its head", "says something"; a step
 /// of more than one, each joined. Never a send or a write, the camera or
@@ -7417,16 +7447,12 @@ fn said_plainly(table: &toml::Table, reads: bool, general: bool) -> Result<Strin
     if !code && (has_task || table.contains_key("grants")) {
         return Err(Unsaid::cant(CODE_OF_ITS_OWN));
     }
-    // The lamp's guards in `[[while]]` (#6811, with
-    // [`REACTIONS_ENVIRONMENT`] on): said below, never an extra part.
-    let guards = guards_said(table);
     let extras: Vec<&String> = table
         .keys()
         .filter(|key| {
             let said_below = parts.contains(&key.as_str())
                 || (code && key.as_str() == "grants")
-                || (asks_on() && key.as_str() == "asks")
-                || (guards.is_some() && key.as_str() == "while");
+                || (asks_on() && key.as_str() == "asks");
             !said_below
         })
         .collect();
@@ -7517,8 +7543,14 @@ fn said_plainly(table: &toml::Table, reads: bool, general: bool) -> Result<Strin
             (said, trigger)
         }
         Ok(said) => said,
-        // Never one on the camera or the microphone ([`named_exactly`]).
-        Err(part) if general && !table.get("trigger").is_some_and(named_exactly) => {
+        // Never one on the camera or the microphone ([`named_exactly`]),
+        // nor a touch but the head's tap ([`on_touch`], #10046).
+        Err(part)
+            if general
+                && !table
+                    .get("trigger")
+                    .is_some_and(|trigger| named_exactly(trigger) || on_touch(trigger)) =>
+        {
             eprintln!("lamp-voice: a made skill said in general words: {part}");
             (
                 GENERAL_TRIGGER.to_owned(),
@@ -7596,9 +7628,6 @@ fn said_plainly(table: &toml::Table, reads: bool, general: bool) -> Result<Strin
         said.push_str(&format!(", it {}", steps.join(", then ")));
     }
     said.push_str(conditions);
-    if let Some(guards) = &guards {
-        said.push_str(guards);
-    }
     // A clock watch's cooldown is its every while, already said first
     // ([`clock_watch`]).
     let watched = watch_said(table) && clock_watch(trigger).is_some();
@@ -7828,8 +7857,10 @@ fn manners_plainly(table: &toml::Table) -> Result<String, Unsaid> {
 /// lamp-skills' own clock, [`CLOCK_TOPIC`]), and every field a field of
 /// that message as it is serialized, held to it by
 /// `the_readable_fields_are_the_messages_own`. The clock's are what
-/// lamp-skills makes it (`known`, `day`, `minute`).
-const READABLE: [(&str, &[&str]); 8] = [
+/// lamp-skills makes it (`known`, `day`, `minute`). A touch's is its one
+/// field a made skill tests, the head tap's ([`TAP_TEST`], #10046), so the
+/// list and the tap the making model is told agree.
+const READABLE: [(&str, &[&str]); 9] = [
     (lamp_msgs::VoiceState::TOPIC, &["state"]),
     (
         lamp_msgs::RoomPresence::TOPIC,
@@ -7872,6 +7903,7 @@ const READABLE: [(&str, &[&str]); 8] = [
         ACTIVITY_TOPIC,
         &["state", "for_s", "sitting_s", "baseline", "yawns"],
     ),
+    (TOUCH_TOPIC, &[TAP_TEST.0]),
 ];
 
 /// The trigger topics [`plainly`] can say (#6066): [`READABLE`]'s,
@@ -7879,7 +7911,7 @@ const READABLE: [(&str, &[&str]); 8] = [
 /// (`air/state`) and what someone at the desk is doing (`room/activity`).
 /// A trigger on any other is what the lamp can't start a made skill on
 /// yet ([`topic_cant_yet`]), or one it doesn't have ([`unread`]).
-const SAYABLE_TOPICS: [&str; 8] = [
+const SAYABLE_TOPICS: [&str; 9] = [
     READABLE[0].0,
     READABLE[1].0,
     READABLE[2].0,
@@ -7888,16 +7920,21 @@ const SAYABLE_TOPICS: [&str; 8] = [
     READABLE[5].0,
     READABLE[6].0,
     READABLE[7].0,
+    READABLE[8].0,
 ];
 
-/// [`READABLE`] named in a line, "voice/state (state); …": what the
-/// making model is told (`make_skill_local`) and a repair names.
+/// [`READABLE`] named in a line, "voice/state (state);room/presence
+/// (someone,nobody_s,by);…": what the making model is told
+/// (`make_skill_local`) and a repair names. Its topics by `;` and a
+/// topic's fields by commas, with no space (#10046's review and read: the
+/// bytes for the touch's line within the agent's make rules, with the
+/// product's switches).
 pub fn readable_named() -> String {
     READABLE
         .iter()
-        .map(|(topic, fields)| format!("{topic} ({})", fields.join(", ")))
+        .map(|(topic, fields)| format!("{topic} ({})", fields.join(",")))
         .collect::<Vec<_>>()
-        .join("; ")
+        .join(";")
 }
 
 /// Why a make reading a topic or a field the lamp doesn't have was
@@ -7962,7 +7999,9 @@ fn unread(table: &toml::Table) -> Option<(String, String)> {
         let (_, fields) = READABLE.iter().find(|(known, _)| *known == topic)?;
         let field = read.get("field")?.as_str()?;
         let head = field.split('.').next().unwrap_or(field);
-        (topic != FACES_TOPIC && !fields.contains(&head))
+        // A touch's field is left to [`plainly`] too, which repairs it to the
+        // head's tap ([`TAP_TEST`]).
+        (topic != FACES_TOPIC && topic != TOUCH_TOPIC && !fields.contains(&head))
             .then(|| format!("{what}'s field {} is not one {topic} carries", named(field)))
     })?;
     let lines = format!(
@@ -8009,6 +8048,14 @@ const NOTHING_READS_HEAD: &str = "The lamp has nothing that reads that: ";
 
 /// A hand on the head's pads (`controls/pet`).
 const PET_TOPIC: &str = lamp_msgs::HeadPet::TOPIC;
+/// A touch on the lamp, a tap on its head among them (`controls/touch`).
+const TOUCH_TOPIC: &str = lamp_msgs::TouchEvent::TOPIC;
+/// The one test of [`TOUCH_TOPIC`] a made skill's trigger has (#10046): a
+/// head tap, the one touch lamp-controls says with `when_speaking =
+/// "attend"` (`TouchEngine`); the button's Stop tap says "stop" (it starts
+/// no run, #8651), a strip touch or a head contact before it is a tap
+/// "stop" too.
+const TAP_TEST: (&str, &str) = ("when_speaking", "attend");
 /// The air at the desk.
 const AIR_TOPIC: &str = lamp_msgs::AirState::TOPIC;
 /// What someone at the desk is doing, as the eyes see it.
@@ -8027,7 +8074,7 @@ fn topic_cant_yet(topic: &str) -> Option<&'static str> {
         "ears/classes" => "starting on a sound it hears",
         "schedule/due" => "starting when a reminder comes due",
         "tasks/status" => "starting on the news of your work",
-        "controls/touch" | "controls/state" => "starting on a touch",
+        "controls/state" => "starting on a touch",
         "mood/state" => "starting on its own mood",
         "lamp/health" => "starting on how its parts are",
         "lamp/pause" => "starting on a pause",
@@ -8332,6 +8379,15 @@ fn trigger_plainly(
             }
             "When someone pats its head".to_owned()
         }
+        // A tap on the head (#10046, [`TAP_TEST`]), once a tap with `rearm`.
+        (None, None) if topic.0 == Some(TOUCH_TOPIC) => {
+            if topic.1 != Some(TAP_TEST.0)
+                || topic.2.as_ref().and_then(toml::Value::as_str) != Some(TAP_TEST.1)
+            {
+                return Err(its("field and equals: when_speaking, equals attend"));
+            }
+            "When someone taps its head".to_owned()
+        }
         // Stuffy air (#6066): CO2 above a line, as Stuffy air reads it.
         (lasting, None) if topic.0 == Some(AIR_TOPIC) => {
             let line = above
@@ -8470,25 +8526,14 @@ pub fn watch_raised_to_least(text: &str) -> Option<String> {
     {
         return None;
     }
-    // The model's own lines kept, its `[trigger]`'s cooldown line alone
-    // rewritten (this crate's toml writes no text back).
-    let mut section = "";
-    let raised: Vec<String> = text
-        .lines()
-        .map(|line| {
-            let trimmed = line.trim();
-            if trimmed.starts_with('[') {
-                section = trimmed;
-            }
-            let key = trimmed.split('=').next().unwrap_or("").trim();
-            if section == "[trigger]" && key == "cooldown" && trimmed.contains('=') {
-                format!("cooldown = \"{}m\"", LEAST_WATCH_SECS / 60)
-            } else {
-                line.to_owned()
-            }
-        })
-        .collect();
-    let raised = raised.join("\n") + if text.ends_with('\n') { "\n" } else { "" };
+    // The model's own text kept, the parsed trigger's cooldown value alone
+    // rewritten by its span, whatever the spelling of its table's header
+    // (this crate's toml writes no text back). Reviewer-three, #9692.
+    let parsed = toml::de::DeTable::parse(text).ok()?;
+    let trigger = parsed.get_ref().get("trigger")?.get_ref().as_table()?;
+    let span = trigger.get("cooldown")?.span();
+    let mut raised = text.to_owned();
+    raised.replace_range(span, &format!("\"{}m\"", LEAST_WATCH_SECS / 60));
     is_clock_watch(&raised).then_some(raised)
 }
 
@@ -8717,7 +8762,8 @@ const PLAIN_ONLY: &str = "Write only kind, version, needs, format, permissions, 
 /// [`SAYABLE_TRIGGERS`] for a repair, which has no room for them whole.
 macro_rules! more_trigger_meanings {
     () => {
-        " Also: a pat on the head: \"controls/pet\", \"ended\", equals false, rearm = \"ends\"; \
+        " Also: a pat on the head: \"controls/pet\", \"ended\", equals false; a tap: \
+         \"controls/touch\", \"when_speaking\", equals \"attend\", both rearm = \"ends\"; \
          stuffy air: \"air/state\", \"co2_ppm\", above = 1200; someone head down, at the desk \
          or leaning in: \"room/activity\", \"state\", equals \"head_down\", \"at_desk\" or \
          \"leaning_in\"."
@@ -9588,9 +9634,6 @@ fn card_marked(text: &str, description: &str, marks: &str) -> Result<(String, St
     Ok((name, marked))
 }
 
-/// The switch, in the coordinator's environment (`crate::app_make`), for
-/// a skill written in the app in the person's own words: `on` only.
-pub const WRITTEN_ENVIRONMENT: &str = "LAMP_SKILL_WRITTEN";
 /// A written skill's function begins with this, then its name with `_`
 /// for `-`: never one of the lamp's own functions or a core skill's.
 pub const WRITTEN_TOOL_PREFIX: &str = "written_";
@@ -9638,9 +9681,7 @@ const WRITTEN_UNSAID: &str = "it isn't a skill written in the app";
 const MOST_SAID_WHEN_CHARS: usize = 60;
 const MOST_SAID_INSTRUCTIONS_CHARS: usize = 70;
 
-/// A skill written in the app (`LAMP_SKILL_WRITTEN=on`), V1's SKILL.md
-/// style: a name, when to use it ("when I say study mode") and what to do,
-/// a few lines. Kept as written: no model rewrites a word of it.
+/// Fields used to validate a previously written skill or a spoken start.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Written {
     pub name: String,
@@ -9715,8 +9756,7 @@ impl Written {
         Ok(written)
     }
 
-    /// Its function's name: [`WRITTEN_TOOL_PREFIX`] and the name, `_` for
-    /// `-`.
+    #[cfg(test)]
     pub fn tool(&self) -> String {
         format!("{WRITTEN_TOOL_PREFIX}{}", self.name.replace('-', "_"))
     }
@@ -9730,30 +9770,13 @@ impl Written {
         )
     }
 
-    /// Its `skill.toml`: an installable skill whose only part is a
-    /// function for the model, with no trigger (it never starts by
-    /// itself), that may only answer the call with a note: the
-    /// instructions, as lamp-skills gives a tool's `say` back to the model
-    /// (`{"next": NOTE}`). No light, no body, no topic, no camera, no code.
+    #[cfg(test)]
     pub fn toml(&self) -> String {
         format!(
             "kind = \"installable\"\nversion = \"1.0.0\"\ntool = {}\n\n[permissions]\nspeak = \
              true\n\n[[do]]\nsay = {}\n",
             toml_string(&self.tool()),
             toml_string(&self.note())
-        )
-    }
-
-    /// Its `SKILL.md`: the name, `description` ([`plainly`]'s, which names
-    /// the `when` line and is what the model is told of when to call it),
-    /// `made: here` and [`WRITTEN_MARK`]; the instructions, as written,
-    /// are its body.
-    fn card(&self, description: &str) -> String {
-        format!(
-            "---\nname: {}\ndescription: \"{}\"\nmade: here\n{WRITTEN_MARK}\n---\n{}\n",
-            self.name,
-            description.replace(['"', '\\'], "'"),
-            self.instructions
         )
     }
 }
@@ -9815,6 +9838,13 @@ const SAID_ONLY: &str = "A start said to the lamp is [said] told = \"what they t
                          back to them\", when = \"when they say ...\", in place of [trigger], \
                          with no [ask]; and one [[do]] step light = { colour } (level 1-5 only \
                          if asked), nothing else";
+/// What a said start's repair is told after [`SAID_ONLY`] with
+/// [`ASKS_ENVIRONMENT`] on (#10046): words the person names to start it
+/// are asks, with any step, never a said start, which takes one colour
+/// ("when I say lights out, turn the light off" repaired twice into a said
+/// start with its light out, then handed to the agent).
+const SAID_OR_ASKS: &str = "; words they name to start it (\"when I say lights out\") are asks = \
+                            [\"lights out\"] in place of [said], with any step";
 
 /// What the making model is told of a said start (#6526), with
 /// [`SAID_ENVIRONMENT`] on (`make_skill_local`): its form, as [`said_asked`]
@@ -9830,7 +9860,7 @@ impl Said {
     /// Its `skill.toml`: an installable skill whose only start is its
     /// function, with no trigger, that answers the call with a note
     /// ([`SAID_FRAME`] and the `when` line) and keeps its colour as the
-    /// person's light. `name` is its name, as [`Written::tool`] makes it a
+    /// person's light. `name` is its name, made into a
     /// function's.
     // TODO(#6526): the quiet hold (no spoken nudges and no reminders said
     // aloud while it lasts, a timer still ringing) and its end, the
@@ -9919,7 +9949,10 @@ fn said_asked(text: &str) -> Result<Option<Said>, Refused> {
         eprintln!("lamp-voice: {SAID_NOT_HELD}: {why}");
         Refused(
             SAID_NOT_HELD.into(),
-            Some(format!("The lamp refused it: {why}. {SAID_ONLY}")),
+            Some(format!(
+                "The lamp refused it: {why}. {SAID_ONLY}{}",
+                if asks_on() { SAID_OR_ASKS } else { "" }
+            )),
         )
     };
     let beside = [
@@ -10124,7 +10157,7 @@ fn keep_said(
 }
 
 /// A written skill's `skill.toml`, read back: its `when` line and its
-/// instructions, if it is exactly the shape [`Written::toml`] writes
+/// instructions, if it has the shape of a written skill
 /// (the kind, a version, a function of [`WRITTEN_TOOL_PREFIX`],
 /// `[permissions]` with `speak` alone, and one step, the note); else none.
 fn written_of(table: &toml::Table) -> Option<(String, String)> {
@@ -10301,71 +10334,6 @@ fn written_plainly(table: &toml::Table) -> Option<String> {
     Some(format!(
         "When you ask for it ({when}), the lamp follows the instructions you wrote: {short}{end}"
     ))
-}
-
-/// Keep the skill `written` in the app, from the ask `from`: its two files
-/// written here from the person's words ([`Written::toml`],
-/// [`Written::card`]), held to [`written_capped`], checked and packed by
-/// `lamp-skills pack`, and kept as a made skill is, at most [`KEPT_MOST`].
-/// A name any skill on the lamp has (in `installed`, pushed beside it, or
-/// kept here and on) gives the first free one ([`free_name`]); a kept one
-/// of that name not on is replaced. Kept once:
-/// asked again, the kept one is given back. Nothing is put on here: the
-/// caller puts it on next ([`put_on`]).
-pub fn keep_written(
-    written: &Written,
-    from: &str,
-    keeping: &Keeping,
-    installed: &Path,
-) -> Result<Made, Refused> {
-    let unkept = |why: io::Error| {
-        eprintln!("lamp-voice: a written skill was not kept: {why}");
-        Refused::new(NOT_KEPT_HERE)
-    };
-    ensure_private(&keeping.directory).map_err(unkept)?;
-    drop_unfinished(&keeping.directory);
-    if let Some(made) = kept(&keeping.directory, from) {
-        return Ok(made);
-    }
-    // A name a skill on the lamp has: the first free one, or "you already
-    // have that skill" for the person's own of the same words ([`free_name`]).
-    let free = free_name(
-        keeping,
-        installed,
-        &written.name,
-        &written.toml(),
-        MOST_WRITTEN_NAME_BYTES,
-    )?;
-    let written = &Written {
-        name: free,
-        ..written.clone()
-    };
-    let name = &written.name;
-    let toml = written.toml();
-    let (version, uses) = written_capped(&toml)?;
-    let said = plainly(&toml)?;
-    let card = written.card(&said);
-    let made = packed_and_kept(
-        keeping,
-        from,
-        Card {
-            toml: &toml,
-            name: name.clone(),
-            marked: card,
-            version,
-            uses,
-            scripts: &[],
-            shows: &[],
-        },
-        Ok(said),
-        false,
-    )?;
-    // A kept one of that name not on the lamp gives way to the person's
-    // newer words (Seventh's P2 on #5072): the new one goes on in its place.
-    if let Err(why) = forget_others(&keeping.directory, name, from) {
-        eprintln!("lamp-voice: an older kept skill of that name stays: {why}");
-    }
-    Ok(made)
 }
 
 /// Where pushed skills are, beside `installed` (lamp-skills' `PUSHED_DIR`).
@@ -10567,8 +10535,8 @@ pub struct Asked<'a> {
     /// `request` argument, which may carry a read's (App Only's P1 on
     /// #6142). `None` for the app's typed ask, held to `request`.
     pub heard: Option<&'a str>,
-    /// The judge of a voice make with no word of the ask (#7621,
-    /// [`UNRELATED_ENVIRONMENT`]): none for the app's, and none off.
+    /// The judge of a voice make with no word of the ask (#7621): none for
+    /// the app's.
     pub judge: Option<Judge<'a>>,
     /// The engine whose answer this is ([`MadeWith`]), written on the card
     /// and in the index always (#8157).
@@ -10614,6 +10582,20 @@ pub fn keep_asked(
     // A `do.task` running the agent's path is the agent's only with the
     // lamp's own script there, byte for byte (El's P2 on #7261).
     let _agent_script = AgentScript::set(agent_script_only(&files.scripts));
+    // A light's colour under another name of one it has, and a said start
+    // beside the asks that start it (#10046): one text read from here on.
+    // The person's one-word phrase kept as the lamp's two-word one (Leo,
+    // 10 Dec), its asks lifted to the top first.
+    let line = request.heard.unwrap_or(request.request);
+    for (_, show) in &mut files.shows {
+        *show = show_colour_named(show);
+    }
+    let name = card_name(&files.card).unwrap_or_default();
+    files.toml = one_word_asks_kept(
+        &said_beside_asks_taken(&colour_named(&asks_lifted(&files.toml))),
+        line,
+        &|ask| ask_taken(&keeping.installed, &keeping.directory, &name, ask).is_some(),
+    );
     // A start said to the lamp (#6526), only with its switch: kept as a
     // function the voice picks, never a trigger on what the room says.
     // Off, a `[said]` goes on below and is refused as any part a made
@@ -10638,10 +10620,7 @@ pub fn keep_asked(
     // A repeat in the request's words, or the heard line's (read with
     // [`LOOSE_ENVIRONMENT`] on alone).
     let repeat = repeat_asked(request.request).or_else(|| request.heard.and_then(repeat_asked));
-    // A behaviour nudge keeps the lamp's manners, sip-of-water's, even
-    // loosened (#6811, with [`REACTIONS_ENVIRONMENT`] on): marked as asked.
-    let limits =
-        limits_asked(request.request) || (reactions_on() && behaviour_trigger_of(&files.toml));
+    let limits = limits_asked(request.request);
     // A say in a form `pack` takes made the voice's own (#8514), before
     // it is paced and checked: one journal line naming the skill and what
     // changed, never its words.
@@ -10669,7 +10648,6 @@ pub fn keep_asked(
     // found after a say or a hear, that breaks a rule no writer can change
     // is said at once, with no repair; the rest held to their line, an ask
     // that doesn't start their phrase needing two words of its own.
-    let line = request.heard.unwrap_or(request.request);
     if let Some(refused) = their_ask_refused(&files.toml, line) {
         return Err(refused);
     }
@@ -11782,8 +11760,7 @@ pub fn kept_names(directory: &Path) -> Vec<String> {
 
 /// `card` written to a folder of this call's own, checked and packed by
 /// `lamp-skills pack`, and kept from `from` once `said` is; `added` is kept
-/// in the index as `"added": "file"`. What [`keep`], [`keep_added`] and
-/// [`keep_written`] share.
+/// in the index as `"added": "file"`. Shared by [`keep`] and [`keep_added`].
 fn packed_and_kept(
     keeping: &Keeping,
     from: &str,
@@ -15662,6 +15639,19 @@ say = { text = "Welcome back!" }
                 .0
                 .contains("without asking for its voice")
         );
+        // #10046: a hum written with `sound = true` in place of its voice,
+        // as the lamp's model wrote every hum on a clock: the refusal its
+        // repair is told names the hum, speak and that no sound key is.
+        let sounded = hum.replace("speak = true\n", "sound = true\n");
+        assert_eq!(capped(&sounded).unwrap_err().0, VOICE_NOT_ASKED);
+        // Tidied, `sound` is taken out, beside `speak` or in its place:
+        // `lamp-skills` has no such permission.
+        let both = hum.replace("speak = true\n", "speak = true\nsound = true\n");
+        assert_eq!(tidied(&both), hum);
+        assert_eq!(tidied(&sounded), hum.replace("speak = true\n", ""));
+        for named in ["or hum", "speak = true", "for the hum too", "named sound"] {
+            assert!(VOICE_NOT_ASKED.contains(named), "{named}");
+        }
     }
 
     /// The card's name, `made: here` and its maker in its front matter,
@@ -16129,15 +16119,15 @@ light = { colour = "green", level = 3, for = "20s" }
                             lines.starts_with(&format!(
                                 "The lamp has nothing that reads that: {part}. Read only one \
                                  of these topics, each with the fields it carries: \
-                                 voice/state (state); room/presence (someone, nobody_s, by); \
-                                 humans/faces/tracked (faces); "
+                                 voice/state (state);room/presence (someone,nobody_s,by);\
+                                 humans/faces/tracked (faces);"
                             )),
                             "{lines}"
                         );
                         assert!(
                             lines.contains(
-                                "air/state (pm1_0, pm2_5, pm4_0, pm10, humidity, \
-                                            temperature, co2_ppm, feel)"
+                                "air/state (pm1_0,pm2_5,pm4_0,pm10,humidity,temperature,\
+                                            co2_ppm,feel)"
                             ),
                             "{lines}"
                         );
@@ -16208,7 +16198,7 @@ light = { colour = "green", level = 3, for = "20s" }
         let heard = made_with("topic = \"voice/heard\"\nfield = \"text\"\n", light);
         assert!(unread(&toml::from_str(&heard).unwrap()).is_none());
         // The making model is told the same list.
-        assert_eq!(readable_named().split("; ").count(), SAYABLE_TOPICS.len());
+        assert_eq!(readable_named().split(';').count(), SAYABLE_TOPICS.len());
     }
 
     /// #7357, Seventh's HOLD at d76106fea2: a topic the lamp has is one
@@ -16352,6 +16342,36 @@ light = { colour = "green", level = 3, for = "20s" }
         }
     }
 
+    /// Reviewer-three's P2 on #9692: the trigger's header spelled otherwise,
+    /// still valid TOML and kept by `make_no_cannot::block_kept`, is raised
+    /// to the least too and told once through make_no_cannot's path; the
+    /// model's other text is kept, its cooldown value alone changed.
+    #[test]
+    fn a_clock_watch_is_raised_whatever_its_trigger_header_spelling() {
+        let answer = format!("tell: {}\n", crate::make_no_cannot::TELL_ONCE);
+        for header in ["[trigger]", "[trigger] # polling", "[ trigger ]"] {
+            let block = format!(
+                "[permissions]\ntopics = [\"clock/local\"]\n\n{header}\ntopic = \"clock/local\"\n\
+                 field = \"known\"\nequals = true\ncooldown = \"1h\"\n"
+            );
+            let block = crate::make_no_cannot::block_kept(&block).expect("kept");
+            assert!(
+                !crate::make_no_cannot::told_once(&answer, &block),
+                "{header}"
+            );
+            let raised = watch_raised_to_least(&block).expect(header);
+            assert_eq!(
+                raised,
+                block.replace("cooldown = \"1h\"", "cooldown = \"90m\""),
+                "{header}"
+            );
+            assert!(
+                crate::make_no_cannot::told_once(&answer, &raised),
+                "{header}"
+            );
+        }
+    }
+
     /// #7357: every topic `lamp_msgs` names (each `TOPIC` const and
     /// `TOPICS` list in its source, a census of the declarations) is one
     /// the lamp has ([`lamp_has`]): a topic declared and left out of
@@ -16482,7 +16502,10 @@ light = { colour = "green", level = 3, for = "20s" }
         }
         // The clock is lamp-skills' own, held to it there.
         assert_eq!(readable(CLOCK_TOPIC), ["day", "known", "minute"]);
-        assert_eq!(READABLE.len(), 8);
+        // A touch's one field a made skill tests, the head tap's (#10046),
+        // one its message carries (`a_tap_is_a_touch_trigger_never_a_pat`).
+        assert_eq!(readable(TOUCH_TOPIC), [TAP_TEST.0]);
+        assert_eq!(READABLE.len(), 9);
     }
 
     /// #6066: each step and trigger kind a skill can declare is kept and
@@ -17326,6 +17349,483 @@ light = { colour = "green", level = 3, for = "20s" }
         ));
     }
 
+    /// #10046: "dim the light low" was written with a level or a for
+    /// beside its dim, which `lamp-skills`' dim takes neither of, and the
+    /// loosening took the dim out. Tidied, they are taken out and the dim
+    /// kept; a colour's level and for stay.
+    #[test]
+    fn a_dims_level_and_for_are_tidied_out_and_the_dim_kept() {
+        let pet = "topic = \"controls/pet\"\nfield = \"ended\"\nequals = false\nrearm = \"ends\"\n";
+        let read = |text: &str| toml::from_str::<toml::Table>(text).unwrap();
+        let want = tidied(&made_with(pet, "light = { dim = 4 }"));
+        for step in [
+            "light = { level = 1, dim = 4 }",
+            "light = { dim = 4, for = \"5m\" }",
+            "light = { dim = 4, level = 1, for = \"10m\" }",
+        ] {
+            let tidy = tidied(&made_with(pet, step));
+            assert_eq!(read(&tidy), read(&want), "{step}: {tidy}");
+            capped(&tidy).unwrap();
+        }
+        let colour = made_with(
+            pet,
+            "light = { colour = \"warm\", level = 1, for = \"10m\" }",
+        );
+        assert!(tidied(&colour).contains("level = 1, for = \"10m\""));
+    }
+
+    /// #10046: "turn the light warm" and "fade the light up slowly" were
+    /// written "warm white", "warmwhite" and "warm_white" (41 drafts in two
+    /// eval runs), refused by lamp-skills and their colour loosened out.
+    /// Each name of a colour the light has is written as it, in the text,
+    /// by its meaning: a warm white is the light's `white` (a warm white
+    /// already), never `warm`'s amber;
+    /// a said start's light too; a colour none names, and words in a say,
+    /// are left as they came.
+    #[test]
+    fn a_lights_colour_under_another_name_is_written_as_the_lights_own() {
+        let pet = "topic = \"controls/pet\"\nfield = \"ended\"\nequals = false\nrearm = \"ends\"\n";
+        let lit = |colour: &str| {
+            made_with(
+                pet,
+                &format!("light = {{ colour = \"{colour}\", level = 3, for = \"10m\" }}"),
+            )
+        };
+        let want = lit("white");
+        for (name, meant) in [
+            ("warm white", "white"),
+            ("warmwhite", "white"),
+            ("warm_white", "white"),
+            ("Warm-White", "white"),
+            ("WARM", "warm"),
+        ] {
+            assert_eq!(colour_named(&lit(name)), lit(meant), "{name}");
+            capped(&colour_named(&lit(name))).unwrap();
+        }
+        let single = made_with(
+            pet,
+            "light = { colour = 'warm white', level = 3, for = \"10m\" }",
+        );
+        assert_eq!(colour_named(&single), want);
+        assert_eq!(
+            colour_named(&made_with(pet, "light = { colour = \"White\" }")),
+            made_with(pet, "light = { colour = \"white\" }")
+        );
+        for kept in [
+            want.clone(),
+            made_with(pet, "light = { colour = \"teal\", level = 3 }"),
+            made_with(pet, "say = { text = \"A warm white glow.\" }"),
+            "not = toml = at all".to_owned(),
+        ] {
+            assert_eq!(colour_named(&kept), kept);
+        }
+        assert_eq!(
+            colour_named(&made_with(pet, "light = { colour = \"magenta\" }")),
+            made_with(pet, "light = { colour = \"purple\" }")
+        );
+        // A show's frames too ("flash the light in colors").
+        let show = "[[light]]\ncolour = \"red\"\nlevel = 5\nfor = \"2s\"\n\n[[light]]\n\
+                    colour = \"magenta\"\nlevel = 1\nfor = \"2s\"\n";
+        assert_eq!(
+            show_colour_named(show),
+            show.replace("\"magenta\"", "\"purple\"")
+        );
+        let teal = show.replace("magenta", "teal");
+        assert_eq!(show_colour_named(&teal), teal);
+        // A said start's light is read after it (`keep_asked`).
+        set_said_here(Some(true));
+        let said = BUSY.replace("\"red\"", "\"warm white\"");
+        assert!(said_asked(&said).is_err());
+        assert_eq!(
+            said_asked(&colour_named(&said)).unwrap().unwrap().colour,
+            "white"
+        );
+        set_said_here(None);
+    }
+
+    /// #10046: "when I say lights out, turn the light off" was written with
+    /// its asks and a `[said]` start, refused ("asks beside [said]"), and
+    /// the said start's repair held it to one colour. With both switches
+    /// on, the said start beside the asks is taken out, as a table or one
+    /// line; alone, or with a switch off, it stays for the check. Its
+    /// repair is told the asks are the words named to start it.
+    #[test]
+    fn a_said_start_beside_the_asks_that_start_it_is_taken_out() {
+        let asks = "asks = [\"lights out\"]\nkind = \"installable\"\nversion = \"1.0.0\"\n\n\
+                    [permissions]\nlight = true\n\n[ask]\npolicy = \"nudge\"\n\n[[do]]\n\
+                    light = { out = true }\n";
+        let table = asks.replace(
+            "[ask]",
+            "[said]\ntold = \"lights out\"\nwhen = \"when they say lights out\"\n\n[ask]",
+        );
+        let line = asks.replace(
+            "version = \"1.0.0\"\n",
+            "version = \"1.0.0\"\nsaid = { told = \"lights out\", when = \"when they say it\" }\n",
+        );
+        let last = format!("{asks}\n[said]\ntold = \"lights out\"\nwhen = \"when they say it\"\n");
+        let read = |text: &str| toml::from_str::<toml::Table>(text).unwrap();
+        for (said, asked) in [(true, true), (true, false), (false, true)] {
+            set_said_here(Some(said));
+            set_asks_here(Some(asked));
+            for text in [&table, &line, &last] {
+                let taken = said_beside_asks_taken(text);
+                if said && asked {
+                    assert_eq!(read(&taken), read(asks), "{text}");
+                } else {
+                    assert_eq!(&taken, text);
+                }
+            }
+            // #10046's read: a said start told other words than its asks
+            // stays, for the check to refuse.
+            let busy = table.replace("told = \"lights out\"", "told = \"I'm busy\"");
+            assert_eq!(said_beside_asks_taken(&busy), busy);
+            assert!(said_asked(&busy).is_err());
+            let alone = table.replace("asks = [\"lights out\"]\n", "");
+            assert_eq!(said_beside_asks_taken(&alone), alone);
+            let Err(Refused(_, Some(lines))) = said_asked(&alone) else {
+                panic!("{alone}");
+            };
+            assert_eq!(lines.contains(SAID_OR_ASKS), asked, "{lines}");
+        }
+        set_said_here(None);
+        set_asks_here(None);
+    }
+
+    /// Leo's ruling, 10 Dec (#10046): the person's one-word phrase ("when I
+    /// say party, flash the light") is kept as the lamp's two-word phrase,
+    /// their word and "time", whatever asks the model wrote; never refused
+    /// for its one word, and said back with the phrase kept. A phrase of
+    /// more words, or none named, is left to the check as before.
+    #[test]
+    fn a_one_word_phrase_is_kept_as_the_lamps_two_word_one_and_said_back() {
+        for (line, kept) in [
+            ("When I say party, flash the light in colors.", "party time"),
+            (
+                "When I say sunrise, fade the light up slowly.",
+                "sunrise time",
+            ),
+            ("When I say ocean, turn the light blue.", "ocean time"),
+            (
+                "When I say candle, flicker the light orange.",
+                "candle time",
+            ),
+            (
+                "When I say agenda, read me today's calendar.",
+                "agenda time",
+            ),
+            (
+                "When I say quake, tell me the latest big earthquake.",
+                "quake time",
+            ),
+        ] {
+            assert_eq!(
+                one_word_ask(line, &|_| false).as_deref(),
+                Some(kept),
+                "{line}"
+            );
+        }
+        for line in [
+            "When I say reading time, turn the light warm.",
+            "Glow blue when I sit down.",
+            "say good morning at eight",
+            // "time" with either word after it is still the lamp's own.
+            "whenever you say time, glow blue",
+            // A sound heard, never a phrase of theirs.
+            "When you hear thunder, turn the light blue.",
+            "when I hear thunder, glow blue",
+            // What the lamp says, never the person's start (#10046's read).
+            "When I say good night, you say bye",
+            "When you say party, flash the light in colors.",
+            "if you said hello, glow green",
+        ] {
+            assert_eq!(one_word_ask(line, &|_| false), None, "{line}");
+        }
+        let line = "When I say sunrise, fade the light up slowly.";
+        let asks = |given: &str| {
+            format!(
+                "asks = [{given}]\nkind = \"installable\"\nversion = \"1.0.0\"\n\n\
+                 [permissions]\nlight = true\n\n[[do]]\nlight = {{ colour = \"warm\", level = \
+                 3, for = \"30s\" }}\n"
+            )
+        };
+        let want = asks("\"sunrise time\"");
+        let no_other = |_: &str| false;
+        set_asks_here(Some(true));
+        for given in [
+            "\"sunrise\"",
+            "\"say sunrise\"",
+            "\"sunrise light fade\", \"sunrise\"",
+        ] {
+            let kept = one_word_asks_kept(&asks(given), line, &no_other);
+            assert_eq!(kept, want, "{given}");
+            capped(&kept).unwrap();
+            asks_heard(&kept, line).unwrap();
+            assert!(their_ask_refused(&kept, line).is_none());
+            assert!(
+                plainly(&kept)
+                    .unwrap()
+                    .starts_with("When you say “sunrise time”,"),
+                "{}",
+                plainly(&kept).unwrap()
+            );
+        }
+        // Lifted first when written under a table (`keep_asked`).
+        let under = want
+            .replace("asks = [\"sunrise time\"]\n", "")
+            .replace("light = true\n", "light = true\nasks = [\"sunrise\"]\n");
+        assert_eq!(
+            toml::from_str::<toml::Table>(&one_word_asks_kept(
+                &asks_lifted(&under),
+                line,
+                &no_other
+            ))
+            .unwrap(),
+            toml::from_str::<toml::Table>(&want).unwrap()
+        );
+        assert_eq!(one_word_asks_kept(&want, line, &no_other), want);
+        let more = "When I say reading time, turn the light warm.";
+        assert_eq!(
+            one_word_asks_kept(&asks("\"reading\""), more, &no_other),
+            asks("\"reading\"")
+        );
+        let trigger = made_with(
+            "topic = \"controls/pet\"\nfield = \"ended\"\nequals = false\n",
+            "light = { out = true }",
+        );
+        assert_eq!(one_word_asks_kept(&trigger, line, &no_other), trigger);
+        // #10046's read: every other phrase the person named is kept, the
+        // one word alone rewritten, and a skill a trigger starts is left.
+        let both = "When I say party, flash the light, and when I say dance mode, do the same.";
+        let named = one_word_asks_kept(&asks("\"party\", \"dance mode\""), both, &no_other);
+        assert_eq!(named, asks("\"party time\", \"dance mode\""));
+        capped(&named).unwrap();
+        asks_heard(&named, both).unwrap();
+        let triggered = asks("\"party\"").replace(
+            "[[do]]",
+            "[trigger]\ntopic = \"controls/pet\"\nfield = \"ended\"\nequals = false\n\n[[do]]",
+        );
+        assert_eq!(one_word_asks_kept(&triggered, both, &no_other), triggered);
+        // #10046's read: "you say" is the lamp's line. Before, this gave
+        // ["bye time", "good night"]; now the asks stay as the person said
+        // them, and a lamp's line written as an ask is never kept as theirs.
+        let night = "When I say good night, you say bye";
+        let good_night = asks("\"good night\"");
+        assert_eq!(
+            one_word_asks_kept(&good_night, night, &no_other),
+            good_night
+        );
+        let party_bye = "When I say party, you say bye";
+        assert_eq!(
+            one_word_asks_kept(&asks("\"party\", \"bye\""), party_bye, &no_other),
+            asks("\"party time\"")
+        );
+        assert_eq!(
+            one_word_ask("If I say party, glow red", &no_other).as_deref(),
+            Some("party time")
+        );
+        assert_eq!(
+            one_word_ask("I said party, so glow red", &no_other).as_deref(),
+            Some("party time")
+        );
+        set_asks_here(Some(false));
+        assert_eq!(
+            one_word_asks_kept(&asks("\"sunrise\""), line, &no_other),
+            asks("\"sunrise\"")
+        );
+        set_asks_here(None);
+    }
+
+    /// #10046's review, P3: the lamp's two-word phrase for a one-word one
+    /// is held against the lamp's other skills, the built-in ones among
+    /// them ([`ask_taken`]): "sunset time" another skill's ask, "sunset
+    /// now" is kept, said back and passes the make's own checks; both
+    /// taken, nothing is rewritten, and the one word is refused as before.
+    #[test]
+    fn a_one_word_phrase_taken_by_another_skill_falls_back_to_now() {
+        let installed = std::env::temp_dir().join(format!("one-word-taken-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&installed);
+        let other = installed.join("sunset-glow");
+        fs::create_dir_all(&other).unwrap();
+        fs::write(other.join("skill.toml"), "asks = [\"sunset time\"]\n").unwrap();
+        let kept = installed.join("made");
+        fs::create_dir_all(&kept).unwrap();
+        set_asks_here(Some(true));
+        let line = "When I say sunset, glow orange.";
+        let taken = |ask: &str| ask_taken(&installed, &kept, "sunset", ask).is_some();
+        assert!(taken("sunset time") && !taken("sunset now"));
+        assert_eq!(one_word_ask(line, &taken).as_deref(), Some("sunset now"));
+        let text = "asks = [\"sunset\"]\nkind = \"installable\"\nversion = \"1.0.0\"\n\n\
+                    [permissions]\nlight = true\n\n[[do]]\nlight = { colour = \"orange\", \
+                    level = 3, for = \"30s\" }\n";
+        let now = one_word_asks_kept(text, line, &taken);
+        assert_eq!(now, text.replace("\"sunset\"", "\"sunset now\""));
+        capped(&now).unwrap();
+        asks_heard(&now, line).unwrap();
+        assert!(
+            plainly(&now)
+                .unwrap()
+                .starts_with("When you say “sunset now”,")
+        );
+        assert_eq!(
+            asks_taken(&installed, &kept, "sunset", &now),
+            None,
+            "the make's own clash check passes it"
+        );
+        // Both taken: as it came, for the check to refuse the one word.
+        let both = |_: &str| true;
+        assert_eq!(one_word_ask(line, &both), None);
+        assert_eq!(one_word_asks_kept(text, line, &both), text);
+        assert!(capped(text).is_err());
+        set_asks_here(None);
+        let _ = fs::remove_dir_all(&installed);
+    }
+
+    /// #10046's review, P1: with the product's switches (`LAMP_MADE_SKILL_LOOSE`
+    /// among them), a touch that isn't the head's tap ([`TAP_TEST`]) is
+    /// never kept in general words ("When its moment comes"): the button's
+    /// Stop tap, a stroke and a strip slide are touches too. Each is
+    /// refused with the tap's repair, in every mode; the tap is said
+    /// plainly. A `when` lamp-skills doesn't know on the tap is tidied out,
+    /// as on a pat. The making model's topic list names the touch with the
+    /// tap's one field, so it and the tap agree.
+    #[test]
+    fn a_touch_but_the_head_tap_is_never_kept_in_general_words() {
+        set_loose_here(Some(true));
+        set_asks_here(Some(true));
+        set_said_here(Some(true));
+        let light = "light = { colour = \"blue\", level = 3, for = \"5s\" }";
+        let tap = "topic = \"controls/touch\"\nfield = \"when_speaking\"\nequals = \"attend\"\n\
+                   rearm = \"ends\"\n";
+        for (reads, general) in [(false, true), (true, true), (false, false)] {
+            assert!(
+                plainly_as(&made_with(tap, light), reads, general)
+                    .unwrap()
+                    .starts_with("When someone taps its head,")
+            );
+            for test in [
+                "field = \"gesture\"\nequals = \"tap\"\n",
+                "",
+                "field = \"when_speaking\"\nequals = \"stop\"\n",
+                "field = \"source\"\nequals = \"strip\"\n",
+            ] {
+                let touch = made_with(&format!("topic = \"controls/touch\"\n{test}"), light);
+                match plainly_as(&touch, reads, general) {
+                    Err(Refused(_, Some(lines))) => assert!(
+                        lines.contains("when_speaking, equals attend"),
+                        "{test}, {reads} {general}: {lines}"
+                    ),
+                    other => panic!("{test}, {reads} {general}: {other:?}"),
+                }
+            }
+        }
+        // The same through the product's path: never said in general words.
+        let stop = made_with(
+            "topic = \"controls/touch\"\nfield = \"gesture\"\nequals = \"tap\"\n",
+            light,
+        );
+        assert!(said_mannered(&stop, &[]).is_err());
+        assert!(said_mannered(&made_with(tap, light), &[]).is_ok());
+        // An unknown `when` on the tap is tidied out (c).
+        let when = made_with(&format!("{tap}when = \"tapped\"\n"), light);
+        assert_eq!(tidied(&when), made_with(tap, light));
+        // The list told the making model names the touch and its field.
+        assert!(readable_named().contains("controls/touch (when_speaking)"));
+        set_loose_here(None);
+        set_asks_here(None);
+        set_said_here(None);
+    }
+
+    /// #10046: "when I tap you, turn the light blue" was made on a pat
+    /// (`controls/pet`), the one hand trigger the making model was told. A
+    /// head tap is said on `controls/touch`, the one touch with
+    /// `when_speaking = "attend"` (lamp-controls' `TouchEngine`); the
+    /// button's Stop tap and a strip touch say "stop". The tap is told,
+    /// kept and said, a hand's alone; any other test of the touch is
+    /// repaired to it, never "can't yet".
+    #[test]
+    fn a_tap_is_a_touch_trigger_never_a_pat() {
+        let tap = "topic = \"controls/touch\"\nfield = \"when_speaking\"\nequals = \"attend\"\n\
+                   rearm = \"ends\"\n";
+        let text = made_with(
+            tap,
+            "light = { colour = \"blue\", level = 3, for = \"5s\" }",
+        );
+        capped_with(&text, false).unwrap();
+        assert_eq!(
+            plainly_with(&text, false).unwrap(),
+            "When someone taps its head, it glows blue at level 3 for 5 seconds. It starts on \
+             its own."
+        );
+        let table: toml::Table = toml::from_str(&text).unwrap();
+        assert!(unread(&table).is_none());
+        assert!(!trigger_starts(&table), "a hand's trigger");
+        // A test of the gesture, which the button's Stop tap says too, or
+        // of the Stop: repaired to the head's tap.
+        for test in [
+            "field = \"gesture\"\nequals = \"tap\"\n",
+            "field = \"when_speaking\"\nequals = \"stop\"\n",
+        ] {
+            let made = made_with(
+                &format!("topic = \"controls/touch\"\n{test}"),
+                "light = { out = true }",
+            );
+            match plainly_with(&made, false) {
+                Err(Refused(_, Some(lines))) => {
+                    assert!(lines.contains("when_speaking, equals attend"), "{lines}")
+                }
+                other => panic!("{test}: {other:?}"),
+            }
+        }
+        // The making model is told the tap beside the pat.
+        assert!(TRIGGER_MEANINGS.contains(
+            "a tap: \"controls/touch\", \"when_speaking\", equals \"attend\", both rearm = \
+             \"ends\""
+        ));
+        // The field and its value are the message's own, as serialized, for
+        // a head tap only.
+        let touch = |source, gesture, speaking| {
+            serde_json::to_value(lamp_msgs::TouchEvent {
+                stamp: lamp_msgs::ClockStamp {
+                    clock_id: "c".into(),
+                    at_us: 1,
+                    sequence: 1,
+                },
+                session_id: "s".into(),
+                reader_session_id: "r".into(),
+                enabled: true,
+                source,
+                name: "head".into(),
+                contact_id: 1,
+                gesture,
+                when_speaking: speaking,
+                when_quiet: lamp_msgs::TouchIntent::Attend,
+                when_asleep: Some(lamp_msgs::TouchIntent::Wake),
+                began_us: 1,
+                observed_us: 1,
+                released_us: Some(1),
+                active_mask: 1,
+                active_names: Vec::new(),
+                position: None,
+                toward_pad: None,
+                distance: 0.0,
+                speed: 0.0,
+            })
+            .unwrap()
+        };
+        let head_tap = touch(
+            lamp_msgs::TouchSource::Head,
+            lamp_msgs::TouchGesture::Tap,
+            lamp_msgs::TouchIntent::Attend,
+        );
+        assert_eq!(head_tap[TAP_TEST.0], TAP_TEST.1);
+        let stop_press = touch(
+            lamp_msgs::TouchSource::Primary,
+            lamp_msgs::TouchGesture::Tap,
+            lamp_msgs::TouchIntent::Stop,
+        );
+        assert_ne!(stop_press[TAP_TEST.0], TAP_TEST.1);
+    }
+
     /// The person hears why a make failed in plain words, with what to try:
     /// no file's, part's or program's name.
     #[test]
@@ -18070,11 +18570,6 @@ light = { colour = "green", level = 3, for = "20s" }
         let _ = fs::remove_dir_all(&dir);
     }
 
-    /// Now, as the index's times are kept.
-    fn now_ms() -> u64 {
-        crate::app_make::now_unix_ms()
-    }
-
     const INSTRUCTIONS: &str = "Dim the light to level 2.\nSay \"focus time\" once, then stay quiet \
                                 for 25 minutes.\n\tNo music.";
 
@@ -18082,11 +18577,7 @@ light = { colour = "green", level = 3, for = "20s" }
         Written::new("study-mode", "when I say study mode", INSTRUCTIONS).unwrap()
     }
 
-    /// A skill written in the app (`LAMP_SKILL_WRITTEN`): its skill.toml
-    /// is a function with no trigger, never started by itself, whose
-    /// answer is the person's words as written; its card is marked made
-    /// here and written in the app, the instructions its body; and it is
-    /// said plainly as what it does.
+    /// Existing written packages still pass the install check.
     #[test]
     fn a_written_skill_is_a_function_with_the_text_as_written_and_no_trigger() {
         let written = study_mode();
@@ -18127,41 +18618,6 @@ light = { colour = "green", level = 3, for = "20s" }
              wrote: Dim the light to level 2. Say \"focus time\" once, then stay quiet for…"
         );
         assert!(said.chars().count() <= MOST_PLAIN_CHARS, "{said}");
-        let card = written.card(&said);
-        assert!(card.starts_with("---\nname: study-mode\ndescription: \"When you ask for it"));
-        assert!(card.contains("Say 'focus time' once"), "{card}");
-        assert!(card.contains("\nmade: here\nwritten: app\n---\n"), "{card}");
-        assert!(card.ends_with(&format!("---\n{INSTRUCTIONS}\n")), "{card}");
-    }
-
-    /// Kept as a made skill is, with what it does said plainly; keeping
-    /// alone marks nothing to go on and puts nothing into the skills
-    /// folder: [`put_on`] does, next.
-    #[test]
-    fn a_written_skill_is_kept_and_nothing_goes_on_by_keeping_alone() {
-        let (root, keeping) = crate::make_skill_local::tests::keeping("written-kept");
-        let installed = root.join("skills");
-        fs::create_dir_all(&installed).unwrap();
-        let made = keep_written(&study_mode(), "written:app:1:1", &keeping, &installed).unwrap();
-        assert_eq!(made.name, "study-mode");
-        assert!(
-            made.description
-                .starts_with("When you ask for it (when I say study mode)")
-        );
-        assert_eq!(made.uses.spoken(), "its voice");
-        assert_eq!(index(&keeping.directory)[0]["uses"]["speak"], true);
-        assert_eq!(going_on(&keeping.directory, &made.sha256, now_ms()), None);
-        assert_eq!(fs::read_dir(&installed).unwrap().count(), 0);
-        // The same ask again: the kept one.
-        let again = keep_written(&study_mode(), "written:app:1:1", &keeping, &installed).unwrap();
-        assert_eq!(again, made);
-        // Marked to go on: only then may the helper put it on.
-        goes_on(&keeping.directory, &made.sha256, now_ms()).unwrap();
-        assert_eq!(
-            going_on(&keeping.directory, &made.sha256, now_ms()),
-            Some("study-mode".to_owned())
-        );
-        let _ = fs::remove_dir_all(&root);
     }
 
     /// A said start as the making model writes it (#6526): "when I'm
@@ -18393,71 +18849,6 @@ light = { colour = "green", level = 3, for = "20s" }
         }
         assert!(index(&keeping.directory).is_empty());
         set_said_here(None);
-        let _ = fs::remove_dir_all(&root);
-    }
-
-    /// A name any skill on the lamp has, installed or pushed, gets the first
-    /// free one. A kept one of that name not on, marked to go on or
-    /// not, is replaced by the new one, its package and its mark with it,
-    /// so a fix sent after it goes at once (Seventh's P2 on #5072).
-    #[test]
-    fn a_written_skill_takes_no_name_a_skill_has() {
-        let (root, keeping) = crate::make_skill_local::tests::keeping("written-taken");
-        let installed = root.join("skills");
-        for on_lamp in [
-            installed.join("study-mode"),
-            root.join("skills-dev/study-mode"),
-        ] {
-            fs::create_dir_all(&on_lamp).unwrap();
-            let made =
-                keep_written(&study_mode(), "written:app:1:1", &keeping, &installed).unwrap();
-            assert_eq!(made.name, "study-mode-2");
-            fs::remove_dir_all(&on_lamp).unwrap();
-        }
-        assert_eq!(index(&keeping.directory).len(), 1);
-        write_index(&keeping.directory, &[]).unwrap();
-        // Kept and not yet asked about: the next takes its place.
-        keep_written(&study_mode(), "written:app:2:1", &keeping, &installed).unwrap();
-        let first = keep_written(&study_mode(), "written:app:3:1", &keeping, &installed).unwrap();
-        let entries = index(&keeping.directory);
-        assert_eq!(entries.len(), 1);
-        assert_eq!(entries[0]["from"], "written:app:3:1");
-        // Marked to go on and not on (the helper refused it): a fix goes at
-        // once, and the old mark is gone with it.
-        goes_on(&keeping.directory, &first.sha256, now_ms()).unwrap();
-        assert!(going_on(&keeping.directory, &first.sha256, now_ms()).is_some());
-        let fixed = keep_written(&study_mode(), "written:app:3:2", &keeping, &installed).unwrap();
-        assert_eq!(index(&keeping.directory).len(), 1);
-        assert_eq!(index(&keeping.directory)[0]["from"], "written:app:3:2");
-        // Its mark ran out, not on: the new one takes its place too.
-        let long_ago = now_ms() - GOES_ON_WITHIN.as_millis() as u64 - 1_000;
-        goes_on(&keeping.directory, &fixed.sha256, long_ago).unwrap();
-        let first = fixed;
-        // An older one of that name, said no to, with a package of its own.
-        let older = keeping.directory.join("study-mode-0.9.0-000000000000.tar");
-        fs::write(&older, b"older").unwrap();
-        let mut entries = index(&keeping.directory);
-        entries.insert(
-            0,
-            json!({"from": "written:app:0:1", "name": "study-mode", "package": "study-mode-0.9.0-000000000000.tar", "sha256": "0", "goes_on_at_unix_ms": long_ago}),
-        );
-        write_index(&keeping.directory, &entries).unwrap();
-        let rewritten =
-            Written::new("study-mode", "when I say study mode", "Dim the light.").unwrap();
-        let second = keep_written(&rewritten, "written:app:4:1", &keeping, &installed).unwrap();
-        let entries = index(&keeping.directory);
-        assert_eq!(entries.len(), 1);
-        assert_eq!(entries[0]["from"], "written:app:4:1");
-        assert!(!older.exists());
-        // The test's packer packs the same bytes whatever the words: one
-        // package stands for both, and it stays while one names it.
-        assert_eq!(second.package, first.package);
-        assert!(second.package.exists());
-        goes_on(&keeping.directory, &second.sha256, long_ago).unwrap();
-        let third = keep_written(&rewritten, "written:app:5:1", &keeping, &installed).unwrap();
-        assert_eq!(third.package, second.package);
-        assert!(third.package.exists());
-        assert_eq!(index(&keeping.directory).len(), 1);
         let _ = fs::remove_dir_all(&root);
     }
 
@@ -20340,7 +20731,7 @@ light = { colour = "green", level = 3, for = "20s" }
             WRITE_NOT_FIXED.to_owned(),
             WRITTEN_UNSAID.to_owned(),
             EXAMPLE_GIVEN_BACK_WHY.to_owned(),
-            "it would say something without asking for its voice (speak = true)".to_owned(),
+            VOICE_NOT_ASKED.to_owned(),
             "Can't be said plainly: [[do]] step 1, body (gesture, for)".to_owned(),
             "trigger topic room/stood_up, its when".to_owned(),
             "not packed: lamp-skills refused skill.toml".to_owned(),
@@ -22046,7 +22437,6 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
     /// no word of what was nearly made.
     #[test]
     fn a_made_skill_judged_not_what_was_asked_is_refused_and_nothing_kept() {
-        set_unrelated_here(Some(true));
         set_english_here(Some(true));
         set_asks_here(Some(true));
         let (root, keeping) = crate::make_skill_local::tests::keeping("unrelated-made");
@@ -22095,17 +22485,16 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
         assert!(index(&keeping.directory).is_empty(), "nothing kept");
         set_asks_here(None);
         set_english_here(None);
-        set_unrelated_here(None);
         let _ = fs::remove_dir_all(&root);
     }
 
     /// #7621: the judge fails open. A yes, an unclear answer, a timeout or
     /// an error keeps the skill; a moon ask's moon-time shares a word and
-    /// is kept with no call; off, or in another language, even Fourteen's
-    /// line keeps it with no call, exactly as before; and with no judge
-    /// (the app's make) nothing is refused.
+    /// is kept with no call; in another language even Fourteen's line keeps
+    /// it with no call, exactly as before; and with no judge (the app's
+    /// make) nothing is refused.
     #[test]
-    fn the_judge_fails_open_and_off_or_not_english_nothing_is_judged() {
+    fn the_judge_fails_open_and_not_english_nothing_is_judged() {
         set_asks_here(Some(true));
         let (root, keeping) = crate::make_skill_local::tests::keeping("unrelated-kept");
         let moon = "when I say moon time, tell me a moon fact";
@@ -22113,18 +22502,16 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
         let unclear = |_: &str| Judged::Unclear;
         let timeout = |_: &str| Judged::Timeout;
         let failed = |_: &str| Judged::Failed;
-        type Case<'a> = (bool, bool, &'a str, &'a str, &'a dyn Fn(&str) -> Judged);
-        let cases: [Case<'_>; 7] = [
-            (true, true, moon, moon, &never_judged),
-            (true, true, FOURTEEN_ASK, FOURTEEN, &yes),
-            (true, true, FOURTEEN_ASK, FOURTEEN, &unclear),
-            (true, true, FOURTEEN_ASK, FOURTEEN, &timeout),
-            (true, true, FOURTEEN_ASK, FOURTEEN, &failed),
-            (false, true, FOURTEEN_ASK, FOURTEEN, &never_judged),
-            (true, false, FOURTEEN_ASK, FOURTEEN, &never_judged),
+        type Case<'a> = (bool, &'a str, &'a str, &'a dyn Fn(&str) -> Judged);
+        let cases: [Case<'_>; 6] = [
+            (true, moon, moon, &never_judged),
+            (true, FOURTEEN_ASK, FOURTEEN, &yes),
+            (true, FOURTEEN_ASK, FOURTEEN, &unclear),
+            (true, FOURTEEN_ASK, FOURTEEN, &timeout),
+            (true, FOURTEEN_ASK, FOURTEEN, &failed),
+            (false, FOURTEEN_ASK, FOURTEEN, &never_judged),
         ];
-        for (index, (on, english, request, line, judge)) in cases.into_iter().enumerate() {
-            set_unrelated_here(Some(on));
+        for (index, (english, request, line, judge)) in cases.into_iter().enumerate() {
             set_english_here(Some(english));
             let made = keep_asked(
                 &answer(MOON_TIME, MOON_CARD),
@@ -22139,7 +22526,6 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
                 "{index}"
             );
         }
-        set_unrelated_here(Some(true));
         set_english_here(Some(true));
         let unjudged = Asked {
             request: FOURTEEN_ASK,
@@ -22173,7 +22559,6 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
         }
         set_asks_here(None);
         set_english_here(None);
-        set_unrelated_here(None);
         let _ = fs::remove_dir_all(&root);
     }
 
@@ -22201,7 +22586,6 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
     /// "goodnight".
     #[test]
     fn makes_sharing_a_word_are_kept_with_no_judge() {
-        set_unrelated_here(Some(true));
         set_english_here(Some(true));
         let makes: [(&str, &str, &str, String); 10] = [
             (
@@ -22301,14 +22685,12 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
             assert!(judged_unrelated(&files, &asked), "{name}");
         }
         set_english_here(None);
-        set_unrelated_here(None);
     }
 
     /// #7621: the overlap's fast pass adds no call and next to no time,
     /// printed for the report.
     #[test]
     fn the_fast_pass_adds_next_to_no_time() {
-        set_unrelated_here(Some(true));
         set_english_here(Some(true));
         let files = made_files(
             "water-reminder",
@@ -22328,7 +22710,6 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
         println!("#7621 fast pass: {} us a make", each.as_micros());
         assert!(each < Duration::from_millis(5), "{each:?}");
         set_english_here(None);
-        set_unrelated_here(None);
     }
 
     /// #7621, the adversarial read's P1s: eleven paraphrased makes with no
@@ -22336,7 +22717,6 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
     /// and morning-skip makes of Fourteen's line are refused by a no.
     #[test]
     fn paraphrased_makes_judged_yes_are_kept() {
-        set_unrelated_here(Some(true));
         set_english_here(Some(true));
         let makes: [(&str, &str, &str, String); 11] = [
             (
@@ -22450,7 +22830,6 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
         assert_eq!(Judged::read("Nope"), Judged::Unclear);
         assert_eq!(Judged::read(""), Judged::Unclear);
         set_english_here(None);
-        set_unrelated_here(None);
     }
 
     /// #7245: a made skill started by its asks alone that plays a light
@@ -22587,164 +22966,15 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
         let _ = fs::remove_dir_all(&dir);
     }
 
-    /// A whole made skill of `trigger` (a `[trigger]` table's lines, or
-    /// none) and `steps` (each a `[[do]]` step's lines), for the quick
-    /// reaction's tests (#6811).
-    fn reaction_of(top: &str, trigger: Option<&str>, steps: &[&str]) -> String {
-        let trigger = trigger.map_or(String::new(), |trigger| format!("[trigger]\n{trigger}\n"));
-        let steps: String = steps
-            .iter()
-            .map(|step| format!("[[do]]\n{step}\n"))
-            .collect();
-        format!(
-            "{top}kind = \"installable\"\nversion = \"1.0.0\"\n\n[permissions]\nlight = true\n\
-             body = true\nspeak = true\n\n{trigger}[ask]\npolicy = \"nudge\"\n\n{steps}"
-        )
-    }
-
-    /// The scope asked after the first builder's ruling on #6811 (his yes
-    /// at 16:34): only a quick reaction stays DeepSeek's, by its start and
-    /// its step kinds alone. A phrase that turns the light on and a pat
-    /// that nods are; a say at 8 am, one on someone at the desk, a guard, a
-    /// task or a read beside a pat are not.
-    #[test]
-    fn a_quick_reaction_is_a_persons_act_with_only_light_body_or_words() {
-        let phrase = "asks = [\"lights please\"]\n";
-        let pet = "topic = \"controls/pet\"\nfield = \"ended\"\nequals = false\nrearm = \"ends\"";
-        let touch =
-            "topic = \"controls/touch\"\nfield = \"enabled\"\nequals = true\nrearm = \"ends\"";
-        let eight = "topic = \"clock/local\"\nfield = \"known\"\nequals = true\nrearm = \"ends\"\n\
-                     during = { from = \"08:00\", to = \"08:01\" }";
-        let presence =
-            "topic = \"room/presence\"\nfield = \"someone\"\nequals = true\nfor = \"30m\"";
-        let light = "light = { colour = \"green\", level = 3 }";
-        let nod = "body = { gesture = \"nod\" }";
-        let say = "say = { text = \"Good morning!\" }";
-        // DeepSeek's: phrase to light, pat to nod, touch to a say and a
-        // hum, a run only when asked.
-        for made in [
-            reaction_of(phrase, None, &[light]),
-            reaction_of("", Some(pet), &[nod]),
-            reaction_of("", Some(touch), &[say, "cue = \"hum\""]),
-            reaction_of("", None, &[light, nod]),
-        ] {
-            assert!(quick_reaction(&made), "{made}");
-            assert_eq!(not_a_reaction(&answer(&made, CARD)), None, "{made}");
-        }
-        // The agent's: the clock, someone at the desk, any other sensor, a
-        // guard, a task, a read, nothing it does, or what can't be read.
-        let guarded = format!(
-            "{}\n[[while]]\ntopic = \"voice/state\"\nfield = \"state\"\nequals = \"resting\"\n",
-            reaction_of("", Some(pet), &[nod])
-        );
-        let task = reaction_of(
-            "",
-            Some(pet),
-            &["task = { task = \"tidy\", run = \"scripts/main.py\" }"],
-        );
-        let read = reaction_of(
-            phrase,
-            None,
-            &["read = { service = \"gmail\", what = \"recent\" }"],
-        );
-        for (made, why) in [
-            (reaction_of("", Some(eight), &[say]), "on clock/local"),
-            (reaction_of("", Some(presence), &[say]), "on room/presence"),
-            (
-                reaction_of(
-                    "",
-                    Some("topic = \"air/state\"\nfield = \"co2_ppm\"\nabove = 1200"),
-                    &[light],
-                ),
-                "on air/state",
-            ),
-            (guarded, "on controls/pet"),
-            (task, "on controls/pet"),
-            (read, "not a quick reaction"),
-            (reaction_of("", Some(pet), &[]), "on controls/pet"),
-        ] {
-            assert!(!quick_reaction(&made), "{made}");
-            assert_eq!(
-                not_a_reaction(&answer(&made, CARD)).as_deref(),
-                Some(why),
-                "{made}"
-            );
-        }
-        assert!(!quick_reaction("not toml ["));
-        // No skill in the answer, a one-off reminder's cannot among them:
-        // its own route, never the agent's make.
-        for answer in [
-            "cannot: I can't do that yet: a reminder. Ask me for a reminder instead, like \
-             'remind me every hour to stand up'.",
-            "no blocks here",
-        ] {
-            assert_eq!(not_a_reaction(answer), None, "{answer}");
-        }
-    }
-
     /// lamp-9adf, 18 Nov: "tell me the price of Zorbo coin" was kept as a
     /// say of DeepSeek's own `internet:` line, read aloud as it stood. A
     /// say that is the model's marker (`internet:` or `cannot:`) is never
-    /// a quick reaction, so the lamp's agent makes it, and never kept, on
-    /// any route and whatever the switches.
+    /// kept.
     const ZORBO_TOML: &str = "kind = \"installable\"\nversion = \"1.0.0\"\n\
                               permissions = { speak = true }\n\
                               asks = [\"tell me the price of Zorbo coin\"]\n\
                               [ask]\npolicy = \"nudge\"\n\
                               [[do]]\nsay = { text = \"internet: current price of Zorbo coin\" }\n";
-
-    #[test]
-    fn a_say_of_the_models_marker_is_no_quick_reaction() {
-        assert!(!quick_reaction(ZORBO_TOML));
-        assert_eq!(
-            not_a_reaction(&answer(ZORBO_TOML, CARD)).as_deref(),
-            Some("not a quick reaction")
-        );
-        for marker in ["  Internet: the price", "CANNOT: look it up", "cannot:x"] {
-            let made = ZORBO_TOML.replace("internet: current price of Zorbo coin", marker);
-            assert!(!quick_reaction(&made), "{made}");
-        }
-        // Exact words of the person's own are still DeepSeek's.
-        let coffee = ZORBO_TOML.replace(
-            "internet: current price of Zorbo coin",
-            "go get that coffee, champ",
-        );
-        assert!(quick_reaction(&coffee), "{coffee}");
-        assert_eq!(not_a_reaction(&answer(&coffee, CARD)), None);
-        // Only at its start: a word inside the line is words.
-        let inside = ZORBO_TOML.replace(
-            "internet: current price of Zorbo coin",
-            "the internet: what a place",
-        );
-        assert!(quick_reaction(&inside), "{inside}");
-    }
-
-    /// The owner's "do it like V1" on #7764: the first call's judgement
-    /// read as the model's bool alone; anything else is unsure.
-    #[test]
-    fn a_reaction_judgement_is_read_as_its_bool_alone() {
-        for (answer, judged) in [
-            (
-                "{\"quick_reaction\": true, \"reason\": \"a pat\"}",
-                Some(true),
-            ),
-            (
-                "```json\n{\"quick_reaction\": false, \"reason\": \"a price\"}\n```",
-                Some(false),
-            ),
-            ("{\"quick_reaction\": \"yes\"}", None),
-            ("{\"reason\": \"a pat\"}", None),
-            ("true", None),
-            ("", None),
-            ("{not json}", None),
-        ] {
-            assert_eq!(reaction_judged(answer), judged, "{answer}");
-        }
-        assert_eq!(
-            reaction_brief("  when I pat you, glow "),
-            "Request: when I pat you, glow"
-        );
-    }
 
     #[test]
     fn a_say_of_the_models_marker_is_never_kept() {
@@ -22761,71 +22991,13 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
             " Cannot: check prices",
         );
         assert_eq!(capped(&cannot).unwrap_err().0, SAY_IS_MARKER);
-        // Whatever the route's switch.
-        for on in [Some(false), Some(true)] {
-            set_reactions_here(on);
-            assert_eq!(capped(ZORBO_TOML).unwrap_err().0, SAY_IS_MARKER);
-        }
-        set_reactions_here(None);
+        assert_eq!(capped(ZORBO_TOML).unwrap_err().0, SAY_IS_MARKER);
         let coffee = ZORBO_TOML.replace(
             "internet: current price of Zorbo coin",
             "go get that coffee, champ",
         );
         assert!(capped(&coffee).is_ok(), "{coffee}");
         set_asks_here(None);
-    }
-
-    /// sip-of-water's guards in the agent's template (#6811, points 2 and
-    /// 3), with the switch on: the voice's cap and the say-back take them,
-    /// voice/state and room/activity in `[[while]]` said plainly and
-    /// counted toward nothing; and a guard read another way, or a
-    /// `[[while]]` on any other topic, is still a part it can't say. Off,
-    /// as before, a `[[while]]` is never said.
-    #[test]
-    fn the_templates_guards_are_said_plainly_and_any_other_while_is_not() {
-        let template = behaviour_template_toml().to_owned();
-        set_reactions_here(Some(false));
-        assert!(capped_with(&template, false).is_ok());
-        assert!(plainly_with(&template, false).is_err(), "off: as before");
-        set_reactions_here(Some(true));
-        let said = plainly_with(&template, false).unwrap();
-        assert!(
-            said.contains("never in the middle of a conversation or with your head down"),
-            "{said}"
-        );
-        // Two topics more beside the guards: still said, no topic counted.
-        let wider = template.replace(
-            "topics = [\"room/presence\", \"voice/state\", \"room/activity\"]",
-            "topics = [\"room/presence\", \"voice/state\", \"room/activity\", \"air/state\", \
-             \"clock/local\"]",
-        );
-        assert!(capped_with(&wider, false).is_ok());
-        assert!(plainly_with(&wider, false).is_ok());
-        // A while on another topic counts as a part of its own: unsaid.
-        let other = format!(
-            "{template}\n[[while]]\ntopic = \"air/state\"\nfield = \"co2_ppm\"\nabove = 1200\n"
-        );
-        let refused = plainly_with(&other, false).unwrap_err();
-        assert_eq!(refused.0, UNSAID, "{refused:?}");
-        // A guard topic read another way is no guard.
-        let sitting = template.replace(
-            "not_equals = \"head_down\"\nunknown = \"holds\"",
-            "field = \"sitting_s\"\nabove = 1799",
-        );
-        assert!(plainly_with(&sitting, false).is_err(), "{sitting}");
-        // The guards are granted by the lamp when the model leaves them out.
-        let ungranted = template.replace(
-            "topics = [\"room/presence\", \"voice/state\", \"room/activity\"]",
-            "topics = [\"room/presence\"]",
-        );
-        let granted = topic_granted(&ungranted);
-        assert!(
-            granted.contains("topics = [\"room/presence\", \"voice/state\", \"room/activity\"]"),
-            "{granted}"
-        );
-        set_reactions_here(Some(false));
-        assert_eq!(topic_granted(&ungranted), ungranted, "off: as before");
-        set_reactions_here(None);
     }
 
     /// #6811: who made a skill is the lamp's line alone. With the switch
@@ -22839,6 +23011,8 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
             (MadeWith::DeepSeek, "deepseek"),
             (MadeWith::Hermes, "hermes"),
             (MadeWith::OpenClaw, "openclaw"),
+            (MadeWith::Codex, "codex"),
+            (MadeWith::ClaudeCode, "claude"),
         ] {
             assert_eq!(with.key(), key);
             let marked = card_asked(&written, "said", Maker::Voice, false, Some(with))
@@ -22855,6 +23029,8 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
         }
         assert_eq!(MadeWith::of_engine("Hermes"), MadeWith::Hermes);
         assert_eq!(MadeWith::of_engine("OpenClaw"), MadeWith::OpenClaw);
+        assert_eq!(MadeWith::of_engine("Codex"), MadeWith::Codex);
+        assert_eq!(MadeWith::of_engine("Claude Code"), MadeWith::ClaudeCode);
         assert_eq!(MadeWith::of_engine("other"), MadeWith::DeepSeek);
         let unmarked = card_asked(&written, "said", Maker::Voice, false, None)
             .unwrap()
@@ -22865,8 +23041,7 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
 
     /// #8157: a made skill always says who really wrote it, on its card and
     /// in the index (`made_with: openclaw`, `hermes`, or `deepseek` for the
-    /// lamp's own model), whatever `LAMP_MAKE_REACTIONS_ONLY_DEEPSEEK`
-    /// says; `made_by` stays who asked.
+    /// lamp's own model). `made_by` stays who asked.
     #[test]
     fn a_made_skill_always_says_the_engine_that_wrote_it() {
         use std::os::unix::fs::PermissionsExt;
@@ -22898,22 +23073,16 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
                 .unwrap();
             (card_mark(&card, MADE_WITH), entry[MADE_WITH].clone(), card)
         };
-        let mut at = 0;
-        for switch in [Some(false), Some(true)] {
-            set_reactions_here(switch);
-            for (with, key) in [
-                (MadeWith::OpenClaw, "openclaw"),
-                (MadeWith::Hermes, "hermes"),
-                (MadeWith::DeepSeek, "deepseek"),
-            ] {
-                at += 1;
-                let (card, entry, text) = made(with, &format!("local:with:{at}"));
-                assert_eq!(card.as_deref(), Some(key), "{switch:?}: {text}");
-                assert_eq!(entry, key, "{switch:?}");
-                assert!(text.contains("\nmade_by: voice\n"), "{text}");
-            }
+        for (with, key) in [
+            (MadeWith::OpenClaw, "openclaw"),
+            (MadeWith::Hermes, "hermes"),
+            (MadeWith::DeepSeek, "deepseek"),
+        ] {
+            let (card, entry, text) = made(with, &format!("local:with:{key}"));
+            assert_eq!(card.as_deref(), Some(key), "{text}");
+            assert_eq!(entry, key);
+            assert!(text.contains("\nmade_by: voice\n"), "{text}");
         }
-        set_reactions_here(None);
     }
 
     /// #8180 (the first builder's ruling): a made skill that was tried is

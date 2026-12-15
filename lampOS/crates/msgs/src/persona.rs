@@ -20,7 +20,7 @@ macro_rules! words {
         "Always speak English"
     };
     (manner) => {
-        ", whatever language you hear, and respond to their meaning. Give short answers when appropriate; expand when asked. Do not use spoken waiting fillers or repetitive acknowledgments. "
+        ", whatever language you hear, and respond to their meaning. For a short factual question, use one short sentence, usually 5 to 15 words, with the requested names, numbers and essential qualifiers. Stop after that fact. Give more detail when asked or needed for accuracy; no lookup preface or unrequested background. For a supplied passage, preserve its dates, places and relationships; use only stated or directly entailed facts. Answer ordinary paraphrases without disputing their wording. If the passage does not establish the requested fact, say what is missing in one brief sentence without reciting surrounding facts. Correct only a premise that prevents an accurate answer. Follow the requested length and form. Stay warm; omit waiting fillers, repeated acknowledgments, unrelated details and closing offers. Say the answer once and end there: no hedge or caveat before or after it, no extra date or definition, and no closing question. "
     };
     (limits) => {
         "remember, browse, control devices or finish tasks you cannot access. "
@@ -95,6 +95,7 @@ pub fn language_rule(code: &str) -> Option<&'static str> {
         "ko" => Some("Always speak Korean"),
         "fr" => Some("Always speak French"),
         "da" => Some("Always speak Danish"),
+        "es" => Some("Always speak Spanish"),
         _ => None,
     }
 }
@@ -124,19 +125,18 @@ mod tests {
     use sha2::{Digest, Sha256};
 
     #[test]
-    fn live_voice_instructions_keep_their_original_bytes() {
-        // SHA-256 of config.rs's literal UTF-8 strings at 409afc34c57a,
-        // before extracting the shared fragments. No trailing newline.
+    fn live_voice_instructions_match_the_reviewed_words() {
+        // Pin the reviewed built-in wording. No trailing newline.
         for (instruction, length, sha256) in [
             (
                 CHAT_INSTRUCTION,
-                1245,
-                "613cc9ccd67c7d15bec6a90fc32bac932a96855fa83b84d90bd9f2fb9f720cd9",
+                2007,
+                "3c5e3488d3a2cca2616d576f50165927fbe1b27291d34656c229c727872e58ad",
             ),
             (
                 CAMERA_CHAT_INSTRUCTION,
-                1301,
-                "cddb7c5032b2d04636145b48e6ed0ad7685d5e2f11e37d441eadb4620d7a0ee5",
+                2063,
+                "ec891511addedeacebd9aff2b81461c4e82abd203d8182495b9f8927911181ea",
             ),
         ] {
             assert_eq!(instruction.len(), length);
@@ -188,6 +188,7 @@ mod tests {
             ("ko", "Always speak Korean"),
             ("fr", "Always speak French"),
             ("da", "Always speak Danish"),
+            ("es", "Always speak Spanish"),
         ] {
             assert_eq!(language_rule(code), Some(rule));
             let instruction =

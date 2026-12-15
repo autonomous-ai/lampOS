@@ -89,14 +89,14 @@ const ENVIRONMENT: &[&str] = &[
     "ADAPTER_DATA_DIR",
     "HARNESS_AUTH_DIR",
     "PORT",
-    // The update hold (`LAMP_HARNESS_HOLD_UPDATES`, crate::hold, #5229).
+    // The update hold (crate::hold, #5229).
     crate::hold::DISABLE,
     crate::hold::ENV_FILE,
     // Where Harness finds the lamp's own Hermes' sessions
-    // (`LAMP_HERMES_ON_LAMP`, crate::hold::HERMES_HOME, #5978).
+    // (`crate::hold::HERMES_HOME`, #5978).
     crate::hold::HERMES_HOME,
     // Where Harness finds the lamp's own OpenClaw's sessions
-    // (`LAMP_OPENCLAW_ON_LAMP`, crate::hold::OPENCLAW_STATE_DIR, #6226).
+    // (`crate::hold::OPENCLAW_STATE_DIR`, #6226).
     crate::hold::OPENCLAW_STATE_DIR,
     // The grid a held lamp keeps pinned (`crate::hold::GRID_BIN`, #6283).
     crate::hold::GRID_BIN,
@@ -245,17 +245,17 @@ pub enum LaunchOutcome {
         agent_id: String,
     },
     /// The task's words were typed into a session the person already had,
-    /// which Harness's router chose (`serve --route`) or the person named
-    /// (`serve --reply-named`): its agent is that session, which the lamp
+    /// which the person named (`serve --reply-named`): its agent is that
+    /// session, which the lamp
     /// never closes.
     Joined {
         agent_id: String,
         /// Which of the person's sessions it is, as they would know it, for
-        /// one they named ([`Cli::reply_named`]); none for the router's.
+        /// one they named ([`Cli::reply_named`]); none for an older build's routed join.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         session: Option<JoinedSession>,
     },
-    /// `LAMP_HERMES_ON_LAMP` (#5978): as [`Self::Joined`], into a session
+    /// #5978: as [`Self::Joined`], into a session
     /// the person named that was found on another machine than the
     /// launch's own: a hand-over to the lamp's own target looks among the
     /// computers' sessions too ([`SessionMachines`]). The task is followed
@@ -290,7 +290,7 @@ pub struct JoinedOn {
 }
 
 /// The machines a named hand-over to the lamp's own target looks among
-/// for the session (#5978, `LAMP_HERMES_ON_LAMP`): the lamp's own first,
+/// for the session (#5978): the lamp's own first,
 /// then each computer target's, by alias, with its engine. Kept by
 /// lamp-tasks from its targets as it reads them.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -346,7 +346,7 @@ pub struct JoinedSession {
     pub name: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ask: Option<String>,
-    /// Closed, and reopened for this hand-over (`LAMP_TASKS_RESUME_CLOSED`):
+    /// Closed, and reopened for this hand-over:
     /// `true` with its earlier conversation, `false` open again in a new
     /// conversation, as `harness resume` says (`resumed`). Absent when it
     /// was open already, and a store without it reads as before.
@@ -385,7 +385,7 @@ pub struct SessionSeen {
     pub about: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_active_unix_ms: Option<u64>,
-    /// Reopened for this look (`LAMP_TASKS_RESUME_CLOSED`): `true` with its
+    /// Reopened for this look: `true` with its
     /// earlier conversation, as [`JoinedSession::resumed`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resumed: Option<bool>,
@@ -457,7 +457,7 @@ fn told_taken(bytes: &[u8]) -> bool {
 }
 
 /// How typing into the lamp's one standing pane went ([`Cli::reply_to`],
-/// `LAMP_TASKS_ONE_SESSION`, #7246).
+/// #7246).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Typed {
     /// Harness took the words for that pane.
@@ -479,7 +479,7 @@ pub enum Typed {
 }
 
 /// What `harness ensure --json` said of the lamp's kept session
-/// (`LAMP_TASKS_KEPT_SESSION`, openharness#4393): how it stands now.
+/// (openharness#4393): how it stands now.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ensured {
     /// `live`, `resumed` or `new`.
@@ -607,7 +607,7 @@ pub const CLOSE_BUDGET: Duration = Duration::from_secs(60);
 pub const MOST_WAITED: usize = 64;
 /// How long one `harness watch` is held (its own `--timeout`, exit 124)
 /// before it is started again, and how much longer the adapter allows it
-/// before it is killed (`serve --push-watch`). A start again is safe: its
+/// before it is killed. A start again is safe: its
 /// first line is how the harness stands then.
 pub const WATCH_HELD: Duration = Duration::from_secs(600);
 const WATCH_SLACK: Duration = Duration::from_secs(30);
@@ -695,23 +695,11 @@ pub enum WatchEnd {
     /// `DISCONNECTED` …), else the adapter's (`watch_failed`, `timeout` …).
     Failed(String),
 }
-/// How long `harness machines engines` is given (`serve --engines-ready`):
-/// the computer's Harness reads the one engine in its login shell, 5 s at
-/// most there (openharness `engineProbe.ts`), over the machine link.
-pub const ENGINES_PROBE_TIMEOUT: Duration = Duration::from_secs(8);
 /// How long one look at a computer's engines may take (`serve
 /// --engines-from-machines`, #5199): Harness's own probe waits 30 s over
 /// the machine link (`engines_probe`), and the CLI a little more. Asked on
 /// a lane of its own, never the one hand-overs take.
 pub const ENGINES_LOOK_TIMEOUT: Duration = Duration::from_secs(35);
-/// How long one computer's answer for one engine is kept when it refuses
-/// nothing: a second hand-over within it asks nothing. A refusal is never
-/// kept: the person may sign in at once and ask again.
-pub const ENGINES_KEPT: Duration = Duration::from_secs(300);
-/// The most a route may take, of the launch's bound: Harness's router
-/// answers in 0.4 to 0.7 s and is bounded at 8 s; from a lamp, the read of
-/// that computer's sessions and the typing in come on top.
-pub const ROUTE_TIMEOUT: Duration = Duration::from_secs(20);
 /// The longest session words a launch may carry (#5535): a name or a few
 /// words said for one, never a task.
 pub const MOST_SESSION_BYTES: usize = 128;
@@ -1165,20 +1153,6 @@ pub struct CliConfig {
     /// (`serve --folder-missing`, #2840). Off unless set: `uncertain` with
     /// `new_failed`, as any failed `new`.
     pub folder_missing: bool,
-    /// Before each hand-over, the computer is asked whether the named
-    /// engine is signed in and takes a first prompt (`harness machines
-    /// engines`, openharness#1788), an answer that refuses nothing kept
-    /// [`ENGINES_KEPT`]; a known no ends
-    /// the task `not_sent` with `engine_signed_out` or `engine_no_prompt`,
-    /// so the voice can say so (`serve --engines-ready`). Off unless set:
-    /// nothing is asked, and the hand-over goes as before.
-    pub engines_ready: bool,
-    /// Before `new`, Harness's router is asked whether the task belongs to a
-    /// session the person already has on the target's computer, and the
-    /// words are typed into it there (`harness route --send`,
-    /// [`Cli::route_first`]). Off unless set (`serve --route`): `new`, as
-    /// before.
-    pub route: bool,
     /// A task whose launch names a session (#5535) is typed into that
     /// session on the target's computer with `harness reply`, found among
     /// that computer's sessions by name or folder ([`Cli::reply_named`]);
@@ -1191,7 +1165,7 @@ pub struct CliConfig {
     /// `harness resume` (openharness#3606) and the words typed into it then
     /// ([`Cli::reply_named`]), when the installed Harness has it
     /// ([`Cli::has_resume`], 0.5.98 or newer). Off unless set
-    /// (`LAMP_TASKS_RESUME_CLOSED=on` in lamp-tasks' environment,
+    /// (in lamp-tasks,
     /// [`RESUME_CLOSED_SWITCH`]): `not_sent` with `session_closed` or
     /// `session_stopped`.
     pub resume_closed: bool,
@@ -1200,30 +1174,8 @@ pub struct CliConfig {
     /// only at its start, so lamp-tasks starts it again once
     /// ([`Cli::restart_daemon`]), when no task is busy.
     pub restart_daemon: bool,
-    /// A `~/…` target folder is sent as the absolute folder on that
-    /// computer once its home is known, learned from the folder an earlier
-    /// `new` there reports it started in ([`Cli::folder_of`], P4 step 1).
-    /// Harness asks the computer for its home on each `~/…` folder
-    /// (`fs_list_dir`, one more round trip through the relay); an absolute
-    /// one is sent as it is. Off unless set (`serve --absolute-folder`): the
-    /// folder is sent as the target names it, as before.
-    pub absolute_folder: bool,
-    /// `serve --new-folder` (subdarren-P3 part 1, off unless set): the file
-    /// in the tasks folder where the folders this lamp has seen are kept,
-    /// one per computer ([`NewFolder`]). A target whose folder is
-    /// `~/harnesses/<name>`, the one Harness makes for the project name
-    /// `<name>`, has its first hand-over sent as `--new <name>`, so Harness
-    /// makes the folder and trusts it, and Claude Code doesn't stop at "Do you
-    /// trust this folder?" with nobody at the computer (lamp-c0a4, 3 Nov).
-    /// `None`: the folder, as before.
+    /// File recording the machines project folder seen on each computer.
     pub new_folder: Option<PathBuf>,
-    /// With [`Self::new_folder`] set, only a target naming this folder has
-    /// it made; `None`: every `~/harnesses/<name>` folder. `serve
-    /// --targets-from-machines` sets it to the folder its targets name
-    /// ([`crate::runtime::MACHINES_PROJECT`]) when `--new-folder` is off, so
-    /// a target it wrote always gets its folder (#5541) and a hand-written
-    /// one goes as before.
-    pub new_folder_only: Option<String>,
     /// `serve --reply-named` (#6274): the file in the tasks folder where
     /// the sessions the lamp itself started or handed work to are kept, by
     /// id, name and last use only ([`crate::session_index`]), so a named
@@ -1237,7 +1189,7 @@ pub struct CliConfig {
     /// Each Harness call's journal line ([`call_line`]) is also kept here,
     /// for a test to read; it always goes to stderr, the unit's journal.
     pub calls: Option<Arc<Mutex<Vec<String>>>>,
-    /// `LAMP_HERMES_ON_LAMP` (#5978): the machines a named hand-over to the
+    /// #5978: the machines a named hand-over to the
     /// lamp's own target looks among ([`SessionMachines`]). `None`: only
     /// the launch's own machine, as before.
     pub session_machines: Option<Arc<Mutex<SessionMachines>>>,
@@ -1250,12 +1202,12 @@ pub struct CliConfig {
     pub daemon_here: Arc<Mutex<Option<String>>>,
     /// After each `harness start` that succeeded, Harness's `/api/health`
     /// is asked, with no credential, in a thread of its own, and one line
-    /// journaled ([`crate::hold::watch_health`], #5229). Set with the update
-    /// hold (`LAMP_HARNESS_HOLD_UPDATES=on`); off unless set.
+    /// journaled ([`crate::hold::watch_health`], #5229). Set by `serve`; off in
+    /// [`CliConfig::new`].
     pub health_after_start: bool,
-    /// `LAMP_OPENCLAW_ON_LAMP` (#6226): each OpenClaw launch first waits,
-    /// bounded, for the Gateway lamp-update keeps running to answer
-    /// ([`crate::gateway`]). Off unless set.
+    /// #6226: each OpenClaw launch first waits, bounded, for the Gateway
+    /// lamp-update keeps running to answer ([`crate::gateway`]). Off unless
+    /// the lamp has OpenClaw.
     pub openclaw_gateway: bool,
 }
 
@@ -1312,14 +1264,10 @@ impl CliConfig {
             cancel: None,
             as_person: false,
             folder_missing: false,
-            engines_ready: false,
-            route: false,
             reply_named: false,
             resume_closed: false,
             restart_daemon: false,
-            absolute_folder: false,
             new_folder: None,
-            new_folder_only: None,
             session_index: None,
             journal: None,
             calls: None,
@@ -1331,23 +1279,13 @@ impl CliConfig {
     }
 }
 
-/// Each computer's answers that refused nothing, by machine id and engine:
-/// when each was had.
-type Kept = BTreeMap<(String, &'static str), Instant>;
-
 pub struct Cli {
     config: CliConfig,
     caller_session: String,
     operation: Mutex<()>,
     poisoned: AtomicBool,
     executable: ExecutableIdentity,
-    /// Each computer's answer for each engine (`serve --engines-ready`).
-    ready: Mutex<Kept>,
-    /// Each computer's home folder, by machine id, as its own `new` reply
-    /// showed it (`serve --absolute-folder`). Kept while the part runs; a
-    /// `new` in it that fails forgets it, and `~/…` is sent again.
-    homes: Mutex<BTreeMap<String, String>>,
-    /// The folders seen on each computer (`serve --new-folder`).
+    /// Folders seen on each computer.
     folders: Mutex<NewFolder>,
     /// Whether the installed Harness has `resume` (openharness#3606,
     /// Harness 0.5.98), asked once a start before the first resume
@@ -1507,8 +1445,6 @@ impl Cli {
             operation: Mutex::new(()),
             poisoned: AtomicBool::new(false),
             executable,
-            ready: Mutex::new(BTreeMap::new()),
-            homes: Mutex::new(BTreeMap::new()),
             folders,
             resume: std::sync::OnceLock::new(),
         })
@@ -1522,8 +1458,7 @@ impl Cli {
             || also.is_some_and(|cancel| cancel.load(Ordering::Acquire))
     }
 
-    /// Whether `target`'s folder is seen on its computer (`serve
-    /// --new-folder`).
+    /// Whether the target folder has been seen on its computer.
     fn folder_seen(&self, target: &Target) -> bool {
         self.folders
             .lock()
@@ -1593,12 +1528,6 @@ impl Cli {
         if let Some(session) = &launch.session {
             return self.reply_named(launch, session, seen);
         }
-        if self.config.engines_ready
-            && !here
-            && let Some(code) = self.engine_refusal(&launch.target, seen)
-        {
-            return not_sent(code);
-        }
         self.start_new(launch, seen)
     }
 
@@ -1651,21 +1580,15 @@ impl Cli {
             launch.target.machine_id.clone().into(),
         ];
         // A cloud agent is given no folder (openharness#1444).
-        let folder = (!launch.target.engine.cloud()).then(|| self.folder_of(&launch.target));
-        let project_at = folder.as_ref().map(|folder| {
-            args.push(folder.sent.clone().into());
+        let project_at = (!launch.target.engine.cloud()).then(|| {
+            args.push(launch.target.project.clone().into());
             args.len() - 1
         });
-        // `serve --new-folder`: a `~/harnesses/<name>` folder this lamp has
-        // not seen on that computer is asked for as `--new <name>`, so
-        // Harness makes it and trusts it ([`NewFolder`]).
+        // Ask Harness to create and trust only the machines project.
         let new_name = project_at
-            .filter(|_| self.config.new_folder.is_some())
             .filter(|_| {
-                self.config
-                    .new_folder_only
-                    .as_ref()
-                    .is_none_or(|only| *only == launch.target.project)
+                self.config.new_folder.is_some()
+                    && launch.target.project == crate::runtime::MACHINES_PROJECT
             })
             .and_then(|at| Some((at, made_name(&launch.target.project)?)))
             .filter(|_| !self.folder_seen(&launch.target));
@@ -1691,12 +1614,6 @@ impl Cli {
         // `new`, a retry included, and Devin's first message after it (the
         // Reviewer-lead's P3 on #4422: the two bounds no longer add).
         let began = Instant::now();
-        if self.config.route
-            && !launch.target.engine.cloud()
-            && let Some(routed) = self.route_first(launch, seen)
-        {
-            return routed;
-        }
         let until = began + self.config.launch_timeout;
         if let Some((_, name)) = new_name {
             eprintln!(
@@ -1711,8 +1628,7 @@ impl Cli {
         let mut reply = self.run(&args, until.saturating_duration_since(Instant::now()));
         seen.took(&reply);
         // How long `new` took, and how its folder was sent, never the
-        // folder itself (a home folder names the person): P4's before and
-        // after, on one build.
+        // folder itself (a home folder names the person).
         eprintln!(
             "tasks: {}: new answered in {} ms, the folder sent {}",
             launch.name,
@@ -1720,24 +1636,23 @@ impl Cli {
             if new_name.is_some() {
                 "as a new project (--new), so Harness makes it"
             } else {
-                folder
-                    .as_ref()
-                    .map_or("none (a cloud agent)", |folder| folder.kind)
+                match project_at {
+                    None => "none (a cloud agent)",
+                    Some(_) if launch.target.project.starts_with("~/") => {
+                        "home-relative (~/), so Harness asks the computer for its home"
+                    }
+                    Some(_) if launch.target.project.starts_with('/') => {
+                        "absolute, as the target names it"
+                    }
+                    Some(_) => "as a project name",
+                }
             },
         );
-        // A `--new <name>` (`serve --new-folder`) names no folder to send
-        // absolute, so its failure forgets no home; an ok one still shows
-        // the computer's home, its cwd being `<home>/harnesses/<name>`.
-        if let Some(folder) = &folder {
-            let learned = folder.learned && new_name.is_none();
-            self.learn_home(&launch.target, learned, &reply);
-        }
         let left = until.saturating_duration_since(Instant::now());
         // `--new <name>` made the folder, or Harness says it is there
         // already: either way it is on that computer from now on, and later
         // hand-overs name it. A folder already there is asked once more as
-        // the folder itself, as it was before `--new-folder`, in what is
-        // left of the bound. Any other answer marks nothing, so the next
+        // the configured folder within the time left. Any other answer marks nothing, so the next
         // hand-over asks `--new` again.
         if let (Some((at, name)), Ok(answered)) = (new_name, &reply) {
             if answered.success {
@@ -1749,18 +1664,9 @@ impl Cli {
                         "tasks: {}: the folder for '{name}' is on that computer already, so it starts there",
                         launch.name
                     );
-                    // The folder as `folder_of` chose it: absolute once the
-                    // computer's home is known (`serve --absolute-folder`).
-                    let plain = folder.as_ref().map_or_else(
-                        || launch.target.project.clone(),
-                        |folder| folder.sent.clone(),
-                    );
-                    args.splice(at..at + 2, [plain.into()]);
+                    args.splice(at..at + 2, [launch.target.project.clone().into()]);
                     reply = self.run(&args, left);
                     seen.took(&reply);
-                    if let Some(folder) = &folder {
-                        self.learn_home(&launch.target, folder.learned, &reply);
-                    }
                 }
             }
         } else if let (Some(at), Ok(refused)) = (project_at, &reply)
@@ -1808,11 +1714,7 @@ impl Cli {
                 // project being there (Thirteen's P3 on #6504).
                 let mut again = args.clone();
                 if let Some(at) = again.iter().position(|arg| arg == "--new") {
-                    let plain = folder.as_ref().map_or_else(
-                        || launch.target.project.clone(),
-                        |folder| folder.sent.clone(),
-                    );
-                    again.splice(at..at + 2, [plain.into()]);
+                    again.splice(at..at + 2, [launch.target.project.clone().into()]);
                 }
                 self.openclaw_first_prompt(launch, &again, outcome, until, seen)
             }
@@ -1835,70 +1737,6 @@ impl Cli {
             Ok(_) => uncertain("new_failed"),
             Err(error) if error.spawned => uncertain(error.code),
             Err(error) => not_sent(error.code),
-        }
-    }
-
-    /// Harness's router, asked first (`serve --route`): `harness route
-    /// --machine <id> --json --send -- <task>`. It reads that computer's
-    /// sessions and either chose one, and typed the words into it when it
-    /// is idle, or says the task is new work. `None` is "start new work as
-    /// before": the router said new, is off or unreachable
-    /// (`ROUTER_UNAVAILABLE`), refused (`REPLY_OFF`, `NOT_YOURS`), or its
-    /// pick is no longer running or its machine refused the words
-    /// (`FAILED`), and nothing was typed (openharness#2246). A busy pick is
-    /// `agent_busy`, not sent and never new, so the person isn't handed a
-    /// second session for one task. A route that may have typed the words
-    /// and gave no answer is uncertain, never sent again.
-    fn route_first(&self, launch: &Launch, seen: &mut Seen) -> Option<LaunchOutcome> {
-        let uncertain = |code: &str| Some(LaunchOutcome::Uncertain { code: code.into() });
-        let args: Vec<OsString> = vec![
-            "route".into(),
-            "--machine".into(),
-            launch.target.machine_id.clone().into(),
-            "--json".into(),
-            "--send".into(),
-            "--".into(),
-            launch.prompt.clone().into(),
-        ];
-        let began = Instant::now();
-        let reply = self.run(&args, ROUTE_TIMEOUT.min(self.config.launch_timeout));
-        seen.took(&reply);
-        let routed = match reply {
-            Ok(reply) => route_answer(&reply.stdout),
-            Err(error) if error.code == "cancelled" => return uncertain("cancelled"),
-            // Started, and stopped before it answered: it may have typed.
-            Err(error) if error.spawned => return uncertain("route_uncertain"),
-            Err(error) => Routed::New(error.code),
-        };
-        let ms = began.elapsed().as_millis();
-        match routed {
-            Routed::Sent(agent_id) => {
-                eprintln!(
-                    "tasks: {}: routed to a session already there, in {ms} ms",
-                    launch.name
-                );
-                Some(LaunchOutcome::Joined {
-                    agent_id,
-                    session: None,
-                })
-            }
-            Routed::Busy => {
-                eprintln!(
-                    "tasks: {}: the router chose a busy session, in {ms} ms: not sent",
-                    launch.name
-                );
-                Some(LaunchOutcome::NotSent {
-                    code: "agent_busy".into(),
-                })
-            }
-            Routed::New(why) => {
-                eprintln!(
-                    "tasks: {}: the router says new work ({why}), in {ms} ms",
-                    launch.name
-                );
-                None
-            }
-            Routed::Unsure => uncertain("route_uncertain"),
         }
     }
 
@@ -2132,7 +1970,7 @@ impl Cli {
     /// `session_not_found`, `session_ambiguous` (more than one live one
     /// fits, or, by its work, a live one and a stopped one, or two stopped
     /// ones by their last asks), `session_stopped` (only a stopped one
-    /// fits, `LAMP_TASKS_RESUME_CLOSED` off), `session_busy` (working, or
+    /// fits), `session_busy` (working, or
     /// asking the person something), `session_closed` (the reply's
     /// `NOT_RUNNING`: Harness says it was closed or stopped), what
     /// reopening it said ([`Cli::resume_named`]), the reply's other
@@ -2184,7 +2022,7 @@ impl Cli {
         let machine_id = on
             .as_ref()
             .map_or(launch.target.machine_id.clone(), |on| on.machine_id.clone());
-        // Closed, it is reopened once at most (`LAMP_TASKS_RESUME_CLOSED`):
+        // Closed, it is reopened once at most:
         // what `harness resume` said of its conversation, kept on the join.
         let mut resumed: Option<bool> = None;
         if stopped {
@@ -2267,7 +2105,7 @@ impl Cli {
                 // has its own reason, `session_closed`, so the lamp tells the
                 // person to open it in the Harness app or ask for a new one;
                 // nothing is started on its own (the first builder's ruling on
-                // #5784's follow-up). With `LAMP_TASKS_RESUME_CLOSED=on` and a
+                // #5784's follow-up). With a
                 // Harness with `resume` (0.5.98, openharness#3606), it is
                 // reopened once and the words typed again; a second
                 // `NOT_RUNNING` is `session_closed`.
@@ -2292,7 +2130,7 @@ impl Cli {
         }
     }
 
-    /// `LAMP_TASKS_ONE_SESSION` (#7246): `words` typed into the lamp's one
+    /// #7246: `words` typed into the lamp's one
     /// standing pane, `agent_id` on `machine`, with `harness reply`, the
     /// verb [`Cli::reply_named`] types with, but by the pane's own id:
     /// lamp-tasks opened that pane, so nothing is looked up by name. One
@@ -2348,7 +2186,7 @@ impl Cli {
         }
     }
 
-    /// `LAMP_TASKS_KEPT_SESSION` (openharness#4393): whether this Harness
+    /// openharness#4393: whether this Harness
     /// keeps sessions a program owns, from `harness capabilities --json`
     /// (`programSessions` 1 or more). A Harness without that verb (the
     /// first builds with program sessions have none) is asked `harness
@@ -2610,7 +2448,7 @@ impl Cli {
     /// one", where one idle live session is open to them as it is, one
     /// busy is said to be busy, and one stopped and named as it is (not
     /// only nearly right, [`SessionSeen::near`]) is reopened under
-    /// `LAMP_TASKS_RESUME_CLOSED` as a hand-over reopens it
+    /// Reopening as a hand-over reopens it
     /// ([`Cli::resume_named`], which starts its agent again on that
     /// computer; off: `session_stopped`); not `join` for "how far has the
     /// customer survey one got", where whatever fits is said as it stands,
@@ -3062,7 +2900,7 @@ impl Cli {
         *self.resume.get_or_init(|| has)
     }
 
-    /// `LAMP_TASKS_RESUME_CLOSED`: the named session `agent_id` on
+    /// Reopening: the named session `agent_id` on
     /// `machine`, found stopped or closed, reopened with `harness resume`
     /// (openharness#3606: the same id, name and folder, `hermes --resume`
     /// for Hermes) within what is left of the launch's bound, and waited
@@ -3583,131 +3421,6 @@ impl Cli {
         }
     }
 
-    /// The folder `new` is sent for `target` (`serve --absolute-folder`,
-    /// P4 step 1). Harness's CLI resolves a `~/…` folder for another
-    /// machine by asking that machine for its home (`fs_list_dir`) before
-    /// `agent_create`, one more round trip through the relay; an absolute
-    /// folder is sent as it is (Harness 0.5.28, `harness new`). So once a
-    /// computer's home is known ([`Cli::learn_home`]), its `~/…` target is
-    /// sent as that home's folder. Otherwise, and with the switch off, the
-    /// target's own words, as before.
-    fn folder_of(&self, target: &Target) -> SentFolder {
-        let project = &target.project;
-        let Some(rest) = project.strip_prefix("~/") else {
-            return SentFolder {
-                sent: project.clone(),
-                kind: if project.starts_with('/') {
-                    "absolute, as the target names it"
-                } else {
-                    "as a project name"
-                },
-                learned: false,
-            };
-        };
-        let home_relative = SentFolder {
-            sent: project.clone(),
-            kind: "home-relative (~/), so Harness asks the computer for its home",
-            learned: false,
-        };
-        if !self.config.absolute_folder {
-            return home_relative;
-        }
-        let homes = self.homes.lock().unwrap_or_else(|e| e.into_inner());
-        match homes.get(&target.machine_id) {
-            Some(home) if home.len() + 1 + rest.len() <= MOST_FOLDER_BYTES => SentFolder {
-                sent: format!("{home}/{rest}"),
-                kind: "absolute, from the computer's home learned earlier",
-                learned: true,
-            },
-            _ => home_relative,
-        }
-    }
-
-    /// Learns `target`'s computer's home from a `new` that started in its
-    /// `~/…` folder: the folder the reply says the agent works in
-    /// (`agent.project.cwd`), less the target's words after `~/`. Only
-    /// with `serve --absolute-folder`, only from a reply that is `ok` for
-    /// that machine, and only a plain absolute home. A failed `new` sent
-    /// in a learned home (`learned`) forgets it, so the next one goes as
-    /// `~/…` again: a home that moved costs one hand-over, never every one.
-    fn learn_home(&self, target: &Target, learned: bool, reply: &Result<Reply, RunError>) {
-        if !self.config.absolute_folder {
-            return;
-        }
-        let Some(rest) = target.project.strip_prefix("~/") else {
-            return;
-        };
-        let mut homes = self.homes.lock().unwrap_or_else(|e| e.into_inner());
-        let succeeded = matches!(reply, Ok(reply) if reply.success);
-        if !succeeded {
-            if learned {
-                homes.remove(&target.machine_id);
-            }
-            return;
-        }
-        let Ok(reply) = reply else { return };
-        if let Some(home) = home_of(&reply.stdout, &target.machine_id, rest) {
-            homes.insert(target.machine_id.clone(), home);
-        }
-    }
-
-    /// Whether `target`'s computer says its engine can't take this work
-    /// (`serve --engines-ready`), within [`ENGINES_PROBE_TIMEOUT`]. No
-    /// answer, an unknown one or an older Harness without the command is no
-    /// refusal, and is kept [`ENGINES_KEPT`] for that computer and engine,
-    /// so a computer that can't say costs one probe. A refusal is asked
-    /// again at the next hand-over: the person may have signed in meanwhile
-    /// (the Reviewer-lead's P2 on #4033). Called inside a launch, under its
-    /// operation lock: a read for another task waits for it, 8 s at most.
-    fn engine_refusal(&self, target: &Target, seen: &mut Seen) -> Option<&'static str> {
-        // Devin Cloud isn't one of Harness's engines (`ENGINES`): `--engine
-        // devin-cloud` is a usage error there, so it is never asked (Ten's
-        // P3 on #4033).
-        if target.engine == EngineKind::DevinCloud {
-            return None;
-        }
-        let engine = target.engine.argument();
-        let key = (target.machine_id.to_lowercase(), engine);
-        let mut kept = self.ready.lock().unwrap_or_else(|e| e.into_inner());
-        kept.retain(|_, at| at.elapsed() < ENGINES_KEPT);
-        if kept.contains_key(&key) {
-            return None;
-        }
-        let began = Instant::now();
-        let reply = self.run(
-            &[
-                "machines".into(),
-                "engines".into(),
-                target.machine_id.clone().into(),
-                "--engine".into(),
-                engine.into(),
-                "--json".into(),
-            ],
-            ENGINES_PROBE_TIMEOUT.min(self.config.read_timeout),
-        );
-        seen.took(&reply);
-        let refused = match &reply {
-            Ok(reply) if reply.success => engine_refused(&reply.stdout, &target.machine_id, engine),
-            _ => None,
-        };
-        // One line a probe, so its cost on a lamp can be read from the
-        // journal; never the computer's name.
-        eprintln!(
-            "tasks: asked the computer about {engine}: {}, {} ms",
-            match (&reply, refused) {
-                (_, Some(code)) => code,
-                (Ok(reply), None) if reply.success => "no refusal",
-                (Ok(_), None) => "it could not say",
-                (Err(error), None) => error.code,
-            },
-            began.elapsed().as_millis()
-        );
-        if refused.is_none() {
-            kept.insert(key, Instant::now());
-        }
-        refused
-    }
-
     /// Every engine on `machine`, as that computer says now (`harness
     /// machines engines <machine> --json`, openharness#1888; `serve
     /// --engines-from-machines`, #5199), within [`ENGINES_LOOK_TIMEOUT`].
@@ -3799,7 +3512,7 @@ impl Cli {
         Ok(reply.stdout)
     }
 
-    /// `LAMP_TASKS_ONE_SESSION` (#7246): [`Cli::observe`] of the lamp's one
+    /// #7246: [`Cli::observe`] of the lamp's one
     /// standing pane, with a pane Harness no longer has (`UNKNOWN_HARNESS`
     /// or `GONE`, as after a user-manager restart killed every pane) told
     /// apart as `gone`, so it is reopened and not waited on, and whether
@@ -3821,7 +3534,7 @@ impl Cli {
         })
     }
 
-    /// `LAMP_TASKS_ONE_SESSION` (#7246): `harness resume --machine <id>
+    /// #7246: `harness resume --machine <id>
     /// <agent> --json` of the lamp's one standing pane, stopped or gone,
     /// once: its state after, or why not. A Harness with no `resume` is
     /// `session_closed`, and a fresh `new` follows.
@@ -3927,7 +3640,7 @@ impl Cli {
         self.close_with(machine, agent_id, within, true, false)
     }
 
-    /// `LAMP_TASKS_ONE_SESSION` (#7246): [`Cli::close_now`] of the lamp's
+    /// #7246: [`Cli::close_now`] of the lamp's
     /// one standing pane, with a close Harness refuses because it no longer
     /// has the pane (`UNKNOWN_HARNESS` or `GONE`, read as
     /// [`Cli::observe_pane`] reads them) told apart as
@@ -4426,7 +4139,7 @@ impl Cli {
         parse_wait(reply.code, &reply.stdout, agents).map_err(str::to_string)
     }
 
-    /// Harness's own `watch` on one agent (`serve --push-watch`, #5230),
+    /// Harness's own `watch` on one agent (#5230),
     /// held until it ends or [`WATCH_HELD`] passes. Each event is handed to
     /// `on_event` as it comes; on `done` or `failed` the watch is killed
     /// here, since `watch` only exits by itself on `stopped`. Never takes
@@ -5045,55 +4758,8 @@ fn machines(bytes: &[u8], target: &str) -> Result<(), &'static str> {
     }
 }
 
-/// The folder `new` is sent ([`Cli::folder_of`]): the words, how they
-/// were chosen for the dispatch's timing line, and whether they come from
-/// a learned home.
-struct SentFolder {
-    sent: String,
-    kind: &'static str,
-    learned: bool,
-}
-
 /// The longest folder a target names ([`Target::validate`]).
 const MOST_FOLDER_BYTES: usize = 512;
-
-/// The computer's home from a successful `new --json` reply for `machine`
-/// whose agent works in the `~/REST` folder: `agent.project.cwd` with
-/// `/REST` taken off its end. Only a plain absolute home: `/` first, no
-/// empty, `.` or `..` part, no control character, no `~`, and the whole
-/// within [`MOST_FOLDER_BYTES`]. Anything else, or no such field, is none.
-fn home_of(bytes: &[u8], machine: &str, rest: &str) -> Option<String> {
-    #[derive(Deserialize)]
-    #[serde(rename_all = "camelCase")]
-    struct Started {
-        ok: bool,
-        machine_id: Option<String>,
-        agent: Option<Agent>,
-    }
-    #[derive(Deserialize)]
-    struct Agent {
-        project: Option<Project>,
-    }
-    #[derive(Deserialize)]
-    struct Project {
-        cwd: Option<String>,
-    }
-    let reply: Started = serde_json::from_slice(bytes).ok()?;
-    if !reply.ok || reply.machine_id.as_deref() != Some(machine) || rest.is_empty() {
-        return None;
-    }
-    let cwd = reply.agent?.project?.cwd?;
-    let home = cwd.strip_suffix(rest)?.strip_suffix('/')?;
-    let plain = home.len() > 1
-        && cwd.len() <= MOST_FOLDER_BYTES
-        && home.strip_prefix('/').is_some_and(|parts| {
-            parts
-                .split('/')
-                .all(|part| !matches!(part, "" | "." | ".."))
-        })
-        && !home.chars().any(|c| c.is_control() || c == '~');
-    plain.then(|| home.to_owned())
-}
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -5126,32 +4792,6 @@ struct CreatedAgent {
 /// `None` (by `default`).
 fn present<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<Value>, D::Error> {
     Value::deserialize(deserializer).map(Some)
-}
-
-/// What `harness machines engines --json` says of `engine` on `machine`
-/// (openharness#1888): `engine_no_prompt` for a known `firstPrompt: false`,
-/// `engine_signed_out` for a known `signedIn: false` (read for Claude Code
-/// and Codex only), and nothing for anything else: `null`, no row of that
-/// computer and engine, or a line that isn't one. An older Harness's
-/// `machines` list has no `machineId` row of an engine, so it refuses none.
-fn engine_refused(bytes: &[u8], machine: &str, engine: &str) -> Option<&'static str> {
-    #[derive(Deserialize)]
-    #[serde(rename_all = "camelCase")]
-    struct Row {
-        machine_id: String,
-        engine: String,
-        signed_in: Option<bool>,
-        first_prompt: Option<bool>,
-    }
-    let row = String::from_utf8_lossy(bytes)
-        .lines()
-        .filter_map(|line| serde_json::from_str::<Row>(line).ok())
-        .find(|row| row.machine_id.eq_ignore_ascii_case(machine) && row.engine == engine)?;
-    match (row.first_prompt, row.signed_in) {
-        (Some(false), _) => Some("engine_no_prompt"),
-        (_, Some(false)) => Some("engine_signed_out"),
-        _ => None,
-    }
 }
 
 /// What one computer says of one engine (`harness machines engines --json`,
@@ -5644,7 +5284,7 @@ fn said_of_stderr(stderr: &[u8], prompt: &str, machines: &BTreeSet<String>) -> O
 }
 
 /// The project name whose folder Harness makes as `~/harnesses/<name>`,
-/// when `project` is that folder (`serve --new-folder`). Only a name Harness
+/// when `project` is that folder. Only a name Harness
 /// keeps as it is (openharness `projectName`: letters, digits, `.`, `_` and
 /// `-`, no `.` or `-` at either end, at most 64), so `--new <name>` makes
 /// exactly this folder; any other folder is never asked for so.
@@ -5682,8 +5322,7 @@ const MOST_FOLDERS_SEEN: usize = 256;
 /// The kept file is at most this long; a longer one is read as empty.
 const FOLDERS_FILE_BYTES: u64 = 128 * 1024;
 
-/// The `~/harnesses/<name>` folders this lamp has seen on each computer
-/// (`serve --new-folder`): made by Harness on a `--new`, or found there
+/// The machines project folder made by Harness or found on each computer
 /// already. Kept in a file of the tasks folder, so a restart doesn't ask
 /// `--new` again. Only a shortcut: a folder missing from it costs one
 /// `--new` that Harness refuses as there already, and the hand-over then
@@ -6106,71 +5745,6 @@ fn fresh(observation: &Observation) -> bool {
     observation.ask.is_none() && observation.answer.is_empty() && observation.tools == 0
 }
 
-/// What `harness route --json --send` answered ([`Cli::route_first`]).
-enum Routed {
-    /// Chose this session, and its words are queued in its mailbox.
-    Sent(String),
-    /// Chose a session that is working, or may be waiting on the person.
-    Busy,
-    /// Nothing typed: start new work, for this reason.
-    New(&'static str),
-    /// Chose a session and may have typed the words: an answer it can't read.
-    Unsure,
-}
-
-fn route_answer(bytes: &[u8]) -> Routed {
-    let Ok(answer) = serde_json::from_slice::<Value>(bytes) else {
-        // No answer at all: nothing it decided can be read, so nothing is
-        // taken as typed only when it said nothing.
-        return if bytes.iter().all(u8::is_ascii_whitespace) {
-            Routed::New("no_answer")
-        } else {
-            Routed::Unsure
-        };
-    };
-    // A send that ended unconfirmed may have typed the words: uncertain,
-    // never new (openharness#2252 says so under `sent`, with `uncertain`;
-    // a `harness route` before it said the same codes as a bare error).
-    let unconfirmed = |code: Option<&str>| {
-        matches!(
-            code,
-            Some("UNCONFIRMED" | "DISCONNECTED" | "INVALID_RESPONSE" | "CANCELLED")
-        )
-    };
-    if answer["sent"]["uncertain"] == true
-        || unconfirmed(answer["sent"]["error"].as_str())
-        || unconfirmed(answer["error"].as_str())
-    {
-        return Routed::Unsure;
-    }
-    // A refusal before or after deciding: Harness's code, at the top or
-    // under `sent`. Anything else under `sent` typed nothing.
-    let refused = answer["error"]
-        .as_str()
-        .or_else(|| answer["sent"]["error"].as_str())
-        .or_else(|| answer["sent"]["code"].as_str());
-    match refused {
-        Some("NOT_IDLE") => return Routed::Busy,
-        Some("NOT_RUNNING") => return Routed::New("not_running"),
-        // Its machine's mailbox refused the words: nothing was typed.
-        Some("FAILED") => return Routed::New("send_failed"),
-        Some("ROUTER_UNAVAILABLE" | "JEV_UNAVAILABLE") => return Routed::New("router_unavailable"),
-        Some("REPLY_OFF") => return Routed::New("reply_off"),
-        Some(_) => return Routed::New("refused"),
-        None => {}
-    }
-    match answer["decided"].as_str() {
-        Some("new") => Routed::New("router"),
-        Some("session") => match (answer["id"].as_str(), answer["sent"]["state"].as_str()) {
-            (Some(id), Some("queued")) if agent_id(id) => Routed::Sent(id.to_owned()),
-            // Its machine refused the words: nothing was typed.
-            (_, Some("failed")) => Routed::New("send_failed"),
-            _ => Routed::Unsure,
-        },
-        _ => Routed::Unsure,
-    }
-}
-
 /// What `harness ps --all --json` says of the session the person named.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Named {
@@ -6180,7 +5754,7 @@ enum Named {
     /// One session fits and it is stopped (closed by the lamp after its
     /// done line was told, `--close-told`, or by the person): its id and how
     /// the person would know it. Reopened with `harness resume` only with
-    /// `LAMP_TASKS_RESUME_CLOSED=on`; else `session_stopped`, nothing typed.
+    /// Reopened; else `session_stopped`, nothing typed.
     Stopped(String, Option<JoinedSession>),
     /// One live session fits and it is not idle (working, asking the
     /// person something, or still starting): nothing is typed into it
@@ -6767,15 +6341,6 @@ fn replied(bytes: &[u8], agent_id: &str) -> bool {
     serde_json::from_slice::<Value>(bytes).is_ok_and(|reply| {
         reply["ok"] == true && reply["id"] == agent_id && reply["state"] != "failed"
     })
-}
-
-/// The switch, in lamp-tasks' own unit: `on` exactly
-/// ([`CliConfig::resume_closed`]).
-pub const RESUME_CLOSED_SWITCH: &str = "LAMP_TASKS_RESUME_CLOSED";
-
-/// [`RESUME_CLOSED_SWITCH`]'s value: `on` exactly.
-pub fn resume_closed_on(value: Option<&str>) -> bool {
-    value == Some("on")
 }
 
 /// Whether `harness --help` lists `resume` as one of its commands: a line

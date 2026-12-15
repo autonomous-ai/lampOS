@@ -917,6 +917,20 @@ mod outage_drain_tests {
     }
 
     #[test]
+    fn detector_faults_remain_errors() {
+        let mut local = LocalInput::new();
+        let mut gate = InputAdmission::default();
+        assert!(
+            gate.observe(
+                Activity::Fault("utterance audio clock moved backwards"),
+                local.context(START),
+                START
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
     fn a_pending_candidate_can_be_let_go_without_authority_and_an_accepted_stream_cannot() {
         let mut local = LocalInput::new();
         let mut gate = InputAdmission::default();

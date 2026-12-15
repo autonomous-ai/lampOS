@@ -13,7 +13,7 @@ type Answered = (Vec<String>, Vec<(u64, lamp_msgs::TurnVerdict)>, Vec<u64>);
 /// One spoken line, told `note` (`worker::DECLINE_NOTE`,
 /// `worker::CONVERSATION_ALONE` or `worker::BY_NAME_NOTE`), answered with
 /// `events`, with the switch `on`; `LAMP_NOT_FOR_ME_WORDS` on as the
-/// product runs it, and its words cut at four (`LAMP_SECOND_FIRST_WORDS=4`)
+/// product runs it, and its words cut at four (the configured voice default)
 /// as lamp-4ace runs. A piece comes every 40 ms, as a stream's chunks do:
 /// with none the writing half never waits, and the saying half never
 /// takes a piece before the turn ends.

@@ -40,9 +40,6 @@ use std::{
 /// Where the coordinator reads whether to publish. `on` only. The root is
 /// the bus's own to say (`LAMP_BUS_ROOT`, or `/run/lampos-bus`).
 pub const ENVIRONMENT: &str = "LAMP_BUS";
-/// `on`, with the bus on, for the voice to publish `voice/link` too: the
-/// signal a watcher of the lamp's reachability uses (#830, `lamp/online`).
-pub const LINK_ENVIRONMENT: &str = "LAMP_VOICE_LINK";
 /// The name the voice publishes under.
 pub const SOURCE: &str = "voice";
 /// An unchanged state is said again this often.
@@ -197,8 +194,7 @@ impl DecisionOut {
 /// (`voice/exchange`, #9211): on the bus with no words, ever (its calls'
 /// names and its stages' times), since any lamp part may subscribe there;
 /// its words, for a turn the lamp answered only, handed to `words`:
-/// lamp-peek's words socket, which takes them only while its monitor flag
-/// is there and only for a listener the kernel names lamp-peek
+/// lamp-peek's words socket, which takes them only while it is in monitor mode and only for a listener the kernel names lamp-peek
 /// (`lamp_ipc::monitor::send_words`).
 pub struct ExchangeOut {
     exchange: Publisher,
@@ -385,17 +381,6 @@ impl MicOut {
             let _ = self.audio.alive();
         }
     }
-}
-
-/// With `LAMP_STOP_HEARD=on` (and the bus), a stop word heard by
-/// `lamp-name`'s `stop.onnx` (`stop/heard`, #828) yields the lamp's reply
-/// while it sounds, as a cut-in does, and the duplex rules then commit or
-/// resume it. Off unless set.
-pub const STOP_HEARD_ENVIRONMENT: &str = "LAMP_STOP_HEARD";
-
-/// Whether the voice takes `stop/heard`.
-pub fn stop_heard_on() -> bool {
-    std::env::var(STOP_HEARD_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// The lamp's name, heard in the room's sound by the part that listens
@@ -702,13 +687,7 @@ fn room_at(state: Room, at_ms: u64, now_ms: u64) -> crate::room_told::Room {
 /// when they have said nothing still fresh (not running, the camera closed,
 /// the look older than its two seconds).
 pub fn someone_turned_to_lamp(bus: &Bus) -> Option<bool> {
-    #[cfg(test)]
-    let mut diagnostic = crate::second_provider::worker::two_faces_diagnostic::LatestRead::begin(
-        "someone_turned_to_lamp",
-    );
     let message = bus.latest(lamp_msgs::Faces::TOPIC).ok()??;
-    #[cfg(test)]
-    diagnostic.message(&message);
     turned_in(&message)
 }
 
@@ -748,12 +727,7 @@ pub fn someone_in_view_turned_away(bus: &Bus) -> bool {
 /// (`LAMP_JOIN_CUT_WORDS`). The second route reads it once a verdict for
 /// both.
 pub fn faces_in_view(bus: &Bus) -> Option<usize> {
-    #[cfg(test)]
-    let mut diagnostic =
-        crate::second_provider::worker::two_faces_diagnostic::LatestRead::begin("faces_in_view");
     let message = bus.latest(lamp_msgs::Faces::TOPIC).ok()??;
-    #[cfg(test)]
-    diagnostic.message(&message);
     if message.expired {
         return None;
     }
@@ -886,30 +860,8 @@ pub fn linked_dropped(report: lamp_msgs::Diagnostic, dropped: u64) -> lamp_msgs:
     }
 }
 
-/// The voice's report with the lamp signed out
-/// (`LAMP_SIGNED_OUT`): a warning that the lamp needs setting up again.
-pub fn signed_out(report: lamp_msgs::Diagnostic, signed_out: bool) -> lamp_msgs::Diagnostic {
-    use lamp_msgs::{Diagnostic, Level};
-    if !signed_out {
-        return report;
-    }
-    let said = "this lamp is signed out: it needs setting up again in the app";
-    let message = if report.message.is_empty() {
-        said.to_owned()
-    } else {
-        format!("{said}; {}", report.message)
-    };
-    let level = match report.level {
-        Level::Ok => Level::Warn,
-        level => level,
-    };
-    let mut out = Diagnostic::new(level, SOURCE, &message);
-    out.values = report.values;
-    out
-}
-
 /// The voice's report with the model service refusing the lamp's turns
-/// (#4265, `LAMP_SECOND_REFUSED_HOLD`): a warning naming the refusal's
+/// (#4265, turns held while refused): a warning naming the refusal's
 /// kinds and how long it has lasted, beside what else is said, so the team
 /// hears of it before a person does. `None`, the report as it is.
 pub fn model_refusing(
@@ -1002,14 +954,6 @@ pub enum Waiting {
 pub const WAIT_UNREADABLE_AFTER_US: u64 = 1_000_000;
 
 impl Waiting {
-    /// Whether an owed reminder may pulse on the asleep face (#1545): only
-    /// while the switch or the person's mute holds the microphones, not a
-    /// hand on the head, whose face the asleep face is then, nor a fault
-    /// (Thirteen on #1545).
-    pub fn pulses(self) -> bool {
-        matches!(self, Self::Switch | Self::Muted)
-    }
-
     /// Whether the microphones are held closed: by the switch, a mute, a
     /// hand, the restart guard or a switch that cannot be read. Not while
     /// the switch is first read or has read open, which every start of the
@@ -1100,44 +1044,7 @@ pub const DEVICE_GONE_NOT_BACK: &str =
 /// What the waiting voice's report adds while a due reminder waits.
 pub const OWED: &str = "a reminder is owed, to be said when they open";
 
-/// How each line sounded (`voice/tone`, `LAMP_VOICE_TONE`, [`crate::voice_tone`]).
-pub struct ToneOut {
-    tone: Publisher,
-}
-
-impl ToneOut {
-    /// With `LAMP_BUS=on`, `LAMP_VOICE_TONE=on` and a bus that can be used;
-    /// else nothing.
-    pub fn from_environment() -> Option<Self> {
-        if std::env::var(ENVIRONMENT).ok().as_deref() != Some("on")
-            || !crate::voice_tone::on(
-                std::env::var(crate::voice_tone::ENVIRONMENT)
-                    .ok()
-                    .as_deref(),
-            )
-        {
-            return None;
-        }
-        Bus::from_environment().and_then(|bus| Self::on(&bus)).ok()
-    }
-
-    pub fn on(bus: &Bus) -> io::Result<Self> {
-        Ok(Self {
-            tone: bus.publisher_declared(
-                lamp_msgs::VoiceTone::TOPIC,
-                &lamp_msgs::VoiceTone::declaration(),
-                SOURCE,
-            )?,
-        })
-    }
-
-    pub fn tell(&mut self, now_us: u64, tone: &lamp_msgs::VoiceTone) {
-        let _ = self.tone.publish_json(now_us, tone);
-    }
-}
-
-/// Memory's forgets (`memory/forgot`, the first builder at 10:5x on #2467),
-/// for the voice's tone baselines: each person whose everything memory has
+/// Memory forgets for the conversation thread and notes: each person whose everything memory has
 /// forgotten, asked by the app or by voice. Never waits, and looks at the
 /// bus at most every half second however often it is asked.
 pub struct ForgotIn {
@@ -1150,14 +1057,6 @@ pub struct ForgotIn {
 const FORGOT_LOOK_EVERY_US: u64 = 500_000;
 
 impl ForgotIn {
-    /// With `LAMP_BUS=on` and a bus that can be used; else nothing.
-    pub fn from_environment() -> Option<Self> {
-        if std::env::var(ENVIRONMENT).ok().as_deref() != Some("on") {
-            return None;
-        }
-        Bus::from_environment().and_then(|bus| Self::on(&bus)).ok()
-    }
-
     pub fn on(bus: &Bus) -> io::Result<Self> {
         Ok(Self {
             forgot: bus.subscribe_typed(
@@ -1307,13 +1206,16 @@ pub struct BusOut {
     /// Whether the owner was alone in view for every piece of `replying`
     /// ([`crate::said_scope`]).
     reply_alone: bool,
+    /// Keep the agent’s exact spacing on the assembled line.
+    reply_verbatim: bool,
     /// When the latest input began, for the owner scope: the owner's face
     /// must have been seen speaking since ([`crate::said_scope`]).
     input_at: Option<(u64, std::time::Instant)>,
     /// How that is told; replaced in tests.
     owner_alone: fn(Option<std::time::Instant>) -> bool,
     health: Publisher,
-    /// `voice/link`, with [`LINK_ENVIRONMENT`].
+    /// `voice/link`: the signal a watcher of the lamp's reachability uses
+    /// (#830, `lamp/online`), published whenever the bus is on.
     link: Option<Publisher>,
     last: Option<(Voice, u64)>,
     /// When the voice last said how it is, and since when its link to the
@@ -1336,7 +1238,6 @@ pub struct BusOut {
     chat_key_refused: bool,
     /// The model service refusing turns: its kinds and for how long (#4265).
     model_refusing: Option<(String, u64)>,
-    signed_out: bool,
     /// Since when a session has waited for a device gone mid-run (#8269).
     device_gone_since_us: Option<u64>,
 }
@@ -1366,11 +1267,10 @@ impl BusOut {
         if std::env::var(ENVIRONMENT).ok().as_deref() != Some("on") {
             return None;
         }
-        let link = std::env::var(LINK_ENVIRONMENT).ok().as_deref() == Some("on");
         match Bus::from_environment().and_then(|bus| {
             // What the owner scope of a reply reads, kept in this process.
             crate::said_scope::keep(bus.clone());
-            Self::on(&bus)?.with_link(&bus, link)?.with_onboarding(
+            Self::on(&bus)?.with_link(&bus)?.with_onboarding(
                 &bus,
                 std::env::var(crate::onboarding::ENVIRONMENT)
                     .ok()
@@ -1397,6 +1297,7 @@ impl BusOut {
             line: bus.publisher_declared(SaidLine::TOPIC, &SaidLine::declaration(), SOURCE)?,
             replying: None,
             reply_alone: false,
+            reply_verbatim: false,
             input_at: None,
             owner_alone: crate::said_scope::owner_alone_now,
             health: bus.publisher_declared(
@@ -1416,7 +1317,6 @@ impl BusOut {
             ring_off: false,
             chat_key_refused: false,
             model_refusing: None,
-            signed_out: false,
             device_gone_since_us: None,
         })
     }
@@ -1459,15 +1359,10 @@ impl BusOut {
         self.input_at = Some((request, std::time::Instant::now()));
     }
 
-    /// Publishes `voice/link` as well, when `on`.
-    pub fn with_link(mut self, bus: &Bus, on: bool) -> io::Result<Self> {
-        if on {
-            self.link = Some(bus.publisher_declared(
-                VoiceLink::TOPIC,
-                &VoiceLink::declaration(),
-                SOURCE,
-            )?);
-        }
+    /// Publishes `voice/link` as well.
+    pub fn with_link(mut self, bus: &Bus) -> io::Result<Self> {
+        self.link =
+            Some(bus.publisher_declared(VoiceLink::TOPIC, &VoiceLink::declaration(), SOURCE)?);
         Ok(self)
     }
 
@@ -1546,7 +1441,6 @@ impl BusOut {
             ),
             self.ring_off,
         );
-        let report = signed_out(report, self.signed_out);
         let report = linked_dropped(report, crate::service_records::linked::dropped());
         // A device gone mid-run is the report while it is waited for (#8269).
         let report = if self.device_gone_since_us.is_some() {
@@ -1586,12 +1480,6 @@ impl BusOut {
     /// while it does (#4265).
     pub fn set_model_refusing(&mut self, refusing: Option<(String, u64)>) {
         self.model_refusing = refusing;
-    }
-
-    /// Whether the lamp is signed out (`LAMP_SIGNED_OUT`), for the voice's
-    /// health.
-    pub fn set_signed_out(&mut self, signed_out: bool) {
-        self.signed_out = signed_out;
     }
 
     /// How many runs in a row failed before they heard anything, as the
@@ -1635,16 +1523,31 @@ impl BusOut {
     /// (`not_for_me{}`) is left out wherever it comes (lamp-4ace,
     /// 2026-10-16 17:12).
     pub fn said(&mut self, request: u64, text: &str, finished: bool, now_us: u64) {
-        if self.unsaid == Some(request) {
-            return;
-        }
-        let opening = self.said_in != Some(request);
-        if opening && crate::not_speech::names_a_function(text) {
-            self.unsaid = Some(request);
-            return;
-        }
-        if !self.calls.keeps(request, text) {
-            return;
+        self.said_from(request, text, finished, now_us, false);
+    }
+
+    /// Agent words are authoritative, including literal function names.
+    /// Privacy still applies to every piece.
+    pub(crate) fn said_from(
+        &mut self,
+        request: u64,
+        text: &str,
+        finished: bool,
+        now_us: u64,
+        from_agent: bool,
+    ) {
+        if !from_agent {
+            if self.unsaid == Some(request) {
+                return;
+            }
+            let opening = self.said_in != Some(request);
+            if opening && crate::not_speech::names_a_function(text) {
+                self.unsaid = Some(request);
+                return;
+            }
+            if !self.calls.keeps(request, text) {
+                return;
+            }
         }
         self.said_in = Some(request);
         let _ = self
@@ -1664,6 +1567,7 @@ impl BusOut {
         let alone = (self.owner_alone)(self.input_for(request));
         let opening_line = self.replying.is_none();
         self.reply_alone = alone && (opening_line || self.reply_alone);
+        self.reply_verbatim = from_agent;
         let held = self
             .replying
             .get_or_insert_with(|| (request, String::new(), now_us));
@@ -1703,7 +1607,11 @@ impl BusOut {
         let Some((request, words, _)) = self.replying.take() else {
             return;
         };
-        let words = words.trim();
+        let words = if self.reply_verbatim {
+            words.as_str()
+        } else {
+            words.trim()
+        };
         if words.is_empty() {
             return;
         }
@@ -1809,26 +1717,26 @@ mod tests {
 
     /// #9211: a turn's exchange goes on the bus with no words, ever; its
     /// words go to lamp-peek's words socket only for a turn the lamp
-    /// answered and only while the monitor flag is there: a held line's
-    /// never, even with the flag, and a flag removed mid-turn stops the
-    /// next hand-over.
+    /// answered and only while lamp-peek is in monitor mode (`peek/monitor`):
+    /// a held line's never, even in it, and the mode ended mid-turn stops
+    /// the next hand-over.
     #[test]
     fn an_exchange_is_on_the_bus_without_words_and_its_words_go_only_to_peek() {
-        use lamp_ipc::monitor::{FLAG_NAME, WORDS_SOCKET_NAME, line, send_from};
+        use lamp_ipc::monitor::{WORDS_SOCKET_NAME, line, send_when};
         use lamp_msgs::{ExchangeCall, ExchangeWords, VoiceExchange};
         use std::io::Read;
         let (bus, root) = bus("exchange");
         let peek = root.join("peek");
         std::fs::create_dir_all(&peek).unwrap();
-        let (flag, socket) = (peek.join(FLAG_NAME), peek.join(WORDS_SOCKET_NAME));
+        let socket = peek.join(WORDS_SOCKET_NAME);
         let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
         listener.set_nonblocking(true).unwrap();
-        std::fs::write(&flag, b"").unwrap();
-        let (looked, sent_to) = (flag.clone(), socket.clone());
+        let mode = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+        let (looked, sent_to) = (mode.clone(), socket.clone());
         let mut out = ExchangeOut::with_words(&root, move |exchange| {
             let message = serde_json::to_value(exchange).unwrap();
-            send_from(
-                &looked,
+            send_when(
+                &|| looked.load(std::sync::atomic::Ordering::Acquire),
                 &sent_to,
                 &line(VoiceExchange::TOPIC, &message),
                 |_| true,
@@ -1872,7 +1780,7 @@ mod tests {
             stream.read_to_string(&mut text).unwrap();
             Some(serde_json::from_str::<serde_json::Value>(&text).unwrap())
         };
-        // Answered, with the flag: the words to lamp-peek alone.
+        // Answered, in monitor mode: the words to lamp-peek alone.
         out.tell(exchange.clone(), true, 1);
         assert_eq!(on_the_bus(&mut watch, 3), exchange.clone().without_words());
         let got = handed(&listener).expect("handed to lamp-peek");
@@ -1882,7 +1790,7 @@ mod tests {
             got["message"]["calls"][0]["result"]["text"],
             "Clear and warm"
         );
-        // Held (not answered), the flag still there: no words anywhere.
+        // Held (not answered), still in monitor mode: no words anywhere.
         out.tell(
             VoiceExchange {
                 request: 4,
@@ -1893,8 +1801,8 @@ mod tests {
         );
         on_the_bus(&mut watch, 4);
         assert!(handed(&listener).is_none(), "a held line's words went out");
-        // The flag removed mid-turn: the next answered turn hands nothing.
-        std::fs::remove_file(&flag).unwrap();
+        // Monitor mode ended mid-turn: the next answered turn hands nothing.
+        mode.store(false, std::sync::atomic::Ordering::Release);
         out.tell(
             VoiceExchange {
                 request: 5,
@@ -1917,7 +1825,7 @@ mod tests {
         (Bus::new(&root).unwrap(), root)
     }
 
-    /// Memory's forgets reach the voice's tone baselines: a person's id, or
+    /// Memory's forgets reach the voice: a person's id, or
     /// none for every person; only memory's and only well formed; and the
     /// bus is looked at at most every half second.
     #[test]
@@ -2363,7 +2271,7 @@ mod tests {
     }
 
     #[test]
-    fn the_link_is_unavailable_only_after_its_grace_and_published_only_when_asked() {
+    fn the_link_is_unavailable_only_after_its_grace() {
         assert_eq!(link_state(true, 0, None), VoiceLink::ready());
         assert_eq!(
             link_state(false, LINK_GRACE_US - 1, None),
@@ -2373,11 +2281,7 @@ mod tests {
         assert_eq!(down, VoiceLink::unavailable(LinkFault::Transport));
         assert!(down.check().is_ok());
         let (bus, root) = bus("link");
-        let mut off = BusOut::on(&bus).unwrap().with_link(&bus, false).unwrap();
-        off.report(false, None, 0, None);
-        off.report(false, None, LINK_GRACE_US + 1_000_000, None);
-        assert!(bus.latest(VoiceLink::TOPIC).unwrap().is_none());
-        let mut on = BusOut::on(&bus).unwrap().with_link(&bus, true).unwrap();
+        let mut on = BusOut::on(&bus).unwrap().with_link(&bus).unwrap();
         on.report(false, None, 0, None);
         on.report(false, None, LINK_GRACE_US + 1_000_000, None);
         let latest = bus.latest(VoiceLink::TOPIC).unwrap().unwrap();
@@ -2992,6 +2896,40 @@ mod tests {
             texts,
             [(Some(2), "Yes?".to_owned()), (Some(2), " Noon.".to_owned())]
         );
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn agent_words_keep_literal_function_names_in_pieces_and_in_the_line() {
+        let (bus, root) = bus("agent-calls");
+        let mut out = BusOut::on(&bus).unwrap();
+        let mut said = bus
+            .subscribe_typed("voice/said", "s", Speech::TYPE)
+            .unwrap();
+        let mut lines = bus
+            .subscribe_typed("voice/line", "l", lamp_msgs::SaidLine::TYPE)
+            .unwrap();
+        let pieces = [" snake_case is valid.", " not_for_me{}", " Done. "];
+        for (i, piece) in pieces.iter().enumerate() {
+            out.said_from(1, piece, i + 1 == pieces.len(), i as u64 + 1, true);
+        }
+        out.reply_ended(1, false, 4);
+        for piece in pieces {
+            let msg: Speech = said
+                .recv(Duration::from_millis(100))
+                .unwrap()
+                .unwrap()
+                .parse()
+                .unwrap();
+            assert_eq!(msg.text, piece);
+        }
+        let line: lamp_msgs::SaidLine = lines
+            .recv(Duration::from_millis(100))
+            .unwrap()
+            .unwrap()
+            .parse()
+            .unwrap();
+        assert_eq!(line.text, pieces.concat());
         std::fs::remove_dir_all(root).unwrap();
     }
 

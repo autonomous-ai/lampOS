@@ -285,7 +285,6 @@ impl Running {
                 let mut executive = Executive {
                     sound: Some(Volume::new(Fake(control), 100)),
                     light,
-                    short: false,
                 };
                 serve_with_clock_and_outputs(
                     &dir,
@@ -623,7 +622,6 @@ fn startup_is_unknown_before_the_first_mixer_read_and_restart_has_a_new_session(
     let mut executive = Executive {
         sound: None::<Volume<Fake>>,
         light: None::<NoLight>,
-        short: false,
     };
     serve_with_clock_and_speaker(
         &second_dir,

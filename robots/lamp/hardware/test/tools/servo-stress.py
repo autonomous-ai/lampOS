@@ -2,7 +2,7 @@
 # servo-stress.py — the factory run's arm stress test (kyle-aus, 30 Nov: lamp-74ff's
 # elbow jumped under load on 27 Nov; lamp-a786's shoulder reached 60 C at rest
 # after 16 min). The arm cycles between folded and its measured stand for
-# MINUTES (default 25): stand, hold 4 s, base yaw +-250, fold, hold 1 s, then
+# MINUTES (default 25): stand, hold 4 s, base yaw +-250, wrist roll +-300, fold, hold 1 s, then
 # torque off 1.5 s to read every servo's temperature clean (with torque on the
 # temperature register reads 60-99 C at random) and torque back on.
 #
@@ -10,22 +10,46 @@
 #
 # Poses come from /etc/lampOS/body/lamp.env (BODY_POSES --home, --folded-arm,
 # --stand). Servo IDs: 1 base yaw, 2 shoulder, 3 elbow, 4 wrist roll, 5 head
-# pitch. It stops (the arm folded slowly, then torque off; torque left on if
-# the arm did not fold, so it does not drop) on: a servo at TEMP_MAX C at rest,
-# load over LOAD_MAX for LOAD_SECS, a joint not at its goal in MOVE_TIMEOUT s,
-# 3 missed reads in a row, supply under VOLT_MIN, or a position jumping more
-# than 400 counts in under 0.5 s (a bad encoder read or a slipped joint, as
-# lamp-74ff's elbow read 2050 then 461). Peak load, peak temperature and the
+# pitch. Only servo heat fails it (kyle-aus, 3 Dec: "i only care servo heat"):
+# a servo at TEMP_MAX C at rest, confirmed by a median of four clean reads (one
+# read gave lamp-2871's elbow 61 C after 12 min flat at 52 C). It also stops
+# when heat can no longer be watched: a servo unread for READ_LOST s, or no
+# clean rest temperature for REST_LOST s. Missed reads, load over LOAD_MAX for
+# LOAD_SECS, goals not reached in MOVE_TIMEOUT s, position jumps of more than
+# 400 counts in under 0.5 s and the supply are counted and recorded, never a
+# stop. On a stop the arm folds slowly, then torque off; torque stays on if the
+# arm did not fold, so it does not drop. Peak load, peak temperature and the
 # lowest supply are recorded: lamp-dbda passed 25 min at 20/30/28/4/25 %,
 # 46 C, 11.6 V; lamp-a786 failed at 23/40/40/3/29 %, 60 C, 10.6 V.
+# The CPU heats at the same time (kyle-aus, 3 Dec: "stress test heat cpu while
+# it move servo"): every core spins at nice 19 for the whole run, the servo
+# loop at nice -10 so its reads keep their timing. A guard reads the hottest
+# zone every 0.2 s and holds the SoC hot but safe on its 1 s average: the load
+# pauses at 83 C, resumes at 78 C, and stops for good at 88 C (critical trip is
+# 110 C). The average, not one read: lampOS alone swings lamp-66a9's SoC 74 to
+# 85 C within 0.1 s, and single 89 C reads stopped the load twice in 2 min. SoC peak, time under load and a guard stop
+# are recorded (SERVO_STRESS_CPU); they never fail the test.
+# SERVO_STRESS_CPU=0 runs the arm alone; --cpu-only SECONDS runs the CPU load
+# alone (no servo moves), to check it.
 # Prints RECORD KEY=value lines for factory-run.sh. Run as root, with
 # lamp-body stopped (it owns the servo port otherwise).
-import os, re, select, sys, termios, time
+import atexit, glob, os, re, select, signal, subprocess, sys, termios, threading, time
 
-MINUTES = float(sys.argv[1]) if len(sys.argv) > 1 else 25
-TEMP_MAX, LOAD_MAX, LOAD_SECS, MOVE_TIMEOUT, VOLT_MIN = 60, 500, 1.0, 12.0, 10.5
+MINUTES = float(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1] != "--cpu-only" else 25
+CPU_ON = os.environ.get("SERVO_STRESS_CPU", "1") != "0"
+# Supply is recorded, not a stop (kyle-aus, 3 Dec): lamp-ac2d ran 25 min clean at
+# 10.4 V, and several arms on one bench pull it there together.
+TEMP_MAX, LOAD_MAX, LOAD_SECS, MOVE_TIMEOUT, VOLT_MIN = 60, 500, 1.0, 12.0, 0.0
 SPEED, ACCEL, HOLD = 600, 40, 4.0
+# How near its goal a joint counts as there: the shoulder and elbow carry the
+# arm and sag under gravity, most at the 30 % rise (lamp-6baf, 30 Nov: 32 and
+# 33 counts short at 28 % load, a healthy arm); 20 short is usual standing.
+# Head pitch holds the head up against gravity at the stand goal (1772):
+# lamp-340d and lamp-ac2d stop 31 short at 28 % load, cool and healthy.
+NEAR = {1: 30, 2: 60, 3: 60, 4: 30, 5: 60}
 YAW_SWING = 250
+READ_LOST, REST_LOST = 30.0, 300.0
+ROLL_SWING = 300
 PORT = os.environ.get("SERVO_PORT", "/dev/ttyACM0")
 ENV_FILE = "/etc/lampOS/body/lamp.env"
 LOG = "/var/lib/lamp-test/servo-stress.log"
@@ -34,6 +58,105 @@ LOG = "/var/lib/lamp-test/servo-stress.log"
 def record(**kv):
     for k, v in kv.items():
         print(f"RECORD SERVO_STRESS{'_' + k if k else ''}={v}", flush=True)
+
+
+CPU_PAUSE_C, CPU_RESUME_C, CPU_ABORT_C, CPU_GUARD_S = 83, 78, 88, 0.2
+
+
+def soc_temp():
+    """Hottest thermal zone in C, or None."""
+    hot = None
+    for z in glob.glob("/sys/class/thermal/thermal_zone*/temp"):
+        try:
+            t = int(open(z).read()) / 1000
+        except (OSError, ValueError):
+            continue
+        if 0 < t < 150:
+            hot = t if hot is None else max(hot, t)
+    return hot
+
+
+def _soak_child():
+    os.setpriority(os.PRIO_PROCESS, 0, 19)
+    try:  # die with this script, even on SIGKILL (PR_SET_PDEATHSIG)
+        import ctypes
+        ctypes.CDLL("libc.so.6").prctl(1, signal.SIGKILL)
+    except OSError:
+        pass
+
+
+class CpuSoak:
+    """Every core busy at nice 19 under burn-in.sh's thermal guard."""
+
+    def __init__(self, log=print):
+        self.log, self.procs, self.state = log, [], "off"
+        self.start_c = soc_temp(); self.peak = self.start_c; self.paused = 0.0; self.pause_t = 0.0
+        self.t_on = self.t_off = None; self.recent = []; self.raw_peak = self.start_c
+        self.running = False
+
+    def start(self):
+        for _ in range(os.cpu_count() or 1):
+            self.procs.append(subprocess.Popen([sys.executable, "-c", "while True: pass"],
+                                               preexec_fn=_soak_child))
+        self.state, self.running = "on", True; self.t_on = time.time()
+        threading.Thread(target=self._guard, daemon=True).start()
+
+    def _send(self, sig):
+        for p in self.procs:
+            try:
+                p.send_signal(sig)
+            except OSError:
+                pass
+
+    def _guard(self):
+        while self.running:
+            raw = soc_temp()
+            if raw is not None:
+                self.raw_peak = raw if self.raw_peak is None else max(self.raw_peak, raw)
+                self.recent = (self.recent + [raw])[-round(1 / CPU_GUARD_S):]
+                t = sum(self.recent) / len(self.recent)
+                self.peak = t if self.peak is None else max(self.peak, t)
+                if t >= CPU_ABORT_C and self.state != "stopped":
+                    self._end(); self.state = "stopped"; self.t_off = time.time()
+                    self.log(f"CPU load stopped for good: SoC {t:.0f} C on its 1 s average")
+                elif self.state == "on" and t >= CPU_PAUSE_C:
+                    self._send(signal.SIGSTOP); self.state = "paused"; self.pause_t = time.time()
+                elif self.state == "paused" and t <= CPU_RESUME_C:
+                    self._send(signal.SIGCONT); self.state = "on"; self.paused += time.time() - self.pause_t
+            time.sleep(CPU_GUARD_S)
+
+    def _end(self):
+        if self.state == "paused":
+            self.paused += time.time() - self.pause_t
+        self._send(signal.SIGCONT); self._send(signal.SIGKILL)
+        for p in self.procs:
+            try:
+                p.wait(timeout=2)
+            except Exception:
+                pass
+
+    def stop(self):
+        if self.running:
+            self.running = False; self.t_off = self.t_off or time.time()
+            if self.state != "stopped":
+                self._end(); self.state = "done"
+
+    def summary(self):
+        f = lambda t: "?" if t is None else f"{t:.0f}"
+        ran = ((self.t_off or time.time()) - self.t_on) if self.t_on else 0
+        load = 100 * (ran - self.paused) / ran if ran > 0 else 0
+        return (f"{len(self.procs)} cores at nice 19, SoC {f(self.start_c)} to {f(self.peak)} C "
+                f"(1 s average; single reads to {f(self.raw_peak)} C), "
+                f"loaded {load:.0f} % of {ran / 60:.0f} min (held {CPU_RESUME_C}-{CPU_PAUSE_C} C)"
+                + (f", load stopped at {CPU_ABORT_C} C" if self.state == "stopped" else ""))
+
+
+if len(sys.argv) > 2 and sys.argv[1] == "--cpu-only":
+    soak = CpuSoak(); soak.start(); atexit.register(soak.stop)
+    end = time.time() + float(sys.argv[2])
+    while time.time() < end:
+        time.sleep(5); print(f"SoC {soc_temp()} C, state {soak.state}", flush=True)
+    soak.stop(); record(CPU=soak.summary()); sys.exit(0)
 
 
 env = open(ENV_FILE).read() if os.path.exists(ENV_FILE) else ""
@@ -114,77 +237,113 @@ def say(s):
 
 
 peak_load = {i: 0 for i in range(1, 6)}; peak_temp = {i: 0 for i in range(1, 6)}
-vmin = [99.0]; missed = [0]; over = {i: 0.0 for i in range(1, 6)}; last_pos = {}; prev_pos = {}
+vmin = [99.0]; over = {i: 0.0 for i in range(1, 6)}; last_pos = {}; prev_pos = {}
+events = {"missed reads": 0, "s over load": 0, "goals missed": 0, "position jumps": 0}
+last_read = {i: time.time() for i in range(1, 6)}; last_temp = dict(last_read)
+fatal = [None]; logged = [0]
+# systemctl stop: fold the arm and torque off on the way out, not left standing
+signal.signal(signal.SIGTERM, lambda *_: fatal.__setitem__(0, fatal[0] or "stopped (SIGTERM)"))
+
+
+def note(text):
+    if logged[0] < 20:  # the first ones in the log, all of them in the counts
+        say(text); logged[0] += 1
+
+
+def sample(sid, dt):
+    """One read of sid into the peaks and counts; its position, or None."""
+    s = state(sid); now = time.time()
+    if s is None:
+        events["missed reads"] += 1
+        if now - last_read[sid] >= READ_LOST and not fatal[0]:
+            fatal[0] = f"servo {sid}: no read for {READ_LOST:g} s"
+        return None
+    last_read[sid] = now; pos, load, volt, _ = s
+    peak_load[sid] = max(peak_load[sid], load); vmin[0] = min(vmin[0], volt)
+    over[sid] = over[sid] + dt if load > LOAD_MAX else 0.0
+    if over[sid] >= LOAD_SECS:
+        events["s over load"] += 1; over[sid] = 0.0
+        note(f"servo {sid}: load {load} for {LOAD_SECS:g} s")
+    p, pt = prev_pos.get(sid, (None, 0.0))
+    if p is not None and now - pt < 0.5 and abs(pos - p) > 400:
+        events["position jumps"] += 1
+        note(f"servo {sid}: position jumped {p} to {pos} in {now - pt:.2f} s (load {load})")
+    prev_pos[sid] = (pos, now); last_pos[sid] = pos
+    return pos
 
 
 def watch(goals, timeout):
-    """Wait for goals; None when reached, else why it stopped."""
+    """Wait for goals: True when reached, False when not in time (counted) or on a stop."""
     end = time.time() + timeout; last = time.time()
-    while True:
+    while not fatal[0]:
         now = time.time(); dt = now - last; last = now; done = True
         for sid, g in goals.items():
-            s = state(sid)
-            if s is None:
-                missed[0] += 1
-                if missed[0] >= 3:
-                    return f"servo {sid}: 3 missed reads"
-                done = False; continue
-            missed[0] = 0; pos, load, volt, _ = s
-            peak_load[sid] = max(peak_load[sid], load); vmin[0] = min(vmin[0], volt)
-            if volt < VOLT_MIN:
-                return f"supply {volt} V"
-            over[sid] = over[sid] + dt if load > LOAD_MAX else 0.0
-            if over[sid] >= LOAD_SECS:
-                return f"servo {sid}: load {load} for {LOAD_SECS} s"
-            p, pt = prev_pos.get(sid, (None, 0.0))
-            if p is not None and now - pt < 0.5 and abs(pos - p) > 400:
-                return f"servo {sid}: position jumped {p} to {pos} in {now - pt:.2f} s (load {load})"
-            prev_pos[sid] = (pos, now); last_pos[sid] = pos
-            if abs(pos - g) > 30:
+            pos = sample(sid, dt)
+            if pos is None or abs(pos - g) > NEAR[sid]:
                 done = False
         if done:
-            return None
+            return True
         if now > end:
-            return "goal not reached: " + ", ".join(
+            events["goals missed"] += 1
+            note("goal not reached: " + ", ".join(
                 f"servo {sid} at {last_pos.get(sid)} for {g}" for sid, g in goals.items()
-                if abs(last_pos.get(sid, -999) - g) > 30)
+                if abs(last_pos.get(sid, -999) - g) > NEAR[sid]))
+            return False
+    return False
 
 
 def hold(goals, secs):
-    end = time.time() + secs
-    while time.time() < end:
-        r = watch(goals, 1.0)
-        if r and not r.startswith("goal not reached"):
-            return r
-    return None
+    end = time.time() + secs; last = time.time()
+    while time.time() < end and not fatal[0]:
+        now = time.time(); dt = now - last; last = now
+        for sid in goals:
+            sample(sid, dt)
+
+
+def temp_clean(sid):
+    v = read(sid, 62, 2)
+    return v[1] if v is not None and v[1] <= 100 else None
 
 
 def rest_check():
     """Folded on its stops: torque off 1.5 s, temperatures read clean, torque on."""
     for sid in range(1, 6):
         write(sid, 40, [0])
-    time.sleep(1.5); hot = None
+    time.sleep(1.5)
     for sid in range(1, 6):
-        v = read(sid, 62, 2)
-        if v is None or v[1] > 100:
+        t = temp_clean(sid)
+        if t is not None and t >= TEMP_MAX:
+            # confirm: the median of four clean reads, 0.2 s apart
+            reads = [t]
+            for _ in range(3):
+                time.sleep(0.2); r = temp_clean(sid)
+                if r is not None:
+                    reads.append(r)
+            t = sorted(reads)[len(reads) // 2]
+            if t < TEMP_MAX:
+                note(f"servo {sid}: one read {reads[0]} C, median {t} C of {reads}")
+        if t is None:
             continue
-        peak_temp[sid] = max(peak_temp[sid], v[1])
-        if v[1] >= TEMP_MAX and not hot:
-            hot = f"servo {sid}: {v[1]} C at rest"
+        last_temp[sid] = time.time(); peak_temp[sid] = max(peak_temp[sid], t)
+        if t >= TEMP_MAX and not fatal[0]:
+            fatal[0] = f"servo {sid}: {t} C at rest"
     for sid in FOLD:
         goal(sid, FOLD[sid])
     for sid in range(1, 6):
         write(sid, 40, [1])
-    return hot
+    stale = [sid for sid in range(1, 6) if time.time() - last_temp[sid] >= REST_LOST]
+    if stale and not fatal[0]:
+        fatal[0] = f"no clean temperature for {REST_LOST / 60:g} min from servo {stale[0]}"
 
 
 def fold_and_release(reason):
     say(f"STOP: {reason}; folding slowly")
     for sid in FOLD:
         goal(sid, FOLD[sid], 300)
-    r = watch(FOLD, 15.0)
-    if r and r.startswith("goal not reached"):
-        say(f"NOT folded ({r}): torque left on so the arm does not drop")
+    fatal[0], why = None, fatal[0]  # let watch run while the arm folds
+    folded = watch(FOLD, 15.0); fatal[0] = why
+    if not folded:
+        say("NOT folded: torque left on so the arm does not drop")
         return
     for sid in range(1, 6):
         write(sid, 40, [0])
@@ -196,7 +355,8 @@ def pct(d):
 
 
 for sid in range(1, 6):
-    if state(sid) is None:
+    # five tries: servo 1 on a flexing base cable misses some reads (lamp-5188)
+    if all(state(sid) is None for _ in range(5)):
         record(**{"": f"FAIL servo {sid} did not answer"}); sys.exit(2)
 say(f"start: {MINUTES} min; fold {FOLD}; stand {STAND}")
 # Temperatures at the start, read clean (torque off) only when the arm already
@@ -212,48 +372,63 @@ if all(p is not None and abs(p - FOLD[sid]) <= 60 for sid, p in now_pos.items())
         v = read(sid, 62, 2); start_temp[sid] = v[1] if v and v[1] <= 100 else None
 for sid in range(1, 6):
     write(sid, 40, [1])
+try:
+    os.setpriority(os.PRIO_PROCESS, 0, -10)  # the servo loop ahead of the CPU load
+except OSError:
+    pass
+soak = CpuSoak(say)
+if CPU_ON:
+    soak.start(); atexit.register(soak.stop)
 t0 = time.time(); cycles = 0
 for sid in FOLD:
     goal(sid, FOLD[sid], 300)
-reason = watch(FOLD, 15.0)
-if not reason:
+folded = watch(FOLD, 15.0)
+if folded:
     # a first rise to 30 %, as the factory stand does
     part = {sid: FOLD[sid] + int(0.3 * (STAND[sid] - FOLD[sid])) for sid in FOLD}
     for sid, g in part.items():
         goal(sid, g)
-    reason = watch(part, MOVE_TIMEOUT) or hold(part, 2)
-    if not reason:
-        for sid in FOLD:
-            goal(sid, FOLD[sid])
-        reason = watch(FOLD, MOVE_TIMEOUT)
-while not reason and time.time() - t0 < MINUTES * 60:
-    for sid in FOLD:
-        goal(sid, STAND[sid])
-    reason = watch(STAND, MOVE_TIMEOUT) or hold(STAND, HOLD)
-    if reason:
-        break
-    for y in (STAND[1] + YAW_SWING, STAND[1] - YAW_SWING, STAND[1]):
-        goal(1, y); reason = watch({1: y}, MOVE_TIMEOUT)
-        if reason:
-            break
-    if reason:
-        break
+    watch(part, MOVE_TIMEOUT); hold(part, 2)
     for sid in FOLD:
         goal(sid, FOLD[sid])
-    reason = watch(FOLD, MOVE_TIMEOUT) or hold(FOLD, 1.0) or rest_check()
+    folded = watch(FOLD, MOVE_TIMEOUT)
+while not fatal[0] and time.time() - t0 < MINUTES * 60:
+    for sid in FOLD:
+        goal(sid, STAND[sid])
+    watch(STAND, MOVE_TIMEOUT); hold(STAND, HOLD)
+    for y in (STAND[1] + YAW_SWING, STAND[1] - YAW_SWING, STAND[1]):
+        goal(1, y); watch({1: y}, MOVE_TIMEOUT)
+    # wrist roll turns too (kyle-aus, 3 Dec): folded and standing share its goal,
+    # so without this swing servo 4 only ever held still
+    for r in (STAND[4] + ROLL_SWING, STAND[4] - ROLL_SWING, STAND[4]):
+        goal(4, r); watch({4: r}, MOVE_TIMEOUT)
+    for sid in FOLD:
+        goal(sid, FOLD[sid])
+    folded = watch(FOLD, MOVE_TIMEOUT)
+    if folded:
+        hold(FOLD, 1.0); rest_check()  # torque off only on the stops, so nothing drops
+    elif not fatal[0] and any(time.time() - last_temp[sid] >= REST_LOST for sid in range(1, 6)):
+        fatal[0] = f"arm not folded for {REST_LOST / 60:g} min: no clean temperature"
     cycles += 1
     if cycles % 10 == 0:
         say(f"cycle {cycles} at {int((time.time() - t0) / 60)} min: peak load {peak_load} "
-            f"peak temp {peak_temp} min supply {vmin[0]} V")
-if reason:
-    fold_and_release(reason)
+            f"peak temp {peak_temp} min supply {vmin[0]} V; {events}; SoC {soc_temp()} C CPU {soak.state}")
+soak.stop()
+never = [sid for sid in range(1, 6) if not peak_temp[sid]]
+if never and not fatal[0]:
+    fatal[0] = f"servo {never[0]}: no clean temperature read in the whole run"
+reason = fatal[0]
+if reason or not folded:
+    fold_and_release(reason or "end with the arm not folded")
 else:
     for sid in range(1, 6):
         write(sid, 40, [0])
 mins = int((time.time() - t0) / 60)
 st = "/".join(str(start_temp[i]) for i in range(1, 6))
 summary = (f"{cycles} cycles in {mins} min; peak load % {pct(peak_load)}; "
-           f"temp C {st} to {'/'.join(str(peak_temp[i]) for i in range(1, 6))}; min supply {vmin[0]} V")
+           f"temp C {st} to {'/'.join(str(peak_temp[i]) for i in range(1, 6))}; min supply {vmin[0]} V; "
+           + ", ".join(f"{v} {k}" for k, v in events.items()))
 say(f"RESULT: {'FAIL ' + reason if reason else 'PASS'}; {summary}")
 record(**{"": f"{'FAIL ' + reason if reason else 'PASS'}; {summary} (asked {MINUTES:g} min)"})
+record(CPU=soak.summary() if CPU_ON else "off (SERVO_STRESS_CPU=0)")
 sys.exit(1 if reason else 0)

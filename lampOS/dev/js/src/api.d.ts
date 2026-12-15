@@ -5,7 +5,7 @@
 import type { Service, Topic } from "./names.js";
 
 export declare const topics: {
-  /** Whether this lamp's login is no longer accepted (`signed_out`) and how long that has lasted (`for_s`), said by `lamp-cloud` with `LAMP_SIGNED_OUT=on` or `LAMP_SERVICES=on` and read by the voice (he… */
+  /** Whether this lamp's login is no longer accepted (`signed_out`) and how long that has lasted (`for_s`), said by `lamp-cloud` with `LAMP_SERVICES=on` and read by the voice to remove the owner's kept… */
   readonly account_state: Topic<"account/state", AccountState>;
   /** Optional v2 capability and closed-prefix counters for one observation publisher boot, including loss, rejection, unknown source intervals and the quiet tail. */
   readonly actions_coverage: Topic<"actions/coverage", ActionCoverage>;
@@ -61,6 +61,10 @@ export declare const topics: {
   readonly body_limits: Topic<"body/limits", BodyLimits>;
   /** The stand a person asked for by voice (#4135): `share`, 1 to 100 percent of the lamp's own stand (`StandAsked::check`); kept until the next or until the bus is made again at power-up. */
   readonly body_stand_asked: Topic<"body/stand_asked", StandAsked>;
+  /** Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. */
+  readonly body_unplug_cancel: Topic<"body/unplug_cancel", unknown>;
+  /** Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. */
+  readonly body_unplug_request: Topic<"body/unplug_request", unknown>;
   /** body/unplug_state */
   readonly body_unplug_state: Topic<"body/unplug_state", unknown>;
   /** The absolute path of the newest frame's file, its width, height and encoding, and when it was captured. */
@@ -75,7 +79,7 @@ export declare const topics: {
   readonly chat_out: Topic<"chat/out", ChatOut>;
   /** Original release time, duration, source and gesture, with an explicit Stop, SoftwareMute or Pet intent and shadow/enabled status */
   readonly controls_gesture: Topic<"controls/gesture", ControlGesture>;
-  /** A pet on the head (#3997), only with `LAMP_HEAD_PET=on` */
+  /** A pet on the head (#3997) */
   readonly controls_pet: Topic<"controls/pet", HeadPet>;
   /** Input freshness/fault, button holds, head/base status and independently retained latest Stop and SoftwareMute requests (the hold's wire name; since #9036 the voice takes it as sleep) */
   readonly controls_state: Topic<"controls/state", ControlsState>;
@@ -91,7 +95,7 @@ export declare const topics: {
   readonly devices_event: Topic<"devices/event", DevicesEvent>;
   /** One part's health (`diagnostics`): its level, the part, what is the matter for a person, and a few facts that explain the level. */
   readonly diagnostics: Topic<"diagnostics", Diagnostic>;
-  /** Unavailable with no scores, or multi-label speech/music/laughter scores with original window times, completion, capture epoch, model id and own-voice evidence; Ears publishes it only with `LAMP_EAR`… */
+  /** Unavailable with no scores, or multi-label speech/music/laughter scores with original window times, completion, capture epoch, model id and own-voice evidence; Ears publishes it only with `LAMP_PRI`… */
   readonly ears_classes: Topic<"ears/classes", SoundClasses>;
   /** The room microphone's last 100 ms in dBFS, the room's quiet (none for the first two seconds), whether the lamp's own voice is in it */
   readonly ears_level: Topic<"ears/level", RoomSound>;
@@ -109,8 +113,12 @@ export declare const topics: {
   readonly expression_sleep_claim: Topic<"expression/sleep_claim", ExpressionSleepClaim>;
   /** Planned behaviors, shadow/enabled status, missing facts and warnings */
   readonly expression_state: Topic<"expression/state", ExpressionState>;
+  /** Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. */
+  readonly expression_unplug_state: Topic<"expression/unplug_state", unknown>;
   /** The eyes' receipt for a camera close the voice asked about (`{"close_receipt":N}`, #1802): the voice's token `close` and `released`, whether the last stop of the capture device returned without a f… */
   readonly eyes_camera_closed: Topic<"eyes/camera_closed", CameraClosed>;
+  /** The near face's height as a share of the picture's (`size`, 0 to 1), said by the eyes after each look that finds a face, with no picture, place or identity; read by the voice (someone at the lamp,… */
+  readonly eyes_near: Topic<"eyes/near", EyesNear>;
   /** A change to the goals asked of the policy (#9152): `set` or `clear` of `quiet_hours`, `focus` (a window; clearing without one clears all) or `nudge_budget` (`per_hour` and `per_day`, the day's at l… */
   readonly goals_set: Topic<"goals/set", GoalSet>;
   /** The person's goals, kept and published by the policy with `--gate-by-rule` (the core loop, #9152, policy.md): the quiet hours and focus windows (minutes after local midnight; one ending before it b… */
@@ -173,7 +181,7 @@ export declare const topics: {
   readonly mic1_audio: Topic<"mic1/audio", { audio: Audio; pcm_b64: string }>;
   /** A block's header: sample rate, channels, sample format, the block's count. */
   readonly mic2_audio: Topic<"mic2/audio", { audio: Audio; pcm_b64: string }>;
-  /** The same blocks, from the voice's sleep capture only while a hand's sleep listens for its name alone (`LAMP_SLEEP_HEARS_NAME`, migrate-P2), never on `mic2/audio`. */
+  /** Legacy audio topic. */
   readonly mic2_sleep_audio: Topic<"mic2/sleep_audio", { audio: Audio; pcm_b64: string }>;
   /** A kept add-on's mood for `lamp-mood` (#2530): a clock stamp, the add-on, energy within ±0.1, warmth from 0 to 0.1, and `until_us` at most 10 minutes after the stamp. */
   readonly mood_nudge: Topic<"mood/nudge", MoodNudge>;
@@ -181,7 +189,7 @@ export declare const topics: {
   readonly mood_state: Topic<"mood/state", MoodState>;
   /** The lamp's name was heard in what its microphone hears: how sure the listener was, from 0 to 1, and how many milliseconds before this was sent the name began. */
   readonly name_heard: Topic<"name/heard", NameHeard>;
-  /** A hearing that reached `lamp-name --near`'s lower bar (`LAMP_NAME_NEAR`), when it is over: its highest score, and how long before this was sent it reached that bar. */
+  /** Diagnostic event from `lamp-name --near` with the peak score and time since crossing its threshold. */
   readonly name_near: Topic<"name/near", NameHeard>;
   /** The same hearing's first sign, as soon as the score reaches the listener's bar and while the name is still being said: the score so far, and how long ago it reached the bar. */
   readonly name_rising: Topic<"name/rising", NameHeard>;
@@ -189,6 +197,8 @@ export declare const topics: {
   readonly onboarding_pending: Topic<"onboarding/pending", OnboardingPending>;
   /** Actions session, persisted revision and up to eight source-owned light/volume ceilings */
   readonly output_caps: Topic<"output/caps", OutputCaps>;
+  /** Whether lamp-peek runs in monitor mode (`on`), said by lamp-peek every 5 s while it runs (on once its words socket listens; off at start in any other mode and when it stops), read by the voice and… */
+  readonly peek_monitor: Topic<"peek/monitor", PeekMonitor>;
   /** What the policy decided (policy.md): what it was about, the choice, its probability, the decision model's answer to each question by the question's name, who decided, how long the asking took, whet… */
   readonly policy_decisions: Topic<"policy/decisions", Decision>;
   /** privacy/observation */
@@ -201,6 +211,8 @@ export declare const topics: {
   readonly reports_request: Topic<"reports/request", ReportsRequest>;
   /** Whether reports are being sent (`share`: the switch on and the person's choice, on unless they kept a no), how many wait (`queued`), and how the newest choice was made: `by` (`voice`, `app`, `setup`… */
   readonly reports_state: Topic<"reports/state", ReportsState>;
+  /** Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. */
+  readonly ring_unplug_state: Topic<"ring/unplug_state", unknown>;
   /** What the face at the desk shows, against the person's own sitting (#1678, eyes.md): `state` (`away`, `at_desk`, `leaning_in`, `head_down`; `leaning_back` and `sitting_low` were dropped after lamp-7… */
   readonly room_activity: Topic<"room/activity", RoomActivity>;
   /** Whether anyone is at the lamp (#1677, presence.md): `someone`, a face seen or a voice heard within 20 s (`RoomPresence::SOMEONE_WITHIN_S`), and `nobody_s`, how long nobody has been there in whole s… */
@@ -229,7 +241,7 @@ export declare const topics: {
   readonly speaker_volume: Topic<"speaker/volume", SpeakerVolume>;
   /** The sound the VOICE plays, put on the bus instead of into a sound card (`lamp-voice --speaker-device bus:speaker1`, for a developer's computer beside lamp-sim): the voice publishes it and a simulat… */
   readonly speaker1_play: Topic<"speaker1/play", { audio: Audio; pcm_b64: string }>;
-  /** "Stop", "wait" or "hold on" was heard in what the microphone hears, by `lamp-name`'s `stop.onnx` with `--stop-least` (off unless set): the score at the step it first reached the bar, and how many m… */
+  /** Reserved. */
   readonly stop_heard: Topic<"stop/heard", StopHeard>;
   /** How each piece of work handed over is going (tasks.md): the store, the run of the tasks part that counted the changes (counts begin again at each run), and for each task its engine, `AgentState`, s… */
   readonly tasks_status: Topic<"tasks/status", TaskStatus>;
@@ -267,7 +279,7 @@ export declare const topics: {
   readonly voice_privacy: Topic<"voice/privacy", MicrophonePrivacy>;
   /** Optional complete timing heartbeat with a positive audio generation and explicit resumable hold */
   readonly voice_progress: Topic<"voice/progress", VoiceProgress>;
-  /** A line the voice held as a remark about the lamp in a busy room, its request's number alone, never its words (#4175). */
+  /** The request number of a held remark. */
   readonly voice_remarked: Topic<"voice/remarked", VoiceRemarked>;
   /** Text, whether it is finished, and the locale and the request's number if known. */
   readonly voice_said: Topic<"voice/said", Speech>;
@@ -287,7 +299,7 @@ export declare const topics: {
   readonly voice_turn_record: Topic<"voice/turn_record", TurnRecord>;
   /** One answer's wait, end of speech decided to its first audio, in whole milliseconds (`after_ms`), for the report counters' `voice_turn_ms` (cloud.md, "Report counters") */
   readonly voice_turn_time: Topic<"voice/turn_time", VoiceTurnTime>;
-  /** One snapshot of the moment from lamp-world (world.md, #9154), off unless `LAMP_WORLD=on`: `people_in_view`, `known_in_view` (a count, never who, never more than `people_in_view`) and `facing_lamp`;… */
+  /** One snapshot of the moment from lamp-world (world.md, #9154): `people_in_view`, `known_in_view` (a count, never who, never more than `people_in_vie`… */
   readonly world_state: Topic<"world/state", WorldState>;
 };
 
@@ -592,6 +604,9 @@ export type ExpressionSleepClaim = { skill: string; on: boolean };
 /** What the planner intends, never a hardware completion report. */
 export type ExpressionState = { stamp: ClockStamp; enabled: boolean; turn?: number | null; request?: number | null; behaviours: Array<string>; missing: Array<string>; warnings: Array<string>; body: boolean; light: boolean; asleep?: boolean | null };
 
+/** The near face's height as a share of the picture's, 0 to 1. */
+export type EyesNear = { size: number };
+
 /** One face in the camera's view. */
 export type Face = { id: string; xmin: number; ymin: number; xmax: number; ymax: number; confidence: number; yaw?: number | null; facing?: boolean | null; pitch?: number | null; looking?: boolean | null; speaking?: Speaking | null; follows?: string | null };
 
@@ -730,7 +745,7 @@ export type LogLevel = "debug" | "info" | "warn" | "error" | "fatal";
 /** What a computer is taking through the lamp, for `RingMark`. */
 export type MarkKind = "camera" | "microphone" | "speaker";
 
-/** Memory has forgotten everything it kept under a person, asked by the app or by voice (`memory/forgot`), so every other part lets its own go too: the voice's tone baselines first. */
+/** Memory has forgotten everything it kept under a person, asked by the app or by voice (`memory/forgot`), so every other part lets its own go too. */
 export type MemoryForgot = { person?: string | null };
 
 /** A short text the lamp sends unasked, for the person's phone (`messages/out`): a skill's news while they are away, as guard mode's "Someone was at your desk at 14:31, for about 2 minutes." (`docs/gu`… */
@@ -803,6 +818,9 @@ export type PatternKind = "breathe" | "candle" | "pulse";
 
 /** Whether the lamp is paused (`lamp/pause`), as the keeper was last told (`docs/keeper.md`, "Named states and the pause"). */
 export type Pause = { paused: boolean };
+
+/** lamp-peek's mode. */
+export type PeekMonitor = { on: boolean };
 
 /** Actual human speech activity from the voice owner's detector, after its own echo/attention policy. */
 export type PersonActivity = { stamp: ClockStamp; session_id: string; turn: number; request: number; speaking: boolean };
@@ -931,7 +949,7 @@ export type SpeakerVolume = { volume: number; muted: boolean };
 export type Speaking = { state: SpeakingState; score: number; from?: SpeakingFrom | null };
 
 /** What a face's `speaking` was judged from. */
-export type SpeakingFrom = "corners" | "mesh";
+export type SpeakingFrom = "corners" | "mesh" | "heard";
 
 export type SpeakingState = "yes" | "no" | "unknown";
 
@@ -979,7 +997,7 @@ export type TouchEvent = { stamp: ClockStamp; session_id: string; reader_session
 export type TouchGesture = "touch" | "tap" | "stroke" | "hold" | "slide";
 
 /** A request for the final owner, never a microphone/camera permit or proof of applied output. */
-export type TouchIntent = "stop" | "notice" | "attend" | "stroke" | "sleep" | "wake" | "slide" | "factory_reset" | "software_mute" | "shutdown";
+export type TouchIntent = "stop" | "notice" | "attend" | "stroke" | "sleep" | "wake" | "slide" | "factory_reset" | "software_mute" | "shutdown" | "open_setup";
 
 export type TouchSource = "primary" | "reset" | "head" | "strip";
 
@@ -1055,7 +1073,7 @@ export type VoiceState = { state: _Voice };
 
 export type VoiceTiming = { stamp: ClockStamp; session_id: string; turn: number; request: number; state: _Voice; accepting_input: boolean; event: VoiceEvent; first_audio_us?: number | null };
 
-/** How a person's voice sounded on a line, against their own way of speaking (`voice/tone`, `LAMP_VOICE_TONE`; "Reads your mood from your face or voice"): its arousal, calm (-1) to lively (+1), from t… */
+/** Legacy `voice/tone` event. */
 export type VoiceTone = { request: number; arousal: number; sure: number; valence?: number | null };
 
 /** The voice's verdict on a turn (`voice/turn`, #1155), once a turn, as it is reached: whether the lamp answers it or holds its answer back. */

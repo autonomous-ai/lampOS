@@ -56,7 +56,7 @@ No wording or voice has been approved.
 
 | Field | Rule |
 |---|---|
-| `kind` | `provider_unavailable`, `turn_lost`, `service_refused`, `back_online` (#830), `voice_service_unreachable` (#830, `LAMP_SERVICE_DOWN_LINE`), `signed_out` (`LAMP_SIGNED_OUT`), `wifi_lost` (#1959: the Wi-Fi helper's no-Wi-Fi line, played only when asked through the say service as `recording`, `setup.md`) or `wifi_recovering` (#3743: the recovery hotspot's line, asked the same way by `lamp-setup recover`, `setup.md`, "When the saved network is gone") |
+| `kind` | `provider_unavailable`, `turn_lost`, `service_refused`, `back_online` (#830), `voice_service_unreachable` (#830), `signed_out` (accepted in the manifest only), `wifi_lost` (#1959: the Wi-Fi helper's no-Wi-Fi line, played only when asked through the say service as `recording`, `setup.md`) or `wifi_recovering` (#3743: the recovery hotspot's line, asked the same way by `lamp-setup recover`, `setup.md`, "When the saved network is gone") |
 | `language` | A BCP 47 tag, matched exactly. `en` does not satisfy `en-US` |
 | `transcript` | The words in the recording, 1 to 240 bytes, no control characters. Kept for records and review; never sent anywhere to be spoken |
 | `voice`, `voice_revision` | What produced the recording, 1 to 64 bytes each |
@@ -160,7 +160,7 @@ This crate cannot speak. The coordinator owns that:
 
 ## Offline: the lamp says it cannot reach the internet (#830)
 
-With `LAMP_OFFLINE_VOICE=on` in a serving voice's environment (and
+In a serving voice (always on since 11 Dec, with no switch; with
 `--failure-notice-dir` / `--failure-notice-language` as above), speech heard
 while the provider link has been down for 5 s or more is no longer dropped:
 it is admitted as a **local-only turn** (`commit_offline_input`). The turn
@@ -168,15 +168,10 @@ has an owner, is listened to and ended like any other, and the ring shows
 the offline breath (ring-choreography.md); but its request is failed locally
 from the start (`CloudRequest::local_only`) and nothing of it goes to the
 provider (`queue_input`/`queue_input_end` send nothing for it). When it has
-settled, `select_failure_notice_in` chooses:
-
-- the `provider_unavailable` recording ("Sorry, I can't reach the internet
-  right now. I'll be back soon."), once an outage, only if what was heard
-  was speech: not a sound let through (`LAMP_SHORT_SOUNDS`) and not a scrap
-  too short to be a request. A cough during an outage does not make the
-  lamp apologise;
-- nothing for any other try in the same outage: the breath alone shows it
-  was heard.
+settled, `select_failure_notice_in` selects the `provider_unavailable`
+recording ("Sorry, I can't reach the internet right now. I'll be back soon.")
+for each admitted speech turn. A sound such as a cough that passes through
+`LAMP_SHORT_SOUNDS` without becoming speech gets no notice.
 
 The line counts as said only once the speaker has taken some of it (the
 turn's playback has begun) or it has retired, never when it is merely
@@ -189,33 +184,26 @@ outage says the line again. The recording goes through the same speaker path, pe
 retirement as `turn_lost`. With no recording provisioned the turn is
 `Skipped` and the lamp is silent, as before.
 
-**In a long outage, the line every time (#8235, `LAMP_OUTAGE_LINE_AGAIN=on`,
-on in the product beside `LAMP_OFFLINE_VOICE=on`).** Seen on lamp-06c1 on 21
+**In a long outage, the line every time (#8235; always on since 11 Dec,
+with no switch).** Seen on lamp-06c1 on 21
 November: in one 48-minute outage the line played twice and 75 turns let
-through after the lamp's name ended in nothing. With the switch, every speech turn of an outage says the
+through after the lamp's name ended in nothing. Now every speech turn of an outage says the
 existing line of its cause, not only the first: never silence (the owner's
 call on #8235, 22 November). No time limit is added and no words are new:
 
 | Cause | Line | From |
 |---|---|---|
 | No internet (`provider_unavailable`) | "Sorry, I can't reach the internet right now. I'll be back soon." | the release's file, as before |
-| The internet up, the service alone down (`voice_service_unreachable`, `LAMP_SERVICE_DOWN_LINE`) | "Sorry, my thoughts are slow just now. Ask me again in a moment." (`second_provider::DOWN_LINE`, what a turn the service fails says) | the speech cache, warmed at start in the lamp's voice on an English lamp too (`TtsCache::keeping_outage_lines`), in the owner's language when kept; recorded under `voice_service_unreachable` with `wav_sha256` `speech-cache:<key>`. Not kept yet, the release's service line, as before |
+| The internet up, the service alone down (`voice_service_unreachable`) | "Sorry, my thoughts are slow just now. Ask me again in a moment." (`second_provider::DOWN_LINE`, what a turn the service fails says) | the speech cache, warmed at start in the lamp's voice on an English lamp too (`TtsCache::keeping_outage_lines`), in the owner's language when kept; recorded under `voice_service_unreachable` with `wav_sha256` `speech-cache:<key>`. Not kept yet, the release's service line, as before |
 
 A turn still says one failure line at most (#4332). A sound let through still
-gets nothing. Off, every turn is as above, the release's files only.
+gets nothing.
 
-**A scrap just after the line gets no second one (#8632,
-`LAMP_OFFLINE_RINGS=on`, off unless set, on in the product).** On lamp-06c1 on 25 Nov, about
-3 s after 6 of 10 offline lines, a 100 to 330 ms scrap (the lamp's own tail
-or the room, `silence_fallback` on a short endpoint) was admitted into the
-still-open conversation and said the internet line again. With the switch, a
-local-only speech turn whose endpoint counted less than
-`offline_rings::SCRAP_NO_LINE_MS` (400 ms) of speech (`speech_ms`), ending
-within `offline_rings::SCRAP_AFTER_LINE_US` (8 s) of the last pass the
-outage's line was heard (`Outage::follow`), gets no line: the breath alone,
-and `offline_scrap_no_line` in the session records. Its length unknown, or
-the line not yet said this outage, it is as above. Such a turn only exists
-offline, so online nothing changes; off, every turn is as above.
+**Every admitted offline speech turn gets a cue.** A missed call sign or
+a short retry just after the previous cue does not suppress it. The turn
+stays local. The coordinator uses the same recent playback signal for
+`voice/state` and the ring as for any other speech. This does not send the
+offline turn to the provider or authorize any action.
 
 **A timer's or reminder's ring offline is no failure line (#8632, #8708,
 `LAMP_OFFLINE_RINGS=on`).** A due one rings from its clip as a turn of the
@@ -228,7 +216,7 @@ reminder told, not a line of this table.
 **Back online.** When the link is ready again after an outage in which the
 line was said, "I'm back online." (`back_online`) is owed for 60 s
 (`BACK_ONLINE_OWED_US`). It is said once by a turn the lamp takes for itself
-with no input (`commit_own_line`, local-only like the offline turn; it says the signed-out line too), only
+with no input (`commit_own_line`, local-only like the offline turn), only
 when nothing holds the lamp (no turn, nothing queued or pending, not paused,
 the microphone allowed) and the room is quiet as for a reminder. Someone
 answered first, a new outage, or the minute passing let it go unsaid. Both
@@ -238,7 +226,7 @@ with no internet; only the local sound rule does.
 
 ## The model service refusing (#4265)
 
-With `LAMP_SECOND_REFUSED_HOLD=on`, a turn that fails because the model
+Always on since 11 Dec, with no switch: a turn that fails because the model
 service refused it or could not be reached (`coordinator/model_refusing.rs`:
 a quota, key or rate refusal, any other 4xx, a 5xx, a refused or timed-out
 connection; never a turn that was only slow) starts a refusal: a quota or
@@ -246,9 +234,11 @@ key refusal at once, any other on the second refused turn in a row, and never
 a turn cut while its answer was already playing. Until the model answers a
 turn again (its generation completes; an onboarding line's own words, said on
 a failed chat, #4263, are no answer), speech is admitted as
-a local-only turn, as in a service-down outage below: the
-`voice_service_unreachable` recording once a refusal, the offline breath,
-nothing sent. A minute after the last refused turn, the lines are sent
+a local-only turn during the retry interval. Each directed speech turn
+gets the local `voice_service_unreachable` recording (#10573), including
+repeat requests in the same minute. The normal fallback applies if the
+recording is missing. Unaddressed lines, sounds and short echoes still
+follow the offline filters. No speech is saved for retry. A minute after the last refused turn, the lines are sent
 again to find the service back, until one's chat is refused and holds the
 turns for another minute. A line sent then that asks the model nothing (its
 speech to text heard no words, or it was no speech) is no try: on
@@ -270,25 +260,21 @@ not. A skill's say (the lead's call on #1711): while turns are held, one
 with fixed words (`text`) is said as they are with no chat asked and ends
 nothing; a `note` or `quoted` line, which the model must word, waits as a
 spoken line does, for the minute's try or its own expiry
-([speaking-first.md](speaking-first.md)). On in the product
-(`deploy/product/lamp-voice.service`); off unless set.
+([speaking-first.md](speaking-first.md)). It was a switch, on in the
+product, until 11 Dec; now it is always on and the unit sets nothing.
 
 ## Service down: the internet answers, the voice service doesn't (#830)
 
-With `LAMP_SERVICE_DOWN_LINE=on`, beside `LAMP_OFFLINE_VOICE=on` and
-`LAMP_REACH_PROBE=on`, a link down past its 5 s grace while
+A link down past its grace period while
 `lamp-health --reach-probe on` finds the internet answering (a relay outage),
 and nothing else able to answer (no second route answering), is its own
 outage (`service_down_now`). Speech heard then is admitted as a local-only
 turn exactly as offline speech is, with the same breath, instead of being
-dropped without a word (`accepted_without_cloud`). It says the
-`voice_service_unreachable` recording once an outage, only for speech, by the
-same "said once the speaker took some" rule; other tries get the breath
-alone. No "back online" follows it: the internet never left
-(`Outage::service`). Proposed words, for the owner to approve: "Sorry, I
-can't reach my voice service right now. I'll be back soon." With no
-recording the turn is `Skipped` and silent. Reported in
-`failure_notice_capability` as `service_down`. Off unless set.
+dropped without a word (`accepted_without_cloud`). Each such speech turn gets the
+cached service line or the `voice_service_unreachable` recording, with
+the usual fallback. Since the internet never left, no "back online"
+follows (`Outage::service`). Reported in
+`failure_notice_capability` as `service_down`.
 
 **Ship the recording only with a voice that knows the kind.** The manifest
 is read whole: a `lamp-voice` from before this kind, given a manifest that
@@ -301,52 +287,6 @@ the new kind goes onto a lamp only with, or after, the build that knows it.
 answering, speech over the service line's playback can reach the second
 voice's speech-to-text, as speech over any of the lamp's speech can; that is
 inside heard-always's own scope.
-
-## Signed out: the lamp's login is no longer accepted
-
-With `LAMP_SIGNED_OUT=on`, in `lamp-voice`'s and `lamp-cloud`'s environments,
-a lamp removed and added again says why it has gone quiet. `lamp-cloud` decides
-(`cloud.md`, "Signed out") and says so on `account/state`; the voice reads it
-once a second (`coordinator/signed_out.rs`). A spoken reply needs that same
-login, so the words can only come from a kept recording: "I've been signed out.
-Please set me up again in the app."
-
-- **Once a spell, with nothing asked, to someone at the lamp.** A turn the lamp
-  takes for itself (`commit_own_line`, as "back online" is), when someone is
-  there or spoke just now (`reminders::someone_here`), nothing holds the lamp,
-  the microphones are allowed and the room is quiet as for a reminder. So it
-  isn't said at night or to an empty room: if nobody comes within a minute
-  (`UNASKED_OWED_US`) it is let go, and the line said when someone talks covers
-  the rest. It counts as said once the speaker has taken some of it or it
-  retired: a Stop before that leaves it owed. A state that goes missing and comes
-  back in the same spell owes nothing more. A spell already 5 minutes old when the voice first reads it
-  (`SAID_UNASKED_WITHIN_S`) is a voice restarted in it, and is not said again
-  unasked; `lamp-cloud` keeps the spell's start across its own restarts.
-- **Again when someone talks, at most once in 5 minutes** (`HEARD_LINE_EVERY_US`).
-  Each line of speech heard is a local-only turn; the first in that time says
-  it, so a TV beside a lamp that can't sign back in doesn't get it after every
-  sentence. Other lines, a sound let through and a scrap too short to be a
-  request get the offline breath alone.
-- **Nothing is sent.** No turn goes to the service, and nothing the lamp starts
-  itself (a reminder, a setup step, a skill's ask) begins: they wait as while
-  paused. Unlike a refusal (above) there is no minute's try: only `lamp-cloud`
-  ending the spell lets turns go again.
-- **Ends** when `account/state` says signed in, or stops being said: a stopped
-  or older `lamp-cloud` never holds a turn. No "back online" follows.
-- With no recording, a person who spoke gets the sigh below, under the same
-  bound, and the lamp's own turn is silent and let go. `failure_notice_capability` says `signed_out`. The
-  voice's health warns while it lasts (`bus_out::signed_out`).
-
-**Not yet on a lamp.** No clip is rendered or pinned: a notices release with
-`signed_out` goes onto a lamp only with, or after, a build that knows the kind,
-as for the kinds above. In the owner's language the line comes from the speech
-cache when it was kept before the login was refused, and from the file
-otherwise. Off unless set.
-
-**What is not stopped:** with the Live route, the provider link's own
-reconnecting; and the speech cache's retries of lines it has not rendered, which
-stay bounded as they are. The product's second route opens its connections only
-as a line begins, so a held line opens none.
 
 ## Verified, and not
 
@@ -404,16 +344,21 @@ recorded under the release's kind, its `wav_sha256` `speech-cache:<key>`.
 again?"); the release has no `turn_lost` file, so with the line not kept
 the sigh stands in. An English lamp plays the files exactly as before.
 
-**`turn_lost` on an English lamp (#8235, `LAMP_OUTAGE_LINE_AGAIN=on`).**
+**`turn_lost` on an English lamp (#8235; always on since 11 Dec).**
 The release has no `turn_lost` file, so on the product it is
 `not_provisioned` and a lost turn got only the sigh (40 such turns on
-lamp-06c1, 21 November). With the switch, the speech cache warms
+lamp-06c1, 21 November). Now the speech cache warms
 `language::TURN_LOST` at start in the lamp's own voice on an English lamp
 too (`TtsCache::keeping_outage_lines`), as it warms the sleep line, and a lost
 turn whose release file is missing says the kept line, recorded under
 `turn_lost` with `wav_sha256` `speech-cache:<key>`. Not kept yet (a lamp
 started offline), the sigh stands in as before. A release file, when one is
 published, is said first.
+
+**A turn lost before call detection still gets a cue.** If recognition
+or transport fails, the coordinator can select `turn_lost` even without a
+name, tap or recent reply. It waits for the failed turn to settle and
+skips this cue if the route already reported a failure line.
 
 `wifi_recovering` (#3743, the words agreed with Sixth on #3020) is new in
 `notices-2026-11-03`. On a lamp without that release, `lamp-setup recover`
@@ -483,25 +428,23 @@ another playback occurrence under the same owner, never another model request.
 Its attempted latch is set before transport dispatch. A failed or ambiguous
 send is not retried. No worker or cue queue is added.
 
-One failure line a turn (#4332). When the second route has already said its
-down line for the failed request ("Sorry, my thoughts are slow just now. Ask
-me again in a moment.", the shorter "Still slow, sorry.", or "I've hit my
-usage limit." for a usage-limit 429, second-voice.md; and a later ask in
-the same usage-limit run, which hears nothing since the limit was said once;
-or, with `LAMP_LIMIT_LOCAL_ASKS`, a light or volume ask done at the limit
-with no model, which says its own short line instead, or the time asked
-there, said from the lamp's clock),
-it tells the coordinator so with `DownLineSaid`, after the line's audio and
-before the turn's `TurnFailed`, and `select_failure_notice_in` selects no
-`turn_lost` for that turn: the person was already told it broke. Before, on
+One failure line a turn (#4332). The second route can play its slow
+line or its usage-limit line. During local backoff a direct request that
+local actions cannot answer gets the cached limit line again (#10573).
+This includes a refused local action. In English, a
+successful light or volume ask gets its own short line and the lamp reads
+the time from its clock. The route sends `DownLineSaid` after the audio
+and before `TurnFailed`, so the coordinator skips `turn_lost`. It also
+sends this signal for suppressed repeats such as room conversation.
+Before, on
 lamp-e82d, a 503 said the slow line and, 1.83 s after `provider_turn_failed`
 and right after `speech_queue_drained`, `turn_lost` too. Only that line is
 the key, not whether the turn had audio: a turn that played part of its
 answer and then failed mid-sentence still says `turn_lost`, since nothing
-told the person it broke, and so does a turn with nothing played. The route's
-"Sorry, I can't answer just now." (`DOWN_LINE_CANNOT`) sends no
-`DownLineSaid`. A due timer or reminder rung at the usage limit with
-`LAMP_LIMIT_LOCAL_ASKS` ("Your timer is done.", "You have a reminder.",
+told the person it broke, and so does a turn with nothing played. The route also
+sends `DownLineSaid` after "Sorry, I can't answer just now."
+(`DOWN_LINE_CANNOT`) on each eligible spoken refusal. A due timer or reminder rung at the usage limit in English
+("Your timer is done.", "You have a reminder.",
 #7642) is no failure: its turn ends answered, so no notice is selected.
 
 `failure_notice_selected`, `failure_notice_attempted`,

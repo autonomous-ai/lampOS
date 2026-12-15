@@ -32,7 +32,7 @@
 //!   `delete_draft`: its `draft_id` is the record's `result_id` (its id in
 //!   Drafts), and only what the call gave besides ([`edit_of`]); one with
 //!   no `result_id` is refused ([`NO_DRAFT_ID`]). Only while lamp-services
-//!   lists `update_draft` (`LAMP_GMAIL_DRAFT_EDITS`, read from its
+//!   lists `update_draft` (read from its
 //!   `tools.json`, [`drafts_listed`]): otherwise neither the refusal of a
 //!   saved draft ([`DRAFT_DONE_OFF`]) nor [`FIELD`]'s description names an
 //!   action the lamp doesn't have.
@@ -60,12 +60,12 @@ pub const NO_RECORD: &str = "Not done: no service action of theirs has that reco
 pub const A_READ: &str = "Not done: a search or read is not redone from a record. Call service_read again if they want it.";
 pub const OTHER_KIND: &str = "Not done: that record is another service's or another action's. Keep the record's own service and action, or ask for a new write in full.";
 /// What [`FIELD`]'s description adds while lamp-services lists
-/// `update_draft` (`LAMP_GMAIL_DRAFT_EDITS`), as [`description`] gives it.
+/// `update_draft`, as [`description`] gives it.
 pub const DRAFT_NOTE: &str = " A Gmail draft they saved (done) likewise, with action update_draft (or delete_draft): its draft_id is filled in.";
 /// [`DESCRIPTION`]'s last sentence, [`DRAFT_NOTE`] told before it.
 pub const TOLD_LAST: &str = " Read back and send as always.";
 /// What a redo of a saved Gmail draft is told while lamp-services lists
-/// `update_draft` (`LAMP_GMAIL_DRAFT_EDITS`): it is changed or deleted by
+/// `update_draft`: it is changed or deleted by
 /// its id, never saved again beside the old one (a tester's lamp, 11 Nov).
 pub const DRAFT_DONE: &str = "Not done: that draft is already saved in their Gmail Drafts, so it is not saved again beside it. To change or delete it, call service_write with action update_draft (or delete_draft) and from_record set to its key, giving only what changed.";
 /// What it is told otherwise: no action the lamp doesn't have is named.
@@ -124,7 +124,7 @@ thread_local! {
 }
 
 /// Whether lamp-services' `tools.json` lists `update_draft`
-/// (`LAMP_GMAIL_DRAFT_EDITS`, a switch of lamp-services alone), as the
+/// (listed by lamp-services), as the
 /// voice last read it: set each time its functions are read
 /// ([`crate::services::tools`]); never read, nothing is listed.
 pub fn drafts_listed(listed: bool) {

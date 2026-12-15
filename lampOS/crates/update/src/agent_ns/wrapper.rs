@@ -37,8 +37,6 @@
 //!
 //! Hermes and OpenClaw keep their own wrappers and namespace scripts with
 //! the one run path off ([`crate::hermes_install`], [`crate::openclaw_install`]).
-//! A round calls [`write_engine`] for every other engine Harness says is
-//! installed, with `LAMP_AGENT_NS=on` ([`super::rounds`]).
 //!
 //! **The one run path** (#6685, [`super::DEFAULT_AGENT_SWITCH`] on,
 //! [`Shown::one_path`]): every agent's wrapper is [`one_path_text`], one
@@ -641,7 +639,7 @@ const ONE_PATH_HOME_ANCHOR: &str = "[ -f \"$X\" ] || fail \"no program at $X\"\n
 /// The lines of [`ns_text`] a make's home ([`one_path_make_home`]) goes
 /// between, with [`Shown::one_path`]: where Hermes's own script has its
 /// make lines ([`hermes_install::NS_HOME_LINE`]), its `HOME` set and its
-/// work folder shown. Only with lamp-update's `LAMP_SKILL_TASKS` on.
+/// work folder shown.
 const MAKE_HOME_ANCHOR: &str = "U=$LAMP_NS_UID G=$LAMP_NS_GID HOME=$H\nunset LAMP_NS_HOME\n";
 
 /// [`MAKE_HOME_ANCHOR`] with a make's home between its lines: for a

@@ -34,56 +34,21 @@ after cancellation that morning, either way).
 
 ## What is done about it
 
-**Voices that are too faint are not speech** (`--faint-floor-db`, see
-[serve-runtime.md](serve-runtime.md), "How loud an utterance was"). At
--40 dBFS this removed the phantom utterances from across the office. It
-does nothing for people at the lamp.
+**Speech level is diagnostic.** Quiet speech retains its activity score
+without waiting for a name or a louder first syllable. The previous
+−28 dBFS threshold could lose an entire quiet call. Removing it may also
+admit more distant voices. Room levels are recorded only with the legacy
+`--faint-floor-db` option.
 
-**The level follows the room** (`crates/voice/src/room_floor.rs`,
-`LAMP_FAINT_FLOOR_MAX_DB`). -40 was not enough in a working office: the
-talk at the next desks arrived at a median of -27 to -35 dBFS, every
-sentence of it lit the lamp up, and about thirty times in fifty minutes the
-lamp answered. Set to -28 by hand it heard a third as much and answered
-none of it. But a level right for that room at four in the afternoon turns
-a quiet voice away from an empty one at eight. With the environment
-variable set, the floor moves between `--faint-floor-db` and that highest
-level. It follows the speech that was not for the lamp: what the detector
-scores as speech outside any turn, and what was heard in turns that ended
-by themselves with the lamp saying nothing; never a turn the lamp
-answered, anything heard while it speaks, or a turn replaced by more talk.
-It sits three decibels above the middle of that as it fades (by half in
-about two and a half minutes), needs about three seconds of such speech to
-move at all, and is back at its lowest within about a quarter of an hour
-of a room emptying (six halvings take the most there can be under those
-three seconds). Each move of a decibel or more is in the record as
-`room_floor`, with `room_alone_dbfs`: where the room's talk alone would
-put the floor before the two limits. That number is recorded with a fixed
-floor too, so a room can be watched before the floor is let go in it.
-Host tests for the rule (`room_floor::tests`).
-
-**A call under the floor is said in the journal** (#5540,
-`crates/voice/src/faint_named.rs`). A call said just under the floor opens
-no line, since the line comes from the voice's own detector, not from the
-name. When `lamp-name` hears the name (`name/heard`, read on its own
-subscriber `voice_faint`, with the floor and the bus on) and the floor
-turned away blocks the detector scored as speech from 0.3 s before the name
-began until it was heard, the voice logs one line for that hearing, and
-none for another hearing begun within it:
-`lamp-voice: the lamp's name was heard (score 0.94) but the faint floor
-turned the line away: 0 of 40 speech blocks were over it and 40 under, the
-call's loudest at -29.2 dBFS (level 141) and the loudest under it at -29.2
-dBFS (level 141) against a floor of -28.0 dBFS (level 150); the longest run
-over it was 0 blocks (a line needs 6), 40 without it`. The call's loudest is
-over all its speech blocks, not only those under the floor. Whether a line
-opened is not known there, so the line says whether the floor could have
-kept one from opening, by the rule a line opens on (6 blocks in a row scored
-0.80 or more after the floor, `activity::START_BLOCKS`): `turned the line
-away` only when such a run is there without the floor and not with it; `the
-faint floor left a line free to open` when a run over the floor is there
-(lamp-74ff, 26 Nov 12:24:13: 20 of 22 blocks over the floor, said as turned
-away before #8728); `no line could open, floor or not` when neither is. It is
-only said: nothing is heard that was not before. Host tests
-(`faint_named::tests`).
+The coordinator records the configured floor as `dbfs` in each
+`room_floor` record. It also records `room_alone_dbfs`, the unbounded
+estimate based on speech outside turns and speech in turns that ended
+without an answer. The estimate sits 3 dB above the median, with older
+samples losing half their weight in about two and a half minutes.
+It is `null` when fewer than about three seconds of weighted speech
+remain. The coordinator writes a record at the start, when the estimate
+appears or disappears, and when it changes by about a decibel or more.
+The estimate never adjusts the detector. See `room_floor::tests`.
 
 **A question put to the lamp stays its own** (the character file,
 [character.md](character.md)): "you will often be asked something and then
@@ -131,333 +96,12 @@ lamp's voice stops it and nothing starts a new turn. The service records
 seconds; a story can be stopped once they have passed. The cost is that the
 person who asked cannot stop it in those four seconds either.
 
-**A short sound does not cut off an answer still to come
-(`LAMP_WAIT_KEEPS_ANSWER=on`, #1123; off unless set, and set in the product's
-voice unit).** On lamp-52e6 on
-2026-10-16 (the sixth, 16:5x), short sounds with no words, 0.6 to 1.4 s
-long, admitted 1.4 to 2.6 s after a question, ended 4 of 10 waiting answers
-as `user_interrupted` on the backup voice, whose answers begin later. The
-owner's session on lamp-4ace had dozens. A new sound took the turn as soon
-as it began, before anything of it was known, and no words of it can be
-had before then: the model hears them only once it takes the turn, which
-is what ends the old answer. With the switch, in any room, while an answer
-to someone is awaited and none of it has sounded (the person's input
-ended, no provider audio, nothing playing), a new sound waits instead of
-taking the turn at once (`while_answer_waits` in
-`crates/voice/src/coordinator.rs`):
-- it stays a pending candidate, its audio kept from its start (the mask is
-  given the memory for it, `PlaybackMask::keep_waited_sound`: a candidate
-  holds its 30 blocks of pre-roll and up to 1.2 s more, and with the usual
-  128 blocks the oldest were gone and it was rejected,
-  `retained_history_unavailable`, losing what was said; the reviewer and
-  the first builder on #1130);
-- 1 s after its trigger (`WAIT_KEEPS_FOR_US`), or 100 ms before its own
-  decision deadline if that is sooner (`WAIT_DECIDES_BEFORE_US`), it is
-  decided: let go if it has been quiet for 300 ms (`WAIT_QUIET_BLOCKS`),
-  and otherwise it takes the turn as before, from its start;
-- one that has ended before then is let go at once;
-- once it has begun to wait it keeps these rules when the answer's audio
-  arrives, for a cough is no less a cough then; but once the answer sounds
-  (its audio waiting for the speaker or playing, as the duplex mask hears
-  it), the mask scores a person's speech 0.0 until it has matched the
-  lamp's sound, so the sound's pause from then on is the mask's silence.
-  It is judged by its pause as it stood when the answer began to sound:
-  ended or quiet for 300 ms, it is let go and the answer plays; still
-  going, it is decided at once by the duplex rules for speech over the
-  lamp, as without the switch, and stays decided (the first builder's
-  re-check on #1130). So a cough still going when the answer begins can
-  cut it, as before; one that had stopped cannot.
+**Speech before an answer starts**
 
-Nothing waits, and a new sound is decided as before, when its block comes
-with no echo evidence (the mask keeps such a block only among its last 80
-reads and 0.6 s, so a waited sound could not be held); when the turn is the
-lamp's own (a hello, a look, a reminder, news, the head's "hm?": no input,
-and a short "hi" or "not now" may answer it); when the answer has been
-awaited more than 3 s since the person stopped (`WAIT_KEEPS_WITHIN_US`:
-it may not come, and a "hello?" to a silent lamp must be heard; the backup
-voice gives up a turn that has not begun in 3 s); when the lamp's name was
-heard from the sound's start on (`name/rising` or `name/heard`: "Lamp, …
-stop" is someone talking to it); and for a sound that begins within 1 s
-after one was let go (`AFTER_LET_GO_US`: two in a row are more likely talk).
-
-What it lets go, measured on the product's mask and hold
-(`what_the_wait_lets_go_and_takes_by_length`): a sound of 0.75 s or less
-(it has ended, or gone quiet for 300 ms, by its decision). From 0.8 s it
-takes the turn. So of the sixth's 0.6 to 1.4 s sounds, the 0.8 s and longer
-ones still cut the answer. What it costs:
-- a real follow-up of 0.75 s or less ("No.", "Wait.") said while the
-  answer is still to come is let go, and the lamp answers what was asked
-  first; said again once the answer plays, it cuts in as before;
-- a follow-up with a pause across its 1 s mark (0.7 s, 0.4 s of quiet,
-  0.6 s; or 0.6 s, 0.5 s, 0.5 s) loses its first piece: the piece after the
-  pause is taken at once, without it (`a_follow_up_with_a_pause_loses_only_its_first_piece`);
-- a real new question in the gap is taken 1 s after its trigger, not at
-  once.
-
-Let go, the answer goes on; the record says `input_let_go_answer_waits`
-with why (`quiet` or `ended`), and `answer_waits` once for each sound that
-waited. Both voices are covered, as the backup voice takes its turns from
-the same place (`coordinator/second.rs`). On the product's duplex hold a
-candidate may wait 1.2 s for its decision, which is where the 1 s comes
-from; on the standard one (200 ms) the wait ends 100 ms before the
-deadline, so a sound is taken 100 ms later than before and never let go.
-Tests, in `coordinator/tests/turn_taking.rs`, on the product's duplex mask
-hearing each block with echo evidence, a full pre-roll, its hold, the real
-admission and detector: the lengths above;
-`while_an_answer_waits_a_short_sound_is_let_go_and_the_answer_goes_on`
-(and taken at once with the switch off, on the same path);
-`while_an_answer_waits_a_sound_that_goes_on_takes_the_turn_from_its_start`;
-`a_waited_sound_needs_the_memory_the_wait_gives_the_mask`;
-`once_the_answer_sounds_a_waited_sound_is_judged_by_its_pause_then` (the
-answer really playing, its echo not yet matched);
-`a_sound_heard_without_echo_evidence_does_not_wait`;
-`a_sound_with_the_lamps_name_in_it_takes_the_turn`;
-`the_wait_is_only_for_an_answer_to_someone_awaited_a_short_while`;
-`the_wait_is_on_only_with_on_or_words`. The loop's own call is not driven
-by a test (#1087).
-
-**With `LAMP_WAIT_KEEPS_ANSWER=words`, a waited sound is judged by its
-words too** (#1123 step 2, `crates/voice/src/wait_words.rs`; off unless
-set, and the wait is `on`'s alone without the second voice's configuration,
-`LAMP_VOICE_SECOND_CONFIG`). With `on`, a real short "No." or "Wait." is
-let go with the cough (#1130's "most likely wrong"). With `words`,
-everything `on` does, and:
-- while a new sound may still wait (an answer to someone awaited unheard,
-  within 3 s of the request's end), a speech-to-text stream is kept ready:
-  the second voice's, as the stop words use it (`RelayEars::for_waits`).
-  One takes 0.6 to 0.8 s to connect. It rests once no sound may wait and
-  none is in hand, so a long answer keeps no idle stream open to the relay
-  (`words_awaited`, the seventh's P3). It closes with a Stop, the mute, a
-  capture gap or the microphone's privacy, beside the stop words' stream.
-  Those `close` calls in the loop are driven by no test, as the stop
-  words' aren't; `WaitWords::close` itself is
-  (`closing_drops_the_sound_and_the_stream`). With privacy on, a sound in
-  hand is dropped only by that call (the seventh's re-check).
-- a waited sound's audio goes to it from its first kept block (its
-  pre-roll), each block once, while it waits.
-- its words are asked for once it has been quiet for 100 ms
-  (`ASK_AFTER_QUIET_BLOCKS`, as the stop words ask), well before its
-  endpoint (600 ms).
-- words back with anything past those that ask nothing: it is decided at
-  once, as a sound that went on is. With nothing playing it takes the turn
-  from its start. Once the answer sounds, the duplex rules decide it, as
-  for a sound still going then. The asker-first rule still applies after
-  it.
-- words back with nothing past those: `on` decides it, as before.
-- those that ask nothing: fillers ("um", "uh", "hmm", `FILLERS`), hums of
-  only m and h ("mm-hm"), laughs of only h, a and e ("haha", "heh"), and
-  acknowledgements ("okay", "yeah", "yes", "right", "alright",
-  `ACKNOWLEDGEMENTS`). So a laugh, or the asker's "Okay.", doesn't cut off
-  the answer it waits for (the seventh's P2). "No" and "what" ask, alone
-  or after them. A stop alone, or after them ("Okay, stop."), is a stop
-  (next).
-- words back that only tell the lamp to stop (`only_a_stop`): a stop
-  phrase by the stop words' own list (`stop_words::stop_phrase`), and
-  nothing more that asks. That covers "Stop.", "Okay, stop it, please.",
-  "Hold on.", "Wait." and, with the lamp's name or a short time, "Hold on
-  a second, Lamp." and "Wait a sec." (`WITH_A_STOP`; the second route's
-  cut-in note reads a bare stop by the same predicate, #7285). A line
-  that ends in "?", or has a question word (is, what, can, …) after its
-  first stop word, asks and takes the turn: "Wait, is there a story?",
-  "Hold on, is that it" (#7613). The sound is let go and never asked of the model,
-  and the answer it waits for is stopped on the next pass, as a stop said
-  over the lamp's speech stops it (`hand_control_cancel` with
-  `spoken_stop`). It's recorded as `input_let_go_answer_waits` with `why:
-  stop_said`, and as `wait_words` with `stop: true`. Before, "Stop." took
-  the turn and went to the model as a request, which answered it (the
-  reviewer's P3 on #1277). A stop with more asked ("Wait, what about
-  tomorrow?", "Stop, what's the weather?") takes the turn as before, and
-  "Don't stop." is no stop.
-  A stop counts only when no speech came after its words were asked for:
-  "Wait, … what about tomorrow?" with a comma's pause is asked for at
-  the pause and comes back "Wait.", but the person has gone on, so it
-  takes the turn from its start as any word does (the reviewer's P2 on
-  #1352; `WaitWords::asked_through_us` against the loop's `last_speech_us`).
-  A stop is most likely just before the answer begins, when `on` has
-  already decided to take the sound because the answer started to sound.
-  If that sound's words were asked for and it has been quiet since, it is
-  still judged by its words: a stop stops the answer, and while they
-  aren't back it waits for them up to the same deadline
-  (`wait_words::then_once_decided`; the seventh's P2 on #1352). It waits
-  only on a block the mask heard with echo evidence: a block without is
-  kept only among the mask's last reads (80, and 0.6 s), so a sound held
-  then loses its first reads and the loop's decision fails, ending the
-  conversation (`coordinator::may_hold_once_decided`; the reviewer's P1 on
-  #1352). So a stop whose words are still out when the answer sounds
-  without echo evidence goes as `on` decided: the answer is not stopped.
-  Two
-  stops still take the turn as before, because `on` decides them before
-  any words are asked for: one with the lamp's name ("Lamp, stop now."),
-  and one still going at its 1 s mark (a slow "Okay, stop it, please.").
-  `only_a_stop` reads them as stops; the loop never asks it (the
-  seventh's P3 on #1352).
-- where `on` would let it go and its words aren't back: it waits for them
-  while it hasn't ended, up to 100 ms before its deadline, and is then let
-  go as with `on`. A sound that has ended is never held. The next sound's
-  start would find it still pending, which the admission refuses, and that
-  ends the conversation
-  (`with_words_a_sound_is_never_held_for_them_past_its_end`).
-
-How long the words may take once asked for, measured on the product's mask
-and hold (`how_long_the_words_may_take_by_length`):
-- 490 ms for a sound of 0.5 s or less (it is let go at its endpoint);
-- 450 ms at 0.6 s;
-- 350 ms at 0.7 s;
-- 300 ms at 0.75 s (these are let go as quiet at their 1 s mark, and wait to
-  100 ms before their deadline).
-
-Through the relay on lamp-4ace the words came 225 and 269 ms after the
-audio (`stt-check`, #1047, in `stop-word.md`). Asked at the 300 ms of quiet
-that `on` lets go on, they would have had 290 ms, and 250 down to 90 ms
-for sounds of 0.6 to 0.76 s.
-
-A 0.4 s "No." whose words come back in 100 ms is taken 210 ms after it
-stops. Without the switch it was taken at once, on its trigger; with `on`
-it was let go.
-
-What it costs:
-- **privacy:** the audio of any sound that waits goes to the second voice's
-  speech-to-text (`LAMP_VOICE_SECOND_CONFIG`; on lamp-4ace the company
-  relay, with Deepgram's `nova-3` behind it):
-  - any sound the detector starts on in the 3 s after a request ends while
-    its answer is unheard, asked or not: the person's "No.", a cough, a
-    television, a colleague's words to someone else;
-  - at most about 1.3 s of each: its 300 ms of pre-roll, and up to 1 s
-    after it set the detector off.
-
-  The stop words' privacy line (`stop-word.md`, "Privacy: what goes
-  where"), accepted for lamp-4ace only, doesn't cover it, and it is to be
-  decided for this too before home lamps;
-- someone else's short words (a television, a colleague) in the gap take
-  the turn as a follow-up would, where `on` let them go, unless they only
-  laugh or acknowledge;
-- a short "Yes." or "Okay." meant as an answer in the gap is let go, as
-  with `on`;
-- the lists of what asks nothing are English: with the speech-to-text in
-  another language, a lone "Dạ." or "Ừ." counts as a word and takes the
-  turn (the seventh's re-check). A lamp set to another language needs its
-  own lists before `words` is turned on there;
-- a sound with a pause of more than 100 ms in it is judged by its words
-  before the pause: "Uh, … no" is let go, as with `on`;
-- with no words back, a sound `on` lets go as quiet at its 1 s mark is let
-  go up to 100 ms later;
-- a sound that goes on (0.8 s and longer) but paused for 100 ms is taken
-  sooner than with `on`, once its words come back.
-
-Recorded:
-- `wait_keeps_answer` at the start, with `words` and
-  `words_asked_after_quiet_blocks`;
-- `wait_words` once a sound, with:
-  - `words`: the count of its words that ask something, or `null` if none
-    came back in time;
-  - `took`;
-  - `asked_at_us` and `at_us`: from the ask to the decision.
-
-The words themselves aren't recorded. The journal names the stream
-`wait words`.
-
-Tests:
-- in `wait_words.rs`, on scripted ears: the stream's life, the filler
-  count, and the decision;
-- in `coordinator/tests/turn_taking.rs`, through the function the loop calls
-  (`with_waited_words`), on the product's mask, hold, admission and
-  detector: `with_words_a_short_no_while_an_answer_waits_takes_the_turn_from_its_start`,
-  `with_words_a_cough_a_filler_or_no_words_in_time_are_let_go`,
-  `with_words_a_sound_is_never_held_for_them_past_its_end`,
-  `how_long_the_words_may_take_by_length`,
-  `a_stream_for_words_is_kept_ready_only_while_a_sound_may_wait`,
-  `with_words_a_lone_stop_while_an_answer_waits_stops_it_and_is_never_asked`,
-  `with_words_a_stop_the_person_went_on_from_takes_the_turn_and_a_lone_one_stops`,
-  `with_words_a_stop_just_before_the_answer_sounds_still_stops_it` and
-  `with_words_a_sound_decided_without_echo_evidence_is_never_held_for_its_words`.
-  The stop itself is the loop's spoken-stop path, which no test drives
-  through the loop, as for the stop words.
-
-The real relay is not driven by a test. The lamp check, on lamp-4ace with
-the second voice configured: a question, then in the gap before its answer
-"No." and "Wait." five times each, and five coughs. Count `wait_words`
-(`took`, `words`, `null`) and `input_let_go_answer_waits`, with the time
-from `asked_at_us` to `at_us`. Then five "Stop."s said just before the
-answer begins, counting `stop_said` against them. `last_speech_us` is
-the detector's score before the playback mask, so once the answer
-sounds the lamp's own sound may count as speech after the ask, and such a
-stop then goes as `on` decided. The rig drives that clock only from the
-person's score, so only the lamp shows it (the reviewer's P3 on #1352).
-
-**The lamp's own motors take no turn (`LAMP_MOTION_KEEPS_ANSWER=on`, #1712's
-B; off unless set, and it needs `LAMP_BUS=on`).** A joint that moves makes a
-sound the microphone takes for a voice. On lamp-4ace at 04:34 on 20 Oct the
-thinking pose's elbow sank 2.5 s into a slow first answer, a line with no
-words began with it, and it took the turn from the request in flight: the
-answer was cut, and the 0-word line was held. That sound goes on for as
-long as the joint moves, so the wait above takes it as a line that goes
-on. With the switch, the voice reads the body's joints (`body/joint_states`,
-about 12.5 times a second, `crate::body_motion`):
-- a joint that moves, or is sent, 4 servo counts or more between two of the
-  body's messages (50 counts a second) is moving, from the message before
-  the one that showed it (`MOVED_RADIANS`; the thinking head moves at 50 a
-  second and the base at 100, a held servo's jitter is a count or two);
-- while an answer is awaited and none of it has sounded (the person's
-  input ended, no provider audio), a new sound whose start (its first block
-  to its trigger) began within a move, or 100 ms after one (`MARGIN_US`), is
-  the lamp's own sound and is let go, as its playout would be. The answer
-  goes on, and the service records `input_let_go_body_moving` with the
-  move's span (`body_heard` in `crates/voice/src/coordinator.rs`);
-- a move that began after the sound's start is not its: the lamp turning
-  to a voice is the voice's;
-- the lamp's name heard with it is still a call, as for the wait above;
-- until the body has said where it was at the sound's trigger, the sound
-  waits, at most 120 ms after it (`WAITS_US`), under the 200 ms the
-  admission has to decide. A body silent 300 ms (not running, or no arm)
-  holds nothing, and a line is heard as before;
-- not while the lamp sounds: there the duplex hears what is its own, and a
-  person cutting in over a nod still yields it.
-
-Each message is dated by its wall-clock time on the voice's clock, since
-the body's own `at_us` counts from its start. The cost: a person who
-starts speaking just as the lamp moves, while it thinks, is let go at
-that start; the rest of what they say begins a new line once the move is
-over. A move is under a second.
-
-**The asker's voice isn't the motors (`LAMP_MOTION_VOICE=record|on`, the
-first builder on #1722, 21 Oct 03:27; off unless set, and it needs
-`LAMP_ASKER_FIRST` on or `record` for the asker's level).** The rule above
-was built on that one 04:34 line, whose level was never recorded. On
-lamp-4ace on 21 Oct its 168 let-gos all fell on played lines (within 0.2 s
-before to 0.3 s after one), and at 03:11 the rest of "my name is" was let
-go four times as the body turned to the voice. The resting sway is
-inaudible on mic2 (-84 dBFS, the same as stillness, 40 dB under speech);
-the big moves (turning to a voice, standing for a question) are still to
-be measured, with a person at the arm.
-- A sound the rule finds begun as a joint moved is read on its own speech
-  blocks, from its first read to the rule's decision, against the asker's
-  level as the asker-first rule keeps it: the middle of their own speech
-  blocks, away from the lamp's echo (`AskerFirst::levels_since`).
-- With at least 6 of its own speech blocks, and their upper tenth no more
-  than 6 dB under the asker's (`motion_voice::MARGIN`, asker-first's, until
-  the big moves are measured), it is the asker's
-  (`crate::motion_voice`). The upper tenth, as asker-first judges: a voice's
-  loud blocks are its words, and a motor's whine is flat. On 6 to 10 blocks
-  it's about the loudest, so this leans to keeping (a few loud motor blocks
-  over a quiet hum pass it). `record` writes the middle too, so the bar can
-  be set on either before `on` (Fourth's P3 2 on #2371).
-- Decided once for each sound: a sound kept is not judged again when a
-  later rule holds it and it's seen on more blocks (the reviewer's P3 1).
-- `record`: it is let go as before, and `input_let_go_body_moving` also
-  carries `asker_level`, `heard_level`, `heard_upper_tenth`, `blocks` and
-  `would_keep`, so the bar comes from real lines.
-- `on`: the asker's goes on to the rules after this one, as if the body
-  were still (`input_kept_body_moving`, with the same levels).
-- Without the asker's level (asker-first off, or too little of the request
-  heard), or with too few blocks of its own, it is let go as before.
-- No new wait: it judges the blocks the sound has when the rule decides,
-  inside its wait for the body's word.
-- **Reading `record`'s lines:** `lamp-voice-eval motion-voice SESSIONS
-  --plays SCENES` lines each let-go up with the played lines and gives the
-  bar that keeps the lines and lets the rest go (`voice-eval.md`).
-- **The known cost of `on`:** a motor sound as loud as the asker is
-  theirs too, as at 04:34 if that line was so loud. It goes on to the
-  answer wait, which lets it go only if it ends or goes quiet first.
+A new utterance goes through ordinary admission as soon as it is detected.
+It no longer waits a second to prove it is long enough. The coordinator
+opens no separate transcription stream while waiting for an answer.
+The following measurement describes journals from earlier builds.
 
 **Counting it** (#1866). On lamp-4ace after a played test, for both routes,
 with `lamp-voice-eval` from the ARM64 build:
@@ -536,45 +180,19 @@ sessions with no real words (`crates/voice-eval/tests/data/waiting-cuts/`).
       checked as the person the line is for. At the desk that is almost
       always them, and their "not now" is no room's talk. The record says
       `own_line_theirs` once, and the journal says so.
-    - **The body's motors:** a sound decided this way isn't taken for the
-      body's motors by the rule after it (`LAMP_MOTION_KEEPS_ANSWER`), as
-      the lamp's name isn't. Welcome back turns the head before its hello,
-      so a "not now" begun as it turns would otherwise be lost there.
     - **The eyes' rate:** with a face in view they look about four times a
       second. A 0.6 s "Not now." then has two or three looks, at the edge
       of the three it needs. So a very short line may still wait as the
       room's; the lamp run should note the eyes' rate.
     - **The reader:** the coordinator reads the eyes' faces every 100 ms off
-      the audio path (`speaking_faces::read_from`), only with either switch
-      (`LAMP_OWN_LINE_KEEPS` or `LAMP_OWN_LINE_OVER_TALK`).
+      the audio path (`speaking_faces::read_from`), only with
+      `LAMP_OWN_LINE_KEEPS` or with talk over the lamp's own line let go
+      (always on since 11 Dec, with no switch, except under
+      `LAMP_SIMPLE_CALL`).
       It keeps passing ids and two booleans, and nothing past 30 s.
     - **It needs the eyes to judge speaking while the sound waits:**
-      `LAMP_EYES_SPEAKING=on` with the mouth model running. With
-      `--mouth-on-heard on` they judge it only once the voice hears a line,
-      and a sound waiting here isn't heard yet. Without that reading, the
+      `LAMP_EYES_SPEAKING=on` with the mouth model running. Without that reading, the
       person's sound waits as the room's does.
-  - **With `LAMP_WAIT_KEEPS_ANSWER=words`,** a waiting sound's words are heard
-    as the answer's wait hears them (`own_line_with_words`, through
-    `with_waited_words`; the stream is kept ready while an own line hasn't
-    sounded, `own_line_awaited`).
-    - A lone stop ("Stop.", "Wait.") is let go, never asked of the model, and
-      the line is stopped (`input_let_go_own_line` with `why` `stop_said`).
-    - So is a lone put-off ("Not now.", "Later.", "Not yet.", "No thanks.";
-      `wait_words::only_a_put_off`), but only in a room that isn't busy. In
-      a busy room a put-off is as usual between colleagues ("No thanks." to
-      a coffee, "In a minute.") as to the lamp, so it's the room's and
-      waits (the reviewer's P3 on #2322). A face turned to the lamp and
-      speaking is still decided as before, above.
-    - Any other words are the room's: the sound waits and is let go as
-      before. In a busy office two colleagues' talk has words too, and it
-      mustn't end the hello (the reviewer's P2 on #2308). A face turned to
-      the lamp and speaking is still decided as before, above.
-    - The record's `wait_words` says `"for":"own_line"`, with the count of
-      words only.
-    - **Privacy:** with both switches, a waiting sound's audio before every
-      hello, reminder, news and walk line goes to the relay for its words,
-      room talk included. That is the line `switches.md` already names for
-      `words`, still to be decided, now reached by more sounds.
   - **Any other sound** is let go once the line begins to sound, or 100 ms
     before the sound's own decision deadline (`WAIT_DECIDES_BEFORE_US`). The
     line goes on. The record says `own_line_waits` once for each sound
@@ -649,13 +267,14 @@ sessions with no real words (`crates/voice-eval/tests/data/waiting-cuts/`).
   - the cut-in test of a person speaking over one, unchanged.
 
 **Talk over the lamp's own line in a busy room isn't a cut-in
-(`LAMP_OWN_LINE_OVER_TALK=on`, #2602's design; on in the product since #4933).**
+(#2602's design; on in the product since #4933; always on since 11 Dec,
+with no switch, except under `LAMP_SIMPLE_CALL`).**
 - **The fault:** on lamp-a63e on 22 Oct a skill's say ended `dropped` as
   `user_interrupted` under office talk. `LAMP_OWN_LINE_KEEPS` keeps an own
   line only until it sounds; once it is audible, talk over it is a cut-in.
   `LAMP_CUT_INS_NOT_TALK` doesn't reach this: it only stops the provider
   worker counting cut-ins toward its busy room.
-- **With the switch,** while one of the lamp's own lines (the same lines as
+- **Now,** while one of the lamp's own lines (the same lines as
   above: a skill's say, a reminder, news, its hello, a setup line) is
   sounding (it has reached the speaker: the speaker accepted some of it,
   `Reply::reached_speaker`, so a line paused since still counts; audio
@@ -675,12 +294,12 @@ sessions with no real words (`crates/voice-eval/tests/data/waiting-cuts/`).
     lamp-52e6 on 22 Oct "Lamp, wait." was said 482 ms after it began, its
     talk had been let go on its first blocks, and the say went on `spoken`;
   - the eyes saw no face speaking through it turned to the lamp
-    (`turned_speakers`, as above; the eyes' reader runs with either switch);
+    (`turned_speakers`, as above; the eyes' reader runs whenever this does);
   - `lamp-name` heard no stop word as it began (`stop/heard`, only when
     `LAMP_STOP_HEARD` runs that listener).
 - **Still stops it:** "Lamp, …", a person turned to the lamp and speaking, a
   head tap or the button, and any talk in a room that wasn't busy. An answer
-  to a person keeps today's rules. Needs no other switch.
+  to a person keeps today's rules. Needs no switch.
 - **No pause either:** while such a line sounds (`busy_room_line`), the
   duplex mask doesn't yield to talk over it (`PlaybackMask::room_talk`):
   a yield withholds the line's audio, the speaker plays zeros, and on
@@ -696,8 +315,7 @@ sessions with no real words (`crates/voice-eval/tests/data/waiting-cuts/`).
   is let go, each judged for the name and a face. The journal says `talk
   over the lamp's own line in a busy room, with no name or face turned to
   it, is let go; the line goes on` once a line.
-- **The name's wait, its limits:** `lamp-name --not-while-speaking` is
-  off in the product, and on lamp-4ace on 18 Oct the lamp's own "I've made
+- **The name's wait, its limits:** on lamp-4ace on 18 Oct the lamp's own "I've made
   the light warmer" scored 0.990 as the name. So in the 600 ms wait an echo
   of the lamp's own line with the name in it, over busy talk, stops the
   line, where before it was let go on the first blocks; turning that flag
@@ -735,10 +353,10 @@ sessions with no real words (`crates/voice-eval/tests/data/waiting-cuts/`).
   the talk began takes it as before, none by then lets it go, a short
   hold's deadline lets it go first).
 
-**With `LAMP_ASKER_FIRST=on`, the person asked comes first while the
-answer is awaited** (`crates/voice/src/asker_first.rs`, #829; off unless
-set, and `record` to judge it without acting, as the product's voice unit
-runs it). On lamp-4ace in the busy
+**The person asked comes first while the answer is awaited, judged and
+recorded only** (`crates/voice/src/asker_first.rs`, #829; the voice always
+runs it in record mode, judging without acting: it never keeps the turn,
+and the acting mode below is no longer reachable). On lamp-4ace in the busy
 office at 14:21 on 2026-10-16, "Hey Lamp, I got the job today!" had no
 answer yet 4.7 s after it ended. Then "¿Qué?" from across the room was
 taken as a new request and replaced it (`user_interrupted`): the floor
@@ -837,7 +455,7 @@ with whoever asked, and leaves the talk across the room alone.
   start from the room microphone's rises in [ears.md](ears.md): 19.5 to
   26.5 dB over the room's quiet for people at the desk, 9.8 to 15.1 dB
   for people farther off, and those overlap (desk talk to someone else,
-  14.7 to 23.5 dB). `LAMP_ASKER_FIRST=record` is how it is set: the rule's
+  14.7 to 23.5 dB). The rule always runs in record mode: the rule's
   record with `acted` false, the turn taken as without the rule, beside
   each turn's `asker_level` and each request's `speech_level`. Recorded
   only, it never waits: the candidate is taken at once and followed, and

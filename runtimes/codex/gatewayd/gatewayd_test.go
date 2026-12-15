@@ -2,6 +2,7 @@ package gatewayd
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -37,6 +38,8 @@ func TestCodexAppServerFake(t *testing.T) {
 	logFile := os.Getenv("CODEX_APP_FAKE_LOG")
 	write := func(v any) { b, _ := json.Marshal(v); _, _ = os.Stdout.Write(append(b, '\n')) }
 	sc := bufio.NewScanner(os.Stdin)
+	// Steers received, for a turn held open until its steers came (below).
+	steers := make(chan struct{}, 8)
 	for sc.Scan() {
 		var req struct {
 			ID     int    `json:"id"`
@@ -53,8 +56,22 @@ func TestCodexAppServerFake(t *testing.T) {
 			write(map[string]any{"id": req.ID, "result": map[string]any{"thread": map[string]any{"id": "t123"}}})
 		case "turn/start":
 			write(map[string]any{"id": req.ID, "result": map[string]any{"turn": map[string]any{"id": "turn-1"}}})
+			// The steering test's turn (its first message is "followup-1") stays open until both of its
+			// steers came, 5 s at most: ended at a fixed 120 ms, a loaded runner sent the third message
+			// after the turn and it started a new one (#9674, ci.yml run 48573930703, 10 Dec).
+			hold := bytes.Contains(sc.Bytes(), []byte("followup-1"))
 			go func() {
 				time.Sleep(120 * time.Millisecond)
+				if hold {
+					deadline := time.After(5 * time.Second)
+					for got := 0; got < 2; got++ {
+						select {
+						case <-steers:
+						case <-deadline:
+							got = 2
+						}
+					}
+				}
 				write(map[string]any{"method": "turn/started", "params": map[string]any{"threadId": "t123", "turn": map[string]any{"id": "turn-1"}}})
 				write(map[string]any{"method": "item/completed", "params": map[string]any{"threadId": "t123", "turnId": "turn-1", "item": map[string]any{"id": "m1", "type": "agentMessage", "text": "hello"}}})
 				// codex-rs 0.150.1 shape: usage arrives on its own camelCase
@@ -68,6 +85,10 @@ func TestCodexAppServerFake(t *testing.T) {
 			}()
 		case "turn/steer":
 			write(map[string]any{"id": req.ID, "result": map[string]any{}})
+			select {
+			case steers <- struct{}{}:
+			default:
+			}
 		case "turn/interrupt":
 			write(map[string]any{"id": req.ID, "result": map[string]any{}})
 			write(map[string]any{"method": "turn/completed", "params": map[string]any{"threadId": "t123", "turn": map[string]any{"id": "turn-1", "status": "interrupted"}}})

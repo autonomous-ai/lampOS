@@ -5,8 +5,7 @@
 #      /etc/lampOS/body/lamp.env
 #   2. the touch pads: on GPIO head pads, which lines this unit's pads are on
 #      and which way they read (lamp-controls discover-head, a person holding
-#      each pad), into the pins file; on an MPR121, calibrate-touch
-#      only while lamp-controls runs with LAMP_CONTROLS_STRIP=on
+#      each pad), into the pins file.
 #   3. the update key's public half: /etc/lampOS/update/key.pub; optionally
 #      the separate Store key: /etc/lampOS/skills/store-key.pub (never enables Store)
 #   4. the self-test, on a lamp set up from the app (it refuses on one that is
@@ -445,38 +444,10 @@ step_head_pads() {
 step_touch() {
   [[ -r $PINS ]] || { fail "no pins file at $PINS"; return 1; }
   # An MPR121 pins file names its chip in a top-level "base" (controls.md).
-  if ! grep -q '"base"' "$PINS"; then
-    step_head_pads
-    return
+  if grep -q '"base"' "$PINS"; then
+    say "the base strip is off (controls.md): its calibration is skipped; the head pads are found as on any lamp"
   fi
-  # The base strip is off unless lamp-controls runs with LAMP_CONTROLS_STRIP=on
-  # (#1891, controls.md "The base strip is off"): nothing would read its
-  # calibration, so only the head pads are found.
-  if ! "$SYSTEMCTL" show -p Environment lamp-controls 2>/dev/null | grep -qw "LAMP_CONTROLS_STRIP=on"; then
-    say "the base strip is off (LAMP_CONTROLS_STRIP, controls.md): its calibration is skipped; the head pads are found as on any lamp"
-    step_head_pads
-    return
-  fi
-  if [[ $WRITE != 1 ]]; then
-    say "would stop lamp-controls, run $CONTROLS_BIN calibrate-touch --pins $PINS with a person at the lamp (45 s), put its pins in place and start lamp-controls again (dry)"
-    return 0
-  fi
-  ask "the touch calibration: 15 s with hands away, then 30 s swiping each pad of the strip end to end." || return 1
-  local out=$PINS.factory-$STAMP report=$ROOT/var/tmp/factory-touch-report-$STAMP.json
-  mkdir -p "$(dirname "$report")"
-  # Calibration takes the chip's lock, which lamp-controls holds: it is
-  # stopped for it and started again however the step ends.
-  listeners_down || return 1
-  "$SYSTEMCTL" stop lamp-controls || { fail "could not stop lamp-controls"; return 1; }
-  CONTROLS_STOPPED=1
-  "$CONTROLS_BIN" calibrate-touch --pins "$PINS" --output "$out" >"$report"
-  local status=$?
-  controls_back
-  [[ $status == 0 ]] || { fail "calibrate-touch did not give every working pad a threshold (report: $report)"; return 1; }
-  say "the touch report: $report"
-  cp -p "$PINS" "$PINS.before-factory-$STAMP" && mv -f "$out" "$PINS" || { fail "could not put the calibrated pins in place"; return 1; }
-  say "calibrated pins in $PINS; the profile's kept as $PINS.before-factory-$STAMP"
-  "$SYSTEMCTL" restart lamp-controls || { fail "lamp-controls did not restart with the calibrated pins"; return 1; }
+  step_head_pads
 }
 
 # One public key per purpose. Missing optional Store material never copies

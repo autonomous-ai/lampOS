@@ -5,8 +5,6 @@
 //! and is answered once the run ends: `{"ok":true,"id":N}`, or a refusal
 //! `{"ok":false,"error","message"}` ([`crate::protocol::refusal`]).
 //!
-//! - **Off unless [`SWITCH`] is `on`** (the same switch lamp-skills reads):
-//!   off, every line is refused `off` and nothing is minted or run.
 //! - **The line is checked whole** ([`HandOver::parse`]): a field more or
 //!   less, a skill folder that is not its own under the lamp's skills
 //!   ([`SKILLS`]) or the skills its owner's computer pushed ([`PUSHED`]), a
@@ -59,9 +57,6 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-/// The switch, `on` exactly; off unless set. lamp-skills reads the same one
-/// (#6305): a skill's tasks are on or off as one.
-pub const SWITCH: &str = "LAMP_SKILL_TASKS";
 /// The lamp's skills, shown read-only inside Hermes's namespace
 /// (`lamp_update::hermes_install::SKILLS`): a skill's folder is one of its
 /// folders, never another place.
@@ -277,7 +272,7 @@ pub const NO_FRESH_HOME: &str = "this run can't be given a fresh home of its own
 /// Said for an agent skill's or a `net` run when the make's runner finds
 /// no make-home line in Hermes's wrapper or namespace script
 /// ([`crate::skill_make::NO_NAMESPACE`], said for a make).
-pub const NO_RUN_NAMESPACE: &str = "the lamp's Hermes can't be given an agent run's own home yet (its wrapper or namespace script has no make-home line: lamp-update's LAMP_SKILL_TASKS is off or its round hasn't run), so nothing was started";
+pub const NO_RUN_NAMESPACE: &str = "the lamp's Hermes can't be given an agent run's own home yet (its wrapper or namespace script has no make-home line: lamp-update's round hasn't run), so nothing was started";
 
 /// Whether [`NET_SWITCH`]'s `value` is on: `on` exactly.
 pub fn net_on(value: Option<&str>) -> bool {
@@ -297,7 +292,7 @@ pub fn grant_known(grant: &str) -> bool {
             .is_some_and(|service| SERVICE_GRANTS.contains(&service))
 }
 
-/// Whether [`SWITCH`]'s `value` is on: `on` exactly.
+/// Whether a switch's `value` is on: `on` exactly.
 pub fn on(value: Option<&str>) -> bool {
     value == Some("on")
 }
@@ -386,14 +381,15 @@ pub struct HandOver {
     /// kept for the record; lamp-tasks does not hash the folder again.
     pub sha256: String,
     pub grants: Vec<String>,
-    /// The run lamp-skills started for the voice's named call (#8475,
-    /// `LAMP_TASK_NO_YES`, `lamp_skills::task::named_ask`): its token is
-    /// asked of lamp-control so marked ([`Tokens::mint_for`]), which names
-    /// the run to lamp-services, so its write may go with no yes when the
-    /// voice's record names its skill. Absent, as every other run's line
-    /// and every line before it: none, and each write keeps its yes.
+    /// The voice identified a named request. This cannot authorize a send.
     #[serde(default)]
     pub asked_aloud: bool,
+    /// A watch told once while it holds (#10046, lamp-skills'
+    /// `task::WATCH_MARK`, with its `LAMP_WATCH_HOLDS` on): its run that
+    /// tells asks its agent for [`WATCH_LINE`]. Absent, as every other
+    /// run's line and every line before it: false.
+    #[serde(default)]
+    pub watch: bool,
 }
 
 /// The line's `op`: `skill_task`, a task for the lamp's agent; or
@@ -522,12 +518,6 @@ fn folder_ok(skill: &str, folder: &Path, skills: &Path) -> Result<(), &'static s
     Ok(())
 }
 
-/// A made skill's fixed write run through the lamp's agent (the owner's
-/// ruling, 13 Nov: everything that touches a linked service runs through
-/// it): `on` exactly, here and in lamp-skills, lamp-control and
-/// lamp-services; on in the product's four units. Off, a `skill_write` line is
-/// refused as any line that is not a task's, as before.
-pub const WRITE_SWITCH: &str = "LAMP_SKILL_WRITE_AGENT";
 /// The most bytes of a fixed write's content, as JSON.
 pub const MOST_WRITE_BYTES: usize = 8 * 1024;
 /// The services with two codes, the second named as the first in a run's
@@ -702,13 +692,6 @@ pub trait Tokens {
     fn net_agreed(&self, _skill: &str, _sha256: &str, _grants: &[String]) -> bool {
         false
     }
-    /// A token for a live spoken ask's run `run` (`crate::voice_ask`,
-    /// `LAMP_SERVICES_TO_AGENT`): lamp-control mints exactly the linked
-    /// service `grants` asked, under its switch, or refuses. None by
-    /// default.
-    fn mint_ask(&self, _grants: &[String], _run: &str) -> Result<Minted, String> {
-        Err("no live ask's token on this lamp".into())
-    }
     /// A token for a make's tried run `run` (#8157, `crate::make_try`):
     /// lamp-control mints the draft's own `grants`, marked tried, so its
     /// linked service writes are answered from a stub and never sent.
@@ -785,17 +768,6 @@ impl ControlTokens {
 const MOST_ANSWER_BYTES: u64 = 64 * 1024;
 
 impl Tokens for ControlTokens {
-    fn mint_ask(&self, grants: &[String], run: &str) -> Result<Minted, String> {
-        self.mint_asked(
-            &json!({"mint": {
-                "ask": grants,
-                "run": run,
-                "expires_in_ms": RUN_LIFETIME.as_millis() as u64,
-            }}),
-            run,
-        )
-    }
-
     fn mint(&self, skill: &str, run: &str) -> Result<Minted, String> {
         self.mint_for(skill, run, false)
     }
@@ -998,10 +970,13 @@ pub struct SkillRun {
     /// make's runner reads it back from the run's own folder
     /// ([`Runner::tell_words`]). Never a make's or a fixed write's.
     pub tells: bool,
-    /// Set to end the run at once, as at its deadline: by the lamp's own
-    /// ask for task news's line (`crate::voice_ask`, `news`), by a person's
-    /// ask that comes while it runs (#7765's follow-up's make cancel,
-    /// #7789, for an ask); and by a `{"op":"cancel","skill":...}` line on
+    /// A watch's run that tells ([`HandOver::watch`], #10046, set only
+    /// with [`Self::tells`]): its words end with [`WATCH_LINE`], and the
+    /// gateway launcher's words carry it too (`crate::gateway::prompt`). A
+    /// run whose runner keeps no answer is never asked for it.
+    pub watch: bool,
+    /// Set to end the run at once, as at its deadline, by a
+    /// `{"op":"cancel","skill":...}` line on
     /// [`HAND_OVER_SOCKET`] for the skill's task or `run` step running
     /// there (#8475, [`CANCEL_OP`]), which ends its token first. A run so
     /// stopped is answered [`stopped_answer`].
@@ -1024,6 +999,22 @@ impl SkillRun {
 pub const TELL_LINE: &str = "Your last answer is said aloud to the owner by the lamp, word for word: \
      end with only a short spoken answer, one to three plain sentences, with no list, link or \
      markdown. If the skill already said it aloud through the lamp, end with only a single dash (-).";
+
+/// What a watch's run that tells is asked last (#10046, [`HandOver::watch`]):
+/// lamp-skills reads its answer as holding only when it starts with
+/// `holds:` (`lamp_skills::task::HOLDS_HEAD`, said without it); any other
+/// words are judged ([`HOLDS_FIELD`]) and never told unasked otherwise. A
+/// lone dash (the brief a make writes, `lamp_voice::make_no_cannot::SCRIPT`)
+/// says it surely doesn't hold now, and clears the watch's told mark; so a
+/// run that couldn't tell (no reading, a rate limit) says so in words with
+/// no head, which leave the mark as it is (the third read's P2: a dash for
+/// "can't tell" between two holding runs made the second tell again).
+/// Before, any words were holding, and an agent's "Solana is at 60
+/// dollars, under your 70" was told as Solana over 70 (Alex, 10 Dec).
+pub const WATCH_LINE: &str = "This task is a watch: only when what it checks holds now, start \
+     what is said with holds: and then say what holds. Only when you are sure it doesn't hold \
+     now, what is said is a single dash (-). When you can't tell (no reading, an error), say so \
+     in a short sentence, without holds: and without the dash.";
 
 /// [`TELL_LINE`] for a run through a make's runner, which keeps no chat
 /// answer: what it writes to `answer` (its own folder's `answer.md`) is
@@ -1132,6 +1123,7 @@ impl SkillRun {
             answer: std::sync::OnceLock::new(),
             net: false,
             tells: false,
+            watch: false,
             cancel: Default::default(),
         }
     }
@@ -1315,44 +1307,36 @@ impl Drop for Ending<'_> {
 /// lamp-tasks' answer to one hand-over `line`: with the switch `on`, the
 /// line checked against `skills`, a token minted, the run made and waited
 /// for, the token ended; else the refusal. A made skill's fixed write
-/// ([`WriteHandOver`]) only with [`WRITE_SWITCH`] and
+/// ([`WriteHandOver`]) only with
 /// `LAMP_AGENT_SERVICES` on in this process ([`answer_with`]).
-pub fn answer(
-    line: &[u8],
-    on: bool,
-    skills: &Path,
-    tokens: &dyn Tokens,
-    runner: &dyn Runner,
-) -> Value {
-    answer_agent(line, on, skills, tokens, runner, &Agent::default())
+pub fn answer(line: &[u8], skills: &Path, tokens: &dyn Tokens, runner: &dyn Runner) -> Value {
+    answer_agent(line, skills, tokens, runner, &Agent::default())
 }
 
 /// [`answer`] with an agent skill's run and the `net` grant as `agent` gives
 /// them ([`answer_for`]), a made skill's fixed write as [`answer`] takes it.
 pub fn answer_agent(
     line: &[u8],
-    on: bool,
     skills: &Path,
     tokens: &dyn Tokens,
     runner: &dyn Runner,
     agent: &Agent<'_>,
 ) -> Value {
     let switch = |name: &str| self::on(std::env::var(name).ok().as_deref());
-    let writes = switch(WRITE_SWITCH) && switch(crate::hermes_config::AGENT_SERVICES_SWITCH);
-    answer_for(line, on, writes, skills, tokens, runner, agent)
+    let writes = switch(crate::hermes_config::AGENT_SERVICES_SWITCH);
+    answer_for(line, writes, skills, tokens, runner, agent)
 }
 
 /// [`answer`], a fixed write's line taken only with `writes`: off, it is
 /// refused as any line that is not a task's.
 pub fn answer_with(
     line: &[u8],
-    on: bool,
     writes: bool,
     skills: &Path,
     tokens: &dyn Tokens,
     runner: &dyn Runner,
 ) -> Value {
-    answer_for(line, on, writes, skills, tokens, runner, &Agent::default())
+    answer_for(line, writes, skills, tokens, runner, &Agent::default())
 }
 
 /// What an agent skill's run and a `net` grant are given
@@ -1387,7 +1371,21 @@ pub struct Agent<'a> {
     /// ([`crate::skill_run::DirectRunner`], #8158); none: a `skill_run`
     /// line is refused.
     pub direct: Option<&'a dyn Runner>,
+    /// What judges a watch's answer with no `holds:` head (#10046,
+    /// [`crate::watch_judge::holds`] on a lamp, given the task's words and
+    /// the answer): its verdict is the answer's [`HOLDS_FIELD`]. None: no
+    /// answer is judged, and lamp-skills says such a watch's words never.
+    pub judge: Option<&'a Judge<'a>>,
 }
+
+/// [`Agent::judge`]'s kind: a watch's task's words and its answer, to
+/// whether the answer says the condition holds, or none when unsure.
+pub type Judge<'a> = dyn Fn(&str, &str) -> Option<bool> + 'a;
+
+/// The field of a watch's run's answer that says whether its words say the
+/// condition holds (#10046, `lamp_skills::task::HOLDS_FIELD`): `true` or
+/// `false` from [`Agent::judge`]; absent when it was unsure or not had.
+pub const HOLDS_FIELD: &str = "holds";
 
 /// A run's keys asked for `hand` through `keys`: the set values, or the
 /// refusal (a name missing, or the keys not to be had for a skill whose
@@ -1478,19 +1476,12 @@ pub fn told_answer(answer: &str) -> String {
 /// matched against the line's without it.
 pub fn answer_for(
     line: &[u8],
-    on: bool,
     writes: bool,
     skills: &Path,
     tokens: &dyn Tokens,
     runner: &dyn Runner,
     agent: &Agent<'_>,
 ) -> Value {
-    if !on {
-        return refusal(
-            "off",
-            "a skill's tasks are off on this lamp (LAMP_SKILL_TASKS)",
-        );
-    }
     if writes && serde_json::from_slice::<Value>(line).is_ok_and(|line| line["op"] == "skill_write")
     {
         let write = match WriteHandOver::parse(line, skills) {
@@ -1570,7 +1561,7 @@ pub fn answer_for(
     // own `answer.md`).
     let tells = tells_answer(runner);
     let mode = (false, tells, hand.asked_aloud);
-    let told = run_on_token(&hand.skill, &asked, mode, tokens, runner, |run, token| {
+    let mut told = run_on_token(&hand.skill, &asked, mode, tokens, runner, |run, token| {
         // `net` gets its way out only with lamp-control's yes naming it for
         // this folder as it is (the token can't carry it): never on the
         // line's word alone. Refused here, its runner never runs, so no
@@ -1643,9 +1634,35 @@ pub fn answer_for(
                 made.prompt,
                 runner.tell_words(made.start_in.as_deref())
             );
+            // A watch's (#10046): asked for the holds head, last.
+            if hand.watch {
+                made.watch = true;
+                made.prompt = format!("{} {WATCH_LINE}", made.prompt);
+            }
         }
         Ok((made, fresh))
     });
+    // A watch's answer worded without its `holds:` head (#10046): judged by
+    // its meaning, so neither a false telling nor a missed one hangs on the
+    // agent's wording. Its verdict only, never its words, in the journal.
+    if let (true, Some(judge), Some(answer)) = (hand.watch, agent.judge, told["answer"].as_str())
+        && crate::watch_judge::asks(answer)
+    {
+        let asked_at = std::time::Instant::now();
+        let holds = judge(hand.task.trim(), answer);
+        eprintln!(
+            "[lamp-tasks] skill task: its watch's answer judged {} in {} ms",
+            match holds {
+                Some(true) => "holding",
+                Some(false) => "not holding",
+                None => "unsure",
+            },
+            asked_at.elapsed().as_millis()
+        );
+        if let Some(holds) = holds {
+            told[HOLDS_FIELD] = json!(holds);
+        }
+    }
     match told["message"].as_str() {
         Some(why)
             if fresh_home
@@ -1714,7 +1731,7 @@ pub fn tell_run_ended(skill: &str, run: &str, ok: bool) {
 }
 
 /// Publishes [`run_news`] where [`tell_runs_on`] says, when it checks; a
-/// voice ask's run is not a skill's and is not told.
+/// reserved `voice-ask` run is never reported as a skill.
 fn tell_run(
     skill: &str,
     run: &str,
@@ -1725,7 +1742,7 @@ fn tell_run(
         return;
     };
     let news = run_news(skill, run, stage, engine);
-    if skill == crate::voice_ask::SKILL || news.check().is_err() {
+    if skill == "voice-ask" || news.check().is_err() {
         return;
     }
     let mut out = out
@@ -1879,10 +1896,10 @@ pub struct HermesRunner {
     pub held_by: Option<PathBuf>,
 }
 
-/// The lines lamp-update's wrapper carries with its own `LAMP_SKILL_TASKS`
-/// on (`lamp_update::hermes_install::WRAPPER_TASKS_EDITS`): only with them
+/// The lines lamp-update's wrapper carries
+/// (`lamp_update::hermes_install::WRAPPER_TASKS_EDITS`): only with them
 /// does [`NET_ENV`] give the run a network namespace of its own. A wrapper
-/// without them (lamp-update's switch off, or its round not yet run) would
+/// without them (its round not yet run) would
 /// start the run on the lamp's network, so no run starts (Heron's P2 on
 /// #6443).
 pub const WRAPPER_NET_LINES: [&str; 2] = [
@@ -1891,15 +1908,14 @@ pub const WRAPPER_NET_LINES: [&str; 2] = [
 ];
 
 /// Said when the wrapper lacks [`WRAPPER_NET_LINES`]: nothing is started.
-pub const NOT_HELD_OFF: &str = "the lamp's Hermes can't be held off the network yet (its wrapper has no skill-task network line: lamp-update's LAMP_SKILL_TASKS is off or its round hasn't run), so nothing was started";
+pub const NOT_HELD_OFF: &str = "the lamp's Hermes can't be held off the network yet (its wrapper has no skill-task network line: lamp-update's round hasn't run), so nothing was started";
 
 /// Said instead of [`NOT_HELD_OFF`] when the wrapper is lamp-update's one
 /// run path's ([`ONE_PATH_MARK`]): its switches and round are in place, but
 /// it holds only a run Harness or its task entry starts in the run's own
 /// `skill-<run id>` folder, never one lamp-tasks starts itself (an agent
 /// skill's run, a run with keys, a held make). A run granted `net` goes
-/// by the one run path instead (`crate::skill_make::NetRunner`), and so
-/// does a live ask held off the network (`crate::skill_make::AskRunner`).
+/// by the one run path instead ([`crate::skill_make::NetRunner`]).
 pub const NOT_HELD_OFF_ONE_PATH: &str = "the lamp's Hermes can't be held off the network for a run lamp-tasks starts itself (lamp-update's one run path holds only a run started in its own skill-<run-id> folder), so nothing was started";
 
 /// Whether `wrapper` (a wrapper's text) carries [`WRAPPER_NET_LINES`].
@@ -2014,7 +2030,6 @@ impl Runner for HermesRunner {
                 Err(error) if error == rustix::io::Errno::INTR => {}
                 Err(_) => break None,
             }
-            // The lamp's own news ask cancelled by a person's: ended at once.
             if began.elapsed() >= run.deadline || run.cancelled() {
                 break None;
             }
@@ -2038,8 +2053,8 @@ impl Runner for HermesRunner {
     }
 }
 
-/// The lines lamp-update's wrappers carry with its own `LAMP_SKILL_TASKS`
-/// on (`lamp_update::hermes_install::RUN_LINES`, #6510 Part 1 step 2):
+/// The lines lamp-update's wrappers carry
+/// (`lamp_update::hermes_install::RUN_LINES`, #6510 Part 1 step 2):
 /// only with them does a run Harness starts in its own folder get its
 /// token, read once from its file, and a network namespace of its own. A
 /// wrapper without them would start the run with no token on the lamp's
@@ -2050,7 +2065,7 @@ pub const WRAPPER_RUN_LINES: [&str; 2] = [
 ];
 
 /// Said when the wrapper lacks [`WRAPPER_RUN_LINES`]: nothing is started.
-pub const NOT_FOUND_BY_FOLDER: &str = "the lamp's Hermes can't take a skill's run through Harness yet (its wrapper doesn't find a run by its folder: lamp-update's LAMP_SKILL_TASKS is off or its round hasn't run), so nothing was started";
+pub const NOT_FOUND_BY_FOLDER: &str = "the lamp's Hermes can't take a skill's run through Harness yet (its wrapper doesn't find a run by its folder: lamp-update's round hasn't run), so nothing was started";
 
 /// Whether `wrapper` (a wrapper's text) carries [`WRAPPER_RUN_LINES`] and
 /// [`WRAPPER_NET_LINES`].
@@ -2110,14 +2125,10 @@ impl SkillHarness {
         session: String,
         lamp: Box<dyn Fn() -> Option<crate::harness::Target> + Send + Sync>,
     ) -> Self {
-        config.route = false;
         config.reply_named = false;
         config.resume_closed = false;
         config.new_folder = None;
-        config.new_folder_only = None;
         config.session_index = None;
-        config.absolute_folder = false;
-        config.engines_ready = false;
         config.restart_daemon = false;
         config.health_after_start = false;
         config.session_machines = None;
@@ -2152,7 +2163,7 @@ impl SkillHarness {
 
 /// A skill's run on the lamp's default agent by the one run path (#6685):
 /// `on` exactly, the switch lamp-update reads too (with its own
-/// `LAMP_SKILL_TASKS` on, every agent's wrapper is then one text with only
+/// every agent's wrapper is then one text with only
 /// the agent's own data, Hermes's included). Off, every run goes to the
 /// lamp's Hermes through its own wrapper (V2's (b)), the interim.
 pub const DEFAULT_AGENT_SWITCH: &str = "LAMP_SKILL_DEFAULT_AGENT";
@@ -2185,8 +2196,7 @@ pub const AGENT_NS_NET_LINES: [&str; 3] = [
 
 /// The line [`AGENT_NS`] has when it shows lamp-control's socket alone and,
 /// to a run held off the network, lamp-tasks' model socket
-/// (`lamp_update::hermes_install`'s `TASKS_EDITS`, lamp-update's
-/// `LAMP_SKILL_TASKS` on): without it a run could never reach the lamp.
+/// (`lamp_update::hermes_install`'s `TASKS_EDITS`): without it a run could never reach the lamp.
 pub const AGENT_NS_TASKS_LINE: &str = " L=/run/lampos-control/control.sock B=/run/lampos-tasks/model.sock P=/var/lib/lampOS/skills-dev S=/tmp/.lampos-ns\n";
 
 /// The line [`AGENT_NS`] has when it takes the agent's home from the one
@@ -2254,7 +2264,7 @@ pub fn default_agent_takes_runs(
             }
             Ok(gateway) if !script.is_some_and(|text| text.contains(AGENT_NS_TASKS_LINE)) => {
                 format!(
-                    "its gateway's namespace {} doesn't show lamp-control's socket: lamp-update's {DEFAULT_AGENT_SWITCH} or {SWITCH} is off or its round hasn't run",
+                    "its gateway's namespace {} doesn't show lamp-control's socket: lamp-update's {DEFAULT_AGENT_SWITCH} is off or its round hasn't run",
                     gateway.ns.display()
                 )
             }
@@ -2274,7 +2284,7 @@ pub fn default_agent_takes_runs(
         }
     } else if !script.is_some_and(ns_takes_runs) {
         format!(
-            "the agent namespace {AGENT_NS} doesn't show lamp-control's socket: lamp-update's {SWITCH} is off or its round hasn't run"
+            "the agent namespace {AGENT_NS} doesn't show lamp-control's socket: lamp-update's round hasn't run"
         )
     } else {
         return Ok(());
@@ -2784,7 +2794,7 @@ pub struct HarnessRunner {
     /// A gateway agent's runs live for the launcher
     /// ([`crate::skill_start::Server`] serves the same, #7133).
     pub starts: crate::skill_start::Starts,
-    /// `LAMP_TASKS_ONE_SESSION` on (#7246): the lamp's one standing pane a
+    /// #7246: the lamp's one standing pane a
     /// gateway agent's run is typed into ([`crate::one_session`]); `None`
     /// (off), every run is its own `harness new` as before.
     pub one_session: Option<std::sync::Arc<crate::one_session::OneSession>>,
@@ -3274,8 +3284,7 @@ impl HarnessRunner {
     /// A run on `engine` started by lamp-tasks itself by its wrapper's task
     /// entry (#6685 PR 3), `home` the wrapper's `HOME`: what
     /// [`Self::run_without_harness`] does once the default agent is known,
-    /// and a live ask's held run on the one run path
-    /// (`crate::skill_make::AskRunner`): in its own `skill-<run id>`
+    /// in its own `skill-<run id>`
     /// folder, which the one run path's wrapper holds off the network, a
     /// run with a fresh home of its own given it as a make's is
     /// ([`Self::fresh_home_named`]).
@@ -3382,7 +3391,6 @@ impl HarnessRunner {
             engine.argument()
         );
         let stopping = self.stopping.get().cloned();
-        // The lamp's own news ask cancelled by a person's ends as at a stop.
         let stopped = || {
             run.cancelled()
                 || stopping
@@ -3766,15 +3774,19 @@ impl Runner for HarnessRunner {
         // 21:34). The person's own spoken tasks still go to the chosen or
         // named engine (#6506).
         // A make (#7245) is always on the one run path.
-        // `LAMP_TASKS_HERMES_DIRECT` on with the lamp's Hermes the default:
+        // With the lamp's Hermes the default:
         // the run (or make) goes into Hermes's kept session as a gateway
         // agent's does, through the skill-start launcher (`by_start`); its
         // per-run wrapper, token file and namespace are not used, so they
-        // are not checked.
+        // are not checked. The same for Codex and Claude Code with their
+        // direct switch on (#9646, #9647), only while their program is
+        // lamp-update's namespaced one (`crate::direct::takes_runs`).
         let default_engine = (harness.default_engine)().unwrap_or(lamp.engine);
-        let hermes_direct = default_engine == EngineKind::Hermes
-            && crate::direct::takes_runs(default_engine, false);
-        let one_path = if hermes_direct {
+        let direct_default = matches!(
+            default_engine,
+            EngineKind::Hermes | EngineKind::Codex | EngineKind::Claude
+        ) && crate::direct::takes_runs(default_engine, false);
+        let one_path = if direct_default {
             Some((default_engine, true))
         } else if self.default_agent || self.makes {
             let engine = default_engine;
@@ -3993,8 +4005,7 @@ impl Runner for HarnessRunner {
             },
             session: None,
         };
-        // `LAMP_TASKS_OPENCLAW_DIRECT` (or `LAMP_TASKS_HERMES_DIRECT`) on:
-        // a gateway agent's run or a make handed straight into the agent's
+        // A gateway agent's run or a make handed straight into the agent's
         // kept session (`crate::direct`): its folder, skill-start grant and
         // token as above; no port probe, no Harness pane.
         if (by_start || self.makes)
@@ -4025,7 +4036,6 @@ impl Runner for HarnessRunner {
         // serves its RPCs, not only its port, at most SERVING_WITHIN (#7170).
         let mut gateway = (harness.gateway)();
         let stopping = self.stopping.get().cloned();
-        // The lamp's own news ask cancelled by a person's ends as at a stop.
         let stopped = || {
             run.cancelled()
                 || stopping
@@ -4053,7 +4063,7 @@ impl Runner for HarnessRunner {
         if stopped() || std::time::Instant::now() >= until {
             return Err("the skill run ended before hand-over".into());
         }
-        // `LAMP_TASKS_ONE_SESSION` on (#7246): a gateway agent's run is
+        // #7246: a gateway agent's run is
         // typed into the lamp's one standing pane, its folder, launcher
         // claim and token still its own; one the pane can't take goes on
         // below, the per-run way.
@@ -4182,16 +4192,13 @@ impl Runner for HarnessRunner {
         let cancel = AtomicBool::new(false);
         // A voice make's turn gets its whole deadline from the hand-over
         // (#7245, lamp-c0a4 17:53: Harness's hand-over took 40 of 90 s and
-        // OpenClaw had no time left to write). A skill's run is unchanged,
-        // and so is a live spoken ask's (`crate::voice_ask`): the person
-        // waits on it, so it is held to its deadline from its start.
-        let deadline = if self.makes && run.skill != crate::voice_ask::SKILL {
+        // OpenClaw had no time left to write). A skill's run is unchanged.
+        let deadline = if self.makes {
             run.deadline
         } else {
             run.deadline.saturating_sub(began.elapsed())
         };
         let stopping = self.stopping.get().cloned();
-        // The lamp's own news ask cancelled by a person's ends as at a stop.
         let stopped = || {
             run.cancelled()
                 || stopping
@@ -4334,9 +4341,7 @@ impl Runner for HarnessRunner {
                 // A make's answer is its folder's `answer.md`, read before
                 // its guard removes the folder (#7245), or, with none, its
                 // chat answer when that is a make's answer: a `cannot:` line
-                // or a skill's files (`make_answer`, #7427); a live spoken
-                // ask's (`crate::voice_ask`), any chat answer Harness didn't
-                // cut, held to a make's answer's bound (`voice_ask::run_answer`).
+                // or a skill's files (`make_answer`, #7427).
                 // Failing closed: a gateway agent's run whose launcher
                 // never claimed its start, or whose fence never said it
                 // started the script, never ran the skill's script.
@@ -4344,11 +4349,7 @@ impl Runner for HarnessRunner {
                     let chat = answer
                         .as_ref()
                         .map(|(text, truncated)| (text.as_str(), *truncated));
-                    let taken = if run.skill == crate::voice_ask::SKILL {
-                        crate::voice_ask::run_answer(&started.folder, chat)
-                    } else {
-                        crate::skill_make::make_answer(&started.folder, chat)
-                    };
+                    let taken = crate::skill_make::make_answer(&started.folder, chat);
                     if ended.is_ok()
                         && let Some((text, from)) = taken
                     {
@@ -4764,32 +4765,16 @@ impl HandOvers {
         starts: crate::skill_start::Starts,
         one_session: Option<std::sync::Arc<crate::one_session::OneSession>>,
     ) -> Self {
-        let net = net_on(std::env::var(NET_SWITCH).ok().as_deref());
-        eprintln!(
-            "[lamp-tasks] skill task: the net grant is {}",
-            if net {
-                "on (LAMP_TASK_NET=on): a run granted net is held and reaches the public web on 80 and 443 through its own egress socket"
-            } else {
-                "off: every run is held off the network"
-            }
-        );
         let mut runner = HarnessRunner::lamp(home, harness);
         runner.no_harness = no_harness;
         runner.starts = starts;
         runner.one_session = one_session;
         // A run granted `net` by the one run path gets its way out from this
         // runner (#7200); with the path off, from the make's net runner.
-        if net {
-            runner.egress = Some(crate::egress::Grant::lamp());
-        }
+        runner.egress = Some(crate::egress::Grant::lamp());
         // A gateway agent's run granted `net` (#7742): its way out at the
-        // skill-start launcher's fence, with its switch on.
-        if net && net_on(std::env::var(GATEWAY_NET_SWITCH).ok().as_deref()) {
-            eprintln!(
-                "[lamp-tasks] skill task: a gateway agent's net run is on ({GATEWAY_NET_SWITCH}=on): its own egress socket, relayed in its skill-start fence"
-            );
-            runner.gateway_net = Some(PathBuf::from(crate::skill_start::LAUNCHER));
-        }
+        // skill-start launcher's fence.
+        runner.gateway_net = Some(PathBuf::from(crate::skill_start::LAUNCHER));
         let runner = std::sync::Arc::new(runner);
         let keys = crate::skill_keys::on(std::env::var(crate::skill_keys::SWITCH).ok().as_deref());
         if keys {
@@ -4811,7 +4796,7 @@ impl HandOvers {
                     .ok()
                     .as_deref(),
             ),
-            net: net.then(|| {
+            net: Some({
                 std::sync::Arc::new(crate::skill_make::NetRunner {
                     make: crate::skill_make::net_runner(home),
                     one_path: Some(runner.clone()),
@@ -4825,10 +4810,9 @@ impl HandOvers {
                     as std::sync::Arc<dyn crate::skill_keys::Keys + Send + Sync>
             }),
             // A `run` step's script, run here in its own fence (#8158); one
-            // granted `net` gets its own egress socket as a net task's
-            // (LAMP_TASK_NET on).
+            // granted `net` gets its own egress socket as a net task's.
             direct: Some(std::sync::Arc::new(crate::skill_run::DirectRunner {
-                egress: net.then(crate::egress::Grant::lamp),
+                egress: Some(crate::egress::Grant::lamp()),
                 unfenced: crate::skill_run::Unfenced::from_env().inspect(|unfenced| {
                     eprintln!(
                         "[lamp-tasks] skill run: run steps run with NO fence ({}=off, the virtual lamp): {}",
@@ -4843,17 +4827,12 @@ impl HandOvers {
         }
     }
 
-    /// With the switch `on`, the socket bound and served on a thread of its
-    /// own until `stop`, the socket removed then; off, nothing is bound and
-    /// `None`.
+    /// The socket bound and served on a thread of its own until `stop`, the
+    /// socket removed then.
     pub fn start(
         self,
-        on: bool,
         stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
-    ) -> std::io::Result<Option<std::thread::JoinHandle<()>>> {
-        if !on {
-            return Ok(None);
-        }
+    ) -> std::io::Result<std::thread::JoinHandle<()>> {
         let (listener, binding) = crate::runtime::bind(&self.socket)?;
         self.runner.stop_on(stop.clone());
         self.runner.prepare();
@@ -4863,7 +4842,7 @@ impl HandOvers {
                 let _binding = binding;
                 self.accept(&listener, &stop);
             })?;
-        Ok(Some(served))
+        Ok(served)
     }
 
     /// The accept loop: never waits on a line or a run, each connection
@@ -5018,9 +4997,10 @@ impl HandOvers {
                 .as_deref()
                 .map(|keys| keys as &dyn crate::skill_keys::Keys),
             direct: direct_runner.as_ref().map(|direct| direct as &dyn Runner),
+            judge: Some(&crate::watch_judge::holds),
         };
         let answered = with_getting_ready(notice, || {
-            answer_agent(&line, true, &self.skills, &*self.tokens, &main, &agent)
+            answer_agent(&line, &self.skills, &*self.tokens, &main, &agent)
         });
         drop(place);
         // The outcome's code only: never the line, the task's words or the
@@ -5686,7 +5666,7 @@ mod tests {
                 "You have 12 unread messages.\n\n  Two are from Ana.",
                 RefCell::default(),
             );
-            let told = answer_agent(&line(edit), true, skills(), &tokens, &ran, &agent);
+            let told = answer_agent(&line(edit), skills(), &tokens, &ran, &agent);
             let asked = ran.1.borrow()[0].contains(TELL_LINE);
             assert_eq!(asked, told.get("answer").is_some(), "{told}");
             told
@@ -5710,12 +5690,125 @@ mod tests {
             ..Default::default()
         };
         let hermes = runner(&tokens, Ok(0));
-        let told = answer_agent(&line(gmail), true, skills(), &tokens, &hermes, &agent);
+        let told = answer_agent(&line(gmail), skills(), &tokens, &hermes, &agent);
         assert_eq!(told, json!({"ok": true, "id": 0}));
         assert!(!hermes.seen.borrow()[0].0.contains(TELL_LINE));
         let hand = HandOver::parse(&line(gmail), skills()).unwrap();
         assert!(!SkillRun::prompt(&hand).contains(TELL_LINE));
         assert_eq!(told_answer(&"a ".repeat(4_000)).len(), MOST_TOLD_BYTES - 1);
+    }
+
+    /// #10046: a watch's run that tells (its line marked `"watch": true`)
+    /// ends its words with [`WATCH_LINE`] after [`TELL_LINE`], and so does
+    /// the gateway launcher's prompt that stands in for them; a run not
+    /// marked, or one that tells nothing, is asked as before. A line
+    /// without the field parses as no watch.
+    #[test]
+    fn a_watchs_run_asks_its_agent_for_the_holds_head() {
+        let tokens = FakeTokens {
+            yes: Some(vec!["camera".into(), "light".into()]),
+            ..Default::default()
+        };
+        let asked = |edit: &dyn Fn(&mut Value), runner: &dyn Runner| {
+            answer_agent(&line(edit), skills(), &tokens, runner, &Agent::default());
+        };
+        let ran = Answering(
+            "holds: Bitcoin is under 90,000 dollars.",
+            RefCell::default(),
+        );
+        asked(&|value| value["watch"] = json!(true), &ran);
+        asked(&|_| {}, &ran);
+        let prompts = ran.1.borrow();
+        assert!(
+            prompts[0].ends_with(&format!("{TELL_LINE} {WATCH_LINE}")),
+            "{}",
+            prompts[0]
+        );
+        assert!(prompts[1].ends_with(TELL_LINE) && !prompts[1].contains(WATCH_LINE));
+        // The dash only when it surely doesn't hold; can't tell is words
+        // with no head, which keep the told mark (the third read's P2).
+        assert!(WATCH_LINE.contains("Only when you are sure it doesn't hold now"));
+        assert!(WATCH_LINE.contains("When you can't tell"));
+        assert!(!WATCH_LINE.contains("or you can't tell for sure, what is said is only"));
+        let hermes = runner(&tokens, Ok(0));
+        asked(&|value| value["watch"] = json!(true), &hermes);
+        assert!(
+            !hermes.seen.borrow()[0].0.contains(WATCH_LINE),
+            "it tells nothing"
+        );
+        assert!(!HandOver::parse(&line(|_| {}), skills()).unwrap().watch);
+        let mut run = skill_run("t", Duration::from_secs(1));
+        let launcher = Path::new(crate::skill_start::LAUNCHER);
+        let plain = crate::gateway::prompt(launcher, &run);
+        assert!(!plain.contains(WATCH_LINE));
+        run.watch = true;
+        let watched = crate::gateway::prompt(launcher, &run);
+        // Before the task's data, never read as part of it; else as before.
+        let data = watched.find("The skill's task, as data").unwrap();
+        assert!(
+            watched.find(WATCH_LINE).is_some_and(|at| at < data),
+            "{watched}"
+        );
+        assert_eq!(watched.replacen(&format!("{WATCH_LINE} "), "", 1), plain);
+    }
+
+    /// #10046 (the coordinator's P2): a watch's answer worded without the
+    /// `holds:` head, as the made brief asks, is judged by its meaning and
+    /// the verdict is its answer's [`HOLDS_FIELD`]; unsure, none. An
+    /// answer with the head, a lone dash, a run not marked a watch, or a
+    /// lamp with no judge: never judged, no field.
+    #[test]
+    fn a_watchs_unheaded_answer_is_judged_by_its_meaning() {
+        let tokens = FakeTokens {
+            yes: Some(vec!["camera".into(), "light".into()]),
+            ..Default::default()
+        };
+        let asked: RefCell<Vec<(String, String)>> = RefCell::default();
+        let read = |answer: &'static str, watch: bool, verdict: Option<bool>, judges: bool| {
+            let judge = |task: &str, answer: &str| {
+                asked
+                    .borrow_mut()
+                    .push((task.to_owned(), answer.to_owned()));
+                verdict
+            };
+            let agent = Agent {
+                judge: judges.then_some(&judge as &Judge),
+                ..Default::default()
+            };
+            let ran = Answering(answer, RefCell::default());
+            answer_agent(
+                &line(|value| value["watch"] = json!(watch)),
+                skills(),
+                &tokens,
+                &ran,
+                &agent,
+            )
+        };
+        let crossed = "Solana is at $72.10, over your $70 mark.";
+        let told = read(crossed, true, Some(true), true);
+        assert_eq!(told[HOLDS_FIELD], true, "{told}");
+        assert_eq!(told["answer"], crossed);
+        assert_eq!(
+            asked.borrow().as_slice(),
+            [(
+                "Take a photo and send it to the app.".to_owned(),
+                crossed.to_owned()
+            )]
+        );
+        let not = "Solana is at $60.28, below your $70 mark.";
+        assert_eq!(read(not, true, Some(false), true)[HOLDS_FIELD], false);
+        assert!(read(not, true, None, true).get(HOLDS_FIELD).is_none());
+        let calls = asked.borrow().len();
+        for (answer, watch, judges) in [
+            ("holds: Solana is at $72.10.", true, true),
+            ("-", true, true),
+            (not, false, true),
+            (not, true, false),
+        ] {
+            let told = read(answer, watch, Some(true), judges);
+            assert!(told.get(HOLDS_FIELD).is_none(), "{answer}: {told}");
+        }
+        assert_eq!(asked.borrow().len(), calls, "none of them judged");
     }
 
     /// A run granted `net` with the net grant on is a read of the web: it
@@ -5740,7 +5833,7 @@ mod tests {
         };
         let held = runner(&tokens, Ok(0));
         assert!(tells_answer(&ran) && !tells_answer(&held));
-        let told = answer_agent(&with_net, true, skills(), &tokens, &held, &agent);
+        let told = answer_agent(&with_net, skills(), &tokens, &held, &agent);
         assert_eq!(
             told,
             json!({"ok": true, "id": 0, "answer": "Bitcoin is at 91,204 dollars."})
@@ -5754,7 +5847,7 @@ mod tests {
             keys: Some(&keys),
             ..Default::default()
         };
-        let told = answer_agent(&with_net, true, skills(), &tokens, &held, &keyed);
+        let told = answer_agent(&with_net, skills(), &tokens, &held, &keyed);
         assert_eq!(told["answer"], "Bitcoin is at 91,204 dollars.", "{told}");
         let prompt = ran.1.borrow()[1].clone();
         assert!(
@@ -5768,7 +5861,7 @@ mod tests {
             work: Some(work.path()),
             ..Default::default()
         };
-        let told = answer_agent(&with_net, true, skills(), &tokens, &held, &make);
+        let told = answer_agent(&with_net, skills(), &tokens, &held, &make);
         assert_eq!(told, json!({"ok": true, "id": 0}));
         assert!(open.started.borrow().len() == 1);
     }
@@ -5819,7 +5912,7 @@ mod tests {
             ..Default::default()
         };
         let skill_md = line(|value| value["run"] = json!(AGENT_INSTRUCTIONS));
-        let told = answer_agent(&skill_md, true, skills(), &tokens, &plain, &agent);
+        let told = answer_agent(&skill_md, skills(), &tokens, &plain, &agent);
         assert_eq!(told, found);
         let keys = FakeKeys(Ok((vec![("WEATHER_KEY", "test-value-123")], vec![])));
         let keyed = Agent {
@@ -5828,7 +5921,7 @@ mod tests {
             keys: Some(&keys),
             ..Default::default()
         };
-        let told = answer_agent(&line(|_| {}), true, skills(), &tokens, &plain, &keyed);
+        let told = answer_agent(&line(|_| {}), skills(), &tokens, &plain, &keyed);
         assert_eq!(told, found);
         let asked = make.1.borrow();
         assert_eq!(asked.len(), 2);
@@ -5868,7 +5961,7 @@ mod tests {
         };
         let tokens = FakeTokens::default();
         let ran = runner(&tokens, never());
-        let said = answer(&line(|_| {}), true, skills(), &tokens, &ran);
+        let said = answer(&line(|_| {}), skills(), &tokens, &ran);
         assert_eq!(said["ok"], false);
         assert_eq!(said["error"], "run_failed");
         assert!(
@@ -5893,12 +5986,12 @@ mod tests {
         let mut ran = runner(&tokens, Err(crate::one_session::BUSY.to_owned()));
         // Refused in the queue: its agent never began.
         ran.starts = false;
-        let said = answer(&line(|_| {}), true, skills(), &tokens, &ran);
+        let said = answer(&line(|_| {}), skills(), &tokens, &ran);
         assert_eq!(said["ok"], false);
         assert_eq!(said["error"], "busy", "{said}");
         assert_eq!(tokens.ended.borrow().len(), 1);
         let ran = runner(&tokens, Err("the pane is busy".to_owned()));
-        let said = answer(&line(|_| {}), true, skills(), &tokens, &ran);
+        let said = answer(&line(|_| {}), skills(), &tokens, &ran);
         assert_eq!(said["error"], "run_failed", "{said}");
     }
 
@@ -5954,16 +6047,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn off_refuses_and_neither_mints_nor_runs() {
-        let tokens = FakeTokens::default();
-        let runner = runner(&tokens, Ok(7));
-        let answer = answer(&line(|_| {}), false, skills(), &tokens, &runner);
-        assert_eq!(answer["ok"], false);
-        assert_eq!(answer["error"], "off");
-        assert!(tokens.minted.borrow().is_empty() && runner.seen.borrow().is_empty());
-    }
-
     fn write_line(edit: impl FnOnce(&mut Value)) -> Vec<u8> {
         let mut value = json!({
             "op": "skill_write",
@@ -5977,20 +6060,19 @@ mod tests {
         value.to_string().into_bytes()
     }
 
-    /// LAMP_SKILL_WRITE_AGENT (the owner's ruling, 13 Nov): a made skill's
+    /// #6824 (the owner's ruling, 13 Nov): a made skill's
     /// fixed write runs on the lamp's agent as a task does, on a token
     /// minted for it and held to its one write grant, its words its service
     /// and action to send once, never its content; a line out of its
     /// bounds is refused before any token, and off it is refused as before.
     #[test]
     fn a_fixed_write_runs_on_its_one_grant_naming_only_its_service() {
-        assert_eq!(WRITE_SWITCH, "LAMP_SKILL_WRITE_AGENT");
         let tokens = FakeTokens {
             yes: Some(vec!["gmail-write".into()]),
             ..FakeTokens::default()
         };
         let runner = runner(&tokens, Ok(9));
-        let answer = answer_with(&write_line(|_| {}), true, true, skills(), &tokens, &runner);
+        let answer = answer_with(&write_line(|_| {}), true, skills(), &tokens, &runner);
         assert_eq!(answer, json!({"ok": true, "id": 9}));
         assert_eq!(tokens.minted.borrow()[0].0, "arrive-mail");
         let seen = runner.seen.borrow();
@@ -6010,7 +6092,7 @@ mod tests {
             ..FakeTokens::default()
         };
         let idle = super::tests::runner(&other, Ok(1));
-        let refused = answer_with(&write_line(|_| {}), true, true, skills(), &other, &idle);
+        let refused = answer_with(&write_line(|_| {}), true, skills(), &other, &idle);
         assert_eq!(refused["error"], "no_token");
         assert!(idle.seen.borrow().is_empty());
         // Out of its bounds: refused before any token.
@@ -6027,7 +6109,7 @@ mod tests {
         for edit in edits {
             let fresh = FakeTokens::default();
             let idle = super::tests::runner(&fresh, Ok(1));
-            let refused = answer_with(&write_line(edit), true, true, skills(), &fresh, &idle);
+            let refused = answer_with(&write_line(edit), true, skills(), &fresh, &idle);
             assert_eq!(refused["ok"], false, "{refused}");
             assert!(fresh.minted.borrow().is_empty() && idle.seen.borrow().is_empty());
         }
@@ -6042,7 +6124,7 @@ mod tests {
             };
             let mut failing = super::tests::runner(&fresh, Err(harness.into()));
             failing.starts = starts;
-            let refused = answer_with(&write_line(|_| {}), true, true, skills(), &fresh, &failing);
+            let refused = answer_with(&write_line(|_| {}), true, skills(), &fresh, &failing);
             assert_eq!(refused, refusal(code, harness), "{refused}");
             assert_eq!(fresh.ended.borrow().len(), 1, "its token ended");
         }
@@ -6055,25 +6137,25 @@ mod tests {
         let unmade = "Harness didn't start the run (new_failed)";
         let mut failing = super::tests::runner(&fresh, Err(unmade.into()));
         failing.not_made = true;
-        let refused = answer_with(&write_line(|_| {}), true, true, skills(), &fresh, &failing);
+        let refused = answer_with(&write_line(|_| {}), true, skills(), &fresh, &failing);
         assert_eq!(refused, refusal(NOT_MADE, unmade), "{refused}");
         assert_eq!(fresh.ended.borrow().len(), 1, "its token ended");
         // A task's run is never a fixed write's: `run_failed`, as before.
         let fresh = FakeTokens::default();
         let mut failing = super::tests::runner(&fresh, Err(unmade.into()));
         failing.not_made = true;
-        let task = answer_with(&line(|_| {}), true, true, skills(), &fresh, &failing);
+        let task = answer_with(&line(|_| {}), true, skills(), &fresh, &failing);
         assert_eq!(task["error"], "run_failed");
         // A task's run failing before it began is still `run_failed`.
         let fresh = FakeTokens::default();
         let mut failing = super::tests::runner(&fresh, Err(harness.into()));
         failing.starts = false;
-        let task = answer_with(&line(|_| {}), true, true, skills(), &fresh, &failing);
+        let task = answer_with(&line(|_| {}), true, skills(), &fresh, &failing);
         assert_eq!(task["error"], "run_failed");
         // Off: a write line is no task's line, as before.
         let fresh = FakeTokens::default();
         let idle = super::tests::runner(&fresh, Ok(1));
-        let off = answer_with(&write_line(|_| {}), true, false, skills(), &fresh, &idle);
+        let off = answer_with(&write_line(|_| {}), false, skills(), &fresh, &idle);
         assert_eq!(
             off,
             refusal("bad_request", "not a skill's task line"),
@@ -6086,7 +6168,7 @@ mod tests {
     fn a_run_gets_its_own_token_and_the_socket_and_the_token_ends_with_it() {
         let tokens = FakeTokens::default();
         let runner = runner(&tokens, Ok(42));
-        let answer = answer(&line(|_| {}), true, skills(), &tokens, &runner);
+        let answer = answer(&line(|_| {}), skills(), &tokens, &runner);
         assert_eq!(answer, json!({"ok": true, "id": 42}));
         let minted = tokens.minted.borrow();
         assert_eq!(minted.len(), 1);
@@ -6154,7 +6236,7 @@ mod tests {
         // A run that tells keeps the spoken answer's rule, last.
         let tokens = FakeTokens::default();
         let told = Answering("-", RefCell::default());
-        answer(&line(|_| {}), true, skills(), &tokens, &told);
+        answer(&line(|_| {}), skills(), &tokens, &told);
         let asked = told.1.borrow()[0].clone();
         assert!(
             asked.contains("SKILL.md") && asked.ends_with(TELL_LINE),
@@ -6171,7 +6253,7 @@ mod tests {
         let tokens = FakeTokens::default();
         let runner = runner(&tokens, Ok(9));
         let pushed = line(|v| v["folder"] = json!("/var/lib/lampOS/skills-dev/photo-booth"));
-        let answer = answer(&pushed, true, skills(), &tokens, &runner);
+        let answer = answer(&pushed, skills(), &tokens, &runner);
         assert_eq!(answer, json!({"ok": true, "id": 9}));
         assert_eq!(tokens.minted.borrow()[0].0, "photo-booth");
         let seen = runner.seen.borrow();
@@ -6207,7 +6289,7 @@ mod tests {
             }
             let tokens = FakeTokens::default();
             let runner = runner(&tokens, Ok(1));
-            let answer = answer(&pushed_line(), true, &skills, &tokens, &runner);
+            let answer = answer(&pushed_line(), &skills, &tokens, &runner);
             assert_eq!(answer["error"], "bad_request", "{what}: {answer}");
             assert!(tokens.minted.borrow().is_empty(), "{what}");
             assert!(runner.seen.borrow().is_empty(), "{what}");
@@ -6219,7 +6301,7 @@ mod tests {
         }
         let tokens = FakeTokens::default();
         let runner = runner(&tokens, Ok(4));
-        let answer = answer(&pushed_line(), true, &skills, &tokens, &runner);
+        let answer = answer(&pushed_line(), &skills, &tokens, &runner);
         assert_eq!(answer, json!({"ok": true, "id": 4}));
     }
 
@@ -6227,7 +6309,7 @@ mod tests {
     fn a_failed_run_still_ends_its_token() {
         let tokens = FakeTokens::default();
         let runner = runner(&tokens, Err("hermes stopped".into()));
-        let answer = answer(&line(|_| {}), true, skills(), &tokens, &runner);
+        let answer = answer(&line(|_| {}), skills(), &tokens, &runner);
         assert_eq!(answer["error"], "run_failed");
         assert_eq!(answer["message"], "hermes stopped");
         assert!(tokens.live.borrow().is_empty());
@@ -6241,10 +6323,10 @@ mod tests {
             ..FakeTokens::default()
         };
         let runner = runner(&tokens, Ok(1));
-        let answer = answer(&line(|_| {}), true, skills(), &tokens, &runner);
+        let answer = answer(&line(|_| {}), skills(), &tokens, &runner);
         assert_eq!(answer["error"], "no_token");
         assert!(runner.seen.borrow().is_empty());
-        let answer = super::answer(&line(|_| {}), true, skills(), &NoTokens, &runner);
+        let answer = super::answer(&line(|_| {}), skills(), &NoTokens, &runner);
         assert_eq!(answer["error"], "no_token");
         assert!(answer["message"].as_str().unwrap().contains("#6304"));
         assert!(runner.seen.borrow().is_empty());
@@ -6302,7 +6384,7 @@ mod tests {
         for (index, edit) in bad.iter().enumerate() {
             let tokens = FakeTokens::default();
             let runner = runner(&tokens, Ok(1));
-            let answer = answer(&line(edit), true, skills(), &tokens, &runner);
+            let answer = answer(&line(edit), skills(), &tokens, &runner);
             assert_eq!(answer["error"], "bad_request", "case {index}: {answer}");
             assert!(tokens.minted.borrow().is_empty(), "case {index}");
         }
@@ -6310,7 +6392,7 @@ mod tests {
         let runner = runner(&tokens, Ok(1));
         let long = vec![b' '; crate::protocol::MAX_LINE_BYTES + 1];
         assert_eq!(
-            answer(&long, true, skills(), &tokens, &runner)["error"],
+            answer(&long, skills(), &tokens, &runner)["error"],
             "too_long"
         );
     }
@@ -6323,7 +6405,7 @@ mod tests {
                 ..FakeTokens::default()
             };
             let runner = runner(&tokens, Ok(1));
-            let answer = answer(&line(|_| {}), true, skills(), &tokens, &runner);
+            let answer = answer(&line(|_| {}), skills(), &tokens, &runner);
             assert_eq!(answer["error"], "no_token", "{yes:?}");
             assert!(runner.seen.borrow().is_empty(), "{yes:?}");
             assert!(tokens.live.borrow().is_empty(), "{yes:?}");
@@ -6343,7 +6425,7 @@ mod tests {
             ..FakeTokens::default()
         };
         let first = runner(&tokens, Ok(5));
-        let answer = answer(&line(no_grants), true, skills(), &tokens, &first);
+        let answer = answer(&line(no_grants), skills(), &tokens, &first);
         assert_eq!(answer, json!({"ok": true, "id": 5}));
         let seen = first.seen.borrow();
         assert_eq!(seen.len(), 1);
@@ -6351,7 +6433,7 @@ mod tests {
         assert!(tokens.live.borrow().is_empty());
         assert_eq!(tokens.ended.borrow().len(), 1);
         // But a yes with no grant is no yes for a task that asks some.
-        let refused = super::answer(&line(|_| {}), true, skills(), &tokens, &first);
+        let refused = super::answer(&line(|_| {}), skills(), &tokens, &first);
         assert_eq!(refused["error"], "no_token", "{refused}");
 
         // Through lamp-control's admin socket: its answer naming no grant
@@ -6371,7 +6453,7 @@ mod tests {
         );
         let others = FakeTokens::default();
         let second = runner(&others, Ok(6));
-        let answer = super::answer(&line(no_grants), true, skills(), &control, &second);
+        let answer = super::answer(&line(no_grants), skills(), &control, &second);
         assert_eq!(answer, json!({"ok": true, "id": 6}));
         let seen = second.seen.borrow();
         assert!(
@@ -6495,12 +6577,11 @@ mod tests {
         let ran = runner(&tokens, Ok(7));
         let _ = answer(
             &line(|value| value["asked_aloud"] = json!(true)),
-            true,
             skills(),
             &tokens,
             &ran,
         );
-        let _ = answer(&line(|_| {}), true, skills(), &tokens, &ran);
+        let _ = answer(&line(|_| {}), skills(), &tokens, &ran);
         assert_eq!(*tokens.asked_aloud.borrow(), vec![true, false]);
         assert_eq!(tokens.minted.borrow().len(), 2);
         assert!(
@@ -6655,7 +6736,6 @@ mod tests {
         let runner = runner(&tokens, Ok(5));
         let answer = answer(
             &line(|v| v["grants"] = json!(["gmail-read", "light"])),
-            true,
             skills(),
             &tokens,
             &runner,
@@ -6762,9 +6842,8 @@ mod tests {
             keys: None,
             direct: None,
         }
-        .start(true, stop.clone())
-        .unwrap()
-        .expect("on binds");
+        .start(stop.clone())
+        .unwrap();
         (dir, socket, stop, tokens, handle)
     }
 
@@ -6846,30 +6925,6 @@ mod tests {
         assert_eq!(third, json!({"ok": true, "id": 3}));
         stop.store(true, Ordering::Release);
         handle.join().unwrap();
-    }
-
-    #[test]
-    fn the_switch_off_binds_nothing() {
-        let dir = private();
-        let socket = dir.path().join("skill-task.sock");
-        let (runner, _began, _release) = held(1);
-        let started = HandOvers {
-            socket: socket.clone(),
-            skills: PathBuf::from(SKILLS),
-            tokens: std::sync::Arc::new(SharedTokens::default()),
-            runner: std::sync::Arc::new(runner),
-            caller: |_| true,
-            net: None,
-            held: None,
-            work: None,
-            keys: None,
-            direct: None,
-        }
-        .start(false, std::sync::Arc::default())
-        .unwrap();
-        assert!(started.is_none());
-        assert!(!socket.exists());
-        assert!(std::fs::read_dir(dir.path()).unwrap().next().is_none());
     }
 
     #[test]
@@ -7018,7 +7073,7 @@ mod tests {
             ..FakeTokens::default()
         };
         let runner = runner(&tokens, Ok(9));
-        let answer = answer_with(&line, true, true, skills(), &tokens, &runner);
+        let answer = answer_with(&line, true, skills(), &tokens, &runner);
         assert_eq!(answer, json!({"ok": true, "id": 9}));
         let prompt = runner.seen.borrow()[0].0.clone();
         let run_id = tokens.minted.borrow()[0].1.clone();
@@ -7081,8 +7136,7 @@ mod tests {
         );
     }
 
-    /// A run cancelled (the lamp's own news ask, by a person's ask; the make
-    /// cancel of #7789) is killed at once, long before its deadline.
+    /// A cancelled run is killed at once, long before its deadline.
     #[test]
     fn a_cancelled_run_is_killed_at_once() {
         let dir = tempfile::tempdir().unwrap();
@@ -7610,7 +7664,7 @@ mod tests {
             Claude,
             Some(ONE_PATH_CLAUDE),
             Some("#!/bin/sh\n"),
-            "LAMP_SKILL_TASKS",
+            "round hasn't run",
         );
         refused(
             DevinCloud,
@@ -8074,7 +8128,7 @@ mod tests {
             Err(crate::gateway::SKILL_START_NOT_ALLOWED.to_owned()),
         );
         ran.starts = false;
-        let said = answer(&line(|_| {}), true, skills(), &tokens, &ran);
+        let said = answer(&line(|_| {}), skills(), &tokens, &ran);
         assert_eq!(said["ok"], false);
         assert_eq!(
             said["error"],
@@ -8476,8 +8530,9 @@ mod tests {
                 services: false,
                 keys: None,
                 direct: None,
+                judge: None,
             };
-            let told = answer_agent(&with_net, true, skills(), &tokens, &held, &agent);
+            let told = answer_agent(&with_net, skills(), &tokens, &held, &agent);
             match code {
                 None => assert_eq!(told["ok"], true, "{told}"),
                 Some(code) => {
@@ -8508,8 +8563,9 @@ mod tests {
             services: false,
             keys: None,
             direct: None,
+            judge: None,
         };
-        let told = answer_agent(&agent_line, true, skills(), &tokens, &held, &agent);
+        let told = answer_agent(&agent_line, skills(), &tokens, &held, &agent);
         assert_eq!(told["ok"], true, "{told}");
         assert!(!held.seen.borrow()[0].0);
         assert!(gateway.starts_with(NET_REFUSED));
@@ -8607,8 +8663,9 @@ mod tests {
             services: false,
             keys: None,
             direct: None,
+            judge: None,
         };
-        let told = answer_agent(&with_net, true, skills(), &no_net_yes, &held, &agent);
+        let told = answer_agent(&with_net, skills(), &no_net_yes, &held, &agent);
         assert_eq!(told["error"], "no_token", "{told}");
         assert!(open.started.borrow().is_empty() && held.started.borrow().is_empty());
         assert_eq!(no_net_yes.ended.borrow().len(), 1);
@@ -8626,14 +8683,15 @@ mod tests {
             services: false,
             keys: None,
             direct: None,
+            judge: None,
         };
-        let told = answer_agent(&with_net, true, skills(), &tokens, &held, &agent);
+        let told = answer_agent(&with_net, skills(), &tokens, &held, &agent);
         assert_eq!(told, json!({"ok": true, "id": 0}), "{told}");
         assert_eq!(open.started.borrow().len(), 1);
         assert!(held.started.borrow().is_empty());
         // No `net`: held, though the switch is on.
         let no_net = line(|value| value["grants"] = json!(["light", "speak"]));
-        let told = answer_agent(&no_net, true, skills(), &tokens, &held, &agent);
+        let told = answer_agent(&no_net, skills(), &tokens, &held, &agent);
         assert_eq!(told["ok"], true, "{told}");
         assert_eq!(
             (held.started.borrow().len(), open.started.borrow().len()),
@@ -8641,7 +8699,7 @@ mod tests {
         );
         // The switch off: `net` is refused before any token.
         let minted = tokens.minted.borrow().len();
-        let told = answer(&with_net, true, skills(), &tokens, &held);
+        let told = answer(&with_net, skills(), &tokens, &held);
         assert_eq!(told["error"], "bad_request", "{told}");
         assert_eq!(tokens.minted.borrow().len(), minted);
         // The net runner is held (the wrapper adds `--net` for
@@ -8736,6 +8794,7 @@ mod tests {
             services: false,
             keys: None,
             direct: None,
+            judge: None,
         };
         let sockets = || std::fs::read_dir(&egress).map_or(0, |dir| dir.count());
         let ran = || seen.with_extension("env").exists();
@@ -8756,7 +8815,7 @@ mod tests {
             yes: Some(vec!["light".into()]),
             ..FakeTokens::default()
         };
-        let told = answer_agent(&with_net, true, skills(), &no_yes, &held, &agent);
+        let told = answer_agent(&with_net, skills(), &no_yes, &held, &agent);
         assert_eq!(told["error"], "no_token", "{told}");
         assert!(!ran() && !egress.exists());
         // With it: held, its socket there while it runs, gone after.
@@ -8765,7 +8824,7 @@ mod tests {
             net_yes: true,
             ..FakeTokens::default()
         };
-        let told = answer_agent(&with_net, true, skills(), &tokens, &held, &agent);
+        let told = answer_agent(&with_net, skills(), &tokens, &held, &agent);
         assert_eq!(told["ok"], true, "{told}");
         let env = std::fs::read_to_string(seen.with_extension("env")).unwrap();
         let lines: Vec<&str> = env.lines().collect();
@@ -8794,7 +8853,7 @@ mod tests {
         // refused, nothing run.
         reset();
         ns_with(crate::egress::NS_LINE);
-        let told = answer_agent(&with_net, true, skills(), &tokens, &held, &agent);
+        let told = answer_agent(&with_net, skills(), &tokens, &held, &agent);
         assert_eq!(told["error"], NO_NET, "{told}");
         assert_eq!(told["message"], crate::egress::NO_EGRESS);
         assert!(!ran());
@@ -8802,7 +8861,7 @@ mod tests {
         // A namespace script with no egress line: refused, nothing run.
         reset();
         ns_with("");
-        let told = answer_agent(&with_net, true, skills(), &tokens, &held, &agent);
+        let told = answer_agent(&with_net, skills(), &tokens, &held, &agent);
         assert_eq!(told["error"], NO_NET, "{told}");
         assert_eq!(told["message"], crate::egress::NO_EGRESS);
         assert!(!ran());
@@ -8815,7 +8874,7 @@ mod tests {
             value["run"] = json!(AGENT_INSTRUCTIONS);
             value["grants"] = json!(["light"]);
         });
-        let told = answer_agent(&agent_line, true, skills(), &tokens, &held, &agent);
+        let told = answer_agent(&agent_line, skills(), &tokens, &held, &agent);
         assert_eq!(told["ok"], true, "{told}");
         let env = std::fs::read_to_string(seen.with_extension("env")).unwrap();
         assert!(env.lines().any(|line| line == "LAMP_NS_NET=run"), "{env}");
@@ -8849,8 +8908,9 @@ mod tests {
             services: false,
             keys: None,
             direct: None,
+            judge: None,
         };
-        let told = answer_agent(&with_net, true, skills(), &tokens, &held, &agent);
+        let told = answer_agent(&with_net, skills(), &tokens, &held, &agent);
         assert_eq!(told["ok"], true, "{told}");
         let started = open.started.borrow();
         let (folder, there, _, env, fresh) = &started[0];
@@ -8886,8 +8946,9 @@ mod tests {
             services: false,
             keys: None,
             direct: None,
+            judge: None,
         };
-        let told = answer_agent(&with_net, true, skills(), &tokens, &held, &bare);
+        let told = answer_agent(&with_net, skills(), &tokens, &held, &bare);
         assert_eq!(told["error"], "run_failed", "{told}");
         assert_eq!(told["message"], NO_FRESH_HOME);
         assert_eq!(tokens.minted.borrow().len(), minted);
@@ -8953,8 +9014,9 @@ mod tests {
             services: false,
             keys: None,
             direct: None,
+            judge: None,
         };
-        let told = answer_agent(&agent_line, true, skills(), &tokens, &runner, &agent);
+        let told = answer_agent(&agent_line, skills(), &tokens, &runner, &agent);
         assert_eq!(told["ok"], true, "{told}");
         assert!(runner.started.borrow().is_empty());
         let started = held.started.borrow();
@@ -8981,7 +9043,7 @@ mod tests {
         assert_eq!(env[3..], home_names(folder)[..]);
         drop(started);
         // A script's run starts in the work folder as before, its runner's.
-        let told = answer_agent(&line(|_| {}), true, skills(), &tokens, &runner, &agent);
+        let told = answer_agent(&line(|_| {}), skills(), &tokens, &runner, &agent);
         assert_eq!(told["ok"], true);
         assert!(runner.started.borrow()[0].0.is_none());
         assert_eq!(held.started.borrow().len(), 1);
@@ -8994,8 +9056,9 @@ mod tests {
             services: false,
             keys: None,
             direct: None,
+            judge: None,
         };
-        let told = answer_agent(&agent_line, true, skills(), &tokens, &runner, &bare);
+        let told = answer_agent(&agent_line, skills(), &tokens, &runner, &bare);
         assert_eq!(told["message"], NO_FRESH_HOME, "{told}");
         assert_eq!(tokens.minted.borrow().len(), minted);
         assert_eq!(std::fs::read_dir(work.path()).unwrap().count(), 0);
@@ -9019,8 +9082,9 @@ mod tests {
             services: false,
             keys: None,
             direct: None,
+            judge: None,
         };
-        let told = answer_agent(&agent_line, true, skills(), &tokens, &runner, &lineless);
+        let told = answer_agent(&agent_line, skills(), &tokens, &runner, &lineless);
         assert_eq!(told["message"], NO_RUN_NAMESPACE, "{told}");
         assert!(NO_RUN_NAMESPACE.contains("an agent run's own home"));
         assert_eq!(std::fs::read_dir(work.path()).unwrap().count(), 0);
@@ -9083,8 +9147,9 @@ mod tests {
                 services,
                 keys: None,
                 direct: None,
+                judge: None,
             };
-            let told = answer_agent(line, true, skills(), &tokens, &runner, &agent);
+            let told = answer_agent(line, skills(), &tokens, &runner, &agent);
             assert_eq!(told["ok"], true, "{told}");
             let (config, prompt) = held.seen.borrow().last().cloned().unwrap();
             assert!(config.contains("providers:"), "{config}");
@@ -9185,8 +9250,9 @@ mod tests {
             services: false,
             keys: Some(&keys),
             direct: None,
+            judge: None,
         };
-        let told = answer_agent(&agent_line, true, skills(), &tokens, &runner, &agent);
+        let told = answer_agent(&agent_line, skills(), &tokens, &runner, &agent);
         assert_eq!(told["ok"], true, "{told}");
         let seen = runner.seen.borrow();
         let (file, mode, text, prompt) = &seen[0];
@@ -9205,7 +9271,7 @@ mod tests {
         // A script's run given keys gets a fresh folder and home of its own
         // too, through the held make's runner.
         let lasting = KeysRunner::default();
-        let told = answer_agent(&line(|_| {}), true, skills(), &tokens, &lasting, &agent);
+        let told = answer_agent(&line(|_| {}), skills(), &tokens, &lasting, &agent);
         assert!(lasting.seen.borrow().is_empty());
         assert_eq!(told["ok"], true, "{told}");
         let script_file = runner.seen.borrow()[1].0.clone().unwrap();
@@ -9225,7 +9291,7 @@ mod tests {
             keys: Some(&missing),
             ..agent
         };
-        let told = answer_agent(&agent_line, true, skills(), &tokens, &runner, &agent);
+        let told = answer_agent(&agent_line, skills(), &tokens, &runner, &agent);
         assert_eq!(told["error"], "missing_secret", "{told}");
         assert_eq!(
             told["message"],
@@ -9240,7 +9306,7 @@ mod tests {
             keys: Some(&unreached),
             ..agent
         };
-        let told = answer_agent(&agent_line, true, skills(), &tokens, &runner, &agent);
+        let told = answer_agent(&agent_line, skills(), &tokens, &runner, &agent);
         assert_eq!(told["ok"], true, "{told}");
         assert!(runner.seen.borrow()[2].0.is_none());
     }
@@ -9315,5 +9381,32 @@ mod tests {
         assert!(source.contains(
             "        }\n        tell_run(&run.skill, &run.run, SkillTaskStage::Started, Some(engine));\n        // A run granted `net`"
         ));
+    }
+
+    /// #9646, #9647: the folders a per-turn agent's namespace (#9671)
+    /// binds writable for its turn, exactly as lamp-tasks makes them on the
+    /// lamp (`lampos`'s home /var/lib/lampos-tasks, the product unit's): a
+    /// skill run's `skill-<run id>` right in the project, a make's
+    /// `make-...` right in the make work folder, a spoken turn's fresh
+    /// folder right in `/var/lib/lampos-<engine>/work`; no deeper path.
+    #[test]
+    fn a_per_turn_agents_turn_folders_are_the_namespaces_writable_ones() {
+        let w = Path::new("/var/lib/lampos-tasks/harnesses/lamp-tasks");
+        let project = lamp_project(Path::new("/var/lib/lampos-tasks"));
+        assert_eq!(project, w);
+        assert_eq!(
+            project.join(format!("{RUN_FOLDER_PREFIX}r1")),
+            w.join("skill-r1")
+        );
+        assert_eq!(Path::new(crate::skill_make::MAKE_WORK), w.join("lamp"));
+        assert!(crate::skill_make::FOLDER_HEAD.starts_with("make-"));
+        assert_eq!(
+            lamp_agent_gateway::process::Config::lamp("codex").work_dir,
+            Path::new("/var/lib/lampos-codex/work")
+        );
+        assert_eq!(
+            lamp_agent_gateway::process::Config::lamp("claude").work_dir,
+            Path::new("/var/lib/lampos-claude/work")
+        );
     }
 }

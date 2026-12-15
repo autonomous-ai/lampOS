@@ -262,7 +262,6 @@ fn capture_peer(
                 None => 20,
             };
             let frame = MicrophoneFrame {
-                held_back: 0,
                 raw: None,
                 linear: None,
                 epoch: 1,
@@ -708,6 +707,7 @@ fn provider_peer(
                 }
                 ProviderInput::Written { .. } => seen.provider.push("written"),
                 ProviderInput::Called { .. } => seen.provider.push("called"),
+                ProviderInput::Voiced { .. } => seen.provider.push("voiced"),
                 ProviderInput::Paused { .. } => seen.provider.push("paused"),
                 ProviderInput::PauseJoin { .. } => seen.provider.push("pause_join"),
                 ProviderInput::StopWords { .. } => seen.provider.push("stop_words"),
@@ -727,9 +727,10 @@ fn provider_peer(
                 }
                 ProviderInput::Onboarding { .. } => seen.provider.push("onboarding"),
                 ProviderInput::TurnOpened { .. } => seen.provider.push("turn_opened"),
+                ProviderInput::LookHeld { .. } => seen.provider.push("look_held"),
+                ProviderInput::LookLetGo { .. } => seen.provider.push("look_let_go"),
                 ProviderInput::WalkUnderWay { .. } => seen.provider.push("walk_under_way"),
                 ProviderInput::LongMakeHeard { .. } => seen.provider.push("long_make_heard"),
-                ProviderInput::WokenByName { .. } => seen.provider.push("woken_by_name"),
                 ProviderInput::Reminder { .. } => panic!("reminders are disabled in this fixture"),
             }
         }

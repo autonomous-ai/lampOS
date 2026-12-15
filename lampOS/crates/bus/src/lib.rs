@@ -59,6 +59,9 @@
 //! ```
 mod clock;
 mod declare;
+pub mod files;
+#[cfg(test)]
+mod folder_tests;
 mod live;
 pub mod logging;
 mod name;
@@ -76,11 +79,8 @@ pub use subscribe::{Notice, Statistics, Subscriber};
 pub use wire::{EXPIRY_GRACE_MS, Header, JSON, Kind, MOST_BYTES, Message, NONE, Now, StampClock};
 
 use std::{
-    env, fs, io,
-    os::unix::{
-        fs::{DirBuilderExt, FileTypeExt, PermissionsExt},
-        net::UnixDatagram,
-    },
+    env, io,
+    os::unix::net::UnixDatagram,
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
@@ -329,7 +329,7 @@ impl Bus {
     /// the lease. Looking removes the entry of one that has not.
     pub fn publishers(&self, topic: &str) -> io::Result<Vec<Source>> {
         name::topic(topic)?;
-        live::list(&self.root.join(topic).join("pubs"), self.lease)
+        live::list(&self.root, &self.root.join(topic).join("pubs"), self.lease)
     }
 
     /// What each live publisher of the topic could not give each subscriber
@@ -339,14 +339,14 @@ impl Bus {
     /// publisher next drops. Looking removes the entry of a dead publisher.
     pub fn drops(&self, topic: &str) -> io::Result<Vec<Drops>> {
         name::topic(topic)?;
-        live::drops(&self.root.join(topic).join("pubs"), self.lease)
+        live::drops(&self.root, &self.root.join(topic).join("pubs"), self.lease)
     }
 
     /// The topic's subscribers, by socket, and whether each has a process
     /// behind it.
     pub fn subscribers(&self, topic: &str) -> io::Result<Vec<Listener>> {
         name::topic(topic)?;
-        Ok(listeners(&self.root.join(topic).join("subs")))
+        Ok(listeners(&self.root, &self.root.join(topic).join("subs")))
     }
 
     /// Every topic that has a `subs/`, a `pubs/`, a `latest` or a
@@ -363,24 +363,38 @@ impl Bus {
     }
 
     fn look(&self, directory: &Path, prefix: &str, found: &mut Vec<Topic>) -> io::Result<()> {
-        for entry in fs::read_dir(directory)? {
-            let entry = entry?;
-            let Ok(part) = entry.file_name().into_string() else {
-                continue;
-            };
+        // Each folder by its handle from the root, never a link
+        // (`files::Held`), and each name's kind as it is, never followed.
+        let held = files::Held::open(&self.root, directory)?;
+        let mut names = held.names()?;
+        names.sort_by(|a, b| a.0.cmp(&b.0));
+        for (part, kind) in names {
             let name = format!("{prefix}{part}");
-            if part.contains('/') || name::topic(&name).is_err() || !entry.file_type()?.is_dir() {
+            if part.contains('/')
+                || name::topic(&name).is_err()
+                || kind != files::FileType::Directory
+            {
                 continue;
             }
-            let path = entry.path();
-            let subs = path.join("subs");
-            let latest = path.join("latest").is_file();
+            let path = directory.join(&part);
+            let Ok(topic) = files::Held::open(&self.root, &path) else {
+                continue;
+            };
+            let is = |name: &str, wanted: files::FileType| {
+                topic.kind(name).ok().flatten() == Some(wanted)
+            };
+            let latest = is("latest", files::FileType::RegularFile);
+            let subs = is("subs", files::FileType::Directory);
             if latest
-                || subs.is_dir()
-                || path.join("pubs").is_dir()
-                || path.join("declaration").is_file()
+                || subs
+                || is("pubs", files::FileType::Directory)
+                || is("declaration", files::FileType::RegularFile)
             {
-                let held = listeners(&subs);
+                let held = if subs {
+                    listeners(&self.root, &path.join("subs"))
+                } else {
+                    Vec::new()
+                };
                 let subscribers = held.iter().filter(|held| held.listening).count();
                 let stale = held.len() - subscribers;
                 found.push(Topic {
@@ -399,22 +413,26 @@ impl Bus {
 
 /// The sockets in `subs`, by name, and whether each has somebody behind
 /// it. Connecting asks the kernel without sending anybody anything.
-fn listeners(subs: &Path) -> Vec<Listener> {
-    let Ok(entries) = fs::read_dir(subs) else {
+fn listeners(root: &Path, subs: &Path) -> Vec<Listener> {
+    // `subs/` by its handle, each name's kind as it is: a link is never
+    // probed, nor anything that is not a socket.
+    let Ok(held) = files::Held::open(root, subs) else {
+        return Vec::new();
+    };
+    let Ok(names) = held.names() else {
         return Vec::new();
     };
     let mut found = Vec::new();
-    for entry in entries.flatten() {
-        let file = entry.file_name();
+    for (file, kind) in names {
         // A subscriber's socket has its `.sock` name once it can be sent to.
-        let Some(socket) = file.to_str().and_then(|file| file.strip_suffix(".sock")) else {
+        let Some(socket) = file.strip_suffix(".sock") else {
             continue;
         };
-        if !entry.file_type().is_ok_and(|kind| kind.is_socket()) {
+        if kind != files::FileType::Socket {
             continue;
         }
         let refused = UnixDatagram::unbound()
-            .and_then(|probe| probe.connect(entry.path()))
+            .and_then(|probe| probe.connect(held.join(&file)))
             .is_err_and(|error| error.kind() == io::ErrorKind::ConnectionRefused);
         found.push(Listener {
             socket: socket.into(),
@@ -427,7 +445,8 @@ fn listeners(subs: &Path) -> Vec<Listener> {
 
 /// Create `path` and whatever is missing above it, each with `mode`, and
 /// with its parent's set-group-ID bit if the parent has one. A directory
-/// that is already there is left as it is.
+/// that is already there is left as it is. Each is made, and reached,
+/// through its parent's handle below the bus `root` (`files`).
 ///
 /// The bit is how programs of different users share a bus: the root is made
 /// with it and a group they are all in, and Linux then gives everything
@@ -435,31 +454,9 @@ fn listeners(subs: &Path) -> Vec<Listener> {
 /// the bit off again: on lamp-4ace on 2026-10-13, the first time two users
 /// used one root, a topic made by root could not be entered by the other
 /// user, and a kept value written by root could not be read.
-fn make_directory(path: &Path, mode: u32) -> io::Result<()> {
-    const SET_GROUP_ID: u32 = 0o2000;
-    let create = || match fs::DirBuilder::new().mode(mode).create(path) {
-        // The umask may have taken bits away.
-        Ok(()) => {
-            let shared = path
-                .parent()
-                .and_then(|parent| fs::metadata(parent).ok())
-                .map_or(0, |parent| parent.permissions().mode() & SET_GROUP_ID);
-            fs::set_permissions(path, fs::Permissions::from_mode(mode | shared))
-        }
-        // Another process made it first.
-        Err(error) if error.kind() == io::ErrorKind::AlreadyExists && path.is_dir() => Ok(()),
-        Err(error) => Err(error),
-    };
-    match create() {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => match path.parent() {
-            Some(parent) => {
-                make_directory(parent, mode)?;
-                create()
-            }
-            None => Err(error),
-        },
-        done => done,
-    }
+fn make_directory(root: &Path, path: &Path, mode: u32) -> io::Result<()> {
+    // Each level through its parent's handle, none followed if a link.
+    files::make_folders(root, path, mode)
 }
 
 #[cfg(test)]
@@ -473,22 +470,25 @@ mod directory_tests {
         let mode =
             |path: &std::path::Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o7777;
         // Without the bit on the root: exactly the mode asked for.
-        super::make_directory(&root.join("plain/topic/subs"), 0o770).unwrap();
+        super::make_directory(&root, &root.join("plain/topic/subs"), 0o770).unwrap();
         assert_eq!(mode(&root.join("plain")), 0o770);
         assert_eq!(mode(&root.join("plain/topic/subs")), 0o770);
         // With it: every level below carries it on.
         let shared = root.join("shared");
         std::fs::create_dir(&shared).unwrap();
         std::fs::set_permissions(&shared, std::fs::Permissions::from_mode(0o2770)).unwrap();
-        super::make_directory(&shared.join("voice/state/pubs"), 0o770).unwrap();
+        super::make_directory(&shared, &shared.join("voice/state/pubs"), 0o770).unwrap();
         for below in ["voice", "voice/state", "voice/state/pubs"] {
             assert_eq!(mode(&shared.join(below)), 0o2770, "{below}");
         }
         // One that is already there is left as it is.
         std::fs::set_permissions(shared.join("voice"), std::fs::Permissions::from_mode(0o750))
             .unwrap();
-        super::make_directory(&shared.join("voice"), 0o770).unwrap();
+        super::make_directory(&shared, &shared.join("voice"), 0o770).unwrap();
         assert_eq!(mode(&shared.join("voice")), 0o750);
         std::fs::remove_dir_all(&root).unwrap();
     }
 }
+
+/// Opt-in historical capture of privacy metadata; never a live permission source.
+pub mod privacy_recording;

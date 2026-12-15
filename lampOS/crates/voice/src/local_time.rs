@@ -15,24 +15,7 @@ pub fn offset_at(file: &[u8], now: i64) -> Option<i32> {
     lamp_local_time::offset_seconds_in(file, now).filter(|offset| offset.abs() < 86_400)
 }
 
-/// Year, month and day of a count of days since 1970-01-01.
-pub(crate) fn civil(days: i64) -> (i64, usize, i64) {
-    let shifted = days + 719_468;
-    let era = shifted.div_euclid(146_097);
-    let day_of_era = shifted.rem_euclid(146_097);
-    let year_of_era =
-        (day_of_era - day_of_era / 1_460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
-    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-    let month_part = (5 * day_of_year + 2) / 153;
-    let day = day_of_year - (153 * month_part + 2) / 5 + 1;
-    let month = if month_part < 10 {
-        month_part + 3
-    } else {
-        month_part - 9
-    };
-    let year = year_of_era + era * 400 + i64::from(month <= 2);
-    (year, month as usize, day)
-}
+pub(crate) use lamp_local_time::civil;
 
 /// The count of days since 1970-01-01 of a `YYYY-MM-DD`, as the memory
 /// names a day; nothing for anything else or a day no calendar has.
@@ -244,45 +227,9 @@ pub fn zone_file(zones: &std::path::Path, place: &str) -> Option<(String, Vec<u8
     read(&place)
 }
 
-/// The lamp's own place as the unit names it (`LAMP_PLACE`, "Hanoi,
-/// Vietnam"), over its zone's: a zone names one city for a whole country or
-/// region, and lamp-4ace, in Hanoi, keeps `Asia/Ho_Chi_Minh`, so "the
-/// weather" was asked about the wrong city (#1712). Passed to the second
-/// route's worker alone (`process.rs`).
-pub const PLACE_ENVIRONMENT: &str = "LAMP_PLACE";
-/// The most of it taken.
-const PLACE_BYTES: usize = 60;
-
-/// [`PLACE_ENVIRONMENT`] as `value` gives it: trimmed, at most
-/// [`PLACE_BYTES`] of letters (any script), digits, spaces, `,`, `-`, `.`
-/// and `'`; anything else is no place.
-pub fn place_from(value: Option<&str>) -> Option<String> {
-    let place = value?.trim();
-    (!place.is_empty()
-        && place.len() <= PLACE_BYTES
-        && place
-            .chars()
-            .all(|c| c.is_alphanumeric() || matches!(c, ' ' | ',' | '-' | '.' | '\'')))
-    .then(|| place.to_owned())
-}
-
-/// The lamp's own place from its environment ([`place_from`]).
-pub fn place_here() -> Option<String> {
-    place_from(std::env::var(PLACE_ENVIRONMENT).ok().as_deref())
-}
-
-/// Told beside the time: where the lamp is when its place is set
-/// ([`place_here`]), and that what is asked about without a place is there;
-/// and either way that the area near the person is not known, so it is
-/// asked, never picked. On lamp-3e83 on 29 Oct a district misheard by
-/// speech to text was taken for another, said as fact and searched (#4337).
-pub fn place_told(place: Option<&str>) -> Option<String> {
-    Some(match place {
-        Some(place) => format!(
-            " You are in {place}. When someone asks about the weather, the news or anything nearby without naming a place, they mean {place}. {AREA_ASKED}"
-        ),
-        None => format!(" You don't know where you are beyond your time zone. {AREA_ASKED}"),
-    })
+/// What the model is told when the owner hasn't shared a place (#4337).
+pub fn place_told() -> String {
+    format!(" You don't know where you are beyond your time zone. {AREA_ASKED}")
 }
 
 /// [`place_told`]'s rule for the area near the person (#4337).
@@ -409,16 +356,9 @@ fn own_place(zone: &str) -> Option<String> {
 }
 
 /// How the lamp's own time is led in, from its zone: "Here in Ho Chi
-/// Minh", or "Here" when the zone names no place ([`own_place`]). The
-/// unit's own place goes over the zone's ([`place_here`]).
+/// Minh", or "Here" when the zone names no place ([`own_place`]).
 fn here_in(zone: &str) -> String {
-    here_in_at(place_here().as_deref(), zone)
-}
-
-fn here_in_at(set: Option<&str>, zone: &str) -> String {
-    set.map(str::to_owned)
-        .or_else(|| own_place(zone))
-        .map_or_else(|| "Here".to_owned(), |place| format!("Here in {place}"))
+    own_place(zone).map_or_else(|| "Here".to_owned(), |place| format!("Here in {place}"))
 }
 
 /// The time at `now` in the place of `zone` (its file `there`), for the
@@ -503,18 +443,10 @@ pub fn now_in(place: &str) -> Result<Option<String>, &'static str> {
 /// What the opening note adds with `LAMP_TIME_PLACES`: whose time it gives,
 /// and to ask the function for anywhere else.
 pub fn told_place(home: Option<&str>) -> String {
-    told_place_at(place_here().as_deref(), home)
-}
-
-/// [`told_place`] with the unit's place `set` over the zone's.
-fn told_place_at(set: Option<&str>, home: Option<&str>) -> String {
-    let here = set
-        .map(str::to_owned)
-        .or_else(|| home.and_then(own_place))
-        .map_or_else(
-            || "the time where you are".to_owned(),
-            |place| format!("the time where you are, in {place}"),
-        );
+    let here = home.and_then(own_place).map_or_else(
+        || "the time where you are".to_owned(),
+        |place| format!("the time where you are, in {place}"),
+    );
     format!(
         " This is {here}. For the time anywhere else, call the_time with that place, never this time."
     )
@@ -1090,48 +1022,15 @@ mod tests {
         );
     }
 
-    /// A place is looked for under the zone folder only, by its zone name
-    /// or its name alone in the usual areas, and must be a zone file.
-    /// #1712: the unit's place goes over the zone's in what the model is
-    /// told and in "here"'s time: lamp-4ace in Hanoi keeps
-    /// `Asia/Ho_Chi_Minh`. A strange value is no place.
     #[test]
-    fn the_units_place_goes_over_the_zones() {
-        assert_eq!(
-            place_from(Some(" Hanoi, Vietnam ")).as_deref(),
-            Some("Hanoi, Vietnam")
-        );
-        assert_eq!(place_from(Some("Đà Nẵng")).as_deref(), Some("Đà Nẵng"));
-        for odd in [
-            None,
-            Some(""),
-            Some("  "),
-            Some("Hanoi; rm -rf"),
-            Some("x\ny"),
-        ] {
-            assert_eq!(place_from(odd), None, "{odd:?}");
-        }
-        assert_eq!(place_from(Some(&"a".repeat(61))), None);
+    fn the_zone_names_the_place_for_the_time() {
         let zone = Some("Asia/Ho_Chi_Minh");
-        assert!(told_place_at(None, zone).contains("in Ho Chi Minh."));
-        assert!(told_place_at(Some("Hanoi"), zone).contains("in Hanoi."));
+        assert!(told_place(zone).contains("in Ho Chi Minh."));
+        assert_eq!(here_in("Asia/Ho_Chi_Minh"), "Here in Ho Chi Minh");
+        assert_eq!(here_in("Etc/GMT-7"), "Here");
         assert_eq!(
-            here_in_at(Some("Hanoi"), "Asia/Ho_Chi_Minh"),
-            "Here in Hanoi"
-        );
-        assert_eq!(here_in_at(None, "Asia/Ho_Chi_Minh"), "Here in Ho Chi Minh");
-        assert_eq!(here_in_at(None, "Etc/GMT-7"), "Here");
-        // #4337: with no place, it says so, and either way the area near
-        // the person is asked, never picked.
-        assert_eq!(
-            place_told(None).unwrap(),
+            place_told(),
             format!(" You don't know where you are beyond your time zone. {AREA_ASKED}")
-        );
-        assert_eq!(
-            place_told(Some("Hanoi")).unwrap(),
-            format!(
-                " You are in Hanoi. When someone asks about the weather, the news or anything nearby without naming a place, they mean Hanoi. {AREA_ASKED}"
-            )
         );
         assert!(AREA_ASKED.contains("ask which area") && AREA_ASKED.contains("never pick"));
         // Aimed at a mishearing, and never at the weather or the time (the

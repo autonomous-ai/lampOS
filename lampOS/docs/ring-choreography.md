@@ -15,7 +15,7 @@ qualification work.
 | The same in `serve`, while the microphone is permitted and input is available | The resting face: a slow, dim, warm breath (5.2 s) with a faint brighter patch that wanders around the ring. Black as soon as privacy closes, input is unavailable or the authority goes stale. |
 | Fresh physical mute during the quiescent `serve` wait, with `LAMP_PRIVACY_CONTROLS=on` | A separate worker shows a slow dark-red breath, only after the active writer has closed. Unknown or stale switch state is black. The ordinary resting face remains denied. |
 | Fresh retained input admitted to the current turn | The listening face: cool, at once, brighter with the person's voice. |
-| The same while the internet cannot be reached (`LAMP_OFFLINE_VOICE=on`, the link down 5 s or more, #830) | The offline breath: one slow, dim breath in warm amber, about 2.5 s a breath, never more than a third of the listening face's least, no red, no flashing, the same all round. Only listening changes; idle, thinking and speaking are as always, so an empty room sees nothing different. |
+| The same while the internet cannot be reached (the link down 5 s or more, #830; always on since 11 Dec) | The offline breath: one slow, dim breath in warm amber, about 2.5 s a breath, never more than a third of the listening face's least, no red, no flashing, the same all round. Only listening changes; idle, thinking and speaking are as always, so an empty room sees nothing different. |
 | Local input ended; the turn is unfinished without active playback | The thinking face: an amber point circling the ring once every 1.15 s with a fading tail. No spoken waiting filler. |
 | Matched speaker acceptance followed by `playback_started` | The speaking face: warm, as bright as the lamp's own voice is loud. Provider audio arrival alone does not start it. |
 | A duplex yield in force (`--turn-taking duplex`: the lamp has stopped handing reply audio to the speaker for someone speaking over it) | The listening face, as bright as that person's voice is loud, on frames that are still speaking frames in phase, owner and permit (`RingFrame.attending`). It ends with the yield: the speaking face again if the reply resumes, the ordinary listening phase if the interruption is taken. |
@@ -121,12 +121,11 @@ speaker not yet free); `listening_not_ready`; `reply_owed`; and
 ring read taps from the bus itself, and showed the face on every tap at
 rest.
 
-The same hum after the lamp's own empty "Sorry?" (`LAMP_UNCLEAR_HUM=on`,
-#1417) is drawn the same way. Its turn (`SpeechOrigin::UnclearHum`) is
-stamped listening from the pass that admits it, so it opens the same 2 s
+A misheard cut-in with `LAMP_MISHEARD_HUM=on` uses the same hum.
+Its turn (`SpeechOrigin::UnclearHum`) is
+stamped listening from the pass that admits it, so it opens the same 8 s
 window (`TAP_LISTENS_US`) and settles the same. It isn't held to
-`hummed_recently` ([attention.md](attention.md)), so a second empty "Sorry?"
-gets its face too.
+`hummed_recently`, so each misheard cut-in can get the listening face.
 
 The head's hand time (above) is read from the bus by a thread of the head's
 own (`ring_head.rs`), never by the ring's loop, which only reads what it
@@ -152,8 +151,7 @@ twice):
   the thread stalls, the hand lapses on time and stops dimming the face
   (#849 review).
 - **Shown:** at rest, the resting face becomes the listening face, the one a
-  turn shows while it listens, for `TAP_LISTENS_US` (2 s, as long as a call
-  waits for the rest on lamp-4ace, #891), from the hum's first frame.
+  turn shows while it listens, for `TAP_LISTENS_US` (8 s, matching the tap admission window), from the hum's first frame.
 - **How fast:** the face opens with the hum's first frame, drawn in the
   pass that decides the hum. From Controls' tap that is the bus to the
   voice's poll (about 2 ms on a host, [attention.md](attention.md)), that
@@ -238,7 +236,7 @@ iMac's camera on 16 Oct.
 
 The ring's resting breath and the head's (Expression's idle layer,
 [alive.md](alive.md)) are one breath: on the boot clock over 5.2 s, as
-always, and where Mood runs (`LAMP_MOOD=on`, [mood.md](mood.md)), at the
+always, and where Mood runs ([mood.md](mood.md)), at the
 phase Mood keeps in `mood/state`'s `breath`. There is no switch of the
 ring's own: without Mood, or with no fresh state, every frame is what it
 was. The ring worker reads `mood/state` four times a second
@@ -469,41 +467,15 @@ once in the journal and the ring stays dark, as before.
 resting" switch is the person's own light being on. With it off, no asleep
 face is started, for a mute, a closed privacy switch or a hand's sleep, so
 every light stays off while the lamp sleeps (the Controls route's privacy
-slide still paints its own indication); the reminder pulse and the
-restart guard's sign, which are drawn on that face, don't show either. Off
+slide still paints its own indication). The restart guard's sign also
+stays off because it needs the asleep face. Off
 is read when the wait begins: the ring's last `light/state`, else the light
 last asked for on the bus, else the one kept on disk (`LAMP_LIGHT_KEEP=on`,
 on in the product), so a restart keeps the choice. Never set: the face as
 before. A tap on the head of a muted lamp still answers with the face for a
 second.
 
-**A reminder owed while it waits (#1545, `LAMP_REMINDER_PULSE=on`).** While
-a reminder is owed and the wait is the privacy switch's or the person's mute
-(`Waiting::pulses`: not the restart guard or a switch that can't be read;
-Thirteen on #1545), and the lamp is not asleep (the sleep a hand held on the
-head chose, whose face this is, even with the switch closed too; the
-reviewer on #1581; `pulse_shown`), one soft arc of the asleep face's own
-warmth goes once around the ring over it, in 4 s (#1494's pulse's look): the
-first at the due time, on the wait's first look that finds it owed, so
-someone who glances up then sees it, and then one on each minute from then
-(`ring_asleep::Pulses::around`). It is a sixth of the ring wide and never
-above the face's peak (`lamp_ring::asleep::owed_pixels`), so the writer
-still shows nothing but this face, its pulse and black. It stops when
-nothing is owed (said when the microphones open, or cancelled), and none
-starts half an hour after it was owed, so a mute that lasts the night does
-not pulse all night; the journal and the health still say it is owed. The
-minute and the half-hour count from the due time whatever holds the pulse
-back meanwhile (asleep, a switch that can't be read, a lapse of the offer):
-one missed is not made up, and none of these starts the half-hour again
-(Thirteen and the reviewer on #1581). A new muted cycle starts its own. The
-wait tells the painter on each look (`Asleep::owed`: since when, while it
-may show); it needs `LAMP_RING_ASLEEP=on`, without which the ring is dark
-while muted and there is nothing to pulse over. Switched on without the face
-(`LAMP_RING_ASLEEP` off, no ring, or the Controls privacy route), the journal
-says so once as the service starts, with the reason, rather than pulse
-nothing (`pulse_without_face`; the first builder on #1545).
-
-**The restart guard's mute (#7224, `LAMP_GUARD_SIGN=on`).** The guard's mute
+**The restart guard's mute (#7224).** The guard's mute
 (#960) wakes as sleep does, with a tap or a hand kept a second on the head,
 but it looked like a mute the person chose, so nobody knew to tap. While the
 mute is the guard's (`HandControls::restored_after_fault`), the asleep face
@@ -589,8 +561,8 @@ dozes off doesn't switch off someone's reading light (rule 8).
   doesn't blink off while the conversation's ring starts, after its provider,
   capture and speaker; that ring then draws it again (the reviewer-lead on
   #2549). A sleep that ends any other way, and the asleep face, end black.
-- **Not drawn here:** a light changed from the app during the sleep (with
-  `LAMP_LIGHT_WHILE_MUTED=on` it is said and taken) is not drawn until the
+- **Not drawn here:** a light changed from the app during sleep updates
+  its state but is not drawn until the
   lamp wakes.
 
 It is stopped, black and closed, before the wait returns, as the long face
@@ -615,10 +587,8 @@ looks; it fails if the slide's state isn't kept or isn't given to the face
 A dozing creature looks the same whichever way it fell asleep (CLAUDE.md
 rule 8). A hand's sleep mutes the voice, and its wait paints the asleep face
 (above). The night's sleep, Expression's own or the `night-sleep` skill's
-([alive.md](alive.md)), mutes nothing: the ring worker keeps the ring, so
-without this it shows its resting face at Mood's Asleep pace. With
-`LAMP_NIGHT_ASLEEP_FACE=on` in the voice's unit (passed to its ring worker
-only), the ring worker reads `expression/state` every 100 ms, twice as often as
+([alive.md](alive.md)), mutes nothing: the ring worker keeps the ring.
+It reads `expression/state` every 100 ms, twice as often as
 Expression says it, on a thread of its own (`ring_night::RingNight`). While
 it says `asleep` (falling asleep or asleep), from `expression`, enabled,
 valid and said within 500 ms, the resting face eases into the asleep face:
@@ -727,7 +697,12 @@ of the face, a computer's pixels and the shutdown's warning
 (`ring_worker::reset_warning`): nothing under 2 s; from 2 s the whole ring
 blinks red `(24, 0, 0)`, half a second lit and half dark by Controls' count;
 from 5 s (`RESET_HOLD_US`) steady red: let go now and the lamp resets. Red is
-no colour of the setup light, so it is not read as setup. Let go before 5 s,
+no colour of the setup light, so it is not read as setup. With
+`LAMP_RESET_OPENS_SETUP=on` (on in the product) the cue follows the short
+press's window instead (`ring_worker::setup_press_cue`): setup's soft white
+from 1 s to 4 s (let go there and setup's hotspot opens, setup.md "Setting the
+Wi-Fi again"), the red blinking from 4 s (not 2 s), and steady red from 5 s.
+Let go before 5 s,
 the red goes at the next frame (Controls' state lapses within 300 ms at
 worst). Not behind a switch: wherever the voice runs with a bus. With no voice
 there is no red, and the reset still runs (setup.md). Tests:
@@ -778,7 +753,7 @@ lamp, so the voice's ring worker is again the only writer.
 
 From power-on until the voice takes the ring, nothing else of a set-up lamp
 lights it, often for a quarter of a minute, and a dark lamp reads as a
-broken one. With `LAMP_WAKING_FACE=on`, `lamp-setup wake`
+broken one. So `lamp-setup wake`
 (`lamp-waking.service`, early at boot, only once setup's marker exists)
 lights it as a creature waking: the asleep face's warm glow at the bottom
 opens slowly up the ring, as an eye opens, over 20 s, and breathes every
@@ -986,34 +961,6 @@ that takes the light (`src/ring_light.rs`). Started with
   it. A ring without fades eases at its own 70 ms. A boot
   clock that cannot be read is said once and the ring takes the person's
   light alone.
-- With `LAMP_SKILL_LIGHT_SPEAKING=on` as well (El on #1722, the first
-  builder's 14:43; off unless `on`, and nothing without
-  `LAMP_LIGHT_REQUESTS=on`), the request shown also tints the **Speaking**
-  face, so a skill's light held through its words (Welcome back's warm
-  glow, held exactly as long as its hello) is seen with them rather than
-  covered by the turn for its whole life. The face keeps its own motion,
-  following the lamp's voice with its slow two-lobed turn, and takes 60% of
-  its colour from the light and 40% from its own warm (`ring_face.rs`,
-  `SKILL_TINT_SHARE`); its least glow, with the voice quiet, becomes level
-  3's (0.44 of the ceiling, `SKILL_SPEAKING_LEVEL`) whatever the light's
-  level. Under it a level 1 or 2 is under Speaking's own least, and the
-  ring can't tell a level the skill named from one `lamp-skills` filled in
-  from the light shown; over it the voice would have only the gap to the
-  ceiling, 0.90 to 1.0 at level 5, the idle turn's own swing, and the face
-  would read as a lit disc rather than a mouth (Seventh on #2253). At 0.44
-  the colour shows over plain Speaking's 0.26 and the voice still moves it
-  0.44 to 1.0, three quarters of plain Speaking's 0.26 to 1.0.
-  Only Speaking: listening, thinking (the amber point), offline, a tap's
-  face and rest are as before, and a gesture's accent still rides over the
-  tinted face. A self-test over the request, the person's own light, or a
-  light that is out (#1677's ember) tints nothing. Given back or lapsed,
-  the next frame is plain Speaking, eased at the face's 70 ms. The tinted
-  face is a turn's frame like any other, written only under the turn's
-  permit, so the privacy switch closing refuses it as it refuses every turn
-  frame (`ring_face.rs`,
-  `a_tinted_speaking_frame_is_refused_once_the_privacy_switch_closes`).
-  Nothing is said `reached` for it: that is still for resting frames
-  only. Not seen on a lamp.
 
 Whoever asks never writes the ring: the actions program publishes the
 light wanted and reads the state back ([actions.md](actions.md)). A bus
@@ -1040,13 +987,12 @@ only after a change; its time on the lamp's disk is not yet measured
 (the lamp check reads the ring's stall lines). The reset empties
 `/var/lib/lampOS/light`, a file left beside it by a power cut included.
 
-**While the microphones are off** (#1816, `LAMP_LIGHT_WHILE_MUTED=on`,
-off unless set). The ring's light lives in the voice's ring worker, which
+**While the microphones are off** (#1816). The ring's light lives in the voice's ring worker, which
 runs only inside a session. While the voice waits out a mute or a closed
 privacy switch, no session runs, so nothing said `light/state` or took
 `light/command`, and the app's light row found "the lamp's light is not
 running" (mobile on lamp-0c89, #1396).
-- **With the switch on:** on a lamp with a ring and the bus on, the
+- **While muted** a lamp with a ring and a bus stays connected. The
   muted wait opens the same light, with `LAMP_LIGHT_KEEP`'s file if that's
   on. It ticks it at each look of the wait, about every 2 ms, and the
   light looks for commands at each of those ticks (#1806; every 50 ms
@@ -1067,7 +1013,7 @@ running" (mobile on lamp-0c89, #1396).
 
 Tests: `coordinator::tests::service_mute::the_persons_light_is_said_and_taken_while_the_switch_is_closed`
 (a wait that never ticks the light fails it) and
-`ring_light::tests::the_light_while_muted_is_off_unless_on_with_a_ring_and_a_bus`.
+`ring_light::tests::the_light_while_muted_needs_a_ring_and_a_bus`.
 
 **On lamp-4ace, 2026-10-14, about 03:00, nobody in the office.** Called
 directly on the actions program's socket, each change was answered in 15

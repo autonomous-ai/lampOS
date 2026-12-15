@@ -50,12 +50,6 @@ use lamp_ipc::monotonic_us;
 const QUEUE_CAPACITY: usize = 32;
 const POLL_LIMIT: usize = 16;
 const PUMP_TICK: Duration = Duration::from_millis(2);
-/// With [`ControlsOptions::wait`], the longest the pump waits on its
-/// sockets: the default bus rescan (`Bus::rescan_every`, 200 ms, the
-/// product's), so the topics' files and publishers are looked at about as
-/// often as they would be. A bus set to rescan faster (tests use 20 ms) is
-/// still looked at every 200 ms here.
-const WAIT_AT_MOST: Duration = Duration::from_millis(200);
 const RECONNECT_AFTER: Duration = Duration::from_millis(250);
 const FINAL_JOIN_WAIT: Duration = Duration::from_millis(20);
 /// `voice/mute` is said when it changes and at least this often.
@@ -64,6 +58,8 @@ const SUBSCRIBER: &str = "voice_hand";
 /// Off unless `on`: keep the restart guard's marker, so a restored mute can be
 /// told from a chosen one (#960).
 pub const RESTORED_MUTE_ENVIRONMENT: &str = "LAMP_RESTORED_MUTE";
+/// The owed-sleep note's suffix on the mute record's name.
+const OWED_NOTE_SUFFIX: &str = ".owed-sleep";
 const GUARD_MARKER_SUFFIX: &str = ".restart-guard";
 /// Off unless `on`: a run that fails before it heard anything, with no
 /// control input in flight, does not leave the lamp muted (#1567, B), and a
@@ -97,22 +93,10 @@ pub struct ControlsOptions {
     /// The head pads' requests on `controls/touch` (#711): a qualified touch
     /// stops the lamp while it speaks. With `mute_record` too, a hand held on
     /// the head puts it to sleep (the software mute, reason `sleep`), a tap
-    /// wakes it, and `voice/mute` says which. `LAMP_HEAD_TOUCH=on`; off
+    /// wakes it, and `voice/mute` says which (it is said with the durable
+    /// mute alone too, [`Self::says_mute`]). `LAMP_HEAD_TOUCH=on`; off
     /// unless set.
     pub head_touch: bool,
-    /// The pump waits on its sockets instead of looking every 2 ms
-    /// (`LAMP_CONTROLS_WAIT=on`, #705, the lamp's heat): a request is read
-    /// as it arrives, and with nothing coming the pump wakes about five
-    /// times a second instead of 500. Off unless set.
-    pub wait: bool,
-}
-
-/// `on` for the pump to wait on its sockets ([`ControlsOptions::wait`]).
-pub const WAIT_ENVIRONMENT: &str = "LAMP_CONTROLS_WAIT";
-
-/// Whether the environment says `LAMP_CONTROLS_WAIT=on`.
-pub fn wait_from_environment() -> bool {
-    std::env::var(WAIT_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// `on` for the head pads' requests ([`ControlsOptions::head_touch`]).
@@ -131,6 +115,15 @@ impl ControlsOptions {
     /// Sleep from the head needs both its switch and the durable mute.
     pub fn head_sleep(&self) -> bool {
         self.head_touch && self.mute_record.is_some()
+    }
+
+    /// `voice/mute` is said wherever there is a durable mute, whatever head
+    /// touch says: the button's mute, the restart guard's and an untrusted
+    /// record are the voice's to say with head touch off too, and with no
+    /// publisher every reader keeps the last voice's value, stale (the PM
+    /// on #9697, 11 Dec 02:54: `LAMP_HEAD_TOUCH=off`, 2 h 55 min stale).
+    pub fn says_mute(&self) -> bool {
+        self.mute_record.is_some()
     }
 
     /// Shape checks only: disabled options never open a path or start a thread.
@@ -242,13 +235,9 @@ struct Shared {
     /// The live latch for `voice/mute` (#711): `LATCH_*`, set by the owner
     /// and said by the pump.
     latch: AtomicU8,
-    /// With [`ControlsOptions::wait`], the pipe's end the owner writes a
-    /// byte to, to wake the pump from its wait at once: for a stop, and for
-    /// a latch to be said.
-    wake: std::sync::OnceLock<std::os::fd::OwnedFd>,
     /// The pump's passes: how often it woke.
     passes: AtomicU64,
-    /// Completed off-mode park calls, observed only by this pump's tests.
+    /// Completed park calls, observed only by this pump's tests.
     #[cfg(test)]
     tick_waits: TickWaits,
     /// First subscribed drain completed; only the owning fixture reads this.
@@ -299,21 +288,6 @@ const LATCH_UNREADABLE: u8 = 5;
 /// Beside any latch above: a paired computer holds a mute
 /// ([`crate::control_mute`]); with [`LATCH_OPEN`], it alone does.
 const LATCH_CONTROL: u8 = 0x80;
-/// Asleep from a hand's hold, and its sleep capture listening for the name
-/// alone (migrate-P2, [`HandControls::set_hears_name`]).
-const LATCH_ASLEEP_HEARS_NAME: u8 = 6;
-
-/// How long after a wake by name the lamp goes back to sleep if no line has
-/// begun (migrate-P2, Sixth's re-sleep guard on the Queue comment
-/// <https://github.com/autonomous-ai/lampOS/issues/3997#issuecomment-6526292114>):
-/// long enough for a person to watch it stand and then speak: on lamp-e82d
-/// a person waited for the stand and 5 s sent it back to sleep before they
-/// spoke, and the owner set this (migrate-P2). A line begun in it needs no name
-/// ([`crate::attention::NAME_WOKE_LISTENS_US`] is this). A false wake then
-/// costs one "Dạ?" or "Yes?" and at most one room line answered; a wake by a tap or a
-/// hand keeps today's behaviour.
-pub const NAME_RESLEEP_AFTER_US: u64 = 15_000_000;
-
 /// What the pump says on `voice/mute` for a latch, with who or what muted
 /// it (`muted_by`, #4332): the mute it always said is the person's hold.
 /// A computer's mute is its own field (`control`), never a `muted_by`
@@ -341,12 +315,12 @@ fn latch_message(latch: u8) -> Option<VoiceMute> {
         LATCH_MUTED => muted(MutedBy::Button),
         LATCH_GUARD => muted(MutedBy::RestartGuard),
         LATCH_UNREADABLE => muted(MutedBy::Unreadable),
-        LATCH_ASLEEP | LATCH_ASLEEP_HEARS_NAME => Some(VoiceMute {
+        LATCH_ASLEEP => Some(VoiceMute {
             muted: true,
             reason: Some(MuteReason::Sleep),
             muted_by: Some(MutedBy::Sleep),
             control,
-            hears_name: latch & !LATCH_CONTROL == LATCH_ASLEEP_HEARS_NAME,
+            hears_name: false,
         }),
         _ => None,
     }
@@ -414,14 +388,6 @@ impl Shared {
         add(&self.rejected, 1);
         self.fence();
     }
-
-    /// Wake a waiting pump at once; nothing without the switch. A full
-    /// pipe already wakes it.
-    fn wake(&self) {
-        if let Some(wake) = self.wake.get() {
-            let _ = rustix::io::write(wake, &[1]);
-        }
-    }
 }
 
 enum Input {
@@ -461,7 +427,6 @@ impl Drop for PumpFinished {
 impl Drop for Pump {
     fn drop(&mut self) {
         self.shared.stop.store(true, Ordering::Release);
-        self.shared.wake();
         if let Some(worker) = self.thread.take() {
             worker.thread().unpark();
             // Never wait indefinitely for a filesystem/syscall inside Bus.
@@ -510,6 +475,11 @@ pub struct HandControls {
     touch: Option<TouchReceiver>,
     /// `LAMP_RESTORED_MUTE=on`: arming leaves the guard's marker.
     mark_guard: bool,
+    /// The owed sleep the note on disk says, as last written: the hold's
+    /// begin and its time (#9998).
+    noted: Option<(u64, u64)>,
+    /// Writes the note off the poll; none in a test, which writes inline.
+    owed_writer: Option<OwedWriter>,
     /// `LAMP_GUARD_NEVER_LISTENED=on` (#1567).
     never_listened: bool,
     /// Runs in a row that failed before they heard anything, since the last
@@ -556,16 +526,6 @@ pub struct HandControls {
     /// that did, until the next conversation takes it for its "hm?"
     /// ([`Self::take_woken`]).
     woken: Option<u64>,
-    /// The sleep capture runs and listens for the name alone (migrate-P2),
-    /// as the muted wait last said ([`Self::set_hears_name`]): said on
-    /// `voice/mute` as `hears_name` while asleep.
-    hears_name: bool,
-    /// A wake by name asked and not yet saved ([`Self::name_wake`]): its
-    /// time, the wake's for the "hm?" once the clear is committed.
-    name_woke: Option<u64>,
-    /// A wake by name, until the conversation it opens takes it for the
-    /// lines begun in its wait ([`Self::take_name_wake`]).
-    name_wake_open: Option<u64>,
     /// The slide as the lamp's sleep and wake (migrate-P4,
     /// [`crate::slide_wake`]); none without its switch.
     slide_wake: Option<crate::slide_wake::SlideWake>,
@@ -586,11 +546,6 @@ pub struct HandControls {
     /// [`ended_by_power_cut`]): the first conversation says
     /// [`lamp_msgs::BACK_LINE`], once ([`Self::take_back_line`]).
     back_after_cut: bool,
-    /// A line or a reply is open ([`Self::set_line_open`]).
-    line_open: bool,
-    /// When a wake by name goes back to sleep if the lamp hasn't answered by
-    /// then ([`NAME_RESLEEP_AFTER_US`], [`Self::answer_began`]).
-    name_resleep_at: Option<u64>,
     /// The onboarding walk is under way ([`Self::set_onboarding`]): a hold
     /// on the head asks no sleep.
     onboarding: bool,
@@ -936,14 +891,6 @@ impl HandControls {
         Ok(owner)
     }
 
-    /// As [`Self::with_test_woken`], the wake by the lamp's name (migrate-P2).
-    #[cfg(test)]
-    pub(crate) fn with_test_name_woken(clock_id: &str, woken_us: u64) -> io::Result<Self> {
-        let mut owner = Self::with_test_woken(clock_id, woken_us)?;
-        owner.name_wake_open = Some(woken_us);
-        Ok(owner)
-    }
-
     /// Retain a pending wake alongside another fixture's scheduled inputs.
     #[cfg(test)]
     pub(crate) fn set_woken_for_test(&mut self, woken_us: u64) {
@@ -988,34 +935,6 @@ impl HandControls {
             Arc::new(Shared::default()),
             started_us,
         )
-    }
-
-    /// As [`Self::with_test_asleep`], with its input still connected, as
-    /// the pump keeps it: a wake asked of it is saved, not fenced off by a
-    /// gone pump (migrate-P2's wake by name).
-    #[cfg(test)]
-    pub(crate) fn with_test_asleep_connected(
-        clock_id: &str,
-        started_us: u64,
-        record: &Path,
-    ) -> io::Result<Self> {
-        let (sender, input) = mpsc::sync_channel(QUEUE_CAPACITY);
-        let mut asleep = MuteRecord::new(clock_id)?;
-        assert!(asleep.request_sleep(started_us / 2));
-        let mut owner = Self::from_parts(
-            ControlsOptions {
-                head_touch: true,
-                mute_record: Some(record.to_path_buf()),
-                ..Default::default()
-            },
-            clock_id,
-            asleep,
-            input,
-            Arc::new(Shared::default()),
-            started_us,
-        )?;
-        owner.scheduler = Some(sender);
-        Ok(owner)
     }
 
     /// With `LAMP_SLIDE_WAKES=on` (migrate-P4).
@@ -1084,7 +1003,7 @@ impl HandControls {
     }
 
     /// The one pump, on its own thread: the bus's subscriptions into
-    /// `sender`, and with [`ControlsOptions::wait`] the pipe it is woken by.
+    /// `sender`.
     fn start_pump(&mut self, sender: SyncSender<Queued>) -> io::Result<()> {
         let options = &self.options;
         let root = options
@@ -1093,15 +1012,8 @@ impl HandControls {
             .or_else(|| std::env::var_os(lamp_bus::ROOT_VARIABLE).map(PathBuf::from))
             .unwrap_or_else(|| PathBuf::from(lamp_bus::DEFAULT_ROOT));
         let pump_shared = Arc::clone(&self.shared);
-        let woken = if options.wait {
-            let (read, write) = wake_pipe()?;
-            let _ = self.shared.wake.set(write);
-            Some(read)
-        } else {
-            None
-        };
         let head_touch = options.head_touch;
-        let say_mute = options.head_sleep();
+        let say_mute = options.says_mute();
         let (finished, completion) = mpsc::sync_channel(1);
         let worker = thread::Builder::new()
             .name("voice-hand-controls".into())
@@ -1111,7 +1023,7 @@ impl HandControls {
                     shared: Arc::clone(&pump_shared),
                     finished,
                 };
-                pump(root, head_touch, say_mute, woken, sender, &pump_shared);
+                pump(root, head_touch, say_mute, sender, &pump_shared);
             })?;
         self._pump = Some(Pump {
             thread: Some(worker),
@@ -1151,6 +1063,13 @@ impl HandControls {
                 "lamp-voice: a sleep of an earlier boot (a power cut) ends with it: listening, and the lamp says it is back"
             );
         }
+        if let Some(path) = &options.mute_record
+            && land_owed_note(path, &mut restored)?
+        {
+            eprintln!(
+                "lamp-voice: a sleep owed as the last run of this boot ended lands at this start: asleep"
+            );
+        }
         let mut controls = Self::from_parts(
             options.clone(),
             clock_id,
@@ -1160,6 +1079,9 @@ impl HandControls {
             now_us,
         )?;
         controls.mark_guard = mark_guard;
+        if controls.options.mute_record.is_some() {
+            controls.owed_writer = Some(OwedWriter::start()?);
+        }
         controls.never_listened =
             std::env::var(NEVER_LISTENED_ENVIRONMENT).ok().as_deref() == Some("on");
         controls.sleep_line = std::env::var(SLEEP_LINE_ENVIRONMENT).ok().as_deref() == Some("on");
@@ -1206,6 +1128,8 @@ impl HandControls {
             persistence_failed: false,
             touch,
             mark_guard: false,
+            noted: None,
+            owed_writer: None,
             never_listened: false,
             could_not_start: 0,
             restored_after_fault: false,
@@ -1222,9 +1146,6 @@ impl HandControls {
             #[cfg(test)]
             while_held: None,
             woken: None,
-            hears_name: false,
-            name_woke: None,
-            line_open: false,
             slide_wake: crate::slide_wake::enabled_from_environment()
                 .then(crate::slide_wake::SlideWake::default),
             slide_woke: None,
@@ -1232,8 +1153,6 @@ impl HandControls {
             hold_line_ready: false,
             hold_line_asked: None,
             back_after_cut: false,
-            name_wake_open: None,
-            name_resleep_at: None,
             onboarding: false,
             control_mutes: crate::control_mute::ControlMutes::default(),
             control_held: false,
@@ -1269,16 +1188,14 @@ impl HandControls {
         self.control_held
     }
 
-    /// The live latch for the pump to say on `voice/mute`, only where sleep
-    /// from the head is on.
+    /// The live latch for the pump to say on `voice/mute`, wherever there
+    /// is a durable mute ([`ControlsOptions::says_mute`]).
     fn share_latch(&self) {
-        if !self.options.head_sleep() {
+        if !self.options.says_mute() {
             return;
         }
         let latch = if !self.muted() {
             LATCH_OPEN
-        } else if self.asleep() && self.hears_name {
-            LATCH_ASLEEP_HEARS_NAME
         } else if self.asleep() {
             LATCH_ASLEEP
         } else if self.restored_after_fault() {
@@ -1293,13 +1210,7 @@ impl HandControls {
         } else {
             latch
         };
-        // Woken only for a latch that changed: the owner shares it on every
-        // poll, and the pump says an unchanged one every second by itself
-        // (the reviewer on #1456: a wake each poll kept a waiting pump at
-        // the coordinator's pace with head sleep on).
-        if self.shared.latch.swap(latch, Ordering::AcqRel) != latch {
-            self.shared.wake();
-        }
+        self.shared.latch.swap(latch, Ordering::AcqRel);
     }
 
     pub fn health(&self) -> Health {
@@ -1432,15 +1343,6 @@ impl HandControls {
             .filter(|at| now_us.saturating_sub(*at) < WOKEN_FRESH_US)
     }
 
-    /// When the lamp's name woke it, once, for the conversation the wake
-    /// opened (migrate-P2): a line begun in its wait needs no name
-    /// ([`crate::attention::NAME_WOKE_LISTENS_US`]). The conversation keeps
-    /// it, so a sleep, a mute or a closed slide, which each end that
-    /// conversation, end the wait too. Nothing for any other wake.
-    pub fn take_name_wake(&mut self) -> Option<u64> {
-        self.name_wake_open.take()
-    }
-
     /// Whether a replug, not a person, ended a sleep at this start
     /// (#9036): true once, for the first conversation's "I'm back and
     /// listening.", never on an ordinary boot.
@@ -1456,45 +1358,13 @@ impl HandControls {
     /// and nothing else holds it: not the restart guard's mute, not a record
     /// it could not trust, not a person's own mute, not while the walk
     /// is under way (#3747), and not under a paired computer's mute, which
-    /// closed the microphones. Only such a sleep may listen for its name
-    /// (migrate-P2).
+    /// closed the microphones.
     pub fn asleep_by_choice(&self) -> bool {
         self.asleep()
             && !self.restored_after_fault()
             && !self.unreadable()
             && !self.onboarding
             && !self.control_held()
-    }
-
-    /// The muted wait says whether its sleep capture runs (migrate-P2):
-    /// `voice/mute` then says `hears_name`, only while asleep.
-    pub fn set_hears_name(&mut self, on: bool) {
-        self.hears_name = on;
-        self.share_latch();
-    }
-
-    /// The lamp's name was heard by the rule while it slept (migrate-P2):
-    /// the same wake a tap asks ([`Receiver::request_wake`]), a clear the
-    /// quiescent owner saves and commits before the latch opens, with its
-    /// own line or "hm?" ([`crate::say::tts_cache::TtsCache::wake_line`]) and
-    /// a line let in without its name after
-    /// ([`crate::attention::NAME_WOKE_LISTENS_US`]). Only of a sleep by choice
-    /// ([`Self::asleep_by_choice`]); whether it is pending.
-    pub fn name_wake(&mut self, now_us: u64) -> bool {
-        if self.options.mute_record.is_none() || !self.asleep_by_choice() {
-            return false;
-        }
-        let asked = self
-            .receiver
-            .request_wake(now_us, now_us, now_us)
-            .unwrap_or_else(|_| {
-                add(&self.shared.rejected, 1);
-                false
-            });
-        if asked {
-            self.name_woke = Some(now_us);
-        }
-        asked
     }
 
     /// The replug's line goes unsaid: the switch was read closed first.
@@ -1585,33 +1455,6 @@ impl HandControls {
                 eprintln!("lamp-voice: the slide's sleep was not saved: {error}");
             }
         }
-    }
-
-    /// The lamp began to answer in the conversation a wake by name opened:
-    /// it is not taken back to sleep (Sixth's re-sleep guard, migrate-P2).
-    /// Only an answer does this: room talk held by attention, or a cough,
-    /// doesn't keep a false wake awake (Seventh on #4877).
-    pub fn answer_began(&mut self) {
-        self.name_resleep_at = None;
-    }
-
-    /// Whether a line or a reply is open right now: the re-sleep waits for
-    /// its end, so it never cuts off someone speaking or an answer on its
-    /// way, and doesn't move its time.
-    pub fn set_line_open(&mut self, open: bool) {
-        self.line_open = open;
-    }
-
-    /// When a wake by name goes back to sleep unless a line begins first.
-    pub fn name_resleep_at(&self) -> Option<u64> {
-        self.name_resleep_at
-    }
-
-    /// What the pump says on `voice/mute` now, for a test outside this
-    /// module.
-    #[cfg(test)]
-    pub(crate) fn said_for_test(&self) -> Option<VoiceMute> {
-        latch_message(self.shared.latch.load(Ordering::Acquire))
     }
 
     /// The live mute was restored by the restart guard after a fault, and the
@@ -1933,18 +1776,6 @@ impl HandControls {
         // A sleep asked aloud (#3748): the same request a hand's hold makes,
         // begun and asked now, and never while the walk is under way. Only
         // with head sleep: a tap on the head is how it is woken.
-        // A wake by name that no line followed goes back to sleep, as a
-        // hold's sleep (migrate-P2, Sixth's re-sleep guard).
-        if !self.line_open && self.name_resleep_at.is_some_and(|due| now_us >= due) {
-            self.name_resleep_at = None;
-            if self.options.head_sleep() && !self.onboarding && !self.muted() {
-                eprintln!(
-                    "lamp-voice: woken by its name, and nothing to answer within {} s: back to sleep",
-                    NAME_RESLEEP_AFTER_US / 1_000_000
-                );
-                self.sleep_asked = true;
-            }
-        }
         if std::mem::take(&mut self.sleep_asked) && self.options.head_sleep() && !self.onboarding {
             match self.receiver.request_sleep(now_us, now_us, now_us) {
                 Ok(true) => {
@@ -1985,7 +1816,67 @@ impl HandControls {
         {
             observation.observed_at_us = Some(now_us);
         }
+        self.sync_owed_note();
         Ok(observation)
+    }
+
+    /// The owed sleep this run holds now (#9998): a hold's, or one asked
+    /// aloud, owed while its line sounds ([`Self::land_owed_sleep`]), or the
+    /// button's hold while its line is asked. Its begin and its time.
+    fn owed_now(&self) -> Option<(u64, u64)> {
+        self.hold_owed
+            .as_ref()
+            .map(|owed| (owed.began_us, owed.held_at))
+            .or(self.hold_line_asked.map(|began_us| (began_us, began_us)))
+    }
+
+    /// The note (#9998) beside the mute record
+    /// says the owed sleep this run holds. It is written when one is owed,
+    /// and goes once none is and none is waiting to be saved: a sleep that
+    /// landed keeps its note until [`Self::persist_muted`] saves it. No disk
+    /// I/O here: the writer does it, or a test inline.
+    fn sync_owed_note(&mut self) {
+        if self.options.mute_record.is_none() {
+            return;
+        }
+        let owed = self.owed_now();
+        if owed == self.noted || (owed.is_none() && self.dirty) {
+            return;
+        }
+        self.noted = owed;
+        self.write_owed_note(owed);
+    }
+
+    /// After a save that leaves nothing owed, the note goes.
+    fn owed_note_saved(&mut self) {
+        if self.noted.is_some() && self.owed_now().is_none() {
+            self.noted = None;
+            self.write_owed_note(None);
+        }
+    }
+
+    fn write_owed_note(&mut self, owed: Option<(u64, u64)>) {
+        let Some(path) = self
+            .options
+            .mute_record
+            .as_ref()
+            .map(|path| owed_note_path(path))
+        else {
+            return;
+        };
+        let note = owed.map(|(began_us, at_us)| OwedNote {
+            clock_id: self.receiver.mute_record().clock_id.clone(),
+            began_us,
+            at_us,
+        });
+        match &self.owed_writer {
+            Some(writer) => writer.send(path, note),
+            None => {
+                if let Err(error) = write_owed_note_at(&path, note.as_ref()) {
+                    eprintln!("lamp-voice: the owed sleep's note: {error}");
+                }
+            }
+        }
     }
 
     /// A hold's owed sleep (`LAMP_SLEEP_LINE`, #3748), asked once its cue
@@ -2183,6 +2074,7 @@ impl HandControls {
                 return Err(error);
             }
             self.dirty = false;
+            self.owed_note_saved();
             dropped?;
         }
         Ok(())
@@ -2241,20 +2133,10 @@ impl HandControls {
             None
         };
         if (was_asleep || self.hand_woke || by_slide.is_some()) && allowed && !observation.muted {
-            // A wake by name is the wake's own time, and only it is taken
-            // back to sleep when no line follows (migrate-P2).
-            let by_name = self.name_woke.take();
-            self.woken = by_name
-                .or(by_slide)
+            self.woken = by_slide
                 .or(observation.head_tap_at_us)
                 .or(observation.acquired_at_us)
                 .or(observation.observed_at_us);
-            self.name_wake_open = by_name;
-            self.name_resleep_at = by_name.map(|at| at.saturating_add(NAME_RESLEEP_AFTER_US));
-        }
-        if !observation.asleep {
-            self.name_woke = None;
-            self.hears_name = false;
         }
         if !observation.muted {
             self.hand_woke = false;
@@ -2671,6 +2553,7 @@ impl HandControls {
             }
             self.armed = false;
             self.dirty = false;
+            self.owed_note_saved();
         }
         Ok(())
     }
@@ -2799,6 +2682,158 @@ fn ended_by_power_cut(path: &Path, restored: &mut Restored) -> io::Result<bool> 
     listening.save(path)?;
     restored.record = listening;
     Ok(asleep)
+}
+
+/// At a start, after the power-cut rules: an owed sleep noted by an earlier
+/// run of this boot lands (#9998). Whether it did.
+///
+/// The note names this boot's clock and the owed hold's begin and time. The
+/// sleep lands as the person's own: on a listening record (a stop the
+/// service was asked for saved the latch as it was) it is asked as a hold
+/// asks it; on the restart guard's record (a crash; the marker names it) the
+/// guard's mute becomes that sleep and the marker goes. A mute the person
+/// chose keeps as it is, and a record already asleep needs nothing. A note
+/// of another boot is a power cut's, which ends a sleep (#9036): removed,
+/// never landed. The record is
+/// saved before the note goes.
+fn land_owed_note(path: &Path, restored: &mut Restored) -> io::Result<bool> {
+    let note_path = owed_note_path(path);
+    if !note_path
+        .symlink_metadata()
+        .is_ok_and(|meta| meta.is_file())
+    {
+        return Ok(false);
+    }
+    let note = std::fs::read_to_string(&note_path)
+        .ok()
+        .and_then(|text| OwedNote::parse(&text))
+        .filter(|note| note.clock_id == restored.record.clock_id);
+    let mut landed = false;
+    if let Some(note) = note {
+        let record = &mut restored.record;
+        let marker = {
+            let mut name = path.file_name().unwrap_or_default().to_os_string();
+            name.push(GUARD_MARKER_SUFFIX);
+            path.with_file_name(name)
+        };
+        let guards = record.muted
+            && record.reason.is_none()
+            && std::fs::read_to_string(&marker)
+                .ok()
+                .and_then(|text| marker_identity(&text))
+                .is_some_and(|names| restored.stored.as_ref() == Some(&names));
+        let mut asked = record.clone();
+        let changed = if guards {
+            asked.sleep_over_guard(note.at_us.max(note.began_us))
+        } else {
+            asked.request_sleep(note.at_us.max(note.began_us))
+        };
+        if changed {
+            asked.save(path)?;
+            *record = asked;
+            landed = true;
+            if guards {
+                let _ = std::fs::remove_file(&marker);
+            }
+        }
+    }
+    let _ = std::fs::remove_file(&note_path);
+    Ok(landed)
+}
+
+/// The owed-sleep note's path beside the mute record at `record`.
+fn owed_note_path(record: &Path) -> PathBuf {
+    let mut name = record.file_name().unwrap_or_default().to_os_string();
+    name.push(OWED_NOTE_SUFFIX);
+    record.with_file_name(name)
+}
+
+/// What the owed-sleep note says (#9998): the boot's clock, the owed hold's
+/// begin and its time on that clock.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct OwedNote {
+    clock_id: String,
+    began_us: u64,
+    at_us: u64,
+}
+
+impl OwedNote {
+    fn parse(text: &str) -> Option<Self> {
+        let mut lines = text.lines();
+        let clock_id = lines.next()?.to_owned();
+        let began_us = lines.next()?.parse().ok()?;
+        let at_us = lines.next()?.parse().ok()?;
+        (!clock_id.is_empty() && lines.next().is_none()).then_some(Self {
+            clock_id,
+            began_us,
+            at_us,
+        })
+    }
+}
+
+/// Writes `note` at `path`, synced with its folder, or removes it.
+fn write_owed_note_at(path: &Path, note: Option<&OwedNote>) -> io::Result<()> {
+    let Some(note) = note else {
+        return match std::fs::remove_file(path) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+            _ => Ok(()),
+        };
+    };
+    let text = format!("{}\n{}\n{}\n", note.clock_id, note.began_us, note.at_us);
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(0o600)
+        .open(path)?;
+    std::io::Write::write_all(&mut file, text.as_bytes())?;
+    file.sync_all()?;
+    if let Some(parent) = path.parent() {
+        std::fs::File::open(parent)?.sync_all()?;
+    }
+    Ok(())
+}
+
+/// The owed-sleep note's writer (#9998): one thread, the newest note asked
+/// written in order, so the poll does no disk I/O. Dropped, it writes what
+/// it was sent and ends.
+struct OwedWriter {
+    sender: Option<mpsc::Sender<(PathBuf, Option<OwedNote>)>>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl OwedWriter {
+    fn start() -> io::Result<Self> {
+        let (sender, notes) = mpsc::channel::<(PathBuf, Option<OwedNote>)>();
+        let thread = thread::Builder::new()
+            .name("voice-owed-sleep".into())
+            .spawn(move || {
+                for (path, note) in notes {
+                    if let Err(error) = write_owed_note_at(&path, note.as_ref()) {
+                        eprintln!("lamp-voice: the owed sleep's note: {error}");
+                    }
+                }
+            })?;
+        Ok(Self {
+            sender: Some(sender),
+            thread: Some(thread),
+        })
+    }
+
+    fn send(&self, path: PathBuf, note: Option<OwedNote>) {
+        if let Some(sender) = &self.sender {
+            let _ = sender.send((path, note));
+        }
+    }
+}
+
+impl Drop for OwedWriter {
+    fn drop(&mut self) {
+        self.sender = None;
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
 }
 
 /// What [`restored_record`] reads at a start.
@@ -3219,49 +3254,10 @@ impl SaidMute {
     }
 }
 
-/// The pipe the owner wakes a waiting pump with: both ends close on exec and
-/// never block. Made with `pipe` and `fcntl`, as `pipe2` is not on every
-/// system the voice builds on (macOS).
-fn wake_pipe() -> io::Result<(std::os::fd::OwnedFd, std::os::fd::OwnedFd)> {
-    let (read, write) = rustix::pipe::pipe()?;
-    for end in [&read, &write] {
-        rustix::io::fcntl_setfd(end, rustix::io::FdFlags::CLOEXEC)?;
-        rustix::fs::fcntl_setfl(end, rustix::fs::OFlags::NONBLOCK)?;
-    }
-    Ok((read, write))
-}
-
-/// With [`ControlsOptions::wait`]: until a subscriber's socket is readable,
-/// the owner writes to the pipe, or [`WAIT_AT_MOST`] passes, and no longer
-/// than none if a subscriber already holds a datagram read ahead. The pipe
-/// is emptied.
-fn wait_on(subscribed: &[(Subscriber, Topic)], woken: &std::os::fd::OwnedFd) {
-    use rustix::event::{PollFd, PollFlags, poll};
-    if subscribed.iter().any(|(subscriber, _)| subscriber.holds()) {
-        return;
-    }
-    let mut fds: Vec<PollFd<'_>> = subscribed
-        .iter()
-        .map(|(subscriber, _)| PollFd::new(subscriber, PollFlags::IN))
-        .collect();
-    fds.push(PollFd::new(woken, PollFlags::IN));
-    let timeout = rustix::time::Timespec {
-        tv_sec: 0,
-        tv_nsec: WAIT_AT_MOST.as_nanos() as _,
-    };
-    if poll(&mut fds, Some(&timeout)).is_err() {
-        // A failed wait is never a busy loop: it waits as the tick does.
-        thread::park_timeout(PUMP_TICK);
-    }
-    let mut drained = [0u8; 64];
-    while matches!(rustix::io::read(woken, &mut drained), Ok(read) if read > 0) {}
-}
-
 fn pump(
     root: PathBuf,
     head_touch: bool,
     say_mute: bool,
-    woken: Option<std::os::fd::OwnedFd>,
     sender: SyncSender<Queued>,
     shared: &Shared,
 ) {
@@ -3288,15 +3284,10 @@ fn pump(
                 }
                 #[cfg(test)]
                 shared.pump_ready.store(true, Ordering::Release);
-                match &woken {
-                    Some(woken) => wait_on(&subscribed, woken),
-                    None => {
-                        let duration = PUMP_TICK;
-                        thread::park_timeout(duration);
-                        #[cfg(test)]
-                        shared.tick_waits.observe(duration);
-                    }
-                }
+                let duration = PUMP_TICK;
+                thread::park_timeout(duration);
+                #[cfg(test)]
+                shared.tick_waits.observe(duration);
             }
         }
         if !shared.stop.load(Ordering::Acquire) {

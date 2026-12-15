@@ -1,0 +1,26 @@
+# lamp-npu's faces socket on lamp-6baf (8 Dec 15:14), Light-ASD's AVA weights by path, its own sockets in /var/tmp,
+# the asker in lamp-eyes.service's cgroup; the same 12 chunks, 24 asks. vpm_* compares the socket's features with
+# vpm_run's on the same int16 inputs, onnx_* with the Mac's ONNX. From lamp-vision-evals
+# data/attention-climb-20261208/asd-npu/lamp-socket-9157/compare.txt and serve.log
+name=c00 vpm_vis=0.9999999 vpm_vis_max=0.0000000 vpm_aud=1.0000000 vpm_aud_max=0.0000000 onnx_vis=0.9999999 onnx_aud=0.9999999
+name=c01 vpm_vis=0.9999999 vpm_vis_max=0.0000000 vpm_aud=1.0000000 vpm_aud_max=0.0000000 onnx_vis=0.9999998 onnx_aud=0.9999999
+name=c02 vpm_vis=1.0000000 vpm_vis_max=0.0000000 vpm_aud=1.0000000 vpm_aud_max=0.0000000 onnx_vis=0.9999999 onnx_aud=0.9999999
+name=c03 vpm_vis=1.0000000 vpm_vis_max=0.0000000 vpm_aud=0.9999999 vpm_aud_max=0.0000000 onnx_vis=0.9999999 onnx_aud=1.0000000
+name=c04 vpm_vis=0.9999999 vpm_vis_max=0.0000000 vpm_aud=1.0000000 vpm_aud_max=0.0000000 onnx_vis=1.0000000 onnx_aud=0.9999999
+name=c05 vpm_vis=1.0000001 vpm_vis_max=0.0000000 vpm_aud=0.9999999 vpm_aud_max=0.0000000 onnx_vis=1.0000000 onnx_aud=0.9999999
+name=c06 vpm_vis=1.0000001 vpm_vis_max=0.0000000 vpm_aud=0.9999999 vpm_aud_max=0.0000000 onnx_vis=1.0000000 onnx_aud=0.9999998
+name=c07 vpm_vis=1.0000001 vpm_vis_max=0.0000000 vpm_aud=1.0000001 vpm_aud_max=0.0000000 onnx_vis=0.9999998 onnx_aud=0.9999999
+name=c08 vpm_vis=0.9999999 vpm_vis_max=0.0000000 vpm_aud=1.0000000 vpm_aud_max=0.0000000 onnx_vis=1.0000000 onnx_aud=0.9999999
+name=c09 vpm_vis=1.0000000 vpm_vis_max=0.0000000 vpm_aud=1.0000000 vpm_aud_max=0.0000000 onnx_vis=0.9999999 onnx_aud=1.0000000
+name=c10 vpm_vis=0.9999999 vpm_vis_max=0.0000000 vpm_aud=0.9999999 vpm_aud_max=0.0000000 onnx_vis=0.9999999 onnx_aud=0.9999999
+name=c11 vpm_vis=1.0000000 vpm_vis_max=0.0000000 vpm_aud=1.0000000 vpm_aud_max=0.0000000 onnx_vis=1.0000000 onnx_aud=1.0000000
+worst {"vpm_vis": 0.9999998807907104, "vpm_aud": 0.9999998807907104, "onnx_vis": 0.9999997615814209, "onnx_aud": 0.9999998211860657, "vpm_vis_max": 0, "vpm_aud_max": 0}
+npu ms p50 {'asd_visual': 281.06, 'asd_audio': 2.13} wall ms p50 {'asd_visual': 286.05, 'asd_audio': 2.8}
+answers ok 24 of 24
+
+# serve.log
+[lamp-npu] serving /var/tmp/asd-row/npu.sock (board VIP9000NANODI_PID0X1000003B, models not set)
+[lamp-npu] faces on /var/tmp/asd-row/faces.sock for lamp-eyes.service only (model /var/lib/lampos-npu/models/faces/yunet_2023mar_320x256_int16.nb, Light-ASD visual /var/tmp/asd-row/models/asd_visual_conv3d_int16.nb and audio /var/tmp/asd-row/models/asd_audio_int16.nb)
+[lamp-npu] faces model /var/lib/lampos-npu/models/faces/yunet_2023mar_320x256_int16.nb loaded
+[lamp-npu] asd_visual model /var/tmp/asd-row/models/asd_visual_conv3d_int16.nb loaded
+[lamp-npu] asd_audio model /var/tmp/asd-row/models/asd_audio_int16.nb loaded

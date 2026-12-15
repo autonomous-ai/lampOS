@@ -1003,7 +1003,7 @@ fn given_on(task: &Task) -> bool {
         .is_some_and(|close| close.state == CloseState::HandedOn)
 }
 /// Whether an earlier task giving its session to a joining one is kept for
-/// the voice (#7600, `LAMP_TASKS_ONE_SESSION` only): its newest kept answer
+/// the voice (#7600 with the one session only): its newest kept answer
 /// is an idle one with words, kept in this boot at most
 /// [`WATCH_AT_MOST_MS`] ago, and untold, as [`Engine::launch_told`] reads
 /// told: no telling claimed or the claimed one still playing, and not told
@@ -1568,10 +1568,10 @@ pub struct Engine<P: Persistence> {
     /// `serve --close-told` (#1390): only a task made while it is on is
     /// marked `closable`, so turning it on later closes no older task.
     close_told: bool,
-    /// `LAMP_TASKS_ONE_SESSION` on (#7600): a task giving its session to a
+    /// #7600: a task giving its session to a
     /// joining one is kept while its answer is untold ([`untold_on_join`]).
     keep_untold: bool,
-    /// `LAMP_HERMES_ON_LAMP` with the lamp looked at (#5978): while the
+    /// With the lamp looked at (#5978): while the
     /// lamp has no Hermes target yet (Hermes still installing), the
     /// targets answer says `"lamp":"installing"`.
     hermes_on_lamp: bool,
@@ -1591,7 +1591,11 @@ pub struct Engine<P: Persistence> {
     /// engine runs on it, and the targets answer says it. None: the
     /// targets file's engine, only while the lamp has no engine of its own
     /// (#7019: [`crate::runtime::lamp_default`] is the build's order's
-    /// first before a look, never the file's).
+    /// first before a look, never the file's), or while the app's choice is
+    /// an engine outside the switched-on order, which can't be checked
+    /// before a look, except a direct engine
+    /// ([`crate::runtime::LampSide::direct`]) whose wrapper is here, which
+    /// is checked without a look.
     lamp_default: Option<EngineKind>,
     /// The person's default agent on a paired computer (#8697,
     /// [`crate::runtime::REMOTE_DEFAULT_FILE`]): kept apart from the lamp's
@@ -1715,8 +1719,7 @@ impl<P: Persistence> Engine<P> {
             .unwrap_or_default()
     }
 
-    /// Whether the lamp's own Hermes may become a target
-    /// (`LAMP_HERMES_ON_LAMP`, #5978).
+    /// Whether the lamp's own Hermes may become a target (#5978).
     pub fn hermes_on_lamp(&mut self, on: bool) {
         self.hermes_on_lamp = on;
     }
@@ -1735,7 +1738,7 @@ impl<P: Persistence> Engine<P> {
     }
 
     /// Whether a task giving its session to a joining one is kept while its
-    /// answer is untold (`LAMP_TASKS_ONE_SESSION`, #7600).
+    /// answer is untold (#7600).
     pub fn keep_untold(&mut self, on: bool) {
         self.keep_untold = on;
     }
@@ -2133,7 +2136,7 @@ impl<P: Persistence> Engine<P> {
             // only as `true` or `null`, "`null` is unknown, never 'not
             // there'" (openharness `machineEngines.ts`), and a slow login
             // shell reads `installable: true` too.
-            // `"lamp":"installing"` only with `LAMP_HERMES_ON_LAMP` on and
+            // `"lamp":"installing"` only with the lamp looked at and
             // no lamp Hermes target yet (#5978): the voice then says the
             // lamp's own helper is still being installed.
             Request::Targets {} => {
@@ -2154,6 +2157,17 @@ impl<P: Persistence> Engine<P> {
                             .map(|engine| engine.argument())
                             .collect::<Vec<_>>()
                             .into();
+                    }
+                    // The lamp's Codex or Claude Code taking a make on its
+                    // direct path (#9646, #9647, `crate::direct::takes_runs`,
+                    // as the make socket picks it): only then does the voice
+                    // hand it a make. Absent otherwise, so every other lamp's
+                    // answer is as before.
+                    if alias == crate::runtime::LAMP_TARGET
+                        && matches!(engine, EngineKind::Codex | EngineKind::Claude)
+                        && crate::direct::takes_runs(engine, false)
+                    {
+                        told["direct"] = true.into();
                     }
                     if self.readiness.get(alias).is_some_and(|known| known.missing(engine)) {
                         told["installed"] = false.into();
@@ -2432,12 +2446,23 @@ impl<P: Persistence> Engine<P> {
                 // Known to fail on that computer (#5199): refused now, with
                 // why, rather than after the person's yes. A session the
                 // person named is already running there (#5535): its
-                // engine's sign-in is not asked about.
+                // engine's sign-in is not asked about. Nor is it for the
+                // lamp's own Codex or Claude Code on its direct session
+                // (#9646, #9647): installed by the app's tap, its login is
+                // kept only in its namespace, so Harness's look of the lamp
+                // says it signed out; the session's own fence gate decides
+                // where it runs, and a real logout is learned only at run time.
+                let direct_here = *target == crate::runtime::LAMP_TARGET
+                    && matches!(target_value.engine, EngineKind::Codex | EngineKind::Claude)
+                    && crate::direct::takes_runs(target_value.engine, false);
                 if let Some((code, message)) = self
                     .readiness
                     .get(target)
                     .filter(|_| session.is_none())
                     .and_then(|known| known.refusal(target_value.engine))
+                    .filter(|(code, _)| {
+                        !(direct_here && *code == crate::readiness::ENGINE_NOT_SIGNED_IN)
+                    })
                 {
                     return Err(err(code, message));
                 }
@@ -3079,7 +3104,7 @@ impl<P: Persistence> Engine<P> {
         // store keeps one task a session and this one watches and tells it.
         if let LaunchOutcome::Joined { agent_id: id, .. } = &outcome {
             let before = next.tasks.len();
-            // `LAMP_TASKS_ONE_SESSION` (#7600): one whose answer is still
+            // #7600: one whose answer is still
             // untold is kept, given on, so the voice still tells it once;
             // told, it goes at the next join, as any.
             let keep = |task: &Task| self.keep_untold && untold_on_join(task, now);
@@ -3267,7 +3292,7 @@ impl<P: Persistence> Engine<P> {
         Ok(true)
     }
 
-    /// `LAMP_TASKS_OPENCLAW_DIRECT` or `LAMP_TASKS_HERMES_DIRECT` on: each
+    /// A direct OpenClaw or Hermes task: each
     /// watched task whose direct run
     /// has ended is read at once ([`Engine::push`]), as Harness's `watch`
     /// and `wait` push theirs, not at the watch's next read up to
@@ -5964,7 +5989,7 @@ mod tests {
         assert_eq!(ids, [json!(later.to_string())]);
     }
 
-    /// `serve --route`: a task the router typed into a session the person
+    /// A task a router (an older build's `serve --route`) typed into a session the person
     /// already had is accepted with that session as its agent, told as any
     /// task, and never closed, even with `--close-told`; stored with no
     /// `closable`, which an older build also reads as never closed.
@@ -7538,38 +7563,28 @@ mod tests {
     /// a third engine (outside the switched-on Hermes/OpenClaw order) can't
     /// be checked, so it is not overruled by the build's order: the lamp's
     /// work runs on the targets file's engine, which the last look wrote
-    /// from that choice. `LAMP_LAMP_ENGINE`'s choice the same.
+    /// from that choice.
     #[test]
     fn before_a_look_an_app_choice_of_a_third_engine_keeps_the_targets_files_engine() {
         use crate::runtime::{LampSide, lamp_default, lamp_order};
-        for by_app in [true, false] {
-            let mut side = LampSide::new(std::path::PathBuf::new());
-            if by_app {
-                *side.app.lock().unwrap() = Some(EngineKind::Claude);
-            } else {
-                side.chosen = Some(EngineKind::Claude);
-            }
-            assert_eq!(side.reported(), None);
-            assert_eq!(lamp_default(&side), None, "by_app {by_app}");
-            let targets = BTreeMap::from([(
-                crate::runtime::LAMP_TARGET.to_owned(),
-                Target {
-                    machine_id: "cccccccccccccccccccccccccccccccc".into(),
-                    project: crate::runtime::LAMP_PROJECT.into(),
-                    engine: EngineKind::Claude,
-                },
-            )]);
-            let mut engine =
-                Engine::open(Memory::default(), targets, STORE, SESSION, &clock(0)).unwrap();
-            engine.set_lamp_engines(lamp_order(&side), lamp_default(&side));
-            let request = lamp_prepare(&engine, "lamp", None);
-            engine.handle(&request, &clock(0), false).unwrap();
-            assert_eq!(
-                launched_engine(&engine),
-                EngineKind::Claude,
-                "by_app {by_app}"
-            );
-        }
+        let side = LampSide::new(std::path::PathBuf::new());
+        *side.app.lock().unwrap() = Some(EngineKind::Claude);
+        assert_eq!(side.reported(), None);
+        assert_eq!(lamp_default(&side), None);
+        let targets = BTreeMap::from([(
+            crate::runtime::LAMP_TARGET.to_owned(),
+            Target {
+                machine_id: "cccccccccccccccccccccccccccccccc".into(),
+                project: crate::runtime::LAMP_PROJECT.into(),
+                engine: EngineKind::Claude,
+            },
+        )]);
+        let mut engine =
+            Engine::open(Memory::default(), targets, STORE, SESSION, &clock(0)).unwrap();
+        engine.set_lamp_engines(lamp_order(&side), lamp_default(&side));
+        let request = lamp_prepare(&engine, "lamp", None);
+        engine.handle(&request, &clock(0), false).unwrap();
+        assert_eq!(launched_engine(&engine), EngineKind::Claude);
     }
 
     /// One agent per lamp: an engine the person names for the lamp's own
@@ -7710,6 +7725,146 @@ mod tests {
                 crate::readiness::COMPUTER_OFFLINE
             );
         }
+    }
+
+    /// #9646, #9647: the lamp's own Codex, installed by the app's tap and
+    /// on its fenced direct session, is said signed out by Harness's look
+    /// (its login lives only in its namespace): a spoken task there still
+    /// prepares. A computer's Codex said signed out, or the lamp's with its
+    /// direct session off or not fenced, is refused as before.
+    #[test]
+    fn the_lamps_fenced_direct_codex_said_signed_out_still_prepares() {
+        use crate::readiness::{Computer, ENGINE_NOT_SIGNED_IN, EngineKnown, Reading};
+        use EngineKind::Codex;
+        let signed_out = Computer {
+            engines: BTreeMap::from([(
+                "codex".to_owned(),
+                EngineKnown {
+                    installed: Some(Reading {
+                        value: true,
+                        read_ms: 0,
+                    }),
+                    signed_in: Some(Reading {
+                        value: false,
+                        read_ms: 0,
+                    }),
+                    ..EngineKnown::default()
+                },
+            )]),
+            ..Computer::default()
+        };
+        let mut engine = lamp_engine_rig(vec![Codex], Some(Codex));
+        engine.set_readiness(BTreeMap::from([
+            ("lamp".to_owned(), signed_out.clone()),
+            ("desk".to_owned(), signed_out),
+        ]));
+        let root = tempfile::tempdir().unwrap();
+        crate::direct::tests::put_fenced(
+            root.path(),
+            Codex,
+            &crate::direct::tests::fenced_wrapper(Codex),
+            crate::direct::tests::FENCED_SCRIPT,
+        );
+        let unfenced = tempfile::tempdir().unwrap();
+        let direct = std::sync::Arc::new(crate::direct::Direct::new(
+            Box::new(crate::direct::tests::Fake::of(
+                lamp_agent_gateway::Engine::Codex,
+            )),
+            std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true)),
+        ));
+        let prepared = |engine: &mut Engine<Memory>, target: &str| {
+            let request = lamp_prepare(engine, target, None);
+            engine
+                .handle(&request, &clock(0), false)
+                .map(|_| launched_engine(engine))
+                .map_err(|error| error.code)
+        };
+        crate::direct::set_test_lamp(Some(direct));
+        crate::direct::set_test_root(Some(root.path().to_path_buf()));
+        let lamp = prepared(&mut engine, "lamp");
+        let desk = prepared(&mut engine, "desk");
+        crate::direct::set_test_root(Some(unfenced.path().to_path_buf()));
+        let lamp_unfenced = prepared(&mut engine, "lamp");
+        crate::direct::set_test_lamp(None);
+        crate::direct::set_test_root(Some(root.path().to_path_buf()));
+        let lamp_direct_off = prepared(&mut engine, "lamp");
+        crate::direct::set_test_root(None);
+        assert_eq!(lamp, Ok(Codex));
+        assert_eq!(desk, Err(ENGINE_NOT_SIGNED_IN));
+        assert_eq!(lamp_unfenced, Err(ENGINE_NOT_SIGNED_IN));
+        assert_eq!(lamp_direct_off, Err(ENGINE_NOT_SIGNED_IN));
+    }
+
+    /// #9646, #9647 (P2 on #9947): the targets answer says `"direct":true`
+    /// on the lamp's target only while its Codex takes a make on its direct
+    /// path (session on, namespaced wrapper here), so the voice hands it a
+    /// make only then; off or not fenced, and on any other lamp, the field
+    /// is absent and the answer is as before.
+    #[test]
+    fn the_targets_answer_says_direct_only_while_the_lamps_codex_takes_a_make() {
+        use EngineKind::{Codex, Openclaw};
+        let lamp_direct = |engine: &mut Engine<Memory>| {
+            let told = engine
+                .handle(&Request::Targets {}, &clock(0), false)
+                .unwrap();
+            let targets = told["targets"].as_array().unwrap().clone();
+            let lamp = targets.iter().find(|t| t["alias"] == "lamp").unwrap();
+            let desk = targets.iter().find(|t| t["alias"] == "desk").unwrap();
+            assert!(desk.get("direct").is_none(), "{told}");
+            (lamp["engine"].clone(), lamp.get("direct").cloned())
+        };
+        let root = tempfile::tempdir().unwrap();
+        crate::direct::tests::put_fenced(
+            root.path(),
+            Codex,
+            &crate::direct::tests::fenced_wrapper(Codex),
+            crate::direct::tests::FENCED_SCRIPT,
+        );
+        let unfenced = tempfile::tempdir().unwrap();
+        let direct = std::sync::Arc::new(crate::direct::Direct::new(
+            Box::new(crate::direct::tests::Fake::of(
+                lamp_agent_gateway::Engine::Codex,
+            )),
+            std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true)),
+        ));
+        let mut codex = lamp_engine_rig(vec![Codex], Some(Codex));
+        let mut openclaw = lamp_engine_rig(vec![Openclaw], None);
+        crate::direct::set_test_root(Some(root.path().to_path_buf()));
+        let off = lamp_direct(&mut codex);
+        crate::direct::set_test_lamp(Some(direct));
+        let on = lamp_direct(&mut codex);
+        let on_openclaw = lamp_direct(&mut openclaw);
+        crate::direct::set_test_root(Some(unfenced.path().to_path_buf()));
+        let not_fenced = lamp_direct(&mut codex);
+        crate::direct::set_test_lamp(None);
+        crate::direct::set_test_root(None);
+        assert_eq!(on, (json!("codex"), Some(json!(true))));
+        assert_eq!(off, (json!("codex"), None));
+        assert_eq!(not_fenced, (json!("codex"), None));
+        assert_eq!(on_openclaw, (json!("openclaw"), None));
+        // Claude Code the same: direct only on its fenced direct session.
+        let root = tempfile::tempdir().unwrap();
+        crate::direct::tests::put_fenced(
+            root.path(),
+            EngineKind::Claude,
+            &crate::direct::tests::fenced_wrapper(EngineKind::Claude),
+            crate::direct::tests::FENCED_SCRIPT,
+        );
+        let direct = std::sync::Arc::new(crate::direct::Direct::new(
+            Box::new(crate::direct::tests::Fake::of(
+                lamp_agent_gateway::Engine::Claude,
+            )),
+            std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true)),
+        ));
+        let mut claude = lamp_engine_rig(vec![EngineKind::Claude], Some(EngineKind::Claude));
+        crate::direct::set_test_root(Some(root.path().to_path_buf()));
+        let off = lamp_direct(&mut claude);
+        crate::direct::set_test_lamp(Some(direct));
+        let on = lamp_direct(&mut claude);
+        crate::direct::set_test_lamp(None);
+        crate::direct::set_test_root(None);
+        assert_eq!(on, (json!("claude"), Some(json!(true))));
+        assert_eq!(off, (json!("claude"), None));
     }
 
     /// #8697: the person's default agent on a computer is kept in its own

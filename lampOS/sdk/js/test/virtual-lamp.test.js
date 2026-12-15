@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { appCommands, parseArguments, pairingFrom, portFree, riggedCad, start } from '../examples/twin/virtual-lamp.js';
+import { Keyring } from '../src/index.js';
 import { freePort, onFreePort } from './free-port.js';
 
 const testing = new URL('../src/testing.js', import.meta.url).href;
@@ -44,6 +45,7 @@ test('the launcher reads its arguments and the pairing code it is given', () => 
   assert.deepEqual(options.flags, ['--no-open', '--camera=always', '--microphone']);
   // The real voice and its controls go to lamp-sim run as flags, in the order given; any other --real-voice= value is not one.
   assert.deepEqual(parseArguments(['--page-audio', '--controls', '--real-voice=second']).flags, ['--page-audio', '--controls', '--real-voice=second']);
+  assert.deepEqual(parseArguments(['--tasks-outside', '--services-outside']).flags, ['--tasks-outside', '--services-outside']);
   assert.throws(() => parseArguments(['--real-voice=first']), /unknown argument/);
   assert.throws(() => parseArguments(['--wat']), /unknown argument/);
   assert.deepEqual(pairingFrom('words\n{"code":"12345678","pin":"ab"}\n'), { code: '12345678', pin: 'ab' });
@@ -142,13 +144,11 @@ process.on('SIGTERM', () => process.exit(0)); setInterval(() => {}, 1000);
   const glb = join(folder, 'lamp.glb');
   writeFileSync(glb, Buffer.from('glTF\x02\x00\x00\x00\x0c\x00\x00\x00'));
   const dir = join(folder, 'lamp');
-  let port;
-  let twinPort;
-  const running = await onFreePort((lampPort, pagePort) => {
-    [port, twinPort] = [lampPort, pagePort];
+  // Only the lamp stub needs a known port. Let the twin bind its own so another test cannot claim it first.
+  const running = await onFreePort((port) => {
     // The "python" is the body stub itself (a node script): it is given the script path first, which it ignores as its own argv[1].
-    return start({ 'lamp-sim': stub, dir, port: String(port), 'twin-port': String(twinPort), glb, body: 'mujoco', 'mujoco-python': process.execPath, 'mujoco-body': body, 'mujoco-xml': xml, flags: ['--no-open'] }, () => {});
-  }, { ports: 2 });
+    return start({ 'lamp-sim': stub, dir, port: String(port), 'twin-port': '0', glb, body: 'mujoco', 'mujoco-python': process.execPath, 'mujoco-body': body, 'mujoco-xml': xml, flags: ['--no-open'] }, () => {});
+  });
   try {
     const note = JSON.parse(readFileSync(join(dir, 'sim-args.json'), 'utf8'));
     assert.equal(note.bodyAt, true, 'the body had started before lamp-sim did');
@@ -190,13 +190,10 @@ process.on('SIGTERM', () => process.exit(0)); setInterval(() => {}, 1000);
   const glb = join(folder, 'lamp.glb');
   writeFileSync(glb, Buffer.from('glTF\x02\x00\x00\x00\x0c\x00\x00\x00'));
   const dir = join(folder, 'lamp');
-  let port;
-  let twinPort;
-  const running = await onFreePort((lampPort, pagePort) => {
-    [port, twinPort] = [lampPort, pagePort];
+  const running = await onFreePort((port) => {
     // The "python" is the body stub itself (a node script): it is given the script path first, which it ignores as its own argv[1].
-    return start({ 'lamp-sim': stub, dir, port: String(port), 'twin-port': String(twinPort), glb, body: 'mujoco', 'screen-camera': 'lavfi:testsrc', 'mujoco-python': process.execPath, 'mujoco-body': body, 'mujoco-xml': xml, flags: ['--no-open'] }, () => {});
-  }, { ports: 2 });
+    return start({ 'lamp-sim': stub, dir, port: String(port), 'twin-port': '0', glb, body: 'mujoco', 'screen-camera': 'lavfi:testsrc', 'mujoco-python': process.execPath, 'mujoco-body': body, 'mujoco-xml': xml, flags: ['--no-open'] }, () => {});
+  });
   try {
     const given = JSON.parse(readFileSync(join(dir, 'body-started'), 'utf8'));
     assert.equal(given[given.indexOf('--screen-camera') + 1], 'lavfi:testsrc');
@@ -231,15 +228,12 @@ process.on('SIGTERM', () => process.exit(0)); setInterval(() => {}, 1000);
   writeFileSync(glb, Buffer.from('glTF\x02\x00\x00\x00\x0c\x00\x00\x00'));
   const dir = join(folder, 'lamp');
   process.env.BODY_EXIT = '1';
-  let port;
-  let twinPort;
   // The body ends 1.5 s after it says it is listening: before start() returns (a slow machine) or after; either way it is said as the body ending.
   let running;
   try {
-    running = await onFreePort((lampPort, pagePort) => {
-      [port, twinPort] = [lampPort, pagePort];
-      return start({ 'lamp-sim': stub, dir, port: String(port), 'twin-port': String(twinPort), glb, body: 'mujoco', 'mujoco-python': process.execPath, 'mujoco-body': body, 'mujoco-xml': xml, flags: ['--no-open'] }, () => {});
-    }, { ports: 2 });
+    running = await onFreePort((port) => {
+      return start({ 'lamp-sim': stub, dir, port: String(port), 'twin-port': '0', glb, body: 'mujoco', 'mujoco-python': process.execPath, 'mujoco-body': body, 'mujoco-xml': xml, flags: ['--no-open'] }, () => {});
+    });
   } catch (error) {
     assert.match(error.message, /the MuJoCo body ended \(3\)/);
     delete process.env.BODY_EXIT;
@@ -262,4 +256,51 @@ test('--body mujoco names what is missing, and --body takes sim or mujoco only',
   await assert.rejects(start({ ...base, body: 'mujoco', 'mujoco-body': join(folder, 'nope.py'), 'mujoco-xml': join(folder, 'nope.xml') }, () => {}), /the MuJoCo body is not at .*nope\.py/);
   await assert.rejects(start({ ...base, body: 'gazebo' }, () => {}), /--body is sim or mujoco/);
   assert.ok(!existsSync(join(folder, 'lamp', 'world.sock')));
+});
+
+test('the try-it app pairs the viewer in a keyring of its own, so a program run with LAMPOS_HOME=<dir>/sdk has another id and is captioned', async (t) => {
+  const folder = mkdtempSync(join(tmpdir(), 'vlamp-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const stub = join(folder, 'lamp-sim');
+  writeFileSync(stub, STUB);
+  chmodSync(stub, 0o755);
+  const glb = join(folder, 'lamp.glb');
+  writeFileSync(glb, Buffer.from('glTF\x02\x00\x00\x00\x0c\x00\x00\x00'));
+  const lines = [];
+  const running = await onFreePort((lampPort, pagePort) => start({ 'lamp-sim': stub, dir: join(folder, 'lamp'), port: String(lampPort), 'twin-port': String(pagePort), glb, flags: ['--no-open', '--try'] }, (line) => lines.push(line)), { ports: 2 });
+  try {
+    const viewer = /as (c_[0-9a-f]+);/.exec(lines.join('\n'))?.[1];
+    assert.ok(viewer, lines.join('\n'));
+    const mine = new Keyring(running.home).pairing()?.client;
+    assert.ok(mine, 'the sdk folder holds a pairing for the programs');
+    assert.notEqual(mine, viewer, "a program in the sdk folder has the viewer's id");
+    // The viewer's pairing is in its own folder, with its own key: sharing `sdk` would leave that folder empty.
+    const theirs = new Keyring(join(folder, 'lamp', 'viewer'));
+    assert.equal(theirs.pairing()?.client, viewer, 'the viewer is paired in a folder of its own');
+    assert.notDeepEqual(new Keyring(running.home).public(), theirs.public(), 'two keys');
+  } finally {
+    running.stop();
+  }
+});
+
+test('--models reaches lamp-sim, and the flags after it stay flags', async (t) => {
+  // The container's own order: the voice's flags, --models DIR, then more flags.
+  const read = parseArguments(['--page-audio', '--real-voice=second', '--models', '/models', '--services-outside']);
+  assert.equal(read.models, '/models');
+  assert.deepEqual(read.flags, ['--page-audio', '--real-voice=second', '--services-outside']);
+  const folder = mkdtempSync(join(tmpdir(), 'vlamp-models-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const stub = join(folder, 'lamp-sim');
+  writeFileSync(stub, STUB.replace('const door = Number(', "writeFileSync(join(dir, 'sim-args.json'), JSON.stringify(rest)); const door = Number("));
+  chmodSync(stub, 0o755);
+  const glb = join(folder, 'lamp.glb');
+  writeFileSync(glb, Buffer.from('glTF\x02\x00\x00\x00\x0c\x00\x00\x00'));
+  const dir = join(folder, 'lamp');
+  const running = await onFreePort((lampPort, pagePort) => start({ 'lamp-sim': stub, dir, port: String(lampPort), 'twin-port': String(pagePort), glb, models: '/models', flags: ['--no-open'] }, () => {}), { ports: 2 });
+  try {
+    const rest = JSON.parse(readFileSync(join(dir, 'sim-args.json'), 'utf8'));
+    assert.deepEqual(rest.slice(rest.indexOf('--models'), rest.indexOf('--models') + 2), ['--models', '/models']);
+  } finally {
+    running.stop();
+  }
 });

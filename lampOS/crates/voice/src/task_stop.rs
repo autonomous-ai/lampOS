@@ -37,9 +37,10 @@
 //! client may stop a task.
 use crate::agent_tasks::{Place, ask, guard, label_of, nonce};
 use crate::skill_words::{
-    STOP_BUSY_LINE, STOP_CANNOT_STOP_LINE, STOP_COULD_NOT_LINE, STOP_NOT_RUNNING_LINE,
-    STOP_NOT_STARTED_LINE, STOP_NOTHING_RUNNING_LINE, STOP_REMOTE_LINE, STOP_STOPPED_LINE,
-    STOP_UNCONFIRMED_LINE, STOP_UNSURE_LINE,
+    STOP_BUSY_LINE, STOP_CANNOT_STOP_LINE, STOP_COULD_NOT_LINE, STOP_NOT_KNOWN_LINE,
+    STOP_NOT_RUNNING_LINE, STOP_NOT_STARTED_LINE, STOP_NOTHING_OF_YOURS_LINE,
+    STOP_NOTHING_RUNNING_LINE, STOP_REMOTE_LINE, STOP_STOPPED_LINE, STOP_UNCONFIRMED_LINE,
+    STOP_UNSURE_LINE,
 };
 use lamp_gemini::Tool;
 use serde_json::{Value, json};
@@ -72,6 +73,41 @@ pub const STOP_WAIT: Duration = Duration::from_secs(3);
 pub const STOP_READ: Duration = Duration::from_secs(33);
 /// Time between one try and the next while the tasks part is not sure.
 const AGAIN_AFTER: Duration = Duration::from_millis(100);
+
+/// The work this voice started, each by its store and id, with the memory
+/// id of the person whose yes started it (`agent_tasks::Asker::person`:
+/// the lamp's owner, heard), or none (#8995). A stop sees only the
+/// speaker's own ([`handed_by`]).
+// ponytail: memory only, the last HANDED_BY_MOST; work started before a
+// restart, or from elsewhere, is nobody's to stop by voice. Keep it on
+// disk if that matters.
+static HANDED_BY: Mutex<VecDeque<(String, u64, Option<String>)>> = Mutex::new(VecDeque::new());
+const HANDED_BY_MOST: usize = 64;
+
+/// Work `id` of `store` was started on `person`'s yes (none: not the
+/// owner's, or not heard).
+pub(crate) fn keep_handed_by(store: &str, id: u64, person: Option<&str>) {
+    if let Ok(mut all) = HANDED_BY.lock() {
+        all.retain(|(kept, kept_id, _)| !(kept == store && *kept_id == id));
+        if all.len() >= HANDED_BY_MOST {
+            all.pop_front();
+        }
+        all.push_back((store.to_owned(), id, person.map(str::to_owned)));
+    }
+}
+
+/// Whether work `id` of `store` was started on `speaker`'s own yes: a
+/// known speaker only, and only their own work.
+pub(crate) fn handed_by(store: &str, id: u64, speaker: Option<&str>) -> bool {
+    let Some(speaker) = speaker else {
+        return false;
+    };
+    HANDED_BY.lock().is_ok_and(|all| {
+        all.iter().any(|(kept, kept_id, person)| {
+            kept == store && *kept_id == id && person.as_deref() == Some(speaker)
+        })
+    })
+}
 
 /// The states of `tasks_now` (each entry's `state`) in which work is still
 /// going and can be stopped: at work, starting, waiting for the person,
@@ -261,6 +297,16 @@ pub(crate) fn told(outcome: &str) -> Value {
 /// What the model is told when no work is going.
 fn nothing_running() -> Value {
     json!({"stop": "nothing_running", "next": say(STOP_NOTHING_RUNNING_LINE)})
+}
+
+/// What the model is told when work is going but none is the speaker's.
+fn nothing_of_yours() -> Value {
+    json!({"stop": "nothing_of_yours", "next": say(STOP_NOTHING_OF_YOURS_LINE)})
+}
+
+/// What the model is told when the speaker is not known (#8995).
+fn not_known() -> Value {
+    json!({"stop": "not_known", "next": say(STOP_NOT_KNOWN_LINE)})
 }
 
 /// What the model is told when the person must say which work: each by
@@ -505,7 +551,42 @@ pub(crate) fn named_in(args: &Value) -> Named {
 /// id from the model counts only when it is one of the work going: never a
 /// make brief or work already over, and never another task in its place
 /// (the Reviewer's P2 1 on #8996): the person is asked.
-pub fn run(place: &Place, args: &Value, request: u64, deadline: Duration) -> (Value, bool) {
+///
+/// Only the `speaker`'s own work is seen (#8995): work this voice started
+/// on their yes ([`handed_by`]). Another person's is never read, named,
+/// asked about or stopped, and a speaker not known (none: not the lamp's
+/// owner, heard) is told so with nothing read.
+pub fn run(
+    place: &Place,
+    args: &Value,
+    request: u64,
+    speaker: Option<&str>,
+    deadline: Duration,
+) -> (Value, bool) {
+    if speaker.is_none() {
+        eprintln!(
+            "lamp-voice: tasks: request {request}: {STOP}: the speaker is not known, nothing read"
+        );
+        return (not_known(), true);
+    }
+    run_among(
+        place,
+        args,
+        request,
+        &|store, id| handed_by(store, id, speaker),
+        deadline,
+    )
+}
+
+/// [`run`] over the work going that `owns` (store, id) holds as the
+/// speaker's.
+fn run_among(
+    place: &Place,
+    args: &Value,
+    request: u64,
+    owns: &dyn Fn(&str, u64) -> bool,
+    deadline: Duration,
+) -> (Value, bool) {
     let started = Instant::now();
     let budget = deadline.min(STOP_WAIT);
     let left = || budget.saturating_sub(started.elapsed());
@@ -518,7 +599,13 @@ pub fn run(place: &Place, args: &Value, request: u64, deadline: Duration) -> (Va
         eprintln!("lamp-voice: tasks: request {request}: {STOP} could not read the work going");
         return (told("refused"), true);
     }
-    let ids = going_ids(&record);
+    let store = record["store_id"].as_str().unwrap_or_default().to_owned();
+    let all_going = going_ids(&record);
+    let ids: Vec<u64> = all_going
+        .iter()
+        .copied()
+        .filter(|&id| owns(&store, id))
+        .collect();
     let asks = asks_of(&socket, &ids, left());
     let going = going_in(&record, |id| asks.get(&id).cloned());
     let unread = ids.iter().any(|id| !asks.contains_key(id));
@@ -572,6 +659,7 @@ pub fn run(place: &Place, args: &Value, request: u64, deadline: Duration) -> (Va
         choice => choice,
     };
     let id = match choice {
+        Choice::Nothing if all_going.len() > ids.len() => return (nothing_of_yours(), true),
         Choice::Nothing => return (nothing_running(), true),
         Choice::AskWhich(labels) => {
             eprintln!(
@@ -582,7 +670,6 @@ pub fn run(place: &Place, args: &Value, request: u64, deadline: Duration) -> (Va
         }
         Choice::One(id) => id,
     };
-    let store = record["store_id"].as_str().unwrap_or_default().to_owned();
     let Some(guard) = guard(&record, format!("voice-{request}-stop-{}", nonce())) else {
         return (told("refused"), true);
     };
@@ -943,6 +1030,12 @@ mod tests {
         }
     }
 
+    /// [`super::run`] over all the work going, as the tests before #8995's
+    /// speaker rule: whose work it is is [`stop_only_the_speakers_own_work`]'s.
+    fn run(place: &Place, args: &Value, request: u64, deadline: Duration) -> (Value, bool) {
+        run_among(place, args, request, &|_, _| true, deadline)
+    }
+
     fn place(directory: &Path) -> Place {
         let flags: Vec<String> = ["--tasks-dir".to_owned(), directory.display().to_string()].into();
         crate::agent_tasks::take(&flags).unwrap().0.unwrap()
@@ -1120,6 +1213,8 @@ mod tests {
             STOP_CANNOT_STOP_LINE,
             STOP_NOT_RUNNING_LINE,
             STOP_NOTHING_RUNNING_LINE,
+            STOP_NOTHING_OF_YOURS_LINE,
+            STOP_NOT_KNOWN_LINE,
             STOP_COULD_NOT_LINE,
             STOP_BUSY_LINE,
             STOP_UNSURE_LINE,
@@ -1208,6 +1303,126 @@ mod tests {
                 .contains(STOP_NOTHING_RUNNING_LINE)
         );
         std::fs::remove_dir_all(&directory).unwrap();
+    }
+
+    /// #8995 (RL's P2 on #9685): a stop sees only the speaker's own work,
+    /// started on their yes. Another person's going work is never read,
+    /// named, asked about or stopped: not by no words, not by "that one",
+    /// not by its own words, not by its work id. The speaker's own still
+    /// stops; a speaker not known reads nothing.
+    #[test]
+    fn stop_only_the_speakers_own_work() {
+        const STORE: &str = "s-own-8995";
+        keep_handed_by(STORE, 9, Some("p-me"));
+        keep_handed_by(STORE, 7, Some("p-other"));
+        keep_handed_by(STORE, 5, None);
+        assert!(handed_by(STORE, 9, Some("p-me")));
+        assert!(!handed_by(STORE, 7, Some("p-me")));
+        assert!(!handed_by(STORE, 5, None), "no speaker owns nothing");
+        let record = |ids: &[u64]| {
+            let tasks: Vec<Value> = ids
+                .iter()
+                .map(|id| json!({"task":id,"agent":"claude","target":"office","state":"working"}))
+                .collect();
+            json!({"ok":true,"store_id":STORE,"revision":4,"tasks":tasks})
+        };
+        let mine = json!({"ok":true,"text":"Plan the London trip","target":{"engine":"claude"}});
+        let stopped = json!({"ok":true,"data":{"id":9,"stop":"stopped"}});
+        // One stop on its own tasks part: what it was sent, and its answer.
+        let stop =
+            |tag: &str, answers: Vec<(&'static str, Value)>, args: Value, speaker: Option<&str>| {
+                let directory =
+                    std::env::temp_dir().join(format!("ts-own-{tag}-{}", std::process::id()));
+                let _ = std::fs::remove_dir_all(&directory);
+                std::fs::create_dir_all(&directory).unwrap();
+                let seen = tasks_part(&directory, answers);
+                let (answered, _) = super::run(
+                    &place(&directory),
+                    &args,
+                    8,
+                    speaker,
+                    Duration::from_secs(5),
+                );
+                let sent: Vec<Value> = seen.try_iter().collect();
+                std::fs::remove_dir_all(&directory).unwrap();
+                (answered, sent)
+            };
+        let never_theirs = |answered: &Value, sent: &[Value]| {
+            assert!(!answered.to_string().contains("parser"), "{answered}");
+            for line in sent {
+                assert_ne!(
+                    line["id"], 7,
+                    "another person's work read or stopped: {line}"
+                );
+                assert_ne!(line["id"], 5, "nobody's work read or stopped: {line}");
+            }
+        };
+        let theirs_and_mine = || {
+            vec![
+                ("request.sock", record(&[7, 9, 5])),
+                ("request.sock", mine.clone()),
+                ("voice.sock", stopped.clone()),
+            ]
+        };
+        // No words, and "that one": the speaker's own only, stopped.
+        for (tag, args) in [("none", json!({})), ("that", json!({"which":"that one"}))] {
+            let (answered, sent) = stop(tag, theirs_and_mine(), args, Some("p-me"));
+            assert_eq!(answered["stop"], "stopped", "{tag}: {answered}");
+            assert_eq!(sent.last().unwrap()["op"], "stop");
+            assert_eq!(sent.last().unwrap()["id"], 9);
+            never_theirs(&answered, &sent);
+        }
+        // Another person's work by its words, or by its id: never named or
+        // stopped; the speaker is asked only about their own.
+        for (tag, args) in [
+            ("words", json!({"which":"the parser one"})),
+            ("id", json!({"task":"7"})),
+        ] {
+            let answers = vec![
+                ("request.sock", record(&[7, 9, 5])),
+                ("request.sock", mine.clone()),
+            ];
+            let (answered, sent) = stop(tag, answers, args, Some("p-me"));
+            assert_eq!(
+                answered["which"],
+                json!(["Plan the London trip"]),
+                "{tag}: {answered}"
+            );
+            assert!(
+                sent.iter().all(|line| line["op"] != "stop"),
+                "{tag}: {sent:?}"
+            );
+            never_theirs(&answered, &sent);
+        }
+        // Only another person's work going: nothing of theirs, nothing read.
+        let (answered, sent) = stop(
+            "other",
+            vec![("request.sock", record(&[7, 5]))],
+            json!({}),
+            Some("p-me"),
+        );
+        assert_eq!(answered["stop"], "nothing_of_yours", "{answered}");
+        assert_eq!(sent, [json!({"op":"tasks_now"})]);
+        never_theirs(&answered, &sent);
+        // The other person stops their own, never the speaker's.
+        let answers = vec![
+            ("request.sock", record(&[9, 7])),
+            (
+                "request.sock",
+                json!({"ok":true,"text":"Fix the parser","target":{"engine":"claude"}}),
+            ),
+            (
+                "voice.sock",
+                json!({"ok":true,"data":{"id":7,"stop":"stopped"}}),
+            ),
+        ];
+        let (answered, sent) = stop("theirs", answers, json!({}), Some("p-other"));
+        assert_eq!(answered["stop"], "stopped", "{answered}");
+        assert!(sent.iter().all(|line| line["id"] != 9), "{sent:?}");
+        // A speaker not known: told so, nothing asked of the tasks part.
+        let (answered, sent) = stop("unknown", theirs_and_mine(), json!({}), None);
+        assert_eq!(answered["stop"], "not_known", "{answered}");
+        assert!(sent.is_empty(), "{sent:?}");
     }
 
     /// The tasks part's answer: `stop` at the top level first, else in

@@ -60,9 +60,6 @@ use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
-/// `on` and nothing else: forgets reach the account's history. Off in
-/// every unit.
-pub const ENVIRONMENT: &str = "LAMP_HISTORY_FORGET";
 /// The queue's file, in the voice's state folder.
 pub const FILE: &str = "/var/lib/lampOS/voice/history-forget.json";
 /// The most ids that wait (about 600 KB); past it, see [`Pending::add_ids`].
@@ -84,10 +81,9 @@ pub const WHOLE_LAMP_BODY: &str = r#"{"all":true,"every_person":true}"#;
 /// before it reads again, as the delete's first wait.
 const RECOVER_AGAIN: std::time::Duration = std::time::Duration::from_secs(5);
 
-/// Whether [`ENVIRONMENT`] is `on`, read once.
+/// History deletion requests stay local.
 pub fn on() -> bool {
-    static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var(ENVIRONMENT).is_ok_and(|value| value == "on"))
+    false
 }
 
 /// The server's person key for a memory scope: a known person's `p-` id,

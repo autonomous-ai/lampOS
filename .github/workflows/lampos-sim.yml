@@ -21,6 +21,7 @@ on:
       - 'lampOS/crates/skills/**'
       - 'lampOS/crates/audio/**'
       - 'lampOS/crates/voice/**'
+      - 'lampOS/dev/bridge/**'
       - 'lampOS/sdk/**'
       - 'lampOS/docs/control*'
       - 'lampOS/docs/lamp.model.json'
@@ -36,6 +37,7 @@ on:
       - 'lampOS/crates/skills/**'
       - 'lampOS/crates/audio/**'
       - 'lampOS/crates/voice/**'
+      - 'lampOS/dev/bridge/**'
       - 'lampOS/sdk/**'
       - 'lampOS/docs/control*'
       - 'lampOS/docs/lamp.model.json'
@@ -61,6 +63,14 @@ jobs:
         run: |
           # The runner's mirror can stop resolving (azure.archive.ubuntu.com, #6429):
           # apt-get update exits 0 on fetch failures unless --error-on=any; then point the sources at a mirror that answers and try once more.
+          # The runner image's own third-party apt sources (packages.microsoft.com and the like): nothing is installed from
+          # them, and with --error-on=any one that answers 403 fails the job (train 1468). Ubuntu's own stay: ubuntu.sources,
+          # and any that names an Ubuntu archive or the image's mirror list (mirror+file:).
+          for s in /etc/apt/sources.list.d/*; do
+            [ -f "$s" ] || continue
+            [ "${s##*/}" = ubuntu.sources ] && continue
+            grep -qE '(archive|security|ports)\.ubuntu\.com|mirror\+file:' "$s" || { echo "apt: without $s"; sudo rm -f "$s"; }
+          done
           if ! sudo apt-get --error-on=any update; then
             # Every *.ubuntu.com name stopped resolving on GitHub's runners (11 Nov), so
             # take the first mirror outside that domain that serves this release.
@@ -123,6 +133,9 @@ jobs:
   # Free on this public repository.
   # 45 minutes, not 30 (#7193): with lamp-voice's clippy and tests in it the job takes 22 to 25, and a
   # runner half as slow again ran train 953 into the limit with every finished step green.
+  # 60, not 45 (#9674, 9 Dec): the job now takes 32 with every step green (run 48275456620, the first after
+  # #9953), most of it one compile of lamp-voice's lib tests (13 min 21 s). The slowest of each step in the ten
+  # runs since 8 Dec 17:34 (that compile 1488 s, lamp-voice's clippy 624 s, the build 347 s) put that run at about 48.
   # 18 Nov (the lead, V2 on #7570 20:09: "a queued or stuck one never holds a train"): it runs after a merge, on
   # lamp-voice's push, and by hand, never on a pull request, a train's included. The org's macOS runners were full of
   # PR runs and train 1044 waited 50 min for one. A failure here is reported on the Queue and fixed after.
@@ -130,7 +143,7 @@ jobs:
     name: lampOS virtual lamp — lamp-sim builds and tests on macOS arm64
     if: github.event_name != 'pull_request'
     runs-on: macos-15
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - name: Rust 1.96.0
@@ -147,7 +160,7 @@ jobs:
           restore-keys: lampos-sim-macos-registry-
       - name: build lamp-sim and the parts it starts
         working-directory: lampOS
-        run: cargo build --locked -p lamp-sim -p lamp-body -p lamp-control -p lamp-skills
+        run: cargo build --locked -p lamp-sim -p lamp-body -p lamp-control -p lamp-skills -p lamp-bridge
       - name: clippy for lamp-sim under macOS's cfg
         working-directory: lampOS
         run: cargo clippy --locked -p lamp-sim --all-targets -- -D warnings
@@ -159,6 +172,13 @@ jobs:
       - name: lamp-body's tests
         working-directory: lampOS
         run: cargo test --locked -p lamp-body
+      # lamp-bridge, the developer kit's door, is in the Mac bundle (lampos-sim-bundle.yml).
+      - name: clippy for lamp-bridge under macOS's cfg
+        working-directory: lampOS
+        run: cargo clippy --locked -p lamp-bridge --all-targets -- -D warnings
+      - name: lamp-bridge's tests
+        working-directory: lampOS
+        run: cargo test --locked -p lamp-bridge
       # lamp-audio under macOS's cfg (step 3, C1: the speaker's playback trait, its errors and the soft queue build
       # off Linux): clippy, and its lib tests, which include the soft queue's and the speaker's portable ones. The
       # ALSA null-device tests are cfg(linux); the debug timing test in its `it` target is left to the Linux runs.
@@ -226,7 +246,7 @@ jobs:
       # Controls state by CLOCK_MONOTONIC, not the wall clock a slow runner outran. 18 Nov (#7657 made it block): it
       # still ends "privacy switch unreadable: physical privacy closed or lost freshness" on a slow runner, after
       # `listening_ready`, because lamp-controls' loop didn't run for 134 ms, past the privacy reading's 50 ms
-      # (lamp-voice at 1069d04a6 and train 1034, 11:4x). #7675: LAMP_PRIVACY_GAP_RIDE=on (#2602) rides a stall under a second, but only in a `serve` run
+      # (lamp-voice at 1069d04a6 and train 1034, 11:4x). #7675: The gap ride (#2602) rides a stall under a second, but only in a `serve` run
       # (`GapRide::new(.. && lifetime.continuous())`); this step's directed-fixture run is finite, so the ride is inert
       # here: run 44292874929 (18 Nov 12:05Z) ended the same way, with no `privacy_gap` row. It stays non-blocking until the
       # sim's loop keeps its 50 ms or the step runs the voice as a service.

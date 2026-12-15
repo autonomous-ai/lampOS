@@ -28,8 +28,12 @@ slow rows). Its light is put back afterwards.
   `lm mirror` that opens a browser) and Part 4's programs.
   Each row starts from a warm light; a real lamp's own light is put back after the run.
   Physical Skills are left out (`lm sim` runs none) and named in every
-  report. `KNOWN` names a row that differs, with why.
+  report. `KNOWN` names a row that differs, with why, on lm sim. The container is held to every row but for the
+  differences `KNOWN_VIRTUAL` names, each with why; any other difference of such a row still fails `--strict`.
+  A row that repeats an action while something lasts (`edge`) may say it once more or fewer in a row.
 
 A row with no real recording, or one that differs, is reported and does not fail the run. A program
 that ends in an error on the virtual side (and did not on the real lamp), or that changed since it was
-recorded, fails it. `--strict` makes every difference fail: for the day all 28 match.
+recorded, fails it. `--strict` makes every difference fail: the container job runs with it, the `lm sim` job does not.
+A run that fails ends by naming each failed row, its program and what differed (on GitHub Actions each as an error too).
+On a virtual run each row's last 20 output lines are under its name and in its recording; a real lamp's are never kept.

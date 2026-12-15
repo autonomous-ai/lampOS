@@ -65,7 +65,7 @@ fn sensitive(event: &TouchEvent) -> bool {
     event.when_asleep == Some(TouchIntent::Wake)
         || matches!(
             event.when_speaking,
-            TouchIntent::Sleep | TouchIntent::FactoryReset
+            TouchIntent::Sleep | TouchIntent::FactoryReset | TouchIntent::OpenSetup
         )
 }
 

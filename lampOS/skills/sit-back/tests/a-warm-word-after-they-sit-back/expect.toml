@@ -1,5 +1,4 @@
-# 11:00, leaned in from minute 3: a word at 4; sat back at 16 and a minute
-# later, at 17, a short warm word.
+# Only sustained leans prompt a reminder. Sitting back stays quiet.
 clock = "11:00"
 
 [[expect]]
@@ -13,9 +12,3 @@ at = "4m"
 within = "1m"
 call = "say"
 args = { note = "They have been leaning in toward the desk for a while. In one short, kind line, the way a friend would, say it might be a good moment to sit back for a bit. Say nothing about their body, back, neck or looks, and nothing about health." }
-
-[[expect]]
-at = "17m"
-within = "1m"
-call = "say"
-args = { note = "They sat back after your word. Say a short, warm thanks or 'that's better' in two or three words. Nothing about their body or looks." }

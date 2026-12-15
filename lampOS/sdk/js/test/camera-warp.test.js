@@ -106,3 +106,13 @@ test('a head pitched up looks higher, and one pitched down lower (lamp-52e6: mor
   const turned = (Math.asin(up(10)) - Math.asin(up(0))) * 180 / Math.PI;
   assert.ok(Math.abs(turned - 10) < 1, `${turned}`);
 });
+
+test('a positive yaw turns the head clockwise seen from above, as measured on lamp-75c9', () => {
+  for (const base of [{}, { shoulder: 20 }, { elbow: 70, pitch: 2 }]) {
+    const a = cameraFrame(model, { ...STAND, ...base }).forward;
+    const b = cameraFrame(model, { ...STAND, ...base, yaw: 10 }).forward;
+    // Seen from above (y up), clockwise is a negative turn about +y: (a x b).y < 0.
+    const turn = a[2] * b[0] - a[0] * b[2];
+    assert.ok(turn < 0, `yaw +10 turned ${turn > 0 ? 'counter-clockwise' : 'not'} for ${JSON.stringify(base)}`);
+  }
+});

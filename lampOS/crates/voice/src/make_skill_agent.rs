@@ -56,13 +56,12 @@
 //! `write` step or a `do.task`'s service grant the voice's own check
 //! accepts, and Hermes would take the asked-for step out.
 //!
-//! With [`ONE_PATH_ENVIRONMENT`] `on` too (`LAMP_MAKE_AGENT_ONE_PATH`, on
-//! in the product's lamp-voice; #7245), a make goes to the lamp's agent when it is one the
-//! one run path takes ([`ONE_PATH_ENGINES`]: Hermes or OpenClaw), and its
+//! The one run path is always on (#7245): a make goes to the lamp's agent
+//! when it is one the
+//! one run path takes ([`ONE_PATH_ENGINES`]: Hermes, OpenClaw, Codex or Claude Code), and its
 //! line carries `"one_path":true` so lamp-tasks' make socket picks its
 //! runner by `default_agent_takes_runs` (#7133's `HarnessRunner` for a
-//! gateway agent). Off, the line and the hand-over are today's, byte for
-//! byte. A `cannot:` answer is passed on verbatim, as before (#7234). It is
+//! gateway agent). A `cannot:` answer is passed on verbatim, as before (#7234). It is
 //! the voice's make's, and the app's MAKE IT's from the coordinator's own
 //! environment ([`Agent::for_app`]), so a make typed in the app on an
 //! OpenClaw lamp goes to OpenClaw as a spoken one does.
@@ -134,7 +133,7 @@ pub const WAITING_LINE: &str = "Let me think about that a little longer.";
 /// language and rendered ahead (`second_provider::FixedClips`). Never one
 /// of [`BEGUN_LINES`]: the model may say it.
 pub const MAKE_OPENING: &str = "I'll make it now.";
-/// With the one run path ([`ONE_PATH_ENVIRONMENT`], #7371): the waiting
+/// With the one run path (#7371): the waiting
 /// line says how long. An agent's make takes about a minute warm (lamp-c0a4,
 /// 16 Nov: 63 s from the waiting line to the result) and about three cold
 /// (lamp-c0a4, 18 Nov: 184 s after a gateway restart), so it promises a few
@@ -247,6 +246,7 @@ fn openings() -> impl Iterator<Item = &'static str> {
             Language::Korean,
             Language::French,
             Language::Danish,
+            Language::Spanish,
         ]
         .into_iter()
         .filter_map(|language| language.fixed(MAKE_OPENING)),
@@ -478,19 +478,30 @@ const MOST_ANSWER_BYTES: usize = 20 * 1024;
 /// lamp-tasks' refusals that mean no make run can be had here.
 /// `no_namespace`: the wrapper or the namespace script has no make-home
 /// line yet (an older lamp-update round).
-const NOT_HELD_OFF_CODES: [&str; 3] = ["off", "not_held_off", "no_namespace"];
+/// `not_taken`: the lamp's default agent (Codex, Claude Code) takes no
+/// make here, off its direct path or outside its namespace
+/// (`lamp_tasks::skill_make::NOT_TAKEN`, #9646, #9647).
+const NOT_HELD_OFF_CODES: [&str; 4] = ["off", "not_held_off", "no_namespace", "not_taken"];
 /// lamp-tasks' refusal of a make that can't start because Harness or the
 /// gateway isn't ready yet (#7245, `lamp_tasks::skill_make::NOT_READY`).
 const NOT_READY_CODE: &str = "not_ready";
 /// The one engine a make is handed to: only Hermes has a namespace runner
 /// for a make today (lamp-tasks' `MakeHermes`, #6643's 19:14 ruling).
 pub const MAKE_ENGINE: &str = "Hermes";
-/// The one run path's switch for a make (#7245): `on`, and nothing else;
-/// off unless set.
+/// The one run path's removed switch for a make (#7245; always on since
+/// 11 Dec), kept as the name the coordinator passes on.
 pub const ONE_PATH_ENVIRONMENT: &str = "LAMP_MAKE_AGENT_ONE_PATH";
-/// With [`ONE_PATH_ENVIRONMENT`] on, the engines a make is handed to:
-/// lamp-tasks takes each through the one run path (#7133).
-pub const ONE_PATH_ENGINES: [&str; 2] = [MAKE_ENGINE, "OpenClaw"];
+/// The engines a make is handed to on the one run path:
+/// lamp-tasks takes each through the one run path (#7133), Codex and Claude
+/// Code on their direct path only while their program is lamp-update's
+/// namespaced one, as its targets answer says ([`DIRECT_ONLY_ENGINES`]),
+/// refused there otherwise (#9646, #9647).
+pub const ONE_PATH_ENGINES: [&str; 4] = [MAKE_ENGINE, "OpenClaw", "Codex", "Claude Code"];
+/// Of [`ONE_PATH_ENGINES`], those handed a make only while lamp-tasks says
+/// it takes theirs on their direct path (the targets answer's
+/// `"direct":true`, [`Agent::takes`]): off, as before this path (#9646,
+/// #9647).
+pub const DIRECT_ONLY_ENGINES: [&str; 2] = ["Codex", "Claude Code"];
 
 /// Hermes's lasting settings on the lamp (`HERMES_HOME`'s `config.yaml`),
 /// where lamp-tasks merges the lamp's provider in at its start
@@ -542,7 +553,11 @@ fn hermes_has_no_provider() -> bool {
         .unwrap_or_else(|| PathBuf::from(HERMES_SETTINGS));
     #[cfg(not(test))]
     let path = PathBuf::from(HERMES_SETTINGS);
-    std::fs::read_to_string(path).is_ok_and(|text| names_no_provider(&text))
+    // As one regular file in Hermes's folder, of at most 1 MiB (`others_file`).
+    crate::others_file::read_text(&path, 1 << 20)
+        .ok()
+        .flatten()
+        .is_some_and(|text| names_no_provider(&text))
 }
 
 /// The rules of a make run: `system` and `brief`; for a repair, the
@@ -645,9 +660,10 @@ pub fn guide_on() -> bool {
     on_with(std::env::var(GUIDE_ENVIRONMENT).ok().as_deref())
 }
 
-/// Whether the one run path's switch is on ([`ONE_PATH_ENVIRONMENT`]).
+/// The one run path is always on: its switch was removed (it was on in the
+/// product). Kept for the second route's callers.
 pub fn one_path_on() -> bool {
-    on_with(std::env::var(ONE_PATH_ENVIRONMENT).ok().as_deref())
+    true
 }
 
 /// The switches `lamp-skills pack` reads as it loads a skill, so that change
@@ -804,7 +820,7 @@ pub struct Agent {
     /// ([`GUIDE_ENVIRONMENT`]).
     pub guide: bool,
     /// Whether a make goes to the lamp's agent on the one run path, its
-    /// line carrying `"one_path":true` ([`ONE_PATH_ENVIRONMENT`]).
+    /// line carrying `"one_path":true`: always, but for a test's own agent.
     pub one_path: bool,
     /// Whether DeepSeek gets its repairs when the agent doesn't take the
     /// make (no make run, `busy`, or no first answer): the app's MAKE IT,
@@ -880,7 +896,7 @@ impl Agent {
         }
         let tasks = TASKS.get()?.clone();
         let agent = Self {
-            one_path: one_path_on(),
+            one_path: true,
             ..Self::made_with(
                 tasks,
                 Some(PathBuf::from(crate::say::DEFAULT_SOCKET)),
@@ -915,18 +931,16 @@ impl Agent {
         Self::for_app_with(
             var(ENVIRONMENT).as_deref(),
             var(GUIDE_ENVIRONMENT).as_deref(),
-            var(ONE_PATH_ENVIRONMENT).as_deref(),
             var(agent_tasks::ENVIRONMENT).as_deref(),
         )
     }
 
     /// [`Agent::for_app`] from the switch's value `switch`, the guide's
-    /// `guide`, the one run path's `one_path` and the tasks part's
-    /// directory `tasks`, absolute only.
+    /// `guide` and the tasks part's directory `tasks`, absolute only. The
+    /// one run path is always on.
     pub fn for_app_with(
         switch: Option<&str>,
         guide: Option<&str>,
-        one_path: Option<&str>,
         tasks: Option<&str>,
     ) -> Option<Self> {
         if !on_with(switch) {
@@ -940,7 +954,7 @@ impl Agent {
         // the agent doesn't take it.
         Some(Self {
             repairs_if_untaken: true,
-            one_path: on_with(one_path),
+            one_path: true,
             ..Self::made_with(tasks, None, on_with(guide))
         })
     }
@@ -959,8 +973,7 @@ impl Agent {
             },
             make_within: MAKE_WITHIN,
             guide,
-            // The one run path (#7245): `for_voice` and `for_app` set it
-            // from its switch.
+            // The one run path (#7245): `for_voice` and `for_app` set it.
             one_path: false,
             repairs_if_untaken: false,
             may_run_on: false,
@@ -981,14 +994,16 @@ impl Agent {
     /// Who the lamp's agent is, as the person calls it ("Hermes",
     /// "OpenClaw"), from the tasks part's targets; none without one.
     pub fn engine(&self) -> Option<&'static str> {
-        self.lamp_agent().0
+        self.lamp_agent().0.map(|(engine, _)| engine)
     }
 
-    /// The lamp's agent ([`Agent::engine`]) and whether there is surely
-    /// none, from one targets ask (#7375): `(None, true)` only when the
-    /// tasks part answered its targets with no `lamp` one; down, slow or
-    /// refused, it is `(None, false)`, not known.
-    pub fn lamp_agent(&self) -> (Option<&'static str>, bool) {
+    /// The lamp's agent ([`Agent::engine`]) with whether lamp-tasks takes
+    /// its make on its direct path (`"direct":true`, Codex or Claude Code,
+    /// #9646, #9647, [`Agent::takes`]), and whether there is surely none,
+    /// from one targets ask (#7375): `(None, true)` only when the tasks part
+    /// answered its targets with no `lamp` one; down, slow or refused, it is
+    /// `(None, false)`, not known.
+    pub fn lamp_agent(&self) -> (Option<(&'static str, bool)>, bool) {
         let Some(answer) = agent_tasks::ask(
             &self.tasks.join("request.sock"),
             &json!({"op":"targets"}),
@@ -997,7 +1012,8 @@ impl Agent {
             return (None, false);
         };
         (
-            agent_tasks::lamp_target_in(&answer),
+            agent_tasks::lamp_target_in(&answer)
+                .map(|engine| (engine, agent_tasks::lamp_direct_in(&answer))),
             agent_tasks::surely_no_lamp_target(&answer),
         )
     }
@@ -1018,15 +1034,19 @@ impl Agent {
     }
 
     pub fn hermes(&self) -> Option<&'static str> {
-        self.takes(self.engine()?)
+        let (engine, direct) = self.lamp_agent().0?;
+        self.takes(engine, direct)
     }
 
-    /// [`Agent::hermes`] for the lamp's agent `engine`, as [`Agent::engine`]
-    /// gave it: so a make asks the tasks part once, and tells a lamp with
+    /// [`Agent::hermes`] for the lamp's agent `engine`, as [`Agent::lamp_agent`]
+    /// gave it with `direct`: so a make asks the tasks part once, and tells a lamp with
     /// no agent ([`Agent::engine`] none) from one whose agent isn't taken.
     /// Hermes with no AI provider ([`hermes_has_no_provider`]) is never
-    /// handed a make: DeepSeek makes it alone, with its repairs.
-    pub fn takes(&self, engine: &'static str) -> Option<&'static str> {
+    /// handed a make: DeepSeek makes it alone, with its repairs. Codex and
+    /// Claude Code ([`DIRECT_ONLY_ENGINES`]) only with `direct`: lamp-tasks
+    /// takes their make on their direct path alone, so without it the make
+    /// is as before (#9646, #9647, P2 on #9947).
+    pub fn takes(&self, engine: &'static str, direct: bool) -> Option<&'static str> {
         if engine == MAKE_ENGINE && hermes_has_no_provider() {
             eprintln!(
                 "lamp-voice: a skill made here: the lamp's agent is {engine}, with no AI provider \
@@ -1036,6 +1056,12 @@ impl Agent {
         }
         if engine == MAKE_ENGINE {
             return Some(engine);
+        }
+        if self.one_path && DIRECT_ONLY_ENGINES.contains(&engine) && !direct {
+            eprintln!(
+                "lamp-voice: a skill made here: the lamp's agent is {engine}, whose make lamp-tasks takes only on its direct path, not on here: not handed over, DeepSeek makes it alone"
+            );
+            return None;
         }
         if self.one_path && ONE_PATH_ENGINES.contains(&engine) {
             eprintln!(
@@ -1224,16 +1250,8 @@ pub fn service_asked(
     words: &str,
     linked: impl FnOnce() -> Option<Vec<String>>,
 ) -> Option<&'static str> {
-    let words: Vec<String> = words
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|word| !word.is_empty())
-        .map(str::to_lowercase)
-        .collect();
-    let said = |phrase: &[&str]| {
-        words
-            .windows(phrase.len())
-            .any(|run| run.iter().zip(phrase).all(|(word, wanted)| word == wanted))
-    };
+    let words = words_of(words);
+    let said = |phrase: &[&str]| says(&words, phrase);
     if let Some((code, _)) = SERVICE_WORDS.iter().find(|(_, phrase)| said(phrase)) {
         return Some(code);
     }
@@ -1249,22 +1267,54 @@ pub fn service_asked(
 /// by naming the grant (`LAMP_MAKE_NO_CANNOT`; the lead's rule, the first
 /// builder on #7261: the bare word decides nothing). None names none.
 pub fn service_hint(words: &str) -> Option<&'static str> {
-    let words: Vec<String> = words
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|word| !word.is_empty())
-        .map(str::to_lowercase)
-        .collect();
-    let said = |phrase: &[&str]| {
-        words
-            .windows(phrase.len())
-            .any(|run| run.iter().zip(phrase).all(|(word, wanted)| word == wanted))
-    };
+    let words = words_of(words);
+    let said = |phrase: &[&str]| says(&words, phrase);
     let all = || SERVICE_WORDS.iter().chain(LINKED_WORDS);
     // A service's own name first ("Linear" over "issues"), then any word.
     all()
         .find(|(code, phrase)| code.starts_with(phrase[0]) && said(phrase))
         .or_else(|| all().find(|(_, phrase)| said(phrase)))
         .map(|(code, _)| *code)
+}
+
+/// Whether a draft's grant of the service `code` is one the request means
+/// (#10046): `words` name it by [`SERVICE_WORDS`] or [`LINKED_WORDS`],
+/// linked or not, or `linked` (the codes `lamp-services` tells linked now,
+/// asked only when no word names it, as for [`service_asked`]) holds it,
+/// so "every morning at eight, read me my schedule" granted
+/// `google_calendar-read` is a service skill with the calendar linked. A
+/// grant of a service neither named nor in a list `lamp-services` tells
+/// was copied from the services example
+/// (`make_skill_local::web_task_for_agent`: `github-read` for "the latest
+/// SpaceX launch"); with no list told (`lamp-services` down or late), every
+/// grant counts, as before #10046. Whole words, any case.
+pub fn service_meant(
+    words: &str,
+    code: &str,
+    linked: impl FnOnce() -> Option<Vec<String>>,
+) -> bool {
+    let words = words_of(words);
+    SERVICE_WORDS
+        .iter()
+        .chain(LINKED_WORDS)
+        .any(|(named, phrase)| *named == code && says(&words, phrase))
+        || linked().is_none_or(|linked| linked.iter().any(|kept| kept == code))
+}
+
+/// `words` as whole words, lowercase, for [`says`].
+fn words_of(words: &str) -> Vec<String> {
+    words
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .map(str::to_lowercase)
+        .collect()
+}
+
+/// Whether `words` ([`words_of`]) hold `phrase`, its words in order.
+fn says(words: &[String], phrase: &[&str]) -> bool {
+    words
+        .windows(phrase.len())
+        .any(|run| run.iter().zip(phrase).all(|(word, wanted)| word == wanted))
 }
 
 /// lamp-tasks' code only, never the run's words.
@@ -1403,12 +1453,23 @@ pub(crate) mod tests {
                         }
                         "targets" => match engine {
                             Some(engine) => {
+                                let engine_was = Some(engine);
                                 let engine = match engine {
                                     "old" | "not_held_off" | "no_namespace" | "busy"
                                     | "run_failed" | "not_ready" => "hermes",
+                                    CODEX_NOT_TAKEN | CODEX_NOT_DIRECT => "codex",
                                     engine => engine,
                                 };
-                                json!({"ok":true,"targets":[{"alias":"lamp","engine":engine}]})
+                                let mut lamp = json!({"alias":"lamp","engine":engine});
+                                // lamp-tasks' Codex or Claude Code on its
+                                // direct path (#9646, #9647); not so with
+                                // its direct switch off.
+                                if matches!(engine, "codex" | "claude")
+                                    && engine_was != Some(CODEX_NOT_DIRECT)
+                                {
+                                    lamp["direct"] = json!(true);
+                                }
+                                json!({"ok":true,"targets":[lamp]})
                             }
                             None => json!({"ok":true,"targets":[]}),
                         },
@@ -1425,6 +1486,11 @@ pub(crate) mod tests {
                             ) =>
                         {
                             json!({"ok":false,"error":engine.unwrap(),"message":"no"})
+                        }
+                        "skill_make"
+                            if matches!(engine, Some(CODEX_NOT_TAKEN | CODEX_NOT_DIRECT)) =>
+                        {
+                            json!({"ok":false,"error":"not_taken","message":"no"})
                         }
                         "skill_make" => {
                             let _ = writeln!(stream, "{}", json!({"ok":true,"started":true}));
@@ -1567,6 +1633,55 @@ pub(crate) mod tests {
         assert_eq!(asked["text"], WAITING_LINE);
     }
 
+    /// A stub whose lamp's agent is Codex on its direct path by its targets
+    /// answer, yet whose lamp-tasks refuses the make `not_taken` (its
+    /// wrapper replaced between the two asks).
+    pub(crate) const CODEX_NOT_TAKEN: &str = "codex_not_taken";
+    /// A stub whose lamp's agent is Codex with its direct switch off: its
+    /// targets answer has no `"direct":true`, and a make is `not_taken`.
+    pub(crate) const CODEX_NOT_DIRECT: &str = "codex_not_direct";
+
+    /// #9646, #9647 (P2 on #9947): with the one run path on, a Codex lamp
+    /// whose lamp-tasks takes no make on its direct path (its targets
+    /// answer without `"direct":true`) is not taken ([`Agent::hermes`]
+    /// none), as before Codex was a one-path engine. With `"direct":true`,
+    /// it is.
+    #[test]
+    fn a_codex_lamp_with_its_direct_path_off_is_not_handed_a_make() {
+        let off = stub(Some(CODEX_NOT_DIRECT), Arc::new(|_: &str| Some("x".into())));
+        let agent = Agent {
+            one_path: true,
+            ..off.agent()
+        };
+        assert_eq!(agent.lamp_agent(), (Some(("Codex", false)), false));
+        assert_eq!(agent.engine(), Some("Codex"));
+        assert_eq!(agent.hermes(), None);
+        assert_eq!(agent.takes("Claude Code", false), None);
+        assert_eq!(agent.takes("OpenClaw", false), Some("OpenClaw"));
+        let on = stub(Some("codex"), Arc::new(|_: &str| Some("x".into())));
+        let agent = Agent {
+            one_path: true,
+            ..on.agent()
+        };
+        assert_eq!(agent.lamp_agent(), (Some(("Codex", true)), false));
+        assert_eq!(agent.hermes(), Some("Codex"));
+        assert_eq!(agent.takes("Claude Code", true), Some("Claude Code"));
+    }
+
+    /// #9646, #9647 (P2-3 on #9947): with the one run path on, a make on a
+    /// Codex lamp whose lamp-tasks takes none (`not_taken`) is
+    /// [`NotWritten::NoMakeRun`], so DeepSeek makes the skill as before.
+    #[test]
+    fn a_make_codex_is_not_taken_for_is_no_make_run() {
+        let tasks = stub(Some(CODEX_NOT_TAKEN), Arc::new(|_: &str| Some("x".into())));
+        let agent = Agent {
+            one_path: true,
+            ..tasks.agent()
+        };
+        assert_eq!(agent.hermes(), Some("Codex"));
+        assert_eq!(agent.write("S", "B", false), Err(NotWritten::NoMakeRun));
+    }
+
     /// The first builder's guard on #6643: no make run, no hand-over.
     /// An older lamp-tasks with no make socket, or one whose run can't be
     /// held off, is [`NotWritten::NoMakeRun`]; nothing is prepared.
@@ -1598,7 +1713,10 @@ pub(crate) mod tests {
         let none = stub(None, Arc::new(|_: &str| None));
         assert_eq!(none.agent().lamp_agent(), (None, true));
         let hermes = stub(Some("hermes"), Arc::new(|_: &str| None));
-        assert_eq!(hermes.agent().lamp_agent(), (Some("Hermes"), false));
+        assert_eq!(
+            hermes.agent().lamp_agent(),
+            (Some(("Hermes", false)), false)
+        );
         let refused = stub(Some(UNANSWERED), Arc::new(|_: &str| None));
         assert_eq!(refused.agent().lamp_agent(), (None, false));
         assert_eq!(refused.agent().engine(), None);
@@ -1773,6 +1891,68 @@ pub(crate) mod tests {
         );
     }
 
+    /// #10046: a grant's service is meant when the words name it, linked or
+    /// not, by either list, or when it is linked on the lamp (a request in
+    /// other words, or another language); one neither named nor linked was
+    /// copied from the services example. With no list told (`lamp-services`
+    /// down or late) every grant is meant, as before.
+    #[test]
+    fn a_service_is_meant_when_the_words_name_it_or_it_is_linked() {
+        let nothing = || Some(vec![]);
+        let unknown = || None;
+        assert!(service_meant(
+            "read my GitHub notifications at nine",
+            "github",
+            nothing
+        ));
+        assert!(service_meant(
+            "say my new issues at nine",
+            "github",
+            nothing
+        ));
+        assert!(service_meant(
+            "when I sit down, read my agenda",
+            "google_calendar",
+            nothing
+        ));
+        assert!(service_meant(
+            "every morning at eight, read me my new mail",
+            "gmail",
+            || panic!("never asked when the words name it")
+        ));
+        let space = "when I say space news, tell me the latest SpaceX launch";
+        assert!(!service_meant(space, "github", nothing));
+        assert!(service_meant(space, "github", unknown));
+        assert!(!service_meant(space, "github", || Some(vec![
+            "gmail".to_owned()
+        ])));
+        assert!(service_meant(space, "github", || Some(vec![
+            "github".to_owned()
+        ])));
+        assert!(!service_meant(
+            "every morning at eight, read me the top Hacker News story",
+            "github",
+            nothing
+        ));
+        assert!(!service_meant(
+            "read my GitHub notifications",
+            "gmail",
+            nothing
+        ));
+        let schedule = "every morning at eight, read me my schedule";
+        let calendar = || Some(vec!["google_calendar".to_owned()]);
+        assert!(service_meant(schedule, "google_calendar", calendar));
+        assert!(!service_meant(schedule, "google_calendar", nothing));
+        assert!(service_meant(schedule, "google_calendar", unknown));
+        // A deliberate non-English request ("every morning at eight, read me
+        // my schedule" in French): no word list names it, the link does.
+        assert!(service_meant(
+            "chaque matin à huit heures, lis-moi mon programme",
+            "google_calendar",
+            calendar
+        ));
+    }
+
     /// The first builder on #7261 (the lead's rule): the bare word never
     /// routes a make to the agent for a service not linked, with
     /// `LAMP_MAKE_NO_CANNOT` on or off; it is only a hint for the lamp's own
@@ -1870,8 +2050,8 @@ pub(crate) mod tests {
         );
     }
 
-    /// #7245, lamp-c0a4 (13333, OpenClaw, 11:46): with
-    /// `LAMP_MAKE_AGENT_ONE_PATH` on, a make on an OpenClaw lamp is handed
+    /// #7245, lamp-c0a4 (13333, OpenClaw, 11:46): with the one run path
+    /// (always on), a make on an OpenClaw lamp is handed
     /// to OpenClaw, never "DeepSeek makes it alone", and its line asks
     /// lamp-tasks for the one run path.
     #[test]
@@ -1892,8 +2072,39 @@ pub(crate) mod tests {
         assert_eq!(make["engine"], json!("OpenClaw"));
     }
 
-    /// #7245: the switch off, an OpenClaw lamp is as today: not handed
-    /// over, and a line sent anyway has no `one_path`.
+    /// #9646, #9647: on the one run path, a make on a Codex or Claude
+    /// Code lamp is handed over on it as OpenClaw's (lamp-tasks takes it on
+    /// the agent's direct path only through its namespaced wrapper), its
+    /// card marked as that agent's; a test's own agent without it is not.
+    #[test]
+    fn with_the_one_path_on_a_make_on_codex_or_claude_is_handed_over_on_it() {
+        for (engine, name, with) in [
+            ("codex", "Codex", crate::made_skill::MadeWith::Codex),
+            (
+                "claude",
+                "Claude Code",
+                crate::made_skill::MadeWith::ClaudeCode,
+            ),
+        ] {
+            let tasks = stub(Some(engine), Arc::new(|_: &str| Some("x".to_owned())));
+            assert_eq!(tasks.agent().hermes(), None, "{engine}");
+            let agent = Agent {
+                one_path: true,
+                ..tasks.agent()
+            };
+            assert_eq!(agent.hermes(), Some(name));
+            assert_eq!(agent.write("S", "B", false).unwrap(), "x");
+            let sent = tasks.sent.lock().unwrap().clone();
+            let make = sent.iter().find(|line| line["op"] == "skill_make").unwrap();
+            assert_eq!(make["one_path"], json!(true));
+            assert_eq!(make["engine"], json!(name));
+            assert_eq!(crate::made_skill::MadeWith::of_engine(name), with);
+        }
+    }
+
+    /// #7245: an agent without the one run path (a test's own) on an
+    /// OpenClaw lamp: not handed over, and a line sent anyway has no
+    /// `one_path`.
     #[test]
     fn with_the_one_path_off_a_make_on_openclaw_is_as_today() {
         let tasks = stub(Some("openclaw"), Arc::new(|_: &str| Some("x".to_owned())));
@@ -1911,7 +2122,7 @@ pub(crate) mod tests {
         );
     }
 
-    /// #7245: with the switch on, a Hermes lamp's make is handed over as
+    /// #7245: with the one run path, a Hermes lamp's make is handed over as
     /// before, its line carrying `one_path` too.
     #[test]
     fn with_the_one_path_on_a_make_on_hermes_carries_it() {
@@ -1930,7 +2141,10 @@ pub(crate) mod tests {
     #[test]
     fn the_one_path_switch_is_on_only_when_set_on() {
         assert_eq!(ONE_PATH_ENVIRONMENT, "LAMP_MAKE_AGENT_ONE_PATH");
-        assert_eq!(ONE_PATH_ENGINES, ["Hermes", "OpenClaw"]);
+        assert_eq!(
+            ONE_PATH_ENGINES,
+            ["Hermes", "OpenClaw", "Codex", "Claude Code"]
+        );
     }
 
     /// #7371: off, the waiting line is today's, byte for byte; with the one
@@ -1957,15 +2171,15 @@ pub(crate) mod tests {
     #[test]
     fn the_apps_agent_is_had_only_with_its_switch_and_a_tasks_part() {
         let tasks = Some("/run/lampos-tasks");
-        let agent = Agent::for_app_with(Some("on"), None, None, tasks).unwrap();
+        let agent = Agent::for_app_with(Some("on"), None, tasks).unwrap();
         assert_eq!(agent.tasks, PathBuf::from("/run/lampos-tasks"));
         assert_eq!(agent.say, None);
         assert!(!agent.guide);
         assert!(agent.repairs_if_untaken);
-        assert!(!agent.one_path);
+        assert!(agent.one_path);
         assert_eq!(agent.within, WRITE_WITHIN);
         assert_eq!(agent.make_within, MAKE_WITHIN);
-        let guided = Agent::for_app_with(Some("on"), Some("on"), None, tasks).unwrap();
+        let guided = Agent::for_app_with(Some("on"), Some("on"), tasks).unwrap();
         assert!(guided.guide);
         assert_eq!(guided.within, GUIDED_WRITE_WITHIN);
         assert_eq!(guided.most_repairs(), GUIDED_MOST_REPAIRS);
@@ -1977,20 +2191,19 @@ pub(crate) mod tests {
             (Some("on"), Some("run/lampos-tasks")),
         ] {
             assert!(
-                Agent::for_app_with(switch, Some("on"), Some("on"), folder).is_none(),
+                Agent::for_app_with(switch, Some("on"), folder).is_none(),
                 "{switch:?} {folder:?}"
             );
         }
     }
 
     /// The app's MAKE IT takes the one run path as the voice's make does
-    /// (#7245): with `LAMP_MAKE_AGENT_ONE_PATH` on, a make typed in the app
-    /// on an OpenClaw lamp is handed to OpenClaw, its line carrying
-    /// `one_path`; off, Hermes only, as before.
+    /// (#7245): a make typed in the app on an OpenClaw lamp is handed to
+    /// OpenClaw, its line carrying `one_path`.
     #[test]
-    fn the_apps_make_takes_the_one_run_path_with_its_switch() {
+    fn the_apps_make_takes_the_one_run_path() {
         let tasks = Some("/run/lampos-tasks");
-        let on = Agent::for_app_with(Some("on"), None, Some("on"), tasks).unwrap();
+        let on = Agent::for_app_with(Some("on"), None, tasks).unwrap();
         assert!(on.one_path);
         assert_eq!(on.say, None);
         let stubbed = stub(Some("openclaw"), Arc::new(|_: &str| Some("x".to_owned())));
@@ -2003,10 +2216,6 @@ pub(crate) mod tests {
         let sent = stubbed.sent.lock().unwrap().clone();
         let make = sent.iter().find(|line| line["op"] == "skill_make").unwrap();
         assert_eq!(make["one_path"], json!(true));
-        for value in [None, Some("off"), Some("ON")] {
-            let off = Agent::for_app_with(Some("on"), None, value, tasks).unwrap();
-            assert!(!off.one_path, "{value:?}");
-        }
     }
 
     /// #6811 (`LAMP_MAKE_MAY_RUN_ON`): a voice make that may run on is

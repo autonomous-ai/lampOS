@@ -20,7 +20,7 @@
 //! most [`KEPT_OFFLINE`] wait in memory, the oldest dropped first, and go
 //! on reconnect; a restart of `lamp-cloud` loses them.
 //!
-//! A named text (guard mode with `LAMP_GUARD_NAMES=on`, #2562) is sent
+//! A named text (older senders, #2562) is sent
 //! named only when it can go at once, with the broker there, and the eyes'
 //! `tellable` file, read just then, still has a yes from each one it names
 //! (`lamp_msgs::known::still_tellable`, [`Outbox::due_checked`]): a text

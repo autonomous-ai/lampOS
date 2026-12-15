@@ -1,5 +1,5 @@
 //! While the lamp has an answer in hand for someone, that person comes first
-//! (`LAMP_ASKER_FIRST=on`, #829).
+//! (#829).
 //!
 //! Why: on lamp-4ace on 2026-10-16 at 14:21, in the busy office after
 //! lunch, "Hey Lamp, I got the job today!" was answered by nothing for
@@ -46,15 +46,13 @@
 //! - **Off, record or on** ([`Mode`]): `record` judges and writes the same
 //!   record but never keeps the turn, so the margin can be set from the
 //!   lamp's own levels before the rule acts (the first builder at 21:35).
+//!   The voice always records ([`Mode::from_environment`]), as the product
+//!   ran it; the switch that chose the mode is removed.
 //!
 //! Levels are on the face's scale (`ring_face::level_of`): 0 is -48 dBFS
 //! or under, 255 is -14 dBFS or over, 7.5 to a decibel.
 
 use std::collections::VecDeque;
-
-/// Where the coordinator reads whether the rule is applied: `on`, or
-/// `record` to judge without acting.
-pub const ENVIRONMENT: &str = "LAMP_ASKER_FIRST";
 
 /// How much quieter than the asker new speech may be and still take the
 /// turn: 6 dB. Not yet measured on the voice's microphone: a start from
@@ -107,16 +105,9 @@ pub enum Mode {
 }
 
 impl Mode {
+    /// The voice's mode: always [`Mode::Record`], the product's.
     pub fn from_environment() -> Self {
-        Self::from(std::env::var(ENVIRONMENT).ok().as_deref())
-    }
-
-    fn from(value: Option<&str>) -> Self {
-        match value {
-            Some("on") => Self::On,
-            Some("record") => Self::Record,
-            _ => Self::Off,
-        }
+        Self::Record
     }
 
     pub fn applies(self) -> bool {
@@ -152,17 +143,6 @@ struct Asker {
 /// middle and upper tenth, and how many of its blocks were judged.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Kept {
-    pub asker: u8,
-    pub heard: u8,
-    pub upper: u8,
-    pub blocks: usize,
-}
-
-/// How loud new speech has been against the asker: the asker's level, the
-/// speech's middle and upper tenth, and how many of its blocks were heard
-/// (`motion_voice`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Levels {
     pub asker: u8,
     pub heard: u8,
     pub upper: u8,
@@ -323,31 +303,6 @@ impl AskerFirst {
         }
     }
 
-    /// How loud the speech that began at `from_us`, heard by `now_us`, has
-    /// been against `turn`'s asker: none without the asker's level for that
-    /// turn, or with no speech block of its own yet. It judges nothing and
-    /// keeps nothing (`motion_voice`, #1712's B).
-    pub fn levels_since(&self, turn: u64, from_us: u64, now_us: u64) -> Option<Levels> {
-        let asker = self.asker.filter(|asker| asker.turn == turn)?;
-        let levels: Vec<u8> = self
-            .since
-            .iter()
-            .filter(|(at, _)| *at >= from_us && *at <= now_us)
-            .map(|(_, level)| *level)
-            .collect();
-        if levels.is_empty() {
-            return None;
-        }
-        let blocks = levels.len();
-        let (heard, upper) = middle_and_upper(levels);
-        Some(Levels {
-            asker: asker.level,
-            heard,
-            upper,
-            blocks,
-        })
-    }
-
     /// Whether the rule has not yet said it kept `turn`; after this, it has.
     pub fn first_for(&mut self, turn: u64) -> bool {
         self.kept.replace(turn) != Some(turn)
@@ -376,41 +331,9 @@ mod tests {
         assert_eq!(rule.asked(turn, ended_ms * MS), Some(level));
     }
 
-    /// `motion_voice`'s reading (#1712's B): the levels of speech begun at
-    /// a time against the turn's asker, only its own blocks, judging
-    /// nothing; none for another turn, before the asker's level, or with no
-    /// block of its own yet.
     #[test]
-    fn levels_since_reads_its_own_blocks_against_the_asker() {
-        let mut rule = AskerFirst::default();
-        assert_eq!(rule.levels_since(1, 0, 10_000 * MS), None);
-        asked(&mut rule, 1, 150, 1_000);
-        assert_eq!(rule.levels_since(1, 1_100 * MS, 2_000 * MS), None);
-        // Room talk before it, then its own blocks.
-        speech(&mut rule, 1_100, 10, 60);
-        let end = speech(&mut rule, 1_300, 10, 140);
-        let levels = rule.levels_since(1, 1_300 * MS, end).unwrap();
-        assert_eq!(
-            levels,
-            Levels {
-                asker: 150,
-                heard: 140,
-                upper: 140,
-                blocks: 10
-            }
-        );
-        assert_eq!(rule.levels_since(2, 1_300 * MS, end), None);
-        // It judges nothing: the rule's own record is untouched.
-        assert!(rule.first_for(1));
-    }
-
-    #[test]
-    fn on_or_record_switches_it_on() {
-        assert_eq!(Mode::from(Some("on")), Mode::On);
-        assert_eq!(Mode::from(Some("record")), Mode::Record);
-        for value in [None, Some(""), Some("off"), Some("1"), Some("ON")] {
-            assert_eq!(Mode::from(value), Mode::Off, "{value:?}");
-        }
+    fn the_voice_records_and_on_or_record_apply() {
+        assert_eq!(Mode::from_environment(), Mode::Record);
         assert!(Mode::On.applies() && Mode::Record.applies() && !Mode::Off.applies());
     }
 

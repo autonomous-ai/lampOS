@@ -1,5 +1,229 @@
 # Schedule: timers and reminders that survive a restart
 
+## Evaluation request observation
+
+`cargo build -p lamp-schedule --example recovery_timer` builds a separate
+Linux-only evaluation tool. Product units do not install or invoke it.
+Its observation mode's four arguments are the stored intent's store ID, expected revision,
+request key and duration in seconds. IDs and keys are 32 lowercase hex
+characters; numbers are canonical unsigned decimal. The caller must read
+these from its own durable intent, recorded before the sole guarded Set.
+
+The tool uses the existing bounded client on the fixed Schedule socket. It
+sends only Status and unfiltered ListSet requests. It checks one store and
+revision across every page and the final status, strictly advancing item
+IDs, a complete cursor sequence and an item count matching both statuses.
+It examines at most 128 items in at most 128 pages of up to eight items;
+the reply byte cap can make a page smaller. All socket calls share five
+seconds, with at most one second per call. The caller must apply an outer
+eight-second process bound as well; filesystem or process stalls are not
+an observed absence. No retry or mutation request is sent by observation mode.
+Schedule retains its normal read-side clock maintenance and offered-item
+bookkeeping; any resulting revision change makes this observation incomplete.
+
+The JSON output has numeric fields only: `version`, `state`, `code`,
+`revision`, `id`, `delivery` and `due_unix_ms`. Exit 0 means an observation:
+
+- State 1: exactly one active item has the saved key. It is a room-owned,
+  unsnoozed, non-repeating timer on delivery 1, with its original due time
+  equal to creation time plus the recorded duration. The item identity and
+  snapshot revision are returned. This is a candidate for a later check,
+  not permission to cancel without another guarded read.
+- State 2: the complete snapshot has no active item with that key and its
+  revision exceeds the saved Set guard. The original guarded Set cannot
+  newly commit at that obsolete revision. Exact replay of a previously
+  completed request returns its existing receipt rather than creating one.
+
+State 0 and exit 3 mean incomplete: code 1 input, 2 transport, 3 snapshot,
+4 candidate metadata, 5 equal-revision uncertainty, or 6 non-Linux host.
+Any other exit or missing output is also incomplete. A repeated key, later
+delivery, changed duration, person-owned item, missing readback metadata or
+inconsistent snapshot yields no candidate. A revision equal to the saved
+guard never establishes absence, even if the current list is empty.
+
+Before consuming either successful state, the future worker must hold the
+recovery lock and establish that the single creator ended or is fenced by
+the closed generation. It must never resend Set during recovery. Before
+cancelling a candidate it must re-read the same store, request key, ID,
+delivery and due time, and use that read's revision guard. A concurrent
+change keeps recovery incomplete. Observation alone does not provide saved
+intent, generation closure or cancellation. The separate creation mode below
+records intent, and restoration mode reconciles it. Kit integration remains
+unimplemented.
+Existing kit/runner pins are unchanged. No device timing or full recovery
+claim follows from this component.
+
+Host tests use the real Schedule engine and private SQLite stores for
+normal matching, later mutation receipts, paging through all 128 items,
+natural acknowledgement, snooze, room/person ownership, duplicate keys and
+the revision boundary. Altered replies exercise missing fields, cursor
+errors and changed snapshots. Every request made by the observer is checked
+to be one of its two read operations; synthetic labels never enter output.
+
+## Evaluation fixture preparation
+
+`recovery_timer prepare-shared GENERATION` prepares a fresh generation before
+any creation job is dispatched. This Linux/root-only mode inherits the held
+recovery lock on standard input, using the same identity and close-on-exec
+checks as `restore-shared`. The caller keeps its descriptor through staging.
+It creates `/var/lib/ee9784-ab/receipts` exclusively beneath the existing
+root-owned stage parent, syncs the parent, commits an empty schema-2 ledger,
+and writes/syncs the exact mode-0600 generation file last. No Schedule socket
+is opened. The caller must bound the complete process, including sync, to
+40 seconds and treat every nonzero exit or timeout as incomplete staging.
+
+An existing directory, even a partly prepared one, is retained and refused;
+preparation never clears or replaces history. A failed preparation admits no
+creation job. Creation now requires an existing intents directory and stored
+snapshot before any Schedule call. Restoration can close a prepared empty
+generation with no Schedule calls; missing history still stays incomplete.
+Preparation's exit-zero numeric receipt has state **3**, with version 1 and
+all other fields zero. State 3 means prepared, not restored or ready for audio.
+Errors retain the state-0/code/exit-3 schema. Artifact rebuilding, shell staging,
+manager dispatch and the exact device drill remain integration work.
+
+## Evaluation fixture creation
+
+The separate `recovery_timer create GENERATION KEY` mode records and creates
+one scene-D room timer. It is Linux/root-only and requires the existing
+private `/var/lib/ee9784-ab/receipts` stage, its exact generation file and
+durable ledger from preparation.
+It takes the same `/run/ee9784-ab-putback.lock` as recovery, then checks the
+generation and absence of `closed` while holding that lock through completion.
+An occupied lock returns incomplete immediately. Generation mismatch, a
+closed stage, symlink components or unsuitable ownership/modes make no
+Schedule call. This is a cooperating-root contract, not protection against
+another root process deliberately replacing the lock or stage.
+
+The timer's duration is fixed at 450 seconds and its label matches the sealed
+scene-D source. The helper sets no person. Generation and operation key are
+32 lowercase hex characters chosen by the stage owner and dispatcher; there
+is no caller-supplied timer text, duration or socket in this mode. The source
+comparison in #10421 must still be repeated on the selected sealed source.
+
+The ledger lives under `receipts/intents`, using Schedule's existing private
+SQLite `Store` as an opaque snapshot store. This is separate from the live
+Schedule database. Its schema holds generation, store ID, exact revision,
+operation key, duration and numeric outcome, never the label. Schema 2 adds
+cancelling/done outcomes to pending/owned; schema 1 pending/owned snapshots
+are read and written as schema 2 at the next commit.
+There are at most 64 records and 65536 snapshot bytes. Malformed records,
+another generation/store, a regressed revision, any non-owned operation, a
+repeated key or a full ledger stop creation. Records are retained; archival
+belongs to explicit staging.
+
+Creation reads Status, commits and syncs the pending guard through `Store`,
+and only then sends one guarded Set. It verifies the committed reply and the
+observation reader's exact candidate before committing the owned receipt.
+No Set is retried. Every failed commit ends the invocation, including a
+commit that may already be durable. Lost replies or failed readback retain
+the pending record. A repeated key is refused even after an owned commit.
+
+Creation has one 15-second IPC budget, at most five seconds per exchange.
+Its manager-owned service must retain the existing 60-second RuntimeMaxSec,
+five-second TimeoutStopSec and control-group termination boundary; filesystem
+sync is outside the IPC budget. The dispatcher must retain the same key for
+that one operation and never launch a second operation after an uncertain
+reply. The helper itself does not launch the manager service.
+
+Output uses the observation schema: state 1 is verified and durably recorded
+ownership; exit 3/state 0 is incomplete. Additional codes are 7 ledger/path
+storage, 8 generation/closure, and 9 busy recovery lock. Code 6 also covers a
+non-root creation invocation. No label or raw error is printed.
+
+The existing kit still dispatches its previous worker. These modes are not
+installed, launched or reconciled by it. The next integration must invoke
+restoration below and verify its result before removing the stage. Do not
+treat the creation component alone as a complete restoration path. Host controls
+include SQLite intent visibility before Set, lost replies, commit errors
+before/after durability, a replaced store, repeated keys, path modes/links,
+and a killed child whose pending intent survives and whose lock is released.
+That child uses a synthetic Set boundary, not a device or a real systemd unit.
+
+## Evaluation fixture restoration
+
+`recovery_timer restore GENERATION` is a separate Linux/root-only invocation.
+It takes the same nonblocking exclusive recovery flock as creation, checks the
+private stage and generation, and syncs an empty `closed` marker and its parent
+directory. Existing root-owned regular single-link markers with mode 0600 or
+0644 are accepted. The generation stays closed on every later error. Only then
+does it open the existing private intents directory and ledger; missing history
+is incomplete, not an empty successful run. No Set is sent during restoration.
+
+Each pending, owned or cancelling record is observed using its retained store,
+key, original guard and duration. A complete absence at a later revision is
+recorded as done. Equal-revision absence stays incomplete. An owned/cancelling
+candidate must match its saved ID, delivery and due time; a changed delivery or
+other candidate metadata stays incomplete. A cancelling record also requires
+the snapshot revision to be at least its retained cancellation guard.
+
+Before Cancel, the helper gets the item again at the exact observed revision,
+checks its identity, and syncs a cancelling record with the exact guard and a
+fresh 128-bit operation key. It sends one guarded Cancel, checks the committed
+reply, then observes absence at a later revision before saving done. The done
+record retains the known numeric item identity (or zeroes for a pending intent
+that was observed absent) and the revision that established completion. Final
+Status must match the store and reach every recorded completion revision.
+
+Any failed exchange, uncertain commit or changed snapshot ends the invocation.
+A later invocation re-observes each unfinished record. A lost Cancel reply can
+therefore become done after absence is verified; an active unchanged candidate
+can receive a newly recorded guard after a fresh read. Already-done records
+are retained and make no further Cancel call. Items with other keys are not
+selected. Completion means the retained generation was reconciled; it does not
+claim an empty Schedule store or alter later user work.
+
+All restore exchanges share 30 seconds, with at most two seconds per call.
+The caller must also apply an outer 40-second process bound, including
+filesystem work, and treat timeout or missing output as incomplete. State 2
+and exit 0 mean every retained record is durably done; state 0/exit 3 uses the
+same numeric error codes as creation. A busy lock returns immediately. The
+watchdog may retain its existing flock through the shared mode below;
+independently acquiring the same lock twice does not work.
+
+### Restoration under the caller's lock
+
+`recovery_timer restore-shared GENERATION` uses standard input as the lock
+descriptor, not as a stream of data. A watchdog that already holds the
+recovery flock on descriptor 9 can invoke it as follows, while retaining
+descriptor 9 throughout the command and its result check:
+
+```sh
+/usr/bin/timeout --signal=KILL 40s /absolute/staged/recovery-timer \
+  restore-shared "$generation" <&9
+```
+
+The helper duplicates standard input with the safe close-on-exec descriptor
+API. It checks
+that descriptor as an owned regular single-link file, opens the fixed lock
+path through verified parents without following links or creating a missing
+file, and requires the same device/inode. It then takes/reasserts the exclusive
+nonblocking flock on the duplicated descriptor. This shares the caller's
+open file description, so the caller's existing lock remains held on normal
+return, any error or helper death. It does not unlock that description. A
+different file, missing/replaced lock path, pipe, null device or separate
+open description blocked by another holder is incomplete before closure or
+Schedule access. An unlocked matching description becomes exclusively locked
+and stays so until the caller explicitly unlocks it or all its copies close.
+
+The caller must supply its intended lock descriptor and keep the lock file
+in place; the same cooperating-root contract as creation applies. It must
+also retain its process bound and inspect both exit status and numeric
+output. Standard `restore` continues to acquire and release its own flock.
+Both forms run the same generation closure and ledger transaction. The kit
+does not yet invoke either form. Host controls exercise normal/error return,
+a different/replaced/missing path, an independently opened competing
+descriptor, and a subprocess killed after inheriting standard input: an
+independent lock remains busy until the parent closes its final descriptor.
+
+Host controls cover closure, lock serialization, exact cancellation, unrelated
+items, lost Set/Cancel replies, partial completion, equal/advanced revision
+absence, changed delivery, concurrent mutation after Get, commit uncertainty,
+missing history and retained revision bounds. Manager dispatch, complete lamp
+state/readiness restoration, artifact staging, device timing and the exact
+runner-death drill remain separate work. The 40-second caller bound is a
+required integration limit, not a measured device result.
+
 ## What exists and what we take
 
 `lamp-schedule` owns a private, durable list of timers and reminders. It resolves
@@ -316,7 +540,7 @@ not calculate an epoch timestamp from a conversation's opening time.
 | `{"kind":"at","time":"09:00","day":"2028-02-29","zone":"Asia/Ho_Chi_Minh"}` | An exact valid calendar date and explicit IANA zone. |
 | `{"kind":"daily","time":"09:00"}` | Every local date at 09:00, initially strictly after now. |
 | `{"kind":"weekly","weekday":"monday","time":"09:00"}` | Every Monday at 09:00, initially strictly after now. Weekdays are full lowercase English names. |
-| `{"kind":"every","hours":1}` | With `LAMP_SCHEDULE_EVERY=on` only: every hour, the first an hour from now, up to the whole minute. `minutes` or `hours`, never both, 15 minutes to 24 hours in all (the first builder on #4710, 2 Nov 17:4x: "a lamp reminding someone every few minutes is a nag"). |
+| `{"kind":"every","hours":1}` | Every hour, the first an hour from now, up to the whole minute. `minutes` or `hours`, never both, 15 minutes to 24 hours in all (the first builder on #4710, 2 Nov 17:4x: "a lamp reminding someone every few minutes is a nag"). |
 | `{"kind":"every","minutes":90,"from":"08:00","to":"18:00"}` | Every 90 minutes inside a daily window: its start (08:00), then each step while still inside it; after its end, its next start. `from` and `to` are both given or neither, any `HH:MM`; a window across midnight (`22:00` to `02:00`) runs into the next day, and equal ones are the whole day, the same as none. |
 
 Times are exact ASCII `HH:MM` on a 24-hour clock. `9:00`, `09:0`, AM/PM strings,
@@ -747,7 +971,7 @@ are in [`actions/src/schedule.rs`](../crates/actions/src/schedule.rs):
 | `list_reminders` | none (empty object allowed) | `pending_only` (default false), `after_id` (default 0) | `ListSet` with the line's `asker`, at most eight source items per page, only the line's own, and the room's (set by no one) |
 | `cancel_reminder` | `id`, or `text` | none | `Cancel` of the selected whole item/series, only the line's own or the room's; by `text`, the one item whose text holds the words (case and edge spaces aside), resolved from the line's own list, else the matches named and nothing cancelled |
 | `snooze_reminder` | `id`, `seconds` | none | `Get` then `Snooze` of the exact pending delivery, or of a one-time one said within two minutes (its said delivery, from `ListSet`'s `said`), only the line's own or the room's |
-| `move_reminder` (`LAMP_SCHEDULE_MOVE=on`, #8840) | `time`, and `id` or `text` | `day` (a one-time reminder only) | The one reminder named, resolved from the line's own list as a cancel by `text` is: `Set` again with its words at `time`, keeping how it repeats (daily stays `Daily`, weekly keeps its weekday, once stays `At`), its zone, and for a one-time one moved with no `day` its own date; as the mover's, or as the room's when the old one was the room's (`list_set`'s `set_by_room`); then `Cancel` of the old one. Never neither: a failed `Set` changes nothing. A failed `Cancel` leaves both, told as not moved with `old_kept`, `old_id` and the new `id`. A `Set` whose reply is lost (`uncertain`) is told as uncertain with no `old_id`, so both may then be set, as when lamp-actions stops between the two. Several or none matching: named, nothing moves. A timer, or an `every` series, is not moved by clock: told so, nothing changes. A new id, not the old one: there is no edit op in lamp-schedule, so a store an older build reads is the same |
+| `move_reminder` (#8840) | `time`, and `id` or `text` | `day` (a one-time reminder only) | The one reminder named, resolved from the line's own list as a cancel by `text` is: `Set` again with its words at `time`, keeping how it repeats (daily stays `Daily`, weekly keeps its weekday, once stays `At`), its zone, and for a one-time one moved with no `day` its own date; as the mover's, or as the room's when the old one was the room's (`list_set`'s `set_by_room`); then `Cancel` of the old one. Never neither: a failed `Set` changes nothing. A failed `Cancel` leaves both, told as not moved with `old_kept`, `old_id` and the new `id`. A `Set` whose reply is lost (`uncertain`) is told as uncertain with no `old_id`, so both may then be set, as when lamp-actions stops between the two. Several or none matching: named, nothing moves. A timer, or an `every` series, is not moved by clock: told so, nothing changes. A new id, not the old one: there is no edit op in lamp-schedule, so a store an older build reads is the same |
 
 Text is 1–300 UTF-8 bytes, nonblank and without controls. Seconds are whole
 integers from 1 through 31,536,000. `time` is exact `HH:MM`; `day` is `today`,
@@ -832,13 +1056,13 @@ language, even one that sounds a word short, is answered only after calling
 this in that turn, not recall; and never list reminders unasked (rule 8).
 The wording and language part is #7987's: on lamp-52e6 (gate 1079) "Hey
 Lamp, what reminders do I have?" heard as 6 of its 7 words was not one of
-`LAMP_REMINDERS_ASKED`'s exact phrases, so no call was forced, and the
+the reminders question's exact phrases, so no call was forced, and the
 model answered with no call. The forced call then took the exact phrases
 only; since #7987's second fix it also takes a phrase of 4 words or more
 heard one word short (one word lost or misheard, never "reminders" or
 "my", never beside a word that changes the ask), after the gate's Mac
-volume 45 heard the 7-word line whole in about 17 of 60 plays (switches.md,
-`LAMP_REMINDERS_ASKED`). Every other line is the model's choice, which
+volume 45 heard the 7-word line whole in about 17 of 60 plays (the
+reminders question, always on since its switch was removed). Every other line is the model's choice, which
 this text makes. The description as it was before is
 kept as `LIST_DESCRIBED_BEFORE`, for the probe's old arm. Both routes
 declare the same catalog, so the Live route and the second route are told
@@ -865,7 +1089,7 @@ asks (in kit-8206c, #8206's ROW on 22 Nov, that line got no call in 2 of
 (`crates/voice/src/tools/reminders_asked.rs`). Whether the model calls
 `list_reminders` mid-conversation is a played row's. That line was 7 of
 7 words heard and still not forced, and the journal could not say which
-word fell outside the exact phrases. So with `LAMP_REMINDERS_ASKED` on, a
+word fell outside the exact phrases. So a
 person's line with a word of "remind" in it that the force refuses, as
 said and past the lamp's name (`second_provider::forced_past_the_name`),
 now says why, right after round 1's line, in counts only: `request N:
@@ -922,7 +1146,7 @@ cancel answers `said_too_long_ago` with `SAID_TOO_LONG_AGO` (nothing changed,
 never say it is snoozed), not only "no longer active". Its description says
 "snooze it" with no length is 300 seconds (`SNOOZE_DEFAULT_SECONDS`), and
 never to say it is snoozed unless the call returns committed; a reply that
-says so with no snooze is held (`LAMP_ACTION_CLAIM_CHECKED`,
+says so with no snooze is held (the action-claim check,
 `action_claim::SNOOZED`). Tests: `a_reminder_just_said_*`,
 `a_snooze_after_the_window_does_nothing_and_says_so`,
 `another_persons_line_never_snoozes_or_cancels_a_reminder_just_said` and
@@ -1007,8 +1231,7 @@ dropping the field (its items then are no one's: the room's, heard on every line
   out, and the person heard memory forget it. `list_set` with an `asker`
   also has `hidden`: for a line with no `person`, how many items it may not
   see (with `pending_only`, of those due); 0 on a person's line. A count
-  only, never their text, time or whose. With `LAMP_REMINDERS_HIDDEN_COUNT=on`
-  (the product's `lamp-actions.service`), `list_reminders` passes a count
+  only, never their text, time or whose. `list_reminders` passes a count
   above 0 on as `hidden`, with `hidden_note` (`lamp_actions::schedule::HIDDEN`):
   never call the list all that is set, or say none are, never guess what
   they are, and say that many more belong to someone, to ask again where
@@ -1043,16 +1266,14 @@ dropping the field (its items then are no one's: the room's, heard on every line
 - **The app is the owner's view.** `schedule.list` and `schedule.cancel`
   (`Adapter::call_plain`, `Adapter::call`) send no asker and see every
   item, as before: the app is the owner's, over the lamp's own account
-  channel. That route is lamp-cloud's, only with `LAMP_APP_SCHEDULE=on`,
-  and the product's `lamp-cloud.service` does not set it
-  ([switches.md](switches.md): off until the app's page uses it).
+  channel. That route is lamp-cloud's, always open (#6851).
 - **A forget takes them too.** A person's "forget everything about me"
   that emptied their memory cancels every reminder they set
   (`Request::Forget`, the executive's own `schedule_forget` op, which no
   model call can name), and the answer says `reminders: {"cancelled": n}`,
   or that they could not go. The app's `face.remove` with `entirely`
   cancels them for each of the memory ids it forgets, with the schedule
-  given to lamp-cloud (`LAMP_APP_SCHEDULE=on`); without it they stay and
+  given to lamp-cloud; without it they stay and
   the answer is as before, with no `reminders`. The reminders are cancelled, not kept as no
   one's: kept, they would turn up on every line, as the room's. A factory reset
   already wipes the store.
@@ -1168,13 +1389,13 @@ tool despite its descriptions. Host catalog assertions cannot establish that
 choice or acoustic delivery timing. Third has no lamp or live-provider result
 for this follow-up.
 
-### A plain ask must set it (`LAMP_SCHEDULE_ASKED`)
+### A plain ask must set it (always on)
 
 On lamp-4ace on 25 Oct, on the ship build 6819 and its product unit, "Lamp,
 remind me in three minutes to call my sister." was answered "Three minutes,
 call your sister." with no call: nothing was set, and nothing was said three
-minutes later. The two asks before it had called `set_timer`. With
-`LAMP_SCHEDULE_ASKED=on` (the second route; on in the product unit), a line
+minutes later. The two asks before it had called `set_timer`. On
+the second route (always on; its switch was removed), a line
 that plainly asks for a timer or a reminder at a sentence's start
 (`tools::schedule_asked::asks_to_set`) makes its first chat round call the
 function that sets it (`tool_choice`): `set_timer` for a duration from now,
@@ -1207,9 +1428,7 @@ said to a person ("Hey, Anna, remind me …") is read as said.
 In gate 1126 (lamp-52e6, 21 Nov, #8182) the core timer line asked for one
 minute; speech to text kept its words but lost the number and the unit, the
 model set a ten-minute timer on its own, and the lamp said when it would
-ring. With `LAMP_TIMER_ASKS_HOW_LONG=on` (`lamp_actions::schedule::ASKS_HOW_LONG_SWITCH`,
-off unless set; it must be set in lamp-actions' unit and lamp-voice's, as the
-product's both are):
+ring. lamp-actions' descriptions always ask. The voice's refusal is behind `LAMP_TIMER_ASKS_HOW_LONG=on` (`lamp_actions::schedule::ASKS_HOW_LONG_SWITCH`, off unless set; on in the product's lamp-voice unit):
 
 - **The descriptions say so.** `set_timer` says that when the person's words
   give no length it sets nothing and asks only "For how long?", then sets it
@@ -1218,8 +1437,7 @@ product's both are):
   when one is asked: "What's the timer for?" and "What should I remind you
   about?", each naming the schedule, so a reply to it lends the asked line's
   length or time (below; the Reviewer-lead's second P2 on #8274: a free
-  "What's it for?" lent nothing). Off, the catalog is as it was, byte for
-  byte.
+  "What's it for?" lent nothing). 
 - **The second route refuses the call.** A `set_timer` or `set_reminder`
   whose request's own heard line (`thread::heard_in_own_line`), and the
   person's lines the lamp's questions just before it answered
@@ -1258,7 +1476,7 @@ product's both are):
   not known, and an owner's language other than English check nothing.
   Because the refusal is an error, `LAMP_SECOND_SAY_WITH_CALL`'s at-once line
   never says "Timer set." for it (`second_provider::timer_line` needs a
-  committed answer). `LAMP_SCHEDULE_ASKED` forces a call only on a line with
+  committed answer). The schedule ask forces a call only on a line with
   its time, which passes.
 
 Test: `a_timer_whose_length_was_not_heard_asks_and_sets_nothing`
@@ -1378,8 +1596,12 @@ One the ledger already holds, or that can't be read or
 prepared, is said on its own, as before. A late line also waits for a pause
 in the talk (`TalkPause`): nobody's line heard for `TALK_PAUSE_US` (20 s),
 besides the lamp not answering and the room quiet as for any reminder, or
-`TALK_PAUSE_WAIT_US` (3 min) at most, then at the next quiet moment. One
-said on time waits for neither and joins nothing. A line heard after a
+`TALK_PAUSE_WAIT_US` (3 min) at most, then at the next quiet moment. A
+repeat (`Offer::again`: a line cut an attempt after some of its audio) waits
+for that pause too, on time or not, so it does not come back into the talk
+that cut it (#9784: scene D's water timer on Jade, 12 Dec, cut and back at
+the next 1 s quiet, cut again). One said on time waits for neither the first
+time and joins nothing. A line heard after a
 reminder was said is the person's answer: the voice tells the consumer
 (`ToWorker::Noticed`), which tells Schedule (`noticed`, above) once every
 completed one is acknowledged. Tests:
@@ -1467,9 +1689,13 @@ or I/O to Voice's audio path.
 
 One child, started by Voice's internal `schedule-consumer` entry, owns all Bus,
 Schedule socket and ledger work. It survives mute/unmute audio cycles. A fixed
-per-UID claim `/run/lock/lampos-schedule-consumer-<uid>.lock` is opened without
-following links, validated as private and locked without waiting. Provision
-permission to create that file for the service user. It is never unlinked. The
+per-UID claim `lampos-schedule-consumer-<uid>.lock` lives in Voice's own runtime
+folder (`$RUNTIME_DIRECTORY`, `/run/lampos-voice`: `RuntimeDirectory=lampos-voice`,
+root's, 0700), never the world-writable `/run/lock`, so no other user can take
+its name first or put a link there. The folder is checked to be the service's
+alone (a folder, its owner, no group or other write); the claim is opened
+without following links, validated as private and locked without waiting. It
+is never unlinked. The
 child transfers the same locked descriptor over an inherited private datagram
 socket; Voice retains it even after child failure. This excludes a second
 cooperating consumer with a different ledger on the same host and UID. Different
@@ -1560,7 +1786,7 @@ A reminder due an hour or more ago (`reminders::OVERDUE_MS`), or due by an
 amount Schedule cannot give (no `late_by_ms` while the wall clock is not yet
 trusted, as in the first minute after a boot), is not told to an empty room.
 It begins only when someone is at the lamp, as for the news: the eyes'
-presence file says so, or something speech-long was heard within the last
+`eyes/near` says so, or something speech-long was heard within the last
 two minutes (a TV counts, as it does for the news). While it waits it holds
 no skill's ask. It is then said once, gently, as something asked for
 earlier ("You'd asked me to remind you to stretch, earlier."), with no delay
@@ -1595,10 +1821,8 @@ When they open, it is the first turn the voice's loop may take, said as any
 late reminder is, and resolved `said`; one that waited an hour or more
 follows the one-hour rule above. A timer that waited more than 10 minutes, or
 a reminder more than 2 hours or past midnight, is no longer due when they
-open: Schedule dropped it (#5258, "Too late to mean anything" above). With `LAMP_REMINDER_PULSE=on` (and
-`LAMP_RING_ASLEEP=on`), the asleep face shows one soft pulse a minute while
-it is owed and the switch or a mute holds the microphones (not asleep), the
-first at its due time, for half an hour from then at most ([ring-choreography.md](ring-choreography.md), "The asleep face"). One cancelled meanwhile is withdrawn and
+open: Schedule dropped it (#5258, "Too late to mean anything" above).
+One cancelled meanwhile is withdrawn and
 never said, and the health stops saying it at once. On lamp-cb94 on 17
 October one came due 21 minutes into a mute, and nothing said it was owed.
 Tests:
@@ -1607,14 +1831,7 @@ Tests:
 `a_reminder_cancelled_while_muted_is_never_said`,
 `a_mute_past_an_hour_leaves_the_reminder_to_the_one_hour_rule` (Schedule's
 clock moved past an hour during the wait; the provider is given the
-lateness) and `a_reminder_pending_at_a_start_is_owed_to_no_mute`; for the
-pulse, `the_muted_wait_tells_the_asleep_face_a_reminder_is_owed_only_while_it_may_pulse`,
-`a_pulse_held_back_keeps_the_time_it_was_owed_from`,
-`an_owed_reminder_pulses_under_the_switch_or_a_mute_and_never_asleep`,
-`a_pulse_switched_on_without_the_asleep_face_says_why_once`,
-`ring_asleep::tests::an_owed_reminder_pulses_from_when_it_was_owed_each_minute_for_half_an_hour`,
-`the_asleep_face_pulses_only_while_a_reminder_is_owed` and `lamp-ring`'s
-`an_owed_arc_goes_around_warm_and_never_above_the_peak`.
+lateness) and `a_reminder_pending_at_a_start_is_owed_to_no_mute`.
 
 Admission requires current microphone retention/privacy, ready provider, no
 reply, queued input, speaker receipt or draining/prospective utterance, and one
@@ -1810,12 +2027,13 @@ outlives the cut-off for one too late to mean anything: Schedule drops it
 (10 min for a timer, 2 h or an earlier day for a reminder), and the attempt
 then finds the item gone.
 
-**A ring the person stopped is held (`LAMP_RING_STOP_ENDS_IT`, off).** "Stop"
+**A ring the person stopped is held (always on; its switch,
+`LAMP_RING_STOP_ENDS_IT`, was removed on 11 Dec 2026).** "Stop"
 said over a timer's ring, the head or the button cuts the reply as talk does
 (`hand::cancel`), so its receipt drops as an abandon with audio and, under the
 rule above, it rang once more 5 s later (Seventh's P3 on #5258). The person
-heard it; a lamp told to stop that rings again isn't listening. With the
-switch on, two paths hold it, each with its own line (`held: stopped by the
+heard it; a lamp told to stop that rings again isn't listening. Two paths
+hold it, each with its own line (`held: stopped by the
 person over its ring`), never offered again in that voice:
 - **The button, the head, or a stop-words route** (`hand::cancel`): the
   coordinator marks the receipt (`Receipt::stopped_by_the_person`) with the
@@ -1874,7 +2092,7 @@ drops it from the retry map. Tests:
 `no_audio_or_provider_failure_stays_pending_and_selects_no_failure_recording`
 (`coordinator/tests/reminders.rs`).
 
-At the relay's usage limit, with `LAMP_LIMIT_LOCAL_ASKS=on` (#7642, V2's
+At the relay's usage limit, for an English owner (#7642, V2's
 ruling A), every such chat turn is refused, so a ring would end with no
 audio five times and be held. Instead the second route rings a due timer
 with "Your timer is done." and a reminder with "You have a reminder.", from
@@ -1898,7 +2116,7 @@ before a cut was silent for 409 s and rang 414 s late, 5 s after the link
 came back. With the switch, once the link has been down past its grace
 (`bus_out::LINK_GRACE_US`, 5 s) and no session is ready, a due item that
 passes every other gate of a reminder's (the lamp free, the room quiet, the
-microphones open, not paused or signed out, an overdue one only with
+microphones open, not paused, an overdue one only with
 someone here and after a pause in the talk) is rung from its clip as a turn
 of the lamp's own (`commit_offline_ring`, origin `offline_ring`): "Your
 timer is done." for a timer and "You have a reminder." for a reminder
@@ -2041,11 +2259,10 @@ Test:
 `an_unofferable_oldest_does_not_silence_later_items_and_each_failure_is_journaled`
 (`reminders/consumer/tests.rs`).
 
-**A fence ahead of the store (#5560, `LAMP_LEDGER_REFENCE`, off unless
-exactly `on`; on in the product unit since 9 Nov).** Without the switch a ledger fenced ahead of its store (a
-store put back to an older revision under the same `store_id`) refuses
-every item as above, and a timer set then says "Timer set." and never
-rings. With it:
+**A fence ahead of the store (#5560; always on, its switch removed).**
+Without the re-fence a ledger fenced ahead of its store (a store put back
+to an older revision under the same `store_id`) refused every item as
+above, and a timer set then said "Timer set." and never rang. Now:
 
 - **Re-fence at start.** The consumer arms the ledger as it opens it
   (`DeliveryLedger::refence_at_start`) and spends it on its first tick with
@@ -2086,8 +2303,8 @@ rings. With it:
   the schedule (`tools::ask_schedule_for`), told `reminders::CANNOT_RING`
   ("Nothing was set … Say you couldn't set it"), so
   `second_provider::timer_line` gives no "Timer set." line. On the second
-  route such a refused call is no call of its kind for the claim check
-  (`LAMP_ACTION_CLAIM_CHECKED`), so a "Timer set." in the model's own words
+  route such a refused call is no call of its kind for the claim check,
+  so a "Timer set." in the model's own words
   after it is held and asked again, then said as the not-done line. The Live
   route has no such check: there it rests on the refusal's words. Both
   voice routes' workers get the switch and the directory (`process`,

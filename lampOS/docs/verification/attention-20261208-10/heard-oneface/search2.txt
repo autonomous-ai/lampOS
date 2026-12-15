@@ -1,0 +1,22 @@
+loaded 4 s
+{base: mirror, gate: false, after: 0.5, before: 1.0, theta: 0.015, turn: 40.0, eyes: 16.0} AMI-train  62.8/14.5  AMI-test  82.2/ 9.1  GRID 120/120  desk 16/31 wrong 3(+2)/377
+{base: mirror, gate: false, after: 0.5, before: 1.0, theta: 0.012, turn: 60.0, eyes: 12.0} AMI-train  71.0/23.9  AMI-test  89.1/15.2  GRID 120/120  desk 20/31 wrong 16(+17)/377
+{base: mirror, gate: false, after: 0.5, before: 1.0, theta: 0.01, turn: 60.0, eyes: 12.0} AMI-train  72.4/28.4  AMI-test  90.6/19.9  GRID 120/120  desk 24/31 wrong 18(+32)/377
+{base: mirror, gate: true, after: 0.5, before: 1.0, theta: 0.015, turn: 40.0, eyes: 16.0} AMI-train  62.8/11.3  AMI-test  82.2/ 7.6  GRID 120/120  desk 16/31 wrong 0(+0)/377
+{base: mirror, gate: true, after: 0.5, before: 1.0, theta: 0.012, turn: 60.0, eyes: 12.0} AMI-train  71.0/19.0  AMI-test  89.1/12.9  GRID 120/120  desk 20/31 wrong 0(+0)/377
+{base: mirror, gate: true, after: 0.5, before: 1.0, theta: 0.01, turn: 60.0, eyes: 12.0} AMI-train  72.4/22.7  AMI-test  90.6/16.8  GRID 120/120  desk 24/31 wrong 0(+0)/377
+{base: mirror, gate: true, after: -0.7, before: 2.0, theta: 0.015, turn: 40.0, eyes: 16.0} AMI-train  62.8/11.4  AMI-test  82.2/ 7.7  GRID 119/120  desk 16/31 wrong 0(+0)/377
+{base: mirror, gate: true, after: -0.7, before: 2.0, theta: 0.012, turn: 60.0, eyes: 12.0} AMI-train  71.0/19.3  AMI-test  89.1/13.0  GRID 120/120  desk 20/31 wrong 0(+0)/377
+{base: mirror, gate: true, after: -0.7, before: 2.0, theta: 0.01, turn: 60.0, eyes: 12.0} AMI-train  72.4/22.9  AMI-test  90.6/17.0  GRID 120/120  desk 24/31 wrong 0(+0)/377
+{base: lips, gate: false, after: 0.5, before: 1.0, theta: 0.015, turn: 40.0, eyes: 16.0} AMI-train  33.8/16.7  AMI-test  58.7/15.4  GRID 112/120  desk 27/31 wrong 6(+15)/377
+{base: lips, gate: true, after: 0.5, before: 1.0, theta: 0.015, turn: 40.0, eyes: 16.0} AMI-train  33.8/13.4  AMI-test  58.7/13.2  GRID 112/120  desk 27/31 wrong 0(+1)/377
+{base: lips, gate: true, after: -0.7, before: 2.0, theta: 0.015, turn: 40.0, eyes: 16.0} AMI-train  33.8/13.2  AMI-test  58.7/13.3  GRID 112/120  desk 27/31 wrong 0(+0)/377
+{base: or, gate: false, after: 0.5, before: 1.0, theta: 0.015, turn: 40.0, eyes: 16.0} AMI-train  64.2/24.1  AMI-test  86.7/18.9  GRID 120/120  desk 28/31 wrong 7(+15)/377
+{base: or, gate: false, after: 0.5, before: 1.0, theta: 0.012, turn: 60.0, eyes: 12.0} AMI-train  71.9/31.3  AMI-test  91.5/22.5  GRID 120/120  desk 28/31 wrong 18(+28)/377
+{base: or, gate: false, after: 0.5, before: 1.0, theta: 0.01, turn: 60.0, eyes: 12.0} AMI-train  73.1/34.1  AMI-test  92.1/25.0  GRID 120/120  desk 29/31 wrong 20(+38)/377
+{base: or, gate: true, after: 0.5, before: 1.0, theta: 0.015, turn: 40.0, eyes: 16.0} AMI-train  64.2/19.2  AMI-test  86.7/16.0  GRID 120/120  desk 28/31 wrong 0(+1)/377
+{base: or, gate: true, after: 0.5, before: 1.0, theta: 0.012, turn: 60.0, eyes: 12.0} AMI-train  71.9/25.2  AMI-test  91.5/19.3  GRID 120/120  desk 28/31 wrong 0(+1)/377
+{base: or, gate: true, after: 0.5, before: 1.0, theta: 0.01, turn: 60.0, eyes: 12.0} AMI-train  73.1/27.4  AMI-test  92.1/21.4  GRID 120/120  desk 29/31 wrong 0(+1)/377
+{base: or, gate: true, after: -0.7, before: 2.0, theta: 0.015, turn: 40.0, eyes: 16.0} AMI-train  64.2/19.2  AMI-test  86.7/16.1  GRID 119/120  desk 28/31 wrong 0(+0)/377
+{base: or, gate: true, after: -0.7, before: 2.0, theta: 0.012, turn: 60.0, eyes: 12.0} AMI-train  71.9/25.3  AMI-test  91.5/19.4  GRID 120/120  desk 28/31 wrong 0(+0)/377
+{base: or, gate: true, after: -0.7, before: 2.0, theta: 0.01, turn: 60.0, eyes: 12.0} AMI-train  73.1/27.6  AMI-test  92.1/21.6  GRID 120/120  desk 29/31 wrong 0(+0)/377

@@ -13,7 +13,7 @@ publish.workspace = true
 name = "lamp-eyes"
 path = "src/main.rs"
 
-# How often the face read was wrong, from `--seems-log` and a labelled
+# How often the face read was wrong, from historical reads and a labelled
 # session (#1671, step 0). Numbers only; removed with the measure.
 [[bin]]
 name = "lamp-seems-measure"
@@ -26,7 +26,7 @@ path = "src/bin/seems_measure.rs"
 name = "lamp-eyes-replay"
 path = "src/bin/replay.rs"
 
-# Replays `--glance-log` files and scores the change bar's rules; its tests
+# Replays historical glance files and scores the change bar's rules; its tests
 # run with the crate's.
 [[example]]
 name = "glance_replay"
@@ -36,7 +36,7 @@ test = true
 lamp-ipc = { path = "../ipc" }
 serde.workspace = true
 serde_json.workspace = true
-# O_NOFOLLOW for the seems log (#2306), as lamp-skills opens its files.
+# Scheduling and file access flags.
 libc = "0.2"
 lamp-bus = { path = "../bus" }
 lamp-msgs = { path = "../msgs" }
@@ -46,28 +46,35 @@ sha2.workspace = true
 getrandom = "0.4"
 # The same pure Rust ONNX runtime as the endpoint worker.
 tract-onnx = { version = "=0.23.8", default-features = false }
-# With --mouth-runtime: the voice's pinned ONNX Runtime and its check, for
-# Face Mesh V2 (#720).
-lamp-turn-end = { path = "../turn-end" }
-ort = { version = "=2.0.0-rc.14", default-features = false, features = ["std", "load-dynamic", "api-30"] }
 # Pure Rust JPEG decoding: the camera gives MJPG.
 zune-jpeg = "=0.4.21"
+# libjpeg-turbo (as mozjpeg), built from its C by cc: Light-ASD's read
+# (LAMP_EYES_SPEAKING_ASD) decodes only the faces' region of a 25-a-second
+# frame, grey, which entropy decoding alone can't skip (about 0.6 of a whole
+# decode). NEON on aarch64; on x86 without nasm it builds without SIMD.
+mozjpeg-sys = "=2.2.3"
 # Pure Rust JPEG encoding, no dependencies: a full look is made to fit the
 # provider's image bound (`--full-look`).
 jpeg-encoder = "=0.7.1"
 # Its pure frame types on every target: a photo yes dates a frame by the
 # driver's timestamp (`photo::frame_us`); the Linux backend is used on Linux.
 lamp-camera = { path = "../camera" }
-# The camera's private frame link (`--frame-link`, #6543): each frame's
-# grant, from a controller of the eyes' own, on every target for its tests.
+# The camera worker's boot and its operations' clock (`BootId`, `MonoTime`),
+# and the required-face trial's boots.
 lamp-turn-owner = { path = "../turn-owner" }
-# The frame link's directory is checked as the link's own server checks it.
+# The effective user a private folder is checked against (`process`), and
+# lamp-npu's faces socket (`net`).
 rustix = { version = "=1.1.5", features = ["process", "net"] }
 # A face capture's preview for lamp-cloud, base64 in the who-socket's JSON
 # line (`LAMP_FACE_ANGLES`), as lamp-cloud's photos come in.
 base64 = "=0.22.1"
 
 [dev-dependencies]
+# The offline hands benchmark compares tract with the pinned ONNX runtime.
+lamp-turn-end = { path = "../turn-end" }
+ort = { version = "=2.0.0-rc.14", default-features = false, features = ["std", "load-dynamic", "api-30"] }
+# Decodes the recorded bus messages a replay test reads.
+base64 = "0.22"
 
 [lints]
 workspace = true

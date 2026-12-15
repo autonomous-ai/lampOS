@@ -1,0 +1,150 @@
+name: lampOS virtual lamp image (public)
+
+# The virtual lamp anyone can pull (the first builder's yes, 8 Dec, on #9075): ghcr.io/<owner>/lampos-virtual-lamp, tags `stable` (lite) and `stable-full`,
+# built ONLY from the commit of the build the trains last promoted to the stable feed (.github/scripts/lampos-virtual-promoted.sh), each checked to hold no key,
+# token or credential (lampOS/tools/virtual-lamp/no-keys-check.sh, as the nightly's). A package of its own: the nightly CI images (lampos-virtual) are not
+# promoted builds and stay private. Published at 22:00 GMT+7 (the promote window closes at 21:00), only on the schedule on lamp-voice. `stable-<sha10>` and
+# `stable-full-<sha10>` name the same images by commit. A pull request that changes this file only reads which commit is promoted.
+on:
+  pull_request:
+    branches: [lamp-voice]
+    paths:
+      - '.github/workflows/lampos-virtual-image-public.yml'
+      - '.github/scripts/lampos-virtual-promoted.sh'
+  schedule:
+    - cron: '0 15 * * *'   # 22:00 GMT+7; a schedule runs on the default branch, lamp-voice
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lampos-virtual-image-public-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  IMAGE: ghcr.io/${{ github.repository_owner }}/lampos-virtual-lamp
+
+jobs:
+  promoted:
+    name: lampOS public virtual lamp (the promoted commit)
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      commit: ${{ steps.read.outputs.commit }}
+      build: ${{ steps.build.outputs.build }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: the stable feed's commit
+        id: read
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          bash .github/scripts/lampos-virtual-promoted.sh > "$RUNNER_TEMP/promoted"
+          cat "$RUNNER_TEMP/promoted" | tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY"
+      - name: is there anything to publish
+        id: build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+          SHA: ${{ steps.read.outputs.commit }}
+          READY: ${{ steps.read.outputs.ready }}
+          PUBLISHING: ${{ github.event_name == 'schedule' && github.ref == 'refs/heads/lamp-voice' }}
+        run: |
+          build=false
+          if [ "$PUBLISHING" = true ] && [ "$READY" = true ]; then
+            build=true
+            echo "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+            # Both tags already name this commit's images: nothing to do. A promote back to an older build moves them again.
+            digest() { docker buildx imagetools inspect "$IMAGE:$1" --format '{{.Manifest.Digest}}' 2>/dev/null || echo "none-$1"; }
+            if [ "$(digest stable)" = "$(digest "stable-${SHA::10}")" ] && [ "$(digest stable-full)" = "$(digest "stable-full-${SHA::10}")" ]; then build=false; fi
+          fi
+          echo "build=$build" | tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY"
+
+  build:
+    name: lampOS public virtual lamp (${{ matrix.flavour }}, ${{ matrix.arch }})
+    needs: promoted
+    if: needs.promoted.outputs.build == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        flavour: [lite, full]
+        arch: [amd64, arm64]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: head
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.promoted.outputs.commit }}
+          path: promoted
+          lfs: true
+      - uses: docker/setup-buildx-action@v3
+      - name: build the promoted commit's image (release, native)
+        run: docker buildx build --load --target "${{ matrix.flavour }}" -f promoted/lampOS/tools/virtual-lamp/Dockerfile -t lampos-virtual:test --build-arg JOBS=4 promoted
+      - name: smoke test
+        run: bash promoted/lampOS/tools/virtual-lamp/smoke.sh lampos-virtual:test
+      - name: the image holds no key, token or credential
+        run: bash head/lampOS/tools/virtual-lamp/no-keys-check.sh lampos-virtual:test
+      - run: docker save lampos-virtual:test | gzip > "$RUNNER_TEMP/image.tar.gz"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: public-${{ matrix.flavour }}-${{ matrix.arch }}
+          path: ${{ runner.temp }}/image.tar.gz
+          retention-days: 1
+
+  # Only this job and `join` may write packages; both follow `build`, which runs only on the schedule on lamp-voice.
+  publish:
+    name: lampOS public virtual lamp (push ${{ matrix.flavour }}, ${{ matrix.arch }})
+    needs: [promoted, build]
+    strategy:
+      matrix:
+        flavour: [lite, full]
+        arch: [amd64, arm64]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: public-${{ matrix.flavour }}-${{ matrix.arch }}
+          path: ${{ runner.temp }}
+      - name: push this image
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+          SHA: ${{ needs.promoted.outputs.commit }}
+          TAG: ${{ matrix.flavour == 'lite' && 'stable' || 'stable-full' }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          gunzip -c "$RUNNER_TEMP/image.tar.gz" | docker load
+          docker tag lampos-virtual:test "$IMAGE:$TAG-${SHA::10}-${{ matrix.arch }}"
+          docker push "$IMAGE:$TAG-${SHA::10}-${{ matrix.arch }}"
+
+  join:
+    name: lampOS public virtual lamp (stable and stable-full)
+    needs: [promoted, publish]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: docker/setup-buildx-action@v3
+      - name: join amd64 and arm64
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+          SHA: ${{ needs.promoted.outputs.commit }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          for tag in stable stable-full; do
+            by="$tag-${SHA::10}"
+            docker buildx imagetools create -t "$IMAGE:$tag" -t "$IMAGE:$by" "$IMAGE:$by-amd64" "$IMAGE:$by-arm64"
+            echo "published $IMAGE:$tag, built from the promoted commit $SHA" | tee -a "$GITHUB_STEP_SUMMARY"
+          done

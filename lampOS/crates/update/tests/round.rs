@@ -3577,7 +3577,7 @@ fn a_round_places_second_json_before_a_voice_unit_that_needs_it() {
 /// `second.json` install placed (the previous updater's `SECOND`), and the
 /// voice reading that kept file under the unit's environment still reaches
 /// DeepSeek through the company relay, with no `deepseek.key` and nothing
-/// pinned, so `LAMP_RELAY_ROUTES` may route its chat.
+/// pinned, so the relay's near addresses may route its chat.
 #[test]
 fn a_round_keeping_second_json_still_reaches_deepseek_through_the_relay() {
     use lamp_update::install;
@@ -5570,13 +5570,11 @@ fn a_round_writes_update_env_after_the_writer_refresh_and_the_switches_turn_on()
     assert_eq!(
         now,
         UpdateSwitches {
-            engines: true,
-            tasks: true,
             one_path: true,
             now: true,
-            gateway_by_default: false,
             cdn_feed: true,
             hermes_gateway: true,
+            taps: [true; 2],
         }
     );
     assert!(restart_for(started, now));
@@ -5941,6 +5939,51 @@ fn with_image_off_a_round_writes_the_journal_files_and_no_other_image_file() {
     let again = lamp.round();
     assert!(matches!(again, Outcome::UpToDate(2)), "{again:?}");
     assert_eq!(lamp.read(JOURNAL), "journal 2");
+}
+
+const FAULT_KEEP: &str = "/etc/systemd/system/lamp-voice.service.d/lamp-fault-keep.conf";
+
+/// #7254 part 3b: the voice's fault keep (#8713) is absent on a lamp that
+/// never had it, and a plain round writes it, with the other journal files
+/// and no other image file.
+#[test]
+fn with_image_off_a_round_writes_the_fault_keep_where_the_lamp_had_none() {
+    let (mut lamp, _ran) = lamp_with_image();
+    lamp.config.image = false;
+    assert!(!lamp.exists(FAULT_KEEP));
+    publish_image(
+        &mut lamp,
+        2,
+        vec![
+            image_file(ASOUND, "asound 2", &["asound 1", "asound 2"]),
+            image_file(JOURNAL, "journal 2", &["journal 1", "journal 2"]),
+            image_file(FAULT_KEEP, "fault 1", &["fault 1"]),
+        ],
+    );
+    let outcome = lamp.round();
+    assert!(
+        matches!(outcome, Outcome::Switched(2) | Outcome::UpToDate(2)),
+        "{outcome:?} {:?}",
+        lamp.said
+    );
+    assert_eq!(lamp.read(FAULT_KEEP), "fault 1");
+    assert_eq!(lamp.read(JOURNAL), "journal 2");
+    assert_eq!(lamp.read(ASOUND), "asound 1");
+    assert!(
+        !lamp
+            .calls()
+            .iter()
+            .any(|call| call == "restart lamp-voice.service"),
+        "{:?}",
+        lamp.calls()
+    );
+    // The mixed build says the rest is not written (Fifth's P3, #8723).
+    assert!(
+        lamp.said.iter().any(|line| line.contains("but the journal's")
+            && line.contains("LAMP_UPDATE_IMAGE=on")),
+        "{:?}",
+        lamp.said
+    );
 }
 
 /// #7254, the first builder 10:42: a round that fails after the journal's

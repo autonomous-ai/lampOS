@@ -74,6 +74,15 @@ static INBOX: Mutex<Inbox> = Mutex::new(Inbox {
 /// The listener's bus, for the faces in view as a line begins.
 static BUS: Mutex<Option<lamp_bus::Bus>> = Mutex::new(None);
 
+#[cfg(test)]
+thread_local! {
+    /// A test's photo from the app, carried by the next spoken line on this
+    /// thread, whoever it is (`second_provider`'s `LAMP_LOOK_FIGURES_SEEN`
+    /// tests).
+    pub(crate) static TEST_PHOTO: std::cell::RefCell<Option<Vec<u8>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
 fn inbox() -> MutexGuard<'static, Inbox> {
     INBOX.lock().unwrap_or_else(PoisonError::into_inner)
 }
@@ -176,6 +185,10 @@ pub(crate) fn carried(
     scope: Option<&crate::memory_scope::ScopeLease>,
     sees: bool,
 ) -> Option<Vec<u8>> {
+    #[cfg(test)]
+    if let Some(photo) = TEST_PHOTO.with(|photo| photo.borrow_mut().take()) {
+        return Some(photo);
+    }
     if !on() {
         return None;
     }

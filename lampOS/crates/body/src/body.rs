@@ -12,7 +12,7 @@
 //!   once at start their goal speed and acceleration, so that the servo
 //!   itself is slow whatever this process sends.
 //! - It never touches torque unless told to take hold (`Limits::torque_on`),
-//!   to let go under overload or, with `Limits::limp`, under a hand, or as
+//!   to let go under a hand or a strained arm during that rest (`Limits::limp`), or as
 //!   it ends on a surprise or refuses a joint found hot or loaded: then, as
 //!   V1, torque off on all five (under a hand, on the head and base only).
 //!   A joint whose torque is off, or whose status byte is not clear, is a
@@ -133,7 +133,7 @@ const WAKE_COUNTS: f32 = 20.0;
 /// standing lamp stays standing (#3702: onboarding asks a person to push
 /// the head, and a lamp whose arm collapsed under that read as broken).
 /// `HAND_REST` later the head and base are held where they lie and
-/// brought home slowly, as under `--overload release`. V1 rested 120 s here too (`retry_s`), but that is for a servo
+/// brought home slowly. V1 rested 120 s here too (`retry_s`), but that is for a servo
 /// cooling from overload; a hand is not heat, and a lamp limp for two
 /// minutes after a push reads as broken. A creature pushed hard flops,
 /// then gathers itself within seconds (the first builder, #780). Unlike that, a hand never ends the run: it
@@ -344,13 +344,9 @@ const GIVE_WAY_EASED_READS: u8 = 5;
 /// homing one axis after another (El's P3 on #5703, Rule 8).
 const FOLD_PAUSE: f32 = 0.3;
 
-/// Under `--overload release` (`Limits::overload_release`), the old
-/// runtime's cut-off (`hal/drivers/motors/overload.py`,
-/// `robots/lamp/servo_overload.json`): any of the five joints that reads a
-/// load of at least `OVERLOAD_LOAD` of 1,000 on `OVERLOAD_STEPS` steps in a
-/// row (1.5 s) has torque switched off on all five, which are left so for
-/// `OVERLOAD_REST` and then taken up again slowly. A second time within
-/// `OVERLOAD_AGAIN` of the first ends the run with torque left off.
+/// While a hand has left the head and base limp, the arm still holds the lamp up.
+/// A held arm joint at the trip load for 1.5 s releases all five for `OVERLOAD_REST`.
+/// A second trip within `OVERLOAD_AGAIN` ends the run with torque left off.
 ///
 /// A joint held to a force limit (`--force-limit`) cannot read much more
 /// than that limit, so 800 would never trip on it: V1 says so of itself
@@ -378,7 +374,7 @@ const GESTURE_WAIT: Duration = Duration::from_secs(3);
 const PAUSE_ENDED: &str = "ended: paused";
 const GESTURE_STEP: [f32; 5] = [24.0, 34.0, 26.0, 21.0, 21.0];
 
-/// One step of letting go of the reach map's hold (`LAMP_BODY_REACH_MAP=on`): the head's pitch and the arm's shoulder and elbow
+/// One step of letting go of the reach map's hold (a holding reach map): the head's pitch and the arm's shoulder and elbow
 /// goals go from where each was last written toward this step's goal by at most a clip's own step (`GESTURE_STEP`), each joint
 /// `free` to ease (one a hand or a stall holds takes its goal as asked). True while some joint is still short of its goal.
 fn reach_release(
@@ -469,71 +465,6 @@ pub fn gesture_pause_from(value: Option<&str>) -> bool {
     value == Some("on")
 }
 
-/// `LAMP_BODY_OWN_RANGES=on` (#3558): the body reads each joint's own
-/// stored limits at start and bounds the lamp by them (`Limits::own_ranges`).
-pub const OWN_RANGES: &str = "LAMP_BODY_OWN_RANGES";
-
-/// Whether a value of [`OWN_RANGES`] turns the bound on.
-pub fn own_ranges_from(value: Option<&str>) -> bool {
-    value == Some("on")
-}
-
-/// Whether the body reads the servos' own ranges and keeps to them: `LAMP_BODY_OWN_RANGES=on`, or the app's reach taken
-/// ([`crate::moves::app_reach_enabled`], the switch with the map read and holding), which reads them for its 90%. The switch alone,
-/// with no map, leaves them off (the reviewer-lead's P1 on #8983: the product's line must change nothing on a lamp with no map).
-pub fn own_ranges_enabled(own: Option<&str>, app: Option<&str>, map_guards: bool) -> bool {
-    own_ranges_from(own) || crate::moves::app_reach_enabled(app, map_guards)
-}
-
-pub use crate::moves::{APP_REACH, app_reach_from};
-
-/// `LAMP_BODY_STRAIN_GUARD=on` (#4390, #4501): a long strain sits the arm
-/// down, a fast warming is said, and a second hot or strained sit-down
-/// within an hour keeps the lamp seated until a person or a health check
-/// lets it stand (`Limits::strain_guard`). Off: the body as before.
-pub const STRAIN_GUARD: &str = "LAMP_BODY_STRAIN_GUARD";
-
-/// Whether a value of [`STRAIN_GUARD`] turns the guard on.
-pub fn strain_guard_from(value: Option<&str>) -> bool {
-    value == Some("on")
-}
-
-/// `LAMP_BODY_SCURVE=on`, with `LAMP_BODY_ENERGY=on` (the stretch's ceiling): a gesture's recorded frames are joined by a
-/// monotone cubic instead of a straight line (`clips::Shape`), so every clip starts and ends at rest and has no jump of speed
-/// at a frame. The same frames, the same poses, none farther out than the recording; a step is lengthened only at a clip's
-/// two ends where the servo's speed leaves no room (23 ms at most at any energy level 1 to 5, sleepy), and a step in the middle that
-/// would pass the servo's speed keeps the straight line's way instead. Off: the clips as before (`Limits::scurve`).
-pub const SCURVE: &str = "LAMP_BODY_SCURVE";
-
-/// Whether a value of [`SCURVE`] turns it on.
-pub fn scurve_from(value: Option<&str>) -> bool {
-    value == Some("on")
-}
-
-/// `LAMP_BODY_SEAT_COOLS=on` (#7281), under the strain guard: a lamp seated
-/// for heat stands again by itself once the joint that seated it has read
-/// under [`StrainGuard::COOL`] for [`StrainGuard::COOL_FOR`], once an hour
-/// (`StrainGuard::cools`). Off: a hot seat waits for a person, as before.
-pub const SEAT_COOLS: &str = "LAMP_BODY_SEAT_COOLS";
-
-/// Whether a value of [`SEAT_COOLS`] turns it on.
-pub fn seat_cools_from(value: Option<&str>) -> bool {
-    value == Some("on")
-}
-
-/// `LAMP_BODY_STRAIN_REST_COOLS=on` (#7344), under the strain guard: a lamp
-/// that sat down for a strain rests folded until a person asks it up once
-/// its minute is over, and one that sat down hot until its joint has read
-/// under [`StrainGuard::COOL`] for [`StrainGuard::COOL_FOR`] first; a talk
-/// window, someone in the room or a lease still held never stands it. Off:
-/// it may stand again after its minute, as before.
-pub const STRAIN_REST_COOLS: &str = "LAMP_BODY_STRAIN_REST_COOLS";
-
-/// Whether a value of [`STRAIN_REST_COOLS`] turns it on.
-pub fn strain_rest_cools_from(value: Option<&str>) -> bool {
-    value == Some("on")
-}
-
 /// The longest a fold for safety (tired, seated, put to sleep: a fold the lamp must make) waits for a head a computer held far down
 /// to come back inside today's reach before the arm goes down: the head's own way back at the pose's speed, never more. An ordinary
 /// sit-down waits until the head is in. See [`far_head_holds_fold`].
@@ -565,6 +496,26 @@ pub fn far_head_holds_fold(
         && !(safety && waited.is_some_and(|waited| waited >= FAR_FOLD_WAIT))
 }
 
+/// Since when a fold has waited for the head, after a step: from the first step that `holds`; gone once there is no fold, or once
+/// the head is in (`head_in`), so a second wait has its own [`FAR_FOLD_WAIT`] (Fifth's P3 on #9371). A wait a safety fold ran out
+/// stays counted while the head is still out, so the same fold never waits twice.
+pub fn far_fold_since_after(
+    holds: bool,
+    since: Option<Duration>,
+    now: Duration,
+    head_in: bool,
+    wanted: f32,
+    stand: f32,
+) -> Option<Duration> {
+    if holds {
+        since.or(Some(now))
+    } else if head_in || wanted >= stand {
+        None
+    } else {
+        since
+    }
+}
+
 /// One step of the pose follower: the joint's new velocity, critically
 /// damped toward a goal `gap` counts away, its acceleration at most
 /// `limits.acceleration` and its speed at most `limits.speed`. Under
@@ -572,8 +523,7 @@ pub fn far_head_holds_fold(
 /// last step's, by at most [`JERK`] times `limits.acceleration` a second,
 /// so it slews instead of stepping (an S-curve); a joint at rest starts from
 /// none, and one held at its speed eases its pull off (the speed cap itself
-/// still cuts sharply, unless `LAMP_BODY_SCURVE` is on, where the pull eases off ahead of the cap). Off, `pulled` is left alone and the step
-/// is as before.
+/// still cuts sharply). Off, `pulled` is left alone and the step is as before.
 pub fn follow_step(gap: f32, velocity: f32, pulled: &mut f32, limits: &Limits, step: f32) -> f32 {
     let mut pull = (FOLLOW * FOLLOW * gap - 2.0 * FOLLOW * velocity)
         .clamp(-limits.acceleration, limits.acceleration);
@@ -583,17 +533,6 @@ pub fn follow_step(gap: f32, velocity: f32, pulled: &mut f32, limits: &Limits, s
             *pulled = 0.0;
         }
         pull = pull.clamp(*pulled - slew, *pulled + slew);
-        // `LAMP_BODY_SCURVE`: the pull eases off ahead of the cap instead of being cut by it. Speeding up, the speed the joint
-        // still gains while its pull falls to nothing at the slew is `pull^2 / (2 x jerk)`: once that is more than the room
-        // left under `speed`, the pull falls by the slew. The speed then comes to the cap with no acceleration left, so
-        // neither the speed nor the acceleration has a corner there.
-        if limits.scurve && (velocity == 0.0 || pull.signum() == velocity.signum()) {
-            let room = limits.speed - velocity.abs();
-            let jerk = JERK * limits.acceleration;
-            if pull.abs() * pull.abs() / (2.0 * jerk) + pull.abs() * step >= room {
-                pull = pull.signum() * (pulled.abs() - slew).max(0.0);
-            }
-        }
     }
     let next = (velocity + pull * step).clamp(-limits.speed, limits.speed);
     if limits.energy {
@@ -612,7 +551,7 @@ pub fn follow_step(gap: f32, velocity: f32, pulled: &mut f32, limits: &Limits, s
 /// this many times `Limits::acceleration` a second (#6893, design sec. 3).
 const JERK: f32 = 6.0;
 
-/// The strain guard's bounds (`LAMP_BODY_STRAIN_GUARD`, #4501): an arm
+/// The strain guard's bounds (the strain guard, #4501): an arm
 /// joint over `load` for `seconds` while standing sits the lamp down.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 pub struct StrainGuard {
@@ -866,10 +805,6 @@ fn held_at(held: Duration, from: [f32; 5], speed: [f32; 5]) -> ([f32; 5], Durati
 /// moved (a pace of nothing) still comes home: 5 counts a second.
 const EASE_LEAST: f32 = 0.1;
 
-/// A move waiting for the one playing (`Asked::queue`): itself, who asked
-/// it (its priority and source), and the move it waits for.
-type Queued = (&'static Clip, (Priority, Option<Source>), &'static Clip);
-
 /// An ease out under way: steps since it began, the offsets then, how far
 /// they moved in the step before, and each joint's pace, counts a step.
 type EaseOut = (u32, [f32; 5], [f32; 5], [f32; 5]);
@@ -928,23 +863,14 @@ const COMPANY_SIGHTS: u8 = 6;
 /// goes on; and a call this soon after the last one is let go.
 const CALLED_FOR: Duration = Duration::from_secs(2);
 const CALLED_EVERY: Duration = Duration::from_secs(10);
-/// Under `LAMP_NIGHT_STAYS_FOLDED` (#5156): the night's sleep, latched
-/// while the lamp is folded ([`Asked::night`]), is let go once Expression
-/// has not said asleep for this long. Expression ends its rest the moment
-/// the voice listens and settles again 30 s after the voice rests
-/// (`docs/bedtime-morning.md`, "Settling again after a night sound"), so a
-/// night line and its settling fit well inside it; Expression awake in the
-/// morning, or gone quiet, holds the lamp folded no longer than this.
-pub const NIGHT_LAPSE: Duration = Duration::from_secs(120);
-
-/// Under `LAMP_BODY_PRESENCE` (#7301): someone at the lamp keeps a
+/// Under presence (#7301): someone at the lamp keeps a
 /// standing lamp up only this long after the last talk or arrival. After
 /// it the lamp folds calmly at the end of its window, the person still
 /// there, and stands again when spoken to: a sway for hours at the edge of
 /// someone's sight is a reason to turn it off (the first builder, 15:42).
 /// lamp-74ff's elbow took 30 to 40 minutes to heat standing (#7289).
 pub const QUIET_STAND: Duration = Duration::from_secs(15 * 60);
-/// Under `LAMP_BODY_PRESENCE`: for this long after an arrival or the end
+/// Under presence: for this long after an arrival or the end
 /// of talk the shifts at rest come at two energy levels above the owner's,
 /// for this long again at one above, then at the owner's own.
 pub const LIVELY_FOR: Duration = Duration::from_secs(2 * 60);
@@ -1041,17 +967,6 @@ pub struct Asked {
     /// button a second, or a health check started, since the lamp was
     /// seated. It may stand again.
     pub unseat: bool,
-    /// Expression says now that the lamp is asleep for the night
-    /// (`expression/state` `asleep`, `crate::night_in`, #5156). Only with
-    /// `LAMP_NIGHT_STAYS_FOLDED=on`; the body latches it while folded, so a
-    /// line not meant for it leaves it folded (see [`NIGHT_LAPSE`]).
-    pub night: bool,
-    /// Expression says now that it is waking (`expression/state`
-    /// `behaviours` has `waking`): from its name, taken only beside a
-    /// person's speech, or a touch, never a line alone. The night's latch
-    /// lets go on this, not on a bare name heard (#5158). Only with
-    /// `LAMP_NIGHT_STAYS_FOLDED=on`.
-    pub night_woke: bool,
     /// `aim` is counted from where the head and base were found at start,
     /// not from the pose (`{"look":{…,"from":"home"}}`, a computer's
     /// `joints`): the pose's offset is taken off ([`aim_from_home`]).
@@ -1062,15 +977,6 @@ pub struct Asked {
     /// and is refused with [`crate::moves::PERSON_USING`] over anything
     /// higher. Without it, a gesture asked over one playing is as before.
     pub replace: bool,
-    /// The move asked waits for the one playing and starts on the step it
-    /// ends (`"queue": true` on the mood socket, sent by `lamp-control` for
-    /// a paired computer, under [`Limits::move_queue`]): honoured only
-    /// behind a move of the same asker (its priority and source), with
-    /// nothing easing out and no pause; the one playing is not ended, and
-    /// anything that ends it early drops the one waiting
-    /// ([`crate::moves::QUEUED_FIRST_ENDED`]). Otherwise it is asked as if
-    /// unqueued.
-    pub queue: bool,
     /// The gesture asked is one only an energy level above 1 starts of
     /// itself (`"lively": true` on the mood socket, #6893): the voice's fill
     /// on an answer with no gesture of its own, a `lively` skill's run. It
@@ -1078,12 +984,12 @@ pub struct Asked {
     /// gesture is taken under the lease as before.
     pub lively: bool,
     /// The energy level the character keeps (`crate::energy`, #6893), 0 or
-    /// 1 for today. Only with `LAMP_BODY_ENERGY=on`; taken only once the
+    /// 1 for today. Only with the energy level; taken only once the
     /// lamp is settled (no gesture, the pose and the arm still).
     pub energy: u8,
     /// Someone is at the lamp, or was within `presence_in::GRACE_S`
     /// (`room/presence`, `crate::presence_in`, #7301). Only with
-    /// `LAMP_BODY_PRESENCE=on`; taken only under [`Limits::presence`].
+    /// presence; taken only under [`Limits::presence`].
     pub present: bool,
     /// The lamp keeps still for someone (`{"quiet":true}` on the mood
     /// socket, the voice's care hold, `LAMP_CARE_LINE`, #7689): no shift at
@@ -1128,11 +1034,8 @@ impl Asked {
         aim: None,
         limp: false,
         unseat: false,
-        night: false,
-        night_woke: false,
         aim_from_home: false,
         replace: false,
-        queue: false,
         lively: false,
         energy: 0,
         present: false,
@@ -1163,11 +1066,8 @@ impl Asked {
         aim: None,
         limp: false,
         unseat: false,
-        night: false,
-        night_woke: false,
         aim_from_home: false,
         replace: false,
-        queue: false,
         lively: false,
         energy: 0,
         present: false,
@@ -1440,11 +1340,6 @@ pub struct Limits {
     /// holding (see `CONTACT_FLOOR`). Off: it
     /// gives way again where it is, its torque on.
     pub limp: bool,
-    /// Let go under overload as the old runtime did: any joint at 80% of
-    /// its full load (or of its force limit) for 1.5 s switches torque off
-    /// on all five for two minutes, after which the lamp is taken up again
-    /// slowly. Off: torque is never written off.
-    pub overload_release: bool,
     /// The factory's (#1682): a lamp asked to stop that got down, its head
     /// home and its arm folded, is let go as a surprise lets go (torque off
     /// on all five) once its last goals are written, so that it can be read
@@ -1494,7 +1389,7 @@ pub struct Limits {
     /// conversation begins (#2668).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub gesture_pause: bool,
-    /// `LAMP_BODY_OWN_RANGES=on` (#3558): each joint's own stored limits
+    /// With guarded app reach, each joint's own stored limits
     /// are read at start; a home, folded arm, stand or pitch window outside
     /// them is refused, and a head or base goal outside them (less
     /// `OWN_RANGE_MARGIN`) ends the run on `Stop::Window`, as an arm goal
@@ -1507,51 +1402,40 @@ pub struct Limits {
     /// a move on it is admitted to `moves::YAW_REACH_DEFAULT` (`gesture_yaw_reach`).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub yaw_unset: bool,
-    /// `LAMP_BODY_APP_REACH=on` with the lamp's reach map read and holding (`reach_refuse`;
+    /// the app's reach with the lamp's reach map read and holding (`reach_refuse`;
     /// [`crate::moves::app_reach_enabled`]): a move's reach of the shoulder, the elbow and the
     /// head's pitch is 90% of the hardware's ([`APP_REACH`], [`app_reach_mapped`]), the roll's and
     /// the yaw's today's until the map covers them; needs `own_ranges`. Off: as before.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub app_reach: bool,
-    /// `LAMP_BODY_REACH_MAP=shadow` (#7513): the lamp's own reach map, read at start; the body only says when the pose it is about to
+    /// a reach map that only says (#7513): the lamp's own reach map, read at start; the body only says when the pose it is about to
     /// write is outside it ([`crate::reach_map::Shadow`]). Nothing is held. `None` is the body as before.
     #[serde(skip)]
     pub reach_map: Option<&'static crate::reach_map::ReachMap>,
-    /// `LAMP_BODY_REACH_MAP=on` (#7513): with the map, a goal that would put the pose outside it (every joint at its own goal) holds
+    /// a holding reach map (#7513): with the map, a goal that would put the pose outside it (every joint at its own goal) holds
     /// the WHOLE pose where it was last written ([`crate::reach_map::ReachMap::refused`]): refuse-only, never a goal the body would not
     /// have written, no joint frozen while the others go on; from a pose already outside only a goal no farther from the safe poses
     /// passes (the lamp is not trapped); nothing is held for a safety move or a hand, and a hold lets go eased (`reach_release`). It is
     /// also what lets the app's wide reach in ([`crate::moves::app_reach_enabled`]). Off: the map only says ([`Limits::reach_map`], shadow).
     #[serde(skip)]
     pub reach_refuse: bool,
-    /// `LAMP_BODY_STRAIN_GUARD=on` (#4390, #4501), with its bounds; `None`
+    /// the strain guard (#4390, #4501), with its bounds; `None`
     /// is the body as before.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub strain_guard: Option<StrainGuard>,
-    /// `LAMP_BODY_ENERGY=on` (#6893): gestures stretched to `servo_speed`
+    /// the energy level (#6893): gestures stretched to `servo_speed`
     /// ([`Limits::clip_ceiling`]) and the pose follower jerk-limited
     /// ([`follow_step`]). Off: as before. Read by the one reader of the
     /// switch, [`crate::energy_in::enabled`], as the level is.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub energy: bool,
-    /// `LAMP_BODY_SCURVE=on` ([`SCURVE`]): under `energy`, gestures play their frames through a monotone cubic, at rest at both
-    /// ends ([`crate::clips::Clip::at_shaped`]). Off, or without `energy`: as before.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub scurve: bool,
-    /// `LAMP_BODY_PRESENCE=on` (#7301): someone at the lamp keeps a standing
+    /// presence (#7301): someone at the lamp keeps a standing
     /// lamp up for a bounded time, its shifts at rest come every 20 to 60 s
     /// and sag its arm, livelier for a few minutes after an arrival or
     /// talk. Off: as before. Read by the one reader of the switch,
     /// [`crate::presence_in::enabled`], as presence is.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub presence: bool,
-    /// `LAMP_BODY_MOVE_QUEUE=on`: a paired computer's move asked with
-    /// `"queue": true` behind its own move playing starts on the step that
-    /// one ends, with no ease back to the stand between ([`Asked::queue`]).
-    /// Off: `queue` is not read, and such a move is asked as before. Off in
-    /// the product (`moves::tests`).
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub move_queue: bool,
     /// A load above this on `load_steps` steps in a row makes the joint give
     /// way, and ends the run if it stays or comes back too often.
     pub load: [u16; 3],
@@ -1730,7 +1614,6 @@ impl Limits {
         wake: false,
         give_way: None,
         limp: false,
-        overload_release: false,
         let_go_at_stop: false,
         let_go_folded_arm: None,
         refused_let_go: false,
@@ -1745,9 +1628,7 @@ impl Limits {
         reach_refuse: false,
         strain_guard: None,
         energy: false,
-        scurve: false,
         presence: false,
-        move_queue: false,
     };
 }
 
@@ -1836,13 +1717,7 @@ pub struct Glimpse {
     pub face: Option<[f32; 3]>,
     /// The gesture it is making.
     pub gesture: Option<&'static str>,
-    /// The gesture it is making began on this step: a queued move of the
-    /// same name as the one before it ([`Asked::queue`]) is a new gesture
-    /// though `gesture` reads the same, so `body/gesture` says the first
-    /// `over` and this one `began`.
-    pub gesture_began: bool,
-    /// Under `--overload release`: times so far it let go, and whether its
-    /// torque is off now.
+    /// Times so far it let go.
     pub released: u16,
     pub limp: bool,
     /// A head or base joint met resistance and is held where it gave way:
@@ -2064,7 +1939,7 @@ pub enum Stop {
         temperature: u8,
         from: u8,
     },
-    /// Under `--overload release`: it let go a second time within ten
+    /// It let go a second time within ten
     /// minutes, or could not take the lamp up again. Torque is left as it
     /// was let go, off.
     Overload {
@@ -2203,14 +2078,14 @@ pub struct BodyReport {
     pub energy_levels: Vec<(Duration, u8)>,
     /// Under `Limits::look_at_name`, calls taken.
     pub calls: u32,
-    /// Under `--overload release`, each time it let go.
+    /// Each time it let go.
     pub released: Vec<Released>,
     /// What V1's anti-tip rule did.
     pub tipping: Tipping,
     pub stop: Stop,
 }
 
-/// One time it let go under overload: the joint and the load that tripped
+/// One time it let go under a hand or an overload: the joint and load that tripped
 /// it, seconds into the run, and how it brought the head home afterwards.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Released {
@@ -2590,7 +2465,7 @@ fn gesture_yaw_reach(limits: &Limits) -> f32 {
     }
 }
 
-/// What a move may take each joint on a lamp on `LAMP_BODY_APP_REACH` (the
+/// What a move may take each joint on a lamp on the app's reach (the
 /// person, 14:04 on 10 Nov): 90% of the hardware's range from the pose each
 /// side, pitch, roll, yaw, shoulder, elbow. The head and the base from the
 /// servos' own stored ranges (`ranges`, by `Joint::index`: yaw, shoulder,
@@ -3410,7 +3285,7 @@ impl<P: PortIo, R: Runtime> Bus<'_, P, R> {
     }
 
     /// Whether `goal` may be written to `joint`. A head or base goal must be
-    /// inside its joint's window (0..=4095 without `LAMP_BODY_OWN_RANGES`),
+    /// inside its joint's window (0..=4095 without `Limits::own_ranges`),
     /// or, for a joint that lies past its window (last read, else last
     /// written), between where it lies and the window and inside its own
     /// stored range: back toward the window, never farther out (#3504).
@@ -4701,7 +4576,7 @@ fn found_up(up: Standing, found: &[Sample; 5]) -> bool {
             .all(|off| *off <= f32::from(Standing::FOUND_SLACK))
 }
 
-/// Under `--overload release`: let go. Nothing more is asked of the joints:
+/// Let go. Nothing more is asked of the joints:
 /// torque off (register 40, 0) is written to each of `joints` (all five
 /// after an overload, the head and base only after a hand), each
 /// acknowledged, and one that failed is tried again on the next step. For
@@ -5032,8 +4907,8 @@ struct PoseWait {
 /// (the home given is itself outside the head's start window). The ranges
 /// are those checks' bounds: inside the start window beside the base when
 /// not waking, within `start_reach` (150 off the base) of `home_found`, or
-/// within `WAKE_REACH` of it when waking, and anywhere for a roll or a base
-/// that `--limp` takes as found. Let go are the three this body commands,
+/// within `WAKE_REACH` of it when waking, and anywhere for a base that `--limp`
+/// takes as found (a roll is woken home from up to half a turn). Let go are the three this body commands,
 /// and the shoulder and the elbow too for a body that stands (found folded).
 fn pose_wait(
     limits: &Limits,
@@ -5698,11 +5573,8 @@ pub(crate) fn run_looking(
         aim: None,
         limp: false,
         unseat: false,
-        night: false,
-        night_woke: false,
         aim_from_home: false,
         replace: false,
-        queue: false,
         lively: false,
         energy: 0,
         present: false,
@@ -6196,7 +6068,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             ));
         }
     }
-    // The app's reach (`LAMP_BODY_APP_REACH`): the head's pitch is held no
+    // The app's reach: the head's pitch is held no
     // nearer its up stop than the servo's own stored limit less the margin,
     // not the floor tuned for lamp-4ace's head; a gesture is played to each
     // side's reach (never less than `GESTURE_REACH`), and the arm's ease
@@ -6860,10 +6732,17 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             return report;
         }
         if may_wake && apart > f32::from(allowed.max(wake_reach)) {
-            // `--limp on`: a head roll or a base that a hand left far off,
-            // as after the lamp slumped, is taken hold of where it lies, as
-            // V1 did, and it runs from there: its home moved there. Never
-            // the head's pitch, which carries the head.
+            // `--limp on`: a base that a hand left far off, as after the lamp
+            // slumped, is taken hold of where it lies, as V1 did, and it
+            // runs from there: its home moved there. Only the base: never
+            // the head's pitch, which carries the head, and never the roll,
+            // which is brought home like any joint found off, from up to
+            // half a turn (#9092), so that every client's degrees keep
+            // counting from `--home`'s roll.
+            if limits.limp && index == 1 {
+                to_wake = true;
+                continue;
+            }
             if limits.limp && index != 0 {
                 let moved = i32::from(home[index]) + i32::from(found_pose[index])
                     - home_found[index].round() as i32;
@@ -7324,13 +7203,6 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // offsets it has the five joints at; and steps left of the allowance a
     // gesture is given.
     let mut playing: Option<(&'static Clip, Duration)> = None;
-    // A move waiting for the one playing (`Asked::queue`): itself, who asked
-    // it, and the move it waits for, which must still be the one playing
-    // when it ends.
-    let mut queued: Option<Queued> = None;
-    // The awake window from before a move was queued, and the one the queue
-    // opened: a keeper pause gives that one back, as for a gesture waiting.
-    let mut queued_window: Option<(Option<Duration>, Option<Duration>)> = None;
     let mut pending: Option<(&'static Clip, Duration)> = None;
     // Who asked for the gesture playing and the one waiting (weighed
     // against each other only under `Limits::arbitration`), each priority with the name its asker gave (the
@@ -7409,20 +7281,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut pulled = [0.0f32; 3];
     // Under `Limits::energy`, what a gesture's steps are stretched to.
     let stretch = limits.clip_ceiling();
-    // Under `LAMP_BODY_SCURVE` the clip is joined by a cubic (it needs the stretch's ceiling).
-    let scurved = limits.scurve && stretch.is_some();
     let mut written = found_pose;
     let mut hot = [0u8; 3];
     let mut heard: Option<(Mood, u8, Duration)> = None;
     // Under `Limits::look_at_name`: when the last call was taken.
     let mut called_at: Option<Duration> = None;
-    // Under `LAMP_NIGHT_STAYS_FOLDED` (#5156, `Asked::night`): asleep for
-    // the night while folded, held through Expression's own end of its
-    // rest as a line begins; when Expression last said asleep; and whether
-    // a line is being slept through now, for the journal.
-    let mut night_latched = false;
-    let mut night_said: Option<Duration> = None;
-    let mut slept_through = false;
     // The last step's mood was a conversation's (listening, thinking or
     // speaking): one beginning ends an unprompted gesture.
     let mut talked = false;
@@ -7433,10 +7296,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // and its offsets and their speed a step then, which it eases to a hold
     // from.
     let mut paused: Option<(Duration, Duration, [f32; 5], [f32; 5])> = None;
-    // A fold waiting for a head held far down (`far_head_holds_fold`): since when, and whether it holds this step, which also takes the
-    // app's wide pitch off a holder's look so the head comes in.
+    // A fold waiting for a head held far down (`far_head_holds_fold`): since when (`far_fold_since_after`). A step it holds also
+    // takes the app's wide pitch off a holder's look so the head comes in.
     let mut far_fold_since = None;
-    let mut fold_waits_for_head = false;
     // One that went on again: when, and the offsets it was held at, which
     // it eases from into its clip over `EASE_OUT` so it starts from still.
     let mut resumed: Option<(Duration, [f32; 5])> = None;
@@ -7543,9 +7405,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // glance took the head out of rest. The glance is laid on that, and
     // the head goes back to it; the base is left as it is.
     let mut glance_from: Option<[f32; 3]> = None;
-    // The reach-map shadow's memory (`LAMP_BODY_REACH_MAP=shadow`): it speaks on a change.
+    // The reach-map shadow's memory (a reach map that only says): it speaks on a change.
     let mut reach_shadow = crate::reach_map::Shadow::default();
-    // `LAMP_BODY_REACH_MAP=on`: the map held the pose on the last step, or its hold is still being let go (`reach_release`).
+    // a holding reach map: the map held the pose on the last step, or its hold is still being let go (`reach_release`).
     let mut reach_releasing = false;
     // Whether Expression asked a glance on the last step.
     let mut glanced = false;
@@ -7562,19 +7424,13 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut asleep = [false; 3];
     let mut arriving = [0u8; 3];
     let mut wanted_of = commanded;
-    // Under `--overload release`: the load at which each of the five
-    // (in servo order) trips the cut-off, steps in a row each has read
-    // it, when it last let go, and whether the joints are to be left as
-    // they are when the run ends (torque off, or already held). Taken up
-    // again, an arm that slumped stays where it is until it is next asked
-    // to stand.
+    // While resting after a hand, the arm keeps its overload protection.
     let trip_at = Joint::ALL.map(|joint| match report.force {
         Some(force) if joint == Joint::BaseYaw || (standing.is_some() && ARM.contains(&joint)) => {
             force * OVERLOAD_SHARE / 100
         }
         _ => OVERLOAD_LOAD,
     });
-    let mut overloaded = [0u16; 5];
     // When an overload last let the lamp go: a slump from a hand is not one.
     let mut overload_at: Option<Duration> = None;
     // Under `--limp on`: a hand that stopped the lamp coming up again lets
@@ -7624,14 +7480,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         }
         // What its eyes saw and a gesture asked of it, since the last step.
         let (mut asked_now, asked_by, asked_source) = asked();
-        // A gesture began on this step (`Glimpse::gesture_began`).
-        let mut began_now = false;
         test_misses = test_misses.max(asked_now.missed_by_test);
         // A new energy level only once settled, so that a cap never drops
         // under a joint still moving: no gesture playing or waiting, the
-        // pose's filter still and the arm up or down. A queued move
-        // (`Asked::queue`) is not counted as waiting, but the move it waits
-        // for is `playing` until it starts, so a level never settles between.
+        // pose's filter still and the arm up or down.
         let level = crate::energy::taken(asked_now.energy);
         // #7749: a new level ends a shift at rest it finds playing, eased
         // to rest as a hand's yield eases a gesture (`easing_out`, over
@@ -7753,10 +7605,6 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         }
         // Only lamp-control's asks (a paired computer's) replace what
         // plays; any other asker's mark is taken as absent.
-        // Only lamp-control's asks wait for its own move, and only with the
-        // queue on (`LAMP_BODY_MOVE_QUEUE`).
-        asked_now.queue &= limits.move_queue
-            && asked_source.is_some_and(|source| crate::moves::from_control(source.as_str()));
         asked_now.replace &=
             asked_source.is_some_and(|source| crate::moves::from_control(source.as_str()));
         // A hand from the test input (`--hold-from`) holds through anything
@@ -7819,86 +7667,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             (None, Some((mood, level, at))) if now.saturating_sub(at) < MOOD_STALE => (mood, level),
             _ => (Mood::Resting, 0),
         };
-        // Asleep for the night (#5156): latched while folded, so a line not
-        // meant for the lamp (the voice listening, or thinking, alone)
-        // leaves it folded, as a sleeping creature stays curled up at a
-        // sound in the room (CLAUDE.md rule 8). Expression ends its rest the
-        // moment the voice listens, so what it says now cannot be waited
-        // for: the latch was set before the line. A tap, a face, the lamp
-        // answering, or Expression waking (its name, taken only beside a
-        // person's speech, `name_requires_speech`) let go of it and stand
-        // it as ever. A bare name hit does not: lamp-name alone sat 06c1 up
-        // 7 times in 2 h of an empty room, each one Expression refused
-        // (#5158's night check). And so
-        // does Expression not saying asleep for `NIGHT_LAPSE`, gone quiet
-        // or awake for the morning. `Asked::night` is never true without
-        // the switch, and then nothing here changes.
-        // While the voice listens or thinks, Expression is kept awake (its
-        // rest ends at a line and settles 30 s after the voice rests), so
-        // the lapse doesn't run through a long night talk: the latch would
-        // let go mid-talk and the lamp sit up (the Reviewer-lead's P2 on
-        // #5158). It runs again once the voice rests.
-        if asked_now.night || (night_latched && matches!(mood, Mood::Listening | Mood::Thinking)) {
-            night_said = Some(now);
-        }
-        let stirred = if company {
-            Some("a face is in front of it")
-        } else if asked_now.woken {
-            Some("a tap woke it")
-        } else if asked_now.called && !night_latched {
-            Some("its name was heard")
-        } else if asked_now.night_woke {
-            Some("Expression woke it: its name, taken, or a touch")
-        } else if matches!(mood, Mood::Speaking | Mood::Reading) {
-            Some("it is answering")
-        } else if night_said.is_none_or(|at| now.saturating_sub(at) >= NIGHT_LAPSE) {
-            Some("Expression has not said asleep for the bound")
-        } else {
-            None
-        };
-        if night_latched && let Some(why) = stirred {
-            night_latched = false;
-            slept_through = false;
-            eprintln!(
-                "lamp-body: step {}: the night's sleep let go: {why}",
-                report.steps
-            );
-        } else if !night_latched
-            && stirred.is_none()
-            && asked_now.night
-            && standing.is_some()
-            && awake_until.is_none_or(|until| now >= until)
-        {
-            night_latched = true;
-            eprintln!(
-                "lamp-body: step {}: asleep for the night and folded: a line alone leaves it so",
-                report.steps
-            );
-        }
-        let sleeps_through = night_latched && matches!(mood, Mood::Listening | Mood::Thinking);
-        if sleeps_through && !slept_through {
-            eprintln!(
-                "lamp-body: step {}: asleep for the night: the voice {} and it stays folded",
-                report.steps,
-                if mood == Mood::Listening {
-                    "listens"
-                } else {
-                    "thinks"
-                }
-            );
-        }
-        slept_through = sleeps_through;
-        let (mood, level) = if sleeps_through {
-            (Mood::Resting, 0)
-        } else {
-            (mood, level)
-        };
         // Called by its name, and not speaking: spoken to, for a moment.
         // With nobody in view it also glances, once it stands: as long as
         // rising takes is added to the wait for it.
         if limits.look_at_name
             && asked_now.called
-            && !night_latched
             && leaving.is_none()
             && mood != Mood::Speaking
             && called_at.is_none_or(|at| now.saturating_sub(at) >= CALLED_EVERY)
@@ -7965,8 +7738,13 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         }
         glanced = glance;
         // A held look takes the head from a glance already under way too: `glance_from` would keep the pitch's goal at
-        // the glance's and the look would be answered `there` unmoved (#8720).
-        if mood != Mood::Resting || leaving.is_some() || (asked_now.held && asked_now.aim.is_some())
+        // the glance's and the look would be answered `there` unmoved (#8720). So does a fold waiting for a far head
+        // (`far_fold_since`): a glance begun as the sleep dropped the holder kept the head down there until the wait ran
+        // out (lamp-75c9, 8 Dec).
+        if mood != Mood::Resting
+            || leaving.is_some()
+            || (asked_now.held && asked_now.aim.is_some())
+            || far_fold_since.is_some()
         {
             glance_from = None;
         }
@@ -8146,6 +7924,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             || cannot_lift.is_some()
             || seated.is_some()
             || rest_waits.is_some();
+        // This step's answer of `far_head_holds_fold`: a step that never asks it (the arm slumped) holds nothing, and a wait
+        // under way ends there.
+        let mut fold_waits_for_head = false;
+        if slumped {
+            far_fold_since = None;
+        }
         if let Some(up) = standing.filter(|_| !slumped) {
             // Spoken to, or with somebody sitting in front of it: awake.
             // It does not fold away from a person who is still there.
@@ -8168,7 +7952,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     playing
                         .filter(|(clip, _)| from_outside(clip))
                         .map(|(clip, began)| {
-                            began + Duration::from_micros(clip.duration_shaped_us(stretch, scurved))
+                            began + Duration::from_micros(clip.duration_within_us(stretch))
                         });
             } else if mood != Mood::Resting || company || asked_now.woken {
                 awake_until = Some(now + up.awake);
@@ -8180,7 +7964,6 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             } else if present
                 && stand > 0.0
                 && !kept_down
-                && !asked_now.night
                 && stirred_at.is_some_and(|at| now.saturating_sub(at) < QUIET_STAND)
                 && report.last.is_none_or(|last| {
                     ARM.iter()
@@ -8191,7 +7974,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 // Someone at the lamp (#7301): a lamp that is up stays up
                 // for them, as with the lease never standing a folded one,
                 // for no more than `QUIET_STAND` after the last talk or
-                // arrival, never in its night rest and never once an arm
+                // arrival, never once an arm
                 // joint is warm: it folds calmly at the window's end,
                 // before the strain guard's hot sit-down.
                 awake_until = Some(now + up.awake);
@@ -8219,20 +8002,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         },
                     );
                 }
-                // A move waiting for the one playing never plays on a paused
-                // lamp (the Reviewer-lead's must-fix on #8904).
-                if let Some((clip, by, _)) = queued.take() {
-                    report.gestures_dropped += 1;
-                    gesture_fates.push_told(
-                        (clip.name, "dropped: paused"),
-                        Told {
-                            source: by.1,
-                            by: None,
-                        },
-                    );
-                }
-                // The windows a waiting gesture or a queue opened go with the whole awake window, below.
-                queued_window = None;
+                // The window a waiting gesture opened goes with the whole awake window, below.
                 pending_window = None;
                 // The first builder's yes of 29 Nov (sim-1's pause-gap note on #7814): a pause ends a gesture already playing, eased
                 // out as a hand's end eases it, said once, and clears the awake window whatever opened it (talk, a call, company, a
@@ -8282,9 +8052,17 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 kept_down || asked_now.asleep,
                 far_fold_since.map(|since| now.saturating_sub(since)),
             );
+            let waiting = far_fold_since.is_some();
+            far_fold_since = far_fold_since_after(
+                fold_waits_for_head,
+                far_fold_since,
+                now,
+                commanded[0] <= high[0] + 2.0,
+                wanted,
+                stand,
+            );
             if fold_waits_for_head {
-                if far_fold_since.is_none() {
-                    far_fold_since = Some(now);
+                if !waiting {
                     eprintln!(
                         "lamp-body: step {}: a fold waits for the head held far down to come back inside today's reach{}",
                         report.steps,
@@ -8296,8 +8074,6 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     );
                 }
                 wanted = stand;
-            } else if wanted >= stand {
-                far_fold_since = None;
             }
             let was_folded = stand <= 0.0;
             awake_now = wanted > 0.0;
@@ -8444,7 +8220,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // Under `Limits::presence` (#7301): livelier for a while after talk
         // or an arrival, two energy levels above the owner's and then one,
         // in the waits and the arm's sag only, never the speed or the stand.
-        // With `LAMP_BODY_ENERGY` off the owner's level is 1, and these
+        // With the energy level off the owner's level is 1, and these
         // minutes still come.
         if limits.presence {
             let since = stirred_at.map_or(Duration::MAX, |at| now.saturating_sub(at));
@@ -8490,7 +8266,6 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     let arm_free = stalls[3..].iter().all(|stall| stall.hold.is_none());
                     let tilts = limits.stand_roll > limits.roll;
                     playing = Some((idler.pick(tilts, arm_free), now));
-                    began_now = true;
                     report.idles += 1;
                     idle_due = None;
                 }
@@ -8498,20 +8273,6 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             }
         }
         if let Some(clip) = asked_now.gesture {
-            // Queued behind this asker's own move playing, with nothing
-            // easing out and no pause: it waits for that one to end and is
-            // not weighed against it (`Asked::queue`).
-            // Behind this asker's own move still waiting to begin (the lamp
-            // rising, or behind an ease out), or playing with nothing easing
-            // out: never dropping that one (the Reviewer-lead's must-fix on
-            // #8904). The one it waits for, with when it begins or began.
-            let own = (asked_by, asked_source);
-            let waits_for = pending
-                .filter(|(old, _)| from_outside(old) && pending_by == own)
-                .or(playing.filter(|(old, _)| {
-                    from_outside(old) && playing_by == own && easing_out.is_none()
-                }));
-            let queue_behind = asked_now.queue && paused.is_none() && waits_for.is_some();
             // Why it is dropped, if it is, and who holds the body then: a
             // skill or the conversation that named itself, or nobody.
             let dropped = if asked_now.paused {
@@ -8551,8 +8312,6 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 Some((crate::moves::PERSON_USING, None))
             } else if standing.is_none() {
                 Some(("dropped: it does not stand this run", None))
-            } else if queue_behind {
-                None
             } else if !(playing.is_none() || idling) {
                 let by = playing
                     .filter(|(clip, _)| from_outside(clip))
@@ -8613,41 +8372,6 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         by,
                     },
                 ),
-                None if queue_behind => {
-                    // It waits; the one playing plays on, never ended or
-                    // eased back. One waits at a time: a newer takes the
-                    // place of the one waiting.
-                    let clip = if stretch.is_some() {
-                        crate::energy::livelier(clip, energy)
-                    } else {
-                        clip
-                    };
-                    if let Some((first, since)) = waits_for {
-                        if let Some((before, by, _)) =
-                            queued.replace((clip, (asked_by, asked_source), first))
-                        {
-                            report.gestures_dropped += 1;
-                            gesture_fates.push_told(
-                                (before.name, "dropped: another was asked after it"),
-                                Told {
-                                    source: by.1,
-                                    by: None,
-                                },
-                            );
-                        }
-                        // It stays up for both, as for a gesture waiting.
-                        let needed = since
-                            + Duration::from_micros(first.duration_shaped_us(stretch, scurved))
-                            + GESTURE_WAIT
-                            + Duration::from_micros(clip.duration_shaped_us(stretch, scurved));
-                        let before = match queued_window {
-                            Some((b, opened)) if opened == awake_until => b,
-                            _ => awake_until,
-                        };
-                        awake_until = awake_until.max(Some(needed));
-                        queued_window = Some((before, awake_until));
-                    }
-                }
                 None => {
                     // Asked over a gesture playing: it ends now and eases
                     // out at the gesture's own step, and this one waits
@@ -8700,7 +8424,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                             (1.0 - stand).max(0.0) * up.seconds
                         }
                     });
-                    // #8153: under `LAMP_BODY_ENERGY` a built-in clip is
+                    // #8153: under the energy level a built-in clip is
                     // played at the level's size and pace, and everything
                     // below (its window, the reach, the anti-tip check)
                     // takes it as played.
@@ -8719,7 +8443,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     // rise, would fold it under the gesture.
                     let needed = begins
                         + GESTURE_WAIT
-                        + Duration::from_micros(clip.duration_shaped_us(stretch, scurved));
+                        + Duration::from_micros(clip.duration_within_us(stretch));
                     awake_until = awake_until.max(Some(needed));
                     // One asked while an earlier one's window still stands,
                     // played or replaced, keeps the window from before both.
@@ -8734,35 +8458,6 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             }
         }
         let mut began_woke = None;
-        // A move queued behind the one playing takes the body on the step that
-        // one ends, with no ease back between (`Asked::queue`): begun here,
-        // before the reach and the anti-tip checks, as a gesture waiting is.
-        if let (Some((first, since)), Some((next, by, behind))) = (playing, queued)
-            && std::ptr::eq(first, behind)
-            && paused.is_none()
-            && !asked_now.paused
-            && now.saturating_sub(since)
-                >= Duration::from_micros(first.duration_shaped_us(stretch, scurved))
-        {
-            queued = None;
-            queued_window = None;
-            if upright && !yielding {
-                playing = Some((next, now));
-                playing_by = by;
-                report.gestures += 1;
-                began_woke = Some(false);
-                began_now = true;
-            } else {
-                report.gestures_dropped += 1;
-                gesture_fates.push_told(
-                    (next.name, "dropped: it did not stand when its turn came"),
-                    Told {
-                        source: by.1,
-                        by: None,
-                    },
-                );
-            }
-        }
         if let Some((clip, since)) = pending {
             if upright && !yielding {
                 playing = Some((clip, now));
@@ -8770,7 +8465,6 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 pending = None;
                 report.gestures += 1;
                 began_woke = Some(pending_woke);
-                began_now = true;
             } else if now.saturating_sub(since) >= GESTURE_WAIT {
                 pending = None;
                 if from_outside(clip) {
@@ -8888,7 +8582,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             let elapsed = now.saturating_sub(since).as_micros();
             match (
                 paused,
-                clip.at_shaped(elapsed.try_into().unwrap_or(u64::MAX), stretch, scurved),
+                clip.at_within(elapsed.try_into().unwrap_or(u64::MAX), stretch),
             ) {
                 // Paused (#2602): eased to a hold where it is; its own clock
                 // stands still meanwhile.
@@ -8954,24 +8648,6 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 }
                 _ => playing = None,
             }
-        }
-        // A move waiting for one no longer playing (ended before it played
-        // out: a hand, a stop, a higher ask, the lease, a sit-down) never
-        // plays, and is said dropped.
-        if let Some((next, by, behind)) = queued
-            && !playing.is_some_and(|(clip, _)| std::ptr::eq(clip, behind))
-            && !pending.is_some_and(|(clip, _)| std::ptr::eq(clip, behind))
-        {
-            queued = None;
-            queued_window = None;
-            report.gestures_dropped += 1;
-            gesture_fates.push_told(
-                (next.name, crate::moves::QUEUED_FIRST_ENDED),
-                Told {
-                    source: by.1,
-                    by: None,
-                },
-            );
         }
         // Played on blind, it holds the frame it has: the arm's offsets as
         // the head's goals (below), nothing new asked until the wire answers.
@@ -9765,7 +9441,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         if limp_base && let Some(last) = report.last {
             goals[2] = last[Joint::BaseYaw.index()].position;
         }
-        // Under `LAMP_BODY_REACH_MAP=shadow|on`: the pose about to be written is judged against the lamp's own map, once per change said
+        // Under the reach map: the pose about to be written is judged against the lamp's own map, once per change said
         // in the journal (only at full height: the folded pose and the way up are not the map's, and not on a step that lets go again,
         // which writes nothing). `on` also holds a goal that would put the pose outside where its joint was last written (the other
         // joints at their goals, per pose), unless the lamp is outside already: `ReachMap::refused`. Shadow holds nothing.
@@ -9891,8 +9567,6 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     }
                     report.missed_reads += 1;
                     unsent += 1;
-                    // A step not read breaks a run of overloaded ones.
-                    overloaded = [0; 5];
                     if unsent >= WIRE_STEPS {
                         break Stop::Bus { detail };
                     }
@@ -9939,7 +9613,6 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     continue;
                 }
                 misses += 1;
-                overloaded = [0; 5];
                 if misses >= WIRE_STEPS || bus.refused.is_some() {
                     break bus.refused.take().unwrap_or(Stop::Bus { detail });
                 }
@@ -10088,7 +9761,6 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             }
         }
         let mut glimpse = Glimpse {
-            gesture_began: began_now && playing.is_some(),
             unplug_safe: false,
             unplug_unsafe: None,
             unplug_gap: false,
@@ -10868,31 +10540,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 });
             }
         }
-        // Under `--overload release`: a joint at its trip load for 1.5 s.
-        // One told to stop pushing on this step is given its chance first:
-        // its count starts again, and it trips only if it stays loaded.
-        // A hand (`--limp on`) makes it let go too, and never ends the run.
-        let by_hand = hand_tripped.is_some() || slump_again.is_some();
-        let mut tripped: Option<(Joint, u16)> = hand_tripped.or(slump_again.take());
-        if limits.overload_release && !by_hand {
-            for joint in Joint::ALL {
-                let (index, is) = (joint.index(), samples[joint.index()]);
-                overloaded[index] = if is.load >= trip_at[index] && !stopped_pushing[index] {
-                    overloaded[index].saturating_add(1)
-                } else {
-                    0
-                };
-                if overloaded[index] >= OVERLOAD_STEPS
-                    && tripped.is_none_or(|(_, load)| is.load > load)
-                {
-                    tripped = Some((joint, is.load));
-                }
-            }
-        }
-        // It lets go before anything else this step would end the run with:
-        // that is the old runtime's answer to a servo pushed this hard.
-        if let Some((mut joint, mut load)) = tripped {
-            let mut by_hand = by_hand;
+        // A hand takes precedence over any other stop on this step.
+        if let Some((mut joint, mut load)) = hand_tripped.or(slump_again.take()) {
+            let mut by_hand = true;
             let mut during_rest = || {
                 let next = asked();
                 unplug_latched |= next.0.unplug;
@@ -11202,7 +10852,6 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             (arm_over, arm_off, arm_hot) = ([0; 2], [0; 2], [0; 2]);
             stalls = [Stall::default(); 5];
             contact = [0; 3];
-            overloaded = [0; 5];
             (resting_steps, relaxed, still_steps, down_steps) = (0, false, 0, 0);
             arm_rests = stand <= 0.0;
             (playing, pending, idle_due) = (None, None, None);

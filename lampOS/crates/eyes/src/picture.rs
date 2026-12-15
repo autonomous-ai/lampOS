@@ -58,7 +58,7 @@ impl Picture {
 
     /// As [`Picture::from_jpeg`], with the decoded frame kept at its own
     /// size beside it: the decode's own buffer, held for the look, never
-    /// copied or written anywhere (`LAMP_FACE_FULL_CROP`, `who::align_full`).
+    /// copied or written anywhere (`who::align_full`).
     pub fn from_jpeg_full(bytes: &[u8]) -> Result<(Self, Frame), String> {
         let options = DecoderOptions::default()
             .set_max_width(MAX_SIDE)

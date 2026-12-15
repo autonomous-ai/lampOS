@@ -12,7 +12,7 @@
 //                  (the token in it) can then speak to the lamp from their browser; it is off unless given.
 //
 // --controls, --real-voice[=second]  passed to `lamp-sim run`: the real lamp-controls beside the lamp, and the real lamp-voice (=second: its second
-//                  route, on your own keys or a team's relay key; `lamp-sim keys set relay`). The voice needs lamp-voice and lamp-controls in --bin-dir.
+//                  route, on your own keys or a team's relay key; LAMP_RELAY_KEY in a .env). The voice needs lamp-voice and lamp-controls in --bin-dir.
 //
 // --lan-address IP  the one network address the page is served on (default: the first real Ethernet or Wi-Fi address,
 //                  never a Docker, VM or VPN one; the others are listed). It must be one of this computer's own.
@@ -62,6 +62,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv.slice(2).
     const camera = options.flags.some((f) => f === '--camera' || f.startsWith('--camera='));
     const microphone = options.flags.includes('--microphone');
     options.dir = dir;
+    // This run's folder goes at the end; the models lamp-sim fetches once (the same-voice check's) stay for the next run.
+    options.models ??= join(homedir(), '.cache', 'lampos-sim', 'models');
     options.port ??= String(await freePort());
     options['twin-port'] ??= String((await portFree(8737)) ? 8737 : await freePort());
     options.flags.push('--try');

@@ -1,0 +1,14 @@
+{}                                     talk 26/31 (84%)  silent false 13/377 = 3.4% (unlabelled new 0) talk-step still rows false 0/25
+{'open_at': 0.012}                     talk 26/31 (84%)  silent false 13/377 = 3.4% (unlabelled new 4) talk-step still rows false 0/25
+{'open_at': 0.018}                     talk 26/31 (84%)  silent false 10/377 = 2.7% (unlabelled new 0) talk-step still rows false 0/25
+{'shut_at': 0.006}                     talk 26/31 (84%)  silent false 13/377 = 3.4% (unlabelled new 0) talk-step still rows false 0/25
+{'shut_at': 0.01}                      talk 26/31 (84%)  silent false 13/377 = 3.4% (unlabelled new 0) talk-step still rows false 0/25
+{'share': 0.6}                         talk 26/31 (84%)  silent false 14/377 = 3.7% (unlabelled new 0) talk-step still rows false 0/25
+{'share': 0.8}                         talk 26/31 (84%)  silent false 10/377 = 2.7% (unlabelled new 0) talk-step still rows false 0/25
+{'least': 4}                           talk 26/31 (84%)  silent false 14/377 = 3.7% (unlabelled new 0) talk-step still rows false 0/25
+{'least': 6}                           talk 26/31 (84%)  silent false 10/377 = 2.7% (unlabelled new 0) talk-step still rows false 0/25
+{'most_turn': 30}                      talk 26/31 (84%)  silent false 10/377 = 2.7% (unlabelled new 0) talk-step still rows false 0/25
+{'most_turn': 35}                      talk 26/31 (84%)  silent false 11/377 = 2.9% (unlabelled new 0) talk-step still rows false 0/25
+{'opens': 1}                           talk 29/31 (94%)  silent false 22/377 = 5.8% (unlabelled new 23) talk-step still rows false 0/25
+{'opens': 1, 'cross': 2}               talk 24/31 (77%)  silent false 20/377 = 5.3% (unlabelled new 13) talk-step still rows false 0/25
+{'most_turn': 30, 'share': 0.8}        talk 26/31 (84%)  silent false  7/377 = 1.9% (unlabelled new 0) talk-step still rows false 0/25

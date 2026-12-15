@@ -205,22 +205,19 @@ pub async fn run(
     let count = declared.len();
     let declare: net::Declare = Arc::new(move || declared.clone());
     let credentials = std::env::var_os(crate::second_config::CREDENTIALS_ENV);
-    let chat =
-        worker::services(config, &provider, route, credentials.as_deref(), declare)?.chat_client();
+    let chat = worker::services(config, &provider, route, credentials.as_deref(), declare)?
+        .chat_client()
+        .ok_or_else(|| io::Error::other("hand-over probe requires a legacy chat route"))?;
     let time = crate::agent_tasks::noted(
         crate::local_time::told_asked_here(settings.clock, places),
         Some(&place),
     );
     let note = crate::agent_tasks::session_note(&place).map_or(0, |note| note.len());
     let history = std::env::var(HISTORY_ENVIRONMENT).is_ok_and(|value| value == "on");
-    let forced = crate::agent_tasks::named_ask_on();
-    if forced {
-        chat.forcing(worker::named_asks(place.clone()));
-    }
     let staff = worker::staff_noting(place);
     let default = "Claude Code";
     println!(
-        "handover {label}: {count} functions, start_agent_task's description {} B, the note {note} B, staff_note={}, history={history}, named_ask={forced}, {} lines, {runs} runs each",
+        "handover {label}: {count} functions, start_agent_task's description {} B, the note {note} B, staff_note={}, history={history}, named_ask=false, {} lines, {runs} runs each",
         start.map_or("absent".to_owned(), |len| len.to_string()),
         crate::staff_note::take(&crate::staff_note::arguments_from_environment()).0,
         LINES.len()

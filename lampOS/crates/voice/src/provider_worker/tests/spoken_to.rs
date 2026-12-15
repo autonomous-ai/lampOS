@@ -23,11 +23,8 @@ fn options(
         holding_answer: false,
         tools,
         attention: Some(room),
-        name_signal: false,
         sounds_checked: false,
         name_in_passing_ignored: false,
-        remarks: false,
-        going_on_asks: None,
         cut_in_told: false,
         scoped_session: false,
         misheard_hum: false,
@@ -274,7 +271,7 @@ async fn a_turn_nobody_said_to_the_lamp_never_changes_the_lamp() {
         let (_, asked) = acted(false, NOT_TO_THE_LAMP[0], action).await;
         assert_eq!(
             asked,
-            Some(json!({"op":"call","name":action,"args":{"colour":"blue"}})),
+            Some(json!({"op":"call","spoken_ask":false,"name":action,"args":{"colour":"blue"}})),
             "{action}"
         );
     }
@@ -294,7 +291,7 @@ async fn the_same_turn_with_the_lamps_name_changes_the_lamp() {
         );
         assert_eq!(
             asked,
-            Some(json!({"op":"call","name":action,"args":{"colour":"blue"}})),
+            Some(json!({"op":"call","spoken_ask":false,"name":action,"args":{"colour":"blue"}})),
             "{action}"
         );
     }
@@ -396,6 +393,7 @@ async fn after_the_lamps_own_turn(own: OwnTurn) -> bool {
             look: false,
             search: false,
             quoted: false,
+            look_of: None,
         })
         .unwrap();
     assert!(matches!(
@@ -494,6 +492,7 @@ async fn after_queued_news(cancelled: bool) -> bool {
             look: false,
             search: false,
             quoted: false,
+            look_of: None,
         })
         .unwrap();
     assert!(matches!(
@@ -999,7 +998,6 @@ async fn voice_line_over(
             over_the_lamps_voice,
             heard_of_cut: None,
             soft_lead_us: 0,
-            language: None,
         })
         .unwrap();
     // Each block sent once the socket takes it, the coordinator's lease

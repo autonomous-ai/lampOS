@@ -2638,9 +2638,6 @@ pub fn kit_said(skill: &Skill) -> String {
         ),
         (None, _) => "Its triggers start it: the voice's model has no function for it.".to_owned(),
     };
-    // Whether the owner's yes is asked first is the lamp's switch
-    // (`LAMP_TASK_NO_YES`, on in the product: then only the person naming
-    // the skill runs it), never said here.
     let task = skill.task_step().map_or(String::new(), |step| {
         format!(
             " It hands one task to the lamp's agent, \"{}\", running {}, and the lamp tells the agent's answer when it is ready.",
@@ -3997,16 +3994,12 @@ fn task_folder(skills: &Path, dev: Option<&Path>, name: &str) -> Option<(PathBuf
 /// ([`installed_from`], null for none). Whether the owner agreed is lamp-control's to say,
 /// never this helper's (`lamp_voice::skill_task_yes::agreed_by`).
 /// `{"task": null}` for a skill with no `do.task`, or none of that name.
-/// Refused with the switch off, or for a skill that may not carry one
-/// ([`crate::task::origin_refuses`]).
+/// Refused for a skill that may not carry one ([`crate::task::origin_refuses`]).
 pub fn task_asks(
     skills: &Path,
     dev: Option<&Path>,
     name: &str,
 ) -> Result<serde_json::Value, String> {
-    if !crate::task::on() {
-        return Err(lamp_voice::skill_task_yes::OFF.to_owned());
-    }
     if !skill_name_ok(name) {
         return Err(NOT_A_NAME.to_owned());
     }
@@ -4018,17 +4011,11 @@ pub fn task_asks(
     let Some(step) = skill.task_step() else {
         return Ok(none);
     };
-    // A core skill's line through the lamp's agent (`LAMP_CORE_VIA_AGENT`):
-    // its brief is the lamp's own, checked byte for byte as it loaded.
-    if !skill.via_agent
-        && let Some(why) = crate::task::origin_refuses(&folder, pushed)
-    {
+    if let Some(why) = crate::task::origin_refuses(&folder, pushed) {
         return Err(why);
     }
     let sha256 = crate::task::folder_sha256(&folder)?;
-    let from = if skill.via_agent {
-        crate::core_agent::FROM.to_owned()
-    } else if pushed && kit_pushed(&folder) {
+    let from = if pushed && kit_pushed(&folder) {
         // Pushed from the developer kit, never a paired computer's.
         "the developer kit".to_owned()
     } else if pushed {

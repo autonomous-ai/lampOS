@@ -214,7 +214,6 @@ fn run_with_notice_policy(
                     over_the_lamps_voice: false,
                     heard_of_cut: None,
                     soft_lead_us: 0,
-                    language: None,
                 })
                 .unwrap();
         }
@@ -525,7 +524,6 @@ fn run_with_notice_policy(
                         peer.channels
                             .data
                             .send(MicrophoneFrame {
-                                held_back: 0,
                                 raw: None,
                                 linear: None,
                                 epoch: capture_epoch,
@@ -631,6 +629,7 @@ fn run_with_notice_policy(
                                     ProviderInput::Audio { .. }
                                     | ProviderInput::Written { .. }
                                     | ProviderInput::Called { .. }
+                                    | ProviderInput::Voiced { .. }
                                     | ProviderInput::Paused { .. }
                                     | ProviderInput::PauseJoin { .. }
                                     | ProviderInput::StopWords { .. }
@@ -641,7 +640,8 @@ fn run_with_notice_policy(
                                     | ProviderInput::LongMakeHeard { .. }
                                     | ProviderInput::WalkUnderWay { .. }
                                     | ProviderInput::TurnOpened { .. }
-                                    | ProviderInput::WokenByName { .. },
+                                    | ProviderInput::LookHeld { .. }
+                                    | ProviderInput::LookLetGo { .. },
                                 ) => {}
                                 None => break,
                             }

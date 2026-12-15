@@ -1,0 +1,9 @@
+# "come back to the middle", nobody in view: the note alone, nothing moves.
+[[call_tool]]
+name = "move_lamp"
+at = "0s"
+args = { move = "centre" }
+
+[[expect]]
+call = "say"
+args = { note = "Say one short line that you are moving as asked, and stop. For left or right: \"Turning to look.\" For up or down: \"Let me look.\" For centre: \"Here I am.\" For nod: \"Mm-hm.\" For shake: \"Mm-mm.\"" }

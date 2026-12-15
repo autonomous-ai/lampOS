@@ -479,11 +479,48 @@ fn head_pats_response_is_chosen_in_its_file() {
     }
 }
 
-/// The owner, 19 Oct: core skills are always on the lamp, as a phone's own
-/// apps; the rest are installed. Desk tutor and its marks wait for the full
-/// look in the product. The four wellbeing nudges are core since 25 Oct
-/// (the owner: "do all of them"), Sit back since #5208, and the FAQ since
-/// #5790. Every one says its version.
+#[test]
+fn retired_core_nudges_stay_quiet_on_upgrade_but_installable_copies_load() {
+    let root = tempfile::tempdir().unwrap();
+    let names = [
+        "comfort-break",
+        "dusty-air",
+        "rest-your-eyes",
+        "sip-of-water",
+        "stand-up",
+        "stretch-break",
+        "stuffy-air",
+        "wind-down",
+    ];
+    for name in names {
+        copy(&skills_root().join(name), &root.path().join(name));
+    }
+    let (installed, errors) = lamp_skills::load_all(root.path());
+    assert!(errors.is_empty(), "{errors:?}");
+    assert_eq!(installed.len(), names.len());
+    for name in names {
+        let path = root.path().join(name).join("skill.toml");
+        let spec = fs::read_to_string(&path).unwrap();
+        fs::write(
+            path,
+            spec.replace(r#"kind = "installable""#, r#"kind = "core""#),
+        )
+        .unwrap();
+    }
+    copy(
+        &skills_root().join("sit-back"),
+        &root.path().join("sit-back"),
+    );
+    let (live, errors) = lamp_skills::load_all(root.path());
+    assert!(errors.is_empty(), "{errors:?}");
+    assert_eq!(
+        live.iter()
+            .map(|skill| skill.name.as_str())
+            .collect::<Vec<_>>(),
+        ["sit-back"]
+    );
+}
+
 #[test]
 fn every_skill_folder_says_its_kind_and_version() {
     let skills: Vec<_> = lamp_skills::load_each(&skills_root())
@@ -501,9 +538,7 @@ fn every_skill_folder_says_its_kind_and_version() {
         named(SkillKind::Core),
         [
             "bedtime-morning",
-            "comfort-break",
             "dance",
-            "dusty-air",
             "faq",
             "feelings",
             "head-pat",
@@ -512,6 +547,7 @@ fn every_skill_folder_says_its_kind_and_version() {
             "light-out",
             "light-scenes",
             "light-show",
+            "move",
             "music-sway",
             "night-sleep",
             "not-feeling-well",
@@ -521,39 +557,41 @@ fn every_skill_folder_says_its_kind_and_version() {
             "posture",
             "prepare-unplug",
             "reminders",
-            "rest-your-eyes",
             "room-humidity",
             "room-temperature",
             "seen-celebrate",
             "seen-drink",
             "seen-eat",
             "seen-tired",
-            "sip-of-water",
             "sit-back",
             "smoky-air",
-            "stand-up",
             "startle",
-            "stretch-break",
-            "stuffy-air",
             "task-news",
             "watch-you-leave",
-            "welcome-back",
-            "wind-down"
+            "welcome-back"
         ]
     );
     assert_eq!(
         named(SkillKind::Installable),
         [
+            "comfort-break",
             "desk-tutor",
             "desk-tutor-marks",
+            "dusty-air",
             "guard-mode",
             "look-for-things",
             "meal-check",
             "morning-agenda",
             "morning-mail",
             "quiet-focus",
+            "rest-your-eyes",
+            "sip-of-water",
+            "stand-up",
+            "stretch-break",
+            "stuffy-air",
             "tomorrows-plan",
-            "who-was-here"
+            "who-was-here",
+            "wind-down"
         ]
     );
     // Meal check is 1.0.1 for its `[present.budget]` (#5207), and 1.1.0 for
@@ -577,17 +615,14 @@ fn every_skill_folder_says_its_kind_and_version() {
             .filter(|skill| !skill.enabled)
             .map(|skill| skill.name.as_str())
             .collect::<Vec<_>>(),
-        ["comfort-break"],
-        "every existing scene and skill retains its enabled default; Comfort break is on only by its [present] (#5207); Bedtime and Morning is on since #5753; the seen reactions are on, silent without the owner's seen_more yes (#6543)"
+        Vec::<&str>::new(),
+        "every existing scene and skill retains its enabled default; Comfort break is on by its [present] (#5207); Bedtime and Morning is on since #5753; the seen reactions are on, silent without the owner's seen_more yes (#6543)"
     );
 }
 
 #[test]
 fn disabled_skills_enter_neither_tools_nor_body_metadata() {
     let dir = tempfile::tempdir().unwrap();
-    // Comfort break, disabled by its own file (on only by its `[present]`).
-    let core = load(&skills_root().join("comfort-break")).unwrap();
-    assert!(!core.enabled);
     let disabled = load(&skill_with(
         dir.path(),
         "disabled-body",
@@ -608,7 +643,7 @@ fn disabled_skills_enter_neither_tools_nor_body_metadata() {
     .unwrap();
     // Passing the full inventory directly must not advertise disabled
     // tools or include their body grant in the text-origin restriction.
-    let mut inventory = vec![core, disabled];
+    let mut inventory = vec![disabled];
     assert_eq!(tools_file(&inventory), serde_json::json!({"tools":[]}));
     inventory.push(quiet);
     assert_eq!(
@@ -2623,7 +2658,7 @@ fn sitting(from: u64, to: u64, away: &[u64]) -> Vec<(u64, &'static str, &'static
 }
 
 /// #3709: a yawn in the sitting brings Stretch break forward, from 50
-/// minutes to 30, with `LAMP_YAWN_SOONER=on`; still once a sitting. Off,
+/// minutes to 30; still once a sitting. Unset,
 /// or with no yawn, it is as before.
 #[test]
 fn a_yawn_in_the_sitting_brings_the_stretch_forward_once() {
@@ -2664,15 +2699,12 @@ fn a_yawn_in_the_sitting_brings_the_stretch_forward_once() {
         )
     };
     let (none, one) = (at_desk(0), at_desk(1));
-    let runs = |sooner: bool, yawned: &str| {
+    let runs = |yawned: &str| {
         let mut messages = vec![(0, "voice/state", r#"{"state":"resting"}"#)];
         messages.extend(sitting(0, 3300, &[]));
         messages.push((600, "room/activity", yawned));
         messages.sort_by_key(|message| message.0);
         let mut engine = Engine::new(vec![load(&skill).unwrap()], true);
-        if sooner {
-            engine = engine.sooner();
-        }
         let mut at = Vec::new();
         for (when, topic, payload) in &messages {
             if !engine
@@ -2684,9 +2716,8 @@ fn a_yawn_in_the_sitting_brings_the_stretch_forward_once() {
         }
         at
     };
-    assert_eq!(runs(true, &one), [1800], "brought forward, once");
-    assert_eq!(runs(true, &none), [3000], "no yawn: as before");
-    assert_eq!(runs(false, &one), [3000], "the switch off: as before");
+    assert_eq!(runs(&one), [1800], "brought forward, once");
+    assert_eq!(runs(&none), [3000], "no yawn: as before");
     // Its line and its for are checked when it loads.
     for (sooner, why) in [
         (
@@ -2770,7 +2801,7 @@ fn a_list_of_sooners_brings_the_trigger_to_the_shortest_holding() {
             format!(r#"{{"tired_seen":{}}}"#, u32::from(tired_seen)),
         ));
         messages.sort_by_key(|message| message.0);
-        let mut engine = Engine::new(vec![load(skill).unwrap()], true).sooner();
+        let mut engine = Engine::new(vec![load(skill).unwrap()], true);
         let _yes = seen_more_yes(&mut engine, &["stretch-break"]);
         let mut at = Vec::new();
         for (when, topic, payload) in &messages {
@@ -2872,9 +2903,8 @@ fn a_whiles_sooner_lowers_its_own_above_to_the_lowest_holding() {
         &with(&condition, all),
     ))
     .unwrap();
-    let runs = |on: bool, sitting_s: u32, drank_seen: u32, ate_seen: u32| {
-        let engine = Engine::new(vec![skill.clone()], true);
-        let mut engine = if on { engine.sooner() } else { engine };
+    let runs = |sitting_s: u32, drank_seen: u32, ate_seen: u32| {
+        let mut engine = Engine::new(vec![skill.clone()], true);
         let _yes = seen_more_yes(&mut engine, &["comfort"]);
         engine.observe(
             "humans/doing_more",
@@ -2892,19 +2922,17 @@ fn a_whiles_sooner_lowers_its_own_above_to_the_lowest_holding() {
             .tool("break_now", &serde_json::json!({}), 3_000_000)
             .is_ok()
     };
-    assert!(!runs(true, 4000, 0, 0), "none holding: its own 7199");
-    assert!(runs(true, 7200, 0, 0), "past its own above");
-    assert!(runs(true, 4000, 2, 0), "two drinks: lowered to 3599");
-    assert!(!runs(true, 3500, 2, 0), "lowered, not gone");
-    assert!(!runs(true, 4000, 1, 0), "one drink is not above 1");
-    assert!(runs(true, 5400, 0, 1), "a meal alone: 5399");
-    assert!(!runs(true, 4000, 0, 1), "a meal alone: 5399");
-    assert!(runs(true, 4000, 2, 1), "both: the lowest");
-    assert!(!runs(false, 4000, 2, 1), "switch off: its own above");
-    assert!(runs(false, 7200, 2, 1), "switch off: its own above");
+    assert!(!runs(4000, 0, 0), "none holding: its own 7199");
+    assert!(runs(7200, 0, 0), "past its own above");
+    assert!(runs(4000, 2, 0), "two drinks: lowered to 3599");
+    assert!(!runs(3500, 2, 0), "lowered, not gone");
+    assert!(!runs(4000, 1, 0), "one drink is not above 1");
+    assert!(runs(5400, 0, 1), "a meal alone: 5399");
+    assert!(!runs(4000, 0, 1), "a meal alone: 5399");
+    assert!(runs(4000, 2, 1), "both: the lowest");
 
     // The journal: once lowered, nothing on the same, once back.
-    let mut engine = Engine::new(vec![skill.clone()], true).sooner();
+    let mut engine = Engine::new(vec![skill.clone()], true);
     let _yes = seen_more_yes(&mut engine, &["comfort"]);
     engine.observe("room/activity", 0, br#"{"sitting_s":100}"#, None);
     assert!(engine.take_dropped().is_empty());
@@ -2938,11 +2966,6 @@ fn a_whiles_sooner_lowers_its_own_above_to_the_lowest_holding() {
         engine.take_dropped(),
         ["comfort while room/activity sitting_s above 7199 again, from 3599: no sooner holds"]
     );
-    // Off: no line.
-    let mut off = Engine::new(vec![skill.clone()], true);
-    let _off_yes = seen_more_yes(&mut off, &["comfort"]);
-    off.observe("humans/doing_more", 1_000_000, br#"{"drank_seen":2}"#, None);
-    assert!(off.take_dropped().is_empty());
 
     // One table is a list of that one table.
     let single = load(&skill_with(
@@ -2958,7 +2981,7 @@ fn a_whiles_sooner_lowers_its_own_above_to_the_lowest_holding() {
     ))
     .unwrap();
     let allowed = |skill: &lamp_skills::Skill, drank_seen: u32| {
-        let mut engine = Engine::new(vec![skill.clone()], true).sooner();
+        let mut engine = Engine::new(vec![skill.clone()], true);
         let _yes = seen_more_yes(&mut engine, &["comfort"]);
         engine.observe(
             "humans/doing_more",
@@ -3067,7 +3090,7 @@ fn a_yawn_no_longer_brings_the_stretch_forward() {
         );
         messages.push((600, "room/activity", yawned.into()));
         messages.sort_by_key(|message| message.0);
-        let mut engine = Engine::new(vec![skill.clone()], true).sooner();
+        let mut engine = Engine::new(vec![skill.clone()], true);
         let mut at = Vec::new();
         for (when, topic, payload) in &messages {
             let lasting = (*topic == "humans/doing").then_some(90_000);
@@ -3697,7 +3720,7 @@ fn a_comfort_break_never_names_the_bathroom() {
             );
         }
     }
-    assert_eq!(skill.kind, SkillKind::Core);
+    assert_eq!(skill.kind, SkillKind::Installable);
 }
 
 /// A meal check (#3504) asks one open question: it names no food or dish
@@ -3847,7 +3870,8 @@ fn sit_back_says_nothing_of_a_body_and_takes_no_picture() {
     let toml: toml::Value =
         toml::from_str(&fs::read_to_string(folder.join("skill.toml")).unwrap()).unwrap();
     let steps = toml["do"].as_array().unwrap();
-    assert_eq!(steps.len(), 2);
+    assert_eq!(steps.len(), 1);
+    assert_eq!(steps[0]["on"].as_str(), Some("leaned_in"));
     let mut told = vec![markdown];
     for step in steps {
         let say = step["say"].as_str().unwrap();
@@ -5203,6 +5227,9 @@ fn a_repeat_tool_call_holds_the_runs_pose_again_and_only_that() {
     let _running = Running(
         Command::new(env!("CARGO_BIN_EXE_lamp-skills"))
             .env("LAMP_SKILLS_ANY_ASKER", "on")
+            .env_remove("LAMP_LIGHT_REQUESTS")
+            .env_remove("LAMP_BODY_REQUESTS")
+            .args(["--boot-id", "boot-test"])
             .args([
                 "--dir".as_ref(),
                 root.join("skills").as_os_str(),
@@ -5245,15 +5272,22 @@ fn a_repeat_tool_call_holds_the_runs_pose_again_and_only_that() {
         BufReader::new(&stream).read_line(&mut line).unwrap();
         serde_json::from_str::<serde_json::Value>(&line).unwrap()
     };
-    // Poses said over `window` of the program's clock, from now: a second
-    // on at a time, what it says in it waited for. The pose is said by a
-    // thread of its own, which a loaded runner can run later than the
-    // second's 200 ms (#1569 row 69): with fewer than `due` said, the rest
-    // are waited for, up to 2 s each.
+    // The hold ends three seconds from the first send, but its worker
+    // schedules repeats from its own start. Skipping a second before the
+    // worker starts loses the last repeat (#10545). Its first datagram
+    // proves it has set its schedule. Count it inside the original window.
     let poses = |window: Duration, due: usize| {
         let until = clock.now() + window;
         let mut buffer = [0u8; 256];
         let mut count = 0;
+        if due > 0 {
+            mood.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+            let length = mood.recv(&mut buffer).expect("no first pose repeat");
+            assert_eq!(&buffer[..length], br#"{"level":0,"mood":"reading"}"#);
+            count += 1;
+            mood.set_read_timeout(Some(Duration::from_millis(200)))
+                .unwrap();
+        }
         while clock.now() < until {
             clock.skip_to((clock.now() + Duration::from_secs(1)).min(until));
             if let Ok(length) = mood.recv(&mut buffer) {
@@ -9020,6 +9054,7 @@ impl ToolProgram {
         let running = Running(
             Command::new(env!("CARGO_BIN_EXE_lamp-skills"))
                 .env("LAMP_SKILLS_ANY_ASKER", "on")
+                .args(["--boot-id", "boot-test"])
                 .args([
                     "--dir".as_ref(),
                     root.join("skills").as_os_str(),
@@ -9296,6 +9331,68 @@ body = { mood = "reading", for = "10s", toward = -0.5 }
 /// A call so refused is no run: its `[again]` while has not begun, so the
 /// dance asked once the body is up is not "You just danced." (#8640's row
 /// on lamp 16345); the dance that did run starts it.
+/// #10552 (the RL's P2 on #10674): a look at the face asked by a tool,
+/// Move's centre, is refused aloud while the body is down, as a gesture
+/// is, and runs once it is up.
+#[test]
+fn a_look_at_the_face_is_refused_aloud_while_the_body_is_down() {
+    let face_me = r#"
+tool = "face_me"
+[permissions]
+body = true
+topics = ["humans/faces/tracked"]
+[[do]]
+body = { look_at = "face" }
+"#;
+    let program = ToolProgram::with("face-me", face_me, &[]);
+    let bus = Bus::new(program._dir.path().join("bus")).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while bus.subscribers(Faces::TOPIC).unwrap().is_empty() {
+        assert!(Instant::now() < deadline, "the skill was never loaded");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let mut eyes = bus
+        .publisher_declared(Faces::TOPIC, &Faces::declaration(), "eyes")
+        .unwrap();
+    let mut health = bus
+        .publisher_declared(
+            lamp_msgs::Health::TOPIC,
+            &lamp_msgs::Health::declaration(),
+            "health",
+        )
+        .unwrap();
+    let body = |level| lamp_msgs::Health {
+        level,
+        message: "body: stopped; down for 5 s".into(),
+        items: vec![lamp_msgs::HealthItem {
+            name: "body".into(),
+            level,
+            message: "stopped; down for 5 s".into(),
+            age_ms: 0,
+        }],
+        missing: Vec::new(),
+        quiet_ms: 0,
+    };
+    let face = serde_json::json!({"faces": [{"id": "a1", "xmin": 0.25, "ymin": 0.25,
+        "xmax": 0.75, "ymax": 0.5, "confidence": 0.9}]});
+    eyes.publish_json(1, &face).unwrap();
+    health
+        .publish_json(1, &body(lamp_msgs::Level::Error))
+        .unwrap();
+    std::thread::sleep(Duration::from_millis(200));
+    let answer = program.call("face_me", "{}");
+    assert_eq!(answer["ok"], false, "{answer}");
+    let error = answer["error"].as_str().unwrap_or_default();
+    assert!(error.starts_with(lamp_skills::CANNOT_MOVE), "{answer}");
+    assert!(error.contains("my body has stopped."), "{answer}");
+    // Up again, the face still in view: the look is made.
+    health.publish_json(2, &body(lamp_msgs::Level::Ok)).unwrap();
+    eyes.publish_json(2, &face).unwrap();
+    std::thread::sleep(Duration::from_millis(200));
+    let answer = program.call("face_me", "{}");
+    assert_eq!(answer["ok"], true, "{answer}");
+}
+
 #[test]
 fn a_gesture_is_refused_aloud_while_the_body_is_down() {
     let jive = r#"
@@ -9472,11 +9569,9 @@ fn the_pose_skill_asks_a_stand_for_each_of_its_three_choices() {
     }
 }
 
-/// #4135: with `LAMP_BODY_POSE_ASK=on`, a call publishes one stand on
-/// `body/stand_asked`, as `skills`; off, nothing is published and the run
-/// says the stand was not acted on.
+/// #4135: a call publishes one stand on `body/stand_asked`, as `skills`.
 #[test]
-fn a_stand_is_published_only_with_the_pose_ask_switch_on() {
+fn a_stand_is_published_to_the_body() {
     let skill = "tool = \"set_pose\"\n[permissions]\nbody = true\nspeak = true\n\
                  [choice]\nname = \"pose\"\nabout = \"How tall.\"\none_of = [\"lower\"]\n\
                  [[do]]\nsay = \"Say it.\"\n[[do]]\nif_choice = [\"lower\"]\nstand = 60\n";
@@ -9486,7 +9581,7 @@ fn a_stand_is_published_only_with_the_pose_ask_switch_on() {
             .latest(lamp_msgs::StandAsked::TOPIC)
             .unwrap()
     };
-    let on = ToolProgram::with_env("pose", skill, &[], &[("LAMP_BODY_POSE_ASK", "on")]);
+    let on = ToolProgram::with_env("pose", skill, &[], &[]);
     assert_eq!(on.call("set_pose", r#"{"pose":"lower"}"#)["ok"], true);
     let deadline = Instant::now() + Duration::from_secs(5);
     let kept = loop {
@@ -9501,30 +9596,6 @@ fn a_stand_is_published_only_with_the_pose_ask_switch_on() {
         kept.parse::<lamp_msgs::StandAsked>().unwrap(),
         lamp_msgs::StandAsked { share: 60 }
     );
-
-    let off = ToolProgram::with_env("pose", skill, &[], &[("LAMP_BODY_POSE_ASK", "off")]);
-    let mut events = Bus::new(off._dir.path().join("bus"))
-        .unwrap()
-        .subscribe(SkillEvent::TOPIC, "test")
-        .unwrap();
-    assert_eq!(off.call("set_pose", r#"{"pose":"lower"}"#)["ok"], true);
-    let deadline = Instant::now() + Duration::from_secs(5);
-    let done = loop {
-        assert!(Instant::now() < deadline, "no done");
-        if let Ok(Some(message)) = events.recv(Duration::from_millis(100)) {
-            let event: SkillEvent = message.parse().unwrap();
-            if event.stage == SkillStage::Done {
-                break event;
-            }
-        }
-    };
-    assert!(
-        done.why
-            .contains("stand 60%: not acted on, LAMP_BODY_POSE_ASK is not on"),
-        "{}",
-        done.why
-    );
-    assert!(stand(&off).is_none());
 }
 
 /// A short show for the program's tests: three frames of two seconds.
@@ -11440,8 +11511,7 @@ fn a_shared_budget_gives_its_group_its_runs_an_hour_between_them() {
 /// Quiet focus's shape: a trigger no step names makes nothing, so it takes
 /// none of its group's hour and is not held back by it; the word that
 /// `follows` it is the nudge, counted and held back as one. A word after a
-/// trigger that has steps (Sit back's warm word) is still not counted
-/// (`sit-back`'s cases).
+/// trigger that has steps is covered by `skill_with_test_follow_up`.
 #[test]
 fn a_silent_trigger_spends_no_hour_and_the_word_after_it_is_the_nudge() {
     let dir = tempfile::tempdir().unwrap();
@@ -11832,7 +11902,8 @@ fn the_tools_files_core_names_a_core_skills_stop_and_stay_plugged_in() {
     let meal = load(&skills_root().join("meal-check")).unwrap();
     let sip = load(&skills_root().join("sip-of-water")).unwrap();
     let unplug = load(&skills_root().join("prepare-unplug")).unwrap();
-    let tools = tools_file(&[installable, meal, sip, unplug]);
+    let sit = load(&skills_root().join("sit-back")).unwrap();
+    let tools = tools_file(&[installable, meal, sip, sit, unplug]);
     assert_eq!(
         tools["core"],
         serde_json::json!(["prepare_to_unplug", "stay_plugged_in", "wellbeing_nudges"]),
@@ -12255,7 +12326,7 @@ fn the_program_forgets_a_snooze_at_a_restart() {
     );
 }
 
-/// Guard mode's words for the model (#2827): with `LAMP_GUARD_WORDS_V2`
+/// Guard mode's words for the model (#2827)
 /// on, `keep_watch` is described off first, a return said in "keep an eye"
 /// words among the offs; off, its description and choice are its
 /// `SKILL.md`'s and `skill.toml`'s byte for byte. Only guard mode's tool
@@ -12274,24 +12345,7 @@ fn guard_modes_new_words_come_only_with_their_switch() {
             .cloned()
             .unwrap()
     };
-    let old = lamp_skills::tools_file_with(&skills, false, false);
-    assert_eq!(
-        old,
-        lamp_skills::tools_file_with_requested_audio(&skills, false)
-    );
-    let tool = find(&old, "keep_watch");
-    let skill_md = fs::read_to_string(skills_root().join("guard-mode/SKILL.md")).unwrap();
-    let described = skill_md
-        .lines()
-        .find_map(|line| line.strip_prefix("description: "))
-        .unwrap();
-    assert_eq!(tool["description"], described);
-    assert_eq!(
-        tool["parameters"]["properties"]["turn"]["description"],
-        "on: the person at the lamp asked you out loud to keep an eye on things while they're out; off: they asked you to stop, or said they're back"
-    );
-
-    let new = lamp_skills::tools_file_with(&skills, false, true);
+    let new = lamp_skills::tools_file_with_requested_audio(&skills, false);
     let tool = find(&new, "keep_watch");
     assert_eq!(
         tool["description"],
@@ -12327,28 +12381,6 @@ fn guard_modes_new_words_come_only_with_their_switch() {
     );
     assert!(lamp_skills::watch::WORDS_V2_DESCRIPTION.len() <= 1_024);
     assert!(lamp_skills::watch::WORDS_V2_TURN.len() <= 256);
-    // Every other tool is as it was.
-    let others = |file: &serde_json::Value| {
-        file["tools"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .filter(|tool| tool["name"] != "keep_watch")
-            .cloned()
-            .collect::<Vec<_>>()
-    };
-    assert!(!others(&old).is_empty());
-    assert_eq!(others(&old), others(&new));
-    assert_eq!(
-        old["tools"].as_array().unwrap().len(),
-        new["tools"].as_array().unwrap().len()
-    );
-
-    assert!(lamp_skills::watch::words_v2(Some("on")));
-    for value in [None, Some(""), Some("off"), Some("1"), Some("ON")] {
-        assert!(!lamp_skills::watch::words_v2(value));
-    }
-    assert_eq!(lamp_skills::watch::WORDS_ENVIRONMENT, "LAMP_GUARD_WORDS_V2");
 }
 
 /// Guard mode is a watch (#1685): turned on only by its tool, never by a
@@ -12751,224 +12783,6 @@ fn guard_mode_texts_a_visit_on_messages_out_and_ends_on_the_askers_face() {
         off["result"]["next"].as_str().unwrap().contains("weren't"),
         "{off}"
     );
-}
-
-/// #2562, the program: the owner's app's `{"op":"guard"}` on the call
-/// socket. Without `LAMP_GUARD_FROM_APP=on` it is refused, and from a peer
-/// that is not lamp-cloud's unit (the owner's app's link) it is refused as
-/// not the owner's; a tool's call can't name the app's kinds. From the
-/// app's link (here any peer, `LAMP_SKILLS_ANY_ASKER=on`), it goes on with
-/// no voice, its mark asked of the ring; and the privacy switch closed
-/// turns it off, the mark given back, with one text and no more.
-#[test]
-fn guard_mode_from_the_app_is_the_owners_alone_and_the_switch_closed_ends_it() {
-    use lamp_msgs::{LightReached, MessageOut, MicrophonePrivacy, RoomPresence};
-    for (switch, any_peer) in [(false, true), (true, false), (true, true)] {
-        let dir = tempfile::Builder::new()
-            .prefix("ga")
-            .tempdir_in("/tmp")
-            .unwrap();
-        let root = dir.path();
-        copy(
-            &skills_root().join("guard-mode"),
-            &root.join("skills/guard-mode"),
-        );
-        let bus = Bus::new(root.join("bus")).unwrap();
-        let mut requests = bus.subscribe(LightRequest::TOPIC, "ring").unwrap();
-        let mut texts = bus.subscribe(MessageOut::TOPIC, "phone").unwrap();
-        let mut reached = bus
-            .publisher_declared(LightReached::TOPIC, &LightReached::declaration(), "ring")
-            .unwrap();
-        let mut privacy = bus
-            .publisher_declared(
-                MicrophonePrivacy::TOPIC,
-                &MicrophonePrivacy::declaration(),
-                "voice",
-            )
-            .unwrap();
-        let tools = root.join("tools");
-        let clock = Clock::at(root);
-        let mut command = Command::new(env!("CARGO_BIN_EXE_lamp-skills"));
-        // The tests' stand-in for lamp-voice's cgroup: their calls are the voice's.
-        command.env("LAMP_SKILLS_ANY_ASKER", "on");
-        command
-            .args([
-                "--dir".as_ref(),
-                root.join("skills").as_os_str(),
-                "--bus-root".as_ref(),
-                root.join("bus").as_os_str(),
-                "--tools-dir".as_ref(),
-                tools.as_os_str(),
-                "--boot-id".as_ref(),
-                OsStr::new("boot-test"),
-            ])
-            .args(clock.args())
-            .env("LAMP_LIGHT_REQUESTS", "on")
-            .env_remove("LAMP_SKILLS_ASK")
-            .env_remove("LAMP_GUARD_FROM_APP")
-            .env_remove("LAMP_SKILLS_ANY_ASKER");
-        if switch {
-            command.env("LAMP_GUARD_FROM_APP", "on");
-        }
-        if any_peer {
-            command.env("LAMP_SKILLS_ANY_ASKER", "on");
-        }
-        let _running = Running(command.spawn().unwrap());
-        let deadline = Instant::now() + Duration::from_secs(10);
-        while !tools.join("call.sock").exists()
-            || bus.subscribers(RoomPresence::TOPIC).unwrap().is_empty()
-        {
-            assert!(Instant::now() < deadline, "guard mode was never loaded");
-            std::thread::sleep(Duration::from_millis(50));
-        }
-        let ask = |line: &str| {
-            let stream = UnixStream::connect(tools.join("call.sock")).unwrap();
-            writeln!(&stream, "{line}").unwrap();
-            let mut answer = String::new();
-            BufReader::new(&stream).read_line(&mut answer).unwrap();
-            serde_json::from_str::<serde_json::Value>(&answer).unwrap()
-        };
-        let next = |subscriber: &mut lamp_bus::Subscriber, within: Duration| {
-            let until = Instant::now() + within;
-            loop {
-                if let Some(message) = subscriber.recv(Duration::from_millis(50)).unwrap() {
-                    break Some(message);
-                }
-                if Instant::now() >= until {
-                    break None;
-                }
-            }
-        };
-        // The app's op as lamp-cloud writes it: when it stops waiting, on
-        // the host's shared clock, `within` from now.
-        let guard = |turn: &str, within: Duration| {
-            serde_json::json!({
-                "op": "guard",
-                "turn": turn,
-                "deadline_us": lamp_ipc::monotonic_us() + within.as_micros() as u64,
-            })
-            .to_string()
-        };
-        let wait = lamp_skills::watch::FROM_APP_WAIT;
-        // A tool's call never names the app's kinds.
-        let named = ask(r#"{"op":"call","name":"guard.on","args":{}}"#);
-        assert_eq!(named["ok"], false, "{named}");
-        if switch && any_peer {
-            // The reviewer's P2 on #2688. An op from a lamp-cloud that says
-            // no deadline, and one past its deadline, are let go: guard
-            // stays off, no mark asked of the ring.
-            let unstamped = ask(r#"{"op":"guard","turn":"on"}"#);
-            assert_eq!(unstamped["ok"], false, "{unstamped}");
-            assert!(
-                unstamped["error"].as_str().unwrap().contains("deadline_us"),
-                "{unstamped}"
-            );
-            let late = serde_json::json!({
-                "op": "guard",
-                "turn": "on",
-                "deadline_us": lamp_ipc::monotonic_us() - 1,
-            });
-            let late = ask(&late.to_string());
-            assert_eq!(late["ok"], false, "{late}");
-            assert!(
-                late["error"]
-                    .as_str()
-                    .unwrap()
-                    .contains("behind another call, past the app's 2 s"),
-                "{late}"
-            );
-            // A slow voice call holds the socket, which answers one
-            // connection at a time, past the app's op's deadline: the op,
-            // read after it, is let go, and lamp-cloud tells the app
-            // nothing was turned (its answer is not `ok`).
-            let slow = UnixStream::connect(tools.join("call.sock")).unwrap();
-            write!(&slow, r#"{{"op":"call","name":"#).unwrap();
-            std::thread::sleep(Duration::from_millis(100));
-            let behind = ask(&guard("on", Duration::from_millis(400)));
-            assert_eq!(behind["ok"], false, "{behind}");
-            assert!(
-                behind["error"].as_str().unwrap().contains("let go"),
-                "{behind}"
-            );
-            drop(slow);
-            assert!(next(&mut requests, Duration::from_millis(300)).is_none());
-            // Not on: off says it was off.
-            let off = ask(&guard("off", wait));
-            assert_eq!(off["result"]["guard"], "off", "{off}");
-            assert!(next(&mut requests, Duration::from_millis(300)).is_none());
-        }
-        let on = ask(&guard("on", wait));
-        if !switch {
-            assert_eq!(on["ok"], false, "{on}");
-            assert!(
-                on["error"]
-                    .as_str()
-                    .unwrap()
-                    .contains("LAMP_GUARD_FROM_APP"),
-                "{on}"
-            );
-            assert!(next(&mut requests, Duration::from_millis(300)).is_none());
-            continue;
-        }
-        if !any_peer {
-            // Not lamp-cloud's unit: not the owner's app.
-            assert_eq!(on["ok"], false, "{on}");
-            assert_eq!(on["error"], lamp_skills::watch::NOT_THE_APP, "{on}");
-            assert!(next(&mut requests, Duration::from_millis(300)).is_none());
-            continue;
-        }
-        assert_eq!(on["ok"], true, "{on}");
-        assert_eq!(on["result"]["guard"], "on", "{on}");
-        let mark: LightRequest = next(&mut requests, Duration::from_secs(5))
-            .expect("the mark")
-            .parse()
-            .unwrap();
-        assert_eq!(mark.light, Light::new(true, "blue", 1).unwrap());
-        reached
-            .publish_json(
-                1,
-                &LightReached {
-                    source: mark.claim.source.clone(),
-                    light: mark.light.clone(),
-                },
-            )
-            .unwrap();
-        std::thread::sleep(Duration::from_millis(300));
-        let bad = ask(&guard("maybe", wait));
-        assert_eq!(bad["ok"], false, "{bad}");
-        // The switch closed: off, the mark given back, one text.
-        privacy
-            .publish_json(1, &serde_json::json!({"physical_muted": true}))
-            .unwrap();
-        let text: MessageOut = next(&mut texts, Duration::from_secs(5))
-            .expect("a text")
-            .parse()
-            .unwrap();
-        assert_eq!(text.text, lamp_skills::watch::Words::built_in().blind);
-        let mut back = false;
-        let until = Instant::now() + Duration::from_secs(5);
-        while !back && Instant::now() < until {
-            if let Some(message) = next(&mut requests, Duration::from_millis(500)) {
-                let asked: LightRequest = message.parse().unwrap();
-                back = !asked.claim.holds_at("boot-test", lamp_ipc::monotonic_us());
-            }
-        }
-        assert!(back, "the mark was not given back");
-        // Still closed, a second later: no second text, and not on again.
-        privacy
-            .publish_json(1, &serde_json::json!({"physical_muted": true}))
-            .unwrap();
-        assert!(next(&mut texts, Duration::from_millis(1_500)).is_none());
-        let closed = ask(&guard("on", wait));
-        assert_eq!(closed["ok"], false, "{closed}");
-        assert_eq!(
-            closed["error"],
-            lamp_skills::watch::Words::built_in().closed,
-            "{closed}"
-        );
-        let off = ask(&guard("off", wait));
-        assert_eq!(off["result"]["guard"], "off", "{off}");
-    }
 }
 
 /// The eyes' `room/activity`, as they say it while someone sits at the desk.
@@ -14459,6 +14273,35 @@ fn two_hours_at_the_desk_give_at_most_two_wellbeing_lines_an_hour_apart() {
     }
 }
 
+// Exercise generic follows accounting independently of product nudges.
+fn skill_with_test_follow_up() -> lamp_skills::Skill {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("sit-back");
+    fs::create_dir(&folder).unwrap();
+    let source = skills_root().join("sit-back");
+    fs::copy(source.join("SKILL.md"), folder.join("SKILL.md")).unwrap();
+    let mut spec = fs::read_to_string(source.join("skill.toml")).unwrap();
+    spec.push_str(
+        r#"
+[[trigger]]
+name = "sat_well"
+topic = "room/activity"
+field = "state"
+equals = "at_desk"
+for = "1m"
+gap = "10s"
+rearm = "leaves"
+follows = { trigger = "leaned_in", within = "15m" }
+
+[[do]]
+on = "sat_well"
+say = "Test follow-up."
+"#,
+    );
+    fs::write(folder.join("skill.toml"), spec).unwrap();
+    lamp_skills::load_with(&folder, true).unwrap()
+}
+
 /// Thirteen's P2-1 on #9062: Sit back's warm word (a `follows` word, never
 /// counted) never heard does not free Sit back from the wellbeing lines'
 /// hour. Its nudge at 3 minutes heard; sat back at 12, its thanks at 13
@@ -14466,7 +14309,7 @@ fn two_hours_at_the_desk_give_at_most_two_wellbeing_lines_an_hour_apart() {
 /// 30-minute cooldown: no line until the hour from 3 is over, at 63.
 #[test]
 fn an_unheard_thanks_does_not_free_sit_back_from_the_hour() {
-    let skill = lamp_skills::load_with(&skills_root().join("sit-back"), true).unwrap();
+    let skill = skill_with_test_follow_up();
     let mut engine = Engine::new(vec![skill], true);
     // 10:00 local at 0 s.
     engine.clock(0, 0, 36_000_000);
@@ -14516,7 +14359,7 @@ fn an_unheard_thanks_does_not_free_sit_back_from_the_hour() {
 /// back; a tool's run clears it too.
 #[test]
 fn with_the_switch_an_unsaid_word_after_a_heard_nudge_gives_nothing_back() {
-    let skill = lamp_skills::load_with(&skills_root().join("sit-back"), true).unwrap();
+    let skill = skill_with_test_follow_up();
     let mut engine = Engine::new(vec![skill], true);
     // 10:00 local at 0 s.
     engine.clock(0, 0, 36_000_000);
@@ -14916,12 +14759,13 @@ fn wellbeing_nudges_takes_just_drank_for_the_water_nudge_alone() {
             .ends_with("; just_drank: they say they already had a drink (water, tea, anything), not a question or plan (\"not yet\", \"later\"): no water nudge for 30 minutes, the others as before"),
         "{how}"
     );
-    // With LAMP_USE_SKILL_SUMMARY on the model sees the shared `when`
-    // first, so it names a drink too (the reviewer's P2 on #7753), in every
+    // The model sees the shared `when`
+    // first. Keep it accurate even without the optional water skill, in every
     // wellbeing skill alike, whichever is first in folder order.
-    let summary = lamp_skills::tools_file_summary(&skills, false, false, true);
+    let summary = lamp_skills::tools_file_with_requested_audio(&skills, false);
     let when = summary["when"]["wellbeing_nudges"].as_str().unwrap();
-    assert!(when.contains("or told they just had a drink"), "{when}");
+    assert!(when.contains("already did what it suggested"), "{when}");
+    assert!(!when.contains("drink") && !when.contains("water"), "{when}");
     for skill in &skills {
         assert_eq!(
             skill.stop.as_ref().unwrap().when.as_deref(),
@@ -15641,60 +15485,6 @@ fn a_history_is_told_to_the_call_from_room_presence_and_held_to_its_rules() {
     }
 }
 
-/// #1685's mark (`LAMP_WHO_WAS_HERE_KNOWN`; Third's privacy read and the
-/// first builder's (a), 20 Oct on #1997): with the eyes' known file given, a
-/// spell the eyes knew the face in is told as "someone the lamp knows",
-/// never the name, and only to a skill whose permissions say
-/// `known_faces = true`; any other `[history]` skill is told "someone".
-/// Without the file, nothing of the eyes is read.
-#[test]
-fn who_was_here_marks_someone_the_lamp_knows_only_with_known_faces_and_never_names_them() {
-    let dir = tempfile::tempdir().unwrap();
-    let marked = WHO.replace("speak = true", "speak = true\nknown_faces = true");
-    let eyes = tempfile::tempdir().unwrap();
-    let known = eyes.path().join("known");
-    std::fs::write(&known, "Alpha\n").unwrap();
-    let note = |toml: &str, mark: bool| -> String {
-        let who = load(&skill_with(dir.path(), "who", toml)).unwrap();
-        let mut engine = Engine::new(vec![who], true);
-        if mark {
-            engine = engine.marking_known(known.clone());
-        }
-        for at in (0..=60).step_by(2) {
-            engine.observe(
-                "room/presence",
-                at * 1_000_000,
-                br#"{"someone":true,"nobody_s":0,"by":"face"}"#,
-                Some(3_000),
-            );
-        }
-        let calls = engine
-            .tool("who_was_here", &serde_json::json!({}), 61_000_000)
-            .unwrap()
-            .calls;
-        match &calls[..] {
-            [Call::Say(note)] => note.clone(),
-            other => panic!("{other:?}"),
-        }
-    };
-    let told = note(&marked, true);
-    assert!(
-        told.contains("\n- someone the lamp knows has been at the lamp for 1 min"),
-        "{told}"
-    );
-    assert!(!told.contains("Alpha"), "never the name: {told}");
-    // A `[history]` skill without known_faces: someone, the words as before.
-    let unpermitted = note(WHO, true);
-    assert!(
-        unpermitted.contains("\n- someone has been at the lamp for 1 min")
-            && !unpermitted.contains("the lamp knows")
-            && !unpermitted.contains("Alpha"),
-        "{unpermitted}"
-    );
-    // The switch off: the same.
-    assert_eq!(note(&marked, false), unpermitted);
-}
-
 /// The peer read on #2022: with the Policy asked, Watch you leave's run is
 /// made only if the trigger's newest message still chooses a side when the
 /// answer comes; one from the middle meanwhile makes nothing.
@@ -15958,80 +15748,6 @@ body = { gesture = "nod" }
         .unwrap_err();
         assert!(error.contains("none of them empty"), "{field}: {error}");
     }
-}
-
-/// #1997 (`LAMP_WHO_WAS_HERE_NAMES`, the lead's yes): with names on, a visit
-/// by someone the eyes' `tellable` lists is told with their name, only to a
-/// skill with `known_faces = true`; once they're out of `tellable` (a no, a
-/// forget) the same visit is someone the lamp knows; with names off it
-/// never is named; a yes given after a visit doesn't name it.
-#[test]
-fn who_was_here_names_only_who_said_yes_and_only_to_a_skill_with_known_faces() {
-    let dir = tempfile::tempdir().unwrap();
-    let marked = WHO.replace("speak = true", "speak = true\nknown_faces = true");
-    let eyes = tempfile::tempdir().unwrap();
-    let known = eyes.path().join("known");
-    let tellable = eyes.path().join("tellable");
-    std::fs::write(&known, "Alpha\n").unwrap();
-    std::fs::write(&tellable, "Alpha\n").unwrap();
-    let engine = |toml: &str, naming: bool| -> Engine {
-        let who = load(&skill_with(dir.path(), "who", toml)).unwrap();
-        let mut engine = Engine::new(vec![who], true).marking_known(known.clone());
-        if naming {
-            engine = engine.naming_who_said_yes();
-        }
-        for at in (0..=60).step_by(2) {
-            engine.observe(
-                "room/presence",
-                at * 1_000_000,
-                br#"{"someone":true,"nobody_s":0,"by":"face"}"#,
-                Some(3_000),
-            );
-        }
-        engine
-    };
-    let note = |engine: &mut Engine| -> String {
-        let calls = engine
-            .tool("who_was_here", &serde_json::json!({}), 61_000_000)
-            .unwrap()
-            .calls;
-        match &calls[..] {
-            [Call::Say(note)] => note.clone(),
-            other => panic!("{other:?}"),
-        }
-    };
-    let mut named = engine(&marked, true);
-    let told = note(&mut named);
-    assert!(
-        told.contains("\n- Alpha has been at the lamp for 1 min"),
-        "{told}"
-    );
-    // Without known_faces, or with names off: never the name.
-    assert!(!note(&mut engine(WHO, true)).contains("Alpha"));
-    let off = note(&mut engine(&marked, false));
-    assert!(
-        off.contains("\n- someone the lamp knows has been at the lamp for 1 min")
-            && !off.contains("Alpha"),
-        "{off}"
-    );
-    // A no (out of tellable): the same visit is someone the lamp knows.
-    std::fs::remove_file(&tellable).unwrap();
-    let after = note(&mut named);
-    assert!(
-        after.contains("\n- someone the lamp knows has been at the lamp for 1 min")
-            && !after.contains("Alpha"),
-        "{after}"
-    );
-    // A yes given after the visit doesn't name it: the name is kept only if
-    // it was in tellable when the visit was seen.
-    let mut earlier = engine(&marked, true);
-    std::fs::write(&tellable, "Alpha\n").unwrap();
-    let later = note(&mut earlier);
-    assert!(
-        later.contains("\n- someone the lamp knows has been at the lamp for 1 min")
-            && !later.contains("Alpha"),
-        "{later}"
-    );
 }
 
 #[test]
@@ -18218,13 +17934,12 @@ light = { colour = "warm" }
     }
 }
 
-/// The `when` lines (#6218, `LAMP_USE_SKILL_SUMMARY`): off, the tools file
-/// is as before, with no `when`; on, it maps exactly the tools that have
+/// The `when` lines (#6218): the tools file maps exactly the tools that have
 /// one, a skill's, the wellbeing skills' `[stop]` function's and
 /// `stay_plugged_in`'s.
 #[test]
-fn the_when_lines_come_only_with_the_summary_switch() {
-    use lamp_skills::{WHEN_MOST_BYTES, tools_file_summary, tools_file_with, unplug};
+fn the_when_lines_map_exactly_the_tools_that_have_one() {
+    use lamp_skills::{WHEN_MOST_BYTES, tools_file_with_requested_audio, unplug};
     let dir = tempfile::tempdir().unwrap();
     let skills = dir.path().join("skills");
     // A comfort break ships off and `load_all` leaves it out; the water
@@ -18239,13 +17954,7 @@ fn the_when_lines_come_only_with_the_summary_switch() {
     );
     let (loaded, errors) = load_all(&skills);
     assert!(errors.is_empty(), "{errors:?}");
-    let off = tools_file_summary(&loaded, false, false, false);
-    assert_eq!(off, tools_file_with(&loaded, false, false));
-    assert!(off.get("when").is_none(), "{off}");
-    let on = tools_file_summary(&loaded, false, false, true);
-    let mut without = on.clone();
-    without.as_object_mut().unwrap().remove("when");
-    assert_eq!(without, off, "on adds the when lines only");
+    let on = tools_file_with_requested_audio(&loaded, false);
     let when = on["when"].as_object().unwrap();
     let names: Vec<&str> = when.keys().map(String::as_str).collect();
     assert_eq!(
@@ -18271,7 +17980,7 @@ fn the_when_lines_come_only_with_the_summary_switch() {
     // A skill with no when loads as before, and adds no when.
     let wave = loaded.iter().find(|skill| skill.name == "a-wave").unwrap();
     assert_eq!(wave.when, None);
-    let alone = tools_file_summary(std::slice::from_ref(wave), false, false, true);
+    let alone = tools_file_with_requested_audio(std::slice::from_ref(wave), false);
     assert!(alone.get("when").is_none(), "{alone}");
 }
 
@@ -18485,94 +18194,76 @@ fn an_unsaid_posture_line_comes_again_at_the_next_reading_while_still_bad() {
     }
 }
 
-/// `LAMP_REMINDER_WAITS_FOR_POLICY` (the first builder, 1 Dec 2026): a
-/// reminder the person set (`[ask] policy = "reminder"`) that the Policy
-/// answers `wait` (someone talking) is kept and asked again 2 s on the
-/// program's clock later, and said on the Policy's `say_now` then. Without
-/// the switch a `wait` leaves it undone, and it is not asked again.
+/// A reminder held by policy stays silent and is not retried.
 #[test]
-fn with_the_switch_a_reminder_the_policy_holds_is_asked_again_and_said_on_its_say_now() {
-    for on in [true, false] {
-        // Short: a socket's whole path has to fit in 103 bytes.
-        let dir = tempfile::Builder::new()
-            .prefix("rw")
-            .tempdir_in("/tmp")
+fn a_held_reminder_is_not_asked_again() {
+    // Short: a socket's whole path has to fit in 103 bytes.
+    let dir = tempfile::Builder::new()
+        .prefix("rw")
+        .tempdir_in("/tmp")
+        .unwrap();
+    let root = dir.path();
+    let bus = Bus::new(root.join("bus")).unwrap();
+    let mut events = bus.subscribe(SkillEvent::TOPIC, "test").unwrap();
+    let clock = Clock::at(root);
+    let (questions, put) = mpsc::channel::<serde_json::Value>();
+    let policy = bus.clone();
+    let mut asks = policy.subscribe("skills/ask", "policy").unwrap();
+    // The Policy stood in for: `wait` to the first ask, `say_now` to any
+    // after it.
+    std::thread::spawn(move || {
+        let mut decisions = policy
+            .publisher_declared(
+                "policy/decisions",
+                &lamp_msgs::Decision::declaration(),
+                "policy",
+            )
             .unwrap();
-        let root = dir.path();
-        let bus = Bus::new(root.join("bus")).unwrap();
-        let mut events = bus.subscribe(SkillEvent::TOPIC, "test").unwrap();
-        let clock = Clock::at(root);
-        let (questions, put) = mpsc::channel::<serde_json::Value>();
-        let policy = bus.clone();
-        let mut asks = policy.subscribe("skills/ask", "policy").unwrap();
-        // The Policy stood in for: `wait` to the first ask, `say_now` to any
-        // after it.
-        std::thread::spawn(move || {
-            let mut decisions = policy
-                .publisher_declared(
-                    "policy/decisions",
-                    &lamp_msgs::Decision::declaration(),
-                    "policy",
-                )
-                .unwrap();
-            // Counted by the asks answered, not by the waits for one.
-            let mut answered = 0;
-            loop {
-                let Ok(Some(message)) = asks.recv(Duration::from_millis(100)) else {
-                    continue;
-                };
-                let ask: serde_json::Value = serde_json::from_slice(&message.payload).unwrap();
-                let _ = questions.send(ask.clone());
-                let choice = if answered == 0 { "wait" } else { "say_now" };
-                answered += 1;
-                let decision = serde_json::json!({"about": "moment", "choice": choice,
+        // Counted by the asks answered, not by the waits for one.
+        let mut answered = 0;
+        loop {
+            let Ok(Some(message)) = asks.recv(Duration::from_millis(100)) else {
+                continue;
+            };
+            let ask: serde_json::Value = serde_json::from_slice(&message.payload).unwrap();
+            let _ = questions.send(ask.clone());
+            let choice = if answered == 0 { "wait" } else { "say_now" };
+            answered += 1;
+            let decision = serde_json::json!({"about": "moment", "choice": choice,
                     "probability": 0.9, "answers": {}, "by": "rule", "took_ms": 3,
                     "shadow": false, "ask": ask["ask"]});
-                if decisions.publish_json(1, &decision).is_err() {
-                    break;
-                }
+            if decisions.publish_json(1, &decision).is_err() {
+                break;
             }
-        });
-        let reminder =
-            hello_after_a_second().replace("policy = \"hello\"", "policy = \"reminder\"");
-        let envs: &[(&str, &str)] = if on {
-            &[("LAMP_REMINDER_WAITS_FOR_POLICY", "on")]
-        } else {
-            &[]
-        };
-        let (_running, bus, said) = asking_with_env(root, &clock, &reminder, "policy", envs);
-        let mut eyes = bus
-            .publisher_declared(Faces::TOPIC, &Faces::declaration(), "eyes")
+        }
+    });
+    let reminder = hello_after_a_second().replace("policy = \"hello\"", "policy = \"reminder\"");
+    let envs = &[];
+    let (_running, bus, said) = asking_with_env(root, &clock, &reminder, "policy", envs);
+    let mut eyes = bus
+        .publisher_declared(Faces::TOPIC, &Faces::declaration(), "eyes")
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(20);
+    a_face_appears(&mut eyes, &clock, false);
+    let held = next_answer(&mut events, deadline);
+    assert_eq!(held.allowed, Some(false), "{held:?}");
+    assert!(!held.why.contains("asked again"), "{held:?}");
+    // The program's clock past the 2 s, the face kept in view all the
+    // while, a fresh look every 300 ms: a gap of a second or more would
+    // be a new appearance, and its trigger would ask anew, switch or not
+    // (the ARM64 run of 3b143798db, Reviewer-three).
+    for _ in 0..7 {
+        clock.skip(Duration::from_millis(300));
+        eyes.publish_json(1, &serde_json::from_str::<serde_json::Value>(FACE).unwrap())
             .unwrap();
-        let deadline = Instant::now() + Duration::from_secs(20);
-        a_face_appears(&mut eyes, &clock, false);
-        let held = next_answer(&mut events, deadline);
-        assert_eq!(held.allowed, Some(false), "{on}: {held:?}");
-        assert_eq!(held.why.contains("asked again"), on, "{on}: {held:?}");
-        // The program's clock past the 2 s, the face kept in view all the
-        // while, a fresh look every 300 ms: a gap of a second or more would
-        // be a new appearance, and its trigger would ask anew, switch or not
-        // (the ARM64 run of 3b143798db, Reviewer-three).
-        for _ in 0..7 {
-            clock.skip(Duration::from_millis(300));
-            eyes.publish_json(1, &serde_json::from_str::<serde_json::Value>(FACE).unwrap())
-                .unwrap();
-        }
-        if on {
-            let granted = next_answer(&mut events, deadline);
-            assert_eq!(granted.allowed, Some(true), "{granted:?}");
-            said.recv_timeout(Duration::from_secs(5))
-                .expect("the reminder said on the Policy's say_now");
-        } else {
-            std::thread::sleep(Duration::from_millis(500));
-            assert_eq!(
-                said.try_iter().count(),
-                0,
-                "nothing said without the switch"
-            );
-        }
-        let put: Vec<serde_json::Value> = put.try_iter().collect();
-        assert!(put.iter().all(|ask| ask["act"] == "reminder"), "{put:?}");
-        assert_eq!(put.len(), if on { 2 } else { 1 }, "{on}: {put:?}");
     }
+    std::thread::sleep(Duration::from_millis(500));
+    assert_eq!(
+        said.try_iter().count(),
+        0,
+        "nothing said without the switch"
+    );
+    let put: Vec<serde_json::Value> = put.try_iter().collect();
+    assert!(put.iter().all(|ask| ask["act"] == "reminder"), "{put:?}");
+    assert_eq!(put.len(), 1, "{put:?}");
 }

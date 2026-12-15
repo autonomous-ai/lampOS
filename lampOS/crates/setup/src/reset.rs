@@ -308,6 +308,29 @@ pub fn accept(event: &TouchEvent, clock_id: &str, now_us: u64) -> Result<(), &'s
     {
         return Err("not the reset button held");
     }
+    fresh(event, clock_id, now_us)
+}
+
+/// Whether a `controls/touch` event asks for setup's hotspot now
+/// (`docs/setup.md`, "Setting the Wi-Fi again"): the reset pinhole let go
+/// after 1 to 4 s ([`lamp_msgs::setup_press`]), held to the same as
+/// [`accept`]: an enabled Controls, this boot's clock, fresh.
+pub fn accept_setup_press(
+    event: &TouchEvent,
+    clock_id: &str,
+    now_us: u64,
+) -> Result<(), &'static str> {
+    event.check().map_err(|_| "invalid touch event")?;
+    if event.source != TouchSource::Reset
+        || event.gesture != TouchGesture::Tap
+        || event.when_quiet != TouchIntent::OpenSetup
+    {
+        return Err("not the reset pinhole's short press");
+    }
+    fresh(event, clock_id, now_us)
+}
+
+fn fresh(event: &TouchEvent, clock_id: &str, now_us: u64) -> Result<(), &'static str> {
     if !event.enabled {
         return Err("controls is in shadow");
     }
@@ -517,14 +540,22 @@ pub struct AgentFolder {
 ///   token's auth), which lamp-update writes only at an install
 ///   ([`cut_openclaw_config`]); lamp-tasks merges the rest in at each
 ///   start, so another provider's key, a channel's token and a person's
-///   skill folders or plugins go.
+///   skill folders or plugins go;
+/// - Codex's and Claude Code's folders (`lamp_update::codex_install::PLACE`,
+///   `claude_install::PLACE`, #9646, #9647): `npm` (the program) and
+///   `home`; in `home`, only the one file lamp-update writes there, Codex's
+///   `config.toml` and Claude Code's `.claude.json`, each written again as
+///   exactly the install's text: a person's sessions, history, logins and
+///   anything else go; the work root `work` (`codex_install::WORK`,
+///   `claude_install::WORK`: each spoken turn's folder, #9671) kept,
+///   emptied.
 ///
 /// Beside them, the Hermes a pin change moved aside
 /// (`hermes_install::ASIDE`, kept until a new Hermes runs) is removed
 /// whole: it holds the old Hermes's sessions, memories and keys; so is the
 /// one a pin bump cut off before its rename left staged
 /// (`hermes_install::STAGE`), with the person's state carried into it.
-pub const AGENT_FOLDERS: [AgentFolder; 8] = [
+pub const AGENT_FOLDERS: [AgentFolder; 12] = [
     AgentFolder {
         folder: "/var/lib/lampos-hermes",
         keep: &[".hermes", ".local", ".bashrc", ".profile"],
@@ -589,6 +620,26 @@ pub const AGENT_FOLDERS: [AgentFolder; 8] = [
     AgentFolder {
         folder: "/var/lib/lampos-openclaw/state",
         keep: &["openclaw.json"],
+        empty: &[],
+    },
+    AgentFolder {
+        folder: "/var/lib/lampos-codex",
+        keep: &["npm", "home"],
+        empty: &["work"],
+    },
+    AgentFolder {
+        folder: "/var/lib/lampos-codex/home",
+        keep: &["config.toml"],
+        empty: &[],
+    },
+    AgentFolder {
+        folder: "/var/lib/lampos-claude",
+        keep: &["npm", "home"],
+        empty: &["work"],
+    },
+    AgentFolder {
+        folder: "/var/lib/lampos-claude/home",
+        keep: &[".claude.json"],
         empty: &[],
     },
 ];
@@ -915,6 +966,30 @@ fn walk_agents(
             lamp_update::hermes_install::PLACE,
             shell,
             |_| Some(HERMES_SHELL_TEXT.as_bytes().to_vec()),
+            |_| Vec::new(),
+            steps,
+            CutCheck {
+                check: &mut |_| Ok(()),
+                say: &mut |_| {},
+            },
+        )?);
+    }
+    // Codex's and Claude Code's one file each, as their install writes it.
+    for (folder, name, cut) in [
+        (
+            lamp_update::codex_install::HOME,
+            "config.toml",
+            (|_| Some(lamp_update::codex_install::CONFIG_TEXT.as_bytes().to_vec()))
+                as fn(&[u8]) -> Option<Vec<u8>>,
+        ),
+        (lamp_update::claude_install::HOME, ".claude.json", |_| {
+            Some(lamp_update::claude_install::SEED_TEXT.as_bytes().to_vec())
+        }),
+    ] {
+        removed += usize::from(kept.cut(
+            folder,
+            name,
+            cut,
             |_| Vec::new(),
             steps,
             CutCheck {
@@ -1395,24 +1470,31 @@ pub fn cut_openclaw_config(text: &[u8]) -> Option<Vec<u8>> {
 /// What a part keeps in `/run` past its own stop: the tmpfiles' folders (the
 /// bus's latest messages, which can say a person's name or words, the app's
 /// photos for the eyes, the app's attachments for the voice, the eyes'
-/// sitting kept across a restart, the frame link's folder for lamp-seen, and
+/// sitting kept across a restart, the
+/// folder of `camera/image`'s frame (a picture of the room), and
 /// the apps' socket folder, whose old socket a reset must not leave) and each
 /// `RuntimeDirectory=` its unit
 /// keeps (`RuntimeDirectoryPreserve=yes`: the voice's, with the thread's
-/// set-aside words and the room, the records', and lamp-seen's, with the
-/// frame link's boots). Every other `RuntimeDirectory=` is
+/// set-aside words and the room, the records', lamp-seen's, with the
+/// eyes' visits file, lamp-controls', with only the touch strip's device
+/// claim, and the eyes', made at boot by the tmpfiles too and kept across
+/// their stop so lamp-seen's and lamp-npu's hides hold, #10243: its frames,
+/// full look, known name and sockets, which the eyes' unit empties at each
+/// start and stop). Every other `RuntimeDirectory=` is
 /// removed by systemd as its unit stops. A reboot empties `/run`; a reset
 /// that starts setup in place empties these, with every part stopped.
-pub const VOLATILE: [&str; 9] = [
+pub const VOLATILE: [&str; 11] = [
     "/run/lampos-bus",
     "/run/lampos-apps",
     "/run/lampos-photos",
     "/run/lampos-attachments",
     "/run/lampos-eyes-kept",
-    "/run/lampos-eyes-frames",
+    "/run/lampos-eyes-image",
+    "/run/lampos-eyes",
     "/run/lampos-seen",
     "/run/lampos-voice",
     "/run/lamp-records",
+    "/run/lampos-controls",
 ];
 
 pub struct System;

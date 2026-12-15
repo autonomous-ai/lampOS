@@ -412,7 +412,7 @@ phải qua update riêng HAL.
 |---|---|---|---|---|---|
 | `standard` | Jieli `device_micro2` | CMedia `device_cmedia` | Loa gốc | Mặc định gốc | Tắt |
 | `pro` | Jieli `device_micro2` | CMedia `device_cmedia` | Loa gốc | Mặc định gốc | Bật trên `orangepi_sun60`, bus `0` |
-| `pro-respeaker-lite` | Kênh trái đã xử lý của ReSpeaker Lite | ES8389 trên board (`sndi2s4`) | ReSpeaker Lite softvol `Speaker` | 35 / 35 | Bật trên `orangepi_sun60`, bus `0` |
+| `pro-respeaker-lite` | Kênh trái đã xử lý của ReSpeaker Lite | ES8389 trên board (`sndi2s4`) | ReSpeaker Lite, softvol `Speaker` trên card `allwinnerhdmi` | 35 / 35 | Bật trên `orangepi_sun60`, bus `0` |
 | `pro-xvf3800` | XVF3800 (`Array`) | ES8389 trên board (`sndi2s4`) | XVF3800 | 77 / 77 | Bật trên `orangepi_sun60`, bus `0` |
 
 Mỗi thư mục Pro có `profile.json` chứa
@@ -422,8 +422,8 @@ không thu nhận, ghi clock bus cho SEN63C, polling UI môi trường hay đủ
 kiện chọn skill environment. SEN55/SCD41 và board thiếu entry tương ứng vẫn
 tắt ngay cả trên Pro.
 
-`pro-respeaker-lite` giữ nguyên toàn bộ overlay `pro` trước đây, gồm file ALSA,
-udev và service softvol: bật AEC HAL, ngưỡng Silero `0.10`, tắt Live, uplink
+`pro-respeaker-lite` giữ file udev và service softvol của overlay `pro` trước đây
+(file ALSA nay theo dạng của lamp standard, xem dưới): bật AEC HAL, ngưỡng Silero `0.10`, tắt Live, uplink
 luôn mở. `pro` chỉ là audio Standard thêm SEN63C: không có override `rootfs/`,
 `.env`, ALSA, udev, service hay âm lượng. Cấu hình ALSA và giới hạn safety
 sau render giống Standard từng byte; mic, loa, xử lý và mặc định âm lượng
@@ -432,9 +432,16 @@ profile (`HAL_VOLUME_STATE_PATH=/root/config/.volume-pro`) vào môi trường H
 XMOS AEC, tắt AEC phần mềm, bật Live và uplink luôn mở.
 
 ReSpeaker Lite (XMOS XU316, USB `2886:0019`, card ALSA `Lite`) dùng audio
-S16_LE 2 kênh 16 kHz. `pro-respeaker-lite` cần nối loa qua Lite.
-Card không có mixer ALSA; oneshot do udev kích mở PCM trước `hal.service`
-để tạo control softvol cho bước khôi phục âm lượng lúc boot. Mức 35% được
+S16_LE 2 kênh 16 kHz. `pro-respeaker-lite` cần nối loa qua Lite; board HAT v2
+được nối như vậy. `/etc/asound.conf` của nó theo dạng của lamp standard, chuyển sang Lite
+(#9865): `device_speaker` là softvol `Speaker` (-30..0 dB) trên card `allwinnerhdmi`, đúng
+control mà `lamp-actions` và bước âm lượng đầu tiên của setup điều khiển, đặt trên một plug
+nối thẳng vào `hw:Lite`. Plug đổi định dạng loa giới hạn của lamp-voice (24 kHz mono,
+480/960 frame) sang định dạng của card; dmix mà file dùng trước đây (buffer 1280 frame) từ
+chối định dạng này, và lamp-voice thoát rồi khởi động lại liên tục. `device_micro2` là kênh
+thu đã xử lý của Lite, `device_micro1` là ES8389 trên board. Card không có mixer ALSA;
+oneshot do udev kích (`respeaker-lite-softvol.service`) mở `device_speaker` trước
+`hal.service` để tạo control softvol cho bước khôi phục âm lượng lúc boot. Mức 35% được
 chỉnh trên bộ Lite, không phải mức âm lượng tương đương đã hiệu chuẩn giữa
 các thiết bị. Standard giữ mặc định audio và ceiling. Renderer không dò,
 flash hoặc tune phần cứng được gắn.

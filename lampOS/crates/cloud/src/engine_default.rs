@@ -1,8 +1,7 @@
 //! The lamp's default agent chosen in the owner's app (#6492):
 //! `engines.default` (`{"engine": "<name>"}`, any engine Harness reports on
 //! the lamp: "hermes", "openclaw", "claude", "codex", …), with the same
-//! switches as `engines.install` (`LAMP_APP_UPDATE=on` and
-//! `LAMP_APP_ENGINES=on`, `crate::update`). lamp-cloud keeps no list of
+//! switches as `engines.install` (`crate::update`). lamp-cloud keeps no list of
 //! engines: it refuses only an empty or missing name, and hands any other to
 //! lamp-tasks' route for the app ([`crate::harness_sign_in::SOCKET`]) as one
 //! JSON line, `{"op":"app_engine_default","engine":…}`; lamp-tasks decides

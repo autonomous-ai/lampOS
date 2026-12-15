@@ -36,12 +36,9 @@ fn say(line: &str) {
     eprintln!("lamp-cloud: {line}");
 }
 
-/// Whether the ping's answers are counted for a sign-out
-/// ([`signed_out::Login`]): to tell it (`LAMP_SIGNED_OUT=on`), or to wipe
-/// the person's service tokens on it (`LAMP_SERVICES=on`, whatever
-/// `LAMP_SIGNED_OUT` says); never without a login to reject.
-fn watches_login(telling: bool, services: bool, key: &str) -> bool {
-    (telling || services) && !key.is_empty()
+/// Count login rejections for service token and owner voice print removal.
+fn watches_login(services: bool, key: &str) -> bool {
+    services && !key.is_empty()
 }
 
 /// `exit-note UNIT`: systemd's `$SERVICE_RESULT`, `$EXIT_CODE` and
@@ -162,25 +159,17 @@ fn main() -> ExitCode {
         .map(|key| key.trim().to_owned())
         .unwrap_or_default();
     // Hermes or OpenClaw on the lamp (#5978, #6226): its DeepSeek through
-    // lamp-cloud's loopback forwarder, with this key; only with
-    // LAMP_HERMES_ON_LAMP=on or LAMP_OPENCLAW_ON_LAMP=on. The voice's
+    // lamp-cloud's loopback forwarder, with this key. The voice's
     // second.json, when the unit hands it in as `second`, names the relay.
     let hermes_key = key.clone();
     let hermes_second = std::fs::read_to_string(credentials.join("second")).ok();
-    // The energy level from the model, once per saved words (#7314): only
-    // with LAMP_ENERGY_FROM_MODEL=on, on the same relay and key.
-    let energy_rater = lamp_cloud::energy_rate::on_from(
-        std::env::var(lamp_cloud::energy_rate::SWITCH)
-            .ok()
-            .as_deref(),
+    // Derive movement energy only for saved words without an explicit level.
+    let energy_rater = lamp_cloud::energy_rate::Rater::new(
+        &lamp_cloud::hermes_llm::relay_base(hermes_second.as_deref()),
+        &key,
     )
-    .then(|| {
-        lamp_cloud::energy_rate::Rater::new(
-            &lamp_cloud::hermes_llm::relay_base(hermes_second.as_deref()),
-            &key,
-        )
-    })
-    .and_then(|rater| rater.map_err(|why| say(&why)).ok());
+    .map_err(|why| say(&why))
+    .ok();
     let hermes_state = std::env::var_os("STATE_DIRECTORY").map(PathBuf::from);
     // The person's own model for the agent too (#8735), with LAMP_OWN_KEYS=on:
     // the model service's files the unit hands in, read once.
@@ -217,35 +206,19 @@ fn main() -> ExitCode {
         (shared, sources)
     });
     let shared_for_alerts = shared.clone();
-    // A rejected login said to the app: only with LAMP_SIGNED_OUT=on, and
-    // only with a login to reject. Counted and said on the bus also with
-    // LAMP_SERVICES=on alone, so a lamp removed from the app wipes the
-    // person's service tokens, and the voice the owner's kept voice print,
-    // whatever LAMP_SIGNED_OUT says.
-    let telling_on = signed_out::on_from_environment();
-    signed_out::tell_the_app(telling_on);
-    // The app told once that setup is done (#5812): LAMP_APP_ONBOARDING_DONE=on
-    // with a state folder, where the acked date is kept.
+    // The app told once that setup is done (#5812): with
+    // a state folder, where the acked date is kept.
     lamp_cloud::onboarding_done::switch(
-        lamp_cloud::onboarding_done::on()
-            .then(|| std::env::var_os("STATE_DIRECTORY"))
-            .flatten()
+        std::env::var_os("STATE_DIRECTORY")
             .map(|dir| PathBuf::from(dir).join(lamp_cloud::onboarding_done::FILE)),
     );
     // The app told when an update starts and ends (#6284):
-    // LAMP_APP_UPDATE_EVENTS=on with a state folder, where what is owed is kept.
+    // with a state folder, where what is owed is kept.
     lamp_cloud::update_events::switch(
-        lamp_cloud::update_events::on()
-            .then(|| std::env::var_os("STATE_DIRECTORY"))
-            .flatten()
+        std::env::var_os("STATE_DIRECTORY")
             .map(|dir| PathBuf::from(dir).join(lamp_cloud::update_events::FILE)),
     );
-    let mut login = watches_login(
-        telling_on,
-        lamp_cloud::services::on_from_environment(),
-        &key,
-    )
-    .then(|| {
+    let mut login = watches_login(lamp_cloud::services::on_from_environment(), &key).then(|| {
         signed_out::Login::open(
             &key,
             std::env::var_os("STATE_DIRECTORY")
@@ -261,15 +234,15 @@ fn main() -> ExitCode {
         .clone()
         .zip(login.as_ref().map(|login| login.watch()));
     let alerts_bus = bus.clone();
-    // The heartbeat's OpenClaw, Hermes and Harness versions (#8881): only
-    // with LAMP_BEAT_ENGINES=on, read from lamp-update's kept status.
-    let beat_bus = ping::engines_on().then(|| bus.clone()).flatten();
+    // The heartbeat's OpenClaw, Hermes and Harness versions (#8881), read
+    // from lamp-update's kept status.
+    let beat_bus = bus.clone();
     // The energy kept with the character words, said for the body (#6893).
     let energy_bus = bus.clone();
     let alerts_state = std::env::var_os("STATE_DIRECTORY").map(PathBuf::from);
-    // A made skill sent to the Skills Store (fourteen-P13): only with
-    // LAMP_SKILLS_SHARE=on and the skills page.
-    let share = (skills::on_from_environment() && lamp_cloud::share::on_from_environment())
+    // A made skill sent to the Skills Store (fourteen-P13), with the skills
+    // page.
+    let share = skills::on_from_environment()
         .then(|| lamp_cloud::share::Store::of(&account, &key))
         .flatten();
     // A skill added from a file in the owner's app: only with
@@ -299,7 +272,7 @@ fn main() -> ExitCode {
             .carrying_skill_lines(lamp_cloud::unasked::on_from_environment())
             .knowing(std::env::var_os(lamp_cloud::lamp::KNOWN_FILE_ENVIRONMENT).map(PathBuf::from)),
         reports: shared,
-        // The app's skills page (#1722): only with LAMP_SKILLS_PAGE=on too.
+        // The app's skills page (#1722).
         skills: skills::on_from_environment().then(skills::Places::product),
         // Names and the zone after setup (#1959): only with LAMP_SETTINGS_CHANGE=on too.
         // The Wi-Fi too only with LAMP_SETTINGS_WIFI=on (#1959's second piece).
@@ -316,49 +289,34 @@ fn main() -> ExitCode {
         }),
         // A face from the app's photo (#1968): only with LAMP_PHOTO_FACES=on.
         photos: lamp_cloud::photos::Place::from_environment(),
-        // The faces it knows, and removing one (#2192): only with LAMP_FACES_PAGE=on.
+        // The faces it knows, and removing one (#2192): where the eyes' request socket is.
         faces: lamp_cloud::faces::Eyes::from_environment(),
         // The face photos at setup, chosen in the app: only with LAMP_FACE_ANGLES=on.
         face_photos: lamp_cloud::face_capture::Photos::from_environment(),
-        // The lamp's timers and reminders for the app (#2195): only with LAMP_APP_SCHEDULE=on.
+        // The lamp's timers and reminders for the app (#2195).
         schedule: lamp_cloud::schedule::from_environment(),
-        // The lamp's software update for the app (#2194): only with LAMP_APP_UPDATE=on.
-        update_page: lamp_cloud::update::from_environment(),
-        // The lamp's agents, a missing one installed from the app (#6240): only with
-        // LAMP_APP_ENGINES=on as well.
+        // The lamp's software update for the app (#2194).
+        update_page: true,
+        // The lamp's agents, a missing one installed from the app (#6240).
         // The owner's Update now (#7517): only with LAMP_UPDATE_NOW=on as well,
         // marked in this part's own state folder for lamp-update.
         update_checks: {
-            let checks = lamp_cloud::update::Checks::with_engines(
-                lamp_cloud::update::engines_from_environment(),
-            );
+            let checks = lamp_cloud::update::Checks::with_engines(true);
             if lamp_cloud::update::now_from_environment() {
                 checks.with_now(lamp_msgs::UPDATE_NOW_FILE.into())
             } else {
                 checks
             }
         },
-        // A restart from the app, asked of setup's change helper (#2193): only with LAMP_APP_RESTART=on.
-        restart: (std::env::var(lamp_cloud::lamp::RESTART_ENVIRONMENT)
-            .ok()
-            .as_deref()
-            == Some("on"))
-        .then(|| lamp_cloud::settings::SOCKET.into()),
+        // A restart from the app, asked of setup's change helper (#2193).
+        restart: Some(lamp_cloud::settings::SOCKET.into()),
         // The lamp turned off from the app, asked of setup's change helper (#3697): only with LAMP_SHUTDOWN=on.
         shutdown: lamp_cloud::lamp::Shutdown::from_environment(),
-        // Guard mode on and off from the owner's app (#2562): only with LAMP_GUARD_FROM_APP=on.
-        guard: lamp_cloud::guard::from_environment(),
         // Harness signed in from the app (#5198): only with LAMP_TASKS_SIGN_IN_APP=on, and the
         // backend there for the code, which never goes on the broker.
         harness_sign_in: lamp_cloud::harness_sign_in::Place::product(&account, &key),
-        // A skill typed in the app (#2813): only with LAMP_APP_MAKE_SKILL=on and the skills page.
-        make_skill: skills::on_from_environment()
-            .then(lamp_cloud::make_skill::from_environment)
-            .flatten(),
-        // A skill written in the app: only with LAMP_SKILL_WRITTEN=on and the skills page.
-        write_skill: skills::on_from_environment()
-            .then(lamp_cloud::make_skill::write_from_environment)
-            .flatten(),
+        // A skill typed in the app (#2813): only with the skills page.
+        make_skill: skills::on_from_environment().then(|| lamp_cloud::make_skill::SOCKET.into()),
         share,
         services,
         upload,
@@ -370,13 +328,13 @@ fn main() -> ExitCode {
             device_id: account.device_id.clone(),
         }),
         // The owner's face expressions and room sounds yeses (#5500): only
-        // with LAMP_APP_CONSENT=on; room sounds only with LAMP_PRIVACY_CONTROLS=no-slide.
+        // with LAMP_CLOUD=on; room sounds only with LAMP_PRIVACY_CONTROLS=no-slide.
         consent: lamp_cloud::consent::Place::from_environment(),
-        // The owner's desk noticing switch (#6543): only with
-        // LAMP_SEEN_ACTIVITY=on, the yes kept as the spoken one.
+        // The owner's desk noticing switch (#6543), the yes kept as the
+        // spoken one.
         desk_noticing: lamp_cloud::consent::desk_from_environment(),
         privacy_light: lamp_cloud::privacy_light::Place::from_environment(),
-        // The owner's dev monitor (#5883): only with LAMP_APP_MONITOR=on and
+        // The owner's dev monitor (#5883): only with LAMP_CLOUD=on and
         // LAMP_SETTINGS_CHANGE=on, each link sealed to this lamp's device id.
         monitor: lamp_cloud::monitor::Place::from_environment(&account.device_id),
         // The owner's desk and Hydrate bottles (#7470): only with LAMP_DEVICES=on.
@@ -437,10 +395,8 @@ fn main() -> ExitCode {
         update_page: false,
         update_checks: Default::default(),
         restart: None,
-        guard: None,
         harness_sign_in: None,
         make_skill: None,
-        write_skill: None,
         share: None,
         services: None,
         control: None,
@@ -609,11 +565,9 @@ mod tests {
     /// A lamp removed from the app wipes its service tokens with
     /// LAMP_SERVICES alone: the sign-out is watched for it.
     #[test]
-    fn the_sign_out_is_watched_for_the_services_whatever_lamp_signed_out_says() {
-        assert!(watches_login(false, true, "key"));
-        assert!(watches_login(true, false, "key"));
-        assert!(watches_login(true, true, "key"));
-        assert!(!watches_login(false, false, "key"));
-        assert!(!watches_login(true, true, ""), "no login to reject");
+    fn the_sign_out_is_watched_for_the_services_with_a_login() {
+        assert!(watches_login(true, "key"));
+        assert!(!watches_login(false, "key"));
+        assert!(!watches_login(true, ""), "no login to reject");
     }
 }

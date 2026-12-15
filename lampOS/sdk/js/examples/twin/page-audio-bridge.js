@@ -43,7 +43,7 @@ export function frames() {
 }
 
 /** `connect()` gives a socket to lamp-sim (default: the Unix socket at `socketPath`); `tell(page, message)` sends a JSON message. */
-export function createBridge({ socketPath, connect = () => createConnection(socketPath), tell = (page, message) => page.send(JSON.stringify(message)), log = () => {} }) {
+export function createBridge({ socketPath, connect = () => createConnection(socketPath), tell = (page, message) => page.send(JSON.stringify(message)), log = () => {}, voice = true }) {
   let active = null; // the page that is the lamp's audio
   let socket = null;
   let connecting = false;
@@ -78,7 +78,7 @@ export function createBridge({ socketPath, connect = () => createConnection(sock
     /** A text message from `page`; true when it was an audio message (handled). */
     onJson(page, message) {
       if (message?.type !== 'page_audio') return false;
-      if (message.ask === true) { tell(page, { type: 'page_audio', available: true }); return true; }
+      if (message.ask === true) { tell(page, { type: 'page_audio', available: true, voice }); return true; }
       if (message.on === true) {
         if (active && active !== page) { tell(page, { type: 'page_audio', on: false, why: "another page is the lamp's microphone and speaker" }); return true; }
         active = page;

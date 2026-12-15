@@ -1,0 +1,80 @@
+# eyes.md's AVA-weights table (IS1009a, W 1 s, 2-s stretches), recounted 11 Dec 2026 from each variant's existing
+# per-frame scores (data/attention-climb-20261208/<folder>/IS1009a-?.npz, made from the replay's reads by
+# asd_replay_score2.py), nothing re-run: asd_eval.py's own run(thr_list=(0, -0.1, -0.2, 0.1), W=1.0), with its
+# folder set per variant; only the held-out lines are printed. The saved eval.txt files (originals/ava-variants/)
+# hold bar 0 only (and -0.5, -1, -2, 0.5 ...), so bars -0.1, -0.2 and 0.1 exist only here.
+# Scoring as stretch-counts.txt. Counts are stretches: caught/287 talk, false/1041 silent, listener false/801.
+#
+# Table row -> folder:
+#   #9796's rule                                                 -> the 9796 line (same in every folder)
+#   Looks' boxes held, the past's 13, a read a second (#9827's first) -> asd-var-base
+#   + the lookahead and the boxes moved between looks            -> asd-var-la5i
+#   + a lone face read every half second                         -> asd-var-final
+#   Boxes from YuNet on every frame, the lookahead, a read a second -> asd-var-rp1la5
+#   One frame in two (12.5 a second)                             -> asd-var-la5i-every2
+#   Columbia_test's slots, a read a second, all 25 frames arriving -> asd-var-v2-25
+#   The same, 21 of 25 arriving, the rest filled (as shipped)    -> asd-var-v2-21 (its reads byte for byte those of asd-ft-var-base-is1009a, the replay at #9827 ad7d19da24)
+#   21 arriving, a lone face every half second                   -> asd-var-v2-hop-21
+#   The offline study (ASD.md)                                   -> asd (Python path; originals/offline-study-sweep.txt)
+#   not in the table: asd-var-v4-21, a later run of 21 of 25 arriving (see README.md)
+#
+== asd-var-base  recordings: IS1009a-A IS1009a-B IS1009a-C IS1009a-D  W 1.0
+  test  9796                   caught  75.6% (217/287)  false  16.7% (174/1041)  listener false  20.7% (166/801)
+  test  asd>-0.1               caught  88.5% (254/287)  false   2.9% (30/1041)  listener false   3.7% (30/801)
+  test  asd>-0.2               caught  92.7% (266/287)  false   4.3% (45/1041)  listener false   5.6% (45/801)
+  test  asd>0.0                caught  85.0% (244/287)  false   1.5% (16/1041)  listener false   2.0% (16/801)
+  test  asd>0.1                caught  80.5% (231/287)  false   0.7% (7/1041)  listener false   0.9% (7/801)
+== asd-var-la5i  recordings: IS1009a-A IS1009a-B IS1009a-C IS1009a-D  W 1.0
+  test  9796                   caught  75.6% (217/287)  false  16.7% (174/1041)  listener false  20.7% (166/801)
+  test  asd>-0.1               caught  92.7% (266/287)  false   3.2% (33/1041)  listener false   4.1% (33/801)
+  test  asd>-0.2               caught  93.7% (269/287)  false   4.6% (48/1041)  listener false   6.0% (48/801)
+  test  asd>0.0                caught  88.9% (255/287)  false   2.0% (21/1041)  listener false   2.6% (21/801)
+  test  asd>0.1                caught  86.1% (247/287)  false   1.0% (10/1041)  listener false   1.2% (10/801)
+== asd-var-final  recordings: IS1009a-A IS1009a-B IS1009a-C IS1009a-D  W 1.0
+  test  9796                   caught  75.6% (217/287)  false  16.7% (174/1041)  listener false  20.7% (166/801)
+  test  asd>-0.1               caught  90.9% (261/287)  false   1.6% (17/1041)  listener false   2.1% (17/801)
+  test  asd>-0.2               caught  94.4% (271/287)  false   3.1% (32/1041)  listener false   4.0% (32/801)
+  test  asd>0.0                caught  88.5% (254/287)  false   0.9% (9/1041)  listener false   1.1% (9/801)
+  test  asd>0.1                caught  85.4% (245/287)  false   0.4% (4/1041)  listener false   0.5% (4/801)
+== asd-var-rp1la5  recordings: IS1009a-A IS1009a-B IS1009a-C IS1009a-D  W 1.0
+  test  9796                   caught  75.6% (217/287)  false  16.7% (174/1041)  listener false  20.7% (166/801)
+  test  asd>-0.1               caught  91.6% (263/287)  false   1.8% (19/1041)  listener false   2.4% (19/801)
+  test  asd>-0.2               caught  94.1% (270/287)  false   2.6% (27/1041)  listener false   3.4% (27/801)
+  test  asd>0.0                caught  88.2% (253/287)  false   0.9% (9/1041)  listener false   1.1% (9/801)
+  test  asd>0.1                caught  86.4% (248/287)  false   0.8% (8/1041)  listener false   1.0% (8/801)
+== asd-var-la5i-every2  recordings: IS1009a-A IS1009a-B IS1009a-C IS1009a-D  W 1.0
+  test  9796                   caught  75.6% (217/287)  false  16.7% (174/1041)  listener false  20.7% (166/801)
+  test  asd>-0.1               caught  83.3% (239/287)  false   2.1% (22/1041)  listener false   2.7% (22/801)
+  test  asd>-0.2               caught  86.4% (248/287)  false   3.0% (31/1041)  listener false   3.9% (31/801)
+  test  asd>0.0                caught  80.8% (232/287)  false   1.1% (11/1041)  listener false   1.4% (11/801)
+  test  asd>0.1                caught  74.6% (214/287)  false   0.6% (6/1041)  listener false   0.7% (6/801)
+== asd-var-v2-25  recordings: IS1009a-A IS1009a-B IS1009a-C IS1009a-D  W 1.0
+  test  9796                   caught  75.6% (217/287)  false  16.7% (174/1041)  listener false  20.7% (166/801)
+  test  asd>-0.1               caught  91.6% (263/287)  false   2.8% (29/1041)  listener false   3.6% (29/801)
+  test  asd>-0.2               caught  93.4% (268/287)  false   4.9% (51/1041)  listener false   6.4% (51/801)
+  test  asd>0.0                caught  89.2% (256/287)  false   2.2% (23/1041)  listener false   2.9% (23/801)
+  test  asd>0.1                caught  86.1% (247/287)  false   1.1% (11/1041)  listener false   1.4% (11/801)
+== asd-var-v2-21  recordings: IS1009a-A IS1009a-B IS1009a-C IS1009a-D  W 1.0
+  test  9796                   caught  75.6% (217/287)  false  16.7% (174/1041)  listener false  20.7% (166/801)
+  test  asd>-0.1               caught  88.9% (255/287)  false   2.7% (28/1041)  listener false   3.5% (28/801)
+  test  asd>-0.2               caught  91.3% (262/287)  false   4.2% (44/1041)  listener false   5.5% (44/801)
+  test  asd>0.0                caught  86.8% (249/287)  false   1.2% (13/1041)  listener false   1.6% (13/801)
+  test  asd>0.1                caught  81.2% (233/287)  false   0.7% (7/1041)  listener false   0.9% (7/801)
+== asd-var-v2-hop-21  recordings: IS1009a-A IS1009a-B IS1009a-C IS1009a-D  W 1.0
+  test  9796                   caught  75.6% (217/287)  false  16.7% (174/1041)  listener false  20.7% (166/801)
+  test  asd>-0.1               caught  87.1% (250/287)  false   1.4% (15/1041)  listener false   1.9% (15/801)
+  test  asd>-0.2               caught  90.2% (259/287)  false   3.1% (32/1041)  listener false   4.0% (32/801)
+  test  asd>0.0                caught  83.6% (240/287)  false   1.0% (10/1041)  listener false   1.2% (10/801)
+  test  asd>0.1                caught  80.1% (230/287)  false   0.7% (7/1041)  listener false   0.9% (7/801)
+== asd  recordings: IS1009a-A IS1009a-B IS1009a-C IS1009a-D  W 1.0
+  test  9796                   caught  75.6% (217/287)  false  16.7% (174/1041)  listener false  20.7% (166/801)
+  test  asd>-0.1               caught  92.3% (265/287)  false   1.5% (16/1041)  listener false   2.0% (16/801)
+  test  asd>-0.2               caught  95.8% (275/287)  false   2.0% (21/1041)  listener false   2.6% (21/801)
+  test  asd>0.0                caught  90.6% (260/287)  false   1.0% (10/1041)  listener false   1.2% (10/801)
+  test  asd>0.1                caught  89.5% (257/287)  false   0.4% (4/1041)  listener false   0.5% (4/801)
+== asd-var-v4-21  recordings: IS1009a-A IS1009a-B IS1009a-C IS1009a-D  W 1.0
+  test  9796                   caught  75.6% (217/287)  false  16.7% (174/1041)  listener false  20.7% (166/801)
+  test  asd>-0.1               caught  88.5% (254/287)  false   2.8% (29/1041)  listener false   3.6% (29/801)
+  test  asd>-0.2               caught  90.9% (261/287)  false   4.4% (46/1041)  listener false   5.7% (46/801)
+  test  asd>0.0                caught  86.4% (248/287)  false   1.2% (13/1041)  listener false   1.6% (13/801)
+  test  asd>0.1                caught  80.8% (232/287)  false   0.7% (7/1041)  listener false   0.9% (7/801)

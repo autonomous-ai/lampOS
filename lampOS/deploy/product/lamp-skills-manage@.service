@@ -30,9 +30,6 @@ Environment=LAMP_SKILL_READS=on
 # A made skill's write (#6066, #6142): a made skill with one fixed write step loads as it is put on; it sends
 # only after the owner's yes to its content, at most three a day, never a public post. On in the product (owner, 11 Nov).
 Environment=LAMP_SKILL_WRITES=on
-# A Store or pushed skill's `do.task` (#6305): its task and grants read for the voice's say-back (task_asks).
-# The same line in lamp-skills, lamp-voice, lamp-control, lamp-services, lamp-tasks and lamp-update.
-Environment=LAMP_SKILL_TASKS=on
 # A made skill's code of its own (#6307): install_made holds its scripts/ to the made cap again as it is put on
 # (made_skill::put_on_scripts), and its `do.task` reads back (task_asks). The same line in lamp-skills and lamp-voice.
 Environment=LAMP_MADE_SCRIPTS=on
@@ -50,14 +47,6 @@ Environment=LAMP_MADE_SKILL_SAID=on
 # the file kept whole and followed by Hermes in a fresh home, its grants read from it and said back. The same line
 # in lamp-cloud, lamp-voice, lamp-skills and lamp-skills-manage@.
 Environment=LAMP_UPLOAD_TO_AGENT=on
-# A skill's task reaches the public web (80/443) with its owner's spoken yes (#7200).
-Environment=LAMP_TASK_NET=on
-# On OpenClaw too (#7742): a made skill's own code granted net, said back and agreed to, is put on.
-Environment=LAMP_TASK_NET_GATEWAY=on
-# Wellbeing nudges at a present spacing and Comfort break (#5207): the skills' [present] values, as lamp-skills
-# loads them, so the app's on and off act on the skills as they run. The same line in lamp-skills.service,
-# lamp-cloud.service and lamp-voice.service.
-Environment=LAMP_NUDGES_PRESENT=on
 User=root
 Group=root
 ExecStart=/opt/lampOS/skills/current/lamp-skills asked --dir /var/lib/lampOS/skills --key-file /etc/lampOS/skills/store-key.pub

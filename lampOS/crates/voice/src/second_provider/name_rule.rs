@@ -28,11 +28,59 @@
 //! of public talk; this rule on the same head heard 367 and woke 0.87 times
 //! an hour (the PM's stand-in table in that comment).
 
-/// The switch, in the second worker's environment: `on` exactly.
-pub const ENVIRONMENT: &str = "LAMP_NAME_WORDS";
 /// The rule's bars, in [`Bars`]' order, comma-separated: six, or seven with
 /// [`Bars::near`].
 pub const BARS_ENVIRONMENT: &str = "LAMP_NAME_WORDS_BARS";
+
+/// [`LATE_ENVIRONMENT`]'s three values. `shadow` rules a late hearing and
+/// says so as `path=late shadow`, never acting: the line waits for nothing
+/// more and its ruling stands ([`Ruled::shadow_late`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LateRule {
+    Off,
+    Shadow,
+    On,
+}
+
+impl LateRule {
+    /// From [`LATE_ENVIRONMENT`]'s value: `shadow` or `on` exactly; anything
+    /// else, unset included, is off.
+    pub fn from(value: Option<&str>) -> Self {
+        match value {
+            Some("on") => Self::On,
+            Some("shadow") => Self::Shadow,
+            _ => Self::Off,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::Shadow => "shadow",
+            Self::On => "on",
+        }
+    }
+}
+
+/// A hearing from this score is a call when its line's own words are
+/// [`HIGH_WORDS_LEAST`] or more and open neither with a greeting and
+/// another name nor with no words ([`Path::LineHigh`]); with the rule on,
+/// no switch of its own.
+///
+/// Why (#9697, 11 Dec): on lamp-dbda's DAY yw under C1, the words rule
+/// lost 4 calls the product's own 0.9 bar heard (C0); 2 of them, at 0.998
+/// and 0.996, were `other` lines of 13 and 6 words, under the sure bar of
+/// 0.999. Why 0.99, not 0.93 (Tests + Etc, c7609364693): at 0.93 the same
+/// cell called a third of yw's (0.939) but opened 2 floor and non-call
+/// plays off the neighbour's video loop (0.941, 0.984) and 5 on it (0.930
+/// to 0.989, talk in a video); every one of those is under 0.99, so here it
+/// opens none of the rows read (Thu w and w2's floor, DAY yw's, Wed c's
+/// 100 and 8 Dec's 400 non-call plays, 1.63 h of talk), and Thursday's
+/// misses gain nothing. Fitted on those rows, so the next legs are its
+/// first fresh read.
+pub const HIGH_WORDS_BAR: f32 = 0.99;
+/// [`HIGH_WORDS_BAR`]'s least words in the line's own read, fillers too.
+pub const HIGH_WORDS_LEAST: usize = 3;
 
 /// The three openings a call is written with, given to the speech to text
 /// as key terms when the switch is on.
@@ -392,6 +440,9 @@ pub enum Path {
     SegmentGreeting,
     SegmentShort,
     SegmentNear,
+    /// From [`HIGH_WORDS_BAR`], a line of [`HIGH_WORDS_LEAST`] words or
+    /// more not opening with a greeting and another name.
+    LineHigh,
 }
 
 impl Path {
@@ -404,6 +455,7 @@ impl Path {
             Self::SegmentGreeting => "segment_greeting",
             Self::SegmentShort => "segment_short",
             Self::SegmentNear => "segment_near",
+            Self::LineHigh => "line_high",
         }
     }
 }
@@ -449,7 +501,10 @@ impl Refused {
 ///    is no call; opening as the call is one, and so are its two loose
 ///    paths when their bars are set; and last, opening nearly as the call
 ///    ([`Opening::near`]) from [`Bars::near`], off unless set. That one is
-///    of the second read only, never of the line's own words.
+///    of the second read only, never of the line's own words;
+/// 5. from [`HIGH_WORDS_BAR`], a line of [`HIGH_WORDS_LEAST`] words or more
+///    not opening with a greeting and another name ([`Path::LineHigh`]):
+///    a call. Its line waits for the second read, as one ruled at 4 does.
 pub fn decide(
     score: f32,
     line: Option<&Opening>,
@@ -478,6 +533,11 @@ pub fn decide(
             return Ok(Path::SegmentNear);
         }
     }
+    // Last, the line's own words again: many of them, high, and not of
+    // another name. After the second read, so its "OK Lamp" still refuses.
+    if line.is_some_and(|line| high_words(score, line)) {
+        return Ok(Path::LineHigh);
+    }
     Err(Refused::NoPath)
 }
 
@@ -503,6 +563,18 @@ pub fn decided_by_the_line(
         return Some(Ok(Path::LineVowel));
     }
     None
+}
+
+/// Whether `score` and `line` hold [`Path::LineHigh`]: from
+/// [`HIGH_WORDS_BAR`], [`HIGH_WORDS_LEAST`] words or more, and not a
+/// greeting and another name (nor "OK Lamp", ruled before it).
+fn high_words(score: f32, line: &Opening) -> bool {
+    score >= HIGH_WORDS_BAR
+        && line.words >= HIGH_WORDS_LEAST
+        && !matches!(
+            line.class,
+            Class::GreetingAnotherName | Class::OkLamp | Class::NoWords
+        )
 }
 
 /// Whether `score`'s hearing needs a second read of its wake segment: the
@@ -563,7 +635,7 @@ pub fn ruled(
     };
     let count = |read: Option<&Opening>| read.map_or(0, |read| read.words);
     format!(
-        "lamp-voice second: {of}: name words: {call} path={how} score={score:.3} line={} line_words={} segment={} segment_words={} after_ms={after_ms} ({ENVIRONMENT})",
+        "lamp-voice second: {of}: name words: {call} path={how} score={score:.3} line={} line_words={} segment={} segment_words={} after_ms={after_ms}",
         line.map_or("none", |line| line.class.as_str()),
         count(line),
         segment.as_str(),
@@ -660,6 +732,60 @@ pub const LINE_AFTER_US: u64 = 2_500_000;
 /// hearing is ruled without it.
 pub const SEGMENT_WAIT: std::time::Duration = std::time::Duration::from_millis(3_000);
 
+/// How much longer a read past [`SEGMENT_WAIT`] is still listened for, only
+/// to say in the journal how long it took and what class it came back as
+/// ([`read_timed`]): it is ruled late all the same, and nothing more of its
+/// sound is sent. Why (#9697, 11 Dec): 2 of 80 reads on lamp-dbda's DAY yw
+/// and Thursday's w and w2 were late, one of them a call missed (yw play
+/// 391, 0.939; the counts helper's read of the kept lines, #9697
+/// c7609684639), and no kept line said how late, or what they said, so
+/// whether a longer wait would hear such a call can't be read.
+pub const LATE_READ_MEASURED_FOR: std::time::Duration = std::time::Duration::from_millis(7_000);
+
+/// The journal's line for a second read of `request`'s line: how it ended
+/// and how many ms after it was asked for; for a late one, also how it
+/// ended after the wait, measured only ([`LATE_READ_MEASURED_FOR`]). Its
+/// class and word count only, never a word.
+pub fn read_timed(request: u64, read: &Read, ms: u64, late: bool) -> String {
+    let how = match read {
+        Read::Back(opening) => format!(
+            "back class={} words={}",
+            opening.class.as_str(),
+            opening.words
+        ),
+        Read::Failed => "failed".to_owned(),
+        Read::None => "given up".to_owned(),
+        Read::Late => "not back".to_owned(),
+    };
+    if late {
+        format!(
+            "lamp-voice second: request {request}: name words second read: late past {} ms, then {how} at {ms} ms, measured only",
+            SEGMENT_WAIT.as_millis()
+        )
+    } else {
+        format!("lamp-voice second: request {request}: name words second read: {how} at {ms} ms")
+    }
+}
+
+/// A second read ended before it answered, `ms` after it was asked for:
+/// its turn was over, stopped, muted or made private, or the voice ended.
+/// `late`: it was past [`SEGMENT_WAIT`] already, only being measured. So
+/// every read that is sent says one line, whether it answers or not (the
+/// Reviewer-lead's P2 on #10279: a late read whose turn ended first said
+/// nothing, so the late reads' lines leaned to the turns that stayed).
+pub fn read_ended(request: u64, ms: u64, late: bool) -> String {
+    if late {
+        format!(
+            "lamp-voice second: request {request}: name words second read: late past {} ms, then ended unanswered at {ms} ms, measured only",
+            SEGMENT_WAIT.as_millis()
+        )
+    } else {
+        format!(
+            "lamp-voice second: request {request}: name words second read: ended unanswered at {ms} ms"
+        )
+    }
+}
+
 /// The most of a turn's sound kept for a wake segment: 5 s.
 const SOUND_KEPT: usize = 16_000 * 5;
 /// A wake segment with less sound than this is not read: 0.6 s.
@@ -690,6 +816,10 @@ pub struct Ruled {
     sound: std::collections::VecDeque<i16>,
     sound_of: Option<u64>,
     sound_end_us: u64,
+    /// The request whose sound came last, and the time of its last sample:
+    /// where its line ends for late hearings. Kept past the sound itself,
+    /// which [`Self::retire`] drops; read only for a request not retired.
+    line_end: Option<(u64, u64)>,
     /// Each wake segment's start and its read.
     readings: std::collections::VecDeque<(u64, Reading)>,
     /// Sure hearings no line has been ruled with yet: when each began and
@@ -698,6 +828,9 @@ pub struct Ruled {
     /// Turns through this request are over or were stopped: no sound of
     /// theirs is kept or read again.
     retired_through: u64,
+    /// When each wake segment's second read came back, on the steps'
+    /// clock: for the anchored check's shadow ([`Self::anchored`]) only.
+    backs: std::collections::VecDeque<(u64, u64)>,
     /// Second reads that came too late, and that failed.
     pub late: u64,
     pub failed: u64,
@@ -741,6 +874,13 @@ impl Ruled {
         let over = self.sound.len().saturating_sub(SOUND_KEPT);
         self.sound.drain(..over);
         self.sound_end_us = end_us;
+        self.line_end = Some((
+            request,
+            match self.line_end {
+                Some((of, end)) if of == request => end.max(end_us),
+                _ => end_us,
+            },
+        ));
     }
 
     /// The wake segments whose sound is whole now, each with its start: to
@@ -783,6 +923,11 @@ impl Ruled {
     /// The second read of the segment begun at `segment_us` ended as `read`.
     /// One already given up as late stays late.
     pub fn back(&mut self, segment_us: u64, read: Read) {
+        self.back_at(segment_us, read, lamp_ipc::monotonic_us());
+    }
+
+    /// [`Self::back`], come back at `now_us` on the steps' clock.
+    pub fn back_at(&mut self, segment_us: u64, read: Read, now_us: u64) {
         if let Some((_, reading)) = self
             .readings
             .iter_mut()
@@ -792,6 +937,10 @@ impl Ruled {
             self.failed += u64::from(read == Read::Failed);
             self.late += u64::from(read == Read::Late);
             *reading = Reading::Done(read);
+            if self.backs.len() == READINGS_KEPT {
+                self.backs.pop_front();
+            }
+            self.backs.push_back((segment_us, now_us));
         }
     }
 
@@ -801,15 +950,28 @@ impl Ruled {
     /// comes, puts nothing back ([`Self::back`] takes only a read still
     /// out). No later sound of theirs is kept.
     pub fn retire(&mut self, through: u64) {
+        self.retire_but(through, &[]);
+    }
+
+    /// [`Self::retire`], but the reads still out of the requests in `keep`
+    /// stay out, and so does their sound in hand: lines given up for a newer
+    /// one while their rule waited on its read, whose rule finishes on its own
+    /// ([`super::name_ruler::Ruler::turn_dropped`], #9697). It is retired
+    /// all the same: no later sound of theirs is kept, and their late
+    /// hearings are not ruled.
+    pub fn retire_but(&mut self, through: u64, keep: &[u64]) {
         self.retired_through = self.retired_through.max(through);
-        let in_hand = self.sound_of.is_some_and(|of| of <= through);
+        let kept = |of: u64| keep.contains(&of);
+        let in_hand = self.sound_of.is_some_and(|of| of <= through && !kept(of));
         if in_hand {
             self.sound.clear();
             self.sound_of = None;
         }
         for (_, reading) in &mut self.readings {
             match reading {
-                Reading::Sent(_, of) if *of <= through => *reading = Reading::Done(Read::None),
+                Reading::Sent(_, of) if *of <= through && !kept(*of) => {
+                    *reading = Reading::Done(Read::None)
+                }
                 // Only the turn in hand's sound could have been cut for it.
                 Reading::Waiting if in_hand => *reading = Reading::Done(Read::None),
                 _ => {}
@@ -900,7 +1062,14 @@ impl Ruled {
         if let Some(decided) = decided_by_the_line(score, line, bars) {
             return Some((score, decided, Read::None));
         }
-        let read = match self.steps.segment(from, to).and_then(|segment| {
+        let read = self.read_of(self.steps.segment(from, to));
+        Some((score, decide(score, line, read.opening(), bars), read))
+    }
+
+    /// The second read of the wake segment begun at `segment`, as the rule
+    /// takes it now: one still out is late from now on.
+    fn read_of(&mut self, segment: Option<u64>) -> Read {
+        match segment.and_then(|segment| {
             self.readings
                 .iter_mut()
                 .find(|(of, _)| *of == segment)
@@ -913,9 +1082,360 @@ impl Ruled {
                 Read::Late
             }
             Some(Reading::Waiting) | None => Read::None,
-        };
-        Some((score, decide(score, line, read.opening(), bars), read))
+        }
     }
+
+    /// Whether the rule on the line begun at `began_us`, whose own words
+    /// open with `line`, is a call by what it knows now, changing nothing:
+    /// a read still out is no call yet.
+    pub fn calls_now(&self, began_us: u64, line: Option<&Opening>, bars: &Bars) -> bool {
+        let (from, to) = Self::window(began_us);
+        let Some(score) = self.steps.best(from, to) else {
+            return false;
+        };
+        if let Some(decided) = decided_by_the_line(score, line, bars) {
+            return decided.is_ok();
+        }
+        decide(score, line, self.window_read_back(from, to).as_ref(), bars).is_ok()
+    }
+
+    /// The second read of the window `from..=to`'s segment, if it is back.
+    fn window_read_back(&self, from: u64, to: u64) -> Option<Opening> {
+        self.steps.segment(from, to).and_then(|segment| {
+            self.readings
+                .iter()
+                .find(|(of, _)| *of == segment)
+                .and_then(|(_, reading)| match reading {
+                    Reading::Done(Read::Back(opening)) => Some(*opening),
+                    _ => None,
+                })
+        })
+    }
+
+    /// The late hearings of `request`'s line, begun at `began_us`
+    /// ([`LATE_ENVIRONMENT`]): the wake segments begun past its window and
+    /// no later than the last sample of the sound the voice sent for it
+    /// ([`Self::sound`]). None for a request retired, or whose sound is not
+    /// the last kept: a step after the line's own sound
+    /// is another sound's.
+    fn late_segments(&self, request: u64, began_us: u64) -> Vec<u64> {
+        let (_, to) = Self::window(began_us);
+        match self.line_end {
+            Some((of, end)) if of == request && request > self.retired_through => self
+                .steps
+                .segments
+                .iter()
+                .copied()
+                .filter(|segment| *segment > to && *segment <= end)
+                .collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// The first late hearing of `request`'s line, begun at `began_us`,
+    /// that is a call by what is in hand: sure by its score, or its own
+    /// second read back as the call. A line with one waits for no other
+    /// late read: in a busy room the next line begins about a second after
+    /// this one's words, and a line still waiting then is dropped unruled
+    /// (#9697: qt1's request 252, a 36 s line with a sure late hearing
+    /// that waited on a later one's read).
+    fn late_call_in_hand(&self, request: u64, began_us: u64, bars: &Bars) -> Option<Late> {
+        self.late_segments(request, began_us)
+            .into_iter()
+            .find_map(|segment| {
+                let (from, to) = Self::window(segment);
+                let score = self.steps.best(from, to)?;
+                let late = Self::late(segment, score, bars, || self.read_in_hand(segment));
+                late.ruling.is_ok().then_some(late)
+            })
+    }
+
+    /// A late call in hand on `request`'s line, begun at `began_us`, while
+    /// other late reads are still out: its path and how many reads it ends
+    /// the wait for. None with no call in hand or no read out. Said in the
+    /// journal, so a leg counts the calls the line makes without waiting
+    /// (#9697, Quiet's read of `hear/late-no-wait`).
+    pub fn late_call_ends_the_wait(
+        &self,
+        request: u64,
+        began_us: u64,
+        bars: &Bars,
+    ) -> Option<(Path, usize)> {
+        let path = self
+            .late_call_in_hand(request, began_us, bars)?
+            .ruling
+            .ok()?;
+        let out = self
+            .late_segments(request, began_us)
+            .into_iter()
+            .filter(|segment| self.read_in_hand(*segment) == Read::Late)
+            .count();
+        (out > 0).then_some((path, out))
+    }
+
+    /// Until when `request`'s line, begun at `began_us`, waits for a late
+    /// hearing's second read: the latest of those still out whose hearing
+    /// only the read can make a call. None when none is out.
+    pub fn late_waits_until(
+        &self,
+        request: u64,
+        began_us: u64,
+        bars: &Bars,
+    ) -> Option<std::time::Instant> {
+        if self.late_call_in_hand(request, began_us, bars).is_some() {
+            return None;
+        }
+        self.late_segments(request, began_us)
+            .into_iter()
+            .filter_map(|segment| {
+                let (from, to) = Self::window(segment);
+                let score = self.steps.best(from, to)?;
+                if decided_by_the_line(score, None, bars).is_some() {
+                    return None;
+                }
+                self.readings
+                    .iter()
+                    .find(|(of, _)| *of == segment)
+                    .and_then(|(_, reading)| match reading {
+                        Reading::Sent(sent, _) => Some(*sent + SEGMENT_WAIT),
+                        _ => None,
+                    })
+            })
+            .max()
+    }
+
+    /// The rule on `request`'s late hearings ([`LATE_ENVIRONMENT`]), its
+    /// line begun at `began_us`: each as a line of its own begun at its
+    /// segment's start, on its own window's best and its own segment's
+    /// second read, with no line's words of its own (the line's open with
+    /// something else). The first that is a call; else the one of the
+    /// highest score, no call. None when the line has no late hearing.
+    pub fn rule_late(&mut self, request: u64, began_us: u64, bars: &Bars) -> Option<Late> {
+        // A call in hand is the line's, whatever reads are still out: they
+        // were not waited for, so none is given up or counted late.
+        if let Some(call) = self.late_call_in_hand(request, began_us, bars) {
+            for segment in self.late_segments(request, began_us) {
+                let (from, to) = Self::window(segment);
+                self.sure.retain(|(at, _)| !(from..=to).contains(at));
+            }
+            return Some(call);
+        }
+        let mut highest: Option<Late> = None;
+        for segment in self.late_segments(request, began_us) {
+            let (from, to) = Self::window(segment);
+            // A sure one ruled here fell in this line: not in no line.
+            self.sure.retain(|(at, _)| !(from..=to).contains(at));
+            let Some(score) = self.steps.best(from, to) else {
+                continue;
+            };
+            let late = Self::late(segment, score, bars, || self.read_of(Some(segment)));
+            if late.ruling.is_ok() {
+                return Some(late);
+            }
+            if highest.is_none_or(|highest| score > highest.score) {
+                highest = Some(late);
+            }
+        }
+        highest
+    }
+
+    /// [`Self::rule_late`] as `LAMP_NAME_WORDS_LATE=shadow` has it, changing
+    /// nothing: no sure hearing leaves the no-line count, and a second read
+    /// still out is not waited for, not given up and not counted late. It
+    /// is said as `late` (`segment=late`): not measured, never a call.
+    pub fn shadow_late(&self, request: u64, began_us: u64, bars: &Bars) -> Option<Late> {
+        let mut highest: Option<Late> = None;
+        for segment in self.late_segments(request, began_us) {
+            let (from, to) = Self::window(segment);
+            let Some(score) = self.steps.best(from, to) else {
+                continue;
+            };
+            let late = Self::late(segment, score, bars, || self.read_in_hand(segment));
+            if late.ruling.is_ok() {
+                return Some(late);
+            }
+            if highest.is_none_or(|highest| score > highest.score) {
+                highest = Some(late);
+            }
+        }
+        highest
+    }
+
+    /// A late hearing at `segment` of `score` ruled: by the score alone
+    /// when that decides, else by its own second read, as `read` gives it.
+    fn late(segment: u64, score: f32, bars: &Bars, read: impl FnOnce() -> Read) -> Late {
+        let (ruling, read) = match decided_by_the_line(score, None, bars) {
+            Some(decided) => (decided, Read::None),
+            None => {
+                let read = read();
+                (decide(score, None, read.opening(), bars), read)
+            }
+        };
+        Late {
+            at_us: segment,
+            score,
+            ruling,
+            read,
+        }
+    }
+
+    /// The second read of the wake segment begun at `segment` as it is in
+    /// hand, changing nothing: one still out is `Late`.
+    fn read_in_hand(&self, segment: u64) -> Read {
+        match self
+            .readings
+            .iter()
+            .find(|(of, _)| *of == segment)
+            .map(|(_, reading)| reading)
+        {
+            Some(Reading::Done(read)) => *read,
+            Some(Reading::Sent(..)) => Read::Late,
+            Some(Reading::Waiting) | None => Read::None,
+        }
+    }
+
+    /// The anchored check's shadow (#9697), changing nothing: each hearing
+    /// of `request`'s line, begun at `began_us` (its start's and its late
+    /// ones'), ruled as a check anchored on the hearing itself would rule
+    /// it, with no line's words: on its own window's best and its own
+    /// segment's second read, once both are in hand. Read as the line is
+    /// ruled, so a read the line gave up before it came back has no time.
+    pub fn anchored(&self, request: u64, began_us: u64, bars: &Bars) -> Vec<Anchored> {
+        let (from, to) = Self::window(began_us);
+        let start = self.steps.segment(from, to);
+        let late = self.late_segments(request, began_us);
+        start
+            .into_iter()
+            .map(|segment| (segment, true))
+            .chain(late.into_iter().map(|segment| (segment, false)))
+            .filter_map(|(segment, start)| {
+                let (from, to) = Self::window(segment);
+                let score = self.steps.best(from, to)?;
+                let (ruling, read, ruled_us) = match decided_by_the_line(score, None, bars) {
+                    Some(decided) => (decided, Read::None, Some(to)),
+                    None => {
+                        let read = self.read_in_hand(segment);
+                        let back = self
+                            .backs
+                            .iter()
+                            .rev()
+                            .find(|(of, _)| *of == segment)
+                            .map(|(_, back)| (*back).max(to));
+                        (decide(score, None, read.opening(), bars), read, back)
+                    }
+                };
+                Some(Anchored {
+                    at_us: segment,
+                    start,
+                    score,
+                    ruling,
+                    read,
+                    ruled_us,
+                })
+            })
+            .collect()
+    }
+
+    /// Where `request`'s line's sound ended, on the steps' clock, if it is
+    /// the last kept and not retired.
+    pub fn line_end_of(&self, request: u64) -> Option<u64> {
+        match self.line_end {
+            Some((of, end)) if of == request && request > self.retired_through => Some(end),
+            _ => None,
+        }
+    }
+}
+
+/// A hearing as the anchored check's shadow rules it ([`Ruled::anchored`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Anchored {
+    /// Its wake segment's start.
+    pub at_us: u64,
+    /// The line's start's hearing, or a late one.
+    pub start: bool,
+    pub score: f32,
+    pub ruling: Result<Path, Refused>,
+    pub read: Read,
+    /// When it would have been ruled: its window's end, or its read's
+    /// return if later. None when its read did not come back.
+    pub ruled_us: Option<u64>,
+}
+
+/// The journal's line for the anchored check's shadow (#9697): what a check
+/// anchored on the hearing would have ruled, how long after the hearing
+/// (`ruled_ms`), how much sooner than the line's own ruling at `now_us`
+/// (`saved_ms`), and how long the line's sound went on after it
+/// (`ran_on_ms`, speech the lamp would have spoken over). `window=open`:
+/// its window was not over when the line was ruled, so its best is of a
+/// cut-off window and its ruling may still change (a late hearing near the
+/// line's end). No `path=`, so no kit scorer counts it. Numbers and codes
+/// only, no words.
+pub fn anchored_line(
+    request: u64,
+    anchored: &Anchored,
+    line_end_us: Option<u64>,
+    now_us: u64,
+) -> String {
+    let (call, by) = match anchored.ruling {
+        Ok(path) => ("call", path.as_str()),
+        Err(refused) => ("no call", refused.as_str()),
+    };
+    let ms = |us: Option<u64>| us.map_or_else(|| "none".to_owned(), |us| (us / 1_000).to_string());
+    let ruled = anchored.ruled_us;
+    let (_, window_end) = Ruled::window(anchored.at_us);
+    format!(
+        "lamp-voice second: request {request}: anchored check: {call} hearing={} window={} score={:.3} segment={} by={by} ruled_ms={} saved_ms={} ran_on_ms={} (shadow, #9697)",
+        if anchored.start { "start" } else { "late" },
+        if window_end > now_us { "open" } else { "whole" },
+        anchored.score,
+        anchored.read.as_str(),
+        ms(ruled.map(|ruled| ruled.saturating_sub(anchored.at_us))),
+        ms(ruled.map(|ruled| now_us.saturating_sub(ruled))),
+        ms(ruled
+            .zip(line_end_us)
+            .map(|(ruled, end)| end.saturating_sub(ruled))),
+    )
+}
+
+/// A late hearing as the rule ruled it ([`Ruled::rule_late`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Late {
+    /// Its wake segment's start: where its window is anchored.
+    pub at_us: u64,
+    /// Its window's best.
+    pub score: f32,
+    pub ruling: Result<Path, Refused>,
+    /// Its own segment's second read.
+    pub read: Read,
+}
+
+/// The journal's line for a line that waits for no other late read, a late
+/// call being in hand ([`Ruled::late_call_ends_the_wait`]): its path and
+/// the count of reads still out, numbers and classes only.
+pub fn waits_for_no_late_read(request: u64, path: Path, out: usize) -> String {
+    format!(
+        "lamp-voice second: request {request}: name words: a late call in hand: path={} reads_not_waited={out}",
+        path.as_str()
+    )
+}
+
+/// The journal's line for a late hearing ([`LATE_ENVIRONMENT`]): `path=late`
+/// in the rule's own form, so the kit's pattern and scorer keep it; how
+/// long the ruling came after the hearing began (`after_ms`), how far into
+/// its line it began (`into_ms`), and the path or refusal it was ruled by
+/// (`by`). No words.
+pub fn ruled_late(request: u64, late: &Late, after_ms: u64, into_ms: u64, shadow: bool) -> String {
+    let (call, by) = match late.ruling {
+        Ok(path) => ("call", path.as_str()),
+        Err(refused) => ("no call", refused.as_str()),
+    };
+    format!(
+        "lamp-voice second: request {request}: name words: {call} path=late{} score={:.3} line=none line_words=0 segment={} segment_words={} after_ms={after_ms} into_ms={into_ms} by={by}",
+        if shadow { " shadow" } else { "" },
+        late.score,
+        late.read.as_str(),
+        late.read.opening().map_or(0, |read| read.words),
+    )
 }
 
 #[cfg(test)]
@@ -923,6 +1443,59 @@ mod tests {
     use super::*;
 
     const B: Bars = Bars::FROZEN;
+
+    /// #9697: a late hearing's line is the rule's own form with
+    /// `path=late`, so the kit's pattern keeps it, and how far into its line
+    /// it began and what it was ruled by after `after_ms`. No word.
+    #[test]
+    fn a_late_hearing_is_said_in_the_rules_own_form_with_no_word() {
+        let call = Late {
+            at_us: 13_400_000,
+            score: 0.914,
+            ruling: Ok(Path::Segment),
+            read: Read::Back(opening("Hey Lamp.")),
+        };
+        let said = ruled_late(240, &call, 2_640, 3_400, false);
+        assert_eq!(
+            said,
+            "lamp-voice second: request 240: name words: call path=late score=0.914 line=none line_words=0 segment=greeting_lamp segment_words=2 after_ms=2640 into_ms=3400 by=segment"
+        );
+        assert!(!said.contains("Lamp."));
+        let refused = Late {
+            ruling: Err(Refused::NoPath),
+            read: Read::Late,
+            ..call
+        };
+        assert_eq!(
+            ruled_late(240, &refused, 3_000, 3_400, false),
+            "lamp-voice second: request 240: name words: no call path=late score=0.914 line=none line_words=0 segment=late segment_words=0 after_ms=3000 into_ms=3400 by=no_path"
+        );
+        // `shadow`: the same, said as `path=late shadow`. The live kit's
+        // scorers count `path=WORD score=` lines only, so a shadow line is
+        // kept by the saver and counted by neither goal.
+        let shadowed = ruled_late(240, &call, 2_640, 3_400, true);
+        assert_eq!(
+            shadowed,
+            "lamp-voice second: request 240: name words: call path=late shadow score=0.914 line=none line_words=0 segment=greeting_lamp segment_words=2 after_ms=2640 into_ms=3400 by=segment"
+        );
+        assert!(!shadowed.contains("path=late score="));
+    }
+
+    #[test]
+    fn the_late_switch_is_shadow_or_on_exactly() {
+        assert_eq!(LateRule::from(Some("on")), LateRule::On);
+        assert_eq!(LateRule::from(Some("shadow")), LateRule::Shadow);
+        for off in [
+            None,
+            Some(""),
+            Some("off"),
+            Some("ON"),
+            Some("Shadow"),
+            Some("1"),
+        ] {
+            assert_eq!(LateRule::from(off), LateRule::Off, "{off:?}");
+        }
+    }
 
     #[test]
     fn the_switch_is_on_exactly() {
@@ -1247,15 +1820,20 @@ mod tests {
     /// What lamp-name alone calls today and the rule does not.
     #[test]
     fn a_hearing_at_lamp_names_bar_that_passes_no_path_is_no_call() {
-        let other = opening("What time is the meeting tomorrow");
+        // Two words: a long line from 0.99 is [`Path::LineHigh`]'s (#9697,
+        // 11 Dec), so it is no call here only under that bar.
+        let other = opening("What now?");
+        let long = opening("What time is the meeting tomorrow");
         let lynn = opening("Hey Lynn, are you coming to lunch?");
         let none = opening("");
+        assert_eq!(decide(0.989, Some(&long), None, &B), Err(Refused::NoPath));
+        assert_eq!(decide(0.995, Some(&long), None, &B), Ok(Path::LineHigh));
         for score in [0.9, 0.95, 0.998] {
             assert_eq!(decide(score, None, None, &B), Err(Refused::NoPath));
             for line in [&other, &lynn, &none] {
                 assert_eq!(decide(score, Some(line), None, &B), Err(Refused::NoPath));
                 assert_eq!(
-                    decide(score, Some(line), Some(&other), &B),
+                    decide(score, Some(line), Some(&long), &B),
                     Err(Refused::NoPath)
                 );
                 assert_eq!(
@@ -1336,12 +1914,12 @@ mod tests {
         );
         assert_eq!(
             said,
-            "lamp-voice second: request 7: name words: call path=segment score=0.412 line=greeting_another_name line_words=6 segment=greeting_lamp segment_words=2 after_ms=1840 (LAMP_NAME_WORDS)"
+            "lamp-voice second: request 7: name words: call path=segment score=0.412 line=greeting_another_name line_words=6 segment=greeting_lamp segment_words=2 after_ms=1840"
         );
         assert!(!said.to_lowercase().contains("lynn") && !said.contains("swordfish"));
         assert_eq!(
             ruled(None, Err(Refused::NoPath), 0.95, None, &Read::Late, 3000),
-            "lamp-voice second: no line: name words: no call path=no_path score=0.950 line=none line_words=0 segment=late segment_words=0 after_ms=3000 (LAMP_NAME_WORDS)"
+            "lamp-voice second: no line: name words: no call path=no_path score=0.950 line=none line_words=0 segment=late segment_words=0 after_ms=3000"
         );
         assert_eq!(
             ruled(
@@ -1352,7 +1930,7 @@ mod tests {
                 &Read::Failed,
                 0
             ),
-            "lamp-voice second: request 9: name words: no call path=ok_lamp score=0.970 line=ok_lamp line_words=2 segment=failed segment_words=0 after_ms=0 (LAMP_NAME_WORDS)"
+            "lamp-voice second: request 9: name words: no call path=ok_lamp score=0.970 line=ok_lamp line_words=2 segment=failed segment_words=0 after_ms=0"
         );
     }
 
@@ -1391,6 +1969,76 @@ mod tests {
         for (index, score) in scores.iter().enumerate() {
             ruled.step(began_us + 80_000 * index as u64, *score, &B);
         }
+    }
+
+    /// The anchored check's shadow (#9697): each hearing of a line is ruled
+    /// on its own window and its own read with no line's words, at its
+    /// window's end or its read's return, whichever is later, and said with
+    /// how much sooner that is than the line's ruling and how long the
+    /// line's sound went on after it. It changes nothing the rule keeps.
+    #[test]
+    fn the_anchored_shadow_rules_each_hearing_on_its_own_window_and_read() {
+        let now = std::time::Instant::now();
+        let mut ruled = Ruled::default();
+        // The line began at 10.0 s with the name; a second call at 13.4 s
+        // inside it, and the room's sound went on to 18.0 s.
+        heard(&mut ruled, 10_500_000, &[0.2, 0.45, 0.62, 0.55]);
+        heard(&mut ruled, 13_400_000, &[0.3, 0.6, 0.914, 0.7]);
+        heard(&mut ruled, 17_900_000, &[0.1]);
+        // The sound as the voice sends it, each segment read once whole.
+        let mut due = Vec::new();
+        for end_us in [11_200_000, 14_200_000, 18_000_000] {
+            ruled.sound(4, &vec![7; 16_000 * 3], end_us);
+            due.extend(ruled.due(&B, now).into_iter().map(|(at, _)| at));
+        }
+        assert_eq!(due.len(), 2, "{due:?}");
+        let (start, late) = (due[0], due[1]);
+        ruled.back_at(start, Read::Back(opening("Turn it up")), 11_600_000);
+        ruled.back_at(late, Read::Back(opening("Hey Lamp")), 14_500_000);
+        let before = format!("{ruled:?}");
+        let anchored = ruled.anchored(4, 10_000_000, &B);
+        assert_eq!(format!("{ruled:?}"), before);
+        assert_eq!(anchored.len(), 2, "{anchored:?}");
+        assert!(anchored[0].start && !anchored[1].start);
+        assert_eq!(anchored[0].ruled_us, Some(start + LINE_AFTER_US));
+        let call = anchored[1];
+        assert_eq!((call.at_us, call.score), (late, 0.914));
+        assert_eq!(call.ruling, Ok(Path::Segment));
+        assert_eq!(call.ruled_us, Some(late + LINE_AFTER_US));
+        assert_eq!(ruled.line_end_of(4), Some(18_000_000));
+        // Ruled by the line at 21.0 s: 5.1 s sooner, 2.1 s of speech after.
+        let said = anchored_line(4, &call, ruled.line_end_of(4), 21_000_000);
+        assert_eq!(
+            said,
+            format!(
+                "lamp-voice second: request 4: anchored check: call hearing=late window=whole score=0.914 segment=greeting_lamp by=segment ruled_ms=2500 saved_ms={} ran_on_ms={} (shadow, #9697)",
+                (21_000_000 - late - LINE_AFTER_US) / 1_000,
+                (18_000_000 - late - LINE_AFTER_US) / 1_000,
+            )
+        );
+        assert!(!said.contains("Lamp") && !said.contains("path="));
+
+        // A read the line gave up before it came back: no time, no call.
+        let mut ruled = Ruled::default();
+        heard(&mut ruled, 10_500_000, &[0.2, 0.45, 0.62, 0.55]);
+        ruled.sound(5, &vec![7; 16_000 * 4], 13_500_000);
+        assert_eq!(ruled.due(&B, now).len(), 1);
+        let anchored = ruled.anchored(5, 10_000_000, &B);
+        assert_eq!(anchored.len(), 1);
+        assert_eq!((anchored[0].read, anchored[0].ruled_us), (Read::Late, None));
+        assert!(anchored[0].ruling.is_err());
+        assert_eq!(
+            anchored_line(5, &anchored[0], ruled.line_end_of(5), 14_000_000),
+            "lamp-voice second: request 5: anchored check: no call hearing=start window=whole score=0.620 segment=late by=no_path ruled_ms=none saved_ms=none ran_on_ms=none (shadow, #9697)"
+        );
+        // Ruled before its window was over: said as `window=open`.
+        assert!(
+            anchored_line(5, &anchored[0], None, anchored[0].at_us + LINE_AFTER_US - 1)
+                .contains(" window=open ")
+        );
+        // Retired, its line's end is no more.
+        ruled.retire(5);
+        assert_eq!(ruled.line_end_of(5), None);
     }
 
     #[test]
@@ -1801,12 +2449,17 @@ mod tests {
             Err(Refused::OkLamp)
         );
         // The line's own words nearly the call open nothing: the tier is
-        // the second read's alone.
+        // the second read's alone. From 0.99 a line of three words or more
+        // is [`Path::LineHigh`]'s, near or not.
         let near_line = opening("Hay lamp, what time is it?");
         assert!(near_line.near);
         assert_eq!(
             decide(0.95, Some(&near_line), None, &seven),
             Err(Refused::NoPath)
+        );
+        assert_eq!(
+            decide(0.995, Some(&near_line), None, &seven),
+            Ok(Path::LineHigh)
         );
         assert_eq!(
             decide(0.95, Some(&near_line), Some(&far), &seven),
@@ -1843,8 +2496,123 @@ mod tests {
         );
         assert_eq!(
             said,
-            "lamp-voice second: request 7: name words: call path=segment_near score=0.930 line=other line_words=6 segment=other segment_words=2 after_ms=1210 (LAMP_NAME_WORDS)"
+            "lamp-voice second: request 7: name words: call path=segment_near score=0.930 line=other line_words=6 segment=other segment_words=2 after_ms=1210"
         );
         assert!(!said.to_lowercase().contains("hay") && !said.contains("Tell"));
+    }
+
+    /// #9697, 11 Dec (DAY yw's plays 14 and 161): a high hearing on a
+    /// line of three words or more is a call from 0.99 by its own path,
+    /// and never one of one or two words, of another name after a
+    /// greeting, of no words, or "OK Lamp".
+    #[test]
+    fn a_high_hearing_on_a_line_of_three_words_or_more_is_a_call() {
+        let bars = Bars::DEFAULT;
+        let long = opening("Okay so what time is it now");
+        assert_eq!(long.class, Class::Other);
+        for score in [HIGH_WORDS_BAR, 0.996, 0.998] {
+            assert_eq!(
+                decide(score, Some(&long), None, &bars),
+                Ok(Path::LineHigh),
+                "{score}"
+            );
+        }
+        // Under it: yw's 391 (0.939), and every floor, non-call and video
+        // row the cell read at 0.93 (0.930 to 0.989).
+        for score in [0.939, 0.989] {
+            assert_eq!(
+                decide(score, Some(&long), None, &bars),
+                Err(Refused::NoPath),
+                "{score}"
+            );
+        }
+        // Sure is still sure, and the call in the words still the line's.
+        assert_eq!(decide(0.999, Some(&long), None, &bars), Ok(Path::Sure));
+        let call = opening("Hey Lamp, what time is it?");
+        assert_eq!(decide(0.95, Some(&call), None, &bars), Ok(Path::Line));
+        // One or two words: the talk rows at 0.951 and 0.994.
+        for short in ["Okay", "Okay then"] {
+            assert_eq!(
+                decide(0.994, Some(&opening(short)), None, &bars),
+                Err(Refused::NoPath),
+                "{short}"
+            );
+        }
+        // Three words, fillers too, is the least.
+        assert_eq!(
+            decide(0.995, Some(&opening("Okay then right")), None, &bars),
+            Ok(Path::LineHigh)
+        );
+        // Another name after a greeting: the neighbour's loop's lines.
+        let another = opening("Hey Sam, what time is it?");
+        assert_eq!(another.class, Class::GreetingAnotherName);
+        assert_eq!(
+            decide(0.998, Some(&another), None, &bars),
+            Err(Refused::NoPath)
+        );
+        // "OK Lamp" and no words are never this path's.
+        assert_eq!(
+            decide(
+                0.998,
+                Some(&opening("OK Lamp, what time is it?")),
+                None,
+                &bars
+            ),
+            Err(Refused::OkLamp)
+        );
+        assert_eq!(
+            decide(0.998, Some(&opening("")), None, &bars),
+            Err(Refused::NoPath)
+        );
+        // No line's words back: nothing for it to read.
+        assert_eq!(decide(0.998, None, None, &bars), Err(Refused::NoPath));
+        assert_eq!(Path::LineHigh.as_str(), "line_high");
+        // After the second read: its "OK Lamp" still refuses, its call
+        // still calls by its own path, and the line waits for it.
+        let ok_lamp = opening("OK Lamp");
+        assert_eq!(
+            decide(0.995, Some(&long), Some(&ok_lamp), &bars),
+            Err(Refused::OkLamp)
+        );
+        assert_eq!(
+            decide(0.95, Some(&long), Some(&call), &bars),
+            Ok(Path::Segment)
+        );
+        assert_eq!(decided_by_the_line(0.95, Some(&long), &bars), None);
+    }
+
+    /// #9697, 11 Dec: each second read is said with how it ended and when,
+    /// classes and counts only; a late one also with what came after the
+    /// wait, measured only.
+    #[test]
+    fn a_second_read_is_said_with_its_time_and_class_never_a_word() {
+        let back = Read::Back(opening("Hey Lamp, what time is it?"));
+        assert_eq!(
+            read_timed(7, &back, 812, false),
+            "lamp-voice second: request 7: name words second read: back class=greeting_lamp words=6 at 812 ms"
+        );
+        assert_eq!(
+            read_timed(7, &back, 4_210, true),
+            "lamp-voice second: request 7: name words second read: late past 3000 ms, then back class=greeting_lamp words=6 at 4210 ms, measured only"
+        );
+        for (read, said) in [
+            (Read::Failed, "failed"),
+            (Read::None, "given up"),
+            (Read::Late, "not back"),
+        ] {
+            assert!(
+                read_timed(7, &read, 10_000, true).contains(&format!("then {said} at 10000 ms")),
+                "{said}"
+            );
+        }
+        assert!(!read_timed(7, &back, 812, false).contains("Lamp,"));
+        assert_eq!(
+            read_ended(7, 4_010, true),
+            "lamp-voice second: request 7: name words second read: late past 3000 ms, then ended unanswered at 4010 ms, measured only"
+        );
+        assert_eq!(
+            read_ended(7, 520, false),
+            "lamp-voice second: request 7: name words second read: ended unanswered at 520 ms"
+        );
     }
 }

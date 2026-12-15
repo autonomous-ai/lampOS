@@ -258,7 +258,7 @@ pub struct GpioLines {
 }
 
 #[cfg(target_os = "linux")]
-fn bias(pull: Pull) -> gpiocdev::line::Bias {
+pub(crate) fn bias(pull: Pull) -> gpiocdev::line::Bias {
     match pull {
         Pull::Up => gpiocdev::line::Bias::PullUp,
         Pull::Down => gpiocdev::line::Bias::PullDown,

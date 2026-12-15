@@ -86,32 +86,21 @@ fn core_bedtime_manifest_is_enabled_and_has_no_model_function() {
     assert!(skill.enabled);
     assert!(skill.is_routine());
     assert!(skill.tool.is_none());
-    // Its rest and wake are Night sleep's now (#940): the evening glow and
-    // the morning hum are left.
-    assert_eq!(skill.triggers.len(), 2);
-    // A rest needs the body, which it no longer has.
-    assert!(!skill.permissions.body);
-    assert!(skill.triggers.iter().all(|trigger| trigger.once_per_day));
-    // The morning greeting (the first builder's ruling): 06:00 to 11:00,
-    // and not once the person has spoken to the lamp since 06:00.
-    let morning = skill
-        .triggers
-        .iter()
-        .find(|trigger| trigger.name.as_deref() == Some("morning"))
-        .unwrap();
-    let window = morning.during.unwrap();
-    assert!(!window.contains(5 * 60 + 59) && window.contains(6 * 60));
-    assert!(window.contains(10 * 60 + 59) && !window.contains(11 * 60));
-    assert!(morning.unless_heard);
-    assert!(
-        skill
-            .triggers
-            .iter()
-            .filter(|trigger| trigger.unless_heard)
-            .count()
-            == 1
+    assert!(skill.triggers.is_empty());
+    assert_eq!(
+        skill.permissions,
+        lamp_skills::Permissions {
+            output_limits: true,
+            ..Default::default()
+        }
     );
-    assert!(skill.permissions.refuses_reading("voice/heard").is_none());
+    let limits = skill.limits.as_ref().unwrap();
+    assert_eq!(limits.light_channel_max, Some(24));
+    assert_eq!(limits.volume_raw_max, Some(35));
+    assert!(!limits.during.contains(21 * 60 - 1));
+    assert!(limits.during.contains(21 * 60));
+    assert!(limits.during.contains(6 * 60 - 1));
+    assert!(!limits.during.contains(6 * 60));
     assert!(
         lamp_skills::tools_file(&[skill])["tools"]
             .as_array()
@@ -740,14 +729,70 @@ fn relative_lights_and_resettles_are_checked_at_load() {
     }
 }
 
-/// The real bedtime-morning manifest, on as it ships (#5753).
+/// Synthetic presentation for the generic daily and yields_to engine tests.
+/// The product now supplies only limits.
 fn bedtime_morning(root: &Path) -> Skill {
     let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills/bedtime-morning");
     let folder = root.join("bedtime-morning");
     fs::create_dir_all(&folder).unwrap();
-    for file in ["SKILL.md", "skill.toml"] {
-        fs::copy(from.join(file), folder.join(file)).unwrap();
-    }
+    fs::copy(from.join("SKILL.md"), folder.join("SKILL.md")).unwrap();
+    fs::write(folder.join("skill.toml"), r#"
+enabled = true
+needs = ["eyes", "voice", "light"]
+kind = "core"
+version = "1.0.0"
+
+[permissions]
+topics = ["humans/faces/tracked", "voice/state", "voice/heard"]
+speak = true
+light = true
+output_limits = true
+
+[limits]
+during = { from = "21:00", to = "06:00" }
+light_channel_max = 24
+volume_raw_max = 35
+
+[[trigger]]
+name = "evening"
+topic = "humans/faces/tracked"
+present = true
+near = 0.14
+for = "30s"
+wait = "1m"
+rearm = "ends"
+during = { from = "21:00", to = "23:00" }
+once_per_day = true
+
+[[trigger]]
+name = "morning"
+topic = "humans/faces/tracked"
+present = true
+near = 0.14
+for = "3s"
+wait = "1m"
+rearm = "ends"
+during = { from = "06:00", to = "11:00" }
+once_per_day = true
+unless_heard = true
+
+[[while]]
+topic = "voice/state"
+field = "state"
+equals = "resting"
+for = "30s"
+
+[ask]
+policy = "nudge"
+
+[[do]]
+on = "evening"
+light = { relative = { warmer = 1, dimmer = 1 }, for = "20s", pattern = { kind = "breathe", period = "10s" } }
+
+[[do]]
+on = "morning"
+cue = "hum"
+"#).unwrap();
     let skill = load(&folder).unwrap();
     assert!(skill.enabled);
     skill
@@ -1045,7 +1090,7 @@ fn a_daily_watch_reset_by_a_silent_camera_says_so_once() {
     );
 }
 
-/// The real welcome-back folder, as installed.
+/// Add a yield to the greeting for the synthetic daily routine above.
 fn welcome_back(root: &Path) -> Skill {
     let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills/welcome-back");
     let folder = root.join("welcome-back");
@@ -1053,6 +1098,16 @@ fn welcome_back(root: &Path) -> Skill {
     for file in ["SKILL.md", "skill.toml", "lights/warm_glow.toml"] {
         fs::copy(from.join(file), folder.join(file)).unwrap();
     }
+    let path = folder.join("skill.toml");
+    let source = fs::read_to_string(&path).unwrap();
+    fs::write(
+        path,
+        source.replace(
+            "[[trigger]]",
+            "[[trigger]]\nyields_to = { skill = \"bedtime-morning\", trigger = \"morning\" }",
+        ),
+    )
+    .unwrap();
     load(&folder).unwrap()
 }
 
@@ -1179,7 +1234,7 @@ fn a_dropped_morning_lets_welcome_back_greet_after_it() {
     assert_eq!(
         said.iter().filter(|why| why.contains("waits")).count(),
         1,
-        "said once: {said:?}"
+        "the single greeting waits once: {said:?}"
     );
 }
 
@@ -1204,20 +1259,15 @@ fn without_a_rested_night_welcome_back_does_not_wait() {
     }
 }
 
-/// Bedtime and Morning not loaded (disabled, or a routine with
-/// `LAMP_SKILL_ROUTINES` off): welcome-back is as today, and the journal
+/// Bedtime and Morning not loaded (disabled): welcome-back is as today, and the journal
 /// says its `yields_to` is ignored.
 #[test]
 fn without_bedtime_morning_welcome_back_does_not_wait() {
     let root = private_root();
     let welcome = welcome_back(root.path());
     let notes = lamp_skills::yield_notes(std::slice::from_ref(&welcome));
-    assert_eq!(
-        notes,
-        vec![
-            "welcome-back: yields_to bedtime-morning's morning, which is not a loaded daily trigger: ignored, it does not wait"
-        ]
-    );
+    let note = "welcome-back: yields_to bedtime-morning's morning, which is not a loaded daily trigger: ignored, it does not wait";
+    assert_eq!(notes, vec![note]);
     let bedtime = bedtime_morning(root.path());
     assert!(lamp_skills::yield_notes(&[bedtime, welcome.clone()]).is_empty());
     let mut engine = Engine::new(vec![welcome], true)
@@ -1519,11 +1569,13 @@ fn a_claimed_day_and_a_spoken_window_say_why_not_run() {
     );
 }
 
-/// The real welcome-back folder, as installed, with its `[present]` values
+/// The installed greeting stays short even with the legacy present setting
 /// (`LAMP_NUDGES_PRESENT=on`, #5207).
-fn welcome_back_present(root: &Path) -> Skill {
-    welcome_back(root);
-    lamp_skills::load_with(&root.join("welcome-back"), true).unwrap()
+fn welcome_back_present(_root: &Path) -> Skill {
+    let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills/welcome-back");
+    let greeting = lamp_skills::load_with(&from, true).unwrap();
+    assert!(lamp_skills::yield_notes(std::slice::from_ref(&greeting)).is_empty());
+    greeting
 }
 
 /// From `from` to `to` (minutes), the voice resting and a face from
@@ -1538,10 +1590,8 @@ fn hellos(engine: &mut Engine, (from, to): (u64, u64), face_at: u64) -> Vec<Stri
             let face = if minute >= face_at { FACE } else { EMPTY };
             for run in engine.observe(Faces::TOPIC, now, face, None) {
                 words.extend(run.calls.into_iter().filter_map(|call| match call {
-                    // The day's first hello alone asks the voice for its
-                    // one question (#5207, the played check on lamp-9adf).
                     Call::Words(words) => {
-                        assert_eq!(words.question, words.words == FIRST_TODAY);
+                        assert!(!words.question);
                         Some(words.words)
                     }
                     _ => None,
@@ -1552,21 +1602,15 @@ fn hellos(engine: &mut Engine, (from, to): (u64, u64), face_at: u64) -> Vec<Stri
     words
 }
 
-const FIRST_TODAY: &str = "They are at their desk for the first time today. Say a hello and their name if you know it, then ask what's first today, in one short line: nothing else.";
 const BACK: &str = "They are back at their desk. Say only a hello and their name if you know it, in one short line: nothing else.";
 
-/// With the switch, the day's first arrival before noon is one hello with
-/// "what's first today?", never a second hello beside it; the next arrival
-/// is the plain hello, and so is the next day's first after noon.
 #[test]
-fn with_the_switch_the_days_first_arrival_asks_whats_first_once() {
+fn morning_arrivals_get_one_plain_hello_each() {
     let root = private_root();
     let mut engine = Engine::new(vec![welcome_back_present(root.path())], true)
         .with_daily_journal(crate::journal(root.path().join("daily.json")));
     let said = hellos(&mut engine, (MORNING - 6, MORNING + 3), MORNING);
-    assert_eq!(said, vec![FIRST_TODAY]);
-    // Away past the five minutes and back at 08:00: the day's chance is
-    // spent, so the hello is the plain one.
+    assert_eq!(said, vec![BACK]);
     let said = hellos(&mut engine, (MORNING + 3, 8 * 60 + 1), 8 * 60);
     assert_eq!(said, vec![BACK]);
 }
@@ -1578,16 +1622,6 @@ fn with_the_switch_a_first_arrival_after_noon_is_the_plain_hello() {
     let mut engine = Engine::new(vec![welcome_back_present(root.path())], true)
         .with_daily_journal(crate::journal(root.path().join("daily.json")));
     let said = hellos(&mut engine, (13 * 60 - 6, 13 * 60 + 3), 13 * 60);
-    assert_eq!(said, vec![BACK]);
-}
-
-/// Without the switch, the first arrival of the day is greeted as always.
-#[test]
-fn without_the_switch_the_first_arrival_is_the_plain_hello() {
-    let root = private_root();
-    let mut engine = Engine::new(vec![welcome_back(root.path())], true)
-        .with_daily_journal(crate::journal(root.path().join("daily.json")));
-    let said = hellos(&mut engine, (MORNING - 6, MORNING + 3), MORNING);
     assert_eq!(said, vec![BACK]);
 }
 

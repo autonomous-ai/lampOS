@@ -160,7 +160,6 @@ fn a_plain_make_is_on_at_once_with_the_one_line() {
 fn a_code_make_is_on_at_once_with_no_yes_and_scripts_on_still_holds() {
     set_here(Some(true));
     made_skill::set_scripts_here(Some(true));
-    crate::skill_task_yes::set_on_here(Some(true));
     set_owner_here(Some(true));
     let folder = "cd".repeat(32);
     set_tasks_here(Some(task_asks("photo-booth", &folder, "", &["camera"])));
@@ -224,7 +223,6 @@ fn a_code_make_is_on_at_once_with_no_yes_and_scripts_on_still_holds() {
             .contains("Never say it is on")
     );
     set_owner_here(None);
-    crate::skill_task_yes::set_on_here(None);
     made_skill::set_scripts_here(None);
     set_here(None);
     let _ = fs::remove_dir_all(&root);
@@ -300,7 +298,6 @@ fn a_clash_replaces_and_its_undo_restores() {
 #[test]
 fn an_unsure_line_makes_nothing_and_asks_nothing() {
     set_here(Some(true));
-    made_skill::set_unrelated_here(Some(true));
     made_skill::set_english_here(Some(true));
     made_skill::set_asks_here(Some(true));
     let (root, keeping) = keeping("no-asks-unsure");
@@ -323,7 +320,6 @@ fn an_unsure_line_makes_nothing_and_asks_nothing() {
     assert!(made_skill::entries(&keeping.directory).is_empty());
     made_skill::set_asks_here(None);
     made_skill::set_english_here(None);
-    made_skill::set_unrelated_here(None);
     set_here(None);
     let _ = fs::remove_dir_all(&root);
 }
@@ -730,7 +726,6 @@ fn a_code_skill_put_back_with_scripts_off_stays_off() {
 #[test]
 fn an_agent_task_put_back_keeps_its_tasks_yes_again() {
     made_skill::set_scripts_here(Some(true));
-    crate::skill_task_yes::set_on_here(Some(true));
     let folder = "ef".repeat(32);
     set_tasks_here(Some(task_asks("bitcoin-watch", &folder, "", &["net"])));
     let (root, keeping) = keeping("no-asks-put-back-agent");
@@ -753,7 +748,6 @@ fn an_agent_task_put_back_keeps_its_tasks_yes_again() {
     assert_eq!(yes.skill, "bitcoin-watch", "{yes:?}");
     assert_eq!(yes.grants, Some(vec!["net".to_owned()]), "{yes:?}");
     set_tasks_here(None);
-    crate::skill_task_yes::set_on_here(None);
     made_skill::set_scripts_here(None);
     let _ = fs::remove_dir_all(&root);
 }
@@ -829,7 +823,6 @@ fn make_and_remove_are_told_at_once_and_never_asked_first() {
     made_skill::set_scripts_here(Some(true));
     made_skill::set_writes_here(Some(true));
     made_skill::set_off_said_here(Some(true));
-    crate::skill_task_yes::set_on_here(Some(true));
     let remove_of = |tool: &lamp_gemini::Tool| {
         tool.parameters.as_ref().unwrap()["properties"][crate::made_remove::REMOVE]["description"]
             .as_str()
@@ -880,7 +873,6 @@ fn make_and_remove_are_told_at_once_and_never_asked_first() {
         "{parameters}"
     );
     assert!(on.validate().is_ok());
-    crate::skill_task_yes::set_on_here(None);
     made_skill::set_off_said_here(None);
     made_skill::set_writes_here(None);
     made_skill::set_scripts_here(None);
@@ -918,7 +910,19 @@ fn a_make_near_a_skill_kept_aside_is_made_anew() {
         let told = removing(&kept.replace('-', " "), &keeping, || true, |_| Ok(()));
         assert_eq!(told["removed"], kept, "{kept}: {told}");
         let _ = fs::remove_dir_all(keeping.installed.join(kept));
-        let (url, served) = service(vec![(200, good())]);
+        // Only the good morning song's and the flip a coin glow's words,
+        // three or more and none the fixture's evening-dim has, are asked of
+        // the make's judge (#7621, always on), which says yes.
+        let judged = [
+            "play a good morning song at seven",
+            "make a skill that glows blue when I say flip a coin",
+        ]
+        .contains(&words);
+        let mut replies = vec![(200, good())];
+        if judged {
+            replies.push((200, "Yes.".to_owned()));
+        }
+        let (url, served) = service(replies);
         let asked = helper(&keeping.manage, 1);
         let told = make_with(
             20 + at as u64,
@@ -929,7 +933,11 @@ fn a_make_near_a_skill_kept_aside_is_made_anew() {
             NOW,
             || None,
         );
-        assert_eq!(served.join().unwrap(), 1, "{words}: {told}");
+        assert_eq!(
+            served.join().unwrap(),
+            1 + usize::from(judged),
+            "{words}: {told}"
+        );
         assert!(told.get("put_back").is_none(), "{words}: {told}");
         assert_eq!(told["made"], "evening-dim", "{words}: {told}");
         asked.join().unwrap();

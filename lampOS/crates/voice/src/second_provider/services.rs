@@ -1,12 +1,11 @@
 //! The seam between the engine and the network: the three services as the
 //! engine uses them, with [`Net`] wrapping the real clients.
+use super::ChatTold;
 use super::net::{
     self, Chat, ChatEvent, GeminiTts, Message, SttStream, Tts,
     routes::{self, Routes},
 };
-use super::second_try::ChatTold;
 use crate::second_config::{OwnChat, SecondConfig, Stt};
-use crate::turn_language::TurnLanguage;
 use futures_util::{
     StreamExt, TryStreamExt,
     future::BoxFuture,
@@ -17,18 +16,18 @@ use tokio::sync::mpsc;
 
 /// Speech-to-text, a chat model and text-to-speech.
 pub trait Services: Send + Sync + 'static {
+    /// Whether this worker uses the dedicated local mind for this conversation.
+    fn agent_route(&self) -> bool {
+        false
+    }
+
+    /// A single admitted turn. Never retry a potentially side-effecting request.
+    fn agent_chat(&self, _words: String) -> BoxStream<'static, net::Result<ChatEvent>> {
+        handed_on(Err(net::Error::Protocol("no agent route")))
+    }
+
     /// Open speech-to-text for one utterance.
     fn listen(&self) -> BoxFuture<'static, net::Result<Box<dyn Listener>>>;
-    /// [`Self::listen`], in the language a computer's turn asked for
-    /// (`LAMP_SECOND_TURN_LANGUAGE`, [`crate::turn_language`]); none is the
-    /// lamp's own. A service with no language to change hears as it does.
-    fn listen_in(
-        &self,
-        language: Option<TurnLanguage>,
-    ) -> BoxFuture<'static, net::Result<Box<dyn Listener>>> {
-        let _ = language;
-        self.listen()
-    }
     /// The answer to `messages`, as it is written; a failure to connect is
     /// the stream's first item.
     fn chat(&self, messages: Vec<Message>) -> BoxStream<'static, net::Result<ChatEvent>>;
@@ -58,35 +57,6 @@ pub trait Services: Send + Sync + 'static {
     ) -> BoxStream<'static, net::Result<ChatEvent>> {
         let _ = without;
         self.chat(messages)
-    }
-    /// [`Self::chat`], [`Self::chat_only`] or [`Self::chat_without`] as `told`
-    /// says, saying how far it gets to `watch`
-    /// (`LAMP_SECOND_CHAT_SECOND_TRY`); services that keep no such count chat
-    /// as asked.
-    fn chat_watched(
-        &self,
-        messages: Vec<Message>,
-        told: ChatTold,
-        watch: net::Watch,
-    ) -> BoxStream<'static, net::Result<ChatEvent>> {
-        let _ = watch;
-        match told {
-            ChatTold::Every => self.chat(messages),
-            ChatTold::Only(only) => self.chat_only(messages, only),
-            ChatTold::Without(without) => self.chat_without(messages, without),
-        }
-    }
-    /// The same chat again on a new connection, the one `watch` asks for
-    /// ([`net::Watch::on_a_new_connection`]). None, from services that have no
-    /// connection to choose: then no second try goes.
-    fn chat_second_try(
-        &self,
-        messages: Vec<Message>,
-        told: ChatTold,
-        watch: net::Watch,
-    ) -> Option<BoxStream<'static, net::Result<ChatEvent>>> {
-        let _ = (messages, told, watch);
-        None
     }
     /// Whether a chat on `messages`, told without the functions named in
     /// `without`, declares the function `name` ([`Self::chat_without`]), for
@@ -139,12 +109,12 @@ pub trait Services: Send + Sync + 'static {
     }
     /// `request`'s answer begins: nothing, unless its voice opens a speech
     /// socket for it ahead of its first piece ([`Tts::open_ahead`],
-    /// `LAMP_SECOND_SPEECH_SOCKET=on`).
+    /// the speech socket).
     fn open_speech_ahead(&self, request: u64) {
         let _ = request;
     }
     /// A turn begins: what its chat and speech use is settled now, and kept
-    /// to its end (`LAMP_RELAY_ROUTES`, #2882); nothing for services that
+    /// to its end (the relay's near addresses, #2882); nothing for services that
     /// route nothing.
     fn turn_begins(&self) {}
     /// A service host answers again after the link was down: nothing,
@@ -176,6 +146,12 @@ pub trait Listener: Send {
     fn said(&mut self) -> Option<mpsc::UnboundedReceiver<String>> {
         None
     }
+    /// Beside each of [`Self::said`]'s results, sent just before it, whether
+    /// it was final and where in the audio it ends, for one taker (#10046);
+    /// none from a listener that does not tell.
+    fn said_finals(&mut self) -> Option<mpsc::UnboundedReceiver<(bool, f64)>> {
+        None
+    }
     /// Whether it can still take a line: one kept ready whose socket has
     /// closed since cannot ([`crate::second_provider::Engine::keeping_a_listener_ready`]).
     fn open(&self) -> bool {
@@ -201,6 +177,9 @@ impl Listener for SttStream {
     fn said(&mut self) -> Option<mpsc::UnboundedReceiver<String>> {
         self.take_words()
     }
+    fn said_finals(&mut self) -> Option<mpsc::UnboundedReceiver<(bool, f64)>> {
+        self.take_finals()
+    }
     fn flush(&self) -> net::Result<()> {
         SttStream::paused(self)
     }
@@ -216,6 +195,7 @@ impl Listener for SttStream {
 pub struct Net {
     config: Arc<SecondConfig>,
     chat: Arc<Chat>,
+    agent: Option<net::AgentChat>,
     tts: Arc<Tts>,
     /// `LAMP_SECOND_SPEECH=gemini`: Gemini's voice first, the configured
     /// one when it fails.
@@ -230,25 +210,23 @@ pub struct Net {
     /// piece it can't (not ready, stopped, failed).
     phonon: Option<Arc<net::PhononTts>>,
     declare: net::Declare,
-    /// `LAMP_SECOND_CHAT_WARM=on`: the chat's connection is opened as a line
-    /// begins ([`Chat::warm`]).
+    /// The chat's connection is opened as a line begins ([`Chat::warm`]):
+    /// always on a lamp.
     warm_chat: bool,
-    /// `LAMP_SECOND_SPEECH_WARM=on`: the configured voice's connection is
-    /// opened as a line begins ([`Tts::warm`]).
+    /// The configured voice's connection is opened as a line begins
+    /// ([`Tts::warm`]): always on a lamp.
     warm_speech: bool,
-    /// `LAMP_SECOND_SPEECH_SOCKET=on`: a speech socket is opened as each
+    /// the speech socket: a speech socket is opened as each
     /// answer begins, for its first piece ([`Tts::open_ahead`]).
     speech_socket: bool,
     /// With the person's own DeepSeek key (`LAMP_OWN_KEYS`, #2094): the
     /// relay's chat a request goes to when their endpoint refuses it (401,
     /// 403) before any answer, and what is told of each refusal.
     refused_to: Option<RefusedTo>,
-    /// What [`Self::forcing`] and [`Self::narrowing`] gave the chat, for a
-    /// near chat made later (#2882).
+    /// What [`Self::forcing`] gave the chat, for a near chat made later (#2882).
     force: Option<net::Force>,
-    narrow: Option<net::Narrow>,
-    /// `LAMP_RELAY_ROUTES=on`: the relay's near addresses, for the services
-    /// [`Routable`] lets them take (#2882).
+    /// The relay's near addresses, for the services [`Routable`] lets them
+    /// take (#2882): always on a lamp.
     near: Option<Arc<Near>>,
     /// The Gemini the route calls, for a near one made later (#2882): its
     /// key, and its chat's model or its voice's model and voice, as
@@ -434,11 +412,12 @@ async fn to_first_word(
 /// connection and never answers would otherwise hold the turn until the
 /// client's read timeout (`net::STALL`, 30 s with no byte, inside the
 /// request's 40 s bound). The same 4 s the person's own voice has for its
-/// first sound (`START_WITHIN`). It frees the link, not the turn: a product
-/// turn waits 4.5 s from the words (`CUE_AFTER` + `BEGIN_WITHIN_AFTER_CUE`),
-/// 3 s with no cue clip, so the relay has 0.5 s at most for a first answer
-/// that comes at about 2 s, and a hung endpoint mostly still ends the turn
-/// unanswered (Fifth's #8543 P2; #8476's row times it). Shorter would hand
+/// first sound (`START_WITHIN`). A product turn with the wait sound waits
+/// 8.5 s from the words (`CUE_AFTER` + `BEGIN_WITHIN_AFTER_CUE_LONGER`, as
+/// `LAMP_SECOND_CHAT_WAIT_LONGER` is on in the product; see its row in
+/// `docs/switches.md`), so the relay has 4.5 s for a first answer that comes
+/// at about 2 s. With no cue clip the wait is 3 s and a hung endpoint still
+/// ends the turn unanswered (Fifth's #8543 P2; #8476's row times it). Shorter would hand
 /// healthy but slow own models to the relay. A head that comes in time keeps
 /// the answer with the person's model; only its first word's wait is left
 /// to the stream's own bound.
@@ -456,12 +435,8 @@ async fn own_or_relay(
     messages: &[Message],
     only: Option<&'static [&'static str]>,
     without: &'static [&'static str],
-    watch: Option<&net::Watch>,
 ) -> net::Result<(Vec<ChatEvent>, net::ChatStream)> {
-    let head = tokio::time::timeout(
-        OWN_HEAD_WITHIN,
-        chat.send_watched(messages, only, without, watch),
-    );
+    let head = tokio::time::timeout(OWN_HEAD_WITHIN, chat.send_without(messages, only, without));
     let own = match head.await {
         Ok(Ok(answer)) => to_first_word(answer).await,
         Ok(Err(error)) => Err(error),
@@ -477,15 +452,11 @@ async fn own_or_relay(
         Err(error) => error,
     };
     let status = gives_way(&error);
-    let tell = watch.is_none_or(net::Watch::first_to_tell_a_refusal);
-    if tell && status != NO_HTTP_ANSWER {
+    if status != NO_HTTP_ANSWER {
         (refused.told)(status);
     }
-    let relay = refused
-        .relay
-        .send_watched(messages, only, without, watch)
-        .await?;
-    if tell && status == NO_HTTP_ANSWER {
+    let relay = refused.relay.send_without(messages, only, without).await?;
+    if status == NO_HTTP_ANSWER {
         (refused.told)(status);
     }
     Ok((Vec::new(), relay))
@@ -532,25 +503,6 @@ pub fn gives_way(error: &net::Error) -> u16 {
     }
 }
 
-/// Where the worker reads whether the chat's connection is opened as a line
-/// begins: `on`, and nothing else.
-pub const CHAT_WARM_ENVIRONMENT: &str = "LAMP_SECOND_CHAT_WARM";
-/// Where the worker reads whether the relay's near addresses go over the
-/// second route's chat, speech and listening (#2882): `on`, and nothing else.
-pub const RELAY_ROUTES_ENVIRONMENT: &str = "LAMP_RELAY_ROUTES";
-/// Where the worker reads whether the configured voice's connection is
-/// opened as a line begins: `on`, and nothing else.
-pub const SPEECH_WARM_ENVIRONMENT: &str = "LAMP_SECOND_SPEECH_WARM";
-/// Where the worker reads whether a speech socket is opened as each answer
-/// begins (#2135's row): `on`, and nothing else.
-pub const SPEECH_SOCKET_ENVIRONMENT: &str = "LAMP_SECOND_SPEECH_SOCKET";
-/// Where the voice reads the speech socket's own model (#2135, the backend at
-/// 17:5x on 21 Oct): a model ElevenLabs' `stream-input` serves, or
-/// `eleven_v4_turbo`, which takes its dialogue socket (#2602); absent,
-/// `eleven_flash_v2_5`. Every piece of an answer whose socket opened is
-/// said in it, those over HTTP too.
-pub const SPEECH_SOCKET_MODEL_ENVIRONMENT: &str = "LAMP_SECOND_SPEECH_SOCKET_MODEL";
-
 /// Gemini's API as the route calls it: where, with which key and model.
 pub struct GeminiCall<'a> {
     pub base_url: &'a str,
@@ -559,10 +511,31 @@ pub struct GeminiCall<'a> {
 }
 
 impl Net {
+    pub(crate) fn with_agent(config: SecondConfig) -> net::Result<Self> {
+        if config.hosted.own_chat.is_some() || config.hosted.own_deepseek.is_some() {
+            return Err(net::Error::Protocol(
+                "agent conflicts with own chat credentials",
+            ));
+        }
+        let url = config
+            .agent_url
+            .as_ref()
+            .ok_or(net::Error::Protocol("agent requires LAMP_SECOND_AGENT_URL"))?;
+        let agent = net::AgentChat::new(url)?;
+        let mut net = Self::new(config, Arc::new(Vec::new))?;
+        net.agent = Some(agent);
+        Ok(net)
+    }
+
     /// `declare` gives the lamp's tools as they stand, at each chat request.
     pub fn new(config: SecondConfig, declare: net::Declare) -> net::Result<Self> {
         Ok(Self {
-            chat: Arc::new(Chat::new(&config, declare.clone())?),
+            agent: None,
+            // The configured chat is the relay's (`llm_*`, its key).
+            chat: Arc::new(Chat::new(&config, declare.clone())?.on_the_relay(
+                crate::second_provider::net::chat_gzip_on()
+                    && crate::second_config::on_company_relay(&config.llm_base_url),
+            )),
             tts: Arc::new(Tts::new(&config)?),
             gemini_tts: None,
             own_gemini: None,
@@ -573,7 +546,7 @@ impl Net {
             speech_socket: false,
             refused_to: None,
             force: None,
-            narrow: None,
+
             near: None,
             gemini: GeminiParts::default(),
             config: Arc::new(config),
@@ -581,16 +554,16 @@ impl Net {
     }
 
     /// The chat's connection is opened ahead as a line begins, when it has
-    /// been idle ([`Chat::warm`], `LAMP_SECOND_CHAT_WARM=on`, #1712: the
+    /// been idle ([`Chat::warm`], #1712: the
     /// chat's first event came in 0.9 to 1.9 s on lamp-4ace, 0.7 s from the
     /// probe).
     pub fn warming_the_chat(mut self, on: bool) -> Self {
-        self.warm_chat = on;
+        self.warm_chat = on && self.agent.is_none();
         self
     }
 
     /// The configured voice's connection is opened ahead as a line begins,
-    /// when it has been idle ([`Tts::warm`], `LAMP_SECOND_SPEECH_WARM=on`,
+    /// when it has been idle ([`Tts::warm`],
     /// #1712: `eleven_v4_turbo`'s first sound came about 690 ms after its
     /// first piece went on lamp-4ace at 19:41; Flash 306 ms from the probe).
     /// Gemini's voice is warmed whenever it is the lamp's.
@@ -601,7 +574,7 @@ impl Net {
 
     /// A speech socket is opened as each answer begins, while its chat
     /// thinks, and the first of its pieces that finds it open speaks on it
-    /// ([`Tts::open_ahead`], `LAMP_SECOND_SPEECH_SOCKET=on`, #2135's row).
+    /// ([`Tts::open_ahead`], the speech socket, #2135's row).
     /// Only the configured voice, and only ElevenLabs.
     pub fn speaking_on_a_socket(mut self, on: bool) -> Self {
         self.speech_socket = on;
@@ -614,6 +587,8 @@ impl Net {
     /// lamp-52e6 on 5 Nov (#5076) a played "Stop, Lamp." over a story came
     /// back from this stream as "Start plan.", "Sam Lamp." and "Talent
     /// plan.": the lamp's name, a key term, was heard, and "Stop" never.
+    /// With `LAMP_SECOND_LINE_KEY_TERMS=plain` the lines don't
+    /// ([`crate::stop_words::lines_plain`]); the stop stream still does.
     pub fn asking_for_the_stop_words(mut self, on: bool) -> Self {
         if on {
             self.config = Arc::new(crate::stop_words::with_key_terms(
@@ -627,6 +602,9 @@ impl Net {
     /// The chat's requests must call the function `force` names for their
     /// messages ([`net::Chat::forcing`]). Called after the chat is chosen.
     pub fn forcing(mut self, force: net::Force) -> Self {
+        if self.agent.is_some() {
+            return self;
+        }
         self.chat.forcing(force.clone());
         self.force.get_or_insert(force);
         self
@@ -634,24 +612,12 @@ impl Net {
 
     /// The chat as the route chose it, for the hand-over probe
     /// (`probe::handover`), which asks it as a spoken turn would.
-    pub(crate) fn chat_client(&self) -> Arc<Chat> {
-        self.chat.clone()
-    }
-
-    /// The chat's requests are given only the tools `narrow` keeps
-    /// ([`net::Chat::narrowing`]). Called after the chat is chosen: one
-    /// chosen later is given every tool.
-    pub fn narrowing(mut self, narrow: net::Narrow) -> Self {
-        if let Some(refused) = &self.refused_to {
-            refused.relay.narrowing(narrow.clone());
-        }
-        self.chat.narrowing(narrow.clone());
-        self.narrow.get_or_insert(narrow);
-        self
+    pub(crate) fn chat_client(&self) -> Option<Arc<Chat>> {
+        self.agent.is_none().then(|| self.chat.clone())
     }
 
     /// The relay's near addresses go over the services' own for those
-    /// `routable` names (`LAMP_RELAY_ROUTES=on`, #2882), once
+    /// `routable` names (#2882), once
     /// [`Self::routes_task`] has read them: chat and speech from a turn's
     /// beginning to its end, listening at each utterance. A near service
     /// that fails on the link, with a 5xx or a 401 goes to its own address
@@ -709,7 +675,7 @@ impl Net {
 
     /// The turn's near chat, if its chat is near: DeepSeek's at that
     /// address with the relay's key, or the route's Gemini at the relay's
-    /// near Gemini, forced and narrowed as the chat is; and which it is.
+    /// near Gemini, forced as the chat is; and which it is.
     fn near_chat(&self) -> Option<(Arc<Chat>, Taken, Service)> {
         let near = self.near.as_ref()?;
         if let (Some(model), Some(key)) = (&self.gemini.chat_model, &self.gemini.key) {
@@ -718,9 +684,6 @@ impl Net {
                 let chat = Chat::gemini(&url, model, key, self.declare.clone()).ok()?;
                 if let Some(force) = &self.force {
                     chat.forcing(force.clone());
-                }
-                if let Some(narrow) = &self.narrow {
-                    chat.narrowing(narrow.clone());
                 }
                 Some(chat)
             })?;
@@ -735,12 +698,11 @@ impl Net {
                 self.declare.clone(),
                 false,
             )
-            .ok()?;
+            .ok()?
+            .replying()
+            .on_the_relay(crate::second_provider::net::chat_gzip_on());
             if let Some(force) = &self.force {
                 chat.forcing(force.clone());
-            }
-            if let Some(narrow) = &self.narrow {
-                chat.narrowing(narrow.clone());
             }
             Some(chat)
         })?;
@@ -810,13 +772,17 @@ impl Net {
             None => self.config.hosted.deepseek_model.clone(),
         };
         self.refused_to = Some(RefusedTo {
-            relay: Arc::new(Chat::deepseek_at(
-                relay,
-                &model,
-                self.config.llm_key.expose(),
-                self.declare.clone(),
-                false,
-            )?),
+            relay: Arc::new(
+                Chat::deepseek_at(
+                    relay,
+                    &model,
+                    self.config.llm_key.expose(),
+                    self.declare.clone(),
+                    false,
+                )?
+                .replying()
+                .on_the_relay(crate::second_provider::net::chat_gzip_on()),
+            ),
             told,
             answered: None,
         });
@@ -897,13 +863,21 @@ impl Net {
             Some(OwnChat::Anthropic) => {
                 Chat::anthropic(&base, &hosted.deepseek_model, key, self.declare.clone())?
             }
+            // DeepSeek through the relay (its key, the product's) compressed;
+            // a person's own DeepSeek key never.
             None => Chat::deepseek_at(
                 &base,
                 &hosted.deepseek_model,
                 key,
                 self.declare.clone(),
                 false,
-            )?,
+            )?
+            .replying()
+            .on_the_relay(
+                key == self.config.llm_key.expose()
+                    && crate::second_config::on_company_relay(&base)
+                    && crate::second_provider::net::chat_gzip_on(),
+            ),
         });
         Ok(self)
     }
@@ -914,38 +888,28 @@ impl Net {
         messages: Vec<Message>,
         only: Option<&'static [&'static str]>,
     ) -> BoxStream<'static, net::Result<ChatEvent>> {
-        self.chat_told_watched(messages, only, None)
-    }
-
-    /// [`Self::chat_told`], saying how far it gets to `watch` when given.
-    fn chat_told_watched(
-        &self,
-        messages: Vec<Message>,
-        only: Option<&'static [&'static str]>,
-        watch: Option<net::Watch>,
-    ) -> BoxStream<'static, net::Result<ChatEvent>> {
+        if self.agent.is_some() {
+            return handed_on(Err(net::Error::Protocol("legacy chat on agent route")));
+        }
         let chat = self.chat.clone();
         let refused_to = self.refused_to.clone();
         let near = self.near_chat();
         stream::once(async move {
-            let watch = watch.as_ref();
             // Near, unless it fails on the link: then the same request goes
             // to the chat's own address (#2882).
             if let Some((near_chat, taken, service)) = near {
-                let answer = near_chat.send_watched(&messages, only, NONE, watch).await;
+                let answer = near_chat.send_without(&messages, only, NONE).await;
                 match answer.as_ref().err().and_then(routes::fallback_why) {
                     Some(why) => {
-                        if watch.is_none_or(net::Watch::first_to_tell_a_fall) {
-                            taken.fell(service, &why);
-                        }
+                        taken.fell(service, &why);
                     }
                     None => return handed_on(answer.map(|answer| (Vec::new(), answer))),
                 }
             }
             handed_on(match &refused_to {
-                Some(refused) => own_or_relay(&chat, refused, &messages, only, NONE, watch).await,
+                Some(refused) => own_or_relay(&chat, refused, &messages, only, NONE).await,
                 None => chat
-                    .send_watched(&messages, only, NONE, watch)
+                    .send_without(&messages, only, NONE)
                     .await
                     .map(|answer| (Vec::new(), answer)),
             })
@@ -1407,27 +1371,24 @@ fn in_one_voice_near(
 }
 
 impl Net {
-    /// [`Services::chat_without`], saying how far it gets to `watch` when given.
-    fn chat_without_watched(
+    /// A chat that omits the named functions.
+    fn chat_omitting(
         &self,
         messages: Vec<Message>,
         without: &'static [&'static str],
-        watch: Option<net::Watch>,
     ) -> BoxStream<'static, net::Result<ChatEvent>> {
+        if self.agent.is_some() {
+            return handed_on(Err(net::Error::Protocol("legacy chat on agent route")));
+        }
         let chat = self.chat.clone();
         let refused_to = self.refused_to.clone();
         let near = self.near_chat();
         stream::once(async move {
-            let watch = watch.as_ref();
             if let Some((near_chat, taken, service)) = near {
-                let answer = near_chat
-                    .send_watched(&messages, None, without, watch)
-                    .await;
+                let answer = near_chat.send_without(&messages, None, without).await;
                 match answer.as_ref().err().and_then(routes::fallback_why) {
                     Some(why) => {
-                        if watch.is_none_or(net::Watch::first_to_tell_a_fall) {
-                            taken.fell(service, &why);
-                        }
+                        taken.fell(service, &why);
                     }
                     None => return handed_on(answer.map(|answer| (Vec::new(), answer))),
                 }
@@ -1436,11 +1397,9 @@ impl Net {
             // this, it failed even on a 401 (the first builder's read of
             // #8393).
             handed_on(match &refused_to {
-                Some(refused) => {
-                    own_or_relay(&chat, refused, &messages, None, without, watch).await
-                }
+                Some(refused) => own_or_relay(&chat, refused, &messages, None, without).await,
                 None => chat
-                    .send_watched(&messages, None, without, watch)
+                    .send_without(&messages, None, without)
                     .await
                     .map(|answer| (Vec::new(), answer)),
             })
@@ -1502,41 +1461,32 @@ impl Net {
     }
 }
 
-/// `config` as a line of a computer's turn hears with it: the turn's
-/// language in place of the lamp's, on Nova-3 (Flux hears English only),
-/// every other part of the query as it is. With none, `config` itself.
-fn heard_in(config: &Arc<SecondConfig>, language: Option<TurnLanguage>) -> Arc<SecondConfig> {
-    let Some(language) = language else {
-        return config.clone();
-    };
-    let mut config = (**config).clone();
-    config.stt_language = Some(language.code().to_owned());
-    config.stt_flux = false;
-    Arc::new(config)
-}
-
 impl Services for Net {
-    fn listen(&self) -> BoxFuture<'static, net::Result<Box<dyn Listener>>> {
-        self.listen_in(None)
+    fn agent_route(&self) -> bool {
+        self.agent.is_some()
     }
 
-    fn listen_in(
-        &self,
-        language: Option<TurnLanguage>,
-    ) -> BoxFuture<'static, net::Result<Box<dyn Listener>>> {
-        // The turn's language replaces the lamp's for this line alone, on
-        // Nova-3 (Flux hears English only), with every other part of the
-        // query as it is: the same key terms, endpointing and key.
-        if let Some(language) = language {
-            eprintln!(
-                "lamp-voice second: this line's speech to text hears {} (LAMP_SECOND_TURN_LANGUAGE)",
-                language.code()
-            );
-        }
-        let config = heard_in(&self.config, language);
-        let near = self
-            .near_hearing()
-            .map(|(hearing, url, near)| (heard_in(&hearing, language), url, near));
+    fn agent_chat(&self, words: String) -> BoxStream<'static, net::Result<ChatEvent>> {
+        let Some(agent) = self.agent.clone() else {
+            return handed_on(Err(net::Error::Protocol("no agent route")));
+        };
+        stream::once(async move { agent.send(words).await })
+            .map_ok(|answer| {
+                stream::try_unfold(answer, |mut answer| async move {
+                    let event = answer.next().await?;
+                    if answer.stopped_at_length() {
+                        return Err(net::Error::Protocol("incomplete agent reply"));
+                    }
+                    Ok(event.map(|event| (event, answer)))
+                })
+            })
+            .try_flatten()
+            .boxed()
+    }
+
+    fn listen(&self) -> BoxFuture<'static, net::Result<Box<dyn Listener>>> {
+        let config = self.config.clone();
+        let near = self.near_hearing();
         // A line ending on "um" waits only if the service keeps it
         // (`LAMP_SECOND_UNFINISHED_WAIT`, #3126).
         let fillers = crate::unfinished_words::on();
@@ -1578,66 +1528,24 @@ impl Services for Net {
         messages: Vec<Message>,
         without: &'static [&'static str],
     ) -> BoxStream<'static, net::Result<ChatEvent>> {
-        self.chat_without_watched(messages, without, None)
-    }
-
-    fn chat_watched(
-        &self,
-        messages: Vec<Message>,
-        told: ChatTold,
-        watch: net::Watch,
-    ) -> BoxStream<'static, net::Result<ChatEvent>> {
-        match told {
-            ChatTold::Every => self.chat_told_watched(messages, None, Some(watch)),
-            ChatTold::Only(only) => self.chat_told_watched(messages, Some(only), Some(watch)),
-            ChatTold::Without(without) => self.chat_without_watched(messages, without, Some(watch)),
-        }
-    }
-
-    fn chat_second_try(
-        &self,
-        messages: Vec<Message>,
-        told: ChatTold,
-        watch: net::Watch,
-    ) -> Option<BoxStream<'static, net::Result<ChatEvent>>> {
-        // With the person's own model, a first try with no head by
-        // `SECOND_TRY_AFTER` goes once more to the lamp's own model at the
-        // relay, not to the same model again. A hung or black-holed endpoint
-        // is then answered within the turn's wait, where its own timeouts (10
-        // and 40 s) never could be (Fifth's P2 on #8543). Whichever try has
-        // the first event answers, as for any second try.
-        let Some(refused) = self.refused_to.clone() else {
-            return Some(self.chat_watched(messages, told, watch));
-        };
-        let (only, without) = match told {
-            ChatTold::Every => (None, NONE),
-            ChatTold::Only(only) => (Some(only), NONE),
-            ChatTold::Without(without) => (None, without),
-        };
-        Some(
-            stream::once(async move {
-                handed_on(
-                    refused
-                        .relay
-                        .send_watched(&messages, only, without, Some(&watch))
-                        .await
-                        .map(|answer| (Vec::new(), answer)),
-                )
-            })
-            .flatten()
-            .boxed(),
-        )
+        self.chat_omitting(messages, without)
     }
 
     fn declares(&self, messages: &[Message], without: &[&str], name: &str) -> Option<bool> {
-        Some(self.chat.declares(messages, without, name))
+        Some(self.agent.is_none() && self.chat.declares(messages, without, name))
     }
 
     fn forced(&self, messages: &[Message], without: &[&str]) -> Option<Option<&'static str>> {
+        if self.agent.is_some() {
+            return Some(None);
+        }
         Some(self.chat.forced(messages, without))
     }
 
     fn measured(&self, messages: &[Message], told: ChatTold) -> Option<(usize, usize)> {
+        if self.agent.is_some() {
+            return None;
+        }
         Some(match told {
             ChatTold::Every => self.chat.measured(messages, None, &[]),
             ChatTold::Only(only) => self.chat.measured(messages, Some(only), &[]),
@@ -1673,7 +1581,7 @@ impl Services for Net {
     }
 
     fn sees(&self) -> bool {
-        self.chat.sees()
+        self.agent.is_none() && self.chat.sees()
     }
 
     fn open_speech_ahead(&self, request: u64) {
@@ -3613,8 +3521,7 @@ pub(crate) mod tests {
     }
 
     /// The Reviewer-lead's must-fix on #8543, before `LAMP_OWN_KEYS` goes on:
-    /// with no second try (`LAMP_SECOND_CHAT_SECOND_TRY` is in no product
-    /// unit), an own endpoint that takes the connection and never answers
+    /// an own endpoint that takes the connection and never answers
     /// gives way to the lamp's own once [`OWN_HEAD_WITHIN`] passes, not after
     /// the client's 30 s read timeout. This times the Net, not the turn: the
     /// turn's own wait is shorter (see [`OWN_HEAD_WITHIN`]). It is told as no answer once the relay
@@ -3652,29 +3559,47 @@ pub(crate) mod tests {
         assert_eq!(*cleared.lock().unwrap(), 0);
     }
 
-    /// Fifth's P2 on #8543: a hung endpoint never reached its 10 or 40 s
-    /// timeout within the turn's wait. With the person's own model, the
-    /// second try asks the lamp's own model at the relay, not the same model:
-    /// the person's would answer here, and isn't asked.
+    /// A failed personal endpoint gives way to the relay once, with the
+    /// original status available for the warning (#8362, #8393).
     #[tokio::test]
-    async fn the_second_try_with_the_persons_model_asks_the_lamps_own() {
-        let own = stub("AIza-own-8543", vec![(CHAT, answered("own words"))]).await;
-        let relay = stub("relay-key-8420", vec![(CHAT, answered("lamp's own"))]).await;
-        let (net, (told, _)) =
-            own_with_fallback("own-second-try", format!("{}/v1beta", own.url), &relay.url);
-        let events: Vec<_> = net
-            .chat_second_try(
-                vec![Message::user("hello")],
-                ChatTold::Every,
-                net::Watch::default(),
-            )
-            .unwrap()
-            .collect()
-            .await;
-        assert_eq!(words_of(events), "lamp's own");
-        assert_eq!(relay.asked(CHAT), 1);
-        assert_eq!(own.asked("/v1beta/openai/chat/completions"), 0);
-        assert!(told.lock().unwrap().is_empty());
+    async fn the_persons_endpoint_down_or_spent_falls_back_to_the_lamps_own() {
+        for (status, head) in [
+            (503, "HTTP/1.1 503 Unavailable\r\nConnection: close\r\n\r\n"),
+            (
+                429,
+                "HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\n\r\n",
+            ),
+            (
+                402,
+                "HTTP/1.1 402 Payment Required\r\nConnection: close\r\n\r\n",
+            ),
+            (404, "HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n"),
+            (400, "HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n"),
+        ] {
+            let own = stub("AIza-own-8543", vec![(CHAT, Some((head, Vec::new())))]).await;
+            let relay = stub("relay-key-8420", vec![(CHAT, answered("lamp's own"))]).await;
+            let (net, (told, _)) = own_with_fallback(
+                &format!("own-down-{status}"),
+                format!("{}/v1beta", own.url),
+                &relay.url,
+            );
+            let events = net.chat(vec![Message::user("hello")]).collect().await;
+            assert_eq!(words_of(events), "lamp's own", "{status}");
+            assert_eq!(own.asked(CHAT), 1);
+            assert_eq!(relay.asked(CHAT), 1);
+            assert_eq!(*told.lock().unwrap(), [status]);
+        }
+        for error in [
+            net::Error::Transport("connect"),
+            net::Error::Timeout("the first event"),
+            net::Error::Protocol("event"),
+            net::Error::Url,
+        ] {
+            assert_eq!(gives_way(&error), NO_HTTP_ANSWER, "{error}");
+        }
+        assert_ne!(NO_HTTP_ANSWER, 0);
+        assert_eq!(gives_way(&net::Error::KeyInvalid), 400);
+        assert_eq!(gives_way(&net::Error::UsageLimit(None)), 429);
     }
 
     /// Fifth's P2 on #8543: the warning clears when the person's own model
@@ -3870,6 +3795,103 @@ pub(crate) mod tests {
             *base_url = listening.to_owned();
         }
         config
+    }
+
+    #[test]
+    fn agent_requires_its_url_and_refuses_own_chat_credentials() {
+        let route = config_at("agent-credentials", "private", "https://relay.invalid", "");
+        assert!(matches!(
+            Net::with_agent(route.clone()),
+            Err(net::Error::Protocol(_))
+        ));
+        let mut own = route
+            .with_environment(|key| {
+                (key == crate::second_config::AGENT_URL_ENV)
+                    .then(|| "http://127.0.0.1:9876/v1".into())
+            })
+            .unwrap();
+        own.hosted.own_deepseek = Some(own.llm_key.clone());
+        assert!(matches!(
+            Net::with_agent(own.clone()),
+            Err(net::Error::Protocol(_))
+        ));
+        own.hosted.own_deepseek = None;
+        own.hosted.own_chat = Some(OwnChat::OpenAiCompatible);
+        assert!(matches!(Net::with_agent(own), Err(net::Error::Protocol(_))));
+    }
+
+    #[tokio::test]
+    async fn agent_posts_only_one_user_line_without_tools_or_auth_and_never_falls_back() {
+        for status in [200, 307, 503] {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let base = format!("http://{}/v1", listener.local_addr().unwrap());
+            let config = config_at("agent-post", "relay-secret", &base, &base)
+                .with_environment(|key| {
+                    (key == crate::second_config::AGENT_URL_ENV).then(|| base.clone().into())
+                })
+                .unwrap();
+            let net = Net::with_agent(config).unwrap().warming_the_chat(true);
+            assert!(net.agent_route());
+            assert!(!net.warm_chat);
+            assert!(net.chat_client().is_none());
+            assert!(matches!(
+                net.chat(vec![]).next().await,
+                Some(Err(net::Error::Protocol(_)))
+            ));
+            assert!(matches!(
+                net.chat_without(vec![], &[]).next().await,
+                Some(Err(net::Error::Protocol(_)))
+            ));
+            let server = async {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let bytes = head_of(&mut socket).await.unwrap();
+                let split = bytes.windows(4).position(|w| w == b"\r\n\r\n").unwrap() + 4;
+                let headers = std::str::from_utf8(&bytes[..split])
+                    .unwrap()
+                    .to_ascii_lowercase();
+                assert!(headers.starts_with("post /v1/chat/completions http/1.1\r\n"));
+                assert!(!headers.contains("authorization") && !headers.contains("relay-secret"));
+                let size = headers
+                    .lines()
+                    .find_map(|line| line.strip_prefix("content-length: "))
+                    .unwrap()
+                    .parse::<usize>()
+                    .unwrap();
+                let mut data = bytes[split..].to_vec();
+                let have = data.len();
+                data.resize(size, 0);
+                socket.read_exact(&mut data[have..]).await.unwrap();
+                assert_eq!(
+                    serde_json::from_slice::<serde_json::Value>(&data).unwrap(),
+                    serde_json::json!({"model":"lamp-mind","stream":true,"messages":[{"role":"user","content":"One line."}]})
+                );
+                let body = "data: {\"choices\":[{\"delta\":{\"content\":\"Reply.\"}}]}\n\ndata: [DONE]\n\n";
+                let response = format!(
+                    "HTTP/1.1 {status} Test\r\nlocation: {base}/other\r\ncontent-type: text/event-stream\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                socket.write_all(response.as_bytes()).await.unwrap();
+            };
+            let client = async {
+                let mut events = net.agent_chat("One line.".into());
+                if status == 200 {
+                    assert!(
+                        matches!(events.next().await, Some(Ok(ChatEvent::Text(t))) if t == "Reply.")
+                    );
+                    assert!(matches!(events.next().await, Some(Ok(ChatEvent::Done))));
+                } else {
+                    assert!(
+                        matches!(events.next().await, Some(Err(net::Error::Status(code))) if code == status)
+                    );
+                }
+                assert!(events.next().await.is_none());
+            };
+            tokio::time::timeout(std::time::Duration::from_secs(3), async {
+                tokio::join!(server, client)
+            })
+            .await
+            .unwrap();
+        }
     }
 
     const EVERY: Routable = Routable {
@@ -4348,67 +4370,6 @@ pub(crate) mod tests {
             let expected: Vec<&str> = ["Lamp"].into_iter().chain(stop.iter().copied()).collect();
             assert_eq!(terms, expected, "switch {on}: {seen:?}");
         }
-    }
-
-    /// A computer's turn heard in `multi` (`LAMP_SECOND_TURN_LANGUAGE`): its
-    /// line's socket asks for `language=multi` on Nova-3, with the lamp's own
-    /// key terms; the next line, with none, asks as the lamp always has.
-    #[tokio::test]
-    async fn a_turns_language_is_in_that_lines_query_alone() {
-        let own = stub("k-turn-language", vec![]).await;
-        let mut config = config_at("turn-language", "k-turn-language", &own.url, &own.url);
-        config.stt_key_terms = vec!["Hanoi".to_owned()];
-        // Flux, as a unit that runs it: English only, so a turn's language
-        // is never asked of it.
-        config.stt_flux = true;
-        let net = Net::new(config, Arc::new(Vec::new)).unwrap();
-        assert!(net.listen_in(Some(TurnLanguage::Multi)).await.is_err());
-        assert!(net.listen_in(None).await.is_err());
-        let seen = own.seen();
-        assert_eq!(seen.len(), 2, "{seen:?}");
-        let query = |line: &str| -> Vec<(String, String)> {
-            reqwest::Url::parse(&format!("ws://x{}", line.split(' ').nth(1).unwrap()))
-                .unwrap()
-                .query_pairs()
-                .map(|(key, value)| (key.into_owned(), value.into_owned()))
-                .collect()
-        };
-        let value = |pairs: &[(String, String)], name: &str| -> Vec<String> {
-            pairs
-                .iter()
-                .filter(|(key, _)| key == name)
-                .map(|(_, value)| value.clone())
-                .collect()
-        };
-        let turn = query(&seen[0]);
-        assert_eq!(value(&turn, "language"), ["multi"], "{seen:?}");
-        assert_eq!(value(&turn, "model"), ["nova-3-general"], "{seen:?}");
-        assert_eq!(value(&turn, "keyterm"), ["Lamp", "Hanoi"], "{seen:?}");
-        // The lamp's own line: no turn language in it.
-        let own_line = query(&seen[1]);
-        assert!(value(&own_line, "language") != ["multi"], "{seen:?}");
-        assert_eq!(value(&own_line, "keyterm"), ["Lamp", "Hanoi"], "{seen:?}");
-    }
-
-    /// The config a turn's line hears with changes only its language and
-    /// Flux; with no language it is the same one.
-    #[test]
-    fn a_turns_language_changes_nothing_else_of_the_config() {
-        let config = Arc::new({
-            let mut config = config_at("turn-config", "k-turn-config", "http://x", "http://x");
-            config.stt_key_terms = vec!["Hanoi".to_owned()];
-            config.stt_language = Some("vi".to_owned());
-            config.stt_flux = true;
-            config
-        });
-        assert!(Arc::ptr_eq(&heard_in(&config, None), &config));
-        let turn = heard_in(&config, Some(TurnLanguage::Multi));
-        assert_eq!(turn.stt_language.as_deref(), Some("multi"));
-        assert!(!turn.stt_flux);
-        assert_eq!(turn.stt_key_terms, config.stt_key_terms);
-        // The lamp's own is not touched.
-        assert_eq!(config.stt_language.as_deref(), Some("vi"));
-        assert!(config.stt_flux);
     }
 
     /// #2882 (f): a relay that never answers its routes delays no turn: the

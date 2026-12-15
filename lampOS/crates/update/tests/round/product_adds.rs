@@ -419,6 +419,166 @@ fn a_lamp_of_its_own_units_an_older_build_or_a_unit_install_leaves_out_gets_noth
     );
 }
 
+/// A service the build carries that the running lamp-update does not list
+/// (a new product unit, in a build newer than the updater that runs the
+/// round): no name in `install::PRODUCT`.
+const NEWER: &str = "lamp-newer.service";
+
+fn newer() -> String {
+    "[Service]\nUser=lampos\nGroup=lampos\nExecStart=/opt/lampOS/newer/current/lamp-newer\n[Install]\nWantedBy=lampos.target\n".into()
+}
+
+fn publish_newer(lamp: &mut Lamp, unit: (&str, String)) {
+    let mut units = all();
+    units.push(unit);
+    let binaries = binaries("eyes 1", "mood 1");
+    let mut binaries: Vec<(&str, &str)> = binaries
+        .iter()
+        .map(|(name, text)| (*name, text.as_str()))
+        .collect();
+    binaries.push(("lamp-newer", "newer 1"));
+    publish(lamp, manifest::ADDS_UPDATER, &binaries, &units);
+}
+
+#[test]
+fn a_product_unit_the_running_updater_does_not_list_is_added_in_the_round_that_switches_to_its_build()
+ {
+    assert!(
+        !lamp_update::install::PRODUCT
+            .iter()
+            .any(|(name, _)| *name == NEWER),
+        "the test needs a unit the updater does not list"
+    );
+    let mut lamp = product_lamp();
+    publish_newer(&mut lamp, (NEWER, newer()));
+    assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
+    // Written as a listed product unit is, with its part installed afresh
+    // through its link, enabled into lampos.target, and started once the
+    // watch passed.
+    assert_eq!(lamp.read(&format!("/etc/systemd/system/{NEWER}")), newer());
+    assert_eq!(
+        link(&lamp, "/opt/lampOS/newer/current"),
+        Some(sha("newer 1"))
+    );
+    assert_eq!(
+        lamp.read(&format!("/opt/lampOS/newer/{}/lamp-newer", sha("newer 1"))),
+        "newer 1"
+    );
+    assert_eq!(
+        link(
+            &lamp,
+            &format!("/etc/systemd/system/lampos.target.wants/{NEWER}")
+        ),
+        Some(format!("/etc/systemd/system/{NEWER}"))
+    );
+    assert!(
+        lamp.calls().contains(&format!("start --no-block {NEWER}")),
+        "{:?}",
+        lamp.calls()
+    );
+    // The build is the lamp's now: the next round has nothing to add.
+    assert_eq!(lamp.round(), Outcome::UpToDate(2));
+}
+
+#[test]
+fn a_build_put_back_takes_away_a_product_unit_the_updater_did_not_list() {
+    let mut lamp = product_lamp();
+    let before = lamp.lamp_files();
+    // The eyes' new build is not well: everything goes back.
+    let mut units = all();
+    units.push((NEWER, newer()));
+    let binaries = [
+        ("lamp-eyes", "eyes 2 which crashes"),
+        ("lamp-mood", "mood 1"),
+        ("lamp-records", "records 1"),
+        ("lamp-newer", "newer 1"),
+    ];
+    publish(&mut lamp, manifest::ADDS_UPDATER, &binaries, &units);
+    assert!(
+        matches!(
+            lamp.round(),
+            Outcome::RolledBack {
+                sequence: 2,
+                after: Ok(()),
+                ..
+            }
+        ),
+        "{:?}",
+        lamp.said
+    );
+    assert_eq!(lamp.lamp_files(), before);
+    assert!(lamp.calls().contains(&format!("stop {NEWER}")));
+}
+
+#[test]
+fn a_product_unit_the_updater_does_not_list_keeps_the_rules_of_the_listed_ones() {
+    // Not an ordinary service: a socket, a timer and a unit install leaves
+    // out wait for an updater that lists them.
+    let mut lamp = product_lamp();
+    let socket =
+        "[Socket]\nListenStream=/run/lampos-newer/newer.sock\n[Install]\nWantedBy=lampos.target\n";
+    publish_newer(&mut lamp, ("lamp-newer.socket", socket.into()));
+    assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
+    assert!(!lamp.exists("/etc/systemd/system/lamp-newer.socket"));
+    assert!(!lamp.exists("/opt/lampOS/newer"));
+    // The lamp's own file of that name is left as it is, a masked one too.
+    let mut lamp = product_lamp();
+    fs::write(
+        lamp.root.join(format!("etc/systemd/system/{NEWER}")),
+        "[Service]\nExecStart=/bin/true\n",
+    )
+    .unwrap();
+    publish_newer(&mut lamp, (NEWER, newer()));
+    assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
+    assert_eq!(
+        lamp.read(&format!("/etc/systemd/system/{NEWER}")),
+        "[Service]\nExecStart=/bin/true\n"
+    );
+    // A user the lamp lacks: not added, and said, as for a listed unit.
+    let mut lamp = product_lamp();
+    fs::write(lamp.root.join("etc/passwd"), "root:x:0:0::/root:/bin/sh\n").unwrap();
+    publish_newer(&mut lamp, (NEWER, newer()));
+    assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
+    assert!(!lamp.exists(&format!("/etc/systemd/system/{NEWER}")));
+    assert!(
+        lamp.said
+            .iter()
+            .any(|line| line.contains("lamp-newer.service is not added")
+                && line.contains("user lampos")),
+        "{:?}",
+        lamp.said
+    );
+    // A text that starts no part through its link, or asks for a link a
+    // round does not write: said and left, the build still taken.
+    for (text, why) in [
+        (
+            "[Service]\nExecStart=/usr/bin/true\n[Install]\nWantedBy=lampos.target\n",
+            "does not start a part through its current link",
+        ),
+        (
+            "[Service]\nExecStart=/opt/lampOS/newer/current/lamp-newer\n[Install]\nAlias=other.service\n",
+            "Alias=",
+        ),
+    ] {
+        let mut lamp = product_lamp();
+        publish_newer(&mut lamp, (NEWER, text.into()));
+        assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
+        assert!(!lamp.exists(&format!("/etc/systemd/system/{NEWER}")));
+        assert!(
+            lamp.said
+                .iter()
+                .any(|line| line.contains("is not added") && line.contains(why)),
+            "{why}: {:?}",
+            lamp.said
+        );
+    }
+    // A lamp of its own units gets nothing, whatever the build carries.
+    let mut lamp = Lamp::new().with_linked_eyes("eyes 1");
+    publish_newer(&mut lamp, (NEWER, newer()));
+    lamp.round();
+    assert!(!lamp.exists(&format!("/etc/systemd/system/{NEWER}")));
+}
+
 /// A lamp already given lamp-mood at build `text`, enabled into
 /// `lampos.target`, whose last run is in `running`.
 fn with_mood(mut lamp: Lamp, text: &str, running: Running) -> Lamp {
@@ -563,21 +723,19 @@ fn control_starts(lamp: &Lamp) -> usize {
 }
 
 /// #6699, V2's case: a lamp-control that ended cleanly under an older build
-/// while a switch that keeps it up is on is started by a kept switch even
+/// is started by a kept switch even
 /// when the build did not change it, and by an up-to-date round: the round
 /// that installs a build is run by the updater the lamp had, so the new
 /// updater's first round finds the lamp up to date.
 #[test]
-fn lamp_control_ended_cleanly_with_its_switch_on_is_started_by_a_switch_or_an_up_to_date_round() {
-    let mut lamp = with_control(product_lamp(), "LAMP_SKILL_TASKS=on", ended("success"));
+fn lamp_control_ended_cleanly_is_started_by_a_switch_or_an_up_to_date_round() {
+    let mut lamp = with_control(product_lamp(), "", ended("success"));
     publish_all(&mut lamp, manifest::ADDS_UPDATER, "mood 1");
     assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
     assert_eq!(control_starts(&lamp), 1, "{:?}", lamp.calls());
     assert!(
-        lamp.said
-            .iter()
-            .any(|line| line
-                == &format!("started {CONTROL}, ended cleanly with LAMP_SKILL_TASKS on")),
+        lamp.said.iter().any(|line| line
+            == &format!("started {CONTROL}, ended cleanly, and lamp-control is always kept up")),
         "{:?}",
         lamp.said
     );
@@ -590,50 +748,24 @@ fn lamp_control_ended_cleanly_with_its_switch_on_is_started_by_a_switch_or_an_up
     lamp.systemd.units.insert(CONTROL.into(), ended("success"));
     assert_eq!(lamp.round(), Outcome::UpToDate(2));
     assert_eq!(control_starts(&lamp), 2, "{:?}", lamp.calls());
-
-    // The developers' door through a drop-in keeps it up as well.
-    let drop_in = lamp.root.join(format!("etc/systemd/system/{CONTROL}.d"));
-    fs::create_dir_all(&drop_in).unwrap();
-    fs::write(
-        drop_in.join("off.conf"),
-        "[Service]\nEnvironment=LAMP_SKILL_TASKS=off\nEnvironment=LAMP_CONTROL=on\n",
-    )
-    .unwrap();
-    lamp.systemd.units.insert(CONTROL.into(), ended("success"));
-    assert_eq!(lamp.round(), Outcome::UpToDate(2));
-    assert_eq!(control_starts(&lamp), 3, "{:?}", lamp.calls());
-    assert!(
-        lamp.said
-            .iter()
-            .any(|line| line == &format!("started {CONTROL}, ended cleanly with LAMP_CONTROL on")),
-        "{:?}",
-        lamp.said
-    );
 }
 
-/// Off by both switches it exits 0 by design and is left; a failed one is
-/// left as any failed part is; one its unit's condition skipped (no setup
+/// A failed one is left as any failed part is; one its unit's condition skipped (no setup
 /// marker) is left too, or every round would start it again (Twelve's P3
 /// on #6708).
 #[test]
-fn lamp_control_off_by_both_switches_or_failed_is_not_started() {
+fn lamp_control_failed_or_skipped_is_not_started() {
     let skipped = Running {
         condition: "no".into(),
         ..ended("success")
     };
-    let mut lamp = with_control(product_lamp(), "LAMP_SKILL_TASKS=on", skipped);
+    let mut lamp = with_control(product_lamp(), "", skipped);
     publish_all(&mut lamp, manifest::ADDS_UPDATER, "mood 1");
     assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
     assert_eq!(lamp.round(), Outcome::UpToDate(2));
     assert_eq!(control_starts(&lamp), 0, "{:?}", lamp.calls());
 
-    let mut lamp = with_control(product_lamp(), "", ended("success"));
-    publish_all(&mut lamp, manifest::ADDS_UPDATER, "mood 1");
-    assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
-    assert_eq!(lamp.round(), Outcome::UpToDate(2));
-    assert_eq!(control_starts(&lamp), 0, "{:?}", lamp.calls());
-
-    let mut lamp = with_control(product_lamp(), "LAMP_SKILL_TASKS=on", ended("exit-code"));
+    let mut lamp = with_control(product_lamp(), "", ended("exit-code"));
     publish_all(&mut lamp, manifest::ADDS_UPDATER, "mood 1");
     assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
     assert_eq!(lamp.round(), Outcome::UpToDate(2));

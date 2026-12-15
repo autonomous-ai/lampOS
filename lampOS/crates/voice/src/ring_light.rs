@@ -30,11 +30,6 @@
 //! the person's light is over it, is said on `light/outranked`, naming
 //! what is over it, so its asker is told it lost (#940).
 //!
-//! With `LAMP_SKILL_LIGHT_SPEAKING=on` as well (El on #1722), a request's
-//! light shown also tints the Speaking face ([`RingLight::held`],
-//! [`crate::ring_face::Face::skill_light`]), so a skill's light held through
-//! its words is seen with them; the other faces of a turn are their own.
-//!
 //! With `LAMP_LIGHT_KEEP=on` (the first builder on #1464) the person's light
 //! is also kept on disk ([`KEEP_PATH`]), written when it changes, at most
 //! once a second, so a lamp set warm at level 3 wakes up at level 3: the bus
@@ -86,25 +81,11 @@ const FRAMES_APART_US: u64 = 100_000;
 /// The switch for lights asked for that lapse (#940), off unless `on`.
 pub const REQUESTS_ENVIRONMENT: &str = "LAMP_LIGHT_REQUESTS";
 const REQUESTS_FLAG: &str = "--light-requests";
-/// The switch for a skill's light held tinting the Speaking face (El on
-/// #1722), off unless `on`; it needs [`REQUESTS_ENVIRONMENT`].
-pub const SPEAKING_ENVIRONMENT: &str = "LAMP_SKILL_LIGHT_SPEAKING";
-const SPEAKING_FLAG: &str = "--skill-light-speaking";
 /// The switch for keeping the person's light across a restart, off unless
 /// `on`, and where it is kept (the reset wipes it).
 pub const KEEP_ENVIRONMENT: &str = "LAMP_LIGHT_KEEP";
 pub const KEEP_PATH: &str = "/var/lib/lampOS/light/person.json";
-/// The switch for the person's light while the voice waits out a mute or a
-/// closed privacy switch (#1816), off unless `on`: `light/state` said and
-/// `light/command` taken with no session, the ring left as the wait has it.
-pub const WHILE_MUTED_ENVIRONMENT: &str = "LAMP_LIGHT_WHILE_MUTED";
 const KEEP_FLAG: &str = "--light-keep";
-/// A dev lamp's switch, off unless `on`: every pulse asked for is played,
-/// not one a minute per asker ([`LightPattern::PULSE_GAP_US`]), so a demo
-/// can pulse as often as it asks. Never on a product: there twice in a row
-/// is a nag (the first builder on #940).
-pub const EVERY_PULSE_ENVIRONMENT: &str = "LAMP_RING_EVERY_PULSE";
-const EVERY_PULSE_FLAG: &str = "--every-pulse";
 /// The kept light is written at most this often.
 pub const KEEP_EVERY_US: u64 = 1_000_000;
 
@@ -129,48 +110,12 @@ pub fn take(flags: &[String]) -> (bool, &[String]) {
     }
 }
 
-/// The ring worker's flag for a skill's light on the Speaking face, with
-/// `LAMP_SKILL_LIGHT_SPEAKING=on`.
-pub fn speaking_arguments_from_environment() -> Vec<String> {
-    speaking_arguments(std::env::var(SPEAKING_ENVIRONMENT).ok().as_deref())
-}
-
-fn speaking_arguments(value: Option<&str>) -> Vec<String> {
-    match value {
-        Some("on") => vec![SPEAKING_FLAG.to_owned()],
-        _ => Vec::new(),
-    }
-}
-
-/// The ring worker's flag for every pulse played, with
-/// `LAMP_RING_EVERY_PULSE=on` (a dev lamp's switch).
+/// Removed (the owner's 11 Dec "remove all switches", Queue #9075): the
+/// dev lamp's `LAMP_RING_EVERY_PULSE`, every pulse played. A pulse is one a
+/// minute per asker ([`LightPattern::PULSE_GAP_US`]) everywhere. Kept, with
+/// no flags, only because the coordinator still asks for them.
 pub fn every_pulse_arguments_from_environment() -> Vec<String> {
-    every_pulse_arguments(std::env::var(EVERY_PULSE_ENVIRONMENT).ok().as_deref())
-}
-
-fn every_pulse_arguments(value: Option<&str>) -> Vec<String> {
-    match value {
-        Some("on") => vec![EVERY_PULSE_FLAG.to_owned()],
-        _ => Vec::new(),
-    }
-}
-
-/// Take a leading `--every-pulse` off the ring worker's flags, after
-/// [`take_keep`].
-pub fn take_every_pulse(flags: &[String]) -> (bool, &[String]) {
-    match flags {
-        [flag, rest @ ..] if flag == EVERY_PULSE_FLAG => (true, rest),
-        _ => (false, flags),
-    }
-}
-
-/// Take a leading `--skill-light-speaking` off the ring worker's flags,
-/// after [`take`].
-pub fn take_speaking(flags: &[String]) -> (bool, &[String]) {
-    match flags {
-        [flag, rest @ ..] if flag == SPEAKING_FLAG => (true, rest),
-        _ => (false, flags),
-    }
+    Vec::new()
 }
 
 /// The ring worker's flag for keeping the person's light, with
@@ -195,7 +140,7 @@ pub fn take_keep(flags: &[String]) -> (Option<&Path>, &[String]) {
 }
 
 /// The person's light for the voice's muted wait (#1816), with
-/// [`WHILE_MUTED_ENVIRONMENT`] on, a ring (`ring`) and the bus on: the ring
+/// a ring and the bus available. The ring
 /// worker, which owns it in a session, does not run while the microphones
 /// are off, so the app's light row found the light not running. The same
 /// light as the ring worker's, kept on disk where [`KEEP_ENVIRONMENT`] says,
@@ -204,20 +149,14 @@ pub fn take_keep(flags: &[String]) -> (Option<&Path>, &[String]) {
 /// the ring (the privacy face, the asleep face, dark) stays. A bus that
 /// cannot be used is said once, and the wait goes on without it.
 pub fn while_muted_from_environment(ring: bool) -> Option<RingLight> {
-    let switch = std::env::var(WHILE_MUTED_ENVIRONMENT).ok();
     let flags = crate::bus_out::worker_arguments_from_environment();
     let root = crate::bus_out::take_root(&flags).ok()?.0;
     let keep = std::env::var(KEEP_ENVIRONMENT).ok();
-    while_muted(switch.as_deref(), ring, root.as_deref(), keep.as_deref())
+    while_muted(ring, root.as_deref(), keep.as_deref())
 }
 
-fn while_muted(
-    switch: Option<&str>,
-    ring: bool,
-    root: Option<&Path>,
-    keep: Option<&str>,
-) -> Option<RingLight> {
-    if switch != Some("on") || !ring {
+fn while_muted(ring: bool, root: Option<&Path>, keep: Option<&str>) -> Option<RingLight> {
+    if !ring {
         return None;
     }
     let keep = (keep == Some("on")).then(|| Path::new(KEEP_PATH));
@@ -311,9 +250,6 @@ pub struct RingLight {
     /// When each asker's last pulse began: a second inside
     /// [`LightPattern::PULSE_GAP_US`] is drawn as already played.
     pulses: Vec<(String, u64)>,
-    /// Every pulse played, not one a minute per asker
-    /// (`LAMP_RING_EVERY_PULSE=on`, a dev lamp's).
-    every_pulse: bool,
     /// Where a request's light is said reached, when switched on.
     reached: Option<Publisher>,
     /// Where the person's light is kept across a restart, when switched on.
@@ -323,9 +259,6 @@ pub struct RingLight {
     outranked: Option<Publisher>,
     /// The request the face shows, until its light is said reached.
     reaching: Option<Reaching>,
-    /// Whether the request shown tints the Speaking face too
-    /// (`LAMP_SKILL_LIGHT_SPEAKING=on`, [`RingLight::held`]).
-    speaking: bool,
 }
 
 /// A shown request's pattern, and its asker and light, so that only a new
@@ -402,11 +335,9 @@ impl RingLight {
                 pixels: None,
                 moving: None,
                 pulses: Vec::new(),
-                every_pulse: false,
                 reached: None,
                 outranked: None,
                 reaching: None,
-                speaking: false,
                 keep: keep.map(|path| Keep {
                     path: path.to_owned(),
                     written,
@@ -688,7 +619,7 @@ impl RingLight {
             return;
         };
         let mut since_us = drawn_at_us;
-        if moving.pattern.kind == PatternKind::Pulse && !self.every_pulse {
+        if moving.pattern.kind == PatternKind::Pulse {
             let gap = LightPattern::PULSE_GAP_US;
             self.pulses
                 .retain(|(_, at)| drawn_at_us.saturating_sub(*at) < gap);
@@ -705,27 +636,8 @@ impl RingLight {
         moving.since_us = Some(since_us);
     }
 
-    /// Play every pulse, not one a minute per asker (a dev lamp's
-    /// `LAMP_RING_EVERY_PULSE=on`).
-    pub fn every_pulse(&mut self, on: bool) {
-        self.every_pulse = on;
-    }
-
-    /// Let the request shown tint the Speaking face as well, with
-    /// `LAMP_SKILL_LIGHT_SPEAKING=on` and requests taken (El on #1722).
-    pub fn tint_speaking(&mut self, on: bool) {
-        self.speaking = on;
-    }
-
-    /// Whether the request shown tints the Speaking face
-    /// ([`crate::ring_face::Face::tints_speaking`]).
-    pub fn tints_speaking(&self) -> bool {
-        self.speaking
-    }
-
     /// The light a request holds on the face now, as the face's light: none
     /// under a self-test, for the person's own light, or without requests.
-    /// For the Speaking face's tint ([`crate::ring_face::Face::skill_light`]).
     pub fn held(&self) -> Option<Lit> {
         self.requested
             .as_ref()
@@ -849,24 +761,12 @@ mod tests {
         None
     }
 
-    /// #1816: the muted wait's light is opened only with the switch on, a
-    /// ring and a bus.
     #[test]
-    fn the_light_while_muted_is_off_unless_on_with_a_ring_and_a_bus() {
+    fn the_light_while_muted_needs_a_ring_and_a_bus() {
         let root = Root::new("light-while-muted");
-        for (switch, ring, bus) in [
-            (None, true, true),
-            (Some("yes"), true, true),
-            (Some("on"), false, true),
-            (Some("on"), true, false),
-        ] {
-            let root = bus.then_some(root.0.as_path());
-            assert!(
-                while_muted(switch, ring, root, None).is_none(),
-                "{switch:?} {ring} {bus}"
-            );
-        }
-        let light = while_muted(Some("on"), true, Some(&root.0), None).unwrap();
+        assert!(while_muted(false, Some(&root.0), None).is_none());
+        assert!(while_muted(true, None, None).is_none());
+        let light = while_muted(true, Some(&root.0), None).unwrap();
         assert_eq!(light.now(), &first());
     }
 
@@ -1190,13 +1090,6 @@ mod tests {
         let flags = ["--light-requests".to_owned(), "--x".to_owned()];
         assert_eq!(take(&flags), (true, &flags[1..]));
         assert_eq!(take(&flags[1..]), (false, &flags[1..]));
-        // A skill's light on the Speaking face (El on #1722): its own flag.
-        assert_eq!(speaking_arguments(Some("on")), ["--skill-light-speaking"]);
-        assert!(speaking_arguments(Some("true")).is_empty());
-        assert!(speaking_arguments(None).is_empty());
-        let flags = ["--skill-light-speaking".to_owned(), "--x".to_owned()];
-        assert_eq!(take_speaking(&flags), (true, &flags[1..]));
-        assert_eq!(take_speaking(&flags[1..]), (false, &flags[1..]));
     }
 
     /// The reviewer on #993: off unless switched on. A ring without
@@ -1284,7 +1177,7 @@ mod tests {
         // Its time passes: the person's light again, with no one asking.
         assert_eq!(ring.tick(until), Lit::of(true, "blue", 2));
         assert_eq!(ring.face(), &light(true, "blue", 2));
-        assert_eq!(ring.held(), None, "given back, nothing tints Speaking");
+        assert_eq!(ring.held(), None, "given back");
     }
 
     /// Resting frames at the ring's 25 ms pace from `at` for `for_us`,
@@ -1612,60 +1505,6 @@ mod tests {
         assert_eq!(shown(&mut ring, &mut at, 9, "skill:quiet", false), None);
         at += 10_000_000;
         assert_eq!(shown(&mut ring, &mut at, 10, "skill:quiet", true), Some(0));
-    }
-
-    /// A dev lamp's `LAMP_RING_EVERY_PULSE=on`: the same asker's second
-    /// pulse within the minute plays from its start, not as played; off
-    /// (the default and the product's), it is drawn as played.
-    #[test]
-    fn every_pulse_plays_each_pulse_on_a_dev_lamp_and_only_there() {
-        assert_eq!(
-            every_pulse_arguments(Some("on")),
-            vec![EVERY_PULSE_FLAG.to_owned()]
-        );
-        for value in [None, Some("off"), Some("ON"), Some("")] {
-            assert!(every_pulse_arguments(value).is_empty(), "{value:?}");
-        }
-        let flags = vec![EVERY_PULSE_FLAG.to_owned(), "--rest".to_owned()];
-        assert_eq!(take_every_pulse(&flags), (true, &flags[1..]));
-        assert_eq!(take_every_pulse(&flags[1..]), (false, &flags[1..]));
-        for (every, second) in [(false, Some(4_000_000)), (true, Some(0))] {
-            let root = Root::new(if every {
-                "every-pulse-on"
-            } else {
-                "every-pulse-off"
-            });
-            let (mut ring, _) = RingLight::on(&root.0).unwrap();
-            ring.every_pulse(every);
-            ring.take_requests(&root.0, "boot-test").unwrap();
-            let bus = Bus::new(&root.0).unwrap();
-            let mut glows = bus
-                .publisher_declared(LightRequest::TOPIC, &LightRequest::declaration(), "skills")
-                .unwrap();
-            let mut at = 0u64;
-            ring.tick(at);
-            let mut shown = |ring: &mut RingLight, at: &mut u64, number| {
-                looked(ring, at);
-                let mut asked = request(
-                    "skill:news",
-                    lamp_msgs::Priority::Skill,
-                    *at + 5_000_000,
-                    "red",
-                );
-                asked.pattern = Some(LightPattern {
-                    kind: PatternKind::Pulse,
-                    period_ms: 4_000,
-                    low: 1,
-                });
-                glows.publish_json(number, &asked).unwrap();
-                looked(ring, at);
-                ring.drew(*at, true);
-                ring.pattern().map(|(_, since)| *at - since)
-            };
-            assert_eq!(shown(&mut ring, &mut at, 1), Some(0));
-            at += 10_000_000;
-            assert_eq!(shown(&mut ring, &mut at, 2), second, "every_pulse {every}");
-        }
     }
 
     /// #940: two skills ask for the light at once. The newer is shown and

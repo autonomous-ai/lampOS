@@ -28,7 +28,21 @@ import threading
 import time
 from pathlib import Path
 
-os.environ.setdefault("MUJOCO_GL", "egl")
+
+def pick_gl():
+    """MUJOCO_GL, unless you set it: the first backend of this system that mujoco loads with, else none (physics without pictures).
+    A Linux with neither EGL nor OSMesa fails at `import mujoco` itself, so each is tried in a process of its own."""
+    if os.environ.get("MUJOCO_GL"):
+        return
+    for gl in ("cgl",) if sys.platform == "darwin" else ("egl", "osmesa"):
+        tried = subprocess.run([sys.executable, "-c", "import mujoco"], env={**os.environ, "MUJOCO_GL": gl}, capture_output=True)
+        if tried.returncode == 0:
+            os.environ["MUJOCO_GL"] = gl
+            return
+    os.environ["MUJOCO_GL"] = "disable"
+
+
+pick_gl()
 import mujoco  # noqa: E402
 import numpy as np  # noqa: E402
 
@@ -38,6 +52,8 @@ sys.path.insert(0, str(LAMP_DIR))
 import lamp_model  # noqa: E402
 
 DESK_TOP = 0.75
+HEAD_JOINTS = (3, 4)   # head roll and pitch, in servo order
+HELD_SOLIMP = (0.9999, 0.9999, 0.001, 0.5, 2)   # a stiff friction: the solver's default let the head creep 35 counts in 10 s
 # Where the lamp stands (world frame) and which way it faces: -y (toward the room's front; `lamp_place` turns the
 # lamp's own +x front by -90 degrees about z).
 LAMP_AT = (0.0, 0.45, DESK_TOP)
@@ -174,6 +190,8 @@ class World:
         # joint limp, under gravity and its own damping), and on puts them back.
         aid = self.lamp.aid
         self.torque = [True] * 5
+        self._friction = self.model.dof_frictionloss[self.lamp.dadr].copy()
+        self._solimp = self.model.dof_solimp[self.lamp.dadr].copy()
         self._gain = self.model.actuator_gainprm[aid, 0].copy()
         self._bias = self.model.actuator_biasprm[aid, 1:3].copy()
         mujoco.mj_forward(self.model, self.data)
@@ -203,6 +221,12 @@ class World:
     def set_torque(self, i, on):
         a = self.lamp.aid[i]
         self.torque[i] = on
+        # A limp head stays where it is, held by its gears: without this it fell under its own weight before lamp-body had
+        # switched its torque on (about 650 counts in 1 s), and the body found its head tipped and would not stand. The
+        # shoulder and the elbow still fall back to their fold, as a lamp's arm does.
+        if i in HEAD_JOINTS:
+            self.model.dof_frictionloss[self.lamp.dadr[i]] = self._friction[i] if on else lamp_model.FORCE_LIMIT
+            self.model.dof_solimp[self.lamp.dadr[i]] = self._solimp[i] if on else HELD_SOLIMP
         if on:
             # Torque back on holds where the joint is now, as a servo does: never a snap to a command from before it went limp.
             here = math.degrees(self.data.qpos[self.lamp.qadr[i]])
@@ -569,6 +593,20 @@ class Eyes:
             self.camera = camera
 
     def _run(self):
+        """The render thread. With no way to draw here (no EGL or OSMesa, a Mac with no accelerated OpenGL) the physics goes on without it."""
+        try:
+            self._render()
+        except Exception as error:  # noqa: BLE001 - whatever the GL library raises
+            if self.ready.is_set():
+                raise
+            why = str(error).strip().splitlines()[-1] if str(error).strip() else type(error).__name__
+            more = "" if sys.platform == "darwin" else " On Linux install libegl1 or libosmesa6."
+            print(f"mujoco-body: no head camera here: nothing can be drawn ({why}); the physics runs without pictures.{more}", flush=True)
+            self.sight.with_name("world.nodraw").touch()      # lamp-sim reads it: the browser's camera is the lamp's view then
+        finally:
+            self.ready.set()
+
+    def _render(self):
         from PIL import Image, ImageDraw, ImageFont
         model = self.world.model
         data = mujoco.MjData(model)

@@ -6,7 +6,6 @@
 //! keeps the lamp and here, at rest, eases its face into the same faint warm
 //! glow ([`lamp_ring::asleep::asleep_pixels`]) and back out on waking.
 //!
-//! Only with `LAMP_NIGHT_ASLEEP_FACE=on`, handed to the ring worker alone.
 //! It shapes the resting frame only: the ring stays the one writer, a cue
 //! paints over it as over any resting frame, and the person's light, on,
 //! wins. As with Mood ([`crate::ring_mood`]), the bus is read by a thread
@@ -26,18 +25,9 @@ use std::{
     time::Duration,
 };
 
-/// The switch: the night's sleep shows the asleep face only with `on`.
-pub const ENVIRONMENT: &str = "LAMP_NIGHT_ASLEEP_FACE";
-
-/// Whether the switch is on in this process's environment.
-pub fn enabled() -> bool {
-    std::env::var(ENVIRONMENT).is_ok_and(|value| value == "on")
-}
-
 /// Expression says its state every 200 ms and a state lasts 500 ms.
 const LOOK_EVERY: Duration = Duration::from_millis(100);
-/// How long after it was said a state still counts, shared with the body's
-/// night latch.
+/// How long after it was said a state still counts.
 #[cfg(test)]
 const LASTS_US: u64 = ExpressionState::LASTS_US;
 
@@ -199,13 +189,8 @@ impl RingNight {
             .fade
             .asleep_since
             .map_or(0, |since| now_us.saturating_sub(since));
-        let was_shown = self.said.shown;
         if let Some(line) = self.said.step(said, allowed, share, asleep_for_us) {
             eprintln!("lamp-voice ring: {line}");
-        }
-        // The face begins: told once, off the ring's loop (#7757).
-        if !was_shown && self.said.shown {
-            crate::did_ring::told(crate::did_ring::Face::NightSleep);
         }
         share
     }

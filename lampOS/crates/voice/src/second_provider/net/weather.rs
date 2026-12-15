@@ -1,5 +1,5 @@
 //! The weather for any place and day, asked of Open-Meteo only when the
-//! model calls [`NAME`] (`LAMP_SECOND_WEATHER=on`). The place asked about is
+//! model calls [`NAME`]. The place asked about is
 //! looked up by name, the lamp's own when none is named, then its forecast
 //! now and for the week ahead is fetched and answered in words for the day
 //! asked. Each place's forecast is kept [`KEPT_FOR`], so "and Saturday?"
@@ -12,8 +12,7 @@
 //! builder on #1712 (15:18): Open-Meteo, free and with no key. Only the
 //! place's name, the lamp's country's two-letter code with it
 //! ([`Weather::with_country`], #7593), and the place's coordinates leave
-//! the lamp, to Open-Meteo; with `LAMP_WEATHER_BACKUP=on` (off unless set,
-//! #7593), when its forecast can't be reached, the coordinates alone, to 4
+//! the lamp, to Open-Meteo; when its forecast can't be reached, the coordinates alone, to 4
 //! decimals, go to MET Norway (`api.met.no`) for the same forecast ([`met`]).
 pub mod met;
 
@@ -24,8 +23,6 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::time::Instant;
 
-/// The switch, in the voice service's environment.
-pub const ENVIRONMENT: &str = "LAMP_SECOND_WEATHER";
 /// The function's name, as the model calls it.
 pub const NAME: &str = "weather";
 /// A call waits this long for its place and its forecast together, then
@@ -85,11 +82,6 @@ pub const UNREACHED: &str = "the weather couldn't be reached just now";
 pub const NO_HERE: &str = "I don't know where the lamp is: ask them which place";
 /// The error a day the forecast does not reach answers.
 pub const NO_SUCH_DAY: &str = "the forecast doesn't reach that day";
-
-/// Whether the switch is on: `on` exactly.
-pub fn on(value: Option<&str>) -> bool {
-    value == Some("on")
-}
 
 /// The function as the model is told it ([`DESCRIPTION`]): two optional
 /// words, the place and the day.
@@ -293,20 +285,7 @@ const WEEKDAYS: [&str; 7] = [
     "Saturday",
 ];
 
-/// The days since 1 January 1970 of a `YYYY-MM-DD` date, as the forecast
-/// dates its days (Hinnant's `days_from_civil`).
-fn day_number(date: &str) -> Option<i64> {
-    let mut parts = date.splitn(3, '-').map(|part| part.parse::<i64>().ok());
-    let (year, month, day) = (parts.next()??, parts.next()??, parts.next()??);
-    if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
-        return None;
-    }
-    let year = if month <= 2 { year - 1 } else { year };
-    let era = year.div_euclid(400);
-    let of_era = year - era * 400;
-    let of_year = (153 * ((month + 9) % 12) + 2) / 5 + day - 1;
-    Some(era * 146_097 + of_era * 365 + of_era / 4 - of_era / 100 + of_year - 719_468)
-}
+use lamp_weather_skill::day_number;
 
 /// The day of the week of a `YYYY-MM-DD` date, as the forecast names its
 /// days. 1 January 1970 was a Thursday.
@@ -602,14 +581,10 @@ impl Weather {
         self
     }
 
-    /// The same, a forecast Open-Meteo can't be reached for, or answers
-    /// only with a server error for ([`met::backs_up`]), fetched with `backup` (MET Norway) in what is
-    /// left of the call's [`WITHIN`], its days the lamp's own by `offset`,
-    /// only while `switch` (`LAMP_WEATHER_BACKUP`) is exactly `on` (#7593).
-    /// While it is on, Open-Meteo's forecast leaves it
-    /// [`met::LEFT_FOR_IT`]; off, Open-Meteo has the whole 6 s as before.
-    pub fn with_backup(mut self, switch: Option<&str>, backup: Fetch, offset: met::Offset) -> Self {
-        self.backup = met::on(switch).then_some((backup, offset));
+    /// Inject transport and the local calendar for the native weather skill.
+    /// The backup shares the six-second request deadline with Open-Meteo.
+    pub fn with_backup(mut self, backup: Fetch, offset: met::Offset) -> Self {
+        self.backup = Some((backup, offset));
         self
     }
 
@@ -803,7 +778,7 @@ impl Weather {
 
     /// The forecast of `place` from the backup, when there is one and
     /// Open-Meteo's `error` is that it couldn't be reached or answered
-    /// only with a server error ([`met::backs_up`]): fetched within what is left before `until`
+    /// only with a server error ([`lamp_weather_skill::backs_up`]): fetched within what is left before `until`
     /// less its answer's [`FORECAST_ANSWERED_IN`], in Open-Meteo's shape
     /// ([`met::as_open_meteo`]), with how many ms it took. `None` when it
     /// isn't asked; the journal's words when it fails too, never the place.
@@ -814,23 +789,32 @@ impl Weather {
         now: i64,
         until: Instant,
     ) -> Option<std::result::Result<(Value, u128), String>> {
-        let (fetch, offset) = self.backup.as_ref().filter(|_| met::backs_up(error))?;
-        let failed = |why: &dyn std::fmt::Display| {
-            format!("the weather was not fetched: {error}; nor from the backup service: {why}")
-        };
-        let Some(url) = met::url(place.latitude, place.longitude) else {
-            return Some(Err(failed(&"no forecast request")));
-        };
+        let (fetch, offset) = self.backup.as_ref()?;
         let began = Instant::now();
-        let open_within = until
-            .saturating_duration_since(began)
-            .saturating_sub(FORECAST_ANSWERED_IN);
-        Some(match fetch(url, open_within).await {
-            Ok(answer) => met::as_open_meteo(&answer, offset(now), now)
-                .map(|forecast| (forecast, began.elapsed().as_millis()))
-                .ok_or_else(|| failed(&"its answer was not read")),
-            Err(why) => Err(failed(&why)),
-        })
+        let forecast = lamp_weather_skill::forecast(
+            met::failure(error),
+            (place.latitude, place.longitude),
+            now,
+            &**offset,
+            |url| {
+                fetch(
+                    url,
+                    until
+                        .saturating_duration_since(Instant::now())
+                        .saturating_sub(FORECAST_ANSWERED_IN),
+                )
+            },
+        )
+        .await?;
+        Some(
+            forecast
+                .map(|value| (value, began.elapsed().as_millis()))
+                .map_err(|why| {
+                    format!(
+                        "the weather was not fetched: {error}; nor from the backup service: {why}"
+                    )
+                }),
+        )
     }
 
     /// Where `name` was found before, while under [`PLACE_KEPT_FOR`] old.
@@ -1017,12 +1001,6 @@ mod tests {
         assert!(forecast.contains("forecast_days=7"));
     }
 
-    #[test]
-    fn the_switch_is_on_with_on_alone() {
-        assert!(on(Some("on")));
-        assert!(!on(Some("yes")) && !on(Some("")) && !on(None));
-    }
-
     /// Open-Meteo's geocoding answer for one place, as it gives it.
     fn geocoded(name: &str, country: &str, latitude: f64, longitude: f64) -> Value {
         json!({"results": [{"id": 1, "name": name, "latitude": latitude,
@@ -1171,8 +1149,8 @@ mod tests {
         assert_eq!(again.told, answered.told);
     }
 
-    /// A call naming no place is the lamp's own (`LAMP_PLACE`); with none
-    /// known it says so, and nothing is fetched.
+    /// Without a named place the lookup uses the lamp's place if known.
+    /// Otherwise it says so and fetches nothing.
     #[tokio::test]
     async fn the_weather_with_no_place_is_the_lamps_own() {
         let (canned, fetch) = Canned::new();

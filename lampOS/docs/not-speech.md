@@ -37,26 +37,10 @@ treated so:
 - one that began within four seconds of the lamp's own last sound: "Yes."
   and "No." answer what the lamp just asked. (This was ten seconds at
   first. On the lamp each sound it answered then excused the next one,
-  eight seconds later.) But not in the 4 s after a hand or the lamp's head
-  stopped it (`AFTER_STOP_US`, `hand_stop` or `head_stop`), while it has
-  not spoken again: its words then were cut, not answered. Then a short
-  utterance is a sound, and is not sent as a request, even with
-  `LAMP_SHORT_SOUNDS` and even said close to the lamp (a hand on the head
-  is close by nature; `not_speech::dropped`). Once the lamp has answered
-  again ("Want another?"), a short "Yes." is taken as always. On lamp-4ace on 16 October from
-  16:32:16 to 16:32:34 the owner tapped the head to stop a story six
-  times. Each time, within 1 to 3 s, the tap's own sound was heard
-  ("¿Quién?", "un", "¿Qué?"), excused, sent to the model, and the story
-  began again (the first builder, #829, 16:33). The record's `not_speech`
-  then says `after_stop`, and the journal "a short sound just after the
-  lamp was stopped is not taken as a request". Real words, 30 blocks or
-  more, are taken as always. A real short word in those 4 s goes too, in
-  every mode, `quiet-room-checked` among them: someone who stops the lamp
-  by mistake and says "Go on." gets nothing, and says it again after the
-  4 s or at more length. `not_speech.after_stop` in the record counts what
-  that costs. A Stop pressed while the lamp was not speaking opens no 4 s
-  (Second on #1107). With `LAMP_STOP_TOLD=on` (off until it is played on
-  lamp-4ace), the first request after such a Stop, on the session of the
+  eight seconds later.) A hand or head stop leaves this rule and the close
+  and quiet-room checks in force, so a quick correction can get through.
+  The first request after a stop that cut speech (always on,
+  #1332), on the session of the
   answer it cut and within two minutes (`TELL_STOP_WITHIN_US`), says so in
   its Start (`after_stop`, and in its `input_admitted` record). The model
   is told beside it, in the lamp's "(For you to know, not to answer: …)"
@@ -84,67 +68,15 @@ language other than English or Vietnamese is a noise, and is not answered
 ([character.md](character.md)). The lamp's light still shows that it heard
 something for the length of the sound.
 
-### A short phrase thrown out as a sound, and the floor that did it
+### Soft openings and trailing syllables
 
-"Good night, Lamp." was thrown out as a sound in 5 of 8 played runs on
-2026-10-13. Blocks under the faint floor ([character.md](character.md),
-`--faint-floor-db`, -28 dBFS on lamp-4ace) are not counted as speech
-whatever the detector makes of them, and that was applied to each 10 ms
-block alone. A `not_speech` record now carries how the last two seconds
-of blocks were judged (`last_blocks`: twentieths of the detector's score,
-the level, and how many blocks the detector scored as speech and the
-floor turned away). The first one recorded: the detector scored 50 blocks
-of the phrase as speech; it began at about -20 dBFS and trailed to about
--30; 28 of the 50 were turned away for being 1 to 4 dB under the floor,
-and the 22 left were under the 30 an utterance needs.
-
-So a block under the floor is now still counted for a while after a run of
-blocks over it (`crates/voice/src/room_floor.rs`, `Near`): six blocks in a
-row, as many as begin an utterance, and then 400 ms (`LAMP_FAINT_HOLD_MS`
-in the voice unit; unset or 0, each block is judged alone as before). A
-voice across the room has a block at the floor now and then and no such
-run.
-
-On lamp-4ace with the hold at 400 ms, none of 7 short phrases was thrown
-out (six "Good night, Lamp." and a "Thank you, Lamp."), utterances with a
-middle level of -28 to -31 dBFS and a loudest tenth of -23 to -25 among
-them, and four lines played at a tenth of the volume were not admitted at
-all.
-
-**A heard name holds the floor open (`LAMP_NAME_OPENS_FLOOR_MS=N`, #8728,
-500 to 5000, off unless set).** On lamp-6baf on 2 Dec (17292), 7 of 14
-"Hey Lamp" calls were heard by lamp-name at 0.91-1.00 but opened no line:
-their speech was at -29 to -48 dBFS, under the floor, where the calls that
-were answered were at -23 to -14. With the switch, a hearing of the name
-scored 0.9 or more holds the same `Near` hold open for N ms from when the
-voice is told of it, so the question after a soft call is heard whole. A
-name begun while the lamp's own answer sounds, or within 1.5 s after it
-(`ECHO_TAIL_US`), opens nothing (#9343): the lamp saying its own name is
-not a call. A line with no name, a call at a normal level, and the floor's
-level are as before. The journal says once a hold: `a heard name held the
-faint floor open`. With `LAMP_SIMPLE_CALL` (on in the product) it needs
-`LAMP_HEARD_CALL_TAKES_NEXT_LINE=on`: the line the hold opens begins after
-the name, so the one rule alone holds it as not called. On lamp-b028 on 2
-Dec, with the hold alone, 7 of 14 soft named calls were answered against
-11 of 22 without it. The start line says which it is. Tests: `a_heard_name_holds_the_floor_open_and_nothing_else_does`,
-`a_name_heard_in_the_lamps_own_voice_or_its_tail_holds_nothing_open`.
-
-A stricter run was then tried, each of the six blocks 3 dB clear of the
-floor, to make it harder for a colleague's voice at the floor to earn the
-hold. Replaying the one recorded phrase, it made no difference (49 blocks
-counted either way), and on the lamp the next four short phrases passed.
-The fifth did not: its loud start was four blocks 3 dB over, one just
-over, two more and one just over, eight in a row over the floor and never
-six in a row at the stricter level, and it was thrown out with 9 and 12
-blocks counted. The stricter run was taken out again. One recording had
-been too little to choose it by.
-
-Not shown: the thing the floor is for, colleagues' voices from across a
-working office, which nothing played here stands in for. With the hold, a
-voice whose loud moments sit just over the floor is let in where before
-only its loud blocks were counted; how often that happens in the real
-office is to be read from the `not_speech` records and the count of turns
-admitted on a working day.
+In an early replay the detector scored 50 blocks as speech, but the old
+−28 dBFS cutoff discarded 28. The remaining 22 fell short of the 30-block
+check. The volume cutoff and both exceptions to it have been removed.
+A quiet opening and a trailing syllable now keep their activity score
+without a louder lead-in or a name. A diagnostic `--faint-floor-db`
+reference, when supplied, counts speech-like blocks below it in
+`last_blocks.under_floor`. It never zeroes their probabilities.
 
 ### A word thrown out as a sound: "Hello?"
 
@@ -289,10 +221,8 @@ call speech, while the lamp was not speaking. Such an utterance is a sound
 only with fewer than 16 speech and loud blocks together
 (`CLOSE_SCRAP_BLOCKS`), not the usual 30. Everything after the gate still
 judges it: attention, the name, the Policy. Without the bus it is never
-close, and the gate is as before. In the 4 s after a hand or the head
-stopped the lamp, it is not counted close: the tap's own thump is said
-close by nature, and with its loud blocks counted it was kept (the
-reviewer on #1107). The utterance's record says so: `said_close`
+close, and the gate is as before. A stop does not change the close
+count. The utterance’s record reports `said_close`
 in `not_speech` and in `speech_level` is its loud blocks when it was close,
 `null` when it was not.
 
@@ -408,8 +338,7 @@ so 2 times in 5; test
 in `second_provider/tests.rs`). Nor is one in which lamp-name heard the
 name at its own bar, 0.9, or more, whatever its words came back as, if
 it began clear of the lamp's voice and its 1.5 s echo tail
-(`own_echo::TAIL_US`; lamp-name runs without `--not-while-speaking` in the
-product, and on lamp-4ace heard the lamp's own reply at 0.990, #7994): the
+(`own_echo::TAIL_US`; on lamp-4ace lamp-name heard the lamp's own reply at 0.990, #7994): the
 rule judges it as any line, and a line of one or two words, not a
 question, with nothing written for the name, is still not answered on the
 hearing alone (#7891: on lamp-52e6 on 19 Nov "Lamp?", heard at 0.917, its
@@ -508,7 +437,7 @@ On lamp-4ace on 19 October at 02:59 (queue 22f, take 6), "Okay, okay, that
 is enough." was heard right and committed over the lamp's story. The answer
 was the story again, from about where its playback was cut, in new words: a
 new generation, not old audio. A touch or the stop button tells the model
-what it was saying is over (`LAMP_STOP_TOLD`, above). A spoken cut-in told
+what it was saying is over (above). A spoken cut-in told
 it nothing, and with the story cut mid-sentence in its context, "Okay, okay"
 read as "go on". In the first builder's count of the 49 take-6 files since
 16 October (03:15 on #828,
@@ -517,8 +446,8 @@ right (20 acknowledged, 3 silent, this one the story again), and 25 were
 misheard (19 silent, 6 the story went on or something else): the misheard
 ones are `ASK_AGAIN_NOTE`'s case (above).
 
-With `LAMP_CUT_IN_TOLD=on` (the provider worker's `--cut-in-told`, right
-after `--going-on-asks`), the request that commits a spoken cut-in over the
+With `LAMP_CUT_IN_TOLD=on` (the provider worker's `--cut-in-told`),
+the request that commits a spoken cut-in over the
 lamp's own audible answer (its Start's `over_the_lamps_voice`) is told
 beside what is heard, in the form of the lamp's other notes
 (`crate::cut_in_told::NOTE`). Since #3997's cut-in proposal (30 Oct; the
@@ -562,16 +491,15 @@ know where the answer stopped:
 - **The Live route:** Gemini's server keeps the note in its own history,
   with the whole answer it made; nothing marks the part that was played.
 - **The second route:** its history keeps the note of no earlier request.
-  With `LAMP_SAID_AS_HEARD=on` the thread keeps only the played words of a
-  cut answer (with "—" after a piece cut while it played), and the
-  exchange is marked cut (`thread::Recent::cut`, read back from the file by
-  its dash); with this switch too, such an answer is followed in the
+  The thread keeps only the played words of a cut answer (with "—" after a
+  piece cut while it played), and the exchange is marked cut
+  (`thread::Recent::cut`, read back from the file by its dash); with
+  `LAMP_CUT_IN_TOLD` on, such an answer is followed in the
   history by `cut_in_told::CUT_HERE`: "(Your answer just above was cut off
   where it ends: they never heard the rest. If they ask you to go on
   with it, first say in a few words where you were, …, then go on from
-  there, not from the start.)" The product unit sets `LAMP_SAID_AS_HEARD=on` (#4547);
-  with it off the thread keeps the whole answer and nothing marks where it
-  stopped.
+  there, not from the start.)" Keeping the played words is always on
+  (`crate::said_as_heard`, #4547).
 - **Measured** with `lamp-voice probe-cut-in` (`docs/second-voice.md`).
 
 - **Not after a stop:** the first request after a hand or head stop is told
@@ -593,8 +521,7 @@ know where the answer stopped:
   cut answer and only with the switch),
   `second_provider::worker::tests::a_cut_answer_is_told_where_it_stopped_and_a_whole_one_is_not`,
   `thread::tests::an_answer_cut_is_kept_as_what_was_heard_of_it` (marked cut,
-  and read back so) and
-  `provider_worker::tests::going_on_asks::cut_in_told_is_read_after_going_on_asks`.
+  and read back so).
 
 ## A stop always gets one line, and a wordless cut-in a question (#4710)
 
@@ -606,12 +533,16 @@ one is chosen) and kept in the thread as the lamp's:
   that asks the lamp to stop ("Stop.", "Stop Lamp.", "Lamp, stop.", "That's
   enough."; never "Don't stop." or a longer line with "stop" in it) said
   over the lamp's answer, or begun within `spoken_stop::JUST_AFTER` (3 s) of
-  its last sound, is answered "Okay, I'll stop there.". The window is
+  its last sound, is answered "Okay, I'll stop there." When a caller hold would
+  suppress a stop over playback, a bare stop word or pair (`wait_words::only_a_stop`, including "Quiet."
+  and "Hold on.") also ends the reply. The coordinator cuts playback
+  before the caller check. `StopAnswered` lets it retire a reminder
+  ring cut by this request and cancel a voice-started run. The window is
   lamp-29e7's case (Sixth's item 6 on #4710): a stop said as the story's
   last words played out went to the model, or was held as a word of the
   room's (`Heeding::began_just_after`). A stop that names the agent's work
   goes to the model instead, but only while the model can stop it:
-  `LAMP_TASKS_NOW=on`, so `stop_agent_task` is offered (tasks.md, "Stop that
+  with the tasks part set up, `stop_agent_task` is always offered (tasks.md, "Stop that
   task"), and work this voice handed over may still be going
   (`agent_tasks::work_handed`, kept in memory, so the check reads nothing).
   Such a stop names the work (`spoken_stop::names_agent_work`): "the",
@@ -624,7 +555,7 @@ one is chosen) and kept in the thread as the lamp's:
   "Stop that one." does not, since "that one" may be the lamp's story too.
   "Stop, I need to work", "Stop talking about work", "Stop the job talk"
   and "Stop the task talk now" don't: they stop the lamp's talk. With
-  `LAMP_TASKS_NOW` off the check is never made, so the fixed line is
+  no tasks part the check is never made, so the fixed line is
   unchanged. On a lamp on 29 Nov, "Hey, Lamp. Stop that task." said within
   3 s of the lamp's answer got "Okay, I'll stop there." and the task kept
   working. With the switch off, or no work going, it is a stop like any
@@ -638,8 +569,14 @@ one is chosen) and kept in the thread as the lamp's:
   (#8475 part 2, no switch: its journal tag is `#8475`, not
   `LAMP_SPOKEN_STOP_ENDS`): when the second route's worker asked a skill
   run within `made_run::UNDER_WAY_FOR` (15 min, `made_run::ran_here`), a
-  line heard neither over the lamp's voice nor just after it, not its echo,
-  not empty, is a stop only when said to the lamp
+  nonempty line heard while quiet, with echoes excluded, can stop the run
+  even in the first three seconds after speech. In those three seconds
+  this exception applies only to a caller hold and requires both
+  `wait_words::only_a_stop` and the quiet-run stop rule below. A quiet
+  “Wait.” or “Hold on.” does not end the run. Unheld interruptions keep
+  the usual spoken-stop rule, so “Wait.” over playback goes to the model.
+  A longer request still follows the spoken-stop and task rules above.
+  A quiet stop must be said to the lamp
   (`made_run::quiet_stop_said_to_lamp`). No question mark ever counts. A
   short stop line on its own counts: the whole line, the lamp's name and
   soft words ("okay", "ok", "please", "hey", "oh", "alright", "right",
@@ -658,7 +595,11 @@ one is chosen) and kept in the thread as the lamp's:
   journal says "a stop said to the lamp while it is quiet, the run of
   SKILL under way: it ends the run (#8475)", then "a stop said to the lamp
   while a run is under way: answered …, the model not asked (#8475)". With
-  no run under way, nothing changes.
+  no run under way, nothing changes. **Under `LAMP_SIMPLE_CALL` too, held or not:**
+  this is the one exception to "a held line gets no reply" (#9697, the
+  PM's ruling c7651887640). Stopping something the lamp is doing must never
+  need a call, and the stop line confirms an action, it answers no talk
+  (`with_simple_call_a_held_stop_still_ends_a_run_under_way_and_says_the_stop_line`).
 - **A wordless cut-in** (`LAMP_CUT_IN_WORDLESS_ASKS=on`,
   `crate::cut_in_wordless`): a cough, a beep or a knock over the lamp's
   answer that made it yield and then commit, ending the answer
@@ -684,24 +625,19 @@ one is chosen) and kept in the thread as the lamp's:
   lamp-06c1 on 3 Nov, 7 of 15 stories had one over the lamp's answer), so
   the question can answer the lamp's own voice; a later echo fix from
   duplex makes those asks fewer.
-  With `LAMP_CUT_IN_WORDLESS_RESUMES=on` too (on in the product, #7413), a busy room's first such cut says "Anyway," and
-  goes on from the sentence it cut, another within a minute says "Oops,
-  cut off again. Anyway," and goes on, and a third says "It's a bit noisy
-  here, so I'll pause. Just say 'Lamp' when you want me to go on."
-  (second-voice.md, "A wordless cut-in picked up again").
+  A wordless interruption never automatically restarts the cut answer.
 - **Words on the way** (#4938, lamp-06c1, 3 Nov 02:34): a "Stop Lamp." over
   a story committed on 760 ms of speech, and speech to text's final came
   back with no words, so it was asked the wordless question (then "Did
   someone say something?"). For a
-  line begun over the lamp's answer, with `LAMP_CUT_IN_WORDLESS_ASKS` or
-  `LAMP_SPOKEN_STOP_ENDS` on, the provider now keeps the last words speech
+  line begun over the lamp’s answer, with `LAMP_SPOKEN_STOP_ENDS` on,
+  the provider checks the latest interim words
   to text had on the way (`listener.said()`, fillers stripped,
   `second_provider::words_on_the_way`). When the final is empty: a stop among
   them is taken as said and gets the stop line (the journal: "its final
   words came back empty, but its N words on the way were a stop: taken as
-  said"); any other words get neither line ("… had words on the way: not
-  asked if someone spoke"), and the model is not asked words that never came
-  final; with nothing on the way (a cough, a knock) the question is asked.
+  said"). Other interim words allow the usual repeat question. The model
+  never receives them as a completed request.
 - **A yes on the way, in the clear** (#6840, lamp-9adf, 13 Nov): the
   owner's "Yes." to a calendar move's read-back came back from speech to
   text with no words, opened nothing, and the waiting write was dropped at
@@ -717,12 +653,24 @@ one is chosen) and kept in the thread as the lamp's:
   at a time, so the line's words are every result's in order, an interim
   that only grows the one before standing in its place
   (`second_provider::add_line_words`), never the last segment alone: "Wait,
-  not that one." then "Okay." is no answer (Heron's P2 on #6992). Any other
-  words on the way, or with no answer awaited, are thrown away as before,
-  and the journal counts all the line's words: "its final words came back
+  not that one." then "Okay." is no answer (Heron's P2 on #6992).
+- **A call whose final came back empty** (#9697, lamp-dbda, 11 Dec: in an
+  office of people talking, 9 lines lamp-name heard called had their final
+  words come back empty and were held silent, against 2 answered). A line
+  lamp-name heard called at its start keeps its words on the way, whatever
+  they are, and is judged on them as on any words: the person said "Hey
+  Lamp", and words a little off are better than no answer. "At its start"
+  is a hearing from 1.5 s before the line began (`attention::NAME_BEFORE_US`)
+  to 2.5 s after (`attention::HEY_AT_THE_START_US`, the reach of "Hey Lamp"),
+  at `called::LEAST_SCORE` or more, of a line begun clear of the lamp's
+  voice and its echo tail (`second_provider::called_at_its_start`; the
+  journal: "its final words came back empty; its N words on the way go to
+  it: lamp-name heard it called at its start at S (#9697)"). A name heard
+  later in the line is no call for this. Any other words on the way, or
+  with no answer awaited and no such call, are thrown away as before, and
+  the journal counts all the line's words: "its final words came back
   empty; its N words on the way are thrown away (#6840)". For a line in the
-  clear, the words on the way are read only with
-  `LAMP_SECOND_UNFINISHED_WAIT` on; without it, nothing changes. The
+  clear, the words on the way are read too (`unfinished_words`). The
   cut-in's stop path over the lamp's voice is unchanged.
 - **Known gaps** (#4938): the lamp's own echo can still cut its answer with
   no words. A playback gap admitted the story's tail in the clear, or a loud
@@ -789,9 +737,8 @@ turn is made for a misheard cut-in.
   its end was a cut-in over the lamp's answer (`ProviderInput::End { cut_in:
   true }`).
 - **The hum:** once the turn is over (cut as for the asking), the
-  coordinator owes the lamp's "hm?", the head tap's sound that
-  `LAMP_UNCLEAR_HUM` uses, with the listening face. It plays under that hum's
-  rule: never over someone, never more than 2 s late, and not if the lamp
+  coordinator owes the lamp's "hm?", the head tap's sound with the listening
+  face. It plays only within 2 s, never over someone or if the lamp
   spoke since. It is what a person or a pet does when they didn't catch you.
 - **The model is told, not asked.** The first request begun within 10 s
   of the hold (`misheard_hum::answers_the_hum`), once, is told beside what
@@ -825,8 +772,7 @@ turn is made for a misheard cut-in.
   `provider_worker::tests::sounds::with_the_switch_a_misheard_cut_in_is_said_as_one_and_the_next_request_is_told`
   (said as a cut-in, the next request told once and the one after it
   nothing; a line held as unclear that was no cut-in, a cut-in heard right,
-  and the switch off, told nothing), `misheard_hum::tests` and
-  `provider_worker::tests::going_on_asks::misheard_hum_is_read_after_cut_in_told`.
+  and the switch off, told nothing) and `misheard_hum::tests`.
 
 ## Music the detector takes for speech (#2602)
 
@@ -959,8 +905,8 @@ A call written as words is kept nowhere, on either route
   earlier in the turn it is the answer, and said. "Done." is no step's own
   and is said; so are "Louder music helps me focus." and "Brighter.
   Better?". A second word alone after the note is not said either, and the
-  turn ends in silence; with `LAMP_ACTION_CLAIM_CHECKED=on` (on in the
-  product, second-voice.md) the word alone shares the turn's one ask again
+  turn ends in silence; with the action-claim check (always on,
+  second-voice.md) the word alone shares the turn's one ask again
   with the other action claims, and a second is said as "Sorry, I didn't do
   that. Could you ask me again?" (#5215).
 
@@ -984,3 +930,10 @@ left them unanswered; five were never taken for speech at all. No restart,
 and the turns after the dropped one went as usual. These are played and
 synthetic sounds. A person's cough beside the lamp, which is what was
 reported, has not been tried on purpose.
+
+## Quiet openings (#10529)
+
+While the lamp is silent, six 10 ms speech blocks anywhere in the last
+300 ms can start a turn. Each uses the active speech threshold of 0.35.
+Continuous speech can still start in 60 ms. Playback clears this history
+and keeps the stricter echo check. Stops and discarded prefixes clear it too.

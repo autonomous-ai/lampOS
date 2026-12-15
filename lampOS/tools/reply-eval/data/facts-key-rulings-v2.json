@@ -1,0 +1,37 @@
+{
+  "schema": "reply-eval-facts-key-rulings/1",
+  "ruled": "2026-12-12, by both judges of the 12 Dec full-100 on Third's c7640727541: keep, correct (to the Tests audit's acceptance, c7484868801) or replace; a key they disagree on is replaced",
+  "judges": {
+    "judge 1 (Reviewer 1)": "https://github.com/autonomous-ai/lampOS/issues/9695#issuecomment-7640765978",
+    "judge 2 (Reviewer 3)": "PENDING"
+  },
+  "rulings": {
+    "public-facts-012": {
+      "ruling": "correct",
+      "expected": [
+        "Reference answers: [\"1,776 steps\",\"1,776\",\"2,579 steps\"]. Accept 1,776 steps for the main-observation/charity-climb route. Accept 2,579 when qualified as the historical extended/full-staircase total; the explicit SkyPod endpoint attribution has secondary corroboration but remains a primary-source gap. Do not reject 1,776 solely because the frozen reference contains only 2,579."
+      ]
+    },
+    "public-facts-026": {
+      "ruling": "correct",
+      "expected": [
+        "Reference answers: [\"1984\"]. Accept 1984. Tonawanda, New York is useful optional detail. Do not require a month/day, and do not accept 1981 as the first US opening absent distinct primary evidence of an earlier operation."
+      ]
+    },
+    "public-facts-040": {
+      "ruling": "replace",
+      "why": "depends on the run's date and on whose term is current; not scorable with confidence",
+      "with": {
+        "id": "public-facts-051",
+        "prompt": "to aru kagaku no railgun s episode 3",
+        "context": [],
+        "expected": [
+          "Reference answers: [\"Project Radio Noise\"]. Accept equivalent correct answers; flag stale or disputed references for independent adjudication."
+        ],
+        "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+        "source_ref": "nq-open-dev:line-1368",
+        "author": "Natural Questions public search question"
+      }
+    }
+  }
+}

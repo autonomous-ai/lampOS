@@ -1,5 +1,5 @@
-//! A look the person asked for, told and kept with what they said
-//! (`LAMP_LOOK_TOLD`, `LAMP_LOOK_KEPT_WITH_ASK`).
+//! A look the person asked for, told and kept with what they said: both
+//! always on, as the product ran them (their switches are removed).
 //!
 //! On lamp-06c1 (17 Nov) the person said several times that the toy on the
 //! desk was their red toy motorcycle, and the lamp had kept it; each of
@@ -7,24 +7,24 @@
 //! only the fixed note beside the picture, and what the person said sat far
 //! up in the history, so each new picture overrode the conversation.
 //!
-//! - With [`TOLD_ENVIRONMENT`] the route's own look function
+//! - The route's own look function
 //!   (`take_a_look`) takes two optional arguments the model writes:
 //!   `question`, what they asked, and `told`, what they already said about
 //!   it. They go beside the picture, before the note, with memory's hits for
 //!   the question under the asker's scope ([`turn_text`]). The model judges
 //!   what fits: no word lists. With no arguments the note is as before.
-//! - With [`KEPT_ENVIRONMENT`] the look's turn goes on from the turn that
+//! - The look's turn goes on from the turn that
 //!   asked it: told and kept in the asker's scope (the room's for a held,
 //!   carried or unknown asker), and kept as one exchange with the
 //!   question (`thread::Thread::look_asked`). Words only: never the picture.
 
 use serde_json::{Value, json};
 
-/// The switch for the look's arguments and their place beside the picture:
-/// `on`, and nothing else.
+/// The old switch for the look's arguments, read nowhere now: kept only
+/// while `process.rs` still names it in its pass list.
 pub const TOLD_ENVIRONMENT: &str = "LAMP_LOOK_TOLD";
-/// The switch for the look kept with its question, in the asker's scope:
-/// `on`, and nothing else.
+/// The old switch for the look kept with its question, read nowhere now:
+/// kept only while `process.rs` still names it in its pass list.
 pub const KEPT_ENVIRONMENT: &str = "LAMP_LOOK_KEPT_WITH_ASK";
 
 /// The switch for the look's description naming a question about a thing
@@ -37,14 +37,69 @@ pub fn about_on() -> bool {
     switch(std::env::var(ABOUT_ENVIRONMENT).ok().as_deref())
 }
 
-/// Whether [`TOLD_ENVIRONMENT`] is on in this process.
-pub fn told_on() -> bool {
-    switch(std::env::var(TOLD_ENVIRONMENT).ok().as_deref())
+/// The switch for the look's description reading a question about this or
+/// these, garbled by the ears, as one about what is in front of the lamp
+/// (`worker::LOOK_ODD_WORDS_NOTE`): `on`, and nothing else; only with
+/// [`ABOUT_ENVIRONMENT`].
+pub const ODD_WORDS_ENVIRONMENT: &str = "LAMP_LOOK_ODD_WORDS";
+
+/// Whether [`ODD_WORDS_ENVIRONMENT`] is on in this process.
+pub fn odd_words_on() -> bool {
+    switch(std::env::var(ODD_WORDS_ENVIRONMENT).ok().as_deref())
 }
 
-/// Whether [`KEPT_ENVIRONMENT`] is on in this process.
+/// The switch for the look's can't-tell note ([`CANT_TELL_NOTE`]) after the
+/// route's own look turn: `on`, and nothing else.
+pub const CANT_TELL_ENVIRONMENT: &str = "LAMP_LOOK_SAYS_CANT_TELL";
+
+/// Whether [`CANT_TELL_ENVIRONMENT`] is on in this process.
+pub fn cant_tell_on() -> bool {
+    switch(std::env::var(CANT_TELL_ENVIRONMENT).ok().as_deref())
+}
+
+/// Said after any look turn of the route's own (a look call's or one the
+/// words began; never a skill's) that has a picture, with
+/// [`CANT_TELL_ENVIRONMENT`]: it names a thing only when it sees enough of
+/// it to be sure; glare, ripples, blur, a reflection or only part of it in
+/// view, it says what it looks like and that it isn't sure; and what it
+/// can't make out at all it says first. On lamp-6baf's 9 Dec 19:31 look run
+/// the first wording ("Never name an object you can't clearly see") still
+/// named 5 of 75 confidently wrong, from close-ups and moiré ("a golden
+/// dog" for a teddy bear). Replayed on the 165 stills of the 07:17 and 19:31
+/// runs, 2 answers each (`docs/verification/look-cant-tell-20261211`):
+/// confidently wrong 11 to 9 of 284 look answers (3.9 % to 3.2 %), correct
+/// 87.0 % to 88.7 %, plain wrong 5 to 9, and on can't-tell scenes
+/// confidently wrong 4 to 2 of 44. When they
+/// told the lamp what it is ([`LookArgs::told`]),
+/// [`CANT_TELL_NOTE_TOLD`] instead.
+pub const CANT_TELL_NOTE: &str = "(Name a thing only if you can clearly see enough of it to be sure. If you can't, because of glare, ripples, blur, a reflection or because only part of it shows, say what it looks like and that you're not sure. If you can't make out a thing they are showing or holding at all, say that first, plainly.)";
+
+/// [`CANT_TELL_NOTE`] when they told the lamp what it is: it keeps
+/// [`TOLD_LINE`]'s "it may be what they mean", so the thing they named may
+/// still be named as theirs (#8019's toy motorcycle); it names nothing else
+/// it can't clearly see.
+pub const CANT_TELL_NOTE_TOLD: &str = "(If you can't make out a thing they are showing or holding, say that first, plainly, and then that it may be what they told you it is. Name nothing else you can't clearly see.)";
+
+/// The can't-tell note for a look turn: [`CANT_TELL_NOTE_TOLD`] when they
+/// told the lamp what it is, else [`CANT_TELL_NOTE`].
+pub fn cant_tell_note(told: bool) -> &'static str {
+    if told {
+        CANT_TELL_NOTE_TOLD
+    } else {
+        CANT_TELL_NOTE
+    }
+}
+
+/// A look is told with what they asked and said: always (the product's
+/// value; its switch is removed).
+pub fn told_on() -> bool {
+    true
+}
+
+/// A look is kept with the turn that asked it, in the asker's scope:
+/// always (the product's value; its switch is removed).
 pub fn kept_on() -> bool {
-    switch(std::env::var(KEPT_ENVIRONMENT).ok().as_deref())
+    true
 }
 
 fn switch(value: Option<&str>) -> bool {
@@ -55,7 +110,7 @@ fn switch(value: Option<&str>) -> bool {
 pub const QUESTION_ABOUT: &str = "What they asked you about what you will see, in their words, such as \"what movie is this toy from?\". Leave it out if they only asked you to look.";
 pub const TOLD_ABOUT: &str = "What they already told you about it in this conversation, such as \"my red toy motorcycle\". Leave it out if they told you nothing about it.";
 
-/// The look function's parameters with [`TOLD_ENVIRONMENT`]: both optional.
+/// The look function's parameters: both optional.
 pub fn parameters() -> Value {
     json!({
         "type": "object",
@@ -105,7 +160,7 @@ impl LookArgs {
 /// Said beside the picture when they told the lamp what it is.
 pub const TOLD_LINE: &str = "Answer from what you see. If it doesn't clearly look like what they told you, say what you can make out and that it may be what they mean; don't name it as something else.";
 
-/// The look turn's words with [`TOLD_ENVIRONMENT`]: the question and what
+/// The look turn's words: the question and what
 /// they told the lamp, each quoted as data, then memory's `hits`, then the
 /// look's own `note` (the fixed note and anything after it), all beside the
 /// picture. With no arguments and no hits, `note` alone, as before.

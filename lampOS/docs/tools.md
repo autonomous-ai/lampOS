@@ -271,7 +271,7 @@ and none of the skills' own (`crate::use_skill`):
   At most 4,096 bytes (`SECTION_MOST_BYTES`). While every line fits they
   are told whole in the tools file's order, as before. Past it the lines
   keep that order, but the core skills' (the tools file's `core`:
-  `dance`, `lamp_help`, `set_pose`, `wellbeing_nudges`, and
+  `dance`, `lamp_help`, `set_pose`, `move_lamp`, `wellbeing_nudges`, and
   `prepare_to_unplug` and `stay_plugged_in` with `LAMP_UNPLUG=on`) are
   kept whole first; every other skill is given a short line, its name and
   its description's first sentence, at most 200 bytes of it
@@ -289,8 +289,7 @@ and none of the skills' own (`crate::use_skill`):
   room from the thread as it keeps the room for what it can't do right now;
   the cascade (`LAMP_VOICE_ROUTE=second`) tells it in each turn's system
   message.
-- **`when` lines** (#6218, `LAMP_USE_SKILL_SUMMARY=on` on lamp-skills, off
-  unless set). With the switch, the tools file gives a `when` beside its tools
+- **`when` lines** (#6218). The tools file gives a `when` beside its tools
   (`lamp_skills::tools_file`): by tool, a line of at most 200 bytes. It comes
   from `SKILL.md`'s `when:`, a `[stop]`'s `when`, or `stay_plugged_in`'s own
   line, and says when to call the skill and when not. It also keeps what the
@@ -354,8 +353,8 @@ and none of the skills' own (`crate::use_skill`):
     such a call, from the skills' tools file, with no model call; the
     journal says "the heard words set kind=… all=… (the model sent …)".
     The rules and the word map are in [skills.md](skills.md), row `[stop]`.
-- **A plain ask that must call its skill** (`LAMP_SKILL_ASKED=on`, the
-  second route, on in the product unit; #5744, #5745): a line that is only
+- **A plain ask that must call its skill** (always, on the second
+  route; #5744, #5745): a line that is only
   "movie light", "reading light", "night light", "light show", "party
   lights" and the like, beside a greeting, the lamp's name, "wait",
   "please" or a request said before it ("show me a", "can you", "I'd
@@ -406,8 +405,7 @@ and none of the skills' own (`crate::use_skill`):
   code as round 1, through the round's call path (the Policy's hold, a
   look its answer asks for), and the model words the result; see
   [skills.md](skills.md#a-skill-asked-for-by-its-name-runs-in-code-6772).
-- **A plain ask to make a skill** (`LAMP_MAKE_SKILL_ASKED=on`, the second
-  route, on in the product unit; #6835): a line that is one sentence, opens with "make (me) a (new) skill" or the
+- **A plain ask to make a skill** (always, on the second route; #6835): a line that is one sentence, opens with "make (me) a (new) skill" or the
   like, says what it does, and has no word that may take it back, doubt it
   or put it off ("no", "wait", "actually", "not", "later", …) has its first chat round sent
   with `tool_choice` naming `make_skill`, when `make_skill` is declared
@@ -417,8 +415,10 @@ and none of the skills' own (`crate::use_skill`):
   `the_played_make_sends_a_tool_choice_for_make_skill_when_declared`.
   Round 1 says in the journal what it was offered and forced, and whether
   the line asked to make a skill (`request N: round 1: task_offered=…
-  make_offered=… forced=… make_ask=… sentences=… ask_in=… opening=…`,
-  #8022 case 2).
+  make_offered=… forced=… make_ask=… sentences=… ask_in=… opening=…
+  standing=…`, #8022 case 2; `standing`, `y` or `n` whether it reads as a
+  phrase trigger ask, forced only with `LAMP_STANDING_MAKE_ASKED`, and `?`
+  when the last message is no person's line, #10046).
 - **A skill installed or removed** changes no function's name, so each skill
   `use_skill` reaches is counted as `use_skill:<skill>` against what the
   session was given, and the session is renewed for it as for any change.
@@ -455,7 +455,7 @@ duration must not be rounded into its minute-only `HH:MM` field. See the
 [relative-time examples and lamp check](schedule.md#relative-time-follow-up-on-the-lamp).
 
 A plain question about the person's reminders must read them
-(`LAMP_REMINDERS_ASKED=on`, the second route, on in the product unit): a
+(the second route, always on): a
 line that is only "what reminders do I have", "do I have any reminders",
 "what are my reminders", "list my reminders" and the like, beside a
 greeting, the lamp's name, "please", "can you", "tell me" or a day
@@ -558,11 +558,11 @@ functions, declared by the voice and run by `lamp-memory`
 | Function | When the model calls it | What it is told |
 |---|---|---|
 | `remember {text}` | Someone asks it to keep something | `{"remembered":true}`, and it says back what it kept |
-| `recall {about?, days_ago?}`; with `LAMP_MEMORY_RECALL_V2=on` also `days_ago_from?, days_ago_to?` (a span, at most 14 days, last week 7 to 1) | Someone asks about an earlier conversation or day | `{"found":[{"when":"yesterday","heard":"...","you_said":"..."},{"when":"last week","asked_to_remember":"..."}]}`, or an empty list and "Nothing about that in what I remember." |
+| `recall {about?, days_ago?}`; with recall's second version also `days_ago_from?, days_ago_to?` (a span, at most 14 days, last week 7 to 1) | Someone asks about an earlier conversation or day | `{"found":[{"when":"yesterday","heard":"...","you_said":"..."},{"when":"last week","asked_to_remember":"..."}]}`, or an empty list and "Nothing about that in what I remember." |
 | `forget {}` | Someone asks it to forget the last thing it was asked to keep | `{"forgotten":true}`, or `false` with "There was nothing I had been asked to remember." |
-| `forget {source_id}` (with `LAMP_MEMORY_FORGET_ALL=on`) | "Forget that", about something recall just gave: its `source_id`, only one this session was shown, of the person's own memory when someone known is at the lamp, else the room's | `{"forgotten":true}`; an id it wasn't shown is refused and nothing is removed, `false` with a note to call recall first |
-| `forget {about}` (with `LAMP_MEMORY_FORGET_ABOUT=on`) | "Forget what I said about my bicycle": one to four key words, without words like "my" or "the". Lists the person's own kept things when someone known is at the lamp (and the room's when none of theirs match), else the room's, and forgets each that has every key word, accents aside, at most eight. Of the room's, only those this session was shown or kept. It matches words, not synonyms ("bike" is not "bicycle") | `{"forgotten":true,"count":N,"about":"..."}`, never the kept texts; `left` with how many of the room's stay, not being from this conversation; stopped part way: `"all":false`, "Some of it may be forgotten"; no match, more than eight, a listing that may be cut or no key word: `false` with a note that nothing was forgotten, never the last kept thing instead |
-| `forget_everything {}` (with `LAMP_MEMORY_FORGET_ALL=on`) | "Forget everything about me", after the lamp has asked once and they said yes; for someone known by face only | `{"forgotten":true,"everything":true}`, or `false` with "I was keeping nothing of them."; with nobody known `false` and nothing sent ("I can forget everything only for someone I know by face…"); a known person's line that was not seen spoken (the room's line under `LAMP_PERSON_SCOPE_SEEN`) empties nothing either, since a voice off camera beside them reads the same, and is told `{"forgotten":false,"note":"Nothing was forgotten: I couldn't see who asked. Ask them to look at me and say it again."}` (`remember::forget_everything_unseen`, #3564: on lamp-52e6 on 29 Oct the asker's mouth read still in 11 of 11 looks, and the model was told the lamp didn't know them) |
+| `forget {source_id}` (with the Days memory) | "Forget that", about something recall just gave: its `source_id`, only one this session was shown, of the person's own memory when someone known is at the lamp, else the room's | `{"forgotten":true}`; an id it wasn't shown is refused and nothing is removed, `false` with a note to call recall first |
+| `forget {about}` (with the Days memory) | "Forget what I said about my bicycle": one to four key words, without words like "my" or "the". Lists the person's own kept things when someone known is at the lamp (and the room's when none of theirs match), else the room's, and forgets each that has every key word, accents aside, at most eight. Of the room's, only those this session was shown or kept. It matches words, not synonyms ("bike" is not "bicycle") | `{"forgotten":true,"count":N,"about":"..."}`, never the kept texts; `left` with how many of the room's stay, not being from this conversation; stopped part way: `"all":false`, "Some of it may be forgotten"; no match, more than eight, a listing that may be cut or no key word: `false` with a note that nothing was forgotten, never the last kept thing instead |
+| `forget_everything {}` (with the Days memory) | "Forget everything about me", after the lamp has asked once and they said yes; for someone known by face only | `{"forgotten":true,"everything":true}`, or `false` with "I was keeping nothing of them."; with nobody known `false` and nothing sent ("I can forget everything only for someone I know by face…"); a known person's line that was not seen spoken (the room's line under `LAMP_PERSON_SCOPE_SEEN`) empties nothing either, since a voice off camera beside them reads the same, and is told `{"forgotten":false,"note":"Nothing was forgotten: I couldn't see who asked. Ask them to look at me and say it again."}` (`remember::forget_everything_unseen`, #3564: on lamp-52e6 on 29 Oct the asker's mouth read still in 11 of 11 looks, and the model was told the lamp didn't know them) |
 
 They take the same road as the executive's: a thread of its own, 1.5 s at
 most, at most eight waiting, the answer only to the connection that
@@ -744,11 +744,11 @@ voice's own 34 with these two among them (and `desk_time` since
 `LAMP_SERVICES` is on in the product, `set_role` and `end_role`
 since `LAMP_MEMORY_ROLE` is on in the product, 9 Nov, and `go_to_sleep`
 since `LAMP_SLEEP_ASKED` is on in the product, #6853, and seen activity's
-`look_at_my_desk` and `stop_looking_at_my_desk` since `LAMP_SEEN_ACTIVITY` is
-on in the product, #6543; its `offer_desk_noticing` only with
+`look_at_my_desk` and `stop_looking_at_my_desk`
+(#6543); its `offer_desk_noticing` only with
 `LAMP_SEEN_VOICE_OFFER=on`, off in the product), the actions part's
 17 and `use_skill`, which reaches Dance's `dance` and Pose's `set_pose`
-(#4135, #2826), Light show's `light_show` (#5745), and Light scenes'
+(#4135, #2826), Move's `move_lamp` (#10552), Light show's `light_show` (#5745), and Light scenes'
 `light_scene` and Point the light's `point_light` (#5744). At the bound a core skill's function is never the one cut (the
 owner's rule, on #2614; [install.md](install.md)), and on the chat route
 neither is `reports_stop` nor any of the actions part's (the first builder,
@@ -1040,19 +1040,19 @@ A written request is not speech. These times leave out the lamp's end of
 speech, its 350 ms playout start and the speaker, and measure only what
 the model adds; the first sound in the room comes later by those.
 
-**The lead-in (`LAMP_TOOL_LEAD_IN=on`, off unless set).** The owner ruled
+**The lead-in (always on).** The owner ruled
 out fillers ("uh huh", "Sure, one sec"); the first builder asked on #799
 (15:48) for words that carry the answer instead, said in the same turn
-before the call, what a person says while they reach for something. With
-`LAMP_TOOL_LEAD_IN=on` in the voice's unit (passed to the provider worker as
-`--tasks-lead-in`), the three agent-task functions ask for that
+before the call, what a person says while they reach for something. The
+provider worker is always passed `--tasks-lead-in` with the tasks part, and
+the three agent-task functions ask for that
 (`crates/voice/src/agent_tasks.rs`):
 
 | Function | Said before the call | Told after its answer (`next`) |
 |---|---|---|
 | `start_agent_task` | the read-back, as a statement: the task in one short sentence (with who will do it, when there is a choice); then the call at once | if that was said, only the question whether to start it ("Shall I start it?"); if not, the read-back and the question |
 | `confirm_agent_task` | in a few words that it is giving it to whoever will do it ("Okay, giving that to Claude Code.") | they have heard that; add only, in a few words, that you will tell them when it is done, unless already said |
-| `check_agent_task` | in a few words that it is looking ("Let me see how it's going.") | as without the switch |
+| `check_agent_task` | in a few words that it is looking ("Let me see how it's going.") | as without the lead-in |
 
 For `start_agent_task` the lead-in is the read-back itself, not a word
 before it, so the turn does not say the task twice. Its question comes after
@@ -1094,21 +1094,20 @@ and made up what became of the work. Two causes, both mended:
   (`tools.json`, above) are read alike on both routes and stay held to
   1,024. The lead-in
   sentence is the shortest that says it (1,005 bytes with three of the staff, and 1,014 with the staff's note,
-  `LAMP_STAFF_NOTE`, as `agent_tasks::CHOSE_NOTED` says).
+  always on, as `agent_tasks::CHOSE_NOTED` says).
 - The read-back and its question were asked for before the call. Now only
   the read-back is, as a statement, "then call it at once", and the
   question comes from the answer. The functions, their
 parameters and their order are the same either way (a test). Without the
-switch every description and every `next` is byte for byte as before
+lead-in (as only tests now leave it) every description and every `next` is byte for byte as before
 (`without_the_switch_or_anyone_else_to_name_the_functions_are_exactly_as_before`,
 `without_the_lead_in_what_the_model_is_told_after_a_call_is_as_before`).
 
-`provider-check --tool-turns` declares and answers them the same way when
-`LAMP_TOOL_LEAD_IN=on` is set for it, and its summary says `lead_in`; so the
-two can be compared without a sound:
+`provider-check --tool-turns` declares and answers them the same way, always
+with the lead-in, and its summary says `lead_in`; so it is measured without a
+sound:
 
     lamp-voice provider-check /etc/lampOS/voice/provider.json --tool-turns 5
-    LAMP_TOOL_LEAD_IN=on lamp-voice provider-check /etc/lampOS/voice/provider.json --tool-turns 5
 
 `--hand-overs ROUNDS` runs #854's requests instead (`tool_turns::HAND_OVERS`):
 a story asked of Claude Code, the comma version, the plain imperative, a
@@ -1124,11 +1123,9 @@ scene: three stories in a row shows the third, after two in the session.
 Each summary line counts per request how often the model called what was
 expected (`as_expected`), how many of those spoke before the call
 (`lead_ins`), how often what the lamp said named Claude Code
-(`offered`), and says `asked_switch` and `lead_in`:
+(`offered`), and says `asked_switch` and `lead_in` (both always true now):
 
     lamp-voice provider-check /etc/lampOS/voice/provider.json --hand-overs 5
-    LAMP_TASKS_ASKED=on lamp-voice provider-check /etc/lampOS/voice/provider.json --hand-overs 5
-    LAMP_TASKS_ASKED=on LAMP_TOOL_LEAD_IN=on lamp-voice provider-check /etc/lampOS/voice/provider.json --hand-overs 5
 
 **The route, not only the start (#6547).** `--hand-overs` also asks 30
 requests labelled `route_`, each with the route it should take

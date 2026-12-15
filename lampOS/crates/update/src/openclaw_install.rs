@@ -1,9 +1,6 @@
 //! OpenClaw put on the lamp beside Hermes (#6226; docs/install.md,
 //! "OpenClaw on the lamp"), in the same role and under the same rules as
-//! [`crate::hermes_install`]: on by default on a lamp installed as the
-//! product ([`PRODUCT_DEFAULT`]); `LAMP_OPENCLAW_ON_LAMP=off` in
-//! lamp-update's own unit turns it off, and any other lamp has it only with
-//! `on` there. It rides on Harness before the sign-in: with that off,
+//! [`crate::hermes_install`]: always on. It rides on Harness before the sign-in: with that off,
 //! OpenClaw is off as well.
 //!
 //! Harness finds OpenClaw as it finds Hermes, by `command -v openclaw` in
@@ -81,8 +78,10 @@ use crate::{
 use base64::Engine as _;
 use serde::{Deserialize, Serialize};
 use std::{
+    ffi::OsStr,
     fs,
-    io::{self, ErrorKind},
+    io::{self, ErrorKind, Read},
+    os::fd::{AsFd, OwnedFd},
     os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt},
     path::{Path, PathBuf},
     time::{Duration, SystemTime, UNIX_EPOCH},
@@ -92,14 +91,6 @@ mod activation;
 mod cutover;
 mod staged;
 
-/// The switch, in lamp-update's own unit: `on` exactly.
-pub const SWITCH: &str = "LAMP_OPENCLAW_ON_LAMP";
-/// Whether a lamp installed as the product installs OpenClaw with
-/// [`SWITCH`] unset: on, beside Hermes under Harness (#6226; Hermes the
-/// lamp's default engine, #6498),
-/// under the same schedule as Hermes; `off` turns it off. Any other lamp
-/// with it unset is off.
-pub const PRODUCT_DEFAULT: bool = true;
 /// The skills switch, in lamp-update's own unit: `on` exactly shows
 /// OpenClaw [`SKILLS_SOCKET`] ([`ns_text`]); read as [`SWITCH`] is, with
 /// [`SKILLS_PRODUCT_DEFAULT`].
@@ -333,7 +324,7 @@ pub const WRAPPER_TEXT: &str = r#"#!/bin/sh
 # signal only OpenClaw's processes, never a lamp service; with no gateway running, a call fails. It is never run any
 # other way.
 T=$(cat /var/lib/lampos-cloud/hermes-token 2>/dev/null) && [ -n "$T" ] || {
-  echo "openclaw: no forwarder token at /var/lib/lampos-cloud/hermes-token; lamp-cloud makes it with LAMP_OPENCLAW_ON_LAMP=on" >&2
+  echo "openclaw: no forwarder token at /var/lib/lampos-cloud/hermes-token; lamp-cloud makes it" >&2
   exit 1
 }
 LAMP_NS_UID=$(id -u) && LAMP_NS_GID=$(id -g) || exit 1
@@ -483,8 +474,7 @@ const RUNS_EDITS: [(&str, &str); 6] = [
 /// What a round shows OpenClaw (#6882, #6685): `skills` (its skills
 /// switch) as read; lamp-control's socket, the pushed skills and the
 /// gateway mark ([`Shown::tasks`] and [`Shown::one_path`]) with the one
-/// run path on (`one_path`: `LAMP_SKILL_DEFAULT_AGENT=on` with
-/// `LAMP_SKILL_TASKS` on), the same switch Hermes's one run path wrapper
+/// run path on (`one_path`: `LAMP_SKILL_DEFAULT_AGENT=on`), the same switch Hermes's one run path wrapper
 /// follows, and nothing else: lamp-update reads no gateway runs switch of
 /// its own (the lead on #6685: a skill's run on OpenClaw goes through
 /// Harness `new` as on Hermes, lamp-tasks deciding). With it off, OpenClaw
@@ -610,11 +600,10 @@ pub fn wrapper_text_for(shown: Shown) -> String {
 /// [`UNIT`], written by a round (whose sandbox writes
 /// `/etc/systemd/system`; Harness's one-shot's cannot). The gateway runs
 /// through [`WRAPPER`] as `lampos`, so in OpenClaw's namespace, with
-/// `HOME` [`PLACE`] and [`STATE_ENV`] [`STATE`]. Always on while
-/// [`SWITCH`] is (the owner on #6226: every lamp has 6 GB): enabled at
+/// `HOME` [`PLACE`] and [`STATE_ENV`] [`STATE`]. Always on (the owner on #6226: every lamp has 6 GB): enabled at
 /// boot ([`WANTS`], what `systemctl enable` makes) once OpenClaw is there,
 /// started by the round and restarted by an install; disabled and stopped
-/// with the switch off. Its memory (#6226: RAM floor): no `MemoryHigh`
+/// with OpenClaw off. Its memory (#6226: RAM floor): no `MemoryHigh`
 /// (at 700M on lamp-c0a4 it throttled the gateway into 18 s stalls and no
 /// turn finished), only `MemoryMax=2500M` as a guard, and Node's own heap
 /// limit left as it is. Its CPU: below the lamp's services (`Nice`,
@@ -635,7 +624,7 @@ pub fn wrapper_text_for(shown: Shown) -> String {
 /// one and left OpenClaw's state unreadable (gate G), so it gets 150 s.
 pub const UNIT_TEXT: &str = "\
 # lamp-openclaw-gateway: OpenClaw's gateway on the lamp, which Harness's OpenClaw panes talk to (lampOS/docs/install.md,
-# \"OpenClaw on the lamp\", #6226). Written by a round of lamp-update with LAMP_OPENCLAW_ON_LAMP on, enabled and always
+# \"OpenClaw on the lamp\", #6226). Written by a round of lamp-update with OpenClaw on, enabled and always
 # on while it is (the owner: every lamp has 6 GB), disabled and stopped with it off. It runs only through
 # /usr/local/bin/openclaw, in the namespaces that wrapper makes for it (LAMP_OPENCLAW_GATEWAY=on: its own PID namespace,
 # which Harness's panes join), as lampos, on loopback port 18789 with its own token.
@@ -840,7 +829,7 @@ struct Ask {
     /// ([`wrapper_text_for`]).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     one_path: bool,
-    /// [`BY_DEFAULT_SWITCH`] on in the round that asked: the one-shot then
+    /// gateway selection on in the round that asked: the one-shot then
     /// starts or restarts the gateway only while OpenClaw is the lamp's
     /// default agent, as lamp-tasks says it right before ([`steps`]). Off
     /// (an ask of an earlier build, the image's pre-install): always, as
@@ -912,22 +901,43 @@ pub fn stopped(records: &Path, error: &str, now_unix_ms: u64) -> OpenclawInstall
 
 /// The installed package's version, from its `package.json`.
 fn package_version(root: &Path) -> Option<String> {
-    package_version_at(&on(root, PACKAGE_JSON))
+    package_version_at(root, &on(root, PACKAGE_JSON))
 }
 
-fn package_version_at(package: &Path) -> Option<String> {
-    let bytes = fs::read(package).ok()?;
+/// The most of a `package.json` or `node_version.h` read: far over either.
+const MOST_VERSION_FILE_BYTES: u64 = 1 << 20;
+
+/// The small file `path` below root's `/var/lib`, read through each folder's
+/// handle from there, never through a link and never waited on, a regular
+/// file at most `most` bytes ([`lamp_bus::files::read_regular_at`]); `None`
+/// for anything else.
+pub(crate) fn read_below_var_lib(root: &Path, path: &Path, most: u64) -> Option<Vec<u8>> {
+    let lib = on(root, "/var/lib");
+    let mut parts: Vec<&std::ffi::OsStr> = path.strip_prefix(&lib).ok()?.iter().collect();
+    let name = parts.pop()?;
+    let mut dir = lamp_bus::files::dir(&lib).ok()?;
+    for part in parts {
+        dir = lamp_bus::files::dir_at(&dir, part).ok()?;
+    }
+    lamp_bus::files::read_regular_at(&dir, name, most)
+        .ok()
+        .flatten()
+}
+
+fn package_version_at(root: &Path, package: &Path) -> Option<String> {
+    let bytes = read_below_var_lib(root, package, MOST_VERSION_FILE_BYTES)?;
     let json: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
     json.get("version")?.as_str().map(str::to_owned)
 }
 
 /// The unpacked Node's version, from its `node_version.h` (never run).
 fn node_version(root: &Path) -> Option<String> {
-    node_version_at(&on(root, NODE_VERSION_H))
+    node_version_at(root, &on(root, NODE_VERSION_H))
 }
 
-fn node_version_at(header: &Path) -> Option<String> {
-    let text = fs::read_to_string(header).ok()?;
+fn node_version_at(root: &Path, header: &Path) -> Option<String> {
+    let text =
+        String::from_utf8(read_below_var_lib(root, header, MOST_VERSION_FILE_BYTES)?).ok()?;
     let part = |name: &str| {
         text.lines().find_map(|line| {
             let mut words = line.split_whitespace();
@@ -989,7 +999,7 @@ fn package_due(root: &Path, kit: &Kit) -> Option<&'static str> {
         Some("the OpenClaw package version differs")
     } else if !holds(root, LOCKFILE_AT, kit.lockfile) {
         Some("the installed npm lockfile differs from this build's pinned tree")
-    } else if package_version_at(&on(root, SEARXNG_DIR).join("package.json")).as_deref()
+    } else if package_version_at(root, &on(root, SEARXNG_DIR).join("package.json")).as_deref()
         != Some(kit.version)
     {
         Some("the pinned SearXNG plugin is missing or its version differs")
@@ -1102,7 +1112,7 @@ pub fn after_round(
 /// #8105): wanted, it is enabled and started as before; not wanted, it is
 /// stopped and not started at boot, and agent `main`'s allow-list entry,
 /// which goes through the running gateway, waits for a round that wants
-/// it; unknown, it is left as it is. `by_default`: [`BY_DEFAULT_SWITCH`]
+/// it; unknown, it is left as it is. `by_default`: gateway selection
 /// on, handed to the one-shot in its ask ([`Ask::by_default`]), so it
 /// starts the gateway only while OpenClaw is the default. With the other
 /// engine's gateway on too, main stops the unwanted gateway before this
@@ -1265,6 +1275,14 @@ pub fn after_round_with(
             return None;
         }
     };
+    // An agent installed on the app's tap (#9646, #9647) runs after
+    // OpenClaw in the one-shot: one under way holds OpenClaw's ask.
+    if crate::tap_install::any_under_way(records, now_unix_ms) {
+        say(
+            "OpenClaw waits its turn: an install asked from the app is under way in Harness's one-shot",
+        );
+        return None;
+    }
     let hermes_first = hermes_under_way(records, now_unix_ms);
     if !hermes_first {
         say(&format!("OpenClaw may be installed now: {}", window.name()));
@@ -1325,12 +1343,6 @@ pub fn after_round_with(
         }
     }
 }
-
-/// The switch (#8105): `on` exactly, in lamp-update's environment or the
-/// carried `/etc/lampOS/update.env`. With it on, OpenClaw's gateway runs
-/// only while OpenClaw is the lamp's default agent, as lamp-tasks says it
-/// ([`said_default`]); off, it is always on with OpenClaw there, as before.
-pub const BY_DEFAULT_SWITCH: &str = "LAMP_OPENCLAW_GATEWAY_BY_DEFAULT";
 
 /// lamp-tasks' socket for the app's calls, where it says the lamp's default
 /// agent (`app_engine_default_state`, the line lamp-cloud asks for
@@ -2710,8 +2722,9 @@ fn search_merged(root: &Path, say: &mut dyn FnMut(&str), pause: &mut dyn FnMut()
 
 /// Whether [`CONFIG`]'s `plugins.load.paths` names [`SEARXNG_DIR`].
 fn names_searxng(root: &Path) -> bool {
-    fs::read(on(root, CONFIG))
+    read_config(root)
         .ok()
+        .flatten()
         .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
         .and_then(|config| {
             config
@@ -2980,7 +2993,11 @@ fn gateway_config(
     run: &mut Runner,
     say: &mut dyn FnMut(&str),
 ) -> Result<bool, String> {
-    let token_path = on(root, GATEWAY_TOKEN);
+    // `lampos`'s, set on each new file's own handle: never a chown by path in its folders.
+    let owner = (
+        rustix::fs::Uid::from_raw(parse_id(&install::uid_of(run, USER)?)?),
+        rustix::fs::Gid::from_raw(parse_id(&gid_of(run, USER)?)?),
+    );
     let (token, made) = match kept_token(root) {
         Some(token) => (token, false),
         None => {
@@ -2988,21 +3005,30 @@ fn gateway_config(
             ring::rand::SecureRandom::fill(&ring::rand::SystemRandom::new(), &mut bytes)
                 .map_err(|_| "no random bytes for the gateway's token".to_owned())?;
             let token = crate::manifest::hex(&bytes);
-            write_whole(&token_path, format!("{token}\n").as_bytes(), 0o600)
-                .map_err(|error| format!("{GATEWAY_TOKEN}: {error}"))?;
-            give_to_lampos(run, GATEWAY_TOKEN)?;
+            let folder = openclaw_dir(root).map_err(|error| format!("{GATEWAY_TOKEN}: {error}"))?;
+            lamp_checked_replace::replace_checked_in(
+                folder.as_fd(),
+                &on(root, OPENCLAW_DIR),
+                named(GATEWAY_TOKEN),
+                format!("{token}\n").as_bytes(),
+                rustix::fs::Mode::from_raw_mode(0o600),
+                Some(owner),
+                &mut |_| Ok(()),
+            )
+            .map_err(|error| format!("{GATEWAY_TOKEN}: {error}"))?;
             (token, true)
         }
     };
     let gateway = gateway_block_wanted(&token);
-    let config_path = on(root, CONFIG);
-    // Seventh's P2 on #7872: held from the read to the rename, as every
-    // writer of the config does, so lamp-tasks' merge and this block never
-    // drop each other's.
-    let _held = lamp_checked_replace::hold(&on(root, STATE), lamp_checked_replace::LOCK_WITHIN)
+    // OpenClaw's state folder by handle, from root's /var/lib, never through a link. Seventh's P2 on
+    // #7872: held from the read to the rename, as every writer of the config does, so lamp-tasks' merge
+    // and this block never drop each other's.
+    let state = state_dir(root).map_err(|error| format!("{STATE}: {error}"))?;
+    lamp_checked_replace::lock(state.as_fd(), lamp_checked_replace::LOCK_WITHIN)
         .map_err(|error| format!("{STATE}: {error}"))?;
-    let mut config = match fs::read(&config_path) {
-        Ok(bytes) => match serde_json::from_slice::<serde_json::Value>(&bytes) {
+    let mut config = match read_owned(&state, named(CONFIG), MOST_CONFIG_BYTES) {
+        Ok(None) => serde_json::Map::new(),
+        Ok(Some(bytes)) => match serde_json::from_slice::<serde_json::Value>(&bytes) {
             Ok(serde_json::Value::Object(config)) => config,
             _ => {
                 say(&format!(
@@ -3011,7 +3037,13 @@ fn gateway_config(
                 return Ok(false);
             }
         },
-        Err(error) if error.kind() == ErrorKind::NotFound => serde_json::Map::new(),
+        // A link, another kind of file, another owner's or too large: never read, left as it is.
+        Err(error) if error.kind() == ErrorKind::InvalidData => {
+            say(&format!(
+                "{CONFIG} is not a file lamp-update reads ({error}): left as it is"
+            ));
+            return Ok(false);
+        }
         Err(error) => return Err(format!("{CONFIG}: {error}")),
     };
     let block = config.entry("gateway").or_insert(serde_json::Value::Null);
@@ -3034,9 +3066,9 @@ fn gateway_config(
         let Some((uid, gid)) = &ids else {
             return Ok(());
         };
+        // `lampos`'s already: its owner is set on its own handle.
         let file = Path::new("/").join(file.strip_prefix(root).unwrap_or(file));
         let file = file.to_string_lossy();
-        give_to_lampos(run, &file)?;
         let joined = run(&MAIN_PID.map(str::to_owned)).is_ok_and(|said| has_main_pid(&said));
         run(&validate_argv(uid, gid, &file, joined))
             .map(drop)
@@ -3052,14 +3084,17 @@ fn gateway_config(
                 }
             })
     };
-    lamp_checked_replace::replace_checked(
-        &config_path,
+    lamp_checked_replace::replace_checked_in(
+        state.as_fd(),
+        &on(root, STATE),
+        named(CONFIG),
         &text,
         rustix::fs::Mode::from_raw_mode(0o600),
+        Some(owner),
         &mut check,
     )
     .map_err(|error| format!("{CONFIG}: {error}"))?;
-    give_to_lampos(run, CONFIG).map(|()| true)
+    Ok(true)
 }
 
 /// What a `gateway` block whose check did not finish says (#8225): on
@@ -3085,15 +3120,106 @@ fn set_within(have: &mut serde_json::Value, wanted: serde_json::Value) -> bool {
     }
 }
 
-/// The gateway's token kept in [`GATEWAY_TOKEN`] (a file, not empty).
+/// The gateway's token kept in [`GATEWAY_TOKEN`] (a regular file of its folder's owner, not empty),
+/// read by its folder's handle ([`read_owned`]).
 fn kept_token(root: &Path) -> Option<String> {
-    let token_path = on(root, GATEWAY_TOKEN);
-    fs::symlink_metadata(&token_path)
+    let folder = openclaw_dir(root).ok()?;
+    read_owned(&folder, named(GATEWAY_TOKEN), MOST_TOKEN_BYTES)
         .ok()
-        .filter(|meta| meta.is_file())
-        .and_then(|_| fs::read_to_string(&token_path).ok())
+        .flatten()
+        .and_then(|bytes| String::from_utf8(bytes).ok())
         .map(|text| text.trim().to_owned())
         .filter(|text| !text.is_empty())
+}
+
+/// OpenClaw's folder, whose `state` holds the config and which holds the gateway's token.
+const OPENCLAW_DIR: &str = "/var/lib/lampos-openclaw";
+/// The most of the config read: far over any OpenClaw writes.
+const MOST_CONFIG_BYTES: u64 = 1 << 20;
+/// The most of the token read: 64 hex and a line end.
+const MOST_TOKEN_BYTES: u64 = 4096;
+
+/// The last name of `path`.
+fn named(path: &str) -> &OsStr {
+    Path::new(path).file_name().unwrap_or_default()
+}
+
+/// A user or group id as `id` printed it.
+fn parse_id(text: &str) -> Result<u32, String> {
+    text.trim()
+        .parse()
+        .map_err(|_| format!("{text:?} is not an id"))
+}
+
+/// The folder `name` in `dir`, never through a link.
+fn dir_at(dir: &OwnedFd, name: &str) -> io::Result<OwnedFd> {
+    use rustix::fs::{Mode, OFlags};
+    Ok(rustix::fs::openat(
+        dir,
+        name,
+        OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+        Mode::empty(),
+    )?)
+}
+
+/// [`OPENCLAW_DIR`] by handle: root's `/var/lib` by its path, then the folder by name, never through a
+/// link.
+fn openclaw_dir(root: &Path) -> io::Result<OwnedFd> {
+    use rustix::fs::{Mode, OFlags};
+    let lib = rustix::fs::open(
+        on(root, "/var/lib"),
+        OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
+        Mode::empty(),
+    )?;
+    dir_at(&lib, "lampos-openclaw")
+}
+
+/// [`CONFIG`], read only ([`read_owned`] in [`state_dir`]).
+fn read_config(root: &Path) -> io::Result<Option<Vec<u8>>> {
+    read_owned(&state_dir(root)?, named(CONFIG), MOST_CONFIG_BYTES)
+}
+
+/// [`STATE`] by handle, under [`openclaw_dir`].
+fn state_dir(root: &Path) -> io::Result<OwnedFd> {
+    dir_at(&openclaw_dir(root)?, "state")
+}
+
+/// The regular file `name` in `dir`, owned by `dir`'s own owner (OpenClaw's folders are `lampos`'s), at
+/// most `most` bytes: never through a link and never waited on; `None` when it isn't there. Anything else
+/// (a link, a pipe, another owner's, too large) is `InvalidData`.
+fn read_owned(dir: &OwnedFd, name: &OsStr, most: u64) -> io::Result<Option<Vec<u8>>> {
+    use rustix::fs::{FileType, Mode, OFlags};
+    let file = match rustix::fs::openat(
+        dir,
+        name,
+        OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
+        Mode::empty(),
+    ) {
+        Ok(file) => file,
+        Err(rustix::io::Errno::NOENT) => return Ok(None),
+        Err(rustix::io::Errno::LOOP) => {
+            return Err(io::Error::new(ErrorKind::InvalidData, "a link, not read"));
+        }
+        Err(error) => return Err(error.into()),
+    };
+    let (stat, folder) = (rustix::fs::fstat(&file)?, rustix::fs::fstat(dir)?);
+    let refused = if FileType::from_raw_mode(stat.st_mode) != FileType::RegularFile {
+        Some("not a regular file")
+    } else if stat.st_uid != folder.st_uid {
+        Some("not its folder's owner's")
+    } else if stat.st_size as u64 > most {
+        Some("too large")
+    } else {
+        None
+    };
+    if let Some(why) = refused {
+        return Err(io::Error::new(ErrorKind::InvalidData, why));
+    }
+    let mut bytes = Vec::new();
+    fs::File::from(file)
+        .take(most + 1)
+        .read_to_end(&mut bytes)?;
+    Ok(Some(bytes))
 }
 
 /// The `gateway` block the install writes, with `token`.
@@ -3115,11 +3241,12 @@ fn gateway_block_due(root: &Path) -> bool {
     let Some(token) = kept_token(root) else {
         return true;
     };
-    let config = match fs::read(on(root, CONFIG)) {
-        Ok(bytes) => match serde_json::from_slice::<serde_json::Value>(&bytes) {
+    let config = match read_config(root) {
+        Ok(Some(bytes)) => match serde_json::from_slice::<serde_json::Value>(&bytes) {
             Ok(serde_json::Value::Object(config)) => config,
             _ => return false,
         },
+        Ok(None) => return true,
         Err(error) => return error.kind() == ErrorKind::NotFound,
     };
     let mut block = config.get("gateway").cloned().unwrap_or_default();
@@ -3191,13 +3318,6 @@ fn gateway_block(
             "{CONFIG}'s gateway block is not as lamp-update writes it and not written again, the gateway not restarted: {why}"
         )),
     }
-}
-
-/// `path` made `lampos`'s (a link as a link).
-fn give_to_lampos(run: &mut Runner, path: &str) -> Result<(), String> {
-    run(&["chown", "-h", &format!("{USER}:{USER}"), path].map(str::to_owned))
-        .map(drop)
-        .map_err(|why| format!("{path} not made {USER}'s: {why}"))
 }
 
 /// What the install needs on the lamp: `curl` (run as root), `tar` and

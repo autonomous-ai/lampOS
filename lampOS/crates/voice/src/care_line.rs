@@ -11,17 +11,16 @@
 //! Nothing here keeps or sends the words: [`said_harm`] reads the heard
 //! line and answers yes or no.
 
-/// `on` exactly; anything else, or unset: off.
+/// The care line's old switch, no longer read: the care is always on.
+/// Kept only while `process.rs` still names it in the second worker's
+/// passed-on list (Builder 4's file).
 pub const ENVIRONMENT: &str = "LAMP_CARE_LINE";
 
-/// Whether the switch is on in this environment.
+/// Always true: the care is always on, with no switch. Kept as the reader
+/// `coordinator.rs` and `second_provider/worker.rs` call (Builder 4's
+/// files), until they drop it.
 pub fn on_from_environment() -> bool {
-    on(std::env::var(ENVIRONMENT).ok().as_deref())
-}
-
-/// Whether `value` turns it on: `on` exactly.
-pub fn on(value: Option<&str>) -> bool {
-    value == Some("on")
+    true
 }
 
 /// After a care turn, what nobody asked for (a skill's say, news, a "want

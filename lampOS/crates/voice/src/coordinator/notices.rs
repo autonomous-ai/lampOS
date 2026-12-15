@@ -10,12 +10,12 @@ use std::sync::Arc;
 pub(super) struct FailureNotices {
     selected: std::result::Result<Arc<Recording>, Missing>,
     /// The internet cannot be reached (#830): said once an outage, by a
-    /// local-only turn, with `LAMP_OFFLINE_VOICE=on`.
+    /// local-only turn, with the offline voice.
     offline: std::result::Result<Arc<Recording>, Missing>,
     /// It can again: said only if `offline` was.
     back_online: std::result::Result<Arc<Recording>, Missing>,
     /// The internet answers but the voice service does not, and nothing
-    /// else can answer (#830, `LAMP_SERVICE_DOWN_LINE=on`): said once an
+    /// else can answer (#830): said once an
     /// outage, by a local-only turn, in place of `offline`.
     service_down: std::result::Result<Arc<Recording>, Missing>,
     /// The Wi-Fi helper's line with no network (#1959): played only when
@@ -24,8 +24,7 @@ pub(super) struct FailureNotices {
     /// The recovery hotspot's line (#3743, #3020): played only when
     /// `lamp-setup recover` asks for it through the say service.
     wifi_recovering: std::result::Result<Arc<Recording>, Missing>,
-    /// The lamp's login is no longer accepted (`LAMP_SIGNED_OUT`): said once
-    /// a spell and when someone talks, by a local-only turn.
+    /// The signed-out recording remains part of the manifest and capability report.
     signed_out: std::result::Result<Arc<Recording>, Missing>,
     /// With a notices folder configured, what a failed line plays when its
     /// recording can't be loaded (#2943 part 3): the lamp's own sigh, made
@@ -38,7 +37,7 @@ pub(super) struct FailureNotices {
     /// (#4473 (c)): a line it keeps in that language is said in place of
     /// the release's English file, read when the line is chosen.
     owners: Option<Arc<crate::say::tts_cache::TtsCache>>,
-    /// `LAMP_OUTAGE_LINE_AGAIN=on` (#8235): the outage's line on every
+    /// the outage's line again (#8235): the outage's line on every
     /// speech turn of it, and `turn_lost` from the speech cache.
     line_again: bool,
     /// The speech cache on an English lamp, with the switch (#8235).
@@ -77,7 +76,11 @@ impl FailureNotices {
             return Self::none();
         };
         let loaded = Notices::load(options.directory(), approval);
-        let line_again = std::env::var(OUTAGE_LINE_AGAIN_ENVIRONMENT).ok().as_deref() == Some("on");
+        // Every speech turn of an outage says its line, not only the first,
+        // and an English lamp's lost turn says `turn_lost` from the speech
+        // cache, which warms it (#8235, the owner's call of 22 Nov). A test
+        // asks for it ([`Self::line_again`]).
+        let line_again = cfg!(not(test));
         let get = |kind| {
             loaded.get(kind, options.language()).map(|notice| {
                 Arc::new(Recording {
@@ -147,7 +150,7 @@ impl FailureNotices {
         let (language, words) = cache.owners_words(english)?;
         cached_line(cache, kind, language.code(), words)
     }
-    /// With `LAMP_OUTAGE_LINE_AGAIN=on` (#8235), on an English lamp: the
+    /// With the outage's line again (#8235), on an English lamp: the
     /// English `words` from the speech cache, rendered at start in the
     /// lamp's voice, recorded under `kind`. Never rendered here.
     fn english_line(
@@ -161,7 +164,7 @@ impl FailureNotices {
         let language = self.language.as_deref().unwrap_or("en-US");
         cached_line(self.english.as_ref()?, kind, language, words)
     }
-    /// With `LAMP_OUTAGE_LINE_AGAIN=on` (#8235), what a local-only turn of
+    /// With the outage's line again (#8235), what a local-only turn of
     /// an outage of the service alone says: the second route's down line
     /// ("Sorry, my thoughts are slow just now. Ask me again in a moment."),
     /// the words a turn the service fails says, in the owner's language
@@ -277,35 +280,30 @@ fn notice_words(kind: NoticeKind) -> Option<&'static str> {
 }
 
 /// A turn taken while the lamp could not reach the internet (#830,
-/// `LAMP_OFFLINE_VOICE=on`): admitted, listened to and ended as any other,
+/// the offline voice): admitted, listened to and ended as any other,
 /// but its request never goes to the provider; it is failed locally from
 /// the start. `speech`: what was heard was speech, not a sound let through
 /// (a cough must not make the lamp apologise).
 /// `back`: the turn the lamp takes for itself to say it is back online.
 /// `service`: taken while the internet answers but the voice service does
-/// not (`LAMP_SERVICE_DOWN_LINE=on`), so its line is the service's.
-/// `signed_out`: taken while the lamp's login is no longer accepted
-/// (`LAMP_SIGNED_OUT=on`), so its line says that; with `back`, the turn the
-/// lamp takes for itself to say it once, with no sigh in its place.
+/// not, so its line is the service's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct LocalOnly {
     pub(super) speech: bool,
     pub(super) back: bool,
     pub(super) service: bool,
-    pub(super) signed_out: bool,
+    /// Model retry backoff at admission. Every directed request during
+    /// backoff deserves an acknowledgement, even after the first one.
+    pub(super) refused: bool,
 }
 
-/// What one outage has said: the offline line once, and "back online" only
-/// after it.
+/// Track delivery so a recovery line follows a network outage only after playback.
 #[derive(Debug, Default)]
 pub(super) struct Outage {
     pub(super) said: bool,
     /// What was said was the service's line, not the internet's: no "back
     /// online" follows it, since the internet never left.
     pub(super) service: bool,
-    /// The last pass the outage's line was heard playing
-    /// (`LAMP_OFFLINE_RINGS`, #8632, [`Self::follow`]).
-    pub(super) line_heard_at_us: Option<u64>,
 }
 
 impl Outage {
@@ -317,9 +315,7 @@ impl Outage {
         let Some(current) = reply.as_ref() else {
             return;
         };
-        let offline_line = current
-            .local_only
-            .filter(|local| !local.back && !local.signed_out);
+        let offline_line = current.local_only.filter(|local| !local.back);
         let delivered = match &current.notice {
             NoticeDelivery::Selected { retired_at_us, .. } => {
                 current.playback.is_some() || retired_at_us.is_some()
@@ -331,29 +327,8 @@ impl Outage {
             self.service = local.service;
         }
     }
-    /// With `LAMP_OFFLINE_RINGS=on` (#8632), called each pass after
-    /// [`Self::note_delivery`]: while the outage's line (not "back online",
-    /// not signed out) plays, `at_us` is when it was last heard, so a scrap
-    /// after it is timed from about its end.
-    pub(super) fn follow(&mut self, reply: &Option<Reply>, at_us: u64) {
-        let Some(current) = reply.as_ref() else {
-            return;
-        };
-        let line = current
-            .local_only
-            .is_some_and(|local| !local.back && !local.signed_out);
-        let playing = matches!(current.notice, NoticeDelivery::Selected { .. })
-            && (current.playback.is_some() || current.notice.retired());
-        if line && playing {
-            self.line_heard_at_us = Some(at_us);
-        }
-    }
-    /// When the outage's line was last heard ([`Self::follow`]).
-    pub(super) fn line_heard_at(&self) -> Option<u64> {
-        self.line_heard_at_us
-    }
     /// The line is owed: not said yet this outage, or, with
-    /// `LAMP_OUTAGE_LINE_AGAIN=on`, on every speech turn of it (#8235).
+    /// its line again, on every speech turn of it (#8235).
     fn line_owed(&self, every_turn: bool) -> bool {
         !self.said || every_turn
     }
@@ -371,14 +346,13 @@ pub(super) enum SpeechOrigin {
     FailureNotice,
     /// The head tap's "hm?" (`crate::head_cue`, #711): local PCM, no answer.
     HeadCue,
-    /// The same "hm?" for the lamp's own empty "Sorry?" (#1417): its own
-    /// name in the trace, so it isn't counted as a tap's.
+    /// A misheard cut-in gets its own trace name, separate from a tap.
     UnclearHum,
     /// The falling breath in a hand's hold on the head (`head_cue::breath`,
     /// #1362), as the lamp settles to sleep.
     SleepBreath,
     /// The "hm?" as the person wakes the lamp from a hand's sleep (#1362),
-    /// or a wake by name's kept line in its place (migrate-P2).
+    /// or the replug line when the lamp returns from a power cut.
     WakeHum,
     /// A skill's own sound (`crate::say`, #938): local PCM, no answer.
     SkillSound,
@@ -749,15 +723,15 @@ pub(super) fn select_failure_notice(
     pending: &Option<PendingSpeaker>,
     trace: &mut SessionState,
 ) -> Result<()> {
-    select_failure_notice_in(catalog, reply, pending, &mut Outage::default(), trace)
+    select_failure_notice_in(catalog, reply, pending, &Outage::default(), trace)
 }
 
-/// The same within one outage (#830), which says the offline line once.
+/// Select a single notice for the failed turn, respecting prior delivery.
 pub(super) fn select_failure_notice_in(
     catalog: &FailureNotices,
     reply: &mut Option<Reply>,
     pending: &Option<PendingSpeaker>,
-    outage: &mut Outage,
+    outage: &Outage,
     trace: &mut SessionState,
 ) -> Result<()> {
     let Some(current) = reply.as_mut() else {
@@ -780,8 +754,8 @@ pub(super) fn select_failure_notice_in(
         return Ok(());
     }
     let owed = outage.line_owed(catalog.line_again);
-    // A local-only turn says the offline line, once an outage (with
-    // `LAMP_OUTAGE_LINE_AGAIN=on`, every time, #8235) and only for speech;
+    // Offline speech gets the line once per outage, or every time with
+    // #8235. A model refusal always acknowledges each directed speech turn;
     // any other try gets no words, only the ring's offline breath.
     let (selected, stands_in, kind) = match current.local_only {
         // The second route's down line already told the person it broke
@@ -790,15 +764,9 @@ pub(super) fn select_failure_notice_in(
         // `turn_lost`, so `had_audio` is not the key.
         None if current.down_line_said => return Ok(()),
         None => (&catalog.selected, true, NoticeKind::TurnLost),
-        // Signed out comes first: it holds whether or not the link is up.
-        // Only for speech, and the lamp's own turn is never stood in for.
-        Some(local) if local.signed_out && local.speech => {
-            (&catalog.signed_out, !local.back, NoticeKind::SignedOut)
-        }
-        Some(local) if local.signed_out => return Ok(()),
         // "Back online" is never stood in for: nothing failed.
         Some(local) if local.back => (&catalog.back_online, false, NoticeKind::BackOnline),
-        Some(local) if local.speech && owed && local.service => (
+        Some(local) if local.speech && (owed || local.refused) && local.service => (
             &catalog.service_down,
             true,
             NoticeKind::VoiceServiceUnreachable,
@@ -808,7 +776,7 @@ pub(super) fn select_failure_notice_in(
         }
         Some(_) => return Ok(()),
     };
-    // With `LAMP_OUTAGE_LINE_AGAIN=on`, the service's outage says the down
+    // With the outage's line again, the service's outage says the down
     // line and an English lamp's lost turn its `turn_lost`, both from the
     // speech cache (#8235); otherwise in the owner's language when the
     // speech cache keeps it (#4473 (c)).
@@ -843,7 +811,8 @@ pub(super) fn select_failure_notice_in(
         "owner":current.owner,"turn":current.owner.turn(),"notice":current.notice.evidence(),
         "fallback_for":stood_in_for,
         "provider_outcome":current.cloud.outcome,"output_authority_granted":false}),
-    )
+    )?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -867,7 +836,6 @@ impl FailureNotices {
         catalog.offline = recording(NoticeKind::ProviderUnavailable, 123);
         catalog.back_online = recording(NoticeKind::BackOnline, 77);
         catalog.service_down = recording(NoticeKind::VoiceServiceUnreachable, 55);
-        catalog.signed_out = recording(NoticeKind::SignedOut, 44);
         catalog
     }
 
@@ -1054,6 +1022,7 @@ mod loading_tests {
             (Language::Korean, '가'..='힣'),
             (Language::French, 'À'..='ÿ'),
             (Language::Danish, 'À'..='ÿ'),
+            (Language::Spanish, 'À'..='ÿ'),
         ] {
             let words = language.fixed(english).unwrap();
             assert!(has(words, script), "{language:?}: {words}");

@@ -303,20 +303,9 @@ pub(super) fn waits(shared: &Shared) -> bool {
             .is_ok_and(|renames| renames.held.is_some() || renames.asked.is_some())
 }
 
-/// Where the short yes is read again ([`yes_speakers`]): `on` only, and
-/// only with `LAMP_NAME_LEARN_FIX` (#7419). Off in the product until its
-/// ROW with a person: a kiosk face is never read speaking, so no rig can
-/// show it (row-7422a's LIVE-READ on lamp-52e6, 17 Nov: `no` in 12 of 12).
-pub const SHORT_YES_ENVIRONMENT: &str = super::RENAME_SHORT_YES_ENVIRONMENT;
-
-/// Whether [`SHORT_YES_ENVIRONMENT`] is `on`, and nothing else.
-pub(super) fn short_yes_from_environment() -> bool {
-    std::env::var(SHORT_YES_ENVIRONMENT).ok().as_deref() == Some("on")
-}
-
 /// Who the eyes saw saying a line from `from` to `to` while a rename waits
 /// ([`keep_sight`]): [`crate::speaking_faces::SpeakingFaces::speakers_with_boot`].
-/// With `LAMP_NAME_LEARN_FIX` and [`SHORT_YES_ENVIRONMENT`] (`fix`), a line
+/// With short-line matching (`fix`), a line
 /// with no face read so is read
 /// again by the short-line rule (`LAMP_VOICE_SHORT_LINE_SPEAKER`'s,
 /// [`crate::speaking_faces::SpeakingFaces::short_line_speakers_with_boot`]):
@@ -324,6 +313,7 @@ pub(super) fn short_yes_from_environment() -> bool {
 /// lamp-52e6 the asker's yes was nobody's and the rename was dropped twice
 /// (#7419). Only the held rename's yes and its asked note read this; every
 /// other speaking read is as before.
+#[cfg(test)]
 pub(super) fn yes_speakers(
     eyes: &crate::speaking_faces::SpeakingFaces,
     from: Instant,

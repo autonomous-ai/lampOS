@@ -17,7 +17,7 @@
 //!   ([`crate::scale`]): a larger frame (the lamp's camera serves 1280×960
 //!   with `--full-look`) is decoded, scaled down and encoded again inside
 //!   its in-flight copy; 320×240 goes as it came. Anything smaller, not
-//!   MJPG, a derived copy, or a JPEG that does not decode at its size is
+//!   MJPG, or a JPEG that does not decode at its size is
 //!   dropped (`wrong_frame`). The server takes any size: its person
 //!   detector letterboxes the frame to its own input, and the action model
 //!   scales the person's crop to 224×224 (`preprocess_single_frame`).
@@ -25,19 +25,19 @@
 //! - **Busy**: the burst is dropped, with no retry inside it. After
 //!   [`crate::backoff::BUSY_RUN`] busy bursts in a row, or any failure, the
 //!   bursts retreat ([`crate::backoff::Retreat`]) and `warn` is said.
-//! - **The gate closes mid-burst** (or the link is lost, the grant changes,
+//! - **The gate closes mid-burst** (or the camera is lost, the lineage changes,
 //!   the process stops: [`Sink::stopped`]): the burst is aborted at once,
 //!   its socket closed, its frames wiped and its answers dropped.
 //! - **The journal** ([`Note`], drained by `serve` with [`Activity::notes`]):
 //!   each burst's start, its frames handed (count and bytes), and its end:
 //!   answered (how many kinds were counted and the server's time per
 //!   frame), busy or failed (and how long the bursts are held back), or
-//!   aborted. At most one burst a minute (every 15 s at fastest, with
-//!   [`FAST_ENVIRONMENT`] on and the cloud's `seen_clip`), so at most four lines a minute (twelve).
+//!   aborted. At most one burst and four journal lines a minute.
 //!   No picture, no id, no name, and no label: the surest label and its
 //!   confidence and each kind counted by name only with the diagnostics
 //!   switch [`crate::JOURNAL_LABELS`] `on`, since a forget or the opt-in
 //!   off does not clear the journal.
+use crate::frames::Frame;
 use crate::{
     backoff::{Ended, Retreat},
     burst::{Burst, Copied, Event, Failure, Outcome, Pace},
@@ -46,7 +46,6 @@ use crate::{
     sitting,
     wire::ActionAnswer,
 };
-use lamp_camera::frames::FrameMeta;
 use lamp_msgs::DoingSeen;
 use rand_core::RngCore;
 use std::sync::{
@@ -63,24 +62,6 @@ pub const SPACING_US: u64 = 1_200_000;
 /// holds the next back until it ends, so two never overlap and none is
 /// queued.
 pub const EVERY_US: u64 = 60_000_000;
-/// The fastest a burst may go, and only with [`FAST_ENVIRONMENT`] on (the
-/// owner's call of 19 Nov on #7401, for the seen reactions): the cloud's
-/// `seen_clip` picks the period within it and [`EVERY_US`] ([`crate::clip`]).
-pub const FAST_EVERY_US: u64 = 15_000_000;
-/// The switch that lets the cloud's `seen_clip` go faster than [`EVERY_US`],
-/// down to [`FAST_EVERY_US`]: `on` exactly ([`crate::switched_on`]); dark,
-/// no unit sets it. Anything else and it is every [`EVERY_US`].
-pub const FAST_ENVIRONMENT: &str = "LAMP_SEEN_BURST_15S";
-
-/// The fastest burst period the switch's value allows: [`FAST_EVERY_US`]
-/// for `on` exactly, else [`EVERY_US`].
-pub fn fastest_us(value: Option<&str>) -> u64 {
-    if crate::switched_on(value) {
-        FAST_EVERY_US
-    } else {
-        EVERY_US
-    }
-}
 /// The smallest frame taken, and the size every frame is sent at.
 pub const LEAST_SIZE: (u32, u32) = crate::scale::SENT;
 
@@ -118,7 +99,7 @@ pub enum Note {
     /// Every frame of the burst was handed to it.
     Sent { frames: u32, bytes: u64 },
     /// The burst was stopped before its end ([`Sink::stopped`]): the gate
-    /// closed, the link was lost, the grant changed, or the process stops.
+    /// closed, the camera was lost, the lineage changed, or the process stops.
     Aborted { frames: u32, bytes: u64 },
     /// The burst ended.
     Ended(BurstEnd),
@@ -157,7 +138,7 @@ fn kind(what: lamp_msgs::Doing) -> &'static str {
 
 impl Note {
     /// The journal's line, without the `lamp-seen: ` prefix. `stopped` says
-    /// why a burst was aborted (the gate's word, or the link); `labels`
+    /// why a burst was aborted (the gate's word, or the camera); `labels`
     /// ([`crate::JOURNAL_LABELS`]) names what was seen, off counts only.
     pub fn line(&self, stopped: &str, labels: bool) -> String {
         match self {
@@ -256,9 +237,7 @@ pub struct Activity {
     pace: Pace,
     running: Option<Running>,
     next_us: u64,
-    /// From one burst's start to the next's: [`EVERY_US`] (or
-    /// [`FAST_EVERY_US`] with its switch, [`every_us`]), or longer on a warm
-    /// or hot board ([`crate::heat::Pace`]).
+    /// At least a minute between starts, longer on a warm or hot board.
     every_us: u64,
     retreat: Retreat,
     last_failure: Option<Failure>,
@@ -292,6 +271,7 @@ impl Activity {
     /// ([`crate::heat::Pace`]): the next one too, counted from the last
     /// one's start. A burst under way finishes as it is.
     pub fn set_every_us(&mut self, every_us: u64) {
+        let every_us = every_us.max(EVERY_US);
         if self.next_us > 0 {
             self.next_us = self
                 .next_us
@@ -304,11 +284,6 @@ impl Activity {
     /// From one burst's start to the next's, now.
     pub fn every_us(&self) -> u64 {
         self.every_us
-    }
-
-    /// The same, a burst every `every_us` ([`every_us`]).
-    pub fn every(self, every_us: u64) -> Self {
-        Self { every_us, ..self }
     }
 
     /// The journal's notes since the last call, oldest first.
@@ -458,13 +433,12 @@ impl Activity {
 /// Whether `meta` is the camera's own JPEG, of at least 320×240 (a larger
 /// one is scaled down to it before it is sent, [`crate::scale`]): posture
 /// takes the same frames only ([`crate::pose`]).
-pub(crate) fn sendable(meta: &FrameMeta) -> bool {
+pub(crate) fn sendable(meta: &Frame) -> bool {
     meta.width >= LEAST_SIZE.0
         && meta.height >= LEAST_SIZE.1
         && meta.width <= crate::scale::MOST_SIDE
         && meta.height <= crate::scale::MOST_SIDE
         && meta.format == *b"MJPG"
-        && meta.derived.is_none()
 }
 
 impl Sink for Activity {
@@ -475,7 +449,7 @@ impl Sink for Activity {
         }
     }
 
-    fn frame(&mut self, now_us: u64, meta: &FrameMeta, jpeg: &[u8]) {
+    fn frame(&mut self, now_us: u64, meta: &Frame, jpeg: &[u8]) {
         if !sendable(meta) {
             self.counts.wrong_frame = self.counts.wrong_frame.saturating_add(1);
             return;

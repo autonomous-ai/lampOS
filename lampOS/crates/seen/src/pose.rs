@@ -13,7 +13,7 @@
 //!   ([`crate::said_back::POSTURE_ON_LINE`]) has begun for the kept yes.
 //!   Activity's line alone opens activity's gate, not posture's.
 //! - **Only the camera's own JPEG** ([`crate::activity`]'s rule: MJPG, at
-//!   least 320×240, not derived), **sent at 320×240** ([`crate::scale`]:
+//!   least 320×240), **sent at 320×240** ([`crate::scale`]:
 //!   a larger frame is decoded, scaled down and encoded again, every
 //!   buffer wiped). Another frame, or one that does not decode at its
 //!   size, is skipped, counted `wrong_frame`, with no request and no
@@ -57,16 +57,16 @@
 //!   wipe, or the sitting just begun), nothing is said either: the topic
 //!   runs out, and a skill holding on it runs as it did.
 //!
-//! Off unless `LAMP_SEEN_POSTURE=on` beside `LAMP_SEEN_ACTIVITY=on`.
+//! Off unless `LAMP_SEEN_POSTURE=on`.
 pub mod client;
 pub mod window;
 
 use crate::backoff::{Ended, Retreat};
+use crate::frames::Frame;
 use crate::frames::Sink;
 use crate::gate::Closed;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use client::{Client, Failure, Outcome};
-use lamp_camera::frames::FrameMeta;
 use lamp_msgs::HumanPosture;
 use rand_core::RngCore;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -569,7 +569,7 @@ impl Sink for Pose {
             && now_us >= self.next_due_us
     }
 
-    fn frame(&mut self, now_us: u64, meta: &FrameMeta, jpeg: &[u8]) {
+    fn frame(&mut self, now_us: u64, meta: &Frame, jpeg: &[u8]) {
         // Not the camera's own JPEG: skipped, never sent, so it backs
         // nothing off. The next frame may go.
         if !crate::activity::sendable(meta) {

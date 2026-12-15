@@ -21,7 +21,8 @@ pub const CHARACTER_MOST: usize = 200;
 /// The ElevenLabs voices the lamp speaks in, by name: V1's curated table
 /// (`VOICE_IDS_BY_LANG`), so a V1 `tts_voice` works, Korean's Kanna, and
 /// Danish's 40 from ElevenLabs' Voice Library (#9703, the product owner's
-/// pick: all of them, each person choosing). Every name in Backend2's
+/// pick: all of them, each person choosing), and Spanish's 20 from the same
+/// library (#10549, Cloud backend's list). Every name in Backend2's
 /// `lamp-2-tts-catalog` is here, and each name and id is here once. The
 /// first is the default, as `DefaultElevenLabsVoiceForLang` gives in English.
 pub const ELEVENLABS_VOICES: &[(&str, &str)] = &[
@@ -110,6 +111,28 @@ pub const ELEVENLABS_VOICES: &[(&str, &str)] = &[
     ("Børge", "56YXyiGb65BxEYw1Orgu"),
     ("Amalie", "6YKajEZO7fjiakslxwff"),
     ("Freja", "h5TGSgjuArqhPBRRe0mM"),
+    // Spanish (#10549): 20 voices from ElevenLabs' Voice Library, language es,
+    // Cloud backend's list (Latin American first: the customer is in Argentina).
+    ("Malena", "p7AwDmKvTdoHTBuueGvP"),       // Argentine, female
+    ("Melanie", "bN1bDXgDIGX5lw0rtY2B"),      // Argentine, female
+    ("Lucia", "yA5jrK1S9cpCAojBYyMu"),        // Argentine, female
+    ("Malena Tango", "1WXz8v08ntDcSTeVXMN2"), // Argentine, female
+    ("Agustín", "ByVRQtaK1WDOvTmP1PKO"),      // Argentine, male
+    ("Franco", "kulszILr6ees0ArU8miO"),       // Argentine, male
+    ("Santiago", "O1CnH2NGEehfL1nmYACp"),     // Argentine, male
+    ("Tomas", "QK4xDwo9ESPHA4JNUpX3"),        // Argentine, male
+    ("Lionel", "MjtZn5tagxL1RO6w9ER5"),       // Argentine, male
+    ("Sofía", "h60rOzgfLmYsntfqgGu2"),        // Argentine, female
+    ("Norah", "kcQkGnn0HAT2JRDQ4Ljp"),        // Latin American, female
+    ("Daniela", "ajOR9IDAaubDK5qtLUqQ"),      // Latin American, female
+    ("Mauricio", "94zOad0g7T7K4oa7zhDq"),     // Latin American, male
+    ("Juan Carlos", "YExhVa4bZONzeingloMX"),  // Latin American, male
+    ("Cristina", "CaJslL1xziwefCeTNzHv"),     // Latin American, female
+    ("Andrea", "qHkrJuifPpn95wK3rm2A"),       // Latin American, female
+    ("Nathalia", "tTQzD8U9VSnJgfwC6HbY"),     // Latin American, female
+    ("Ana Sofía", "ewn5JTa3lNPY8QVuZJi6"),    // Mexican, female
+    ("Marisol", "iOeCMakiJ4CctfQaM9yd"),      // Mexican, female
+    ("Antonio", "htFfPSZGJwjBv1CL0aMD"),      // Mexican, male
 ];
 
 /// The app's voice, checked: `None` for `""` (back to the default), the
@@ -303,6 +326,12 @@ mod tests {
         assert_eq!(fit_voice(" Børge "), Ok(Some("Børge".into())));
         assert_eq!(fit_voice("Brian DK"), Ok(Some("Brian DK".into())));
         assert!(fit_voice("Soren").is_err());
+        // Spanish's (#10549), its three names past ASCII among them.
+        assert_eq!(fit_voice("Malena"), Ok(Some("Malena".into())));
+        assert_eq!(fit_voice(" Agustín "), Ok(Some("Agustín".into())));
+        assert_eq!(fit_voice("Ana Sofía"), Ok(Some("Ana Sofía".into())));
+        assert_eq!(fit_voice("Juan Carlos"), Ok(Some("Juan Carlos".into())));
+        assert!(fit_voice("Agustin").is_err());
     }
 
     #[test]

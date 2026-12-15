@@ -58,7 +58,7 @@ has not been measured.
 
 ## The commands
 
-    lamp-health serve [--bus-root ABSOLUTE_DIR] [--expect NAME]... [--stale-ms N] [--judge-zone BEGINNING]... [--proc DIR] [--sys DIR] [--run DIR] [--disk PATH] [--clock timesync|kernel] [--online on|off] [--reach-probe on|off] [--reach-idle on|off] [--needs NAME=PATH]...
+    lamp-health serve [--bus-root ABSOLUTE_DIR] [--expect NAME]... [--stale-ms N] [--judge-zone BEGINNING]... [--proc DIR] [--sys DIR] [--run DIR] [--disk PATH] [--clock timesync|kernel] [--online on|off] [--reach-probe on|off] [--needs NAME=PATH]...
     lamp-health [show] [--bus-root ABSOLUTE_DIR] [--json]
     lamp-health --help
 
@@ -77,8 +77,7 @@ has not been measured.
 | `--disk` | Any path on the disk whose free room is watched | `/` |
 | `--clock` | Who says whether the clock is set: `timesync`, systemd-timesyncd's marker under `--run`; or `kernel`, the kernel's own answer (`adjtimex`, as `timedatectl`'s `NTPSynchronized`), which any time client sets, with the marker still believed first (#830, [offline.md](offline.md)) | `timesync` |
 | `--online` | `on` to publish `lamp/online` too, once each report's time: whether the lamp can reach the internet, from the voice's `link` fact on `diagnostics` (`ready` and `connecting` are online, `down` is not, a voice not reporting or stale, or saying `closed` while it waits with its microphones off (#1371), is unknown), with its `down_for_s` (#830, [offline.md](offline.md)) | `off` |
-| `--reach-probe` | `on`, with `--online on` only: while the voice's link is down, ask the internet itself (a TCP connection to 1.1.1.1:443 or 8.8.8.8:443, never port 53, at most every 30 s, each try bounded at 2 s, on its own thread). Its verdict goes in `lamp/online`, from `reach`: online if it answers (a relay down with the internet up is the service's trouble, not the home's), offline if not, and unknown while no probe has ended in the outage (#830, [offline.md](offline.md), "The relay is not the internet") | `off` |
-| `--reach-idle` | `on`, with `--reach-probe on` only: the probe also asks with the voice's link up, every 30 s, and every 5 s once the internet doesn't answer; not answering is offline in `lamp/online`, from `reach`, with the link still ready. On the second route as the only voice the link goes down only when a turn fails on the network, so with nobody speaking the lamp said online through a Wi-Fi cut (lamp-06c1, 20 Oct: 38 s and 13 s), and Expression's offline look and the light couldn't follow (#1844, [offline.md](offline.md)) | `off` |
+| `--reach-probe` | With `--online on`, test TCP connectivity every 30 seconds and retry every 5 seconds after failure. Each probe has a four-second deadline. Health publishes the verdict on `lamp/online`, including between conversations ([offline.md](offline.md)). | `off` outside the product unit |
 
 Every path is absolute. A wrong option prints the usage and exits with 2.
 A bus that cannot be subscribed to exits with 1 before anything is listened
@@ -569,17 +568,17 @@ in the lamp's health.
     board  hottest 65 °C (cpub_thermal_zone)  load 0.10  memory 12% used  disk 14% free  up 2 d 12 h
 
 The body's warnings are listed in [body.md](body.md), "On the bus". With
-`LAMP_BODY_STRAIN_GUARD=on` (#4501) they include a joint warming fast, a
+the strain guard (#4501) they include a joint warming fast, a
 long strain, a stand that never lifted, and a lamp seated after a second
 hot or strained sit-down within an hour: `body` stays `warn` until a person
 holds its head a second, a self-test starts, or the body is started again.
 A seated lamp is said seated before any warm joint, so one that seated
 itself hot shows as that, not as a warm lamp sitting (#7281). With
-`LAMP_BODY_SEAT_COOLS=on` a hot seat that will stand again by itself says
+the seat's cooling a hot seat that will stand again by itself says
 so: `seated: the elbow sat down hot twice in an hour; it stands again by
 itself once it reads under 50 for 5 min, or when its head is held a
 second`.
-With `LAMP_BODY_STRAIN_REST_COOLS=on` (#7344) a lamp that sat down says at
+With the rest's cooling (#7344) a lamp that sat down says at
 once that it rests folded and what brings it up, before a warm joint:
 `resting: the elbow sat down hot; it stays folded until it reads under 50
 for 5 min, and then someone speaks to it, holds its head a second or runs
@@ -681,3 +680,65 @@ Not exercised:
 - **Memory reporting in a template unit.** The templates under
   `deploy/units/` do not enable Memory's report by themselves; the
   product's units do (above, "Memory reports").
+
+## Evaluation recovery: current voice input evidence
+
+The optional Rust example `crates/health/examples/recovery_voice.rs` reads
+two `voice/timing` values 150 ms apart. It is a diagnostic for evaluation
+recovery work (#10173), built separately from the installed `lamp-health`.
+It is not a service, product readiness policy, or permission to release a
+test lock. The evaluation kit does not invoke it yet. Consume the result
+synchronously with its successful exit; it is not a durable recovery receipt.
+
+Build from `lampOS` with `cargo build -p lamp-health --example recovery_voice`.
+On the target Linux machine, an authorized operator can run the corresponding
+target-built executable with an outer bound:
+
+```sh
+timeout --signal=KILL 6s /absolute/path/to/recovery_voice
+```
+
+The command needs read access to `/run/lampos-bus`, and the target's
+`/usr/bin/systemctl` and GNU `/usr/bin/timeout`. It accepts no arguments or
+ambient bus-root override. It changes no units, subscriptions, publisher
+leases, mute settings, files or playback. Each of its four `systemctl show`
+calls has a one-second bound. The outer bound also covers bus and process
+I/O; a timeout, missing output or nonzero exit is incomplete evidence.
+
+Success is exit 0 with one JSON object:
+`{"version":1,"ready":1,"code":0,"age_us":50,"span_us":150040}` (example
+numbers). Every input must satisfy the existing typed `VoiceTiming` contract:
+
+- The voice unit is active/running with the same positive MainPID and
+  systemd InvocationID before and after each read, and across both reads.
+- The session is that invocation, optionally followed by the voice's
+  canonical positive publisher-restart counter. Both samples have the same
+  session and publisher instance, with advancing transport and payload
+  sequences and timestamps. The second timestamp follows the first check.
+- The payload names the current kernel boot and uses CLOCK_MONOTONIC, is
+  less than 500 ms old at its check, and reports `accepting_input=true`.
+  This bit comes from fresh input authority, allowed microphone permission,
+  and live capture and admission leases. Idle/resting is allowed.
+- The complete observation spans at most two seconds. This is an admission
+  limit, not a measured target-device latency result.
+
+The typed monotonic stamp decides freshness. Existing voice publishers omit
+the optional transport `clock`; its absence is accepted, while a conflicting
+clock is refused. A wall-clock expiry flag alone does not override this
+typed clock. No speech, diagnostic messages, session identifiers or process
+identifiers are printed.
+
+A refusal prints `{"version":1,"ready":0,"code":N}` and exits 3. Codes are
+1 read/command failure, 2 unit identity/state, 3 message shape, 4 session,
+5 clock/age/span, 6 input unavailable, 7 progress/continuity, and 8 platform
+or arguments. The command never turns an unavailable input into an unmute.
+In particular, a chosen mute is not a reason to restart or change the lamp.
+
+This proves only two fresh reports of input acceptance from the observed
+invocation. It does not prove microphone acoustics, name detection, cloud
+replies, speaker output, other services, original-state equality, timer
+cleanup or completed recovery. A full recovery checker must separately
+preserve intentional user changes, compare the saved state, verify all
+required components, and retain recovery ownership until its complete
+receipt is confirmed. The exact frozen-kit device drill and its 15-minute
+runner-exit-to-recovery measurement remain required.

@@ -82,7 +82,7 @@ too.
 | Crate | Linked by | Content |
 | --- | --- | --- |
 | `lamp-turn-end-wire` | `lamp-voice` (core) | Request and verdict types, the `Classifier` trait, the bounded frame format, the worker's serving loop, and the core-side supervisor `ProcessClassifier`. Depends only on `lamp-ipc`. |
-| `lamp-turn-end` | the worker; lamp-eyes uses its ONNX Runtime pin and check for `--mouth-runtime` (#720) | Whisper features, pinned model loading with tract, the fast model (8-bit, ONNX Runtime loaded at run time with `--fast`), the installation self-check, `bench` and `agree`, and the `lamp-turn-end` binary. |
+| `lamp-turn-end` | the endpoint worker | Whisper features, pinned model loading with tract, the fast model (8-bit, ONNX Runtime loaded at run time with `--fast`), the installation self-check, `bench` and `agree`, and the `lamp-turn-end` binary. |
 
 ### Process boundary
 
@@ -239,16 +239,14 @@ Each `Activity::End` records an `EndpointDecision`:
   (`lamp-turn-end`, `smart-turn-v3.2-gpu.onnx`).
 - The client starts at the beginning of `spawn_rig`, so loading overlaps the
   other workers' startup.
-- Two switches for the night's A/B on lamp-4ace (22 Oct, `switches.md`),
-  read as the policy is built (`coordinator/endpoint.rs`), each today's
-  value unset or `off`, and said once and ignored out of its range:
-  `LAMP_ENDPOINT_UNFINISHED_BELOW` (0.01 to 0.6) is the bar under which a
-  verdict holds the line to the 1.5 s unfinished window
-  (`incomplete_probability`, 0.01 without it), and `LAMP_ENDPOINT_UNSURE_MS`
-  (600 to 1500 ms, in 10 ms steps) the silence an uncertain verdict waits
-  (`uncertain_blocks`, never less than the silence window; the window
-  without it). A confident verdict still ends at the commit. The
-  `endpoint_policy` trace records both (`uncertain_blocks` only when set).
+- Two values from the night's A/B on lamp-4ace (22 Oct), set as the policy
+  is built (`coordinator/endpoint.rs`). They were switches until 11 Dec;
+  now they are always on, with no switch. A verdict under 0.5
+  (`UNFINISHED_BELOW`) holds the line to the 1.5 s unfinished window
+  (`incomplete_probability`). An uncertain verdict waits 1200 ms of
+  silence (`UNSURE_MS`, `uncertain_blocks`, never less than the silence
+  window). A confident verdict still ends at the commit. The
+  `endpoint_policy` trace records both.
   Why: in the baseline round that night, of 110 Ends 36 were uncertain at
   the 600 ms window, 17 of them at p 0.2 or under, and 1 unfinished,
   while lines split at natural pauses of 0.6 to 1.4 s.
@@ -259,11 +257,11 @@ Each `Activity::End` records an `EndpointDecision`:
     `includes_silence_wait_ms` is the actual pause; `short_asks` on a
     line under the commit's floor sent to the model all the same, one a
     pause
-    (`LAMP_ENDPOINT_SHORT_VERDICT`, `endpoint-pilot.md`); `speech_ms`, the
+    (at least 0.2 s of speech, always on since 11 Dec, `endpoint-pilot.md`); `speech_ms`, the
     line's speech as the confirmation counted it at the decision, what the
-    commit's floor (`least_speech_blocks`) was held against (with
-    `LAMP_ENDPOINT_LEAST_SPEECH_MS` the floor is lower and the line's start
-    counts toward it, `endpoint-pilot.md`); and
+    commit's floor (`least_speech_blocks`) was held against (the floor is
+    500 ms and the line's start counts toward it, always on since 11 Dec,
+    `endpoint-pilot.md`); and
     `rechecked_from`, the first verdict's probability, when an uncertain
     verdict asked again came back complete and ended the line
     (`ConfirmPolicy::recheck_uncertain`: off, with no switch, for the
@@ -317,26 +315,13 @@ only with `LAMP_JOIN_CUT_WORDS=on` (`crate::pause_join::from_environment`):
   touched.
 - **Speech in the grace.** Speech set off up to 1.4 s after the line's
   speech ended (the grace less `DECIDE_REACH_US`, 100 ms, for the Start to
-  reach the worker), the line's answer still unheard, is heard as any
-  sound while an answer waits (`LAMP_WAIT_KEEPS_ANSWER`,
-  `LAMP_MOTION_KEEPS_ANSWER`): the body's own motors and a cough that ends
-  or goes quiet are let go, and the kept answer goes on. It is decided by
-  the grace's decision point (`pause_join::decide_by`, the line's speech
-  end plus 1.4 s) or the wait's own 1 s, whichever comes first
-  (`coordinator::in_the_grace`): quiet for 300 ms by then, it is let go;
-  still talking, it takes the turn (a `pause_join_taken` trace). It then
+  reach the worker), the line’s answer still unheard, enters ordinary
+  admission immediately. An admitted follow-up (`pause_join_taken`)
   cuts the first line short before any of its answer was heard, so
   `LAMP_JOIN_CUT_WORDS` asks the two as one line when one person said both
   (its own same-person guards; nothing new is joined by this switch),
   drops the first chat, and takes its unplayed answer out of the thread.
   The first piece's answer never plays and its calls never run.
-  A sound set off late in the grace (after about 1.1 s) cannot show 300 ms
-  of quiet by the decision point, so a cough there takes the turn: the
-  first line is then answered in the empty line's place, by a new chat,
-  about 1.6 to 1.8 s later than its kept answer would have played. This is
-  accepted, not fixed: deciding later would pass the worker's hold, which
-  the coordinator cannot lengthen (Seventh's P3 on #4916), so the lamp
-  check counts these late coughs.
 - **Another person in the grace.** Not joined, the first line is still
   answered: the second line is asked with a note giving the first line's
   words, to be answered first (`pause_join::EARLIER_LINE`), so the asker
@@ -355,14 +340,12 @@ only with `LAMP_JOIN_CUT_WORDS=on` (`crate::pause_join::from_environment`):
 - **A line said in three pieces (#9070).** On lamp-c0a4 on 30 Nov "Hey
   Lamp, make a skill: / when I say desk check / say all good here" came
   with two pauses of about 1 s, each closed by a confident verdict (p 0.95
-  and 0.91). Off, the 0.56 s tail, set off about 1 s after the second
-  piece's speech ended, waited its 1 s for the unheard answer
-  (`LAMP_WAIT_KEEPS_ANSWER`), went quiet and was let go as `policy`; the
+  and 0.91). On an earlier build, a short tail was discarded and the
   lamp asked what desk check should do. With the switch the tail is still
   talking at the grace's decision point, takes the turn and cuts the
   second piece, and the chain asks the three as one line carrying "make a
   skill" with `make_skill` offered. That line has three sentences, so
-  `LAMP_MAKE_SKILL_ASKED`'s one-sentence rule does not force the call:
+  the plain make-a-skill ask's one-sentence rule does not force the call:
   the model decides with all the words. A pause past the grace still
   splits and its short tail is let go either way; the recovery is the
   lamp's own follow-up question, whose answer is let in (the answer has

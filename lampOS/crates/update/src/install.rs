@@ -146,8 +146,7 @@ pub const PRODUCT: &[(&str, &str)] = &[
         "lamp-mood.service",
         include_str!("../../../deploy/product/lamp-mood.service"),
     ),
-    // One snapshot of the moment for the other parts (#9154, docs/world.md);
-    // off unless set.
+    // One snapshot of the moment for the other parts (#9154, docs/world.md).
     (
         "lamp-world.service",
         include_str!("../../../deploy/product/lamp-world.service"),
@@ -158,8 +157,7 @@ pub const PRODUCT: &[(&str, &str)] = &[
         "lamp-phonon.service",
         include_str!("../../../deploy/product/lamp-phonon.service"),
     ),
-    // What the lamp sees for its skills (#6543, docs/seen.md); off unless
-    // LAMP_SEEN_ACTIVITY=on. Before the eyes, whose frame link it keeps.
+    // What the lamp sees for its skills (#6543, docs/seen.md). Before the eyes, whose visits file it keeps.
     (
         "lamp-seen.service",
         include_str!("../../../deploy/product/lamp-seen.service"),
@@ -182,8 +180,7 @@ pub const PRODUCT: &[(&str, &str)] = &[
         "lamp-peek.service",
         include_str!("../../../deploy/product/lamp-peek.service"),
     ),
-    // The lamp plays a URL (#7415, docs/control.md): exits 0 at once unless
-    // LAMP_PLAY_URL=on, which no product unit sets.
+    // Retain the inert service for compatibility with installed units.
     (
         "lamp-play.service",
         include_str!("../../../deploy/product/lamp-play.service"),
@@ -303,13 +300,13 @@ pub const PRODUCT: &[(&str, &str)] = &[
         include_str!("../../../deploy/product/lamp-setup-wifi-restore.service"),
     ),
     // The waking face, from power-on until the voice takes the ring
-    // (#1681); off unless `LAMP_WAKING_FACE=on`.
+    // (#1681).
     (
         "lamp-waking.service",
         include_str!("../../../deploy/product/lamp-waking.service"),
     ),
     // Setup's hotspot again when a set-up lamp's saved network is gone
-    // (#3020); `LAMP_WIFI_RECOVERY=on` in the unit (#5758).
+    // (#3020, #5758).
     // The Store apps (#7415, docs/apps.md): the manage helper, root's, started by its socket for each
     // connection (the socket enabled, the template never); the boot's start of the apps the owner has
     // not stopped; and the two static app templates, started by name, never enabled. All do nothing
@@ -415,13 +412,10 @@ pub const EXIT_NOTE: &str = include_str!("../../../deploy/product/exit-note.conf
 /// The skills every lamp receives: each a folder of `lampOS/skills/`, put in
 /// `/var/lib/lampOS/skills/` whole but for its `tests/` ([`SETTINGS`]).
 /// Every core skill is one (the owner: core skills are always installed;
-/// `tests/install.rs` holds the two lists equal). Thirty-one keep their
-/// folders' own default: thirty enabled (Bedtime and Morning since #5753,
-/// with `LAMP_OUTPUT_CAPS=on` in the product units; Light show since #5745,
-/// Light scenes and Point the light since #5744; Music sway since #5770; the
-/// four seen reactions since the owner's call, #6543), and Comfort break
-/// by its own but on by its `[present]` with `LAMP_NUDGES_PRESENT=on`, which
-/// the product's skills units set (#5207); those of
+/// `tests/install.rs` holds the two lists equal). Skills with no entry in
+/// [`PRODUCT_SKILLS_OFF`] use their own defaults. The eight optional desk
+/// and air nudges are absent from both install and the signed bundle.
+/// The skills in
 /// [`PRODUCT_SKILLS_OFF`] are installed disabled until their lamp checks,
 /// so none of their functions reach a session.
 /// Every behaviour that has a skill runs as the skill (the owner, 19 Oct):
@@ -434,8 +428,6 @@ pub const PRODUCT_SKILLS: &[&str] = &[
     "reminders",
     "task-news",
     "onboarding",
-    "stretch-break",
-    "stuffy-air",
     "dance",
     "bedtime-morning",
     // When the lamp sleeps at night (#940): Expression's built-in trigger,
@@ -452,24 +444,9 @@ pub const PRODUCT_SKILLS: &[&str] = &[
     // eyes' activity (`LAMP_ACTIVITY=place` in lamp-eyes).
     "watch-you-leave",
     // Music sway (#2834): on in the product, reading the ears' sound
-    // classes (`LAMP_EARS_CLASSES=on` in lamp-ears since #5748, with the
+    // classes (scored in lamp-ears since #5748, with the
     // pinned YAMNet install places, #6232).
     "music-sway",
-    // The wellbeing nudges (#1685), each saying one short line since the
-    // owner's 25 Oct "talk to the user": water, the eyes, standing up and
-    // winding down, in no budget between them (the owner, 27 Nov).
-    // Their one function, `wellbeing_nudges` (their `[stop]`), is a product
-    // session's 32nd of its 32.
-    "sip-of-water",
-    "rest-your-eyes",
-    "stand-up",
-    "wind-down",
-    // A short break after a long sitting (#3504, #5207): V1's bathroom-break
-    // reminder, shipped off by its own `enabled = false` and on by its
-    // `[present]` with `LAMP_NUDGES_PRESENT=on`, which `lamp-skills.service`,
-    // `lamp-skills-manage@.service` and `lamp-cloud.service` set: after 60
-    // minutes (the owner, 27 Nov). Its function is the nudges' one `wellbeing_nudges`, no new one.
-    "comfort-break",
     // Sit back (#3694, #5208): V1's posture reminder brought back, a core
     // skill since its played check with a person on lamp-9adf (4 Nov). It
     // shares the wellbeing nudges' function, in no budget.
@@ -494,7 +471,7 @@ pub const PRODUCT_SKILLS: &[&str] = &[
     "seen-tired",
     // A pet on the head (#3997, Part of #4133): Head pat's line, now and
     // then, and its wiggle at every pet, on `controls/pet`, which the
-    // product's lamp-controls says (`LAMP_HEAD_PET=on`); the design owner's
+    // product's lamp-controls says; the design owner's
     // yes after the lamp check on lamp-06c1 (29 Oct).
     "head-pat",
     "head-pat-wiggle",
@@ -504,6 +481,9 @@ pub const PRODUCT_SKILLS: &[&str] = &[
     "faq",
     // Stand by voice (#4135): Pose's `set_pose`, on in the product.
     "pose",
+    // Move by voice (#10552): Move's `move_lamp`, a small turn, look, nod
+    // or shake when asked, made of the body's moves, clips and look at a face.
+    "move",
     // A light show a person asks for (#1679): on in the product since
     // #5745, its played row on lamp-52e6 with it (trials.sh's light-show).
     "light-show",
@@ -511,9 +491,6 @@ pub const PRODUCT_SKILLS: &[&str] = &[
     // person, never on their own, reached through `use_skill`.
     "light-scenes",
     "point-light",
-    // Dusty air (#1684), on since #9608: V1's line and wording (PM2.5 over
-    // 35 for 5 minutes, the lead: V1's numbers, not an office's).
-    "dusty-air",
     // Installed disabled ([`PRODUCT_SKILLS_OFF`]).
     "light-out",
     "smoky-air",
@@ -549,9 +526,7 @@ pub const PRODUCT_SKILLS_OFF: &[(&str, &str)] = &[
     // #3691's core skill, built and not yet seen on a lamp.
     (
         "feelings",
-        "not yet seen on a lamp (#3691): it reads `mood/state`'s `felt`, which Mood says only with \
-         `LAMP_MOOD=on` (and a line's tone with `LAMP_MOOD_TONE=on`), both trial-only; each \
-         feeling's move and light wait for an observer's verdict with the video face",
+        "not yet seen on a lamp (#3691): each feeling's move and light wait for an observer's verdict with the video face",
     ),
     // #9608's two core skills, V1's temperature and humidity lines, built
     // off until the sensor reads the room.
@@ -583,12 +558,32 @@ pub const OFF_LINE: &str = off_line!();
 /// (`tests/functions.rs`): the two tools of Desk tutor and its marks would
 /// put the last of them past it, left out without a word.
 pub const NOT_PRODUCT_SKILLS: &[(&str, &str)] = &[
+    (
+        "comfort-break",
+        "optional nudge, installed by choice (#10573)",
+    ),
+    ("dusty-air", "optional nudge, installed by choice (#10573)"),
+    (
+        "rest-your-eyes",
+        "optional nudge, installed by choice (#10573)",
+    ),
+    (
+        "sip-of-water",
+        "optional nudge, installed by choice (#10573)",
+    ),
+    ("stand-up", "optional nudge, installed by choice (#10573)"),
+    (
+        "stretch-break",
+        "optional nudge, installed by choice (#10573)",
+    ),
+    ("stuffy-air", "optional nudge, installed by choice (#10573)"),
+    ("wind-down", "optional nudge, installed by choice (#10573)"),
     // An installable skill (#3504): its owner chooses it; not in the
     // product's install until it has been tried on a lamp.
     (
         "desk-tutor",
         "with its marks its two functions would be 33 of a Live session's 32; the full look it \
-         reads handwriting from (`LAMP_LOOK_FULL=on` with `lamp-eyes --full-look`) is in the \
+         reads handwriting from (the voice's with `lamp-eyes --full-look`) is in the \
          product since #2791's product half",
     ),
     (
@@ -660,7 +655,7 @@ macro_rules! skill_file {
         )
     };
 }
-/// A core pilot's brief (`LAMP_CORE_VIA_AGENT`), written beside its
+/// A core pilot's brief, written beside its
 /// `agent.toml` from lamp-skills' own copy in its source
 /// (`crates/skills/src/core_agent/briefs`, pinned to
 /// `lamp_skills::core_agent::script` there): no skill folder of the
@@ -726,14 +721,6 @@ pub const SETTINGS: &[(&str, &str)] = &[
     skill_file!("task-news", "SKILL.md"),
     skill_file!("onboarding", "skill.toml"),
     skill_file!("onboarding", "SKILL.md"),
-    skill_file!("stretch-break", "skill.toml"),
-    skill_file!("stretch-break", "SKILL.md"),
-    skill_file!("stretch-break", "agent.toml"),
-    core_brief!("stretch-break"),
-    skill_file!("stuffy-air", "skill.toml"),
-    skill_file!("stuffy-air", "SKILL.md"),
-    skill_file!("stuffy-air", "agent.toml"),
-    core_brief!("stuffy-air"),
     skill_file!("dance", "skill.toml"),
     skill_file!("dance", "SKILL.md"),
     skill_file!("bedtime-morning", "skill.toml"),
@@ -754,26 +741,6 @@ pub const SETTINGS: &[(&str, &str)] = &[
     skill_file!("watch-you-leave", "SKILL.md"),
     skill_file!("watch-you-leave", "moves/watch-left.json"),
     skill_file!("watch-you-leave", "moves/watch-right.json"),
-    skill_file!("sip-of-water", "skill.toml"),
-    skill_file!("sip-of-water", "SKILL.md"),
-    skill_file!("sip-of-water", "agent.toml"),
-    core_brief!("sip-of-water"),
-    skill_file!("rest-your-eyes", "skill.toml"),
-    skill_file!("rest-your-eyes", "SKILL.md"),
-    skill_file!("rest-your-eyes", "agent.toml"),
-    core_brief!("rest-your-eyes"),
-    skill_file!("stand-up", "skill.toml"),
-    skill_file!("stand-up", "SKILL.md"),
-    skill_file!("stand-up", "agent.toml"),
-    core_brief!("stand-up"),
-    skill_file!("wind-down", "skill.toml"),
-    skill_file!("wind-down", "SKILL.md"),
-    skill_file!("wind-down", "agent.toml"),
-    core_brief!("wind-down"),
-    skill_file!("comfort-break", "skill.toml"),
-    skill_file!("comfort-break", "SKILL.md"),
-    skill_file!("comfort-break", "agent.toml"),
-    core_brief!("comfort-break"),
     skill_file!("sit-back", "skill.toml"),
     skill_file!("sit-back", "SKILL.md"),
     skill_file!("sit-back", "agent.toml"),
@@ -814,10 +781,14 @@ pub const SETTINGS: &[(&str, &str)] = &[
     skill_file!("light-show", "shows/party.toml"),
     skill_file!("pose", "skill.toml"),
     skill_file!("pose", "SKILL.md"),
+    skill_file!("move", "skill.toml"),
+    skill_file!("move", "SKILL.md"),
+    skill_file!("move", "moves/turn-left.json"),
+    skill_file!("move", "moves/turn-right.json"),
+    skill_file!("move", "moves/head-up.json"),
+    skill_file!("move", "moves/head-down.json"),
     skill_file_off!("smoky-air"),
     skill_file!("smoky-air", "SKILL.md"),
-    skill_file!("dusty-air", "skill.toml"),
-    skill_file!("dusty-air", "SKILL.md"),
     skill_file_off!("feelings"),
     skill_file!("feelings", "SKILL.md"),
     skill_file!("feelings", "moves/glad-lift.json"),
@@ -851,7 +822,10 @@ pub const RESET_PLAN: &str = include_str!("../../setup/fixtures/reset-plan-produ
 /// build's is written over it. Add the new one first whenever the fixture
 /// changes; never remove one.
 pub const RESET_PLAN_SHIPPED: &[&str] = &[
+    "5d2e9a61a54830ce3bf8e19a6e1ff9e4c8d12c2ce55d10a169257e61bf1b34c4", // LAMP_FACE_ANGLES's faces/ with the quiet hours from the app
+    "6cc18ba4887a3023b061c141ea3e4babf884f61dfd315a9290ab4812b275505b", // the owner's quiet hours from the app
     "358478f6c3733c390796d354268ef5048db3187dcca214e2a3a311341e6aa5de", // LAMP_FACE_ANGLES: the eyes' face pictures by angle (faces/)
+    "2b382e6b888588b247af9328cbee311a5cbbcc3b031a48c091d2da9bedb88211", // Queue #9075 (7 Dec): the speaker boost's drop-in removed by a reset
     "3c93aa371da076a322befd02c9fc513dc7323137c102debce1c739bfe4d2d7a9", // #9325: a vision evaluation's recordings and its own people file
     "98cca37832887e063da6d23e7d5eb13fb761c22296759084f6f3dcb16fa5f96c", // #9438 + #9332: kit cleanup with the whole-person and voice-mark reset
     "e44d3fb30c4903720e9d5a6a7e5bee940060e963b39411bf6de12aff5a173a2b", // #9438: independent kit flag and recovery debt
@@ -965,7 +939,7 @@ pub const MODELS_SETTING: (&str, &str) = (
 );
 
 /// lamp-update's own switch file a build carries (`manifest::UPDATE_ENV`,
-/// from updater 12, #6607): `LAMP_APP_ENGINES`, `LAMP_SKILL_TASKS`,
+/// from updater 12, #6607): `LAMP_UPDATE_NOW`,
 /// `LAMP_SKILL_DEFAULT_AGENT`, `LAMP_UPDATE_NOW`, `LAMP_UPDATE_CDN_FEED` and
 /// `LAMP_HERMES_GATEWAY` on.
 /// Read by lamp-update itself, so a lamp in a home takes them with no change
@@ -1591,17 +1565,37 @@ const TIMED: &[&str] = &[
 /// Services a round starts, or another unit requires (the apps' folders), and never enabled.
 const STARTED_BY_A_ROUND: &[&str] = &[crate::apply::UNIT, "lamp-apps-folders.service"];
 
+/// Units `deploy/product/` holds that `install` leaves out until their lamp
+/// check: the keeper's restart helper (#2193). No round adds them, whether
+/// this program lists them or a build carries them.
+pub(crate) const LEFT_OUT: &[&str] =
+    &["lamp-keeper-restart.socket", "lamp-keeper-restart@.service"];
+
+/// A service `install` enables by its name alone: not a template, not timed,
+/// not started by a round.
+fn enabled_service(name: &str) -> bool {
+    name.ends_with(".service")
+        && !name.contains('@')
+        && !TIMED.contains(&name)
+        && !STARTED_BY_A_ROUND.contains(&name)
+}
+
+/// Whether a round may add a product unit that a build carries and this
+/// program does not list, enabled as `install` enables its kind: only an
+/// ordinary service, which `install` enables by its name. A socket, a
+/// timer, a path or a template has each its own line in [`enabled`], which
+/// an older program cannot know, so it waits for a round of a program that
+/// lists it. Never a unit [`LEFT_OUT`].
+pub(crate) fn enabled_when_added(name: &str) -> bool {
+    enabled_service(name) && !LEFT_OUT.contains(&name)
+}
+
 /// The units enabled: the target, and what starts outside it.
 pub(crate) fn enabled() -> Vec<String> {
     PRODUCT
         .iter()
         .map(|(name, _)| *name)
-        .filter(|name| {
-            name.ends_with(".service")
-                && !name.contains('@')
-                && !TIMED.contains(name)
-                && !STARTED_BY_A_ROUND.contains(name)
-        })
+        .filter(|name| enabled_service(name))
         .chain([
             "lampos.target",
             "lamp-records.timer",
@@ -1896,7 +1890,9 @@ pub const HERMES_STAGE_WITHIN: Duration =
 /// which fetches, gets [`INSTALLER_WITHIN`], and a stage of Hermes's,
 /// which may be frozen too, [`HERMES_STAGE_WITHIN`]; each of OpenClaw's
 /// long steps (#6226, [`crate::openclaw_install::runs_long_step`]), which
-/// may be frozen too, [`crate::openclaw_install::LONG_STEP_WITHIN`].
+/// may be frozen too, [`crate::openclaw_install::LONG_STEP_WITHIN`], as
+/// each `npm ci` of an agent installed on the app's tap (#9646, #9647,
+/// [`crate::tap_install::runs_long_step`]).
 pub fn output_of(argv: &[String]) -> Result<String, String> {
     output_of_within(argv, bound_of(argv))
 }
@@ -1907,7 +1903,9 @@ pub fn bound_of(argv: &[String]) -> Duration {
         // The gateway may take its full 150-second systemd stop timeout
         // to drain. Wait for the stop job before touching its files.
         Duration::from_secs(165)
-    } else if crate::openclaw_install::runs_long_step(argv) {
+    } else if crate::openclaw_install::runs_long_step(argv)
+        || crate::tap_install::runs_long_step(argv)
+    {
         crate::openclaw_install::LONG_STEP_WITHIN
     } else if runs_hermes_stage(argv) {
         HERMES_STAGE_WITHIN
@@ -4392,8 +4390,6 @@ mod tests {
     /// why it is not yet; every socket installed is enabled.
     #[test]
     fn every_deploy_product_unit_is_installed_or_named_left_out() {
-        // Left out until its lamp check: the keeper's restart helper (#2193).
-        const LEFT_OUT: &[&str] = &["lamp-keeper-restart.socket", "lamp-keeper-restart@.service"];
         let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy/product");
         let listed: Vec<&str> = PRODUCT.iter().map(|(name, _)| *name).collect();
         let mut missing = Vec::new();

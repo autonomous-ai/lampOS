@@ -614,24 +614,7 @@ Records from before carry the category alone.
   (`without_patient_writes_the_quiet_is_judged_as_before`, the reviewer on
   lampOS#1397).
 
-With `LAMP_PROVIDER_WRITES=patient`, the voice's provider worker sets
-1 s, 8 ms a KiB (a 1 Mbit/s floor) and 128 blocks
-(`voice::config::patient_writes`). The look's picture of up to 245 KiB
-then has about 3 s, and a camera frame about 1.1 s. A line spoken over a
-stall of 0.8 s keeps every block and its connection, where today's bounds
-end the connection on that line's audio
-(`session::tests::writes::a_line_over_a_stall_is_kept_only_with_patient_writes_and_their_queue`).
-The cost: while a write waits nothing is read, so an answer's audio behind
-it comes late.
-
-**Its limits, unmeasured on a lamp:**
-- A stall longer than 1 s still ends the connection as `write_timeout`.
-  The 1 s is to be sized from the writes lampOS#1393 names on lamp-4ace.
-- Speech behind the look's picture written for longer than 2.56 s ends it
-  as `Backpressure`.
-- With a second route, a command waits for room in the queue up to
-  1.05 s instead of 250 ms, past the write bound either way
-  (`provider_worker::ROOM_WAIT`).
+The voice worker uses the default write bounds. Commands wait up to 250 ms for queue space (`provider_worker::ROOM_WAIT_US`).
 
 ## Proposed coordinator contract
 
@@ -996,7 +979,7 @@ the one above. Points an integrator should know:
 | `request_accepted_before_its_connection_was_announced_is_lost_exactly_once` | Third point above |
 | `replacements_that_die_on_arrival_end_as_unstable_with_the_first_answer_intact` | Three dials for three allowed recoveries, then `Unstable`; the first answer whole, settled once |
 | `adversarial_recoveries_account_for_every_request_through_both_interfaces` | 60 turns under the production `Require` policy, see below |
-| `prolonged_adversarial_recoveries_account_for_every_request` (ignored) | Four seeds of 400 turns |
+| `prolonged_adversarial_recoveries_account_for_every_request` (ignored in debug builds; release builds and CI's ARM64 archive run it) | Four seeds of 400 turns |
 
 The adversarial conversation uses the same ledger as the earlier one: every
 request's audio carries that request's own sample value, every accepted

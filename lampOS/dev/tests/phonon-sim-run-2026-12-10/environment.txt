@@ -1,0 +1,3 @@
+Run of 10 Dec 2026, x86_64 Linux server (64 cores), lamp-phonon and the virtual-lamp image built from this branch. No key, no cloud.
+docker 29.1.3
+image size 2.48GB

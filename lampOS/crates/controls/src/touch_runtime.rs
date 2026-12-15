@@ -70,7 +70,7 @@ pub struct Service<G: PinReader, S: StripReader> {
     primary: Option<Primary>,
     state: Publisher,
     events: Publisher,
-    /// `controls/pet`, declared only with `LAMP_HEAD_PET` on
+    /// `controls/pet`, declared only with head pads
     /// ([`Self::head_pet`]).
     pets: Option<Publisher>,
     /// With `LAMP_SHUTDOWN=on`: [`lamp_msgs::ShutdownRequest`], which setup's
@@ -262,6 +262,14 @@ impl<G: PinReader, S: StripReader> Service<G, S> {
         // The primary button held 5 to 15 s turns the lamp off (#3697).
         let shutdown = lamp_msgs::shutdown_switched_on();
         engine.set_shutdown(shutdown);
+        // The reset pinhole's short press opens setup's hotspot (docs/setup.md).
+        let setup_press = lamp_msgs::setup_press_switched_on();
+        engine.set_setup_press(setup_press);
+        if setup_press {
+            eprintln!(
+                "lamp-controls: LAMP_RESET_OPENS_SETUP=on: the reset pinhole released after 1 to 4 s asks for setup's hotspot"
+            );
+        }
         if shutdown {
             eprintln!(
                 "lamp-controls: LAMP_SHUTDOWN=on: the primary button released after 5 to 15 s asks to turn the lamp off"
@@ -401,7 +409,7 @@ impl<G: PinReader, S: StripReader> Service<G, S> {
         Ok(())
     }
 
-    /// `LAMP_HEAD_PET` on (#3997): a hand petting the head is said on
+    /// With head pads (#3997): a hand petting the head is said on
     /// `controls/pet`, and a kept hand's sleep is as `hold` says. Never
     /// called with it off, so `controls/pet` is not even declared then.
     pub fn head_pet(&mut self, bus: &Bus, hold: crate::touch::HoldSleeps) -> io::Result<()> {

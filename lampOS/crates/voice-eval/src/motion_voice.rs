@@ -1,6 +1,6 @@
 //! `lamp-voice-eval motion-voice SESSIONS... [--plays FILE]... [--offset-us N]
 //! [--json]` (the first builder on #1722, 21 Oct 05:49): what
-//! `LAMP_MOTION_VOICE=record` says of each sound the body-moving rule let go
+//! older recordings say of each sound the body-moving rule let go
 //! (#2371), so its bar comes straight from the lamp's own records.
 //!
 //! Each `SESSIONS` is one session folder (with `metadata/`) or a folder of
@@ -16,10 +16,10 @@
 //! Levels are the voice's face scale (`ring_face::level_of`): 0 is -48 dBFS
 //! or under, 255 is -14 dBFS or over, 7.5 to a decibel. "Under" is how far
 //! the sound is under the asker, in that scale: the rule keeps a sound when
-//! its upper tenth is at most [`lamp_voice::motion_voice::MARGIN`] under.
+//! its upper tenth is at most [`lamp_voice::asker_first::MARGIN`] under.
 //! Numbers only: never a word heard.
 
-use lamp_voice::{asker_first::ENOUGH_BLOCKS, motion_voice::MARGIN};
+use lamp_voice::asker_first::{ENOUGH_BLOCKS, MARGIN};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 

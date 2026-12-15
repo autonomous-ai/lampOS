@@ -3,8 +3,7 @@
 Bước 2 của vòng lặp lõi (#9152, #9154): các giác quan của đèn được gộp thành
 một ảnh chụp duy nhất của khoảnh khắc hiện tại để các phần khác đọc, thay vì
 mỗi phần tự ghép lại căn phòng. lamp-world không quyết định gì và không làm
-cử động gì. Nó tắt trừ khi `LAMP_WORLD=on`; khi tắt, nó thoát ngay mà không
-chạm vào gì.
+cử động gì. Unit sản phẩm khởi động nó sau khi thiết lập.
 
 ```
  humans/faces/tracked ─┐
@@ -40,7 +39,7 @@ một lần, mỗi giá trị có hiệu lực 3 giây.
 | `tasks_running` | Số tác vụ agent đang làm, đang khởi động hoặc đang cài đặt | `tasks/status` |
 | `privacy` | Nút trượt micro: `open`, `closed`, hoặc `unknown` khi không đọc được trong giây vừa qua hoặc đọc bị lỗi. Chỉ tính lần đọc mà chính bộ đọc của giọng nói chấp nhận (`MicrophonePrivacy::from_message` theo đồng hồ của lần khởi động này): một lease (thời hạn hiệu lực) không hợp lệ, của lần khởi động khác, hoặc có tin và lease không khớp nhau đều bị từ chối. Không bao giờ đoán là mở | `voice/privacy` |
 | `muted` | Chế độ tắt tiếng của chính giọng nói, tách biệt với nút trượt, theo giá trị được phát trong 3 giây của nó; không được phát thì không tính là tắt tiếng | `voice/mute` |
-| `quiet_hours` | 22:00 đến 07:00 theo múi giờ của đèn | `lamp_local_time::quiet_hours`, `--zone system` |
+| `quiet_hours` | Trong giờ yên lặng chủ đèn đặt trong app (mặc định tắt: không bao giờ), theo múi giờ của đèn | `lamp_local_time::quiet_hours`, `--zone system` |
 | `room` | `quiet`, `busy` hoặc `unknown`; `unknown` khi nguồn phát của nó đã mất | `room/state` |
 | `at_ms`, `seq` | Thời điểm tạo ảnh chụp (đồng hồ đơn điệu của đèn, ms) và số thứ tự kể từ khi lamp-world khởi động | |
 
@@ -76,13 +75,7 @@ không từ nào đến được ảnh chụp (`crates/world/src/tests.rs`).
 Unit sản phẩm `deploy/product/lamp-world.service` chạy
 `lamp-world --zone system --bus-root /run/lampos-bus` dưới người dùng
 `lampos`, trong `lampos-parts.slice` với `Nice=10`, sau dấu hoàn tất thiết lập,
-và không có đường dẫn nào được ghi ngoài bus. Với `LAMP_WORLD=on` được đặt
-bằng một drop-in:
-
-```
-[Service]
-Environment=LAMP_WORLD=on
-```
+và không có đường dẫn nào được ghi ngoài bus. Muốn ngừng phát, dừng hoặc mask unit.
 
 Nó phát dưới tên `lamp_world` và đọc mọi topic dưới tên `world`, những tên
 mà bus chấp nhận (`[a-z][a-z0-9_]{0,31}`; một bài kiểm tra giữ mọi tên nó dùng

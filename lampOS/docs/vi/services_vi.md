@@ -111,7 +111,7 @@ câu được nhận vào phạm vi của chủ đèn, trước khi cuộc trò 
 khi `LAMP_SERVICES=on` (`Engine::keeping_sight_for_services`; worker của
 tuyến thứ hai biết điều đó qua thư mục dịch vụ nó được giao, `--services-dir`,
 không qua môi trường của chính nó), bất kể
-`LAMP_MEMORY_ROOM_SPEAKER` ra sao. Ngay cả khi đó, một lần đọc chỉ được nói
+người nói của căn phòng ra sao. Ngay cả khi đó, một lần đọc chỉ được nói
 đầy đủ trên tuyến thứ hai, khi mắt đếm
 được đúng một khuôn mặt trong tầm nhìn (`known_faces::most_faces_lately`,
 được đếm mỗi khi `LAMP_SERVICES=on` ở đó) và câu nói ở giọng của cuộc trò
@@ -123,7 +123,8 @@ cho một dấu giọng. Với `LAMP_SAME_VOICE_MODEL` và
 đoán này, và chỉ khi các dịch vụ đang bật và có ít nhất một dịch vụ đã liên
 kết (một câu nghe được khi chưa liên kết gì thì không bao giờ được tạo dấu
 giọng, dù của khách hay của chủ đèn): khi đó mọi quy tắc hội thoại không
-đọc dấu giọng nào, như khi không có mô hình
+đọc dấu giọng nào, như khi không có mô hình, trừ cổng cùng người gọi (same
+caller), vốn có dấu giọng riêng ở nơi các dấu giọng này không được tạo
 ([same-voice.md](../same-voice.md), "For the services only"); khi đó, một chủ
 đèn đã có dấu giọng đăng ký thì câu nói được so với dấu giọng đó thay cho
 giọng của cuộc trò chuyện (`VoiceAsk::Owner`, same-voice.md, "The owner's
@@ -150,15 +151,9 @@ dịch vụ.
 | Công tắc | Được đọc bởi | Tắt (mặc định) |
 |---|---|---|
 | `LAMP_SERVICES=on` | `lamp-cloud` (với `LAMP_CLOUD=on`), `lamp-voice` và `lamp-services` | `lamp-cloud` trả lời `connector.*` và `services.list` của ứng dụng bằng câu của V1 "not on this lamp: <kind>" và không ghi gì vào `can`; giọng nói không khai báo hàm nào trong ba hàm và không định tuyến hàm nào; `lamp-services` không mở socket nào và thoát |
-| `LAMP_SERVICES_WRITE=on` (bật trong `lamp-services.service` của sản phẩm) | `lamp-services` | `service_write` trả lời "writing to services is off on this lamp", và không gì được chuẩn bị hay gửi; việc đọc vẫn như trước |
-| `LAMP_CALENDAR_EDITS=on` (bật trong `lamp-services.service` của sản phẩm từ 11/11) | `lamp-services`, cùng `LAMP_SERVICES_WRITE=on` | `update_event` và `delete_event` của `service_write` trả lời "changing or cancelling a calendar event is off on this lamp" trước khi bất cứ gì được đọc, giữ hay gửi, và `tools.json` chỉ liệt kê `create_event` cho Google Calendar ("Đổi hoặc huỷ một sự kiện lịch", bên dưới) |
-| `LAMP_CALENDAR_EVENT_SEARCH=on` (dòng C132 của bảng theo dõi; tắt trong sản phẩm cho đến lần kiểm tra trên đèn) | `lamp-services`, cùng `LAMP_CALENDAR_EDITS=on` | Một lần đọc `events` của Calendar không nhận từ nào: `query` bị bỏ qua, và lần đọc liệt kê các sự kiện kế tiếp từ lúc bắt đầu, nên một sự kiện cách vài tuần hay nằm sau một ngày bận không bao giờ được tìm thấy để dời hay huỷ ("Tìm một sự kiện để dời hay huỷ", bên dưới) |
-| `LAMP_GMAIL_DRAFT_EDITS=on` (tắt trong sản phẩm cho đến lần kiểm tra trên đèn) | `lamp-services`, cùng `LAMP_SERVICES_WRITE=on` | `update_draft` và `delete_draft` của `service_write` là action không biết, được trả lời bằng danh sách lệnh ghi của Gmail như mọi action khác ("gmail writes: send_mail …, save_draft …") trước khi bất cứ gì được đọc, giữ hay lưu, và `tools.json` chỉ liệt kê `send_mail` và `save_draft` cho Gmail ("Đổi hoặc xoá một bản nháp Gmail đã lưu", bên dưới) |
-| `LAMP_SERVICES_LINKED_TOOLS=on` (#6218, tắt trong sản phẩm cho đến khi chạy các hàng kiểm tra) | `lamp-services` | `tools.json` nêu mọi dịch vụ đèn có thể liên kết, dù đã liên kết hay chưa, cùng mọi trường của mọi lệnh đọc và ghi (khoảng 7,8 KB của yêu cầu gửi mô hình). Bật thì chỉ nêu các dịch vụ đã liên kết: mã của chúng trong enum `service`, dòng của chúng trong danh sách đọc và ghi, và chỉ các trường những dòng đó nêu (luôn có `service`, `what`, `action`, `send_id`, `said`). Hàm đọc hay ghi mà không dịch vụ đã liên kết nào có thì bị bỏ, nên khi chưa liên kết gì giọng nói chỉ được đưa `services_connected`, hàm này vẫn nói đèn có thể liên kết những gì. File được ghi lúc khởi động và ghi lại sau mỗi lần liên kết, huỷ liên kết và xoá hết trên socket quản trị, mỗi lần một lượt ghi dưới một khoá (danh sách mới nhất luôn thắng, file không bao giờ bị ghi dở); giọng nói đọc nó cho mỗi yêu cầu, nên liên kết có hiệu lực từ lượt sau. Đo offline trên lượt nói của sản phẩm: 49.064 B với mọi dịch vụ, 46.522 B với Gmail và Lịch, 45.539 B chỉ với Gmail, 43.249 B khi chưa liên kết gì. **Tắt trong mọi máy sản phẩm cho đến khi đạt một điều kiện riêng tư (bài đọc #6476):** file được khai báo cho mọi yêu cầu, dù ai nói, nên khi bật, dòng của khách, của phòng, dòng bị giữ, tin nhắn từ ứng dụng và lượt theo lịch đều thấy mã các dịch vụ đã liên kết, trong khi "Giọng nói được cho biết những gì đã liên kết" chỉ cho dòng của chủ biết. Chỉ bật sau khi các dòng không phải của chủ được đưa toàn bộ danh mục (hoặc chỉ `services_connected`), hoặc sau khi người phụ trách bộ nhớ và riêng tư chấp nhận bằng văn bản rằng tên dịch vụ đã liên kết đến mọi dòng, và dòng này nói rõ điều đó |
 | `LAMP_SERVICES_TOLD=on` (#5523) | hai tuyến của `lamp-voice`, với `LAMP_SERVICES=on` | Câu của chủ đèn không được báo gì về các dịch vụ đã liên kết: mô hình chỉ biết ba hàm và chỉ hỏi `services_connected` khi nó nghĩ tới ("Giọng nói được báo những gì đã liên kết", bên dưới) |
 | `LAMP_SKILL_WRITES=on` (#6066; bật trong bốn unit của sản phẩm từ 11/11) | `lamp-services`, `lamp-skills` (và helper `lamp-skills-manage@` của nó) và `lamp-voice` | Kỹ năng tự tạo không ghi vào dịch vụ nào: kỹ năng có bước `write` hay quyền `"write"` không được nạp, `lamp-services` từ chối `skill_write` và `skill_write_approve`, và giọng nói không tạo kỹ năng như vậy ("I can't do that yet: sending or writing on its own") cũng không nhận lời đồng ý ("Một kỹ năng tự tạo ghi vào dịch vụ", bên dưới) |
 | `LAMP_SKILL_READS=on` (bật trong bốn unit của sản phẩm) | `lamp-services`, `lamp-skills` (và helper `lamp-skills-manage@` của nó) và `lamp-voice` | Kỹ năng tự tạo không chạm đến dịch vụ nào: `lamp-services` từ chối `lamp-skills` trên socket tools của nó, bước `read` của một kỹ năng không làm gì lúc chạy ("not made: LAMP_SKILL_READS is not on"), và mô hình tạo kỹ năng được dặn trả lời `cannot:` cho một yêu cầu tạo kỹ năng nêu một dịch vụ ("Một kỹ năng tự tạo đọc dịch vụ", bên dưới) |
-| `LAMP_SKILL_TASKS=on` (#6432; bật trong các unit của sản phẩm) | `lamp-services`, `lamp-control` (và `lamp-tasks`, nơi chạy việc) và `lamp-voice` | Một lượt chạy của kỹ năng không chạm đến dịch vụ nào: lamp-control trả lời `service.read` và `service.write` bằng `off`, `lamp-services` từ chối cgroup `lamp-control.service` trên socket tools của nó và lệnh `run_write_waiting` của giọng nói, và giọng nói không đọc lại lần ghi nào của lượt chạy ("Lượt chạy của một kỹ năng trên Hermes của đèn", bên dưới) |
 | `lamp-services --run-calls` (kế hoạch bộ nhớ dịch vụ liên kết, phần 4; trong `lamp-services.service` từ 19/11) | `lamp-services` | Không lệnh gọi nào của lượt chạy kỹ năng được giữ và lệnh `run_calls_since` của giọng nói bị từ chối ("Giữ 64 lệnh gọi gần nhất của mọi lượt chạy", bên dưới) |
 | `LAMP_SERVICE_READ_IDS_KEPT=on` (dòng C132 của bảng theo dõi; bật trong unit lamp-voice của sản phẩm, cùng #6410) | tuyến thứ hai của `lamp-voice`, với `LAMP_SERVICES=on` | Một lần đọc lịch không giữ gì: dời hay huỷ một sự kiện từ cuộc nói chuyện trước sẽ đọc trong mỗi yêu cầu và bị quy tắc sau khi đọc từ chối ở đó ("Sau một lần đọc", bên dưới) |
 
@@ -181,7 +176,7 @@ qua và ở trạng thái inactive. Ba unit sản phẩm, `lamp-services.service
 `lamp-voice.service`, mỗi unit đặt `LAMP_SERVICES=on`: đã đọc thử trên
 lamp-9adf bằng chính các binary của bản 9928 ngày 4/11. Một drop-in đặt
 `LAMP_SERVICES=off` sẽ tắt chúng. Từ ngày 4/11 `lamp-services.service` còn đặt
-`LAMP_SERVICES_WRITE=on`, và `lamp-voice.service` đặt `LAMP_SAME_VOICE_MODEL`
+`lamp-voice.service` đặt `LAMP_SAME_VOICE_MODEL`
 (CAM++, được ghim trong `deploy/product/models.json`) cùng
 `LAMP_SAME_VOICE_FOR=services`, nên một lệnh "send" và một lần đọc đầy đủ có
 mẫu giọng, chỉ được tạo cho các dịch vụ; mọi luật của cuộc trò chuyện không
@@ -194,7 +189,7 @@ khi không có mẫu giọng, mọi lần gửi trên lamp-9adf
 đều bị từ chối vì giọng ([switches.md](../switches.md)). Khi thư mục của giọng
 nói thiếu mô hình hoặc `lamp-same-voice`, phần kiểm tra tắt sau ba lần khởi
 động (`MOST_UNREADY`), và mọi lần gửi bị từ chối, mọi lần đọc đều ngắn gọn,
-như trước. Một drop-in đặt `LAMP_SERVICES_WRITE=off` chỉ để lại việc đọc. Một đèn được cập nhật bởi một `lamp-update`
+như trước.  Một đèn được cập nhật bởi một `lamp-update`
 cũ hơn bản cài `lamp-services` sẽ chưa có thư mục tools cho tới lần chuyển bản
 kế tiếp, và khi đó giọng nói không khai báo hàm nào của dịch vụ.
 
@@ -288,10 +283,9 @@ Bị xoá khi:
 - **Khôi phục cài đặt gốc:** `/var/lib/lampos-services` là một trong các đường
   dẫn của kế hoạch reset (`crates/setup/fixtures/reset-plan-product.json`,
   hash được thêm vào `RESET_PLAN_SHIPPED`; [setup.md](../setup.md)).
-- **Đăng xuất:** mỗi khi `LAMP_SERVICES=on`, bất kể `LAMP_SIGNED_OUT` nói gì,
+- **Đăng xuất:** mỗi khi `LAMP_SERVICES=on`,
   `lamp-cloud` đếm các câu trả lời của ping để phát hiện đăng xuất
-  (`watches_login`) và báo việc đó trên `account/state` (nó chỉ báo cho ứng
-  dụng, và voice chỉ giữ lượt, khi có `LAMP_SIGNED_OUT=on`). Một khi nó thấy
+  và báo việc đó trên `account/state`. Một khi nó thấy
   đèn đã đăng xuất
   ([cloud.md](../cloud.md), "Signed out"), nó yêu cầu `{"op":"wipe"}`: mọi
   file trong thư mục bị xoá, thư mục được giữ, mọi lần ghi đang chờ bị quên.
@@ -320,7 +314,7 @@ backend của đèn, không bao giờ đến Google).
 
 | Code | Tên | Host | Đọc (`what`) | Ghi (`action`) |
 |---|---|---|---|---|
-| `gmail` | Gmail | `imap.gmail.com`, `smtp.gmail.com` (mật khẩu ứng dụng); `gmail.googleapis.com` (đăng nhập Google) | `recent {count}`, `search {query}`, `drafts {count}` (chỉ mật khẩu ứng dụng), `message {id}`, `attachment {id, name \| index}` | `send_mail {to, cc, subject, text}`, `save_draft {to, cc, subject, text}` (chỉ mật khẩu ứng dụng); với `LAMP_GMAIL_DRAFT_EDITS=on`, `update_draft {draft_id, to, cc, subject, text}` và `delete_draft {draft_id}` (chỉ mật khẩu ứng dụng) |
+| `gmail` | Gmail | `imap.gmail.com`, `smtp.gmail.com` (mật khẩu ứng dụng); `gmail.googleapis.com` (đăng nhập Google) | `recent {count}`, `search {query}`, `drafts {count}` (chỉ mật khẩu ứng dụng), `message {id}`, `attachment {id, name \| index}` | `send_mail {to, cc, subject, text}`, `save_draft {to, cc, subject, text}` (chỉ mật khẩu ứng dụng); `update_draft {draft_id, to, cc, subject, text}` và `delete_draft {draft_id}` (chỉ mật khẩu ứng dụng) |
 | `gmail-app` | Gmail with Google sign-in | `gmail.googleapis.com` | không có: nó chỉ gửi | `send_mail {to, cc, subject, text}` |
 | `google_calendar` | Google Calendar | `www.googleapis.com` | `events {from, to, calendar, count}` | `create_event {title, start, end, calendar, attendees, text}` |
 | `google_drive` | Google Drive | `www.googleapis.com` | `files {query, count}`, `file {id}`, `text {id}` | `create_doc {title, text}`, `create_sheet {title, rows}`, `create_file {title, text}`: một tệp mới trong My Drive |
@@ -410,7 +404,7 @@ bao giờ đến `gmail.googleapis.com`, nơi từ chối nó, và token của �
 không bao giờ đến IMAP hay SMTP. Cả hai loại giữ mọi luật dưới đây: cùng câu
 trả lời `service_read` và giới hạn, thư bảo mật được che trong lần đọc của
 chính bạn và bị bỏ ra khỏi lần đọc của một kỹ năng tự tạo, chỉ ghi khi có câu
-"send" nói ra cùng `LAMP_SERVICES_WRITE`, chỉ câu nghe được của chủ, không
+"send" nói ra, chỉ câu nghe được của chủ, không
 giữ gì.
 
 **Mật khẩu ứng dụng:**
@@ -493,7 +487,7 @@ giữ gì.
   `draft_id` là id của bản nháp mới trong Drafts, lấy từ
   `[APPENDUID <validity> <uid>]` của `APPEND` (UIDPLUS, RFC 4315; bỏ đi khi
   máy chủ không nêu), để bản nháp có thể được đổi hay xoá sau đó
-  (`LAMP_GMAIL_DRAFT_EDITS`) và bản ghi dịch vụ của nó giữ nó làm id kết
+  (`update_draft`, `delete_draft`) và bản ghi dịch vụ của nó giữ nó làm id kết
   quả; một `APPEND` bị từ chối là "not saved: Gmail couldn't be reached". `next` của bước chuẩn bị
   nói "Nothing is saved yet. Read read_back to the person in full; save the
   draft only if they agree, in any words."
@@ -848,8 +842,8 @@ câu trả lời được đọc dưới dạng `application/json` hoặc `text/
   đổi ai được xem nó) bị từ chối trước khi đọc lại, và cả một tool được phép
   mà đối số mang `archived`, `in_trash`, `is_archived` hay `trashed` ở bất kỳ
   độ sâu nào (`mcp::WRITE_KEYS_REFUSED`). Một lần ghi được phép vẫn được đọc
-  lại với tool và đích của nó, và chỉ gửi khi chủ nói "send", sau
-  `LAMP_SERVICES_WRITE`. Các dịch vụ MCP khác không có danh sách như vậy.
+  lại với tool và đích của nó, và chỉ gửi khi chủ nói "send".
+  Các dịch vụ MCP khác không có danh sách như vậy.
 
 ## Đọc
 
@@ -1103,7 +1097,7 @@ left out". Mọi dịch vụ khác cũng vậy.
 
 ## Ghi: đọc lại, rồi một lời đồng ý nói ra
 
-Tắt trừ khi `LAMP_SERVICES_WRITE=on`. Hai pha (`writes.rs`):
+Hai pha (`writes.rs`):
 
 1. **`service_write` không có `send_id`** kiểm tra những gì được yêu cầu, giữ
    nó trong bộ nhớ và trả lời `{"read_back", "send_id", "sent": false, "next"}`.
@@ -1263,12 +1257,9 @@ cách Google nói (`ACCESS_TOKEN_SCOPE_INSUFFICIENT` hoặc
 đó sau "not sent: " (với một dịch vụ không có trong bảng, `<what>` là "make
 this change"). Mọi 401 hoặc 403 khác giữ lời của nó.
 
-### Đổi hoặc huỷ một sự kiện lịch (`LAMP_CALENDAR_EDITS`)
+### Đổi hoặc huỷ một sự kiện lịch
 
-Tắt trừ khi `LAMP_CALENDAR_EDITS=on` và `LAMP_SERVICES_WRITE=on` trong
-`lamp-services` (cả hai bật trong `lamp-services.service` của sản phẩm từ
-11/11; một drop-in đặt `LAMP_CALENDAR_EDITS=off` sẽ tắt nó). Khi bật,
-các action của Google Calendar trong `tools.json` thêm `update_event
+Các action của Google Calendar trong `tools.json` thêm `update_event
 {event_id, title, start, end, text, calendar}` và `delete_event {event_id,
 calendar}` (`writes::CALENDAR_EDITS`), và `service_write` nhận một
 `event_id`: id mà một lần đọc lịch hoặc một lần tạo đưa ra (một
@@ -1331,7 +1322,7 @@ ghi không còn chỗ cho chúng trong 1.024 byte mà liên kết của nó nh�
   it's no longer there, and offer to create it again with create_event."
   (sau "not sent: " ở một lần gửi). Không gì được giữ.
 
-### Tìm một sự kiện để dời hay huỷ (`LAMP_CALENDAR_EVENT_SEARCH`)
+### Tìm một sự kiện để dời hay huỷ
 
 Dòng C132 của bảng theo dõi. Một sự kiện được tạo trong một cuộc nói chuyện
 trước không có `event_id` trong cuộc nói chuyện, nên "huỷ lịch nha sĩ của
@@ -1340,11 +1331,9 @@ nào: nó liệt kê các sự kiện kế tiếp từ lúc bắt đầu, nhiề
 `LAMP_SERVICE_READ_IDS_KEPT` chỉ giữ 5 cái đầu. Một sự kiện cách vài tuần,
 hay nằm sau một ngày bận, không bao giờ có trong danh sách.
 
-Tắt trừ khi `LAMP_CALENDAR_EVENT_SEARCH=on` và `LAMP_CALENDAR_EDITS=on`
-trong `lamp-services` (tắt trong sản phẩm cho đến lần kiểm tra trên đèn).
-Khi bật, một lần đọc `events` của Google Calendar có thể mang `query`, lời
+Một lần đọc `events` của Google Calendar có thể mang `query`, lời
 của người đó (một dòng, nhiều nhất 300 ký tự, như tìm kiếm của Gmail và
-Drive), được hỏi bằng `q` của chính Calendar (`reads::plan_with`):
+Drive), được hỏi bằng `q` của chính Calendar (`reads::plan`):
 
 - **Một khoảng thời gian có giới hạn.** Từ `from` được hỏi, hoặc bây giờ,
   không sớm hơn một ngày trước (`reads::EVENT_SEARCH_BACK_SECS`), đến `to`
@@ -1357,8 +1346,7 @@ Drive), được hỏi bằng `q` của chính Calendar (`reads::plan_with`):
 - **Điều mô hình được cho biết.** Trường `query` của `tools.json` nói rằng,
   với `events` của `google_calendar`, đó là lời của người đó cho đúng một
   sự kiện cần dời hay huỷ (`reads::CALENDAR_SEARCH_QUERY`); mô tả của chính
-  lần đọc, ở mức 1.024 byte, không đổi. Khi bật `LAMP_SERVICES_LINKED_TOOLS`
-  và chỉ liên kết lịch, lần đọc vẫn giữ trường `query`.
+  lần đọc, ở mức 1.024 byte, không đổi.
 - **Mọi thứ khác giữ nguyên.** Lần đọc là một lần đọc: chỉ của chủ đèn như
   mọi lần đọc dịch vụ, được trích như dữ liệu, và quy tắc sau khi đọc ("Sau
   một lần đọc", bên dưới) vẫn từ chối một lần ghi trong chính yêu cầu đó.
@@ -1370,14 +1358,11 @@ Drive), được hỏi bằng `q` của chính Calendar (`reads::plan_with`):
   và thời gian được giữ hay được nói. Lời đó chỉ đến lịch đã liên kết của
   chính chủ đèn, và không có gì mới được lưu.
 
-### Đổi hoặc xoá một bản nháp Gmail đã lưu (`LAMP_GMAIL_DRAFT_EDITS`)
+### Đổi hoặc xoá một bản nháp Gmail đã lưu
 
 Trên đèn của một người thử ngày 11/11, câu "thêm địa chỉ của tôi và 'mặc gì
 đó thoải mái'" cho một bản nháp đèn đã lưu chỉ chuẩn bị được một bản nháp
-thứ hai, để bản cũ vẫn nằm trong Drafts. Tắt trừ khi
-`LAMP_GMAIL_DRAFT_EDITS=on` và `LAMP_SERVICES_WRITE=on` trong
-`lamp-services` (tắt trong sản phẩm cho đến lần kiểm tra trên đèn). Khi bật,
-các action của Gmail trong `tools.json` thêm `update_draft {draft_id, to,
+thứ hai, để bản cũ vẫn nằm trong Drafts. Các action của Gmail trong `tools.json` thêm `update_draft {draft_id, to,
 cc, subject, text}` và `delete_draft {draft_id}`
 (`writes::GMAIL_DRAFT_EDITS`), và `service_write` nhận một `draft_id`. Mô tả
 của hàm ghi liệt kê Gmail là `send_mail, save_draft, update_draft,
@@ -1666,9 +1651,10 @@ cầu; ở mọi chỗ khác, ai nói cũng được.
   "không" trơn, các chữ đó được tính là đã nói khi lệnh ghi còn chờ
   (`second_provider::answer_on_the_way`, docs/not-speech.md): "Wait, not
   that one." rồi "Okay." không phải câu trả lời. Mọi chữ khác trên đường đi
-  bị bỏ và được đếm trong journal. Với một câu bắt đầu khi đèn im, các chữ
-  đó chỉ được đọc khi bật `LAMP_SECOND_UNFINISHED_WAIT`; tắt thì không gì
-  thay đổi. Trên lamp-9adf ngày 13/11
+  bị bỏ và được đếm trong journal, trừ khi lamp-name nghe thấy câu đó được
+  gọi ngay ở đầu câu: khi đó đèn trả lời theo các chữ ấy (#9697,
+  docs/not-speech.md). Với một câu bắt đầu khi đèn im, các chữ
+  đó cũng được đọc (`unfinished_words`, luôn bật). Trên lamp-9adf ngày 13/11
   câu "Yes." của chủ đèn cho một lần dời lịch trả về 0 chữ và lệnh ghi bị
   bỏ ở câu kế tiếp.
 - **Không lời nhắc, không câu huỷ của đèn.** Lời nhắc riêng của đèn "Say
@@ -2059,7 +2045,7 @@ hai lần bị mô hình trả về thành thêm một khóa bên trong, bị t�
 | Đã đăng ký khuôn mặt chủ đèn | Tên chủ đèn gõ lúc cài đặt (`LAMP_SKILLS_OWNER_FILE`; `lamp-skills.service` của sản phẩm cho nó là `%d/owner`, `LoadCredential=owner:/etc/lampOS/person/name` với `SetCredential=owner:\n` làm giá trị trống dự phòng, nên một đèn không có tên bỏ qua việc đọc mà unit vẫn khởi động; một dấu xuống dòng, không bao giờ rỗng, vì systemd 252 làm hỏng bước CREDENTIALS khi `SetCredential=` rỗng mà thiếu tệp hoặc thư mục của nó, lamp-75c9, 5 Nov) và tệp known của mắt | "no owner's face enrolled": bỏ qua ngay (cả khi tên rỗng) |
 | Không riêng tư: micro được biết là mở, đèn không ngủ hay tắt tiếng | `routine::kept_asleep`, `voice/privacy` (`permitted`) | "private" |
 | Không tạm dừng (thay cho chế độ không làm phiền) | `lamp/pause` | "paused" |
-| Không trong giờ yên lặng: 22:00–07:00 địa phương, hoặc `[quiet]` của kỹ năng; giờ địa phương không rõ thì tính là yên lặng | `lamp_local_time::quiet_hours` | "quiet hours" |
+| Không trong giờ yên lặng: giờ chủ đèn đặt trong app (mặc định tắt), hoặc `[quiet]` của kỹ năng; giờ địa phương không rõ thì tính là yên lặng khi một trong hai được đặt | `lamp_local_time::quiet_hours` | "quiet hours" |
 | Tối đa một khuôn mặt trong tầm nhìn (`faces_at_most = 1`) | `humans/faces/tracked`, mới trong 3 s | "not alone" |
 | Khuôn mặt đó là khuôn mặt quen của chủ đèn | Tệp known của mắt (mới trong 2 s), tên là tên chủ đèn, không phân biệt hoa thường | "not the owner" / "the owner not in view" |
 | Không nghe giọng nào trong một phút qua | Mỗi dòng trên `voice/heard`, được một luồng riêng của `lamp-skills` đánh dấu khi đến (topic này là event: bus không giữ bản mới nhất, nên trước bản sửa này dòng này chưa từng giữ lại lần đọc nào; lamp-9adf, 5/11) | "a voice heard" |
@@ -2140,9 +2126,7 @@ nào. Mọi lý do khác đóng cổng ngay.
 someone came in, 2 of 5 read", "not read: <lỗi rõ ràng của dịch vụ>", không
 bao giờ một tiêu đề, người gửi hay chủ đề.
 
-**Chưa liên kết lúc chạy** (`LAMP_SKILL_LINK_NOTE=on` trong `lamp-skills`,
-cùng `--state-dir` của nó; bật trong unit sản phẩm, tắt nếu không đặt,
-[switches.md](../switches.md)). Một lần đọc
+**Chưa liên kết lúc chạy** (`lamp-skills`, cùng `--state-dir` của nó). Một lần đọc
 bị từ chối vì dịch vụ chưa liên kết (`NOT_LINKED`; không bao giờ "couldn't
 be reached" hay một lời từ chối khác) được nói một lần, như lời chính xác qua
 socket nói sau khi cổng được xét lại: "Gmail isn't linked to this lamp yet.
@@ -2328,7 +2312,7 @@ a linked service or make its approved write". Mọi cgroup khác
 **Những gì `lamp-services` kiểm tra,** theo thứ tự. Lời từ chối không nêu
 người nhận hay nội dung:
 
-1. `LAMP_SKILL_WRITES=on` và `LAMP_SERVICES_WRITE=on`.
+1. `LAMP_SKILL_WRITES=on`.
 2. Không bị đăng xuất: sau một lần xoá (đăng xuất, huỷ ghép đôi hay đặt
    lại), không lần ghi nào của kỹ năng được gửi cho đến khi một dịch vụ được
    liên kết lại, kể cả khi việc xoá thất bại. Điều này được giữ trong bộ
@@ -2459,13 +2443,11 @@ toàn bộ):
 - Một người liên hệ được nêu tên mà không có địa chỉ: đèn không giữ danh
   bạ, nên mô hình tạo kỹ năng xin địa chỉ.
 
-### Qua tác tử của đèn (`LAMP_SKILL_WRITE_AGENT`, bật trong sản phẩm)
+### Qua tác tử của đèn
 
 Quyết định của chủ đèn (13/11, trong cuộc trò chuyện này; việc do first
 builder mở, hỏi trên Queue #6809): mọi thứ chạm vào một dịch vụ đã liên kết
-đều chạy qua tác tử của đèn. Khi `LAMP_SKILL_WRITE_AGENT=on` (đúng `on`;
-bật trong các unit `lamp-skills`, `lamp-tasks`, `lamp-control` và
-`lamp-services` của sản phẩm, mỗi unit một lần) và
+đều chạy qua tác tử của đèn. Khi
 `LAMP_AGENT_SERVICES=on`, lệnh ghi cố định của một kỹ năng tự tạo được gửi
 bởi một lượt chạy của kỹ năng trên Hermes của đèn, không phải bởi
 `lamp-skills`:
@@ -2543,7 +2525,7 @@ lamp-services. Test:
 `a_fixed_writes_contentless_call_is_given_the_skills_write`,
 `a_fixed_writes_run_sends_the_approved_content_once_within_the_bounds`.
 
-## Lượt chạy của một kỹ năng trên Hermes của đèn (#6432, `LAMP_SKILL_TASKS`, bật trong sản phẩm)
+## Lượt chạy của một kỹ năng trên Hermes của đèn (#6432)
 
 Một kỹ năng dùng một dịch vụ đã liên kết được Hermes của đèn chạy với dịch
 vụ đó làm một công cụ, như ở V1: một lượt chạy `do.task` (#6417,
@@ -2579,7 +2561,7 @@ lẫn lượt chạy đều không giữ token nào.
   đến socket tools của chương trình này, ngoài khoá của cửa (tối đa 20 giây).
   Trả lời là `{"re":N,"ok":true,"result":...}`, hoặc lời từ chối của chương
   trình này bằng chính lời của nó, dưới mã `refused`.
-- **Ai được gọi.** Với `LAMP_SKILL_TASKS=on` ở đây, cgroup
+- **Ai được gọi.** Cgroup
   `lamp-control.service` (`CONTROL_ASKER_CGROUP`) là bên gọi thứ ba của
   socket tools, chỉ được `Services::run_tool` trả lời: `service_read` và
   `service_write`, không gì khác (`services_connected`, các lời gọi của kỹ
@@ -2589,11 +2571,10 @@ lẫn lượt chạy đều không giữ token nào.
   bằng đúng mã của nó (một tên như "Gmail" bị từ chối). Một mã thuộc một cặp
   (`gmail` và `gmail-app`, `figma` và `figma-api`, mỗi cặp một quyền) đi đến
   mã nào trong cặp đang được liên kết, ưu tiên mã trùng tên đã gộp (`gmail`,
-  `figma`) khi cả hai đều được liên kết (`Services::run_code`). lamp-control chỉ
-  gửi các lời gọi này khi có `LAMP_SKILL_TASKS=on` trong môi trường của
-  chính nó (`--services-socket` dời socket khỏi
-  `/run/lampos-services/tools/call.sock`); tắt ở đó, chúng là `off`, "a
-  skill's linked services are off on this lamp (LAMP_SKILL_TASKS)".
+  `figma`) khi cả hai đều được liên kết (`Services::run_code`). lamp-control gửi các
+  lời gọi này tới socket tools (`--services-socket` dời socket khỏi
+  `/run/lampos-services/tools/call.sock`); cửa dựng không có socket thì trả
+  lời `off`, "a skill's linked services are off on this lamp".
 - **Một lần đọc** chỉ cần quyền, được trích như lần đọc của kỹ năng tự tạo
   (`Asker::Skill`: thư bảo mật bị bỏ ra, không bao giờ chỉ che), với cùng
   danh sách cho phép. Khác với lần đọc cố định của kỹ năng tự tạo, một lượt
@@ -2638,8 +2619,7 @@ lẫn lượt chạy đều không giữ token nào.
   cổng của giọng nói, và khi đó tính vào giới hạn của kỹ năng như lần ghi
   của kỹ năng tự tạo (50 lần một ngày mỗi kỹ năng, 200 lần cho mọi kỹ năng,
   `skill_writes::Ledger`): vượt quá thì "not sent".
-- **Giọng nói đọc lại nó** (`crates/voice/src/run_write_yes.rs`, với
-  `LAMP_SKILL_TASKS=on` cả trong `lamp-voice`). Bộ điều phối hỏi chương
+- **Giọng nói đọc lại nó** (`crates/voice/src/run_write_yes.rs`). Bộ điều phối hỏi chương
   trình này lần ghi đang giữ của lượt chạy, bằng lệnh riêng của giọng nói
   trên socket tools, không bao giờ đưa cho mô hình: `run_write_waiting` trả
   lời `{"waiting": {"send_id","service","skill","read_back","left_ms"}}`
@@ -2654,7 +2634,7 @@ lẫn lượt chạy đều không giữ token nào.
   quen mà mắt nhận ra là của chủ đèn, chỉ một khuôn mặt trong tầm nhìn,
   `services::owner_sees_alone`, như một lần đọc đầy đủ; nếu không thì không
   nói và việc giữ lặng lẽ hết hạn); không bao giờ trong giờ yên lặng của đèn (`lamp_local_time::quiet_hours`; giờ
-  địa phương không biết thì coi là yên lặng, như với kỹ năng). Mô hình được
+  địa phương không biết thì coi là yên lặng khi chủ đèn đã đặt giờ yên lặng, như với kỹ năng). Mô hình được
   bảo nói nguyên văn lời đọc lại của chương trình này sau tên kỹ năng:
   "Your <skill> skill wants to send: …. Shall I send it?", và không gọi gì.
   Câu nói nằm trong ghi chú như một chuỗi JSON sau phần đầu mà worker đọc
@@ -2699,7 +2679,7 @@ lẫn lượt chạy đều không giữ token nào.
   "chưa gửi".
 - **Chưa làm (nói ra để không ai đọc code thành nhiều hơn):** lamp-control
   chưa giữ lời đồng ý cho kỹ năng nào (`SkillYes` của #6408; #6509 thêm nó),
-  nên chưa token nào được tạo; các unit sản phẩm đặt `LAMP_SKILL_TASKS` (12/11). Một lời từ
+  nên chưa token nào được tạo; một lời từ
   chối bằng những từ khác ngoài lời từ chối đơn giản chỉ bỏ lần ghi đang
   chờ của giọng nói, còn việc giữ của chương trình này hết hạn sau 2 phút. Bộ điều phối không biết tuyến nào trả lời:
   trên tuyến Live lời đọc lại vẫn được nói nhưng lời đồng ý của nó là "không
@@ -2760,11 +2740,9 @@ bên dưới). Unit của sản phẩm truyền cờ này từ 19/11, theo quy t
 - **Phần đọc nó.** Các dòng agent của giọng nói (phần 5, bên dưới): giọng
   nói kéo vòng đệm này và tự gọi tên người của mỗi lượt chạy; không cần dòng
   việc `t-`.
-- **Quay lui.** Bỏ cờ, hoặc một bản cũ hơn: không giữ gì và lệnh gọi là "no
-  such function". Trường `run` thêm của lamp-control bị bỏ qua. Trường `run`
-  đó có trên mọi dòng dịch vụ lamp-control gửi ở nơi `LAMP_SKILL_TASKS=on`
-  (đường của sản phẩm); khi tắt cờ, lamp-services không đọc gì từ nó, nên nó
-  không có tác dụng.
+- **Quay lui.** Một bản cũ hơn: không giữ gì và lệnh gọi là "no such
+  function". Trường `run` thêm của lamp-control bị bỏ qua. Trường `run`
+  đó có trên mọi dòng dịch vụ lamp-control gửi.
 - **Kiểm thử.** `run_calls::tests` (giữ 64 cái gần nhất và `missed` của một
   lần kéo muộn, không có trường nội dung và từ tự do thành `other`, giữ một
   id lượt chạy có dấu chấm, chỉ giữ từ của danh mục cho công cụ và dịch vụ,
@@ -2828,7 +2806,7 @@ giọng nói gọi tên được cho lượt chạy đó (`lamp-voice`
 - **Chưa làm ở đây.** Không có dòng việc `t-`: lượt chạy kỹ năng do
   lamp-skills bắt đầu theo lời đồng ý đã giữ, không bao giờ qua việc giao
   Harness của giọng nói, nên nó không có dòng việc cho kiểm tra chủ của
-  `linked.sock` (memory-days.md, "Linked records: `linked.sock`"). Các dòng
+  `linked_record` (memory-days.md, "Linked records"). Các dòng
   này đi qua socket của chính giọng nói, với người mà giọng nói đã gọi tên,
   và không liên kết với gì. Lượt chạy chỉ đọc thì không được gọi tên.
 - **Tắt.** Trừ khi `LAMP_SERVICE_RECORDS_AGENT=on` bên cạnh
@@ -2911,7 +2889,7 @@ qua một socket mở.
   nói rõ của chủ (cơ chế chờ của #6558); chỉ khi đó chương trình này mới gửi,
   tính vào giới hạn của kỹ năng (20 lần một ngày mỗi kỹ năng, 100 cho tất cả).
   Lệnh ghi cố định của một kỹ năng tự tạo chạy qua tác tử
-  (`LAMP_SKILL_WRITE_AGENT`, bật trong sản phẩm) là lệnh ghi duy nhất được
+  là lệnh ghi duy nhất được
   gửi theo lệnh gọi của một lượt chạy, và chỉ như lời đồng ý đã giữ của chủ,
   một lần ("Một kỹ năng tự tạo ghi vào dịch vụ", "Qua tác tử của đèn").
 - **Nhật ký** từ máy chủ chỉ ghi độ dài của lời từ chối; các phần nó gọi ghi
@@ -2934,74 +2912,6 @@ qua một socket mở.
   `hermes_config::tests::the_lamps_mcp_server_*` và
   `the_settings_written_follow_the_switch` của lamp-tasks, và
   `a_reset_cuts_the_agents_kept_settings_to_the_lamps_keys` của lamp-setup.
-
-### Đọc qua tác tử của đèn (`LAMP_SERVICES_TO_AGENT`, tắt trừ khi bật)
-
-Quyết định của chủ đèn ngày 17/11: việc với các kết nối do tác tử của đèn
-làm, không bao giờ do mô hình riêng của tuyến thứ hai; và (~17:55) tác tử đó
-là tác tử mặc định của đèn, Hermes hoặc OpenClaw, không bao giờ cố định là
-Hermes. Với công tắc `on` trong lamp-voice, lamp-tasks và lamp-control (cùng
-`LAMP_SERVICES`, `LAMP_AGENT_SERVICES` và `LAMP_SKILL_TASKS` bật):
-
-- **Các cổng của giọng nói giữ trước.** Một `service_read` trên tuyến thứ hai
-  được gác đúng như trước (`services::gate`): nghe trực tiếp, dòng của chính
-  chủ đèn; khách, cả phòng, lượt chạy theo lịch hay tin nhắn bị từ chối như
-  trước, và không gì được chuyển đi.
-- **Giọng nói tự không đọc gì.** Lời người nói và yêu cầu của mô hình đi tới
-  socket tạo kỹ năng của lamp-tasks thành một dòng, `{"op":"voice_ask","ask",
-  "grants":["<code>-read"],"within_ms":120000}` (`agent_asks::hand`), trên một
-  luồng riêng. Mô hình được trả lời ngay và nói một câu chờ ngắn ("Để tôi
-  xem."). Mỗi lúc một yêu cầu.
-- **Tác tử** (`lamp_tasks::voice_ask`): tác tử mặc định của đèn, được chọn ở
-  mỗi yêu cầu như một lần tạo trên đường chạy chung chọn nó
-  (`skill_make::MakeGateway`, `HarnessRunner::make_agent`). Trên một đèn mặc
-  định là OpenClaw, một lần đọc bị từ chối `no_services` trước khi token nào
-  được cấp: Gateway của OpenClaw giữ mạng của đèn và không có máy chủ MCP
-  lamp-services hay token riêng cho từng lượt. Giọng nói nói một câu cố định,
-  "Your lamp's agent can't read your linked services yet, so I can't get that
-  for you." (`agent_asks::NO_SERVICES_LINE`), và tự không đọc gì; không gì rơi
-  về DeepSeek. Harness chưa xem mà mặc định của đèn (`runtime::lamp_default`,
-  bất kể `LAMP_SKILL_DEFAULT_AGENT`) không phải Hermes: từ chối `not_ready`,
-  không bao giờ chạy trên Hermes.
-- **Lượt chạy trên Hermes:** Hermes của đèn chạy như một lần tạo bằng giọng
-  nói, trong một thư mục và home mới của riêng nó (bộ nhớ và phiên của Hermes
-  bị ẩn), tách khỏi mạng, lời người nói trong tệp quy tắc, không bao giờ trong
-  đối số, kết thúc ở 120 s. lamp-control cấp token cho đúng một quyền đó
-  (`{"mint":{"ask":["gmail-read"],"run"}}`, như kỹ năng `voice-ask`; chỉ một
-  `-read`, không bao giờ `-write`), kết thúc cùng lượt chạy. Cấu hình home của
-  nó có `mcp_servers.lamp-services`.
-- **Riêng tư như một lần đọc, giữ trong mã.** Chỉ một lần đọc mà giọng nói sẽ
-  nói đầy đủ (`services::said_whole`) mới được chuyển đi; câu trả lời chỉ được
-  nói khi chủ đèn vẫn được thấy một mình (`say::NOT_ALONE`), nếu không là một
-  câu cố định (`agent_asks::NOT_ALONE_LINE`).
-- **Báo như lời của tác tử, không tin cậy.** Câu trả lời đi qua kênh `quoted`
-  của dịch vụ nói, kỹ năng `voice-ask` (`say::Words::Agent`, tối đa 640 byte).
-  Lượt chạy thất bại, bị từ chối hoặc quá hạn nói một câu cố định
-  (`agent_asks::FAILED_LINE`).
-- **Quên hay dừng thì bỏ.** Một lần quên (`services::forget_waiting`) hay một
-  lời dừng bỏ câu trả lời đang chờ (`agent_asks::forget`).
-
-Yêu cầu khó (`LAMP_HARD_ASKS_TO_AGENT`, [switches.md](../switches.md)) đi cùng
-đường, không quyền dịch vụ và không token, chỉ cho dòng của chính chủ đèn.
-Trên một đèn mặc định là OpenClaw, lượt đó là một lượt trong chính Gateway
-của chủ đèn, không phải một home mới: nó giữ workspace, bộ nhớ và các phiên
-của chủ đèn (cả bản ghi của lượt), và có các công cụ, kênh nhắn tin và mạng
-của Gateway. Nó chỉ được giữ ở mức trả lời bằng quy tắc của nó, không bằng
-sự cô lập (`voice_ask::ANSWER_ONLY`): không gửi, mua, đổi, xoá hay đăng gì,
-không dùng kênh nhắn tin nào, và nói điều cần làm thay vì làm. Câu trả lời có
-thể đến từ bộ nhớ của chủ đèn, nên lamp-tasks đánh dấu `"owner_alone":true`
-(`voice_ask::OWNER_ALONE`, P2 của AppOnly trên #7509) và nó chỉ được nói khi
-chủ đèn được thấy một mình, như một lần đọc đầy đủ (`say::NOT_ALONE`), nếu
-không là `agent_asks::NOT_ALONE_LINE`; câu trả lời của Hermes, từ một home
-mới, không bị giữ. Một lời dừng hay quên bỏ câu trả lời, nhưng lượt
-OpenClaw vẫn chạy tới 120 s (chưa có lệnh huỷ nào tới nó), và yêu cầu kế
-tiếp bị từ chối bận cho tới khi nó xong. `not_ready` được báo bằng câu chưa
-sẵn sàng của đèn (`made_skill::NOT_READY_LINE`).
-
-Kiểm thử: `agent_asks::tests` của lamp-voice, `voice_ask::tests` của
-lamp-tasks và các kiểm thử `harness`
-`a_read_on_an_openclaw_default_is_refused_plainly_and_nothing_runs` và
-`a_hermes_default_runs_the_lamps_hermes_and_an_unlooked_openclaw_is_not_ready`.
 
 ## Làm mới
 
@@ -3107,7 +3017,7 @@ mục kỹ năng), được định tuyến đến `call.sock` của nó và kh�
 không bao giờ lấy từ thư mục của executive hay của một kỹ năng.
 
 - **`services_connected {}`**: `{"connected": [{"service", "name",
-  "account", "expired"}], "writes": <LAMP_SERVICES_WRITE>}`. Mô tả của nó nêu
+  "account", "expired"}], "writes": true}`. Mô tả của nó nêu
   mỗi dịch vụ đèn liên kết được, theo tên trong catalogue, mỗi tên một lần
   ("The lamp can link only: Gmail, Gmail with Google sign-in, Google
   Calendar, …, Notion."), và bảo mô hình: "If the person names a service not
@@ -3124,10 +3034,7 @@ không bao giờ lấy từ thư mục của executive hay của một kỹ năn
   words: gmail: recent, search, drafts, message, attachment;
   google_calendar: events, get; …" (#7498: trên lamp-a63e ngày 17 Nov các
   lần đọc Gmail với một `what` không thuộc loại nào của Gmail bị từ chối bốn
-  lần, và chỉ mỗi lần thử lại với `search` mới có trả lời). Khi không có
-  loại nào được đưa ra (chỉ `gmail-app` chỉ-gửi được liên kết, với
-  `LAMP_SERVICES_LINKED_TOOLS=on`), `what` không có `enum` rỗng, và lần đọc
-  của nó nghe cách liên kết Gmail để đọc. Một `what` không thuộc loại nào
+  lần, và chỉ mỗi lần thử lại với `search` mới có trả lời). Một `what` không thuộc loại nào
   của dịch vụ bị từ chối trước khi hỏi dịch vụ, với cùng các loại đó, để
   lần gọi sau đúng: "what is one of gmail's kinds of read, the word alone:
   recent, search, drafts, message, attachment. gmail reads: recent {count},
@@ -3275,7 +3182,7 @@ dụng khi `LAMP_SERVICE_RECORDS` bật; kế hoạch bản ghi connector, PR 1b
   (`LAMP_HISTORY_KEEPS_CALLS` không giữ lệnh gọi có tham số), và các bản ghi
   nói những lần ghi đó đã `done`. Chưa có kiểm tra câu trả lời nào chặn một
   câu đọc lại hay một câu "done" nói ra khi lượt không gọi dịch vụ
-  (`LAMP_ACTION_CLAIM_CHECKED` chỉ phủ đèn, âm lượng, Schedule và quên). Đọc từ những gì voice giữ, không bao giờ chờ; sau
+  (bước kiểm tra lời nhận đã làm chỉ phủ đèn, âm lượng, Schedule và quên). Đọc từ những gì voice giữ, không bao giờ chờ; sau
   khi khởi động, các bản ghi của chủ được hỏi memory một lần bên cạnh các
   lượt (câu trả lời hỏi trước một lần quên chạy sau đó bị bỏ), và một lần
   ghi còn `prepared` qua lần khởi động lại thành `timed_out` ("no send came
@@ -3386,7 +3293,7 @@ mà ghi chú bản ghi và recall hiện kèm mỗi lệnh ghi), nên câu
   `tools.json` cũng nói như vậy. Một bản nháp Gmail `done` (`save_draft` hay
   `update_draft`) không bao giờ được lưu thêm một bản bên cạnh bản cũ. Khi
   `tools.json` của lamp-services liệt kê `update_draft`
-  (`LAMP_GMAIL_DRAFT_EDITS=on`, công tắc riêng của lamp-services, nên voice
+  (như khi Gmail được liên kết, nên voice
   đọc nó từ chính lời mô tả của hàm ghi mỗi lần đọc các hàm), nó bị từ chối
   kèm cách đổi nó, `redo::DRAFT_DONE`: "call service_write with action
   update_draft (or delete_draft) and from_record set to its key, giving only
@@ -3402,7 +3309,7 @@ mà ghi chú bản ghi và recall hiện kèm mỗi lệnh ghi), nên câu
   là của bản ghi trừ khi lệnh gọi đưa, và chỉ những gì lệnh gọi đưa được
   đặt lên; không điền gì khác từ bản ghi. Sau đó dịch vụ đọc sự kiện, đọc
   lại thay đổi và chỉ gửi khi được đồng ý, như mọi lệnh sửa ("Đổi hoặc huỷ
-  một sự kiện lịch", ở trên, khi bật `LAMP_CALENDAR_EDITS`). Một bản ghi
+  một sự kiện lịch", ở trên). Một bản ghi
   không có `result_id` bị từ chối: "Not done: that record keeps no event id,
   so the event can't be found from it. …" (`NO_EVENT_ID`). Mô tả của
   `from_record` nói điều này trong một câu.
@@ -3671,7 +3578,6 @@ later." khi có người đến, và các dòng được nói; mỗi lần một
 lượt cùng đến hạn được nói lần lượt, cách nhau một phút; một lượt xếp hàng sau
 lượt khác bỏ qua khi hết giờ của chính nó). `-p lamp-update` (unit được
 cài với `LAMP_SERVICES=on` trong đó, như trong `lamp-cloud.service` và
-`lamp-voice.service`, `LAMP_SERVICES_WRITE=on` chỉ trong
-`lamp-services.service`, `LAMP_SAME_VOICE_FOR=services` cạnh mô hình được ghim
+`lamp-voice.service`,  `LAMP_SAME_VOICE_FOR=services` cạnh mô hình được ghim
 trong `lamp-voice.service`, không có `--enable`, hash của kế hoạch reset) và `-p lamp-setup`
 (`tests/it/reset.rs`).

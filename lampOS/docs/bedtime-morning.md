@@ -1,19 +1,14 @@
 # Bedtime and Morning (#1672)
 
-**Since #940 (the first builder on #2602, 22 Oct):** the lamp's sleep is
-the core skill [Night sleep](alive.md#night-sleep-is-a-skill), on in every
-product lamp, and the first face of the morning wakes it as Expression's
-reflex. Bedtime and Morning dropped its own `rest` and `wake` steps and its
-bedtime trigger: it keeps the evening glow, the morning hum and the night's
-ceilings, installed and on in the product since 9 Nov (#5753), with
-`LAMP_OUTPUT_CAPS=on` in the product's Actions, Skills and voice units. Its morning hum no longer
-waits for a night it rested or for a wake it owns, and it plays no stretch
-of its own. What this page says below of its bedtime rest, settling again
-after a night sound and the morning's owned wake describes the routine
-mechanism as Bedtime used it before #940; no shipped skill uses `resettle`
-or `op = "wake"` now. The hazard where rest requests on with no skill meant
-a lamp that never slept is closed: with no fresh claim on the night,
-Expression sleeps by its own schedule (the fallback, for one release).
+**Current product (#10573).** The core skill applies the local 21:00–06:00
+ceilings of 24 per light channel and 35 raw volume. It has no face or voice
+subscriptions, no triggers, and no action steps. A face arriving in the
+evening or morning cannot start a glow or hum from this skill. Welcome back
+handles its usual greeting independently. [Night sleep](alive.md#night-sleep-is-a-skill)
+and Expression still own sleep and waking.
+
+The earlier presentation rules below document historical behavior and
+the generic routine tests.
 
 The product installer includes the [core skill](../skills/bedtime-morning/skill.toml)
 at `/var/lib/lampOS/skills/bedtime-morning/`, enabled with `enabled = true`
@@ -41,9 +36,8 @@ leaves that feature off.
 
 | Switch | Owner and effect |
 |---|---|
-| `LAMP_SKILL_ROUTINES` | Skills admits routine definitions and runs their rest manager. Disabled manifests still contribute no active triggers or tools. |
-| `LAMP_REST_REQUESTS` | Expression accepts leased rest intents. While lamp-skills claims the night (`expression/sleep_claim`, renewed every 60 s, gone after 180 s), its automatic night/absence decision is the skill's; with no fresh claim it keeps its own schedule, the fallback for one release (#940). Its existing `--enable` remains necessary for actuator requests. |
-| `LAMP_OUTPUT_CAPS` | Actions serves durable private cap operations; Voice applies their snapshots in the ordinary ring worker. Skills starts its limits client only when this switch and `LAMP_SKILL_ROUTINES` are both on. |
+| (Expression, always) | Expression accepts leased rest intents. While lamp-skills claims the night (`expression/sleep_claim`, renewed every 60 s, gone after 180 s), its automatic night/absence decision is the skill's; with no fresh claim it keeps its own schedule, the fallback for one release (#940). Its existing `--enable` remains necessary for actuator requests. |
+| `LAMP_OUTPUT_CAPS` | Actions serves durable private cap operations; Voice applies their snapshots in the ordinary ring worker. Skills starts its limits client only when this switch is on. Skills always admits routine definitions and runs their rest manager. |
 
 These controls and the manifest's `enabled` field must be coordinated during
 a separately approved rollout. Turning on Expression's request intake alone
@@ -64,8 +58,8 @@ would exit 2 on an option it doesn't know (#2157). Their respective
 `StateDirectory=lampos-skills-state` and `StateDirectory=lampos-output-caps`
 declarations use mode 0700 and the service user `lampos`. Systemd creates
 these durable directories when the services start. The paths do not enable
-the new features. Since #940 the product units turn on
-`LAMP_SKILL_ROUTINES` and `LAMP_REST_REQUESTS` for Night sleep, with
+the new features. Since #940 Expression takes the
+rest asked for Night sleep, with
 Expression's built-in sleep as the fallback for one release. Since #5753
 they also turn on `LAMP_OUTPUT_CAPS` in Actions, Skills and the voice, and
 the manifest is enabled: the evening glow, the morning hum and the night's
@@ -305,20 +299,7 @@ Bedtime's rest step says so:
   woke and that it settled again (`woke at a night sound; the voice has
   rested 30 s again and no face is in view, so it settles again (1 of 3)`).
   A fourth sound leaves it awake, and leaving the window ends the waiting.
-- **The body through the sound.** With `LAMP_NIGHT_STAYS_FOLDED=on` in
-  lamp-body (#5156; off by default and in the product until a lamp check),
-  a folded lamp asleep for the night stays folded while the voice listens
-  or thinks, though Expression has already ended its rest: the body
-  latched the sleep before the line. A tap, a face, the lamp answering, or
-  its name once Expression has taken it (Expression says `waking`, which
-  with `name_requires_speech` needs a person's speech beside the name)
-  stand it as ever. A bare name hit Expression refused does not: lamp-name
-  alone sat lamp-06c1 up about 7 times in 2 h of an empty room (#5158).
-  The latch lets go once Expression has
-  not said asleep for 120 s with the voice at rest, so a long night talk
-  doesn't end it ([body.md](body.md), "Asleep for the night").
-  Without it, the body stands at the sound and stays up for its awake
-  time (90 s on the product).
+- **The body through the sound.** The body stands at the sound and stays up for its awake time (90 s on the product).
 - **The daily chance.** A re-settle makes no run and no daily claim: the
   bedtime trigger stays spent for the night, so it cannot fire twice. The
   skill's own next operation (a morning wake, a cancel), a reload that

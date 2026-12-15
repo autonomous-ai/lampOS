@@ -70,83 +70,26 @@ fn offset(minutes: i32) -> String {
     format!("{sign}{:02}:{:02}", minutes / 60, minutes % 60)
 }
 
-/// Which edits `tools.json` lists besides the writes every lamp has.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Edits {
-    /// Google Calendar's `update_event` and `delete_event`
-    /// (`LAMP_CALENDAR_EDITS=on`).
-    pub calendar: bool,
-    /// Gmail's `update_draft` and `delete_draft`
-    /// (`LAMP_GMAIL_DRAFT_EDITS=on`).
-    pub drafts: bool,
-    /// Google Calendar's `events` read takes `query`, the person's words
-    /// (`LAMP_CALENDAR_EVENT_SEARCH=on`, tracker row C132).
-    pub event_search: bool,
-}
-
 /// The three functions, with the lamp's own offset now.
 pub fn catalog() -> Value {
-    catalog_for(offset_here(), Edits::default(), None)
+    catalog_at(offset_here())
 }
 
 /// The three functions, the time fields' example at `offset_minutes`.
-#[cfg(test)]
 fn catalog_at(offset_minutes: Option<i32>) -> Value {
-    catalog_for(offset_minutes, Edits::default(), None)
-}
-
-/// The fields a service's reads or writes name in its list, as
-/// `send_mail {to, cc, subject, text}` names `to`, `cc`, `subject` and
-/// `text`.
-fn fields_named(listed: &str, into: &mut Vec<String>) {
-    for braced in listed.split('{').skip(1) {
-        let inside = braced.split('}').next().unwrap_or("");
-        for field in inside.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')) {
-            if !field.is_empty() && !into.iter().any(|kept| kept == field) {
-                into.push(field.to_owned());
-            }
-        }
-    }
-}
-
-/// Keep in `tool`'s parameters only `always` and the fields in `named`.
-fn keep_fields(tool: &mut Value, always: &[&str], named: &[String]) {
-    if let Some(properties) = tool["parameters"]["properties"].as_object_mut() {
-        properties.retain(|field, _| {
-            always.contains(&field.as_str()) || named.iter().any(|kept| kept == field)
-        });
-    }
-}
-
-/// The three functions, Google Calendar's and Gmail's edits listed as
-/// `edits` says. With `linked` (`LAMP_SERVICES_LINKED_TOOLS=on`, #6218),
-/// only those services are named, in the enums and in the lists of what
-/// each reads and writes, and only the fields theirs take; a read or a
-/// write no linked service has is left out, so with nothing linked only
-/// [`CONNECTED`] is offered, which says so.
-fn catalog_for(offset_minutes: Option<i32>, edits: Edits, linked: Option<&[String]>) -> Value {
-    let shown = |code: &str| linked.is_none_or(|linked| linked.iter().any(|kept| kept == code));
     // The MCP services read and write alike: named once, together.
     let mcp = catalog::SERVICES
         .iter()
-        .filter(|service| service.mcp.is_some() && shown(service.code))
+        .filter(|service| service.mcp.is_some())
         .map(|service| service.code)
         .collect::<Vec<_>>()
         .join(", ");
-    let codes: Vec<&str> = codes().into_iter().filter(|code| shown(code)).collect();
-    let mut read_fields: Vec<String> = Vec::new();
-    let mut write_fields: Vec<String> = Vec::new();
+    let codes = codes();
     let mut whats: Vec<String> = reads::WHATS
         .iter()
-        .filter(|(code, _)| shown(code))
-        .map(|(code, whats)| {
-            fields_named(whats, &mut read_fields);
-            format!("{code}: {whats}")
-        })
+        .map(|(code, whats)| format!("{code}: {whats}"))
         .collect();
     if !mcp.is_empty() {
-        fields_named(reads::MCP_WHATS, &mut read_fields);
-        fields_named(writes::MCP_ACTIONS, &mut write_fields);
         whats.push(format!("{mcp}: {}", reads::MCP_WHATS));
     }
     // Each service's kinds of read, the words a refusal names (#7498), on
@@ -172,8 +115,6 @@ fn catalog_for(offset_minutes: Option<i32>, edits: Edits, linked: Option<&[Strin
     if let Some(kinds) = mcp_kinds {
         kinds_by_service.push(format!("{mcp}: {}", kinds.join(", ")));
     }
-    // None offered (only a send-only `gmail-app` linked): no empty enum,
-    // which no call meets; its read is answered with how to link Gmail.
     let what = if every_kind.is_empty() {
         string("What to read, as listed for the service.")
     } else {
@@ -185,24 +126,11 @@ fn catalog_for(offset_minutes: Option<i32>, edits: Edits, linked: Option<&[Strin
     };
     let mut actions: Vec<String> = writes::ACTIONS
         .iter()
-        .filter(|(code, _)| shown(code))
-        .inspect(|(code, actions)| {
-            fields_named(actions, &mut write_fields);
-            match *code {
-                "google_calendar" if edits.calendar => {
-                    fields_named(writes::CALENDAR_EDITS, &mut write_fields)
-                }
-                "gmail" if edits.drafts => {
-                    fields_named(writes::GMAIL_DRAFT_EDITS, &mut write_fields)
-                }
-                _ => {}
-            }
-        })
         .map(|(code, actions)| match *code {
-            "google_calendar" if edits.calendar => {
+            "google_calendar" => {
                 format!("{code}: {}", writes::CALENDAR_ACTIONS_SHORT)
             }
-            "gmail" if edits.drafts => format!("{code}: {}", writes::GMAIL_ACTIONS_SHORT),
+            "gmail" => format!("{code}: {}", writes::GMAIL_ACTIONS_SHORT),
             _ => format!("{code}: {actions}"),
         })
         .collect();
@@ -292,7 +220,7 @@ fn catalog_for(offset_minutes: Option<i32>, edits: Edits, linked: Option<&[Strin
             },
         },
     ]});
-    if edits.drafts {
+    {
         // Gmail's actions with their fields, as the calendar's below.
         let gmail = writes::ACTIONS
             .iter()
@@ -302,11 +230,9 @@ fn catalog_for(offset_minutes: Option<i32>, edits: Edits, linked: Option<&[Strin
             "A Gmail draft's id, like draft12, as a save_draft or a drafts read gave it. gmail actions: {gmail}, {} (app password link only).",
             writes::GMAIL_DRAFT_EDITS
         ));
-        if shown("gmail") {
-            tools["tools"][2]["parameters"]["properties"]["draft_id"] = draft_id;
-        }
+        tools["tools"][2]["parameters"]["properties"]["draft_id"] = draft_id;
     }
-    if edits.calendar {
+    {
         // The calendar's actions with their fields: the write's description
         // has no room for them (1,024 bytes).
         let calendar = writes::ACTIONS
@@ -317,61 +243,19 @@ fn catalog_for(offset_minutes: Option<i32>, edits: Edits, linked: Option<&[Strin
             "A calendar event's id, as a read, a create or a service record's event_id gave it, never a record key. To move or cancel an event, call service_write with action update_event (or delete_event) and its event_id. google_calendar actions: {calendar}, {}.",
             writes::CALENDAR_EDITS
         ));
-        if shown("google_calendar") {
-            tools["tools"][2]["parameters"]["properties"]["event_id"] = event_id;
-        }
+        tools["tools"][2]["parameters"]["properties"]["event_id"] = event_id;
     }
-    if edits.event_search && shown("google_calendar") {
-        // The calendar's read by words (tracker row C132), told in the
-        // field: the read's description has no room for it.
-        tools["tools"][1]["parameters"]["properties"]["query"] =
-            string(reads::CALENDAR_SEARCH_QUERY);
-        if !read_fields.iter().any(|field| field == "query") {
-            read_fields.push("query".into());
-        }
-    }
-    if linked.is_some() {
-        let all = tools["tools"].as_array_mut().expect("the three functions");
-        keep_fields(&mut all[1], &["service", "what"], &read_fields);
-        keep_fields(
-            &mut all[2],
-            &[
-                "service", "action", "send_id", "said", "draft_id", "event_id",
-            ],
-            &write_fields,
-        );
-        // A read or a write no linked service has is not offered; the
-        // write comes after the read, so it goes first.
-        if actions.is_empty() {
-            all.remove(2);
-        }
-        if whats.is_empty() {
-            all.remove(1);
-        }
-    }
+    // The calendar's read by words (tracker row C132), told in the
+    // field: the read's description has no room for it.
+    tools["tools"][1]["parameters"]["properties"]["query"] = string(reads::CALENDAR_SEARCH_QUERY);
     tools
 }
 
 /// Write `tools.json` in `dir` whole (beside, then renamed), readable by
 /// the voice.
 pub fn write(dir: &Path) -> io::Result<()> {
-    write_for(dir, Edits::default())
-}
-
-/// [`write`], Google Calendar's and Gmail's edits listed as `edits` says.
-pub fn write_for(dir: &Path, edits: Edits) -> io::Result<()> {
-    write_linked(dir, edits, None)
-}
-
-/// [`write_for`], naming only the `linked` services' codes when given
-/// (`LAMP_SERVICES_LINKED_TOOLS=on`, #6218): written at start and again on
-/// each link, unlink and wipe; the voice reads the file for each request.
-pub fn write_linked(dir: &Path, edits: Edits, linked: Option<&[String]>) -> io::Result<()> {
     let fresh = dir.join(".tools.json");
-    fs::write(
-        &fresh,
-        catalog_for(offset_here(), edits, linked).to_string(),
-    )?;
+    fs::write(&fresh, catalog().to_string())?;
     fs::set_permissions(&fresh, fs::Permissions::from_mode(0o644))?;
     fs::rename(&fresh, dir.join(CATALOG_FILE))
 }
@@ -442,8 +326,14 @@ mod tests {
         assert!(writes.contains("gmail-app: send_mail {to, cc, subject, text}"));
         // A draft over the app password's link alone (the owner's 10 Nov),
         // and drafts read back.
-        assert!(writes.contains(
-            "gmail: send_mail {to, cc, subject, text}, save_draft {to, cc, subject, text} (app password link only)"
+        // Its fields are in `draft_id`'s, with no room for them here.
+        assert!(
+            writes
+                .contains("gmail: send_mail, save_draft, update_draft, delete_draft: see draft_id")
+        );
+        let draft_id = &tools[2]["parameters"]["properties"]["draft_id"]["description"];
+        assert!(draft_id.as_str().unwrap().contains(
+            "send_mail {to, cc, subject, text}, save_draft {to, cc, subject, text} (app password link only)"
         ));
         assert!(
             reads.contains("gmail: recent {count}, search {query}, drafts {count}, message {id}")
@@ -486,23 +376,11 @@ mod tests {
         assert_eq!(read, catalog);
     }
 
-    /// Calendar's edits are offered only with `LAMP_CALENDAR_EDITS` on,
-    /// with the event's id to name, and still fit what the voice takes.
+    /// Calendar's edits are offered with the event's id to name, and still
+    /// fit what the voice takes.
     #[test]
-    fn calendar_edits_are_offered_only_with_their_switch() {
-        let off = catalog_for(Some(420), Edits::default(), None);
-        assert!(!off.to_string().contains("update_event"));
-        assert!(!off.to_string().contains("event_id"));
-        assert!(!off.to_string().contains("delete_event"));
-        let on = catalog_for(
-            Some(420),
-            Edits {
-                calendar: true,
-                drafts: false,
-                ..Default::default()
-            },
-            None,
-        );
+    fn calendar_edits_are_offered() {
+        let on = catalog_at(Some(420));
         let write = &on["tools"][2];
         let description = write["description"].as_str().unwrap();
         assert!(
@@ -524,48 +402,16 @@ mod tests {
         assert!(description.len() <= 1_024, "{}", description.len());
         assert!(write["parameters"].to_string().len() <= 4_096);
         let dir = tempfile::tempdir().unwrap();
-        write_for(
-            dir.path(),
-            Edits {
-                calendar: true,
-                drafts: false,
-                ..Default::default()
-            },
-        )
-        .unwrap();
+        super::write(dir.path()).unwrap();
         let read = fs::read_to_string(dir.path().join(CATALOG_FILE)).unwrap();
         assert!(read.contains("delete_event {event_id, calendar}"));
     }
 
-    /// Gmail's draft edits are offered only with `LAMP_GMAIL_DRAFT_EDITS`
-    /// on, with the draft's id to name, and, with Calendar's too, still fit
-    /// what the voice takes.
+    /// Gmail's draft edits are offered with the draft's id to name, and,
+    /// with Calendar's, still fit what the voice takes.
     #[test]
-    fn draft_edits_are_offered_only_with_their_switch() {
-        let off = catalog_for(Some(420), Edits::default(), None).to_string();
-        for never in ["update_draft", "delete_draft", "draft_id"] {
-            assert!(!off.contains(never), "{never}");
-        }
-        let calendar_only = catalog_for(
-            Some(420),
-            Edits {
-                calendar: true,
-                drafts: false,
-                ..Default::default()
-            },
-            None,
-        )
-        .to_string();
-        assert!(!calendar_only.contains("update_draft"));
-        let on = catalog_for(
-            Some(420),
-            Edits {
-                calendar: true,
-                drafts: true,
-                ..Default::default()
-            },
-            None,
-        );
+    fn draft_edits_are_offered() {
+        let on = catalog_at(Some(420));
         let write = &on["tools"][2];
         let description = write["description"].as_str().unwrap();
         assert!(
@@ -587,193 +433,13 @@ mod tests {
         assert!(write["parameters"].to_string().len() <= 4_096);
     }
 
-    fn linked(codes: &[&str]) -> Vec<String> {
-        codes.iter().map(|code| (*code).to_owned()).collect()
-    }
-
-    fn names(catalog: &Value) -> Vec<&str> {
-        catalog["tools"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|tool| tool["name"].as_str().unwrap())
-            .collect()
-    }
-
-    /// With `LAMP_SERVICES_LINKED_TOOLS=on` (#6218), nothing linked offers
-    /// only which services are linked, which says what the lamp can link.
+    /// Tracker row C132: the read's query tells of the calendar's search.
     #[test]
-    fn with_nothing_linked_only_the_connected_list_is_offered() {
-        let none = catalog_for(Some(420), Edits::default(), Some(&[]));
-        assert_eq!(names(&none), [CONNECTED]);
-        assert_eq!(none["tools"][0], catalog_at(Some(420))["tools"][0]);
-    }
-
-    /// One service linked: the enums, the lists and the fields are its
-    /// alone, every field a listed read or write names is kept, and the
-    /// request is much smaller than with every service named.
-    #[test]
-    fn a_linked_service_is_the_only_one_named_with_only_its_fields() {
-        let all = catalog_at(Some(420));
-        let gmail = catalog_for(Some(420), Edits::default(), Some(&linked(&["gmail"])));
-        assert_eq!(names(&gmail), [CONNECTED, READ, WRITE]);
-        for tool in &gmail["tools"].as_array().unwrap()[1..] {
-            assert_eq!(
-                tool["parameters"]["properties"]["service"]["enum"],
-                json!(["gmail"])
-            );
-        }
-        let read = &gmail["tools"][1];
-        let description = read["description"].as_str().unwrap();
-        assert!(description.ends_with(&format!("what, by service: gmail: {}.", reads::WHATS[0].1)));
-        assert!(!description.contains("github") && !description.contains("notion"));
-        let mut fields: Vec<&str> = read["parameters"]["properties"]
-            .as_object()
-            .unwrap()
-            .keys()
-            .map(String::as_str)
-            .collect();
-        fields.sort_unstable();
+    fn a_calendar_search_is_offered() {
+        let catalog = catalog_at(Some(420));
         assert_eq!(
-            fields,
-            ["count", "id", "index", "name", "query", "service", "what"]
-        );
-        let write = &gmail["tools"][2];
-        let mut fields: Vec<&str> = write["parameters"]["properties"]
-            .as_object()
-            .unwrap()
-            .keys()
-            .map(String::as_str)
-            .collect();
-        fields.sort_unstable();
-        assert_eq!(
-            fields,
-            [
-                "action", "cc", "said", "send_id", "service", "subject", "text", "to"
-            ]
-        );
-        // `what` names its kinds alone (#7498).
-        assert_eq!(
-            read["parameters"]["properties"]["what"],
-            json!({
-                "type": "string",
-                "enum": ["recent", "search", "drafts", "message", "attachment"],
-                "description": format!(
-                    "{KINDS_OPEN}gmail: recent, search, drafts, message, attachment."
-                ),
-            })
-        );
-        // The other fields kept are the ones every service has, unchanged.
-        for (at, tool) in gmail["tools"].as_array().unwrap().iter().enumerate() {
-            for (field, about) in tool["parameters"]["properties"].as_object().unwrap() {
-                if field != "service" && field != "what" {
-                    assert_eq!(&all["tools"][at]["parameters"]["properties"][field], about);
-                }
-            }
-        }
-        let (all, gmail) = (all.to_string().len(), gmail.to_string().len());
-        assert!(gmail * 2 < all, "{gmail} of {all}");
-    }
-
-    /// A read-only service offers no write, and a calendar's edits are
-    /// named only while the calendar is linked.
-    #[test]
-    fn a_write_no_linked_service_has_is_not_offered() {
-        let ahrefs = catalog_for(Some(420), Edits::default(), Some(&linked(&["ahrefs"])));
-        assert_eq!(names(&ahrefs), [CONNECTED, READ]);
-        let edits = Edits {
-            calendar: true,
-            drafts: true,
-            ..Default::default()
-        };
-        let github = catalog_for(Some(420), edits, Some(&linked(&["github"]))).to_string();
-        for never in ["event_id", "draft_id", "update_event", "update_draft"] {
-            assert!(!github.contains(never), "{never}");
-        }
-        let calendar =
-            catalog_for(Some(420), edits, Some(&linked(&["google_calendar"]))).to_string();
-        assert!(calendar.contains("event_id") && !calendar.contains("draft_id"));
-        // An MCP service reads and writes by its call, alone.
-        let notion = catalog_for(Some(420), Edits::default(), Some(&linked(&["notion"])));
-        let notion = notion.to_string();
-        assert!(notion.contains("notion: tools, call {tool, arguments}"));
-        assert!(notion.contains("notion: call {tool, arguments}"));
-        assert!(!notion.contains("slack"));
-    }
-
-    /// With only a send-only Gmail sign-in linked (`gmail-app`, no kinds
-    /// of read), the read is still offered so its call hears how to link
-    /// Gmail for reading, and `what` names no empty `enum`, which no call
-    /// can meet and a strict provider refuses the tools for (El's P2 on
-    /// #7540).
-    #[test]
-    fn a_read_with_no_kind_linked_names_no_empty_enum() {
-        let app = catalog_for(Some(420), Edits::default(), Some(&linked(&["gmail-app"])));
-        assert_eq!(names(&app), [CONNECTED, READ, WRITE]);
-        let what = &app["tools"][1]["parameters"]["properties"]["what"];
-        assert!(what.get("enum").is_none(), "{what}");
-        let about = what["description"].as_str().unwrap();
-        assert!(
-            !about.contains(KINDS_OPEN) && !about.ends_with(": ."),
-            "{about}"
-        );
-        // One kind linked names it.
-        let both = catalog_for(
-            Some(420),
-            Edits::default(),
-            Some(&linked(&["gmail-app", "google_calendar"])),
-        );
-        assert_eq!(
-            both["tools"][1]["parameters"]["properties"]["what"]["enum"],
-            json!(["events", "get"])
-        );
-    }
-
-    /// Tracker row C132: the read's `query` tells of the calendar's search
-    /// only with `LAMP_CALENDAR_EVENT_SEARCH` on, and with only the calendar
-    /// linked the read keeps its `query` field then alone. The read's
-    /// description is the same, switch on or off.
-    #[test]
-    fn a_calendar_search_is_offered_only_with_its_switch() {
-        let read = |edits: Edits, linked: Option<&[String]>| {
-            catalog_for(Some(420), edits, linked)["tools"][1].clone()
-        };
-        let query = |read: &Value| read["parameters"]["properties"]["query"]["description"].clone();
-        let on = Edits {
-            event_search: true,
-            ..Default::default()
-        };
-        let off = read(Edits::default(), None);
-        let searched = read(on, None);
-        assert_eq!(off["description"], searched["description"]);
-        assert!(!query(&off).to_string().contains("google_calendar"));
-        assert_eq!(query(&searched), reads::CALENDAR_SEARCH_QUERY);
-        let calendar = [String::from("google_calendar")];
-        let alone = read(Edits::default(), Some(&calendar));
-        assert!(alone["parameters"]["properties"].get("query").is_none());
-        let alone = read(on, Some(&calendar));
-        assert_eq!(query(&alone), reads::CALENDAR_SEARCH_QUERY);
-        // Gmail alone is not told of it.
-        let gmail = [String::from("gmail")];
-        assert!(
-            !query(&read(on, Some(&gmail)))
-                .to_string()
-                .contains("google_calendar")
-        );
-    }
-
-    /// Every service linked names what the switch off names.
-    #[test]
-    fn every_service_linked_is_the_whole_catalog() {
-        let every: Vec<String> = codes().into_iter().map(str::to_owned).collect();
-        let edits = Edits {
-            calendar: true,
-            drafts: true,
-            ..Default::default()
-        };
-        assert_eq!(
-            catalog_for(Some(420), edits, Some(&every)),
-            catalog_for(Some(420), edits, None)
+            catalog["tools"][1]["parameters"]["properties"]["query"]["description"],
+            reads::CALENDAR_SEARCH_QUERY
         );
     }
 }

@@ -13,7 +13,7 @@ from conftest import STALL
 
 
 def test_think_fast_returns_the_text(bridge, conn):
-    assert conn.think_fast("A warm one-line hello", system="You are a desk lamp.") == "Time for a short walk."
+    assert conn.think_fast("A warm one-line hello", system="You are a desk lamp.") == "This is a stand-in answer: no model runs on the simulated lamp."
     assert bridge.calls == [("think/fast", {"prompt": "A warm one-line hello", "system": "You are a desk lamp."})]
 
 
@@ -145,7 +145,7 @@ def test_think_fast_answers_as_the_lamp_unless_told_not_to(bridge, conn):
     # The owner's call (3 Dec): think fast speaks as the lamp by default (#9464's think/fast takes
     # "persona", default true). "persona" is sent only when turned off, so an older bridge or
     # Tasks answers as it did.
-    assert conn.think_fast("A warm hello") == "Time for a short walk."
+    assert conn.think_fast("A warm hello") == "This is a stand-in answer: no model runs on the simulated lamp."
     assert bridge.calls[-1] == ("think/fast", {"prompt": "A warm hello"})
     conn.think_fast("Label this: tea", system="Answer with one word.", persona=False)
     assert bridge.calls[-1] == ("think/fast", {"prompt": "Label this: tea", "system": "Answer with one word.", "persona": False})

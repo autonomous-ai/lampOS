@@ -39,7 +39,7 @@
 //!   restarted once no update is at work ([`restart_peek_when_unlocked`]);
 //!   off stops it before the answer ([`close_before_answer`]), so no page is
 //!   left open once the app says off. `lamp-cloud` sends it only with
-//!   `LAMP_APP_MONITOR=on`;
+//!   the monitor's ask;
 //! - the owner's chosen voice and character words (`voice` and `character`
 //!   beside the language, #5394, `docs/chosen-voice.md`): one line each,
 //!   root's, 0644, checked by [`lamp_msgs::chosen_voice`]'s rules; an empty
@@ -57,7 +57,7 @@
 //!   reads room sounds' only at start, so a new yes there restarts it once
 //!   no update is at work ([`restart_ears_when_unlocked`]); an off is
 //!   followed within 2 s as it is. `lamp-cloud` sends them only with
-//!   `LAMP_APP_CONSENT=on`, room sounds only on a lamp with no slide. Each
+//!   the app's `consent.set`, room sounds only on a lamp with no slide. Each
 //!   is a compare-and-set: it names the key's revision the app last saw
 //!   (`if`, [`lamp_msgs::consent::rev`]), and applies only while that is
 //!   still the key's revision, holding the folder
@@ -81,7 +81,7 @@
 //!   after it. A `request_id` more than a day past the lamp's now
 //!   ([`lamp_msgs::consent::REQUEST_AHEAD_MOST_MS`]) is no send time: a yes
 //!   is refused, an off raises the mark only to the lamp's now. `lamp-cloud`
-//!   sends it only with `LAMP_SEEN_ACTIVITY=on`. With
+//!   sends it. With
 //!   `LAMP_NOTICING_BY_DEFAULT=on` (#7767, `lamp_msgs::consent`), where a
 //!   missing file is on, an off keeps a no (`"by":"app"`) in place of the
 //!   removal, under the same lock and mark ([`apply_or`]). Each write
@@ -96,7 +96,14 @@
 //!   so nothing restarts. Both lines are taken only from lamp-cloud's own
 //!   process, by its peer credentials ([`privacy_light_refused`]). The
 //!   reset's plan wipes the folder, so a reset gives red. `lamp-cloud` sends
-//!   them only with `LAMP_PRIVACY_LIGHT=on` on a lamp with a slide.
+//!   them only with `LAMP_PRIVACY_LIGHT=on` on a lamp with a slide;
+//! - the owner's Loudness boost (`speaker_boost`,
+//!   `docs/setup.md`): [`lamp_msgs::speaker_boost::DROPIN`] on the image's
+//!   speaker unit, root's, 0644, exactly its text, written or removed as
+//!   lamp-peek's drop-in is; once answered, lamp-update's lock, then
+//!   `daemon-reload` and a `start` of the unit, so the card takes its level
+//!   at once ([`follow_speaker_boost_when_unlocked`]). The pins run at each
+//!   boot and each return of the card. The reset's plan removes it.
 use crate::serve::{Config, Files, Save, write_private};
 use lamp_update::quiet::{Heard, QUIET, Quiet};
 use serde_json::{Value, json};
@@ -174,6 +181,13 @@ pub enum Change {
     /// The owner's Auto update (#8769): on removes the off mark, off writes
     /// it. Nothing restarts: lamp-update reads it at its next round.
     AutoUpdate(bool),
+    /// The owner's Loudness boost: the speaker unit's drop-in written or
+    /// removed, then the unit run again so the card takes its level now.
+    SpeakerBoost(bool),
+    /// The owner's quiet hours from the app: a window kept, or `None` for
+    /// off, the file removed. Nothing restarts: every part reads it at
+    /// each check (`lamp_local_time::quiet_window`).
+    QuietHours(Option<lamp_local_time::QuietWindow>),
     /// The owner's chosen voice's name; `None` goes back to the default.
     Voice(Option<String>),
     /// The owner's words for the character; `None` clears them, and the
@@ -240,6 +254,18 @@ pub fn privacy_light_refused(
 
 /// The privacy light's refusal for a look it does not know.
 pub const PRIVACY_LIGHT_REFUSED: &str = "look must be red, dim or off";
+
+/// The quiet hours' refusal for anything but a window or `off`.
+pub const QUIET_HOURS_REFUSED: &str =
+    "quiet_hours must be HH:MM-HH:MM with two different times, such as 22:00-07:00, or off";
+
+/// The owner's quiet hours as the app reads them, `{"on", "from", "to"}`:
+/// off says the window the app offers (22:00 to 07:00), so a switch turned
+/// on starts there.
+pub fn quiet_hours_data(window: Option<lamp_local_time::QuietWindow>) -> Value {
+    let shown = window.unwrap_or(lamp_local_time::QuietWindow::DEFAULT);
+    json!({"on": window.is_some(), "from": shown.from_hhmm(), "to": shown.to_hhmm()})
+}
 
 /// A desk noticing yes whose `request_id` is not above the mark: sent
 /// before the lamp's last change, or resent.
@@ -308,7 +334,7 @@ pub fn fit_name(name: &str) -> Result<String, &'static str> {
 /// either; or `{"character": {"text": s, "energy"?: 1..5}}`, #6893, or
 /// `{"character": {"energy": 1..5}}` alone, the words kept, #7566), or `{"owner_place": {"name", "lat", "lon", "set_at"}}`
 /// (`null` clears it), or `{"control": bool}`, `{"local_agent": bool}`, `{"monitor": bool}`,
-/// `{"auto_update": bool}` (#8769), or `{"consent": {KEY: bool}, "if": REV}`
+/// `{"auto_update": bool}` (#8769), `{"speaker_boost": bool}`, or `{"consent": {KEY: bool}, "if": REV}`
 /// with exactly one key of [`lamp_msgs::consent::FILES`] and the revision
 /// the app saw (`if` goes with `consent` alone), or
 /// `{"desk_noticing": {"allow": bool, "request_id": N}}` (N a positive
@@ -410,6 +436,15 @@ pub fn parse(line: &str, config: &Config) -> Result<Change, String> {
         "auto_update" => Ok(Change::AutoUpdate(
             given.as_bool().ok_or("auto_update must be true or false")?,
         )),
+        "speaker_boost" => Ok(Change::SpeakerBoost(
+            given
+                .as_bool()
+                .ok_or("speaker_boost must be true or false")?,
+        )),
+        // Checked again here, whatever lamp-cloud sent.
+        "quiet_hours" => lamp_local_time::QuietWindow::parse(text.ok_or(QUIET_HOURS_REFUSED)?)
+            .map(Change::QuietHours)
+            .map_err(|_| QUIET_HOURS_REFUSED.into()),
         // Checked again here, whatever lamp-cloud sent (#5500).
         "consent" => {
             let why = "consent holds one of face_expressions, room_sounds or seen_activity, true or false";
@@ -478,6 +513,9 @@ pub struct Done {
     pub restart_ears: bool,
     /// lamp-peek must follow its drop-in: the dev monitor was turned on.
     pub restart_peek: bool,
+    /// The speaker's pin must be run again: the Loudness boost's drop-in
+    /// was written or removed.
+    pub restart_speaker: bool,
     /// The journal's line: what changed, never a name.
     pub said: String,
 }
@@ -517,6 +555,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_control: false,
                 restart_ears: false,
                 restart_peek: false,
+                restart_speaker: false,
                 said: format!(
                     "the person's name was changed ({} characters)",
                     name.chars().count()
@@ -532,6 +571,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_control: false,
                 restart_ears: false,
                 restart_peek: false,
+                restart_speaker: false,
                 said: "the person's name was removed".into(),
             })
         }
@@ -544,6 +584,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_control: false,
                 restart_ears: false,
                 restart_peek: false,
+                restart_speaker: false,
                 said: format!(
                     "the lamp's name in the app was changed ({} characters)",
                     name.chars().count()
@@ -561,6 +602,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_control: false,
                 restart_ears: false,
                 restart_peek: false,
+                restart_speaker: false,
                 // A zone is no one's name: said, as setup's own line says it.
                 said: format!("the time zone is now {zone}"),
             })
@@ -578,6 +620,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_control: false,
                 restart_ears: false,
                 restart_peek: false,
+                restart_speaker: false,
                 said: "the owner's place was set".into(),
             })
         }
@@ -592,6 +635,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_control: false,
                 restart_ears: false,
                 restart_peek: false,
+                restart_speaker: false,
                 said: format!("the language is now {code}"),
             })
         }
@@ -609,6 +653,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_control: changed,
                 restart_ears: false,
                 restart_peek: false,
+                restart_speaker: false,
                 said: format!(
                     "developer access is {}{}",
                     if *on { "on" } else { "off" },
@@ -642,6 +687,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_control: changed,
                 restart_ears: false,
                 restart_peek: false,
+                restart_speaker: false,
                 said: format!(
                     "the local agent is {}{}",
                     if *on { "on" } else { "off" },
@@ -663,6 +709,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_control: false,
                 restart_ears: false,
                 restart_peek: *on && changed,
+                restart_speaker: false,
                 said: format!(
                     "the dev monitor is {}{}",
                     if *on { "on" } else { "off" },
@@ -679,9 +726,52 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_control: false,
                 restart_ears: false,
                 restart_peek: false,
+                restart_speaker: false,
                 said: format!(
                     "Auto update is {}{}",
                     if *on { "on" } else { "off" },
+                    if changed { "" } else { " already" }
+                ),
+            })
+        }
+        // Written only when it is not there as it should be, so a repeat
+        // runs nothing.
+        Change::SpeakerBoost(on) => {
+            let changed = follow_dropin(
+                &config.speaker_boost_dropin,
+                *on,
+                lamp_msgs::speaker_boost::DROPIN_TEXT,
+                |text| files.speaker_boost_dropin(text),
+            )?;
+            Ok(Done {
+                data: json!({"on": on}),
+                restart_schedule: false,
+                restart_voice: false,
+                restart_control: false,
+                restart_ears: false,
+                restart_peek: false,
+                restart_speaker: changed,
+                said: format!(
+                    "Loudness boost is {}{}",
+                    if *on { "on" } else { "off" },
+                    if changed { "" } else { " already" }
+                ),
+            })
+        }
+        Change::QuietHours(window) => {
+            let setting = window.map(|window| window.setting());
+            let changed = keep_line(&config.quiet_hours, setting.as_deref())?;
+            Ok(Done {
+                data: quiet_hours_data(*window),
+                restart_schedule: false,
+                restart_voice: false,
+                restart_control: false,
+                restart_ears: false,
+                restart_peek: false,
+                restart_speaker: false,
+                said: format!(
+                    "quiet hours are {}{}",
+                    window.map_or_else(|| "off".to_owned(), |window| format!("{window} local")),
                     if changed { "" } else { " already" }
                 ),
             })
@@ -696,6 +786,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_control: false,
                 restart_ears: false,
                 restart_peek: false,
+                restart_speaker: false,
                 // A voice's name is no one's: said, as the language is.
                 said: format!(
                     "the chosen voice is now {}",
@@ -706,7 +797,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
         // The journal says only how long the words are, never them.
         // The energy is worked out once, here, and kept: it never restarts
         // the voice, which the words alone shape (#6893). A derived level is
-        // the keyword table's; with LAMP_ENERGY_FROM_MODEL=on lamp-cloud says
+        // the keyword table's. For movement lamp-cloud publishes
         // the model's in its place (#7314).
         // A level the owner chose stays through a save of words alone; only
         // a derived one is derived again (the first builder's 18:36 on
@@ -714,18 +805,26 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
         Change::Character(text, chosen) => {
             let path = beside_language(config, "character");
             let kept = lamp_msgs::chosen_voice::energy_kept(&beside_language(config, "energy"));
-            let changed = keep_line(&path, text.as_deref())?;
             let level = text.as_deref().map(|words| match chosen {
                 Some(level) => (*level, true),
                 None if kept.chosen => (kept.level, true),
                 None => (lamp_msgs::chosen_voice::energy_of(words), false),
             });
-            keep_line(
-                &beside_language(config, "energy"),
-                level
-                    .map(|(level, chosen)| lamp_msgs::chosen_voice::energy_line(level, chosen))
-                    .as_deref(),
-            )?;
+            // Publish the privacy decision before replacing the words. A failed
+            // choice must never expose new words under the previous derived level.
+            // Clear in reverse order so old chosen words stay protected.
+            let energy = beside_language(config, "energy");
+            let changed = if let Some((level, chosen)) = level {
+                keep_line(
+                    &energy,
+                    Some(&lamp_msgs::chosen_voice::energy_line(level, chosen)),
+                )?;
+                keep_line(&path, text.as_deref())?
+            } else {
+                let changed = keep_line(&path, None)?;
+                keep_line(&energy, None)?;
+                changed
+            };
             Ok(Done {
                 data: json!({
                     "text": text.as_deref().unwrap_or(""),
@@ -736,6 +835,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_control: false,
                 restart_ears: false,
                 restart_peek: false,
+                restart_speaker: false,
                 said: match text {
                     Some(text) => format!(
                         "the character's words were set ({} characters)",
@@ -767,6 +867,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_control: false,
                 restart_ears: false,
                 restart_peek: false,
+                restart_speaker: false,
                 said: format!("the character's movement level was set to {level}"),
             })
         }
@@ -795,6 +896,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_control: false,
                 restart_ears: false,
                 restart_peek: false,
+                restart_speaker: false,
                 said,
             };
             // A tap made against another revision (a retry of one already
@@ -842,6 +944,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_control: false,
                 restart_ears: *yes && *key == consent::ROOM_SOUNDS,
                 restart_peek: false,
+                restart_speaker: false,
                 said: format!(
                     "the {words} yes is {} from the app{}",
                     if *yes { "on" } else { "off" },
@@ -897,6 +1000,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_control: false,
                 restart_ears: false,
                 restart_peek: false,
+                restart_speaker: false,
                 said: format!(
                     "the seen activity yes is {} from the app's desk noticing{}",
                     if *yes { "on" } else { "off" },
@@ -928,6 +1032,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_control: false,
                 restart_ears: false,
                 restart_peek: false,
+                restart_speaker: false,
                 said: format!("the privacy light is now {}", kept.name()),
             })
         }
@@ -938,6 +1043,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
             restart_control: false,
             restart_ears: false,
             restart_peek: false,
+            restart_speaker: false,
             said: "the privacy light was read".into(),
         }),
         Change::OwnerPlace(None) => {
@@ -949,6 +1055,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_control: false,
                 restart_ears: false,
                 restart_peek: false,
+                restart_speaker: false,
                 said: "the owner's place was cleared".into(),
             })
         }
@@ -1184,7 +1291,8 @@ pub const UPDATE_LOOK_EVERY: Duration = Duration::from_secs(10);
 /// within its watch (`updates.md` step 9, `MainPID`), so a zone's
 /// `lamp-schedule` restart or a voice restart for new keys must never fall
 /// in it. While an update holds the lock, the quiet is waited for again
-/// [`UPDATE_LOOK_EVERY`] later. At most `most` in all; why not.
+/// [`UPDATE_LOOK_EVERY`] later, or once `most` is spent if that comes
+/// first. At most `most` in all; why not.
 pub fn quiet_and_unlocked(
     ears: &mut impl Ears,
     records: &lamp_update::records::Records,
@@ -1207,10 +1315,13 @@ pub fn quiet_and_unlocked(
             Err(why) if why.kind() == io::ErrorKind::WouldBlock => installing = true,
             Err(why) => return Err(format!("the update's state could not be checked: {why}")),
         }
-        if ears.now_ms().saturating_sub(started) >= most.as_millis() as u64 {
+        let spent = Duration::from_millis(ears.now_ms().saturating_sub(started));
+        if spent >= most {
             return Err("an update was installing all along".into());
         }
-        ears.listen(UPDATE_LOOK_EVERY);
+        // Never past `most`: a one-pass caller's bound holds while an update
+        // holds the lock too (Reviewer-lead's P2 on #10028).
+        ears.listen(UPDATE_LOOK_EVERY.min(most.saturating_sub(spent)));
     }
 }
 
@@ -1424,6 +1535,24 @@ pub trait Systemd {
     fn active(&mut self, _unit: &str) -> Result<bool, String> {
         Err("service state query is unavailable".into())
     }
+    /// Whether `unit` is on this lamp at all, asked after its restart
+    /// failed: false only when systemd has no such unit or it is masked, so
+    /// there is nothing to restart. One that does not say is taken as there,
+    /// so a failed restart stays a failure.
+    fn here(&mut self, _unit: &str) -> Result<bool, String> {
+        Ok(true)
+    }
+}
+
+/// Whether a unit is on this lamp, from systemd's `LoadState`: `loaded`
+/// is; `not-found` and `masked` are not, nothing to restart; any other
+/// state (`error`, `bad-setting`) is a fault, not an absence.
+pub fn here_by_load_state(state: &str) -> Result<bool, String> {
+    match state {
+        "loaded" => Ok(true),
+        "not-found" | "masked" => Ok(false),
+        other => Err(format!("its load state is {other:?}")),
+    }
 }
 
 /// The real one: `/usr/bin/systemctl`.
@@ -1443,6 +1572,16 @@ impl Systemd for Systemctl {
             "inactive" | "failed" | "deactivating" => Ok(false),
             _ => Err(format!("unknown active state for {unit}")),
         }
+    }
+    fn here(&mut self, unit: &str) -> Result<bool, String> {
+        let output = std::process::Command::new("/usr/bin/systemctl")
+            .args(["show", "--property=LoadState", "--value", unit])
+            .output()
+            .map_err(|e| e.to_string())?;
+        if !output.status.success() {
+            return Err(format!("cannot read {unit} load state: {}", output.status));
+        }
+        here_by_load_state(String::from_utf8_lossy(&output.stdout).trim())
     }
     fn systemctl(&mut self, args: &[&str]) -> Result<(), String> {
         match std::process::Command::new("/usr/bin/systemctl")
@@ -1684,6 +1823,7 @@ pub fn close_before_answer(
         restart_control: false,
         restart_ears: false,
         restart_peek: false,
+        restart_speaker: false,
         said,
     };
     Some((json!({ "done": data }), Some(done)))
@@ -1739,6 +1879,35 @@ pub fn restart_peek_when_unlocked(
     {
         Ok(()) => "lamp-peek restarted on the dev monitor".into(),
         Err(why) => format!("lamp-peek's restart failed: {why}"),
+    }
+}
+
+/// After the Loudness boost was turned on or off and answered: as
+/// [`restart_control_when_unlocked`], with `daemon-reload` and a `start` of
+/// the speaker's unit (a oneshot that does not stay active, so `start` runs
+/// its pins again: the image's or the factory's, then the boost's while its
+/// drop-in is there). What happened, for the journal.
+pub fn follow_speaker_boost_when_unlocked(
+    ears: &mut impl Ears,
+    records: &lamp_update::records::Records,
+    systemd: &mut impl Systemd,
+) -> String {
+    let _held = match unlocked(ears, records, UPDATE_LOOK_EVERY, QUIET_MOST) {
+        Ok(lock) => lock,
+        Err(why) => {
+            return format!(
+                "no lock within {} min ({why}); the speaker takes the Loudness boost at the next boot",
+                QUIET_MOST.as_secs() / 60
+            );
+        }
+    };
+    let unit = lamp_msgs::speaker_boost::UNIT;
+    match systemd
+        .systemctl(&["daemon-reload"])
+        .and_then(|()| systemd.systemctl(&["start", unit]))
+    {
+        Ok(()) => "the speaker's level follows the Loudness boost".into(),
+        Err(why) => format!("the speaker's pin failed: {why}"),
     }
 }
 

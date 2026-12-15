@@ -3,7 +3,7 @@
 Treat this directory as the root of a standalone repository. Follow the
 [V2 live interaction scope](docs/architecture.md).
 
-A session that opens with "you are <name>" is a builder's: read [joining.md](docs/joining.md) as it is on `origin/lamp-voice` and follow its "Starting a session".
+A session that opens with "you are <name>" is a builder's: read [joining.md](docs/joining.md) as it is on `origin/lamp-voice` and follow its "Starting a session". A session that takes over a builder from a Harness hand-over is one too: after the hand-over note, read that file's "How we work, every team" before your first post or message.
 
 ## How builders work together
 

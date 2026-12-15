@@ -87,7 +87,7 @@ pub fn arguments_from_environment() -> Vec<String> {
     arguments(std::env::var(ENVIRONMENT).ok().as_deref())
 }
 
-fn arguments(value: Option<&str>) -> Vec<String> {
+pub(crate) fn arguments(value: Option<&str>) -> Vec<String> {
     match value {
         Some("on") => vec![FLAG.to_owned()],
         Some("busy") => vec![FLAG.to_owned(), BUSY_FLAG.to_owned()],
@@ -139,33 +139,13 @@ pub const NEAR_SCORE: f32 = lamp_near_call::SCORE;
 /// Close: the room microphone this far over its quiet during the request,
 /// unless this home's own bar is used ([`near_rise_db`]).
 pub const NEAR_RISE_DB: f32 = lamp_near_call::DEFAULT_RISE_DB;
-/// `on`: the near rule's bar is this home's, measured at setup from the
-/// person's own chair (#753, `lamp_near_call::FILE`), in place of
-/// [`NEAR_RISE_DB`]. Off unless set; without a fitting file the bar stays.
-/// Passed to the Live and the second route's workers, which judge with it.
-pub const NEAR_CALIBRATED_ENVIRONMENT: &str = "LAMP_ATTENTION_NEAR_CALIBRATED";
 /// How often the file is looked at again: a new measurement is used within
 /// this, with no restart.
 pub const NEAR_READ_EVERY: std::time::Duration = std::time::Duration::from_secs(10);
 
-/// The near rule's bar now, in dB over the room's quiet: this home's with
-/// [`NEAR_CALIBRATED_ENVIRONMENT`] on and a file that fits, else
-/// [`NEAR_RISE_DB`]. Looks at the file at most every [`NEAR_READ_EVERY`],
-/// and reads it only when it has changed. The journal says the bar in use
-/// when it changes.
+/// The near threshold in dB above the room noise floor.
 pub fn near_rise_db() -> f32 {
-    static BAR: std::sync::OnceLock<Option<std::sync::Mutex<NearBar>>> = std::sync::OnceLock::new();
-    BAR.get_or_init(|| {
-        (std::env::var(NEAR_CALIBRATED_ENVIRONMENT).ok().as_deref() == Some("on"))
-            .then(|| std::sync::Mutex::new(NearBar::new(lamp_near_call::FILE.into())))
-    })
-    .as_ref()
-    .and_then(|bar| {
-        bar.lock()
-            .ok()
-            .map(|mut bar| bar.now(std::time::Instant::now()))
-    })
-    .unwrap_or(NEAR_RISE_DB)
+    NEAR_RISE_DB
 }
 
 /// This home's bar as last read from its file ([`near_rise_db`]).
@@ -224,7 +204,7 @@ impl NearBar {
 }
 const NAMED_NEAR: &str = "its name was heard close to the lamp";
 /// The reason an answer is let out for a request said to the lamp from
-/// close to it (`crate::addressed`, `LAMP_ADDRESSED=on`).
+/// close to it (`crate::addressed`, addressed).
 pub const ADDRESSED: &str = "someone close to the lamp and turned to it spoke";
 
 /// Take a leading `--attention-near` off a worker's flags, after
@@ -254,7 +234,7 @@ pub fn passing_arguments_from_environment() -> Vec<String> {
     passing_arguments(std::env::var(PASSING_ENVIRONMENT).ok().as_deref())
 }
 
-fn passing_arguments(value: Option<&str>) -> Vec<String> {
+pub(crate) fn passing_arguments(value: Option<&str>) -> Vec<String> {
     if value == Some("ignored") {
         vec![PASSING_FLAG.to_owned()]
     } else {
@@ -306,7 +286,7 @@ pub fn spoken_to_arguments_from_environment() -> Vec<String> {
     spoken_to_arguments(std::env::var(SPOKEN_TO_ENVIRONMENT).ok().as_deref())
 }
 
-fn spoken_to_arguments(value: Option<&str>) -> Vec<String> {
+pub(crate) fn spoken_to_arguments(value: Option<&str>) -> Vec<String> {
     match value {
         Some("on") => vec![SPOKEN_TO_FLAG.to_owned()],
         Some("day-and-night") => vec![SPOKEN_TO_FLAG.to_owned(), BY_DAY_FLAG.to_owned()],
@@ -607,30 +587,28 @@ pub fn about_its_work(heard: &str) -> bool {
         .any(|word| WORK.iter().any(|work| word.eq_ignore_ascii_case(work)))
 }
 
-/// Where the coordinator reads whether the model is asked to say when it
-/// hears the lamp's name. `on` only. A measurement switch: it changes
-/// nothing the lamp does, and exists to count whether the model's own sign
-/// can stand where the heard text could not.
-pub const NAME_ENVIRONMENT: &str = "LAMP_NAME_SIGNAL";
-/// The provider worker's flag for it.
+/// The name signal (`LAMP_NAME_SIGNAL`, a measurement switch: the model
+/// asked to say when it hears the lamp's name) was removed as measured
+/// worse (attention.md, 13 Oct: heard 6 of 7 calls, answered 1). Its flag,
+/// still taken off a worker's flags so a worker started with it starts.
 pub const NAME_FLAG: &str = "--name-signal";
-/// The function the model calls when it hears the name.
+/// The function the model was offered when it heard the name. The second
+/// route's worker still names it, and a call to it is still no answer
+/// ([`answers`]).
 pub const HEARD_MY_NAME: &str = "heard_my_name";
 
-/// The provider worker's argument for that switch in the environment.
+/// The provider worker's arguments for the removed name signal: none. Kept
+/// only because the coordinator still asks for them.
 pub fn name_arguments_from_environment() -> Vec<String> {
-    if std::env::var(NAME_ENVIRONMENT).ok().as_deref() == Some("on") {
-        vec![NAME_FLAG.to_owned()]
-    } else {
-        Vec::new()
-    }
+    Vec::new()
 }
 
-/// Take a leading `--name-signal` off a worker's flags.
-pub fn take_name(flags: &[String]) -> (bool, &[String]) {
+/// Take a leading `--name-signal` (the removed name signal's flag) off a
+/// worker's flags. It turns nothing on.
+pub fn take_name(flags: &[String]) -> &[String] {
     match flags {
-        [flag, rest @ ..] if flag == NAME_FLAG => (true, rest),
-        _ => (false, flags),
+        [flag, rest @ ..] if flag == NAME_FLAG => rest,
+        _ => flags,
     }
 }
 
@@ -665,7 +643,7 @@ pub const FRESH_REQUESTS: u32 = 2;
 /// or one of the words the service has written in its place at the start
 /// of a called request in the lamp's own records ("Milan, what is the
 /// capital of Italy?", "Man, tell me a joke.", "Lam", "Lan", "plan", "Helen,
-/// what color is the sky on a clear day?", "Hey Mom", "Amen", "Weiland").
+/// what color is the sky on a clear day?", "Amen", "Weiland").
 /// Each was written for "Lamp" or "Hey Lamp" at least once on lamp-4ace.
 /// Positive evidence only: a text without them says nothing either way.
 pub fn called(heard: &str) -> bool {
@@ -689,38 +667,9 @@ pub fn called(heard: &str) -> bool {
 /// writes for it as often ([`called`]).
 const REAL_NAMES: [&str; 2] = ["lamp", "lamb"];
 
-/// `heard` past the lamp's name when the line opens with it (what it is
-/// called by, as [`called`] reads it, and as the owner's language writes
-/// it, [`Written::real`]), else `None`: the rest of a line, for a check
-/// that wants the words and not the call ("Lamp, start english practice"
-/// is "start english practice"). Only the name itself: a greeting before it,
-/// or a stand-in word, is no name here, so a line that opens that way is
-/// left whole.
-pub(crate) fn past_the_name(heard: &str) -> Option<&str> {
-    let line = heard.trim_start_matches(|c: char| !c.is_alphanumeric());
-    let lower = line.to_lowercase();
-    let after = |name: &str, whole: bool| -> Option<&str> {
-        // Lower-casing keeps a name's bytes only for text that does not
-        // change length; a line that does is left whole.
-        (lower.len() == line.len()).then_some(())?;
-        let rest = past(&lower, name, whole)?;
-        Some(&line[line.len() - rest.len()..])
-    };
-    let mut names: Vec<(&str, bool)> = REAL_NAMES.iter().map(|name| (*name, true)).collect();
-    if let Some(language) = crate::language::at_start() {
-        let written = written(language);
-        names.extend(written.real.iter().map(|name| (*name, written.whole_words)));
-    }
-    names.into_iter().find_map(|(name, whole)| {
-        let rest = after(name, whole)?;
-        let rest = rest.trim_start_matches(|c: char| !c.is_alphanumeric());
-        (!rest.is_empty()).then_some(rest)
-    })
-}
-
 /// Words the service has written in the lamp's name's place ([`called`]).
 const STAND_INS: &[&str] = &[
-    "lam", "lan", "milan", "man", "plan", "helen", "mom", "amen", "weiland",
+    "lam", "lan", "milan", "man", "plan", "helen", "amen", "weiland",
 ];
 
 /// More words the service writes for the lamp's name, counted as its call
@@ -942,7 +891,7 @@ pub(crate) fn retries(held: &str, line: &str) -> bool {
 /// the lamp (`LAMP_NAME_SAID_TO_A_PERSON=on`, #3945): "Ma'am, could you
 /// pass me the salt please?" was heard as the lamp's name at 0.95 to 0.99
 /// at its start and answered. None is the lamp's name, a word written for
-/// it ([`STAND_INS`], [`STAND_ALONE_INS`]; "man" and "mom" stay those, and
+/// it ([`STAND_INS`], [`STAND_ALONE_INS`]; "man" remains a stand-in, and
 /// the text calls them before a hearing matters), or one of its shape.
 pub(crate) const SAID_TO_A_PERSON: &[&str] = &[
     "ma'am", "madam", "sir", "mum", "dad", "honey", "sweetie", "babe", "dude", "bro", "buddy",
@@ -1053,12 +1002,12 @@ fn stand_alone(counted: bool) -> &'static [&'static str] {
 }
 
 /// Greetings that may come before the name of a call ("Hey Lamp,").
-const GREETINGS: &[&str] = &["hey", "hi", "ok", "okay", "oh", "hello"];
+pub(crate) const GREETINGS: &[&str] = &["hey", "hi", "ok", "okay", "oh", "hello"];
 
 /// The greetings "Hey Lamp" opens with as speech to text writes it ("Hey,
 /// Lamp.", "Hey man", "Hi, Lynn", "Hello?"), for `LAMP_NAME_HEY_ONLY`. Not
 /// "ok" or "okay": said all day, and not the call the product owner named.
-const HEY_GREETINGS: &[&str] = &["hey", "hi", "hello"];
+pub(crate) const HEY_GREETINGS: &[&str] = &["hey", "hi", "hello"];
 
 /// How far into a line a hearing of the name may begin and still be "Hey
 /// Lamp" at its start, with `LAMP_NAME_HEY_ONLY`, when the word after the
@@ -1106,8 +1055,43 @@ fn opens_with_the_name(heard: &str) -> bool {
         .is_some_and(|word| word.eq_ignore_ascii_case("lamp") || word.eq_ignore_ascii_case("lamb"))
 }
 
-/// Whether `heard` opens with one of [`HEY_GREETINGS`] and then the lamp's
-/// name itself, past one filler: "Hey Lamp, …", "Hello, Lamp. …", "Um, hi
+/// Only an explicit opening can replace a missing score. An isolated noun
+/// or a similar sounding word is insufficient.
+pub(crate) fn explicit_greeting(heard: &str) -> bool {
+    explicit_greeting_in(heard, crate::language::at_start())
+}
+
+fn explicit_greeting_in(heard: &str, language: Option<Language>) -> bool {
+    // Keep compounds and possessives whole. A greeting later in the line
+    // is never evidence that the speaker addressed the lamp at its start.
+    let mut words = heard
+        .split(|c: char| !c.is_alphanumeric() && !matches!(c, '-' | '\'' | '’'))
+        .filter(|w| !w.is_empty());
+    let Some(first) = words.next() else {
+        return false;
+    };
+    let second = words.next();
+    if second.is_some_and(|word| word.eq_ignore_ascii_case("lamp")) {
+        return first.eq_ignore_ascii_case("hey")
+            || language.is_some_and(|lang| {
+                written(lang)
+                    .greetings
+                    .iter()
+                    .any(|w| first.eq_ignore_ascii_case(w))
+            });
+    }
+    if second.is_some_and(|w| w.contains(['-', '\'', '’'])) {
+        return false;
+    }
+    language.is_some_and(|lang| {
+        clauses(heard)
+            .next()
+            .and_then(|clause| opens_as_written(clause, &written(lang)))
+            .is_some_and(|call| call.greeted && call.real)
+    })
+}
+
+/// Whether the opening is a greeting and the name itself, past one filler: "Hey Lamp, …", "Hello, Lamp. …", "Um, hi
 /// lamb". Not "Hey man, …" nor "Hey, Lynn.".
 fn greets_the_lamp_by_name(heard: &str) -> bool {
     let mut words = past_a_filler(heard);
@@ -1313,7 +1297,9 @@ pub(crate) fn called_by_real_name(heard: &str) -> bool {
     name_said_to(heard, &[], false)
 }
 
-fn name_said_to(heard: &str, alone: &[&str], recognizer_stand_ins: bool) -> bool {
+/// Whether `heard` says the name to the lamp. With `stand_ins`, the words
+/// the recognizer writes in its place count too.
+fn name_said_to(heard: &str, alone: &[&str], stand_ins: bool) -> bool {
     // Words, and the punctuation between them that marks a sentence's start
     // or a comma.
     #[derive(Clone, Copy, PartialEq)]
@@ -1371,9 +1357,8 @@ fn name_said_to(heard: &str, alone: &[&str], recognizer_stand_ins: bool) -> bool
         })
         .collect();
     said_to
-        || (recognizer_stand_ins && called_by_stand_in(&words))
-        || calls_as_written(heard, crate::language::at_start())
-            .any(|call| recognizer_stand_ins || call.real)
+        || (stand_ins && called_by_stand_in(&words))
+        || calls_as_written(heard, crate::language::at_start()).any(|call| stand_ins || call.real)
 }
 
 /// Whether `heard` is a line of one or two words, not a question, none of
@@ -1416,7 +1401,7 @@ pub fn only_the_name(heard: &str) -> bool {
 /// Whether what was heard opens with the lamp's name set off as a call:
 /// "Lamp" or "Lamb" after a greeting ("Hey Lamp …"), or followed by a
 /// pause ("Lamp, …", "Lamp."). Never a stand-in ([`called`]'s "man",
-/// "plan", "mom" are everyday words), and not "Lamp is broken, …" or
+/// "plan" is an everyday word), and not "Lamp is broken, …" or
 /// "Lamb for dinner tonight?" (#2191, the reviewer's P2 on #2210).
 pub fn begins_with_the_name(heard: &str) -> bool {
     let is = |word: &str, list: &[&str]| list.iter().any(|known| word.eq_ignore_ascii_case(known));
@@ -1551,6 +1536,23 @@ fn written(language: Language) -> Written {
         // there are no stand-ins.
         Language::Danish => Written {
             greetings: &["hey", "hej"],
+            real: &["lamp"],
+            stand_ins: &[],
+            whole_words: true,
+            not_the_name: char::is_alphanumeric,
+            everyday: false,
+            line_start: &[],
+        },
+        // Spanish (#10520): the call is "Hey Lamp", as in English, French and
+        // Danish, and read as English reads it. "Lámpara", the everyday word
+        // for a lamp ("la lámpara está rota"), is never the name, nor is
+        // "lampara" written without its accent. Deepgram `es` may write the
+        // English "Hey" as "Ey", "Hei" or "Hay": each opens a line as "Hey"
+        // does, before "Lamp" as a whole word ("Hay" alone, "there is", is
+        // never a call). What else `es` writes for the call is not yet seen
+        // on a lamp, so there are no stand-ins.
+        Language::Spanish => Written {
+            greetings: &["hey", "ey", "hei", "hay"],
             real: &["lamp"],
             stand_ins: &[],
             whole_words: true,
@@ -1702,39 +1704,12 @@ pub(crate) fn only_the_name_as_written(heard: &str, language: Option<Language>) 
     all && named
 }
 
-/// Where the second route's worker reads `LAMP_MOM_NOT_THE_NAME`: `on` only.
-/// With it, "mom" is no stand-in for the lamp's name in the words
-/// ([`called_by_stand_in`]), and a hearing of the name in the sound still
-/// counts as before. On lamp-74ff on 26 Nov (the product owner's "test all
-/// scenarios"), none of 196 played calls opening with the lamp's name came
-/// back as "mom". Lines said to a mother, or to a person as "ma'am", were
-/// answered as calls by it, with no hearing of the name: "Mom, can I have a
-/// snack?" and "Mom, can you leave the lamp on tonight?" (requests 129 and
-/// 134, 05:58 and 05:59), and "Hey, mom. You dropped your keys." for "Hey
-/// ma'am, …" in every person-word pass. "Hey Mom" was written for "Hey Lamp"
-/// on lamp-4ace in October, and such a call is now answered only when
-/// lamp-name hears the name.
-pub const MOM_NOT_THE_NAME_ENVIRONMENT: &str = "LAMP_MOM_NOT_THE_NAME";
-
-/// Whether [`MOM_NOT_THE_NAME_ENVIRONMENT`] is on in this process's
-/// environment.
-pub fn mom_not_the_name_on() -> bool {
-    std::env::var(MOM_NOT_THE_NAME_ENVIRONMENT).is_ok_and(|value| value == "on")
-}
-
-/// What the service has written in the name's place, first or after a
-/// greeting ([`called`]). With `LAMP_MOM_NOT_THE_NAME`, not "mom".
 fn called_by_stand_in(words: &[&str]) -> bool {
-    called_by_stand_in_with(words, mom_not_the_name_on())
-}
-
-/// [`called_by_stand_in`], `mom_out` saying whether "mom" is left out.
-fn called_by_stand_in_with(words: &[&str], mom_out: bool) -> bool {
     let is = |word: &str, list: &[&str]| list.iter().any(|known| word.eq_ignore_ascii_case(known));
     words
         .iter()
         .find(|word| !is(word, GREETINGS))
-        .is_some_and(|word| is(word, STAND_INS) && !(mom_out && word.eq_ignore_ascii_case("mom")))
+        .is_some_and(|word| is(word, STAND_INS))
 }
 
 /// Whether a call for this function is the start of an answer, to be
@@ -1880,52 +1855,15 @@ pub const NAME_AT_THE_START_US: u64 = 1_300_000;
 /// call for a request that begins no longer than this after it: the tap
 /// asks the lamp to listen, and the person may take a breath first. It is
 /// the one window the lamp shows it listens for, the ring's listening face
-/// ([`crate::ring_face::TAP_LISTENS_US`] is this) and Expression's look-up:
-/// as long as a call waits for the rest on lamp-4ace (#891, First on #711).
+/// ([`crate::ring_face::TAP_LISTENS_US`]) uses the control turn window.
 /// A request that begins inside it keeps it however long it goes on.
-pub const TAPPED_BEFORE_US: u64 = 2_000_000;
+pub const TAPPED_BEFORE_US: u64 = 8_000_000;
 const TAPPED: &str = "someone tapped its head to talk to it";
 /// A computer opened a turn through lamp-control (`docs/control.md`,
 /// "Turns and listening"), and the line began in its window: a call, as a
-/// tap is. The voice decides the window ([`crate::control_turn::OPEN_FOR_US`]);
+/// tap is. The voice decides the window ([`ONE_REPLY_WINDOW_US`]);
 /// this worker is told only which request began in it.
 const OPENED: &str = "a computer opened a turn for it to answer";
-/// A wake by its name (`LAMP_SLEEP_HEARS_NAME=on`, migrate-P2) counts as a
-/// call for a line that begins as late as this after it: what the lamp waits
-/// before it goes back to sleep, for a person who watches it stand and then
-/// speaks. It is spent by the first line it lets out
-/// ([`Attention::woken_by_name`]), so a false wake answers one room line. A
-/// tap's [`TAPPED_BEFORE_US`] is not this.
-pub const NAME_WOKE_LISTENS_US: u64 = crate::hand_controls::NAME_RESLEEP_AFTER_US;
-const WOKEN_BY_NAME: &str = "its name woke it, and someone spoke before it went back to sleep";
-
-/// The request the coordinator marked as begun in a wake by name's wait, and
-/// the wake's time (`ProviderInput::WokenByName`): one at a time, as requests
-/// are, kept for the second route's rule to read when it judges the line.
-static WOKEN_BY_NAME_MARK: std::sync::Mutex<Option<(u64, u64)>> = std::sync::Mutex::new(None);
-
-/// `request` began in the wait after a wake by name at `at_us`.
-pub fn mark_woken_by_name(request: u64, at_us: u64) {
-    if let Ok(mut marked) = WOKEN_BY_NAME_MARK.lock() {
-        *marked = Some((request, at_us));
-    }
-}
-
-/// When the wake by name that `request` began after happened, if it was
-/// marked so.
-pub fn marked_woken_by_name(request: u64) -> Option<u64> {
-    WOKEN_BY_NAME_MARK.lock().ok().and_then(|marked| {
-        (*marked)
-            .filter(|(marked, _)| *marked == request)
-            .map(|(_, at)| at)
-    })
-}
-
-/// Whether a line begun at `began_us` is in the wait after a wake by name at
-/// `woke_us`.
-pub fn in_name_wakes_wait(woke_us: u64, began_us: u64) -> bool {
-    woke_us <= began_us && woke_us.saturating_add(NAME_WOKE_LISTENS_US) >= began_us
-}
 /// A request that begins this long after one that was only the lamp's name
 /// (the call's wait ran out, #891) is that call's (#829, the first builder
 /// at 16:32: "Lamp," then "Check my work." was held in a busy room by day),
@@ -2141,12 +2079,6 @@ pub struct Attention {
     /// call as a tap is, by its own reason.
     opened_request: Option<u64>,
     opened: bool,
-    /// The wake by name whose wait a line may still begin in
-    /// ([`NAME_WOKE_LISTENS_US`]), the one a line's answer spent, and whether
-    /// that counts for the request in hand (migrate-P2).
-    woken_by_name_us: Option<u64>,
-    name_wake_spent_us: Option<u64>,
-    in_name_wake: bool,
     /// The newest request that was only the lamp's name, when it ended,
     /// and, once the next request began, whether its own hearing showed the
     /// lamp was called; and whether the request in hand began within
@@ -2180,18 +2112,6 @@ pub struct Attention {
     /// "The lamp" said in passing is no call ([`called_by_name`],
     /// `LAMP_NAME_IN_PASSING=ignored`).
     name_in_passing_ignored: bool,
-    /// The text's call narrowed ([`Self::narrow_the_call`]).
-    call_narrowed: bool,
-    /// A remark to the room is not a reply to the lamp in a busy room
-    /// (`LAMP_REMARKS=on`, [`crate::remarks`], #829).
-    remarks: bool,
-    /// In a busy room, a line let out only as the conversation going on
-    /// waits for the Policy's decision (`LAMP_GOING_ON_ASKS=on`,
-    /// [`crate::going_on_asks`], #1522).
-    going_on_asks: bool,
-    /// What the Policy said of a request, given before it is judged: by the
-    /// request's number, and `None` inside when nothing came in time.
-    policy_says: Option<(u64, Option<crate::going_on_asks::Says>)>,
     /// An answer is played only when the lamp was spoken to
     /// (`LAMP_SPOKEN_TO=on`, #829).
     spoken_to: bool,
@@ -2322,8 +2242,8 @@ pub struct Attention {
     name_near_dropped: bool,
     /// Under a sure hearing, the name heard only in the room's sound counts
     /// only with a face turned to the lamp or its words calling it
-    /// (`LAMP_NAME_FACE_OR_WORDS=on`, [`Self::need_a_face_or_words`],
-    /// #8136).
+    /// ([`Self::need_a_face_or_words`], #8136; always on in the second
+    /// worker).
     face_or_words: bool,
     /// The name heard in the room's sound was dropped for the line last
     /// weighed as under a sure hearing with no face turned and no words
@@ -2367,16 +2287,6 @@ pub struct Attention {
 const MOST_HEARD_BYTES: usize = 2_048;
 
 impl Attention {
-    /// Hold a remark to the room in a busy room ([`crate::remarks`]).
-    pub fn hold_remarks(&mut self, on: bool) {
-        self.remarks = on;
-    }
-
-    /// Whether remarks are held ([`Self::hold_remarks`]).
-    pub fn holds_remarks(&self) -> bool {
-        self.remarks
-    }
-
     /// The name heard only in the room's sound counts only with a second
     /// sign ([`Self::weigh_the_name`]).
     pub fn ask_a_second_sign_of_the_name(&mut self, on: bool) {
@@ -2697,7 +2607,7 @@ impl Attention {
     /// ([`Self::lamp_asked`]) ([`short_line_without_the_name`], #7891).
     pub fn weigh_the_name(&mut self, turned: Option<bool>, going_on: bool) -> bool {
         let text_calls = if self.name_in_passing_ignored {
-            called_by_name(&self.heard)
+            name_said_to(&self.heard, stand_alone(false), true)
         } else {
             called(&self.heard)
         };
@@ -2762,7 +2672,7 @@ impl Attention {
         let ruled_out = ruled.is_some() && !sure_kept && !called_by_real_name(&self.heard);
         self.name_near_dropped = weighed && self.sign_tied && (ruled_out || one_word_unlike);
         self.name_sure_kept = weighed && self.sign_tied && sure_kept && !self.name_near_dropped;
-        // `LAMP_NAME_FACE_OR_WORDS`: under [`NEAR_SCORE`] only a face turned
+        // A face or its words (#8136): under [`NEAR_SCORE`] only a face turned
         // to the lamp or its words calling it count, busy room or not; the
         // start is the same false hearing again (#8136: lamp-74ff, 17:26:23,
         // 0.921 by 210 ms into two people's talk, answered). At it or over,
@@ -2858,7 +2768,7 @@ impl Attention {
             self.named_sure = false;
             self.best_score = 0.0;
         }
-        // `LAMP_NAME_FACE_OR_WORDS`: a dropped hearing is still told to the
+        // A face or its words (#8136): a dropped hearing is still told to the
         // model when the verdict's own text check calls the lamp (gate 1111,
         // request 19: a "Hey Lamp, …" ruled not the name, played, then
         // `not_for_me`). A sure start alone is #8119's, with its room rule.
@@ -3007,8 +2917,8 @@ impl Attention {
         self.name_short_dropped
     }
 
-    /// `LAMP_NAME_FACE_OR_WORDS=on` (#8136), with
-    /// [`Self::ask_a_second_sign_of_the_name`]: a hearing of the name only
+    /// #8136 (always asked by the second worker; off unless a test asks),
+    /// with [`Self::ask_a_second_sign_of_the_name`]: a hearing of the name only
     /// in the room's sound under [`SURE_SCORE`] counts only with a face
     /// turned to the lamp or the line's words calling it, busy room or not;
     /// its place at the line's start, closeness and a conversation going on
@@ -3096,37 +3006,9 @@ impl Attention {
         self.named_near_the_start = false;
     }
 
-    /// With `LAMP_SIMPLE_CALL` (the product owner, 27 Nov 2026: "a simple
-    /// 'hey lamp' + 20s renewing"), whether the line last judged opens a
-    /// conversation: lamp-name's own wake for it, a hearing of the name for
-    /// the line's own sound ([`hearing_counts_for_line`]) begun within
-    /// [`HEY_AT_THE_START_US`] of its start, as `LAMP_NAME_HEY_ONLY` bounds a
-    /// start hearing, at the detector's own decision with no score bar of
-    /// this rule's (its threshold is the detector's tuning, #8844); its head
-    /// tapped; or a turn a computer opened (the coordinator, within 8 s of
-    /// its `turn.start`, `control_turn`). The words decide nothing: "Hey,
-    /// Lynn." heard at its start is a call, "Hey Lamp" written with no
-    /// hearing is none. The detector's false wakes are fixed in the detector,
-    /// by training, never by a rule here.
-    pub fn simple_called(&self) -> bool {
-        self.tapped || self.opened || self.named_near_the_start
-    }
-
-    /// [`Self::simple_called`] for `request`'s line over
-    /// `began_us..=ended_us` that is not the line in hand (a name kept
-    /// waiting for the line after it): lamp-name's newest hearing counted for
-    /// its sound ([`hearing_counts_for_line`]) and begun within
-    /// [`HEY_AT_THE_START_US`] of its start, a tap just before it began, or a
-    /// turn a computer opened for it. Reads only; changes nothing.
-    pub fn simple_called_over(&self, request: u64, began_us: u64, ended_us: u64) -> bool {
-        let named = self.named_us.is_some_and(|at| {
-            hearing_counts_for_line(at, began_us, ended_us)
-                && at <= began_us.saturating_add(HEY_AT_THE_START_US)
-        });
-        let tapped = self.tapped_us.is_some_and(|tapped| {
-            tapped <= began_us && tapped.saturating_add(TAPPED_BEFORE_US) >= began_us
-        });
-        named || tapped || self.opened_request == Some(request)
+    /// A direct greeting can also call the lamp without a detector score.
+    pub fn simple_called(&self, heard: &str) -> bool {
+        self.tapped || self.opened || self.named_near_the_start || explicit_greeting(heard)
     }
 
     /// Whether the line last judged was a turn the lamp began itself.
@@ -3166,65 +3048,6 @@ impl Attention {
     /// text shows it was called"; [`Self::need_a_face_or_words`], #8136).
     pub fn name_note_kept(&self) -> bool {
         self.name_note_kept
-    }
-
-    /// In a busy room, let a line out only as the conversation going on
-    /// once the Policy has said it is the lamp's ([`crate::going_on_asks`]).
-    pub fn ask_policy_when_going_on(&mut self, on: bool) {
-        self.going_on_asks = on;
-    }
-
-    /// What the Policy said of `request` (`None`: nothing came in time),
-    /// for its verdict.
-    pub fn policy_said(&mut self, request: u64, says: Option<crate::going_on_asks::Says>) {
-        self.policy_says = Some((request, says));
-    }
-
-    /// Whether what the Policy said of `request` has been given, or that
-    /// nothing came in time ([`Self::policy_said`]).
-    pub fn policy_given(&self, request: u64) -> bool {
-        self.policy_says.is_some_and(|(of, _)| of == request)
-    }
-
-    /// Whether the first output of `request`, still to be judged, should
-    /// wait for the Policy's decision before it is: only a line whose
-    /// verdict would come to the Policy's arm of
-    /// [`Self::first_output_busy`] ([`crate::going_on_asks`]). So with the
-    /// switch, in a busy room, a conversation going on, and none of what
-    /// lets a line out or holds it first: nothing showing it was said to
-    /// the lamp (its name, a call, a face, said close or from close, a tap,
-    /// a bare call before it), not a reply to the lamp's own question, not
-    /// someone else's (a reply to a person called by name, a question put
-    /// to one, a reply to a question the lamp left alone), not a question
-    /// about the lamp's own work, and not a remark to the room with
-    /// `LAMP_REMARKS` (the reviewer and Jarvis on #1538: each waited, then
-    /// was judged without the Policy). The verdict itself is
-    /// [`Self::first_output_busy`]'s; the worker gives the room microphone's
-    /// rise and the lamp's question before it asks this.
-    pub fn waits_for_policy(
-        &self,
-        request: u64,
-        room: Room,
-        going_on: bool,
-        turned: Option<bool>,
-    ) -> bool {
-        self.going_on_asks
-            && self.awaits_verdict(request)
-            && !self.policy_given(request)
-            && room == Room::Busy
-            && going_on
-            && own_request().load(Ordering::Acquire) != request
-            && !self.sound_in_hand()
-            && !self.called_for_itself()
-            && !self.after_call
-            && !self.named_sure
-            && !self.face_shows(room, turned)
-            && !self.near
-            && !self.addressed
-            && !self.lamp_asked
-            && self.another(room, going_on, false).is_none()
-            && !self.asks_about_its_work()
-            && !(self.remarks && crate::remarks::remark(&self.heard))
     }
 
     /// Read the text's call with [`called_by_name`] from now on
@@ -3454,9 +3277,6 @@ impl Attention {
             tapped <= now_us && tapped.saturating_add(TAPPED_BEFORE_US) >= now_us
         });
         self.opened = self.opened_request == Some(request);
-        self.in_name_wake = self
-            .woken_by_name_us
-            .is_some_and(|woke| in_name_wakes_wait(woke, now_us));
         self.after_call = self.bare_call_us.is_some_and(|(call, ended, shown)| {
             call != request
                 && shown == Some(true)
@@ -3500,7 +3320,6 @@ impl Attention {
     pub fn continued_at_led(&mut self, request: u64, session: u64, now_us: u64, lead_us: u64) {
         let tapped = session == self.session && self.began_us.is_some() && self.tapped;
         let opened = session == self.session && self.began_us.is_some() && self.opened;
-        let in_name_wake = session == self.session && self.began_us.is_some() && self.in_name_wake;
         let after_call = session == self.session && self.began_us.is_some() && self.after_call;
         let after_another = self.after_another;
         let another_line = self.another_line.clone();
@@ -3580,7 +3399,6 @@ impl Attention {
         }
         self.tapped |= tapped;
         self.opened |= opened || self.opened_request == Some(request);
-        self.in_name_wake |= in_name_wake;
         self.after_call |= after_call;
     }
 
@@ -3657,24 +3475,6 @@ impl Attention {
             self.opened = true;
         }
     }
-    /// The lamp was woken from its sleep by its name at `at_us` (migrate-P2):
-    /// a call for a line that begins within [`NAME_WOKE_LISTENS_US`], and for
-    /// the one in hand if it began in that wait and its sound has not ended.
-    /// Only the first line let out for it: a wake already spent is not
-    /// opened again by a later line's mark.
-    pub fn woken_by_name(&mut self, at_us: u64) {
-        if self.name_wake_spent_us == Some(at_us) {
-            return;
-        }
-        self.woken_by_name_us = Some(at_us);
-        if self.ended_us.is_none()
-            && self
-                .began_us
-                .is_some_and(|began| in_name_wakes_wait(at_us, began))
-        {
-            self.in_name_wake = true;
-        }
-    }
 
     /// A request began on `session`.
     pub fn began(&mut self, request: u64, session: u64) {
@@ -3697,7 +3497,6 @@ impl Attention {
         self.named_sure = false;
         self.tapped = false;
         self.opened = false;
-        self.in_name_wake = false;
         self.best_score = 0.0;
         self.start_score = 0.0;
         self.near = false;
@@ -3788,6 +3587,17 @@ impl Attention {
     /// Whether the lamp's last line was a question, for the next judgement.
     pub fn lamp_asked(&mut self, asked: bool) {
         self.lamp_asked = asked;
+    }
+
+    /// `request`'s line was held by another rule after all (the simple call,
+    /// #9697): it is not to be asked again, so its unclear hold is let go.
+    /// What it was held as unclear for, if it was.
+    pub fn forget_unclear(&mut self, request: u64) -> Option<&'static str> {
+        let why = self.unclear(request);
+        if why.is_some() {
+            self.unclear = None;
+        }
+        why
     }
 
     /// Why `request` was held as unclear, if it was: then it is to be asked
@@ -4011,17 +3821,6 @@ impl Attention {
             self.verdict = Some(verdict);
             return Some(verdict);
         }
-        // So is a wake by its name, for a line begun in the wait after it
-        // (migrate-P2): spent here, a false wake answers one room line. The
-        // short sound is judged above, and spends nothing.
-        if self.in_name_wake && !own {
-            if let Some(woke) = self.woken_by_name_us.take() {
-                self.name_wake_spent_us = Some(woke);
-            }
-            let verdict = Verdict::Play(WOKEN_BY_NAME);
-            self.verdict = Some(verdict);
-            return Some(verdict);
-        }
         // So is the lamp's name said alone just before: the request after
         // it is what the person called the lamp for.
         if self.after_call && !own {
@@ -4149,47 +3948,6 @@ impl Attention {
             {
                 Verdict::Play(NAMED)
             }
-            // #829, scene 3, with `LAMP_REMARKS=on`: a line let out only as
-            // the conversation going on, in a busy room, that asks nothing
-            // of the lamp and answers no question of its own, is a remark
-            // to the room ("I should bring an umbrella then.").
-            Verdict::Play(GOING_ON)
-                if self.remarks
-                    && room == Room::Busy
-                    && !called_in_text
-                    && !self.named
-                    && !self.named_sure
-                    && !self.face_shows(room, turned)
-                    && !self.near
-                    && !self.addressed
-                    && !self.lamp_asked
-                    && crate::remarks::remark(&self.heard) =>
-            {
-                Verdict::Hold(crate::remarks::REMARK)
-            }
-            // #1522, with `LAMP_GOING_ON_ASKS=on`: in a busy room, a line
-            // let out only as the conversation going on is the lamp's only
-            // if the Policy says so. A reply to the lamp's own question is
-            // the person's answer, as the remark arm has it: "Yes, go
-            // ahead." to "Shall I start it?" is never held for want of a
-            // `follows_lamp` of 0.6 (Eighth on #1538).
-            Verdict::Play(GOING_ON)
-                if self.going_on_asks
-                    && room == Room::Busy
-                    && !called_in_text
-                    && !self.named
-                    && !self.named_sure
-                    && !self.face_shows(room, turned)
-                    && !self.near
-                    && !self.addressed
-                    && !self.lamp_asked =>
-            {
-                crate::going_on_asks::verdict(
-                    self.policy_says
-                        .filter(|(of, _)| *of == request)
-                        .and_then(|(_, says)| says),
-                )
-            }
             verdict => verdict,
         };
         self.verdict = Some(verdict);
@@ -4241,8 +3999,6 @@ impl Attention {
             Some(TAPPED)
         } else if self.opened {
             Some(OPENED)
-        } else if self.in_name_wake {
-            Some(WOKEN_BY_NAME)
         } else if called_in_text {
             Some(CALLED_IN_TEXT)
         } else if self.face_shows(self.judged_room.unwrap_or(Room::Unknown), turned) {
@@ -4264,7 +4020,7 @@ impl Attention {
     /// going on, whether or not `spoken_to` is on: lamp-52e6 and lamp-4ace
     /// run without it, and there [`Self::played_on_the_conversation_alone`]
     /// is never true. The going-on holds read this one
-    /// (`LAMP_GOING_ON_SAME_ONE`, `LAMP_QUIET_GOING_ON_SAME_ONE`; 20 Oct at
+    /// (the same-speaker rule; 20 Oct at
     /// 22:4x).
     pub fn played_only_as_going_on(&self) -> bool {
         self.going_on_alone && matches!(self.verdict, Some(Verdict::Play(_)))
@@ -4317,12 +4073,12 @@ impl Attention {
     /// another person's conversation was going on was judged against that
     /// person's voice).
     pub fn called_for_itself(&self) -> bool {
-        self.named || self.tapped || self.opened || self.in_name_wake || self.called_in_text()
+        self.named || self.tapped || self.opened || self.called_in_text()
     }
 
     /// Whether the text shows the lamp was called, as the rule reads it
     /// ([`called_by_name_on`] with `LAMP_NAME_IN_PASSING=ignored`, else
-    /// [`called`]), narrowed when [`Self::narrow_the_call`] said so.
+    /// [`called`]).
     /// With [`Self::not_calling_on_a_repeat`], the words read are
     /// [`Self::heard_as_a_call`]'s.
     fn called_in_text(&self) -> bool {
@@ -4336,21 +4092,11 @@ impl Attention {
         } else {
             called(heard)
         };
-        read && !(self.call_narrowed && !self.named && !begins_with_the_name(heard))
-            // `LAMP_NAME_HEY_ONLY`: words call the lamp only as "Hey Lamp".
-            && (!self.hey_only || opens_with_hey(heard))
+        // `LAMP_NAME_HEY_ONLY`: words call the lamp only as "Hey Lamp".
+        read && (!self.hey_only || opens_with_hey(heard))
     }
 
-    /// With `LAMP_BUSY_CALLED_STRICT=on`, in a busy room with nobody turned
-    /// to the lamp (the second route says so before each line): the text
-    /// shows a call only as "Lamp" or "Lamb" set off as one
-    /// ([`begins_with_the_name`]), or with the name heard in the sound. A
-    /// stand-in ("Man, that meeting ran long.", "Mom, can you pick me up?")
-    /// or "Lamp is broken, …" alone is office talk (#1712, the first
-    /// builder on #1722 at 16:11).
-    /// The request in hand was carried as the same speaker's conversation
-    /// (`LAMP_SAME_SPEAKER_CARRIES`): a colleague's question held just
-    /// before it was no question to them (the reviewer-lead on #3331).
+    /// A question held from the same speaker is not another person’s question.
     /// [`AFTER_QUESTION`] does not hold it.
     pub fn carried_past_a_question(&mut self) {
         self.after_question = false;
@@ -4360,10 +4106,6 @@ impl Attention {
     /// unanswered ([`AFTER_QUESTION`]), however the room is.
     pub fn after_a_question(&self) -> bool {
         self.after_question
-    }
-
-    pub fn narrow_the_call(&mut self, narrowed: bool) {
-        self.call_narrowed = narrowed;
     }
 
     /// Whether the request in hand is someone else's, and why: with the
@@ -4415,20 +4157,6 @@ impl Attention {
         going_on && room != Room::Busy && self.one_person
     }
 
-    /// Whether the request in hand asks about the lamp's own work, done
-    /// lately ([`ABOUT_ITS_WORK`]), as [`Self::first_output_busy`] lets it
-    /// out.
-    fn asks_about_its_work(&self) -> bool {
-        self.spoken_to
-            && !self.one_reply_window
-            && self.began_us.is_some_and(|began| {
-                self.worked_us
-                    .filter(|at| *at <= began)
-                    .is_some_and(|at| began - at <= WORK_ASKED_US)
-            })
-            && about_its_work(&self.heard)
-    }
-
     /// Whether `request` is the request in hand and its answer is still
     /// to be judged: the first thing [`Self::first_output_busy`] checks.
     pub fn awaits_verdict(&self, request: u64) -> bool {
@@ -4451,18 +4179,6 @@ impl Attention {
         request == self.request && matches!(self.verdict, Some(Verdict::Hold(_)))
     }
 
-    /// Whether what was heard of the request in hand names a timer, a
-    /// reminder or the lamp ([`crate::going_on_asks::names_the_schedule`]).
-    pub fn names_the_schedule(&self) -> bool {
-        crate::going_on_asks::names_the_schedule(&self.heard)
-    }
-
-    /// Whether the request in hand answers the lamp's own question, as its
-    /// first output was judged ([`Self::lamp_asked`]).
-    pub fn answers_the_lamps_question(&self) -> bool {
-        self.lamp_asked
-    }
-
     /// Whether what was heard of the request in hand is a question
     /// ([`crate::remarks::questions`]).
     pub fn asks_a_question(&self) -> bool {
@@ -4473,9 +4189,6 @@ impl Attention {
 #[cfg(test)]
 mod tests {
 
-    /// #7415: the line past the lamp's name, for a check of its words
-    /// (`app_triggers::matched`): only a line that opens with the name, and
-    /// only the name itself.
     /// #8384: the one rule a hearing of the name counts for a line by:
     /// from `NAME_BEFORE_US` before its first sound to its end, both
     /// bounds in; an end not known yet bounds nothing.
@@ -4502,27 +4215,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn a_line_is_read_past_the_lamp_name_it_opens_with() {
-        assert_eq!(
-            past_the_name("Lamp, start english practice"),
-            Some("start english practice")
-        );
-        assert_eq!(past_the_name("  Lamb start it."), Some("start it."));
-        assert_eq!(past_the_name("LAMP: start it"), Some("start it"));
-        // Not the name: a longer word, a greeting before it, the name later,
-        // the name alone.
-        for line in [
-            "Lamps start it",
-            "Hey lamp, start it",
-            "start the lamp",
-            "Lamp",
-            "Lamp, ",
-            "",
-        ] {
-            assert_eq!(past_the_name(line), None, "{line}");
-        }
-    }
     /// #753: this home's bar is read from setup's file once it fits, looked
     /// at again only every [`NEAR_READ_EVERY`], and the default is kept
     /// without one, or with one its own tries don't make.
@@ -4607,13 +4299,42 @@ mod tests {
         }
     }
 
+    #[test]
+    fn explicit_greeting_requires_a_real_name_in_the_opening() {
+        use Language::{Danish, Japanese, Spanish};
+        for line in [
+            "Ey Lamp",
+            "Hei Lamp",
+            "Hay Lamp, ¿qué hora es?",
+            "¡Ey, Lamp!",
+        ] {
+            assert!(explicit_greeting_in(line, Some(Spanish)), "{line}");
+            assert!(!explicit_greeting_in(line, None), "{line}");
+        }
+        assert!(explicit_greeting_in("Hej Lamp", Some(Danish)));
+        assert!(explicit_greeting_in("ヘイランプ、今何時？", Some(Japanese)));
+        assert!(explicit_greeting_in("Hey, Lamp!", None));
+        for line in [
+            "Hay que salir",
+            "Hay",
+            "Lamp.",
+            "Um, hey Lamp",
+            "Hey lamp-post",
+            "Hey Lamp’s off",
+            "Hey Lamp's off",
+            "Tell me. Ey Lamp",
+        ] {
+            assert!(!explicit_greeting_in(line, Some(Spanish)), "{line}");
+        }
+    }
+
     /// #4473, lamp-52e6 on 30 Oct: with `ja`, "Hey Lamp. 今何時ですか？" came
     /// back as 「エイランク、今何時ですか。」 and was not taken as a call. The
     /// name as each language writes it is a call; English adds nothing; the
     /// sound inside a word, or an everyday word mid-sentence, is none.
     #[test]
     fn the_name_is_heard_as_each_language_writes_it() {
-        use Language::{Chinese, Danish, French, Japanese, Korean, Vietnamese};
+        use Language::{Chinese, Danish, French, Japanese, Korean, Spanish, Vietnamese};
         let called = |heard: &str, language| calls_as_written(heard, language).next().is_some();
         for (language, heard) in [
             (Japanese, "エイランク、今何時ですか。"),
@@ -4654,6 +4375,13 @@ mod tests {
             (Danish, "Hej Lamp, hvad er klokken?"),
             (Danish, "Hej lamp. Tænd lyset."),
             (Danish, "Lamp, sluk lyset."),
+            // #10520: "Hey Lamp," said in English, as Deepgram `es` may
+            // write it.
+            (Spanish, "Hey Lamp, ¿qué hora es?"),
+            (Spanish, "Ey Lamp, ¿qué hora es?"),
+            (Spanish, "Hei lamp. Prende la luz."),
+            (Spanish, "Hay Lamp, apaga la luz."),
+            (Spanish, "Lamp, apaga la luz."),
         ] {
             assert!(called(heard, Some(language)), "{heard}");
             assert!(!called(heard, None), "English adds nothing: {heard}");
@@ -4714,6 +4442,16 @@ mod tests {
             (Danish, "Ja, lampe."),
             (Danish, "Hej lampe, hvad er klokken?"),
             (Danish, "Hej, hvordan går det?"),
+            // Spanish's call is "Hey Lamp" too: "lámpara", the everyday word
+            // for a lamp, never is one, nor is a bare "Hay" ("there is").
+            (Spanish, "La lámpara está rota."),
+            (Spanish, "Apaga la lámpara."),
+            (Spanish, "Lámpara."),
+            (Spanish, "Sí, lámpara."),
+            (Spanish, "Ey lámpara, ¿qué hora es?"),
+            (Spanish, "Hay lampara en la mesa."),
+            (Spanish, "Hay, qué lindo día."),
+            (Spanish, "Ey, ¿cómo estás?"),
             // The name opening a longer word, or Korean's subject or
             // object particle after it, is talk about a lamp.
             (Japanese, "ランプシェード"),
@@ -4754,6 +4492,8 @@ mod tests {
             Some(Danish)
         ));
         assert!(!begins_as_written("Lampen er i stykker.", Some(Danish)));
+        assert!(begins_as_written("Ey Lamp, ¿qué hora es?", Some(Spanish)));
+        assert!(!begins_as_written("La lámpara está rota.", Some(Spanish)));
         // Onboarding's how_you_sound: the name alone, greetings at most.
         for (language, alone) in [
             (Japanese, "エイランク。"),
@@ -4769,6 +4509,9 @@ mod tests {
             (French, "Hey madame."),
             (Danish, "Hej Lamp."),
             (Danish, "Hej, Lamp."),
+            (Spanish, "Ey Lamp."),
+            (Spanish, "Hay, Lamp."),
+            (Spanish, "Hei Lamp."),
         ] {
             assert!(only_the_name_as_written(alone, Some(language)), "{alone}");
             assert!(!only_the_name_as_written(alone, None), "{alone}");
@@ -4789,6 +4532,9 @@ mod tests {
             (Danish, "Lampe."),
             (Danish, "Hej lampe."),
             (Danish, "Hej."),
+            (Spanish, "Lámpara."),
+            (Spanish, "Ey lámpara."),
+            (Spanish, "Hay."),
         ] {
             assert!(!only_the_name_as_written(not, Some(language)), "{not}");
         }
@@ -4993,11 +4739,11 @@ mod tests {
     }
 
     /// #711: a head tap asks the lamp to listen. A request that begins
-    /// within two seconds of it, the window the lamp shows it listens for,
+    /// within eight seconds of it, the window the lamp shows it listens for,
     /// is a call in any room, even in the strict busy form with nobody seen
     /// turned to the lamp; later ones are not.
     #[test]
-    fn a_head_tap_is_a_call_for_the_two_seconds_the_lamp_shows_it_listens() {
+    fn a_head_tap_is_a_call_for_the_window_the_lamp_shows_it_listens() {
         let decide = |tapped_at: Option<u64>, began_at: u64| {
             let mut attention = Attention::default();
             for request in 1..=2 {
@@ -5022,12 +4768,8 @@ mod tests {
             Verdict::Hold(_)
         ));
         assert!(matches!(decide(None, tap + 500_000), Verdict::Hold(_)));
-        // After the window, a fresh utterance is not called: the face and
-        // the look-up have long settled.
-        assert!(matches!(
-            decide(Some(tap), tap + 3_000_000),
-            Verdict::Hold(_)
-        ));
+        // A line beyond the former two-second limit still counts.
+        assert_eq!(decide(Some(tap), tap + 3_000_000), Verdict::Play(TAPPED));
         // One that began inside it is, though it goes on past it and its
         // first output comes later.
         let mut attention = Attention::default();
@@ -5035,8 +4777,8 @@ mod tests {
             attention.began_at(request, 1, request * 1_000_000);
         }
         attention.head_tapped(tap);
-        attention.began_at(3, 1, tap + 1_900_000);
-        attention.ended(3, tap + 4_000_000);
+        attention.began_at(3, 1, tap + TAPPED_BEFORE_US - 100_000);
+        attention.ended(3, tap + TAPPED_BEFORE_US + 2_000_000);
         assert_eq!(
             attention.first_output_busy(3, Room::Busy, false, true, None),
             Some(Verdict::Play(TAPPED))
@@ -5062,11 +4804,11 @@ mod tests {
 
     /// A line begun in a turn a computer opened (`crate::control_turn`) is
     /// a call in any room, as a tapped one is, by its own reason, whether
-    /// the worker hears of it before the line begins here or after; no
-    /// other line is, and the tap's own window stays two seconds.
+    /// the worker hears of it before the line begins here or after. A tap
+    /// gives the same time to begin speaking.
     #[test]
-    fn a_line_begun_in_a_computers_turn_is_a_call_and_the_tap_keeps_two_seconds() {
-        assert_eq!(TAPPED_BEFORE_US, 2_000_000);
+    fn a_line_begun_in_a_computers_turn_is_a_call_and_a_tap_has_the_same_window() {
+        assert_eq!(TAPPED_BEFORE_US, 8_000_000);
         let busy = |attention: &mut Attention, request| {
             attention
                 .first_output_busy(request, Room::Busy, false, true, None)
@@ -5089,7 +4831,7 @@ mod tests {
         // The next line is not the turn's.
         attention.began_at(3, 1, 22_000_000);
         assert!(matches!(busy(&mut attention, 3), Verdict::Hold(_)));
-        // A tap is still a call for two seconds only.
+        // A tap expires at the same boundary.
         let mut attention = Attention::default();
         attention.began_at(1, 1, 1_000_000);
         attention.turn_opened(1);
@@ -5097,128 +4839,16 @@ mod tests {
         attention.began_at(2, 1, 10_000_000 + TAPPED_BEFORE_US + 1);
         assert!(matches!(busy(&mut attention, 2), Verdict::Hold(_)));
     }
-    /// migrate-P2: on lamp-e82d a person watched the lamp stand and then
-    /// spoke. A line begun in the wait after a wake by name is a call in any
-    /// room, in the strict busy form with nobody turned, and one begun past
-    /// it is not. The wait is the re-sleep's, whatever its length.
     #[test]
-    fn a_line_in_the_wait_after_a_wake_by_name_is_said_to_the_lamp() {
-        assert_eq!(
-            NAME_WOKE_LISTENS_US,
-            crate::hand_controls::NAME_RESLEEP_AFTER_US
-        );
-        assert_eq!(NAME_WOKE_LISTENS_US, 15_000_000);
-        let decide = |woke_at: Option<u64>, began_at: u64| {
-            let mut attention = Attention::default();
-            for request in 1..=2 {
-                attention.began_at(request, 1, request * 1_000_000);
-            }
-            if let Some(at) = woke_at {
-                attention.woken_by_name(at);
-            }
-            attention.began_at(3, 1, began_at);
-            attention
-                .first_output_busy(3, Room::Busy, false, true, None)
-                .unwrap()
-        };
-        let woke = 10_000_000;
-        let played = Verdict::Play(WOKEN_BY_NAME);
-        assert_eq!(decide(Some(woke), woke + 8_000_000), played);
-        assert_eq!(decide(Some(woke), woke + NAME_WOKE_LISTENS_US), played);
-        assert!(matches!(
-            decide(Some(woke), woke + NAME_WOKE_LISTENS_US + 1),
-            Verdict::Hold(_)
-        ));
-        // No wake by name, and a line begun before it, are as ever.
-        assert!(matches!(decide(None, woke + 8_000_000), Verdict::Hold(_)));
-        assert!(matches!(decide(Some(woke), woke - 1), Verdict::Hold(_)));
-    }
-
-    /// migrate-P2: a false wake answers one room line, not every line in the
-    /// wait. The first line let out spends the wake; a cough judged a sound
-    /// and held does not; the next wake is its own.
-    #[test]
-    fn a_wake_by_name_lets_out_one_line_and_a_sound_does_not_spend_it() {
-        let woke = 10_000_000;
-        let s = 1_000_000;
-        let mut attention = Attention::default();
-        attention.check_sounds(true);
-        for request in 1..=2 {
-            attention.began_at(request, 1, request * s);
-        }
-        attention.woken_by_name(woke);
-        attention.began_at(3, 1, woke + s);
-        attention.ended_as_sound(3);
-        assert!(matches!(
-            attention.first_output_busy(3, Room::Busy, false, true, None),
-            Some(Verdict::Hold(_))
-        ));
-        attention.woken_by_name(woke);
-        attention.began_at(4, 1, woke + 8 * s);
-        assert_eq!(
-            attention.first_output_busy(4, Room::Busy, false, true, None),
-            Some(Verdict::Play(WOKEN_BY_NAME))
-        );
-        assert!(attention.called_for_itself());
-        attention.ended(4, woke + 9 * s);
-        // Spent, though the coordinator marks the next line too.
-        attention.woken_by_name(woke);
-        attention.began_at(5, 1, woke + 10 * s);
-        assert!(matches!(
-            attention.first_output_busy(5, Room::Busy, false, true, None),
-            Some(Verdict::Hold(_))
-        ));
-        attention.woken_by_name(woke + 11 * s);
-        attention.began_at(6, 1, woke + 12 * s);
-        assert_eq!(
-            attention.first_output_busy(6, Room::Busy, false, true, None),
-            Some(Verdict::Play(WOKEN_BY_NAME))
-        );
-    }
-
-    /// migrate-P2: the line in hand if it began in the wait and has not
-    /// ended, as Live's mark can come after its start; and a line going on
-    /// keeps what its first part had.
-    #[test]
-    fn a_name_wake_counts_for_the_line_in_hand_and_for_its_continuation() {
-        let woke = 10_000_000;
-        let mut attention = Attention::default();
-        for request in 1..=2 {
-            attention.began_at(request, 1, request * 1_000_000);
-        }
-        attention.began_at(3, 1, woke + 8_000_000);
-        attention.woken_by_name(woke);
-        assert_eq!(
-            attention.first_output_busy(3, Room::Busy, false, true, None),
-            Some(Verdict::Play(WOKEN_BY_NAME))
-        );
-        // Going on past the wait, begun inside it.
-        let mut attention = Attention::default();
-        for request in 1..=2 {
-            attention.began_at(request, 1, request * 1_000_000);
-        }
-        attention.woken_by_name(woke);
-        attention.began_at(3, 1, woke + 14_000_000);
-        attention.ended(3, woke + 15_500_000);
-        attention.continued_at(4, 1, woke + 16_000_000);
-        assert_eq!(
-            attention.first_output_busy(4, Room::Busy, false, true, None),
-            Some(Verdict::Play(WOKEN_BY_NAME))
-        );
-    }
-
-    /// migrate-P2: a tap's window is its own 2 s, with or without a wake by
-    /// name's wait, and a tap opens no such wait.
-    #[test]
-    fn a_taps_window_stays_two_seconds_beside_a_wake_by_name() {
-        assert_eq!(TAPPED_BEFORE_US, 2_000_000);
+    fn a_tap_allows_time_to_speak_and_expires() {
+        assert_eq!(TAPPED_BEFORE_US, 8_000_000);
         let tap = 10_000_000;
         let mut attention = Attention::default();
         for request in 1..=2 {
             attention.began_at(request, 1, request * 1_000_000);
         }
         attention.head_tapped(tap);
-        attention.began_at(3, 1, tap + 8_000_000);
+        attention.began_at(3, 1, tap + TAPPED_BEFORE_US + 1);
         assert!(matches!(
             attention.first_output_busy(3, Room::Busy, false, true, None),
             Some(Verdict::Hold(_))
@@ -5228,8 +4858,7 @@ mod tests {
             attention.began_at(request, 1, request * 1_000_000);
         }
         attention.head_tapped(tap);
-        attention.woken_by_name(tap - 1_000_000);
-        attention.began_at(3, 1, tap + 1_000_000);
+        attention.began_at(3, 1, tap + 3_000_000);
         assert_eq!(
             attention.first_output_busy(3, Room::Busy, false, true, None),
             Some(Verdict::Play(TAPPED))
@@ -5753,262 +5382,14 @@ mod tests {
         assert!(!about_its_work("I'll ask him about it."));
     }
 
-    /// #1522, with `LAMP_GOING_ON_ASKS=on` (the first builder's decision on
-    /// #1522 at 15:14): in a busy room, a line let out only as the
-    /// conversation going on waits for the Policy and is played on `answer`
-    /// or on a `stay_quiet` said back to the lamp, held otherwise, and played
-    /// with no decision in time. A call in its words, a face turned to the
-    /// lamp, a room not known to be busy, or the switch off: as before, and
-    /// nothing waits.
+    /// In a busy room an ongoing conversation keeps playing after a named call.
     #[test]
-    fn with_the_switch_a_line_going_on_in_a_busy_room_is_the_lamps_only_as_the_policy_says() {
-        use crate::going_on_asks::{self, Says};
-        let line = |asks: bool,
-                    room: Room,
-                    heard: &str,
-                    turned: Option<bool>,
-                    says: Option<(u64, Option<Says>)>| {
-            let mut attention = Attention::default();
-            attention.speak_when_spoken_to(true);
-            attention.ask_policy_when_going_on(asks);
-            attention.began_at(7, 4, 1_000_000);
-            attention.heard(heard);
-            let waits = attention.waits_for_policy(7, room, true, turned);
-            if let Some((request, says)) = says {
-                attention.policy_said(request, says);
-            }
-            let verdict = attention
-                .first_output_busy(7, room, true, true, turned)
-                .unwrap();
-            (waits, verdict)
-        };
-        const CAR: &str = "Okay, I will book the car for eight.";
-        let busy = Room::Busy;
-        assert_eq!(
-            line(true, busy, CAR, None, Some((7, Some(Says::Not)))),
-            (true, Verdict::Hold(going_on_asks::NOT_THE_LAMPS))
-        );
-        assert_eq!(
-            line(true, busy, CAR, None, Some((7, Some(Says::Following)))),
-            (true, Verdict::Play(going_on_asks::FOLLOWING))
-        );
-        assert_eq!(
-            line(true, busy, CAR, None, Some((7, Some(Says::Answer)))),
-            (true, Verdict::Play(going_on_asks::ANSWER))
-        );
-        assert_eq!(
-            line(true, busy, CAR, None, Some((7, None))),
-            (true, Verdict::Play(going_on_asks::NO_DECISION))
-        );
-        // What the Policy said of another request is nothing of this one's.
-        assert_eq!(
-            line(true, busy, CAR, None, Some((6, Some(Says::Not)))).1,
-            Verdict::Play(going_on_asks::NO_DECISION)
-        );
-        // A reply to the lamp's own question neither waits nor is held
-        // (Eighth on #1538).
-        let mut attention = Attention::default();
-        attention.speak_when_spoken_to(true);
-        attention.ask_policy_when_going_on(true);
-        attention.began_at(7, 4, 1_000_000);
-        attention.heard("Yes, go ahead.");
-        attention.lamp_asked(true);
-        assert!(!attention.waits_for_policy(7, busy, true, None));
-        attention.policy_said(7, Some(Says::Not));
-        assert_eq!(
-            attention.first_output_busy(7, busy, true, true, None),
-            Some(GOING_ON)
-        );
-        // Nor does a line whose verdict comes before the Policy's arm (the
-        // reviewer and Jarvis on #1538): a remark to the room with
-        // `LAMP_REMARKS`, a question about the lamp's own work, a question
-        // put to someone else by name, a line said close to the lamp. Each
-        // is judged as without the switch.
-        let waits = |remarks: bool, heard: &str, prepare: &dyn Fn(&mut Attention)| {
-            let mut attention = Attention::default();
-            attention.speak_when_spoken_to(true);
-            attention.ask_policy_when_going_on(true);
-            attention.hold_remarks(remarks);
-            attention.began_at(7, 4, 100_000_000);
-            attention.heard(heard);
-            // As the worker does, once the request has begun.
-            prepare(&mut attention);
-            attention.waits_for_policy(7, busy, true, None)
-        };
-        let nothing = |_: &mut Attention| {};
-        assert!(waits(false, "I should bring an umbrella then.", &nothing));
-        assert!(!waits(true, "I should bring an umbrella then.", &nothing));
-        assert!(waits(false, "How is that task going?", &nothing));
-        assert!(!waits(false, "How is that task going?", &|attention| {
-            attention.worked(90_000_000)
-        }));
-        assert!(!waits(
-            false,
-            "Daniel, are you coming to the meeting at two?",
-            &nothing
-        ));
-        assert!(!waits(false, "And what about tomorrow?", &|attention| {
-            attention.set_near(true)
-        }));
-        // As before, and nothing waits: the switch off, a call in its
-        // words, a face turned to the lamp, a room not known to be busy.
-        let not_says = Some((7, Some(Says::Not)));
-        assert_eq!(line(false, busy, CAR, None, not_says), (false, GOING_ON));
-        for (room, heard, turned) in [
-            (busy, "Lamp, book the car for eight.", None),
-            (busy, CAR, Some(true)),
-            (Room::Quiet, CAR, None),
-            (Room::Unknown, CAR, None),
-        ] {
-            assert_eq!(
-                line(true, room, heard, turned, not_says),
-                (false, line(false, room, heard, turned, None).1),
-                "{room:?} {heard} {turned:?}"
-            );
-        }
-    }
-
-    /// One line said in a busy room while a conversation with the lamp is
-    /// going on, nobody's face turned to it (`strict`, as lamp-4ace runs),
-    /// after the lamp's line that `asked` or not, with `LAMP_REMARKS` on or
-    /// off: its verdict.
-    fn said_in_a_busy_conversation(
-        remarks: bool,
-        asked: bool,
-        line: &str,
-        turned: Option<bool>,
-    ) -> Verdict {
-        let mut attention = Attention::default();
-        attention.speak_when_spoken_to(true);
-        attention.hold_remarks(remarks);
-        attention.began_at(7, 4, 1_000_000);
-        attention.lamp_asked(asked);
-        attention.heard(line);
-        attention
-            .first_output_busy(7, Room::Busy, true, true, turned)
-            .unwrap()
-    }
-
-    /// #829, scene 3, and the night's scripted lines on lamp-4ace, by kind
-    /// (the first builder on #705, 18 October, 13:0x): with `LAMP_REMARKS`
-    /// the umbrella and the car (11) are held as remarks to the room, and
-    /// the 13 of ours said to the lamp still play (the 8 not ours are not
-    /// judged); without it, all play as today. Scene 3's lines are given as Gemini may write them
-    /// too, without their punctuation (Fourth, 13:01).
-    #[test]
-    fn with_remarks_a_remark_to_the_room_is_held_and_what_is_said_to_the_lamp_plays() {
-        let remark = Verdict::Hold(crate::remarks::REMARK);
-        for (line, asked, with) in [
-            ("I should bring an umbrella then.", false, remark),
-            ("i should bring an umbrella then", false, remark),
-            ("Okay, I will book the car for eight.", false, remark),
-            ("Yes, and we should leave a bit early.", false, remark),
-            ("And what about tomorrow?", false, GOING_ON),
-            ("and what about tomorrow", false, GOING_ON),
-            (
-                "Remember that my favourite colour is green.",
-                false,
-                GOING_ON,
-            ),
-            // The answers to the lamp's "Shall I start it?".
-            ("No, not now.", true, GOING_ON),
-            ("No thanks, not now.", true, GOING_ON),
-            ("write me a poem about the moon", false, GOING_ON),
-            ("Thanks, that's perfect.", false, GOING_ON),
-            // Another language: none of the cues, never held here.
-            ("Mai mình đi sớm nhé", false, GOING_ON),
-        ] {
-            assert_eq!(
-                said_in_a_busy_conversation(true, asked, line, Some(false)),
-                with,
-                "{line}"
-            );
-            assert_eq!(
-                said_in_a_busy_conversation(false, asked, line, Some(false)),
-                GOING_ON,
-                "{line}, off"
-            );
-        }
-        // A bare answer plays whatever the lamp asked, even with its
-        // question missed (the reviewer on #1499).
-        for answer in ["No, not now.", "Yes go ahead", "Sure", "Not now"] {
-            assert_eq!(
-                said_in_a_busy_conversation(true, false, answer, Some(false)),
-                GOING_ON,
-                "{answer}"
-            );
-        }
-        // And a remark after the lamp's question is the answer to it.
-        assert_eq!(
-            said_in_a_busy_conversation(
-                true,
-                true,
-                "I should bring an umbrella then.",
-                Some(false)
-            ),
-            GOING_ON
-        );
-        // The replies to the lamp's own question without its `?` that look
-        // like remarks (the reviewer's second probe on #1499): its question
-        // known by its words, through the thread, they play.
-        for (lamps_line, reply) in [
-            ("Which one would you like", "I'll take the second one"),
-            (
-                "What time should I set it for",
-                "I think around seven thirty",
-            ),
-            (
-                "What would you like to hear",
-                "I think some jazz would be nice",
-            ),
-        ] {
-            let mut thread = crate::thread::Thread::new();
-            let now = std::time::Instant::now();
-            thread.lamp(6, lamps_line, now);
-            let asked = thread.lamp_asked_with(7, true);
-            assert!(asked, "{lamps_line}");
-            assert!(!thread.lamp_asked_with(7, false), "{lamps_line}, off");
-            assert_eq!(
-                said_in_a_busy_conversation(true, asked, reply, Some(false)),
-                GOING_ON,
-                "{reply}"
-            );
-        }
-        // A face turned to the lamp, or none seen, decides for it as before.
-        for turned in [Some(true), None] {
-            let verdict = said_in_a_busy_conversation(
-                true,
-                false,
-                "I should bring an umbrella then.",
-                turned,
-            );
-            assert_eq!(verdict == remark, turned.is_none(), "{turned:?}");
-        }
-    }
-
-    /// #1522, lamp-4ace on 18 October at 14:44, as the worker judges each
-    /// line (`provider_worker`: the room and the conversation from
-    /// `RoomTold` and the thread, the verdict told back with
-    /// `RoomTold::judged`), in a busy room with `LAMP_SPOKEN_TO`: the
-    /// battery's scene 3 after the call, then scene 4's opening, two people
-    /// talking with no name, 6 s on. Without `LAMP_REMARKS` every line is
-    /// let out as the conversation going on, re-armed by the lamp's own
-    /// replies, as on the lamp. With it, the follow-up is answered, the two
-    /// remarks are held and end the conversation, and the rest is held.
-    fn scene_three_and_four(remarks: bool) -> Vec<bool> {
-        scene_three_and_four_with(remarks, false)
-    }
-
-    /// The same, with `LAMP_GOING_ON_ASKS` (`asks`, #1538) as well, the
-    /// Policy's decision on each line given before it is judged as lamp-4ace's
-    /// were at 14:44: "And what about tomorrow?" a `stay_quiet` said back to
-    /// the lamp (`follows_lamp` 0.66), every other line of the two people's
-    /// `stay_quiet` or `look_up` (the first builder on #1522, 15:14).
-    fn scene_three_and_four_with(remarks: bool, asks: bool) -> Vec<bool> {
-        scene_three_and_four_after(remarks, asks, 6)
+    fn an_ongoing_conversation_keeps_playing_in_a_busy_room() {
+        let played = scene_three_and_four_after(6)
             .into_iter()
             .map(|(play, _)| play)
-            .collect()
+            .collect::<Vec<_>>();
+        assert_eq!(played, [true; 9]);
     }
 
     /// The same, the room made busy first by three lines of talk the lamp
@@ -6016,45 +5397,29 @@ mod tests {
     /// each line judged in the room `RoomTold` gives then (Eighth on #1594:
     /// the scene had been given a busy room whatever `RoomTold` said).
     /// Whether each line was played, and in what room.
-    fn scene_three_and_four_after(remarks: bool, asks: bool, pause_s: u64) -> Vec<(bool, Room)> {
-        use crate::going_on_asks::Says;
+    fn scene_three_and_four_after(pause_s: u64) -> Vec<(bool, Room)> {
         let lines = [
-            (
-                0,
-                "Hey Lamp, what's the weather in Hanoi today?",
-                Says::Answer,
-            ),
-            (6, "And what about tomorrow?", Says::Following),
-            (12, "I should bring an umbrella then.", Says::Not),
-            (15, "Yes, and we should leave a bit early.", Says::Not),
-            (18, "Okay, I will book the car for eight.", Says::Not),
+            (0, "Hey Lamp, what's the weather in Hanoi today?"),
+            (6, "And what about tomorrow?"),
+            (12, "I should bring an umbrella then."),
+            (15, "Yes, and we should leave a bit early."),
+            (18, "Okay, I will book the car for eight."),
             // Scene 4's opening, 6 s after scene 3 ended.
-            (27, "Did you see the report from the client?", Says::Not),
-            (30, "Yes, I read it this morning.", Says::Not),
-            (33, "I know.", Says::Not),
-            (36, "We need to cut something before Friday.", Says::Not),
+            (27, "Did you see the report from the client?"),
+            (30, "Yes, I read it this morning."),
+            (33, "I know."),
+            (36, "We need to cut something before Friday."),
         ];
-        lines_after_talk(remarks, asks, pause_s, &lines)
+        lines_after_talk(pause_s, &lines)
     }
 
-    /// `lines` (when each is said after the call, in seconds; its words; the
-    /// Policy's decision on it, given with `asks`) as the worker judges
-    /// them, after three lines of talk the lamp left alone, the last of them
-    /// `pause_s` seconds before the first line: whether each was played, and
-    /// in what room.
-    fn lines_after_talk(
-        remarks: bool,
-        asks: bool,
-        pause_s: u64,
-        lines: &[(u64, &str, crate::going_on_asks::Says)],
-    ) -> Vec<(bool, Room)> {
+    fn lines_after_talk(pause_s: u64, lines: &[(u64, &str)]) -> Vec<(bool, Room)> {
         const S: u64 = 1_000_000;
         let start = std::time::Instant::now();
         let at = |us: u64| start + std::time::Duration::from_micros(us);
         let mut thread = crate::thread::Thread::new();
         let mut room = crate::room_told::RoomTold::new();
         room.count_only_talk(true);
-        room.end_busy_once_answered(asks);
         for (request, before_s) in [(1, 11), (2, 6), (3, 1)] {
             let began = (100 - pause_s - before_s) * S;
             room.heard(request, began);
@@ -6063,10 +5428,8 @@ mod tests {
         }
         let mut attention = Attention::default();
         attention.speak_when_spoken_to(true);
-        attention.hold_remarks(remarks);
-        attention.ask_policy_when_going_on(asks);
         let mut played = Vec::new();
-        for (request, &(at_s, line, says)) in (17..).zip(lines) {
+        for (request, &(at_s, line)) in (17..).zip(lines) {
             let began = 100 * S + at_s * S;
             room.heard(request, began);
             attention.began_at(request, 4, began);
@@ -6075,10 +5438,7 @@ mod tests {
             room.ended(request, began + S);
             attention.ended(request, began + S);
             let going_on = !room.talked_past_the_lamp() && thread.going_on(at(began + S));
-            attention.lamp_asked(thread.lamp_asked_with(request, remarks));
-            if asks {
-                attention.policy_said(request, Some(says));
-            }
+            attention.lamp_asked(thread.lamp_asked(request));
             let now = room.at(began + S);
             let verdict = attention
                 .first_output_busy(request, now, going_on, true, Some(false))
@@ -6094,132 +5454,6 @@ mod tests {
             played.push((play, now));
         }
         played
-    }
-
-    /// The reviewer's probe on #1594 (20:53): one of two people calls the
-    /// lamp and asks a follow-up, and then they talk on, a line every 6 s
-    /// for nearly two minutes, each held by the Policy, with one more
-    /// question to the lamp at 30 s. Their talk keeps the room busy: every
-    /// line of it is held, and both follow-ups are answered. When the lines
-    /// the Policy held counted for nothing, the room ended a minute after
-    /// the call, and every line from 66 s on was answered. The same with
-    /// `LAMP_REMARKS`: none of the lines is a remark.
-    #[test]
-    fn with_the_switch_two_people_talking_on_after_a_call_keep_their_room_busy() {
-        use crate::going_on_asks::Says;
-        const TALK: [&str; 6] = [
-            "The numbers look high this quarter.",
-            "Maybe the trip to Hanoi.",
-            "That sounds about right to me.",
-            "The client wants to meet in person.",
-            "Probably the train, not the car.",
-            "Friday works for the client.",
-        ];
-        let mut lines = vec![
-            (
-                0,
-                "Hey Lamp, what's the weather in Hanoi today?",
-                Says::Answer,
-            ),
-            (6, "And what about tomorrow?", Says::Following),
-        ];
-        for (at_s, talk) in (12..=120).step_by(6).zip(TALK.iter().cycle()) {
-            lines.push(if at_s == 30 {
-                (at_s, "And what about the weekend?", Says::Following)
-            } else {
-                (at_s, *talk, Says::Not)
-            });
-        }
-        for remarks in [false, true] {
-            let judged = lines_after_talk(remarks, true, 6, &lines);
-            let played: Vec<u64> = lines
-                .iter()
-                .zip(&judged)
-                .filter(|(_, (play, _))| *play)
-                .map(|((at_s, ..), _)| *at_s)
-                .collect();
-            assert_eq!(played, [0, 6, 30], "remarks {remarks}");
-            assert!(
-                judged.iter().all(|(_, room)| *room == Room::Busy),
-                "remarks {remarks}: {judged:?}"
-            );
-        }
-    }
-
-    /// Eighth's probe on #1594: two people talk, pause, and one of them calls
-    /// the lamp, as an office minute goes. After a pause of 20 s or of 70 s
-    /// the call and "And what about tomorrow?" are answered and the other
-    /// seven held, every line of scene 3 judged in a busy room. A minute from
-    /// the talk alone would have ended busy at the call made 70 s after it,
-    /// and answered the umbrella, "leave a bit early" and the car.
-    #[test]
-    fn with_both_switches_scene_three_after_a_pause_is_still_judged_in_a_busy_room() {
-        for pause_s in [20, 70] {
-            let judged = scene_three_and_four_after(true, true, pause_s);
-            let played: Vec<bool> = judged.iter().map(|(play, _)| *play).collect();
-            assert_eq!(
-                played,
-                [true, true, false, false, false, false, false, false, false],
-                "{pause_s} s"
-            );
-            assert!(
-                judged[..5].iter().all(|(_, room)| *room == Room::Busy),
-                "{pause_s} s: {judged:?}"
-            );
-        }
-    }
-
-    /// The first builder on #705 (16:10): on scene 3 and scene 4's opening,
-    /// does either of the two halves of #1522's fix pass a line the other
-    /// holds? No: `LAMP_REMARKS` alone, `LAMP_GOING_ON_ASKS` alone with the
-    /// Policy's own decisions of 14:44, and the two together all answer the
-    /// call and "And what about tomorrow?" and hold the other seven. Only
-    /// what the room books differs: two remarks held end the conversation,
-    /// while a line the Policy holds is not talk, so each line after it is
-    /// asked of the Policy again.
-    #[test]
-    fn on_scene_three_the_two_halves_of_the_fix_hold_the_same_lines() {
-        let expected = [true, true, false, false, false, false, false, false, false];
-        assert_eq!(scene_three_and_four_with(true, false), expected);
-        assert_eq!(scene_three_and_four_with(false, true), expected);
-        assert_eq!(scene_three_and_four_with(true, true), expected);
-        assert_eq!(scene_three_and_four_with(false, false), [true; 9]);
-    }
-
-    #[test]
-    fn with_remarks_two_remarks_held_end_a_conversation_its_own_replies_kept_going() {
-        // As on lamp-4ace at 14:44: every line answered.
-        assert_eq!(scene_three_and_four(false), [true; 9]);
-        // The call and the follow-up answered; the umbrella and "leave a bit
-        // early" held as remarks, which end it; the car and scene 4 held.
-        assert_eq!(
-            scene_three_and_four(true),
-            [true, true, false, false, false, false, false, false, false]
-        );
-    }
-
-    /// Outside a busy room, or let out for its name, a remark plays as
-    /// before.
-    #[test]
-    fn with_remarks_a_remark_outside_a_busy_room_or_named_plays() {
-        let mut attention = Attention::default();
-        attention.speak_when_spoken_to(true);
-        attention.hold_remarks(true);
-        attention.began_at(7, 4, 1_000_000);
-        attention.heard("I should bring an umbrella then.");
-        assert_eq!(
-            attention.first_output_busy(7, Room::Quiet, true, true, Some(false)),
-            Some(Verdict::Play("the room is not known to be busy"))
-        );
-        let mut attention = Attention::default();
-        attention.speak_when_spoken_to(true);
-        attention.hold_remarks(true);
-        attention.began_at(7, 4, 1_000_000);
-        attention.heard("Lamp, I should bring an umbrella then.");
-        assert_ne!(
-            attention.first_output_busy(7, Room::Busy, true, true, Some(false)),
-            Some(Verdict::Hold(crate::remarks::REMARK))
-        );
     }
 
     /// A busy room after the lamp's own news, with `strict` and no face, as
@@ -7635,14 +6869,8 @@ mod tests {
         }
     }
 
-    /// `LAMP_MOM_NOT_THE_NAME` (the product owner's "test all scenarios",
-    /// 26 Nov 2026): on lamp-74ff "Mom, can I have a snack?" and "Hey, mom.
-    /// You dropped your keys." (for "Hey ma'am, …") were answered as calls by
-    /// the stand-in "mom", with no hearing of the name, and none of 196 played
-    /// calls came back as it. With the switch "mom" opening the words calls
-    /// nothing, and every other stand-in and the name itself still do.
     #[test]
-    fn with_mom_not_the_name_mom_opening_the_words_calls_nothing() {
+    fn addressing_a_family_member_is_not_a_call() {
         let words = |line: &'static str| -> Vec<&'static str> {
             line.split(|c: char| !c.is_alphanumeric())
                 .filter(|word| !word.is_empty())
@@ -7654,14 +6882,7 @@ mod tests {
             "Hey, mom. You dropped your keys.",
             "Hi Mom, I will be home at six.",
         ] {
-            assert!(
-                called_by_stand_in_with(&words(line), false),
-                "{line}: as before"
-            );
-            assert!(
-                !called_by_stand_in_with(&words(line), true),
-                "{line}: with the switch"
-            );
+            assert!(!called_by_stand_in(&words(line)), "{line}");
         }
         for line in [
             "Man, tell me a joke.",
@@ -7669,16 +6890,10 @@ mod tests {
             "Helen, what is the weather like?",
             "Plan, set a timer for ten minutes.",
         ] {
-            assert!(
-                called_by_stand_in_with(&words(line), true),
-                "{line}: still a stand-in"
-            );
+            assert!(called_by_stand_in(&words(line)), "{line}: still a stand-in");
         }
         assert!(called("Hey, Lamp. Good morning."), "the name itself");
-        assert!(
-            !called_by_stand_in_with(&words("Where is my mom?"), false),
-            "not first"
-        );
+        assert!(!called_by_stand_in(&words("Where is my mom?")), "not first");
     }
 
     /// #1973, the first builder at 22:38: on Live "Lin, pass me that."
@@ -8046,7 +7261,6 @@ mod tests {
             "Hey Lan",
             "plan",
             "Helen, what color is the sky on a clear day?",
-            "Hey Mom, what time is it?",
             "Amen.",
             "Weiland, tell me a joke.",
         ] {
@@ -9031,7 +8245,7 @@ mod tests {
 
     /// `LAMP_NAME_HEY_ONLY` with lamp-74ff's switches (26 Nov, the rule pass
     /// at 803ab07fbb: `LAMP_NAME_SIGN_TIED` and the greeted stand-ins on,
-    /// `LAMP_NAME_FACE_OR_WORDS` off). Two plain "Hey Lamp" calls were
+    /// a face or its words not needed). Two plain "Hey Lamp" calls were
     /// dropped there as no call: request 11, "Hey Lamp." written "Hey, man.",
     /// lamp-name at 0.996 1.28 s in, `LAMP_NAME_NEAR` ruling its first word
     /// not the name; and request 14, "Hey Lamp, how far is it from London to
@@ -9403,7 +8617,7 @@ mod tests {
     /// journal's fixed lines, no words kept): seven words, lamp-name at
     /// 0.921 by 210 ms into the line, a busy room, nobody turned to the
     /// lamp, counted by "its hearing at the line's start" alone and
-    /// answered. With `LAMP_NAME_FACE_OR_WORDS=on` a hearing under
+    /// answered. Needing a face or its words, a hearing under
     /// [`SURE_SCORE`] counts only with a face turned to the lamp or words
     /// calling it: the start and closeness count for nothing alone. Still
     /// counted: "Hey Lamp, …" with no look (its words), the same line with
@@ -9615,7 +8829,7 @@ mod tests {
     /// without the name and no face turned, lamp-name at 0.948 to 0.997,
     /// at the line's start (52e6 request 6: 0.997, 1.03 s in) or close to
     /// it 2.5 to 2.9 s in (74ff requests 31, 53 and 64: 0.990, 0.980,
-    /// 0.997), was held by `LAMP_NAME_FACE_OR_WORDS` as unsure. A hearing
+    /// 0.997), was held as unsure by needing a face or its words. A hearing
     /// at [`NEAR_SCORE`] or over is weighed by its second signs again, heard
     /// before the line began or in it; under it a face or the words are
     /// still asked for: #8136's 0.921 and 52e6's 0.948 stay no call.

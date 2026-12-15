@@ -3,8 +3,7 @@
 //! (docs/control.md, "A task for the lamp's agent"). No agent runs: each task
 //! gets two scripted steps on the virtual bus (`tasks/step`) and then ends
 //! (`tasks/status`, settled `idle`), and every word it says is
-//! [`STAND_IN`], so nobody takes its answer for OpenClaw's. The real agent
-//! runs only on a lamp with `LAMP_TASKS_COMPUTER_TASKS=on` and OpenClaw.
+//! [`STAND_IN`]. Product tasks do not accept this route.
 //!
 //! It answers lamp-control's requests as lamp-tasks does, on
 //! `DIR/tasks/request.sock` (`status`, `targets`) and `DIR/tasks/app.sock`

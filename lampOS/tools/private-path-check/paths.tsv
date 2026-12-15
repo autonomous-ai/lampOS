@@ -1,0 +1,126 @@
+# Every /run/lampos-* path lampOS's sources and units name (tools/private-path-check, #10152).
+# path<TAB>kind<TAB>why. kind: move (between two programs, to go onto the bus), moved (gone from
+# the code), keep (stays, with its reason), own (one program's own: a folder, a file only it reads,
+# an example name). The list may only shrink: a new entry fails CI; an entry may become moved.
+/run/lampos-actions	own	a folder
+/run/lampos-actions/call.sock	move	calls
+/run/lampos-agent	own	a folder
+/run/lampos-agent/agent.sock	move	calls
+/run/lampos-app-make	own	a folder
+/run/lampos-app-make/make.sock	move	voice
+/run/lampos-apps	own	a folder
+/run/lampos-apps-manage	own	a folder
+/run/lampos-apps-manage/manage.sock	keep	a root helper's socket (apps install)
+/run/lampos-apps/apps.sock	move	door
+/run/lampos-attachments	move	door
+/run/lampos-attachments/0123456789	own	an example name
+/run/lampos-attachments/0123456789abcdef	own	an example name
+/run/lampos-attachments/fedcba9876543210	own	an example name
+/run/lampos-body	own	a folder
+/run/lampos-body/gaze.sock	move	body
+/run/lampos-body/lease.sock	move	body
+/run/lampos-body/mood.sock	move	body
+/run/lampos-bus	own	a folder
+/run/lampos-bus/mute	own	one program's own
+/run/lampos-bus/servos/pubs	own	one program's own
+/run/lampos-control	own	a folder
+/run/lampos-control/admin.sock	move	door
+/run/lampos-control/control.sock	move	door
+/run/lampos-controls	own	lamp-controls' own folder for the touch strip's device claim (#10388; ruled c7652827270)
+/run/lampos-exits	own	a folder
+/run/lampos-eyes	own	a folder
+/run/lampos-eyes-camera	own	a folder
+/run/lampos-eyes-camera/camera.sock	keep	a root helper's socket (camera re-authorise)
+/run/lampos-eyes-camera/last	own	one program's own (the camera helper's last run; the PM, Queue c7643304063)
+/run/lampos-eyes-frames/camera.frames	moved	camera: lamp-seen reads camera/image (#10393); the eyes' frame link removed (#10541)
+/run/lampos-eyes-image	own	the eyes' folder for camera/image's file, hidden from every unit but its readers', lamp-seen's and the voice's (#10303, #10242; ruled c7643304063)
+/run/lampos-eyes-image/camera.jpg	keep	the file a topic message points to (camera/image); moved here from /run/lampos-eyes by #10303 (ruled c7643304063)
+/run/lampos-eyes-image/camera.jpg.new	own	the eyes' frame written beside camera.jpg and renamed over it (#10303; ruled c7643304063)
+/run/lampos-eyes-kept	own	a folder
+/run/lampos-eyes-kept/sitting.json	own	one program's own
+/run/lampos-eyes/frames.sock	move	camera
+/run/lampos-eyes/full-look.jpg	moved	camera: take a look's picture is a camera/image frame (#10242); the eyes write no still (#10548)
+/run/lampos-eyes/known	move	who
+/run/lampos-eyes/look.jpg	moved	camera: take a look's picture is a camera/image frame (#10242); the eyes write no still (#10548)
+/run/lampos-eyes/permit.sock	keep	a service with a caller check, the camera's privacy gate: lamp-eyes takes a grant only from lamp-voice.service as root, read from each datagram's credentials and the sender's cgroup (#10556) (ruled c7722683408)
+/run/lampos-eyes/present	moved	who: eyes/near (#10353)
+/run/lampos-eyes/request.sock	moved	who: never served (the eyes answer on who.sock), gone from the code (#10534)
+/run/lampos-eyes/sight.jpg	move	camera
+/run/lampos-eyes/who.sock	move	who
+/run/lampos-gateway-bin	own	a folder
+/run/lampos-gateway-bin/skill-start	own	one program's own
+/run/lampos-keeper-restart	own	a folder
+/run/lampos-keeper-restart/restart.sock	keep	a root helper's socket (keeper restart)
+/run/lampos-locks	own	a folder
+/run/lampos-locks/camera	own	one program's own
+/run/lampos-locks/motor	move	body
+/run/lampos-memory/forget.sock	keep	Private deletion requests stay on this service socket. The service owner and the lampos group may call it (0660). #10554 reports only start time, duration and result on memory/forget_calls (PM ruled c7691466550).
+/run/lampos-memory/memory.sock	move	memory
+/run/lampos-npu	own	a folder
+/run/lampos-npu/faces.sock	keep	a service, not a stream: lamp-npu's ask and answer for each look, only from lamp-eyes.service as lampos (npu::faces::EYES_UNIT), a direct ask as docs/bus.md's three patterns rule (ruled c7688637392)
+/run/lampos-npu/npu.sock	move	calls
+/run/lampos-peek	own	a folder
+/run/lampos-peek/admin.sock	move	voice
+/run/lampos-peek/monitor	moved	voice: peek/monitor (#10330)
+/run/lampos-peek/words.sock	move	voice
+/run/lampos-phonon	own	a folder
+/run/lampos-phonon/phonon.sock	move	voice
+/run/lampos-photos	own	a folder
+/run/lampos-say	own	a folder
+/run/lampos-say/say.sock	move	voice
+/run/lampos-schedule/call.sock	move	calls
+/run/lampos-seen	own	a folder
+/run/lampos-seen/eyes-visits.env	own	one program's own
+/run/lampos-seen/frame-link.env	moved	camera: lamp-seen reads camera/image (#10393); its frame-link boots file removed (#10541)
+/run/lampos-services	own	a folder
+/run/lampos-services/admin.sock	move	calls
+/run/lampos-services/tools	move	calls
+/run/lampos-services/tools/call.sock	move	calls
+/run/lampos-setup-change	own	a folder
+/run/lampos-setup-change/change.sock	keep	a root helper's socket (setup change)
+/run/lampos-setup-keys	own	a folder
+/run/lampos-setup-keys/keys.sock	keep	a root helper's socket (keys setup)
+/run/lampos-setup-keys/restart-owed	own	one program's own (the keys helper's mark; the PM, Queue c7643304063)
+/run/lampos-setup-recover/on	keep	a root helper's mark (setup recovery; the PM's ruling on the Queue)
+/run/lampos-setup-recover/told	own	one program's own
+/run/lampos-setup-wifi	own	a folder
+/run/lampos-setup-wifi/wifi.sock	keep	a root helper's socket (Wi-Fi setup)
+/run/lampos-skill-start	own	a folder
+/run/lampos-skill-start/start.sock	move	tasks
+/run/lampos-skills	own	a folder
+/run/lampos-skills-manage	own	a folder
+/run/lampos-skills-manage/manage.sock	keep	a root helper's socket (skills install)
+/run/lampos-skills-noted	own	a folder
+/run/lampos-skills/call.sock	moved	calls
+/run/lampos-surround/operator.sock	own	one program's own (the surround tool's operator console)
+/run/lampos-tasks	own	a folder
+/run/lampos-tasks/app.sock	move	tasks
+/run/lampos-tasks/egress	move	tasks
+/run/lampos-tasks/egress/make-a.sock	own	an example name
+/run/lampos-tasks/egress/skill	own	an example name
+/run/lampos-tasks/egress/skill-task-1.sock	own	an example name
+/run/lampos-tasks/egress/x.sock	own	an example name
+/run/lampos-tasks/model.sock	move	tasks
+/run/lampos-tasks/request.sock	move	tasks
+/run/lampos-tasks/runs	own	one program's own
+/run/lampos-tasks/skill-make.sock	move	tasks
+/run/lampos-tasks/skill-task.sock	move	tasks
+/run/lampos-tasks/think.sock	moved	tasks
+/run/lampos-tasks/voice.sock	move	tasks
+/run/lampos-update-apply	own	a folder
+/run/lampos-update-apply/lamp-cmedia-speaker.service	own	one program's own
+/run/lampos-voice	own	a folder
+/run/lampos-voice-eyes/mfcc.sock	moved	gone from the code: the eyes always make Light-ASD's MFCCs from mic2/audio, and LAMP_EYES_ASD_MFCC is deleted (#10539)
+/run/lampos-voice/code-yes-awaited.json	own	one program's own
+/run/lampos-voice/day-used.json	own	one program's own
+/run/lampos-voice/look.jpg	own	the voice's still for a look, kept from a camera/image frame in its own 0700 runtime folder and read only by its own worker (#10242; ruled c7672489157)
+/run/lampos-voice/look.jpg.new	own	the voice's still written beside look.jpg at 0600 and renamed over it (#10242; ruled c7672489157)
+/run/lampos-voice/make-queue.json	own	one program's own
+/run/lampos-voice/room.json	own	one program's own
+/run/lampos-voice/spoken-asks.json	own	one program's own
+/run/lampos-voice/stop-words-counts.json	own	one program's own
+/run/lampos-voice/task-asked.json	own	one program's own
+/run/lampos-voice/thread.json	move	voice
+/run/lampos-voice/watches.json	own	one program's own
+/run/lampos-waking	own	a folder
+/run/lampos-waking/release.sock	move	voice

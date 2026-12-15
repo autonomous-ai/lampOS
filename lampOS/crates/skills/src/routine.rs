@@ -21,7 +21,6 @@ use std::{
     time::Duration,
 };
 
-pub const ENVIRONMENT: &str = "LAMP_SKILL_ROUTINES";
 /// Where, in `--state-dir`, the night each routine rested is kept across a
 /// restart (#1672): one line a skill, its name and the local day the night
 /// began (`bedtime-morning 20453`), nothing about a person.
@@ -38,8 +37,7 @@ pub const MOST_RESETTLES: u8 = 3;
 /// says its state once a second.
 const VOICE_FRESH_US: u64 = 3_000_000;
 /// Why a rest cannot be had while no fresh receipt comes from Expression:
-/// it is down, faulted, on another boot's clock, or its rest requests are
-/// off (`LAMP_REST_REQUESTS`).
+/// it is down, faulted, on another boot's clock,.
 pub const NOT_CONNECTED: &str = "Expression's rest receipts are not fresh";
 /// A rest ask Expression neither admitted nor refused in time: its loop is
 /// held up, or it drops this publisher's requests (a retired session).

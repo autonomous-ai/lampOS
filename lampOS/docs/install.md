@@ -93,14 +93,14 @@ differs. Folders are what the unit makes or names.
 | air | `lamp-air` | orangepi, `/dev/i2c-0` | none | none | the bus |
 | air's bus clock | `lamp-air limit-clock --bus-number 0` (a oneshot, before air and controls) | root | none | none | I2C bus 0's `device/freq` |
 | tasks | `lamp-tasks serve` | orangepi | `/var/lib/lampos-tasks/` (0700); `/run/lampos-tasks/` (0700) | `targets.json` in its state folder (none at first: the product unit's `--set-up-later --targets-from-machines claude` writes it from the person's machines once Harness is signed in); the Harness program in the user's home | `request.sock`, `voice.sock` |
-| mood | `lamp-mood serve --zone system` (off unless `LAMP_MOOD=on`, `mood.md`) | lampos | none | the lamp's zone, `/etc/localtime` | the bus (`mood/state`) |
-| world | `lamp-world --zone system --bus-root /run/lampos-bus` (off unless `LAMP_WORLD=on`, `world.md`) | lampos | none | the lamp's zone, `/etc/localtime` | the bus (`world/state`) |
+| mood | `lamp-mood serve --zone system` (see `mood.md`) | lampos | none | the lamp's zone, `/etc/localtime` | the bus (`mood/state`) |
+| world | `lamp-world --zone system --bus-root /run/lampos-bus` (`world.md`) | lampos | none | the lamp's zone, `/etc/localtime` | the bus (`world/state`) |
 | addons | `lamp-addons serve` (off unless `LAMP_ADDONS=on`, `addons.md`) | lampos | none | none | the bus (`addon/proposal` and the lamp's state in, `light/request` out) |
-| services | `lamp-services --store /var/lib/lampos-services --run /run/lampos-services --run-calls` (on in the product unit, `LAMP_SERVICES=on`, with writes, `LAMP_SERVICES_WRITE=on`, since 4 Nov, and Google Calendar's moves and cancels, `LAMP_CALENDAR_EDITS=on`, since 11 Nov; `services.md`) | root, group lampos, no capability | `/var/lib/lampos-services/` (0700, its `StateDirectory`; the reset plan wipes it); `/run/lampos-services/` (0750) | setup's `backend.json` and the voice's key, through `LoadCredential=`, for a token's refresh | `admin.sock` (`lamp-cloud` only), `tools/` with `tools.json` and `call.sock` (the voice only) |
+| services | `lamp-services --store /var/lib/lampos-services --run /run/lampos-services --run-calls` (on in the product unit, `LAMP_SERVICES=on`, with writes and Google Calendar's moves and cancels; `services.md`) | root, group lampos, no capability | `/var/lib/lampos-services/` (0700, its `StateDirectory`; the reset plan wipes it); `/run/lampos-services/` (0750) | setup's `backend.json` and the voice's key, through `LoadCredential=`, for a token's refresh | `admin.sock` (`lamp-cloud` only), `tools/` with `tools.json` and `call.sock` (the voice only) |
 | control | `lamp-control serve` (off unless `LAMP_CONTROL=on`, `control.md`) | lampos | `/var/lib/lampos-control/` (0700, its `StateDirectory`: certificate, key, paired computers); `/run/lampos-control/` (0700, the admin socket) | none | TCP 7731 (WebSocket over TLS, paired computers only); `admin.sock`; the body's `mood.sock`, the voice's `say.sock`, the bus |
 | peek | `lamp-peek` (the owner's dev monitor, #5883: off unless `LAMP_PEEK=monitor`, which the app's `monitor.set` writes as a drop-in; outside `lampos.target`, `lamp-peek.service` is `WantedBy=multi-user.target` once setup's marker exists, `peek.md`) | lampos | `/run/lampos-peek/` (0700, the admin socket); `/var/lib/lampos-peek/` (0700, its `StateDirectory`: `turns.jsonl`, 0600, the turns kept 7 days and 32 MB at most in monitor mode only, words only of the turns the lamp answered; removed by root's change helper at the owner's Off once lamp-peek stopped, and at any other start; the reset plan wipes it, #9211) | none | TCP 80 to the local network only, while on; `admin.sock`; reads the bus |
-| play | `lamp-play` (the lamp plays a URL, #7415: off unless `LAMP_PLAY_URL=on`, which no product unit sets; in `lampos.target` like the other parts, `control.md`) | `DynamicUser`, no capability | none (`/run/lamp-play/`, 0755, its `RuntimeDirectory`) | none | the internet only (IPv4, https 443, hosts the cloud named for a play); `play.sock`, served to lamp-control's cgroup alone |
-| seen | `lamp-seen frame-link`, then `lamp-seen serve` (off unless `LAMP_SEEN_ACTIVITY=on`, which the unit sets, `seen.md`); in the target before the eyes | lampos | `/var/lib/lampos-seen/` (0700, its `StateDirectory`, passed as `--state-folder`: the line said back; the reset plan wipes it); `/run/lampos-seen/` (0700, kept until the lamp restarts: the frame link's boots, `frame-link.env`, which the eyes read by `--frame-link-boots`, and `eyes-visits.env`) | setup's `backend.json` and the voice's key, through `LoadCredential=`; the opt-in, `/var/lib/lampOS/consent/seen-activity.json`, read only (the reset plan removes it) | the bus (`humans/doing`, `humans/doing_seen`, `humans/posture`, `light/mark`); the voice's `say.sock`; the eyes' frame link; the perception service, with the switch and the opt-in |
+| play | `lamp-play` remains installed for compatibility and exits successfully without listening. |
+| seen | `lamp-seen visits`, then `lamp-seen serve` (`seen.md`); in the target before the eyes | lampos | `/var/lib/lampos-seen/` (0700, its `StateDirectory`, passed as `--state-folder`: the line said back; the reset plan wipes it); `/run/lampos-seen/` (0700, kept until the lamp restarts: `eyes-visits.env`, which the eyes' unit loads for `--visits`) | setup's `backend.json` and the voice's key, through `LoadCredential=`; the opt-in, `/var/lib/lampOS/consent/seen-activity.json`, read only (the reset plan removes it) | the bus (`humans/doing`, `humans/doing_seen`, `humans/posture`, `light/mark`); the voice's `say.sock`; `camera/image` and its file in `/run/lampos-eyes-image`; the perception service, with the switch and the opt-in |
 | npu | `lamp-npu serve` (`LAMP_NPU=on` in the unit, the first builder's DEFAULT-ON of 20 Nov; off, it idles, touching nothing; models from the Store's `cdn.autonomous.ai`; `npu.md`, #7415); in the target | lampos (and `video`, which owns `/dev/vipcore` by the image's udev rule), `/dev/vipcore` only | `/var/lib/lampos-npu/` (0700, its `StateDirectory`: the models fetched from the Store, kept once their signature and SHA-256 are checked; the image carries none; the reset plan wipes it); `/run/lampos-npu/` (0700, removed as it stops) | the installed apps' manifests, `/opt/lampOS/apps`, read only; the bus, read only | `npu.sock` (lamp-control only, which forwards `pose` with its own `LAMP_NPU=on`); the Store, for a model |
 | phonon | `lamp-phonon serve` (Phonon, the voice that runs on the lamp, `phonon.md`); in the target, and started only once a person chose it in the app (`ConditionPathExists=/etc/lampOS/voice/own/phonon.voice`, written by root's keys helper); English only | lampos, in `lampos-voice.slice` (two cores' time, `MemoryMax=600M`) | `/var/lib/lampos-phonon/` (0700, its `StateDirectory`: the model, about 65 MB, fetched on its first start and kept once every file's size and SHA-256 match the pins; the image carries none; kept by a reset: the model and voices only, no person's data); `/run/lampos-phonon/` (0700, removed as it stops) | the choice, as a credential (`own_phonon.voice`), never the person's keys | `phonon.sock` (the voice only); the model's pinned host, for the first fetch |
 | cloud | `lamp-cloud --bus-root /run/lampos-bus` (on in the product, `LAMP_CLOUD=on` in its unit since #1815, `cloud.md`) | lampos | `/var/lib/lampos-cloud/` (0700, its `StateDirectory`) | setup's `backend.json`, the voice's key and update's `state.json`, through `LoadCredential=` | the company broker and the backend's ping; reads the bus |
@@ -254,7 +254,7 @@ lamp-06c1 (#2803, #2804), with `LAMP_OUTPUT_CAPS=on` in the Actions, Skills
 and voice units for its night ceilings; it adds no advertised tool. Watches
 you leave (#1669) is on in the product since #2834, with
 the eyes' `LAMP_ACTIVITY=place`, and Music sway (#1669) since #5770, with
-the ears' sound classes (`LAMP_EARS_CLASSES=on` since #5748, YAMNet's files
+the ears' sound classes (since #5748, YAMNet's files
 placed by `models.json`, #6232). Watches you leave follows the sitter
 by place only, never by a face print. With `room/activity` said, Stretch
 break, already on, also waits while a head is down (reading, writing) and
@@ -267,8 +267,7 @@ product since #5744, asked for by a person only and reached through
 (`install::PRODUCT_SKILLS_OFF`, each with why): Light out when you leave
 (#1677, [presence.md](presence.md), which must never take the light of
 someone reading face down), Smoky air (#1684), until it is measured for
-false alarms on real traces, Feelings (#3691), which needs Mood on
-(`LAMP_MOOD=on`, trial-only), and Room temperature and Room humidity
+false alarms on real traces, Feelings (#3691), which awaits its movement trial, and Room temperature and Room humidity
 (#9608), since the air sensor sits in the lamp's warm base and reads its
 heat ([air.md](air.md)). Dusty air is on since #9608, with V1's numbers. Install
 and a round's bundle write `enabled = false` (`install::OFF_LINE`) above
@@ -302,7 +301,7 @@ or muted: what `voice/state` says then was not checked). Task news takes news th
 stopped or asks something too (#1722), with a look, and a curious tilt for a
 question; the voice only words it, as it does done and failed. Left out, with
 why (`install::NOT_PRODUCT_SKILLS`): Desk tutor, which reads handwriting
-from the full look (`LAMP_LOOK_FULL=on` with `lamp-eyes --full-look`, in the
+from the full look (`lamp-eyes --full-look`, in the
 product since #2791's product half) but whose two functions with its marks'
 would take a Live session past its 32, and its marks, called only after its look; the
 other installable skills, which their owner puts on; and Laugh glance,
@@ -314,11 +313,12 @@ product lamp has 52 functions of its own: the voice's own 34 (with
 `LAMP_REPORTS=on`, #2862, `reports_stop` and `reports_state` among them,
 `LAMP_SERVICES=on`'s `services_connected`, `service_read` and `service_write`,
 and `LAMP_MEMORY_ROLE=on`'s `set_role` and `end_role` since 9 Nov, and
-`LAMP_SLEEP_ASKED=on`'s `go_to_sleep` since #6853, and `LAMP_SEEN_ACTIVITY=on`'s
+`LAMP_SLEEP_ASKED=on`'s `go_to_sleep` since #6853, and seen activity's
 `look_at_my_desk` and `stop_looking_at_my_desk` since #6543, its
 `offer_desk_noticing` only with `LAMP_SEEN_VOICE_OFFER=on`, off in the product), the
-actions part's 17 and `use_skill`, reaching Dance's `dance` and Pose's
-`set_pose`, which comes with the product since #4135 (`PRODUCT_FUNCTIONS` in
+actions part's 18 and `use_skill`, reaching Dance's `dance` and Pose's
+`set_pose`, which comes with the product since #4135, and Move's `move_lamp`
+(#10552) (`PRODUCT_FUNCTIONS` in
 `crates/update/tests/functions.rs`, which fails if one is left out or the
 count changes). On the product's route a chat request takes 64
 (`second_provider::MAX_TOOLS`, 48 until #7433), and each offers every one, with the
@@ -373,8 +373,8 @@ with `StateDirectory=lampos-skills-state`; Actions is given
 `StateDirectoryMode=0700` and run as `lampos`; systemd creates and owns these
 directories when their services start. Install writes the unit declarations,
 not the runtime journals. The paths do not enable a feature.
-`LAMP_SKILL_ROUTINES` (Skills) and `LAMP_REST_REQUESTS` (Expression) are on
-in the product units for Night sleep (#940): its rest leased to Expression
+Expression takes
+rest requests for Night sleep (#940): its rest leased to Expression
 and its claim on the night, with Expression's built-in sleep as the
 fallback for one release; `LAMP_OUTPUT_CAPS=on` in the same units since
 #5753, for Bedtime and Morning's night caps. Actions
@@ -554,10 +554,13 @@ What steps 2 and 3 build, unless an answer on #811 changes it.
   `/run/lampos-attachments` (`lampos`'s, 0700), a photo or a text from the
   app for the voice when `LAMP_ATTACHMENTS` is on (cloud.md), and
   `/run/lampos-eyes-kept` (`lampos`'s, 0700), where the eyes keep a sitting
-  across a short restart (eyes.md, "A sitting kept across a restart"), and
-  `/run/lampos-eyes-frames` (`lampos`'s, 0700), the frame link's folder,
-  where the eyes bind lamp-seen's socket only with its switch on (seen.md,
-  "The product unit"). And it keeps
+  across a short restart (eyes.md, "A sitting kept across a restart"),
+  `/run/lampos-eyes-image` (`lampos`'s, 0700), the
+  folder of `camera/image`'s newest frame, seen only by the units that read
+  the camera (eyes.md, "The camera stream"), and the eyes' runtime folder
+  `/run/lampos-eyes` (`lampos`'s, 0755), so lamp-seen and lamp-npu, which
+  hide it, find it at their start, and the eyes keep it across a stop,
+  emptied in place (eyes.md, "The runtime folder", #10243). And it keeps
   PulseAudio out of the board user's session (#4332): it masks
   `pulseaudio.socket` and `pulseaudio.service` for every user session
   (`/etc/systemd/user/`, links to `/dev/null`) and turns libpulse's
@@ -767,12 +770,9 @@ units stopped:
    head by waking it home, as it does unless given `--wake off`. It refuses, with why, where the body would refuse the
    poses, and when any joint has torque on (the lamp is then held, not at
    rest). `--gaze` is not in it: it is measured with a face and the camera
-   ([body.md](body.md)), and the body runs without it until then: the
-   product unit's `--gaze-socket` and `--gaze-reach` without `--gaze` are
-   gaze off, said in the body's first line (thirteen-P1; before it, the body
-   refused them and never started on a factory `lamp.env`), unless
-   `LAMP_BODY_GAZE_DEFAULT=on` gives it the product camera's `760,555`
-   ([body.md](body.md), #8344; on in the product unit). Without
+   ([body.md](body.md)); until then the product unit's `--gaze-socket` and
+   `--gaze-reach` without `--gaze` take the product camera's `760,555`
+   ([body.md](body.md), #8344). Without
    `--write` it only prints, so a lamp can be read first and written later.
    Not a factory step yet: `lamp-body-measure sweep ... --seconds 25
    [--write /etc/lampOS/body/lamp.env]`, torque off, while a person moves
@@ -810,15 +810,9 @@ units stopped:
    it read level or pulses). The
    product's default reads all four lines, active-high, with no `head_rest`,
    until this step writes the unit's own (controls.md, "Each lamp's own head
-   pads"). On an MPR121 strip it is
-   `lamp-controls calibrate-touch` (controls.md, "Run without a lamp, then
-   qualify on one": First's on-lamp sequence), its output installed there,
-   but **that half is skipped while the base strip is off**: V2 doesn't use
-   the strip, at the project lead's decision (19 Oct), and `lamp-controls`
-   reads it only with `LAMP_CONTROLS_STRIP=on` ([controls.md](controls.md),
-   "The base strip is off"); `deploy/factory/steps.sh` then skips it, reading
-   the switch from `lamp-controls`' own environment, and finds the head pads
-   as on any lamp. `install` keeps a pins file changed on the lamp.
+   pads"). V2 skips calibration of the MPR121 base strip and finds the
+   head pads as on any lamp ([controls.md](controls.md), "The base strip
+   is off"). `install` keeps a pins file changed on the lamp.
 3. **The public keys** (still named "the update key" in the step's output).
    The update key, `/etc/lampOS/update/key.pub`, is the
    public half of the owner's signing key ([updates.md](updates.md)).
@@ -945,7 +939,7 @@ product does it with systemd alone (#811):
 | `lampos-setup-done.path` | at boot, `WantedBy=multi-user.target` | starts `lampos.target` once the marker exists: the moment setup writes it, and at every later boot. A target already active pulls nothing in again; setup itself starts what it left behind (above) |
 | `lamp-body-port.service` | each time the servo port's device appears, `WantedBy=dev-ttyACM0.device`, only once the marker exists | starts `lamp-body` again, after a `reset-failed`, only when it had stopped for good after three failed starts in ten minutes (its `StartLimitBurst`): a lamp whose servo port dropped and came back stayed still until a reboot (lamp-8ffc, 20 Nov, #8594). A body running, starting or never started is left alone, and it never runs on a timer, so a port that is there but broken still stops after three tries. Each failed stop's reason is in lamp-cloud's exit note (`/run/lampos-exits`) |
 | `lamp-setup-reset.service` | in the target, after setup | the reset button held 5 s: stops the lamp, wipes, removes the marker, and starts setup again in place with no reboot (#4500; it reboots if that fails, setup.md). Sandboxed (#3710): it writes only its subscriber's socket under `/run/lampos-bus` (`ProtectSystem=strict`, `ProtectHome`, `PrivateTmp`, `NoNewPrivileges`), and hands the reset to `lamp-setup-wipe` through `systemd-run` (the plan's `detach`), which runs outside it. So it needs a plan with `detach`, as every plan a build ships has (the install test checks it): a plan kept by hand without one, which only a keeper-installed lamp can have (`crates/keeper/src/profile.rs`, a hand-changed plan is kept), would reset inside this read-only unit, fail on its journal and restart without wiping; give such a plan the shipped `detach` |
-| `lamp-waking.service` | early at boot, `WantedBy=sysinit.target`, only once the marker exists, and with every start of the voice (`lamp-voice.service` wants it and starts after it, #2848) | the waking face until the voice asks for the ring (#1681, [ring-choreography.md](ring-choreography.md), "The waking face"); off unless `LAMP_WAKING_FACE=on`, and then it exits at once. Sandboxed (#3710): `ProtectSystem=strict` with nothing written but its runtime directory and the ring's `/dev/spidev3.0`, `ProtectHome`, `NoNewPrivileges`; no `PrivateTmp`, which would order it after the /tmp mounts and delay first light |
+| `lamp-waking.service` | early at boot, `WantedBy=sysinit.target`, only once the marker exists, and with every start of the voice (`lamp-voice.service` wants it and starts after it, #2848) | the waking face until the voice asks for the ring (#1681, [ring-choreography.md](ring-choreography.md), "The waking face"). Sandboxed (#3710): `ProtectSystem=strict` with nothing written but its runtime directory and the ring's `/dev/spidev3.0`, `ProtectHome`, `NoNewPrivileges`; no `PrivateTmp`, which would order it after the /tmp mounts and delay first light |
 
 Setup, its reset and the waking face start the same binary, `/opt/lampOS/setup/current/lamp-setup`.
 `install` writes and enables all four and starts none.
@@ -1436,9 +1430,9 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      never rewrites `lamp-update.service`, so a pin or switch written there
      would reach only a lamp installed after it. Instead the pinned Harness
      manifest itself is compiled into lamp-update (`product::MANIFEST`, from
-     `deploy/harness/cli-0.6.75.metadata.json`, a byte-for-byte copy of
+     `deploy/harness/cli-0.7.45.metadata.json`, a byte-for-byte copy of
      Harness's CDN manifest `https://storage.googleapis.com/s3-autonomous-upgrade-3/harness/cli/metadata.json`
-     when it named 0.6.75; 0.5.98 or newer is needed for Hermes on the lamp, openharness#3807, #5978). The signed manifest names lamp-update by its
+     when it named 0.7.45; 0.5.98 or newer is needed for Hermes on the lamp, openharness#3807, #5978). The signed manifest names lamp-update by its
      SHA-256, so the build's Ed25519 signature covers the pin (#3693's
      decision (a): a sha256 pin in our signed manifest is enough, as Harness
      signs nothing). Nothing is fetched or hosted for it: the one-shot checks
@@ -1453,7 +1447,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      never reads it again from its server.
      After the install, `harness
      version` is compared with the manifest's `cli.version` and journaled:
-     `Harness 0.6.75 is the pinned version`, or `Harness says version …, not
+     `Harness 0.7.45 is the pinned version`, or `Harness says version …, not
      the pinned …`. Another version, or none, is recorded `failed` with
      `version`, not `installed`, so the app can tell it apart. Harness is
      still there and lamp-tasks is still started again. While Harness is
@@ -1462,9 +1456,10 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
        installer reads four more manifests from its CDN, each with its own
        variable: the Node runtime (`HARNESS_RUNTIME_METADATA_URL`), tmux
        (`HARNESS_TMUX_METADATA_URL`), grid (`HARNESS_GRID_METADATA_URL`) and
-       hn (`HARNESS_TUI_MANIFEST_URL`). Byte-for-byte copies of them and of
-       the installer itself (`https://cdn.autonomous.ai/harness/cli/install.sh`)
-       are under `deploy/harness/`, copied on 13 Nov 2026 (the four
+       hn (`HARNESS_TUI_MANIFEST_URL`). Copies of them, byte for byte but
+       for a file URL CI moves to the CDN (below), and of the installer
+       itself (`https://cdn.autonomous.ai/harness/cli/install.sh`)
+       are under `deploy/harness/`, copied on 14 Dec 2026 (the four
        manifests again on 17 Nov 2026, when Harness's CDN had moved the files
        they name from `storage.googleapis.com` to `cdn.autonomous.ai`, #6256
        F7, #7423: a lamp downloads those files), and compiled in
@@ -1519,8 +1514,15 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
        `.github/workflows/lampos-harness-pin.yml`): once a day (01:00 UTC,
        or by hand) it reads `product::ORIGIN`, and when its `cli.version` is
        a newer plain version than `product::VERSION` it copies the six
-       files, checks every linux-arm64 file they name against its SHA-256
-       (and size), updates `product.rs` and this section's version and date,
+       files, checks every file they name for a lamp (the CLI manifest's
+       files and each manifest's linux-arm64 build) against its SHA-256
+       (and size), and puts each of those files on `cdn.autonomous.ai` in
+       the copy: a lamp downloads them from the host the copy names, and
+       some lamps cannot reach `storage.googleapis.com` (#9974). A URL
+       Harness named elsewhere is rewritten to the CDN's copy of the same
+       path, which must have the same SHA-256 (and size); a file with no
+       such copy fails the run. It then updates `product.rs` and this
+       section's version and date,
        runs `cargo test -p lamp-update --lib harness_install`, and installs
        that pin in an ARM64 container from the copies on `127.0.0.1`
        (`harness version` says the new version, `harness --help` runs). It
@@ -1640,9 +1642,8 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
        - **Shown in tests, and on lamp-c0a4 on 10 Nov** (the move to a newer pin, signed in and
          handing work over after: 0.5.62 to 0.5.95, and 0.5.95 to 0.6.2 with #5978's row).
      - **Held there:** Harness's own self-update is held by lamp-tasks'
-       `LAMP_HARNESS_HOLD_UPDATES` (tasks.md, "Harness held at its pinned
-       version"). A Team account ignores it. With that switch on in
-       lamp-tasks' unit, `harness-install` also writes Harness's launcher
+       lamp-tasks (tasks.md, "Harness held at its pinned
+       version"). A Team account ignores it. `harness-install` also writes Harness's launcher
        in Harness's own pinned shape right after it installs, before it
        starts lamp-tasks again, so a Harness command run by hand holds the
        updates too (#5493; tasks.md, "The pinned launcher"). It runs as
@@ -1694,14 +1695,11 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      reaches a lamp by a drop-in or a new image.
 
    **Hermes on the lamp** (#5978;
-   `crates/update/src/hermes_install.rs`; `LAMP_HERMES_ON_LAMP` in
-   `lamp-update.service`'s environment: set, on only when `on` exactly, so
-   any other value is off and `off` turns a product lamp off; unset, on on
-   a lamp installed as the product, the build's default `PRODUCT_DEFAULT`
-   being on (the product owner's decision, 10 Nov, under the lead's
+   `crates/update/src/hermes_install.rs`; always on, the product owner's
+   decision, 10 Nov, under the lead's
    schedule below, V2 15:44 on #5978: it installs in the first round
    reached but for the setup walk, gives way while someone speaks and
-   stops if the privacy reading is lost), and off on any other lamp; no product unit sets it). Hermes (NousResearch
+   stops if the privacy reading is lost). Hermes (NousResearch
    hermes-agent) is a coding agent Harness already knows as an engine.
    Harness finds an engine only by `command -v` in its user's login shell,
    so a `hermes` on `lampos`'s login `PATH` is all it needs: the wrapper
@@ -1735,7 +1733,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      (the voice's onboarding file, as the round's own walk hold reads it,
      `crates/update/src/walk.rs`) the round waits.
      Harness's own install is not held by it. **The app's tap** (#6240,
-     `LAMP_APP_ENGINES=on` in lamp-update's and lamp-cloud's units,
+     always on,
      `crates/update/src/engines.rs`; docs/cloud.md, "The lamp's agents"):
      the app shows Hermes's state (`off`, `not_installed`, `waiting`,
      `installing`, `frozen`, `installed`, `failed`) and, for one missing
@@ -1767,9 +1765,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
        frozen). A freeze or thaw systemd refuses stops it too, so the
        one-shot is never left frozen; and a `serve` that starts thaws it
        first, in case one ended mid-freeze;
-     - the board hot, OpenClaw's install only and only with
-       `LAMP_HEAT_BACKOFF=on` exactly in `lamp-update.service`'s
-       environment (#7879; dark, in no unit): the watch reads
+     - the board hot, OpenClaw's install only (#7879): the watch reads
        lamp-health's kept `board/heat` at most once a second, never
        waiting, and while it says `hot` on OpenClaw's turn (not Hermes's)
        the one-shot is frozen as for talk, journaled `OpenClaw's install
@@ -1868,7 +1864,11 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      reach every lamp service run as `lampos`: lamp-cloud's relay key (its
      systemd credential under `/run/credentials`, and lamp-cloud's state
      folder), the eyes' `/run/lampos-eyes/permit.sock` (it turns the
-     camera on) and `/var/lib/lampos-eyes/people.json` (the face prints),
+     camera on; the eyes now drop every datagram there that the kernel
+     does not name as from `lamp-voice.service` run as root, by its
+     credentials and its pid's cgroup, so a `lampos` process can no
+     longer open the camera through it: eyes.md, "When the camera is
+     open") and `/var/lib/lampos-eyes/people.json` (the face prints),
      the body's motors under `/run/lampos-body`, the person's asks in
      `/var/lib/lampos-tasks/store`, and, through `lampos`'s groups
      (`video`, `audio`, `dialout`, `i2c`), the camera, mic and serial
@@ -1877,7 +1877,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      through a link:
      - the wrapper `/usr/local/bin/hermes` reads lamp-cloud's local
        forwarder token, `/var/lib/lampos-cloud/hermes-token` (lamp-cloud
-       makes it, 0600, with `LAMP_HERMES_ON_LAMP=on` in its unit). Missing
+       makes it, 0600). Missing
        or empty, it says so and ends with 1, running nothing. Else it
        exports `LAMP_HERMES_TOKEN` (the variable Hermes's `providers.lamp`
        reads its key from, as lamp-tasks writes it) and `HERMES_HOME`, and
@@ -1947,10 +1947,9 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      `ReadWritePaths=` under `/run` or `/var/lib` of the product units run
      as `lampos`, and the tmpfiles folders made `lampos`'s, and fails if
      any of them is not hidden, so a new service is hidden with no change.
-     With `LAMP_HERMES_SKILLS` and `LAMP_SKILL_TASKS` off nothing under
-     `/run` is shown to Hermes; with `LAMP_HERMES_SKILLS` on (the product's
-     default), lamp-skills' socket folder; with `LAMP_SKILL_TASKS` on,
-     lamp-control's control socket file alone (both next).
+     Under `/run` Hermes is shown lamp-control's control socket file alone,
+     and, with `LAMP_HERMES_SKILLS` on (the product's default),
+     lamp-skills' socket folder too (both next).
      Shown on lamp-c0a4 by hand (10 Nov, the earlier deny-list scripts):
      the key hidden; `umount` refused, nested too. As plain `lampos`, `ls
      /proc/<lamp-cloud pid>/root/run/credentials/lamp-cloud.service/`
@@ -1985,8 +1984,8 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      missing, written again. The stand-in is removed once a sandbox hook
      mode ships in the pinned Harness.
    - **The lamp's skills, behind their own switch** (#6128;
-     `LAMP_HERMES_SKILLS` in `lamp-update.service`'s environment, read as
-     `LAMP_HERMES_ON_LAMP` is: set, on only when `on` exactly, so `off`
+     `LAMP_HERMES_SKILLS` in `lamp-update.service`'s environment, set, on only when
+     `on` exactly, so `off`
      turns it off; unset, on on every product lamp, `SKILLS_PRODUCT_DEFAULT`
      on, the product owner's decision (11 Nov), as a person has no way to
      turn it on; off on any other lamp; no product unit names it). The
@@ -2016,14 +2015,11 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      named), `no_lampos_service_folder_is_visible_to_hermes` (off, no
      folder under `/run` is named; on, exactly `/run/lampos-skills`), and
      the switch turned on and off over an installed Hermes.
-   - **lamp-control's socket for a skill's run, behind `LAMP_SKILL_TASKS`**
-     (#6306; in `lamp-update.service`'s environment, the same name
-     lamp-tasks reads to serve a skill's task, so one name turns skill
-     tasks on; on only when `on` exactly, on any lamp; the product's unit
-     sets it). A skill's run under Hermes is told
+   - **lamp-control's socket for a skill's run** (#6306, on every lamp).
+     A skill's run under Hermes is told
      `LAMP_CONTROL_SOCKET=/run/lampos-control/control.sock`
      (`lamp_tasks::skill_task::CONTROL_SOCKET`), which the empty `/run`
-     would hide. On, the namespace script is written with these lines too
+     would hide. The namespace script is written with these lines too
      (`hermes_install::ns_text(_, true)`, `TASKS_EDITS`, each found once in
      the script with the skills switch on or off):
 
@@ -2052,7 +2048,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      unchanged with it off, both switches' edits together, and the switch
      turned on and off over an installed Hermes.
    - **A skill's run gets its own network namespace, with two ways out**
-     (#6306, the first builder's design on #6443; behind `LAMP_SKILL_TASKS`
+     (#6306, the first builder's design on #6443; on every lamp,
      as the control socket is). A skill's run has `LAMP_NS_NET=run`: set
      by the wrapper itself for a run Harness starts in the run's own folder
      (#6510 Part 1 step 2, `skill_task::HarnessRunner`, next), or by
@@ -2183,7 +2179,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      model call answered while `curl https://example.com` fails.
    - **A voice make gets a fresh home, and nothing of Hermes's lasting
      one** (#6643, the first builder's 19:14 ruling and the HOLDs of 12 Nov
-     19:58 and 20:0x; behind `LAMP_SKILL_TASKS` too). lamp-tasks starts a
+     19:58 and 20:0x; on every lamp too). lamp-tasks starts a
      make's run (`lamp_tasks::skill_make`, docs/tasks.md) with
      `LAMP_NS_HOME` naming the make's own new home,
      `/var/lib/lampos-tasks/harnesses/lamp-tasks/lamp/make-<run id>/home`.
@@ -2622,23 +2618,18 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      yet, and stages a new one beside it otherwise; a staging failure or a
      try the watch cut off leaves `/var/lib/lampos-hermes.new` for the
      next try's repair, but a failed verify removes it (above).
-   - **The parts' units** (`deploy/product`): unchanged; none sets
-     `LAMP_HERMES_ON_LAMP` in this change, and none names
+   - **The parts' units** (`deploy/product`): unchanged; none names
      `LAMP_HERMES_SKILLS` (on by lamp-update's own default): lamp-update installs the
-     product's Hermes by its own default (on since the product owner's
-     decision, 10 Nov, with the window above), and
-     `LAMP_HERMES_ON_LAMP=off` in its unit turns that off. lamp-cloud's
-     forwarder (`LAMP_HERMES_ON_LAMP=on` in `lamp-cloud.service`, which
+     product's Hermes always (on since the product owner's
+     decision, 10 Nov, with the window above). lamp-cloud's
+     forwarder (in `lamp-cloud.service`, which
      writes only its own state folder, so it needs no other path and no
-     group) and lamp-tasks' side (`lamp-tasks.service`) are turned on by
+     group) and lamp-tasks' side (`lamp-tasks.service`) are on by
      the units' own change. lamp-tasks' `--engines-from-machines` (without
      it the lamp's own Hermes is never looked for, and the lamp is no
-     target) and `--reply-named`, `LAMP_TASKS_REPLY_NAMED` (lamp-voice) and
-     `LAMP_TASKS_RESUME_CLOSED` (lamp-tasks) come with the routing that
-     reads them (#6094).
-   - **lamp-tasks, straight to Hermes's gateway** (`LAMP_TASKS_HERMES_DIRECT=on`
-     in lamp-tasks' own environment; on in the product's
-     `lamp-tasks.service`; docs/switches.md, its row; docs/tasks.md,
+     target) and `--reply-named` and reopening a closed session (lamp-tasks)
+     come with the routing that reads them, the voice's side always on (#6094).
+   - **lamp-tasks, straight to Hermes's gateway** (docs/tasks.md,
      "The lamp's agent spoken to directly"). lamp-tasks hands every turn of
      the lamp's own Hermes (a spoken task, a skill's `do.task`, a make) to
      Hermes's own API server over HTTP itself, with no Harness pane, no
@@ -2695,10 +2686,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      the same installer as `lampos`, the same six stages): 557 s in all,
      +3.0 GB, inside each stage's 15-min bound and the unit's hour.
 
-   **OpenClaw on the lamp** (#6226; `LAMP_OPENCLAW_ON_LAMP` in
-   `lamp-update.service`'s environment, read as `LAMP_HERMES_ON_LAMP` is:
-   set, on only when `on` exactly; unset, on on a lamp installed as the
-   product, off on any other lamp; no product unit sets it). OpenClaw is
+   **OpenClaw on the lamp** (#6226; always on). OpenClaw is
    the lamp's second engine under Harness (no memory floor: the owner,
    #6226, every lamp has 6 GB; Harness's engine id `openclaw`; #6226 made
    it the default, #6498, the lead's decision, made Hermes the default
@@ -2708,8 +2696,8 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
    lost privacy reading, the one-shot's bounds), the same user `lampos` in
    its own user and mount namespace, its DeepSeek through lamp-cloud's
    forwarder, and the lamp's skills. Hermes is the lamp's target while it
-   is installed, OpenClaw when it is not or when chosen
-   (`LAMP_LAMP_ENGINE` in lamp-tasks, docs/tasks.md). The code is
+   is installed, OpenClaw when it is not or when chosen in the app
+   (docs/tasks.md). The code is
    `crates/update/src/openclaw_install.rs`.
    - **What lamp-update puts in:** a Node 24 runtime in
      `/var/lib/lampos-openclaw/node` (OpenClaw needs Node 24, and Harness
@@ -3059,8 +3047,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      check still failing is found again by the next round. There is no
      switch of its own: it only makes systemd run lamp-update's own unit
      as its text says.
-   - **lamp-tasks, straight to the Gateway** (`LAMP_TASKS_OPENCLAW_DIRECT=on`
-     in the product's `lamp-tasks.service`, M8; docs/switches.md, its row):
+   - **lamp-tasks, straight to the Gateway** (M8):
      lamp-tasks hands every OpenClaw turn to the Gateway over its WebSocket
      itself, with no Harness pane, no `openclaw tui`, no tmux and no
      `openclaw … --gateway` CLI call. Nothing in lamp-update changes for it,
@@ -3090,9 +3077,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
        lamp-tasks puts it back over its own socket (`exec.approvals.get` and
        `set`) before each skill run, so a Gateway whose approvals were wiped
        needs no CLI call from lamp-tasks.
-     - Off, lamp-tasks uses Harness as before. Hermes has its own switch
-       for the same path (`LAMP_TASKS_HERMES_DIRECT`, "Hermes on the lamp"
-       above).
+     - Hermes takes the same path ("Hermes on the lamp" above).
    - **The forwarder token:** the wrapper exports `LAMP_HERMES_TOKEN` from
      lamp-cloud's `/var/lib/lampos-cloud/hermes-token`, as Hermes's does,
      for the `lampos` provider's `apiKey` (`${LAMP_HERMES_TOKEN}`).
@@ -3102,16 +3087,15 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      (`.../v1/search/${LAMP_SEARCH_TOKEN}`, docs/tasks.md); an empty value
      leaves `web_search` unavailable, never the wrapper failed.
    - **The lamp's skills** behind `LAMP_OPENCLAW_SKILLS` (unset, on on every
-     product lamp, read only with `LAMP_OPENCLAW_ON_LAMP` on), as
+     product lamp), as
      `LAMP_HERMES_SKILLS` does for Hermes: on, `openclaw-ns` shows
      `/run/lampos-skills` read-only; off, nothing under `/run`.
    - **A skill's run on OpenClaw is a gateway agent's** (#6685, the
      lead's decision): its one gateway has no wrapper started per run
      (OpenClaw 2026.11.2 can't open its state outside its gateway's PID
      namespace), so its wrapper never takes the one run path's per-run
-     form. With the one run path on (`LAMP_SKILL_DEFAULT_AGENT=on`, read
-     only with `LAMP_SKILL_TASKS` on, the same switch Hermes's one run
-     path wrapper follows, and nothing else: lamp-update reads no gateway
+     form. With the one run path on (`LAMP_SKILL_DEFAULT_AGENT=on`, the same
+     switch Hermes's one run path wrapper follows, and nothing else: lamp-update reads no gateway
      runs switch, `openclaw_install::shown`), OpenClaw's install writes
      its wrapper with the gateway mark (`GATEWAY_MARK`, `# lampOS: a
      gateway agent: a skill's run is one turn on its warm gateway (#6685).
@@ -3190,9 +3174,8 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      database, not `openclaw.json`): with OpenClaw's stock
      `tools.exec.mode: "ask"`, a headless turn's exec is denied otherwise,
      since nobody can answer the approval. Since #7245, lamp-tasks writes
-     V1's `tools.exec` (`security: "full"`, `ask: "off"`) unless
-     `LAMP_OPENCLAW_V1_TOOLS=off` (docs/tasks.md, "OpenClaw's settings on
-     the lamp"). The entry stays for a lamp with that switch off. The work folder
+     V1's `tools.exec` (`security: "full"`, `ask: "off"`; docs/tasks.md,
+     "OpenClaw's settings on the lamp"). The work folder
      (`/var/lib/lampos-tasks/harnesses/lamp-tasks`) stays writable to the
      gateway and every OpenClaw agent, so nothing in it is allowlisted;
      an earlier build's glob there
@@ -3283,6 +3266,168 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      count, verify that a repeat round leaves npm alone, and post the next
      gate's install result. The interval between successful RPCs bounds the
      client-visible interruption at the recorded probe cadence. [Fleet acceptance criteria](https://github.com/autonomous-ai/lampOS/issues/9007)
+
+   **Codex and Claude Code on the lamp** (#9646, #9647, part 2: install on
+   the app's tap; `crates/update/src/tap_install.rs`, `codex_install.rs`,
+   `claude_install.rs`). Two more engines for Harness, installed **only when
+   the person taps install in the app**: no round installs either on its
+   own, and no product lamp has them installed until that tap.
+   - **Switches:** `LAMP_CODEX_ON_LAMP` and `LAMP_CLAUDE_ON_LAMP` in
+     `lamp-update.service`'s environment or, not set there, its carried
+     switch file `/etc/lampOS/update.env` (`switches::update_switches`, as `LAMP_UPDATE_NOW` is but on `tap` exactly; no round rewrites the
+     unit, so a lamp already in a home takes them from the file), `tap` in
+     both in the product
+     (ROW #9671 #9947 kit-9646 on lamp-52e6 build 19938, 13 Dec, PASS:
+     I1, D and U2 1/1 and Q1 10/10 on each engine, the switches set by a
+     lamp-update drop-in; `~/lamp-rows/agent-builder/kit-9646/row-AR-1213d-kai.log`,
+     https://github.com/autonomous-ai/lampOS/pull/9947#issuecomment-7664944895);
+     `tap` exactly lets a tap install the agent, any other value or none is
+     off. Each needs OpenClaw on (under Harness, always since #10300): its
+     Node runs npm. Off, a round that reached the channel
+     asks Harness's one-shot to take out what an install left (the
+     wrapper only when it is this installer's text byte for byte, this
+     build's or an earlier one's, never Harness's own or the agent
+     namespace's; its namespace script; then the agent's whole folder, so
+     the disk is freed) and its
+     record; the same path Hermes's and OpenClaw's switch-off take. Off,
+     `engines` says the agent `off` when Harness says
+     it in any state but `installed` (`installed` stays so; one Harness
+     doesn't name is left out), and lamp-cloud refuses a tap for it. There
+     is no uninstall tap yet: it needs a remove field in
+     `update/engine_install` and an app button (#9648).
+   - **When:** `update/engine_install` for `codex` or `claude`, with its
+     switch `tap` and the agent missing or failed, marks it pending
+     (`engines::Tap::pending`, as OpenClaw's). The next round's step
+     (`tap_install::after_round`) then opens `Window::Asked` (never while
+     the setup walk is under way), writes the ask (`codex-ask.json`,
+     `claude-ask.json`), records `installing` and starts Harness's
+     one-shot, which installs it after Hermes and OpenClaw. A round with no
+     tap records a missing agent `absent` and asks nothing; a failure waits
+     for the next tap. One install at a time in the one-shot: any other
+     under way (Hermes, OpenClaw, the other tap agent) holds the ask to a
+     later round, the tap still waiting, and one of these under way holds
+     Hermes's and OpenClaw's asks. The watch freezes and stops it as it
+     does theirs (`hermes_schedule::carry_out_turns`).
+   - **Pinned:** `@openai/codex` 0.174.0 and `@anthropic-ai/claude-code`
+     2.1.337, each with its linux-arm64 build, installed by `npm ci` from a
+     lockfile shipped in this build (`crates/update/codex/`,
+     `crates/update/claude/`), the file checked by its SHA-256 and each
+     package's registry tarball and sha512 integrity before npm runs
+     (`tap_install::lockfile_pinned`; npm checks every tarball by it). npm
+     runs as `lampos` (`HOME` the agent's folder) with OpenClaw's Node
+     (`/var/lib/lampos-openclaw/node`), `--ignore-scripts --omit=dev`,
+     bounded as OpenClaw's `npm ci`; its cache is removed when it ends. No
+     Node there: `no_node`. Floors: 1 GiB of memory available (Hermes's),
+     2 GiB free in `/var/lib` (a floor, above the 392 MiB and 773 MiB an
+     install took on a lamp, below).
+   - **Where:** `/var/lib/lampos-codex` and `/var/lib/lampos-claude`
+     (`lampos`'s, 0700; root writes in them only by descriptor, opened with
+     no link followed, so a link `lampos` planted never redirects it):
+     `npm/` the tree, `home/` the agent's own
+     (`CODEX_HOME`, `CLAUDE_CONFIG_DIR`, never shown to the agent as it
+     is: see below), `work/` the work root. The wrappers `/usr/local/bin/codex`
+     and `/usr/local/bin/claude` (root's, 0755, written last, so Harness
+     finds an agent by `command -v` only once it is whole; a failed try
+     takes it out). One there that is not this installer's text byte for
+     byte (Harness's own, the agent namespace's) is never written over: the
+     install fails `foreign_wrapper` before anything runs.
+   - **Its own namespace** (`tap_install::ns_text`): each wrapper only
+     runs `/usr/local/lib/lampos/codex-ns` or `claude-ns` (root's, 0755,
+     written just before it) through `unshare --map-root-user --mount
+     --pid --kill-child --mount-proc --propagation private`, as Hermes's
+     wrapper, with `LAMP_CONTROL_TOKEN`, `LAMP_CONTROL_SOCKET` and
+     `LAMP_NS_NET` unset. The script is Hermes's gateway's starting text
+     (`hermes_gateway::base_text`, so lamp-skills' socket folder and
+     lamp-control's socket are shown by the same `LAMP_HERMES_SKILLS` and
+     `LAMP_SKILL_TASKS` switches as there) with its own edits, each found
+     exactly once: the ids from the namespace's own maps; the forwarder
+     token read before `/var/lib` is hidden; shown the agent's folder and
+     lamp-tasks' work folder (`/var/lib/lampos-tasks/harnesses/lamp-tasks`),
+     both **read-only** but for the one folder the agent starts in
+     (RL's P3-1 on #9671: nothing a turn, a make or a skill's run writes is
+     loaded by a later turn as config or instructions, as Claude Code reads
+     `CLAUDE.md` in every parent of its folder and Codex `AGENTS.md` up to
+     its project's root). That folder, after `pwd -P`, is bound read-write
+     only when its parent is exactly the agent's work root
+     (`/var/lib/lampos-codex/work`, `/var/lib/lampos-claude/work`,
+     `lampos`'s, 0700, made by the install: a spoken turn's own folder),
+     the work folder (a run's `skill-<id>`) or its `lamp` (a make's
+     `make-`, as lamp-tasks names it, or `make-<id>`); any other has nothing read-write but its home and
+     `/tmp`. The home (`CODEX_HOME`, `CLAUDE_CONFIG_DIR`, `HOME`) is a
+     fresh tmpfs each run: Codex's `config.toml` written from the script's
+     own text and bound read-only (the agent cannot remount it from its
+     nested user namespace), Claude Code's onboarding seed `.claude.json`
+     written for it to change; whatever else the agent writes there
+     (`AGENTS.md`, `CLAUDE.md`, `settings.json`, `commands/`, `agents/`,
+     `skills/`, `prompts/`, `rules/`, sessions, logs) is gone with the run.
+     skill-start's fence runs inside this namespace, so a skill's run
+     writes its run folder only when the agent was started in it. Read-only
+     also: the skills, `resolv.conf`, lamp-tasks' skill-start socket
+     folder `/run/lampos-skill-start`, and for Codex OpenClaw's Node;
+     `skill-start` first on `PATH` through a link in
+     `/run/lampos-gateway-bin` (the name Hermes's gateway's namespace
+     gives the same link, on the namespace's own `/run`); `/run`, `/var/lib` and `/etc/lampOS`
+     otherwise empty and read-only; no camera, mic or serial device and
+     no lamp process. Claude Code's Bash commands are bounded at 30 min
+     (`BASH_DEFAULT_TIMEOUT_MS`, `BASH_MAX_TIMEOUT_MS`), past a make's
+     10. A round that finds the tree at its pins and this installer's
+     wrapper (an earlier build's plain one included) but an entry point
+     not as this build writes it for the switches asks the one-shot
+     again, which writes the entry points alone, no `npm ci`.
+   - **Skill-start folder:** while an agent of the tap's is there, a
+     round writes and enables `lamp-skill-start-dir.service` (a oneshot
+     as `lampos` with `RuntimeDirectory=lampos-skill-start`, 0755, kept
+     past a stop, before lamp-tasks) and starts it while the folder is
+     missing, so lamp-tasks' skill-start server binds on a lamp that runs
+     neither gateway. Once neither agent is there the unit is taken out;
+     the empty folder stays until the next boot.
+   - **Model route:** lamp-cloud's forwarder,
+     `http://127.0.0.1:7741/v1/deepseek`. Each namespace script reads the forwarder's
+     local token (`/var/lib/lampos-cloud/hermes-token`) and gives it only in
+     the agent's environment, in its namespace; no file the install
+     writes holds it. Codex:
+     `home/config.toml` (root's) has one provider, `lampos`, with
+     `wire_api = "responses"` and `env_key = "LAMP_HERMES_TOKEN"`, model
+     `deepseek-flash`, its update check and analytics off. Claude Code: the
+     native `claude` of the linux-arm64 build (its package's own
+     `bin/claude.exe` stays a placeholder with no install scripts) with
+     `ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_MODEL`,
+     `DISABLE_TELEMETRY`, `DISABLE_ERROR_REPORTING`, `DISABLE_AUTOUPDATER`
+     and `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` in its namespace, and its
+     onboarding marked done in `home/.claude.json` (written fresh into each
+     run's home by the namespace, writable, gone when the run ends). A
+     Harness task on Codex or Claude Code (not taken directly) starts in
+     lamp-tasks' work folder, which the namespace shows read-only, so it can
+     write only its fresh home and `/tmp`: the tap's agents are meant to run directly, where each turn gets its own folder. The forwarder's `/v1/deepseek/responses` and
+     `/v1/deepseek/v1/messages` are part 1 of each issue.
+   - **Measured on a lamp** (lamp-52e6 build 19938, 13 Dec, one install
+     and one switch-off of each, n=1: the MEASURE lines of
+     `~/lamp-rows/agent-builder/kit-9646/row-AR-1213d-kai.log`): Codex took
+     392 MiB of `/var/lib`, Claude Code 773 MiB (its linux-arm64 build and
+     the musl twin npm puts in beside it); idle RAM about none (MemAvailable
+     moved 3 and 2 MiB, the whole lamp's noise, with no process of theirs
+     left running); the switch off freed all of it (du of each folder 392
+     → 0 and 773 → 0 MiB). A task's peak RSS (ps of its process groups
+     every 0.5 s, `row-A-1211a.log` in the same folder, lamp-b028 build
+     19145, 11 Dec, a sitting whose ROW is FAIL on its T1 task leg, part
+     3's, #9947): Codex
+     p50 151 / p90 157 MiB (n=9), Claude Code p50 204 / p90 205 MiB (n=7).
+   - **The one agent namespace:** with
+     `LAMP_AGENT_NS=on` (no product unit sets it) the one agent namespace
+     passes over a `codex` or `claude` whose wrapper is its tap install's,
+     byte for byte (an earlier build's too), and keeps it (said once;
+     `agent_ns::rounds`): the agent runs in its own namespace above.
+   - **Records:** `codex-install.json` / `claude-install.json` (OpenClaw's
+     shape without `node`), the asks above, `codex.lock` / `claude.lock`.
+   - **Tests:** `tap_install::tests` (a tap installs, a round alone never
+     does; the switch; off takes it out and frees its folder; each failure's
+     code; the pins; the model route; the record's states; turns; each
+     namespace edit found once; the wrapper runs only its namespace; the
+     lamp's sockets by Hermes's gateway's switches; the namespace and the
+     home written; an old wrapper replaced on the next round; the
+     skill-start folder on a tap-only lamp; the config pinned read-only
+     and the home fresh; only the folder a turn starts in writable, links
+     and `..` resolved).
 
    **Undone by `lamp-update harness-off`** (as root, #811; the first
    builder's yes on #705, 18 Oct): with that record, as `lampos` with the
@@ -3441,7 +3586,7 @@ yet on a lamp.
 - **The namespace script**, `/usr/local/lib/lampos/agent-ns` (root's,
   0755), is Hermes's (`hermes-ns`, "Hermes on the lamp": the same
   allow-list, hidden `/run`, `/var/lib` and `/etc/lampOS`, private `/tmp`,
-  hidden devices, the skills and `LAMP_SKILL_TASKS` switches, and a skill
+  hidden devices, the skills switch, and a skill
   run's network) with the engine made data, but for a voice make's home
   (`LAMP_NS_HOME`, #6643), which runs Hermes only: that block is left out
   and the variable unset. It checks the name again and
@@ -3477,7 +3622,7 @@ yet on a lamp.
 - **Written by a round** (`crates/update/src/agent_ns/rounds.rs`), only
   with `LAMP_AGENT_NS=on` exactly in lamp-update's own unit (no product
   unit sets it; any other value or none is off), by a `serve` with
-  `--apply on`, Harness's install on, and `LAMP_APP_ENGINES=on`, whose
+  `--apply on`, Harness's install on, whose
   look at Harness (`harness machines engines <machine> --json`, every five
   minutes, #6240) is the list of engines. Either missing is said once at
   start, and nothing is written. After each round that reached the
@@ -3495,8 +3640,8 @@ yet on a lamp.
   `lampos`) is said once (`rounds::Said`, kept by `serve` between rounds,
   as the look at Harness says a failed look once), and again only when it
   changes, or after it stopped being true. The namespace shows what
-  Hermes's does (`LAMP_HERMES_SKILLS`, `LAMP_SKILL_TASKS`), so turning
-  either changes the script and every engine is written again.
+  Hermes's does (`LAMP_HERMES_SKILLS`), so turning
+  it changes the script and every engine is written again.
 - **Taken out by a round**, before writing, with the same switch on: a
   wrapper lamp-update wrote (`wrapper::ours`: a regular file holding
   exactly this build's wrapper text for that name; the engine's own
@@ -3524,8 +3669,7 @@ yet on a lamp.
   and OpenClaw's removal look for).
 - **The one run path** (#6685, `LAMP_SKILL_DEFAULT_AGENT=on` in
   lamp-update's own unit or, not set there, its carried switch file
-  `/etc/lampOS/update.env` on a product lamp (`switches::update_switches`,
-  as `LAMP_SKILL_TASKS` is), read only with `LAMP_SKILL_TASKS` on; on in
+  `/etc/lampOS/update.env` on a product lamp (`switches::update_switches`); on in
   the product, in that unit, that file and lamp-tasks' unit, which reads
   the same switch). One way to run a skill
   for every agent: every agent's wrapper is one text
@@ -3815,10 +3959,29 @@ lamp-update check-units --cat units.txt --image robots/lamp --variant pro
   (`26771b49…`, 14,917,924 bytes), our own conversion of Google's
   `yamnet.h5` (#6232, Apache-2.0, [sound-events.md](sound-events.md)), is in
   `models-2026-11-11`, placed in `/opt/lampOS/ears/models`, where the
-  product's `lamp-ears.service` names it. Those three earlier
-  releases are published (`models-2026-10-16` since 26 Oct); `models-2026-11-11`
-  must be before a build listing it is promoted (lampos-promote refuses a
-  model whose release or asset is absent). A model that cannot be
+  product's `lamp-ears.service` names it. Memory's meaning search model,
+  all-MiniLM-L6-v2 at revision 1110a243 (#9388, Apache-2.0,
+  [memory-days.md](memory-days.md)), its fp32 `model.onnx` (`6fd5d72f…`,
+  90,405,214 bytes) and `tokenizer.json` (`be50c362…`, 466,247 bytes), is in
+  `models-2026-12-08`, placed in `/opt/lampOS/memory/models/semantic`, which
+  the product's `lamp-memory.service` names with both SHA-256s; it is read
+  with `LAMP_MEMORY_SEMANTIC=on`, which the same unit sets (#9388's
+  switch-on), and every lamp fetches it once. The eyes' attention pair (#9157,
+  [eyes.md](eyes.md)), Light-ASD's head `asd_head_f32.bin` (`20080c02…`,
+  793,624 bytes, MIT, its credit lines for the AMI Meeting Corpus, CC BY
+  4.0, in `light-asd.NOTICE.txt`) and Silero VAD's
+  `silero_vad_16k_op15.onnx` (`59892301…`, 1,250,932 bytes, MIT), is in
+  `models-2026-12-11`, placed in `/opt/lampOS/eyes/models`, the paths
+  `asd::HEAD_FILE` and `own_speech::MODEL_FILE` read. Every release named
+  above but `models-2026-12-11` is published: `models-2026-10-16` (26 Oct),
+  `notices-2026-11-03` and `models-2026-11-04` (4 Nov), `models-2026-11-11`
+  (12 Nov), `models-2026-12-01` (1 Dec) and `models-2026-12-08` (8 Dec), UTC
+  (lampos-promote refuses a model whose release or asset is absent). **`models-2026-12-11` must be
+  published before the change listing it merges into `lamp-voice`:** a
+  round fetches a build's models all or none, so while it is a draft every
+  lamp on the `lamp-voice` channel with `LAMP_UPDATE_MODELS=on` refuses
+  every build and stops updating; lampos-promote refuses a draft only at
+  the stable promote. A model that cannot be
   had is said and the install goes on. What
   install placed is recorded by SHA-256 as the settings are, so when
   `models.json` moves a pin, the earlier model it placed is replaced (its
@@ -3857,6 +4020,10 @@ lamp-update check-units --cat units.txt --image robots/lamp --variant pro
     `/run`. It's the base image's own `SystemMaxUse=20M` (its `journald.conf`
     on lamp-75c9 and lamp-cb94), pinned in a drop-in so an edit of
     `journald.conf` doesn't undo it.
+  - **No second copy to rsyslog** (`ForwardToSyslog=no`): `/var/log/syslog`
+    grew on the same RAM disk until, at 75%, the base image's
+    `orangepi-truncate-logs` (every 15 minutes) cut the journal to 5M (#7254).
+    Every line stays in the journal.
   - **Why:** lamp-4ace's had been set to 1G by hand. On 17 Oct its journal
     filled the RAM disk, and the voice's lines were lost until a rotate by
     hand. Its 171M were also copied whole by `orangepi-ramlog` at 00:00, the

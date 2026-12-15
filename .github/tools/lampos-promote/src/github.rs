@@ -31,6 +31,10 @@ const RETRY_PAUSES: [Duration; 3] = [
     Duration::from_secs(30),
 ];
 const SERVER_FAILED: &str = "GitHub answered 5xx; remote state may need inspection";
+/// The connection ended before GitHub's whole answer came (an HTTP/2 stream
+/// reset, a GOAWAY, a TCP reset: 18797's publish, 9 Dec). A read is asked
+/// again after the same pauses; a change cut off this way is not.
+const CUT_OFF: &str = "GitHub's answer was cut off; remote state may need inspection";
 /// A read of something GitHub does not have; never asked again.
 const NOT_FOUND: &str = "GitHub answered 404";
 /// Whether the CLI's error text says GitHub answered one of `statuses`.
@@ -48,6 +52,34 @@ fn server_error(stderr: &[u8]) -> bool {
         &[b"HTTP 500", b"HTTP 502", b"HTTP 503", b"HTTP 504"],
     )
 }
+/// Whether the CLI's error text says the connection ended before the whole
+/// answer: an HTTP/2 stream reset (CANCEL, INTERNAL_ERROR or REFUSED_STREAM
+/// after its stream ID), a GOAWAY or a TCP reset, in gh's own wording.
+fn cut_off(stderr: &[u8]) -> bool {
+    const STREAM: &[u8] = b"stream error: stream ID ";
+    let contains = |needle: &[u8]| stderr.windows(needle.len()).any(|w| w == needle);
+    let stream_reset = stderr
+        .windows(STREAM.len())
+        .enumerate()
+        .any(|(at, window)| {
+            if window != STREAM {
+                return false;
+            }
+            let rest = &stderr[at + STREAM.len()..];
+            let digits = rest.iter().take_while(|b| b.is_ascii_digit()).count();
+            let code = &rest[digits..];
+            digits > 0
+                && [&b"; CANCEL"[..], b"; INTERNAL_ERROR", b"; REFUSED_STREAM"]
+                    .iter()
+                    .any(|reset| {
+                        code.starts_with(reset)
+                            && !code
+                                .get(reset.len())
+                                .is_some_and(|b| b.is_ascii_alphanumeric() || *b == b'_')
+                    })
+        });
+    stream_reset || contains(b"http2: server sent GOAWAY") || contains(b"connection reset by peer")
+}
 /// Whether the CLI's error text says GitHub answered 404.
 fn not_found(stderr: &[u8]) -> bool {
     answered(stderr, &[b"HTTP 404"])
@@ -64,7 +96,8 @@ fn found<T>(answer: Result<T>) -> Result<Option<T>> {
 fn release_endpoint(tag: &str) -> String {
     format!("releases/tags/{tag}")
 }
-/// `attempt` again after each of `pauses` while it fails with GitHub's 5xx.
+/// `attempt` again after each of `pauses` while it fails with GitHub's 5xx
+/// or a connection cut off before the answer.
 fn retried<T>(
     pauses: &[Duration],
     mut sleep: impl FnMut(Duration),
@@ -72,7 +105,7 @@ fn retried<T>(
 ) -> Result<T> {
     for pause in pauses {
         match attempt() {
-            Err(why) if why == SERVER_FAILED => {
+            Err(why) if why == SERVER_FAILED || why == CUT_OFF => {
                 eprintln!("{why}; read again in {} s", pause.as_secs());
                 sleep(*pause);
             }
@@ -195,6 +228,9 @@ fn command_once(arguments: &[String], output: Output) -> Result<Answer> {
                     }
                     if not_found(&said) {
                         break Err(NOT_FOUND.to_owned());
+                    }
+                    if cut_off(&said) {
+                        break Err(CUT_OFF.to_owned());
                     }
                     break Err("GitHub CLI failed; remote state may need inspection".to_owned());
                 }
@@ -437,6 +473,64 @@ mod tests {
         ] {
             assert!(!server_error(said), "{}", String::from_utf8_lossy(said));
         }
+    }
+    #[test]
+    fn a_cut_off_connection_is_told_and_nothing_else_is() {
+        for said in [
+            &b"stream error: stream ID 3; CANCEL; received from peer"[..],
+            b"Get \"https://api.github.com/x\": stream error: stream ID 1; INTERNAL_ERROR; received from peer",
+            b"stream error: stream ID 7; REFUSED_STREAM",
+            b"http2: server sent GOAWAY and closed the connection; LastStreamID=5, ErrCode=NO_ERROR",
+            b"read tcp 10.1.0.4:40000->140.82.1.1:443: read: connection reset by peer",
+        ] {
+            assert!(cut_off(said), "{}", String::from_utf8_lossy(said));
+            assert!(!server_error(said), "{}", String::from_utf8_lossy(said));
+        }
+        for said in [
+            &b"stream error: CANCEL"[..],
+            b"stream error: stream ID ; CANCEL",
+            b"stream error: stream ID 3; PROTOCOL_ERROR",
+            b"stream error: stream ID 3; CANCELLED",
+            b"dial tcp: lookup api.github.com: no such host",
+            b"HTTP 404: Not Found",
+            b"connection reset",
+            b"",
+        ] {
+            assert!(!cut_off(said), "{}", String::from_utf8_lossy(said));
+        }
+    }
+    #[test]
+    fn a_cut_off_read_is_asked_again_and_ends_as_told() {
+        let pauses = [Duration::from_secs(1), Duration::from_secs(2)];
+        let (mut slept, mut left) = (Vec::new(), 1);
+        let answer = retried(
+            &pauses,
+            |pause| slept.push(pause),
+            || {
+                if left > 0 {
+                    left -= 1;
+                    Err(CUT_OFF.to_owned())
+                } else {
+                    Ok(7)
+                }
+            },
+        );
+        assert_eq!((answer, slept), (Ok(7), vec![Duration::from_secs(1)]));
+        let mut asked = 0;
+        let answer: Result<u8> = retried(
+            &pauses,
+            |_| {},
+            || {
+                asked += 1;
+                Err(CUT_OFF.to_owned())
+            },
+        );
+        assert_eq!((answer, asked), (Err(CUT_OFF.to_owned()), 3));
+        // Only a GET goes through `retried`; a change cut off is told once.
+        assert_eq!(
+            found::<u8>(Err(CUT_OFF.to_owned())),
+            Err(CUT_OFF.to_owned())
+        );
     }
     #[test]
     fn a_404_is_told_and_read_as_absent() {

@@ -16,8 +16,8 @@ use crate::{
 };
 use lamp_bus::{Bus, Publisher};
 use lamp_msgs::{
-    BodyGesture, BodyLimits, Diagnostic, DidOutcome, DidWhat, GestureState, Hand, JointLimits,
-    JointState, KeyValue, LampDid, Level,
+    BodyGesture, BodyLimits, Diagnostic, GestureState, Hand, JointLimits, JointState, KeyValue,
+    Level,
 };
 use std::{
     f64::consts::TAU,
@@ -33,12 +33,6 @@ use std::{
 
 /// Where the body reads whether to publish. `on` only.
 pub const ENVIRONMENT: &str = "LAMP_BUS";
-/// `on` to tell what the body chooses to do on `lamp/did` (#7757): a shift at
-/// rest and the turn to a call, each once, when it ends. Off: nothing is
-/// declared or told.
-pub const DID_ENVIRONMENT: &str = "LAMP_DID_BODY";
-/// The most often a did is told: one in this long, the rest counted and let go.
-const DID_EVERY: Duration = Duration::from_secs(2);
 /// The name the body publishes under.
 pub const SOURCE: &str = crate::ask::SOURCE;
 /// The joints, in the order of their servos' numbers, 1 to 5. Every list
@@ -720,9 +714,7 @@ impl GestureSaid {
             })
             .map(|((name, why), told)| ((name, GestureState::Dropped, Some(why)), told))
             .collect();
-        // A queued move of the same name begins as the one before it ends:
-        // a new gesture, though the name reads the same.
-        if glimpse.gesture != self.making || (glimpse.gesture_began && glimpse.gesture.is_some()) {
+        if glimpse.gesture != self.making {
             if let Some(name) = self.making
                 && !ended(name)
             {
@@ -796,9 +788,10 @@ pub struct BusOut {
     pub let_go: u64,
     /// `body/gesture` news the thread had no room for.
     pub gestures_let_go: u64,
-    /// `lamp/did` told too often (1 in [`DID_EVERY`]) and let go; none when
-    /// it is off.
-    dids_let_go: Option<Arc<AtomicU64>>,
+    /// Steps whose `body/hand` was not said because the step had waited
+    /// [`LASTS`] or more by the time the thread took it, counted by the
+    /// publishing thread ([`Self::hands_aged`]).
+    hands_aged: Arc<AtomicU64>,
     /// The lamp is paused (`lamp/pause`): the state it says is `paused`.
     pub paused: bool,
 }
@@ -827,21 +820,13 @@ struct Publishing {
     limits: Publisher,
     bounds: Option<(Limits, Option<Standing>)>,
     limits_said: Option<Instant>,
-    /// `lamp/did`, only under [`DID_ENVIRONMENT`], with when one was last told
-    /// and how many the cap let go.
-    did: Option<Publisher>,
-    did_last: Option<Instant>,
-    did_let_go: Arc<AtomicU64>,
+    /// Hands not said because their step was [`LASTS`] old or more when it
+    /// was taken: observed only, nothing else changes with it.
+    hands_aged: Arc<AtomicU64>,
 }
 
 impl Publishing {
-    fn on(bus: &Bus, did: Option<Arc<AtomicU64>>) -> io::Result<Self> {
-        let did_publisher = match &did {
-            Some(_) => {
-                Some(bus.publisher_declared(LampDid::TOPIC, &LampDid::declaration(), SOURCE)?)
-            }
-            None => None,
-        };
+    fn on(bus: &Bus) -> io::Result<Self> {
         let mut joints =
             bus.publisher_declared(JointState::TOPIC, &JointState::declaration(), SOURCE)?;
         joints.expires_after(Some(LASTS));
@@ -849,8 +834,13 @@ impl Publishing {
             bus.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), SOURCE)?;
         let mut hand = bus.publisher_declared(Hand::TOPIC, &Hand::declaration(), SOURCE)?;
         hand.expires_after(Some(LASTS));
-        let gesture =
-            bus.publisher_declared(BodyGesture::TOPIC, &BodyGesture::declaration(), SOURCE)?;
+        // Looked for with every message: a program listens just before it
+        // asks for a move, and the move's `began` may follow another
+        // gesture's news by less than the bus's usual rescan.
+        let gesture = bus
+            .clone()
+            .rescan_every(Duration::ZERO)
+            .publisher_declared(BodyGesture::TOPIC, &BodyGesture::declaration(), SOURCE)?;
         let limits =
             bus.publisher_declared(BodyLimits::TOPIC, &BodyLimits::declaration(), SOURCE)?;
         Ok(Self {
@@ -868,56 +858,8 @@ impl Publishing {
             waiting_sent: None,
             resisted: Vec::new(),
             resisted_in_all: 0,
-            did: did_publisher,
-            did_last: None,
-            did_let_go: did.unwrap_or_default(),
+            hands_aged: Arc::default(),
         })
-    }
-
-    /// What the body chose to do, told once it is over (#7757): a shift at
-    /// rest or the turn to a call, by the body's own test of what it makes of
-    /// itself. Over is done; dropped (something higher came) is cut. The
-    /// reason is fixed words and a clip's name, never a word heard.
-    fn told_did(&mut self, gesture: &BodyGesture) {
-        let Some(did) = self.did.as_mut() else {
-            return;
-        };
-        let outcome = match gesture.state {
-            GestureState::Over => DidOutcome::Done,
-            GestureState::Dropped => DidOutcome::Cut,
-            _ => return,
-        };
-        let called = gesture.name == crate::clips::CALLED.name;
-        if !called && !crate::idle::is_move_name(&gesture.name) {
-            return;
-        }
-        let now = Instant::now();
-        if self
-            .did_last
-            .is_some_and(|last| now.duration_since(last) < DID_EVERY)
-        {
-            self.did_let_go.fetch_add(1, Ordering::Relaxed);
-            return;
-        }
-        self.did_last = Some(now);
-        let told = LampDid {
-            who: if called {
-                "lamp-body:look-at-name".to_owned()
-            } else {
-                "lamp-body:idle".to_owned()
-            },
-            what: DidWhat::Moved,
-            why: if called {
-                "it turned to a call heard on name/heard".to_owned()
-            } else {
-                format!("it shifted by itself at rest ({})", gesture.name)
-            },
-            at_us: lamp_ipc::monotonic_us(),
-            outcome,
-        };
-        if told.check().is_ok() {
-            let _ = did.publish_json(lamp_ipc::monotonic_us(), &told);
-        }
     }
 
     fn at_us(&self) -> u64 {
@@ -957,6 +899,8 @@ impl Publishing {
             };
             self.hand.expires_after(Some(left));
             let _ = self.hand.publish_json(seen_us, &hand);
+        } else {
+            self.hands_aged.fetch_add(1, Ordering::Relaxed);
         }
         let in_all: u32 = glimpse.eased.iter().map(|n| u32::from(*n)).sum();
         for _ in self.resisted_in_all..in_all {
@@ -1021,16 +965,8 @@ impl BusOut {
     }
 
     pub fn on(bus: &Bus) -> io::Result<Self> {
-        Self::on_told(
-            bus,
-            std::env::var(DID_ENVIRONMENT).ok().as_deref() == Some("on"),
-        )
-    }
-
-    /// The same, with `lamp/did` told or not whatever the environment says.
-    pub fn on_told(bus: &Bus, did: bool) -> io::Result<Self> {
-        let did_let_go = did.then(Arc::<AtomicU64>::default);
-        let mut publishing = Publishing::on(bus, did_let_go.clone())?;
+        let mut publishing = Publishing::on(bus)?;
+        let hands_aged = Arc::clone(&publishing.hands_aged);
         // Room for a little over a second of offered steps.
         let (steps, offered) = mpsc::sync_channel::<Out>(16);
         let thread = thread::Builder::new().name("bus".into()).spawn(move || {
@@ -1048,7 +984,6 @@ impl BusOut {
                     Out::Gesture(gesture) => {
                         let at_us = publishing.at_us();
                         let _ = publishing.gesture.publish_json(at_us, &gesture);
-                        publishing.told_did(&gesture);
                     }
                 }
             }
@@ -1058,16 +993,16 @@ impl BusOut {
             thread: Some(thread),
             let_go: 0,
             gestures_let_go: 0,
-            dids_let_go: did_let_go,
+            hands_aged,
             paused: false,
         })
     }
 
-    /// How many dids the cap let go, counted by the publishing thread.
-    pub fn dids_let_go(&self) -> u64 {
-        self.dids_let_go
-            .as_ref()
-            .map_or(0, |count| count.load(Ordering::Relaxed))
+    /// How many steps' hands were not said for having waited [`LASTS`] or
+    /// more before the publishing thread took them: a host that held the
+    /// thread, not a lost hand (#9674).
+    pub fn hands_aged(&self) -> u64 {
+        self.hands_aged.load(Ordering::Relaxed)
     }
 
     /// The body's own limits and pose to stand in, said on `body/limits`
@@ -1287,7 +1222,6 @@ mod tests {
 
     fn glimpse(step: u64) -> Glimpse {
         Glimpse {
-            gesture_began: false,
             unplug_safe: false,
             unplug_unsafe: None,
             unplug_gap: false,
@@ -1930,27 +1864,6 @@ mod tests {
         std::fs::remove_dir_all(root).unwrap();
     }
 
-    /// A queued move of the same name as the one before it (every computer's move is `control`) begins on the step that one
-    /// ends: the first is said `over` and the second `began`, though `gesture` reads the same.
-    #[test]
-    fn a_queued_move_of_the_same_name_says_the_first_over_and_itself_begun() {
-        let mut said = GestureSaid::default();
-        let mut seen = glimpse(1);
-        seen.gesture = Some("control");
-        seen.gesture_began = true;
-        assert_eq!(said.step(&seen), [("control", GestureState::Began, None)]);
-        seen.gesture_began = false;
-        assert_eq!(said.step(&seen), []);
-        seen.gesture_began = true;
-        assert_eq!(
-            said.step(&seen),
-            [
-                ("control", GestureState::Over, None),
-                ("control", GestureState::Began, None)
-            ]
-        );
-    }
-
     #[test]
     fn a_gesture_that_replaces_another_says_the_first_over_and_a_stop_ends_the_last() {
         let mut said = GestureSaid::default();
@@ -2072,6 +1985,31 @@ mod tests {
         std::fs::remove_dir_all(root).unwrap();
     }
 
+    /// A program listens to `body/gesture` just before it asks for a move,
+    /// and the body may have said another gesture's end a moment before:
+    /// the new listener still gets the move's `began`.
+    #[test]
+    fn a_listener_that_just_came_gets_the_next_gesture_news() {
+        let root = std::path::PathBuf::from(format!("/tmp/lb-new-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut first = bus
+            .subscribe_typed(BodyGesture::TOPIC, "first", BodyGesture::TYPE)
+            .unwrap();
+        let mut out = BusOut::on(&bus).unwrap();
+        out.gesture("settle", GestureState::Over);
+        first.recv(Duration::from_secs(5)).unwrap().expect("sent");
+        let mut late = bus
+            .subscribe_typed(BodyGesture::TOPIC, "late", BodyGesture::TYPE)
+            .unwrap();
+        out.gesture("nod", GestureState::Began);
+        first.recv(Duration::from_secs(5)).unwrap().expect("sent");
+        let got = late.recv(Duration::from_secs(1)).unwrap();
+        assert!(got.is_some(), "the new listener was not sent the began");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
     /// #940, the fifth's sixth condition: with `telling` a drop says whose
     /// it was, why and who holds the body; without it, the message is byte
     /// for byte as before, whatever the news holds.
@@ -2176,35 +2114,60 @@ mod tests {
 
     #[test]
     fn the_hand_is_said_with_each_step_passed_on_and_keeps_when_the_push_began() {
-        let root = std::path::PathBuf::from(format!("/tmp/lb-hand-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(&root).unwrap();
-        let bus = Bus::new(&root).unwrap();
-        let mut hands = bus
-            .subscribe_typed(Hand::TOPIC, "test", Hand::TYPE)
-            .unwrap();
-        let mut out = BusOut::on(&bus).unwrap();
-        // Passed on: steps 0, 4, 8, 12, 16. Pushed on 4 and 8 (and 12, 16 not).
-        // Each passed-on step's hand is waited for before the next is
-        // offered. Offering all five at once queued them behind each
-        // other's file writes, and on a loaded CI runner the last ones
-        // aged past LASTS in the queue and were rightly not said.
-        let mut said: Vec<Hand> = Vec::new();
-        for step in 0..20 {
-            let mut seen = glimpse(step);
-            seen.hand = (4..12).contains(&step);
-            out.offer(&seen);
-            if offered(&seen) {
-                said.push(
-                    hands
-                        .recv(Duration::from_secs(20))
-                        .unwrap()
-                        .expect("a hand")
-                        .parse()
-                        .unwrap(),
-                );
+        // A round in which the host held the publishing thread a second or
+        // more is begun again, three rounds at most: its step's hand was
+        // rightly not said (`BusOut::hands_aged`), which says nothing of the
+        // hand (#9674: ARM64 run 48379396448, a lamp-voice push on 10 Dec,
+        // "a hand"). A hand missing with none aged fails at once.
+        for round in 1..=3 {
+            let root =
+                std::path::PathBuf::from(format!("/tmp/lb-hand-{}-{round}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&root);
+            std::fs::create_dir_all(&root).unwrap();
+            let bus = Bus::new(&root).unwrap();
+            let mut hands = bus
+                .subscribe_typed(Hand::TOPIC, "test", Hand::TYPE)
+                .unwrap();
+            let mut out = BusOut::on(&bus).unwrap();
+            // Passed on: steps 0, 4, 8, 12, 16. Pushed on 4 and 8 (and 12, 16
+            // not). Each passed-on step's hand is waited for before the next
+            // is offered. Offering all five at once queued them behind each
+            // other's file writes, and on a loaded CI runner the last ones
+            // aged past LASTS in the queue and were rightly not said.
+            let mut said: Vec<Hand> = Vec::new();
+            let mut missing = false;
+            for step in 0..20 {
+                let mut seen = glimpse(step);
+                seen.hand = (4..12).contains(&step);
+                out.offer(&seen);
+                if offered(&seen) {
+                    match hands.recv(Duration::from_secs(20)).unwrap() {
+                        Some(message) => said.push(message.parse().unwrap()),
+                        None => {
+                            missing = true;
+                            break;
+                        }
+                    }
+                }
             }
+            let aged = out.hands_aged();
+            if missing && aged > 0 && round < 3 {
+                eprintln!("round {round}: {aged} hand(s) aged in a held thread, begun again");
+                drop(out);
+                let _ = std::fs::remove_dir_all(&root);
+                continue;
+            }
+            assert!(!missing, "a hand, with {aged} aged");
+            the_hand_rounds_said(&out, &said);
+            drop(out);
+            std::fs::remove_dir_all(root).unwrap();
+            return;
         }
+    }
+
+    /// What [`the_hand_is_said_with_each_step_passed_on_and_keeps_when_the_push_began`]
+    /// checks of a round whose five hands were all said.
+    fn the_hand_rounds_said(out: &BusOut, said: &[Hand]) {
         assert_eq!(out.let_go, 0, "every passed-on step had room");
         assert_eq!(
             said.iter().map(|h| h.pushed).collect::<Vec<_>>(),
@@ -2214,8 +2177,6 @@ mod tests {
         assert!(said[1].since_us > 0);
         assert_eq!(said[2].since_us, said[1].since_us, "the push began once");
         assert_eq!((said[3].since_us, said[4].since_us), (0, 0));
-        drop(out);
-        std::fs::remove_dir_all(root).unwrap();
     }
 
     /// A hand that waited in the queue is said as of when the body saw it:
@@ -2228,7 +2189,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         let bus = Bus::new(&root).unwrap();
-        let mut publishing = Publishing::on(&bus, None).unwrap();
+        let mut publishing = Publishing::on(&bus).unwrap();
         let mut seen = glimpse(0);
         seen.hand = true;
         let now = Instant::now();
@@ -2236,6 +2197,11 @@ mod tests {
         assert!(
             bus.latest(Hand::TOPIC).unwrap().is_none(),
             "a hand seen 1.2 s ago is not said"
+        );
+        assert_eq!(
+            publishing.hands_aged.load(Ordering::Relaxed),
+            1,
+            "and counted"
         );
         publishing.step(&seen, false, Instant::now() - Duration::from_millis(600));
         let said = bus
@@ -2277,27 +2243,18 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         let bus = Bus::new(&root).unwrap();
-        let mut publishing = Publishing::on(&bus, None).unwrap();
+        let mut publishing = Publishing::on(&bus).unwrap();
         publishing.step(&glimpse(0), false, Instant::now());
-        let boot = bus.latest(JointState::TOPIC).unwrap().unwrap().header.boot;
-        let fifo = root
-            .join(JointState::TOPIC)
-            .join(format!(".latest.{boot}.new"));
-        assert!(
-            std::process::Command::new("mkfifo")
-                .arg(&fifo)
-                .status()
-                .unwrap()
-                .success()
-        );
-        let reader = std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(250));
-            let _ = std::fs::read(&fifo);
-        });
+        // The bus makes each file it writes new (`lamp_bus::files`), so nothing put at its name can
+        // hold a write up any more: the step begins 1.15 s back instead, as one that began 900 ms back
+        // and then waited 250 ms on its joints write did.
         let mut pushed = glimpse(EVERY_STEPS);
         pushed.hand = true;
-        publishing.step(&pushed, false, Instant::now() - Duration::from_millis(900));
-        reader.join().unwrap();
+        publishing.step(
+            &pushed,
+            false,
+            Instant::now() - Duration::from_millis(1_150),
+        );
         let said: Hand = bus.latest(Hand::TOPIC).unwrap().unwrap().parse().unwrap();
         assert!(!said.pushed, "a push 1.15 s old is not said as fresh");
         drop(publishing);
@@ -2321,104 +2278,5 @@ mod tests {
         assert!(each < Duration::from_millis(1), "{each:?}");
         drop(out);
         std::fs::remove_dir_all(root).unwrap();
-    }
-    /// What the body chooses is told on `lamp/did` once it ends (#7757): a
-    /// shift at rest and the turn to a call; a gesture a skill asked, and
-    /// the news of one beginning, are not; one in two seconds.
-    #[test]
-    fn what_the_body_chooses_is_told_on_lamp_did_once_it_ends() {
-        let root = std::path::PathBuf::from(format!("/tmp/lb-did-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(&root).unwrap();
-        let bus = Bus::new(&root).unwrap();
-        let mut heard = bus
-            .subscribe_typed(LampDid::TOPIC, "test", LampDid::TYPE)
-            .unwrap();
-        let mut out = BusOut::on_told(&bus, true).unwrap();
-        let wait = Duration::from_secs(2);
-        let next = |heard: &mut lamp_bus::Subscriber| -> Option<LampDid> {
-            heard
-                .recv(wait)
-                .unwrap()
-                .map(|message| message.parse().unwrap())
-        };
-        // A shift at rest: began says nothing, over is told, Done.
-        out.gesture("tilt_left", GestureState::Began);
-        out.gesture("tilt_left", GestureState::Over);
-        let told = next(&mut heard).expect("a did");
-        assert_eq!(told.who, "lamp-body:idle");
-        assert_eq!(told.what, DidWhat::Moved);
-        assert_eq!(told.outcome, DidOutcome::Done);
-        assert_eq!(told.why, "it shifted by itself at rest (tilt_left)");
-        // A gesture a skill asked is told by the skill, not here; and one
-        // told within two seconds of the last is let go and counted.
-        out.gesture("nod", GestureState::Over);
-        out.gesture("dip", GestureState::Over);
-        std::thread::sleep(Duration::from_millis(300));
-        assert_eq!(out.dids_let_go(), 1, "the dip came within two seconds");
-        assert!(heard.recv(Duration::from_millis(300)).unwrap().is_none());
-        // After the cap, a turn to a call dropped for something higher: Cut,
-        // with the topic's name and none of what was heard.
-        std::thread::sleep(DID_EVERY);
-        out.gesture(crate::clips::CALLED.name, GestureState::Dropped);
-        let told = next(&mut heard).expect("a did");
-        assert_eq!(told.who, "lamp-body:look-at-name");
-        assert_eq!(told.outcome, DidOutcome::Cut);
-        assert_eq!(told.why, "it turned to a call heard on name/heard");
-        drop(out);
-        std::fs::remove_dir_all(root).unwrap();
-    }
-
-    /// Off, nothing is declared and nothing is told.
-    #[test]
-    fn with_the_switch_off_no_did_is_declared_or_told() {
-        let root = std::path::PathBuf::from(format!("/tmp/lb-didoff-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(&root).unwrap();
-        let bus = Bus::new(&root).unwrap();
-        let mut heard = bus.subscribe(LampDid::TOPIC, "test").unwrap();
-        let mut out = BusOut::on_told(&bus, false).unwrap();
-        out.gesture("tilt_left", GestureState::Over);
-        assert!(heard.recv(Duration::from_millis(400)).unwrap().is_none());
-        assert_eq!(out.dids_let_go(), 0);
-        assert_eq!(DID_ENVIRONMENT, "LAMP_DID_BODY");
-        drop(out);
-        std::fs::remove_dir_all(root).unwrap();
-    }
-
-    /// Rule 7: the body's loop calls `offer` and `gesture` and never waits;
-    /// with `lamp/did` on, its cost is the same. The slowest and the mean of
-    /// 20,000 calls of each, on and off, are printed and bounded.
-    #[test]
-    fn the_loops_calls_cost_the_same_with_did_on_and_off() {
-        fn time(did: bool) -> (Duration, Duration) {
-            let root =
-                std::path::PathBuf::from(format!("/tmp/lb-didtime-{}-{did}", std::process::id()));
-            let _ = std::fs::remove_dir_all(&root);
-            std::fs::create_dir_all(&root).unwrap();
-            let bus = Bus::new(&root).unwrap();
-            let mut out = BusOut::on_told(&bus, did).unwrap();
-            let mut slowest = Duration::ZERO;
-            let started = Instant::now();
-            for step in 0..20_000u64 {
-                let call = Instant::now();
-                out.offer(&glimpse(step));
-                if step % 100 == 0 {
-                    out.gesture("tilt_left", GestureState::Over);
-                }
-                slowest = slowest.max(call.elapsed());
-            }
-            let mean = started.elapsed() / 20_000;
-            drop(out);
-            std::fs::remove_dir_all(root).unwrap();
-            (mean, slowest)
-        }
-        let (off_mean, off_slowest) = time(false);
-        let (on_mean, on_slowest) = time(true);
-        eprintln!(
-            "loop-side calls, 20,000 steps: off mean {off_mean:?} slowest {off_slowest:?}; on mean {on_mean:?} slowest {on_slowest:?}"
-        );
-        assert!(on_mean < Duration::from_micros(50), "{on_mean:?}");
-        assert!(on_slowest < Duration::from_millis(5), "{on_slowest:?}");
     }
 }

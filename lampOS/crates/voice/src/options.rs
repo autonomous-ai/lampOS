@@ -461,9 +461,8 @@ pub struct DirectedOptions {
     /// the end-of-speech wait, 3 s at most; it needs the bus, where the
     /// lamp's name is heard (`LAMP_BUS=on` and `lamp-name`).
     pub call_wait_blocks: Option<u16>,
-    /// A capture block quieter than this, on the face's scale of loudness
-    /// after cancellation (`ring_face::level_of`), is not speech whatever
-    /// the detector scores it. None leaves every block to the detector.
+    /// Optional diagnostic reference for room and sent-audio statistics.
+    /// Retained for existing service command lines. Never gates speech.
     pub faint_level: Option<u8>,
 }
 impl DirectedOptions {
@@ -773,7 +772,6 @@ impl SessionOptions {
         let mut notice_language = None;
         let mut controls = crate::hand_controls::ControlsOptions {
             head_touch: crate::hand_controls::head_touch_from_environment(),
-            wait: crate::hand_controls::wait_from_environment(),
             ..Default::default()
         };
         // The head tap's "hm?" level, tuned by ear (#711): refused at start

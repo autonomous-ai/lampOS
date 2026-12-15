@@ -11,7 +11,7 @@
 //! that never finishes) is dropped when more than [`MOST_WAITING`] wait.
 //!
 //! Published on `voice/turn` from a thread of its own, one `try_send` away
-//! from the caller, never waited on, as `did_ring` does; nothing reads the
+//! from the caller, never waited on; nothing reads the
 //! topic unless an installed, running app holds `turns` (lamp-control).
 use lamp_msgs::doctor::{
     Admission, CallKind, CaseOutcome, Evidence, FailedCall, Fault, MOST_WAIT_MS, Origin, Outcome,
@@ -21,13 +21,9 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 use std::sync::{Mutex, OnceLock, mpsc};
 
-/// The switch: `on` only, off unless set, in no product unit. With it off
-/// nothing is tallied or published, and a worker's cases are dropped.
-pub const ENVIRONMENT: &str = "LAMP_DOCTOR_TURNS";
-
-/// Whether [`ENVIRONMENT`] is `on` in this process.
+/// The live voice does not record a turn ledger.
 pub fn on() -> bool {
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
+    false
 }
 
 /// Failed calls told and not yet taken by a turn that finished.

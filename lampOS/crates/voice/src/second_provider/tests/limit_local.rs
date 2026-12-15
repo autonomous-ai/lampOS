@@ -1,4 +1,4 @@
-//! `LAMP_LIMIT_LOCAL_ASKS` (#7346, done-when 4): at the usage limit, a
+//! (#7346, done-when 4): at the usage limit, a
 //! plain light or volume ask is done with no model and answered with the
 //! acting part's own line, and "what time is it?" is said from the lamp's
 //! clock (#7642); anything else is the limit as before.
@@ -17,8 +17,7 @@ fn an_unmatched_line_is_journaled_by_its_word_count_only() {
     assert!(!line.to_lowercase().contains("weather"));
 }
 
-/// What lamp-actions answers (`lamp_actions::Outcome::line_for`, with
-/// `LAMP_SHORT_DONE`): a done step with its line, a refusal for the
+/// What lamp-actions answers (`lamp_actions::Outcome::line_for`): a done step with its line, a refusal for the
 /// cooler step.
 fn told(name: &str) -> Value {
     let short = |say: &str| json!({"result": "done", "next": crate::second_provider::probe::tools::SHORT_NEXT, "say": say});
@@ -33,7 +32,7 @@ fn told(name: &str) -> Value {
     }
 }
 
-/// An engine with the down line, the switch `on`, the given heard lines and
+/// An engine with the down line, the chosen language, the given heard lines and
 /// chats, in the order asked (a line done with no chat asks none), and its
 /// tools taking `tool_takes` each; its lines rendered ahead.
 async fn engine(
@@ -77,7 +76,7 @@ async fn engine_going_on(
         Arc::new(Instant::now),
     )
     .saying_when_down(true)
-    .doing_at_the_limit(on)
+    .for_limit_language((!on).then_some(crate::language::Language::French))
     .noting_the_conversation_alone(Arc::new(move |request| {
         going_on
             .contains(&request)
@@ -187,10 +186,10 @@ async fn at_the_limit_a_plain_ask_is_done_without_the_model() {
     assert_eq!(names(&ran).len(), 2, "nothing run: {other:?}");
     assert_eq!(script.asked.lock().unwrap().len(), 2, "no chat: {other:?}");
 
-    // Refused by its function: the limit's own way (here quiet, named
-    // within 5 min), and the function run once, not again after the chat.
+    // A directed request the local function refuses still gets the cached
+    // limit line during backoff. No extra chat or second function call.
     let refused = sent_with_down(&mut engine, 5).await;
-    assert_eq!(refused, quiet, "{refused:?}");
+    assert!(only(&refused, &limit), "{refused:?}");
     assert_eq!(
         names(&ran),
         ["light_brighter", "volume_down", "light_cooler"]
@@ -250,10 +249,10 @@ async fn at_the_limit_only_a_line_said_to_the_lamp_is_done() {
     assert_eq!(script.asked.lock().unwrap().len(), 2);
 }
 
-/// With the switch off the limit is as it was: the plain ask hears the
+/// For a non-English owner, the plain ask hears the
 /// limit line and nothing is run.
 #[tokio::test]
-async fn with_the_switch_off_the_limit_is_as_before() {
+async fn non_english_users_do_not_trigger_an_english_local_action() {
     let (mut engine, _, ran) = engine(
         false,
         &["What time is it?", "Make it brighter.", "Quieter, please."],
@@ -273,7 +272,7 @@ async fn with_the_switch_off_the_limit_is_as_before() {
 }
 
 /// Not at the limit (a 503, a plain answer): a plain ask is the model's,
-/// whatever the switch.
+/// regardless of language.
 #[tokio::test]
 async fn only_at_the_limit() {
     let (mut engine, _, ran) = engine(
@@ -325,6 +324,25 @@ async fn a_plain_ask_at_the_limit_is_answered_within_the_budget() {
         );
         while !matches!(engine.next().await, ProviderOutput::TurnFailed { .. }) {}
     }
+}
+
+/// A spent day advances the notice, never the next request's authority.
+#[tokio::test]
+async fn plain_429_on_a_spent_day_leaves_the_next_light_request_to_chat() {
+    let (mut engine, script, ran) = engine(
+        true,
+        &["Make it brighter."],
+        vec![answered()],
+        Duration::ZERO,
+    )
+    .await;
+    let down = engine.shared.down.as_ref().unwrap();
+    assert!(down.refused(429, false, true).is_some());
+    assert!(!down.limited());
+    let next = sent_with_down(&mut engine, 1).await;
+    assert!(next.contains(&"complete".to_owned()), "{next:?}");
+    assert!(names(&ran).is_empty());
+    assert_eq!(script.asked.lock().unwrap().len(), 1);
 }
 
 /// #7642: only the service's own usage-limit word keys the local asks, with
@@ -507,10 +525,10 @@ async fn at_the_known_limit_a_due_timer_or_reminder_is_rung_with_its_own_line() 
 
 /// #7642: the limit not known yet, a due timer's own chat refused with the
 /// relay's `usage_limit` is rung with its line all the same, ending
-/// answered. With the switch off it is as before: nothing said, the turn
+/// answered. Outside English, nothing said, the turn
 /// failed, for the consumer to offer again.
 #[tokio::test]
-async fn a_due_timer_refused_by_the_limit_is_rung_and_without_the_switch_is_not() {
+async fn a_due_timer_at_the_limit_uses_the_local_clip_only_for_english() {
     for on in [true, false] {
         let (engine, script, _) = engine(on, &[], vec![limited()], Duration::ZERO).await;
         let mut engine = engine.saying_reminders(true);

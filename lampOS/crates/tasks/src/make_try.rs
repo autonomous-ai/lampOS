@@ -425,7 +425,7 @@ impl FenceLaunch {
     /// The lamp's: lamp-control's tokens, this program, the lamp's egress
     /// with `LAMP_TASK_NET` on.
     pub fn lamp() -> Self {
-        let net = std::env::var(crate::skill_task::NET_SWITCH).ok().as_deref() == Some("on");
+        let net = true;
         Self {
             tokens: Box::new(crate::skill_task::ControlTokens::default()),
             program: std::env::current_exe()

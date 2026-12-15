@@ -101,7 +101,7 @@ const LOOK_EVERY_US: u64 = 20_000;
 /// A name begun this long before the prompt's end, over its last word, whose
 /// final hearing came after it, is the person answering early: people start
 /// answering as the lamp finishes (lamp-52e6, row 10: names begun 237 to
-/// 478 ms before the end). Its reply is held as a call's, but it is not a
+/// 478 ms before the end). It is not a
 /// try: its sound sits under the lamp's own voice, and the ears flag
 /// `own_voice` for 0.5 s past the end (`lamp-ears`, `own_tail_ms`), so its
 /// rise can't be read; nor can it be told from the lamp's own last word
@@ -213,8 +213,8 @@ struct Line {
 /// milliseconds.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Seen {
-    /// A final hearing, and when it was sent: its name had ended by then.
-    Hearing(Hearing, u64),
+    /// A final hearing from the name detector.
+    Hearing(Hearing),
     /// A line whose words were the lamp's name alone (#3923).
     Said(Said),
     Level(Level),
@@ -243,13 +243,10 @@ impl Seen {
         {
             return Self::Invalid;
         }
-        Self::Hearing(
-            Hearing {
-                began_ms: at_unix_ms - ago,
-                score: heard.score,
-            },
-            at_unix_ms,
-        )
+        Self::Hearing(Hearing {
+            began_ms: at_unix_ms - ago,
+            score: heard.score,
+        })
     }
 
     /// An `ears/level` reading sent at `at_unix_ms`.
@@ -267,7 +264,7 @@ impl Seen {
 
     fn at_ms(&self) -> Option<u64> {
         match self {
-            Self::Hearing(hearing, _) => Some(hearing.began_ms),
+            Self::Hearing(hearing) => Some(hearing.began_ms),
             Self::Said(said) => Some(said.began_ms),
             Self::Level(level) => Some(level.at_ms),
             Self::Speaking { at_ms, .. } => Some(*at_ms),
@@ -381,8 +378,7 @@ impl NearFlow {
 
     /// Whether the name part waits for a call (#3504): from its prompt
     /// handed to the model, through its playing, to its try's judgement. A
-    /// line begun in it that is only the lamp's name is the step's, not a
-    /// turn (`ProviderInput::StepCall`).
+    /// line containing only the name counts as evidence (`ProviderInput::StepCall`).
     pub(crate) fn waits_for_call(&self) -> bool {
         self.offer
             .as_ref()
@@ -391,30 +387,6 @@ impl NearFlow {
                 .listening
                 .as_ref()
                 .is_some_and(|listening| !listening.sentence)
-    }
-
-    /// [`Onboarding::near_holds_reply`]'s rule, on this step's own evidence.
-    pub(crate) fn holds_reply(&self, began_us: u64, at_us: u64) -> bool {
-        let Some(listening) = self.listening.as_ref() else {
-            return false;
-        };
-        // The sentence part holds nothing here: its line is held by its own
-        // window, which lets the words come back.
-        !listening.sentence
-            && at_us >= listening.ended_us
-            && at_us - listening.ended_us <= COLLECT_MS * 1_000
-            && self.seen.iter().any(|seen| match seen {
-                // The call's Unix start on the coordinator's clock, by the
-                // prompt's end read on both.
-                Seen::Hearing(hearing, heard_ms) => {
-                    call_began_ms(hearing, *heard_ms, listening.ended_ms).is_some_and(|began| {
-                        let heard_us =
-                            listening.ended_us + (began - listening.ended_ms).saturating_mul(1_000);
-                        heard_us.saturating_add(crate::activity::CALL_BEFORE_US) >= began_us
-                    })
-                }
-                _ => false,
-            })
     }
 
     /// The Unix time of `at_us` on the coordinator's clock, by the prompt's
@@ -586,13 +558,10 @@ impl NearFlow {
             seen: names_ms
                 .iter()
                 .map(|&began_ms| {
-                    Seen::Hearing(
-                        Hearing {
-                            began_ms,
-                            score: 0.98,
-                        },
-                        began_ms + 600,
-                    )
+                    Seen::Hearing(Hearing {
+                        began_ms,
+                        score: 0.98,
+                    })
                 })
                 .collect(),
             ..Self::default()
@@ -631,7 +600,7 @@ impl NearFlow {
         let mut open: Option<u64> = None;
         for seen in self.seen.drain(..) {
             match seen {
-                Seen::Hearing(hearing, _) => hearings.push(hearing),
+                Seen::Hearing(hearing) => hearings.push(hearing),
                 Seen::Said(line) => said.push(line),
                 Seen::Level(level) => levels.push(level),
                 Seen::Speaking { at_ms, speaking } => match (speaking, open) {
@@ -1167,17 +1136,6 @@ impl Onboarding {
         }
     }
 
-    /// Whether the voice holds its reply to an utterance whose speech began
-    /// at `began_us`, at `at_us` (#1803): a try's window is open, from the
-    /// prompt's end to the end of its collection (7 s), and the lamp's name
-    /// was heard in the window as the utterance began, since an answer within
-    /// a second of the name spoils the try. Something said without the name
-    /// ("skip that") is not held; the coordinator lets one with more said
-    /// than a call through too.
-    pub(crate) fn near_holds_reply(&self, began_us: u64, at_us: u64) -> bool {
-        self.near.holds_reply(began_us, at_us)
-    }
-
     /// A line begun at `began_us` whose words were the lamp's name alone
     /// (#3923, the second route's `StepCallHeard`): a call, while this step
     /// is led and its name part listens for one ([`NearFlow::text_call`]).
@@ -1474,7 +1432,7 @@ impl Onboarding {
                 .seen
                 .iter()
                 .filter_map(|seen| match seen {
-                    Seen::Hearing(hearing, _)
+                    Seen::Hearing(hearing)
                         if hearing.score >= SCORE && !own_hearing(hearing, listening.ended_ms) =>
                     {
                         Some(hearing.began_ms)
@@ -1489,7 +1447,7 @@ impl Onboarding {
             // second the try was judged unheard), so it is waited for
             // [`HIT_LATE_MS`] more.
             let nothing_yet = !self.near.seen.iter().any(|seen| match seen {
-                Seen::Hearing(hearing, _) => !own_hearing(hearing, listening.ended_ms),
+                Seen::Hearing(hearing) => !own_hearing(hearing, listening.ended_ms),
                 Seen::Said(_) => true,
                 _ => false,
             });
@@ -1516,7 +1474,7 @@ impl Onboarding {
             .seen
             .iter()
             .filter_map(|seen| match seen {
-                Seen::Hearing(hearing, _) => Some((from_end(hearing.began_ms), hearing.score)),
+                Seen::Hearing(hearing) => Some((from_end(hearing.began_ms), hearing.score)),
                 _ => None,
             })
             .collect();
@@ -1533,7 +1491,7 @@ impl Onboarding {
         // The lamp's own name heard over or just after its prompt
         // ([`ECHO_TAIL_MS`]): no call, and no gap of the person's.
         let own_heard = self.near.seen.iter().any(|seen| {
-            matches!(seen, Seen::Hearing(hearing, _) if own_hearing(hearing, listening.ended_ms))
+            matches!(seen, Seen::Hearing(hearing) if own_hearing(hearing, listening.ended_ms))
         });
         let calls_heard = heard
             .iter()
@@ -1988,26 +1946,10 @@ impl Onboarding {
     }
 }
 
-/// When a hearing's call began, for holding the reply in a try whose prompt
-/// ended at `ended_ms`: its own start, or the prompt's end for a name begun
-/// at most [`OVER_PROMPT_MS`] before it that ended after it (its final
-/// hearing, sent at `heard_ms`, came after the end). None for one begun
-/// earlier. A name begun before the end is never measured: the prompt is
-/// offered again (`near_judge`).
 /// A hearing begun before the prompt's end plus [`ECHO_TAIL_MS`]: the
 /// lamp's own voice.
 fn own_hearing(hearing: &Hearing, ended_ms: u64) -> bool {
     hearing.began_ms < ended_ms.saturating_add(ECHO_TAIL_MS)
-}
-
-fn call_began_ms(hearing: &Hearing, heard_ms: u64, ended_ms: u64) -> Option<u64> {
-    if hearing.began_ms >= ended_ms {
-        Some(hearing.began_ms)
-    } else if hearing.began_ms + OVER_PROMPT_MS >= ended_ms && heard_ms > ended_ms {
-        Some(ended_ms)
-    } else {
-        None
-    }
 }
 
 /// Persisted tries are numbers someone could have edited: each must be one

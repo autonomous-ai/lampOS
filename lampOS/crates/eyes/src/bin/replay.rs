@@ -32,6 +32,7 @@ use lamp_eyes::{
 use serde::Deserialize;
 
 const USAGE: &str = "lamp-eyes-replay --recording DIR --people FILE --models DIR [--unit FILE] [--gate LIMITS] [--bars BARS] [--cache FILE] [--out DIR]
+lamp-eyes-replay --asd DIR --visual ONNX --audio ONNX --head BIN [--out DIR] [--lookahead FRAMES] [--interpolate on|off] [--hop-ms MS] [--every N] [--region on|off] [--arrive-fps N] [--jitter-us US]
 
 Runs a recording made with lamp-eyes --record on (DIR/looks.jsonl and DIR/frames/) through
 the eyes' own detection, passing ids, hold and identity decision, a check where the recorded
@@ -54,10 +55,30 @@ person's): read when it is there, so detection and recognition run once per reco
 when it is not. Writes looks.jsonl, one line per look in the recording's format,
 checks.jsonl, one line per check with the near face's score, eye distance, turn and tilt, its
 likeness and path, a copy of timeline.jsonl and of the people file, in --out (DIR/replay by
-default, made new).";
+default, made new).
+
+With --asd, a recording at 25 frames a second (DIR/frames.bin, DIR/faces.jsonl and DIR/mfcc.f32,
+lamp_eyes::asd::replay) goes through the lamp's own Light-ASD read (LAMP_EYES_SPEAKING_ASD), its
+two encoders run by tract from their ONNX files and its head from asd_head_f32.bin; it writes
+scores.jsonl, each face's scores for each second read, in --out (DIR/asd-replay by default).
+--lookahead (5 by default: the lamp's), --interpolate (on), --hop-ms (1000) and --every (1) set the read's
+smoothing for an experiment (lamp_eyes::asd::Smoothing); --region off decodes whole frames with
+zune-jpeg instead of the faces' region with libjpeg-turbo, each frame cut to its faces' rows at its
+restart markers first, as the lamp does; --arrive-fps N
+leaves out frames evenly so only N of each 25 arrive (about 21 on a lamp); --jitter-us US moves
+each frame's timestamp by a fixed pseudo-random amount up to US either way, as a camera's are.";
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    // `--asd DIR …`: Light-ASD's read on a recording at 25 frames a second
+    // (`lamp_eyes::asd::replay`), the lamp's own code with tract's encoders.
+    if args.first().map(String::as_str) == Some("--asd") {
+        if let Err(error) = lamp_eyes::asd::replay::main(&args) {
+            eprintln!("lamp-eyes-replay --asd: {error}");
+            std::process::exit(2);
+        }
+        return;
+    }
     if let Err(error) = run(&args) {
         eprintln!("{error}");
         std::process::exit(2);
@@ -67,9 +88,7 @@ fn main() {
 /// The switches the hold and the decision read, by the eyes' names.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct Switches {
-    full_crop: bool,
     known_hold: bool,
-    known_unsure: bool,
     known_on_id: bool,
     refound: bool,
     sticky: bool,
@@ -96,9 +115,7 @@ impl Switches {
                 .is_some_and(|(_, value)| value == "on")
         };
         Self {
-            full_crop: on(who::FULL_CROP_ENVIRONMENT),
             known_hold: on(who::KNOWN_HOLD_ENVIRONMENT),
-            known_unsure: on(who::KNOWN_UNSURE_ENVIRONMENT),
             known_on_id: on(who::KNOWN_ON_ID_ENVIRONMENT),
             refound: on(who::REFOUND_ENVIRONMENT),
             sticky: on(who::STICKY_ENVIRONMENT),
@@ -114,9 +131,7 @@ impl Switches {
     /// From this process's environment, as the eyes read it.
     fn from_environment() -> Self {
         Self {
-            full_crop: who::full_crop_on(),
             known_hold: who::known_hold_on(),
-            known_unsure: who::known_unsure_on(),
             known_on_id: who::known_on_id_on(),
             refound: who::refound_on(),
             sticky: who::sticky_on(),
@@ -131,9 +146,8 @@ impl Switches {
 
     /// The hold, built as the eyes build it.
     fn held(self) -> Held {
-        Held::new(who::hold_on(self.full_crop, self.known_hold))
+        Held::new(self.known_hold)
             .following(bus_out::follows_on(self.known_hold, self.refound))
-            .unsure_holds(self.known_unsure)
             .holds_on_id(self.known_on_id)
             .sticky(self.sticky)
             .follows_near(self.follow_near)
@@ -800,9 +814,28 @@ mod tests {
         // The last line for a key wins, as systemd reads them.
         assert!(switches.refound);
         // A comment is not a setting.
-        assert!(!switches.takeover_score && !switches.full_crop);
+        assert!(!switches.takeover_score);
         assert!(switches.held().on());
         assert!(!Switches::default().held().on());
+    }
+
+    #[test]
+    fn replay_keeps_an_uncertain_match_private_with_the_hold_alone() {
+        let mut held = Switches::from_unit("Environment=LAMP_FACE_KNOWN_HOLD=on").held();
+        let now = Instant::now();
+        held.matched(now, Some("f3".into()));
+        let check = now + who::RECOGNISE_EVERY;
+        assert_eq!(held.unprinted(check, false, None), who::Unprinted::Unsure);
+        assert_eq!(
+            held.unprinted(check, true, Some("f3")),
+            who::Unprinted::Unsure
+        );
+        assert!(who::recognise_due_unsure(
+            Some(check),
+            held.unsure(),
+            true,
+            check + who::REFOUND_RETRY
+        ));
     }
 
     fn recorded(look: u64, taking: bool) -> Recorded {

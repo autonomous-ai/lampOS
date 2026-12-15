@@ -61,8 +61,12 @@ work alone does not mask input. This private candidate has no physical parity
 or latency qualification. Speech onset
 requires six consecutive blocks at probability at least 0.80; endpointing waits
 600 ms below 0.35. A missing audio block is a fault, not a fabricated endpoint.
-An utterance is limited to 120 seconds. These initial thresholds need acoustic
-tuning; they are not an addressee classifier or a completed interruption design.
+After 12,000 blocks including pre-roll, the detector sends the current
+segment through the normal endpoint path with basis `segment_limit`.
+Continued speech can start a new segment under the usual onset and admission
+checks. No artificial gap or pause is inserted. A hand stop, policy rejection
+or outage still discards the remaining speech until a pause. These initial
+thresholds need acoustic tuning.
 
 Speaker blocks contain up to 240 samples at 24 kHz. The continuous writer targets
 10–20 ms queued PCM; the shared silence/speech ledger and negotiated ALSA buffer
@@ -298,37 +302,8 @@ its selected provider session before submission. A failed answer retains its
 already-received audio and ends as `provider_failed`, with the actual request
 stage and cause. An input interrupted by an outage drains through its real
 endpoint before a fresh utterance may be submitted on the recovered session.
-Input is never replayed and no answer is requested twice, with one
-exception under `LAMP_RESEND_LOST_LINE=on` (the provider worker's
-`--resend-lost-line`, [`crate::resend`], #705): a line lost with its
-connection after it ended, before any output or tool call for it, is sent once more on the
-next ready session, under the same request, if its privacy generation is
-unchanged, it is at most 15 s long, no newer line has begun, it did not go
-on from a line before it (`continues`, `continues_cut_off`) or with the eyes'
-picture (`Attached`; a note told beside it is told again on the new session,
-and a `--camera` frame is not yet counted, which no lamp unit uses), the failure is
-one a second try mends (a barrier, write or read timeout, a transport loss,
-a peer close, a go-away, a stalled response; never a quota, a refusal or a
-silent model) and the next session is ready within 5 s of its end. Its
-answer, or the held `TurnFailed` if that try fails too, is the request's one
-outcome. The provider worker writes `line_resent` or `resend_refused` JSON
-to its journal, with the request and monotonic time. `line_resent` means
-the replacement session accepted the replay attempt, not that its answer
-was received or heard; `resend_refused` says why a held line was given up.
-These are worker journal records, not coordinator trace records. A line
-still open when its connection is lost fails as before: the coordinator
-gives its input up on the link's change (`abandon_if_changed`). The worker
-keeps each line's blocks with their own sequence numbers as they are
-offered, starts the line again with `Supervisor::try_resend_for_session`
-(lamp-gemini keeps a request lost before any output open for that, only
-with `resend_lost_lines`), offers the kept blocks again as the queue has
-room with the capture time of now (each block is stamped as it is sent again), and its End. End also waits for queue
-space: if the last audio block fills the queue, the next worker tick tries
-again without blocking capture or control. The supervisor independently
-allows only one accepted resend per request, even if that replacement
-connection is also lost before output. A newer request has its own retry.
-The second `Started` is not handed on. Off
-unless set, nothing is ever sent twice. Require remains the
+The worker never replays input or asks for an answer twice.
+Require remains the
 cancellation policy; there is no automatic assumption of an unconfirmed cut-off.
 The library's explicit Legacy entry point remains for existing callers; worker
 and coordinator must be upgraded together. See the
@@ -445,23 +420,10 @@ two observations to its standard error, counts and times only: the service's
 own token counts for each `usageMetadata` message, and each `waitingForInput`
 with the request it left unanswered, if any. Nothing is decided on either.
 
-`--faint-floor-db -47..-20` makes any capture block quieter than that, after
-cancellation, count as no speech whatever the detector scores it; without it
-every block is left to the detector. It is there for a room with other people
-in it. On lamp-4ace on 2026-10-13, with an office talking around it, a voice
-played a metre in front of the lamp arrived at a median of -15 to -23 dBFS
-over its speech blocks, and a string of things that were also taken for
-utterances, sent to the provider and heard back as "¿Qué?", at -48 dBFS or
-under: voices across the room, or the lamp's own motors. Those were taken
-for the person at the lamp going on, or cutting in, and the conversation
-checks that pass in a quiet office failed. The lamp ran with -40 that
-morning and -28 from the afternoon, when the office's own talk (a median of
--27 to -35) turned out to be answered too. What it does not help with:
-people talking to each other right beside the lamp, who are as loud as the
-person it is talking with. With `LAMP_FAINT_FLOOR_MAX_DB` in the
-environment the level is not fixed: it moves between the option's value and
-that one, following the talk that is not for the lamp
-([group-talk.md](group-talk.md), "The level follows the room").
+The detector accepts quiet speech at the same activity scores as louder
+speech. Legacy units may supply `--faint-floor-db -47..-20` as a diagnostic
+reference for room levels and audio sent to transcription. The product
+omits it. No level, hold timer or prior name is required by this stage.
 
 `--end-silence-ms 300..2000` (a multiple of 10) sets how long the detector
 waits in quiet before it decides that a person has finished. Without it

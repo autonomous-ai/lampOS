@@ -232,7 +232,7 @@ pub struct Lamp {
     /// The camera, read from the eyes' newest frame (`--sight-file`); none
     /// without one.
     camera: Option<crate::camera::Camera>,
-    /// The lamp's NPU service, for `pose` (`LAMP_NPU=on`, `crate::npu`);
+    /// The lamp's NPU service, for `pose` (`crate::npu`);
     /// none, and `pose` is told it is off.
     npu: Option<crate::npu::Npu>,
     /// Where the computers' own clips are kept (`crate::sounds`), which the
@@ -452,20 +452,6 @@ impl Lamp {
         client: &str,
         re: u64,
         name: &str,
-        ask: Value,
-    ) -> Result<Value, Error> {
-        self.motion_sending_as(client, re, name, false, ask)
-    }
-
-    /// As [`Self::motion_sending`], for a move that may wait for this
-    /// computer's own move playing (`queue`): its `done` waits longer to
-    /// begin ([`crate::motion_done::QUEUED_BEGIN_WITHIN_US`]).
-    fn motion_sending_as(
-        &mut self,
-        client: &str,
-        re: u64,
-        name: &str,
-        queued: bool,
         mut ask: Value,
     ) -> Result<Value, Error> {
         ask["replace"] = json!(true);
@@ -475,7 +461,7 @@ impl Lamp {
         if let Some(motions) = &self.motions {
             let told = {
                 let mut motions = motions.lock().expect("motions");
-                let told = motions.sent_as(client, self.asking, re, name, queued, (self.clock)());
+                let told = motions.sent(client, self.asking, re, name, (self.clock)());
                 motions.marked(client, re, lamp_body::moves::mark(datagram.as_bytes()));
                 told
             };
@@ -531,7 +517,7 @@ impl Lamp {
         self
     }
 
-    /// `pose` through lamp-npu's socket at `path` (`LAMP_NPU=on`).
+    /// `pose` through lamp-npu's socket at `path`.
     pub fn posing(mut self, path: PathBuf) -> Self {
         self.npu = Some(crate::npu::Npu::new(path));
         self
@@ -1496,7 +1482,7 @@ fn lift(held: &UnixStream) {
 /// why. Ended by the door (`listen.set true`, the computer gone), nothing
 /// is told.
 fn watch_mute(
-    reader: BufReader<UnixStream>,
+    mut reader: BufReader<UnixStream>,
     voice: &Mutex<Voice>,
     client: &str,
     seq: u64,
@@ -1505,7 +1491,7 @@ fn watch_mute(
 ) {
     let _ = reader.get_ref().set_read_timeout(None);
     let mut why = "the voice let it go".to_owned();
-    for line in reader.lines() {
+    for line in (&mut reader).lines() {
         let Ok(line) = line else { break };
         if let Ok(said) = serde_json::from_str::<Value>(&line)
             && said["outcome"] == "lifted"
@@ -1624,19 +1610,10 @@ impl Parts for Lamp {
     fn act(&mut self, client: &str, re: u64, op: &Op, _now_us: u64) -> Result<Value, Error> {
         match op {
             Op::Gesture { name } => self.motion_sending(client, re, name, json!({"gesture": name})),
-            Op::Move {
-                step_ms,
-                frames,
-                queue,
-            } => {
-                let mut ask =
+            Op::Move { step_ms, frames } => {
+                let ask =
                     json!({"move": {"name": MOVE_NAME, "step_ms": step_ms, "frames": frames}});
-                // Waits for this computer's own move playing, under the
-                // body's LAMP_BODY_MOVE_QUEUE; the body judges the rest.
-                if *queue {
-                    ask["queue"] = json!(true);
-                }
-                self.motion_sending_as(client, re, MOVE_NAME, *queue, ask)
+                self.motion_sending(client, re, MOVE_NAME, ask)
             }
             Op::Light {
                 colour: Some(colour),
@@ -2017,18 +1994,7 @@ mod tests {
         let sent: Value = serde_json::from_slice(&buffer[..length]).unwrap();
         assert_eq!(sent["move"]["frames"][1], json!([20, 0, 30, 0, 0]));
         assert_eq!(sent["priority"], "skill");
-        assert_eq!(
-            sent.get("queue"),
-            None,
-            "a move unqueued says nothing of it"
-        );
-        lamp.act("c_1", 3, &op(r#"{"id":3,"op":"move","step_ms":500,"frames":[[0,0,0,0,0],[20,0,30,0,0],[20,0,30,0,0],[0,0,0,0,0]],"queue":true}"#), 10_000_000).unwrap();
-        let length = body.recv(&mut buffer).unwrap();
-        let sent: Value = serde_json::from_slice(&buffer[..length]).unwrap();
-        assert_eq!(
-            (sent["queue"].clone(), sent["replace"].clone()),
-            (json!(true), json!(true))
-        );
+        assert_eq!(sent["replace"], json!(true));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -2482,7 +2448,7 @@ mod tests {
         (path, serving)
     }
 
-    /// `pose` (#7415): off without `LAMP_NPU`'s socket; never while the
+    /// `pose` (#7415): off without an NPU socket; never while the
     /// lamp is private, or with no watch to say it isn't; else sent on to
     /// lamp-npu off the door's lock, its answer given back, and dropped if
     /// the lamp turned private meanwhile.
@@ -3753,6 +3719,50 @@ mod tests {
         );
         assert_eq!(told.lock().unwrap().len(), 1);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A mute held on a fresh connection to a fake voice.
+    fn held_mute(
+        dir: &std::path::Path,
+    ) -> (Lamp, Told, std::os::unix::net::UnixListener, UnixStream) {
+        let path = dir.join("say.sock");
+        let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+        let (events, told) = kept();
+        let mut lamp = Lamp::new(None, None, Some(path), "boot".into(), events);
+        let off = op(r#"{"id":5,"op":"listen.set","on":false}"#);
+        let taking = later(lamp.reply("c_1", 5, &off, 0));
+        let (held, line) = accepted(&listener);
+        assert_eq!(line, json!({"skill": "control", "listen": false}));
+        say(&held, r#"{"outcome":"muted"}"#);
+        assert_eq!(taking.join().unwrap().unwrap(), json!({"mute": "held"}));
+        (lamp, told, listener, held)
+    }
+
+    #[test]
+    fn a_dropped_connection_ends_the_mute() {
+        let here = dir("mute-drop");
+        let (_lamp, told, listener, held) = held_mute(&here);
+        drop(held);
+        until_told(&told, 1);
+        assert_eq!(told.lock().unwrap()[0].1["how"], "cut_short");
+        untouched(&listener);
+        let _ = std::fs::remove_dir_all(&here);
+    }
+
+    #[test]
+    fn a_hands_lift_ends_the_mute() {
+        let here = dir("mute-hand");
+        let (_lamp, told, listener, held) = held_mute(&here);
+        say(&held, r#"{"outcome":"lifted","why":"a hand on the head"}"#);
+        drop(held);
+        until_told(&told, 1);
+        assert_eq!(
+            told.lock().unwrap()[0].1,
+            json!({"ev": "done", "re": 5, "how": "cut_short", "why": "a hand on the head"})
+        );
+        std::thread::sleep(Duration::from_millis(400));
+        untouched(&listener);
+        let _ = std::fs::remove_dir_all(&here);
     }
 
     /// docs/control.md, "Turns and listening": a computer gone (its last

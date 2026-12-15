@@ -1,5 +1,5 @@
 //! A skill's `do.task` and its `grants` said back, and the person's yes
-//! to them (#6071 PR 2, #6305; `LAMP_SKILL_TASKS`, off unless `on`).
+//! to them (#6071 PR 2, #6305).
 //!
 //! A skill from the Skills Store, or pushed by the owner's own paired
 //! computer, may carry a `scripts/` folder and one `do.task` step that
@@ -51,34 +51,6 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-/// The switch, in `lamp-voice`, `lamp-skills` and its manage helper. `on`
-/// only.
-pub const ENVIRONMENT: &str = "LAMP_SKILL_TASKS";
-
-#[cfg(test)]
-thread_local! {
-    /// The switch as a test of this thread sets it.
-    static ON_HERE: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
-}
-
-/// Whether a skill's tasks are on in this process.
-pub fn on() -> bool {
-    #[cfg(test)]
-    if let Some(on) = ON_HERE.with(std::cell::Cell::get) {
-        return on;
-    }
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
-}
-
-/// The switch for this test's thread alone.
-#[cfg(test)]
-pub fn set_on_here(on: Option<bool>) {
-    ON_HERE.with(|here| here.set(on));
-}
-
-/// What a skill's tasks are told with the switch off.
-pub const OFF: &str = "a skill's tasks are off on this lamp (LAMP_SKILL_TASKS is not on)";
-
 /// lamp-control's owner's socket (`lamp-control serve --admin-socket`),
 /// where the owner's yeses to skills' tasks are recorded and checked
 /// (`lamp_control::task_yes`).
@@ -129,7 +101,7 @@ pub const NEVER: &str = "skills";
 /// `google_calendar-write`; #6432's names), its code and whether it writes,
 /// with `LAMP_AGENT_SERVICES` on in this process
 /// ([`crate::made_skill::agent_services_here`]); `None` for any other name,
-/// and for every name with the switch off.
+/// and for every name when that is off.
 pub fn service_grant(name: &str) -> Option<(&str, bool)> {
     if !crate::made_skill::agent_services_here() {
         return None;
@@ -149,12 +121,6 @@ pub fn service_words(name: &str) -> Option<String> {
         format!("reads your {service}")
     })
 }
-
-/// The switch for a task's network grant ([`NET`]), in lamp-tasks,
-/// lamp-skills and its manage helper, lamp-control and the voice. `on`
-/// only; off, `net` is no grant and every run stays off the network
-/// (`LAMP_NS_NET=run`).
-pub const NET_ENVIRONMENT: &str = "LAMP_TASK_NET";
 
 /// The task grant that keeps the run on the lamp's network (with
 /// [`NET_ENVIRONMENT`] on): never one of lamp-control's own, so it is never
@@ -212,10 +178,7 @@ thread_local! {
 
 /// Whether a task's network grant is on in this process.
 pub fn net_on() -> bool {
-    if let Some(on) = NET_HERE.with(std::cell::Cell::get) {
-        return on;
-    }
-    std::env::var(NET_ENVIRONMENT).ok().as_deref() == Some("on")
+    NET_HERE.with(std::cell::Cell::get).unwrap_or(true)
 }
 
 /// The network grant's switch for this test's thread alone: tests only.
@@ -223,14 +186,6 @@ pub fn net_on() -> bool {
 pub fn set_net_here(on: Option<bool>) {
     NET_HERE.with(|here| here.set(on));
 }
-
-/// The switch for a run granted [`NET`] on a gateway agent (OpenClaw,
-/// #7742), in lamp-tasks (`lamp_tasks::skill_task::GATEWAY_NET_SWITCH`)
-/// and the voice: `on` only. With it and [`NET_ENVIRONMENT`] on, such a
-/// run's script reaches the public web from its own skill-start fence, so
-/// a make on OpenClaw may write a task whose own script fetches from the
-/// web (`make_skill_local`); off, as before.
-pub const GATEWAY_NET_ENVIRONMENT: &str = "LAMP_TASK_NET_GATEWAY";
 
 thread_local! {
     /// [`GATEWAY_NET_ENVIRONMENT`] as a test of this thread sets it.
@@ -240,10 +195,7 @@ thread_local! {
 /// Whether a gateway agent's run granted [`NET`] is on in this process:
 /// [`GATEWAY_NET_ENVIRONMENT`] `on` and [`net_on`].
 pub fn gateway_net_on() -> bool {
-    net_on()
-        && GATEWAY_NET_HERE
-            .with(std::cell::Cell::get)
-            .unwrap_or_else(|| std::env::var(GATEWAY_NET_ENVIRONMENT).ok().as_deref() == Some("on"))
+    net_on() && GATEWAY_NET_HERE.with(std::cell::Cell::get).unwrap_or(true)
 }
 
 /// [`GATEWAY_NET_ENVIRONMENT`] for this test's thread alone: tests only.
@@ -761,8 +713,7 @@ pub struct Here {
 
 /// The ask for the yes to the skill `skill`'s task, said unasked when its
 /// trigger fires and lamp-skills finds no yes for its folder (#6071's V2;
-/// `{"skill", "task_yes": true}` on the say service): with the switch on,
-/// outside the lamp's quiet hours (or in them, the owner having asked for
+/// `{"skill", "task_yes": true}` on the say service): outside the lamp's quiet hours (or in them, the owner having asked for
 /// the skill by voice just before, `here.asked_by_voice`, #7180), and only
 /// where it can be said whole
 /// (`here`); then the skill as the manage helper reads it now (`asks`,
@@ -777,9 +728,6 @@ pub fn asked_aloud(
     keep: impl FnOnce(&Value) -> Result<(), String>,
     now_unix_ms: u64,
 ) -> Result<String, String> {
-    if !on() {
-        return Err(OFF.into());
-    }
     if here.quiet_hours && !here.asked_by_voice {
         return Err(QUIET_HOURS.into());
     }
@@ -813,7 +761,7 @@ pub fn asked_aloud(
     Ok(note)
 }
 
-/// [`asked_aloud`] on the lamp: the switch, the lamp's quiet hours, the
+/// [`asked_aloud`] on the lamp: the lamp's quiet hours, the
 /// private room or the owner seen alone, the manage helper and lamp-control,
 /// and [`ASKED_FILE`].
 pub fn asked_aloud_here(skill: &str) -> Result<String, String> {
@@ -963,7 +911,7 @@ fn asked_in_from(
     now: Instant,
     now_unix_ms: u64,
 ) -> String {
-    if !on() || !text.starts_with(ASKED_OPENS) {
+    if !text.starts_with(ASKED_OPENS) {
         return text;
     }
     let note = text.clone();
@@ -1555,7 +1503,7 @@ mod tests {
     }
 
     /// LAMP_AGENT_SERVICES: a connector skill's service grants are said
-    /// back in plain words, the send's yes named, only with the switch on;
+    /// back in plain words, the send's yes named, only with it on;
     /// off, or an unknown service, by its name as any unknown grant.
     #[test]
     fn service_grants_are_said_back_plainly_only_on() {
@@ -1862,13 +1810,12 @@ mod tests {
         crate::made_skill::set_scripts_here(None);
     }
 
-    /// With the switch on, `make_skill` offers the read-back and the yes
+    /// `make_skill` offers the read-back and the yes
     /// for a skill's task, within the link's bounds, writes on or off.
     #[test]
     fn the_read_back_is_offered_with_tasks_within_the_bounds() {
         for writes in [false, true] {
             crate::made_skill::set_writes_here(Some(writes));
-            set_on_here(Some(true));
             let tool = crate::make_skill_local::tool();
             assert!(
                 tool.description.len() <= 1_024,
@@ -1881,12 +1828,8 @@ mod tests {
             assert!(parameters.to_string().len() <= 4_096);
             assert!(parameters["properties"][crate::make_skill_local::READ_BACK].is_object());
             assert!(parameters["properties"][skill_write_yes::APPROVE_ID].is_object());
-            set_on_here(Some(false));
-            let tool = crate::make_skill_local::tool();
-            assert!(!tool.description.contains("what a skill on the lamp uses"));
         }
         crate::made_skill::set_writes_here(None);
-        set_on_here(None);
     }
 
     /// A socket at `path` answering each of `answers` in turn, one a
@@ -1952,7 +1895,7 @@ mod tests {
                 json!({"agreed": true}),
                 json!({"agreed": false, "why": "changed"}),
                 json!({"agreed": false, "why": "waiting"}),
-                json!({"error": OFF}),
+                json!({"error": "no such task"}),
             ],
         );
         let sha256 = "ab".repeat(32);
@@ -1960,7 +1903,7 @@ mod tests {
         assert_eq!(check(), Ok(Agreement::Agreed));
         assert_eq!(check(), Ok(Agreement::Changed));
         assert_eq!(check(), Ok(Agreement::Waiting));
-        assert_eq!(check(), Err(OFF.to_owned()));
+        assert_eq!(check(), Err("no such task".to_owned()));
         assert_eq!(checks.join().unwrap()[0][CHECK]["name"], "photo-booth");
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -1976,7 +1919,6 @@ mod tests {
     /// A task's ask said unasked (#6071's V2): what the say service is told
     /// to say, and what it kept for the worker.
     fn asked_unasked(here: Here, task: TaskAsks) -> (Result<String, String>, Option<Value>) {
-        set_on_here(Some(true));
         let mut kept = None;
         let note = asked_aloud(
             "photo-booth",
@@ -1991,7 +1933,6 @@ mod tests {
             },
             1_000,
         );
-        set_on_here(None);
         (note, kept)
     }
 
@@ -2195,7 +2136,6 @@ mod tests {
             owner_sees_alone: true,
             asked_by_voice: true,
         };
-        set_on_here(Some(true));
         let mut kept = None;
         let note = asked_aloud(
             "photo-booth",
@@ -2226,7 +2166,7 @@ mod tests {
 
     /// Not said whole here, nothing is said and nothing kept, so the next
     /// trigger asks again: the lamp's quiet hours, outside the private room
-    /// with the owner not seen alone, the switch off; and nothing is asked
+    /// with the owner not seen alone; and nothing is asked
     /// of a task agreed already, of a name with no task, or of a skill the
     /// helper can't read now.
     #[test]
@@ -2242,7 +2182,6 @@ mod tests {
             asked_by_voice: false,
         };
         for (here, why) in [(quiet, QUIET_HOURS), (others, NOT_WHOLE_HERE)] {
-            set_on_here(Some(true));
             let refused = asked_aloud(
                 "photo-booth",
                 here,
@@ -2252,16 +2191,6 @@ mod tests {
             );
             assert_eq!(refused.unwrap_err(), why);
         }
-        set_on_here(Some(false));
-        let off = asked_aloud(
-            "photo-booth",
-            alone(),
-            |_| panic!("read"),
-            |_| panic!("kept"),
-            1,
-        );
-        assert_eq!(off.unwrap_err(), OFF);
-        set_on_here(Some(true));
         let agreed = asked_aloud(
             "photo-booth",
             alone(),
@@ -2280,7 +2209,6 @@ mod tests {
             1,
         );
         assert!(busy.is_err());
-        set_on_here(None);
         assert!(!skill_write_yes::awaited(Instant::now()));
     }
 
@@ -2340,16 +2268,13 @@ mod tests {
         };
         let now = Instant::now();
         let ask = |task: TaskAsks, at: u64| {
-            set_on_here(Some(true));
-            let said = asked_aloud(
+            asked_aloud(
                 &task.name.clone(),
                 alone(),
                 |_| Ok(Some(task)),
                 |kept| keep_one(&path, kept, at),
                 at,
-            );
-            set_on_here(None);
-            said
+            )
         };
         let first = ask(booth(false), 1_000).unwrap();
         // Asked together: the second is refused, not said.
@@ -2371,7 +2296,6 @@ mod tests {
         // doesn't know of the worker's wait; its turn in the worker is
         // silent, never replacing the first's wait, and its ask stays kept.
         let second = ask(timer(), 2_000).unwrap();
-        set_on_here(Some(true));
         let told = asked_in_from(&path, 6, second, now, 2_010);
         assert_eq!(told, ASKED_WAITS_TURN);
         assert!(skill_write_yes::waits(&id));
@@ -2392,7 +2316,6 @@ mod tests {
         let later = 2_000 + ASKED_WITHIN_MS + 1;
         let second = ask(timer(), later).unwrap();
         assert!(second.contains(&line(&timer())), "{second}");
-        set_on_here(Some(true));
         let told = asked_in_from(&path, 8, second, now, later + 10);
         assert!(told.contains("approve_id"), "{told}");
         assert!(skill_write_yes::awaited(now));
@@ -2401,7 +2324,6 @@ mod tests {
         crate::thread::write_file(&path, &stale.to_string()).unwrap();
         assert!(keep_one(&path, &stale, 10_000 + ASKED_WITHIN_MS + 1).is_ok());
         assert!(keep_one(&path, &stale, 5_000).is_ok());
-        set_on_here(None);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -2468,7 +2390,6 @@ mod tests {
     /// `task`'s ask at `at` as the say service builds it: its note, and
     /// what it keeps for the worker.
     fn noted(task: TaskAsks, at: u64) -> (String, Value) {
-        set_on_here(Some(true));
         let mut kept = None;
         let note = asked_aloud(
             &task.name.clone(),
@@ -2544,7 +2465,6 @@ mod tests {
                 "{case}: B survives"
             );
             assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1, "{case}");
-            set_on_here(Some(true));
             let told = asked_in_from(&path, 5, b, now, take_at + 10);
             assert!(skill_write_yes::waits(&approve_id(&told)), "{case}");
             assert!(!path.exists(), "{case}");
@@ -2558,7 +2478,6 @@ mod tests {
         assert_eq!(take_kept(&path, &a, 1_030), Some(a_kept));
         assert!(!path.exists());
         skill_write_yes::clear_for_test();
-        set_on_here(None);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -2589,7 +2508,6 @@ mod tests {
     /// kept.
     fn admitting_worker(dir: &Path) {
         let path = dir.join("task-asked.json");
-        set_on_here(Some(true));
         let now = Instant::now();
         let a = admit_step(dir, "a-note");
         let told = asked_in_from(&path, 5, a, now, 1_030);
@@ -2605,7 +2523,6 @@ mod tests {
                 .unwrap()
                 .contains("desk-timer")
         );
-        set_on_here(None);
     }
 
     /// One admission point for a task's yes (Second's audit on #6000,
@@ -2636,7 +2553,6 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("task-asked.json");
         let ask = |task: TaskAsks, at: u64| {
-            set_on_here(Some(true));
             asked_aloud(
                 &task.name.clone(),
                 alone(),
@@ -2685,7 +2601,6 @@ mod tests {
                 .unwrap()
                 .contains("desk-timer")
         );
-        set_on_here(None);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

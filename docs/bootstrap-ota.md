@@ -421,7 +421,7 @@ rootfs package; the pin is applied when `lamp-cmedia-speaker.service` next runs
 |---|---|---|---|---|---|
 | `standard` | Jieli `device_micro2` | CMedia `device_cmedia` | Base speaker | Base defaults | Disabled |
 | `pro` | Jieli `device_micro2` | CMedia `device_cmedia` | Base speaker | Base defaults | Enabled on `orangepi_sun60`, bus `0` |
-| `pro-respeaker-lite` | ReSpeaker Lite processed left input | Onboard ES8389 (`sndi2s4`) | ReSpeaker Lite softvol `Speaker` | 35 / 35 | Enabled on `orangepi_sun60`, bus `0` |
+| `pro-respeaker-lite` | ReSpeaker Lite processed left input | Onboard ES8389 (`sndi2s4`) | ReSpeaker Lite, softvol `Speaker` on card `allwinnerhdmi` | 35 / 35 | Enabled on `orangepi_sun60`, bus `0` |
 | `pro-xvf3800` | XVF3800 (`Array`) | Onboard ES8389 (`sndi2s4`) | XVF3800 | 77 / 77 | Enabled on `orangepi_sun60`, bus `0` |
 
 Each Pro directory contains `profile.json` with
@@ -431,8 +431,8 @@ disables SEN63C, so it does not start acquisition, write the SEN63C bus clock,
 poll the environment UI or qualify for the environment skill. SEN55/SCD41
 and boards without matching entries remain disabled even on Pro.
 
-`pro-respeaker-lite` preserves the former `pro` overlay in full, including its
-ALSA, udev and softvol service files: HAL AEC enabled, Silero threshold `0.10`,
+`pro-respeaker-lite` preserves the former `pro` overlay's udev and softvol service files
+(its ALSA file now has the standard lamp's shape, below): HAL AEC enabled, Silero threshold `0.10`,
 Live off, and always-on uplink. `pro` is Standard audio plus SEN63C only:
 it has no `rootfs/`, `.env`, ALSA, udev, service or volume override. Its rendered
 ALSA configuration and safety bounds are byte-identical to Standard;
@@ -442,9 +442,16 @@ The common renderer only adds the selected profile's saved-volume namespace
 AEC off, Live on and always-on uplink.
 
 ReSpeaker Lite (XMOS XU316, USB `2886:0019`, ALSA card `Lite`) uses S16_LE
-2 ch 16 kHz audio. `pro-respeaker-lite` requires its speaker wired through Lite. This card has no ALSA mixer; a udev-triggered oneshot opens
-the PCM before `hal.service` to create the softvol control for boot volume
-restore. The 35% setting was tuned on the Lite assembly, not calibrated as an
+2 ch 16 kHz audio. `pro-respeaker-lite` requires its speaker wired through Lite; HAT v2 boards
+are wired this way. Its `/etc/asound.conf` has the standard lamp's shape moved onto the Lite
+(#9865): `device_speaker` is a softvol `Speaker` (-30..0 dB) on card `allwinnerhdmi`, the
+control `lamp-actions` and setup's first volume drive, over a plug straight onto `hw:Lite`.
+The plug converts lamp-voice's bounded speaker format (24 kHz mono, 480/960 frames) to the
+card's; the dmix the file had before (1280-frame buffer) refused it, and lamp-voice exited in a
+restart loop. `device_micro2` is the Lite's processed capture and `device_micro1` the onboard
+ES8389. This card has no ALSA mixer; a udev-triggered oneshot
+(`respeaker-lite-softvol.service`) opens `device_speaker` before `hal.service` to create the
+softvol control for boot volume restore. The 35% setting was tuned on the Lite assembly, not calibrated as an
 acoustic equivalence across devices. Standard retains its audio defaults and
 ceiling. The renderer does not detect, flash or retune attached hardware.
 

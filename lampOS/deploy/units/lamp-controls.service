@@ -23,6 +23,10 @@ SyslogIdentifier=lamp-controls
 NoNewPrivileges=yes
 ProtectSystem=strict
 ReadWritePaths=/run/lampos-bus
+# The touch strip's claim uses the service user's runtime folder.
+RuntimeDirectory=lampos-controls
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
 ProtectHome=yes
 PrivateTmp=yes
 

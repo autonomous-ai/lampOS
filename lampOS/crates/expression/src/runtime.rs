@@ -3,9 +3,9 @@ use crate::{Catalogue, Engine, Input, Output};
 use lamp_bus::{Bus, Message, Publisher, Subscriber};
 use lamp_msgs::{
     ClockStamp, ControlGesture, Diagnostic, ExpressionBody, ExpressionLight, ExpressionState,
-    Faces, JointState, Level, Light, NameHeard, PersonActivity, RoomActivity, RoomState,
-    ScheduleDue, Speech, SuddenSound, TouchEvent, TouchState, VoiceMute, VoicePlayout,
-    VoiceProgress, VoiceRemarked, VoiceSound, VoiceState, VoiceTiming,
+    Faces, JointState, Level, Light, NameHeard, PersonActivity, RoomState, ScheduleDue, Speech,
+    SuddenSound, TouchEvent, TouchState, VoiceMute, VoicePlayout, VoiceProgress, VoiceSound,
+    VoiceState, VoiceTiming,
 };
 use std::{
     fs::{self, File, OpenOptions},
@@ -47,40 +47,6 @@ pub const HEAD_INPUTS: [(&str, &str); 3] = [
     (TouchState::TOPIC, TouchState::TYPE),
     (VoiceMute::TOPIC, VoiceMute::TYPE),
 ];
-/// The voice's remarks about the lamp (#4175), read only with
-/// `LAMP_REMARK_GLANCE=on`.
-pub const REMARK_INPUTS: [(&str, &str); 1] = [(VoiceRemarked::TOPIC, VoiceRemarked::TYPE)];
-/// What the person at the desk is doing (`room/activity`), read only with
-/// `LAMP_EXPRESSION_HEAD_DOWN=on`: a head held down a few seconds stops the
-/// expressive moves.
-pub const HEAD_DOWN_INPUTS: [(&str, &str); 1] = [(RoomActivity::TOPIC, RoomActivity::TYPE)];
-/// `on`, and nothing else.
-pub const HEAD_DOWN_ENVIRONMENT: &str = "LAMP_EXPRESSION_HEAD_DOWN";
-/// How long `room/activity`'s `head_down` must have held before it stops the
-/// expressive moves: a glance down does not (the eyes already say it only
-/// after their own dwell).
-pub const HEAD_DOWN_HELD_S: u32 = 3;
-
-/// Whether `room/activity` says the head is down and has held for
-/// [`HEAD_DOWN_HELD_S`]: any other state, or a glance down, is not.
-pub fn head_down_held(activity: &RoomActivity) -> bool {
-    activity.state == lamp_msgs::Activity::HeadDown && activity.for_s >= HEAD_DOWN_HELD_S
-}
-
-/// Whether [`HEAD_DOWN_ENVIRONMENT`] is `on`.
-pub fn head_down_on(value: Option<&str>) -> bool {
-    value == Some("on")
-}
-
-/// Whether a `lamp/online` message says the internet cannot be reached: only
-/// a fresh, valid one with `online` false. Stale, absent or unknown is not.
-pub fn offline_in(message: Option<lamp_bus::Message>) -> bool {
-    message
-        .filter(|message| !message.expired)
-        .and_then(|message| message.parse::<lamp_msgs::Online>().ok())
-        .filter(|online| online.check().is_ok())
-        .is_some_and(|online| online.online == Some(false))
-}
 
 /// Whether the last `voice/privacy` said is the privacy switch closed. It
 /// is open only when that lease is valid and says `physical_muted: false`;
@@ -154,26 +120,8 @@ pub fn sleep_claim_line(claim: Option<&lamp_msgs::ExpressionSleepClaim>) -> Stri
 /// How often the live service tells the planner the local time of day.
 pub const DAYTIME_EVERY_US: u64 = 60_000_000;
 const DRAIN_LIMIT: usize = 32;
-pub const REST_REQUESTS_ENVIRONMENT: &str = "LAMP_REST_REQUESTS";
-
-pub fn rest_requests_on(value: Option<&str>) -> bool {
-    value == Some("on")
-}
-
-/// Asleep for the night, the voice thinking does not wake the lamp, only
-/// its own answer does (#1672), and its counted name stirs it rather than
-/// waking it (#4285); the same switch as lamp-skills'. Off unless set.
-pub const REST_THROUGH_SOUNDS_ENVIRONMENT: &str = "LAMP_REST_THROUGH_SOUNDS";
 
 pub fn rest_through_sounds_on(value: Option<&str>) -> bool {
-    value == Some("on")
-}
-
-/// A glance when someone in a busy room said something about the lamp and
-/// the voice said nothing (#4175). Off unless set.
-pub const REMARK_GLANCE_ENVIRONMENT: &str = "LAMP_REMARK_GLANCE";
-
-pub fn remark_glance_on(value: Option<&str>) -> bool {
     value == Some("on")
 }
 
@@ -271,8 +219,6 @@ pub fn input_from_message(
     let expected = INPUTS
         .iter()
         .chain(&HEAD_INPUTS)
-        .chain(&REMARK_INPUTS)
-        .chain(&HEAD_DOWN_INPUTS)
         .find(|(name, _)| *name == topic)
         .ok_or_else(|| invalid(format!("unsupported expression input {topic}")))?
         .1;
@@ -373,17 +319,7 @@ pub fn input_from_message(
             stamp,
             value: message.parse()?,
         },
-        RoomActivity::TOPIC => Input::HeadDown {
-            stamp,
-            down: head_down_held(&message.parse()?),
-        },
-        VoiceRemarked::TOPIC => Input::Remarked {
-            stamp,
-            value: message.parse()?,
-        },
-        _ => unreachable!(
-            "INPUTS, HEAD_INPUTS, REMARK_INPUTS, HEAD_DOWN_INPUTS and this match list the same topics"
-        ),
+        _ => unreachable!("INPUTS, HEAD_INPUTS and this match list the same topics"),
     })
 }
 
@@ -548,9 +484,6 @@ pub struct Service {
     /// Asked before each time of day is given: only a clock it says is
     /// set gives one (`--kernel-clock`, #830). None: every clock does.
     clock_set: Option<fn() -> Option<bool>>,
-    /// Reads `lamp/online` once a second for the listening face
-    /// (`--offline-face`, #830), and when it last did.
-    online: Option<(Bus, Option<u64>)>,
     /// Mood's last state, read four times a second, for the lamp's one
     /// breath (#1670), and when it was last looked for.
     mood: Option<(Bus, Option<u64>, Option<lamp_bus::Message>)>,
@@ -565,7 +498,7 @@ pub struct Service {
     /// nothing is asked of the body or the light.
     pause: lamp_body::pause_in::PauseIn,
     paused: bool,
-    /// With `LAMP_BODY_ENERGY=on` (#6893), the character's energy level,
+    /// The character's energy level (#6893),
     /// read as the body reads it.
     energy: Option<lamp_body::energy_in::EnergyIn>,
     rest: Option<(Subscriber, Publisher)>,
@@ -645,7 +578,6 @@ impl Service {
             local: None,
             last_daytime: None,
             clock_set: None,
-            online: None,
             mood: None,
             mood_said: lamp_msgs::MoodTaken::default(),
             privacy: None,
@@ -664,7 +596,7 @@ impl Service {
         })
     }
 
-    /// Opt-in intake only; Expression retains its existing actuator writers.
+    /// Rest intake only; Expression retains its existing actuator writers.
     /// Manual sleep is followed even when the optional head animation is off.
     pub fn with_rest_requests(mut self, bus: &Bus) -> io::Result<Self> {
         use lamp_msgs::{ExpressionRestRequest, ExpressionRestState};
@@ -720,28 +652,6 @@ impl Service {
         Ok(self)
     }
 
-    /// Also read the voice's remarks about the lamp (`voice/remarked`,
-    /// #4175), for the glance at a remark the catalogue was given. Off unless
-    /// `LAMP_REMARK_GLANCE=on`.
-    /// Also read what the person at the desk is doing (`room/activity`), so a
-    /// head held down stops the expressive moves. Off unless
-    /// `LAMP_EXPRESSION_HEAD_DOWN=on`.
-    pub fn with_head_down(mut self, bus: &Bus) -> io::Result<Self> {
-        for (topic, kind) in HEAD_DOWN_INPUTS {
-            self.inputs
-                .push(bus.subscribe_typed(topic, "expression", kind)?);
-        }
-        Ok(self)
-    }
-
-    pub fn with_remark_glance(mut self, bus: &Bus) -> io::Result<Self> {
-        for (topic, kind) in REMARK_INPUTS {
-            self.inputs
-                .push(bus.subscribe_typed(topic, "expression", kind)?);
-        }
-        Ok(self)
-    }
-
     /// Tell the planner the local time of day, from the wall clock this many
     /// minutes east of UTC, at once and every minute: sleep comes only at
     /// night (docs/alive.md).
@@ -766,13 +676,6 @@ impl Service {
         self
     }
 
-    /// Draws listening as not ready while `lamp/online` says the internet
-    /// cannot be reached (#830). A value gone stale, or none, is online.
-    pub fn with_offline_face(mut self, bus: &Bus) -> Self {
-        self.online = Some((bus.clone(), None));
-        self
-    }
-
     /// Gives the time of day only while `set` says the clock is set. With
     /// none given the lamp knows no night, so it does not fall asleep or
     /// wake by a wrong clock (#830, `docs/offline.md`).
@@ -782,8 +685,7 @@ impl Service {
     }
 
     /// Read the character's energy level (`character/energy`, #6893): above
-    /// 1 a pause nod may come sooner after the last. Off unless
-    /// `LAMP_BODY_ENERGY=on`.
+    /// 1 a pause nod may come sooner after the last.
     pub fn with_energy(mut self, bus: &Bus) -> Self {
         self.energy = Some(lamp_body::energy_in::EnergyIn::on(bus.clone()));
         self
@@ -817,13 +719,6 @@ impl Service {
                 *said = Some(claim.clone());
             }
             self.engine.set_sleep_claim(began, claim.as_ref());
-        }
-        if let Some((bus, looked)) = self.online.as_mut()
-            && looked.is_none_or(|at| began.saturating_sub(at) >= 1_000_000)
-        {
-            *looked = Some(began);
-            let offline = offline_in(bus.latest(lamp_msgs::Online::TOPIC).ok().flatten());
-            self.engine.set_offline(offline);
         }
         if let Some((bus, looked, state)) = self.mood.as_mut() {
             if looked.is_none_or(|at| began.saturating_sub(at) >= 250_000) {
@@ -1451,48 +1346,5 @@ mod unplug_tests {
         fixture.step(unix_ms());
         assert!(fixture.service.counts.output_errors > 0);
         assert!(!fixture.ack());
-    }
-}
-
-#[cfg(test)]
-mod head_down_tests {
-    use super::*;
-    use lamp_msgs::Activity;
-
-    fn said(state: Activity, for_s: u32) -> RoomActivity {
-        RoomActivity {
-            state,
-            for_s,
-            sitting_s: 600,
-            baseline: true,
-            yawns: 0,
-        }
-    }
-
-    #[test]
-    fn only_a_head_held_down_a_few_seconds_stops_the_moves() {
-        assert!(head_down_held(&said(Activity::HeadDown, 3)));
-        assert!(head_down_held(&said(Activity::HeadDown, 120)));
-        assert!(
-            !head_down_held(&said(Activity::HeadDown, 2)),
-            "a glance down"
-        );
-        for other in [Activity::Away, Activity::AtDesk, Activity::LeaningIn] {
-            assert!(!head_down_held(&said(other, 120)), "{other:?}");
-        }
-    }
-
-    #[test]
-    fn the_switch_is_on_for_on_and_nothing_else() {
-        assert!(head_down_on(Some("on")));
-        for other in [None, Some(""), Some("1"), Some("true"), Some("ON")] {
-            assert!(!head_down_on(other), "{other:?}");
-        }
-        assert_eq!(HEAD_DOWN_ENVIRONMENT, "LAMP_EXPRESSION_HEAD_DOWN");
-        assert!(
-            HEAD_DOWN_INPUTS
-                .iter()
-                .all(|(topic, _)| *topic == "room/activity")
-        );
     }
 }

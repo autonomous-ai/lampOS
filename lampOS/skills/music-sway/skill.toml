@@ -1,7 +1,7 @@
 # Music sway (#1669, the owner, 19 Oct 07:2x: "a small sway while music
 # plays ... rare and small, and never while the lamp is speaking or someone
 # is talking to it"; docs/creature.md, Joys). It reads ears/classes
-# (only with LAMP_EARS_CLASSES=on in lamp-ears, set in the product unit
+# (from lamp-ears, in the product
 # since #5748) and sways its head a little, once,
 # when music has played in the room for a while. Written to lamp-skills'
 # schema (docs/skills.md).
@@ -26,7 +26,7 @@ for = "20s"               # music that goes on, not a ringtone or a clip from a 
 gap = "5s"                # a quiet bar or a missed score does not end the music
 rearm = { below = 0.3, for = "5m" }  # once a piece of music; again only after five minutes without it
 cooldown = "30m"          # rare: at most twice an hour, whatever plays
-lively = true             # with LAMP_BODY_ENERGY=on, cooldown and rearm follow the energy level (#6893); level 1 as written
+lively = true             # with the energy level, cooldown and rearm follow the energy level (#6893); level 1 as written
 wait = "1m"               # a turn when the 20 s come (lamp-52e6, 22 Oct: the voice took a piano for speech): it sways once the turn ends, while the music still plays
 
 [[while]]                 # no hand on the lamp: never while someone adjusts the head (the reviewer on #1927)

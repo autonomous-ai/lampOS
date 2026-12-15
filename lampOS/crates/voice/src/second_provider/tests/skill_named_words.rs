@@ -620,12 +620,9 @@ fn a_held_yes_leaves_yes_please_to_the_held_question() {
                         asker: (7, crate::remember::person_id("A")),
                         at: Instant::now(),
                         asked: true,
-                        spelling: false,
-                        carried: false,
                         line: None,
                         asked_again: false,
                         one_face: false,
-                        near: None,
                         offered_alone: false,
                         face_yes: false,
                     });

@@ -401,7 +401,6 @@ fn the_tool_takes_a_change_within_the_bound() {
     crate::make_no_asks::set_here(Some(true));
     crate::made_skill::set_writes_here(Some(true));
     crate::made_skill::set_scripts_here(Some(true));
-    crate::skill_task_yes::set_on_here(Some(true));
     let tool = tool();
     assert_eq!(tool.name, FUNCTION);
     for part in [
@@ -452,7 +451,6 @@ fn the_tool_takes_a_change_within_the_bound() {
     );
     assert_eq!(as_make_argument(NAME), CHANGE);
     assert_eq!(as_make_argument("request"), "request");
-    crate::skill_task_yes::set_on_here(None);
     crate::made_skill::set_scripts_here(None);
     crate::made_skill::set_writes_here(None);
     crate::make_no_asks::set_here(None);

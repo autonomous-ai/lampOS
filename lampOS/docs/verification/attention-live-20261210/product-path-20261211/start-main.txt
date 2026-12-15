@@ -1,0 +1,53 @@
+active eyes active npu active
+exe eyes 9a9aed3fb89cd1564f4e91522248e370e1ae99054f5e859a5806d0df3a9b7015
+exe npu 43ec980eca9710fba0f4983077e40007944e46716abe6238eceb9b3570fc8104
+envnow eyes LAMP_BUS=on
+envnow eyes LAMP_ACTIVITY=place
+envnow eyes LAMP_EYES_SPEAKING=on
+envnow eyes LAMP_MEMORY_STABLE_ID=on
+envnow eyes LAMP_PRESENCE=on
+envnow eyes LAMP_PRESENCE_VOICE=addressed
+envnow eyes LAMP_EYES_SPEAKING_STEADY=on
+envnow eyes LAMP_EYES_NPU=on,mesh,print,asd
+envnow eyes LAMP_FACE_KNOWN_HOLD=on
+envnow eyes LAMP_FACE_REFOUND=on
+envnow eyes LAMP_FACE_STICKY=on
+envnow eyes LAMP_FACE_KNOWN_ON_ID=on
+envnow eyes LAMP_FACE_FOLLOW_NEAR_NEW_ID=on
+envnow eyes LAMP_SESSION_PERSON=on
+envnow eyes LAMP_FACE_TAKEOVER_SCORE=on
+envnow eyes LAMP_FACE_MISMATCH_LETS_GO=on
+envnow eyes LAMP_FACE_STRICT_MATCH=on
+envnow eyes LAMP_NOTICING_BY_DEFAULT=on
+envnow eyes LAMP_EYES_FAST_STREAM=on
+envnow eyes LAMP_EYES_MESH_SMALL_SKIP=on
+envnow eyes LAMP_EYES_VISITS=--visits on
+envnow eyes LAMP_EYES_SPEAKING_HEARD=on
+envnow eyes LAMP_EYES_HEARD_ACTIVITY=on
+envnow eyes LAMP_EYES_SPEECH_OWN=on
+envnow eyes LAMP_EYES_SPEECH_OWN_MODEL=/opt/lampOS/eyes/models/silero_vad_16k_op15.onnx
+envnow eyes LAMP_EYES_SPEAKING_SPAN=on
+envnow eyes LAMP_EYES_SPEAKING_ASD=on
+envnow eyes LAMP_EYES_ASD_MFCC=own
+envnow eyes LAMP_EYES_ASD_HEAD=/opt/lampOS/eyes/models/asd_head_f32.bin
+envnow eyes LAMP_EYES_ASD_CARRY=on
+envnow eyes LAMP_EYES_ASD_LOOK_WAITS=on
+envnow eyes LAMP_EYES_CAMERA_READ_RT=21
+envnow npu LAMP_NPU=on
+envnow npu LAMP_EYES_NPU=on,mesh,print,asd
+args eyes /opt/lampOS/eyes/9a9aed3fb89cd1564f4e91522248e370e1ae99054f5e859a5806d0df3a9b7015/lamp-eyes --lock-directory /run/lampos-locks/camera --usb 01da:5875 --model /opt/lampOS/eyes/models/face_detection_yunet_2023mar.onnx --recogniser /opt/lampOS/eyes/models/face_recognition_sface_2021dec.onnx --permit-socket /run/lampos-eyes/permit.sock --body-socket /run/lampos-body/gaze.sock --presence-file /run/lampos-eyes/present --sight-file /run/lampos-eyes/sight.jpg --people /var/lib/lampos-eyes/people.json --who-socket /run/lampos-eyes/who.sock --known-file /run/lampos-eyes/known --mouth-model /opt/lampOS/eyes/models/face_mesh_v2.onnx --seems-blendshapes /opt/lampOS/eyes/models/face_blendshapes.onnx --full-look 1280x960 --full-look-file /run/lampos-eyes/look.jpg --sight-from-look on --camera-helper /run/lampos-eyes-camera/camera.sock --photo-dir /run/lampos-photos --frame-link /run/lampos-eyes-frames/camera.frames --frame-link-boots /run/lampos-seen/frame-link.env --visits on 
+args npu /opt/lampOS/eyes/9a9aed3fb89cd1564f4e91522248e370e1ae99054f5e859a5806d0df3a9b7015/lamp-npu serve --socket /run/lampos-npu/npu.sock --state /var/lib/lampos-npu --bus-root /run/lampos-bus --apps /opt/lampOS/apps --models-url https://cdn.autonomous.ai/production/skills-store/npu-models --models-host cdn.autonomous.ai --faces-socket /run/lampos-npu/faces.sock --faces-model /var/lib/lampos-npu/models/faces/yunet_2023mar_320x256_int16.nb --faces-mesh-model /var/lib/lampos-npu/models/mesh/face_mesh_v2_256_int16_hard.nb --faces-print-model /var/lib/lampos-npu/models/print/face_recognition_sface_112_int16_f16in.nb --faces-asd-visual-model /opt/lampOS/eyes/9a9aed3fb89cd1564f4e91522248e370e1ae99054f5e859a5806d0df3a9b7015/asd_visual_conv3d_int16.nb --faces-asd-audio-model /opt/lampOS/eyes/9a9aed3fb89cd1564f4e91522248e370e1ae99054f5e859a5806d0df3a9b7015/asd_audio_int16.nb 
+limit eyes 21
+dropins /etc/systemd/system/lamp-eyes.service.d/exit-note.conf /run/systemd/system/lamp-eyes.service.d/zz-pps.conf  /etc/systemd/system/lamp-npu.service.d/exit-note.conf /run/systemd/system/lamp-npu.service.d/zz-pps.conf 
+startline [lamp-npu] faces on /run/lampos-npu/faces.sock for lamp-eyes.service only (model /var/lib/lampos-npu/models/faces/yunet_2023mar_320x256_int16.nb, mesh /var/lib/lampos-npu/models/mesh/face_mesh_v2_256_int16_hard.nb, print /var/lib/lampos-npu/models/print/face_recognition_sface_112_int16_f16in.nb, Light-ASD visual /opt/lampOS/eyes/9a9aed3fb89cd1564f4e91522248e370e1ae99054f5e859a5806d0df3a9b7015/asd_visual_conv3d_int16.nb and audio /opt/lampOS/eyes/9a9aed3fb89cd1564f4e91522248e370e1ae99054f5e859a5806d0df3a9b7015/asd_audio_int16.nb)
+startline [lamp-npu] faces model /var/lib/lampos-npu/models/faces/yunet_2023mar_320x256_int16.nb loaded
+startline [lamp-npu] mesh model /var/lib/lampos-npu/models/mesh/face_mesh_v2_256_int16_hard.nb loaded
+startline [lamp-npu] print model /var/lib/lampos-npu/models/print/face_recognition_sface_112_int16_f16in.nb loaded
+startline [lamp-npu] asd_visual model /opt/lampOS/eyes/9a9aed3fb89cd1564f4e91522248e370e1ae99054f5e859a5806d0df3a9b7015/asd_visual_conv3d_int16.nb loaded
+startline [lamp-npu] asd_audio model /opt/lampOS/eyes/9a9aed3fb89cd1564f4e91522248e370e1ae99054f5e859a5806d0df3a9b7015/asd_audio_int16.nb loaded
+startline lamp-eyes: LAMP_EYES_SPEECH_OWN=on: the speaking read's line is the eyes' own speech spans on mic2/audio (Silero VAD, /opt/lampOS/eyes/models/silero_vad_16k_op15.onnx) or the voice's own speech parts on voice/activity, in place of voice/heard
+startline lamp-eyes: LAMP_EYES_SPEAKING_SPAN=on: while the voice's line is open by its speech marks (until 500 ms past the last), the one near face is read speaking, vetoed when its Light-ASD reads since the line began average under -1.75; with two or more, LAMP_EYES_SPEAKING_HEARD's reading; with none open, no
+startline lamp-eyes: LAMP_EYES_ASD_CARRY=on: a SPAN line with no Light-ASD read of its own yet is no while the lone face's own reads at its last look judged on them, the newest at most 8 s old and 2 s of its sound or more, average under -1.75
+startline lamp-eyes: LAMP_EYES_SPEAKING_ASD=on: while a line is heard, each near face's crops (the camera at 25 a second) and the eyes' own MFCCs go to Light-ASD a second at a time (lamp-npu's asd_visual and asd_audio, the head here); a face with half its frames over 0.4 reads speaking, its verdict standing 1500 ms; kept in memory only, 2000 ms at most, none once the camera closes
+startline lamp-eyes: LAMP_EYES_ASD_MFCC=own: Light-ASD's MFCCs are made from mic2/audio on the eyes' own speech detector's thread while the camera is open and looks are made, in place of the voice's /run/lampos-voice-eyes/mfcc.sock
+startline lamp-eyes: LAMP_EYES_CAMERA_READ_RT=21: each camera read at SCHED_FIFO 21, the ordinary policy again after it

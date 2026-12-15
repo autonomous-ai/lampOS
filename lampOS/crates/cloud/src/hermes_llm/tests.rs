@@ -209,6 +209,25 @@ async fn other_paths_and_methods_are_refused() {
     }
 }
 
+/// A refusal's journal line names the forwarder's own method and path,
+/// never a search token in the path, a query or a caller's own path.
+#[test]
+fn a_refusals_journal_line_names_only_the_forwarders_own_path() {
+    assert_eq!(asked_name("POST", CHAT_PATH), format!("POST {CHAT_PATH}"));
+    assert_eq!(
+        asked_name("POST", &format!("{}secret-token/search", search::PREFIX)),
+        "POST /v1/search/…"
+    );
+    assert_eq!(
+        asked_name("GET", "/a-callers-own/words"),
+        "GET another path"
+    );
+    assert_eq!(
+        asked_name("BREW\u{1b}", CHAT_PATH),
+        format!("another method {CHAT_PATH}")
+    );
+}
+
 #[tokio::test]
 async fn a_body_over_the_cap_is_refused_before_it_is_read() {
     let address = forwarder("http://127.0.0.1:9/none").await;
@@ -241,88 +260,49 @@ fn starts_are_capped_per_minute() {
     );
 }
 
-/// #6226: the forwarder serves Hermes or OpenClaw on the lamp, with either
-/// switch exactly `on`; neither on, nothing is served.
-#[test]
-fn either_engines_switch_serves_the_forwarder() {
-    assert!(on_from(Some("on"), None));
-    assert!(on_from(None, Some("on")));
-    assert!(on_from(Some("on"), Some("on")));
-    assert!(on_from(Some("off"), Some("on")));
-    assert!(!on_from(None, None));
-    assert!(!on_from(Some("off"), Some("off")));
-    assert!(!on_from(Some("ON"), Some("yes")));
-    assert_eq!(OPENCLAW_SWITCH, "LAMP_OPENCLAW_ON_LAMP");
-}
-
-/// #6226: either switch alone starts the listener, which then answers
-/// (401 without the token); neither on, nothing is listened on.
+/// #6226: the forwarder starts the listener, which then answers (401
+/// without the token).
 #[tokio::test]
-async fn either_switch_alone_starts_the_listener() {
-    for (hermes, openclaw, listens) in [
-        (Some("on"), None, true),
-        (None, Some("on"), true),
-        (None, None, false),
-        (Some("off"), Some("off"), false),
-    ] {
-        let dir = tempfile::tempdir().unwrap();
-        let (said, mut lines) = tokio::sync::mpsc::unbounded_channel::<String>();
-        let mut say = |line: &str| {
-            let _ = said.send(line.to_owned());
-        };
-        // The forwarder never returns: it is driven beside the look, on
-        // this task, and dropped with it.
-        let serving = serve_when(
-            on_from(hermes, openclaw).then_some(0),
-            Some(dir.path()),
-            None,
-            KEY,
-            None,
-            std::future::pending(),
-            &mut say,
-        );
-        let look = async {
-            let line = tokio::time::timeout(Duration::from_secs(2), lines.recv())
-                .await
-                .ok()
-                .flatten()?;
-            let at: SocketAddr = line
-                .strip_prefix("the Hermes forwarder listens on ")
-                .unwrap_or_else(|| panic!("{line}"))
-                .parse()
-                .unwrap();
-            assert!(at.ip().is_loopback());
-            let (status, _, _) = ask(
-                at,
-                b"GET /v1/deepseek/models HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n",
-            )
-            .await;
-            Some(status)
-        };
-        let status = tokio::select! {
-            () = serving => unreachable!("the forwarder never returns"),
-            status = look => status,
-        };
-        if listens {
-            assert_eq!(status, Some(401), "{hermes:?} {openclaw:?}");
-        } else {
-            assert_eq!(status, None, "{hermes:?} {openclaw:?}");
-            assert!(!dir.path().join(TOKEN_FILE).exists());
-        }
-    }
-}
-
-/// #6226: the product's lamp-cloud unit turns on both engines' switch.
-#[test]
-fn the_product_unit_turns_on_both_switches() {
-    let unit = include_str!("../../../../deploy/product/lamp-cloud.service");
-    for switch in [SWITCH, OPENCLAW_SWITCH] {
-        assert!(
-            unit.lines()
-                .any(|line| line == format!("Environment={switch}=on")),
-            "{switch}"
-        );
-    }
+async fn the_forwarder_starts_the_listener() {
+    let dir = tempfile::tempdir().unwrap();
+    let (said, mut lines) = tokio::sync::mpsc::unbounded_channel::<String>();
+    let mut say = |line: &str| {
+        let _ = said.send(line.to_owned());
+    };
+    // The forwarder never returns: it is driven beside the look, on
+    // this task, and dropped with it.
+    let serving = serve_when(
+        0,
+        Some(dir.path()),
+        None,
+        KEY,
+        None,
+        std::future::pending(),
+        &mut say,
+    );
+    let look = async {
+        let line = tokio::time::timeout(Duration::from_secs(2), lines.recv())
+            .await
+            .ok()
+            .flatten()?;
+        let at: SocketAddr = line
+            .strip_prefix("the Hermes forwarder listens on ")
+            .unwrap_or_else(|| panic!("{line}"))
+            .parse()
+            .unwrap();
+        assert!(at.ip().is_loopback());
+        let (status, _, _) = ask(
+            at,
+            b"GET /v1/deepseek/models HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n",
+        )
+        .await;
+        Some(status)
+    };
+    let status = tokio::select! {
+        () = serving => unreachable!("the forwarder never returns"),
+        status = look => status,
+    };
+    assert_eq!(status, Some(401));
 }
 
 #[test]
@@ -577,18 +557,6 @@ async fn without_the_meter_nothing_is_kept() {
 #[tokio::test]
 async fn the_relays_day_used_through_the_meter_holds_a_skills_run_to_the_voices_share() {
     use lamp_skills::{relay_share, task};
-    let unit = include_str!("../../../../deploy/product/lamp-skills.service");
-    let value = unit
-        .lines()
-        .find_map(|line| {
-            line.strip_prefix("Environment=")?
-                .strip_prefix(relay_share::SWITCH)?
-                .strip_prefix('=')
-        })
-        .expect("the product's lamp-skills sets the switch");
-    let share = relay_share::share_from(Some(value)).expect("the product's switch is on");
-    assert_eq!(share, 0.5, "`on` keeps half the day for the voice");
-
     let dir = tempfile::tempdir().unwrap();
     let cloud = dir.path().join("cloud");
     let state = dir.path().join("skills");
@@ -603,8 +571,7 @@ async fn the_relays_day_used_through_the_meter_holds_a_skills_run_to_the_voices_
     ])
     .await;
     let address = metered_forwarder(&base, Some(&cloud)).await;
-    task::set_on_here(Some(true));
-    relay_share::set_here(Some(share), Some(&cloud));
+    relay_share::set_here(Some(&cloud));
     // One chat through the forwarder, and the bound as lamp-skills reads it
     // just after.
     let skills = state.as_path();
@@ -658,8 +625,7 @@ async fn the_relays_day_used_through_the_meter_holds_a_skills_run_to_the_voices_
     let (_, refused) = chat_then_bound("absent again").await;
     assert_eq!(relay_share::read(&cloud).unwrap().used, None);
     assert_eq!(refused, None, "no header lets the run through");
-    relay_share::set_here(None, None);
-    task::set_on_here(None);
+    relay_share::set_here(None);
 }
 
 #[test]

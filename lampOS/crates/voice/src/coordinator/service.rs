@@ -317,8 +317,7 @@ fn run_service_loop(
                     "verified_privacy_unavailable_cleanup",
                 );
                 eprintln!("lamp-voice: microphones closed until the switch can be read: {error}");
-                // A reading only late is said as that (#9142): only the
-                // privacy worker with `LAMP_PRIVACY_LATE_TOLD=on` says so.
+                // The privacy worker distinguishes timing faults from other failures (#9142).
                 let why = error.to_string();
                 let reason = if why.contains(&format!(
                     "{}{}:",
@@ -869,13 +868,11 @@ mod tests {
 
     /// A lamp with no slide (`LAMP_PRIVACY_CONTROLS=no-slide`): its wait
     /// paints no physical-mute indication, so its ring is as with the route
-    /// off: the asleep face, the tap face and the reminder pulse all show.
+    /// off: the asleep face and the tap face both show.
     /// With a slide (`on`) they stay off, as before.
     #[test]
     fn the_ring_of_a_lamp_with_no_slide_is_as_with_the_route_off() {
-        use super::super::{
-            asleep_face_allowed, privacy_ring, pulse_without_face, tap_face_allowed,
-        };
+        use super::super::{asleep_face_allowed, privacy_ring, tap_face_allowed};
         use crate::privacy_bus::Route;
         assert!(!privacy_ring(None));
         assert!(privacy_ring(Some(Route::Slide)));
@@ -883,11 +880,9 @@ mod tests {
         let no_slide = privacy_ring(Some(Route::NoSlide));
         assert!(asleep_face_allowed(true, no_slide));
         assert!(tap_face_allowed(true, false, no_slide));
-        assert_eq!(pulse_without_face(true, true, true, no_slide), None);
         let slide = privacy_ring(Some(Route::Slide));
         assert!(!asleep_face_allowed(true, slide));
         assert!(!tap_face_allowed(true, false, slide));
-        assert!(pulse_without_face(true, true, true, slide).is_some());
     }
 
     #[test]
@@ -1042,10 +1037,6 @@ mod tests {
         crate::app_make::serve(
             &path,
             None,
-            crate::app_make::On {
-                make: true,
-                written: false,
-            },
             crate::made_skill::Keeping {
                 directory: dir.join("made"),
                 program: dir.join("no-pack"),
@@ -1054,7 +1045,6 @@ mod tests {
             },
             Some(asks),
             no_model,
-            dir.join("skills"),
             |_| true,
         )
         .unwrap();
@@ -1235,7 +1225,7 @@ mod tests {
     }
 
     /// #9142 P3: a privacy worker that ended on a reading only late
-    /// (`LAMP_PRIVACY_LATE_TOLD=on`: its fault `privacy switch unreadable:
+    /// (fault `privacy switch unreadable:
     /// privacy_late: ...`, which the conversation hands on as the switch
     /// unreadable, `lost`). The service closes the cycle and waits, as for
     /// any unreadable switch, and says it as what it is: `privacy_late`, so

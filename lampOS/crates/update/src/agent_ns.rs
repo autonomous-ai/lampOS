@@ -19,16 +19,13 @@
 //! ([`remove_hook_shim`]).
 //!
 //! [`wrapper`]: the one wrapper and namespace script for every engine
-//! Harness reports (#6510 Part 1, step 1). [`rounds`]: that wrapper
-//! written by a round for each engine Harness says is installed, with
-//! `LAMP_AGENT_NS=on`.
+//! Harness reports (#6510 Part 1, step 1).
 //!
 //! **The one run path** (#6685, [`DEFAULT_AGENT_SWITCH`]): with it on, every
 //! agent's wrapper is one text, [`wrapper::one_path_text`], with only a
 //! small data block of the agent's own (its name, home, program and
 //! environment lines), Hermes's included; its run lines, `--net` lines and
 //! `unshare` line are the same bytes for every agent.
-pub mod rounds;
 pub mod wrapper;
 
 use crate::records::write_whole;
@@ -40,8 +37,7 @@ use std::{
 };
 
 /// The one run path (#6685), in lamp-update's own unit, the switch
-/// lamp-tasks reads too: `on` exactly, read only with
-/// [`crate::hermes_install::TASKS_SWITCH`] on, and every agent's wrapper is
+/// lamp-tasks reads too: `on` exactly, and every agent's wrapper is
 /// [`wrapper::one_path_text`] with its own data, Hermes's too
 /// ([`crate::hermes_install::Shown::one_path`]); otherwise off. On in the
 /// product since 13 Nov: in lamp-update's unit and its carried switch file

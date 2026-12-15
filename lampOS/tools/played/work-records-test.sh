@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # work-records-row.py's dry run on the Mac against work-records-stand-in.py: no lamp, no key, no sound.
-# Checks every leg passes, the put-back restores the installed binaries and removes the drop-in, a lamp already
-# on OpenClaw gets no drop-in, a loud Mac fails L4 alone, and a run left unput-back is put back first.
+# Checks a lamp not on OpenClaw is refused, every leg passes, the put-back restores the installed binaries, no
+# drop-in is written, a loud Mac fails L4 alone, and a run left unput-back is put back first.
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 fails=0
 check() { local what=$1; shift; if "$@" >/dev/null 2>&1; then echo "ok: $what"; else echo "FAIL: $what"; fails=$((fails + 1)); fi; }
 # Unix socket paths are at most 104 bytes on macOS: a short root.
 T=$(mktemp -d /tmp/wr7930.XXXXXX)
-trap 'kill $(cat "$T"/*/run/serve.pid 2>/dev/null) 2>/dev/null; rm -rf "$T"' EXIT
+trap 'for f in "$T"/*/run/serve.pid; do kill "$(cat "$f")" 2>/dev/null; done; rm -rf "$T"' EXIT
 printf '#!/bin/sh\nexec python3 %s ssh "$*"\n' "$HERE/work-records-stand-in.py" >"$T/ssh"
 printf '#!/bin/sh\nexec python3 %s play "$1"\n' "$HERE/work-records-stand-in.py" >"$T/play"
 # The shared lamp lock, stood in: $WORK_ROOT/lock holds "holder: …" and "session: …" lines (lamp-lock.sh's
@@ -36,30 +36,35 @@ lamp() { # lamp NAME ENGINE: a fresh stand-in lamp, its env exported
 }
 sha() { shasum -a 256 "$1" | cut -d' ' -f1; }
 
-# 1. A Hermes lamp: the drop-in comes and goes, every leg passes.
-lamp a hermes
+# 0. A Hermes lamp: L0 refuses, nothing staged or written.
+lamp h hermes
+before=$(sha "$WORK_ROOT/opt/lampOS/tasks/r1/lamp-tasks")
+python3 "$HERE/work-records-row.py" dry-h --tasks-bin "$T/lamp-tasks" --voice-bin "$T/lamp-voice" "${FAST[@]}" >"$T/h.log" 2>&1
+check "hermes lamp: refused, saying why" grep -q 'choose OpenClaw in the app' "$T/h.log"
+check "hermes lamp: nothing staged" test "$(sha "$WORK_ROOT/opt/lampOS/tasks/r1/lamp-tasks")" = "$before"
+check "hermes lamp: no drop-in, no state" test ! -e "$WORK_ROOT/run/systemd/system/lamp-tasks.service.d" -a ! -e "$WORK_ROOT/var/tmp/work-records-7930"
+
+# 1. An OpenClaw lamp: every leg passes.
+lamp a openclaw
 before=$(sha "$WORK_ROOT/opt/lampOS/tasks/r1/lamp-tasks")
 python3 "$HERE/work-records-row.py" dry-a --tasks-bin "$T/lamp-tasks" --voice-bin "$T/lamp-voice" --clips "$T/clips" "${FAST[@]}" >"$T/a.log" 2>&1
 V=$T/out/scenarios/work-records-dry-a
-for leg in L0 L1 L2 L4 putback; do check "hermes lamp: $leg PASS" grep -q "^$leg PASS" "$V/verdict.txt"; done
+for leg in L0 L1 L2 L4 putback; do check "openclaw lamp: $leg PASS" grep -q "^$leg PASS" "$V/verdict.txt"; done
 check "L1 saw queued, working and done" python3 -c "import json,sys; s=json.load(open('$V/L1.json'))['states']; sys.exit(s!=['queued','working','done'])"
 check "L1 kept the answer" python3 -c "import json,sys; sys.exit(not json.load(open('$V/L1.json'))['answer'])"
 check "L2: the task newest during and after" python3 -c "import json,sys; c=json.load(open('$V/L2.json'))['checks']; sys.exit(not (c['during_newest_is_the_task'] and c['after_newest_is_the_task']))"
 check "L4 heard check_agent_task in both languages" python3 -c "import json,sys; l=json.load(open('$V/L4.json'))['legs']; sys.exit(not all(l[x]['check_agent_task_called'] for x in ('en','vi')))"
-check "the drop-in was logged" grep -q 'drop-in .*LAMP_LAMP_ENGINE=openclaw' "$WORK_ROOT/home/orangepi/changes.txt"
 check "no hard-asks switch written" test -z "$(grep LAMP_HARD_ASKS "$WORK_ROOT/home/orangepi/changes.txt")"
 check "the drop-in is gone" test ! -e "$WORK_ROOT/run/systemd/system/lamp-tasks.service.d/zz-7930-row-engine.conf"
 check "the installed lamp-tasks is back" test "$(sha "$WORK_ROOT/opt/lampOS/tasks/r1/lamp-tasks")" = "$before"
 check "the state is cleared" test ! -e "$WORK_ROOT/var/tmp/work-records-7930"
 check "the put-back was logged" grep -q 'put back, read twice' "$WORK_ROOT/home/orangepi/changes.txt"
-check "the drop-in went under /run, which a reboot drops" grep -q 'drop-in .*/run/systemd/system/lamp-tasks.service.d/zz-7930-row-engine.conf' "$WORK_ROOT/home/orangepi/changes.txt"
-check "no drop-in under /etc" test -z "$(grep 'drop-in .*/etc/systemd' "$WORK_ROOT/home/orangepi/changes.txt")"
 check "the ask helper is gone from /tmp" test ! -e "$WORK_ROOT/tmp/work-records-ask.py"
 check "steps off (the product): L1 needs no step, a session instead" python3 -c "import json,sys; r=json.load(open('$V/L1.json')); sys.exit(bool(r['steps_seen']) or not r['checks']['session_filled'])"
 check "steps off: L4 checks state, tools and session" python3 -c "import json,sys; l=json.load(open('$V/L4.json'))['legs']; sys.exit(not all(l[x]['checks'].get('record_has_id_state_tools_session') for x in ('en','vi')))"
 
 # 1b. An older kit run's lamp-voice hard-asks drop-in, under /etc or /run, is removed by the put-back too.
-lamp a2 hermes
+lamp a2 openclaw
 python3 "$HERE/work-records-row.py" dry-a2 --tasks-bin "$T/lamp-tasks" --voice-bin "$T/lamp-voice" "${FAST[@]}" --cap 1 >/dev/null 2>&1
 for place in etc run; do
   mkdir -p "$WORK_ROOT/$place/systemd/system/lamp-voice.service.d"
@@ -69,7 +74,7 @@ python3 "$HERE/work-records-row.py" dry-a2 --put-back >"$T/a2.log" 2>&1
 check "an older /etc drop-in: removed at put-back" test ! -e "$WORK_ROOT/etc/systemd/system/lamp-voice.service.d/zz-7930-row-hard-asks.conf"
 check "an older /run drop-in: removed at put-back" test ! -e "$WORK_ROOT/run/systemd/system/lamp-voice.service.d/zz-7930-row-hard-asks.conf"
 
-# 2. A lamp already on OpenClaw: no drop-in.
+# 2. No clips: L4 is skipped; no drop-in.
 lamp b openclaw
 python3 "$HERE/work-records-row.py" dry-b --tasks-bin "$T/lamp-tasks" --voice-bin "$T/lamp-voice" "${FAST[@]}" >"$T/b.log" 2>&1
 V=$T/out/scenarios/work-records-dry-b
@@ -85,7 +90,7 @@ check "no clips skips L4" grep -q '^L4 SKIP' "$V/verdict.txt"
 check "openclaw lamp: put back" grep -q '^putback PASS' "$V/verdict.txt"
 
 # 3. A loud Mac: L4 fails before any clip, the put-back still runs.
-VOL=80 lamp c hermes
+VOL=80 lamp c openclaw
 python3 "$HERE/work-records-row.py" dry-c --tasks-bin "$T/lamp-tasks" --voice-bin "$T/lamp-voice" --clips "$T/clips" "${FAST[@]}" >"$T/c.log" 2>&1
 V=$T/out/scenarios/work-records-dry-c
 check "a Mac past 70% fails L4" grep -q '^L4 FAIL' "$V/verdict.txt"
@@ -94,7 +99,7 @@ check "nothing was played" test -z "$(grep -c check_agent_task "$WORK_ROOT/journ
 check "a loud Mac: put back" grep -q '^putback PASS' "$V/verdict.txt"
 
 # 4. A run left unput-back: L0 refuses to stage, and --put-back alone restores it.
-lamp d hermes
+lamp d openclaw
 before=$(sha "$WORK_ROOT/opt/lampOS/voice/r1/lamp-voice")
 python3 "$HERE/work-records-row.py" dry-d --tasks-bin "$T/lamp-tasks" --voice-bin "$T/lamp-voice" "${FAST[@]}" --cap 1 >/dev/null 2>&1 &
 pid=$!
@@ -109,7 +114,7 @@ check "--put-back clears the state" test ! -e "$WORK_ROOT/var/tmp/work-records-7
 
 # 5. SIGTERM and SIGINT mid-L1, and --deadline-in: each stops the legs and the put-back runs whole.
 for how in TERM INT deadline; do
-  lamp "s$how" hermes
+  lamp "s$how" openclaw
   before=$(sha "$WORK_ROOT/opt/lampOS/tasks/r1/lamp-tasks")
   extra=(); [ $how = deadline ] && extra=(--deadline "$(python3 -c 'import time; print(time.strftime("%H:%M:%S", time.localtime(time.time() + 14)))')")
   python3 "$HERE/work-records-row.py" "dry-s$how" --tasks-bin "$T/lamp-tasks" --voice-bin "$T/lamp-voice" "${FAST[@]}" --cap 60 ${extra[@]+"${extra[@]}"} >"$T/s$how.log" 2>&1 &
@@ -128,7 +133,7 @@ done
 
 
 # 6. A lamp-update round mid-L1: the legs stop, the round's build is left running, ours is out of the old folder.
-lamp r hermes
+lamp r openclaw
 before=$(sha "$WORK_ROOT/opt/lampOS/tasks/r1/lamp-tasks")
 python3 "$HERE/work-records-row.py" dry-r --tasks-bin "$T/lamp-tasks" --voice-bin "$T/lamp-voice" "${FAST[@]}" --cap 60 >"$T/r.log" 2>&1 &
 pid=$!
@@ -145,7 +150,7 @@ check "round: the drop-in is gone" test ! -e "$WORK_ROOT/run/systemd/system/lamp
 check "round: the state is cleared" test ! -e "$WORK_ROOT/var/tmp/work-records-7930"
 
 # 7. A stale state at start: its put-back first, then the run goes on.
-lamp k hermes
+lamp k openclaw
 before=$(sha "$WORK_ROOT/opt/lampOS/tasks/r1/lamp-tasks")
 python3 "$HERE/work-records-row.py" dry-k --tasks-bin "$T/lamp-tasks" --voice-bin "$T/lamp-voice" "${FAST[@]}" >/dev/null 2>&1 &
 pid=$!
@@ -159,7 +164,7 @@ check "stale state: put back at the end" grep -q '^putback PASS' "$V/verdict.txt
 check "stale state: the installed lamp-tasks is back" test "$(sha "$WORK_ROOT/opt/lampOS/tasks/r1/lamp-tasks")" = "$before"
 
 # 8. A stale state whose put-back fails (its backup is not the installed build): a clear stop, nothing staged.
-lamp f hermes
+lamp f openclaw
 python3 "$HERE/work-records-row.py" dry-f --tasks-bin "$T/lamp-tasks" --voice-bin "$T/lamp-voice" "${FAST[@]}" >/dev/null 2>&1 &
 pid=$!
 for _ in $(seq 1 600); do [ -e "$WORK_ROOT/var/tmp/work-records-7930/lamp-voice.installed" ] && break; sleep 0.1; done
@@ -174,7 +179,7 @@ check "failed stale put-back: the state is kept" test -e "$WORK_ROOT/var/tmp/wor
 
 # 9. L4 by request.sock plus --l4-spoken (L4s): each passes on its own verdict; a
 # `conflict` on L4's confirm is read again and taken; lamp-update's routine "may be installed" line is no round.
-lamp v hermes
+lamp v openclaw
 echo 2 >"$WORK_ROOT/conflict-at"   # L1 confirms first, L4 second
 echo 2 >"$WORK_ROOT/prepare-conflict-at"   # L4's prepare (c0a4-6 had it on vi's)
 printf '%s lamp lamp-update[1]: lamp-update: OpenClaw may be installed now: a round reached, the setup walk not under way\n' "$(( $(date +%s) + 30 ))" >"$WORK_ROOT/journal-lamp-update.log"
@@ -205,7 +210,7 @@ sys.exit(not (k.answer_told(r, zh) and k.answer_told(fr, zh) and k.answer_told(r
 
 
 # 11. --only L4s: L0, L4s and the put-back run; every other leg is SKIP (--only).
-lamp o hermes
+lamp o openclaw
 python3 "$HERE/work-records-row.py" dry-o --tasks-bin "$T/lamp-tasks" --voice-bin "$T/lamp-voice" --clips "$T/clips" --only L4s "${FAST[@]}" --how-wait 4 >"$T/o.log" 2>&1
 V=$T/out/scenarios/work-records-dry-o
 for leg in L0 L4s putback; do check "--only L4s: $leg PASS" grep -q "^$leg PASS" "$V/verdict.txt"; done
@@ -215,14 +220,14 @@ check "--only L4s: no task over request.sock" test -z "$(grep 'handed over' "$T/
 
 # 13. The lock: another's at the start, nothing is done on the lamp; taken by another mid-run, the legs stop
 # at once and the put-back is not run (the state is kept for --put-back under the lock).
-lamp x hermes
+lamp x openclaw
 printf 'holder: other-builder\nsession: other\n' >"$WORK_ROOT/lock"
 before=$(sha "$WORK_ROOT/opt/lampOS/tasks/r1/lamp-tasks")
 python3 "$HERE/work-records-row.py" dry-x --tasks-bin "$T/lamp-tasks" --voice-bin "$T/lamp-voice" "${FAST[@]}" >"$T/x.log" 2>&1
 check "another's lock at start: says so" grep -q 'lock not held: other-builder (other) (before L0)' "$T/x.log"
 check "another's lock at start: nothing staged" test "$(sha "$WORK_ROOT/opt/lampOS/tasks/r1/lamp-tasks")" = "$before"
 check "another's lock at start: no put-back" grep -q '^putback NOT RUN' "$T/out/scenarios/work-records-dry-x/verdict.txt"
-lamp y hermes
+lamp y openclaw
 python3 "$HERE/work-records-row.py" dry-y --tasks-bin "$T/lamp-tasks" --voice-bin "$T/lamp-voice" "${FAST[@]}" --cap 60 >"$T/y.log" 2>&1 &
 pid=$!
 for _ in $(seq 1 600); do grep -q 'handed over' "$T/y.log" 2>/dev/null && break; sleep 0.1; done
@@ -234,7 +239,7 @@ check "lock taken mid-run: the put-back is not run" grep -q '^putback NOT RUN' "
 check "lock taken mid-run: the state is kept" test -e "$WORK_ROOT/var/tmp/work-records-7930/state.json"
 
 # 15. --langs vi: L4 and L4s play and score vi alone.
-lamp w hermes
+lamp w openclaw
 printf '#!/bin/sh\nbasename "$1" >>"%s"\nexec "%s" "$1"\n' "$T/w.played" "$T/play" >"$T/play-w"; chmod +x "$T/play-w"
 WORK_PLAY=$T/play-w python3 "$HERE/work-records-row.py" dry-w --tasks-bin "$T/lamp-tasks" --voice-bin "$T/lamp-voice" --clips "$T/clips" --only L4,L4s --langs vi "${FAST[@]}" --how-wait 4 >"$T/w.log" 2>&1
 V=$T/out/scenarios/work-records-dry-w
@@ -246,7 +251,7 @@ check "no lock session: refused, said why" sh -c 'env -u LAMP_LOCK_SESSION pytho
 
 # 16. A skipped leg costs nothing: --only L4 looks at the lock before L0, before L4 and before the put-back
 # alone (c0a4-12: each skipped leg took ~35 s of lock and round checks).
-lamp s hermes
+lamp s openclaw
 python3 "$HERE/work-records-row.py" dry-s --tasks-bin "$T/lamp-tasks" --voice-bin "$T/lamp-voice" --clips "$T/clips" --only L4 --langs vi "${FAST[@]}" --how-wait 4 >"$T/s.log" 2>&1
 check "--only L4: L4 PASS" grep -q '^L4 PASS' "$T/out/scenarios/work-records-dry-s/verdict.txt"
 check "--only L4: three lock looks (L0, L4, put-back)" test "$(wc -l <"$WORK_ROOT/lock.calls" | tr -d ' ')" = 3
@@ -280,7 +285,7 @@ cat >"$T/told.json" <<'TOLD'
 TOLD
 check "HW rules: the reply tells the answer: FAIL" test "$(rv "$(cat "$T/told.json")")" = FAIL
 # Then the leg on the stand-in lamp: it PASSes on a record still working when the how plays.
-lamp h hermes
+lamp h openclaw
 python3 "$HERE/work-records-row.py" dry-h --tasks-bin "$T/lamp-tasks" --voice-bin "$T/lamp-voice" --clips "$T/clips" --only HW "${FAST[@]}" --how-wait 4 >"$T/h.log" 2>&1
 V=$T/out/scenarios/work-records-dry-h
 check "--only HW: HW PASS" grep -q "^HW PASS" "$V/verdict.txt"
@@ -301,7 +306,7 @@ check "binaries: lamp-voice promoted: it is named" test "$(bc '[{"lamp-tasks":"a
 check "binaries: one not read: it is named" test "$(bc '[{"lamp-tasks":"aa","lamp-voice":"bb"}, {"lamp-tasks":null,"lamp-voice":"bb"}]')" = lamp-tasks
 # Then on the stand-in lamp: a stable promote mid-L1 (lamp-tasks' running file replaced, no round line and
 # no moved link) makes L1 VOID; the run stops and the put-back runs.
-lamp p hermes
+lamp p openclaw
 python3 "$HERE/work-records-row.py" dry-p --tasks-bin "$T/lamp-tasks" --voice-bin "$T/lamp-voice" "${FAST[@]}" --cap 60 >"$T/p.log" 2>&1 &
 pid=$!
 for _ in $(seq 1 300); do grep -q 'handed over' "$T/p.log" 2>/dev/null && break; sleep 0.1; done

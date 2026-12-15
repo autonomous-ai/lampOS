@@ -7,7 +7,7 @@ Make your lamp sense, move, light up, talk and think, with or without code.
 ## Set up (5 minutes)
 
 **One command** (Mac or Linux): turn on **Connect SDK** (step 2), then run this with your lamp's
-name from its label in place of `lamp-1a2b`. It installs the kit and your lamp nods once.
+name from its label in place of `lamp-1a2b`. Your lamp nods; paste the lines it prints.
 
 ```sh
 curl -LsSf https://raw.githubusercontent.com/autonomous-ai/lampOS/lamp-voice/lampOS/dev/start.sh | sh -s -- lamp-1a2b
@@ -17,17 +17,18 @@ A lamp put to sleep won't nod: tap its head first.
 
 **Or step by step.**
 
-**1. Install** (Python 3.10 or newer). If `python3 --version` is older, as on a stock Mac,
-run `brew install python@3.12` and use `python3.12` below.
+**1. Install.** [uv](https://docs.astral.sh/uv/) fetches the Python it needs: no Python or brew first.
 
 ```sh
-python3 -m venv --clear .venv && . .venv/bin/activate
-pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.56/lampos_kit-0.1.56-py3-none-any.whl
+command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh
+. "$HOME/.local/bin/env" 2>/dev/null || true
+uv venv --seed --python 3.12 .venv && . .venv/bin/activate
+uv pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.106/lampos_kit-0.1.106-py3-none-any.whl
 ```
 
-**2. Turn it on:** in the app, open your lamp → `</>` → **Connect SDK**.
+Other ways to get Python 3.10+: [Python setup](python-setup.md).
 
-**3. Find your lamp** by the name on its label:
+**2. Have a lamp?** In the app, open your lamp → `</>` → **Connect SDK**, then find it by the name on its label:
 
 <!-- checked: read-only -->
 ```sh
@@ -44,40 +45,34 @@ lamp-1a2b.local  192.168.1.42
 Not found on a Mac? Allow your terminal in System Settings > Privacy & Security > Local Network,
 then reopen it.
 
-**No lamp?** In a second terminal, in the same folder, run `. .venv/bin/activate && lm sim`.
-Paste the `export LAMP=…` line it prints into your first terminal.
-`lm mirror` shows it in 3D. Parts 1 and 3 work on it, except Part 3's step 7. Part 2 needs a lamp.
+**3. No lamp?** In a second terminal, run:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/autonomous-ai/lampOS/lamp-voice/lampOS/tools/native-sim.sh | bash
+```
+
+It starts a simulated lamp on your computer. Then paste the `export LAMP=…` line it prints into your
+first terminal. `lm mirror` shows it in 3D. Port taken? End with `| bash -s -- --kit=PORT`.
+
+Or own one from our website, [autonomous.ai/lamp](https://www.autonomous.ai/lamp), and go back to step 2.
+
+**For the simulated lamp, to hear and talk, get a key** at https://www.autonomous.ai/api-keys/lamp-hackathon: your
+email, the link it sends you, **Get my key**. Copy it; it shows once. Put it in a `.env` file in the folder you
+run step 3 from (the virtual lamp of kit 0.1.99 and newer; a real lamp needs no `.env`):
+
+```text
+LAMP_RELAY_KEY=your-key
+```
+
+Never commit `.env` or share the key. Your daily limit, when it resets and when your key ends are on the
+usage page: https://www.autonomous.ai/api-keys/usage. Lost the key? Register again with the same email; the
+old one stops in a minute.
 
 ## How your lamp works
 
 Your lamp is a set of programs: `lamp-eyes` sees, `lamp-ears` hears, `lamp-voice` talks,
-`lamp-body` moves, `lamp-tasks` thinks. Yours is one more. They talk two ways:
-
-```text
-  TOPICS: one program tells, any program listens
-
-     lamp-eyes ──▶ room/presence ──┬──▶ lamp-voice
-                                   └──▶ your program
-
-  SERVICES: one program asks, another does it and answers
-
-     your program ──── voice/say "Hi" ────▶ lamp-voice   (speaks "Hi")
-     your program ◀──────── "spoken" ────── lamp-voice
-```
-
-### How you build for it
-
-```text
-  YOUR LAPTOP                                 YOUR LAMP
- ┌────────────────────────────┐    Wi-Fi     ┌────────────────────────────┐
- │  your program  (Python)    │              │           ┌─▶ lamp-eyes    │
- │  lm            (terminal)  │◀────────────▶│  bridge ──┼─▶ lamp-voice   │
- │  Mirror        (browser)   │              │           └─▶ lamp-body …  │
- └────────────────────────────┘              └────────────────────────────┘
-               │                                            ▲
-               └──────────────── lm deploy ─────────────────┘
-                     your program then runs on the lamp, no laptop needed
-```
+`lamp-body` moves, `lamp-tasks` thinks. Yours is one more. They talk through **topics** (one program
+tells, any listens) and **services** (one asks, another answers), from your laptop over Wi-Fi.
 
 - **Any language:** Python has the library; others talk to the bridge directly ([WebSocket, JSON](reference/wire.md)).
 - **Moves and gestures:** the body plays them and says when each is done.
@@ -103,7 +98,7 @@ No code: the `lm` command, about 5 minutes a step.
 ## Part 2: Physical Skills
 
 Most agents' skills are digital. Your lamp's Physical Skills move, light up and speak in the room:
-two small files, no code. Needs a real lamp.
+two small files, no code. Runs on either lamp.
 
 1. [Physical Skills on your lamp](tutorials/skills/01-on-your-lamp.md): list them, run one, remove one.
 2. [Your first Physical Skill](tutorials/skills/02-first-skill.md): a pep talk with a nod and a warm light, when you ask.

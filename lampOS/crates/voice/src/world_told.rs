@@ -1,9 +1,8 @@
 //! What the lamp knows of the room now, told to the voice's second route
-//! (#9152 step 2, `LAMP_VOICE_WORLD_CONTEXT`), off unless the service's
-//! environment says exactly `on`.
+//! (#9152 step 2).
 //!
 //! `lamp-world` (#9154) merges the senses into one `world/state` snapshot.
-//! With the switch, each second-route turn's system message carries one
+//! Each second-route turn's system message carries one
 //! short "What I know now" line made from it, after the other facts
 //! (`worker::facts`): how many people are here and whether they are known,
 //! whether someone faces the lamp or is talking (to it, or to each other),
@@ -26,23 +25,11 @@
 //! `lamp-world` doesn't send, or sends as another kind, is simply not told.
 use serde_json::Value;
 
-/// Where the second worker reads whether the room is told. `on` only.
-pub const ENVIRONMENT: &str = "LAMP_VOICE_WORLD_CONTEXT";
-
 /// The topic `lamp-world` keeps the snapshot on (#9154).
 pub const TOPIC: &str = "world/state";
 
 /// The most words the line may have.
 pub const MOST_WORDS: usize = 120;
-
-/// Whether the switch is on in this process's environment.
-pub fn on_from_environment() -> bool {
-    on(std::env::var(ENVIRONMENT).ok().as_deref())
-}
-
-fn on(value: Option<&str>) -> bool {
-    value == Some("on")
-}
 
 /// How long a snapshot kept with no lifetime is told after it was said: the
 /// 3 s `lamp-world` declares for its own (#9161).
@@ -254,14 +241,6 @@ pub fn fact(bus: Option<&lamp_bus::Bus>) -> String {
 mod tests {
     use super::*;
     use std::time::Duration;
-
-    #[test]
-    fn only_on_turns_it_on() {
-        assert!(on(Some("on")));
-        for value in [None, Some(""), Some("off"), Some("ON")] {
-            assert!(!on(value), "{value:?}");
-        }
-    }
 
     fn one_known_at_the_desk() -> WorldView {
         WorldView {

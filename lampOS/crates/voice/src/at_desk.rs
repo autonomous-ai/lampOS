@@ -16,12 +16,13 @@
 //! no memory scope: its uses are their own switches (#9373, #9374, #9375).
 //! Off, nothing is fed or held.
 //!
-//! With [`OWNER_AWAY_ENVIRONMENT`] too (#9374), [`owner_away`] names the
+//! With owner-away detection too (#9374), [`owner_away`] names the
 //! owner when they were named within [`DESK_HOLD`] and no other face, known
 //! or not, was seen since: a faceless line's keep is then theirs
 //! (`memory_scope::ScopeLease::keep_for_owner_away`). Only a fresh match
 //! names anyone: a name the eyes hold (`LAMP_FACE_STICKY`) is a face named
-//! nobody, so any face in view not freshly the owner's ends it (S5).
+//! nobody, so any face in view not freshly the owner's ends it (S5), and so
+//! does a look with the faces in view not known.
 use std::{
     sync::{Mutex, OnceLock},
     time::{Duration, Instant},
@@ -29,10 +30,6 @@ use std::{
 
 /// Only the exact value `on`.
 pub const ENVIRONMENT: &str = "LAMP_DESK_OWNER_HOLD";
-
-/// Only the exact value `on`, with [`ENVIRONMENT`] on too: a line with no
-/// face named is kept for the owner away ([`owner_away`], #9374).
-pub const OWNER_AWAY_ENVIRONMENT: &str = "LAMP_OWNER_AWAY_KEEP";
 
 /// How long a person stays at the desk after their face was last named
 /// (the lead's 5 min, #9372).
@@ -46,7 +43,6 @@ pub const STRANGER_FRESH: Duration = crate::known_faces::GONE_AFTER;
 const PEOPLE: usize = 20;
 
 static ON: OnceLock<bool> = OnceLock::new();
-static OWNER_AWAY_ON: OnceLock<bool> = OnceLock::new();
 static DESK: Mutex<Desk> = Mutex::new(Desk::new());
 
 #[cfg(test)]
@@ -55,7 +51,7 @@ thread_local! {
     static OWNER_AWAY_FOR_TEST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-/// Whether the switch is on in this process, read once.
+/// Whether the switch is enabled for this test.
 pub fn on() -> bool {
     #[cfg(test)]
     if ON_FOR_TEST.with(std::cell::Cell::get) {
@@ -74,23 +70,22 @@ pub(crate) fn set_on_for_test(on: bool) {
     ON_FOR_TEST.with(|cell| cell.set(on));
 }
 
-/// Whether [`OWNER_AWAY_ENVIRONMENT`] is on in this process, read once.
+/// Whether owner-away detection is enabled for this test.
 fn owner_away_on() -> bool {
     #[cfg(test)]
     if OWNER_AWAY_FOR_TEST.with(std::cell::Cell::get) {
         return true;
     }
-    *OWNER_AWAY_ON
-        .get_or_init(|| std::env::var(OWNER_AWAY_ENVIRONMENT).ok().as_deref() == Some("on"))
+    false
 }
 
-/// Whether [`OWNER_AWAY_ENVIRONMENT`] and [`ENVIRONMENT`] are both on: the
+/// Whether owner-away detection and [`ENVIRONMENT`] are both on: the
 /// switches alone, never the desk ([`owner_away`]).
 pub fn owner_away_switched() -> bool {
     owner_away_on() && on()
 }
 
-/// [`OWNER_AWAY_ENVIRONMENT`] on or off for the calling test's thread alone.
+/// owner-away detection on or off for the calling test's thread alone.
 #[cfg(test)]
 pub(crate) fn set_owner_away_for_test(on: bool) {
     OWNER_AWAY_FOR_TEST.with(|cell| cell.set(on));
@@ -106,7 +101,8 @@ pub enum AtDesk {
 }
 
 /// The people named at the desk and when each was last named, when the
-/// latest look last saw a face named nobody, and when any look last did.
+/// latest look last saw a face named nobody, and when any look last did (or
+/// had the faces in view not known).
 #[derive(Debug)]
 pub struct Desk {
     people: Vec<(String, Instant)>,
@@ -154,13 +150,16 @@ impl Desk {
         }
         // A face in view beyond the one named is someone the eyes don't
         // name; a look that counts none or only the named one clears it.
+        // A look with the faces not known (the eyes not reporting) can't
+        // show nobody else came: it ends owner away, failing closed
+        // (Fifth's P3 on #9382), and leaves who is at the desk as it was.
         match faces_in_view {
             Some(faces) if faces > usize::from(known.is_some()) => {
                 self.stranger_seen = Some(now);
                 self.unnamed_seen = Some(now);
             }
             Some(_) => self.stranger_seen = None,
-            None => {}
+            None => self.unnamed_seen = Some(now),
         }
         self.people
             .retain(|(_, at)| now.saturating_duration_since(*at) <= DESK_HOLD);
@@ -196,7 +195,8 @@ impl Desk {
     /// Whether a line with no face named is `owner`'s at `now` (#9374): they
     /// were named within [`DESK_HOLD`], and no other face, known or one the
     /// eyes named nobody for (a held name among them, [`Self::saw_marked`]),
-    /// was seen since (or beside them then).
+    /// was seen since (or beside them then), and no look since (or then)
+    /// had the faces in view not known.
     pub fn owner_away(&self, now: Instant, owner: &str) -> bool {
         let Some(&(_, named)) = self.people.iter().find(|(person, _)| person == owner) else {
             return false;
@@ -242,7 +242,7 @@ pub fn now() -> AtDesk {
 }
 
 /// The owner's memory id when a line with no face named is theirs now
-/// ([`Desk::owner_away`]); `None` with [`OWNER_AWAY_ENVIRONMENT`] or
+/// ([`Desk::owner_away`]); `None` with owner-away detection or
 /// [`ENVIRONMENT`] off, or with no owner.
 pub fn owner_away() -> Option<String> {
     if !owner_away_on() || !on() {
@@ -397,6 +397,32 @@ mod tests {
         before.saw(secs(base, 30), Some(OWNER), Some(1));
         before.saw(secs(base, 40), None, Some(0));
         assert!(before.owner_away(secs(base, 120), OWNER), "Elvis before");
+    }
+
+    /// Fifth's P3 on #9382: a look whose faces in view are not known (the
+    /// eyes not reporting, `None`) can't show nobody else came: it ends the
+    /// away window, failing closed, as a face named nobody does. The owner
+    /// named again on a look that counts the faces opens it again.
+    #[test]
+    fn a_look_with_faces_not_known_ends_owner_away() {
+        let base = Instant::now();
+        let mut desk = Desk::new();
+        desk.saw(base, Some(OWNER), Some(1));
+        desk.saw(secs(base, 10), None, Some(0));
+        assert!(desk.owner_away(secs(base, 20), OWNER), "away");
+        desk.saw(secs(base, 30), None, None);
+        assert!(
+            !desk.owner_away(secs(base, 40), OWNER),
+            "the eyes not reporting"
+        );
+        desk.saw(secs(base, 50), Some(OWNER), Some(1));
+        assert!(desk.owner_away(secs(base, 60), OWNER), "the owner again");
+        // Named only on a look with no count: never away.
+        let mut uncounted = Desk::new();
+        uncounted.saw(base, Some(OWNER), None);
+        assert!(!uncounted.owner_away(secs(base, 10), OWNER), "uncounted");
+        // Who is at the desk (#9372) is as before.
+        assert_eq!(at(&desk, base, 60), AtDesk::Owner(OWNER.into()));
     }
 
     /// #9374: `LAMP_OWNER_AWAY_KEEP` off, or on without the desk's own

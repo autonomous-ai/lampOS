@@ -351,11 +351,11 @@ fn a_few_words_are_not_sent_to_the_model_and_end_on_the_silence_window() {
 }
 
 /// The night's A/B on lamp-4ace (22 Oct), on its 600 ms window with the
-/// quick profile: `LAMP_ENDPOINT_UNFINISHED_BELOW=0.3` holds a line whose
+/// quick profile: an unfinished bar of 0.3 holds a line whose
 /// verdict is p 0.2 to the 1.5 s unfinished window, where it ended at the
 /// window before (17 of the night's 36 uncertain Ends were at p 0.2 or
 /// under); a confident p 0.95 still ends at the 400 ms commit, and p 0.5 at
-/// the window. `LAMP_ENDPOINT_UNSURE_MS=1000` makes that uncertain p 0.5
+/// the window. an uncertain wait of 1000 ms makes that uncertain p 0.5
 /// wait 1 s instead, and nothing else. Without them, as before.
 #[test]
 fn with_the_nights_switches_an_unfinished_verdict_holds_and_a_confident_one_ends_as_before() {
@@ -416,7 +416,7 @@ fn with_the_nights_switches_an_unfinished_verdict_holds_and_a_confident_one_ends
     assert_eq!(rig.decision().silence_ms, 1200);
 }
 
-/// #2135 (`LAMP_ENDPOINT_SHORT_VERDICT`): with the floor's short lines
+/// #2135 (the short lines asked): with the floor's short lines
 /// asked, a clearly unfinished one ("Hey Lamp, my…" cut 0.66 s in on
 /// lamp-4ace) holds to the incomplete window, and the rest that comes stays
 /// in the line; a complete one ("Yes.") and an uncertain one end on the
@@ -511,7 +511,7 @@ fn with_short_verdicts_an_unfinished_short_line_waits_and_a_finished_one_ends_as
 }
 
 /// The lamp's responsive profile under its 600 ms window: as it is, or as
-/// `LAMP_ENDPOINT_LEAST_SPEECH_MS` sets it (#2602).
+/// the product sets it (#2602).
 fn lamp(policy: ConfirmPolicy) -> Rig {
     Rig::with_window(policy, Some(60))
 }
@@ -533,7 +533,7 @@ fn end_after(mut rig: Rig, blocks: usize) -> (&'static str, u64, Option<u64>) {
 /// The first builder on #2602 (22 Oct 04:28): on lamp-4ace a third of whole
 /// played day lines ended as `silence_fallback: short`, never asked, at
 /// 600 ms. A 0.6 s line (six start blocks and 54) is one of them as the
-/// lamp is; with `LAMP_ENDPOINT_LEAST_SPEECH_MS=500` its complete verdict
+/// lamp is; with the product's 500 ms floor its complete verdict
 /// ends it at the 400 ms commit. Each End says the speech it counted.
 #[test]
 fn a_lower_floor_ends_a_short_finished_line_at_the_commit() {

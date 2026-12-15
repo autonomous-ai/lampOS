@@ -10,8 +10,7 @@
 //! oldest first.
 //!
 //! Pacing when the bus is idle: `wait` is `None`, so the capture loop does not sleep on this
-//! device. It passes once every `audio_workers::TICK` (2 ms, `finish_tick`; with
-//! `LAMP_CAPTURE_WAIT=on` a device with no `wait` is ticked the same way), and each pass calls
+//! device. It passes once every `audio_workers::TICK` (2 ms, `finish_tick`), and each pass calls
 //! `read` and `status`, which take in the bus with `recv(Duration::ZERO)`: a non-blocking
 //! receive that finds nothing is an idle tick, not an error (`take_in` returns, `read` then says
 //! `EAGAIN`, not ready, which the loop treats as no sound yet). An idle bus is about 500 such

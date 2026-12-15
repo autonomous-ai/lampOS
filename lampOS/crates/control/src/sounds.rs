@@ -1,7 +1,7 @@
 //! A paired computer's own clips (docs/control.md, "Sounds"): uploaded in
 //! parts with `sound.upload`, checked whole, and kept in the state folder's
 //! `sounds/<client>/<name>.wav`, which the voice plays from
-//! (`lamp_voice::say::read_clip`, its `LAMP_SAY_CLIPS`). Then `sound` with
+//! (`lamp_voice::say::read_clip`, its `say::DEFAULT_CLIPS`). Then `sound` with
 //! the clip's name plays it, `sound.list` lists the computer's own, and
 //! `sound.remove` deletes one.
 //!

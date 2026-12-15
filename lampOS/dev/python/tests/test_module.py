@@ -18,7 +18,7 @@ def test_the_module_functions_use_the_first_connection(bridge):
     assert lamp.latest("air/state") == {"co2_ppm": 612}
     lamp.publish("my/topic", {"x": 1})
     assert lamp.call("voice/say", {"text": "Hello"}) == {"outcome": "spoken"}
-    assert lamp.think_fast("A warm one-line hello") == "Time for a short walk."
+    assert lamp.think_fast("A warm one-line hello") == "This is a stand-in answer: no model runs on the simulated lamp."
     got = []
     with lamp.subscribe("voice/heard", got.append):
         bridge.wait_for(lambda: "voice/heard" in bridge.subscribed())

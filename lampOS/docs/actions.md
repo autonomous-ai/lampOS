@@ -114,8 +114,7 @@ early. Both descriptions explicitly rule out that conversion. The published
 catalog regression checks this guidance; live model selection still needs
 the [lamp follow-up](schedule.md#relative-time-follow-up-on-the-lamp).
 
-With `LAMP_TIMER_ASKS_HOW_LONG=on` in lamp-actions' unit (#8182, off unless
-set; on in the product unit), `set_timer`'s description also says that when the person's words give
+`set_timer`'s description also says (#8182) that when the person's words give
 no length it sets nothing and asks only "For how long?", and `set_reminder`'s
 the same with "What time?" (`schedule::asking_how_long`), and that a question
 about what it is for is asked only as "What's the timer for?" or "What should
@@ -165,8 +164,7 @@ is what is due now and not yet said. Such a list also reads one `Status`,
 within the same deadline, and when items are set and not yet due it carries
 `not_yet_due` (how many, in all) and a `next` telling the model to list again
 without it before saying none are set (#1595; [schedule.md](schedule.md)).
-Every `pending_only` page keeps room for the two. With
-`LAMP_REMINDERS_HIDDEN_COUNT=on`, a list asked by the room's line (no
+Every `pending_only` page keeps room for the two. A list asked by the room's line (no
 person) that left out reminders or timers as someone's own carries `hidden`
 (how many, a count only) and `hidden_note`
 (`lamp_actions::schedule::HIDDEN`): never call the list complete or say none
@@ -218,18 +216,16 @@ could not confirm my speaker's volume changed.", "I asked for it but could
 not confirm my light changed.", and for anything not offered "I can't do
 that."
 
-**Short after a change (`LAMP_SHORT_DONE=on`, on in the product's
-lamp-actions unit since 31 Oct for the voice's answer at once,
-`LAMP_SECOND_SAY_WITH_CALL`; the voice's own unit leaves it off).** A light or
+**Short after a change** (#1520; no switch).
+A light or
 volume call that changed the lamp is answered with what was established and
 `"next": "It is done. About this change, say only a word or two, in your own
 words and not the same each time. Answer anything else they asked as you
 would."` (`lamp_actions::SHORT_NEXT`), and the call's own words, `"say"`
 (`lamp_actions::short_say`: "Brighter.", "Dimmer.", "Warmer.", "Cooler.",
-"Louder.", "Quieter.", else "Done."; at most two words, #2877). With the
-switch, the voice's second route says that line itself when every call of
-the turn is so answered and the model's next round adds nothing
-(second-voice.md). The change itself is the answer: on
+"Louder.", "Quieter.", else "Done."; at most two words, #2877). With
+`LAMP_SECOND_SAY_WITH_CALL`, the voice's second route says that line itself
+at once when every call of the turn is so answered (second-voice.md). The change itself is the answer: on
 lamp-4ace on 17–18 October a light turn's model reached its call at a median
 0.88 s and our part took 0.06 s, so the change lands at about 0.94 s, while
 the model's sentence about it after our answer took another 0.80 s median to
@@ -239,7 +235,7 @@ and not the same word every time (the character file; Third on #1520). A
 call that changed nothing (`Outcome::Already`: "My light is already
 orange.", "My speaker is already as loud as it is allowed to go.", or
 "My speaker is muted." for quieter while muted) is never answered as if it
-had changed (the reviewer and Third on #1520). With the switch it carries
+had changed (the reviewer and Third on #1520). It carries
 `"already": true`, `"next": "Nothing changed: it already was so. …"`
 (`lamp_actions::SHORT_ALREADY_NEXT`) and its own words, `"say"`
 (`lamp_actions::already_say`: "I'm already as warm as I go.", "…as bright",
@@ -247,8 +243,7 @@ had changed (the reviewer and Third on #1520). With the switch it carries
 The voice says them at once: on lamp-4ace on 31 Oct, a light that couldn't
 change waited 2.8–3.3 s for the next round without them (the first builder
 on #4710, 17:35). A call not done is said as before, and the app's two calls
-are numbers as before. The journal says so once at start: `lamp-actions: the light's
-and the volume's calls are answered short (LAMP_SHORT_DONE)`. Its measure on
+are numbers as before. Its measure on
 lamp-4ace is the model's first audio after our answer plus the reply's
 length, before and after, in the same hour, with a two-part line and
 several light changes in a row listened to for repeats.
@@ -281,8 +276,7 @@ what can't be read is said so, and what can't be confirmed within 0.6 s is
 said so. A ring really gone drops out after the grace. A light never seen
 is never offered.
 
-**The person's volume, kept across a power cut** (#5551, `LAMP_VOLUME_KEPT`,
-on in the product unit). A V2 lamp has no power button and is unplugged, so
+**The person's volume, kept across a power cut** (#5551). A V2 lamp has no power button and is unplugged, so
 it almost never gets the clean shutdown at which `alsa-restore` stores the
 mixer: `/var/lib/alsa/asound.state` was never written on lamp-a63e, and the
 softvol `Speaker` control came back at 100 % at every boot, whatever the
@@ -420,6 +414,48 @@ accepts only a fresh matching host/publisher stamp and persisted revision;
 silence or malformed input cannot remove an admitted restriction. Its startup
 stays dark until a valid snapshot arrives. See [Bedtime and Morning](bedtime-morning.md)
 for the skill, switches and the unperformed physical check.
+
+## Evaluation timer fixture comparison
+
+The scene-D comparison in `crates/actions/tests/it/schedule_fixture.rs`
+uses real Actions and Schedule services, isolated SQLite stores and the same
+injected clock. It compares `set_timer` with a direct guarded Schedule `Set`
+using `When::After { seconds: 450 }`, the same synthetic label and no setter.
+Both the evaluation caller (`everyone: true`) and a spoken-call envelope
+without a known setter are covered. This is a service-contract test; speech
+recognition, tool selection and acoustic output are outside its boundary.
+
+| Field or behavior | Comparison |
+| --- | --- |
+| Stored setter / room ownership | No person stored; room and known-person reads see the room item |
+| Label | Same complete synthetic label |
+| Kind and repeat | Timer, one occurrence |
+| Deadline | Same wall time, elapsed-clock deadline and stored creation time |
+| Delivery | Same initial delivery, pending at 450 seconds, same published oldest-due notice |
+| Completion | Acknowledging that occurrence removes the active item on both paths |
+| Request key | Intentionally different: Actions chooses its key; the direct fixture chooses one before sending |
+
+The comparison checks the whole stored item and whole public item view,
+excluding only the request key. Separate fresh stores give each item ID 1;
+store identities and publication stamps are independent and are not compared.
+A known person's timer retains that setter and is **not** equivalent to this
+room fixture. The future fixture worker must keep the room scope explicit.
+
+Two additional real-service controls establish the proposed recovery
+primitives: after a caller sends once and closes without reading, the item
+retains its request key even after another mutation replaces `last_receipt`,
+and paged reads can still find it. An empty store at the recorded revision
+does not prove a queued Set absent: that request can still commit. A later
+mutation advances the revision, and the old guarded Set is then refused
+without changing the other item.
+
+These tests do not implement the fixture worker, durable intent, recovery
+enumeration or cancellation. The current evaluation kit still uses Actions.
+The replacement needs a new seal, and scene-D measurements from before and
+after that change must remain separate (#9697, comment 7659692379). Re-run
+this comparison against the Schedule/Actions source selected for the seal;
+host evidence alone does not validate a particular installed build or a
+15-minute recovery deadline.
 
 ## Not shown
 

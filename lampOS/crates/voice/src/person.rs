@@ -215,7 +215,7 @@ pub struct InView<'a> {
 /// The owner's known face is the one the eyes keep under that name
 /// ([`crate::known_faces::memory_person`]): it is told when it is the line's
 /// person with at most that one face in view (none: held through a short
-/// gap, `LAMP_FACE_GAP_HOLD`). Nobody known is never told it, a quiet room
+/// gap, the short face hold). Nobody known is never told it, a quiet room
 /// with no face in view included: a visitor the camera can't see (beside
 /// the lamp, turned away, a dark room) speaks there too (the
 /// reviewer-lead's P2 on #3050). An unknown face, another known face, two
@@ -579,22 +579,25 @@ pub fn told(name: &str) -> String {
     )
 }
 
-/// `on` exactly: a second-route reply is told by default that the person
+/// Always on, as the product ran it ([`by_default_from_environment`]; the
+/// old switch, read nowhere now, is kept only while `process.rs` still
+/// names it in its pass list): a second-route reply is told by default that the person
 /// speaking is most likely the one who set the lamp up ([`by_default`]),
 /// unless there is a sign of someone else now ([`someone_else_now`]). For
 /// the reply only: nothing is kept, recalled or forgotten for them on it
 /// (#4090's rule stands). The first builder's call on #3884 (28 Oct 20:14):
 /// on lamp-29e7 (8250) and lamp-3e83 the owner alone at their desk lamp
 /// asked "what's my name?" right after setup and was not answered, the
-/// camera reading their mouth on 2 of 18 lines. Off unless set.
+/// camera reading their mouth on 2 of 18 lines.
 pub const BY_DEFAULT_ENVIRONMENT: &str = "LAMP_PERSON_NAME_BY_DEFAULT";
 
-/// Whether [`BY_DEFAULT_ENVIRONMENT`] is exactly `on`.
+/// A reply is named by default: always (the product's value; its switch
+/// is removed).
 pub fn by_default_from_environment() -> bool {
-    std::env::var(BY_DEFAULT_ENVIRONMENT).ok().as_deref() == Some("on")
+    true
 }
 
-/// The owner for [`BY_DEFAULT_ENVIRONMENT`]: the name a reply is told, the
+/// The owner named by default: the name a reply is told, the
 /// typed one (`typed`, `LAMP_PERSON_NAME`) else the one who_you_are saved
 /// with their face (`kept`, `known_faces::owner_now`), and every name the
 /// owner goes by, both when both are there. An app user who types "Minh
@@ -627,7 +630,7 @@ pub(crate) fn by_default_snapshot(typed: Option<String>) -> Option<(String, Vec<
 }
 
 /// Why the owner is not told by default now, or `None` when they may be
-/// ([`BY_DEFAULT_ENVIRONMENT`], #3884): another voice in the conversation
+/// (#3884): another voice in the conversation
 /// (`another_voice`, the second route's own sign), more than one face in
 /// view, one face the eyes don't know as the owner (an unknown face, or a
 /// known face that isn't theirs), or the eyes knowing someone else. The
@@ -1284,7 +1287,7 @@ mod tests {
         };
         // The owner's own known face, alone in view.
         assert!(seen(Some(&owner), Some(1)), "owner's face");
-        // Held through a gap with no face in view (LAMP_FACE_GAP_HOLD).
+        // Held through a gap with no face in view (the short face hold).
         assert!(seen(Some(&owner), Some(0)), "owner held");
         // The same name with other spacing and case is the same face.
         assert!(may_tell(

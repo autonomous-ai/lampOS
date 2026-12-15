@@ -103,7 +103,7 @@ comes.
   the same rule (below).
 - Phonon is never "near" and never at another address. While Phonon
   speaks, the lamp's one voice is not warmed: neither its connection as a
-  line begins (`LAMP_SECOND_SPEECH_WARM`) nor its socket as an answer
+  line begins (always on otherwise) nor its socket as an answer
   begins (`LAMP_SECOND_SPEECH_SOCKET`). Before, a test lamp on #8768
   journalled "the speech connection opened ahead" at every line, a request
   to the lamp's ElevenLabs voice that Phonon never needed. While Phonon is

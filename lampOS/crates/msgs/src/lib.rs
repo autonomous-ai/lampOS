@@ -59,6 +59,8 @@ mod controls;
 pub use controls::*;
 mod shutdown;
 pub use shutdown::*;
+mod setup_press;
+pub use setup_press::*;
 mod ears;
 pub use ears::*;
 mod app_triggers;
@@ -135,6 +137,10 @@ mod heat;
 pub use heat::*;
 mod account;
 pub use account::*;
+mod peek_monitor;
+pub use peek_monitor::*;
+mod eyes_near;
+pub use eyes_near::*;
 mod energy;
 pub use energy::*;
 mod reports;
@@ -218,6 +224,11 @@ pub mod privacy_light;
 /// lamp-tasks and lamp-update both.
 pub mod harness_hold;
 
+/// Whether the camera's head has settled, from `body/joint_states`: what a
+/// full look waits on, in the eyes and in the voice's look from
+/// `camera/image` (#836, #10152).
+pub mod head_settle;
+
 /// The safe shutdown's line (#3697, `docs/shutdown.md`): said by
 /// `lamp-setup shutdown-now` and rendered ahead into the voice's speech
 /// cache, which is keyed by these exact words, so both take them from here.
@@ -229,6 +240,13 @@ pub const GOING_TO_SLEEP: &str = "Going to sleep now. Unplug me when my light tu
 /// before the reset stops the voice, played from the voice's speech cache,
 /// which is keyed by these exact words.
 pub const RESET_STARTING: &str = "Factory reset starting.";
+
+/// The reset pinhole's short press line (`LAMP_RESET_OPENS_SETUP`, Queue
+/// #9075, 7 Dec): said by `lamp-setup watch-reset` once it has asked for
+/// setup's hotspot, so the person knows the press took, as the factory
+/// reset's line does. Played from the voice's speech cache, keyed by these
+/// exact words: the lamp is leaving its network.
+pub const SETUP_OPENED: &str = "Setup is open. Set my Wi-Fi again in the app.";
 
 /// The sleep line (#3748, `docs/controls.md`): said by a hand's hold on the
 /// head with `LAMP_SLEEP_LINE=on`, played from the voice's speech cache
@@ -285,11 +303,7 @@ impl Audio {
     pub const TYPE: &str = "lamp_msgs/Audio";
     pub const VERSION: u32 = 1;
     pub const TOPICS: [&str; 2] = ["mic1/audio", "mic2/audio"];
-    /// The second microphone's sound while the lamp sleeps and listens for
-    /// its name alone (migrate-P2, `LAMP_SLEEP_HEARS_NAME`): the same 20 ms
-    /// blocks, from the voice's sleep capture, never on `mic2/audio`. The
-    /// voice publishes here only while every subscriber is the name
-    /// listener (`lamp-name --sleep-source`); any other stops it.
+    /// Legacy 20 ms audio topic. Current voice and name services neither publish nor consume it.
     pub const SLEEP_TOPIC: &str = "mic2/sleep_audio";
     /// Sound a paired computer sends to the lamp's speaker (`speaker.stream`,
     /// docs/control.md "The speaker"): the same header and `json+pcm` payload
@@ -374,6 +388,11 @@ impl ImageRef {
     pub const TYPE: &str = "lamp_msgs/ImageRef";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "camera/image";
+    /// The voice's name as a subscriber of [`Self::TOPIC`] while a look
+    /// waits for its frame (take a look's picture, #10152), and only then:
+    /// the eyes keep their camera as it is while one listens, as they did
+    /// while their own still was asked for.
+    pub const LOOK_SUBSCRIBER: &str = "voice_look";
 
     /// The newest picture replaces the one before. At least two a second.
     pub fn declaration() -> Declaration {
@@ -490,7 +509,7 @@ pub struct BodyLimits {
     pub heat_stop: u8,
     /// Whether the lamp may stand: the shoulder and the elbow are driven.
     pub stands: bool,
-    /// Whether a computer's hold takes the app's reach (`LAMP_BODY_APP_REACH` with the reach map read and holding,
+    /// Whether a computer's hold takes the app's reach (the reach map read and holding,
     /// #8983): the shoulder's, the elbow's and the head's pitch's `min` and `max` are then that reach around the stand,
     /// not the fold to the stand. Absent (false) from a body that says nothing of it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -583,8 +602,15 @@ pub struct Speaking {
     /// from YuNet's corners, beyond the landmarks' own jitter, in
     /// inter-ocular distances a look (`yes` from 0.02); from Face Mesh V2,
     /// the root mean square look-to-look change of the inner lips' gap over
-    /// the face's height (`yes` from 0.012). 0 when `unknown`. Two scores
-    /// are compared only when `from` is the same.
+    /// the face's height (`yes` from 0.015), or, when the lips decided
+    /// (`LAMP_EYES_SPEAKING_HEARD` while a line is heard), the window's
+    /// widest gap less its narrowest, so two Mesh scores are not always on
+    /// one scale; from `heard` (`LAMP_EYES_SPEAKING_SPAN`), the face's own
+    /// window's score. Light-ASD's
+    /// verdict (`LAMP_EYES_SPEAKING_ASD`) comes with
+    /// `from` absent and the share of its second's frames over its bar.
+    /// 0 when `unknown`. Two scores are compared only when `from` is the
+    /// same.
     pub score: f32,
     /// What judged it. Absent from eyes before #1470, and then it is the
     /// corners.
@@ -600,6 +626,10 @@ pub enum SpeakingFrom {
     Corners,
     /// Face Mesh V2's inner lips (`lamp-eyes --mouth-model`, #720).
     Mesh,
+    /// Not read from the mouth: the one face near the lamp while the voice
+    /// hears a line (`LAMP_EYES_SPEAKING_SPAN`, #9157). A guess for a
+    /// quiet room; a TV or a call on speaker reads the same.
+    Heard,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1254,9 +1284,8 @@ pub fn turn_topics() -> Vec<(&'static str, Declaration)> {
     ]
 }
 
-/// How a person's voice sounded on a line, against their own way of
-/// speaking (`voice/tone`, `LAMP_VOICE_TONE`; "Reads your mood from your
-/// face or voice"): its arousal, calm (-1) to lively (+1), from the line's
+/// Legacy `voice/tone` event. The voice no longer publishes this topic.
+/// Arousal ranges from calm (-1) to lively (+1), from the line's
 /// prosody, how sure that is, and its valence, down (-1) to glad (+1), from
 /// its words when a word says it. Numbers only: never the words or the
 /// sound.
@@ -1354,7 +1383,7 @@ pub fn history_turn_scope(turn: &str) -> Option<&str> {
 
 /// Memory has forgotten everything it kept under a person, asked by the
 /// app or by voice (`memory/forgot`), so every other part lets its own go
-/// too: the voice's tone baselines first. The person's id only, or none
+/// too. The person's id only, or none
 /// when every person's was forgotten. Never a name.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MemoryForgot {
@@ -1778,7 +1807,7 @@ impl NameHeard {
     /// first sign with no final word was a near miss.
     pub const RISING_TOPIC: &str = "name/rising";
     /// A hearing that reached a lower bar than the listener's own
-    /// (`lamp-name --near`, `LAMP_NAME_NEAR`): said when it is over, with
+    /// (`lamp-name --near`): said when it is over, with
     /// the highest score it reached and `ago_ms` from when it reached that
     /// bar, so its window is from then to the message's time. One that
     /// reached the listener's bar is said here too. Nothing reads it as
@@ -1801,10 +1830,6 @@ impl NameHeard {
     /// the words rule. In no list of topics ([`name_topics`]): declared by
     /// its publisher, and never said unless that switch is on.
     pub const QUIET_TOPIC: &str = "name/quiet";
-    /// The switch for those hearings, one name for both its halves: the
-    /// listener that says them, and the voice's second route that reads
-    /// them beside a line's first word (`on`, and nothing else).
-    pub const NEAR_ENVIRONMENT: &str = "LAMP_NAME_NEAR";
 
     /// Each hearing is over when it has been sent. None is promised.
     pub fn declaration() -> Declaration {
@@ -1932,7 +1957,7 @@ pub struct UpdateStatus {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub round: Option<UpdateRound>,
     /// The agents (engines) the lamp's Harness has, by name (#6240): only
-    /// with lamp-update's `LAMP_APP_ENGINES=on`, else absent. `hermes` and
+    /// said by lamp-update. `hermes` and
     /// `openclaw` always, from their install records, and every other
     /// engine Harness says the lamp's own machine has (the lead's rule of
     /// 12 Nov: no fixed list). An older reader passes over it.
@@ -2038,7 +2063,7 @@ impl EngineInstall {
 /// round, past the install's own quiet-stretch and clock windows; the
 /// round's other rules and the install's own floors, freeze and privacy
 /// stop stay. Said once for each ask lamp-cloud takes, at most one a
-/// minute. Only a `serve` with `LAMP_APP_ENGINES=on` subscribes.
+/// minute. Only a `serve` subscribes.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EngineInstallAsk {
     pub engine: String,
@@ -2088,6 +2113,31 @@ impl UpdateStatus {
 /// it each round, and lamp-cloud says it to the app. Absent, on a new lamp
 /// and after a reset, Auto update is on.
 pub const AUTO_UPDATE_OFF: &str = "/etc/lampOS/setup/auto-update-off";
+
+/// While Loudness boost is on, setup's change helper keeps
+/// [`speaker_boost::DROPIN`] on the
+/// image's `lamp-cmedia-speaker.service`, which pins the C-Media card's
+/// hardware "Speaker" at each boot and each return of the card; absent (a
+/// new lamp, a reset, or off), the pin is the image's or the factory's, as
+/// before.
+pub mod speaker_boost {
+    /// The unit whose pin the drop-in raises.
+    pub const UNIT: &str = "lamp-cmedia-speaker.service";
+    /// The drop-in. Named to sort after the factory's
+    /// `zz-factory-speaker.conf`, whose `ExecStart=` would clear a pin
+    /// before it: its pin runs last on every lamp, the factory's too, and
+    /// at the card's top it never makes a lamp quieter.
+    pub const DROPIN: &str =
+        "/etc/systemd/system/lamp-cmedia-speaker.service.d/zzz-loudness-boost.conf";
+    /// The hardware level while boosted: the card's top, 100 % (0 dB),
+    /// against the image's step 9 (-28 dB) and the factory's 75 % (-9 dB):
+    /// most lamps already carry the factory's, so anything less raises
+    /// nothing there. To be heard on a lamp before it is a default.
+    pub const LEVEL: &str = "100%";
+    /// What the drop-in holds, exactly: one more `ExecStart`, run after the
+    /// image's pin and its first open of the speaker.
+    pub const DROPIN_TEXT: &str = "# The owner's Loudness boost (the app's Advanced): removed when it is off.\n[Service]\nExecStart=/usr/bin/amixer -q -c device_cmedia sset Speaker 100%\n";
+}
 
 /// A round under way (#5473): when it began (its `checking`), when the step
 /// `now` names began, and the build it is going to, once the round has read
@@ -2558,14 +2608,8 @@ pub struct VoiceMute {
     /// voice before it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub control: bool,
-    /// Only while asleep from a hand held on the head: the lamp still
-    /// listens for its name, and for nothing else, until the privacy slide
-    /// closes (migrate-P2, `LAMP_SLEEP_HEARS_NAME`). True only while its
-    /// sleep capture actually runs. The mute, its reason and `muted_by` are
-    /// unchanged, so every reader of a sleep (the updater's quiet check,
-    /// the body, Expression, the add-ons) reads it as before; an app can
-    /// say "asleep, wakes to its name", never "muted". Absent is false, and
-    /// a voice before it, or a reader that does not know it, skips it.
+    /// Legacy sleep status. Older voices set this while listening for the
+    /// lamp's name during sleep. The current voice omits it (false).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub hears_name: bool,
 }
@@ -2846,9 +2890,7 @@ pub fn stop_topics() -> Vec<(&'static str, Declaration)> {
     vec![(StopHeard::TOPIC, StopHeard::declaration())]
 }
 
-/// The second microphone's sound while the lamp sleeps and listens for its
-/// name alone (`mic2/sleep_audio`, migrate-P2), separate from the original
-/// seventeen, where `mic2/audio` is.
+/// Legacy sleep audio declaration retained for clients.
 pub fn sleep_audio_topics() -> Vec<(&'static str, Declaration)> {
     vec![(Audio::SLEEP_TOPIC, Audio::declaration())]
 }
@@ -2915,6 +2957,8 @@ pub fn declaration_of(topic: &str) -> Option<Declaration> {
         .chain(heat_topics())
         .chain(reports_topics())
         .chain(account_topics())
+        .chain(peek_monitor_topics())
+        .chain(eyes_near_topics())
         .chain(energy_topics())
         .chain(familiar_topics())
         .chain(activity_topics())
@@ -2934,6 +2978,27 @@ pub fn logging_topics() -> Vec<(&'static str, Declaration)> {
 
 #[cfg(test)]
 mod tests {
+    /// The boost's drop-in adds one pin at its level, after the image's,
+    /// and sorts after the factory's drop-in, so its pin runs last.
+    #[test]
+    fn the_loudness_boost_adds_one_pin_at_its_level_before_the_factorys() {
+        use super::speaker_boost::{DROPIN, DROPIN_TEXT, LEVEL, UNIT};
+        let pins: Vec<&str> = DROPIN_TEXT
+            .lines()
+            .filter(|line| line.starts_with("ExecStart"))
+            .collect();
+        assert_eq!(
+            pins,
+            [
+                format!("ExecStart=/usr/bin/amixer -q -c device_cmedia sset Speaker {LEVEL}")
+                    .as_str()
+            ]
+        );
+        assert!(DROPIN.starts_with(&format!("/etc/systemd/system/{UNIT}.d/")));
+        let name = DROPIN.rsplit('/').next().unwrap();
+        assert!(name > "zz-factory-speaker.conf");
+    }
+
     #[test]
     fn what_stays_on_the_lamp_is_the_body_sounds_and_what_the_lamp_did() {
         assert_eq!(

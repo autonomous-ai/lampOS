@@ -160,15 +160,10 @@ fn the_voices_listed_helpers_are_the_ones_it_starts() {
     );
 }
 
-/// #1608, with `LAMP_WORKER_SCHEDULING=on`: a worker the voice starts takes
-/// its role's scheduling on its own first thread, so it and every thread it
-/// makes run that way. The probe is an ordinary role: started from a thread
-/// at real-time RR 20 where the host allows it, else at `SCHED_BATCH` (which
-/// any thread may take), it and all its threads run at `SCHED_OTHER`. Off,
-/// every thread keeps what it started with, as before.
+/// The worker and its threads inherit the spawning thread’s scheduling.
 #[cfg(target_os = "linux")]
 #[test]
-fn a_worker_the_voice_starts_takes_its_roles_scheduling_on_every_thread() {
+fn a_worker_the_voice_starts_inherits_scheduling_on_every_thread() {
     // No other test's socket is copied into these children (`spawns`).
     let _spawning = crate::spawns::spawning();
     use thread_priority::{
@@ -188,7 +183,7 @@ fn a_worker_the_voice_starts_takes_its_roles_scheduling_on_every_thread() {
         after.split(' ').nth(38).unwrap().parse().unwrap()
     }
     // The probe's threads' policies, and the policy it was started from.
-    fn started(on: bool) -> (u32, Vec<u32>) {
+    fn started() -> (u32, Vec<u32>) {
         std::thread::spawn(move || {
             let thread = thread_native_id();
             let realtime = set_thread_priority_and_policy(
@@ -213,7 +208,7 @@ fn a_worker_the_voice_starts_takes_its_roles_scheduling_on_every_thread() {
                 (new_boot().unwrap(), new_boot().unwrap()),
                 &[],
                 || Ok(()),
-                |name| (on && name == "LAMP_WORKER_SCHEDULING").then(|| "on".into()),
+                |_| None,
             )
             .unwrap();
             let tasks = format!("/proc/{}/task", worker.process_id());
@@ -227,13 +222,8 @@ fn a_worker_the_voice_starts_takes_its_roles_scheduling_on_every_thread() {
         .join()
         .unwrap()
     }
-    let (from, on) = started(true);
-    assert!(!on.is_empty());
-    assert!(
-        on.iter().all(|policy| *policy == 0),
-        "on, from {from}: {on:?}"
-    );
-    let (from, off) = started(false);
+    let (from, off) = started();
+    assert!(!off.is_empty());
     assert!(
         off.iter().all(|policy| *policy == from),
         "off, from {from}: {off:?}"

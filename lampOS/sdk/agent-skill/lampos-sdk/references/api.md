@@ -126,7 +126,7 @@ Parts: `body` (grant body), `light` (light), `voice` (speak). `for_ms` up to
 | start a turn (the lamp asks, the person answers) | `await lamp.start_turn("Shall we start?", wait=True)` | `lamp.startTurn('Shall we start?', { wait: true })` | `lamp_start_turn(prompt, wait)` | speak and hear |
 | end the turn you started | `await lamp.end_turn()` | `lamp.endTurn()` | `lamp_end_turn()` | speak |
 | your mute on, off | `await lamp.set_listening(False)`, `set_listening(True)` | `lamp.setListening(false)` | `lamp_set_listening(on)` | hear |
-| a task for the lamp's own agent (OpenClaw or Hermes; off unless the lamp has `LAMP_TASKS_COMPUTER_TASKS` on; one a minute, 20 a day) | `await lamp.agent_task("Tidy my downloads folder")` | `lamp.agentTask('Tidy my downloads folder')` | `lamp_agent_task(text)` | agent (only the owner gives it, in the app) |
+| Test task events with `lamp-sim --tasks` using 1 to 2000 characters of nonblank text. The stand-in returns `task` and `engine` and sends `task.progress` and `task.done`. No real agent runs. Product lamps refuse computer tasks with `off`. No setting enables them. | `await lamp.agent_task("Tidy my downloads folder")` | `lamp.agentTask('Tidy my downloads folder')` | `lamp_agent_task(text)` | agent (only the owner gives it, in the app) |
 | stop everything of mine | `await lamp.stop()` | `lamp.stop()` | `lamp_stop()` | none |
 
 Ranges, from lamp-control and the body:
@@ -140,7 +140,7 @@ Ranges, from lamp-control and the body:
 - **move:** 2 frames at least (at most what 10 s allows: 251 at 40 ms) of 5 joints (pitch, roll, yaw, shoulder, elbow) in
   counts from home, first and last all 0; `step_ms` 40–1,000; 1.5 to 10 s
   in all; each joint within reach (200, 200, 250, 350, 350 counts on a lamp as shipped;
-  a lamp with `LAMP_BODY_APP_REACH` takes 90% of its hardware, up to 1,300, 1,300, 1,300, 1,000, 1,000) and speed.
+  a lamp with the app's reach takes 90% of its hardware, up to 1,300, 1,300, 1,300, 1,000, 1,000) and speed.
 - **clips:** a WAV of 16-bit mono PCM at 24 kHz, up to 30 s, no sample past
   −12 dBFS and no 10 ms past −30 dBFS RMS; a name of a lowercase letter,
   then lowercase letters, digits, `_` or `-`, never `hum`. Up to 64 clips and

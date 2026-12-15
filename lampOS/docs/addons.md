@@ -230,10 +230,21 @@ No light request may arrive during that observation: the decision must
 follow the light it acknowledges. Host timings and controls are recorded in
 [the grace verification](verification/addons-judge-grace-20261021/README.md).
 
-The policy process test retains the answer variant, any available decision and
-the judge journal in its failure output. Its 5 s ask and 6 s decision bounds
-and verdict assertions stay unchanged. A host pass does not explain the
-first-attempt ARM64 timeouts tracked in #9748.
+The policy-answer fixture runs the real serve loop with one controlled clock
+shared by the Bus, Watcher and Judge. A private phase callback publishes only
+after state ingestion, then reads the ask before answering or advancing to the
+policy deadline. It checks `say_now`, wait, shadow and no answer, including the
+proposal identity and the absence of private note text in the ask. It has no
+sleeping parent, child process or privacy-renewal worker. The existing zero-quiet
+test override separates policy routing from quiet time; deterministic controls
+cover the unchanged 15 s default and the 200 ms test threshold just before and
+at their boundaries, plus refusal of missing or unsafe state with zero quiet.
+The real-time run bound and socket waits remain finite. This fixture no longer
+qualifies subprocess startup or CLI option wiring; other process tests remain.
+The product still uses the host clock and the original input-read order. This
+test seam does not repair the separate proposal-time state-observation or
+expired retained-state issues (#9876 and #9864), and a local pass does not qualify
+the requested 200 consecutive ARM64 repetitions alongside shard 3/3 (#9770).
 
 A kept `light` becomes one `LightRequest` on `light/request` from
 `addon:<name>` at `Priority::Idle`, holding its `holds_ms` (30 s at most) on
@@ -469,9 +480,9 @@ filled in from another topic, such as `room/state` for `room/presence`:
 |---|---|---|
 | `voice/state` | lamp-voice | always |
 | `room/presence` | lamp-eyes | `LAMP_PRESENCE=on` (not in `docs/switches.md` yet) |
-| `mood/state` | lamp-mood | `LAMP_MOOD=on` |
+| `mood/state` | lamp-mood | Published while the service runs |
 | `light/state` | lamp-actions (the ring) | always |
-| `ears/classes` | lamp-ears | `LAMP_EARS_CLASSES=on`, which needs `LAMP_PRIVACY_CONTROLS=on` |
+| `ears/classes` | lamp-ears | `LAMP_PRIVACY_CONTROLS=on` |
 | `clock/local` | no bus part: lamp-skills computes it inside its engine | the service computes it from the lamp's local time the same way |
 
 A remote add-on that needs a topic the lamp doesn't publish gets nothing to

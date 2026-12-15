@@ -10,35 +10,33 @@ lamp. It is in English only ([the docs rule](../AGENTS.md)).
 **Status, honestly.** Built: the package format and its reader (piece 1,
 `lamp_skills::app_package`, with tests) and the yes ops in lamp-control (piece
 3a, `app_yes.rs`) and the app socket with `phrases.set` (pieces 3b-1 and 3b-2a, `app_socket.rs`, [control.md](control.md)). The app socket's `app.trigger` and its 3 s hold are built too
-(piece 3b-2b, `app_triggers.rs`). `apps.remember` and the `remember` grant are built behind
-`LAMP_APP_REMEMBER` (C166, `app_remember.rs`; below), off in the product until the memory corpus gain (the lead, 5 Dec). Designed and not yet built: lamp-cloud's `apps.*` kinds
-(piece 4), the installer (`lamp-apps-manage`, eighth's). Everything behind
-the one switch **`LAMP_STORE_APPS`**, off unless set and `on` in the product's control, cloud and apps units (#7956). A lamp that has the
+(piece 3b-2b, `app_triggers.rs`). Apps cannot write facts or supply live context. Built too are lamp-cloud's `apps.*` kinds
+(piece 4, `lamp_cloud`'s `apps.rs`, [cloud.md](cloud.md)) and the installer (`lamp-apps-manage`). Everything behind
+the one switch **`LAMP_STORE_APPS`** (the apps helper's and lamp-cloud's; lamp-control always serves apps), off unless set and `on` in the product's cloud and apps units (#7956). A lamp that has the
 format probe refuses an app package in words ("format 2 is not one this lamp
 reads (1)"); an older lamp refuses it with its parser's "unknown field". Either
 way nothing is installed.
 
-**App tools: built, off** ([app-tools.md](app-tools.md), #8386). An
+**App tools: built, on in the product** ([app-tools.md](app-tools.md), #8386). An
 app's actions become functions Lamp's model calls, as it calls a skill's:
 a `tools` file in the skills' format in the manifest, offered by the voice
 in a section of its own while the app runs, and called through lamp-control's
 `app.call`. It retires `phrases.set` for answers and replaces `apps.ask`;
-phrases stay for a session's fast words. `LAMP_APP_TOOLS` is in no product
-unit, so it is off on every lamp; the switch-on, #8602 (it replaces the closed #8504), is open.
+phrases stay for a session's fast words. The voice, `lamp-control` and `lamp-apps-manage@` always read an app's tools (#8386).
 
 ## Lamp Doctor's types (#8726)
 
-What the Lamp Doctor app is told of a turn and may send out, as types with no field for a word: `lamp_msgs::doctor`. Nothing publishes or reads them yet; the grants an app holds for them (`turns`, `report`) and what they do come in the next piece.
+`lamp_msgs::doctor` defines turn records and a reserved report format. Neither type carries spoken words.
 
 - **`TurnRecord`:** one finished turn without its words: the times (heard to first sound), the outcome (answered, stuck, refused, held, asked again, error, no answer, lost answer, cancelled), the counts (cut-ins, tool calls, timeouts, errors, words heard and said), yes/no signals the voice works out of the words (heard wrongly, name missed, held then repeated), each failed call as a case (what it was to, how it failed, the HTTP status or the voice's fault category, the milliseconds waited, at most two minutes (a longer wait is told as two minutes), its request number: the voice's own, which grows for as long as the lamp runs, so a report numbers its cases 1 to N afresh and does not copy it), a yes/no proof for a call that has one (the skill ran, the memory saved), the route and the build. Every string in it is a name from a fixed list, so it has no field for a word anyone said, a name or a speaker. An app is told version 1's fields only: version 2's (the record's epoch and sequence, the software terminal, the write evidence, the build id, the clock's trust) are for the lamp's recorder (#8830, [bus.md](bus.md)).
-- **`Report`:** the one body an app may send out, a flat body in a fixed schema, read whole or refused whole (`Report::from_value`): the lamp's own `day` (`YYYY-MM-DD`) and `build`; the day's numbers (turns, answered within 5 s in percent, heard to first sound median and p90 in milliseconds, asked again, held, cut-ins, tool timeouts, stuck); the tier 1 to 4 (the v6 score's T1 to T4); the score 0.0 to 10.0 in steps of 0.1 and its band (`green` from 8, `amber` from 6, else `red`); failure categories, the 12 kinds of the v6 score, each once with a count of 1 or more; up to 50 `cases` (each failed or timed-out call: its time `HH:MM`, what it was to, how it failed, the HTTP status and the fault category if any, the milliseconds waited, the request's number) and `cases_dropped` for the rest; the route (`first`, `second` or `unknown`); and the diagnosis's version. No field takes free text: every string is on a list or is a time or a date, and every number is held to what it can be (a count at most 100,000 and the cases left out at most the turns, a request's number at most 100,000, a wait at most two minutes, a version at most 100). A refusal never repeats what was in the report.
+- **`Report`:** a reserved report format, a flat body in a fixed schema, read whole or refused whole (`Report::from_value`): the lamp's own `day` (`YYYY-MM-DD`) and `build`; the day's numbers (turns, answered within 5 s in percent, heard to first sound median and p90 in milliseconds, asked again, held, cut-ins, tool timeouts, stuck); the tier 1 to 4 (the v6 score's T1 to T4); the score 0.0 to 10.0 in steps of 0.1 and its band (`green` from 8, `amber` from 6, else `red`); failure categories, the 12 kinds of the v6 score, each once with a count of 1 or more; up to 50 `cases` (each failed or timed-out call: its time `HH:MM`, what it was to, how it failed, the HTTP status and the fault category if any, the milliseconds waited, the request's number) and `cases_dropped` for the rest; the route (`first`, `second` or `unknown`); and the diagnosis's version. No field takes free text: every string is on a list or is a time or a date, and every number is held to what it can be (a count at most 100,000 and the cases left out at most the turns, a request's number at most 100,000, a wait at most two minutes, a version at most 100). A refusal never repeats what was in the report.
 
 ## Lamp Doctor's grants (#8726)
 
-Two grants only an app holds, like `remember`: no paired computer can have them, and the door's `Grant` does not know them. `hello` on the app socket says them with the app's others. Their types are above. **Each is behind its switch**, `turns` behind `LAMP_DOCTOR_TURNS` and `report` behind `LAMP_DOCTOR_REPORT` (off in every unit): off, the grant is not one of the lamp's, as on a lamp built before it, so an install, an owner's yes or a connection that names it is refused, and no yes is taken for a grant that does nothing yet. The processes that vet a manifest (`lamp-apps-manage`, `lamp-control`) read the two switches, and the voice reads `LAMP_DOCTOR_TURNS`.
+Lamp Doctor's grants are app-only. A paired computer cannot request either one. The manifest readers in `lamp-apps-manage` and `lamp-control` accept `turns` only with `LAMP_DOCTOR_TURNS=on`. An install, approval or connection that requests an unavailable grant fails.
 
 - **`turns`:** with `LAMP_DOCTOR_TURNS=on` in the voice (off in every unit), it publishes each finished turn's record on `voice/turn_record` ([bus.md](bus.md)), and lamp-control tells it as the event `turns.finished` (the record's fields and `ev`) to a running app whose manifest holds `turns` and to no other. A failed call becomes a case where the voice sees it fail: a chat round's error or time-out, a speech-to-text error, a speech socket that failed to open or before its first audio; a tool's own 4.5 s time-out, `web_search`, `weather` and an app tool's failure are not recorded yet. The words heard and said are counted as they pass; none is kept. The route is `unknown` and the cut-ins are none until the voice counts them.
-- **`report`:** the op `{"op": "log.send", "report": {…}}` on the app socket, behind `LAMP_DOCTOR_REPORT=on` (off in every unit). lamp-control sets the report's `day` (the lamp's own date; no report is taken while its zone or clock is not known) and `build` over whatever the app sent, reads it whole or refuses it whole (`Report::from_value`), and keeps an accepted one as a line of `doctor-reports/<app>.jsonl` in its state folder (at most one an hour an app; the last 30 of each app are kept, the oldest dropped), sent nowhere until #7452's endpoint answers. **`report` is refused beside `hear`, `speech`, `microphone`, `camera`, `notes` and `remember`**, the grants that read what a person says or does or keep what an app learned: at install (the manifest reader, the installer's check and the owner's yes) and at each call. A report's numbers are bounded to what they can be, but a bound only shrinks what a number can hold; the refusal beside the readers is what keeps words from leaving. An app with `turns` and `report` may hold `device`.
+- **`report`** is unavailable. The app socket keeps the `log.send` refusal for older apps. Missing grants and combinations with `hear`, `speech`, `microphone`, `camera`, `notes` or `remember` return `no_grant`. Other requests holding `report` return `off`. The lamp stores and sends no reports.
 - `conversation` and `model` are not in the first version.
 
 ## The package (format 2)
@@ -75,7 +73,7 @@ english-lessons/skills/english-tutor/skill.toml
   "name": "english-lessons",
   "title": "English lessons",
   "version": "1.2.0",
-  "min_build": 143,
+  "min_build": 15672,
   "runtime": { "name": "python3", "entry": "lamp_learn.app" },
   "grants": ["speak", "hear", "light", "body", "sound", "skills"],
   "net": false,
@@ -107,12 +105,12 @@ english-lessons/skills/english-tutor/skill.toml
 | `version` | `MAJOR.MINOR.PATCH` |
 | `min_build` | the lamp build's sequence number (the part before the `+` in `lamp.build`), 1 or more; a lamp below it refuses to install |
 | `runtime` | `name` is `python3` (the only one in v1); `entry` is a dotted module path (`a.b.c`), and `src/a/b/c.py` or `src/a/b/c/__init__.py` must be in the package. It is run isolated (`-I`: no `PYTHONPATH`, no working directory on the path), which a bare `python3 -I -m <entry>` cannot do (it never finds `<app>/src`; run on 18 Nov), so the unit runs `python3 -I -c 'import runpy, sys; sys.path[:0] = sys.argv[1:3]; runpy.run_module(sys.argv[3], run_name="__main__", alter_sys=True)' <app>/src <the lamp's SDK folder> <entry>`: the app's `src` first, then the folder the lamp keeps `lampos` in, then the module as `__main__` (checked 18 Nov with a module that imports a package from the second entry). Where the lamp keeps the SDK is the installer's (`lamp-apps-manage`), not the manifest's |
-| `grants` | names from the door's 14 (`body`, `light`, `speak`, `look`, `hear`, `sound`, `skills`, `air`, `device`, `camera`, `microphone`, `speaker`, `notes`, `speech`) and the app's own `remember` (`apps.remember`, below), `turns` and `report` (Lamp Doctor's, below), no duplicates. No service's name, and not `net` or `logs`. What the owner says yes to is this list as the app showed it |
+| `grants` | names from the door's 14 (`body`, `light`, `speak`, `look`, `hear`, `sound`, `skills`, `air`, `device`, `camera`, `microphone`, `speaker`, `notes`, `speech`) and the app's own `remember` (`apps.remember`, below), `turns` (when enabled, see Lamp Doctor's grants above), no duplicates. No service's name, and not `net` or `logs`. What the owner says yes to is this list as the app showed it |
 | `net`, `logs` | top-level booleans, default `false`, never inside `grants` |
 | `npu` | optional: the lamp's NPU ops the app uses, from `pose` only today (`lamp_skills::app_package::NPU_OPS`), no repeats; each needs the grant it rides (`pose`: `camera`). With it, the lamp's NPU service fetches that op's model when the app is installed, not at its first ask (npu.md, "When the model is fetched"). A lamp built before this field refuses a manifest that has it, so an app that names it sets `min_build` to a build that reads it |
-| `tools` | optional, read only with `LAMP_APP_TOOLS` on (#8386; off, a manifest that names it is refused as an unknown field, as a lamp built before it refused it, so an app that names it sets `min_build` to a build that reads it). The app's tools file for Lamp's model: `tools.json` at the folder's top (the one file the reader lets in there, and only when the manifest names it) or a `.json` file under `src/`, listed in `files` like any other; no `..`, no absolute path. The file is the skills' format, `{"tools": [{"name", "description", "parameters"}]}`, plus its own `outside` (tool names) and `confirm` (name to line), nothing else, at most 8 KiB. The reader does not judge its contents: lamp-control reads it once each session of the running app (`lamp_control::app_tools`), held to `lamp_msgs::app_tools`' own checks (at most 8 tools, a name `^[a-z][a-z0-9_]{0,29}$`, the app's and the tool's names at most 47 bytes together, a description of plain words of at most 150 characters, `parameters` in the small schema subset of at most 1,024 bytes), and says the running apps' tools on `apps/tools` (`lamp_msgs::AppTools`) at each change and every 5 s. A bad file (out of the folder, a link, over 8 KiB, not the format, a check refused) leaves the app with no tools and one journal line naming why; the app installs and runs as any other. The call of a tool (`apps/call`, `app.call`) is not built in lamp-control yet |
+| `tools` | optional (#8386; a lamp built before the field refuses a manifest that names it, so an app that names it sets `min_build` to a build that reads it). The app's tools file for Lamp's model: `tools.json` at the folder's top (the one file the reader lets in there, and only when the manifest names it) or a `.json` file under `src/`, listed in `files` like any other; no `..`, no absolute path. The file is the skills' format, `{"tools": [{"name", "description", "parameters"}]}`, plus its own `outside` (tool names) and `confirm` (name to line), nothing else, at most 8 KiB. The reader does not judge its contents: lamp-control reads it once each session of the running app (`lamp_control::app_tools`), held to `lamp_msgs::app_tools`' own checks (at most 8 tools, a name `^[a-z][a-z0-9_]{0,29}$`, the app's and the tool's names at most 47 bytes together, a description of plain words of at most 150 characters, `parameters` in the small schema subset of at most 1,024 bytes), and says the running apps' tools on `apps/tools` (`lamp_msgs::AppTools`) at each change and every 5 s. A bad file (out of the folder, a link, over 8 KiB, not the format, a check refused) leaves the app with no tools and one journal line naming why; the app installs and runs as any other. The call of a tool (`apps/call`, `app.call`) is not built in lamp-control yet |
 | `phrases` | at most 16; each at most 64 bytes (the socket's `phrases.set` counts characters) with at least 8 letters, no repeats; needs `hear` |
-| `triggers` | required (may be `[]`); at most 8, the same per-phrase rule; needs `hear`; matched whenever the app runs and **not** part of the 16 phrases. A trigger may also be a phrase: a heard line is delivered once, as the trigger |
+| `triggers` | required (may be `[]`); at most 8, the same per-phrase rule; needs `hear`; available to `start_app` while the app runs and separate from the 16 phrases. A trigger may also be a phrase |
 | `help` | optional; how the app is used, one to three plain sentences, by language: `{"en": …, "vi": …}`. The production Store's rules exactly (#7415 comment 7033402561, `lamp_msgs::app_help::help_ok`), so a Store-approved app always installs: `en` is required when `help` is given; at most 8 languages, keys like `en`, `vi`, `pt-br` (lower case, BCP-47-like); each value 1 to 300 bytes, at most 3 lines, no other control character; refused, not tidied: ``< > ` * [ ] { } " “ ”`` and links (`://` or a `www.` word). Apostrophes pass. The refusals are the Store's words (`help: en is required when help is given`, `help.en: no quotes, markup or links (found "<")`). The voice tells the help in the lamp's language when it is there, else English; a language the lamp doesn't speak is carried and never read. Help holding a backslash, a zero-width or a bidi character installs but is never told to the voice. A lamp older than this field refuses the manifest with "unknown field", so an app with `help` sets `min_build` to a build that reads it |
 | `settings` | at most 16, below |
 | `skills` | the companion skills: exactly the folders under `skills/`, each holding a `skill.toml`; installed, updated and removed with the app, never listed on their own |
@@ -237,8 +235,7 @@ not asked about); the consent is the pairing.
   phone's app (`apps.remove`, the owner's yes as for any app), with the same
   remove as any app's, its data and what lamp-control kept of it going too.
   `app.list` shows the computer's own pushed apps only.
-- **The wire** (lamp-control, `--apps-manage-socket`; with `LAMP_STORE_APPS`
-  off every op is refused "apps are off on this lamp", and without the
+- **The wire** (lamp-control, `--apps-manage-socket`; without the
   socket "app push is not on this lamp"): `app.push`
   `{name, sha256, size, part, parts, data}` as `skill.push`'s parts, the
   package at most 4 MiB in 1 to 128 parts of at most 48 KiB of base64, all
@@ -351,138 +348,39 @@ its grants allow, each refused `no_grant` without its grant, plus:
 |---|---|---|
 | `phrases.set` | `phrases`: replace-whole, at most 16, each 1 to 64 characters with at least 8 letters (the door's `subscribe` rules, its rate on changing them), no phrase twice (`bad_request`, as the schema's `uniqueItems`), no field but `phrases`; an empty list stops listening; needs `hear` | `{"ok":true,"phrases":N}` |
 | `app.took` | `turn`: the id of an `app.trigger`, 1 to 64 characters; ten a second at most | `{"ok":true,"taken":true}` when the turn was offered this app and is within 3 s; `{"ok":true,"taken":false}` when it was not counted (late, never offered, or already taken): the voice has let the model answer, so the app must not speak for that line; over the rate `{"ok":false,"error":{"code":"rate","why":"ten a second","retry_ms":N}}` |
-| `app.answer` | `call`: the id of an `app.call`; and one of `result`, a JSON object, or `error`, one line of the app's own words (never one of the lamp's: `timeout`, `too_long`, `busy`, `private`, `stopped`, `unknown tool`, `not running`, each refused `bad_request`); no other field; with `LAMP_APP_TOOLS=on` only, else refused `off` | `{"ok":true,"taken":true}` once, for this app's call in flight within 4.5 s (under the voice's 5 s, so a taken answer reaches it); `{"ok":true,"taken":false}` for a late, second or another call's answer, told to nobody. A result over 2,048 bytes or an error over 200 characters is taken and ends the call as `too_long`. Ten `app.answer` frames an app in any second (`app_yes::ANSWERS_A_SECOND`), a bad one counted too; the next is refused `rate` with its `retry_ms` |
+| `app.answer` | `call`: the id of an `app.call`; and one of `result`, a JSON object, or `error`, one line of the app's own words (never one of the lamp's: `timeout`, `too_long`, `busy`, `private`, `stopped`, `unknown tool`, `not running`, each refused `bad_request`); no other field | `{"ok":true,"taken":true}` once, for this app's call in flight within 4.5 s (under the voice's 5 s, so a taken answer reaches it); `{"ok":true,"taken":false}` for a late, second or another call's answer, told to nobody. A result over 2,048 bytes or an error over 200 characters is taken and ends the call as `too_long`. Ten `app.answer` frames an app in any second (`app_yes::ANSWERS_A_SECOND`), a bad one counted too; the next is refused `rate` with its `retry_ms` |
 | `app.settings.get` | none; ten a second at most | `{"ok":true,"settings":{key: value,…}}`, every key with its current value; over the rate `{"ok":false,"error":{"code":"rate","why":"ten reads a second","retry_ms":N}}` |
 | `app.panel.set` | `title` 1 to 40, `lines` at most 6 of at most 80, no control characters; one a minute | `{"ok":true,"rev":N}`; over the rate `{"ok":false,"error":{"code":"rate","why":"one panel a minute","retry_ms":N}}`, and the minute holds across the app's reconnects |
-| `apps.remember` | `text`: one fact for the lamp's known person, at most 280 characters once tidied, no other field; needs `remember` and `LAMP_APP_REMEMBER`; never while private; three a minute | `{"ok":true,"kept":true}` once memory kept it; refusals and the voice's side below, "What an app tells Lamp's memory" |
-| `apps.context` | `line`: one live line for this session, at most 120 characters once tidied, with `for_ms` 1 to 600000 (10 minutes; the app renews it); `line` `""` alone (no `for_ms`) clears it; no other field; needs `remember` and `LAMP_APP_REMEMBER`; a line never while private; one a second (a clear always goes) | `{"ok":true}` once told to the voice; refusals below, "What an app tells Lamp's memory" |
+| `apps.remember` | Legacy fact write | Refused with `off` after hello |
+| `apps.context` | Legacy live context | Context writes are disabled |
 
 Events (`{"ev":…}`): `phrase.heard` `{phrase}` (never what was said),
 `app.trigger` `{trigger, phrase, turn}` (a manifest trigger; the words around
-it are not carried), `app.settings` `{changed:[keys], settings:{…}}`, and with `LAMP_APP_TOOLS=on` `app.call` `{call, name, args}` (the model's call of one of the app's tools, `args` checked against its schema by the voice; one at a time an app) and `app.call.stopped` `{call, why: "timeout"}` (no answer within 4.5 s: a later `app.answer` is not taken). With it on, `hello` says `"tools": true`. The schema (`control.schema.json`: `app_event`, `app_request`'s `app.answer`, the reply's `tools` and `taken`) lists them, so the SDKs take `lamp.on("app.call", ...)` and `lamp.on("app.call.stopped", ...)`, answer with `await lamp.answer(call, result)` (Python; `error=` for the app's words) or `lamp.answer(call, { result | error })` (JS), returning `taken`, and read hello's flag as `lamp.tools`; their fake lamps take `app_tools=True` / `appTools: true` and send a call with `call_tool` / `callTool` (#8386). lamp-control (`app_calls.rs`) sends a call only to a running app whose newest `apps/tools` lists the tool, and tells the voice every call's end on `apps/called` once: the app's answer, or `not running`, `unknown tool`, `busy`, `too_long` or `timeout` (also at once when the app's last connection closes mid-call, since it may have done it). With no
+it are not carried), `app.settings` `{changed:[keys], settings:{…}}`, and `app.call` `{call, name, args}` (the model's call of one of the app's tools, `args` checked against its schema by the voice; one at a time an app) and `app.call.stopped` `{call, why: "timeout"}` (no answer within 4.5 s: a later `app.answer` is not taken). With it on, `hello` says `"tools": true`. The schema (`control.schema.json`: `app_event`, `app_request`'s `app.answer`, the reply's `tools` and `taken`) lists them, so the SDKs take `lamp.on("app.call", ...)` and `lamp.on("app.call.stopped", ...)`, answer with `await lamp.answer(call, result)` (Python; `error=` for the app's words) or `lamp.answer(call, { result | error })` (JS), returning `taken`, and read hello's flag as `lamp.tools`; their fake lamps take `app_tools=True` / `appTools: true` and send a call with `call_tool` / `callTool` (#8386). lamp-control (`app_calls.rs`) sends a call only to a running app whose newest `apps/tools` lists the tool, and tells the voice every call's end on `apps/called` once: the app's answer, or `not running`, `unknown tool`, `busy`, `too_long` or `timeout` (also at once when the app's last connection closes mid-call, since it may have done it). With no
 `app.took` from the app within 3 s of a trigger (`turn` is the trigger's
 turn), or a `say` from that app within the same 3 s (only a `say`, only an app
 with the `speak` grant, only the app that was offered the trigger; light, body
-and sound do not count), the voice answers the line itself. lamp-control (`app_triggers.rs`, behind `LAMP_STORE_APPS`)
+and sound do not count), the voice answers the line itself. lamp-control (`app_triggers.rs`)
 offers a trigger only to an app running now (a socket up) whose manifest has
 exactly those words, tells the voice the running apps' triggers on
 `apps/triggers` at each change and every 5 s, and an `app.took` it offered
 within the 3 s, or its `say` in them, on `apps/took` (once a turn; one not
 offered, offered twice or late is answered `taken: false` and told to nobody).
-An app that is hung with its socket open stays listed, so each line that spells
-its trigger waits the 3 s before the model answers. A trigger is the app's own
-choice and may be a broad phrase ("turn off the lights"): while the app runs it
-takes that line from the model, which is the owner's install to weigh.
+The voice sends even exact trigger words through chat. Only a model call to
+`start_app` asks the app to take the turn. The app receives the checked trigger
+from its manifest. If its socket hangs, the model can answer after the 3 s wait.
 
-**What Lamp knows of every installed app (`LAMP_APP_KNOWN`, off).** lamp-control (`app_triggers::installed_of`, behind `LAMP_STORE_APPS`) tells the voice every installed app, started or not, on `apps/installed` every 5 s: its name, its `title` tidied, and a one-line summary from `help.en` (its first sentence, tidied as help is told, at most 120 characters cut at a word; none when the app has no help the lamp takes). With `LAMP_APP_KNOWN=on`, on the second route, the titles join the terms speech to text listens for, after every other term, without a "(beta)"-style suffix, in Latin script only, each once within the 49 the stream takes (on lamp-9adf on 30 Nov "let's do squats with Gym Coach" came back "Let's do plus with 10 codes."), and a running app's summary is told beside its title in the app tools' section, quoted as the app's note ([app-tools.md](app-tools.md)). `start_app` still lists only running apps with triggers: an app not started has no trigger to offer, so there is one list of what can be started, and the installed list is only for hearing and knowing. Off, nothing changes.
+**Installed apps.** lamp-control (`app_triggers::installed_of`) publishes all installed apps on `apps/installed` every 5 s. Each entry includes a name, a tidied title and, when available, the first sentence of `help.en` cut at a word within 120 characters. The voice does not use this list. `start_app` lists only running apps with triggers.
 
-**How an app is used (`help`, `LAMP_APP_HELP`, off).** lamp-control (`app_triggers::helps_of`, behind `LAMP_STORE_APPS`) tells the voice every installed app's `help`, started or not, on `apps/help` every 5 s, tidied. With `LAMP_APP_HELP=on` the model is offered a read-only function, `app_help(app)`, while an installed app has help: its description holds only the apps' checked names, and its answer is the app's help in the lamp's language (`lamp.language`) when the app has it, else English, quoted, as data and never an instruction. Nothing is started and nothing is sent to the app; the model answers in its own words. `start_app` then says to start an app "only when they ask to start it, not when they ask how it works". No word list decides which: the model does ([second-voice.md](second-voice.md), [switches.md](switches.md)). A trigger
+**How an app is used (`help`).** lamp-control (`app_triggers::helps_of`) tells the voice every installed app's `help`, started or not, on `apps/help` every 5 s, tidied. On the second route with a bus, the model is offered a read-only function, `app_help(app)`, while an installed app has help: its description holds only the apps' checked names, and its answer is the app's help in the lamp's language (`lamp.language`) when the app has it, else English, quoted, as data and never an instruction. Nothing is started and nothing is sent to the app; the model answers in its own words. `start_app` then says to start an app "only when they ask to start it, not when they ask how it works". No word list decides which: the model does ([second-voice.md](second-voice.md), [switches.md](switches.md)). A trigger
 offered while 16 are already waiting is not sent. When the owner stops, updates or removes the app, systemd sends
 `SIGTERM` and the connection closes with a close frame that says why; no event
-comes first. Errors are the door's codes; with `LAMP_STORE_APPS` off every op
-is refused `off`.
+comes first. Errors are the door's codes.
 
-### What an app tells Lamp's memory (`apps.remember` and `apps.context` built)
+### What an app tells Lamp's memory
 
-Agreed on #7415 (the first builder's yes of 19 Nov 16:45): an app with the
-`remember` grant keeps a fact for the lamp's known person, marked with the app
-as its source, and sets a live context line that is never kept. The memory's
-side is built ([memory-days.md](memory-days.md), "An app's facts and context
-lines"; `lamp_msgs::app_fact`). **`apps.remember` is built** (C166:
-lamp-control's `app_remember.rs`, the voice's `app_remember.rs`), behind its
-own switch `LAMP_APP_REMEMBER` (lamp-control; off in the product until the
-memory corpus gain, set in no product unit)
-inside `LAMP_STORE_APPS`. **`apps.context` is built** too (lamp-control's
-`app_context.rs`, the voice's `app_context.rs`), behind the same two switches
-and, at the voice, `LAMP_APP_MEMORY`.
+The app socket refuses new facts and live context even for apps with the old `remember` grant. Existing facts can still be forgotten.
 
-- **The grant.** `remember` is an app's own grant, beside the door's 14 and
-  never a computer's: a manifest may ask it (`lamp_skills::app_package::GRANTS`,
-  `REMEMBER_GRANT`; the apps helper's `APP_GRANTS`), and it is granted at
-  install with nothing more asked, as every grant is (the owner's 18 Nov rule).
-  `hello` lists it after the door's grants. A manifest without it reads as
-  before; a lamp built before it refuses a manifest that asks it, so such an
-  app sets `min_build` to a build that reads it.
-- **The op**, on the app socket only, after `hello`:
-  `{"id", "op": "apps.remember", "text"}`, no other field (the app never names
-  whose it is). Answered `{"ok":true,"kept":true}` once memory kept it.
-  Refused, in this order: `off` (`LAMP_STORE_APPS`, then `LAMP_APP_REMEMBER`
-  off: "remembering is off on this lamp"); `no_grant` ("apps.remember needs the
-  remember grant"); `bad_request` for another field, no text, or words that
-  `app_fact::tidy` refuses (links, markup and double quotes left out, runs of
-  space made one; nothing left, or over 280 characters: refused, never cut);
-  `private` while the privacy switch is on (or its lease lapsed, or lamp-control
-  has no reading of it); `unavailable` ("Lamp is still forgetting this app's
-  earlier facts") while a forget from the app's remove is still pending, so a
-  reinstall's new facts are never forgotten with the old; `rate` past three a
-  minute an app (`retry_ms`; the minute holds across the app's reconnects; only
-  a remove forgets it, and a refused ask is not counted). Then memory's own, as
-  `refused`: "Lamp did not keep it" for `not_known` and `forgotten` alike, so an
-  app learns nothing of the person's own forgets (the journals keep the exact
-  code), "at most 20 facts an app a day (too_many)", or `bad_time`;
-  `unavailable` when the voice or memory gave no word within 2.5 s (it may not
-  be kept). A publish that the bus reports trouble with (more than 64
-  subscribers, #8272) may still have reached the voice, so the door waits for
-  its word all the same; only a fact the bus refused before any send is
-  answered `unavailable` at once.
-- **Whose and how.** The door tells the voice on `apps/remember`
-  (`AppRemember`: the door's ask number, the app's checked name, its manifest's
-  title as `app_fact::name`, the tidied words, the wall time). The voice picks
-  the person from the owner's memory ids alone (each passed through
-  `app_fact::whose`): never another person and never the room; with none,
-  `not_known`. The owner may go by two ids (a typed "Minh Nguyen" whose face was
-  kept as "Minh"), so the face's (`known_faces::owner_now`) is tried first, as
-  the person's own memory is keyed by it, then each other in turn while memory
-  answers `not_known` (`app_remember::owners_face_first`, `keep`). It sends
-  memory's `remember_app_fact` with source `app:<name>` and says how it went on
-  `apps/remembered`, which is the app's answer. The journals say the
-  app and the outcome, never a word of the fact.
-- **A live context line (`apps.context`).** On the app socket only, after
-  `hello`: `{"id", "op": "apps.context", "line", "for_ms"}`, no other field.
-  `line` is one live line for the app's session ("set 2 of 3, 7 squats"),
-  told to the model beside the person's line until `for_ms` has passed (1 to
-  600000 ms; the app renews it by sending it again) and never kept. `{"id",
-  "op": "apps.context", "line": ""}` with no `for_ms` clears it. Answered
-  `{"ok":true}` once lamp-control published it to the voice (no memory round
-  trip: the line lives in the voice's RAM only), or `unavailable` ("Lamp's
-  voice can't be told now") when it could not. Refused, in `apps.remember`'s
-  order: `off` (`LAMP_STORE_APPS`, then `LAMP_APP_REMEMBER`); `no_grant`
-  ("apps.context needs the remember grant"); `bad_request` for another field,
-  no `line`, a `for_ms` missing, not a whole number or outside 1 to 600000, a
-  `for_ms` with a clear, or words `app_fact::tidy` refuses (nothing left, or
-  over 120 characters: refused, never cut); `private` ("the lamp is private:
-  nothing is told now") while the privacy switch is on (or unread); `rate`
-  ("one line a second", `retry_ms`) within 1 s of the app's last line told,
-  held across reconnects, forgotten by a remove. One a second because a
-  set's counter changes a few times a minute and a line is told only at the
-  person's next turn, so nothing an app means is lost while a loop can't flood
-  the bus. A clear is never refused for privacy or the rate, and is not
-  counted; a refused line or one not published is not counted either. The
-  door's pending forget of a removed app's facts does not hold a new live
-  line (the remove already cleared the old one); a person's own "forget what
-  <app> said" clears it at the voice, below.
-  - **To the voice in one hop.** The door publishes `AppContext` on
-    `apps/context` (`{"app", "name", "line", "for_ms"}`: the app's checked
-    name, its manifest title as `app_fact::name`, the tidied line; a clear is
-    `{"app", "name": "", "line": "", "for_ms": 0}`). The voice's writer
-    (subscriber `voice`, started once a process with `LAMP_APP_MEMORY` on)
-    calls `app_context::set` or `clear` with its own privacy reading (none yet
-    counts as private) and the journal says the app and what was done, never a
-    word. The line is told only on the owner's turn: any spoken turn in the
-    private room (`LAMP_PRIVATE_ROOM=on`, whoever speaks is the owner), and
-    outside it only when the known person in view is the owner, never a
-    guest's or the room's. App send to the voice holding the line is one bus hop: about 0.3 ms
-    in the door's bus test, under 100 ms asserted in the voice's.
-  - **Gone with the session.** When the app's last connection closes (it
-    stopped, was updated, crashed or was removed), lamp-control publishes the
-    clear for it, once; `app_forget` publishes it before closing the
-    connections. If that publish fails, or lamp-control restarts, the voice
-    drops the line at its own `for_ms`, 10 minutes at most. The voice also
-    clears every line when Lamp goes private and on a forget everything, and
-    one app's line on a heard `forget` whose `about` names that app holding
-    a line ("forget what Gym Coach said", by its title or id as whole words;
-    `app_context::forget_about`), unless the forget erred or forgot nothing
-    (`forgotten: false`). The app's next line is then a new one.
 - **What an app said aloud** (#8386's stopgap, the owner's finding on
   lamp-9adf, 23 Nov: Gym Coach asked "Trained before?", the person's reply
   matched none of its phrases, and Lamp's model, never having heard the
@@ -520,8 +418,7 @@ and, at the voice, `LAMP_APP_MEMORY`.
   only then is the mark let go (`app_facts_forget.rs`). The voice and the bus
   are no part of it, and a mark left by a restart is tried at the start. A
   memory with no Days store (`unknown_op`) keeps no app facts and counts as
-  done. Every fact of the app goes, with what was made from them, whatever
-  `LAMP_APP_REMEMBER` says now. The person's own forgets take them as any
+  done. Every fact of the app goes, with what was made from it. The person's own forgets take them as any
   kept thing. Words naming every word of an app's title take that app's
   facts together, so an app titled with one word ("Coach", "Notes") has all
   its facts taken by "forget my coach" or "forget my notes", by design: the

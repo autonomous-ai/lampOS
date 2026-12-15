@@ -1,0 +1,618 @@
+{
+ "today: product mirror": {
+  "desk": {
+   "talk": 31,
+   "caught": 16,
+   "wrong": 3,
+   "unlabelled": 2,
+   "silent": 377
+  },
+  "desk_by_session": {
+   "solo-20261202": [
+    2,
+    5,
+    0,
+    1
+   ],
+   "exam-20261203": [
+    1,
+    5,
+    3,
+    1
+   ],
+   "live-fix-20261204": [
+    4,
+    8,
+    0,
+    0
+   ],
+   "two-person-20261204": [
+    9,
+    13,
+    0,
+    0
+   ]
+  },
+  "ami_chosen_from": {
+   "talk_s": 1749,
+   "caught_s": 1098,
+   "silent_s": 6864,
+   "false_s": 997
+  },
+  "ami_held_out": {
+   "talk_s": 1179,
+   "caught_s": 969,
+   "silent_s": 3687,
+   "false_s": 334
+  },
+  "ami_by_meeting": {
+   "ES2002a": {
+    "talk_s": 323,
+    "caught_s": 211,
+    "silent_s": 1662,
+    "false_s": 235
+   },
+   "ES2002b": {
+    "talk_s": 753,
+    "caught_s": 302,
+    "silent_s": 2509,
+    "false_s": 231
+   },
+   "ES2004a": {
+    "talk_s": 310,
+    "caught_s": 271,
+    "silent_s": 1398,
+    "false_s": 323
+   },
+   "IS1008a": {
+    "talk_s": 363,
+    "caught_s": 314,
+    "silent_s": 1295,
+    "false_s": 208
+   },
+   "IS1009a": {
+    "talk_s": 287,
+    "caught_s": 199,
+    "silent_s": 1041,
+    "false_s": 125
+   },
+   "IS1009b": {
+    "talk_s": 892,
+    "caught_s": 770,
+    "silent_s": 2646,
+    "false_s": 209
+   }
+  },
+  "grid": {
+   "talk": 120,
+   "caught": 120
+  }
+ },
+ "HEARD (#9796: heard + product or lips, gate 0.7 s late)": {
+  "desk": {
+   "talk": 31,
+   "caught": 28,
+   "wrong": 0,
+   "unlabelled": 0,
+   "silent": 377
+  },
+  "desk_by_session": {
+   "solo-20261202": [
+    4,
+    5,
+    0,
+    0
+   ],
+   "exam-20261203": [
+    5,
+    5,
+    0,
+    0
+   ],
+   "live-fix-20261204": [
+    7,
+    8,
+    0,
+    0
+   ],
+   "two-person-20261204": [
+    12,
+    13,
+    0,
+    0
+   ]
+  },
+  "ami_chosen_from": {
+   "talk_s": 1749,
+   "caught_s": 1123,
+   "silent_s": 6864,
+   "false_s": 1320
+  },
+  "ami_held_out": {
+   "talk_s": 1179,
+   "caught_s": 1022,
+   "silent_s": 3687,
+   "false_s": 595
+  },
+  "ami_by_meeting": {
+   "ES2002a": {
+    "talk_s": 323,
+    "caught_s": 221,
+    "silent_s": 1662,
+    "false_s": 354
+   },
+   "ES2002b": {
+    "talk_s": 753,
+    "caught_s": 314,
+    "silent_s": 2509,
+    "false_s": 349
+   },
+   "ES2004a": {
+    "talk_s": 310,
+    "caught_s": 274,
+    "silent_s": 1398,
+    "false_s": 336
+   },
+   "IS1008a": {
+    "talk_s": 363,
+    "caught_s": 314,
+    "silent_s": 1295,
+    "false_s": 281
+   },
+   "IS1009a": {
+    "talk_s": 287,
+    "caught_s": 217,
+    "silent_s": 1041,
+    "false_s": 174
+   },
+   "IS1009b": {
+    "talk_s": 892,
+    "caught_s": 805,
+    "silent_s": 2646,
+    "false_s": 421
+   }
+  },
+  "grid": {
+   "talk": 120,
+   "caught": 119
+  }
+ },
+ "ONE_FACE v2 floor 0.0 turn 40": {
+  "desk": {
+   "talk": 31,
+   "caught": 31,
+   "wrong": 0,
+   "unlabelled": 0,
+   "silent": 377
+  },
+  "desk_by_session": {
+   "solo-20261202": [
+    5,
+    5,
+    0,
+    0
+   ],
+   "exam-20261203": [
+    5,
+    5,
+    0,
+    0
+   ],
+   "live-fix-20261204": [
+    8,
+    8,
+    0,
+    0
+   ],
+   "two-person-20261204": [
+    13,
+    13,
+    0,
+    0
+   ]
+  },
+  "ami_chosen_from": {
+   "talk_s": 1749,
+   "caught_s": 1253,
+   "silent_s": 6864,
+   "false_s": 3639
+  },
+  "ami_held_out": {
+   "talk_s": 1179,
+   "caught_s": 1067,
+   "silent_s": 3687,
+   "false_s": 2518
+  },
+  "ami_by_meeting": {
+   "ES2002a": {
+    "talk_s": 323,
+    "caught_s": 245,
+    "silent_s": 1662,
+    "false_s": 864
+   },
+   "ES2002b": {
+    "talk_s": 753,
+    "caught_s": 404,
+    "silent_s": 2509,
+    "false_s": 1107
+   },
+   "ES2004a": {
+    "talk_s": 310,
+    "caught_s": 282,
+    "silent_s": 1398,
+    "false_s": 633
+   },
+   "IS1008a": {
+    "talk_s": 363,
+    "caught_s": 322,
+    "silent_s": 1295,
+    "false_s": 1035
+   },
+   "IS1009a": {
+    "talk_s": 287,
+    "caught_s": 239,
+    "silent_s": 1041,
+    "false_s": 656
+   },
+   "IS1009b": {
+    "talk_s": 892,
+    "caught_s": 828,
+    "silent_s": 2646,
+    "false_s": 1862
+   }
+  }
+ },
+ "ONE_FACE v2 floor 0.0005 turn 40": {
+  "desk": {
+   "talk": 31,
+   "caught": 31,
+   "wrong": 0,
+   "unlabelled": 0,
+   "silent": 377
+  },
+  "desk_by_session": {
+   "solo-20261202": [
+    5,
+    5,
+    0,
+    0
+   ],
+   "exam-20261203": [
+    5,
+    5,
+    0,
+    0
+   ],
+   "live-fix-20261204": [
+    8,
+    8,
+    0,
+    0
+   ],
+   "two-person-20261204": [
+    13,
+    13,
+    0,
+    0
+   ]
+  },
+  "ami_chosen_from": {
+   "talk_s": 1749,
+   "caught_s": 1251,
+   "silent_s": 6864,
+   "false_s": 3621
+  },
+  "ami_held_out": {
+   "talk_s": 1179,
+   "caught_s": 1067,
+   "silent_s": 3687,
+   "false_s": 2512
+  },
+  "ami_by_meeting": {
+   "ES2002a": {
+    "talk_s": 323,
+    "caught_s": 245,
+    "silent_s": 1662,
+    "false_s": 858
+   },
+   "ES2002b": {
+    "talk_s": 753,
+    "caught_s": 402,
+    "silent_s": 2509,
+    "false_s": 1102
+   },
+   "ES2004a": {
+    "talk_s": 310,
+    "caught_s": 282,
+    "silent_s": 1398,
+    "false_s": 633
+   },
+   "IS1008a": {
+    "talk_s": 363,
+    "caught_s": 322,
+    "silent_s": 1295,
+    "false_s": 1028
+   },
+   "IS1009a": {
+    "talk_s": 287,
+    "caught_s": 239,
+    "silent_s": 1041,
+    "false_s": 655
+   },
+   "IS1009b": {
+    "talk_s": 892,
+    "caught_s": 828,
+    "silent_s": 2646,
+    "false_s": 1857
+   }
+  }
+ },
+ "ONE_FACE v2 floor 0.002 turn 40": {
+  "desk": {
+   "talk": 31,
+   "caught": 30,
+   "wrong": 0,
+   "unlabelled": 0,
+   "silent": 377
+  },
+  "desk_by_session": {
+   "solo-20261202": [
+    4,
+    5,
+    0,
+    0
+   ],
+   "exam-20261203": [
+    5,
+    5,
+    0,
+    0
+   ],
+   "live-fix-20261204": [
+    8,
+    8,
+    0,
+    0
+   ],
+   "two-person-20261204": [
+    13,
+    13,
+    0,
+    0
+   ]
+  },
+  "ami_chosen_from": {
+   "talk_s": 1749,
+   "caught_s": 1236,
+   "silent_s": 6864,
+   "false_s": 2765
+  },
+  "ami_held_out": {
+   "talk_s": 1179,
+   "caught_s": 1064,
+   "silent_s": 3687,
+   "false_s": 1759
+  },
+  "ami_by_meeting": {
+   "ES2002a": {
+    "talk_s": 323,
+    "caught_s": 244,
+    "silent_s": 1662,
+    "false_s": 706
+   },
+   "ES2002b": {
+    "talk_s": 753,
+    "caught_s": 389,
+    "silent_s": 2509,
+    "false_s": 836
+   },
+   "ES2004a": {
+    "talk_s": 310,
+    "caught_s": 281,
+    "silent_s": 1398,
+    "false_s": 559
+   },
+   "IS1008a": {
+    "talk_s": 363,
+    "caught_s": 322,
+    "silent_s": 1295,
+    "false_s": 664
+   },
+   "IS1009a": {
+    "talk_s": 287,
+    "caught_s": 236,
+    "silent_s": 1041,
+    "false_s": 518
+   },
+   "IS1009b": {
+    "talk_s": 892,
+    "caught_s": 828,
+    "silent_s": 2646,
+    "false_s": 1241
+   }
+  }
+ },
+ "ONE_FACE v2 floor 0.004 turn 40": {
+  "desk": {
+   "talk": 31,
+   "caught": 29,
+   "wrong": 0,
+   "unlabelled": 0,
+   "silent": 377
+  },
+  "desk_by_session": {
+   "solo-20261202": [
+    4,
+    5,
+    0,
+    0
+   ],
+   "exam-20261203": [
+    5,
+    5,
+    0,
+    0
+   ],
+   "live-fix-20261204": [
+    8,
+    8,
+    0,
+    0
+   ],
+   "two-person-20261204": [
+    12,
+    13,
+    0,
+    0
+   ]
+  },
+  "ami_chosen_from": {
+   "talk_s": 1749,
+   "caught_s": 1208,
+   "silent_s": 6864,
+   "false_s": 2151
+  },
+  "ami_held_out": {
+   "talk_s": 1179,
+   "caught_s": 1056,
+   "silent_s": 3687,
+   "false_s": 1239
+  },
+  "ami_by_meeting": {
+   "ES2002a": {
+    "talk_s": 323,
+    "caught_s": 240,
+    "silent_s": 1662,
+    "false_s": 580
+   },
+   "ES2002b": {
+    "talk_s": 753,
+    "caught_s": 365,
+    "silent_s": 2509,
+    "false_s": 642
+   },
+   "ES2004a": {
+    "talk_s": 310,
+    "caught_s": 281,
+    "silent_s": 1398,
+    "false_s": 501
+   },
+   "IS1008a": {
+    "talk_s": 363,
+    "caught_s": 322,
+    "silent_s": 1295,
+    "false_s": 428
+   },
+   "IS1009a": {
+    "talk_s": 287,
+    "caught_s": 231,
+    "silent_s": 1041,
+    "false_s": 358
+   },
+   "IS1009b": {
+    "talk_s": 892,
+    "caught_s": 825,
+    "silent_s": 2646,
+    "false_s": 881
+   }
+  }
+ },
+ "ONE_FACE v2 floor 0.0138 turn 40": {
+  "desk": {
+   "talk": 31,
+   "caught": 28,
+   "wrong": 0,
+   "unlabelled": 0,
+   "silent": 377
+  },
+  "desk_by_session": {
+   "solo-20261202": [
+    4,
+    5,
+    0,
+    0
+   ],
+   "exam-20261203": [
+    5,
+    5,
+    0,
+    0
+   ],
+   "live-fix-20261204": [
+    7,
+    8,
+    0,
+    0
+   ],
+   "two-person-20261204": [
+    12,
+    13,
+    0,
+    0
+   ]
+  },
+  "ami_chosen_from": {
+   "talk_s": 1749,
+   "caught_s": 1131,
+   "silent_s": 6864,
+   "false_s": 1365
+  },
+  "ami_held_out": {
+   "talk_s": 1179,
+   "caught_s": 1025,
+   "silent_s": 3687,
+   "false_s": 619
+  },
+  "ami_by_meeting": {
+   "ES2002a": {
+    "talk_s": 323,
+    "caught_s": 222,
+    "silent_s": 1662,
+    "false_s": 366
+   },
+   "ES2002b": {
+    "talk_s": 753,
+    "caught_s": 317,
+    "silent_s": 2509,
+    "false_s": 365
+   },
+   "ES2004a": {
+    "talk_s": 310,
+    "caught_s": 276,
+    "silent_s": 1398,
+    "false_s": 351
+   },
+   "IS1008a": {
+    "talk_s": 363,
+    "caught_s": 316,
+    "silent_s": 1295,
+    "false_s": 283
+   },
+   "IS1009a": {
+    "talk_s": 287,
+    "caught_s": 218,
+    "silent_s": 1041,
+    "false_s": 182
+   },
+   "IS1009b": {
+    "talk_s": 892,
+    "caught_s": 807,
+    "silent_s": 2646,
+    "false_s": 437
+   }
+  }
+ },
+ "desk fit windows' movement": {
+  "silent_n": 615,
+  "silent_p50": 0.0023348222925852337,
+  "silent_p90": 0.011088705631657425,
+  "silent_p95": 0.013774758501462338,
+  "talking_n": 435,
+  "talking_p10": 0.0006233950124257409,
+  "talking_p50": 0.003813730186162251,
+  "silent_under_0.002": 259,
+  "talking_under_0.002": 155,
+  "silent_under_0.0138": 586,
+  "talking_under_0.0138": 346
+ }
+}

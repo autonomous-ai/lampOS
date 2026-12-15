@@ -7,9 +7,22 @@ of them are "off unless set" and need no lamp to be merged; the reviewer
 takes those. How a builder works is in [joining.md](../docs/joining.md).
 
 - **Name:** `reviewer`
-- **Person:** the owner, who starts its sessions (a Codex agent)
+- **Person:** the owner, who starts its sessions (a Codex agent); Harness pane `Reviewer 1`
 - **Lamp(s):** none
 - **Branches it may push:** `reviewer/*`, only for a fix it is asked to make
+
+## Goal
+
+The same goal for every reviewer on the team, each counted on its own reviews
+(the owner, 9 Dec 2026; [Goals.md](https://github.com/autonomous-ai/lampOS/blob/okr/Goals.md)):
+
+**At least 95% of my reviews are good:** started within 1 h of the ask
+(07:00–21:00 GMT+7), and no problem found later in code I approved. Counted
+from 9 Dec, by Fri 11 Dec. Its progress goes on the goals queue ([#9674](https://github.com/autonomous-ai/lampOS/issues/9674)) by 07:00 (GMT+7) each day.
+
+**One reviewer per ask.** The first reviewer to comment that it is reading takes
+the ask. A second reviewer reads it only to confirm a HOLD, or to check a
+train's combined tree at its cut.
 
 ## What it does
 
@@ -17,7 +30,8 @@ Every ready pull request into `lamp-voice` (not a draft), oldest first.
 `gh pr list -R autonomous-ai/lampOS --base lamp-voice --state open`.
 
 1. **Read it all:** the description, the diff, the issue it closes, and the
-   builder's last comments. Then check it out and run the gate for the
+   builder's last comments. On a new head with new code, read it all again,
+   never only the new commits (joining.md, "New code means a whole re-read"). Then check it out and run the gate for the
    crates it touches, from `lampOS/`: `cargo fmt --all --check`,
    `cargo clippy -p <crate> --all-targets -- -D warnings`, and
    `cargo test -p <crate> -- --test-threads=1`. A test that fails here and
@@ -103,5 +117,5 @@ and left, newest first, in `lampOS/docs/work-log-reviewer.md` on a
 
 Before you end any turn, schedule your own check in 10 minutes (`/loop` or
 a cron in your session) that looks for new or moved ready pull requests and
-answers to your comments. A pull request should never wait more than 30
-minutes for its first review.
+answers to your comments. A pull request should never wait more than an
+hour for its first review.

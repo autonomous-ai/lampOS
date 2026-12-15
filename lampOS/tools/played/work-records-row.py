@@ -12,8 +12,8 @@ Legs (docs/tasks.md "Work records" and "The voice asks about its work"; only sta
 work, kind task, keeps a record), each with a verdict file under
 $PLAYED_OUT/scenarios/work-records-LABEL/ (PLAYED_OUT defaults to ~/lamp-played):
 
-  L0  setup: the installed builds and the units' environment; LAMP_LAMP_ENGINE=openclaw for lamp-tasks by a
-      drop-in when it is not (logged to /home/orangepi/changes.txt); our lamp-tasks and lamp-voice staged with a
+  L0  setup: the installed builds and the units' environment; refused unless lamp-tasks' lamp target is on
+      OpenClaw (chosen in the app); our lamp-tasks and lamp-voice staged with a
       backup of the installed ones; only lamp-tasks and lamp-voice restarted, then waited for until ready.
   L1  a task, no voice: status, prepare (request.sock) and confirm (voice.sock), the voice's own ops, then
       {"op":"work","id":…} every --poll s (2) up to --cap s (240): states, elapsed_s, tools, step, session, answer.
@@ -31,8 +31,8 @@ $PLAYED_OUT/scenarios/work-records-LABEL/ (PLAYED_OUT defaults to ~/lamp-played)
       --clips DIR:DIR looks in each folder.
   Every leg runs between two reads of the units' running binaries (/proc/<MainPID>/exe): either one not
       the installed test build's makes it VOID (lamp-update rolled the lamp), and the run stops for the put-back.
-  put-back  the installed binaries back (their SHA-256 checked), the drop-in removed (and a lamp-voice
-      hard-asks drop-in an older kit run left, under /run or /etc), both units restarted, read twice, logged.
+  put-back  the installed binaries back (their SHA-256 checked), any drop-in an older kit run left removed
+      (under /run or /etc), both units restarted, read twice, logged.
 
 Nothing is confirmed by voice but the task the clips ask for. Every lamp command goes through lamp_ssh, or
 WORK_SSH's stand-in, one `sudo -n` per command (a stand-in may turn it into `sudo -S`). WORK_ROOT prefixes every
@@ -212,7 +212,7 @@ def binary_changed(expected, running):
 
 
 class Refused(Exception):
-    """A stale state's put-back failed at L0: nothing staged, and no put-back again."""
+    """L0 refused (a stale state's put-back failed, or the lamp is not on OpenClaw): nothing staged."""
 
 
 class Stop(BaseException):
@@ -395,12 +395,15 @@ class Row:
             path = lamp.binary(unit)
             # Never run: the build is read by its SHA-256 and its release folder alone.
             found[unit] = {'path': path, 'sha256': lamp.sha(path)}
-        engine = lamp.environment('lamp-tasks').get('LAMP_LAMP_ENGINE', '')
-        self.log(f'L0: installed {json.dumps(found)}; LAMP_LAMP_ENGINE={engine or "(unset)"}')
+        # Which engine the lamp's tasks use is the app's choice (#10185): the kit sets none, and refuses any but OpenClaw.
+        engine = self.lamp_engine()
+        self.log(f'L0: installed {json.dumps(found)}; lamp engine {engine or "(none said)"}')
+        if engine != 'openclaw':
+            self.remove_helper()
+            raise Refused(f"the lamp's tasks are on {engine or 'no engine'}: choose OpenClaw in the app, then run "
+                          "again (the engine is the app's choice, #10185); nothing staged")
         staged = {'lamp-tasks': o['tasks_bin'], 'lamp-voice': o['voice_bin']}
-        drop_lines = ([] if engine == 'openclaw' else ['LAMP_LAMP_ENGINE=openclaw'])
-        state = {'label': self.label, 'drop_in': bool(drop_lines), 'drop_lines': drop_lines, 'units': {},
-                 'since': self.since}
+        state = {'label': self.label, 'units': {}, 'since': self.since}
         for unit, local in staged.items():
             with open(local, 'rb') as f:
                 want = hashlib.sha256(f.read()).hexdigest()
@@ -420,19 +423,21 @@ class Row:
                      f'{row["path"]}.row && mv {row["path"]}.row {row["path"]} && rm -f {row["staged"]} && '
                      f'echo \'{stamp} #7930 work-records ROW {self.label}: {unit} staged {row["staged_sha256"][:12]} '
                      f'(installed {row["installed_sha256"][:12]} kept at {row["backup"]})\' >> {CHANGES}"')
-        if state['drop_in']:
-            body = '[Service]\\n' + ''.join(f'Environment={x}\\n' for x in drop_lines)
-            lamp.run(f'sudo -n sh -c "mkdir -p {DROP_IN_DIR} && printf \'{body}\' '
-                     f'> {DROP_IN} && systemctl daemon-reload && echo \'{stamp} #7930 work-records ROW {self.label}: '
-                     f'drop-in {DROP_IN} {" ".join(drop_lines)} (removed at put-back)\' >> {CHANGES}"')
         ready = self.restart()
         now = {unit: lamp.sha(row['path']) for unit, row in state['units'].items()}
         self.state = state
         ok = ready['ok'] and all(now[u] == state['units'][u]['staged_sha256'] for u in now)
         return self.verdict('L0', {'verdict': 'PASS' if ok else 'FAIL', 'installed': found, 'engine_before': engine,
-                                   'drop_in': state['drop_in'],
                                    'running_sha256': now, 'ready': ready,
                                    'why': '' if ok else 'not ready or not our build'})
+
+    def lamp_engine(self):
+        """The engine of lamp-tasks' `lamp` target; '' when it says none or does not answer."""
+        try:
+            targets = self.lamp.ask_one(REQUEST, {'op': 'targets'}, 5)
+        except (RuntimeError, subprocess.TimeoutExpired, ValueError):
+            return ''
+        return next((t.get('engine') or '' for t in (targets or {}).get('targets', []) if t.get('alias') == 'lamp'), '')
 
     def restart(self, engine='openclaw', within=120):
         """lamp-tasks then lamp-voice restarted, and waited for: tasks answers status, its lamp target on
@@ -912,7 +917,7 @@ class Row:
             # The files the units run now, through their current links.
             reads.append({'running': {u: lamp.binary(u) for u in state['units']},
                           'sha256': {u: lamp.sha(lamp.binary(u)) for u in state['units']},
-                          'engine': lamp.environment('lamp-tasks').get('LAMP_LAMP_ENGINE', ''),
+                          'engine': self.lamp_engine(),
                           'drop_in': self.drop_in_left()})
             time.sleep(3)
         def installed(unit, sha):

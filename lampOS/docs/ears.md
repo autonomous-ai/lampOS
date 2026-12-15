@@ -36,7 +36,7 @@ The voice keeps mic2 to itself; the two parts never share a device.
 | `ears/level` | `RoomSound` | latest, every 100 ms | The last 100 ms in dBFS; the room's quiet (the tenth percentile of the last 30 s heard while the lamp was not speaking; none for the first two seconds); whether the lamp's own voice is in it |
 | `ears/sudden` | `SuddenSound` | event | Its loudest 20 ms, the quiet it rose out of, how long it stayed 10 dB over the quiet in the 300 ms it was watched, whether that was under 200 ms ("short": a knock, a clap) or not (a voice, a chair, music), and how long ago it began |
 | `diagnostics` | `Diagnostic` | every second | `ears`: ok, or an error with why the microphone does not open; the quiet now, how many sudden sounds, overruns. With `LAMP_PRIVACY_CONTROLS=on` (the product's), always ok, "microphone observed open" or "closed", with `privacy_controls`, `capture_open_observed`, `capture_observed_us`, `capture_clock_id` and `capture_failures` (`privacy_runtime.rs`) |
-| `ears/classes` | `SoundClasses` | latest, every 500 ms | Only with `LAMP_EARS_CLASSES=on` and `LAMP_PRIVACY_CONTROLS=on`, or `no-slide` with the person's stored yes ([privacy-switch.md](privacy-switch.md)): speech, music, laughter, door and footsteps scores (#2562) of the last patch, or why there are none (below, and [sound-events.md](sound-events.md)) ; `own_voice` `present` for a window the lamp spoke into, else `unknown` ([sound-events.md](sound-events.md)) |
+| `ears/classes` | `SoundClasses` | latest, every 500 ms | Only with `LAMP_PRIVACY_CONTROLS=on`, or `no-slide` with the person's stored yes ([privacy-switch.md](privacy-switch.md)): speech, music, laughter, door and footsteps scores (#2562) of the last patch, or why there are none (below, and [sound-events.md](sound-events.md)) ; `own_voice` `present` for a window the lamp spoke into, else `unknown` ([sound-events.md](sound-events.md)) |
 
 **When a sound is sudden.** A 20 ms block at least 30 dB over the quiet
 (`--rise-db`, 10 to 60) and at least -40 dBFS, after 200 ms that averaged under 10 dB over the quiet.
@@ -66,6 +66,14 @@ against -53.6 at 4, with the card's Auto Gain Control on in both, so a 30 dB
 rise was out of reach there. A lamp without that card starts ears all the
 same (the line may fail). `lamp-ears check FILE...` runs the same listening over
 recordings (16 kHz, one channel, 16 bits) and prints each sudden sound.
+
+### On a developer's computer: `--device bus:mic1`
+
+`--device bus:mic1` reads `mic1/audio` off the bus (320-sample, 16 kHz, mono S16LE blocks, as `lamp-sim --microphone`
+publishes the host's microphone) instead of an ALSA device. It is a `Capture` for the same privacy owner, so the lease,
+`ears/level`, `ears/sudden` and `ears/classes` are the lamp's own code; it works only on the privacy route
+(`LAMP_PRIVACY_CONTROLS=on` or `no-slide`) and refuses otherwise. It waits for nothing, holds at most one second of sound
+and drops the oldest, and writes nothing. This device works on macOS too (the room microphone's own path needs the lamp's Linux). With it, `LAMP_EARS_ROOM_SOUNDS_FILE` (an absolute path) names where the yes to room sounds is kept, instead of `/var/lib/lampOS/consent/room-sounds.json`; it is read only with this device. It is refused with `LAMP_BUS_AUDIO=on` (that would publish raw sound back onto `mic1/audio`, the topic it reads: a loop), as lamp-voice refuses its `bus:mic1`. In no product unit. See `simulator-lamp.md` (`LAMP_SOUNDS=on`).
 
 ## Optional microphone privacy boundary (#755)
 
@@ -264,19 +272,18 @@ private storage and retention limits are required policy, not a property the
 publisher can enforce after handing a block to a subscriber.
 
 
-## Optional room sound classes (#1669)
+## Room sound classes (#1669)
 
-`LAMP_EARS_CLASSES=on` (exactly `on`) scores speech, music, laughter, a door
+lamp-ears scores speech, music, laughter, a door
 and footsteps (#2562) with a pinned YAMNet and publishes them on
-`ears/classes`. It is off unless set (on in the product unit since 9 Nov,
-#5748), and runs only with
+`ears/classes`. It runs only with
 `LAMP_PRIVACY_CONTROLS=on`, a lamp with a slide, or with `no-slide`
 ([privacy-switch.md](privacy-switch.md#a-lamp-with-no-slide-no-slide)) and
 the person's stored yes (`/var/lib/lampOS/consent/room-sounds.json`,
 `classes::start`); otherwise one journal line says no classifier runs. `LAMP_EARS_CLASSES_MODEL` is the absolute path to
 `yamnet.onnx`, with `yamnet.data` beside it; both must match their pinned
 SHA256 or the topic says `invalid_model`. The product's `lamp-ears.service`
-sets both (`/opt/lampOS/ears/models/yamnet.onnx`), and `models.json` places
+sets it (`/opt/lampOS/ears/models/yamnet.onnx`), and `models.json` places
 the two files there (our own conversion, #6232, sound-events.md).
 
 Capture offers each admitted block, from the same post-read callback as the
@@ -287,48 +294,10 @@ writes nothing; any gap, mute, epoch or fence change, overflow or age past
 2 s purges it. The Bus pump publishes a score only while that era still
 holds authority and the result is under 2 s old. The retention, timing and
 measurements are in [sound-events.md](sound-events.md), "The publisher
-behind LAMP_EARS_CLASSES". Guard mode's watch reads the topic
-(`skills/src/watch.rs`, arrivals by sound only with `LAMP_GUARD_SOUNDS=on`,
-which no unit sets), and so does the control door's watch
+of the room sound classes". Guard mode's watch reads the topic
+(`skills/src/watch.rs`, arrivals by sound), and so does the control door's watch
 (`control/src/watch.rs`).
 
 ## Body sounds of the person near the lamp (#7685)
 
-`LAMP_EARS_BODY_SOUNDS=on` (exactly `on`) adds a person's own sounds to what the
-same YAMNet already scores: a cough (class 42), a throat cleared (43), a sneeze
-(44), a sniff (45) and a wheeze (37, `yamnet_class_map.csv`). It acts only where
-the room sounds do (`LAMP_EARS_CLASSES=on`, the model, and the person's yes);
-with it off nothing extra is computed or sent. On or off, `ears/classes` is byte for
-byte what it was: the five body scores are never in `SoundScores`, they go from the
-model to the detector inside lamp-ears and no further (a test pins the scores' five
-keys, and another that no other crate, skill or script names them). Each sound heard
-past a measured bar is told once on its own topic:
-
-| Topic | Type | Kind | What |
-|---|---|---|---|
-| `ears/body` | `BodySound` | event | One sound: its `class` (`cough`, `throat_clear`, `sneeze`, `sniff`, `wheeze`), its `score` and `at_us` (the end of the window that held it, on the capture clock). No audio, no words, no name. |
-
-A sound spans two or three overlapping patches, so it is told once, on the
-rise past its class's bar; it is told again only after the score has fallen
-under 70% of the bar and the class's refractory has passed (`body_sounds::Detector`).
-Nothing is told while the lamp speaks into the patch, nor unless the voice's state
-is fresh and says it is not speaking (a stale or missing state counts as speaking, so
-with no voice running nothing is told). A score over its bar while the lamp speaks, or
-inside the refractory, is used up: it is not told later in the same sound. A skill counts the events
-("four coughs in five minutes") with nothing recorded.
-
-**Bars are measured, not guessed.** `body_sounds::BARS` ships every class unmeasured
-(`None`): a class with no measured bar is never told. A bar is set only from the
-recorded sounds of a person who agreed, at the lamp's own microphone (20 each of
-real coughs, sneezes, throat-clears and sniffs, and 60 other sounds: speech,
-laughter, the lamp's own voice, typing, a desk thump, a chair), checked for false
-alarms over an hour of ordinary office sound logged as scores only; a class that
-cannot catch 9 of 10 of its own sounds with under one false alarm an hour is not
-published (the row in [lamp-runs.md](lamp-runs.md)).
-
-**A person's body is theirs.** The scores and the events stay on the lamp: never
-sent to the cloud, never in telemetry or the usage reports, never kept in memory
-or the records unless the person asks, and the voice never reads them (it never
-answers a cough as if spoken to). `crates/ears/tests/body_sounds_stay_home.rs`
-fails if a part that leaves the lamp or lasts names the topic or the type.
-
+The classifier publishes room scores only. It no longer computes or publishes individual body sound events.

@@ -1,12 +1,15 @@
 //! The camera stream for any program on the lamp, as a ROS image topic
-//! (`camera/image`, #9416): with `LAMP_EYES_CAMERA_IMAGE=on` and the bus on
-//! (`LAMP_BUS=on`); off unless set, and no product unit sets it.
+//! (`camera/image`, #9416): always, whenever the eyes' bus is on
+//! (`LAMP_BUS=on`, as every product lamp has it). It had a switch of its own,
+//! `LAMP_EYES_CAMERA_IMAGE`, off by default; the owner had it taken out
+//! (11 Dec: "It should always be on"), so every camera picture is a topic.
 //!
 //! The eyes own the camera, and a frame is too large for a bus message
 //! (docs/bus.md, "A camera frame stays off the bus"), so the topic names a
 //! file the eyes keep. While the camera is open, its newest frame, as the
 //! camera made it (MJPEG: never decoded or encoded for this, so it costs the
-//! eyes one file write), replaces [`PATH`] at most every [`EVERY`]: written
+//! eyes one file write), replaces [`PATH`] with every frame the camera makes,
+//! at its one rate ([`crate::tap::FAST_FPS`], 25 a second): written
 //! beside it and renamed over it ([`Kept`]), so a reader gets one whole frame
 //! or the one before, mode 0640, so the `lampos` group may read it. Each new
 //! frame is then said on `camera/image` as [`ImageRef`], declared as
@@ -34,17 +37,13 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-/// The switch, in the eyes' environment: `on` exactly; off unless set
-/// (docs/switches.md).
-pub const ENVIRONMENT: &str = "LAMP_EYES_CAMERA_IMAGE";
-/// The file `camera/image` names: in the eyes' runtime folder, which is
-/// memory, and emptied when the eyes stop.
-pub const PATH: &str = "/run/lampos-eyes/camera.jpg";
-/// A new frame at most this often, four a second: with the camera's ten a
-/// second, one comes within the 500 ms the topic is declared to keep
-/// (`ImageRef::declaration`) unless a look between two reads of the camera
-/// runs past about 250 ms (the frames are read on the look's thread).
-pub const EVERY: Duration = Duration::from_millis(250);
+/// The file `camera/image` names: in a folder of its own on tmpfs (memory),
+/// made by the product's tmpfiles (`lampos.conf`), 0700 `lampos`, and seen
+/// only by the units that read the camera; every other unit has it
+/// inaccessible. The eyes remove the file when the camera closes and when
+/// they end, and their unit removes it after any stop, a crash or a kill
+/// included (`ExecStopPost=`), and again before a start.
+pub const PATH: &str = "/run/lampos-eyes-image/camera.jpg";
 /// How long a message means the camera's picture now, as the faces' do
 /// (`bus_out::LASTS`): with the camera shut nothing is said, and the last
 /// one runs out.
@@ -59,8 +58,12 @@ pub struct CameraImage {
     /// The file's absolute path, as every message says it.
     path: String,
     out: Publisher,
-    /// When the last frame was said, by the monotonic clock; none since the
-    /// camera opened.
+    /// When the last frame said was captured, by the monotonic clock (when
+    /// it was said, for a frame the driver gave no time); none since the
+    /// camera opened. A frame captured no later than it is refused; every
+    /// later one is said, so two frames read together are both said
+    /// (Reviewer 3's P1 on #10226). There is no gap to wait out: the camera's
+    /// one rate is the topic's (#10152, c7630024261 point 2).
     said_at_us: Option<u64>,
     /// A frame that could not be said has been told to the journal since
     /// the last one that was: once, not four times a second.
@@ -76,43 +79,33 @@ pub struct CameraImage {
 }
 
 impl CameraImage {
-    /// The stream, if the eyes' environment turns it on ([`Self::when`]).
+    /// The stream, whenever the eyes' bus is on ([`Self::when`]).
     pub fn from_environment() -> Option<Self> {
         Self::when(
-            std::env::var(ENVIRONMENT).ok().as_deref(),
             std::env::var(crate::bus_out::ENVIRONMENT).ok().as_deref(),
             Bus::from_environment,
             Path::new(PATH),
         )
     }
 
-    /// The stream when `switch` is `on` exactly and the bus switch is too,
-    /// with its file at `path` and its topic on `bus`; otherwise none, and
-    /// nothing is declared, written or said. A bus that can't be used is said
-    /// once, and the eyes go on without the stream.
+    /// The stream when the bus switch is `on` exactly, with its file at
+    /// `path` and its topic on `bus`; with the bus off, none, and nothing is
+    /// declared, written or said. A bus that can't be used is said once, and
+    /// the eyes go on without the stream.
     pub fn when(
-        switch: Option<&str>,
         bus_switch: Option<&str>,
         bus: impl FnOnce() -> io::Result<Bus>,
         path: &Path,
     ) -> Option<Self> {
-        if switch != Some("on") {
-            return None;
-        }
         if bus_switch != Some("on") {
-            eprintln!(
-                "lamp-eyes: {ENVIRONMENT} is on without the bus (LAMP_BUS=on): {} is not said, and no frame is kept for it",
-                ImageRef::TOPIC
-            );
             return None;
         }
         match bus().and_then(|bus| Self::new(&bus, path)) {
             Ok(image) => {
                 eprintln!(
-                    "lamp-eyes: {} said on the bus ({ENVIRONMENT}=on): the camera's newest frame in {} (0640), at most every {} ms while the camera is open",
+                    "lamp-eyes: {} said on the bus: every frame the camera makes, in {} (0640), while the camera is open",
                     ImageRef::TOPIC,
                     path.display(),
-                    EVERY.as_millis()
                 );
                 Some(image)
             }
@@ -156,7 +149,8 @@ impl CameraImage {
     /// The camera's newest frame, captured at `captured_us` by
     /// CLOCK_MONOTONIC (0 when the driver gave no time) and read under the
     /// permission's `hold` (the same on both sides of its dequeue): kept
-    /// and said if [`EVERY`] has passed since the last one, and only while
+    /// and said if it was captured after the last one said (by when each was
+    /// said, where the driver gave no time), and only while
     /// `held()`, the permission's hold now, is still that one. Whether it
     /// was.
     pub fn frame(
@@ -197,10 +191,13 @@ impl CameraImage {
         if self.hold.is_some_and(|kept| kept != hold) {
             self.closed();
         }
-        if self
-            .said_at_us
-            .is_some_and(|at| now_us.saturating_sub(at) < EVERY.as_micros() as u64)
-        {
+        // Ordered by capture time, not by when a frame is offered: a turn
+        // that drains two frames offers them a moment apart, and both go. A
+        // frame captured no later than the last one said (out of order, or
+        // the same) is refused; there is no interval to wait out, so a
+        // capture stamp's jitter can never cost a frame.
+        let paced_us = if captured_us > 0 { captured_us } else { now_us };
+        if self.said_at_us.is_some_and(|at| paced_us <= at) {
             return false;
         }
         let Some((width, height)) = jpeg_size(jpeg) else {
@@ -258,7 +255,7 @@ impl CameraImage {
                 jpeg.len() / 1024
             );
         }
-        (self.said_at_us, self.told) = (Some(now_us), false);
+        (self.said_at_us, self.told) = (Some(paced_us), false);
         true
     }
 
@@ -574,7 +571,7 @@ mod tests {
         }
         let mut at = place("lci-debt");
         let (voice, eyes) = std::os::unix::net::UnixDatagram::pair().unwrap();
-        let permit = crate::permit::Permit::listen(eyes).unwrap();
+        let permit = crate::permit::Permit::listen_allowing(eyes, Box::new(|_| true)).unwrap();
         let until = |wanted: &dyn Fn(Option<u64>) -> bool| {
             let waited = std::time::Instant::now();
             loop {
@@ -601,7 +598,7 @@ mod tests {
             }
             permit.held()
         };
-        assert!(!image.frame_at(&frame, 1, first, &shutting, 1_000_000, 1));
+        assert!(!image.frame_at(&frame, 1_000_000, first, &shutting, 1_000_000, 1));
         assert_eq!(fs::read(&at.beside).unwrap(), frame);
         assert!(image.pending() && !at.path.exists());
         // Taken back and given again between two turns, as another hold.
@@ -625,11 +622,11 @@ mod tests {
         // the same way, leaving it beside the file. The next turn under the
         // same hold removes the leftover and keeps the frame in place.
         let held = || permit.held();
-        assert!(image.frame_at(&frame, 2, second, &held, 2_000_000, 2));
+        assert!(image.frame_at(&frame, 2_000_000, second, &held, 2_000_000, 2));
         assert!(at.follow.recv(Duration::from_secs(2)).unwrap().is_some());
         asked.set(0);
         let next = jpeg(24, 16);
-        assert!(!image.frame_at(&next, 3, second, &shutting, 3_000_000, 3));
+        assert!(!image.frame_at(&next, 3_000_000, second, &shutting, 3_000_000, 3));
         assert_eq!(fs::read(&at.beside).unwrap(), next);
         folder(0o700).unwrap();
         image.alive(permit.held());
@@ -649,7 +646,7 @@ mod tests {
     }
 
     #[test]
-    fn with_the_switch_on_a_frame_is_put_in_place_readable_and_said_on_camera_image() {
+    fn with_the_bus_on_a_frame_is_put_in_place_readable_and_said_on_camera_image() {
         let root = root("lci-on");
         let bus = Bus::new(&root).unwrap();
         let mut follow = bus
@@ -664,8 +661,8 @@ mod tests {
         beside.push(".new");
         fs::write(&beside, b"half").unwrap();
         fs::set_permissions(&beside, fs::Permissions::from_mode(0o600)).unwrap();
-        let mut image = CameraImage::when(Some("on"), Some("on"), || Ok(bus.clone()), &path)
-            .expect("on with the bus");
+        let mut image =
+            CameraImage::when(Some("on"), || Ok(bus.clone()), &path).expect("on with the bus");
         // Declared as lamp-msgs declares it, before anything is said.
         assert_eq!(
             bus.declaration(ImageRef::TOPIC).unwrap(),
@@ -710,15 +707,23 @@ mod tests {
         // A reader that comes later finds it kept.
         let kept = bus.latest(ImageRef::TOPIC).unwrap().expect("kept");
         assert_eq!(kept.parse::<ImageRef>().unwrap(), said);
-        // Within 250 ms of it the next frame waits; the file stays.
+        // One captured no later than it waits for nothing and is refused;
+        // the file stays.
         let second = jpeg(32, 24);
-        let soon = now_us + 100_000;
-        assert!(!image.frame_at(&second, soon, HOLD, &held, soon, now_unix_us + 100_000));
+        assert!(!image.frame_at(
+            &second,
+            now_us - 30_000,
+            HOLD,
+            &held,
+            now_us + 1,
+            now_unix_us + 1
+        ));
         assert!(follow.recv(Duration::from_millis(100)).unwrap().is_none());
         assert_eq!(fs::read(&path).unwrap(), frame);
-        // Once that has passed, it replaces the file and is said.
-        let later = now_us + 260_000;
-        assert!(image.frame_at(&second, later, HOLD, &held, later, now_unix_us + 260_000));
+        // The camera's next frame, 40 ms after the first, replaces the file
+        // and is said.
+        let later = now_us + 10_000;
+        assert!(image.frame_at(&second, later, HOLD, &held, later, now_unix_us + 10_000));
         let next: ImageRef = follow
             .recv(Duration::from_secs(2))
             .unwrap()
@@ -754,8 +759,79 @@ mod tests {
         fs::remove_dir_all(&root).unwrap();
     }
 
+    /// Reviewer 3's P1 on #10226: a turn drains two frames and offers them
+    /// a moment apart; both go, and only a frame captured no later than the
+    /// last one said is refused.
     #[test]
-    fn with_the_switch_off_nothing_is_declared_written_or_said() {
+    fn frames_are_paced_by_capture_not_by_when_they_are_offered() {
+        let mut at = place("lci-pace");
+        let mut image = CameraImage::new(&at.bus, &at.path).unwrap();
+        let held = || Some(HOLD);
+        let frame = jpeg(16, 16);
+        // Captured at 100 and 200 ms, both read and offered at about 210 ms.
+        assert!(image.frame_at(&frame, 100_000, HOLD, &held, 210_000, 1));
+        assert!(image.frame_at(&frame, 200_000, HOLD, &held, 211_000, 2));
+        // One captured 40 ms after the last said (the camera's next): said,
+        // however late it is offered.
+        assert!(image.frame_at(&frame, 240_000, HOLD, &held, 400_000, 3));
+        // A frame captured no later than the last one said: refused.
+        assert!(!image.frame_at(&frame, 150_000, HOLD, &held, 401_000, 4));
+        assert!(!image.frame_at(&frame, 240_000, HOLD, &held, 402_000, 5));
+        // With no capture time from the driver, ordered by when it is
+        // offered: a later offer goes, the same moment does not.
+        assert!(image.frame_at(&frame, 0, HOLD, &held, 500_000, 6));
+        assert!(!image.frame_at(&frame, 0, HOLD, &held, 500_000, 7));
+        assert!(image.frame_at(&frame, 0, HOLD, &held, 520_000, 8));
+        let mut said = 0;
+        while at
+            .follow
+            .recv(Duration::from_millis(200))
+            .unwrap()
+            .is_some()
+        {
+            said += 1;
+        }
+        assert_eq!(said, 5);
+        drop(image);
+        fs::remove_dir_all(&at.root).unwrap();
+    }
+
+    /// The PM's study on #10152 (c7630024261, point 2): with a 66 ms gate, a
+    /// 15 fps camera's frames, 66.7 ms apart, lost one in six to 1 ms of
+    /// stamp jitter. Now every frame of a 25 fps camera whose stamps jitter
+    /// by up to 1 ms either way is said, offered as a turn drains them.
+    #[test]
+    fn every_frame_at_25_a_second_is_said_whatever_the_stamps_jitter() {
+        let at = place("lci-jitter");
+        let mut image = CameraImage::new(&at.bus, &at.path).unwrap();
+        let held = || Some(HOLD);
+        let frame = jpeg(16, 16);
+        // A fixed pseudo-random jitter in -1000..=1000 us, the same each run.
+        let mut seed: u64 = 0x9e37_79b9_7f4a_7c15;
+        let frames = 250u64;
+        let mut said_now = 0;
+        for k in 0..frames {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            let jitter = (seed % 2_001) as i64 - 1_000;
+            let captured = (1_000_000 + k as i64 * 40_000 + jitter) as u64;
+            // Offered in pairs, as a turn that drains two frames does.
+            let offered = 1_000_000 + (k / 2 + 1) * 80_000;
+            if image.frame_at(&frame, captured, HOLD, &held, offered, k + 1) {
+                said_now += 1;
+            }
+        }
+        assert_eq!(said_now, frames);
+        // The topic keeps the last of them.
+        let kept = at.bus.latest(ImageRef::TOPIC).unwrap().expect("kept");
+        assert!(kept.parse::<ImageRef>().is_ok());
+        drop(image);
+        fs::remove_dir_all(&at.root).unwrap();
+    }
+
+    #[test]
+    fn with_the_bus_off_nothing_is_declared_written_or_said() {
         let root = root("lci-off");
         let bus = Bus::new(&root).unwrap();
         let mut follow = bus
@@ -764,21 +840,19 @@ mod tests {
         let folder = root.join("eyes");
         fs::create_dir(&folder).unwrap();
         let path = folder.join("camera.jpg");
-        // `on` exactly, and the bus on too; anything else is off.
-        for (switch, bus_switch) in [
-            (None, Some("on")),
-            (Some(""), Some("on")),
-            (Some("off"), Some("on")),
-            (Some("ON"), Some("on")),
-            (Some("1"), Some("on")),
-            (Some("true"), Some("on")),
-            (Some(" on"), Some("on")),
-            (Some("on"), None),
-            (Some("on"), Some("off")),
+        // The bus `on` exactly; anything else is off, and so is the stream.
+        for bus_switch in [
+            None,
+            Some(""),
+            Some("off"),
+            Some("ON"),
+            Some("1"),
+            Some("true"),
+            Some(" on"),
         ] {
             assert!(
-                CameraImage::when(switch, bus_switch, || Ok(bus.clone()), &path).is_none(),
-                "{switch:?} with the bus {bus_switch:?}"
+                CameraImage::when(bus_switch, || Ok(bus.clone()), &path).is_none(),
+                "the bus {bus_switch:?}"
             );
         }
         assert_eq!(bus.declaration(ImageRef::TOPIC).unwrap(), None);
@@ -787,15 +861,7 @@ mod tests {
         assert!(follow.recv(Duration::from_millis(200)).unwrap().is_none());
         assert_eq!(fs::read_dir(&folder).unwrap().count(), 0);
         // On, with a bus that can't be used: none, and the eyes go on.
-        assert!(
-            CameraImage::when(
-                Some("on"),
-                Some("on"),
-                || Err(io::Error::other("no bus")),
-                &path
-            )
-            .is_none()
-        );
+        assert!(CameraImage::when(Some("on"), || Err(io::Error::other("no bus")), &path).is_none());
         // A relative file is refused before anything is declared.
         assert!(CameraImage::new(&bus, Path::new("camera.jpg")).is_err());
         assert_eq!(bus.declaration(ImageRef::TOPIC).unwrap(), None);

@@ -1,4 +1,4 @@
-//! lamp-skills' side of `lamp/did` (#7757, `LAMP_DID_PUBLISH`, off): each run
+//! lamp-skills' side of `lamp/did` (#7757): each run
 //! that does an outward thing (a say, a light, a motion, a task) is told with
 //! the facts it fired on, as one [`lamp_msgs::LampDid`] for each kind of thing
 //! it did. The reason is built here from what the lamp itself measured
@@ -9,14 +9,6 @@
 use crate::Call;
 use lamp_msgs::{DidOutcome, DidWhat, LampDid};
 use std::collections::HashMap;
-
-/// `on`, and nothing else.
-pub const ENVIRONMENT: &str = "LAMP_DID_PUBLISH";
-
-/// Whether [`ENVIRONMENT`] is `on`.
-pub fn on() -> bool {
-    std::env::var(ENVIRONMENT).is_ok_and(|value| value == "on")
-}
 
 /// A bus topic as the skills name it: lower case, digits, `_` and `/`.
 fn topic(text: &str) -> bool {

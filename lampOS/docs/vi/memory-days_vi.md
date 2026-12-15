@@ -48,8 +48,8 @@ có từ đặc trưng mà lượt đi xóa quan sát ấy thì để lại đi�
 ở trạng thái không hiện hành; `days::walk_versions`). Lượt đi qua liên kết vẫn tiếp tục
 qua những lượt được giữ lại, và bản sao được so với từ của từng phiên bản
 riêng, nên bản sao của «tím» mới vẫn bị xóa dù không có «xanh mòng két» cũ.
-Voice chỉ yêu cầu quy tắc này bằng `selective:true` khi không bật
-`LAMP_MEMORY_LINK_USED`; khi bật (liên kết nghĩa là đã dùng), lệnh quên xóa
+Voice chỉ yêu cầu quy tắc này bằng `selective:true` khi không liên kết
+theo những gì lượt đã dùng; khi có (liên kết nghĩa là đã dùng), lệnh quên xóa
 mọi thứ có liên kết như trước. Lệnh quên không có trường này (voice cũ) cũng
 như trước; memory cũ từ chối trường này và voice gửi lại một lần không kèm nó.
 Quy tắc chỉ đọc những dòng nó có thể xóa (#3871): các dòng có liên kết đến từ
@@ -123,15 +123,14 @@ ghi `lamp-voice provider: a bare forget is not run: nothing was given just
 before and N shown could be meant, asked which`. Khi chưa cho thấy gì, mô
 hình hỏi họ muốn quên gì, và nhật ký ghi `lamp-voice provider: a bare forget
 is not run: nothing was given just before and nothing was shown, asked
-what`. Với `LAMP_MEMORY_FORGET_JUST_KEPT`, thứ vừa giữ của chính người đó
+what`. Với bộ nhớ Days, thứ vừa giữ của chính người đó
 vẫn là «cái đó» dù câu yêu cầu quên đọc lại ghi chú và mở một phiên mới,
 miễn phiên mới là của cùng người được nhận ra, trong vòng 60 giây
 (`remember::replace_session`; lamp-06c1, 11/11, bản 11450 và 11716: «Lamp,
 forget that.» 18 giây sau khi giữ chiếc ô, được thấy nói, lại hỏi là thứ nào
 trong 9 thứ đã cho thấy). Phiên của người khác, của phòng khi không nhận ra
 ai, hoặc một lần nhắc lại sau đó thì bỏ nó. Khi được báo hỏi là thứ nào, mô
-hình không bao giờ nói là không có gì để quên hay để xóa. Với
-`LAMP_MEMORY_FORGET_ABOUT`, `about` của mô hình chỉ chạy đúng như gọi khi
+hình không bao giờ nói là không có gì để quên hay để xóa. Với bộ nhớ Days, `about` của mô hình chỉ chạy đúng như gọi khi
 không nghe được gì hoặc các từ của nó có trong phần yêu cầu quên của câu;
 một `about` chưa từng được nói bị bỏ và lệnh quên được xem là không nêu tên
 (lamp-06c1, 9/11, bản 10824: «Lamp, forget that.» đi kèm một `about` 2 từ,
@@ -157,8 +156,7 @@ your coffee?» đi kèm `forget {}`, và đèn hỏi lại là thứ nào thay v
 được giữ mới nhất (`forget_last`), có thể không phải thứ nào trong hai thứ
 đã hỏi (P2 của Reviewer-lead trên #6575). Một `source_id` đã gợi lại mà
 mô hình đưa ra theo câu «Yes.» đó là lựa chọn của chính mô hình, không bao
-giờ là của người đó, và cũng được đánh dấu là không nêu tên, nên khi bật
-`LAMP_MEMORY_FORGET_ALL` (như trong sản phẩm) đèn hỏi là thứ nào thay vì
+giờ là của người đó, và cũng được đánh dấu là không nêu tên, nên với bộ nhớ Days đèn hỏi là thứ nào thay vì
 quên nó theo id (P2 của Reviewer-lead trên #6692). Một lệnh quên được giữ chạy theo
 câu đồng ý đó và lệnh quên của tuyến Live (`LAMP_VOICE_ROUTE=gemini`) đi qua
 cùng bước kiểm tra trong `tools::run_call_with_scope`, trong phạm vi của họ
@@ -174,7 +172,29 @@ không bật `LAMP_MEMORY_JOURNAL_RESUMES`, một lệnh quên làm lượt quan
 cho tới khi voice khởi động lại (lamp-06c1, 27/10, N13 của Friday, #3504). Unit
 sản phẩm nay bật công tắc này cạnh `LAMP_MEMORY_OBSERVE`: phiên kế tiếp được mở
 mới, không tiếp nối phiên cũ, ghi nhật ký trở lại, và cuộc trò chuyện kế tiếp có
-lượt quan sát của nó. Vẫn còn nợ một lần kiểm tra trên lamp.
+lượt quan sát của nó. Vẫn còn nợ một lần kiểm tra trên lamp. Khóa ngữ cảnh
+không bao giờ bị giữ qua I/O, nên việc chốt một lệnh quên theo chủ đề chờ khóa:
+ngữ cảnh đang bận không bao giờ để lần ghi của nó bị treo và bỏ qua việc dừng
+nhật ký (#10061). Phép đếm mở đầu của một lần ghi và của một lệnh quên theo
+chủ đề (một lệnh nhớ hay một lệnh quên theo chủ đề không bao giờ bị từ chối kiểu
+«bộ nhớ không trả lời»), việc dừng nhật ký sau một lệnh quên có nêu tên mà không
+tìm thấy gì, và việc dừng nhật ký sau một lệnh quên theo chủ đề đã xoá một phần
+cuộc nói chuyện cũng chờ khóa (#10064). Các bước khác vẫn bỏ qua khi ngữ cảnh
+bận: lệnh quên không nêu gì, quên theo id, sửa lại và ghi quy tắc. Việc dừng
+nhật ký sau một lệnh quên cuộc nói chuyện đã được đồng ý
+(`agreed_forget_exchanges`) cũng vậy, và điều đó vô hại: lúc ấy nhật ký đã dừng
+rồi.
+
+Ngữ cảnh của provider giữ tối đa 64 nguồn (id của các điều đã giữ); mỗi
+ghi chú và mỗi lần `recall` (tới mười id) đều thêm vào, và chỉ một phiên mới
+mới xoá chúng. Id thứ 65 cũng dừng việc ghi nhật ký (`why=sources_limit`), nên
+lượt `recall` vượt qua giới hạn đó mất phần trao đổi của chính nó (art 1208f,
+8/12: cả mười lần "journalling held back" đều là lượt `recall`). Khi bật
+`LAMP_MEMORY_RENEW_BEFORE_BOUND=on` (#9797, tắt nếu không đặt, bật trong sản phẩm, cần
+`LAMP_MEMORY_JOURNAL_RESUMES`), khi các nguồn thêm từ snapshot gần nhất chỉ
+còn chừa dưới 20 trước giới hạn, phiên kế tiếp được mở mới theo đúng đường
+tiếp tục ở trên (`why=sources_near_bound`), nên lượt `recall` sau đó không còn
+vượt giới hạn giữa chừng.
 
 ## Một điều đã giữ, nói lại, vẫn là một điều
 
@@ -265,13 +285,56 @@ một phần riêng và kết thúc như một cuộc trò chuyện kết thúc,
 chuyện đi tiếp, vẫn của người đó, trong một phần mới. Không lượt nào được nêu
 trong hai phần. Mọi phần giữ số lệnh quên của lượt đầu tiên của cuộc trò
 chuyện, nên một lệnh quên nói ở bất kỳ đâu trong đó vẫn đóng job quan sát của
-từng phần mà không gửi; một lượt ghi bị mất chỉ làm bỏ qua phần chứa nó
+từng phần mà không gửi; một lượt bị mất trong cuộc trò chuyện làm bỏ qua
+mọi phần của nó, cả phần đã đóng lẫn phần còn lại (#10058)
 (`crates/memory/tests/voice_observe_overflow.rs`: 70 lượt cho hai lượt quan
 sát 64 và 6, và một lệnh quên theo tên trong phần đầu dừng cả hai). Nhật ký
 có ba bộ đếm không chứa nội dung, tính từ lúc khởi động: phần bị đóng ở giới
 hạn (`closed=N`), lệnh kết thúc bị memory từ chối vì vượt giới hạn đầu vào
 32 KiB của lượt quan sát (`why=too_large too_large=N`), và job bị đóng không
 gửi vì hàng đợi quan sát đã đầy (`busy=N`).
+
+## Một lượt không ghi được chỉ bỏ dọn cuộc trò chuyện của nó (#10058)
+
+Một lượt không được ghi vào nhật ký (ngữ cảnh đang bận hoặc bị hỏng khóa, nhật ký đang dừng,
+dài quá 60.000 byte, hoặc hàng đợi đã đầy) để lại một dấu `DaysJob::Lost`
+đúng chỗ của nó trong hàng đợi; khi bật `LAMP_MEMORY_EXCHANGE_WAIT`, một lượt
+mà luồng chờ bỏ cuộc thì được đánh dấu lúc nó bỏ cuộc, cũng như một lượt nó
+nhận được thì được xếp hàng lúc đó. Bộ ghi coi dấu đó như một lượt ghi bị lỗi:
+nó kết thúc đúng những gì lượt ấy lẽ ra kết thúc, và chỉ đánh dấu cuộc trò
+chuyện chứa nó là không trọn. Cuộc trò chuyện đó không được dọn, không có
+lượt quan sát và không có ghi chú cuộc trò chuyện, các lần gộp của nó bị để
+lại. Ở mọi lần kết thúc bị bỏ dọn (một lượt bị mất hay một lượt ghi bị lỗi
+trong đó, một lần mất không có dấu bị tính cho nó, hoặc giới hạn nguồn), ghi
+chú chạy của nó cũng bị bỏ, cùng các lượt chưa vào ghi chú nào, và một lần
+gộp đang chạy của nó không được giữ
+(`conversation_summary::conversation_dropped`), nên không gì của cuộc trò
+chuyện đó vào ghi chú hay lượt quan sát của cuộc trò chuyện kế tiếp của cùng
+người; các lượt vẫn ở lịch sử trò chuyện. Việc bỏ này bỏ các lượt tới đúng
+lúc nó chạy, không phải tới lượt cuối của cuộc trò chuyện, nên khi bộ ghi
+chậm, cuộc trò chuyện kế tiếp của cùng người có thể mất những lượt đầu khỏi
+ghi chú của nó, và một ghi chú mà lần kết thúc của cuộc trò chuyện trước, đã
+kết thúc trọn vẹn, vẫn còn trong hàng đợi cũng bị bỏ, nên lần kết thúc đó
+không giữ ghi chú nào. Cuộc trò chuyện kế tiếp được dọn như trước. Khi hàng đợi đầy thì dấu
+cũng không vào được: thời điểm mất được giữ lại, và mọi lần kết thúc đều bỏ
+dọn cho tới khi hàng đợi đã chạy hết (mọi lượt đã xếp hàng đều xong) và lần
+mất không muộn hơn lượt cuối của cuộc trò chuyện đang kết thúc. Cuộc trò
+chuyện đó cũng bị bỏ dọn, rồi lần mất được bỏ đi; cuộc trò chuyện của từng
+người có lượt bị mất đó cũng bị bỏ lúc ấy, kể cả người không có lượt nào tới
+được bộ ghi. Trong lúc một lần mất như vậy còn chờ, không khuôn mặt nào được
+theo (`LAMP_MEMORY_FOLLOWS_FACE`) và không lời sớm nào được nhận
+(`LAMP_MEMORY_EARLY_WORDS`) để tách cuộc trò chuyện của phòng: nó kết thúc
+trọn và bị tính lần mất, nên phần được theo không bao giờ giữ ghi chú trong
+khi phần còn lại bị tính. Một lần mất không bao giờ
+chỉ tính cho cuộc trò chuyện trước trong khi cuộc sau vẫn giữ ghi chú. Trước
+đây một lần mất làm bỏ dọn và bỏ ghi chú của mọi cuộc trò chuyện cho tới khi
+lamp-voice khởi động lại (lamp-52e6, 10/12: 8 trên 8 lần kết thúc cuộc trò
+chuyện trong nhật ký còn giữ từ 13:16 bị bỏ, #10058).
+Mỗi lần mất ghi một dòng, chỉ có số đếm:
+`exchange not journalled (why=busy marked=true lost=1)`, với `why` là
+`busy`, `poisoned`, `held`, `too_long` hoặc `queue_full`; `marked` cho biết
+dấu của nó đã vào hàng đợi chưa; `lost` đếm mọi lần mất từ khi worker khởi
+động.
 
 ## Điều được giữ là điều đã nói (`LAMP_MEMORY_KEEP_HEARD`)
 
@@ -283,31 +346,12 @@ giữ chính câu nghe được, dạng "They said: …" (tối đa 300 byte). M
 đề nghị giữ lần hai giữ câu mà lời đề nghị đầu nói đến (#5276, N6). Chi tiết:
 [memory.md](../memory.md), "What is kept is what was said".
 
-Với `LAMP_MEMORY_ASK_NEAR_HEARD=on` (C37, lamp-06c1, 5/11; tắt nếu không đặt,
-chỉ đường thứ hai), trên câu có yêu cầu ghi nhớ, khi mọi từ khóa trong câu `remember` của mô hình mà không
-nghe thấy đều là cách viết gần với một từ đã nghe (cùng chữ cái đầu, đổi tối đa
-một nửa số chữ, tối đa hai từ như vậy: "ranunculus" thay cho "renunculus" nghe
-được), lamp không giữ ngay. Lệnh được giữ lại chờ lời "có" của cùng người đã
-biết, mắt thấy họ nói, trong 60 giây, và mô hình hỏi một lần "Is that
-ranunculus?". Lời "có" giữ câu của mô hình; "không", câu khác hay im lặng thì
-không giữ gì. Câu có đủ từ đã nghe được giữ ngay; một từ không gần từ nào đã
-nghe thì vẫn giữ câu nghe được như trên. Không áp dụng cho lời sửa
-(`replaces`), khi không biết là ai, hay khi mắt không đọc ai đang nói. Một từ
-chỉ khác từ đã nghe ở biến tố tiếng Anh (-s, -es, -ed, -ing: "likes", "liking"
-cho "like", "peanuts" cho "peanut") hay cách viết Anh-Mỹ ("favorite color" cho
-"favourite colour") được coi là đã nghe, không hỏi gì. Câu không yêu cầu ghi
-nhớ thì không bao giờ bị giữ chờ: với `LAMP_KEEP_QUIETLY`, một từ không nghe
-thấy thì không giữ gì, như trước, nên lời "có" về cách viết không thành sự đồng
-ý ghi nhớ. Trước đây lamp giữ "They said: … renunculus" trong khi nói
-"ranunculus", và không hỏi.
-
 Với `LAMP_MEMORY_UNSURE_NOT_KEPT=on` (#7739; tắt nếu không đặt, chỉ đường thứ
 hai; bật trong bản sản phẩm), câu lamp không chắc đã nghe đúng thì không được
 giữ, và lamp không hỏi gì. Đây là quy tắc "không hỏi" của chủ sản phẩm ngày
 18/11: "An unsure line is simply not acted on, with no 'did you say…?'". Sự
 nghi ngờ đến từ chính mô hình, không từ danh sách từ nào phán xét lời người
-nói: lời của vòng trả lời nghi ngờ điều đã nghe, hoặc câu của mô hình có cách
-viết gần với một từ đã nghe. Một `remember` mà chính vòng của nó nghi ngờ thì
+nói. Một `remember` mà chính vòng của nó nghi ngờ thì
 không chạy, và mô hình được báo là không giữ gì, phải nói ngắn gọn cho người
 đó biết, không kèm câu hỏi ("I didn't catch that well enough to keep it."), và
 dừng câu trả lời ở đó, không hỏi gì (không "did you say …?", không bảo nói lại,
@@ -318,10 +362,7 @@ dừng câu trả lời ở đó, không hỏi gì (không "did you say …?", k
 một lời "có" sau đó không giữ gì. Vì lần giữ ấy đã được nói lại, lamp nói rõ
 là rốt cuộc chưa lưu: mô hình được báo nếu vòng đó còn gọi lệnh khác, nếu không
 lamp tự nói câu "Sorry, I didn't keep that after all." bằng ngôn ngữ của chủ.
-Với `LAMP_MEMORY_ASK_NEAR_HEARD` bật, lần giữ có từ viết gần từ đã nghe như
-trên thì không chạy và không hỏi gì, chỉ nói câu ấy; khi công tắc đó tắt (bản
-sản phẩm), cách viết gần ("Ngoc" cho "Ngok" nghe được) vẫn được giữ như trước
-(P2 của Twelve). Mô tả của `remember` nói không giữ từ còn nghi ngờ và nói,
+Mô tả của `remember` nói không giữ từ còn nghi ngờ và nói,
 không kèm câu hỏi, là chưa nghe đủ rõ để lưu; ghi chú của `LAMP_KEEP_QUIETLY`
 nói từ còn nghi ngờ thì không giữ và không hỏi. Lần giữ rõ ràng vẫn được giữ
 như trước. Câu hỏi "chắc chưa?" trước "forget everything" vẫn còn. Nhật ký
@@ -329,7 +370,8 @@ chỉ ghi số đếm.
 
 Câu có gọi `remember` hay `forget` không vào nhật ký: nó bị đánh dấu ở ngoài
 (`remember::keep_out`) trước khi lệnh chạy. Với
-`LAMP_REFUSED_KEEP_KEEPS_EXCHANGE=on` (chỉ đường thứ hai; tắt nếu không đặt),
+`LAMP_REFUSED_KEEP_KEEPS_EXCHANGE=on` (chỉ đường thứ hai; tắt nếu không đặt,
+bật trong sản phẩm cùng bộ ký ức mới, #9390),
 một `remember` mà chính nó đánh dấu câu ở ngoài, rồi được trả lời là không giữ
 gì và không giữ chờ lời "có" nào (`remembered` không phải true, không có
 `held`: các lần từ chối giữ lặng lẽ của `keep_quietly::unheard`,
@@ -353,12 +395,12 @@ itself kept".
 
 ## Truy xuất theo khoảng ngày
 
-`LAMP_MEMORY_RECALL_V2=on` (#2176; tắt nếu không đặt, chỉ với client Days, cả
+recall's second version (#2176; tắt nếu không đặt, chỉ với client Days, cả
 hai đường voice) bật trong bản sản phẩm từ 4/11, sau lần kiểm tra trên
 lamp-06c1 (build 10012): chỉ "my" thì không tìm thấy gì, "last week" có câu
 trả lời theo khoảng ngày. Cùng ngày, `LAMP_MEMORY_REPLACES` (#2510, lời sửa
-thay thế điều đang giữ) và `LAMP_MEMORY_FORGET_ABOUT` (#2176, quên những gì đã
-nói về một thứ) cũng bật trong bản sản phẩm sau lần kiểm tra của chúng.
+thay thế điều đang giữ) và việc quên theo `about` (#2176, quên những gì đã
+nói về một thứ, nay luôn bật) cũng bật trong bản sản phẩm sau lần kiểm tra của chúng.
 
 Khi `recall_v2` hỏi một ngày hay một khoảng ngày mà không có từ khóa, các ghi
 chú đang giữ được ưu tiên chiếm chỗ trong số kết quả có hạn trước các lượt hội
@@ -366,8 +408,7 @@ thoại mới hơn, để một ngày bận không che hết các ghi chú cũ (
 một dị ứng ghi ngày 21/10 bị sáu lượt mới che mất). Kết quả vẫn trả theo thứ tự
 thời gian.
 
-Khi đặt `LAMP_MEMORY_RANK_MATCH_FIRST=on` trong môi trường của lamp-memory
-(#9762, tắt nếu không đặt), một lần tìm hay truy xuất có từ khóa đọc tối đa 200
+lamp-memory xếp theo số từ khớp (#9762): một lần tìm hay truy xuất có từ khóa đọc tối đa 200
 kết quả khớp của chỉ mục (`days::RANK_POOL`) và xếp chúng theo số từ nội dung
 khác nhau của câu hỏi mà mỗi mục chứa (`search::content_words`), nhiều nhất
 trước. Các mục cùng số giữ thứ tự của chỉ mục (điểm, rồi mới nhất), mỗi ngày
@@ -382,6 +423,106 @@ hỏi tiếng Việt: `content_words` bỏ các từ dưới 3 ký tự, nên ph
 Việt được tính 0 và thứ tự quay về điểm cũ rồi mới nhất; một cách đếm từ hiểu
 tiếng Việt là việc tiếp theo trước khi bật công tắc.
 
+Một lần tìm fused của một người đã
+biết (có tìm theo nghĩa) mà danh sách gộp có một
+dòng chỉ tìm theo nghĩa mới thấy (không có trong danh sách từ khóa) thì được xếp
+theo số từ khớp trên cả danh sách gộp, và 2 dòng tốt nhất như vậy (theo thứ hạng
+gộp) được đưa lên chỗ thứ 2 và thứ 4, không bao giờ bị đẩy xuống
+(`days::meaning_in`): chỗ thứ 1 là dòng chứa nhiều từ được hỏi nhất (không có
+từ nào thì theo thứ tự gộp), phần còn lại giữ thứ tự theo số từ khớp. Quy tắc
+đầu của công tắc (3 chỗ cuối trong mỗi 10) đưa được những dòng này vào top 10
+nhưng không bao giờ vào 5 dòng được kể (C-MISSES-1209 R2, 9 Dec). Một dòng chỉ tìm
+theo nghĩa thấy thì không chứa từ nào của câu hỏi, nên nếu chỉ xếp theo số từ
+khớp nó luôn đứng sau mọi dòng chung một từ, và mười dòng như vậy lấp đầy câu
+trả lời (BOUNDS-AUDIT-1208 mục 3). Chỉ một `search` có `"fused":true` (recall có
+từ của voice, #9771; gợi ý của một lượt chỉ khi có `LAMP_MEMORY_HITS_MEANING`, có
+giới hạn) mới được gộp, và công tắc này không bao giờ xếp lại gợi ý có giới hạn
+của một lượt (việc xếp lại đọc lại từng dòng, ngoài giới hạn đó). Danh sách gộp
+không có dòng nào chỉ tìm theo nghĩa mới thấy (tìm theo nghĩa tắt, lỗi, không
+thấy gì trên 0, hoặc chỉ thấy dòng mà tìm theo từ cũng thấy) thì giữ thứ tự
+gộp, kể cả khi chỉ gộp theo một cái tên. Tắt công tắc thì thứ tự giống hệt
+trước.
+
+lamp-memory kéo theo các thay đổi về sau (#9813): lần tìm (`search`) và
+truy xuất (`recall`) của một người đã biết đưa thêm thay đổi về sau của một
+dòng tìm thấy mà từ khóa bỏ sót: với mỗi dòng tìm thấy, tối đa 2 lượt hội
+thoại về sau của chính người đó trong vòng 30 ngày, có một dấu hiệu sửa lại
+(`search::CORRECTION_CUES`: "instead", "actually", "no longer"...) và chung
+ít nhất một từ riêng, thường là một cái tên, với dòng đó (`search::follows_up`). Mỗi dòng kéo vào đứng ngay trước dòng nó thay
+đổi; một thay đổi mà lần tìm đã thấy nhưng xếp dưới dòng đó cũng được chuyển
+lên ngay trước nó, còn nếu đã xếp trên thì giữ nguyên; giới hạn và số byte giữ nguyên, phần đuôi bị cắt và `more` nói điều đó.
+Việc kéo chạy sau thứ hạng của lần tìm gộp (kể cả vị trí thứ 2 và thứ 4 của
+phần xen kẽ): các dòng sau một thay đổi được kéo vào bị đẩy
+xuống đúng bằng số dòng kéo vào, và phần đuôi bị cắt về giới hạn
+(`semantic::tests::a_correction_pull_after_the_interleave_moves_the_meaning_places_down`).
+Không bao giờ áp dụng cho phạm vi của phòng, và không bao giờ kéo một dòng
+trong `not_ids` (cuộc trò chuyện đang diễn ra). Lần đọc có giới hạn vì nó chạy
+trong lần tìm có giới hạn của mỗi lượt: tối đa 200 lượt về sau
+(`days::PULL_SCAN_MOST`), nhật ký ghi số dòng đã đọc và số ms, không ghi chữ
+nào. Thời gian kéo tính vào giới hạn của lượt cho lần tìm đó,
+`remember::hits_within()` (60 ms trừ khi có `LAMP_MEMORY_HITS_WITHIN_MS`): với
+`LAMP_MEMORY_HITS_JOURNAL` là phần danh sách đã nhớ để lại, với
+`LAMP_MEMORY_HITS_TOLD` là giới hạn riêng tính từ lúc nó bắt đầu (#9633); lần
+tìm trả lời quá giới hạn đó bị bỏ cả, lượt đó không kể dòng nào của người đó, chỉ những điều
+đã nhớ. Bench chi phí (`days::tests::correction_pull_cost`, bản debug, 5.000
+dòng) đo +66 ms p90 mỗi lần tìm, hơn cả giới hạn 60 ms; p90 trên đèn từ dòng
+nhật ký mới quyết định. Hôm nay chưa unit sản phẩm nào bật hai công tắc đó:
+hits của lượt chỉ hỏi danh sách đã nhớ, và lần kéo chạy trong `recall`
+(`tools::ASK_DEADLINE`, 1.500 ms). Tắt thì mọi câu trả lời như trước.
+
+Một lần `search` có thể kèm `also` (#9773, the recall's other words của giọng
+nói, bật trong sản phẩm): tối đa 3 từ khác cho cùng câu hỏi, mỗi từ được tìm như
+câu hỏi (cùng người, phạm vi, ngày và loại) rồi gộp thành một danh sách theo thứ
+hạng tốt nhất; hòa thì ưu tiên dòng chính câu hỏi tìm thấy, rồi dòng mới hơn.
+Giới hạn và số byte giữ nguyên (lamp-memory không giới hạn byte của từng từ;
+giọng nói không gửi từ nào quá 60 byte). Với xếp hạng theo số từ khớp của lamp-memory, danh sách gộp được xếp lại theo số từ
+khớp, từ của `also` tính như từ của câu hỏi (`rank_match_first`), nên ưu tiên
+dòng của chính câu hỏi khi hòa chỉ còn giữa các bản ghi cùng số từ khớp. Lần tìm
+có `fused` (#9681) của một người đã biết gộp danh sách đó (có cả dòng `also` tìm
+thấy) với danh sách theo nghĩa và theo tên chỉ đọc câu hỏi, và thứ tự gộp thay
+cho thứ tự theo số từ khớp; với phần xen kẽ của lamp-memory, lần xếp lại đó cũng tính từ của `also` như từ của câu hỏi. Có `also` thì chỉ trả về rỗng khi cả câu hỏi lẫn mọi từ khác
+đều không có từ tìm được và không hỏi một ngày kèm `day_lines`; có `day_lines`
+và một ngày thì câu hỏi chỉ gồm từ thông dụng trả về các bản ghi của ngày đó khi
+không từ khác nào tìm thấy bản ghi nào ở đó, như khi không có `also`; câu hỏi không có từ tìm được thì chỉ tìm các từ khác;
+câu hỏi rỗng thì lấy danh sách không từ khóa (các bản ghi mới nhất của phạm vi,
+như `recall` không có câu hỏi) làm kết quả của chính nó rồi gộp với kết quả các
+từ khác. Giọng nói không bao giờ gửi trường hợp đó: recall không có từ là
+`recall`, không phải `search` có `also`. Không có `also` thì như trước; bản
+lamp-memory cũ từ chối trường này và giọng nói hỏi lại một lần không có nó. Mỗi
+lần tìm có `also` ghi một dòng journal chỉ có số đếm, không có từ nào:
+`lamp-memory: recall also: N other phrasings, M terms, E entries, search in K ms`.
+
+Một lần `search` hay `recall` có thể kèm `alias` (#9390, `LAMP_MEMORY_LOOKUP_FOCUS`
+của giọng nói): một từ chỉ vai trong câu hỏi ("brother", "darts mate") hỏi luôn cái
+tên mà người đó đặt cho nó trong các dòng của chính họ ("my brother Soren": sau
+"my"/"our" hoặc trước "named"/"called", tối đa ba tên, đọc từ tối đa 400 dòng như
+vậy; `Days::alias_names`, `search::alias_names`). Một `search` có `alias` còn trả
+các tên đó trong `aliases` (#9674, the role-name alias của giọng nói, mà các
+dòng kể coi chúng là từ được hỏi): luôn có khi có `alias`, `[]` khi không có tên
+nào, chính là các tên đã dùng để mở rộng lần tìm: chỉ đọc một lần mỗi yêu cầu,
+không bao giờ đọc khi không có `alias`; `recall` không trả `aliases`. Không có `alias`
+thì không mở rộng và không có `aliases`, như trước. Bản lamp-memory cũ hơn từ chối
+trường này (`bad_request`, `deny_unknown_fields`) và giọng nói hỏi lại một lần
+không có nó.
+
+Một `search` có thể kèm `follow_ms` và `changes` (#10404, the told next lines
+của giọng nói): chỉ với lần tìm của chính một người đã biết (lần tìm của căn phòng
+không nhận cái nào), mỗi lượt trao đổi tìm được (không bao giờ là điều được giữ hay
+quan sát) có thể kèm thêm hai bản ghi. Có `follow_ms` (ms) thì có `next`: lượt trao
+đổi còn hiệu lực kế tiếp theo id của chính người đó, khi nó được nói không quá
+`follow_ms` sau lượt tìm được (`Days::next_said`; giọng nói gửi 300.000). Có
+`changes:true` thì có `changed_by`: lượt trao đổi sau mới nhất của người đó đổi lượt
+tìm được theo luật của correction pull hoặc một câu hay một vế câu mở đầu bằng
+"scratch the" / "change of plans" (không tính khi chỉ nhắc tới: "the cat tried to
+scratch the sofa"), nói không quá 30 ngày sau nó (`PULL_WITHIN_MS`), đọc từ 200 lượt trao
+đổi thêm sau nó (`PULL_SCAN_MOST`; `Days::changed_by`, `search::changes_what`). Cả
+hai tính chung vào `max_bytes` với các bản ghi: mỗi dòng lấy byte từ phần các bản
+ghi tìm được còn chừa, theo thứ tự câu trả lời, lời đổi ý trước dòng kế tiếp; dòng
+không vừa thì bị bỏ, nên câu trả lời vẫn bị chặn như khi không có chúng. Không có
+hai trường này thì y như trước, từng byte. Bản lamp-memory cũ hơn từ chối trường
+nào trong hai (`bad_request`, `deny_unknown_fields`); giọng nói gửi lại lần tìm một
+lần không có cả hai (`remember::send_with_stem`).
+
 Với một khoảng ngày (`day_from`), câu trả lời có thêm `more` (#3627); các câu trả lời không có khoảng ngày không có trường `more`: `true` khi còn bản ghi khớp vượt quá
 `limit`, hoặc `max_bytes` đã bỏ bớt một bản ghi; trình đọc cũ bỏ qua trường này.
 Voice báo câu trả lời là `partial` (chưa đủ) khi phần của người đó hoặc của căn
@@ -389,14 +530,9 @@ phòng có `more`; với memory cũ không có `more`, khi hai phần cộng l�
 quả; và khi phần của căn phòng không được hỏi vì phần của người đó đã dùng hết
 hạn mức. Khi đó mô hình không được nói những ngày còn lại không có gì.
 
-## Lời sửa mới hơn xếp trước (`LAMP_MEMORY_NEWER_FIRST`)
+## Lời sửa mới hơn xếp trước (`newer_first`)
 
-Khi bật `LAMP_MEMORY_NEWER_FIRST=on` (kế hoạch đưa ý tưởng của Tiers vào Days
-của người phụ trách trí nhớ, 3/11, phần P1; tắt nếu không đặt; ý tưởng phỏng
-theo cách memory-tiers thay thế bằng "bằng chứng mới hơn của chính chủ",
-[memory-tiers.md](../memory-tiers.md)), `search` hay `recall` của một lần
-truy xuất sẽ có thêm `"newer_first":true` (P4, voice gửi trường này; một
-`recall` không có truy vấn thì không, dù kho cũng trả lời nó ở đó).
+Days nhận `"newer_first":true` trong `search` hoặc `recall`.
 Trong các bản ghi truy vấn đã tìm được cho một người đã nhận ra, một câu mới
 hơn sửa một câu cũ hơn được xếp trước trong `search`, và câu cũ có
 `"earlier":true`; `recall` vẫn giữ thứ tự thời gian và chỉ thêm `earlier`.
@@ -475,6 +611,20 @@ chỉ ở đường đọc:
   `source_ids`. Một lệnh quên xoá chương hay ghi chú cuộc trò chuyện đó sẽ vô
   hiệu hoá các ghi chú phiên đã đóng băng của người đó, và lần mở sau không
   còn thấy nó. Voice kể nó như bối cảnh, không bao giờ đọc ra hay liệt kê.
+- **Bản tóm tắt ban đêm trong ghi chú.** Khi mở phiên `rich:true` của một
+  người đã biết có thêm `nightly_summary:true` (công tắc
+  `LAMP_MEMORY_NOTE_NIGHTLY_SUMMARY` của voice, tắt mặc định, bật trong sản phẩm (#9674)), bản tóm tắt ban đêm hiện có của chính người đó nằm trong trường
+  `"about"`, là khoá đầu tiên, đứng trước `"summary"`. Nó lấy phần chỗ của
+  bản tóm tắt trước (8.192 byte và không quá nửa giới hạn); quá thì bị bỏ;
+  chương hay ghi chú cuộc trò chuyện lấy phần còn lại; quá giới hạn sau khi
+  escape thì bỏ chương trước, rồi tới nó. Có thêm `about_most:N` (công tắc
+  `LAMP_MEMORY_NOTE_ABOUT_MOST` của voice, số byte, tắt mặc định, 640 trong sản phẩm, #9674) thì
+  `"about"` bị cắt còn tối đa N byte, ở cuối câu cuối cùng nằm gọn trong
+  đó, không có thì ở khoảng trắng cuối; không còn gì thì bị bỏ. Chỉ đọc theo id của người đó: không
+  bao giờ của căn phòng, phạm vi quy tắc hay người khác. Một lệnh quên lấy đi
+  bản tóm tắt sẽ vô hiệu hoá các ghi chú đã đóng băng. Không có trường này thì
+  ghi chú giữ nguyên từng byte. Voice kể nó như bối cảnh, không đọc ra, không
+  liệt kê, không tự nhắc tới.
 - **Xếp hạng.** Ở mọi phạm vi, lời hứa và điều có ngày sự kiện (`on`) đứng
   trước, sau đó mỗi điều theo trọng số loại nhân `exp(-tuổi_ngày / 30)`
   (điều người đó nhờ giữ 3, sở thích 2, chuyện đang dở 1), cao trước, thay
@@ -508,21 +658,19 @@ byte. Memory cũ từ chối trường này (`bad_request`) và phiên không c�
 nên voice và memory phải đi cùng nhau. Bản tiếng Anh:
 [memory-days.md](../memory-days.md), "A rich session note".
 
-## Thói quen trong ghi chú của một người (`habits`, `LAMP_MEMORY_NOTE_HABITS`, #9425, tắt)
+## Thói quen trong ghi chú của một người (`habits`, #9425, bật cùng Days)
 
-Với `habits:true` trong `session_open` (công tắc `LAMP_MEMORY_NOTE_HABITS`
-của voice, tắt trừ khi đặt đúng `on`, chỉ với Days, không có trong unit sản
-phẩm; chỉ gửi khi mở ghi chú riêng của một người đã biết, không bao giờ cho
+Với `habits:true` trong `session_open` (voice gửi khi có Days; chỉ gửi khi mở ghi chú riêng của một người đã biết, không bao giờ cho
 căn phòng), ghi chú riêng của người đó có thêm trường `"habits"`
 (`[{id,text}]`, `Days::session_open_habits`): các mẫu lặp lại hằng đêm còn
 hiệu lực của họ, mỗi mẫu được dẫn ít nhất hai lần trên ít nhất hai ngày.
 Tối đa 3 (`HABITS_MOST`), thêm tối đa 300 byte (`HABITS_BYTES`), lấy từ giới
 hạn trước các điều. Mẫu nói về sức khỏe, thuốc, tiền (`nightly::private`)
-hay về người khác (`taste_rules::sensitive_text`) không bao giờ được kể.
+hay về người khác (`sensitive::sensitive_text`) không bao giờ được kể.
 Danh sách đó có cả "they", "their", "them", nên ngay cả thói quen của chính
 họ mà có người khác trong đó ("Calls their mum on Sundays") cũng bị bỏ. Mẫu
 có một từ viết hoa sau từ đầu tiên cũng bị bỏ, vì được coi là tên người
-(`taste_rules::names_someone`): "Calls Linh every Sunday" không bao giờ được
+(`sensitive::names_someone`): "Calls Linh every Sunday" không bao giờ được
 kể, và một nơi hay một ngày ("Saltmarsh", "Sunday") cũng bị bỏ theo. An
 toàn hơn nhớ được nhiều, vì thói quen được kể ở mọi lần mở. Mọi người đã
 biết đều có thói quen của riêng mình, không chỉ chủ nhân; căn phòng và khách
@@ -661,38 +809,9 @@ trường mới, và một lần ghi không nêu trường nào hoạt động n
   Memory cũ từ chối một `service_record` mang trường mới (trường yêu cầu của
   nó đóng), nên bên ghi chỉ gửi chúng khi công tắc của mình bật.
 
-### Bản ghi liên kết: `linked.sock` (lát 1b, `LAMP_MEMORY_LINKED_SOCKET`, tắt)
+### Bản ghi liên kết
 
-Đường ghi builder đầu tiên chọn trên #6811 (16/11, 17:0x), dạng lai mà người
-dùng chọn: một socket hẹp, có kiểu, tự kiểm tra chủ, nằm cạnh socket chính,
-cho bản ghi đọc của agent từ lamp-services. Voice ghi bản ghi việc, ghi của
-agent và nhắc nhở qua socket của chính nó (các lát sau), vì chỉ voice nêu
-được người. Hiện chưa có ai ghi vào `linked.sock`.
-
-- **Công tắc.** `LAMP_MEMORY_LINKED_SOCKET` trong môi trường của lamp-memory:
-  `on` mở socket, cùng `--memory-days`; không đặt, rỗng hoặc `off` thì đóng
-  và không nói gì. Giá trị khác, hoặc `on` mà không có `--memory-days`, được
-  nói một lần trong journal và socket vẫn đóng (`server::linked_switch`,
-  `open_linked` trong `application.rs`). Tắt ở cả hai unit; không unit nào
-  đặt nó.
-- **Socket.** `linked.sock` cạnh `--socket`
-  (`/run/lampos-memory/linked.sock` trên lamp), quyền 0660, thuộc nhóm
-  `lampos-linked` trong `/etc/group` (điều kiện 4: nhóm nêu ai được ghi).
-  Được tạo như socket quên của app: dưới một tên riêng, đặt quyền và nhóm,
-  rồi mới chuyển vào chỗ. Không tạo được (không có nhóm đó, hoặc user của
-  memory không gán được nhóm) thì nói `the linked socket is not open: …` và
-  memory vẫn phục vụ. Muốn bật cần trước: trình cài đặt tạo nhóm
-  `lampos-linked`, đưa `lampos-memory` vào nhóm
-  (`SupplementaryGroups=lampos-linked` trong `lamp-memory.service`, để memory
-  gán được nhóm đó cho socket), và đặt công tắc trong `lamp-memory.service`.
-  lamp-services hiện chạy bằng root nên kết nối được dù thế nào: socket
-  không kiểm tra thông tin của bên kết nối, nên nhóm không thêm gì với
-  lamp-services và chỉ giữ mọi phần không phải root khác ở ngoài. Các unit chưa có gì trong số đó:
-  `SupplementaryGroups` nêu một nhóm chưa có sẽ làm unit không chạy.
-- **Một lệnh, `linked_record`.** Socket chỉ cho qua một object
-  `{"op":"linked_record",…}` có nêu `source_kind` (dạng chữ) và không có
-  `person` (`protocol::linked`); mọi thứ khác bị từ chối `not_allowed` (hoặc
-  `bad_kind`) và không bao giờ tới kho:
+Socket chính nhận lệnh `linked_record` không có trường `person`.
 
   ```json
   {"op":"linked_record","source_kind":"agent","task":"t-tasks-7","run":"run-1","n":0,
@@ -704,7 +823,7 @@ agent và nhắc nhở qua socket của chính nó (các lát sau), vì chỉ vo
   Mọi trường đều bắt buộc, và không nhận trường nào khác. `summary` phải
   nói việc đã làm: thiếu thì `bad_request`, trống sau khi làm gọn thì
   `empty` (`Days::linked_record_put`), nên hàng của agent luôn có những từ
-  mà lệnh quên một điều khớp được. Socket chính cũng nhận lệnh này. Một bản
+  mà lệnh quên một điều khớp được. Một bản
   ghi `agent` đưa thẳng vào kho (`service_record`) không có summary, hỏi
   trước một lệnh quên một điều của chủ nó, bị từ chối `forgotten`
   (`refuse_forgotten`): không có từ nào để khớp, kho không biết được nó
@@ -728,23 +847,6 @@ agent và nhắc nhở qua socket của chính nó (các lát sau), vì chỉ vo
   điểm việc sớm hơn đồng hồ của memory quá 5 s bị từ chối `bad_time`, để một
   thời điểm tương lai không vượt qua được lần quên sau đó. Trả lời là
   `{"ok":true,"status":…,"key":"a-<run>-<n>"}`.
-- **Bên ghi không bao giờ chờ lâu** (điều kiện 3). Một yêu cầu một kết nối,
-  `LINKED_PATIENCE` (250 ms) để gửi và 250 ms để nhận câu trả lời; rồi kết
-  nối kết thúc. Server phục vụ từng client một, nên bên ghi bị kẹt giữ các
-  lệnh gọi memory của voice tối đa 250 ms, không phải 2 s của socket chính.
-  Giới hạn và bỏ của chính bên ghi (cùng hộp chờ của nó) thuộc lát 4.
-- **Đếm bản bị bỏ.** Mỗi bản ghi không được giữ được đếm theo lý do
-  (`LinkedDrops`: `no_owner`, `forgotten`, `refused` cho mọi từ chối khác,
-  `late` khi yêu cầu không gửi hay câu trả lời không được nhận kịp) và nói
-  trong một dòng journal kèm số đếm, ví dụ `linked socket: linked_record
-  person=everyone refused error=no_owner; dropped: no_owner=1 forgotten=0
-  refused=0 late=0`. Không ghi nội dung nào.
-- **Quay về bản cũ.** Bản build cũ không có `linked.sock` và không có
-  `linked_record` (`unknown_op`); bản ghi đã giữ là hàng `agent` bình thường
-  mà bản cũ bỏ qua như lát 1 đã nói. Không quay về trước lát 1 khi công tắc
-  của một bên ghi liên kết đang bật, trừ khi các hàng liên kết đã được xoá
-  hết trước (quên tất cả, hoặc lệnh xoá của chính công tắc đó): lệnh quên
-  một điều của bản cũ không đọc `summary`, nên không xoá được chúng.
 
 ### Hộp chờ liên kết của voice (lát 2, dưới `LAMP_SERVICE_RECORDS`)
 
@@ -773,8 +875,7 @@ trong sản phẩm: #8017 đưa nó vào ở trạng thái tắt, theo phán quy
 đầu tiên ngày 27/11 (18:21, trên #8017) rằng một bước thử thay thế trên Mac
 không thể bật một tính năng phụ thuộc cảm biến, và nó sẽ bật trong một pull
 request bật riêng sau bước thử của chủ trên lamp-06c1. Dòng sdk
-(`LAMP_SERVICE_RECORDS_SDK`) bật từ quyết định của chủ sản phẩm ngày 27/11, ROW còn nợ trên lamp-06c1; `linked.sock` (`LAMP_MEMORY_LINKED_SOCKET`) vẫn
-tắt: chưa có gì ghi vào nó, và trình cài đặt chưa tạo nhóm `lampos-linked`.
+(`LAMP_SERVICE_RECORDS_SDK`) bật từ quyết định của chủ sản phẩm ngày 27/11, ROW còn nợ trên lamp-06c1.
 
 - **Giới hạn riêng.** Tối đa 16 thay đổi chờ, tách khỏi 32 của bản ghi
   connector, để một loạt tin việc hay lời nhắc không bao giờ đẩy mất bản ghi
@@ -782,7 +883,9 @@ tắt: chưa có gì ghi vào nó, và trình cài đặt chưa tạo nhóm `lam
   cho cái đang chờ. Khi đầy, cái cũ nhất bị bỏ, được đếm từ lúc voice khởi
   động là `linked_dropped` trong health của voice (một dữ kiện cạnh báo cáo,
   mức không đổi, hiện khi đã có cái bị bỏ) và nói trong một dòng journal với
-  khóa, loại và số đếm, không một chữ nào của tóm tắt.
+  khóa, loại và số đếm, không một chữ nào của tóm tắt. Số đếm ghi chú của
+  các máy tính đã ghép đôi (bên dưới) chỉ đưa vào tối đa bằng chỗ còn trống
+  trừ 4 chỗ, nên không bao giờ đẩy mất dòng tin việc hay lời nhắc.
 - **Không bao giờ chờ.** Một lần đưa vào chỉ lấy khóa của hàng chờ; một
   luồng ghi riêng (`linked-records`, tách khỏi luồng ghi bản ghi connector,
   để không bên nào chờ việc tồn của bên kia) gửi khi khóa đã nhả, 2 s mỗi lần
@@ -932,15 +1035,23 @@ khóa của ghi chú, tên khóa hay giá trị.
   được giữ dưới id bộ nhớ của chủ nhân (`person::owner_ids`, id `p-` đầu
   tiên); không biết chủ nhân thì không giữ gì.
 - **Phía voice** (`service_records::sdk_counts`, tuyến thứ hai). Cứ 5 phút
-  một luồng riêng hỏi lamp-control (mỗi chiều tối đa 1 giây) và đưa qua hộp
-  chờ liên kết một dòng cho mỗi máy tính có con số cao hơn lần đưa trước:
+  một luồng riêng hỏi lamp-control (mỗi chiều tối đa 1 giây; câu trả lời được
+  đọc tối đa 64 KiB, đủ cho 128 máy tính mà một chiếc đèn giữ, và không đọc
+  quá 128) và đưa qua hộp chờ liên kết một dòng cho mỗi máy tính có con số
+  cao hơn lần đưa trước:
   khóa `s-<client>-<YYYYMMDD>` (ngày địa phương của đèn), `source_ref`
   `{service: "sdk", id: <client>, computer: <tên máy, bỏ ký tự điều khiển,
   tối đa 64 byte>}`, thời điểm việc làm là lần đổi cuối được đếm. Nó đếm từ
   mốc muộn nhất trong nửa đêm địa phương, lúc voice khởi động và lần quên
   hết gần nhất của chủ nhân, nên con số không bao giờ tính lùi qua một lần
   quên; khởi động lại một trong hai phần thì đếm lại từ đầu ngày (có thể
-  đếm thiếu, không bao giờ đếm thừa).
+  đếm thiếu, không bao giờ đếm thừa). Hộp chờ chứa 16, nên mỗi lần hỏi chỉ
+  đưa vào bấy nhiêu dòng bằng chỗ còn trống, trừ 4 chỗ dành cho tin việc và
+  lời nhắc: tối đa 12 dòng mỗi lần. Khi có nhiều máy tính đổi hơn thế, máy
+  chưa được đưa trong ngày đi trước, rồi đến máy được đưa lâu nhất, phần còn
+  lại chờ lần hỏi sau: 128 máy tính cần khoảng một giờ (11 lần hỏi) cho các
+  dòng đầu tiên. Số đếm chỉ được ghi nhớ cho dòng đã vào hàng chờ, nên không
+  dòng nào bị bỏ vì thiếu chỗ, chỉ được đưa muộn hơn.
 - **Tắt.** Trừ khi `LAMP_SERVICE_RECORDS_SDK=on` cùng
   `LAMP_SERVICE_RECORDS=on`, không hỏi, không giữ và không ghi gì.
 - **Bật trong bản sản phẩm** (unit của lamp-voice, cùng
@@ -1418,7 +1529,7 @@ phòng:
 
 ## Ý tưởng của Tiers trong Days: PROFILE và STRENGTH bật trong bản sản phẩm
 
-`LAMP_MEMORY_NEWER_FIRST`, `LAMP_MEMORY_STRENGTH` và `LAMP_MEMORY_PROFILE`
+`LAMP_MEMORY_STRENGTH` và `LAMP_MEMORY_PROFILE`
 (kế hoạch ý tưởng Tiers của người phụ trách trí nhớ, 3/11; mỗi công tắc chỉ
 nhận `on`, chỉ với Days) được bật trong unit voice của bản sản phẩm từ 5/11
 theo quyết định của người phụ trách trí nhớ, và tắt cho bản ứng viên ngày 6/11
@@ -1426,13 +1537,8 @@ theo quyết định của người phụ trách trí nhớ, và tắt cho bản
 trên lamp-06c1 ngày 6/11 (PASS bd98421414, #5331), và `LAMP_MEMORY_STRENGTH`
 bật lại sau khi bài phát thử trên lamp-06c1 ngày 6/11 cho thấy mục đã giữ 579
 mang `strength:"maybe"` và câu trả lời đọc nó cho "Am I doing pottery?" (#5503,
-[lần chạy](https://github.com/autonomous-ai/lampOS/pull/5503#issuecomment-6678298333)). `LAMP_MEMORY_NEWER_FIRST` vẫn tắt:
-khi `LAMP_MEMORY_REPLACES` và `LAMP_KEEP_QUIETLY` bật, một lời sửa nói khi
-phát thử hoặc thay thế câu cũ, hoặc được giữ một mình, nên `earlier:true` không
-đạt tới được khi phát thử. Khi bật, một lời
-sửa nói trong lúc trò chuyện
-("thật ra bây giờ là trà xanh") được trả về trước câu cũ mà nó sửa, và câu cũ
-mang `earlier`; một điều nói như "có lẽ" hay một dự định được đánh dấu
+[lần chạy](https://github.com/autonomous-ai/lampOS/pull/5503#issuecomment-6678298333)).
+Một điều nói như "có lẽ" hay một dự định được đánh dấu
 `maybe` hay `plan`, nên đèn không nói như thể nó đã xong hay đã đặt; và ghi chú
 phiên dành 600 byte đầu cho sở thích và các điều đã giữ của người đó. Cần
 lamp-memory cùng bản build, điều mà bản cài sản phẩm luôn mang theo
@@ -1463,10 +1569,10 @@ Ghi chú cuộc trò chuyện vẫn chỉ đến qua `recall`: không ghi chú n
 khi một phiên bắt đầu. `probe-tools ... --recall` đo quy tắc này so với lời
 trước nó trên mô hình thật ([second-voice.md](../second-voice.md)).
 
-## Lời «không biết» tìm trước (`LAMP_MEMORY_DONT_KNOW_RECALLS`)
+## Lời «không biết» tìm trước (luôn bật)
 
-`LAMP_MEMORY_DONT_KNOW_RECALLS=on` (nhiệm vụ C57; tắt nếu không đặt, đường
-voice thứ hai với Days) bật trong bản sản phẩm từ 5/11, theo quyết định của
+Việc này (nhiệm vụ C57, `crate::dont_know`; đường voice thứ hai với Days)
+luôn bật; nó đã bật trong bản sản phẩm từ 5/11, theo quyết định của
 người phụ trách trí nhớ, sau khi sáng hôm đó lamp-06c1 nói «tôi không nhớ kế
 hoạch kỳ nghỉ nào» mà không gọi `recall` (C56). Khi câu đầu của câu trả lời
 có một lời không biết ở bất kỳ chỗ nào («Cá vàng của bạn — mình không nhớ.»,
@@ -1475,12 +1581,23 @@ hỏi (không bao giờ với một câu được mang vào cuộc trò chuyện
 `LAMP_CONVERSATION_CARRIES`, vì một vị khách ngoài khung hình trông cũng như
 vậy; một số cụm như «I can't tell you», «nothing about» chỉ tính khi có từ phù
 hợp theo sau), những điều đã giữ của người đó
-được tìm ngay (tối đa 60 ms); có tìm thấy thì lời không biết không được nói và
+được tìm ngay (tối đa bằng giới hạn tìm nhanh: 400 ms trong sản phẩm, 60 ms khi không đặt); có tìm thấy thì lời không biết không được nói và
 mô hình được hỏi lại một lần với chúng. Chỉ người của chính yêu cầu, không bao
 giờ của căn phòng hay của người khác. Chi tiết: [memory.md](../memory.md),
 "A don't-know recalls first".
 
+Với `LAMP_MEMORY_DONT_KNOW_RECALL_TOOL=on` (tắt nếu không đặt, #9390): khi
+cách tìm nhanh theo từ không thấy gì, đèn chạy một lần chính `recall` mà công
+cụ `recall` dùng, cho cùng người đó, theo cùng quy tắc, trong giới hạn riêng
+300 ms (`DONT_KNOW_RECALL_WITHIN`; `LAMP_MEMORY_DONT_KNOW_WITHIN_MS` đặt lại được, 20 đến
+1.000 ms hoặc `hits` để theo giới hạn của cách tìm nhanh; tách khỏi giới hạn của cách tìm nhanh, 400 ms trong sản phẩm, 60 ms khi không đặt, chỉ dùng
+khi cách tìm nhanh không thấy gì). Chỉ những điều của chính người đó được báo, không bao giờ của căn
+phòng; có thì mô hình được hỏi lại một lần với chúng, không có (hoặc hết giờ)
+thì lời giữ lại được nói như cũ. Kiểm tra trên đèn: bộ kit corpus của trí nhớ.
+
 ## Người hỏi chưa nhận ra được, hỏi về chính mình
+
+Đèn là của riêng chủ; người là người mà khuôn mặt cho biết (phán quyết 9/11, 5/12, 9/12); rò rỉ nghĩa là một người đã nhận diện nhận được dòng riêng tư của người khác.
 
 Khi đèn không nhận ra người hỏi (không thấy mặt quen, không biết tên),
 `recall` không trả điều gì đã ghi nhớ khi câu họ nói có một từ về chính họ
@@ -1506,7 +1623,11 @@ nhắn gõ từ ứng dụng, vốn dùng trí nhớ của căn phòng, hoặc m
 tiếp), nên quy tắc này không áp dụng. Khi đó memory không được hỏi. Ghi chú trả
 về (`remember::UNPLACED_SELF_NOTE`, 215 byte, chỉ trong câu trả lời đó) bảo
 nói rằng đèn chưa biết ai đang hỏi, xin tên hoặc cho nhìn mặt, và không bao
-giờ kể điều căn phòng hay người khác đã nói như là của người hỏi. Nhật ký ghi
+giờ kể điều căn phòng hay người khác đã nói như là của người hỏi. Với
+`LAMP_MEMORY_UNPLACED_NO_ASK` (#9695), ghi chú là
+`remember::unplaced_no_ask::NOTE` (259 byte): cùng quy tắc, nhưng mô hình nói
+ngắn gọn rằng đèn không có điều đó để kể cho họ và không hỏi gì, không xin tên
+cũng không xin nhìn mặt. Nhật ký ghi
 một dòng không có chữ nào của câu hỏi. Câu hỏi về căn phòng từ họ («what's the
 meeting room called?») vẫn được trả lời từ trí nhớ của căn phòng như trước.
 Gợi ý ở mỗi lượt không bao giờ kể nguyên văn dòng nhật ký nào cho họ, dù hỏi
@@ -1580,8 +1701,7 @@ chính đèn) không được xét giọng, nên dấu hiệu là của câu tr�
 được giữ, thuộc về căn phòng trước khi kể hay lưu gì. Chỉ có tác dụng khi quy
 tắc giữ dấu hiệu đó (`LAMP_JOIN_CUT_WORDS` hoặc `LAMP_SECOND_NAME_CARRIES`, cả
 hai đều bật trong sản phẩm) và việc kiểm tra cùng giọng đang chạy (bộ lấy dấu
-giọng đã khởi động, đèn là giọng duy nhất, và một trong `LAMP_SPOKEN_TO`,
-`LAMP_QUIET_GOING_ON_SAME_ONE`, `LAMP_GOING_ON_NOT_OWN`,
+giọng đã khởi động, đèn là giọng duy nhất, và `LAMP_SPOKEN_TO` hoặc
 `LAMP_MEMORY_FOLLOWS_FACE` bật): thiếu một trong hai, không gì có thể cho thấy
 giọng khác, nên công tắc không làm gì, mặt khác trong khung hình vẫn giữ câu
 cho căn phòng như trước, và nhật ký ghi một lần lúc khởi động là thiếu gì
@@ -1608,6 +1728,38 @@ phòng vì một giọng khác đã nói nó (`Heeding::another_person`, hoặc 
 sau quy tắc) vẫn đến lượt của người đó, đánh dấu `(said in the room)`: lời của
 một vị khách, nói thành tiếng bên cạnh họ, được kể cho lượt của họ; không bao
 giờ vào bản tóm tắt chạy, ghi chú hay ký ức đã lưu của họ.
+
+**Các câu lamp tự nói** (`LAMP_CONVERSATION_LAMP_LINES_TOLD=on`, #9364): những
+gì lamp tự bắt đầu nói, một câu của skill (lời nhắc sức khoẻ), một lời nhắc
+việc hay tin công việc, là một lượt viết được giữ như của căn phòng, nên một
+người quen hỏi «what did you just say?» ngay sau lời nhắc thì không được biết
+gì (product owner, 2/12): lời nhắc nói trước câu đầu tiên của họ. Bật công
+tắc này, lượt của họ được đưa cả các câu đó, nói lúc nào cũng được miễn trong
+cửa sổ 12 lượt và 600 giây của cuộc chat, mỗi câu chỉ là lời đã nói to,
+không bao giờ kèm ghi chú, đánh dấu `(said in the room)`
+(`thread::RoomTold::lamps`): ghi chú chứa nhiều hơn lời đã nói và có thể là
+của người khác, tin công việc chứa câu trả lời của agent, lời nhắc việc chứa
+nội dung của nó (HOLD của người đọc thứ năm trên #9392). Ghi chú của một lời
+nhắc việc chỉ được đưa đầy đủ cho lượt của người đã đặt nó, khi
+`LAMP_SERVICE_RECORDS_REMINDERS` biết ai đặt (`reminder_rows::creator`); mọi
+câu khác không gắn với ai và chỉ được đưa phần lời đã nói, kể cả trong cuộc nói chuyện của chính họ. Một lời nhắc việc đã nói và
+câu trả lời của agent nói qua kênh trích dẫn của add-on cũng được giữ như câu
+lamp tự nói, chính lời của chúng là ghi chú; tắt công tắc thì câu trích dẫn
+không được giữ cho lượt nào, như trước (#2675). Các câu đó đã được nói to
+cho bất kỳ ai có mặt. Ngoài ra không gì thay đổi: câu riêng của người khác
+không bao giờ được đưa, bản tóm tắt chạy và ghi chú cuộc trò chuyện vẫn theo
+từng phạm vi.
+
+**Bật cùng `LAMP_LAMP_LINES_OWNER`** (#9373): câu được giữ trong phạm vi của
+chủ lamp không phải của căn phòng, nên là lượt của chính chủ lamp, được kể lại
+cho lượt của chủ lamp đúng một lần như của họ (cả ghi chú và lời), không cho
+lượt của người khác. `worker::keep_written` giữ ghi chú theo đúng phạm vi của
+câu trả lời (`lamp_lines_owner::of`), nên không công tắc nào làm mất ghi chú
+của công tắc kia. Lời nhắc việc do một người quen khác đặt không bao giờ là của
+chủ lamp (#9373): nó vẫn là của căn phòng, chủ lamp chỉ được kể lời đã nói, ghi
+chú chỉ cho người đặt. Lời nhắc việc trong phạm vi chủ lamp chỉ giữ ghi chú khi
+chính chủ lamp đặt nó (`reminder_rows::creator`). Câu trích dẫn của agent vẫn là của căn phòng.
+Test: `worker::tests::both_switches_keep_the_lamps_lines_in_the_owners_scope_and_tell_them_back`.
 
 **Điều một câu được giữ yêu cầu lưu phải chờ lời «có» của họ**
 (`LAMP_CONVERSATION_CARRIED_SAVES=on`, #4339, thay đổi quy tắc riêng tư được
@@ -1766,8 +1918,8 @@ detection is not trustable … a confirmation is enough for user to know if
 their memory is remove», và 14:11 ngày 27/11 trên #8654: «mouth moving is not
 used anymore and not affect forget or correction in memory … switch on yes
 in production, do it now»). Trong sản phẩm, đó là
-`LAMP_ONE_FACE_FORGETS_ON_YES` (bên dưới), tắt trong sản phẩm cho đến khi
-corpus ký ức cho thấy cải thiện (trưởng nhóm, 5/12); khi bật, một lệnh sửa, «forget
+`LAMP_ONE_FACE_FORGETS_ON_YES` (bên dưới), tắt trong sản phẩm cho đến chặng
+ROW riêng của nó: điều kiện 5/12 của trưởng nhóm đã đạt (có cải thiện: đêm 8→9, art 1208g, kit-corpus16h, từ chỉ-chủ 166/197 so với 121/200 (corpus4) và 121/147 so với 96/152 (corpus5), NIGHT-REPORT-1209.txt; 0 rò rỉ: chặng rò rỉ hai người trên Alex, 12:52–14:01 ngày 9/12, v2 rò rỉ 0), nhưng nó không nằm trong nhánh ON của kit nào, nên sẽ bật sau chặng ROW riêng của nó (#9303); khi bật, một lệnh sửa, «forget
 that», «forget everything» và «forget my face» nói trên câu như vậy được giữ
 và hỏi lại một lần, và lời «có» rõ ràng của họ chạy chúng. Quy tắc cũ (16:49
 trên #5385: «tạm thời chưa cho xóa nếu ko detect đc mở miệng») chỉ còn khi
@@ -1803,7 +1955,7 @@ lời «có» nói trên câu như vậy không bao giờ chạy một lệnh qu
 (`ScopeLease::by_one_face`): lời «có» vẫn cần thấy mặt họ nói.
 **Với `LAMP_ONE_FACE_FORGETS_ON_YES` (#8654, lời của
 chủ bộ nhớ lúc 14:11 ngày 27/11; trong mã mặc định tắt, và tắt trong sản phẩm
-cho đến khi corpus ký ức cho thấy cải thiện, trưởng nhóm, 5/12; #8570, phán quyết của
+cho đến chặng ROW riêng của nó, điều kiện 5/12 của trưởng nhóm đã đạt (có cải thiện, và 0 rò rỉ: chặng rò rỉ hai người trên Alex, 12:52–14:01 ngày 9/12, v2 rò rỉ 0; #9303); #8570, phán quyết của
 chủ bộ nhớ lúc 14:33 ngày 25/11: nhận diện miệng mấp máy không đáng tin, một
 lời xác nhận cho người dùng biết điều gì bị xoá, và phạm vi là một người
 dùng), miệng không còn chặn lệnh quên hay lệnh sửa trên tuyến thứ hai, và bản
@@ -1981,15 +2133,14 @@ mà riêng quy tắc ghi nhớ cho chạm tới phạm vi của họ
 (`ScopeLease::reached_by_one_face`); mô hình được báo là không quên hay đổi
 gì, và hãy nói lại khi chỉ có mình họ trước đèn. Câu ấy không giữ lệnh quên nào chờ lời «có», và
 lời yêu cầu của nó không tính là yêu cầu ngay trước (`forget_asker`). Đó là
-khi `LAMP_ONE_FACE_FORGETS_ON_YES` tắt; khi bật (sản phẩm thì tắt cho đến khi corpus ký ức cho thấy cải thiện), một lệnh
+khi `LAMP_ONE_FACE_FORGETS_ON_YES` tắt; khi bật (sản phẩm thì tắt cho đến chặng ROW riêng của nó), một lệnh
 quên bất kỳ hay một lệnh sửa trên câu như vậy được giữ chờ lời «có» của họ và
 chạy theo lời ấy, không dùng tới miệng (ở trên).
 **Trừ lệnh quên gọi tên một điều đã giữ: đèn hỏi lại một lần** (quyết định về
 cái giá của PM trên #5627, sau khi 9 trên 9 lệnh quên của chính người chủ bị
 từ chối trên lamp-c0a4): ở đường thứ hai, một `forget` mà câu nghe được (hoặc
 id mà `recall` đưa) gọi đúng một điều đã giữ của họ
-(`remember::one_face_forget_target`, với bộ nhớ Days và
-`LAMP_MEMORY_FORGET_ALL`) không bị từ chối cũng không chạy ngay. Không gì bị
+(`remember::one_face_forget_target`, với bộ nhớ Days) không bị từ chối cũng không chạy ngay. Không gì bị
 xoá; lệnh được giữ như một lệnh quên theo id của điều ấy
 (`second_provider::ask_once_forget`, `HeldForget::one_face`), và mô hình được
 báo hỏi một lần, chỉ nêu chủ đề bằng chính lời của họ, bằng ngôn ngữ của họ
@@ -2096,7 +2247,23 @@ quên đang giữ chờ, và mọi lệnh quên sau đó của điều ấy kh�
 yêu cầu ấy không ghi vào journal và được đếm là một lệnh quên cho lượt quan
 sát (`remember::forget_called`), dù kết quả ra sao: chạy, giữ chờ lời «có»,
 hỏi lại một lần, hay bị từ chối trước khi tới bộ nhớ. Quyết định theo lời gọi,
-không bao giờ theo lời nói, như việc điều phối của đường Live đã làm. Khi chọn
+không bao giờ theo lời nói, như việc điều phối của đường Live đã làm. Luôn bật (#10166): một lệnh quên
+do chính lời người đó yêu cầu ở câu này, hay một lệnh quên đang giữ, mà bị từ chối trước khi tới bộ nhớ (luật một khuôn
+mặt, trong vòng, sau cái nhìn muộn hay khi chạy một lệnh quên đang giữ; lời
+«có» cho lệnh quên đang giữ mà không thấy mặt họ nói; hoặc ghi chú «chưa từng
+được giữ», `LAMP_MEMORY_FORGET_NEVER_KEPT`, đang tắt trong sản phẩm) sẽ bỏ mạch
+hội thoại và các ghi chú đang chạy (không bao giờ bỏ lệnh gửi dịch vụ đang chờ)
+sau khi mọi lời gọi của vòng đã được trả lời, nếu không thì khi lượt kết thúc,
+nếu không nữa thì ở đầu yêu cầu kế tiếp trước khi kể mạch cho nó, như lệnh quên
+được bộ nhớ trả lời vẫn làm, nên điều đã nói trước đó không bao giờ được kể lại
+cho lượt sau (lamp-9adf, 11/12: hai lệnh quên không tới được bộ nhớ đã để lại
+trong mạch một mã vừa nói một phút trước, và nhiều khả năng đèn đã nói lại mã
+ấy từ đó; chưa chứng minh được, nhật ký của đèn không còn giữ lần chạy ấy). Lệnh quên trong lúc đang giữ chờ lời «có», đang hỏi
+lại, hay không được yêu cầu thì không bỏ gì. Chỗ còn hở: lệnh quên một khuôn mặt
+được yêu cầu ở lượt trước rồi bị từ chối khi họ chỉ nói «Yes.» thì không bỏ gì
+(trên câu như vậy không có người hỏi, nên `asked_just_before` không bao giờ đúng). Kiểm thử:
+`second_provider::tests::person_scope_seen`
+`with_the_switch_a_refused_forget_they_asked_for_drops_the_talk`. Khi chọn
 trên câu một khuôn mặt, một quan sát khớp cạnh đúng một điều đã giữ không phải
 lần khớp thứ hai (`remember::one_kept_among`, theo loại của các hàng từ một
 lượt liệt kê `kept` thứ hai không có quan sát), và lời «có» của họ cho lệnh
@@ -2135,10 +2302,7 @@ một mình trong khung, không nghe thấy giọng khác, sẽ được nghe `r
 và chuỗi hội thoại của họ. **Việc ghi cũng xảy ra:** ghi lượt trao đổi vào hồ
 sơ của họ là phần «việc lưu được tính» của chủ đèn, nên lời của khách có thể
 được ghi như của họ, và việc nhớ lại theo ngày cùng việc trích xuất ban đêm
-(nếu có lúc được bật) có thể coi đó là lời của họ. `LAMP_SAME_VOICE_CONFIRMS`
-(tắt trong bản sản phẩm, theo phán quyết của trưởng nhóm ngày 11/11 (#1711)) không bao giờ coi giọng khách là giọng thứ
-hai: nó chỉ xác nhận, nên một giọng giống họ được coi là của họ, còn giọng khác
-không thay đổi gì ([same-voice.md](../same-voice.md), «One way only»). Phán
+(nếu có lúc được bật) có thể coi đó là lời của họ. Phán
 quyết của trưởng nhóm trên #5522 nói một mặt một mình không bao giờ tính cho
 việc đọc; điều này dựa trên lời của người phụ trách ký ức lúc 16:43 và cách
 hiểu của PM lúc 16:46, nên trưởng nhóm xác nhận trước khi bật công tắc. Tắt công tắc thì quy tắc một mặt
@@ -2168,49 +2332,6 @@ cho thấy liên kết này. Chính câu ghi nhớ không vào nhật ký, như 
 nên dòng mang từ ấy là câu trả lời sau nó. Ký ức từ chối các trường này (một
 bản cũ, hoặc bản hiện tại từ chối người giữ ấy) nhận lại dòng một lần nữa không
 có chúng, được ghi lại như trước.
-
-**Câu mà chính giọng họ xác nhận** (`LAMP_SAME_VOICE_CONFIRMS=on`; tắt trong
-bản sản phẩm theo phán quyết của trưởng nhóm ngày 11/11 (#1711): CAM++ được huấn luyện trên VoxCeleb, tiếng nói từ
-YouTube chỉ phát hành cho nghiên cứu, nên công tắc vẫn tắt cho tới khi có một
-mô hình người nói có dữ liệu huấn luyện được phép dùng thương mại; mã này được
-đưa vào ở trạng thái tắt): một câu
-không thấy mặt nào nói, mặt quen của họ là mặt duy nhất trong khung, có dấu
-giọng đạt 0,45 trở lên so với trung bình của từ 3 dấu giọng trở lên lấy từ
-những câu chỉ thấy mặt họ nói (chỉ giữ trong RAM), được coi như thấy mặt họ nói
-câu đó: việc ghi, việc đọc và các kiểm tra «thấy nói» là của họ, như với câu
-thấy miệng họ nói. Lời «có» cho một lệnh quên đang chờ vẫn cần mặt họ. Câu được
-đánh dấu `LineSeen::by_voice`, nên không bao giờ được tính là thấy mặt chủ đèn
-nói câu đó cho việc gửi, việc đọc đầy đủ hay dấu giọng đã đăng ký của dịch vụ
-liên kết. Giọng không bao giờ kết thúc, giữ lại hay mang tiếp một cuộc trò
-chuyện, và việc mang tiếp qua một mặt im lặng vẫn không hoạt động bên cạnh nó.
-Rủi ro đã biết, ở bất cứ nơi nào bật: một giọng giống họ (người thân) ngoài khung
-hình khi họ ngồi im một mình trong khung sẽ được ghi và đọc như của họ
-([same-voice.md](../same-voice.md), «One way only»).
-
-Một yêu cầu quên toàn bộ của đúng người đã được nghe và xác nhận, khi trả
-thành công, xóa các dấu giọng xác nhận trong RAM; quên mặt thành công xóa dấu
-của đúng người bị xóa. Cả bộ chạy thường lẫn bộ chạy âm thanh tùy chọn đều giữ
-định danh trước khi gọi công cụ và xử lý biên nhận trước các kiểm tra phạm vi
-và đầu ra sau đó. Từ chối, thất bại hay yêu cầu chưa được cho phép không xóa
-dấu. Thế hệ được chụp ngay khi Engine bắt đầu xử lý Start, trước callback;
-quan sát chậm từ thế hệ cũ không thể học hay xác nhận lại sau khi quên, kể cả
-khi các câu mới đã học lại người ấy. Đây là hàng rào RAM, tách biệt với dấu
-giọng đăng ký lâu dài của dịch vụ.
-
-Sự kiện hợp lệ `memory/forgot` cũng xóa đúng bộ đệm Engine đó: gồm xóa từ ứng
-dụng và xóa đã hoàn tất nhưng mất biên nhận công cụ. Một bộ đọc bus kiểm tra
-mỗi 500 ms khi bus khả dụng, kể cả khi xác nhận và tóm tắt tắt; không phụ thuộc công tắc
-tóm tắt. Id người xóa dấu của người đó và đổi thế hệ; person null xóa tất cả.
-Id phòng `everyone` và phạm vi quy tắc không xóa dấu cá nhân. Trước khi sự
-kiện được nhận và xử lý, dấu cũ có thể vẫn dùng được; không hứa ngắt nguyên
-tử giữa các tiến trình hay phát lại sự kiện bus bị mất. Mỗi lần kiểm tra xử lý
-tối đa tám thông báo; lịch chạy và hàng đợi có thể làm việc xóa chậm hơn một
-khoảng kiểm tra.
-
-Lượt cập nhật cũng phải cài `lamp-same-voice` và mô hình của nó. Chỉ đặt công
-tắc không cung cấp các tệp này; thiếu chúng thì không thể xác nhận giọng.
-Việc sửa cài đặt qua lượt cập nhật là phụ thuộc triển khai riêng, không nằm
-trong thay đổi xóa bộ đệm này.
 
 **Lời nhắc của họ trên câu như vậy** (`LAMP_ONE_FACE_REMINDERS=on`, bật trong
 bản sản phẩm, quyết định của người phụ trách ký ức ngày 4/11): việc ghi nhớ
@@ -2266,8 +2387,8 @@ chỉ giữ trong bộ nhớ của voice, số thứ tự và tổng cùng đặ
 động lại (`remember::HitsDay`, C4), để đo ngân sách tiết lộ (C9) từ nhật ký.
 Chỉ là số đếm và số thứ tự, không tên, id hay lời.
 
-Với `LAMP_MEMORY_HITS_ROOM_NOT_ASKER=on` (tắt nếu không đặt, tắt trong
-sản phẩm cho đến khi corpus ký ức cho thấy cải thiện, #8570), gợi ý của
+Với the room-not-asker note (tắt nếu không đặt, bật trong
+sản phẩm từ lần bật cả bộ ký ức, #9390; #8570), gợi ý của
 căn phòng kết thúc bằng chính quy tắc của `LAMP_MEMORY_ROOM_NOT_ASKER`
 (`remember::HITS_ROOM_NOT_ASKER_NOTE`): do ai đó ở đây lúc ấy nói, không nhất
 thiết là người đang hỏi, không bao giờ kể như của người hỏi, không bao giờ nói
@@ -2283,7 +2404,7 @@ mở ra khi không có ai quen cũng không được kể điều gì căn phòn
 trong ghi chú của nó (#9624); câu hỏi về căn phòng vẫn tìm thấy chúng qua gợi ý
 ở mỗi lượt và recall. Tắt cả hai thì như trước.
 
-Với `LAMP_MEMORY_HITS_TOLD=on` (tắt nếu không đặt, #9390 F1, mở rộng và thay
+Với `LAMP_MEMORY_HITS_TOLD=on` (tắt nếu không đặt, bật trong sản phẩm (#9674), #9390 F1, mở rộng và thay
 nửa bước 7 ngày của #9393), sau danh sách đã lưu, gợi ý mỗi lượt còn hỏi
 `search` của ký ức trên cả cửa sổ lưu giữ (30 ngày, không giới hạn ngày):
 phạm vi của chính lượt ấy, rồi với người đã biết là của căn phòng. Tối đa 3
@@ -2296,13 +2417,170 @@ thuốc men hay tiền bạc (danh sách riêng tư của chính ký ức), và 
 (#9623, cả với `LAMP_MEMORY_HITS_JOURNAL`); điều căn phòng đã lưu vẫn như
 trước: câu hỏi về căn phòng hay về người khác vẫn được kể điều đã lưu của căn
 phòng. Lưới
-«không biết» (`LAMP_MEMORY_DONT_KNOW_RECALLS`) đọc giống thế, chỉ trong phạm
+«không biết» (`dont_know`) đọc giống thế, chỉ trong phạm
 vi của chính họ. Quy tắc bảo mô hình gọi `recall` trước khi nói không biết
 về đời sống của người ấy hay điều họ đã kể. Tắt thì giữ nguyên từng byte.
 
+Với the own-private telling (tắt nếu không đặt; bật trong
+`lamp-voice.service` của sản phẩm, chỉ có tác dụng khi công tắc trên cũng bật ở đó, mà công tắc ấy chưa bật ở đó) cùng công tắc trên,
+một dòng trong lần tìm của chính người hỏi mà danh sách riêng tư bỏ ra (sức
+khỏe, thuốc men, tiền bạc) vẫn được kể lại cho chính họ, được đánh dấu là
+riêng tư, chỉ dùng để trả lời họ một cách kín đáo: đèn là căn phòng
+riêng với chủ của nó (`LAMP_PRIVATE_ROOM`). Không bao giờ là dòng của lần tìm của căn
+phòng, và không bao giờ là dòng chứa bí mật (`remember::secret_line`: khóa hay
+token; một từ password, passcode, passphrase, cvv, cvc, otp, iban, login,
+username, code hay "mã"; một cụm card number, account number, sort, security,
+access, door, alarm hay safe code, pin number, pin code, "mật khẩu", "mã pin",
+"số pin", "số tài khoản" hay "số thẻ"; "pin" trong dòng không được đọc là
+tiếng Việt, và trong dòng được đọc là tiếng Việt khi có chữ số, có nhãn, hoặc
+không có từ chỉ pin điện tiếng Việt bên cạnh ("pin điện thoại hết" là pin điện;
+một dòng được đọc là tiếng Việt khi có đ, dấu trăng, dấu mũ, dấu móc, dấu hỏi,
+dấu nặng hay dấu ngã, nên chủ yếu là tiếng Việt: "Muñoz" hay "São" cũng được
+đọc như thế, còn tiếng Việt không dấu được đọc là tiếng Anh, nơi "pin" luôn
+tính); một dòng có nhãn account(s), acct, acc, a/c (viết đúng như thế, chữ
+thường: "A/C" và "vitamin A, C" không phải), bank(s), banking, card(s), credit,
+visa, mastercard, debit, atm, sort, security, access, door(s), gate(s), safe(s),
+lock(s), locker, padlock, keypad, unlock, vault, combination, combo, alarm(s),
+wifi, phone, iphone, laptop, garage, thẻ, tài khoản, stk, tk, ngân hàng, két, ổ
+khóa, mở khóa, khóa số, khóa cửa hay cửa nhà (không bao giờ là "khóa" trơn, vì
+còn là khóa học, hay "cửa", như "mở cửa") mà có từ bốn chữ số trở lên cộng lại,
+viết hay đọc thành từ, ngoài giờ đồng hồ ("20:00", giờ tới 23, phút tới 59,
+không bao giờ được đếm): "tài khoản 0912", "my bank card is 4, 4, 1, 9", "the
+money safe is four 4 one 9", "thẻ ngân hàng của tôi là một hai ba năm"; nên
+trong dòng có nhãn, số tiền, giờ viết bằng dấu chấm hay không có dấu hai chấm,
+chỉ số, năm, liều thuốc hay số đếm, hay bốn từ chỉ số thông dụng cũng bị giữ
+lại, phía an toàn ("I paid 1,200 by card", "ngân hàng mở cửa lúc 10.30", "set
+the alarm at 0730", "I opened my bank account in 2019", "it's safe to take 1000
+mg", "thẻ bảo hiểm y tế, hai ba năm không dùng"); bốn từ chỉ số liền nhau, tiếng
+Anh, hoặc tiếng Việt có một trong bốn, sáu, bảy, tám, chín, hoặc bất kỳ bốn từ
+nào khi có "số" trong bốn từ ngay trước ("số của tôi là không một hai ba"; "ba
+năm không một lần" và "vì số tiền vé" là lời thường); hoặc một con số
+(`remember::secret_number`): các nhóm chữ số nối bằng một dấu cách, gạch ngang,
+chấm, phẩy, hai chấm hay gạch chéo, có từ sáu chữ số ("11-05-90", "1234/5678",
+"123456"), có từ bốn nhóm một hai chữ số ("4 4 1 9"), hay các số như thế cộng
+lại tám chữ số ("1200 tháng Năm và 2400 tháng Sáu" vẫn tính, phía an toàn);
+không bao giờ là số tiền (các nhóm ba chữ số sau nhóm đầu, nhóm cuối ba chữ số
+hay một hai chữ số, hoặc một nhóm một hai chữ số sau nhóm đầu tới sáu chữ số,
+nối bằng chấm hay phẩy, không mở đầu bằng số 0: "1.500.000", "1,200",
+"$1,450.00", "1.234,56", "12.50"; "091.234.567" và "98765432.1" không phải), giờ
+("08:30"), chỉ số (hai nhóm hai ba chữ số nối bằng gạch chéo: "130/80") hay ngày
+(ngày tới 31 và tháng tới 12 theo thứ tự nào cũng được, rồi năm đúng bốn chữ số
+từ 1900 đến 2099, nối bằng gạch ngang, chấm hay gạch chéo, không bao giờ bằng
+dấu cách: "12-10-2026"; "12-10-02026" không phải); giới hạn đã biết: bốn hay năm
+chữ số đứng một mình không có nhãn ("1200", "4419", "12345", "44 19",
+"pin4419"), hai số cộng lại dưới tám chữ số ("1234 and 567"), một số dài chia
+nhóm ba đọc như số tiền ("123.456.789"), và bốn từ chỉ số thông dụng không có
+nhãn hay "số" ngay trước ("không một hai ba")). Tắt, hoặc không có
+`LAMP_MEMORY_HITS_TOLD`, thì như cũ từng byte. Với
+the ranked told lines (cũng bật trong sản phẩm, cùng điều kiện), một dòng lần tìm đã xếp hạng được kể dù không
+chung chữ nào với câu hỏi, miễn là có một từ nội dung của câu hỏi, hoặc dạng -ing, -ed hay số nhiều của
+nó, hoặc gốc mà nó là một dạng như thế (`remember::shares_a_root`). Cả hai bên
+đọc từng từ theo một luật (`remember::root_tokens`): từ đánh dấu của mỗi từ
+(`remember::hit_words`, đã gập, bỏ `s` số nhiều) bị bỏ nếu sau đó là từ nhỏ hay
+từ thông dụng ("likes" thành "like", "needs" thành "need", "chó" thành "cho"),
+và hai từ có cùng từ đánh dấu thì khớp; mỗi từ còn được giữ như khi viết, chữ
+thường, chỉ khi toàn chữ ASCII trước mọi lần gập (không phải "trường", không
+phải "đan") và không viết hoa (tên người như dịch vụ nghe viết ra: "Rob",
+"Mark", "Hope", "Burns", như `known_faces` đọc tên; khác `attention` vốn bỏ qua
+từ đầu câu, một từ viết hoa ở đầu câu cũng chỉ khớp với chính nó), và chỉ với
+từ có từ đánh dấu (từ nhỏ hay từ thông dụng không có dạng, chỉ có động từ của
+nó: "the" không phải "thing", "her" không phải "herring"), và hai từ như thế
+khớp khi một từ là dạng của từ kia theo chính tả tiếng Anh
+(`remember::inflected`, gốc từ ba chữ cái: số nhiều `s` trừ khi gốc tận cùng
+`s`, -es sau s, x, z, ch, sh, "glass"/"glasses", -ies sau phụ âm và `y`,
+"baby"/"babies"; phụ âm và `y` thì -ing hay -ied, "study"/"studied"; `ie` thì
+-ying hay -d, "die"/"dying"; phụ âm hay `u` rồi `e` thì bỏ `e` trước -ing hay
+-ed, "ride"/"riding", "argue"/"argued"; `ae`, `oe`, `ye` thì -d hay -ing,
+"dye"/"dyed", nên "dye" không phải "dying"; `ee` chỉ -ing, nên "seed" không
+phải dạng của "see"; phụ âm, nguyên âm, phụ âm (không phải w,
+x, y) thì gấp đôi chữ cuối, "run"/"running", và thêm thẳng chỉ khi nhiều hơn
+một âm tiết, "garden"/"gardening", "focus"/"focused", nên "rat" không phải
+"rating", "hat" không phải "hated"; còn lại thêm thẳng -ing hay -ed,
+"ask"/"asked", "guess"/"guessed"). Một từ tiếng Việt có dấu chỉ khớp khi giống
+hệt ("trường" không phải "trước"). Từ nhỏ chỉ tính khi nó thuộc
+`remember::ROOT_VERBS` (get, give, make, say, see, tell, know, think, want,
+need, like), hay động từ đó thêm `s`, ở phía dòng và từ hỏi là dạng -ing hay
+-ed của chính nó, "get"/"getting". Không tiền tố trơn, không chung chữ đầu,
+không -er: "the" không phải "theatre", "need" không phải "needle", "show" không
+phải "shower", "bass" không phải "base", "Carrie" không phải "carry", "Burns"
+không phải "burned", còn "paint"/"painter" bị bỏ lỡ (phía an toàn), cũng như
+một dạng viết hoa ở đầu câu ("Gardening"). Chỉ theo chính tả nên
+"even"/"evening", "sing"/"singed", "shed"/"shedding", "fine"/"fined",
+"long"/"longing", "kid"/"kidding", "bar"/"barring", "last"/"lasted",
+"found"/"founded", "past"/"pasted", "new"/"news" vẫn khớp, và dạng bất quy
+tắc ("buy"/"bought") không bao giờ khớp; hai dạng của cùng một gốc, không dạng
+nào là chính gốc, cũng khớp (`remember::one_root`: "comes"/"coming",
+"lives"/"living", "burns"/"burned", theo cùng luật chính tả; mara-a26, ngày 12/12:
+"how does Wynn earn a living?" nghe thành "wind", không bao giờ được kể "my sister
+Wynn lives up north, she's a ferry pilot", dù nó đứng thứ 2 trong 10 id lần tìm trả
+về (~/lamp-rows/memory-builder/kit-corpus17f/out-rowbatch-0454424352/follow.journal,
+request 49); bench offline, base e480bb312b so với thay đổi này, kể đúng cùng các
+dòng trên cả 302 lượt của U (13 chủ ON của đêm 1211) và 350 lượt của V (16 chủ của
+1208m): 0 dòng mất và 0 dòng nối thêm; ref vẫn được kể như cũ, U 204/276 và V 236/317 câu hỏi của chủ; chạy lại
+base cũng khớp cả 302 lượt (U) và 350 lượt (V), nhiễu 0;
+runs/TF0u, TF1u, TF0v, TF1v và runs/tf-result.txt trong
+~/lamp-rows/memory-builder/bench-offline; bench dùng chữ của corpus, không qua STT,
+nên không đo được phần được thêm).
+Bên nào khớp thì kể bên đó ("you said"
+cho câu của đèn). Với `LAMP_MEMORY_LOOKUP_FOCUS`, ngưỡng này đọc câu hỏi theo
+cùng luật như khi nghe, chỉ những từ làm nên các từ trọng tâm, không bao giờ ở
+dạng đã gập ("What did Mark say about the exam?" tìm "exam mark", nhưng ngưỡng
+không lấy "marked" cho "Mark", "resumed" cho "résumé", hay "talked" cho
+"talk-show";
+`remember::tests::the_ranked_floor_reads_the_ask_as_heard_under_lookup_focus`,
+`the_rooms_ranked_floor_reads_the_ask_as_heard_under_lookup_focus`). Khi bật
+the stemmed recall, bước so từ trước đó (`remember::same_root`) vẫn có
+thể kể "marked" cho "mark" hay "resumed" cho "résumé" trước khi tới ngưỡng: lỗ
+hổng đã biết của bước so từ ấy, theo dõi ở #10126.
+Không bao giờ chỉ vì những từ nhỏ. Tắt thì như trước.
+
+Với `LAMP_MEMORY_OVERALL_SPAN=on` (tắt nếu không đặt, bật trong sản phẩm; đi
+cùng `LAMP_MEMORY_LOOKUP_FOCUS`, có tác dụng khi `LAMP_MEMORY_HITS_TOLD` bật,
+#9933; #9390), một câu hỏi tổng quát bằng tiếng Anh về những ngày gần đây của
+chính một người đã biết, có nêu người hỏi (I, me, my hay myself: «how has my
+week been?», «how's my week going?», «what's happened to me over the past few
+days?», «how did my weekend go?», «catch me up on my own news», «give me a
+rundown of my fortnight») không còn được tìm bằng chữ «week» hay «weekend»:
+lượt ấy hỏi ký ức một lần `recall` các dòng của người đó trong những ngày ấy,
+không kèm chữ nào, không bao giờ gửi `fused` (kể cả khi
+`LAMP_MEMORY_HITS_MEANING` bật), bỏ ra cuộc trò chuyện đang diễn ra (bảy ngày trước hôm nay
+và hôm nay; ngày gần nhất tính đến hôm nay của thứ được nêu, lùi một tuần nếu
+đó là hôm nay mà câu hỏi nói «last» hay «since» trước nó; 14 ngày đến hôm nay
+với «fortnight», «couple of weeks», «two weeks»; «yesterday», «last night» và
+«last week» như lần tìm điều đã kể vẫn đọc; có «since» thì kéo đến hôm nay),
+rồi kể tối đa 6 dòng, mới nhất trước, mỗi ngày tối đa 2 dòng, không kể câu hỏi
+của người ấy (dòng kết thúc bằng «?», theo dấu câu mà phần nhận dạng giọng nói
+ghi) hay dòng chứa điều bí mật (một dòng có, chẳng hạn, mã PIN, mật mã, tên đăng
+nhập, OTP/CVV/IBAN, hay bất kỳ số nào từ 6 chữ số trở lên trừ số tiền, giờ,
+số đo hay ngày tháng không bao giờ được kể cho một câu hỏi tổng quát, nên «I wrote code for
+the robot all week.» cũng không; câu hỏi theo chữ thì như trước), và không
+tìm thêm của căn phòng. Câu hỏi không nêu người hỏi («how was
+the week?», «how have things been lately?»), hay nêu một chủ đề, tin tức, một
+kế hoạch, hỏi về đèn, về người khác, về «this» hay «that», về cả nhà («we»),
+một tháng, năm hay ngày khác (có bất kỳ chữ số nào), hoặc không nêu thời gian
+thì hỏi như trước; câu hỏi bằng tiếng Việt cũng vậy (memory.md, «An overall
+ask is its days' lines»; `remember::overall_span`). Lần `recall` ấy là 50
+dòng mới nhất của khoảng ngày (mức tối đa của ký ức), trước khi bỏ câu hỏi và
+áp giới hạn 2 dòng mỗi ngày, nên một người có từ 50 dòng khác trở lên trong
+một hai ngày gần nhất chỉ được kể tối đa 2 đến 4 dòng của những ngày ấy và
+không dòng nào của những ngày trước đó trong khoảng. Tắt thì như trước.
+
+Với `LAMP_MEMORY_NOTICED_IN_RANK=on` (tắt nếu không đặt, bật trong unit
+sản phẩm `lamp-voice.service` nhưng chỉ có tác dụng khi `LAMP_MEMORY_HITS_TOLD` bật, đi cùng `LAMP_MEMORY_LOOKUP_FOCUS`, được truyền cho worker second),
+các dòng được kể của lượt là 6 dòng đầu theo thứ hạng lần tìm của ký ức; một
+điều đã nhận thấy (sở thích, lời hứa, mạch chuyện) nằm trong số đó vẫn được kể
+trước, nhưng một điều xếp hạng dưới mức 6 không còn chiếm chỗ của dòng xếp
+trên nó. Ngày 10/12 (corpus 1208k, câu noor-a09) lần tìm xếp dòng trả lời ở
+hạng 6, một điều đã nhận thấy hạng 9 chiếm chỗ thứ sáu, và đèn nói không
+biết. Dưới mức giới hạn thì giữ nguyên các dòng và thứ tự, trừ câu hỏi tổng
+quát, vốn không có thứ hạng tìm kiếm: đó là một lần recall không có từ hỏi, kể
+mới nhất trước, nên một điều đã nhận thấy được giữ hay bị bỏ theo đúng thời
+điểm của nó (vẫn được kể trước) và một ngày đã đủ dòng giữ 2 dòng mới nhất. Tắt
+thì giữ nguyên từng byte.
+
 ## Một lời «có» nói lại sau khi đã xong (`LAMP_MEMORY_DONE_YES_AGAIN`, #8570)
 
-Tắt nếu không đặt; tắt trong sản phẩm cho đến khi corpus ký ức cho thấy cải thiện (#8570). Sau một lần ghi đã xong (giữ, thay hoặc quên), một lời chỉ là
+Tắt nếu không đặt; bật trong sản phẩm từ lần bật cả bộ ký ức (#9390; #8570). Sau một lần ghi đã xong (giữ, thay hoặc quên), một lời chỉ là
 «có» được báo trước vòng 1 là việc đã xong (`heard::done_already`). Khi người ta
 nói lại đúng lời «có» ấy, lượt ở giữa (chỉ là một lời «có» với lần ghi ấy,
 `heard::yes_to_done`, không có lệnh ký ức nào chạy) không còn chấm dứt «lượt
@@ -2311,7 +2589,7 @@ trước của bạn» (`heard::done_last_turn`, `Thread::answered_between_but`)
 chấm dứt nó (P2 của Reviewer-lead trên #5607). Cùng công tắc ấy, một lần quên đã
 xong được báo trên lời «có» sẽ đỡ cho câu «Đã quên.» của lượt đó
 (`heard::done_backs_a_forget`, trạng thái `forget` có `forgotten` và `already`,
-`after_forget::done_already`), nên `LAMP_ACTION_CLAIM_CHECKED` không giữ lại và
+`after_forget::done_already`), nên bước kiểm tra lời nhận đã làm không giữ lại và
 hỏi lại; một lần giữ thì không bao giờ được đỡ như vậy. Lời «có» ấy không chạy
 lệnh quên nào, nên một lệnh quên chạy sau đó trong cùng lượt bắt đầu cuộc trò
 chuyện mới mà không có trạng thái ấy (`after_forget::context`, các P3 trên #8680). Trên lamp-06c1 (25/11,
@@ -2490,7 +2768,165 @@ theo quyết định của người phụ trách trí nhớ: từ 03:00 đến 0
 phương, sau 20 phút yên lặng và khi công tắc riêng tư mở, ngày hôm trước của
 mỗi người đã biết được gửi qua relay tới mô hình một lần nữa, và Days giữ
 những gì qua được kiểm tra, từng mục một. Không nói hay hiện gì; nhật ký chỉ
-có số đếm.
+có số đếm. Thời gian yên lặng đặt được bằng `LAMP_MEMORY_NIGHTLY_QUIET_S`
+(số giây nguyên từ 60 đến 14400; Leo, 3/12: một lượt thử trên đèn chứng minh
+lượt đêm tự chạy sau vài phút yên lặng); không đặt thì 20 phút, giá trị khác
+được báo một lần và giữ 20 phút.
+
+## Tìm theo nghĩa (`semantic`, `LAMP_MEMORY_SEMANTIC`, #9388, bật trong sản phẩm)
+
+Phần 1 của #9388: tìm điều một người quen đã nhờ giữ theo nghĩa, không chỉ
+theo chữ ("tôi thích món tráng miệng nào?" tìm ra "I love apple crumble");
+phần 2: `recall` của giọng nói hỏi nó (xem dưới). Tắt trừ khi môi trường của
+lamp-memory có `LAMP_MEMORY_SEMANTIC=on`, cùng `--memory-days`; bật trong unit
+lamp-memory và lamp-voice của sản phẩm, đường dẫn và SHA-256 của model nằm
+trong unit lamp-memory (đèn chưa có model thì nói ra và tìm theo chữ).
+
+- **Chỗ nối.** `crates/memory/src/semantic.rs`: một trait `Semantic`
+  (`index`, `forget`, `find`) nhận người, id và chữ, không bao giờ nhận
+  vector. Days không gọi gì khác. Backend chọn một lần lúc khởi động bằng
+  `LAMP_MEMORY_SEMANTIC_BACKEND`: `local` (mặc định) hoặc `cloud`. `cloud`
+  (`semantic/cloud.rs`) là bản giữ chỗ, trả `unavailable`: chỗ của một trí
+  nhớ đám mây qua relay (Supermemory, mem0), tự giữ vector của nó; nó thay
+  đúng một file đó, không nơi gọi nào phải đổi.
+- **Local** (`semantic/local.rs`): mô hình câu loại all-MiniLM-L6-v2 (tiếng
+  Anh) chạy bằng tract-onnx, với tokenizer Hugging Face của nó, trong thư mục
+  `LAMP_MEMORY_SEMANTIC_MODEL` (`model.onnx`, `tokenizer.json`). Mỗi file bị
+  từ chối nếu SHA-256 khác `LAMP_MEMORY_SEMANTIC_MODEL_SHA256` hay
+  `LAMP_MEMORY_SEMANTIC_TOKENIZER_SHA256`, và chạy từ chính các byte đã băm.
+  Mô hình không nằm trong repo. Một dòng được đệm hoặc cắt còn 128 token;
+  vector của nó là trung bình trạng thái ẩn các token, độ dài một.
+- **Lưu.** Bảng `semantic_vectors(rid, model, vector)` trong cùng cơ sở dữ
+  liệu: id dòng của mục, nhãn mô hình (vector của mô hình khác không bao giờ
+  được so, và được làm lại) và vector f32. Không giữ chữ, không giữ người:
+  của ai được đọc từ `entries` mỗi lần tìm, nên một dòng `adopt` chuyển đi
+  chỉ được tìm như của người chủ mới. Một lần tìm so câu hỏi với mọi điều
+  đang giữ của người đó, vét cạn (tối đa 200 một người).
+- **Đánh chỉ mục.** Điều một người quen nhờ giữ được xếp hàng khi nó được
+  ghi (`Days::add`), không bao giờ được nhúng ở đó: một lần giữ không bao giờ
+  phải chờ mô hình. Một luồng nhúng hàng đợi (`semantic/local.rs`, `QUEUE` =
+  64); khi hàng đầy, mục bị bỏ khỏi hàng và được đếm (`Local::dropped`, một
+  dòng `semantic index queue full: N dropped` ở mỗi luỹ thừa của 2), không
+  bao giờ phải chờ. Vector đã làm được luồng của yêu cầu ghi ở lần `index`
+  hay lần tìm sau, gộp trong một lần ghi, chỉ khi dòng của nó còn giữ đúng
+  chữ đã dùng để làm. Một lần tìm không bao giờ nhúng gì ngoài câu hỏi của nó
+  (câu hỏi đi trước dòng kế tiếp của luồng, nên chờ nhiều nhất một dòng): nó
+  tìm trong những vector đã có, và xếp vào cùng hàng đợi tối đa 16
+  (`FILL_PER_FIND`) điều của người đó chưa có vector (giữ trước khi bật công
+  tắc, được `adopt` chuyển tới, bị bỏ khỏi hàng, hay nhúng hỏng), không mục
+  nào hai lần khi còn trong hàng; nhật ký chỉ có số đếm
+  (`semantic_missing=N queued=M pending=P`). Nếu không, 200 mục tồn đọng với
+  ~179 ms mỗi mục trên một đèn (7/12) sẽ giữ trí nhớ nửa phút; cho đến khi
+  bù xong, một lần tìm trả lời từ một phần.
+- Mỗi lần tìm cục bộ đều tạo lại vector câu hỏi. Chỉ các mục trong chỉ mục giữ vector.
+- **Phạm vi.** Chỉ của chính người quen (id `p-`). Của căn phòng, của khách
+  hay phạm vi quy tắc không bao giờ được đánh chỉ mục và bị từ chối
+  (`bad_person`). Chỉ những điều đang giữ của người đó được trả, dù backend
+  đưa gì: một bản đã bị thay không bao giờ được tìm thấy.
+- **Quên.** Mỗi vector tham chiếu dòng của nó `ON DELETE CASCADE`, nên mọi
+  đường xoá một điều đã giữ (một mục, `forget_last`, quên hết của một người
+  hay của tất cả, `forget_person`, và mọi đường sau này) xoá vector trong
+  cùng giao dịch. Đặt lại máy xoá file cơ sở dữ liệu chung của chúng. Khi bật,
+  một trigger tạm cũng ghi lại mỗi điều đã giữ bị xoá, và sau mỗi yêu cầu
+  backend được báo (`Semantic::forget`) những điều của người quen; điều nó
+  chưa nhận được báo lại sau yêu cầu kế tiếp.
+- **Yêu cầu.** `{"op":"semantic","person":ID,"query":TEXT,"limit":N}`
+  (`limit` 6 nếu không nói, tối đa 20) trả
+  `{"ok":true,"found":[{"id":3,"score":0.734}]}`, gần nhất trước. Khi tắt,
+  `semantic` là op không biết, y hệt như trước từng byte.
+- **Tắt.** Không bảng, không bảng hay trigger tạm, không nạp mô hình, không
+  ghi vector; mọi yêu cầu như trước. Khởi động khi bật nói
+  `semantic backend=local` (hay `cloud`); một backend không khởi động được
+  (thiếu mô hình, sai SHA-256, giá trị lạ) nói `semantic search is off: ...`
+  và trí nhớ vẫn phục vụ tiếp không có nó.
+- **Đo.** `lamp-memory-semantic-probe ENTRIES_FILE [QUERIES_FILE]` (chỉ khi
+  phát triển), cùng ba biến trên: kích thước file, thời gian nạp nguội tính
+  bằng ms, p50/p90/max nhúng mỗi mục và mỗi câu hỏi, và bộ nhớ thường trú
+  trước và sau khi nạp (Linux). Chỉ số, không bao giờ in chữ của một dòng.
+- **Giọng nói (phần 2).** Khi môi trường của giọng nói cũng có
+  `LAMP_MEMORY_SEMANTIC=on` (được truyền cho worker provider và second), một
+  `recall` có chữ và không có ngày hay khoảng ngày, cho một người quen (id
+  `p-`), cũng hỏi `semantic` trong phạm vi của chính người đó, không bao giờ
+  của căn phòng hay của khách, trong phần thời hạn còn lại của recall. Những
+  id chưa được kể được đọc từ danh sách điều đã giữ của họ và kể sau mọi kết
+  quả theo chữ, đánh dấu là của họ, trong giới hạn 6 mục và 2.400 byte của
+  recall. Lần `unknown_op` đầu tiên (một trí nhớ cũ hơn) được nói một lần và
+  `semantic` không được hỏi nữa. Gợi ý mỗi lượt (`LAMP_SECOND_MEMORY_HITS`)
+  không bao giờ hỏi nó: một câu hỏi mất p90 ~179 ms trên một đèn (7/12), quá
+  `HITS_WITHIN` 60 ms của chúng (mặc định trong mã; sản phẩm đặt 400 ms, và gợi ý
+  vẫn không bao giờ hỏi nó). Khi tắt, mọi yêu cầu như trước.
+- **Gợi ý một lượt, có giới hạn (`LAMP_MEMORY_HITS_MEANING`, #9771; unit
+  lamp-voice của sản phẩm có đặt, #9388).**
+  Khi có trong môi trường của giọng nói, lần `search` của chính một người đã
+  biết trong gợi ý một lượt gửi thêm `"fused":true` và `"meaning_within_ms":N`
+  (`LAMP_MEMORY_HITS_MEANING_MS`, 20 đến 1.000, ngoài ra 250); lần tìm của căn
+  phòng thì không, và từ #9972 lần `recall` của một câu hỏi tổng quát
+  (`LAMP_MEMORY_OVERALL_SPAN`) cũng không, vì `recall` của trí nhớ từ chối
+  chúng. Khi
+  recall fused cũng chạy ở đây, lần tìm xếp theo từ, theo nghĩa
+  và theo tên cùng nhau, nhưng chỉ chờ nhúng câu hỏi tối đa N ms
+  (`Semantic::find_within`; backend local nhúng trên một luồng riêng). Quá
+  hạn thì chỉ trả kết quả theo từ, như khi không có `fused`, và journal ghi
+  `lamp-memory: hits meaning cut at N ms, keywords told`. Lần nhúng bị cắt vẫn
+  chạy đến hết và giữ mô hình; lần tìm sau chờ nó. Mỗi lúc chỉ một lần nhúng
+  như vậy: khi lần bị cắt còn chạy, lần tìm có hạn tiếp theo không mở luồng
+  mới mà trả ngay kết quả theo từ, journal ghi `lamp-memory: hits meaning
+  embed busy, none started` trước dòng cắt. Không có
+  `meaning_within_ms` (một recall) thì chờ tìm theo nghĩa trọn vẹn, như trước.
+- **Câu hỏi theo nghĩa là cả câu nghe được (`meaning_query`, tức
+  the sentence meaning question của giọng nói).** Một `search` gộp có
+  thể gửi `"meaning_query":"…"`: danh sách theo nghĩa được hỏi bằng chữ đó
+  thay cho `query` (`Wider::meaning_query`, `Days::search_wider_more`); danh
+  sách theo từ và theo tên vẫn đọc `query`, và giới hạn (`meaning_within_ms`)
+  giữ nguyên. Không có, để trống hoặc không gộp thì dùng `query` như trước.
+  Một trí nhớ cũ hơn từ chối trường này (`bad_request`,
+  `deny_unknown_fields`); khi đó giọng nói gửi lại lần tìm một lần nữa không
+  có nó.
+- **Dòng chỉ tìm thấy theo nghĩa, được đánh dấu (`meant`, tức
+  the told lines by meaning của giọng nói, #9388).** Một `search` gộp hỏi
+  thêm `"meant":true` thì mỗi mục mà danh sách gộp có nhờ nghĩa, không nhờ kết
+  quả theo từ, mang `"meant":true` (giá trị thứ ba của
+  `Days::search_wider_more`, theo thứ tự của danh sách gộp). Không gộp (của
+  phòng, hoặc không có `fused`) thì không mục nào được đánh dấu; không có
+  `meant` thì câu trả lời như trước, từng byte. Một trí nhớ cũ hơn từ chối
+  `meant` (`bad_request`, `deny_unknown_fields`); khi đó giọng nói gửi lại lần
+  tìm một lần nữa không có nó. Giọng nói kể tối đa 2 dòng như
+  vậy vào chỗ còn trống của các dòng đã kể (memory.md, "Recall fused").
+- **Dòng của một panic.** Hook panic của memory chỉ ghi vào journal `lamp-memory:
+  panicked at FILE:LINE (thread NAME)`, không bao giờ ghi thông điệp của panic,
+  vì nó có thể mang lời của một người (kể cả từ tokenizer hay mô hình khi nhúng).
+- **Trên đèn.** all-MiniLM-L6-v2 của sentence-transformers ở bản 1110a243:
+  `model.onnx` fp32 (`6fd5d72f…`, 90.405.214 byte; bản xuất qint8 arm64
+  không nạp được trong tract) và `tokenizer.json` (`be50c362…`, 466.247
+  byte), Apache-2.0, từ release `models-2026-12-08`.
+  `deploy/product/models.json` đặt cả hai vào
+  `/opt/lampOS/memory/models/semantic` ([install.md](../install.md)), và
+  `lamp-memory.service` của sản phẩm ghi thư mục đó cùng hai SHA-256, và bật
+  công tắc (#9920): đèn chưa tải về thì nói ra và tìm theo chữ. Mỗi đèn tải
+  90 MB một lần và giữ lại.
+- **Điều một người đã nói.** Với
+  `LAMP_MEMORY_SEMANTIC=on` và backend local, các lượt
+  trao đổi của một người quen cũng được lập chỉ mục và tìm thấy, theo `heard`
+  của chúng (lời của chính người đó, không bao giờ `said` của đèn; `heard`
+  rỗng không bao giờ được lập chỉ mục): "what do I eat for breakfast" tìm
+  thấy "I have porridge every morning at seven", điều mà không mục đã giữ
+  nào chứa (RETRBENCH-1208: corpus và phần lớn các đèn chỉ giữ điều được kể
+  dưới dạng lượt trao đổi). Cùng hàng đợi, cùng `FILL_PER_FIND` cho các lượt
+  trao đổi viết trước khi bật, cùng phạm vi (của chính người đó, chỉ mục còn
+  hiệu lực; không bao giờ của căn phòng hay người khác) và cùng cascade khi
+  quên. Khi bật, một lần tìm không bao giờ ghi: mỗi lượt làm ra một dòng, và
+  ghi vector của nó ở lần tìm kế tiếp sẽ đặt một commit
+  `synchronous=EXTRA`/`fullfsync` (`days.rs` `open`) lên lần tìm đầu tiên
+  của lượt; một vector
+  đã làm được giữ trong bộ nhớ, các lần tìm đọc nó, và lần giữ hay lượt trao
+  đổi kế tiếp ghi nó trong chính giao dịch của mình. Trong tìm kiếm recall fused, danh sách
+  theo nghĩa khi đó có cả các dòng của người đó, được lọc theo chính luật của
+  tìm kiếm theo chữ như trước. Chỉ ở đó: `{"op":"semantic"}`
+  (`Days::semantic_find`), mà recall của voice hỏi ngoài recall fused và chỉ đọc các mục đã giữ, vẫn chỉ trả về mục đã
+  giữ, nên một lượt trao đổi không bao giờ chiếm chỗ của một mục đã giữ; không
+  có recall fused thì công tắc này không đổi câu trả lời nào. Tắt: lượt trao đổi không bao giờ được lập chỉ
+  mục, và một vector làm ra lúc bật không bao giờ được so.
+- **Còn lại.** Backend đám mây. Xong khi, theo #9388: một hàng corpus với nó bật.
 
 ## Chương tuần (B2, `LAMP_MEMORY_WEEKLY_CHAPTERS`, C109)
 
@@ -2543,16 +2979,16 @@ mục nó dựa vào (`crates/memory/src/chapters.rs`, `nightly.rs` của voice)
 - **Tắt:** không gửi lệnh tuần hay `chapters`; không có dòng chương nào, mọi
   câu trả lời giữ nguyên từng byte. lamp-memory cũ trả lời `unknown_op`.
 
-## Tóm tắt hằng đêm (#9395, `LAMP_MEMORY_NIGHTLY_SUMMARY`, một đề xuất)
+## Tóm tắt hằng đêm (#9395, `LAMP_MEMORY_NIGHTLY_SUMMARY`)
 
-Đang chờ First đồng ý; tắt nếu không đặt, và không unit nào đặt. Mỗi người
+Tắt nếu không đặt; bật trong sản phẩm (`lamp-voice.service`, hồ sơ memory đã đo của #9674). Mỗi người
 đã biết có một bản tóm tắt ngắn "người này là ai", do luồng ban đêm viết lại
 sau khi một ngày của họ được áp dụng, từ bản tóm tắt trước và các mục ban đêm
 hiện hành của họ, không bao giờ từ một lượt trao đổi
 (`crates/memory/src/summaries.rs`, `nightly.rs` và `nightly_summary.rs` của
 voice).
 
-- **Khi nào:** `LAMP_MEMORY_NIGHTLY_SUMMARY=on` của voice, cùng với
+- **Khi nào:** `LAMP_MEMORY_NIGHTLY_SUMMARY=on` của voice (bật trong sản phẩm (#9674)), cùng với
   `LAMP_MEMORY_NIGHTLY=on`. Một người có lượt áp dụng ngày giữ được ít nhất
   một mục trong đêm đó thì đến lượt; khi không còn ngày nào của họ chờ, một
   lần gọi cho bản tóm tắt của họ, trong cùng giờ, yên lặng, công tắc riêng tư
@@ -2581,6 +3017,26 @@ voice).
   đó; dòng đã mất không được thừa kế, nên tập này không phình tới mọi dòng
   từ đêm đầu. **`summary`**
   `{"person"}` đọc nó, cho phần tóm tắt của #9389 (chưa nối).
+- **`about_me`** `{"person"}` (#9774, `LAMP_MEMORY_ABOUT_ME_TOLD` của voice
+  đọc nó): `{"ok":true,"summary":{…}|null,"entries":[{"id","at_unix_ms",
+  "kind","text"}]}`: câu trả lời của `summary` và tối đa 6
+  (`summaries::ABOUT_ME_LINES`; 24, `summaries::ABOUT_ME_MORE_LINES`, với
+  `LAMP_MEMORY_ABOUT_ME_MORE=on` trong môi trường của lamp-memory, 6 dòng đầu
+  như cũ) điều đã giữ còn hiệu lực và quan sát loại
+  `preference` hay `profile` của chính người đó, mới nhất trước, không có sự
+  thật nào của ứng dụng; với `LAMP_MEMORY_ABOUT_ME_THREADS=on` trong môi
+  trường của lamp-memory, sau đó thêm tối đa 24
+  (`summaries::ABOUT_ME_FACT_LINES`) quan sát hằng đêm loại `fact` còn hiệu
+  lực mà chính họ đã nói và không có ngày hết hạn (strength `said`, không có
+  `expires`, và chính lời của fact cũng đọc ra là `said` theo
+  `strength::Strength::of`, phép kiểm mọi đường đọc dùng để gắn nhãn một
+  dòng, kiểm trước giới hạn: không bao giờ là `plan`, `maybe` hay một fact chỉ
+  đúng tới một ngày, vì giọng nói sẽ kể chúng như điều đã chắc), mới nhất trước, với `kind`
+  là `fact`, rồi tối đa 12
+  (`summaries::ABOUT_ME_THREAD_LINES`) quan sát loại `thread` còn hiệu lực của
+  họ, mới nhất trước, không có sự thật nào của ứng dụng. Một yêu cầu cho một câu hỏi về chính người hỏi. Chỉ
+  phạm vi riêng của một người đã biết: phòng chung, phạm vi quy tắc và người lạ
+  là `bad_person`.
 - **Riêng tư:** chỉ phạm vi riêng của một người đã biết; phòng chung, phạm vi
   quy tắc và người lạ là `bad_person`. Mọi dòng mà bản tóm tắt dựa vào mất đi
   vì một lệnh quên (quên một mục hay thứ bên dưới nó, một mục nhường chỗ) sẽ
@@ -2656,115 +3112,11 @@ yêu cầu và câu trả lời giống hệt từng byte như trước
 (`days_strength::off_is_byte_identical`). Memory cũ từ chối trường này, nên
 cập nhật cả hai cùng lúc.
 
-## Sở thích giữ theo quy tắc (`--taste-rules`, kế hoạch C bước A)
-
-Kế hoạch C của người phụ trách trí nhớ (3/11) học sở thích, thói quen và tóm
-tắt qua hai bước: A, quy tắc bằng mã không dùng mô hình; rồi B, một mô hình
-chạy hằng đêm với kiểm tra từng mục. Đây là A. Chạy `lamp-memory
---memory-days --taste-rules` để bật; không có cờ thì không gì thay đổi (cờ cần
-`--memory-days`, và dòng khởi động khi đó ghi `taste_rules=on`).
-
-Khi bật, mỗi lượt ghi vào phạm vi riêng của một người đã biết (id `p-…`) được
-`crates/memory/src/taste_rules.rs` đọc ngay trong lần ghi, trước khi commit.
-Chỉ đọc `heard`, lời người đó nói; câu `said` của lamp không bao giờ được đọc.
-Phạm vi của phòng (`everyone`: khách, người lạ, cả câu của phòng mà mặt một
-người quen được thấy nói) và phạm vi quy tắc không giữ gì. Câu thuộc phạm vi
-nào vẫn do quy tắc của voice quyết định (`memory_scope.rs`), không đổi. Mỗi
-câu (đến `.`, `!`, `?`, `;` hoặc xuống dòng, tối đa bốn câu một lượt, 300 byte
-một câu) nói sở thích của chính người đó về một thứ thường ngày thì được giữ:
-
-| Loại | Tiếng Anh | Tiếng Việt |
-|---|---|---|
-| `preference` | I love / like / really like / enjoy / prefer / adore …; my favourite X is Y | tôi / em / mình (rất, cũng …) thích …; X yêu thích (nhất) của tôi / em / mình là … |
-| `dislike` | I hate / dislike / can't stand …; I don't / do not / no longer / never like … | … ghét …; … không / chẳng (còn) thích … |
-
-**Sức khỏe, tiền bạc và người khác không bao giờ được giữ theo quy tắc.** Sản
-phẩm không giữ những điều đó trừ khi người dùng nói rõ muốn lamp ghi nhớ
-(quy tắc của lượt quan sát, `remember::OBSERVE_PROMPT`, và
-[memory.md](../memory.md)), nên không có quy tắc dị ứng hay ăn chay («tôi dị
-ứng tôm», «tôi ăn chay», «I'm allergic to peanuts» không giữ gì), không có quy
-tắc cho điều về người khác («my wife likes coffee», «tên của mẹ tôi là Lan»),
-và một câu sở thích có bất kỳ từ nào về sức khỏe, thuốc, ăn kiêng, tiền hay
-người khác (`taste_rules::SENSITIVE`: «tôi ghét uống thuốc», «tôi thích
-tiền», «tôi thích nấu ăn cho vợ») bị bỏ qua cả câu. Từ chỉ người có thêm
-«'s» cũng tính như chính từ đó («I hate my boss's jokes», «I love my sister's
-cooking»). Câu cũng bị bỏ khi đối tượng, như đã nghe, có một từ viết hoa khác
-«I» («I can't stand Tom», «tôi ghét Lan»; tên hãng viết hoa cũng bị bỏ, vì quy
-tắc không phân biệt được với tên người), hoặc khi có lời thuật lại sau động
-từ (`says`, `said`, `told`, `tells`, `nói`, `bảo`, `kể`: «I hate broccoli,
-Minh says»). Nói «hãy nhớ …» vẫn giữ
-những điều đó như trước, theo chính yêu cầu của người dùng.
-
-Quan sát là đúng câu đó, mã chép nguyên văn như đã nghe, không diễn đạt lại;
-nhóm `preference` (thứ ghi chú phiên và lượt tidy đã đọc), loại và điều nó nói
-về nằm trong bảng phụ `tastes(rid, kind, about)` chỉ được tạo khi bật cờ
-(`Days::taste_kind`), nguồn là lượt hội thoại, thời điểm là của lượt đó. Nó
-được tìm kiếm, đưa vào ghi chú của phiên sau và hết hạn như mọi quan sát
-(30 ngày không dùng). Một lần đọc đánh dấu thứ nó trả về là đã dùng nhiều
-nhất một lần mỗi ngày (#9390) và giữ dấu đó trong bộ nhớ: lần tìm không ghi
-gì và không chờ commit nào. Việc hết hạn đọc dấu đang giữ như lần dùng cuối,
-nên mục chỉ phai khi chính lần dùng đó đã cũ; dấu được ghi khi một cuộc trò chuyện kết thúc, ở lượt
-chạy ban đêm và khi kho đóng, nên bị tắt ngang hay mất điện chỉ mất tối đa
-dấu của một ngày, không mất mục nào.
-
-Cũng bỏ qua: câu kết thúc bằng `?`, hay câu tiếng Việt kết thúc bằng `không`,
-`à`, `nhỉ`, `chưa`… («em thích cà phê không»); câu do dự (`maybe`, `might`,
-`think`, `có lẽ`, `chắc`, `hình như`, `có thể`): điều «có lẽ» không bao giờ
-được giữ như sự thật; câu không mở đầu bằng chính người nói; đối tượng không
-tự nói gì («I love it», «em thích anh»); đối tượng bắt đầu bằng «to» và một
-động từ («I hate to bother you»), nói về người nghe (`you`, `your`, `bạn`: «I
-like the way you said that») hay chỉ là «nothing», «none», «everything»,
-«anything»; mong muốn hay quá khứ («I'd like a
-coffee», «I used to love coffee»). Độ chắc (P2, #5052) không được dùng.
-
-Một sở thích mới hơn về cùng một thứ (cùng đối tượng, cùng món yêu thích)
-thay thế cái cũ do quy tắc giữ bằng một cạnh `replacements`: «Tôi không thích
-trà sữa nữa» sau «Tôi thích trà sữa» giữ câu cũ làm lịch sử không còn hiệu
-lực (`history:true`). Cùng lời nói lại thì không giữ thêm, cũng như khi phạm
-vi đã giữ điều đó cùng lời (`tidy::restates`). Quy tắc không bao giờ thay thế
-quan sát của mô hình.
-
-Quên dùng các liên kết sẵn có: `forget {id}` của lượt hội thoại xóa quan sát
-và các phiên bản của nó; `forget {id}` của quan sát xóa lượt gốc của nó;
-`forget_last`, `forget_all` và `forget_person` xóa nó cùng phần còn lại, và
-dòng `tastes` đi theo khóa ngoại. Lỗi trong quy tắc chỉ hoàn tác savepoint của
-chúng, không bao giờ hoàn tác lượt hội thoại. Không gọi mô hình hay mạng, chỉ
-tra theo chỉ mục. Trên Mac ở bản debug, đọc một câu mất vài micro giây; trung
-vị một lần ghi với 200 quan sát sẵn có là 67 ms khi tắt và 104 ms khi bật,
-với mỗi câu giữ hai quan sát, phần chênh chủ yếu là các dòng đó trong lần
-commit bền vững (`it::days_tastes::the_rules_add_little_to_the_write`). Khi
-tắt, kho giữ đúng những dòng như trước
-(`it::days_tastes::off_the_store_is_unchanged`). Kiểm thử:
-`taste_rules::tests` và `it::days_tastes`. Chưa đo bằng bộ đo, chưa chạy trên
-lamp.
-
-Ý tưởng quan sát có liên kết nguồn, chép đúng lời của người nói, là sự thật
-kèm trích dẫn nguyên văn của thiết kế Tiers
-([memory-tiers.md](../memory-tiers.md)), ở đây không dùng mô hình.
-
 ### Chuyển sự kiện quên cho lệnh ghi chờ và xác nhận giọng
 
 Khi bus khả dụng, worker second luôn đăng ký sự kiện quên, kể cả khi xác nhận giọng và tóm tắt đều tắt. Mỗi lô đọc tối đa tám thông điệp đúng một lần. Lệnh ghi chờ của toàn bộ lô được hủy trước: id người, `everyone` hoặc null hủy chúng; phạm vi quy tắc và thông điệp sai định dạng không hủy. Một tác vụ blocking được await sau đó dọn tóm tắt nếu bật và hủy đúng bộ đệm xác nhận của Engine. Quên một người chỉ xóa dấu của người đó và chặn quan sát đang chờ; null xóa tất cả; `everyone` và quy tắc không xóa dấu cá nhân. Thay đổi xác nhận độc lập này không chứa mã hay công tắc đăng ký giọng lúc thiết lập.
 
 Ranh giới đầu gồm khóa lệnh ghi chờ và lời gọi ghi log hiện có; mục tiêu p95 trên host không tải là dưới 1 ms, chưa đo cho head này, không phải giới hạn cứng khi khóa hoặc nơi nhận log bị chặn. Khóa tóm tắt và dọn xác nhận chạy ngoài reactor. Bộ đọc chỉ trả lại sau khi hoàn tất nên lô sau có thể phải chờ; chu kỳ 500 ms không phải hạn hoàn tất. `Thread::forget` vẫn giữ lần dọn lệnh ghi chờ sau đó. Tác vụ blocking lỗi làm listener dừng. `shutdown_background` không chờ tác vụ đang chạy; tiến trình thoát có thể ngắt nó. Không hứa phát lại sự kiện hay ngắt nguyên tử bền vững giữa các tiến trình.
-
-## Lời đã thấy nói, trả lời thay cho một câu không có lời, vẫn là của người nói (`LAMP_HELD_WORDS_SEEN`)
-
-Trên lamp-06c1 (chạy lại 10/11, bản 11091, S1), câu «Lamp. Actually, my
-bike is blue now.» (yêu cầu 83) được thấy chính khuôn mặt cô ấy nói, nhưng
-một câu không có lời (84) cắt ngang trước khi trả lời, và 84 rồi 85 trả lời
-lời đó thay cho 83. 84 và 85 là câu được mang theo (không khuôn mặt nào được
-thấy nói một câu không có lời), nên câu trả lời không có ghi chú bộ nhớ,
-không đọc bộ nhớ, và việc giữ phải chờ một lời «có»: lamp nói không biết gì
-về màu xe đạp, và màu xanh không được giữ. Khi bật `LAMP_HELD_WORDS_SEEN`
-(mặc định tắt cho đến khi kiểm tra trên lamp), mỗi câu được thấy chính khuôn
-mặt người đó nói được đánh dấu (`memory_scope::mark_seen_line`; thu hẹp về
-phòng thì xóa dấu). Một câu không có lời của riêng nó, trả lời thay cho lời
-mà mọi phần đều được thấy cùng một khuôn mặt nói, và chính nó được mang theo
-trọn vẹn cho cuộc nói chuyện của người đó, sẽ trả lời trong phạm vi của
-người đó, không bị giữ (`ScopeLease::answer_words_seen`): đọc bộ nhớ, giữ
-ngay, sửa hoặc quên đều chạy, như ở câu gốc. Chi tiết ở
-[memory.md](../memory.md).
 
 ## Lời của khách trong ký ức của phòng (#8639, `LAMP_MEMORY_GUEST_MARKED` của voice)
 
@@ -2827,7 +3179,7 @@ phút): tệp khuôn mặt quen của mắt chỉ gọi tên một người, nê
 ký khác mà bản in khuôn mặt không khớp trông như người lạ, và câu của họ không
 bao giờ là của khách. Vì vậy khi có hơn một người đăng ký, hoặc chưa đọc được
 tên, không câu nào được đánh dấu; với mắt của sản phẩm
-(`LAMP_EYES_SPEAKING_ALL_FACES` tắt) một câu chỉ được đánh dấu khi khuôn mặt
+một câu chỉ được đánh dấu khi khuôn mặt
 của người quen là khuôn mặt lớn hơn.
 
 **Điều được giữ.** Lời của khách vẫn được giữ trong ký ức của phòng như trước
@@ -2893,7 +3245,7 @@ Trên lamp-06c1 (10/11, bản 11091, yêu cầu 30), câu «Lamp, forget that.»
 khuôn mặt đứng yên được trả lời «I've forgotten the thing about your
 umbrella.» nhưng không có lệnh gọi nào (`calls=none`): `forget` vẫn được đưa
 cho mô hình, mô hình không gọi, và chiếc ô vẫn còn trong bộ nhớ. Với
-`LAMP_ACTION_CLAIM_CHECKED` (bật trong sản phẩm), trên một câu nói yêu cầu
+bước kiểm tra lời nhận đã làm (luôn bật), trên một câu nói yêu cầu
 quên, câu trả lời mà câu đầu tiên nói đã quên điều gì đó
 (`action_claim::forget_claim`) chỉ được nói khi trong lượt đó có một lệnh
 quên thật sự xóa được (`forgotten`, `everything` hoặc khuôn mặt đã quên là
@@ -2970,8 +3322,8 @@ Bản tiếng Việt của mục `lamp-cloud face-remove NAME` trong
 
 `lamp-cloud face-remove TÊN` làm đúng việc nút «Remove» của app làm với
 `entirely: true` (`faces::remove`): mắt quên khuôn mặt, rồi bộ nhớ chạy
-`forget_person` cho từng id mà câu trả lời của mắt nêu, không hủy nhắc nhở
-(như bản product, không có `LAMP_APP_SCHEDULE`). Lệnh không cần công tắc,
+`forget_person` cho từng id mà câu trả lời của mắt nêu, không hủy nhắc nhở:
+lệnh không có schedule, còn nút «Remove» của app trong bản product hủy luôn các nhắc nhở người đó đã đặt. Lệnh không cần công tắc,
 không qua broker và không mở socket nào mới: nó chỉ kết nối tới socket của
 mắt (`/run/lampos-eyes/who.sock`, hoặc `LAMP_EYES_WHO_SOCKET`) và của bộ nhớ
 (`/run/lampos-memory/memory.sock`, 0600 cho user của bộ nhớ, hoặc socket hẹp
@@ -2990,18 +3342,17 @@ danh sách tên mắt đang biết, và không có gì bị quên; gõ nhầm t�
 xóa nhầm một id theo tên. Lệnh in một dòng: `removed: ` và câu trả lời như app
 nhận, thêm `people` là các id bộ nhớ đã hỏi; hoặc `refused: LÝ DO`. Mã thoát
 là 0 chỉ khi cả khuôn mặt lẫn bộ nhớ đều đã đi; 1 trong mọi trường hợp khác
-(kể cả bộ nhớ trả `kept`); 2 khi gọi sai. `LAMP_FACES_PAGE` và các unit giữ
+(kể cả bộ nhớ trả `kept`); 2 khi gọi sai. Các unit giữ
 nguyên.
 
 Unit product mở sẵn socket hẹp của bộ nhớ (A8, #6852): `lamp-memory.service`
 chạy với `--forget-socket /run/lampos-memory/forget.sock --forget-group lampos`
 (`lampos` là nhóm của lamp-cloud, và user của bộ nhớ cũng ở trong nhóm này), và
 `lamp-cloud.service` đặt `LAMP_MEMORY_FORGET_SOCKET` trỏ tới đúng socket đó. Socket
-chỉ nhận `forget_person`. lamp-cloud chỉ hỏi nó khi `LAMP_FACES_PAGE=on`, nên
-khi công tắc đó còn tắt thì không có gì thay đổi với người dùng; khi nó bật, xóa
+chỉ nhận `forget_person`. lamp-cloud hỏi nó ở mỗi lần xóa, nên xóa
 một người trong app cũng xóa những gì bộ nhớ giữ về họ.
 
-## Một lần nhìn được giữ cùng câu hỏi, của người hỏi (`LAMP_LOOK_KEPT_WITH_ASK`, #7814)
+## Một lần nhìn được giữ cùng câu hỏi, của người hỏi (#7814)
 
 Khi model tự nhìn bằng hàm `take_a_look` trong một lượt có người nói, câu trả
 lời của lần nhìn đến trong một lượt do đèn viết, sau «Let me look.». Lượt viết
@@ -3009,7 +3360,7 @@ lời của lần nhìn đến trong một lượt do đèn viết, sau «Let me
 nhìn bị giữ thành hai: câu hỏi với «Let me look.» trong phạm vi của người, và
 điều đèn thấy, không kèm lời nào, trong phạm vi căn phòng (lamp-06c1, 17/11).
 
-Khi bật (bật trong bản sản phẩm):
+Nay (luôn bật):
 
 - **Phạm vi.** Lượt nhìn đi tiếp trong phạm vi của lượt hỏi, đọc từ lease của
   lượt ấy lúc lần nhìn được gọi (`look_asked_by_call`, giữ trong `LookAsk`:
@@ -3039,13 +3390,12 @@ Khi bật (bật trong bản sản phẩm):
   thúc (khi «Let me look.» được nói, trước khi có ảnh) không bao giờ bỏ lần
   nhìn: trên lamp-06c1 điều đó đã bỏ 17 trên 17 lần nhìn (ROW trên #8019).
 - **Chỉ lời.** Không giữ gì của bức ảnh: không ảnh, không byte, không tham chiếu.
-- **Không đổi.** Lần nhìn đèn tự bắt đầu, lần nhìn của một skill, và mọi lượt
-  khi công tắc tắt.
+- **Không đổi.** Lần nhìn đèn tự bắt đầu và lần nhìn của một skill.
 
 Một lệnh quên về nó lấy đi trao đổi ấy như mọi lời nói khác của họ
 (`exchanges_forget`).
 
-Cùng lúc, với `LAMP_LOOK_TOLD`, hàm nhìn nhận hai đối số tuỳ chọn do model viết,
+Cùng lúc, hàm nhìn nhận hai đối số tuỳ chọn do model viết,
 `question` (điều họ hỏi) và `told` (điều họ đã nói về nó), đặt cạnh bức ảnh,
 trước ghi chú, kèm các mục bộ nhớ (`LAMP_SECOND_MEMORY_HITS`) cho câu hỏi trong
 phạm vi người hỏi; người được giữ nhờ khoảng trống không nhận mục nào. Model tự

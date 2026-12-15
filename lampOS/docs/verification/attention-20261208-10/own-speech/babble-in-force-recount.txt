@@ -1,0 +1,24 @@
+capture lamp-vision-evals/data/attention-live-monitor-20261209/capture/run-20261209-002341; ASD asd-all; lead +0.00 s; smoother [0.98, 0.05, 2, 640, 96, 0]
+spans                  scored                           alone caught        alone false       tv false
+  played wav: 1596 of 3303 looks in a span as they asked; 52 spans so far
+played wav             afterwards, + ASD run -1.75  211/228   92.5%     6/332    1.8%   22/196  11.2%
+played wav             afterwards, + last1s>10s -1.0  211/228   92.5%     6/332    1.8%   20/196  10.2%
+played wav             causal, + ASD run -1.75     200/228   87.7%     5/332    1.5%   22/196  11.2%
+played wav             causal, + last1s>10s -1.0   200/228   87.7%     5/332    1.5%   20/196  10.2%
+  played wav, room+babble10: 3233 of 3303 looks in a span as they asked; 2 spans so far
+played wav, room+babbl afterwards, + ASD run -1.75  228/228  100.0%   332/332  100.0%   56/196  28.6%
+played wav, room+babbl afterwards, + last1s>10s -1.0  210/228   92.1%    66/332   19.9%    6/196   3.1%
+played wav, room+babbl causal, + ASD run -1.75     228/228  100.0%   329/332   99.1%   56/196  28.6%
+played wav, room+babbl causal, + last1s>10s -1.0   210/228   92.1%    65/332   19.6%    6/196   3.1%
+capture lamp-vision-evals/data/attention-live-20261209/monitor-noisy/run-20261209-122952; ASD asd-all; lead +0.00 s; smoother [0.98, 0.05, 2, 640, 96, 0]
+spans                  scored                           alone caught        alone false       tv false
+  played wav: 1535 of 3216 looks in a span as they asked; 52 spans so far
+played wav             afterwards, + ASD run -1.75  209/228   91.7%     7/332    2.1%    3/196   1.5%
+played wav             afterwards, + last1s>10s -1.0  207/228   90.8%     7/332    2.1%    3/196   1.5%
+played wav             causal, + ASD run -1.75     194/228   85.1%     4/332    1.2%    2/196   1.0%
+played wav             causal, + last1s>10s -1.0   192/228   84.2%     4/332    1.2%    2/196   1.0%
+  played wav, room+babble10: 3146 of 3216 looks in a span as they asked; 2 spans so far
+played wav, room+babbl afterwards, + ASD run -1.75  228/228  100.0%   332/332  100.0%   57/196  29.1%
+played wav, room+babbl afterwards, + last1s>10s -1.0  210/228   92.1%    72/332   21.7%   39/196  19.9%
+played wav, room+babbl causal, + ASD run -1.75     228/228  100.0%   328/332   98.8%   57/196  29.1%
+played wav, room+babbl causal, + last1s>10s -1.0   210/228   92.1%    70/332   21.1%   39/196  19.9%

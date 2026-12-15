@@ -32,7 +32,7 @@ pub const LATER: &str = "That's okay, we can do your name later in the app.";
 
 /// The lines in Vietnamese, Japanese, Chinese, Korean, French and Danish.
 #[rustfmt::skip]
-pub const LINES: [(&str, [&str; 6]); 4] = [
+pub const LINES: [(&str, [&str; 7]); 4] = [
     (READ_BACK, [
         "Mình gọi bạn là {name}, đúng không?",
         "{name}さんとお呼びしますね。合っていますか？",
@@ -40,6 +40,7 @@ pub const LINES: [(&str, [&str; 6]); 4] = [
         "{name}님이라고 부를게요. 맞나요?",
         "Je vous appelle {name}, c'est bien ça ?",
         "Jeg kalder dig {name}. Er det rigtigt?",
+        "Te llamaré {name}. ¿Está bien?",
     ]),
     (AGAIN, [
         "Xin lỗi, mình chưa nghe rõ tên. Mình nên gọi bạn là gì?",
@@ -48,6 +49,7 @@ pub const LINES: [(&str, [&str; 6]); 4] = [
         "죄송해요, 이름을 잘 못 들었어요. 뭐라고 불러 드릴까요?",
         "Pardon, je n'ai pas bien entendu votre nom. Comment dois-je vous appeler ?",
         "Undskyld, jeg fangede ikke dit navn. Hvad skal jeg kalde dig?",
+        "Perdona, no entendí tu nombre. ¿Cómo debo llamarte?",
     ]),
     (NICE, [
         "Rất vui được gặp {name}.",
@@ -56,6 +58,7 @@ pub const LINES: [(&str, [&str; 6]); 4] = [
         "{name}님, 만나서 반가워요.",
         "Ravi de vous rencontrer, {name}.",
         "Rart at møde dig, {name}.",
+        "Encantada de conocerte, {name}.",
     ]),
     (LATER, [
         "Không sao, mình làm phần tên sau trong ứng dụng nhé.",
@@ -64,6 +67,7 @@ pub const LINES: [(&str, [&str; 6]); 4] = [
         "괜찮아요. 이름은 나중에 앱에서 설정할 수 있어요.",
         "Ce n'est pas grave, on fera votre nom plus tard dans l'application.",
         "Det er helt fint, vi tager dit navn senere i appen.",
+        "No pasa nada, podemos poner tu nombre más tarde en la app.",
     ]),
 ];
 
@@ -75,6 +79,7 @@ fn column(language: Language) -> usize {
         Language::Korean => 3,
         Language::French => 4,
         Language::Danish => 5,
+        Language::Spanish => 6,
     }
 }
 

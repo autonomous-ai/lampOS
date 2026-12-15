@@ -46,16 +46,14 @@ pub const NO_TOKEN: &str = "no token for this run";
 pub trait SkillYes: Send + Sync {
     fn grants(&self, skill: &str) -> Result<BTreeSet<Grant>, String>;
     /// `skill`'s fixed write, when its token is for that write alone, run
-    /// through the lamp's agent (`LAMP_SKILL_WRITE_AGENT`,
+    /// through the lamp's agent (`#6824`,
     /// `task_yes::KeptYes`): its run's service calls then say so to
     /// lamp-services, and its `service.write` is given this write
     /// ([`Run::fixed_write`]).
     fn fixed_write(&self, _skill: &str) -> Option<FixedWrite> {
         None
     }
-    /// The grants of a live spoken ask's run (`LAMP_SERVICES_TO_AGENT`,
-    /// `task_yes::KeptYes::ask_grants`): linked service grants alone, or
-    /// why none is minted. None by default.
+    /// A live spoken ask cannot receive service grants.
     fn ask_grants(&self, _asked: &[String]) -> Result<BTreeSet<Grant>, String> {
         Err(crate::task_yes::ASKS_OFF.to_owned())
     }
@@ -124,16 +122,9 @@ pub fn run_client(run: &str) -> String {
     format!("c_{hex}")
 }
 
-/// The switch for a made skill's notes (#7245, lamp-voice's
-/// `LAMP_MADE_NOTES`): `on` exactly, off unless set. On, a run's notes are
-/// kept under its skill's notes client ([`skill_notes_client`]), so the
-/// next run of the same skill reads them back; off, under the run's own
-/// client ([`run_client`]) as before.
-pub const SKILL_NOTES_ENVIRONMENT: &str = "LAMP_MADE_NOTES";
-
-/// Whether a run's notes are its skill's ([`SKILL_NOTES_ENVIRONMENT`]).
+/// Whether a run's notes are its skill's.
 pub fn skill_notes_on() -> bool {
-    std::env::var(SKILL_NOTES_ENVIRONMENT).ok().as_deref() == Some("on")
+    false
 }
 
 /// The notes client of a skill's runs: `n_` and 16 hex of its name's
@@ -175,14 +166,7 @@ pub struct Run {
     /// draft's own grants before it is kept. Its ops are done live within
     /// those grants, as its real run's (#8180).
     pub tried: bool,
-    /// Minted for the owner's named ask (#8475, `LAMP_TASK_NO_YES`,
-    /// [`Runs::mark_asked_aloud`]): lamp-tasks' word at the mint, from
-    /// lamp-skills' hand-over of the voice's named call, never the run's.
-    /// Each `service.*` line this run's calls send `lamp-services` names
-    /// the run as [`lamp_skills::TASK_ASKED_ALOUD_RUN`], so its
-    /// write may go with no yes when the voice's record names its skill;
-    /// any other run's write is held for its yes (the first builder's P1
-    /// on #8550).
+    /// Origin of the request, never permission to send a prepared write.
     pub asked_aloud: bool,
 }
 

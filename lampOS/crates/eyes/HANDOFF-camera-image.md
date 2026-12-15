@@ -1,5 +1,10 @@
 # Handoff: the eyes publish `camera/image` (#9416)
 
+> **11 Dec: the switch is gone.** The owner: "Why is there an option for it
+> on and off? It should always be on." `LAMP_EYES_CAMERA_IMAGE` was removed;
+> the eyes publish `camera/image` whenever the bus is on (every product
+> lamp). What follows is the history of the switch as it was handed off.
+
 For the builder who owns the pull request and its upkeep from here. Branch
 `first/kit-camera`, cut from `lamp-voice` at `6ec9b1353`; pull request #9426.
 Its two HOLDs at `621c91233` (Reviewer-three, the Reviewer) are answered at
@@ -13,7 +18,7 @@ Its two HOLDs at `621c91233` (Reviewer-three, the Reviewer) are answered at
   without the bus the journal says so once and nothing is written.
 - `src/camera_image.rs` (new): while the camera is open, the camera's own
   newest frame (MJPEG as the camera made it, never decoded or encoded for
-  this) replaces `/run/lampos-eyes/camera.jpg` at most every 250 ms, written
+  this) replaces `/run/lampos-eyes/camera.jpg` (since 12 Dec `/run/lampos-eyes-image/camera.jpg`) at most every 250 ms, written
   to `camera.jpg.new` and renamed over it, mode 0640 set whatever the umask.
   After each new frame, `camera/image` says `lamp_msgs::ImageRef` (path,
   width and height from the frame's own SOF header, `jpeg`, the capture time
@@ -34,10 +39,10 @@ Its two HOLDs at `621c91233` (Reviewer-three, the Reviewer) are answered at
 - `src/main.rs` (Linux `run` only): the stream is made after `bus_out`; each
   frame read carries the permission's hold from its dequeue
   (`frame_dequeue_hold`, the same on both sides, as the required-face trial
-  does), and the newest is offered after the frame link's offer with that
+  does), and the newest is offered with that
   hold and `permit.held()` to ask; `closed()` sits beside each of the four
-  `kept::forget_all` calls (not permitted, failed, full-size retry, fast
-  reader's reopen); `alive(permit.held())` beside `bus.tick`. Usage text
+  sight file's forgets (not permitted, failed, full-size retry, fast
+  reader's reopen; `kept::forget_all` until the still went, #10152); `alive(permit.held())` beside `bus.tick`. Usage text
   updated.
 - Docs: `docs/switches.md` (a row in "The other parts", counted `off`),
   `docs/msgs.md` (the `ImageRef` row and the "nothing publishes" line),
@@ -90,8 +95,7 @@ Its two HOLDs at `621c91233` (Reviewer-three, the Reviewer) are answered at
 
 `--sight-file /run/lampos-eyes/sight.jpg` (product unit) is written by the
 look (`main.rs`, the `kept.keep` calls in the look), mode 0600, at most
-64 KiB: every 250 ms with a face in view, 500 ms while one sits still
-(`--steady-rate on`), 600 ms with nobody there. In the product it is a
+64 KiB: every 250 ms with a face in view, 600 ms with nobody there. In the product it is a
 320-across JPEG encoded from the look's own picture (`--sight-from-look on`
 with `--full-look 1280x960`); without a full look it is the camera's own
 320 by 240 frame; with a full look and without that flag, `full_look::working`

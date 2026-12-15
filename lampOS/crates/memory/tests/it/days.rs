@@ -4529,8 +4529,8 @@ fn profile_frozen_note_reuse_is_unchanged() {
     assert_eq!(reply["ok"], false, "{reply}");
 }
 
-// `rich` (the voice's `LAMP_MEMORY_NOTE_RICH`, #9389, a proposal off unless
-// set): a known person's note is bigger and holds their summary, and every
+// `rich` (the voice's `LAMP_MEMORY_NOTE_RICH`, #9389, off unless set, on in
+// the product): a known person's note is bigger and holds their summary, and every
 // note's facts are ranked by kind weight and age.
 
 const RICH_PERSON: &str = "p-0123456789abcdef";

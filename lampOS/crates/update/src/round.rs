@@ -60,14 +60,11 @@ pub const OWN_UNIT: &str = "lamp-update.service";
 /// The voice: its restart boundary must still be quiet.
 pub const VOICE_UNIT: &str = "lamp-voice.service";
 /// Recovery: enabled by a round that adds it, never watched, started once
-/// after a round's watch passed when [`RECOVER_SWITCH`] is on.
+/// after a round's watch passed.
 pub const RECOVER_UNIT: &str = "lamp-setup-recover.service";
-pub const RECOVER_SWITCH: &str = "LAMP_WIFI_RECOVERY";
 /// lamp-control (#6699): started by a kept or up-to-date round whenever it
-/// ended cleanly with a switch on that keeps it up, changed or not.
+/// ended cleanly, changed or not.
 pub const CONTROL_UNIT: &str = "lamp-control.service";
-/// Either keeps lamp-control up: the developers' door, or a skill's tasks.
-pub const CONTROL_SWITCHES: [&str; 2] = ["LAMP_CONTROL", "LAMP_SKILL_TASKS"];
 /// The body; its unit declarations determine its restart order.
 pub const BODY_UNIT: &str = "lamp-body.service";
 
@@ -1581,6 +1578,13 @@ impl Run<'_, '_> {
     /// from a build of [`manifest::ADDS_UPDATER`]: a lamp of its own units
     /// (lamp-4ace's) is never given the product's. One that runs as a user
     /// or a group the lamp lacks is not added, and that is said.
+    ///
+    /// The build's signed list decides what the product is, not only this
+    /// program's own: a service the build carries under `product` that this
+    /// program does not list (it is older than the build) is added in the
+    /// same round, as `install` would put it, so that it does not wait for
+    /// the round of the next build. Only an ordinary service, not a unit
+    /// `install` leaves out, and only if its text can be enabled by a round.
     fn adding_units(
         &mut self,
         manifest: &Manifest,
@@ -1599,12 +1603,19 @@ impl Run<'_, '_> {
             let name = unit.on_lamp();
             if unit.lamp != manifest::PRODUCT_LAMP
                 || name == OWN_UNIT
-                || !crate::install::PRODUCT
-                    .iter()
-                    .any(|(product, _)| *product == name)
+                || crate::install::LEFT_OUT.contains(&name.as_str())
                 || installed.iter().any(|part| part.unit == name)
                 || companions.contains_key(&name)
             {
+                continue;
+            }
+            let listed = crate::install::PRODUCT
+                .iter()
+                .any(|(product, _)| *product == name);
+            if !listed && !crate::install::enabled_when_added(&name) {
+                self.say(&format!(
+                    "{name} is not added: this lamp-update does not know how install enables it; a later round adds it"
+                ));
                 continue;
             }
             // Not there at all: a link (a masked unit) or anything else
@@ -1614,6 +1625,25 @@ impl Run<'_, '_> {
                 _ => continue,
             }
             let text = self.fetch_unit(manifest, unit)?;
+            // A unit this program does not list is read here, since no
+            // other check of this program has seen it: it must start a part
+            // through its `current` link, and ask only for the links a round
+            // writes. A fault is said and the unit left, never the build.
+            if !listed {
+                let fault = if unit::linked(&text).is_none() {
+                    Some(format!(
+                        "{name} is not added: it does not start a part through its current link"
+                    ))
+                } else {
+                    added::wants(&name, &text)
+                        .err()
+                        .map(|why| format!("{why}, so it is not added"))
+                };
+                if let Some(fault) = fault {
+                    self.say(&fault);
+                    continue;
+                }
+            }
             let missing = added::missing(&self.config.root, &text);
             if !missing.is_empty() {
                 self.say(&format!(
@@ -1733,23 +1763,34 @@ impl Run<'_, '_> {
                 writes.extend(these);
             }
         }
-        // The image's files only with the switch on: off, neither the
-        // hardware profile nor any of them is read. On, one that can't be
-        // read is said, and the rest of the build goes on without them.
-        // With the switch off only the journal's files are asked for
-        // (#7254, `manifest::JOURNAL_FILES`).
+        // The image's files only with the switch on: off, none is written
+        // and the hardware profile is not read, except that a build
+        // carrying one of the journal's files (#7254,
+        // `manifest::JOURNAL_FILES`) has those asked for alone, and the
+        // profile read for them. On, one that can't be read is said, and
+        // the rest of the build goes on without them.
         let journal_only = !self.config.image
             && manifest
                 .image
                 .iter()
                 .any(|file| manifest::JOURNAL_FILES.contains(&file.path.as_str()));
-        if !manifest.image.is_empty() && !self.config.image && !journal_only {
+        let others = manifest
+            .image
+            .iter()
+            .any(|file| !manifest::JOURNAL_FILES.contains(&file.path.as_str()));
+        if !manifest.image.is_empty() && !self.config.image && (!journal_only || others) {
             self.say(&format!(
-                "build {}'s image files are not written: {}=on is not set",
+                "build {}'s image files {}are not written: {}=on is not set",
                 manifest.sequence,
+                if journal_only {
+                    "but the journal's "
+                } else {
+                    ""
+                },
                 image::SWITCH
             ));
-        } else if !manifest.image.is_empty() {
+        }
+        if !manifest.image.is_empty() && (self.config.image || journal_only) {
             let steps = match image::variant(&self.config.root) {
                 Ok(Some(variant)) => {
                     let (mut files, shipped) = image::for_variant(&manifest.image, &variant);
@@ -3279,7 +3320,7 @@ impl Run<'_, '_> {
                 "switched, and the state cannot be written: {error}"
             ));
         }
-        self.start_recover_if_on();
+        self.start_recover_if_enabled();
         self.start_added(&backs, build.sequence);
         self.prune(state);
         match held {
@@ -3337,10 +3378,10 @@ impl Run<'_, '_> {
     /// started once here: after the watch passed and the build is kept, so
     /// its exit can never put a build back. A round only enables a unit it
     /// adds (docs/updates.md, "A part added over the air"); without this a
-    /// lamp given recovery, or its switch, would watch only from its next
+    /// lamp given recovery would watch only from its next
     /// start. Starting it when it already runs does nothing; a start that
     /// fails is said and the round stays switched.
-    fn start_recover_if_on(&mut self) {
+    fn start_recover_if_enabled(&mut self) {
         let path = format!("{}{RECOVER_UNIT}", crate::install::UNITS);
         let Ok(text) = fs::read_to_string(self.config.on(&path)) else {
             return;
@@ -3351,35 +3392,25 @@ impl Run<'_, '_> {
                     .iter()
                     .all(|link| fs::symlink_metadata(self.config.on(link)).is_ok())
         });
-        let on = |lamp: &str| self.config.on(lamp);
-        let mut sources = vec![(path.clone(), crate::switches::environment(&text))];
-        sources.extend(crate::install::kept_sources(&on, RECOVER_UNIT, &text, &[]));
-        if !enabled || crate::switches::effective(RECOVER_SWITCH, &sources) != Some("on") {
+        if !enabled {
             return;
         }
         match self.world.systemd.start_unit(RECOVER_UNIT) {
-            Ok(()) => self.say(&format!("started {RECOVER_UNIT}, its switch on")),
+            Ok(()) => self.say(&format!("started {RECOVER_UNIT}")),
             Err(why) => self.say(&format!(
                 "{RECOVER_UNIT} could not be started ({why}); it starts at the next boot"
             )),
         }
     }
 
-    /// lamp-control's switch that keeps it up (#6699), when its unit is
-    /// here, enabled into `lampos.target`, and one of [`CONTROL_SWITCHES`]
-    /// reads `on` through its drop-ins, as install reads a switch. None
-    /// otherwise: a lamp-control off by both exits 0 by design.
-    fn control_kept_up(&self) -> Option<&'static str> {
+    /// Whether lamp-control is kept up (#6699): its unit is here and
+    /// enabled into `lampos.target`. It always serves the owner's side and a
+    /// skill's runs, so one that ended cleanly is started again.
+    fn control_kept_up(&self) -> bool {
         let path = format!("{}{CONTROL_UNIT}", crate::install::UNITS);
-        let text = fs::read_to_string(self.config.on(&path)).ok()?;
         let link = format!("{}/{}.wants/{CONTROL_UNIT}", added::UNITS, added::LAMP);
-        fs::symlink_metadata(self.config.on(&link)).ok()?;
-        let on = |lamp: &str| self.config.on(lamp);
-        let mut sources = vec![(path.clone(), crate::switches::environment(&text))];
-        sources.extend(crate::install::kept_sources(&on, CONTROL_UNIT, &text, &[]));
-        CONTROL_SWITCHES
-            .into_iter()
-            .find(|switch| crate::switches::effective(switch, &sources) == Some("on"))
+        fs::metadata(self.config.on(&path)).is_ok()
+            && fs::symlink_metadata(self.config.on(&link)).is_ok()
     }
 
     /// The long-running parts of `lampos.target` this switch added and
@@ -3423,15 +3454,14 @@ impl Run<'_, '_> {
             .into_iter()
             .filter(|unit| !picked.contains(unit))
             .collect();
-        let control = (!picked.iter().chain(&ended).any(|unit| unit == CONTROL_UNIT))
-            .then(|| self.control_kept_up())
-            .flatten();
-        if picked.is_empty() && ended.is_empty() && control.is_none() {
+        let control =
+            !picked.iter().chain(&ended).any(|unit| unit == CONTROL_UNIT) && self.control_kept_up();
+        if picked.is_empty() && ended.is_empty() && !control {
             return;
         }
         let mut asked = picked.clone();
         asked.extend(ended.iter().cloned());
-        if control.is_some() {
+        if control {
             asked.push(CONTROL_UNIT.to_owned());
         }
         asked.push(added::LAMP.to_owned());
@@ -3473,15 +3503,16 @@ impl Run<'_, '_> {
             )
             .chain(
                 control
+                    .then_some(())
                     .filter(|_| {
                         state(CONTROL_UNIT).is_some_and(|state| {
                             state.ended_cleanly() && !state.skipped_by_condition()
                         })
                     })
-                    .map(|switch| {
+                    .map(|()| {
                         (
                             CONTROL_UNIT.to_owned(),
-                            format!("ended cleanly with {switch} on"),
+                            "ended cleanly, and lamp-control is always kept up".to_owned(),
                         )
                     }),
             )
@@ -4734,7 +4765,15 @@ fn add_units(
     models: &[Model],
     changes: &mut Vec<Change>,
 ) -> Result<(), String> {
-    let enabled = crate::install::enabled();
+    let mut enabled = crate::install::enabled();
+    // A unit of the build that this program does not list is enabled as
+    // `install` enables a service of its kind ([`adding_units`]).
+    enabled.extend(
+        adding
+            .keys()
+            .filter(|name| crate::install::enabled_when_added(name))
+            .cloned(),
+    );
     // Only the links not there yet are the switch's to make and to take
     // away: one already there (an old enable) is left as it is, both ways.
     let wants = |name: &str, text: &str| -> Result<Vec<String>, String> {

@@ -1,5 +1,5 @@
 //! #2176: `forget {about}`, through Voice's production Days client against
-//! the real socket and store, with `LAMP_MEMORY_FORGET_ABOUT` on for this
+//! the real socket and store, with forget-about on for this
 //! test process. All content is synthetic; no provider, credentials,
 //! hardware or network are involved.
 use lamp_gemini::ToolCall;

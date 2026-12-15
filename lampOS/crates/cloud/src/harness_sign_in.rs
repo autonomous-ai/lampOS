@@ -6,8 +6,7 @@
 //! `harness.sign_in.state` and `harness.sign_in.answer`
 //! (`{"id":N,"answer":"yes"}` or `"no"`), each handed to lamp-tasks' own
 //! route for the app (`serve --app-socket`, [`SOCKET`]) as one JSON line
-//! (`app_sign_in_start`, `app_sign_in_state`, `app_sign_in_answer`), as
-//! `guard.on` is handed to lamp-skills. Off unless
+//! (`app_sign_in_start`, `app_sign_in_state`, `app_sign_in_answer`). Off unless
 //! `LAMP_TASKS_SIGN_IN_APP=on`; lamp-tasks needs `--sign-in-by-code` and
 //! `--app-socket` too, so this is not the only gate.
 //!
@@ -732,7 +731,10 @@ pub(crate) mod tests {
 
     /// A short folder of its own: a socket's whole path fits in 103 bytes.
     pub(crate) fn folder(tag: &str) -> PathBuf {
-        let dir = Path::new("/tmp").join(format!("hs-{tag}-{}", std::process::id()));
+        // Place's Debug includes the socket path. A PID like 11234 must not
+        // look like the code prefix the journal test checks for.
+        let pid = std::process::id().to_string().replace("1234", "12-34");
+        let dir = Path::new("/tmp").join(format!("hs-{tag}-{pid}"));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir

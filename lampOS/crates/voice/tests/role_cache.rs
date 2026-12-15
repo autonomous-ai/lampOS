@@ -48,7 +48,6 @@ fn role_cache_rejects_a_read_overtaken_by_forget() {
             .env("TMPDIR", &root)
             .env("LAMP_MEMORY_DAYS", "on")
             .env("LAMP_MEMORY_ROLE", "on")
-            .env("LAMP_MEMORY_FORGET_ALL", "on")
             .env(MODE, mode)
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped())
@@ -86,11 +85,7 @@ fn role_cache_child() {
         "control" => false,
         _ => panic!("expected control or forget child mode"),
     };
-    for flag in [
-        "LAMP_MEMORY_DAYS",
-        "LAMP_MEMORY_ROLE",
-        "LAMP_MEMORY_FORGET_ALL",
-    ] {
+    for flag in ["LAMP_MEMORY_DAYS", "LAMP_MEMORY_ROLE"] {
         assert_eq!(std::env::var(flag).as_deref(), Ok("on"), "{flag}");
     }
     // The public client has no override for these cleanup paths. Refuse a
@@ -156,6 +151,7 @@ fn role_cache_child() {
                     answer
                 }
                 Some("forget_all") => json!({"ok":true,"removed":1}),
+                Some("forget_said") => json!({"ok":true,"removed":0}),
                 Some("session_close") => json!({"ok":true}),
                 other => panic!("unexpected fake memory operation: {other:?}"),
             };

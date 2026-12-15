@@ -133,9 +133,6 @@ fn the_product_unit_is_on_and_stops_v1s_os_server_only_as_it_really_starts() {
         .collect();
     for line in [
         "Environment=LAMP_CLOUD=on",
-        // #2636: the lamp's will, so its record shows it offline about 30 s
-        // after its connection is lost.
-        "Environment=LAMP_CLOUD_OFFLINE_WILL=on",
         "PartOf=lampos.target",
         "WantedBy=lampos.target",
         "ConditionPathExists=/var/lib/lampos-setup/done",
@@ -232,7 +229,7 @@ fn the_attachments_folder_the_unit_may_write_is_the_one_made_at_boot() {
     assert!(!UNIT.contains("LAMP_ATTACHMENTS"));
 }
 
-/// #2562: lamp-cloud's unit may reach lamp-skills' call socket, for guard
+/// The product unit may reach the skills runtime directory.
 /// mode from the app, where lamp-skills' unit makes it (its runtime folder,
 /// given as its `--tools-dir`); a lamp without it still starts (`-`).
 #[test]
@@ -246,7 +243,6 @@ fn the_unit_may_reach_lamp_skills_call_socket_where_lamp_skills_makes_it() {
     assert!(writable.contains(&"-/run/lampos-skills"), "{writable:?}");
     assert!(SKILLS.contains("RuntimeDirectory=lampos-skills\n"));
     assert!(SKILLS.contains("--tools-dir /run/lampos-skills "));
-    assert_eq!(lamp_cloud::guard::SOCKET, "/run/lampos-skills/call.sock");
 }
 
 /// #2813: lamp-cloud's unit may reach lamp-voice's app-make socket, in the
@@ -299,7 +295,7 @@ fn the_unit_may_write_the_apps_staging_folder_and_starts_without_it() {
 
 /// A8 (#6852): the app's removal reaches memory. lamp-cloud's unit names
 /// memory's narrow socket where memory's unit opens it, for lamp-cloud's own
-/// group; the faces page itself stays as `LAMP_FACES_PAGE` sets it.
+/// group.
 #[test]
 fn the_unit_names_memorys_forget_socket_for_its_own_group() {
     const MEMORY: &str = include_str!("../../../../deploy/product/lamp-memory.service");
@@ -321,7 +317,6 @@ fn the_unit_names_memorys_forget_socket_for_its_own_group() {
     let group = flag("--forget-group").unwrap();
     assert!(UNIT.lines().any(|line| line == format!("Group={group}")));
     let eyes = lamp_cloud::faces::Eyes::from(|name| match name {
-        "LAMP_FACES_PAGE" => Some("on".to_owned()),
         "LAMP_EYES_WHO_SOCKET" => Some("/run/lampos-eyes/who.sock".to_owned()),
         "LAMP_MEMORY_FORGET_SOCKET" => Some(socket.clone()),
         _ => None,

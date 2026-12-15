@@ -37,9 +37,9 @@ pub struct RoomActivity {
     /// Whether the sitting's baseline is in, so that leaning in and head
     /// down can be said at all.
     pub baseline: bool,
-    /// This sitting's yawns, as the eyes count them (`LAMP_EYES_YAWN`,
-    /// #3709); 0 while away, or when they are not counted. Left out at 0,
-    /// so an eyes that counts none says what it said before.
+    /// This sitting's yawns (#3709): always 0 now, the eyes no longer count
+    /// them (`LAMP_EYES_YAWN` was deleted); the field stays so a skill that
+    /// reads it still parses. Left out at 0.
     #[serde(default, skip_serializing_if = "no_yawns")]
     pub yawns: u32,
 }

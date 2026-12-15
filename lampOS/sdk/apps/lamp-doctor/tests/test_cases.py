@@ -19,7 +19,7 @@ FIXTURES = [
     ("lamp-voice second: request 42 chat round 2 failed after 8000 ms: chat stream timed out", 42, CALL_CHAT, TIMEOUT, "chat stream timed out", 8000),
     ("lamp-voice second: request 43 chat round 1 failed; the onboarding line's own words are said", 43, CALL_CHAT, ERROR, "chat round 1 failed", None),
     ("lamp-voice second: request 44 the chat refused the look's picture (400); asked again without it", 44, CALL_CHAT, REFUSED, "HTTP 400, the look's picture", None),
-    ("lamp-voice second: request 45 the chat refused the history's 3 kept call message(s) (422); asked again without them (LAMP_HISTORY_KEEPS_CALLS)", 45, CALL_CHAT, REFUSED, "HTTP 422, the kept calls", None),
+    ("lamp-voice second: request 45 the chat refused the history's 3 kept call message(s) (422); asked again without them", 45, CALL_CHAT, REFUSED, "HTTP 422, the kept calls", None),
     ("lamp-voice second: request 46 held line's round failed: chat stream cut failed", 46, CALL_CHAT, ERROR, "chat stream cut failed", None),
     ("lamp-voice second: request 47 said it has hit its usage limit (429s for 3600 s, back at 7 AM)", 47, CALL_CHAT, REFUSED, "usage limit (429)", None),
     ("lamp-voice second: DeepSeek: the person's own key was refused (HTTP 401); this request goes through the relay (LAMP_OWN_KEYS)", None, CALL_CHAT, REFUSED, "HTTP 401, the person's own key", None),

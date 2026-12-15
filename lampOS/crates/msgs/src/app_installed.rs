@@ -3,12 +3,7 @@
 //! lamp-9adf heard "let's do squats with Gym Coach" as "Let's do plus with
 //! 10 codes."). lamp-control tells each installed app's manifest name, its
 //! title, and a one-line summary of what it does, from its English `help`
-//! ([`summary_of`]). The voice reads it only with `LAMP_APP_KNOWN=on`: the
-//! titles join the terms its speech to text listens for, and a running
-//! app's summary is told beside its title in the app tools' section, as a
-//! quoted note that is data, never an instruction. A topic of its own, so
-//! a build one apart on either side reads its own topics as before. Local
-//! to the lamp; no audio.
+//! ([`summary_of`]). Local to the lamp, with no audio.
 use crate::Invalid;
 use lamp_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};

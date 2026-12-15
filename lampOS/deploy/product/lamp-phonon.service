@@ -30,6 +30,8 @@ Environment=LAMP_PHONON_THREADS=1
 Environment=LAMP_PHONON_PIN=big
 # Only the choice, never the person's keys beside it.
 LoadCredential=own_phonon.voice:/etc/lampOS/voice/own/phonon.voice
+# camera/image's folder: only the units that read the camera see it (#10152).
+InaccessiblePaths=-/run/lampos-eyes-image
 ExecStart=/opt/lampOS/phonon/current/lamp-phonon serve --socket /run/lampos-phonon/phonon.sock --state /var/lib/lampos-phonon
 Restart=on-failure
 RestartSec=5s

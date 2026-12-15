@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Goals</title>
+<style>
+/* One typeface, three sizes, two colours of text. Colour carries no meaning except the bar's fill. */
+:root {
+  --bg: #fbfbfd; --card: #ffffff; --ink: #1d1d1f; --rule: #e8e8ed; --track: #e8e8ed; --fill: #1d1d1f; --link: #0066cc; --green: #248a3d; --yellow: #b25000; --red: #d70015;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #000000; --card: #111113; --ink: #f5f5f7; --rule: #26262a; --track: #26262a; --fill: #f5f5f7; --link: #4ba3ff; --green: #30d158; --yellow: #ffd60a; --red: #ff453a; color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #000000; --card: #111113; --ink: #f5f5f7; --rule: #26262a; --track: #26262a; --fill: #f5f5f7; --link: #4ba3ff; --green: #30d158; --yellow: #ffd60a; --red: #ff453a; color-scheme: dark; }
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--bg); color: var(--ink);
+  font: 400 16px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums;
+  padding: 56px clamp(16px, 5vw, 80px) 80px;
+}
+#page { max-width: 1120px; margin: 0 auto; }
+
+header { display: flex; align-items: baseline; justify-content: space-between; gap: 24px; flex-wrap: wrap; margin-bottom: 40px; }
+h1 { margin: 0; font-size: 40px; line-height: 1.1; font-weight: 600; letter-spacing: -0.02em; }
+.when { font-size: 16px; }
+
+.stack { display: grid; gap: 24px; }
+.obj { background: var(--card); border-radius: 20px; padding: 32px 36px 8px; }
+
+.ohead { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 24px; padding-bottom: 20px; }
+.otitle { font-size: 24px; line-height: 1.25; font-weight: 600; letter-spacing: -0.015em; }
+.ometa { font-size: 24px; line-height: 1.25; font-weight: 400; margin-left: 12px; }
+.ometa .sep { margin: 0 8px; }
+.opct { font-size: 24px; font-weight: 600; letter-spacing: -0.015em; }
+
+.kr { display: grid; grid-template-columns: minmax(0, 1.25fr) 120px minmax(0, 0.9fr) minmax(0, 1.4fr);
+  gap: 32px; align-items: start; padding: 20px 0; border-top: 1px solid var(--rule); }
+.kn { font-weight: 500; }
+.kv { text-align: right; white-space: nowrap; }
+.kv b { font-weight: 600; }
+.bar { display: grid; grid-template-columns: 1fr 48px; align-items: center; gap: 12px; height: 24px; }
+.track { height: 4px; background: var(--track); border-radius: 2px; overflow: hidden; }
+.track i { display: block; height: 100%; background: var(--fill); border-radius: 2px; }
+.pct { text-align: right; font-weight: 600; }
+.nx p { margin: 0 0 8px; }
+.nx p:last-child { margin-bottom: 0; }
+.nx .lbl { font-weight: 600; }
+.nx a { color: var(--link); text-decoration: none; }
+.nx a:hover { text-decoration: underline; }
+.err { font-weight: 600; }
+
+@media (max-width: 900px) {
+  .obj { padding: 24px 20px 4px; }
+  .kr { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 16px; }
+  .bar, .nx { grid-column: 1 / -1; }
+  .ometa { display: block; margin: 4px 0 0; }
+}
+.kn .ag { font-weight: 400; margin-top: 2px; } .when a { color: var(--link); text-decoration: none; }
+.khead { font-weight: 600; padding: 12px 0; } .khead .kv { white-space: nowrap; }
+@media (max-width: 900px) { .khead { display: none; } }
+.kr { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.1fr) minmax(0, 1.5fr) !important; }
+.bar { grid-template-columns: 1fr auto !important; } .pct { min-width: 96px; white-space: nowrap; }
+@media (max-width: 900px) { .kr { grid-template-columns: 1fr !important; } }
+.kr { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1.05fr) minmax(0, 0.5fr) minmax(0, 1.35fr) !important; gap: 24px !important; }
+.abs a, .kn a, .kt a { color: var(--link); text-decoration: none; } .abs .lbl { font-weight: 600; }
+@media (max-width: 900px) { .kr { grid-template-columns: 1fr !important; } }
+.prog .bar { grid-template-columns: 1fr 52px !important; } .prog .pct { min-width: 0 !important; } .prog .abs { margin-top: 4px; }
+.kn .fig { font-weight: 700; }
+.ohead .ometa { margin-left: 0; text-align: right; }
+.lr { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr) minmax(0,2fr); gap: 32px; padding: 14px 0; border-top: 1px solid var(--rule); }
+
+/* 15 Dec: one simple row a goal (goal with its number first, progress, owner) and a Detail pop-up for the rest. */
+.kr.g4 { grid-template-columns: minmax(0, 1.6fr) 112px minmax(0, 1.1fr) minmax(0, 0.8fr) 84px !important; gap: 24px !important; align-items: center; padding: 16px 0; }
+.kr.g4.khead { padding: 12px 0; }
+.kr.g4 .kn .fig { font-weight: 700; }
+.kr.g4 .prog .abs { margin-top: 2px; font-size: 14px; }
+.kd { text-align: right; }
+.kdl { white-space: nowrap; }
+.dbtn { font: inherit; font-size: 14px; line-height: 1.2; color: var(--ink); background: transparent; border: 1px solid var(--rule); border-radius: 999px; padding: 6px 14px; cursor: pointer; white-space: nowrap; }
+.dbtn:hover, .dbtn:focus-visible { border-color: var(--ink); outline: none; }
+dialog#dlg { width: min(680px, calc(100vw - 32px)); max-height: calc(100vh - 64px); border: 0; border-radius: 20px; padding: 28px 32px; background: var(--card); color: var(--ink); box-shadow: 0 24px 64px rgba(0,0,0,.25); }
+dialog#dlg::backdrop { background: rgba(0,0,0,.4); }
+.dhead { display: flex; justify-content: space-between; align-items: start; gap: 16px; }
+.dhead h2 { margin: 0; font-size: 20px; line-height: 1.35; font-weight: 600; text-wrap: balance; }
+.dclose { font: inherit; font-size: 28px; line-height: 1; background: none; border: 0; color: var(--ink); cursor: pointer; padding: 0 4px; }
+#dm { margin: 8px 0 16px; font-size: 15px; }
+#dd p { margin: 0 0 12px; }
+#dd a, #dm a { color: var(--link); text-decoration: none; } #dd a:hover { text-decoration: underline; }
+@media (max-width: 900px) {
+  .kr.g4 { grid-template-columns: minmax(0, 1fr) 84px !important; gap: 8px 16px !important; }
+  .kr.g4 .kn { grid-column: 1; grid-row: 1; } .kr.g4 .kd { grid-column: 2; grid-row: 1; }
+  .kr.g4 .prog, .kr.g4 .ka, .kr.g4 .kdl { grid-column: 1 / -1; }
+  dialog#dlg { padding: 22px 20px; }
+}
+
+/* 15 Dec 07:4x: no progress bar; Target and Current columns; the current is highlighted by where it stands. */
+:root { --met-bg: #d3f2da; --near-bg: #ffecb3; --far-bg: #ffd6d4; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --met-bg: #1f4a2a; --near-bg: #574511; --far-bg: #5c2523; } }
+:root[data-theme="dark"] { --met-bg: #1f4a2a; --near-bg: #574511; --far-bg: #5c2523; }
+.kr.g6 { display: grid; grid-template-columns: minmax(0, 1.7fr) 104px minmax(0, 0.6fr) minmax(0, 0.8fr) minmax(0, 0.85fr) 84px !important; gap: 20px !important; align-items: center; padding: 16px 0; border-top: 1px solid var(--rule); }
+.kr.g6.khead { padding: 12px 0; font-weight: 600; }
+.kr.g6 .kn .fig { font-weight: 700; }
+.ktg { white-space: nowrap; }
+.cur { display: inline-block; padding: 3px 10px; border-radius: 8px; font-weight: 600; color: var(--ink); line-height: 1.35; }
+.cur.met { background: var(--met-bg); } .cur.near { background: var(--near-bg); } .cur.far { background: var(--far-bg); }
+.cur.none { font-weight: 400; padding-left: 0; }
+#dm .sep { margin: 0 2px; }
+@media (max-width: 900px) {
+  .kr.g6 { grid-template-columns: minmax(0, 1fr) 84px !important; gap: 6px 16px !important; }
+  .kr.g6 .kn { grid-column: 1; grid-row: 1; } .kr.g6 .kd { grid-column: 2; grid-row: 1; }
+  .kr.g6 .kdl, .kr.g6 .ktg, .kr.g6 .kcu, .kr.g6 .ka { grid-column: 1 / -1; }
+  .kr.g6 .kdl::before { content: 'Deadline '; font-weight: 600; } .kr.g6 .ktg::before { content: 'Target '; font-weight: 600; }
+  .kr.g6.khead { display: none; }
+}
+
+/* 15 Dec 07:5x: no Detail button; a click on the row opens its detail. */
+:root { --hover: #f2f2f5; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --hover: #1c1c1f; } }
+:root[data-theme="dark"] { --hover: #1c1c1f; }
+.kr.g6 { grid-template-columns: minmax(0, 1.8fr) 104px minmax(0, 0.6fr) minmax(0, 0.7fr) minmax(0, 0.9fr) !important; margin: 0 -12px; padding-left: 12px !important; padding-right: 12px !important; }
+.kr.g6[data-i] { cursor: pointer; }
+.kr.g6[data-i]:hover, .kr.g6[data-i]:focus-visible { background: var(--hover); outline: none; }
+@media (max-width: 900px) {
+  .kr.g6 { grid-template-columns: minmax(0, 1fr) !important; }
+  .kr.g6 .kn { grid-column: 1; grid-row: 1; }
+}
+.miss { color: var(--red); font-weight: 700; } .hu { white-space: nowrap; }
+
+/* 15 Dec 07:5x: each section starts with its area as a tag (VOICE, VISION, ...), then its objective. */
+:root { --tag-bg: #e8e8ed; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --tag-bg: #2c2c30; } }
+:root[data-theme="dark"] { --tag-bg: #2c2c30; }
+.ohd { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.otag { font-size: 13px; line-height: 1; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink); background: var(--tag-bg); padding: 7px 10px; border-radius: 6px; white-space: nowrap; }
+
+/* 15 Dec 07:5x: no deadline column; a goal stays until it is met. Four columns. */
+.kr.g6 { grid-template-columns: minmax(0, 2fr) minmax(0, 0.6fr) minmax(0, 0.7fr) minmax(0, 0.9fr) !important; }
+@media (max-width: 900px) { .kr.g6 { grid-template-columns: minmax(0, 1fr) !important; } }
+
+/* 15 Dec 08:0x: a goal is one line; the detail keeps the full key result. */
+@media (min-width: 901px) { .kr.g6 .kn { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } }
+
+/* 15 Dec 09:1x: filter All / Doing / Done; done goals carry a check. */
+header .hr { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
+.seg2 { display: inline-flex; background: var(--tag-bg); border-radius: 10px; padding: 3px; gap: 2px; }
+.fbtn { font: inherit; font-size: 14px; font-weight: 600; color: var(--ink); background: transparent; border: 0; border-radius: 8px; padding: 6px 14px; cursor: pointer; }
+.fbtn.on { background: var(--card); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+.kn .ok { color: var(--green); font-weight: 700; }
+.none { font-size: 18px; }
+
+/* 15 Dec 09:2x: the area tag pops: a solid blue pill (never green, yellow or red, which mean where a goal stands). */
+:root { --tagx-bg: #0a66d8; --tagx-ink: #ffffff; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --tagx-bg: #4ba3ff; --tagx-ink: #08111f; } }
+:root[data-theme="dark"] { --tagx-bg: #4ba3ff; --tagx-ink: #08111f; }
+.otag { background: var(--tagx-bg) !important; color: var(--tagx-ink) !important; }
+</style>
+</head>
+<body>
+<div id="page"></div>
+<dialog id="dlg" aria-labelledby="dt"><div class="dhead"><h2 id="dt"></h2><button type="button" class="dclose" aria-label="Close">×</button></div><div id="dm"></div><div id="dd"></div></dialog>
+<script>
+// This page only renders Goals.md on the lampOS repo's `okr` branch. All data lives in that file.
+const SRC = 'Goals.md';
+const REMOTE = 'https://raw.githubusercontent.com/autonomous-ai/lampOS/lamp-voice/goals/Goals.md';
+const FILE = 'Goals.md';
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// Markdown links and bold inside a cell, after escaping.
+const md = s => esc(s).replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
+const numOf = s => { const m = String(s).replace(/,/g, '').match(/-?\d+(\.\d+)?/); return m ? parseFloat(m[0]) : null; };
+// "old → now → goal" at a cell's head (the Lead's form, 10 Dec): the middle part is the value now.
+const nowOf = s => { const m = String(s).match(/^[^→;(]*→\s*([^→;]*?)\s*→/); return m ? m[1] : String(s); };
+function parse(text) {
+  const areas = []; const lamps = []; let cur = null; let lampsOn = false;
+  for (const raw of text.split('\n')) {
+    const line = raw.trim();
+    if (/^##\s+Lamps\s*$/.test(line)) { cur = null; lampsOn = true; continue; }
+    if (/^##\s/.test(line)) { lampsOn = false; cur = null; }
+    if (lampsOn && line.startsWith('|') && !/^\|\s*-/.test(line) && !/^\|\s*Lamp\s*\|/.test(line)) { const c = line.split('|').slice(1, -1).map(x => x.trim()); if (c.length >= 2) lamps.push({lamp: c[0], owner: c[1], note: c[2] || ''}); continue; }
+    // An area is any '## Name' heading but Lamps and Done; since 15 Dec it has no owner (a section can have several).
+    const h = line.match(/^##\s+(.+?)(?:\s*·\s*@?(\S+))?\s*$/);
+    if (h && /^(Lamps|Done)$/i.test(h[1].trim())) continue;
+    if (h) { cur = {area: h[1], owner: h[2] || '', title: '', krs: []}; areas.push(cur); continue; }
+    if (!cur) continue;
+    const t = line.match(/^\*\*(.+)\*\*$/);
+    if (t && !cur.title) { cur.title = t[1]; continue; }
+    if (/^\|\s*Goal\s*\|/i.test(line)) { cur.cols = line.split('|').slice(1, -1).map(x => x.trim().toLowerCase()); continue; }
+    if (!line.startsWith('|') || /^\|\s*-/.test(line) || /^\|\s*#\s*\|/.test(line)) continue;
+    const c = line.split('|').slice(1, -1).map(x => x.trim());
+    // Goals.md since 15 Dec: four columns, goal | progress | owner | detail. The goal starts with its number (the key
+    // result folded in): a leading ≤, or a target of 0, means lower is better. Progress is "old → now"; the part after
+    // the last arrow is the value now. Everything else lives in the detail, shown in a pop-up.
+    // Since 15 Dec 07:3x: goal | deadline | progress | owner | detail, read by the header's names.
+    const ix = name => (cur.cols || []).indexOf(name);
+    // Since 15 Dec 07:4x (the owner: no progress bar, a target and a current column, the current coloured):
+    // goal | deadline | target | current | owner | detail. A target led by ≤, or a target of 0, means lower is better.
+    if (ix('target') >= 0 && ix('current') >= 0 && c.length === (cur.cols || []).length) {
+      const goalRaw = c[ix('goal')], done = /^✓/.test(goalRaw), goal = goalRaw.replace(/^✓\s*/, ''), deadline = ix('deadline') >= 0 ? c[ix('deadline')] : '', target = c[ix('target')], current = c[ix('current')];
+      const owner = ix('owner') >= 0 ? c[ix('owner')] : '', detail = ix('detail') >= 0 ? c[ix('detail')] : '';
+      const sign = (target.match(/^\s*(≤|≥|<=|>=)/) || [])[1];
+      const isDate = /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun)\s+\d{1,2}\s+[A-Z][a-z]{2}/.test(target);
+      const tv = isDate ? null : numOf(target);
+      const lower = sign ? (sign === '≤' || sign === '<=') : tv === 0;
+      const nv = isDate || current === '' || /^(—|-|not |no |unproven|none)/i.test(current) ? null : numOf(current);
+      // For a date target: done (green), in progress (yellow), not started (red).
+      // A date target, or a goal with no number whose current is a status word (the Brain designs): done (green), in progress (yellow), not started (red).
+      const worded = tv == null && /^(done|works|shipped|live|released|in progress|started|draft|testing|not started)/i.test(current);
+      const status = !(isDate || worded) ? null : /^(done|works|shipped|live|released)/i.test(current) ? 'met' : /^(in progress|started|draft|testing)/i.test(current) ? 'near' : /^not started/i.test(current) ? 'far' : 'none';
+      cur.krs.push({n: String(cur.krs.length + 1), goal, agent: owner, target, now: current, current, measured: '', next: '', due: deadline, detail, tv, nv, lower, status, done});
+      continue;
+    }
+    if (ix('deadline') >= 0 && ix('detail') >= 0 && c.length === (cur.cols || []).length) {
+      const goal = c[ix('goal')], prog = c[ix('progress')], owner = c[ix('owner')], detail = c[ix('detail')], deadline = c[ix('deadline')];
+      const lead = goal.match(/^\s*(≤|≥|<=|>=)?\s*(-?\d+(?:\.\d+)?)/);
+      const sign = lead && lead[1];
+      const tv = lead ? parseFloat(lead[2]) : null;
+      const lower = sign ? (sign === '≤' || sign === '<=') : tv === 0;
+      const nowTxt = prog.includes('→') ? prog.split('→').pop().trim() : prog.trim();
+      const nv = nowTxt === '' || /^(—|-|not |no |unproven|none)/i.test(nowTxt) ? null : numOf(nowTxt);
+      cur.krs.push({n: String(cur.krs.length + 1), goal, agent: owner, target: goal, now: prog, measured: '', next: '', due: deadline, detail, tv, nv, lower});
+      continue;
+    }
+    if (c.length === 4) {
+      const [goal, prog, owner, detail] = c;
+      const lead = goal.match(/^\s*(≤|≥|<=|>=)?\s*(-?\d+(?:\.\d+)?)/);
+      const sign = lead && lead[1];
+      const tv = lead ? parseFloat(lead[2]) : null;
+      const lower = sign ? (sign === '≤' || sign === '<=') : tv === 0;
+      const nowTxt = prog.includes('→') ? prog.split('→').pop().trim() : prog.trim();
+      const nv = nowTxt === '' || /^(—|-|not |no |unproven|none)/i.test(nowTxt) ? null : numOf(nowTxt);
+      cur.krs.push({n: String(cur.krs.length + 1), goal, agent: owner, target: goal, now: prog, measured: '', next: '', due: '', detail, tv, nv, lower});
+      continue;
+    }
+    // Goals.md since 8 Dec: five columns, goal | key result | progress | agent | next step. The older eight still read.
+    if (c.length !== 5 && c.length < 8) continue;
+    const [n, goal, agent, target, now, measured, next, due] = c.length === 5
+      ? [String(cur.krs.length + 1), c[0], c[3], c[1], c[2], '', c[4], ''] : c;
+    // Lower is better when the key result's FIRST sign is ≤, or when it is a bare 0 ("0 problems missed").
+    const sign = (target.match(/[≤≥]|<=|>=/) || [])[0];
+    const lower = sign ? (sign === '≤' || sign === '<=') : /^\s*0\b/.test(target);
+    cur.krs.push({n, goal, agent, target, now, measured, next, due,
+      tv: /to set|shipped/i.test(target) ? null : numOf(target.replace(/of\s+\d+/, '')),
+      nv: (x => x === '—' || x === '' || /^(not |no )/i.test(x) ? null : numOf(x))(nowOf(now)), lower});
+  }
+  return {areas, lamps};
+}
+function progress(now, goal, lower) {
+  if (now == null || goal == null) return null;
+  if (lower) return now <= goal ? 1 : (goal <= 0 ? 0 : goal / now);
+  return goal <= 0 ? 1 : Math.min(1, now / goal);
+}
+const col = p => p == null ? '--ink' : p >= 0.7 ? '--green' : p >= 0.4 ? '--yellow' : '--red';
+// The goal's figure in bold: its first number with its sign and unit (≤ 1.5 s, 95%, 10 of 10, 100×).
+// The goal's leading figure in bold (≤ 1.5 s, 95%, 10 of 10, 100×). Only at the start of the text: a goal with no leading
+// number gets none, so the digits of an escaped character (the &#39; of an apostrophe) are never touched.
+const hl = h => h.replace(/^((?:[≤≥]\s*)?\d+(?:\.\d+)?(?:\s*(?:%|×|of\s+\d+|s\b|min\b))?)/, '<b class="fig">$1</b>');
+const pc = p => p == null ? '—' : Math.round(p * 100) + '%';
+// A measurement over a day old: its date is before yesterday.
+function old(measured) {
+  const m = String(measured).match(/^(\d{1,2})\s+([A-Z][a-z]{2})/);
+  if (!m) return false;
+  const d = new Date(`${m[1]} ${m[2]} ${new Date().getFullYear()} 23:59`);
+  return !isNaN(d) && Date.now() - d > 24 * 3600e3;
+}
+function lampCard(lamps) {
+  if (!lamps.length) return '';
+  const rows = lamps.map(l => `<div class="lr"><div><b>${esc(l.lamp)}</b></div><div>${md(l.owner)}</div><div>${md(l.note)}</div></div>`).join('');
+  return `<section class="obj"><div class="ohead"><div><span class="otitle">Lamps</span></div><div class="ometa">${lamps.length}</div></div><div class="lr khead"><div>Lamp</div><div>Owner</div><div>Note</div></div>${rows}</section>`;
+}
+// Which goals show: doing (the default, the owner 15 Dec), all or done; remembered per viewer when the browser allows it.
+let FILTER = (() => { try { return localStorage.getItem('goalsFilter2') || 'doing'; } catch (e) { return 'doing'; } })();
+let LAST = null;
+// The detail of each row, opened in a pop-up by its Detail button.
+const DETAILS = [];
+const owner = o => md(o).replace(/^\?\?\?/, '<span class="miss">???</span>').replace(/\s*(\([^()]*\))\s*$/, ' <span class="hu">$1</span>');
+// Where a current value stands: met (green), at least 70% of the way (yellow), short of that (red), no number (none).
+const stand = p => p == null ? 'none' : p >= 1 ? 'met' : p >= 0.7 ? 'near' : 'far';
+function render(areas, log, lamps = []) {
+  DETAILS.length = 0;
+  const keep = k => FILTER === 'all' || (FILTER === 'done' ? k.done : !k.done);
+  const sections = areas.map(o => {
+    const shown = o.krs.filter(keep);
+    if (!shown.length) return '';
+    const krs = shown.map(k => {
+      const p = progress(k.nv, k.tv, k.lower);
+      const cur = k.current ?? (String(k.now || '').includes('→') ? String(k.now).split('→').pop().trim() : k.now) ?? '';
+      const detail = k.detail || [k.target && k.target !== k.goal ? `**Key result:** ${k.target}` : '', k.next ? `**Next:** ${k.next}` : ''].filter(Boolean).join(' ');
+      const st = k.status || stand(p);
+      const i = DETAILS.push({goal: k.goal, owner: k.agent, target: k.target, current: cur, due: k.due, st, detail}) - 1;
+      return `<div class="kr g6"${detail ? ` data-i="${i}" role="button" tabindex="0" aria-label="Detail"` : ''}>
+        <div class="kn">${k.done ? '<span class="ok" title="Done">✓</span> ' : ''}${hl(md(k.goal))}</div>
+        <div class="ktg">${md(k.target !== k.goal ? k.target : '—')}</div>
+        <div class="kcu"><span class="cur ${st}">${md(cur || 'not measured')}</span></div>
+        <div class="ka">${owner(k.agent)}</div>
+      </div>`;
+    }).join('');
+    return `<section class="obj"><div class="ohead">
+        <div class="ohd"><span class="otag">${esc(o.area)}</span><span class="otitle">${md(o.title || o.area)}</span></div>
+        </div><div class="kr g6 khead"><div>Goal</div><div>Target</div><div>Current</div><div>Owner</div></div>${krs}</section>`;
+  }).join('');
+  // The update time reads as an age (the owner, 15 Dec); no file link.
+  const u = log && log.updated ? new Date(log.updated) : null;
+  const hm = u ? u.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit', hour12: false}) : '';
+  // "Updated 30m ago", "Updated 5h ago", "Updated 2d ago"; the exact date and time on hover.
+  const ago = u ? (m => m < 1 ? 'just now' : m < 60 ? `${m}m ago` : m < 1440 ? `${Math.floor(m / 60)}h ago` : `${Math.floor(m / 1440)}d ago`)(Math.floor((Date.now() - u) / 60000)) : '';
+  const full = u ? `${u.toLocaleDateString([], {weekday: 'short', day: 'numeric', month: 'short'})}, ${hm}` : '';
+  const when = u ? `<span title="${esc(full)}">Updated ${ago}</span>` : '';
+  document.getElementById('page').innerHTML = `<header><h1>Another species, a living thing</h1>
+    <div class="hr"><div class="seg2" role="tablist">${['all', 'doing', 'done'].map(f => `<button type="button" class="fbtn${FILTER === f ? ' on' : ''}" data-f="${f}">${f[0].toUpperCase() + f.slice(1)}</button>`).join('')}</div><div class="when">${when}</div></div></header><div class="stack">${sections || '<p class="none">No goals here.</p>'}</div>`;
+}
+// The pop-up: the goal, its progress and owner, then the detail split at its labels (Key result, Progress, Next).
+function openDetail(i) {
+  const d = DETAILS[i]; if (!d) return;
+  const dlg = document.getElementById('dlg');
+  document.getElementById('dt').innerHTML = hl(md(d.goal));
+  document.getElementById('dm').innerHTML = `<span class="cur ${d.st}">${md(d.current || 'not measured')}</span> <span class="sep">of</span> ${md(d.target || '—')} · ${owner(d.owner)}`;
+  document.getElementById('dd').innerHTML = String(d.detail).split(/(?=\*\*(?:Key result|Progress|Next|Due):\*\*)/).map(x => x.trim()).filter(Boolean).map(x => `<p>${md(x)}</p>`).join('');
+  if (typeof dlg.showModal === 'function') dlg.showModal(); else dlg.setAttribute('open', '');
+}
+document.addEventListener('click', e => {
+  const f = e.target.closest && e.target.closest('.fbtn');
+  if (f) { FILTER = f.dataset.f; try { localStorage.setItem('goalsFilter2', FILTER); } catch (err) {} if (LAST) render(...LAST); return; }
+  const row = e.target.closest && !e.target.closest('a') && e.target.closest('.kr[data-i]');
+  if (row) { openDetail(+row.dataset.i); return; }
+  const dlg = document.getElementById('dlg');
+  if (e.target.closest && e.target.closest('.dclose') || e.target === dlg) dlg.close ? dlg.close() : dlg.removeAttribute('open');
+});
+async function load() {
+  try {
+    // Goals.md beside the page (a checkout of the okr branch, or this Mac's server); opened as a file, the page reads
+    // the newest goals/Goals.md straight from lamp-voice on GitHub instead.
+    let text = null;
+    try { const r = await fetch(SRC, {cache: 'no-store'}); if (r.ok) text = await r.text(); } catch (e) {}
+    if (text == null) {
+      const r = await fetch(REMOTE, {cache: 'no-store'});
+      if (!r.ok) throw new Error('Goals.md ' + r.status);
+      text = await r.text();
+    }
+    let log = null;
+    if (!log || !log.updated) {
+      const m = text.match(/Updated \w{3} (\d{1,2}) ([A-Z][a-z]{2}) (\d{2}):(\d{2})/);
+      if (m) { const d = new Date(`${m[1]} ${m[2]} ${new Date().getFullYear()} ${m[3]}:${m[4]}:00 GMT+0700`); if (!isNaN(d)) log = {updated: d.toISOString()}; }
+    }
+    const {areas, lamps} = parse(text);
+    LAST = [areas, log, lamps];
+    render(areas, log, lamps);
+  } catch (e) { document.getElementById('page').innerHTML = `<p class="err">Couldn't load Goals.md (${esc(e.message)}).</p>`; }
+}
+document.addEventListener('keydown', e => {
+  const row = e.target.closest && e.target.closest('.kr[data-i]');
+  if (row && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openDetail(+row.dataset.i); }
+});
+load(); setInterval(load, 60e3);
+</script>
+</body>
+</html>

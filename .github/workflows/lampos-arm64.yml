@@ -127,6 +127,11 @@ on:
       - '.github/workflows/lampos-cdn-probe.yml'
       - '.github/scripts/lampos-stable-notes*.py'
       - '.github/tools/lampos-promote/**'
+  # lamp-voice's merge queue (#9674, 11 Dec): each group's commit runs as
+  # lamp-voice's push does, every crate on three shards, and
+  # lampos-required.yml waits for it.
+  merge_group:
+    types: [checks_requested]
   workflow_dispatch:
     inputs:
       full:
@@ -275,6 +280,14 @@ jobs:
         run: |
           # The runner's mirror can stop resolving (azure.archive.ubuntu.com, #6429):
           # apt-get update exits 0 on fetch failures unless --error-on=any; then point the sources at a mirror that answers and try once more.
+          # The runner image's own third-party apt sources (packages.microsoft.com and the like): nothing is installed from
+          # them, and with --error-on=any one that answers 403 fails the job (train 1468). Ubuntu's own stay: ubuntu.sources,
+          # and any that names an Ubuntu archive or the image's mirror list (mirror+file:).
+          for s in /etc/apt/sources.list.d/*; do
+            [ -f "$s" ] || continue
+            [ "${s##*/}" = ubuntu.sources ] && continue
+            grep -qE '(archive|security|ports)\.ubuntu\.com|mirror\+file:' "$s" || { echo "apt: without $s"; sudo rm -f "$s"; }
+          done
           if ! sudo apt-get -o DPkg::Lock::Timeout=300 --error-on=any update; then
             # Every *.ubuntu.com name stopped resolving on GitHub's runners (11 Nov), so
             # take the first mirror outside that domain that serves this release.
@@ -307,14 +320,25 @@ jobs:
         run: |
           curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.96.0 -c clippy -c rustfmt
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: no new boolean feature flags in product code
+        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+        run: |
+          python3 -B -I lampOS/tools/feature-flag-check/check-test.py
+          python3 -B -I lampOS/tools/feature-flag-check/check.py HEAD^1 HEAD
+      - name: waiting switches can only disappear
+        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+        run: |
+          git show HEAD^1:lampOS/docs/switches.md > "$RUNNER_TEMP/base-switches.md"
+          rustc --edition=2024 --test lampOS/crates/voice-eval/tests/it/switches.rs -o "$RUNNER_TEMP/register-test"
+          LAMPOS_SWITCHES_BASE="$RUNNER_TEMP/base-switches.md" "$RUNNER_TEMP/register-test"
       # A train's pull request restores only a cache lamp-voice's push saved, by
       # its exact key, or builds cold: lamp-voice may publish this build (#6556),
       # and an entry an earlier head saved in the pull request's own scope must
       # never reach it (the Reviewer-lead's HOLD on #6563). lampos-reuse.py
       # checks the key each job restored (their markers) has no such entry.
-      - name: lamp-voice's newest cache (a train's pull request)
+      - name: lamp-voice's newest cache (a train's pull request or a merge group)
         id: lv
-        if: ${{ runner.environment == 'github-hosted' && !inputs.full && startsWith(github.head_ref, 'first/train-') }}
+        if: ${{ runner.environment == 'github-hosted' && !inputs.full && (startsWith(github.head_ref, 'first/train-') || github.event_name == 'merge_group') }}
         env:
           GH_TOKEN: ${{ github.token }}
           PREFIX: lampos-arm64-u2204-${{ hashFiles('lampOS/Cargo.lock') }}-
@@ -329,7 +353,7 @@ jobs:
         # Not for the full run, which builds cold (see the top). Not on the
         # Studio: it builds lamp-voice cold, and the cache job below renews
         # this one for pull requests. A train's: lamp-voice's exact key, no prefix.
-        if: ${{ runner.environment == 'github-hosted' && !inputs.full && (!startsWith(github.head_ref, 'first/train-') || steps.lv.outputs.key != '') }}
+        if: ${{ runner.environment == 'github-hosted' && !inputs.full && (!(startsWith(github.head_ref, 'first/train-') || github.event_name == 'merge_group') || steps.lv.outputs.key != '') }}
         uses: actions/cache/restore@v4
         with:
           path: |
@@ -338,8 +362,8 @@ jobs:
             lampOS/target
           key: ${{ steps.lv.outputs.key || format('lampos-arm64-u2204-{0}-{1}', hashFiles('lampOS/Cargo.lock'), github.sha) }}
           restore-keys: |
-            ${{ !startsWith(github.head_ref, 'first/train-') && format('lampos-arm64-u2204-{0}-', hashFiles('lampOS/Cargo.lock')) || '' }}
-            ${{ !startsWith(github.head_ref, 'first/train-') && 'lampos-arm64-u2204-' || '' }}
+            ${{ !(startsWith(github.head_ref, 'first/train-') || github.event_name == 'merge_group') && format('lampos-arm64-u2204-{0}-', hashFiles('lampOS/Cargo.lock')) || '' }}
+            ${{ !(startsWith(github.head_ref, 'first/train-') || github.event_name == 'merge_group') && 'lampos-arm64-u2204-' || '' }}
       - name: unchanged source files get the cached build's times back
         if: ${{ !inputs.full }}
         run: python3 -I .github/scripts/lampos-source-times.py
@@ -387,11 +411,11 @@ jobs:
           overwrite: true
       # The cache this job restored, `none` when cold, as arm64-release records its
       # own: lamp-voice's push reuses this run only when each is lamp-voice's alone.
-      - name: record the restored cache (a train's pull request)
-        if: startsWith(github.head_ref, 'first/train-')
+      - name: record the restored cache (a train's pull request or a merge group)
+        if: (startsWith(github.head_ref, 'first/train-') || github.event_name == 'merge_group')
         run: echo "$GITHUB_SHA" > "$RUNNER_TEMP/tested-commit"
       - uses: actions/upload-artifact@v4
-        if: startsWith(github.head_ref, 'first/train-')
+        if: (startsWith(github.head_ref, 'first/train-') || github.event_name == 'merge_group')
         timeout-minutes: 10
         with:
           name: lampos-arm64-cache-key-build-${{ steps.cache.outputs.cache-matched-key || 'none' }}
@@ -438,6 +462,14 @@ jobs:
         run: |
           # The runner's mirror can stop resolving (azure.archive.ubuntu.com, #6429):
           # apt-get update exits 0 on fetch failures unless --error-on=any; then point the sources at a mirror that answers and try once more.
+          # The runner image's own third-party apt sources (packages.microsoft.com and the like): nothing is installed from
+          # them, and with --error-on=any one that answers 403 fails the job (train 1468). Ubuntu's own stay: ubuntu.sources,
+          # and any that names an Ubuntu archive or the image's mirror list (mirror+file:).
+          for s in /etc/apt/sources.list.d/*; do
+            [ -f "$s" ] || continue
+            [ "${s##*/}" = ubuntu.sources ] && continue
+            grep -qE '(archive|security|ports)\.ubuntu\.com|mirror\+file:' "$s" || { echo "apt: without $s"; sudo rm -f "$s"; }
+          done
           if ! sudo apt-get -o DPkg::Lock::Timeout=300 --error-on=any update; then
             # Every *.ubuntu.com name stopped resolving on GitHub's runners (11 Nov), so
             # take the first mirror outside that domain that serves this release.
@@ -483,9 +515,9 @@ jobs:
       - name: stable promotion tests (offline, disposable test key)
         run: cargo test --locked --manifest-path .github/tools/lampos-promote/Cargo.toml
       # As the build job: a train's pull request restores only lamp-voice's cache (#6556).
-      - name: lamp-voice's newest cache (a train's pull request)
+      - name: lamp-voice's newest cache (a train's pull request or a merge group)
         id: lv
-        if: ${{ runner.environment == 'github-hosted' && !inputs.full && startsWith(github.head_ref, 'first/train-') }}
+        if: ${{ runner.environment == 'github-hosted' && !inputs.full && (startsWith(github.head_ref, 'first/train-') || github.event_name == 'merge_group') }}
         env:
           GH_TOKEN: ${{ github.token }}
           PREFIX: lampos-arm64-u2204-${{ hashFiles('lampOS/Cargo.lock') }}-
@@ -500,7 +532,7 @@ jobs:
         # Not for the full run, which builds cold (see the top). Not on the
         # Studio, as the build job. This job saves no cache: the build job's holds
         # this one's targets too. A train's: lamp-voice's exact key, no prefix.
-        if: ${{ runner.environment == 'github-hosted' && !inputs.full && (!startsWith(github.head_ref, 'first/train-') || steps.lv.outputs.key != '') }}
+        if: ${{ runner.environment == 'github-hosted' && !inputs.full && (!(startsWith(github.head_ref, 'first/train-') || github.event_name == 'merge_group') || steps.lv.outputs.key != '') }}
         uses: actions/cache/restore@v4
         with:
           path: |
@@ -509,8 +541,8 @@ jobs:
             lampOS/target
           key: ${{ steps.lv.outputs.key || format('lampos-arm64-u2204-{0}-{1}', hashFiles('lampOS/Cargo.lock'), github.sha) }}
           restore-keys: |
-            ${{ !startsWith(github.head_ref, 'first/train-') && format('lampos-arm64-u2204-{0}-', hashFiles('lampOS/Cargo.lock')) || '' }}
-            ${{ !startsWith(github.head_ref, 'first/train-') && 'lampos-arm64-u2204-' || '' }}
+            ${{ !(startsWith(github.head_ref, 'first/train-') || github.event_name == 'merge_group') && format('lampos-arm64-u2204-{0}-', hashFiles('lampOS/Cargo.lock')) || '' }}
+            ${{ !(startsWith(github.head_ref, 'first/train-') || github.event_name == 'merge_group') && 'lampos-arm64-u2204-' || '' }}
       - name: unchanged source files get the cached build's times back
         if: ${{ !inputs.full }}
         run: python3 -I .github/scripts/lampos-source-times.py
@@ -573,11 +605,11 @@ jobs:
           retention-days: 7
       # A train's pull request names the merge commit it tested, so lamp-voice's
       # push can publish this build when its tree is the same (#6556).
-      - name: name the tested merge commit (a train's pull request)
-        if: startsWith(github.head_ref, 'first/train-')
+      - name: name the tested merge commit (a train's pull request or a merge group)
+        if: (startsWith(github.head_ref, 'first/train-') || github.event_name == 'merge_group')
         run: echo "$GITHUB_SHA" > "$RUNNER_TEMP/tested-commit"
       - uses: actions/upload-artifact@v4
-        if: startsWith(github.head_ref, 'first/train-')
+        if: (startsWith(github.head_ref, 'first/train-') || github.event_name == 'merge_group')
         timeout-minutes: 10
         with:
           name: lampos-arm64-tested-${{ github.sha }}
@@ -586,7 +618,7 @@ jobs:
       # And the cache it restored, `none` when cold: lamp-voice's push reuses this
       # build only when that key is lamp-voice's alone (lampos-reuse.py).
       - uses: actions/upload-artifact@v4
-        if: startsWith(github.head_ref, 'first/train-')
+        if: (startsWith(github.head_ref, 'first/train-') || github.event_name == 'merge_group')
         timeout-minutes: 10
         with:
           name: lampos-arm64-cache-key-release-${{ steps.cache.outputs.cache-matched-key || 'none' }}
@@ -605,11 +637,11 @@ jobs:
       fail-fast: false
       matrix:
         # Four for a full run (every test, one at a time); three for lamp-voice's
-        # push, a train's pull request (first/train-*, #6512) or a run by hand that
+        # push, a merge group, a train's pull request (first/train-*, #6512) or a run by hand that
         # asks for three, except on the Studio's one slot; otherwise one.
         shard: >-
           ${{ fromJSON(inputs.full && '[1, 2, 3, 4]'
-          || ((github.event_name == 'push' || startsWith(github.head_ref, 'first/train-') || inputs.shards == '3') && needs.route.outputs.studio != 'true') && '[1, 2, 3]'
+          || ((github.event_name == 'push' || github.event_name == 'merge_group' || startsWith(github.head_ref, 'first/train-') || inputs.shards == '3') && needs.route.outputs.studio != 'true') && '[1, 2, 3]'
           || '[1]') }}
     steps:
       - name: system packages
@@ -618,6 +650,14 @@ jobs:
         run: |
           # The runner's mirror can stop resolving (azure.archive.ubuntu.com, #6429):
           # apt-get update exits 0 on fetch failures unless --error-on=any; then point the sources at a mirror that answers and try once more.
+          # The runner image's own third-party apt sources (packages.microsoft.com and the like): nothing is installed from
+          # them, and with --error-on=any one that answers 403 fails the job (train 1468). Ubuntu's own stay: ubuntu.sources,
+          # and any that names an Ubuntu archive or the image's mirror list (mirror+file:).
+          for s in /etc/apt/sources.list.d/*; do
+            [ -f "$s" ] || continue
+            [ "${s##*/}" = ubuntu.sources ] && continue
+            grep -qE '(archive|security|ports)\.ubuntu\.com|mirror\+file:' "$s" || { echo "apt: without $s"; sudo rm -f "$s"; }
+          done
           if ! sudo apt-get -o DPkg::Lock::Timeout=300 --error-on=any update; then
             # Every *.ubuntu.com name stopped resolving on GitHub's runners (11 Nov), so
             # take the first mirror outside that domain that serves this release.
@@ -705,6 +745,14 @@ jobs:
         run: |
           # The runner's mirror can stop resolving (azure.archive.ubuntu.com, #6429):
           # apt-get update exits 0 on fetch failures unless --error-on=any; then point the sources at a mirror that answers and try once more.
+          # The runner image's own third-party apt sources (packages.microsoft.com and the like): nothing is installed from
+          # them, and with --error-on=any one that answers 403 fails the job (train 1468). Ubuntu's own stay: ubuntu.sources,
+          # and any that names an Ubuntu archive or the image's mirror list (mirror+file:).
+          for s in /etc/apt/sources.list.d/*; do
+            [ -f "$s" ] || continue
+            [ "${s##*/}" = ubuntu.sources ] && continue
+            grep -qE '(archive|security|ports)\.ubuntu\.com|mirror\+file:' "$s" || { echo "apt: without $s"; sudo rm -f "$s"; }
+          done
           if ! sudo apt-get -o DPkg::Lock::Timeout=300 --error-on=any update; then
             # Every *.ubuntu.com name stopped resolving on GitHub's runners (11 Nov), so
             # take the first mirror outside that domain that serves this release.
@@ -828,6 +876,9 @@ jobs:
     concurrency:
       group: lampos-publish-lamp-voice
       cancel-in-progress: false
+      # Keep up to 100 waiting publishers; a late older build must not replace
+      # the waiting tip (#9925). The publisher still refuses stale sequences.
+      queue: max
     steps:
       - uses: actions/checkout@v4
         with:

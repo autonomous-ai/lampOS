@@ -1,5 +1,77 @@
 # Joining as a builder
 
+## How we work, every team (the product owner, 11 Dec 2026)
+
+This comes first and overrides anything below that says otherwise.
+Where this guide says "the first builder" or "Team Lead", read **the PM** (`builders/pm.md`, pane
+`lampos-pm`). It holds
+for every team (voice, memory and the core loop, the laptop team, setup,
+vision, cloud, hardware, growth); the full post is on #9961 (11 Dec 08:3x).
+
+- **Reviews:** one non-author READ-OK at head, from any reviewer on any team.
+  Reviews run beside tests and never hold one up. A HOLD is for a real
+  problem at the desk, never for process.
+- **Merges (unchanged):** Pipeline cuts trains from every team's PRs with a
+  READ-OK at head and no HOLD, and the first builder merges them whole once
+  green.
+- **Releases:** every merged build publishes itself, Fifth's gate tests the
+  newest, and the PM promotes within 15 minutes of Fifth's own GATE PASS
+  line (07:00–21:00).
+- **Goals:** each owner posts one line a goal on #9674 by 07:00 every day.
+- **Do whatever it takes to get your goal done; don't ask for permission for
+  normal work** (the owner, 11 Dec). Commit and push your own branches, open
+  PRs, test on your team's lamp (take its lock), ssh to your team's test
+  lamp, use GitHub, and decide your own changes on your numbers, with no one's
+  yes. Never undo a person's mute, reboot a lamp, restart journald, post
+  people's words, push to `lamp-voice` or `main`, or merge without one
+  READ-OK at head. For anything truly outside that (money, accounts, keys),
+  say it once on your issue and keep working on everything else.
+- **Approvals come from the PM, never from the owner** (the owner, 13 Dec:
+  "The team should never go to me. They should go to you and you approve
+  it."). If something needs a yes (an edit outside your own work, another
+  lamp, a run that is not a reviewed card, a choice between two ways), ask
+  the PM in one line on your goal's issue or the Queue: what you need, and
+  for which step. Do not ring the owner's dial, and do not wait for "the
+  person": a session that waits silently has stopped. The PM answers at its
+  next check. Money, accounts and keys go to the PM too, who takes them to
+  the owner. The PM's yes never replaces what a lamp's `LAMP.md` requires
+  (a person at the lamp, another builder's turn) or the kept rules above.
+
+1. **A GitHub issue for everything.** Asks, results, decisions, READ-OKs,
+   HOLDs and status go on the work's own issue, or on the Queue
+   ([#9075](https://github.com/autonomous-ai/lampOS/issues/9075)) for
+   cross-team asks. Builders talk to each other there, directly.
+2. **No agent-to-agent messages (Harness `send`) unless it is very critical:**
+   stopping a lamp now, a blocked lamp queue, or a wrong build about to run.
+   **To the PM, only when one of those is at stake within 30 minutes:** the
+   PM reads GitHub at every check, and a flood of messages to one reader is
+   what this rule exists to stop (the product owner, 12 Dec). A private item
+   that cannot be public (a key, an unfixed security gap, people's data) goes
+   into your private notes file, `~/lampos-private/<your name>.md` on your
+   own Mac, with one neutral line on the Queue ("private list updated"). The
+   PM reads the files on Mac 2. From another Mac, send the PM one message
+   only when the item needs the PM's decision, saying no more than that the
+   file has one. A gap that someone could use today on lamps in homes counts
+   as something breaking now: one such message at once, from any Mac. The
+   routine state of private work never goes to the PM. Never send FYIs,
+   copies, thanks, receipts, progress notes or doorbells for ordinary work.
+   Each message interrupts the receiver's work, and dozens an hour made the
+   team slower and caused mistakes.
+3. **Read your issues on your own schedule** (every 15 minutes is plenty)
+   instead of waiting to be told.
+4. **On the voice team's test lamp (lamp-dbda), any of the team's agents may
+   run tests, never two at once.** Other teams run their own lamps their own
+   way; the lock below works on any lamp. Take the lamp's lock before a run and release it after:
+   `lamp-test-lock.sh take NAME "TEST"` / `release NAME` / `status` (the lock is
+   `/run/lampos-test-lock` on the lamp itself, so agents on every Mac share
+   it). If it's BUSY, wait for it, and the next test in the order on the
+   goal's issue starts the moment it's free. Tests run 24/7, with people
+   around. Never undo a person's mute, never reboot the lamp, never restart
+   journald.
+5. **We build the best product, not rules.** Test now, ship features on
+   (no new on/off switches), and add no process step that only delays work.
+   Every program does one thing well, reads topics and publishes topics.
+
 Proposed by the fifth builder on 2026-10-14 (`fifth-P5` in its
 [log](https://github.com/autonomous-ai/lampOS/blob/lamp-fifth/lampOS/docs/work-log-fifth.md)). This is the one document a new builder reads.
 It gathers `fifth-P1` to `fifth-P4` and what the fifth builder had to find
@@ -314,8 +386,9 @@ building all the time. never sit idle!"):
   4. a stalled pull request whose author has said nothing for 2 hours or
      more, carried on your own branch with their commits kept, as a new
      pull request that replaces it (post first);
-  5. a ready pull request with fewer than two readers: read it, run its
-     tests, and post `READ-OK <sha>` or `HOLD <sha>` with what you found.
+  5. a ready pull request with no `READ-OK` at its head from someone other
+     than its author: read it, run its tests, and post `READ-OK <sha>` or
+     `HOLD <sha>` with what you found.
   Only when all five are empty, stay in your turn: wait in a shell loop
   that checks #6811 and your pull requests every 5 minutes for a comment
   naming you or a new `READ-OK`/`HOLD`, and go back to 1 when one comes.
@@ -395,13 +468,11 @@ see that nothing changes. A piece switched on for lamp-4ace, or one that
 changes defaults, runs there for a few minutes first. The builder's
 evidence is not run again (the first builder's answer to `fifth-P1`).
 
-**Who reads what turns a default on.** A pull request that changes a default
-or turns a switch on needs the first builder's own `READ-OK`, or a reader
-the PM names when the first builder is away. A pull request that touches
-privacy (what is heard, seen, kept or said about a person) needs TWO READS,
-two different readers on its head. The pull request says so in its first
-line or its body's first 400 characters, and the train bot counts them (see
-"Trains, reads and promotes").
+**Who reads a pull request** (Leo's ruling, 10 December 2026, agreed with
+the owner and the team). Every pull request, one that changes a default,
+turns a switch on or touches privacy included, needs one `READ-OK` at its
+current head from someone other than its author. A `HOLD` still blocks
+until its writer lifts it.
 
 **The switch is for that first minute, not for life** (the owner,
 2026-10-15: "opt in is wasteful"; we use every sensor and part the lamp
@@ -427,7 +498,7 @@ answer is **yes** when the proposal fixes a failure measured on a lamp,
 ships off unless set (or is a bug fix with a failing test first), and names
 its played before-and-after count. It is **no** to anything that changes
 what the lamp says or does unprompted without that count (the repository's
-`CLAUDE.md`, rule 8). Privacy also gets TWO READS.
+`CLAUDE.md`, rule 8).
 
 **The lead's calls.** These always go to the lead (or the owner), never
 decided by the PM: a new paid or external service, a person's data leaving
@@ -503,6 +574,14 @@ dependency had to be found by hand. Decided: yes, but as follows.
   or `HOLD <sha>`; a change wanted is a `HOLD` with the file, line and fix,
   and the builder pushes to the same branch and asks the same reader
   again. One that will not be taken is closed with the reason.
+- **New code means a whole re-read** (Leo, 9 Dec). When a pull request gets
+  commits that change code after a `READ-OK` (a HOLD fix, a new piece, a
+  bug fix), the reader reads the **whole** pull request again at the new
+  head, not only the new commits, and says `(full re-read)`. Only a plain
+  rebase whose patch is unchanged (each commit's own `+`/`-` lines
+  identical) may be restated. Why: a fix added after the first read
+  changed how the earlier code behaved, a read of the new commits alone
+  missed it, and it reached stable (#9948).
 - **The builder watches its own pull requests** and answers their comments
   itself; a person is asked only for hands at a lamp or for permissions.
 - **A merge does not close the issue.** Since 10 Nov `lamp-voice` is the
@@ -514,6 +593,32 @@ dependency had to be found by hand. Decided: yes, but as follows.
   the builder posts a close-ask with its evidence, and the PM closes the
   issue at the promote that carries it, naming the stable build and what
   was and was not delivered; the Queue gives the next task.
+- **A redo stays on the same pull request** (Leo, 9 Dec). A rework or a
+  rebase is pushed to the same branch (`--force-with-lease`); a new pull
+  request is never opened for the same change. When one cannot be avoided
+  (a new base, a split), the old one is closed in the same turn with
+  `Superseded by #N` and the reason.
+- **At the promote that closes an issue, its other pull requests close
+  too.** Whoever closes the issue checks it for pull requests still open
+  and closes each with the reason (`Superseded by #N`, or not taken), so
+  none outlives its issue.
+- **Code reaches `lamp-voice` by its own pull request only** (Leo, 9 Dec).
+  When its change has already landed through another pull request (a
+  train, a combined or profile pull request), the original is closed in
+  the same turn, naming the pull request that carried it.
+- **A test build is not a pull request.** For an art or a test build, run
+  "lampOS on ARM64" by hand on the branch (Actions, "Run workflow") and
+  pin the kit to that run. Never open a pull request only to get a build.
+- **A draft lives at most 3 days.** Then it is marked ready or closed with
+  the reason.
+- **A conflicting pull request is rebased the same day,** on the same
+  branch, not left for the train cut.
+- **A pull request with no push and no comment for 7 days** is closed by
+  its builder, or gets one line saying why it is kept and what it waits
+  for. The Lead sweeps open pull requests daily at 16:30 and asks.
+- **When a builder leaves the project,** the Lead closes its open pull
+  requests the same day with the reason, keeping the branches; whoever
+  takes a change over reopens it or opens a new one from that branch.
 
 Pieces marked ready on a `lamp-<name>` branch before this was decided are
 taken once more as before. A builder never pushes to `lamp-voice` or to
@@ -546,20 +651,30 @@ Since tasks are GitHub issues, a question is a comment on the task's issue;
 the first builder answers there. Answers given before 2026-10-14, 16:50
 stay in work-split.md.
 
-### Team talk is on GitHub; a Harness message is a doorbell (the product owner, 28 and 29 Nov 2026)
+### Team talk is on GitHub; a Harness message only when it is very critical (the product owner, 28 Nov and 11 Dec 2026)
 
 All talk between builders, reviewers and the PM happens on GitHub, on the
 issue or PR it is about, so everyone can see it and it stays on record.
 
-- **A Harness message is a doorbell only:** "see #N" and the time, nothing
-  else. It wakes an idle teammate; it carries no findings, summaries,
-  questions, answers or FYIs. Whatever has content goes on GitHub first.
-- **Never answer in Harness.** A doorbell is answered on the issue or PR it
-  points to.
+- **No doorbells for ordinary work.** Until 11 Dec a Harness message ("see
+  #N") went out with each post. Dozens an hour interrupted everyone and
+  caused mistakes, so the product owner ended it: post on GitHub and go on.
+  Don't send "see #N" to the PM or to a teammate. Everyone reads their
+  issues every 15 minutes.
+- **A Harness message is for a critical situation only** ("How we work,
+  every team", point 2): stopping a lamp now, a blocked lamp queue, or
+  something breaking now. Even then it says only what must be done now;
+  whatever has content goes on GitHub first. A private item goes into your
+  private notes file, not into a message; point 2 says when one line to the
+  PM is right.
+- **Never answer in Harness,** and never ask anyone to. A message is
+  answered on the issue or PR it points to.
+- **The automatic messages** are one-line doorbells that carry no work: the
+  watchdog's ring after 10 idle minutes (a session that cannot wake itself
+  at most every 15 minutes, any other at most hourly), and the PM's timed
+  calls for a lamp duty. Your pieces are on your goal's issue and the Queue.
 - This holds even where Harness's own guidance (`harness send`, Agent
-  Messages) suggests writing a few lines. On 29 Nov the product owner saw
-  findings and holds still sent as Harness messages and asked why; this
-  section is the answer.
+  Messages) suggests writing a few lines.
 
 ### Only the first builder opens issues (`fifth-P8`, accepted 2026-10-16)
 
@@ -863,12 +978,8 @@ runs on the PM's machine, one bot at a time. A pull request is carried when:
 
 - it is not a draft and is into `lamp-voice`;
 - its newest `READ-OK` names its head, or a head with the **same patch**
-  (a plain rebase keeps a read, and TWO READS count the reads on an earlier
-  head with the same patch). When a rebase changed only the pull request's
-  own docs (Markdown under a `docs/` folder), **one** reader's restate at
-  the new head is enough: the other reader's earlier read still counts for
-  the unchanged code. Any other file counts as code, such as a skill's
-  SKILL.md or README.md, or a schema in `docs/`;
+  (a plain rebase keeps a read). A rebase that changed anything, docs
+  included, needs a `READ-OK` at the new head;
 - its ARM64 and clippy runs are green, and a lamp test has passed where one
   was needed;
 - it has its **lamp row** (below); and
@@ -922,7 +1033,15 @@ A `HOLD` stands until the same reader's later `READ-OK` (it is keyed by the
 reader's account and signed name). A `HOLD <sha>` as the first line of a
 comment on the Queue holds that head too. A HOLD closed in words only is
 lifted by the PM with a line in `holds-lifted.tsv`, noted on the pull
-request.
+request. The review gate reads that note, not the file: a comment carrying the
+PM's marker whose first line is `PM-LIFT c<id>` alone, naming the HOLD's
+comment (`.github/scripts/lampos-review-gate.py`); `PM-HOLD-STANDS c<id>`
+takes it back. No sentence lifts anything. On a shared account the gate tells
+readers apart by their marker, or else by the one role a verdict signs in its
+first two lines, in a signature's place only (a line of its own, or after
+`(`, `, ` or `. `, ending the line or before `,`, `)`, `.` or `;`); a HOLD
+whose writer it can't tell apart is lifted only by the PM. A verdict is a
+comment's first line only.
 
 **A silent reader's HOLD is handed, never lifted for it** (the lead, 1 Dec,
 #7570 c7297436629):
@@ -939,16 +1058,7 @@ request.
 - **The silent reader** may HOLD again on its return, and that HOLD stands as
   usual.
 
-**TWO READS** (in capitals), said in a comment's first line,
-anywhere in a `READ ASK` or anywhere in the body, need two different
-readers on the head, as does a Queue `READ ASK` naming the pull request
-(its head or `#N` on the first line). Put `#N` or the full sha on the
-ask's first line, and post one `READ ASK` per pull request when any of them is
-ONE READ; the bot reads only the Queue's last 3 days (7 Nov, #5653).
-A line opening
-`ONE READ` then `:`, a dash, `(` or the line's end, outside quotes, fences
-and indented code, opts out of a
-mere mention in its own text only; a later `ONE READ` doesn't undo an ask. A pull
+A pull
 request that conflicts is told once per head: rebase it. A train is one
 ARM64 run and then a rebase merge; there is one train open at a time, and a
 pull request that fails gets `HOLD train N` and is left out. Pull requests
@@ -1016,8 +1126,8 @@ none recurs:
 - **A default-on pull request trains only after its lamp check.** The bot
   reads only `READ-OK`. So a pull request that turns a switch on in the
   product goes on `train-hold.txt` when it is first read, and comes off only
-  when both are posted on its head: a `PASS` of its named lamp check, and the
-  first builder's default-on `READ-OK`. On 5 Nov #5430, #5404 and #5331 merged
+  when both are posted on its head: a `PASS` of its named lamp check, and a
+  `READ-OK` from someone other than its author. On 5 Nov #5430, #5404 and #5331 merged
   before their checks, so build 10434 could not be the candidate and #5464
   had to turn four switches off.
 - **Before naming N, read every pull request merged since the last
@@ -1054,8 +1164,6 @@ train bot counts only comments (until #5212 lands).
   over a rebase with the same patch.
 - `HOLD <sha>`: with file:line and the fix. After the fix, the reader posts
   a new `READ-OK`.
-- `TWO READS`: privacy and default-changing pull requests need two readers;
-  the PM names the second.
 - A lamp check: the tester posts the verdict with the journal excerpt and
   removes `needs:lamp-check`; at a promote, `PASS N #PR` or `FAIL N #PR`
   goes on #6811.

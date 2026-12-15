@@ -7,7 +7,7 @@
 //! says (the page guard, the Python port and this module must all give those answers); [`read_trusted`] is the one place
 //! that touches the file (read only, `O_NOFOLLOW`, a regular file owned by the trusted uid and writable by no one else).
 //! REFUSE-ONLY: the map can hold a goal at the edge of the safe run or not send it; it never widens what the body allows.
-//! Nothing here is wired into the body yet (the switch is `LAMP_BODY_REACH_MAP`, off).
+//! The body reads it whenever the lamp has one (`crate::body`), and lamp-control's door with it.
 
 use std::path::Path;
 
@@ -593,9 +593,6 @@ pub fn read_trusted(path: &Path, trusted_uid: u32) -> Result<String, String> {
     Ok(text)
 }
 
-/// `LAMP_BODY_REACH_MAP=shadow` (#7513): the body reads the lamp's own map and only SAYS, in its journal, when the pose it is about to
-/// write is outside the map's safe poses: nothing is held, nothing changes. Off (anything else) is the body as before.
-pub const REACH_MAP: &str = "LAMP_BODY_REACH_MAP";
 /// The per-lamp file (root's, read only: [`read_trusted`]); `LAMP_BODY_REACH_MAP_FILE` names another.
 pub const REACH_MAP_FILE: &str = "LAMP_BODY_REACH_MAP_FILE";
 pub const REACH_MAP_PATH: &str = "/var/lib/lampos-body/reach-map.json";
@@ -610,14 +607,10 @@ pub const HYSTERESIS: f64 = 8.0;
 /// `--reach-map-owner-self on`), still never one anyone else may write. Unset or empty: the host's name and root's file.
 pub const REACH_MAP_VIRTUAL: &str = "LAMP_BODY_REACH_MAP_VIRTUAL";
 
-/// Whether the door (lamp-control, which cannot ask the body) finds the map as the body would: [`REACH_MAP`] `on` in its own
-/// environment and the lamp's own map file ([`REACH_MAP_FILE`] or [`REACH_MAP_PATH`], root's and read only, [`read_trusted`]) parsing
+/// Whether the door (lamp-control, which cannot ask the body) finds the map as the body would: the lamp's own map file ([`REACH_MAP_FILE`] or [`REACH_MAP_PATH`], root's and read only, [`read_trusted`]) parsing
 /// and naming this lamp (its host name, the body's `--unit-id %H`); on the virtual lamp, [`REACH_MAP_VIRTUAL`]'s unit and its own
 /// user's file. The body's stand check it cannot make; the body's own gate covers it.
 pub fn door_map_guards() -> bool {
-    if mode_from(std::env::var(REACH_MAP).ok().as_deref()) != Mode::On {
-        return false;
-    }
     let path = std::env::var(REACH_MAP_FILE).unwrap_or_else(|_| REACH_MAP_PATH.to_owned());
     let (unit, owner) = match std::env::var(REACH_MAP_VIRTUAL)
         .ok()
@@ -638,24 +631,6 @@ pub fn map_names(path: &Path, unit: &str, owner: u32) -> bool {
     read_trusted(path, owner)
         .and_then(|text| ReachMap::parse(&text))
         .is_ok_and(|map| map.for_unit(unit))
-}
-
-/// What a value of [`REACH_MAP`] asks.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Mode {
-    Off,
-    /// Says in the journal when the pose to write is outside the map; holds nothing.
-    Shadow,
-    /// Holds a goal that would put the pose outside it ([`ReachMap::refused`]); says so in the journal as the shadow does.
-    On,
-}
-
-pub fn mode_from(value: Option<&str>) -> Mode {
-    match value {
-        Some("shadow") => Mode::Shadow,
-        Some("on") => Mode::On,
-        _ => Mode::Off,
-    }
 }
 
 impl ReachMap {
@@ -1090,41 +1065,6 @@ mod tests {
         assert!(read_trusted(&link, me).is_err(), "a link is not followed");
         assert!(read_trusted(&dir.join("none.json"), me).is_err());
         std::fs::remove_dir_all(&dir).ok();
-    }
-
-    #[test]
-    fn the_shadow_speaks_on_a_change_only_and_the_mode_is_off_unless_shadow() {
-        assert_eq!(mode_from(Some("shadow")), Mode::Shadow);
-        assert_eq!(mode_from(Some("on")), Mode::On);
-        for other in [None, Some(""), Some("ON"), Some("Shadow"), Some("off")] {
-            assert_eq!(mode_from(other), Mode::Off, "{other:?}");
-        }
-        let map = ReachMap::parse(MAP).unwrap();
-        // lamp-4ace's own: the stand is inside, the folded pose (the head rests on its arm) is not.
-        let stand = Pose {
-            shoulder: 2_657.0,
-            elbow: 2_602.0,
-            pitch: 1_772.0,
-        };
-        let folded = Pose {
-            shoulder: 2_048.0,
-            elbow: 2_047.0,
-            pitch: 1_950.0,
-        };
-        assert!(!map.outside(stand));
-        assert!(map.outside(folded));
-        let mut shadow = Shadow::default();
-        assert_eq!(shadow.judge(&map, stand), None);
-        assert_eq!(shadow.judge(&map, folded), Some(true));
-        assert_eq!(shadow.judge(&map, folded), None);
-        assert_eq!(shadow.judge(&map, stand), Some(false));
-        assert_eq!(shadow.judge(&map, stand), None);
-        // A file with no lamp named is the page's map, not this lamp's.
-        assert!(
-            ReachMap::for_lamp(MAP, "lamp-75c9", stand)
-                .unwrap_err()
-                .contains("not this lamp")
-        );
     }
 
     #[test]

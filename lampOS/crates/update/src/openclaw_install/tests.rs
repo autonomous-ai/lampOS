@@ -511,20 +511,18 @@ fn openclaws_command_alone_never_records_it_installed() {
     assert_eq!(lamp.said().unwrap().install, "absent", "no Harness");
 }
 
-/// On by default on a product lamp, as Hermes, with the names the contract
-/// fixes; the skills switch the same. `serve` with it off takes an earlier
-/// record and ask away; no ask, nothing runs.
+/// The skills switch is on by default on a product lamp, with the name the
+/// contract fixes. `serve` with OpenClaw off takes an earlier record and ask
+/// away; no ask, nothing runs.
 #[test]
-fn the_switches_are_on_by_default_on_a_product_lamp_only() {
-    const { assert!(PRODUCT_DEFAULT && SKILLS_PRODUCT_DEFAULT) };
-    assert_eq!(SWITCH, "LAMP_OPENCLAW_ON_LAMP");
+fn the_skills_switch_is_on_by_default_on_a_product_lamp_only() {
+    const { assert!(SKILLS_PRODUCT_DEFAULT) };
     assert_eq!(SKILLS_SWITCH, "LAMP_OPENCLAW_SKILLS");
-    for default in [PRODUCT_DEFAULT, SKILLS_PRODUCT_DEFAULT] {
-        assert!(wanted(None, true, default));
-        assert!(!wanted(None, false, default));
-        assert!(!wanted(Some("off"), true, default));
-        assert!(wanted(Some("on"), false, default));
-    }
+    let default = SKILLS_PRODUCT_DEFAULT;
+    assert!(wanted(None, true, default));
+    assert!(!wanted(None, false, default));
+    assert!(!wanted(Some("off"), true, default));
+    assert!(wanted(Some("on"), false, default));
     let lamp = Lamp::new();
     at_start(lamp.root(), &lamp.records(), true, sk(true), 1);
     assert_eq!(lamp.said().unwrap().install, "absent");
@@ -604,8 +602,6 @@ fn on_with_harness_there_installs_the_pinned_openclaw_as_lampos() {
         format!("-C {}/node --strip-components=1", staged::STAGE),
         format!("install -d -o lampos -g lampos -m 0700 {PLACE}"),
         format!("install -d -o lampos -g lampos -m 0700 {STATE}"),
-        format!("chown -h lampos:lampos {GATEWAY_TOKEN}"),
-        format!("chown -h lampos:lampos {CONFIG}"),
         format!("systemctl start {UNIT}"),
         "systemctl try-restart lamp-tasks.service".to_owned(),
     ] {
@@ -1991,7 +1987,16 @@ fn the_gateway_block_is_set_in_a_config_that_lacks_it_and_other_keys_are_kept() 
         !runs.lines().iter().any(|line| line.contains(GATEWAY_TOKEN)),
         "a kept token is not given again"
     );
-    runs.position(&format!("chown -h lampos:lampos {CONFIG}"));
+    // `lampos`'s, set on its own handle: no chown by path in OpenClaw's folders.
+    assert!(
+        !runs.lines().iter().any(|line| line.starts_with("chown")),
+        "{:#?}",
+        runs.lines()
+    );
+    assert_eq!(
+        std::os::unix::fs::MetadataExt::uid(&fs::metadata(lamp.at(CONFIG)).unwrap()),
+        own_ids().0.parse::<u32>().unwrap()
+    );
 
     // A config lamp-update cannot read as an object: left as it is.
     fs::write(lamp.at(CONFIG), "{ json5: 'not json', }").unwrap();
@@ -2045,10 +2050,52 @@ fn a_gateway_block_openclaws_own_check_refuses_never_lands() {
     assert_eq!(config["models"], serde_json::json!({"mode": "merge"}));
     assert_eq!(config["gateway"]["port"], 18789);
     assert_eq!(fs::read_dir(lamp.at(STATE)).unwrap().count(), 1);
+    taking.position("config validate --json");
+    assert!(!taking.lines().iter().any(|line| line.starts_with("chown")));
+}
+
+/// OpenClaw's folders are `lampos`'s and the install runs as root (#10152's follow-up): the config and the
+/// token are reached by their folder's handle from `/var/lib`, read only as regular files of the folder's
+/// owner, and written new with their owner set on the new file. A link where the token or the config is, or
+/// a `state` folder put in another's place, is refused, and nothing it points to is read or changed.
+#[test]
+fn links_in_openclaws_folders_are_never_followed() {
+    use std::os::unix::fs::symlink;
+    let lamp = Lamp::new();
+    fs::create_dir_all(lamp.at(STATE)).unwrap();
+    let outside = lamp.at("/etc/kept");
+    fs::create_dir_all(outside.parent().unwrap()).unwrap();
+    fs::write(&outside, "{\"kept\": true}\n").unwrap();
+    // A link at the token: no token read through it; a new one is made in its place, and the file is kept.
+    symlink(&outside, lamp.at(GATEWAY_TOKEN)).unwrap();
+    assert_eq!(kept_token(lamp.root()), None);
+    let runs = Runs::new(&lamp);
+    gateway_config(lamp.root(), &mut runs.runner(), &mut quiet()).unwrap();
     assert!(
-        taking.position("config validate --json")
-            < taking.position(&format!("chown -h lampos:lampos {CONFIG}"))
+        fs::symlink_metadata(lamp.at(GATEWAY_TOKEN))
+            .unwrap()
+            .file_type()
+            .is_file()
     );
+    assert_eq!(fs::read_to_string(&outside).unwrap(), "{\"kept\": true}\n");
+    // A link at the config: not read, left as it is, and what it points to unchanged.
+    fs::remove_file(lamp.at(CONFIG)).unwrap();
+    symlink(&outside, lamp.at(CONFIG)).unwrap();
+    assert!(!gateway_config(lamp.root(), &mut Runs::new(&lamp).runner(), &mut quiet()).unwrap());
+    assert!(
+        fs::symlink_metadata(lamp.at(CONFIG))
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+    assert_eq!(fs::read_to_string(&outside).unwrap(), "{\"kept\": true}\n");
+    // `state` put in another folder's place: refused, nothing written there.
+    let away = lamp.at("/etc/away");
+    fs::create_dir_all(&away).unwrap();
+    fs::remove_dir_all(lamp.at(STATE)).unwrap();
+    symlink(&away, lamp.at(STATE)).unwrap();
+    assert!(gateway_config(lamp.root(), &mut Runs::new(&lamp).runner(), &mut quiet()).is_err());
+    assert_eq!(fs::read_dir(&away).unwrap().count(), 0);
 }
 
 /// Whether `folder`'s lock (an exclusive `flock` on the folder) is held
@@ -4025,7 +4072,9 @@ fn the_one_path_writes_nothing_to_openclaws_shared_config() {
     // The writer, and (#7868) a round's read-only check of the `gateway`
     // block, and the install's look for lamp-tasks' search merge, which
     // write nothing.
-    assert_eq!(code.matches("on(root, CONFIG)").count(), 3);
+    // All by OpenClaw's state folder's handle: the one reader ([`read_config`]) and the writer.
+    assert_eq!(code.matches("on(root, CONFIG)").count(), 0);
+    assert_eq!(code.matches("read_config(root)").count(), 2);
     let merge_look = code
         .split_once("fn names_searxng(")
         .unwrap()
@@ -4033,7 +4082,7 @@ fn the_one_path_writes_nothing_to_openclaws_shared_config() {
         .split_once("\n}\n")
         .unwrap()
         .0;
-    assert!(merge_look.contains("fs::read(on(root, CONFIG))"));
+    assert!(merge_look.contains("read_config(root)"));
     assert!(!merge_look.contains("write") && !merge_look.contains("replace"));
     let reader = code
         .split_once("fn gateway_block_due(")
@@ -4042,7 +4091,7 @@ fn the_one_path_writes_nothing_to_openclaws_shared_config() {
         .split_once("\n}\n")
         .unwrap()
         .0;
-    assert!(reader.contains("fs::read(on(root, CONFIG))"));
+    assert!(reader.contains("read_config(root)"));
     assert!(!reader.contains("write") && !reader.contains("replace"));
     let writer = code
         .split_once("fn gateway_config(")
@@ -4051,7 +4100,7 @@ fn the_one_path_writes_nothing_to_openclaws_shared_config() {
         .split_once("\n}\n")
         .unwrap()
         .0;
-    assert!(writer.contains("on(root, CONFIG)"));
+    assert!(writer.contains("named(CONFIG)"));
     assert!(!writer.contains("Shown"));
     assert!(
         !code.contains("CONFIG, "),
@@ -6588,4 +6637,60 @@ fn the_search_merge_wait_ends_once_the_load_path_is_in() {
         &mut || panic!("no wait"),
     );
     assert!(lines.is_empty());
+}
+
+/// The installed versions are read through each folder's handle from root's
+/// `/var/lib`: a link at the file or at a folder on the way, or a pipe where
+/// the file is, gives no version, at once, and nothing it points to is read.
+#[test]
+fn the_version_files_are_read_only_as_themselves() {
+    let lamp = Lamp::new();
+    let outside = lamp.at("/etc/kept.json");
+    fs::create_dir_all(outside.parent().unwrap()).unwrap();
+    fs::write(&outside, "{\"version\": \"9.9.9\"}").unwrap();
+    let package = lamp.at(PACKAGE_JSON);
+    fs::create_dir_all(package.parent().unwrap()).unwrap();
+    // As written: read.
+    fs::write(&package, "{\"version\": \"1.2.3\"}").unwrap();
+    assert_eq!(package_version(lamp.root()).as_deref(), Some("1.2.3"));
+    // A link at the file: not read through.
+    fs::remove_file(&package).unwrap();
+    symlink(&outside, &package).unwrap();
+    assert_eq!(package_version(lamp.root()), None);
+    // A pipe at the file: no version, and no wait for a writer.
+    fs::remove_file(&package).unwrap();
+    assert!(
+        std::process::Command::new("mkfifo")
+            .arg(&package)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let began = std::time::Instant::now();
+    assert_eq!(package_version(lamp.root()), None);
+    assert!(began.elapsed() < Duration::from_secs(1));
+    // A folder on the way put in another's place: not gone through.
+    let away = lamp.at("/etc/away");
+    fs::create_dir_all(away.join("openclaw")).unwrap();
+    fs::write(
+        away.join("openclaw/package.json"),
+        "{\"version\": \"9.9.9\"}",
+    )
+    .unwrap();
+    let modules = package.parent().unwrap().parent().unwrap().to_path_buf();
+    fs::remove_dir_all(&modules).unwrap();
+    symlink(&away, &modules).unwrap();
+    assert_eq!(package_version(lamp.root()), None);
+    // Node's header the same way.
+    let header = lamp.at(NODE_VERSION_H);
+    fs::create_dir_all(header.parent().unwrap()).unwrap();
+    fs::write(
+        &header,
+        "#define NODE_MAJOR_VERSION 24\n#define NODE_MINOR_VERSION 16\n#define NODE_PATCH_VERSION 0\n",
+    )
+    .unwrap();
+    assert_eq!(node_version(lamp.root()).as_deref(), Some("24.16.0"));
+    fs::remove_file(&header).unwrap();
+    symlink(&outside, &header).unwrap();
+    assert_eq!(node_version(lamp.root()), None);
 }

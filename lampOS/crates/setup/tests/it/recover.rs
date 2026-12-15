@@ -1,8 +1,8 @@
 //! #3020: the policy that opens setup's hotspot when a set-up lamp's saved
 //! network is gone (`lamp_setup::recover`), on a clock and looks of its own.
 use lamp_setup::recover::{
-    Act, JOIN_WAIT_MS, LOSS_GRACE_MS, PHONE_HOLDS_MS, RECORDING_OPENED, RETRY_EVERY_MS, Recovery,
-    SAY_OPENED, Seen, State, on,
+    ASKED_HOLDS_MS, Act, JOIN_WAIT_MS, LOSS_GRACE_MS, PHONE_HOLDS_MS, RECORDING_OPENED,
+    RETRY_EVERY_MS, RETRY_MOST_MS, Recovery, SAY_OPENED, Seen, State,
 };
 
 const GONE: Seen = Seen {
@@ -365,22 +365,14 @@ fn a_new_network_set_from_the_hotspot_ends_recovery() {
     assert_eq!(policy.state(), State::Online);
 }
 
-#[test]
-fn the_switch_is_on_for_on_only() {
-    assert!(on(Some("on")));
-    for value in [None, Some(""), Some("On"), Some("1"), Some("off")] {
-        assert!(!on(value), "{value:?}");
-    }
-}
-
 /// The product unit's own command line runs (the lead's agent on #1711, 27
 /// Oct): build 7071's `lamp-setup` matched `recover` only after it required
 /// `--plan`, which the unit never gives, so on lamp-52e6 the unit restarted 76
 /// times in 85 min. Its `ExecStart`, the configuration swapped for a test
-/// file and the switch off, ends at once and well, saying recovery is off.
+/// file, on a lamp not yet set up, ends at once and well, saying so.
 /// Without `--enable` it says so; with a `--plan` it is refused.
 #[test]
-fn the_product_units_command_line_runs_and_ends_when_recovery_is_off() {
+fn the_product_units_command_line_runs_and_ends_before_setup() {
     const UNIT: &str = include_str!("../../../../deploy/product/lamp-setup-recover.service");
     let exec = UNIT
         .lines()
@@ -416,7 +408,6 @@ fn the_product_units_command_line_runs_and_ends_when_recovery_is_off() {
             .collect();
         let output = std::process::Command::new(env!("CARGO_BIN_EXE_lamp-setup"))
             .args(&args)
-            .env_remove(lamp_setup::recover::SWITCH)
             .output()
             .unwrap();
         (
@@ -427,7 +418,7 @@ fn the_product_units_command_line_runs_and_ends_when_recovery_is_off() {
     };
     let (ok, _, said) = run(&unit_args);
     assert!(ok, "{said}");
-    assert!(said.contains("recover: off"), "{said}");
+    assert!(said.contains("this lamp is not set up"), "{said}");
     assert!(!said.contains("--plan is required"), "{said}");
     let (ok, out, said) = run(&["recover", "--config", "/etc/lampOS/setup/serve.json"]);
     assert!(ok, "{said}");
@@ -860,4 +851,120 @@ fn the_hotspot_line_is_kept_as_told_only_once_played() {
     assert_eq!(names, [RECORDING_OPENED, RECORDING_OPENED]);
     assert!(!policy.says_again(LOSS_GRACE_MS + 60_000));
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// docs/setup.md, "When the saved network is gone", keeping on trying
+/// (the hackathon lamp, 4 Dec, that stayed off its network after an outage
+/// until unplugged): hours off every network never open the hotspot; the
+/// station is started again after 90 s, then less often up to every 10 min,
+/// and the lamp is back the look its network is.
+#[test]
+fn kept_on_trying_a_lost_network_never_opens_the_hotspot_and_tries_on() {
+    let mut policy = Recovery::keeping_on(true);
+    assert_eq!(policy.step(0, BACK), None);
+    let acts = looks(&mut policy, 5_000, 4 * 3_600_000, GONE);
+    assert!(acts.iter().all(|(_, act)| *act == Act::Retry), "{acts:?}");
+    assert!(!policy.recovering());
+    // The first after 90 s, each gap (from the end of the last try) twice
+    // the last, never past 10 min.
+    assert_eq!(acts[0].0, 5_000 + LOSS_GRACE_MS);
+    let starts: Vec<u64> = acts.iter().map(|(at, _)| *at).collect();
+    let gaps: Vec<u64> = starts
+        .windows(2)
+        .map(|pair| pair[1] - pair[0] - JOIN_WAIT_MS)
+        .collect();
+    assert_eq!(gaps[0], 2 * LOSS_GRACE_MS);
+    assert!(gaps.iter().all(|gap| *gap <= RETRY_MOST_MS), "{gaps:?}");
+    assert_eq!(*gaps.last().unwrap(), RETRY_MOST_MS);
+    assert!(acts.len() > 20, "it tries on for hours: {}", acts.len());
+    // Back: online at once, and the next loss starts at 90 s again.
+    let back = 4 * 3_600_000 + 5_000;
+    assert_eq!(policy.step(back, BACK), None);
+    assert_eq!(policy.state(), State::Online);
+    let again = looks(
+        &mut policy,
+        back + 5_000,
+        back + 5_000 + LOSS_GRACE_MS,
+        GONE,
+    );
+    assert_eq!(again, vec![(back + 5_000 + LOSS_GRACE_MS, Act::Retry)]);
+}
+
+/// Kept on trying, a lamp slow to get its address, or one where setup or a
+/// Wi-Fi change has the radio, is never restarted under it.
+#[test]
+fn kept_on_trying_a_slow_or_busy_lamp_is_left_alone() {
+    let slow = Seen {
+        associated: true,
+        ..GONE
+    };
+    let busy = Seen { busy: true, ..GONE };
+    for seen in [slow, busy] {
+        let mut policy = Recovery::keeping_on(true);
+        policy.step(0, BACK);
+        assert_eq!(looks(&mut policy, 5_000, 600_000, seen), vec![]);
+    }
+}
+
+/// The reset pinhole's short press (docs/setup.md, "Setting the Wi-Fi
+/// again"): the hotspot opens at once, online or not, says no line, and
+/// stays 10 min with no phone before the saved network is tried; kept on
+/// trying, a try that does not join is lost afresh, never the hotspot again.
+#[test]
+fn the_pinhole_opens_the_hotspot_at_once_and_holds_it_ten_minutes() {
+    for keep_trying in [true, false] {
+        let mut policy = Recovery::keeping_on(keep_trying);
+        policy.step(0, BACK);
+        let act = policy.ask(1_000);
+        assert_eq!(act, Some(Act::OpenAsked));
+        assert!(!policy.says_opened(act), "no line for an asked hotspot");
+        assert!(policy.recovering());
+        assert_eq!(policy.ask(2_000), None, "open already");
+        // Its station's address may still read as the radio turns: no end.
+        assert_eq!(looks(&mut policy, 5_000, ASKED_HOLDS_MS, BACK), vec![]);
+        assert!(policy.recovering());
+        let retry = 1_000 + ASKED_HOLDS_MS;
+        let acts = looks(
+            &mut policy,
+            ASKED_HOLDS_MS + 5_000,
+            retry + JOIN_WAIT_MS + 5_000,
+            GONE,
+        );
+        assert_eq!(acts[0].1, Act::Rejoin, "{acts:?}");
+        if keep_trying {
+            assert_eq!(acts.len(), 1, "{acts:?}");
+            assert!(!policy.recovering());
+        } else {
+            assert_eq!(acts[1].1, Act::OpenHotspot, "{acts:?}");
+        }
+    }
+}
+
+/// A setup run on the asked hotspot's page that joins a network ends it, as
+/// for a loss; and a press while setup has the radio is not taken.
+#[test]
+fn a_setup_run_ends_the_asked_hotspot_and_a_busy_radio_refuses_the_press() {
+    let mut policy = Recovery::keeping_on(true);
+    policy.step(0, BACK);
+    assert_eq!(policy.ask(1_000), Some(Act::OpenAsked));
+    let running = Seen {
+        busy: true,
+        run: 1,
+        ..GONE
+    };
+    assert_eq!(policy.step(5_000, running), None);
+    let joined = Seen { run: 1, ..BACK };
+    assert_eq!(policy.step(10_000, joined), None);
+    assert_eq!(policy.state(), State::Online);
+    let mut busy = Recovery::keeping_on(true);
+    busy.step(0, Seen { busy: true, ..BACK });
+    assert_eq!(busy.ask(1_000), None);
+}
+
+#[test]
+fn the_pinhole_asks_recover_by_its_signal() {
+    let argv = lamp_setup::recover::ask_argv();
+    assert_eq!(argv[0], "/usr/bin/systemctl");
+    assert!(argv.contains(&"--signal=SIGUSR1".to_owned()));
+    assert_eq!(argv.last().unwrap(), "lamp-setup-recover.service");
 }

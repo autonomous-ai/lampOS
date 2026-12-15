@@ -1,7 +1,7 @@
 //! The yeses another part reads (#5500, `docs/onboarding.md`, "Face
 //! expressions" and "Room sounds"): face expressions for lamp-eyes, on a
-//! lamp with no privacy slide room sounds for lamp-ears, and with
-//! `LAMP_SEEN_ACTIVITY=on` the owner's yes to seen activity for lamp-seen
+//! lamp with no privacy slide room sounds for lamp-ears, and the
+//! owner's yes to seen activity for lamp-seen
 //! (#6543), given by voice at any time, not at onboarding. Each is a file in
 //! [`FOLDER`], present only while the yes stands:
 //! `{"version":1,KEY:"yes","at_unix_s":N,"by":BY,"rev":REV}`, `root:lampos`
@@ -11,7 +11,7 @@
 //!
 //! The voice writes one on a spoken yes (`"by":"voice"`), and
 //! root's helper (`lamp-setup change`) on the owner's switch in the app
-//! (`"by":"app"`, `consent.set` with `LAMP_APP_CONSENT=on`). One copy of the
+//! (`"by":"app"`, `consent.set`). One copy of the
 //! names and the file's shape, read by `lamp-cloud`, the helper and the
 //! voice. The readers (`lamp_eyes::seems`, `lamp_ears::classes`,
 //! `lamp_seen::opt_in`, [`crate::Faces::for_skills`]) read only `KEY`, all
@@ -24,9 +24,6 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-
-/// The switch on `lamp-cloud`: `on` exactly takes [`KINDS`] from the app.
-pub const ENVIRONMENT: &str = "LAMP_APP_CONSENT";
 
 /// The app's kinds: `consent.get` (`{}`) and `consent.set` (one key and
 /// `if`, the revision the app last saw, [`rev`]).

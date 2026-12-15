@@ -321,9 +321,10 @@ fn recentred_the_fixed_margin_goes_on_past_where_the_native_run_ended() {
     assert_eq!(recentred(100_000).reseeds, 2);
 }
 
-/// An hour. Slow in a debug build: run with `--release -- --ignored`.
+/// An hour. Slow in a debug build, so only a release build runs it (CI's
+/// ARM64 archive is one: 0.9 s on 9 Dec); in debug, `--ignored`.
 #[test]
-#[ignore]
+#[cfg_attr(debug_assertions, ignore = "an hour of drift; run in release")]
 fn recentred_the_fixed_margin_carries_an_hour_of_that_lamps_drift() {
     assert_eq!(recentred(360_000).reseeds, 8);
 }

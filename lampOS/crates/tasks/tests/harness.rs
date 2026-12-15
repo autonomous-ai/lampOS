@@ -114,14 +114,10 @@ impl Rig {
             cancel: None,
             as_person: false,
             folder_missing: false,
-            engines_ready: false,
-            route: false,
             reply_named: false,
             resume_closed: false,
             restart_daemon: false,
-            absolute_folder: false,
             new_folder: None,
-            new_folder_only: None,
             session_index: None,
             journal: None,
             calls: None,
@@ -940,133 +936,6 @@ fn a_fresh_devin_read_as_needs_input_is_replied_to_at_once() {
     }
 }
 
-/// `serve --route`: Harness's router is asked first, with `--send`. A
-/// session it chose and typed into is the task's agent (`joined`), with no
-/// `new`; new work, or a router that can't or won't decide, is `new` as
-/// before; a busy pick is `agent_busy`, never new; an answer it can't read
-/// after it may have typed is uncertain. Off, nothing is routed.
-#[test]
-fn with_route_the_router_is_asked_first_and_its_pick_is_the_tasks_agent() {
-    let verbs = |rig: &Rig| -> Vec<String> {
-        rig.calls()
-            .iter()
-            .map(|call| call["args"][0].as_str().unwrap().to_owned())
-            .collect()
-    };
-    let routed = |answer: Value| {
-        let mut rig = Rig::new();
-        rig.config.route = true;
-        rig.plan(json!({"machines":{"default":true},"new":{"default":true},"route":answer}));
-        let outcome = rig.cli().launch(&launch());
-        (outcome, verbs(&rig), rig)
-    };
-    let sent = json!({"decided":"session","id":AGENT,"name":"Fix login","machine":"desk-pc","confidence":0.82,"reason":"same work","sent":{"state":"queued"}});
-    let (outcome, called, rig) = routed(step(sent));
-    assert_eq!(
-        outcome,
-        LaunchOutcome::Joined {
-            agent_id: AGENT.into(),
-            session: None,
-        }
-    );
-    assert_eq!(called, ["machines", "route"]);
-    assert_eq!(
-        rig.calls()[1]["args"],
-        json!([
-            "route",
-            "--machine",
-            MACHINE,
-            "--json",
-            "--send",
-            "--",
-            "Inspect the authored fixture"
-        ])
-    );
-    // New work: `new` as before.
-    let (outcome, called, _) = routed(json!({"default":true}));
-    assert!(
-        matches!(outcome, LaunchOutcome::Created { .. }),
-        "{outcome:?}"
-    );
-    assert_eq!(called, ["machines", "route", "new"]);
-    // Busy: not sent, and no new session for it.
-    let busy =
-        json!({"decided":"session","id":AGENT,"name":"Fix login","sent":{"error":"NOT_IDLE"}});
-    let (outcome, called, _) = routed(step(busy));
-    assert_eq!(outcome, not_sent("agent_busy"));
-    assert_eq!(called, ["machines", "route"]);
-    let busy = json!({"stdout":format!("{}\n", json!({"error":"NOT_IDLE","detail":"…"})),"exit":1});
-    assert_eq!(routed(busy).0, not_sent("agent_busy"));
-    // Can't or won't decide, or its pick is gone: new work, nothing typed.
-    for (stdout, exit) in [
-        (
-            json!({"error":"ROUTER_UNAVAILABLE","detail":"Nothing was decided"}),
-            1,
-        ),
-        (
-            json!({"decided":"session","id":AGENT,"sent":{"error":"FAILED","detail":"its machine refused it"}}),
-            0,
-        ),
-        (
-            json!({"error":"REPLY_OFF","detail":"…","code":"REPLY_OFF"}),
-            5,
-        ),
-        (json!({"error":"NOT_YOURS","detail":"…"}), 5),
-        (
-            json!({"decided":"session","id":AGENT,"sent":{"error":"NOT_RUNNING"}}),
-            0,
-        ),
-        (
-            json!({"decided":"session","id":AGENT,"sent":{"state":"failed"}}),
-            1,
-        ),
-    ] {
-        let (outcome, called, _) = routed(json!({"stdout":format!("{stdout}\n"),"exit":exit}));
-        assert!(
-            matches!(outcome, LaunchOutcome::Created { .. }),
-            "{stdout}: {outcome:?}"
-        );
-        assert_eq!(called, ["machines", "route", "new"], "{stdout}");
-    }
-    // A send that ended unconfirmed (openharness#2252), or the same codes
-    // bare from a route before it: the words may be there, so uncertain.
-    for stdout in [
-        json!({"decided":"session","id":AGENT,"sent":{"error":"UNCONFIRMED","detail":"…","uncertain":true}}),
-        json!({"decided":"session","id":AGENT,"sent":{"error":"DISCONNECTED","detail":"…","uncertain":true}}),
-        json!({"error":"INVALID_RESPONSE","detail":"…"}),
-        json!({"error":"CANCELLED","detail":"…"}),
-    ] {
-        let (outcome, called, _) = routed(json!({"stdout":format!("{stdout}\n"),"exit":1}));
-        assert_eq!(outcome, uncertain("route_uncertain"), "{stdout}");
-        assert_eq!(called, ["machines", "route"], "{stdout}");
-    }
-    // Its machine's own code under `sent`, with nothing typed: new.
-    let (outcome, called, _) = routed(step(
-        json!({"decided":"session","id":AGENT,"sent":{"error":"SESSION_GONE","detail":"…"}}),
-    ));
-    assert!(
-        matches!(outcome, LaunchOutcome::Created { .. }),
-        "{outcome:?}"
-    );
-    assert_eq!(called, ["machines", "route", "new"]);
-    // A session chosen, and an answer that can't say whether it was typed.
-    for stdout in [
-        "{\"decided\":\"session\",\"id\":\"11111111-1111-4111-8111-111111111111\"}\n",
-        "not json\n",
-    ] {
-        let (outcome, called, _) = routed(json!({"stdout":stdout}));
-        assert_eq!(outcome, uncertain("route_uncertain"), "{stdout}");
-        assert_eq!(called, ["machines", "route"], "{stdout}");
-    }
-    // Off: no route.
-    let rig = Rig::new();
-    assert!(matches!(
-        rig.cli().launch(&launch()),
-        LaunchOutcome::Created { .. }
-    ));
-    assert_eq!(verbs(&rig), ["machines", "new"]);
-}
-
 /// One `harness ps --json` row, as Harness gives it.
 fn ps_row(id: &str, name: &str, state: &str, folder: Option<&str>) -> Value {
     json!({"name":name,"id":id,"agent":"Claude Code","machine":"desk-pc","state":state,
@@ -1100,15 +969,13 @@ fn bare(outcome: LaunchOutcome) -> LaunchOutcome {
 fn with_reply_named_a_slow_session_list_waits_for_the_launch_bound() {
     let mut rig = Rig::new();
     rig.config.reply_named = true;
-    rig.config.route = true;
-    rig.config.engines_ready = true;
     rig.config.read_timeout = Duration::from_secs(3);
     rig.config.launch_timeout = Duration::from_secs(12);
     let rows = json!([ps_row(AGENT, "docs", "idle", None)]);
     let mut ps = step(json!({"you":null,"machine":"desk-pc","harnesses":rows,"next":[]}));
     ps["delay_ms"] = json!(5000);
     rig.plan(json!({
-        "machines":{"default":true},"new":{"default":true},"route":{"default":true},
+        "machines":{"default":true},"new":{"default":true},
         "ps":ps,
         "reply":step(json!({"ok":true,"name":"x","id":AGENT,"message":"m1","state":"queued"}))
     }));
@@ -1130,15 +997,13 @@ fn with_reply_named_a_slow_session_list_waits_for_the_launch_bound() {
 fn with_reply_named_a_list_that_leaves_no_time_types_nothing() {
     let mut rig = Rig::new();
     rig.config.reply_named = true;
-    rig.config.route = true;
-    rig.config.engines_ready = true;
     rig.config.read_timeout = Duration::from_secs(3);
     rig.config.launch_timeout = Duration::from_millis(5600);
     let rows = json!([ps_row(AGENT, "docs", "idle", None)]);
     let mut ps = step(json!({"you":null,"machine":"desk-pc","harnesses":rows,"next":[]}));
     ps["delay_ms"] = json!(5000);
     rig.plan(json!({
-        "machines":{"default":true},"new":{"default":true},"route":{"default":true},
+        "machines":{"default":true},"new":{"default":true},
         "ps":ps,
         "reply":step(json!({"ok":true,"name":"x","id":AGENT,"message":"m1","state":"queued"}))
     }));
@@ -1163,11 +1028,9 @@ fn with_reply_named_a_session_is_found_by_what_it_worked_on() {
     let pick = |session: &str, rows: Value| {
         let mut rig = Rig::new();
         rig.config.reply_named = true;
-        rig.config.route = true;
-        rig.config.engines_ready = true;
         let id = rows[0]["id"].as_str().unwrap().to_owned();
         rig.plan(json!({
-            "machines":{"default":true},"new":{"default":true},"route":{"default":true},
+            "machines":{"default":true},"new":{"default":true},
             "ps":step(json!({"you":null,"machine":"desk-pc","harnesses":rows,"next":[]})),
             "reply":step(json!({"ok":true,"name":"x","id":id,"message":"m1","state":"queued"}))
         }));
@@ -1348,18 +1211,15 @@ fn with_reply_named_a_session_is_found_by_what_it_worked_on() {
 /// named hand-over joined is kept with it, so the voice can say which one
 /// took the work and a wrong join is heard at once. Its own name, never a
 /// lamp-made `lamp-<hex>` one, else its folder's last part when it has no
-/// name, and the first thing it was asked, cut at a word. A routed join
-/// keeps none.
+/// name, and the first thing it was asked, cut at a word.
 #[test]
 fn with_reply_named_the_joined_session_is_kept_by_its_name_and_first_ask() {
     let joined = |session: &str, rows: Value| -> Value {
         let mut rig = Rig::new();
         rig.config.reply_named = true;
-        rig.config.route = true;
-        rig.config.engines_ready = true;
         let id = rows[0]["id"].as_str().unwrap().to_owned();
         rig.plan(json!({
-            "machines":{"default":true},"new":{"default":true},"route":{"default":true},
+            "machines":{"default":true},"new":{"default":true},
             "ps":step(json!({"you":null,"machine":"desk-pc","harnesses":rows,"next":[]})),
             "reply":step(json!({"ok":true,"name":"x","id":id,"message":"m1","state":"queued"}))
         }));
@@ -1411,22 +1271,12 @@ fn with_reply_named_the_joined_session_is_kept_by_its_name_and_first_ask() {
         long[ask.trim_end_matches('…').len()..].starts_with(' '),
         "{ask}"
     );
-    // The router's join: no session kept.
-    let mut rig = Rig::new();
-    rig.config.route = true;
-    rig.plan(
-        json!({"machines":{"default":true},"new":{"default":true},"route":step(
-            json!({"decided":"session","id":AGENT,"name":"Fix login","sent":{"state":"queued"}})
-        )}),
-    );
-    let routed = serde_json::to_value(rig.cli().launch(&launch())).unwrap();
-    assert_eq!(routed, json!({"kind":"joined","agent_id":AGENT}));
 }
 
 /// #5535, `serve --reply-named`: a launch that names a session is typed
 /// into that session with `harness reply` (`joined`), found among the
 /// computer's sessions (`ps --all`) by name or folder, however it is said.
-/// Nothing is routed and nothing is started new, whatever else it meets.
+/// Nothing is started new, whatever else it meets.
 #[test]
 fn with_reply_named_a_named_session_is_typed_into_and_never_started_new() {
     let verbs = |rig: &Rig| -> Vec<String> {
@@ -1438,10 +1288,8 @@ fn with_reply_named_a_named_session_is_typed_into_and_never_started_new() {
     let named = |session: &str, rows: Value, reply: Value| {
         let mut rig = Rig::new();
         rig.config.reply_named = true;
-        rig.config.route = true;
-        rig.config.engines_ready = true;
         rig.plan(json!({
-            "machines":{"default":true},"new":{"default":true},"route":{"default":true},
+            "machines":{"default":true},"new":{"default":true},
             "ps":step(json!({"you":null,"machine":"desk-pc","harnesses":rows,"next":[]})),
             "reply":reply
         }));
@@ -1631,15 +1479,13 @@ fn with_reply_named_a_named_session_is_typed_into_and_never_started_new() {
 /// #5535, the first builder's ruling on #5784's follow-up: a named session
 /// Harness says was closed or stopped (`harness reply`'s `NOT_RUNNING`) is
 /// not sent with its own reason, `session_closed`, so the lamp can say how
-/// to open it again, and nothing is routed or started new in its place.
+/// to open it again, and nothing is started new in its place.
 #[test]
 fn with_reply_named_a_closed_session_is_told_closed_and_nothing_new_starts() {
     let mut rig = Rig::new();
     rig.config.reply_named = true;
-    rig.config.route = true;
-    rig.config.engines_ready = true;
     rig.plan(json!({
-        "machines":{"default":true},"new":{"default":true},"route":{"default":true},
+        "machines":{"default":true},"new":{"default":true},
         "ps":step(json!({"you":null,"machine":"desk-pc","harnesses":[
             ps_row(AGENT, "Docs-Update", "idle", Some("/w/site"))
         ],"next":[]})),
@@ -1661,7 +1507,7 @@ fn with_reply_named_a_closed_session_is_told_closed_and_nothing_new_starts() {
     assert_eq!(called, ["machines", "ps", "reply"]);
 }
 
-/// `LAMP_TASKS_RESUME_CLOSED` (openharness#3606's provisional contract): a
+/// openharness#3606's provisional contract: a
 /// named session `harness reply` finds closed (`NOT_RUNNING`) is reopened
 /// once with `harness resume` and the words typed again, waited for first
 /// while it says it is working; any other end of the resume is
@@ -1685,9 +1531,8 @@ fn with_resume_closed_a_closed_named_session_is_reopened_once_and_typed_into() {
         let mut rig = Rig::new();
         rig.config.reply_named = true;
         rig.config.resume_closed = on;
-        rig.config.route = true;
         let mut full = json!({
-            "machines":{"default":true},"new":{"default":true},"route":{"default":true},
+            "machines":{"default":true},"new":{"default":true},
             // Harness 0.5.98's own help lists `resume`.
             "--help":{"stdout":"Commands:\n  reply    Type into a harness\n  resume   Reopen a closed harness\n"},
             "ps":step(json!({"you":null,"machine":"desk-pc","harnesses":[
@@ -1881,7 +1726,7 @@ fn with_resume_closed_a_closed_named_session_is_reopened_once_and_typed_into() {
     assert_eq!(called, ["machines", "ps", "reply"]);
 }
 
-/// `LAMP_TASKS_RESUME_CLOSED`: a resume that leaves the reply under a second
+/// A resume that leaves the reply under a second
 /// of the launch bound types nothing (`sessions_timeout`).
 #[test]
 fn with_resume_closed_a_resume_that_leaves_no_time_types_nothing() {
@@ -1924,7 +1769,7 @@ fn with_resume_closed_a_resume_that_leaves_no_time_types_nothing() {
     assert_eq!(replies, 1);
 }
 
-/// `LAMP_TASKS_RESUME_CLOSED` on a Harness older than 0.5.98: before the
+/// Reopening on a Harness older than 0.5.98: before the
 /// first resume, `harness --help` is asked once a start whether it has
 /// `resume`, and `harness resume --help` when its help doesn't list it; with
 /// neither, the session is told closed (`session_closed`), as with the
@@ -2016,7 +1861,7 @@ fn shown_stopped(id: &str, ask: &str) -> Value {
 /// folder or work, the newest stopped rows' last asks are read with
 /// `harness show` (at most four, newest first by `lastActive`) and matched
 /// by work as a live row's asks are. Off, one that fits is said stopped,
-/// nothing typed; with `LAMP_TASKS_RESUME_CLOSED=on` it is reopened once
+/// nothing typed; it is reopened once
 /// with `harness resume` and typed into; two that fit are asked about.
 #[test]
 fn a_stopped_session_is_found_by_its_last_ask_and_reopened_with_the_switch() {
@@ -2206,7 +2051,7 @@ fn words_that_name_no_work_read_no_stopped_session() {
 }
 
 /// #5978: a session stopped and found by its name is reopened with
-/// `LAMP_TASKS_RESUME_CLOSED=on`, its last ask never read.
+/// A closed session reopened, its last ask never read.
 #[test]
 fn with_resume_closed_a_stopped_session_found_by_name_is_reopened() {
     let mut rig = Rig::new();
@@ -3104,118 +2949,11 @@ fn daemon_once_waits_for_a_start_under_way_and_tries_new_once_more() {
     }
 }
 
-/// `harness machines engines`' row for this computer and Codex
-/// (openharness#1888), with these readiness fields.
-fn engines_row(fields: Value) -> Value {
-    let mut row = json!({"machineId":MACHINE,"engine":"codex","installed":true,"installable":true});
-    row.as_object_mut()
-        .unwrap()
-        .extend(fields.as_object().unwrap().clone());
-    json!({"stdout":format!("{row}\n")})
-}
-
-fn engines_asked(rig: &Rig) -> usize {
-    rig.calls()
-        .iter()
-        .filter(|call| call["args"][0] == "machines" && call["args"][1] == "engines")
-        .count()
-}
-
 fn news(rig: &Rig) -> usize {
     rig.calls()
         .iter()
         .filter(|call| call["args"][0] == "new")
         .count()
-}
-
-/// With `--engines-ready` (openharness#1788), a computer's known no ends
-/// the hand-over before `new`: `signedIn: false` as `engine_signed_out`,
-/// `firstPrompt: false` as `engine_no_prompt`. Anything else it says, or
-/// nothing it can say, hands the work over as before; so does the switch
-/// off, which asks nothing.
-#[test]
-fn a_known_no_from_the_computer_is_not_sent_and_anything_else_hands_over() {
-    let created = LaunchOutcome::Created {
-        agent_id: AGENT.into(),
-    };
-    let other_machine = format!(
-        "{}\n",
-        json!({"machineId":"fedcba9876543210fedcba9876543210","engine":"codex","signedIn":false})
-    );
-    let other_engine = format!(
-        "{}\n",
-        json!({"machineId":MACHINE,"engine":"claude","signedIn":false})
-    );
-    for (engines, outcome) in [
-        (
-            engines_row(json!({"signedIn":false,"firstPrompt":true})),
-            not_sent("engine_signed_out"),
-        ),
-        (
-            engines_row(json!({"signedIn":true,"firstPrompt":false})),
-            not_sent("engine_no_prompt"),
-        ),
-        (
-            engines_row(json!({"signedIn":false,"firstPrompt":false})),
-            not_sent("engine_no_prompt"),
-        ),
-        // The machine id as another Harness may print it.
-        (
-            json!({"stdout":format!("{}\n", json!({"machineId":MACHINE.to_uppercase(),"engine":"codex","signedIn":false}))}),
-            not_sent("engine_signed_out"),
-        ),
-        (
-            engines_row(json!({"signedIn":true,"firstPrompt":true})),
-            created.clone(),
-        ),
-        (
-            engines_row(json!({"signedIn":null,"firstPrompt":null})),
-            created.clone(),
-        ),
-        (engines_row(json!({})), created.clone()),
-        (json!({"stdout":other_machine}), created.clone()),
-        (json!({"stdout":other_engine}), created.clone()),
-        // An older Harness: no such command, or its machine list.
-        (
-            json!({"exit":2,"stderr":"Usage: harness machines [--json]\n"}),
-            created.clone(),
-        ),
-        (
-            json!({"stdout":format!("{}\n", json!({"id":MACHINE,"engine":"codex","current":true}))}),
-            created.clone(),
-        ),
-        (json!({"stdout":"not json\n"}), created.clone()),
-        // A failed exit's words are never read as an answer.
-        (
-            json!({"exit":1,"stdout":format!("{}\n", json!({"machineId":MACHINE,"engine":"codex","signedIn":false}))}),
-            created.clone(),
-        ),
-    ] {
-        for switch in [true, false] {
-            let mut rig = Rig::new();
-            rig.config.engines_ready = switch;
-            rig.plan(json!({"machines":{"default":true},"engines":engines,"new":{"default":true}}));
-            let expected = if switch {
-                outcome.clone()
-            } else {
-                created.clone()
-            };
-            assert_eq!(rig.cli().launch(&launch()), expected, "{engines} {switch}");
-            assert_eq!(engines_asked(&rig), usize::from(switch), "{engines}");
-            assert_eq!(news(&rig), usize::from(expected == created), "{engines}");
-        }
-    }
-    // Asked of that computer, by its id, for the named engine only.
-    let mut rig = Rig::new();
-    rig.config.engines_ready = true;
-    rig.cli().launch(&launch());
-    let calls = rig.calls();
-    assert_eq!(
-        calls[1]["args"],
-        json!([
-            "machines", "engines", MACHINE, "--engine", "codex", "--json"
-        ])
-    );
 }
 
 /// #5199: `harness machines engines <id> --json` read whole, one call, as
@@ -3309,117 +3047,6 @@ fn a_computers_engines_are_one_call_read_as_harness_gives_them() {
     }
     let twice = format!("{}\n{}\n", rows[0], rows[0]);
     assert!(parse_engines(twice.as_bytes(), MACHINE).is_err());
-}
-
-/// One computer's answer for one engine that refuses nothing is kept
-/// (`ENGINES_KEPT`): a second hand-over asks nothing, and another engine
-/// is asked on its own. A refusal is asked again each time, so a person who
-/// signs in and asks again isn't refused on an old answer (the
-/// Reviewer-lead's P2 on #4033).
-#[test]
-fn a_computers_answer_is_kept_for_each_engine_unless_it_refused() {
-    let mut rig = Rig::new();
-    rig.config.engines_ready = true;
-    rig.plan(json!({
-        "machines":{"default":true},
-        "engines":{"each":[
-            engines_row(json!({"signedIn":false})),
-            engines_row(json!({"signedIn":false})),
-            engines_row(json!({"signedIn":true})),
-        ]},
-        "new":{"default":true}
-    }));
-    let cli = rig.cli();
-    assert_eq!(cli.launch(&launch()), not_sent("engine_signed_out"));
-    assert_eq!(cli.launch(&launch()), not_sent("engine_signed_out"));
-    assert_eq!(engines_asked(&rig), 2);
-    // Signed in at the computer: the next hand-over goes, and is kept.
-    assert!(matches!(
-        cli.launch(&launch()),
-        LaunchOutcome::Created { .. }
-    ));
-    assert!(matches!(
-        cli.launch(&launch()),
-        LaunchOutcome::Created { .. }
-    ));
-    assert_eq!(engines_asked(&rig), 3);
-    let mut claude = launch();
-    claude.target.engine = EngineKind::Claude;
-    assert!(matches!(cli.launch(&claude), LaunchOutcome::Created { .. }));
-    assert_eq!(engines_asked(&rig), 4);
-    assert_eq!(news(&rig), 3);
-    // A new run of the part asks again.
-    assert!(matches!(
-        rig.cli().launch(&launch()),
-        LaunchOutcome::Created { .. }
-    ));
-    assert_eq!(engines_asked(&rig), 5);
-}
-
-/// Devin Cloud isn't one of Harness's engines (`--engine devin-cloud` is a
-/// usage error there), so its hand-over asks nothing (Ten's P3 on #4033).
-#[test]
-fn a_devin_cloud_hand_over_asks_the_computer_nothing() {
-    let mut rig = Rig::new();
-    rig.config.engines_ready = true;
-    rig.plan(json!({
-        "machines":{"default":true},
-        "engines":engines_row(json!({"signedIn":false})),
-        "new":step(json!({"ok":true,"machineId":MACHINE,"agent":{
-            "id":CLOUD,"name":"lamp-task-001","engine":"devin-cloud",
-            "permissionMode":null,"bypassPermission":null,"location":"cloud",
-            "cloud":{"place":"Devin's cloud","state":"starting"}}}))
-    }));
-    let mut cloud = launch();
-    cloud.target.engine = EngineKind::DevinCloud;
-    cloud.target.project = String::new();
-    assert_eq!(
-        rig.cli().launch(&cloud),
-        LaunchOutcome::Created {
-            agent_id: CLOUD.into()
-        }
-    );
-    assert_eq!(engines_asked(&rig), 0);
-    assert_eq!(news(&rig), 1);
-}
-
-/// A computer slow to answer costs the hand-over at most the read bound
-/// (`ENGINES_PROBE_TIMEOUT`, here the test's shorter one), and the work
-/// still goes; its no-answer is kept, so the next hand-over waits for
-/// nothing.
-#[test]
-fn a_computer_slow_to_answer_is_no_refusal_and_is_not_asked_again() {
-    let mut rig = Rig::new();
-    rig.config.engines_ready = true;
-    rig.config.read_timeout = Duration::from_secs(3);
-    rig.plan(json!({
-        "machines":{"default":true},
-        "engines":{"delay_ms":5000},
-        "new":{"default":true}
-    }));
-    let cli = rig.cli();
-    let began = Instant::now();
-    assert!(matches!(
-        cli.launch(&launch()),
-        LaunchOutcome::Created { .. }
-    ));
-    assert!(
-        began.elapsed() < Duration::from_millis(4900),
-        "{:?}",
-        began.elapsed()
-    );
-    let again = Instant::now();
-    assert!(matches!(
-        cli.launch(&launch()),
-        LaunchOutcome::Created { .. }
-    ));
-    assert!(
-        again.elapsed() < Duration::from_secs(3),
-        "{:?}",
-        again.elapsed()
-    );
-    assert_eq!(engines_asked(&rig), 1);
-    assert_eq!(news(&rig), 2);
 }
 
 /// Harness 0.4.55's refusal of a bare project name whose folder it made on
@@ -3622,153 +3249,6 @@ fn only_the_name_taken_refusal_is_asked_again_and_only_once() {
         "{outcome:?}"
     );
     assert_eq!(new_projects(&rig).len(), 1);
-}
-
-/// A launch to the `~/harnesses/lamp-tasks` folder, as
-/// `--targets-from-machines` writes it.
-fn home_launch() -> Launch {
-    let mut request = launch();
-    request.target.project = "~/harnesses/lamp-tasks".into();
-    request
-}
-
-/// Harness's `new --json` reply, with the folder the agent works in.
-fn created_in(cwd: &str) -> Value {
-    let mut reply = created();
-    reply["agent"]["project"] = json!({"cwd": cwd});
-    step(reply)
-}
-
-/// `serve --absolute-folder` (P4 step 1): Harness asks the computer for its
-/// home on each `~/…` folder, one more round trip through the relay. Once
-/// a `new` there showed the folder it started in, the next hand-over to
-/// that computer sends the absolute folder; the first still goes as `~/…`.
-/// Off, every one goes as the target names it, as before.
-#[test]
-fn a_home_folder_is_sent_absolute_once_the_computer_showed_its_home() {
-    for (switch, second) in [
-        (true, "/Users/lee/harnesses/lamp-tasks"),
-        (false, "~/harnesses/lamp-tasks"),
-    ] {
-        let mut rig = Rig::new();
-        rig.config.absolute_folder = switch;
-        rig.plan(json!({
-            "machines": {"default": true},
-            "new": {"each": [created_in("/Users/lee/harnesses/lamp-tasks")]}
-        }));
-        let cli = rig.cli();
-        let started = LaunchOutcome::Created {
-            agent_id: AGENT.into(),
-        };
-        assert_eq!(cli.launch(&home_launch()), started, "{switch}");
-        assert_eq!(cli.launch(&home_launch()), started, "{switch}");
-        assert_eq!(
-            new_projects(&rig),
-            ["~/harnesses/lamp-tasks", second],
-            "{switch}"
-        );
-        // The home learned serves any `~/…` folder on that computer.
-        let mut other = home_launch();
-        other.target.project = "~/code/site".into();
-        assert_eq!(cli.launch(&other), started, "{switch}");
-        let third = if switch {
-            "/Users/lee/code/site"
-        } else {
-            "~/code/site"
-        };
-        assert_eq!(new_projects(&rig)[2], third, "{switch}");
-    }
-}
-
-/// A `new` sent in a learned home that fails forgets the home: the next
-/// hand-over goes as `~/…` again, so a home that moved costs one, never
-/// every one. Nothing is asked twice.
-#[test]
-fn a_failed_new_in_a_learned_home_forgets_it() {
-    let mut rig = Rig::new();
-    rig.config.absolute_folder = true;
-    rig.config.folder_missing = true;
-    rig.plan(json!({
-        "machines": {"default": true},
-        "new": {"each": [
-            created_in("/Users/lee/harnesses/lamp-tasks"),
-            {"stdout":"{\"ok\":false,\"error\":\"CWD_NOT_FOUND\"}\n", "exit": 1},
-            created_in("/Users/lee/harnesses/lamp-tasks"),
-        ]}
-    }));
-    let cli = rig.cli();
-    let started = LaunchOutcome::Created {
-        agent_id: AGENT.into(),
-    };
-    assert_eq!(cli.launch(&home_launch()), started);
-    assert_eq!(cli.launch(&home_launch()), not_sent("folder_missing"));
-    assert_eq!(cli.launch(&home_launch()), started);
-    assert_eq!(
-        new_projects(&rig),
-        [
-            "~/harnesses/lamp-tasks",
-            "/Users/lee/harnesses/lamp-tasks",
-            "~/harnesses/lamp-tasks"
-        ]
-    );
-}
-
-/// Only a plain absolute home, from an `ok` reply for that computer whose
-/// folder ends in the target's own words, is learned; anything else leaves
-/// the next hand-over as `~/…`. A target that is already absolute, or a
-/// project name, is sent as it is.
-#[test]
-fn only_a_plain_home_from_that_computer_is_learned() {
-    let other_machine = {
-        let mut reply = created();
-        reply["machineId"] = json!("fedcba9876543210fedcba9876543210");
-        reply["agent"]["project"] = json!({"cwd": "/Users/lee/harnesses/lamp-tasks"});
-        step(reply)
-    };
-    let no_project = step(created());
-    for first in [
-        created_in("/Users/lee/elsewhere/lamp-tasks"),
-        created_in("/harnesses/lamp-tasks"),
-        created_in("/Users/../lee/harnesses/lamp-tasks"),
-        created_in("/Users//lee/harnesses/lamp-tasks"),
-        created_in("Users/lee/harnesses/lamp-tasks"),
-        created_in("~/harnesses/lamp-tasks"),
-        created_in("/Users/le\u{7}e/harnesses/lamp-tasks"),
-        created_in(&format!("/{}/harnesses/lamp-tasks", "a".repeat(500))),
-        other_machine,
-        no_project,
-    ] {
-        let mut rig = Rig::new();
-        rig.config.absolute_folder = true;
-        rig.plan(json!({
-            "machines": {"default": true},
-            "new": {"each": [first.clone(), step(created())]}
-        }));
-        let cli = rig.cli();
-        let _ = cli.launch(&home_launch());
-        assert_eq!(
-            cli.launch(&home_launch()),
-            LaunchOutcome::Created {
-                agent_id: AGENT.into()
-            },
-            "{first}"
-        );
-        assert_eq!(new_projects(&rig)[1], "~/harnesses/lamp-tasks", "{first}");
-    }
-    for project in ["/srv/work/lamp-tasks", "fixture-project"] {
-        let mut rig = Rig::new();
-        rig.config.absolute_folder = true;
-        rig.plan(json!({
-            "machines": {"default": true},
-            "new": {"each": [created_in("/Users/lee/harnesses/lamp-tasks")]}
-        }));
-        let mut request = launch();
-        request.target.project = project.into();
-        let cli = rig.cli();
-        cli.launch(&request);
-        cli.launch(&request);
-        assert_eq!(new_projects(&rig), [project, project]);
-    }
 }
 
 /// The journal lines one launch says, with the rig's journal kept.
@@ -5481,10 +4961,10 @@ fn close_now_passes_now_with_the_same_guards_as_close() {
     assert!(rig.calls().is_empty());
 }
 
-/// `serve --new-folder` (subdarren-P3 part 1), with its file in the rig.
-fn new_folder_rig() -> Rig {
+/// Use the machines project with its file in the rig.
+fn machines_project_rig() -> Rig {
     let mut rig = Rig::new();
-    rig.config.new_folder = Some(rig.root.path().join("folders-seen.json"));
+    HarnessSwitches::default().apply(&mut rig.config, rig.root.path(), true);
     rig
 }
 
@@ -5520,12 +5000,12 @@ fn new_args(rig: &Rig) -> Vec<Value> {
         .collect()
 }
 
-/// The first hand-over to a `~/harnesses/<name>` folder asks Harness to make
-/// it (`--new <name>`), so it is made and trusted, and nothing else in the
+/// The first hand-over to the machines project asks Harness to make
+/// it (`--new lamp-tasks`), so it is made and trusted, and nothing else in the
 /// call changes; every later one names the folder, as before.
 #[test]
-fn with_new_folder_the_first_hand_over_asks_harness_to_make_the_folder() {
-    let rig = new_folder_rig();
+fn with_machine_targets_the_first_hand_over_asks_harness_to_make_the_folder() {
+    let rig = machines_project_rig();
     rig.plan(
         json!({"machines":{"default":true},"new":{"each":[{"default":true}, {"default":true}]}}),
     );
@@ -5599,14 +5079,14 @@ fn with_new_folder_the_first_hand_over_asks_harness_to_make_the_folder() {
 /// and later ones name it at once. With or without the folder in
 /// Harness's words.
 #[test]
-fn with_new_folder_a_folder_already_there_still_works() {
+fn with_machine_targets_a_folder_already_there_still_works() {
     for folder in [
         Some("~/harnesses/lamp-tasks"),
         Some("/Users/lee/harnesses/lamp-tasks"),
         None,
     ] {
         let refusal = project_exists("lamp-tasks", folder);
-        let rig = new_folder_rig();
+        let rig = machines_project_rig();
         rig.plan(json!({
             "machines": {"default": true},
             "new": {"each": [refusal, {"default":true}, {"default":true}]}
@@ -5637,8 +5117,8 @@ fn with_new_folder_a_folder_already_there_still_works() {
 /// The folders seen are kept in the tasks folder: a restarted part names a
 /// folder it saw before, and asks `--new` only for one on another computer.
 #[test]
-fn with_new_folder_the_folders_seen_survive_a_restart() {
-    let rig = new_folder_rig();
+fn with_machine_targets_the_folders_seen_survive_a_restart() {
+    let rig = machines_project_rig();
     rig.plan(json!({"machines":{"default":true},"new":{"each":[{"default":true}, {"default":true}, {"default":true}]}}));
     assert!(matches!(
         rig.cli().launch(&in_made_folder()),
@@ -5666,7 +5146,7 @@ fn with_new_folder_the_folders_seen_survive_a_restart() {
 /// A `new` that failed otherwise, or never answered, marks nothing: the next
 /// hand-over asks `--new` again, and nothing is asked twice in one.
 #[test]
-fn with_new_folder_another_failure_marks_nothing() {
+fn with_machine_targets_another_failure_marks_nothing() {
     let exists = project_exists("lamp-tasks", None);
     for failure in [
         json!({"exit":1,"stdout":"{\"ok\":false,\"error\":\"SPAWN_FAILED\"}\n"}),
@@ -5674,7 +5154,7 @@ fn with_new_folder_another_failure_marks_nothing() {
         json!({"exit":5,"stdout":exists["stdout"]}),
         json!({"exit":1,"stdout":"{\"error\":\"PROJECT_EXISTS\"}\n"}),
     ] {
-        let rig = new_folder_rig();
+        let rig = machines_project_rig();
         rig.plan(json!({"machines":{"default":true},"new":{"each":[failure, {"default":true}]}}));
         let cli = rig.cli();
         assert_eq!(
@@ -5729,7 +5209,7 @@ fn from_the_machines() -> Launch {
 
 /// #5541: a target written by `--targets-from-machines` names
 /// `~/harnesses/lamp-tasks`, which nothing else makes. With that switch on,
-/// and `--new-folder` off as in the product, the first hand-over asks
+/// the first hand-over asks
 /// Harness to make the folder (`--new lamp-tasks`) and starts; later ones
 /// name it.
 #[test]
@@ -5758,12 +5238,9 @@ fn a_target_from_the_machines_has_its_folder_made_on_the_first_hand_over() {
     assert!(root.join(NEW_FOLDER_FILE).exists());
 }
 
-/// Hand-written targets keep today's behaviour unless `--new-folder` is
-/// set: with `--targets-from-machines` on, another `~/harnesses/<name>`
-/// folder is sent as it is; and with neither switch, the machines' folder
-/// is sent as it is too, so a refusal is the same as before.
+/// Other folders are sent unchanged.
 #[test]
-fn only_the_machines_folder_is_made_unless_new_folder_is_set() {
+fn only_the_machines_folder_is_made() {
     let mut rig = Rig::new();
     let root = rig.root.path().to_owned();
     HarnessSwitches::default().apply(&mut rig.config, &root, true);
@@ -5785,116 +5262,13 @@ fn only_the_machines_folder_is_made_unless_new_folder_is_set() {
     );
     assert_eq!(new_args(&rig)[0][4], "~/harnesses/lamp-tasks");
     assert!(!root.join(NEW_FOLDER_FILE).exists());
-
-    // `--new-folder` set: every made folder, as #5121 has it.
-    let mut rig = Rig::new();
-    let root = rig.root.path().to_owned();
-    let switches = HarnessSwitches {
-        new_folder: true,
-        ..Default::default()
-    };
-    switches.apply(&mut rig.config, &root, true);
-    rig.plan(json!({"machines":{"default":true},"new":{"default":true}}));
-    assert!(matches!(
-        rig.cli().launch(&by_hand),
-        LaunchOutcome::Created { .. }
-    ));
-    assert_eq!(new_args(&rig)[0][4], "--new");
-    assert_eq!(new_args(&rig)[0][5], "my-project");
-}
-
-/// Only `~/harnesses/<name>` with a name Harness keeps as it is is asked
-/// for with `--new`; any other folder or a bare name goes as before, and
-/// without the switch nothing changes.
-#[test]
-fn new_folder_is_only_for_a_folder_harness_would_make_and_only_when_set() {
-    for project in [
-        "~/code/lamp-tasks",
-        "/Users/lee/harnesses/lamp-tasks",
-        "~/harnesses/Lamp Tasks",
-        "~/harnesses/a/b",
-        "~/harnesses/-x",
-        "~/harnesses/.x",
-        "~/harnesses/..",
-        "~/harnesses/",
-        "~/harnesses/café",
-        "lamp-tasks",
-    ] {
-        let rig = new_folder_rig();
-        let mut request = in_made_folder();
-        request.target.project = project.into();
-        rig.plan(json!({"machines":{"default":true},"new":{"default":true}}));
-        assert!(
-            matches!(rig.cli().launch(&request), LaunchOutcome::Created { .. }),
-            "{project}"
-        );
-        assert_eq!(new_args(&rig)[0][4], project, "{project}");
-        assert!(!rig.root.path().join("folders-seen.json").exists());
-    }
-    let rig = Rig::new();
-    rig.plan(json!({"machines":{"default":true},"new":{"default":true}}));
-    assert!(matches!(
-        rig.cli().launch(&in_made_folder()),
-        LaunchOutcome::Created { .. }
-    ));
-    assert_eq!(new_args(&rig)[0][4], "~/harnesses/lamp-tasks");
-}
-
-/// `serve --new-folder` and `serve --absolute-folder` together: the first
-/// hand-over to a `~/harnesses/<name>` folder goes as `--new <name>`, which
-/// names no folder to make absolute, and its reply still shows the
-/// computer's home (`<home>/harnesses/<name>`). Later hand-overs to a `~/…`
-/// folder on that computer go absolute, the plain-folder ask after
-/// `PROJECT_EXISTS` included.
-#[test]
-fn new_folder_and_absolute_folder_work_side_by_side() {
-    let mut rig = new_folder_rig();
-    rig.config.absolute_folder = true;
-    rig.plan(json!({
-        "machines": {"default": true},
-        "new": {"each": [
-            created_in("/Users/lee/harnesses/lamp-tasks"),
-            created_in("/Users/lee/harnesses/lamp-tasks"),
-            created_in("/Users/lee/code/site"),
-            project_exists("other", None),
-            created_in("/Users/lee/harnesses/other"),
-        ]}
-    }));
-    let cli = rig.cli();
-    let started = LaunchOutcome::Created {
-        agent_id: AGENT.into(),
-    };
-    let mut site = home_launch();
-    site.target.project = "~/code/site".into();
-    let mut other = home_launch();
-    other.target.project = "~/harnesses/other".into();
-    for request in [&home_launch(), &home_launch(), &site, &other] {
-        assert_eq!(cli.launch(request), started, "{}", request.target.project);
-    }
-    let folders: Vec<_> = new_args(&rig)
-        .iter()
-        .map(|args| match args[4].as_str().unwrap() {
-            "--new" => format!("--new {}", args[5].as_str().unwrap()),
-            folder => folder.to_owned(),
-        })
-        .collect();
-    assert_eq!(
-        folders,
-        [
-            "--new lamp-tasks",
-            "/Users/lee/harnesses/lamp-tasks",
-            "/Users/lee/code/site",
-            "--new other",
-            "/Users/lee/harnesses/other",
-        ]
-    );
 }
 
 /// A kept file that can't be read is none seen: one `--new`, refused as
 /// there already, and the hand-over still starts in the folder.
 #[test]
-fn with_new_folder_an_unreadable_file_costs_one_ask() {
-    let rig = new_folder_rig();
+fn with_machine_targets_an_unreadable_file_costs_one_ask() {
+    let rig = machines_project_rig();
     fs::write(rig.root.path().join("folders-seen.json"), b"not json").unwrap();
     rig.plan(json!({
         "machines": {"default": true},
@@ -5987,10 +5361,9 @@ fn every_harness_call_says_one_line_with_ids_cut_and_no_words() {
         "{}",
         lines[3]
     );
-    // The same ask through `new --task` and a route first.
+    // The same ask through `new --task`.
     let mut rig = Rig::new();
-    rig.config.route = true;
-    rig.plan(json!({"machines":{"default":true},"route":{"default":true},"new":{"default":true}}));
+    rig.plan(json!({"machines":{"default":true},"new":{"default":true}}));
     let mut request = launch();
     request.prompt = SECRET.into();
     let (cli, calls) = calls_of(&mut rig);
@@ -5999,10 +5372,10 @@ fn every_harness_call_says_one_line_with_ids_cut_and_no_words() {
         LaunchOutcome::Created { .. }
     ));
     let lines = calls.lock().unwrap().clone();
-    assert_eq!(lines.len(), 3, "{lines:?}");
+    assert_eq!(lines.len(), 2, "{lines:?}");
     assert!(
-        lines[1].starts_with("tasks: harness route: machine=01234567 exit=0 ms=")
-            && lines[1].ends_with(" state=new"),
+        lines[1].starts_with("tasks: harness new: machine=01234567 exit=0 ms=")
+            && lines[1].ends_with(" state=ok id=11111111"),
         "{}",
         lines[1]
     );
@@ -6608,7 +5981,7 @@ fn a_close_refused_for_background_commands_is_tried_again_and_never_with_now() {
     assert_eq!(rig.cli().close(MACHINE, AGENT), Ok(Closed::Refused));
 }
 
-/// #5978, `LAMP_HERMES_ON_LAMP`: a named hand-over to the lamp's own
+/// #5978: a named hand-over to the lamp's own
 /// target (Hermes on the lamp's machine) looks for the session on the lamp
 /// and on each computer: one on the lamp wins a tie with a computer's, the
 /// lamp's own rules first (a stopped one there is said stopped); one only
@@ -6990,7 +6363,7 @@ fn a_name_said_nearly_right_finds_the_one_closest_session() {
 /// #6274, the Reviewer-lead's P2 on #6422: "open the costumer survey one"
 /// never reopens a closed session found only by a name said nearly right:
 /// it is told as closed, the closest found, and only its name said as it
-/// is reopens it (`LAMP_TASKS_RESUME_CLOSED`), nothing resumed before.
+/// is reopens it, nothing resumed before.
 #[test]
 fn a_near_name_never_reopens_a_closed_session() {
     let mut rig = Rig::new();
@@ -7081,7 +6454,7 @@ fn a_name_as_it_is_on_a_computer_beats_a_near_one_on_the_lamp() {
 
 /// #6274: a look at the session the person named, with no words to type.
 /// To open it (`join`): one idle live session is open as it is, one busy
-/// says so, one stopped is reopened only with `LAMP_TASKS_RESUME_CLOSED`.
+/// says so, one stopped is reopened.
 /// To say how it is: whatever fits is told as it stands, stopped too, a
 /// session the lamp never handed anything included. More than one fitting
 /// is `session_ambiguous`, none `session_not_found`; nothing is ever typed
@@ -7265,7 +6638,7 @@ fn verbs_named(rig: &Rig) -> Vec<String> {
 /// in `harness ps --all`, so "open the Christmas dates one" found nothing.
 /// Its id and name in the index find it: `show <id>` says it is there and
 /// how, and it is opened or reopened by its id as a listed one is (resume
-/// only with `LAMP_TASKS_RESUME_CLOSED`, the hand-over typed after it).
+/// reopened, the hand-over typed after it).
 #[test]
 fn an_older_session_not_listed_is_found_by_its_name_through_the_index() {
     let none = || step(json!({"you":null,"machine":"lamp","harnesses":[],"next":[]}));
@@ -7681,6 +7054,7 @@ fn skill_run(deadline: Duration) -> SkillRun {
         answer: Default::default(),
         net: false,
         tells: false,
+        watch: false,
         cancel: Default::default(),
     }
 }
@@ -8235,7 +7609,12 @@ fn one_path_runner(
 }
 
 /// A login-shell lookup as the lamp's ([`skill_task::LoginLookup`]), with
-/// `/bin/sh` and a home of the rig's whose `.profile` is `profile`.
+/// `/bin/sh` and a home of the rig's whose `.profile` is `profile`. Its
+/// bound is the rig's 10 s, not the lamp's 2 s
+/// ([`skill_task::LOGIN_LOOKUP_WITHIN`]): a loaded runner's `/bin/sh -l` took
+/// past 2 s in a test about something else (#9674, ARM64 run 48494361467,
+/// 10 Dec). The bound itself is tested with its own short one (0.3 s, in
+/// `a_skill_run_needs_the_login_shell_to_find_the_wrapper_first`).
 fn login_lookup(rig: &Rig, profile: &str) -> skill_task::LoginLookup {
     let home = rig.root.path().join("login-home");
     fs::create_dir_all(&home).unwrap();
@@ -8245,7 +7624,7 @@ fn login_lookup(rig: &Rig, profile: &str) -> skill_task::LoginLookup {
         home,
         user: "lampos".into(),
         path: skill_task::LOGIN_PATH.into(),
-        within: Duration::from_secs(2),
+        within: Duration::from_secs(10),
     }
 }
 
@@ -9388,8 +8767,7 @@ fn a_keyed_net_run_by_the_one_run_path_gives_its_keys_through_the_wrapper_alone(
     );
 }
 
-/// A run with a fresh home of its own and no way out (a live ask held off
-/// the network, `skill_make::AskRunner`) finds that home only by its
+/// A run with a fresh home of its own and no way out finds that home only by its
 /// agent's task entry, named in the wrapper's `LAMP_NS_HOME`: Harness
 /// passes the wrapper none of lamp-tasks' variables, so through Harness it
 /// would see the agent's lasting home. Refused before Harness is asked, no
@@ -10260,7 +9638,7 @@ fn issue_6691_named_reads_each_sessions_id_name_and_folder_from_one_ps() {
     );
 }
 
-/// The OpenClaw gateway default's runner with `LAMP_TASKS_ONE_SESSION` on
+/// The OpenClaw gateway default's runner with the one session
 /// (#7246): its one session's queue bounds short, its boot fixed.
 fn one_session_runner(rig: &Rig) -> HarnessRunner {
     let gateway_ns = rig.root.path().join("openclaw-ns");
@@ -10303,7 +9681,7 @@ fn one_session_plan(rig: &Rig) {
     }));
 }
 
-/// #7246: with `LAMP_TASKS_ONE_SESSION` on, an OpenClaw gateway default's
+/// #7246: an OpenClaw gateway default's
 /// skill runs share one Harness pane: one `new` (the pane's own, in its
 /// folder `one-session`, not the run's), each run typed into it with
 /// `reply` after its header line, and no `close` at a run's end; each
@@ -10669,41 +10047,6 @@ fn calls_of_verb(rig: &Rig, verb: &str) -> Vec<Value> {
         .collect()
 }
 
-/// #7245: with V1's tools switched off (`LAMP_OPENCLAW_V1_TOOLS=off`), a
-/// gateway make's words name no check, as before V1's tools.
-#[test]
-fn a_gateway_make_without_v1s_tools_is_given_no_check() {
-    let rig = Rig::new();
-    rig.plan(json!({
-        "machines":{"default":true},
-        "new":{"default":true,"write_answer":"ANSWER"},
-        "wait":{"stdout":waited("stopped", AGENT)},
-        "show":{"default":true},
-        "close":{"exit":0},
-    }));
-    let work = make_work(&rig);
-    let mut gateway = make_gateway(&rig, EngineKind::Openclaw, true);
-    assert!(gateway.checked, "on unless off");
-    gateway.checked = false;
-    let hermes = MakeHermesStandIn::default();
-    let answered = lamp_tasks::skill_make::answer_with(
-        &make_line(Some(true), 20_000),
-        true,
-        &work,
-        &hermes,
-        Some(&gateway),
-        &mut || {},
-    );
-    assert_eq!(answered, json!({"ok": true, "answer": "ANSWER"}));
-    let news = calls_of_verb(&rig, "new");
-    let task = news[0]["args"][9].as_str().unwrap();
-    assert!(task.contains("rules.md"), "{task}");
-    assert!(
-        !task.contains("lamp-skills"),
-        "no check without V1's tools: {task}"
-    );
-}
-
 /// #7245 (lamp-c0a4, 16 Nov 17:53: Harness's hand-over took 40 of 90 s): a
 /// gateway make's turn gets its whole deadline from the hand-over, so a slow
 /// `harness new` still leaves the agent its time to answer.
@@ -10722,7 +10065,6 @@ fn a_gateway_make_with_a_slow_hand_over_still_gets_its_whole_time() {
     let hermes = MakeHermesStandIn::default();
     let answered = lamp_tasks::skill_make::answer_with(
         &make_line(Some(true), 3_000),
-        true,
         &work,
         &hermes,
         Some(&gateway),
@@ -10758,7 +10100,6 @@ fn a_one_path_make_on_a_gateway_default_is_one_harness_new_then_closed_and_gone(
     let mut told = 0;
     let answered = lamp_tasks::skill_make::answer_with(
         &make_line(Some(true), 20_000),
-        true,
         &work,
         &hermes,
         Some(&gateway),
@@ -10784,7 +10125,7 @@ fn a_one_path_make_on_a_gateway_default_is_one_harness_new_then_closed_and_gone(
         task.contains("rules.md") && task.contains("answer.md"),
         "{task}"
     );
-    // V1's tools on (LAMP_OPENCLAW_V1_TOOLS unset, the product's): the
+    // V1's tools: the
     // guide's check, run from the make's folder.
     assert!(
         task.contains(&format!(
@@ -10843,7 +10184,6 @@ fn a_one_path_gateway_make_ending_in_an_error_or_its_deadline_is_closed_and_gone
         let began = Instant::now();
         let answered = lamp_tasks::skill_make::answer_with(
             &make_line(Some(true), if timeout { 1_000 } else { 20_000 }),
-            true,
             &work,
             &hermes,
             Some(&gateway),
@@ -10906,7 +10246,6 @@ fn a_make_without_one_path_or_on_hermes_goes_to_the_lamps_hermes() {
         let hermes = MakeHermesStandIn::default();
         let answered = lamp_tasks::skill_make::answer_with(
             &make_line(one_path, 20_000),
-            true,
             &work,
             &hermes,
             Some(&gateway),
@@ -10929,7 +10268,6 @@ fn a_make_without_one_path_or_on_hermes_goes_to_the_lamps_hermes() {
     let hermes = MakeHermesStandIn::default();
     let answered = lamp_tasks::skill_make::answer_with(
         &make_line(Some(true), 20_000),
-        true,
         &work,
         &hermes,
         Some(&gateway),
@@ -10964,7 +10302,6 @@ fn a_one_path_make_with_no_harness_set_up_goes_to_the_lamps_hermes() {
     let hermes = MakeHermesStandIn::default();
     let answered = lamp_tasks::skill_make::answer_with(
         &make_line(Some(true), 20_000),
-        true,
         &work,
         &hermes,
         Some(&gateway),
@@ -10994,7 +10331,6 @@ fn a_one_path_make_on_openclaw_with_no_lamp_target_yet_is_not_ready() {
     line["engine"] = json!("OpenClaw");
     let answered = lamp_tasks::skill_make::answer_with(
         &serde_json::to_vec(&line).unwrap(),
-        true,
         &work,
         &hermes,
         Some(&gateway),
@@ -11031,7 +10367,6 @@ fn an_uncertain_make_new_is_closed_in_its_folder_and_never_made_twice() {
     let hermes = MakeHermesStandIn::default();
     let answered = lamp_tasks::skill_make::answer_with(
         &make_line(Some(true), 20_000),
-        true,
         &work,
         &hermes,
         Some(&gateway),
@@ -11076,7 +10411,6 @@ fn an_uncertain_make_new_made_after_the_first_look_is_still_closed() {
     let hermes = MakeHermesStandIn::default();
     let answered = lamp_tasks::skill_make::answer_with(
         &make_line(Some(true), 20_000),
-        true,
         &work,
         &hermes,
         Some(&gateway),
@@ -11132,7 +10466,6 @@ fn a_gateway_make_not_ready_is_said_at_once_in_short_words() {
     let hermes = MakeHermesStandIn::default();
     let answered = lamp_tasks::skill_make::answer_with(
         &make_line(Some(true), 20_000),
-        true,
         &work,
         &hermes,
         Some(&gateway),
@@ -11372,253 +10705,4 @@ fn a_reply_to_the_pane_reads_the_acknowledged_answer() {
         "{wait:?}"
     );
     assert!(!wait.contains(&json!("--program-token-file")));
-}
-
-/// lamp-control's tokens for a live ask on a gateway agent: never asked
-/// (a hard ask has no grant, and a read is refused before any mint).
-#[derive(Default)]
-struct NoMint(Mutex<Vec<String>>);
-
-impl skill_task::Tokens for NoMint {
-    fn mint(&self, skill: &str, _: &str) -> Result<skill_task::Minted, String> {
-        self.0.lock().unwrap().push(skill.to_owned());
-        Err("not asked".into())
-    }
-    fn mint_ask(&self, grants: &[String], _: &str) -> Result<skill_task::Minted, String> {
-        self.0.lock().unwrap().push(grants.join(","));
-        Err("not asked".into())
-    }
-    fn end(&self, run: &str) {
-        self.0.lock().unwrap().push(format!("end {run}"));
-    }
-}
-
-/// The owner's ruling of 17 Nov ~17:55: a live ask goes to the lamp's
-/// default agent, never pinned to Hermes. `gateway`'s pick and turn, the
-/// lamp's Hermes stand-in for both of its runners, both switches on.
-fn voice_asks(
-    gateway: lamp_tasks::skill_make::MakeGateway,
-    hermes: &Arc<MakeHermesStandIn>,
-    tokens: &Arc<NoMint>,
-    default: Option<EngineKind>,
-) -> lamp_tasks::voice_ask::Asks {
-    lamp_tasks::voice_ask::Asks {
-        switches: lamp_tasks::voice_ask::Switches {
-            hard: true,
-            services: true,
-        },
-        open: hermes.clone(),
-        held: hermes.clone(),
-        agent: Some(Arc::new(gateway)),
-        default_engine: Box::new(move || default),
-        tokens: tokens.clone(),
-        asking: AtomicBool::new(false),
-        news: Default::default(),
-    }
-}
-
-fn voice_ask_line(ask: &str, grants: &[&str], within_ms: u64) -> Vec<u8> {
-    serde_json::to_vec(&json!({"op":"voice_ask","ask":ask,"grants":grants,"within_ms":within_ms}))
-        .unwrap()
-}
-
-/// A hard ask on a lamp whose default agent is an OpenClaw gateway agent
-/// is one `harness new openclaw` in a fresh `make-*` folder, with the
-/// person's words only in its `rules.md` (never in Harness's arguments),
-/// no token and nothing of the lamp's Hermes; its `answer.md` is told,
-/// folded; its session closed and its folder gone.
-#[test]
-fn a_hard_ask_on_an_openclaw_default_is_its_one_turn_and_never_hermes() {
-    let rig = Rig::new();
-    rig.plan(json!({
-        "machines":{"default":true},
-        "new":{"default":true,"write_answer":"It is about\n384,400 km away."},
-        "wait":{"stdout":waited("stopped", AGENT)},
-        "show":{"default":true},
-        "close":{"exit":0},
-    }));
-    let work = make_work(&rig);
-    let hermes = Arc::new(MakeHermesStandIn::default());
-    let tokens = Arc::new(NoMint::default());
-    let asks = voice_asks(
-        make_gateway(&rig, EngineKind::Openclaw, true),
-        &hermes,
-        &tokens,
-        Some(EngineKind::Openclaw),
-    );
-    let mut told = 0;
-    let answered = lamp_tasks::voice_ask::answer(
-        &voice_ask_line("how far is the moon, worked out", &[], 20_000),
-        &asks,
-        &work,
-        &mut || told += 1,
-    );
-    assert_eq!(
-        answered,
-        json!({"ok": true, "answer": "It is about 384,400 km away.", "owner_alone": true})
-    );
-    assert_eq!(told, 1);
-    assert_eq!(
-        hermes.0.load(Ordering::Acquire),
-        0,
-        "never the lamp's Hermes"
-    );
-    assert!(tokens.0.lock().unwrap().is_empty(), "no token");
-    let news = calls_of_verb(&rig, "new");
-    assert_eq!(news.len(), 1, "exactly one harness new");
-    assert_eq!(news[0]["args"][1], "openclaw");
-    let folder = PathBuf::from(news[0]["args"][4].as_str().unwrap());
-    assert_eq!(folder.parent(), Some(work.as_path()));
-    for call in rig.calls() {
-        assert!(!call.to_string().contains("moon"), "{call}");
-    }
-    assert_eq!(calls_of_verb(&rig, "close").len(), 1);
-    assert_eq!(
-        fs::read_dir(&work).unwrap().count(),
-        0,
-        "the folder is gone"
-    );
-}
-
-/// OpenClaw put a make's answer in chat alone on lamp-c0a4 (#7427): an ask
-/// with no `answer.md` takes the agent's final chat answer, folded.
-#[test]
-fn a_hard_ask_on_openclaw_with_no_answer_file_takes_its_chat_answer() {
-    let rig = Rig::new();
-    rig.plan(json!({
-        "machines":{"default":true},
-        "new":{"default":true},
-        "wait":{"stdout":waited("stopped", AGENT)},
-        "show":step(json!({"id":AGENT,"state":"stopped","ask":null,
-            "answer":"The moon is\nabout 384,400 km away.","truncated":false,"tools":1})),
-        "close":{"exit":0},
-    }));
-    let work = make_work(&rig);
-    let hermes = Arc::new(MakeHermesStandIn::default());
-    let tokens = Arc::new(NoMint::default());
-    let asks = voice_asks(
-        make_gateway(&rig, EngineKind::Openclaw, true),
-        &hermes,
-        &tokens,
-        Some(EngineKind::Openclaw),
-    );
-    let answered = lamp_tasks::voice_ask::answer(
-        &voice_ask_line("how far is the moon", &[], 20_000),
-        &asks,
-        &work,
-        &mut || {},
-    );
-    assert_eq!(
-        answered,
-        json!({"ok": true, "answer": "The moon is about 384,400 km away.", "owner_alone": true})
-    );
-    assert_eq!(fs::read_dir(&work).unwrap().count(), 0);
-}
-
-/// A linked service's read on an OpenClaw default is refused `no_services`
-/// in plain words: its gateway can't be held off the network or given the
-/// lamp's services for one run yet. Nothing is minted, started or run, on
-/// OpenClaw or the lamp's Hermes.
-#[test]
-fn a_read_on_an_openclaw_default_is_refused_plainly_and_nothing_runs() {
-    let rig = Rig::new();
-    rig.plan(json!({"machines":{"default":true}}));
-    let work = make_work(&rig);
-    let hermes = Arc::new(MakeHermesStandIn::default());
-    let tokens = Arc::new(NoMint::default());
-    let asks = voice_asks(
-        make_gateway(&rig, EngineKind::Openclaw, true),
-        &hermes,
-        &tokens,
-        Some(EngineKind::Openclaw),
-    );
-    let mut told = 0;
-    let answered = lamp_tasks::voice_ask::answer(
-        &voice_ask_line("read me my latest emails", &["gmail-read"], 20_000),
-        &asks,
-        &work,
-        &mut || told += 1,
-    );
-    assert_eq!(answered["error"], lamp_tasks::voice_ask::NO_SERVICES);
-    let why = answered["message"].as_str().unwrap();
-    assert!(
-        why.starts_with("the lamp's default agent (openclaw) can't be held off the network"),
-        "{why}"
-    );
-    assert_eq!(told, 0);
-    assert_eq!(hermes.0.load(Ordering::Acquire), 0);
-    assert!(tokens.0.lock().unwrap().is_empty(), "nothing minted");
-    assert!(calls_of_verb(&rig, "new").is_empty());
-    assert_eq!(fs::read_dir(&work).unwrap().count(), 0);
-}
-
-/// The ask's 120 s are counted from its start on OpenClaw too, never
-/// renewed at the hand-over as a make's are: a slow `harness new` leaves
-/// the ask ended at its deadline.
-#[test]
-fn an_ask_on_openclaw_is_held_to_its_deadline_from_its_start() {
-    let rig = Rig::new();
-    rig.plan(json!({
-        "machines":{"default":true},
-        "new":{"default":true,"write_answer":"ANSWER","delay_ms":2500},
-        "wait":{"stdout":waited("stopped", AGENT),"delay_ms":2000},
-        "show":{"default":true},
-        "close":{"exit":0},
-    }));
-    let work = make_work(&rig);
-    let hermes = Arc::new(MakeHermesStandIn::default());
-    let tokens = Arc::new(NoMint::default());
-    let asks = voice_asks(
-        make_gateway(&rig, EngineKind::Openclaw, true),
-        &hermes,
-        &tokens,
-        Some(EngineKind::Openclaw),
-    );
-    let began = Instant::now();
-    let answered =
-        lamp_tasks::voice_ask::answer(&voice_ask_line("x", &[], 3_000), &asks, &work, &mut || {});
-    assert_eq!(answered["error"], "run_failed", "{answered}");
-    assert!(
-        began.elapsed() < Duration::from_secs(5),
-        "{:?}",
-        began.elapsed()
-    );
-    assert_eq!(fs::read_dir(&work).unwrap().count(), 0);
-}
-
-/// A Hermes default keeps the lamp's Hermes as a make's (`MakeHermes`),
-/// with no Harness call; with Harness not looked yet on a lamp whose
-/// default is OpenClaw, the ask is refused `not_ready`, never run on
-/// Hermes.
-#[test]
-fn a_hermes_default_runs_the_lamps_hermes_and_an_unlooked_openclaw_is_not_ready() {
-    let rig = Rig::new();
-    rig.plan(json!({"machines":{"default":true}}));
-    let work = make_work(&rig);
-    let hermes = Arc::new(MakeHermesStandIn::default());
-    let tokens = Arc::new(NoMint::default());
-    let asks = voice_asks(
-        make_gateway(&rig, EngineKind::Hermes, false),
-        &hermes,
-        &tokens,
-        Some(EngineKind::Hermes),
-    );
-    let answered =
-        lamp_tasks::voice_ask::answer(&voice_ask_line("x", &[], 20_000), &asks, &work, &mut || {});
-    assert_eq!(answered, json!({"ok": true, "answer": "HERMES"}));
-    assert_eq!(hermes.0.load(Ordering::Acquire), 1);
-    assert!(calls_of_verb(&rig, "new").is_empty());
-    // Harness not set up yet: the pick is the lamp's Hermes, but the
-    // lamp's default agent is OpenClaw.
-    let unlooked = lamp_tasks::skill_make::MakeGateway::of(Arc::new({
-        let mut runner = HarnessRunner::lamp(rig.root.path(), SkillHarnessSlot::default());
-        runner.makes = true;
-        runner
-    }));
-    let asks = voice_asks(unlooked, &hermes, &tokens, Some(EngineKind::Openclaw));
-    let answered =
-        lamp_tasks::voice_ask::answer(&voice_ask_line("x", &[], 20_000), &asks, &work, &mut || {});
-    assert_eq!(answered["error"], lamp_tasks::skill_make::NOT_READY);
-    assert_eq!(hermes.0.load(Ordering::Acquire), 1, "Hermes not run again");
-    assert_eq!(fs::read_dir(&work).unwrap().count(), 0);
 }

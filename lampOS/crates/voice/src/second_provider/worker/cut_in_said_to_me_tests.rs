@@ -30,7 +30,7 @@ fn scene(over: &[bool], news: Option<bool>) -> Vec<Option<&'static str>> {
     *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
     *crate::room_told::room().lock().unwrap() = crate::room_told::RoomTold::new();
     let mut heeding = super::Heeding::new(true, true, None, None);
-    heeding.as_the_only_voice(false, true, false);
+    heeding.as_the_only_voice(true, false);
     heeding.attention.ask_a_second_sign_of_the_name(true);
     heeding.attention.tie_the_second_sign(true);
     if let Some(on) = news {
@@ -42,7 +42,6 @@ fn scene(over: &[bool], news: Option<bool>) -> Vec<Option<&'static str>> {
         None,
     );
     heeding.hearing_only_said_to_me();
-    heeding.needing_the_turned_face_to_speak();
     let base = super::monotonic_us();
     let signs = |going_on: bool, names: Vec<(u64, f32)>| Signs {
         room: crate::room_told::Room::Unknown,

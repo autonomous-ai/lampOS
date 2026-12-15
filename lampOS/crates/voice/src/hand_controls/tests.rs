@@ -38,7 +38,6 @@ fn options(stop: bool, mute: Option<&Path>) -> ControlsOptions {
         mute_record: mute.map(Path::to_path_buf),
         bus_root: None,
         head_touch: false,
-        wait: false,
     }
 }
 
@@ -198,7 +197,6 @@ fn option_validation_does_not_accept_ambiguous_paths() {
             bus_root: Some("relative".into()),
             mute_record: None,
             head_touch: false,
-            wait: false,
         }
         .validate()
         .is_err()
@@ -1530,10 +1528,6 @@ fn a_hand_held_on_the_head_puts_it_to_sleep_and_a_tap_wakes_it_once_saved() {
     // only while fresh.
     assert_eq!(owner.take_woken(woke_at), seen.head_tap_at_us);
     assert_eq!(owner.take_woken(woke_at), None, "once");
-    // Only a wake by name goes back to sleep unanswered, and opens the wait
-    // for a line with no name (migrate-P2).
-    assert_eq!(owner.name_resleep_at(), None);
-    assert_eq!(owner.take_name_wake(), None);
     owner.woken = seen.head_tap_at_us;
     assert_eq!(
         owner.take_woken(seen.head_tap_at_us.unwrap() + WOKEN_FRESH_US),
@@ -1545,7 +1539,7 @@ fn a_hand_held_on_the_head_puts_it_to_sleep_and_a_tap_wakes_it_once_saved() {
 }
 
 /// A fixture put to sleep by a hand's hold, as the test above does, and
-/// saved: the wait's state for migrate-P2's tests.
+/// saved, ready for the muted wait.
 fn asleep_by_a_hold(directory: &Directory) -> (HandControls, TestHead, u64) {
     let (mut owner, sender) = fixture(head_options(Some(directory)));
     let mut head = TestHead::new(CLOCK, START);
@@ -1570,115 +1564,6 @@ fn asleep_by_a_hold(directory: &Directory) -> (HandControls, TestHead, u64) {
     );
     std::mem::forget(sender);
     (owner, head, START + 4_800_000)
-}
-
-/// migrate-P2: a sleep that hears its name says so on `voice/mute` (still
-/// muted, by sleep), and a wake by name is a tap's wake: saved before the
-/// latch opens, its "hm?" at the wake's time.
-#[test]
-fn a_sleep_by_a_hold_hears_its_name_and_a_wake_by_name_is_saved_as_a_taps() {
-    let directory = Directory::new();
-    let (mut owner, _head, at) = asleep_by_a_hold(&directory);
-    assert!(owner.asleep_by_choice());
-    owner.set_hears_name(true);
-    let latch = owner.shared.latch.load(Ordering::Acquire);
-    assert_eq!(latch, LATCH_ASLEEP_HEARS_NAME);
-    let said = latch_message(latch).unwrap();
-    assert!(said.asleep() && said.hears_name && said.check().is_ok());
-    assert_eq!(said.muted_by, Some(MutedBy::Sleep));
-    let woke = at + 100_000;
-    assert!(owner.name_wake(woke));
-    assert!(owner.quiescent_at(woke + 1_000).unwrap());
-    assert_eq!(owner.shared.latch.load(Ordering::Acquire), LATCH_OPEN);
-    assert_eq!(owner.take_woken(woke + 2_000), Some(woke));
-    assert_eq!(owner.name_resleep_at(), Some(woke + NAME_RESLEEP_AFTER_US));
-    // Its wait is for the conversation it opens, once, however long the
-    // "hm?" took (migrate-P2).
-    assert_eq!(owner.take_name_wake(), Some(woke));
-    assert_eq!(owner.take_name_wake(), None, "once");
-    let saved = MuteRecord::load(&directory.file(), CLOCK, woke + 3_000).unwrap();
-    assert!(!saved.muted);
-}
-
-/// Sixth's re-sleep guard (migrate-P2): the name, then silence, and the lamp
-/// is asleep again at [`NAME_RESLEEP_AFTER_US`], by sleep, as from a hold,
-/// and hears its name again once the wait says so. Nothing began, so
-/// nothing was sent to speech to text or the model: the guard only lands
-/// while the lamp hasn't answered ([`HandControls::answer_began`]).
-#[test]
-fn a_wake_by_name_that_no_line_follows_goes_back_to_sleep() {
-    let directory = Directory::new();
-    let (mut owner, _head, at) = asleep_by_a_hold(&directory);
-    owner.set_hears_name(true);
-    let woke = at + 100_000;
-    assert!(owner.name_wake(woke));
-    assert!(owner.quiescent_at(woke + 1_000).unwrap());
-    let _ = owner.take_woken(woke + 2_000);
-    // A person who watches it stand has this long (the owner, migrate-P2).
-    assert_eq!(NAME_RESLEEP_AFTER_US, 15_000_000);
-    let before = owner.poll_at(woke + NAME_RESLEEP_AFTER_US - 1).unwrap();
-    assert!(!before.muted && !before.mute_changed);
-    let again = owner.poll_at(woke + NAME_RESLEEP_AFTER_US).unwrap();
-    assert!(again.mute_changed && again.muted && again.asleep);
-    assert_eq!(owner.name_resleep_at(), None);
-    owner.persist_muted().unwrap();
-    let saved =
-        MuteRecord::load(&directory.file(), CLOCK, woke + NAME_RESLEEP_AFTER_US + 1).unwrap();
-    assert!(saved.asleep());
-    owner.set_hears_name(true);
-    let said = latch_message(owner.shared.latch.load(Ordering::Acquire)).unwrap();
-    assert!(said.asleep() && said.hears_name);
-}
-
-/// A false wake in a busy room (Seventh on #4877): a line attention holds is
-/// open a while and gets no answer, and the lamp is asleep at the wake's 15 s.
-#[test]
-fn a_held_line_after_a_wake_by_name_does_not_keep_it_awake() {
-    let directory = Directory::new();
-    let (mut owner, _head, at) = asleep_by_a_hold(&directory);
-    let woke = at + 100_000;
-    assert!(owner.name_wake(woke));
-    assert!(owner.quiescent_at(woke + 1_000).unwrap());
-    owner.set_line_open(true);
-    assert!(!owner.poll_at(woke + 5_000_000).unwrap().muted);
-    owner.set_line_open(false);
-    assert!(!owner.poll_at(woke + 6_000_000).unwrap().muted);
-    let again = owner.poll_at(woke + NAME_RESLEEP_AFTER_US).unwrap();
-    assert!(again.muted && again.asleep);
-}
-
-/// The re-sleep never cuts off a line open at its time: it lands at the line's
-/// end, however long the line ran.
-#[test]
-fn a_wake_by_names_re_sleep_waits_for_an_open_line() {
-    let directory = Directory::new();
-    let (mut owner, _head, at) = asleep_by_a_hold(&directory);
-    let woke = at + 100_000;
-    assert!(owner.name_wake(woke));
-    assert!(owner.quiescent_at(woke + 1_000).unwrap());
-    owner.set_line_open(true);
-    let during = owner.poll_at(woke + NAME_RESLEEP_AFTER_US + 1).unwrap();
-    assert!(!during.muted);
-    assert_eq!(owner.name_resleep_at(), Some(woke + NAME_RESLEEP_AFTER_US));
-    owner.set_line_open(false);
-    let after = owner.poll_at(woke + NAME_RESLEEP_AFTER_US + 2).unwrap();
-    assert!(after.muted && after.asleep);
-}
-
-/// An answer keeps a wake by name (a tap's wake has no guard:
-/// `a_hand_held_on_the_head_puts_it_to_sleep_and_a_tap_wakes_it_once_saved`).
-#[test]
-fn an_answer_keeps_a_wake_by_name_and_a_taps_wake_has_no_guard() {
-    let directory = Directory::new();
-    let (mut owner, _head, at) = asleep_by_a_hold(&directory);
-    let woke = at + 100_000;
-    assert!(owner.name_wake(woke));
-    assert!(owner.quiescent_at(woke + 1_000).unwrap());
-    owner.answer_began();
-    let later = owner
-        .poll_at(woke + NAME_RESLEEP_AFTER_US + 1_000_000)
-        .unwrap();
-    assert!(!later.muted && !later.mute_changed);
 }
 
 /// #3747 (the lead on #1711): while the onboarding walk is under way, a
@@ -2327,7 +2212,7 @@ fn the_pump_says_the_latch_on_voice_mute_when_it_changes_and_every_second() {
     let shared = Arc::new(Shared::default());
     shared.latch.store(LATCH_OPEN, Ordering::Release);
     let (pump_shared, pump_root) = (Arc::clone(&shared), root.clone());
-    let worker = thread::spawn(move || pump(pump_root, true, true, None, sender, &pump_shared));
+    let worker = thread::spawn(move || pump(pump_root, true, true, sender, &pump_shared));
     let next = |heard: &mut Subscriber| -> VoiceMute {
         let message = heard
             .recv(Duration::from_secs(2))
@@ -2358,14 +2243,6 @@ fn the_pump_says_the_latch_on_voice_mute_when_it_changes_and_every_second() {
     worker.join().unwrap();
 }
 
-/// With `LAMP_CONTROLS_WAIT=on`: the pipe the owner wakes the pump with, its
-/// write end in `shared` and its read end for the pump.
-fn waking(shared: &Shared) -> std::os::fd::OwnedFd {
-    let (read, write) = wake_pipe().unwrap();
-    shared.wake.set(write).unwrap();
-    read
-}
-
 /// Readiness is an observed completed drain after subscriptions, not a delay.
 fn pump_ready_before(shared: &Shared, timeout: Duration) -> bool {
     let deadline = std::time::Instant::now() + timeout;
@@ -2382,7 +2259,6 @@ fn pump_ready_before(shared: &Shared, timeout: Duration) -> bool {
 /// join belongs to the outer test watchdog; never detach a still-running pump.
 fn stop_idle_pump(shared: &Shared, worker: thread::JoinHandle<()>) {
     shared.stop.store(true, Ordering::Release);
-    shared.wake();
     worker.thread().unpark();
     let stopping = std::time::Instant::now();
     let joined = worker.join();
@@ -2407,7 +2283,7 @@ fn an_idle_pump_is_ready_only_after_its_first_subscribed_drain() {
     let pump_shared = Arc::clone(&shared);
     let worker = thread::spawn(move || {
         if held.recv().is_ok() {
-            pump(root, true, false, None, sender, &pump_shared);
+            pump(root, true, false, sender, &pump_shared);
         }
     });
     let prematurely_ready = pump_ready_before(&shared, Duration::from_millis(20));
@@ -2431,17 +2307,13 @@ struct TickWaitReceipt {
     longest: Duration,
 }
 
-/// A pump on a bus with no publishers: how many passes it makes over
-/// `for_ms`, and then, with the wait, how long after a wake it comes round
-/// again, the wake given 20 ms into a 200 ms wait.
-fn idle_pump(wait: bool, for_ms: u64) -> (u64, Option<Duration>, Option<TickWaitReceipt>) {
+fn idle_pump(for_ms: u64) -> (u64, TickWaitReceipt) {
     let directory = Directory::new();
     let root = directory.0.join("bus");
     let (sender, _input) = mpsc::sync_channel(QUEUE_CAPACITY);
     let shared = Arc::new(Shared::default());
-    let woken = wait.then(|| waking(&shared));
     let (pump_shared, pump_root) = (Arc::clone(&shared), root.clone());
-    let worker = thread::spawn(move || pump(pump_root, true, false, woken, sender, &pump_shared));
+    let worker = thread::spawn(move || pump(pump_root, true, false, sender, &pump_shared));
     if !pump_ready_before(&shared, Duration::from_secs(2)) {
         stop_idle_pump(&shared, worker);
         panic!("the idle pump did not finish its first subscribed drain");
@@ -2450,32 +2322,9 @@ fn idle_pump(wait: bool, for_ms: u64) -> (u64, Option<Duration>, Option<TickWait
     let ticks_before = shared.tick_waits.count.load(Ordering::Acquire);
     thread::sleep(Duration::from_millis(for_ms));
     let passes = shared.passes.load(Ordering::Relaxed) - before;
-    let next_pass = |after: u64| {
-        let deadline = std::time::Instant::now() + Duration::from_secs(2);
-        while shared.passes.load(Ordering::Relaxed) == after {
-            if std::time::Instant::now() >= deadline {
-                return false;
-            }
-            thread::sleep(Duration::from_micros(100));
-        }
-        true
-    };
-    // Under load the wake can come after the wait has ended, and the pass
-    // timed is then the wait's own: that can hide a pump that ignores the
-    // wake, never fail one that heeds it (the lead's reviewer on #2274).
-    let woken = wait.then(|| {
-        if !next_pass(shared.passes.load(Ordering::Relaxed)) {
-            return None;
-        }
-        thread::sleep(Duration::from_millis(20));
-        let waking = std::time::Instant::now();
-        let at = shared.passes.load(Ordering::Relaxed);
-        shared.wake();
-        next_pass(at).then(|| waking.elapsed())
-    });
-    // Observe actual off-mode wait progress, not a host throughput floor.
+    // Observe actual wait progress, not a host throughput floor.
     // Record a missing observation, then stop and join before asserting it.
-    let tick_progress = (!wait).then(|| {
+    let progressed = {
         let deadline = std::time::Instant::now() + Duration::from_secs(2);
         while shared.tick_waits.count.load(Ordering::Acquire) == ticks_before
             && std::time::Instant::now() < deadline
@@ -2483,100 +2332,68 @@ fn idle_pump(wait: bool, for_ms: u64) -> (u64, Option<Duration>, Option<TickWait
             thread::sleep(Duration::from_micros(100));
         }
         shared.tick_waits.count.load(Ordering::Acquire) > ticks_before
-    });
+    };
     // Subscription teardown can be slow beside SQLite stores syncing. Keep
     // its existing two-second bound, checking it only after the owned join.
     stop_idle_pump(&shared, worker);
-    let woken = woken.map(|observed| observed.expect("the pump stopped passing"));
-    let ticks = tick_progress.map(|progressed| TickWaitReceipt {
+    let ticks = TickWaitReceipt {
         progressed,
         completed: shared.tick_waits.count.load(Ordering::Acquire),
         shortest: Duration::from_nanos(shared.tick_waits.shortest_ns.load(Ordering::Relaxed)),
         longest: Duration::from_nanos(shared.tick_waits.longest_ns.load(Ordering::Relaxed)),
-    });
-    (passes, woken, ticks)
+    };
+    (passes, ticks)
 }
 
-/// #705, the lamp's heat: with nothing coming, the waiting pump wakes about
-/// five times a second (the bus's 200 ms rescan). The off-mode park still
-/// requests 2 ms, without claiming a loaded host completes 100 passes/s.
-/// A stop still ends it at once. A stop is a wake: the
-/// wake brings the pump round at once, not at its wait's end, and the pass it
-/// brings finds the stop. That is judged by the pump's next pass; its
-/// thread's end is only bounded loosely, at 2 s: ending, the pump lets go of
-/// its subscriptions on disk, and beside four SQLite-like stores syncing
-/// (`F_FULLFSYNC`) a woken stop took a median of 225 to 234 ms on a Mac, up
-/// to 265 ms, while the wake's pass came within 1.5 ms (#1569 row 35).
 #[test]
-fn with_the_wait_an_idle_pump_wakes_five_times_a_second_and_stops_at_once() {
-    let (waiting, woken, _) = idle_pump(true, 1_000);
-    assert!(waiting <= 10, "{waiting} passes in 1 s");
-    let woken = woken.unwrap();
-    assert!(woken < Duration::from_millis(100), "{woken:?}");
-    let (ticking, _, ticks) = idle_pump(false, 1_000);
-    let ticks = ticks.expect("off-mode wait receipt after stop and join");
-    eprintln!("idle pump: {ticking} off-mode passes in the sample; {ticks:?}");
-    assert!(
-        ticks.progressed,
-        "no completed off-mode park before stop: {ticks:?}"
-    );
+fn idle_pump_requests_two_millisecond_parks() {
+    let (ticking, ticks) = idle_pump(1_000);
+    eprintln!("idle pump: {ticking} passes in the sample; {ticks:?}");
+    assert!(ticks.progressed, "no completed park before stop: {ticks:?}");
     assert!(ticks.completed > 0, "{ticks:?}");
     assert_eq!(ticks.shortest, Duration::from_millis(2), "{ticks:?}");
     assert_eq!(ticks.longest, Duration::from_millis(2), "{ticks:?}");
 }
 
-/// An owner with head sleep on (`voice/mute` said) and the wait, its pump
-/// running on a bus in `directory`, as `restore` makes one but on the test
-/// clock, so it runs where the host has no boot id (macOS); and a sender
-/// into its queue, as the pump's.
-fn waiting_owner_with_head_sleep(directory: &Directory) -> (HandControls, SyncSender<Queued>) {
-    let mut options = head_options(Some(directory));
-    options.bus_root = Some(directory.0.join("b"));
-    options.wait = true;
-    assert!(options.head_sleep());
-    let (mut owner, sender) = fixture(options);
-    owner.start_pump(sender.clone()).unwrap();
-    (owner, sender)
-}
-
-/// The reviewer on #1456: with head sleep on, the owner shares its latch on
-/// every poll, and the coordinator polls every 2 to 5 ms. An unchanged latch
-/// does not wake a waiting pump: polled every 2 ms for a second, it passes
-/// no more than its own waits make it.
+/// The PM on #9697, 11 Dec 02:54 (Amendment 15): a durable mute with head
+/// touch off (`LAMP_HEAD_TOUCH=off`, a night kit's setting) made no
+/// publisher, so `voice/mute` was never said by the running voice and every
+/// reader saw the last voice's value, 2 h 55 min stale, and held. With a
+/// durable mute it is said whatever head touch says: open at once, again
+/// within about a second unchanged, and the button's mute through the
+/// owner's poll, said as the person's.
 #[test]
-fn with_the_wait_an_owner_polling_every_2_ms_does_not_wake_the_pump() {
-    let directory = Directory::new();
-    let (mut owner, _sender) = waiting_owner_with_head_sleep(&directory);
-    thread::sleep(Duration::from_millis(300));
-    let before = owner.shared.passes.load(Ordering::Relaxed);
-    let started = std::time::Instant::now();
-    let mut at_us = START;
-    while started.elapsed() < Duration::from_secs(1) {
-        at_us += 2_000;
-        owner.poll_at(at_us).unwrap();
-        thread::sleep(Duration::from_millis(2));
-    }
-    let passes = owner.shared.passes.load(Ordering::Relaxed) - before;
-    assert!(passes <= 10, "{passes} passes in 1 s");
-}
-
-/// The reviewer on #1456: a mute the owner takes through its poll wakes the
-/// waiting pump, so `voice/mute` says it at once, not at the wait's end
-/// (up to 200 ms later).
-#[test]
-fn with_the_wait_a_mute_taken_through_the_owners_poll_is_said_at_once() {
+fn voice_mute_is_said_with_a_durable_mute_and_head_touch_off() {
     let directory = Directory::new();
     let bus = Bus::new(directory.0.join("b")).unwrap();
     let mut heard = bus
         .subscribe_typed(VoiceMute::TOPIC, "mute_test", VoiceMute::TYPE)
         .unwrap();
-    let (mut owner, sender) = waiting_owner_with_head_sleep(&directory);
-    let first = heard.recv(Duration::from_secs(2)).unwrap().expect("said");
-    assert!(!first.parse::<VoiceMute>().unwrap().muted);
-    // Just after the pump's pass that said it, well inside its wait.
-    thread::sleep(Duration::from_millis(30));
+    let mut options = options(false, Some(&directory.file()));
+    options.bus_root = Some(directory.0.join("b"));
+    assert!(!options.head_touch && !options.head_sleep());
+    let (mut owner, sender) = fixture(options);
+    owner.start_pump(sender.clone()).unwrap();
+    let said = |heard: &mut Subscriber| -> VoiceMute {
+        let message = heard
+            .recv(Duration::from_secs(2))
+            .unwrap()
+            .expect("voice/mute is said with head touch off");
+        assert_eq!(message.header.source, "voice");
+        message.parse().unwrap()
+    };
+    let open = said(&mut heard);
+    assert!(!open.muted && open.muted_by.is_none(), "{open:?}");
+    let again = std::time::Instant::now();
+    assert!(!said(&mut heard).muted);
+    // Said again within its 1 s period, bounded by `said`'s own 2 s wait so
+    // a loaded runner does not flake (Reviewer 1's P3 on #10146).
+    assert!(
+        again.elapsed() < Duration::from_millis(2_000),
+        "{:?}",
+        again.elapsed()
+    );
     let mute = gesture(ControlIntent::SoftwareMute, 1, 4_000_000);
-    let muted = std::time::Instant::now();
     let seen = observe(
         &mut owner,
         &sender,
@@ -2584,48 +2401,13 @@ fn with_the_wait_a_mute_taken_through_the_owners_poll_is_said_at_once() {
         4_000_000,
     );
     assert!(seen.muted && seen.mute_changed);
-    let message = heard.recv(Duration::from_secs(2)).unwrap().expect("said");
-    assert!(message.parse::<VoiceMute>().unwrap().muted);
+    // Since #9036 a hold on the button asks sleep, so it is said as one, head touch off or on.
+    let muted = said(&mut heard);
     assert!(
-        muted.elapsed() < Duration::from_millis(100),
-        "{:?}",
-        muted.elapsed()
+        muted.muted && muted.muted_by == Some(MutedBy::Sleep),
+        "{muted:?}"
     );
-}
-
-/// With the wait, a latch the owner changes is said at once: the owner
-/// wakes the pump, which does not wait out its 200 ms.
-#[test]
-fn with_the_wait_a_changed_latch_is_said_at_once() {
-    let directory = Directory::new();
-    let root = directory.0.join("bus");
-    let bus = Bus::new(&root).unwrap();
-    let mut heard = bus
-        .subscribe_typed(VoiceMute::TOPIC, "mute_test", VoiceMute::TYPE)
-        .unwrap();
-    let (sender, _input) = mpsc::sync_channel(QUEUE_CAPACITY);
-    let shared = Arc::new(Shared::default());
-    let woken = Some(waking(&shared));
-    shared.latch.store(LATCH_OPEN, Ordering::Release);
-    let (pump_shared, pump_root) = (Arc::clone(&shared), root.clone());
-    let worker = thread::spawn(move || pump(pump_root, true, true, woken, sender, &pump_shared));
-    let first = heard.recv(Duration::from_secs(2)).unwrap().expect("said");
-    assert!(!first.parse::<VoiceMute>().unwrap().muted);
-    // Well inside its 1 s repeat, so only the wake can say it this soon.
-    thread::sleep(Duration::from_millis(250));
-    shared.latch.store(LATCH_ASLEEP, Ordering::Release);
-    shared.wake();
-    let changed = std::time::Instant::now();
-    let message = heard.recv(Duration::from_secs(2)).unwrap().expect("said");
-    assert!(message.parse::<VoiceMute>().unwrap().asleep());
-    assert!(
-        changed.elapsed() < Duration::from_millis(100),
-        "{:?}",
-        changed.elapsed()
-    );
-    shared.stop.store(true, Ordering::Release);
-    shared.wake();
-    worker.join().unwrap();
+    assert!(muted.asleep());
 }
 
 /// Test-owned workers are stopped and joined even when a fixture assertion
@@ -2638,7 +2420,6 @@ struct JoinedHeadPump {
 impl JoinedHeadPump {
     fn stop_and_join(&mut self) -> thread::Result<()> {
         self.shared.stop.store(true, Ordering::Release);
-        self.shared.wake();
         match self.worker.take() {
             Some(worker) => {
                 worker.thread().unpark();
@@ -2683,7 +2464,7 @@ fn the_head_touch_fixture_joins_its_worker_before_a_failed_check_returns() {
 
 /// A head touch published on a real bus to the owner's poll accepting it,
 /// `rounds` times: each round's time, in µs.
-fn head_touch_rounds(wait: bool, rounds: usize) -> Vec<u64> {
+fn head_touch_rounds(rounds: usize) -> Vec<u64> {
     let directory = Directory::new();
     let mut elapsed_us = Vec::with_capacity(rounds);
     for round in 0..rounds {
@@ -2713,10 +2494,8 @@ fn head_touch_rounds(wait: bool, rounds: usize) -> Vec<u64> {
                 lamp_ipc::monotonic_us(),
             )
             .unwrap();
-            let woken = wait.then(|| waking(&shared));
             let (pump_shared, pump_root) = (Arc::clone(&shared), root.clone());
-            let worker =
-                thread::spawn(move || pump(pump_root, true, false, woken, sender, &pump_shared));
+            let worker = thread::spawn(move || pump(pump_root, true, false, sender, &pump_shared));
             let mut worker = JoinedHeadPump {
                 shared: Arc::clone(&shared),
                 worker: Some(worker),
@@ -2796,32 +2575,10 @@ fn head_touch_rounds(wait: bool, rounds: usize) -> Vec<u64> {
 /// own publications past half the touch input's freshness bound.
 const ROUND_TRIES: usize = 5;
 
-/// #705, the lamp's heat: with the wait, a head touch reaches the owner as
-/// it is published, not at the wait's 200 ms end. The bound is loose, for a
-/// loaded or emulated runner (2.7 ms under qemu, #1456): only a wait that
-/// the touch's datagram does not end can fail it. The latency itself is
-/// `head_touch_bus_to_poll_latency`'s (ignored), 0.25 ms on a laptop.
-#[test]
-fn with_the_wait_a_head_touch_is_read_as_it_arrives() {
-    let mut waiting = head_touch_rounds(true, 21);
-    waiting.sort_unstable();
-    assert!(
-        waiting[10] < 100_000,
-        "median {} µs: {waiting:?}",
-        waiting[10]
-    );
-}
-
 #[test]
 #[ignore = "manual host probe: a head touch on a real bus to the coordinator's poll; no lamp claim"]
 fn head_touch_bus_to_poll_latency() {
-    for wait in [false, true] {
-        head_touch_latency(wait);
-    }
-}
-
-fn head_touch_latency(wait: bool) {
-    let elapsed_us = head_touch_rounds(wait, 100);
+    let elapsed_us = head_touch_rounds(100);
     let first_us = elapsed_us[0];
     let mut repeated = elapsed_us[1..].to_vec();
     repeated.sort_unstable();
@@ -2835,7 +2592,6 @@ fn head_touch_latency(wait: bool) {
             "boundary":"touch state then event published on a real bus to the listener's poll accepting the head touch",
             "excludes":["the hand on the pad", "GPIO acquisition and Controls' 20 ms qualification", "the coordinator loop's own tick", "hand::cancel to the speaker (local_hand_stop_dispatch)", "device playback", "acoustic silence"],
             "pump_tick_us":PUMP_TICK.as_micros(),
-            "controls_wait":wait,
             "samples":elapsed_us.len(),
             "first_us":first_us,
             "repeated_median_us":repeated[(count - 1) / 2],
@@ -2967,7 +2723,6 @@ mod live_bus {
             mute_record: Some(directory.file()),
             bus_root: Some(bus_root.clone()),
             head_touch: false,
-            wait: false,
         };
         let clock_id = lamp_controls::runtime::clock_id(None).unwrap();
         let mut owner = HandControls::restore(&options).unwrap().unwrap();
@@ -3143,20 +2898,12 @@ fn the_pump_looks_once_a_pass_when_idle_and_drains_a_burst() {
 #[cfg(target_os = "linux")]
 #[ignore = "a 10 s measure of the idle pump's CPU, on the real clock"]
 fn measure_the_idle_pumps_cpu() {
-    for wait in [false, true] {
-        measure_the_idle_pump(wait);
-    }
-}
-
-#[cfg(target_os = "linux")]
-fn measure_the_idle_pump(wait: bool) {
     let directory = Directory::new();
     let options = ControlsOptions {
         stop: true,
         mute_record: Some(directory.file()),
         bus_root: Some(directory.0.join("b")),
         head_touch: true,
-        wait,
     };
     let owner = HandControls::restore(&options).unwrap().unwrap();
     let ticks = || -> u64 {
@@ -3182,8 +2929,7 @@ fn measure_the_idle_pump(wait: bool) {
     let used = ticks() - before;
     // Linux's USER_HZ is 100 on the lamps and on this host.
     println!(
-        "idle pump (LAMP_CONTROLS_WAIT {}): {used} ticks in 10 s, {:.1}% of a core",
-        if wait { "on" } else { "off" },
+        "idle pump: {used} ticks in 10 s, {:.1}% of a core",
         used as f64 / 10.0
     );
     drop(owner);
@@ -3208,7 +2954,6 @@ fn a_mute_record_from_a_newer_build_restores_muted() {
         mute_record: Some(directory.file()),
         bus_root: Some(directory.0.join("b")),
         head_touch: false,
-        wait: false,
     };
     let owner = HandControls::restore(&options).unwrap().unwrap();
     assert!(owner.muted());
@@ -3249,7 +2994,6 @@ fn a_mute_write_cut_by_a_power_cut_never_stops_the_start() {
             mute_record: Some(directory.file()),
             bus_root: Some(directory.0.join("b")),
             head_touch: false,
-            wait: false,
         };
         let owner = HandControls::restore(&options).unwrap().unwrap();
         assert_eq!(owner.muted(), !own_inode);
@@ -4239,9 +3983,9 @@ fn without_a_mute_record_a_computers_mute_is_refused() {
 }
 
 /// A paired computer's mute closes the microphones: a hand's sleep under it
-/// doesn't listen for its name, and its name can't wake it (migrate-P2).
+/// is no longer a sleep by choice.
 #[test]
-fn a_sleep_under_a_computers_mute_does_not_hear_its_name() {
+fn a_sleep_under_a_computers_mute_is_not_a_sleep_by_choice() {
     let directory = Directory::new();
     let (mut owner, _head, at) = asleep_by_a_hold(&directory);
     assert!(owner.asleep_by_choice());
@@ -4250,7 +3994,6 @@ fn a_sleep_under_a_computers_mute_does_not_hear_its_name() {
     owner.poll_at(at + 1_000).unwrap();
     assert!(owner.control_held());
     assert!(!owner.asleep_by_choice());
-    assert!(!owner.name_wake(at + 2_000));
 }
 
 /// The slide as the lamp's sleep and wake (migrate-P4): it closes on a lamp
@@ -4279,11 +4022,6 @@ fn the_slide_puts_the_lamp_to_sleep_and_wakes_it() {
     assert!(owner.quiescent_at(woke + 1).unwrap());
     assert!(!owner.muted());
     assert_eq!(owner.take_woken(woke + 2), Some(woke));
-    assert_eq!(
-        owner.name_resleep_at(),
-        None,
-        "only a name's wake re-sleeps"
-    );
     let saved = MuteRecord::load(&directory.file(), CLOCK, woke + 3).unwrap();
     assert!(!saved.muted);
 }
@@ -5072,4 +4810,283 @@ fn a_replug_with_the_switch_closed_never_says_it_is_back() {
         }
         assert!(!rebooted.take_back_line(), "by the wait: {by_the_wait}");
     }
+}
+
+/// #9998: how a voice of the same boot restarts. `Restart::Stop` is a stop
+/// the service was asked for (SIGTERM: the guard disarmed after a clean
+/// stop); `Restart::Crash` ends with the guard still armed.
+#[derive(Clone, Copy, Debug)]
+enum Restart {
+    Stop,
+    Crash,
+}
+
+/// The note beside the mute record ([`OWED_NOTE_SUFFIX`]).
+fn owed_note_path(directory: &Directory) -> PathBuf {
+    directory.0.join(format!("mute.json{OWED_NOTE_SUFFIX}"))
+}
+
+/// An owner with `LAMP_SLEEP_LINE=on`, the restart guard marked and armed.
+fn armed_owner(options: ControlsOptions) -> (HandControls, SyncSender<Queued>) {
+    let (mut owner, sender) = fixture(options);
+    owner.set_sleep_line(true);
+    owner.mark_guard = true;
+    owner.arm_active().unwrap();
+    (owner, sender)
+}
+
+/// Ends `owner` as `how` says, then starts the next voice of the same boot
+/// as `with_restored` does: the record restored, the power-cut rules, the
+/// owed note, then the guard's marker. Whether the note landed.
+fn restart_same_boot(
+    directory: &Directory,
+    mut owner: HandControls,
+    how: Restart,
+    options: ControlsOptions,
+    now_us: u64,
+) -> (HandControls, SyncSender<Queued>, bool) {
+    if let Restart::Stop = how {
+        owner.disarm_after_clean_stop().unwrap();
+    }
+    drop(owner);
+    let path = directory.file();
+    let mut restored = Restored {
+        stored: stored_identity(&path),
+        record: MuteRecord::load(&path, CLOCK, now_us).unwrap(),
+        late_sleep: None,
+        unreadable: false,
+    };
+    restored.record.save(&path).unwrap();
+    assert!(!released_after_power_cut(&path, true, &mut restored).unwrap());
+    assert!(!ended_by_power_cut(&path, &mut restored).unwrap());
+    let landed = land_owed_note(&path, &mut restored).unwrap();
+    let stored = restored.stored.clone();
+    let (mut restarted, sender) = from_record(options, restored.record, now_us);
+    restarted.mark_guard = true;
+    restarted.restore_guard_marker(stored);
+    (restarted, sender, landed)
+}
+
+/// The restarted voice is asleep by the person's own sleep, saved, with
+/// neither the guard's marker nor the note left.
+fn assert_asleep_as_asked(directory: &Directory, restarted: &HandControls, how: Restart) {
+    let marker = directory.0.join(format!("mute.json{GUARD_MARKER_SUFFIX}"));
+    assert!(restarted.asleep(), "{how:?}: asleep");
+    assert!(
+        !restarted.restored_after_fault(),
+        "{how:?}: the person's sleep, not the guard's"
+    );
+    assert!(
+        MuteRecord::load(&directory.file(), CLOCK, u64::MAX / 2)
+            .unwrap()
+            .asleep(),
+        "{how:?}: saved asleep"
+    );
+    assert!(!marker.exists(), "{how:?}: no guard marker");
+    assert!(!owed_note_path(directory).exists(), "{how:?}: no note left");
+}
+
+/// A hand's hold with the sleep line, its cue still sounding: the sleep is
+/// owed. The hold's time.
+fn owe_a_head_hold(owner: &mut HandControls, sender: &SyncSender<Queued>) -> u64 {
+    let mut head = TestHead::new(CLOCK, START);
+    feed(owner, sender, head.run(START + 500_000, false), false);
+    let hold_at = START + 510_000 + 3_000_000;
+    for (at, state, events) in head.run(hold_at + 50_000, true) {
+        send(owner, sender, Input::TouchState(Box::new(state)));
+        for event in events {
+            send(owner, sender, Input::Touch(Box::new(event)));
+        }
+        owner.sleep_cue_sounding(at);
+        let seen = owner.poll_at(at).unwrap();
+        assert!(!seen.muted, "owed while its cue sounds");
+    }
+    assert!(owner.hold_owed.is_some(), "the hold's sleep is owed");
+    hold_at
+}
+
+/// #9998 (a): a hand's hold whose sleep is owed while its line sounds, then
+/// a restart of the same boot, by a stop or by a crash: the next voice
+/// starts asleep by that sleep.
+#[test]
+fn an_owed_head_holds_sleep_lands_at_the_next_start_after_a_stop_or_a_crash() {
+    for how in [Restart::Stop, Restart::Crash] {
+        let directory = Directory::new();
+        let (mut owner, sender) = armed_owner(head_options(Some(&directory)));
+        let hold_at = owe_a_head_hold(&mut owner, &sender);
+        assert!(owed_note_path(&directory).is_file(), "{how:?}: noted");
+        let (restarted, _sender, landed) = restart_same_boot(
+            &directory,
+            owner,
+            how,
+            head_options(Some(&directory)),
+            hold_at + 4_000_000,
+        );
+        assert!(landed, "{how:?}");
+        assert_asleep_as_asked(&directory, &restarted, how);
+    }
+}
+
+/// #9998 (a): a sleep asked aloud with the sleep line, owed while the line
+/// sounds, then a restart by a stop or a crash: asleep at the next start.
+#[test]
+fn an_owed_sleep_asked_aloud_lands_at_the_next_start_after_a_stop_or_a_crash() {
+    for how in [Restart::Stop, Restart::Crash] {
+        let directory = Directory::new();
+        let (mut owner, _sender) = armed_owner(head_options(Some(&directory)));
+        let asked_at = START + 1_000_000;
+        owner.owe_sleep(asked_at);
+        owner.sleep_cue_sounding(asked_at + 100_000);
+        assert!(!owner.poll_at(asked_at + 100_000).unwrap().muted);
+        assert!(owner.hold_owed.is_some());
+        assert!(owed_note_path(&directory).is_file(), "{how:?}: noted");
+        let (restarted, _sender, landed) = restart_same_boot(
+            &directory,
+            owner,
+            how,
+            head_options(Some(&directory)),
+            asked_at + 4_000_000,
+        );
+        assert!(landed, "{how:?}");
+        assert_asleep_as_asked(&directory, &restarted, how);
+    }
+}
+
+/// #9998 (a): the button's 2 to 5 s hold with the sleep line, noted once its
+/// line is asked and while it is owed, then a restart by a stop or a crash:
+/// asleep at the next start.
+#[test]
+fn an_owed_button_holds_sleep_lands_at_the_next_start_after_a_stop_or_a_crash() {
+    for how in [Restart::Stop, Restart::Crash] {
+        let directory = Directory::new();
+        let (mut owner, sender) = armed_owner(options(false, Some(&directory.file())));
+        let hold = gesture(ControlIntent::SoftwareMute, 1, 4_000_000);
+        owner.may_say_hold_line();
+        let asked = observe(
+            &mut owner,
+            &sender,
+            state(1, 4_000_000, Some(hold)),
+            4_000_000,
+        );
+        assert!(asked.hold_line && !asked.muted);
+        assert!(owner.hold_line_asked.is_some());
+        assert!(
+            owed_note_path(&directory).is_file(),
+            "{how:?}: noted while its line is asked"
+        );
+        owner.hold_line_said(true, 4_000_000);
+        owner.sleep_cue_sounding(4_100_000);
+        assert!(!owner.poll_at(4_100_000).unwrap().muted);
+        assert!(owner.hold_owed.is_some());
+        assert!(
+            owed_note_path(&directory).is_file(),
+            "{how:?}: noted while owed"
+        );
+        let (restarted, _sender, landed) = restart_same_boot(
+            &directory,
+            owner,
+            how,
+            options(false, Some(&directory.file())),
+            8_000_000,
+        );
+        assert!(landed, "{how:?}");
+        assert_asleep_as_asked(&directory, &restarted, how);
+    }
+}
+
+/// #9998 (a): Controls still holds the button's hold as its latest when the
+/// next voice starts 4 s after it, past `CONTROL_EVENT_TTL_US`, so that state
+/// asks nothing of the new voice; the note is what lands the sleep, and the
+/// retained hold then changes nothing.
+#[test]
+fn a_buttons_hold_4_s_before_a_restart_is_in_force_by_its_note() {
+    let directory = Directory::new();
+    let (mut owner, sender) = armed_owner(options(false, Some(&directory.file())));
+    let hold = gesture(ControlIntent::SoftwareMute, 1, 4_000_000);
+    owner.may_say_hold_line();
+    observe(
+        &mut owner,
+        &sender,
+        state(1, 4_000_000, Some(hold.clone())),
+        4_000_000,
+    );
+    owner.hold_line_said(true, 4_000_000);
+    owner.sleep_cue_sounding(4_100_000);
+    assert!(!owner.poll_at(4_100_000).unwrap().muted);
+    let (mut restarted, sender, landed) = restart_same_boot(
+        &directory,
+        owner,
+        Restart::Stop,
+        options(false, Some(&directory.file())),
+        8_000_000,
+    );
+    assert!(landed);
+    let seen = observe(
+        &mut restarted,
+        &sender,
+        state(2, 8_000_000, Some(hold)),
+        8_000_000,
+    );
+    assert!(seen.muted && seen.asleep);
+    assert!(!seen.mute_changed, "the retained hold asks nothing 4 s on");
+}
+
+#[test]
+fn without_a_mute_record_a_spoken_sleep_cannot_arm_a_restart_note() {
+    let (mut owner, _sender) = fixture(head_options(None));
+    owner.set_sleep_line(true);
+    owner.owe_sleep(START + 1_000_000);
+    owner.sleep_cue_sounding(START + 1_100_000);
+    owner.poll_at(START + 1_100_000).unwrap();
+    assert!(owner.hold_owed.is_none());
+    assert!(owner.noted.is_none());
+}
+
+/// #9998 (a): a note of an earlier boot is a power cut's, which ends a sleep
+/// (#9036): it is removed and the lamp starts listening.
+#[test]
+fn an_owed_note_of_an_earlier_boot_is_removed_unlanded() {
+    let directory = Directory::new();
+    let (mut owner, sender) = armed_owner(head_options(Some(&directory)));
+    owe_a_head_hold(&mut owner, &sender);
+    owner.disarm_after_clean_stop().unwrap();
+    drop(owner);
+    let path = directory.file();
+    let mut restored = Restored {
+        stored: stored_identity(&path),
+        record: MuteRecord::load(&path, "after-power-cut", 1_000).unwrap(),
+        late_sleep: None,
+        unreadable: false,
+    };
+    restored.record.save(&path).unwrap();
+    released_after_power_cut(&path, true, &mut restored).unwrap();
+    ended_by_power_cut(&path, &mut restored).unwrap();
+    assert!(!land_owed_note(&path, &mut restored).unwrap());
+    assert!(!restored.record.muted);
+    assert!(!owed_note_path(&directory).exists());
+}
+
+/// #9998 (a): the note goes once the owed sleep lands in this run, and when
+/// it is dropped (onboarding under way).
+#[test]
+fn the_owed_note_goes_once_its_sleep_lands_or_is_dropped() {
+    let directory = Directory::new();
+    let (mut owner, sender) = armed_owner(head_options(Some(&directory)));
+    let hold_at = owe_a_head_hold(&mut owner, &sender);
+    assert!(owed_note_path(&directory).is_file());
+    let landed = owner.poll_at(hold_at + 200_000).unwrap();
+    assert!(landed.asleep && landed.mute_changed);
+    owner.persist_muted().unwrap();
+    assert!(!owed_note_path(&directory).exists(), "landed: no note");
+
+    let directory = Directory::new();
+    let (mut owner, _sender) = armed_owner(head_options(Some(&directory)));
+    owner.owe_sleep(START + 1_000_000);
+    owner.sleep_cue_sounding(START + 1_100_000);
+    owner.poll_at(START + 1_100_000).unwrap();
+    assert!(owed_note_path(&directory).is_file());
+    owner.set_onboarding(true);
+    assert!(!owner.poll_at(START + 1_200_000).unwrap().muted);
+    assert!(owner.hold_owed.is_none(), "dropped: onboarding");
+    assert!(!owed_note_path(&directory).exists(), "dropped: no note");
 }

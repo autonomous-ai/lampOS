@@ -37,9 +37,12 @@ shares, the author's own, carrying their public key (`lamp-skills pack
 is refused: script skills are a later format, except the `scripts/` of a skill whose `[[do]]` has a
 `task = { task, run }` (with an optional `tell = "once_while_holding"`: what the agent found is
 told once while it holds and again only after a run finds it not holding, the agent answering a
-lone dash; written by a voice make for a watch on the lamp's clock, and any skill may write it,
+lone dash; with `LAMP_WATCH_HOLDS` on, the product's, it holds only when the agent's answer starts
+with `holds:` (not followed by a denial such as "no" or "not yet") or the lamp's model judges its words say so, and unsure words are never told
+unasked, #10046; written by a voice make for a watch on the lamp's clock, its draft's shape or, with
+`LAMP_MAKE_WEB_JUDGED`, the request's meaning telling it a watch (#10046), and any skill may write it,
 #8079; skills.md, "Told once until it stops holding") or a `run = "scripts/main.py"` step
-(format 2, with its top-level `grants`; skills.md, "A skill's task" and "A skill's `run` step"):
+(in either format, with its top-level `grants`; skills.md, "A skill's task" and "A skill's `run` step"):
 `lamp skill check` holds that as the lamp does, and a push may carry it. `lamp-skills pack` refuses a
 task whose words are empty, longer than 120 characters or not plain (#7874).
 
@@ -50,7 +53,7 @@ are read and both are required:
 
 One more is read when there: `when`, one line of at most 200 bytes saying
 only when the model calls the skill's tool and when not, and any rule on
-what the lamp says as it calls. With `LAMP_USE_SKILL_SUMMARY=on` the voice
+what the lamp says as it calls. The voice
 lists it in place of the description (#6218, skills.md, "Tools for the
 model"); a longer one is left out with a journal line, and the skill loads as without it.
 
@@ -160,7 +163,7 @@ outside ASCII can pass the schema and still be too long on the lamp.
 | `[quiet]`, `[active]` | windows | local hours when it never starts itself, or the only ones it may |
 | `[budget]` | `{ group, per_hour 1–6, gap, give_back_unsaid }` | runs an hour shared by every skill of the group; `gap` (1 m to 1 h), the least time between two of them; `give_back_unsaid`, a run that said nothing gives its place back (#5207) |
 | `[rest]` | `{ after_ignored 1–5, within }` | rests until the next morning after runs nobody noticed |
-| `[present]` | `enabled`, `trigger`, `while`, `most_a_day`, `active`, `quiet`, `budget`, `rest`, `ask`, `do` | with `LAMP_NUDGES_PRESENT=on`, each key stands in for the file's own, whole; read, checked and ignored without it (#5207) |
+| `[present]` | `enabled`, `trigger`, `while`, `most_a_day`, `active`, `quiet`, `budget`, `rest`, `ask`, `do` | each key stands in for the file's own, whole, as the lamp loads it (#5207) |
 | `[stop]` | `{ tool, about, when?, group?, apart?, per_day?, kind? }` | a function the model calls to snooze it or turn it off; `when`, at most 200 bytes, as `SKILL.md`'s (#6218); `group`, in a skill with no `[budget]`, shares the function with the skills under the skills folder naming the same group, and with a `[budget]` group of the same name, with no limit (#7401; the wellbeing nudges, the owner, 27 Nov); `apart`, only with `group`, 1 s to 1 h: a member never starts within the largest `apart` any member names of any member's start, its own included (#9053), save the 30 s retry of its own line never heard (a line let pass behind the slide or a mute counts as heard), held back with its chance kept and taken once it has passed, if its trigger still holds, with no count an hour; a line never heard keeps its mark; the mark is kept across a restart; nor within a minute after the person talked with the lamp (#9053: the ten wellbeing nudges, `60m`); `per_day`, only with `apart`, 1 to 48: the most lines a local day the members of the `apart` group start between them, by the least any member names, the next due line dropped once reached; a line never heard gives its place back; the day's count is kept across a restart, and it and the `apart` mark begin again at a reboot or when the local day moves (#9053: the ten wellbeing nudges, `6`); `kind`, a lowercase letter then lowercase letters, digits and single hyphens between them, at most 32 bytes: the word a shared stop function's `kind` names this skill by, beside its name (#6543) |
 | `[apart]` | `{ group, for, per_day? }` | in a skill with no `[budget]` and no `[stop] apart` (#9053): joins the `[stop] apart` of `group` from outside its `[stop] group`, `for` 1 s to 1 h: held by and holding its members as one of them, a minute after a talk too; `per_day`, 1 to 48, as `[stop] per_day` (the four seen reactions: `wellbeing`, `60m`, `6`) |
 | `[search]` | `{ looks 1–8, give_up, found, note, walk, looked }` | a search a person asked for, its looks and what the model is told past the last (look-for-things) |
@@ -187,7 +190,7 @@ A short line can start a skill by a near match to a whole declared ask. A leadin
 “Hey Lamp” or “A lamp” can drop away. Only the opening word can differ in spelling. Every following ask word must match exactly and
 in order, with at most one extra internal filler and an exact identifying word. For example, “play in my evening” can
 match “plan my evening”. If two skills fit, neither starts by this rule. Names keep their existing
-matching rules. Set `LAMP_SKILL_ASK_SPEECH=off` to use the earlier exact matcher and STT terms.
+matching rules.
 
 ### Triggers: the events
 
@@ -224,16 +227,14 @@ Keys of a trigger:
   alone on a trigger with a `rise`, 1m to 1h: again only once the field has
   not risen for that long, #7668).
 - `lively = true`: its `cooldown` and `rearm` follow the energy level
-  (`LAMP_BODY_ENERGY`, [skills.md](skills.md)); level 1 as written.
+  ([skills.md](skills.md)); level 1 as written.
 - `during` (a window), `days` (with `during`: `["mon", "fri"]`,
   `"weekdays"` or `"weekend"`, the days the window opens on),
   `once_per_day` (with a `name` and `during`), `unless_heard`.
 - `yields_to = { skill, trigger }`: it gives way to another skill's
   trigger.
 - `sooner = { topic, field, above, for }`: a shorter `for` while that
-  topic's field is above the line, on a trigger with a `for`. It is kept
-  only with `LAMP_YAWN_SOONER=on`; off, it is read, checked and ignored
-  (#3709).
+  topic's field is above the line, on a trigger with a `for` (#3709).
 - `instead_of = "NAME"`: with `once_per_day`, this trigger's run takes the
   chance of a later trigger of the skill on the same topic, whose cooldown
   begins then: one run, not two (#5207, Welcome back's day's first hello).
@@ -463,7 +464,7 @@ gap's code change is its own follow-up PR.
 5. **`night`** (may speak in quiet hours, Nine's §7) isn't a permission.
    Today `[quiet]` and `[active]` are the skill's own choice, and the
    voice's quiet hours hold every say.
-6. **`net`** is for script skills, a later format.
+6. ~~**`net`** is for script skills, a later format.~~ Done: `net` among a `task`/`run` step's top-level `grants` (#7200).
 7. ~~**No `format` key.**~~ Done in format 2: `format = 2` is read, and a
    format a lamp doesn't read is refused by name.
 8. ~~**No check without installing.**~~ Done: `lamp-skills check [--dir

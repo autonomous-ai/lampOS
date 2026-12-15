@@ -1,0 +1,5 @@
+phonon socket is up
+short line via the stand-in voice: say finished after 2.33 s; page got 216 blocks, 216 non-silent = 2.16 s of speech, first sound 0.163 s after the ask, last 2.28 s; last reply line {"outcome":"spoken"}
+long line via the stand-in voice: say finished after 5.97 s; page got 560 blocks, 560 non-silent = 5.60 s of speech, first sound 0.368 s after the ask, last 5.92 s; last reply line {"outcome":"spoken"}
+lamp-phonon RSS 165676 kB, peak 225408 kB (limit 614400 kB)
+container memory (whole lamp, all parts) 274.7MiB / 1008GiB

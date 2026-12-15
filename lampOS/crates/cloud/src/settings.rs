@@ -41,11 +41,11 @@ pub const ENVIRONMENT: &str = "LAMP_SETTINGS_CHANGE";
 /// the same helper writes or removes lamp-control's second drop-in, fixed
 /// text, and only while developer access is on (`docs/control.md`, "The
 /// local agent").
-pub const KINDS: [&str; 7] = [
+pub const KINDS: [&str; 8] = [
     "timezone.set",
     "person.name.set",
     "device.rename",
-    // The owner's language (#4473, fr #8381, da #9703): `{"language": "en"|"vi"|"ja"|"zh"|"ko"|"fr"|"da"}`,
+    // The owner's language (#4473, fr #8381, da #9703, es #10520): `{"language": "en"|"vi"|"ja"|"zh"|"ko"|"fr"|"da"|"es"}`,
     // checked by the helper, which restarts the voice once it rests.
     "language.set",
     CONTROL_KIND,
@@ -53,7 +53,29 @@ pub const KINDS: [&str; 7] = [
     // The owner's Auto update (#8769): `{"on": bool}`, kept by the helper as
     // lamp-update's off mark (`lamp_msgs::AUTO_UPDATE_OFF`).
     AUTO_UPDATE_KIND,
+    // The owner's quiet hours: `{"on": false}`, or `{"on": true, "from":
+    // "HH:MM", "to": "HH:MM"}`, kept by the helper as one line in
+    // `lamp_local_time::QUIET_HOURS_FILE`, which every part reads.
+    QUIET_KIND,
 ];
+
+/// The owner's quiet hours set in the app: off by default; on, from `from`
+/// to `to` local each day (across midnight when `to` comes first).
+pub const QUIET_KIND: &str = "quiet.set";
+
+/// The owner's quiet hours as the lamp keeps them (`quiet.get`, `{}`),
+/// answered at once with [`quiet_now`]: it writes nothing.
+pub const QUIET_GET_KIND: &str = "quiet.get";
+
+/// The owner's quiet hours kept in `file` as `quiet.get` and `quiet.set`'s
+/// result say them, `{"on", "from", "to"}`: off (no file, or one that does
+/// not hold a window, as the parts read it) says the window the app offers,
+/// 22:00 to 07:00, so a switch turned on starts there.
+pub fn quiet_now(file: &std::path::Path) -> Value {
+    let window = lamp_local_time::quiet_window_in(file);
+    let shown = window.unwrap_or(lamp_local_time::QuietWindow::DEFAULT);
+    json!({"on": window.is_some(), "from": shown.from_hhmm(), "to": shown.to_hhmm()})
+}
 
 /// The owner's Auto update (#8769): on by default; off, lamp-update switches
 /// only for Update now (`{"on": bool}`).
@@ -182,13 +204,34 @@ const ENERGY_LOOK: Duration = Duration::from_millis(500);
 /// The kept energy is said again this often unchanged (its declaration's).
 const ENERGY_EVERY: Duration = Duration::from_secs(5);
 
+// Setup installs a chosen level before its words and clears the words
+// before the level. Read words FIRST, then require an actual derived record.
+// energy_kept's fallback for missing or malformed files is for movement only.
+fn rateable_words(dir: &std::path::Path) -> Option<String> {
+    let mut words = String::new();
+    std::fs::File::open(dir.join("character"))
+        .ok()?
+        .take(1024)
+        .read_to_string(&mut words)
+        .ok()?;
+    let words = lamp_msgs::chosen_voice::fit_character(&words).ok()??;
+    let mut record = String::new();
+    std::fs::File::open(dir.join("energy"))
+        .ok()?
+        .take(64)
+        .read_to_string(&mut record)
+        .ok()?;
+    let digit = record.strip_suffix("\nderived\n")?;
+    matches!(digit, "1" | "2" | "3" | "4" | "5").then_some(words)
+}
+
 /// Says the energy kept in `dir` on `character/energy` (#6893), read again
 /// every [`ENERGY_LOOK`] and said when it changes or [`ENERGY_EVERY`] has
 /// passed, so a `character.set` or a reset is said within half a second
 /// (#7438). None kept, or one that does not read, is level 1. Inert
 /// data, so no switch: the body reads it only with its own. Without a bus,
 /// or a topic it can publish, it only waits. With a `rater`
-/// (`LAMP_ENERGY_FROM_MODEL=on`, #7314) a level not chosen in the app is
+/// (#7314) a level not chosen in the app is
 /// the model's for the kept words, asked once per new words.
 pub async fn tell_energy(
     dir: PathBuf,
@@ -207,9 +250,24 @@ pub async fn tell_energy(
     loop {
         let mut now = lamp_msgs::chosen_voice::energy_kept(&dir.join("energy"));
         if let Some(rater) = rater.as_mut().filter(|_| !now.chosen)
-            && let Some(words) = chosen_now(&dir)["text"].as_str().filter(|w| !w.is_empty())
+            && let Some(words) = rateable_words(&dir)
         {
-            now.level = rater.level(words).await;
+            let current = || rateable_words(&dir).as_ref() == Some(&words);
+            let rating = rater.level_if(&words, tokio::time::Instant::now(), current);
+            tokio::pin!(rating);
+            loop {
+                tokio::select! {
+                    level = &mut rating => {
+                        now.level = level;
+                        break;
+                    }
+                    _ = tokio::time::sleep(ENERGY_LOOK) => if !current() { break; },
+                }
+            }
+            // A choice or reset made during a slow rating wins immediately.
+            if !current() {
+                continue;
+            }
         }
         if said.is_none_or(|(last, at)| last != now || at.elapsed() >= ENERGY_EVERY) {
             let _ = publisher.publish_json(lamp_ipc::monotonic_us(), &now);
@@ -630,6 +688,9 @@ pub fn line(kind: &str, data: &Value) -> Result<String, String> {
     if kind == AUTO_UPDATE_KIND {
         return auto_update_line(data);
     }
+    if kind == QUIET_KIND {
+        return quiet_line(data);
+    }
     let (field, key, why) = match kind {
         "timezone.set" => ("timezone", "timezone", "timezone must be text"),
         "person.name.set" => ("name", "person_name", "name must be text"),
@@ -677,6 +738,35 @@ fn auto_update_line(data: &Value) -> Result<String, String> {
         .ok_or_else(why)?;
     let on = object.get("on").and_then(Value::as_bool).ok_or_else(why)?;
     Ok(json!({ "auto_update": on }).to_string())
+}
+
+/// `quiet.set`'s line: `{"on": false}` alone, or `{"on": true, "from",
+/// "to"}` with two different `HH:MM` times; the helper's line is
+/// `{"quiet_hours": "off"}` or `{"quiet_hours": "HH:MM-HH:MM"}`, which it
+/// checks again.
+fn quiet_line(data: &Value) -> Result<String, String> {
+    let why = || {
+        "on must be true or false; on, from and to are HH:MM, two different times; off, the only field"
+            .to_owned()
+    };
+    let object = data.as_object().ok_or_else(why)?;
+    let on = object.get("on").and_then(Value::as_bool).ok_or_else(why)?;
+    if !on {
+        return (object.len() == 1)
+            .then(|| json!({ "quiet_hours": "off" }).to_string())
+            .ok_or_else(why);
+    }
+    let time = |key: &str| object.get(key).and_then(Value::as_str).ok_or_else(why);
+    if object.len() != 3 {
+        return Err(why());
+    }
+    let asked = format!("{}-{}", time("from")?, time("to")?);
+    let window = lamp_local_time::QuietWindow::parse(&asked)
+        .ok()
+        .flatten()
+        .filter(|_| !asked.contains(char::is_whitespace))
+        .ok_or_else(why)?;
+    Ok(json!({ "quiet_hours": window.setting() }).to_string())
 }
 
 /// What the helper's reply line says: its `data`, or why not.
@@ -1220,6 +1310,7 @@ impl Changes {
     /// One at a time: a second while one plays fails at once.
     pub fn start_preview(&self, data: &Value) -> Result<(), String> {
         let line = preview_line(data)?;
+        let kind = PREVIEW_KIND;
         if self.preview_busy.swap(true, Ordering::SeqCst) {
             return Err(PREVIEW_BUSY.into());
         }
@@ -1233,7 +1324,7 @@ impl Changes {
             busy.store(false, Ordering::SeqCst);
             if let Ok(mut done) = done.lock() {
                 done.push(Outcome {
-                    kind: PREVIEW_KIND.into(),
+                    kind: kind.into(),
                     result,
                     request_id: None,
                     code: None,
@@ -1497,7 +1588,7 @@ impl Changes {
 }
 
 /// The languages the voice speaks (#4473), as setup writes them.
-pub const LANGUAGES: [&str; 7] = ["en", "vi", "ja", "zh", "ko", "fr", "da"];
+pub const LANGUAGES: [&str; 8] = ["en", "vi", "ja", "zh", "ko", "fr", "da", "es"];
 
 /// `system.info`'s `host.language` from `text` (setup's file): its code,
 /// else `en`, the voice's own reading of no file or one it doesn't know.
@@ -2076,6 +2167,61 @@ mod tests {
                 "{data}"
             );
         }
+    }
+
+    #[test]
+    fn quiet_set_takes_off_alone_or_on_with_two_times() {
+        assert!(KINDS.contains(&"quiet.set"));
+        assert_eq!(
+            line("quiet.set", &json!({"on": false})),
+            Ok(r#"{"quiet_hours":"off"}"#.to_owned())
+        );
+        assert_eq!(
+            line(
+                "quiet.set",
+                &json!({"on": true, "from": "22:00", "to": "07:00"})
+            ),
+            Ok(r#"{"quiet_hours":"22:00-07:00"}"#.to_owned())
+        );
+        assert_eq!(
+            line(
+                "quiet.set",
+                &json!({"on": true, "from": "9:05", "to": "12:30"})
+            ),
+            Ok(r#"{"quiet_hours":"09:05-12:30"}"#.to_owned())
+        );
+        for data in [
+            json!({}),
+            json!({"on": "off"}),
+            json!({"on": false, "from": "22:00"}),
+            json!({"on": true}),
+            json!({"on": true, "from": "22:00"}),
+            json!({"on": true, "from": "22:00", "to": "22:00"}),
+            json!({"on": true, "from": "10pm", "to": "07:00"}),
+            json!({"on": true, "from": "24:00", "to": "07:00"}),
+            json!({"on": true, "from": " 22:00", "to": "07:00"}),
+            json!({"on": true, "from": "22:00", "to": "07:00", "x": 1}),
+            Value::Null,
+        ] {
+            assert!(line("quiet.set", &data).is_err(), "{data}");
+        }
+    }
+
+    #[test]
+    fn quiet_get_says_the_kept_window_or_off_with_the_offered_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("quiet-hours");
+        assert_eq!(
+            quiet_now(&file),
+            json!({"on": false, "from": "22:00", "to": "07:00"})
+        );
+        std::fs::write(&file, "23:30-06:15\n").unwrap();
+        assert_eq!(
+            quiet_now(&file),
+            json!({"on": true, "from": "23:30", "to": "06:15"})
+        );
+        std::fs::write(&file, "nonsense\n").unwrap();
+        assert_eq!(quiet_now(&file)["on"], json!(false));
     }
 
     #[test]

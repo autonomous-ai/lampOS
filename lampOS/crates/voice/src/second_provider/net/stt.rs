@@ -18,7 +18,6 @@ use tokio_tungstenite::{
     tungstenite::{Message, client::IntoClientRequest, http::HeaderValue},
 };
 
-mod flux;
 mod sent_level;
 
 use sent_level::SentLevel;
@@ -34,11 +33,23 @@ const FINISH: Duration = Duration::from_secs(15);
 /// falling back to `CloseStream` (#779): on lamp-52e6 `CloseStream`'s took
 /// 0.56 to 0.66 s, so a proxy that passes `Finalize` answers well within.
 const FINALIZE: Duration = Duration::from_secs(1);
-/// `on` only, off unless set: the quiet after a request's pause
-/// (`LAMP_SECOND_EARLY_FINALIZE`'s `Finalize`) is held on the lamp, not
-/// streamed ([`QuietHeld`]; the backend on #2135: the service bills each
-/// second sent, and the wait before a line's end is decided is quiet).
-pub const QUIET_HELD_ENVIRONMENT: &str = "LAMP_SECOND_QUIET_HELD";
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum NovaChat {
+    Standard,
+    AtPause,
+    AtEnd,
+}
+
+impl NovaChat {
+    fn setting(value: Option<&str>) -> Self {
+        match value {
+            Some("on") => Self::AtPause,
+            Some("end") => Self::AtEnd,
+            _ => Self::Standard,
+        }
+    }
+}
+
 /// At most 10 s of 20 ms frames held: a longer quiet is sent after all.
 const MOST_HELD: usize = 500;
 /// About 6 s of 20 ms frames waiting to be written.
@@ -103,9 +114,95 @@ fn built_url(
         .map_err(|_| Error::Url)
 }
 
+/// Below this, a word's confidence marks it as one to doubt (Deepgram's
+/// guidance, about 0.65; the PM's c7651425835 point 5).
+pub(crate) const WORD_DOUBT: f64 = 0.65;
+
+/// What a line's final results said beyond their words, for the journal
+/// only: how many words, how many under [`WORD_DOUBT`], and each search
+/// phrase's best hit (its confidence and where it began, in seconds into
+/// the stream), by the phrase's place in [`SEARCH_ENVIRONMENT`].
+#[derive(Debug, Default, Clone, PartialEq)]
+pub(crate) struct Shadow {
+    pub words: u32,
+    pub doubted: u32,
+    pub search: Vec<Option<(f64, f64)>>,
+}
+
+impl Shadow {
+    /// One `Results` message, if final: its words' confidences and its
+    /// search hits.
+    fn take(&mut self, text: &str, phrases: usize) {
+        let Ok(message) = serde_json::from_str::<serde_json::Value>(text) else {
+            return;
+        };
+        if message["is_final"].as_bool() != Some(true) {
+            return;
+        }
+        let channel = &message["channel"];
+        if let Some(words) = channel["alternatives"][0]["words"].as_array() {
+            for word in words {
+                if let Some(confidence) = word["confidence"].as_f64() {
+                    self.words += 1;
+                    if confidence < WORD_DOUBT {
+                        self.doubted += 1;
+                    }
+                }
+            }
+        }
+        if self.search.len() < phrases {
+            self.search.resize(phrases, None);
+        }
+        if let Some(searches) = channel["search"].as_array() {
+            for (at, search) in searches.iter().enumerate().take(phrases) {
+                for hit in search["hits"].as_array().into_iter().flatten() {
+                    let (Some(confidence), Some(start)) =
+                        (hit["confidence"].as_f64(), hit["start"].as_f64())
+                    else {
+                        continue;
+                    };
+                    if self.search[at].is_none_or(|(best, _)| confidence > best) {
+                        self.search[at] = Some((confidence, start));
+                    }
+                }
+            }
+        }
+    }
+
+    /// The journal's words for it: counts and confidences only, never a word
+    /// heard or a phrase. Each of the `phrases` is named, hit or not, so a
+    /// line with no final result has the same form (the Reviewer-lead's P3).
+    fn told(&self, phrases: usize) -> String {
+        let mut told = format!("words {}, under {WORD_DOUBT}: {}", self.words, self.doubted);
+        let mut search = self.search.clone();
+        search.resize(phrases.max(search.len()), None);
+        for (at, hit) in search.iter().enumerate() {
+            match hit {
+                Some((confidence, start)) => told.push_str(&format!(
+                    "; search {}: best {} at {} s",
+                    at + 1,
+                    search_decimal(*confidence),
+                    search_decimal(*start)
+                )),
+                None => told.push_str(&format!("; search {}: no hit", at + 1)),
+            }
+        }
+        told
+    }
+}
+
+/// Keep the parsed value across the journal boundary. Integer hits still
+/// need a decimal point for the holder's numeric-only summary filter.
+fn search_decimal(value: f64) -> String {
+    let mut decimal = value.to_string();
+    if !decimal.contains('.') {
+        decimal.push_str(".0");
+    }
+    decimal
+}
+
 /// The Autonomous proxy's speech-to-text socket at `base_url`. It passes
-/// the query's `model` on to Deepgram, Flux's included (the first builder
-/// on lamp-4ace, 19 Oct 15:54).
+/// the query's `model` on to Deepgram.
 fn proxied(base_url: &str) -> String {
     let base = openai_base(base_url)
         .replacen("https://", "wss://", 1)
@@ -210,6 +307,17 @@ impl LineSound {
     }
 }
 
+/// The best alternative's confidence in a `Results` message, 0 to 1, when
+/// the service gave one (Nova's `channel.alternatives[0].confidence`): for
+/// the same-caller counts line (#9697).
+pub(crate) fn confidence(text: &str) -> Option<f32> {
+    let message = serde_json::from_str::<serde_json::Value>(text).ok()?;
+    let confidence = message["channel"]["alternatives"][0]["confidence"].as_f64()?;
+    (0.0..=1.0)
+        .contains(&confidence)
+        .then_some(confidence as f32)
+}
+
 /// One `Results` message: the best alternative's words (empty for
 /// silence), and where in the audio the segment ends, in seconds.
 #[derive(Debug, PartialEq)]
@@ -303,9 +411,34 @@ pub(crate) struct Transcript {
     /// The last interim result's words since the last final, kept for a
     /// line whose finals never came with them (#1712).
     interim: Option<String>,
+    /// The confidences of the final segments with words, in order.
+    confidences: Vec<f32>,
 }
 
 impl Transcript {
+    /// [`Self::add`], with the result's confidence ([`confidence`]), kept
+    /// when the result is a final segment with words that is not a copy.
+    pub fn add_with(&mut self, heard: Heard, confidence: Option<f32>) {
+        let segments = self.segments.len();
+        let is_final = heard.is_final;
+        self.add(heard);
+        if is_final
+            && self.segments.len() > segments
+            && let Some(confidence) = confidence
+        {
+            self.confidences.push(confidence);
+        }
+    }
+    /// The final segments' confidences: their mean, the least, and how
+    /// many; `None` when no final with words gave one.
+    pub fn confidence(&self) -> Option<crate::second_provider::same_caller::Confidence> {
+        let finals = u32::try_from(self.confidences.len()).ok()?;
+        (finals > 0).then(|| crate::second_provider::same_caller::Confidence {
+            mean: self.confidences.iter().sum::<f32>() / finals as f32,
+            least: self.confidences.iter().copied().fold(1.0, f32::min),
+            finals,
+        })
+    }
     pub fn add(&mut self, heard: Heard) {
         // A final that ends no later than the finals before it, with the
         // last one's words, is that one again (a second copy, as a proxy
@@ -421,9 +554,26 @@ pub struct Replies {
     /// The level of the audio sent, counted where each block goes out, for
     /// the line's end (#8776).
     sent: std::sync::Mutex<SentLevel>,
+    /// The line's final segments' confidence, set at its end.
+    confidence: std::sync::Mutex<Option<crate::second_provider::same_caller::Confidence>>,
+    /// Its words' confidences and search hits, for the journal ([`Shadow`]).
+    shadow: std::sync::Mutex<Shadow>,
+    /// Search parameters actually sent on this socket. Non-English Nova
+    /// requests can omit them even with the process-wide switch set.
+    searches: usize,
 }
 
 impl Replies {
+    fn for_url(url: &reqwest::Url) -> Self {
+        Self {
+            searches: url
+                .query_pairs()
+                .filter(|(name, _)| name == "search")
+                .count(),
+            ..Self::default()
+        }
+    }
+
     fn count(&self, kind: &AtomicUsize) {
         kind.fetch_add(1, Ordering::Relaxed);
     }
@@ -433,6 +583,20 @@ impl Replies {
         if let Ok(mut sent) = self.sent.lock() {
             sent.sent(bytes);
         }
+    }
+
+    /// A result's words' confidences and search hits ([`Shadow`]).
+    fn shadow(&self, text: &str) {
+        if let Ok(mut shadow) = self.shadow.lock() {
+            shadow.take(text, self.searches);
+        }
+    }
+
+    /// The line's [`Shadow`], as the journal says it.
+    fn shadow_told(&self) -> String {
+        self.shadow
+            .lock()
+            .map_or_else(|_| String::new(), |shadow| shadow.told(self.searches))
     }
 
     /// The level sent so far, as the line's end says it (#8776).
@@ -493,7 +657,7 @@ impl Replies {
 }
 
 fn quiet_held() -> bool {
-    std::env::var(QUIET_HELD_ENVIRONMENT).ok().as_deref() == Some("on")
+    false
 }
 
 /// The quiet after a request's pause, held back
@@ -558,6 +722,7 @@ enum Outgoing {
     /// it is held back ([`QuietHeld`]).
     Flush {
         holds_quiet: bool,
+        preview: bool,
     },
 }
 
@@ -574,9 +739,7 @@ pub struct SttStream {
     /// ([`Self::take_words`], `LAMP_STOP_WORDS=heard-always`, #828).
     words: Option<mpsc::UnboundedReceiver<String>>,
     /// Beside each of `words`, sent just before it: whether the result was
-    /// final and where in the audio it ends, in seconds: on Flux, whether it
-    /// ends the turn, and the turn's window end ([`Self::take_finals`],
-    /// #2939).
+    /// final and where in the audio it ends, in seconds ([`Self::take_finals`]).
     finals: Option<mpsc::UnboundedReceiver<(bool, f64)>>,
     /// What the service has sent back so far, by kind.
     replies: Arc<Replies>,
@@ -590,9 +753,8 @@ pub struct SttStream {
     /// over the lamp the canceller can take a stop word under any bar, 51 of
     /// 88 with nothing over -28 dBFS left (#828).
     quiet_end: Arc<AtomicBool>,
-    /// On Flux, whose flush ends its turn (`ForceEndTurn`): a pause asks
-    /// nothing of it ([`Self::paused`]).
-    on_flux: bool,
+    /// Nova's chat timing for this stream.
+    nova_chat: NovaChat,
     /// [`QUIET_HELD_ENVIRONMENT`]: a pause's quiet is held back.
     holds_quiet: bool,
     /// The samples queued on this line, for the day's tally of what its
@@ -608,8 +770,91 @@ pub struct SttStream {
 pub enum Early {
     /// The words so far, likely the line's.
     Words(String),
+    /// A provisional Nova transcript at a coordinator pause. Admission requires the final
+    /// words, the same words in the same case with only punctuation and spacing free
+    /// (`Prepared::matches_words`), and the same notes.
+    PauseWords(String),
+    /// An ordinary End interim in the End-only trial, checked by the same words rule.
+    EndWords(String),
     /// The person went on: the words given are not the line's.
     Resumed,
+}
+
+/// Only one provisional chat can be held at once. Corrected words may replace
+/// it subject to the per-line budget. Existing End/Finalize behavior is independent.
+struct PauseChat {
+    quiet: bool,
+    issued: u8,
+    words: Option<String>,
+    /// The offers a line may make.
+    most: u8,
+}
+
+impl Default for PauseChat {
+    fn default() -> Self {
+        Self {
+            quiet: false,
+            issued: 0,
+            words: None,
+            most: PAUSE_OFFERS,
+        }
+    }
+}
+
+/// A line's pause offers at most: two, or three with
+/// `LAMP_SECOND_PAUSE_OFFER_SOON=on` (#9658).
+const PAUSE_OFFERS: u8 = 2;
+const SOON_PAUSE_OFFERS: u8 = 3;
+
+impl PauseChat {
+    /// With [`crate::coordinator::early_finalize::SOON_ENVIRONMENT`] `on`: up to
+    /// [`SOON_PAUSE_OFFERS`] offers a line.
+    fn soon() -> Self {
+        Self {
+            most: SOON_PAUSE_OFFERS,
+            ..Self::default()
+        }
+    }
+
+    fn most(&self) -> u8 {
+        self.most
+    }
+
+    fn update(&mut self, transcript: &Transcript, early: &mpsc::UnboundedSender<Early>) {
+        if !self.quiet || (self.issued == self.most() && self.words.is_none()) {
+            return;
+        }
+        let (words, _) = transcript.words();
+        self.offer(words, early);
+    }
+
+    /// The words at a pause: offered, if they are new and the line has offers left.
+    fn offer(&mut self, words: String, early: &mpsc::UnboundedSender<Early>) {
+        if self.words.as_ref() == Some(&words) {
+            return;
+        }
+        if self.words.take().is_some() {
+            let _ = early.send(Early::Resumed);
+        }
+        if self.issued < self.most()
+            && words
+                .split_whitespace()
+                .filter(|w| w.chars().any(char::is_alphanumeric))
+                .nth(2)
+                .is_some()
+        {
+            self.issued += 1;
+            self.words = Some(words.clone());
+            let _ = early.send(Early::PauseWords(words));
+        }
+    }
+
+    fn resumed(&mut self, early: &mpsc::UnboundedSender<Early>) {
+        self.quiet = false;
+        if self.words.take().is_some() {
+            let _ = early.send(Early::Resumed);
+        }
+    }
 }
 
 impl SttStream {
@@ -620,20 +865,35 @@ impl SttStream {
     /// [`Self::connect`], with `fillers` the service's words keep "um" and
     /// "uh" (Deepgram's `filler_words`), which it drops by default: for a
     /// request's line with `LAMP_SECOND_UNFINISHED_WAIT=on`, so that a line
-    /// ending on one waits ([`crate::unfinished_words`]). Flux takes no such
-    /// option and hears none either way.
+    /// ending on one waits ([`crate::unfinished_words`]).
     pub async fn connect_hearing_fillers(config: &SecondConfig, fillers: bool) -> Result<Self> {
+        Self::connect_with_terms(
+            config,
+            fillers,
+            super::key_terms::listening(&config.stt_key_terms),
+        )
+        .await
+    }
+
+    pub(crate) async fn connect_for_stops(config: &SecondConfig) -> Result<Self> {
+        Self::connect_with_terms(
+            config,
+            false,
+            super::key_terms::for_stops(&config.stt_key_terms),
+        )
+        .await
+    }
+
+    async fn connect_with_terms(
+        config: &SecondConfig,
+        fillers: bool,
+        terms: Vec<String>,
+    ) -> Result<Self> {
         let (proxy, key) = match &config.stt {
             Stt::Deepgram { key } => (None, key),
             Stt::Autonomous { base_url, key } => (Some(base_url.as_str()), key),
         };
-        let key_terms = super::key_terms::for_stream(&config.stt_key_terms).await;
-        // `LAMP_SECOND_FLUX=on`, in English.
-        if flux::chosen(config) {
-            return Ok(Self::start_flux(
-                socket(flux::url(proxy, &key_terms, flux::eager())?, key.expose()).await?,
-            ));
-        }
+        let key_terms = super::key_terms::with_current_catalog(terms).await;
         Self::open(
             url(proxy, config.stt_language.as_deref(), &key_terms, fillers)?,
             key.expose(),
@@ -642,7 +902,8 @@ impl SttStream {
     }
 
     async fn open(url: reqwest::Url, key: &str) -> Result<Self> {
-        Ok(Self::start(socket(url, key).await?))
+        let replies = Replies::for_url(&url);
+        Ok(Self::start(socket(url, key).await?, replies))
     }
 }
 
@@ -688,34 +949,21 @@ impl SttStream {
     where
         S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Send + Unpin + 'static,
     {
-        Self::start(socket)
+        Self::start(socket, Replies::default())
     }
 
-    /// A stream on Flux's `socket`, for tests of its results (#2939).
-    #[cfg(test)]
-    pub(crate) fn on_flux<S>(socket: tokio_tungstenite::WebSocketStream<S>) -> Self
+    fn start<S>(socket: tokio_tungstenite::WebSocketStream<S>, replies: Replies) -> Self
     where
         S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Send + Unpin + 'static,
     {
-        Self::start_flux(socket)
+        Self::start_on(socket, NovaChat::setting(None), replies)
     }
 
-    fn start<S>(socket: tokio_tungstenite::WebSocketStream<S>) -> Self
-    where
-        S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Send + Unpin + 'static,
-    {
-        Self::start_on(socket, false)
-    }
-
-    /// A stream on Flux's socket ([`flux`]).
-    fn start_flux<S>(socket: tokio_tungstenite::WebSocketStream<S>) -> Self
-    where
-        S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Send + Unpin + 'static,
-    {
-        Self::start_on(socket, true)
-    }
-
-    fn start_on<S>(socket: tokio_tungstenite::WebSocketStream<S>, on_flux: bool) -> Self
+    fn start_on<S>(
+        socket: tokio_tungstenite::WebSocketStream<S>,
+        nova_chat: NovaChat,
+        replies: Replies,
+    ) -> Self
     where
         S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Send + Unpin + 'static,
     {
@@ -726,29 +974,22 @@ impl SttStream {
         let (early_words, early) = mpsc::unbounded_channel();
         let replies = Arc::new(Replies {
             sent: std::sync::Mutex::new(SentLevel::new(sent_level::floor())),
-            ..Replies::default()
+            ..replies
         });
         let quiet_end = Arc::new(AtomicBool::new(false));
-        let task = if on_flux {
-            tokio::spawn(flux::run(
-                socket,
-                queued,
-                Arc::clone(&words_at),
-                (said, early_words),
-                Arc::clone(&replies),
-                final_of,
-            ))
-        } else {
-            tokio::spawn(run(
-                socket,
-                queued,
-                Arc::clone(&words_at),
-                (said, early_words),
-                Arc::clone(&replies),
-                Arc::clone(&quiet_end),
-                final_of,
-            ))
-        };
+        let task = tokio::spawn(run(
+            socket,
+            queued,
+            Arc::clone(&words_at),
+            NovaOutputs {
+                said,
+                early: early_words,
+                finals: final_of,
+            },
+            Arc::clone(&replies),
+            Arc::clone(&quiet_end),
+            nova_chat,
+        ));
         Self {
             audio: Some(audio),
             task,
@@ -758,7 +999,7 @@ impl SttStream {
             replies,
             early: Some(early),
             quiet_end,
-            on_flux,
+            nova_chat,
             holds_quiet: quiet_held(),
             queued_samples: AtomicU64::new(0),
         }
@@ -773,8 +1014,7 @@ impl SttStream {
 
     /// For each of [`Self::take_words`]' results, sent just before it,
     /// whether it was final and where in the caller's audio it ends, in
-    /// seconds (on Flux, an `EndOfTurn` and its window's end, less the
-    /// keep-alive quiet sent before it). For one taker (#2939).
+    /// seconds. For one taker (#2939).
     pub fn take_finals(&mut self) -> Option<mpsc::UnboundedReceiver<(bool, f64)>> {
         self.finals.take()
     }
@@ -818,19 +1058,20 @@ impl SttStream {
     /// relay, a short "Stop." gets no interim result at all, and its words
     /// come only once `Finalize` asks for them, 269 ms after its audio).
     pub fn flush(&self) -> Result<()> {
-        self.queue(Outgoing::Flush { holds_quiet: false })
+        self.queue(Outgoing::Flush {
+            holds_quiet: false,
+            preview: false,
+        })
     }
 
     /// The line has gone quiet for a moment (`LAMP_SECOND_EARLY_FINALIZE`):
     /// its words so far are asked for ([`Self::flush`]) and the stream goes
-    /// on. Not on Flux, where a flush would end the turn, and Flux ends its
-    /// turns itself.
+    /// on.
     pub fn paused(&self) -> Result<()> {
-        if self.on_flux {
-            return Ok(());
-        }
+        let timing = self.nova_chat;
         self.queue(Outgoing::Flush {
             holds_quiet: self.holds_quiet,
+            preview: self.early.is_none() && timing == NovaChat::AtPause,
         })
     }
 
@@ -851,7 +1092,14 @@ impl SttStream {
     /// `request`, what the words' state was when the line ended.
     pub async fn finish(self, request: u64) -> Result<String> {
         let queued = self.queued_samples.load(Ordering::Relaxed);
+        let replies = Arc::clone(&self.replies);
         let (words, line) = self.finish_line(request).await?;
+        // Its own line, so the line's end keeps its form for what reads it
+        // (#9658/#9697, the PM's c7651425835 points 3 and 5). Nova only.
+        eprintln!(
+            "lamp-voice second: request {request} heard: {}",
+            replies.shadow_told()
+        );
         // What this line's sound came to, for the day (#7347).
         crate::day_tally::line_ended(Some(request), queued, words.trim().is_empty());
         if let Some(line) = line {
@@ -866,6 +1114,8 @@ impl SttStream {
     async fn finish_line(self, request: u64) -> Result<(String, Option<String>)> {
         let replies = Arc::clone(&self.replies);
         let (words, at_end) = self.finish_told(true).await?;
+        let confidence = replies.confidence.lock().ok().and_then(|held| *held);
+        crate::second_provider::same_caller::heard_with(request, confidence);
         let level = replies.sent_told();
         Ok((
             words,
@@ -911,27 +1161,21 @@ impl Drop for SttStream {
 /// after the last block, `Finalize`, and 2 s later `CloseStream`. Print
 /// everything the service sends back, by kind and when, from the first
 /// block sent. That shows whether results come at all, and if so only
-/// after `Finalize` or only at the close. On Flux (`LAMP_SECOND_FLUX=on`),
-/// `ForceEndTurn` takes `Finalize`'s place.
+/// after `Finalize` or only at the close.
 pub async fn check(config: &SecondConfig, samples: &[i16]) -> Result<()> {
     let (proxy, key) = match &config.stt {
         Stt::Deepgram { key } => (None, key),
         Stt::Autonomous { base_url, key } => (Some(base_url.as_str()), key),
     };
     let asked = Instant::now();
-    let key_terms = super::key_terms::for_stream(&config.stt_key_terms).await;
-    let on_flux = flux::chosen(config);
-    let (address, (asking, ask)) = if on_flux {
-        (
-            flux::url(proxy, &key_terms, flux::eager())?,
-            ("ForceEndTurn", flux::FORCE_END_TURN),
-        )
-    } else {
-        (
-            url(proxy, config.stt_language.as_deref(), &key_terms, false)?,
-            ("Finalize", r#"{"type":"Finalize"}"#),
-        )
-    };
+    let key_terms =
+        super::key_terms::with_current_catalog(super::key_terms::listening(&config.stt_key_terms))
+            .await;
+    let (address, (asking, ask)) = (
+        url(proxy, config.stt_language.as_deref(), &key_terms, false)?,
+        ("Finalize", r#"{"type":"Finalize"}"#),
+    );
+    let counts = Replies::for_url(&address);
     let (mut write, mut read) = socket(address, key.expose()).await?.split();
     println!(
         "connected in {} ms; sending {:.2} s of audio",
@@ -969,7 +1213,6 @@ pub async fn check(config: &SecondConfig, samples: &[i16]) -> Result<()> {
         std::future::pending::<()>().await;
         Ok::<(), Error>(())
     };
-    let counts = Replies::default();
     let reader = async {
         while let Some(message) = read.next().await {
             match message {
@@ -980,6 +1223,9 @@ pub async fn check(config: &SecondConfig, samples: &[i16]) -> Result<()> {
                         } else {
                             &counts.with_words
                         });
+                        // The words' doubt and search hits, as a line's end
+                        // says them (the Reviewer-lead's P1 on #10390).
+                        counts.shadow(&text);
                         println!(
                             "{:>6} ms  Results final={} speech_final={} from_finalize={} audio {:.2} s: {:?}",
                             at(),
@@ -988,21 +1234,6 @@ pub async fn check(config: &SecondConfig, samples: &[i16]) -> Result<()> {
                             heard.from_finalize,
                             heard.end,
                             heard.transcript
-                        );
-                    } else if let Some(turn) = flux::turn_info(&text) {
-                        counts.count(if turn.transcript.is_empty() {
-                            &counts.without_words
-                        } else {
-                            &counts.with_words
-                        });
-                        println!(
-                            "{:>6} ms  TurnInfo {:?} turn={} trigger={} audio {:.2} s: {:?}",
-                            at(),
-                            turn.event,
-                            turn.turn_index,
-                            turn.trigger.as_deref().unwrap_or("none"),
-                            turn.audio_window_end,
-                            turn.transcript
                         );
                     } else {
                         let kind = serde_json::from_str::<serde_json::Value>(&text)
@@ -1049,17 +1280,28 @@ pub async fn check(config: &SecondConfig, samples: &[i16]) -> Result<()> {
         }
     }
     println!("{}", counts.told());
+    println!("heard: {}", counts.shadow_told());
     Ok(())
+}
+
+struct NovaOutputs {
+    said: mpsc::UnboundedSender<String>,
+    early: mpsc::UnboundedSender<Early>,
+    finals: mpsc::UnboundedSender<(bool, f64)>,
 }
 
 async fn run<S>(
     socket: tokio_tungstenite::WebSocketStream<S>,
     mut queued: mpsc::Receiver<Outgoing>,
     words_at: Arc<OnceLock<Instant>>,
-    (said, early): (mpsc::UnboundedSender<String>, mpsc::UnboundedSender<Early>),
+    NovaOutputs {
+        said,
+        early,
+        finals,
+    }: NovaOutputs,
     replies: Arc<Replies>,
     quiet_end: Arc<AtomicBool>,
-    finals: mpsc::UnboundedSender<(bool, f64)>,
+    timing: NovaChat,
 ) -> Result<(String, Option<String>)>
 where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
@@ -1103,6 +1345,11 @@ where
     // stops at once rather than running on, paid, to the line's end (the
     // reviewer on #2171).
     let mut early_from_pause = false;
+    let mut pause_chat = if crate::coordinator::early_finalize::soon_on() {
+        PauseChat::soon()
+    } else {
+        PauseChat::default()
+    };
     // The loudest block sent since that `Finalize`, RMS, for the journal:
     // what a floor for a busy room would be set from (#2135).
     let mut loudest_since_flush = 0.0f64;
@@ -1119,6 +1366,9 @@ where
                   at_end: &str,
                   answered: Option<Option<(Duration, f64)>>,
                   from: &str| {
+        if let Ok(mut confidence) = replies.confidence.lock() {
+            *confidence = transcript.confidence();
+        }
         let answer = match answered {
             None => String::new(),
             Some(Some((after, end))) => format!(
@@ -1154,6 +1404,7 @@ where
                                 loudest_since_flush = loudest_since_flush.max(level);
                                 if level > SOUND_FLOOR_RMS {
                                     sounded_since_flush = true;
+                                    pause_chat.resumed(&early);
                                     if std::mem::take(&mut early_from_pause) {
                                         let _ = early.send(Early::Resumed);
                                     }
@@ -1175,7 +1426,7 @@ where
                     }
                     // Its answer comes as `from_finalize` results, read as
                     // any other; the stream goes on.
-                    Some(Outgoing::Flush { holds_quiet }) => {
+                    Some(Outgoing::Flush { holds_quiet, preview }) => {
                         write
                             .send(Message::text(r#"{"type":"Finalize"}"#))
                             .await
@@ -1188,11 +1439,15 @@ where
                         sounded_since_flush = false;
                         loudest_since_flush = 0.0;
                         held.pause(holds_quiet);
+                        pause_chat.quiet = preview;
+                        pause_chat.update(&transcript, &early);
                         continue;
                     }
                     None => {}
                 }
                 held.end();
+                // The private round may still match at final admission. End starts no new pause.
+                pause_chat.quiet = false;
                 // The end of the line. Words already settled are the
                 // answer; otherwise `Finalize` asks for the final at once
                 // (#779), and `CloseStream` only if it does not come.
@@ -1250,7 +1505,12 @@ where
                 // `Finalize`'s answer comes: a chat may begin on them.
                 let (words, interim) = transcript.words();
                 if interim && words.chars().any(char::is_alphanumeric) {
-                    let _ = early.send(Early::Words(words));
+                    let words = if timing == NovaChat::AtEnd {
+                        Early::EndWords(words)
+                    } else {
+                        Early::Words(words)
+                    };
+                    let _ = early.send(words);
                 }
                 write
                     .send(Message::text(r#"{"type":"Finalize"}"#))
@@ -1318,7 +1578,8 @@ where
                         {
                             answered = Some((went.elapsed(), words.end));
                         }
-                        transcript.add(words);
+                        replies.shadow(&text);
+                        transcript.add_with(words, confidence(&text));
                         // The last pause's answer before the line's end, its
                         // finals covering the sound with nothing over the
                         // floor since: the words the line will most likely
@@ -1331,7 +1592,7 @@ where
                         // Only a request's
                         // line has them taken (`SttStream::early`); the stop
                         // words' stream never is.
-                        if a_pauses
+                        if timing != NovaChat::AtEnd && a_pauses
                             && flushes_unanswered == 0
                             && finalize_went.is_none()
                             && !sounded_since_flush
@@ -1339,10 +1600,13 @@ where
                         {
                             let (words, _) = transcript.words();
                             if words.chars().any(char::is_alphanumeric) {
+                                pause_chat.words = None;
+                                pause_chat.quiet = false;
                                 let _ = early.send(Early::Words(words));
                                 early_from_pause = true;
                             }
                         }
+                        pause_chat.update(&transcript, &early);
                         if closing && transcript.settled(sent) {
                             // `CloseStream`'s words cover all the audio sent:
                             // its close is not waited for.
@@ -1399,6 +1663,7 @@ where
                     } else if let Some(at) = speech_started(&text) {
                         replies.count(&replies.speech_started);
                         transcript.speech_started(at);
+                        pause_chat.resumed(&early);
                     } else {
                         replies.count(&replies.other);
                     }
@@ -1469,6 +1734,144 @@ fn closed_by_service(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn the_search_summary_counts_only_phrases_on_this_socket() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        for (query, expected) in [
+            (
+                "language=en&search=a&search=b",
+                "; search 1: no hit; search 2: no hit",
+            ),
+            ("language=vi", ""),
+            ("language=multi", ""),
+        ] {
+            let url = reqwest::Url::parse(&format!("ws://{address}/listen?{query}")).unwrap();
+            let (stream, server) = tokio::join!(SttStream::open(url, "fixture"), async {
+                let (socket, _) = listener.accept().await.unwrap();
+                tokio_tungstenite::accept_async(socket).await.unwrap()
+            });
+            let stream = stream.unwrap();
+            assert_eq!(
+                stream.replies.shadow_told(),
+                format!("words 0, under 0.65: 0{expected}")
+            );
+            drop(server);
+        }
+    }
+
+    #[test]
+    fn ordinary_lines_do_not_request_phrase_search() {
+        let none = built_url(None, None, &[], false).unwrap();
+        assert!(!none.query_pairs().any(|(name, _)| name == "search"));
+    }
+
+    /// The PM's points 3 and 5: a final result's words' confidences are
+    /// counted, those under 0.65 apart, and each phrase's best hit is kept;
+    /// an interim result counts nothing. The journal says counts only.
+    #[test]
+    fn a_lines_shadow_counts_doubted_words_and_the_best_search_hit() {
+        let final_result = |words: &str, hits: &str| {
+            format!(
+                r#"{{"type":"Results","is_final":true,"channel":{{"alternatives":[{{"transcript":"hey lamp what time","words":[{words}]}}],"search":[{{"query":"hey lamp","hits":[{hits}]}}]}}}}"#
+            )
+        };
+        let mut shadow = Shadow::default();
+        shadow.take(
+            &final_result(
+                r#"{"word":"hey","confidence":0.97},{"word":"lamp","confidence":0.41}"#,
+                r#"{"confidence":0.62,"start":0.10,"end":0.60,"snippet":"hey lamp"}"#,
+            ),
+            1,
+        );
+        shadow.take(
+            &final_result(
+                r#"{"word":"what","confidence":0.99},{"word":"time","confidence":0.60}"#,
+                r#"{"confidence":0.88,"start":0.12,"end":0.58,"snippet":"hey lamp"}"#,
+            ),
+            1,
+        );
+        // An interim result is never counted.
+        shadow.take(
+            r#"{"type":"Results","is_final":false,"channel":{"alternatives":[{"words":[{"confidence":0.1}]}]}}"#,
+            1,
+        );
+        assert_eq!(
+            shadow,
+            Shadow {
+                words: 4,
+                doubted: 2,
+                search: vec![Some((0.88, 0.12))]
+            }
+        );
+        let told = shadow.told(1);
+        assert_eq!(
+            told,
+            "words 4, under 0.65: 2; search 1: best 0.88 at 0.12 s"
+        );
+        for word in ["hey", "lamp", "what", "time"] {
+            assert!(!told.contains(word), "{told}");
+        }
+        let mut missed = Shadow::default();
+        missed.take(&final_result("", ""), 1);
+        assert_eq!(missed.told(1), "words 0, under 0.65: 0; search 1: no hit");
+        // A line with no final result at all has the same form.
+        assert_eq!(
+            Shadow::default().told(2),
+            "words 0, under 0.65: 0; search 1: no hit; search 2: no hit"
+        );
+    }
+
+    #[test]
+    fn search_cutoffs_and_start_windows_survive_the_journal() {
+        // The holder reads decimal fields, including a fractional digit for
+        // whole numbers. Each reported value must survive the trip unchanged.
+        for (confidence, start) in [
+            ("0.499", "2.8001"),
+            ("0.699", "2.8"),
+            ("0.899", "2.7999"),
+            ("0.5", "0.0"),
+            ("0.7", "1.0"),
+            ("0.9", "0.0000001"),
+            ("1.0", "2.800000000000001"),
+        ] {
+            let message = format!(
+                r#"{{"is_final":true,"channel":{{"search":[{{"hits":[{{"confidence":{confidence},"start":{start}}}]}}]}}}}"#
+            );
+            let mut shadow = Shadow::default();
+            shadow.take(&message, 1);
+            assert_eq!(
+                shadow.told(1),
+                format!("words 0, under 0.65: 0; search 1: best {confidence} at {start} s")
+            );
+        }
+    }
+
+    /// `LAMP_SECOND_PAUSE_OFFER_SOON=on`: a line's pause chat may be offered a
+    /// third time; without it, two at most (#9658).
+    #[test]
+    fn soon_allows_a_third_pause_offer() {
+        let offers = |mut chat: PauseChat| {
+            let (tx, mut rx) = mpsc::unbounded_channel();
+            chat.quiet = true;
+            for words in [
+                "what time is it",
+                "what time is it now",
+                "what time is it now please",
+                "what time is it now please lamp",
+            ] {
+                chat.offer(words.to_owned(), &tx);
+            }
+            let mut n = 0;
+            while let Ok(event) = rx.try_recv() {
+                n += usize::from(matches!(event, Early::PauseWords(_)));
+            }
+            n
+        };
+        assert_eq!(offers(PauseChat::default()), 2);
+        assert_eq!(offers(PauseChat::soon()), 3);
+    }
 
     const QUERY: &str = "model=nova-3-general&encoding=linear16&sample_rate=16000&channels=1\
         &language=en&smart_format=true&interim_results=true&endpointing=300&vad_events=true\
@@ -1564,13 +1967,82 @@ mod tests {
 
     /// #1712 (the first builder at 21:28 and 22:54): a local server stands
     /// in for the proxy and reads the stream's query. `second.json`'s
-    /// `stt_language` `vi` asks Nova-3 for `vi`, with the key terms, even
-    /// with Flux on, which has no Vietnamese; English with Flux on asks
-    /// Flux; unset asks Nova-3 in English.
     // The large error is tungstenite's own handshake callback signature.
     #[allow(clippy::result_large_err)]
+    async fn capture_handshake(listener: tokio::net::TcpListener) -> String {
+        let (stream, _) = listener.accept().await.unwrap();
+        let mut asked = String::new();
+        let _socket = tokio_tungstenite::accept_hdr_async(
+            stream,
+            |request: &tokio_tungstenite::tungstenite::handshake::server::Request, response| {
+                asked = request.uri().to_string();
+                Ok(response)
+            },
+        )
+        .await
+        .unwrap();
+        asked
+    }
+
     #[tokio::test]
-    async fn vietnamese_keeps_off_flux_and_reaches_the_stream_with_its_key_terms() {
+    async fn lines_and_stops_keep_skill_terms() {
+        use super::super::key_terms::{SKILL_ENVIRONMENT, SKILL_TERMS};
+        const CASE: &str = "LAMP_TEST_PLAIN_CUT_IN";
+        if std::env::var_os(CASE).is_none() {
+            // Give each arm its own process so the actual environment switches
+            // can be tested alongside the rest of the parallel test suite.
+            let test = "second_provider::net::stt::tests::lines_and_stops_keep_skill_terms";
+            for skills in ["on", "off"] {
+                let mut command = std::process::Command::new(std::env::current_exe().unwrap());
+                command
+                    .args(["--exact", test])
+                    .env(CASE, "1")
+                    .env(SKILL_ENVIRONMENT, skills);
+                let run = command.output().unwrap();
+                assert!(
+                    run.status.success()
+                        && String::from_utf8_lossy(&run.stdout).contains("1 passed"),
+                    "skills={skills}: {}",
+                    String::from_utf8_lossy(&run.stdout)
+                );
+            }
+            return;
+        }
+
+        let directory =
+            std::env::temp_dir().join(format!("lamp-cut-in-terms-{}", std::process::id()));
+        let mut route =
+            crate::second_config::load_from_path(&proxy_second_json(&directory)).unwrap();
+        for cut_in in [false, true] {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let Stt::Autonomous { base_url, .. } = &mut route.stt else {
+                unreachable!()
+            };
+            *base_url = format!("http://{}", listener.local_addr().unwrap());
+            let server = tokio::spawn(capture_handshake(listener));
+            let _stream = if cut_in {
+                SttStream::connect_for_stops(&route).await
+            } else {
+                SttStream::connect(&route).await
+            }
+            .unwrap();
+            let url =
+                reqwest::Url::parse(&format!("ws://example.invalid{}", server.await.unwrap()))
+                    .unwrap();
+            let enabled = std::env::var(SKILL_ENVIRONMENT).as_deref() == Ok("on");
+            for term in SKILL_TERMS {
+                let count = url
+                    .query_pairs()
+                    .filter(|(key, value)| key == "keyterm" && value == term)
+                    .count();
+                assert_eq!(count, usize::from(enabled));
+            }
+        }
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[tokio::test]
+    async fn vietnamese_reaches_the_stream_with_its_key_terms() {
         let directory =
             std::env::temp_dir().join(format!("lamp-voice-stt-language-{}", std::process::id()));
         std::fs::create_dir_all(&directory).unwrap();
@@ -1578,30 +2050,13 @@ mod tests {
         std::fs::write(&key, "secret\n").unwrap();
         std::fs::set_permissions(&key, std::os::unix::fs::PermissionsExt::from_mode(0o600))
             .unwrap();
-        for (stt_language, flux, model, language) in [
-            (Some("vi"), true, "nova-3-general", Some("vi")),
-            (Some("vi"), false, "nova-3-general", Some("vi")),
-            (Some("en-US"), true, "flux-general-en", None),
-            (None, true, "flux-general-en", None),
-            (None, false, "nova-3-general", Some("en")),
+        for (stt_language, model, language) in [
+            (Some("vi"), "nova-3-general", Some("vi")),
+            (None, "nova-3-general", Some("en")),
         ] {
             let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
             let address = listener.local_addr().unwrap();
-            let server = tokio::spawn(async move {
-                let (stream, _) = listener.accept().await.unwrap();
-                let mut asked = String::new();
-                let _socket = tokio_tungstenite::accept_hdr_async(
-                    stream,
-                    |request: &tokio_tungstenite::tungstenite::handshake::server::Request,
-                     response| {
-                        asked = request.uri().to_string();
-                        Ok(response)
-                    },
-                )
-                .await
-                .unwrap();
-                asked
-            });
+            let server = tokio::spawn(capture_handshake(listener));
             let config = directory.join("second.json");
             std::fs::write(
                 &config,
@@ -1623,7 +2078,6 @@ mod tests {
                 base_url: format!("http://{address}"),
                 key: secret,
             };
-            route.stt_flux = flux;
             route.stt_key_terms = vec!["Hanoi".to_owned()];
             let _stream = SttStream::connect(&route).await.unwrap();
             let asked = server.await.unwrap();
@@ -1638,16 +2092,8 @@ mod tests {
                     .find(|(key, _)| key == name)
                     .map(|(_, value)| value.as_str())
             };
-            assert_eq!(
-                value("model"),
-                Some(model),
-                "{stt_language:?}, flux {flux}: {asked}"
-            );
-            assert_eq!(
-                value("language"),
-                language,
-                "{stt_language:?}, flux {flux}: {asked}"
-            );
+            assert_eq!(value("model"), Some(model), "{stt_language:?}: {asked}");
+            assert_eq!(value("language"), language, "{stt_language:?}: {asked}");
             let terms: Vec<&str> = query
                 .iter()
                 .filter(|(key, _)| key == "keyterm")
@@ -1680,11 +2126,8 @@ mod tests {
             "Vung Tau",
             "Ha Long",
         ];
-        let loaded = crate::second_config::from_setting(Some(config.into()), |name| {
-            (name == crate::second_config::KEY_TERMS_ENV).then(|| own.join(",").into())
-        })
-        .unwrap()
-        .unwrap();
+        let mut loaded = crate::second_config::load_from_path(&config).unwrap();
+        loaded.stt_key_terms = own.iter().map(|s| s.to_string()).collect();
         for (keyterm, before) in [(false, &[][..]), (true, crate::stop_words::KEY_TERMS)] {
             let stop = crate::stop_words::with_key_terms(loaded.clone(), keyterm);
             let expected: Vec<&str> = ["Lamp"]
@@ -1697,46 +2140,16 @@ mod tests {
         let _ = std::fs::remove_dir_all(&directory);
     }
 
-    /// #3068's P3: the wait words' stream (`RelayEars::for_waits`, which
-    /// connects with the coordinator's read as it is) asks with the unit's
-    /// key terms after the lamp's name.
+    /// #3068's P3: the coordinator’s speech config adds the unit’s key
+    /// terms after the lamp’s name.
     #[test]
-    fn the_wait_words_stream_asks_with_the_units_key_terms() {
+    fn the_coordinators_config_asks_with_the_units_key_terms() {
         let directory =
             std::env::temp_dir().join(format!("lamp-voice-wait-key-terms-{}", std::process::id()));
         let config = proxy_second_json(&directory);
-        let loaded = crate::second_config::from_setting(Some(config.into()), |name| {
-            (name == crate::second_config::KEY_TERMS_ENV).then(|| "Hanoi, desk lamp".into())
-        })
-        .unwrap()
-        .unwrap();
+        let mut loaded = crate::second_config::load_from_path(&config).unwrap();
+        loaded.stt_key_terms = vec!["Hanoi".into(), "desk lamp".into()];
         assert_eq!(asked_terms(&loaded), ["Lamp", "Hanoi", "desk lamp"]);
-        let _ = std::fs::remove_dir_all(&directory);
-    }
-
-    /// #3068's P3: a `LAMP_SECOND_KEY_TERMS` the checker refuses (too many
-    /// terms, an empty one) does not fail the coordinator's read: the stop
-    /// and wait words stay heard, asking with the file's key terms alone.
-    #[test]
-    fn a_refused_units_key_terms_keeps_the_files() {
-        let directory =
-            std::env::temp_dir().join(format!("lamp-voice-bad-key-terms-{}", std::process::id()));
-        let config = proxy_second_json(&directory);
-        let too_many = vec!["word"; 21].join(",");
-        for bad in [too_many.as_str(), "Hanoi,,desk lamp"] {
-            let loaded = crate::second_config::from_setting(Some(config.clone().into()), |name| {
-                (name == crate::second_config::KEY_TERMS_ENV).then(|| bad.into())
-            })
-            .unwrap_or_else(|error| panic!("{bad}: {error}"))
-            .unwrap();
-            assert!(loaded.stt_key_terms.is_empty(), "{bad}");
-            for (keyterm, before) in [(false, &[][..]), (true, crate::stop_words::KEY_TERMS)] {
-                let stop = crate::stop_words::with_key_terms(loaded.clone(), keyterm);
-                let expected: Vec<&str> =
-                    ["Lamp"].into_iter().chain(before.iter().copied()).collect();
-                assert_eq!(asked_terms(&stop), expected, "{bad}, keyterm {keyterm}");
-            }
-        }
         let _ = std::fs::remove_dir_all(&directory);
     }
 
@@ -1875,6 +2288,46 @@ mod tests {
         assert!(!transcript.settled(3.0), "an interim with words is pending");
     }
 
+    /// The same caller (#9697): the confidence of each final with
+    /// words is kept, a copy's and an interim's are not, and one out of
+    /// range is no confidence.
+    #[test]
+    fn the_finals_confidence_is_kept_for_the_same_caller() {
+        let result = |text: &str, is_final, end| Heard {
+            transcript: text.to_owned(),
+            is_final,
+            speech_final: false,
+            from_finalize: false,
+            end,
+        };
+        let mut transcript = Transcript::default();
+        assert_eq!(transcript.confidence(), None);
+        transcript.add_with(result("hey lamp", true, 0.6), Some(0.9));
+        transcript.add_with(result("hey lamp", true, 0.5), Some(0.1));
+        transcript.add_with(result("what", false, 1.0), Some(0.2));
+        transcript.add_with(result("", true, 1.1), Some(0.3));
+        transcript.add_with(result("what time", true, 1.8), Some(0.7));
+        let sure = transcript.confidence().unwrap();
+        assert_eq!(sure.finals, 2);
+        assert!((sure.mean - 0.8).abs() < 1e-6 && (sure.least - 0.7).abs() < 1e-6);
+        assert_eq!(
+            confidence(
+                r#"{"type":"Results","channel":{"alternatives":[{"transcript":"x","confidence":0.93}]}}"#
+            ),
+            Some(0.93)
+        );
+        assert_eq!(
+            confidence(
+                r#"{"type":"Results","channel":{"alternatives":[{"transcript":"x","confidence":1.5}]}}"#
+            ),
+            None
+        );
+        assert_eq!(
+            confidence(r#"{"type":"Results","channel":{"alternatives":[{"transcript":"x"}]}}"#),
+            None
+        );
+    }
+
     #[test]
     fn the_end_of_the_line_is_told_in_ms_without_words() {
         let mut transcript = Transcript::default();
@@ -1959,7 +2412,7 @@ mod tests {
             let _ = socket.close(None).await;
         });
         let stream =
-            SttStream::start(WebSocketStream::from_raw_socket(near, Role::Client, None).await);
+            SttStream::on(WebSocketStream::from_raw_socket(near, Role::Client, None).await);
         // One second of audio, then its results have time to arrive.
         for _ in 0..50 {
             stream.send(&[SOUND; 320]).unwrap();
@@ -2024,7 +2477,7 @@ mod tests {
             let _ = socket.close(None).await;
         });
         let stream =
-            SttStream::start(WebSocketStream::from_raw_socket(near, Role::Client, None).await);
+            SttStream::on(WebSocketStream::from_raw_socket(near, Role::Client, None).await);
         for &(blocks, sample) in runs {
             for _ in 0..blocks {
                 stream.send(&[sample; 320]).unwrap();
@@ -2063,13 +2516,21 @@ mod tests {
         quiet_end: bool,
         held: usize,
     ) -> (String, String, Duration, usize) {
-        let (words, at_end, took, finalizes, _) =
-            finish_flushed_early(runs, flush_after, answers, quiet_end, held).await;
+        let (words, at_end, took, finalizes, _) = finish_flushed_early(
+            NovaChat::Standard,
+            runs,
+            flush_after,
+            answers,
+            quiet_end,
+            held,
+        )
+        .await;
         (words, at_end, took, finalizes)
     }
 
     /// The same, with the early words given before the line's end.
     async fn finish_flushed_early(
+        timing: NovaChat,
         runs: &[(usize, i16)],
         flush_after: usize,
         answers: &'static [&'static str],
@@ -2108,8 +2569,11 @@ mod tests {
             let _ = socket.close(None).await;
             finalizes
         });
-        let mut stream =
-            SttStream::start(WebSocketStream::from_raw_socket(near, Role::Client, None).await);
+        let mut stream = SttStream::start_on(
+            WebSocketStream::from_raw_socket(near, Role::Client, None).await,
+            timing,
+            Replies::default(),
+        );
         let mut early = stream.early.take().unwrap();
         for (run, &(blocks, sample)) in runs.iter().enumerate() {
             for _ in 0..blocks {
@@ -2137,6 +2601,70 @@ mod tests {
         )
     }
 
+    #[tokio::test(start_paused = true)]
+    async fn pause_chat_nova_corrects_then_withdraws_a_private_interim() {
+        use tokio_tungstenite::{WebSocketStream, tungstenite::protocol::Role};
+        for setting in [None, Some("unrecognized"), Some("on"), Some("end")] {
+            let timing = NovaChat::setting(setting);
+            let preview = setting == Some("on");
+            let (near, far) = tokio::io::duplex(1 << 16);
+            let mut peer = WebSocketStream::from_raw_socket(far, Role::Server, None).await;
+            let mut stream = SttStream::start_on(
+                WebSocketStream::from_raw_socket(near, Role::Client, None).await,
+                timing,
+                Replies::default(),
+            );
+            let mut early = stream.take_early().unwrap();
+            let mut observed = stream.take_words().unwrap();
+            let result =
+                |words: &str| {
+                    Message::text(serde_json::json!({
+                "type":"Results","is_final":false,"speech_final":false,
+                "start":0.0,"duration":0.2,"channel":{"alternatives":[{"transcript":words}]}
+            }).to_string())
+                };
+            peer.send(result("tell me something")).await.unwrap();
+            assert_eq!(observed.recv().await.as_deref(), Some("tell me something"));
+            stream.paused().unwrap();
+            assert!(
+                peer.next()
+                    .await
+                    .unwrap()
+                    .unwrap()
+                    .to_text()
+                    .unwrap()
+                    .contains("Finalize")
+            );
+            if preview {
+                assert_eq!(
+                    early.recv().await,
+                    Some(Early::PauseWords("tell me something".into()))
+                );
+            }
+            peer.send(result("tell me something new")).await.unwrap();
+            observed.recv().await.unwrap();
+            if preview {
+                assert_eq!(early.recv().await, Some(Early::Resumed));
+                assert_eq!(
+                    early.recv().await,
+                    Some(Early::PauseWords("tell me something new".into()))
+                );
+            }
+            stream.send(&[34; 160]).unwrap();
+            assert!(peer.next().await.unwrap().unwrap().is_binary());
+            if preview {
+                assert_eq!(early.recv().await, Some(Early::Resumed));
+            }
+            stream.paused().unwrap();
+            peer.next().await.unwrap().unwrap();
+            peer.send(result("tell me something different"))
+                .await
+                .unwrap();
+            observed.recv().await.unwrap();
+            assert!(early.try_recv().is_err());
+        }
+    }
+
     /// The first builder on #1722, 11:36 (`LAMP_SECOND_PREPARED` with early
     /// finalize): the pause's answer, in before the line's end with the
     /// rest quiet, gives its words early, so a chat begun on them has the
@@ -2146,13 +2674,41 @@ mod tests {
     async fn a_pauses_answer_before_the_end_gives_its_words_early() {
         const ANSWERED: &str = r#"{"type":"Results","is_final":true,"speech_final":true,"from_finalize":true,"start":0.0,"duration":0.6,"channel":{"alternatives":[{"transcript":"hello lamp"}]}}"#;
         const END: &str = r#"{"type":"Results","is_final":true,"speech_final":true,"from_finalize":true,"start":0.6,"duration":0.4,"channel":{"alternatives":[{"transcript":""}]}}"#;
-        let (words, at_end, _, _, early) =
-            finish_flushed_early(&[(30, SOUND), (20, 0)], 0, &[ANSWERED], true, 0).await;
+        let (words, at_end, _, _, early) = finish_flushed_early(
+            NovaChat::Standard,
+            &[(30, SOUND), (20, 0)],
+            0,
+            &[ANSWERED],
+            true,
+            0,
+        )
+        .await;
         assert_eq!(early, [Early::Words("hello lamp".to_owned())]);
+        let (end_words, _, _, _, before_end) = finish_flushed_early(
+            NovaChat::AtEnd,
+            &[(30, SOUND), (20, 0)],
+            0,
+            &[ANSWERED],
+            true,
+            0,
+        )
+        .await;
+        assert!(
+            before_end.is_empty(),
+            "confirmed pause sent a chat before End"
+        );
+        assert_eq!(end_words, words);
         assert_eq!(words, "hello lamp");
         assert!(at_end.contains("words from=flush"), "{at_end}");
-        let (words, _, _, _, early) =
-            finish_flushed_early(&[(30, SOUND), (20, 0)], 0, &[ANSWERED, END], true, 1).await;
+        let (words, _, _, _, early) = finish_flushed_early(
+            NovaChat::Standard,
+            &[(30, SOUND), (20, 0)],
+            0,
+            &[ANSWERED, END],
+            true,
+            1,
+        )
+        .await;
         assert!(early.is_empty(), "{early:?}");
         assert_eq!(words, "hello lamp");
     }
@@ -2165,6 +2721,7 @@ mod tests {
         const HANG: &str = r#"{"type":"Results","is_final":true,"speech_final":true,"from_finalize":true,"start":0.0,"duration":0.6,"channel":{"alternatives":[{"transcript":"hang"}]}}"#;
         const ON: &str = r#"{"type":"Results","is_final":true,"speech_final":true,"from_finalize":true,"start":0.6,"duration":0.9,"channel":{"alternatives":[{"transcript":"on"}]}}"#;
         let (words, _, _, _, early) = finish_flushed_early(
+            NovaChat::Standard,
             &[(30, SOUND), (20, 0), (15, 80), (10, 0)],
             1,
             &[HANG, ON],
@@ -2204,7 +2761,7 @@ mod tests {
             let _ = socket.close(None).await;
         });
         let mut stream =
-            SttStream::start(WebSocketStream::from_raw_socket(near, Role::Client, None).await);
+            SttStream::on(WebSocketStream::from_raw_socket(near, Role::Client, None).await);
         let mut early = stream.early.take().unwrap();
         for _ in 0..30 {
             stream.send(&[SOUND; 320]).unwrap();
@@ -2230,8 +2787,15 @@ mod tests {
     async fn a_pauses_answer_short_of_the_sound_gives_no_early_words() {
         const SHORT: &str = r#"{"type":"Results","is_final":true,"speech_final":true,"from_finalize":true,"start":0.0,"duration":0.3,"channel":{"alternatives":[{"transcript":"hello"}]}}"#;
         const REST: &str = r#"{"type":"Results","is_final":true,"speech_final":true,"from_finalize":true,"start":0.3,"duration":0.7,"channel":{"alternatives":[{"transcript":"lamp"}]}}"#;
-        let (words, _, _, _, early) =
-            finish_flushed_early(&[(30, SOUND), (20, 0)], 0, &[SHORT, REST], true, 0).await;
+        let (words, _, _, _, early) = finish_flushed_early(
+            NovaChat::Standard,
+            &[(30, SOUND), (20, 0)],
+            0,
+            &[SHORT, REST],
+            true,
+            0,
+        )
+        .await;
         assert!(early.is_empty(), "{early:?}");
         assert_eq!(words, "hello lamp");
     }
@@ -2555,7 +3119,7 @@ mod tests {
             let _ = socket.close(None).await;
         });
         let stream =
-            SttStream::start(WebSocketStream::from_raw_socket(near, Role::Client, None).await);
+            SttStream::on(WebSocketStream::from_raw_socket(near, Role::Client, None).await);
         assert!(stream.still_open());
         let _ = close.send(());
         for _ in 0..200 {
@@ -2617,7 +3181,7 @@ mod tests {
             }
         });
         let stream =
-            SttStream::start(WebSocketStream::from_raw_socket(near, Role::Client, None).await);
+            SttStream::on(WebSocketStream::from_raw_socket(near, Role::Client, None).await);
         for _ in 0..50 {
             stream.send(&[0; 320]).unwrap();
         }
@@ -2730,7 +3294,7 @@ mod tests {
             }
         });
         let stream =
-            SttStream::start(WebSocketStream::from_raw_socket(near, Role::Client, None).await);
+            SttStream::on(WebSocketStream::from_raw_socket(near, Role::Client, None).await);
         let first_words = stream.first_words();
         let began = Instant::now();
         stream.send(&[SOUND; 320]).unwrap();
@@ -2778,7 +3342,7 @@ mod tests {
             std::future::pending::<()>().await;
         });
         let stream =
-            SttStream::start(WebSocketStream::from_raw_socket(near, Role::Client, None).await);
+            SttStream::on(WebSocketStream::from_raw_socket(near, Role::Client, None).await);
         let replies = stream.replies();
         assert_eq!(
             replies.told(),
@@ -2821,7 +3385,7 @@ mod tests {
             seen
         });
         let mut stream =
-            SttStream::start(WebSocketStream::from_raw_socket(near, Role::Client, None).await);
+            SttStream::on(WebSocketStream::from_raw_socket(near, Role::Client, None).await);
         let mut words = stream.take_words().unwrap();
         stream.send(&[0; 160]).unwrap();
         stream.flush().unwrap();
@@ -2878,7 +3442,7 @@ mod tests {
             seen
         });
         let mut stream =
-            SttStream::start(WebSocketStream::from_raw_socket(near, Role::Client, None).await);
+            SttStream::on(WebSocketStream::from_raw_socket(near, Role::Client, None).await);
         stream.holds_quiet = holds_quiet;
         for run in runs {
             match run {
@@ -3035,7 +3599,7 @@ mod tests {
             }
         });
         let stream =
-            SttStream::start(WebSocketStream::from_raw_socket(near, Role::Client, None).await);
+            SttStream::on(WebSocketStream::from_raw_socket(near, Role::Client, None).await);
         let replies = stream.replies();
         assert_eq!(replies.ended(), None);
         stream.flush().unwrap();
@@ -3137,7 +3701,13 @@ mod tests {
         use tokio_tungstenite::{WebSocketStream, tungstenite::protocol::Role};
         const FINALIZED: &str = r#"{"type":"Results","is_final":true,"speech_final":true,"from_finalize":true,"start":0.0,"duration":1.0,"channel":{"alternatives":[{"transcript":"hello lamp"}]}}"#;
         const ENDED: &str = r#"{"type":"Results","is_final":true,"speech_final":true,"start":0.0,"duration":1.0,"channel":{"alternatives":[{"transcript":"hello lamp"}]}}"#;
-        for (before, early_words) in [(INTERIM, Some("hello")), (ENDED, None)] {
+        for (setting, before, early_words) in [
+            (None, INTERIM, Some(Early::Words("hello".into()))),
+            (Some("on"), INTERIM, Some(Early::Words("hello".into()))),
+            (Some("end"), INTERIM, Some(Early::EndWords("hello".into()))),
+            (Some("end"), ENDED, None),
+            (None, ENDED, None),
+        ] {
             let (near, far) = tokio::io::duplex(1 << 16);
             let server = tokio::spawn(async move {
                 let mut socket = WebSocketStream::from_raw_socket(far, Role::Server, None).await;
@@ -3157,8 +3727,11 @@ mod tests {
                     }
                 }
             });
-            let mut stream =
-                SttStream::start(WebSocketStream::from_raw_socket(near, Role::Client, None).await);
+            let mut stream = SttStream::start_on(
+                WebSocketStream::from_raw_socket(near, Role::Client, None).await,
+                NovaChat::setting(setting),
+                Replies::default(),
+            );
             let mut early = stream.take_early().unwrap();
             assert!(stream.take_early().is_none(), "one taker");
             for _ in 0..50 {
@@ -3167,8 +3740,8 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(300)).await;
             let began = Instant::now();
             let finishing = tokio::spawn(stream.finish_told(true));
-            if let Some(words) = early_words {
-                assert_eq!(early.recv().await, Some(Early::Words(words.to_owned())));
+            if early_words.is_some() {
+                assert_eq!(early.recv().await, early_words);
                 assert_eq!(began.elapsed(), Duration::ZERO, "before Finalize's answer");
             }
             let (words, _) = finishing.await.unwrap().unwrap();
@@ -3241,7 +3814,7 @@ mod tests {
             let _ = socket.close(None).await;
         });
         let stream =
-            SttStream::start(WebSocketStream::from_raw_socket(near, Role::Client, None).await);
+            SttStream::on(WebSocketStream::from_raw_socket(near, Role::Client, None).await);
         // -28 dBFS on the face's scale, as `--faint-floor-db -28` gives it.
         *stream.replies.sent.lock().unwrap() = SentLevel::new(Some(150));
         for _ in 0..25 {
@@ -3276,7 +3849,7 @@ mod tests {
                 .map(|(_, value)| value.into_owned())
         };
         assert_eq!(asked(None).as_deref(), Some("en"));
-        for code in ["vi", "ja", "zh", "ko", "fr", "da"] {
+        for code in ["vi", "ja", "zh", "ko", "fr", "da", "es"] {
             let language = crate::language::Language::parse(code).unwrap().unwrap();
             assert_eq!(asked(Some(language.stt())).as_deref(), Some(code));
             assert!(

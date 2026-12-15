@@ -12,7 +12,7 @@ use lamp_policy::{
     policy::{self, Options},
     progress,
 };
-use lamp_voice::task_news::{BootClock, News, Progress, Still, TaskNews, progress_on, still_on};
+use lamp_voice::task_news::{BootClock, News, Progress, Still, TaskNews, progress_on};
 use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
@@ -582,23 +582,9 @@ fn after_a_restart_another_line_at_the_same_count_is_fetched_and_offered() {
     assert_eq!(place.asked("get_progress"), 2);
 }
 
-/// `LAMP_PROGRESS_NEWS=still`: a task at work has its still-working beats
-/// with no policy decision: the first at `first` after the hand-over, a
-/// fixed line; the next `every` later, from the agent's line since it
-/// changed; at most `most`, and none once the task settled.
+/// Explicit fixture schedules remain independent of product settings.
 #[test]
 fn still_alone_beats_a_task_at_work_at_most_most_times_with_no_decision() {
-    assert!(still_on(Some("still")) && !progress_on(Some("still")));
-    assert!(still_on(Some("on,still")) && progress_on(Some("on,still")));
-    assert!(!still_on(Some("on")) && !still_on(None) && !still_on(Some("STILL")));
-    // Only `on`, `still` or both: any other word turns neither on.
-    for value in ["on,off", "still,off", "on,still,x", "on,", ",still"] {
-        assert!(
-            !progress_on(Some(value)) && !still_on(Some(value)),
-            "{value:?}"
-        );
-    }
-    assert!(still_on(Some(" still , on ")) && progress_on(Some(" still , on ")));
     let mut place = Place::new("still");
     let still = Still {
         first: ms(300),
@@ -677,6 +663,9 @@ fn still_alone_beats_a_task_at_work_at_most_most_times_with_no_decision() {
 fn without_the_switch_no_progress_is_listened_for_asked_or_kept() {
     // Only `on` turns it on.
     for value in [
+        Some("still"),
+        Some("on,still"),
+        Some(" still , on "),
         None,
         Some(""),
         Some("off"),

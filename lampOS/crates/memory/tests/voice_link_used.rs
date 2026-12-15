@@ -1,6 +1,6 @@
 //! #2176 finding 14: an exchange is linked only to the kept things its turn
 //! used, through Voice's production Days client against the real socket and
-//! store, with `LAMP_MEMORY_LINK_USED` and `LAMP_MEMORY_FORGET_ALL` on for
+//! store, with the used-sources link and forget-all on for
 //! each test's own process ([`alone`]). Forgetting a kept thing takes the
 //! talk that used it and the follow-ups after it in the session, never the
 //! unrelated talk before it nor what was observed of that. All content is

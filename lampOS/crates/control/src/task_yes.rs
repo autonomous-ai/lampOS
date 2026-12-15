@@ -1,4 +1,4 @@
-//! The owner's yes to a skill's task (#6071 PR 2, #6305; `LAMP_SKILL_TASKS`,
+//! The owner's yes to a skill's task (#6071 PR 2, #6305;
 //! off unless `on`), kept here and nowhere else (the first builder's ruling
 //! on #6059: "The yes record goes to lamp-control, not lamp-skills' state").
 //! It pays off once #6304 mints the one-run token here, from this record.
@@ -33,18 +33,6 @@ use std::collections::BTreeSet;
 use std::io::Read as _;
 use std::path::Path;
 use std::sync::Mutex;
-
-/// The switch, as in `lamp-voice`, `lamp-skills` and its manage helper.
-/// `on` only.
-pub const ENVIRONMENT: &str = "LAMP_SKILL_TASKS";
-
-/// Whether a skill's tasks are on in this process.
-pub fn on() -> bool {
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
-}
-
-/// What a yes request is told with the switch off.
-pub const OFF: &str = "a skill's tasks are off on this lamp (LAMP_SKILL_TASKS is not on)";
 
 /// In `--state-dir`: the owner's yeses to skills' tasks.
 pub const FILE: &str = "task-yes.json";
@@ -238,38 +226,16 @@ pub const CHANGED: &str =
 /// pushed one's beside it ([`folder_of`]), itself
 /// (`lamp_skills::task::folder_sha256`, never through a link), reads the
 /// grants it declares now, and names them only if [`yes_for_token`] holds a
-/// yes in `state` for exactly that hash and those grants. With `on` false
-/// ([`ENVIRONMENT`] not on in lamp-control), nothing is minted ([`OFF`]).
+/// yes in `state` for exactly that hash and those grants.
 pub struct KeptYes {
     pub state: std::path::PathBuf,
     pub skills: std::path::PathBuf,
-    pub on: bool,
-    /// `LAMP_SKILL_WRITE_AGENT=on` ([`WRITE_AGENT_ENVIRONMENT`]): a skill
-    /// with no yes here whose only step is a fixed write
-    /// (`lamp_skills::service_write::fixed_write_of`) is minted its one
-    /// grant, its service's `-write` ([`KeptYes::fixed_write_grant`]).
-    pub write_agent: bool,
-    /// `LAMP_SERVICES_TO_AGENT=on` ([`SERVICES_TO_AGENT_ENVIRONMENT`]): a
-    /// live spoken ask lamp-tasks hands to the lamp's agent is minted the
-    /// linked service grants it names, and only those
-    /// ([`KeptYes::ask_grants`]).
-    pub services_to_agent: bool,
 }
 
-/// A live spoken ask of a linked service run on the lamp's agent (the
-/// owner's ruling, 17 Nov): `on` only, here and in lamp-voice and
-/// lamp-tasks.
-pub const SERVICES_TO_AGENT_ENVIRONMENT: &str = "LAMP_SERVICES_TO_AGENT";
-/// The skill name a live ask's run is minted as (`lamp_services::VOICE_ASK_SKILL`).
+/// The reserved skill name for a live ask (`lamp_services::VOICE_ASK_SKILL`).
 pub const VOICE_ASK_SKILL: &str = "voice-ask";
 
-/// Whether [`SERVICES_TO_AGENT_ENVIRONMENT`] is on in this process.
-pub fn services_to_agent_on() -> bool {
-    std::env::var(SERVICES_TO_AGENT_ENVIRONMENT).ok().as_deref() == Some("on")
-}
-
-/// What a live ask's mint is told with [`SERVICES_TO_AGENT_ENVIRONMENT`]
-/// off.
+/// A live ask cannot receive a token for linked services.
 pub const ASKS_OFF: &str =
     "a live ask's linked services are off on this lamp (LAMP_SERVICES_TO_AGENT is not on)";
 
@@ -278,8 +244,8 @@ pub const ASKS_OFF: &str =
 /// (`crate::runs::Run::tried`), so its writes are stubbed.
 pub const MAKE_TRY_SKILL: &str = "make-try";
 
-/// What a tried run's mint is told with the tasks' switch off.
-pub const TRIES_OFF: &str = "a make's tried run is off on this lamp (LAMP_SKILL_TASKS is not on)";
+/// What a tried run's mint is told by a door that keeps no skill's yes.
+pub const TRIES_OFF: &str = "a make's tried run is off on this lamp";
 
 /// The most grants a make's tried run is minted.
 pub const MOST_TRY_GRANTS: usize = 16;
@@ -311,24 +277,9 @@ pub fn try_grants_of(asked: &[String]) -> Result<BTreeSet<Grant>, String> {
     Ok(grants)
 }
 
-/// The most grants a live ask's run is minted: one service's read. A
-/// `-write` is never minted for an ask in this cut (Heron's P2 5 on
-/// #7509): writes come with their own gates later.
-pub const MOST_ASK_GRANTS: usize = 1;
-
-/// A made skill's fixed write run through the lamp's agent (the owner's
-/// ruling, 13 Nov): `on` only, here and in lamp-skills, lamp-tasks and
-/// lamp-services; on in the product's four units.
-pub const WRITE_AGENT_ENVIRONMENT: &str = lamp_skills::service_write::AGENT_ENVIRONMENT;
-
-/// Whether [`WRITE_AGENT_ENVIRONMENT`] is on in this process.
-pub fn write_agent_on() -> bool {
-    std::env::var(WRITE_AGENT_ENVIRONMENT).ok().as_deref() == Some("on")
-}
-
 impl KeptYes {
     /// The one grant of `skill`'s fixed write's run, with
-    /// [`KeptYes::write_agent`] and no task yes kept for it: its service's
+    /// no task yes kept for it: its service's
     /// `-write`, read from its folder ([`folder_of`]). No yes is read here:
     /// the owner's yes to that write is lamp-services', kept in root's store
     /// and matched there on its exact content at the send, once a run.
@@ -339,12 +290,9 @@ impl KeptYes {
     }
 
     /// `skill`'s fixed write, read from its folder ([`folder_of`]), with
-    /// [`KeptYes::write_agent`] and no task yes kept for it.
+    /// no task yes kept for it.
     fn fixed_write_step(&self, skill: &str) -> Option<lamp_skills::service_write::WriteStep> {
-        if !self.write_agent
-            || !name_ok(skill)
-            || yeses(&self.state).iter().any(|yes| yes.name == skill)
-        {
+        if !name_ok(skill) || yeses(&self.state).iter().any(|yes| yes.name == skill) {
             return None;
         }
         let folder = folder_of(&self.skills, skill);
@@ -359,62 +307,15 @@ impl crate::runs::SkillYes for KeptYes {
     /// A make's tried run's grants (#8157): with the tasks' switch on, the
     /// draft's own ([`try_grants_of`]); its writes are stubbed by the door.
     fn try_grants(&self, asked: &[String]) -> Result<BTreeSet<Grant>, String> {
-        if !self.on {
-            return Err(TRIES_OFF.into());
-        }
         try_grants_of(asked)
     }
 
-    /// A live ask's grants (`{"mint": {"ask": [...]}}`): with the tasks'
-    /// switch and [`KeptYes::services_to_agent`] on, one to
-    /// [`MOST_ASK_GRANTS`] linked service read grants (`<code>-read`) of
-    /// one service, each once; never a `-write`. Nothing else is ever
-    /// minted for an ask: no body, light, camera or microphone. The voice
-    /// held the ask to the owner's own heard line before lamp-tasks, which
-    /// takes it from lamp-voice alone, asked for it.
-    fn ask_grants(&self, asked: &[String]) -> Result<BTreeSet<Grant>, String> {
-        if !self.on {
-            return Err(OFF.into());
-        }
-        if !self.services_to_agent {
-            return Err(ASKS_OFF.into());
-        }
-        if asked.is_empty() || asked.len() > MOST_ASK_GRANTS {
-            return Err(format!(
-                "ask: 1 to {MOST_ASK_GRANTS} linked service read grants"
-            ));
-        }
-        let mut grants = BTreeSet::new();
-        let mut code = None;
-        for grant in asked {
-            match serde_json::from_value::<Grant>(Value::String(grant.clone())) {
-                Ok(Grant::Service(service)) if service.access != crate::protocol::Access::Read => {
-                    return Err(format!("ask: {grant} is not a read; an ask reads only"));
-                }
-                Ok(Grant::Service(service))
-                    if *code.get_or_insert(service.code) == service.code =>
-                {
-                    if !grants.insert(Grant::Service(service)) {
-                        return Err(format!("ask: {grant} is listed twice"));
-                    }
-                }
-                Ok(Grant::Service(_)) => return Err("ask: one service's grants only".into()),
-                _ => return Err(format!("ask: {grant:?} is not a linked service's grant")),
-            }
-        }
-        Ok(grants)
-    }
-
     fn grants(&self, skill: &str) -> Result<BTreeSet<Grant>, String> {
-        if !self.on {
-            return Err(OFF.into());
-        }
         if !name_ok(skill) {
             return Err(format!("{skill:?} is not a skill's name"));
         }
         // #8180: a skill whose source needs no yes
         // (`lamp_voice::made_skill::grants_need_no_yes`, made skills today),
-        // or any skill with `LAMP_TASK_NO_YES` on (#8475, [`no_yes_folder`]),
         // is minted its folder's declared grants as it is, with no yes kept.
         if let Some(grants) = no_yes_grants(&self.skills, skill) {
             return grants;
@@ -458,9 +359,7 @@ impl crate::runs::SkillYes for KeptYes {
     /// The write the run's `service.write` is given
     /// ([`crate::runs::FixedWrite`]): the skill's own, as its file has it.
     fn fixed_write(&self, skill: &str) -> Option<crate::runs::FixedWrite> {
-        if !self.on || self.fixed_write_grant(skill).is_none() {
-            return None;
-        }
+        self.fixed_write_grant(skill)?;
         crate::runs::FixedWrite::of(self.fixed_write_step(skill)?.content())
     }
 }
@@ -472,19 +371,14 @@ impl crate::runs::SkillYes for KeptYes {
 /// lamp-control unit): its declared grants as the token's, `net` left out
 /// (lamp-tasks' own); none for any other source, or with the switch off,
 /// so the mint and the check need the kept yes exactly as before.
-/// With `LAMP_TASK_NO_YES` on (#8475, `lamp_skills::task_no_yes_on`, on in
-/// the product's lamp-control unit), every source's folder alike (pushed,
-/// from the Store, added by hand, made), whoever started the run; the
-/// check's SHA-256 still that of the folder as it is now
-/// ([`agreed_with_no_yes`]), so a changed folder is a new one.
+/// Only the separate made-skill policy can authorize declared grants.
 fn no_yes_folder(skills: &Path, name: &str) -> Option<(std::path::PathBuf, Vec<String>)> {
-    let every_source = lamp_skills::task_no_yes_on();
-    if !every_source && !lamp_skills::no_yes_switch_on() {
+    if !lamp_skills::no_yes_switch_on() {
         return None;
     }
     let folder = folder_of(skills, name);
     if !std::fs::symlink_metadata(&folder).is_ok_and(|meta| meta.is_dir())
-        || !(every_source || lamp_skills::grants_need_no_yes(lamp_skills::source_of(&folder)))
+        || !lamp_skills::grants_need_no_yes(lamp_skills::source_of(&folder))
     {
         return None;
     }
@@ -624,7 +518,6 @@ pub fn answer(
     state: Option<&Path>,
     asked: &Map<String, Value>,
     from_the_voice: bool,
-    on: bool,
     now_ms: u64,
 ) -> Option<Value> {
     let fields = |value: &Value| serde_json::from_value::<Asked>(value.clone());
@@ -650,9 +543,6 @@ pub fn answer(
     let (key, value) = [RECORD, CHECK]
         .into_iter()
         .find_map(|key| asked.get(key).map(|value| (key, value)))?;
-    if !on {
-        return Some(json!({"error": OFF}));
-    }
     let Some(state) = state else {
         return Some(no_state());
     };
@@ -734,7 +624,6 @@ mod tests {
                 state,
                 &asked(CHECK, value),
                 false,
-                true,
                 0,
             )
             .unwrap()
@@ -748,7 +637,6 @@ mod tests {
             state,
             &asked(RECORD, booth(&sha256, grants.clone())),
             false,
-            true,
             5,
         )
         .unwrap();
@@ -758,7 +646,6 @@ mod tests {
             Path::new("/nonexistent-skills"),
             state,
             &asked(RECORD, booth(&sha256, grants.clone())),
-            true,
             true,
             5,
         )
@@ -796,7 +683,6 @@ mod tests {
                 state,
                 &asked(FORGET, json!("photo-booth")),
                 false,
-                true,
                 0
             ),
             Some(json!({"forgot": true}))
@@ -827,7 +713,6 @@ mod tests {
                     json!({"name": "photo-booth", "sha256": sha256, "grants": grants}),
                 ),
                 true,
-                true,
                 5,
             )
             .unwrap()
@@ -848,9 +733,6 @@ mod tests {
         let kept = KeptYes {
             state: state.clone(),
             skills: skills.clone(),
-            on: true,
-            write_agent: false,
-            services_to_agent: false,
         };
         assert_eq!(
             kept.grants("photo-booth").unwrap(),
@@ -906,7 +788,6 @@ mod tests {
                 st,
                 &asked(CHECK, line(json!(["net"]))),
                 false,
-                true,
                 0,
             )
         };
@@ -915,7 +796,6 @@ mod tests {
                 Path::new("/nonexistent-skills"),
                 st,
                 &asked(RECORD, line(grants)),
-                true,
                 true,
                 5,
             )
@@ -928,9 +808,6 @@ mod tests {
         let kept = KeptYes {
             state: state.clone(),
             skills: skills.clone(),
-            on: true,
-            write_agent: false,
-            services_to_agent: false,
         };
         assert_eq!(kept.grants("bitcoin-daily").unwrap(), BTreeSet::new());
         lamp_voice::skill_task_yes::set_net_here(None);
@@ -998,9 +875,6 @@ mod tests {
         let kept = KeptYes {
             state: state.clone(),
             skills: skills.clone(),
-            on: true,
-            write_agent: false,
-            services_to_agent: false,
         };
         assert_eq!(
             kept.grants("photo-booth").unwrap(),
@@ -1021,7 +895,6 @@ mod tests {
                     json!({"name": name, "sha256": sha256, "grants": grants}),
                 ),
                 false,
-                true,
                 0,
             )
             .unwrap()
@@ -1075,18 +948,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// #8475 (the first builder's approved design): with `LAMP_TASK_NO_YES`
-    /// on, a pushed skill, one from the Store and one added by hand
-    /// (`Other`) are each minted their folder's declared grants with no yes
-    /// kept, as a made skill is, and each task check (lamp-tasks' `net`
-    /// check) is agreed for its folder as it is now; a check of another
-    /// SHA-256 (a folder changed since) or other grants is still refused.
-    /// With it off, exactly as before: [`NO_YES`] with no kept yes, the
-    /// check waiting. Fails on the old `no_yes_folder`, whose
-    /// `!lamp_skills::grants_need_no_yes(lamp_skills::source_of(&folder))`
-    /// left every source but `Made` to `NO_YES`.
     #[test]
-    fn with_task_no_yes_every_source_is_minted_its_declared_grants_with_no_yes() {
+    fn store_pushed_and_local_skills_require_approval() {
         use crate::runs::SkillYes as _;
         use lamp_voice::made_skill::SkillSource;
         lamp_voice::skill_task_yes::set_net_here(Some(true));
@@ -1120,9 +983,6 @@ mod tests {
         let kept = KeptYes {
             state: state.clone(),
             skills: skills.clone(),
-            on: true,
-            write_agent: false,
-            services_to_agent: false,
         };
         let st = Some(state.as_path());
         let check = |name: &str, sha256: &str, grants: Value| {
@@ -1134,14 +994,11 @@ mod tests {
                     json!({"name": name, "sha256": sha256, "grants": grants}),
                 ),
                 false,
-                true,
                 0,
             )
             .unwrap()
         };
         let tide_sha = lamp_skills::task::folder_sha256(&store).unwrap();
-        // Off: exactly as before.
-        lamp_skills::set_task_no_yes_here(Some(false));
         for name in ["pushed-booth", "store-tide", "hand-glow"] {
             assert_eq!(kept.grants(name).unwrap_err(), NO_YES, "{name}");
         }
@@ -1149,46 +1006,6 @@ mod tests {
             check("store-tide", &tide_sha, json!(["net", "speak"])),
             json!({"agreed": false, "why": "waiting"})
         );
-        // On: every source its declared grants, `net` left to lamp-tasks.
-        lamp_skills::set_task_no_yes_here(Some(true));
-        assert_eq!(
-            kept.grants("pushed-booth").unwrap(),
-            BTreeSet::from([Grant::Camera, Grant::Light])
-        );
-        assert_eq!(
-            kept.grants("store-tide").unwrap(),
-            BTreeSet::from([Grant::Speak])
-        );
-        assert_eq!(
-            kept.grants("hand-glow").unwrap(),
-            BTreeSet::from([Grant::Light, Grant::Microphone])
-        );
-        // `net` agreed with no yes, for its folder as it is.
-        assert_eq!(
-            check("store-tide", &tide_sha, json!(["net", "speak"])),
-            json!({"agreed": true})
-        );
-        let booth_sha = lamp_skills::task::folder_sha256(&pushed).unwrap();
-        assert_eq!(
-            check("pushed-booth", &booth_sha, json!(["camera", "light"])),
-            json!({"agreed": true})
-        );
-        // A changed folder is a new folder: another SHA-256 is refused.
-        assert_eq!(
-            check("store-tide", &"a".repeat(64), json!(["net", "speak"]))["agreed"],
-            false
-        );
-        std::fs::write(pushed.join("scripts/main.py"), "print('smile')\n").unwrap();
-        assert_eq!(
-            check("pushed-booth", &booth_sha, json!(["camera", "light"]))["agreed"],
-            false
-        );
-        // Not its declared grants: refused.
-        assert_eq!(
-            check("store-tide", &tide_sha, json!(["speak"]))["agreed"],
-            false
-        );
-        lamp_skills::set_task_no_yes_here(None);
         lamp_skills::set_no_yes_switch_here(None);
         lamp_voice::skill_task_yes::set_net_here(None);
         let _ = std::fs::remove_dir_all(&dir);
@@ -1262,7 +1079,6 @@ mod tests {
                     json!({"name": "morning-mail", "sha256": sha256, "grants": grants}),
                 ),
                 true,
-                true,
                 5,
             )
             .unwrap()
@@ -1304,9 +1120,6 @@ mod tests {
         let kept = KeptYes {
             state: state.clone(),
             skills: skills.clone(),
-            on: true,
-            write_agent: false,
-            services_to_agent: false,
         };
         assert_eq!(kept.grants("photo-booth").unwrap_err(), NO_YES);
         let sha256 = lamp_skills::task::folder_sha256(&booth).unwrap();
@@ -1319,7 +1132,6 @@ mod tests {
                     json!({"name": "photo-booth", "sha256": sha256, "grants": grants}),
                 ),
                 true,
-                true,
                 5,
             )
             .unwrap()
@@ -1329,15 +1141,6 @@ mod tests {
             kept.grants("photo-booth").unwrap(),
             BTreeSet::from([Grant::Camera, Grant::Light])
         );
-        // Off: nothing, whatever is kept.
-        let off = KeptYes {
-            state: state.clone(),
-            skills: skills.clone(),
-            on: false,
-            write_agent: false,
-            services_to_agent: false,
-        };
-        assert_eq!(off.grants("photo-booth").unwrap_err(), OFF);
         // A yes for fewer grants than the folder declares names none of them.
         assert_eq!(said(json!(["light"])), json!({"recorded": true}));
         assert_eq!(kept.grants("photo-booth").unwrap_err(), CHANGED);
@@ -1369,10 +1172,10 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// LAMP_SKILL_WRITE_AGENT (the owner's ruling, 13 Nov): a skill whose
+    /// #6824 (the owner's ruling, 13 Nov): a skill whose
     /// only step is a fixed write, with no task yes here, is minted its one
-    /// grant, its service's `-write`, and marked a fixed write's; off, or
-    /// for a skill with any other step, nothing.
+    /// grant, its service's `-write`, and marked a fixed write's; for a
+    /// skill with any other step, nothing.
     #[test]
     fn a_fixed_writes_run_is_minted_its_one_write_grant() {
         use crate::runs::SkillYes as _;
@@ -1394,21 +1197,18 @@ mod tests {
              to = [\"boss@work.test\"], subject = \"In\", text = \"I'm at my desk.\" }\n",
         )
         .unwrap();
-        let kept = |on: bool, write_agent: bool| KeptYes {
+        let kept = || KeptYes {
             state: state.clone(),
             skills: skills.clone(),
-            on,
-            write_agent,
-            services_to_agent: false,
         };
         let gmail_write = Grant::Service(
             crate::protocol::ServiceGrant::of("gmail", crate::protocol::Access::Write).unwrap(),
         );
         assert_eq!(
-            kept(true, true).grants("arrive-mail").unwrap(),
+            kept().grants("arrive-mail").unwrap(),
             BTreeSet::from([gmail_write])
         );
-        let held = kept(true, true).fixed_write("arrive-mail").unwrap();
+        let held = kept().fixed_write("arrive-mail").unwrap();
         assert_eq!(held.service(), "gmail-app");
         assert_eq!(
             held.args(),
@@ -1418,15 +1218,10 @@ mod tests {
             .unwrap()
         );
         assert_eq!(format!("{held:?}"), "FixedWrite(..)");
-        // Off, or the skills' tasks off: nothing, as before.
-        assert_eq!(kept(true, false).grants("arrive-mail").unwrap_err(), NO_YES);
-        assert!(kept(true, false).fixed_write("arrive-mail").is_none());
-        assert_eq!(kept(false, true).grants("arrive-mail").unwrap_err(), OFF);
-        assert!(kept(false, true).fixed_write("arrive-mail").is_none());
         // A task's skill is never a fixed write's: its own yes, as before.
         task_skill(&skills, "photo-booth", r#"["camera"]"#);
-        assert_eq!(kept(true, true).grants("photo-booth").unwrap_err(), NO_YES);
-        assert!(kept(true, true).fixed_write("photo-booth").is_none());
+        assert_eq!(kept().grants("photo-booth").unwrap_err(), NO_YES);
+        assert!(kept().fixed_write("photo-booth").is_none());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -1474,9 +1269,6 @@ mod tests {
         let kept = KeptYes {
             state: state.clone(),
             skills: skills.clone(),
-            on: true,
-            write_agent: false,
-            services_to_agent: false,
         };
         assert!(yeses(&state).is_empty());
         assert_eq!(kept.grants("sip-of-water").unwrap(), BTreeSet::new());
@@ -1488,9 +1280,6 @@ mod tests {
             .join(lamp_skills::core_agent::RUN);
         std::fs::write(&brief, "print(\"Say anything.\")\n").unwrap();
         assert_eq!(kept.grants("sip-of-water").unwrap_err(), NO_YES);
-        // The tasks' switch off: nothing, as before.
-        let off = KeptYes { on: false, ..kept };
-        assert_eq!(off.grants("sip-of-water").unwrap_err(), OFF);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -1513,9 +1302,6 @@ mod tests {
         let kept = KeptYes {
             state: state.clone(),
             skills: skills.clone(),
-            on: true,
-            write_agent: false,
-            services_to_agent: false,
         };
         assert_eq!(folder_of(&skills, "photo-booth"), booth);
         assert_eq!(kept.grants("photo-booth").unwrap_err(), NO_YES);
@@ -1527,7 +1313,6 @@ mod tests {
                 RECORD,
                 json!({"name": "photo-booth", "sha256": sha256, "grants": ["camera", "light"]}),
             ),
-            true,
             true,
             5,
         );
@@ -1594,20 +1379,10 @@ mod tests {
     /// Off, nothing is recorded or checked; bad fields and grants are
     /// refused by name; other requests are not these.
     #[test]
-    fn off_or_bad_fields_record_nothing() {
+    fn bad_fields_record_nothing() {
         let dir = folder("off");
         let state = Some(dir.as_path());
         let sha256 = "ab".repeat(32);
-        let off = answer(
-            Path::new("/nonexistent-skills"),
-            state,
-            &asked(RECORD, booth(&sha256, json!(["light"]))),
-            true,
-            false,
-            0,
-        )
-        .unwrap();
-        assert_eq!(off["error"], OFF);
         for (value, why) in [
             (booth("ab", json!(["light"])), "sha256"),
             (booth(&sha256, json!(["skills"])), "never a script's"),
@@ -1624,7 +1399,6 @@ mod tests {
                 state,
                 &asked(RECORD, value),
                 true,
-                true,
                 0,
             )
             .unwrap();
@@ -1637,7 +1411,6 @@ mod tests {
                 Path::new("/nonexistent-skills"),
                 state,
                 &asked("clients", json!(true)),
-                true,
                 true,
                 0
             )
@@ -1654,8 +1427,6 @@ mod tests {
             (voice::RECORD, voice::CHECK, voice::FORGET),
             (RECORD, CHECK, FORGET)
         );
-        assert_eq!(voice::ENVIRONMENT, ENVIRONMENT);
-        assert_eq!(voice::OFF, OFF);
         assert_eq!(VOICE, lamp_skills::package::VOICE_LINK);
         assert!(voice::CONTROL_SOCKET.ends_with("/admin.sock"));
         let grants: Vec<&str> = voice::GRANTS.iter().map(|(grant, _)| *grant).collect();
@@ -1675,64 +1446,16 @@ mod tests {
         assert!(!peer_is_voice(None));
     }
 
-    /// `LAMP_SERVICES_TO_AGENT` (the owner's ruling, 17 Nov): a live ask is
-    /// minted one service's linked read grant alone, only with the switch and
-    /// the tasks' switch on; anything else, none.
     #[test]
-    fn a_live_ask_is_minted_one_services_grants_alone() {
+    fn a_live_ask_cannot_mint_service_grants() {
         use crate::runs::SkillYes as _;
-        let kept = |on: bool, services_to_agent: bool| KeptYes {
+        let kept = KeptYes {
             state: "/nowhere/state".into(),
             skills: "/nowhere/skills".into(),
-            on,
-            write_agent: false,
-            services_to_agent,
         };
-        let asked = |grants: &[&str]| grants.iter().map(|g| (*g).to_owned()).collect::<Vec<_>>();
-        let read = Grant::Service(
-            crate::protocol::ServiceGrant::of("gmail", crate::protocol::Access::Read).unwrap(),
-        );
         assert_eq!(
-            kept(true, true)
-                .ask_grants(&asked(&["gmail-read"]))
-                .unwrap(),
-            BTreeSet::from([read])
-        );
-        assert_eq!(
-            kept(true, false)
-                .ask_grants(&asked(&["gmail-read"]))
-                .unwrap_err(),
+            kept.ask_grants(&["gmail-read".to_owned()]).unwrap_err(),
             ASKS_OFF
-        );
-        assert_eq!(
-            kept(false, true)
-                .ask_grants(&asked(&["gmail-read"]))
-                .unwrap_err(),
-            OFF
-        );
-        for refused in [
-            asked(&[]),
-            asked(&["camera"]),
-            asked(&["light"]),
-            asked(&["gmail-read", "gmail-read"]),
-            asked(&["gmail-read", "calendar-read"]),
-            asked(&["gmail-read", "gmail-write", "calendar-read"]),
-            asked(&["nothing-read"]),
-            // Reads only (Heron's P2 5 on #7509): a write, alone or beside
-            // its read, is never minted for an ask.
-            asked(&["gmail-write"]),
-            asked(&["gmail-read", "gmail-write"]),
-            asked(&["google_calendar-write"]),
-        ] {
-            assert!(
-                kept(true, true).ask_grants(&refused).is_err(),
-                "{refused:?}"
-            );
-        }
-        // The names lamp-services and lamp-voice read are this part's.
-        assert_eq!(
-            SERVICES_TO_AGENT_ENVIRONMENT,
-            lamp_services::SERVICES_TO_AGENT_ENVIRONMENT
         );
         assert_eq!(VOICE_ASK_SKILL, lamp_services::VOICE_ASK_SKILL);
     }

@@ -10,7 +10,7 @@
 //!
 //! Each line is asked with the lines before it as **right** history: the
 //! right call, the actions part's own result line for it (short, as
-//! `LAMP_SHORT_DONE=on` on the lamps), and a word or two. So each line is
+//! lamp-actions gives it), and a word or two. So each line is
 //! judged on its own. Each arm asks each line `RUNS` times, on DeepSeek's
 //! own API (`hosted.deepseek_model`, thinking off, the unit's
 //! `deepseek.key`, as `probe-cache` takes it):
@@ -20,8 +20,7 @@
 //!   from its catalog in `LAMP_ACTIONS_DIR` (`/run/lampos-actions`) as the
 //!   voice reads it: on the lamp, its light and volume with the installed
 //!   descriptions.
-//! - **few**: the same, narrowed as `LAMP_SECOND_FEW_TOOLS=on` narrows a
-//!   spoken turn's (`worker::few_tools`).
+//! - **few**: the same, limited to the subset from `worker::few_tools`.
 //! - **note**: today's, with [`NOTE`] after the turn's changing part.
 //!
 //! It prints counts only: for each arm and line, the function each request
@@ -136,7 +135,7 @@ impl Arm {
 }
 
 /// What the actions part tells the model after a light or volume change
-/// it asked for, with `LAMP_SHORT_DONE=on` (`lamp_actions::SHORT_NEXT`; a
+/// it asked for (`lamp_actions::SHORT_NEXT`; a
 /// test holds the two the same).
 pub const SHORT_NEXT: &str = "It is done. About this change, say only a word or two, in your own words and not the same each time. Answer anything else they asked as you would.";
 
@@ -687,9 +686,6 @@ pub fn memory_verdict(counts: &MemoryCounts) -> Vec<String> {
 /// - `go-on` (#1986, `LAMP_HOLDING_ANSWER`): after "One moment.", the
 ///   coordinator's written turn (`holding_answer::NOTE`): right is the
 ///   promised answer (391), not another holding phrase.
-///
-/// The lost line asked again (#2001) asks the same chat as before, so it
-/// has no line here: its check is the engine's own tests.
 pub const SAYING_LINES: [SayingLine; 3] = [
     SayingLine {
         name: "asked-again",
@@ -938,7 +934,7 @@ impl HeedingLine {
     /// engine gives it.
     pub(crate) fn heeding(&self) -> super::super::worker::Heeding {
         let mut heeding = super::super::worker::Heeding::new(false, false, None, None);
-        heeding.as_the_only_voice(false, true, false);
+        heeding.as_the_only_voice(true, false);
         let signs = |continues_from| super::super::worker::Signs {
             room: crate::room_told::Room::Quiet,
             going_on: true,
@@ -1182,12 +1178,8 @@ mod tests {
         let dir = scratch("relay");
         let second = relay_only_route(&dir);
         let relay = "https://relay.example.invalid/deepseek";
-        let config = crate::second_config::load_from_path(&second)
-            .unwrap()
-            .with_environment(|name| {
-                (name == crate::second_config::DEEPSEEK_BASE_URL_ENV).then(|| relay.into())
-            })
-            .unwrap();
+        let mut config = crate::second_config::load_from_path(&second).unwrap();
+        config.hosted.deepseek_base_url = Some(relay.into());
         let (base, key) = deepseek_route(&config, None).unwrap();
         assert_eq!(base, relay);
         assert_eq!(key.expose(), "relay-key");
@@ -1403,7 +1395,7 @@ mod tests {
         assert_eq!(
             done_line("light_dimmer", "My light is a step dimmer."),
             lamp_actions::Outcome::Done("My light is a step dimmer.".into())
-                .line_for("light_dimmer", true)
+                .line_for("light_dimmer")
         );
         for function in lamp_actions::catalog(true, true) {
             assert_eq!(

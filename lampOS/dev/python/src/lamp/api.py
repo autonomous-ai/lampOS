@@ -13,7 +13,7 @@ from ._names import Service, Topic
 
 class topics:
     account_state = Topic("account/state")
-    """Whether this lamp's login is no longer accepted (`signed_out`) and how long that has lasted (`for_s`), said by `lamp-cloud` with `LAMP_SIGNED_OUT=on` or `LAMP_SERVICES=on` and read by the voice (he…"""
+    """Whether this lamp's login is no longer accepted (`signed_out`) and how long that has lasted (`for_s`), said by `lamp-cloud` with `LAMP_SERVICES=on` and read by the voice to remove the owner's kept…"""
     actions_coverage = Topic("actions/coverage")
     """Optional v2 capability and closed-prefix counters for one observation publisher boot, including loss, rejection, unknown source intervals and the quiet tail."""
     actions_done = Topic("actions/done")
@@ -68,6 +68,10 @@ class topics:
     """What the body may do, joint by joint, in its servos' counts (4,096 a turn): each joint's `name` (as `JointState`'s), `min` and `max`, `home` (where it was found at start, the frame a computer's deg…"""
     body_stand_asked = Topic("body/stand_asked")
     """The stand a person asked for by voice (#4135): `share`, 1 to 100 percent of the lamp's own stand (`StandAsked::check`); kept until the next or until the bus is made again at power-up."""
+    body_unplug_cancel = Topic("body/unplug_cancel")
+    """Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts."""
+    body_unplug_request = Topic("body/unplug_request")
+    """Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts."""
     body_unplug_state = Topic("body/unplug_state")
     """body/unplug_state"""
     camera_image = Topic("camera/image")
@@ -83,7 +87,7 @@ class topics:
     controls_gesture = Topic("controls/gesture")
     """Original release time, duration, source and gesture, with an explicit Stop, SoftwareMute or Pet intent and shadow/enabled status"""
     controls_pet = Topic("controls/pet")
-    """A pet on the head (#3997), only with `LAMP_HEAD_PET=on`"""
+    """A pet on the head (#3997)"""
     controls_state = Topic("controls/state")
     """Input freshness/fault, button holds, head/base status and independently retained latest Stop and SoftwareMute requests (the hold's wire name; since #9036 the voice takes it as sleep)"""
     controls_touch = Topic("controls/touch")
@@ -99,7 +103,7 @@ class topics:
     diagnostics = Topic("diagnostics")
     """One part's health (`diagnostics`): its level, the part, what is the matter for a person, and a few facts that explain the level."""
     ears_classes = Topic("ears/classes")
-    """Unavailable with no scores, or multi-label speech/music/laughter scores with original window times, completion, capture epoch, model id and own-voice evidence; Ears publishes it only with `LAMP_EAR`…"""
+    """Unavailable with no scores, or multi-label speech/music/laughter scores with original window times, completion, capture epoch, model id and own-voice evidence; Ears publishes it only with `LAMP_PRI`…"""
     ears_level = Topic("ears/level")
     """The room microphone's last 100 ms in dBFS, the room's quiet (none for the first two seconds), whether the lamp's own voice is in it"""
     ears_sudden = Topic("ears/sudden")
@@ -116,8 +120,12 @@ class topics:
     """lamp-skills' live claim on the night's sleep (#940): the skill's name (`night-sleep`) and `on`; Expression treats one older than 180 s as none and sleeps by its own schedule, the fallback for one r…"""
     expression_state = Topic("expression/state")
     """Planned behaviors, shadow/enabled status, missing facts and warnings"""
+    expression_unplug_state = Topic("expression/unplug_state")
+    """Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts."""
     eyes_camera_closed = Topic("eyes/camera_closed")
     """The eyes' receipt for a camera close the voice asked about (`{'close_receipt':N}`, #1802): the voice's token `close` and `released`, whether the last stop of the capture device returned without a f…"""
+    eyes_near = Topic("eyes/near")
+    """The near face's height as a share of the picture's (`size`, 0 to 1), said by the eyes after each look that finds a face, with no picture, place or identity; read by the voice (someone at the lamp,…"""
     goals_set = Topic("goals/set")
     """A change to the goals asked of the policy (#9152): `set` or `clear` of `quiet_hours`, `focus` (a window; clearing without one clears all) or `nudge_budget` (`per_hour` and `per_day`, the day's at l…"""
     goals_state = Topic("goals/state")
@@ -181,7 +189,7 @@ class topics:
     mic2_audio = Topic("mic2/audio")
     """A block's header: sample rate, channels, sample format, the block's count."""
     mic2_sleep_audio = Topic("mic2/sleep_audio")
-    """The same blocks, from the voice's sleep capture only while a hand's sleep listens for its name alone (`LAMP_SLEEP_HEARS_NAME`, migrate-P2), never on `mic2/audio`."""
+    """Legacy audio topic."""
     mood_nudge = Topic("mood/nudge")
     """A kept add-on's mood for `lamp-mood` (#2530): a clock stamp, the add-on, energy within ±0.1, warmth from 0 to 0.1, and `until_us` at most 10 minutes after the stamp."""
     mood_state = Topic("mood/state")
@@ -189,13 +197,15 @@ class topics:
     name_heard = Topic("name/heard")
     """The lamp's name was heard in what its microphone hears: how sure the listener was, from 0 to 1, and how many milliseconds before this was sent the name began."""
     name_near = Topic("name/near")
-    """A hearing that reached `lamp-name --near`'s lower bar (`LAMP_NAME_NEAR`), when it is over: its highest score, and how long before this was sent it reached that bar."""
+    """Diagnostic event from `lamp-name --near` with the peak score and time since crossing its threshold."""
     name_rising = Topic("name/rising")
     """The same hearing's first sign, as soon as the score reaches the listener's bar and while the name is still being said: the score so far, and how long ago it reached the bar."""
     onboarding_pending = Topic("onboarding/pending")
     """The setup walk's open invitations (`invitations`), and `walk`, whether the walk is under way (#4367; absent from an older voice: false), and `done_at_unix_ms`, when the walk's first done line finis…"""
     output_caps = Topic("output/caps")
     """Actions session, persisted revision and up to eight source-owned light/volume ceilings"""
+    peek_monitor = Topic("peek/monitor")
+    """Whether lamp-peek runs in monitor mode (`on`), said by lamp-peek every 5 s while it runs (on once its words socket listens; off at start in any other mode and when it stops), read by the voice and…"""
     policy_decisions = Topic("policy/decisions")
     """What the policy decided (policy.md): what it was about, the choice, its probability, the decision model's answer to each question by the question's name, who decided, how long the asking took, whet…"""
     privacy_observation = Topic("privacy/observation")
@@ -208,6 +218,8 @@ class topics:
     """A part asks for health and crash reports to stop: `share`, and `held` (left out when false) when the line's answer was held."""
     reports_state = Topic("reports/state")
     """Whether reports are being sent (`share`: the switch on and the person's choice, on unless they kept a no), how many wait (`queued`), and how the newest choice was made: `by` (`voice`, `app`, `setup`…"""
+    ring_unplug_state = Topic("ring/unplug_state")
+    """Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts."""
     room_activity = Topic("room/activity")
     """What the face at the desk shows, against the person's own sitting (#1678, eyes.md): `state` (`away`, `at_desk`, `leaning_in`, `head_down`; `leaning_back` and `sitting_low` were dropped after lamp-7…"""
     room_presence = Topic("room/presence")
@@ -237,7 +249,7 @@ class topics:
     speaker1_play = Topic("speaker1/play")
     """The sound the VOICE plays, put on the bus instead of into a sound card (`lamp-voice --speaker-device bus:speaker1`, for a developer's computer beside lamp-sim): the voice publishes it and a simulat…"""
     stop_heard = Topic("stop/heard")
-    """'Stop', 'wait' or 'hold on' was heard in what the microphone hears, by `lamp-name`'s `stop.onnx` with `--stop-least` (off unless set): the score at the step it first reached the bar, and how many m…"""
+    """Reserved."""
     tasks_status = Topic("tasks/status")
     """How each piece of work handed over is going (tasks.md): the store, the run of the tasks part that counted the changes (counts begin again at each run), and for each task its engine, `AgentState`, s…"""
     tasks_step = Topic("tasks/step")
@@ -275,7 +287,7 @@ class topics:
     voice_progress = Topic("voice/progress")
     """Optional complete timing heartbeat with a positive audio generation and explicit resumable hold"""
     voice_remarked = Topic("voice/remarked")
-    """A line the voice held as a remark about the lamp in a busy room, its request's number alone, never its words (#4175)."""
+    """The request number of a held remark."""
     voice_said = Topic("voice/said")
     """Text, whether it is finished, and the locale and the request's number if known."""
     voice_sound = Topic("voice/sound")
@@ -295,7 +307,7 @@ class topics:
     voice_turn_time = Topic("voice/turn_time")
     """One answer's wait, end of speech decided to its first audio, in whole milliseconds (`after_ms`), for the report counters' `voice_turn_ms` (cloud.md, 'Report counters')"""
     world_state = Topic("world/state")
-    """One snapshot of the moment from lamp-world (world.md, #9154), off unless `LAMP_WORLD=on`: `people_in_view`, `known_in_view` (a count, never who, never more than `people_in_view`) and `facing_lamp`;…"""
+    """One snapshot of the moment from lamp-world (world.md, #9154): `people_in_view`, `known_in_view` (a count, never who, never more than `people_in_vie`…"""
 
 
 class services:

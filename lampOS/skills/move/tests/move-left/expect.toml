@@ -1,0 +1,13 @@
+# "turn to the left": the base turns left and back, and the note.
+[[call_tool]]
+name = "move_lamp"
+at = "0s"
+args = { move = "left" }
+
+[[expect]]
+call = "say"
+args = { note = "Say one short line that you are moving as asked, and stop. For left or right: \"Turning to look.\" For up or down: \"Let me look.\" For centre: \"Here I am.\" For nod: \"Mm-hm.\" For shake: \"Mm-mm.\"" }
+
+[[expect]]
+call = "body.move"
+args = { move = "turn-left" }

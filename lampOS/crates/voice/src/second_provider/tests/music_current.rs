@@ -125,8 +125,10 @@ async fn a_music_call_followed_by_one_moment_is_not_a_holding_answer() {
     let offer = one_offer(&outputs, boot, 47, "music-before-holding");
     assert_eq!(
         seen,
-        [json!({"op":"call","name":"play_relaxing_music","args":{},
-            "requested_audio_context":offer.context})]
+        [
+            json!({"op":"call","spoken_ask":false,"name":"play_relaxing_music","args":{},
+            "requested_audio_context":offer.context})
+        ]
     );
     assert!(
         !outputs
@@ -203,7 +205,7 @@ async fn the_written_holding_continuation_has_no_music_capability() {
         .expect("the Music peer must finish normally");
     assert_eq!(
         seen,
-        [json!({"op":"call","name":"play_relaxing_music","args":{}})]
+        [json!({"op":"call","spoken_ask":false,"name":"play_relaxing_music","args":{}})]
     );
     assert!(
         !outputs.iter().any(|event| matches!(
@@ -230,17 +232,16 @@ async fn the_written_holding_continuation_has_no_music_capability() {
     assert_private_model(&script);
 }
 
-/// The longer Written wait changes when a task-news round may begin, never
-/// who asked it. A late Music call remains an ordinary, unheard call even
-/// while task news is extracted for the coordinator beside it.
+/// Written news never authorizes music. Only a response before the normal
+/// deadline can deliver news to the coordinator.
 #[tokio::test(start_paused = true)]
-async fn delayed_written_news_keeps_music_unheard_with_the_longer_wait() {
+async fn delayed_written_news_keeps_music_unheard_on_both_sides_of_the_deadline() {
     const REQUEST: u64 = 51;
     const NOTE: &str = "(Nobody has spoken. News from work you handed over.)";
     const NEWS: &str = "written-music-wait:2:4";
     const ANSWER: &str = "The task is ready.";
-    const FIRST_EVENT: Duration = Duration::from_secs(5);
-    for enabled in [false, true] {
+
+    for first_event in [Duration::from_secs(1), Duration::from_secs(5)] {
         for wrapped in [false, true] {
             let music_name = if wrapped {
                 crate::use_skill::NAME
@@ -253,7 +254,7 @@ async fn delayed_written_news_keeps_music_unheard_with_the_longer_wait() {
                 json!({})
             };
             let script = Arc::new(Script {
-                first_event_after: Some(FIRST_EVENT),
+                first_event_after: Some(first_event),
                 chats: Mutex::new(
                     [
                         vec![
@@ -297,14 +298,13 @@ async fn delayed_written_news_keeps_music_unheard_with_the_longer_wait() {
             let mut engine = engine
                 .with_memory_scope(boot, Arc::default(), scoped, None)
                 .requesting_audio(boot, audio_runner)
-                .waiting_for_written(enabled)
                 .announcing(false);
             let begun = tokio::time::Instant::now();
             engine.submit(written(REQUEST, NOTE));
             // The Script delays both rounds by five seconds. This bound
             // covers both deliberately, without changing the production
             // first-round deadline or the existing output helper's bound.
-            let outputs = tokio::time::timeout(WRITTEN_BEGIN_WITHIN * 2, async {
+            let outputs = tokio::time::timeout(BEGIN_WITHIN * 2, async {
                 let mut outputs = Vec::new();
                 for _ in 0..64 {
                     let event = engine.next().await;
@@ -358,7 +358,7 @@ async fn delayed_written_news_keeps_music_unheard_with_the_longer_wait() {
                 .collect();
             let asked = script.asked.lock().unwrap();
             assert_eq!(asked[0].last(), Some(&Message::user(NOTE)));
-            if enabled {
+            if first_event < BEGIN_WITHIN {
                 assert_eq!(
                     *ordinary.lock().unwrap(),
                     [
@@ -368,7 +368,7 @@ async fn delayed_written_news_keeps_music_unheard_with_the_longer_wait() {
                 );
                 assert!(dispatched_at.lock().unwrap().iter().all(|at| {
                     let after = at.duration_since(begun);
-                    (FIRST_EVENT..WRITTEN_BEGIN_WITHIN).contains(&after)
+                    (first_event..BEGIN_WITHIN).contains(&after)
                 }));
                 assert_eq!(said, ANSWER);
                 assert_eq!(news, [(REQUEST, NEWS)]);
@@ -399,7 +399,7 @@ async fn delayed_written_news_keeps_music_unheard_with_the_longer_wait() {
                     "{outputs:?}"
                 );
                 assert!(begun.elapsed() >= BEGIN_WITHIN);
-                assert!(begun.elapsed() < FIRST_EVENT);
+                assert!(begun.elapsed() < first_event);
             }
             let model = serde_json::to_string(&*asked).unwrap();
             assert!(!model.contains(NEWS) && !model.contains(crate::agent_tasks::NEWS_KEY));
@@ -407,70 +407,6 @@ async fn delayed_written_news_keeps_music_unheard_with_the_longer_wait() {
             assert_private_model(&script);
         }
     }
-}
-
-#[tokio::test]
-async fn a_lost_line_retry_dispatches_music_once_with_the_original_identity() {
-    let (directory, settings) = music_tools();
-    let peer = music_tool_peer(&directory.path.join("call.sock"), 1, music_reply);
-    let script = Arc::new(Script {
-        heard: Mutex::new([Ok("Please play a quiet recording.".to_owned())].into()),
-        chats: Mutex::new(
-            [
-                vec![Err(net::Error::Transport("chat connect"))],
-                vec![
-                    Ok(ChatEvent::ToolCalls(vec![call(
-                        "music-on-retry",
-                        "play_relaxing_music",
-                        json!({}),
-                    )])),
-                    Ok(ChatEvent::Done),
-                ],
-                vec![text("Ready."), Ok(ChatEvent::Done)],
-            ]
-            .into(),
-        ),
-        ..Script::default()
-    });
-    let boot = lamp_turn_owner::BootId::new([73; 16]).unwrap();
-    let (back, probes) = link_back_after(Duration::ZERO);
-    let mut engine = music_engine(script.clone(), settings, boot).resending(back);
-    engine.submit(start(49));
-    engine.submit(audio(49, 1));
-    engine.submit(end(49));
-    let outputs = music_outputs(&mut engine).await;
-    let seen = tokio::time::timeout(Duration::from_secs(3), peer)
-        .await
-        .expect("the retried Music call must finish within three seconds")
-        .expect("the Music peer must finish normally");
-    let offer = one_offer(&outputs, boot, 49, "music-on-retry");
-    assert_eq!(
-        seen,
-        [json!({"op":"call","name":"play_relaxing_music","args":{},
-            "requested_audio_context":offer.context})]
-    );
-    assert_eq!(probes.load(Ordering::Relaxed), 1);
-    assert_eq!(script.listened.load(Ordering::Relaxed), 1);
-    assert_eq!(
-        script.samples_heard.load(Ordering::Relaxed),
-        lamp_audio::CAPTURE_SAMPLES
-    );
-    let asked = script.asked.lock().unwrap();
-    assert_eq!(asked.len(), 3);
-    assert_eq!(asked[0], asked[1], "the retry keeps the original question");
-    assert_eq!(
-        asked[1].last(),
-        Some(&Message::user("Please play a quiet recording."))
-    );
-    assert_eq!(
-        asked[2].last(),
-        Some(&Message::tool(
-            "music-on-retry",
-            json!({"next":"Say one short confirmation. The recording has only been offered for preparation; playback has not started and may still be refused. Confirm only that you will try to play it. Do not say it is playing, has started, or is ready."}).to_string()
-        ))
-    );
-    drop(asked);
-    assert_private_model(&script);
 }
 
 #[tokio::test]
@@ -493,8 +429,7 @@ async fn a_failure_after_a_music_call_does_not_resend_or_offer_again() {
             [
                 music(),
                 vec![Err(net::Error::Transport("chat read"))],
-                // A wrong retry would have another call available; the
-                // probe and chat counts must reject even an attempted one.
+                // A wrong retry would have another call available.
                 music(),
                 vec![text("Ready."), Ok(ChatEvent::Done)],
             ]
@@ -503,10 +438,7 @@ async fn a_failure_after_a_music_call_does_not_resend_or_offer_again() {
         ..Script::default()
     });
     let boot = lamp_turn_owner::BootId::new([74; 16]).unwrap();
-    let (back, probes) = link_back_after(Duration::ZERO);
-    let mut engine = music_engine(script.clone(), settings, boot)
-        .resending(back)
-        .holding_answers(true);
+    let mut engine = music_engine(script.clone(), settings, boot).holding_answers(true);
     engine.submit(start(50));
     engine.submit(audio(50, 1));
     engine.submit(end(50));
@@ -534,8 +466,10 @@ async fn a_failure_after_a_music_call_does_not_resend_or_offer_again() {
     let offer = one_offer(&outputs, boot, 50, "music-before-loss");
     assert_eq!(
         seen,
-        [json!({"op":"call","name":"play_relaxing_music","args":{},
-            "requested_audio_context":offer.context})]
+        [
+            json!({"op":"call","spoken_ask":false,"name":"play_relaxing_music","args":{},
+            "requested_audio_context":offer.context})
+        ]
     );
     assert!(
         matches!(
@@ -557,7 +491,6 @@ async fn a_failure_after_a_music_call_does_not_resend_or_offer_again() {
         )),
         "a failed confirmation supplies no playback or holding continuation: {outputs:?}"
     );
-    assert_eq!(probes.load(Ordering::Relaxed), 0);
     assert_eq!(script.asked.lock().unwrap().len(), 2);
     assert_eq!(script.chats.lock().unwrap().len(), 2);
     assert_private_model(&script);

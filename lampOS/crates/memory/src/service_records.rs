@@ -231,9 +231,8 @@ pub struct RecordIn {
 /// a deed later than that could pass a forget made after it arrived.
 pub const DEED_AHEAD_MS: u64 = 5_000;
 
-/// One record as `linked.sock` takes it (the linked-service memory plan,
-/// slice 1b): an agent's read in a skill run, sent by lamp-services. It
-/// names no person: memory finds the owner itself, from the task row the
+/// An agent's read in a skill run. The `linked_record` request
+/// names no person. Memory finds the owner from the task row the
 /// voice wrote for that run ([`Days::linked_record_put`]).
 #[derive(Debug, Clone)]
 pub struct LinkedIn {
@@ -678,7 +677,7 @@ impl Days {
         Ok(status)
     }
 
-    /// Puts an agent's record from `linked.sock` under the owner memory
+    /// Puts an agent's record under the owner memory
     /// finds itself (the first builder's condition 1): the one known
     /// person holding a `task` row keyed `record.task` whose
     /// `source_ref.session` is `record.run`. No such row, or two people's,
@@ -2057,8 +2056,7 @@ mod tests {
         row
     }
 
-    /// What lamp-services sends on `linked.sock` (slice 1b): an agent's
-    /// read in `run` of the task `task`, done at `deed`, with no person.
+    /// An agent's read in `run` of the task `task`, done at `deed`, with no person.
     fn agent_read(task: &str, run: &str, n: u64, deed: u64) -> Value {
         json!({
             "op": "linked_record",
@@ -2271,8 +2269,7 @@ mod tests {
 
     /// El's P2 on #7463: after a forget about an agent's record, a late
     /// put of the same key asked before the forget never comes back, with
-    /// its summary, with an empty one, or with none. `linked.sock` refuses
-    /// a blank summary outright; the store refuses an agent's put with no
+    /// its summary, with an empty one, or with none. The store refuses an agent's put with no
     /// summary asked before any forget about a thing of its owner.
     #[test]
     fn a_late_summaryless_linked_record_stays_forgotten() {

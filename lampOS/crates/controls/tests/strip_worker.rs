@@ -311,6 +311,51 @@ fn device_claim_is_exclusive_until_the_child_really_exits() {
     assert!(DeviceClaim::at(&path).is_ok());
 }
 
+/// The claim's folder is lamp-controls' own runtime folder, never
+/// `/run/lock`: from `RUNTIME_DIRECTORY` (its first absolute entry), else
+/// `/run/lampos-controls`.
+#[test]
+fn the_device_claim_is_kept_in_the_services_own_folder() {
+    use lamp_controls::strip_worker::claim_root;
+    let own = std::path::PathBuf::from("/run/lampos-controls");
+    assert_eq!(claim_root(None), own);
+    assert_eq!(claim_root(Some("/run/lampos-controls:/run/x".into())), own);
+    assert_eq!(claim_root(Some("relative".into())), own);
+}
+
+/// A folder another user could write, a link in the folder's place, or one
+/// that isn't the user's, is refused; root may use any folder no one else can
+/// write (`calibrate-touch`).
+#[test]
+fn a_claim_folder_not_the_services_alone_is_refused() {
+    use lamp_controls::strip_worker::folder_is_ours;
+    use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
+    let root = Root::new();
+    let me = fs::metadata(&root.0).unwrap().uid();
+    assert!(folder_is_ours(&root.0, me).is_ok());
+    assert!(folder_is_ours(&root.0, 0).is_ok());
+    assert!(folder_is_ours(&root.0, me.wrapping_add(1).max(1)).is_err());
+    let link = root.0.with_extension("link");
+    symlink(&root.0, &link).unwrap();
+    assert!(folder_is_ours(&link, me).is_err());
+    fs::remove_file(&link).unwrap();
+    fs::set_permissions(&root.0, fs::Permissions::from_mode(0o777)).unwrap();
+    assert!(folder_is_ours(&root.0, me).is_err());
+    fs::set_permissions(&root.0, fs::Permissions::from_mode(0o700)).unwrap();
+}
+
+/// A file made first at the claim's name is refused and left as it was.
+#[test]
+fn a_pre_placed_file_at_the_claims_name_is_refused_and_left() {
+    use std::os::unix::fs::PermissionsExt;
+    let root = Root::new();
+    let path = root.0.join("device.lock");
+    fs::write(&path, "someone's").unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
+    assert!(DeviceClaim::at(&path).is_err());
+    assert_eq!(fs::read_to_string(&path).unwrap(), "someone's");
+}
+
 #[test]
 fn device_claim_refuses_symlinks_hardlinks_and_shared_mode() {
     use std::os::unix::fs::{PermissionsExt, symlink};

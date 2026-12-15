@@ -159,6 +159,7 @@ mod tests {
         height: 192,
         planar: false,
         half: false,
+        raw: None,
     };
 
     #[test]
@@ -169,6 +170,7 @@ mod tests {
             height: 6,
             planar: false,
             half: false,
+            raw: None,
         };
         let whole = Region::whole(8, 6, input);
         assert_eq!(crop(&p, whole, input), p.rgb);
@@ -206,6 +208,7 @@ mod tests {
             height: 4,
             planar: true,
             half: false,
+            raw: None,
         };
         let frame = crop(&p, Region::whole(4, 4, input), input);
         assert!(frame[16..32].iter().all(|&b| b == 7));
@@ -254,6 +257,7 @@ mod tests {
                 height: c.size,
                 planar: false,
                 half: false,
+                raw: None,
             };
             let frame = crop(&p, Region { y0, x0, y1, x1 }, input);
             for (n, at) in c.at.iter().enumerate() {

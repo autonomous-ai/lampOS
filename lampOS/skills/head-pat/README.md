@@ -7,9 +7,8 @@ own skill since a skill's `[[while]]` conditions hold for all its triggers,
 and the wiggle need not wait for a quiet voice. See `SKILL.md` for what it
 does and `tests/README.md` for its cases.
 
-- **Needs** `LAMP_HEAD_PET=on` in `lamp-controls` (docs/controls.md, "A
-  pet"), on in the product: without it `controls/pet` is never said and this
-  skill never runs.
+- **Needs** head pads: `lamp-controls` says `controls/pet` (docs/controls.md,
+  "A pet") only on a lamp that has them.
 - **Core, in the product** (`install::PRODUCT_SKILLS`) since #4133's design
   owner's yes after the lamp check on lamp-06c1 (29 Oct).
 - **The response is chosen in `skill.toml`**, not in code: keep one of its

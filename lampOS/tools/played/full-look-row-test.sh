@@ -15,7 +15,7 @@ cat >"$T/lamp_ssh" <<'EOF'
 #!/usr/bin/env bash
 # The eyes run their installed line, or the drop-in's arm while $FAKE_DIR/dropin holds it.
 echo "$*" >>"$FAKE_DIR/calls"
-LINE="/opt/lampOS/eyes/current/lamp-eyes --sight-file /run/lampos-eyes/sight.jpg --full-look 1280x960 --full-look-file /run/lampos-eyes/look.jpg --sight-from-look on"
+LINE="/opt/lampOS/eyes/current/lamp-eyes --sight-file /run/lampos-eyes/sight.jpg --full-look 1280x960 --sight-from-look on"
 running() { if [[ -s $FAKE_DIR/dropin ]]; then cat "$FAKE_DIR/dropin"; else echo "$LINE"; fi; }
 case "$*" in
   "ls /run/systemd/system/lamp-eyes.service.d 2>/dev/null") [[ -n ${FAKE_OTHER_DROPIN:-} ]] && echo other.conf; true ;;
@@ -33,7 +33,7 @@ case "$*" in
     # The Mac goes to sleep mid-arm: the script dies with no trap run. By its PID, which run() keeps: BSD pkill
     # leaves out its own ancestors, and this stand-in is the script's child (the reviewer-lead's P2 on #3195).
     [[ -n ${FAKE_DIE:-} ]] && kill -KILL "$(cat "$FAKE_DIR/pid")"
-    for n in 1 2 3; do echo "lamp-eyes: 69 frames, looked at 16, a face in 0, 0 unreadable, 13$n ms a look, 2 of them unchanged and not detected, 140 ms a detected look; ms a look: sight file 8.$n, decode 22.$n, grid 1.0"; done ;;
+    for n in 1 2 3; do echo "lamp-eyes: 69 frames, looked at 16, a face in 0, 0 unreadable, 13$n ms a look"; done ;;
   *"rm -f /run/systemd/system/lamp-eyes.service.d/zz-look-row.conf"*)
     echo restore >>"$FAKE_DIR/restores"
     [[ "$*" == *"systemctl stop zz-look-row-guard.timer"* ]] && echo stopped >"$FAKE_DIR/guard"
@@ -94,7 +94,7 @@ guard_is() { [[ $(cat "$T/fake/guard" 2>/dev/null) == "$1" ]]; }
 run healthy
 check healthy "exits 0" exit_is healthy 0
 check healthy "ten asks" test "$(asks)" = 10
-check healthy "the pair's medians" grep -q "sight-from-look off: 3 lines, ms a look 132.0, sight file 8.2, decode 22.2" "$T/healthy.out"
+check healthy "the pair's medians" grep -q "sight-from-look off: 3 lines, ms a look 132.0" "$T/healthy.out"
 check healthy "both arms put on" grep -q "sight-from-look on: 3 lines" "$T/healthy.out"
 check healthy "each ask's two sounds" grep -q "ask 10: first sound 1.40 s, second 5.80 s; said: Let me look. | A desk with a laptop on it." "$T/healthy.out"
 check healthy "the drop-in is off after" no_dropin

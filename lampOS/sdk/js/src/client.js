@@ -1011,11 +1011,8 @@ export class Lamp {
     const following = await this.followHand(options).start();
     try { return await body(following); } finally { await following.stop(); }
   }
-  // `queue`: wait for this computer's own move playing and start on the step it ends, no ease back between (the lamp's
-  // LAMP_BODY_MOVE_QUEUE; without it, or behind anything else, a move as before).
-  move(frames, stepMs, { wait = false, queue = false } = {}) {
-    // Only `true` waits: any other value (a string 'no', 1) is a move as before.
-    return this.act('move', queue === true ? { step_ms: stepMs, frames, queue: true } : { step_ms: stepMs, frames }, wait);
+  move(frames, stepMs, { wait = false } = {}) {
+    return this.act('move', { step_ms: stepMs, frames }, wait);
   }
   // A move through `poses`, each the degrees of the joints it turns from the
   // standing pose ({ pitch: 10, yaw: -8 }), eased there and back
@@ -1054,9 +1051,9 @@ export class Lamp {
     return { stop: () => clearInterval(timer) };
   }
   // How many pixels the ring has, from hello's limits (undefined from a lamp before pixel lights).
-  // The owner's language, from hello: 'en', 'vi', 'ja', 'zh', 'ko', 'fr' or 'da', so a program's own lines can follow it. 'en' from a lamp
+  // The owner's language, from hello: 'en', 'vi', 'ja', 'zh', 'ko', 'fr', 'da' or 'es', so a program's own lines can follow it. 'en' from a lamp
   // that says none (one from before this), and from a code this SDK does not know.
-  get language() { return ['en', 'vi', 'ja', 'zh', 'ko', 'fr', 'da'].includes(this.info.language) ? this.info.language : 'en'; }
+  get language() { return ['en', 'vi', 'ja', 'zh', 'ko', 'fr', 'da', 'es'].includes(this.info.language) ? this.info.language : 'en'; }
   // The lamp's build, from hello: the text the owner's app shows (143+ab12cd34ef56), to quote in a bug report. null from a lamp that says none.
   get build() { return typeof this.info.build === 'string' && this.info.build ? this.info.build : null; }
 
@@ -1258,14 +1255,7 @@ export class Lamp {
   // "a hand on the head", names the request that held it
   // (`lamp.on('done', ...)`). A `stop` doesn't lift it. Needs hear.
   setListening(on) { return this.act('listen.set', { on }); }
-  // A task for the lamp's own agent (docs/control.md, "A task for the lamp's agent"): starts it, in `text`'s words
-  // (1 to 2000 characters), on the lamp's own agent (OpenClaw or Hermes, its default). Resolves `{ task, engine }` (`'openclaw'` or `'hermes'`) once the
-  // task has started; its steps come as `task.progress` and its end as `task.done`, to this computer alone
-  // (`lamp.on('task.done', ...)`). Needs agent, which only the owner gives in the app. Refused `off` unless the
-  // lamp's LAMP_TASKS_COMPUTER_TASKS is on; at most one a minute and 20 a day. `task.done` carries `result`, the agent's
-  // last reply (untrusted), when one was seen. The real agent runs only on a lamp with LAMP_TASKS_COMPUTER_TASKS=on in
-  // lamp-tasks and OpenClaw or Hermes as its agent (on Hermes: `task.done` with its last words, no `task.progress` steps yet); the virtual lamp (`lamp-sim --tasks`) runs a stand-in brain that only shows
-  // the event shape, and its answers say "stand-in brain on the virtual lamp: no real agent ran".
+  // Test task events with `lamp-sim --tasks` using 1 to 2000 characters of nonblank text. The stand-in returns `task` and `engine` and sends `task.progress` and `task.done`. No real agent runs. Product lamps refuse computer tasks with `off`. No setting enables them.
   async agentTask(text) {
     const { task, engine } = await this.act('agent.task', { text });
     return { task, engine };

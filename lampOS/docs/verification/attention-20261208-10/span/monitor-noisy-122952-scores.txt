@@ -1,0 +1,59 @@
+capture lamp-vision-evals/data/attention-live-20261209/monitor-noisy/run-20261209-122952: 3216 looks, 756 step seconds; mapping flashes (rate 1.000067)
+
+== heard = all lines (as heard): 49 lines
+rule                          alone talk caught   alone silent false         tv false
+product today (replay)       89/228    39.0%    50/332    15.1%   26/196   13.3%
+#9796 HEARD                  86/228    37.7%    22/332     6.6%   26/196   13.3%
+HEARD + ONE_FACE            100/228    43.9%    27/332     8.1%   76/196   38.8%
+HEARD_SPAN exact            165/228    72.4%     6/332     1.8%  126/196   64.3%
+HEARD_SPAN live window      175/228    76.8%    37/332    11.1%  136/196   69.4%
+test build live (bus)       119/228    52.2%    20/332     6.0%    1/196    0.5%
+  left out, no face in half the looks: {}
+  HEARD_SPAN exact + Light-ASD veto (asd-all; 545 reads):
+    last1s V=-2.0    alone caught 158/228 69.3%  alone silent false 6/332 1.8%  tv false 86/196 43.9%
+    run V=-1.75      alone caught 165/228 72.4%  alone silent false 6/332 1.8%  tv false 10/196 5.1%
+    last1s V=-1.75   alone caught 157/228 68.9%  alone silent false 5/332 1.5%  tv false 82/196 41.8%
+    run V=-2.0       alone caught 165/228 72.4%  alone silent false 6/332 1.8%  tv false 12/196 6.1%
+    last1s V=-0.5    alone caught 146/228 64.0%  alone silent false 4/332 1.2%  tv false 76/196 38.8%
+    run V=-0.5       alone caught 143/228 62.7%  alone silent false 4/332 1.2%  tv false 5/196 2.6%
+    last1s V=0.0     alone caught 143/228 62.7%  alone silent false 4/332 1.2%  tv false 75/196 38.3%
+    run V=0.0        alone caught 137/228 60.1%  alone silent false 2/332 0.6%  tv false 5/196 2.6%
+    seconds with an ASD read: 69%
+
+== heard = lines on played sound only: 49 lines
+rule                          alone talk caught   alone silent false         tv false
+product today (replay)       89/228    39.0%    50/332    15.1%   26/196   13.3%
+#9796 HEARD                  86/228    37.7%    22/332     6.6%   26/196   13.3%
+HEARD + ONE_FACE            100/228    43.9%    27/332     8.1%   76/196   38.8%
+HEARD_SPAN exact            165/228    72.4%     6/332     1.8%  126/196   64.3%
+HEARD_SPAN live window      175/228    76.8%    37/332    11.1%  136/196   69.4%
+  left out, no face in half the looks: {}
+  HEARD_SPAN exact + Light-ASD veto (asd-all; 545 reads):
+    last1s V=-2.0    alone caught 158/228 69.3%  alone silent false 6/332 1.8%  tv false 86/196 43.9%
+    run V=-1.75      alone caught 165/228 72.4%  alone silent false 6/332 1.8%  tv false 10/196 5.1%
+    last1s V=-1.75   alone caught 157/228 68.9%  alone silent false 5/332 1.5%  tv false 82/196 41.8%
+    run V=-2.0       alone caught 165/228 72.4%  alone silent false 6/332 1.8%  tv false 12/196 6.1%
+    last1s V=-0.5    alone caught 146/228 64.0%  alone silent false 4/332 1.2%  tv false 76/196 38.8%
+    run V=-0.5       alone caught 143/228 62.7%  alone silent false 4/332 1.2%  tv false 5/196 2.6%
+    last1s V=0.0     alone caught 143/228 62.7%  alone silent false 4/332 1.2%  tv false 75/196 38.3%
+    run V=0.0        alone caught 137/228 60.1%  alone silent false 2/332 0.6%  tv false 5/196 2.6%
+    seconds with an ASD read: 69%
+
+== heard = oracle: the played talk as lines: 51 lines
+rule                          alone talk caught   alone silent false         tv false
+product today (replay)       89/228    39.0%    50/332    15.1%   26/196   13.3%
+#9796 HEARD                 116/228    50.9%    28/332     8.4%   35/196   17.9%
+HEARD + ONE_FACE            131/228    57.5%    38/332    11.4%   92/196   46.9%
+HEARD_SPAN exact            219/228    96.1%     1/332     0.3%  195/196   99.5%
+HEARD_SPAN live window      213/228    93.4%    60/332    18.1%  196/196  100.0%
+  left out, no face in half the looks: {}
+  HEARD_SPAN exact + Light-ASD veto (asd-all; 545 reads):
+    last1s V=-2.0    alone caught 210/228 92.1%  alone silent false 1/332 0.3%  tv false 107/196 54.6%
+    run V=-1.75      alone caught 216/228 94.7%  alone silent false 1/332 0.3%  tv false 1/196 0.5%
+    last1s V=-1.75   alone caught 209/228 91.7%  alone silent false 1/332 0.3%  tv false 102/196 52.0%
+    run V=-2.0       alone caught 216/228 94.7%  alone silent false 1/332 0.3%  tv false 4/196 2.0%
+    last1s V=-0.5    alone caught 196/228 86.0%  alone silent false 1/332 0.3%  tv false 92/196 46.9%
+    run V=-0.5       alone caught 197/228 86.4%  alone silent false 1/332 0.3%  tv false 1/196 0.5%
+    last1s V=0.0     alone caught 189/228 82.9%  alone silent false 1/332 0.3%  tv false 91/196 46.4%
+    run V=0.0        alone caught 177/228 77.6%  alone silent false 1/332 0.3%  tv false 1/196 0.5%
+    seconds with an ASD read: 69%

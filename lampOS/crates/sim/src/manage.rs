@@ -10,8 +10,8 @@
 //! root; its pushed folders are the lamp folder's own (`asked --push-dir`,
 //! `--dev-dir`); any peer may ask (`LAMP_SKILLS_ANY_ASKER=on`, as in the
 //! helper's tests, since there is no systemd cgroup to name lamp-control);
-//! the Store is off (no network install). Only push, list and remove: a
-//! pushed skill is not run by lamp-sim.
+//! the Store is off (no network install). Only push, list and remove here:
+//! what runs a pushed skill is lamp-skills beside `--kit` (`kit_skills.rs`).
 use std::{
     io,
     os::{fd::OwnedFd, unix::net::UnixListener},
@@ -41,6 +41,9 @@ pub struct Folders {
     pub push: PathBuf,
     /// Where a pushed skill is kept (`asked --dev-dir`).
     pub dev: PathBuf,
+    /// The developer kit's stage and switch (`asked --kit-dir`, `--kit-flag`), where the kit's
+    /// door is open on this computer (`kit_skills::push`); none: a lamp's own paths.
+    pub kit: Option<(PathBuf, PathBuf)>,
 }
 
 impl Folders {
@@ -51,6 +54,7 @@ impl Folders {
             state: dir.join("skills-state"),
             push: dir.join("state").join("push"),
             dev: dir.join("skills-dev"),
+            kit: None,
         }
     }
 }
@@ -70,6 +74,13 @@ fn helper(bin: &Path, folders: &Folders) -> Command {
         .arg("--key-file")
         .arg(folders.state.join("no-store-key.pub"))
         .env("LAMP_SKILLS_ANY_ASKER", "on");
+    if let Some((stage, flag)) = &folders.kit {
+        command
+            .arg("--kit-dir")
+            .arg(stage)
+            .arg("--kit-flag")
+            .arg(flag);
+    }
     command
 }
 

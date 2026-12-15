@@ -5,7 +5,7 @@
 use super::*;
 use crate::{
     crypto::{Session, public_key_from_pem},
-    frames::tests::{grant, meta},
+    frames::tests::{lineage, meta},
     wire,
 };
 use base64::{Engine as _, engine::general_purpose::STANDARD};
@@ -240,8 +240,8 @@ fn jpeg(n: u8) -> Vec<u8> {
 
 /// A frame's meta at 320×240, the size sent as it came, so [`jpeg`]'s
 /// bytes need not decode.
-fn sent_meta() -> FrameMeta {
-    let mut meta = meta(grant(1));
+fn sent_meta() -> Frame {
+    let mut meta = meta(lineage(1));
     (meta.width, meta.height) = crate::scale::SENT;
     meta
 }
@@ -467,11 +467,11 @@ fn only_the_cameras_own_jpeg_of_at_least_320_by_240_goes_scaled_to_it() {
     let mock = Mock::start(vec![Script::Answer(vec![Reply::Labels(vec![])])]);
     let mut activity = Activity::new(mock.endpoint(), pace());
     let sized = |width: u32, height: u32| {
-        let mut frame = meta(grant(1));
+        let mut frame = meta(lineage(1));
         (frame.width, frame.height) = (width, height);
         frame
     };
-    let refused = |change: fn(&mut FrameMeta)| {
+    let refused = |change: fn(&mut Frame)| {
         let mut frame = sized(640, 480);
         change(&mut frame);
         frame
@@ -479,22 +479,12 @@ fn only_the_cameras_own_jpeg_of_at_least_320_by_240_goes_scaled_to_it() {
     for (frame, bytes) in [
         (sized(160, 120), camera_jpeg(160, 120)),
         (refused(|m| m.format = *b"YUYV"), camera_jpeg(640, 480)),
-        (
-            refused(|m| {
-                m.derived = Some(lamp_camera::frames::DerivedImage {
-                    source_width: 1280,
-                    source_height: 960,
-                    quality: 80,
-                })
-            }),
-            camera_jpeg(640, 480),
-        ),
         // Said 640×480, but not a JPEG that decodes.
         (sized(640, 480), jpeg(1)),
     ] {
         activity.frame(0, &frame, &bytes);
     }
-    assert_eq!(activity.counts().wrong_frame, 4);
+    assert_eq!(activity.counts().wrong_frame, 3);
     assert!(!activity.sending(), "no burst for them");
     assert_eq!(activity.wiped(), 0, "never copied");
     assert_eq!(mock.seen(|seen| seen.connections), 0);
@@ -513,7 +503,7 @@ fn only_the_cameras_own_jpeg_of_at_least_320_by_240_goes_scaled_to_it() {
     }
     activity.end_burst();
     assert_eq!(finish(&mut activity, S).outcome, Outcome::Answered);
-    assert_eq!(activity.counts().wrong_frame, 4);
+    assert_eq!(activity.counts().wrong_frame, 3);
     let frames = mock.seen(|seen| seen.frames.clone());
     assert_eq!(frames.len(), 3);
     for sent in &frames {
@@ -643,17 +633,17 @@ fn a_hot_board_spaces_the_next_burst_and_ok_brings_it_back() {
     use lamp_msgs::HeatLevel;
     let mock = Mock::start(vec![Script::Answer(vec![Reply::Labels(vec![]); 8])]);
     let mut activity = Activity::new(mock.endpoint(), pace());
-    activity.set_every_us(Pace::at(HeatLevel::Hot, true).burst_every_us);
+    activity.set_every_us(Pace::at(HeatLevel::Hot).burst_every_us);
     assert!(activity.ready(0), "the first burst is due at once");
     burst(&mut activity, 0, 8);
     finish(&mut activity, 10 * S);
     assert!(!activity.ready(EVERY_US));
     assert!(!activity.ready(4 * EVERY_US - 1));
     assert!(activity.ready(4 * EVERY_US));
-    activity.set_every_us(Pace::at(HeatLevel::Warm, true).burst_every_us);
+    activity.set_every_us(Pace::at(HeatLevel::Warm).burst_every_us);
     assert!(!activity.ready(2 * EVERY_US - 1));
     assert!(activity.ready(2 * EVERY_US));
-    activity.set_every_us(Pace::at(HeatLevel::Ok, true).burst_every_us);
+    activity.set_every_us(Pace::at(HeatLevel::Ok).burst_every_us);
     assert!(activity.ready(EVERY_US));
 }
 
@@ -667,7 +657,7 @@ fn a_stop_still_aborts_the_burst_on_a_hot_board() {
         "drinking", 0.9,
     )])])]);
     let mut activity = Activity::new(mock.endpoint(), pace());
-    activity.set_every_us(Pace::at(HeatLevel::Hot, true).burst_every_us);
+    activity.set_every_us(Pace::at(HeatLevel::Hot).burst_every_us);
     burst(&mut activity, 0, 3);
     mock.wait("a frame", |seen| !seen.frames.is_empty());
     activity.stopped();
@@ -681,63 +671,15 @@ fn a_stop_still_aborts_the_burst_on_a_hot_board() {
     );
 }
 
-/// #7668, the reactions' switch-on: the camera stays at a burst a minute
-/// until the cloud sends `seen_clip`, and even then only on a lamp whose
-/// unit sets `LAMP_SEEN_BURST_15S=on`. No product unit sets it, so the
-/// switch-on leaves every lamp at 60 s.
 #[test]
-fn no_product_unit_sets_the_fifteen_second_switch() {
-    fn each_file(dir: &std::path::Path, files: &mut Vec<std::path::PathBuf>) {
-        for entry in std::fs::read_dir(dir).unwrap() {
-            let path = entry.unwrap().path();
-            if path.is_dir() {
-                each_file(&path, files);
-            } else {
-                files.push(path);
-            }
-        }
-    }
-    let deploy = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy");
-    let mut files = Vec::new();
-    for dir in ["product", "units"] {
-        each_file(&deploy.join(dir), &mut files);
-    }
-    assert!(
-        files
-            .iter()
-            .any(|file| file.ends_with("product/lamp-seen.service")),
-        "{files:?}"
-    );
-    for file in files {
-        let text = std::fs::read(&file).unwrap();
-        assert!(
-            !String::from_utf8_lossy(&text).contains(FAST_ENVIRONMENT),
-            "{} sets {FAST_ENVIRONMENT}",
-            file.display()
-        );
-    }
-}
-
-/// #7401: a burst a minute by default; as fast as every 15 s only with
-/// `LAMP_SEEN_BURST_15S=on` exactly, which no unit sets.
-#[test]
-fn a_burst_a_minute_unless_the_switch_allows_fifteen_seconds() {
-    assert_eq!(fastest_us(None), 60_000_000, "off: 60 s");
-    for value in ["", "ON", "1", "true", " on"] {
-        assert_eq!(fastest_us(Some(value)), EVERY_US, "{value:?}");
-    }
-    assert_eq!(fastest_us(Some("on")), 15_000_000, "on: 15 s");
-    assert_eq!(FAST_EVERY_US, 15_000_000);
-    assert_eq!(FAST_ENVIRONMENT, "LAMP_SEEN_BURST_15S");
-    // The next burst after one that started at 0 and answered, at each
-    // rate.
-    for (every, label) in [(EVERY_US, "off"), (FAST_EVERY_US, "on")] {
-        let mock = Mock::start(vec![Script::Answer(vec![Reply::Labels(vec![]); 8])]);
-        let mut activity = Activity::new(mock.endpoint(), pace()).every(every);
-        assert!(activity.ready(0), "{label}: due at once");
-        burst(&mut activity, 0, 8);
-        assert_eq!(finish(&mut activity, 10 * S).outcome, Outcome::Answered);
-        assert!(!activity.ready(every - 1), "{label}");
-        assert!(activity.ready(every), "{label}");
-    }
+fn a_shorter_period_cannot_start_another_burst_before_one_minute() {
+    let mock = Mock::start(vec![Script::Answer(vec![Reply::Labels(vec![]); 8])]);
+    let mut activity = Activity::new(mock.endpoint(), pace());
+    assert!(activity.ready(0));
+    burst(&mut activity, 0, 8);
+    assert_eq!(finish(&mut activity, 10 * S).outcome, Outcome::Answered);
+    activity.set_every_us(15 * S);
+    assert_eq!(activity.every_us(), 60 * S);
+    assert!(!activity.ready(60 * S - 1));
+    assert!(activity.ready(60 * S));
 }

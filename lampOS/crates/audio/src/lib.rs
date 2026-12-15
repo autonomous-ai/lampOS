@@ -206,17 +206,6 @@ impl EchoProcessor {
         Ok(clean)
     }
 
-    /// Skip the echo evidence's search while the speaker has been given only
-    /// silence ([`evidence::EchoObserver::skip_while_render_silent`]).
-    pub fn skip_evidence_while_render_silent(&mut self, on: bool) {
-        self.observer.skip_while_render_silent(on);
-    }
-
-    /// What the echo evidence's skip did since construction.
-    pub fn evidence_skipped(&self) -> evidence::Skipped {
-        self.observer.skipped()
-    }
-
     /// The canceller's linear output for the block [`Self::capture`] last
     /// returned (see [`Self::with_linear_output`]), 160 samples at the
     /// capture rate. It is one 64-sample canceller block (4 ms) behind the

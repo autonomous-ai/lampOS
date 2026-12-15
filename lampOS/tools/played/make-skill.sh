@@ -35,11 +35,9 @@
 # With MAKE_FROM=app (#2813), the ask comes as the owner's app sends it, typed: CLOUD=PATH, an ARM64 lamp-cloud from the
 # same build, is put beside the stand-in, and its `make-skill make|made`, run as lampos (lamp-cloud's own user, so the
 # socket's group is what lets it in), asks lamp-voice's app-make socket with the very
-# calls the app's skills.make and skills.made make (`LAMP_APP_MAKE_SKILL=on` on the stand-in's drop-in too), with
+# calls the app's skills.make and skills.made make, with
 # no spoken ask and no yes to the hand-over; the app's view is read back (`{"made": ...}`) as kept with the same SHA-256,
-# then on (yes arm) or still off (no arm). The lamp still asks aloud, and only the spoken yes puts it on. The running
-# lamp-cloud gets the switch too (the stand-in's PLAYED_CLOUD_ENV), so the owner's own app shows "Make a skill" while
-# the stand-in is in, and a person can make one from the app (fourteen-P11 on #2814).
+# then on (yes arm) or still off (no arm). The lamp still asks aloud, and only the spoken yes puts it on.
 # Settings: as the kit's (README.md), and MAKE_FROM (voice, or app), MAKE_SETTLE (20 s after the stand-in is in), NOT_NOW_WAIT (30 s), LAMP_SSH,
 # QUIET_GATE, SAY and AFPLAY (the kit's own, or the tests' stand-ins), and for the tests MAKE_SAVED and MAKE_VOICE_DIR
 # (where the copy and the voice's state are). Its stand-in test is make-skill-test.sh.
@@ -207,13 +205,12 @@ lamp 'sudo -n true' || { echo "make-skill.sh: the lamp's user needs sudo -n" >&2
 env=$(lamp 'systemctl show -p ActiveState -p Environment lamp-voice') || { echo "make-skill.sh: no answer from the lamp" >&2; exit 3; }
 case $env in *ActiveState=active*) ;; *) echo "make-skill.sh: lamp-voice is not active; nothing changed" >&2; exit 3 ;; esac
 case $env in *LAMP_TASKS_DIR=*) ;; *) echo "make-skill.sh: lamp-voice has no tasks part (LAMP_TASKS_DIR); nothing changed" >&2; exit 3 ;; esac
-# The product unit sets both switches on (fourteen-P15): on is taken as it is. Any other value is someone's own
+# The product unit sets the switch on (fourteen-P15): on is taken as it is. Any other value is someone's own
 # setting, which this run never overrides (Seventh's P2 on #4567).
 not_on() {  # NAME: lamp-voice's unit sets NAME, to something other than on
   printf '%s\n' "$env" | tr ' ' '\n' | sed 's/^Environment=//' | grep -E "^$1=" | grep -q -v -x "$1=on"
 }
 not_on LAMP_MAKE_SKILL && { echo "make-skill.sh: LAMP_MAKE_SKILL is set on lamp-voice, and not to on; nothing changed" >&2; exit 3; }
-not_on LAMP_APP_MAKE_SKILL && { echo "make-skill.sh: LAMP_APP_MAKE_SKILL is set on lamp-voice, and not to on; nothing changed" >&2; exit 3; }
 lamp 'systemctl is-active -q lamp-skills-manage.socket' || { echo "make-skill.sh: the skills helper's socket is not active; nothing changed" >&2; exit 3; }
 # The run's skill is removed on exit, so one already on is never the run's to take off. Only a list that succeeded
 # and is whole (its header first) says it is not on; any other answer stops here (Third's P2 on #3889).
@@ -294,7 +291,6 @@ trap 'lamp "sudo -n rm -rf $REMOTE"' EXIT
 "$LAMP_SSH" "sudo -n mkdir -p $REMOTE && sudo -n tee $REMOTE/harness-fixture >/dev/null && sudo -n chmod 0755 $REMOTE/harness-fixture" < "$FIXTURE" || exit 9
 printf '%s\n' "$PLAN" | "$LAMP_SSH" "sudo -n tee $REMOTE/plan.json >/dev/null" || exit 9
 SETUP_ENV="PLAYED_REMOTE=$REMOTE PLAYED_RESTORE=$SAVED/restore PLAYED_TARGET=auto PLAYED_VOICE_ENV=LAMP_MAKE_SKILL=on"
-[ "$FROM" = app ] && SETUP_ENV="PLAYED_REMOTE=$REMOTE PLAYED_RESTORE=$SAVED/restore PLAYED_TARGET=auto PLAYED_VOICE_ENV='LAMP_MAKE_SKILL=on LAMP_APP_MAKE_SKILL=on' PLAYED_CLOUD_ENV=LAMP_APP_MAKE_SKILL=on"
 if [ -n "${TASKS:-}" ]; then
   echo "lamp-tasks for this run: $(shasum -a 256 "$TASKS" | cut -c1-12)" | tee -a "$OUT"
   "$LAMP_SSH" "sudo -n tee $REMOTE/lamp-tasks >/dev/null && sudo -n chmod 0755 $REMOTE/lamp-tasks" < "$TASKS" || exit 9

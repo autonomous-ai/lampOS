@@ -95,19 +95,6 @@ These you can run on their own:
   file or a folder of them (a link, dangling or not), stops the next run
   before any change. Its stand-in test is `make-skill-test.sh`.
 
-- `cut-in-keeps.sh LABEL [ROUNDS]`, about 15 minutes for 3 rounds each way
-  (#2739, `LAMP_CUT_IN_KEEPS_LISTENING`): "Hey Lamp, tell me a long story
-  about a lighthouse keeper.", two asides that pause the story and let it
-  go on ("Hmm, interesting.", "What was that?"), then "Lamp, stop. Please
-  stop the story." about 5 s after the second. A `/run` drop-in sets the
-  switch off, then on, the voice restarted each time, and is removed on
-  exit. Per round it prints whether the third line was heard, whether the
-  story stopped (`user_interrupted`) and the gap from the line's start to
-  the stop, from the voice's session events; a round whose asides were not
-  two yields that resumed is not a trial. On passes when the line is heard
-  and the story stops within about 1 s (`$PLAYED_OUT/scenarios/cut-in-keeps-LABEL.txt`).
-  Its stand-in test is `cut-in-keeps-test.sh`.
-
 - `stop-lines.sh LABEL [ROUNDS]`, about 8 minutes a round
   (#4710): on the second route, a stop always gets "Okay, I'll stop there."
   (`LAMP_SPOKEN_STOP_ENDS`) and a cut-in that ended the answer with no words
@@ -143,27 +130,27 @@ These you can run on their own:
   `cutin-test.sh`.
 
 - `calendar.sh LABEL FIXTURE`, about 4 minutes (#751, "Email, calendar
-  and other connectors, through hand-overs"): "Hey Lamp, what's on my
-  calendar today?" is handed over to the computer's agent, which is the
-  same stand-in Harness (`stand-in.sh`) answering with two made-up events.
+  and other connectors, through hand-overs"). "Hey Lamp, ask Claude Code on
+  my computer to check my calendar for today." The stand-in Harness
+  (`stand-in.sh`) answers with two made-up events.
   The lamp tells them back. The run gets its own targets file, one alias
-  (the voice's own) on the stand-in's machine, and the voice gets
-  `LAMP_TASKS_ACCOUNTS=on`. It prints PASS or FAIL for each step: asked to
+  (the voice's own) on the stand-in's machine. The explicit agent request
+  uses normal task routing. It prints PASS or FAIL for each step: asked to
   confirm (the lamp's own question first, answered once its answer has
   played; it also passes when the lamp offers at once), offered,
   handed over (the stand-in's `new`), the answer read (its `show`), told,
   and heard whole (not cut short, with both events in the lamp's words).
   `TASKS=` works as for `ask-again.sh`. Nothing reaches a real calendar.
-- `email.sh LABEL FIXTURE`, the same for email: "Hey Lamp, did I get any
-  email from the office today?", with the stand-in answering with two
+- `email.sh LABEL FIXTURE` does the same for email. "Hey Lamp, ask Claude Code
+  on my computer to check for email from the office today." The stand-in answers with two
   made-up messages. Both scripts set their ask, the stand-in's answer and
   two words of it, and run `account-ask.sh`.
 
 - `full-look-row.sh LABEL`, about 35 minutes (#2998, the product's full look): on a lamp on the
   product units with #2998, the eyes' cost of `--sight-from-look` off and on (a `/run` drop-in runs
-  the unit's own line with `--look-on-change on` for the 10 s line's stage times, 4 minutes each,
+  the unit's own line for four minutes each,
   removed on exit and checked removed), then ten "Hey Lamp, what do you see?" asks as installed,
-  each a scene of its own. It prints the medians of "ms a look", "sight file" and "decode", and per
+  each a scene of its own. It prints median milliseconds per look and per
   ask the first and second times the lamp starts speaking after the end of speech was decided (for
   a look, normally "Let me look." and its answer), with what the lamp said. Before each change to
   the eyes and each ask it waits for 45 s of quiet (`quiet_gate.sh`, up to `QUIET_MAX`, 900 s).
@@ -180,9 +167,8 @@ the lamp's OpenClaw does it, and does the voice say how far it is (`docs/tasks.m
 `task`) keeps a record; makes, skill runs and hard asks are out of this kit. Each leg writes a verdict file under
 `$PLAYED_OUT/scenarios/work-records-LABEL/` (`L0.json` … `putback.json`, `verdict.txt`, `run.log`).
 
-- **L0, setup.** Reads the installed builds and lamp-tasks' `LAMP_LAMP_ENGINE`. Not `openclaw`: a
-  drop-in sets it (`lamp-tasks.service.d/zz-7930-row-engine.conf`), logged to
-  `/home/orangepi/changes.txt`. Stages both binaries (SHA-256 checked on the lamp, the installed ones
+- **L0, setup.** Reads the installed builds and asks lamp-tasks for its lamp target's engine. Not
+  OpenClaw: refused with nothing staged (choose OpenClaw in the app, then run again). Stages both binaries (SHA-256 checked on the lamp, the installed ones
   kept beside a state file in `/var/tmp/work-records-7930`), restarts only lamp-tasks and lamp-voice,
   and waits until lamp-tasks answers with its lamp target on OpenClaw. A state file left by an earlier
   run is put back first (as below, round-aware) and the run goes on; when that put-back fails, it stops

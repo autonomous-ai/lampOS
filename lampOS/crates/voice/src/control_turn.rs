@@ -4,7 +4,7 @@
 //! carried out by the coordinator.
 //!
 //! - **Opened** as a tap on the head opens one: the listening cue and face,
-//!   then a window of [`OPEN_FOR_US`] in which the next line the person
+//!   then a window of [`ONE_REPLY_WINDOW_US`] in which the next line the person
 //!   starts is answered as spoken to the lamp. With a prompt, the lamp says
 //!   it first, as a written say, and the window opens when it has been
 //!   heard whole. The asker is told `begun`, with the turn's id, as the
@@ -27,17 +27,13 @@
 //!   end a computer's turn as any other ([`ControlTurns::cancelled`]).
 //!
 //! The journal names the skill and the turn's id, never a word heard.
+use crate::attention::ONE_REPLY_WINDOW_US;
 use crate::say::{Answer, Outcome, Ticket};
 use std::sync::{
     atomic::{AtomicU64, Ordering},
     mpsc,
 };
 
-/// How long after a computer's turn opens a line the person starts is
-/// answered as spoken to the lamp. Longer than the tap's
-/// ([`crate::attention::TAPPED_BEFORE_US`]): the person was not the one who
-/// asked, and may need a moment to notice. The design's 8 s, not measured.
-pub const OPEN_FOR_US: u64 = 8_000_000;
 /// Why a turn whose window passed unused is dropped.
 pub const NOBODY_SPOKE: &str = "nobody spoke";
 /// Why a turn its computer ended is dropped, when nothing was answered.
@@ -148,9 +144,6 @@ struct Turn {
     /// The start's ticket, until its outcome is told.
     asker: Option<Ticket>,
     phase: Phase,
-    /// The language its lines are heard in, if its start asked for one
-    /// ([`crate::turn_language`]); set once, as the turn opens.
-    language: Option<crate::turn_language::TurnLanguage>,
 }
 
 impl Turn {
@@ -173,7 +166,7 @@ impl Turn {
             self.continues
                 .map(|old| format!(", continuing turn {old}"))
                 .unwrap_or_default(),
-            OPEN_FOR_US / 1_000_000
+            ONE_REPLY_WINDOW_US / 1_000_000
         );
     }
 }
@@ -224,7 +217,6 @@ impl ControlTurns {
             skill: asker.skill().to_owned(),
             asker: Some(asker),
             phase: Phase::Open { since_us: at_us },
-            language: None,
         };
         turn.open(at_us);
         self.turn = Some(turn);
@@ -244,31 +236,8 @@ impl ControlTurns {
             skill: asker.skill().to_owned(),
             asker: Some(asker),
             phase: Phase::Prompting(answered),
-            language: None,
         });
         said
-    }
-
-    /// The turn just opened or begun with a prompt is heard in `language`
-    /// ([`crate::turn_language`]); none, or no turn, changes nothing.
-    pub fn heard_in(&mut self, language: Option<crate::turn_language::TurnLanguage>) {
-        if let Some(turn) = self.turn.as_mut() {
-            turn.language = language;
-        }
-    }
-
-    /// The language a line that begins at `at_us` is heard in: the turn's,
-    /// when the line would be taken into it ([`Self::admitted`]'s rule: its
-    /// prompt's, its window open, or its conversation not yet answered),
-    /// else none. Asks nothing of the turn.
-    pub fn language_at(&self, at_us: u64) -> Option<crate::turn_language::TurnLanguage> {
-        let turn = self.turn.as_ref()?;
-        let takes = match &turn.phase {
-            Phase::Prompting(_) => true,
-            Phase::Open { since_us } => at_us <= since_us.saturating_add(OPEN_FOR_US),
-            Phase::Grown { answered, .. } => !*answered,
-        };
-        takes.then_some(turn.language).flatten()
     }
 
     /// The person's line was admitted as `request` at `at_us`: whether it
@@ -282,7 +251,7 @@ impl ControlTurns {
         let prompting = match &turn.phase {
             Phase::Prompting(_) => true,
             Phase::Open { since_us } => {
-                if at_us > since_us.saturating_add(OPEN_FOR_US) {
+                if at_us > since_us.saturating_add(ONE_REPLY_WINDOW_US) {
                     return false;
                 }
                 false
@@ -347,7 +316,7 @@ impl ControlTurns {
                 over = true;
             }
             Phase::Open { since_us } => {
-                if now_us > since_us.saturating_add(OPEN_FOR_US) {
+                if now_us > since_us.saturating_add(ONE_REPLY_WINDOW_US) {
                     turn.tell(Outcome::Dropped(NOBODY_SPOKE.into()));
                     over = true;
                 }
@@ -491,7 +460,7 @@ mod tests {
     }
 
     #[test]
-    fn the_window_opens_with_an_id_and_a_line_within_eight_seconds_is_the_turns() {
+    fn the_window_opens_with_an_id_and_accepts_even_the_last_moment_of_a_normal_reply() {
         let mut turns = ControlTurns::default();
         let (asker, answered) = ticket_for_test("control");
         let id = turns.open(asker, 10 * S);
@@ -499,19 +468,21 @@ mod tests {
             answers(&answered),
             vec![Answer::BegunTurn { at_us: 10 * S, id }]
         );
-        assert_eq!(OPEN_FOR_US, 8 * S);
+        let last = 10 * S + ONE_REPLY_WINDOW_US;
+        turns.tick(19 * S, None, false, false);
+        assert!(turns.going_on(), "the old eight-second cutoff is gone");
         // Within the window, at its last moment too.
-        turns.tick(10 * S + OPEN_FOR_US, None, false, false);
-        assert!(turns.admitted(7, 10 * S + OPEN_FOR_US));
+        turns.tick(last, None, false, false);
+        assert!(turns.admitted(7, last));
         // Its answer sounds, then ends: spoken.
-        turns.tick(19 * S, Some((7, false)), false, false);
-        turns.tick(20 * S, Some((7, true)), false, false);
+        turns.tick(last + S, Some((7, false)), false, false);
+        turns.tick(last + 2 * S, Some((7, true)), false, false);
         assert!(answers(&answered).is_empty());
-        turns.tick(21 * S, None, false, false);
+        turns.tick(last + 3 * S, None, false, false);
         assert_eq!(answers(&answered), vec![Answer::Done(Outcome::Spoken)]);
         // The conversation goes on, and may still be ended, until quiet.
         assert!(turns.ends(id));
-        turns.tick(40 * S, None, false, true);
+        turns.tick(last + 10 * S, None, false, true);
         assert!(!turns.going_on());
         assert!(!turns.ends(id));
     }
@@ -579,8 +550,13 @@ mod tests {
         let (asker, answered) = ticket_for_test("control");
         turns.open(asker, 10 * S);
         let _ = answers(&answered);
-        assert!(!turns.admitted(3, 10 * S + OPEN_FOR_US + 1));
-        turns.tick(10 * S + OPEN_FOR_US + 1, Some((3, true)), false, false);
+        assert!(!turns.admitted(3, 10 * S + ONE_REPLY_WINDOW_US + 1));
+        turns.tick(
+            10 * S + ONE_REPLY_WINDOW_US + 1,
+            Some((3, true)),
+            false,
+            false,
+        );
         assert_eq!(
             answers(&answered),
             vec![Answer::Done(Outcome::Dropped(NOBODY_SPOKE.into()))]
@@ -631,9 +607,9 @@ mod tests {
             vec![Answer::BegunTurn { at_us: 8 * S, id }]
         );
         // The window runs from the prompt's end.
-        turns.tick(8 * S + OPEN_FOR_US, None, false, false);
+        turns.tick(8 * S + ONE_REPLY_WINDOW_US, None, false, false);
         assert!(turns.going_on());
-        turns.tick(8 * S + OPEN_FOR_US + 1, None, false, false);
+        turns.tick(8 * S + ONE_REPLY_WINDOW_US + 1, None, false, false);
         assert_eq!(
             answers(&answered),
             vec![Answer::Done(Outcome::Dropped(NOBODY_SPOKE.into()))]
@@ -668,12 +644,12 @@ mod tests {
         let mut turns = ControlTurns::default();
         let (asker, answered) = ticket_for_test("control");
         let old = turns.open(asker, 10 * S);
-        turns.tick(10 * S + OPEN_FOR_US + 1, None, false, false);
+        turns.tick(10 * S + ONE_REPLY_WINDOW_US + 1, None, false, false);
         let _ = answers(&answered);
         // An old id names nothing, and nothing goes on.
         assert!(!turns.ends(old));
         let (asker, answered) = ticket_for_test("control");
-        let id = turns.open(asker, 30 * S);
+        let id = turns.open(asker, 31 * S);
         assert_ne!(id, old);
         let _ = answers(&answered);
         assert!(!turns.ends(old));
@@ -755,61 +731,5 @@ mod tests {
         );
         // The prompt's asker hears nothing until its prompt is said.
         assert!(answers(&third).is_empty());
-    }
-
-    /// A turn's language is heard only by a line the turn would take
-    /// (`admitted`'s rule), and by no line once the turn is over: not the
-    /// window passed, not an answered conversation, not a turn that is gone.
-    #[test]
-    fn a_turns_language_is_heard_only_by_the_lines_it_takes() {
-        use crate::turn_language::TurnLanguage::Multi;
-        let mut turns = ControlTurns::default();
-        assert_eq!(turns.language_at(10 * S), None);
-        let (asker, answered) = ticket_for_test("control");
-        turns.open(asker, 10 * S);
-        let _ = answers(&answered);
-        // Opened with no language: the lamp's own.
-        assert_eq!(turns.language_at(11 * S), None);
-        turns.heard_in(Some(Multi));
-        assert_eq!(turns.language_at(11 * S), Some(Multi));
-        assert_eq!(turns.language_at(10 * S + OPEN_FOR_US), Some(Multi));
-        // The window passed: such a line is the person's own, not the turn's.
-        assert_eq!(turns.language_at(10 * S + OPEN_FOR_US + 1), None);
-        // The same rule `admitted` applies.
-        assert!(!turns.admitted(1, 10 * S + OPEN_FOR_US + 1));
-    }
-
-    #[test]
-    fn a_grown_turns_language_goes_on_until_its_answer_is_over() {
-        use crate::turn_language::TurnLanguage::Multi;
-        let mut turns = ControlTurns::default();
-        let (asker, answered) = ticket_for_test("control");
-        turns.open(asker, 10 * S);
-        turns.heard_in(Some(Multi));
-        let _ = answers(&answered);
-        assert!(turns.admitted(7, 11 * S));
-        // Its conversation goes on in it, whenever the next line begins.
-        assert_eq!(turns.language_at(40 * S), Some(Multi));
-        turns.ended_by_its_computer();
-        assert!(!turns.going_on());
-        assert_eq!(turns.language_at(41 * S), None);
-    }
-
-    #[test]
-    fn a_prompted_turn_is_heard_in_its_language_and_a_newer_turn_does_not_inherit_it() {
-        use crate::turn_language::TurnLanguage::Multi;
-        let mut turns = ControlTurns::default();
-        let (asker, _answered) = ticket_for_test("control");
-        let _said = turns.prompt(asker);
-        turns.heard_in(Some(Multi));
-        assert_eq!(turns.language_at(5 * S), Some(Multi));
-        // The same computer's next turn, with no language of its own.
-        let (asker, _next) = ticket_for_test("control");
-        turns.open(asker, 6 * S);
-        assert_eq!(turns.language_at(7 * S), None);
-        // Cancelled by the person: gone.
-        turns.heard_in(Some(Multi));
-        turns.cancelled(MUTED);
-        assert_eq!(turns.language_at(8 * S), None);
     }
 }

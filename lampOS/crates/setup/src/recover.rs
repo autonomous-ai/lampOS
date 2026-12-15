@@ -1,6 +1,6 @@
 //! A set-up lamp whose saved network is gone opens setup's own hotspot after
 //! 90 s, so a new router never needs a reset (#3020, `docs/setup.md`, "When
-//! the saved network is gone"). Off unless `LAMP_WIFI_RECOVERY=on`.
+//! the saved network is gone").
 //!
 //! The policy here is pure: [`Recovery::step`] takes what was seen and the
 //! time, and says what to do. V1 did the same in the parent repository's
@@ -10,6 +10,14 @@
 //! (joined to a known network's radio) never opens the hotspot, nor while
 //! setup or a Wi-Fi change runs. Its own network still in reach but not
 //! joining (a changed password) is gone: that is a case it is for.
+//!
+//! On the lamp it keeps trying (`docs/setup.md`, "When the saved network
+//! is gone"), a lost network never opens the hotspot: the lamp keeps trying
+//! its saved network, as a phone does, its station started again after 90 s
+//! off every known network and then less often, at most every
+//! [`RETRY_MOST_MS`], while wpa_supplicant scans by itself in between. The
+//! hotspot opens only when the person asks, with the reset pinhole's short
+//! press ([`Recovery::ask`], `LAMP_RESET_OPENS_SETUP`).
 
 /// How long the lamp must be off every known network, and not joining
 /// one, before the hotspot opens: V1's `wifiLossGrace`.
@@ -47,8 +55,6 @@ pub const JOIN_WAIT_MS: u64 = 45_000;
 pub const ON_FILE: &str = "/run/lampos-setup-recover/on";
 /// What setup's status says while recovering (`runtime_phase`).
 pub const RECOVERING: &str = "recovering";
-/// The switch, exactly `on`.
-pub const SWITCH: &str = "LAMP_WIFI_RECOVERY";
 /// What the lamp says as the hotspot first opens for a loss (#3743, agreed
 /// with Sixth on #3020): what happened and what to do, with no control named
 /// and nothing erased; and that it keeps trying its saved network by itself
@@ -72,9 +78,30 @@ pub const SAY_AGAIN_WITHIN_MS: u64 = 60_000;
 /// leaves its own lost line to this one only once it is here (#5550).
 pub const TOLD_FILE: &str = "/run/lampos-setup-recover/told";
 
-/// Whether the switch's value turns recovery on.
-pub fn on(value: Option<&str>) -> bool {
-    value == Some("on")
+/// Keeping on trying, the longest gap between two starts of the station
+/// while the lamp is off every known network: the first is after
+/// [`LOSS_GRACE_MS`], each next gap twice the last, up to this.
+pub const RETRY_MOST_MS: u64 = 600_000;
+/// How long a hotspot the person asked for ([`Recovery::ask`]) stays open
+/// before the saved network is tried again, with no phone on it: time to
+/// find the app and join it. A phone on it holds it [`PHONE_HOLDS_MS`] more,
+/// and a setup run on its page as long as it takes steps, as for a loss.
+pub const ASKED_HOLDS_MS: u64 = 600_000;
+/// The signal `lamp-setup watch-reset` sends `lamp-setup recover`'s main
+/// process for the pinhole's short press ([`ask_argv`]).
+pub const ASK_SIGNAL: &str = "SIGUSR1";
+
+/// The command `watch-reset` runs to ask `recover` for setup's hotspot.
+pub fn ask_argv() -> Vec<String> {
+    [
+        "/usr/bin/systemctl",
+        "kill",
+        "--kill-whom=main",
+        &format!("--signal={ASK_SIGNAL}"),
+        "lamp-setup-recover.service",
+    ]
+    .map(str::to_owned)
+    .into()
 }
 
 /// One look at the lamp's Wi-Fi.
@@ -104,6 +131,12 @@ pub enum Act {
     OpenHotspot,
     /// Close it and try the saved network (`device-sta-mode`).
     Rejoin,
+    /// Open setup's hotspot and page as the person asked ([`Recovery::ask`]):
+    /// no line, the person knows why.
+    OpenAsked,
+    /// Keeping on trying: no hotspot open, start the station again
+    /// (`device-sta-mode`), the saved network tried afresh.
+    Retry,
 }
 
 /// Where the lamp is.
@@ -120,6 +153,11 @@ pub enum State {
     },
     /// Trying the saved network until then.
     Rejoining {
+        until_ms: u64,
+    },
+    /// Keeping on trying: the station started again, no hotspot, its try
+    /// until then.
+    Retrying {
         until_ms: u64,
     },
 }
@@ -147,6 +185,14 @@ pub struct Recovery {
     dropped_for: Option<u64>,
     /// This look ended it: [`Recovery::dropped_stale`].
     dropped: bool,
+    /// Keeping on trying: a loss never opens the hotspot.
+    keep_trying: bool,
+    /// Keeping on trying: how long off every known network before the
+    /// station is started again, from [`LOSS_GRACE_MS`], doubling to
+    /// [`RETRY_MOST_MS`]; back to the first once online.
+    retry_gap_ms: u64,
+    /// The hotspot open now is one the person asked for ([`Recovery::ask`]).
+    asked: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -167,11 +213,39 @@ impl Default for Recovery {
             stepped_ms: None,
             dropped_for: None,
             dropped: false,
+            keep_trying: false,
+            retry_gap_ms: LOSS_GRACE_MS,
+            asked: false,
         }
     }
 }
 
 impl Recovery {
+    /// Keeping on trying (`keep_trying`): a lost network never opens
+    /// the hotspot, and the station is started again instead.
+    pub fn keeping_on(keep_trying: bool) -> Self {
+        Self {
+            keep_trying,
+            ..Self::default()
+        }
+    }
+
+    /// The person asked for setup's hotspot at `now_ms` (the reset
+    /// pinhole's short press): opened at once, held [`ASKED_HOLDS_MS`]
+    /// before the saved network is tried again. `None` while it is open
+    /// already, or while setup or a Wi-Fi change has the radio (the last
+    /// look's `busy`).
+    pub fn ask(&mut self, now_ms: u64) -> Option<Act> {
+        if self.busy || matches!(self.state, State::Hotspot { .. }) {
+            return None;
+        }
+        self.state = State::Hotspot {
+            retry_ms: now_ms.saturating_add(ASKED_HOLDS_MS),
+        };
+        self.asked = true;
+        Some(Act::OpenAsked)
+    }
+
     pub fn state(&self) -> State {
         self.state
     }
@@ -267,8 +341,13 @@ impl Recovery {
         if self.dropped {
             self.dropped_for = self.stepped_ms;
         }
+        // A hotspot the person asked for is opened over a lamp that may still
+        // read its station's address while the radio turns: online ends it
+        // only once a setup run on its page has joined a network; with none,
+        // its retry does.
+        let asked_open = self.asked && matches!(self.state, State::Hotspot { .. }) && seen.run == 0;
         let (state, act) = match self.state {
-            _ if seen.online => (State::Online, None),
+            _ if seen.online && !asked_open => (State::Online, None),
             State::Online => (State::Lost { since_ms: now_ms }, None),
             // Slow, or someone else at the radio: the 90 s start again, so
             // only a whole 90 s off every known network opens it. A setup
@@ -278,12 +357,29 @@ impl Recovery {
             State::Lost { .. } if seen.associated || holds => {
                 (State::Lost { since_ms: now_ms }, None)
             }
-            State::Lost { since_ms } if now_ms.saturating_sub(since_ms) >= LOSS_GRACE_MS => (
-                State::Hotspot {
-                    retry_ms: now_ms.saturating_add(RETRY_EVERY_MS),
-                },
-                Some(Act::OpenHotspot),
-            ),
+            // Kept on trying: the station again, never the hotspot, each
+            // gap twice the last up to [`RETRY_MOST_MS`].
+            State::Lost { since_ms }
+                if self.keep_trying && now_ms.saturating_sub(since_ms) >= self.retry_gap_ms =>
+            {
+                self.retry_gap_ms = self.retry_gap_ms.saturating_mul(2).min(RETRY_MOST_MS);
+                (
+                    State::Retrying {
+                        until_ms: now_ms.saturating_add(JOIN_WAIT_MS),
+                    },
+                    Some(Act::Retry),
+                )
+            }
+            State::Lost { since_ms }
+                if !self.keep_trying && now_ms.saturating_sub(since_ms) >= LOSS_GRACE_MS =>
+            {
+                (
+                    State::Hotspot {
+                        retry_ms: now_ms.saturating_add(RETRY_EVERY_MS),
+                    },
+                    Some(Act::OpenHotspot),
+                )
+            }
             State::Lost { since_ms } => (State::Lost { since_ms }, None),
             // Every 2 min, never during a setup run that takes steps (one
             // quiet 10 min holds it no more, #8484), and from under a phone
@@ -314,6 +410,11 @@ impl Recovery {
             State::Rejoining { .. } if seen.associated || holds => {
                 (State::Lost { since_ms: now_ms }, None)
             }
+            // Kept on trying, a try from the asked hotspot that did not
+            // join is lost afresh on the station, never the hotspot again.
+            State::Rejoining { until_ms } if now_ms >= until_ms && self.keep_trying => {
+                (State::Lost { since_ms: now_ms }, None)
+            }
             State::Rejoining { until_ms } if now_ms >= until_ms => (
                 State::Hotspot {
                     retry_ms: now_ms.saturating_add(RETRY_EVERY_MS),
@@ -321,10 +422,20 @@ impl Recovery {
                 Some(Act::OpenHotspot),
             ),
             State::Rejoining { until_ms } => (State::Rejoining { until_ms }, None),
+            // Slow, busy or run out: lost afresh, its next start of the
+            // station after the gap now due.
+            State::Retrying { until_ms } if seen.associated || holds || now_ms >= until_ms => {
+                (State::Lost { since_ms: now_ms }, None)
+            }
+            State::Retrying { until_ms } => (State::Retrying { until_ms }, None),
         };
+        if !matches!(state, State::Hotspot { .. }) {
+            self.asked = false;
+        }
         if state == State::Online {
             self.told = false;
             self.again = None;
+            self.retry_gap_ms = LOSS_GRACE_MS;
         }
         self.state = state;
         act

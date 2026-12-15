@@ -1,4 +1,4 @@
-//! Replays `lamp-eyes --glance-log` files offline and scores the change
+//! Replays historical glance files offline and scores the change
 //! bar's rules on them: `cargo run -q -p lamp-eyes --example glance_replay
 //! LOG...`. For each log: the glances, the share of empty-room glances each
 //! rule would skip, and, if a face was found, how many looks after the first
@@ -21,7 +21,7 @@
 use std::collections::BTreeSet;
 
 const CELLS: usize = 768;
-/// The change bar's constants, as in `lamp_eyes::change`.
+/// The change bar's constants, as used when collecting the files.
 const GREYS: u8 = 12;
 const CHANGED_CELLS: usize = 3;
 const SETTLE_GLANCES: u32 = 2;

@@ -76,6 +76,12 @@ fn default_agent_folder() -> PathBuf {
 fn default_auto_update_off() -> PathBuf {
     lamp_msgs::AUTO_UPDATE_OFF.into()
 }
+fn default_speaker_boost_dropin() -> PathBuf {
+    lamp_msgs::speaker_boost::DROPIN.into()
+}
+fn default_quiet_hours() -> PathBuf {
+    lamp_local_time::QUIET_HOURS_FILE.into()
+}
 fn default_monitor_dropin() -> PathBuf {
     crate::change::MONITOR_DROPIN.into()
 }
@@ -194,6 +200,17 @@ pub struct Config {
     /// lamp-update reads each round. The reset's plan removes it.
     #[serde(default = "default_auto_update_off")]
     pub auto_update_off: PathBuf,
+    /// The owner's Loudness boost (`speaker_boost`, `crate::change`):
+    /// `lamp_msgs::speaker_boost::DROPIN` on the image's speaker unit while
+    /// it is on, root's, 0644. The reset's plan removes it.
+    #[serde(default = "default_speaker_boost_dropin")]
+    pub speaker_boost_dropin: PathBuf,
+    /// The owner's quiet hours from the app (`quiet.set`,
+    /// `lamp_local_time::QUIET_HOURS_FILE`): one line, `HH:MM-HH:MM`, there
+    /// while on, root's, 0644, which every part reads at each check. The
+    /// reset's plan removes it, so quiet hours are off again.
+    #[serde(default = "default_quiet_hours")]
+    pub quiet_hours: PathBuf,
     /// The folder of the owner's face expressions and room sounds yeses
     /// (`lamp_msgs::consent::FOLDER`, 0750 `root:lampos`), written from the
     /// app's `consent.set` (`crate::change`, #5500) and by the voice's
@@ -226,7 +243,7 @@ pub struct Config {
 }
 
 /// The configuration's fields, as [`read`] knows them.
-pub const FIELDS: [&str; 31] = [
+pub const FIELDS: [&str; 33] = [
     "listen",
     "marker",
     "credential",
@@ -252,6 +269,8 @@ pub const FIELDS: [&str; 31] = [
     "monitor_dropin",
     "monitor_kept",
     "auto_update_off",
+    "speaker_boost_dropin",
+    "quiet_hours",
     "consent",
     "privacy_light",
     "web_start",
@@ -297,6 +316,8 @@ impl Config {
             &self.monitor_dropin,
             &self.monitor_kept,
             &self.auto_update_off,
+            &self.speaker_boost_dropin,
+            &self.quiet_hours,
             &self.consent,
         ] {
             if !path.is_absolute() {
@@ -663,7 +684,7 @@ pub fn check(request: &SetupRequest, config: &Config) -> Result<Accepted, String
     let language = language(given);
     if language.is_none() && !given.is_empty() {
         eprintln!(
-            "lamp-setup: the request's language is not one of en, vi, ja, zh, ko, fr, da; none is written"
+            "lamp-setup: the request's language is not one of en, vi, ja, zh, ko, fr, da, es; none is written"
         );
     }
     Ok(Accepted {
@@ -740,12 +761,12 @@ pub fn zone_known(zone: &str, zoneinfo: &Path) -> bool {
         && &magic == b"TZif"
 }
 
-/// The languages the lamp speaks (#4473, fr #8381, da #9703), as the voice reads them
+/// The languages the lamp speaks (#4473, fr #8381, da #9703, es #10520), as the voice reads them
 /// (`crates/voice/src/language.rs`).
-pub const LANGUAGES: [&str; 7] = ["en", "vi", "ja", "zh", "ko", "fr", "da"];
+pub const LANGUAGES: [&str; 8] = ["en", "vi", "ja", "zh", "ko", "fr", "da", "es"];
 
 /// Why a language is refused: the app shows it.
-pub const LANGUAGE_REFUSED: &str = "language must be one of en, vi, ja, zh, ko, fr, da";
+pub const LANGUAGE_REFUSED: &str = "language must be one of en, vi, ja, zh, ko, fr, da, es";
 
 /// `text` as one of [`LANGUAGES`], exactly; anything else is none.
 pub fn language(text: &str) -> Option<&'static str> {
@@ -778,7 +799,7 @@ pub trait Save {
         lamp_msgs::consent::reports_by_default()
     }
     fn marker(&mut self) -> io::Result<()>;
-    /// A new lamp's first speaker volume (#5551, `LAMP_FIRST_VOLUME=on`),
+    /// A new lamp's first speaker volume (#5551),
     /// just before the marker: best effort, it never fails setup. Nothing
     /// by default: only [`Files`] sets it, and [`NetworkOnly`] never does.
     fn first_volume(&mut self) {}
@@ -1031,6 +1052,13 @@ impl Files<'_> {
         let temporary = stage(&self.0.monitor_dropin, bytes, 0o644)?;
         put_in_place(&temporary, &self.0.monitor_dropin)
     }
+
+    /// The Loudness boost's drop-in, `bytes` exactly, 644 root, its folder
+    /// made, written beside and renamed into place.
+    pub fn speaker_boost_dropin(&mut self, bytes: &[u8]) -> io::Result<()> {
+        let temporary = stage(&self.0.speaker_boost_dropin, bytes, 0o644)?;
+        put_in_place(&temporary, &self.0.speaker_boost_dropin)
+    }
 }
 
 impl Save for Files<'_> {
@@ -1119,11 +1147,9 @@ impl Save for Files<'_> {
     }
     fn first_volume(&mut self) {
         use crate::first_volume;
-        if first_volume::on(std::env::var(first_volume::ENVIRONMENT).ok().as_deref()) {
-            first_volume::apply(crate::reset::run_within, |line| {
-                eprintln!("lamp-setup: {line}");
-            });
-        }
+        first_volume::apply(crate::reset::run_within, |line| {
+            eprintln!("lamp-setup: {line}");
+        });
     }
     fn first_update(&mut self) {
         use crate::first_update;

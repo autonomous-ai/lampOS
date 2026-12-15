@@ -1,22 +1,21 @@
 //! The owner's language (#4473 (a), the voice side): English, Vietnamese,
-//! Japanese, Chinese, Korean, French or Danish, from one line in the file [`FILE_ENVIRONMENT`] names
+//! Japanese, Chinese, Korean, French, Danish or Spanish, from one line in the file [`FILE_ENVIRONMENT`] names
 //! (the product's `/etc/lampOS/setup/language`). A missing file, an empty
 //! one, `en` or a value this build does not know (said in the journal)
 //! is English, and nothing below changes: the speech-to-text's language, the
 //! character, the voice and its model stay as they are today.
 //!
-//! For `vi`, `ja`, `zh`, `ko`, `fr` or `da`:
-//! - speech to text is told the language (over `stt_language`), and Flux,
-//!   English only, is left for Nova-3 by its own rule;
+//! For `vi`, `ja`, `zh`, `ko`, `fr`, `da` or `es`:
+//! - speech to text is told the language (over `stt_language`);
 //! - the character's "Always speak English" becomes the chosen language's
 //!   ([`instruction`]); the call name stays "Lamp";
-//! - ElevenLabs speaks with [`SPEECH_MODEL`], which speaks all six, in the
+//! - ElevenLabs speaks with [`SPEECH_MODEL`], which speaks all seven, in the
 //!   language's voice from V1's table ([`Language::voice`]); Korean keeps the
 //!   voice's own model, English's, in a voice of its own (Kanna,
 //!   [`Language::speech_model`]);
 //! - the English-only gates follow it: a cut-in with no English word is no
 //!   fragment, a turn heard in another script is asked again (#926) only in
-//!   a Latin-script language (Vietnamese, French, Danish), and the stop stream listens only
+//!   a Latin-script language (Vietnamese, French, Danish, Spanish), and the stop stream listens only
 //!   in a language it has words for (Vietnamese, #2939), in that language;
 //! - at start, a language other than the last one announced is said once in
 //!   its own words ([`announce`]), and recorded in [`SAID_PATH`].
@@ -31,7 +30,8 @@ pub const FILE_ENVIRONMENT: &str = "LAMP_LANGUAGE_FILE";
 /// The language last announced, one code a line; absent is English.
 pub const SAID_PATH: &str = "/var/lib/lampOS/voice/language-said";
 
-/// The ElevenLabs model for Vietnamese, Japanese, Chinese, French and Danish
+/// The ElevenLabs model for Vietnamese, Japanese, Chinese, French, Danish and
+/// Spanish
 /// (`docs/second-voice.md`, "The owner's language").
 pub const SPEECH_MODEL: &str = "eleven_flash_v2_5";
 
@@ -54,6 +54,7 @@ pub enum Language {
     Korean,
     French,
     Danish,
+    Spanish,
 }
 
 impl Language {
@@ -67,8 +68,9 @@ impl Language {
             "ko" => Ok(Some(Self::Korean)),
             "fr" => Ok(Some(Self::French)),
             "da" => Ok(Some(Self::Danish)),
+            "es" => Ok(Some(Self::Spanish)),
             other => Err(format!(
-                "the language {:?} is not one this lamp speaks (en, vi, ja, zh, ko, fr, da): English",
+                "the language {:?} is not one this lamp speaks (en, vi, ja, zh, ko, fr, da, es): English",
                 other.chars().take(16).collect::<String>()
             )),
         }
@@ -83,6 +85,7 @@ impl Language {
             Self::Korean => "ko",
             Self::French => "fr",
             Self::Danish => "da",
+            Self::Spanish => "es",
         }
     }
 
@@ -105,7 +108,10 @@ impl Language {
     /// [`SPEECH_MODEL`], which speaks French, until a French speaker's
     /// listening test picks one. V1 had no Danish voice either (#9703): Danish
     /// speaks in the same Rachel on [`SPEECH_MODEL`], which speaks Danish,
-    /// until a Danish speaker's listening test picks one.
+    /// until a Danish speaker's listening test picks one. V1 had no Spanish
+    /// voice either (#10520): Spanish speaks in the same Rachel on
+    /// [`SPEECH_MODEL`], which speaks Spanish, until a Spanish speaker's
+    /// listening test picks one.
     pub fn voice(self) -> &'static str {
         match self {
             Self::Vietnamese => "Ngan",
@@ -114,6 +120,7 @@ impl Language {
             Self::Korean => "Kanna",
             Self::French => "Rachel",
             Self::Danish => "Rachel",
+            Self::Spanish => "Rachel",
         }
     }
 
@@ -135,7 +142,10 @@ impl Language {
     /// Whether it is written in the Latin script, as English is: #926's
     /// check for a turn heard in another script still holds for it.
     pub fn latin_script(self) -> bool {
-        matches!(self, Self::Vietnamese | Self::French | Self::Danish)
+        matches!(
+            self,
+            Self::Vietnamese | Self::French | Self::Danish | Self::Spanish
+        )
     }
 
     /// Said once when the lamp starts speaking it.
@@ -147,6 +157,7 @@ impl Language {
             Self::Korean => "이제부터 한국어로 말할게요.",
             Self::French => "D'accord, je parlerai français à partir de maintenant.",
             Self::Danish => "Okay, fra nu af taler jeg dansk.",
+            Self::Spanish => "Listo, desde ahora te hablo en español.",
         }
     }
 }
@@ -188,16 +199,17 @@ pub const UNPLUG_UPDATING: &str = "I'm in the middle of an update, so I can't tu
 /// talking with it: once, before the switch restarts it.
 pub const UPDATING_NOW: &str = "I'm updating now. I'll be back in a minute.";
 
-/// [`UPDATING_NOW`] in Vietnamese, Japanese, Chinese, Korean, French and Danish. Kept out of
+/// [`UPDATING_NOW`] in Vietnamese, Japanese, Chinese, Korean, French, Danish and Spanish. Kept out of
 /// [`FIXED_LINES`]: it is said through the model's route as written, never
 /// from the speech cache.
-const UPDATING_NOW_WORDS: [&str; 6] = [
+const UPDATING_NOW_WORDS: [&str; 7] = [
     "Mình cập nhật phần mềm nhé, một phút nữa mình quay lại.",
     "今からソフトウェアを更新します。1分ほどで戻ります。",
     "我现在要更新软件，一分钟后回来。",
     "지금 소프트웨어를 업데이트할게요. 1분 뒤에 돌아올게요.",
     "Je fais une mise à jour. Je reviens dans une minute.",
     "Jeg opdaterer nu. Jeg er tilbage om et minut.",
+    "Me estoy actualizando. Vuelvo en un minuto.",
 ];
 
 /// [`UPDATING_NOW`] in `language`, English for none.
@@ -212,28 +224,20 @@ pub fn updating_now(language: Option<Language>) -> &'static str {
 pub const UPDATE_DONE: &str = "I'm back. The update is done.";
 
 /// [`UPDATE_DONE`] in the languages of [`UPDATING_NOW_WORDS`], said the same way.
-const UPDATE_DONE_WORDS: [&str; 6] = [
+const UPDATE_DONE_WORDS: [&str; 7] = [
     "Mình quay lại rồi, cập nhật xong rồi nhé.",
     "戻りました。更新が終わりました。",
     "我回来了，更新完成了。",
     "다시 왔어요. 업데이트가 끝났어요.",
     "Je suis de retour. La mise à jour est terminée.",
     "Jeg er tilbage. Opdateringen er færdig.",
+    "Ya volví. La actualización terminó.",
 ];
 
 /// [`UPDATE_DONE`] in `language`, English for none.
 pub fn update_done(language: Option<Language>) -> &'static str {
     language.map_or(UPDATE_DONE, |language| UPDATE_DONE_WORDS[language.column()])
 }
-
-/// What a lamp woken by its name says in place of its "hm?"
-/// (`LAMP_SLEEP_HEARS_NAME=on`, migrate-P2, the design owner on #4877): only
-/// from the speech cache ([`crate::say::tts_cache::TtsCache::wake_line`]).
-pub const WOKEN_BY_NAME_LINE: &str = "Yes?";
-
-/// [`WOKEN_BY_NAME_LINE`] in Vietnamese, Japanese, Chinese, Korean, French and Danish. Kept
-/// out of [`FIXED_LINES`]: a say of "Yes?" isn't this line, and stays "Yes?".
-const WOKEN_BY_NAME_WORDS: [&str; 6] = ["Dạ?", "はい？", "嗯？", "네?", "Oui ?", "Ja?"];
 
 /// A due timer's line when it rings with no link (`LAMP_OFFLINE_RINGS`,
 /// #8632): the usage limit's words (`second_provider::LIMIT_TIMER_DONE`).
@@ -242,9 +246,9 @@ pub const RING_TIMER_DONE: &str = "Your timer is done.";
 pub const RING_REMINDER_DUE: &str = "You have a reminder.";
 
 /// [`RING_TIMER_DONE`] and [`RING_REMINDER_DUE`] in Vietnamese, Japanese,
-/// Chinese, Korean, French and Danish. Kept out of [`FIXED_LINES`], so a lamp with
+/// Chinese, Korean, French, Danish and Spanish. Kept out of [`FIXED_LINES`], so a lamp with
 /// the switch off warms and says exactly what it did.
-const RING_WORDS: [[&str; 6]; 2] = [
+const RING_WORDS: [[&str; 7]; 2] = [
     [
         "Hẹn giờ của bạn đã xong rồi.",
         "タイマーが終わりました。",
@@ -252,6 +256,7 @@ const RING_WORDS: [[&str; 6]; 2] = [
         "타이머가 끝났어요.",
         "Votre minuteur est terminé.",
         "Din timer er færdig.",
+        "Tu temporizador terminó.",
     ],
     [
         "Bạn có một lời nhắc.",
@@ -260,6 +265,7 @@ const RING_WORDS: [[&str; 6]; 2] = [
         "알림이 하나 있어요.",
         "Vous avez un rappel.",
         "Du har en påmindelse.",
+        "Tienes un recordatorio.",
     ],
 ];
 
@@ -274,10 +280,42 @@ pub fn ring_words(language: Option<Language>, timer: bool) -> &'static str {
     }
 }
 
+/// Short cues for a validated due item when no chat model phrases it.
+pub(crate) fn reminder_cue(language: Option<Language>, again: bool) -> &'static str {
+    let (english, localized) = if again {
+        (
+            "Again.",
+            [
+                "Mình nhắc lại nhé.",
+                "もう一度。",
+                "再提醒一次。",
+                "다시 알려드릴게요.",
+                "Je répète.",
+                "Jeg gentager.",
+                "Repito.",
+            ],
+        )
+    } else {
+        (
+            "From earlier.",
+            [
+                "Lời nhắc từ trước.",
+                "先ほどのリマインダーです。",
+                "这是之前的提醒。",
+                "이전 알림이에요.",
+                "Un rappel de tout à l’heure.",
+                "En påmindelse fra tidligere.",
+                "Un recordatorio de antes.",
+            ],
+        )
+    };
+    language.map_or(english, |l| localized[l.column()])
+}
+
 /// The lamp's fixed lines (#4473 (c)), by their English words, in
-/// Vietnamese, Japanese, Chinese, Korean, French and Danish, in that order: said from the
+/// Vietnamese, Japanese, Chinese, Korean, French, Danish and Spanish, in that order: said from the
 /// speech cache in the owner's language, English where a line is not kept.
-const FIXED_LINES: &[(&str, [&str; 6])] = &[
+const FIXED_LINES: &[(&str, [&str; 7])] = &[
     (
         lamp_msgs::GOING_TO_SLEEP,
         [
@@ -287,6 +325,7 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "이제 잘게요. 불이 초록색으로 바뀌면 플러그를 뽑아 주세요.",
             "Je vais dormir. Débranchez-moi quand ma lumière deviendra verte.",
             "Nu sover jeg. Tag stikket ud, når mit lys bliver grønt.",
+            "Me voy a dormir. Desenchúfame cuando mi luz se ponga verde.",
         ],
     ),
     (
@@ -298,6 +337,7 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "잘게요. 제 머리를 한 번 톡 두드리면 깨어날게요.",
             "Je vais dormir. Touchez ma tête pour me réveiller.",
             "Nu sover jeg. Rør ved mit hoved for at vække mig.",
+            "Me voy a dormir. Tócame la cabeza para despertarme.",
         ],
     ),
     (
@@ -309,6 +349,19 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "공장 초기화를 시작합니다.",
             "Réinitialisation aux paramètres d'usine.",
             "Fabriksnulstillingen starter.",
+            "Empieza el restablecimiento de fábrica.",
+        ],
+    ),
+    (
+        lamp_msgs::SETUP_OPENED,
+        [
+            "Mình đã mở chế độ cài đặt. Bạn cài lại Wi-Fi cho mình trong ứng dụng nhé.",
+            "セットアップを開いたよ。アプリでWi-Fiを設定し直してね。",
+            "我已经打开设置了。请在应用里重新设置我的 Wi-Fi。",
+            "설정을 열었어요. 앱에서 제 Wi-Fi를 다시 설정해 주세요.",
+            "La configuration est ouverte. Reconfigurez mon Wi-Fi dans l'application.",
+            "Opsætningen er åben. Indstil mit Wi-Fi igen i appen.",
+            "Abrí la configuración. Vuelve a configurar mi Wi-Fi en la app.",
         ],
     ),
     (
@@ -320,6 +373,7 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "미안해요, 지금 인터넷에 연결할 수 없어요. 곧 돌아올게요.",
             "Désolée, je n'arrive pas à me connecter à Internet pour le moment. Je reviens vite.",
             "Undskyld, jeg kan ikke komme på internettet lige nu. Jeg er snart tilbage.",
+            "Perdón, ahora no puedo conectarme a internet. Vuelvo pronto.",
         ],
     ),
     (
@@ -331,6 +385,7 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "다시 연결됐어요.",
             "Je suis de nouveau connectée.",
             "Jeg er online igen.",
+            "Ya estoy en línea otra vez.",
         ],
     ),
     (
@@ -342,6 +397,7 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "미안해요, 지금은 생각을 할 수가 없어요. 잠깐만 기다려 주세요.",
             "Désolée, j'ai du mal à réfléchir en ce moment. Laissez-moi un instant.",
             "Undskyld, jeg har svært ved at tænke lige nu. Giv mig et øjeblik.",
+            "Perdón, me está costando pensar ahora mismo. Dame un momento.",
         ],
     ),
     (
@@ -353,6 +409,7 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "미안해요, 방금 질문에 답하려는데 문제가 생겼어요. 다시 한 번 물어봐 주세요.",
             "Désolée, je n'ai pas pu répondre. Vous pouvez me redemander ?",
             "Undskyld, det kunne jeg ikke svare på. Vil du spørge mig igen?",
+            "Perdón, no pude responder eso. ¿Me lo preguntas otra vez?",
         ],
     ),
     (
@@ -364,6 +421,7 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "와이파이에 연결할 수 없어요. 와이파이 이름이나 비밀번호를 바꿨다면, 받침대 뒷면에 '리셋'이라고 적힌 구멍을 클립으로 5초 동안 누르고 계세요. 그러면 제가 초기화되고 설정이 처음부터 다시 시작돼요.",
             "Je ne trouve aucun Wi-Fi. Si vous avez changé le nom ou le mot de passe de votre Wi-Fi, enfoncez un trombone dans le trou marqué reset, à l'arrière de mon socle, et maintenez-le cinq secondes. Cela m'efface et relance la configuration.",
             "Jeg kan ikke finde noget Wi-Fi. Hvis du har skiftet navn eller adgangskode på dit Wi-Fi, så stik en papirclips ind i hullet mærket reset bag på min fod, og hold den inde i fem sekunder. Så bliver jeg slettet, og opsætningen starter forfra.",
+            "No encuentro ninguna red Wi-Fi. Si cambiaste el nombre o la contraseña de tu Wi-Fi, mete un clip en el orificio que dice reset, en la parte de atrás de mi base, y mantenlo presionado cinco segundos. Eso me borra y la configuración empieza de nuevo.",
         ],
     ),
     (
@@ -375,6 +433,7 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "와이파이에 연결할 수 없어서 설정 모드를 열었어요. 계속 다시 연결해 볼게요. 앱에서 와이파이를 다시 설정해 주셔도 돼요.",
             "Je n'arrive pas à joindre mon Wi-Fi, alors j'ai ouvert la configuration. Je vais continuer d'essayer, ou reconfigurez mon Wi-Fi dans l'application.",
             "Jeg kan ikke nå mit Wi-Fi, så jeg har åbnet opsætningen. Jeg bliver ved med at prøve, eller du kan indstille mit Wi-Fi igen i appen.",
+            "No puedo conectarme a mi Wi-Fi, así que abrí la configuración. Voy a seguir intentando, o puedes volver a configurar mi Wi-Fi en la app.",
         ],
     ),
     (
@@ -386,6 +445,7 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "로그아웃됐어요. 앱에서 다시 설정해 주세요.",
             "J'ai été déconnectée. Configurez-moi à nouveau dans l'application, s'il vous plaît.",
             "Jeg er blevet logget ud. Sæt mig op igen i appen.",
+            "Se cerró mi sesión. Configúrame de nuevo en la app, por favor.",
         ],
     ),
     // The second route's own words before a look and a search (Thirteen's
@@ -399,6 +459,7 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "잠깐 볼게요.",
             "Je regarde.",
             "Lad mig kigge.",
+            "Déjame ver.",
         ],
     ),
     (
@@ -410,10 +471,25 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "잠깐 확인해 볼게요.",
             "Je vérifie.",
             "Lad mig tjekke.",
+            "Déjame revisar.",
         ],
     ),
-    // Its down lines (`LAMP_SECOND_DOWN_LINE`) and a look that never began
-    // (`LAMP_SECOND_LOOK`), both on in the product: said in the owner's
+    // The other line said over a slow recall, desk time or reminder list
+    // (`LAMP_RECALL_CHECKING_LINE`, #9784).
+    (
+        crate::second_provider::THINKING,
+        [
+            "Để mình nghĩ xem.",
+            "ちょっと考えてみるね。",
+            "我想一想。",
+            "잠깐 생각해 볼게요.",
+            "Laissez-moi réfléchir.",
+            "Lad mig tænke.",
+            "Déjame pensar.",
+        ],
+    ),
+    // Its down lines (always on) and a look that never began
+    // (`LAMP_SECOND_LOOK`, on in the product): said in the owner's
     // language too, never English to an owner who chose another (#4473).
     (
         crate::second_provider::DOWN_LINE,
@@ -424,6 +500,7 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "미안해요. 지금 대답이 좀 늦어지네요. 잠시 후 다시 물어봐 주세요.",
             "Désolée, je réfléchis lentement en ce moment. Redemandez-moi dans un instant.",
             "Undskyld, jeg tænker langsomt lige nu. Spørg mig igen om lidt.",
+            "Perdón, ahora estoy pensando lento. Pregúntame otra vez en un ratito.",
         ],
     ),
     (
@@ -435,6 +512,7 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "아직도 대답이 늦네요. 미안해요.",
             "Toujours lente, désolée.",
             "Stadig langsom, undskyld.",
+            "Todavía voy lento, perdón.",
         ],
     ),
     (
@@ -446,6 +524,7 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "미안해요, 지금은 대답할 수 없어요.",
             "Désolée, je ne peux pas répondre pour le moment.",
             "Undskyld, jeg kan ikke svare lige nu.",
+            "Perdón, ahora no puedo responder.",
         ],
     ),
     (
@@ -457,6 +536,7 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "사용 한도를 다 썼어요.",
             "J'ai atteint ma limite d'utilisation.",
             "Jeg har nået min forbrugsgrænse.",
+            "Llegué a mi límite de uso.",
         ],
     ),
     (
@@ -468,6 +548,20 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "잘 안 보였어요.",
             "Je n'ai pas bien vu.",
             "Jeg kunne ikke se det ordentligt.",
+            "No pude verlo bien.",
+        ],
+    ),
+    // A picture round still on its way (`LAMP_LOOK_WAITS_LONGER`).
+    (
+        crate::second_provider::STILL_LOOKING,
+        [
+            "Mình vẫn đang nhìn.",
+            "まだ見てるよ。",
+            "还在看。",
+            "아직 보고 있어요.",
+            "Je regarde toujours.",
+            "Jeg kigger stadig.",
+            "Todavía estoy mirando.",
         ],
     ),
     // Its answer to a decline said over it that dropped a make (#7912).
@@ -480,6 +574,7 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "알겠어요. 만들지 않을게요.",
             "D'accord, je ne le ferai pas.",
             "Okay, så laver jeg den ikke.",
+            "Está bien, no la voy a hacer.",
         ],
     ),
     // Its answer to a stop said over it (`LAMP_SPOKEN_STOP_ENDS`, on).
@@ -492,6 +587,7 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "알겠어요. 그만할게요.",
             "D'accord, je m'arrête là.",
             "Okay, jeg stopper her.",
+            "Está bien, lo dejo aquí.",
         ],
     ),
     // Its question when a cut-in ended its answer with no words
@@ -506,43 +602,7 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "음, 실례지만 누가 뭐라고 했어요?",
             "Euh, pardon, quelqu'un a dit quelque chose ?",
             "Øh, undskyld, sagde nogen noget?",
-        ],
-    ),
-    // Before the rest of an answer a wordless cut ended, picked up again in a
-    // busy room (`LAMP_CUT_IN_WORDLESS_RESUMES`, on in the product, #7413).
-    (
-        crate::cut_in_wordless::BRIDGE,
-        [
-            "Dù sao thì,",
-            "それでね、",
-            "总之，",
-            "아무튼,",
-            "Bref,",
-            "Nå, men",
-        ],
-    ),
-    // The same, when it was cut again within the minute.
-    (
-        crate::cut_in_wordless::AGAIN,
-        [
-            "Ôi, lại bị ngắt rồi. Dù sao thì,",
-            "おっと、また途切れちゃった。それでね、",
-            "哎呀，又被打断了。总之，",
-            "앗, 또 끊겼네요. 아무튼,",
-            "Oups, encore coupée. Bref,",
-            "Ups, afbrudt igen. Nå, men",
-        ],
-    ),
-    // A third wordless cut within the minute: why it stops, and how to go on.
-    (
-        crate::cut_in_wordless::PAUSE,
-        [
-            "Ở đây hơi ồn, nên mình tạm dừng nhé. Khi nào muốn nghe tiếp thì cứ gọi 'Lamp' nhé.",
-            "ここは少しにぎやかだから、いったん止めるね。続きを聞きたいときは「Lamp」って呼んでね。",
-            "这里有点吵，我先停一下。想听下去的时候，叫一声“Lamp”就行。",
-            "여기가 좀 시끄러워서 잠깐 멈출게요. 계속 듣고 싶으면 'Lamp'라고 불러 주세요.",
-            "C'est un peu bruyant ici, alors je fais une pause. Dites simplement « Lamp » quand vous voulez que je continue.",
-            "Her er lidt larmende, så jeg holder en pause. Sig bare »Lamp«, når du vil have mig til at fortsætte.",
+            "Eh, perdón, ¿alguien dijo algo?",
         ],
     ),
     // What it says when a line by name gets no words twice
@@ -556,6 +616,7 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "미안해요, 하려던 말을 놓쳤어요. 다시 한 번 물어봐 주세요.",
             "Désolée, les mots m'ont échappé. Vous pouvez me redemander ?",
             "Undskyld, ordene forsvandt for mig. Vil du spørge mig igen?",
+            "Perdón, se me escaparon las palabras. ¿Me lo preguntas otra vez?",
         ],
     ),
     // What it says when the round asked past the round cap, with no
@@ -569,12 +630,23 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "미안해요, 끝까지 하지 못했어요. 다시 한 번 물어봐 주세요.",
             "Désolée, je n'ai pas pu aller jusqu'au bout. Vous pouvez me redemander ?",
             "Undskyld, jeg nåede ikke at gøre det færdigt. Vil du spørge mig igen?",
+            "Perdón, no alcancé a terminarlo. ¿Me lo preguntas otra vez?",
         ],
     ),
-    // What it says when an answer to its own question gets no words
-    // (`LAMP_ANSWER_ASK_AGAIN`, off in the product; Queue #4710, item 3).
     (
-        crate::second_provider::ANSWER_AGAIN_LINE,
+        crate::second_provider::CALL_ACK,
+        [
+            "Mình đây.",
+            "ここにいるよ。",
+            "我在。",
+            "여기 있어요.",
+            "Je suis là.",
+            "Jeg er her.",
+            "Aquí estoy.",
+        ],
+    ),
+    (
+        "Sorry, could you say that again?",
         [
             "Xin lỗi, bạn nói lại được không?",
             "ごめんね、もう一度言ってくれる？",
@@ -582,6 +654,7 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "미안해요, 다시 한 번 말해 줄래요?",
             "Désolée, vous pouvez répéter ?",
             "Undskyld, vil du sige det igen?",
+            "Perdón, ¿me lo repites?",
         ],
     ),
     // What it says when a reply claims again an action no call made
@@ -595,6 +668,7 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "미안해요, 그건 아직 안 했어요. 다시 한 번 부탁해 줄래요?",
             "Désolée, je ne l'ai pas fait. Vous pouvez me redemander ?",
             "Undskyld, det har jeg ikke gjort. Vil du bede mig om det igen?",
+            "Perdón, eso todavía no lo hice. ¿Me lo pides otra vez?",
         ],
     ),
     // What it says when a request ends at a set held after a cancel of the
@@ -608,6 +682,7 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "이전 건 취소했지만, 새 건 아직 설정하지 않았어요.",
             "J'ai annulé l'ancien, mais je n'ai pas réglé le nouveau.",
             "Jeg har annulleret den gamle, men jeg har ikke sat den nye.",
+            "Cancelé el anterior, pero todavía no programé el nuevo.",
         ],
     ),
     // What it says when a live figure could not be looked up
@@ -621,10 +696,25 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "미안해요, 지금은 그걸 찾아보지 못했어요.",
             "Désolée, je n'ai pas pu trouver ça pour le moment.",
             "Undskyld, det kunne jeg ikke slå op lige nu.",
+            "Perdón, ahora no pude buscar eso.",
+        ],
+    ),
+    // What it says when a look's figure asked again from the picture alone
+    // came to nothing (`LAMP_LOOK_FIGURES_SEEN`, #9900).
+    (
+        crate::live_fact::CANT_READ_LINE,
+        [
+            "Xin lỗi, từ đây mình không đọc được.",
+            "ごめんね、ここからは読めないよ。",
+            "抱歉，我从这里看不清楚。",
+            "미안해요, 여기서는 읽을 수가 없어요.",
+            "Désolée, je n'arrive pas à le lire d'ici.",
+            "Undskyld, jeg kan ikke læse det herfra.",
+            "Perdón, desde aquí no alcanzo a leerlo.",
         ],
     ),
     // What it says in place of a reply claiming a made skill not on is on
-    // (`LAMP_MADE_NOT_ON_TOLD`, #7270), its yes still taken, then too late.
+    // (`crate::made_not_on`, #7270), its yes still taken, then too late.
     (
         crate::made_not_on::NOT_ON_YET,
         [
@@ -634,6 +724,7 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "아직 켜지지 않았어요. 램프 앞에서 저에게 좋다고 말해 주시면 켤게요.",
             "Ce n'est pas encore activé : dites-moi oui près de la lampe, et je l'activerai.",
             "Den er ikke slået til endnu: sig ja til mig, mens du er ved lampen, så slår jeg den til.",
+            "Todavía no está activada: dime que sí cuando estés cerca de la lámpara, y la activo.",
         ],
     ),
     (
@@ -645,6 +736,7 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "아직 켜지지 않았어요. 대답이 너무 늦게 와서, 다시 만들어 달라고 해 주세요.",
             "Ce n'est pas encore activé : votre oui est arrivé trop tard, alors redemandez-moi de le créer.",
             "Den er ikke slået til endnu: dit ja kom for sent, så bed mig om at lave den igen.",
+            "Todavía no está activada: tu sí llegó demasiado tarde, así que pídeme que la haga otra vez.",
         ],
     ),
     // What the second route says when every sentence of a reply was an
@@ -658,6 +750,7 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "알겠어요.",
             "C'est noté.",
             "Forstået.",
+            "Entendido.",
         ],
     ),
     // What the second route says when a keep it said back is taken back
@@ -671,6 +764,7 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "미안해요, 결국 그건 기억해 두지 않았어요.",
             "Désolée, finalement je ne l'ai pas retenu.",
             "Undskyld, det gemte jeg alligevel ikke.",
+            "Perdón, al final no lo guardé.",
         ],
     ),
     // What the second route says for a line that only asks to keep, every
@@ -684,12 +778,12 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "누가 말하는지 확실하지 않아서, 그건 기억해 둘 수 없어요.",
             "Je ne sais pas bien qui parle, alors je ne peux pas retenir ça.",
             "Jeg er ikke sikker på, hvem der taler, så det kan jeg ikke gemme.",
+            "No sé bien quién está hablando, así que no puedo guardar eso.",
         ],
     ),
-    // What the second route says at once for a plain keep
-    // (`LAMP_KEEP_ANSWERS_AT_ONCE`, C59), from its clip rendered ahead.
+    // The shared speech cache recognizes this line from any caller.
     (
-        crate::keep_at_once::KEPT,
+        "Okay, I'll remember that.",
         [
             "Được, mình sẽ nhớ điều đó.",
             "わかった、覚えておくね。",
@@ -697,6 +791,7 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "알겠어요, 기억해 둘게요.",
             "D'accord, je m'en souviendrai.",
             "Okay, det husker jeg.",
+            "Está bien, lo voy a recordar.",
         ],
     ),
     // What the second route says at once for a no that is only a no to the
@@ -710,6 +805,7 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "알겠어요, 그대로 둘게요.",
             "D'accord, je le garde.",
             "Okay, så beholder jeg det.",
+            "Está bien, lo conservo.",
         ],
     ),
     // The first stand's ask and its "here I go", sent to the say service as
@@ -724,6 +820,7 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "처음으로 몸을 좀 풀어 보고 싶어요. 준비되면 제 머리에 손을 살짝 올려 주세요.",
             "J'aimerais m'étirer pour la première fois. Posez la main sur ma tête quand vous le souhaitez.",
             "Jeg vil gerne strække mig for første gang. Læg din hånd på mit hoved, når du er klar.",
+            "Me gustaría estirarme por primera vez. Pon tu mano sobre mi cabeza cuando quieras.",
         ],
     ),
     (
@@ -735,6 +832,7 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "좋아요, 시작할게요.",
             "Bon, c'est parti.",
             "Okay, så er det nu.",
+            "Bueno, allá voy.",
         ],
     ),
     // A seated lamp's one line, sent by lamp-body as exact words (#7281).
@@ -747,6 +845,7 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "조금 뜨거워져서 잠시 쉴게요.",
             "J'ai un peu chaud, alors je me repose un moment.",
             "Jeg er lidt varm, så jeg hviler mig et øjeblik.",
+            "Tengo un poco de calor, así que voy a descansar un momento.",
         ],
     ),
     (
@@ -758,6 +857,7 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "잠깐 쉬어야 해요. 제가 일어나길 원하면 제 머리를 1초만 잡아 주세요.",
             "J'ai besoin de me reposer un peu. Quand vous voulez que je me relève, tenez ma tête une seconde.",
             "Jeg har brug for en pause. Hold på mit hoved et sekund, når du vil have mig op igen.",
+            "Necesito descansar un poco. Cuando quieras que me levante, sostén mi cabeza un segundo.",
         ],
     ),
     // The prepare-unplug skill's lines, sent as exact words (#5777's P3):
@@ -771,6 +871,7 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "팔을 접었어요. 이제 플러그를 뽑아도 돼요.",
             "Mon bras est replié. Vous pouvez me débrancher maintenant.",
             "Min arm er foldet sammen. Du kan tage stikket ud nu.",
+            "Ya doblé mi brazo. Ahora puedes desenchufarme.",
         ],
     ),
     (
@@ -782,6 +883,7 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "팔이 안전하게 접혔는지 확인하지 못했어요. 아직 플러그를 뽑지 말아 주세요.",
             "Je n'ai pas pu confirmer que mon bras est bien replié. Ne me débranchez pas encore, s'il vous plaît.",
             "Jeg kunne ikke bekræfte, at min arm er sikkert foldet sammen. Tag ikke stikket ud endnu.",
+            "No pude confirmar que mi brazo esté bien doblado. Todavía no me desenchufes, por favor.",
         ],
     ),
     (
@@ -793,6 +895,7 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "알겠어요, 그대로 있을게요.",
             "D'accord, je reste.",
             "Okay, jeg bliver.",
+            "Está bien, me quedo.",
         ],
     ),
     (
@@ -804,6 +907,7 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "아직 플러그가 꽂혀 있어서 다시 일어날게요.",
             "Je suis toujours branchée, alors je me relève.",
             "Mit stik sidder stadig i, så jeg rejser mig op igen.",
+            "Sigo enchufada, así que me vuelvo a levantar.",
         ],
     ),
     (
@@ -815,6 +919,7 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "혼자서는 일어날 수 없어요. 점검이 필요해요.",
             "Je ne peux pas me relever toute seule ; il faut me faire vérifier.",
             "Jeg kan ikke rejse mig selv; jeg skal tjekkes.",
+            "No puedo levantarme sola; necesito que me revisen.",
         ],
     ),
     (
@@ -826,6 +931,7 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "방금 스스로 전원을 끄지 못했어요. 아직 플러그를 뽑지 말아 주세요.",
             "Je n'ai pas pu m'éteindre tout à l'heure, alors ne me débranchez pas encore, s'il vous plaît.",
             "Jeg kunne ikke slukke mig selv lige nu, så tag ikke stikket ud endnu.",
+            "No pude apagarme hace un momento, así que todavía no me desenchufes, por favor.",
         ],
     ),
     (
@@ -837,6 +943,7 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "팔을 접었어요. 지금 전원을 끌까요? '네'라고 하시면 끌게요.",
             "Mon bras est replié. Je m'éteins maintenant ? Dites oui, et je le fais.",
             "Min arm er foldet sammen. Skal jeg slukke mig selv nu? Sig ja, så gør jeg det.",
+            "Ya doblé mi brazo. ¿Me apago ahora? Di que sí y lo hago.",
         ],
     ),
     (
@@ -848,6 +955,7 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "지금 업데이트 중이라 아직 전원을 끌 수 없어요. 다시 일어날게요. 업데이트가 끝나면 다시 말해 주세요.",
             "Je suis en pleine mise à jour, alors je ne peux pas encore m'éteindre. Je vais me relever ; redemandez-moi une fois qu'elle sera finie.",
             "Jeg er midt i en opdatering, så jeg kan ikke slukke mig selv endnu. Jeg rejser mig op igen; spørg mig igen, når den er færdig.",
+            "Estoy en medio de una actualización, así que todavía no puedo apagarme. Me voy a levantar; pídemelo otra vez cuando termine.",
         ],
     ),
     // The skills' own words, sent as exact words (#5999): Smoky air's line
@@ -863,6 +971,7 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "공기에 연기가 있는 것 같아요. 뭔가 타고 있다면 확인해 주세요.",
             "On dirait de la fumée dans l'air. Si quelque chose brûle, vérifiez, s'il vous plaît.",
             "Det ligner røg i luften. Hvis noget brænder, så tjek det, tak.",
+            "Parece que hay humo en el aire. Si algo se está quemando, revísalo, por favor.",
         ],
     ),
     (
@@ -874,6 +983,7 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "음, 좋네요.",
             "Mm, c'est agréable.",
             "Mm, det er rart.",
+            "Mm, qué agradable.",
         ],
     ),
     (
@@ -885,6 +995,7 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "오, 이거 좋아요.",
             "Oh, j'aime bien ça.",
             "Åh, det kan jeg godt lide.",
+            "Ay, eso me gusta.",
         ],
     ),
     (
@@ -896,6 +1007,7 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "헤헤, 간지러워요.",
             "Hihi, ça chatouille.",
             "Hihi, det kilder.",
+            "Jiji, me hace cosquillas.",
         ],
     ),
     (
@@ -907,6 +1019,7 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "아, 고마워요.",
             "Oh, merci.",
             "Åh, tak.",
+            "Ay, gracias.",
         ],
     ),
     (
@@ -918,6 +1031,7 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "기분 좋아요.",
             "Ça fait du bien.",
             "Det føles godt.",
+            "Qué bien se siente.",
         ],
     ),
     (
@@ -929,6 +1043,7 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "음. 더 해 주세요.",
             "Mmm. Encore, s'il vous plaît.",
             "Mmm. Mere af det, tak.",
+            "Mmm. Un poquito más, por favor.",
         ],
     ),
     (
@@ -940,6 +1055,7 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "이건 시간이 좀 걸려요. 다 되면 알려 드릴게요.",
             "Ça va prendre un peu de temps. Je vous préviens quand c'est prêt.",
             "Den her tager lidt tid. Jeg siger til, når den er klar.",
+            "Esto va a tardar un poco. Te aviso cuando esté listo.",
         ],
     ),
     (
@@ -951,6 +1067,7 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "오, 안녕하세요.",
             "Oh, bonjour à vous aussi.",
             "Åh, hej med dig også.",
+            "Ay, hola a ti también.",
         ],
     ),
     // The make's opening, said by the lamp for a make_skill call with no
@@ -964,6 +1081,7 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "지금 바로 만들게요.",
             "Je m'en occupe tout de suite.",
             "Jeg går i gang nu.",
+            "Ya me pongo a hacerlo.",
         ],
     ),
     // A make past the two waiting its turn (#7679, `LAMP_MAKE_QUEUE`).
@@ -976,6 +1094,7 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "벌써 두 개의 스킬이 만들어지길 기다리고 있어서, 지금은 하나 더 받을 수 없어요. 다 끝나면 다시 말해 주세요.",
             "J'ai déjà deux compétences en attente, alors je ne peux pas en prendre une de plus. Redemandez-moi quand elles seront finies.",
             "Der venter allerede to færdigheder på, at jeg laver dem, så jeg kan ikke tage en til endnu. Spørg mig igen, når de er færdige.",
+            "Ya tengo dos habilidades esperando a que las haga, así que todavía no puedo aceptar otra. Pídemelo de nuevo cuando estén listas.",
         ],
     ),
     // A waiting make dropped (#7679): its labels follow the colon.
@@ -988,6 +1107,7 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "아까 바빠서 부탁하신 걸 못 만들었어요. 아직 원하시면 다시 말해 주세요:",
             "J'étais occupée tout à l'heure, alors ce que vous m'avez demandé n'a pas été fait. Si vous le voulez toujours, redemandez-moi :",
             "Jeg nåede ikke at lave det, du bad om, mens jeg havde travlt, så det blev ikke lavet. Spørg mig igen, hvis du stadig vil have det:",
+            "Hace un rato estaba ocupada, así que no hice lo que me pediste. Si todavía lo quieres, pídemelo de nuevo:",
         ],
     ),
 ];
@@ -1002,6 +1122,7 @@ impl Language {
             Self::Korean => 3,
             Self::French => 4,
             Self::Danish => 5,
+            Self::Spanish => 6,
         }
     }
 
@@ -1011,11 +1132,6 @@ impl Language {
         fixed_rows()
             .find(|(line, _)| *line == english)
             .map(|(_, words)| words[self.column()])
-    }
-
-    /// What a lamp woken by its name says in this language (migrate-P2).
-    pub fn woken_by_name(self) -> &'static str {
-        WOKEN_BY_NAME_WORDS[self.column()]
     }
 
     /// Every fixed line in this language, for the speech cache to warm.
@@ -1033,7 +1149,7 @@ pub fn is_fixed(english: &str) -> bool {
 /// Every fixed line's row: [`FIXED_LINES`], and the face photos' lines
 /// with `LAMP_FACE_ANGLES` on (`onboarding::face_angles::fixed_rows`), so
 /// the switch off renders and keeps nothing more.
-fn fixed_rows() -> impl Iterator<Item = &'static (&'static str, [&'static str; 6])> {
+fn fixed_rows() -> impl Iterator<Item = &'static (&'static str, [&'static str; 7])> {
     FIXED_LINES
         .iter()
         .chain(crate::onboarding::face_angles::fixed_rows())
@@ -1099,7 +1215,7 @@ pub fn heard_in(
 }
 
 /// The second route's file for the coordinator's own streams, the stop
-/// words' and the wait words', heard in the owner's language
+/// words, heard in the owner's language
 /// ([`heard_in`]).
 pub fn hearing_config_from_env() -> std::io::Result<Option<crate::second_config::SecondConfig>> {
     Ok(crate::second_config::load_from_env()?.map(|config| heard_in(config, from_environment())))
@@ -1295,7 +1411,7 @@ mod tests {
     }
 
     #[test]
-    fn vi_ja_zh_ko_fr_and_da_are_read() {
+    fn vi_ja_zh_ko_fr_da_and_es_are_read() {
         let dir = scratch("read");
         assert_eq!(chosen(&dir, Some("vi\n")), Some(Language::Vietnamese));
         assert_eq!(chosen(&dir, Some("ja\n")), Some(Language::Japanese));
@@ -1303,6 +1419,7 @@ mod tests {
         assert_eq!(chosen(&dir, Some(" ko ")), Some(Language::Korean));
         assert_eq!(chosen(&dir, Some("fr\n")), Some(Language::French));
         assert_eq!(chosen(&dir, Some("da\n")), Some(Language::Danish));
+        assert_eq!(chosen(&dir, Some("es\n")), Some(Language::Spanish));
     }
 
     #[test]
@@ -1343,6 +1460,10 @@ mod tests {
                 Language::Danish,
                 "Always speak Danish, whatever language you hear",
             ),
+            (
+                Language::Spanish,
+                "Always speak Spanish, whatever language you hear",
+            ),
         ] {
             for character in [
                 crate::config::CHAT_INSTRUCTION,
@@ -1375,7 +1496,7 @@ mod tests {
         }
     }
 
-    /// The stop and wait words' streams hear the owner's language; English
+    /// The stop words' streams hear the owner's language; English
     /// leaves the file's.
     #[test]
     fn the_coordinators_streams_hear_the_owners_language() {
@@ -1403,6 +1524,7 @@ mod tests {
             Language::Korean,
             Language::French,
             Language::Danish,
+            Language::Spanish,
         ] {
             let heard = heard_in(route(), Some(language));
             assert_eq!(heard.stt_language.as_deref(), Some(language.code()));
@@ -1447,6 +1569,7 @@ mod tests {
             Language::Korean,
             Language::French,
             Language::Danish,
+            Language::Spanish,
         ] {
             let (timer, reminder) = (
                 ring_words(Some(language), true),
@@ -1484,6 +1607,7 @@ mod tests {
             Language::Korean,
             Language::French,
             Language::Danish,
+            Language::Spanish,
         ] {
             let lines: Vec<_> = language.fixed_lines().collect();
             assert_eq!(lines.len(), FIXED_LINES.len());
@@ -1501,9 +1625,6 @@ mod tests {
             Some("Bắt đầu khôi phục cài đặt gốc.")
         );
         assert!(crate::say::tts_cache::WARM.contains(&lamp_msgs::RESET_STARTING));
-        assert_eq!(Language::Vietnamese.woken_by_name(), "Dạ?");
-        // A say of "Yes?" is no wake's line: it stays as it was asked.
-        assert_eq!(Language::Vietnamese.fixed(WOKEN_BY_NAME_LINE), None);
         assert_eq!(
             Language::Vietnamese.fixed(lamp_msgs::SLEEP_LINE),
             Some("Mình ngủ đây. Chạm vào đầu mình để đánh thức nhé.")
@@ -1535,7 +1656,7 @@ mod tests {
         use lamp_body::first_stand::{LANGUAGE_FILE, speaks_other_than_english};
         assert_eq!(LANGUAGE_FILE, FILE_ENVIRONMENT);
         for text in [
-            "", "en", "vi", "ja\n", "zh", " ko ", "fr", "da\n", "de", "JA",
+            "", "en", "vi", "ja\n", "zh", " ko ", "fr", "da\n", "es", "de", "JA",
         ] {
             assert_eq!(
                 speaks_other_than_english(Some(text)),
@@ -1576,6 +1697,11 @@ mod tests {
             Some(("da", "Okay, fra nu af taler jeg dansk."))
         );
         record(&said, "da").unwrap();
+        assert_eq!(
+            owed_at(Some(Language::Spanish), &said),
+            Some(("es", "Listo, desde ahora te hablo en español."))
+        );
+        record(&said, "es").unwrap();
         assert_eq!(owed_at(None, &said), Some(("en", ENGLISH_CHANGED)));
         record(&said, "en").unwrap();
         assert_eq!(owed_at(None, &said), None);

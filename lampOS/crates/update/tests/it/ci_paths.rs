@@ -153,7 +153,7 @@ fn the_scan_sees_paths_in_strings_and_not_in_comments_or_prose() {
         let other = fs::read_to_string(root.join("docs/verification/x/README.md"));
         // See docs/memory.md for why.
         #[ignore = "requires the pinned model; see docs/endpoint-pilot.md"]
-        let role = Path::new("../builders/tests.md");
+        let role = Path::new("../builders/pipeline.md");
         let picture = include_bytes!("../../../docs/verification/x/face.png");
     "#;
     assert_eq!(
@@ -161,7 +161,7 @@ fn the_scan_sees_paths_in_strings_and_not_in_comments_or_prose() {
         [
             "docs/install.md",
             "docs/verification/x/README.md",
-            "builders/tests.md"
+            "builders/pipeline.md"
         ]
     );
     let workflow = "on:\n  pull_request:\n    paths:\n      - 'lampOS/**'\n      - '!lampOS/docs/**/*.md'\n      - 'lampOS/docs/install.md'\n  workflow_dispatch:\n";

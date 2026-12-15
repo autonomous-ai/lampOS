@@ -22,7 +22,10 @@ pub mod apply;
 pub mod auto;
 pub mod cdn_feed;
 pub mod check_units;
+pub mod claude_install;
+pub mod codex_install;
 pub mod companion;
+mod regular_file;
 // Default-off product integration; kit lifecycle implementation lives under dev/.
 #[path = "../../../dev/product/lifecycle.rs"]
 pub mod developer;
@@ -55,6 +58,7 @@ pub mod sdk_tree;
 mod setup_lifecycle;
 pub mod status;
 pub mod switches;
+pub mod tap_install;
 pub mod unit;
 pub mod update_now;
 pub mod walk;

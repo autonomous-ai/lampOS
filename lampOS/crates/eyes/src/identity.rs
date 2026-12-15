@@ -411,13 +411,8 @@ pub fn check(
         .then(|| state.held.unprinted(look.now, look.near.is_some(), near_id))
         .filter(|unprinted| *unprinted != Unprinted::LetGo)
     {
-        // No print, within the hold (`LAMP_FACE_FULL_CROP` or
-        // `LAMP_FACE_KNOWN_HOLD` on): the one known stays, as they were, only
-        // if nobody is near or the near face has their passing id
-        // (`who::Held::keeps_unprinted`, #3285). With `LAMP_FACE_KNOWN_UNSURE`
-        // on, any near face holds too, and nobody near, but unsure: the voice
-        // waits for a print before a line is theirs (`who::Held::unprinted`,
-        // #5738).
+        // Keep the internal match through a brief gap. An unsure hold
+        // hides it from readers until the next print or expiry (#5738).
         if let Some(known) = state.known.as_mut() {
             known.2 = look.now;
         }
@@ -642,7 +637,7 @@ fn printed(
         .held
         .printed(print, near_id)
         .filter(|_| state.known.is_some());
-    // With the hold on (`LAMP_FACE_FULL_CROP` or `LAMP_FACE_KNOWN_HOLD`), a
+    // With the hold on (`LAMP_FACE_KNOWN_HOLD`), a
     // miss within the hold keeps the one known, as they were, only while the
     // face still looks like them (`who::Held::keeps_print`): a stranger's face
     // lets them go at once (#3285).
@@ -1061,10 +1056,10 @@ mod tests {
         let mut lamp = Owned::new(people("unprinted", &[("Ann", 0)]), Held::new(true));
         let start = Instant::now();
         lamp.check(Some(&print(0, 0.9)), near("f1"), start);
-        // Turned away, nobody near: kept, as they were.
+        // Nobody near: retain the internal match but hide the public name.
         let decided = lamp.check(None, None, start + Duration::from_secs(1));
-        assert_eq!(decided, Decision::Unprinted(Unprinted::Sure));
-        assert_eq!(decided.path(), Path::UnprintedSure);
+        assert_eq!(decided, Decision::Unprinted(Unprinted::Unsure));
+        assert_eq!(decided.path(), Path::UnprintedUnsure);
         assert_eq!(lamp.name(), Some("Ann"));
         // Long after their last match: let go, so cleared.
         let decided = lamp.check(None, None, start + Duration::from_secs(60));

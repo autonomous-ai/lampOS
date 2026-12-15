@@ -635,7 +635,7 @@ class FakeLamp:
         # taken, and no `done` follows.
         self.motion_done = motion_done
         # False holds a move to the caps every shipped lamp has (the yaw of
-        # --reach 250 at most); True is a lamp started with LAMP_BODY_APP_REACH,
+        # --reach 250 at most); True is a lamp started with the app's reach,
         # which takes a move to 90% of its hardware (the ceiling here).
         self.app_reach = app_reach
         # Ops refused `refused` with this why, as a lamp that doesn't route

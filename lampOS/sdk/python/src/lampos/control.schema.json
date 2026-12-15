@@ -706,10 +706,6 @@
               ]
             }
           ]
-        },
-        "queue": {
-          "description": "Wait for this computer's own move playing and start on the step it ends, with no ease back to the stand between (lamp-body's LAMP_BODY_MOVE_QUEUE; off there, behind another computer's motion or with nothing playing, the move is asked as without it). Anything that ends the move playing early drops this one (its done: dropped, \"dropped: the move it waited for did not play out\"); a newer queued move takes the place of one waiting. Absent: false.",
-          "type": "boolean"
         }
       },
       "required": [
@@ -1206,7 +1202,7 @@
       "additionalProperties": false
     },
     "agent.task": {
-      "description": "Starts a task on the lamp's own agent (OpenClaw or Hermes, whichever is its default), in the person's words. Needs agent, and no lease; not held to quiet hours. Off unless the lamp's LAMP_TASKS_COMPUTER_TASKS is on. At most one a minute and 20 a day from a computer, even with the door's rates off. Answered with task and engine once the task has started; its steps come as task.progress and its end as task.done, to this computer alone.",
+      "description": "Simulate a task with lamp-sim --tasks. Requires the agent grant. Only the simulator returns task and engine and sends task.progress and task.done. A product lamp refuses computer tasks with off. No setting enables them.",
       "type": "object",
       "properties": {
         "id": {
@@ -1491,7 +1487,7 @@
                 },
                 "language": {
                   "description": "The owner's language (en, vi, ja, zh or ko), from the lamp's setup, so a program's own lines can follow it; en when the owner has not chosen one. Lamps from before this say none: read it as en.",
-                  "enum": ["en", "vi", "ja", "zh", "ko", "fr", "da"]
+                  "enum": ["en", "vi", "ja", "zh", "ko", "fr", "da", "es"]
                 },
                 "build": {
                   "description": "The lamp's build, the same text the owner's app shows: its update sequence, a plus sign and the first twelve of its commit (143+ab12cd34ef56), so a bug report can quote it. Only in hello's answer, after the signature check: never in the welcome, which any connection gets before it is known. Not there on a lamp that has none to say (one from before this, or one without its update state): read it as unknown, never as a value.",
@@ -2103,11 +2099,11 @@
       "type": "object",
       "properties": {
         "rates": {
-          "description": "Present when the door's rates are off, lamp-control's default (`--rates default` turns them on): every rate lifted but `refused` and `phrases`, whose windows are then the only ones told.",
+          "description": "No action is paced: of the per-class windows only `refused` and `phrases` are told. A lamp before this could leave it out and tell each class's.",
           "const": "off"
         },
         "quiet_hours": {
-          "description": "This lamp's quiet hours (lamp-control's --quiet-hours or LAMP_CONTROL_QUIET; \"off\" unless set): when set, `say` and `sound` are refused inside them, local times from `from` up to `to`, across midnight when `to` comes first; or \"off\".",
+          "description": "The quiet hours this connection is held to: a skill run's, the owner's (`say`, `sound` and `turn.start` refused from `from` up to `to`, local, across midnight when `to` comes first), or \"off\", always so for a paired computer.",
           "anyOf": [
             {
               "const": "off"
@@ -2319,7 +2315,7 @@
           ]
         },
         "notes": {
-          "description": "A computer's own notes (notes.set): a key's and a value's largest, how many keys and bytes each computer keeps, and the rates of writes (set, delete) and reads (get, list).",
+          "description": "A computer's own notes (notes.set): a key's and a value's largest, how many keys and bytes each computer keeps; a lamp that paced them also told the rates of writes (set, delete) and reads (get, list).",
           "type": "object",
           "properties": {
             "key_max_bytes": {
@@ -2547,7 +2543,7 @@
                   },
                   "language": {
                     "description": "The owner's language (en, vi, ja, zh or ko), from the lamp's setup, so a program's own lines can follow it; en when the owner has not chosen one. Lamps from before this say none: read it as en.",
-                    "enum": ["en", "vi", "ja", "zh", "ko", "fr", "da"]
+                    "enum": ["en", "vi", "ja", "zh", "ko", "fr", "da", "es"]
                   }
                 },
                 "required": [
@@ -3524,7 +3520,7 @@
         },
         "app_reach": {
           "type": "boolean",
-          "description": "Whether a computer's hold and move take the app's reach (LAMP_BODY_APP_REACH with the reach map read and holding, #8983): the shoulder's, the elbow's and the pitch's min_deg and max_deg are then that reach around the stand, not the fold to the stand."
+          "description": "Whether a computer's hold and move take the app's reach (the reach map read and holding, #8983): the shoulder's, the elbow's and the pitch's min_deg and max_deg are then that reach around the stand, not the fold to the stand."
         },
         "speed_deg_s": {
           "type": [
@@ -3859,7 +3855,7 @@
       ]
     },
     "service.read": {
-      "description": "A skill's run only (the control socket, LAMP_SKILL_TASKS=on): one read of a linked service through lamp-services' service_read, args as that function takes them, without service. Needs the <service>-read grant. The reply's result is lamp-services' answer; its refusal comes as refused, with off while the switch is off.",
+      "description": "A skill's run only (the control socket): one read of a linked service through lamp-services' service_read, args as that function takes them, without service. Needs the <service>-read grant. The reply's result is lamp-services' answer; its refusal comes as refused, with off while the switch is off.",
       "type": "object",
       "properties": {
         "id": {
@@ -3884,7 +3880,7 @@
       "additionalProperties": false
     },
     "service.write": {
-      "description": "A skill's run only (the control socket, LAMP_SKILL_TASKS=on): one write to a linked service, only prepared by lamp-services' service_write, read back and held for the person's spoken yes, which sends it; never sent by the run. Needs the <service>-write grant. The reply's result is the read_back, sent false and held true, with no send_id.",
+      "description": "A skill's run only (the control socket): one write to a linked service, only prepared by lamp-services' service_write, read back and held for the person's spoken yes, which sends it; never sent by the run. Needs the <service>-write grant. The reply's result is the read_back, sent false and held true, with no send_id.",
       "type": "object",
       "properties": {
         "id": {
@@ -4132,7 +4128,7 @@
       "additionalProperties": false
     },
     "log.send": {
-      "description": "The one report an installed app holding report may send out (#8726, LAMP_DOCTOR_REPORT=on; behind LAMP_STORE_APPS): a flat body in a fixed schema, read whole or refused whole, with no free-text field. lamp-control sets the day (the lamp's own date) and the build itself, over anything the app sends; the app does not send them. report can't be held beside hear, speech, microphone, camera, notes or remember. At most one an hour an app. Accepted: {ok, kept: true, sent: false} (kept on the lamp; sent nowhere until the endpoint answers). Refused: no_grant (not granted, or held beside a reader), off, bad_request (never repeats what was in the report), rate (retry_ms), refused (the lamp's date is not known, or the kept reports are full).",
+      "description": "Reserved app-only operation (#8726). The report grant is unavailable. A missing grant or a grant combined with hear, speech, microphone, camera, notes or remember returns no_grant. Other legacy report holders receive off. No report is stored or sent.",
       "type": "object",
       "properties": {
         "id": {

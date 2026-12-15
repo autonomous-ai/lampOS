@@ -27,9 +27,6 @@ use lamp_msgs::{GOAL_KINDS, GoalSet, GoalWindow, Goals, NUDGES_PER_DAY, NUDGES_P
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 
-/// Where the worker reads whether the model may set goals. `on` only.
-pub const ENVIRONMENT: &str = "LAMP_VOICE_GOALS";
-
 /// The model's function.
 pub const NAME: &str = "lamp_goal";
 
@@ -67,7 +64,7 @@ pub fn on() -> bool {
     if let Some(on) = ON_HERE.with(std::cell::Cell::get) {
         return on;
     }
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
+    false
 }
 
 /// Whether `name` is the goals function.
@@ -304,7 +301,7 @@ fn answer_on(bus: Option<&lamp_bus::Bus>, args: &Value, confirm_within: Duration
         && holds(&now, &set)
     {
         eprintln!(
-            "lamp-voice: the person's goal {} {} is so already; nothing asked ({ENVIRONMENT})",
+            "lamp-voice: the person's goal {} {} is so already; nothing asked",
             set.op, set.kind
         );
         return json!({"kept": true, "status": "already", "goals": told(&now)});
@@ -334,7 +331,7 @@ fn answer_on(bus: Option<&lamp_bus::Bus>, args: &Value, confirm_within: Duration
             && holds(&goals, &set)
         {
             eprintln!(
-                "lamp-voice: the person's goal {} {} is kept on goals/state, {} ms after it was asked ({ENVIRONMENT})",
+                "lamp-voice: the person's goal {} {} is kept on goals/state, {} ms after it was asked",
                 set.op,
                 set.kind,
                 began.elapsed().as_millis()
@@ -347,7 +344,7 @@ fn answer_on(bus: Option<&lamp_bus::Bus>, args: &Value, confirm_within: Duration
 
 fn unconfirmed(set: &GoalSet, why: &str) -> Value {
     eprintln!(
-        "lamp-voice: the person's goal {} {} is not confirmed: {why} ({ENVIRONMENT})",
+        "lamp-voice: the person's goal {} {} is not confirmed: {why}",
         set.op, set.kind
     );
     json!({"kept": false, "status": "unconfirmed", "say": UNCONFIRMED})

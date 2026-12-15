@@ -133,11 +133,6 @@ fn end_hold(skill: &str) {
 /// How long an ask waits for the Policy: its own 2 s from the receipt
 /// (#958), and a little for the bus each way.
 const ASK_WAIT: Duration = Duration::from_millis(2_500);
-/// `LAMP_REMINDER_WAITS_FOR_POLICY=on` (the first builder, 1 Dec 2026): a
-/// reminder the person set that the Policy holds (`wait`, someone talking)
-/// is kept and asked again, never let go. Off unless set: a `wait` leaves it
-/// undone, and the voice says it itself after its 10 s.
-const REMINDER_WAITS_ENVIRONMENT: &str = "LAMP_REMINDER_WAITS_FOR_POLICY";
 /// How often a reminder the Policy holds is asked again: well inside the
 /// voice's `reminder_waits::HOLD_LIVES_US` (6 s), so its wait stays.
 const ASK_AGAIN: Duration = Duration::from_secs(2);
@@ -343,12 +338,10 @@ fn main() -> ExitCode {
         light_requests: std::env::var(REQUESTS_ENVIRONMENT).is_ok_and(|value| value == "on"),
         body_requests: std::env::var(BODY_REQUESTS_ENVIRONMENT).is_ok_and(|value| value == "on"),
         addons: std::env::var(lamp_skills::ADDONS_ENVIRONMENT).is_ok_and(|value| value == "on"),
-        needs: std::env::var(lamp_skills::NEEDS_ENVIRONMENT).is_ok_and(|value| value == "on"),
         boot_id,
         clock_control,
         daily_state,
         trust_clock,
-        routines: std::env::var(lamp_skills::routine::ENVIRONMENT).is_ok_and(|value| value == "on"),
         local_time,
         known_file,
         dev_dir,
@@ -758,7 +751,7 @@ fn say_dropped(engine: &mut Engine) {
     }
 }
 
-/// What `lamp/did` is told (#7757, `LAMP_DID_PUBLISH`): the facts runs fired
+/// What `lamp/did` is told (#7757): the facts runs fired
 /// on and the runs under way, kept by the one thread that publishes events,
 /// and where the dids go. With the switch off `out` is none and nothing is
 /// kept. A publish is never waited on.
@@ -904,7 +897,6 @@ struct Options {
     state: Option<PathBuf>,
     /// `LAMP_SKILLS_ASK`: `skip`, `policy`, or anything else for nothing done.
     ask: String,
-    routines: bool,
     /// `LAMP_LIGHT_REQUESTS=on`: a skill's light is asked of the ring.
     light_requests: bool,
     /// `LAMP_BODY_REQUESTS=on`: a skill's gestures and moves say who asks,
@@ -913,9 +905,6 @@ struct Options {
     /// `LAMP_ADDONS=on`: add-ons are loaded and their proposals written
     /// (`docs/addons.md`); without it, they are not loaded.
     addons: bool,
-    /// `LAMP_SKILL_NEEDS=on` (#9668): a skill that needs a part the lamp
-    /// lacks is not loaded ([`lamp_skills::keep_by_needs`]).
-    needs: bool,
     /// `--boot-id`: the boot a light request's claim is on, in place of the
     /// host's own, which only Linux has.
     boot_id: Option<String>,
@@ -1241,21 +1230,20 @@ fn serve(
     let (woken, waker) = wake_pipe()?;
     let waker = Arc::new(waker);
     let (finished, done) = waking::<SkillEvent>(&waker);
-    let limits =
-        if options.routines && std::env::var("LAMP_OUTPUT_CAPS").is_ok_and(|value| value == "on") {
-            let local = options
-                .local_time
-                .clone()
-                .ok_or_else(|| io::Error::other("skill output limits require a local zone"))?;
-            Some(lamp_skills::limits::Client::start_with_clock_trust(
-                sockets.actions.clone(),
-                local,
-                options.trust_clock,
-            )?)
-        } else {
-            None
-        };
-    let (mut routines, rest_client) = if options.routines {
+    let limits = if std::env::var("LAMP_OUTPUT_CAPS").is_ok_and(|value| value == "on") {
+        let local = options
+            .local_time
+            .clone()
+            .ok_or_else(|| io::Error::other("skill output limits require a local zone"))?;
+        Some(lamp_skills::limits::Client::start_with_clock_trust(
+            sockets.actions.clone(),
+            local,
+            options.trust_clock,
+        )?)
+    } else {
+        None
+    };
+    let (mut routines, rest_client) = {
         let (mut manager, client) = lamp_skills::routine::Manager::new(
             bus.clone(),
             boot_clock(options.boot_id.as_deref())?,
@@ -1272,41 +1260,11 @@ fn serve(
             }
         }
         (Some(manager), Some(client))
-    } else {
-        (None, None)
     };
     let mut engine = Engine::new(Vec::new(), skip_ask);
-    // The character's energy level, read as the body reads it, under its
-    // switch (`LAMP_BODY_ENERGY=on`, #6893): a `lively` trigger's cooldown
-    // and rearm follow it. Off, level 1: as written.
-    let mut energy = lamp_body::energy_in::enabled_from_environment()
-        .then(|| lamp_body::energy_in::EnergyIn::on(bus.clone()));
-    // A sound heard as no words is slept through, only with
-    // LAMP_REST_THROUGH_SOUNDS=on (#1672).
-    if watch::switched_on(
-        std::env::var(lamp_skills::REST_THROUGH_SOUNDS_ENVIRONMENT)
-            .ok()
-            .as_deref(),
-    ) {
-        eprintln!(
-            "lamp-skills: a [[while]]'s clock carries through its through values ({})",
-            lamp_skills::REST_THROUGH_SOUNDS_ENVIRONMENT
-        );
-        engine = engine.resting_through_sounds();
-    }
-    // A trigger's sooner brings it forward, only with LAMP_YAWN_SOONER=on
-    // (#3709: a yawn in the sitting, Stretch break at 30 minutes, not 50).
-    if watch::switched_on(
-        std::env::var(lamp_skills::SOONER_ENVIRONMENT)
-            .ok()
-            .as_deref(),
-    ) {
-        eprintln!(
-            "lamp-skills: a trigger's sooner shortens its for ({})",
-            lamp_skills::SOONER_ENVIRONMENT
-        );
-        engine = engine.sooner();
-    }
+    // The character's energy level, read as the body reads it (#6893): a
+    // `lively` trigger's cooldown and rearm follow it.
+    let mut energy = Some(lamp_body::energy_in::EnergyIn::on(bus.clone()));
     // A wellbeing note says the current sitting, only with LAMP_DESK_TIME=on
     // (#7694: the voice's follow-up knows what the nudge was about).
     if watch::switched_on(
@@ -1321,51 +1279,14 @@ fn serve(
         );
         engine = engine.telling_the_sitting();
     }
-    // A skill's [present] values stand in for its own, only with
-    // LAMP_NUDGES_PRESENT=on (#5207); read at each load (`lamp_skills::load`).
-    if lamp_skills::present_on() {
-        eprintln!(
-            "lamp-skills: a skill's [present] values stand in for its own ({})",
-            lamp_skills::PRESENT_ENVIRONMENT
-        );
-    }
-    // Who was here's mark of someone the lamp knows, never a name, only
-    // with LAMP_WHO_WAS_HERE_KNOWN=on and the eyes' known file (#1685).
-    if lamp_skills::known::marking() {
-        match &options.known_file {
-            Some(path) => {
-                eprintln!(
-                    "lamp-skills: Who was here may say someone the lamp knows was here, never who ({})",
-                    lamp_skills::known::ENVIRONMENT
-                );
-                engine = engine.marking_known(path.clone());
-                if lamp_skills::known::naming() {
-                    eprintln!(
-                        "lamp-skills: Who was here may name someone who said yes to being named ({})",
-                        lamp_skills::known::NAMES_ENVIRONMENT
-                    );
-                    engine = engine.naming_who_said_yes();
-                }
-            }
-            None => eprintln!(
-                "lamp-skills: {} is on without --known-file or LAMP_SKILLS_KNOWN_FILE, so Who was here marks nobody",
-                lamp_skills::known::ENVIRONMENT
-            ),
-        }
-    }
     // A made skill's read told once that its service isn't linked (#5288's
-    // fallback, `LAMP_SKILL_LINK_NOTE=on`): kept in the state folder, so a
-    // restart never tells it again. Nowhere to keep it, nothing is told.
-    if lamp_skills::service_read::link_note_on() {
-        match &options.state {
-            Some(state) => {
-                let _ = LINK_NOTED.set(state.join(lamp_skills::service_read::LINK_NOTED_FILE));
-            }
-            None => eprintln!(
-                "lamp-skills: {} is on without --state-dir, so a read not linked is not told",
-                lamp_skills::service_read::LINK_NOTE_ENVIRONMENT
-            ),
+    // fallback): kept in the state folder, so a restart never tells it
+    // again. Nowhere to keep it, nothing is told.
+    match &options.state {
+        Some(state) => {
+            let _ = LINK_NOTED.set(state.join(lamp_skills::service_read::LINK_NOTED_FILE));
         }
+        None => eprintln!("lamp-skills: no --state-dir, so a read not linked is not told"),
     }
     if let Some(state) = &options.state {
         match engine.keep_off_in(state) {
@@ -1456,13 +1377,13 @@ fn serve(
         waiting: HashMap::new(),
         last: 0,
         holding: Holding {
-            on: std::env::var(REMINDER_WAITS_ENVIRONMENT).is_ok_and(|value| value == "on"),
+            on: false,
             ..Holding::default()
         },
     };
     if asking.holding.on && asking.gate.is_some() {
         eprintln!(
-            "lamp-skills: a reminder the Policy holds is asked again every {} s, for at most {} s ({REMINDER_WAITS_ENVIRONMENT})",
+            "lamp-skills: a reminder the Policy holds is asked again every {} s, for at most {} s",
             ASK_AGAIN.as_secs(),
             HELD_AT_MOST.as_secs()
         );
@@ -1504,17 +1425,11 @@ fn serve(
             state: options.state.clone(),
             socket: options.tasks_socket.clone(),
             say: sockets.say.clone(),
-            via_agent: HashSet::new(),
         }),
         looks: RefCell::new(HashMap::new()),
         watching: RefCell::new(Watching {
-            // Arrivals by sound only with LAMP_GUARD_SOUNDS=on (#2562), and
-            // names only with LAMP_GUARD_NAMES=on: those the eyes'
-            // `tellable` says said yes, read as each text goes.
-            watches: Watches::hearing(watch::switched_on(
-                std::env::var(watch::SOUNDS_ENVIRONMENT).ok().as_deref(),
-            ))
-            .naming(guard_tellable(options.known_file.as_deref())),
+            // Guard alerts describe visits anonymously, including arrivals by sound.
+            watches: Watches::hearing(true),
             marks: HashMap::new(),
             texts: None,
             known_file: options.known_file.clone(),
@@ -1552,9 +1467,9 @@ fn serve(
     // One run a skill at a time: what is under way, by skill, and the runs
     // of a list's items waiting their turn.
     let mut runs = Runs::default();
-    // `LAMP_DID_PUBLISH=on` (#7757): every run that does something outward is
-    // told on lamp/did with the facts it fired on; off, nothing is declared.
-    if lamp_skills::did::on() {
+    // Every run that does something outward is told on lamp/did with the
+    // facts it fired on (#7757).
+    {
         let out = bus
             .publisher_declared(LampDid::TOPIC, &LampDid::declaration(), "skills")
             .inspect_err(|error| eprintln!("lamp-skills: lamp/did not declared: {error}"))
@@ -1570,25 +1485,21 @@ fn serve(
     let mut order_said: HashSet<String> = HashSet::new();
     // A made skill whose old limits are ignored, said once a run.
     let mut shed_said: HashSet<String> = HashSet::new();
-    // What LAMP_SKILL_NEEDS told (#9668), each line once a run.
+    // What the needs check told (#9668), each line once a run.
     let mut needs_said: HashSet<String> = HashSet::new();
-    // Night sleep's live claim (#940), with routines on: said at each
+    // Night sleep's live claim (#940): said at each
     // reload, every minute and when its rest path goes down or comes back,
     // so Expression knows the night is a skill's. Its third part is why the
     // skill cannot rest, as last said: no claim then (#2744).
-    let mut claim = if options.routines {
-        Some((
-            bus.publisher_declared(
-                lamp_msgs::ExpressionSleepClaim::TOPIC,
-                &lamp_msgs::ExpressionSleepClaim::declaration(),
-                lamp_msgs::ExpressionSleepClaim::SOURCE,
-            )?,
-            None::<u64>,
-            None::<String>,
-        ))
-    } else {
-        None
-    };
+    let mut claim = Some((
+        bus.publisher_declared(
+            lamp_msgs::ExpressionSleepClaim::TOPIC,
+            &lamp_msgs::ExpressionSleepClaim::declaration(),
+            lamp_msgs::ExpressionSleepClaim::SOURCE,
+        )?,
+        None::<u64>,
+        None::<String>,
+    ));
     eprintln!(
         "lamp-skills: skills from {}, the Policy's ask {}, a skill's light {}",
         dir.display(),
@@ -1718,9 +1629,10 @@ fn serve(
             }));
             // The parts lamp/health says this lamp lacks (#9668): a part
             // that comes or goes loads the skills again.
-            let health = options
-                .needs
-                .then(|| runner.bus.latest(lamp_msgs::Health::TOPIC).ok().flatten())
+            let health = runner
+                .bus
+                .latest(lamp_msgs::Health::TOPIC)
+                .ok()
                 .flatten()
                 .and_then(|message| message.parse::<lamp_msgs::Health>().ok());
             print.extend(
@@ -1736,7 +1648,6 @@ fn serve(
                     picture_yes: &picture_yes,
                 });
                 let (mut skills, errors) = load_all_with(dir, pushed);
-                skills.retain(|skill| options.routines || !skill.is_routine());
                 skills.retain(|skill| !skill.prepares_unplug() || lamp_body::unplug::enabled());
                 skills.retain(|skill| {
                     let kept = options.addons || skill.kind != lamp_skills::SkillKind::Addon;
@@ -1749,8 +1660,7 @@ fn serve(
                     }
                     kept
                 });
-                for line in lamp_skills::keep_by_needs(&mut skills, options.needs, health.as_ref())
-                {
+                for line in lamp_skills::keep_by_needs(&mut skills, health.as_ref()) {
                     if needs_said.insert(line.clone()) {
                         eprintln!("lamp-skills: {line}");
                     }
@@ -1837,11 +1747,6 @@ fn serve(
                         Some((skill.name.clone(), (folder, skill.grants.clone())))
                     })
                     .collect();
-                runner.tasks.borrow_mut().via_agent = skills
-                    .iter()
-                    .filter(|skill| skill.via_agent)
-                    .map(|skill| skill.name.clone())
-                    .collect();
                 if let Some(counting) = &counting {
                     *runner.runs.borrow_mut() = skills
                         .iter()
@@ -1892,22 +1797,10 @@ fn serve(
                 if let Some(tools) = tools {
                     write_tools(tools, &engine);
                 }
-                // The ears' room sounds for a watch only with
-                // LAMP_GUARD_SOUNDS=on (#2562): nothing is listened to for
-                // it without, unless another skill reads them.
-                let sounds = runner.watching.borrow().watches.sounds
-                    || engine.skills().iter().any(|skill| {
-                        skill.watch.is_none()
-                            && skill
-                                .reads()
-                                .iter()
-                                .any(|(topic, _)| topic == watch::SOUNDS)
-                    });
                 let topics: Vec<_> = engine
                     .topics()
                     .into_iter()
                     .filter(|topic| topic != lamp_skills::LOCAL_CLOCK_TOPIC)
-                    .filter(|topic| sounds || topic != watch::SOUNDS)
                     .collect();
                 subscribers
                     .retain(|subscriber| topics.iter().any(|topic| topic == subscriber.topic()));
@@ -2384,7 +2277,7 @@ struct Runner {
     /// says are asked quoted, with no functions ([`say_ask`]).
     made: RefCell<HashSet<String>>,
     /// The skills with a `lively` trigger, as of the last load, and the
-    /// energy level last read (#6893, `LAMP_BODY_ENERGY=on`; else 1).
+    /// energy level last read (#6893, the energy level; else 1).
     lively: RefCell<HashSet<String>>,
     energy: Cell<u8>,
     /// The skills with a `do.task` (#6305), as of the last load, and where
@@ -2403,16 +2296,13 @@ struct Runner {
 /// grants, as of the last load; and the program's `--state-dir`, where the
 /// runs' ledger is (the owner's yes is lamp-control's), lamp-tasks'
 /// socket, and the voice's say service, which asks for a missing yes aloud
-/// (#6071's V2). `via_agent`: the core skills whose line goes through the
-/// lamp's agent (`LAMP_CORE_VIA_AGENT`, [`lamp_skills::core_agent`]), whose
-/// say waits for their task's line.
+/// (#6071's V2).
 #[derive(Default)]
 struct Tasks {
     of: HashMap<String, (PathBuf, Vec<String>)>,
     state: Option<PathBuf>,
     socket: Option<PathBuf>,
     say: PathBuf,
-    via_agent: HashSet<String>,
 }
 
 /// `addon/proposal`, written for the add-ons, and what they proposed lately.
@@ -2594,24 +2484,6 @@ const MARK_AGAIN: Duration = Duration::from_secs(30);
 /// nothing.
 const KNOWN_FRESH: Duration = Duration::from_secs(5);
 
-/// The eyes' `tellable` file beside their known file, read as a guard
-/// text goes, with `LAMP_GUARD_NAMES=on` and a known file; else none, and
-/// nobody is named (#2562).
-fn guard_tellable(known_file: Option<&Path>) -> Option<PathBuf> {
-    let on = watch::switched_on(std::env::var(watch::NAMES_ENVIRONMENT).ok().as_deref());
-    match (on, known_file) {
-        (true, Some(known)) => Some(lamp_skills::known::tellable_of(known)),
-        (true, None) => {
-            eprintln!(
-                "lamp-skills: {}=on, but no known file: guard mode names nobody",
-                watch::NAMES_ENVIRONMENT
-            );
-            None
-        }
-        (false, _) => None,
-    }
-}
-
 /// The name in the eyes' known file, if it is fresh: kept in the program
 /// only, to tell a known face from one it does not know and the person who
 /// asked from anyone else; never in a text, an event or the journal.
@@ -2699,7 +2571,7 @@ fn watched(outs: Outs, watching: &mut Watching, out: &mut Publisher, runner: &Ru
                     said(out, format!("mark: {back}"));
                 }
             }
-            Out::Text(_) | Out::Named { .. } => {
+            Out::Text(_) => {
                 // A text that names someone goes the same, with its unnamed
                 // words and who it names (ids) beside it for lamp-cloud to
                 // check as it sends, but its words are never in the journal
@@ -2845,63 +2717,6 @@ fn privacy_to_skills(
     let closed = closed_for_skills(lease.as_ref());
     let made = engine.privacy(closed, clock::now_us());
     dispatch(made, runs, out, runner, asking);
-}
-
-/// `guard.on` or `guard.off` from the owner's app, through lamp-cloud and
-/// the call socket, which took it only from lamp-cloud's unit and with
-/// `LAMP_GUARD_FROM_APP=on` (#2562): committed first, then turned, the app
-/// told how, and what the watch does done. Held to lamp-cloud's deadline
-/// again first ([`watch::let_go`]): the op may have waited in the loop too,
-/// and one let go turns nothing.
-fn app_call(
-    (name, args, _, reply, admission, _, _): ToolAsk,
-    out: &mut Publisher,
-    runner: &Runner,
-) {
-    let late = watch::let_go(
-        &name,
-        args[watch::DEADLINE].as_u64(),
-        lamp_ipc::monotonic_us(),
-    );
-    if !admission.commit() {
-        eprintln!("lamp-skills: {name} from the app not done: lamp-cloud gave up");
-        return;
-    }
-    if let Some(why) = late {
-        eprintln!("lamp-skills: {why}");
-        let _ = reply.send(json!({ "error": why }));
-        return;
-    }
-    let mut watching = runner.watching.borrow_mut();
-    let outs = privacy_now(&mut watching, runner);
-    watched(outs, &mut watching, out, runner);
-    let marks = can_mark(runner);
-    match watching
-        .watches
-        .from_app(name == watch::APP_ON, clock::now_us(), marks)
-    {
-        Ok((answer, outs)) => {
-            let _ = reply.send(answer);
-            publish(
-                out,
-                SkillEvent {
-                    skill: watch::GUARD.into(),
-                    stage: SkillStage::Triggered,
-                    why: format!("the owner's app asked {name}"),
-                    allowed: None,
-                },
-            );
-            let outs = outs
-                .into_iter()
-                .map(|did| (watch::GUARD.to_owned(), did))
-                .collect();
-            watched(outs, &mut watching, out, runner);
-        }
-        Err(why) => {
-            eprintln!("lamp-skills: {name} from the app refused: {why}");
-            let _ = reply.send(json!({ "error": why }));
-        }
-    }
 }
 
 /// A watch's tool called: committed first, so a caller that gave up turns
@@ -3169,18 +2984,6 @@ fn start(
         .into_iter()
         .partition(|call| matches!(call, Call::Task(_)));
     let handed = !tasks.is_empty();
-    // A core skill's line through the lamp's agent (`LAMP_CORE_VIA_AGENT`):
-    // its say waits for its task's line on the run's own thread, at most
-    // `core_agent::FALLBACK_WITHIN`, then says it or its own at once.
-    let (line_to, line_from) = if handed
-        && runner.tasks.borrow().via_agent.contains(&skill)
-        && calls.iter().any(lamp_skills::core_agent::is_line)
-    {
-        let (to, from) = mpsc::channel();
-        (Some(to), Some(from))
-    } else {
-        (None, None)
-    };
     for call in tasks {
         let Call::Task(step) = call else { continue };
         // A `run` step (#8158): its script run by lamp-tasks with no agent.
@@ -3189,9 +2992,8 @@ fn start(
             continue;
         }
         let room = task_room(&skill, &step, runner);
-        hand_task(&skill, *step, &runner.tasks.borrow(), room, line_to.clone());
+        hand_task(&skill, *step, &runner.tasks.borrow(), room);
     }
-    drop(line_to);
     if handed && calls.is_empty() {
         let _ = made.send(());
         let _ = runner.finished.send(SkillEvent {
@@ -3231,7 +3033,7 @@ fn start(
     if let [Call::ServiceWrite(write)] = calls.as_slice() {
         let write = (**write).clone();
         let (sockets, finished) = (runner.sockets_for(&skill), runner.finished.clone());
-        // Through the lamp's agent (LAMP_SKILL_WRITE_AGENT): its folder and
+        // Through the lamp's agent (#6824): its folder and
         // lamp-tasks' socket, as a do.task's.
         let agent = lamp_skills::service_write::agent().then(|| {
             let tasks = runner.tasks.borrow();
@@ -3291,18 +3093,6 @@ fn start(
         ended
     });
     std::thread::spawn(move || {
-        // The agent's line, or the skill's own at once (`LAMP_CORE_VIA_AGENT`).
-        let calls = match line_from {
-            Some(from) => {
-                let said = lamp_skills::core_agent::awaited(
-                    from,
-                    lamp_skills::core_agent::FALLBACK_WITHIN,
-                );
-                eprintln!("lamp-skills: skill:{skill}: {}", said.journal());
-                lamp_skills::core_agent::with_line(calls, &said)
-            }
-            None => calls,
-        };
         // A light relative to the person's, or never brighter than it, is
         // made from the light shown as the run began (#1672, #3691); with
         // that light off, or not known for a relative one, nothing is shown,
@@ -3506,7 +3296,7 @@ fn answer_asks(
                         skill: run.skill.clone(),
                         stage: SkillStage::Answered,
                         why: format!(
-                            "the Policy answered wait ({}, by {}): a reminder the person set, asked again every {} s while it holds it ({REMINDER_WAITS_ENVIRONMENT})",
+                            "the Policy answered wait ({}, by {}): a reminder the person set, asked again every {} s while it holds it",
                             decision["about"].as_str().unwrap_or("?"),
                             decision["by"].as_str().unwrap_or("?"),
                             ASK_AGAIN.as_secs()
@@ -3590,7 +3380,7 @@ fn ask_again(asking: &mut Asking, engine: &Engine, runner: &Runner, out: &mut Pu
                     skill: held.run.skill,
                     stage: SkillStage::Answered,
                     why: format!(
-                        "the Policy held the reminder {} s, asked {} times: let go, the voice says it ({REMINDER_WAITS_ENVIRONMENT})",
+                        "the Policy held the reminder {} s, asked {} times: let go, the voice says it",
                         HELD_AT_MOST.as_secs(),
                         held.asked + 1
                     ),
@@ -3647,7 +3437,8 @@ fn give_up_late(waiting: &mut HashMap<u64, (lamp_skills::Run, Instant)>, out: &m
 /// A call of a skill's tool from the voice, its arguments, where its
 /// answer goes, whether the peer that asked it is the voice, and whether
 /// the voice says the owner named the skill (#8475,
-/// `lamp_voice::tools::SPOKEN_ASK`: only ever true from the voice's peer).
+/// `lamp_voice::tools::SPOKEN_ASK`, or #10046's
+/// `lamp_voice::tools::JUST_MADE`: only ever from the voice's peer).
 type ToolAsk = (
     String,
     serde_json::Value,
@@ -3655,18 +3446,12 @@ type ToolAsk = (
     mpsc::Sender<serde_json::Value>,
     Admission,
     bool,
-    bool,
+    lamp_skills::Named,
 );
 
 /// The name a made skill's run now is asked by on the main loop, from the
 /// call socket's `run` op alone ([`listen`]): no tool's call can name it.
 const RUN_NOW: &str = "skills.run_now";
-
-/// Whether a run asked by voice is marked at all: `LAMP_TOLD_WHEN_ASKED`
-/// (#7180) or `LAMP_SKILL_TASK_SURE` (#7363).
-fn voice_asked_switched() -> bool {
-    lamp_voice::told_when_asked::on() || lamp_skills::task_sure::on()
-}
 
 /// Marks `skill`'s run, its steps `calls`, as asked by voice at `now_ms`
 /// when the voice asked it (`voice`), a switch is on (`switched`) and it
@@ -3677,21 +3462,8 @@ fn voice_asked_switched() -> bool {
 /// `owners`: the ask was the owner's own (a run now, which the voice runs
 /// only for the owner's line, or any ask in the private room), kept with
 /// the mark ([`lamp_skills::task::asked_by_owner`], #7894).
-fn mark_voice_asked(
-    skill: &str,
-    calls: &[Call],
-    voice: bool,
-    switched: bool,
-    owners: bool,
-    now_ms: u64,
-) -> bool {
-    // A `run` step is always marked (#8158): its failure line is said only
-    // to a run the person's words started.
-    let direct = calls
-        .iter()
-        .any(|call| matches!(call, Call::Task(step) if step.direct));
-    let marked =
-        voice && (switched || direct) && calls.iter().any(|call| matches!(call, Call::Task(_)));
+fn mark_voice_asked(skill: &str, calls: &[Call], voice: bool, owners: bool, now_ms: u64) -> bool {
+    let marked = voice && calls.iter().any(|call| matches!(call, Call::Task(_)));
     if marked {
         lamp_skills::task::asked_by_voice(skill, now_ms);
         lamp_skills::task::asked_by_owner(skill, owners);
@@ -3775,7 +3547,7 @@ fn run_now_refused(
 /// never what it found. Refused, the voice is told why and nothing is
 /// made, counted or said.
 fn run_now_call(
-    (_, args, _, reply, admission, _, spoken_ask): ToolAsk,
+    (_, args, _, reply, admission, _, named): ToolAsk,
     engine: &mut Engine,
     runs: &mut Runs,
     out: &mut Publisher,
@@ -3802,18 +3574,16 @@ fn run_now_call(
         }
     };
     // A made skill's task run now only on the owner's named ask (#8475,
-    // `LAMP_TASK_NO_YES`, the first builder's P2 on #8550): the voice says
-    // so on the `run` op itself, as on a tool's call.
-    let no_yes = lamp_skills::task_no_yes_on();
+    // the first builder's P2 on #8550): the voice says
+    // so on the `run` op itself, as on a tool's call; a just-made word only
+    // for this skill (#10046).
+    let named = named.for_skill(&skill);
     let has_task = run.calls.iter().any(|call| matches!(call, Call::Task(_)));
-    if let Some(why) = lamp_skills::task_call_refused(no_yes, true, has_task, spoken_ask) {
-        eprintln!(
-            "lamp-skills: skill:{skill}: not run now: the owner didn't name it ({})",
-            lamp_services::task_no_yes::ENVIRONMENT
-        );
+    if let Some(why) = lamp_skills::task_call_refused(true, has_task, named.runs()) {
+        eprintln!("lamp-skills: skill:{skill}: not run now: the owner didn't name it");
         return refuse(why);
     }
-    let asked_aloud = lamp_skills::task_call_asked_aloud(no_yes, true, has_task, spoken_ask);
+    let asked_aloud = lamp_skills::task_call_asked_aloud(true, has_task, named.aloud());
     let now_ms = unix_ms();
     let read_day = runner.local_time.as_ref().map(|local| local.day(now_ms));
     if let Some(why) = run_now_refused(
@@ -3839,14 +3609,7 @@ fn run_now_call(
     // hand-over takes it.
     // The voice runs a made skill now only for the owner's own line
     // (`lamp_voice::made_run`'s `owner_hears`): the owner's ask (#7894).
-    mark_voice_asked(
-        &skill,
-        &run.calls,
-        true,
-        voice_asked_switched(),
-        true,
-        now_ms,
-    );
+    mark_voice_asked(&skill, &run.calls, true, true, now_ms);
     eprintln!("lamp-skills: skill:{skill}: run now, as its owner asked by voice");
     // Whether it speaks its own words (a made skill's exact text, the only
     // say the voice takes of one): the voice then adds no line of its own
@@ -3872,7 +3635,7 @@ fn run_now_call(
 /// the light are made (#1146). The say is the model's and the look the
 /// voice's, asked in the answer; the body and the light are made here.
 fn tool_call(
-    (name, args, context, reply, admission, voice, spoken_ask): ToolAsk,
+    (name, args, context, reply, admission, voice, named): ToolAsk,
     engine: &mut Engine,
     busy: &mut HashSet<String>,
     out: &mut Publisher,
@@ -3881,17 +3644,8 @@ fn tool_call(
 ) {
     if name == lamp_skills::unplug::STAY_TOOL {
         return stay_call(
-            (name, args, None, reply, admission, voice, spoken_ask),
+            (name, args, None, reply, admission, voice, named),
             engine,
-            runner,
-        );
-    }
-    // The owner's app's guard.on or guard.off (#2562): only ever from the
-    // call socket's `guard` op, which no tool's call can name.
-    if name == watch::APP_ON || name == watch::APP_OFF {
-        return app_call(
-            (name, args, None, reply, admission, voice, spoken_ask),
-            out,
             runner,
         );
     }
@@ -3899,7 +3653,7 @@ fn tool_call(
     let watched_tool = runner.watching.borrow().watches.owner(&name).is_some();
     if watched_tool {
         return watch_call(
-            (name, args, None, reply, admission, voice, spoken_ask),
+            (name, args, None, reply, admission, voice, named),
             out,
             runner,
         );
@@ -4085,14 +3839,16 @@ fn tool_call(
         );
         return refuse(lamp_skills::CANNOT_TURN);
     }
-    // #6834: a gesture, a move or a stand the body would drop is never told
-    // to the model as done. Read without waiting: the health the bus keeps
-    // (it means nothing after 15 s) and the body's limits, said every 10 s.
-    if run
-        .calls
-        .iter()
-        .any(|call| matches!(call, Call::Gesture(_) | Call::Move(_) | Call::Stand(_)))
-    {
+    // #6834: a gesture, a move, a stand or a look at a face (#10552, Move's
+    // centre) the body would drop is never told to the model as done. Read
+    // without waiting: the health the bus keeps (it means nothing after
+    // 15 s) and the body's limits, said every 10 s.
+    if run.calls.iter().any(|call| {
+        matches!(
+            call,
+            Call::Gesture(_) | Call::Move(_) | Call::Stand(_) | Call::Gaze { .. }
+        )
+    }) {
         let health =
             said_within::<lamp_msgs::Health>(&runner.bus, lamp_msgs::Health::TOPIC, 15_000);
         let stands =
@@ -4125,20 +3881,15 @@ fn tool_call(
     if under_way && made.len() == run.calls.len() {
         return refuse("I'm still doing that.");
     }
-    // The voice's call of a skill whose run hands a task over, the owner
-    // not having named it (#8475, `LAMP_TASK_NO_YES`): no folder yes is
-    // asked any more, so a half match runs nothing, the whole call refused,
-    // and the model told in words it can answer. A trigger's or a
-    // schedule's run never comes here; a run now is held to the same gate
-    // in `run_now_call`. A call that isn't the voice's runs on its declared
-    // grants, unmarked, so each of its sends keeps its yes.
-    let no_yes = lamp_skills::task_no_yes_on();
+    // A named task call must still pass the folder and grant checks.
     let has_task = made.iter().any(|call| matches!(call, Call::Task(_)));
-    if let Some(why) = lamp_skills::task_call_refused(no_yes, voice, has_task, spoken_ask) {
+    // A just-made word only for the skill this function runs (#10046): a
+    // make whose tool another skill took first was never loaded.
+    let named = named.for_skill(&run.skill);
+    if let Some(why) = lamp_skills::task_call_refused(voice, has_task, named.runs()) {
         eprintln!(
-            "lamp-skills: {name} not run: the owner didn't name {} ({})",
-            run.skill,
-            lamp_services::task_no_yes::ENVIRONMENT
+            "lamp-skills: {name} not run: the owner didn't name {}",
+            run.skill
         );
         // Never run, so never counted as run: an `[again]` skill's next
         // named ask is not told its again line (the first builder's P3 on
@@ -4150,7 +3901,7 @@ fn tool_call(
     }
     // The run started for the voice's named call (#8475): its task's
     // hand-over is marked, so lamp-control names it to lamp-services.
-    let asked_aloud = lamp_skills::task_call_asked_aloud(no_yes, voice, has_task, spoken_ask);
+    let asked_aloud = lamp_skills::task_call_asked_aloud(voice, has_task, named.aloud());
     // A run that is only tasks the lamp would not hand over now: the model
     // is told nothing runs, and why, never "Done." (lamp-9adf, 15 Nov).
     if let Some(why) = tasks_refused(&run.skill, &made, &runner.tasks.borrow()) {
@@ -4202,7 +3953,6 @@ fn tool_call(
             &run.skill,
             &made,
             voice,
-            voice_asked_switched(),
             lamp_voice::person::private_room(),
             unix_ms(),
         )
@@ -4351,68 +4101,8 @@ fn keep_tools(
     Ok(())
 }
 
-/// The call socket's `guard` op (#2562):
-/// `{"op":"guard","turn":"on"|"off","deadline_us":...}`, the owner's app's
-/// ask through lamp-cloud. Taken only with `LAMP_GUARD_FROM_APP=on` in this
-/// program's own environment, only from lamp-cloud's unit
-/// ([`from_the_app`]), and only before lamp-cloud stops waiting
-/// ([`watch::let_go`]): this socket answers one connection at a time, so
-/// the op may have waited behind a voice call. The name the main loop is
-/// given, or why not.
-fn app_turn(call: &serde_json::Value, stream: &UnixStream) -> Result<String, String> {
-    if !watch::switched_on(std::env::var(watch::FROM_APP_ENVIRONMENT).ok().as_deref()) {
-        return Err(format!(
-            "guard mode from the app is not on: {} is not on",
-            watch::FROM_APP_ENVIRONMENT
-        ));
-    }
-    if !from_the_app(stream) {
-        return Err(watch::NOT_THE_APP.into());
-    }
-    let name = match call["turn"].as_str() {
-        Some(watch::ON) => watch::APP_ON,
-        Some(watch::OFF) => watch::APP_OFF,
-        _ => return Err("turn is \"on\" or \"off\"".into()),
-    };
-    // On the host's shared clock, as lamp-cloud stamped it: not this
-    // program's test clock.
-    match watch::let_go(
-        name,
-        call[watch::DEADLINE].as_u64(),
-        lamp_ipc::monotonic_us(),
-    ) {
-        Some(why) => Err(why),
-        None => Ok(name.into()),
-    }
-}
-
-/// Whether the peer on `stream` is lamp-cloud, by its credentials
-/// (`SO_PEERCRED`) and its cgroup ([`watch::from_the_app`]), as the manage
-/// helper tells its askers; or, with `LAMP_SKILLS_ANY_ASKER=on` in this
-/// program's own environment (never the peer's, and no unit sets it), any
-/// peer: for the tests that drive the socket alone. Peer credentials are
-/// read on Linux only; elsewhere no peer is lamp-cloud.
-fn from_the_app(stream: &UnixStream) -> bool {
-    if std::env::var(lamp_skills::package::ANY_ASKER).as_deref() == Ok("on") {
-        return true;
-    }
-    #[cfg(target_os = "linux")]
-    {
-        rustix::net::sockopt::socket_peercred(stream).is_ok_and(|peer| {
-            std::fs::read_to_string(format!("/proc/{}/cgroup", peer.pid.as_raw_nonzero()))
-                .is_ok_and(|cgroup| watch::from_the_app(&cgroup))
-        })
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
-        let _ = stream;
-        false
-    }
-}
-
 /// Whether the peer on `stream` is lamp-voice, by its credentials
-/// (`SO_PEERCRED`) and its cgroup ([`watch::from_the_voice`]), as
-/// [`from_the_app`] tells lamp-cloud, its cgroup read between two reads of
+/// (SO_PEERCRED) and its cgroup, read between two readings of
 /// the peer's start time, which must agree, as lamp-play's and lamp-apps'
 /// peers are (`lamp_play::peer::peer_in_unit`; the first builder's P3 on
 /// #8550: the voice's word names a spoken ask, so a pid that went and came
@@ -4450,7 +4140,7 @@ fn from_the_voice(stream: &UnixStream) -> bool {
 
 /// Listens on `dir/call.sock` as the actions part does: one line in
 /// (`{"op":"call","name":...,"args":{...}}`), one line out, the main loop
-/// answering. And the owner's app's `{"op":"guard","turn":...}` ([`app_turn`]).
+/// answering.
 ///
 /// The caller is told apart (#6128): only lamp-voice's unit
 /// ([`from_the_voice`]) has its `requested_audio_context` taken and its
@@ -4559,27 +4249,19 @@ fn listen(
                 }
                 let (reply, told) = mpsc::channel();
                 let admission = Admission::default();
-                // The owner named the skill (#8475, `LAMP_TASK_NO_YES`):
+                // The owner named the skill.
                 // the voice's word alone, which reads its own record of the
                 // owner's spoken asks; never another peer's, never `args`.
-                let spoken_ask =
-                    voice && call[lamp_voice::tools::SPOKEN_ASK].as_bool() == Some(true);
-                // A tool's call never names the app's kinds: those come by
-                // the `guard` op alone, held to its checks.
+                // Or it is the owner's newest make (#10046): it runs, never
+                // as asked aloud.
+                let named = lamp_skills::Named::of(
+                    voice && call[lamp_voice::tools::SPOKEN_ASK].as_bool() == Some(true),
+                    call[lamp_voice::tools::JUST_MADE]
+                        .as_str()
+                        .filter(|_| voice),
+                );
                 let mut args = call["args"].clone();
                 let name = match call["op"].as_str() {
-                    Some("guard") => match app_turn(&call, &stream) {
-                        Ok(name) => {
-                            // The deadline goes on to the main loop, which
-                            // holds the op to it again before turning.
-                            args = json!({ watch::DEADLINE: call[watch::DEADLINE] });
-                            Some(name)
-                        }
-                        Err(why) => {
-                            eprintln!("lamp-skills: guard from the app refused: {why}");
-                            return writeln!(&stream, "{}", json!({"ok": false, "error": why}));
-                        }
-                    },
                     // A made skill run now, as its owner asked by voice
                     // (`lamp_voice::made_run`): only the voice's, which
                     // asked whose line it was.
@@ -4599,9 +4281,7 @@ fn listen(
                     }
                     Some("call") => call["name"]
                         .as_str()
-                        .filter(|name| {
-                            *name != watch::APP_ON && *name != watch::APP_OFF && *name != RUN_NOW
-                        })
+                        .filter(|name| !matches!(*name, "guard.on" | "guard.off" | RUN_NOW))
                         .map(str::to_owned),
                     _ => None,
                 };
@@ -4614,7 +4294,7 @@ fn listen(
                             reply,
                             admission.clone(),
                             voice,
-                            spoken_ask,
+                            named,
                         ))
                         .is_ok()
                     })
@@ -4663,7 +4343,7 @@ fn prepare_unplug(skill: &str, sockets: &Sockets, bus: &Bus) -> String {
     // Only for a request this process made: a repeated call keeps its timer.
     if since == began {
         let (sockets, bus, request) = (sockets.clone(), bus.clone(), request.clone());
-        let minutes = unplug::stay_minutes(std::env::var(unplug::STAY_ENVIRONMENT).ok().as_deref());
+        let minutes = unplug::STAY_MIN;
         std::thread::spawn(move || {
             if let Some(outcome) =
                 stay_after(&sockets, &bus, &request, Duration::from_secs(minutes * 60))
@@ -5867,7 +5547,7 @@ impl SearchStop {
         static SEARCHES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let n = SEARCHES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let heard = bus
-            .subscribe(Speech::TOPICS[0], &format!("skills_search_{n}"))
+            .subscribe(Speech::TOPICS[0], &format!("skills_find_{n}"))
             .map_err(|error| eprintln!("lamp-skills: voice/heard not read for a search: {error}"))
             .ok();
         let asked = NEWEST_HEARD
@@ -6372,7 +6052,7 @@ const SERVICES_TIMEOUT: Duration = Duration::from_secs(30);
 static READ_DAYS: Mutex<std::collections::BTreeMap<String, i64>> =
     Mutex::new(std::collections::BTreeMap::new());
 
-/// With `LAMP_SKILL_LINK_NOTE=on` and a `--state-dir`: the file that keeps
+/// With a `--state-dir`: the file that keeps
 /// the skills told their service isn't linked
 /// (`lamp_skills::service_read::LINK_NOTED_FILE`).
 static LINK_NOTED: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
@@ -6571,13 +6251,7 @@ fn tasks_refused(skill: &str, calls: &[Call], tasks: &Tasks) -> Option<String> {
 /// one fixed line behind the same gate, and one refused `busy` waits its
 /// turn in the lamp's one line ([`lamp_skills::task_sure::LAMP`]), on this
 /// thread; off, as before.
-fn hand_task(
-    skill: &str,
-    step: lamp_skills::task::TaskStep,
-    tasks: &Tasks,
-    mut room: LampRoom,
-    line: Option<mpsc::Sender<lamp_skills::core_agent::Heard>>,
-) {
+fn hand_task(skill: &str, step: lamp_skills::task::TaskStep, tasks: &Tasks, mut room: LampRoom) {
     // This run's own: a run now asked by voice, never a trigger's after it.
     // Its quiet lifted and its not-ready line only with
     // `LAMP_TOLD_WHEN_ASKED` (#7180), as before; its failure answered in
@@ -6585,7 +6259,6 @@ fn hand_task(
     // Asked aloud just now: its yes asked as the lamp's next line (#8414).
     let (asked_at, ask) = lamp_skills::task::take_yes_ask(skill);
     let owners = lamp_skills::task::take_asked_by_owner(skill);
-    let asked = asked_at.filter(|_| lamp_voice::told_when_asked::on());
     // Started for the voice's named call (#8475): taken here, on the main
     // loop, before any other run of the skill can begin.
     let asked_aloud = lamp_skills::task::take_named_ask(skill);
@@ -6608,10 +6281,8 @@ fn hand_task(
         // The yes asked aloud: the voice builds the read-back itself from
         // the skill on the lamp; this asks only for it, by the skill's name.
         let say_yes = || say(&say_socket, "say", &skill, ask.clone(), &[], || {});
-        // With `LAMP_SKILL_TASK_SURE` on: a failed run's told line, and
-        // whether lamp-tasks said `busy`, so it waits its turn
-        // (`lamp_skills::task_sure`). Off, neither is ever set.
-        let sure = lamp_skills::task_sure::on();
+        // A failed run's told line, and whether lamp-tasks said `busy`, so
+        // it waits its turn (`lamp_skills::task_sure`).
         let found = std::cell::Cell::new(None);
         let refused = std::cell::Cell::new(None);
         let not_ready = std::cell::Cell::new(None);
@@ -6635,32 +6306,34 @@ fn hand_task(
             // carries, as `hand` hashed it; the skill may be replaced at
             // the same path before it returns.
             let ran_sha256 = lamp_skills::task::handed_sha256(line);
-            // With `LAMP_SKILL_RUNS_VOICE_SHARE` set (#7342), the relay's day
+            // A watch's run asked by voice goes unmarked (#10046's P2): the
+            // person who asked hears what its agent found, never a lone
+            // dash. One predicate for the line and its reading (the
+            // re-review's P2): its words are never read as holding, so a
+            // run that ends after the asked window says nothing unasked.
+            let sent_as = lamp_skills::task::watch_sent(line, asked_at.is_some());
+            let line: &str = &sent_as.line;
+            // The relay's day (#7342)
             // used and the agent's chat tokens around the run, for
             // measuring a run's share of the day on a lamp. Numbers only.
-            let metered = lamp_skills::relay_share::on();
-            let before = metered.then(lamp_skills::relay_share::read_here).flatten();
+            let before = lamp_skills::relay_share::read_here();
             // Asked by voice just now: told once if its agent is still
             // starting (#7354), on a thread of its own, so the answer is
             // read as it comes.
             let line = lamp_skills::task::asking_getting_ready(line, asked_at.is_some());
             let sent = hand_over_saying_getting_ready(socket, &line, &say_socket, &skill);
-            if metered {
-                let after = lamp_skills::relay_share::read_here();
-                eprintln!(
-                    "lamp-skills: skill:{skill}: do.task: {}",
-                    lamp_skills::relay_share::run_line(before.as_ref(), after.as_ref())
-                );
-            }
+            let after = lamp_skills::relay_share::read_here();
+            eprintln!(
+                "lamp-skills: skill:{skill}: do.task: {}",
+                lamp_skills::relay_share::run_line(before.as_ref(), after.as_ref())
+            );
             // Stopped by the person (#8475 part 2): a quiet stop, no failed
             // line kept and nothing of the run told.
             if quiet_stop(&skill, &sent) {
                 stopped.set(true);
                 return Ok(STOPPED_BY_PERSON.to_owned());
             }
-            if sure {
-                tried.sent(&skill, &sent);
-            }
+            tried.sent(&skill, &sent);
             let answer = sent?;
             // What lamp-tasks' answer carries of its agent's: its length
             // only, never its words (#7180).
@@ -6674,10 +6347,11 @@ fn hand_task(
                     |bytes| format!("{bytes} bytes of its agent's answer")
                 )
             );
-            found.set(lamp_skills::task::told(&answer));
+            let (how, words) = sent_as.read(&answer);
+            found.set(words);
             // A line with no version (none `hand` writes) marks nothing:
             // every run's words said, as for a plain report.
-            ran.set(ran_sha256.map(|sha256| (lamp_skills::task::ran(&answer), sha256)));
+            ran.set(ran_sha256.map(|sha256| (how, sha256)));
             // Once a day for a run nobody asked by voice now (#8089).
             refused.set(lamp_skills::task::refusal_said_today(
                 state.as_deref(),
@@ -6688,7 +6362,7 @@ fn hand_task(
             ));
             not_ready.set(lamp_skills::task::not_ready_line(
                 &answer,
-                asked.is_some(),
+                asked_at.is_some(),
                 lamp_voice::skill_words::since_boot_ms(),
             ));
             lamp_skills::service_write::agent_answered(&answer)
@@ -6715,7 +6389,6 @@ fn hand_task(
             })
         };
         let said = lamp_skills::task_sure::hand_in_turn(
-            sure,
             &lamp_skills::task_sure::LAMP,
             &skill,
             || HANDING.load(std::sync::atomic::Ordering::SeqCst) == 0,
@@ -6729,25 +6402,6 @@ fn hand_task(
             dropped.words()
         });
         eprintln!("lamp-skills: skill:{skill}: {said}");
-        // A core skill's line through the lamp's agent (`LAMP_CORE_VIA_AGENT`):
-        // its line, or nothing, goes to the fire's say, which says its own
-        // at once without one; nothing of a failed run is said here, and a
-        // line after the say's wait is dropped, never said late.
-        if let Some(line) = line {
-            let heard = lamp_skills::core_agent::heard(found.take());
-            let _ = (refused.take(), not_ready.take(), tried.failed());
-            let what = match &heard {
-                lamp_skills::core_agent::Heard::Line(_) => "its agent's line",
-                lamp_skills::core_agent::Heard::Nothing(why) => why,
-            };
-            match line.send(heard) {
-                Ok(()) => eprintln!("lamp-skills: skill:{skill}: do.task: {what}, to its say"),
-                Err(_) => eprintln!(
-                    "lamp-skills: skill:{skill}: do.task: {what} came after its own line was said: dropped"
-                ),
-            }
-            return;
-        }
         // Stopped by the person (#8475 part 2): nothing more is said or
         // told of it; the journal said so as its hand-over returned.
         if stopped.get() {
@@ -6801,10 +6455,8 @@ fn hand_task(
             found,
             failed,
             refused.is_some(),
-            asked,
             asked_at,
             owners,
-            sure,
             state,
             &mut room,
         );
@@ -6956,6 +6608,8 @@ fn hand_over_run_once(
 /// replaced at `folder` (Reviewer-four's P2 on #8706) has none to mark and
 /// changes no mark; its words are said as before, when the folder as it is
 /// now isn't marked told, and its telling is told or dropped as any run's.
+/// A watch's run whose answer never said it holds (#10046,
+/// [`lamp_skills::task::watch_ran`]'s `Unsure`) says nothing unasked.
 fn watch_found(
     skill: &str,
     (folder, tell_once): (&Path, bool),
@@ -6964,13 +6618,23 @@ fn watch_found(
     ran: Option<(lamp_skills::task::Ran, String)>,
     asked_at: Option<u64>,
 ) -> (Option<Vec<String>>, Option<String>) {
+    let asked = asked_now(asked_at, unix_ms());
+    // A watch's answer that never said it holds (#10046,
+    // [`lamp_skills::task::Ran::Unsure`]): not said unasked, and its told
+    // mark is left as it was, with or without a state.
+    if tell_once && !asked && matches!(ran, Some((lamp_skills::task::Ran::Unsure, _))) {
+        eprintln!(
+            "lamp-skills: skill:{skill}: do.task: its watch's answer doesn't say it holds: nothing said"
+        );
+        return (None, None);
+    }
     let (Some(state), Some((ran, sha256))) = (state, ran) else {
         return (found, None);
     };
     // Only a watch made to speak when something holds carries its `tell`
     // (the Reviewer-lead's must-check on #8089): a plain report every
     // while ("every 2 hours, tell me the headlines") says every run.
-    if !tell_once || asked_now(asked_at, unix_ms()) {
+    if !tell_once || asked {
         return (found, None);
     }
     match lamp_skills::task::watch_tells(state, skill, (folder, &sha256), ran) {
@@ -6991,14 +6655,21 @@ fn watch_found(
             (found, None)
         }
         lamp_skills::task::Watch::Quiet => {
-            if found.is_some() {
-                eprintln!(
-                    "lamp-skills: skill:{skill}: do.task: its watch still holds, told already: not said again"
-                );
+            if let Some(why) = quiet_line(ran, found.is_some()) {
+                eprintln!("lamp-skills: skill:{skill}: do.task: {why}");
             }
             (None, None)
         }
     }
+}
+
+/// What the journal says of a watch's run `watch_tells` kept quiet, run
+/// `ran` with words to say or not (`found`): "still holds" only for a
+/// holding run with words, never for one that doesn't hold (a judged-no
+/// run, the third read's P2 on #10046) or failed.
+fn quiet_line(ran: lamp_skills::task::Ran, found: bool) -> Option<&'static str> {
+    (ran == lamp_skills::task::Ran::Words && found)
+        .then_some("its watch still holds, told already: not said again")
 }
 
 /// Marks a holding watch's run told ([`lamp_skills::task::watch_told`],
@@ -7061,16 +6732,6 @@ fn asker(asked_at: Option<u64>, owners: bool, ready: u64) -> lamp_skills::servic
     }
 }
 
-/// The owner's spoken ask whose run's told answer, found or failed, lifts
-/// the quiet (#7180): `asked`, with `LAMP_TOLD_WHEN_ASKED` on, or with
-/// `LAMP_SKILL_TASK_SURE` on (`sure`) any run now asked by voice
-/// (`asked_at`; lamp-9adf, 18 Nov 00:11: "Lamp, use my bitcoin price
-/// skill." was run, its agent's answer kept, and it waited behind quiet
-/// hours unsaid, the product setting no `LAMP_TOLD_WHEN_ASKED`).
-fn quiet_ask(asked: Option<u64>, asked_at: Option<u64>, sure: bool) -> Option<u64> {
-    asked.or(asked_at.filter(|_| sure))
-}
-
 /// The quiet lifted in `room`'s gate for an answer ready at `ready`, of a
 /// run its owner asked for by voice at `asked`: until five minutes after
 /// it was ready, when ready within five of the ask
@@ -7086,29 +6747,27 @@ fn lift_quiet(room: &mut LampRoom, asked: u64, ready: u64) -> Option<u64> {
 /// What [`hand_task`] tells of its run, once it ended, on its thread: what
 /// its agent found, at once with no read's gate to a run its owner
 /// (`owners`) asked by voice now, else behind it ([`asked_now`],
-/// [`lamp_skills::service_read::NOT_JUST_YOU`] first to another's ask, #7894); or, with `LAMP_SKILL_TASK_SURE`
-/// on (`sure`), why it didn't run (`failed`), unless it was refused
+/// [`lamp_skills::service_read::NOT_JUST_YOU`] first to another's ask, #7894); or
+/// why it didn't run (`failed`), unless it was refused
 /// (`refused`): its refusal said, or held back as said today already. The
 /// failure is said in the conversation that asked for the run while it
 /// goes on, a run now its owner asked by voice at `asked_at`
 /// (`lamp_skills::task_sure::in_asking_conversation`), else as news
-/// (`lamp_skills::service_read::tell_failed`, #7363). `asked`: that ask
-/// with `LAMP_TOLD_WHEN_ASKED` on; either lifts the quiet ([`quiet_ask`]). The
-/// journal's words, or none when nothing was told.
+/// (`lamp_skills::service_read::tell_failed`, #7363). That ask also lifts
+/// the quiet ([`lift_quiet`]). The journal's words, or none when nothing
+/// was told.
 #[allow(clippy::too_many_arguments)]
 fn tell_its_run(
     skill: &str,
     found: Option<Vec<String>>,
     failed: Option<String>,
     refused: bool,
-    asked: Option<u64>,
     asked_at: Option<u64>,
     owners: bool,
-    sure: bool,
     state: Option<&Path>,
     room: &mut LampRoom,
 ) -> Option<String> {
-    let asking = sure && lamp_skills::task_sure::in_asking_conversation(asked_at, unix_ms());
+    let asking = lamp_skills::task_sure::in_asking_conversation(asked_at, unix_ms());
     let (lines, what, failed) = match (found, failed) {
         (Some(lines), _) => (lines, "what its agent found", None),
         (None, Some(line)) if !refused => (vec![], "what became of its run", Some(line)),
@@ -7123,17 +6782,14 @@ fn tell_its_run(
         eprintln!("lamp-skills: skill:{skill}: do.task: {what}: {error}");
     }
     // Asked by the owner's voice and ready within five minutes: the
-    // quiet lifted for it, for five minutes more (#7180), with
-    // `LAMP_TOLD_WHEN_ASKED` or `LAMP_SKILL_TASK_SURE` on ([`quiet_ask`]).
-    if let Some(asked) = quiet_ask(asked, asked_at, sure) {
+    // quiet lifted for it, for five minutes more (#7180).
+    if let Some(asked) = asked_at {
         let ready = unix_ms();
         let after = ready.saturating_sub(asked) / 1000;
         match lift_quiet(room, asked, ready) {
             Some(_) => {
                 eprintln!(
-                    "lamp-skills: skill:{skill}: do.task: {what}: told in quiet hours too, its owner asked by voice {after} s before ({} or {})",
-                    lamp_voice::told_when_asked::ENVIRONMENT,
-                    lamp_skills::task_sure::ENVIRONMENT
+                    "lamp-skills: skill:{skill}: do.task: {what}: told in quiet hours too, its owner asked by voice {after} s before"
                 );
             }
             None => eprintln!(
@@ -7224,10 +6880,8 @@ impl Handing {
 impl Drop for Handing {
     fn drop(&mut self) {
         HANDING.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
-        // A task waiting its turn tries now (`LAMP_SKILL_TASK_SURE`).
-        if lamp_skills::task_sure::on() {
-            lamp_skills::task_sure::LAMP.ended();
-        }
+        // A task waiting its turn tries now.
+        lamp_skills::task_sure::LAMP.ended();
     }
 }
 
@@ -7468,7 +7122,8 @@ fn hand_over_asking(
     match lamp_skills::task::without_getting_ready_if_refused(line, &answer) {
         Some(plain) => {
             eprintln!(
-                "lamp-skills: do.task: lamp-tasks is from before the getting-ready notice: handed over again without it"
+                "lamp-skills: do.task: lamp-tasks is from before {}: handed over again without it",
+                lamp_skills::task::refused_fields(line)
             );
             hand_over(socket, &plain)
         }
@@ -7510,7 +7165,7 @@ fn hand_over_telling(
 /// sends it only as the owner said yes to it. The journal's words: the
 /// outcome only, never a recipient or a text. A refusal that says its link
 /// is gone or another's stops the skill's writes until this program starts
-/// again. With `agent` (`LAMP_SKILL_WRITE_AGENT`, its folder and
+/// again. With `agent` (`#6824`, its folder and
 /// lamp-tasks' socket), it is handed to the lamp's agent instead, and sent
 /// straight only when the agent couldn't take it
 /// ([`lamp_skills::service_write::hand`], #6823).
@@ -7659,14 +7314,18 @@ impl lamp_skills::service_read::Room for LampRoom {
             .flatten()
             .and_then(|message| message.parse::<Pause>().ok())
             .is_some_and(|pause| pause.paused);
-        // The lamp's quiet hours and the skill's own; not known, quiet.
-        let quiet = self.local_time.as_ref().is_none_or(|local| {
-            let minute = local.minute_of_day(now_ms);
-            lamp_local_time::quiet_hours(minute)
-                || self.quiet.is_some_and(|(from, to)| {
-                    lamp_local_time::QuietWindow { from, to }.contains(minute)
-                })
-        });
+        // The lamp's quiet hours (the owner's setting, off unless set) and
+        // the skill's own; the time not known, quiet while either is set.
+        let quiet = self.local_time.as_ref().map_or_else(
+            || lamp_local_time::quiet_window().is_some() || self.quiet.is_some(),
+            |local| {
+                let minute = local.minute_of_day(now_ms);
+                lamp_local_time::quiet_hours(minute)
+                    || self.quiet.is_some_and(|(from, to)| {
+                        lamp_local_time::QuietWindow { from, to }.contains(minute)
+                    })
+            },
+        );
         let quiet = lamp_voice::told_when_asked::quiet_holds(quiet, self.quiet_lifted, now_ms);
         lamp_skills::service_read::Seen {
             owner_known: self.owner.is_some() && self.known_file.is_some(),
@@ -7979,12 +7638,8 @@ fn make(call: &Call, sockets: &Sockets, bus: &Bus, asker: Option<&str>) -> Strin
 static REMINDS: Mutex<lamp_skills::remind::Tally> = Mutex::new(lamp_skills::remind::Tally::new());
 
 /// The stand a person asked for (#4135): one `body/stand_asked`, kept by
-/// the bus, published only with the body's own switch on here too.
+/// the bus.
 fn stand(share: u8, bus: &Bus) -> String {
-    use lamp_body::stand_in::ENVIRONMENT;
-    if !std::env::var(ENVIRONMENT).is_ok_and(|value| value == "on") {
-        return format!("stand {share}%: not acted on, {ENVIRONMENT} is not on");
-    }
     let published = bus
         .publisher_declared(StandAsked::TOPIC, &StandAsked::declaration(), "skills")
         .and_then(|mut out| out.publish_json(clock::now_us(), &StandAsked { share }));
@@ -8353,7 +8008,8 @@ mod tests {
             .prefix("qa")
             .tempdir_in("/tmp")
             .unwrap();
-        // No local time: the lamp's quiet hours, as at 00:12.
+        // No local time with a quiet window set: quiet, as at 00:12 (quiet
+        // hours are off unless set, Queue #9075, 4 Dec).
         let mut room = LampRoom {
             skill: "btc-price".into(),
             say: dir.path().join("say.sock"),
@@ -8362,20 +8018,14 @@ mod tests {
             known_file: None,
             owner: None,
             local_time: None,
-            quiet: None,
+            quiet: Some((22 * 60, 7 * 60)),
             quiet_lifted: None,
         };
         assert!(room.seen().quiet);
         let ready = unix_ms();
         let asked = ready - 40_000;
-        // The product: the task made sure of, no told-when-asked switch.
-        assert_eq!(quiet_ask(None, Some(asked), true), Some(asked));
         assert!(lift_quiet(&mut room, asked, ready).is_some());
         assert!(!room.seen().quiet, "its answer is said in quiet hours");
-        // A trigger's run, or neither switch: the quiet holds.
-        assert_eq!(quiet_ask(None, None, true), None);
-        assert_eq!(quiet_ask(None, Some(asked), false), None);
-        assert_eq!(quiet_ask(Some(asked), None, false), Some(asked));
         // Ready past five minutes of the ask: it holds.
         room.quiet_lifted = None;
         assert_eq!(lift_quiet(&mut room, asked, asked + 5 * 60_000 + 1), None);
@@ -8386,7 +8036,7 @@ mod tests {
     /// by voice, whose hand-over failed (lamp-tasks not reached, Heron's
     /// case). Within the asking conversation the failure goes straight to
     /// the voice as exact words with `answers`, at once: nobody in view and
-    /// the lamp's quiet hours hold nothing. Past it, with the switch off, or
+    /// the lamp's quiet hours hold nothing. Past it, or
     /// played by no one, it is news, and at quiet hours it is dropped.
     #[test]
     fn a_failed_run_now_is_answered_in_its_conversation_else_news() {
@@ -8435,23 +8085,21 @@ mod tests {
         // The run as `run_now_call` marks it, and `hand_task` takes it.
         lamp_skills::task::asked_by_voice("fig-facts", unix_ms() - 2_000);
         let asked_at = lamp_skills::task::take_asked_by_voice("fig-facts");
-        let tell = |room: &mut LampRoom, asked_at, sure| {
+        let tell = |room: &mut LampRoom, asked_at| {
             let began = Instant::now();
             let told = tell_its_run(
                 "fig-facts",
                 None,
                 line.clone(),
                 false,
-                None,
                 asked_at,
                 true,
-                sure,
                 None,
                 room,
             );
             (told.unwrap(), began.elapsed())
         };
-        let (told, took) = tell(&mut room, asked_at, true);
+        let (told, took) = tell(&mut room, asked_at);
         assert_eq!(told, "said in the asking conversation");
         assert!(took < Duration::from_secs(5), "at once, no gate: {took:?}");
         let ask = asked.recv().unwrap();
@@ -8462,19 +8110,18 @@ mod tests {
         );
         assert_eq!(ask["skill"], "fig-facts");
         // Not played (expired): news, behind the gate, never answered.
-        let (told, _) = tell(&mut room, asked_at, true);
+        let (told, _) = tell(&mut room, asked_at);
         assert_eq!(
             told,
             "not said in the asking conversation (expired), so as news: skipped: no owner's face enrolled"
         );
         assert_eq!(asked.recv().unwrap()["answers"], true);
         voice.join().unwrap();
-        // Past the conversation, or the switch off: news at once, the voice
+        // Past the conversation: news at once, the voice
         // never asked (its socket is gone).
         let late = Some(unix_ms() - 60_000);
         const NEWS_GIVEN_UP: &str = "skipped: no owner's face enrolled";
-        assert_eq!(tell(&mut room, late, true).0, NEWS_GIVEN_UP);
-        assert_eq!(tell(&mut room, asked_at, false).0, NEWS_GIVEN_UP);
+        assert_eq!(tell(&mut room, late).0, NEWS_GIVEN_UP);
         // A lost outcome while it was queued may have been said: never
         // again as news (El's P3); only a sure unplayed one is.
         assert_eq!(answer_outcome("say: spoken", false), Ok(()));
@@ -8498,8 +8145,8 @@ mod tests {
     /// handed (lamp-tasks unreachable) and its failure was dropped at quiet
     /// hours. A voice's call of a skill's tool whose run has a task is
     /// marked as a run now is, so `hand_task` takes it and its failure
-    /// answers the conversation at once; another peer's call, a run with no
-    /// task, or both switches off, is not (#7363).
+    /// answers the conversation at once; another peer's call, or a run with
+    /// no task, is not (#7363).
     #[test]
     fn a_skill_tools_run_the_voice_asked_answers_its_failure_in_the_conversation() {
         let task = Call::Task(Box::new(lamp_skills::task::TaskStep {
@@ -8511,22 +8158,14 @@ mod tests {
             tell_once: false,
         }));
         let now = unix_ms() - 2_000;
-        for (skill, calls, voice, switched) in [
-            ("btc-peer", vec![task.clone()], false, true),
-            ("btc-off", vec![task.clone()], true, false),
-            ("btc-no-task", vec![Call::AfterSay], true, true),
+        for (skill, calls, voice) in [
+            ("btc-peer", vec![task.clone()], false),
+            ("btc-no-task", vec![Call::AfterSay], true),
         ] {
-            assert!(!mark_voice_asked(skill, &calls, voice, switched, true, now));
+            assert!(!mark_voice_asked(skill, &calls, voice, true, now));
             assert_eq!(lamp_skills::task::take_asked_by_voice(skill), None);
         }
-        assert!(mark_voice_asked(
-            "btc-price",
-            &[task],
-            true,
-            true,
-            true,
-            now
-        ));
+        assert!(mark_voice_asked("btc-price", &[task], true, true, now));
         let asked_at = lamp_skills::task::take_asked_by_voice("btc-price");
         assert_eq!(asked_at, Some(now));
         assert!(lamp_skills::task_sure::in_asking_conversation(
@@ -8572,9 +8211,7 @@ mod tests {
             None,
             line,
             false,
-            None,
             asked_at,
-            true,
             true,
             None,
             &mut room,
@@ -8609,7 +8246,6 @@ mod tests {
             assert!(mark_voice_asked(
                 "mail-check",
                 std::slice::from_ref(&task),
-                true,
                 true,
                 owners,
                 now
@@ -8655,9 +8291,7 @@ mod tests {
                 Some(vec!["You have 12 unread messages.".into()]),
                 None,
                 false,
-                None,
                 asked_at,
-                true,
                 true,
                 None,
                 &mut room,
@@ -8723,8 +8357,6 @@ mod tests {
                 failed.clone(),
                 refused.is_some(),
                 None,
-                None,
-                true,
                 true,
                 None,
                 &mut room,
@@ -8771,8 +8403,15 @@ mod tests {
             quiet: None,
             quiet_lifted: None,
         };
-        // No local time is quiet; a told answer its owner asked for by voice
-        // lifts it until its lift's end, and no longer (#7180).
+        // No local time and no quiet hours set: not quiet (quiet hours are
+        // the owner's setting, off unless set, Queue #9075, 4 Dec). Held
+        // off, so a machine with the file doesn't read its own.
+        let _owner = lamp_local_time::hold_quiet_window(None);
+        assert!(!room.seen().quiet);
+        // No local time with the skill's own window set is quiet; a told
+        // answer its owner asked for by voice lifts it until its lift's end,
+        // and no longer (#7180).
+        room.quiet = Some((22 * 60, 7 * 60));
         assert!(room.seen().quiet);
         room.quiet_lifted = Some(unix_ms() + 60_000);
         assert!(!room.seen().quiet);
@@ -10319,15 +9958,11 @@ mod tests {
     /// lamp-9adf, 15 Nov: a made skill run now by its owner is refused,
     /// in words the lamp can say and before anything is made, as its
     /// trigger's run would be where it is made: its last run under way, its
-    /// folder not known, another hand-over to lamp-tasks under way, its
-    /// tasks off or past the day's bounds; a run of no task, read or write
+    /// folder not known, another hand-over to lamp-tasks under way, no
+    /// state folder or past the day's bounds; a run of no task, read or write
     /// passes.
     #[test]
     fn a_run_now_is_refused_as_its_trigger_s_run_would_be() {
-        // The switch is read from this process's environment here.
-        if lamp_skills::task::on() {
-            return;
-        }
         let root = tempfile::Builder::new()
             .prefix("run-now-")
             .tempdir_in("/tmp")
@@ -10337,7 +9972,6 @@ mod tests {
             state: Some(root.path().to_owned()),
             socket: None,
             say: root.path().join("say.sock"),
-            via_agent: HashSet::new(),
         };
         let task = || {
             Call::Task(Box::new(lamp_skills::task::TaskStep {
@@ -10371,140 +10005,34 @@ mod tests {
             run_now_refused("dim", &[light("warm")], false, true, &tasks, None, 1_000),
             None
         );
-        let off = lamp_skills::task::OFF
-            .strip_prefix(lamp_skills::task::NOT_HANDED)
-            .unwrap();
+        let no_state = Tasks {
+            of: HashMap::from([("study".to_owned(), (root.path().join("study"), Vec::new()))]),
+            state: None,
+            socket: None,
+            say: root.path().join("say.sock"),
+        };
+        let why = lamp_skills::task::would_refuse("study", None, 1_000).unwrap();
         assert_eq!(
             run_now_refused(
                 "study",
                 &[light("warm"), task()],
                 false,
                 false,
-                &tasks,
+                &no_state,
                 None,
                 1_000
             )
             .as_deref(),
-            Some(off)
+            Some(why.strip_prefix(lamp_skills::task::NOT_HANDED).unwrap())
         );
         // Nothing is counted by the check.
         assert!(!root.path().join(lamp_skills::task::RUNS_FILE).exists());
     }
 
-    /// `LAMP_CORE_VIA_AGENT`: a core skill's fire whose agent is down (its
-    /// tasks off here, no lamp-tasks) says its own line at once, well
-    /// inside the 10 s, and the fire's caller, the trigger's loop, is never
-    /// held while its say waits for the agent's line.
-    #[test]
-    fn a_core_skills_line_with_its_agent_down_says_its_own_at_once() {
-        // The switch is read from this process's environment here.
-        if lamp_skills::task::on() {
-            return;
-        }
-        let root = tempfile::Builder::new()
-            .prefix("core-agent-")
-            .tempdir_in("/tmp")
-            .unwrap();
-        let bus = Bus::new(root.path().join("bus")).unwrap();
-        let mut out = bus
-            .publisher_declared(SkillEvent::TOPIC, &SkillEvent::declaration(), "skills")
-            .unwrap();
-        let say = UnixListener::bind(root.path().join("say.sock")).unwrap();
-        let (asked, ask) = mpsc::channel();
-        std::thread::spawn(move || {
-            let (stream, _) = say.accept().unwrap();
-            let mut line = String::new();
-            BufReader::new(stream).read_line(&mut line).unwrap();
-            let _ = asked.send((Instant::now(), line));
-        });
-        let (_woken, waker) = wake_pipe().unwrap();
-        let (finished, _done) = waking(&Arc::new(waker));
-        let skill = "sip-of-water";
-        let runner = Runner {
-            sockets: nowhere(root.path(), Permissions::default()),
-            finished,
-            bus,
-            glows: None,
-            body_requests: false,
-            ends: RefCell::default(),
-            unplug: RefCell::default(),
-            made: RefCell::default(),
-            lively: RefCell::default(),
-            energy: Cell::new(1),
-            tasks: RefCell::new(Tasks {
-                of: HashMap::from([(skill.to_owned(), (root.path().join(skill), Vec::new()))]),
-                state: None,
-                socket: None,
-                say: root.path().join("say.sock"),
-                via_agent: HashSet::from([skill.to_owned()]),
-            }),
-            local_time: None,
-            trust_clock: false,
-            clock_waiting: Cell::new(false),
-            rest_client: None,
-            runs: RefCell::default(),
-            permissions: RefCell::new(HashMap::from([(
-                skill.into(),
-                Permissions {
-                    body: true,
-                    speak: true,
-                    light: true,
-                    ..Permissions::default()
-                },
-            )])),
-            looks: RefCell::default(),
-            watching: RefCell::new(Watching {
-                watches: Watches::default(),
-                marks: HashMap::new(),
-                texts: None,
-                known_file: None,
-                signs: None,
-                retaken: HashMap::new(),
-            }),
-            proposals: None,
-        };
-        let note = "They have sat at the desk for about half an hour. Suggest a sip of water.";
-        let task = Call::Task(Box::new(lamp_skills::task::TaskStep {
-            task: lamp_skills::core_agent::PILOTS[0].tasks[0].task.into(),
-            words: lamp_skills::core_agent::PILOTS[0].tasks[0].task.into(),
-            run: lamp_skills::core_agent::RUN.into(),
-            quiet: None,
-            direct: false,
-            tell_once: false,
-        }));
-        let fired = Instant::now();
-        let _made = start(
-            skill.into(),
-            vec![task, Call::Gaze { face: None }, Call::Say(note.into())],
-            None,
-            &mut HashSet::new(),
-            &mut out,
-            &runner,
-        );
-        assert!(
-            fired.elapsed() < Duration::from_millis(500),
-            "the fire is never held"
-        );
-        let (at, line) = ask.recv_timeout(Duration::from_secs(5)).unwrap();
-        assert!(
-            at.duration_since(fired) < lamp_skills::core_agent::FALLBACK_WITHIN / 2,
-            "its own line at once: {:?}",
-            at.duration_since(fired)
-        );
-        let asked: serde_json::Value = serde_json::from_str(&line).unwrap();
-        assert_eq!(asked["note"], note, "{asked}");
-        assert_eq!(asked["skill"], skill);
-    }
-
-    /// A run that is only a `do.task` the lamp would not hand over makes
     /// nothing and says "not made:", never "goes on on its own"; a run with
     /// another call is made as it is, its task held to the hand-over.
     #[test]
     fn a_run_of_only_a_task_refused_says_it_is_not_made() {
-        // The switch is read from this process's environment here.
-        if lamp_skills::task::on() {
-            return;
-        }
         let root = tempfile::Builder::new()
             .prefix("task-refused-")
             .tempdir_in("/tmp")
@@ -10517,10 +10045,9 @@ mod tests {
         let (finished, done) = waking(&Arc::new(waker));
         let tasks = Tasks {
             of: HashMap::from([("study".to_owned(), (root.path().join("study"), Vec::new()))]),
-            state: Some(root.path().to_owned()),
+            state: None,
             socket: None,
             say: root.path().join("say.sock"),
-            via_agent: HashSet::new(),
         };
         let task = || {
             Call::Task(Box::new(lamp_skills::task::TaskStep {
@@ -10584,7 +10111,8 @@ mod tests {
             event.why,
             format!(
                 "not made: {}",
-                lamp_skills::task::OFF
+                lamp_skills::task::would_refuse("study", None, 1_000)
+                    .unwrap()
                     .strip_prefix(lamp_skills::task::NOT_HANDED)
                     .unwrap()
             )
@@ -11267,7 +10795,7 @@ mod tests {
             .unwrap();
         let checked = task[sent..].find(check).expect("do.task checks") + sent;
         let metered = task
-            .find("let metered = lamp_skills::relay_share::on();")
+            .find("let before = lamp_skills::relay_share::read_here();")
             .unwrap();
         assert!(checked < metered, "checked first in do.task's send");
         assert!(task[checked..metered].contains("stopped.set(true);"));
@@ -11395,6 +10923,184 @@ mod tests {
             Some(unix_ms()),
         );
         assert_eq!(asked, (holds(), None));
+    }
+
+    /// The re-review's P2 on #10046: `hand_task`'s wiring for a watch's
+    /// run asked by voice ([`lamp_skills::task::watch_sent`], then
+    /// `watch_found` as `hand_task` calls them): sent unmarked, its words
+    /// read as unsure, said to the person who asked within the asked
+    /// window, and past it (`asked_now` lapsed, a run that ended more than
+    /// 5 minutes after the ask) neither told unasked nor marked told.
+    #[test]
+    fn a_voice_asked_watchs_run_goes_unmarked_and_its_lapsed_words_stay_quiet() {
+        use lamp_skills::task::{Ran, WATCH_MARK, watch_marked, watch_sent};
+        let dir = tempfile::tempdir().unwrap();
+        let (state, folder) = (dir.path().join("state"), dir.path().join("skill"));
+        std::fs::create_dir_all(&state).unwrap();
+        let ran_as = watch_version(&folder, "70");
+        let marked = json!({"op": "skill_task", "skill": "solana-price-watch",
+                            "sha256": ran_as, WATCH_MARK: true})
+        .to_string();
+        let words =
+            json!({"ok": true, "id": 9, "answer": "Solana is at 60.28 dollars, under your 70."})
+                .to_string();
+        // Asked by voice: sent unmarked, its words never read as holding.
+        let asked = watch_sent(&marked, true);
+        assert!(!watch_marked(&asked.line));
+        let (how, found) = asked.read(&words);
+        assert_eq!(how, Ran::Unsure);
+        assert!(found.is_some());
+        let read = |found: Option<Vec<String>>, how: Ran, asked_at: Option<u64>| {
+            watch_found(
+                "solana-price-watch",
+                (&folder, true),
+                Some(&state),
+                found,
+                Some((how, ran_as.clone())),
+                asked_at,
+            )
+        };
+        // Ended within the asked window: the person who asked hears it.
+        let now = unix_ms();
+        assert_eq!(read(found.clone(), how, Some(now)), (found.clone(), None));
+        // Ended past it (lamp-tasks busy, a slow gateway): nothing said,
+        // no told mark set, so the next holding run unasked still tells.
+        assert_eq!(
+            read(found.clone(), how, Some(now - 6 * 60_000)),
+            (None, None)
+        );
+        let holds = Some(vec!["Solana is at 72 dollars.".to_owned()]);
+        let (said, mark) = read(holds.clone(), Ran::Words, None);
+        assert_eq!((said, mark.is_some()), (holds, true));
+        // Not asked: marked, read by `watch_ran`.
+        let unasked = watch_sent(&marked, false);
+        assert!(watch_marked(&unasked.line));
+        assert_eq!(unasked.read(&words).0, Ran::Unsure);
+        // A line with no mark (a report, or the switch off): as before.
+        let plain = json!({"op": "skill_task", "skill": "headlines"}).to_string();
+        assert_eq!(watch_sent(&plain, true).line, plain);
+        assert_eq!(watch_sent(&plain, true).read(&words).0, Ran::Words);
+    }
+
+    /// The third read's P2s on #10046: a run that couldn't tell (a dash
+    /// only when it surely doesn't hold, `WATCH_LINE`; "unsure" from the
+    /// judge for no reading) is Unsure and keeps the told mark, so the
+    /// next holding run does not tell again (#8089's repeat); a judged-no
+    /// run has no words to say, with or without a state, and the journal
+    /// never says "still holds" for it; it clears the mark, so a holding
+    /// run after it is said again (hold, no, hold).
+    #[test]
+    fn a_watchs_unsure_or_judged_no_run_tells_nothing_and_never_says_still_holds() {
+        use lamp_skills::task::{Ran, watch_ran};
+        let dir = tempfile::tempdir().unwrap();
+        let (state, folder) = (dir.path().join("state"), dir.path().join("skill"));
+        std::fs::create_dir_all(&state).unwrap();
+        let ran_as = watch_version(&folder, "88k");
+        let answer = |text: &str, holds: Option<bool>| {
+            let mut answer = json!({"ok": true, "id": 1, "answer": text});
+            if let Some(holds) = holds {
+                answer["holds"] = json!(holds);
+            }
+            watch_ran(&answer.to_string())
+        };
+        let read = |state: Option<&Path>, (how, found): (Ran, Option<Vec<String>>)| {
+            watch_found(
+                "bitcoin-watch",
+                (&folder, true),
+                state,
+                found,
+                Some((how, ran_as.clone())),
+                None,
+            )
+        };
+        // Run 1 holds at 88k: told, marked.
+        let (said, mark) = read(Some(&state), answer("holds: Bitcoin is at 88,000.", None));
+        assert!(said.is_some());
+        watch_told_once(
+            "bitcoin-watch",
+            &state,
+            (&folder, &mark.unwrap()),
+            Some("told"),
+        );
+        // Run 2 couldn't tell (rate-limited), judged unsure: quiet, mark kept.
+        let cant = answer("I couldn't get the price right now.", None);
+        assert_eq!(cant.0, Ran::Unsure);
+        assert_eq!(read(Some(&state), cant), (None, None));
+        // Run 3 holds at 87k: told already, not again.
+        assert_eq!(
+            read(Some(&state), answer("holds: Bitcoin is at 87,000.", None)),
+            (None, None)
+        );
+        // Judged no: nothing to say, with a state or without.
+        let no = answer("Bitcoin is at 91,000, above your mark.", Some(false));
+        assert_eq!(no, (Ran::Silent, None));
+        assert_eq!(read(None, no.clone()), (None, None));
+        assert_eq!(read(Some(&state), no), (None, None));
+        // Hold, no, hold (the fourth read's P3): the judged-no run cleared
+        // the mark, so the next holding run is said again.
+        let (said, mark) = read(Some(&state), answer("holds: Bitcoin is at 86,000.", None));
+        assert_eq!(said, Some(vec!["Bitcoin is at 86,000.".to_owned()]));
+        assert!(mark.is_some());
+        // "still holds" only for a holding run with words.
+        assert_eq!(quiet_line(Ran::Silent, false), None);
+        assert_eq!(quiet_line(Ran::Silent, true), None);
+        assert_eq!(quiet_line(Ran::Unsure, true), None);
+        assert_eq!(quiet_line(Ran::Failed, false), None);
+        assert!(quiet_line(Ran::Words, true).is_some());
+    }
+
+    /// #10046 (Alex, 10 Dec, 19145): a watch's answer that never said it
+    /// holds ("Solana is at 60.28 dollars, under your 70") is not told
+    /// unasked, with a state or without, and leaves the told mark as it
+    /// was: told once, an unsure run neither tells again nor clears it.
+    /// Asked by voice now, its words are said.
+    #[test]
+    fn a_watchs_answer_that_never_said_it_holds_is_not_told() {
+        use lamp_skills::task::Ran;
+        let dir = tempfile::tempdir().unwrap();
+        let (state, folder) = (dir.path().join("state"), dir.path().join("skill"));
+        std::fs::create_dir_all(&state).unwrap();
+        let ran_as = watch_version(&folder, "70");
+        let not_over = || {
+            Some(vec![
+                "Solana is at 60.28 dollars, under your 70.".to_owned(),
+            ])
+        };
+        let found = |state: Option<&Path>, found, ran: Ran, asked_at| {
+            watch_found(
+                "solana-price-watch",
+                (&folder, true),
+                state,
+                found,
+                Some((ran, ran_as.clone())),
+                asked_at,
+            )
+        };
+        assert_eq!(
+            found(Some(&state), not_over(), Ran::Unsure, None),
+            (None, None)
+        );
+        assert_eq!(found(None, not_over(), Ran::Unsure, None), (None, None));
+        assert_eq!(
+            found(Some(&state), not_over(), Ran::Unsure, Some(unix_ms())),
+            (not_over(), None)
+        );
+        // Told once, an unsure run keeps the mark: the next holding run is
+        // still quiet.
+        let holds = || Some(vec!["Solana is at 72 dollars.".to_owned()]);
+        let (said, mark) = found(Some(&state), holds(), Ran::Words, None);
+        assert_eq!(said, holds());
+        watch_told_once(
+            "solana-price-watch",
+            &state,
+            (&folder, &mark.unwrap()),
+            Some("told"),
+        );
+        assert_eq!(
+            found(Some(&state), not_over(), Ran::Unsure, None),
+            (None, None)
+        );
+        assert_eq!(found(Some(&state), holds(), Ran::Words, None), (None, None));
     }
 
     /// A watch's folder at `folder` written as one version of the skill

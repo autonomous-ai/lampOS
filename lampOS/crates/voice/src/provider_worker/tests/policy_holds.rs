@@ -79,12 +79,9 @@ impl Desk {
                 ..Default::default()
             },
             attention: None,
-            name_signal: false,
             sounds_checked: false,
             ask_unclear: false,
             name_in_passing_ignored: false,
-            remarks: false,
-            going_on_asks: None,
             cut_in_told: false,
             scoped_session: false,
             misheard_hum: false,
@@ -117,15 +114,6 @@ impl Desk {
         answers: serde_json::Value,
     ) {
         self.decide_scored(request, choice, 0.235, answers);
-    }
-
-    /// The Policy decides about turn `request` in shadow only: nothing acts
-    /// on it.
-    pub(super) fn decide_in_shadow(&mut self, request: u64, choice: &str) {
-        let decision = json!({"about": "attention", "choice": choice, "probability": 0.235,
-                              "answers": {}, "by": "typesafe/jev-1.13-20260917",
-                              "took_ms": 540, "shadow": true, "request": request});
-        self.decisions.publish_json(0, &decision).unwrap();
     }
 
     /// The same, at the probability the Policy gave.
@@ -914,20 +902,16 @@ async fn with_follows_run_a_reply_to_the_lamp_turns_the_volume_back_up() {
 #[test]
 fn follows_run_is_read_right_after_policy_holds() {
     let dir = std::path::Path::new("/run/test");
-    let flags: Vec<String> = [
-        crate::policy_holds::FLAG,
-        crate::policy_holds::FOLLOWS_FLAG,
-        crate::resend::FLAG,
-    ]
-    .map(String::from)
-    .into();
+    let flags: Vec<String> = [crate::policy_holds::FLAG, crate::policy_holds::FOLLOWS_FLAG]
+        .map(String::from)
+        .into();
     let (_, _, files, _) = parse_flags(dir, &flags).unwrap();
-    assert!(files.policy_holds && files.follows_run && files.resend_lost_line);
+    assert!(files.policy_holds && files.follows_run);
     let (_, _, files, _) = crate::second_provider::worker::parse_flags(dir, &flags).unwrap();
     assert!(files.follows_run);
     let (_, _, files, _) = parse_flags(dir, &flags[..1]).unwrap();
     assert!(!files.follows_run);
-    let wrong: Vec<String> = [crate::resend::FLAG, crate::policy_holds::FOLLOWS_FLAG]
+    let wrong: Vec<String> = [crate::policy_holds::FOLLOWS_FLAG, crate::policy_holds::FLAG]
         .map(String::from)
         .into();
     assert!(parse_flags(dir, &wrong).is_err());
@@ -948,27 +932,6 @@ fn provider_patience_is_read_after_the_staff_note() {
     let (_, _, files, _) = parse_flags(dir, &flags[..1]).unwrap();
     assert!(!files.provider_patience);
     let wrong: Vec<String> = [crate::config::PATIENCE_FLAG, crate::staff_note::FLAG]
-        .map(String::from)
-        .into();
-    assert!(parse_flags(dir, &wrong).is_err());
-}
-
-/// `--remarks` is read where the coordinator puts it, after
-/// `--provider-patience`, on both routes (#829, scene 3); out of its place
-/// it is refused.
-#[test]
-fn remarks_is_read_after_provider_patience() {
-    let dir = std::path::Path::new("/run/test");
-    let flags: Vec<String> = [crate::config::PATIENCE_FLAG, crate::remarks::FLAG]
-        .map(String::from)
-        .into();
-    let (_, _, files, _) = parse_flags(dir, &flags).unwrap();
-    assert!(files.provider_patience && files.remarks);
-    let (_, _, files, _) = crate::second_provider::worker::parse_flags(dir, &flags).unwrap();
-    assert!(files.remarks);
-    let (_, _, files, _) = parse_flags(dir, &flags[..1]).unwrap();
-    assert!(!files.remarks);
-    let wrong: Vec<String> = [crate::remarks::FLAG, crate::config::PATIENCE_FLAG]
         .map(String::from)
         .into();
     assert!(parse_flags(dir, &wrong).is_err());
@@ -1003,26 +966,6 @@ fn the_transcription_language_is_read_after_ask_unclear() {
     ]
     .map(String::from)
     .into();
-    assert!(parse_flags(dir, &wrong).is_err());
-}
-
-/// `--resend-lost-line` is read where the coordinator puts it, after
-/// `--policy-holds-actions`, on both routes (#705, Step B).
-#[test]
-fn resend_lost_line_is_read_after_policy_holds() {
-    let dir = std::path::Path::new("/run/test");
-    let flags: Vec<String> = [crate::policy_holds::FLAG, crate::resend::FLAG]
-        .map(String::from)
-        .into();
-    let (_, _, files, _) = parse_flags(dir, &flags).unwrap();
-    assert!(files.policy_holds && files.resend_lost_line);
-    let (_, _, files, _) = crate::second_provider::worker::parse_flags(dir, &flags).unwrap();
-    assert!(files.resend_lost_line);
-    let (_, _, files, _) = parse_flags(dir, &flags[..1]).unwrap();
-    assert!(!files.resend_lost_line);
-    let wrong: Vec<String> = [crate::resend::FLAG, crate::policy_holds::FLAG]
-        .map(String::from)
-        .into();
     assert!(parse_flags(dir, &wrong).is_err());
 }
 

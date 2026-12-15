@@ -11,8 +11,7 @@ It is one process with one owner. It asks the camera for a frame only when
 the rules below allow, sends it encrypted, and puts **labels** on the bus.
 No frame and no voice ever reaches a skill, the bus or the model.
 
-It is behind `LAMP_SEEN_ACTIVITY` ([switches.md](switches.md)), off unless
-set. Its product unit is installed on every lamp and sets it on, with
+Its product unit is installed on every lamp, with
 the held sitting and the stand-up break (#6543's switch-on; [The product
 unit](#the-product-unit)); posture and the more doings are off there
 since 30 Nov, so the held sitting does nothing in the product until
@@ -187,25 +186,37 @@ lamp also says once when the opt-in is turned off.
   check ([No stranger check](#no-stranger-check)), and `lamp-seen` does not
   read `humans/familiar`.
 
-- **The frames** (`frames.rs`). These follow the frame link's rules
-  (`crates/camera/src/frames.rs`, the `perception` role):
+- **Where the frames come from** (#10152, "everything over topics"). In the
+  product, from `camera/image` (`image_topic.rs`, `--camera-image
+  /run/lampos-eyes-image`): a request is served by the file the newest good
+  `camera/image` message names (its own 2 s `expires_ms`), captured no
+  earlier than the request allows (500 ms at most). The file is read only
+  in that folder, never through a link, a regular file only, at most
+  `lamp_camera::MAX_FRAME_BYTES`. **A frame is kept only if, once read, it
+  is still the same file and the newest message is still good**; otherwise
+  it is wiped and dropped. The eyes say `camera/image` only while the camera
+  is open under its permission and remove the file the moment it closes, so
+  a close while the frame is read drops it. The message's topic boot is the
+  frame's lineage, with this reader's session. **A close of the
+  camera drops everything at once**: once a frame
+  has been handed, every step checks that the camera is still open, and the
+  file gone, the messages stopping or the eyes beginning again (a new topic
+  boot) is a close. Everything held goes, sending stops, and the next frame
+  comes under a new lineage. A newer frame put over the file with its own
+  message is the camera going on, not a close. The eyes' private frame
+  link that served lamp-seen before #10152 is gone, with `lamp-seen`'s
+  `--frames-socket`, `--own-boot`, `--controller-boot` and
+  `--frame-link-file` ([eyes.md](eyes.md#the-cameras-frame-link-for-lamp-seen-removed)).
+- **The frames** (`frames.rs`). These keep the camera's rules, as
+  `camera/image` gives them:
   - one request at a time, only while the gate is open in that same step;
   - the frame is copied into one buffer of this part's own before anything
     else;
-  - the first frame's `CameraGrant` is kept, and a frame under another grant
-    is dropped;
-  - when the gate closes for any reason, or the link closes or fails, which
-    includes the camera's privacy close, everything goes: the connection,
-    its partial frame, the request in flight, the grant and the copy (wiped);
-  - the link is read by a thread of its own (`Drained`), every 2 ms while a
-    frame is asked for, never by the serve loop: the camera closes a reader
-    that leaves a frame unread for 0.5 s (`ConsumerStalled`), its kernel
-    buffer holds about 16 KiB, and a full-look frame is several times that,
-    so a loop reading once a 100 ms tick, and longer while a frame is
-    scaled for sending, lost the link mid-burst (13 of 16 bursts on one
-    lamp). The thread copies the whole frame into one slot of its own; the
-    next step moves it into the copy above and wipes the slot, and a loss,
-    the gate closing or a stop wipes it too.
+  - the first frame's lineage is kept, and a frame under another lineage
+    is dropped (`grant_changed` on `diagnostics`, its name kept);
+  - when the gate closes for any reason, or the camera closes or fails,
+    which includes the camera's privacy close, everything goes: what the
+    source holds, the request in flight, the lineage and the copy (wiped).
 
   Each copy goes to a `Sink`, the one place a frame would go to the server.
   Without the account it is `Discard`, and the copy is wiped right after;
@@ -227,7 +238,7 @@ lamp also says once when the opt-in is turned off.
     again. No ring, no bus, no boot id or a ring at ceiling 0 means no
     frame.
   - A frame passes to the sink only if it was captured while the blink was
-    surely lit: its capture time (`FrameMeta.dequeue_completed_at_us`) is
+    surely lit: its capture time (`Frame.dequeue_completed_at_us`) is
     at or after the ring's first word that it drew the mark since the ask,
     and no later than the ask plus 0.6 s (`mark::BLINK_US`, the ring's
     `ring_mark::BLINK_US`). The ring starts a blink when it takes the ask,
@@ -247,7 +258,7 @@ lamp also says once when the opt-in is turned off.
     a blink that ends with no frame inside it is asked again
     (`blinks_missed` on `diagnostics`). Each frame passed makes the next
     one ask its own mark: one blink for each frame.
-  - When sending stops (the gate closes, the link is lost, the grant
+  - When sending stops (the gate closes, the camera is lost, the lineage
     changes, the process stops) the mark is let go: it is asked for no
     more and its ask is forgotten, so a word from the ring from before the
     next ask counts for nothing. The ring takes no earlier end for a claim,
@@ -403,8 +414,7 @@ lamp also says once when the opt-in is turned off.
 
 ## Phase 2: activity
 
-With a frame link (`--frames-socket`, or `--frame-link-file` in the
-product) and the account (`--account`, setup's `backend.json`; `--key`,
+With a camera (`--camera-image`, `camera/image` since #10152) and the account (`--account`, setup's `backend.json`; `--key`,
 the account key; both as the product unit's `LoadCredential=` gives them,
 read by path inside the process), the frames' sink is activity's
 (`activity.rs`) instead of `Discard`. It still sits inside the ring's mark
@@ -414,29 +424,9 @@ and behind the gate, so a frame reaches it only while the gate is clear
 that one too, aborts a burst under way.
 
 - **One burst a minute** (`activity::EVERY_US`), of **8 frames**
-  (`activity::FRAMES`, the server's clip). With `LAMP_SEEN_BURST_15S=on`
-  (exactly; dark, no unit sets it), the cloud may ask for one as often as
-  every 15 s (`activity::FAST_EVERY_US`, the owner's call on #7401, 19 Nov,
-  for the seen reactions) through the `/ping` reply's `seen_clip`
-  (`clip.rs`): lamp-cloud keeps it as
-  `/var/lib/lampos-cloud/seen-clip.json`, `{"every_s": N, "until_unix_s":
-  T}` in whole seconds (cloud.md), and lamp-seen reads it again every 2 s
-  (`opt_in::READ_EVERY`). It is a minute whenever lamp-seen hasn't heard:
-  no file, one that can't be read or is over 4096 bytes, not exactly those
-  two whole numbers, `every_s` outside 15–60 s, or `until_unix_s` reached.
-  With the switch off it is a minute whatever the cloud says; the heat
-  pace multiplies the period in force ("The board's heat"). The seen
-  reactions' switch-on (#7668) leaves it dark: it waits for a heat read
-  and the perception service's capacity confirmation, and no product unit
-  sets it (`no_product_unit_sets_the_fifteen_second_switch`), so every
-  lamp stays at a burst a minute until a unit sets it and Backend sends
-  `seen_clip`. Nor do the reactions send anything: they read
-  `humans/doing_more` on the lamp and make only a turn and a line
-  (skills.md, the seen reactions' row), so nothing seen leaves the lamp
-  but what lamp-seen already sends and counts here. At 15 s,
-  against a minute, a seated lamp then sends the
-  perception server four times the bursts and spends about four times the
-  encode and TLS work. At either rate a burst under way holds the next back
+  (`activity::FRAMES`, the server's clip). The lamp ignores cloud requests
+  for a shorter interval. Heat can increase the interval to two or four
+  minutes. A burst already in progress holds the next one back
   until it ends, so two never overlap and none is queued. The sink wants a frame
   (`Sink::ready`) only while a burst is due or under way with frames left,
   so between bursts no frame is asked for and the ring is not asked for its
@@ -526,7 +516,7 @@ that one too, aborts a burst under way.
   time), the next burst waits 60 s, doubling each time to 10 min, with
   ±20 % jitter. Meanwhile `diagnostics` says `warn` (so `lamp/health`
   does), with the last failure, until a burst is answered.
-- **The gate closes mid-burst** (or the link is lost, the grant changes,
+- **The gate closes mid-burst** (or the camera is lost, the lineage changes,
   the process stops: `Sink::stopped`): the burst is aborted at once,
   whatever it waits on, its socket closed, its frames wiped and its answers
   dropped.
@@ -672,8 +662,7 @@ break is a stand-up:
 - **What the readers see.** Stretch break (`break_s_ago` above 1799) and
   Stand up (above 4199, the owner's 70 minutes of 27 Nov) hold for that long after a stand-up, not after a
   stretch: a stretch at the desk no longer silences them (case
-  `quiet-after-a-stand-up`). The second voice's note (`doing_told.rs`) is
-  never "seen stretching", since `last` is never `break`.
+  `quiet-after-a-stand-up`).
 
 Off, `humans/doing` and `humans/doing_seen` are byte for byte as before.
 Tests: `sitting.rs`, `switch_off_a_stretch_is_a_break`,
@@ -687,18 +676,16 @@ Tests: `sitting.rs`, `switch_off_a_stretch_is_a_break`,
   the clock.
 - Posture is phase 3's, below: without `LAMP_SEEN_POSTURE=on` it sends
   nothing and `humans/posture` is not published.
-- With no frame link (no `--frames-socket`, and no link kept in
-  `--frame-link-file`), `lamp-seen` runs the gate and says it on
-  `diagnostics`, and asks for no frame. In the product the eyes serve the
-  link ([The product unit](#the-product-unit)).
+- With no camera (no `--camera-image`), `lamp-seen` runs the gate and says it on
+  `diagnostics`, and asks for no frame. In the product it reads
+  `camera/image` ([The product unit](#the-product-unit)).
 - `lamp-seen` no longer reads `humans/familiar` (no stranger check). The
   product unit still gives the eyes `--visits` with the switch on, as it
   did ([The product unit](#the-product-unit)).
 
 ## Phase 3: posture
 
-`src/pose.rs` and `src/pose/`. Off unless `LAMP_SEEN_POSTURE=on` beside
-`LAMP_SEEN_ACTIVITY=on`, with a frames socket and activity's account
+`src/pose.rs` and `src/pose/`. Off unless `LAMP_SEEN_POSTURE=on`, with the camera (`--camera-image`, `camera/image`) and activity's account
 (`--account`, `--key`, `--public-key-file`, read and checked by
 `endpoint.rs`): posture uses the same base, key and host rule, on the pose
 path. Without the switch or the account it sends nothing and says nothing.
@@ -830,7 +817,7 @@ either's). One frame and one blink can serve both.
   camera's own JPEG (`pose_wrong_frame`), and the last failure's kind.
 
 **Frame size.** Every frame is sent at 320×240, whatever size `lamp-eyes`'
-frame link (#6645) serves (`--full-look` included, scaled down as
+`camera/image` serves (`--full-look` included, scaled down as
 activity's are); V1 sent 640×480. The pose model needs no more: the server
 resizes the whole frame to RTMPose's own input
 (`predictors/pose2d/base.py` `preprocess`, `cv2.resize`) and returns the
@@ -917,8 +904,7 @@ the owner onto someone who takes the seat:
   `the_owner_leaving_and_a_guest_sitting_within_1_5_s_ends_at_the_10_min_re_check`
   shows.
 - **The effect** is a wrong count or timing, never a name: nothing is said
-  or kept with a name, and the voice's `doing_told` still speaks only to
-  a known person alone.
+  or kept with a name.
 
 ## A short closing keeps the sitting
 
@@ -987,8 +973,7 @@ up to 120 s (`keep.rs`, `KEEP_US`):
   same for `the sitting's timers`. The ids are the eyes' passing ids, gone
   with the face, never a name; the boxes are not written.
 
-No new switch: it is in memory only, sends nothing, and runs only with
-`LAMP_SEEN_ACTIVITY=on`.
+No new switch: it is in memory only and sends nothing.
 
 ## The held sitting
 
@@ -1079,11 +1064,10 @@ model sees a close person (`hold.rs`):
 Off, `serve` is as without it: the shoulders are read from each answer and
 dropped, and nothing else changes.
 
-## The board's heat (`LAMP_HEAT_BACKOFF`)
+## The board's heat
 
-Off unless `LAMP_HEAT_BACKOFF=on` exactly, read once at start, in no unit
-yet (#7879, slice 3; lamp-health says the level, health.md "The board's
-heat"). On, `lamp-seen` reads the kept `board/heat` at most once a second
+Always on (#7879, slice 3; lamp-health says the level, health.md "The
+board's heat"). `lamp-seen` reads the kept `board/heat` at most once a second
 (`heat.rs`, `HeatIn`), as lamp-body reads `room/presence`: a non-blocking
 read of the kept value, with no subscriber name. A value past its 15 s, from
 the future or not valid is ok: full speed.
@@ -1112,7 +1096,7 @@ the future or not valid is ok: full speed.
   hot: bursts every 240 s, posture one a minute` and `lamp-seen: board ok:
   bursts every 60 s`. lamp-health's hysteresis keeps these to one change in
   10 to 60 s at most (hot after 10 s, or at once when the board is held back).
-- **Tests:** `heat::tests` (each level's pace, the switch off, the line, a
+- **Tests:** `heat::tests` (each level's pace, the line, a
   stale, future or invalid value read as ok, a held sitting's posture at
   hot), `activity::tests` (the next
   burst at 240 s on a hot board and back; a stop still aborts a burst at
@@ -1124,7 +1108,7 @@ the future or not valid is ok: full speed.
 With activity on, `lamp-seen`'s journal says each burst and each posture
 sample, and what the server answered: diagnostics only, never a picture, an
 id or a name. A burst a minute and a sample each 30 s keep it to a few
-lines a minute (about fourteen at the cloud's fastest `seen_clip`, 15 s, with `LAMP_SEEN_BURST_15S=on`).
+lines a minute.
 
 By default the lines say only counts and outcomes: no label, confidence,
 score, risk, bad or good flag, region or bad share. The journal is kept on
@@ -1174,17 +1158,14 @@ read on these sockets.
 `deploy/product/lamp-seen.service`, installed and enabled on every lamp by
 `lamp-update install` and carried by each build (`install::PRODUCT`; the
 binary is in `optional` in `deploy/package-binaries.json`, beside the
-other parts with a unit). It sets `LAMP_SEEN_ACTIVITY`,
+other parts with a unit). It sets
 `LAMP_SEEN_HOLDS_SITTING` and `LAMP_SEEN_BREAK_IS_STANDING` on (#6543's
-switch-on; the voice's unit and lamp-cloud's set the first, for the
-owner's yes); `LAMP_SEEN_POSTURE` is in no product unit since 30 Nov (the
+switch-on); `LAMP_SEEN_POSTURE` is in no product unit since 30 Nov (the
 product owner's call, 30 Nov: "take it off until we solve it"), so no frame goes to the pose model, `humans/posture`
 is not said, and the held sitting does nothing (no pose answer shows a
 close person; it comes back with posture, #9080); `LAMP_SEEN_MORE_DOINGS` is in no product unit since 30 Nov (the owner and
 the boss: the four seen reactions made the lamp chatty, with false
-eat/yawn readings while talking), so `humans/doing_more` is not said; `LAMP_SEEN_JOURNAL_LABELS` is in no unit. With
-`LAMP_SEEN_ACTIVITY` unset (a drop-in, or another unit), it idles and
-touches nothing, and the eyes serve no link.
+eat/yawn readings while talking), so `humans/doing_more` is not said; `LAMP_SEEN_JOURNAL_LABELS` is in no unit.
 
 - **Under the keeper.** In `lampos.target` (`PartOf=`, `WantedBy=`),
   `Restart=on-failure` after 5 s, at most 5 starts in 10 min, as every
@@ -1197,8 +1178,10 @@ touches nothing, and the eyes serve no link.
   long when it stops.
 - **As `lampos`**, in `lampos-parts.slice`, `Nice=10`. That one user covers
   the three it reaches: the bus (group `lampos`), the voice's say socket
-  (`LAMP_SAY_GROUP=lampos`) and the eyes' frame link, whose folder must be
-  the eyes' own user's with no group access. Least privilege:
+  (`LAMP_SAY_GROUP=lampos`) and `camera/image`'s folder
+  (`/run/lampos-eyes-image`), the eyes' own user's with no group access,
+  which every other part's unit has inaccessible but the voice's, whose
+  take a look reads `camera/image` too (#10242). Least privilege:
   `ProtectSystem=strict` with only the bus writable besides its own two
   folders, no capabilities, `AF_INET`, `AF_INET6` and `AF_UNIX` only, and
   the eyes' files kept as the same user (`/run/lampos-eyes`,
@@ -1218,29 +1201,18 @@ touches nothing, and the eyes serve no link.
   %d/account --key %d/key`): the key is read inside the process, never on
   a command line. A lamp without them starts all the same, and sends
   nothing.
-- **The frame link.** Its `ExecStartPre=`, `lamp-seen frame-link`, keeps
-  the link's two boots (`link.rs`): with the switch on, two new boots from
-  `/dev/urandom`, as the voice makes its camera worker's
-  (`lamp_voice::process::new_boot`), written once, 0600, to
-  `/run/lampos-seen/frame-link.env` as
-  `LAMP_EYES_FRAME_LINK=--frame-link /run/lampos-eyes-frames/camera.frames
-  --frame-link-controller HEX32 --frame-link-reader HEX32`, and left as
-  they are while that file reads; with it off, the file removed.
-  `lamp-eyes.service` passes `--frame-link
-  /run/lampos-eyes-frames/camera.frames --frame-link-boots
-  /run/lampos-seen/frame-link.env`, and the eyes read the boots from the
-  file themselves (lampos's own, 0600, in a 0700 folder), never from their
-  line or environment ([eyes.md](eyes.md#the-cameras-frame-link-for-lamp-seen---frame-link-6543));
-  `lamp-seen serve --frame-link-file` reads the same line for its socket,
-  its own boot and the controller's. The unit is ordered before the eyes,
-  so the file is there when they start; the socket's folder,
-  `/run/lampos-eyes-frames`, is made 0700 `lampos` by `lampos.conf`.
-  Turning the switch on, or off, takes effect for the eyes only at their
-  next start (the lamp's restart, or the target's). Until then, after
-  turning it off, they keep their `--visits` counts and serve the link,
-  but no frame leaves: only lamp-seen may connect, and off it idles.
-- **The eyes' visits.** The same file's second line,
-  `LAMP_EYES_VISITS=--visits on`, kept alone beside it as
+- **No frame link** since #10152: the unit reads `camera/image` (above)
+  and its `ExecStartPre=` is `lamp-seen visits --folder /run/lampos-seen`
+  (`visits::keep`), which keeps the eyes' visits file below. The eyes'
+  frame link for it is gone ([eyes.md](eyes.md#the-cameras-frame-link-for-lamp-seen-removed)),
+  and so are `lamp-seen frame-link`, its boots file
+  (`/run/lampos-seen/frame-link.env`) and `serve --frame-link-file`: a
+  unit from before #10393 no longer starts `lamp-seen`, and an update
+  always writes the build's own units with its binaries. A boots file an
+  older unit left stays, read by nothing, until the lamp restarts.
+  Turning the switch on, or off, takes effect for the eyes' visits only at
+  their next start (the lamp's restart, or the target's).
+- **The eyes' visits.** `LAMP_EYES_VISITS=--visits on`, kept as
   `/run/lampos-seen/eyes-visits.env` (the one file the eyes' unit loads,
   `EnvironmentFile=-`, and removed with the switch off), starts the eyes
   with `--visits` (they

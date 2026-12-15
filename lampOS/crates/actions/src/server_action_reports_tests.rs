@@ -44,7 +44,7 @@ fn socket_call_answers_once_then_reports_without_private_input() {
     ] {
         let (mut client, server) = UnixStream::pair().unwrap();
         client.write_all(request).unwrap();
-        let mut executive = Executive { sound: Some(crate::sound::Volume::new(Sound(50, None), 100)), light: None::<NoLight>, short: false };
+        let mut executive = Executive { sound: Some(crate::sound::Volume::new(Sound(50, None), 100)), light: None::<NoLight> };
         answer(server, &mut executive, None, None, None, &Instant::now, &reports);
         let mut line = String::new();
         BufReader::new(client).read_line(&mut line).unwrap();
@@ -67,7 +67,6 @@ fn socket_call_answers_once_then_reports_without_private_input() {
     let mut executive = Executive {
         sound: Some(crate::sound::Volume::new(Sound(50, Some(client)), 100)),
         light: None::<NoLight>,
-        short: false,
     };
     answer(
         server,
@@ -116,7 +115,6 @@ fn owner_effect_survives_reply_failure_beside_unchanged_legacy_receipt() {
     let mut executive = Executive {
         sound: Some(crate::sound::Volume::new(Sound(50, Some(client)), 100).reporting(evidence)),
         light: None::<NoLight>,
-        short: false,
     };
     answer(
         server,
@@ -202,7 +200,6 @@ fn owner_effect_survives_apps_additional_level_read_failure() {
                 .reporting(reporter),
         ),
         light: None::<NoLight>,
-        short: false,
     };
     let response = executive
         .app_call("volume_step", &serde_json::json!({"step":"up"}))

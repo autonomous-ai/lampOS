@@ -7,8 +7,8 @@
 //! shows read-only: lamp-control's `control.sock`, and [`MODEL_SOCKET`],
 //! this module's bridge to lamp-cloud's model forwarder.
 //!
-//! - **The bridge** ([`Bridge`], outside, in `lamp-tasks serve` while
-//!   `LAMP_SKILL_TASKS` is on): [`MODEL_SOCKET`], made as lamp-tasks' other
+//! - **The bridge** ([`Bridge`], outside, in `lamp-tasks serve`):
+//!   [`MODEL_SOCKET`], made as lamp-tasks' other
 //!   sockets are (0600 in its 0700 runtime folder, `runtime::bind`), each
 //!   connection piped to lamp-cloud's forwarder on TCP [`FORWARDER`].
 //! - **The relay** ([`relay_main`], `lamp-tasks net-relay`, inside the
@@ -292,14 +292,7 @@ impl Bridge {
     /// With `on`, the socket bound (0600, `runtime::bind`) and served on a
     /// thread of its own until `stop`, the socket removed then; off,
     /// nothing is bound and `None`.
-    pub fn start(
-        self,
-        on: bool,
-        stop: Arc<AtomicBool>,
-    ) -> io::Result<Option<std::thread::JoinHandle<()>>> {
-        if !on {
-            return Ok(None);
-        }
+    pub fn start(self, stop: Arc<AtomicBool>) -> io::Result<std::thread::JoinHandle<()>> {
         let (listener, binding) = crate::runtime::bind(&self.socket)?;
         let served = std::thread::Builder::new()
             .name("tasks-model-bridge".into())
@@ -315,7 +308,7 @@ impl Bridge {
                     "model bridge",
                 );
             })?;
-        Ok(Some(served))
+        Ok(served)
     }
 }
 
@@ -521,9 +514,8 @@ mod tests {
             bounds: quick(most),
             say,
         }
-        .start(true, stop.clone())
-        .unwrap()
-        .expect("on binds");
+        .start(stop.clone())
+        .unwrap();
         (dir, socket, stop)
     }
 
@@ -680,9 +672,23 @@ mod tests {
             .unwrap();
         let _ = call.write_all(ASK);
         assert!(read_all(&call).is_empty());
+        // Waits for its own line: the relay can also say something of a
+        // connection that isn't this test's (an address another test bound
+        // and let go, reused; #9674: ARM64 run 48512647392, 10 Dec, "closed a
+        // connection past the most at once"). Whatever is said, none of it is
+        // piped.
         let began = Instant::now();
-        while lines.lock().unwrap().is_empty() {
-            assert!(began.elapsed() < Duration::from_secs(10));
+        while !lines
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|line| line.contains("did not answer"))
+        {
+            assert!(
+                began.elapsed() < Duration::from_secs(10),
+                "{:?}",
+                lines.lock().unwrap()
+            );
             std::thread::sleep(Duration::from_millis(10));
         }
         stop.store(true, Ordering::Release);
@@ -690,7 +696,6 @@ mod tests {
         for line in lines.lock().unwrap().iter() {
             assert!(!line.contains("tok_secret"), "{line}");
             assert!(!line.contains("Bearer") && !line.contains("POST"), "{line}");
-            assert!(line.contains("did not answer"), "{line}");
         }
     }
 
@@ -754,21 +759,5 @@ mod tests {
             Path::new(MODEL_SOCKET).parent(),
             Path::new(crate::skill_task::HAND_OVER_SOCKET).parent()
         );
-    }
-
-    #[test]
-    fn off_binds_nothing() {
-        let dir = private();
-        let socket = dir.path().join("model.sock");
-        let started = Bridge {
-            socket: socket.clone(),
-            to: FORWARDER,
-            bounds: quick(1),
-            say: heard().0,
-        }
-        .start(false, Arc::new(AtomicBool::new(false)))
-        .unwrap();
-        assert!(started.is_none());
-        assert!(!socket.exists());
     }
 }

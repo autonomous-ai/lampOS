@@ -41,10 +41,6 @@ pub const STARTED: &str = "update.started";
 /// The kind of a round's end.
 pub const ENDED: &str = "update.ended";
 
-/// The switch, in lamp-cloud's unit: `on` exactly. Off in the product's
-/// until a run on a test lamp.
-pub const ENVIRONMENT: &str = "LAMP_APP_UPDATE_EVENTS";
-
 /// The file, in `STATE_DIRECTORY`, of the rounds told and owed.
 pub const FILE: &str = "update-events";
 
@@ -54,11 +50,6 @@ pub const EVERY: Duration = Duration::from_secs(1);
 /// The most rounds kept owed: more is a lamp offline through many rounds,
 /// and the oldest are let go.
 const MOST: usize = 4;
-
-/// Whether the switch is on in the environment.
-pub fn on() -> bool {
-    std::env::var(ENVIRONMENT).is_ok_and(|value| value == "on")
-}
 
 /// [`FILE`]'s path while the switch is on, set once at start ([`switch`]).
 static KEPT_IN: std::sync::Mutex<Option<PathBuf>> = std::sync::Mutex::new(None);

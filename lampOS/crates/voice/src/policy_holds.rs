@@ -111,14 +111,8 @@
 use serde_json::{Value, json};
 use std::{collections::VecDeque, io, path::Path, time::Duration};
 
-/// Where the coordinator reads the switch. `on` only.
-pub const ENVIRONMENT: &str = "LAMP_POLICY_HOLDS_ACTIONS";
 /// The provider worker's flag for it, after `--sounds-checked`.
 pub const FLAG: &str = "--policy-holds-actions";
-/// Where the coordinator reads whether a reply to the lamp runs its light
-/// and its volume too ([`runs_on_a_reply`], #1465). `on` only, and only
-/// with [`ENVIRONMENT`].
-pub const FOLLOWS_ENVIRONMENT: &str = "LAMP_FOLLOWS_RUN";
 /// The provider worker's flag for it, right after [`FLAG`].
 pub const FOLLOWS_FLAG: &str = "--follows-run";
 /// The longest an action waits for the turn's decision.
@@ -350,23 +344,6 @@ pub fn runs_on_a_reply(
             && (name.starts_with("light_") || REPLY_VOLUME.contains(&name))
 }
 
-/// The worker's arguments for the switch in the environment, and for
-/// [`FOLLOWS_ENVIRONMENT`] after it, which means nothing without it.
-pub fn arguments_from_environment() -> Vec<String> {
-    arguments(
-        std::env::var(ENVIRONMENT).ok().as_deref(),
-        std::env::var(FOLLOWS_ENVIRONMENT).ok().as_deref(),
-    )
-}
-
-fn arguments(value: Option<&str>, follows: Option<&str>) -> Vec<String> {
-    match (value == Some("on"), follows == Some("on")) {
-        (true, true) => vec![FLAG.to_owned(), FOLLOWS_FLAG.to_owned()],
-        (true, false) => vec![FLAG.to_owned()],
-        (false, _) => Vec::new(),
-    }
-}
-
 /// Take a leading [`FLAG`] off a worker's flags.
 pub fn take(flags: &[String]) -> (bool, &[String]) {
     match flags {
@@ -572,26 +549,6 @@ impl Verdicts {
             .find(|(turn, _, _)| *turn == request)
             .map(|(_, verdict, _)| *verdict)
     }
-
-    /// What the Policy's decision of `request` lets the lamp say of a line
-    /// let out only as a conversation going on, in a busy room
-    /// ([`crate::going_on_asks`], #1522): `answer`, or a `stay_quiet` said
-    /// back to the lamp ([`Verdict::StayQuietFollowing`]). `look_up` turns
-    /// to whoever spoke without speaking: its words are held, and its call
-    /// runs as [`gate`] says ([`crate::going_on_asks::Says::LookUp`]).
-    pub fn says(&self, request: u64) -> Option<crate::going_on_asks::Says> {
-        use crate::going_on_asks::Says;
-        self.decided
-            .iter()
-            .find(|(turn, _, _)| *turn == request)
-            .map(|(_, verdict, answer)| match verdict {
-                Verdict::TakenUp if *answer => Says::Answer,
-                Verdict::TakenUp => Says::LookUp,
-                Verdict::StayQuietFollowing => Says::Following,
-                Verdict::StayQuiet => Says::Not,
-            })
-            .or_else(|| self.shadowed.contains(&request).then_some(Says::Shadow))
-    }
 }
 
 #[cfg(test)]
@@ -643,58 +600,6 @@ mod tests {
         value["answers"] = json!({"follows_lamp": 0.1});
         verdicts.took(&serde_json::from_value(value).unwrap());
         assert_eq!(verdicts.verdict(5), Some(Verdict::TakenUp));
-        let _ = std::fs::remove_dir_all(dir);
-    }
-
-    /// #1522: for a line going on in a busy room, `answer` says it is the
-    /// lamp's, a `stay_quiet` said back to the lamp says so too, `look_up`
-    /// turns to whoever spoke without speaking whatever its `follows_lamp`,
-    /// and any other `stay_quiet` says it is not; a newer decision about
-    /// the same turn takes the place of the older.
-    #[test]
-    fn what_a_decision_says_of_a_line_going_on() {
-        use crate::going_on_asks::Says;
-        let (mut verdicts, dir) = verdicts("says");
-        for (request, choice, follows) in [
-            (1, "answer", 0.1),
-            (2, "look_up", 0.1),
-            (3, "look_up", 0.9),
-            (4, "stay_quiet", 0.66),
-            (5, "stay_quiet", 0.3),
-        ] {
-            let mut value =
-                serde_json::to_value(decision("attention", choice, false, Some(request))).unwrap();
-            value["answers"] = json!({"follows_lamp": follows});
-            verdicts.took(&serde_json::from_value(value).unwrap());
-        }
-        // A decision in shadow only is acted on by nothing, the actions'
-        // gate included, and says only that it came (the reviewer on
-        // #1538): a real one about the same turn wins.
-        verdicts.took(&decision("attention", "stay_quiet", true, Some(6)));
-        assert_eq!(verdicts.says(6), Some(Says::Shadow));
-        assert_eq!(verdicts.verdict(6), None);
-        verdicts.took(&decision("attention", "stay_quiet", true, Some(7)));
-        verdicts.took(&decision("attention", "answer", false, Some(7)));
-        assert_eq!(verdicts.says(7), Some(Says::Answer));
-        let said: Vec<Option<Says>> = (1..=6).map(|request| verdicts.says(request)).collect();
-        assert_eq!(
-            said,
-            [
-                Some(Says::Answer),
-                Some(Says::LookUp),
-                Some(Says::LookUp),
-                Some(Says::Following),
-                Some(Says::Not),
-                Some(Says::Shadow)
-            ]
-        );
-        // The actions' verdicts are as they were: `look_up` takes the turn
-        // up for them.
-        assert_eq!(verdicts.verdict(2), Some(Verdict::TakenUp));
-        verdicts.took(&decision("attention", "stay_quiet", false, Some(1)));
-        assert_eq!(verdicts.says(1), Some(Says::Not));
-        verdicts.took(&decision("attention", "answer", false, Some(2)));
-        assert_eq!(verdicts.says(2), Some(Says::Answer));
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -1036,15 +941,7 @@ mod tests {
     }
 
     #[test]
-    fn the_switch_is_on_only_and_its_flag_is_taken_once() {
-        assert_eq!(arguments(Some("on"), None), [FLAG]);
-        assert_eq!(arguments(Some("on"), Some("on")), [FLAG, FOLLOWS_FLAG]);
-        for not_on in [None, Some("yes"), Some("ON"), Some("1")] {
-            assert!(arguments(not_on, None).is_empty());
-            // A reply runs nothing more where nothing is held.
-            assert!(arguments(not_on, Some("on")).is_empty());
-            assert_eq!(arguments(Some("on"), not_on), [FLAG]);
-        }
+    fn worker_flags_are_taken_once() {
         let flags: Vec<String> = [FLAG, FOLLOWS_FLAG, "--next"].map(String::from).into();
         assert_eq!(take(&flags), (true, &flags[1..]));
         assert_eq!(take(&flags[1..]), (false, &flags[1..]));

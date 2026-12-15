@@ -37,7 +37,8 @@ use crate::pairing::Client;
 
 /// The side file's name in the state folder.
 pub const FILE: &str = "paired-by.json";
-/// The side file's largest: 16 computers' marks fit in far less.
+/// The side file's largest: 128 computers' marks (about 100 bytes each) fit
+/// in a fifth of it.
 pub const FILE_MOST_BYTES: u64 = 64 * 1024;
 /// The side file's format version.
 const VERSION: u64 = 1;

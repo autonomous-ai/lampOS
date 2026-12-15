@@ -583,4 +583,4 @@ fn verify_children(
 
 #[cfg(test)]
 #[path = "session_reader/tests.rs"]
-mod tests;
+pub(crate) mod tests;

@@ -68,42 +68,10 @@ pub fn known_face_of(known: &Path) -> PathBuf {
     PathBuf::from(beside)
 }
 
-/// Strict optional-name recognition record for the isolated required-face v2
-/// runtime. It is separate from the legacy name-first file; an anonymous stable
-/// ID must never be substituted for a human name in that legacy format.
-pub fn required_known_of(known: &Path) -> PathBuf {
-    let mut beside = known.as_os_str().to_owned();
-    beside.push("-required-face-v2");
-    PathBuf::from(beside)
-}
-
-pub fn keep_required_known(
-    path: &Path,
-    known: Option<&lamp_msgs::required_face::KnownObservation>,
-) {
-    let beside = required_known_of(path);
-    match known {
-        Some(known) => {
-            let frame = serde_json::json!({"required_face_known_v2":known});
-            replace_line(&beside, &frame.to_string());
-            keep_known(
-                path,
-                known.display_name.as_ref().map(|n| n.as_str()),
-                Some(known.person.as_str()),
-                None,
-            );
-        }
-        None => {
-            let _ = std::fs::remove_file(beside);
-            keep_known(path, None, None, None);
-        }
-    }
-}
-
 /// Beside the known file (`--known-file`): `-unsure`, the known file's
 /// words moved there (and its face to `-unsure-face`, [`known_face_of`] of
 /// it) while the one known is held with no print read as theirs since a gap
-/// (`LAMP_FACE_KNOWN_UNSURE=on`, [`Unprinted::Unsure`], #5738). The known
+/// ([`Unprinted::Unsure`], #5738). The known
 /// file is gone meanwhile, so every reader of it (the voices, memory, the
 /// cloud, the skills) sees nobody known; only the second voice reads the
 /// held name here, and waits for a print before it ties a line to them.
@@ -230,8 +198,7 @@ pub fn renew_known(path: &Path) {
     }
 }
 
-/// The file of names Who was here may say (`lamp-skills --tellable-file`,
-/// #1997): `tellable` beside the known file.
+/// The file of names guard mode may say (#1997, #2562): `tellable` beside the known file.
 pub fn tellable_of(known: &Path) -> PathBuf {
     known.with_file_name("tellable")
 }
@@ -369,7 +336,7 @@ pub fn align(picture: &Picture, marks: &[(f32, f32); 5]) -> Option<Vec<f32>> {
     })
 }
 
-/// As [`align`], but cut from the frame at its own size (`LAMP_FACE_FULL_CROP`):
+/// As [`align`], but cut from the frame at its own size:
 /// the marks, found in the shrunk picture, are carried back to the frame, and
 /// only the 112 by 112 face is read from it, so a face 30 pixels tall in the
 /// picture is cut from the 120 the camera saw, not stretched from 30.
@@ -516,7 +483,7 @@ pub struct Person {
     /// that only adds, so the file keeps its version (the rule above).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub familiar: Option<f32>,
-    /// Their yes to being named to others in Who was here (#1997, the
+    /// Their yes to being named to others (#1997, the
     /// lead's yes 20 Oct): `Some(true)` only, absent for no. An optional
     /// field under the rule above: an older build reads past it and its next
     /// save drops it, which only ever narrows what is told.
@@ -820,20 +787,6 @@ pub struct People {
 }
 
 impl People {
-    /// No read, repair, cleanup or write of v1 while its source is owned by the
-    /// v2 writer. Main fences every legacy mutation and uses the v2 snapshot.
-    /// This object is a structural placeholder, never a recognition gallery.
-    pub fn inert_for_required_face(path: PathBuf) -> Self {
-        Self {
-            path,
-            people: Vec::new(),
-            scored_at: None,
-            counted: Vec::new(),
-            unscored: Vec::new(),
-            stable_ids: lamp_msgs::known::stable_ids(),
-            repair_revision: Arc::new(AtomicU64::new(0)),
-        }
-    }
     /// What the file holds; none at all if there is no file yet. Read one
     /// release forward (#1505): what this build cannot read is set aside in
     /// [`SET_ASIDE`] beside it, never dropped, and the eyes start with the
@@ -1172,8 +1125,7 @@ impl People {
                 });
     }
 
-    /// The names of those who said yes to being named to others in Who was
-    /// here (#1997).
+    /// The names of those who said yes to being named to others (#1997).
     pub fn tellable(&self) -> Vec<String> {
         self.people
             .iter()
@@ -1340,7 +1292,6 @@ impl People {
             // A remembering starts with no yes to being named, even under a
             // name that had one: the prints are whoever is at the lamp now,
             // and the yes was another face's (the reviewer's P2 on #2098).
-            // The voice asks again.
             tell_visits: None,
             id,
             aliases: kept_aliases,
@@ -2094,7 +2045,6 @@ fn repair_file(path: &Path) -> io::Result<(PathBuf, File)> {
 /// because a face was known at the lamp (#7704). Anything else is nothing.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Ask {
-    RememberSpeaker(crate::remember_speaker::Request),
     Remember(String),
     RememberOne {
         name: String,
@@ -2115,18 +2065,11 @@ pub enum Ask {
     PhotoHere,
     /// The voice has asked them, in this meeting.
     PhotoAsked(String),
-    /// Their yes: kept as an ordinary print. With `LAMP_PHOTO_SPEAKER=on`
-    /// (#2856), `face` is the passing id, under its boot (`boot/f3`), of the
-    /// face the voice heard saying it: `None` with no `face` key,
-    /// `Some(None)` with `"face":null`, so the switch off can refuse any
-    /// `face` key as the parser before it did (Fourth's P3 on #3257).
-    PhotoYes {
-        name: String,
-        face: Option<Option<String>>,
-    },
+    /// Their yes, kept as an ordinary print.
+    PhotoYes(String),
     /// Their no: deleted.
     PhotoNo(String),
-    /// Their yes to being named to others in Who was here (#1997), taken
+    /// Their yes to being named to others (#1997), taken
     /// only from the known face at the lamp now.
     VisitsYes(String),
     /// Their no: not named to others any more.
@@ -2176,16 +2119,6 @@ pub fn ask_of(line: &[u8]) -> Option<Ask> {
     if let Some(ask) = angle_ask_of(line) {
         return Some(ask);
     }
-    // A distinct operation makes older Eyes refuse the guarded request,
-    // rather than silently treating an unknown proof as an ordinary save.
-    #[derive(Deserialize)]
-    #[serde(deny_unknown_fields)]
-    struct Speaker {
-        remember_speaker: crate::remember_speaker::Request,
-    }
-    if let Ok(Speaker { remember_speaker }) = serde_json::from_slice(line) {
-        return Some(Ask::RememberSpeaker(remember_speaker));
-    }
     // A face from a photo's consent (`--photo-dir`): one of these alone.
     #[derive(Deserialize)]
     #[serde(deny_unknown_fields)]
@@ -2196,15 +2129,6 @@ pub fn ask_of(line: &[u8]) -> Option<Ask> {
         photo_no: Option<String>,
         visits_yes: Option<String>,
         visits_no: Option<String>,
-        /// Absent is `None`, `null` is `Some(None)`: only a yes may carry
-        /// it, even as `null`.
-        #[serde(default, deserialize_with = "present")]
-        face: Option<Option<String>>,
-    }
-    fn present<'de, D: serde::Deserializer<'de>>(
-        given: D,
-    ) -> std::result::Result<Option<Option<String>>, D::Error> {
-        Option::<String>::deserialize(given).map(Some)
     }
     if let Ok(consent) = serde_json::from_slice::<Consent>(line) {
         return match consent {
@@ -2215,7 +2139,6 @@ pub fn ask_of(line: &[u8]) -> Option<Ask> {
                 photo_no: None,
                 visits_yes: None,
                 visits_no: None,
-                face: None,
             } => Some(Ask::PhotoHere),
             Consent {
                 photo_here: None,
@@ -2224,7 +2147,6 @@ pub fn ask_of(line: &[u8]) -> Option<Ask> {
                 photo_no: None,
                 visits_yes: None,
                 visits_no: None,
-                face: None,
             } => Some(Ask::PhotoAsked(name)),
             Consent {
                 photo_here: None,
@@ -2233,8 +2155,7 @@ pub fn ask_of(line: &[u8]) -> Option<Ask> {
                 photo_no: None,
                 visits_yes: None,
                 visits_no: None,
-                face,
-            } => Some(Ask::PhotoYes { name, face }),
+            } => Some(Ask::PhotoYes(name)),
             Consent {
                 photo_here: None,
                 photo_asked: None,
@@ -2242,7 +2163,6 @@ pub fn ask_of(line: &[u8]) -> Option<Ask> {
                 photo_no: Some(name),
                 visits_yes: None,
                 visits_no: None,
-                face: None,
             } => Some(Ask::PhotoNo(name)),
             Consent {
                 photo_here: None,
@@ -2251,7 +2171,6 @@ pub fn ask_of(line: &[u8]) -> Option<Ask> {
                 photo_no: None,
                 visits_yes: Some(name),
                 visits_no: None,
-                face: None,
             } => Some(Ask::VisitsYes(name)),
             Consent {
                 photo_here: None,
@@ -2260,7 +2179,6 @@ pub fn ask_of(line: &[u8]) -> Option<Ask> {
                 photo_no: None,
                 visits_yes: None,
                 visits_no: Some(name),
-                face: None,
             } => Some(Ask::VisitsNo(name)),
             _ => None,
         };
@@ -2538,34 +2456,12 @@ pub const NOBODY_FOR_US: u64 = 1_500_000;
 /// file and its face is twice it ([`lamp_msgs::known::FRESH`]).
 pub const RECOGNISE_EVERY: Duration = lamp_msgs::known::RECOGNISE_EVERY;
 
-/// Off unless `LAMP_FACE_FULL_CROP=on` on lamp-eyes: faces are recognised
-/// and remembered from the frame at its own size ([`align_full`]), and the
-/// known person is held through a short miss ([`Held`]).
-pub const FULL_CROP_ENVIRONMENT: &str = "LAMP_FACE_FULL_CROP";
-
-pub fn full_crop_on() -> bool {
-    std::env::var(FULL_CROP_ENVIRONMENT).ok().as_deref() == Some("on")
-}
-
 /// Off unless `LAMP_FACE_KNOWN_HOLD=on` on lamp-eyes: the known person is held
-/// through a short miss ([`Held`]) without [`FULL_CROP_ENVIRONMENT`]'s
-/// crop (#4493).
+/// through a short miss ([`Held`]) and the print uses the full frame ([`align_full`]).
 pub const KNOWN_HOLD_ENVIRONMENT: &str = "LAMP_FACE_KNOWN_HOLD";
 
 pub fn known_hold_on() -> bool {
     std::env::var(KNOWN_HOLD_ENVIRONMENT).ok().as_deref() == Some("on")
-}
-
-/// Off unless `LAMP_FACE_KNOWN_UNSURE=on` on lamp-eyes, and only with the
-/// hold on: a check with no print, within [`KNOWN_HOLD`], keeps the one
-/// known whatever face is near, but unsure ([`Unprinted::Unsure`]) unless
-/// their passing id has stayed in every look and no gap has come since a
-/// print read them; the voice ties no line to an unsure hold until a print
-/// decides (#5738).
-pub const KNOWN_UNSURE_ENVIRONMENT: &str = "LAMP_FACE_KNOWN_UNSURE";
-
-pub fn known_unsure_on() -> bool {
-    std::env::var(KNOWN_UNSURE_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// Off unless `LAMP_FACE_KNOWN_ON_ID=on` on lamp-eyes, and only with the
@@ -2659,7 +2555,7 @@ pub const FOLLOW_GAP: Duration = Duration::from_secs(5);
 /// at least [`TAKEOVER_SCORE`] ([`takeover_uncounted`]). Row 5 on lamp-06c1
 /// (20 Nov): a covered face scored 0.60 to 0.81 and matched another enrolled
 /// person at 0.34 to 0.50; a real swap (leg F) scored 0.85 to 0.89. A new
-/// cap, off in the product until the owner rules on it.
+/// cap, on in the product's `lamp-eyes.service` (#7933).
 pub const TAKEOVER_SCORE_ENVIRONMENT: &str = "LAMP_FACE_TAKEOVER_SCORE";
 
 pub fn takeover_score_on() -> bool {
@@ -2667,10 +2563,8 @@ pub fn takeover_score_on() -> bool {
 }
 
 /// With [`TAKEOVER_SCORE_ENVIRONMENT`], the detector score a takeover look
-/// needs: `still::PERSON_SCORE` (0.8, "scored this high, is a person's"),
-/// reused as a cap. The margin is thin: one covered print in row 5 scored
-/// 0.81.
-pub const TAKEOVER_SCORE: f32 = crate::still::PERSON_SCORE;
+/// needs. The margin is thin: one covered print in row 5 scored 0.81.
+pub const TAKEOVER_SCORE: f32 = 0.8;
 
 /// With [`STICKY_ENVIRONMENT`], how long a held name lasts with nobody near
 /// since their face was last seen on its id (a match, or a look of it,
@@ -2695,13 +2589,7 @@ pub const REMATCH_WITHIN: Duration = Duration::from_secs(10 * 60);
 /// recognition lines (best and second-best likeness) are to tune it.
 pub const REMATCH_LIKENESS: f32 = HOLD_LIKENESS;
 
-/// Whether the known person is held through a short miss: with either
-/// switch on.
-pub fn hold_on(full_crop: bool, known_hold: bool) -> bool {
-    full_crop || known_hold
-}
-
-/// With the hold on ([`FULL_CROP_ENVIRONMENT`] or [`KNOWN_HOLD_ENVIRONMENT`]),
+/// With the hold on ([`KNOWN_HOLD_ENVIRONMENT`]),
 /// a known person stays known through
 /// checks that find nobody for this long after they last matched: one
 /// missed check (they come every [`RECOGNISE_EVERY`]) keeps them, a second
@@ -2754,8 +2642,6 @@ pub struct Held {
     /// Reviewer-lead's P2 on #5546). In memory only, gone with
     /// [`Held::let_go`].
     last_print: Option<Vec<f32>>,
-    /// `LAMP_FACE_KNOWN_UNSURE=on` ([`Held::unsure_holds`]).
-    unsure_on: bool,
     /// `LAMP_FACE_KNOWN_ON_ID=on` ([`Held::holds_on_id`]).
     on_id: bool,
     /// Held unsure since a check with no print ([`Unprinted::Unsure`]),
@@ -2816,7 +2702,6 @@ impl Held {
             missed: 0,
             gapped: false,
             last_print: None,
-            unsure_on: false,
             unsure: false,
             on_id: false,
             sticky: false,
@@ -2985,14 +2870,6 @@ impl Held {
         self
     }
 
-    /// With `on` (`LAMP_FACE_KNOWN_UNSURE`), a check with no print holds
-    /// unsure where it would let go or hold with nobody near
-    /// ([`Held::unprinted`]).
-    pub fn unsure_holds(mut self, on: bool) -> Self {
-        self.unsure_on = on;
-        self
-    }
-
     /// Whether the hold is unsure, waiting for a print ([`Unprinted::Unsure`]).
     pub fn unsure(&self) -> bool {
         self.unsure
@@ -3004,20 +2881,10 @@ impl Held {
     }
 
     /// A check with no print, `near` whether a near face was seen and `id`
-    /// its passing id. Off, [`Held::keeps_unprinted`]'s rule: sure or let
-    /// go. On, within [`KNOWN_HOLD`]: sure only while that rule's near
-    /// face holds (their id unbroken) and nothing has been unsure since the
-    /// last print; nobody near, or any other near face, holds unsure, so a
-    /// near face of theirs after a gap is not let go before a print reads
-    /// it, and no line is theirs on the hold alone (#5738).
+    /// its passing id. Only the near face that satisfies [`Held::keeps_unprinted`]
+    /// stays sure. After a gap the hold is private until a print resolves
+    /// it or the existing hold expires (#5738).
     pub fn unprinted(&mut self, now: Instant, near: bool, id: Option<&str>) -> Unprinted {
-        if !self.unsure_on {
-            return if self.keeps_unprinted(now, near, id) {
-                Unprinted::Sure
-            } else {
-                Unprinted::LetGo
-            };
-        }
         if !self.keeps(now) && (!self.is_sticky() || !self.keeps_unprinted(now, near, id)) {
             return Unprinted::LetGo;
         }
@@ -3775,9 +3642,6 @@ pub fn after_remembering(looked_for: &mut Option<Instant>, kept: bool) {
 #[derive(Debug)]
 pub struct Taking {
     pub name: String,
-    /// Present only for speaker-bound enrollment; checked before every
-    /// accepted print and once more at the final store boundary.
-    pub speaker: Option<crate::remember_speaker::Guard>,
     /// One name for one face, and whether to replace another name for it
     /// (`Ask::RememberOne`); `None`: as asked plainly.
     pub one_face: Option<bool>,
@@ -3879,7 +3743,6 @@ impl Taking {
     pub fn new(name: String, now_us: u64) -> Self {
         Self {
             name,
-            speaker: None,
             one_face: None,
             apart: false,
             known_only: false,
@@ -3907,32 +3770,6 @@ impl Taking {
             && self.prints.len() < MOST_PRINTS
         {
             self.prints.push(print);
-        }
-    }
-
-    /// The real camera path: the optional speaker guard sees every fresh
-    /// capture before the legacy sample collector can accept its print.
-    pub fn look_seen(
-        &mut self,
-        heights: &[f32],
-        print: Option<Vec<f32>>,
-        face: Option<&str>,
-        frame_us: u64,
-        now_us: u64,
-        hold: Option<u64>,
-    ) {
-        let accepts = self.speaker.as_mut().is_none_or(|guard| {
-            guard.looked(
-                face,
-                print.as_deref(),
-                heights.iter().filter(|h| **h >= NEAR_ENOUGH).count() == 1,
-                frame_us,
-                now_us,
-                hold,
-            )
-        });
-        if accepts {
-            self.look(heights, print);
         }
     }
 
@@ -4824,15 +4661,14 @@ mod tests {
         close(decision_likenesses(&people, &held, &seen), &[0.8]);
     }
 
-    /// #5738: their face back near after a gap, not printed (turned, too
-    /// small): with `LAMP_FACE_KNOWN_UNSURE` on, held unsure, not let go,
-    /// whatever its id, until a print decides; off, let go as before.
+    /// After a gap a near face without a print stays unsure until a print
+    /// decides or the hold expires, regardless of passing id (#5738).
     #[test]
     fn a_near_unprinted_face_after_a_gap_holds_unsure_until_a_print() {
         let start = Instant::now();
         let then = start + RECOGNISE_EVERY;
         for id in [Some("f3"), Some("f4"), None] {
-            let mut held = Held::new(true).unsure_holds(true);
+            let mut held = Held::new(true);
             held.matched(start, Some("f3".to_owned()));
             // A look with a near face but not theirs: the gap ends unbroken.
             held.looked(|_| false, true);
@@ -4843,10 +4679,6 @@ mod tests {
                 held.unprinted(start + KNOWN_HOLD, true, id),
                 Unprinted::LetGo
             );
-            let mut off = Held::new(true);
-            off.matched(start, Some("f3".to_owned()));
-            off.looked(|_| false, true);
-            assert_eq!(off.unprinted(then, true, id), Unprinted::LetGo);
         }
     }
 
@@ -4857,7 +4689,7 @@ mod tests {
     fn nobody_near_holds_unsure_and_only_a_print_makes_it_sure() {
         let start = Instant::now();
         let then = start + RECOGNISE_EVERY;
-        let mut held = Held::new(true).unsure_holds(true);
+        let mut held = Held::new(true);
         held.matched(start, Some("f3".to_owned()));
         // Their id in view, unprinted, with nothing unsure yet: sure.
         assert_eq!(held.unprinted(then, true, Some("f3")), Unprinted::Sure);
@@ -4872,10 +4704,11 @@ mod tests {
         held.unprinted(then, false, None);
         held.let_go();
         assert!(!held.unsure());
-        // Off: nobody near is a sure hold, as before.
-        let mut off = Held::new(true);
+
+        // Without the underlying hold, a missing print still releases immediately.
+        let mut off = Held::new(false);
         off.matched(start, Some("f3".to_owned()));
-        assert_eq!(off.unprinted(then, false, None), Unprinted::Sure);
+        assert_eq!(off.unprinted(then, false, None), Unprinted::LetGo);
         assert!(!off.unsure());
     }
 
@@ -5525,17 +5358,17 @@ mod tests {
     }
 
     /// #4493: `LAMP_FACE_KNOWN_HOLD=on` holds the known person through one
-    /// missed check without the full crop; with neither switch, nobody.
+    /// missed check. With the hold off the match expires at once.
     #[test]
-    fn a_known_hold_without_full_crop_holds_one_missed_check() {
+    fn a_known_hold_keeps_one_missed_check() {
         let start = Instant::now();
-        let mut held = Held::new(hold_on(false, true));
+        let mut held = Held::new(true);
         held.matched(start, None);
         assert!(held.keeps(start + RECOGNISE_EVERY));
         assert!(!held.keeps(start + KNOWN_HOLD));
-        let mut neither = Held::new(hold_on(false, false));
-        neither.matched(start, None);
-        assert!(!neither.keeps(start + Duration::from_millis(1)));
+        let mut off = Held::new(false);
+        off.matched(start, None);
+        assert!(!off.keeps(start + Duration::from_millis(1)));
     }
 
     /// The owner, 9 Dec: the setup walk's "face photos" replace whoever was
@@ -7607,29 +7440,10 @@ mod tests {
         );
         assert_eq!(
             ask_of(br#"{"photo_yes":"A"}"#),
-            Some(Ask::PhotoYes {
-                name: "A".into(),
-                face: None
-            })
+            Some(Ask::PhotoYes("A".into()))
         );
-        // The face the voice heard saying it (`LAMP_PHOTO_SPEAKER=on`, #2856):
-        // only beside a yes.
-        assert_eq!(
-            ask_of(br#"{"photo_yes":"A","face":"b0/f3"}"#),
-            Some(Ask::PhotoYes {
-                name: "A".into(),
-                face: Some(Some("b0/f3".into()))
-            })
-        );
-        // `null` is a `face` key too, not its absence (Fourth's P3 on
-        // #3257): told apart for the yes, and refused beside anything else.
-        assert_eq!(
-            ask_of(br#"{"photo_yes":"A","face":null}"#),
-            Some(Ask::PhotoYes {
-                name: "A".into(),
-                face: Some(None)
-            })
-        );
+        assert_eq!(ask_of(br#"{"photo_yes":"A","face":"b0/f3"}"#), None);
+        assert_eq!(ask_of(br#"{"photo_yes":"A","face":null}"#), None);
         assert_eq!(ask_of(br#"{"photo_here":true,"face":null}"#), None);
         assert_eq!(ask_of(br#"{"photo_no":"A","face":null}"#), None);
         assert_eq!(ask_of(br#"{"photo_no":"A","face":"b0/f3"}"#), None);
@@ -8578,7 +8392,11 @@ mod tests {
         for gone in [4, 10, 25] {
             let at = start + Duration::from_secs(gone);
             assert!(held.keeps_unprinted(at, false, None), "{gone} s");
-            assert_eq!(held.unprinted(at, false, None), Unprinted::Sure, "{gone} s");
+            assert_eq!(
+                held.unprinted(at, false, None),
+                Unprinted::Unsure,
+                "{gone} s"
+            );
         }
         // A turned head, no print, on their unbroken id.
         assert!(held.keeps_unprinted(start + Duration::from_secs(20), true, Some("f3")));

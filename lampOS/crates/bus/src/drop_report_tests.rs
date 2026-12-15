@@ -4,6 +4,7 @@
 use super::*;
 use crate::Kind;
 use serde_json::json;
+use std::os::unix::fs::PermissionsExt;
 use std::sync::{Arc, Mutex};
 
 struct Root(PathBuf);

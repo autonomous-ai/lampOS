@@ -74,58 +74,12 @@ the plain CLI on 2026-10-14 ("just use the harness cli to create a new
 claude code session"); the person's spoken yes to each exact task is still
 what lets a task start.
 
-`--route` (off unless set; the person, 29 Oct 23:46) asks Harness's
-router first, after the yes and before `new`: `harness route --machine <id>
---json --send -- <task>`, within 20 s (`harness::ROUTE_TIMEOUT`,
-`Cli::route_first`). That time counts inside the launch's one 60 s bound:
-a `new` after it gets what is left. The router (Jev, as
-Harness's ⌘B, openharness `docs/design/2026-10-09-auto-router.md`) reads
-that computer's sessions and either picks one, typing the words into it
-when it is idle as `harness reply` does (openharness#2157, the person's
-`programs-reply` switch), or says the task is new work.
-- **A session picked and typed into** is the task's agent (`joined` in the
-  dispatch line). The watch, `wait` and the news follow it as any task's.
-  It is the person's own session, so the task is stored not closable and
-  `--close-told` never closes it; an older build reads that the same way.
-  A follow-up typed into a session an earlier task of the lamp's had
-  ("now make it rhyme", after the lamp's own poem task) takes it over once
-  that task is spent: its newest answer settled (idle with an answer,
-  stopped or failed, not waiting on the person) and no close of it under
-  way. The earlier task leaves the store, so the store keeps one task a
-  session, and the follow-up watches the session and tells its answer. An
-  earlier answer not yet told is then not told on its own. A session the
-  store still sees working, though the router saw it idle (a race: a
-  working one is `NOT_IDLE` at the router, so `agent_busy`) keeps its task
-  (a close under way holds every launch until it ends), and the words typed into it are `uncertain`
-  (`reused_remote_id`), never sent again.
-  The voice may tell the earlier task's answer while the follow-up is being
-  typed: the store's last receipt then names the task the follow-up takes
-  over, so the takeover drops that receipt (as a replaced read's is), and a
-  retry of that request finds the revision moved on. Before, the store
-  failed its own check and lamp-tasks exited (lamp-c0a4, 17 Nov).
-- **`new` as before:** the router says new work, is off or can't be
-  reached (`ROUTER_UNAVAILABLE`), refuses (`REPLY_OFF`, `NOT_YOURS`), or its
-  pick is no longer running or its computer refused the words (`FAILED`).
-  Nothing was
-  typed in any of these.
-- **A busy pick** (`NOT_IDLE`: working, or maybe waiting on the person)
-  ends `not_sent` with `agent_busy`, and never starts a new session for
-  the same task. Task news says so with its `failed_busy` words.
-- **A send that ended unconfirmed** (`UNCONFIRMED`, `DISCONNECTED`,
-  `INVALID_RESPONSE`, `CANCELLED`: openharness#2252 says so under `sent`
-  with `uncertain`), an answer it can't read after it may have typed, or a
-  route stopped before it answered, is `uncertain`, never sent again and
-  never new: the words may be in the session already.
-- **Not routed:** Devin Cloud, whose sessions are in Devin's cloud.
-- **Which session:** the router picks among every session on the target's
-  computer, so the read-back's agent may not be the one that takes it.
-- **Tests:** `tests/harness.rs`
-  `with_route_the_router_is_asked_first_and_its_pick_is_the_tasks_agent`;
-  `engine::tests::a_task_that_joined_the_persons_session_is_told_and_never_closed`,
-  `engine::tests::a_follow_up_takes_over_a_spent_tasks_session_and_never_a_working_one`;
-  the voice's `skill_words` (with `failed_busy`).
-- **Not yet shown:** any run with a real `harness route`, which
-  harness-reviewer is building (29 Oct).
+`serve --route` is gone (deleted 13 Dec, the owner's "features ship on" sort of the `until` switches): it asked Harness's
+router (`harness route --machine <id> --json --send -- <task>`) before `new`, off unless set. No run with a real
+`harness route` was ever made for it, though lamp-75c9's Harness (0.5.8-dev, run as `lampos`) does have the command
+(read on 14 Dec); it was removed as an unreleased switch, not because it could not run. On 9 Nov a `harness route` call on
+lamp-c0a4 took 6.6–18.6 s and called a clear request new work (see below). A task is always handed over with `new`, or with `reply` for a session the person names
+(`--reply-named`, below). A flag left in a unit now stops lamp-tasks at start as any unknown flag does.
 
 `--reply-named` (off unless set; #5535, the owner, 9 Nov) hands the work
 to a session the person names ("go into the docs session and also do
@@ -189,8 +143,7 @@ and not used: on lamp-c0a4 on 9 Nov it took 6.6–18.6 s a call and called
 "add a search feature to the reading list book program" new work. The words are typed in with `harness reply
 --machine <id> <agent> --json -- <task>`, which Harness takes for a live,
 idle session behind the person's `programs-reply` switch. Nothing is
-routed, the engine is not asked about (`--engines-ready`, a known
-refusal), and nothing is started new in any case:
+routed and nothing is started new in any case.
 - **One live session fits and takes it:** the task's agent, `joined`, as a
   routed one: watched, told, and never closed by the lamp. How the person
   knows that session is kept on the task (`dispatch.joined`, listed): its
@@ -201,19 +154,16 @@ refusal), and nothing is started new in any case:
 - **Not sent, with why:** `session_not_found`; `session_ambiguous` (two or
   more live ones fit, or, found by its work, a live one and a stopped one,
   or two stopped ones by their last asks; never guessed);
-  `session_stopped` (only a stopped one fits, `LAMP_TASKS_RESUME_CLOSED`
-  off; two stopped ones by their name too); `session_busy` (working, asking the person something, or
+  `session_stopped` (two stopped ones by their name); `session_busy` (working, asking the person something, or
   still starting); `session_closed` (the reply's `NOT_RUNNING`: Harness
   says it was closed or stopped; nothing is started on its own, the first
-  builder's ruling on #5784's follow-up; with `LAMP_TASKS_RESUME_CLOSED`
-  it is reopened first, below); the reply's other refusals
+  builder's ruling on #5784's follow-up; it is reopened first, below); the reply's other refusals
   (`reply_off`, `reply_not_idle`, `reply_failed`); `sessions_failed` or
   `sessions_<code>` when the list can't be read, `sessions_timeout` too
   when it leaves the reply under 1 s of the launch bound (`REPLY_FLOOR`),
   and `sessions_offline` when nothing fits while a computer was left out
   as offline (below).
-- **Closed, reopened** (`LAMP_TASKS_RESUME_CLOSED=on` in lamp-tasks' own
-  unit, off unless set). It needs Harness CLI 0.5.98 or newer, the first
+- **Closed, reopened** (#5978). It needs Harness CLI 0.5.98 or newer, the first
   released CLI that lists `resume` in `harness --help` (openharness#3606,
   PR #3808); the switch can be on once the lamp's pin reaches it (#5957).
   One stopped session that fits, by its name or folder or by its last
@@ -272,9 +222,8 @@ refusal), and nothing is started new in any case:
   `with_reply_named_a_closed_session_is_told_closed_and_nothing_new_starts`;
   `engine::tests::a_store_with_a_named_session_is_written_as_schema_five`,
   `engine::tests::a_joined_sessions_name_and_first_ask_are_kept_and_listed`.
-- **The voice's side** (off unless `LAMP_TASKS_REPLY_NAMED=on`, the
-  provider worker's `--tasks-reply-named`, last of the tasks flags; it
-  needs only the tasks part): `start_agent_task` takes an optional
+- **The voice's side** (always on with the tasks part: the provider
+  worker's `--tasks-reply-named`, which the coordinator always passes): `start_agent_task` takes an optional
   `session`, described as "Only for earlier work, not new: as said, its
   name or what it worked on ("the book program one"). A change to work
   handed over in this talk is that work. Sent with no task, it opens it.
@@ -294,11 +243,10 @@ refusal), and nothing is started new in any case:
   and Harness may hold both), so it always waits for a second yes, to the
   read-back of `start_agent_task`'s answer, whose `where` says the session
   as prepared (the Reviewer-lead's P2 on #5784, Reviewer-three's P2); a session of only filler words ("the
-  that") prepares nothing and the model is told to ask; with `LAMP_TASKS_CORRECT`, an ask that
+  that") prepares nothing and the model is told to ask; with the correction (below), an ask that
   changes only the session is a correction and replaces the one waiting. A
   session named for Devin's cloud is refused before anything is asked of
-  the tasks part. Without the switch the parameter isn't offered, and one
-  the model sends anyway is dropped. Task news tells
+  the tasks part. Task news tells
   `session_busy` (and `reply_not_idle`) with the `failed_busy` words, as a
   busy routed pick; `session_closed` and `session_stopped` with the
   `failed_closed` words, which have the lamp say "That session is closed.
@@ -376,7 +324,7 @@ refusal), and nothing is started new in any case:
   - `join` (`start_agent_task` with `session` and no `task`, only from
     words the person said): one idle live session is open as it is; one
     busy is said busy; one stopped and named as it is is reopened with
-    `harness resume` under `LAMP_TASKS_RESUME_CLOSED`, which starts its
+    `harness resume`, which starts its
     agent again on that computer (else `session_stopped`). One stopped and
     found only by a name said nearly right is never reopened: it is told as
     the closest, closed, and the person is asked whether they mean it, to
@@ -442,7 +390,7 @@ refusal), and nothing is started new in any case:
     be read is passed over (`sessions_failed` if nothing else fits). One
     still there follows a listed session's rules: idle is joined, busy is
     `session_busy`, stopped is reopened by its id with `harness resume`
-    only under `LAMP_TASKS_RESUME_CLOSED` and only named as it is (else
+    only when named as it is (else
     `session_stopped`), and the hand-over types into it after; two that fit
     are `session_ambiguous`, never a guess. A look (not the hand-over that
     types) then tries a name said nearly right among the index's names as
@@ -502,10 +450,10 @@ ends, so a result is known within seconds rather than at the watch's next
 look: ["Watching"](#the-lamp-as-chief-of-staff-watching-and-telling-2026-10-15)
 below. It reads with the watch, so it refuses to go with `--no-watch`.
 
-`--push-watch` (off unless set; #5230) holds one Harness `watch --json` on
+Task monitoring (#5230) holds one Harness `watch --json` on
 each task the watch looks at, at most four, and reads a task as soon as
 its agent settles: ["Following by watch"](#following-by-watch-serve---push-watch-5230)
-below. It reads with the watch, so it refuses to go with `--no-watch`.
+below. Adapters without a watch stream use the usual polling path.
 
 `--bus-root ABS` selects an isolated bus for qualification. `--run-for-ms N`
 bounds an operator run to 1–86,400,000 ms; it does not cancel remote work.
@@ -733,8 +681,7 @@ followed and closed, from both journals.
 `cancel` only cancels a prepared or queued local task before its attempt.
 It returns `remote_cancelled:false`. There is no remote cancel. The product
 runs the watch (`--watch`, the default) and closes a told harness
-(`--close-told`); with `--route` (not in the product's unit), follow-ups
-are routed. Each is below.
+(`--close-told`). Each is below.
 A person can explicitly request a new observation of an accepted agent.
 
 ### News that waited a minute, and what the journal says (#8240)
@@ -746,7 +693,7 @@ held it with no end. Whose speech it is is not known where news waits: the
 voice keeps only when anyone was heard (`last_speech_us`), and the
 asker-first rule only the asker's level inside one reply.
 
-A settled agent's news (not progress, not news told once more) that has
+A settled agent's news (excluding progress) that has
 waited `task_news::WAITS_AT_MOST` since the voice had it is now told at the
 next pause of a second in anyone's speech (`PAUSE_US`), never over the
 lamp's own words (`AFTER_LAMP_US`, no reply under way); a busy room no
@@ -814,7 +761,7 @@ names: each read of a task's agent (`tasks: read of task N found it STATE in
 X ms`, or `failed (KIND) after X ms`); news held and why, once for each
 reason (`lamp-voice: task news held: task N, REASON, X ms since it
 landed`, the reason the first gate shut: `reminder_waiting`,
-`agent_wording`, `speech_not_paused`, `nobody_there`, `room_busy`,
+`speech_not_paused`, `nobody_there`, `room_busy`,
 `lamp_replying`, `turn_open`, `not_ready`); news told (`task news told:
 task N, X ms after it landed`); and a short line told.
 
@@ -883,8 +830,7 @@ for a mutation. It is not evidence that no commit or dispatch occurred.
 ## Harness adapter
 
 These argv forms are constructed, without a shell; `ps` only with
-`serve --progress`, `wait` only with `serve --push-wait` and `watch` only
-with `serve --push-watch`. The adapter
+`serve --progress`, `wait` only with `serve --push-wait` and `watch` when monitoring tasks. The adapter
 also builds `route`, `machines engines`, `reply`, `auth status`, `start`
 and `login --code` (`crates/tasks/src/harness.rs`), each in its own
 section below:
@@ -937,7 +883,7 @@ on lamp-75c9 on 22 October, when a new target's folder was missing from the
 laptop. **`serve --folder-missing`** (#2840, off unless set): such a task
 ends `not_sent` with `folder_missing`, and the voice tells it with Task
 news' `failed_folder` words: the work didn't start, as the folder it works
-in isn't on their computer (by its name with `LAMP_TASKS_MACHINE_NAMES`),
+in isn't on their computer,
 and has to be made there first. A `new` Harness refuses as no daemon runs
 on this computer ("Harness is not running here. Start it with `harness
 start`.", Harness CLI's `NOT_RUNNING`, on stderr or stdout) ends `not_sent`
@@ -949,56 +895,13 @@ not-running answer", below). Without the switch, and for every other
 failed `new`, the task stays `uncertain` with `new_failed`, and the lamp
 says the work may not have started.
 
-**`serve --absolute-folder`** (P4 step 1, off unless set): a `~/…` folder
-is sent as that computer's absolute folder once its home is known. Harness's
-CLI (0.5.28, `harness new`) resolves a `~/…` folder for another machine by
-asking that machine for its home (`fs_list_dir` over the machine link)
-before it asks for the agent; an absolute folder is sent as it is, so it
-saves that round trip through the relay. Harness gives no home in
-`machines --json`, so the lamp learns it from the hand-overs themselves:
-a `new` that started in a `~/REST` folder whose `--json` reply says the
-agent works in `HOME/REST` (`agent.project.cwd`), for that machine and
-`ok`, teaches `HOME` for that computer, kept while the part runs (no file;
-the first hand-over after a restart goes as `~/…`). Only a plain absolute
-home is taken: `/` first, no empty, `.` or `..` part, no `~` or control
-character, the whole folder within 512 bytes. Each later `~/…` target on
-that computer is then sent as `HOME/REST`. A `new` sent in a learned home
-that fails forgets it, so the next goes as `~/…` again; nothing is asked
-twice. The target, the stored launch and the person's yes keep the `~/…`
-words: only the argument to `new` changes, as with a taken name above. An
-absolute target and a project name are sent as they are, switch or not.
-Without the switch, every folder goes as the target names it, as before.
-For measuring it, each `new` says how long it took and how its folder was
-sent, never the folder: `tasks: lamp-task-N: new answered in MS ms, the
-folder sent KIND`, KIND one of `home-relative (~/), so Harness asks the
-computer for its home`, `absolute, from the computer's home learned
-earlier`, `absolute, as the target names it`, `as a project name` or `none
-(a cloud agent)`.
-
-**`serve --engines-ready`** (openharness#1788, off unless set): before
-`new`, right after the `machines --json` preflight, the computer is asked
-about the named engine alone, `harness machines engines MACHINE --engine
-ENGINE --json` (Harness's `engines_probe`, over the machine link;
-openharness#1888). An answer that refuses nothing is kept 5 minutes for
-each computer and engine (`ENGINES_KEPT`), so later hand-overs ask nothing;
-a refusal is never kept, so a person who signs in and asks again is asked
-of afresh. Each ask is given at
-most 8 s (`ENGINES_PROBE_TIMEOUT`; Harness reads the engine in a login shell
-of 5 s at most there). Only a known no refuses:
-- `firstPrompt: false` ends the task `not_sent` with `engine_no_prompt`,
-  told with Task news' `failed_no_prompt` words: that computer can't start
-  it with work yet, so trying again won't help until its software is
-  updated;
-- `signedIn: false` (read for Claude Code and Codex only) ends it `not_sent`
-  with `engine_signed_out`, and the voice tells it with Task news'
-  `failed_signed_out` words: the work didn't start, as the engine isn't
-  signed in on their computer, and it has to be signed in there first.
+Harness receives the target folder as written and resolves a home-relative
+path on the selected computer. The journal distinguishes home-relative
+paths, absolute paths, project names and cloud agents without a folder.
 
 A hand-over that ends `not_sent` as the lamp is still getting ready,
 `openclaw_gateway_not_ready` (its OpenClaw Gateway didn't answer within
-60 s; with `LAMP_OPENCLAW_GATEWAY_BY_DEFAULT` on, didn't serve within the
-480 s its launch is held in the queue, #8105; the queued task lives
-through that hold, `QUEUED_MS`, #8601) or `harness_not_running` (#7282), is told with Task news'
+60 s) or `harness_not_running` (#7282), is told with Task news'
 `failed_not_ready` words, "I'm still getting ready. Give me a minute and ask
 me again.", not as work that "did not reach" its agent.
 `openclaw_gateway_not_ready` is told so at any time since #8601: lamp-update
@@ -1060,19 +963,9 @@ give such a target its folder. A folder target,
 any other refusal, a timeout or a second refusal is never asked again,
 so nothing can start twice, and a named target's hand-overs all start.
 
-**`serve --new-folder`** (subdarren-P3 part 1, off unless set;
-`--targets-from-machines` turns it on for the folder its targets name,
-`~/harnesses/lamp-tasks`, alone, #5541): Claude Code
-and Codex ask the person to trust a folder Harness didn't make ("Do you
-trust this folder?"), and Harness pre-trusts only a folder it made itself
-(`harness new --help`: "Claude Code and Codex ask the person to trust a
-folder Harness did not make"). On lamp-c0a4 on 3 November the first task to
-a new, empty `~/harnesses/lamp-tasks` waited at that question, read as
-`needs-input`, until someone pressed it. With the switch, a folder target
-of exactly `~/harnesses/<name>` (`<name>` of ASCII letters, digits, `.`,
-`_` and `-`, no `.` or `-` at either end, at most 64 bytes: a name Harness
-keeps as it is, so it makes exactly that folder) that this lamp hasn't
-seen on that computer is sent as `--new <name>` in place of the folder
+**`serve --targets-from-machines`** asks Harness to create and trust
+`~/harnesses/lamp-tasks` the first time the lamp hands work to that
+folder on each computer. The lamp sends `--new lamp-tasks`
 (`harness new claude --machine <id> --new lamp-tasks --name … --mode auto
 --json --task …`), so Harness makes the folder and trusts it. Then:
 - **made** (`new` succeeded, started or pending): the folder is marked
@@ -1091,24 +984,14 @@ seen on that computer is sent as `--new <name>` in place of the folder
 
 Each first ask says so in the journal (`tasks: lamp-task-N: the folder for
 'NAME' is new to this lamp on that computer, so Harness is asked to make
-it`), after any `--route` has said new work. A marked folder's later
+it`). A marked folder's later
 hand-overs name the folder, as before. The marks, machine id and folder,
 are kept in `folders-seen.json` in the tasks folder (`--dir`), mode 0600,
 written whole beside it and renamed over it, at most 256 (past that, the first
 in sort order is dropped), so a restart doesn't ask `--new` again. They are only a
 shortcut: a missing, unreadable or malformed file is read as none seen
-(with a journal line), which costs one `--new` refused as there already. Any
-other folder (`~/code/x`, an absolute path), a bare name (which Harness
-makes on its own, above), a cloud target, or the switch off: the hand-over
-goes exactly as before.
-
-With `serve --absolute-folder` as well: a `--new <name>` names no folder,
-so it goes as `--new <name>` whether or not the computer's home is known,
-and its failure forgets no home; an `ok` one teaches the home as any `new`
-does, its agent working in `HOME/harnesses/<name>`. The ask again after
-`PROJECT_EXISTS`, and every later hand-over to a `~/…` folder on that
-computer, send the absolute folder once the home is known, and a failed
-one sent so forgets it.
+(with a journal line), which costs one `--new` refused as there already.
+Other projects are sent as configured.
 
 Every hand-over says how it went in one journal line, whatever the outcome
 (on everywhere, no switch): `tasks: lamp-task-N: dispatch STATE [CODE] (exit
@@ -1292,9 +1175,8 @@ started once its answer is told:
       gaps (`audio_written_with_playback_gaps_unscored`, "was not heard
       whole: its harness stays open" at 21:21:53). Its harness was closed
       only at 21:22:37, 71 s after idle. Now `told` is sent as its news
-      begins, and the close (a read, then `harness close`) follows it. Heard whole still decides alone whether the news is
-      told once more (`LAMP_TASK_NEWS_RETELL`, #4342), which reads the answer
-      kept in the store, so needs no open session. The journal says "was
+      begins, and the close (a read, then `harness close`) follows it.
+      The journal says "was
       not heard whole (…): begun, so its harness closes" or "was cut short
       (…): begun, so its harness closes".
     - **Only a finished task closes:** `close_due` closes only an agent
@@ -1303,7 +1185,7 @@ started once its answer is told:
     - **Test:** `news_not_heard_whole_is_never_handed_on`,
       `news_cut_short_is_never_handed_on`,
       `news_heard_whole_is_handed_on_as_the_turn_ends` (coordinator) and
-      `news_begun_closes_its_harness_at_once_and_is_still_told_once_more`
+      `news_begun_closes_its_harness_at_once_without_repeating`
       (`task_news`).
     - **Sent off the coordinator's loop,** on a thread of the news's own.
       If the tasks part can't be reached (restarting, say), it's sent again
@@ -1526,7 +1408,7 @@ started once its answer is told:
 | CLI capture | 64 KiB stdout, 16 KiB stderr; individual poll waits capped at 10 ms |
 | Progress (`--progress`) | One `ps` per machine per watch period, 10 s each; 256 KiB stdout; 256 harnesses a reply; a progress line cut to 2 KiB; memory only, at most 16 tasks |
 | Tasks now (`tasks_now`, with `--progress`) | Memory only; at most 8 tasks, newest first; the reply under 2 KiB (body at most 1,900 bytes); a last step at most 160 characters, cut at a whole character, control characters removed; a settled task kept 30 min after it was told and at most 2 h after it settled; no Harness call of its own |
-| Follow (`--push-watch`) | One `watch` per watched task, at most 4 at once (`MOST_FOLLOWED`), each on its own thread and its own adapter beside the CLI worker, 600 s each (killed at 630 s) and started again at once; 64 KiB a line, each line dropped once read; killed on `done`/`failed`, when its task leaves the watch, and when the part stops (the owner joins every one before it ends); a failed one started again after 3, then 10 s, given up for its task after 3 in a row (a line from it does not end the row; one held 60 s, `FOLLOW_KEPT`, or one heard from that ended on `done`/`failed`/`stopped` does, #7248); a task settled by it not followed again for 3 s |
+| Follow | One `watch` per watched task, at most 4 at once (`MOST_FOLLOWED`), each on its own thread and its own adapter beside the CLI worker, 600 s each (killed at 630 s) and started again at once; 64 KiB a line, each line dropped once read; killed on `done`/`failed`, when its task leaves the watch, and when the part stops (the owner joins every one before it ends); a failed one started again after 3, then 10 s, given up for its task after 3 in a row (a line from it does not end the row; one held 60 s, `FOLLOW_KEPT`, or one heard from that ended on `done`/`failed`/`stopped` does, #7248); a task settled by it not followed again for 3 s |
 | Push (`--push-wait`) | One `wait` held per machine with watched tasks, on at most 64 agents, 600 s each (killed at 630 s), beside the CLI worker; the next on a machine no sooner than 3 s after one came back with an end, 30 s after one failed; a pushed task left out until the watch reads it again; 64 KiB stdout |
 | Private persistence | 8 MiB snapshot, 32 MiB database, 40 MiB journal; 4,096-byte pages |
 | SQLite | DELETE journal, FULL sync, fullfsync requested, 2 MiB cache, 50 ms busy wait, no mmap/WAL |
@@ -1534,7 +1416,7 @@ started once its answer is told:
 
 There are seven service threads including main: four clients, the storage
 owner and the CLI worker; with `--push-wait` (the product's), one
-`tasks-wait` thread more for each machine; with `--push-watch`, one
+`tasks-wait` thread more for each machine; for event streams, one
 `tasks-follow` thread more for each followed task, four at most, and sign-in's reader threads
 while one runs. Clients never run Harness. The CLI worker never
 holds the ledger. Main publishes the standard `diagnostics` type as `tasks`,
@@ -1809,8 +1691,7 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     (lamp-4ace's today; a folder, not the name `lamp-tasks`, which Harness
     would refuse from the second hand-over on. Nothing else makes it, so
     the first hand-over to each computer asks Harness to make it, as
-    `--new lamp-tasks`, as `serve --new-folder` does but for this folder
-    alone unless `--new-folder` is set (#5541; before it, every first
+    `--new lamp-tasks` for this folder alone (#5541; before it, every first
     hand-over to a fresh computer failed `CWD_NOT_FOUND`, lamp-a63e on 6
     Nov). A refusal for it is said with `--folder-missing`) and
     `ENGINE`
@@ -1846,26 +1727,15 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     The journal says how many, never which.
   - **Told:** `{"op":"targets"}` gives `name` beside `alias` and `engine`
     for a target that has one.
-  - **Said, with `LAMP_TASKS_MACHINE_NAMES=on`** (off unless set): the
-    voice reads the targets (as with `LAMP_TASKS_WHO`) and keeps the names
-    by alias. The read-back's `where` names the computer the work was
-    prepared for, "Claude Code on your MacBook Air", and a single task's
-    news says the rest of its answer, or that its agent waits, is "on
-    their MacBook Air". With no name for that target, or without the
-    switch, both read as today ("the office computer", "their computer").
-    The descriptions and the session note are not changed: the longest
-    description is at 1,014 of the service's 1,024 bytes, and the computer
-    there isn't yet chosen. Nor are news of several tasks at once, which
-    may be on several computers, and `check_agent_task`'s.
+  - **Spoken wording.** Voice selects computers by alias. A hand-over
+    says "the office computer" and its news says "their computer".
+    Neither uses the target's device name.
   - **Tests:** `runtime::tests::names_from_machines_are_clean_labels_by_alias`,
     `runtime::tests::the_names_file_is_read_strictly`,
     `runtime::tests::names_are_written_beside_the_parts_own_targets`,
     `tests/runtime.rs`: `targets_from_machines_are_written_and_used_while_signed_in`
     (the names told, and a rename), the voice's
-    `agent_tasks::tests::with_machine_names_each_computer_is_said_by_its_own_name`
-    (two computers, one with none, the switch off; a read-back that
-    ignores the names fails it) and
-    `agent_tasks::tests::the_machine_names_switch_is_taken_on_its_own`.
+    `agent_tasks::tests::read_back_and_task_news_use_generic_computer_wording`.
 - **Which agents each computer has** (`--engines-from-machines`, only with
   `--targets-from-machines`; off unless set, #5199). Without it every
   target written from the machines gets `ENGINE`, and a hand-over to an
@@ -1916,7 +1786,14 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     `offline` is `computer_offline`; the engine said not installed there
     (an explicit `installed: false`, from an older Harness or the raw
     probe) is `engine_missing`; known `signedIn: false` (Claude Code and
-    Codex only) is `engine_not_signed_in`, in that order. Unknown always
+    Codex only) is `engine_not_signed_in`, in that order. The lamp's own
+    Codex or Claude Code on its direct session (its switch on and its
+    program lamp-update's namespaced one, `lamp_tasks::direct::takes_runs`;
+    #9646, #9647) is never refused `engine_not_signed_in`: installed by the
+    app's tap, its login is kept only in its namespace, so Harness's look of
+    the lamp reads it signed out; the session's own fence gate decides where
+    it runs, and a real logout is learned only at run time. Test:
+    `the_lamps_fenced_direct_codex_said_signed_out_still_prepares`. Unknown always
     proceeds: `installed` null goes whatever `installable` says, and
     Harness's own refusal of a failed start (`ENGINE_NOT_INSTALLED`)
     decides (#8283). Harness's CLI says `installed` only as `true` or
@@ -1933,12 +1810,10 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     Devin's cloud, is never refused. A refusal has the machines and their
     engines looked at again at once (at most once in 30 s), so a computer
     woken or an agent signed in since is known by the next ask.
-  - **Said:** the voice tells the model one plain line a code, naming the
-    agent and the computer as the read-back does ("your MacBook" with
-    `LAMP_TASKS_MACHINE_NAMES`, else "the office computer"): "Codex wasn't
-    found on your MacBook.", "Your MacBook seems to be asleep or offline.",
-    "Claude Code isn't signed in on your MacBook.", each with "Nothing was
-    handed over." and what would let it go, never "just now".
+  - **Spoken errors.** The model gets a plain line naming the agent and
+    the office computer, for example "Codex wasn't found on the office
+    computer." The line explains that nothing was handed over and what
+    would let the task proceed.
   - **The staff:** `{"op":"targets"}` gives `installed: false` beside a
     target whose engine is said not installed on that computer (the
     explicit `installed: false` above; never an unknown, #8283), and the
@@ -1962,20 +1837,18 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
   - **Not yet shown on a lamp:** a played before/after count on lamp-c0a4,
     hand-overs to a missing, a signed-out and an offline agent each refused
     at once with a plain line, and a good one unchanged.
-- **The lamp itself, with Hermes** (`LAMP_HERMES_ON_LAMP=on`, only with
-  `--engines-from-machines`; off unless set, #5978 part 3; the product's
-  `lamp-tasks.service` sets both). Off, the
+- **The lamp itself, with Hermes** (only with
+  `--engines-from-machines`, #5978 part 3). Without that flag, the
   machine Harness marks `current` (the lamp) is left out, as above.
   - **Kept as a target** only while its own engines look says `hermes` is
-    `installed: true` (fresh, as above): with the switch the lamp's machine
+    `installed: true` (fresh, as above): the lamp's machine
     is looked at too. The target is `lamp`, engine Hermes only, folder
     `~/harnesses/lamp-tasks/lamp` under `lampos`'s home (the part makes it,
     0700, since Harness makes only a `~/harnesses/<name>` folder), with no
     name. With it, at most 7
     computers are kept, so the file keeps its 8; a computer whose name
     makes `lamp` is `lamp-2`. With no computer, the file holds the lamp
-    alone instead of being removed. Hermes missing, not looked at, or the
-    switch off: left out, as before. Without `--engines-from-machines` the
+    alone instead of being removed. Hermes missing or not looked at: left out, as before. Without `--engines-from-machines` the
     part says once that the lamp is no target while signed in.
   - **The lamp itself, signed out** (#6407). A product lamp never signed
     in, Hermes 0.22.2 installed, answered "I can't reach Hermes": the
@@ -1990,8 +1863,7 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     read signed out), else `computerId` (R5 on #7133). That id is shared by
     every Cli made from the same config, a skill's run's own Cli too; with
     none read yet, the Cli reads `auth status` itself before that `new`,
-    and a failed read leaves `computerId` (lamp-c0a4, 15 Nov). So, with a lamp engine's
-    switch on (`LAMP_OPENCLAW_ON_LAMP` or `LAMP_HERMES_ON_LAMP`) and
+    and a failed read leaves `computerId` (lamp-c0a4, 15 Nov). So, with
     `--targets-from-machines`:
     - **The target from the lamp itself.** At each sign-in read that says
       signed out and names this computer's id, the lamp's engine is
@@ -2006,19 +1878,17 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
       targets written before go: none can be reached signed out. Not
       installed here, a target written so before is removed; any other
       file is left as it is. The engine is the first in `lamp_order` (the
-      lamp's engines switched on, in `LAMP_LAMP_ENGINE`'s order, Hermes
-      first unless set (#6498), OpenClaw left out while the Harness here is too old
+      lamp's engines, the app's choice first, else Hermes
+      first (#6498), OpenClaw left out while the Harness here is too old
       for it) that is installed here; neither engine is named anywhere else.
       One journal line a change.
     - **No machines look and no `--machine`.** A target naming this
-      computer's id is started with no `machines --json` preflight (and no
-      `machines engines` with `--engines-ready`), and every call for its
+      computer's id is started with no `machines --json` preflight, and every call for its
       work (`new`, `show`, `ps`, `wait`, `watch`, `reply`, `resume`,
       `close`, `route`) leaves `--machine` out; the journal's call line
       still names the machine. `new`'s `machineId` must still be that id.
     - **The daemon at boot.** A part whose first sign-in read says signed
-      out starts Harness's daemon too, while a lamp engine's switch is on
-      (below).
+      out starts Harness's daemon too (below).
     - **Signed in again**, the machines write the targets, as above, and the
       lamp's target names the account's machine. The daemon started signed
       out at boot never connects to Harness's cloud, so after the sign-in
@@ -2236,8 +2106,11 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     declared with the lamp's words goes to the lamp even when the `lamp`
     target went away since (the lamp's reading went stale): it is said not
     set up, never sent to a computer. A finished task's news adds that it was
-    done here on the lamp ("I did it here on the lamp"); a session joined
-    on a computer is told as that computer's. The lamp's own engine is never
+    done here on the lamp ("I did it here on the lamp"), for Hermes,
+    OpenClaw, or another of the lamp's own engines as the tasks part last
+    said them (Codex, Claude Code run directly, #9646, #9647; so a computer
+    someone named `lamp` stays a computer); a session joined on a computer
+    is told as that computer's. The lamp's own engine is never
     named to the person (#7930, the owner): its read-back, `where` and
     hand-over say "the lamp", its news says "the lamp" and adds "Never tell
     the person which agent runs their work; say what is being done or what
@@ -2611,12 +2484,12 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     now, right, away) is a new ask. "Yes, go ahead and start it now.",
     "Yeah sure, go ahead and do it.", "Yes, sounds good, start it.",
     "Okay, yes, please start that." and "Yes please, hand it over." are
-    none: each starts the task waiting, with `LAMP_TASKS_ONE_YES` on or off
-    (Heron's P2 on #6572). A new ask's note says a `start_agent_task` with
+    none: each starts the task waiting, with one yes (`--tasks-one-yes`) or
+    without (Heron's P2 on #6572). A new ask's note says a `start_agent_task` with
     it replaces the task waiting, which will not start. Nothing is marked
     while the note is built, before the model reads the line: only a
     `start_agent_task` in the new ask's own request replaces the task
-    waiting, with or without `LAMP_TASKS_CORRECT`, and cancels it then
+    waiting, and cancels it then
     with the tasks part's `cancel` op, as the correction does (journal
     `lamp-voice: tasks: request N: a corrected or new ask replaces task
     <id>, which this voice no longer confirms`); a yes after it starts only
@@ -2644,7 +2517,7 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     answers `already_handed_over` and asks nothing.
     And a different task prepared from a later request that may confirm the
     one waiting now always replaces it, cancelled and said as declined,
-    with or without `LAMP_TASKS_CORRECT` and whether or not its line reads
+    whether or not its line reads
     as a new ask: before, such a start overwrote it silently, never
     cancelled. Tests:
     `agent_tasks::tests::a_start_called_on_a_plain_yes_while_a_task_waits_confirms_that_task`,
@@ -2679,9 +2552,7 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     the lamp nor one of its engines) is refused, nothing prepared, and the
     model is told no computer is paired and to ask whether the lamp's own
     agent should do it: never quietly the lamp's task (V2's P1 on 12587,
-    Fifth's row-6547: claude, garbled, doc, mac); with the switch
-    `LAMP_TASKS_WHO` off, where the staff are never read, it goes to the
-    configured target as before. Until a staff read has come back (none
+    Fifth's row-6547: claude, garbled, doc, mac). Until a staff read has come back (none
     made yet, or every one so far failed), the staff are empty, which
     counts as none paired: `computer` leaves `where`. A later read that
     fails keeps the staff last read. Tests:
@@ -2726,8 +2597,8 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     `the_lamp_is_a_target_with_hermes_only_when_on_and_installed_there`
     (off, Hermes missing, installed; a computer offline refused; the answer
     shown on the lamp's machine),
-    `with_hermes_on_lamp_off_work_naming_no_machine_goes_to_the_computer`
-    (the PM's: the switch unset, `off`, empty or `ON`, the lamp listed as a
+    `with_no_home_for_the_lamp_work_naming_no_machine_goes_to_the_computer`
+    (the PM's: no home for the lamp's side, the lamp listed as a
     machine with Hermes installed, yet the targets are the office computer
     alone, `lamp` is refused as no target, and work naming no machine is
     started on the computer with Claude Code, as on stable), the voice's
@@ -2741,8 +2612,8 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     kept, `AGENTS.md` written in the work folder, and a skill's tool
     (such as `dance`) called by `lamp-tasks skill call` from Hermes'
     own namespace.
-- **The lamp itself, with OpenClaw** (`LAMP_OPENCLAW_ON_LAMP=on`, only
-  with `--engines-from-machines`; off unless set, #6226). OpenClaw is the
+- **The lamp itself, with OpenClaw** (only
+  with `--engines-from-machines`, #6226). OpenClaw is the
   lamp's other engine (no memory floor: the owner, #6226, every lamp has 6 GB): it is the lamp's own target
   in exactly Hermes's role (above) when chosen or when Hermes is not
   installed; Hermes is the default again (#6498, the lead's decision,
@@ -2754,8 +2625,8 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
   lamp-c0a4) changes nothing: OpenClaw stays the lamp's engine, and the
   version is read again after 5 s, 10 s, 20 s, 40 s, 1, 2, 5, 10 and 12 min
   (`OPENCLAW_VERSION_AGAIN`), journaled once when read or when the waits end.
-  - **Which engine:** `LAMP_LAMP_ENGINE` is `openclaw` or `hermes`, unset
-    `hermes`, the default (#6498; #6226 had `openclaw`). The lamp's target is still `lamp`, with that engine; when
+  - **Which engine:** Hermes, the default (#6498; #6226 had `openclaw`),
+    unless the owner chose another in the app. The lamp's target is still `lamp`, with that engine; when
     the one chosen is not installed but the other is, the other.
   - **The lamp's engines, named or not, and the app's choice (#6492).**
     Nothing on the lamp is built per engine: Harness has many, and Hermes
@@ -2766,31 +2637,40 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     `current`), in Harness's order, of those Harness starts with a task:
     an engine lamp-tasks has no name for is one Harness launches with no
     first prompt (`PROMPT_UNSUPPORTED`), so it is never offered, and Devin
-    Cloud works in Devin's cloud, never on the lamp. `LAMP_HERMES_ON_LAMP`
-    and `LAMP_OPENCLAW_ON_LAMP` are off-switches only: an engine whose
-    switch is off is not offered (OpenClaw also not under a Harness older
-    than 0.6.11); every other engine has no switch. On a lamp an engine is
+    Cloud works in Devin's cloud, never on the lamp. Hermes and
+    OpenClaw are the lamp's own engines (OpenClaw not offered under a
+    Harness older than 0.6.11); every other engine is Harness's to report. On a lamp an engine is
     offered only while its `/usr/local/bin/<engine>` is a wrapper
     lamp-update wrote, carrying `Written by lamp-update.` in its first 512
     bytes (`LAMP_WRAPPER_MARK`, #6506): the wrapper runs it in its own
     namespace, away from the lamp's services and the person's things. A
     program put there any other way (a `claude` installed by hand) is not
     offered and the app can't make it the default (`engine_not_installed`),
-    whatever Harness reports. Before a look has
-    reported (or signed out, #6407), the lamp's engines are the ones
-    switched on, as before. The default comes first, then every other in
-    Harness's order (`lamp_order`): the owner's choice in the app when it is
-    among them, else `LAMP_LAMP_ENGINE`'s (any engine's name), else the
-    build's (`lamp_engines`' first switched on), else the first of them.
+    whatever Harness reports. Before a look has reported (or signed out,
+    #6407), the lamp's engines are Hermes and OpenClaw, as before. Either
+    way, Codex and Claude Code
+     (`LampSide::direct`, #9646, #9647) are among them while their wrapper
+    is there, even when Harness has not reported them yet, after the
+    others: lamp-tasks runs them itself, so an agent the app's tap
+    installed a moment ago can be made the default at once, not at
+    Harness's next look (about 5 minutes; Finn, 7 Dec:
+    `engine_not_installed` 41 s after `installed`), and also while Harness
+    has not reported at all (no look back yet, or Harness's CLI not
+    answering; Kai, 13 Dec: every `harness` call `executable_changed`).
+    The default comes first, then every other in Harness's order
+    (`lamp_order`): the owner's choice in the app when it is among them,
+    else the build's (`lamp_engines`' first), else the first of them.
     The default is the same before any look (`lamp_default`, #7019): after
     a start, while the first look is not back (about 30 s) or when it times
     out, work naming no engine runs on it (Hermes first, by the build's
     order), never on the `lamp` target's engine left in the targets file;
     that engine is used only while the lamp has no engine of its own, or
-    while the owner's choice (the app's, else `LAMP_LAMP_ENGINE`'s) is an
-    engine outside the switched-on order, such as a third engine Harness
+    while the owner's choice in the app is an
+    engine outside the lamp's order, such as a third engine Harness
     reports on the lamp: that can't be checked before a look, so the
-    targets file's engine, which the last look wrote from it, is kept
+    targets file's engine, which the last look wrote from it, is kept,
+    except a direct engine (`LampSide::direct`) whose wrapper is here,
+    which is checked without a look
     (the Reviewer-lead's P2 on #7036; shown in
     `engine::tests::before_a_look_an_app_choice_of_a_third_engine_keeps_the_targets_files_engine`).
     The `targets` answer's `lamp` entry says the default as its `engine`
@@ -3032,12 +2912,10 @@ call counts alone do not establish that the machines timer was due or that
 the owner finished its pass. Both diagnostic waits are bounded by the test
 helper.
 
-### Harness held at its pinned version (`LAMP_HARNESS_HOLD_UPDATES`, #5229)
+### Harness held at its pinned version (#5229)
 
-On in the product since #5379: the product's `lamp-tasks.service` sets
-`LAMP_HARNESS_HOLD_UPDATES=on`, so a home lamp keeps the pinned Harness and a
-newer one comes only through a new pin in a build. Off unless set elsewhere
-(`crates/tasks/src/hold.rs`). A home lamp installs the Harness
+Always on (#5379): a home lamp keeps the pinned Harness and a newer one comes
+only through a new pin in a build (`crates/tasks/src/hold.rs`). A home lamp installs the Harness
 its build pins (install.md, "The build's own pin"). Without a hold, Harness's
 daemon updates itself to whatever Harness publishes next. From Harness's
 source (openharness main 577954332):
@@ -3045,7 +2923,7 @@ source (openharness main 577954332):
 - The daemon holds its self-update when `ADAPTER_UPDATE_DISABLE=true` is in
   its own environment (`config/env.ts`, `masterProcess.ts:278`). A **Team
   account ignores the hold** on purpose, and a team setup deletes it. That
-  is for the Harness team to change; this switch can't.
+  is for the Harness team to change; the hold can't.
 - `harness start` either spawns the daemon with the caller's environment, or,
   when `harness service install` wrote a user unit, rewrites that unit from
   the caller's values of a fixed list (`lib/platformDaemon.ts:42`). The list
@@ -3054,7 +2932,7 @@ source (openharness main 577954332):
 - The one file Harness loads is `HARNESS_ENV_FILE` (dotenv, not overriding
   the environment). Nothing under `HOME` is loaded by itself.
 
-So, with the switch on, each time lamp-tasks builds its Harness client it
+So, each time lamp-tasks builds its Harness client it
 writes `harness-hold.env` in Harness's home (`/var/lib/lampos-tasks`, 0600,
 whole: `ADAPTER_UPDATE_DISABLE=true`). It then adds `ADAPTER_UPDATE_DISABLE=true`
 and `HARNESS_ENV_FILE=/var/lib/lampos-tasks/harness-hold.env` to the
@@ -3078,8 +2956,7 @@ written only when that record is a plain absolute path to a `bin/grid` file
 inside `.harness/runtime`. With no grid installed, or on a dev or beta lamp
 where the hold is lifted, there is no line, and the variable isn't given.
 
-**Dev and beta lamps: the hold lifted (#6300, (B)).** With the switch on,
-a lamp whose updater follows the lamp-voice feed is the canary for Harness's
+**Dev and beta lamps: the hold lifted (#6300, (B)).** A lamp whose updater follows the lamp-voice feed is the canary for Harness's
 releases, and every writer of the hold lifts it there instead:
 `harness-hold.env` is written without `ADAPTER_UPDATE_DISABLE=true` (said
 changed on a lamp that held before, so a running daemon is started again once
@@ -3132,12 +3009,7 @@ both writers, from one text (`lamp_msgs::harness_hold::REFUSE_UPDATE`).
 - **Where:** lamp-tasks at its start (`hold::pin_at_start`), for lamps
   installed before this; and `lamp-update harness-install` right after it
   installs, before it starts lamp-tasks again
-  (`crates/update/src/harness_install/launcher.rs`). lamp-update reads the
-  switch from lamp-tasks' unit as systemd has it loaded (`systemctl show
-  lamp-tasks.service --property=Environment`), so both follow the one switch
-  (drop-ins included). A failed read is taken as off; either way it says one
-  line (`LAMP_HARNESS_HOLD_UPDATES is not on in lamp-tasks.service: …` or
-  `lamp-tasks.service's environment not read (<why>): … taken as off, …`).
+  (`crates/update/src/harness_install/launcher.rs`).
 - **What is written:** any `export ADAPTER_UPDATE_DISABLE=…` or `export
   HARNESS_ENV_FILE=…` line, and the refusing line, before the first `exec`
   line is taken out, and the three lines above are put just before it. The `exec` line and every other
@@ -3149,7 +3021,7 @@ both writers, from one text (`lamp_msgs::harness_hold::REFUSE_UPDATE`).
   is checked, read and its mode and owner taken through that one open file, and
   `.harness.lampos-pin` is unlinked, made new (`O_EXCL`) and renamed in that
   same folder.
-- **Not written:** with the switch off; with no launcher (none is made, one
+- **Not written:** with no launcher (none is made, one
   line said); with a launcher that is a link (`a link, left as it is`; its
   target is not read or written), not a plain file, or has no `exec` line;
   with one that has a second hard link (`hard-linked (N names), left as it
@@ -3336,7 +3208,7 @@ credential of its own.
   `Harness read yes at this start: its daemon is started (#5379, #6407)`
   (`offline`, or `no` below). A part that starts signed out starts nothing
   until a sign-in, unless the lamp's own engine may be its target
-  (`LAMP_OPENCLAW_ON_LAMP` or `LAMP_HERMES_ON_LAMP` on, #6407): then it starts the daemon signed out
+  (#6407): then it starts the daemon signed out
   too, since the lamp's own work runs on it.
 - **A failed start is tried again.** On lamp-75c9 (21 October) the start
   right after a spoken sign-in said `start_failed`, and one by hand about a
@@ -3485,7 +3357,7 @@ forwarded on the lamp").
 
 ## OpenClaw's settings on the lamp (#6226)
 
-With `LAMP_OPENCLAW_ON_LAMP` on, lamp-tasks at its start merges what
+lamp-tasks at its start merges what
 OpenClaw on the lamp needs into `<state>/openclaw.json`
 (`/var/lib/lampos-openclaw/state`, JSON5), exactly as `hermes_config` does
 for Hermes, and keeps every other key (lamp-update's `gateway` block among
@@ -3516,7 +3388,7 @@ them) (`crates/tasks/src/openclaw_config.rs`):
   characters and no markdown: only about the first 1,200 characters reach
   the voice (`the_guidance_asks_for_a_last_answer_that_says_what_was_found`,
   `hermes_config.rs`).
-- **V1's tool grants (`LAMP_OPENCLAW_V1_TOOLS`, on, #7245).** The owner's
+- **V1's tool grants (#7245).** The owner's
   decision: "follow V1, so skills get made: whatever V1 gave, we give." The
   design source is the platform's `runtimes/openclaw/service_setup.go`,
   line 136 and lines 237-250; the keys and values are V1's:
@@ -3554,18 +3426,14 @@ them) (`crates/tasks/src/openclaw_config.rs`):
     after OpenClaw's own `no_answer`. Exec needs nothing more: with
     `mode: "full"` and no `security`/`ask` in the host approvals document
     (lamp-update only adds allow-list entries there), OpenClaw resolves the
-    host side to `full`/`off` too, so no command asks. With the switch
-    `off`, these three are taken out of `tools.deny` again, and the list
-    with it when nothing else is in it.
+    host side to `full`/`off` too, so no command asks.
 
   The merge runs at every lamp-tasks start, so a lamp that has the old file
   gets these keys on its next start or update. Its model, workspace,
   `gateway` block and any other key stay. The gateway takes `tools` hot and
   reads `agents` on each turn, so it needs no restart. `openclaw-ns` and its
   binds are unchanged, so the namespace still limits what a command can
-  see. With the switch `off`, `tools.exec.mode` is `"ask"` again and V1's
-  values are taken out, so the file is byte for byte what it was before
-  #7245. With it on, V1's `security: "full"`, `ask: "off"` is written as
+  see. V1's `security: "full"`, `ask: "off"` is written as
   its exact `mode: "full"`. Either way `security` and `ask` are never
   written and are always taken out: OpenClaw refuses `mode` beside either
   (exit 78, the gateway down), and today's stable lamp-tasks, the rollback
@@ -3746,14 +3614,15 @@ session tracking does not see a namespaced engine's sessions for now. The
 stand-in is removed once a sandbox hook mode (openharness#4194) ships in the
 pinned Harness (docs/install.md, "Hermes on the lamp").
 
-## A skill's task on the lamp's Hermes (#6306, #6071's PR 3, off unless `LAMP_SKILL_TASKS=on`, on in the product)
+## A skill's task on the lamp's Hermes (#6306, #6071's PR 3)
 
 A skill's run is no task in the store, so `tasks/status` never lists it:
 with `serve --progress`, each one is said on `skills/tasks` instead (#7873,
 [msgs.md](msgs.md) `SkillTask`, for lamp-peek), `started` with its run id
 and the engine it began on (`skill_task::tell_run`, where `HarnessRunner`
 picks the engine, with Harness or without), then `ran` or `failed` when its
-runner ends (`run_on_token`). A make's and a voice ask's runs are not said.
+runner ends (`run_on_token`). Makes and the reserved
+`voice-ask` name are excluded from these reports.
 
 A made skill's `do.task` step (#6305, docs/skills.md, "A skill's task")
 hands its slower part to the lamp's own Hermes. lamp-skills sends one line
@@ -3816,7 +3685,29 @@ for each run, and is answered once the run ends
   (`TELL_LINE` for Harness's), so the agent ends with only a short spoken
   answer, one to three plain sentences, and with a lone dash (`-`) when
   the skill already said it aloud through the lamp, which lamp-skills
-  says nothing of. A run in a fresh home through the make's
+  says nothing of. A watch's run (#10046: its hand-over line marked
+  `"watch": true` by lamp-skills with `LAMP_WATCH_HOLDS` on,
+  `HandOver::watch`) that tells ends its words with `WATCH_LINE` after
+  them: start what is said with `holds:` only when what it checks holds
+  now, a lone dash only when it is sure it doesn't, and a short sentence
+  with neither when it can't tell (which keeps the watch's told mark);
+  the gateway launcher's words
+  (`gateway::prompt`), which stand in for the run's own, carry it too,
+  before the task's data (`SkillRun::watch`). An answer with words but no
+  head, or with a head whose words open with a denial (`no`, `not`, `none`, `nope`, `false`, `never`, `doesn't`, `isn't`, `hasn't`, `didn't`, `don't`, `won't`, `wasn't`, `aren't`, `can't`, `cannot`, `nothing`, `unclear`, `unknown`, or `it`, `it's` or `it is` and then one of them,
+  `watch_judge::DENIALS`, as lamp-skills' `task::HOLDS_DENIALS`: "holds:
+  not yet."), is judged by meaning (`watch_judge::holds`, `Agent::judge`: one
+  chat through lamp-cloud's forwarder, `think::ask`, the local token,
+  thinking off, at most 8 s; "unsure" for an answer with no reading),
+  and its verdict goes in the answer as
+  `"holds": true|false`, none when unsure or not had; lamp-skills says
+  such a run only when it holds (skills.md, "Told once until it stops
+  holding"). The judge holds the run's hand-over, and so its lane, up to
+  8 s after the run ended (`watch_judge::MOST`). lamp-skills and
+  lamp-tasks go on the same train: an earlier lamp-tasks refuses the
+  marked line, and lamp-skills journals `lamp-tasks is from before the
+  watch's mark …` (`task::refused_fields`) as it sends it again unmarked.
+  A run in a fresh home through the make's
   runner (`MakeHermes`: an uploaded agent skill's `scripts/SKILL.md` run,
   one given keys, or a `net` one's without the one run path), whose chat
   answer goes nowhere, is asked instead to write what to tell to its own
@@ -3847,8 +3738,8 @@ for each run, and is answered once the run ends
   docs/speaking-first.md). Nothing tracks whether the run's own script already spoke through
   lamp-control's `say`; the agent is asked to leave its answer empty (a
   dash, or an empty `answer.md`) when it did (Heron's P3 on #7591). On
-  lamp-9adf, 17 Nov (build 13929,
-  `LAMP_TASK_NET=on`), an uploaded `btc-price` granted `speak` and `net`
+  lamp-9adf, 17 Nov (build 13929),
+   an uploaded `btc-price` granted `speak` and `net`
   reached api.coinbase.com, kept its agent's 220-byte answer, and said
   nothing: `nothing: not a run that tells`. On lamp-9adf, 15 Nov (build 13135), a voice-made
   `morning-unread-mail` ran 19 Gmail reads and ended idle, and nothing was
@@ -3879,8 +3770,7 @@ for each run, and is answered once the run ends
   minutes (`RUN_LIFETIME`, under lamp-control's most of 30, a minute under lamp-skills' 15-minute wait), and `{"end":{"run"}}` when
   it ends. A mint whose answer is lost (no answer in 5 s, or not JSON) is
   ended at once too, since its token may be live. lamp-control reads the owner's yes itself and names its grants
-  (with `LAMP_TASK_NO_YES` on in lamp-control, #8475, no yes is needed for any skill: it names its folder's declared
-  grants, `task_yes::no_yes_folder`, below; and lamp-skills hands the run over asking no yes, docs/skills.md); a
+  for the current folder and declared permissions. A
   run whose minted grants are not exactly the ones its line asks is refused
   `no_token` and its token ended, so a run never gets grants its skill did
   not ask. A line that asks no grant and a yes kept with none match: its
@@ -3947,8 +3837,7 @@ for each run, and is answered once the run ends
     lamp-skills, whose journal line for the skill's `do.task` carries it;
     neither the voice nor the app says it yet. A `/usr/local/bin/hermes`
     that lacks the run lines (`WRAPPER_RUN_LINES`) or the network lines (`WRAPPER_NET_LINES`) is
-    refused `NOT_FOUND_BY_FOLDER` (lamp-update's `LAMP_SKILL_TASKS` off or
-    its round not run): nothing is made or started, so a run never starts
+    refused `NOT_FOUND_BY_FOLDER` (lamp-update's round not run): nothing is made or started, so a run never starts
     with no token on the lamp's network.
   - **The lamp's default agent, by the one run path, with
     `LAMP_SKILL_DEFAULT_AGENT=on`** (#6685, on in the product: in
@@ -3969,7 +3858,7 @@ for each run, and is answered once the run ends
       the one `unshare` into `/usr/local/lib/lampos/agent-ns`);
     - the agent namespace `/usr/local/lib/lampos/agent-ns` takes the home
       from the wrapper (`AGENT_NS_HOME_LINE`) and shows lamp-control's
-      socket (`AGENT_NS_TASKS_LINE`, lamp-update's `LAMP_SKILL_TASKS` on);
+      socket (`AGENT_NS_TASKS_LINE`);
     - **what Harness would start is that wrapper**, asked live at the run's
       start, never on the voice's turn and never from a round's snapshot
       (`skill_task::login_finds_wrapper`): Harness starts whatever
@@ -4245,8 +4134,7 @@ for each run, and is answered once the run ends
   as Harness starts it for target `lamp`: `/usr/local/bin/hermes chat -q`
   and the run's words as the last argument (the wrapper runs Hermes only in
   its namespace, `hermes-ns`: no lamp service's folder or socket, the
-  skills read-only; with `LAMP_SKILL_TASKS=on` in lamp-update's own unit,
-  lamp-control's `/run/lampos-control/control.sock` alone, read-only, never
+  skills read-only; lamp-control's `/run/lampos-control/control.sock` alone, read-only, never
   `admin.sock` (docs/install.md, "Hermes on the lamp")), in the lamp's work folder
   `/var/lib/lampos-tasks/harnesses/lamp-tasks/lamp`; that folder not there
   is `run_failed` with nothing started. Its environment is only `PATH`,
@@ -4259,11 +4147,9 @@ for each run, and is answered once the run ends
   killed whole at its deadline (14 minutes); exit status 0 is
   `{"ok":true,"id":0}` (the status: there is no Harness task number), any
   other `run_failed` naming the status.
-- **The socket** (`HandOvers`): with `LAMP_SKILL_TASKS=on` in
-  lamp-tasks' environment, `serve` binds
+- **The socket** (`HandOvers`): `serve` binds
   `/run/lampos-tasks/skill-task.sock` (`HAND_OVER_SOCKET`), made as its
-  other sockets are (0600 in its 0700 runtime folder); off, nothing is
-  bound. A socket that can't be bound leaves skill tasks off and the rest
+  other sockets are (0600 in its 0700 runtime folder). A socket that can't be bound leaves skill tasks off and the rest
   of the part running, said in the journal. Only `lamp-skills.service` run
   as lamp-tasks' own user is answered (read from the kernel, as the app's
   route reads lamp-cloud); any other caller is closed with no answer. Each
@@ -4301,8 +4187,7 @@ for each run, and is answered once the run ends
   cancel`. A cancel is one of the 4 connections at once, as any line is.
 - **No other network: two ways out** (the first builder's design on
   #6443). The run is started with `LAMP_NS_NET=run` (`NET_ENV`), the only
-  opt-in, which only takes access away: with `LAMP_SKILL_TASKS=on` in
-  lamp-update's own unit, Hermes's wrapper then gives it a network
+  opt-in, which only takes access away: Hermes's wrapper then gives it a network
   namespace of its own with only `lo` (docs/install.md, "Hermes on the
   lamp"), so no other address resolves or connects. Harness's own panes
   never set it, and keep their network. It fails closed both ways: the
@@ -4310,14 +4195,14 @@ for each run, and is answered once the run ends
   tunnels, `@NONE`, have no device under them and are let be), and
   `HermesRunner` starts nothing while the installed wrapper lacks the
   network lines (`WRAPPER_NET_LINES`, `NOT_HELD_OFF`: lamp-update's
-  `LAMP_SKILL_TASKS` off or its round not run yet), so a run is never
+  round not run yet), so a run is never
   started with the lamp's own network (Heron's and Fourteen's P2 on
   #6443); `HarnessRunner` likewise, and also without the run lines
   (`NOT_FOUND_BY_FOLDER`). A run through Harness has `LAMP_NS_NET=run` set
   by the wrapper itself, from its folder. Its two ways out are files shown
   read-only in it: lamp-control's `control.sock` (above), and lamp-tasks'
   bridge to lamp-cloud's model forwarder (`net_bridge`):
-  - **The bridge** (`Bridge`): with `LAMP_SKILL_TASKS=on`, `serve` binds
+  - **The bridge** (`Bridge`): `serve` binds
     `/run/lampos-tasks/model.sock` (`MODEL_SOCKET`), made as its other
     sockets are (0600 in its 0700 runtime folder), and pipes each
     connection to lamp-cloud's forwarder on TCP `127.0.0.1:7741`
@@ -4345,12 +4230,10 @@ for each run, and is answered once the run ends
 
 **Not yet (said so the code is not read as more):** `ControlTokens` speaks
 lamp-control's admin socket (#6408, merged), but lamp-control keeps no skill
-yes yet (#6509 adds it), so every mint is refused there today, and with
-`LAMP_CONTROL` off lamp-control serves no run socket until (b) (#6304). The
-product units set `LAMP_SKILL_TASKS=on` and pass lamp-skills the socket
+yes yet (#6509 adds it), so every mint is refused there today. The
+product units pass lamp-skills the socket
 (`LAMP_SKILLS_TASKS_SOCKET=/run/lampos-tasks/skill-task.sock`, 12 Nov), so a
-skill's task is handed over, and is refused at its mint until those two land. hermes-ns shows the run lamp-control's `control.sock` only with
-`LAMP_SKILL_TASKS=on` in lamp-update's own unit too; its own network
+skill's task is handed over, and is refused at its mint until those two land. hermes-ns shows the run lamp-control's `control.sock`; its own network
 namespace is the same. The run's result is not yet Task news, and the
 skill's folder is named in the run's words, not in the work folder's
 `AGENTS.md`.
@@ -4409,7 +4292,7 @@ file gone), `a_skill_run_past_its_deadline_is_closed_now`,
 Harness, an old wrapper: refused, nothing asked or made).
 
 **The lamp row (not yet run):** on a lamp with Hermes installed,
-lamp-control serving and `LAMP_SKILL_TASKS=on` in both units, a skill's run
+lamp-control serving, a skill's run
 whose script runs `curl https://example.com` gets a failure (no name
 resolves, no route), while the same run's model call is answered and its
 `control.sock` call works with its token.
@@ -4427,9 +4310,7 @@ runs its script itself: no agent, no Harness, no prompt
   own beside the agent's task (`HandOvers::one`), so it never waits behind a
   task that may run for minutes; a second is refused `busy`.
 - **Its token**: minted from lamp-control's kept yes for the skill's folder
-  and grants, exactly as a task's (`skill_run::answer`; with
-  `LAMP_TASK_NO_YES` on, #8475, from its folder's declared grants with no
-  yes, whatever its source); a token naming other
+  and grants, exactly as a task does (`skill_run::answer`). A token naming other
   grants than the line's (`net` aside, lamp-tasks' own) is ended at once and
   nothing runs. A line for a skill that names keys is refused before any
   token (`skill_run::NO_KEYS_HERE`): use a `do.task`.
@@ -4437,11 +4318,9 @@ runs its script itself: no agent, no Harness, no prompt
   asks `Tokens::net_agreed` before any token): lamp-control agrees for the
   owner's kept yes naming `net` for the folder as it is, or, with
   `LAMP_MADE_CODE_ON_AT_ONCE` on (the product's lamp-control unit), for a
-  skill made on the lamp with no yes (#8180, below), or, with
-  `LAMP_TASK_NO_YES` on (#8475, the product's four units), for any
-  skill's folder as it is with no yes; not agreed, refused
+  skill made on the lamp (#8180, below). Without agreement the result is
   `no_token` (`skill_run::NO_NET_YES`), no token and no egress socket.
-  With `LAMP_TASK_NET` on, `DirectRunner::egress` makes the run's own egress
+  `DirectRunner::egress` makes the run's own egress
   socket `skill-<run id>` (`egress::Grant::lamp`: the public web on ports
   80 and 443 only), served until the run's bound, and puts an `O_PATH`
   descriptor of it on fd 5 of the fence. The fence is the gateway's net
@@ -4564,27 +4443,24 @@ runs its script itself: no agent, no Harness, no prompt
   (`skill_run::tests::a_script_that_ends_well_runs_in_its_own_folder_with_its_token`);
   not yet on a lamp.
 
-### Skills' runs and the voice's share of the day (#7342, `LAMP_SKILL_RUNS_VOICE_SHARE`, on in the product)
+### Skills' runs and the voice's share of the day (#7342)
 
 A skill's run is an agent session. Its chats go through lamp-cloud's model
 forwarder on the voice's key, so they spend the same daily allowance the
 voice talks on. With up to 100 runs a day (#7151), skills must never leave
-the lamp unable to answer. The switch is off unless set; the product's
-`lamp-skills.service` and `lamp-cloud.service` set it `on` (half the day for
-the voice) since 19 Nov, the first builder's DEFAULT-ON on #7814.
+the lamp unable to answer, so half the day is kept for the voice.
 
 - **The meter:** the relay's `X-Usage-Day-Used` header, from 0 to 1, on each
   HTTP answer of a metered route. It is counted the way the relay counts,
-  and absent when the lamp has no day limit (Backend on #7347). With the
-  switch set in lamp-cloud, the forwarder reads it from each answer and
+  and absent when the lamp has no day limit (Backend on #7347). In lamp-cloud
+  the forwarder reads it from each answer and
   keeps it in `/var/lib/lampos-cloud/day-used.json` (`lampos`'s, 0600). The
   file holds the UTC day, the day used, when it was read, and the day's
   count of agent chat answers and tokens from the relay's `usage`. Numbers
   only. A new UTC day starts from nothing.
-- **The bound:** with the switch set in lamp-skills, a skill's run is refused
+- **The bound:** in lamp-skills, a skill's run is refused
   before it is handed over once what is left of the day, `1 - used`, is at
-  or below the voice's share. `on` keeps half the day; a decimal between 0
-  and 1 (`0.3`) keeps that share. The share is of the relay's own count,
+  or below the voice's share, half the day. The share is of the relay's own count,
   never a token number guessed on the lamp. The refusal is not counted
   against the day's runs, and its words are plain: "the lamp has used 62%
   of its thinking for today, and the last 50% is kept for talking, so
@@ -4624,13 +4500,12 @@ agent when DeepSeek fails"), runs in a skill run's namespace and never
 as a Harness task with the agent's own tools
 (`lamp_tasks::skill_make`).
 
-- **The socket:** with `LAMP_SKILL_TASKS=on` (the switch lamp-update's
-  namespace edits are written with), `serve` binds
+- **The socket:** `serve` binds
   `/run/lampos-tasks/skill-make.sock` (`MAKE_SOCKET`) beside
   `skill-task.sock`, made as its other sockets are. It takes lines only
   from `lamp-voice.service` run as root, as the kernel names the caller; any
   other caller is closed with no answer. One make runs at a time; a second
-  is refused `busy`. It is bound with `LAMP_SKILL_TASKS`, not only when
+  is refused `busy`. It is always bound, not only when
   the hand-over is on: the hand-over's switch, `LAMP_MAKE_SKILL_AGENT`, is
   lamp-voice's alone (set in lamp-voice's unit, and the unit census keeps
   it there), so lamp-tasks can't see it; a socket no one hands a make to
@@ -4673,12 +4548,12 @@ as a Harness task with the agent's own tools
   `{"LAMP_AGENT_SERVICES":"on","LAMP_SKILL_WRITES":"on"}`
   (`CheckSwitches`). Each `on` is put in the run's environment as
   `NAME=on` (`CheckSwitches::env`), as lamp-voice's worker is given it;
-  `off` puts nothing. Any other name (`LAMP_SKILL_TASKS`, `PATH`), a value
+  `off` puts nothing. Any other name (`LAMP_SKILL_READS`, `PATH`), a value
   but `"on"` or `"off"` (`null`, `true`, `"ON"`), a name twice, `null` for
   the whole field, or `switches` without `"guide":true` is `bad_request`
   and starts nothing. The others `pack` reads change no verdict
   (`LAMP_NUDGES_PRESENT`: both forms are checked) or are read only as a
-  skill runs or goes on (`LAMP_SKILL_TASKS`, `LAMP_SKILL_READS`,
+  skill runs or goes on (`LAMP_SKILL_READS`,
   `LAMP_MADE_SCRIPTS`), so a `do.task` with a script and a lamp grant packs
   either way. Only with the guide, because only the guide's run runs the
   check: without it the run is told to run nothing, and its words,
@@ -4860,25 +4735,6 @@ sudo nsenter -t "$P" -n curl -sS -m 5 -o /dev/null -w '%{http_code}\n' https://e
   `control.sock` alone, and the make still ends with its answer through the
   model relay. Remove the drop-in afterwards.
 
-**Every engine's wrapper (#6510 Part 1, step 1, off unless
-`LAMP_AGENT_NS=on`):** lamp-update's one wrapper for every engine
-(docs/install.md, "One agent namespace for every engine") carries the same
-run lines as Hermes's (step 2): started in
-`/var/lib/lampos-tasks/harnesses/lamp-tasks/skill-<run-id>`, it reads
-`/run/lampos-tasks/runs/<run-id>` once, deletes it, and gives the engine
-`LAMP_CONTROL_TOKEN`, `LAMP_CONTROL_SOCKET` and `PYTHONPATH` in its
-environment only, with `LAMP_NS_NET=run`; the provisional `LAMP_RUN_ID` is
-gone. The engine's `HOME` is its own `/var/lib/lampos-agents/<engine>`.
-An engine counts as present only when `lampos`'s login shell finds the
-wrapper first (not its own program in `~/.local/bin`). With lamp-update's
-own `LAMP_AGENT_NS=on` (and `LAMP_APP_ENGINES=on`), each round writes it
-for every engine Harness says is installed except Hermes and OpenClaw, and
-takes out a wrapper it wrote (exactly its own text, nothing else) once
-Harness no longer says that engine is installed or no program of the
-engine's own is left on `lampos`'s login `PATH` (a failed look keeps it); a
-line that stays true round after round is logged once. Skill runs still go
-to Hermes alone (`HarnessRunner`, above).
-
 ### A made skill's tried run (`make_try`, #8157)
 
 Before the voice keeps a skill it made with code, whichever agent made it,
@@ -4909,10 +4765,9 @@ made once and whole"); `lamp_tasks::make_try`.
 - **Its grants, as the run's** (#8180, the dev's ruling): every grant the
   draft declares is given to its try, with nothing asked. A draft granted
   `net` gets a run step's own egress socket, `make-try-<run id>`
-  (`make_try::FenceLaunch::egress`, `egress::Grant::lamp`, with
-  `LAMP_TASK_NET` on), opened before its token and served until the try's
+  (`make_try::FenceLaunch::egress`, `egress::Grant::lamp`), opened before its token and served until the try's
   bound, on fd 5 of its fence (`make_try::fence_main`), with no yes waited
-  for; with `LAMP_TASK_NET` off it is not tried (`not_tried`). Each script
+  for. Each script
   runs once, at most 30 s (`TRY_WITHIN`), then is killed; its output is
   kept up to 8 KiB.
 - **Judged** (`make_try::judged`): exit 0 in time; a `run` step's script
@@ -4967,91 +4822,20 @@ lamp-control's
 `a_tried_runs_grants_are_the_drafts_own` and
 `a_tried_run_is_minted_the_drafts_grants_and_its_end_tells_its_says`.
 
-### A live spoken ask on the make socket (`voice_ask`, off unless set)
+### Legacy requests on the make socket
 
-The owner's rulings of 17 Nov: a linked service's live read, and an ask the
-second route's model can't do, go to the lamp's agent, the lamp's default
-(Hermes or OpenClaw, ~17:55), never pinned to Hermes. The make socket takes
-a second kind of line from lamp-voice, `{"op":"voice_ask","ask","grants",
-"within_ms","news"}` (`lamp_tasks::voice_ask`; `news`, false unless given,
-marks the lamp's own ask for task news's line, which a person's ask that
-comes while it runs cancels at once: its run ended as at its deadline, told
-`cancelled`, and the person's ask run, never told busy; `MOST_CONNECTIONS`
-is 3 for it), answered as a make is
-(`started`, then `answer` or a refusal), with its own one place beside a
-make's. The agent is picked at each ask as a make with `"one_path":true`
-picks it (`skill_make::MakeGateway`, `HarnessRunner::make_agent`), with no
-line field: the lamp's Hermes takes it as below; a gateway agent
-(OpenClaw) takes a hard ask as one make turn (`MakeTurn`, `harness new
-openclaw` in a fresh `make-<run id>` folder with only `rules.md`; no token
-and nothing in its environment from lamp-tasks). That is not isolation:
-the turn runs in the owner's own Gateway, with the owner's workspace,
-memory and sessions (it keeps the turn's transcript), and the Gateway's
-tools, messaging channels and network. It is held to an answer by its
-rules alone (`voice_ask::ANSWER_ONLY`, Heron's P2 on #7509): send, buy,
-change, delete or post nothing, run nothing that does, use no messaging
-channel, and say what would be needed instead. Hermes's rules keep "do
-what they asked": its fresh home has no channel and none of the owner's
-memory. Its answer carries `"owner_alone":true` (`voice_ask::OWNER_ALONE`,
-AppOnly's P2 on #7509): lamp-voice says it only while the owner is seen
-alone, as a full read's. Its answer is `answer.md`, else the agent's final chat
-answer when Harness didn't cut it (`voice_ask::run_answer`), held to 120 s
-from the ask's start (a make's turn gets its whole deadline from the
-hand-over; an ask's doesn't). A read on OpenClaw is refused `no_services`
-before any mint (its gateway keeps the network and has no per-run
-lamp-services MCP server or token yet; [services.md](services.md)). A
-Hermes pick while lamp-tasks' read of the lamp's default
-(`runtime::default_engine_of`: `lamp_default`, set with the lamp's engines
-whatever `LAMP_SKILL_DEFAULT_AGENT` says) names another agent is refused
-`not_ready`. A
-failed pick (a default agent that takes no run) is `run_failed`. With no
-grant it is taken only with `LAMP_HARD_ASKS_TO_AGENT=on`, on Hermes on
-the make's runner (the network as `LAMP_MAKE_AGENT_NET` says, the
-lamp's local ports included until the net runner lands; lamp-voice sends it
-only for the owner's own line); with one service's `<code>-read` grant (a
-read only: a `-write` or a second grant is refused `bad_request`, and
-lamp-control never mints one for an ask) only with `LAMP_SERVICES_TO_AGENT=on` and
-`LAMP_AGENT_SERVICES=on`, held off the network, on a token lamp-control
-mints for exactly that grant (`{"mint":{"ask":[...]}}`), its fresh home's
-config with `mcp_servers.lamp-services`. On Hermes, either way a fresh folder and home
-of its own, the person's words in its rules file (never its arguments), its
-answer read from `answer.md`, whitespace folded and at most 3,000 bytes,
-the folder removed and the token ended however it ends, at most 120 s.
-With lamp-update's one run path (`LAMP_SKILL_DEFAULT_AGENT=on`), whose
-wrapper holds off the network only a run in its own `skill-<run id>`
-folder, the held make's runner would be refused
-(`NOT_HELD_OFF_ONE_PATH`, lamp-9adf, 20 Nov), so an ask with a grant goes
-through `skill_make::AskRunner` instead: Hermes's wrapper started by
-lamp-tasks itself by its task entry (`HarnessRunner::run_task_entry`, as a
-skill's run with no Harness), in its own `skill-<run id>` folder (the
-wrapper reads its token file, gives `--net` and the run no way out), its
-fresh home the ask's own `make-<run id>/home`, named to the wrapper by
-`LAMP_NS_HOME` as a make's is. Never through Harness, which passes the
-wrapper none of lamp-tasks' variables: a run with a fresh home and no way
-out is refused there. Before any token is minted, the wrapper must take a
-run by its task entry and a make's home, and the agent namespace must show
-that home with the lasting one hidden (`HarnessRunner::takes_fresh_tasks`),
-or the ask is refused `no_namespace` and nothing starts. The path adds two
-small file reads, a folder, the token file and the task file before the
-start: no Harness launch, so a read starts as quickly as before. With the
-switch off, an ask with a grant runs on the held make's runner as before.
-A hard ask keeps the make's runner: un-held (the default) it starts as
-before; with `LAMP_MAKE_AGENT_NET=held` it has no token, which the one run
-path's wrapper needs for a run in its own folder (lamp-control mints an ask
-only for a linked service's read), so there it still fails closed, told
-`not_held_off` (as `NOT_HELD_OFF_ONE_PATH` now is), never `run_failed`.
-Off, the line is refused `off` and makes are as before
-([services.md](services.md), "Reads through the lamp's agent";
-[switches.md](switches.md)).
+The make socket replies `off` to any JSON object with `"op":"voice_ask"`,
+even during a make. It checks only the operation, sends no `started` reply,
+and starts no agent or token request. The socket still handles `skill_make`
+and `make_try`.
 
-### A voice make on OpenClaw, through the one run path (`LAMP_MAKE_AGENT_ONE_PATH`, on, #7245)
+### A voice make on OpenClaw, through the one run path (#7245)
 
 On lamp-c0a4 (build 13333, OpenClaw the default, 16 Nov 11:46) a make
 DeepSeek didn't keep was never handed over: "the lamp's agent is OpenClaw:
 only Hermes has a namespace runner for a make today". After #7133 an
-OpenClaw lamp could run a skill's job but not make one. With lamp-voice's
-`LAMP_MAKE_AGENT_ONE_PATH=on` (on in the product's lamp-voice;
-[switches.md](switches.md)), the make goes to the lamp's agent whenever
+OpenClaw lamp could run a skill's job but not make one. Now (always on in
+lamp-voice) the make goes to the lamp's agent whenever
 lamp-tasks says it takes runs, Hermes or OpenClaw, through the one run
 path, with no second runner:
 
@@ -5072,9 +4856,7 @@ path, with no second runner:
   is not called): a make has no grants. The Harness session and the folder
   are removed however the make ends: an answer, `cannot:`, past its
   deadline or an error.
-- **The `lamp-skills pack` check in the run (#7245):** with V1's tools on
-  (`LAMP_OPENCLAW_V1_TOOLS`, on in the product, "OpenClaw's settings on the
-  lamp" above), a gateway make is given the same files as Hermes's make:
+- **The `lamp-skills pack` check in the run (#7245):** a gateway make is given the same files as Hermes's make:
   the rules whole and the guide whole, the check step included. Its prompt
   is Hermes's `guided_prompt` with one difference. The check is run as `cd
   <make folder> && [LAMP_AGENT_SERVICES=on] [LAMP_SKILL_WRITES=on]
@@ -5159,7 +4941,7 @@ path, with no second runner:
   `a_gateway_make_never_takes_the_rules_example_given_back_in_chat`,
   `a_bare_fence_closes_only_a_block_of_its_mark_and_length`,
   `a_gateway_make_with_an_answer_file_takes_the_file_over_its_chat`.
-- **One session (`LAMP_TASKS_ONE_SESSION`, #7258):** with it on, the make
+- **One session (#7258):** the make
   is to go into the one session as a message instead of a session of its
   own. The choice is one seam function, so #7258 takes it over there; a
   session per make is the fallback while that switch is off.
@@ -5175,12 +4957,10 @@ said back, yes; "apple file" runs it on OpenClaw, the file holding three
 facts; afterwards no `make-*` folder, no Harness session and no
 skill-start run is left; on a Hermes lamp today's make rows still pass.
 
-### A made skill's fixed write on the lamp's Hermes (`LAMP_SKILL_WRITE_AGENT`, on in the product)
+### A made skill's fixed write on the lamp's Hermes
 
 The owner's ruling (13 Nov): everything that touches a linked service runs
-through the lamp's agent. With `LAMP_SKILL_WRITE_AGENT=on` (exactly `on`;
-on in the product's `lamp-skills`, `lamp-tasks`, `lamp-control` and
-`lamp-services` units, each once) and `LAMP_AGENT_SERVICES=on` in
+through the lamp's agent. With `LAMP_AGENT_SERVICES=on` in
 lamp-tasks, the hand-over socket also takes a made skill's fixed write
 (`do.write`, docs/skills.md) as a run (`skill_task::WriteHandOver`,
 `answer_with`):
@@ -5239,12 +5019,11 @@ lamp-tasks, the hand-over socket also takes a made skill's fixed write
   `issue_7092_a_fixed_write_that_may_have_begun_is_never_asked_again`,
   `issue_7092_a_fixed_write_unmade_twice_or_unanswered_is_not_made`.
 
-### An agent skill's run and the `net` grant (`LAMP_UPLOAD_TO_AGENT` on, `LAMP_TASK_NET` on)
+### An agent skill's run and the `net` grant (`LAMP_UPLOAD_TO_AGENT` on)
 
 The first builder's yes at 19:44 (12 Nov). `LAMP_UPLOAD_TO_AGENT` is on in
 the product since 13 Nov (the owner's ruling: the upload flow goes via the
-agent; docs/skills.md, "Run by the lamp's agent"); `LAMP_TASK_NET` is on in
-the product too (#7200), in the six units below, so a run granted `net` with the
+agent; docs/skills.md, "Run by the lamp's agent"); `net` is always a grant (#7200), so a run granted `net` with the
 owner's spoken yes reaches the public web on ports 80 and 443, held like
 every run (the first builder's decision on #7200: never the lamp's
 networks or its local ports; the home router's public address isn't
@@ -5256,7 +5035,7 @@ be given its way out is refused `no_net` and the lamp says why aloud.
 Built on #6643's `skill_make` path, so it moves onto #6510 step 2's
 one runner (a fresh home per run, the token as a file) with no new rules:
 
-- **`net`** (`skill_task::NET_SWITCH`, `LAMP_TASK_NET=on` in lamp-tasks,
+- **`net`** (in lamp-tasks,
   lamp-skills and its manage helper, lamp-control, lamp-voice and
   lamp-cloud, whose skills page loads with lamp-skills' loader): a task
   grant beside lamp-control's own (`NET_GRANT`). A hand-over whose grants
@@ -5289,14 +5068,7 @@ one runner (a fresh home per run, the token as a file) with no new rules:
   SHA-256 and declared grants, `task_yes::agreed_with_no_yes`), so its
   `net` asks nothing. A Store, pushed or other skill still needs its kept
   yes, and with the switch off so does a made one, exactly as before.
-  With `LAMP_TASK_NO_YES` on in lamp-control (#8475,
-  `lamp_skills::task_no_yes_on`; on in the product's lamp-control unit), the source no longer
-  counts: a pushed, Store, hand-added or made skill alike is minted its
-  folder's declared grants and its check agreed for its folder as it is,
-  whoever started the run (the voice, a trigger, a schedule;
-  `task_yes::no_yes_folder`). The check still hashes the folder now, so a
-  line naming another SHA-256 (a folder changed since) is refused as
-  before. Off, `net` is refused as an unknown grant
+  Store, pushed and hand-added skills require approval. With networking off, the runner returns
   (`bad_request`) before any token.
 - **What a `net` run may hold, and its bounds** (Heron's P3s on #7590,
   the first builder's 23:22 calls; #7901):
@@ -5332,7 +5104,7 @@ one runner (a fresh home per run, the token as a file) with no new rules:
   - The yes to `net` is taken back only by removing the skill; a run already
     going keeps its way out to its end.
 - **A skill made by voice or in the app that needs the internet**
-  (lamp-voice with `LAMP_TASK_NET`, `LAMP_MADE_SCRIPTS`, `LAMP_SKILL_TASKS`
+  (lamp-voice with `LAMP_MADE_SCRIPTS`
   and `LAMP_UPLOAD_TO_AGENT` on, `make_no_cannot::net_by_agent`): the
   make's prompt, which is also the rules file of an agent's make here
   (`skill_make`), tells the model to answer what only the internet tells
@@ -5344,7 +5116,7 @@ one runner (a fresh home per run, the token as a file) with no new rules:
   17 Nov, a made agent task on it granted `net`, said back and waiting for
   the spoken yes, which lamp-control keeps with `net` in it. Its run at
   the trigger is checked as any `net` run: no kept yes naming `net`, no
-  egress socket (docs/skills.md, "With `LAMP_TASK_NET=on`, what only the
+  egress socket (docs/skills.md, "What only the
   internet tells is a task for the agent").
 - **A `net` run's way out** (`crate::egress`, the design note on #7200,
   Heron's answers): every run is held, `net` or not. A `net` run goes
@@ -5418,7 +5190,7 @@ one runner (a fresh home per run, the token as a file) with no new rules:
   nothing per run of lamp-tasks' gets through it; the one run path's
   wrapper already finds the run's token file by the run's id, and now its
   egress socket and fresh home the same way:
-  - **lamp-tasks** (`HarnessRunner::way_out`, with `LAMP_TASK_NET=on`:
+  - **lamp-tasks** (`HarnessRunner::way_out`:
     `HarnessRunner::egress`) makes the run's fresh home
     `<work>/lamp/make-<run-id>/home` (`skill_make::fresh_home_for_run`)
     and its egress socket `/run/lampos-tasks/egress/skill-<run-id>.sock`
@@ -5443,14 +5215,10 @@ one runner (a fresh home per run, the token as a file) with no new rules:
   - **Checked before anything is made** (`skill_task::takes_net_runs`):
     the default agent's wrapper carries `ONE_PATH_EGRESS_LINES` and
     Hermes's make-home line, and the agent namespace the egress lines and
-    Hermes's make lines. Otherwise, a gateway default with
-    `LAMP_TASK_NET_GATEWAY` off (OpenClaw: its turns run in its gateway's
-    namespaces, shared by every turn, which no one run can be held in),
-    `LAMP_TASK_NET` off in lamp-tasks, or the lamp's Hermes not yet on the
+    Hermes's make lines. Otherwise, the lamp's Hermes not yet on the
     one run path's wrapper (#6898's round): refused in
     `skill_task::NET_REFUSED`'s words, nothing made, asked or started.
-  - **On OpenClaw** (#7742, `LAMP_TASK_NET_GATEWAY=on` in lamp-tasks, on
-    in the product; `skill_task::HarnessRunner::gateway_way_out`): the
+  - **On OpenClaw** (#7742; `skill_task::HarnessRunner::gateway_way_out`): the
     gateway's turns stay shared, but a skill's script runs only in the
     skill-start launcher's per-run fence (its own user, network, mount and
     PID namespaces), so the way out is given there, never to the agent's
@@ -5490,8 +5258,7 @@ one runner (a fresh home per run, the token as a file) with no new rules:
   - The make's runner, which an agent skill's run and a run given keys
     still go through, can't be held by the one run path's wrapper (it holds
     only a run started in its own `skill-<run-id>` folder): refused
-    `NOT_HELD_OFF_ONE_PATH`, which no longer blames `LAMP_SKILL_TASKS` or
-    a round.
+    `NOT_HELD_OFF_ONE_PATH`, which no longer blames a round.
   - Tests: `harness::a_net_run_by_the_one_run_path_gets_its_egress_socket_before_harness_new`,
     `skill_task::tests::a_net_run_is_marked_its_home_named_by_its_id_and_refused_as_no_net`,
     `the_one_path_wrappers_carry_the_egress_lines_once`,
@@ -6029,21 +5796,17 @@ is the name Harness's `show` gives for the session, or `the lamp's default
 agent` when Harness says stopped, or `not known (harness show: …)` when its
 reply can't be read. The same holds for Hermes and OpenClaw.
 
-### One session for the lamp's default agent (#7246, `LAMP_TASKS_ONE_SESSION=on` in the product's lamp-tasks unit)
+### One session for the lamp's default agent (#7246)
 
 Phase 1 of #7246, the lead's final design: the lamp's default agent keeps
 ONE Harness pane, and every spoken task and every skill run is a message
-typed into it. It is on in the product's lamp-tasks unit
-(`deploy/product/lamp-tasks.service`). Switched off (any value but `on`
-exactly, the default when unset), every task and run is its own
-`harness new` as above, the old per-task panes, byte for byte
-(`crates/tasks/src/one_session.rs`).
+typed into it (`crates/tasks/src/one_session.rs`).
 
 - **OpenClaw first.** The pane is opened only when the lamp's default
   agent is OpenClaw. A Hermes default keeps today's per-task path, one
   pane per task and per run, until row H1 shows it on a Hermes lamp.
-- **Opened at start, when the agent is ready.** With the switch on (and
-  `LAMP_SKILL_TASKS` and `LAMP_SKILL_DEFAULT_AGENT`), a thread of
+- **Opened at start, when the agent is ready.** With
+  `LAMP_SKILL_DEFAULT_AGENT`, a thread of
   lamp-tasks (`one-session`) ticks every 2 s. It opens the pane only once
   Harness is set up, Harness is called as the person
   (`--harness-as-person`, as the product's unit does), the lamp's own
@@ -6171,7 +5934,7 @@ exactly, the default when unset), every task and run is its own
 - **An untold answer outlives the takeover (#7600).** The next turn
   joins the same agent and takes over its session in the store
   (`finish_launch`, journaled `tasks: task <B> takes over the session of
-  <n> earlier one(s)`). With `LAMP_TASKS_ONE_SESSION` on, an earlier task
+  <n> earlier one(s)`). With the one session, an earlier task
   whose newest kept answer is still untold is kept, not dropped: an idle
   answer with words, no telling claimed (or its playout still under way),
   not told in the voice's own words, kept in this boot at most 24 h ago
@@ -6252,8 +6015,7 @@ exactly, the default when unset), every task and run is its own
 - **Per run, as before.** A skill run's folder `skill-<run id>`, its
   launcher claim, its pass and its token for linked services stay its
   own, and are ended and removed at its end; only the session is shared.
-  A write to a linked service still needs the owner's spoken yes (but for
-  a run asked aloud just now with `LAMP_TASK_NO_YES` on, below).
+  A prepared service write still needs the owner's spoken approval.
 - **A skill run's cancel or deadline** ends the turn: the run's token is
   ended first, then the pane is closed `--now`, since Harness has no
   interrupt verb, its OpenClaw session is deleted (`sessions.delete`) and
@@ -6261,7 +6023,7 @@ exactly, the default when unset), every task and run is its own
   `needs-input` close is the same.
 - **Journal.** Ids are the pane's first 8 characters; each line starts
   `tasks: one session: ` but the per-task and per-run lines at the end.
-  `on (LAMP_TASKS_ONE_SESSION=on)`; `not opened: <why>` (with no agent
+  `on`; `not opened: <why>` (with no agent
   ready, or `<why>; tried again in <s> s` after a failed `new`);
   `opened <id> (openclaw) in <ms> ms`, after `reopened after <why>` when
   it replaces one; `adopted <id> (<state>)`, `resumed <id> (<state>)`,
@@ -6349,32 +6111,9 @@ at its deadline or at lamp-tasks' stop), the launcher's claim with it,
 and the run's folder `skill-<run id>` is removed, so a later turn in the
 same session holds no pass. A write to a linked service still waits for
 the owner's spoken yes: lamp-services sends only what the owner said yes
-to, once a run. The one exception (#8475, `LAMP_TASK_NO_YES` on in
-lamp-services, on in the product's unit since #8475's switch-on): the
-run the owner asked for aloud just now, and only that run. Two things must
-agree. The origin: lamp-skills marks the hand-over of the voice's named
-call alone (`"asked_aloud": true`); lamp-tasks mints the run so
-(`Tokens::mint_for`, `{"mint":{...,"asked_aloud":true}}`); lamp-control
-keeps it on the run (`Run.asked_aloud`) and stamps the line it forwards to
-lamp-services itself (`asked_aloud_run: <run id>`), never from the run's
-arguments. The record: lamp-services reads the voice's own record of the
-owner's spoken asks itself (`/run/lampos-voice/spoken-asks.json`, kept by
-the voice only for a skill the heard words named in full, the owner heard
-saying it, under the tool named and the skill's folder name), on the boot
-clock (`task_no_yes::boot_ms`, `CLOCK_BOOTTIME`). When the mark names the
-line's own run and the record names its skill within 5 minutes, the run's
-prepared write is sent at once through the same send a spoken yes makes
-(its read-back's SHA-256, the link it was prepared under, the skills'
-bounds; `serve::Services::run_tool`), and the run is told
-`RUN_SENT_ASKED`; otherwise it is held for its yes. lamp-skills' word alone
-can only hold a send. A run nobody asked for aloud (a trigger's, a
-schedule's, the lamp's agent's `skill call` of a skill) runs on its
-declared grants with every send held for its yes, as before, even when the
-owner named that skill within those 5 minutes. Only the heard words' own
-call is marked: a model's call is not, even of a skill the owner named a
-moment ago (`tools::spoken_ask`, Heron's P1 on #8550). With the switch on,
-the voice lets the record go on a forget, a privacy change and a stop or
-close; off, the record is left as before (Heron's P2 on #8550).
+to, once a run. Asking for a skill aloud does not authorize its prepared
+write. The service waits for the read-back and approval even if a previous
+voice worker supplies a matching run marker.
 
 Follow-up: #7260 (proposal: in the one session, a skill's run keeps the reach of its grants).
 
@@ -6385,13 +6124,12 @@ Follow-up: #7260 (proposal: in the one session, a skill's run keeps the reach of
   `close`), each skill run's token ended and folder gone, and a task said
   `queued` while another works.
 
-### The kept session (openharness#4393, `LAMP_TASKS_KEPT_SESSION=on` in the product's lamp-tasks unit)
+### The kept session (openharness#4393)
 
-With `LAMP_TASKS_ONE_SESSION` on, the one pane can be the lamp's own kept
+The one pane can be the lamp's own kept
 session, a Harness session a program owns, which Harness takes replies for
 with no sign-in and no `programs-reply` setting
-(`crates/tasks/src/one_session.rs`). It is on in the product's lamp-tasks
-unit and gated on Harness: at the one session's first open, and again after
+(`crates/tasks/src/one_session.rs`). It is gated on Harness: at the one session's first open, and again after
 Harness's daemon starts again, lamp-tasks asks `harness capabilities
 --json` (`programSessions` 1 or more is yes). A Harness without that verb
 (the first builds with program sessions have none) is asked `harness ensure
@@ -6802,50 +6540,25 @@ in and signed out, and on 0.6.60, signed in (#7507's ROW).
   news, never both. The line is heard with the answer, not at the moment
   of the replacement.
 
-### A computer's task (`agent.task`, `LAMP_TASKS_COMPUTER_TASKS`, off unless set)
+### A computer's task
 
-With `LAMP_TASKS_COMPUTER_TASKS=on` in lamp-tasks' own environment (`on`
-exactly), lamp-control's door may start a task on the lamp's own agent for a
-paired computer the owner granted `agent` (control.md, "A task for the lamp's
-agent"). It asks on the app socket, where the kernel names it
-`lamp-control.service`, run as lamp-tasks' own user
-(`runtime::computer_caller_may`): that is the `Computer` route, which takes
-`status`, `targets`, `get_task`, `get_progress`, `prepare` and `confirm`
-(`runtime::computer_may`) and nothing else; `confirm` is trusted there as on
-the voice's socket, the owner's grant standing for the spoken yes, with every
-engine check of a spoken task's (the exact digest, this session, not expired),
-and only for a task that route prepared itself (`runtime::ComputerPrepared`,
-its newest 64): a spoken task waiting for the person's yes is never its to
-confirm, not even when that route asks the voice's exact `prepare` again and
-gets its receipt back (`Engine::replays`: a retry prepares nothing). Each
-`tasks/step` names its task's store (`store_id`, from the watch when the
-task's steps began to be read), so a reader can tell a store made again's
-task 7 from the old one's.
-The journal says `tasks: task N confirmed by a paired computer through
-lamp-control (the owner's agent grant, no spoken yes)`. Off, the app socket
-closes lamp-control's connection with no answer, as any caller but lamp-cloud's
-and lamp-update's. On a desk (lamp-sim), `LAMP_TASKS_COMPUTER_CALLER=same-user`
-takes any caller of lamp-tasks' own user, and `LAMP_TASKS_DESK_GATEWAY_URL` /
-`LAMP_TASKS_DESK_GATEWAY_TOKEN` point the direct OpenClaw session at a desk
-gateway (`direct::desk_gateway`, loopback only); no product unit sets them.
+Product tasks refuse computer preparation and confirmation. The simulator can still stand in for an agent during SDK tests.
 
-### The lamp's agent spoken to directly (`LAMP_TASKS_OPENCLAW_DIRECT=on` in the product's lamp-tasks unit; `LAMP_TASKS_HERMES_DIRECT=on` too)
+### The lamp's agent spoken to directly
 
-The path is the same for both engines, each behind its own switch, with its
+The path is the same for both engines, always on, with its
 own session (`direct::Direct`), its own pump and its own readiness; what
 differs for Hermes is under "Hermes spoken to directly" at the end of this
 section. Everything else below says OpenClaw and holds for Hermes the same.
 
-With `LAMP_TASKS_OPENCLAW_DIRECT=on` in lamp-tasks' own environment (`on`
-exactly; anything else, unset too, is off), lamp-tasks hands every OpenClaw
+lamp-tasks hands every OpenClaw
 turn straight to OpenClaw's gateway through `lamp_agent_gateway::AgentSession`
 (`crates/agent-gateway`): one connection and one long-lived session. This
 replaces the Harness CLI for OpenClaw (`harness new/reply/ensure/wait/show/
 close/ps`, `openclaw tui` in tmux, where the stuck sessions of #7906, #8001
 and #6226 came from) and the `openclaw … --gateway` CLI calls (`approvals get`,
 `approvals allowlist add`, `gateway call sessions.delete`). The lamp's Hermes
-has its own switch for the same path (`LAMP_TASKS_HERMES_DIRECT`, below); off,
-it keeps its path as before. The code is `crates/tasks/src/direct.rs`.
+takes the same path (below). The code is `crates/tasks/src/direct.rs`.
 
 The session is `lamp_agent_gateway::openclaw::Session` (`direct::lamp_session`):
 its default `Config` with the URL from `gateway::PORT` and the fence from
@@ -6853,9 +6566,9 @@ its default `Config` with the URL from `gateway::PORT` and the fence from
 in `/var/lib/lampos-openclaw/gateway-token`, the kept session
 `agent:main:lamp`, each task handed over as its own run (`queueMode`
 `followup`), and approval prompts answered by the skill-start fence's policy.
-The product's `lamp-tasks.service` sets it on (M8; [switches.md](switches.md)).
+It is on in the product (M8).
 
-With the switch on and a session built:
+With a session built:
 
 - **At the start.** A pump thread (`openclaw-direct`; Hermes's
   `hermes-direct`) connects at once and
@@ -6874,7 +6587,7 @@ With the switch on and a session built:
   gateway's own "retry after" and a slow handshake's 1 s retry are not
   bounded by it. While ready and idle, it looks again
   every 30 s. The one session's
-  pane (`LAMP_TASKS_ONE_SESSION`) is not opened: it only ever took OpenClaw's
+  pane is not opened: it only ever took OpenClaw's
   turns.
 - **A spoken task.** An OpenClaw task for the lamp's own machine with no session
   named is queued in the direct session and answered `joined`, with an agent id
@@ -6959,7 +6672,7 @@ With the switch on and a session built:
     asks Harness (`close_told`, gone). Each such call took ~2 s on the lamp on
     the one `tasks-harness` worker that launches also run on, so a hand-over
     could wait behind it (`turn accepted in 6346 ms` on the lamp). Hermes
-    tasks, OpenClaw on another machine and the switch off keep the Harness
+    tasks and OpenClaw on another machine keep the Harness
     poller as before; a Hermes read in flight can still hold a launch back.
   - A skill run's or make's turn is named by its run id; a make with none (its
     folder's name has no run id) gets `<skill>-<8 hex>`, so the journal's
@@ -7089,15 +6802,13 @@ fresh conversation for <id> (a full conversation | a broken session), about
 <n> tokens and <m> turns in the last`, or `tasks: direct: the kept session not
 reset for <id> (...): <error>; nothing sent until a reset answers`.
 
-#### Hermes spoken to directly (`LAMP_TASKS_HERMES_DIRECT=on`, on in the product)
+#### Hermes spoken to directly
 
-With `LAMP_TASKS_HERMES_DIRECT=on` in lamp-tasks' own environment (`on`
-exactly; anything else, unset too, is off; on in the product's lamp-tasks
-unit, with lamp-update's `LAMP_HERMES_GATEWAY` on in the product's
-`/etc/lampOS/update.env`), the lamp's own Hermes takes the path above in place of
+With lamp-update's `LAMP_HERMES_GATEWAY` on in the product's
+`/etc/lampOS/update.env`, the lamp's own Hermes takes the path above in place of
 Harness and `hermes chat -q`: one connection to Hermes's own API server and one
-kept session. OpenClaw's switch and its path are unchanged; each engine has its
-own session, and both may be on (`direct::lamps`).
+kept session. OpenClaw's path is unchanged; each engine has its
+own session, and both may be up (`direct::lamps`).
 
 Each direct session, Hermes's and OpenClaw's, takes a task only while its
 engine is the lamp's default (`direct::serves_now`, the first of `lamp_order`,
@@ -7250,10 +6961,10 @@ same as OpenClaw's skills. What is Hermes's own:
   fence, and the answer is kept only when the fence said it started the script
   (`Live::ran`), as for OpenClaw. A run with keys is refused (its gateway's
   turns share one environment), and one granted `net` gets its way out only
-  at the fence, as a gateway agent's (`LAMP_TASK_NET_GATEWAY`). A voice make
+  at the fence, as a gateway agent's. A voice make
   goes into the kept session too (`skill_make::MakeGateway::of_direct`), with
-  the guide's `lamp-skills pack` check as Hermes's own make has it. A live ask
-  (`voice_ask`), an agent skill's run and a run with keys or `net` through the
+  the guide's `lamp-skills pack` check as Hermes's own make has it.
+  An agent skill's run and a run with keys or `net` through the
   make's runners keep their path.
 - **No allow-list.** Hermes has no exec allow-list: the read before a skill run
   always says allowed, and nothing is put back. The approval policy above and
@@ -7281,8 +6992,8 @@ same as OpenClaw's skills. What is Hermes's own:
   "capital of Spain"). A run that ends normally, also across a graceful
   restart where Hermes drains it, keeps the session.
 - **Stays on Harness.** Computers' sessions (any engine on a Mac),
-  `harness reply-named`, `LAMP_TASKS_RESUME_CLOSED`, sign-in, and
-  `LAMP_HERMES_ON_LAMP`'s target discovery. Harness's `hooks:` block in
+  `harness reply-named`, reopening a closed session, sign-in, and
+  the lamp's own target discovery. Harness's `hooks:` block in
   Hermes's `config.yaml` is left as it is.
 
 Tests: `direct::tests` runs each scenario above once per engine against a fake
@@ -7291,19 +7002,31 @@ queue, stuck, drop, skill run, make; and adds Hermes's own:
 its context bounds and turns backstop, its launcher words, its wait for its own
 session's readiness. Not yet on a lamp: the whole path (no Hermes lamp row).
 
-#### Codex and Claude Code run directly (`LAMP_TASKS_CODEX_DIRECT`, `LAMP_TASKS_CLAUDE_DIRECT`, off)
+#### Codex and Claude Code run directly
 
-With `LAMP_TASKS_CODEX_DIRECT=on` (or `LAMP_TASKS_CLAUDE_DIRECT=on`) in
-lamp-tasks' own environment (`on` exactly; off unless set; in no product unit
-yet), a spoken task for the lamp's own Codex (#9646) or Claude Code (#9647),
+With no switch (from the ROW #9646/#9647 kit-9646: A/AT/AQ/B on
+lamp-b028 + lamp-9adf build 19145 (11-12 Dec), AR on lamp-52e6 build 19938
+(13 Dec), [AR's ROW](https://github.com/autonomous-ai/lampOS/pull/9947#issuecomment-7664944895)),
+a spoken task for the lamp's own Codex (#9646) or Claude Code (#9647),
 the lamp's default agent, takes the direct path above with no gateway: each
 turn is one process of the agent's CLI (`lamp_agent_gateway::process`),
 `codex exec --json --skip-git-repo-check <words>` or `claude -p
 --output-format stream-json --verbose <words>`, started through the program
 lamp-update installed on tap (`/usr/local/bin/codex`, `/usr/local/bin/claude`,
-the agent namespace's wrapper, so the run is in the same namespace and fence as
-the other agents') in the agent's home (`/var/lib/lampos-agents/<engine>`), as
-lamp-tasks' user, in a process group of its own. Its JSON lines are read as a
+which run the agent only inside its own namespace,
+`/usr/local/lib/lampos/<engine>-ns`, built as Hermes's gateway's: its own folder,
+lamp-tasks' work folder and the skills shown, the skill-start launcher on `PATH`,
+lamp-skills' and lamp-control's sockets by the same switches as Hermes's
+gateway; docs/install.md, "Codex and Claude Code on the lamp"), as
+lamp-tasks' user, in a process group of its own, never in the agent's config
+home: a spoken turn in a fresh folder of its own,
+`/var/lib/lampos-<engine>/work/<run id>` (0700, made at its start and removed
+once its process ended, answered, failed or stopped; the session is not
+ready without the work root), a skill run's turn in its run folder
+(`/var/lib/lampos-tasks/harnesses/lamp-tasks/skill-<run id>`), a make's in
+its make folder (`.../lamp-tasks/lamp/make-...`): the only
+folder the namespace binds writable for that turn, so nothing a turn writes
+becomes config a later turn reads. Its JSON lines are read as a
 Hermes run's events (`lamp_agent_gateway::codex`, `lamp_agent_gateway::claude`):
 a tool item or `tool_use` is a tool's start and end, the agent's message its
 words, `turn.completed` or `result` the end with the last message as the
@@ -7313,10 +7036,58 @@ SIGTERM to the run's process group, SIGKILL after 3 s, and ends the turn
 `stopped` once the process is gone, as Hermes's `cancelled`. At most two runs
 at once; a third waits as for a gateway not ready. There is no kept
 conversation, so a rotation's reset does nothing. The session is not ready
-while the agent's program is not there, and the lamp's default is never an
-engine not installed (`lamp_order`), so the switch changes nothing on a lamp
-without the agent. Skill runs and makes never come here (`takes_runs`). The
-model route (part 1) and the install (part 2) are needed for a real run.
+while the agent's program is not there, or while it is not lamp-update's
+namespaced wrapper (below; `lamp_tasks::direct::fence_gate`), so no turn of
+any kind, a spoken one too, runs outside the namespace; and the lamp's
+default is never an engine not installed (`lamp_order`), so the switch
+changes nothing on a lamp without the agent. With the switch on, the agent is
+one of the lamp's engines (the app may make it the default) as soon as
+lamp-update's namespaced wrapper is there, whether or not Harness's last look
+reported it, also while Harness has not reported at all (no look back yet, or
+Harness's CLI not answering), and never while its wrapper is any other, plain or #9671's
+first, plain tap wrapper included (#9646, #9647). Harness's look of the lamp
+reads such an agent signed out (its login lives only in its namespace), so a
+spoken task's `prepare` for the lamp never refuses it `engine_not_signed_in`
+while its direct session takes runs (above, "Refused at `prepare`").
+
+A skill's `do.task` and a make on Codex or Claude Code, the lamp's default,
+take the same path as a skill run or make on Hermes's direct session
+(`skill_turn`: the run's skill-start grant, its prompt naming the launcher
+`/usr/local/lib/lampos/skill-start <run-id>`, the answer kept only when the
+launcher claimed the start and the fence said the script started; a make's
+answer as above, `make_answer`), but only
+while the agent's program is lamp-update's namespaced one
+(`lamp_tasks::direct::takes_runs`, `fenced`): `/usr/local/bin/<engine>` with
+`#!/bin/sh`, then `# lampOS: <engine> in its own namespace for lamp-tasks'
+direct runs (#9646 #9647). Written by lamp-update.`, the line `unset
+LAMP_CONTROL_TOKEN LAMP_CONTROL_SOCKET LAMP_NS_NET`, and as its last line
+`exec /usr/bin/unshare ... /usr/local/lib/lampos/<engine>-ns "$@"`, whose
+script shows the skill-start folder (`Q=/run/lampos-skill-start`). A wrapper
+without those lines (#9671's first, plain one, or any other) is refused, so a
+skill's run or a make on Codex or Claude Code is refused as before and nothing
+is started: the switch
+never puts an agent outside a namespace on a skill's run. A make the
+lamp-tasks of a Codex or Claude Code lamp takes none for (its direct session
+off, or its wrapper not the namespaced one) is refused `not_taken`
+(`lamp_tasks::skill_make::NOT_TAKEN`), which lamp-voice takes as no make run:
+it makes the skill with its own model, as before (docs/skills.md). So that the
+voice hands such a lamp no make at all, the targets answer's `lamp` target
+carries `"direct":true` only while its Codex or Claude Code takes a make
+there (`crate::direct::takes_runs`, as the make socket picks it), absent on
+every other lamp; lamp-voice hands a make to Codex or Claude Code only with
+it (`make_skill_agent::Agent::takes`), so with the switch off the make is
+as before (test:
+`the_targets_answer_says_direct_only_while_the_lamps_codex_takes_a_make`). Each turn's
+arguments follow its kind: Claude Code's skill run may run the launcher
+alone (`--allowedTools Bash(/usr/local/lib/lampos/skill-start:*)`, as
+OpenClaw's exec allow-list), its make edits and runs its shell
+(`--permission-mode acceptEdits --allowedTools Bash`); Codex's skill run and
+make run with its own sandbox off
+(`--dangerously-bypass-approvals-and-sandbox`), the launcher's fence and the
+make's check needing namespaces of their own, held in by the agent's own
+namespace. Both are told to run the launcher in the foreground and wait for
+its end. A spoken task's arguments are as above. The model route (part 1)
+and the install (part 2) are needed for a real run.
 
 #### A person's stop of a running task (`stop`)
 
@@ -7341,7 +7112,7 @@ The reply is the usual `ok` envelope with
 | `unresolved` | A direct task whose send may have reached the gateway, and no run of it is known to abort (Hermes, below) | Nothing was sent to the engine. The task stays at work (`working`), the session sends no other turn until it resolves or expires, and the same stop again answers `unresolved` at once |
 | `not_started` | Prepared, or queued for its hand-over | Dropped as `cancel` drops it (`cancelled`), never handed over; the same request again gets the same answer |
 | `remote` | Harness has it on another computer (a paired computer, or a dispatch to one still being created) | Nothing is sent: the lamp cannot stop it from here |
-| `cannot_stop` | The lamp's own agent with no direct session owning its work (its direct switch off, a named session, which goes to Harness and never the direct path, or its direct run gone here, pruned or from before a restart), and no end read; or still being created | Nothing is sent: the lamp cannot stop it, and it is never said to be on a computer or finished. A missing direct entry alone is never an end (the Reviewer's P2 6 on #8996) |
+| `cannot_stop` | The lamp's own agent with no direct session owning its work (a named session, which goes to Harness and never the direct path, or its direct run gone here, pruned or from before a restart), and no end read; or still being created | Nothing is sent: the lamp cannot stop it, and it is never said to be on a computer or finished. A missing direct entry alone is never an end (the Reviewer's P2 6 on #8996) |
 | `not_running` | No such task, or it already ended (answered, failed, stopped, given on) | Nothing changes |
 
 A task being handed over right now (`attempting`, or a start being checked)
@@ -8133,7 +7904,7 @@ used only to say it.
   11.2 %, `lamp-tasks` about 4 % of one core, and the held `wait` one Node
   process of about 130 MB while a task is watched. One line in the journal
   for each `wait` that comes back or fails.
-- **Following by watch** (`serve --push-watch`, #5230,
+- **Following by watch** (#5230,
   `crates/tasks/src/follow.rs`). <a id="following-by-watch-serve---push-watch-5230"></a>
   Each task the watch looks at gets its own `harness watch --machine M
   <agent> --chars 200 --timeout 10m --json`, held on a lane of its own (a fresh
@@ -8253,41 +8024,11 @@ used only to say it.
   (`LAMP_TASKS_TOLD`), read again on each pass. With `--close-told`,
   once its telling begins (#6530), a task's observation is also marked
   `told` in the tasks part, so that its harness can be [closed](#closing-a-finished-harness-1390-serve---close-told-on-in-the-product-unit).
-- **Told once more when not heard** (#4342, off unless
-  `LAMP_TASK_NEWS_RETELL=on`). News is kept as told the moment it is taken
-  to tell (`TaskNews::tell`) or answered (`check_agent_task`), before
-  anyone hears it. On lamp-c0a4 on 3 November a task's done news rode on a
-  `check_agent_task` answer ("request 109 was answered the news (…); it
-  rides on the turn"), the person cut the answer short ("was cut short
-  (user_interrupted): its harness stays open"), the Task news skill's ask
-  expired, the tasks part's `told` stayed null, and the news was never said
-  again. With the switch, settled news (done, failed, stopped, or an agent
-  waiting for the person, and a hand-over that failed) whose turn was cut
-  short or ended not heard whole is told once more. That includes news
-  played through with gaps (#4035): on lamp-c0a4
-  on 3 November such a news, played under someone's words that made no
-  request (`audio_written_with_playback_gaps_unscored`), was otherwise
-  neither told again nor closed. It is told once more
-  (`TaskNews::not_heard`): the reader offers it again though it is kept as
-  told, with the note's words worked out afresh, and the voice tells it
-  itself, alone, at the next quiet pause: someone there and nothing said by
-  or to the lamp for 15 s (`QUIET_US`), whatever `LAMP_TASK_NEWS_AT_PAUSE`
-  says, so the person speaking always wins; it never waits for a skill's
-  ask, which is long gone. Only within 30 minutes of the work settling
-  (`RETELL_WITHIN_MS`, the note's `until`). Taken the second time
-  (`task_news` record `retold: true`), it is never told again unasked: not
-  heard whole again, it is let go, two tries in all, the first one
-  included. Heard whole in the meantime (asked and answered), it is not
-  told again. Its harness doesn't wait for it: the tasks part was told when
-  its first telling began, heard whole or not, so its `told` is set and the
-  harness closed (#6530); the retelling reads the answer kept in the store. Progress and a sign-in's question are never told again
-  this way (progress is the Policy's to time; a sign-in asks again its own
-  way). Off, news not heard whole stays as before: kept as told, said only
-  when asked.
-  A task waiting for the person (`needs-input`, as the push wait ends it) is
-  already told once by its own words above ("Claude Code is waiting for
-  you on your computer"), the same question never twice; the switch only
-  gives it its one more try when that telling was cut short.
+- **Interrupted news.** Once the voice takes settled news to tell, it stays
+  recorded as told even if the person interrupts or playback has gaps.
+  The voice can still answer a direct question about the task. The
+  `task_news` record keeps `retold: false` for compatibility. An interrupted
+  sign-in question follows its separate retry rule (#5198).
 - **Asked** (`check_agent_task`). "How's it going?" or "what did Claude Code
   say?" is answered at once from what was last seen, with no new read; a
   finished answer heard this way is kept as told, so it is not told again
@@ -8486,12 +8227,11 @@ the read-backs said only "the Slack channel". This isn't behind a switch:
 it changes the words of `next` only, on every route, and
 `every_read_back_names_what_the_task_names` holds all four variants.
 
-### A corrected ask after the read-back (#2838, off unless `LAMP_TASKS_CORRECT=on`)
+### A corrected ask after the read-back (#2838)
 
 On lamp-75c9 on 21 October all three read-backs named a misheard ask, and
-the person could only say no and start again. With `LAMP_TASKS_CORRECT=on`
-(the provider worker's `--tasks-correct`, after `--tasks-named-only`; it
-needs only the tasks part) a "no, I said …" after a read-back gives the
+the person could only say no and start again. Now (always, with the tasks
+part: the provider worker's `--tasks-correct`, after `--tasks-named-only`) a "no, I said …" after a read-back gives the
 corrected ask, read back again, and started only on a yes:
 
 - `start_agent_task`'s `next` ends "If they say no and give a corrected ask,
@@ -8511,7 +8251,7 @@ corrected ask, read back again, and started only on a yes:
   plain no, call nothing; "Only their yes starts it": the same work asked
   again, in the same words or others, is not a yes, so `start_agent_task`
   again and read it back, never `confirm_agent_task`.
-- **A plain no drops the task in code (#6582, with or without the switch).**
+- **A plain no drops the task in code (#6582).**
   Before, a plain no called nothing and the task stayed waiting, here and
   in the tasks part, for the whole `CONFIRM_WITHIN` (120 s), so a later yes
   could still start it. Now, on the second route, a heard line that is a
@@ -8536,8 +8276,7 @@ corrected ask, read back again, and started only on a yes:
   as above. A no with nothing waiting, in the request that prepared the
   task, or past the 120 s, does nothing. The Live route has no such hook
   yet: there a plain no still calls nothing.
-- **A plain yes starts the task in code (#7027, with or without the
-  switch).** On lamp-9adf 2 of 5 asks lost the person's yes after the
+- **A plain yes starts the task in code (#7027).** On lamp-9adf 2 of 5 asks lost the person's yes after the
   read-back: once the chat round never began (`chat round 1 had not begun
   in 4500 ms; the turn ends unanswered`), so nothing called
   `confirm_agent_task`; once the model answered the yes in words with
@@ -8552,7 +8291,7 @@ corrected ask, read back again, and started only on a yes:
   - the line began clear of the lamp's voice and of its words' echo tail
     (not `over_the_lamps_voice`, not `in_echo_tail_of`), and was not held as
     the lamp's own echo;
-  - no session was named for the task (`LAMP_TASKS_REPLY_NAMED`), as for
+  - no session was named for the task (`--tasks-reply-named`), as for
     the one yes below;
   - the lamp's line just before it read the task back as the one-yes rule
     requires (`read_back_heard`: within 120 s, not cut, ending with a
@@ -8759,7 +8498,7 @@ Tests: `service_records::task_rows`'s
 `a_hand_over_on_the_owners_yes_is_their_task_row` and the yes taken in
 code. Not yet played on a lamp: its ROW is owed on lamp-06c1.
 
-### One yes for a read-back said in words (#5169; on in the product for a yes to a words-only read-back, #6547 A)
+### One yes for a read-back said in words (#5169, always on since 11 Dec 2026; #6547 A)
 
 Since #6547 A, with no switch and no off switch, a yes to the lamp's
 words-only read-back in the same exchange, within `CONFIRM_WITHIN`,
@@ -8770,7 +8509,7 @@ yes heard right after a question the lamp asked within 120 s, not cut
 (`yes_in_the_same_turn`) applies with the switch or without it. It holds
 every bound below: only a yes to the lamp's line just before it, which
 reads this task back whole. A yes to an older line, past 120 s, or after
-a cut starts nothing new. `LAMP_TASKS_ONE_YES` itself now changes only
+a cut starts nothing new. One yes (`--tasks-one-yes`) itself changes only
 `start_agent_task`'s description (the call first) and its `task` words.
 Tests: `one_yes_to_a_words_only_read_back_prepares_and_starts_it`,
 `one_yes_counts_only_inside_the_exchange_and_the_window`.
@@ -8780,15 +8519,16 @@ words ("Claude Code will write … Shall I start it?") without calling
 `start_agent_task`. Then the person's yes either prepared the task and
 confirmed it in the same turn, which `may_confirm` refuses (the request that
 prepares can't confirm), or confirmed with nothing prepared. Both times the
-lamp asked again, so the hand-over needed two yeses. With
-`LAMP_TASKS_ONE_YES=on` (the provider worker's `--tasks-one-yes`, last of the
-tasks flags; it needs only the tasks part):
+lamp asked again, so the hand-over needed two yeses. Now, with the tasks part,
+the voice always gives the provider worker `--tasks-one-yes` (its switch,
+`LAMP_TASKS_ONE_YES`, was removed on 11 Dec 2026: the owner, features ship
+on):
 
 - `start_agent_task`'s description, with the lead-in or without it, asks for
   the call first: "Call it first: say the task back only from its answer, in
   one short sentence, and ask whether to start it." With the staff, it says
   ", with who will do it," as before. Every description still fits in 1,024
-  bytes, with the switch on too (`every_description_fits_the_service_whatever_the_switches`).
+  bytes, with it too (`every_description_fits_the_service_whatever_the_switches`).
 - `start_agent_task`'s `task` parameter reads "Every part of what the
   person asked, in their own words: what to do, and any count, list, topic,
   file name or place they said. Never shorten it; the agent works out the
@@ -8801,12 +8541,13 @@ tasks flags; it needs only the tasks part):
   same ask with its sections named was called at once. The 4 November count
   (`docs/verification/p2-handover-wording-lamp-c0a4-20261104/`) found the
   words alone changed little (0 of 9 before, 1 of 9 after), so they sit
-  under this switch beside the call-first read-back. The read-back still
+  under `--tasks-one-yes` beside the call-first read-back. The read-back still
   guards a short ask: nothing starts before the yes
   (`a_short_ask_is_enough_only_with_the_one_yes_switch`).
 - `confirm_agent_task` with nothing prepared answers "Nothing is prepared
   yet: call start_agent_task now with the task you said back, then call
-  confirm_agent_task again." Without the switch it answers so after a
+  confirm_agent_task again." Without `--tasks-one-yes` (a worker started
+  without it) it answers so after a
   plain yes to a question just asked (#6547 A), else "There is no task
   waiting to be started." as before.
 - A yes in the request that prepared the task may start it
@@ -8861,7 +8602,7 @@ tasks flags; it needs only the tasks part):
     second yes (the Reviewer-lead's P3 on #5609's READ-OK);
   - that line was not cut. It is marked cut on its own exchange, so a yes
     in any later request reads it as cut too: kept as heard after a cut
-    (`thread::heard_only`, the second route with `LAMP_SAID_AS_HEARD=on`),
+    (`thread::heard_only`, the second route, `crate::said_as_heard`),
     or the line after it began over the lamp's voice, came first after a
     Stop, or cut its answer (`over_the_lamps_voice`, `after_stop` or
     `heard_of_cut` on that line's Start, marked by
@@ -8870,8 +8611,7 @@ tasks flags; it needs only the tasks part):
     read from the Start itself, `start_cuts_read_back`, so the test drives
     the same reading as the call site). On the Live route the lamp's line is
     never cut down to what was heard, so without this a yes said over a
-    read-back cut off, or after a Stop by hand or head with
-    `LAMP_SAID_AS_HEARD` off, was checked against the whole line, its
+    read-back cut off, or after a Stop by hand or head, was checked against the whole line, its
     question included (the Reviewer-lead's P3s on #5609).
 - When those hold as `start_agent_task` prepares the task, its `next` says
   "The person has already said yes to this task as you said it back: call
@@ -8947,12 +8687,12 @@ Tests: `a_task_that_drops_most_of_the_ask_is_refused_then_the_whole_ask_goes`,
 on 52e6 reaching Hermes whole, and a voice-eval of 10 spoken asks with a
 list, a count or a file name.
 
-### A lead-in before a call (#799, `LAMP_TOOL_LEAD_IN=on`, on in the product)
+### A lead-in before a call (#799)
 
 A turn in which the model calls `start_agent_task` or `confirm_agent_task`
 began 1.8 to 2.9 s after the end of speech on lamp-4ace on 2026-10-15, against
 0.87 to 1.45 s for a plain answer: the model makes the call in one generation
-and speaks in another. With `LAMP_TOOL_LEAD_IN=on` the read-back, as a
+and speaks in another. Now (always on) the read-back, as a
 statement, comes before `start_agent_task`, "giving that to …" before
 `confirm_agent_task` and "let me see" before `check_agent_task`, in the same
 turn, and each answer's `next` says the person has heard it; the question
@@ -8963,39 +8703,17 @@ for the link left those sessions without any function).
 What a prepared or handed-over task is, and what reaches the tasks part, is
 unchanged.
 
-### The person's own accounts, asked of their computer (#1676, off unless `LAMP_TASKS_ACCOUNTS=on`)
+### Personal accounts and hand-overs
 
-Only with `LAMP_TASKS_ASKED=on` (the voice's `--tasks-accounts`, right after
-`--tasks-asked`). The lamp keeps no calendar, email or other account of the
-person's: their computer's agent has those connectors, so the lamp hands such
-an ask over (the owner, 19 Oct 07:1x, "via hand-overs").
+A calendar or email question alone does not instruct the lamp to delegate
+to a computer. For a hand-over, the person can explicitly ask the agent
+on the computer. The ordinary read-back and confirmation rules apply.
+See `the_session_note_does_not_delegate_personal_accounts_by_default`.
 
-- **The session note** (`agent_tasks::session_note`) says the person's own
-  calendar, meetings, email and other accounts are on their computer, not
-  with the lamp, and that the lamp's timers and reminders are not their
-  calendar. An ask about them ("what's on my calendar today", "any email
-  from …", "when is my next meeting") is handed over with
-  `start_agent_task`, in the person's words, and its answer told when it
-  comes, never answered from what the model knows or from `list_reminders`.
-- **No office:** the descriptions, the note and the read-back's `where` say
-  "the person's computer", not their office computer, since a home has no
-  office. Nothing else in the descriptions changes, so each fits its 1,024
-  bytes as before (`every_description_fits_the_service_whatever_the_switches`
-  covers the switch).
-- **No new function:** the session's 32 functions are nearly all used, so
-  this is wording only. The read-back and the person's yes come first, as
-  for any hand-over: the ask leaves the lamp for their computer.
-- **Not yet shown:** an ask answered end to end on a lamp. It needs the
-  computer's agent to have calendar and mail connectors in a session Harness
-  starts, which is the owner's to set up (#1676); until then it's shown with
-  an ask that needs none.
-
-Tests: `agent_tasks::tests::with_accounts_the_persons_calendar_and_email_are_handed_over_and_no_office_is_named`,
-`agent_tasks::tests::the_accounts_switch_is_on_only_with_asked_and_taken_after_it`.
 
 ### A question for one of the staff is theirs (off unless `LAMP_TASKS_QUESTIONS=on`)
 
-Only with `LAMP_TASKS_ASKED=on` (the voice's `--tasks-questions`, taken
+With the tasks part (the voice's `--tasks-questions`, taken
 after `--tasks-correct`). The person's rule (28 Oct, 18:1x): "just spawn a
 new agent of type <...> to ask". A question about or for a named agent
 ("what did Devin build last week?", "ask Hermes what it's working on") is
@@ -9007,8 +8725,8 @@ says it doesn't know, and never asks what to do.
   `agent_tasks::QUESTION`, "Answer this question; don't change any code or
   open any PR:", followed by the person's question in their own words. The
   agent's target is the one its engine has in the tasks part's targets,
-  as for any hand-over: `devin` → Devin Cloud on a lamp that has it. With
-  `LAMP_TASKS_NAMED_ONLY=on`, the agent must still be named.
+  as for any hand-over: `devin` → Devin Cloud on a lamp that has it. The
+  agent must still be named.
 - **Past work:** an agent keeps no memory between sessions, so the voice
   adds one line to every question task, whatever the engine (Claude Code,
   Codex, Devin on the computer or in the cloud, OpenCode, Hermes):
@@ -9192,8 +8910,8 @@ finish?" for any recent piece of work.
   are the tasks part's own memory and store: no Harness call, so the answer
   comes at once. It needs `lamp-tasks serve --progress`.
 - **What the model is given**, for each task, newest first: `who` (the
-  agent's name, as the news says it), `where` ("their computer", or the
-  computer's own name with `LAMP_TASKS_MACHINE_NAMES`), `asked` (the task's
+  agent's name, as the news says it), `where` ("their computer" for
+  computer work), `asked` (the task's
   words, or a question task's question, at most 120 characters), `state` in
   plain words ("still working on it", "finished", "waiting for the person
   to answer it on their computer", "stopped without finishing", "handed
@@ -9202,8 +8920,7 @@ finish?" for any recent piece of work.
   a working agent was last active 3 or more minutes ago, `last_step` as
   `{"untrusted": "…"}` (at most 160 characters, quoted), and, for settled
   work, `told`: its news **began** to be told, heard whole or not (#6530,
-  the first builder's 23:14 on #6059); whether it was heard whole decides
-  only a retell (`LAMP_TASK_NEWS_RETELL`). `not_listed` counts what the record left out. No task
+  the first builder's 23:14 on #6059). `not_listed` counts omitted tasks. No task
   number, store or machine id. Every word of `asked` and `last_step` that
   looks like a path (it holds `/` or `\`, or starts with `~`) is given as
   "a file", so a folder or a username never reaches the model
@@ -9251,18 +8968,37 @@ Tests: `agent_tasks::tests::tasks_now_is_declared_and_run_only_with_its_switch`,
 `agent_tasks::tests::tasks_now_with_no_task_or_no_record_says_so_lightly`,
 `agent_tasks::tests::every_description_fits_the_service_whatever_the_switches`.
 
-### Stop that task (`stop_agent_task`, with `LAMP_TASKS_NOW=on`)
+### Stop that task (`stop_agent_task`)
 
 The person can ask the lamp to stop work handed over that is still going
 ("stop that task", "cancel the poem one"). This is the voice's half
 (`voice/src/task_stop.rs`). The tasks part's half is its `stop` op. The
-voice declares `stop_agent_task` beside `tasks_now`, because it finds the
-work going in the same record. Without the switch it is not declared and
-never run. Its description tells the model to call it for a stop ask even
-when it is not sure any work is going, since the answer says "Nothing is
-running right now." then: without that, with nothing handed over, the
-model skipped the tool and asked back about an app's workout instead
-(#8995 B1, lamp-b028, 4 Dec 00:56). A "No" or "Never mind" to a task still waiting for its yes is
+voice always declares `stop_agent_task` with the tasks part (#8995), on its
+own: `tasks_now` needs `LAMP_TASKS_NOW`. The stop sees only the speaker's
+own work (`task_stop::handed_by`): work this voice started on the yes of
+the lamp's owner, heard (`agent_tasks::Asker::person`, from
+`services::owner_of`; in the private room, whoever speaks), when the
+speaker is that owner. Another person's going work is never read, named,
+asked about or stopped, by no words, "that one", its words or its id
+("Nothing you asked for is running right now." when only theirs is
+going). A speaker not known as the owner hears "I can only stop work for
+the person who asked for it, and I can't tell who's asking." and nothing is
+read. Who started what is kept in memory, the last 64: work started before
+a restart, or from elsewhere, is nobody's to stop by voice. With
+`LAMP_PRIVATE_ROOM=on`, as in the product, every speaker counts as the
+owner, so anyone in the room hears of and can stop the work the voice
+started; the owner-only rule holds only with `LAMP_PRIVATE_ROOM` off. Test:
+`task_stop::tests::stop_only_the_speakers_own_work`. `LAMP_TASKS_NOW=on` adds `tasks_now` beside it; both
+find the work going in the same record. The product unit leaves
+`LAMP_TASKS_NOW` off. Without the tasks part
+it is not declared and never run, and a spoken stop is never handed to the
+model (`Place::stops`, the second route's `task_stops`). Test:
+`agent_tasks::tests::stop_agent_task_is_offered_on_its_own_switch`. Its
+description tells the model to call it for a stop ask even when it is not
+sure any work is going, since the answer says "Nothing is running right
+now." then: without that, with nothing handed over, the model skipped the
+tool and asked back about an app's workout instead (#8995 B1, lamp-b028,
+4 Dec 00:56). A "No" or "Never mind" to a task still waiting for its yes is
 unchanged: it drops that task, and the model is not called.
 
 - **A stop said over the lamp's answer, or just after it.** With
@@ -9271,7 +9007,7 @@ unchanged: it drops that task, and the model is not called.
   A stop that names the agent's work goes to the model instead, so "Stop
   that task." just after "I'm still getting ready; I'll start in a moment."
   calls `stop_agent_task` and never claims a stop that did not happen. That
-  holds only while this switch is on and work this voice handed over may
+  holds only while the tasks part is set up and work this voice handed over may
   still be going (`agent_tasks::work_handed`, kept in memory, so the check
   reads nothing). Naming the work (`spoken_stop::names_agent_work`) means
   "the", "that", "this", "my" or "your", then up to three words naming it,
@@ -9284,8 +9020,7 @@ unchanged: it drops that task, and the model is not called.
   "telling" between them means the phrase is not the stop's object.
   "Stop, I need to work", "Stop talking about work", "Stop the job talk"
   and "Stop the task talk now" are stops of the lamp's talk. With
-  `LAMP_TASKS_NOW` off the check is never made, so the fixed line is
-  unchanged. With the switch off, or no work going, the stop gets the fixed line,
+  no tasks part, or no work going, the stop gets the fixed line,
   the conversation is closed and an ask with the agent is forgotten (the
   Reviewer-lead's P2 on #8996).
 
@@ -9430,7 +9165,7 @@ unchanged: it drops that task, and the model is not called.
   Task news' `stopped_as_asked` ("It's stopped now.", built in for a skill
   without it) as that one line, through the usual news gates, never as a
   stopped report. Past 30 s it stays quiet. An end of any other kind (done,
-  failed) is news as before. Only with `LAMP_TASKS_NOW` on, where
+  failed) is news as before. Only with the tasks part, where
   `stop_agent_task` is offered. Tests:
   `task_stop::tests::stop_told_unconfirmed_then_confirmed_is_told_once_within_30_s`,
   `task_stop::tests::stop_past_the_budget_is_marked_and_one_in_it_is_not`,
@@ -9498,11 +9233,11 @@ nothing is added to a turn's prompt but the one open-work line below.
   That note is for its own turn only. For the turns after it, the yes is
   kept in the history as the model's own confirm would be
   (`LAMP_HISTORY_KEEPS_CALLS`): a bare `confirm_agent_task` call, its
-  result told as `TASK_HANDED_OVER` ("handed over then and runs on its
-  own; a bare \"how far is it\", \"is it done\" or \"how's it going\" after
-  it is about it: call check_agent_task, which with no task answers the
-  newest work"). A model's own confirm that handed the task over is kept
-  with the same result. On c0a4 (ROW c0a4-5, L4s en), a yes taken in code
+  result told as `TASK_HANDED_OVER` ("handed over then, runs on its
+  own; a bare \"how far is it\", \"is it done\" or \"how's it going\" is
+  about it: call check_agent_task. A new ask, even in the same words,
+  needs its own start_agent_task"). A model's own confirm that handed
+  the task over is kept with the same result. On c0a4 (ROW c0a4-5, L4s en), a yes taken in code
   kept nothing, and the next turn's "how far is it?" got `calls=none` and
   "How far is what?"
   (`a_yes_taken_in_code_is_kept_as_a_handed_over_confirm_for_the_next_turn`,
@@ -9671,11 +9406,11 @@ work on the lamp, by its own engine or one the person named, gets the
 first-person line, never "your computer" (the first builder's P3 on
 #8510). Work queued behind earlier work still under way gets no line:
 lamp-tasks runs one at a time (OpenClaw direct's "waiting for the task
-before it to end", `LAMP_TASKS_OPENCLAW_DIRECT=on`; the one session's queue
-behind the running turn, `LAMP_TASKS_ONE_SESSION=on`), so the agent is busy,
-not waking, and the line would be false (Jarvis's P2 on #8510); with
-`LAMP_TASKS_BEHIND=on` such work is said so in the hand-over's own reply
-instead ([below](#work-behind-earlier-work-and-the-same-ask-again-8966-off-unless-lamp_tasks_behindon)). The ids
+before it to end"; the one session's queue
+behind the running turn), so the agent is busy,
+not waking, and the line would be false (Jarvis's P2 on #8510); such
+work is said so in the hand-over's own reply
+instead ([below](#work-behind-earlier-work-and-the-same-ask-again-8966)). The ids
 kept against a second line are the newest 8 only (`hand_wait::SAID_KEPT`).
 OpenClaw direct enqueues the turn at the hand-over, so its record reads
 `working` at once, while a cold gateway has not taken the turn yet (the
@@ -9700,13 +9435,11 @@ refuses says `lamp-voice: tasks: work N after 20 s: no line: the say service
 refused: <why>`, and one begun but not said, or let go, `... the line not
 said: <outcome>`.
 
-### Work behind earlier work, and the same ask again (#8966, off unless `LAMP_TASKS_BEHIND=on`)
+### Work behind earlier work, and the same ask again (#8966)
 
 On lamp-52e6 task 85 ran 695 s; task 86, handed over meanwhile, waited
 behind it with nothing said (`work 86 after 20 s: no line: behind earlier
-work`), and the same ask said again made task 87. With
-`LAMP_TASKS_BEHIND=on` (on in the product's `lamp-voice.service`, passed to
-the second route's worker only):
+work`), and the same ask said again made task 87. Now, always with the tasks part:
 
 - **Said in the hand-over's breath.** After the yes, `confirm_agent_task`
   reads `{"op":"work_list","limit":10}` once on the request socket, bounded
@@ -9760,9 +9493,9 @@ the second route's worker only):
   or unanswered, or the work not listed). Such a start is a new task, as
   before. Nothing handed over: nothing is read.
 
-Off, both answers are as before and nothing more is read. Tests:
+Tests:
 `agent_tasks::tests::work_handed_over_behind_earlier_work_is_said_so_in_the_hand_over`,
-`agent_tasks::tests::the_hand_over_is_as_before_with_nothing_ahead_unread_or_the_switch_off`,
+`agent_tasks::tests::the_hand_over_is_as_before_with_nothing_ahead_or_unread`,
 `agent_tasks::tests::a_repeat_of_waiting_work_joins_it_and_is_not_queued_twice`,
 `agent_tasks::tests::a_start_that_does_not_join_says_why`,
 `agent_tasks::tests::the_same_words_for_another_agent_or_session_do_not_join`,
@@ -9790,7 +9523,7 @@ the model also has `harness_status`. It answers "is Harness signed in?",
   - `computers`: each computer once, in the targets' order (targets with
     the same own name are one computer), with the agents it has by name.
     It is always called by its first alias (`office`), never by its own
-    name, `LAMP_TASKS_MACHINE_NAMES` or not, since a device name often holds
+    name, since a device name often holds
     a person's name (Thirteen's P2 on #6222; the first builder, 11 Nov). A target
     whose engine wasn't found there (`installed: false`, #5199), one whose
     alias isn't an alias's shape, and an engine the voice doesn't know are
@@ -9814,11 +9547,11 @@ the model also has `harness_status`. It answers "is Harness signed in?",
   is word for word as before (a test holds it).
 - **Who hears it.** Whoever asks the lamp hears the person's computers by
   alias (`office`) and their agents, never a computer's own name. The switch
-  stays off in the product until its played check (TWO READS).
+  is on in the product's `lamp-voice.service`.
 - **Tests** (`agent_tasks`):
   - `harness_status_is_declared_and_run_only_with_its_switch`;
   - `harness_status_says_the_sign_in_the_computers_and_the_work_as_counts`
-    (each `signed_in`, grouping, aliases only, names on or off, the cap, no task words, within
+    (each `signed_in`, grouping, aliases only, the cap, no task words, within
     500 ms of a local tasks part);
   - `harness_status_refused_says_it_lightly`;
   - `harness_status_signed_out_with_the_lamps_own_target_says_computers_need_the_sign_in`
@@ -10039,7 +9772,7 @@ never have asked or taken an answer on a lamp).
 - **A question talked over is asked at the next pause** (#5198): when the
   question's turn ends not heard whole, cancelled (the person talks over
   it: `cancel_reply`) or finished with its audio cut or unheard
-  (`heard_news`), the coordinator hands its news to `TaskNews::not_heard`.
+  (`heard_news`), the coordinator calls `NotHeard::not_heard` for that turn.
   A sign-in's question among it is offered again at once
   (`AskAgain::cut`), not 30 s later, so it is told at the next pause. It
   still counts toward `ASKED_MOST`: one talked over on its last telling is
@@ -10079,7 +9812,7 @@ them and before they are sent (`sign_in::leaving`, `leaving_text`):
   empty. The audio is untouched. So the coordinator's events, `voice/said`,
   the second route's history, the thread's file and the memory's journal
   never get them. On the second route a cut answer's played words
-  (`LAMP_SAID_AS_HEARD`) are that line too, and any other request's are
+  (`crate::said_as_heard`) are that line too, and any other request's are
   scrubbed (`keep_heard`);
 - **on Live, every later request of the session that heard it** leaves as
   "(words kept back: this conversation heard a sign-in code)"
@@ -10171,7 +9904,7 @@ The tasks part declares no `make_skill` or `put_on_made_skill`, and the
 worker's `--tasks-make-skill` flag is gone: `LAMP_MAKE_SKILL=on` alone gives
 the voice its own function, `make_skill` (`put_on_made_skill` is gone since
 #5977: a made skill goes on as soon as it is kept), with a tasks part or without one, and an
-app's typed skill (`LAMP_APP_MAKE_SKILL`) is made the same way, never handed
+app's typed skill is made the same way, never handed
 over as a task. With `LAMP_MAKE_SKILL_AGENT=on`, a voice make or an app's
 MAKE IT make the lamp's own model didn't make goes to the lamp's own Hermes
 in a skill run's namespace ("A voice make in a skill run's namespace",
@@ -10183,7 +9916,7 @@ by an earlier release, is never told: its answer is files.
   other stores, and removes each made skill put on in `/var/lib/lampOS/skills`
   (its `.package.json`) with its folder ([setup.md](setup.md)).
 
-### Asked of the staff, done by the lamp (#854, `LAMP_TASKS_ASKED=on`, on in the product)
+### Asked of the staff, done by the lamp (#854)
 
 On lamp-4ace on 2026-10-15 at 20:15 and 20:16 (one session, synthetic
 voice), "Hey Lamp, can you ask Claude Code to write a short story about a lamp
@@ -10201,8 +9934,8 @@ such work to be done there", which a story is easy to think is not; and with
 made out could only be left out or guessed: `chosen()` refuses a name that is
 none of the staff, but the enum never let the model send one.
 
-With `LAMP_TASKS_ASKED=on` (the provider worker's `--tasks-asked`, after
-`--tasks-lead-in`):
+Now (always, with the tasks part: the provider worker's `--tasks-asked`,
+after `--tasks-lead-in`):
 
 - `start_agent_task` is to be called whenever the person asks to have one of
   the staff do something ("ask Claude Code to …", "get Codex to …"),
@@ -10224,7 +9957,7 @@ With `LAMP_TASKS_ASKED=on` (the provider worker's `--tasks-asked`, after
   nothing. A name that is none of the staff is refused as before.
 - What is prepared, confirmed and sent to the tasks part is unchanged.
 
-Without the switch every function and session is as before
+Without `--tasks-asked` (a test's own place) every function and session is as before
 (`with_work_asked_of_the_staff_every_ask_is_a_hand_over_and_without_it_nothing_changes`);
 with it, `who` takes the staff's names as without it, and its description
 asks for the name meant, said in the read-back, with no question first
@@ -10242,8 +9975,8 @@ lamp-4ace keeps the switch on from 21:30.
 
 **Measured without a sound:** `lamp-voice provider-check CONFIG --hand-overs
 ROUNDS` writes #854's requests to the model, each in a session of its own,
-and counts how often each is handed over (`as_expected`), with the switch
-(`LAMP_TASKS_ASKED=on`, the note included) or without it
+and counts how often each is handed over (`as_expected`), with work asked of
+the staff handed over, the note included
 ([tools.md](tools.md#where-a-turn-with-a-function-call-spends-its-time-799)).
 The model reads the words there; on the lamp it hears them.
 
@@ -10308,7 +10041,7 @@ with the read-back. **Not shown yet.** Most likely wrong: the note alone may
 not hold the stories in a session that has already handed over, which only
 `handovers.sh` shows.
 
-### Named in the words, told in time (`LAMP_STAFF_NOTE=on`, on in the product)
+### Named in the words, told in time (always on)
 
 On lamp-4ace on 2026-10-16 (stack36, `LAMP_TASKS_WHO=on`,
 `LAMP_TASKS_ASKED=on`) "Hey Lamp, ask Codex to write a haiku about coffee."
@@ -10318,8 +10051,9 @@ poem about the sea" got a poem of its own. The session note, read at 22:35:20
 before the session opened at 22:35:22, named both of the staff. The model
 had what it needed and did the work itself all the same.
 
-With `LAMP_STAFF_NOTE=on` (the provider worker's `--staff-note`, after
-`--policy-holds-actions`; only with the tasks part), `crate::staff_note`:
+Always on (the provider worker's `--staff-note`, after
+`--policy-holds-actions`, always given; only with the tasks part),
+`crate::staff_note`:
 
 - **What is matched:** the service's transcript of the request whose input
   began last, all its pieces so far each time one comes
@@ -10334,8 +10068,6 @@ With `LAMP_STAFF_NOTE=on` (the provider worker's `--staff-note`, after
     I'm late", "which codec?"; the first builder on #1173);
   - "cloud" alone never ("save it to the cloud").
 
-  Without `LAMP_TASKS_WHO` the staff are not read and only Claude Code is
-  matched, since all work goes there.
 - **What the model is told** beside the request's sound: "(For you to know,
   not to answer: the person named Codex, one of the staff. If this is work
   for Codex, hand it over with start_agent_task; never do it yourself.)", or
@@ -10383,8 +10115,7 @@ With `LAMP_STAFF_NOTE=on` (the provider worker's `--staff-note`, after
   the switch on. If late is common, the next step is what `second_look`
   does: a first answer that is not a hand-over, for words naming the staff,
   is held and asked again with the note.
-- **`start_agent_task` says it too,** with work asked of the staff
-  (`LAMP_TASKS_ASKED=on`): its "The person chose who does it: never do the
+- **`start_agent_task` says it too:** its "The person chose who does it: never do the
   work yourself instead, …" becomes "The person chose who does it (a note may
   name them): never do the work yourself, never begin it, nor offer to."
   That is 9 bytes more. The longest description, three of the staff with the
@@ -10474,10 +10205,8 @@ and the transcript.
 The owner: "you are a boss with many employees (claude code, codex, etc) and
 lamp assists you in delegating tasks to them". So the person names who gets
 the work ("ask Codex to …", "have Claude Code …"), and nobody named is Claude
-Code. Off unless the voice's unit sets `LAMP_TASKS_WHO=on` (`--tasks-who`
-for the provider worker), for its first minute on lamp-4ace; once that has
-passed, it is to become the default, as `docs/joining.md` asks and the issue
-says. The product's voice unit sets it on; the code's default is still off.
+Code. Always on with the tasks part (the provider worker's `--tasks-who`,
+which the coordinator always passes).
 
 **What exists and what was taken.** `lamp-tasks` already took one target per
 alias, each with its engine (`claude` or `codex`), 1 to 8 of them; the voice
@@ -10497,7 +10226,7 @@ before it binds a task, is not seen: a receipt that does not leaves the task
 - `lamp-tasks` answers `{"op":"targets"}` on the request socket with each
   target's alias and engine, in alias order, and nothing of its machine or
   project. A read: it runs nothing and writes nothing.
-- The voice's provider worker, with the switch, reads that once as it starts
+- The voice's provider worker reads that once as it starts
   (waiting at most 300 ms, as for the memory) and again every 30 s on a
   thread of its own, so a tasks part started after the voice, or restarted
   with other targets, is seen by the next session, and opening a session
@@ -10507,8 +10236,7 @@ before it binds a task, is not seen: a receipt that does not leaves the task
   (`LAMP_TASKS_TARGET`) isn't among them, it says so once per change of the
   targets: `lamp-voice provider: no target 'office-claude' in the tasks
   part; it has 'office' (claude)`. So a setup or update that changes
-  `targets.json` shows before anyone asks (#1390). Without the switch the
-  staff aren't read, and only a refusal reads the targets.
+  `targets.json` shows before anyone asks (#1390).
 - The staff are the first target of each engine, in alias order (one per
   engine: a second machine with the same engine is not offered yet). With
   two or more, `start_agent_task` takes `who`, an enum of their names, and
@@ -10555,15 +10283,14 @@ was heard right and the lamp said "handing that to Claude Code". Its
 but the journal had no "work can go to" line: only the Live worker read the
 staff (`agent_tasks::start`), and the second worker never did. So
 `start_agent_task` had no `who`, and all work went to `LAMP_TASKS_TARGET`
-as Claude Code. The second worker now reads them as the Live worker does,
-with `LAMP_TASKS_WHO=on` (`second_provider::worker::start_tasks`).
+as Claude Code. The second worker now reads them as the Live worker does
+(`second_provider::worker::start_tasks`).
 
 With one target, `start_agent_task` still had no `who`, its description
 named only that agent, the staff's note matched only the staff, and the
-voice sent any call to the one there was. Off unless
-`LAMP_TASKS_NAMED_ONLY=on` (the provider worker's `--tasks-named-only`,
-after `--tasks-sign-in`, and only with `--tasks-who`). With it, once the
-staff are read:
+voice sent any call to the one there was. Now (the provider worker's
+`--tasks-named-only`, after `--tasks-sign-in`, and only with `--tasks-who`,
+both always passed with the tasks part), once the staff are read:
 
 - `who` is offered even with one of the staff, as an enum of every agent the
   voice knows (`agent_names()`: Claude Code, Codex, OpenCode, Devin and
@@ -10576,20 +10303,11 @@ staff are read:
   "Nothing was handed over: Codex isn't set up on this lamp. Say so plainly
   in a few words ("Codex isn't set up on this lamp."), and do not give the
   work to anyone else unless the person asks you to."
-- the staff's note (`LAMP_STAFF_NOTE`) matches any agent the voice knows, so
+- the staff's note matches any agent the voice knows, so
   "ask Codex" is noted as a hand-over where only Claude Code is set up.
 - nobody named is the default, as before; one of the staff named gets it.
 
-Checked on lamp-75c9 on 22 Oct, and on in the product
-(`LAMP_TASKS_NAMED_ONLY=on` in `lamp-voice.service`).
-
-**Without the switch, nothing changes.** Tests show that with it off, or on
-with the staff not yet read, or on with one target `office` for Claude Code,
-the three functions declared are exactly the ones before (compared with a
-copy of the old declaration), and the lines sent to the tasks part (`status`,
-`prepare` with target `office`, `status`, `confirm`) and what the model is
-told back are exactly the same, even if a `who` is given. The voice sends no
-`targets` request without the switch.
+Checked on lamp-75c9 on 22 Oct; always on now.
 
 **Tests** (host only, the second builder's Mac, Apple M2 Max, macOS 26.6.2,
 Rust 1.96.0): in the voice, `agent_tasks` has 14 tests, 9 of them new: the
@@ -10653,7 +10371,7 @@ at once.
    the folder. (With `--machine`, a `~/` path is read under the office
    computer's home.) Codex must be installed and signed in on the office
    computer for this.
-2. **The minute with the switch off.** Install this branch's `lamp-tasks` and
+2. **The minute with one target.** Install this branch's `lamp-tasks` and
    `lamp-voice` from its green ARM64 run, change nothing else, restart both.
    `printf '%s\n' '{"op":"targets"}' | lamp-tasks request --socket
    /run/lampos-tasks/request.sock` answers `office` / `claude`; a task by
@@ -10663,7 +10381,7 @@ at once.
    be 13 or less. The store keeps 16 tasks, every prepared one included; a full
    store lets its oldest finished task go, and refuses only when all 16 are
    still going; this run prepares three.
-4. **Switch on.** Keep the old file, write the new one with the id it holds,
+4. **Two targets.** Keep the old file, write the new one with the id it holds,
    and restart the tasks part (its watch is on unless `--no-watch`, so the
    news comes unasked):
 
@@ -10682,7 +10400,6 @@ at once.
    `codex`. Then add to `lamp-voice.service`, beside `LAMP_TASKS_DIR`:
 
    ```text
-   Environment=LAMP_TASKS_WHO=on
    Environment=LAMP_TASKS_TARGET=office-claude
    ```
 
@@ -10737,129 +10454,6 @@ How often the model names the right one from speech is not measured on a
 lamp; from written requests, `provider-check --hand-overs` scores each
 hand-over's place and engine, not only that it started (#6547,
 `docs/tools.md`).
-
-### A named ask is a hand-over (off unless `LAMP_TASKS_NAMED_ASK=on`, #1722)
-
-On lamp-4ace on 2026-10-21, with two of the staff read (Claude Code and Codex,
-#2297), played asks such as "Hey Lamp, ask Claude Code to write a two-line poem
-about the rain." went to `not_for_me` or were answered by the lamp itself
-("poetry's mine to write, no need to ask anyone"), 0 to 3 of 3 per run. The
-person named who should do it; the lamp refused anyway.
-
-With `LAMP_TASKS_NAMED_ASK=on` (the voice passes it to the second route's
-worker only, through `second_route_worker_environment`, and that worker reads
-it; with the tasks part on), a spoken turn's first chat round whose last message is the person's words,
-and whose words ask one of the staff by name to do something, is sent with
-`tool_choice: {"type": "function", "function": {"name": "start_agent_task"}}`
-(`agent_tasks::named_ask`, `second_provider::worker::named_asks`,
-`net::Chat::forcing`). The model still writes the task; it can't decline the
-hand-over or do the work itself. A round after a call ends with the call's
-result and is asked as before.
-
-- **Asks:** "ask", "tell", "get" or "have" right before the agent's whole name
-  with "to" after it ("ask Claude Code to …", "tell Codex to …"), a place
-  allowed before "to" ("ask Claude Code on my office computer to …": the word
-  right after the name is "on", "at", "in" or "from", and "to" comes within
-  the 6 words after it), or "can", "could", "would" or "will" "you ask/get
-  <name> …".
-- **As speech to text hears them** (b0934 on lamp-4ace, 2026-10-21): the name
-  in any case and as misheard (`Kind::heard` beside `KINDS`): Claude Code as
-  "cloud code", "Claude Coat", "Claude Cold", "clawed code" or "ClaudeCode";
-  Codex as "code X", "codecs" or "Kodex". A misheard form counts only with
-  "ask" or "tell": "get" and "have" are for the true names ("Claude Code",
-  "ClaudeCode", "Codex"), since "I can't get codecs to work" is ordinary
-  English. "ask <name> …" with no "to" where a sentence starts ("Ask Claude
-  Code write a poem.", "…. Ask Codex, write a haiku."), unless a "?" or "."
-  comes right after the name ("Ask Claude Code? No, never mind." is none; a
-  comma is no stop). "asked", "sk" or "k" for "ask", only as the line's
-  first word, after nothing but "Hey Lamp," or the like ("Asked Claude Code
-  to …", "sk Claude Code to …"); "k" only with "to" after the name, since it
-  is also an "OK" ("K, Claude Code finished?" is none). After a subject it is a report and no ask ("I asked
-  Claude Code to do it yesterday, is it done?"). A line that opens "Asked
-  Claude Code to …" is taken as an ask even when the person meant a report.
-- **Not asks:** a mention ("I told Claude Code yesterday", "is Codex done?",
-  "what did Claude Code say?", "did you ask Codex to …", "tell Claude Code I'm
-  late", "Claude Code's answer", "get Codex's answer", "have Claude Code's PR
-  reviewed", "I'll ask Claude Code later"), a negation right before the verb
-  ("don't ask Claude Code to …", "do not tell …", "never ask Codex to …", "not
-  get …"), a question the person asks themself ("should I ask Claude Code to
-  …", "shall I …", "do I …"), a name not of the staff ("ask Devin to …" when
-  Devin isn't set up), a heard form with no asking word ("the cloud code is
-  broken", "a cold coat"), a clipped name ("Claude Co"; the staff's note still
-  hears it).
-  With none of the staff read, only Claude Code.
-- **The trade:** the rules can let through a line said to someone else (in a
-  quiet room without `LAMP_SPOKEN_TO`, or as a conversation going on). Today the
-  model can still say such a line wasn't for the lamp (`not_for_me`). When it
-  names an agent ("…, ask Claude Code to fix the build"), forcing takes that
-  away: it becomes a prepared hand-over and a question to the room. The heard
-  yes still guards the start: `start_agent_task` only prepares, and nothing
-  runs without a later yes heard within 120 s.
-- **Off:** the request is the same as before, word for word (a test compares
-  the bodies). `tool_choice` is never sent with a held line's named functions.
-- **The relay:** checked on lamp-06c1 on 2026-10-21 at 03:4x: the relay's
-  DeepSeek chat, thinking off, called the function `tool_choice` named on "What's two plus two?"
-  3 of 3, and none of 3 without it.
-- **Who does it** (played test b0701 on lamp-4ace, #1722, 2026-10-21 07:19):
-  forced, "Hey Lamp, can you ask Claude Code on my office computer to write a
-  short story …" went to Codex. The words matched (Claude Code). The force named
-  only the function, so the model chose `who`. Now the forced round's
-  `start_agent_task` is told only the agent the words name: `who` gets that one
-  value in its `enum` and is required (`net::Forced`). A round 1 call whose
-  `who` names another agent, or nobody, is given to the named agent before the
-  tasks part prepares it (`second_provider::Engine::asking_by_name`).
-- **Several asked** (the reviewer on #2410: "Hey Lamp, ask Codex to check the
-  build and ask Claude Code to write a poem." gave both calls to Claude Code):
-  `named_ask` gives every agent of the staff the words ask, once each, in the
-  order the words ask them. With two or more, round 1 is still forced to
-  `start_agent_task`, but `who` is told as declared, nothing pinned. Each
-  round 1 call whose `who` is one of the asked agents keeps it. A call that
-  names nobody, or an agent the words don't ask, goes to the first asked agent,
-  in word order, that no round 1 call names yet, or else the first asked
-  (`second_provider::given_to_the_named`). So a line's two tasks, one naming
-  Codex and one nobody, go one to each, not both to the first named.
-- **The journal**, once per line, with no words: `named ask: matched <agent>`
-  (several in word order: `matched Codex, Claude Code`), plus, for each agent
-  a call was given to, `; the call named another agent, given to <agent>` or
-  `; the call named nobody, given to <agent>`; `named ask: no match (<n> words)`;
-  `named ask: matched <agent>, not applied: round 1 called <functions>, not
-  start_agent_task` (or `answered in words`); and, for a line held back,
-  `named ask: matched <agent>, not applied: the line is held`.
-- **Over the lamp's voice** (b0701, request 58: "Hey Lamp, ask Codex to write
-  a haiku about coffee.", said while the lamp spoke, a stop phrase heard, then
-  `not_for_me`): every line the second route answers is forced the same way.
-  Over the lamp's voice, after a stop and as a conversation going on, its notes
-  go before the person's words, which stay last. That line's words match
-  (Codex), and the relay keeps `tool_choice` (above). So request 58 most likely
-  asked with other words than those. A stop phrase heard over the lamp abandons
-  the line then being heard until its end (`coordinator/hand.rs`, `cancel`, then
-  `InputAdmission::abandon_until_end`), so the next request can be only the rest
-  of what was said. The journal line now shows which: `no match` with its word
-  count, or `matched` and what round 1 did.
-
-**The probe** (`cargo run -p lamp-voice --example probe_handover`, run where
-the voice runs, as root, with the voice unit's tasks switches): each played ask
-as a spoken turn's first round, the system message, staff note, call note,
-functions and chat the second worker builds, with two of the staff held as the
-tasks part would answer. With `PROBE_HANDOVER_HISTORY=on`, each run first asks
-"tell me a story about a clever fox, at least eight sentences" and keeps the
-real answer in the thread as an exchange. It prints counts only. On lamp-06c1
-on 2026-10-21, 10 runs per line:
-
-| Wording | Story first | Rain poem | Sea poem | Haiku (Codex) |
-|---|---|---|---|---|
-| A (today's note) | no | 10/10 | 10/10 | 10/10 |
-| B (#2337, reverted) | no | 10/10 | 9/10 (1 self) | 10/10 |
-| C (rule first) | no | 10/10 | 10/10 | 10/10 |
-| A | yes | 10/10 | 10/10 | 10/10 |
-| B | yes | 10/10 | 10/10 | 9/10 (1 self) |
-| C | yes | 10/10 | 10/10 | 10/10 |
-| D (A, `LAMP_TASKS_NAMED_ASK=on`) | yes | 10/10 | 10/10 | 10/10 |
-
-So the probe doesn't reproduce lamp-4ace's 0 of 3: what the played run sends
-beyond it (the memory's notes, the skills' lines, the web search's functions,
-the name heard) isn't in it. D makes the hand-over not depend on that. Not
-played on a lamp yet.
 
 ## Progress on the bus (`serve --progress`, #732)
 
@@ -11227,9 +10821,7 @@ confirmed: while queued, while watched, or once settled, cancelled or not
 sent in this boot.
 
 **Steps, while they are read.** The transcript reader (`steps.rs`, "An
-agent's steps" below) reads while lamp-peek's monitor flag is there or with
-`LAMP_TASKS_STEPS=on` (#9211; before it, with the switch only, #7930:
-`steps::switched`, `no_steps_read_with_the_switch_off_and_no_peek_flag`).
+agent's steps" below) reads only while lamp-peek is in monitor mode (`peek/monitor`).
 Not read, a record's `step` stays empty and its `tools` come from `harness
 show` alone. Read, each OpenClaw tool call read also goes to its task's record
 (`steps::deliver`): only the call's number and the tool's name, never its
@@ -11258,7 +10850,7 @@ nothing.
 | `updated_ms` | When the record last changed, in Unix ms |
 | `elapsed_s` | From `started_ms` to now, or to when it was first seen over |
 | `last_active_ms` | When Harness last saw its agent active, in Unix ms (from `ps`); null when not known |
-| `tools` | The tools the agent used: the larger of `harness show`'s count and the tool calls read from the transcript (only while steps are read: lamp-peek's monitor flag there, or `LAMP_TASKS_STEPS=on`) |
+| `tools` | The tools the agent used: the larger of `harness show`'s count and the tool calls read from the transcript (only while steps are read: lamp-peek in monitor mode (`peek/monitor`)) |
 | `step` | The latest tool call, `{"n","tool"}`: its step number and the tool's name only, never its arguments or result; null when none was read (always, while steps are not read) |
 | `done` | Whether the work is over (`stopped`, `failed`, `done`, `timed_out`, `cancelled`) |
 | `waiting` | Not yet handed to its agent though `state` reads `working`: true while the watch's read is `starting` or `installing` (OpenClaw direct's turn queued on a cold gateway; a Harness agent on a computer still coming up, its `ps` read at once after the hand-over) and the store says no state of its own; else false (#8510). `state` is unchanged by it |
@@ -11339,7 +10931,7 @@ Tests: `a_task_record_is_opened_updated_then_overwritten_by_a_later_observation`
 `an_unknown_id_has_no_record` (`works.rs`);
 `a_task_handed_over_is_on_the_work_records_queued_working_then_done`
 (`engine.rs`); `a_work_record_gets_its_step_and_the_bus_the_whole_step`
-(`steps/tests.rs`); `no_steps_read_with_the_switch_off_and_no_peek_flag` (`runtime.rs`);
+(`steps/tests.rs`); `no_steps_read_with_the_switch_off_and_peek_not_in_monitor_mode` (`runtime.rs`);
 `the_work_operations_take_an_id_or_a_limit_and_nothing_else`
 (`protocol.rs`). The work-records ROW kit (legs L0, L1, L2, L4, L4s, HW and
 the put-back; drop-ins under `/run`, so a reboot drops them while the test
@@ -11348,7 +10940,7 @@ one; `--lock-holder` and `--lock-session`, or `LAMP_LOCK_HOLDER` and
 `LAMP_LOCK_SESSION`, required):
 [tools/played/README.md](../tools/played/README.md#the-work-records-row-7930-part-1).
 
-### An agent's steps (`tasks/step`, #7267, while lamp-peek's monitor flag is there or with `LAMP_TASKS_STEPS=on`)
+### An agent's steps (`tasks/step`, #7267, monitor mode only)
 
 While a task lamp-tasks started on the lamp's own OpenClaw is watched,
 lamp-tasks reads that session's transcript every second and puts each step
@@ -11357,15 +10949,9 @@ OpenClaw's own record, with one event per call, and the code is in
 `crates/tasks/src/steps.rs`. The `about` line above is not enough for this:
 it is a 3 × 140-character summary with no tool names, read every 30 s.
 
-- **When steps are read (#9211):** while lamp-peek's monitor flag
-  `/run/lampos-peek/monitor` is there (`steps::wanted`,
+- **When steps are read (#9211):** while lamp-peek says monitor mode on `peek/monitor` (`steps::wanted`,
   `lamp_ipc::monitor::on`), looked at again at every pass of the store's
-  owner and every 100 ms look of the steps' thread (one `lstat`, never
-  kept), since a step's words go only to peek's socket in monitor mode. The
-  switch `LAMP_TASKS_STEPS`, `on` exactly, reads them whatever the flag: a
-  developer's force-on. It is off unless set, and off in the product unit,
-  where its line in `deploy/product/lamp-tasks.service` is a comment. With
-  neither, nothing is read, the store's owner does not hand the watched
+  owner and every 100 ms on the steps thread. Outside monitor mode nothing is read, the store's owner does not hand the watched
   tasks over, the steps' thread lets every task go, and a work record's
   `step` stays empty ("Work records" above, #7930). The topic is declared
   at its first step, so a lamp whose steps are never read never makes it.
@@ -11409,8 +10995,7 @@ it is a 3 × 140-character summary with no tool names, read every 30 s.
   the `session_nodes` row whose `session_key` ends `:harness-<agentId>`
   (case ignored), and its events are the `transcript_events` rows with
   that row's `current_session_id`, read by `seq`.
-- **A task handed straight to the gateway (#9211,
-  `LAMP_TASKS_OPENCLAW_DIRECT`):** it has no Harness session. Every such
+- **A task handed straight to the gateway (#9211):** it has no Harness session. Every such
   task runs in lamp-tasks' one kept session, the `session_nodes` row keyed
   `agent:main:lamp` (`lamp_agent_gateway::openclaw::SESSION_KEY`, case
   ignored, `steps::kept`), as a run of its own, `lamp-<launch name>-<n>`
@@ -11507,7 +11092,7 @@ it is a 3 × 140-character summary with no tool names, read every 30 s.
   subscribe in, so each step goes on `tasks/step` with `args` and `result`
   empty (`TaskStep::without_words`). The step whole, its words in it, goes
   only to lamp-peek's words socket, `/run/lampos-peek/words.sock`, and only
-  while lamp-peek's monitor flag `/run/lampos-peek/monitor` is there,
+  while lamp-peek says monitor mode on `peek/monitor`,
   looked at before each step (`lamp_ipc::monitor::send_words`). It is
   handed over only to a listener the kernel names `lamp-peek.service` as
   `lampos` (`SO_PEERCRED` and its cgroup), and lamp-peek takes it only
@@ -11603,7 +11188,7 @@ Tests (`crates/tasks/src/steps/tests.rs`):
 - `a_direct_tasks_steps_come_from_the_kept_session_by_its_run_id` (#9211)
 - `a_direct_tasks_steps_without_a_run_id_are_its_window` (#9211)
 - `overlapping_direct_runs_take_no_event_without_a_run_id` (#9211)
-- `steps_are_read_only_while_peeks_monitor_flag_is_there` (#9211)
+- `steps_are_read_only_while_peek_is_in_monitor_mode` (#9211)
 - `back_to_back_direct_runs_never_give_the_next_ones_event_to_the_first` (#9211)
 
 In `lamp-skills`, `a_skill_reads_and_does_only_what_its_permissions_declare`
@@ -11613,10 +11198,8 @@ refuses a skill that lists `tasks/step`. Not tried on a lamp.
 
 Built by the second builder on 2026-10-15, in `crates/voice/src/task_news.rs`
 (the voice is the first builder's; the change stays in that file). **Off
-unless the voice starts with `LAMP_PROGRESS_NEWS=on`** or `on,still` (and
-the tasks part is set, `LAMP_TASKS_DIR`, as for all task news). `still`
-alone turns on only the still-working beats ("Still-working beats",
-below), not this.
+unless the voice starts with `LAMP_PROGRESS_NEWS=on`** and the tasks directory is set.
+Elapsed time alone never schedules an update.
 
 - **What is listened to.** `policy/decisions` and `tasks/status`, on the
   lamp's bus (`LAMP_BUS_ROOT`, or `/run/lampos-bus`), by a thread of its own,
@@ -11702,13 +11285,10 @@ and words that come back past it are let go
 "Told" here is offered and taken by `TaskNews::tell`, as the coordinator
 takes it: the coordinator, the model and the sound are not in these tests.
 
-### Still-working beats
+### Still-working beats (historical)
 
-With `LAMP_PROGRESS_NEWS=still` (on in the product unit) or `on,still`,
-during a long task the lamp says briefly that it is still on it. No
-policy decision is asked: the same progress thread reads `tasks/status`
-(without `on`, it subscribes to no `policy/decisions`). The value is read
-exactly: words other than `on` and `still` (`on,off`) turn nothing on.
+The product no longer enables these timers. The former values `still` and
+`on,still` are ignored. The following describes the historical test fixture.
 
 - **When.** Each task shown `working` is counted from its hand-over: when
   the voice first saw it at work. Its `working_s` is not used, since it
@@ -11720,15 +11300,11 @@ exactly: words other than `on` and `still` (`on,off`) turn nothing on.
   does not tick like a clock. Each
   beat after the first comes 0, 1 or 2 thirtieths of `EVERY` later by the
   task's number (0, 3 or 6 s by default), so two tasks' beats seldom fall
-  together. At most `MOST` beats a task:
-  `LAMP_PROGRESS_STILL_FIRST_S` (60, 1 to 3600; 30 until #9308, when the
-  product owner chose "quieter"),
-  `LAMP_PROGRESS_STILL_EVERY_S` (90, 1 to 3600, and at least 20:
-  `EVERY_LEAST_S`, a value under it is 20 with a journal line, so the gap
-  is always over the 15 s quiet window and never the 10 s a beat waits
-  after talk; #8977 review) and
-  `LAMP_PROGRESS_STILL_MOST` (2, 1 to 20; 4 until #9308); a value out of range or not a
-  whole number is its default, with a journal line. A beat not said within
+  together. At most `MOST` beats a task. The three are fixed in code
+  (`task_news::Still::PRODUCT`; their settings are gone): `FIRST` 60 s
+  (30 until #9308, when the product owner chose "quieter"), `EVERY` 90 s
+  (over the 15 s quiet window, checked at build, and never the 10 s a
+  beat waits after talk; #8977 review) and `MOST` 2 (4 until #9308). A beat not said within
   15 s of its time (`BEAT_LATE`, or `EVERY` if shorter; 10 s until 28 Nov,
   when on lamp-ee17 all three beats of a long task were dropped) is dropped, never
   said late or twice: on lamp-ee17 (27 Nov) one held 12 s was said 4 s
@@ -11957,10 +11533,7 @@ no speech receipt is invented, and ordinary tasks still wait for their telling.
 Working tasks and needs-input observations do not gain an early pane release.
 Voice skips all unsolicited
 task-news paths for these tasks, including progress, so the program can present
-the answer once. Periodic still-working beats also check task metadata, even
-when progress has not changed and the beat would use fixed words. Missing or
-mismatched task metadata suppresses that beat; a valid older Tasks response
-without no_news retains ordinary behavior. See
+the answer once. See
 [the slow bridge contract](../dev/think-slow.md). Existing
 unmarked jobs are not migrated. `say:true` permits the ordinary quiet/presence
 and other Task news gates to speak; it does not bypass them or call `voice/say`,

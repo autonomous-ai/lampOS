@@ -14,11 +14,8 @@
 //! so no line waits on a file. The lamp's zone is not one of
 //! them: `Asia/Ho_Chi_Minh` is Hanoi's too, so a place belongs in the unit's
 //! words.
-use std::sync::{Mutex, OnceLock};
-use std::time::Duration;
+use std::sync::OnceLock;
 
-/// Where the worker reads the switch.
-pub const ENVIRONMENT: &str = "LAMP_SECOND_KNOWN_NAMES";
 /// The lamp's own name, which the query always gives first.
 pub const NAME: &str = "Lamp";
 /// At most this many terms after the lamp's name. Deepgram takes 100 and
@@ -27,16 +24,14 @@ pub const MOST: usize = 49;
 /// A term is at most this many characters: setup's own limit for a name
 /// (`person::MOST_CHARS`).
 pub const MOST_CHARS: usize = 64;
-/// How often the names are read again.
-pub const READ_EVERY: Duration = Duration::from_secs(60);
 
 // Registered only in the normal voice worker. The separate interruption listener keeps its
 // own hints. Read the effective catalogs at connection time, including after a kit push/remove.
 static SKILLS: OnceLock<crate::tools::Settings> = OnceLock::new();
 
-pub(super) async fn for_stream(fixed: &[String]) -> Vec<String> {
+pub(super) async fn with_current_catalog(terms: Vec<String>) -> Vec<String> {
     let settings = SKILLS.get().filter(|_| crate::skill_named::speech_on());
-    with_catalog(listening(fixed), settings.cloned()).await
+    with_catalog(terms, settings.cloned()).await
 }
 
 async fn with_catalog(
@@ -60,31 +55,24 @@ async fn with_catalog(
     terms
 }
 
-static NAMES: OnceLock<Mutex<Vec<String>>> = OnceLock::new();
-
-/// The names the lamp knows, as last read; none until
-/// [`start_from_environment`] has read them, or without the switch. Never
-/// waits.
-pub fn known() -> Vec<String> {
-    NAMES
-        .get()
-        .and_then(|names| names.try_lock().ok().map(|names| names.clone()))
-        .unwrap_or_default()
-}
-
 /// What a stream listens for after the lamp's name: the unit's words
 /// (`fixed`), then the words of a skill's make with [`SKILL_ENVIRONMENT`]
 /// on ([`SKILL_TERMS`]), then the owner's place's names from the app, with
 /// `LAMP_OWNER_PLACE=on` (`crate::owner_place::terms`, #4333), then the
-/// names the lamp knows ([`known`]), then the installed apps' titles with
-/// `LAMP_APP_KNOWN` on ([`app_terms`]), each once.
+/// names the lamp knows ([`known`]), each once.
 pub fn listening(fixed: &[String]) -> Vec<String> {
-    listening_with(fixed, skill_terms_on(), &crate::app_known::titles())
+    // Not with `LAMP_SECOND_LINE_KEY_TERMS=plain` (#9658/#9695).
+    listening_with(fixed, skill_terms_on())
 }
 
-/// [`listening`], with the words of a skill's make (`skill`) or without,
-/// and the installed apps' titles (`apps`) last ([`app_terms`]).
-fn listening_with(fixed: &[String], skill: bool, apps: &[String]) -> Vec<String> {
+/// The interruption listener keeps the enabled skill terms even when ordinary
+/// request lines omit them in the paired plain-key-terms trial.
+pub(super) fn for_stops(fixed: &[String]) -> Vec<String> {
+    listening_with(fixed, skill_terms_on())
+}
+
+/// [`listening`], with the words of a skill's make (`skill`) or without.
+fn listening_with(fixed: &[String], skill: bool) -> Vec<String> {
     gather(
         fixed
             .iter()
@@ -95,49 +83,8 @@ fn listening_with(fixed: &[String], skill: bool, apps: &[String]) -> Vec<String>
                     .filter(|_| skill)
                     .map(|term| (*term).to_owned()),
             )
-            .chain(crate::owner_place::terms())
-            .chain(known())
-            .chain(app_terms(apps)),
+            .chain(crate::owner_place::terms()),
     )
-}
-
-/// The installed apps' titles as terms speech to text listens for, with
-/// `LAMP_APP_KNOWN=on` (`crate::app_known`, the owner's ask of 30 Nov):
-/// each without a bracketed suffix ("Gym Coach (beta)" is "Gym Coach"),
-/// only in Latin script, which the lamp's Deepgram languages take as a
-/// term to boost, and each once ([`gather`]).
-pub fn app_terms(titles: &[String]) -> Vec<String> {
-    gather(
-        titles
-            .iter()
-            .map(|title| without_suffix(title))
-            .filter(|title| latin(title))
-            .map(str::to_owned),
-    )
-}
-
-/// `title` without the bracketed parts at its end: "Gym Coach (beta)",
-/// "Timer [Beta]".
-fn without_suffix(title: &str) -> &str {
-    let mut title = title.trim();
-    while let Some(open) = match title.chars().last() {
-        Some(')') => title.rfind('('),
-        Some(']') => title.rfind('['),
-        _ => None,
-    } {
-        title = title[..open].trim_end();
-    }
-    title
-}
-
-/// Whether every letter of `term` is a Latin one, accents and Vietnamese's
-/// marks included.
-fn latin(term: &str) -> bool {
-    term.chars().all(|c| {
-        !c.is_alphabetic()
-            || c.is_ascii_alphabetic()
-            || matches!(c, '\u{00C0}'..='\u{024F}' | '\u{1E00}'..='\u{1EFF}')
-    }) && !term.chars().any(|c| matches!(c, '\u{00D7}' | '\u{00F7}'))
 }
 
 /// `on` only; off unless set. Speech to text listens for the words a
@@ -163,10 +110,7 @@ pub fn on(value: Option<&str>) -> bool {
     value == Some("on")
 }
 
-/// With the switch on, the names are read now and every [`READ_EVERY`]
-/// after, on a thread of their own: the setup name, and the agents' names
-/// when the worker hands work over (`staff`). Once a process; a second call
-/// changes nothing.
+/// Keep skill terms available when the worker can run skills.
 pub fn start_from_environment(settings: &crate::tools::Settings) {
     if crate::skill_named::speech_on() && (settings.skills.is_some() || settings.exec.is_some()) {
         let _ = SKILLS.set(crate::tools::Settings {
@@ -174,38 +118,6 @@ pub fn start_from_environment(settings: &crate::tools::Settings) {
             exec: settings.exec.clone(),
             ..Default::default()
         });
-    }
-    let staff = settings.tasks.is_some();
-    if !on(std::env::var(ENVIRONMENT).ok().as_deref()) || NAMES.get().is_some() {
-        return;
-    }
-    let names = NAMES.get_or_init(|| Mutex::new(Vec::new()));
-    let started = std::thread::Builder::new()
-        .name("lamp-voice-known-names".into())
-        .spawn(move || {
-            let mut said = None;
-            loop {
-                let agents = crate::agent_tasks::agent_names()
-                    .into_iter()
-                    .filter(|_| staff)
-                    .map(str::to_owned);
-                let read = gather(crate::person::from_environment().into_iter().chain(agents));
-                // Said when the count changes: never the names.
-                if said != Some(read.len()) {
-                    eprintln!(
-                        "lamp-voice second: speech to text listens for {} names the lamp knows",
-                        read.len()
-                    );
-                    said = Some(read.len());
-                }
-                if let Ok(mut held) = names.lock() {
-                    *held = read;
-                }
-                std::thread::sleep(READ_EVERY);
-            }
-        });
-    if let Err(error) = started {
-        eprintln!("lamp-voice second: the names the lamp knows are not listened for: {error}");
     }
 }
 
@@ -328,10 +240,7 @@ mod tests {
             ["Hanoi", "desk lamp", "Minh", "Sam", "Ngọc Anh"]
         );
         // Nothing read in this process: the unit's words alone.
-        if NAMES.get().is_none() {
-            assert_eq!(listening(&fixed), fixed);
-            assert!(known().is_empty());
-        }
+        assert_eq!(listening(&fixed), fixed);
     }
 
     #[test]
@@ -364,75 +273,24 @@ mod tests {
     #[test]
     fn the_words_of_a_skills_make_follow_the_units_own_with_the_switch() {
         let fixed = ["Hanoi", "Skill"].map(String::from);
-        if NAMES.get().is_none() {
-            assert_eq!(listening_with(&fixed, false, &[]), fixed);
-            assert_eq!(
-                listening_with(&fixed, true, &[]),
-                ["Hanoi", "Skill", "make a skill", "new skill"]
-            );
-        }
+        assert_eq!(listening_with(&fixed, false), fixed);
+        assert_eq!(
+            listening_with(&fixed, true),
+            ["Hanoi", "Skill", "make a skill", "new skill"]
+        );
         for term in SKILL_TERMS {
             assert_eq!(gather([term.to_owned()]), [term], "{term}");
         }
         let full: Vec<String> = (0..crate::second_config::MOST_KEY_TERMS)
             .map(|n| format!("Place {}", char::from(b'a' + n as u8)))
             .collect();
-        let heard = listening_with(&full, true, &[]);
+        let heard = listening_with(&full, true);
         assert!(heard.len() <= MOST, "{}", heard.len());
         assert!(
             SKILL_TERMS
                 .iter()
                 .all(|term| heard.iter().any(|said| said == term))
         );
-    }
-
-    /// The owner's ask of 30 Nov: on lamp-9adf "let's do squats with Gym
-    /// Coach" came back "Let's do plus with 10 codes.". An installed app's
-    /// title is listened for, once, without a "(beta)"-style suffix, and
-    /// never in a script other than Latin's; after every other term, so
-    /// none of theirs is pushed out, and within the bound.
-    #[test]
-    fn an_installed_apps_title_is_listened_for_once_without_its_suffix() {
-        let titles = [
-            "Gym Coach (beta)",
-            "gym coach",
-            "Focus Timer [Beta]",
-            "Huấn Luyện Viên",
-            "東京ガイド",
-            "Plant Care 2",
-            "(beta)",
-        ]
-        .map(String::from);
-        assert_eq!(
-            app_terms(&titles),
-            ["Gym Coach", "Focus Timer", "Huấn Luyện Viên"]
-        );
-        if NAMES.get().is_none() {
-            let fixed = ["Hanoi"].map(String::from);
-            let heard = listening_with(&fixed, false, &titles);
-            assert_eq!(heard[0], "Hanoi");
-            assert_eq!(
-                heard
-                    .iter()
-                    .filter(|term| term.eq_ignore_ascii_case("Gym Coach"))
-                    .count(),
-                1,
-                "{heard:?}"
-            );
-            let full: Vec<String> = (0..MOST)
-                .map(|n| {
-                    format!(
-                        "Place {}",
-                        char::from(b'a' + (n % 26) as u8)
-                            .to_string()
-                            .repeat(1 + n / 26)
-                    )
-                })
-                .collect();
-            let heard = listening_with(&full, true, &titles);
-            assert_eq!(heard.len(), MOST);
-            assert_eq!(heard[..full.len().min(MOST)], full[..full.len().min(MOST)]);
-        }
     }
 
     #[test]

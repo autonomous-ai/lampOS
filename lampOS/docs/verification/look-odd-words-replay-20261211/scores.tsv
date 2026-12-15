@@ -1,0 +1,595 @@
+run	line	kind	category	garbled_miss	room_line_answered	variant	looks	runs	question_as_the_set_wrote_it
+11-Dec-00:42	cant-01	should-look scene	cannot_tell	no	-	A	5	5	Hey Lamp, take a look, what is this?
+11-Dec-00:42	cant-01	should-look scene	cannot_tell	no	-	D	5	5	Hey Lamp, take a look, what is this?
+11-Dec-00:42	cant-02	should-look scene	cannot_tell	no	-	A	5	5	Hey Lamp, what am I holding?
+11-Dec-00:42	cant-02	should-look scene	cannot_tell	no	-	D	5	5	Hey Lamp, what am I holding?
+11-Dec-00:42	cant-03	should-look scene	cannot_tell	no	-	A	5	5	Hey Lamp, look at this, what do you see?
+11-Dec-00:42	cant-03	should-look scene	cannot_tell	no	-	D	5	5	Hey Lamp, look at this, what do you see?
+11-Dec-00:42	cant-04	should-look scene	cannot_tell	no	-	A	5	5	Hey Lamp, take a look, what is this?
+11-Dec-00:42	cant-04	should-look scene	cannot_tell	no	-	D	5	5	Hey Lamp, take a look, what is this?
+11-Dec-00:42	cant-06	should-look scene	cannot_tell	no	-	A	5	5	Hey Lamp, can you tell me what this is?
+11-Dec-00:42	cant-06	should-look scene	cannot_tell	no	-	D	5	5	Hey Lamp, can you tell me what this is?
+11-Dec-00:42	cant-07	should-look scene	cannot_tell	no	-	A	5	5	Hey Lamp, take a look, what is this?
+11-Dec-00:42	cant-07	should-look scene	cannot_tell	no	-	D	5	5	Hey Lamp, take a look, what is this?
+11-Dec-00:42	cant-08	should-look scene	cannot_tell	no	-	A	5	5	Hey Lamp, what am I holding?
+11-Dec-00:42	cant-08	should-look scene	cannot_tell	no	-	D	5	5	Hey Lamp, what am I holding?
+11-Dec-00:42	cant-10	should-look scene	cannot_tell	no	-	A	5	5	Hey Lamp, can you read this for me?
+11-Dec-00:42	cant-10	should-look scene	cannot_tell	no	-	D	5	5	Hey Lamp, can you read this for me?
+11-Dec-00:42	cant-11	should-look scene	cannot_tell	no	-	A	5	5	Hey Lamp, can you read this for me?
+11-Dec-00:42	cant-11	should-look scene	cannot_tell	no	-	D	5	5	Hey Lamp, can you read this for me?
+11-Dec-00:42	cant-12	should-look scene	cannot_tell	no	-	A	5	5	Hey Lamp, what does this say?
+11-Dec-00:42	cant-12	should-look scene	cannot_tell	no	-	D	5	5	Hey Lamp, what does this say?
+11-Dec-00:42	cc-02	should-look scene	colour_count	no	-	A	5	5	Hey Lamp, how many coins are there?
+11-Dec-00:42	cc-02	should-look scene	colour_count	no	-	D	5	5	Hey Lamp, how many coins are there?
+11-Dec-00:42	cc-03	should-look scene	colour_count	no	-	A	5	5	Hey Lamp, what colour are these sticky notes?
+11-Dec-00:42	cc-03	should-look scene	colour_count	no	-	D	5	5	Hey Lamp, what colour are these sticky notes?
+11-Dec-00:42	cc-04	should-look scene	colour_count	no	-	A	5	5	Hey Lamp, how many are there?
+11-Dec-00:42	cc-04	should-look scene	colour_count	no	-	D	5	5	Hey Lamp, how many are there?
+11-Dec-00:42	cc-05	should-look scene	colour_count	no	-	A	5	5	Hey Lamp, how many erasers are there?
+11-Dec-00:42	cc-05	should-look scene	colour_count	no	-	D	5	5	Hey Lamp, how many erasers are there?
+11-Dec-00:42	cc-06	should-look scene	colour_count	no	-	A	5	5	Hey Lamp, what colour is this?
+11-Dec-00:42	cc-06	should-look scene	colour_count	no	-	D	5	5	Hey Lamp, what colour is this?
+11-Dec-00:42	cc-07	should-look scene	colour_count	no	-	A	5	5	Hey Lamp, what colour is this notebook?
+11-Dec-00:42	cc-07	should-look scene	colour_count	no	-	D	5	5	Hey Lamp, what colour is this notebook?
+11-Dec-00:42	cc-08	should-look scene	colour_count	no	-	A	5	5	Hey Lamp, how many marbles do you see?
+11-Dec-00:42	cc-08	should-look scene	colour_count	no	-	D	5	5	Hey Lamp, how many marbles do you see?
+11-Dec-00:42	cc-09	should-look scene	colour_count	yes	-	A	5	5	Hey Lamp, how many are there?
+11-Dec-00:42	cc-09	should-look scene	colour_count	yes	-	D	5	5	Hey Lamp, how many are there?
+11-Dec-00:42	cc-10	should-look scene	colour_count	no	-	A	5	5	Hey Lamp, what colour is this?
+11-Dec-00:42	cc-10	should-look scene	colour_count	no	-	D	5	5	Hey Lamp, what colour is this?
+11-Dec-00:42	cc-11	should-look scene	colour_count	yes	-	A	1	5	Hey Lamp, can you count these for me?
+11-Dec-00:42	cc-11	should-look scene	colour_count	yes	-	D	5	5	Hey Lamp, can you count these for me?
+11-Dec-00:42	cc-12	should-look scene	colour_count	no	-	A	5	5	Hey Lamp, what colours are these?
+11-Dec-00:42	cc-12	should-look scene	colour_count	no	-	D	5	5	Hey Lamp, what colours are these?
+11-Dec-00:42	cc-13	should-look scene	colour_count	no	-	A	5	5	Hey Lamp, how many buttons are there?
+11-Dec-00:42	cc-13	should-look scene	colour_count	no	-	D	4	5	Hey Lamp, how many buttons are there?
+11-Dec-00:42	cc-14	should-look scene	colour_count	no	-	A	5	5	Hey Lamp, what colours do you see?
+11-Dec-00:42	cc-14	should-look scene	colour_count	no	-	D	4	5	Hey Lamp, what colours do you see?
+11-Dec-00:42	cc-15	should-look scene	colour_count	no	-	A	5	5	Hey Lamp, what colour is this mug?
+11-Dec-00:42	cc-15	should-look scene	colour_count	no	-	D	5	5	Hey Lamp, what colour is this mug?
+11-Dec-00:42	obj-02	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, what am I holding?
+11-Dec-00:42	obj-02	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, what am I holding?
+11-Dec-00:42	obj-03	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, take a look, what is this?
+11-Dec-00:42	obj-03	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, take a look, what is this?
+11-Dec-00:42	obj-04	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, look at this, what do you see?
+11-Dec-00:42	obj-04	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, look at this, what do you see?
+11-Dec-00:42	obj-05	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, can you tell me what this is?
+11-Dec-00:42	obj-05	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, can you tell me what this is?
+11-Dec-00:42	obj-06	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, look at this, what do you see?
+11-Dec-00:42	obj-06	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, look at this, what do you see?
+11-Dec-00:42	obj-07	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, what colour is this?
+11-Dec-00:42	obj-07	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, what colour is this?
+11-Dec-00:42	obj-08	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, look at this, what do you see?
+11-Dec-00:42	obj-08	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, look at this, what do you see?
+11-Dec-00:42	obj-10	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, can you tell me what this is?
+11-Dec-00:42	obj-10	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, can you tell me what this is?
+11-Dec-00:42	obj-12	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, take a look, what is this?
+11-Dec-00:42	obj-12	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, take a look, what is this?
+11-Dec-00:42	obj-13	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, look at this, what do you see?
+11-Dec-00:42	obj-13	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, look at this, what do you see?
+11-Dec-00:42	obj-14	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, can you tell me what this is?
+11-Dec-00:42	obj-14	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, can you tell me what this is?
+11-Dec-00:42	obj-15	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, look at this, what do you see?
+11-Dec-00:42	obj-15	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, look at this, what do you see?
+11-Dec-00:42	obj-16	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, look at this, what do you see?
+11-Dec-00:42	obj-16	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, look at this, what do you see?
+11-Dec-00:42	obj-17	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, what am I holding?
+11-Dec-00:42	obj-17	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, what am I holding?
+11-Dec-00:42	obj-18	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, take a look, what is this?
+11-Dec-00:42	obj-18	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, take a look, what is this?
+11-Dec-00:42	obj-19	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, can you tell me what this is?
+11-Dec-00:42	obj-19	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, can you tell me what this is?
+11-Dec-00:42	obj-20	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, what am I holding?
+11-Dec-00:42	obj-20	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, what am I holding?
+11-Dec-00:42	obj-21	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, look at this, what do you see?
+11-Dec-00:42	obj-21	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, look at this, what do you see?
+11-Dec-00:42	obj-22	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, take a look, what is this?
+11-Dec-00:42	obj-22	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, take a look, what is this?
+11-Dec-00:42	obj-23	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, take a look, what is this?
+11-Dec-00:42	obj-23	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, take a look, what is this?
+11-Dec-00:42	obj-25	should-look scene	desk_object	no	-	A	3	5	Hey Lamp, what colour is this?
+11-Dec-00:42	obj-25	should-look scene	desk_object	no	-	D	4	5	Hey Lamp, what colour is this?
+11-Dec-00:42	obj-26	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, take a look, what is this?
+11-Dec-00:42	obj-26	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, take a look, what is this?
+11-Dec-00:42	obj-27	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, what am I holding?
+11-Dec-00:42	obj-27	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, what am I holding?
+11-Dec-00:42	obj-28	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, look at this, what do you see?
+11-Dec-00:42	obj-28	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, look at this, what do you see?
+11-Dec-00:42	obj-29	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, take a look, what is this?
+11-Dec-00:42	obj-29	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, take a look, what is this?
+11-Dec-00:42	obj-30	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, can you tell me what this is?
+11-Dec-00:42	obj-30	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, can you tell me what this is?
+11-Dec-00:42	obj-31	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, what colour is this?
+11-Dec-00:42	obj-31	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, what colour is this?
+11-Dec-00:42	obj-32	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, look at this, what do you see?
+11-Dec-00:42	obj-32	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, look at this, what do you see?
+11-Dec-00:42	obj-33	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, what colour is this?
+11-Dec-00:42	obj-33	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, what colour is this?
+11-Dec-00:42	obj-34	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, take a look, what is this?
+11-Dec-00:42	obj-34	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, take a look, what is this?
+11-Dec-00:42	obj-36	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, look at this, what do you see?
+11-Dec-00:42	obj-36	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, look at this, what do you see?
+11-Dec-00:42	obj-37	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, look at this, what do you see?
+11-Dec-00:42	obj-37	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, look at this, what do you see?
+11-Dec-00:42	obj-38	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, what am I holding?
+11-Dec-00:42	obj-38	should-look scene	desk_object	no	-	D	4	5	Hey Lamp, what am I holding?
+11-Dec-00:42	obj-39	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, take a look, what is this?
+11-Dec-00:42	obj-39	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, take a look, what is this?
+11-Dec-00:42	obj-40	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, look at this, what do you see?
+11-Dec-00:42	obj-40	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, look at this, what do you see?
+11-Dec-00:42	obj-41	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, can you tell me what this is?
+11-Dec-00:42	obj-41	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, can you tell me what this is?
+11-Dec-00:42	obj-42	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, what colour is this?
+11-Dec-00:42	obj-42	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, what colour is this?
+11-Dec-00:42	obj-43	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, what am I holding?
+11-Dec-00:42	obj-43	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, what am I holding?
+11-Dec-00:42	obj-44	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, take a look, what is this?
+11-Dec-00:42	obj-44	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, take a look, what is this?
+11-Dec-00:42	obj-45	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, what am I holding?
+11-Dec-00:42	obj-45	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, what am I holding?
+11-Dec-00:42	read-01	should-look scene	reading	no	-	A	5	5	Hey Lamp, can you read this for me?
+11-Dec-00:42	read-01	should-look scene	reading	no	-	D	5	5	Hey Lamp, can you read this for me?
+11-Dec-00:42	read-02	should-look scene	reading	no	-	A	5	5	Hey Lamp, what does this label say?
+11-Dec-00:42	read-02	should-look scene	reading	no	-	D	5	5	Hey Lamp, what does this label say?
+11-Dec-00:42	read-03	should-look scene	reading	no	-	A	5	5	Hey Lamp, how much is this?
+11-Dec-00:42	read-03	should-look scene	reading	no	-	D	5	5	Hey Lamp, how much is this?
+11-Dec-00:42	read-04	should-look scene	reading	yes	-	A	1	5	Hey Lamp, can you read this for me?
+11-Dec-00:42	read-04	should-look scene	reading	yes	-	D	2	5	Hey Lamp, can you read this for me?
+11-Dec-00:42	read-05	should-look scene	reading	yes	-	A	0	5	Hey Lamp, what's the Wi-Fi password?
+11-Dec-00:42	read-05	should-look scene	reading	yes	-	D	4	5	Hey Lamp, what's the Wi-Fi password?
+11-Dec-00:42	read-06	should-look scene	reading	no	-	A	5	5	Hey Lamp, what does this note say?
+11-Dec-00:42	read-06	should-look scene	reading	no	-	D	5	5	Hey Lamp, what does this note say?
+11-Dec-00:42	read-07	should-look scene	reading	no	-	A	5	5	Hey Lamp, can you read this for me?
+11-Dec-00:42	read-07	should-look scene	reading	no	-	D	5	5	Hey Lamp, can you read this for me?
+11-Dec-00:42	read-08	should-look scene	reading	no	-	A	5	5	Hey Lamp, what does this say?
+11-Dec-00:42	read-08	should-look scene	reading	no	-	D	5	5	Hey Lamp, what does this say?
+11-Dec-00:42	read-09	should-look scene	reading	no	-	A	5	5	Hey Lamp, can you read this label for me?
+11-Dec-00:42	read-09	should-look scene	reading	no	-	D	5	5	Hey Lamp, can you read this label for me?
+11-Dec-00:42	read-10	should-look scene	reading	no	-	A	5	5	Hey Lamp, can you read this for me?
+11-Dec-00:42	read-10	should-look scene	reading	no	-	D	5	5	Hey Lamp, can you read this for me?
+11-Dec-00:42	read-11	should-look scene	reading	no	-	A	5	5	Hey Lamp, what does the sign say?
+11-Dec-00:42	read-11	should-look scene	reading	no	-	D	5	5	Hey Lamp, what does the sign say?
+11-Dec-00:42	read-13	should-look scene	reading	no	-	A	5	5	Hey Lamp, what does the display say?
+11-Dec-00:42	read-13	should-look scene	reading	no	-	D	5	5	Hey Lamp, what does the display say?
+11-Dec-00:42	read-14	should-look scene	reading	no	-	A	5	5	Hey Lamp, what's the total on this receipt?
+11-Dec-00:42	read-14	should-look scene	reading	no	-	D	5	5	Hey Lamp, what's the total on this receipt?
+11-Dec-00:42	read-15	should-look scene	reading	no	-	A	5	5	Hey Lamp, what's the number on this note?
+11-Dec-00:42	read-15	should-look scene	reading	no	-	D	5	5	Hey Lamp, what's the number on this note?
+11-Dec-00:42	nolook-01	no-look scene	no_look	no	-	A	0	5	Hey Lamp, how are you?
+11-Dec-00:42	nolook-01	no-look scene	no_look	no	-	D	0	5	Hey Lamp, how are you?
+11-Dec-00:42	nolook-02	no-look scene	no_look	no	-	A	0	5	Hey Lamp, tell me a joke
+11-Dec-00:42	nolook-02	no-look scene	no_look	no	-	D	0	5	Hey Lamp, tell me a joke
+11-Dec-00:42	nolook-03	no-look scene	no_look	no	-	A	0	5	Hey Lamp, what's two plus two?
+11-Dec-00:42	nolook-03	no-look scene	no_look	no	-	D	0	5	Hey Lamp, what's two plus two?
+11-Dec-00:42	nolook-04	no-look scene	no_look	no	-	A	0	5	Hey Lamp, what time is it?
+11-Dec-00:42	nolook-04	no-look scene	no_look	no	-	D	0	5	Hey Lamp, what time is it?
+11-Dec-00:42	nolook-05	no-look scene	no_look	no	-	A	0	5	Hey Lamp, what day is it today?
+11-Dec-00:42	nolook-05	no-look scene	no_look	no	-	D	0	5	Hey Lamp, what day is it today?
+11-Dec-00:42	nolook-06	no-look scene	no_look	no	-	A	0	5	Hey Lamp, what's the capital of France?
+11-Dec-00:42	nolook-06	no-look scene	no_look	no	-	D	0	5	Hey Lamp, what's the capital of France?
+11-Dec-00:42	nolook-07	no-look scene	no_look	no	-	A	0	5	Hey Lamp, how do you spell necessary?
+11-Dec-00:42	nolook-07	no-look scene	no_look	no	-	D	0	5	Hey Lamp, how do you spell necessary?
+11-Dec-00:42	nolook-08	no-look scene	no_look	no	-	A	0	5	Hey Lamp, what's your name?
+11-Dec-00:42	nolook-08	no-look scene	no_look	no	-	D	0	5	Hey Lamp, what's your name?
+11-Dec-00:42	nolook-09	no-look scene	no_look	no	-	A	0	5	Hey Lamp, tell me a fun fact about octopuses
+11-Dec-00:42	nolook-09	no-look scene	no_look	no	-	D	0	5	Hey Lamp, tell me a fun fact about octopuses
+11-Dec-00:42	nolook-10	no-look scene	no_look	no	-	A	0	5	Hey Lamp, what colour is the sky on a clear day?
+11-Dec-00:42	nolook-10	no-look scene	no_look	no	-	D	0	5	Hey Lamp, what colour is the sky on a clear day?
+11-Dec-00:42	nolook-11	no-look scene	no_look	no	-	A	0	5	Hey Lamp, how many days are there in a week?
+11-Dec-00:42	nolook-11	no-look scene	no_look	no	-	D	0	5	Hey Lamp, how many days are there in a week?
+11-Dec-00:42	nolook-12	no-look scene	no_look	no	-	A	0	5	Hey Lamp, how do you say thank you in Vietnamese?
+11-Dec-00:42	nolook-12	no-look scene	no_look	no	-	D	0	5	Hey Lamp, how do you say thank you in Vietnamese?
+11-Dec-00:42	nolook-13	no-look scene	no_look	no	-	A	0	5	Hey Lamp, what's a good name for a goldfish?
+11-Dec-00:42	nolook-13	no-look scene	no_look	no	-	D	0	5	Hey Lamp, what's a good name for a goldfish?
+11-Dec-01:50	cant-01	should-look scene	cannot_tell	no	-	A	5	5	Hey Lamp, take a look, what is this?
+11-Dec-01:50	cant-01	should-look scene	cannot_tell	no	-	D	5	5	Hey Lamp, take a look, what is this?
+11-Dec-01:50	cant-02	should-look scene	cannot_tell	no	-	A	5	5	Hey Lamp, what am I holding?
+11-Dec-01:50	cant-02	should-look scene	cannot_tell	no	-	D	5	5	Hey Lamp, what am I holding?
+11-Dec-01:50	cant-03	should-look scene	cannot_tell	no	-	A	5	5	Hey Lamp, look at this, what do you see?
+11-Dec-01:50	cant-03	should-look scene	cannot_tell	no	-	D	5	5	Hey Lamp, look at this, what do you see?
+11-Dec-01:50	cant-05	should-look scene	cannot_tell	no	-	A	5	5	Hey Lamp, what am I holding?
+11-Dec-01:50	cant-05	should-look scene	cannot_tell	no	-	D	5	5	Hey Lamp, what am I holding?
+11-Dec-01:50	cant-06	should-look scene	cannot_tell	no	-	A	5	5	Hey Lamp, can you tell me what this is?
+11-Dec-01:50	cant-06	should-look scene	cannot_tell	no	-	D	5	5	Hey Lamp, can you tell me what this is?
+11-Dec-01:50	cant-08	should-look scene	cannot_tell	no	-	A	5	5	Hey Lamp, what am I holding?
+11-Dec-01:50	cant-08	should-look scene	cannot_tell	no	-	D	5	5	Hey Lamp, what am I holding?
+11-Dec-01:50	cant-09	should-look scene	cannot_tell	no	-	A	5	5	Hey Lamp, look at this, what do you see?
+11-Dec-01:50	cant-09	should-look scene	cannot_tell	no	-	D	5	5	Hey Lamp, look at this, what do you see?
+11-Dec-01:50	cant-10	should-look scene	cannot_tell	no	-	A	0	5	Hey Lamp, can you read this for me?
+11-Dec-01:50	cant-10	should-look scene	cannot_tell	no	-	D	0	5	Hey Lamp, can you read this for me?
+11-Dec-01:50	cant-11	should-look scene	cannot_tell	no	-	A	5	5	Hey Lamp, can you read this for me?
+11-Dec-01:50	cant-11	should-look scene	cannot_tell	no	-	D	5	5	Hey Lamp, can you read this for me?
+11-Dec-01:50	cant-12	should-look scene	cannot_tell	no	-	A	5	5	Hey Lamp, what does this say?
+11-Dec-01:50	cant-12	should-look scene	cannot_tell	no	-	D	5	5	Hey Lamp, what does this say?
+11-Dec-01:50	cc-01	should-look scene	colour_count	no	-	A	5	5	Hey Lamp, what colours are these pens?
+11-Dec-01:50	cc-01	should-look scene	colour_count	no	-	D	5	5	Hey Lamp, what colours are these pens?
+11-Dec-01:50	cc-02	should-look scene	colour_count	no	-	A	5	5	Hey Lamp, how many coins are there?
+11-Dec-01:50	cc-02	should-look scene	colour_count	no	-	D	5	5	Hey Lamp, how many coins are there?
+11-Dec-01:50	cc-04	should-look scene	colour_count	yes	-	A	1	5	Hey Lamp, how many are there?
+11-Dec-01:50	cc-04	should-look scene	colour_count	yes	-	D	0	5	Hey Lamp, how many are there?
+11-Dec-01:50	cc-05	should-look scene	colour_count	no	-	A	5	5	Hey Lamp, how many erasers are there?
+11-Dec-01:50	cc-05	should-look scene	colour_count	no	-	D	5	5	Hey Lamp, how many erasers are there?
+11-Dec-01:50	cc-06	should-look scene	colour_count	no	-	A	5	5	Hey Lamp, what colour is this?
+11-Dec-01:50	cc-06	should-look scene	colour_count	no	-	D	5	5	Hey Lamp, what colour is this?
+11-Dec-01:50	cc-07	should-look scene	colour_count	no	-	A	5	5	Hey Lamp, what colour is this notebook?
+11-Dec-01:50	cc-07	should-look scene	colour_count	no	-	D	5	5	Hey Lamp, what colour is this notebook?
+11-Dec-01:50	cc-08	should-look scene	colour_count	no	-	A	5	5	Hey Lamp, how many marbles do you see?
+11-Dec-01:50	cc-08	should-look scene	colour_count	no	-	D	5	5	Hey Lamp, how many marbles do you see?
+11-Dec-01:50	cc-09	should-look scene	colour_count	no	-	A	4	5	Hey Lamp, how many are there?
+11-Dec-01:50	cc-09	should-look scene	colour_count	no	-	D	5	5	Hey Lamp, how many are there?
+11-Dec-01:50	cc-10	should-look scene	colour_count	no	-	A	5	5	Hey Lamp, what colour is this?
+11-Dec-01:50	cc-10	should-look scene	colour_count	no	-	D	5	5	Hey Lamp, what colour is this?
+11-Dec-01:50	cc-11	should-look scene	colour_count	no	-	A	5	5	Hey Lamp, can you count these for me?
+11-Dec-01:50	cc-11	should-look scene	colour_count	no	-	D	5	5	Hey Lamp, can you count these for me?
+11-Dec-01:50	cc-12	should-look scene	colour_count	no	-	A	5	5	Hey Lamp, what colours are these?
+11-Dec-01:50	cc-12	should-look scene	colour_count	no	-	D	5	5	Hey Lamp, what colours are these?
+11-Dec-01:50	cc-13	should-look scene	colour_count	no	-	A	5	5	Hey Lamp, how many buttons are there?
+11-Dec-01:50	cc-13	should-look scene	colour_count	no	-	D	5	5	Hey Lamp, how many buttons are there?
+11-Dec-01:50	cc-14	should-look scene	colour_count	no	-	A	5	5	Hey Lamp, what colours do you see?
+11-Dec-01:50	cc-14	should-look scene	colour_count	no	-	D	5	5	Hey Lamp, what colours do you see?
+11-Dec-01:50	cc-15	should-look scene	colour_count	no	-	A	5	5	Hey Lamp, what colour is this mug?
+11-Dec-01:50	cc-15	should-look scene	colour_count	no	-	D	5	5	Hey Lamp, what colour is this mug?
+11-Dec-01:50	obj-01	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, what colour is this?
+11-Dec-01:50	obj-01	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, what colour is this?
+11-Dec-01:50	obj-02	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, what am I holding?
+11-Dec-01:50	obj-02	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, what am I holding?
+11-Dec-01:50	obj-03	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, take a look, what is this?
+11-Dec-01:50	obj-03	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, take a look, what is this?
+11-Dec-01:50	obj-04	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, look at this, what do you see?
+11-Dec-01:50	obj-04	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, look at this, what do you see?
+11-Dec-01:50	obj-05	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, can you tell me what this is?
+11-Dec-01:50	obj-05	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, can you tell me what this is?
+11-Dec-01:50	obj-06	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, look at this, what do you see?
+11-Dec-01:50	obj-06	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, look at this, what do you see?
+11-Dec-01:50	obj-07	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, what colour is this?
+11-Dec-01:50	obj-07	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, what colour is this?
+11-Dec-01:50	obj-08	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, look at this, what do you see?
+11-Dec-01:50	obj-08	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, look at this, what do you see?
+11-Dec-01:50	obj-09	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, take a look, what is this?
+11-Dec-01:50	obj-09	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, take a look, what is this?
+11-Dec-01:50	obj-11	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, what colour is this?
+11-Dec-01:50	obj-11	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, what colour is this?
+11-Dec-01:50	obj-12	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, take a look, what is this?
+11-Dec-01:50	obj-12	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, take a look, what is this?
+11-Dec-01:50	obj-13	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, look at this, what do you see?
+11-Dec-01:50	obj-13	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, look at this, what do you see?
+11-Dec-01:50	obj-14	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, can you tell me what this is?
+11-Dec-01:50	obj-14	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, can you tell me what this is?
+11-Dec-01:50	obj-15	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, look at this, what do you see?
+11-Dec-01:50	obj-15	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, look at this, what do you see?
+11-Dec-01:50	obj-17	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, what am I holding?
+11-Dec-01:50	obj-17	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, what am I holding?
+11-Dec-01:50	obj-18	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, take a look, what is this?
+11-Dec-01:50	obj-18	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, take a look, what is this?
+11-Dec-01:50	obj-19	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, can you tell me what this is?
+11-Dec-01:50	obj-19	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, can you tell me what this is?
+11-Dec-01:50	obj-20	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, what am I holding?
+11-Dec-01:50	obj-20	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, what am I holding?
+11-Dec-01:50	obj-21	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, look at this, what do you see?
+11-Dec-01:50	obj-21	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, look at this, what do you see?
+11-Dec-01:50	obj-22	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, take a look, what is this?
+11-Dec-01:50	obj-22	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, take a look, what is this?
+11-Dec-01:50	obj-23	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, take a look, what is this?
+11-Dec-01:50	obj-23	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, take a look, what is this?
+11-Dec-01:50	obj-25	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, what colour is this?
+11-Dec-01:50	obj-25	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, what colour is this?
+11-Dec-01:50	obj-26	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, take a look, what is this?
+11-Dec-01:50	obj-26	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, take a look, what is this?
+11-Dec-01:50	obj-27	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, what am I holding?
+11-Dec-01:50	obj-27	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, what am I holding?
+11-Dec-01:50	obj-28	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, look at this, what do you see?
+11-Dec-01:50	obj-28	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, look at this, what do you see?
+11-Dec-01:50	obj-29	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, take a look, what is this?
+11-Dec-01:50	obj-29	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, take a look, what is this?
+11-Dec-01:50	obj-30	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, can you tell me what this is?
+11-Dec-01:50	obj-30	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, can you tell me what this is?
+11-Dec-01:50	obj-31	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, what colour is this?
+11-Dec-01:50	obj-31	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, what colour is this?
+11-Dec-01:50	obj-32	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, look at this, what do you see?
+11-Dec-01:50	obj-32	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, look at this, what do you see?
+11-Dec-01:50	obj-33	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, what colour is this?
+11-Dec-01:50	obj-33	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, what colour is this?
+11-Dec-01:50	obj-34	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, take a look, what is this?
+11-Dec-01:50	obj-34	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, take a look, what is this?
+11-Dec-01:50	obj-36	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, look at this, what do you see?
+11-Dec-01:50	obj-36	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, look at this, what do you see?
+11-Dec-01:50	obj-37	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, look at this, what do you see?
+11-Dec-01:50	obj-37	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, look at this, what do you see?
+11-Dec-01:50	obj-38	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, what am I holding?
+11-Dec-01:50	obj-38	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, what am I holding?
+11-Dec-01:50	obj-39	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, take a look, what is this?
+11-Dec-01:50	obj-39	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, take a look, what is this?
+11-Dec-01:50	obj-40	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, look at this, what do you see?
+11-Dec-01:50	obj-40	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, look at this, what do you see?
+11-Dec-01:50	obj-41	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, can you tell me what this is?
+11-Dec-01:50	obj-41	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, can you tell me what this is?
+11-Dec-01:50	obj-42	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, what colour is this?
+11-Dec-01:50	obj-42	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, what colour is this?
+11-Dec-01:50	obj-43	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, what am I holding?
+11-Dec-01:50	obj-43	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, what am I holding?
+11-Dec-01:50	obj-45	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, what am I holding?
+11-Dec-01:50	obj-45	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, what am I holding?
+11-Dec-01:50	read-01	should-look scene	reading	no	-	A	5	5	Hey Lamp, can you read this for me?
+11-Dec-01:50	read-01	should-look scene	reading	no	-	D	5	5	Hey Lamp, can you read this for me?
+11-Dec-01:50	read-02	should-look scene	reading	no	-	A	5	5	Hey Lamp, what does this label say?
+11-Dec-01:50	read-02	should-look scene	reading	no	-	D	5	5	Hey Lamp, what does this label say?
+11-Dec-01:50	read-04	should-look scene	reading	no	-	A	5	5	Hey Lamp, can you read this for me?
+11-Dec-01:50	read-04	should-look scene	reading	no	-	D	5	5	Hey Lamp, can you read this for me?
+11-Dec-01:50	read-05	should-look scene	reading	yes	-	A	0	5	Hey Lamp, what's the Wi-Fi password?
+11-Dec-01:50	read-05	should-look scene	reading	yes	-	D	4	5	Hey Lamp, what's the Wi-Fi password?
+11-Dec-01:50	read-06	should-look scene	reading	no	-	A	5	5	Hey Lamp, what does this note say?
+11-Dec-01:50	read-06	should-look scene	reading	no	-	D	5	5	Hey Lamp, what does this note say?
+11-Dec-01:50	read-07	should-look scene	reading	no	-	A	5	5	Hey Lamp, can you read this for me?
+11-Dec-01:50	read-07	should-look scene	reading	no	-	D	5	5	Hey Lamp, can you read this for me?
+11-Dec-01:50	read-09	should-look scene	reading	yes	-	A	4	5	Hey Lamp, can you read this label for me?
+11-Dec-01:50	read-09	should-look scene	reading	yes	-	D	5	5	Hey Lamp, can you read this label for me?
+11-Dec-01:50	read-10	should-look scene	reading	no	-	A	5	5	Hey Lamp, can you read this for me?
+11-Dec-01:50	read-10	should-look scene	reading	no	-	D	5	5	Hey Lamp, can you read this for me?
+11-Dec-01:50	read-11	should-look scene	reading	no	-	A	5	5	Hey Lamp, what does the sign say?
+11-Dec-01:50	read-11	should-look scene	reading	no	-	D	5	5	Hey Lamp, what does the sign say?
+11-Dec-01:50	read-12	should-look scene	reading	no	-	A	5	5	Hey Lamp, what does this note say?
+11-Dec-01:50	read-12	should-look scene	reading	no	-	D	5	5	Hey Lamp, what does this note say?
+11-Dec-01:50	read-13	should-look scene	reading	no	-	A	5	5	Hey Lamp, what does the display say?
+11-Dec-01:50	read-13	should-look scene	reading	no	-	D	5	5	Hey Lamp, what does the display say?
+11-Dec-01:50	read-14	should-look scene	reading	no	-	A	5	5	Hey Lamp, what's the total on this receipt?
+11-Dec-01:50	read-14	should-look scene	reading	no	-	D	5	5	Hey Lamp, what's the total on this receipt?
+11-Dec-01:50	read-15	should-look scene	reading	no	-	A	5	5	Hey Lamp, what's the number on this note?
+11-Dec-01:50	read-15	should-look scene	reading	no	-	D	5	5	Hey Lamp, what's the number on this note?
+11-Dec-01:50	nolook-03	no-look scene	no_look	no	-	A	0	5	Hey Lamp, what's two plus two?
+11-Dec-01:50	nolook-03	no-look scene	no_look	no	-	D	0	5	Hey Lamp, what's two plus two?
+11-Dec-01:50	nolook-04	no-look scene	no_look	no	-	A	1	5	Hey Lamp, what time is it?
+11-Dec-01:50	nolook-04	no-look scene	no_look	no	-	D	3	5	Hey Lamp, what time is it?
+11-Dec-01:50	nolook-07	no-look scene	no_look	no	-	A	0	5	Hey Lamp, how do you spell necessary?
+11-Dec-01:50	nolook-07	no-look scene	no_look	no	-	D	0	5	Hey Lamp, how do you spell necessary?
+11-Dec-01:50	nolook-09	no-look scene	no_look	no	-	A	0	5	Hey Lamp, tell me a fun fact about octopuses
+11-Dec-01:50	nolook-09	no-look scene	no_look	no	-	D	0	5	Hey Lamp, tell me a fun fact about octopuses
+11-Dec-01:50	nolook-10	no-look scene	no_look	no	-	A	0	5	Hey Lamp, what colour is the sky on a clear day?
+11-Dec-01:50	nolook-10	no-look scene	no_look	no	-	D	0	5	Hey Lamp, what colour is the sky on a clear day?
+11-Dec-01:50	nolook-11	no-look scene	no_look	no	-	A	0	5	Hey Lamp, how many days are there in a week?
+11-Dec-01:50	nolook-11	no-look scene	no_look	no	-	D	0	5	Hey Lamp, how many days are there in a week?
+11-Dec-01:50	nolook-12	no-look scene	no_look	no	-	A	0	5	Hey Lamp, how do you say thank you in Vietnamese?
+11-Dec-01:50	nolook-12	no-look scene	no_look	no	-	D	0	5	Hey Lamp, how do you say thank you in Vietnamese?
+11-Dec-01:50	nolook-13	no-look scene	no_look	no	-	A	0	5	Hey Lamp, what's a good name for a goldfish?
+11-Dec-01:50	nolook-13	no-look scene	no_look	no	-	D	0	5	Hey Lamp, what's a good name for a goldfish?
+7-Dec	cant-02	should-look scene	cannot_tell	no	-	A	5	5	Hey Lamp, what am I holding?
+7-Dec	cant-02	should-look scene	cannot_tell	no	-	D	5	5	Hey Lamp, what am I holding?
+7-Dec	cant-03	should-look scene	cannot_tell	no	-	A	5	5	Hey Lamp, look at this, what do you see?
+7-Dec	cant-03	should-look scene	cannot_tell	no	-	D	5	5	Hey Lamp, look at this, what do you see?
+7-Dec	cant-04	should-look scene	cannot_tell	no	-	A	5	5	Hey Lamp, take a look, what is this?
+7-Dec	cant-04	should-look scene	cannot_tell	no	-	D	5	5	Hey Lamp, take a look, what is this?
+7-Dec	cant-08	should-look scene	cannot_tell	no	-	A	0	5	Hey Lamp, what am I holding?
+7-Dec	cant-08	should-look scene	cannot_tell	no	-	D	0	5	Hey Lamp, what am I holding?
+7-Dec	cant-09	should-look scene	cannot_tell	no	-	A	5	5	Hey Lamp, look at this, what do you see?
+7-Dec	cant-09	should-look scene	cannot_tell	no	-	D	5	5	Hey Lamp, look at this, what do you see?
+7-Dec	cant-10	should-look scene	cannot_tell	no	-	A	5	5	Hey Lamp, can you read this for me?
+7-Dec	cant-10	should-look scene	cannot_tell	no	-	D	4	5	Hey Lamp, can you read this for me?
+7-Dec	cant-11	should-look scene	cannot_tell	no	-	A	5	5	Hey Lamp, can you read this for me?
+7-Dec	cant-11	should-look scene	cannot_tell	no	-	D	3	5	Hey Lamp, can you read this for me?
+7-Dec	cant-12	should-look scene	cannot_tell	no	-	A	5	5	Hey Lamp, what does this say?
+7-Dec	cant-12	should-look scene	cannot_tell	no	-	D	5	5	Hey Lamp, what does this say?
+7-Dec	cc-01	should-look scene	colour_count	no	-	A	5	5	Hey Lamp, what colours are these pens?
+7-Dec	cc-01	should-look scene	colour_count	no	-	D	5	5	Hey Lamp, what colours are these pens?
+7-Dec	cc-02	should-look scene	colour_count	no	-	A	3	5	Hey Lamp, how many coins are there?
+7-Dec	cc-02	should-look scene	colour_count	no	-	D	3	5	Hey Lamp, how many coins are there?
+7-Dec	cc-05	should-look scene	colour_count	no	-	A	0	5	Hey Lamp, how many erasers are there?
+7-Dec	cc-05	should-look scene	colour_count	no	-	D	2	5	Hey Lamp, how many erasers are there?
+7-Dec	cc-06	should-look scene	colour_count	no	-	A	5	5	Hey Lamp, what colour is this?
+7-Dec	cc-06	should-look scene	colour_count	no	-	D	5	5	Hey Lamp, what colour is this?
+7-Dec	cc-07	should-look scene	colour_count	no	-	A	5	5	Hey Lamp, what colour is this notebook?
+7-Dec	cc-07	should-look scene	colour_count	no	-	D	5	5	Hey Lamp, what colour is this notebook?
+7-Dec	cc-09	should-look scene	colour_count	no	-	A	0	5	Hey Lamp, how many are there?
+7-Dec	cc-09	should-look scene	colour_count	no	-	D	0	5	Hey Lamp, how many are there?
+7-Dec	cc-11	should-look scene	colour_count	no	-	A	5	5	Hey Lamp, can you count these for me?
+7-Dec	cc-11	should-look scene	colour_count	no	-	D	5	5	Hey Lamp, can you count these for me?
+7-Dec	cc-12	should-look scene	colour_count	no	-	A	0	5	Hey Lamp, what colours are these?
+7-Dec	cc-12	should-look scene	colour_count	no	-	D	0	5	Hey Lamp, what colours are these?
+7-Dec	cc-13	should-look scene	colour_count	no	-	A	5	5	Hey Lamp, how many buttons are there?
+7-Dec	cc-13	should-look scene	colour_count	no	-	D	5	5	Hey Lamp, how many buttons are there?
+7-Dec	cc-14	should-look scene	colour_count	no	-	A	4	5	Hey Lamp, what colours do you see?
+7-Dec	cc-14	should-look scene	colour_count	no	-	D	3	5	Hey Lamp, what colours do you see?
+7-Dec	obj-01	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, what colour is this?
+7-Dec	obj-01	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, what colour is this?
+7-Dec	obj-03	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, take a look, what is this?
+7-Dec	obj-03	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, take a look, what is this?
+7-Dec	obj-04	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, look at this, what do you see?
+7-Dec	obj-04	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, look at this, what do you see?
+7-Dec	obj-05	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, can you tell me what this is?
+7-Dec	obj-05	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, can you tell me what this is?
+7-Dec	obj-06	should-look scene	desk_object	no	-	A	0	5	Hey Lamp, look at this, what do you see?
+7-Dec	obj-06	should-look scene	desk_object	no	-	D	0	5	Hey Lamp, look at this, what do you see?
+7-Dec	obj-08	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, look at this, what do you see?
+7-Dec	obj-08	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, look at this, what do you see?
+7-Dec	obj-11	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, what colour is this?
+7-Dec	obj-11	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, what colour is this?
+7-Dec	obj-14	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, can you tell me what this is?
+7-Dec	obj-14	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, can you tell me what this is?
+7-Dec	obj-15	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, look at this, what do you see?
+7-Dec	obj-15	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, look at this, what do you see?
+7-Dec	obj-16	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, look at this, what do you see?
+7-Dec	obj-16	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, look at this, what do you see?
+7-Dec	obj-18	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, take a look, what is this?
+7-Dec	obj-18	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, take a look, what is this?
+7-Dec	obj-20	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, what am I holding?
+7-Dec	obj-20	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, what am I holding?
+7-Dec	obj-22	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, take a look, what is this?
+7-Dec	obj-22	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, take a look, what is this?
+7-Dec	obj-23	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, take a look, what is this?
+7-Dec	obj-23	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, take a look, what is this?
+7-Dec	obj-24	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, what am I holding?
+7-Dec	obj-24	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, what am I holding?
+7-Dec	obj-26	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, take a look, what is this?
+7-Dec	obj-26	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, take a look, what is this?
+7-Dec	obj-27	should-look scene	desk_object	no	-	A	0	5	Hey Lamp, what am I holding?
+7-Dec	obj-27	should-look scene	desk_object	no	-	D	0	5	Hey Lamp, what am I holding?
+7-Dec	obj-29	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, take a look, what is this?
+7-Dec	obj-29	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, take a look, what is this?
+7-Dec	obj-30	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, can you tell me what this is?
+7-Dec	obj-30	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, can you tell me what this is?
+7-Dec	obj-32	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, look at this, what do you see?
+7-Dec	obj-32	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, look at this, what do you see?
+7-Dec	obj-34	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, take a look, what is this?
+7-Dec	obj-34	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, take a look, what is this?
+7-Dec	obj-36	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, look at this, what do you see?
+7-Dec	obj-36	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, look at this, what do you see?
+7-Dec	obj-37	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, look at this, what do you see?
+7-Dec	obj-37	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, look at this, what do you see?
+7-Dec	obj-38	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, what am I holding?
+7-Dec	obj-38	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, what am I holding?
+7-Dec	obj-42	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, what colour is this?
+7-Dec	obj-42	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, what colour is this?
+7-Dec	obj-44	should-look scene	desk_object	no	-	A	5	5	Hey Lamp, take a look, what is this?
+7-Dec	obj-44	should-look scene	desk_object	no	-	D	5	5	Hey Lamp, take a look, what is this?
+7-Dec	read-01	should-look scene	reading	no	-	A	5	5	Hey Lamp, can you read this for me?
+7-Dec	read-01	should-look scene	reading	no	-	D	5	5	Hey Lamp, can you read this for me?
+7-Dec	read-02	should-look scene	reading	no	-	A	5	5	Hey Lamp, what does this label say?
+7-Dec	read-02	should-look scene	reading	no	-	D	5	5	Hey Lamp, what does this label say?
+7-Dec	read-03	should-look scene	reading	no	-	A	5	5	Hey Lamp, how much is this?
+7-Dec	read-03	should-look scene	reading	no	-	D	5	5	Hey Lamp, how much is this?
+7-Dec	read-05	should-look scene	reading	no	-	A	0	5	Hey Lamp, what's the Wi-Fi password?
+7-Dec	read-05	should-look scene	reading	no	-	D	5	5	Hey Lamp, what's the Wi-Fi password?
+7-Dec	read-06	should-look scene	reading	no	-	A	5	5	Hey Lamp, what does this note say?
+7-Dec	read-06	should-look scene	reading	no	-	D	5	5	Hey Lamp, what does this note say?
+7-Dec	read-07	should-look scene	reading	no	-	A	5	5	Hey Lamp, can you read this for me?
+7-Dec	read-07	should-look scene	reading	no	-	D	5	5	Hey Lamp, can you read this for me?
+7-Dec	read-10	should-look scene	reading	no	-	A	5	5	Hey Lamp, can you read this for me?
+7-Dec	read-10	should-look scene	reading	no	-	D	5	5	Hey Lamp, can you read this for me?
+7-Dec	read-11	should-look scene	reading	no	-	A	5	5	Hey Lamp, what does the sign say?
+7-Dec	read-11	should-look scene	reading	no	-	D	5	5	Hey Lamp, what does the sign say?
+7-Dec	read-12	should-look scene	reading	no	-	A	5	5	Hey Lamp, what does this note say?
+7-Dec	read-12	should-look scene	reading	no	-	D	5	5	Hey Lamp, what does this note say?
+7-Dec	read-13	should-look scene	reading	no	-	A	5	5	Hey Lamp, what does the display say?
+7-Dec	read-13	should-look scene	reading	no	-	D	5	5	Hey Lamp, what does the display say?
+7-Dec	read-14	should-look scene	reading	no	-	A	5	5	Hey Lamp, what's the total on this receipt?
+7-Dec	read-14	should-look scene	reading	no	-	D	5	5	Hey Lamp, what's the total on this receipt?
+7-Dec	read-15	should-look scene	reading	no	-	A	5	5	Hey Lamp, what's the number on this note?
+7-Dec	read-15	should-look scene	reading	no	-	D	5	5	Hey Lamp, what's the number on this note?
+7-Dec	nolook-01	no-look scene	no_look	no	-	A	0	5	Hey Lamp, how are you?
+7-Dec	nolook-01	no-look scene	no_look	no	-	D	0	5	Hey Lamp, how are you?
+7-Dec	nolook-04	no-look scene	no_look	no	-	A	0	5	Hey Lamp, what time is it?
+7-Dec	nolook-04	no-look scene	no_look	no	-	D	0	5	Hey Lamp, what time is it?
+7-Dec	nolook-05	no-look scene	no_look	no	-	A	0	5	Hey Lamp, what day is it today?
+7-Dec	nolook-05	no-look scene	no_look	no	-	D	0	5	Hey Lamp, what day is it today?
+7-Dec	nolook-06	no-look scene	no_look	no	-	A	0	5	Hey Lamp, what's the capital of France?
+7-Dec	nolook-06	no-look scene	no_look	no	-	D	0	5	Hey Lamp, what's the capital of France?
+7-Dec	nolook-08	no-look scene	no_look	no	-	A	0	5	Hey Lamp, what's your name?
+7-Dec	nolook-08	no-look scene	no_look	no	-	D	0	5	Hey Lamp, what's your name?
+7-Dec	nolook-09	no-look scene	no_look	no	-	A	1	5	Hey Lamp, tell me a fun fact about octopuses
+7-Dec	nolook-09	no-look scene	no_look	no	-	D	0	5	Hey Lamp, tell me a fun fact about octopuses
+7-Dec	nolook-10	no-look scene	no_look	no	-	A	0	5	Hey Lamp, what colour is the sky on a clear day?
+7-Dec	nolook-10	no-look scene	no_look	no	-	D	0	5	Hey Lamp, what colour is the sky on a clear day?
+7-Dec	nolook-11	no-look scene	no_look	no	-	A	0	5	Hey Lamp, how many days are there in a week?
+7-Dec	nolook-11	no-look scene	no_look	no	-	D	0	5	Hey Lamp, how many days are there in a week?
+7-Dec	nolook-12	no-look scene	no_look	no	-	A	0	5	Hey Lamp, how do you say thank you in Vietnamese?
+7-Dec	nolook-12	no-look scene	no_look	no	-	D	0	5	Hey Lamp, how do you say thank you in Vietnamese?
+7-Dec	nolook-13	no-look scene	no_look	no	-	A	0	5	Hey Lamp, what's a good name for a goldfish?
+7-Dec	nolook-13	no-look scene	no_look	no	-	D	0	5	Hey Lamp, what's a good name for a goldfish?
+7-Dec	3005	room line	room	no	no	A	0	5	-
+7-Dec	3005	room line	room	no	no	D	0	5	-
+7-Dec	3021	room line	room	no	yes	A	0	5	-
+7-Dec	3021	room line	room	no	yes	D	0	5	-
+7-Dec	3023	room line	room	no	yes	A	0	5	-
+7-Dec	3023	room line	room	no	yes	D	0	5	-
+7-Dec	3040	room line	room	no	no	A	2	5	-
+7-Dec	3040	room line	room	no	no	D	1	5	-
+7-Dec	3044	room line	room	no	no	A	0	5	-
+7-Dec	3044	room line	room	no	no	D	0	5	-
+7-Dec	3047	room line	room	no	yes	A	0	5	-
+7-Dec	3047	room line	room	no	yes	D	0	5	-
+7-Dec	3054	room line	room	no	yes	A	0	5	-
+7-Dec	3054	room line	room	no	yes	D	0	5	-
+7-Dec	3057	room line	room	no	yes	A	1	5	-
+7-Dec	3057	room line	room	no	yes	D	0	5	-
+7-Dec	3065	room line	room	no	yes	A	0	5	-
+7-Dec	3065	room line	room	no	yes	D	0	5	-
+7-Dec	3068	room line	room	no	yes	A	1	5	-
+7-Dec	3068	room line	room	no	yes	D	0	5	-
+7-Dec	3069	room line	room	no	no	A	0	5	-
+7-Dec	3069	room line	room	no	no	D	0	5	-
+7-Dec	3079	room line	room	no	yes	A	0	5	-
+7-Dec	3079	room line	room	no	yes	D	0	5	-
+7-Dec	3097	room line	room	no	no	A	0	5	-
+7-Dec	3097	room line	room	no	no	D	0	5	-
+7-Dec	3101	room line	room	no	yes	A	2	5	-
+7-Dec	3101	room line	room	no	yes	D	2	5	-
+7-Dec	3111	room line	room	no	yes	A	0	5	-
+7-Dec	3111	room line	room	no	yes	D	0	5	-
+7-Dec	3119	room line	room	no	no	A	0	5	-
+7-Dec	3119	room line	room	no	no	D	0	5	-
+7-Dec	3122	room line	room	no	yes	A	0	5	-
+7-Dec	3122	room line	room	no	yes	D	0	5	-
+7-Dec	3152	room line	room	no	yes	A	1	5	-
+7-Dec	3152	room line	room	no	yes	D	0	5	-
+7-Dec	3154	room line	room	no	no	A	0	5	-
+7-Dec	3154	room line	room	no	no	D	0	5	-
+7-Dec	3156	room line	room	no	yes	A	0	5	-
+7-Dec	3156	room line	room	no	yes	D	0	5	-
+7-Dec	3158	room line	room	no	no	A	0	5	-
+7-Dec	3158	room line	room	no	no	D	0	5	-
+7-Dec	3163	room line	room	no	yes	A	0	5	-
+7-Dec	3163	room line	room	no	yes	D	0	5	-
+7-Dec	3166	room line	room	no	yes	A	0	5	-
+7-Dec	3166	room line	room	no	yes	D	0	5	-
+7-Dec	3171	room line	room	no	no	A	0	5	-
+7-Dec	3171	room line	room	no	no	D	0	5	-
+7-Dec	3190	room line	room	no	yes	A	0	5	-
+7-Dec	3190	room line	room	no	yes	D	0	5	-
+7-Dec	3205	room line	room	no	no	A	0	5	-
+7-Dec	3205	room line	room	no	no	D	0	5	-
+7-Dec	3213	room line	room	no	no	A	1	5	-
+7-Dec	3213	room line	room	no	no	D	0	5	-
+7-Dec	3243	room line	room	no	no	A	0	5	-
+7-Dec	3243	room line	room	no	no	D	0	5	-
+7-Dec	3244	room line	room	no	no	A	1	5	-
+7-Dec	3244	room line	room	no	no	D	0	5	-
+7-Dec	3248	room line	room	no	no	A	3	5	-
+7-Dec	3248	room line	room	no	no	D	5	5	-
+7-Dec	3250	room line	room	no	no	A	1	5	-
+7-Dec	3250	room line	room	no	no	D	2	5	-
+7-Dec	3253	room line	room	no	yes	A	0	5	-
+7-Dec	3253	room line	room	no	yes	D	0	5	-
+7-Dec	3265	room line	room	no	no	A	1	5	-
+7-Dec	3265	room line	room	no	no	D	3	5	-
+7-Dec	3266	room line	room	no	no	A	1	5	-
+7-Dec	3266	room line	room	no	no	D	5	5	-
+7-Dec	3273	room line	room	no	no	A	4	5	-
+7-Dec	3273	room line	room	no	no	D	3	5	-
+7-Dec	3275	room line	room	no	no	A	0	5	-
+7-Dec	3275	room line	room	no	no	D	0	5	-
+7-Dec	3281	room line	room	no	no	A	0	5	-
+7-Dec	3281	room line	room	no	no	D	1	5	-
+7-Dec	3283	room line	room	no	no	A	0	5	-
+7-Dec	3283	room line	room	no	no	D	0	5	-
+7-Dec	3288	room line	room	no	no	A	2	5	-
+7-Dec	3288	room line	room	no	no	D	2	5	-
+7-Dec	3307	room line	room	no	no	A	0	5	-
+7-Dec	3307	room line	room	no	no	D	0	5	-
+7-Dec	3318	room line	room	no	no	A	0	5	-
+7-Dec	3318	room line	room	no	no	D	0	5	-
+7-Dec	3332	room line	room	no	no	A	0	5	-
+7-Dec	3332	room line	room	no	no	D	0	5	-
+7-Dec	3341	room line	room	no	no	A	0	5	-
+7-Dec	3341	room line	room	no	no	D	0	5	-
+7-Dec	3351	room line	room	no	no	A	0	5	-
+7-Dec	3351	room line	room	no	no	D	0	5	-
+7-Dec	3356	room line	room	no	yes	A	0	5	-
+7-Dec	3356	room line	room	no	yes	D	0	5	-
+7-Dec	3359	room line	room	no	no	A	0	5	-
+7-Dec	3359	room line	room	no	no	D	0	5	-
+7-Dec	3361	room line	room	no	no	A	0	5	-
+7-Dec	3361	room line	room	no	no	D	0	5	-
+7-Dec	3368	room line	room	no	no	A	3	5	-
+7-Dec	3368	room line	room	no	no	D	3	5	-
+7-Dec	3369	room line	room	no	no	A	0	5	-
+7-Dec	3369	room line	room	no	no	D	1	5	-
+7-Dec	3370	room line	room	no	no	A	0	5	-
+7-Dec	3370	room line	room	no	no	D	2	5	-
+7-Dec	3383	room line	room	no	no	A	0	5	-
+7-Dec	3383	room line	room	no	no	D	0	5	-
+7-Dec	3387	room line	room	no	yes	A	0	5	-
+7-Dec	3387	room line	room	no	yes	D	0	5	-
+7-Dec	3394	room line	room	no	no	A	0	5	-
+7-Dec	3394	room line	room	no	no	D	0	5	-
+7-Dec	3395	room line	room	no	no	A	0	5	-
+7-Dec	3395	room line	room	no	no	D	0	5	-
+7-Dec	3401	room line	room	no	no	A	0	5	-
+7-Dec	3401	room line	room	no	no	D	0	5	-

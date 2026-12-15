@@ -21,19 +21,28 @@ const VOICE: &str = include_str!("../../../deploy/product/lamp-voice.service");
 const CATALOGS: &str = "LAMP_TEST_PRODUCT_CATALOGS";
 /// The test run in a process of its own.
 const VOICE_SIDE: &str = "the_product_voice_s_functions_in_a_process_of_their_own";
-/// How that process says each function given, and each left out: found
-/// anywhere in a line, as the test runner may begin the first with the
-/// test's name.
+/// How that process says each function a Live session is given, and each
+/// the product's second route would refuse: found anywhere in a line, as
+/// the test runner may begin the first with the test's name.
 const DECLARED: &str = "declared: ";
 const LEFT_OUT: &str = "left out: ";
+/// Each function Live's link refuses of a Live session's (a per-lamp
+/// drop-in, not the product's route), by name and why.
+const LIVE_REFUSED: &str = "live refused: ";
 /// Each function a chat request of the product's voice route is given.
 const CHAT: &str = "chat: ";
 /// Each skill a chat request reaches through `use_skill`
 /// (`LAMP_USE_SKILL=on` in the product since #2826), by its own name.
 const REACHED: &str = "reached: ";
-/// Each skill whose line `use_skill`'s section names alone or leaves out,
-/// past its bound (`lamp_voice::use_skill::SECTION_MOST_BYTES`).
+/// Each skill whose line `use_skill`'s section does not tell whole
+/// (shortened, named alone or left out) past its bound
+/// (`lamp_voice::use_skill::SECTION_MOST_BYTES`), as a turn tells it: with
+/// each skill's `when` line (`section_told`, #10552).
 const CUT: &str = "cut: ";
+/// `use_skill`'s section in bytes: as a turn tells it, with each skill's
+/// `when` line (`section_told`), and every line without them (`section`),
+/// beside its bound (#10552).
+const SECTION_BYTES: &str = "section bytes: ";
 /// What a chat request with those functions is told to say to "I'm
 /// unplugging you" (#4595): `app`, `plug`, or `none` with
 /// `prepare_to_unplug` offered.
@@ -55,8 +64,8 @@ const SERVICES: &str = "services";
 /// and before it 33: a made skill's change, `change_skill`, beside `make_skill` since #8008, so
 /// `make_skill`'s parameters stay within
 /// `lamp_voice::make_skill_local::PRODUCT_MOST_PARAMETERS_BYTES`; before
-/// it 32: seen activity's `look_at_my_desk` and `stop_looking_at_my_desk` since
-/// `LAMP_SEEN_ACTIVITY` is on in the product, #6543, its
+/// it 32: seen activity's `look_at_my_desk` and `stop_looking_at_my_desk`,
+/// #6543, its
 /// `offer_desk_noticing` not, `LAMP_SEEN_VOICE_OFFER` being off in the
 /// product, and before them 30: lamp-services'
 /// `services_connected`, `service_read` and `service_write` since
@@ -73,26 +82,21 @@ const SERVICES: &str = "services";
 /// the product, #5750, and Harness's `harness_status` since
 /// `LAMP_TASKS_HARNESS_STATUS` is on in the product, #6061, and the asked
 /// sleep's `go_to_sleep` since `LAMP_SLEEP_ASKED` is on in the product,
-/// #6853), the
-/// actions part's 17 and the skills' 1: `use_skill`, which reaches every
+/// #6853, and `stop_agent_task` since stopping work by voice is always on
+/// with the tasks part, #8995), the
+/// actions part's 18 (`move_reminder` among them) and the skills' 1: `use_skill`, which reaches every
 /// skill's function (`LAMP_USE_SKILL=on` since #2826; Dance's `dance`,
 /// Pose's `set_pose` and the wellbeing skills' `[stop]`, `wellbeing_nudges`,
 /// were 3 before it; the FAQ's `lamp_help` since #5790, Light show's
 /// `light_show` since #5745, Light scenes' `light_scene` and Point the
-/// light's `point_light` since #5744): 52, and 56 with the route's 4 (the
+/// light's `point_light` since #5744): 54, and 58 with the route's 4 (the
 /// search, its fetch, the weather and the look), within the bound of 64;
 /// 52 was past the bound of 48 it had until #7433, which left out the
 /// fetch, the time elsewhere, `reports_state` and the weather on every lamp. However many skills
 /// are installed, the skills' stay 1. The test prints this split. A change
 /// to it is a change to what every session is told: say in its pull
 /// request what is left out past the bound, if anything.
-const PRODUCT_FUNCTIONS: usize = 52;
-
-/// The lamp's own with `LAMP_HARD_ASKS_TO_AGENT` on (off in the product, a
-/// lamp's drop-in): [`PRODUCT_FUNCTIONS`] and the lamp's agent's
-/// `ask_agent` (Heron's P2 7 on #7509). With the route's 4 that is 57,
-/// within the bound of 64 (#7433), so nothing is cut.
-const HARD_ASKS_FUNCTIONS: usize = PRODUCT_FUNCTIONS + 1;
+const PRODUCT_FUNCTIONS: usize = 54;
 
 /// Every `Environment=` of a voice unit's `[Service]`.
 fn voice_environment(unit: &str) -> Vec<(String, String)> {
@@ -114,8 +118,10 @@ fn voice_environment(unit: &str) -> Vec<(String, String)> {
 /// the product voice unit's environment and no other `LAMP_` setting, as
 /// the voice's provider worker works it out: its flags from that
 /// environment, its memory started (the rules' functions are told only
-/// then), a session's functions, and what the link would leave out of
-/// them. Does nothing in any other run.
+/// then), a Live session's functions, the product's second route's, and
+/// what that route would refuse of them, by its own description bound
+/// (`lamp_voice::second_provider::MOST_DESCRIPTION_BYTES`, #8756). Does
+/// nothing in any other run.
 #[test]
 fn the_product_voice_s_functions_in_a_process_of_their_own() {
     if std::env::var_os(CATALOGS).is_none() {
@@ -147,12 +153,13 @@ fn the_product_voice_s_functions_in_a_process_of_their_own() {
             );
         }
     }
-    let (kept, left_out) = lamp_voice::tools::admitted(declared);
+    // A Live session's (a per-lamp drop-in): what Live's link takes.
+    let (kept, refused) = lamp_voice::tools::admitted(declared);
     for tool in kept {
         println!("{DECLARED}{}", tool.name);
     }
-    for why in left_out {
-        println!("{LEFT_OUT}{why}");
+    for why in refused {
+        println!("{LIVE_REFUSED}{why}");
     }
     // The product's route (LAMP_VOICE_ROUTE=second): its chat requests add
     // the web search's functions, LAMP_SECOND_SEARCH=deepseek's two.
@@ -163,21 +170,29 @@ fn the_product_voice_s_functions_in_a_process_of_their_own() {
                 .declarations(),
             _ => Vec::new(),
         };
-    // The weather's, beside the search's, as the worker adds it
-    // (`LAMP_SECOND_WEATHER=on` in the product; #7433).
-    if lamp_voice::second_provider::net::weather::on(
-        std::env::var(lamp_voice::second_provider::net::weather::ENVIRONMENT)
-            .ok()
-            .as_deref(),
-    ) {
-        search.push(lamp_voice::second_provider::net::weather::declaration());
-    }
-    // A spoken turn's look, as the worker offers it: with a full look and
-    // the eyes' look file (#2905); the product sets both (#2791's product half).
-    let look = lamp_voice::sight::full_look_file().is_some()
-        && std::env::var_os(lamp_voice::sight::LOOK_ENVIRONMENT).is_some();
+    // The weather's, beside the search's, as the worker always adds it
+    // (#7433).
+    search.push(lamp_voice::second_provider::net::weather::declaration());
+    // A spoken turn's look, as the worker offers it: with a full look
+    // (#2905), which a voice given eyes takes from `camera/image` (#10152);
+    // the product gives it the eyes' socket.
+    let look = lamp_voice::sight::looks();
     let chat = lamp_voice::second_provider::worker::chat_tools(&settings, &search, look);
-    for tool in &chat {
+    for (at, tool) in chat.iter().enumerate() {
+        // Held to the product route's own description bound, not Live's
+        // 1,024 (#8756): with the memory profile's switches (#9933)
+        // `recall` is past Live's and well within this one.
+        if tool
+            .validate_within(lamp_voice::second_provider::MOST_DESCRIPTION_BYTES)
+            .is_err()
+            || chat[..at].iter().any(|earlier| earlier.name == tool.name)
+        {
+            println!(
+                "{LEFT_OUT}{} ({} bytes described)",
+                tool.name,
+                tool.description.len()
+            );
+        }
         println!("{CHAT}{}", tool.name);
         let named = format!("{}:", lamp_voice::use_skill::NAME);
         for reached in lamp_voice::use_skill::reached(tool) {
@@ -187,13 +202,24 @@ fn the_product_voice_s_functions_in_a_process_of_their_own() {
         }
     }
     let skills = lamp_voice::tools::skill_tools(&settings);
-    let cut = lamp_voice::use_skill::cut(
-        lamp_voice::use_skill::offered(&skills),
-        &lamp_voice::tools::core_skills(&settings),
-    );
-    for skill in cut.named_alone.iter().chain(&cut.left_out) {
+    let core = lamp_voice::tools::core_skills(&settings);
+    let offered = lamp_voice::use_skill::offered(&skills);
+    let whens = lamp_voice::tools::skill_whens(&settings);
+    let cut = lamp_voice::use_skill::cut_told(offered, &core, &whens);
+    for skill in cut
+        .shortened
+        .iter()
+        .chain(&cut.named_alone)
+        .chain(&cut.left_out)
+    {
         println!("{CUT}{skill}");
     }
+    println!(
+        "{SECTION_BYTES}{} told with when lines, {} without, of {}",
+        lamp_voice::use_skill::section_told(offered, &core, &whens).len(),
+        lamp_voice::use_skill::section(offered, &core).len(),
+        lamp_voice::use_skill::SECTION_MOST_BYTES
+    );
     let told =
         lamp_voice::without_a_tool::for_declared(&chat, settings.shutdown_from_app, settings.head);
     let unplug = if told.contains(lamp_voice::without_a_tool::NO_UNPLUG_APP) {
@@ -215,9 +241,11 @@ struct Product {
     skill_tools: Vec<String>,
     declared: Vec<String>,
     left_out: Vec<String>,
+    live_refused: Vec<String>,
     chat: Vec<String>,
     reached: Vec<String>,
     cut: Vec<String>,
+    section_bytes: Vec<String>,
     unplug: Vec<String>,
     parameter_bytes: Vec<String>,
 }
@@ -311,9 +339,11 @@ fn product_with(extra: &[(&str, &str)]) -> Product {
             .collect(),
         declared: found(DECLARED),
         left_out: found(LEFT_OUT),
+        live_refused: found(LIVE_REFUSED),
         chat: found(CHAT),
         reached: found(REACHED),
         cut: found(CUT),
+        section_bytes: found(SECTION_BYTES),
         unplug: found(UNPLUG),
         parameter_bytes: found(PARAMETER_BYTES),
     }
@@ -342,8 +372,9 @@ fn a_product_lamp_s_make_skill_parameters_leave_room_within_the_link() {
 }
 
 /// Every function the actions part and the product skills offer reaches a
-/// product lamp's chat requests, on the product's route, none left out by
-/// order or by the link, and the lamp's own are [`PRODUCT_FUNCTIONS`],
+/// product lamp's chat requests, on the product's second route, none left
+/// out by order or by that route's own description bound (16,384 bytes,
+/// #8756; not Live's 1,024), and the lamp's own are [`PRODUCT_FUNCTIONS`],
 /// within that route's bound. Live's 32 (a per-lamp drop-in, not the
 /// product's route) no longer bounds them since #3430: there the cut takes
 /// the last past 32 and says so on the setup line. The skills' are reached
@@ -359,6 +390,11 @@ fn a_product_lamp_declares_every_function_it_has_within_the_bound() {
         ..
     } = product_with(&[]);
     assert!(left_out.is_empty(), "left out by the link: {left_out:?}");
+    // Recall is offered, though past Live's 1,024 with the memory profile (#9933).
+    assert!(
+        chat.iter().any(|told| told == lamp_voice::remember::RECALL),
+        "{chat:?}"
+    );
     for name in executive.iter().map(|function| function.name) {
         assert!(
             chat.iter().any(|told| told == name),
@@ -407,55 +443,23 @@ fn a_product_lamp_declares_every_function_it_has_within_the_bound() {
     }
 }
 
-/// Heron's P2 7 on #7509: with `LAMP_HARD_ASKS_TO_AGENT` on, `ask_agent`
-/// is counted among the lamp's own ([`HARD_ASKS_FUNCTIONS`]) and a product
-/// chat request still stays within the bound, nothing left out: the
-/// actions part's, `use_skill` and the route's own all told.
-#[test]
-fn with_hard_asks_on_the_lamps_agent_is_counted_within_the_bound() {
-    let Product {
-        executive,
-        chat,
-        left_out,
-        ..
-    } = product_with(&[(lamp_voice::agent_asks::HARD_ENVIRONMENT, "on")]);
-    assert!(left_out.is_empty(), "left out by the link: {left_out:?}");
-    assert!(
-        chat.len() <= lamp_voice::second_provider::MAX_TOOLS,
-        "{chat:?}"
-    );
-    assert!(
-        chat.iter().any(|told| told == lamp_voice::agent_asks::TOOL),
-        "{chat:?}"
-    );
-    let routes_own = [
-        lamp_voice::second_provider::net::search::NAME,
-        lamp_voice::second_provider::net::search::FETCH,
-        lamp_voice::second_provider::net::weather::NAME,
-        lamp_voice::second_provider::LOOK_CALL,
-    ];
-    let lamps = chat
-        .iter()
-        .filter(|name| !routes_own.contains(&name.as_str()))
-        .count();
-    assert_eq!(lamps, HARD_ASKS_FUNCTIONS, "{chat:?}");
-    for name in executive
-        .iter()
-        .map(|function| function.name)
-        .chain([lamp_voice::use_skill::NAME])
-        .chain(routes_own)
-    {
-        assert!(chat.iter().any(|told| told == name), "{name}: {chat:?}");
-    }
-}
-
 /// Every product skill's whole line is in `use_skill`'s section (#5790):
 /// the model calls a skill from its line, so one cut to its name alone, or
 /// left out, past the section's bound is one it no longer knows when to
 /// call. The FAQ (`lamp_help`) among them, reached through `use_skill`.
+/// Measured as a turn tells it, with each skill's `when` line, and whole:
+/// none shortened either (#10552, Move's line among them).
 #[test]
 fn every_product_skill_s_line_is_whole_in_use_skill_s_section() {
-    let Product { reached, cut, .. } = product_with(&[]);
+    let Product {
+        reached,
+        cut,
+        section_bytes,
+        ..
+    } = product_with(&[]);
+    // The sizes, for the record (#10552): run with --nocapture to see them.
+    println!("{SECTION_BYTES}{section_bytes:?}");
+    assert_eq!(section_bytes.len(), 1, "{section_bytes:?}");
     assert!(cut.is_empty(), "cut from use_skill's lines: {cut:?}");
     assert!(
         reached.iter().any(|name| name == "lamp_help"),
@@ -517,6 +521,7 @@ fn a_product_chat_request_offers_dance_at_the_bound() {
             "prepare_to_unplug",
             "lamp_help",
             "set_pose",
+            "move_lamp",
             "light_show",
             "light_scene",
             "point_light"
@@ -564,7 +569,10 @@ fn a_product_chat_request_offers_dance_at_the_bound() {
 /// `reports_state`, a Live session `reports_state` alone, with no error
 /// line, and `dance` stays in both. Since the second route's own bound
 /// (22 Oct) its chat request leaves none of them out; a Live session still
-/// leaves out `reports_state`. Since #2826 Dance's is reached through
+/// leaves out `reports_state`, and since the memory profile (#9933) its
+/// link refuses `recall` too, since `LAMP_NEXT_WEEKDAY_NEXT_WEEK` (#9674)
+/// `remember` as well, and since `LAMP_MAKE_STANDING_TOLD` (#10046)
+/// `make_skill`, each with the product unit's whole environment. Since #2826 Dance's is reached through
 /// `use_skill`, which is a core name in both and never the one cut.
 #[test]
 fn with_reports_on_dance_stays_at_the_bound() {
@@ -573,6 +581,7 @@ fn with_reports_on_dance_stays_at_the_bound() {
         skill_tools,
         declared,
         left_out,
+        live_refused,
         chat,
         reached,
         ..
@@ -584,6 +593,7 @@ fn with_reports_on_dance_stays_at_the_bound() {
             "prepare_to_unplug",
             "lamp_help",
             "set_pose",
+            "move_lamp",
             "light_show",
             "light_scene",
             "point_light"
@@ -615,7 +625,30 @@ fn with_reports_on_dance_stays_at_the_bound() {
     }
 
     assert!(left_out.is_empty(), "left out by the link: {left_out:?}");
-    assert_eq!(declared.len(), lamp_gemini::MAX_TOOLS, "{declared:?}");
+    // On a Live drop-in (not the product's route, #8785) Live's link refuses
+    // recall, remember and make_skill: with the product's memory profile
+    // recall's description is 1,056 bytes (`LAMP_MEMORY_HITS_TOLD`'s
+    // opening, `remember::recall_tool`, beside the span and `history`),
+    // remember's 1,097 (`LAMP_NEXT_WEEKDAY_NEXT_WEEK`'s
+    // `remember::on::NEXT_WEEK_DESCRIBED`, after `on::DESCRIBED`) and
+    // make_skill's 2,225. Restoring skill questions (#10529) removes the
+    // 93-byte immediate-action instruction and adds 23 bytes to explain
+    // script consent. The full unit environment includes `LAMP_MAKE_STANDING_TOLD`
+    // (#10046), which the Live provider worker never receives. See
+    // `a_standing_ask_told_make_skill_is_past_live_alone`.
+    // All three exceed Live's 1,024-byte limit. The product's
+    // route holds its own 16,384 (`second_provider::MOST_DESCRIPTION_BYTES`)
+    // and leaves none out (above), so a Live session has three fewer than
+    // its bound. Said here so a change on Live is seen.
+    assert_eq!(
+        live_refused,
+        [
+            format!("{} (1097 bytes described)", lamp_voice::remember::REMEMBER),
+            format!("{} (1056 bytes described)", lamp_voice::remember::RECALL),
+            format!("{} (2225 bytes described)", lamp_voice::made_skill::MAKE),
+        ],
+    );
+    assert_eq!(declared.len(), lamp_gemini::MAX_TOOLS - 3, "{declared:?}");
     assert!(
         declared
             .iter()
@@ -639,6 +672,34 @@ fn with_reports_on_dance_stays_at_the_bound() {
             .any(|told| told == lamp_voice::reports_stop::NAME),
         "{declared:?}"
     );
+}
+
+/// #10046: `LAMP_MAKE_STANDING_TOLD` (on in the product) tells `make_skill`
+/// a standing ask past Live's 1,024 bytes. With the product unit's whole
+/// environment, as for recall, Live's link refuses it and never declares
+/// it: counted as Live-refused, not a product failure (the provider worker,
+/// which declares a Live session, never gets the switch). The product's route keeps it
+/// within its own description bound (16,384, `MOST_DESCRIPTION_BYTES`),
+/// never left out.
+#[test]
+fn a_standing_ask_told_make_skill_is_past_live_alone() {
+    let Product {
+        declared,
+        left_out,
+        live_refused,
+        chat,
+        ..
+    } = product_with(&[]);
+    let make = lamp_voice::made_skill::MAKE;
+    assert!(
+        live_refused
+            .iter()
+            .any(|why| why.starts_with(&format!("{make} ("))),
+        "{live_refused:?}"
+    );
+    assert!(!declared.iter().any(|told| told == make), "{declared:?}");
+    assert!(chat.iter().any(|told| told == make), "{chat:?}");
+    assert!(left_out.is_empty(), "left out by the route: {left_out:?}");
 }
 
 /// Read the actual generic unit through the voice's flag parser and

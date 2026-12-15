@@ -1,0 +1,115 @@
+{
+ "program": "p4-turn-to-face",
+ "source": "f74409f397bd3dbf",
+ "exit": "running",
+ "actions": [
+  {
+   "t": 0.0,
+   "kind": "call",
+   "name": "body/gaze",
+   "payload": {
+    "face": {
+     "x": 0.43999999999999995,
+     "y": 0.0,
+     "size": 0.24,
+     "turned": 0
+    }
+   }
+  },
+  {
+   "t": 0.602,
+   "kind": "call",
+   "name": "body/gaze",
+   "payload": {
+    "face": {
+     "x": 0.43999999999999995,
+     "y": 0.0,
+     "size": 0.24,
+     "turned": 0
+    }
+   }
+  },
+  {
+   "t": 1.205,
+   "kind": "call",
+   "name": "body/gaze",
+   "payload": {
+    "face": {
+     "x": 0.43999999999999995,
+     "y": 0.0,
+     "size": 0.24,
+     "turned": 0
+    }
+   }
+  },
+  {
+   "t": 1.808,
+   "kind": "call",
+   "name": "body/gaze",
+   "payload": {
+    "face": {
+     "x": 0.43999999999999995,
+     "y": 0.0,
+     "size": 0.24,
+     "turned": 0
+    }
+   }
+  },
+  {
+   "t": 2.41,
+   "kind": "call",
+   "name": "body/gaze",
+   "payload": {
+    "face": {
+     "x": 0.43999999999999995,
+     "y": 0.0,
+     "size": 0.24,
+     "turned": 0
+    }
+   }
+  },
+  {
+   "t": 3.012,
+   "kind": "call",
+   "name": "body/gaze",
+   "payload": {
+    "face": {
+     "x": 0.43999999999999995,
+     "y": 0.0,
+     "size": 0.24,
+     "turned": 0
+    }
+   }
+  },
+  {
+   "t": 3.113,
+   "kind": "call",
+   "name": "body/gaze",
+   "payload": {
+    "face": null
+   }
+  },
+  {
+   "t": 9.742,
+   "kind": "call",
+   "name": "body/gaze",
+   "payload": {
+    "face": null
+   }
+  }
+ ],
+ "end": {
+  "joints": {
+   "base_yaw": -0.034,
+   "shoulder": 0.902,
+   "elbow": 0.795,
+   "head_roll": 0.014,
+   "head_pitch": -0.407
+  },
+  "light": {
+   "colour": "warm",
+   "level": 1,
+   "on": true
+  }
+ }
+}

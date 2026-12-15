@@ -1,21 +1,24 @@
 //! A reply that opens with a don't-know about the person's own life, on a
 //! line that asks about themself, recalls first
-//! (`LAMP_MEMORY_DONT_KNOW_RECALLS`, task C57 after #4522).
+//! (task C57 after #4522), always.
 //!
 //! On lamp-06c1 on 30 Oct the lamp answered 1 to 2 of 15 questions about
 //! things the person had asked it to keep, after #4522 told the model to
 //! call `recall` before saying it doesn't know (the probe had 16 of 20). The
 //! rest were "I don't know" or "I'm not sure" with the answer kept.
 //!
-//! With the switch, the second route holds a reply's first sentence on a
+//! The second route holds a reply's first sentence on a
 //! spoken line that names the person ([`about_themself`]: "my", "me", "I",
 //! "tôi", "mình") until it is known whether it says a don't-know anywhere in
 //! it ([`opens_dont_know`]: "Your goldfish — I don't remember that." is one).
 //! One that does is searched for at once: the kept
 //! things of the line's own person that share its words, as memory's hits
 //! read them (`crate::remember::hits_note_counted`, within
-//! `crate::remember::HITS_WITHIN`; with `LAMP_MEMORY_HITS_TOLD`, what
-//! they told too, `crate::remember::dont_know_note`, #9390). Never the
+//! `crate::remember::hits_within`; with `LAMP_MEMORY_HITS_TOLD`, what
+//! they told too, `crate::remember::dont_know_note`, #9390, holding the
+//! reply's first sentence up to 2 x `hits_within` (120 ms at the default
+//! 60): the kept list + their own search, each its own bound, no room's).
+//! Never the
 //! room's, and never anyone else's: only a request whose own scope names
 //! a person (its lease, or the face and the session agreeing without one)
 //! is searched. Never a line carried into
@@ -26,20 +29,79 @@
 //! [`NOTE`]. With none, the held words go on as they came. Once a turn, and
 //! never after the turn called `recall` itself.
 //!
-//! Off unless the environment says exactly `on`; off, every reply goes on
-//! byte for byte as before.
+//! The hits lookup is a narrow word match: on the synthetic memory corpus
+//! the model said "nothing kept" (no `recall` called) over facts a recall
+//! finds. With [`RECALL_TOOL_ENVIRONMENT`] too, a don't-know the hits found
+//! nothing for runs the `recall` tool's own recall once, for the same
+//! person, within its own bound ([`recall_within`]: 300 ms unless
+//! [`WITHIN_MS_ENVIRONMENT`] sets it), and keeps
+//! only that person's own found things
+//! (`crate::remember::dont_know_recalled`, [`found_or_recalled`]). Nothing
+//! found there either, or none in time: the held words go on as they
+//! came. Off, it is never asked.
 
-/// Where the second worker reads the switch. `on` only.
+/// The name the switch had, now always on. Kept only because the worker's
+/// journal lines and its pass list (`second_provider/worker.rs`,
+/// `process.rs`) still name it; nothing reads it.
 pub const ENVIRONMENT: &str = "LAMP_MEMORY_DONT_KNOW_RECALLS";
 
-/// Whether the switch is on in this process's environment.
+/// Whether a reply's don't-know recalls first: always (its switch was
+/// removed, on in the product).
 pub fn on() -> bool {
-    switch(std::env::var(ENVIRONMENT).ok().as_deref())
+    true
 }
 
-/// Whether a value of [`ENVIRONMENT`] turns it on: `on` only.
+/// Whether a value of [`RECALL_TOOL_ENVIRONMENT`] turns it on: `on` only.
 pub fn switch(value: Option<&str>) -> bool {
     value == Some("on")
+}
+
+/// How long that recall may take, its own bound, apart from the hits'
+/// `crate::remember::HITS_WITHIN` (on lamps the hits alone take 15 to 60
+/// ms). Spent only on a held don't-know the hits found nothing for; out of
+/// time, the held words go on as they came.
+pub const DONT_KNOW_RECALL_WITHIN: std::time::Duration = std::time::Duration::from_millis(300);
+
+/// That recall's bound set (BOUNDS-AUDIT 8 Dec, item 6): a whole number of
+/// milliseconds, 20 through 1,000, or `hits` for the turn's memory searches'
+/// own (`crate::remember::hits_within`). Unset, not a number or out of that
+/// range, [`DONT_KNOW_RECALL_WITHIN`], as before. Meaning searches ran past
+/// 300 ms in 6 of 44 on the 1208f corpus rows (memory-builder
+/// `score-v2/BOUNDS-AUDIT-1208.md:27`).
+pub const WITHIN_MS_ENVIRONMENT: &str = "LAMP_MEMORY_DONT_KNOW_WITHIN_MS";
+
+/// The don't-know recall's bound: [`WITHIN_MS_ENVIRONMENT`], else
+/// [`DONT_KNOW_RECALL_WITHIN`].
+pub fn recall_within() -> std::time::Duration {
+    recall_within_from(
+        std::env::var(WITHIN_MS_ENVIRONMENT).ok().as_deref(),
+        crate::remember::hits_within,
+    )
+}
+
+/// [`WITHIN_MS_ENVIRONMENT`]'s `value` as a bound, `hits` read from `hits`.
+pub fn recall_within_from(
+    value: Option<&str>,
+    hits: impl FnOnce() -> std::time::Duration,
+) -> std::time::Duration {
+    match value {
+        Some("hits") => hits(),
+        value => value
+            .and_then(|value| value.parse::<u64>().ok())
+            .filter(|ms| (20..=1000).contains(ms))
+            .map_or(DONT_KNOW_RECALL_WITHIN, std::time::Duration::from_millis),
+    }
+}
+
+/// What the round is asked again with: the hits' note `found`, else, with
+/// [`RECALL_TOOL_ENVIRONMENT`] on (`recall_tool`), what `recall` found.
+/// Off, or with the hits' note, `recall` is never run.
+pub fn found_or_recalled(
+    found: Option<String>,
+    recall_tool: bool,
+    recall: impl FnOnce() -> Option<String>,
+) -> Option<String> {
+    found.or_else(|| recall_tool.then(recall).flatten())
 }
 
 /// Told before the round asked again, with the kept things found after it.
@@ -257,6 +319,36 @@ pub fn opens_dont_know(held: &str, whole: bool) -> Option<bool> {
 mod tests {
     use super::*;
 
+    /// BOUNDS-AUDIT 8 Dec, item 6: `LAMP_MEMORY_DONT_KNOW_WITHIN_MS` sets the
+    /// don't-know recall's bound, `hits` follows the hits' bound, and
+    /// anything else leaves the 300 ms as before.
+    #[test]
+    fn the_dont_know_recall_bound_reads_its_setting() {
+        use std::time::Duration;
+        let hits = || Duration::from_millis(400);
+        assert_eq!(WITHIN_MS_ENVIRONMENT, "LAMP_MEMORY_DONT_KNOW_WITHIN_MS");
+        for (value, ms) in [("450", 450), ("20", 20), ("1000", 1000), ("hits", 400)] {
+            let within = recall_within_from(Some(value), hits);
+            assert_eq!(within, Duration::from_millis(ms), "{value}");
+        }
+        for value in [
+            None,
+            Some(""),
+            Some("on"),
+            Some("19"),
+            Some("1001"),
+            Some("-5"),
+        ] {
+            let within = recall_within_from(value, hits);
+            assert_eq!(within, DONT_KNOW_RECALL_WITHIN, "{value:?}");
+        }
+        assert_eq!(DONT_KNOW_RECALL_WITHIN, Duration::from_millis(300));
+        // Read from this process's environment (unset in the tests).
+        if std::env::var_os(WITHIN_MS_ENVIRONMENT).is_none() {
+            assert_eq!(recall_within(), DONT_KNOW_RECALL_WITHIN);
+        }
+    }
+
     #[test]
     fn a_dont_know_is_known_from_its_opening() {
         for reply in [
@@ -362,8 +454,29 @@ mod tests {
         assert!(!about_themself("Tell a joke."));
     }
 
+    /// Switch on and the hits empty: recall's find is what the round is
+    /// asked again with; recall empty, nothing (the held words go on).
     #[test]
-    fn only_on_turns_it_on() {
+    fn the_recall_tool_runs_only_when_on_and_the_hits_found_nothing() {
+        let kept = || Some("- Nora's bike lock code is 4417.".to_owned());
+        assert_eq!(found_or_recalled(None, true, kept), kept());
+        assert_eq!(found_or_recalled(None, true, || None), None);
+        // Off: recall is never run, whatever the hits found.
+        let never = || -> Option<String> { panic!("recall ran with the switch off") };
+        assert_eq!(found_or_recalled(None, false, never), None);
+        assert_eq!(
+            found_or_recalled(Some("- hits".into()), false, never),
+            Some("- hits".into())
+        );
+        // The hits found something: recall is never run.
+        assert_eq!(
+            found_or_recalled(Some("- hits".into()), true, never),
+            Some("- hits".into())
+        );
+    }
+
+    #[test]
+    fn only_on_turns_the_recall_tool_on() {
         assert!(switch(Some("on")));
         for value in [None, Some(""), Some("off"), Some("ON"), Some("1")] {
             assert!(!switch(value), "{value:?}");

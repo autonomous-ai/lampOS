@@ -7,7 +7,7 @@ lamp is the team's own; one lamp, not every lamp.
 
 The number is **rows that match, out of 28**, from `python run.py --virtual HOST:8765` against the
 running container, with the real recordings in `real/`. A row matches by the rule in `compare.py` (see [README.md](README.md)). A row with no real
-recording does not count as a match. A row named in `KNOWN` does not count either.
+recording does not count as a match. `KNOWN` (lm sim's known gaps) applies only to an lm sim run; on the container every row must match.
 
 ## The dataset
 
@@ -44,6 +44,13 @@ model is trained on or tuned to these rows; the think fast and think slow rows c
 
 ## The start of each row
 
+A real lamp that someone asked by voice to sit lower (`body/stand_asked`, share under 100) plays every
+move low and a move cannot raise it. `run.py` records nothing then and says why; it is the choice of
+the lamp's person, who ends it by saying "back to normal".
+
+A real lamp turns its base to look at a person in the room. Before each row `run.py` waits up to 60 s
+for the base to be back at rest, and records nothing for a row where it stays turned.
+
 `run.py` sets the light to warm and stands the lamp at its home pose before every program, on both
 lamps: so recording a real lamp moves it before every row too. Start the container with `--camera=always`: without it its camera opens only for a paired
 computer's camera mark, which the developer kit's door does not set, and `py07` gets no picture.
@@ -65,9 +72,11 @@ the end, also one it leaves later: a real lamp keeps its head raised for some se
 
 ## The number in CI
 
-CI's job runs `run.py` against `lm sim`, and its log and summary say how many rows match. That is
-`lm sim`'s count, not the goal's: the goal's is measured against the container, as above. On the day
-all 28 match, `--strict` goes on by default.
+Two jobs say how many rows match, in their log and summary. `lampOS guide parity (container)` runs
+the programs on the container: the goal's number. A pull request that touches the guide's programs,
+the kit, the container or this test builds the image from its own tree; the nightly run takes the
+image the virtual lamp image's nightly published. `lampOS guide parity` runs them on `lm sim`, in
+minutes: `lm sim`'s count, not the goal's. The container job runs with `--strict`: a row that differs fails it. The `lm sim` job does not (`KNOWN`).
 
 ## What may differ in time
 
@@ -75,6 +84,15 @@ all 28 match, `--strict` goes on by default.
 - A move's step (`step_ms`, a beat a program measured): 20 ms or 2 %, whichever is larger.
 - `p4-focus-buddy` also by 1 s: it looks at the room once a second and the scripted senses tick once a
   second beside it, so which look sees a message is chance. Two runs of one virtual lamp differed so.
+- `p4-turn-to-face` also by 0.5 s: it sends a gaze at most every 0.5 s (and the scripted face is seen every 0.1 s),
+  so the gaze before the face settles lands 0.1 to 0.6 s ahead of the clearing one, by where the throttle's beat
+  fell. Not a body timing. The gap, from `runs/p4-turn-to-face/` (its README lists each source): `lm sim` 3 of 3 at
+  0.2 to 0.3 s; the container 1 of 5 differed, at 0.6 s (CI job run 48266744113), and 4 of 5 matched: three runs with
+  `tick=0.5` at 0.1 to 0.2 s, and CI job run 48276192050 (its gap not kept); a lamp 0.1 s (`real/p4-turn-to-face.json`).
+
+- A CLI page's real gap may be longer by 0.15 s for each `lm` command in it (`LINK_S` in `compare.py`): a command reaches a
+  real lamp over a network and a container on the same computer without one. Never the other way. The numbers it rests on,
+  with their files: `runs/link-cost/README.md`.
 
 ## What it can and cannot show
 
@@ -88,16 +106,21 @@ all 28 match, `--strict` goes on by default.
 
 ## Results
 
-8 December 2026: the 28 programs recorded once on one lamp (build 18407). No number below is the
-goal's: the virtual images are candidates that are not on `lamp-voice`, none had a model key, and
-the recordings were made before the end pose was read once still.
+8 December 2026, 28 programs recorded on one lamp (build 18407), five of them again the same day
+with the lamp standing and its base at rest. The container had no model key.
 
-| virtual side | silent programs (21) | speaking or think (7) |
-|---|---|---|
-| `lamp-voice` + `lamp-actions` | 16 | 1 |
-| candidate with the kit's camera, no `lamp-expression` | 16 | not run |
-| the same with `lamp-expression`, two runs | 18 and 18 | not run |
+| virtual side | match |
+|---|---|
+| `lamp-voice` at `5b1b06abb3` (no `lamp-actions`: it cannot change its light for a program) | 0 of 28 |
+| the same with `lamp-actions`, not yet on `lamp-voice` | 21 of 28 |
 
-The two runs of the last row agree on every program; the three that differ are the same in both
-(`py08`, `cli06`: no model key; `py05`: the lamp's recording was read before its pose was still).
-Without `lamp-actions` the container cannot change its light for a program at all.
+The seven that differ in the second row:
+
+- `py03`, `cli03`: the nod comes sooner after the line is said than on the real lamp.
+- `p4-see-you`: the line comes 0.8 s sooner.
+- `py07`: the program exits 1 on the virtual side.
+- `p4-hello-nod`, `p4-plan-evening`, `p4-focus-buddy`: the real lamp's `light/request` is not sent
+  (the image has no `lamp-expression`).
+
+Since then `lamp-actions` and `lamp-expression` are on `lamp-voice` and both run in the container
+([simulator-lamp.md](../../docs/simulator-lamp.md)); the 28 programs were not measured again on it.

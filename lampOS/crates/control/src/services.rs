@@ -4,8 +4,8 @@
 //! sent on to lamp-services' tools socket, whose own gate answers them. No
 //! service token ever reaches lamp-control or the run: lamp-services keeps
 //! them in root's store, and a write is only prepared and held there for the
-//! person's spoken yes. Off unless `LAMP_SKILL_TASKS=on`, here and in
-//! lamp-services, which takes lamp-control's cgroup for these two calls only.
+//! person's spoken yes. lamp-services takes lamp-control's cgroup for these two calls
+//! only.
 use crate::protocol::{Error, ErrorCode};
 use serde_json::{Map, Value, json};
 use std::{
@@ -15,9 +15,6 @@ use std::{
     time::Duration,
 };
 
-/// The switch, read by lamp-control and lamp-services (and lamp-tasks for
-/// the run itself): off unless `on`.
-pub const ENVIRONMENT: &str = "LAMP_SKILL_TASKS";
 /// lamp-services' tools socket (`lamp_services::tools::DIR`, `call.sock`).
 pub const SOCKET: &str = "/run/lampos-services/tools/call.sock";
 /// How long a call may take: a mail box or a web service takes seconds, as
@@ -28,15 +25,11 @@ pub const WAIT: Duration = Duration::from_secs(20);
 /// fit and marked `cut`, so 1 KiB of this is spare.
 pub const ANSWER_MOST: u64 = 8 * 1024 + 1;
 
-/// What a `service.read` or `service.write` is told with the switch off.
-pub const OFF: &str = "a skill's linked services are off on this lamp (LAMP_SKILL_TASKS)";
+/// What a `service.read` or `service.write` is told on a door given no
+/// services socket.
+pub const OFF: &str = "a skill's linked services are off on this lamp";
 /// What one from anyone but a skill's run is told.
 pub const RUNS_ONLY: &str = "a linked service is a skill run's alone";
-
-/// Whether the switch is on, as `var` gives it.
-pub fn on(var: Option<&str>) -> bool {
-    var == Some("on")
-}
 
 /// Where a run's service calls go.
 #[derive(Clone, Debug)]
@@ -74,7 +67,7 @@ impl Services {
     }
 
     /// `line` for a run minted for a skill's fixed write
-    /// (`LAMP_SKILL_WRITE_AGENT`): with its run's id beside it
+    /// (`#6824`): with its run's id beside it
     /// (`lamp_services::skill_writes::FIXED_WRITE_RUN`), so lamp-services
     /// sends it only as the owner's kept yes has it, once a run.
     pub fn fixed_write(line: &str, run: &str) -> String {
@@ -83,11 +76,7 @@ impl Services {
         value.to_string()
     }
 
-    /// `line` for a run minted for the owner's named ask (#8475,
-    /// `LAMP_TASK_NO_YES`): with its run's id beside it
-    /// ([`lamp_skills::TASK_ASKED_ALOUD_RUN`]), so lamp-services
-    /// may send its write with no yes when the voice's own record names its
-    /// skill just now.
+    /// Attribute the run to a voice request without granting write permission.
     pub fn asked_aloud(line: &str, run: &str) -> String {
         let mut value: Value = serde_json::from_str(line).unwrap_or_default();
         value[lamp_skills::TASK_ASKED_ALOUD_RUN] = json!(run);
@@ -141,7 +130,7 @@ mod tests {
         let write: Value =
             serde_json::from_str(&Services::line("s", "r1", true, "github", &Map::new())).unwrap();
         assert_eq!(write["name"], "service_write");
-        // A fixed write's run (LAMP_SKILL_WRITE_AGENT): its run's id beside
+        // A fixed write's run (#6824): its run's id beside
         // it, and nothing else changed.
         let line = Services::line("arrive-mail", "task-1", true, "gmail", &args);
         let fixed: Value = serde_json::from_str(&Services::fixed_write(&line, "task-1")).unwrap();

@@ -608,10 +608,7 @@ async fn a_piece_dropped_by_the_caps_keeps_its_exchange() {
 /// call is then 40 s old and the room busy, and request 4 begins just
 /// after 3's words: request 3's played answer is the lamp's words, in the
 /// thread and in their end, so 4 is in the conversation going on. The
-/// chain (`LAMP_GOING_ON_NOT_OWN`) is empty here: `Heeding` is never told
-/// of a let-go, so it leaves the chain as it was, and the chain's own end
-/// (`said_until_free_us`) is pinned by the worker's
-/// `the_lamps_own_answers_to_talk_keep_no_conversation_going`.
+/// chain is empty here because `Heeding` is never told of a let-go.
 #[tokio::test]
 async fn a_played_answer_after_words_let_go_keeps_the_conversation_going() {
     use super::worker::Heeding;
@@ -637,7 +634,7 @@ async fn a_played_answer_after_words_let_go_keeps_the_conversation_going() {
     let heeding = Arc::new(Mutex::new(Heeding::new(false, false, None, None)));
     {
         let mut heeding = heeding.lock().unwrap();
-        heeding.as_the_only_voice(false, true, false);
+        heeding.as_the_only_voice(true, false);
         heeding.needing_name_or_follow_up();
     }
     let (release, hold) = tokio::sync::oneshot::channel();

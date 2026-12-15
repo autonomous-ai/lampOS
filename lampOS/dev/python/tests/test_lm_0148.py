@@ -9,6 +9,7 @@ import logging
 
 import lamp
 from lamp import cli
+from lamp.testing import ANSWER
 
 
 def lm(capsys, *argv: str) -> tuple[int, str, str]:
@@ -109,8 +110,8 @@ def test_think_slow_asks_the_lamp_to_say_its_answer_only_when_asked(bridge, caps
     agent = FakeAgent(bridge)
     at = f"127.0.0.1:{bridge.port}"
     with lamp.connect(at):
-        assert lamp.think_slow("Check tomorrow's weather", timeout=10) == "Sunny tomorrow, 24 C."
-        assert lamp.think_slow("Check tomorrow's weather", timeout=10, say=True) == "Sunny tomorrow, 24 C."
+        assert lamp.think_slow("Check tomorrow's weather", timeout=10) == ANSWER
+        assert lamp.think_slow("Check tomorrow's weather", timeout=10, say=True) == ANSWER
     assert agent.says == [False, True]
     capsys.readouterr()
     assert lm(capsys, "slow", "Check tomorrow's weather", "--say", "--lamp", at)[0] == 0
@@ -136,5 +137,5 @@ def test_think_slow_say_on_a_bridge_from_before_it_asks_again_without(bridge):
     bridge.remove_service("think/slow")
     bridge.add_service("think/slow", older)
     with lamp.connect(f"127.0.0.1:{bridge.port}"):
-        assert lamp.think_slow("Check tomorrow's weather", timeout=10, say=True) == "Sunny tomorrow, 24 C."
+        assert lamp.think_slow("Check tomorrow's weather", timeout=10, say=True) == ANSWER
     assert asked == [{"task": "Check tomorrow's weather", "say": True}, {"task": "Check tomorrow's weather"}]

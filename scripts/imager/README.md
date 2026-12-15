@@ -185,6 +185,12 @@ qualify a real signed image, flash, first boot or setup on hardware.
 The image-builder job in `.github/workflows/ci.yml` runs them on Ubuntu 24.04,
 the builder container's base, together with the existing image-integrity and
 unprivileged ext4-resize tests.
+Before those tests, `scripts/ci/check_imager_tools.py` requires Linux and checks
+that `jq`, `openssl`, `mkfs.ext4`, `debugfs`, `e2fsck` and `resize2fs` are executable
+on the runner's PATH. Missing tools fail the job instead of skipping the ext4
+test. CI uses the runner image's tools without an APT update or package upgrade;
+Python's `pytest` dependency is installed separately. The ten-minute job limit
+and all existing image test assertions remain unchanged.
 
 At first boot the lamp has no `/var/lib/lampos-setup/done`, so `lamp-setup` raises the hotspot
 `lamp-xxxx` and its own page at `http://192.168.100.1/`; the lamp's parts start once setup

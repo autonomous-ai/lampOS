@@ -9,7 +9,7 @@
 //! and every body is fetched with `BODY.PEEK`, so reading marks nothing
 //! read. A draft is saved with APPEND to Drafts alone, never sent. A saved
 //! draft is changed or deleted by its UID in Drafts alone
-//! (`LAMP_GMAIL_DRAFT_EDITS`, [`edit_draft_over`]): Drafts is the one
+//! ([`edit_draft_over`]): Drafts is the one
 //! mailbox ever opened with SELECT, and only that draft is marked deleted
 //! and expunged.
 //!
@@ -2930,7 +2930,7 @@ pub async fn save_draft<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(
 }
 
 /// One saved draft changed on the stream `connect` gives, all within
-/// `within` (`LAMP_GMAIL_DRAFT_EDITS`): login, CAPABILITY, Drafts found by
+/// `within`: login, CAPABILITY, Drafts found by
 /// its `\Drafts` flag (else [`DRAFTS_FALLBACK`]) and opened with SELECT,
 /// the one mailbox ever opened to be changed. The draft of UID `uid` must
 /// still be there (`UID SEARCH UID <uid>`), else [`Failure::DraftGone`] and

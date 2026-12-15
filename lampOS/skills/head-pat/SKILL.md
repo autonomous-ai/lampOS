@@ -8,7 +8,7 @@ description: When someone pets the lamp's head, a hand sliding left and right ac
 A pet is a hand sliding left and right across the lamp's head, so its two
 head pads take turns being touched alone. Controls tells it apart from a
 tap and a still hand (docs/controls.md, "A pet") and says it on
-`controls/pet`, only with `LAMP_HEAD_PET=on`.
+`controls/pet`.
 
 When it does, the lamp answers once with a short response. By default it
 says one of these lines, picked at random, exactly as written, never the one it said last:

@@ -4,7 +4,7 @@ The Python client for the lamp's v1 control protocol
 ([docs/control.md](https://github.com/autonomous-ai/lampOS/blob/lamp-voice/lampOS/docs/control.md),
 messages in
 [control.schema.json](https://github.com/autonomous-ai/lampOS/blob/lamp-voice/lampOS/docs/control.schema.json)).
-It runs on your computer, never on a lamp.
+It runs on your computer, never on a lamp. Its command is `lamp`; the guide's kit has its own, `lm`.
 
 **New here?** [docs/develop.md](https://github.com/autonomous-ai/lampOS/blob/lamp-voice/lampOS/docs/develop.md) is the 10-minute quick-start: the fake lamp, a first program, pairing, lamp-mcp and skills.
 
@@ -38,8 +38,12 @@ branch (the default branch, `main`, has no SDK):
 different Python"). Check `python3 --version`; on 3.9, install a newer one
 (python.org, or `brew install python@3.12`) and make the venv with it.
 
+It needs `git` and `venv`, which a fresh Ubuntu or Debian lacks
+(`sudo apt install git python3-venv`). The sparse clone takes about 60 MB; a plain one is over a gigabyte.
+
 ```sh
-git clone --branch lamp-voice https://github.com/autonomous-ai/lampOS.git && cd lampOS
+git clone --depth 1 --filter=blob:none --sparse -b lamp-voice https://github.com/autonomous-ai/lampOS
+cd lampOS && git sparse-checkout set lampOS/dev lampOS/sdk lampOS/docs/vi
 python3.12 -m venv ~/lampos-venv && . ~/lampos-venv/bin/activate   # any Python 3.10+
 pip install './lampOS/sdk/python[check]'    # [check] for `lamp skill check`; or -e; '[check,find]' to find lamps by mDNS
 ```
@@ -49,6 +53,8 @@ Without a clone: `pip install "git+https://github.com/autonomous-ai/lampOS@lamp-
 `[find]` finds no lamp yet: none announces itself on stable 11450.
 
 ## Try it with the fake lamp (no lamp needed)
+
+To see and hear a lamp, use the [virtual lamp](../README.md#try-it-without-a-lamp-the-virtual-lamp).
 
 `lamp fake` starts a fake lamp on this computer with every grant, pairs this
 computer with it at once, and every 10 seconds says a person arrived, the
@@ -66,7 +72,7 @@ Terminal 1 then shows `asked {"op": "gesture", "name": "greeting"}`. Every
 example runs this way: `tour.py` (every kind of call, one step at a time; with `lamp fake --everything` nothing is refused), `greet.py`, `follow.py`, `follow_hand.py` (with `lamp fake --hands`),
 `heat_watch.py` (a pulsing orange light once when a joint runs hot: `body.state`'s `temp_c`), `desk_health.py` (keeps the minutes of stuffy air in a note per day, says one line and glows orange after two minutes of it, puts its own light out when the air clears: `air`, `light`, `speak`, `notes`), `visitors.py` (counts the day's arrivals in a note, says nothing when someone comes, and says the count when asked "how many visitors": `look`, `hear`, `speak`, `notes`), `posture.py` (one small slow head tilt when someone has sat at the desk for a long stretch, counted in a note; says nothing: `look`, `body`, `notes`), `notes.py` (a run counter kept in a note on the lamp), `phrase.py`, `pomodoro.py`, `ci_light.py`, `ask_the_person.py`, `camera.py` (needs a pairing with the `camera` grant, which the owner adds with a new pairing code that names it or by changing the grants of the paired computer, so without it the call is refused `no_grant`; saves `snapshot.jpg` and a stream's `last-frame.jpg`), `curious.py` (a move of your own from poses), `touch.py` (a tap lights the ring, a pet is answered with a feeling; a tap reaches a program from the next build), and `push_skill.py ../examples/hello-skill` (a pairing with `skills` and `speak`).
 
-It answers as a lamp does today: `gesture` and `move` with `{"to": "body"}`,
+It answers as a lamp does: `gesture` and `move` with `{"to": "body"}`,
 `express` as the feelings skill's move and light, `say` and `sound`
 (`hum`, the lamp's own short hum) with `{"to": "voice"}` and their `done`,
 `start_turn` with `{"to": "voice"}` and its `done`, `end_turn` and
@@ -75,8 +81,8 @@ mute), `look` at `ahead`, `hand` or a yaw and pitch, and `joints` naming
 only `yaw` and `pitch`, as stable 10824 took them; and
 `play`, and `joints` naming `roll`, `shoulder` or `elbow`, refused
 (`refused`, "not routed yet: waits for …"), in lamp-control's own words.
-The fake takes what stable 10824 refused: a skill push, and a motion asked while another plays
-(stable 10824 answered `busy`). `--everything` answers every op instead.
+Unlike stable 10824 it takes a skill push and
+an overlapping motion. `--everything` answers every op.
 
 ## Pair with a real lamp
 
@@ -417,6 +423,10 @@ skills off.
 
 ## Publish your app
 
+**Outside developers:** read [Can I ship today?](../../dev/ship.md) first. The
+upload below is on, but it needs an Autonomous account and there is no
+developer sign-up to point to.
+
 **Live:** the Store's developer upload has been on in production since
 20 Nov ([#7415](https://github.com/autonomous-ai/lampOS/issues/7415#issuecomment-7035102128)),
 and apps have been submitted to it with this CLI. Every SDK app goes to the
@@ -436,6 +446,9 @@ An app's folder holds `app.json` (the manifest without `format`, `kind` and
 `files`), `src/` (its Python), `assets/` (WAV clips) and `skills/` (its
 companion skills). `name` defaults to the folder's; `skills` and `assets` to
 what is there.
+`help` (how the app is used, one to three plain sentences by language) is checked
+with the Store's own rules: English required, 1 to 300 bytes a language, at most
+3 lines, no quotes, markup or links.
 
 ### The commands
 
@@ -746,7 +759,7 @@ its `done` instead (`gesture`, `move` and `play` too, where hello's `limits` say
 | `await lamp.gesture(name, *, wait=False)` | `name`: `nod`, `headshake`, `greeting`, `laugh`, `shy`, `stretching`, `acknowledge`, `curious`, `happy`, `caring`, `surprised`, `confused`, `sleepy`, `excited`, `dance_chill`, `dance_groove`, `dance_hype`, `dance_waltz`, `dance_jazz`, the clips offered to programs; the lamp takes `idle` and `scanning` too, and any other lowercase name the body answers (rule 8: keep `scanning` for when a person asks) | `body` | no |
 | `await lamp.look(at=None, *, yaw=None, pitch=None, wait=False)` | `at`: `face` (needs `look` too), `hand` (needs `look` too: the body follows the hand in view until another look, a `stop` or the lease ends; answered `{"to":"body","follow":"hand"}`, no `done`; needs the body's lease socket on the lamp), `name` or `ahead`. Or `yaw` and `pitch` in degrees, right and up positive, any finite number: the body clamps them to its reach. On stable 11450, `face` and `name` are refused, "not in this release" (`name` stays so: the lamp has no sound direction; `face` on the next build is one turn toward the face in view, its `done` `finished` with where the head got to, or `dropped`, "no face in view"). On 10824 a look on a resting lamp could end `cut_short`, "not there in time: something holds the head", with no hand on it; from 11048 it ends `finished` or `clamped` with where the head stopped. With `wait=True`, the body's `done` instead of the door's answer: `finished` with `yaw`, `pitch` and `clamped`, or `dropped` with why (`the body is not held` when a conversation took the body first). A wait on `look("hand")` is a `bad_request`: a hand-follow has no `done`. | `body` | `body` |
 | `lamp.follow_hand(*, for_ms=10_000, why=None)` | `async with lamp.follow_hand() as following:`, or `await lamp.follow_hand().start()` then `await following.stop()`: a `look` at `hand` under a body lease of its own (`for_ms`, renewed), until the block ends, `stop()`, another look, or the lamp takes the body back. `await following.wait()` says how: `finished`/`stopped`, or `cut_short` with the why. `lamp.stop()` lets go of its lease too. After another look the lease stays held (that look runs under it), and the lamp's own life stands back until `stop()` or the block ends; a new `follow_hand()` lets go of it first. A lamp that takes the look without following (before #4183) is `refused`, and the lease let go. Where the hand is comes as `hand` events | `body`, `look` | its own |
-| `await lamp.move(frames, step_ms, *, wait=False, queue=False)` | `frames`: 2 frames at least (at most what 10 s allows: 251 at 40 ms) of 5 joints (pitch, roll, yaw, shoulder, elbow) in counts from home, the first and last all 0. `step_ms`: 40–1,000, and 1.5 to 10 s in all. Each joint within the body's reach and speed, else `bad_request` in the body's words; `queue=True` waits for your own move playing and starts on the step it ends, no stop between (the lamp's `LAMP_BODY_MOVE_QUEUE`, off as shipped; otherwise a move as before): send it while the first still plays, without `wait` on the first, and each gets its own `done` | `body` | `body` |
+| `await lamp.move(frames, step_ms, *, wait=False)` | `frames`: 2 frames at least (at most what 10 s allows: 251 at 40 ms) of 5 joints (pitch, roll, yaw, shoulder, elbow) in counts from home, the first and last all 0. `step_ms`: 40–1,000, and 1.5 to 10 s in all. Each joint within the body's reach and speed, else `bad_request` in the body's words | `body` | `body` |
 | `await lamp.move_poses(poses, *, hold_ms=400, wait=False)` | A `move` through `poses`, each a dict of the joints it turns in degrees from the standing pose (`pitch` and `shoulder`/`elbow` up, `yaw` right, `roll`; one left out stays put), eased there and back at 80% of the body's speeds, each pose held `hold_ms`; at least 1.5 s, at most 10 s. `LampError` (`bad_request`) before sending for an unknown joint, one farther than a move takes it (pitch and roll 114.3°, yaw 114.3°, shoulder and elbow 87.9° at most before sending (what any lamp may take; the lamp's own reach is the body's and the door refuses past it with the reach in its words: pitch and roll 17.6°, yaw 22.0° (13.2° on 11091), shoulder and elbow 30.8° on a lamp as shipped, 90% of the hardware's range on a dev lamp, and the anti-tip rule still holds)) or poses longer than 10 s. `lampos.poses_to_frames(poses, step_ms=50, hold_ms=400)` gives the frames alone | `body` | `body` |
 | `await lamp.play(name, *, skill=None, wait=False)` | `name`: a move recorded in one of your pushed skills (`moves/NAME.json`; `push_skill`'s answer has `moves`: `kept` and `left_out`); `skill` when two have it. Sent as a `move` of the same frames. From the next build; on the customer build refused, "not routed yet: waits for client packages" | `body` | `body` |
 | `await lamp.joints(lease, within_ms, *, wait=False, **targets)` | `lease`: your held `body` lease. `within_ms`: 0 or more (the body's caps pace each step). `targets`: `pitch`, `roll`, `yaw`, `shoulder`, `elbow` in degrees, −180 to 180, at least one. The head's `yaw` and `pitch` go as a look; `roll`, `shoulder` and `elbow` as the body's pose, taken only while the lamp stands (else `done` `dropped`, with why). Naming both: one `done`, `finished` only when both are. On stable 11450 all five go; stable 11048 and older take only `yaw` and `pitch` and refuse the others, "not routed yet: …". With the body silent for 15 s, name both yaw and pitch. With `wait=True`, the body's `done`, as `look`'s. | `body` | `body` (named) |
@@ -756,7 +769,7 @@ its `done` instead (`gesture`, `move` and `play` too, where hello's `limits` say
 | `await lamp.light_rgb(rgb, *, for_ms, brightness=None, fade_ms=None)` | one colour of your own for the whole ring, `"#rrggbb"` or `(r, g, b)` | `light` | no | as `light` |
 | `await lamp.light_off(*, for_ms=30_000)` | put the light out for `for_ms`: a ring of black pixels (there is no level 0 for `light`), so the lamp's own light is back when it lapses or at `stop()`; to keep it out longer (a bedtime wants minutes) ask again before it lapses, about every 25 s as the `light` row says (`examples/pomodoro` does the same for a colour), and wake that loop at once on a stop or a wake-up word, or the lamp answers late. A turn's face, the privacy and mute marks, the camera mark and the person's own light stay on top. A lamp with no pixel ring: `bad_request` | `light` | no | as `ring` |
 | `lamp.ring_pixels` | how many pixels the ring has, from hello; `None` from a lamp before pixel lights | | | |
-| `lamp.language` | the owner's language from hello, one of `"en"`, `"vi"`, `"ja"`, `"zh"`, `"ko"`, `"fr"`, `"da"`, so a program's own lines can follow it; `"en"` from a lamp that says none (one from before this) | | | |
+| `lamp.language` | the owner's language from hello, one of `"en"`, `"vi"`, `"ja"`, `"zh"`, `"ko"`, `"fr"`, `"da"`, `"es"`, so a program's own lines can follow it; `"en"` from a lamp that says none (one from before this) | | | |
 | `lamp.build` | the lamp's build from hello, the text the owner's app shows (`"143+ab12cd34ef56"`: its update sequence, a plus sign and the first twelve of its commit), to quote in a bug report; `None` from a lamp that says none (one from before this, or one without its update state); `lamp hello` prints it | | | |
 | `await lamp.say(text, *, rephrase=False, wait=False)` | `wait`: returns its `done` once said (`finished`), or `dropped`/`cut_short` with why. `text`: words, at most 900 UTF-8 bytes (about 900 Latin letters, 300 in a three-byte script), the voice's own cap, checked here before sending as the lamp checks it, never stricter; spoken **exactly as written** through the lamp's speech service (no model, no tools) once the person isn't talking. `rephrase=True`: the lamp's model says it in its own words instead, as before. Since #4958 `say` is exact by default; before it, every say was the model's version, which `rephrase=True` keeps `lamp.speak(...)` is the same call under the grant's name. | `speak` | no | 6 a minute, 60 an hour with the rates on; refused in quiet hours where the lamp sets them |
 | `await lamp.camera_snapshot()` | none; returns the camera's newest picture, JPEG bytes about 320 across. Refused while the lamp is private, or with the camera closed. On the fake, `fake.picture = jpeg_bytes` sets the picture it carries; the default is the smallest whole JPEG, which no image library opens. | `camera` | no |
@@ -772,7 +785,7 @@ its `done` instead (`gesture`, `move` and `play` too, where hello's `limits` say
 | `lamp.notes`, `await lamp.notes.set(key, value)` | `lamp.notes` is the namespace of the four calls below, each also `await lamp.notes_set(key, value)`, `await lamp.notes_get(key)`, `await lamp.notes_delete(key)`, `await lamp.notes_list()`. `set` keeps `value` (any JSON, at most 16384 bytes serialized) under `key` (1 to 64 of letters, digits and `. _ : -`), over one of the same key: `{key, bytes}`. A computer keeps 256 keys and 256 KiB of keys and values at most (`lamp.limits["notes"]`); one past either is refused (`refused`, "full"). Your notes outlive your program and the lamp's restart, are only yours, and go when the owner lets you go | `notes` | no |
 | `await lamp.notes.get(key, default=None)` | the value under `key`, or `default` when none is kept (a stored `None` comes back as `None`). | `notes` | no |
 | `await lamp.notes.delete(key)` | drops `key`; whether it was kept. | `notes` | no |
-| `await lamp.service_read(service, args)` | a skill's run on the control socket only (#6432): one read of a linked service (`service` a lamp-services code such as `gmail`, `args` as its `service_read` takes them); lamp-services' `result`. Off unless `LAMP_SKILL_TASKS=on` | `<service>-read` | no |
+| `await lamp.service_read(service, args)` | a skill's run on the control socket only (#6432): one read of a linked service (`service` a lamp-services code such as `gmail`, `args` as its `service_read` takes them); lamp-services' `result`. | `<service>-read` | no |
 | `await lamp.service_write(service, args)` | a skill's run only: a write, only prepared: `result` holds its `read_back` and `held: True`, and the person's spoken yes sends it, never the run (`send_id` and `said` are refused) | `<service>-write` | no |
 | `await lamp.notes.list(prefix="")` | your keys that start with `prefix`, sorted: `keys` (each `{key, bytes}`), `count`, `total`, `bytes`, `keys_max`, `bytes_max`. | `notes` | no |
 | `await lamp.volume(*, to=None, step=None, mute=None)` | exactly one of `to`: 0–100 of what the lamp allows (0 is muted), `step`: `"up"` or `"down"` (the voice's own step, within the lamp's floor and ceiling), or `mute`: `True` or `False` (an unmute brings it back to where it was). Returns `{"level": ..., "muted": ...}`, the level it left. The person's own volume, the same the voice and the app set | `volume` (or `speak`) | no |
@@ -780,7 +793,7 @@ its `done` instead (`gesture`, `move` and `play` too, where hello's `limits` say
 | `await lamp.start_turn(prompt=None, *, wait=False)` | `prompt`: words said first, as `say`'s `text`. Opens a conversation turn as a tap on the head does: the person's next line is answered as spoken to the lamp. Answered `{"to": "voice"}`; its `done` is `finished` once the answer has sounded, else `dropped` with the voice's why (`dropped: nobody spoke`). Refused in quiet hours where the lamp sets them, as `say` | `speak` and `hear` | no |
 | `await lamp.end_turn()` | Ends the turn this computer started, never another's: `{"turn": "ended", "started": <the turn.start's id>}`, and the start's `done` follows. With none, `busy` ("not this computer's turn") | `speak` | no |
 | `await lamp.set_listening(on)` | `False` holds this computer's mute: `{"mute": "held"}` (again: the same, nothing new). `True` lifts it: `{"mute": "lifted"}`, or `{"mute": "nothing_held"}`. The person wins: a hand on the head lifts it, said as a `done` `cut_short`, "a hand on the head", naming the `listen.set` that held it; and it ends when this computer's last connection closes or it is revoked. A `stop` doesn't lift it. Nothing the lamp hears reaches a computer either way **Caution (11 Nov 2026):** on the earlier stable 11716 a mute held while the lamp was answering crashed the voice's second worker once, and the lamp stayed muted by its restart guard until a tap on the head; not reproduced on stable 11756 (idle and during an answer, 11 Nov 12:18 and 12:21; GUIDE.md, `set_listening`). On a lamp still on 11716 or older, do not hold a mute from a program someone depends on. | `hear` | no |
-| `await lamp.agent_task(text)` | `text`: what the lamp's own agent (OpenClaw or Hermes, its default) is to do, 1 to 2000 characters, not only white space. Answered `{"task": <number>, "engine": "openclaw" or "hermes"}` once the task has started; its steps come as `task.progress` and its end as `task.done`, to this computer alone. Refused `off` unless the lamp's `LAMP_TASKS_COMPUTER_TASKS` is on, `unavailable` when its agent can't be reached, `refused` when its agent isn't OpenClaw or Hermes or isn't ready, `rate` past one a minute and 20 a day. `agent` is given only by the owner in the app, never by default. The real agent runs only on a lamp with `LAMP_TASKS_COMPUTER_TASKS=on` in lamp-tasks and OpenClaw or Hermes as its agent (on Hermes: `task.done` with its last words, no `task.progress` steps yet); the virtual lamp (`lamp-sim --tasks`) runs a stand-in brain that only shows the event shape, and its answers say "stand-in brain on the virtual lamp: no real agent ran". | `agent` | no |
+| `await lamp.agent_task(text)` | Test task events with `lamp-sim --tasks` using 1 to 2000 characters of nonblank text. The stand-in returns `task` and `engine` and sends `task.progress` and `task.done`. No real agent runs. Product lamps refuse computer tasks with `off`. No setting enables them. | `agent` | no |
 | `await lamp.request(op, *, on_id=None, **fields)` | any op of the schema, checked against it first. `on_id(id)`: told the request's id before it is sent, to match a `done` that may come before the reply is read | the op's | |
 
 **A look's or a `joints`' `done` on a resting lamp:** a resting head or base
@@ -835,6 +848,7 @@ and send it again. Without `retry_ms`, it is a held part, as above.
 
 | command | options |
 |---|---|
+| `lamp --version` | the SDK's version (the kit's command is `lm --version`) |
 | `lamp find` | none: lamps on this network by mDNS (needs `[find]`). Finds none today: no lamp announces itself (stable 11450) |
 | `lamp pair CODE --pin PIN [--host HOST] [--port 7731] [--name NAME]` | `CODE`: the 8-digit code. `--pin`: the 64-hex pin the app shows (required). `--host`: the address, `lamp-xxxx.local` or an IP; give it, as no lamp announces itself by mDNS yet (stable 11450). `--port`: 7731. `--name`: this computer's name in the app |
 | `lamp hello [LAMP_ID]` | a paired lamp's id, or the only one: connects and shows its grants |

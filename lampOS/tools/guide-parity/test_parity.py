@@ -6,6 +6,7 @@ import json
 import struct
 import subprocess
 import sys
+from contextlib import nullcontext
 from pathlib import Path
 
 import pytest
@@ -17,8 +18,9 @@ from lamp.testing import FakeRing, lamp_bridge  # noqa: E402
 
 from compare import compare, normal, shape  # noqa: E402
 from programs import DEV, PROGRAMS  # noqa: E402
+import run  # noqa: E402
 from relay import Relay, _Link  # noqa: E402
-from run import failure, fill_room, hide_words, kept, light, own_light, put_back, report, source, stand, still  # noqa: E402
+from run import asked_to_sit, failure, fill_room, hide_words, kept, light, own_light, put_back, report, source, stand, still  # noqa: E402
 from scenarios import SCENARIOS  # noqa: E402
 
 
@@ -154,6 +156,14 @@ def test_a_program_that_looks_once_a_second_may_be_a_look_apart():
     assert compare(run(5.002), run(4.0), tick=1.0) == []
     assert compare(run(6.1), run(4.0), tick=1.0)
     assert next(p for p in PROGRAMS if p.id == "p4-focus-buddy").tick == 1.0
+    # p4-turn-to-face sends a gaze at most every 0.5 s: its last gap before the clearing one is the beat's phase.
+    assert next(p for p in PROGRAMS if p.id == "p4-turn-to-face").tick == 0.5
+    far = recording(actions=[{"t": 0.0, "kind": "call", "name": "body/gaze", "payload": {}},
+                             {"t": 0.64, "kind": "call", "name": "body/gaze", "payload": {}}])
+    near = recording(actions=[{"t": 0.0, "kind": "call", "name": "body/gaze", "payload": {}},
+                              {"t": 0.1, "kind": "call", "name": "body/gaze", "payload": {}}])
+    assert compare(far, near)
+    assert compare(far, near, tick=0.5) == []
 
 
 @pytest.mark.parametrize("difference, code, strict, fails", [
@@ -179,11 +189,114 @@ def test_the_count_heads_the_report_and_the_ci_jobs_summary(tmp_path, monkeypatc
         "**1 of 2 match** (lm sim against the recordings)\n\n- py08: DIFFERS: exit\n")
 
 
+@pytest.mark.parametrize("kept_value, refused", [({"share": 30}, True), ({"share": 100}, False), (None, False)])
+def test_a_lamp_asked_to_sit_is_not_recorded_and_says_why(bridge, monkeypatch, kept_value, refused):
+    def latest(_, topic, **__):
+        assert topic == "body/stand_asked"
+        if kept_value is None:
+            raise lamp.Timeout("nothing kept")
+        return kept_value
+    monkeypatch.setattr(lamp.Lamp, "latest", latest)
+    why = asked_to_sit(f"127.0.0.1:{bridge.port}")
+    assert ("30%" in why and "back to normal" in why) if refused else why is None
+
+
+def test_a_real_run_stops_before_a_row_while_the_lamp_is_asked_to_sit(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(run, "asked_to_sit", lambda _: "asked to stand at 30%")
+    monkeypatch.setattr(run, "own_light", lambda _: None)
+    monkeypatch.setattr(run, "record", lambda *_: pytest.fail("a row was recorded"))
+    monkeypatch.setattr(sys, "argv", ["run.py", "py05", "--lamp", "lamp:8765", "--real", str(tmp_path)])
+    assert run.main() == 1
+    assert "py05: NOT RECORDED: asked to stand at 30%" in capsys.readouterr().out and not list(tmp_path.iterdir())
+
+
 def recording(**change):
     base = {"exit": 0, "actions": [{"t": 0.0, "kind": "call", "name": "body/mood", "payload": {"pitch": 3}},
                                    {"t": 2.0, "kind": "call", "name": "voice/say", "payload": {"text": "Hello"}}],
             "end": {"joints": {"base_yaw": 0.0}, "light": {"colour": "warm"}}}
     return {**base, **change}
+
+
+@pytest.mark.parametrize("yaws,away", [([0.19, -0.04], None), ([0.19, 0.19], 0.19), ([-0.034], None)])
+def test_a_base_turned_to_someone_is_waited_for(yaws, away):
+    assert run.turned_away({"base_yaw": yaw} for yaw in yaws) == away
+
+
+def test_a_base_that_stays_turned_ends_the_wait_after_a_minute():
+    ticks = iter([0.0, 30.0, 61.0])
+    poses = iter([{"base_yaw": 0.19}] * 9)
+    assert run.turned_away(poses, lambda: next(ticks)) == 0.19
+    assert len(list(poses)) == 7
+
+
+@pytest.mark.parametrize("argv,failed", [([], 0), (["--virtual", "127.0.0.1:1"], 1)])
+def test_lm_sims_known_rows_are_not_excused_on_the_container(monkeypatch, tmp_path, capsys, argv, failed):
+    kept = json.loads((run.HERE / "real" / "py07.json").read_text())
+    monkeypatch.setattr(run, "record", lambda *_: {**kept, "exit": 1})
+    monkeypatch.setattr(run, "fill_room", lambda: None)
+    monkeypatch.setattr(run, "Simulated", lambda: nullcontext("lm sim"))
+    monkeypatch.setattr(sys, "argv", ["run.py", *argv, "py07"])
+    assert run.main() == failed
+    assert ("(known:" in capsys.readouterr().out) == (not failed)
+
+
+@pytest.mark.parametrize("on_github", [False, True])
+def test_a_strict_run_ends_by_naming_each_failed_row_its_program_and_what_differed(
+        monkeypatch, capsys, on_github):
+    kept = json.loads((run.HERE / "real" / "py01.json").read_text())
+    extra = {**kept, "actions": [*kept["actions"], {"t": 9.0, "kind": "publish", "name": "focus/state", "payload": {}}]}
+    monkeypatch.setattr(run, "record", lambda *_: extra)
+    monkeypatch.setattr(run, "fill_room", lambda: None)
+    monkeypatch.setattr(run, "Simulated", lambda: nullcontext("lm sim"))
+    monkeypatch.setattr(sys, "argv", ["run.py", "--strict", "py01"])
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
+    monkeypatch.setenv("GITHUB_ACTIONS", "true") if on_github else monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    assert run.main() == 1
+    out = capsys.readouterr().out
+    count = len(kept["actions"])
+    why = (f"py01 (lampOS/dev/tutorials/01-connect.md): actions: {count + 1} virtual, {count} real; "
+           f"first differ at [{count}]: publish focus/state virtual, nothing real")
+    assert out.rstrip().splitlines()[-1] == (f"::error title=guide parity py01::{why}" if on_github else f"  {why}")
+    assert "1 row(s) failed this run:" in out
+
+
+def test_one_more_of_a_repeated_action_is_the_same_and_nothing_else_is():
+    two = recording()["actions"]
+    edge = f"{two[1]['kind']} {two[1]['name']}"
+    more = recording(actions=[*two, {**two[1], "t": two[1]["t"] + 0.5}])
+    assert compare(more, recording(), edge=edge) == [] and compare(recording(), more, edge=edge) == []
+    assert compare(more, recording())  # only for a row that names it
+    after = {"t": two[1]["t"] + 1.5, "kind": "publish", "name": "done", "payload": {}}
+    ended = recording(actions=[*two, after])
+    assert compare(recording(actions=[*more["actions"], after]), ended, edge=edge) == []  # in the middle too
+    assert compare(recording(actions=[*two, {**two[1], "payload": {"x": 9}}, after]), ended, edge=edge)  # not a repeat
+    twice = recording(actions=[*more["actions"], {**two[1], "t": two[1]["t"] + 1.0}])
+    assert compare(twice, recording(), edge=edge)
+    assert compare(recording(actions=[*two, {**two[1], "name": "other"}]), recording(), edge=edge)
+
+
+@pytest.mark.parametrize("shoulder_only", [True, False])
+def test_a_strict_run_on_the_container_excuses_only_a_rows_known_differences(monkeypatch, capsys, shoulder_only):
+    kept = json.loads((run.HERE / "real" / "p4-focus-buddy.json").read_text())
+    joints = {**kept["end"]["joints"], "shoulder": kept["end"]["joints"]["shoulder"] - 0.07}
+    if not shoulder_only:
+        joints["elbow"] -= 0.07
+    monkeypatch.setattr(run, "record", lambda *_: {**kept, "end": {**kept["end"], "joints": joints}})
+    monkeypatch.setattr(run, "fill_room", lambda: None)
+    monkeypatch.setattr(sys, "argv", ["run.py", "--strict", "--virtual", "ws://lamp", "p4-focus-buddy"])
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    assert run.main() == (0 if shoulder_only else 1)
+    out = capsys.readouterr().out
+    assert ("(known: the shoulder" in out) == shoulder_only
+    if not shoulder_only:
+        last = out.rstrip().splitlines()[-1]
+        assert "joint elbow at the end" in last and "joint shoulder" not in last
+
+
+def test_a_gap_that_differs_says_what_was_allowed():
+    later = [recording()["actions"][0], {**recording()["actions"][1], "t": 5.0}]
+    assert any("(allowed " in line for line in compare(recording(actions=later), recording()))
 
 
 def test_the_same_run_matches():
@@ -244,3 +357,36 @@ def test_every_row_has_its_program_and_every_lesson_a_row():
     lessons = {f"tutorials/{p.name}" for p in (DEV / "tutorials").glob("0*.md")}
     pages = {f"tutorials/cli/{p.name}" for p in (DEV / "tutorials" / "cli").glob("0*.md")}
     assert lessons | pages <= {p.path for p in PROGRAMS}
+
+
+def test_a_cli_page_counts_the_lm_commands_in_each_gap_between_actions():
+    from run import commands_in_gaps
+
+    by_id = {program.id: program for program in PROGRAMS}
+    assert commands_in_gaps(by_id["cli04"]) == (2, 1)  # echo + pub, then pub
+    assert commands_in_gaps(by_id["cli05"]) == (2, 1, 1)  # echo + call, call, call
+    assert commands_in_gaps(by_id["py01"]) == ()
+
+
+def test_the_real_gap_may_be_longer_by_the_links_cost_per_command_and_never_the_other_way():
+    def run(*times):
+        return {"program": "x", "exit": [0], "end": {}, "actions": [
+            {"t": t, "kind": "call", "name": "n", "payload": {}} for t in times]}
+
+    assert compare(run(0, 1.0), run(0, 1.5)) == []  # within 0.5 s
+    assert compare(run(0, 1.0), run(0, 1.9))  # 0.9 s more: refused without the allowance
+    assert compare(run(0, 1.0), run(0, 1.9), link=0.2, commands=(2,)) == []  # 0.5 + 2 x 0.2
+    assert compare(run(0, 1.0), run(0, 2.1), link=0.2, commands=(2,))  # still too far
+    assert compare(run(0, 1.9), run(0, 1.0), link=0.2, commands=(2,))  # virtual slower: no allowance
+
+
+def test_a_failed_row_says_what_its_program_printed_last(tmp_path, capsys, monkeypatch):
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    with open(tmp_path / "out", "w+b") as output:
+        code = run.launch([sys.executable, "-c", "import sys\nfor n in range(30): print(n)\n"
+                           "print('::error::the body: dropped', file=sys.stderr)\nsys.exit(1)"],
+                          str(tmp_path), {"PYTHONUNBUFFERED": "1"}, 10, output)
+        lines = run.tail(output)
+    assert code == 1 and len(lines) == run.OUTPUT_LINES and lines[-1] == "::error::the body: dropped"
+    run.name_failures([(PROGRAMS[0], "exit: 1 virtual, 0 real")], {PROGRAMS[0].id: lines})
+    assert "\n    | ::error::the body: dropped" in capsys.readouterr().out

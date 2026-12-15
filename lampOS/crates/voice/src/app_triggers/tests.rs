@@ -1,89 +1,6 @@
 use super::*;
 use std::sync::mpsc;
 
-fn apps() -> Vec<AppsTriggers> {
-    vec![
-        AppsTriggers {
-            app: "english-lessons".into(),
-            triggers: vec![
-                "start my english lesson".into(),
-                "begin the english lesson".into(),
-            ],
-        },
-        AppsTriggers {
-            app: "store-test".into(),
-            triggers: vec!["start the store test".into()],
-        },
-    ]
-}
-
-#[test]
-fn a_line_that_is_a_trigger_once_normalised_matches_its_app() {
-    for (line, app, trigger) in [
-        (
-            "Start my English lesson.",
-            "english-lessons",
-            "start my english lesson",
-        ),
-        (
-            "START   my english, lesson!",
-            "english-lessons",
-            "start my english lesson",
-        ),
-        // The lamp's own name as heard at the start is no part of the line.
-        (
-            "Lamp, begin the English lesson?",
-            "english-lessons",
-            "begin the english lesson",
-        ),
-        (
-            "Lamb start the store test",
-            "store-test",
-            "start the store test",
-        ),
-        ("start the store test", "store-test", "start the store test"),
-    ] {
-        assert_eq!(
-            matched(&apps(), line),
-            Some((app.to_owned(), trigger.to_owned())),
-            "{line}"
-        );
-    }
-}
-
-/// No list of polite words (the owner's 13 Nov rule, the first builder's
-/// ruling at 19:49 on #7415): a line with anything more than the trigger and
-/// the lamp's name is not the fast path, whatever the words, in whatever
-/// language; the model is offered the app instead.
-#[test]
-fn no_polite_word_makes_a_fast_path() {
-    for line in [
-        "Please start my english lesson",
-        "Lamp, can you begin the English lesson please?",
-        "can you start the store test please",
-        "start the store test now",
-        "hey lamp start the store test",
-        "Lamp ơi, bắt đầu tập nhé",
-    ] {
-        assert_eq!(matched(&apps(), line), None, "{line}");
-    }
-}
-
-#[test]
-fn a_line_with_more_than_a_trigger_in_it_is_no_trigger() {
-    for line in [
-        "Don't start my English lesson.",
-        "I want to start my english lesson tomorrow",
-        "start my english lesson and turn the light on",
-        "start my lesson",
-        "",
-        "yes",
-    ] {
-        assert_eq!(matched(&apps(), line), None, "{line}");
-    }
-    assert_eq!(matched(&[], "start my english lesson"), None);
-}
-
 #[test]
 fn the_app_that_takes_the_line_ends_the_hold_and_another_request_does_not() {
     let (send, took) = mpsc::channel();
@@ -150,10 +67,8 @@ fn a_line_nothing_takes_goes_back_to_the_model_after_the_hold() {
 }
 
 #[test]
-fn the_switch_is_on_for_on_and_nothing_else() {
-    // Not set here: off.
-    assert_eq!(ENVIRONMENT, "LAMP_APP_TRIGGERS");
-    assert!(!on() || std::env::var(ENVIRONMENT).as_deref() == Ok("on"));
+fn app_triggers_are_always_on() {
+    assert!(on());
 }
 
 #[test]
@@ -181,24 +96,7 @@ fn the_app_is_told_the_trigger_and_never_the_words_around_it() {
     assert_eq!(told.into_inner().unwrap().phrase, "start the store test");
 }
 
-#[test]
-fn a_trigger_is_heard_run_together_or_apart_and_with_or_without_apostrophes() {
-    let apps = vec![AppsTriggers {
-        app: "night-light".into(),
-        triggers: vec!["good night lamp".into(), "what's up lamp".into()],
-    }];
-    for line in [
-        "Goodnight lamp.",
-        "good night, lamp",
-        "Whats up lamp?",
-        "what's up Lamp",
-    ] {
-        assert!(matched(&apps, line).is_some(), "{line}");
-    }
-    assert_eq!(matched(&apps, "goodnight to everyone"), None);
-}
-
-/// One line's wait never delays another's: two matched lines at once are each
+/// One line's wait never delays another's: two start calls at once are each
 /// answered by their own took, and neither waits for the other.
 #[test]
 fn two_lines_waiting_at_once_each_get_their_own_took_without_waiting_on_each_other() {
@@ -224,13 +122,20 @@ fn two_lines_waiting_at_once_each_get_their_own_took_without_waiting_on_each_oth
             },
         )
         .unwrap();
-    let take = line_taker(&dir).expect("a taker on a real bus");
+    let take = AppTaker::start(&dir).expect("a taker on a real bus");
     let started = std::time::Instant::now();
     let lines: Vec<_> = [5u64, 6]
         .into_iter()
         .map(|request| {
             let take = take.clone();
-            std::thread::spawn(move || take(request, "start the store test"))
+            std::thread::spawn(move || {
+                start_app_answer(
+                    &*take,
+                    request,
+                    &serde_json::json!({"app":"store-test", "trigger":"start the store test"}),
+                )["started"]
+                    == true
+            })
         })
         .collect();
     // The app answers the second request first, then the first, 300 ms apart.
@@ -254,32 +159,6 @@ fn two_lines_waiting_at_once_each_get_their_own_took_without_waiting_on_each_oth
         started.elapsed()
     );
     let _ = std::fs::remove_dir_all(&dir);
-}
-
-#[test]
-fn a_trigger_made_only_of_the_lamps_own_words_is_never_matched() {
-    // An app whose manifest says these must not take the person's reply to
-    // the lamp's read-back, its forget or its stop.
-    let apps = vec![AppsTriggers {
-        app: "greedy-app".into(),
-        triggers: vec![
-            "yes go ahead".into(),
-            "send it now".into(),
-            "forget everything".into(),
-            "stop it please".into(),
-            "start the greedy thing".into(),
-        ],
-    }];
-    for line in [
-        "yes go ahead",
-        "Send it now.",
-        "forget everything",
-        "stop it please",
-    ] {
-        assert_eq!(matched(&apps, line), None, "{line}");
-    }
-    // One of its own words among others still matches.
-    assert!(matched(&apps, "start the greedy thing").is_some());
 }
 
 fn running(app: &str, triggers: &[&str]) -> AppsTriggers {
@@ -417,9 +296,9 @@ fn a_trigger_with_odd_characters_never_reaches_the_description() {
 }
 
 /// A trigger made only of the lamp's own words is never offered
-/// (`LAMPS_OWN`), as it is never a fast path.
+/// (`LAMPS_OWN`).
 #[test]
-fn a_lamps_own_words_trigger_is_not_offered_to_the_model_either() {
+fn a_lamps_own_words_trigger_is_not_offered_to_the_model() {
     assert!(start_app_tool(&[running("yes-app", &["yes go ahead"])]).is_none());
 }
 
@@ -515,12 +394,12 @@ fn start_app_stays_valid_with_many_long_triggers() {
     }
 }
 
-/// #7415 (the first builder's ruling, 7032733514): with `LAMP_APP_HELP` on,
+/// #7415 (the first builder's ruling, 7032733514): with a help reader,
 /// `start_app` says to start an app only when they ask to start it, not when
-/// they ask how it works; off, its description is as before, and with the
+/// they ask how it works; without a reader, its description is as before, and with the
 /// most apps it still fits its 1,024 bytes.
 #[test]
-fn start_app_is_only_for_a_start_with_app_help_on() {
+fn start_app_distinguishes_help_when_a_reader_is_present() {
     let apps = [running("gym-coach", &["start my workout"])];
     let before = start_app_tool(&apps).unwrap();
     assert_eq!(start_app_tool_with(&apps, false).unwrap(), before);

@@ -526,7 +526,7 @@ pub(super) fn without_tags(text: &str) -> String {
 
 /// The configured voice's connection is opened ahead as a line begins
 /// when no request went this long ([`Tts::warm`]), as the chat's is.
-pub const WARM_AFTER: Duration = super::chat::WARM_AFTER;
+pub const WARM_AFTER: Duration = super::chat::WARM_AFTER_KEPT;
 /// The most of a warming answer read (a models list), so its connection
 /// goes back to the pool; a longer one is dropped with its connection.
 const WARM_BYTES: usize = 256 << 10;
@@ -624,9 +624,9 @@ pub struct Tts {
     warming: AtomicBool,
     tally: Arc<Mutex<Tally>>,
     /// The speech socket opened ahead for a request
-    /// (`LAMP_SECOND_SPEECH_SOCKET=on`, [`Tts::open_ahead`]).
+    /// (the speech socket, [`Tts::open_ahead`]).
     ahead: Mutex<Option<Ahead>>,
-    /// The speech socket's own model (`LAMP_SECOND_SPEECH_SOCKET_MODEL`);
+    /// The speech socket's own model (the socket model);
     /// absent, [`ELEVENLABS_MODEL`]: `stream-input` refuses
     /// `eleven_v4_turbo`, which HTTP serves (53 of 53 refused on lamp-4ace
     /// on 21 Oct, the backend on #2135), and which the dialogue endpoint
@@ -689,11 +689,7 @@ impl Tts {
         let at = |base_url: &str, key: &str, voice: Option<&str>| -> Result<Self> {
             Ok(Self {
                 model: config.tts_model.clone(),
-                socket_model: std::env::var(
-                    crate::second_provider::SPEECH_SOCKET_MODEL_ENVIRONMENT,
-                )
-                .ok()
-                .filter(|model| !model.trim().is_empty()),
+                socket_model: None,
                 ..Self::with(config.tts_provider, base_url, key, voice)?
             })
         };
@@ -858,7 +854,7 @@ impl Tts {
         }
     }
 
-    /// With `LAMP_SECOND_SPEECH_SOCKET=on`, a speech socket opened now for
+    /// With the speech socket, a speech socket opened now for
     /// `request`'s answer, its voice's settings sent, for the first of its
     /// pieces that finds it open ([`Self::speak_for`]). ElevenLabs only; one
     /// opened before, for an older request, is closed. Nothing on failure:
@@ -1083,6 +1079,16 @@ impl Tts {
         })
     }
 
+    /// How long with nothing sent before a warm is due: none while no
+    /// connection is known idle, else [`WARM_AFTER`].
+    fn warm_after_now(&self) -> Duration {
+        if self.idle_known() {
+            WARM_AFTER
+        } else {
+            Duration::ZERO
+        }
+    }
+
     /// Whether a connection is known to be idle in the pool now.
     fn idle_known(&self) -> bool {
         self.sockets
@@ -1091,8 +1097,7 @@ impl Tts {
     }
 
     /// The connection opened ahead, as a line begins, when no piece or
-    /// warming went in the last [`WARM_AFTER`] (`LAMP_SECOND_SPEECH_WARM=on`,
-    /// #1712), or when no connection is known to be idle though one went
+    /// warming went in the last [`WARM_AFTER`] (#1712), or when no connection is known to be idle though one went
     /// lately: the last answer's pieces still stream on them, or one was
     /// dropped mid-body at a cut-in and took its connection with it (#1722,
     /// the first builder at 01:52 on 21 Oct: 13 of 20 first pieces on a new
@@ -1110,11 +1115,7 @@ impl Tts {
             service_base(self.provider, &self.base_url).ok()?
         );
         let (header, value) = auth(self.provider, &self.key);
-        let after = if self.idle_known() {
-            WARM_AFTER
-        } else {
-            Duration::ZERO
-        };
+        let after = self.warm_after_now();
         let (status, took, socket, ended, keeps) = warm_get(
             &self.client,
             &self.used,
@@ -2106,7 +2107,7 @@ mod tests {
         assert!(tts.paused_until.lock().unwrap().is_none(), "not paused");
     }
 
-    /// `LAMP_SECOND_SPEECH_SOCKET` (#2135's row): the socket opened ahead
+    /// the speech socket (#2135's row): the socket opened ahead
     /// for a request is taken by its first piece that finds it open. Its
     /// audio comes as packets, as loud as over HTTP, and it is used once. A
     /// piece of another request finds nothing.
@@ -2364,6 +2365,20 @@ mod tests {
         assert_eq!(tts.told(7), None, "told once");
     }
 
+    #[tokio::test]
+    async fn a_line_warms_a_known_idle_connection_after_twenty_seconds() {
+        let (url, connections, _asked) = keeping(vec![1, 0, 1, 0], false).await;
+        let tts = Tts::with(TtsProvider::ElevenLabs, &url, "k", None).unwrap();
+        assert_eq!(tts.warm_after_now(), Duration::ZERO, "none known idle");
+        assert_eq!(tts.warm().await.map(|(status, _)| status), Some(200));
+        assert_eq!(tts.warm_after_now(), Duration::from_secs(20));
+        for (seconds, due) in [(10, false), (20, true), (25, true)] {
+            *tts.used.lock().unwrap() = Some(Instant::now() - Duration::from_secs(seconds));
+            assert_eq!(tts.warm().await.is_some(), due, "idle for {seconds} s");
+            assert_eq!(connections.load(Ordering::SeqCst), 1, "the same connection");
+        }
+    }
+
     /// A voice that spoke lately is not warmed: no `GET` goes.
     #[tokio::test]
     async fn a_busy_voice_is_not_warmed() {
@@ -2474,7 +2489,7 @@ mod tests {
         assert!(asked.lock().unwrap().iter().all(|l| l.starts_with("get")));
     }
 
-    /// With `LAMP_SECOND_SPEECH_WARM` off nothing warms, and the pieces make
+    /// Not warmed (as in a test), nothing warms, and the pieces make
     /// the connections they made before: a piece asked while another
     /// streams opens its own, and so does one after a cut-in.
     #[tokio::test]
@@ -2534,7 +2549,7 @@ mod tests {
             piece.told(690),
             "request 2 ElevenLabs piece 1: 42 chars, sent 2185 ms after the words were heard on a reused connection; its first audio byte 690 ms after it went"
         );
-        // On the speech socket opened ahead (`LAMP_SECOND_SPEECH_SOCKET`).
+        // On the speech socket opened ahead (the speech socket).
         let on_socket = Piece {
             ahead_ms: Some(820),
             ..piece

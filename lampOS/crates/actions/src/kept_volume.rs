@@ -1,5 +1,4 @@
-//! The person's speaker level, kept across a power cut (#5551,
-//! `LAMP_VOLUME_KEPT`, off unless set).
+//! The person's speaker level, kept across a power cut (#5551).
 //!
 //! A V2 lamp has no power button: it is unplugged, so it almost never gets
 //! the clean shutdown at which `alsa-restore` stores the mixer, and
@@ -19,7 +18,6 @@
 //! setup gave it (#5576's first volume).
 
 use std::{
-    ffi::OsStr,
     fs, io,
     io::Write,
     path::{Path, PathBuf},
@@ -27,8 +25,6 @@ use std::{
     time::Duration,
 };
 
-/// The switch, in the product unit: `on` exactly.
-pub const ENVIRONMENT: &str = "LAMP_VOLUME_KEPT";
 /// The file in the durable folder: one line, the raw level, 1 to 100.
 pub const FILE: &str = "kept-volume";
 const NEW: &str = "kept-volume.new";
@@ -46,11 +42,6 @@ pub const RESTORE_EVERY: Duration = Duration::from_millis(250);
 #[cfg(test)]
 const _: () =
     assert!(RESTORE_START_BY.as_millis() + 2 * crate::sound::AMIXER_WAIT.as_millis() <= 5_000);
-
-/// Whether the switch is on.
-pub fn on(value: Option<&OsStr>) -> bool {
-    value == Some(OsStr::new("on"))
-}
 
 /// The level in a kept file's text, or none when it is not one.
 pub fn parse(text: &str) -> Option<u8> {

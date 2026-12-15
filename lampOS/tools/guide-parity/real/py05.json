@@ -14,11 +14,11 @@
  ],
  "end": {
   "joints": {
-   "base_yaw": -0.044,
-   "shoulder": 0.946,
-   "elbow": 0.893,
-   "head_roll": 0.02,
-   "head_pitch": -0.439
+   "base_yaw": -0.052,
+   "shoulder": 0.879,
+   "elbow": 0.749,
+   "head_roll": 0.021,
+   "head_pitch": -0.394
   },
   "light": {
    "on": true,

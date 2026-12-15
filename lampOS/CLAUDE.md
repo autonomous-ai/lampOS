@@ -7,7 +7,11 @@ implementation, device, test and unfinished-work checkpoint.
 The owner's scope is Rust-only desk interaction V2, with English-only notes and
 documentation inside lampOS. Parent legacy Python/Go and Vietnamese documentation
 requirements do not expand this release. Preserve the installed rollback and the
-motor inhibit; do not commit or push without an explicit request.
+motor inhibit. Commit and push only with the authorization AGENTS.md names: a
+lampOS builder's is standing for its own branches (`<name>/*`, `lamp-<name>`), so
+it commits, pushes and opens its pull request once its gate passes, without
+asking (the owner, 11 Dec: "don't ask for permission for normal work",
+`docs/joining.md`). Never push to `lamp-voice` or `main`.
 
 ## Communication Language
 

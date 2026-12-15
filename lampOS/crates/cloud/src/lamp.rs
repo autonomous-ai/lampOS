@@ -77,7 +77,7 @@ pub struct Real {
     /// Health and crash reports, with `LAMP_REPORTS=on` (#1683).
     pub reports: Option<std::sync::Arc<crate::reports::Shared>>,
     /// Where the app's skills page reads the skills, with
-    /// `LAMP_SKILLS_PAGE=on` (#1722).
+    /// The skills page (#1722).
     pub skills: Option<crate::skills::Places>,
     /// Names and the time zone changed after setup, with
     /// `LAMP_SETTINGS_CHANGE=on` (#1959).
@@ -85,46 +85,39 @@ pub struct Real {
     /// Where a face from the app's photo goes, with `LAMP_PHOTO_FACES=on`
     /// (#1968, `crate::photos`).
     pub photos: Option<crate::photos::Place>,
-    /// The eyes asked for the faces they know and to forget one, with
-    /// `LAMP_FACES_PAGE=on` (#2192, `crate::faces`).
+    /// The eyes asked for the faces they know and to forget one, where
+    /// their request socket is (#2192, `crate::faces`).
     pub faces: Option<crate::faces::Eyes>,
     /// The face photos from four angles at setup, chosen in the app, with
     /// `LAMP_FACE_ANGLES=on` (`crate::face_capture`).
     pub face_photos: Option<std::sync::Arc<crate::face_capture::Photos>>,
-    /// The lamp's timers and reminders for the app, with
-    /// `LAMP_APP_SCHEDULE=on` (#2195, `crate::schedule`).
+    /// The lamp's timers and reminders for the app (#2195,
+    /// `crate::schedule`).
     pub schedule: Option<lamp_actions::schedule::Adapter>,
-    /// The lamp's software update for the app, with `LAMP_APP_UPDATE=on`
+    /// The lamp's software update for the app
     /// (#2194, `crate::update`).
     pub update_page: bool,
     /// The app's checks for an update asked of lamp-update, with the same
     /// switch (#4153, `crate::update::Checks`), and its installs of a
-    /// missing agent with `LAMP_APP_ENGINES=on` too (#6240).
+    /// missing agent too (#6240).
     pub update_checks: crate::update::Checks,
     /// Setup's change helper's socket ([`crate::settings::SOCKET`]), asked
-    /// to restart the lamp, with `LAMP_APP_RESTART=on` (#2193,
+    /// to restart the lamp (#2193,
     /// `system.reboot`).
     pub restart: Option<PathBuf>,
     /// Setup's change helper asked to turn the lamp off, with
     /// `LAMP_SHUTDOWN=on` (#3697, `system.shutdown`).
     pub shutdown: Option<Shutdown>,
-    /// lamp-skills' call socket, for guard mode from the owner's app, with
-    /// `LAMP_GUARD_FROM_APP=on` (#2562, `crate::guard`).
-    pub guard: Option<PathBuf>,
     /// lamp-tasks' app socket, for Harness signed in from the owner's app,
     /// and the backend the code is handed to over HTTPS, with
     /// `LAMP_TASKS_SIGN_IN_APP=on` (#5198, `crate::harness_sign_in`).
     pub harness_sign_in: Option<crate::harness_sign_in::Place>,
     /// lamp-voice's app-make socket, for a skill typed in the owner's app,
-    /// with `LAMP_APP_MAKE_SKILL=on` and the skills page (#2813,
+    /// with the skills page (#2813,
     /// `crate::make_skill`).
     pub make_skill: Option<PathBuf>,
-    /// lamp-voice's app-make socket, for a skill written in the owner's
-    /// app, with `LAMP_SKILL_WRITTEN=on` and the skills page
-    /// (`crate::make_skill::write`).
-    pub write_skill: Option<PathBuf>,
     /// The Skills Store's owner upload, for a made skill sent there
-    /// (`LAMP_SKILLS_SHARE=on` with the skills page, fourteen-P13).
+    /// (with the skills page, fourteen-P13).
     pub share: Option<crate::share::Store>,
     /// The person's own services linked from the app, with
     /// `LAMP_SERVICES=on` (Queue #4710, `crate::services`).
@@ -139,16 +132,15 @@ pub struct Real {
     /// app, with `--control-admin-socket` (#5299, `crate::control`).
     pub control: Option<crate::control::Door>,
     /// The owner's face expressions and room sounds yeses from the app,
-    /// with `LAMP_APP_CONSENT=on` (#5500, `crate::consent`).
+    /// with `LAMP_CLOUD=on` (#5500, `crate::consent`).
     pub consent: Option<crate::consent::Place>,
-    /// The owner's desk noticing switch from the app, with
-    /// `LAMP_SEEN_ACTIVITY=on` (#6543, `crate::consent::DESK_KINDS`).
+    /// The owner's desk noticing switch from the app (#6543, `crate::consent::DESK_KINDS`).
     pub desk_noticing: Option<crate::consent::Place>,
     /// The privacy light's look from the app, with
     /// `LAMP_PRIVACY_LIGHT=on` on a lamp with a slide (#8696,
     /// `crate::privacy_light`).
     pub privacy_light: Option<crate::privacy_light::Place>,
-    /// The owner's dev monitor, with `LAMP_APP_MONITOR=on` (#5883,
+    /// The owner's dev monitor (#5883,
     /// `crate::monitor`).
     pub monitor: Option<crate::monitor::Place>,
     /// The owner's desk and Hydrate bottles through the cloud, with
@@ -157,9 +149,6 @@ pub struct Real {
     /// The owner's installed apps, with `LAMP_STORE_APPS=on` (#7415 piece 4, `crate::apps`).
     pub apps: Option<std::sync::Arc<crate::apps::Apps>>,
 }
-
-/// `on` takes the app's `system.reboot` (#2193), with `LAMP_CLOUD=on`.
-pub const RESTART_ENVIRONMENT: &str = "LAMP_APP_RESTART";
 
 /// The app's `system.shutdown` (#3697): setup's change helper's socket, and
 /// its yes once given, with the moment it lapses ([`YES_KEPT`] on), so an
@@ -454,10 +443,8 @@ pub(crate) fn bare(places: Places, bus: Option<Bus>, build: &str) -> Real {
         update_page: false,
         update_checks: Default::default(),
         restart: None,
-        guard: None,
         harness_sign_in: None,
         make_skill: None,
-        write_skill: None,
         share: None,
         services: None,
         control: None,
@@ -933,17 +920,6 @@ impl Lamp for Real {
         )
     }
 
-    fn account(&mut self) -> Option<&'static str> {
-        if !crate::signed_out::told_to_the_app() {
-            return None;
-        }
-        self.latest(lamp_msgs::AccountState::TOPIC)
-            .filter(|message| !message.expired)
-            .and_then(|message| message.parse::<lamp_msgs::AccountState>().ok())
-            .filter(|state| state.signed_out)
-            .map(|_| "signed_out")
-    }
-
     fn recovery(&self) -> bool {
         self.places
             .run
@@ -964,7 +940,7 @@ impl Lamp for Real {
     }
 
     fn offline_will(&self) -> bool {
-        std::env::var(crate::online::OFFLINE_WILL_ENVIRONMENT).is_ok_and(|value| value == "on")
+        true
     }
 
     fn reports(&self) -> Option<std::sync::Arc<crate::reports::Shared>> {
@@ -1049,10 +1025,6 @@ impl Lamp for Real {
 
     fn shuts_down(&self) -> bool {
         self.shutdown.is_some()
-    }
-
-    fn guard(&self) -> Option<PathBuf> {
-        self.guard.clone()
     }
 
     fn harness_sign_in(&self) -> Option<crate::harness_sign_in::Place> {
@@ -1158,10 +1130,6 @@ impl Lamp for Real {
 
     fn skill_secrets(&self) -> Option<std::path::PathBuf> {
         crate::skill_secrets::product()
-    }
-
-    fn write_skill(&self) -> Option<PathBuf> {
-        self.write_skill.clone()
     }
 
     fn share(&self) -> Option<crate::share::Store> {
@@ -1482,10 +1450,8 @@ mod tests {
             update_page: false,
             update_checks: Default::default(),
             restart: None,
-            guard: None,
             harness_sign_in: None,
             make_skill: None,
-            write_skill: None,
             share: None,
             services: None,
             control: None,
@@ -1574,10 +1540,8 @@ mod tests {
             update_page: false,
             update_checks: Default::default(),
             restart: None,
-            guard: None,
             harness_sign_in: None,
             make_skill: None,
-            write_skill: None,
             share: None,
             services: None,
             control: None,
@@ -1675,10 +1639,8 @@ mod tests {
             update_page: false,
             update_checks: Default::default(),
             restart: None,
-            guard: None,
             harness_sign_in: None,
             make_skill: None,
-            write_skill: None,
             share: None,
             services: None,
             control: None,
@@ -1789,10 +1751,8 @@ mod tests {
             update_page: false,
             update_checks: Default::default(),
             restart: None,
-            guard: None,
             harness_sign_in: None,
             make_skill: None,
-            write_skill: None,
             share: None,
             services: None,
             control: None,

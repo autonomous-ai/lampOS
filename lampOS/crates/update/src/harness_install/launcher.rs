@@ -1,8 +1,6 @@
 //! Harness's launcher written in Harness's own pinned shape after an
-//! install, when lamp-tasks holds Harness's updates (#5493; docs/tasks.md,
-//! "Harness held at its pinned version"). Off unless
-//! `LAMP_HARNESS_HOLD_UPDATES=on` is in lamp-tasks' own unit, as systemd has
-//! it loaded (`systemctl show lamp-tasks.service --property=Environment`).
+//! install, while lamp-tasks holds Harness's updates (#5493; docs/tasks.md,
+//! "Harness held at its pinned version").
 //!
 //! From Harness's maintainers: self-update is read only from the process's
 //! environment (`ADAPTER_UPDATE_DISABLE`), an env file only when
@@ -38,8 +36,6 @@ use std::{
     path::Path,
 };
 
-/// The switch, in lamp-tasks' own unit: `on` exactly.
-pub const SWITCH: &str = "LAMP_HARNESS_HOLD_UPDATES";
 /// The variable Harness's daemon holds its updates by.
 const DISABLE: &str = "ADAPTER_UPDATE_DISABLE";
 /// The variable naming the one file Harness loads.
@@ -50,24 +46,6 @@ pub const LAUNCHER: &str = ".local/bin/harness";
 pub const HOLD_FILE: &str = "harness-hold.env";
 /// The temporary file the launcher is written through, beside it.
 const NEXT: &str = ".harness.lampos-pin";
-
-/// Whether lamp-tasks' unit, as systemd has it loaded, sets the switch
-/// `on`: one `systemctl show` through `run`, the seam a test replaces.
-/// `Err` (taken as off) when systemctl fails.
-pub fn switch_on(run: &mut Runner) -> Result<bool, String> {
-    let argv = [
-        "systemctl",
-        "show",
-        "lamp-tasks.service",
-        "--property=Environment",
-        "--value",
-    ]
-    .map(str::to_owned);
-    let environment = run(&argv)?;
-    Ok(environment
-        .split_whitespace()
-        .any(|assignment| assignment == format!("{SWITCH}=on")))
-}
 
 /// lamp-update's own `ExecStart`, as systemd has it loaded, which names
 /// the feed this lamp follows (`lamp_msgs::harness_hold::feed`): one
@@ -408,12 +386,10 @@ pub fn data_line_in_hold_file(home: &Path) -> Result<HoldFile, String> {
     Ok(HoldFile::Written)
 }
 
-/// After an install: with the switch on in lamp-tasks' unit, Harness's
-/// launcher under `root` pinned to `<HARNESS_HOME>/harness-hold.env`, and
-/// one line said; on the canary (lamp-update follows the lamp-voice feed,
-/// #6300), the hold taken out of it instead; with the switch off, or
-/// lamp-tasks' unit unreadable (taken as off), the launcher not looked at
-/// or written, and one line said.
+/// After an install: Harness's launcher under `root` pinned to
+/// `<HARNESS_HOME>/harness-hold.env`, and one line said; on the canary
+/// (lamp-update follows the lamp-voice feed, #6300), the hold taken out of
+/// it instead.
 pub fn after_install(root: &Path, run: &mut Runner, say: &mut dyn FnMut(&str)) {
     // Harness's home moved to the XDG folders after all (#7906): one fixed
     // line; nothing is moved back.
@@ -431,23 +407,8 @@ pub fn after_install(root: &Path, run: &mut Runner, say: &mut dyn FnMut(&str)) {
         Ok(HoldFile::Kept | HoldFile::Missing) => {}
         Err(why) => say(&format!("{DATA_DIR} not set in {HOLD_FILE}: {why}")),
     }
-    match switch_on(run) {
-        Ok(true) => {}
-        Ok(false) => {
-            say(&format!(
-                "{SWITCH} is not on in lamp-tasks.service: Harness's launcher left as it is"
-            ));
-            return;
-        }
-        Err(why) => {
-            say(&format!(
-                "lamp-tasks.service's environment not read ({why}): {SWITCH} taken as off, Harness's launcher left as it is"
-            ));
-            return;
-        }
-    }
     let launcher = home.join(LAUNCHER);
-    let hold = harness_hold(Some("on"), own_exec_start(run).as_deref());
+    let hold = harness_hold(own_exec_start(run).as_deref());
     if hold == HarnessHold::Lifted {
         match unpin(&launcher) {
             Ok(Pinned::Written) => say(

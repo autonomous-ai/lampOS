@@ -13,15 +13,6 @@ window.LampFeatures = {
       "trigger": "on_demand"
     },
     {
-      "id": "action.ask_agent",
-      "kind": "action",
-      "title": "Ask agent",
-      "source": "crates/voice/src/agent_asks.rs",
-      "line": 236,
-      "availability": "LAMP_HARD_ASKS_TO_AGENT (product: not set); registry conditions and runtime readiness also apply.",
-      "trigger": "on_demand"
-    },
-    {
       "id": "action.cancel_reminder",
       "kind": "action",
       "title": "Cancel reminder",
@@ -103,15 +94,6 @@ window.LampFeatures = {
       "trigger": "on_demand"
     },
     {
-      "id": "action.dont_tell_others_i_was_here",
-      "kind": "action",
-      "title": "Dont tell others i was here",
-      "source": "crates/voice/src/known_faces.rs",
-      "line": 2502,
-      "availability": "LAMP_EYES_WHO_SOCKET (product: configured); LAMP_WHO_WAS_HERE_NAMES (product: not set); registry conditions and runtime readiness also apply.",
-      "trigger": "on_demand"
-    },
-    {
       "id": "action.end_role",
       "kind": "action",
       "title": "End role",
@@ -144,7 +126,7 @@ window.LampFeatures = {
       "title": "Forget everything",
       "source": "crates/voice/src/remember.rs",
       "line": 3989,
-      "availability": "LAMP_MEMORY_SOCKET (product: configured); LAMP_MEMORY_FORGET_ALL (product: on); registry conditions and runtime readiness also apply.",
+      "availability": "LAMP_MEMORY_SOCKET (product: configured); forget-all always on with the Days memory; registry conditions and runtime readiness also apply.",
       "trigger": "on_demand"
     },
     {
@@ -315,7 +297,7 @@ window.LampFeatures = {
       "title": "Look at my desk",
       "source": "crates/voice/src/seen_yes.rs",
       "line": 202,
-      "availability": "LAMP_SEEN_ACTIVITY (product: on); registry conditions and runtime readiness also apply.",
+      "availability": "Registry conditions and runtime readiness also apply.",
       "trigger": "on_demand"
     },
     {
@@ -351,7 +333,7 @@ window.LampFeatures = {
       "title": "More functions",
       "source": "crates/voice/src/second_provider/worker.rs",
       "line": 7189,
-      "availability": "Second route; offered when functions have been withheld from the first round. LAMP_SECOND_FEW_TOOLS (product: not set); registry conditions and runtime readiness also apply.",
+      "availability": "Second route probe only. The few arm withholds functions from the first round.",
       "trigger": "on_demand"
     },
     {
@@ -378,7 +360,7 @@ window.LampFeatures = {
       "title": "Offer desk noticing",
       "source": "crates/voice/src/seen_yes.rs",
       "line": 189,
-      "availability": "LAMP_SEEN_ACTIVITY (product: on); LAMP_SEEN_VOICE_OFFER (product: not set); registry conditions and runtime readiness also apply.",
+      "availability": "LAMP_SEEN_VOICE_OFFER (product: not set); registry conditions and runtime readiness also apply.",
       "trigger": "on_demand"
     },
     {
@@ -639,7 +621,7 @@ window.LampFeatures = {
       "title": "Stop looking at my desk",
       "source": "crates/voice/src/seen_yes.rs",
       "line": 215,
-      "availability": "LAMP_SEEN_ACTIVITY (product: on); registry conditions and runtime readiness also apply.",
+      "availability": "Registry conditions and runtime readiness also apply.",
       "trigger": "on_demand"
     },
     {
@@ -667,15 +649,6 @@ window.LampFeatures = {
       "source": "crates/voice/src/agent_tasks.rs",
       "line": 2373,
       "availability": "LAMP_TASKS_DIR (product: configured); LAMP_TASKS_NOW (product: not set); registry conditions and runtime readiness also apply.",
-      "trigger": "on_demand"
-    },
-    {
-      "id": "action.tell_others_i_was_here",
-      "kind": "action",
-      "title": "Tell others i was here",
-      "source": "crates/voice/src/known_faces.rs",
-      "line": 2492,
-      "availability": "LAMP_EYES_WHO_SOCKET (product: configured); LAMP_WHO_WAS_HERE_NAMES (product: not set); registry conditions and runtime readiness also apply.",
       "trigger": "on_demand"
     },
     {
@@ -755,8 +728,8 @@ window.LampFeatures = {
       "kind": "action",
       "title": "Weather",
       "source": "crates/voice/src/second_provider/net/weather.rs",
-      "line": 98,
-      "availability": "Second route weather enabled; a successful call also needs the provider. LAMP_SECOND_WEATHER (product: on); registry conditions and runtime readiness also apply.",
+      "line": 89,
+      "availability": "Second route weather, always on; a successful call also needs the provider. Registry conditions and runtime readiness also apply.",
       "trigger": "on_demand"
     },
     {
@@ -1341,7 +1314,7 @@ window.LampFeatures = {
       "title": "Skills made",
       "source": "crates/cloud/src/answer.rs",
       "line": 503,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| MAKE_SKILL(lamp) || WRITE_SKILL(lamp).",
+      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.make_skill().is_some().",
       "trigger": "on_demand"
     },
     {
@@ -1459,15 +1432,6 @@ window.LampFeatures = {
       "source": "crates/cloud/src/answer.rs",
       "line": 508,
       "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.skills().is_some() && lamp.share().is_some().",
-      "trigger": "on_demand"
-    },
-    {
-      "id": "app_operation.skills.write",
-      "kind": "app_operation",
-      "title": "Skills write",
-      "source": "crates/cloud/src/answer.rs",
-      "line": 504,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.write_skill().is_some().",
       "trigger": "on_demand"
     },
     {
@@ -2223,7 +2187,7 @@ window.LampFeatures = {
       "title": "App list",
       "source": "crates/control/src/protocol.rs",
       "line": 781,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate with LAMP_SKILL_TASKS=on; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2241,7 +2205,7 @@ window.LampFeatures = {
       "title": "App push",
       "source": "crates/control/src/protocol.rs",
       "line": 771,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate with LAMP_SKILL_TASKS=on; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2250,7 +2214,7 @@ window.LampFeatures = {
       "title": "App remove",
       "source": "crates/control/src/protocol.rs",
       "line": 784,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate with LAMP_SKILL_TASKS=on; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2295,7 +2259,7 @@ window.LampFeatures = {
       "title": "Camera snapshot",
       "source": "crates/control/src/protocol.rs",
       "line": 787,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate with LAMP_SKILL_TASKS=on; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2304,7 +2268,7 @@ window.LampFeatures = {
       "title": "Camera stream",
       "source": "crates/control/src/protocol.rs",
       "line": 792,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate with LAMP_SKILL_TASKS=on; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2313,7 +2277,7 @@ window.LampFeatures = {
       "title": "Express",
       "source": "crates/control/src/protocol.rs",
       "line": 617,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate with LAMP_SKILL_TASKS=on; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2322,7 +2286,7 @@ window.LampFeatures = {
       "title": "Gesture",
       "source": "crates/control/src/protocol.rs",
       "line": 624,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate with LAMP_SKILL_TASKS=on; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2331,7 +2295,7 @@ window.LampFeatures = {
       "title": "Get",
       "source": "crates/control/src/protocol.rs",
       "line": 603,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate with LAMP_SKILL_TASKS=on; only permitted routes, grants, leases and privacy state allow an operation. The volume state requires volume or speak; other states use their own grants.",
+      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation. The volume state requires volume or speak; other states use their own grants.",
       "trigger": "on_demand"
     },
     {
@@ -2340,7 +2304,7 @@ window.LampFeatures = {
       "title": "Hello",
       "source": "crates/control/src/protocol.rs",
       "line": 588,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate with LAMP_SKILL_TASKS=on; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2349,7 +2313,7 @@ window.LampFeatures = {
       "title": "Joints",
       "source": "crates/control/src/protocol.rs",
       "line": 649,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate with LAMP_SKILL_TASKS=on; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2358,7 +2322,7 @@ window.LampFeatures = {
       "title": "Lease release",
       "source": "crates/control/src/protocol.rs",
       "line": 614,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate with LAMP_SKILL_TASKS=on; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2367,7 +2331,7 @@ window.LampFeatures = {
       "title": "Lease renew",
       "source": "crates/control/src/protocol.rs",
       "line": 612,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate with LAMP_SKILL_TASKS=on; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2376,7 +2340,7 @@ window.LampFeatures = {
       "title": "Lease take",
       "source": "crates/control/src/protocol.rs",
       "line": 605,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate with LAMP_SKILL_TASKS=on; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2385,7 +2349,7 @@ window.LampFeatures = {
       "title": "Light",
       "source": "crates/control/src/protocol.rs",
       "line": 658,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate with LAMP_SKILL_TASKS=on; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2394,7 +2358,7 @@ window.LampFeatures = {
       "title": "Listen set",
       "source": "crates/control/src/protocol.rs",
       "line": 734,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate with LAMP_SKILL_TASKS=on; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2403,7 +2367,7 @@ window.LampFeatures = {
       "title": "Log send",
       "source": "crates/control/src/app_socket.rs",
       "line": 224,
-      "availability": "Installed app socket only; cgroup-authenticated app and hello required; LAMP_STORE_APPS (product: on); registry conditions and runtime readiness also apply. Not a paired-computer protocol::Op. Default off unless LAMP_DOCTOR_REPORT=on; installed report grant required, refused beside hear, speech, microphone, camera, notes or remember. Fixed-schema local retention only: kept=true, sent=false; no upload sender. The lamp overwrites day/build at acceptance, so this is not source-period provenance or complete daily coverage.",
+      "availability": "Installed app socket only; cgroup-authenticated app and hello required; LAMP_STORE_APPS (product: on); registry conditions and runtime readiness also apply. Not a paired-computer protocol::Op. Report grants are disabled. The lamp refuses log.send.",
       "trigger": "on_demand"
     },
     {
@@ -2412,7 +2376,7 @@ window.LampFeatures = {
       "title": "Look",
       "source": "crates/control/src/protocol.rs",
       "line": 626,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate with LAMP_SKILL_TASKS=on; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2421,7 +2385,7 @@ window.LampFeatures = {
       "title": "Microphone stream",
       "source": "crates/control/src/protocol.rs",
       "line": 811,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate with LAMP_SKILL_TASKS=on; only permitted routes, grants, leases and privacy state allow an operation. Requires LAMP_CONTROL_MICROPHONE=on or --microphone on; off by default.",
+      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation. Requires LAMP_CONTROL_MICROPHONE=on or --microphone on; off by default.",
       "trigger": "on_demand"
     },
     {
@@ -2430,7 +2394,7 @@ window.LampFeatures = {
       "title": "Move",
       "source": "crates/control/src/protocol.rs",
       "line": 634,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate with LAMP_SKILL_TASKS=on; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2439,7 +2403,7 @@ window.LampFeatures = {
       "title": "Notes delete",
       "source": "crates/control/src/protocol.rs",
       "line": 712,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate with LAMP_SKILL_TASKS=on; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2448,7 +2412,7 @@ window.LampFeatures = {
       "title": "Notes get",
       "source": "crates/control/src/protocol.rs",
       "line": 709,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate with LAMP_SKILL_TASKS=on; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2457,7 +2421,7 @@ window.LampFeatures = {
       "title": "Notes list",
       "source": "crates/control/src/protocol.rs",
       "line": 715,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate with LAMP_SKILL_TASKS=on; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2466,7 +2430,7 @@ window.LampFeatures = {
       "title": "Notes set",
       "source": "crates/control/src/protocol.rs",
       "line": 706,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate with LAMP_SKILL_TASKS=on; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2475,7 +2439,7 @@ window.LampFeatures = {
       "title": "Pair",
       "source": "crates/control/src/protocol.rs",
       "line": 578,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate with LAMP_SKILL_TASKS=on; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2493,7 +2457,7 @@ window.LampFeatures = {
       "title": "Play",
       "source": "crates/control/src/protocol.rs",
       "line": 643,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate with LAMP_SKILL_TASKS=on; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2502,7 +2466,7 @@ window.LampFeatures = {
       "title": "Pose",
       "source": "crates/control/src/protocol.rs",
       "line": 805,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate with LAMP_SKILL_TASKS=on; only permitted routes, grants, leases and privacy state allow an operation. Requires LAMP_NPU=on and a ready NPU owner.",
+      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation. Requires LAMP_NPU=on and a ready NPU owner.",
       "trigger": "on_demand"
     },
     {
@@ -2511,7 +2475,7 @@ window.LampFeatures = {
       "title": "Say",
       "source": "crates/control/src/protocol.rs",
       "line": 679,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate with LAMP_SKILL_TASKS=on; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2520,7 +2484,7 @@ window.LampFeatures = {
       "title": "Service read",
       "source": "crates/control/src/protocol.rs",
       "line": 817,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate with LAMP_SKILL_TASKS=on; only permitted routes, grants, leases and privacy state allow an operation. Available only to a skill run with this linked service's read grant.",
+      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation. Available only to a skill run with this linked service's read grant.",
       "trigger": "on_demand"
     },
     {
@@ -2529,7 +2493,7 @@ window.LampFeatures = {
       "title": "Service write",
       "source": "crates/control/src/protocol.rs",
       "line": 827,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate with LAMP_SKILL_TASKS=on; only permitted routes, grants, leases and privacy state allow an operation. Available only to a skill run with this linked service's write grant; run-supplied send_id and said are refused. With LAMP_TASK_NO_YES=on, lamp-services may send the prepared write when trusted asked-run provenance and a matching voice record no older than 300000 boot-clock ms both hold; otherwise it remains held for spoken confirmation. A held or sent receipt is not a verified external result.",
+      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation. Available only to a skill run with this linked service's write grant; run-supplied send_id and said are refused. With LAMP_TASK_NO_YES=on, lamp-services may send the prepared write when trusted asked-run provenance and a matching voice record no older than 300000 boot-clock ms both hold; otherwise it remains held for spoken confirmation. A held or sent receipt is not a verified external result.",
       "trigger": "on_demand"
     },
     {
@@ -2538,7 +2502,7 @@ window.LampFeatures = {
       "title": "Skill list",
       "source": "crates/control/src/protocol.rs",
       "line": 762,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate with LAMP_SKILL_TASKS=on; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2547,7 +2511,7 @@ window.LampFeatures = {
       "title": "Skill push",
       "source": "crates/control/src/protocol.rs",
       "line": 741,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate with LAMP_SKILL_TASKS=on; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2556,7 +2520,7 @@ window.LampFeatures = {
       "title": "Skill remove",
       "source": "crates/control/src/protocol.rs",
       "line": 765,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate with LAMP_SKILL_TASKS=on; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2565,7 +2529,7 @@ window.LampFeatures = {
       "title": "Sound",
       "source": "crates/control/src/protocol.rs",
       "line": 686,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate with LAMP_SKILL_TASKS=on; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2574,7 +2538,7 @@ window.LampFeatures = {
       "title": "Sound list",
       "source": "crates/control/src/protocol.rs",
       "line": 700,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate with LAMP_SKILL_TASKS=on; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2583,7 +2547,7 @@ window.LampFeatures = {
       "title": "Sound remove",
       "source": "crates/control/src/protocol.rs",
       "line": 703,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate with LAMP_SKILL_TASKS=on; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2592,7 +2556,7 @@ window.LampFeatures = {
       "title": "Sound upload",
       "source": "crates/control/src/protocol.rs",
       "line": 690,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate with LAMP_SKILL_TASKS=on; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2601,7 +2565,7 @@ window.LampFeatures = {
       "title": "Speaker stream",
       "source": "crates/control/src/protocol.rs",
       "line": 839,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate with LAMP_SKILL_TASKS=on; only permitted routes, grants, leases and privacy state allow an operation. Requires LAMP_CONTROL_SPEAKER=on or --speaker on; off by default.",
+      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation. Requires LAMP_CONTROL_SPEAKER=on or --speaker on; off by default.",
       "trigger": "on_demand"
     },
     {
@@ -2610,7 +2574,7 @@ window.LampFeatures = {
       "title": "Stop",
       "source": "crates/control/src/protocol.rs",
       "line": 737,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate with LAMP_SKILL_TASKS=on; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2619,7 +2583,7 @@ window.LampFeatures = {
       "title": "Subscribe",
       "source": "crates/control/src/protocol.rs",
       "line": 595,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate with LAMP_SKILL_TASKS=on; only permitted routes, grants, leases and privacy state allow an operation. volume.changed requires volume or speak; other events use their own grants.",
+      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation. volume.changed requires volume or speak; other events use their own grants.",
       "trigger": "on_demand"
     },
     {
@@ -2628,7 +2592,7 @@ window.LampFeatures = {
       "title": "Turn end",
       "source": "crates/control/src/protocol.rs",
       "line": 730,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate with LAMP_SKILL_TASKS=on; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2637,7 +2601,7 @@ window.LampFeatures = {
       "title": "Turn start",
       "source": "crates/control/src/protocol.rs",
       "line": 723,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate with LAMP_SKILL_TASKS=on; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2646,7 +2610,7 @@ window.LampFeatures = {
       "title": "Unsubscribe",
       "source": "crates/control/src/protocol.rs",
       "line": 601,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate with LAMP_SKILL_TASKS=on; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2655,7 +2619,7 @@ window.LampFeatures = {
       "title": "Volume",
       "source": "crates/control/src/protocol.rs",
       "line": 752,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate with LAMP_SKILL_TASKS=on; only permitted routes, grants, leases and privacy state allow an operation. Requires volume or speak; volume alone never authorizes speech or sounds.",
+      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation. Requires volume or speak; volume alone never authorizes speech or sounds.",
       "trigger": "on_demand"
     },
     {

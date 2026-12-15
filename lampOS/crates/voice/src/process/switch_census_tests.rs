@@ -67,12 +67,6 @@ const NOT_PASSED: &[(&str, &str)] = &[
     // `tools::arguments_from_environment`, run by the coordinator: each
     // reaches the Live worker as an argument.
     ("LAMP_TOOLS", "the coordinator's, given as an argument"),
-    // `day_shed::arguments_from_environment`, run by the coordinator: the
-    // worker starts its day reader on the flag (#7664).
-    (
-        "LAMP_VOICE_DAY_SHED",
-        "the coordinator's, given as an argument",
-    ),
     (
         "LAMP_ACTIONS_DIR",
         "the coordinator's, given as an argument",
@@ -104,14 +98,6 @@ const NOT_PASSED: &[(&str, &str)] = &[
         "the coordinator's, given as an argument",
     ),
     ("LAMP_NAMES", "the coordinator's, given as an argument"),
-    (
-        "LAMP_REMEMBER_SPEAKER",
-        "the coordinator's, given as --remember-speaker",
-    ),
-    (
-        "LAMP_WHO_WAS_HERE_NAMES",
-        "the coordinator's, given as an argument",
-    ),
     ("LAMP_ONBOARDING", "the coordinator's, given as an argument"),
     (
         "LAMP_ONBOARDING_FILE",
@@ -124,16 +110,8 @@ const NOT_PASSED: &[(&str, &str)] = &[
         "the coordinator's, given as an argument (--devices, #7470)",
     ),
     (
-        "LAMP_WATCH",
-        "the coordinator's, given as an argument (--watch, #7761)",
-    ),
-    (
         "LAMP_SLEEP_ASKED",
         "the coordinator's, given as an argument (--sleep-asked, #3748)",
-    ),
-    (
-        "LAMP_SEEN_ACTIVITY",
-        "the coordinator's, given as an argument (--seen-activity, #6543)",
     ),
     (
         "LAMP_SEEN_POSTURE",
@@ -165,19 +143,7 @@ const NOT_PASSED: &[(&str, &str)] = &[
         "the coordinator's route flag, an argument",
     ),
     (
-        "LAMP_SECOND_SPEECH",
-        "the coordinator's route flag, an argument",
-    ),
-    (
         "LAMP_SECOND_SEARCH",
-        "the coordinator's route flag, an argument",
-    ),
-    (
-        "LAMP_SECOND_WAIT_CUE",
-        "the coordinator's route flag, an argument",
-    ),
-    (
-        "LAMP_SECOND_DOWN_LINE",
         "the coordinator's route flag, an argument",
     ),
 ];
@@ -696,7 +662,6 @@ fn census_leaving_out(left_out: &[&str]) -> Census {
 /// the face gap's hold in `memory_scope`, the speaking faces' two in
 /// `speaking_faces`.
 const THROUGH_HELPERS: &[(&str, &str)] = &[
-    ("LAMP_FACE_GAP_HOLD", "memory_scope::gap_from_environment"),
     (
         "LAMP_FACE_NO_FACE_HOLD",
         "memory_scope::gap_from_environment",
@@ -719,13 +684,14 @@ const THROUGH_HELPERS: &[(&str, &str)] = &[
 
 /// Whether `worker_command` gives the switch to some role with some value.
 /// The stall switches it gives from the voice's own environment
-/// (`stalls::passed_on`), and the code lock's (`code_lock::passed_on`),
+/// (`stalls::passed_on`) and the
+/// simulator's state folder (`sim_state::passed_on`, `sim-paths` only),
 /// which the census's `var` cannot set.
 fn passed(name: &str) -> bool {
     if [
         crate::stalls::ENVIRONMENT,
         crate::stalls::DIR_ENVIRONMENT,
-        crate::code_lock::ENVIRONMENT,
+        crate::sim_state::ENVIRONMENT,
     ]
     .contains(&name)
     {
@@ -789,11 +755,6 @@ fn remember_speaker_arguments_survive_both_workers_cleared_environments() {
         let (settings, rest) = crate::tools::take(&args[at..]).unwrap();
         assert!(settings.remember_speaker && settings.names_checked);
         assert!(rest.is_empty());
-        assert!(
-            !command
-                .get_envs()
-                .any(|(key, _)| key == crate::remember_speaker::ENVIRONMENT)
-        );
     }
 }
 
@@ -802,11 +763,7 @@ fn every_switch_the_workers_read_reaches_a_worker_or_says_why_not() {
     let Census { read, .. } = census();
     // The scan sees the switches it must: one by its const, one by a path
     // from another crate.
-    for sure in [
-        "LAMP_MEMORY_REPLACES",
-        "LAMP_MEMORY_STABLE_ID",
-        "LAMP_TASKS_NAMED_ASK",
-    ] {
+    for sure in ["LAMP_MEMORY_REPLACES", "LAMP_MEMORY_STABLE_ID"] {
         assert!(read.contains_key(sure), "the census misses {sure}");
     }
     let allowed: BTreeSet<&str> = NOT_PASSED.iter().map(|(name, _)| *name).collect();

@@ -26,6 +26,9 @@ tempfile = { version = "3", optional = true }
 
 [features]
 test-fake = ["dep:tempfile"]
+# The simulator's native bundle only (lamp-tasks/sim-paths): the gateway's
+# token file may be named by LAMP_SIM_OPENCLAW_TOKEN. Never in a product build.
+sim-paths = []
 
 [dev-dependencies]
 tempfile = "3"

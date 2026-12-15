@@ -18,10 +18,12 @@ use crate::{
     name,
     wire::{self, Message},
 };
+#[cfg(test)]
+use std::fs;
 use std::{
     collections::VecDeque,
-    fs, io,
-    os::unix::{fs::PermissionsExt, net::UnixDatagram},
+    io,
+    os::unix::net::UnixDatagram,
     path::PathBuf,
     process,
     sync::atomic::{AtomicU64, Ordering},
@@ -151,6 +153,12 @@ struct Heard {
 pub struct Subscriber {
     topic: String,
     path: PathBuf,
+    /// `subs/`, held by its handle: this subscriber's socket is bound, named
+    /// and removed through it, never through a link (`files::Held`).
+    subs_dir: crate::files::Held,
+    /// The socket's own name in `subs/` and its identity, removed only while
+    /// the name is still this socket.
+    socket_name_id: (String, (u64, u64)),
     latest: PathBuf,
     socket: UnixDatagram,
     buffer: Vec<u8>,
@@ -172,6 +180,8 @@ pub struct Subscriber {
     declared: Option<Declaration>,
     learned: Option<Instant>,
     pubs: PathBuf,
+    /// The bus's root: `pubs` is read through each folder's handle below it.
+    root: PathBuf,
     lease: Duration,
     began: Instant,
     /// When a datagram of the topic last came, handed over or not.
@@ -191,6 +201,7 @@ pub struct Subscriber {
     notices: VecDeque<Notice>,
     /// The bus's clocks: what has expired, and the gap between two sends.
     clocks: crate::clock::Clocks,
+    history: Option<crate::privacy_recording::CaptureState>,
 }
 
 /// The subscriber's socket, for a caller that waits on several at once
@@ -206,6 +217,33 @@ impl std::os::fd::AsFd for Subscriber {
 }
 
 impl Subscriber {
+    /// The only caller is the opt-in privacy archival recorder. Normal subscribers
+    /// cannot enable this policy through their receive methods.
+    pub(crate) fn privacy_history(bus: &Bus) -> io::Result<Self> {
+        let mut subscriber = Self::new(
+            bus,
+            "voice/privacy",
+            "privacy_record",
+            Some("lamp_msgs/MicrophonePrivacy"),
+        )?;
+        subscriber.history = Some(crate::privacy_recording::CaptureState::default());
+        Ok(subscriber)
+    }
+
+    pub(crate) fn capture(&self) -> &crate::privacy_recording::CaptureState {
+        self.history
+            .as_ref()
+            .expect("privacy recorder owns this subscriber")
+    }
+
+    pub(crate) fn socket_name(&self) -> String {
+        self.path
+            .file_name()
+            .expect("subscriber socket name")
+            .to_string_lossy()
+            .into_owned()
+    }
+
     pub(crate) fn new(
         bus: &Bus,
         topic: &str,
@@ -248,9 +286,11 @@ impl Subscriber {
                 ));
             }
             if !made {
-                crate::make_directory(&subs, bus.directory_mode)?;
+                crate::make_directory(&bus.root, &subs, bus.directory_mode)?;
                 made = true;
             }
+            // `subs/` by its handle from the root, each folder never a link.
+            let held = crate::files::Held::open(&bus.root, &subs)?;
             // A socket's file can be seen a moment before the socket can be
             // sent to, and a publisher that looks in that moment finds it
             // refused and removes it as a dead subscriber's: 61 of 400
@@ -260,9 +300,10 @@ impl Subscriber {
             // once it is whole. By a link and not a rename, which would
             // replace whatever had that name.
             let birth = subs.join(format!("{stem}.new"));
-            let socket = match UnixDatagram::bind(&birth).or_else(|error| {
-                if error.kind() == io::ErrorKind::AddrInUse && cleared(&birth) {
-                    UnixDatagram::bind(&birth)
+            let (birth_name, own_name) = (format!("{stem}.new"), format!("{stem}.sock"));
+            let socket = match held.bind(&birth_name).or_else(|error| {
+                if error.kind() == io::ErrorKind::AddrInUse && cleared_at(&held, &birth_name) {
+                    held.bind(&birth_name)
                 } else {
                     Err(error)
                 }
@@ -278,22 +319,30 @@ impl Subscriber {
             };
             // Room for the longest datagram before any publisher can find it.
             if let Err(error) = crate::room::to_receive(&socket) {
-                let _ = fs::remove_file(&birth);
+                let _ = held.remove(&birth_name);
                 return Err(io::Error::new(
                     error.kind(),
                     format!("receive buffer of {}: {error}", birth.display()),
                 ));
             }
-            let named = fs::set_permissions(&birth, fs::Permissions::from_mode(FILE_MODE))
-                .and_then(|()| fs::hard_link(&birth, &path))
+            let id = held.socket_id(&birth_name).and_then(|id| {
+                id.ok_or_else(|| io::Error::other(format!("{} went", birth.display())))
+            });
+            let named = id
+                .and_then(|_| held.chmod_socket(&birth_name, FILE_MODE))
+                .and_then(|()| held.link_socket(&birth_name, &own_name))
                 .or_else(|error| {
-                    if error.kind() == io::ErrorKind::AlreadyExists && cleared(&path) {
-                        fs::hard_link(&birth, &path)
+                    if error.kind() == io::ErrorKind::AlreadyExists && cleared_at(&held, &own_name)
+                    {
+                        held.link_socket(&birth_name, &own_name)
                     } else {
                         Err(error)
                     }
                 });
-            let _ = fs::remove_file(&birth);
+            // The identity under the own name: the socket bound above, unless
+            // it was not named.
+            let own_id = held.socket_id(&own_name).ok().flatten();
+            let _ = held.remove(&birth_name);
             match named {
                 Ok(()) => {}
                 // Somebody is bound to it: this one takes the next name.
@@ -305,10 +354,15 @@ impl Subscriber {
                     ));
                 }
             }
+            let Some(own_id) = own_id else {
+                continue;
+            };
             let now = Instant::now();
             return Ok(Self {
                 topic: topic.into(),
                 path,
+                subs_dir: held,
+                socket_name_id: (own_name, own_id),
                 latest: directory.join("latest"),
                 socket,
                 buffer: vec![0; wire::MOST_BYTES + 1],
@@ -325,6 +379,7 @@ impl Subscriber {
                 declared,
                 learned: Some(now),
                 pubs: directory.join("pubs"),
+                root: bus.root.clone(),
                 lease: bus.lease,
                 began: now,
                 spoke: None,
@@ -337,6 +392,7 @@ impl Subscriber {
                 found: false,
                 notices: VecDeque::new(),
                 clocks: bus.clocks.clone(),
+                history: None,
             });
         }
         Err(io::Error::new(
@@ -415,7 +471,7 @@ impl Subscriber {
     /// the lease, as `pubs/` has them now. Looking removes the entry of one
     /// that has not.
     pub fn sources(&self) -> io::Result<Vec<Source>> {
-        live::list(&self.pubs, self.lease)
+        live::list(&self.root, &self.pubs, self.lease)
     }
 
     /// What this subscriber's clocks say now: to judge a header by as
@@ -525,7 +581,8 @@ impl Subscriber {
             .is_none_or(|at| now.saturating_duration_since(at) >= self.look_every)
         {
             self.sought = Some(now);
-            self.found = live::list(&self.pubs, self.lease).is_ok_and(|found| !found.is_empty());
+            self.found =
+                live::list(&self.root, &self.pubs, self.lease).is_ok_and(|found| !found.is_empty());
         }
         self.found
     }
@@ -593,12 +650,20 @@ impl Subscriber {
         // By the clock the header calls for: a this-boot monotonic stamp
         // by `at_us`, which a time server's step does not move, and only a
         // header that says no clock by the wall's.
-        let (wall, expired, stamp) = {
+        let (wall, expired, stamp, metadata) = {
             let clocks = self.clocks.now();
             (
                 clocks.unix_ms,
                 message.header.expired_by(&clocks),
                 Sent::of(&message.header, &clocks),
+                self.history.as_ref().map(|_| {
+                    crate::privacy_recording::Metadata::new(
+                        &message.header,
+                        &clocks,
+                        sent,
+                        message.header.expired_by(&clocks),
+                    )
+                }),
             )
         };
         if sent {
@@ -609,6 +674,15 @@ impl Subscriber {
             .heard
             .iter_mut()
             .find(|heard| heard.source == message.header.source);
+        if let Some(history) = &mut self.history {
+            history.metadata = metadata;
+            if !other && !expired && sent {
+                history.admitted_datagrams += 1;
+            }
+            if !other && !sent {
+                history.latest += 1;
+            }
+        }
         if other || expired {
             if other {
                 self.counts.wrong_type += 1;
@@ -617,12 +691,15 @@ impl Subscriber {
             }
             // What this message would have said of its publisher is said
             // with the next one the caller is given.
-            if let Some(heard) = heard {
-                heard.owed += message.gap;
-                heard.restarted |= message.publisher_restarted;
+            if other || self.history.is_none() {
+                if let Some(heard) = heard {
+                    heard.owed += message.gap;
+                    heard.restarted |= message.publisher_restarted;
+                }
+                return None;
             }
-            return None;
         }
+        message.expired = expired;
         if let Some(heard) = heard {
             message.gap += std::mem::take(&mut heard.owed);
             message.publisher_restarted |= std::mem::take(&mut heard.restarted);
@@ -788,7 +865,13 @@ impl Subscriber {
                     if deadline_reached(deadline) {
                         return Ok(None);
                     }
-                    receive(&self.socket, &mut self.buffer)
+                    let read = receive(&self.socket, &mut self.buffer);
+                    if read.is_ok()
+                        && let Some(history) = &mut self.history
+                    {
+                        history.raw_datagrams += 1;
+                    }
+                    read
                 }
             };
             match read {
@@ -913,9 +996,15 @@ impl Subscriber {
         self.looked = Some(now);
         // A file that cannot be read is no reason to fail a wait: `latest`
         // says what is wrong with it when asked.
-        wire::kept(&self.latest, &self.topic)
-            .ok()?
-            .filter(|(header, _)| self.kept_is_news(header))
+        match wire::kept(&self.latest, &self.topic) {
+            Ok(kept) => kept.filter(|(header, _)| self.kept_is_news(header)),
+            Err(error) => {
+                if self.history.is_some() && error.kind() != io::ErrorKind::NotFound {
+                    self.malformed += 1;
+                }
+                None
+            }
+        }
     }
 
     /// Whether the kept value is news. The file is replaced a moment after
@@ -1008,20 +1097,18 @@ fn deadline_reached(deadline: Option<Instant>) -> bool {
 /// may remove it after this one has taken the name, and the new subscriber
 /// hears nothing until it subscribes again. Closing that needs publishers
 /// to compare the file they remove with the one they probed (by inode).
-pub(crate) fn cleared(path: &std::path::Path) -> bool {
-    use std::os::unix::fs::FileTypeExt;
-    let socket = fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_socket());
-    let refused = socket
-        && UnixDatagram::unbound()
-            .and_then(|probe| probe.connect(path))
-            .is_err_and(|error| error.kind() == io::ErrorKind::ConnectionRefused);
-    refused
-        && fs::remove_file(path)
-            .or_else(|error| match error.kind() {
-                io::ErrorKind::NotFound => Ok(()),
-                _ => Err(error),
-            })
-            .is_ok()
+/// Probed and removed through the held folder `held`: `name` by the folder's
+/// handle, never through a link, and removed only while it is still the
+/// socket that was refused, so a new subscriber that took the name since
+/// keeps it (this closes the ponytail above).
+pub(crate) fn cleared_at(held: &crate::files::Held, name: &str) -> bool {
+    let Ok(Some(id)) = held.socket_id(name) else {
+        return false;
+    };
+    let refused = UnixDatagram::unbound()
+        .and_then(|probe| probe.connect(held.join(name)))
+        .is_err_and(|error| error.kind() == io::ErrorKind::ConnectionRefused);
+    refused && held.remove_socket(name, id).is_ok()
 }
 
 impl Drop for Subscriber {
@@ -1030,7 +1117,8 @@ impl Drop for Subscriber {
     /// nobody behind it removes it, as does the next subscriber of the same
     /// pid that is given its name.
     fn drop(&mut self) {
-        let _ = fs::remove_file(&self.path);
+        let (name, id) = &self.socket_name_id;
+        let _ = self.subs_dir.remove_socket(name, *id);
     }
 }
 
@@ -1377,7 +1465,7 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
         let bus = Bus::new(&root).unwrap();
         let subs = root.join("update/check/subs");
-        crate::make_directory(&subs, 0o755).unwrap();
+        crate::make_directory(&root, &subs, 0o755).unwrap();
         // Every name this process's next subscribers can take is already
         // there, as after an exec that kept the pid (#7439). Other tests
         // count up too, so this covers far more than the next eight.

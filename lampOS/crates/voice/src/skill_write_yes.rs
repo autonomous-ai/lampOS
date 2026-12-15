@@ -194,14 +194,21 @@ pub fn wait_for_yes_noted(asks: Asks, request: u64, now: Instant) -> String {
     wait_for_yes_with(asks, request, now, true)
 }
 
-/// The wait a voice make of `request` began, whose turn was cut while it
-/// ran, made [`Waiting::noted`]: its say-back is said through the say
-/// service (`second_provider::worker::made_running`), as an app's make's
-/// is, so the person's yes answers no call of the model's either, and the
-/// next line is forced to answer it ([`approve_force`]). On c0a4 (17 Nov
-/// 19:43, build 13838, #7245) a 116 s OpenClaw make outlived its turn, its
-/// say-back was said so, and the "yes" after it was told the approve_id but
-/// called nothing, so the skill was never kept.
+/// Clear only the interrupted make's unheard approval. A later turn
+/// may already have replaced the wait by the time the work finishes.
+pub(crate) fn drop_unheard_make(request: u64) {
+    kept::waiting(|waiting| {
+        if waiting
+            .as_ref()
+            .is_some_and(|w| w.request == request && !w.asks.remove)
+        {
+            *waiting = None;
+        }
+    });
+}
+
+/// A queued make has no model call to answer. Its read-back goes through
+/// the say service, so a subsequent yes must answer that recorded wait.
 ///
 /// For a make with code of its own (or a task for the lamp's agent), the
 /// line the say service is given in place of the cut turn's own
@@ -2722,7 +2729,6 @@ mod tests {
             crate::made_skill::WAITS_FOR_YES.to_owned(),
             crate::made_skill::APPROVED_ALREADY.to_owned(),
             crate::made_skill::CUT_WRITE_UNSAID.to_owned(),
-            crate::make_skill_local::READ_BACK_TOLD.to_owned(),
             crate::make_skill_local::READ_BACK_NOT_ASKED.to_owned(),
             crate::make_skill_local::sends_unsaid("leaving mail"),
             crate::make_skill_local::yes_not_here("leaving mail"),

@@ -1,42 +1,9 @@
-//! The voice's own code kept in memory (#5611), with `LAMP_VOICE_LOCK_CODE=on`.
-//!
-//! On lamp-06c1 at 21:30:02 on 6 Nov, capture, the ring and the coordinator,
-//! three processes of the one `lamp-voice` executable, stalled 120-132 ms
-//! together during an SD log flush, each on exactly one major fault, and the
-//! privacy lease lapsed. Nothing was blocked on a write: a page the three run
-//! was read back from the card. This keeps those pages in memory.
-//!
-//! At the start of the voice and of each of its workers, a thread of its own
-//! reads `/proc/self/maps` and `mlock`s every executable file mapping
-//! (`r-xp` with a path): the executable's text and its shared libraries'.
-//! Not the heap, the stacks or any data (no `mlockall`). The pages are the
-//! page cache's, shared by every process that maps the file, so each
-//! process's count is the same bytes again, not more memory.
-//!
-//! The thread first takes the ordinary policy at nice 0, never the RR 20 it
-//! inherits, so reading the code in from the card never takes a core from
-//! capture, the speaker or the ring ([`LOCK_SCHEDULING`]).
-//!
-//! The lock never holds up a start: no start path waits for its thread. A
-//! failed lock is one log line, with the `RLIMIT_MEMLOCK` it met, and the
-//! voice runs on unlocked. Off unless set to exactly `on`: then nothing is
-//! read or locked.
+//! Tests of code mapping and lock accounting with injected operations.
 use std::io;
-
-pub const ENVIRONMENT: &str = "LAMP_VOICE_LOCK_CODE";
 
 /// On only for exactly `on`.
 pub fn on(value: Option<&str>) -> bool {
     value == Some("on")
-}
-
-/// The switch, as the voice has it, for `worker_command`: a worker starts
-/// with a cleared environment.
-pub fn passed_on() -> Vec<(&'static str, std::ffi::OsString)> {
-    std::env::var_os(ENVIRONMENT)
-        .map(|value| (ENVIRONMENT, value))
-        .into_iter()
-        .collect()
 }
 
 /// One executable file mapping of `/proc/self/maps`.
@@ -157,48 +124,20 @@ pub fn line(
         Ok(outcome) => outcome,
         Err(error) => {
             return format!(
-                "lamp-voice {role}: its code is not locked in memory ({ENVIRONMENT}=on): /proc/self/maps unread: {error}; {limit}; it runs on as before"
+                "lamp-voice {role}: its code is not locked in memory: /proc/self/maps unread: {error}; {limit}; it runs on as before"
             );
         }
     };
     let mib = outcome.locked_bytes as f64 / (1024.0 * 1024.0);
     match &outcome.failed {
         None => format!(
-            "lamp-voice {role}: its code is locked in memory ({ENVIRONMENT}=on): {} mappings, {} bytes ({mib:.1} MiB); {available}",
+            "lamp-voice {role}: its code is locked in memory: {} mappings, {} bytes ({mib:.1} MiB); {available}",
             outcome.mappings, outcome.locked_bytes
         ),
         Some((path, kind, error)) => format!(
-            "lamp-voice {role}: its code is not all locked in memory ({ENVIRONMENT}=on): {} of {} mappings, {} bytes ({mib:.1} MiB); the first failure, {path}: {error} ({kind:?}); {limit}; {available}; it runs on as before",
+            "lamp-voice {role}: its code is not all locked in memory: {} of {} mappings, {} bytes ({mib:.1} MiB); the first failure, {path}: {error} ({kind:?}); {limit}; {available}; it runs on as before",
             outcome.locked, outcome.mappings, outcome.locked_bytes
         ),
-    }
-}
-
-/// Lock this process's code on a thread of its own, if the switch is on,
-/// and say the one line. Nothing waits for it, and nothing it meets ends
-/// the process: a thread that can't start is a line too.
-pub fn start(role: String) {
-    if !on(std::env::var(ENVIRONMENT).ok().as_deref()) {
-        return;
-    }
-    let spawned = std::thread::Builder::new()
-        .name("lamp-lock-code".into())
-        .spawn(move || {
-            for said in on_its_thread(
-                &role,
-                || crate::worker_scheduling::take(LOCK_SCHEDULING),
-                || std::fs::read_to_string("/proc/self/maps"),
-                real_lock,
-                limit(),
-                available_kb,
-            ) {
-                eprintln!("{said}");
-            }
-        });
-    if let Err(error) = spawned {
-        eprintln!(
-            "lamp-voice: its code is not locked in memory ({ENVIRONMENT}=on): its thread did not start: {error}; it runs on as before"
-        );
     }
 }
 
@@ -223,7 +162,7 @@ pub fn on_its_thread(
     let mut said = Vec::new();
     if let Err(error) = lower() {
         said.push(format!(
-            "lamp-voice {role}: the code lock's thread did not take the ordinary policy ({ENVIRONMENT}=on): {error}; it locks at the policy it has"
+            "lamp-voice {role}: the code lock's thread did not take the ordinary policy: {error}; it locks at the policy it has"
         ));
     }
     if let Some(outcome) = run(Some("on"), maps, lock) {
@@ -249,24 +188,14 @@ fn real_lock(start: usize, bytes: usize) -> io::Result<()> {
     unsafe { nix::sys::mman::mlock(address, bytes) }.map_err(io::Error::from)
 }
 
-/// Elsewhere the voice runs only on a builder's machine: nothing locked.
-#[cfg(not(target_os = "linux"))]
-fn real_lock(_start: usize, _bytes: usize) -> io::Result<()> {
-    Err(io::Error::from(io::ErrorKind::Unsupported))
-}
-
 /// `(soft, hard)`; `rlim_t` is `u64` on the lamps' 64-bit Linux.
 #[cfg(target_os = "linux")]
 fn limit() -> Option<(u64, u64)> {
     nix::sys::resource::getrlimit(nix::sys::resource::Resource::RLIMIT_MEMLOCK).ok()
 }
 
-#[cfg(not(target_os = "linux"))]
-fn limit() -> Option<(u64, u64)> {
-    None
-}
-
 /// `MemAvailable` of `/proc/meminfo`, in kB.
+#[cfg(target_os = "linux")]
 fn available_kb() -> Option<u64> {
     std::fs::read_to_string("/proc/meminfo")
         .ok()?

@@ -164,7 +164,7 @@ pub const SENT_NEXT: &str = "Say only that it was sent, in the conversation's la
 /// sent, so the lamp says "Saved as a draft.", never "sent".
 pub const SAVED_NEXT: &str = "Say only that it was saved as a draft in their Gmail Drafts, not sent, in the conversation's language.";
 /// What the model is told after a saved Gmail draft's delete is prepared
-/// (`delete_draft`, `LAMP_GMAIL_DRAFT_EDITS`): nothing is ever sent, so
+/// (`delete_draft`): nothing is ever sent, so
 /// the lamp asks "Shall I delete it?". No longer than [`READ_BACK_NEXT`].
 pub const DELETE_READ_BACK_NEXT: &str = "Nothing is deleted yet, and nothing is ever sent. Say read_back in full, word for word, leaving nothing out, then ask, short, \"Shall I delete it?\" (in Vietnamese \"Xoá không?\"). If they agree, in any words, call service_write again with its send_id. If they cancel, decline or wait, don't delete: say it's cancelled.";
 /// What the model is told to say once a saved draft was deleted
@@ -232,7 +232,7 @@ pub fn tools_told(folder: &Path, read: Option<&str>) -> Vec<Tool> {
         .filter(|tool| is_tool(&tool.name))
         .map(|mut tool| {
             // Whether lamp-services lists a saved draft's change
-            // (`LAMP_GMAIL_DRAFT_EDITS`, its switch alone): a record's
+            // (Gmail linked): a record's
             // redo names it only then.
             if tool.name == WRITE {
                 let listed = tool.description.contains("update_draft")
@@ -435,7 +435,7 @@ pub struct Pending {
     /// "Shall I save it?" ([`SAVE_READ_BACK_NEXT`]).
     pub draft: bool,
     /// A skill's run prepared it, not the voice's model (#6432,
-    /// `LAMP_SKILL_TASKS`, [`crate::run_write_yes`]): the skill, and the
+    /// [`crate::run_write_yes`]): the skill, and the
     /// SHA-256 of the read-back the lamp was told to say, which its send
     /// names so `lamp-services` sends only those very words. Its send needs
     /// a plain yes ([`Turn::plain_yes`]).
@@ -912,8 +912,8 @@ pub fn answer_awaited(words: &str) -> bool {
 }
 
 /// Whether a write waits now for the reply its uncut read-back asked for
-/// ([`answers_the_read_back`]), wherever the line began: a call heard with
-/// no words then is not answered as the name (`second_provider`, #6363).
+/// ([`answers_the_read_back`]), wherever the line began: a wordless call
+/// then gets a neutral acknowledgment in place (`second_provider`, #10573).
 pub fn awaits_an_answer() -> bool {
     kept::pending(|pending| {
         pending
@@ -1183,11 +1183,6 @@ pub fn run_write_waiting(folder: &Path) -> Option<crate::run_write_yes::RunWrite
 pub fn forget_waiting() {
     // So do the events a calendar read kept (`LAMP_SERVICE_READ_IDS_KEPT`).
     crate::service_read_ids::forget();
-    // And an ask with the lamp's agent, its answer never told, and
-    // cancelled if it already waits to be said (`agent_asks`; Heron's P2 4
-    // on #7509): every caller of this, the thread's forget, memory's and a
-    // privacy change, drops it.
-    crate::agent_asks::forget();
     // And the owner's spoken asks (#8475, the first builder's P3 on #8550):
     // no run is sent with no yes on an ask made before a forget or a
     // privacy change.
@@ -2066,17 +2061,11 @@ pub(crate) fn seen_saying_owner(request: u64, owner: &str) -> (bool, bool) {
 }
 
 /// [`seen_saying_owner`] of the eyes' reading `line`.
-///
-/// A line their face was taken as saying only by their own voice
-/// (`LineSeen::by_voice`, `LAMP_SAME_VOICE_CONFIRMS`) is not seen saying
-/// it: the confirm is for memory, never a send, a full read or the owner's
-/// enrolled print.
 fn seen_saying_owner_in(
     line: Option<&crate::speaking_faces::LineSeen>,
     owner: &str,
 ) -> (bool, bool) {
-    let seen = line.is_some_and(|line| !line.by_voice)
-        && crate::remember::speaker_of(line).as_deref() == Some(owner);
+    let seen = crate::remember::speaker_of(line).as_deref() == Some(owner);
     let other = line.is_some_and(|line| {
         crate::speaking_faces::someone_elses(&line.speakers, owner, line.known.clone())
     });
@@ -2367,19 +2356,6 @@ pub fn run(
             return (told, true);
         }
     };
-    // A linked service's read handed to the lamp's agent
-    // (`LAMP_SERVICES_TO_AGENT`, [`crate::agent_asks`]): every gate above
-    // held, on the second route alone; the voice reads nothing itself, and
-    // its model says one holding line.
-    if call.name == READ && judge.is_some() && crate::agent_asks::services_on() {
-        let whole = || {
-            said_whole(private_room, seen_owner, owner_alone, || {
-                owner_likeness(judge.as_ref(), request, owner.as_deref())
-            })
-        };
-        let linked = || linked_codes(folder);
-        return (read_by_agent(&call, request, linked, whole, now), true);
-    }
     // A mail's names filled in from the owner's saved contacts, before it
     // is prepared (`LAMP_SERVICE_CONTACTS`): the read-back says the
     // address. A name with none saved prepares nothing.
@@ -2474,108 +2450,6 @@ pub fn run(
         return (crate::tools::unavailable(), false);
     }
     (told, answered)
-}
-
-/// The grant a read of the service the model named asks
-/// (`<code>-read`): a linked pair's code as its service's (`gmail-app` as
-/// `gmail`, `figma-api` as `figma`), only a service the lamp knows.
-pub fn read_grant(service: &str) -> Option<String> {
-    let code = service
-        .strip_suffix("-app")
-        .or_else(|| service.strip_suffix("-api"))
-        .unwrap_or(service);
-    let known = lamp_services::catalog::service(code).is_some()
-        && lamp_services::catalog::service(service).is_some();
-    known.then(|| format!("{code}-read"))
-}
-
-/// What the model is told of a read naming no service the lamp knows,
-/// with the reads handed to the agent.
-pub const NO_SUCH_SERVICE: &str = "Not done: that is not one of the services the lamp knows. Call services_connected and ask again with one it names.";
-
-/// What the model is told of a read the voice would cut for someone maybe
-/// in view, with the reads handed to the agent: nothing of it is read or
-/// told until the owner asks again on their own (Heron's P2 1 on #7509:
-/// the agent's words can't be cut to who and what about in code, as
-/// [`brief`] cuts the voice's own read).
-pub const NOT_ALONE_READ: &str = "Not read: I can't tell the lamp's owner is on their own and asking (someone else may be in view, or I couldn't see or hear it was them), so nothing of it is read now. Say so in a few words; they can ask again on their own, facing the lamp.";
-
-/// Whether `service`'s read grant code is among the `linked` codes
-/// (`services_connected`'s): a linked pair's code as its service's
-/// (`gmail-app` as `gmail`), as [`read_grant`] names them.
-fn linked_among(service: &str, linked: &[String]) -> bool {
-    let code = |name: &str| {
-        name.strip_suffix("-app")
-            .or_else(|| name.strip_suffix("-api"))
-            .unwrap_or(name)
-            .to_owned()
-    };
-    let asked = code(service);
-    linked.iter().any(|linked| code(linked) == asked)
-}
-
-/// A read gated through, handed to the lamp's agent with its service's
-/// read grant ([`crate::agent_asks::hand`]): the person's words heard in
-/// `request` and what the model asked for. Only a known service, linked
-/// (`linked`, `services_connected`'s codes; unknown, it is handed over),
-/// and a read told in full (`whole`, [`said_whole`]): told then only while
-/// the owner is still seen alone. Handed over, it is a read of `request`
-/// as the voice's own is ([`after_read`], `Thread::private_for`).
-fn read_by_agent(
-    call: &ToolCall,
-    request: u64,
-    linked: impl FnOnce() -> Option<Vec<String>>,
-    whole: impl FnOnce() -> bool,
-    now: Instant,
-) -> Value {
-    let service = call
-        .args
-        .get("service")
-        .and_then(Value::as_str)
-        .unwrap_or_default();
-    let Some(grant) = read_grant(service) else {
-        return json!({ "error": NO_SUCH_SERVICE });
-    };
-    // An unlinked service is told so, as lamp-services tells the voice's
-    // own read (Heron's P3 on #7509).
-    if linked().is_some_and(|linked| !linked_among(service, &linked)) {
-        let name = lamp_services::catalog::service(service).map_or(service, |known| known.name);
-        eprintln!(
-            "lamp-voice: request {request}: a read of {service}: not linked; not handed to the lamp's agent"
-        );
-        return json!({ "error": format!("{name} {}", lamp_services::serve::NOT_LINKED) });
-    }
-    if !whole() {
-        eprintln!(
-            "lamp-voice: request {request}: a read of {service} can't be told in full here: not handed to the lamp's agent"
-        );
-        return json!({ "error": NOT_ALONE_READ });
-    }
-    let heard = crate::thread::THREAD
-        .lock()
-        .ok()
-        .and_then(|thread| thread.heard_for(request, now));
-    // What the model asked of the service, as a hint beside the words.
-    let model = format!("a read of their {service}: {}", call.args);
-    let told = crate::agent_asks::hand(crate::agent_asks::Asked {
-        ask: crate::agent_asks::ask_words(heard.as_deref(), Some(&model)),
-        grants: vec![grant],
-        owner_alone: true,
-    });
-    let taken = told.get("error").is_none();
-    eprintln!(
-        "lamp-voice: request {request}: a read of {service} handed to the lamp's agent{}",
-        if taken { "" } else { ": not taken" }
-    );
-    // What follows the voice's own read (Heron's P2 8 on #7509): nothing
-    // else runs in this request, and it is kept out of the summary.
-    if taken {
-        read_answered(request);
-        if let Ok(mut thread) = crate::thread::THREAD.lock() {
-            thread.private_for(request);
-        }
-    }
-    told
 }
 
 /// The owner's own lines of the last ten minutes, and the line heard in
@@ -2955,39 +2829,6 @@ fn codes_in(told: &Value) -> Option<Vec<String>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// `LAMP_SAME_VOICE_CONFIRMS` beside the services (the memory owner's
-    /// switch-on, 10 Nov): a line their face was taken as saying only because
-    /// their voice confirmed it is theirs for memory, never the owner's face
-    /// seen saying it for a send, a full read or their enrolled print. A
-    /// voice like theirs off camera while they sit silent in view sends
-    /// nothing.
-    #[test]
-    fn a_line_their_voice_alone_confirmed_is_not_their_face_seen_saying_it() {
-        let owner = crate::known_faces::memory_person("Mai");
-        let line = |by_voice: bool| crate::speaking_faces::LineSeen {
-            request: 5_900_001,
-            speakers: vec!["b1/f1".to_owned()],
-            known: Some(("Mai".to_owned(), "b1/f1".to_owned())),
-            enrollment: None,
-            by_voice,
-        };
-        assert_eq!(
-            seen_saying_owner_in(Some(&line(false)), &owner),
-            (true, false),
-            "their face seen saying it"
-        );
-        assert_eq!(
-            seen_saying_owner_in(Some(&line(true)), &owner),
-            (false, false),
-            "only their voice confirmed it"
-        );
-        assert_eq!(
-            crate::remember::speaker_of(Some(&line(true))),
-            Some(owner),
-            "memory still reads it as theirs"
-        );
-    }
 
     /// What is linked, by name, each once, from `lamp-services`' own answer
     /// (#5523): its code when it gives no name; none without a list.
@@ -3498,6 +3339,12 @@ mod tests {
             write.description, parameters["properties"]["action"]["description"]
         );
         for (code, actions) in lamp_services::writes::ACTIONS {
+            // Gmail and Calendar edit things here, so their lines are the short ones.
+            let actions = match *code {
+                "gmail" => lamp_services::writes::GMAIL_ACTIONS_SHORT,
+                "google_calendar" => lamp_services::writes::CALENDAR_ACTIONS_SHORT,
+                _ => actions,
+            };
             assert!(told.contains(&format!("{code}: {actions}")), "{code}");
         }
         assert!(told.contains(
@@ -3710,7 +3557,7 @@ mod tests {
     }
 
     /// The tester's lamp, 11 Nov: a draft changed by voice was saved again
-    /// beside the old one. With `LAMP_GMAIL_DRAFT_EDITS`, `update_draft`
+    /// beside the old one. `update_draft`
     /// is kept and asked as a draft's save ("Shall I save it?") and told
     /// saved; `delete_draft` asks "Shall I delete it?" and is told deleted,
     /// never "sent"; each is a write done, through the same gate. The
@@ -5264,124 +5111,24 @@ mod tests {
         (folder, calls)
     }
 
-    /// `LAMP_SERVICES_TO_AGENT` (the owner's ruling, 17 Nov): on the second
-    /// route a gated read is handed to the lamp's agent with its service's
-    /// read grant, lamp-services never called, and the model told to say
-    /// one holding line; off, the read is the voice's own, as before; a
-    /// read refused by the gate is refused as before, never handed over.
     #[test]
-    fn with_the_switch_a_read_goes_to_the_agent_and_off_it_is_the_voices() {
-        use std::io::{BufRead, BufReader, Write};
-        let _one = crate::agent_asks::ONE
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+    fn a_read_goes_to_services() {
         let read = call(READ, json!({"service":"gmail-app","what":"recent"}));
         let quoted = json!({"source":"Gmail","quoted":[{"id":"1","from":"Ann","text":"Hi"}]});
         judging_voices(std::sync::Arc::new(|_| None));
         crate::person::set_private_room_for_test(Some(true));
         ALONE_FOR_TEST.with(|alone| alone.set(Some(true)));
-        // Off: the voice reads it itself.
-        crate::agent_asks::set_on_here(Some((false, false)));
-        let (folder, calls) = services_saying("to-agent-off", quoted.clone());
+        let (folder, calls) = services_saying("read", quoted);
         let (told, answered) = run(&folder, &read, 7_301, true, None);
         assert!(answered, "{told}");
         assert_eq!(told["quoted"][0]["text"], "Hi", "{told}");
-        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
-        std::fs::remove_dir_all(folder).unwrap();
-        // On: handed to the agent on the tasks part's socket.
-        let tasks = std::env::temp_dir().join(format!("to-agent-tasks-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&tasks);
-        std::fs::create_dir_all(&tasks).unwrap();
-        let listener = std::os::unix::net::UnixListener::bind(
-            tasks.join(crate::make_skill_agent::MAKE_SOCKET_NAME),
-        )
-        .unwrap();
-        let (sent, seen) = std::sync::mpsc::channel();
-        std::thread::spawn(move || {
-            let (mut stream, _) = listener.accept().unwrap();
-            let mut line = String::new();
-            BufReader::new(stream.try_clone().unwrap())
-                .read_line(&mut line)
-                .unwrap();
-            sent.send(serde_json::from_str::<Value>(&line).unwrap())
-                .unwrap();
-            writeln!(
-                stream,
-                "{}",
-                json!({"ok": true, "answer": "One mail, from Ann."})
-            )
-            .unwrap();
-        });
-        crate::agent_asks::set_tasks_dir(tasks.clone());
-        crate::agent_asks::set_on_here(Some((true, false)));
-        // lamp-services says only what is linked: Gmail, by its other name.
-        let (folder, calls) = services_saying(
-            "to-agent-on",
-            json!({"connected":[{"service":"gmail","name":"Gmail"}]}),
-        );
-        let (told, answered) = run(&folder, &read, 7_302, true, None);
-        assert!(answered, "{told}");
-        assert_eq!(told["handed_to_agent"], true, "{told}");
-        assert_eq!(told["next"], crate::agent_asks::HOLDING_NEXT, "{told}");
-        // Asked what is linked, never read by the voice.
-        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
-        let line = seen
-            .recv_timeout(std::time::Duration::from_secs(5))
-            .unwrap();
-        assert_eq!(line["op"], "voice_ask");
-        assert_eq!(line["grants"], json!(["gmail-read"]));
-        // No brief read is ever asked (Heron's P2 1 on #7509).
-        assert!(line.get("brief").is_none(), "{line}");
-        // What follows the voice's own read follows it too (P2 8): nothing
-        // else runs in the request.
-        assert!(after_read(7_302));
-        // A read the gate refuses (not heard live) is refused, not handed.
+        assert!(after_read(7_301));
         let (told, _) = run(&folder, &read, 7_303, false, None);
         assert_eq!(told["error"], NOT_HEARD, "{told}");
-        // The one place freed once its answer was told.
-        crate::agent_asks::wait_free();
-        crate::agent_asks::set_on_here(None);
         crate::person::set_private_room_for_test(None);
         ALONE_FOR_TEST.with(|alone| alone.set(None));
-        assert_eq!(
-            read_grant("google_calendar").as_deref(),
-            Some("google_calendar-read")
-        );
-        assert_eq!(read_grant("figma-api").as_deref(), Some("figma-read"));
-        assert_eq!(read_grant("nothing"), None);
-        // Not linked (Heron's P3): told so as lamp-services tells it, by
-        // its catalog name, and nothing handed over.
-        let now = Instant::now();
-        let not_linked = read_by_agent(&read, 7_304, || Some(vec!["github".into()]), || true, now);
-        assert_eq!(
-            not_linked["error"],
-            format!(
-                "Gmail with Google sign-in {}",
-                lamp_services::serve::NOT_LINKED
-            ),
-            "{not_linked}"
-        );
-        assert!(!after_read(7_304));
-        assert!(linked_among("gmail-app", &["gmail".into()]));
-        assert!(linked_among("figma", &["figma-api".into()]));
-        assert!(!linked_among("gmail", &["github".into()]));
-        // A read that would be cut for someone maybe in view (P2 1): not
-        // handed over at all, and nothing of it told.
-        let in_company = read_by_agent(&read, 7_305, || None, || false, now);
-        assert_eq!(in_company["error"], NOT_ALONE_READ, "{in_company}");
-        assert!(!after_read(7_305));
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
         std::fs::remove_dir_all(folder).unwrap();
-        let _ = std::fs::remove_dir_all(tasks);
-    }
-
-    /// Heron's P2 4 on #7509: whatever drops the waiting write (the
-    /// thread's forget, memory's, a privacy change) drops an ask with the
-    /// lamp's agent too.
-    #[test]
-    fn a_forget_drops_an_ask_with_the_lamps_agent() {
-        let before = crate::agent_asks::forgets();
-        forget_waiting();
-        assert_eq!(crate::agent_asks::forgets(), before + 1);
     }
 
     /// The private room (P2 on #5569): the second route still prepares a

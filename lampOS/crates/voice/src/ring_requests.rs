@@ -234,6 +234,28 @@ mod tests {
         assert!(requests.shown(5 * S).is_none());
     }
 
+    /// The ring reads its clock, then what has arrived: a request for the
+    /// whole 30 s sent between the two is still taken, over the asker's
+    /// earlier light (it was refused, and took that light with it).
+    #[test]
+    fn a_request_for_the_whole_time_sent_after_the_clock_was_read_is_taken() {
+        let mut requests = Requests::new(BOOT);
+        assert!(requests.take(
+            request("control:c_1", Priority::Skill, 10 * S, "warm"),
+            0,
+            false
+        ));
+        let sent_us = S + 2_000;
+        let whole = request(
+            "control:c_1",
+            Priority::Skill,
+            sent_us + Claim::MOST_US,
+            "orange",
+        );
+        assert!(requests.take(whole, S, false));
+        assert_eq!(colour(&requests, S), Some("orange"));
+    }
+
     #[test]
     fn the_highest_priority_that_holds_is_shown_the_newest_of_equal_and_none_once_lapsed() {
         let mut requests = Requests::new(BOOT);

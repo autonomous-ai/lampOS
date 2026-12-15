@@ -588,9 +588,8 @@ numbers are printed. What each count means: `group-talk.md`, "Counting it".
     sudo lamp-voice-eval motion-voice /var/lib/lampOS/voice/sessions \
         --plays scenes/*.txt [--offset-us N] [--json]
 
-For `LAMP_MOTION_VOICE=record` (`group-talk.md`, "The asker's voice isn't
-the motors"): each `input_let_go_body_moving` (and `input_kept_body_moving`,
-with `on`) in the sessions given, one folder each or a folder of them, with
+For archived sessions, this lists each `input_let_go_body_moving` and
+`input_kept_body_moving` event in one session folder or a folder of them, with
 the sound's level, the asker's, how far under it is in decibels,
 `would_keep`, and whether a played line was sounding at its onset.
 - **The plays** (`--plays`, repeatable): the scenes' `#PLAY_US START ...`
@@ -743,10 +742,11 @@ stretch of the journal by the lamp's time of day, `HH:MM` or `HH:MM:SS`, as
     `first answer audio`. Live's is any line that begins `request N`, not a
     sound's `a sound (request N)`, a reminder's `reminder request N` or a
     picture's `went with request N`. Live's answer begins with its first
-    sound, which it says only with `LAMP_NAME_SIGNAL`, or its answer judged
+    sound, which it said only with `LAMP_NAME_SIGNAL` (removed on 11 Dec as
+    measured worse; older journals still have it), or its answer judged
     played (`its answer is played: …`), which it says whenever attention
     judges, as with `LAMP_SPOKEN_TO`, and it counts unless it is held back.
-    Either switch counts them; with neither, Live's answered reads 0;
+    Either counts them; with neither, Live's answered reads 0;
   - DeepSeek's prompt, cached and completion tokens from each `chat answer`.
     One with "the cache not said" is priced as all uncached, the dearer, and one
     with "no usage given" is counted, not priced;
@@ -821,7 +821,7 @@ a person said reach the table (`score::tests::no_words_said_reach_the_table`).
   session, a room not known to be busy), held and why (nobody spoke to the
   lamp, a busy room, a short sound, a word or two, said to someone else),
   answered (the second route's `first answer audio`; Live's answer begun,
-  by its `first sound`, said only with `LAMP_NAME_SIGNAL`, or `its answer is
+  by its `first sound`, said only with the since-removed `LAMP_NAME_SIGNAL`, or `its answer is
   played`, said whenever attention judges as with `LAMP_SPOKEN_TO`, and not
   held back; counted by the matcher `cost` shares, `src/voice_lines.rs`),
   declined by the model (`called

@@ -31,8 +31,6 @@
 //! tomorrow?") shows none of these signs, so it still plays. When unsure,
 //! the line plays as before: the signs are words a person says to a person.
 
-/// Where the coordinator reads the switch.
-pub const ENVIRONMENT: &str = "LAMP_TURNED_AWAY";
 /// The provider worker's flag for it, right after `--going-on-same-one`.
 pub const FLAG: &str = "--turned-away";
 
@@ -208,19 +206,6 @@ fn calls_a_role(lower: &str) -> bool {
     ROLES.contains(&first.trim())
 }
 
-/// The worker's flags for the switch, from the coordinator's environment.
-pub fn arguments_from_environment() -> Vec<String> {
-    arguments(std::env::var(ENVIRONMENT).ok().as_deref())
-}
-
-fn arguments(value: Option<&str>) -> Vec<String> {
-    if value == Some("on") {
-        vec![FLAG.to_owned()]
-    } else {
-        Vec::new()
-    }
-}
-
 /// Take a leading [`FLAG`] off a worker's flags.
 pub fn take(flags: &[String]) -> (bool, &[String]) {
     match flags {
@@ -234,11 +219,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_switch_is_on_only_for_on_and_its_flag_is_taken_first() {
-        assert_eq!(arguments(Some("on")), [FLAG]);
-        for off in [None, Some(""), Some("off"), Some("1"), Some("ON")] {
-            assert!(arguments(off).is_empty(), "{off:?}");
-        }
+    fn the_flag_is_taken_first() {
         let flags = [FLAG.to_owned(), "x".to_owned()];
         assert_eq!(take(&flags), (true, &flags[1..]));
         let flags = ["x".to_owned(), FLAG.to_owned()];

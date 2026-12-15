@@ -29,14 +29,17 @@ pub(super) fn fixture_root<'a>(file: &mut File, path: &'a Path) -> io::Result<&'
     })
 }
 
+/// Pins the session reader's ancestor walk at `root` for this thread while it
+/// lives, off the shared temp folder whose ctime other tests change mid-check
+/// (#10023). Other tests in the crate that grant a reader use it too (#9674).
 #[cfg(target_os = "linux")]
-struct FixtureRoot {
+pub(crate) struct FixtureRoot {
     _thread: std::marker::PhantomData<std::rc::Rc<()>>,
 }
 
 #[cfg(target_os = "linux")]
 impl FixtureRoot {
-    fn enter(root: &Path) -> Self {
+    pub(crate) fn enter(root: &Path) -> Self {
         let pinned: File = fs::open(root, flags(), Mode::empty()).unwrap().into();
         FIXTURE_ROOT.with(|slot| {
             let mut slot = slot.borrow_mut();
@@ -634,6 +637,12 @@ if rm "$1" 2>/dev/null; then exit 14; fi
     fn every_grant_failure_restores_private_modes_and_original_groups() {
         for fail in 0..13 {
             let fixture = Fixture::new();
+            // Pinned at the fixture's own root, as the other rollback cases
+            // are: this case is about rollback, not host ancestry, and an
+            // unpinned walk re-inspects the shared temp folder, whose ctime
+            // other tests' fixtures change mid-check ("session object changed
+            // during ACL inspection", #9674).
+            let _root = FixtureRoot::enter(&fixture.root);
             let reader = fixture.prepare();
             let (events, health) = fixture.files();
             let original: Vec<_> = events.iter().map(|f| f.metadata().unwrap().gid()).collect();
@@ -854,6 +863,7 @@ if rm "$1" 2>/dev/null; then exit 14; fi
                 "owner":{"boot":SECRET},"person":SECRET,"path":SECRET}),
             json!({"kind":"answer_stages","turn":7,"at_us":200,"decided_at_us":100,
                 "words_ms":13,"cue_ms":null,"chat_first_ms":29,"first_answer_audio_ms":47,
+                "provider_clocks":{"http_posts":1,"post_poll_us":117,"success_headers_us":126,"first_text_delta_us":128},
                 "words":SECRET,"nested":{"identity":SECRET},"unexpected":[SECRET]}),
             json!({"kind":"answer_first_audio","turn":7,"at_us":300,"after_decision_ms":51,"text":SECRET}),
             json!({"kind":"turn_finished","turn":7,"at_us":400,"outcome":"audio_written_unscored",
@@ -918,17 +928,22 @@ if rm "$1" 2>/dev/null; then exit 14; fi
                 for (key, value) in object {
                     if numeric.contains(&key.as_str()) {
                         assert!(value.is_u64());
+                    } else if key == "provider_clocks" {
+                        assert_eq!(
+                            value,
+                            &json!({"http_posts":1,"post_poll_us":117,"success_headers_us":126,"first_text_delta_us":128})
+                        );
                     } else {
                         assert!(
                             ["kind", "shared_metadata", "admission_basis", "outcome"]
                                 .contains(&key.as_str()),
                             "unexpected key {key}"
                         );
+                        assert!(
+                            !value.is_object() && !value.is_array(),
+                            "no private nested field"
+                        );
                     }
-                    assert!(
-                        !value.is_object() && !value.is_array(),
-                        "no private nested field"
-                    );
                 }
                 all.push(row);
             }
@@ -937,6 +952,7 @@ if rm "$1" 2>/dev/null; then exit 14; fi
             .iter()
             .find(|row| row["kind"] == "answer_stages")
             .expect("retained stage row");
+        assert_eq!(stages["provider_clocks"]["http_posts"], 1);
         assert_eq!(
             (
                 stages["words_ms"].as_u64(),

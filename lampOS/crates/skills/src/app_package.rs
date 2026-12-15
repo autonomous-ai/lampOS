@@ -55,47 +55,30 @@ pub const GRANTS: [&str; 18] = [
 /// fact kept for the lamp's known person marked with the app (#7415, C166;
 /// granted at install with nothing more asked, the owner's 18 Nov rule).
 pub const REMEMBER_GRANT: &str = "remember";
-/// Lamp Doctor's grants (#8726), an app's own as `remember` is, no
-/// computer's: each finished turn's record without its words; a fixed-schema
-/// report to the one fixed endpoint. (`conversation` and `model` come after
-/// the first version, with `conversation` refused beside `net`.)
+/// Lamp Doctor's app-only grants (#8726). Only turn records are available.
 pub const TURNS_GRANT: &str = "turns";
 pub const REPORT_GRANT: &str = "report";
 /// The two of them.
 pub const DOCTOR_GRANTS: [&str; 2] = [TURNS_GRANT, REPORT_GRANT];
-/// The switch each of Lamp Doctor's grants is taken behind: `on` only, off
-/// unless set, in no product unit (#8765's read). Off, the grant is not one of
-/// the lamp's (as on a lamp built before it): no owner's yes is taken for a
-/// grant that does nothing yet. `turns` is behind the voice's
-/// `LAMP_DOCTOR_TURNS`, `report` behind `LAMP_DOCTOR_REPORT`; each process
-/// that vets a manifest reads them (lamp-apps-manage, lamp-control).
-pub const TURNS_ENVIRONMENT: &str = "LAMP_DOCTOR_TURNS";
-pub const REPORT_ENVIRONMENT: &str = "LAMP_DOCTOR_REPORT";
 
 thread_local! {
-    static SEAM: std::cell::Cell<Option<(bool, bool)>> = const { std::cell::Cell::new(None) };
+    static SEAM: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
 }
 
-/// A test's seam, no product flag: runs `f` with the two switches as given on
-/// this thread, `turns` and `report`, whatever the environment says.
+/// Override the turns grant on this thread for a test.
 #[doc(hidden)]
-pub fn with_doctor_switches<R>(turns: bool, report: bool, f: impl FnOnce() -> R) -> R {
-    let before = SEAM.with(|seam| seam.replace(Some((turns, report))));
+pub fn with_doctor_turns<R>(turns: bool, f: impl FnOnce() -> R) -> R {
+    let before = SEAM.with(|seam| seam.replace(Some(turns)));
     let out = f();
     SEAM.with(|seam| seam.set(before));
     out
 }
 
-/// Whether `grant` may be asked, held and said yes to now: any grant but
-/// Lamp Doctor's always; those, behind their switch.
+/// An app may request turns only when enabled. Report remains unavailable.
 pub fn doctor_on(grant: &str) -> bool {
-    let env = |name: &str| std::env::var(name).ok().as_deref() == Some("on");
-    let (turns, report) = SEAM
-        .with(std::cell::Cell::get)
-        .unwrap_or_else(|| (env(TURNS_ENVIRONMENT), env(REPORT_ENVIRONMENT)));
     match grant {
-        TURNS_GRANT => turns,
-        REPORT_GRANT => report,
+        TURNS_GRANT => SEAM.with(std::cell::Cell::get).unwrap_or(false),
+        REPORT_GRANT => false,
         _ => true,
     }
 }
@@ -128,15 +111,8 @@ pub fn report_refused(grants: &[String]) -> Option<&'static str> {
 /// each op's model when such an app is installed (`lamp-npu`), not at its
 /// first ask. An op rides an existing grant: `pose` the camera's.
 pub const NPU_OPS: [(&str, &str); 1] = [("pose", "camera")];
-/// The switch for an app's tools (#8386): `on` only, off unless set.
-pub const TOOLS_ENVIRONMENT: &str = "LAMP_APP_TOOLS";
 /// The one tools file an app may keep at its folder's top.
 pub const TOOLS_AT_TOP: &str = "tools.json";
-
-/// Whether [`TOOLS_ENVIRONMENT`] is `on` in this process.
-pub fn tools_on() -> bool {
-    std::env::var(TOOLS_ENVIRONMENT).ok().as_deref() == Some("on")
-}
 
 /// A manifest's `tools` path: [`TOOLS_AT_TOP`], or a `.json` file under
 /// `src/`, each part plain (no `..`, no leading `/`, no dot first).
@@ -190,9 +166,7 @@ pub struct AppManifest {
     pub views: Vec<super::app_views::View>,
     /// The app's tools file for Lamp's model (#8386, `docs/app-tools.md`):
     /// a path inside the app's folder, `tools.json` at its top or a file
-    /// under `src/`. Read only with [`TOOLS_ENVIRONMENT`] on: off, a
-    /// manifest that names it is refused as an unknown field, as before.
-    /// The file's contents are lamp-control's to check when the app runs
+    /// under `src/`. The file's contents are lamp-control's to check when the app runs
     /// (`lamp_control::app_tools`): a bad one leaves the app with no tools
     /// and never stops its install. Optional, and left out when unset.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -450,26 +424,14 @@ fn entry_ok(entry: &str) -> bool {
         })
 }
 
-/// An app's manifest checked on its own, against its own rules (no files),
-/// with `tools` read as [`tools_on`] says.
+/// An app's manifest checked on its own, against its own rules (no files).
 pub fn check_manifest(manifest: &AppManifest) -> Result<(), String> {
-    check_manifest_switched(manifest, tools_on())
-}
-
-/// [`check_manifest`] with the tools switch given: off, a manifest naming
-/// `tools` is refused as an unknown field ([`TOOLS_OFF`]).
-pub fn check_manifest_switched(manifest: &AppManifest, tools: bool) -> Result<(), String> {
-    match (&manifest.tools, tools) {
-        (None, _) => {}
-        (Some(_), false) => {
-            return Err(format!("{MANIFEST}: {TOOLS_OFF}"));
-        }
-        (Some(path), true) if !tools_path_ok(path) => {
-            return Err(format!(
-                "{MANIFEST}: tools {path:?} is not {TOOLS_AT_TOP} or a .json file under src/ inside the app's folder"
-            ));
-        }
-        (Some(_), true) => {}
+    if let Some(path) = &manifest.tools
+        && !tools_path_ok(path)
+    {
+        return Err(format!(
+            "{MANIFEST}: tools {path:?} is not {TOOLS_AT_TOP} or a .json file under src/ inside the app's folder"
+        ));
     }
     if manifest.format != FORMAT {
         return Err(format!(
@@ -598,22 +560,8 @@ pub fn check_manifest_switched(manifest: &AppManifest, tools: bool) -> Result<()
 /// size and SHA-256 and no file but the listed, the entry's module, the
 /// companion skills and the assets. Nothing is written anywhere.
 pub fn read_app_package_bytes(bytes: &[u8], keys: &[[u8; 32]]) -> Result<AppPackage, String> {
-    read_app_package(bytes, Some(keys), tools_on())
+    read_app_package(bytes, Some(keys))
 }
-
-/// [`read_app_package_bytes`] (`keys` given) or
-/// [`read_pushed_app_package_bytes`] (`None`), with the tools switch given.
-pub fn read_app_package_switched(
-    bytes: &[u8],
-    keys: Option<&[[u8; 32]]>,
-    tools: bool,
-) -> Result<AppPackage, String> {
-    read_app_package(bytes, keys, tools)
-}
-
-/// What a manifest naming `tools` is told with the switch off: an unknown
-/// field, refused as a lamp built before the field refused it.
-pub const TOOLS_OFF: &str = "unknown field `tools`: this lamp does not read an app's tools";
 
 /// What a pushed app's `signed_by` says: it carries no signature.
 pub const UNSIGNED: &str = "unsigned";
@@ -627,14 +575,10 @@ pub const PUSHED_IS_UNSIGNED: &str = "it carries lamp-skill.sig: an app pushed f
 /// never taken by this path. Only the apps helper's `install_dev`, which
 /// lamp-control alone may ask, reads with it.
 pub fn read_pushed_app_package_bytes(bytes: &[u8]) -> Result<AppPackage, String> {
-    read_app_package(bytes, None, tools_on())
+    read_app_package(bytes, None)
 }
 
-fn read_app_package(
-    bytes: &[u8],
-    keys: Option<&[[u8; 32]]>,
-    tools: bool,
-) -> Result<AppPackage, String> {
+fn read_app_package(bytes: &[u8], keys: Option<&[[u8; 32]]>) -> Result<AppPackage, String> {
     if bytes.len() as u64 > MOST_PACKAGE_BYTES {
         return Err(format!(
             "more than {MOST_PACKAGE_BYTES} bytes: too big for an app"
@@ -654,7 +598,7 @@ fn read_app_package(
     };
     let manifest: AppManifest =
         serde_json::from_slice(&manifest_bytes).map_err(|error| format!("{MANIFEST}: {error}"))?;
-    check_manifest_switched(&manifest, tools)?;
+    check_manifest(&manifest)?;
     if folder.as_deref() != Some(manifest.name.as_str()) {
         return Err(format!(
             "{MANIFEST} names {:?}, and the package's folder is {:?}",

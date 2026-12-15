@@ -684,7 +684,7 @@ async fn unanswered_reminders_and_sounds_are_not_talk_but_speech_and_actual_audi
     rig.stop().await;
 }
 
-/// Jarvis on #1613 (21:41): with `LAMP_GOING_ON_ASKS`'s minute
+/// Jarvis on #1613 (21:41): with the shorter busy minute
 /// (`RoomTold::end_busy_once_answered`), a reminder the lamp rings into a
 /// busy room is no answer. The worker gives its audio to
 /// `RoomTold::spoke_unasked`, so the room stays busy for three minutes from
@@ -879,7 +879,6 @@ async fn reminder_tools_are_denied_even_in_quiet_and_do_not_change_the_next_turn
     let tasks_voice = UnixListener::bind(home.path.join("voice.sock")).unwrap();
     tasks_voice.set_nonblocking(true).unwrap();
     let mut chosen = options(true);
-    chosen.name_signal = true;
     chosen.tools = crate::tools::Settings {
         sleep_asked: false,
         seen_activity: false,
@@ -903,8 +902,6 @@ async fn reminder_tools_are_denied_even_in_quiet_and_do_not_change_the_next_turn
             who: false,
             lead_in: false,
             asked: false,
-            accounts: false,
-            machine_names: false,
             needs: None,
             staff_note: false,
             named_only: false,
@@ -914,6 +911,7 @@ async fn reminder_tools_are_denied_even_in_quiet_and_do_not_change_the_next_turn
             one_yes: false,
             reply_named: false,
             harness_status: false,
+            stop: false,
             sign_in: false,
             sign_in_app: false,
         }),
@@ -923,7 +921,6 @@ async fn reminder_tools_are_denied_even_in_quiet_and_do_not_change_the_next_turn
         who: None,
         names_checked: false,
         remember_speaker: false,
-        who_visits: false,
         photo_faces: false,
         mark: None,
         onboarding: None,

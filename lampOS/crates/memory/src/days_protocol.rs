@@ -65,7 +65,7 @@ enum Extra {
         day_to: Option<String>,
         #[serde(default)]
         recall_v2: bool,
-        /// The voice's `LAMP_MEMORY_NEWER_FIRST`: a later correction goes
+        /// With `newer_first`, a later correction goes
         /// before what it corrects, which says `"earlier":true`
         /// (`Wider::newer_first`). Without it, as before.
         #[serde(default)]
@@ -79,11 +79,71 @@ enum Extra {
         /// nightly items (`Days::nightly_find`). Absent, as before.
         #[serde(default)]
         nightly: bool,
+        /// The voice's the stemmed recall (#9390 F2): stemmed words,
+        /// then a prefix fallback (`Wider::stem`). Absent, as before.
+        #[serde(default)]
+        stem: bool,
+        /// The conversation going on, never found (`Wider::not_ids`).
+        #[serde(default)]
+        not_ids: Vec<u64>,
         /// #8639 (the voice's `LAMP_MEMORY_GUEST_MARKED`): only what a
         /// guest said, in the room's scope (`Wider::guest`). Absent, as
         /// before.
         #[serde(default)]
         guest: bool,
+        /// The voice's `LAMP_MEMORY_DAY_LINES_NO_WORD`: a day whose lines
+        /// share no word gives them (`Wider::day_lines`). Absent, as before.
+        #[serde(default)]
+        day_lines: bool,
+        /// #9681: a recall's search, ranked by keyword, meaning and names
+        /// together when the memory fuses recall (`Wider::fused`).
+        /// A turn's hits send it only with the voice's
+        /// `LAMP_MEMORY_HITS_MEANING`, and `meaning_within_ms` beside it.
+        /// Absent, as before.
+        #[serde(default)]
+        fused: bool,
+        /// With `fused`, a turn's hits: the most ms its meaning search is
+        /// waited on (`Wider::meaning_within`). Absent, waited on whole.
+        #[serde(default)]
+        meaning_within_ms: Option<u64>,
+        /// With `fused`, the voice's the sentence meaning question:
+        /// the meaning search's question in place of `query` (the words
+        /// heard, where `query` holds only the words that name something;
+        /// `Wider::meaning_query`). Keywords and names still read `query`.
+        /// Absent or blank, `query` as before.
+        #[serde(default)]
+        meaning_query: Option<String>,
+        /// The voice's `LAMP_MEMORY_LOOKUP_FOCUS`: a role the query names
+        /// ("brother") also asks for the name the person gave it ("my
+        /// brother Soren", `Wider::alias`). A `search` with it also answers
+        /// those names as `aliases` (the voice's the role-name alias
+        /// reads them; always present with `alias`, `[]` when none; read
+        /// once for the query, for the search and its answer alike; each
+        /// `also` word reads them again for itself). Absent, as before, no
+        /// `aliases`, and the names never read.
+        #[serde(default)]
+        alias: bool,
+        /// With `fused`, the voice's the told lines by meaning (#9388): an
+        /// entry the fused search found only by meaning, not by its
+        /// keywords, says `"meant":true`. Absent, as before.
+        #[serde(default)]
+        meant: bool,
+        /// #9773 (the voice's the recall's other words): other words for
+        /// the query, each searched alike and merged into one list
+        /// (`Days::search_wider_more`), the first [`ALSO_MOST`] non-empty
+        /// ones. Absent or empty, as before.
+        #[serde(default)]
+        also: Vec<String>,
+        /// The voice's the told next lines: each exchange found also
+        /// says the same person's next exchange said within this many ms
+        /// after it (`next`, [`Days::next_said`]). Absent, as before.
+        #[serde(default)]
+        follow_ms: Option<u64>,
+        /// The voice's the told next lines too: each exchange found
+        /// also says its newest later change (`changed_by`,
+        /// [`Days::changed_by`]). Absent, as before.
+        #[serde(default)]
+        changes: bool,
     },
     /// The legacy `recall` with any of #2176's fields: a span of days
     /// (`day_from`, `day_to`) or `recall_v2`. Without them a recall is the
@@ -105,7 +165,7 @@ enum Extra {
         day_to: Option<String>,
         #[serde(default)]
         recall_v2: bool,
-        /// The voice's `LAMP_MEMORY_NEWER_FIRST`: a later correction goes
+        /// With `newer_first`, a later correction goes
         /// before what it corrects, which says `"earlier":true`
         /// (`Wider::newer_first`). Without it, as before.
         #[serde(default)]
@@ -118,9 +178,21 @@ enum Extra {
         /// Nightly pass B, as `search`'s.
         #[serde(default)]
         nightly: bool,
+        /// As `search`'s.
+        #[serde(default)]
+        stem: bool,
+        /// As `search`'s.
+        #[serde(default)]
+        not_ids: Vec<u64>,
         /// #8639: only what a guest said, as `search`'s.
         #[serde(default)]
         guest: bool,
+        /// As `search`'s.
+        #[serde(default)]
+        day_lines: bool,
+        /// As `search`'s, but a recall answers no `aliases`.
+        #[serde(default)]
+        alias: bool,
     },
     Forget {
         #[serde(default)]
@@ -153,19 +225,32 @@ enum Extra {
         /// on its own. The room's is always null. Absent, as before.
         #[serde(default)]
         role: bool,
-        /// The voice's `LAMP_MEMORY_NOTE_RICH` (#9389, a proposal off
-        /// unless set): a known person's note is up to `max_bytes` (default
+        /// The voice's `LAMP_MEMORY_NOTE_RICH` (#9389, off unless set, on
+        /// in the product): a known person's note is up to `max_bytes` (default
         /// `RICH_NOTE_BYTES`, at most `RICH_NOTE_MOST`) with their summary,
         /// and every note's facts are ranked (`Days::session_open_rich`).
         /// Absent, as before; an older memory refuses the field.
         #[serde(default)]
         rich: bool,
-        /// The voice's `LAMP_MEMORY_NOTE_HABITS` (#9425, off unless set): a
+        /// The voice's the habits note (#9425, off unless set): a
         /// known person's own note also holds their habits, `"habits"`
         /// (`Days::session_open_habits`). Absent, as before; an older
         /// memory refuses the field.
         #[serde(default)]
         habits: bool,
+        /// The voice's `LAMP_MEMORY_NOTE_NIGHTLY_SUMMARY` (#9395, a
+        /// proposal off unless set): with `rich`, a known person's note
+        /// also holds their own latest nightly summary, `"about"`, first
+        /// (`Days::session_open_rich`). Absent, as before; an older memory
+        /// refuses the field.
+        #[serde(default)]
+        nightly_summary: bool,
+        /// The voice's `LAMP_MEMORY_NOTE_ABOUT_MOST` (off unless set, 640
+        /// in the product, #9674): with `nightly_summary`, `"about"` is cut to at most this
+        /// many bytes (`Days::session_open_about`). Absent, as before; an
+        /// older memory refuses the field.
+        #[serde(default)]
+        about_most: Option<u64>,
     },
     /// Legacy unfenced role set, retained only for an explicit refusal.
     RoleSet {
@@ -346,6 +431,13 @@ enum Extra {
         #[serde(default)]
         person: Who,
     },
+    /// #9774: a known person's own summary and newest kept things and
+    /// preference and profile lines, then said fact lines with no end day and
+    /// thread lines with `LAMP_MEMORY_ABOUT_ME_THREADS` (`Days::about_me`).
+    AboutMe {
+        #[serde(default)]
+        person: Who,
+    },
     /// A forget a known person asked that may reach nothing kept (the
     /// voice's `forget {about}`): their exchanges of today said before it
     /// are not read by the night (`Days::forget_mark`, El's option 2 on
@@ -388,8 +480,7 @@ enum Extra {
         #[serde(default)]
         deed_unix_ms: Option<u64>,
     },
-    /// The linked-service memory plan, slice 1b: an agent's record from
-    /// `linked.sock`, with no person; memory finds the owner from the task
+    /// An agent's record with no person. Memory finds the owner from the task
     /// row the voice wrote (`Days::linked_record_put`). Every field is
     /// required, `source_kind` and `summary` among them; a blank summary
     /// is refused `empty`.
@@ -532,6 +623,16 @@ enum Extra {
         #[serde(default)]
         limit: Option<u64>,
     },
+    /// #9388: a known person's own kept things by meaning
+    /// (`Days::semantic_find`), with `LAMP_MEMORY_SEMANTIC=on` only; off,
+    /// an unknown op as before.
+    Semantic {
+        #[serde(default)]
+        person: Who,
+        query: String,
+        #[serde(default)]
+        limit: Option<u64>,
+    },
 }
 
 fn one(person: Who) -> Result<Person> {
@@ -617,6 +718,41 @@ fn span(
         }
         _ => Err(bad()),
     }
+}
+/// The most other words a search takes (#9773), as the voice sends.
+const ALSO_MOST: usize = 3;
+/// A search's `also`: its non-empty words, trimmed, the first
+/// [`ALSO_MOST`].
+fn also_words(also: Vec<String>) -> Vec<String> {
+    also.into_iter()
+        .map(|word| word.trim().to_owned())
+        .filter(|word| !word.is_empty())
+        .take(ALSO_MOST)
+        .collect()
+}
+/// A search with `also`'s journal line (#9773): counts only, never a
+/// word: how many other phrasings, the distinct content words of the query
+/// and them ([`crate::search::content_words`]), the entries given, and how long
+/// the search took. None without `also`.
+fn also_journal(
+    query: &str,
+    also: &[String],
+    entries: usize,
+    took: std::time::Duration,
+) -> Option<String> {
+    if also.is_empty() {
+        return None;
+    }
+    let terms: std::collections::BTreeSet<String> = std::iter::once(query)
+        .chain(also.iter().map(String::as_str))
+        .flat_map(crate::search::content_words)
+        .collect();
+    Some(format!(
+        "lamp-memory: recall also: {} other phrasings, {} terms, {entries} entries, search in {} ms",
+        also.len(),
+        terms.len(),
+        took.as_millis()
+    ))
 }
 fn value(response: Response) -> Value {
     serde_json::to_value(response).expect("the response contains JSON values only")
@@ -985,7 +1121,18 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             newer_first,
             strength,
             nightly,
+            stem,
+            not_ids,
             guest,
+            day_lines,
+            fused,
+            meaning_within_ms,
+            meaning_query,
+            alias,
+            meant,
+            also,
+            follow_ms,
+            changes,
         } => {
             // `more` is said only for a span of days (#3627); dated kept
             // entries can still carry `on` without a span (#3987).
@@ -996,18 +1143,43 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             // line could mark another's `earlier` (the HOLD on #5049).
             let newer_first = newer_first && person.as_str() != Person::EVERYONE;
             let days = nightly_days(&day, last_day);
+            // `alias`: the names the query's role words stand for, read once
+            // for the query, for the search and its answer (each `also` word
+            // reads them again for itself); never without `alias`.
+            let aliases = if alias {
+                Some(store.alias_names(&person, &query)?)
+            } else {
+                None
+            };
             let wider = Wider {
                 last_day,
                 second: recall_v2,
                 newer_first,
+                stem,
+                not_ids: &not_ids,
                 guest,
+                day_lines,
+                fused,
+                meaning_within: meaning_within_ms.map(std::time::Duration::from_millis),
+                meaning_query: meaning_query.as_deref(),
+                alias,
+                aliases: aliases.as_deref(),
             };
-            let (records, more) = store.search_wider_more(
-                &person,
-                &ask(Some(&query), day.as_deref(), limit, max_bytes)?,
-                history,
-                wider,
-            )?;
+            let also = also_words(also);
+            let started = std::time::Instant::now();
+            let asked = ask(Some(&query), day.as_deref(), limit, max_bytes)?;
+            let (records, more, meant_only) =
+                store.search_wider_more(&person, &asked, &also, history, wider)?;
+            // `changes` and `follow_ms`: the lines they add count in the
+            // same `max_bytes` as the records; one that does not fit is
+            // left out, so the answer stays as bounded as without them.
+            let mut link_room = asked
+                .max_bytes
+                .saturating_sub(records.iter().map(|record| record.bytes()).sum());
+            let own = person.as_str() != Person::EVERYONE;
+            if let Some(line) = also_journal(&query, &also, records.len(), started.elapsed()) {
+                eprintln!("{line}");
+            }
             let mut entries = serde_json::to_value(&records).expect("records are JSON values only");
             // A kept thing said again since it was kept says when it was
             // last said (#4753); `at_unix_ms` stays when it was kept.
@@ -1016,6 +1188,38 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             if let Some(entries) = entries.as_array_mut() {
                 for (entry, record) in entries.iter_mut().zip(&records) {
                     said_by_guest(entry, &guests, record.id);
+                    if meant && meant_only.contains(&record.id) {
+                        entry["meant"] = json!(true);
+                    }
+                    // `changes`: a known person's own line's newest change.
+                    if changes
+                        && own
+                        && record.kind == "exchange"
+                        && let Some(newer) = store.changed_by(
+                            &person,
+                            record.id,
+                            record.at_unix_ms,
+                            &record.heard,
+                        )?
+                        && newer.bytes() <= link_room
+                    {
+                        link_room -= newer.bytes();
+                        entry["changed_by"] =
+                            serde_json::to_value(&newer).expect("records are JSON values only");
+                    }
+                    // `follow_ms`: a known person's next line, said just
+                    // after it.
+                    if let Some(within) = follow_ms
+                        && own
+                        && record.kind == "exchange"
+                        && let Some(next) =
+                            store.next_said(&person, record.id, record.at_unix_ms, within)?
+                        && next.bytes() <= link_room
+                    {
+                        link_room -= next.bytes();
+                        entry["next"] =
+                            serde_json::to_value(&next).expect("records are JSON values only");
+                    }
                     if let Some(day) = store.event_day(&person, record.id)? {
                         entry["on"] = json!(day);
                     }
@@ -1066,6 +1270,12 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             if spanned {
                 found["more"] = json!(more);
             }
+            // `alias`: the names the query's role words stood for, so the
+            // voice can tell a line found by one (its
+            // the role-name alias). Absent without `alias`.
+            if let Some(aliases) = aliases {
+                found["aliases"] = json!(aliases);
+            }
             if nightly {
                 found["nightly"] = json!(store.nightly_find(
                     &person,
@@ -1090,7 +1300,11 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             newer_first,
             strength,
             nightly,
+            stem,
+            not_ids,
             guest,
+            day_lines,
+            alias,
         } => {
             // `more` is said only for a span of days (#3627); dated kept
             // entries can still carry `on` without a span (#3987).
@@ -1105,7 +1319,15 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                 last_day,
                 second: recall_v2,
                 newer_first,
+                stem,
+                not_ids: &not_ids,
                 guest,
+                day_lines,
+                fused: false,
+                meaning_within: None,
+                meaning_query: None,
+                alias,
+                aliases: None,
             };
             let (entries, more) = store.recall_wider_more(
                 &person,
@@ -1153,6 +1375,8 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             role,
             rich,
             habits,
+            nightly_summary,
+            about_most,
         } => {
             let person = one(person)?;
             let asked = match max_bytes {
@@ -1161,8 +1385,16 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                 None => crate::days::NOTE_BYTES,
             };
             let cap = crate::days::note_cap(&person, asked, rich);
-            let snapshot =
-                store.session_open_habits(&person, &session, cap, profile, rich, habits)?;
+            let snapshot = store.session_open_about(
+                &person,
+                &session,
+                cap,
+                profile,
+                rich,
+                nightly_summary,
+                about_most.map(|most| usize::try_from(most).unwrap_or(usize::MAX)),
+                habits,
+            )?;
             let mut answer = if strength {
                 let snapshot = serde_json::to_value(&snapshot).expect("a note is JSON values only");
                 json!({"ok":true,"snapshot":labelled_note(snapshot, cap)})
@@ -1413,6 +1645,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             proposal,
         } => store.summary_apply(&one(person)?, &job, &proposal)?,
         Extra::Summary { person } => json!({"ok":true,"summary":store.summary(&one(person)?)?}),
+        Extra::AboutMe { person } => store.about_me(&one(person)?)?,
         Extra::ForgetMark { person } => {
             store.forget_mark(&one(person)?)?;
             json!({"ok":true})
@@ -1595,6 +1828,19 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                 store.exchanges_after(&one(person)?, after, limit.unwrap_or(20))?;
             json!({"ok":true,"exchanges":exchanges,"more":more})
         }
+        Extra::Semantic {
+            person,
+            query,
+            limit,
+        } => {
+            let limit = usize::try_from(limit.unwrap_or(6)).unwrap_or(usize::MAX);
+            let found: Vec<Value> = store
+                .semantic_find(&one(person)?, &query, limit)?
+                .into_iter()
+                .map(|(id, score)| json!({"id":id,"score":(f64::from(score) * 1000.0).round() / 1000.0}))
+                .collect();
+            json!({"ok":true,"found":found})
+        }
     })
 }
 
@@ -1700,6 +1946,7 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
             "summary_prepare",
             "summary_apply",
             "summary",
+            "about_me",
             "forget_mark",
             "role_set",
             "role_end",
@@ -1732,7 +1979,8 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
             "forget_person",
             "status",
         ];
-        if !NEW.contains(&name) && !OLD.contains(&name) {
+        let semantic = name == "semantic" && store.semantic_on();
+        if !NEW.contains(&name) && !OLD.contains(&name) && !semantic {
             return Err(Error::new("unknown_op", "the memory operation is unknown"));
         }
         op = name.into();
@@ -1754,12 +2002,16 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
                 "newer_first",
                 "strength",
                 "nightly",
+                "stem",
+                "not_ids",
                 "guest",
+                "day_lines",
+                "alias",
             ]
             .iter()
             .any(|field| parsed.get(field).is_some());
         store.unsent_asked = unsent_asked;
-        if NEW.contains(&name) || wider {
+        if NEW.contains(&name) || wider || semantic {
             extra(
                 store,
                 serde_json::from_value(parsed)
@@ -1775,6 +2027,8 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
         }
     })();
     store.unsent_asked = false;
+    // Meaning search's backend lets go of what this request removed (#9388).
+    store.semantic_forgotten();
     let gone = store.take_forgot();
     let unsent = store.take_unsent();
     let result = result.map(|mut response| {
@@ -2615,6 +2869,107 @@ mod tests {
         let of = |id: &Value| entries.iter().find(|entry| entry["id"] == *id).unwrap();
         assert_eq!(of(&dated["id"])["on"], "2026-10-16");
         assert!(of(&plain["id"]).get("on").is_none(), "{kept}");
+    }
+
+    /// #9773: a search with `also` journals counts only, never a word;
+    /// none without it.
+    #[test]
+    fn a_search_with_also_journals_counts_only() {
+        let took = std::time::Duration::from_millis(12);
+        assert_eq!(also_journal("breakfast", &[], 3, took), None);
+        let also = ["porridge oats".to_owned(), "breakfast".to_owned()];
+        let line = also_journal("breakfast", &also, 3, took).unwrap();
+        assert_eq!(
+            line,
+            "lamp-memory: recall also: 2 other phrasings, 3 terms, 3 entries, search in 12 ms"
+        );
+        assert!(!line.contains("porridge") && !line.contains("breakfast"));
+    }
+
+    /// #9773: a search's `also` finds what only another word for it
+    /// matches, in the asker's own scope alone, within the same limit and
+    /// bytes; none or an empty one answers exactly as before.
+    #[test]
+    fn a_searchs_other_words_find_more_of_the_same_scope_only() {
+        let (_scratch, mut store) = Scratch::new("search-also");
+        let (person, other) = ("p-0123456789abcdef", "p-fedcba9876543210");
+        let send = |store: &mut Days, request: Value| -> Value {
+            serde_json::from_str(&answer(store, request.to_string().as_bytes(), NOW).line).unwrap()
+        };
+        let mut keep = |who: Option<&str>, n: u64, text: &str| {
+            let mut asked = json!({"op":"remember","at_unix_ms":NOW+n,"text":text});
+            if let Some(who) = who {
+                asked["person"] = json!(who);
+            }
+            send(&mut store, asked)["id"].as_u64().unwrap()
+        };
+        let late = keep(Some(person), 1, "Breakfast was late on Monday");
+        let porridge = keep(Some(person), 2, "I have porridge with honey every morning");
+        let oats = keep(Some(person), 3, "The oats are in the top cupboard");
+        keep(Some(other), 4, "Porridge is not for me");
+        keep(None, 5, "The porridge pot is in the sink");
+        let ids = |found: &Value| -> Vec<u64> {
+            assert_eq!(found["ok"], true, "{found}");
+            found["entries"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|e| e["id"].as_u64().unwrap())
+                .collect()
+        };
+        let search = |also: Value, limit: u64, max_bytes: u64| {
+            let mut asked = json!({"op":"search","person":person,"query":"breakfast","limit":limit,"max_bytes":max_bytes});
+            if !also.is_null() {
+                asked["also"] = also;
+            }
+            asked
+        };
+        // Off: the query's words alone, and an empty `also` is the same.
+        let plain = send(&mut store, search(Value::Null, 6, 2400));
+        assert_eq!(ids(&plain), [late]);
+        assert_eq!(send(&mut store, search(json!([]), 6, 2400)), plain);
+        assert_eq!(send(&mut store, search(json!(["  ", ""]), 6, 2400)), plain);
+        // On: what only an alternate matches, theirs only.
+        let found = ids(&send(
+            &mut store,
+            search(json!(["porridge", "oats"]), 6, 2400),
+        ));
+        let mut sorted = found.clone();
+        sorted.sort_unstable();
+        assert_eq!(sorted, [late, porridge, oats], "{found:?}");
+        // A tie at the top goes to the query's own hit, never to a newer
+        // line only an alternate found (RL's P3 on #9923).
+        assert_eq!(
+            ids(&send(
+                &mut store,
+                search(json!(["porridge", "oats"]), 1, 2400)
+            )),
+            [late]
+        );
+        // The limit and the bytes held.
+        assert_eq!(
+            ids(&send(
+                &mut store,
+                search(json!(["porridge", "oats"]), 2, 2400)
+            ))
+            .len(),
+            2
+        );
+        let small = ids(&send(
+            &mut store,
+            search(json!(["porridge", "oats"]), 6, 70),
+        ));
+        assert!(small.len() < 3 && !small.is_empty(), "{small:?}");
+        // The room's scope finds the room's line, never the person's.
+        let room = send(
+            &mut store,
+            json!({"op":"search","query":"breakfast","also":["porridge"],"limit":6,"max_bytes":2400}),
+        );
+        assert_eq!(room["entries"].as_array().unwrap().len(), 1, "{room}");
+        assert!(
+            room["entries"][0]["text"].as_str().unwrap().contains("pot"),
+            "{room}"
+        );
     }
 
     /// #3987: a recall, legacy or with #2176's fields, carries a kept
@@ -3682,5 +4037,574 @@ mod tests {
             json!({"op":"kept","person":AN,"observations":true}),
         );
         assert_eq!(texts(&theirs).len(), 1);
+    }
+
+    /// #9390 F2 (the voice's the stemmed recall): a search or recall
+    /// with `stem` finds another form of a word ("kids", "kid"; "painting",
+    /// "painted"), and, only when that finds nothing, a line sharing a
+    /// word's first four characters ("photographs", "photos"). Without the
+    /// field, the same requests find what they did.
+    #[test]
+    fn a_stemmed_search_finds_other_forms_then_falls_back_to_a_prefix() {
+        let (_scratch, mut store) = Scratch::new("stem");
+        let person = "p-0123456789abcdef";
+        let send = |store: &mut Days, request: Value| -> Value {
+            serde_json::from_str(&answer(store, request.to_string().as_bytes(), NOW).line).unwrap()
+        };
+        let ids = |found: &Value| -> Vec<u64> {
+            found["entries"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|entry| entry["id"].as_u64().unwrap())
+                .collect()
+        };
+        let line = |store: &mut Days, n: u64, heard: &str| {
+            let added = send(
+                store,
+                json!({"op":"append","person":person,"at_unix_ms":NOW+n,"heard":heard,"said":"okay"}),
+            );
+            assert_eq!(added["ok"], true, "{added}");
+            added["id"].as_u64().unwrap()
+        };
+        let kid = line(&mut store, 0, "The kid painted a small boat");
+        let lake = line(&mut store, 1, "Photos of the lake trip");
+        for op in ["search", "recall"] {
+            let ask = |query: &str, stem: Option<bool>| {
+                let mut request = json!({"op":op,"person":person,"query":query});
+                if let Some(stem) = stem {
+                    request["stem"] = json!(stem);
+                }
+                request
+            };
+            // Off: no other form is found, absent or false alike.
+            for stem in [None, Some(false)] {
+                let found = send(&mut store, ask("kids painting", stem));
+                assert_eq!(found["ok"], true, "{found}");
+                assert!(ids(&found).is_empty(), "{op}: {found}");
+                assert!(ids(&send(&mut store, ask("photographs", stem))).is_empty());
+                assert_eq!(ids(&send(&mut store, ask("kid", stem))), [kid]);
+            }
+            // On: the stem, then the prefix when the stem finds nothing.
+            assert_eq!(
+                ids(&send(&mut store, ask("kids painting", Some(true)))),
+                [kid],
+                "{op}"
+            );
+            assert_eq!(
+                ids(&send(&mut store, ask("photographs", Some(true)))),
+                [lake],
+                "{op}"
+            );
+        }
+        // The prefix is a fallback only: once the stem finds a line, a line
+        // only the prefix would find is not given.
+        let session = line(&mut store, 2, "A photograph session at noon");
+        assert_eq!(
+            ids(&send(
+                &mut store,
+                json!({"op":"search","person":person,"query":"photographs","stem":true})
+            )),
+            [session]
+        );
+    }
+
+    /// #9390 lookup focus (`alias`): a role asked about ("brother") also
+    /// asks for the name the person gave it ("my brother Soren"), so a line
+    /// naming only "Soren" is found; without the field it is not. A search
+    /// with it answers the names too (`aliases`).
+    #[test]
+    fn an_alias_search_finds_a_line_by_the_name_a_role_stands_for() {
+        let (_scratch, mut store) = Scratch::new("alias");
+        let person = "p-0123456789abcdef";
+        let send = |store: &mut Days, request: Value| -> Value {
+            serde_json::from_str(&answer(store, request.to_string().as_bytes(), NOW).line).unwrap()
+        };
+        let mut ids = vec![];
+        for (n, heard) in [
+            "my brother Soren helps out on the farm",
+            "Soren is thinking of proposing to Ilse",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let added = send(
+                &mut store,
+                json!({"op":"append","person":person,"at_unix_ms":NOW+n as u64,"heard":heard,"said":"okay"}),
+            );
+            ids.push(added["id"].as_u64().unwrap());
+        }
+        for op in ["search", "recall"] {
+            let ask = |alias: bool| {
+                let mut request = json!({"op":op,"person":person,"query":"big news brother shared","recall_v2":true});
+                if alias {
+                    request["alias"] = json!(true);
+                }
+                request
+            };
+            let found = |request: Value, store: &mut Days| -> Vec<u64> {
+                let answer = send(store, request);
+                assert_eq!(answer["ok"], true, "{answer}");
+                answer["entries"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|e| e["id"].as_u64().unwrap())
+                    .collect()
+            };
+            assert!(!found(ask(false), &mut store).contains(&ids[1]), "{op}");
+            assert!(found(ask(true), &mut store).contains(&ids[1]), "{op}");
+        }
+        // A search with `alias` also answers the names it asked
+        // (the role-name alias); without it, no such field.
+        let search = |alias: bool| {
+            let mut request =
+                json!({"op":"search","person":person,"query":"big news brother shared"});
+            if alias {
+                request["alias"] = json!(true);
+            }
+            request
+        };
+        assert_eq!(send(&mut store, search(true))["aliases"], json!(["Soren"]));
+        assert_eq!(send(&mut store, search(false)).get("aliases"), None);
+    }
+
+    /// `alias` (P3-8 on the told-batch): a search with it reads the names
+    /// once, for the search and its `aliases` alike; one without it, or a
+    /// recall without it, never reads them.
+    #[test]
+    fn the_alias_names_are_read_once_and_only_when_alias_is_asked() {
+        let (_scratch, mut store) = Scratch::new("alias-reads");
+        let person = "p-0123456789abcdef";
+        let send = |store: &mut Days, request: Value| -> Value {
+            serde_json::from_str(&answer(store, request.to_string().as_bytes(), NOW).line).unwrap()
+        };
+        let added = send(
+            &mut store,
+            json!({"op":"append","person":person,"at_unix_ms":NOW,
+                "heard":"my brother Soren helps out on the farm","said":"okay"}),
+        );
+        assert_eq!(added["ok"], true, "{added}");
+        let reads = |store: &mut Days, request: Value| {
+            crate::days::ALIAS_READS.with(|reads| reads.set(0));
+            let answer = send(store, request);
+            assert_eq!(answer["ok"], true, "{answer}");
+            crate::days::ALIAS_READS.with(std::cell::Cell::get)
+        };
+        let ask = |op: &str, alias: bool| {
+            let mut request = json!({"op":op,"person":person,"query":"news from my brother"});
+            if alias {
+                request["alias"] = json!(true);
+            }
+            request
+        };
+        assert_eq!(reads(&mut store, ask("search", true)), 1);
+        assert_eq!(reads(&mut store, ask("search", false)), 0);
+        assert_eq!(reads(&mut store, ask("recall", false)), 0);
+    }
+
+    /// `follow_ms` (the voice's the told next lines): a found
+    /// exchange says the same person's next one said within the bound
+    /// (`next`); not one said later, not another person's, and nothing
+    /// without the field.
+    #[test]
+    fn a_search_with_follow_says_their_next_line_said_just_after() {
+        let (_scratch, mut store) = Scratch::new("follow");
+        let person = "p-0123456789abcdef";
+        let other = "p-fedcba9876543210";
+        let send = |store: &mut Days, request: Value| -> Value {
+            serde_json::from_str(&answer(store, request.to_string().as_bytes(), NOW).line).unwrap()
+        };
+        let add = |store: &mut Days, who: &str, at: u64, heard: &str| -> u64 {
+            send(
+                store,
+                json!({"op":"append","person":who,"at_unix_ms":at,"heard":heard,"said":"okay"}),
+            )["id"]
+                .as_u64()
+                .unwrap()
+        };
+        const MINUTE: u64 = 60_000;
+        let start = NOW - 60 * MINUTE;
+        add(&mut store, person, start, "my dog Biscuit is a beagle");
+        add(&mut store, other, start + MINUTE, "the kettle is broken");
+        let next = add(
+            &mut store,
+            person,
+            start + 2 * MINUTE,
+            "he's terrified of thunder",
+        );
+        add(
+            &mut store,
+            person,
+            start + 20 * MINUTE,
+            "Biscuit's lead is by the door",
+        );
+        add(
+            &mut store,
+            person,
+            start + 40 * MINUTE,
+            "the vet is on Friday",
+        );
+        let search = |follow: bool| {
+            let mut request = json!({"op":"search","person":person,"query":"Biscuit"});
+            if follow {
+                request["follow_ms"] = json!(5 * MINUTE);
+            }
+            request
+        };
+        let found = send(&mut store, search(true));
+        assert_eq!(found["ok"], true, "{found}");
+        let entries = found["entries"].as_array().unwrap();
+        let first = entries
+            .iter()
+            .find(|e| e["heard"] == "my dog Biscuit is a beagle")
+            .unwrap();
+        assert_eq!(first["next"]["id"], next, "{first}");
+        assert_eq!(first["next"]["heard"], "he's terrified of thunder");
+        // Its next line was said 20 minutes later: none.
+        let lead = entries
+            .iter()
+            .find(|e| e["heard"] == "Biscuit's lead is by the door")
+            .unwrap();
+        assert_eq!(lead.get("next"), None, "{lead}");
+        let plain = send(&mut store, search(false));
+        assert!(
+            plain["entries"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|e| e.get("next").is_none()),
+            "{plain}"
+        );
+    }
+
+    /// `follow_ms` and `changes` (#10404 pre-review P2-2): the lines they
+    /// add count in `max_bytes`; one that does not fit is left out, and
+    /// the room's search gets neither.
+    #[test]
+    fn linked_lines_count_in_max_bytes_and_never_the_rooms() {
+        let (_scratch, mut store) = Scratch::new("follow-bytes");
+        let person = "p-0123456789abcdef";
+        let send = |store: &mut Days, request: Value| -> Value {
+            serde_json::from_str(&answer(store, request.to_string().as_bytes(), NOW).line).unwrap()
+        };
+        const MINUTE: u64 = 60_000;
+        let start = NOW - 60 * MINUTE;
+        let long = format!("he only eats crickets {}", "x".repeat(200));
+        for (who, at, heard) in [
+            (Some(person), start, "my gecko Waffles is four".to_owned()),
+            (Some(person), start + 2 * MINUTE, long.clone()),
+            (
+                None,
+                start + 3 * MINUTE,
+                "the gecko tank is warm".to_owned(),
+            ),
+            (None, start + 4 * MINUTE, "it needs a new lamp".to_owned()),
+            (
+                None,
+                start + 9 * MINUTE,
+                "scratch the gecko tank heater, it has a lamp instead".to_owned(),
+            ),
+        ] {
+            let mut line = json!({"op":"append","at_unix_ms":at,"heard":heard,"said":"ok"});
+            if let Some(who) = who {
+                line["person"] = json!(who);
+            }
+            let added = send(&mut store, line);
+            assert_eq!(added["ok"], true, "{added}");
+        }
+        let search = |who: Option<&str>, bytes: u64| {
+            let mut line = json!({"op":"search","query":"gecko","max_bytes":bytes,
+                "follow_ms":5 * MINUTE,"changes":true});
+            if let Some(who) = who {
+                line["person"] = json!(who);
+            }
+            line
+        };
+        let next = |answer: &Value| answer["entries"][0].get("next").cloned();
+        // Room for the found line and its next one: told.
+        let wide = send(&mut store, search(Some(person), 4096));
+        assert_eq!(next(&wide).unwrap()["heard"], long.as_str(), "{wide}");
+        // The found line's bytes and a little more: its next one is left out.
+        let narrow = send(&mut store, search(Some(person), 100));
+        assert_eq!(narrow["entries"].as_array().unwrap().len(), 1, "{narrow}");
+        assert_eq!(next(&narrow), None, "{narrow}");
+        // The room's: no next line, no change.
+        let room = send(&mut store, search(None, 4096));
+        assert_eq!(room["entries"].as_array().unwrap().len(), 2, "{room}");
+        assert!(
+            room["entries"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|e| e.get("next").is_none() && e.get("changed_by").is_none()),
+            "{room}"
+        );
+    }
+
+    /// `changes` (the voice's the told next lines): a found line says
+    /// its later change, by the correction pull's rule, though the change
+    /// shares no word asked; nothing without the field.
+    #[test]
+    fn a_search_with_changes_says_a_found_lines_later_change() {
+        let (_scratch, mut store) = Scratch::new("changes");
+        let person = "p-0123456789abcdef";
+        let send = |store: &mut Days, request: Value| -> Value {
+            serde_json::from_str(&answer(store, request.to_string().as_bytes(), NOW).line).unwrap()
+        };
+        let mut ids = vec![];
+        for (days, heard) in [
+            (9, "I'm planning to cook her a mango curry for her birthday"),
+            (
+                3,
+                "scratch the curry, I've booked us a pottery class instead",
+            ),
+        ] {
+            let added = send(
+                &mut store,
+                json!({"op":"append","person":person,"at_unix_ms":NOW - days * 86_400_000,
+                    "heard":heard,"said":"okay"}),
+            );
+            ids.push(added["id"].as_u64().unwrap());
+        }
+        let search = |changes: bool| {
+            let mut request = json!({"op":"search","person":person,"query":"mango"});
+            if changes {
+                request["changes"] = json!(true);
+            }
+            request
+        };
+        let found = send(&mut store, search(true));
+        let older = found["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["id"] == ids[0])
+            .unwrap()
+            .clone();
+        assert_eq!(older["changed_by"]["id"], ids[1], "{found}");
+        assert_eq!(
+            older["changed_by"]["heard"],
+            "scratch the curry, I've booked us a pottery class instead"
+        );
+        let plain = send(&mut store, search(false));
+        assert!(
+            plain["entries"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|e| e.get("changed_by").is_none()),
+            "{plain}"
+        );
+        // A change past what `max_bytes` leaves after the found line is
+        // left out (P3-5 on the told-batch).
+        let mut narrow = search(true);
+        narrow["max_bytes"] = json!(100);
+        let narrow = send(&mut store, narrow);
+        let entries = narrow["entries"].as_array().unwrap();
+        assert_eq!(entries.len(), 1, "{narrow}");
+        assert_eq!(entries[0]["id"], ids[0], "{narrow}");
+        assert_eq!(entries[0].get("changed_by"), None, "{narrow}");
+    }
+
+    /// `changes` and `follow_ms` (pre-review round 3 on the told-batch):
+    /// each line they add takes its bytes from the room `max_bytes` leaves,
+    /// so the next one fits only in what is left: a change first, then a
+    /// next line; and of two found lines' next lines, only the first.
+    #[test]
+    fn each_linked_line_takes_its_bytes_from_the_room_left() {
+        let (_scratch, mut store) = Scratch::new("link-room");
+        let person = "p-0123456789abcdef";
+        let send = |store: &mut Days, request: Value| -> Value {
+            serde_json::from_str(&answer(store, request.to_string().as_bytes(), NOW).line).unwrap()
+        };
+        const MINUTE: u64 = 60_000;
+        const DAY: u64 = 86_400_000;
+        for (at, heard) in [
+            (
+                NOW - 9 * DAY,
+                "I'm planning to cook her a mango curry for her birthday",
+            ),
+            (NOW - 9 * DAY + 2 * MINUTE, "she likes it very spicy"),
+            (
+                NOW - 3 * DAY,
+                "scratch the curry, I've booked us a pottery class instead",
+            ),
+            (NOW - 2 * DAY, "my gecko Waffles is four"),
+            (NOW - 2 * DAY + MINUTE, "he only eats crickets"),
+            (NOW - DAY, "the gecko tank is warm"),
+            (NOW - DAY + MINUTE, "it needs a new lamp"),
+        ] {
+            let added = send(
+                &mut store,
+                json!({"op":"append","person":person,"at_unix_ms":at,"heard":heard,"said":"ok"}),
+            );
+            assert_eq!(added["ok"], true, "{added}");
+        }
+        let bytes = |line: &Value| {
+            ["heard", "said", "text"]
+                .iter()
+                .map(|field| line[field].as_str().map_or(0, str::len))
+                .sum::<usize>()
+        };
+        let search = |query: &str, max_bytes: usize, changes: bool| {
+            json!({"op":"search","person":person,"query":query,"max_bytes":max_bytes,
+                "follow_ms":5 * MINUTE,"changes":changes})
+        };
+        // A change and a next line of one found line: room for both but
+        // one byte, so the change is said and the next line is not.
+        let wide = send(&mut store, search("mango", 4096, true));
+        let entries = wide["entries"].as_array().unwrap();
+        assert_eq!(entries.len(), 1, "{wide}");
+        let (found, change, next) = (&entries[0], &entries[0]["changed_by"], &entries[0]["next"]);
+        assert_eq!(
+            change["heard"],
+            "scratch the curry, I've booked us a pottery class instead"
+        );
+        assert_eq!(next["heard"], "she likes it very spicy");
+        let narrow = send(
+            &mut store,
+            search(
+                "mango",
+                bytes(found) + bytes(change) + bytes(next) - 1,
+                true,
+            ),
+        );
+        assert!(narrow["entries"][0].get("changed_by").is_some(), "{narrow}");
+        assert_eq!(narrow["entries"][0].get("next"), None, "{narrow}");
+        // Two found lines' next lines: room for both but one byte.
+        let wide = send(&mut store, search("gecko", 4096, false));
+        let entries = wide["entries"].as_array().unwrap();
+        assert_eq!(entries.len(), 2, "{wide}");
+        assert!(entries.iter().all(|e| e.get("next").is_some()), "{wide}");
+        let room = entries
+            .iter()
+            .map(|e| bytes(e) + bytes(&e["next"]))
+            .sum::<usize>()
+            - 1;
+        let narrow = send(&mut store, search("gecko", room, false));
+        let nexts = narrow["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|e| e.get("next").is_some())
+            .count();
+        assert_eq!(nexts, 1, "{narrow}");
+    }
+
+    /// `changes` and `follow_ms` (pre-review round 4 on the told-batch): a
+    /// found kept record is no exchange, so it gets no `next` and no
+    /// `changed_by` though an exchange of theirs follows it just after,
+    /// and it spends none of the room left: a found exchange's next line
+    /// that fits exactly is still said.
+    #[test]
+    fn a_found_kept_record_gets_no_linked_line_and_spends_no_room() {
+        let (_scratch, mut store) = Scratch::new("kept-no-link");
+        let person = "p-0123456789abcdef";
+        let send = |store: &mut Days, request: Value| -> Value {
+            serde_json::from_str(&answer(store, request.to_string().as_bytes(), NOW).line).unwrap()
+        };
+        const MINUTE: u64 = 60_000;
+        let start = NOW - 60 * MINUTE;
+        let kept = send(
+            &mut store,
+            json!({"op":"remember","person":person,"at_unix_ms":start,
+                "text":"my gecko Waffles is four"}),
+        );
+        assert_eq!(kept["ok"], true, "{kept}");
+        for (at, heard) in [
+            (start + MINUTE, "he eats crickets"),
+            (start + 10 * MINUTE, "the gecko tank is warm"),
+            (start + 11 * MINUTE, "it needs a new lamp"),
+        ] {
+            let added = send(
+                &mut store,
+                json!({"op":"append","person":person,"at_unix_ms":at,"heard":heard,"said":"ok"}),
+            );
+            assert_eq!(added["ok"], true, "{added}");
+        }
+        let bytes = |line: &Value| {
+            ["heard", "said", "text"]
+                .iter()
+                .map(|field| line[field].as_str().map_or(0, str::len))
+                .sum::<usize>()
+        };
+        let search = |max_bytes: usize| {
+            json!({"op":"search","person":person,"query":"gecko","max_bytes":max_bytes,
+                "follow_ms":5 * MINUTE,"changes":true})
+        };
+        let wide = send(&mut store, search(4096));
+        let entries = wide["entries"].as_array().unwrap();
+        assert_eq!(entries.len(), 2, "{wide}");
+        let of = |entries: &[Value], kind: &str| {
+            entries.iter().find(|e| e["kind"] == kind).cloned().unwrap()
+        };
+        let found = of(entries, "kept");
+        assert_eq!(found["id"], kept["id"], "{wide}");
+        assert_eq!(found.get("next"), None, "{wide}");
+        assert_eq!(found.get("changed_by"), None, "{wide}");
+        let exchange = of(entries, "exchange");
+        assert_eq!(exchange["next"]["heard"], "it needs a new lamp", "{wide}");
+        // Room for both found lines and the exchange's next line only.
+        let room = bytes(&found) + bytes(&exchange) + bytes(&exchange["next"]);
+        let narrow = send(&mut store, search(room));
+        let entries = narrow["entries"].as_array().unwrap();
+        assert_eq!(entries.len(), 2, "{narrow}");
+        assert_eq!(of(entries, "kept").get("next"), None, "{narrow}");
+        assert_eq!(
+            of(entries, "exchange")["next"]["heard"],
+            "it needs a new lamp",
+            "{narrow}"
+        );
+    }
+
+    /// #9390 F2: `not_ids`, the conversation going on, are never found, so
+    /// they take no place of an older line within the limit.
+    #[test]
+    fn the_conversation_going_on_takes_no_place_of_an_older_line() {
+        let (_scratch, mut store) = Scratch::new("not-ids");
+        let person = "p-0123456789abcdef";
+        let send = |store: &mut Days, request: Value| -> Value {
+            serde_json::from_str(&answer(store, request.to_string().as_bytes(), NOW).line).unwrap()
+        };
+        let mut added = vec![];
+        for (n, heard) in [
+            "The boat is blue",
+            "Is the boat blue",
+            "The boat? Blue, yes",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let line = send(
+                &mut store,
+                json!({"op":"append","person":person,"at_unix_ms":NOW+n as u64,"heard":heard,"said":"okay"}),
+            );
+            added.push(line["id"].as_u64().unwrap());
+        }
+        let (older, now) = (added[0], &added[1..]);
+        for op in ["search", "recall"] {
+            let found = send(
+                &mut store,
+                json!({"op":op,"person":person,"query":"boat","limit":1,"stem":true,"not_ids":now}),
+            );
+            assert_eq!(found["ok"], true, "{found}");
+            let entries = found["entries"].as_array().unwrap();
+            assert_eq!(entries.len(), 1, "{op}: {found}");
+            assert_eq!(entries[0]["id"], older, "{op}: {found}");
+            // And a day's recall with no words.
+            let day = send(
+                &mut store,
+                json!({"op":"recall","person":person,"day":"2026-10-13","limit":8,"stem":true,"not_ids":now}),
+            );
+            assert!(
+                day["entries"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .all(|entry| entry["id"] == older),
+                "{day}"
+            );
+        }
     }
 }

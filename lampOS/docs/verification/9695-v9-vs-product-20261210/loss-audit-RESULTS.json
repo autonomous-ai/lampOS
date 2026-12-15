@@ -1,0 +1,126 @@
+{
+  "schema": "9695-historical-preference-loss-classes/1",
+  "scope": "host_typed_agent_proxy_provisional_unblinded",
+  "planned": 200,
+  "by_kind": {
+    "facts": {
+      "lamp": 7,
+      "comparator": 17,
+      "tie": 9,
+      "neither": 0,
+      "disagreement": 7
+    },
+    "context": {
+      "lamp": 1,
+      "comparator": 23,
+      "tie": 16,
+      "neither": 0,
+      "disagreement": 0
+    },
+    "uncertainty": {
+      "lamp": 9,
+      "comparator": 19,
+      "tie": 7,
+      "neither": 2,
+      "disagreement": 3
+    },
+    "tools": {
+      "lamp": 2,
+      "comparator": 13,
+      "tie": 2,
+      "neither": 21,
+      "disagreement": 2
+    },
+    "social": {
+      "lamp": 5,
+      "comparator": 19,
+      "tie": 9,
+      "neither": 2,
+      "disagreement": 5
+    }
+  },
+  "total": {
+    "lamp": 24,
+    "comparator": 91,
+    "tie": 43,
+    "neither": 25,
+    "disagreement": 17
+  },
+  "lamp_status": {
+    "complete": 167,
+    "error": 13,
+    "not_run": 20
+  },
+  "consensus_losses_status": {
+    "complete": 80,
+    "error": 11
+  },
+  "overlapping_answer_reason_classes_on_consensus_losses": {
+    "extra_length": {
+      "facts": 15,
+      "context": 8,
+      "uncertainty": 13,
+      "tools": 8,
+      "social": 10,
+      "total": 54,
+      "all_nonwins": 78
+    },
+    "missing_requested_form": {
+      "facts": 0,
+      "context": 0,
+      "uncertainty": 0,
+      "tools": 0,
+      "social": 2,
+      "total": 2,
+      "all_nonwins": 2
+    },
+    "disputed_reference": {
+      "facts": 7,
+      "context": 0,
+      "uncertainty": 5,
+      "tools": 0,
+      "social": 0,
+      "total": 12,
+      "all_nonwins": 18
+    },
+    "unsupported_capability_or_state": {
+      "facts": 0,
+      "context": 0,
+      "uncertainty": 0,
+      "tools": 11,
+      "social": 3,
+      "total": 14,
+      "all_nonwins": 17
+    },
+    "claims_supplied_information_missing": {
+      "facts": 0,
+      "context": 6,
+      "uncertainty": 4,
+      "tools": 0,
+      "social": 0,
+      "total": 10,
+      "all_nonwins": 10
+    },
+    "other_wrong_or_missing_answer": {
+      "facts": 5,
+      "context": 4,
+      "uncertainty": 2,
+      "tools": 2,
+      "social": 3,
+      "total": 16,
+      "all_nonwins": 18
+    }
+  },
+  "tagged_loss_union": 71,
+  "untagged_losses": {
+    "error": 11,
+    "complete": 9
+  },
+  "any_judge_tie_or_neither": 81,
+  "any_tie_or_neither_disagreement_overlap": 13,
+  "nonwins": 176,
+  "human_votes": 0,
+  "physical_lamp_attempts": 0,
+  "new_reason_coding": false,
+  "causal_or_incremental_gain_proven": false
+}

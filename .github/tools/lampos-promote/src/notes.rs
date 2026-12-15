@@ -167,6 +167,17 @@ pub fn turned_on(files: &BTreeMap<String, String>) -> BTreeMap<String, String> {
             }
         }
     }
+    // lamp-seen writes LAMP_EYES_VISITS=--visits on before the eyes start
+    // (seen/src/visits.rs). The eyes alone have an empty fallback.
+    if let (Some(seen), Some(eyes)) = (files.get("lamp-seen.service"), files.get("lamp-eyes.service"))
+        && seen.lines().any(|line| line == "Before=lamp-eyes.service")
+        && seen.lines().any(|line| line == "ExecStartPre=/opt/lampOS/seen/current/lamp-seen visits --folder /run/lampos-seen")
+        && eyes.lines().any(|line| line == "EnvironmentFile=-/run/lampos-seen/eyes-visits.env")
+        && eyes.lines().filter_map(|line| line.strip_prefix("ExecStart="))
+            .any(|args| args.split_whitespace().any(|arg| arg == "$LAMP_EYES_VISITS"))
+    {
+        on.insert("--visits".into(), "lamp-seen.service".into());
+    }
     on
 }
 

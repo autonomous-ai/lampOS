@@ -47,7 +47,7 @@ embeds its built page from `lampOS/dev/mirror/dist/`. On 2 Dec it was seen worki
   tab with the camera open, 4.96 KiB/s closed. Text and pictures are drawn at most 5 times a second, each time the
   newest that came.
 - **Camera:** `camera/jpeg`, its rate, size and capture age, read only while its pane is open (Close and Open in its
-  title, remembered in the browser). A picture is dimmed when it was captured more than 2 s
+  title, remembered in the browser). The simulated lamp's test card (`lm sim`, `lamp-sim --kit`) carries the JPEG comment "simulated camera"; Mirror reads it (`src/card.ts`) and says under the pane to use the webcam in the lamp's page. A picture is dimmed when it was captured more than 2 s
   ago or nothing came for 2 s. The age is by the lamp's own clock (`src/fresh.ts`): the lamp's time now is this
   computer's time less the least difference, over the last minute, between a message's arrival and the sending time
   the bridge puts in its frame (every topic Mirror reads but camera/jpeg, whose frame time is the capture time). A capture time

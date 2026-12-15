@@ -29,8 +29,8 @@ const WARMTH_CAP: f64 = 0.85;
 const AIR_REDUCTION: f64 = 0.08;
 const SLEEP_THRESHOLD: f64 = 0.25;
 const CHANGE_DELTA: f64 = 0.01;
-const EVENT_STREAMS: usize = 15;
-/// How someone near seems (#1671, `LAMP_MOOD_SEEMS`): small, like a pet's,
+const EVENT_STREAMS: usize = 14;
+/// How someone near seems (#1671): small, like a pet's,
 /// and nothing kept of anyone. A smile is two `positive` reads in a row
 /// (about 4 s); someone low, three `negative` (about 6 s).
 pub const SMILE_READS: u8 = 2;
@@ -44,50 +44,9 @@ pub const SMILE_COOLDOWN_US: u64 = 120 * SECOND_US;
 /// energy a step lower, unless they smile or nobody is near.
 pub const QUIET_US: u64 = 2 * MINUTE_US;
 const QUIET_REDUCTION: f64 = 0.10;
-/// How a line sounded, from the voice's `voice/tone` (`LAMP_MOOD_TONE`):
-/// glad words count as a smile, down words as someone low, and a sure,
-/// lively voice with neither as half a smile's energy and no warmth. Every
-/// brightening shares the smile's cooldown, so a smile and a glad line
-/// together add once.
-pub const TONE_GLAD: f32 = 0.5;
-pub const TONE_DOWN: f32 = -0.5;
-/// A glad line in a flat, calm voice, surely read, isn't taken for glad.
-pub const TONE_FLAT: f32 = -0.3;
-pub const TONE_LIVELY: f32 = 0.6;
-/// How sure the voice must be of its arousal for it to count.
-pub const TONE_SURE: f32 = 0.6;
-const LIVELY_ENERGY: f64 = SMILE_ENERGY / 2.0;
-/// How long glad or lively is said on `mood/state` after what made it
-/// (#3691): long enough for the feelings skill, which waits for 30 s with
-/// no lamp speech and a minute after a talk, to still see a glad line the
-/// lamp answered. Low is said for its two-minute spell ([`QUIET_US`]).
+/// How long a smile or kindly touch is reported as glad on `mood/state`
+/// (#3691). Low lasts for the quiet spell ([`QUIET_US`]).
 pub const FELT_HOLD_US: u64 = 90 * SECOND_US;
-
-/// What a line's tone counts as, if anything.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ToneKind {
-    Glad,
-    Low,
-    Lively,
-}
-
-/// A line's arousal (calm -1 to lively +1), how sure of it, and its words'
-/// valence (down -1 to glad +1), as `voice/tone` tells them, against the
-/// bars: down words are low, glad words glad unless the voice was surely
-/// flat, and with no such words a surely lively voice is lively. A value
-/// that isn't a number counts for nothing.
-pub fn tone_kind(arousal: f32, sure: f32, valence: Option<f32>) -> Option<ToneKind> {
-    let surely = |bar: bool| sure.is_finite() && sure >= TONE_SURE && arousal.is_finite() && bar;
-    match valence {
-        Some(valence) if valence <= TONE_DOWN => Some(ToneKind::Low),
-        Some(valence) if valence >= TONE_GLAD && !surely(arousal < TONE_FLAT) => {
-            Some(ToneKind::Glad)
-        }
-        None if surely(arousal >= TONE_LIVELY) => Some(ToneKind::Lively),
-        _ => None,
-    }
-}
 
 /// An add-on's nudge moves energy or warmth this much at most (#2530, the
 /// first builder's bound), inside the clamps that hold without it...
@@ -159,9 +118,6 @@ pub enum EventKind {
         warmth_milli: u16,
         until_us: u64,
     },
-    /// How a line sounded (#1722, the voice's `voice/tone`), as it counts
-    /// ([`tone_kind`]).
-    Tone(ToneKind),
 }
 
 impl EventKind {
@@ -181,7 +137,6 @@ impl EventKind {
             Self::Familiar(_) => 11,
             Self::Seems(_) => 12,
             Self::Nudge { .. } => 13,
-            Self::Tone(_) => 14,
         }
     }
 }
@@ -663,7 +618,6 @@ impl Engine {
                 });
             }
             EventKind::Nudge { .. } => {}
-            EventKind::Tone(kind) => self.tone(now_us, observed, kind),
             EventKind::Air(co2) => {
                 let high_since_us = co2.filter(|ppm| *ppm >= 1_200).map(|_| {
                     self.air
@@ -695,45 +649,15 @@ impl Engine {
             Some((SeemsKind::Positive, SMILE_READS)) => {
                 self.quiet_until_us = None;
                 self.feel(FeltKind::Glad, observed.saturating_add(FELT_HOLD_US));
-                self.brighten(now_us, observed, SMILE_ENERGY, SMILE_WARMTH);
+                self.brighten(now_us, observed);
             }
             Some((SeemsKind::Negative, LOW_READS)) => self.keep_quiet(observed),
             _ => {}
         }
     }
 
-    /// How a line sounded (#1722): a glad line is a smile, a low one
-    /// someone low, and a lively one half a smile's energy, as the face's
-    /// are; a lively line in a low spell isn't felt over low. A low line with no face near is nothing, and isn't kept for a
-    /// face that comes after (the reviewer-lead's P3 on #2570). Nothing of
-    /// the line is kept.
-    fn tone(&mut self, now_us: u64, observed: u64, kind: ToneKind) {
-        if self.asleep {
-            return;
-        }
-        match kind {
-            ToneKind::Glad => {
-                self.quiet_until_us = None;
-                self.feel(FeltKind::Glad, observed.saturating_add(FELT_HOLD_US));
-                self.brighten(now_us, observed, SMILE_ENERGY, SMILE_WARMTH);
-            }
-            ToneKind::Lively => {
-                // Keeping someone low company wins over a lively voice,
-                // which may not be theirs: only a feeling that ends the
-                // spell replaces low.
-                if !self.quiet_at(observed) {
-                    self.feel(FeltKind::Lively, observed.saturating_add(FELT_HOLD_US));
-                }
-                self.brighten(now_us, observed, LIVELY_ENERGY, 0.0);
-            }
-            ToneKind::Low if self.face.is_some() => self.keep_quiet(observed),
-            ToneKind::Low => {}
-        }
-    }
-
-    /// A smile, or a glad or lively line: `energy` and `warmth`, at most once
-    /// in [`SMILE_COOLDOWN_US`] between them all.
-    fn brighten(&mut self, now_us: u64, observed: u64, energy: f64, warmth: f64) {
+    /// A smile brightens mood at most once per [`SMILE_COOLDOWN_US`].
+    fn brighten(&mut self, now_us: u64, observed: u64) {
         if self
             .last_smile_us
             .is_some_and(|last| observed.saturating_sub(last) < SMILE_COOLDOWN_US)
@@ -742,14 +666,12 @@ impl Engine {
         }
         self.last_smile_us = Some(observed);
         self.energy_pulse = (self.energy_pulse
-            + energy * decay(now_us - observed, ENERGY_HALF_LIFE_US))
+            + SMILE_ENERGY * decay(now_us - observed, ENERGY_HALF_LIFE_US))
         .min(ENERGY_CAP - BASE_ENERGY + self.air_reduction);
-        if warmth > 0.0 {
-            self.warm(observed, warmth);
-        }
+        self.warm(observed, SMILE_WARMTH);
     }
 
-    /// Someone low, by their face or their words: two minutes' quiet while a
+    /// Someone low, by their face: two minutes' quiet while a
     /// face is near, felt as low, and a startle's energy let go.
     fn keep_quiet(&mut self, observed: u64) {
         let until_us = observed.saturating_add(QUIET_US);

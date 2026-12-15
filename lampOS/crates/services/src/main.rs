@@ -13,9 +13,7 @@
 //! content, for the voice's `run_calls_since` (`run_calls`, the linked-service memory plan,
 //! slice 4); off without it.
 use lamp_services::{
-    CALENDAR_EDITS_ENVIRONMENT, CALENDAR_EVENT_SEARCH_ENVIRONMENT, DRAFT_EDITS_ENVIRONMENT,
-    ENVIRONMENT, LINKED_TOOLS_ENVIRONMENT, SKILL_READS_ENVIRONMENT, SKILL_TASKS_ENVIRONMENT,
-    WRITE_ENVIRONMENT,
+    ENVIRONMENT, SKILL_READS_ENVIRONMENT,
     mail::{self, Gmail},
     mcp_server,
     net::Https,
@@ -110,12 +108,6 @@ fn main() -> ExitCode {
     if backend.is_none() {
         say("no backend link: OAuth links are used until they expire, never renewed");
     }
-    let write_on = on(std::env::var(WRITE_ENVIRONMENT).ok().as_deref());
-    say(if write_on {
-        "writes on: each sent only on a spoken send"
-    } else {
-        "writes off: reads only"
-    });
     // A made skill's reads (#5288): lamp-skills may call, for service_read.
     let skill_reads = on(std::env::var(SKILL_READS_ENVIRONMENT).ok().as_deref());
     if skill_reads {
@@ -128,46 +120,7 @@ fn main() -> ExitCode {
     }
     // A skill's run on the lamp's Hermes (#6432): lamp-control may call, for
     // a read or a write prepared, under the run's grants.
-    let skill_tasks = on(std::env::var(SKILL_TASKS_ENVIRONMENT).ok().as_deref());
-    if skill_tasks {
-        say(
-            "a skill run's services on: lamp-control may read, or prepare a write for a spoken yes",
-        );
-    }
-    // Changing and cancelling a calendar event by its id, a write too.
-    let calendar_edits = write_on && on(std::env::var(CALENDAR_EDITS_ENVIRONMENT).ok().as_deref());
-    if calendar_edits {
-        say("calendar edits on: an event changed or cancelled only on a spoken send");
-    }
-    // Finding an event by the person's words, to move or cancel it (C132).
-    let event_search = calendar_edits
-        && on(std::env::var(CALENDAR_EVENT_SEARCH_ENVIRONMENT)
-            .ok()
-            .as_deref());
-    if event_search {
-        say(
-            "calendar search on: an events read may look for the person's words, a day back to 90 days on",
-        );
-    }
-    // Changing and deleting a saved Gmail draft by its id, a write too.
-    let draft_edits = write_on && on(std::env::var(DRAFT_EDITS_ENVIRONMENT).ok().as_deref());
-    if draft_edits {
-        say("Gmail draft edits on: a saved draft changed or deleted only on a spoken yes");
-    }
-    // The voice's tools name only the linked services (#6218).
-    let linked_tools = on(std::env::var(LINKED_TOOLS_ENVIRONMENT).ok().as_deref());
-    if linked_tools {
-        say("linked tools on: the voice is offered only the linked services");
-    }
-    // A made skill's fixed write sent by its run on the lamp's agent (13 Nov).
-    let skill_write_agent = on(std::env::var(skill_writes::AGENT_ENVIRONMENT)
-        .ok()
-        .as_deref());
-    if skill_write_agent {
-        say(
-            "a skill's fixed write through the lamp's agent on: its run sends it once, as the owner said yes to it",
-        );
-    }
+    say("a skill run's services on: lamp-control may read, or prepare a write for a spoken yes");
     // An uploaded skill's keys given in the app (LAMP_SKILL_SECRETS):
     // kept here, and asked for by lamp-tasks for a run.
     let skill_secrets =
@@ -180,37 +133,18 @@ fn main() -> ExitCode {
     if run_calls_on {
         say("skill runs' calls kept: the last 64 across all runs, no content, for the voice alone");
     }
-    // A run asked aloud just now sends its write with no yes (#8475): read
-    // from the voice's own record of the owner's spoken asks, here.
-    let task_no_yes = lamp_services::task_no_yes::on();
-    if task_no_yes && skill_tasks {
-        say(
-            "a skill's task with no yes on: a run the owner asked for aloud just now sends its write with no yes; any other run's waits for it",
-        );
-    }
-    let services = serve::Services::new(store::Store(store), Https, Gmail, backend, write_on)
-        .with_task_no_yes(task_no_yes)
+    let services = serve::Services::new(store::Store(store), Https, Gmail, backend)
         .with_skill_reads(skill_reads)
         .with_skill_writes(skill_writes)
-        .with_skill_tasks(skill_tasks)
-        .with_skill_write_agent(skill_write_agent)
-        .with_calendar_edits(calendar_edits)
-        .with_calendar_event_search(event_search)
-        .with_draft_edits(draft_edits)
         .with_skill_secrets(skill_secrets)
         .with_run_calls(run_calls_on);
     let tools_dir = run.join("tools");
-    let edits = tools::Edits {
-        calendar: calendar_edits,
-        drafts: draft_edits,
-        event_search,
-    };
     let opened = (|| -> io::Result<(UnixListener, UnixListener)> {
         fs::create_dir_all(&tools_dir)?;
         fs::set_permissions(&tools_dir, fs::Permissions::from_mode(0o755))?;
         let admin = bind(&run.join("admin.sock"))?;
         let calls = bind(&tools_dir.join(tools::CALL_SOCKET))?;
-        tools::write_for(&tools_dir, edits)?;
+        tools::write(&tools_dir)?;
         Ok((admin, calls))
     })();
     let (admin, calls) = match opened {
@@ -220,12 +154,7 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    // Over the whole catalog written above, once the folder is there.
-    let services = Arc::new(if linked_tools {
-        services.with_linked_tools(tools_dir.clone(), edits)
-    } else {
-        services
-    });
+    let services = Arc::new(services);
     say(&format!("serving {}", run.display()));
     let admin_services = services.clone();
     std::thread::spawn(move || serve::serve(admin, admin_services, serve::Door::Admin));

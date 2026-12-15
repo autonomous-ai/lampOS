@@ -1,7 +1,6 @@
 //! An agent make past a minute runs on, and its person is told when it is
 //! ready (#6811: Fourteen's ask at 17:21 and the first builder's yes at
-//! 17:23, 18 Nov). With `LAMP_MAKE_MAY_RUN_ON=on` ([`ENVIRONMENT`], off
-//! unless set, in no unit), beside `LAMP_MAKE_SKILL_AGENT`.
+//! 17:23, 18 Nov). Only exercised by explicit callers.
 //!
 //! - **At a minute.** A voice make handed to the lamp's agent still has no
 //!   answer [`RUN_ON_AFTER`] after its waiting line: the lamp says
@@ -55,8 +54,6 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// The switch: `on`, and nothing else.
-pub const ENVIRONMENT: &str = "LAMP_MAKE_MAY_RUN_ON";
 /// From a make's waiting line to [`RUN_ON_LINE`] (the first builder: "At
 /// 60 s, not 90").
 pub const RUN_ON_AFTER: Duration = Duration::from_secs(60);
@@ -95,12 +92,7 @@ pub fn on() -> bool {
     if let Some(on) = HERE.with(std::cell::Cell::get) {
         return on;
     }
-    on_with(std::env::var(ENVIRONMENT).ok().as_deref())
-}
-
-/// Whether `value` turns it on: `on`, and nothing else.
-pub fn on_with(value: Option<&str>) -> bool {
-    value == Some("on")
+    false
 }
 
 /// [`on`] for the calling thread alone, for tests; `None` reads the
@@ -1067,19 +1059,12 @@ pub fn told(
                     );
                 }
             }
-            // Its code, once on, may run nowhere yet (a skill's tasks off),
-            // as a skill put on at once is said.
-            let nowhere = if made.uses.code && !crate::skill_task_yes::on() {
-                crate::made_skill::CODE_RUNS_NOWHERE_YET
-            } else {
-                ""
-            };
             eprintln!(
                 "lamp-voice: request {request}: a long make's skill is told ready and on, in one line; it goes on once heard whole"
             );
             // #8180: a tried skill is said with what its try did.
-            let ready = crate::made_skill::tried_line(&made, nowhere)
-                .unwrap_or_else(|| ready_on_with(&made.name, nowhere));
+            let ready = crate::made_skill::tried_line(&made, "")
+                .unwrap_or_else(|| ready_on_with(&made.name, ""));
             say_only(&format!("{ready}{link}"))
         }
         State::NotMade { name, why, .. } => {

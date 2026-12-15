@@ -1757,6 +1757,29 @@ pub(crate) fn ended_for_test(ago: Duration) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn the_newest_chat_turn_scrubs_sign_in_secrets_beyond_the_old_excerpt() {
+        let _thread = crate::provider_worker::tests::one_thread();
+        let _one = crate::agent_tasks::tests::ONE_AT_A_TIME
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        keep_said(Some("58392746"), Some("synthetic@example.invalid"));
+        let now = Instant::now();
+        let mut thread = crate::thread::Thread::new();
+        let text = format!(
+            "{} Account synthetic@example.invalid, code 58392746.",
+            "Synthetic context. ".repeat(30)
+        );
+        thread.person(&text, true, now);
+        thread.line_of(1, &text);
+        thread.lamp_for(1, "I heard you.", now, None);
+        let recent = thread.recent_for_chat(None, now, Duration::from_secs(600), 12, None, false);
+        let words = &recent[0].person;
+        let clean = !words.contains("synthetic@example.invalid") && !words.contains("58392746");
+        *SAID.lock().unwrap() = Said::default();
+        assert!(words.len() > 300 && clean);
+    }
+
     std::thread_local! {
         /// The owner's language, for a test on this thread only
         /// ([`super::owner_language`], #8700).
@@ -1866,7 +1889,6 @@ mod tests {
                     watch: false,
                     progress: false,
                     push_wait: false,
-                    push_watch: false,
                     close_told: false,
                     targets_newer: None,
                     set_up_later: None,
@@ -2204,8 +2226,6 @@ mod tests {
                 who: false,
                 lead_in: false,
                 asked: false,
-                accounts: false,
-                machine_names: false,
                 needs: None,
                 staff_note: false,
                 named_only: false,
@@ -2215,6 +2235,7 @@ mod tests {
                 one_yes: false,
                 reply_named: false,
                 harness_status: false,
+                stop: false,
                 sign_in: true,
                 sign_in_app: false,
             }
@@ -2702,8 +2723,6 @@ mod tests {
             who: false,
             lead_in: false,
             asked: false,
-            accounts: false,
-            machine_names: false,
             needs: None,
             staff_note: false,
             named_only: false,
@@ -2713,6 +2732,7 @@ mod tests {
             one_yes: false,
             reply_named: false,
             harness_status: false,
+            stop: false,
             sign_in: false,
             sign_in_app: false,
         };
@@ -2856,8 +2876,6 @@ mod tests {
             who: false,
             lead_in: false,
             asked: false,
-            accounts: false,
-            machine_names: false,
             needs: None,
             staff_note: false,
             named_only: false,
@@ -2867,6 +2885,7 @@ mod tests {
             one_yes: false,
             reply_named: false,
             harness_status: false,
+            stop: false,
             sign_in: true,
             sign_in_app: false,
         };
@@ -3666,9 +3685,12 @@ mod tests {
     /// others, and declares the two functions; anything else declares none.
     #[test]
     fn the_switch_reaches_the_worker_and_declares_the_two_functions() {
-        use crate::agent_tasks::{FLAG, SIGN_IN_FLAG, take};
+        use crate::agent_tasks::{SIGN_IN_FLAG, take};
         let flags = crate::agent_tasks::tests::arguments_for_sign_in(Some("on"));
-        assert_eq!(flags, [FLAG, "/run/t", SIGN_IN_FLAG]);
+        assert_eq!(
+            flags,
+            crate::agent_tasks::tests::always_with(&[], &[SIGN_IN_FLAG])
+        );
         let (taken, rest) = take(&flags).unwrap();
         let place = taken.unwrap();
         assert!(place.sign_in && rest.is_empty());

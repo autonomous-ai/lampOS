@@ -31,38 +31,6 @@ pub struct Kept {
     staged: bool,
     most: usize,
     mode: u32,
-    /// What the keeps cost since the last [`Kept::take_cost`]: the check,
-    /// the open and write, and the rename, and the bytes written (#1441:
-    /// a third of each look on lamp-4ace went to the sight file).
-    pub cost: KeepCost,
-}
-
-/// Where a keep's time goes, summed.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct KeepCost {
-    pub keeps: u32,
-    pub bytes: u64,
-    pub check: std::time::Duration,
-    pub write: std::time::Duration,
-    pub rename: std::time::Duration,
-}
-
-impl KeepCost {
-    /// `, sight file: N KB a frame, check C, write W, rename R ms`, each a
-    /// keep's mean; nothing without a keep.
-    pub fn line(&self) -> String {
-        if self.keeps == 0 {
-            return String::new();
-        }
-        let each = |spent: std::time::Duration| spent.as_secs_f32() * 1e3 / self.keeps as f32;
-        format!(
-            "; sight file: {:.1} KB a frame, check {:.2}, write {:.2}, rename {:.2} ms",
-            self.bytes as f32 / 1024.0 / self.keeps as f32,
-            each(self.check),
-            each(self.write),
-            each(self.rename)
-        )
-    }
 }
 
 /// A whole JPEG with its own Huffman tables: what a reader other than this
@@ -88,8 +56,8 @@ impl Kept {
         Self::up_to(path, MOST_BYTES)
     }
 
-    /// A file that takes frames of up to `most` bytes: a full look's still
-    /// asked for at a size of its own (`full_look::LARGE_MOST_BYTES`).
+    /// A file that takes frames of up to `most` bytes: `camera/image`'s
+    /// frame at the camera's own size (`camera_image`).
     pub fn up_to(path: PathBuf, most: usize) -> Self {
         let mut writing = path.clone().into_os_string();
         writing.push(".new");
@@ -100,13 +68,12 @@ impl Kept {
             staged: false,
             most,
             mode: PRIVATE,
-            cost: KeepCost::default(),
         }
     }
 
     /// The same file readable by its owner's group too (0640, whatever the
     /// umask): the camera stream any lamp program may follow
-    /// (`camera_image`, `LAMP_EYES_CAMERA_IMAGE`, #9416). Every other kept
+    /// (`camera_image`, #9416). Every other kept
     /// file stays its owner's alone.
     pub fn shared(mut self) -> Self {
         self.mode = SHARED;
@@ -127,10 +94,7 @@ impl Kept {
     /// touched: the caller forgets what is in place. Whether it was put in
     /// place.
     pub fn keep_while(&mut self, frame: &[u8], still: &dyn Fn() -> bool) -> io::Result<bool> {
-        let began = std::time::Instant::now();
         let whole = frame.len() <= self.most && whole_jpeg(frame);
-        let checked = std::time::Instant::now();
-        self.cost.check += checked - began;
         if !whole {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
@@ -144,24 +108,12 @@ impl Kept {
         // beside the file.
         self.staged = true;
         let placed = match self.write_beside(frame) {
-            Ok(()) => {
-                let written = std::time::Instant::now();
-                self.cost.write += written - checked;
-                if still() {
-                    fs::rename(&self.writing, &self.path).map(|()| {
-                        self.cost.rename += written.elapsed();
-                        true
-                    })
-                } else {
-                    Ok(false)
-                }
-            }
+            Ok(()) if still() => fs::rename(&self.writing, &self.path).map(|()| true),
+            Ok(()) => Ok(false),
             Err(error) => Err(error),
         };
         if let Ok(true) = placed {
             (self.staged, self.present) = (false, true);
-            self.cost.keeps += 1;
-            self.cost.bytes += frame.len() as u64;
         } else {
             // Not written whole, not put in place, or no longer to be kept:
             // nothing of it stays beside the file.
@@ -221,58 +173,57 @@ fn removed(path: &Path) -> bool {
     }
 }
 
-/// The camera closed, for whatever reason: the working frame and a full
-/// look's still are both gone, at once (#842).
-pub fn forget_all(working: &mut Option<Kept>, still: &mut Option<Kept>) {
-    for kept in [working, still].into_iter().flatten() {
-        kept.forget();
-    }
-}
-
-/// One line saying how large the near face is, kept fresh while there is
-/// one: how the voice service knows someone has come to sit in front of the
-/// lamp (`lamp-voice`, `LAMP_EYES_PRESENCE_FILE`). No picture, no place, no
-/// identity: a number between 0 and 1, the face's height as a share of the
-/// picture's. A file not written for a second and a half means nobody.
+/// How large the near face is, said on `eyes/near` after each look that finds
+/// one ([`lamp_msgs::EyesNear`], #10152: once a file the voice read, `present`
+/// in the eyes' runtime folder): how the voice knows someone has come to sit in
+/// front of the lamp. No picture, no place, no identity: a number between 0 and
+/// 1, the face's height as a share of the picture's. Nothing said for a second
+/// and a half means nobody.
 pub struct Presence {
-    path: PathBuf,
-    writing: PathBuf,
-    present: bool,
+    out: lamp_bus::Publisher,
 }
 
 impl Presence {
-    pub fn new(path: PathBuf) -> Self {
-        let mut writing = path.clone().into_os_string();
-        writing.push(".new");
-        Self {
-            path,
-            writing: writing.into(),
-            present: false,
+    /// On `bus`, declaring `eyes/near`.
+    pub fn on(bus: &lamp_bus::Bus) -> io::Result<Self> {
+        let out = bus.publisher_declared(
+            lamp_msgs::EyesNear::TOPIC,
+            &lamp_msgs::EyesNear::declaration(),
+            crate::bus_out::SOURCE,
+        )?;
+        Ok(Self { out })
+    }
+
+    /// On the bus the environment names, when the eyes' bus is on
+    /// (`LAMP_BUS=on`); none otherwise, or when it can't be used (said once).
+    pub fn from_environment() -> Option<Self> {
+        if std::env::var(crate::bus_out::ENVIRONMENT).ok().as_deref() != Some("on") {
+            return None;
         }
+        lamp_bus::Bus::from_environment()
+            .and_then(|bus| Self::on(&bus))
+            .map_err(|error| {
+                eprintln!(
+                    "lamp-eyes: {} is not said: {error}",
+                    lamp_msgs::EyesNear::TOPIC
+                )
+            })
+            .ok()
     }
 
     /// There is a face this large in the look just made.
     pub fn there(&mut self, size: f32) -> io::Result<()> {
-        fs::write(&self.writing, format!("{:.3}\n", size.clamp(0.0, 1.0)))?;
-        fs::rename(&self.writing, &self.path)?;
-        self.present = true;
-        Ok(())
+        let near = lamp_msgs::EyesNear {
+            size: size.clamp(0.0, 1.0),
+        };
+        self.out
+            .publish_json(lamp_ipc::monotonic_us(), &near)
+            .map(|_| ())
     }
 
-    /// The camera closed: nobody can be seen.
-    pub fn gone(&mut self) {
-        if self.present {
-            let _ = fs::remove_file(&self.path);
-            self.present = false;
-        }
-    }
-}
-
-impl Drop for Presence {
-    fn drop(&mut self) {
-        let _ = fs::remove_file(&self.path);
-        let _ = fs::remove_file(&self.writing);
-    }
+    /// The camera closed: nobody can be seen. Nothing is said: the last word
+    /// runs out in a second and a half, as the file it replaced did.
+    pub fn gone(&mut self) {}
 }
 
 impl Drop for Kept {
@@ -286,56 +237,6 @@ impl Drop for Kept {
 mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
-
-    /// Reviewer's case on #842: a still finished just before the eyes close
-    /// the camera to try the full size again, and the reopen fails. Every
-    /// close goes through `forget_all`, so the still is gone with the
-    /// working frame at once, not left for a 3 s expiry that a failed
-    /// reopen's early return would skip.
-    #[test]
-    fn a_camera_close_removes_the_working_frame_and_the_still_at_once() {
-        let directory = std::env::temp_dir().join(format!(
-            "lamp-eyes-forget-all-{}-{:?}",
-            std::process::id(),
-            std::thread::current().id()
-        ));
-        fs::create_dir_all(&directory).unwrap();
-        let (working_path, still_path) = (directory.join("sight.jpg"), directory.join("full.jpg"));
-        let mut working = Some(Kept::new(working_path.clone()));
-        let mut still = Some(Kept::new(still_path.clone()));
-        working.as_mut().unwrap().keep(&frame(true, 10)).unwrap();
-        still.as_mut().unwrap().keep(&frame(true, 10)).unwrap();
-        assert!(working_path.exists() && still_path.exists());
-        forget_all(&mut working, &mut still);
-        assert!(!working_path.exists() && !still_path.exists());
-        // Without the files, nothing to do.
-        forget_all(&mut None, &mut None);
-        fs::remove_dir_all(&directory).unwrap();
-    }
-
-    /// #1441: each keep's check, write and rename are counted, with its
-    /// bytes, for the eyes' 10 s line; a refused frame counts its check
-    /// only, and a take starts the counts again.
-    #[test]
-    fn a_keeps_cost_is_counted() {
-        let directory = std::env::temp_dir().join(format!(
-            "lamp-eyes-keep-cost-{}-{:?}",
-            std::process::id(),
-            std::thread::current().id()
-        ));
-        fs::create_dir_all(&directory).unwrap();
-        let mut kept = Kept::new(directory.join("sight.jpg"));
-        let whole = frame(true, 10);
-        kept.keep(&whole).unwrap();
-        kept.keep(&whole).unwrap();
-        assert!(kept.keep(&frame(false, 10)).is_err());
-        let cost = std::mem::take(&mut kept.cost);
-        assert_eq!((cost.keeps, cost.bytes), (2, 2 * whole.len() as u64));
-        assert!(cost.line().starts_with("; sight file: "), "{}", cost.line());
-        assert_eq!(kept.cost, KeepCost::default());
-        assert_eq!(KeepCost::default().line(), "");
-        fs::remove_dir_all(&directory).unwrap();
-    }
 
     /// A folder of its own for one test.
     fn folder(name: &str) -> PathBuf {
@@ -498,7 +399,7 @@ mod tests {
         assert!(kept.keep(&frame(false, 10)).is_err());
         assert!(kept.keep(&frame(true, MOST_BYTES)).is_err());
         assert_eq!(fs::read(&path).unwrap(), second);
-        // A still's file takes what its own bound allows, and no more.
+        // A file with a larger bound takes what it allows, and no more.
         let large = directory.join("full.jpg");
         let mut still = Kept::up_to(large.clone(), 4 * MOST_BYTES);
         still.keep(&frame(true, MOST_BYTES)).unwrap();
@@ -511,22 +412,23 @@ mod tests {
         kept.keep(&first).unwrap();
         drop(kept);
         assert_eq!(fs::read_dir(&directory).unwrap().count(), 0);
-        // The presence line beside it: a size, replaced whole, gone with
-        // the camera.
-        let line = directory.join("present");
-        let mut presence = Presence::new(line.clone());
+        // The near face's size, said on eyes/near (#10152): clamped to 0..1, and
+        // nothing said when the camera closes (the last word runs out).
+        let bus = lamp_bus::Bus::new(directory.join("bus")).unwrap();
+        let said = || {
+            lamp_msgs::EyesNear::size_in(bus.latest(lamp_msgs::EyesNear::TOPIC).unwrap().as_ref())
+        };
+        let mut presence = Presence::on(&bus).unwrap();
         presence.gone();
-        assert!(!line.exists());
+        assert_eq!(said(), None);
         presence.there(0.2134).unwrap();
-        assert_eq!(fs::read_to_string(&line).unwrap(), "0.213\n");
+        assert_eq!(said(), Some(0.2134));
         presence.there(7.0).unwrap();
-        assert_eq!(fs::read_to_string(&line).unwrap(), "1.000\n");
-        assert_eq!(fs::read_dir(&directory).unwrap().count(), 1);
+        assert_eq!(said(), Some(1.0));
         presence.gone();
-        assert!(!line.exists());
-        presence.there(0.5).unwrap();
+        assert_eq!(said(), Some(1.0), "said until it runs out");
         drop(presence);
-        assert_eq!(fs::read_dir(&directory).unwrap().count(), 0);
+        fs::remove_dir_all(directory.join("bus")).unwrap();
         fs::remove_dir(&directory).unwrap();
     }
 }

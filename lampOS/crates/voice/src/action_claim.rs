@@ -1,6 +1,6 @@
 //! A reply that says a light, volume or Schedule action was done, with no
 //! call of that kind in its turn, is never said as it is
-//! (`LAMP_ACTION_CLAIM_CHECKED`, #5215).
+//! (#5215; always on, its switch removed).
 //!
 //! On lamp-52e6 at build 9928 (4 Nov 09:38) "Lamp, set a timer to one
 //! minute." was heard right, no chat round called anything, and the lamp
@@ -60,7 +60,7 @@
 //! ([`Claim::made_by`]); otherwise it is held, the model is asked once more
 //! with [`NOTE`], and a second claim with no call is said as
 //! [`NOT_DONE_LINE`]. Anything else, an answer to a question included, is
-//! untouched. Off unless the environment says exactly `on`.
+//! untouched.
 //!
 //! **A schedule change claimed beside a held schedule call is never said**
 //! (Fifth's gate on lamp-52e6 at 16714, 29 Nov 07:01: the hearing rule held
@@ -72,12 +72,11 @@
 //! waits for the round's calls, said once they ran and back it, never when
 //! one stays held (Reviewer-three's HOLD on #9003).
 //!
-//! **Worded claims** (`LAMP_ACTION_CLAIM_WORDED`, beside the switch above,
-//! #5215's open shape): the model also words claims its own way, which the
+//! **Worded claims** (beside the check above, always on, #5215's open
+//! shape): the model also words claims its own way, which the
 //! strict test lets through. On 10441 (5 Nov 04:24) "Hey Lamp, keep the
 //! light on until ten." got `calls=none` and "I've kept the light on until
-//! ten.", and nothing held it: claimed-not-done stayed at 1. With this
-//! switch a reply that opens (bare or after a lead-in such as "Okay,") with
+//! ten.", and nothing held it: claimed-not-done stayed at 1. Now a reply that opens (bare or after a lead-in such as "Okay,") with
 //! one of [`WORDED`]'s short word runs is a claim too, held and judged the
 //! same way. Each run is tied to one family with a call behind it: a timer,
 //! reminder or alarm set ("I've set a timer …", "Timer set for one minute")
@@ -188,36 +187,40 @@
 //! it, so a true state is never held. Held, the model is told
 //! [`SKILL_NOTE`] once; a second claim is said as [`NOT_DONE_LINE`].
 
-/// Where the second worker reads the switch. `on` only.
+/// The check's old switch, read nowhere now: the check is always on, as
+/// the product ran it. Kept only while `process.rs` still names it in its
+/// pass list.
 pub const ENVIRONMENT: &str = "LAMP_ACTION_CLAIM_CHECKED";
 
-/// Whether the switch is on in this process's environment.
+/// The check is always on (the product's value; its switch is removed).
 pub fn on() -> bool {
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
+    true
 }
 
-/// Where the second worker reads the worded claims' switch. `on` only, and
-/// it does nothing without [`ENVIRONMENT`].
+/// The worded claims' old switch, read nowhere now: always on, as the
+/// product ran them. Kept only while `process.rs` still names it.
 pub const WORDED_ENVIRONMENT: &str = "LAMP_ACTION_CLAIM_WORDED";
 
-/// Whether the worded claims' switch is on in this process's environment.
+/// The worded claims are always on (the product's value; switch removed).
 pub fn worded_on() -> bool {
-    std::env::var(WORDED_ENVIRONMENT).ok().as_deref() == Some("on")
+    true
 }
 
-/// Where the second worker reads the switch for a light act told as under
-/// way ([`doing_claim`], #7285). `on` only, off by default, and it does
-/// nothing without [`ENVIRONMENT`].
+/// The removed switch for a light act told as under way ([`doing_claim`],
+/// #7285), always on since 11 Dec 2026 (the owner: features ship on). Kept
+/// only as the name `process`'s pass list still gives the second worker;
+/// nothing reads it.
 pub const DOING_ENVIRONMENT: &str = "LAMP_ACTION_CLAIM_DOING";
 
-/// Whether [`DOING_ENVIRONMENT`] is on in this process's environment.
+/// Whether a light act told as under way is checked: always, beside
+/// [`ENVIRONMENT`] (the second worker's reader, kept returning true).
 pub fn doing_on() -> bool {
-    std::env::var(DOING_ENVIRONMENT).ok().as_deref() == Some("on")
+    true
 }
 
 /// Where the second worker reads the switch for a made skill said removed,
 /// off or on ([`skill_claim`], #7683). `on` only, off by default, and it
-/// does nothing without [`ENVIRONMENT`] and a voice make (`LAMP_MAKE_SKILL`).
+/// does nothing without a voice make (`LAMP_MAKE_SKILL`).
 pub const SKILL_ENVIRONMENT: &str = "LAMP_SKILL_CLAIM_CHECKED";
 
 /// Whether [`SKILL_ENVIRONMENT`] is on in this process's environment.
@@ -225,15 +228,16 @@ pub fn skill_on() -> bool {
     std::env::var(SKILL_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
-/// Where the second worker reads the switch for a wellbeing nudge said
-/// stopped, snoozed or turned off with no call that did it ([`nudge_claim`],
-/// #7878). `on` only, off by default, and it does nothing without
-/// [`ENVIRONMENT`].
+/// The removed switch for a wellbeing nudge said stopped, snoozed or turned
+/// off with no call that did it ([`nudge_claim`], #7878), always on since
+/// 11 Dec 2026. Kept only as the name `process`'s pass list still gives the
+/// second worker; nothing reads it.
 pub const NUDGE_ENVIRONMENT: &str = "LAMP_NUDGE_CLAIM_CHECKED";
 
-/// Whether [`NUDGE_ENVIRONMENT`] is on in this process's environment.
+/// Whether a wellbeing nudge said stopped with no call is checked: always,
+/// beside [`ENVIRONMENT`] (the second worker's reader, kept returning true).
 pub fn nudge_on() -> bool {
-    std::env::var(NUDGE_ENVIRONMENT).ok().as_deref() == Some("on")
+    true
 }
 
 /// The one function the core wellbeing skills stop by, as their `[stop]`
@@ -1108,7 +1112,7 @@ pub fn claim_as(reply: &str, ended: bool, worded: bool) -> Option<Option<Claim>>
 
 /// [`claim_as`], with `forget` (the line asks to forget) a forget said
 /// done ([`forget_claim`], [`Claim::Forgot`]) too, and with `doing`
-/// ([`DOING_ENVIRONMENT`]) a light act told as under way ([`doing_claim`],
+/// ([`doing_on`]) a light act told as under way ([`doing_claim`],
 /// [`Claim::LightOrVolume`]). Only the reply is read. Without either this
 /// is [`claim_as`] exactly.
 pub fn claim_on(
@@ -1168,7 +1172,7 @@ pub fn claim_made_on(
     }
 }
 
-/// [`claim_made_on`], and with `nudge` ([`NUDGE_ENVIRONMENT`]) a wellbeing
+/// [`claim_made_on`], and with `nudge` ([`nudge_on`]) a wellbeing
 /// nudge said stopped, snoozed or turned off ([`nudge_claim`], #7878). A
 /// nudge named is judged as one first, so the nudges' own snooze is never
 /// read as a reminder's. Without `nudge` this is [`claim_made_on`] exactly.
@@ -1974,7 +1978,7 @@ fn read_as_asked(said: &str) -> (bool, bool, bool) {
     )
 }
 
-/// The worded claims (`LAMP_ACTION_CLAIM_WORDED`, #5215): a reply that opens
+/// The worded claims (#5215): a reply that opens
 /// with one of these, bare or after one of [`LEAD_INS`] and a mark, is a
 /// claim of its kind. Each is a run of words: `a|b` is either word, `?a|b`
 /// either word or none ([`Slot::Maybe`]), `*` up to [`ANY_WORDS`] words,
@@ -2292,7 +2296,7 @@ const WORDED: [(&str, Claim); 75] = [
 ];
 
 /// A light, volume or timer change promised for now in the model's own words
-/// (`LAMP_ACTION_CLAIM_CHECKED`, read as [`WORDED`]'s runs are): "I'll warm it
+/// (the action claim check, read as [`WORDED`]'s runs are): "I'll warm it
 /// up a touch.", "Let me dim the light.", "I'll set a timer for ten
 /// minutes." On lamp-52e6 at 12104 (12 Nov 01:5x, core w2) "I'll warm it up a
 /// touch." came with `calls=none` and was said: the strict and worded runs

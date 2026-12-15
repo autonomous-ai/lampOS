@@ -83,6 +83,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 #camera-empty { position: absolute; margin: 0; }
 #camera-toggle { padding: 1px 10px; font-size: 12px; text-transform: none; letter-spacing: 0; font-weight: 500; }
 #camera-frame[hidden] { display: none; }
+#camera-simulated { margin: -4px 10px 10px; font-size: 12px; }
+#camera-simulated[hidden] { display: none; }
 
 /* Sound and captions */
 #sound-pane { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 170px; }

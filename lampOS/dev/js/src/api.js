@@ -10,7 +10,7 @@
 import { Service, Topic } from "./names.js";
 
 export const topics = Object.freeze({
-  /** Whether this lamp's login is no longer accepted (`signed_out`) and how long that has lasted (`for_s`), said by `lamp-cloud` with `LAMP_SIGNED_OUT=on` or `LAMP_SERVICES=on` and read by the voice (he… */
+  /** Whether this lamp's login is no longer accepted (`signed_out`) and how long that has lasted (`for_s`), said by `lamp-cloud` with `LAMP_SERVICES=on` and read by the voice to remove the owner's kept… */
   account_state: new Topic("account/state"),
   /** Optional v2 capability and closed-prefix counters for one observation publisher boot, including loss, rejection, unknown source intervals and the quiet tail. */
   actions_coverage: new Topic("actions/coverage"),
@@ -66,6 +66,10 @@ export const topics = Object.freeze({
   body_limits: new Topic("body/limits"),
   /** The stand a person asked for by voice (#4135): `share`, 1 to 100 percent of the lamp's own stand (`StandAsked::check`); kept until the next or until the bus is made again at power-up. */
   body_stand_asked: new Topic("body/stand_asked"),
+  /** Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. */
+  body_unplug_cancel: new Topic("body/unplug_cancel"),
+  /** Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. */
+  body_unplug_request: new Topic("body/unplug_request"),
   /** body/unplug_state */
   body_unplug_state: new Topic("body/unplug_state"),
   /** The absolute path of the newest frame's file, its width, height and encoding, and when it was captured. */
@@ -80,7 +84,7 @@ export const topics = Object.freeze({
   chat_out: new Topic("chat/out"),
   /** Original release time, duration, source and gesture, with an explicit Stop, SoftwareMute or Pet intent and shadow/enabled status */
   controls_gesture: new Topic("controls/gesture"),
-  /** A pet on the head (#3997), only with `LAMP_HEAD_PET=on` */
+  /** A pet on the head (#3997) */
   controls_pet: new Topic("controls/pet"),
   /** Input freshness/fault, button holds, head/base status and independently retained latest Stop and SoftwareMute requests (the hold's wire name; since #9036 the voice takes it as sleep) */
   controls_state: new Topic("controls/state"),
@@ -96,7 +100,7 @@ export const topics = Object.freeze({
   devices_event: new Topic("devices/event"),
   /** One part's health (`diagnostics`): its level, the part, what is the matter for a person, and a few facts that explain the level. */
   diagnostics: new Topic("diagnostics"),
-  /** Unavailable with no scores, or multi-label speech/music/laughter scores with original window times, completion, capture epoch, model id and own-voice evidence; Ears publishes it only with `LAMP_EAR`… */
+  /** Unavailable with no scores, or multi-label speech/music/laughter scores with original window times, completion, capture epoch, model id and own-voice evidence; Ears publishes it only with `LAMP_PRI`… */
   ears_classes: new Topic("ears/classes"),
   /** The room microphone's last 100 ms in dBFS, the room's quiet (none for the first two seconds), whether the lamp's own voice is in it */
   ears_level: new Topic("ears/level"),
@@ -114,8 +118,12 @@ export const topics = Object.freeze({
   expression_sleep_claim: new Topic("expression/sleep_claim"),
   /** Planned behaviors, shadow/enabled status, missing facts and warnings */
   expression_state: new Topic("expression/state"),
+  /** Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. */
+  expression_unplug_state: new Topic("expression/unplug_state"),
   /** The eyes' receipt for a camera close the voice asked about (`{"close_receipt":N}`, #1802): the voice's token `close` and `released`, whether the last stop of the capture device returned without a f… */
   eyes_camera_closed: new Topic("eyes/camera_closed"),
+  /** The near face's height as a share of the picture's (`size`, 0 to 1), said by the eyes after each look that finds a face, with no picture, place or identity; read by the voice (someone at the lamp,… */
+  eyes_near: new Topic("eyes/near"),
   /** A change to the goals asked of the policy (#9152): `set` or `clear` of `quiet_hours`, `focus` (a window; clearing without one clears all) or `nudge_budget` (`per_hour` and `per_day`, the day's at l… */
   goals_set: new Topic("goals/set"),
   /** The person's goals, kept and published by the policy with `--gate-by-rule` (the core loop, #9152, policy.md): the quiet hours and focus windows (minutes after local midnight; one ending before it b… */
@@ -178,7 +186,7 @@ export const topics = Object.freeze({
   mic1_audio: new Topic("mic1/audio"),
   /** A block's header: sample rate, channels, sample format, the block's count. */
   mic2_audio: new Topic("mic2/audio"),
-  /** The same blocks, from the voice's sleep capture only while a hand's sleep listens for its name alone (`LAMP_SLEEP_HEARS_NAME`, migrate-P2), never on `mic2/audio`. */
+  /** Legacy audio topic. */
   mic2_sleep_audio: new Topic("mic2/sleep_audio"),
   /** A kept add-on's mood for `lamp-mood` (#2530): a clock stamp, the add-on, energy within ±0.1, warmth from 0 to 0.1, and `until_us` at most 10 minutes after the stamp. */
   mood_nudge: new Topic("mood/nudge"),
@@ -186,7 +194,7 @@ export const topics = Object.freeze({
   mood_state: new Topic("mood/state"),
   /** The lamp's name was heard in what its microphone hears: how sure the listener was, from 0 to 1, and how many milliseconds before this was sent the name began. */
   name_heard: new Topic("name/heard"),
-  /** A hearing that reached `lamp-name --near`'s lower bar (`LAMP_NAME_NEAR`), when it is over: its highest score, and how long before this was sent it reached that bar. */
+  /** Diagnostic event from `lamp-name --near` with the peak score and time since crossing its threshold. */
   name_near: new Topic("name/near"),
   /** The same hearing's first sign, as soon as the score reaches the listener's bar and while the name is still being said: the score so far, and how long ago it reached the bar. */
   name_rising: new Topic("name/rising"),
@@ -194,6 +202,8 @@ export const topics = Object.freeze({
   onboarding_pending: new Topic("onboarding/pending"),
   /** Actions session, persisted revision and up to eight source-owned light/volume ceilings */
   output_caps: new Topic("output/caps"),
+  /** Whether lamp-peek runs in monitor mode (`on`), said by lamp-peek every 5 s while it runs (on once its words socket listens; off at start in any other mode and when it stops), read by the voice and… */
+  peek_monitor: new Topic("peek/monitor"),
   /** What the policy decided (policy.md): what it was about, the choice, its probability, the decision model's answer to each question by the question's name, who decided, how long the asking took, whet… */
   policy_decisions: new Topic("policy/decisions"),
   /** privacy/observation */
@@ -206,6 +216,8 @@ export const topics = Object.freeze({
   reports_request: new Topic("reports/request"),
   /** Whether reports are being sent (`share`: the switch on and the person's choice, on unless they kept a no), how many wait (`queued`), and how the newest choice was made: `by` (`voice`, `app`, `setup`… */
   reports_state: new Topic("reports/state"),
+  /** Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. */
+  ring_unplug_state: new Topic("ring/unplug_state"),
   /** What the face at the desk shows, against the person's own sitting (#1678, eyes.md): `state` (`away`, `at_desk`, `leaning_in`, `head_down`; `leaning_back` and `sitting_low` were dropped after lamp-7… */
   room_activity: new Topic("room/activity"),
   /** Whether anyone is at the lamp (#1677, presence.md): `someone`, a face seen or a voice heard within 20 s (`RoomPresence::SOMEONE_WITHIN_S`), and `nobody_s`, how long nobody has been there in whole s… */
@@ -234,7 +246,7 @@ export const topics = Object.freeze({
   speaker_volume: new Topic("speaker/volume"),
   /** The sound the VOICE plays, put on the bus instead of into a sound card (`lamp-voice --speaker-device bus:speaker1`, for a developer's computer beside lamp-sim): the voice publishes it and a simulat… */
   speaker1_play: new Topic("speaker1/play"),
-  /** "Stop", "wait" or "hold on" was heard in what the microphone hears, by `lamp-name`'s `stop.onnx` with `--stop-least` (off unless set): the score at the step it first reached the bar, and how many m… */
+  /** Reserved. */
   stop_heard: new Topic("stop/heard"),
   /** How each piece of work handed over is going (tasks.md): the store, the run of the tasks part that counted the changes (counts begin again at each run), and for each task its engine, `AgentState`, s… */
   tasks_status: new Topic("tasks/status"),
@@ -272,7 +284,7 @@ export const topics = Object.freeze({
   voice_privacy: new Topic("voice/privacy"),
   /** Optional complete timing heartbeat with a positive audio generation and explicit resumable hold */
   voice_progress: new Topic("voice/progress"),
-  /** A line the voice held as a remark about the lamp in a busy room, its request's number alone, never its words (#4175). */
+  /** The request number of a held remark. */
   voice_remarked: new Topic("voice/remarked"),
   /** Text, whether it is finished, and the locale and the request's number if known. */
   voice_said: new Topic("voice/said"),
@@ -292,7 +304,7 @@ export const topics = Object.freeze({
   voice_turn_record: new Topic("voice/turn_record"),
   /** One answer's wait, end of speech decided to its first audio, in whole milliseconds (`after_ms`), for the report counters' `voice_turn_ms` (cloud.md, "Report counters") */
   voice_turn_time: new Topic("voice/turn_time"),
-  /** One snapshot of the moment from lamp-world (world.md, #9154), off unless `LAMP_WORLD=on`: `people_in_view`, `known_in_view` (a count, never who, never more than `people_in_view`) and `facing_lamp`;… */
+  /** One snapshot of the moment from lamp-world (world.md, #9154): `people_in_view`, `known_in_view` (a count, never who, never more than `people_in_vie`… */
   world_state: new Topic("world/state"),
 });
 

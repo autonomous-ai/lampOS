@@ -8,8 +8,7 @@
 use crate::name;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::{
-    fs,
-    io::{self, Read},
+    io,
     path::Path,
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -254,15 +253,12 @@ pub(crate) fn split<'a>(topic: &str, datagram: &'a [u8]) -> io::Result<(Header, 
 }
 
 /// What a topic's `latest` file holds, if there is one.
+/// Only a regular file, never through a link, never waited on (`files`).
 pub(crate) fn kept(path: &Path, topic: &str) -> io::Result<Option<(Header, Vec<u8>)>> {
-    let file = match fs::File::open(path) {
-        Ok(file) => file,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(error),
-    };
     // A file that is not one of ours could be any size.
-    let mut bytes = Vec::new();
-    file.take(MOST_BYTES as u64 + 1).read_to_end(&mut bytes)?;
+    let Some(bytes) = crate::files::read_regular(path, MOST_BYTES as u64)? else {
+        return Ok(None);
+    };
     let (header, payload) =
         split(topic, &bytes).map_err(|error| invalid(format!("{}: {error}", path.display())))?;
     Ok(Some((header, payload.to_vec())))

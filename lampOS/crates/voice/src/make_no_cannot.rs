@@ -106,15 +106,12 @@ pub const NEEDS_NET: &str = "internet:";
 
 /// Whether a make's model is told to answer [`NEEDS_NET`] for what only the
 /// internet tells: `LAMP_TASK_NET` on (`crate::skill_task_yes::net_on`), a
-/// made skill's code and a skill's tasks on (as [`made`] needs), and
+/// made skill's code on (as [`made`] needs), and
 /// `LAMP_UPLOAD_TO_AGENT` on, which a task asked for by its words is kept
 /// as. Off, the make's prompt and answers are as before: what only the
 /// internet tells is the model's `cannot:`.
 pub fn net_by_agent() -> bool {
-    crate::skill_task_yes::net_on()
-        && made_skill::scripts_on()
-        && crate::skill_task_yes::on()
-        && crate::upload_agent::on()
+    crate::skill_task_yes::net_on() && made_skill::scripts_on() && crate::upload_agent::on()
 }
 
 /// Whether the lamp makes tasks for its agent here, so a made skill whose
@@ -271,8 +268,8 @@ pub enum Uncovered {
     ServicesOff,
     /// A service the lamp doesn't know.
     ServiceUnknown,
-    /// A made skill's code (`LAMP_MADE_SCRIPTS`) or a skill's tasks
-    /// (`LAMP_SKILL_TASKS`) off: no task can be handed to the agent.
+    /// A made skill's code (`LAMP_MADE_SCRIPTS`) off: no task can be handed
+    /// to the agent.
     TasksOff,
     /// The camera or another grant that watches ([`WATCHING_GRANTS`]), for
     /// a task that runs by itself, on a trigger.
@@ -287,7 +284,7 @@ pub enum Uncovered {
     /// No time and no moment named for it to run.
     NoWhen,
     /// A reminder, the lamp's own timer: the model's `cannot:` with the
-    /// make's own refusal of one ([`reminder_rule`]).
+    /// make's own refusal of one ([`made_skill::REMINDER_INSTEAD`]).
     Reminder,
     /// A request longer than its read-back ([`task_cut`]) whose model's
     /// own words for it ([`task_kept`]) left out what it names twice: the
@@ -431,39 +428,6 @@ during = { from = \"08:00\", to = \"08:01\" }
 /// The request [`EXAMPLE`] is for.
 const EXAMPLE_ASKED: &str = "every morning at eight, tell me a joke";
 
-/// The sitting the lamp's own sip-of-water fires on, told the one more
-/// call with `LAMP_MAKE_REACTIONS_ONLY_DEEPSEEK` on (lamp-9adf, 18 Nov:
-/// "remind me to stretch when I've been sitting a long while" was made on
-/// someone getting up): sip-of-water's `for`, its once-a-sitting `rearm`
-/// and its `cooldown`, on the desk's presence, the one sitting a made
-/// trigger can say (`made_skill`'s check takes no `near` or `gap` on the
-/// faces). The model judges by meaning which one a request is.
-const SITTING: &str = " Someone has sat at the desk a long while, as the lamp's own \
-sip-of-water fires: \"room/presence\", \"someone\", equals true, for = \"30m\" (or the while the \
-request names), rearm = \"leaves\" (once a sitting, again only after they have left), \
-cooldown = \"30m\"; a long sitting is never a getting up, which runs only as they stand. \
-Someone coming back to the desk is an arrival, never the desk left.";
-
-/// One whole answer for a long sitting ([`SITTING`]), shown to the model
-/// with `LAMP_MAKE_REACTIONS_ONLY_DEEPSEEK` on: sip-of-water's sitting.
-const SAT_EXAMPLE: &str = "name: shoulder-roll
-grants: speak
-```skill.toml
-[permissions]
-topics = [\"room/presence\"]
-
-[trigger]
-topic = \"room/presence\"
-field = \"someone\"
-equals = true
-for = \"30m\"
-rearm = \"leaves\"
-cooldown = \"30m\"
-```";
-
-/// The request [`SAT_EXAMPLE`] is for.
-const SAT_EXAMPLE_ASKED: &str = "when I've sat at my desk a long while, remind me to stretch";
-
 /// A watch on outside data, told the one more call with
 /// `LAMP_MAKE_NO_CANNOT` on ([`watch_taught`]), after the reminder's
 /// refusal when that is told (#8079, lamp-9adf, 20 Nov: "Lamp, if Bitcoin goes under ninety thousand
@@ -478,8 +442,7 @@ const SAT_EXAMPLE_ASKED: &str = "when I've sat at my desk a long while, remind m
 /// (`lamp_skills::task::watch_tells`, #8089); a plain report every while
 /// ("every 2 hours, tell me the headlines", [`REPORT_EXAMPLE`]) writes
 /// none and is said every run (the Reviewer-lead's must-check on #8089).
-/// Never a reminder. The model judges by meaning which a request is, as
-/// for the sitting ([`SITTING`]); the lamp holds no list of words.
+/// Never a reminder. The model judges the meaning of the request.
 const WATCH: &str = " Something only the internet tells, with no topic of the lamp's (a \
 price, the weather, a web page, a count on a service), runs on the lamp's clock every while: \
 \"clock/local\", \"known\", equals true, cooldown = \"90m\" (or less often when the request asks, \
@@ -599,7 +562,7 @@ pub fn tells_once(answer: &str) -> bool {
 /// holds: the model's [`tells_once`], on a clock watch alone
 /// (`made_skill::is_clock_watch`), where lamp-skills tells it so. On any
 /// other trigger the line is left out, journaled, and every run is said.
-fn told_once(answer: &str, block: &str) -> bool {
+pub(crate) fn told_once(answer: &str, block: &str) -> bool {
     if !tells_once(answer) {
         return false;
     }
@@ -624,25 +587,8 @@ const ASKED_EXAMPLE_ASKED: &str =
 
 /// What the lamp's own model is told for the one more call: it picks the
 /// name, the fewest grants and when the task runs, never the task or code.
-/// With `LAMP_MAKE_REACTIONS_ONLY_DEEPSEEK` on (`made_skill::reactions_on`),
-/// where a make judged no quick reaction comes here first, it also refuses
-/// a reminder as the make's own brief does ([`reminder_rule`], the
-/// Reviewer-lead's P2 on #7764), and is told sip-of-water's sitting beside
-/// the triggers ([`SITTING`]) with a whole answer for it ([`SAT_EXAMPLE`]);
-/// off, as before. With `LAMP_MAKE_NO_CANNOT` on ([`watch_taught`]),
-/// whatever the reactions switch, it is told a watch on outside data on
-/// the lamp's clock, never a reminder, after the reminder's refusal when
-/// that is told ([`WATCH`], [`WATCH_EXAMPLE`], #8079); off, as before.
+/// With [`watch_taught`], include a clock watch on outside data.
 pub fn system() -> String {
-    let (reminder, sitting, sat_example) = if made_skill::reactions_on() {
-        (
-            reminder_rule(),
-            SITTING,
-            format!("\nAnd for \"{SAT_EXAMPLE_ASKED}\":\n\n{SAT_EXAMPLE}\n"),
-        )
-    } else {
-        (String::new(), "", String::new())
-    };
     let (watch, watch_example) = if watch_taught() {
         (
             WATCH,
@@ -668,30 +614,15 @@ pub fn system() -> String {
          [[trigger]]); else, when it runs only when the person asks for it or says something \
          to the lamp (\"when I say send my test note\"), no block but a line asks: and the \
          few words they will say, as they said them or, when they named none, a short phrase \
-         for the task, several joined by |. When it runs: {triggers}{sitting} Add no time of day the \
+         for the task, several joined by |. When it runs: {triggers} Add no time of day the \
          request didn't name. The grants, each only when the task needs it: {grants}. speak \
          whenever the agent tells the person anything aloud. When the task needs something \
          none of these grants gives, answer only this one line: needs: and what, in a few plain \
-         words (\"needs: paying for things\").{reminder}{watch} A whole answer, \
+         words (\"needs: paying for things\").{watch} A whole answer, \
          for \"{EXAMPLE_ASKED}\":\n\n{EXAMPLE}\n\nAnd for \"{ASKED_EXAMPLE_ASKED}\":\n\n\
-         {ASKED_EXAMPLE}\n{sat_example}{watch_example}",
+         {ASKED_EXAMPLE}\n{watch_example}",
         triggers = made_skill::TRIGGER_MEANINGS,
         grants = grants_told(),
-    )
-}
-
-/// The make's own refusal of a reminder ([`made_skill::REMINDER_IS_TIMER`],
-/// its `cannot:` ending [`made_skill::REMINDER_INSTEAD`]), told the one
-/// more call: a one-off reminder judged no quick reaction, or not judged in
-/// time, is refused ([`Uncovered::Reminder`]), never kept as a daily task.
-fn reminder_rule() -> String {
-    format!(
-        " {}. A request for one is answered with only this one line: {} then one short \
-         sentence said to the person, beginning \"{}\" and naming it, ending \"{}\"",
-        made_skill::REMINDER_IS_TIMER,
-        made_skill::CANNOT,
-        made_skill::CANT_YET,
-        made_skill::REMINDER_INSTEAD,
     )
 }
 
@@ -800,7 +731,7 @@ pub fn read(answer: &str) -> Result<Answer, String> {
         if let Some(rest) = after_head(trimmed, "needs:") {
             return Ok(Answer::Uncovered(missing(rest)));
         }
-        // Only the make's own refusal of a reminder ([`reminder_rule`]):
+        // Only the make's own refusal of a reminder ([`made_skill::REMINDER_INSTEAD`]):
         // any other `cannot:` is not the form, never said.
         if let Some(rest) = after_head(trimmed, made_skill::CANNOT) {
             if made_skill::briefs_reminder_refusal(rest) {
@@ -1376,15 +1307,7 @@ fn task_plain(request: &str) -> String {
 
 /// The whole task skill, as a model's answer: its `skill.toml` (the grants,
 /// the trigger's `block`, `[ask]` a nudge, one `do.task` of `words` running
-/// [`RUN`]), its `SKILL.md` named `name`, and [`RUN`] as [`SCRIPT`]. With
-/// `LAMP_MAKE_REACTIONS_ONLY_DEEPSEEK` on (`made_skill::reactions_on`, the
-/// first builder's 19:50 ruling on #6811), sip-of-water's guards
-/// (`made_skill::template_guards`) after the trigger: never in the middle
-/// of a conversation or with the head down. Off, as before. Never on a
-/// clock (`made_skill::CLOCK_TOPIC`): its one minute's run is never spent
-/// waiting on a guard ("tell me the BTC price at 9" with the owner head
-/// down at 9 still runs; Twelve's P1 on #7764, the first builder's 01:29
-/// and 02:41).
+/// [`RUN`]), its `SKILL.md` named `name`, and [`RUN`] as [`SCRIPT`].
 pub fn skill_text(name: &str, grants: &[String], block: &str, words: &str) -> String {
     skill_text_told(name, grants, block, words, false)
 }
@@ -1414,14 +1337,9 @@ pub fn skill_text_told(
         .filter(|grant| !["speak", "speaker"].contains(&grant.as_str()))
         .map(|grant| format!("\"{grant}\""))
         .collect();
-    let guards = if made_skill::reactions_on() && !on_the_clock(block) {
-        format!("{}\n\n", made_skill::template_guards())
-    } else {
-        String::new()
-    };
     format!(
         "```skill.toml\nkind = \"installable\"\nversion = \"1.0.0\"\ngrants = [{grants}]\n\n\
-         {block}\n\n{guards}[ask]\npolicy = \"nudge\"\n\n[[do]]\ntask = {{ task = \"{words}\", run = \
+         {block}\n\n[ask]\npolicy = \"nudge\"\n\n[[do]]\ntask = {{ task = \"{words}\", run = \
          \"{RUN}\"{tell} }}\n```\n\n```SKILL.md\n---\nname: {name}\ndescription: The lamp's agent \
          does a task you asked for.\n---\n\n# {name}\n\nThe lamp's agent does this task: \
          {words}\n```\n\n```{RUN}\n{SCRIPT}```\n",
@@ -1429,23 +1347,9 @@ pub fn skill_text_told(
     )
 }
 
-/// Whether `block`'s `[trigger]` is the lamp's own clock
-/// (`made_skill::CLOCK_TOPIC`).
-pub fn on_the_clock(block: &str) -> bool {
-    toml::from_str::<toml::Table>(block).is_ok_and(|table| {
-        table
-            .get("trigger")
-            .and_then(|trigger| trigger.get("topic"))
-            .and_then(toml::Value::as_str)
-            == Some(made_skill::CLOCK_TOPIC)
-    })
-}
-
 /// Whether the middle form teaches a watch on outside data ([`WATCH`],
 /// [`WATCH_REPAIR`], #8079): its own switch, `LAMP_MAKE_NO_CANNOT`
-/// ([`on`]), on in the product, whatever the reactions switch
-/// (`LAMP_MAKE_REACTIONS_ONLY_DEEPSEEK`), which the product doesn't set
-/// (the lead's read on #8079's round 1). Off, the form reached for what
+/// ([`on`]), on in the product. Off, the form reached for what
 /// only the internet tells ([`net_by_agent`]) is byte for byte as before.
 /// The keep is the same switch's (`made_skill::watch_here`): a clock watch
 /// the model answers on that path alone is refused as any clock trigger
@@ -1542,7 +1446,7 @@ pub fn made(
     named: Option<&str>,
     on_its_own: bool,
 ) -> Result<Made, Refused> {
-    if !made_skill::scripts_on() || !crate::skill_task_yes::on() {
+    if !made_skill::scripts_on() {
         return Err(Uncovered::TasksOff.refused());
     }
     let words = task_words(request);
@@ -1814,23 +1718,9 @@ mod tests {
         }
     }
 
-    /// The Reviewer-lead's P2 on #7764: with only quick reactions made by
-    /// DeepSeek, the one more call refuses a reminder as the make's own
-    /// brief does, and only that `cannot:` is read, as the lamp's own line;
-    /// any other is not the form. Off, the prompt is as before.
     #[test]
-    fn with_reactions_on_a_reminder_is_refused_as_the_brief_does() {
-        made_skill::set_reactions_here(Some(false));
+    fn a_reminder_refusal_is_read_as_the_lamps_timer() {
         assert!(!system().contains(made_skill::REMINDER_IS_TIMER));
-        made_skill::set_reactions_here(Some(true));
-        let told = system();
-        assert!(
-            told.contains(made_skill::REMINDER_IS_TIMER)
-                && told.contains(made_skill::REMINDER_INSTEAD)
-                && told.contains(made_skill::CANT_YET),
-            "{told}"
-        );
-        made_skill::set_reactions_here(None);
         let reminder = format!(
             "cannot: I can't do that yet: a reminder at nine. {}",
             made_skill::REMINDER_INSTEAD
@@ -1842,56 +1732,6 @@ mod tests {
             read("cannot: I can't do that yet: checking the weather."),
             Err(NOT_THE_FORM.to_owned())
         );
-    }
-
-    /// sip-of-water's own `[trigger]`, as the lamp ships it.
-    fn sip_of_waters_trigger() -> toml::Table {
-        let shipped: toml::Table =
-            toml::from_str(include_str!("../../../skills/sip-of-water/skill.toml")).unwrap();
-        shipped["trigger"].as_table().unwrap().clone()
-    }
-
-    /// lamp-9adf, 18 Nov: "remind me to stretch when I've been sitting a
-    /// long while" was made on someone getting up. With
-    /// `LAMP_MAKE_REACTIONS_ONLY_DEEPSEEK` on, the one more call is told the
-    /// sitting as sip-of-water fires on it, its `for`, its once-a-sitting
-    /// `rearm` and its `cooldown`, with a whole answer for a sat-a-while
-    /// ask, beside the arrival and the leaving; the model still judges by
-    /// meaning. Off, the prompt is as before.
-    #[test]
-    fn with_reactions_on_the_prompt_carries_sip_of_waters_sitting() {
-        made_skill::set_reactions_here(Some(false));
-        let before = system();
-        assert!(!before.contains(SAT_EXAMPLE), "{before}");
-        assert!(!before.contains("sip-of-water"), "{before}");
-        made_skill::set_reactions_here(Some(true));
-        let told = system();
-        made_skill::set_reactions_here(None);
-        assert!(told.contains(SAT_EXAMPLE), "{told}");
-        assert!(told.contains(SAT_EXAMPLE_ASKED), "{told}");
-        assert!(told.contains(made_skill::TRIGGER_MEANINGS), "{told}");
-        let sip = sip_of_waters_trigger();
-        for key in ["for", "rearm", "cooldown"] {
-            let line = format!("{key} = \"{}\"", sip[key].as_str().unwrap());
-            assert!(told.contains(&line), "{line}: {told}");
-        }
-        // The example is an answer the lamp keeps, its trigger
-        // sip-of-water's sitting on the desk's presence.
-        let Ok(Answer::Skill {
-            when: When::Trigger(block),
-            ..
-        }) = read(SAT_EXAMPLE)
-        else {
-            panic!("{SAT_EXAMPLE}")
-        };
-        let block: toml::Table = toml::from_str(&block_kept(&block).unwrap()).unwrap();
-        let trigger = block["trigger"].as_table().unwrap();
-        assert_eq!(trigger["topic"].as_str(), Some("room/presence"));
-        assert_eq!(trigger["field"].as_str(), Some("someone"));
-        assert_eq!(trigger["equals"].as_bool(), Some(true));
-        for key in ["for", "rearm", "cooldown"] {
-            assert_eq!(trigger.get(key), sip.get(key), "{key}");
-        }
     }
 
     #[test]
@@ -2082,7 +1922,6 @@ mod tests {
     fn a_task_only_asked_for_carries_the_words_read_back_alone() {
         set_on_here(Some(true));
         made_skill::set_scripts_here(Some(true));
-        crate::skill_task_yes::set_on_here(Some(true));
         crate::upload_agent::set_on_here(Some(true));
         let tail = "and then email the whole summary to my accountant";
         let long = format!(
@@ -2143,7 +1982,6 @@ mod tests {
             "{instructions}"
         );
         crate::upload_agent::set_on_here(None);
-        crate::skill_task_yes::set_on_here(None);
         made_skill::set_scripts_here(None);
         set_on_here(None);
     }
@@ -2157,7 +1995,6 @@ mod tests {
     fn a_task_only_asked_for_takes_the_name_the_person_gave() {
         set_on_here(Some(true));
         made_skill::set_scripts_here(Some(true));
-        crate::skill_task_yes::set_on_here(Some(true));
         crate::upload_agent::set_on_here(Some(true));
         let request = "when I ask for the dollar check, tell me the dollar to dong rate.";
         let answer = || Ok("name: rate-teller\ngrants: speak\nasks: dollar check".into());
@@ -2199,7 +2036,6 @@ mod tests {
             );
         }
         crate::upload_agent::set_on_here(None);
-        crate::skill_task_yes::set_on_here(None);
         made_skill::set_scripts_here(None);
         set_on_here(None);
     }
@@ -2336,9 +2172,10 @@ mod tests {
     #[test]
     fn a_timed_task_for_the_agent_is_kept_with_net_only_with_its_switch() {
         let all = |on: Option<bool>| {
+            // Exercise the net-only path without the gateway's separate grant.
+            crate::skill_task_yes::set_gateway_net_here(on.map(|_| false));
             crate::skill_task_yes::set_net_here(on);
             made_skill::set_scripts_here(on);
-            crate::skill_task_yes::set_on_here(on);
             crate::upload_agent::set_on_here(on);
             set_on_here(on.map(|_| false));
         };
@@ -2397,7 +2234,6 @@ mod tests {
         let all = |on: Option<bool>| {
             crate::skill_task_yes::set_net_here(on);
             made_skill::set_scripts_here(on);
-            crate::skill_task_yes::set_on_here(on);
             crate::upload_agent::set_on_here(on);
             set_on_here(on.map(|_| false));
         };
@@ -2433,7 +2269,6 @@ mod tests {
             std::thread::spawn(move || {
                 crate::skill_task_yes::set_net_here(Some(true));
                 made_skill::set_scripts_here(Some(true));
-                crate::skill_task_yes::set_on_here(Some(true));
                 crate::upload_agent::set_on_here(Some(true));
                 set_on_here(Some(no_cannot));
                 crate::skill_task_yes::set_gateway_net_here(Some(gateway));
@@ -2507,18 +2342,16 @@ mod tests {
         let all = |on: Option<bool>| {
             crate::skill_task_yes::set_net_here(on);
             made_skill::set_scripts_here(on);
-            crate::skill_task_yes::set_on_here(on);
             crate::upload_agent::set_on_here(on);
         };
         all(Some(true));
         set_on_here(Some(false));
         assert!(net_by_agent() && agent_tasks_made());
-        for off in 0..4 {
+        for off in 0..3 {
             all(Some(true));
             match off {
                 0 => crate::skill_task_yes::set_net_here(Some(false)),
                 1 => made_skill::set_scripts_here(Some(false)),
-                2 => crate::skill_task_yes::set_on_here(Some(false)),
                 _ => crate::upload_agent::set_on_here(Some(false)),
             }
             assert!(!net_by_agent(), "{off}");
@@ -2569,7 +2402,6 @@ mod tests {
     fn all_on(on: Option<bool>) {
         set_on_here(on);
         made_skill::set_scripts_here(on);
-        crate::skill_task_yes::set_on_here(on);
         crate::upload_agent::set_on_here(on);
     }
 
@@ -2804,58 +2636,6 @@ mod tests {
         }
     }
 
-    /// The first builder's 19:50 ruling on #6811 (the middle form): with
-    /// `LAMP_MAKE_REACTIONS_ONLY_DEEPSEEK` on, a task the lamp writes on a
-    /// trigger carries sip-of-water's three guards and still only its one
-    /// task step, no say; its cap takes it. Never on the lamp's clock
-    /// (Twelve's P1 on #7764, the first builder's 19 Nov 01:29 and 02:41):
-    /// "tell me the BTC price at 9" runs at 9 whatever the room does. Off,
-    /// as before, byte for byte.
-    #[test]
-    fn with_the_reactions_switch_a_task_on_a_trigger_keeps_the_guards_but_never_on_a_clock() {
-        crate::skill_task_yes::set_net_here(Some(true));
-        made_skill::set_scripts_here(Some(true));
-        crate::skill_task_yes::set_on_here(Some(true));
-        crate::upload_agent::set_on_here(Some(true));
-        set_on_here(Some(false));
-        let clock = EXAMPLE.split_once("```skill.toml\n").unwrap().1;
-        let clock = block_kept(clock.trim_end_matches("```")).unwrap();
-        assert!(on_the_clock(&clock), "{clock}");
-        let words = task_words("tell me the BTC price at 9");
-        let kept = covered(&grants(&["net", "speak"]), false).unwrap();
-        made_skill::set_reactions_here(Some(true));
-        let timed = skill_text("btc-price", &kept, &clock, &words);
-        assert!(!timed.contains("[[while]]"), "{timed}");
-        made_skill::set_reactions_here(Some(false));
-        assert_eq!(skill_text("btc-price", &kept, &clock, &words), timed);
-        let block = "[permissions]\ntopics = [\"room/presence\"]\n\n[trigger]\n\
-                     topic = \"room/presence\"\nfield = \"someone\"\nequals = true\n\
-                     for = \"30m\"\nrearm = \"leaves\"";
-        assert!(!on_the_clock(block));
-        let before = skill_text("btc-price", &kept, block, &words);
-        assert!(!before.contains("[[while]]"), "{before}");
-        made_skill::set_reactions_here(Some(true));
-        let text = skill_text("btc-price", &kept, block, &words);
-        let files = made_skill::files(&text).unwrap();
-        let table: toml::Table = toml::from_str(&files.toml).unwrap();
-        assert_eq!(table["while"].as_array().map(Vec::len), Some(3), "{text}");
-        let steps = table["do"].as_array().unwrap();
-        assert_eq!(steps.len(), 1);
-        assert_eq!(steps[0]["task"]["task"].as_str(), Some(words.as_str()));
-        assert!(!files.toml.contains("say"), "{text}");
-        let guards = format!("{}\n\n", made_skill::template_guards());
-        assert_eq!(text.replace(&guards, ""), before, "only the guards added");
-        let paced = made_skill::paced(&files.toml);
-        let capped = made_skill::capped(&paced);
-        assert!(capped.is_ok(), "{capped:?}");
-        made_skill::set_reactions_here(None);
-        crate::skill_task_yes::set_net_here(None);
-        made_skill::set_scripts_here(None);
-        crate::skill_task_yes::set_on_here(None);
-        crate::upload_agent::set_on_here(None);
-        set_on_here(None);
-    }
-
     /// lamp-9adf's answer for #8079's request: its trigger on a topic
     /// `price/bitcoin`, which no part of the lamp carries.
     const PRICED: &str = "name: bitcoin-watch
@@ -2892,12 +2672,10 @@ equals = true
         )
     }
 
-    /// Every switch the middle form needs, reactions among them, on (or
-    /// back to its default with `None`).
+    /// Configure the middle form for this thread.
     fn middle_on(on: Option<bool>) {
         all_on(on);
         crate::skill_task_yes::set_net_here(on);
-        made_skill::set_reactions_here(on);
     }
 
     /// [`made`] for #8079's request with the model answering `answers` in
@@ -2953,15 +2731,14 @@ equals = true
         made_skill::plainly(&files.toml).ok()
     }
 
-    /// #8079: with `LAMP_MAKE_REACTIONS_ONLY_DEEPSEEK` on, the one more
-    /// call is told a watch on outside data after the reminder's refusal,
+    /// #8079: The prompt includes a watch on outside data,
     /// with a whole answer for one the lamp keeps: a trigger on its own
     /// clock every 90 minutes, said so, for the lamp's agent's task alone.
     /// A poll more often than that, or with no task for the agent made
     /// here, is no watch. The middle form's switch off, the prompt is as
     /// before.
     #[test]
-    fn with_reactions_on_a_watch_on_outside_data_is_told_on_the_clock() {
+    fn a_watch_on_outside_data_is_told_on_the_clock() {
         middle_on(Some(true));
         set_on_here(Some(false));
         let before = system();
@@ -2972,12 +2749,7 @@ equals = true
         set_on_here(Some(true));
         let told = system();
         middle_on(None);
-        let reminder = told.find(made_skill::REMINDER_IS_TIMER).unwrap();
-        let watch = told.find(WATCH).unwrap();
-        assert!(
-            reminder < watch,
-            "the watch told after the reminder: {told}"
-        );
+        assert!(told.contains(WATCH));
         assert!(told.contains(WATCH_EXAMPLE), "{told}");
         let Ok(Answer::Skill {
             name,
@@ -2992,7 +2764,7 @@ equals = true
         // answer, never a `speak` of its own (#8651).
         assert_eq!(grants, ["net"]);
         let block = block_kept(&block).unwrap();
-        assert!(on_the_clock(&block), "{block}");
+        assert!(block.contains(made_skill::CLOCK_TOPIC), "{block}");
         middle_on(Some(true));
         assert!(!outside_trigger(&block), "{block}");
         for (every, said) in [
@@ -3132,7 +2904,7 @@ equals = true
     /// `tell: once_while_holding`, outside the block) is told once, and
     /// only on a clock watch; the report example has none and keeps every
     /// run's words; without it the skill is byte for byte as before. The
-    /// prompt carries both examples, with reactions on alone.
+    /// prompt carries both examples.
     #[test]
     fn only_a_watch_the_model_marked_is_told_once() {
         assert!(tells_once(WATCH_EXAMPLE));
@@ -3152,8 +2924,8 @@ equals = true
         assert!(told_once(WATCH_EXAMPLE, &block(WATCH_EXAMPLE)));
         assert!(!told_once(REPORT_EXAMPLE, &block(REPORT_EXAMPLE)));
         // On a trigger other than a clock watch, the line is left out.
-        let sat = format!("tell: once_while_holding\n{SAT_EXAMPLE}");
-        assert!(!told_once(&sat, &block(SAT_EXAMPLE)));
+        let sat = format!("tell: once_while_holding\n{SEATED}");
+        assert!(!told_once(&sat, &block(SEATED)));
         let words = task_words(REPORT_EXAMPLE_ASKED);
         let grants = grants(&["net", "speak"]);
         let report = block(REPORT_EXAMPLE);
@@ -3161,55 +2933,44 @@ equals = true
             skill_text_told("headlines", &grants, &report, &words, false),
             skill_text("headlines", &grants, &report, &words)
         );
-        // Both examples with the middle form's switch on, whatever the
-        // reactions switch; neither with it off.
-        for reactions in [true, false] {
-            middle_on(Some(true));
-            made_skill::set_reactions_here(Some(reactions));
-            let told = system();
-            for example in [WATCH_EXAMPLE, REPORT_EXAMPLE] {
-                assert!(told.contains(example), "{reactions}: {example}");
-            }
-            set_on_here(Some(false));
-            assert!(!system().contains(REPORT_EXAMPLE));
-            middle_on(None);
+        middle_on(Some(true));
+        let told = system();
+        for example in [WATCH_EXAMPLE, REPORT_EXAMPLE] {
+            assert!(told.contains(example), "{example}");
         }
+        set_on_here(Some(false));
+        assert!(!system().contains(REPORT_EXAMPLE));
+        middle_on(None);
     }
 
     /// #8079: a `cannot:` reminder is still the lamp's own timer when no
     /// trigger on what no topic carries came before it: a one-off reminder
     /// at once ("remind me at 5 pm to call the bakery") and one after a
-    /// trigger on a topic the lamp has, the reactions switch on or off.
+    /// trigger on a topic the lamp has.
     #[test]
     fn a_reminder_with_no_watch_before_it_is_still_the_lamps_timer() {
-        for reactions in [true, false] {
-            middle_on(Some(true));
-            made_skill::set_reactions_here(Some(reactions));
-            let bakery = format!(
-                "cannot: I can't do that yet: a reminder at five to call the bakery. {}",
-                made_skill::REMINDER_INSTEAD
-            );
-            let refused = || Err(Refused(Uncovered::Reminder.line(), None));
-            let (result, briefs, texts) = watch_made(&[bakery]);
-            assert_eq!((result, briefs.len(), texts.len()), (refused(), 1, 0));
-            let (result, briefs, _) = watch_made(&[SEATED.to_owned(), price_reminder()]);
-            assert_eq!((result, briefs.len()), (refused(), 2));
-            assert!(!briefs[1].contains(WATCH_REPAIR), "{}", briefs[1]);
-            middle_on(None);
-        }
+        middle_on(Some(true));
+        let bakery = format!(
+            "cannot: I can't do that yet: a reminder at five to call the bakery. {}",
+            made_skill::REMINDER_INSTEAD
+        );
+        let refused = || Err(Refused(Uncovered::Reminder.line(), None));
+        let (result, briefs, texts) = watch_made(&[bakery]);
+        assert_eq!((result, briefs.len(), texts.len()), (refused(), 1, 0));
+        let (result, briefs, _) = watch_made(&[SEATED.to_owned(), price_reminder()]);
+        assert_eq!((result, briefs.len()), (refused(), 2));
+        assert!(!briefs[1].contains(WATCH_REPAIR), "{}", briefs[1]);
+        middle_on(None);
     }
 
     /// #8079, the lead's read: the watch rule is the middle form's
-    /// (`LAMP_MAKE_NO_CANNOT`, on in the product), not the reactions
-    /// switch's, which the product doesn't set. With reactions off the one
-    /// more call is still told the watch and its whole answer (after the
+    /// (`LAMP_MAKE_NO_CANNOT`, on in the product). The next call includes a watch
     /// grants, as no reminder's refusal is told), a trigger on what no topic
     /// carries still gets the watch's repair, and a `cannot:` reminder after
     /// it is still asked again once as a watch and kept.
     #[test]
-    fn with_reactions_off_the_watch_is_still_told_and_a_reminder_after_it_asked_again() {
+    fn the_watch_is_told_and_a_reminder_after_it_asked_again() {
         middle_on(Some(true));
-        made_skill::set_reactions_here(Some(false));
         let told = system();
         assert!(!told.contains(made_skill::REMINDER_IS_TIMER), "{told}");
         let needs = told.find("needs: and what").unwrap();
@@ -3231,38 +2992,35 @@ equals = true
 
     /// #8079: with `LAMP_MAKE_NO_CANNOT` off, the middle form reached for
     /// what only the internet tells ([`net_by_agent`]) is byte for byte as
-    /// before, the reactions switch on or off: no watch in the prompt, no
+    /// before: no watch in the prompt, no
     /// watch's repair, and a `cannot:` reminder after a trigger on what no
     /// topic carries is refused as the lamp's timer.
     #[test]
     fn with_the_switch_off_the_prompt_and_the_repair_carry_no_watch() {
-        for reactions in [false, true] {
-            middle_on(Some(true));
-            set_on_here(Some(false));
-            made_skill::set_reactions_here(Some(reactions));
-            assert!(net_by_agent() && !on());
-            let told = system();
-            assert!(
-                !told.contains(WATCH) && !told.contains(WATCH_EXAMPLE),
-                "{reactions}: {told}"
-            );
-            let (result, briefs, texts) = watch_made(&[PRICED.to_owned(), price_reminder()]);
-            assert_eq!(result, Err(Refused(Uncovered::Reminder.line(), None)));
-            assert_eq!((briefs.len(), texts.len()), (2, 1), "{briefs:?}");
-            assert!(!briefs[1].contains(WATCH_REPAIR), "{}", briefs[1]);
-            // Nor is a clock watch the model answers on its own kept or
-            // said "Every …" on the net-only path (the review's P2 on
-            // #8079): the keep gate is the switch's too.
-            let Ok(Answer::Skill {
-                when: When::Trigger(block),
-                ..
-            }) = read(WATCH_EXAMPLE)
-            else {
-                panic!("{WATCH_EXAMPLE}")
-            };
-            let block = block_kept(&block).unwrap();
-            assert_eq!(heard(&block), None, "{reactions}: kept with the switch off");
-            middle_on(None);
-        }
+        middle_on(Some(true));
+        set_on_here(Some(false));
+        assert!(net_by_agent() && !on());
+        let told = system();
+        assert!(
+            !told.contains(WATCH) && !told.contains(WATCH_EXAMPLE),
+            "{told}"
+        );
+        let (result, briefs, texts) = watch_made(&[PRICED.to_owned(), price_reminder()]);
+        assert_eq!(result, Err(Refused(Uncovered::Reminder.line(), None)));
+        assert_eq!((briefs.len(), texts.len()), (2, 1), "{briefs:?}");
+        assert!(!briefs[1].contains(WATCH_REPAIR), "{}", briefs[1]);
+        // Nor is a clock watch the model answers on its own kept or
+        // said "Every …" on the net-only path (the review's P2 on
+        // #8079): the keep gate is the switch's too.
+        let Ok(Answer::Skill {
+            when: When::Trigger(block),
+            ..
+        }) = read(WATCH_EXAMPLE)
+        else {
+            panic!("{WATCH_EXAMPLE}")
+        };
+        let block = block_kept(&block).unwrap();
+        assert_eq!(heard(&block), None, "kept with the switch off");
+        middle_on(None);
     }
 }

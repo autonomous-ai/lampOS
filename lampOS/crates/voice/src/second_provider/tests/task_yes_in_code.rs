@@ -282,6 +282,9 @@ fn a_yes_taken_in_code_is_kept_as_a_handed_over_confirm_for_the_next_turn() {
     );
     assert!(crate::second_provider::TASK_HANDED_OVER.contains(tasks::CHECK));
     assert!(crate::second_provider::TASK_HANDED_OVER.contains("how far is it"));
+    // A repeated ask in the same words starts a new task (#10207).
+    assert!(crate::second_provider::TASK_HANDED_OVER.contains(tasks::START));
+    assert!(crate::second_provider::TASK_HANDED_OVER.contains("same words"));
     assert!(crate::second_provider::TASK_HANDED_OVER.len() < 256);
     drop(ready);
 

@@ -322,8 +322,11 @@ fn kept_logs_land_in_a_file_at_their_level_with_their_bus_identity() {
             "warn",
             "--seconds",
             // Counted from when it listens, and the logs go as soon as its
-            // socket is seen; it syncs once more as it ends (#1128).
-            "0.6",
+            // socket is seen; it syncs once more as it ends (#1128). Long
+            // enough for a loaded runner to declare the publisher and send
+            // all three: at 0.6 s the third came after it ended, "kept 1"
+            // (#9674, ARM64 run 48494471842, 10 Dec).
+            "3",
         ],
     );
     root.socket();

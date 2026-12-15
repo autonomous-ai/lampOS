@@ -95,8 +95,8 @@ tương thích; bộ kiểm tra nghiệm thu bên dưới từ chối mọi trư
 Caller chỉ là nhãn chẩn đoán, không cấp quyền. Chỉ ánh xạ bằng chứng kernel
 sang tên unit đã biết. Socket stream lấy peer bằng syscall; luồng báo cáo tra
 unit sau phản hồi. Peer đã thoát có thể thành `unknown`; đây không phải cơ
-chế xác thực. Body chỉ dùng thông tin caller-caps đã lấy sẵn; khi tắt caller-caps,
-caller là `unknown`, không thêm I/O file vào vòng servo. Control dùng `skill`
+chế xác thực. Body báo caller của các datagram mood và gaze
+là `unknown`, không thêm I/O file vào vòng servo. Control dùng `skill`
 cho lượt chạy đã xác thực, không xuất tên skill.
 
 ## Hàng đợi, lỗi và thời gian

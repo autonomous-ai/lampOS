@@ -236,19 +236,18 @@ mod tests {
         now[0] += 30.0 * COUNTS_A_TURN / 360.0;
         let m = relative(&model, now, 1.0);
         let from = crate::warp::source_of(&m, 160.0, 90.0, 320, 180).unwrap();
-        // The base turned by 30 degrees: the middle of the picture comes from the
-        // left of the old middle, and nearly the same height. sim-2's JS reference
-        // (the same maths, the model's own axes) gives (130.0, 94.8).
+        // The base turned by 30 degrees, clockwise from above (the model's yaw sign is -1): the middle of the
+        // picture comes from the right of the old middle, and nearly the same height. sim-2's JS reference
+        // (the same maths, the model's own axes) gives (190.0, 94.8).
         assert!(
-            from.0 < 160.0 && (from.0 - 160.0).abs() > 3.0 * (from.1 - 90.0).abs(),
+            from.0 > 160.0 && (from.0 - 160.0).abs() > 3.0 * (from.1 - 90.0).abs(),
             "{from:?}"
         );
         assert!(
-            (from.0 - 130.0).abs() < 6.0 && (from.1 - 94.8).abs() < 6.0,
+            (from.0 - 190.0).abs() < 6.0 && (from.1 - 94.8).abs() < 6.0,
             "{from:?}"
         );
-        // The yaw's sign is the model's (a CAD guess until a photo of a lamp checks it):
-        // no direction is asserted for it here. The pitch's is pinned by the next test.
+        // The yaw's sign is the model's, measured on lamp-75c9 (1 Dec). The pitch's is pinned by the next test.
     }
 
     #[test]

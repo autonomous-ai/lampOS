@@ -34,7 +34,7 @@ Take them from a real run on a lamp with the build above. No names, emails or re
 | "Claude Code has it, I'll tell you when it's done" | `docs/tasks.md:1735-1745` |
 | The lamp tells you at a good moment, unasked | `docs/tasks.md:1735-1745`; `LAMP_TASK_NEWS=skill`, `deploy/product/lamp-voice.service:338` |
 | A question from the helper is told; you answer at the computer | `docs/tasks.md:1750`, `:1777` |
-| Only the named helper gets the work | `deploy/product/lamp-voice.service:310` (`LAMP_TASKS_NAMED_ONLY=on`), `docs/switches.md:409` |
+| Only the named helper gets the work | `--tasks-named-only`, always on in the voice with the tasks part (`crates/voice/src/agent_tasks.rs`); `docs/tasks.md`, "Who gets the work" |
 | The lamp can't check the work | `docs/tasks.md:30-34` (completion is "unverified") |
 | Work goes to computers, not phones | `docs/tasks.md:1030`, `docs/switches.md:534`; a phone is a `viewer` session and only a `computer` or `team` session takes work: Harness `backend/src/lib/harnessSession.ts:95,158`, `adapterWs.ts:199`, `ssoAuth.ts:226-228` (checked by Mobile, openharness `1347c2481`). Harness can also run cloud machines for an account (`backend/src/routes/mobile.ts:56-63`) |
 | Install page and platforms | harness.autonomous.ai/desktop loads and offers the downloads (checked live by Mobile); macOS 12+, Windows 10/11 (unsigned), Ubuntu 22.04+: `website/src/app/desktop/DesktopDownload.tsx:28-35`, `website/src/lib/desktopPlatform.ts:40-63` |
@@ -49,7 +49,7 @@ Take them from a real run on a lamp with the build above. No names, emails or re
 | After a yes the lamp looks at once for the computers; the targets file is read again each minute | `docs/tasks.md:1237-1238`, `:986-988` |
 | The lamp says plainly when Harness or a computer is missing | `docs/tasks.md:1015-1020` (`handovers_off`: `no_harness`, `no_computer`, `not_signed_in`) |
 | The Harness window can be closed; the service keeps running; after a restart, Windows starts it again, a Mac or Linux needs Harness opened once (or `harness service install`) | Harness `cli/src/cli.ts:1721-1729`, `desktop/macos/Runner/AppDelegate.swift:55`, `desktop/lib/core/windows_status_tray.dart:11`, `cli/scripts/install.ps1:450`, `cli/src/harnessd/platform.ts:132-141` (checked by Mobile) |
-| The Harness version the build installs, held there | 0.5.39: `crates/update/src/harness_install/product.rs:51`; `LAMP_HARNESS_HOLD_UPDATES` (`docs/switches.md:455`, off today). Not on the page |
+| The Harness version the build installs, held there | 0.5.39: `crates/update/src/harness_install/product.rs:51`; held by lamp-tasks (docs/tasks.md, "Harness held at its pinned version"). Not on the page |
 | Sign-in is Harness's own; the lamp only passes the person's answer on | `docs/tasks.md:9-15` (Tasks implements no pairing, login or credential) |
 
 ### Left out because it is not proven

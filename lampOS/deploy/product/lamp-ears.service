@@ -24,7 +24,6 @@ Environment=LAMP_PRIVACY_CONTROLS=on
 # from mic1, no audio written, at most one patch under 2 s in memory; music sway (#2834) reads `scores.music` (the
 # lead's ask on #5748, 9 Nov). YAMNet's two files, our own conversion (#6232, tools/yamnet-convert.sh), are pinned in
 # classes.rs and placed by models.json; a lamp without them publishes `invalid_model`.
-Environment=LAMP_EARS_CLASSES=on
 Environment=LAMP_EARS_CLASSES_MODEL=/opt/lampOS/ears/models/yamnet.onnx
 # LAMP_NOTICING_BY_DEFAULT: its why and rules are its row in docs/switches.md (#7767). The same line in lamp-seen,
 # lamp-eyes, lamp-ears, lamp-skills, lamp-cloud, lamp-setup, lamp-setup-change@ and lamp-voice.
@@ -33,6 +32,8 @@ Environment=LAMP_NOTICING_BY_DEFAULT=on
 # card's `Mic` capture 4 (-8 dB), lamp-4ace's. lamp-75c9 was left at 20 (+8 dB) and its quiet read 16 dB louder,
 # -37.6 against -53.6 at 4. Said once in the journal at each start; a lamp without the card starts ears all the same.
 ExecStartPre=-/usr/bin/amixer -c device_cmedia sset Mic capture 4
+# camera/image's folder: only the units that read the camera see it (#10152).
+InaccessiblePaths=-/run/lampos-eyes-image
 ExecStart=/opt/lampOS/ears/current/lamp-ears --device plug:device_micro1 --rise-db 30 --bus-root /run/lampos-bus
 Restart=on-failure
 RestartSec=5s

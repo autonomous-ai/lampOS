@@ -1,0 +1,15 @@
+group                  topics  listed  spoke  as documented
+Body                       15      14     10             10
+Brain                      40      25      8              8
+Light                      10      10      6              6
+People and the room        13      13      3              3
+Privacy                     3       0      0              0
+Senses                     20      16      4              4
+System                     13      12      8              8
+Voice                      28      22     10             10
+all                       142     112     49             49
+services listed: 24 of 24
+listed but not listened to (sound, pictures, people): 27
+missing topics: actions/coverage, actions/done, addon/ask, addon/decision, addon/proposal, apps/said, attachments/arrived, camera/image, chat/in, chat/out, devices/answer, devices/ask, devices/event, goals/set, goals/state, logs, mic1/audio, mic2/sleep_audio, mood/nudge, privacy/observation, privacy/state, privacy/switch, speaker1/play, stop/heard, voice/permission, voice/remarked, voice/tone, voice/turn_accounting, voice/turn_time, world/state
+listed with no type and not heard, so perhaps nobody writes them (14): attention/addressed, humans/doing_more, humans/hands/tracked, humans/posture, lamp/pause, memory/forgot, messages/out, mood/state, selftest/speaker/request, tasks/step, update/check, update/engine_install, voice/arrival, voice/turn_record
+py exit 0

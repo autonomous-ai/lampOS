@@ -9,10 +9,11 @@
 //! detector, on that second socket for lamp-eyes alone (`lamp_npu::faces`,
 //! #8964), and the eyes' face mesh (`mesh`) and face print (`print`) on the
 //! same socket: in the product while `LAMP_EYES_NPU` in its own environment
-//! is `shadow` or `on` (`,mesh` for the mesh, `,print` for the print), the
-//! models fetched from the Store as `pose`'s is; for development with
-//! `--faces-model` (and `--faces-mesh-model`, `--faces-print-model`), files
-//! copied by hand. Without `--faces-socket`, or with it alone and the switch
+//! is `shadow` or `on` (`,mesh` for the mesh, `,print` for the print,
+//! `,asd` for Light-ASD's two encoders, #9157), the models fetched from the
+//! Store as `pose`'s is; for development with `--faces-model` (and
+//! `--faces-mesh-model`, `--faces-print-model`, `--faces-asd-visual-model`
+//! with `--faces-asd-audio-model`), files copied by hand. Without `--faces-socket`, or with it alone and the switch
 //! off, nothing of it runs.
 //!
 //! `lamp-npu print-check`: aligned faces kept as files through `print`'s own
@@ -40,9 +41,10 @@ use std::{
 const USAGE: &str = "usage: lamp-npu serve [--socket PATH] [--state DIR] [--bus-root DIR] [--board TARGET]\n\
      \x20                     [--models-url https://HOST/PATH --models-host HOST] [--skills DIR] [--store-key FILE]\n\
      \x20                     [--apps DIR] [--library PATH] [--device PATH] [--idle-s N]\n\
-     \x20                     [--faces-socket PATH [--faces-model PATH [--faces-mesh-model PATH] [--faces-print-model PATH]]]\n\
+     \x20                     [--faces-socket PATH [--faces-model PATH [--faces-mesh-model PATH] [--faces-print-model PATH]\n\
+     \x20                       [--faces-asd-visual-model PATH --faces-asd-audio-model PATH]]]\n\
      \x20      lamp-npu print-check --model PATH --crops DIR --out DIR [--library PATH] [--device PATH]\n\
-     \x20      lamp-npu pack --key-file PRIVATE --model FILE --id ID --head HEAD --licence SPDX [--board TARGET] [--op pose|faces|mesh|print] --out DIR\n\
+     \x20      lamp-npu pack --key-file PRIVATE --model FILE --id ID --head HEAD --licence SPDX [--board TARGET] [--op pose|faces|mesh|print|asd_visual|asd_audio] --out DIR\n\
      \x20      lamp-npu pose [--socket PATH] JPEG\n\
      \x20      lamp-npu status [--socket PATH]";
 
@@ -117,6 +119,8 @@ fn serve_command(args: &[String]) -> Result<(), String> {
             "faces-model",
             "faces-mesh-model",
             "faces-print-model",
+            "faces-asd-visual-model",
+            "faces-asd-audio-model",
         ],
     )?;
     if !words.is_empty() {
@@ -151,6 +155,11 @@ fn serve_command(args: &[String]) -> Result<(), String> {
         flags.get("faces-mesh-model").map(String::as_str),
         flags.get("faces-print-model").map(String::as_str),
         wanted,
+    )?;
+    let faces_settings = faces::Settings::with_asd_paths(
+        faces_settings,
+        flags.get("faces-asd-visual-model").map(String::as_str),
+        flags.get("faces-asd-audio-model").map(String::as_str),
     )?;
     let source = match (flags.get("models-url"), flags.get("models-host")) {
         (Some(url), Some(host)) => Some(Source::new(url, host)?),
@@ -299,7 +308,7 @@ fn start_faces(
         faces::Origin::Store => "from the Store".to_owned(),
     };
     eprintln!(
-        "[lamp-npu] faces on {} for {} only (model {}{}{})",
+        "[lamp-npu] faces on {} for {} only (model {}{}{}{})",
         socket.display(),
         faces::EYES_UNIT,
         said(&settings.model),
@@ -310,7 +319,15 @@ fn start_faces(
         settings
             .print_model
             .as_ref()
-            .map_or(String::new(), |print| format!(", print {}", said(print)))
+            .map_or(String::new(), |print| format!(", print {}", said(print))),
+        settings
+            .asd_models
+            .as_ref()
+            .map_or(String::new(), |(visual, audio)| format!(
+                ", Light-ASD visual {} and audio {}",
+                said(visual),
+                said(audio)
+            ))
     );
     let may = faces::eyes_only(Some(rustix::process::geteuid().as_raw()));
     let serving = faces.clone();

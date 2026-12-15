@@ -8,7 +8,7 @@
 //! carries words ([`VoiceExchange::without_words`]): the tools' names, the
 //! request's number and the stages' times only. Its words (what was sent,
 //! the reply, a call's arguments and result) go only to lamp-peek's own
-//! words socket, only while its monitor flag is there, and only for a turn
+//! words socket, only while it is in monitor mode, and only for a turn
 //! the lamp answered (`lamp_ipc::monitor`).
 use crate::{DECISION_MOST_TOOL_BYTES, Invalid, cut_whole_chars};
 use lamp_bus::{Declaration, Kind};

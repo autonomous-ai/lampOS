@@ -25,6 +25,14 @@
 //! a late first byte, or a first event late after a first byte on time,
 //! the relay holding the stream back.
 //!
+//! Each request's line also says which of the name's addresses its
+//! connection went to, as `address=R/N`: its place among the N the name
+//! resolved to, sorted, never the address (#9658, 12 Dec: the near relay
+//! answered on a ~40 ms or a ~175 ms round trip, by connection). It takes
+//! them in the voice's clients' order ([`net::race`]): the first to
+//! open in a race first, kept for the name, so `dns_ms` holds a race's
+//! first opening when one runs, and the race's journal line is in the run.
+//!
 //! Two things it is not. The lamp's request has no memory note, facts,
 //! time line or the route's notes, so its `bytes=` is under a real turn's:
 //! read it beside the route's own `chat request` journal line. And every
@@ -44,7 +52,7 @@
 //! With `--sizes` (#2135; the first builder on #1722, 20 Oct 16:30), each
 //! target is asked the lamp's request three ways instead of `lamp` and
 //! `small` ([`Size::SIZES`]): as it is, given only the functions
-//! `LAMP_SECOND_FEW_TOOLS=on` gives a first round, and with its character
+//! selected by `worker::few_tools`, and with its character
 //! cut in half ([`half`]). Each size's medians, then each smaller one's less
 //! the lamp's, say whether trimming the first request brings DeepSeek's
 //! first token sooner. Every run on connections of their own begins on the
@@ -87,9 +95,9 @@ use serde_json::Value;
 use std::{
     ffi::OsStr,
     io::{self, Read, Write},
-    net::{TcpStream, ToSocketAddrs},
+    net::{SocketAddr, TcpStream, ToSocketAddrs},
     path::Path,
-    sync::Arc,
+    sync::{Arc, OnceLock},
     time::{Duration, Instant},
 };
 use tokio_tungstenite::tungstenite;
@@ -109,8 +117,7 @@ pub const SMALL: &str = "You are a desk lamp. Answer in one short sentence.";
 pub enum Size {
     Lamp,
     Small,
-    /// The lamp's, given only the few functions `LAMP_SECOND_FEW_TOOLS=on`
-    /// gives a spoken turn's first round (`worker::few_tools`).
+    /// The lamp's, given only the subset from `worker::few_tools`.
     Few,
     /// The lamp's, with its character cut to the first half ([`half`]).
     Half,
@@ -280,10 +287,44 @@ fn piece(
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Times {
     pub dns: u64,
+    /// Which of the name's addresses the connection went to ([`Address`]).
+    pub address: Option<Address>,
     pub tcp: u64,
     pub tls: u64,
     pub send: u64,
     pub answer: Answer,
+}
+
+/// Which of the addresses the name resolved to a connection went to: its
+/// place among them in sorted order, from 1, and how many there were
+/// (#9658, 12 Dec: on lamp-dbda the near relay answered on a ~40 ms or a
+/// ~175 ms round trip, by connection). Never the address itself, so a run's
+/// lines can be posted as they are.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Address {
+    pub rank: usize,
+    pub of: usize,
+}
+
+impl Address {
+    /// `chosen`'s place among `all`, sorted and without repeats.
+    fn among(chosen: SocketAddr, all: &[SocketAddr]) -> Self {
+        let mut sorted = all.to_vec();
+        sorted.sort_unstable();
+        sorted.dedup();
+        let rank = sorted
+            .iter()
+            .position(|a| *a == chosen)
+            .map_or(0, |at| at + 1);
+        Self {
+            rank,
+            of: sorted.len(),
+        }
+    }
+
+    fn shown(address: Option<Self>) -> String {
+        address.map_or_else(|| "none".to_owned(), |a| format!("{}/{}", a.rank, a.of))
+    }
 }
 
 /// What the response said as it came, in ms from the request's last byte.
@@ -326,11 +367,12 @@ impl Times {
     pub fn shown(&self, bytes: usize, reading: Reading) -> String {
         let a = &self.answer;
         let steps = format!(
-            "bytes={bytes} status={} dns_ms={} tcp_ms={} tls_ms={} send_ms={} first_byte_ms={}",
+            "bytes={bytes} status={} dns_ms={} tcp_ms={} tls_ms={} address={} send_ms={} first_byte_ms={}",
             a.status,
             self.dns,
             self.tcp,
             self.tls,
+            Address::shown(self.address),
             self.send,
             shown(a.first_byte),
         );
@@ -595,6 +637,54 @@ pub fn ask(wired: &Wired, tls: Option<Arc<rustls::ClientConfig>>) -> io::Result<
     Ok(times)
 }
 
+/// `host`'s addresses for `port`, in the order the voice's `net` clients
+/// take them ([`net::race`], #9658): its first to open in a race first, kept
+/// for the name across the run's connections, as the voice keeps it. The
+/// race's journal line goes to the probe's output. An address given as one
+/// (a test's) is taken as it is.
+fn ordered(host: &str, port: u16) -> io::Result<Vec<SocketAddr>> {
+    if host.parse::<std::net::IpAddr>().is_ok() {
+        return Ok((host, port).to_socket_addrs()?.collect());
+    }
+    // A runtime of the probe's own, on a thread of its own for the run, so
+    // a race's tries still going when it gives back are told when they end.
+    static RUNTIME: OnceLock<Option<tokio::runtime::Handle>> = OnceLock::new();
+    let Some(runtime) = RUNTIME
+        .get_or_init(|| {
+            let (handle, given) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                else {
+                    return;
+                };
+                let _ = handle.send(runtime.handle().clone());
+                runtime.block_on(std::future::pending::<()>());
+            });
+            given.recv().ok()
+        })
+        .as_ref()
+    else {
+        return Err(io::Error::other("no runtime for the race"));
+    };
+    let (answer, answered) = std::sync::mpsc::channel();
+    let name = host.to_owned();
+    runtime.spawn(async move {
+        let _ = answer.send(net::race::Race::lamps().order(&name).await);
+    });
+    let found = answered
+        .recv()
+        .map_err(|_| io::Error::other("the race stopped"))??;
+    Ok(found
+        .into_iter()
+        .map(|mut address| {
+            address.set_port(port);
+            address
+        })
+        .collect())
+}
+
 /// A connection made by hand to one service, for one request or several.
 pub struct Connection {
     stream: Box<dyn ReadWrite>,
@@ -619,12 +709,12 @@ impl Connection {
             .port_or_known_default()
             .ok_or_else(|| io::Error::other("no port"))?;
         let from = Instant::now();
-        let address = (host, port)
-            .to_socket_addrs()
-            .map_err(step("dns"))?
-            .next()
+        let all = ordered(host, port).map_err(step("dns"))?;
+        let address = *all
+            .first()
             .ok_or_else(|| io::Error::other("dns: no address"))?;
         times.dns = ms(from);
+        times.address = Some(Address::among(address, &all));
         let from = Instant::now();
         let mut tcp = TcpStream::connect_timeout(&address, CONNECT).map_err(step("tcp"))?;
         times.tcp = ms(from);
@@ -972,9 +1062,7 @@ fn chat_targets(
             println!("wire target=relay:{}", relay.told());
             targets.push(("relay", kinds(relay.url(), config.llm_key.expose())?));
         }
-        None => println!(
-            "wire target=relay: left out: no deepseek_base_url (systemd-run does not carry the voice unit's LAMP_SECOND_DEEPSEEK_BASE_URL: give it with -E)"
-        ),
+        None => println!("wire target=relay: left out: no deepseek_base_url configured"),
     }
     match unit_credential(credentials, DEEPSEEK_CREDENTIAL) {
         Ok(key) => targets.push((
@@ -990,8 +1078,7 @@ fn chat_targets(
 }
 
 /// The chat `size` is asked on: every function in `all` but for `small`,
-/// which has none, and for `few` only those `LAMP_SECOND_FEW_TOOLS=on`
-/// gives a first round (`worker::few_tools`).
+/// which has none, and for `few` only those from `worker::few_tools`.
 pub fn size_chat(
     base: &str,
     model: &str,
@@ -1210,10 +1297,14 @@ pub fn kept_arms(
                     connection = None;
                 }
                 if answer.status == 200 {
+                    // Every request on the connection says where it went.
                     let mut times = if arm == Arm::First {
                         connected
                     } else {
-                        Times::default()
+                        Times {
+                            address: connected.address,
+                            ..Times::default()
+                        }
                     };
                     times.send = send;
                     times.answer = answer;
@@ -1480,11 +1571,12 @@ pub fn http_kept(
 pub fn socket_shown(times: &Times, bytes: usize) -> String {
     let a = &times.answer;
     format!(
-        "bytes={bytes} status={} dns_ms={} tcp_ms={} tls_ms={} upgrade_ms={} first_audio_ms={} done_ms={} audio_bytes={}",
+        "bytes={bytes} status={} dns_ms={} tcp_ms={} tls_ms={} address={} upgrade_ms={} first_audio_ms={} done_ms={} audio_bytes={}",
         a.status,
         times.dns,
         times.tcp,
         times.tls,
+        Address::shown(times.address),
         times.send,
         shown(a.audio),
         a.done,
@@ -1529,14 +1621,9 @@ pub fn socket_less_http(label: &str, socket: &Kept, http: &Kept) -> String {
     )
 }
 
-/// The model `--wire --socket` asks for: `LAMP_SECOND_SPEECH_SOCKET_MODEL`
-/// when set and not blank, as the route's socket reads it (`Tts::new`), so
-/// the probe times the model the voice would; else ElevenLabs' default, as
-/// the socket's is (`Tts::socket_model`), never the config's `tts_model`.
-fn socket_model(environment: Option<String>) -> String {
-    environment
-        .filter(|model| !model.trim().is_empty())
-        .unwrap_or_else(|| net::default_model(TtsProvider::ElevenLabs).to_owned())
+/// The socket probe uses the provider default.
+fn socket_model() -> String {
+    net::default_model(TtsProvider::ElevenLabs).to_owned()
 }
 
 /// `--wire --socket`: each run, each target, one piece on a kept HTTP
@@ -1553,8 +1640,7 @@ fn run_socket(second_config: &Path, runs: u32, routes: &Routes) -> io::Result<()
         );
         return Ok(());
     }
-    let model =
-        socket_model(std::env::var(crate::second_provider::SPEECH_SOCKET_MODEL_ENVIRONMENT).ok());
+    let model = socket_model();
     let voice = config.tts_voice.as_deref();
     let mut targets: Vec<(&'static str, String, String)> = Vec::new();
     let relay = super::speech_relay(&config, routes);
@@ -1666,23 +1752,9 @@ mod tests {
     use super::*;
     use std::collections::VecDeque;
 
-    /// `--wire --socket` asks for the socket's own model when it is set,
-    /// as the route's socket does; blank or unset, the default, as the
-    /// socket's is.
     #[test]
-    fn socket_model_prefers_the_socket_switch() {
-        assert_eq!(
-            socket_model(Some("eleven_v4_turbo".to_owned())),
-            "eleven_v4_turbo"
-        );
-        assert_eq!(
-            socket_model(Some("  ".to_owned())),
-            net::default_model(TtsProvider::ElevenLabs)
-        );
-        assert_eq!(
-            socket_model(None),
-            net::default_model(TtsProvider::ElevenLabs)
-        );
+    fn socket_model_uses_the_provider_default() {
+        assert_eq!(socket_model(), net::default_model(TtsProvider::ElevenLabs));
     }
 
     /// A chat request of `body` to `url`, as the route's key header gives it.
@@ -2039,10 +2111,54 @@ mod tests {
         assert_eq!((answer.status, answer.events), (200, 2));
         assert!(answer.gap().unwrap() >= 50, "{answer:?}");
         assert_eq!(answer.words, answer.second_event);
+        let shown = times.shown(body.len(), Reading::Events);
+        assert!(shown.starts_with("bytes=27 status=200 dns_ms="), "{shown}");
+        // 127.0.0.1 is the name's one address (#9658).
+        assert!(shown.contains(" address=1/1 send_ms="), "{shown}");
+    }
+
+    /// #9658: an address is taken as it is; a name's addresses come in the
+    /// `net` clients' order, each with the port asked for. `localhost`'s
+    /// race on 443 opens nothing here, so its order is the resolver's.
+    #[test]
+    fn addresses_come_in_the_relay_clients_order_with_the_port_asked_for() {
+        assert_eq!(
+            ordered("127.0.0.1", 8443).unwrap(),
+            vec!["127.0.0.1:8443".parse::<SocketAddr>().unwrap()]
+        );
+        let found = ordered("localhost", 8443).unwrap();
+        assert!(!found.is_empty());
         assert!(
-            times
-                .shown(body.len(), Reading::Events)
-                .starts_with("bytes=27 status=200 dns_ms=")
+            found
+                .iter()
+                .all(|a| a.port() == 8443 && a.ip().is_loopback()),
+            "{found:?}"
+        );
+        let resolved: std::collections::HashSet<SocketAddr> =
+            ("localhost", 8443).to_socket_addrs().unwrap().collect();
+        assert_eq!(found.len(), resolved.len());
+    }
+
+    /// #9658 (12 Dec): a connection's address is told as its place among the
+    /// name's addresses, sorted and without repeats, never as the address.
+    #[test]
+    fn a_connections_address_is_told_by_its_place_among_the_names() {
+        let a: SocketAddr = "192.0.2.7:443".parse().unwrap();
+        let b: SocketAddr = "192.0.2.3:443".parse().unwrap();
+        let c: SocketAddr = "[2001:db8::1]:443".parse().unwrap();
+        assert_eq!(Address::among(a, &[a, b, c, b]), Address { rank: 2, of: 3 });
+        assert_eq!(Address::among(b, &[a, b]), Address { rank: 1, of: 2 });
+        let times = Times {
+            address: Some(Address { rank: 2, of: 3 }),
+            ..Times::default()
+        };
+        let shown = times.shown(0, Reading::Events);
+        assert!(shown.contains(" tls_ms=0 address=2/3 send_ms="), "{shown}");
+        assert!(!shown.contains("192.0.2"), "{shown}");
+        assert!(
+            Times::default()
+                .shown(0, Reading::Audio)
+                .contains(" address=none ")
         );
     }
 
@@ -2095,8 +2211,8 @@ mod tests {
     }
 
     /// `--sizes` (#2135): the lamp's request three ways, the same but for
-    /// what is asked. `few` is given only what `LAMP_SECOND_FEW_TOOLS=on`
-    /// gives a first round, `more_functions` among them; `half` has the
+    /// what is asked. `few` is given only the functions from
+    /// `worker::few_tools`, `more_functions` among them; `half` has the
     /// first half of the character and every function.
     #[test]
     fn the_lamps_three_sizes_differ_only_in_their_functions_or_character() {
@@ -2202,6 +2318,7 @@ mod tests {
     fn the_summary_gives_each_steps_median_and_the_relays_extra() {
         let times = |tcp, first_byte| Times {
             dns: 1,
+            address: None,
             tcp,
             tls: 2 * tcp,
             send: 1,
@@ -2421,6 +2538,7 @@ mod tests {
     fn a_speech_summary_gives_its_first_audio_and_its_end() {
         let times = |first_byte, audio| Times {
             dns: 1,
+            address: None,
             tcp: 10,
             tls: 20,
             send: 1,

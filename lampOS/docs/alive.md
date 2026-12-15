@@ -53,8 +53,8 @@ changed):
   rest shifts by one of a few small moves (the old runtime's 10 s `idle`
   clip, a look up, a dip; a tilt either way only on a head that tilts
   standing, which lamp-4ace's does not) after a random wait of 40 s to 3 min
-  (`docs/body.md`, since 2026-10-16). With `LAMP_BODY_PRESENCE=on` (#7301,
-  on in the product) a standing lamp stays up while someone is at it, for
+  (`docs/body.md`, since 2026-10-16). With presence (#7301)
+  a standing lamp stays up while someone is at it, for
   at most 15 quiet minutes, and shifts every 20 to 60 s, livelier for a few
   minutes after talk or an arrival, with a sixth move that sags the arm
   toward its fold (`docs/body.md`, "Someone at the lamp"). While a body clip plays, Expression's
@@ -80,11 +80,10 @@ changed):
 | Waking | Its name (with `LAMP_REST_THROUGH_SOUNDS=on`, asleep for the night, a stir instead); a tap, double tap or stroke (an enabled `controls/gesture` that is not a long press); a reminder newly due (`schedule/due`, once each); the voice thinking or speaking (with `LAMP_REST_THROUGH_SOUNDS=on` in `lamp-expression`, asleep for the night, speaking only, #1672: see below); outside the night, the first face seen | A stretch of 2.7 s: the head rises 0.065 rad by 0.9 s, tilts 0.04 and turns 0.03 by 1.5 s (the turn only where the body takes it, outside rest), and settles, while the bow and the rest of the plan cross back over |
 | Energy | Always | One number, 0 to 1 (0.5 in the catalogue): the same moves 0.7 to 1.3 times as large and 1.25 to 0.75 times as long. Where Mood runs, its liveliness (`lamp_msgs::mood_liveliness`, -0.5 to 0.5: its breath's pace laid on that range, 0 when calm and awake) is added to the catalogue's, within 0 to 1: livelier with energy, quieter dozing and asleep, exactly where the breath is quicker or slower (#1670). The breath's period is the lamp's one breath, so it stays with the ring |
 
-With `LAMP_NIGHT_ASLEEP_FACE=on` (#3748), the ring shows the same asleep
+Since #3748, the ring shows the same asleep
 face as a hand's sleep while Expression says `asleep` in `expression/state`,
 fading in 1.5 s into the sleep and out on waking; the person's light, on,
 wins ([ring-choreography.md](ring-choreography.md), "The night's sleep").
-Without it the ring keeps its resting face at Mood's Asleep pace.
 
 Woken, it falls asleep again only after nobody again for the whole 15
 minutes.
@@ -225,12 +224,12 @@ the same way. Tests in `night_sleep.rs`:
 `a_dead_claimer_passes_the_night_to_the_fallback_with_no_lift`; with the
 handover made a release, the first two fail.
 
-**The claim.** With `LAMP_SKILL_ROUTINES=on`, lamp-skills says
+**The claim.** lamp-skills says
 `expression/sleep_claim` (`{"skill":"night-sleep","on":true}`) at each
 reload and every 60 s while the folder loads. Turned off by a person (the
 `off` file) or disabled, it says `on: false`: a lamp that does not sleep at
 night is that person's choice, so Expression does not sleep by itself
-either. With `LAMP_REST_REQUESTS=on`, Expression reads it once a second: a
+either. Expression reads it once a second: a
 claim from `skills` said under 180 s ago gives the night to the skill.
 None, or one older, is the fallback: Expression sleeps by its own schedule
 as before, so a crashed lamp-skills or an old skills folder never leaves a
@@ -312,15 +311,14 @@ not more life.
 |---|---|---|
 | `voice/progress` (or `voice/timing`) | The voice | Resting or not; thinking or speaking wakes it |
 | `body/joint_states` | The body | Fresh joints, as every request needs |
-| `room/activity` | The eyes | With `LAMP_EXPRESSION_HEAD_DOWN=on`, a head held down 3 s stops the expressive moves while it lasts (breath and idle light stay) |
 | `humans/faces/tracked` | The eyes | Nobody there, someone working close and still (with a work light only), the first face of the morning |
 | `name/heard` | The name listener | Waking |
 | `voice/activity` | The voice's validated person-speech detector | Corroborates a sleeping name only with `sleep.name_requires_speech: true` |
 | `controls/gesture` | Controls | Waking, by an enabled tap or stroke. New to Expression |
 | `schedule/due` | Schedule | Waking, once for each notice that comes due. New to Expression |
 | `controls/touch`, `controls/touch_state` | `--touch` Controls, only with `serve --head-touch` | The head (#711, below) |
-| `voice/mute` | The voice, with `LAMP_HEAD_TOUCH=on` and `--controls-mute`; read only with `serve --head-touch` | Sleep from the head, the voice's mute with the reason `sleep` (#711, below) |
-| The local time of day | The live service itself, from the wall clock and `--zone system` (the lamp's own time zone, written at setup) or `--utc-offset-minutes` (420 in Vietnam), at start and every minute | Night. Not a bus topic. `serve` refuses a catalogue with sleep without one. With `--kernel-clock` it is given only while the kernel says the clock is set (`lamp_ipc::clock_synced`, #830): a lamp has no battery clock, and one not set knows no night, so it neither falls asleep nor wakes by a wrong hour; one line says each change. With `--offline-face`, listening is also drawn as not ready (the `unavailable` face) while `lamp/online` says the internet cannot be reached, read once a second (#830) |
+| `voice/mute` | The voice, with `--controls-mute` (head touch on or off: `ControlsOptions::says_mute`, the PM on #9697, 11 Dec); read only with `serve --head-touch` | Sleep from the head, the voice's mute with the reason `sleep` (#711, below) |
+| The local time of day | The live service itself, from the wall clock and `--zone system` (the lamp's own time zone, written at setup) or `--utc-offset-minutes` (420 in Vietnam), at start and every minute | Night. Not a bus topic. `serve` refuses a catalogue with sleep without one. With `--kernel-clock` it is given only while the kernel says the clock is set (`lamp_ipc::clock_synced`, #830): a lamp has no battery clock, and one not set knows no night, so it neither falls asleep nor wakes by a wrong hour; one line says each change. |
 
 `--zone system` (or `--zone America/New_York`) takes the zone's offset at
 each moment, so night stays at the same clock hours across a daylight-saving

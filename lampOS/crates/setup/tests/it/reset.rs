@@ -1610,7 +1610,7 @@ const KEPT_IN_CODE: [(&str, &str); 15] = [
 
 /// What a crate's code keeps under `/var/lib` that a code step of the reset
 /// forgets, not a plan path.
-const FORGOTTEN_IN_CODE: [(&str, &str); 9] = [
+const FORGOTTEN_IN_CODE: [(&str, &str); 11] = [
     ("/var/lib/lampos-hermes", "reset::forget_agents"),
     // The Hermes a pin change moved aside, removed whole.
     ("/var/lib/lampos-hermes.old", "reset::forget_agents"),
@@ -1629,6 +1629,9 @@ const FORGOTTEN_IN_CODE: [(&str, &str); 9] = [
         "reset::forget_agents",
     ),
     ("/var/lib/lampos-agents", "reset::forget_engine_homes"),
+    // Codex's and Claude Code's folders, a tap's installs (#9646, #9647).
+    ("/var/lib/lampos-codex", "reset::forget_agents"),
+    ("/var/lib/lampos-claude", "reset::forget_agents"),
     // The kept Hermes session's id and counts; the session itself goes
     // with Hermes's sessions in reset::forget_agents.
     (
@@ -1988,6 +1991,109 @@ fn only_an_enabled_fresh_release_after_five_seconds_on_this_boot_is_a_reset() {
     assert!(accept(&primary, CLOCK, at).is_err());
 }
 
+/// The reset pinhole let go after `held_us`, as Controls says its short
+/// press (docs/setup.md, "Setting the Wi-Fi again").
+fn press(at_us: u64, held_us: u64) -> TouchEvent {
+    TouchEvent {
+        gesture: TouchGesture::Tap,
+        when_speaking: TouchIntent::OpenSetup,
+        when_quiet: TouchIntent::OpenSetup,
+        when_asleep: Some(TouchIntent::OpenSetup),
+        ..event(at_us, held_us)
+    }
+}
+
+#[test]
+fn only_an_enabled_fresh_short_press_of_one_to_four_seconds_asks_for_setup() {
+    let at = 20_000_000;
+    let good = press(at, 2_000_000);
+    assert_eq!(reset::accept_setup_press(&good, CLOCK, at + 1_000), Ok(()));
+    assert_eq!(
+        reset::accept_setup_press(&press(at, 1_000_000), CLOCK, at),
+        Ok(())
+    );
+    assert!(reset::accept_setup_press(&press(at, 999_999), CLOCK, at).is_err());
+    assert!(reset::accept_setup_press(&press(at, 4_000_000), CLOCK, at).is_err());
+    let mut shadow = good.clone();
+    shadow.enabled = false;
+    assert_eq!(
+        reset::accept_setup_press(&shadow, CLOCK, at),
+        Err("controls is in shadow")
+    );
+    assert_eq!(
+        reset::accept_setup_press(&good, CLOCK, at + 500_000),
+        Err("stale")
+    );
+    // Neither is the other: a press is never a reset, a reset never a press.
+    assert!(accept(&good, CLOCK, at).is_err());
+    assert!(reset::accept_setup_press(&event(at, 5_000_000), CLOCK, at).is_err());
+}
+
+/// The watcher with the press's switch on (`opens`) or off: the press asks
+/// for setup's hotspot once for each valid one, never the reset, and
+/// watching goes on.
+fn press_and_watch(opens: bool, events: Vec<TouchEvent>) -> (Watched, usize, usize, Vec<String>) {
+    let root = PathBuf::from(format!(
+        "/tmp/ls-{}-{}",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
+    let _clean = Root(root.clone());
+    let bus = Bus::new(&root).unwrap();
+    let mut touch = bus
+        .subscribe_typed(TouchEvent::TOPIC, "setup", TouchEvent::TYPE)
+        .unwrap();
+    let mut publisher = bus
+        .publisher_declared(TouchEvent::TOPIC, &TouchEvent::declaration(), "controls")
+        .unwrap();
+    for event in &events {
+        publisher.publish_json(event.stamp.at_us, event).unwrap();
+    }
+    let now = events.last().map_or(0, |event| event.stamp.at_us + 1_000);
+    let opened = std::cell::Cell::new(0);
+    let mut open = || {
+        opened.set(opened.get() + 1);
+        Ok(())
+    };
+    let reset = std::cell::Cell::new(0);
+    let logged = RefCell::new(Vec::new());
+    let watched = lamp_setup::watch(
+        &mut touch,
+        CLOCK,
+        true,
+        Some(Instant::now() + Duration::from_millis(600)),
+        || now,
+        |line: &str| logged.borrow_mut().push(line.to_owned()),
+        None,
+        opens.then_some(&mut open as &mut dyn FnMut() -> io::Result<()>),
+        || {
+            reset.set(reset.get() + 1);
+            Ok(())
+        },
+    )
+    .unwrap();
+    (watched, opened.get(), reset.get(), logged.into_inner())
+}
+
+#[test]
+fn the_watcher_opens_setup_for_each_short_press_and_never_resets_for_one() {
+    let at = 30_000_000;
+    let first = press(at - 3_000, 2_000_000);
+    let mut second = press(at, 3_000_000);
+    second.contact_id = 2;
+    let (watched, opened, reset, _) = press_and_watch(true, vec![first.clone(), second]);
+    assert_eq!((watched, opened, reset), (Watched::Ended, 2, 0));
+    // Off, only logged.
+    let (watched, opened, reset, logged) = press_and_watch(false, vec![first]);
+    assert_eq!((watched, opened, reset), (Watched::Ended, 0, 0));
+    assert!(
+        logged
+            .iter()
+            .any(|line| line.contains("LAMP_RESET_OPENS_SETUP is not on")),
+        "{logged:?}"
+    );
+}
+
 fn publish_and_watch(enabled: bool, events: Vec<TouchEvent>) -> (Watched, usize) {
     publish_and_watch_as(false, enabled, events)
 }
@@ -2028,6 +2134,7 @@ fn publish_and_watch_as(refused: bool, enabled: bool, events: Vec<TouchEvent>) -
             || now,
             log,
             None,
+            None,
             || {
                 *acted.borrow_mut() += 1;
             },
@@ -2040,6 +2147,7 @@ fn publish_and_watch_as(refused: bool, enabled: bool, events: Vec<TouchEvent>) -
             until,
             || now,
             log,
+            None,
             None,
             || {
                 *acted.borrow_mut() += 1;
@@ -2540,6 +2648,7 @@ fn watch_requests_taken(
             start: on.then_some(&mut start as &mut dyn FnMut() -> io::Result<()>),
             running: &mut running,
         }),
+        None,
         || panic!("no reset was asked"),
     )
     .unwrap();
@@ -2907,8 +3016,9 @@ fn run_not_emptied_reboots_instead_of_starting_in_place() {
 /// past its stop, and only those: each `/run/lampos-*` folder the product's
 /// tmpfiles make (but the locks and the local agent's socket folder, which
 /// hold no one's words), and each
-/// product unit's `RuntimeDirectory=` with `RuntimeDirectoryPreserve=yes`.
-/// A unit that starts keeping its folder fails this until it is named.
+/// product unit's `RuntimeDirectory=` with `RuntimeDirectoryPreserve=yes`,
+/// each once (the eyes' folder is both, #10243). A unit that starts keeping
+/// its folder fails this until it is named.
 #[test]
 fn what_starting_in_place_empties_is_every_folder_kept_in_run_past_a_stop() {
     let product = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy/product");
@@ -2946,6 +3056,7 @@ fn what_starting_in_place_empties_is_every_folder_kept_in_run_past_a_stop() {
         }
     }
     kept.sort();
+    kept.dedup();
     let mut named: Vec<String> = reset::VOLATILE
         .iter()
         .map(|folder| (*folder).to_owned())
@@ -3603,6 +3714,10 @@ fn a_reset_forgets_hermes_and_openclaw_per_person_files_and_keeps_both_programs(
             lamp_update::hermes_install::HERMES_HOME,
             "/var/lib/lampos-openclaw",
             "/var/lib/lampos-openclaw/state",
+            lamp_update::codex_install::PLACE,
+            lamp_update::codex_install::HOME,
+            lamp_update::claude_install::PLACE,
+            lamp_update::claude_install::HOME,
         ]
     );
     // The agents' work folder (`hermes_install::WORK`) is the plan's, and
@@ -3751,6 +3866,61 @@ fn the_resets_openclaw_staged_names_are_the_installs() {
         Path::new(reset::OPENCLAW_INTERRUPTED_ID)
     );
     assert!(staged.contains("with_extension(\"interrupted-id\")"));
+}
+
+/// Codex's and Claude Code's folders, a tap's installs (#9646, #9647): a
+/// reset keeps each program and its one install-written file, written
+/// again as the install's text, and removes the person's sessions, logins
+/// and history.
+#[test]
+fn a_reset_forgets_codex_and_claude_code_per_person_files_and_keeps_both_programs() {
+    let root = Root::new();
+    let files = [
+        (
+            "var/lib/lampos-codex/npm/node_modules/@openai/codex/bin/codex.js",
+            true,
+        ),
+        ("var/lib/lampos-codex/home/config.toml", true),
+        (
+            "var/lib/lampos-codex/home/sessions/2026/12/07/rollout.jsonl",
+            false,
+        ),
+        ("var/lib/lampos-codex/home/auth.json", false),
+        ("var/lib/lampos-codex/home/history.jsonl", false),
+        ("var/lib/lampos-codex/stray", false),
+        ("var/lib/lampos-claude/npm/node_modules/x/claude", true),
+        ("var/lib/lampos-claude/home/.claude.json", true),
+        ("var/lib/lampos-claude/home/projects/p/s.jsonl", false),
+        ("var/lib/lampos-claude/home/.credentials.json", false),
+        // A turn's folder in the work root (#9671): gone, the root kept.
+        ("var/lib/lampos-codex/work/turn-1/notes.md", false),
+        ("var/lib/lampos-claude/work/turn-1/CLAUDE.md", false),
+    ];
+    for (file, _) in files {
+        let path = root.path(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, b"{\"person\":1}\n").unwrap();
+    }
+    assert!(reset::forget_agents(&root.0).unwrap() > 0);
+    for (file, kept) in files {
+        assert_eq!(root.path(file).exists(), kept, "{file}");
+    }
+    assert_eq!(
+        fs::read_to_string(root.path("var/lib/lampos-codex/home/config.toml")).unwrap(),
+        lamp_update::codex_install::CONFIG_TEXT
+    );
+    assert_eq!(
+        fs::read_to_string(root.path("var/lib/lampos-claude/home/.claude.json")).unwrap(),
+        lamp_update::claude_install::SEED_TEXT
+    );
+    for work in [
+        lamp_update::codex_install::WORK,
+        lamp_update::claude_install::WORK,
+    ] {
+        let work = root.path(work.trim_start_matches('/'));
+        assert!(work.is_dir(), "{}", work.display());
+        assert_eq!(fs::read_dir(&work).unwrap().count(), 0);
+    }
 }
 
 /// Hermes's `config.yaml` keeps only lamp-update's settings and Harness's

@@ -108,7 +108,7 @@ def test_pairing_keeps_the_key_private_and_the_lamp_pinned(tmp_path):
 
 def test_the_lamps_language_comes_from_hello_and_is_english_when_it_says_none(tmp_path):
     async def go():
-        for said, shown in (("en", "en"), ("vi", "vi"), ("ko", "ko"), ("fr", "fr"), ("da", "da"), (None, "en"), ("klingon", "en")):
+        for said, shown in (("en", "en"), ("vi", "vi"), ("ko", "ko"), ("fr", "fr"), ("da", "da"), ("es", "es"), (None, "en"), ("klingon", "en")):
             async with FakeLamp(language=said) as fake:
                 ring = await paired(fake, tmp_path / f"{said}")
                 async with await Lamp.connect(keyring=ring) as lamp:
@@ -1277,22 +1277,6 @@ def test_the_fake_refuses_a_move_whose_frames_lamp_control_cannot_parse_and_keep
                             assert raised.value.why == "step_ms: a whole number of ms"
                     await lamp.move(PLAYABLE, 500)
                 assert len(fake.asked("move")) == 1
-
-    run(go())
-
-
-def test_a_move_may_say_it_waits_for_the_one_playing_sent_only_when_asked(tmp_path):
-    async def go():
-        async with FakeLamp() as fake:
-            ring = await paired(fake, tmp_path)
-            async with await Lamp.connect(keyring=ring) as lamp:
-                async with lamp.lease("body", for_ms=5000):
-                    await lamp.move(PLAYABLE, 500)
-                    await lamp.move(PLAYABLE, 500, queue=True)
-                    with pytest.raises(errors.BY_CODE["bad_request"]):
-                        await lamp.request("move", step_ms=500, frames=PLAYABLE, queue="yes")
-                moves = fake.asked("move")
-                assert "queue" not in moves[0] and moves[1]["queue"] is True
 
     run(go())
 

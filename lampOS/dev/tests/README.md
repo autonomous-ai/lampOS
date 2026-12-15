@@ -111,10 +111,31 @@ Python 3.12 on Ubuntu/macOS. It exports `lampOS` outside the parent checkout,
 builds and installs wheels without editable/source-path imports, runs package
 and conformance tests plus the hackathon starter tests in `dev/examples/tests`
 and exact beginner tutorial programs in `dev/tutorials/tests`,
-and checks that the package owns only the `lamp` namespace
+plus the showcase test modules in `dev/showcase/tests` against their local
+fake lamp. The Python jobs provision Node 22 for the `hello.mjs` examples.
+Example and showcase reports must contain cases from every `test_*.py` module
+and no skipped, failed or errored cases; a missing suite is not a pass.
+Their JUnit reports are retained as `kit-required-cases-*` artifacts for 14 days,
+including reports from failed attempts.
+These fixtures do not use a lamp, physical sound, a camera or a model service.
+The showcase fake uses monotonic deadlines for its 100 ms sensor ticks, accounting
+for time spent emitting messages. After an overrun it discards accumulated
+deadline debt; quiet senses still advance the schedule. It cannot guarantee
+cadence through sustained host or send stalls. `test_fake_lamp.py` checks this
+with a virtual clock and bounded emit delays, without constructing a bridge or
+starting threads. The dance program's sample thresholds and test deadlines are
+unchanged.
+The workflow also checks that the package owns only the `lamp` namespace
 and installs only the kit’s `lm`/`lampctl` commands, never the old SDK’s `lamp` command. The old SDK and its workflow are not changed or
 used. The 3.12 jobs also build, lint and test `dev/bridge` and exercise it on
 loopback. Existing workspace ARM64 and Linux Clippy remain required.
+
+The host bridge jobs install Rust 1.96.0, Clippy and rustfmt into a fresh
+`RUSTUP_HOME` at `$RUNNER_TEMP/kit-rustup`, exported to subsequent steps through
+`GITHUB_ENV`. This avoids partial toolchains supplied by the runner image
+(#9931). An existing directory is refused before installation; the job does
+not repair or remove the image's toolchain. Installation errors still fail
+the job, and all bridge formatting, lint, test and build checks remain required.
 
 ```sh
 python -m pytest -q dev/tests/test_conformance.py
@@ -165,3 +186,12 @@ never read or resume the system app store, even when they make no apps calls.
 On the integrated slow adapter, the full host run makes three private Tasks
 status requests: tasks/call, slow preflight and lamp/socket. The deliberately
 incomplete status stub fails preflight before prepare/confirm; no task starts.
+
+The light-claim clock test controls only the light arithmetic's clock reads. It
+checks exact timestamps with preparation and expression-stamp read delays,
+including a 19 µs preparation delay; the fake's fixed lamp stamp need not
+advance by the time spent preparing a request. Caller transport deadlines, transport threads and polling
+keep real time; an expired-call control rejects any wait. The request, release and duplicate-release assertions still
+use the local bridge. This removes a scheduler-dependent lower bound without
+changing the product duration, deadlines or tolerance. It does not qualify
+clock accuracy or long read/lock delays on a real lamp.

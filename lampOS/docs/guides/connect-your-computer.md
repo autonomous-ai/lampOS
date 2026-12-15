@@ -50,8 +50,8 @@ computer." with a **New code** button.
 ## 3. Install the SDK
 
 The SDKs are not on PyPI or npm yet: `pip install lampos` finds nothing.
-Install from this repository's `lamp-voice` branch (the default branch,
-`main`, has none). Without a clone:
+Install from this repository's `lamp-voice` branch (the default branch;
+`main`, the older V1, has none). Without a clone:
 
 ```sh
 python3 -m venv ~/lampos-venv && . ~/lampos-venv/bin/activate

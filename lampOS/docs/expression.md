@@ -89,7 +89,7 @@ writes only when set (an empty list, `false`, none) is not named. Tests:
 | Nod in a pause | Only after true human activity followed by a pause in the same turn. Begin after 120 ms quiet, authored stroke at 150 ms into the 320 ms clip, no more than once per 4 s. Resume speech cancels the nod |
 | Follow played sound | Sway and light brightness follow valid playout intervals and their 0..1 level, not transcript timing or cloud packet arrival. A supplied measured body lag advances only the body's sample into the committed schedule; light samples the current interval. No valid interval means no audio modulation |
 | Yield when interrupted | Retire the old turn's queued sound. Change the requested face on the next tick and blend the body from its last requested offsets to listening over 350 ms. Listening is shown only if capture can retain input |
-| Stay still for work | A head held down (`room/activity` `head_down` for 3 s, `LAMP_EXPRESSION_HEAD_DOWN=on`, off by default) holds the body and suppresses expressive movement: no nod, look or tilt while a person reads or writes; the breath and the idle light stay, and it moves again as the head comes up. Only a fresh reading counts (stale after `context_stale_us`, 5 s; the eyes say it each second), so dead eyes never freeze it. A quiet room alone is not evidence that someone is concentrating |
+| Stay still for work (replay only) | A fresh `head_down` fixture suppresses expressive movement while the breath and idle light stay. The state expires after 5 s. |
 
 A requested trajectory is not observed motion. The built-in amplitudes and
 signs have not been tuned on the lamp. Small offsets can fall below the
@@ -109,7 +109,7 @@ activity followed by a false edge in the same turn, fresh Listening readiness,
 fresh joints and a quiet room. It starts 240 ms into that pause, rises to a
 `head_pitch` offset of +0.08 radians at 500 ms into the clip, holds that
 offset through 650 ms, and returns to zero at 1.2 seconds. The start-to-start
-cooldown is four seconds; with `LAMP_BODY_ENERGY=on` an energy level above 1
+cooldown is four seconds; an energy level above 1
 shortens it to 3.75 down to 3 s at level 5, never longer than the catalogue's
 (`lamp_body::energy::pause_cooldown_us`, #6893, [body.md](body.md)). The shape changes only head pitch and has no light
 modulation.
@@ -212,32 +212,7 @@ catalogue's own sudden clip is never played, and a file without a bounded
 
 ## The glance at a remark (#4175)
 
-Off unless `LAMP_REMARK_GLANCE=on`. In a busy room, a line the voice holds
-as a remark about the lamp ("That lamp is cute." between two colleagues,
-`LAMP_REMARK_ABOUT_IT`, [second-voice.md](second-voice.md)) gets no words;
-the voice says it on the bus as `voice/remarked` (`VoiceRemarked`, its
-request's number alone). With the switch, `lamp-expression serve` subscribes
-to it and adds the clip "glance at a remark" (`startle::remark`): the
-startle's own move from the Startle skill's file, frame for frame, so the
-lamp looks up a little, as a creature that heard itself mentioned would,
-and lets it go. Without the startle's file there is no remark glance either,
-and the journal says why. It has its own trigger (`Trigger::Remarked`) and
-its own memory of the last remark, so it never shares the startle's 30 s:
-- once a remark, and at most once a minute (`REMARK_COOLDOWN_US`), so a
-  room that keeps talking about the lamp gets one glance, not a stare;
-- only while resting or listening, never while the lamp thinks or speaks;
-- only within 1.5 s of the remark's publishing (`REMARK_STROKE_US`): a late
-  glance reads as a machine catching up. The window counts from when the
-  voice holds the line, after its words are read, not from when it was said;
-- stopped for work (`stop_when_concentrating`), and like the startle it
-  needs fresh joints and an unheld turn.
-
-A catalogue's own `remarked` clip is never played: it is dropped as the
-catalogue is read and named once. Tests: `tests/it/remark_engine.rs` and
-`tests/runtime.rs` (the topic read only with the switch, aged by wall time).
-Not measured on a lamp yet: the time from the end of the remark to the
-glance.
-
+A remark on `voice/remarked` no longer triggers motion. The normal sudden sound response is unchanged.
 ## Optional idle layer, sleep and waking
 
 Task 36 (#714), in [alive.md](alive.md): with an `alive` part in the
@@ -263,7 +238,7 @@ leaned into, a three-second hold puts it to sleep, a tap wakes it
 `voice/mute`, sleep follows the voice's mute with the reason `sleep`.
 No drift begins within 30 s of the body seen moving (`BODY_QUIET_US`): a
 shift at rest of the body's own (`docs/body.md`) and a drift are one layer
-and never land back to back. With the body's `LAMP_BODY_PRESENCE=on`
+and never land back to back. With the body's presence
 (#7301) shifts come every 20 to 60 s while the lamp stands, whether or
 not someone is there (in the 90 s after talk with nobody too), so drifts
 there are fewer: the shift is the larger, more visible move and
@@ -516,25 +491,22 @@ legacy observation age; it does not convert transcripts into audio timing.
 | `voice/playout` / `VoicePlayout` | Voice: non-overlapping committed speaker intervals, at most 200 ms each and at most 2 s ahead, with a normalized level. Revisions/cancellation must retire old scheduled intervals |
 | `voice/progress` / `VoiceProgress` | Opt-in replacement for `voice/timing`: the same timing fields, plus positive `audio_generation` and durable `held` state; Latest, 100 ms heartbeat, 500 ms lifespan |
 | `voice/sound` / `VoiceSound` | Opt-in replacement for `voice/playout`: the same interval fields plus matching positive `audio_generation`; Event, 20 ms declaration, 200 ms lifespan |
-| `room/activity` / `RoomActivity` | Eyes: read only with `LAMP_EXPRESSION_HEAD_DOWN=on`; `head_down` held 3 s stops the expressive moves while it lasts, and only while the reading is fresh. The old `attention/concentration` input had no publisher and is gone |
 | `voice/state`, `voice/heard`, `voice/said` | Existing Voice context; none can establish playback timing or safe listening readiness |
 | `humans/faces/tracked` | Eyes: largest fresh confident face can supply normalized gaze; the body still owns camera calibration and its stillness/observation filter |
 | `body/joint_states` | Body: fresh readback is required for body requests; absolute servo-middle angles are not reused as relative offsets |
 | `room/state` | Voice: fresh quiet evidence permits optional nods, sway, unsolicited gaze and rest; unknown, busy or expired evidence suppresses them. A held turn's reactive face target is the gaze exception |
 | `name/heard` | Name listener: contextual evidence only, never proof of admission or readiness |
 | `ears/sudden` / `SuddenSound` | Ears ([ears.md](ears.md)): a short sound that rose suddenly out of the room's quiet starts the optional `sudden` clip; a sound that went on starts nothing |
-| `voice/remarked` / `VoiceRemarked` | Only with `LAMP_REMARK_GLANCE=on`: a line the voice held as a remark about the lamp in a busy room starts the "glance at a remark" clip once, at most once a minute ([The glance at a remark](#the-glance-at-a-remark-4175); #4175) |
 | `controls/gesture` / `ControlGesture` | Controls: with an `alive` part, an enabled tap or stroke wakes a sleeping lamp ([alive.md](alive.md)); a long press does not |
 | `schedule/due` / `ScheduleDue` | Schedule: with an `alive` part, a notice newly due wakes a sleeping lamp, once for each delivery |
 | The local time of day (not a topic) | `serve --zone system` or `--utc-offset-minutes N` itself, at start and every minute; `import` with either, from a recording's wall clock. Only sleep reads it |
 | `controls/touch`, `controls/touch_state` | Only with `serve --head-touch`: the head's Stroke, Hold and Tap, and whether that hand is still there (#711) |
-| `voice/mute` / `VoiceMute` | With `serve --head-touch` or rest requests (`LAMP_REST_REQUESTS=on`, so a sleep by hand is followed with the head animation off): asleep while the voice's mute says `sleep`, awake when it opens; muted (not `sleep`), a tap gets no look up, until it says open, however late; kept 3 s for sleep ([alive.md](alive.md), "The head"; #711) |
+| `voice/mute` / `VoiceMute` | With `serve --head-touch` or rest requests (so a sleep by hand is followed with the head animation off): asleep while the voice's mute says `sleep`, awake when it opens; muted (not `sleep`), a tap gets no look up, until it says open, however late; kept 3 s for sleep ([alive.md](alive.md), "The head"; #711) |
 | `voice/privacy` / `MicrophonePrivacy` | With `serve --head-touch` or rest requests, read at intake and final planning, never subscribed: the last lease said is the switch open only when it is valid and says `physical_muted: false`, or `no_slide` (a lamp with no slide has no switch to close); anything else, however late, is the privacy switch closed, and a tap gets no look up. A successful read with nothing ever said is open; an envelope or I/O read error is closed, including at the final planning boundary. Said only on the Controls privacy route (`LAMP_PRIVACY_CONTROLS=on` or `no-slide`) ([alive.md](alive.md); #711; [privacy-switch.md](privacy-switch.md)) |
 | `light/command` | Actions: the user's lasting on/color/level setting. No light request is emitted before a valid setting is known |
 | `mood/state` / `MoodState` | Mood, read (never subscribed) at most four times a second: the breath and liveliness it gives the rest ([mood.md](mood.md)) |
 | `lamp/pause` / `Pause` | The keeper, read as the body reads it ([keeper.md](keeper.md)): paused, nothing new is sent (below) |
-| `lamp/online` / `Online` | Only with `--offline-face`, read once a second: the offline face |
-| `expression/rest_request`, `expression/sleep_claim` | Only with `LAMP_REST_REQUESTS=on` (the product's): a part's rest asked for, and the `night-sleep` skill's claim on the night (#940) |
+| `expression/rest_request`, `expression/sleep_claim` | A part's rest asked for, and the `night-sleep` skill's claim on the night (#940) |
 | `body/unplug_request`, `body/unplug_state` | Only with `LAMP_UNPLUG=on`: the unplug's ask and the body's state ([unplug.md](unplug.md)) |
 
 The existing `voice/state` does not carry the private BodyLink's pre-audio
@@ -640,9 +612,9 @@ legacy pair on the lamp. Selecting the new catalogue against the current
 publisher leaves required progress missing; it does not manufacture a hold
 from `voice/state` or a transcript.
 
-Concentration starts false without a missing-input warning, and is true only
-while a fresh `room/activity` says `head_down` (held 3 s); a stale or missing
-reading, or the switch off, is false. Room Quiet
+Concentration starts false without a missing-input warning. Replay fixtures
+can supply a fresh `head_down` input. The live service does not subscribe
+to `room/activity`. Room Quiet
 does not mean a person is free from work. Other missing-input reports remain,
 including the unmeasured body lag; removing the concentration warning is not
 a claim that the whole planner is ready without its required inputs.
@@ -818,7 +790,7 @@ channel and does not change type or ownership.
 |---|---|
 | `expression/body` / `ExpressionBody` | Body: bounded relative offsets or a stillness request. The current consumer takes head pitch/roll and base yaw, ignores arms and the optional normalized gaze, and stirs settled rest only with `--rest-glance on` (the product's) |
 | `expression/light` / `ExpressionLight` | Meant for Voice's ring owner, which does not read it yet (above): draw the face and brightness multiplier using the included persistent `Light` setting; preserve off and explicit settings |
-| `expression/rest_state` / `ExpressionRestState` | With `LAMP_REST_REQUESTS=on` (the product's): the receipt for each rest asked for, taken or refused with a reason |
+| `expression/rest_state` / `ExpressionRestState` | The receipt for each rest asked for, taken or refused with a reason |
 | `expression/unplug_state` | With `LAMP_UNPLUG=on`: Expression's answer to the unplug ([unplug.md](unplug.md)) |
 | `expression/state` / `ExpressionState` | Operator/model/recorder: enabled/shadow, planned behaviors, missing inputs and warnings; not proof of execution |
 | `diagnostics` / `Diagnostic` | Health: readiness, accepted/refused input, transport losses/errors and measured host service-loop time |
@@ -967,13 +939,12 @@ Host gate results and source identity are recorded in
 real temporary Unix sockets for transport, and separate processes for CLI
 and ownership checks. A replay establishes planned timing only.
 
-The fresh-output/session and offline-face runtime fixtures finish service
+The fresh-output/session runtime fixtures finish service
 construction and option setup before publishing their fresh inputs. The
 engine uses the captured wall clock, but bus admission still checks the
 real wall clock against the unchanged 500 ms VoiceTiming lifespan and 50 ms
 transport grace. Setup must not consume that freshness window. Input loss,
-stale retained inputs after restart, new session ownership and both offline
-face outcomes retain their original assertions. A stall after publication
+stale retained inputs after restart and new session ownership retain their original assertions. A stall after publication
 can still expire an input; the fixtures neither refresh it nor retry a step.
 
 The sleeping-name journal fixture first admits a fresh empty face observation,
@@ -1146,8 +1117,7 @@ checks, not physical latency or microphone-readiness measurements.
 
 ## Leased skill rest requests
 
-`LAMP_REST_REQUESTS=on` enables generic skill-owned rest intake. It is off
-for every other value. In this mode, while lamp-skills claims the night
+The live service takes generic skill-owned rest requests. While lamp-skills claims the night
 (`expression/sleep_claim`, fresh for 180 s), Skills chooses routine timing
 and Expression stops its automatic night/absence sleep decision; with no
 fresh claim it sleeps by its own schedule, the fallback for one release

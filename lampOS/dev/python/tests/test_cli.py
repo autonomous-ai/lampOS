@@ -10,6 +10,7 @@ import socket
 import subprocess
 import threading
 import time
+from types import SimpleNamespace
 
 import pytest
 from conftest import STALL, FakeApps
@@ -232,20 +233,32 @@ def test_hz_says_how_often_a_topic_speaks(capsys, bridge, at):
     assert 0.6 * really <= rate <= 1.5 * really, (out, really)
 
 
-def test_hz_counts_no_kept_value_and_says_nothing_until_it_has_a_rate(capsys, bridge, at):
-    # RD-7: room/presence (kept, then 1 a second) read 1.82, then 1.43 a second; and a 1 a second
-    # topic said "no new messages" in its first second though one came.
-    stop = threading.Event()
+def test_hz_counts_no_kept_value_and_says_nothing_until_it_has_a_rate(capsys, bridge, at, monkeypatch):
+    # RD-7: keep the real bridge and its initial kept value. Only the CLI sees this clock:
+    # a late first delivery on a busy runner can otherwise compress the next 400 ms interval.
+    now = 0.0
+    receive = lamp.client.Listener.__next__
+    ticks = iter((0.0, 0.8, 1.0, 1.2, 1.6, 2.0, 2.4))
 
-    def each_second():
-        while not stop.wait(0.4):
+    def deliver(listener):
+        nonlocal now
+        now = next(ticks)
+        if now == 1.0:
+            # One new message at the first report: no rate yet, but not silence either.
+            raise cli.Timeout()
+        if now > 0:
             bridge.emit("room/presence", PRESENCE)
+        deadline = time.monotonic() + 3
+        while True:
+            try:
+                return receive(listener)
+            except cli.Timeout:
+                if time.monotonic() >= deadline:
+                    pytest.fail("bridge did not deliver room/presence")
 
-    threading.Thread(target=each_second, daemon=True).start()
-    try:
-        code, out, _ = lm(capsys, "hz", "room/presence", "--seconds", "2.3", "--lamp", at)
-    finally:
-        stop.set()
+    monkeypatch.setattr(cli, "time", SimpleNamespace(monotonic=lambda: now))
+    monkeypatch.setattr(lamp.client.Listener, "__next__", deliver)
+    code, out, _ = lm(capsys, "hz", "room/presence", "--seconds", "2.3", "--lamp", at)
     lines = out.splitlines()
     assert code == 0 and lines and "no new messages" not in out, out
     assert all(2.0 <= float(line.split()[2]) <= 3.0 for line in lines), out  # 2.5 a second
@@ -334,7 +347,7 @@ def test_call_prints_the_answer_and_says_what_failed(capsys, bridge, at):
 
 
 def test_fast_and_slow_think(capsys, bridge, at):
-    assert lm(capsys, "fast", "A warm hello", "--lamp", at) == (0, "Time for a short walk.\n", "")
+    assert lm(capsys, "fast", "A warm hello", "--lamp", at) == (0, "This is a stand-in answer: no model runs on the simulated lamp.\n", "")
     FakeAgent(bridge)
     code, out, _ = lm(capsys, "slow", "Check tomorrow's weather", "--lamp", at)
     assert (code, out) == (0, f"queued\nstarting\nworking\nstep 1: call web_search\nstep 2: reply\n{ANSWER}\n")  # no note: it takes say
@@ -472,7 +485,7 @@ def test_call_on_body_mood_says_whether_the_gesture_played(capsys, bridge, at):
     code, out, _ = lm(capsys, "call", "body/mood", '{"gesture": "nod"}', "--json", "--lamp", at)
     assert (code, [json.loads(line) for line in out.splitlines()]) == (0, [{"sent": True}, {"name": "nod", "state": "over"}])
     # A mood has no gesture to wait for; --no-wait sends a gesture without waiting.
-    assert lm(capsys, "call", "body/mood", '{"mood": "calm", "level": 0.5}', "--lamp", at) == (0, "sent: true\n", "")
+    assert lm(capsys, "call", "body/mood", '{"mood": "listening", "level": 3}', "--lamp", at) == (0, "sent: true\n", "")
     body.silent = True
     assert lm(capsys, "call", "body/mood", '{"gesture": "nod"}', "--no-wait", "--lamp", at) == (0, "sent: true\n", "")
 
@@ -790,7 +803,7 @@ def test_with_json_anywhere_a_command_line_argparse_refuses_is_json_too(capsys):
 
 
 def test_lm_fast_answers_as_the_lamp_unless_no_persona(capsys, bridge, at):
-    assert lm(capsys, "fast", "A warm hello", "--lamp", at) == (0, "Time for a short walk.\n", "")
+    assert lm(capsys, "fast", "A warm hello", "--lamp", at) == (0, "This is a stand-in answer: no model runs on the simulated lamp.\n", "")
     assert bridge.calls[-1] == ("think/fast", {"prompt": "A warm hello"})
     assert lm(capsys, "fast", "Label: tea", "--no-persona", "--system", "One word.", "--lamp", at)[0] == 0
     assert bridge.calls[-1] == ("think/fast", {"prompt": "Label: tea", "system": "One word.", "persona": False})
@@ -1105,7 +1118,8 @@ def test_call_on_body_mood_says_at_once_a_gesture_the_body_hasnt(capsys, bridge,
     FakeBody(bridge, limits=dict(LIMITS, gestures=["nod", "wiggle"]))
     started = time.monotonic()
     code, out, err = lm(capsys, "call", "body/mood", '{"gesture": "nosuchgesture"}', "--lamp", at)
-    assert (code, out, err) == (1, "sent: true\n", "lm: the body dropped nosuchgesture: not a gesture this body has\n")
+    assert (code, out, err) == (1, "sent: true\n", "lm: the body dropped nosuchgesture: not a gesture this body has; "
+                                "its gestures are nod and wiggle\n")
     assert time.monotonic() - started < 2 + STALL
 
 
@@ -1192,3 +1206,89 @@ def test_deep_json_is_a_usage_error_with_a_fix(capsys, monkeypatch, command):
     assert (code, out) == (2, '')
     assert 'use fewer nested arrays or objects' in err
     assert 'Traceback' not in err
+
+
+def test_echo_count_ends_after_that_many(capsys, bridge, at):
+    stop = threading.Event()
+
+    def said():
+        n = 0
+        bridge.wait_for(lambda: "my/n" in bridge.subscribed())
+        while not stop.wait(0.05):
+            n += 1
+            bridge.emit("my/n", {"n": n})
+
+    bridge.add_topic("my/n", kind="event")
+    threading.Thread(target=said, daemon=True).start()
+    try:
+        code, out, err = lm(capsys, "echo", "my/n", "--count", "3", "--timeout", "10", "--lamp", at)
+    finally:
+        stop.set()
+    assert (code, err) == (0, ""), err
+    assert out == "n: 1\n---\nn: 2\n---\nn: 3\n---\n"
+
+
+def test_echo_count_is_a_whole_number_above_nought_and_not_beside_once(capsys, at):
+    for given in (["--count", "0"], ["--count", "-1"], ["--count", "two"], ["--count", "2", "--once"]):
+        with pytest.raises(SystemExit) as ended:
+            cli.main(["echo", "room/presence", *given, "--lamp", at])
+        assert ended.value.code == 2
+        assert "--count" in capsys.readouterr().err
+
+
+def test_echo_count_stopped_by_ctrl_c_before_its_messages_did_not_finish(capsys, at, monkeypatch):
+    def interrupted(self):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(lamp.Listener, "__next__", interrupted)
+    code, out, err = lm(capsys, "echo", "room/presence", "--count", "2", "--lamp", at)
+    assert (code, out) == (130, "")
+    assert "interrupted before" in err
+
+
+@pytest.mark.parametrize(
+    "argv, hint",
+    [
+        (["call", "voice/say", "Hello"], "its fields: lm info voice/say"),
+        (["call", "voice/say", "[1]"], "its fields: lm info voice/say"),
+        (["move", "0", "0", "0"], "the frames are one quoted JSON list"),
+        (["move", "[0,0,0]"], "frames are lists, such as [[0,0,0,0,0]"),
+    ],
+)
+def test_a_call_or_move_that_cannot_be_read_says_what_it_takes(capsys, argv, hint):
+    try:
+        code = cli.main(argv)
+    except SystemExit as exit:
+        code = exit.code
+    assert code == 2
+    assert hint in capsys.readouterr().err
+
+
+def test_say_asks_the_voice_for_the_words_and_fails_when_they_were_not_said(bridge, capsys):
+    heard = []
+    outcome = {"outcome": "spoken"}
+    bridge.add_service("voice/say", lambda request: heard.append(request) or dict(outcome))
+    at = f"127.0.0.1:{bridge.port}"
+    assert cli.main(["say", "Time", "for a walk", "--lamp", at]) == 0
+    assert heard == [{"text": "Time for a walk"}]
+    outcome["outcome"] = "muted"
+    assert cli.main(["say", "Hi", "--lamp", at]) == 1
+    assert "the lamp didn't say it: muted" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("guessed, use", [
+    ("light", "lm pub light/command "), ("mood", "lm call body/mood "), ("gesture", "lm call body/mood "),
+])
+def test_a_guessed_command_is_pointed_to_the_one_that_does_it(capsys, guessed, use):
+    with pytest.raises(SystemExit) as raised:
+        cli.main([guessed, "red"])
+    err = capsys.readouterr().err
+    assert raised.value.code == 2 and f"lm: error: no command {guessed!r}; use {use}" in err, err
+
+
+@pytest.mark.parametrize("given", [[], ["--lamp", "lamp-1a2b.local"]])
+def test_lm_with_no_command_lists_them(capsys, given):
+    with pytest.raises(SystemExit) as raised:
+        cli.main(given)
+    err = capsys.readouterr().err
+    assert raised.value.code == 2 and "\n    hello " in err and "lm: name a command from the list" in err, err

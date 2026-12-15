@@ -15,6 +15,8 @@ It prints:
 Time for a short walk.
 ```
 
+A real lamp writes its own.
+
 `--say` has the lamp say it too. `--no-persona` drops the lamp's character.
 `lm doctor` says whether think fast is on.
 

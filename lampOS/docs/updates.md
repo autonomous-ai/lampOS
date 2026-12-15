@@ -66,7 +66,7 @@ Read for this task: `docs/bootstrap-ota.md` (sections 1, 2, 4 and 5) and
 | GO-3.6 | A journal written and flushed before the live tree is replaced; recovery before any new update | `rebuild from the idea` | Taken: the journal and the units as they were are written before any unit changes; at the next round an unfinished switch is put back before any build is looked at (only a wait on lamp-update's own unconfirmed switch and the settings writer's refresh come first) | `lamp-update` | built |
 | GO-3.6 | Core binaries: a `--version` probe within 15 s, then a health URL and "the service remains active" | `rebuild from the idea` | The second half is taken: a part must stay up with one process for a minute and not say it is worse in `lamp/health`. No `--version` probe: the folder is named by the binary's SHA-256, which says more, and a probe would start a second copy of a part beside the one running | `lamp-update`, `judge.rs` | built |
 | GO-3.7 | Ten progress phases; `/security` posture with the key's fingerprint and the last fetch | `later` | The log says each outcome, and the key's fingerprint is printed at start; a page and progress belong with the surround's pages | The surround | partly |
-| GO-3.4 | LED feedback while updating (orange breath, green, red) | `rebuild from the idea` | The ring is the voice's, so the voice's ring worker shows it (#7516, `LAMP_RING_UPDATE`, off until its row): a slower, deeper breath in the person's own colour while a round brings a build, then one 3 s swell when the build is kept or one 3 s dip when it is not. No orange, green or red, never over a conversation, privacy, sleep or a light someone asked for ([ring-choreography.md](ring-choreography.md), "An update on the ring") | The voice's ring worker (`ring_update.rs`) | built, off |
+| GO-3.4 | LED feedback while updating (orange breath, green, red) | `rebuild from the idea` | The ring is the voice's, so the voice's ring worker shows it (#7516, `LAMP_RING_UPDATE`, on in the product with Auto update, #8769): a slower, deeper breath in the person's own colour while a round brings a build, then one 3 s swell when the build is kept or one 3 s dip when it is not. No orange, green or red, never over a conversation, privacy, sleep or a light someone asked for ([ring-choreography.md](ring-choreography.md), "An update on the ring") | The voice's ring worker (`ring_update.rs`) | built, on |
 
 The safeguard the old updater lacked, by its own record: two runs 30 s
 apart lost the live tree, staging and backup. Here a second
@@ -267,7 +267,7 @@ follows also decides whether Harness may update itself there. On the
 lamp-voice feed (`--channel-url` exactly
 `https://github.com/autonomous-ai/lampOS/releases/download/lampos-lamp-voice/`:
 a dev or beta lamp, which takes each lamp-voice publish) the
-`LAMP_HARNESS_HOLD_UPDATES` hold is lifted, so Harness's own updater runs and
+hold on Harness's updates is lifted, so Harness's own updater runs and
 these lamps are the canary for Harness's releases. On the stable feed, every
 other feed (a `file:///` folder, a numbered release's folder) and when the line
 can't be read, the hold stays exactly as before, pin and all. The feed is read
@@ -539,6 +539,35 @@ fallback line (#7814).
   channel and stable releases only, after a verified switch ("The channel
   release stays under GitHub's cap", in the same section).
 
+### Publication queue
+
+The `publish` job uses the shared `lampos-publish-lamp-voice` concurrency
+group with `cancel-in-progress: false` and `queue: max` (#9925). Only one
+publisher runs at a time. Up to 100 publishers can wait without a later
+arrival replacing an already waiting job. The default single pending slot
+previously let the later-arriving older build 18736 cancel the waiting tip
+18737 while 18735 was publishing.
+
+[GitHub processes this queue by arrival at the concurrency group](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency),
+not commit order. After validating the candidate and verifying the signed
+channel head, the publisher finishes a strictly older candidate with a
+successful no-op (#9946). Its JSON says `"skipped": "superseded"`, names the
+candidate and channel sequences, and has no `published` field. No remote
+release, asset or channel is changed; the job succeeds without claiming a
+publication. This does not erase failures from earlier runs. A repeated
+sequence still needs the existing exact-build resume proof; conflicting
+sequences, invalid artifacts or signatures, and API errors still fail.
+Signing, release verification and the shared writer remain unchanged.
+
+This is a bounded queue, not a guarantee against every missing release:
+GitHub cancels a new arrival when 100 jobs are already waiting. A tip that
+arrives at that limit, a failed build or a failed publish still needs
+operator investigation. Existing waiting jobs are not evicted on overflow.
+The offline publisher suite models the reported arrival order and all six
+orders of those three builds using the real publisher with simulated GitHub
+and signing commands. It also keeps the queue-capacity boundary explicit.
+It does not measure hosted queue delay or prove a hosted publication.
+
 ### Cadence, storage and retention
 
 Once enabled, each successful eligible `lamp-voice` push attempts a new
@@ -732,8 +761,15 @@ that build could never be promoted. Now:
 
 - **A read is asked again.** A `gh api` GET or an asset download that
   GitHub answers 500, 502, 503 or 504 is asked again after 5, 15 and 30 s,
-  then refused. A 4xx, or any other failure, is never asked again.
-  `lampos-promote` reads GitHub the same way (`github.rs`, `retried`).
+  then refused. In the publisher, a read whose connection ended before the
+  whole answer came is asked again the same way (`TransportError`: an HTTP/2
+  stream reset with CANCEL, INTERNAL_ERROR or REFUSED_STREAM, a GOAWAY, or a
+  connection reset by peer). On 9 Dec, 18797's publish was refused when its
+  release was read back after being made. A change cut off that way is not
+  repeated, and the run does not read past it. It is refused, and a re-run
+  goes on from what GitHub made. A 4xx, or any other failure, is never asked
+  again. `lampos-promote` reads GitHub the same way, 5xx and cut-off reads
+  both (`github.rs`, `retried`, `cut_off`).
 - **A shifted release list is read from the beginning (#9710).** A release
   created while GitHub's list is paged can repeat a tag with the same release
   ID across pages. The publisher discards that inventory and reads all pages
@@ -761,7 +797,9 @@ that build could never be promoted. Now:
   tool reads the run's success from that attempt. A stage left by a failed
   switch is used again only if it holds these bytes. If the channel's head
   is already this build's envelope, the job finishes without touching it.
-  A newer head refuses as stale, as before.
+  A verified newer head finishes as superseded without writing remotely or
+  updating the old release's attempt notes; it does not make an earlier failed
+  release eligible for stable promotion.
 
 `min_updater` remains a signed level, not the build sequence:
 `manifest::UPDATER` is 14 (2 reads models, 3 settings, 4 image, 5 reset plans,
@@ -1640,6 +1678,8 @@ are by the step that says them, with `…` for what changes (`round.rs`'s
 | `… pointed at its pin … again (it named …)` | an up-to-date round or a put-back found a model link naming another store entry than the build the lamp runs pins, and pointed it at the pin (#9317) |
 | `… left at …: its pin … is not whole in the store` | the same, with the pinned entry missing or not its SHA-256: the link is left, nothing fetched, the round goes on |
 | `… is not added: it runs as …, which this lamp lacks; lamp-update install makes them` | a product unit the lamp lacks runs as a user or group it doesn't have, which only `install` makes |
+| `… is not added: this lamp-update does not know how install enables it; a later round adds it` | the build carries a product unit this lamp-update does not list, and it is not an ordinary service (a socket, a timer, a path, a template), so a round of an updater that lists it adds it |
+| `… is not added: it does not start a part through its current link`, or `…: [Install] … is not written by a round, so it is not added`, or `…: "<target>" is not a unit a round enables it by, so it is not added` | the build carries a product service this lamp-update does not list, and its text starts no part through `current` or asks for a link a round does not write; it is left and the build is taken |
 | `skipping pinned … for …: the installed part uses …current` | a unit pinned for this lamp is passed over, because its part runs through its `current` link |
 | **Settings and the image** (`settings_of`) | |
 | `build N's settings are not written (…): LAMP_UPDATE_APPLY=on is not set` | the build has settings, and the switch for writing them is off |
@@ -1673,11 +1713,11 @@ are by the step that says them, with `…` for what changes (`round.rs`'s
 | `lamp-body's restart tried once more: refused again (…)` | the retry was refused too; the build is put back |
 | `setup is complete; its phone grace period is not restarted` | a completed setup's unit changed, and isn't restarted |
 | `the first update after setup: setup is done; its phone grace period is not restarted` | the first update after setup, before the walk: setup is done and its new unit still skips once done, so it isn't restarted though its unit differs from this build's (#6284) |
-| `started lamp-setup-recover.service, its switch on` | the switch's watch passed and the build is kept; recovery is enabled and `LAMP_WIFI_RECOVERY` reads `on` (#4863, "A part added over the air") |
+| `started lamp-setup-recover.service` | the switch's watch passed and the build is kept; recovery is enabled (#4863, "A part added over the air") |
 | `lamp-setup-recover.service could not be started (…); it starts at the next boot` | that start failed: said only, the round stays switched |
 | `started <unit>, added by build N` | the watch passed and the build is kept; a long-running part of `lampos.target` the switch added, enabled and inactive, was started with `--no-block` ("A part added over the air") |
 | `started <unit>, ended before build N, which changed it` | the watch passed and the build is kept; a long-running part of `lampos.target` the lamp had, that the switch changed and that had ended cleanly (inactive, last run a success), was started with `--no-block` (#6699, "A part added over the air") |
-| `started lamp-control.service, ended cleanly with SWITCH on` | a kept switch or an up-to-date round: lamp-control was enabled, had ended cleanly, and `LAMP_CONTROL` or `LAMP_SKILL_TASKS` (SWITCH) reads `on`; started with `--no-block`, changed by the build or not (#6699) |
+| `started lamp-control.service, ended cleanly, and lamp-control is always kept up` | a kept switch or an up-to-date round: lamp-control was enabled and had ended cleanly; started with `--no-block`, changed by the build or not (#6699) |
 | `<unit> could not be started (…); it starts at the next boot` | that start failed: said only, the round stays switched |
 | `the parts build N added or changed start with lampos.target, which is not running` | the lamp is not set up (or stopped): the added parts, and the changed ones that had ended, are left for the target |
 | `the parts build N added or changed are not started: systemd cannot say how they are (…); they start at the next boot` | their states could not be read: none is started |
@@ -1864,8 +1904,8 @@ each round reads the owner's mark, `/etc/lampOS/setup/auto-update-off`
   updater, is not), by day the new build's voice says "I'm back. The update
   is done." once, in the owner's language, and the ring is back to normal.
   A done line not said within 5 minutes, or by the quiet hours, is dropped.
-  In the lamp's quiet hours (22:00 to 07:00 local,
-  `lamp_local_time::quiet_hours`) nothing is said before or after and the
+  In the lamp's quiet hours (the owner's setting from the app, off by
+  default, `lamp_local_time::quiet_hours`) nothing is said before or after and the
   ring shows nothing; only someone who speaks during the round (a turn
   under way, or speech since the voice saw the round) is told it is
   updating, and a line heard during the give-way is answered with the same
@@ -2537,10 +2577,12 @@ for at least level 8 (9 since second-P1, above), so an updater of level 7 climbs
   `current` link. A lamp of its own pinned units, as lamp-4ace is, is never
   given the product's.
 - **What `install` puts on a lamp** (`install::PRODUCT`) and the build
-  carries under `product`. So the keeper's helper, which `install` leaves
-  out until its lamp check, is not added either. The own keys' helper is
-  added since #8367: its socket gets its `lampos.target` link and is
-  started with the round ("The other exception" below).
+  carries under `product` (or, since #9847, an ordinary service the build
+  carries that the updater does not list, below). So the keeper's helper,
+  which `install` leaves out until its lamp check, is not added either.
+  The own keys' helper is added since #8367: its socket gets its
+  `lampos.target` link and is started with the round ("The other
+  exception" below).
   A unit the lamp has as a link (a masked one) or anything but nothing is
   left as it is. Only `/etc/systemd/system` is looked in: a unit of the same
   name in `/lib/systemd/system` or `/run/systemd/system` would be shadowed by
@@ -2551,6 +2593,32 @@ for at least level 8 (9 since second-P1, above), so an updater of level 7 climbs
   one reads as missing, which fails safe. A round can't write
   `/etc/passwd`, so one that runs as a user or a group the lamp lacks is not
   added, and that is said. `lamp-update install` makes them.
+
+**A unit newer than the updater that runs the round.** A round runs under
+the updater the lamp already has, whose `install::PRODUCT` is as old as that
+updater. A product service the build carries that this list lacks (a unit new in
+that build) used to be skipped, and landed one build late, at the next
+build's round, because a round is keyed on the build number and the lamp then
+said `up to date`. Now the build's signed list
+decides: a service carried under `product` that the running updater does not
+list is added in the same round, written, linked into its part and enabled
+into `lampos.target` as a listed one is, and started once the watch has
+passed. It is held to the same rules: a managed updater, a lamp of the
+product's units, a unit the lamp lacks, the users it runs as, and a part the
+build's files carry. Beyond them, because no other check of this updater has
+seen the unit, its text must start a part through its `current` link and ask
+only for links a round writes; one that does not is said
+(a line ending "… is not added") and left, and the build is still taken.
+Only an ordinary service is added this way: a socket, a timer, a path or a
+template has its own line in how `install` enables it, which an older
+updater cannot know, so it waits for a round of an updater that lists it (said:
+`<unit> is not added: this lamp-update does not know how install enables
+it`). A unit `install` leaves out until its lamp check (the keeper's
+restart helper) is never added, listed or not, and a unit the updater lists
+is added as before. The exit note of such a unit is written by the next
+round that switches on an updater that lists it. This helps only from the
+round after the lamp runs an updater with this rule: a round under an older
+one still skips a unit it does not list.
 
 A round that switches on a managed updater also writes the exit note
 `install` writes (`UNIT.d/exit-note.conf`, 0644, [install.md](install.md))
@@ -2587,17 +2655,15 @@ there (an old enable) is left as it is, and stays on the way back too. An
 `[Install]` with anything else (`Alias=`, `Also=`), or a template's, is
 refused. As `install` leaves it, an added unit is enabled for the lamp's
 next start and not started inside the switch's watch. Some product units end at once when they
-have nothing to do (the waking face without `LAMP_WAKING_FACE=on`, the
+have nothing to do (the waking face before setup, the
 Wi-Fi restore, recovery). Started and watched, one of those would read as
 stopped, and every build would be put back. The waking face would also
 start mid-day. One exception is recovery (`lamp-setup-recover.service`,
 #4863): once a switching round's watch has passed and the build is kept,
-outside the watch, the round starts it once when it is enabled and
-`LAMP_WIFI_RECOVERY` reads `on` through its drop-ins (`crate::switches`,
-as install reads a switch). Off, it is left alone. A start that fails is
+outside the watch, the round starts it once when it is enabled. A start that fails is
 said and the round stays switched; nothing it does can put a build back. Each of
 its starts, the round's too, first returns a radio left a hotspot to the
-station, whatever the switch says (setup.md, "When the saved network is
+station (setup.md, "When the saved network is
 gone"); a round still starts it only with the switch on.
 
 The other exception is a long-running part of the lamp
@@ -2628,17 +2694,16 @@ one the switch changed (its unit or its binary), meet the same three
 conditions above, and have **ended cleanly**: inactive, with its last run a
 success. On a test lamp on 12 Nov, lamp-control exited 0 under a build where its
 switch was off. The next three updates installed a lamp-control that stays
-up with `LAMP_SKILL_TASKS=on` (the no-door mode), but a round restarts only
+up without the door (the no-door mode), but a round restarts only
 what runs, so lamp-control stayed dead and every skill's `do.task` failed
 until a manual restart. Now each such part is started once with the added
 ones. A failed part is still left, a part the build did not change is not
 this round's, and a part still off by its own switch exits again at once.
 
 lamp-control itself (`CONTROL_UNIT`) is started even when the build did not
-change it, whenever it ended cleanly, is enabled into `lampos.target`, and
-`LAMP_CONTROL` or `LAMP_SKILL_TASKS` reads `on` through its drop-ins (as
-install reads a switch). That covers lamps already stuck on an earlier
-build. Off by both switches, it exits 0 by design and is left alone. This
+change it, whenever it ended cleanly and is enabled into `lampos.target`; it always
+serves the owner's side and a skill's runs. That covers lamps already stuck
+on an earlier build. This
 runs on an **up-to-date** round too, not only after a switch: the round that
 installs a build is run by the updater the lamp had, and the new updater
 (after its own switch, "lamp-update switching itself") first finds the lamp
@@ -2785,17 +2850,20 @@ With `LAMP_UPDATE_APPLY=on` in `lamp-update.service`'s environment:
 - **The update switch file.** `/etc/lampOS/update.env`
   (`manifest::UPDATE_ENV`, `deploy/product/settings/update.env`,
   `install::UPDATE_SETTING`) is carried by every build with settings from
-  updater 12 (`manifest::UPDATE_ENV_UPDATER`, #6607): `LAMP_APP_ENGINES=on`,
-  `LAMP_SKILL_TASKS=on`, `LAMP_SKILL_DEFAULT_AGENT=on` (the one run
-  path, #6685, read only with `LAMP_SKILL_TASKS` on) and
-  `LAMP_UPDATE_NOW=on` (the owner's Update now, #7517, on any lamp, as
-  `LAMP_APP_ENGINES` is), and `LAMP_UPDATE_CDN_FEED=on` (the move to the
-  CDN feed, #7728, on any lamp, as `LAMP_APP_ENGINES` is). No round rewrites lamp-update's own unit, so
+  updater 12 (`manifest::UPDATE_ENV_UPDATER`, #6607):
+  `LAMP_SKILL_DEFAULT_AGENT=on` (the one run
+  path, #6685) and
+  `LAMP_UPDATE_NOW=on` (the owner's Update now, #7517, on any lamp), and `LAMP_UPDATE_CDN_FEED=on` (the move to the
+  CDN feed, #7728, on any lamp, as `LAMP_UPDATE_NOW` is), and
+  `LAMP_CODEX_ON_LAMP=tap` / `LAMP_CLAUDE_ON_LAMP=tap` (Codex and Claude
+  Code on the app's tap, #9646, #9647, on any lamp, read as
+  `LAMP_UPDATE_NOW` is but on `tap` exactly, `switches::update_switch_is`;
+  `on` is off for them, and `tap` turns no other switch on). No round rewrites lamp-update's own unit, so
   these lines in `lamp-update.service` never reached a lamp already in a
   home. lamp-update reads each switch at its start
-  (`switches::update_switches`): set in its environment, `on` exactly, and
-  that always wins; not set there at all, this file, by the models switch
-  file's rule (`LAMP_SKILL_TASKS` and `LAMP_SKILL_DEFAULT_AGENT` from the
+  (`switches::update_switches`): set in its environment, `on` exactly (`tap`
+  for the two tap switches), and that always wins; not set there at all, this file, by the models switch
+  file's rule (`LAMP_SKILL_DEFAULT_AGENT` from the
   file only on a product lamp); a
   missing or garbled file is off. `LAMP_OPENCLAW_GATEWAY_BY_DEFAULT` (#8105) is
   read the same way, but this file doesn't set it, so it is off unless set. A round places it as it does
@@ -3118,16 +3186,19 @@ path it doesn't know, and ignores a field it doesn't know.
   with that variant's, and a difference fails the check.
 
 Off, or absent: none of the image's files is written, except the journal's
-(below); neither they nor `/etc/autonomous/hardware-profile` is read, and
-the round says so (`build N's image files are not written:
+(below); neither they nor `/etc/autonomous/hardware-profile` is read (a
+build carrying a journal file has the profile read for it), and the round
+says so (a build with both says `image files but the journal's are not
+written`) (`build N's image files are not written:
 LAMP_UPDATE_IMAGE=on is not set`). On, a profile or image file that can't be
 read is said, and the rest of the build goes on without the image's files.
 
 **The journal's files, with the switch off (#7254).** A lamp in a home gets
 the journal's size and the clean-shutdown keep from a round, without the
 whole image: `manifest::JOURNAL_FILES`, today journald's
-`zz-lamp-journal.conf`, ramlog's `zz-lamp-journal-keep.conf` and
-`/usr/local/libexec/lamp-journal-keep`, each one of `IMAGE_FILES`. When a
+`zz-lamp-journal.conf`, ramlog's `zz-lamp-journal-keep.conf`,
+`/usr/local/libexec/lamp-journal-keep` and the voice's fault keep
+`lamp-fault-keep.conf` (#8713), each one of `IMAGE_FILES`. When a
 build carries any of them and the switch is off, the round asks
 `lamp-update-apply` for them alone (`image_journal` in `request.json`,
 `image` off), and the writer takes the build's image files that are in that
@@ -3136,11 +3207,7 @@ the lamp has a version the image shipped, so a hand edit is kept and said.
 No new manifest field, so no `min_updater`: a writer older than
 `image_journal` ignores it and writes no image file at all, and the round
 finds them not written as it does for any file the writer left. journald is
-never restarted or signalled: its drop-in is read at the next boot, and the
-round says so. A second round finds them as written and changes nothing.
-The fault keep's drop-in (`lamp-fault-keep.conf`, #8713) is not in the list
-yet: it joins it, with its test, after #8717 adds it to `IMAGE_FILES`, so until
-then the keep script reaches a lamp but nothing calls it on a fault.
+never restarted or signalled: its drop-in is read at the next boot. A second round finds them as written and changes nothing.
 
 ## What was measured, and where
 
@@ -3539,8 +3606,8 @@ own unit, and the first stand's record, read so a lamp that stood never asks
 again. Not kept, and why: setup's reset plan is a build's own setting, and
 install keeps every SHA-256 it has had (`install::RESET_PLAN`);
 lamp-policy's `--log-dir` is written and never read back; the output caps
-are off in the product (`LAMP_OUTPUT_CAPS`), so no lamp holds them yet,
-and their fixture is owed before that switch goes on. The other parts follow,
+are on in the product (`LAMP_OUTPUT_CAPS` in the `lamp-actions`,
+`lamp-skills` and `lamp-voice` units), and their fixture is still owed. The other parts follow,
 by harm.
 
 **Published Controls single-implementation replay check** (#2809): the
@@ -4037,11 +4104,8 @@ the round never waits for Harness's download. Its sandbox differs:
 namespace script), since Harness's home may not exist yet under
 `/var/lib`; network on; 3600 s since #5978 (1500 before). It runs
 `lamp-update harness-install`, which also installs the pinned Hermes
-after Harness, as `lampos`, unless `LAMP_HERMES_ON_LAMP=off` in
-lamp-update's own unit (on by default on a product lamp: its
-`PRODUCT_DEFAULT` is on, the product owner's decision, 10 Nov; another
-lamp needs `on`; install.md, "Hermes on the lamp"); a round with that
-switch on and Harness already
+after Harness, as `lampos` (always on, the product owner's decision,
+10 Nov; install.md, "Hermes on the lamp"); a round with Harness already
 there starts the same unit for Hermes. Hermes's install starts in any
 reached round, the first too (`hermes_schedule::window`, the lead's rule,
 V2 15:44 on #5978), with no quiet stretch and no night window; only

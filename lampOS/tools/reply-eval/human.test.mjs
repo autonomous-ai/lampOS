@@ -6,7 +6,9 @@ import { join } from 'node:path';
 import { once } from 'node:events';
 import { fixture } from './fixture.mjs';
 import { pack } from './eval.mjs';
+import { privacyTemplate } from './privacy.mjs';
 import { session, summarizeHuman, ratingServer } from './human.mjs';
+const cleared=b=>{const r=privacyTemplate(b);r.pairs.forEach(p=>Object.assign(p,{disposition:'clear',reason_code:'public_synthetic',reviewer:'fixture screen',reviewed_at:'2026-12-08T00:00:00Z',confirmer:'fixture holder',confirmer_non_author:true,confirmed_at:'2026-12-08T00:01:00Z',approval_ref:'synthetic test only'}));return r;};
 const bundle=()=>{const {manifest,collection}=fixture();collection.records.forEach(r=>r.reply+=r.system==='lamp'?' First variant.':' Second variant.');return pack(manifest,collection);};
 const vote=(b,rater,item)=>({rater,packet_sha256:b.data.packet.sha256,pair_id:item.id,choice:item.left.reply===b.data.packet.data.answers.find(a=>a.id===b.data.pairMap[item.id].lamp_answer).reply?'left':'right',identity_known:false,human:true,elapsed_ms:1000});
 test('seven sets of30 cover200 primary pairs exactly once, with ten secondary votes',()=>{
@@ -36,14 +38,14 @@ test('human ties, identity disclosure, unknown and unassigned pairs are visible'
 });
 test('HTTP form serves no key, saves once, resumes, rejects wrong origin and stale packet',async()=>{
  const b=bundle(),dir=mkdtempSync(join(tmpdir(),'reply-human-'));
- const server=ratingServer(b,dir);server.listen(0,'127.0.0.1');await once(server,'listening');
+ const receipt=cleared(b);const server=ratingServer(b,dir,receipt);server.listen(0,'127.0.0.1');await once(server,'listening');
  const url=`http://127.0.0.1:${server.address().port}`;
  try{
   const page=await fetch(url);assert.equal(page.status,200);assert.match(await page.text(),/Which reply would you rather hear/);
   for(const path of ['/private.json','/api/report','/../private.json'])assert.equal((await fetch(url+path)).status,404);
   let s=await(await fetch(url+'/api/session?rater=1')).json();
   assert.equal(s.items.length,30);assert.equal(s.saved.length,0);
-  const body=JSON.stringify(vote(b,1,s.items[0]));
+  const body=JSON.stringify({...vote(b,1,s.items[0]),export_sha256:s.export_sha256});
   const submit=(origin,payload=body)=>fetch(url+'/api/rating',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:payload});
   assert.equal((await submit('https://other.example')).status,400);
   assert.equal((await submit(url)).status,201);assert.equal((await submit(url)).status,409);
@@ -51,7 +53,7 @@ test('HTTP form serves no key, saves once, resumes, rejects wrong origin and sta
   const output=JSON.stringify(s);assert.ok(!output.includes('lamp-fixture'));assert.ok(!output.includes('synthetic comparator'));assert.ok(!output.includes('expected'));
   assert.equal((await submit(url,JSON.stringify({...vote(b,1,s.items[1]),packet_sha256:'old'}))).status,400);
   assert.equal(readdirSync(dir).filter(n=>n.startsWith('vote-')).length,1);
-  assert.throws(()=>ratingServer(bundle(),dir),/another packet/);
+  assert.throws(()=>ratingServer(b,dir,{...receipt,pairs:receipt.pairs.map((p,i)=>i===0?{...p,disposition:'withhold',reason_code:'personal'}:p)}),/another packet/);
   const saved=JSON.parse(readFileSync(join(dir,readdirSync(dir).find(n=>n.startsWith('vote-')))));
   assert.equal(saved.rater,1);assert.equal(saved.human,true);
  }finally{server.close();server.closeAllConnections();await once(server,'close');rmSync(dir,{recursive:true,force:true});}
@@ -73,8 +75,32 @@ test('report cannot certify human preference while comparator attempts are unrun
  collection.records.forEach(r=>r.reply+=r.system==='lamp'?' First variant.':' Second variant.');
  const b=pack(manifest,collection),votes=[];
  for(let r=1;r<=7;r++)for(const item of session(b,r).items)votes.push(vote(b,r,item));
- const result=summarizeHuman(b,votes);assert.equal(result.reviewed,200);assert.equal(result.wins,150);
- assert.equal(result.not_run_pairs,50);assert.equal(result.collection_complete,false);assert.equal(result.target_met,false);
+ const result=summarizeHuman(b,votes);assert.equal(result.reviewed,150);assert.equal(result.wins,150);assert.equal(result.missing,50);
+ assert.equal(result.denominator,200);assert.equal(result.not_run_pairs,50);assert.equal(result.collection_complete,false);assert.equal(result.target_met,false);
+});
+
+test('unrun pairs are never served, refuse votes, and stay in the 200 as missing',async()=>{
+ const {manifest,collection}=fixture();
+ collection.records=collection.records.filter(r=>!(r.system==='lamp'&&Number(r.request_id.slice(1))<20));
+ collection.records.forEach(r=>r.reply+=r.system==='lamp'?' First variant.':' Second variant.');
+ const b=pack(manifest,collection);
+ const unrun=new Set(Object.entries(b.data.pairMap).filter(([,p])=>b.data.answerMap[p.lamp_answer].status==='not_run').map(([id])=>id));
+ assert.equal(unrun.size,20);
+ let served=0,unrunAssigned=0;
+ for(let r=1;r<=7;r++){const s=session(b,r);served+=s.items.length;unrunAssigned+=s.unrun_assigned;
+  for(const item of s.items)assert.ok(!unrun.has(item.id));
+  assert.ok(!JSON.stringify(s).includes('not_run'));}
+ assert.equal(unrunAssigned+served,210);
+ const unrunPair=[...unrun][0];
+ assert.throws(()=>summarizeHuman(b,[{rater:1,packet_sha256:b.data.packet.sha256,pair_id:unrunPair,choice:'left',identity_known:false,human:true,elapsed_ms:1}]),/not assigned/);
+ const dir=mkdtempSync(join(tmpdir(),'reply-human-unrun-'));
+ const server=ratingServer(b,dir,cleared(b));server.listen(0,'127.0.0.1');await once(server,'listening');
+ try{const s=await(await fetch(`http://127.0.0.1:${server.address().port}/api/session?rater=1`)).json();
+  assert.ok(s.items.every(item=>!unrun.has(item.id)));}
+ finally{server.close();server.closeAllConnections();await once(server,'close');rmSync(dir,{recursive:true,force:true});}
+ const votes=[];for(let r=1;r<=7;r++)for(const item of session(b,r).items)votes.push(vote(b,r,item));
+ const result=summarizeHuman(b,votes);assert.equal(result.denominator,200);assert.equal(result.missing,20);
+ assert.equal(result.wins,180);assert.equal(result.not_run_pairs,20);assert.equal(result.target_met,false);
 });
 
 test('human report labels host slots and cannot certify a host headline',()=>{

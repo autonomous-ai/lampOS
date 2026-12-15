@@ -128,7 +128,6 @@ impl Running {
             let mut executive = Executive {
                 sound: Some(Volume::new(mixer, 100)),
                 light: None::<NoLight>,
-                short: false,
             };
             let now = || {
                 // The server reads this clock after updating readiness for

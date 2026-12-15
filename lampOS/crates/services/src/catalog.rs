@@ -111,7 +111,7 @@ pub const SERVICES: &[Service] = &[
             (Get, "/calendar/v3/calendars/*/events/*"),
         ],
         // Changing and cancelling one event by its id with
-        // `LAMP_CALENDAR_EDITS` (`writes::prepare_edit`).
+        // `writes::prepare_edit`.
         writes: &[
             (Post, "/calendar/v3/calendars/*/events"),
             (Patch, "/calendar/v3/calendars/*/events/*"),

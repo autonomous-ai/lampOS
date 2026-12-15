@@ -75,8 +75,7 @@
 //!   `{"ok":true,"answer"}`; or one refusal: `off`, `bad_request`,
 //!   `too_long`, `busy`, `not_held_off`, `no_namespace`, `run_failed` or
 //!   `no_answer`.
-//! - **The socket** ([`MakeHandOvers`]): with `LAMP_SKILL_TASKS` on (the
-//!   switch lamp-update's namespace edits are written with), `serve` binds
+//! - **The socket** ([`MakeHandOvers`]): `serve` binds
 //!   [`MAKE_SOCKET`] for lamp-voice alone, as root, one make at a time,
 //!   sweeping old make folders first ([`sweep`]). It is not bound only
 //!   when the hand-over is on: that switch, `LAMP_MAKE_SKILL_AGENT`, is
@@ -119,6 +118,11 @@ pub const RUN_ON_MOST_WITHIN: Duration = Duration::from_secs(600);
 pub const RULES_FILE: &str = "rules.md";
 /// The one file the run writes in a make's folder.
 pub const ANSWER_FILE: &str = "answer.md";
+/// The refusal code of a make the lamp's default agent takes no make for
+/// here: Codex or Claude Code off their direct path or outside their
+/// namespace (#9646, #9647). lamp-voice makes the skill with its own model
+/// then, as before (`lamp_voice::make_skill_agent`'s not-held-off codes).
+pub const NOT_TAKEN: &str = "not_taken";
 /// How a make's folder's name begins.
 pub const FOLDER_HEAD: &str = "make-";
 /// Said when the run ended with no answer to read.
@@ -127,8 +131,7 @@ pub const NO_ANSWER: &str = "the lamp's Hermes wrote no answer";
 pub const BUSY: &str = "a skill is already being made on this lamp; one is made at a time";
 /// How long a connection has to send its line, and to take each answer.
 pub const LINE_WAIT: Duration = Duration::from_secs(5);
-/// The most connections read or answered at once: a make, the lamp's own
-/// news ask and a person's ask that cancels it (`crate::voice_ask`).
+/// The most connections read or answered at once.
 pub const MOST_CONNECTIONS: usize = 3;
 /// How often the socket is looked at while no one connects.
 const ACCEPT_TICK: Duration = Duration::from_millis(20);
@@ -148,7 +151,7 @@ pub struct MakeLine {
     /// only beside `"guide":true`; `null` is not one.
     #[serde(default, deserialize_with = "given")]
     pub switches: Option<CheckSwitches>,
-    /// #7245: lamp-voice's `LAMP_MAKE_AGENT_ONE_PATH` on, so the make goes
+    /// #7245: lamp-voice's one run path (always on), so the make goes
     /// to the lamp's default agent as its data says ([`MakeGateway`]):
     /// only when the line says `true`. Without it, the lamp's Hermes in
     /// its namespace ([`MakeHermes`]) as before, byte for byte.
@@ -180,8 +183,7 @@ fn given<'de, D: serde::Deserializer<'de>>(switches: D) -> Result<Option<CheckSw
 /// `LAMP_SKILL_WRITES` (a `write` step or a `"write"` permission,
 /// `lamp_skills::service_write::ENVIRONMENT`). The others it reads at
 /// `pack` change no verdict (`LAMP_NUDGES_PRESENT`: both forms are checked)
-/// or are read only as a skill runs or goes on (`LAMP_SKILL_TASKS`,
-/// `LAMP_SKILL_READS`, `LAMP_MADE_SCRIPTS`). lamp-skills' and lamp-voice's
+/// or are read only as a skill runs or goes on (`LAMP_SKILL_READS`, `LAMP_MADE_SCRIPTS`). lamp-skills' and lamp-voice's
 /// tests hold this list to their own names.
 pub const CHECK_SWITCHES: [&str; 2] = ["LAMP_AGENT_SERVICES", "LAMP_SKILL_WRITES"];
 
@@ -525,13 +527,6 @@ pub fn gateway_checked_prompt(folder: &Path, switches: &CheckSwitches) -> String
     if std::env::var(ASKS_ENVIRONMENT).is_ok_and(|value| value == "on") {
         before.push_str(&format!("{ASKS_ENVIRONMENT}=on "));
     }
-    // #7742: with a gateway run's own way out on, a made skill's code may be
-    // granted `net`, which lamp-skills' check takes only with LAMP_TASK_NET
-    // on, so the agent's check is given it as the run would be.
-    let on = |name: &str| std::env::var(name).is_ok_and(|value| value == "on");
-    if on(crate::skill_task::NET_SWITCH) && on(crate::skill_task::GATEWAY_NET_SWITCH) {
-        before.push_str(&format!("{}=on ", crate::skill_task::NET_SWITCH));
-    }
     // The skill.toml form inline too, as in [`gateway_prompt`].
     // #7245 (lamp-c0a4, 18 Nov 13:27): Harness's `new` refused the checked
     // words at ~2,030 bytes (its own task cap is 2,000), so the form is
@@ -736,6 +731,7 @@ pub fn make_run_with(
         answer: Default::default(),
         net: false,
         tells: false,
+        watch: false,
         cancel: Default::default(),
     }
 }
@@ -823,7 +819,7 @@ pub const ONE_PATH_HOME_LINE: &str = "  case ${LAMP_NS_HOME-} in *..*) unset LAM
 /// (`lamp_update::hermes_install::ONE_PATH_NS_MAKE_LINES`).
 pub const ONE_PATH_NS_MAKE_LINES: &str = "  F=${LAMP_NS_MAKE%/home} Y=/tmp/.lampos-mk\n  [ -d \"$LAMP_NS_MAKE\" ] && [ -n \"$W\" ] && [ \"${F%/*}\" = \"$W/lamp\" ] || fail \"no $LAMP_NS_MAKE\"\n  mkdir -m 0700 \"$Y\" \"$Y/f\" \"$Y/c\" \"$Y/t\" \"$Y/i\" || fail \"no make staging\"\n  mount -n --bind \"$F\" \"$Y/f\" || fail \"no $F\"\n  mount -n --bind \"$H/.hermes/hermes-agent\" \"$Y/c\" || fail \"no Hermes checkout\"\n  mount -n --bind \"$H/.hermes/tools\" \"$Y/t\" || fail \"no Hermes tools\"\n  mount -n --bind \"$H/.hermes/installs\" \"$Y/i\" || fail \"no Hermes installs\"\n  k=\n  for p in \"$H/.hermes/installs\"/*/.install.lock; do\n    [ -f \"$p\" ] && [ ! -L \"$p\" ] && [ ! -L \"${p%/.install.lock}\" ] || continue\n    command exec 9<\"$p\" || fail \"Hermes install lock not shown\"\n    s=$(stat -L -c %d:%i /proc/self/fd/9) && [ ! -L \"$p\" ] && [ \"$(stat -c %d:%i \"$p\")\" = \"$s\" ] && mount -n -c --bind /proc/self/fd/9 \"$Y/i/${p#\"$H/.hermes/installs/\"}\" || { exec 9<&-; fail \"Hermes install lock not shown\"; }\n    [ ! -L \"$Y/i/${p#\"$H/.hermes/installs/\"}\" ] && [ \"$(stat -c %d:%i \"$Y/i/${p#\"$H/.hermes/installs/\"}\")\" = \"$s\" ] || { exec 9<&-; umount -n \"$Y/i/${p#\"$H/.hermes/installs/\"}\"; fail \"Hermes install lock not shown\"; }\n    exec 9<&-\n    k=1\n  done\n  [ -n \"$k\" ] || fail \"no Hermes install lock: the lasting Hermes has not run\"\n  for p in \"$H/.hermes/installs\"/*/pm-runtime; do\n    [ -d \"$p\" ] || continue\n    [ ! -L \"$p\" ] && [ ! -L \"${p%/pm-runtime}\" ] && [ -f \"$p/.prepare.lock\" ] && [ ! -L \"$p/.prepare.lock\" ] && command exec 9<\"$p/.prepare.lock\" || fail \"Hermes runtime lock not shown\"\n    s=$(stat -L -c %d:%i /proc/self/fd/9) && [ ! -L \"$p/.prepare.lock\" ] && [ \"$(stat -c %d:%i \"$p/.prepare.lock\")\" = \"$s\" ] && mount -n -c --bind /proc/self/fd/9 \"$Y/i/${p#\"$H/.hermes/installs/\"}/.prepare.lock\" || { exec 9<&-; fail \"Hermes runtime lock not shown\"; }\n    [ ! -L \"$Y/i/${p#\"$H/.hermes/installs/\"}/.prepare.lock\" ] && [ \"$(stat -c %d:%i \"$Y/i/${p#\"$H/.hermes/installs/\"}/.prepare.lock\")\" = \"$s\" ] || { exec 9<&-; umount -n \"$Y/i/${p#\"$H/.hermes/installs/\"}/.prepare.lock\"; fail \"Hermes runtime lock not shown\"; }\n    exec 9<&-\n  done\n  for p in \"$H/.hermes/installs\"/*/environments/*/.lease-managed \"$H/.hermes/installs\"/*/pm-runtime/generations/*/.lease-managed; do\n    [ -f \"$p\" ] || continue\n    g=${p%/.lease-managed} r=${p#\"$H/.hermes/installs/\"}\n    [ ! -L \"$g\" ] && [ ! -L \"${g%/*}\" ] && [ ! -L \"$H/.hermes/installs/${r%%/*}\" ] && { [ -d \"$g/.leases\" ] || mkdir \"$g/.leases\"; } && [ ! -L \"$g/.leases\" ] && command exec 9<\"$g/.leases\" || fail \"Hermes leases not shown\"\n    s=$(stat -L -c %d:%i /proc/self/fd/9) && [ ! -L \"$g/.leases\" ] && [ \"$(stat -c %d:%i \"$g/.leases\")\" = \"$s\" ] && mount -n -c --bind /proc/self/fd/9 \"$Y/i/${g#\"$H/.hermes/installs/\"}/.leases\" || { exec 9<&-; fail \"Hermes leases not shown\"; }\n    [ ! -L \"$Y/i/${g#\"$H/.hermes/installs/\"}/.leases\" ] && [ \"$(stat -c %d:%i \"$Y/i/${g#\"$H/.hermes/installs/\"}/.leases\")\" = \"$s\" ] || { exec 9<&-; umount -n \"$Y/i/${g#\"$H/.hermes/installs/\"}/.leases\"; fail \"Hermes leases not shown\"; }\n    exec 9<&-\n  done\n  mount -n -t tmpfs -o size=4k,mode=0755,nosuid,nodev,noexec none \"$H/.hermes\" || fail \"$H/.hermes not hidden\"\n  mkdir \"$H/.hermes/hermes-agent\" && mount -n --move \"$Y/c\" \"$H/.hermes/hermes-agent\" && ro \"$H/.hermes/hermes-agent\" || fail \"Hermes checkout not shown\"\n  mkdir \"$H/.hermes/tools\" && mount -n --move \"$Y/t\" \"$H/.hermes/tools\" && ro \"$H/.hermes/tools\" || fail \"Hermes tools not shown\"\n  mkdir \"$H/.hermes/installs\" && mount -n --move \"$Y/i\" \"$H/.hermes/installs\" && ro \"$H/.hermes/installs\" || fail \"Hermes installs not shown\"\n  ro \"$H/.hermes\"; ro \"$H\"; ro \"$W\"\n  mount -n -t tmpfs -o size=4k,mode=0755,nosuid,nodev,noexec none \"$W/lamp\" || fail \"$W/lamp not hidden\"\n  mkdir \"$F\" && mount -n --move \"$Y/f\" \"$F\" || fail \"$F not shown\"\n  ro \"$W/lamp\"\n  rmdir \"$Y/f\" \"$Y/c\" \"$Y/t\" \"$Y/i\" \"$Y\" || fail \"make staging left\"\n  cd \"$F\" || fail \"$F not visible\"\n  HOME=$LAMP_NS_MAKE\n  unset F Y k p g r s\n";
 /// Said when Hermes's wrapper or namespace script has no make-home line.
-pub const NO_NAMESPACE: &str = "the lamp's Hermes can't be given a make's own home yet (its wrapper or namespace script has no make-home line: lamp-update's LAMP_SKILL_TASKS is off or its round hasn't run), so nothing was started";
+pub const NO_NAMESPACE: &str = "the lamp's Hermes can't be given a make's own home yet (its wrapper or namespace script has no make-home line: lamp-update's round hasn't run), so nothing was started";
 
 /// A make's folder, held open from when it was made, and removed however
 /// the make ends: an answer, a failure, its deadline or a panic. An agent
@@ -885,25 +881,6 @@ fn put_with(work: &Path, rules: &str, guide: bool) -> std::io::Result<MadeFolder
     if guide {
         file_in(&made.fd, GUIDE_FILE, GUIDE)?;
     }
-    Ok(made)
-}
-
-/// A live ask's folder in `work` (`crate::voice_ask`): a make's, its
-/// rules the ask's, its fresh home's config with the lamp's agent's
-/// connectors only when `services`.
-pub(crate) fn put_ask(work: &Path, rules: &str, services: bool) -> std::io::Result<MadeFolder> {
-    let made = fresh_home_for(work, services)?;
-    file_in(&made.fd, RULES_FILE, rules)?;
-    Ok(made)
-}
-
-/// A live ask's folder on a gateway agent (`crate::voice_ask`, OpenClaw):
-/// `make-<run id>` in `work`, 0700, with only the ask's rules, 0600, byte
-/// for byte (never [`without_check`]: the person's words are a line of
-/// them), and no home, as the gateway agent runs in its own.
-pub(crate) fn put_ask_on_gateway(work: &Path, rules: &str) -> std::io::Result<MadeFolder> {
-    let made = fresh_folder(work, FOLDER_HEAD)?;
-    file_in(&made.fd, RULES_FILE, rules)?;
     Ok(made)
 }
 
@@ -1343,18 +1320,12 @@ fn not_started(why: &str) -> &'static str {
     }
 }
 
-/// lamp-tasks' answer to one make `line`: with the switch `on`, the line
+/// lamp-tasks' answer to one make `line`: the line
 /// checked, the run's namespace checked ([`Runner::ready`]), its folder
 /// and fresh home made in `work`, `started` told, the run made and waited
 /// for, its answer read and the folder removed; else the refusal.
-pub fn answer(
-    line: &[u8],
-    on: bool,
-    work: &Path,
-    runner: &dyn Runner,
-    started: &mut dyn FnMut(),
-) -> Value {
-    answer_with(line, on, work, runner, None, started)
+pub fn answer(line: &[u8], work: &Path, runner: &dyn Runner, started: &mut dyn FnMut()) -> Value {
+    answer_with(line, work, runner, None, started)
 }
 
 /// [`answer`], a line with `"one_path":true` ([`MakeLine::one_path`]) going
@@ -1365,18 +1336,11 @@ pub fn answer(
 /// `gateway`, `hermes` as [`answer`] has it.
 pub fn answer_with(
     line: &[u8],
-    on: bool,
     work: &Path,
     hermes: &dyn Runner,
     gateway: Option<&MakeGateway>,
     started: &mut dyn FnMut(),
 ) -> Value {
-    if !on {
-        return refusal(
-            "off",
-            "a skill run's namespace is off on this lamp (LAMP_SKILL_TASKS)",
-        );
-    }
     let make = match MakeLine::parse(line) {
         Ok(make) => make,
         Err((code, why)) => return refusal(code, &why),
@@ -1389,11 +1353,11 @@ pub fn answer_with(
                 return refusal(NOT_READY, NOT_READY_LINE);
             }
             Ok(MakeAgent::Hermes) => hermes,
-            Ok(MakeAgent::Gateway(engine)) => {
-                // Hermes's direct make keeps the check its own make has.
-                let checked = gateway.checked || engine == crate::harness::EngineKind::Hermes;
-                return answer_on_gateway(&make, work, gateway, checked, started);
+            Ok(MakeAgent::Gateway(_)) => {
+                // A gateway's make is checked, as Hermes's own make is.
+                return answer_on_gateway(&make, work, gateway, true, started);
             }
+            Err(why) if why.starts_with(NOT_TAKEN) => return refusal(NOT_TAKEN, &why),
             Err(why) => return refusal("run_failed", &why),
         },
         _ => hermes,
@@ -1520,7 +1484,7 @@ pub enum MakeAgent {
 /// `harness new <engine>` per make in the make's folder, through the one
 /// run path's runner ([`crate::skill_task::HarnessRunner`] with `makes`),
 /// its session closed `--now` and its folder removed however it ends.
-/// When #7258's one session (`LAMP_TASKS_ONE_SESSION`) is on, it takes
+/// When #7258's one session is open, it takes
 /// this step over by sending the make as a message into the shared pane
 /// instead of a session per make: implement this trait there and hand it
 /// to [`MakeGateway::turn`]; nothing else of the make changes.
@@ -1559,11 +1523,6 @@ pub struct MakeGateway {
     pub pick: Box<dyn Fn() -> Result<MakeAgent, String> + Send + Sync>,
     /// The make's one turn ([`MakeTurn`], the seam).
     pub turn: Arc<dyn MakeTurn + Send + Sync>,
-    /// Whether the make gets the guide's `lamp-skills pack` check (#7245):
-    /// with V1's tools on in OpenClaw's config
-    /// (`crate::openclaw_config::V1_TOOLS_SWITCH`, read from lamp-tasks'
-    /// environment), the gateway runs it as Hermes's make does.
-    pub checked: bool,
 }
 
 impl MakeGateway {
@@ -1588,8 +1547,7 @@ impl MakeGateway {
 
     /// [`Self::of`], with the lamp's Hermes picked as a gateway agent while
     /// its direct session is on (`crate::direct::takes_runs`): a make goes
-    /// into its kept session. A live ask keeps [`Self::of`]: it is not on
-    /// the direct path.
+    /// into its kept session.
     pub fn of_direct(runner: Arc<crate::skill_task::HarnessRunner>) -> Self {
         Self::picking(runner, true)
     }
@@ -1604,22 +1562,37 @@ impl MakeGateway {
                 {
                     Ok(MakeAgent::Gateway(engine))
                 }
+                // Codex and Claude Code (#9646, #9647): a make only on
+                // their direct path, only while their
+                // program is lamp-update's namespaced one
+                // (`crate::direct::takes_runs`).
+                Some((
+                    engine @ (crate::harness::EngineKind::Codex
+                    | crate::harness::EngineKind::Claude),
+                    false,
+                )) if crate::direct::takes_runs(engine, false) => Ok(MakeAgent::Gateway(engine)),
                 // Hermes lamps unchanged (#7245's done-when): the lamp's
                 // Hermes, and with Harness not set up (no gateway agent
                 // can be reached), as without the field, with no Harness
                 // check.
                 Some((crate::harness::EngineKind::Hermes, false)) | None => Ok(MakeAgent::Hermes),
+                // Codex or Claude Code not on its direct path, or its
+                // program not lamp-update's namespaced one: [`NOT_TAKEN`],
+                // so the voice makes the skill with its own model as before.
+                Some((
+                    engine @ (crate::harness::EngineKind::Codex
+                    | crate::harness::EngineKind::Claude),
+                    false,
+                )) => Err(format!(
+                    "{NOT_TAKEN}: the lamp's default agent ({}) takes no make here (its direct switch is off or its program is not lamp-update's namespaced wrapper), so nothing was started",
+                    engine.argument()
+                )),
                 Some((engine, false)) => Err(format!(
                     "the lamp's default agent ({}) is neither a gateway agent nor the lamp's Hermes, so a make is not handed to it and nothing was started",
                     engine.argument()
                 )),
             }),
             turn: runner,
-            checked: crate::openclaw_config::v1_tools_on(
-                std::env::var(crate::openclaw_config::V1_TOOLS_SWITCH)
-                    .ok()
-                    .as_deref(),
-            ),
         }
     }
 }
@@ -1875,78 +1848,6 @@ impl Runner for NetRunner {
     }
 }
 
-/// The runner a live ask held off the network goes through
-/// (`crate::voice_ask`, an ask with a linked service's read). With
-/// lamp-update's one run path (`one_path`'s
-/// [`crate::skill_task::HarnessRunner::default_agent`]), the lamp's Hermes
-/// by its wrapper's task entry, as a skill's run with no Harness
-/// ([`crate::skill_task::HarnessRunner::run_task_entry`]): in the run's own
-/// `skill-<run id>` folder, which the wrapper holds off the network (`--net`,
-/// its one-run token read from its file), with the ask's folder
-/// `make-<run id>/home` as its fresh home, named to the wrapper as a make's
-/// is (`LAMP_NS_HOME`), and no egress socket: the one run path holds only a
-/// run started in its own folder, so `make` would be refused
-/// [`NOT_HELD_OFF_ONE_PATH`] there. Never through Harness, which passes the
-/// wrapper none of lamp-tasks' variables. Without the one run path, `make`
-/// ([`lamp_runner`] held), as before.
-pub struct AskRunner {
-    pub make: MakeHermes,
-    pub one_path: Option<Arc<crate::skill_task::HarnessRunner>>,
-    /// lamp-tasks' `HOME`, the wrapper's `HOME` as it is started.
-    pub home: PathBuf,
-}
-
-impl AskRunner {
-    /// The lamp's: [`lamp_runner`] held, and the one run path's runner
-    /// ([`crate::skill_task::HarnessRunner::lamp`]) on `harness`.
-    pub fn lamp(home: &Path, harness: crate::skill_task::SkillHarnessSlot) -> Self {
-        Self {
-            make: lamp_runner(home, true),
-            one_path: Some(Arc::new(crate::skill_task::HarnessRunner::lamp(
-                home, harness,
-            ))),
-            home: home.to_path_buf(),
-        }
-    }
-
-    fn by_one_path(&self) -> Option<&crate::skill_task::HarnessRunner> {
-        self.one_path
-            .as_deref()
-            .filter(|harness| harness.default_agent)
-    }
-}
-
-impl Runner for AskRunner {
-    /// By the one run path, the lamp's Hermes wrapper takes a run by its
-    /// task entry in a fresh home of its own
-    /// ([`crate::skill_task::HarnessRunner::takes_fresh_tasks`]); else the
-    /// held make's checks.
-    fn ready(&self) -> Result<(), String> {
-        match self.by_one_path() {
-            Some(harness) => harness.takes_fresh_tasks(crate::harness::EngineKind::Hermes),
-            None => self.make.ready(),
-        }
-    }
-
-    fn stop_on(&self, stop: Arc<AtomicBool>) {
-        if let Some(harness) = &self.one_path {
-            Runner::stop_on(harness.as_ref(), stop);
-        }
-    }
-
-    fn run(&self, run: &SkillRun, end_token: &dyn Fn()) -> Result<u64, String> {
-        match self.by_one_path() {
-            Some(harness) => harness.run_task_entry(
-                crate::harness::EngineKind::Hermes,
-                &self.home,
-                run,
-                end_token,
-            ),
-            None => self.make.run(run, end_token),
-        }
-    }
-}
-
 fn lamp_runner_with(home: &Path, held: bool, egress: Option<crate::egress::Grant>) -> MakeHermes {
     let mut hermes = crate::skill_task::HermesRunner::lamp(home);
     if !held {
@@ -1976,10 +1877,6 @@ pub struct MakeHandOvers {
     /// `None`, every make to [`Self::runner`].
     pub one_path: Option<Arc<MakeGateway>>,
     pub caller: fn(Option<&lamp_ipc::caller::Caller>) -> bool,
-    /// A live spoken ask's line (`"op":"voice_ask"`, `crate::voice_ask`),
-    /// taken only with one of its switches on; `None`, refused `off` as
-    /// any line that is not a make's.
-    pub asks: Option<Arc<crate::voice_ask::Asks>>,
     /// A made skill's tried run before the voice keeps it (#8157,
     /// `"op":"make_try"`, `crate::make_try`); `None`, refused `off`.
     pub tries: Option<Arc<crate::make_try::Tries>>,
@@ -1989,11 +1886,7 @@ impl MakeHandOvers {
     /// The lamp's: [`MAKE_SOCKET`], the lamp's Hermes in its namespace
     /// ([`lamp_runner`], the network as [`NET_SWITCH`] says) and its work
     /// folder, lamp-voice alone as caller.
-    pub fn lamp(
-        home: &Path,
-        harness: crate::skill_task::SkillHarnessSlot,
-        default_engine: crate::voice_ask::DefaultEngineSlot,
-    ) -> Self {
+    pub fn lamp(home: &Path, harness: crate::skill_task::SkillHarnessSlot) -> Self {
         let held = held(std::env::var(NET_SWITCH).ok().as_deref());
         eprintln!(
             "[lamp-tasks] skill make: a make's run on the lamp's Hermes (its namespace path only; a gateway agent's make on the one run path is its gateway's own turn) {}",
@@ -2004,34 +1897,8 @@ impl MakeHandOvers {
             }
         );
         let runner: Arc<MakeHermes> = Arc::new(lamp_runner(home, held));
-        // One runner for a gateway agent's makes and asks; only a make goes
-        // to the lamp's Hermes's direct session (`LAMP_TASKS_HERMES_DIRECT`).
-        let make_runner = MakeGateway::lamp_runner(home, harness.clone());
-        let gateway = Arc::new(MakeGateway::of_direct(make_runner.clone()));
-        let ask_gateway = Arc::new(MakeGateway::of(make_runner));
-        let switches = crate::voice_ask::Switches::of_env();
-        // A live ask on the lamp's default agent, picked as a make on the
-        // one run path picks it: the lamp's Hermes on the same runner as a
-        // make, one with a linked service's grants always held off the
-        // network; a gateway agent through the same one turn.
-        let asks = switches.any().then(|| {
-            eprintln!(
-                "[lamp-tasks] skill make: live asks for the lamp's agent are taken (hard asks {}, linked services {})",
-                switches.hard, switches.services
-            );
-            Arc::new(crate::voice_ask::Asks {
-                switches,
-                open: runner.clone(),
-                held: Arc::new(AskRunner::lamp(home, harness.clone())),
-                agent: Some(ask_gateway),
-                default_engine: Box::new(move || {
-                    default_engine.get().and_then(|engine| engine())
-                }),
-                tokens: Arc::new(crate::skill_task::ControlTokens::default()),
-                asking: AtomicBool::new(false),
-                news: Default::default(),
-            })
-        });
+        let make_runner = MakeGateway::lamp_runner(home, harness);
+        let gateway = Arc::new(MakeGateway::of_direct(make_runner));
         let work = runner.hermes.folder.clone();
         Self {
             socket: PathBuf::from(MAKE_SOCKET),
@@ -2039,7 +1906,6 @@ impl MakeHandOvers {
             runner,
             one_path: Some(gateway),
             caller: caller_may,
-            asks,
             tries: Some(Arc::new(crate::make_try::Tries {
                 work,
                 launch: Box::new(crate::make_try::FenceLaunch::lamp()),
@@ -2048,26 +1914,15 @@ impl MakeHandOvers {
         }
     }
 
-    /// With the switch `on`, the socket bound and served on a thread of its
-    /// own until `stop`, the socket removed then; off, nothing is bound.
-    pub fn start(
-        self,
-        on: bool,
-        stop: Arc<AtomicBool>,
-    ) -> std::io::Result<Option<std::thread::JoinHandle<()>>> {
-        if !on {
-            return Ok(None);
-        }
+    /// The socket bound and served on a thread of its own until `stop`, the
+    /// socket removed then.
+    pub fn start(self, stop: Arc<AtomicBool>) -> std::io::Result<std::thread::JoinHandle<()>> {
         // What a lamp-tasks stopped mid-make left, before any make of its own.
         sweep(&self.work);
         // A gateway make's session lives in Harness's daemon: ended as
         // lamp-tasks stops (#7245).
         if let Some(gateway) = &self.one_path {
             gateway.stop_on(stop.clone());
-        }
-        // A held ask's run on the one run path ends as lamp-tasks stops.
-        if let Some(asks) = &self.asks {
-            asks.held.stop_on(stop.clone());
         }
         let (listener, binding) = crate::runtime::bind(&self.socket)?;
         let served = std::thread::Builder::new()
@@ -2076,7 +1931,7 @@ impl MakeHandOvers {
                 let _binding = binding;
                 self.accept(&listener, &stop);
             })?;
-        Ok(Some(served))
+        Ok(served)
     }
 
     fn accept(self, listener: &std::os::unix::net::UnixListener, stop: &AtomicBool) {
@@ -2149,23 +2004,13 @@ impl MakeHandOvers {
             write_answer(stream, &answered);
             return;
         }
-        // A live ask has its own one place, beside a make's.
-        if crate::voice_ask::is_ask(&line) {
-            let answered = match &self.asks {
-                Some(asks) => crate::voice_ask::answer_beside_make(
-                    &line,
-                    asks,
-                    running.load(Ordering::Acquire),
-                    &self.work,
-                    &mut || {
-                        write_answer(stream, &json!({"ok": true, "started": true}));
-                    },
-                ),
-                None => refusal(
-                    "off",
-                    "an ask for the lamp's agent is off on this lamp (LAMP_HARD_ASKS_TO_AGENT, LAMP_SERVICES_TO_AGENT)",
-                ),
-            };
+        // Preserve the legacy protocol response before checking whether a
+        // make is running. Only the operation matters, even for incomplete asks.
+        if serde_json::from_slice::<Value>(&line).is_ok_and(|line| line["op"] == "voice_ask") {
+            let answered = refusal(
+                "off",
+                "an ask for the lamp's agent is off on this lamp (LAMP_HARD_ASKS_TO_AGENT, LAMP_SERVICES_TO_AGENT)",
+            );
             eprintln!(
                 "{}",
                 journal_line(&answered).replace("skill make:", "live ask:")
@@ -2184,7 +2029,6 @@ impl MakeHandOvers {
         let place = Place(running);
         let answered = answer_with(
             &line,
-            true,
             &self.work,
             &*self.runner,
             self.one_path.as_deref(),
@@ -2442,7 +2286,6 @@ mod tests {
         let mut started = 0;
         let answer = answer(
             &line("SYSTEM\n\nBRIEF", 3_000),
-            true,
             work.path(),
             &runner,
             &mut || started += 1,
@@ -2488,7 +2331,7 @@ mod tests {
         ] {
             let mut runner = writing(Some("A"));
             runner.result = result.clone();
-            let answered = answer(&line("R", 2_000), true, work.path(), &runner, &mut || {});
+            let answered = answer(&line("R", 2_000), work.path(), &runner, &mut || {});
             assert_eq!(answered["ok"], result.is_ok(), "{answered}");
             let seen = runner.seen.0.lock().unwrap();
             let (_, folder, _, _, at_start) = &seen[0];
@@ -2692,7 +2535,7 @@ mod tests {
                 .into_bytes()
         };
         for asked in [line("R", 2_000), guided(json!(false)), guided(json!(true))] {
-            let answered = answer(&asked, true, work.path(), &looking, &mut || {});
+            let answered = answer(&asked, work.path(), &looking, &mut || {});
             assert_eq!(answered, json!({"ok": true, "answer": "A"}));
         }
         let seen = looking.seen.lock().unwrap();
@@ -2804,13 +2647,7 @@ mod tests {
             }
         }
         // Anything but a boolean is no make's line.
-        let refused = answer(
-            &guided(json!("yes")),
-            true,
-            work.path(),
-            &looking,
-            &mut || {},
-        );
+        let refused = answer(&guided(json!("yes")), work.path(), &looking, &mut || {});
         assert_eq!(refused["error"], "bad_request");
         assert_eq!(seen.len(), 3);
         assert_eq!(std::fs::read_dir(work.path()).unwrap().count(), 0);
@@ -2849,7 +2686,7 @@ mod tests {
                 &["LAMP_AGENT_SERVICES", "LAMP_SKILL_WRITES"],
             ),
         ] {
-            let answered = answer(&make(extra), true, work.path(), &runner, &mut || {});
+            let answered = answer(&make(extra), work.path(), &runner, &mut || {});
             assert_eq!(answered, json!({"ok": true, "answer": "A"}), "{extra}");
             let seen = runner.seen.0.lock().unwrap();
             let run = seen.last().unwrap();
@@ -2861,7 +2698,7 @@ mod tests {
         let started = runner.seen.0.lock().unwrap().len();
         for bad in [
             // A name not on the list, however lamp-like.
-            r#","switches":{"LAMP_SKILL_TASKS":"on"}"#,
+            r#","switches":{"LAMP_SKILL_READS":"on"}"#,
             r#","switches":{"PATH":"/tmp"}"#,
             // A value but "on" or "off".
             r#","switches":{"LAMP_SKILL_WRITES":"yes"}"#,
@@ -2873,7 +2710,7 @@ mod tests {
             r#","switches":["LAMP_SKILL_WRITES"]"#,
             r#","switches":null"#,
         ] {
-            let refused = answer(&make(bad), true, work.path(), &runner, &mut || {});
+            let refused = answer(&make(bad), work.path(), &runner, &mut || {});
             assert_eq!(refused["error"], "bad_request", "{bad}");
         }
         // Without the guide no switch is taken: the run runs nothing.
@@ -2881,7 +2718,7 @@ mod tests {
             r#"{"op":"skill_make","rules":"R","within_ms":2000,"switches":{"LAMP_SKILL_WRITES":"on"}}"#,
             r#"{"op":"skill_make","rules":"R","within_ms":2000,"guide":false,"switches":{}}"#,
         ] {
-            let refused = answer(unguided.as_bytes(), true, work.path(), &runner, &mut || {});
+            let refused = answer(unguided.as_bytes(), work.path(), &runner, &mut || {});
             assert_eq!(refused["error"], "bad_request", "{unguided}");
         }
         assert_eq!(runner.seen.0.lock().unwrap().len(), started);
@@ -2909,7 +2746,7 @@ mod tests {
             let mut refusing = writing(Some("x"));
             refusing.ready = Err(why.into());
             let mut started = false;
-            let refused = answer(&line("R", 2_000), true, work.path(), &refusing, &mut || {
+            let refused = answer(&line("R", 2_000), work.path(), &refusing, &mut || {
                 started = true
             });
             assert_eq!(refused["error"], code);
@@ -2918,10 +2755,8 @@ mod tests {
             assert_eq!(std::fs::read_dir(work.path()).unwrap().count(), 0);
         }
         let silent = writing(None);
-        let refused = answer(&line("R", 2_000), true, work.path(), &silent, &mut || {});
+        let refused = answer(&line("R", 2_000), work.path(), &silent, &mut || {});
         assert_eq!(refused["error"], "no_answer");
-        let off = answer(&line("R", 2_000), false, work.path(), &silent, &mut || {});
-        assert_eq!(off["error"], "off");
         for bad in [
             line("", 2_000),
             line("R", 10),
@@ -2930,7 +2765,7 @@ mod tests {
             br#"{"op":"skill_make","rules":"R","within_ms":2000,"net":"host"}"#.to_vec(),
             br#"{"op":"skill_task","rules":"R","within_ms":2000}"#.to_vec(),
         ] {
-            let refused = answer(&bad, true, work.path(), &silent, &mut || {});
+            let refused = answer(&bad, work.path(), &silent, &mut || {});
             assert_eq!(refused["ok"], false, "{refused}");
         }
         assert_eq!(silent.seen.0.lock().unwrap().len(), 1);
@@ -2999,7 +2834,6 @@ mod tests {
                 answer: "```skill.toml\nkind = \"installable\"\n```",
                 ended,
             }),
-            checked: false,
         };
         let cut = answer_on_gateway(
             &make,
@@ -3239,11 +3073,7 @@ mod tests {
     #[test]
     fn a_make_is_started_through_the_marked_namespace_held_or_not() {
         let dir = tempfile::tempdir().unwrap();
-        let lamp = MakeHandOvers::lamp(
-            Path::new("/var/lib/lampos-tasks"),
-            Default::default(),
-            Default::default(),
-        );
+        let lamp = MakeHandOvers::lamp(Path::new("/var/lib/lampos-tasks"), Default::default());
         assert_eq!(
             lamp.work,
             Path::new("/var/lib/lampos-tasks/harnesses/lamp-tasks/lamp")
@@ -3270,7 +3100,7 @@ mod tests {
             runner.wrapper = w;
             runner.ns = n;
             let _ = std::fs::remove_file(dir.path().join("env"));
-            answer(&line("RULES", 5_000), true, &work, &runner, &mut || {})
+            answer(&line("RULES", 5_000), &work, &runner, &mut || {})
         };
         let net = format!("{}{}", WRAPPER_NET_LINES[0], WRAPPER_NET_LINES[1]);
         let marked =
@@ -3574,11 +3404,9 @@ mod tests {
             runner: Arc::new(writing(None)),
             one_path: None,
             caller: |_| true,
-            asks: None,
             tries: None,
         }
-        .start(true, stop.clone())
-        .unwrap()
+        .start(stop.clone())
         .unwrap();
         assert!(!work.join("make-task-1").exists());
         assert!(work.join("other").exists() && work.join("make-notes.md").exists());
@@ -3602,6 +3430,37 @@ mod tests {
     }
 
     #[test]
+    fn a_voice_ask_is_refused_before_validation_or_make_admission() {
+        let work = tempfile::tempdir().unwrap();
+        let server = MakeHandOvers {
+            socket: work.path().join("unused"),
+            work: work.path().into(),
+            runner: Arc::new(writing(None)),
+            one_path: None,
+            caller: |_| true,
+            tries: None,
+        };
+        for busy in [false, true] {
+            let running = AtomicBool::new(busy);
+            for line in [
+                json!({"op":"voice_ask"}),
+                json!({"op":"voice_ask","ask":"x","grants":[],"within_ms":5000}),
+                json!({"op":"voice_ask","ask":"x","grants":["gmail-read"],"within_ms":5000}),
+            ] {
+                let (mut client, peer) = UnixStream::pair().unwrap();
+                writeln!(client, "{line}").unwrap();
+                server.one(&peer, &running);
+                drop(peer);
+                let reply: Value = serde_json::from_reader(client).unwrap();
+                assert_eq!(reply["ok"], false);
+                assert_eq!(reply["error"], "off");
+                assert!(reply.get("started").is_none());
+                assert_eq!(running.load(Ordering::Acquire), busy);
+            }
+        }
+    }
+
+    #[test]
     fn the_socket_says_started_then_the_answer_and_one_make_at_a_time() {
         let dir = tempfile::Builder::new()
             .prefix("tmk-")
@@ -3618,12 +3477,10 @@ mod tests {
             runner: Arc::new(writing(Some("A"))),
             one_path: None,
             caller: |_| true,
-            asks: None,
             tries: None,
         }
-        .start(true, stop.clone())
-        .unwrap()
-        .expect("on binds");
+        .start(stop.clone())
+        .unwrap();
         let mut stream = UnixStream::connect(&socket).unwrap();
         stream
             .set_read_timeout(Some(Duration::from_secs(10)))
@@ -3638,18 +3495,6 @@ mod tests {
         stop.store(true, Ordering::Release);
         handle.join().unwrap();
         assert!(!socket.exists());
-        let off = MakeHandOvers {
-            socket: socket.clone(),
-            work: dir.path().into(),
-            runner: Arc::new(writing(None)),
-            one_path: None,
-            caller: |_| true,
-            asks: None,
-            tries: None,
-        }
-        .start(false, Arc::default())
-        .unwrap();
-        assert!(off.is_none() && !socket.exists());
     }
 
     /// #6643 with #6685's one run path (`LAMP_SKILL_DEFAULT_AGENT` on in

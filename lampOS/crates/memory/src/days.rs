@@ -13,7 +13,7 @@ use crate::{
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     fs::{self, File, OpenOptions},
     io,
     os::unix::fs::{OpenOptionsExt, PermissionsExt},
@@ -63,7 +63,7 @@ pub const SUMMARY_BYTES: usize = 8_192;
 /// session's recalls (Fifth's P2 on #9397).
 pub const RICH_FACTS: usize = 20;
 /// With `habits` (`Days::session_open_habits`, the voice's
-/// `LAMP_MEMORY_NOTE_HABITS`, #9425), a known person's own note holds at
+/// the habits note, #9425), a known person's own note holds at
 /// most this many of their habits, adding at most [`HABITS_BYTES`] to it.
 pub const HABITS_MOST: usize = 3;
 pub const HABITS_BYTES: usize = 300;
@@ -205,34 +205,115 @@ pub struct Note {
 /// What a recall or search asks beside its [`Ask`] (#2176). The default
 /// asks what it always did.
 #[derive(Clone, Copy, Debug, Default)]
-pub struct Wider {
+pub struct Wider<'a> {
     /// The last day of a span that begins on the ask's day, inclusive.
     pub last_day: Option<Day>,
     /// The second version (`recall_v2`): a question's common words match
     /// nothing ([`search::query_with`]), and a day or span finds what was
     /// kept on it, not only exchanges.
     pub second: bool,
-    /// The voice's `LAMP_MEMORY_NEWER_FIRST` (`newer_first`): of the
+    /// With `newer_first`: of the
     /// records found, a later one of the person's own that corrects an
     /// earlier one ([`search::corrected_by`]) goes before it. Only the
     /// order changes: the same records, the same `more`. A known person's
     /// own scope only: for the room's (`Person::everyone`) it is ignored.
     pub newer_first: bool,
+    /// The voice's the stemmed recall (`stem`, #9390 F2): a query's
+    /// words also match by their stem as a prefix
+    /// ([`search::query_stemmed`]), and when that finds nothing, by their
+    /// first four characters ([`search::query_prefix`]).
+    pub stem: bool,
+    /// The conversation going on (`not_ids`, #9390 F2): these ids of the
+    /// person's are never found, so they take no place of an older line.
+    pub not_ids: &'a [u64],
     /// The voice's `LAMP_MEMORY_GUEST_MARKED` (`guest`, #8639): only the
     /// room's lines and kept facts marked a guest's
     /// ([`lamp_msgs::known::GUEST_SPEAKER`] in `speakers`), the kept facts
     /// with or without a day. The limit and bytes are the same. A known
     /// person's own scope is never filtered: there it is ignored.
     pub guest: bool,
+    /// The voice's `LAMP_MEMORY_DAY_LINES_NO_WORD` (`day_lines`): a day or
+    /// span asked with words that match none of its lines gives the span's
+    /// lines as a search or recall with no words would, the same person's
+    /// only. Without a day, or with a match, as before.
+    pub day_lines: bool,
+    /// A recall's own search (`fused`, #9681): with
+    /// [`Days::enable_recall_fused`], a known person's own search ranks
+    /// keyword, meaning and names together. A turn's hits ask it only with
+    /// the voice's `LAMP_MEMORY_HITS_MEANING`, bounded (`meaning_within`).
+    pub fused: bool,
+    /// With `fused`, a turn's hits (`meaning_within_ms`, the voice's
+    /// `LAMP_MEMORY_HITS_MEANING`): the meaning search's question is waited
+    /// on at most this long; later, the search answers its keyword hits
+    /// alone, as without `fused`, and journals the cut. None: as a recall,
+    /// waited on whole.
+    pub meaning_within: Option<std::time::Duration>,
+    /// With `fused`, the meaning search's question in place of the ask's
+    /// query (`meaning_query`, the voice's
+    /// the sentence meaning question): the whole line heard embeds
+    /// closer to a line said in other words than its few focus words do.
+    /// The keyword and names lists still read the query. None or blank: the
+    /// query, as before.
+    pub meaning_query: Option<&'a str>,
+    /// The voice's `LAMP_MEMORY_LOOKUP_FOCUS` (`alias`): a query word that
+    /// is a role the person named someone by ("my brother Soren", "our
+    /// sheepdog Bramble", "a gecko named Noodle") also asks for that name
+    /// ([`search::alias_names`]), and "pet" for their one pet's. The same
+    /// request: the person's lines are read once more inside it.
+    pub alias: bool,
+    /// With `alias`, the names the ask's query stands for, read once by the
+    /// caller ([`Days::alias_names`]) that also answers them; None: read
+    /// here.
+    pub aliases: Option<&'a [String]>,
 }
 
-/// The switch lamp-memory reads from its own environment (#9762).
-pub const RANK_MATCH_FIRST_SWITCH: &str = "LAMP_MEMORY_RANK_MATCH_FIRST";
+#[cfg(test)]
+thread_local! {
+    /// How many times [`Days::alias_names`] read the store on this test's
+    /// thread.
+    pub(crate) static ALIAS_READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// At most this many later changes pulled in per found line.
+const PULL_PER_LINE: usize = 2;
+/// A change is pulled in only within this long after the line it changes.
+const PULL_WITHIN_MS: u64 = 30 * DAY_MS;
+/// At most this many later exchanges read for one search's pull: it runs
+/// inside the turn's bounded hits search (#9813, Rule 7).
+/// ponytail: a fixed cap, oldest after the first found line first; an SQL
+/// prefilter on the cue words if a store's month outgrows it.
+const PULL_SCAN_MOST: usize = 200;
 
 /// How many rows a word search reads to rank by match count (#9762).
 /// ponytail: a fixed pool; an entry the index ranks past it is never seen,
 /// raise it if a store's word searches fill it.
 const RANK_POOL: usize = 200;
+
+/// The places, from 0, a fused search's best lines only meaning found take
+/// when it interleaves them ([`meaning_in`]): the 2nd and 4th.
+const MEANING_SLOTS: [usize; 2] = [1, 3];
+
+/// `ranked` (a fused search's pool, by match count) with `lifted` (its best
+/// lines only meaning found, by fused rank) moved up to [`MEANING_SLOTS`],
+/// never down, so the first place stays the line holding most of the
+/// question's words (by match count, whichever list found it; with no such
+/// word, fusion's order). A line only
+/// meaning found holds none of the question's words, so by match count alone
+/// it goes behind every line sharing one: ten of those filled the answer, and
+/// the last 3 of 10 places (this switch before) never reached the 5 told
+/// (C-MISSES-1209 R2: 11 of 87 misses). ponytail: two fixed places, no score
+/// floor; a floor if far-off lines take them.
+fn meaning_in(mut ranked: Vec<Record>, lifted: &[u64]) -> Vec<Record> {
+    for (&slot, id) in MEANING_SLOTS.iter().zip(lifted) {
+        if let Some(at) = ranked.iter().position(|record| record.id == *id)
+            && at > slot
+        {
+            let record = ranked.remove(at);
+            ranked.insert(slot, record);
+        }
+    }
+    ranked
+}
 
 /// `pool` (in the index's order: score, then newest) ordered by how many of
 /// `query`'s distinct content words ([`search::content_words`]) each holds,
@@ -268,7 +349,8 @@ fn rank_match_first(query: &str, pool: Vec<(Record, String)>) -> Vec<Record> {
     ranked
 }
 
-/// No service thread, network client or model belongs to this store.
+/// No service thread or network client belongs to this store; a model only
+/// with `LAMP_MEMORY_SEMANTIC=on` ([`crate::semantic`]).
 pub struct Days {
     pub(crate) db: Connection,
     dir: PathBuf,
@@ -284,14 +366,25 @@ pub struct Days {
     /// time whose line is never written (lost, or the memory restarted in
     /// between) is never told. The oldest goes past [`SAID_PENDING`].
     said_pending: std::collections::VecDeque<(i64, u64)>,
-    /// `--taste-rules` (plan C, step A): a known person's stated tastes
-    /// are kept as observations inside each exchange's write
-    /// ([`crate::taste_rules`]). Off unless [`Self::enable_taste_rules`].
-    taste_rules: bool,
-    /// `LAMP_MEMORY_RANK_MATCH_FIRST` (#9762): a word search ranks by how
+    /// #9762: a word search ranks by how
     /// many of the query's content words an entry holds, one per day first
     /// ([`rank_match_first`]). Off unless [`Self::enable_rank_match_first`].
     rank_match_first: bool,
+    /// Fused recall (#9681): off unless [`Self::enable_recall_fused`].
+    recall_fused: bool,
+    /// Meaning-only lines interleaved: off unless
+    /// [`Self::enable_fused_interleave`].
+    fused_interleave: bool,
+    /// Later changes pulled in: off unless
+    /// [`Self::enable_correction_pull`].
+    correction_pull: bool,
+    /// `LAMP_MEMORY_ABOUT_ME_MORE`: `about_me` answers up to
+    /// [`crate::summaries::ABOUT_ME_MORE_LINES`]. Off unless
+    /// [`Self::enable_about_me_more`].
+    pub(crate) about_me_more: bool,
+    /// `LAMP_MEMORY_ABOUT_ME_THREADS`: `about_me` also answers the person's
+    /// fact and thread lines. Off unless [`Self::enable_about_me_threads`].
+    pub(crate) about_me_threads: bool,
     /// Each forget about a thing of a person's service records
     /// ([`crate::service_records`]): whose, its subjects and when, so a
     /// record asked before it that matches it is refused. Never on disk,
@@ -330,6 +423,9 @@ pub struct Days {
     /// This store's epoch for the account's history ids
     /// ([`lamp_msgs::history_turn_id`], #7771), kept in `settings`.
     epoch: String,
+    /// Meaning search's backend (#9388), none unless
+    /// [`Self::enable_semantic`].
+    pub(crate) semantic: Option<Box<dyn crate::semantic::Semantic>>,
     _held: File,
 }
 
@@ -420,8 +516,13 @@ impl Days {
             unsent_asked: false,
             unsent: None,
             rank_match_first: false,
+            fused_interleave: false,
+            about_me_more: false,
+            about_me_threads: false,
             epoch: String::new(),
-            taste_rules: false,
+            recall_fused: false,
+            semantic: None,
+            correction_pull: false,
             _held: held,
         };
         this.import()?;
@@ -555,34 +656,46 @@ impl Days {
         Ok(())
     }
 
-    /// Switches the taste rules on (`--taste-rules`): their side table is
-    /// made now, so a store that never had them on is unchanged.
-    pub fn enable_taste_rules(&mut self) -> Result<()> {
-        self.db.execute_batch(crate::taste_rules::TABLE)?;
-        self.taste_rules = true;
-        Ok(())
-    }
-
-    /// Switches `LAMP_MEMORY_RANK_MATCH_FIRST` on (#9762): word searches
+    /// #9762: word searches
     /// (a turn's hits and a recall with words) rank by match count first.
     pub fn enable_rank_match_first(&mut self) {
         self.rank_match_first = true;
     }
 
-    /// The kind a rule-kept observation carries (`preference` or
-    /// `dislike`), or none.
-    pub fn taste_kind(&self, person: &Person, id: u64) -> Result<Option<String>> {
-        if !self.taste_rules {
-            return Ok(None);
-        }
-        Ok(self
-            .db
-            .query_row(
-                "SELECT t.kind FROM tastes t JOIN entries e ON e.rid=t.rid WHERE e.person=?1 AND e.id=?2",
-                params![person.as_str(), id],
-                |r| r.get(0),
-            )
-            .optional()?)
+    /// A known person's own `search` ranks its keyword hits, their
+    /// meaning search's ([`crate::semantic`], when on) and the lines naming
+    /// the names and places it names together ([`search::fused`], #9681).
+    pub fn enable_recall_fused(&mut self) {
+        self.recall_fused = true;
+    }
+
+    /// Interleaves: a fused search ranked by
+    /// match count gives its 2nd and 4th places to its 2 best lines only
+    /// meaning found ([`meaning_in`]).
+    pub fn enable_fused_interleave(&mut self) {
+        self.fused_interleave = true;
+    }
+
+    /// The correction pull: a known person's search or
+    /// recall also gives, for each line found, up to [`PULL_PER_LINE`] of
+    /// their later lines within [`PULL_WITHIN_MS`] that change it
+    /// ([`search::follows_up`]), each just before the line it changes; the
+    /// same limit and bytes, cut from the tail.
+    pub fn enable_correction_pull(&mut self) {
+        self.correction_pull = true;
+    }
+
+    /// Switches `LAMP_MEMORY_ABOUT_ME_MORE` on (#9388): `about_me` answers
+    /// up to [`crate::summaries::ABOUT_ME_MORE_LINES`].
+    pub fn enable_about_me_more(&mut self) {
+        self.about_me_more = true;
+    }
+
+    /// Switches `LAMP_MEMORY_ABOUT_ME_THREADS` on (#9774): `about_me` also
+    /// answers up to [`crate::summaries::ABOUT_ME_FACT_LINES`] fact lines,
+    /// then up to [`crate::summaries::ABOUT_ME_THREAD_LINES`] thread lines.
+    pub fn enable_about_me_threads(&mut self) {
+        self.about_me_threads = true;
     }
 
     pub fn maintain(&mut self, now: u64) -> Result<u64> {
@@ -674,7 +787,7 @@ impl Days {
         self.append_ruled_by(person, at, heard, said, sources, rules, None)
     }
     /// [`Self::append_ruled`], said by `speaker` (#2849, the voice's
-    /// `LAMP_MEMORY_ROOM_SPEAKER`): the room's line, kept with the id of the
+    /// the room speaker): the room's line, kept with the id of the
     /// one known person seen saying it ([`speaker_of`]), for their
     /// [`Self::forget_said`].
     #[allow(clippy::too_many_arguments)]
@@ -740,7 +853,7 @@ impl Days {
 
     /// [`Self::remember`], with the exchanges of the conversation it came up
     /// in (`from`, the person's own, at most 64): forgetting it then removes
-    /// them too (#1693, `LAMP_MEMORY_FORGET_ALL`).
+    /// them too (#1693).
     pub fn remember_from(
         &mut self,
         person: &Person,
@@ -1100,7 +1213,7 @@ impl Days {
                 "the timestamp is outside 1970 through 9999",
             ));
         }
-        let mut tx = self.db.transaction()?;
+        let tx = self.db.transaction()?;
         ensure_person(&tx, person)?;
         validate_sources(&tx, person, sources, false)?;
         // Rules are the person's own, in the scope beside theirs, and only
@@ -1206,10 +1319,10 @@ impl Days {
                 )?;
             }
         }
-        // A known person's stated tastes, in this write (`--taste-rules`).
-        if self.taste_rules && text.is_empty() {
-            crate::taste_rules::observe(&mut tx, person, id, at, heard, &self.local, self.now);
-        }
+        // A known person's kept thing, findable by meaning (#9388); an
+        // exchange's own words too, when the backend takes exchanges.
+        let meaning = if text.is_empty() { heard } else { text };
+        crate::semantic::index(&mut self.semantic, &tx, person, id, meaning);
         tx.commit()?;
         self.said_pending.retain(|(rid, _)| !said.contains(rid));
         Ok(id)
@@ -1318,7 +1431,7 @@ impl Days {
         ask: &Ask<'_>,
         wider: Wider,
     ) -> Result<(Vec<Entry>, bool)> {
-        let (records, more) = self.find_more(person, ask, false, false, wider)?;
+        let (records, more) = self.find_more(person, ask, &[], false, false, wider)?;
         let mut entries: Vec<Entry> = records.into_iter().filter_map(|r| r.legacy()).collect();
         entries.sort_by_key(|r| (r.at_unix_ms(), r.id()));
         Ok((entries, more))
@@ -1339,32 +1452,90 @@ impl Days {
         history: bool,
         wider: Wider,
     ) -> Result<Vec<Record>> {
-        Ok(self.search_wider_more(person, ask, history, wider)?.0)
+        Ok(self.search_wider_more(person, ask, &[], history, wider)?.0)
     }
 
-    /// [`Self::search_wider`], and whether there was more than it gives
-    /// ([`Self::find_more`]).
+    /// [`Self::search_wider`], whether there was more than it gives
+    /// ([`Self::find_more`]), and the ids a fused search found only by
+    /// meaning, not by its keywords (none unfused; `meant` in the answer);
+    /// with `also`, the query's other words searched too, into one list
+    /// (#9773).
     pub fn search_wider_more(
         &mut self,
         person: &Person,
         ask: &Ask<'_>,
+        also: &[String],
         history: bool,
         wider: Wider,
-    ) -> Result<(Vec<Record>, bool)> {
-        if ask
-            .query
-            .is_none_or(|query| search::query_with(query, wider.second).is_none())
+    ) -> Result<(Vec<Record>, bool, Vec<u64>)> {
+        // Nothing to search for in the query nor in any other word, except
+        // a day asked with `day_lines`: the day's lines ([`Self::find_more`],
+        // RL's P2-1 on #9706).
+        let words = || ask.query.into_iter().chain(also.iter().map(String::as_str));
+        if ask.query.is_none()
+            || (words().all(|query| search::query_with(query, wider.second).is_none())
+                && !(wider.day_lines && ask.day.is_some()))
         {
-            return Ok((Vec::new(), false));
+            return Ok((Vec::new(), false, Vec::new()));
         }
-        let (records, more) = self.find_more(person, ask, true, history, wider)?;
+        // #9681: a known person's own lines, by meaning too. Meaning search
+        // off or failing gives none: keyword and names still rank. It reads
+        // the query alone, and fusion needs the query's own expression
+        // (`find_more_fused`), so a query of only common words searched for
+        // its `also` words asks no meaning search whose lines would be
+        // dropped (#9773, pre-review P3-1 on #9923). Without `also`, as
+        // before.
+        let fused = wider.fused
+            && self.recall_fused
+            && lamp_msgs::known::is_person_id(person.as_str())
+            && (also.is_empty()
+                || ask
+                    .query
+                    .is_some_and(|query| search::query_with(query, wider.second).is_some()));
+        let meant = if !fused {
+            None
+        } else if self.semantic.is_none() {
+            Some(Vec::new())
+        } else {
+            // ponytail: any likeness counts; a floor score if a corpus shows
+            // far-off lines crowding the answer.
+            let query = wider
+                .meaning_query
+                .filter(|asked| !asked.trim().is_empty())
+                .unwrap_or_else(|| ask.query.unwrap_or_default());
+            match self.semantic_find_within(
+                person,
+                query,
+                crate::semantic::MOST_FOUND,
+                true,
+                wider.meaning_within,
+            ) {
+                Ok(Some(found)) => Some(
+                    found
+                        .into_iter()
+                        .filter(|&(_, score)| score > 0.0)
+                        .map(|(id, _)| id)
+                        .collect(),
+                ),
+                // A turn's hits past their meaning bound: the keyword hits
+                // alone, as a search without `fused` gives them.
+                Ok(None) => {
+                    let cut = wider.meaning_within.unwrap_or_default().as_millis();
+                    eprintln!("lamp-memory: hits meaning cut at {cut} ms, keywords told");
+                    None
+                }
+                Err(_) => Some(Vec::new()),
+            }
+        };
+        let (records, more, meant_only) =
+            self.find_more_fused(person, ask, also, true, history, wider, meant.as_deref())?;
         let used: Vec<u64> = records
             .iter()
             .filter(|record| record.kind == "observation")
             .map(|record| record.id)
             .collect();
         self.mark_used(person, &used)?;
-        Ok((records, more))
+        Ok((records, more, meant_only))
     }
 
     /// What a read gave is used, so it does not fade ([`UNUSED_DAYS`], the
@@ -1463,21 +1634,180 @@ impl Days {
         )?;
         Ok(rows.collect::<std::result::Result<_, _>>()?)
     }
+    /// `person`'s next active exchange after their exchange `id` (said at
+    /// `at_unix_ms`), when it was said at most `within_ms` after it: the
+    /// line that goes on from it ("my dog Biscuit is a beagle", then "he's
+    /// terrified of thunder"). The next of theirs by id (a person's ids
+    /// count up in the order their lines are added, as they are said); none
+    /// when that one is later or none follows.
+    /// A search's `follow_ms` (the voice's the told next lines).
+    pub(crate) fn next_said(
+        &self,
+        person: &Person,
+        id: u64,
+        at_unix_ms: u64,
+        within_ms: u64,
+    ) -> Result<Option<Record>> {
+        let next: Option<(u64, u64)> = self
+            .db
+            .query_row(
+                "SELECT id,at_unix_ms FROM entries WHERE person=?1 AND kind='exchange' AND id>?2 AND active=1 ORDER BY id LIMIT 1",
+                params![person.as_str(), id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()?;
+        match next {
+            Some((next, at)) if at >= at_unix_ms && at - at_unix_ms <= within_ms => {
+                self.record(person, next)
+            }
+            _ => Ok(None),
+        }
+    }
+
+    /// `person`'s newest exchange that changes their exchange `id` (said
+    /// at `at_unix_ms`, `heard`) by the correction pull's own rule or a
+    /// "scratch the" / "change of plans" cue opening the line or a clause
+    /// ([`search::changes_what`]),
+    /// said at most [`PULL_WITHIN_MS`] after it,
+    /// read from the [`PULL_SCAN_MOST`] exchanges added after it: "scratch
+    /// the hurdy gurdy, they want synthwave" for "I'm planning to pitch them
+    /// a folk score with a hurdy gurdy". Each found line's own scan, so a
+    /// change the pull's one scan from the answer's oldest line does not
+    /// reach is still found. A search's `changes` (the voice's
+    /// the told next lines).
+    pub(crate) fn changed_by(
+        &self,
+        person: &Person,
+        id: u64,
+        at_unix_ms: u64,
+        heard: &str,
+    ) -> Result<Option<Record>> {
+        let mut statement = self.db.prepare_cached(
+            "SELECT id,at_unix_ms,heard FROM entries WHERE person=?1 AND kind='exchange' AND id>?2 AND active=1 ORDER BY id LIMIT ?3",
+        )?;
+        // Lines are added in the order they are said: the scan ends at the
+        // first one past the bound, and the last change found is the newest.
+        let mut newest = None;
+        let rows =
+            statement.query_map(params![person.as_str(), id, PULL_SCAN_MOST as i64], |row| {
+                Ok((
+                    row.get::<_, u64>(0)?,
+                    row.get::<_, u64>(1)?,
+                    row.get::<_, String>(2)?,
+                ))
+            })?;
+        for row in rows {
+            let (newer, at, said) = row?;
+            if at > at_unix_ms.saturating_add(PULL_WITHIN_MS) {
+                break;
+            }
+            if at > at_unix_ms && search::changes_what(heard, &said) {
+                newest = Some(newer);
+            }
+        }
+        match newest {
+            Some(newer) => self.record(person, newer),
+            None => Ok(None),
+        }
+    }
+
+    /// The names `query`'s role words stand for in `person`'s own lines
+    /// ([`search::alias_names`]), from their lines saying "my", "our",
+    /// "named" or "called". ponytail: reads up to 400 such lines per
+    /// request; an alias table kept at write time if a store grows past it.
+    /// A `search` with `alias` also answers them (`aliases`, the voice's
+    /// the role-name alias).
+    pub(crate) fn alias_names(&self, person: &Person, query: &str) -> Result<Vec<String>> {
+        #[cfg(test)]
+        ALIAS_READS.with(|reads| reads.set(reads.get() + 1));
+        let mut statement = self.db.prepare_cached(
+            "SELECT e.heard FROM search JOIN entries e ON e.rid=search.rowid WHERE search MATCH '\"my\" OR \"our\" OR \"named\" OR \"called\"' AND e.person=?1 AND e.kind='exchange' AND e.active=1 ORDER BY e.at_unix_ms DESC LIMIT 400",
+        )?;
+        let lines = statement
+            .query_map(params![person.as_str()], |row| row.get::<_, String>(0))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(search::alias_names(query, &lines))
+    }
+
     /// The records a search or recall gives, and whether more matched than
     /// it gives: one record past `limit`, or one that `max_bytes` left out
     /// (#3627: a voice tells a span's answer partial only when it is).
+    /// With `also` (#9773), the query and each of those other words are
+    /// keyword-searched alike, the same person, day, kinds and rules, and
+    /// merged into one list: each record at the best rank any of them gave
+    /// it, a tie to one the query itself found, then to the newer id.
     fn find_more(
         &self,
         person: &Person,
         ask: &Ask<'_>,
+        also: &[String],
         observations: bool,
         history: bool,
         wider: Wider,
     ) -> Result<(Vec<Record>, bool)> {
-        let query = ask.query.filter(|q| !q.trim().is_empty());
-        let expression = query.and_then(|query| search::query_with(query, wider.second));
-        if query.is_some() && expression.is_none() {
-            return Ok((vec![], false));
+        let (records, more, _) =
+            self.find_more_fused(person, ask, also, observations, history, wider, None)?;
+        Ok((records, more))
+    }
+
+    /// [`Self::find_more`]; with `meant` (#9681, a known person's meaning
+    /// search ids, closest first, maybe none) and words asked, its keyword
+    /// hits, `meant` and the lines naming the query's names
+    /// ([`search::names`]) ranked together ([`search::fused`]). Each list
+    /// holds only lines the keyword search could give: this person's, in
+    /// the same days, kinds and activeness. Also the fused list's ids
+    /// `meant` holds and its keyword hits do not, in its order (none
+    /// unfused).
+    #[allow(clippy::too_many_arguments)]
+    fn find_more_fused(
+        &self,
+        person: &Person,
+        ask: &Ask<'_>,
+        also: &[String],
+        observations: bool,
+        history: bool,
+        wider: Wider,
+        meant: Option<&[u64]>,
+    ) -> Result<(Vec<Record>, bool, Vec<u64>)> {
+        // A query's words as searched, and its expression.
+        // `read`: the names given for it (`Wider::aliases`), or none read yet.
+        let words = |query: Option<&str>,
+                     read: Option<&[String]>|
+         -> Result<(Option<String>, Option<String>)> {
+            let query = query.filter(|q| !q.trim().is_empty());
+            // `alias`: the names a role in the query stands for, as more words.
+            let widened = match query {
+                Some(query) if wider.alias => {
+                    let names = match read {
+                        Some(names) => names.to_vec(),
+                        None => self.alias_names(person, query)?,
+                    };
+                    (!names.is_empty()).then(|| format!("{query} {}", names.join(" ")))
+                }
+                _ => None,
+            };
+            let query = widened.or(query.map(str::to_owned));
+            let expression = query.as_deref().and_then(|query| {
+                if wider.stem {
+                    search::query_stemmed(query, wider.second)
+                } else {
+                    search::query_with(query, wider.second)
+                }
+            });
+            Ok((query, expression))
+        };
+        let (query, expression) = words(ask.query, wider.aliases)?;
+        let query = query.as_deref();
+        // #9773: the other words, each the same way.
+        let others = also
+            .iter()
+            .map(|word| words(Some(word), None))
+            .collect::<Result<Vec<_>>>()?;
+        let any_expression = expression.is_some() || others.iter().any(|(_, e)| e.is_some());
+        // All common words: nothing, except a day asked with `day_lines`,
+        // whose lines the no-word query gives below (RL's P2-1 on #9706).
+        if query.is_some() && !any_expression && !(wider.day_lines && ask.day.is_some()) {
+            return Ok((vec![], false, vec![]));
         }
         let day = ask.day.map(|d| d.to_string());
         // One day is a span from it to itself; `day_to` without a first day
@@ -1485,44 +1815,130 @@ impl Days {
         let last = wider.last_day.or(ask.day).map(|d| d.to_string());
         // A guest's lines only (#8639): the room's, never a person's own.
         let guest = wider.guest && person.as_str() == Person::EVERYONE;
-        let sql = match (expression.is_some(), guest) {
+        let pick = |words: bool| match (words, guest) {
             (true, false) => {
-                "SELECT e.id,e.day FROM search JOIN entries e ON e.rid=search.rowid WHERE search MATCH ?1 AND e.person=?2 AND (?3 IS NULL OR ((e.kind='exchange' OR (?8 AND e.kind='kept')) AND e.day BETWEEN ?3 AND ?7)) AND (?4 OR e.kind!='observation') AND coalesce(e.category,'')!='talk' AND (?5 OR e.active=1) ORDER BY search.rank,e.at_unix_ms DESC,e.id DESC LIMIT ?6"
+                "SELECT e.id,e.day FROM search JOIN entries e ON e.rid=search.rowid WHERE search MATCH ?1 AND e.person=?2 AND (?3 IS NULL OR ((e.kind='exchange' OR (?8 AND e.kind='kept')) AND e.day BETWEEN ?3 AND ?7)) AND (?4 OR e.kind!='observation') AND coalesce(e.category,'')!='talk' AND (?5 OR e.active=1) AND e.id NOT IN (SELECT value FROM json_each(?9)) ORDER BY search.rank,e.at_unix_ms DESC,e.id DESC LIMIT ?6"
             }
             (false, false) => {
-                "SELECT e.id,e.day FROM entries e WHERE ?1 IS NULL AND e.person=?2 AND (?3 IS NULL OR e.day BETWEEN ?3 AND ?7) AND ((?4 AND e.kind!='kept') OR e.kind='exchange' OR (?8 AND ?3 IS NOT NULL AND e.kind='kept')) AND coalesce(e.category,'')!='talk' AND (?5 OR e.active=1) ORDER BY CASE WHEN ?8 AND ?3 IS NOT NULL AND e.kind='kept' THEN 0 ELSE 1 END,e.at_unix_ms DESC,e.id DESC LIMIT ?6"
+                "SELECT e.id,e.day FROM entries e WHERE ?1 IS NULL AND e.person=?2 AND (?3 IS NULL OR e.day BETWEEN ?3 AND ?7) AND ((?4 AND e.kind!='kept') OR e.kind='exchange' OR (?8 AND ?3 IS NOT NULL AND e.kind='kept')) AND coalesce(e.category,'')!='talk' AND (?5 OR e.active=1) AND e.id NOT IN (SELECT value FROM json_each(?9)) ORDER BY CASE WHEN ?8 AND ?3 IS NOT NULL AND e.kind='kept' THEN 0 ELSE 1 END,e.at_unix_ms DESC,e.id DESC LIMIT ?6"
             }
             // Its lines and its kept facts, a day or not; nothing else.
             (true, true) => {
-                "SELECT e.id,e.day FROM search JOIN entries e ON e.rid=search.rowid WHERE search MATCH ?1 AND e.person=?2 AND e.kind IN ('exchange','kept') AND (?3 IS NULL OR e.day BETWEEN ?3 AND ?7) AND (?5 OR e.active=1) AND ?4 IN (0,1) AND ?8 IN (0,1) AND EXISTS (SELECT 1 FROM speakers s WHERE s.rid=e.rid AND s.speaker='guest') ORDER BY search.rank,e.at_unix_ms DESC,e.id DESC LIMIT ?6"
+                "SELECT e.id,e.day FROM search JOIN entries e ON e.rid=search.rowid WHERE search MATCH ?1 AND e.person=?2 AND e.kind IN ('exchange','kept') AND (?3 IS NULL OR e.day BETWEEN ?3 AND ?7) AND (?5 OR e.active=1) AND ?4 IN (0,1) AND ?8 IN (0,1) AND EXISTS (SELECT 1 FROM speakers s WHERE s.rid=e.rid AND s.speaker='guest') AND e.id NOT IN (SELECT value FROM json_each(?9)) ORDER BY search.rank,e.at_unix_ms DESC,e.id DESC LIMIT ?6"
             }
             (false, true) => {
-                "SELECT e.id,e.day FROM entries e WHERE ?1 IS NULL AND e.person=?2 AND e.kind IN ('exchange','kept') AND (?3 IS NULL OR e.day BETWEEN ?3 AND ?7) AND (?5 OR e.active=1) AND ?4 IN (0,1) AND ?8 IN (0,1) AND EXISTS (SELECT 1 FROM speakers s WHERE s.rid=e.rid AND s.speaker='guest') ORDER BY e.at_unix_ms DESC,e.id DESC LIMIT ?6"
+                "SELECT e.id,e.day FROM entries e WHERE ?1 IS NULL AND e.person=?2 AND e.kind IN ('exchange','kept') AND (?3 IS NULL OR e.day BETWEEN ?3 AND ?7) AND (?5 OR e.active=1) AND ?4 IN (0,1) AND ?8 IN (0,1) AND EXISTS (SELECT 1 FROM speakers s WHERE s.rid=e.rid AND s.speaker='guest') AND e.id NOT IN (SELECT value FROM json_each(?9)) ORDER BY e.at_unix_ms DESC,e.id DESC LIMIT ?6"
             }
         };
         let limit = ask.limit.min(50);
         // #9762: with the switch, a word search reads a wider pool and
         // ranks it by match count ([`rank_match_first`]); off, as before.
-        let by_match = self.rank_match_first && expression.is_some();
-        let asked = if by_match { RANK_POOL } else { limit + 1 };
-        let mut statement = self.db.prepare(sql)?;
-        let found = statement
-            .query_map(
-                params![
-                    expression,
-                    person.as_str(),
-                    day,
-                    observations,
-                    history,
-                    asked,
-                    last,
-                    wider.second
-                ],
-                |r| Ok((r.get::<_, u64>(0)?, r.get::<_, String>(1)?)),
-            )?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
+        let fused = meant.filter(|_| expression.is_some());
+        // How many hits one query reads: with words, the match-count pool
+        // (#9762) or, fused, more to rank against the others; else one past
+        // the limit.
+        let asked = |words: bool| {
+            if self.rank_match_first && words {
+                RANK_POOL
+            } else if fused.is_some() {
+                // Fused, more keyword hits to rank against the others, and one
+                // past the most a search gives, so `more` still says so.
+                51
+            } else {
+                limit + 1
+            }
+        };
+        let not_ids = serde_json::to_string(wider.not_ids).expect("ids are JSON");
+        let find = |expression: &Option<String>| -> Result<Vec<(u64, String)>> {
+            let asked = asked(expression.is_some());
+            Ok(self
+                .db
+                .prepare(pick(expression.is_some()))?
+                .query_map(
+                    params![
+                        expression,
+                        person.as_str(),
+                        day,
+                        observations,
+                        history,
+                        asked,
+                        last,
+                        wider.second,
+                        not_ids
+                    ],
+                    |r| Ok((r.get::<_, u64>(0)?, r.get::<_, String>(1)?)),
+                )?
+                .collect::<rusqlite::Result<Vec<_>>>()?)
+        };
+        // One query's keyword hits; none for words without an expression
+        // (only an `also` word can leave the query so, #9773).
+        let keyword =
+            |query: Option<&str>, expression: &Option<String>| -> Result<Vec<(u64, String)>> {
+                if query.is_some() && expression.is_none() {
+                    return Ok(vec![]);
+                }
+                let mut found = find(expression)?;
+                // `stem`: the prefix fallback only when the stemmed query found
+                // nothing (#9390 F2).
+                if found.is_empty()
+                    && wider.stem
+                    && let Some(prefix) =
+                        query.and_then(|query| search::query_prefix(query, wider.second))
+                {
+                    found = find(&Some(prefix))?;
+                }
+                Ok(found)
+            };
+        let mut found = keyword(query, &expression)?;
+        if !others.is_empty() {
+            // #9773: each id at the best rank any word gave it; a tie to
+            // one the query itself found, then to the newer id, so an
+            // alternate's hit never pushes the query's own out at a tie
+            // (RL's P3 on #9923). ponytail: best rank, not a fusion of its
+            // own.
+            let mut best = std::collections::HashMap::new();
+            for (rank, (id, day)) in found.into_iter().enumerate() {
+                best.insert(id, (rank, true, day));
+            }
+            for (query, expression) in &others {
+                for (rank, (id, day)) in keyword(query.as_deref(), expression)?
+                    .into_iter()
+                    .enumerate()
+                {
+                    let at = best.entry(id).or_insert((rank, false, day));
+                    at.0 = at.0.min(rank);
+                }
+            }
+            let mut merged: Vec<_> = best.into_iter().collect();
+            merged.sort_by_key(|&(id, (rank, own, _))| (rank, !own, std::cmp::Reverse(id)));
+            merged.truncate(asked(true));
+            found = merged
+                .into_iter()
+                .map(|(id, (_, _, day))| (id, day))
+                .collect();
+        }
+        // `day_lines` (the voice's `LAMP_MEMORY_DAY_LINES_NO_WORD`): a day
+        // or span asked with words none of its lines share gives that
+        // span's lines, by the no-word query of the same `person` (and the
+        // same guest rule): never another person's. Words asked but none
+        // searchable give no keyword hits (`keyword`), so the no-word query
+        // runs here for them too.
+        let mut words = any_expression;
+        if found.is_empty() && wider.day_lines && query.is_some() && day.is_some() {
+            found = find(&None)?;
+            words = false;
+        }
+        let by_match = self.rank_match_first && words;
         let mut more = found.len() > limit;
-        let records: Vec<Record> = if by_match {
+        // #9773: an `also` word's matches count as the query's, here and in
+        // the fused re-rank below.
+        let counted = std::iter::once(query.unwrap_or_default())
+            .chain(others.iter().filter_map(|(query, _)| query.as_deref()))
+            .collect::<Vec<_>>()
+            .join(" ");
+        // The keyword order: the index's, or by match count (#9762).
+        let mut ranked: Option<Vec<Record>> = None;
+        let mut ids: Vec<u64> = if by_match {
             let pool = found
                 .into_iter()
                 .map(|(id, day)| {
@@ -1532,16 +1948,111 @@ impl Days {
                     Ok((record, day))
                 })
                 .collect::<Result<Vec<_>>>()?;
-            rank_match_first(query.unwrap_or_default(), pool)
+            let records = rank_match_first(&counted, pool);
+            let ids = records.iter().map(|record| record.id).collect();
+            ranked = Some(records);
+            ids
         } else {
-            found
+            found.into_iter().map(|(id, _)| id).collect()
+        };
+        let names = search::names(query.unwrap_or_default());
+        let mut meant_only = vec![];
+        if let Some(meant) = fused.filter(|meant| !meant.is_empty() || !names.is_empty()) {
+            // The keyword search's own filter, without its words. ponytail:
+            // reads every such line of the person's to match names, a few
+            // ms for thousands; an index of names if a store grows past it.
+            let mut lines = self.db.prepare(
+                "SELECT e.id,e.heard||' '||e.said||' '||e.text FROM entries e WHERE e.person=?1 AND (?2 IS NULL OR ((e.kind='exchange' OR (?6 AND e.kind='kept')) AND e.day BETWEEN ?2 AND ?5)) AND (?3 OR e.kind!='observation') AND coalesce(e.category,'')!='talk' AND (?4 OR e.active=1) AND e.id NOT IN (SELECT value FROM json_each(?7)) ORDER BY e.at_unix_ms DESC,e.id DESC",
+            )?;
+            let mut eligible = std::collections::HashSet::new();
+            let mut named = Vec::new();
+            for line in lines.query_map(
+                params![
+                    person.as_str(),
+                    day,
+                    observations,
+                    history,
+                    last,
+                    wider.second,
+                    not_ids
+                ],
+                |r| Ok((r.get::<_, u64>(0)?, r.get::<_, String>(1)?)),
+            )? {
+                let (id, text) = line?;
+                eligible.insert(id);
+                let count = search::names_in(&names, &text);
+                if count > 0 {
+                    named.push((id, count));
+                }
+            }
+            named.sort_by_key(|&(_, count)| std::cmp::Reverse(count));
+            let meant: Vec<u64> = meant
+                .iter()
+                .copied()
+                .filter(|id| eligible.contains(id))
+                .collect();
+            let named: Vec<u64> = named.into_iter().map(|(id, _)| id).collect();
+            let fused_ids = search::fused(&[&ids, &meant, &named]);
+            let keyword = std::mem::replace(&mut ids, fused_ids);
+            meant_only = ids
+                .iter()
+                .copied()
+                .filter(|id| meant.contains(id) && !keyword.contains(id))
+                .collect();
+            // Fusion's order replaces the keyword one. With
+            // the interleave and #9762, a recall's fused list
+            // that holds a line only meaning found is ranked by match count
+            // and its 2 best such lines take the 2nd and 4th places; without
+            // one (meaning search off, failing, finding none above 0, or only
+            // lines the keyword search found too) fusion's order stands, so
+            // a names-only fusion is ranked as without the switch. A turn's
+            // hits (bounded, `meaning_within`) keep fusion's order too: the
+            // re-rank reads each fused line again, outside that bound.
+            let lifted: Vec<u64> =
+                if self.fused_interleave && by_match && wider.meaning_within.is_none() {
+                    meant_only
+                        .iter()
+                        .copied()
+                        .take(MEANING_SLOTS.len())
+                        .collect()
+                } else {
+                    vec![]
+                };
+            ranked = if lifted.is_empty() {
+                None
+            } else {
+                let pool = ids
+                    .iter()
+                    .map(|&id| {
+                        let record = self
+                            .record(person, id)?
+                            .ok_or_else(|| bad("a search record is missing"))?;
+                        let day: String = self.db.query_row(
+                            "SELECT day FROM entries WHERE person=?1 AND id=?2",
+                            params![person.as_str(), id],
+                            |r| r.get(0),
+                        )?;
+                        Ok((record, day))
+                    })
+                    .collect::<Result<Vec<_>>>()?;
+                let ranked = rank_match_first(&counted, pool);
+                Some(meaning_in(ranked, &lifted))
+            };
+        }
+        if fused.is_some() {
+            ids.truncate(limit + 1);
+            more = ids.len() > limit;
+        }
+        let records: Vec<Record> = match ranked {
+            Some(records) => records,
+            None => ids
                 .into_iter()
                 .take(limit)
-                .map(|(id, _)| {
+                .map(|id| {
                     self.record(person, id)?
                         .ok_or_else(|| bad("a search record is missing"))
                 })
-                .collect::<Result<Vec<_>>>()?
+                .collect::<Result<Vec<_>>>()?,
         };
         let mut result = vec![];
         let mut room = ask.max_bytes.min(16384);
@@ -1553,6 +2064,16 @@ impl Days {
             room -= entry.bytes();
             result.push(entry);
         }
+        // A known person's own lines only, as `newer_first` below.
+        if self.correction_pull && person.as_str() != Person::EVERYONE {
+            more |= self.pull_corrections(
+                person,
+                &mut result,
+                limit,
+                ask.max_bytes.min(16384),
+                wider.not_ids,
+            )?;
+        }
         // Never the room's set: its lines are many speakers', and one's
         // line must not mark another's `earlier` (the HOLD on #5049).
         if wider.newer_first && person.as_str() != Person::EVERYONE {
@@ -1563,7 +2084,153 @@ impl Days {
                 .filter_map(|line| ranked[line].take())
                 .collect();
         }
-        Ok((result, more))
+        Ok((result, more, meant_only))
+    }
+
+    /// [`Self::enable_correction_pull`] over `result`: the person's later
+    /// exchanges that change a found line ([`search::follows_up`]), the
+    /// newest first, each just before that line (one already in `result`
+    /// below it moved there), then `limit` and `room` cut from the tail.
+    /// Whether the cut left any out.
+    fn pull_corrections(
+        &self,
+        person: &Person,
+        result: &mut Vec<Record>,
+        limit: usize,
+        room: usize,
+        not_ids: &[u64],
+    ) -> Result<bool> {
+        let Some(first) = result.iter().map(|record| record.at_unix_ms).min() else {
+            return Ok(false);
+        };
+        let last = result
+            .iter()
+            .map(|record| record.at_unix_ms)
+            .max()
+            .unwrap_or(first);
+        let started = std::time::Instant::now();
+        let later = self.pull_scan(
+            person,
+            first,
+            last.saturating_add(PULL_WITHIN_MS),
+            not_ids,
+            PULL_SCAN_MOST,
+        )?;
+        // Counts and time only, never a word.
+        eprintln!(
+            "lamp-memory days: correction pull read {} of at most {PULL_SCAN_MOST} later lines in {} ms",
+            later.len(),
+            started.elapsed().as_millis()
+        );
+        if later.is_empty() {
+            return Ok(false);
+        }
+        // A change already found below its line (so cut from the model's
+        // top few) moves to just before it, as a pulled one does; one
+        // already above it stays where it is (#9813).
+        let found: BTreeMap<u64, usize> = result
+            .iter()
+            .enumerate()
+            .map(|(rank, record)| (record.id, rank))
+            .collect();
+        let mut taken: BTreeSet<u64> = found.keys().copied().collect();
+        let mut moved = BTreeSet::new();
+        let picks: BTreeMap<u64, Vec<u64>> = person_lines(result)
+            .into_iter()
+            .enumerate()
+            .map(|(rank, (at, line, words))| {
+                let ids = later
+                    .iter()
+                    .filter(|(id, later_at, heard)| {
+                        *later_at > at
+                            && *later_at <= at.saturating_add(PULL_WITHIN_MS)
+                            && search::follows_up(words, heard)
+                            && match found.get(id) {
+                                Some(&below) => below > rank && moved.insert(*id),
+                                None => taken.insert(*id),
+                            }
+                    })
+                    .take(PULL_PER_LINE)
+                    .map(|(id, _, _)| *id)
+                    .collect();
+                (line, ids)
+            })
+            .collect();
+        let order: Vec<u64> = result.iter().map(|record| record.id).collect();
+        let mut records: BTreeMap<u64, Record> = std::mem::take(result)
+            .into_iter()
+            .map(|record| (record.id, record))
+            .collect();
+        for &id in picks.values().flatten() {
+            if let std::collections::btree_map::Entry::Vacant(slot) = records.entry(id) {
+                slot.insert(
+                    self.record(person, id)?
+                        .ok_or_else(|| bad("a search record is missing"))?,
+                );
+            }
+        }
+        // A line after its picks, and a moved pick after its own picks; a
+        // pick is always later than its line, so this ends.
+        fn put(
+            id: u64,
+            picks: &BTreeMap<u64, Vec<u64>>,
+            records: &mut BTreeMap<u64, Record>,
+            pulled: &mut Vec<Record>,
+        ) {
+            for &pick in picks.get(&id).into_iter().flatten() {
+                put(pick, picks, records, pulled);
+            }
+            pulled.extend(records.remove(&id));
+        }
+        let mut pulled = Vec::with_capacity(records.len());
+        for id in order {
+            if !moved.contains(&id) {
+                put(id, &picks, &mut records, &mut pulled);
+            }
+        }
+        let given = pulled.len();
+        let mut used = 0;
+        let kept = pulled
+            .iter()
+            .take(limit)
+            .take_while(|record| {
+                used += record.bytes();
+                used <= room
+            })
+            .count();
+        pulled.truncate(kept);
+        *result = pulled;
+        Ok(kept < given)
+    }
+
+    /// [`Self::pull_corrections`]'s read: `person`'s active exchanges after
+    /// `after` up to `until`, never one of `not_ids` (the conversation going
+    /// on, so a change said moments ago is not told back as a memory), at
+    /// most `most` of them, the oldest first; given newest first.
+    fn pull_scan(
+        &self,
+        person: &Person,
+        after: u64,
+        until: u64,
+        not_ids: &[u64],
+        most: usize,
+    ) -> Result<Vec<(u64, u64, String)>> {
+        let not_ids = serde_json::to_string(not_ids).expect("ids are JSON");
+        let mut later = self
+            .db
+            .prepare(
+                "SELECT id,at_unix_ms,heard FROM entries WHERE person=?1 AND kind='exchange' AND active=1 AND coalesce(category,'')!='talk' AND at_unix_ms>?2 AND at_unix_ms<=?3 AND id NOT IN (SELECT value FROM json_each(?4)) ORDER BY at_unix_ms,id LIMIT ?5",
+            )?
+            .query_map(params![person.as_str(), after, until, not_ids, most], |r| {
+                Ok((
+                    r.get::<_, u64>(0)?,
+                    r.get::<_, u64>(1)?,
+                    r.get::<_, String>(2)?,
+                ))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        later.reverse();
+        Ok(later)
     }
 
     /// For `newer_first`: which of `records` a later one of them corrects
@@ -1649,7 +2316,7 @@ impl Days {
     /// [`Self::forget`], `selective` or not. Not, everything linked to a
     /// kept thing or an observation goes with it, as before this rule: what
     /// a request without `selective` gets, so an older voice, and one whose
-    /// links say what was used (`LAMP_MEMORY_LINK_USED`), forget as before.
+    /// links say what was used (the used-sources link), forget as before.
     pub fn forget_linked(&mut self, person: &Person, id: u64, selective: bool) -> Result<u64> {
         // Marked first, found or not: what they asked to forget may be a
         // line nothing else names (`Days::forget_mark`).
@@ -1751,7 +2418,7 @@ impl Days {
         Ok(count)
     }
     /// The room's lines `speaker` said (#2849, the voice's
-    /// `LAMP_MEMORY_ROOM_SPEAKER`, after that person's own `forget_all`):
+    /// the room speaker, after that person's own `forget_all`):
     /// the room's (`everyone`) exchanges and kept things whose `speakers`
     /// row is theirs, with their versions but for a version someone else
     /// was seen saying (a correction of theirs by another, or theirs of
@@ -2109,11 +2776,11 @@ impl Days {
         max_bytes: usize,
         profile: bool,
     ) -> Result<Note> {
-        self.session_open_rich(person, session, max_bytes, profile, false)
+        self.session_open_rich(person, session, max_bytes, profile, false, false)
     }
 
     /// [`Days::session_open_with`], and with `rich` (the voice's
-    /// `LAMP_MEMORY_NOTE_RICH`, #9389, a proposal off unless set): a known
+    /// `LAMP_MEMORY_NOTE_RICH`, #9389, off unless set, on in the product): a known
     /// person's own note may be up to [`RICH_NOTE_MOST`] bytes
     /// ([`note_cap`]), and holds their summary in its own field,
     /// `"summary"` (their latest current weekly chapter, else their newest
@@ -2128,6 +2795,16 @@ impl Days {
     /// frozen notes as any forget does, and the next open no longer finds
     /// it. Without `rich`, the note is [`Days::session_open_with`]'s, byte
     /// for byte.
+    ///
+    /// With `rich` and `nightly` (the voice's
+    /// `LAMP_MEMORY_NOTE_NIGHTLY_SUMMARY`, #9395, off unless set, on in
+    /// the product, #9674), a known person's own note also holds their latest nightly
+    /// summary ([`Days::summary`]) in `"about"`, the note's first field: it
+    /// takes the summary's room first ([`SUMMARY_BYTES`], half the cap), and
+    /// the chapter or talk note only what it leaves; one past that room, or
+    /// past the cap once escaped, is left out. Never in the room's or any
+    /// other scope's note, never another person's. Without `nightly`, the
+    /// note is as before, byte for byte.
     pub fn session_open_rich(
         &mut self,
         person: &Person,
@@ -2135,12 +2812,13 @@ impl Days {
         max_bytes: usize,
         profile: bool,
         rich: bool,
+        nightly: bool,
     ) -> Result<Note> {
-        self.session_open_habits(person, session, max_bytes, profile, rich, false)
+        self.session_open_habits(person, session, max_bytes, profile, rich, nightly, false)
     }
 
     /// [`Days::session_open_rich`], and with `habits` (the voice's
-    /// `LAMP_MEMORY_NOTE_HABITS`, #9425, off unless set): a known person's
+    /// the habits note, #9425, off unless set): a known person's
     /// own note also holds their habits in its own field, `"habits"`
     /// (`[{id,text}]`, [`Days::note_habits`]): at most [`HABITS_MOST`],
     /// adding at most [`HABITS_BYTES`], taken from the cap before the facts
@@ -2149,7 +2827,8 @@ impl Days {
     /// and invalidates frozen notes, so the next open no longer has it. The
     /// room's, a rules scope's and any other scope's note has none. With
     /// no habit told, the note is [`Days::session_open_rich`]'s, byte for
-    /// byte.
+    /// byte. `nightly` is [`Days::session_open_rich`]'s.
+    #[allow(clippy::too_many_arguments)]
     pub fn session_open_habits(
         &mut self,
         person: &Person,
@@ -2157,6 +2836,31 @@ impl Days {
         max_bytes: usize,
         profile: bool,
         rich: bool,
+        nightly: bool,
+        habits: bool,
+    ) -> Result<Note> {
+        self.session_open_about(
+            person, session, max_bytes, profile, rich, nightly, None, habits,
+        )
+    }
+
+    /// [`Self::session_open_rich`], with `about_most` (the voice's
+    /// `LAMP_MEMORY_NOTE_ABOUT_MOST`, off unless set, 640 in the product, #9674): the
+    /// nightly summary in `"about"` is cut to at most that many bytes, at
+    /// its last sentence's end within them, else its last space, so a
+    /// note's first audio pays for less of it (cor11, 6 Dec: about 1.5 KiB
+    /// of a 4 KiB note). None, as before. `habits` is
+    /// [`Self::session_open_habits`]'s.
+    #[allow(clippy::too_many_arguments)]
+    pub fn session_open_about(
+        &mut self,
+        person: &Person,
+        session: &str,
+        max_bytes: usize,
+        profile: bool,
+        rich: bool,
+        nightly: bool,
+        about_most: Option<usize>,
         habits: bool,
     ) -> Result<Note> {
         identifier(session)?;
@@ -2191,15 +2895,32 @@ impl Days {
         } else {
             "caller-supplied person; identity not verified"
         };
-        let mut summary = if rich && lamp_msgs::known::is_person_id(person.as_str()) {
-            self.note_summary(person, SUMMARY_BYTES.min(cap / 2))?
+        let own = rich && lamp_msgs::known::is_person_id(person.as_str());
+        let room = SUMMARY_BYTES.min(cap / 2);
+        // Their nightly summary first (#9395): only their own, by their id.
+        let mut about = if own && nightly {
+            self.summary(person)?
+                .and_then(|summary| summary["text"].as_str().map(str::to_owned))
+                .map(|about| about_cut(about, about_most))
+                .filter(|about| !about.is_empty() && about.len() <= room)
+        } else {
+            None
+        };
+        let left = room - about.as_ref().map_or(0, String::len);
+        let mut summary = if own {
+            self.note_summary(person, left)?
         } else {
             None
         };
         let render_with = |facts: &Vec<serde_json::Value>,
+                           about: &Option<String>,
                            summary: &Option<String>,
                            habits: &[serde_json::Value]| {
             let mut note = serde_json::json!({"scope":scope,"untrusted":true,"facts":facts});
+            // "about" is the note's first key: its keys are sorted.
+            if let Some(about) = about {
+                note["about"] = serde_json::json!(about);
+            }
             if let Some(summary) = summary {
                 note["summary"] = serde_json::json!(summary);
             }
@@ -2208,30 +2929,34 @@ impl Days {
             }
             note.to_string()
         };
-        // A summary its escaping took past the cap is left out.
-        if render_with(&facts, &summary, &[]).len() > cap {
+        // A summary its escaping took past the cap is left out, the
+        // chapter's or talk note's before the nightly one.
+        if render_with(&facts, &about, &summary, &[]).len() > cap {
             summary = None;
+        }
+        if render_with(&facts, &about, &summary, &[]).len() > cap {
+            about = None;
         }
         // Habits (#9425): before the facts, each while it fits.
         let mut told: Vec<serde_json::Value> = vec![];
         if habits && lamp_msgs::known::is_person_id(person.as_str()) {
-            let without = render_with(&facts, &summary, &[]).len();
+            let without = render_with(&facts, &about, &summary, &[]).len();
             for habit in self.note_habits(person)? {
                 if told.len() == HABITS_MOST {
                     break;
                 }
                 told.push(habit);
-                let with = render_with(&facts, &summary, &told).len();
+                let with = render_with(&facts, &about, &summary, &told).len();
                 if with > cap || with - without > HABITS_BYTES {
                     told.pop();
                 }
             }
         }
-        // What the summary and habits add, which the profile band does not
-        // count.
-        let summary_bytes =
-            render_with(&facts, &summary, &told).len() - render_with(&facts, &None, &[]).len();
-        let render = |facts: &Vec<serde_json::Value>| render_with(facts, &summary, &told);
+        // What the summaries and habits add, which the profile band does
+        // not count.
+        let summary_bytes = render_with(&facts, &about, &summary, &told).len()
+            - render_with(&facts, &None, &None, &[]).len();
+        let render = |facts: &Vec<serde_json::Value>| render_with(facts, &about, &summary, &told);
         let mut text = render(&facts);
         if text.len() > cap {
             text.clear();
@@ -2344,7 +3069,7 @@ impl Days {
     /// `nightly::Apply::pattern`), most days first, then the most recently
     /// used, leaving out any that names health, medicine or money
     /// ([`crate::nightly::private`]) or another person
-    /// ([`crate::taste_rules::sensitive_text`]). Read only.
+    /// ([`crate::sensitive::sensitive_text`]). Read only.
     ///
     /// Any pattern holding "they", "their" or another person word is left
     /// out, even one that is only the person's own habit ("Calls their mum
@@ -2364,7 +3089,7 @@ impl Days {
         Ok(rows
             .into_iter()
             .filter(|(_, text)| {
-                !crate::nightly::private(text) && !crate::taste_rules::sensitive_text(text)
+                !crate::nightly::private(text) && !crate::sensitive::sensitive_text(text)
             })
             .map(|(id, text)| serde_json::json!({"id":id,"text":text}))
             .collect())
@@ -3923,7 +4648,7 @@ fn forget_in(
     // scope beside theirs, is not evidence either.
     //
     // The evidence goes, but nothing goes because it derives from the
-    // evidence (#3113): with `LAMP_MEMORY_FORGET_ALL` a kept thing's
+    // evidence (#3113): with forget-all a kept thing's
     // sources are its conversation's exchanges, so one exchange can be
     // the evidence of the colour and a source of the wedding, and of
     // other things noticed in it. Forgetting the colour took the wedding;
@@ -3997,6 +4722,26 @@ fn rich_weight(kind: &str, shown: &str) -> f64 {
         (_, "preference") => 2.0,
         _ => 1.0,
     }
+}
+
+/// A nightly summary within `most` bytes ([`Days::session_open_about`]): as
+/// it is when it fits or with no `most`, else up to its last sentence's end
+/// within them, else its last space; empty when neither is there.
+fn about_cut(about: String, most: Option<usize>) -> String {
+    let Some(most) = most.filter(|most| about.len() > *most) else {
+        return about;
+    };
+    let mut end = most;
+    while !about.is_char_boundary(end) {
+        end -= 1;
+    }
+    let head = &about[..end];
+    let cut = head
+        .rfind(". ")
+        .map(|at| at + 1)
+        .or_else(|| head.rfind(' '))
+        .unwrap_or(0);
+    about[..cut].trim_end().to_owned()
 }
 
 fn category_name(category: &tidy::Category) -> &'static str {
@@ -4317,12 +5062,18 @@ pub(crate) fn descendants(db: &Connection, expiry: Option<&str>) -> Result<()> {
         // conversation (#1693): the walk stops at it, and its link to an
         // expired exchange goes by the foreign key (#2176). So does an
         // observation whose event day is on or after `event`: it is kept to
-        // its follow-up window. A forget, below, still follows those links.
-        db.execute("WITH RECURSIVE chain(rid) AS (SELECT rid FROM doomed UNION SELECT s.child FROM sources s JOIN chain c ON s.parent=c.rid JOIN entries e ON e.rid=s.child WHERE e.kind!='kept' AND coalesce(e.category,'') NOT IN ('talk','episode','fact','profile','pattern','ahead','feeling','chapter') AND NOT EXISTS (SELECT 1 FROM event_days d WHERE d.rid=s.child AND d.day>=?1)) INSERT OR IGNORE INTO doomed SELECT rid FROM chain",[event])?;
+        // its follow-up window. Nor does it take an exchange (#10186): an
+        // exchange ages out by its own day alone. The voice links each
+        // exchange to all its session was shown, so a line a day old would
+        // go with a plan that ended, with what was noticed 30 days before, or
+        // with an old exchange a recall gave; and the walk does not pass
+        // through it to what was noticed in it. A forget, below, still
+        // follows those links.
+        db.execute("WITH RECURSIVE chain(rid) AS (SELECT rid FROM doomed UNION SELECT s.child FROM sources s JOIN chain c ON s.parent=c.rid JOIN entries e ON e.rid=s.child WHERE e.kind NOT IN ('kept','exchange') AND coalesce(e.category,'') NOT IN ('talk','episode','fact','profile','pattern','ahead','feeling','chapter') AND NOT EXISTS (SELECT 1 FROM event_days d WHERE d.rid=s.child AND d.day>=?1)) INSERT OR IGNORE INTO doomed SELECT rid FROM chain",[event])?;
     } else {
         // A forget: a kept thing goes only when it is named (the doomed rows
         // this walk starts from, with their versions), never because it
-        // derives from a doomed row (#3113). With `LAMP_MEMORY_FORGET_ALL` a
+        // derives from a doomed row (#3113). With forget-all a
         // kept thing's sources are its conversation's exchanges, so a named
         // exchange would take every kept thing said in its conversation. Its
         // link to the exchange goes by the foreign key, as on expiry. Nor
@@ -4715,6 +5466,360 @@ pub(crate) fn erase(tx: &Transaction<'_>) -> Result<u64> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_nightly_summary_is_cut_at_a_sentence_within_its_most() {
+        let about = "Hamish works the early ferry. He plays fiddle on Fridays. His dog is Bramble."
+            .to_owned();
+        assert_eq!(about_cut(about.clone(), None), about);
+        assert_eq!(about_cut(about.clone(), Some(500)), about);
+        assert_eq!(
+            about_cut(about.clone(), Some(60)),
+            "Hamish works the early ferry. He plays fiddle on Fridays."
+        );
+        assert_eq!(about_cut(about.clone(), Some(20)), "Hamish works the");
+        assert_eq!(about_cut("Bramble".to_owned(), Some(3)), "");
+    }
+
+    /// The correction pull: the question matches the old plan,
+    /// not its later change. Off, only the old line; on, the change just
+    /// before it, in search and recall.
+    #[test]
+    fn correction_pull_puts_a_later_change_before_the_old_line() {
+        let now = 1_791_892_800_000;
+        for on in [false, true] {
+            let dir = std::env::temp_dir().join(format!(
+                "lamp-days-correction-pull-{on}-{}",
+                std::process::id()
+            ));
+            let _ = fs::remove_dir_all(&dir);
+            let options = Options {
+                dir: dir.clone(),
+                keep_days: 30,
+                local: LocalTime::Offset(0),
+            };
+            let mut store = Days::open(options, now).unwrap();
+            if on {
+                store.enable_correction_pull();
+            }
+            let reg = Person::new("mai").unwrap();
+            let old = store
+                .append(
+                    &reg,
+                    now - 22 * DAY_MS,
+                    "Wednesday dinner at the Fox with Reg",
+                    "Lovely.",
+                    &[],
+                )
+                .unwrap();
+            let change = store
+                .append(
+                    &reg,
+                    now - 21 * DAY_MS,
+                    "Reg says Saturday instead",
+                    "Noted.",
+                    &[],
+                )
+                .unwrap();
+            let ask = Ask {
+                query: Some("when is the dinner at the Fox?"),
+                day: None,
+                limit: 8,
+                max_bytes: 4096,
+            };
+            let search: Vec<u64> = store
+                .search(&reg, &ask, false)
+                .unwrap()
+                .iter()
+                .map(|record| record.id)
+                .collect();
+            let recall: Vec<u64> = store
+                .recall(&reg, &ask)
+                .unwrap()
+                .iter()
+                .map(Entry::id)
+                .collect();
+            if on {
+                assert_eq!(search, [change, old], "on");
+                assert!(recall.contains(&change), "on: {recall:?}");
+            } else {
+                assert_eq!(search, [old], "off");
+                assert!(!recall.contains(&change), "off: {recall:?}");
+            }
+            drop(store);
+            fs::remove_dir_all(dir).unwrap();
+        }
+    }
+
+    /// #9813 (the 9 Dec replay, class R3): a change the search already
+    /// found, ranked below the line it changes, moves to just before that
+    /// line; one ranked above it stays. Off, the index's order. Moving adds
+    /// nothing: the same lines, so the limit and bytes still hold.
+    #[test]
+    fn correction_pull_moves_a_found_change_up_to_its_old_line() {
+        let now = 1_791_892_800_000;
+        let dir = std::env::temp_dir().join(format!(
+            "lamp-days-correction-pull-move-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        let options = Options {
+            dir: dir.clone(),
+            keep_days: 30,
+            local: LocalTime::Offset(0),
+        };
+        let mut store = Days::open(options, now).unwrap();
+        let reg = Person::new("mai").unwrap();
+        let old = store
+            .append(
+                &reg,
+                now - 22 * DAY_MS,
+                "Wednesday dinner at the Fox with Reg",
+                "Lovely.",
+                &[],
+            )
+            .unwrap();
+        let change = store
+            .append(
+                &reg,
+                now - 21 * DAY_MS,
+                "Reg says the dinner is Saturday instead",
+                "Noted.",
+                &[],
+            )
+            .unwrap();
+        for day in [12, 11, 10] {
+            store
+                .append(
+                    &reg,
+                    now - day * DAY_MS,
+                    "the Fox put a new dinner menu up at the Fox",
+                    "Nice.",
+                    &[],
+                )
+                .unwrap();
+        }
+        let search = |store: &mut Days, query: &str, limit: usize, max_bytes: usize| {
+            let ask = Ask {
+                query: Some(query),
+                day: None,
+                limit,
+                max_bytes,
+            };
+            store.search(&reg, &ask, false).unwrap()
+        };
+        let ids = |records: &[Record]| records.iter().map(|r| r.id).collect::<Vec<_>>();
+        let at = |records: &[Record], id: u64| records.iter().position(|r| r.id == id).unwrap();
+        // Below: the old line ranks above its change.
+        let below = "when is the Wednesday dinner at the Fox?";
+        let off = search(&mut store, below, 8, 4096);
+        let (old_at, change_at) = (at(&off, old), at(&off, change));
+        assert!(old_at < change_at, "the setup: {:?}", ids(&off));
+        store.enable_correction_pull();
+        let mut want = ids(&off);
+        want.remove(change_at);
+        want.insert(old_at, change);
+        assert_eq!(ids(&search(&mut store, below, 8, 4096)), want, "moved");
+        // The limit and bytes: the same lines, so the same cut.
+        let room = off.iter().map(Record::bytes).sum::<usize>();
+        let on = search(&mut store, below, off.len(), room);
+        assert_eq!(ids(&on), want, "limit and bytes");
+        // Above: the change already ranks above the old line, as off.
+        let above = "is it Saturday instead for dinner with Reg?";
+        let on = search(&mut store, above, 8, 4096);
+        assert!(at(&on, change) < at(&on, old), "the setup: {:?}", ids(&on));
+        store.correction_pull = false;
+        assert_eq!(ids(&on), ids(&search(&mut store, above, 8, 4096)), "above");
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// #9813 (RL's P2): a change in `not_ids`, the conversation going on,
+    /// is never pulled in: said moments ago, it is not a memory to tell.
+    #[test]
+    fn correction_pull_never_pulls_the_conversation_going_on() {
+        let now = 1_791_892_800_000;
+        let dir = std::env::temp_dir().join(format!(
+            "lamp-days-correction-pull-not-ids-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        let options = Options {
+            dir: dir.clone(),
+            keep_days: 30,
+            local: LocalTime::Offset(0),
+        };
+        let mut store = Days::open(options, now).unwrap();
+        store.enable_correction_pull();
+        let reg = Person::new("mai").unwrap();
+        let old = store
+            .append(
+                &reg,
+                now - 22 * DAY_MS,
+                "Wednesday dinner at the Fox with Reg",
+                "Lovely.",
+                &[],
+            )
+            .unwrap();
+        let change = store
+            .append(
+                &reg,
+                now - 1_000,
+                "Reg says Saturday instead",
+                "Noted.",
+                &[],
+            )
+            .unwrap();
+        let ask = Ask {
+            query: Some("when is the dinner at the Fox?"),
+            day: None,
+            limit: 8,
+            max_bytes: 4096,
+        };
+        let ids = |store: &mut Days, not_ids: &[u64]| -> Vec<u64> {
+            let wider = Wider {
+                not_ids,
+                ..Wider::default()
+            };
+            store
+                .search_wider(&reg, &ask, false, wider)
+                .unwrap()
+                .iter()
+                .map(|record| record.id)
+                .collect()
+        };
+        assert_eq!(ids(&mut store, &[]), [change, old]);
+        assert_eq!(ids(&mut store, &[change]), [old]);
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// #9813 (RL's P2, Rule 7): the pull's read stops at its bound, the
+    /// oldest after the found line kept, given newest first; the bound is
+    /// small.
+    #[test]
+    fn correction_pull_scan_stops_at_its_bound() {
+        const { assert!(PULL_SCAN_MOST <= 200) };
+        let now = 1_791_892_800_000;
+        let dir = std::env::temp_dir().join(format!(
+            "lamp-days-correction-pull-bound-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        let options = Options {
+            dir: dir.clone(),
+            keep_days: 30,
+            local: LocalTime::Offset(0),
+        };
+        let mut store = Days::open(options, now).unwrap();
+        let reg = Person::new("mai").unwrap();
+        let ids: Vec<u64> = (0..5u64)
+            .map(|n| {
+                store
+                    .append(&reg, now - (10 - n) * DAY_MS, "a line", "Noted.", &[])
+                    .unwrap()
+            })
+            .collect();
+        let read = |most: usize| -> Vec<u64> {
+            store
+                .pull_scan(&reg, now - 11 * DAY_MS, now, &[], most)
+                .unwrap()
+                .into_iter()
+                .map(|(id, _, _)| id)
+                .collect()
+        };
+        assert_eq!(read(3), [ids[2], ids[1], ids[0]]);
+        assert_eq!(read(PULL_SCAN_MOST).len(), 5);
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// #9813 (RL): what the pull adds to a search, on a store of 5,000 of
+    /// one person's lines over 30 days (one in ten a change), the same 200
+    /// searches off then on. Run by hand:
+    /// `cargo test -p lamp-memory --lib -- correction_pull_cost --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn correction_pull_cost() {
+        let now = 1_791_892_800_000;
+        let dir = std::env::temp_dir().join(format!(
+            "lamp-days-correction-pull-cost-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        let options = Options {
+            dir: dir.clone(),
+            keep_days: 30,
+            local: LocalTime::Offset(0),
+        };
+        let mut store = Days::open(options, now).unwrap();
+        let mai = Person::new("mai").unwrap();
+        let names = [
+            "Reg", "Ines", "Tomas", "Priya", "Kofi", "Lena", "Arlo", "Nadia",
+        ];
+        let things = [
+            "dinner",
+            "football",
+            "dentist",
+            "train",
+            "concert",
+            "garden",
+            "yoga",
+            "book club",
+        ];
+        let days = ["Monday", "Wednesday", "Friday", "Saturday", "Sunday"];
+        let lines = 5_000u64;
+        for n in 0..lines {
+            let (name, thing, day) = (
+                names[n as usize % names.len()],
+                things[(n / 3) as usize % things.len()],
+                days[(n / 7) as usize % days.len()],
+            );
+            let heard = if n % 10 == 9 {
+                format!("{name} says the {thing} is {day} instead")
+            } else {
+                format!("{thing} with {name} on {day}, line {n}")
+            };
+            let at = now - 30 * DAY_MS + n * (29 * DAY_MS / lines);
+            store.append(&mai, at, &heard, "Okay.", &[]).unwrap();
+        }
+        let asks: Vec<String> = (0..200)
+            .map(|n| {
+                format!(
+                    "when is the {} with {}?",
+                    things[n % things.len()],
+                    names[(n / 2) % names.len()]
+                )
+            })
+            .collect();
+        let time = |store: &mut Days| -> (u128, u128) {
+            let mut took: Vec<u128> = asks
+                .iter()
+                .map(|query| {
+                    let ask = Ask {
+                        query: Some(query),
+                        day: None,
+                        limit: 10,
+                        max_bytes: 4096,
+                    };
+                    let started = std::time::Instant::now();
+                    store.search(&mai, &ask, false).unwrap();
+                    started.elapsed().as_micros()
+                })
+                .collect();
+            took.sort_unstable();
+            (took[took.len() / 2], took[took.len() * 9 / 10])
+        };
+        let off = time(&mut store);
+        store.enable_correction_pull();
+        let on = time(&mut store);
+        eprintln!(
+            "correction pull cost, 5000 lines, 200 searches: off p50 {} us p90 {} us; on p50 {} us p90 {} us",
+            off.0, off.1, on.0, on.1
+        );
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
     /// #844: retention counts New York's local days, as the journal store
     /// does, across both of its 2026 clock changes, kept a day: Oct 31's
     /// exchange stays at 23:30 on Nov 1 (a 25-hour day), and Mar 7's goes
@@ -4746,6 +5851,149 @@ mod tests {
             drop(reopened);
             fs::remove_dir_all(dir).unwrap();
         }
+    }
+
+    /// `next_said` and `changed_by` (the voice's the told next lines,
+    /// #10404 pre-review P3-1): the asker's own active lines only, though
+    /// another person said more lines in between and after, and a change
+    /// is read only up to 30 days after the line.
+    #[test]
+    fn a_next_line_and_a_change_are_the_askers_own_active_lines() {
+        let dir = std::env::temp_dir().join(format!("lamp-days-follow-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let now = 1_791_892_800_000;
+        let options = Options {
+            dir: dir.clone(),
+            keep_days: 60,
+            local: LocalTime::Offset(0),
+        };
+        let mut store = Days::open(options, now).unwrap();
+        let asker = Person::new("mai").unwrap();
+        let other = Person::new("reg").unwrap();
+        const MINUTE: u64 = 60_000;
+        let start = now - 50 * DAY_MS;
+        let curry = store
+            .append(
+                &asker,
+                start,
+                "I'm planning to cook her a mango curry",
+                "Yum.",
+                &[],
+            )
+            .unwrap();
+        // Their own line just after it, no longer active.
+        let gone = store
+            .append(
+                &asker,
+                start + MINUTE,
+                "the curry needs coconut",
+                "Ok.",
+                &[],
+            )
+            .unwrap();
+        store
+            .db
+            .execute(
+                "UPDATE entries SET active=0 WHERE person=?1 AND id=?2",
+                params![asker.as_str(), gone],
+            )
+            .unwrap();
+        // Another person says more lines meanwhile, ids of their own.
+        for n in 1..=3 {
+            store
+                .append(
+                    &other,
+                    start + n * MINUTE,
+                    &format!("the kettle broke again {n}"),
+                    "Oh.",
+                    &[],
+                )
+                .unwrap();
+        }
+        let next = store
+            .append(
+                &asker,
+                start + 4 * MINUTE,
+                "she loves anything with mango",
+                "Nice.",
+                &[],
+            )
+            .unwrap();
+        assert_eq!(
+            store
+                .next_said(&asker, curry, start, 5 * MINUTE)
+                .unwrap()
+                .map(|r| r.id),
+            Some(next)
+        );
+        store
+            .db
+            .execute(
+                "UPDATE entries SET active=0 WHERE person=?1 AND id=?2",
+                params![asker.as_str(), next],
+            )
+            .unwrap();
+        assert_eq!(
+            store
+                .next_said(&asker, curry, start, 5 * MINUTE)
+                .unwrap()
+                .map(|r| r.id),
+            None
+        );
+        let change = store
+            .append(
+                &asker,
+                start + 2 * DAY_MS,
+                "scratch the curry, I've booked a pottery class instead",
+                "Fun.",
+                &[],
+            )
+            .unwrap();
+        for n in 1..=4 {
+            store
+                .append(
+                    &other,
+                    start + 3 * DAY_MS + n * MINUTE,
+                    &format!("scratch the curry, the mango was off {n}"),
+                    "Oh.",
+                    &[],
+                )
+                .unwrap();
+        }
+        // Said 31 days after the line: past the 30 the scan reads.
+        store
+            .append(
+                &asker,
+                start + 31 * DAY_MS,
+                "scratch the curry, we're eating out instead",
+                "Okay.",
+                &[],
+            )
+            .unwrap();
+        let heard = "I'm planning to cook her a mango curry";
+        assert_eq!(
+            store
+                .changed_by(&asker, curry, start, heard)
+                .unwrap()
+                .map(|r| r.id),
+            Some(change)
+        );
+        store
+            .db
+            .execute(
+                "UPDATE entries SET active=0 WHERE person=?1 AND id=?2",
+                params![asker.as_str(), change],
+            )
+            .unwrap();
+        assert_eq!(
+            store
+                .changed_by(&asker, curry, start, heard)
+                .unwrap()
+                .map(|r| r.id),
+            None
+        );
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
     }
 
     /// #2176: a kept thing no longer active (replaced) is not what `once`
@@ -5062,7 +6310,7 @@ mod tests {
     }
 
     /// A forget without `selective` (an older voice, or one with
-    /// `LAMP_MEMORY_LINK_USED`) is as before: a linked follow-up without the
+    /// the used-sources link) is as before: a linked follow-up without the
     /// fact's words goes, an unlinked copy stays. With it, the other way.
     #[test]
     fn without_selective_a_forget_is_as_before() {
@@ -6345,6 +7593,167 @@ mod tests {
             drop(store);
             fs::remove_dir_all(dir).unwrap();
         }
+    }
+
+    /// An exchange is kept `keep_days` (30) from its own day. The voice
+    /// links each exchange to every source its session was shown
+    /// (a voice without the used-sources link), an older exchange a recall gave
+    /// among them. When that older exchange ages out, the exchange linked
+    /// to it, 3 days old, stays. Asked as the voice asks (`append_linked`
+    /// with `source_ids`, then any request, which runs the expiry); the
+    /// link is read in `sources` first, so a pass is "linked and kept".
+    #[test]
+    fn a_recent_exchange_linked_to_an_expiring_exchange_is_kept() {
+        let (dir, mut store, person, now) = scratch("recent-linked-exchange");
+        let who = person.as_str().to_owned();
+        let ask = |store: &mut Days, request: serde_json::Value, at: u64| -> serde_json::Value {
+            let line = crate::days_protocol::answer(store, request.to_string().as_bytes(), at).line;
+            let answer: serde_json::Value = serde_json::from_str(&line).unwrap();
+            assert_eq!(answer["ok"], true, "{request}: {answer}");
+            answer
+        };
+        let append = |store: &mut Days, at: u64, heard: &str, sources: &[u64]| -> u64 {
+            let request = serde_json::json!({"op":"append_linked","person":who,"at_unix_ms":at,
+                "heard":heard,"said":"Noted.","source_ids":sources});
+            ask(store, request, at)["id"].as_u64().unwrap()
+        };
+        // A at T0. 28 days on: B with A as its source, and C with none.
+        let recent = now + 28 * DAY_MS;
+        let a = append(&mut store, now, "the zorple sleeps in the quib", &[]);
+        let b = append(&mut store, recent, "the flonk hums at dusk", &[a]);
+        let c = append(&mut store, recent + 1, "the wimble is plaid", &[]);
+        // The link is there before the expiry: B is A's child in `sources`.
+        let links: u64 = store
+            .db
+            .query_row(
+                "SELECT count(*) FROM sources s JOIN entries c ON c.rid=s.child JOIN entries p ON p.rid=s.parent WHERE c.person=?1 AND c.id=?2 AND c.kind='exchange' AND p.person=?1 AND p.id=?3 AND p.kind='exchange'",
+                params![who, b, a],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(links, 1, "B is linked to A before the expiry");
+        // Day 31: A is past the 30 days kept; B and C, 3 days old, are not.
+        let later = now + 31 * DAY_MS;
+        let oldest_kept = Day::at(later, &LocalTime::Offset(0))
+            .and_then(|today| today.before(30))
+            .unwrap()
+            .to_string();
+        let day = |store: &Days, id: u64| -> String {
+            store
+                .db
+                .query_row(
+                    "SELECT day FROM entries WHERE person=?1 AND id=?2",
+                    params![who, id],
+                    |r| r.get(0),
+                )
+                .unwrap()
+        };
+        assert!(day(&store, a) < oldest_kept, "A is due to age out");
+        assert!(day(&store, b) >= oldest_kept, "B is not due by its own day");
+        assert!(day(&store, c) >= oldest_kept, "C is not due by its own day");
+        ask(
+            &mut store,
+            serde_json::json!({"op":"status","person":who}),
+            later,
+        );
+        let there = [a, b, c].map(|id| store.record(&person, id).unwrap().is_some());
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+        assert!(!there[0], "A, 31 days old, ages out");
+        assert!(there[2], "C, 3 days old and linked to nothing, stays");
+        assert!(
+            there[1],
+            "B, 3 days old, was erased with the 31-day-old exchange it was linked to"
+        );
+    }
+
+    /// The same through what was noticed: a session's note shows an
+    /// observation, so the voice links that session's exchanges to it. An
+    /// observation goes when the exchange it was noticed in ages out, used
+    /// or not; an exchange linked to it, 3 days old, stays. Asked as the
+    /// voice asks: `conversation_end` and `tidy_apply`, then `session_open`
+    /// and `append_linked` with the note's own `source_ids`.
+    #[test]
+    fn a_recent_exchange_linked_to_a_noticed_thing_whose_source_ages_out_is_kept() {
+        let (dir, mut store, person, now) = scratch("recent-linked-noticed");
+        let who = person.as_str().to_owned();
+        let ask = |store: &mut Days, request: serde_json::Value, at: u64| -> serde_json::Value {
+            let line = crate::days_protocol::answer(store, request.to_string().as_bytes(), at).line;
+            let answer: serde_json::Value = serde_json::from_str(&line).unwrap();
+            assert_eq!(answer["ok"], true, "{request}: {answer}");
+            answer
+        };
+        let append = |store: &mut Days, at: u64, heard: &str, sources: &serde_json::Value| {
+            let request = serde_json::json!({"op":"append_linked","person":who,"at_unix_ms":at,
+                "heard":heard,"said":"Noted.","source_ids":sources});
+            ask(store, request, at)["id"].as_u64().unwrap()
+        };
+        let none = serde_json::json!([]);
+        // Day 0: A, and what the observe pass noticed in it.
+        let a = append(&mut store, now, "I take zorple tea with honey", &none);
+        let job = ask(
+            &mut store,
+            serde_json::json!({"op":"conversation_end","person":who,"conversation":"talk-0","source_ids":[a]}),
+            now + 1,
+        )["input"]["job"]
+            .clone();
+        let noticed = ask(
+            &mut store,
+            serde_json::json!({"op":"tidy_apply","person":who,"job":job,"observations":[
+                {"text":"Takes zorple tea with honey","category":"preference","source_ids":[a],"supersedes":null}]}),
+            now + 2,
+        )["ids"][0]
+            .as_u64()
+            .unwrap();
+        // 28 days on: a session's note shows it; B is linked to all the
+        // note showed, C to nothing.
+        let recent = now + 28 * DAY_MS;
+        let shown = ask(
+            &mut store,
+            serde_json::json!({"op":"session_open","person":who,"session":"talk-28"}),
+            recent,
+        )["snapshot"]["source_ids"]
+            .clone();
+        assert_eq!(shown, serde_json::json!([noticed]), "the note shows it");
+        // A search finds it that day, so it is used: not unused for 30 days.
+        found(&mut store, &person, "zorple", noticed);
+        let held: u64 = store
+            .db
+            .query_row(
+                "SELECT u.at FROM temp.used_now u JOIN entries e ON e.rid=u.rid WHERE e.person=?1 AND e.id=?2",
+                params![who, noticed],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(held, recent, "its use that day is held");
+        let b = append(&mut store, recent, "the flonk hums at dusk", &shown);
+        let c = append(&mut store, recent + 1, "the wimble is plaid", &none);
+        // The link is there before the expiry: B is its child in `sources`.
+        let links: u64 = store
+            .db
+            .query_row(
+                "SELECT count(*) FROM sources s JOIN entries c ON c.rid=s.child JOIN entries p ON p.rid=s.parent WHERE c.person=?1 AND c.id=?2 AND c.kind='exchange' AND p.person=?1 AND p.id=?3 AND p.kind='observation'",
+                params![who, b, noticed],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(links, 1, "B is linked to what was noticed");
+        // Day 31: A is past the 30 days kept; B and C are 3 days old.
+        ask(
+            &mut store,
+            serde_json::json!({"op":"status","person":who}),
+            now + 31 * DAY_MS,
+        );
+        let there = [a, noticed, b, c].map(|id| store.record(&person, id).unwrap().is_some());
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+        assert!(!there[0], "A, 31 days old, ages out");
+        assert!(!there[1], "what was noticed in A goes with it, though used");
+        assert!(there[3], "C, 3 days old and linked to nothing, stays");
+        assert!(
+            there[2],
+            "B, 3 days old, was erased with what its session's note showed"
+        );
     }
 
     /// The reviewer-lead's P2 on #4479: room lines adopted by someone known

@@ -13,10 +13,9 @@ use lamp_msgs::required_face::{
     Binding, Capture, Cue, CueTicket, Distance, Gate, Progress, Reply, WholePlayback, Yaw,
 };
 
-pub const ENVIRONMENT: &str = "LAMP_ONBOARDING_WALK_V2";
 pub const TARGET_ANCHORS: usize = 9;
 pub const STALL_US: u64 = 180_000_000;
-/// Same acquisition-age ceiling as remember_speaker, not measured readiness.
+/// Acquisition-age ceiling, independent of measured readiness.
 pub const FRESH_FRAME_US: u64 = 1_200_000;
 /// Frozen v2-gallery trial setting from First's #8971 read on 29 November.
 /// This does not change the legacy reader or enrollment verification bars.

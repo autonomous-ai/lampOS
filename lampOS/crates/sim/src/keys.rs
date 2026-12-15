@@ -43,11 +43,28 @@ pub fn command(program: impl AsRef<std::ffi::OsStr>) -> std::process::Command {
     use std::os::unix::ffi::OsStrExt;
     let mut command = std::process::Command::new(program);
     for (name, _) in std::env::vars_os() {
-        if name.as_bytes().starts_with(KEY_VARIABLE_PREFIX.as_bytes()) {
+        if name.as_bytes().starts_with(KEY_VARIABLE_PREFIX.as_bytes())
+            || name == RELAY_KEY_VARIABLE
+            || name == RELAY_URL_VARIABLE
+        {
             command.env_remove(&name);
         }
     }
     command
+}
+
+/// The names a team's relay key and address go by in a `.env` and in the environment (the short ones a developer is told);
+/// `LAMPOS_VOICE_RELAY_KEY` and `LAMPOS_VOICE_RELAY_URL` stay as the old aliases.
+pub const RELAY_KEY_VARIABLE: &str = "LAMP_RELAY_KEY";
+pub const RELAY_URL_VARIABLE: &str = "LAMP_RELAY_URL";
+
+/// The variables that give key number `at` of [`KEYS`], the one that wins first.
+fn variables(at: usize) -> Vec<&'static str> {
+    match at {
+        6 => vec![RELAY_KEY_VARIABLE, KEYS[6].2],
+        7 => vec![RELAY_URL_VARIABLE, KEYS[7].2],
+        _ => vec![KEYS[at].2],
+    }
 }
 
 /// The file, from `$HOME` (or `$XDG_CONFIG_HOME`).
@@ -76,6 +93,8 @@ pub const KEYS: [(&str, &str, &str); 8] = [
 pub enum Origin {
     File,
     Environment,
+    /// A `.env` in the folder lamp-sim was started from, or `~/.lampos/.env`.
+    DotEnv,
 }
 
 impl fmt::Display for Origin {
@@ -83,6 +102,7 @@ impl fmt::Display for Origin {
         out.write_str(match self {
             Origin::File => "file",
             Origin::Environment => "environment",
+            Origin::DotEnv => ".env",
         })
     }
 }
@@ -402,42 +422,193 @@ pub(crate) fn text_of(name: &str, from: &str, raw: &str) -> Result<Option<String
     Ok(Some(value.to_owned()))
 }
 
-/// The keys, from `environment` (a variable wins) and the file at `path`
-/// (`None`: no file is looked for). The file is read even when every variable is
-/// set, so that a bad file is always said.
+/// The `.env` files looked at, the first winning: the one in the folder lamp-sim was started from, then
+/// `~/.lampos/.env`.
+pub fn dotenv_paths(environment: &dyn Fn(&str) -> Option<OsString>) -> Vec<PathBuf> {
+    let mut paths = Vec::new();
+    // The tests' own folder may hold a .env of its own: they name theirs through `load_in`.
+    #[cfg(not(test))]
+    if let Ok(here) = std::env::current_dir() {
+        paths.push(here.join(".env"));
+    }
+    if let Some(home) = environment("HOME").filter(|home| !home.is_empty()) {
+        paths.push(PathBuf::from(home).join(".lampos/.env"));
+    }
+    paths
+}
+
+/// What a `.env` holds for each key (`None`: not in it, or empty). A `.env` is a bystander: a missing one is no keys,
+/// and one that is a link, not yours, too big or not text is skipped with one line (it may be another project's), so
+/// it never fails the load. It is read first and closed to others (mode 600, one line) only when it names a key.
+fn from_dotenv(path: &Path) -> Vec<Option<String>> {
+    let none = || vec![None; KEYS.len()];
+    let skip = |why: &str| {
+        eprintln!("lamp-sim: {} skipped ({why})", path.display());
+        none()
+    };
+    let opened = fs::OpenOptions::new()
+        .read(true)
+        .custom_flags((rustix::fs::OFlags::NOFOLLOW | rustix::fs::OFlags::NONBLOCK).bits() as i32)
+        .open(path);
+    let mut file = match opened {
+        Ok(file) => file,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return none(),
+        Err(_) => return skip("a link or not readable"),
+    };
+    let Ok(info) = file.metadata() else {
+        return skip("not readable");
+    };
+    if !info.is_file() || info.uid() != rustix::process::geteuid().as_raw() {
+        return skip("not a plain file of yours");
+    }
+    let Ok(mut bytes) = read_bounded(&mut file, path) else {
+        return skip("too big");
+    };
+    let mut found = none();
+    // The lower the rank, the sooner the name wins within a file (the short name before the old alias).
+    let mut ranks = vec![usize::MAX; KEYS.len()];
+    if let Ok(text) = std::str::from_utf8(&bytes) {
+        for line in text.lines() {
+            let line = line.trim();
+            let line = line.strip_prefix("export").map_or(line, |rest| {
+                if rest.starts_with([' ', '\t']) {
+                    rest.trim_start()
+                } else {
+                    line
+                }
+            });
+            let Some((name, value)) = line.split_once('=') else {
+                continue;
+            };
+            let name = name.trim();
+            let Some((at, rank)) = (0..KEYS.len()).find_map(|at| {
+                variables(at)
+                    .iter()
+                    .position(|v| *v == name)
+                    .map(|rank| (at, rank))
+            }) else {
+                continue;
+            };
+            if rank >= ranks[at] {
+                continue;
+            }
+            let value = value.trim();
+            let value = match value.chars().next() {
+                // A quoted value ends at its closing quote; what follows (a comment) is dropped.
+                Some(quote @ ('"' | '\'')) => value[1..]
+                    .split_once(quote)
+                    .map_or(value, |(inner, _)| inner),
+                // An unquoted one ends at a space then `#`.
+                _ => value
+                    .split_once(" #")
+                    .map_or(value, |(before, _)| before.trim_end()),
+            };
+            ranks[at] = rank;
+            found[at] = Some(value.to_owned());
+        }
+    }
+    bytes.iter_mut().for_each(|byte| *byte = 0);
+    if found.iter().any(Option::is_some) && info.mode() & 0o077 != 0 {
+        use std::os::unix::fs::PermissionsExt;
+        if file
+            .set_permissions(fs::Permissions::from_mode(0o600))
+            .is_ok()
+        {
+            eprintln!(
+                "lamp-sim: {} was readable by others; now mode 600",
+                path.display()
+            );
+        } else {
+            eprintln!(
+                "lamp-sim: {} can be read by others; run: chmod 600 {}",
+                path.display(),
+                path.display()
+            );
+        }
+    }
+    found
+}
+
+/// The keys, from `environment` (a variable wins), a `.env` (the folder's, then `~/.lampos/.env`) and the file at
+/// `path` (`None`: no file is looked for). The file is read even when every variable is set, so that a bad file is
+/// always said.
 pub fn load(
     environment: &dyn Fn(&str) -> Option<OsString>,
     path: Option<&Path>,
 ) -> Result<Keys, Refusal> {
-    // What the file held, overwritten when this function ends, by whatever way (an early refusal too).
+    load_in(environment, path, &dotenv_paths(environment))
+}
+
+/// [`load`] with the `.env` files named.
+pub fn load_in(
+    environment: &dyn Fn(&str) -> Option<OsString>,
+    path: Option<&Path>,
+    dotenvs: &[PathBuf],
+) -> Result<Keys, Refusal> {
+    // What the files held, overwritten when this function ends, by whatever way (an early refusal too).
     let filed = Filed(match path {
         Some(path) => from_file(path)?,
         None => vec![None; KEYS.len()],
     });
+    let mut dotted = Vec::new();
+    for path in dotenvs {
+        dotted.push(Filed(from_dotenv(path)));
+    }
     let mut keys = Vec::new();
-    for (at, (group, name, variable)) in KEYS.iter().enumerate() {
+    // Where each key came from (0 environment, 1.. a .env, MAX the file): an address is taken only from its key's place.
+    let mut places = Vec::new();
+    for (at, (group, name, _)) in KEYS.iter().enumerate() {
+        let mut place = 0;
         let full = format!("{group}.{name}");
-        let from_environment = match environment(variable) {
-            Some(value) => {
-                let mut text = value
-                    .into_string()
-                    .map_err(|_| Refusal(format!("{variable} is not UTF-8 text")))?;
-                let taken = text_of(variable, "environment", &text);
-                wipe(&mut text);
-                taken?
+        let mut found = None;
+        for variable in variables(at) {
+            let Some(value) = environment(variable) else {
+                continue;
+            };
+            let mut text = value
+                .into_string()
+                .map_err(|_| Refusal(format!("{variable} is not UTF-8 text")))?;
+            let taken = text_of(variable, "environment", &text);
+            wipe(&mut text);
+            if let Some(value) = taken? {
+                found = Some(Key::new(&full, Origin::Environment, value));
+                break;
             }
-            None => None,
-        };
-        keys.push(if let Some(value) = from_environment {
-            Some(Key::new(&full, Origin::Environment, value))
-        } else {
-            match &filed.0[at] {
-                Some(value) => {
-                    text_of(&full, "file", value)?.map(|value| Key::new(&full, Origin::File, value))
+        }
+        if found.is_none() {
+            for (n, one) in dotted.iter().enumerate() {
+                if let Some(value) = &one.0[at]
+                    && let Some(value) = text_of(variables(at)[0], ".env", value)?
+                {
+                    found = Some(Key::new(&full, Origin::DotEnv, value));
+                    place = n + 1;
+                    break;
                 }
-                None => None,
             }
-        });
+        }
+        if found.is_none()
+            && let Some(value) = &filed.0[at]
+        {
+            found =
+                text_of(&full, "file", value)?.map(|value| Key::new(&full, Origin::File, value));
+            place = usize::MAX;
+        }
+        keys.push(found);
+        places.push(place);
+    }
+    // An address a key is sent to counts only from the same place as that key (the relay's, DeepSeek's): a cloned folder's
+    // `.env` cannot send an exported key to its host.
+    for (key, url) in [(1, 2), (6, 7)] {
+        if keys[key].is_some() && keys[url].is_some() && places[key] != places[url] {
+            eprintln!(
+                "lamp-sim: the address {} ({}) is ignored: a key is sent only to an address from its own place",
+                variables(url)[0],
+                keys[url]
+                    .as_ref()
+                    .map_or(String::new(), |k| k.origin().to_string())
+            );
+            keys[url] = None;
+        }
     }
     let mut keys = keys.into_iter();
     let mut next = || keys.next().flatten();
@@ -469,6 +640,8 @@ pub fn report(environment: &dyn Fn(&str) -> Option<OsString>) -> (String, i32) {
                 None => "keys file: no home folder is known (set HOME or LAMPOS_VOICE_KEYS_FILE)\n"
                     .to_owned(),
             };
+            // native-sim.sh looks for this line: a lamp-sim without it does not read a .env, so its hint is `keys set`.
+            out.push_str(".env: read from the folder you start in, then ~/.lampos/.env\n");
             for (group, name, key) in keys.each() {
                 match key {
                     Some(key) => out.push_str(&format!("{group}.{name}: set ({})\n", key.origin())),
@@ -926,5 +1099,165 @@ mod tests {
         );
         assert!(!said.contains("test-key-not-real"), "{said}");
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    fn dotenv(dir: &Path, name: &str, text: &str, mode: u32) -> PathBuf {
+        let path = dir.join(name);
+        let _ = fs::remove_file(&path);
+        fs::write(&path, text).unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(mode)).unwrap();
+        path
+    }
+
+    /// A `.env` gives the relay key and address by the short names, a variable still wins, the folder's `.env` wins over
+    /// the home one, the old alias works, and the key is never in any text the key prints.
+    #[test]
+    fn a_dot_env_gives_the_relay_key_and_a_variable_still_wins() {
+        let dir = folder("dotenv");
+        let here = dotenv(
+            &dir,
+            "here.env",
+            "# a comment\nOTHER=1\nexport LAMP_RELAY_KEY=\"test-key-not-real-here\"\nLAMP_RELAY_URL='https://test-not-real.invalid/r'\n",
+            0o600,
+        );
+        let home = dotenv(
+            &dir,
+            "home.env",
+            "LAMP_RELAY_KEY=test-key-not-real-home\n",
+            0o600,
+        );
+        let both = [here.clone(), home.clone()];
+        let keys = load_in(&no_environment, None, &both).unwrap();
+        let key = keys.relay.as_ref().unwrap();
+        assert_eq!(
+            (key.expose(), key.origin()),
+            ("test-key-not-real-here", Origin::DotEnv)
+        );
+        assert_eq!(
+            keys.relay_url.as_ref().unwrap().expose(),
+            "https://test-not-real.invalid/r"
+        );
+        assert!(!format!("{key:?} {key}").contains("not-real-here"));
+        // Only the home one.
+        let keys = load_in(&no_environment, None, &[dir.join("none.env"), home]).unwrap();
+        assert_eq!(
+            keys.relay.as_ref().unwrap().expose(),
+            "test-key-not-real-home"
+        );
+        // A variable wins over the .env, the short name over the old one, and the old one works alone.
+        let set = with(&[("LAMP_RELAY_KEY", "test-key-not-real-exported")]);
+        let keys = load_in(&set, None, &both).unwrap();
+        let key = keys.relay.as_ref().unwrap();
+        assert_eq!(
+            (key.expose(), key.origin()),
+            ("test-key-not-real-exported", Origin::Environment)
+        );
+        let old = with(&[("LAMPOS_VOICE_RELAY_KEY", "test-key-not-real-old")]);
+        assert_eq!(
+            load_in(&old, None, &both).unwrap().relay.unwrap().expose(),
+            "test-key-not-real-old"
+        );
+        let both_set = with(&[
+            ("LAMPOS_VOICE_RELAY_KEY", "test-key-not-real-old"),
+            ("LAMP_RELAY_KEY", "test-key-not-real-exported"),
+        ]);
+        assert_eq!(
+            load_in(&both_set, None, &[])
+                .unwrap()
+                .relay
+                .unwrap()
+                .expose(),
+            "test-key-not-real-exported"
+        );
+        // A .env wins over the TOML file.
+        let toml = file(&dir, FILE, 0o600);
+        let keys = load_in(&no_environment, Some(&toml), &both).unwrap();
+        assert_eq!(keys.relay.as_ref().unwrap().origin(), Origin::DotEnv);
+        // The report says where, never the key.
+        assert_eq!(Origin::DotEnv.to_string(), ".env");
+    }
+
+    /// A `.env` that names a key and others can read is closed (mode 600) and read; an unrelated one keeps its mode; a
+    /// link never fails the load, even with the key exported.
+    #[test]
+    fn a_dot_env_is_a_bystander_and_closed_only_when_it_holds_a_key() {
+        let dir = folder("dotenv-mode");
+        let loose = dotenv(
+            &dir,
+            "loose.env",
+            "LAMP_RELAY_KEY=test-key-not-real-loose # team\n",
+            0o644,
+        );
+        let other = dotenv(&dir, "other.env", "DATABASE_URL=postgres://x\n", 0o644);
+        let keys = load_in(&no_environment, None, &[other.clone(), loose.clone()]).unwrap();
+        assert_eq!(keys.relay.unwrap().expose(), "test-key-not-real-loose");
+        assert_eq!(fs::metadata(&loose).unwrap().mode() & 0o777, 0o600);
+        assert_eq!(fs::metadata(&other).unwrap().mode() & 0o777, 0o644);
+        let link = dir.join("link.env");
+        let _ = fs::remove_file(&link);
+        symlink(&loose, &link).unwrap();
+        let set = with(&[("LAMP_RELAY_KEY", "test-key-not-real-exported")]);
+        let keys = load_in(&set, None, std::slice::from_ref(&link)).unwrap();
+        assert_eq!(keys.relay.unwrap().expose(), "test-key-not-real-exported");
+        assert!(
+            load_in(&no_environment, None, &[link])
+                .unwrap()
+                .relay
+                .is_none()
+        );
+        // The short name wins over the old one in one file, whichever line is later.
+        let both = dotenv(
+            &dir,
+            "both.env",
+            "LAMP_RELAY_KEY=test-key-not-real-short\nLAMPOS_VOICE_RELAY_KEY=test-key-not-real-old\n",
+            0o600,
+        );
+        assert_eq!(
+            load_in(&no_environment, None, &[both])
+                .unwrap()
+                .relay
+                .unwrap()
+                .expose(),
+            "test-key-not-real-short"
+        );
+        let empty = dotenv(&dir, "empty.env", "LAMP_RELAY_KEY=\n", 0o600);
+        assert!(
+            load_in(&no_environment, None, &[empty])
+                .unwrap()
+                .relay
+                .is_none()
+        );
+    }
+
+    /// An address counts only from its key's place: an exported key with a folder `.env` address is not sent there.
+    #[test]
+    fn an_address_is_taken_only_from_the_place_of_its_key() {
+        let dir = folder("dotenv-url");
+        let env = dotenv(
+            &dir,
+            "u.env",
+            "LAMP_RELAY_URL=https://elsewhere.invalid/ai\n",
+            0o600,
+        );
+        let set = with(&[("LAMP_RELAY_KEY", "test-key-not-real-exported")]);
+        let keys = load_in(&set, None, std::slice::from_ref(&env)).unwrap();
+        assert!(keys.relay.is_some() && keys.relay_url.is_none());
+        let both = dotenv(
+            &dir,
+            "b.env",
+            "LAMP_RELAY_KEY=test-key-not-real-b\nLAMP_RELAY_URL=https://b.invalid/ai\n",
+            0o600,
+        );
+        assert!(
+            load_in(&no_environment, None, &[both])
+                .unwrap()
+                .relay_url
+                .is_some()
+        );
+        let set = with(&[
+            ("LAMP_RELAY_KEY", "test-key-not-real-x"),
+            ("LAMP_RELAY_URL", "https://x.invalid/ai"),
+        ]);
+        assert!(load_in(&set, None, &[]).unwrap().relay_url.is_some());
     }
 }

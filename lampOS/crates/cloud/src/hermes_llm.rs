@@ -9,7 +9,6 @@
 //! token and paths (its provider `lampos`, base
 //! `http://127.0.0.1:7741/v1/deepseek`).
 //!
-//! Off unless `LAMP_HERMES_ON_LAMP=on` or `LAMP_OPENCLAW_ON_LAMP=on`.
 //! Served, with the token as the bearer:
 //! - `POST /v1/deepseek/chat/completions`: to `<relay>/chat/completions`,
 //!   the answer streamed back as it comes (Server-Sent Events included);
@@ -31,7 +30,7 @@
 //! [`AT_ONCE`] requests run at once and [`PER_MINUTE`] start in a minute,
 //! both taken before a body is read. No body, token or key is ever logged.
 //!
-//! With `LAMP_SKILL_RUNS_VOICE_SHARE` set (#7342, [`Meter`]), each relay
+//! For the voice's share of the day (#7342, [`Meter`]), each relay
 //! answer's day used (`X-Usage-Day-Used`) and each chat answer's `usage` are
 //! kept in `day-used.json` in the state folder, for lamp-skills' bound on
 //! skills' runs (`lamp_skills::relay_share`), and each chat answer has one
@@ -66,11 +65,6 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
-/// The switch for Hermes on the lamp.
-pub const SWITCH: &str = "LAMP_HERMES_ON_LAMP";
-/// The switch for OpenClaw on the lamp (#6226): the same forwarder serves
-/// it.
-pub const OPENCLAW_SWITCH: &str = "LAMP_OPENCLAW_ON_LAMP";
 /// The forwarder's port, on loopback only. Not used by any other lampOS
 /// part (deploy/product), nor by Hermes' own (8642, 8645).
 pub const PORT: u16 = 7741;
@@ -123,20 +117,6 @@ const WRITE_WITHIN: Duration = Duration::from_secs(30);
 const CONNECT_WITHIN: Duration = Duration::from_secs(10);
 const READ_WITHIN: Duration = Duration::from_secs(120);
 const ANSWER_WITHIN: Duration = Duration::from_secs(600);
-
-/// Whether `LAMP_HERMES_ON_LAMP=on` or `LAMP_OPENCLAW_ON_LAMP=on`.
-pub fn on_from_environment() -> bool {
-    on_from(
-        std::env::var(SWITCH).ok().as_deref(),
-        std::env::var(OPENCLAW_SWITCH).ok().as_deref(),
-    )
-}
-
-/// Whether the forwarder is served, from the two switches' values: either
-/// exactly `on` (#5978, #6226).
-pub fn on_from(hermes: Option<&str>, openclaw: Option<&str>) -> bool {
-    hermes == Some("on") || openclaw == Some("on")
-}
 
 /// The relay's DeepSeek base from the voice's `second.json` text, as the
 /// voice works it out: its `deepseek_base_url`, else the company relay's
@@ -475,7 +455,7 @@ impl Drop for Flight {
 }
 
 /// The relay's day as its answers say it, kept for lamp-skills
-/// (`lamp_skills::relay_share`, #7342): with the switch set only.
+/// (`lamp_skills::relay_share`, #7342).
 #[derive(Clone)]
 struct Meter {
     dir: PathBuf,
@@ -705,6 +685,23 @@ impl Refusal {
             Self::NotJson => (400, "Bad Request", "only format=json"),
         }
     }
+}
+
+/// A request as a refusal's journal line names it: its method and path
+/// only when they are the forwarder's own, never its query, headers or
+/// body. A search path holds the search token and any other path is the
+/// caller's own words, so neither is written out.
+fn asked_name(method: &str, path: &str) -> String {
+    let method = match method {
+        "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD" | "OPTIONS" => method,
+        _ => "another method",
+    };
+    let path = match path {
+        CHAT_PATH | RESPONSES_PATH | MODELS_PATH | MESSAGES_PATH | COUNT_PATH => path,
+        _ if path.starts_with(search::PREFIX) => "/v1/search/…",
+        _ => "another path",
+    };
+    format!("{method} {path}")
 }
 
 fn find_head_end(bytes: &[u8]) -> Option<usize> {
@@ -945,7 +942,9 @@ impl Forwarder {
         })
     }
 
-    async fn read(&self, stream: &mut TcpStream) -> Result<Asked, Refusal> {
+    /// `named`: the request as a refusal's journal line names it
+    /// ([`asked_name`]), set once its first line is read.
+    async fn read(&self, stream: &mut TcpStream, named: &mut String) -> Result<Asked, Refusal> {
         let mut bytes = Vec::with_capacity(4096);
         let mut chunk = [0u8; 4096];
         let head_end = tokio::time::timeout(HEAD_WITHIN, async {
@@ -976,6 +975,7 @@ impl Forwarder {
             return Err(Refusal::Bad);
         }
         let path = target.split('?').next().unwrap_or_default().to_owned();
+        *named = asked_name(method, &path);
         let (mut length, mut bearer, mut chunked, mut expects) = (None, None, false, false);
         let mut api_key: Option<String> = None;
         let mut think_fast = None;
@@ -1108,8 +1108,11 @@ impl Forwarder {
         started.then_some(permit).ok_or(Refusal::TooMany)
     }
 
-    async fn refuse(stream: &mut TcpStream, refusal: &Refusal) -> io::Result<()> {
+    /// The refusal answered, and journaled in one line: the request as
+    /// `named` ([`asked_name`]), the status and its short words.
+    async fn refuse(stream: &mut TcpStream, refusal: &Refusal, named: &str) -> io::Result<()> {
         let (code, reason, message) = refusal.status();
+        eprintln!("lamp-cloud: the Hermes forwarder: refused {named}: {code} {message}");
         let body = serde_json::json!({
             "error": { "message": message, "type": "lamp_forwarder", "code": code }
         })
@@ -1125,7 +1128,8 @@ impl Forwarder {
     }
 
     async fn answer(&self, mut stream: TcpStream, unread: OwnedSemaphorePermit) -> io::Result<()> {
-        let read = self.read(&mut stream).await;
+        let mut named = String::from("an unread request");
+        let read = self.read(&mut stream, &mut named).await;
         drop(unread);
         let request = match read {
             Ok(Asked::Relay(request)) => request,
@@ -1133,19 +1137,19 @@ impl Forwarder {
                 let search = self.search.as_ref().expect("asked only when served");
                 return search.answer(&mut stream, ask).await;
             }
-            Err(refusal) => return Self::refuse(&mut stream, &refusal).await,
+            Err(refusal) => return Self::refuse(&mut stream, &refusal, &named).await,
         };
         if request.path == COUNT_PATH {
             return match messages::count_tokens(&request.body) {
                 Some(count) => Self::json_here(&mut stream, &count).await,
-                None => Self::refuse(&mut stream, &Refusal::Bad).await,
+                None => Self::refuse(&mut stream, &Refusal::Bad, &named).await,
             };
         }
         // A Responses request is a chat from here on, its answer translated.
         let chat = request.path != MODELS_PATH;
         // Held to the answer's end, so a stop drains it (#8735).
         let _flight = match chat.then(|| self.take_off()) {
-            Some(None) => return Self::refuse(&mut stream, &Refusal::Stopping).await,
+            Some(None) => return Self::refuse(&mut stream, &Refusal::Stopping, &named).await,
             flight => flight.flatten(),
         };
         // The person's own model (#8735): no relay, so no meter.
@@ -1167,7 +1171,7 @@ impl Forwarder {
                     };
                 }
                 Ok(None) => {}
-                Err(refusal) => return Self::refuse(&mut stream, &refusal).await,
+                Err(refusal) => return Self::refuse(&mut stream, &refusal, &named).await,
             }
         }
         // Rebuild from the original request after an own-key auth refusal:
@@ -1191,7 +1195,7 @@ impl Forwarder {
         };
         let mut answer = match upstream.bearer_auth(&self.key).send().await {
             Ok(answer) => answer,
-            Err(_) => return Self::refuse(&mut stream, &Refusal::Unreachable).await,
+            Err(_) => return Self::refuse(&mut stream, &Refusal::Unreachable, &named).await,
         };
         let status = answer.status();
         let mut translate = Self::translate(&answer, &request.responses, &request.messages);
@@ -1400,13 +1404,12 @@ async fn finish(stream: &mut TcpStream) -> io::Result<()> {
     Ok(())
 }
 
-/// Runs the forwarder when `LAMP_HERMES_ON_LAMP=on` or
-/// `LAMP_OPENCLAW_ON_LAMP=on`: the token kept in
+/// Runs the forwarder for Hermes and OpenClaw on the lamp: the token kept in
 /// `state` (lamp-cloud's state folder), the relay from `second_json` (the
 /// voice's `second.json`, when handed in) and the voice's `key`, and the
 /// person's `own` keys with `LAMP_OWN_KEYS=on` (#8735). Returns only once
 /// `stop` ends (SIGTERM), after the chats in flight are drained, each one
-/// cut said; with the switch off, or when it can't start, it says why once
+/// cut said; when it can't start, it says why once
 /// and waits for `stop`, so the rest of lamp-cloud goes on.
 pub async fn run(
     state: Option<&Path>,
@@ -1416,23 +1419,12 @@ pub async fn run(
     stop: impl std::future::Future<Output = ()>,
     say: &mut dyn FnMut(&str),
 ) {
-    serve_when(
-        on_from_environment().then_some(PORT),
-        state,
-        second_json,
-        key,
-        own,
-        stop,
-        say,
-    )
-    .await
+    serve_when(PORT, state, second_json, key, own, stop, say).await
 }
 
-/// [`run`] with the switches already read and the port given, `None`
-/// when off ([`on_from`]), so a test can show either switch alone starts the
-/// listener (#6226). Off, nothing is listened on.
+/// [`run`] with the port given, so a test can listen on any free one.
 pub async fn serve_when(
-    port: Option<u16>,
+    port: u16,
     state: Option<&Path>,
     second_json: Option<&str>,
     key: &str,
@@ -1440,16 +1432,32 @@ pub async fn serve_when(
     stop: impl std::future::Future<Output = ()>,
     say: &mut dyn FnMut(&str),
 ) {
-    let Some(port) = port else {
-        return stop.await;
-    };
+    serve_at(None, port, state, second_json, key, own, stop, say).await
+}
+
+/// [`serve_when`] with the relay's DeepSeek base given by the caller (`base`, an `https://` address) instead of worked out from
+/// `second.json`, which only ever names the company relay. For the desk forwarder example (the virtual lamp's agent on a
+/// developer's own relay address, `relay.url`): the lamp's own caller never gives one, so the key still goes only to the company relay.
+#[allow(clippy::too_many_arguments)]
+pub async fn serve_at(
+    base: Option<&str>,
+    port: u16,
+    state: Option<&Path>,
+    second_json: Option<&str>,
+    key: &str,
+    own: Option<OwnKeys>,
+    stop: impl std::future::Future<Output = ()>,
+    say: &mut dyn FnMut(&str),
+) {
     let started = async {
         let state = state.ok_or("no state folder for the local token")?;
         let token = token(state).map_err(|_| "the local token can't be kept")?;
-        let mut forwarder = Forwarder::new(&relay_base(second_json), key, &token)?;
-        if lamp_skills::relay_share::on() {
-            forwarder = forwarder.with_meter(state);
-        }
+        let base = base.map_or_else(
+            || relay_base(second_json),
+            |base| base.trim_end_matches('/').to_owned(),
+        );
+        let mut forwarder = Forwarder::new(&base, key, &token)?;
+        forwarder = forwarder.with_meter(state);
         if let Some(own) = &own {
             forwarder = forwarder.with_own(own);
         }
@@ -1476,9 +1484,8 @@ pub async fn serve_when(
             say(&format!("the Hermes forwarder listens on {at}"));
             if forwarder.meter.is_some() {
                 say(&format!(
-                    "the Hermes forwarder keeps the relay's day used in {} ({})",
-                    lamp_skills::relay_share::FILE,
-                    lamp_skills::relay_share::SWITCH
+                    "the Hermes forwarder keeps the relay's day used in {}",
+                    lamp_skills::relay_share::FILE
                 ));
             }
             for cut in forwarder.serve_until(listener, stop, DRAIN_ON_STOP).await {

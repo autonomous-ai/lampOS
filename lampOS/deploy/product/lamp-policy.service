@@ -34,6 +34,8 @@ LoadCredential=jev.key:/etc/lampOS/policy/jev.key
 # asked at setup or later about speaking first (memory/rules, #813: "no hello", "quiet after ten" by
 # the --zone time); without it a kept rule held nothing and the hello still came (hello.rs). No rule
 # kept: nothing changes. A reminder the person set is never held by a rule (moment::REMINDER).
+# camera/image's folder: only the units that read the camera see it (#10152).
+InaccessiblePaths=-/run/lampos-eyes-image
 ExecStart=/opt/lampOS/policy/current/lamp-policy --zone system --hello --act hello --gate --hello-by-rule --rules --key-file %d/jev.key --endpoint https://campaign-api.autonomous.ai/api/v1/ai/v1/jev/decisions --log-dir /var/lib/lampos-policy --bus-root /run/lampos-bus
 Restart=on-failure
 RestartSec=5s

@@ -41,6 +41,7 @@ class Program:
             source.write_text(text)
         env = dict(os.environ, LAMP=lamp.address, PYTHONUNBUFFERED="1")
         self.name = name
+        self.lamp = lamp
         self.process = subprocess.Popen([sys.executable, str(source), *args], env=env, stdout=subprocess.PIPE,
                                         stderr=subprocess.STDOUT, text=True)
         self.lines: list[str] = []
@@ -56,7 +57,9 @@ class Program:
             if ready():
                 return
             time.sleep(0.05)
-        raise AssertionError(f"timed out waiting for {what or ready}; output:\n" + "\n".join(self.lines[-30:]))
+        raise AssertionError(f"timed out waiting for {what or ready}; "
+                             f"fake sends (not child delivery): {self.lamp.send_diagnostics()}; output:\n"
+                             + "\n".join(self.lines[-30:]))
 
     def ends(self, timeout: float = 40.0) -> int:
         """Wait for the program to end by itself; its exit code."""

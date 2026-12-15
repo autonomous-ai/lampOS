@@ -249,61 +249,6 @@ impl ReferenceAssembly {
         privacy: u64,
         echo: &mut EchoProcessor,
     ) -> Result<PreparedPrime> {
-        self.prime_checked(prime, now, privacy, echo, true)
-    }
-
-    /// The capture side's take of a speaker's prime (#9069). As [`Self::prime`], the prepared
-    /// prime to answer. With `LAMP_VOICE_STALL_KEEPS_VOICE=on` (`held_up_ok`), a later epoch's
-    /// prime read past its barrier, every other check passed, is a capture held up past it: the
-    /// speaker has primed once more on the next epoch by now (or ended), so it is taken only to
-    /// chain the epochs, the next prime's discard naming it, and is not answered (`None`); the
-    /// newer prime is answered inside its own barrier. Off, or for the first epoch, as before.
-    pub fn take_prime(
-        &mut self,
-        prime: ClockPrimed,
-        now: u64,
-        privacy: u64,
-        echo: &mut EchoProcessor,
-        held_up_ok: bool,
-    ) -> Result<Option<PreparedPrime>> {
-        match self.prime_checked(prime, now, privacy, echo, true) {
-            Ok(prepared) => Ok(Some(prepared)),
-            Err(error) if held_up_ok && prime.playback_epoch > 1 => {
-                match self.prime_checked(prime, now, privacy, echo, false) {
-                    Ok(_) => {
-                        eprintln!(
-                            "lamp-voice: capture: the speaker's prime of epoch {} was read {} ms after it, past its {} ms barrier: taken unanswered, the next epoch's is answered ({}=on)",
-                            prime.playback_epoch,
-                            now.saturating_sub(prime.accepted_at_us) / 1_000,
-                            barrier_us(prime.playback_epoch) / 1_000,
-                            crate::stall_keeps_voice::ENVIRONMENT
-                        );
-                        Ok(None)
-                    }
-                    Err(_) => Err(error),
-                }
-            }
-            Err(error) => Err(error),
-        }
-    }
-
-    /// With `fresh_required` false, a prime past its barrier's age is taken (never one stamped
-    /// after `now`).
-    fn prime_checked(
-        &mut self,
-        prime: ClockPrimed,
-        now: u64,
-        privacy: u64,
-        echo: &mut EchoProcessor,
-        fresh_required: bool,
-    ) -> Result<PreparedPrime> {
-        let fresh = |at: u64, now: u64, maximum: u64| {
-            if fresh_required {
-                fresh(at, now, maximum)
-            } else {
-                at <= now
-            }
-        };
         let previous_epoch = self.timing.playback_epoch;
         let reset_valid = match (self.timing.playback_epoch, prime.discarded) {
             (0, None) => prime.playback_epoch == 1,
@@ -1486,9 +1431,10 @@ mod tests {
     }
 
     /// Four hours of virtual time through the real DSP render path. Slow in a
-    /// debug build: run with `--release -- --ignored`.
+    /// debug build, so only a release build runs it (CI's ARM64 archive is
+    /// one: 24 s on 9 Dec); in debug, `--ignored`.
     #[test]
-    #[ignore = "four virtual hours; run in release"]
+    #[cfg_attr(debug_assertions, ignore = "four virtual hours; run in release")]
     fn four_virtual_hours_capture_clocked() {
         for skew in [98.0, -66.0] {
             let mut state = ReferenceAssembly::capture_clocked();

@@ -1,21 +1,7 @@
-//! An installed app's spoken triggers, on the voice's side (#7415 piece 6,
-//! `LAMP_APP_TRIGGERS`, off). The apps running now list their manifests'
-//! triggers on `apps/triggers` (lamp-control); a final line that says one is
-//! told to lamp-control on `apps/trigger`, and if the app takes it
-//! (`apps/took`) within [`HOLD`] the voice ends that request in code and
-//! says nothing: the app speaks for itself. A line that says no trigger, or
-//! one nothing takes, goes to the model exactly as before, so a lamp with
-//! the switch off, or no app running, is unchanged.
-//!
-//! A trigger is matched on the whole line and nothing else: its own words,
-//! once the line is normalised (case, punctuation and apostrophes, the words
-//! run together or apart, the lamp's own name as heard at the start). There
-//! is no list of polite words: a line with anything else in it ("please",
-//! "can you ...", a line in another language) is no fast path, and goes to
-//! the model, which is offered the running apps' triggers (the owner's 13 Nov
-//! rule: the model judges meaning, with no word lists; the first builder at
-//! 19:49 on #7415). "Don't start my english lesson" is not "start my english
-//! lesson".
+//! The model can request a running app through [`START_APP`] (#7415).
+//! Even exact trigger words go through chat. The tool checks the running
+//! manifest again and sends only its own trigger to lamp-control. An app
+//! that takes the request within [`HOLD`] speaks for itself.
 use lamp_msgs::{AppTook, AppTrigger, AppTriggers, AppsTriggers};
 use std::collections::HashMap;
 use std::path::Path;
@@ -23,15 +9,16 @@ use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 
-/// `on`, and nothing else.
+/// The removed switch's name, kept only as the label the second route's
+/// log lines carry and the coordinator passes on (always on since 11 Dec).
 pub const ENVIRONMENT: &str = "LAMP_APP_TRIGGERS";
-/// How long a line that says a trigger waits for the app to take it before
-/// it goes to the model as any other line (a matched line only).
+/// How long `start_app` waits for the app to accept a request.
 pub const HOLD: Duration = Duration::from_secs(3);
 
-/// Whether [`ENVIRONMENT`] is `on`.
+/// Always on: the switch was removed (it was on in the product). Kept for
+/// the second route's callers.
 pub fn on() -> bool {
-    std::env::var(ENVIRONMENT).is_ok_and(|value| value == "on")
+    true
 }
 
 /// The words the lamp itself reads as an answer or a command: a trigger made
@@ -89,45 +76,6 @@ fn words(line: &str) -> Vec<String> {
         .collect()
 }
 
-/// The app and trigger a whole line says, if one does: the first app, then
-/// the first trigger, in the order `apps/triggers` lists them. The trigger's
-/// words may be heard run together or apart ("goodnight", "good night"),
-/// as the door's `phrases_in` takes them, with nothing else in the line but
-/// the lamp's name at its start.
-pub fn matched(apps: &[AppsTriggers], line: &str) -> Option<(String, String)> {
-    // The lamp's own name, as the attention rule reads it, at the line's
-    // start is no part of it.
-    let said = words(crate::attention::past_the_name(line).unwrap_or(line));
-    for app in apps {
-        for trigger in &app.triggers {
-            let own = words(trigger);
-            let wanted: String = own.concat();
-            // One of the lamp's own words, or only those, is no trigger.
-            if wanted.is_empty() || own.iter().all(|word| LAMPS_OWN.contains(&word.as_str())) {
-                continue;
-            }
-            // A run of the heard words that spells the trigger.
-            for start in 0..said.len() {
-                let mut spelled = String::new();
-                for end in start..said.len() {
-                    spelled.push_str(&said[end]);
-                    if spelled.len() > wanted.len() || !wanted.starts_with(&spelled) {
-                        break;
-                    }
-                    if spelled == wanted {
-                        // The whole line, nothing before or after it.
-                        if start == 0 && end + 1 == said.len() {
-                            return Some((app.app.clone(), trigger.clone()));
-                        }
-                        break;
-                    }
-                }
-            }
-        }
-    }
-    None
-}
-
 /// Tell lamp-control `line` says `app`'s `trigger` and wait up to `hold` for
 /// that app to take that request: whether it did. The app is told the
 /// manifest's own trigger words and never the line around them (apps.md:
@@ -160,10 +108,6 @@ pub fn told_and_taken(
         }
     }
 }
-
-/// What the second route is given: a line's request and words, and whether
-/// an app took it.
-pub type LineTaker = Arc<dyn Fn(u64, &str) -> bool + Send + Sync>;
 
 /// The lines waiting for an app to take them, by request: the `app-took`
 /// thread hands each took to its own line, so no lock is held across a wait
@@ -225,15 +169,6 @@ impl AppTaker {
             waiting,
         }))
     }
-
-    /// A line whose words are a trigger of a running app, told to it: the
-    /// fast path (no model, [`matched`]).
-    pub fn take_line(&self, request: u64, line: &str) -> bool {
-        match matched(&self.running(), line) {
-            Some((app, trigger)) => self.take(request, &app, &trigger),
-            None => false,
-        }
-    }
 }
 
 impl Apps for AppTaker {
@@ -278,22 +213,7 @@ impl Apps for AppTaker {
     }
 }
 
-/// The line-taker the second route is given with the switch on and a bus:
-/// reads the running apps' triggers (`apps/triggers`, the newest kept and
-/// not expired) as each line comes, and for a line that says one tells
-/// lamp-control on `apps/trigger` and waits for `apps/took` (see
-/// [`told_and_taken`]). A bus that cannot be reached gives none: every line
-/// goes to the model as ever.
-pub fn line_taker(root: &Path) -> Option<LineTaker> {
-    let taker = AppTaker::start(root)?;
-    Some(Arc::new(move |request, line| {
-        taker.take_line(request, line)
-    }))
-}
-
-/// The function the model is offered for a line that is not a bare trigger
-/// but may mean one (the first builder at 19:49 on #7415, the owner's 13 Nov
-/// rule: the model judges meaning, with no word lists).
+/// The tool offered for starting a running app by its manifest trigger.
 pub const START_APP: &str = "start_app";
 
 /// What an app's name or trigger may be to be written into the model's
@@ -352,13 +272,13 @@ pub fn start_app_tool(apps: &[AppsTriggers]) -> Option<lamp_gemini::Tool> {
     start_app_tool_with(apps, false)
 }
 
-/// The clause [`start_app_tool_with`] adds with `LAMP_APP_HELP` on, where
+/// The clause [`start_app_tool_with`] adds when help is available, where
 /// `app_help` answers "how does it work?" (#7415, the first builder's
 /// ruling, 7032733514).
 pub const ONLY_ON_A_START: &str = "only when they ask to start it, not when they ask how it works";
 
-/// [`start_app_tool`], and with `only_on_a_start` (`LAMP_APP_HELP` on) its
-/// description says to call it [`ONLY_ON_A_START`]. Off, it is byte for
+/// [`start_app_tool`], and with `only_on_a_start` (help available) its
+/// description says to call it [`ONLY_ON_A_START`]. Without help it is byte for
 /// byte as before.
 pub fn start_app_tool_with(
     apps: &[AppsTriggers],

@@ -1,10 +1,8 @@
 //! The asleep face (#712): the one picture the ring shows without a turn's
 //! authority. A faint warm glow at the bottom of the ring that breathes
 //! slowly, as a sleeping thing does. It says only that the lamp is on and
-//! cannot hear (muted, or the privacy switch closed), so it needs no permit:
-//! [`AsleepRing`] can show this picture and black, and nothing else but the
-//! same picture with one soft arc of its own warmth going around, when a
-//! reminder is owed (#1545): no channel of either is above [`PEAK`].
+//! cannot hear (muted, or the privacy switch closed), so it needs no permit.
+//! The breathing glow never exceeds [`PEAK`].
 
 use crate::{EncodedFrame, FrameSink, PIXEL_COUNT, Rgb, encode};
 use std::io;
@@ -35,55 +33,7 @@ pub fn asleep_pixels(breath: f32) -> [Rgb; PIXEL_COUNT] {
     pixels
 }
 
-/// The asleep face with one soft arc going around the ring, `around` of the
-/// way (0 to 1) clockwise from [`BOTTOM`] back to it: a sixth of the ring
-/// wide, at most [`PEAK`] at its middle, eased at its edges. Where the arc
-/// and the face meet, the brighter of the two is shown, so no channel is
-/// above [`PEAK`]'s, and outside the arc the face is as [`asleep_pixels`].
-pub fn owed_pixels(breath: f32, around: f32) -> [Rgb; PIXEL_COUNT] {
-    let mut pixels = asleep_pixels(breath);
-    let head = (BOTTOM as f32 + around.clamp(0.0, 1.0) * PIXEL_COUNT as f32) % PIXEL_COUNT as f32;
-    let half = PIXEL_COUNT as f32 / 12.0;
-    for (index, pixel) in pixels.iter_mut().enumerate() {
-        let apart = (index as f32 - head).rem_euclid(PIXEL_COUNT as f32);
-        let apart = apart.min(PIXEL_COUNT as f32 - apart);
-        if apart >= half {
-            continue;
-        }
-        let near = 0.5 + 0.5 * (std::f32::consts::PI * apart / half).cos();
-        let scale = |channel: u8| (f32::from(channel) * near).round() as u8;
-        *pixel = Rgb::new(
-            pixel.red.max(scale(PEAK.red)),
-            pixel.green.max(scale(PEAK.green)),
-            pixel.blue.max(scale(PEAK.blue)),
-        );
-    }
-    pixels
-}
-
-/// The pixel of the ember a sleep that hears its name shows (migrate-P2):
-/// the top, across the ring from the face, as one ear left open.
-pub const EMBER: usize = 0;
-/// The ember's least, as a share of its top, so it never goes out.
-pub const EMBER_LOW: f32 = 0.4;
-
-/// The asleep face of a sleep that still listens for its name (migrate-P2,
-/// `LAMP_SLEEP_HEARS_NAME`), `breath` of the way up the face's breath and
-/// `ember` of the way up the ember's own: the face as [`asleep_pixels`], and
-/// one faint warm ember at [`EMBER`], at most half of [`PEAK`], that glows
-/// slowly and never goes dark. Small and gentle, so it reads as a sleeper
-/// with one ear open, not a light that is on. This is the one function to
-/// change for another look: the voice draws whatever it returns.
-pub fn hearing_name_pixels(breath: f32, ember: f32) -> [Rgb; PIXEL_COUNT] {
-    let mut pixels = asleep_pixels(breath);
-    let level = 0.5 * (EMBER_LOW + (1.0 - EMBER_LOW) * ember.clamp(0.0, 1.0));
-    let scale = |channel: u8| (f32::from(channel) * level).round() as u8;
-    pixels[EMBER] = Rgb::new(scale(PEAK.red), scale(PEAK.green), scale(PEAK.blue));
-    pixels
-}
-
-/// A ring writer that shows only the asleep face, the face with an owed
-/// reminder's arc over it ([`owed_pixels`], #1545), the person's own light
+/// A ring writer that shows the asleep face, the person's own light
 /// at rest while a hand's sleep keeps it on ([`AsleepRing::show_light`],
 /// #1362), or black. Opening it sends black; [`AsleepRing::shutdown`] sends
 /// black again. It holds no authority and grants none: the voice uses it
@@ -103,30 +53,6 @@ impl<S: FrameSink> AsleepRing<S> {
     pub fn show(&mut self, breath: f32, ceiling: crate::ChannelCeiling) -> io::Result<()> {
         self.sink
             .write_frame(&encode(&asleep_pixels(breath), ceiling))
-    }
-
-    /// The asleep face with a reminder's soft arc `around` of the way
-    /// around ([`owed_pixels`]), under `ceiling`.
-    pub fn show_owed(
-        &mut self,
-        breath: f32,
-        around: f32,
-        ceiling: crate::ChannelCeiling,
-    ) -> io::Result<()> {
-        self.sink
-            .write_frame(&encode(&owed_pixels(breath, around), ceiling))
-    }
-
-    /// The asleep face of a sleep that hears its name, with its ember
-    /// ([`hearing_name_pixels`], migrate-P2), under `ceiling`.
-    pub fn show_hearing_name(
-        &mut self,
-        breath: f32,
-        ember: f32,
-        ceiling: crate::ChannelCeiling,
-    ) -> io::Result<()> {
-        self.sink
-            .write_frame(&encode(&hearing_name_pixels(breath, ember), ceiling))
     }
 
     /// The person's own light as their ring showed it at rest, `pixels`
@@ -236,61 +162,5 @@ mod tests {
                 ChannelCeiling::new(120).unwrap()
             )
         );
-    }
-
-    /// #1545: a reminder's arc goes around in the face's own warmth, never
-    /// above its peak, a sixth of the ring wide; at its start and end it is
-    /// at the bottom, where the face is.
-    /// migrate-P2: a sleep that hears its name differs from the plain face
-    /// by its ember alone, at the top, faint and never dark, never above
-    /// half the peak; the face itself is unchanged.
-    #[test]
-    fn a_sleep_that_hears_its_name_adds_one_faint_ember_at_the_top() {
-        for breath in [0.0, 0.5, 1.0] {
-            for ember in [0.0, 0.5, 1.0] {
-                let plain = asleep_pixels(breath);
-                let hearing = hearing_name_pixels(breath, ember);
-                for (index, (a, b)) in plain.iter().zip(hearing.iter()).enumerate() {
-                    if index == EMBER {
-                        assert_ne!(*b, Rgb::BLACK);
-                        assert!(b.red <= PEAK.red / 2 + 1 && b.green <= PEAK.green / 2 + 1);
-                        assert!(b.blue <= PEAK.blue);
-                    } else {
-                        assert_eq!(a, b, "pixel {index}");
-                    }
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn an_owed_arc_goes_around_warm_and_never_above_the_peak() {
-        for step in 0..=20 {
-            let around = step as f32 / 20.0;
-            let pixels = owed_pixels(0.5, around);
-            let lit: Vec<usize> = (0..PIXEL_COUNT)
-                .filter(|&index| pixels[index] != Rgb::BLACK)
-                .collect();
-            for pixel in pixels {
-                assert!(
-                    pixel.red <= PEAK.red && pixel.green <= PEAK.green && pixel.blue <= PEAK.blue
-                );
-                assert!(
-                    pixel.red >= pixel.green && pixel.green >= pixel.blue,
-                    "{pixel:?}"
-                );
-            }
-            // The face's five and the arc's at most five more.
-            assert!(lit.len() <= 10, "{around}: {lit:?}");
-        }
-        // Half way, the arc is at the top, far from the face.
-        let half = owed_pixels(0.5, 0.5);
-        assert_eq!(half[0], PEAK);
-        assert_eq!(half[BOTTOM], asleep_pixels(0.5)[BOTTOM]);
-        // Outside the arc the face is unchanged.
-        let quarter = owed_pixels(0.5, 0.25);
-        for index in [BOTTOM - 2, BOTTOM, BOTTOM + 2] {
-            assert_eq!(quarter[index], asleep_pixels(0.5)[index]);
-        }
     }
 }

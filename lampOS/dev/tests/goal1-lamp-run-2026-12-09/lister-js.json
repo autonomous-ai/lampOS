@@ -1,0 +1,151 @@
+{
+ "groups": {
+  "System": {
+   "topics": 13,
+   "listed": 12,
+   "spoke": 8,
+   "as_documented": 8
+  },
+  "Brain": {
+   "topics": 40,
+   "listed": 25,
+   "spoke": 8,
+   "as_documented": 8
+  },
+  "Senses": {
+   "topics": 20,
+   "listed": 16,
+   "spoke": 4,
+   "as_documented": 4
+  },
+  "Body": {
+   "topics": 15,
+   "listed": 14,
+   "spoke": 10,
+   "as_documented": 10
+  },
+  "People and the room": {
+   "topics": 13,
+   "listed": 13,
+   "spoke": 3,
+   "as_documented": 3
+  },
+  "Light": {
+   "topics": 10,
+   "listed": 10,
+   "spoke": 6,
+   "as_documented": 6
+  },
+  "Privacy": {
+   "topics": 3,
+   "listed": 0,
+   "spoke": 0,
+   "as_documented": 0
+  },
+  "Voice": {
+   "topics": 28,
+   "listed": 22,
+   "spoke": 10,
+   "as_documented": 10
+  }
+ },
+ "listed_total": 112,
+ "listed_not_in_reference": [
+  "demo/replay/room/presence",
+  "demo/ros2_check",
+  "demo/team",
+  "demo/team_event",
+  "focus/state",
+  "room/lamp_people",
+  "tutorial/hello/run_31ee207a",
+  "tutorial/hello/run_62696c97"
+ ],
+ "services": {
+  "in_reference": 24,
+  "listed": 24,
+  "missing": []
+ },
+ "missing_topics": [
+  "actions/coverage",
+  "actions/done",
+  "addon/ask",
+  "addon/decision",
+  "addon/proposal",
+  "apps/said",
+  "attachments/arrived",
+  "camera/image",
+  "chat/in",
+  "chat/out",
+  "devices/answer",
+  "devices/ask",
+  "devices/event",
+  "goals/set",
+  "goals/state",
+  "logs",
+  "mic1/audio",
+  "mic2/sleep_audio",
+  "mood/nudge",
+  "privacy/observation",
+  "privacy/state",
+  "privacy/switch",
+  "speaker1/play",
+  "stop/heard",
+  "voice/permission",
+  "voice/remarked",
+  "voice/tone",
+  "voice/turn_accounting",
+  "voice/turn_time",
+  "world/state"
+ ],
+ "spoke": [
+  "account/state",
+  "apps/help",
+  "apps/installed",
+  "apps/tools",
+  "apps/triggers",
+  "board/heat",
+  "board/state",
+  "body/hand",
+  "body/joint_states",
+  "body/limits",
+  "body/stand_asked",
+  "character/energy",
+  "controls/state",
+  "controls/touch_state",
+  "diagnostics",
+  "ears/classes",
+  "ears/level",
+  "expression/body",
+  "expression/light",
+  "expression/rest_state",
+  "expression/sleep_claim",
+  "expression/state",
+  "lamp/health",
+  "lamp/online",
+  "lamp/selftest",
+  "light/command",
+  "light/drawn",
+  "light/reached",
+  "light/request",
+  "light/state",
+  "onboarding/pending",
+  "output/caps",
+  "policy/decisions",
+  "reports/state",
+  "room/activity",
+  "room/presence",
+  "room/state",
+  "schedule/due",
+  "speaker/state",
+  "speaker/volume",
+  "update/status",
+  "voice/activity",
+  "voice/decision",
+  "voice/link",
+  "voice/mute",
+  "voice/privacy",
+  "voice/progress",
+  "voice/state",
+  "voice/timing"
+ ]
+}

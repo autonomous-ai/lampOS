@@ -5,7 +5,7 @@
 //! uploads it to the Store's owner upload with the lamp's own key; a
 //! reviewer reads it there before it is listed, and only approval signs it
 //! with the Store's key. `skills.shared` reads back where each sent skill
-//! is, and `skills.unshare` takes one back. Off unless `LAMP_SKILLS_SHARE=on`
+//! is, and `skills.unshare` takes one back. On with the skills page
 //! with the skills page (`docs/cloud.md`, "A made skill sent to the Store").
 //!
 //! Only the skill's own files leave the lamp: its `skill.toml`, `SKILL.md`
@@ -23,9 +23,6 @@ use std::time::Duration;
 use serde_json::{Value, json};
 
 use crate::account::Account;
-
-/// `on` answers the three kinds, with the skills page (`LAMP_SKILLS_PAGE`).
-pub const ENVIRONMENT: &str = "LAMP_SKILLS_SHARE";
 
 /// The kinds this answers, in `can`'s order.
 pub const KINDS: [&str; 4] = [
@@ -74,11 +71,6 @@ pub const UNREACHED: &str = "the Skills Store can't be reached now";
 pub const UNREAD: &str = "the Skills Store's answer couldn't be read";
 /// The most text a preview gives back, all files together.
 pub const PREVIEW_MOST: usize = 65_536;
-
-/// Whether the switch is on.
-pub fn on_from_environment() -> bool {
-    std::env::var(ENVIRONMENT).is_ok_and(|value| value == "on")
-}
 
 /// Where the Store is, and the lamp's key for it.
 #[derive(Clone, PartialEq, Eq)]
@@ -221,6 +213,16 @@ pub fn visibility_note(mode: &str, language: &str) -> &'static str {
         }
         ("da", _) => {
             "Offentlig: den sendes til Store og tjekkes, og derefter kan alle se og installere den."
+        }
+        // Spanish (#10520).
+        ("es", "private") => {
+            "Privada: se envía a la Store y se revisa como cualquier otra habilidad; solo tú puedes verla e instalarla en tus lámparas."
+        }
+        ("es", "unlisted") => {
+            "No listada: se envía a la Store y se revisa como cualquier otra habilidad; no aparece en la lista, y cualquiera que tenga su enlace puede instalarla."
+        }
+        ("es", _) => {
+            "Pública: se envía a la Store y se revisa, y después cualquiera puede verla e instalarla."
         }
         (_, "private") => {
             "Private: it goes to the Store and is checked like any other skill; only you can see it and install it on your lamps."

@@ -1,12 +1,11 @@
 //! Whether a line was said to the lamp, by the face and eyes toward it and
 //! by what is said (`LAMP_SAID_TO_ME=on`, #7442; the design on #7442). One
 //! predicate, [`judge`], read by the second route's worker
-//! (`second_provider::worker::Heeding::silence_turned`) before a line is
+//! (`second_provider::worker::Heeding::not_said_to_me`) before a line is
 //! judged: what it holds leaves the line no face sign and no conversation
 //! sign, so every use of those signs in `attention` (the `TURNED` admission,
 //! `Attention::face_shows`, `name_or_follow_up`'s busy room, the name's
-//! second sign) reads the same answer. `LAMP_TURNED_FACE_SPEAKS` holds a
-//! subset of what it holds.
+//! second sign) reads the same answer.
 //!
 //! A line is let out when:
 //! 1. **named:** the lamp's name is heard or written in it;
@@ -53,7 +52,7 @@
 //! (the Reviewer-lead's HOLD on #7705). Any other line out of the window is
 //! judged as before.
 //!
-//! With `LAMP_ASKED_LOOKS=on` ([`ASKED_LOOKS`], #8395) the lamp's question
+//! In the first-answer test (#8395) the lamp's question
 //! lets a line in the window skip the pitch and look checks only when the
 //! line is the first after the lamp's words and begins within
 //! `follows_on::WITHIN_US` (20 s) of their end
@@ -76,15 +75,6 @@ pub const ENVIRONMENT: &str = "LAMP_SAID_TO_ME";
 /// ([`Line::name_heard`]), not any hearing drained with it, however old:
 /// `on` only (#8384).
 pub const NAME_IN_LINE_ENVIRONMENT: &str = "LAMP_SAID_TO_ME_NAME_IN_LINE";
-
-/// Where the second route's worker reads `LAMP_ASKED_LOOKS` (#8395): `on`
-/// only.
-pub const ASKED_LOOKS: &str = "LAMP_ASKED_LOOKS";
-
-/// Whether `LAMP_ASKED_LOOKS` is on in this process's environment.
-pub fn asked_looks_on() -> bool {
-    std::env::var(ASKED_LOOKS).ok().as_deref() == Some("on")
-}
 
 /// Where the second route's worker reads `LAMP_FOLLOW_UPS`, the product
 /// owner's rules of 25 Nov 2026 (#7570, 18:16 and 18:30): `on` only. A
@@ -312,7 +302,7 @@ pub struct Line<'a> {
     /// (Sixth's row on lamp-52e6: 0 of 3, 0 of 2).
     pub cut_in_held: bool,
     /// With [`Self::cut_in_held`]: the line's words tie it to the exchange
-    /// under way (`untied_going_on::tied_read`), correct what was asked
+    /// under way (`untied_going_on::tied`), correct what was asked
     /// (`untied_going_on::corrects`), or are a short reply to the lamp's
     /// question.
     pub cut_in_tied: bool,

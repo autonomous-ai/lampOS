@@ -1,0 +1,11 @@
+# livegap_counts.py: attention-next-20261210/scripts/livegap.py's own said(), nx.py and livematch.py imported unchanged,
+# run 11 Dec 2026 (python -I -B) with NEW_QUIET = monitor-quiet/run-20261210-062055 and its Silero-reset probabilities.
+# Columns: caught % / silent false % / TV false %  (alone talk caught, alone silent read speaking, TV read speaking).
+quiet 20:45  mirror, union with the voice's parts              90.0   7.4   6.6  (199/221, 24/324, 12/183)
+quiet 20:45  mirror, own spans alone (no voice line)           78.3   6.2   7.1  (173/221, 20/324, 13/183)
+quiet 20:45  lamp's own verdicts on its looks (frame times)    77.4   6.8   8.2  (171/221, 22/324, 15/183)
+quiet 20:45  live bus row as scored                            80.5   7.7   9.3  (178/221, 25/325, 17/182)
+quiet 06:20  mirror, union with the voice's parts              91.7   9.9   5.6  (209/228, 33/332, 11/196)
+quiet 06:20  mirror, own spans alone (no voice line)           87.3   7.5   8.7  (199/228, 25/332, 17/196)
+quiet 06:20  lamp's own verdicts on its looks (frame times)    86.8   5.7   6.1  (198/228, 19/332, 12/196)
+quiet 06:20  live bus row as scored                            84.6   6.3   6.6  (193/228, 21/332, 13/196)

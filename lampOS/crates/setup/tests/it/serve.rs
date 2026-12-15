@@ -75,6 +75,10 @@ impl Root {
             monitor_dropin: self.0.join("etc/lamp-peek.service.d/monitor.conf"),
             monitor_kept: self.0.join("var/lib/lampos-peek/turns.jsonl"),
             auto_update_off: self.0.join("etc/auto-update-off"),
+            speaker_boost_dropin: self
+                .0
+                .join("etc/lamp-cmedia-speaker.service.d/zzz-loudness-boost.conf"),
+            quiet_hours: self.0.join("etc/quiet-hours"),
             consent: self.0.join("var/consent"),
             privacy_light: self.0.join("var/light/privacy.json"),
             web_start: vec![],
@@ -355,7 +359,7 @@ fn setup_saves_a_language_the_lamp_speaks_after_the_zone() {
         body["language"] = language;
         check(&request(body), &config).unwrap().language
     };
-    for code in ["en", "vi", "ja", "zh", "ko", "fr", "da"] {
+    for code in ["en", "vi", "ja", "zh", "ko", "fr", "da", "es"] {
         assert_eq!(with(json!(code)), Some(code));
     }
     assert_eq!(with(json!(" ko\n")), Some("ko"), "trimmed");

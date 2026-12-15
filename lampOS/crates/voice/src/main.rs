@@ -3,41 +3,12 @@ use std::{io, path::Path};
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
 fn main() {
-    // A worker's scheduling, on its first thread before any other starts
-    // (#1608, `LAMP_WORKER_SCHEDULING=on`): the audio keeps the voice's RR
-    // 20, the ring a lower real-time priority, and the rest the ordinary
-    // policy, so none takes the CPU from the lamp's ordinary parts. An
-    // unlisted role is refused below as before.
-    if std::env::args().nth(1).as_deref() == Some("worker")
-        && lamp_voice::worker_scheduling::on(
-            std::env::var(lamp_voice::worker_scheduling::ENVIRONMENT)
-                .ok()
-                .as_deref(),
-        )
-        && let Some(role) = std::env::args()
-            .nth(2)
-            .and_then(|role| lamp_voice_processes::WorkerRole::parse(&role))
-        && let Err(error) = lamp_voice::worker_scheduling::take(role.scheduling())
-    {
-        eprintln!(
-            "lamp-voice worker {}: its scheduling was not set, so it runs as the voice does: {error}",
-            role.as_str()
-        );
-    }
     // The service and its workers: a log line never blocks them or ends
     // them (`lamp_voice::log_relay`), and their last lines are passed on.
     let relayed = matches!(std::env::args().nth(1).as_deref(), Some("serve" | "worker"))
         && lamp_voice::log_relay::install()
             .map_err(|error| eprintln!("lamp-voice: log lines go straight to the journal: {error}"))
             .is_ok();
-    // The voice's and each worker's code pages locked in memory, on a
-    // thread of their own that nothing waits for (#5611,
-    // `LAMP_VOICE_LOCK_CODE=on`): its libraries are mapped by now.
-    match (std::env::args().nth(1).as_deref(), std::env::args().nth(2)) {
-        (Some("serve"), _) => lamp_voice::code_lock::start("serve".to_owned()),
-        (Some("worker"), Some(role)) => lamp_voice::code_lock::start(role),
-        _ => {}
-    }
     // The stall recorders (#1178) finish their lines once every device is
     // closed: after `run`, or while a panic unwinds out of it.
     let stalls_end = lamp_voice::stalls::Finishing(std::time::Duration::from_millis(300));
@@ -179,8 +150,7 @@ fn run() -> Result<()> {
         // not a stop's latency. One line a round, with the words heard.
         [command, config, wav, rest @ ..] if command == "stt-check" && rest.len() <= 3 => {
             let (rounds, held_ms) = stt_check_options(rest)?;
-            // The unit's switches too: LAMP_SECOND_FLUX=on hears the line
-            // with Flux, LAMP_SECOND_KEY_TERMS adds its words.
+            // Apply the unit’s key terms.
             let config = lamp_voice::second_config::load_from_path(Path::new(config))?
                 .with_environment(|name| std::env::var_os(name))?;
             let mut reader = hound::WavReader::open(wav)?;
@@ -311,13 +281,8 @@ fn run() -> Result<()> {
             let script=if flag=="--hand-overs" { HAND_OVERS } else { SCRIPT };
             let rounds:usize=rounds.parse().ok().filter(|rounds|(1..=20).contains(rounds)).ok_or("ROUNDS is a number from 1 to 20")?;
             let thinking:Option<u32>=match rest { [flag,tokens] if flag=="--thinking"=>Some(tokens.parse().map_err(|_|"--thinking takes a number of tokens")?), []=>None, _=>return Err("provider-check CONFIG --tool-turns|--hand-overs ROUNDS [--thinking TOKENS]".into()) };
-            // LAMP_TOOL_LEAD_IN=on: the functions and their answers as with the lead-in (#799).
-            let lead_in=std::env::var(lamp_voice::agent_tasks::LEAD_IN_ENVIRONMENT).as_deref()==Ok("on");
-            // LAMP_TASKS_ASKED=on: the functions as with work asked of the staff handed over every time (#854).
-            let asked=std::env::var(lamp_voice::agent_tasks::ASKED_ENVIRONMENT).as_deref()==Ok("on");
-            // LAMP_TASKS_QUESTIONS=on, with asked: a question for the staff is theirs, as a question task.
-            let questions=asked&&std::env::var(lamp_voice::agent_tasks::QUESTIONS_ENVIRONMENT).as_deref()==Ok("on");
-            let place=lamp_voice::agent_tasks::Place{directory:"/nonexistent".into(),target:lamp_voice::agent_tasks::DEFAULT_TARGET.into(),who:false,lead_in,asked,accounts:false,machine_names:false,needs:None,staff_note:false,named_only:false,correct:false,sign_in:false,sign_in_app:false,questions,now:false,one_yes:false,reply_named:false,harness_status:false};
+            // The functions and their answers as with the lead-in (#799) and with work asked of the staff handed over every time (#854), as always.
+            let place=lamp_voice::agent_tasks::Place{directory:"/nonexistent".into(),target:lamp_voice::agent_tasks::DEFAULT_TARGET.into(),who:false,lead_in:true,asked:true,needs:None,staff_note:false,named_only:false,correct:false,sign_in:false,sign_in_app:false,questions:false,now:false,one_yes:false,reply_named:false,harness_status:false,stop:false};
             // With the switch, each session is told after the persona what a lamp's would be (#854).
             let note=lamp_voice::agent_tasks::session_note(&place).unwrap_or_default();
             // The lamp's own light functions, as the actions part declares them, so a step warmer is told apart from the colour warm (#6456).
@@ -385,7 +350,7 @@ fn run() -> Result<()> {
                                 match tokio::time::timeout_at(deadline,connection.next_event()).await {
                                     Ok(Some(Event::ToolCall{call,..})) => {
                                         if timed { timeline.call(&call.name,&call.args,since()); }
-                                        let answer=stand_in(&call.name,&call.args,lead_in);
+                                        let answer=stand_in(&call.name,&call.args,true);
                                         if input.try_tool_response(&call.id,&call.name,&answer).is_ok() && timed { timeline.answered(since()); }
                                     }
                                     Ok(Some(Event::Audio{pcm,..})) => if timed { timeline.audio(pcm.len(),since()); },
@@ -410,9 +375,9 @@ fn run() -> Result<()> {
                 Ok::<(),Box<dyn std::error::Error+Send+Sync>>(())
             })?;
             let mut summary=summary_of(&results,script);
-            summary["asked_switch"]=serde_json::json!(asked);
+            summary["asked_switch"]=serde_json::json!(true);
             summary["thinking_budget"]=serde_json::json!(thinking.map_or("as in CONFIG".to_owned(),|tokens|tokens.to_string()));
-            summary["lead_in"]=serde_json::json!(lead_in);
+            summary["lead_in"]=serde_json::json!(true);
             println!("{summary}");
             // #6547: the routes as a table, a line a request, then the totals by class.
             print!("{}",lamp_voice::tool_turns::table(&summary,script));
@@ -703,13 +668,13 @@ fn run() -> Result<()> {
             channels.connect(Path::new(dir), role, true)?;
             lamp_voice::fixture_provider::run(channels, parent, Path::new(wav), sha256, !timed.is_empty())?;
         }
-        #[cfg(target_os = "linux")]
+        #[cfg(unix)]
         [command, config, output, flags @ ..] if command == "serve" => {
             let options = lamp_voice::options::SessionOptions::parse(flags)?;
             options.validate_serve()?;
             lamp_voice::coordinator::run_serve(Path::new(config), Path::new(output), options)?;
         }
-        #[cfg(target_os = "linux")]
+        #[cfg(unix)]
         [command, config, seconds, output, flags @ ..] if command == "directed" => {
             let options = lamp_voice::options::SessionOptions::parse(flags)?;
             lamp_voice::coordinator::run_directed_session(Path::new(config), seconds.parse()?, Path::new(output), options)?;
@@ -727,16 +692,6 @@ fn run() -> Result<()> {
             } else {
                 lamp_voice::audio_workers::speaker(channels,parent,worker,Path::new(dir),device,options.diagnostic_directory.as_deref())?;
             }
-        }
-        // worker sleep DIR PARENT WORKER DEVICE: the sleep capture
-        // (migrate-P2, `LAMP_SLEEP_HEARS_NAME`), under its name grant alone.
-        #[cfg(target_os = "linux")]
-        [command, role, dir, parent, worker, device] if command == "worker" && role == "sleep" => {
-            let parent = parse_boot(parent)?;
-            let worker = parse_boot(worker)?;
-            let mut channels = WorkerChannels::bind(Path::new(dir), role, parent, worker, true)?;
-            channels.connect(Path::new(dir), role, true)?;
-            lamp_voice::sleep_worker::run_alsa(channels, parent, device)?;
         }
         [command, role, dir, parent, worker, extra, flags @ ..] if command == "worker" && role == "provider" => {
             let parent = parse_boot(parent)?;
@@ -795,8 +750,23 @@ fn run() -> Result<()> {
         }
         // probe-tools PROVIDER_CONFIG SECOND_CONFIG [RUNS] [--recall | --when | --nightly | --keep [--keep-said] | --face]
         // probe-tools PROVIDER_CONFIG SECOND_CONFIG --doubt [--wording new|old|off] [--times N]
+        // probe-tools PROVIDER_CONFIG SECOND_CONFIG --make [--times N] < RELAY.key
+        // probe-tools PROVIDER_CONFIG SECOND_CONFIG --nightly --socket PATH --person ID [--day YYYY-MM-DD] [--chapters --week MONDAY]
+        // probe-tools PROVIDER_CONFIG SECOND_CONFIG --observe --socket PATH --person ID --day YYYY-MM-DD
         [command, provider_config, second_config, rest @ ..] if command == "probe-tools" => {
-            let usage = || io::Error::other("usage: probe-tools PROVIDER_CONFIG SECOND_CONFIG [RUNS of 1 to 20] [--recall | --when | --nightly | --keep [--keep-said] | --face], or --doubt [--wording new|old|off] [--times 1 to 20], or --held-yes [--wording new|old] [--times 1 to 20]");
+            let usage = || io::Error::other("usage: probe-tools PROVIDER_CONFIG SECOND_CONFIG [RUNS of 1 to 20] [--recall | --when | --nightly | --keep [--keep-said] | --face], or --doubt [--wording new|old|off] [--times 1 to 20], or --held-yes [--wording new|old] [--times 1 to 20], or --make [--times 1 to 20] < RELAY.key, or --nightly --socket PATH --person ID [--day YYYY-MM-DD] [--chapters --week MONDAY], or --observe --socket PATH --person ID --day YYYY-MM-DD");
+            // probe-tools PROVIDER_CONFIG SECOND_CONFIG --make [--times N] < RELAY.key (#10046)
+            if rest.first().is_some_and(|first| first == "--make") {
+                let runs = match &rest[1..] {
+                    [] => 3,
+                    [times, runs] if times == "--times" => runs.parse().ok().filter(|runs| (1..=20).contains(runs)).ok_or_else(usage)?,
+                    _ => return Err(usage().into()),
+                };
+                tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(
+                    lamp_voice::second_provider::probe::make_asks::run(Path::new(provider_config), Path::new(second_config), runs),
+                )?;
+                return Ok(());
+            }
             // probe-tools PROVIDER_CONFIG SECOND_CONFIG --held-yes [--wording new|old] [--times N]
             if rest.first().is_some_and(|first| first == "--held-yes") {
                 use lamp_voice::second_provider::probe::held_yes::Wording;
@@ -830,6 +800,16 @@ fn run() -> Result<()> {
                 tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(
                     lamp_voice::second_provider::probe::doubt::run(Path::new(provider_config), Path::new(second_config), runs, &wordings),
                 )?;
+                return Ok(());
+            }
+            if let Some(asked) = lamp_voice::remember::observe_past::asked(rest) {
+                // The pass's own blocking model call, as on the lamp: no outer runtime.
+                lamp_voice::remember::observe_past::run(Path::new(second_config), &asked.ok_or_else(usage)?)?;
+                return Ok(());
+            }
+            if let Some(past) = lamp_voice::second_provider::probe::nightly::past_of(rest) {
+                // The night's own runtime, as on the lamp: blocking, no outer one.
+                lamp_voice::second_provider::probe::nightly::run_past(Path::new(second_config), &past.ok_or_else(usage)?)?;
                 return Ok(());
             }
             if let [first @ .., last] = rest
@@ -946,9 +926,7 @@ fn run() -> Result<()> {
             let (eye_strong, flags) = lamp_voice::ring_sight::take_strong(flags);
             let (head_touch, flags) = lamp_voice::ring_head::take(flags);
             let (light_requests, flags) = lamp_voice::ring_light::take(flags);
-            let (skill_light_speaking, flags) = lamp_voice::ring_light::take_speaking(flags);
             let (light_keep, flags) = lamp_voice::ring_light::take_keep(flags);
-            let (every_pulse, flags) = lamp_voice::ring_light::take_every_pulse(flags);
             let (output_caps, flags) = lamp_voice::ring_caps::take(flags);
             if !flags.is_empty() {
                 return Err(io::Error::new(io::ErrorKind::InvalidInput, "unknown ring worker option").into());
@@ -965,9 +943,7 @@ fn run() -> Result<()> {
                     eye_strong,
                     head_touch,
                     light_requests,
-                    skill_light_speaking,
                     light_keep,
-                    every_pulse,
                     output_caps,
                 },
             )?;
@@ -1039,7 +1015,6 @@ fn probe(mut channels: WorkerChannels) -> Result<()> {
                 | Control::ConnectReference { .. }
                 | Control::ProviderOutputCapacity { .. }
                 | Control::RingHold { .. }
-                | Control::NameGrant { .. }
                 | Control::CheckLink
                 | Control::AirSaid { .. },
             ) => {

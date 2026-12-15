@@ -182,8 +182,6 @@ start_unit() {
         if [[ $unit == lamp-cloud.service ]]; then
           tr '\0' '\n' <"$(device "/proc/$pid/environ")" | grep -x 'LAMP_CLOUD=on' >/dev/null \
             || fail 'cloud gate absent in running Cloud'
-          tr '\0' '\n' <"$(device "/proc/$pid/environ")" | grep -x 'LAMP_APP_ONBOARDING_DONE=on' >/dev/null \
-            || fail 'app onboarding gate absent in running Cloud'
           tr '\0' '\n' <"$(device "/proc/$pid/environ")" | grep -x 'STATE_DIRECTORY=/var/lib/lampos-cloud' >/dev/null \
             || fail 'unexpected running Cloud state directory'
         else
@@ -361,8 +359,7 @@ if [[ $ACTION == apply ]]; then
         || fail 'Voice requires one matching loaded and disk --turn-taking duplex or v1-baseline'
       printf '%s\n' "$policy" >"$STATE/catalog/$unit.turn-taking"
       [[ " $env " == *' LAMP_ONBOARDING_FILE=/var/lib/lampOS/voice/onboarding/progress.json '* \
-        && " $env " == *' LAMP_ONBOARDING=on '* \
-        && " $env " == *' LAMP_CAMERA_FOLLOWS_EYES=on '* ]] || fail 'unreviewed Voice state/gates'
+        && " $env " == *' LAMP_ONBOARDING=on '* ]] || fail 'unreviewed Voice state/gates'
       [[ -z $(show "$unit" EnvironmentFiles) ]] || fail 'Voice EnvironmentFile needs separate review'
     elif [[ $unit == lamp-eyes.service ]]; then
       [[ " $exec_start " == *' --people /var/lib/lampos-eyes/people.json '* \
@@ -372,7 +369,7 @@ if [[ $ACTION == apply ]]; then
       [[ -z $files || $files == '/run/lampos-seen/eyes-visits.env (ignore_errors=yes)' ]] \
         || fail 'Eyes EnvironmentFile needs separate review'
     else
-      [[ " $env " == *' LAMP_CLOUD=on '* && " $env " == *' LAMP_APP_ONBOARDING_DONE=on '* \
+      [[ " $env " == *' LAMP_CLOUD=on '* \
         && $(show "$unit" StateDirectory) == lampos-cloud ]] || fail 'unreviewed Cloud state/gates'
       files=$(show "$unit" EnvironmentFiles)
       [[ -z $files || $files == '/etc/lampOS/skills/store.env (ignore_errors=yes)' ]] \

@@ -10,6 +10,8 @@ lamp pair 12345678 --pin 3f9a… --host lamp-xxxx.local  # once, with the code a
 claude mcp add lamp -- lamp-mcp
 ```
 
+**No lamp?** Pair with the [virtual lamp](../README.md#try-it-without-a-lamp-the-virtual-lamp).
+
 **On the lamp itself:** a coding agent that runs on the lamp as the user the owner turned on needs no `lamp pair`: `lamp-mcp` finds the local agent's socket (`/run/lampos-agent/agent.sock`) when there is no pairing (see the [guide](../GUIDE.md)).
 
 **On a customer lamp today (stable 11450, promoted 10 Nov, lamp-voice `135bc417d4`):** lamp-control is on every lamp,
@@ -43,10 +45,10 @@ line on stderr, naming the folder it looked in, and exits with code 2:
 `LAMPOS_LOG=debug` and its redaction: proofs, signatures, keys, nonces and pins
 never, and a said text only by its length and a tag keyed for the run. stdout stays the MCP stream.
 Phrases and events' fields are logged as they are, and your MCP client may keep a server's stderr in its own logs
-(Claude Code does), so with `--verbose` the phrases the lamp matched can outlive the session.
+(Claude Code does): with `--verbose`, matched phrases can outlive the session.
 
 **When the lamp restarts** (every update), lamp-mcp connects again by itself
-and makes its event subscriptions again, pausing 1, 2, 5, then 10 s while the
+and resubscribes, pausing 1, 2, 5, then 10 s while the
 lamp can't be reached. A tool called while the lamp is away answers `closed`;
 the next call after it is back works. A tool still waiting when the connection
 ends (`lamp_say` or `lamp_start_turn` with `wait`, a body tool) ends `closed` at
@@ -117,7 +119,7 @@ parameter, as `src/lamp_mcp/server.py` declares it:
 | | `wait` | boolean | return when the turn ends, 120 s at most | false | | |
 | `lamp_end_turn` | none | | ends the turn this computer started, never another's; with none, `busy: not this computer's turn` | | speak | no |
 | `lamp_set_listening` | `on` | boolean, required | `false` mutes the lamp's listening for this computer until `true`, a hand on its head, or lamp-mcp going (its connection closes); `lamp_stop` doesn't lift it. The person always wins **Caution (11 Nov 2026):** on the earlier stable 11716 a mute held while the lamp was answering crashed the voice's second worker once, and the lamp stayed muted by its restart guard until a tap on the head; not reproduced on stable 11756 (idle and during an answer, 11 Nov 12:18 and 12:21; GUIDE.md, `set_listening`). On a lamp still on 11716 or older, do not hold a mute from a program someone depends on. | — | hear | no |
-| `lamp_agent_task` | `text` | string, required | what the lamp's own agent (OpenClaw or Hermes, its default) is to do, 1 to 2000 characters, not only white space. Returns `{"task": <number>, "engine": "openclaw" or "hermes"}` once the task has started; its steps (`task.progress`) and its end (`task.done`) come to this computer alone, through `lamp_wait_for` and `lamp_events`. Refused `off` unless the lamp has `LAMP_TASKS_COMPUTER_TASKS` on, `unavailable`, `refused` (its agent isn't OpenClaw, or isn't ready), `rate` past one a minute and 20 a day. The real agent runs only on a lamp with `LAMP_TASKS_COMPUTER_TASKS=on` in lamp-tasks and OpenClaw as its agent; the virtual lamp (`lamp-sim --tasks`) runs a stand-in brain that only shows the event shape, and its answers say "stand-in brain on the virtual lamp: no real agent ran". | — | agent (only the owner gives it, in the app; never by default) | no |
+| `lamp_agent_task` | `text` | string, required | Test task events with `lamp-sim --tasks` using 1 to 2000 characters of nonblank text. The stand-in returns `task` and `engine` and sends `task.progress` and `task.done`. No real agent runs. Product lamps refuse computer tasks with `off`. No setting enables them. | — | agent (only the owner gives it, in the app; never by default) | no |
 | `lamp_events` | `since` | integer | a `seq` from an earlier answer; 0 for every event kept (the last 200) | 0 | the event's (`person.*` and `hand` look, `name.heard` hear, `sound.heard` sound; `touch`, `button`, `lamp.changed` none) | no |
 | | `wait_s` | number | 0 to 120: with nothing after `since`, how long to wait for the next | 0 | | |
 | `lamp_stop` | none | | | | none | lets go of every lease this server holds |

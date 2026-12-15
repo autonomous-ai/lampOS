@@ -1,6 +1,7 @@
 //! Cadence boundaries still perform real filesystem work and socket delivery.
 use super::*;
 use crate::{Kind, Subscriber};
+use std::os::unix::fs::PermissionsExt;
 use std::sync::{Arc, Mutex, atomic::AtomicUsize};
 
 struct Root(PathBuf);
@@ -249,8 +250,13 @@ fn frozen_reads_hold_scans_and_presence_until_the_exact_default_boundaries() {
     assert_eq!(clock.reads(), 9);
 }
 
+/// Each subscriber is sent to on a socket connected through `subs/`'s handle (`files::Held::connect`):
+/// with the root put aside, a send still reaches the socket it was connected to, finds its subscriber
+/// gone and removes its name through the held folder, and the look that follows a removal finds the
+/// root unusable at once. Once the root is back, the next look takes the folder again and the newcomer
+/// is sent to.
 #[test]
-fn a_root_obstruction_is_discovered_at_the_real_rescan_boundary_and_recovers() {
+fn a_root_put_aside_is_found_at_the_first_look_and_recovers() {
     let root = Root::new();
     let bus = root.bus();
     let mut subscriber = bus.subscribe("cadence", "first").unwrap();
@@ -266,25 +272,18 @@ fn a_root_obstruction_is_discovered_at_the_real_rescan_boundary_and_recovers() {
     fs::rename(bus.root(), &saved).unwrap();
     fs::write(bus.root(), b"blocked").unwrap();
 
+    // Before the rescan boundary: the removal's own look finds the root unusable.
     clock.set(start + Duration::from_micros(199_999));
-    assert_eq!(
-        publisher.publish_json(2, &2).unwrap(),
-        Published {
-            delivered: 0,
-            dropped: 1,
-            removed: 0
-        }
-    );
-    assert_eq!(publisher.scanned, Some(start));
-    assert!(!publisher.failing);
-    assert_eq!(fs::read(bus.root()).unwrap(), b"blocked");
-
-    clock.set(start + Duration::from_millis(200));
-    assert!(publisher.publish_json(3, &3).is_err());
-    assert_eq!(publisher.scanned, Some(start + Duration::from_millis(200)));
+    assert!(publisher.publish_json(2, &2).is_err());
     assert!(publisher.failing);
+    assert_eq!(
+        publisher.scanned,
+        Some(start + Duration::from_micros(199_999))
+    );
+    assert_eq!(fs::read(bus.root()).unwrap(), b"blocked");
+    // Said once: nobody left to send to, nothing dropped.
     clock.set(start + Duration::from_millis(400));
-    assert_eq!(publisher.publish_json(4, &4).unwrap().dropped, 1);
+    assert_eq!(publisher.publish_json(3, &3).unwrap().dropped, 0);
     assert!(publisher.failing);
     assert_eq!(fs::read(bus.root()).unwrap(), b"blocked");
 
@@ -292,15 +291,15 @@ fn a_root_obstruction_is_discovered_at_the_real_rescan_boundary_and_recovers() {
     fs::rename(&saved, bus.root()).unwrap();
     let mut restored = bus.subscribe("cadence", "restored").unwrap();
     clock.set(start + Duration::from_millis(600));
-    assert_eq!(publisher.publish_json(5, &5).unwrap().delivered, 1);
-    take(&mut restored, 5, 5);
+    assert_eq!(publisher.publish_json(4, &4).unwrap().delivered, 1);
+    take(&mut restored, 4, 4);
     assert!(!publisher.failing);
     assert_eq!(
         publisher.totals(),
         Totals {
-            published: 5,
+            published: 4,
             delivered: 2,
-            dropped: 3
+            dropped: 0
         }
     );
 
@@ -308,7 +307,7 @@ fn a_root_obstruction_is_discovered_at_the_real_rescan_boundary_and_recovers() {
     fs::rename(bus.root(), &saved).unwrap();
     fs::write(bus.root(), b"blocked again").unwrap();
     clock.set(start + Duration::from_millis(800));
-    assert!(publisher.publish_json(6, &6).is_err());
+    assert!(publisher.publish_json(5, &5).is_err());
     assert!(publisher.failing);
     assert_eq!(fs::read(bus.root()).unwrap(), b"blocked again");
 }

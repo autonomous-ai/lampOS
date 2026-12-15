@@ -250,7 +250,7 @@ fn ten_minutes() -> Value {
 /// product runs now, the lamp's words having ended 5 s before the line.
 fn rule(heard: &str, simple: bool) -> Arc<Mutex<super::worker::Heeding>> {
     let mut rule = super::worker::Heeding::new(false, false, None, None);
-    rule.as_the_only_voice(false, true, false);
+    rule.as_the_only_voice(true, false);
     let began = lamp_ipc::monotonic_us();
     if simple {
         rule.hearing_only_said_to_me();
@@ -302,7 +302,6 @@ fn turn_on_with(
         Arc::new(Instant::now),
     )
     .announcing(false)
-    .answering_short(true)
     .saying_at_once(true)
     .checking_action_claims(true)
     .checking_worded_claims(true)
@@ -620,7 +619,6 @@ fn a_forget_drops_the_words_that_waited_for_its_round() {
         Arc::new(Instant::now),
     )
     .announcing(false)
-    .answering_short(true)
     .saying_at_once(true)
     .checking_action_claims(true)
     .checking_worded_claims(true)
@@ -771,7 +769,6 @@ fn a_later_cancel_with_its_set_held_says_so(first_moves: bool) {
         Arc::new(Instant::now),
     )
     .announcing(false)
-    .answering_short(true)
     .saying_at_once(true)
     .checking_action_claims(true)
     .checking_worded_claims(true)

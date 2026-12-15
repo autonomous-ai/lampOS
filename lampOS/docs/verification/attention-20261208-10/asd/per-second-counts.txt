@@ -1,0 +1,36 @@
+# Per second, recounted 11 Dec 2026 from the replay's existing reads, nothing re-run:
+#   python3 -I tools/attention_climb/asd_sec_eval.py data/attention-climb-20261208/asd-ft-var-ft2-<v>-<meeting> <MEETING> <bars>
+# A second is speaking when at least 13 of its 25 frames are in the person's talk; only seconds with the person at
+# their place count. It reads speaking when at least 13 of its frames score over the bar. gated: read only while a
+# heard line is open at the second's end (AMI's annotated speech of everyone, from 0.7 s after a line's first words
+# to 2 s after it ends), else not speaking. caught = speaking seconds read speaking / speaking seconds;
+# false = silent seconds read speaking / silent seconds.
+#
+# all = the 14-meeting fine-tune #9821 pins, with its own head (sha256 20080c02..., asd::HEAD_SHA256).
+# Its validation bars: 0.4 gated, 0.65 ungated. Bar 0 is the model's own 0.
+IS1009a sec ungated  bar  0.00  caught  80.8% (529/655)  false  4.4% (111/2535)
+IS1009a sec gated    bar  0.00  caught  80.5% (527/655)  false  4.1% (105/2535)
+IS1009a sec ungated  bar  0.40  caught  75.6% (495/655)  false  2.7% (69/2535)
+IS1009a sec gated    bar  0.40  caught  75.4% (494/655)  false  2.6% (67/2535)
+IS1009a sec ungated  bar  0.65  caught  70.8% (464/655)  false  1.9% (49/2535)
+IS1009a sec gated    bar  0.65  caught  70.8% (464/655)  false  1.9% (48/2535)
+ES2004a sec ungated  bar  0.00  caught  82.1% (588/716)  false  4.5% (151/3334)
+ES2004a sec gated    bar  0.00  caught  81.7% (585/716)  false  4.4% (148/3334)
+ES2004a sec ungated  bar  0.40  caught  75.6% (541/716)  false  2.5% (82/3334)
+ES2004a sec gated    bar  0.40  caught  75.1% (538/716)  false  2.4% (79/3334)
+ES2004a sec ungated  bar  0.65  caught  71.5% (512/716)  false  1.9% (62/3334)
+ES2004a sec gated    bar  0.65  caught  71.2% (510/716)  false  1.8% (59/3334)
+#
+# pinned = the earlier 2-meeting fine-tune (replaced 9 Dec). Its validation bars: 0.25 gated, 0.5 ungated.
+IS1009a sec ungated  bar  0.00  caught  73.1% (479/655)  false  3.6% (91/2535)
+IS1009a sec gated    bar  0.00  caught  73.1% (479/655)  false  3.4% (85/2535)
+IS1009a sec ungated  bar  0.25  caught  69.3% (454/655)  false  2.4% (62/2535)
+IS1009a sec gated    bar  0.25  caught  69.3% (454/655)  false  2.2% (57/2535)
+IS1009a sec ungated  bar  0.50  caught  64.6% (423/655)  false  1.9% (49/2535)
+IS1009a sec gated    bar  0.50  caught  64.6% (423/655)  false  1.9% (47/2535)
+ES2004a sec ungated  bar  0.00  caught  72.3% (518/716)  false  2.3% (77/3334)
+ES2004a sec gated    bar  0.00  caught  71.9% (515/716)  false  2.2% (74/3334)
+ES2004a sec ungated  bar  0.25  caught  68.9% (493/716)  false  1.8% (59/3334)
+ES2004a sec gated    bar  0.25  caught  68.4% (490/716)  false  1.7% (56/3334)
+ES2004a sec ungated  bar  0.50  caught  64.7% (463/716)  false  1.2% (41/3334)
+ES2004a sec gated    bar  0.50  caught  64.2% (460/716)  false  1.2% (40/3334)

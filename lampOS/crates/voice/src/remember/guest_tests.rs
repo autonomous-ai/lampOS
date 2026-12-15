@@ -225,6 +225,9 @@ fn the_owner_asking_what_their_guest_said_is_told_the_guests_line_as_the_guests(
         None,
     ));
     client.hand_ons.settle(Duration::from_secs(5));
+    // Asked later: a recall leaves the conversation going on out, so that
+    // one is over.
+    *client.current.lock().unwrap() = Default::default();
     // The recall function asks for it (W2).
     let tools = super::described(vec![recall_tool(false)]);
     assert!(
@@ -377,7 +380,7 @@ fn recall_with_guest_stays_a_valid_function() {
 
 /// The Reviewer-lead's ask 4 on #8903: an older memory that refuses a
 /// guest's mark stops only the guest's marks; a known person's speaker
-/// (`LAMP_MEMORY_ROOM_SPEAKER`) is still sent, and the other way round.
+/// (the room speaker) is still sent, and the other way round.
 #[test]
 fn a_refused_guest_mark_is_counted_apart_from_a_refused_speaker() {
     use crate::remember::{RoomSpeaker, send_with_speaker};

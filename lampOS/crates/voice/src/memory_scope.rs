@@ -25,12 +25,6 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// Only the exact value `on`: a known face lost for a few seconds keeps its
-/// memory scope through the gap ([`GAP`]), while the eyes see no face at all
-/// (#2176 row 5b). Off, the scope is the room's as soon as the face's 4 s
-/// freshness ends, as before.
-pub const GAP_ENVIRONMENT: &str = "LAMP_FACE_GAP_HOLD";
-
 /// How long past its last fresh sighting (the known file's 4 s freshness, so
 /// about 16 s after the eyes last saw it), and past the end of the lamp's
 /// last answer to them, a known face's scope is held while the eyes see no
@@ -45,7 +39,7 @@ pub const GAP_ENVIRONMENT: &str = "LAMP_FACE_GAP_HOLD";
 pub const GAP: Duration = Duration::from_secs(12);
 
 /// Only the exact value `on`: the sticky identity plan's T1
-/// (`docs/face-recognition-sticky-identity-plan.md`). [`GAP_ENVIRONMENT`]'s
+/// (`docs/face-recognition-sticky-identity-plan.md`). the short hold's
 /// hold, widened to the conversation's own bounds: a known face lost with no
 /// face in view keeps the conversation's person for up to [`NO_FACE_SEEN`]
 /// past its last fresh sighting and [`NO_FACE_QUIET`] past the lamp's last
@@ -55,7 +49,7 @@ pub const GAP: Duration = Duration::from_secs(12);
 /// read, kept and journalled as theirs ([`ScopeSnapshot::sticky`]), but runs
 /// no forget, correction, rule or yes, and is never the owner present or
 /// alone. Only another known face matched, or a face in view, ends it
-/// sooner. Off: [`GAP_ENVIRONMENT`] alone, as before.
+/// sooner. With this policy off, a lost face is not held.
 pub const NO_FACE_HOLD_ENVIRONMENT: &str = "LAMP_FACE_NO_FACE_HOLD";
 
 /// With [`NO_FACE_HOLD_ENVIRONMENT`], how long past a known face's last
@@ -77,7 +71,7 @@ pub struct Gap {
 }
 
 impl Gap {
-    /// One window for both bounds, as [`GAP_ENVIRONMENT`] has it.
+    /// One window for both bounds, as the short face hold has it.
     pub fn both(gap: Duration) -> Self {
         Self {
             seen: gap,
@@ -94,26 +88,14 @@ impl Gap {
     }
 }
 
-/// [`Gap::no_face`] when [`NO_FACE_HOLD_ENVIRONMENT`] is `on`; else [`GAP`]
-/// when [`GAP_ENVIRONMENT`] is.
+/// Hold a lost face only when the no-face policy is enabled.
 pub fn gap_from_environment() -> Option<Gap> {
-    let on = |name: &str| std::env::var(name).as_deref() == Ok("on");
-    gap_of(on(NO_FACE_HOLD_ENVIRONMENT), on(GAP_ENVIRONMENT))
-}
-
-/// The hold for the two switches, each on or not: the no-face hold wins.
-fn gap_of(no_face: bool, gap: bool) -> Option<Gap> {
-    if no_face {
-        Some(Gap::no_face())
-    } else {
-        gap.then_some(Gap::both(GAP))
-    }
+    (std::env::var(NO_FACE_HOLD_ENVIRONMENT).as_deref() == Ok("on")).then(Gap::no_face)
 }
 
 /// [`gap_from_environment`] as `var` gives the switches.
 pub fn gap_from(var: impl Fn(&str) -> Option<String>) -> Option<Gap> {
-    let on = |name: &str| var(name).as_deref() == Some("on");
-    gap_of(on(NO_FACE_HOLD_ENVIRONMENT), on(GAP_ENVIRONMENT))
+    (var(NO_FACE_HOLD_ENVIRONMENT).as_deref() == Some("on")).then(Gap::no_face)
 }
 
 /// How a look's name came (S5 on #9374): freshly matched, or held. A held
@@ -161,7 +143,7 @@ impl Naming {
 pub struct ScopeSnapshot {
     person: Option<Arc<str>>,
     /// A known face's scope kept only by its held gap, not seen now
-    /// (`LAMP_FACE_GAP_HOLD`): its line is answered from the conversation as
+    /// (the short face hold): its line is answered from the conversation as
     /// it stood, never from memory's reads, and runs no held forget (the
     /// first builder's 22:10 and 01:43 on #2265).
     held: bool,
@@ -401,7 +383,7 @@ pub fn room_line(
 pub struct FaceCache {
     generation: AtomicU64,
     face: Mutex<Option<CachedFace>>,
-    /// [`GAP`], when held ([`GAP_ENVIRONMENT`]), or [`Gap::no_face`]
+    /// [`GAP`], when held (the short face hold), or [`Gap::no_face`]
     /// ([`NO_FACE_HOLD_ENVIRONMENT`]).
     gap: Option<Gap>,
     /// The end of the newest fresh sighting of a known face, for why a line
@@ -702,7 +684,7 @@ impl FaceCache {
             // The plan's T1 (`LAMP_FACE_NO_FACE_HOLD`, [`Gap::no_face`]): the
             // conversation's person held, read, kept and journalled as
             // theirs, but sticky: no forget, correction, rule or yes, never
-            // the owner present or alone. `LAMP_FACE_GAP_HOLD`'s 12 s: held,
+            // the owner present or alone. the short hold's 12 s: held,
             // told only, as before.
             let reads = gap == Gap::no_face();
             // `..whom` keeps whether the eyes held its name: the hold of a
@@ -908,11 +890,6 @@ struct RequestContext {
     /// it (#4339, [`ScopeLease::carry_conversation`]): that person's scope
     /// held ([`ScopeSnapshot::held`]) from then on, unless narrowed.
     carried: OnceLock<ScopeSnapshot>,
-    /// A carried line with no words of its own that answers, in its place,
-    /// words this person's own face was seen saying in the line it cut
-    /// short (`LAMP_HELD_WORDS_SEEN`, [`ScopeLease::answer_words_seen`]):
-    /// their scope, not held, as that line's was.
-    seen_words: OnceLock<ScopeSnapshot>,
     /// Carried for this person's keep only ([`ScopeLease::carry_keep_only`]):
     /// [`Self::carried`] is then the room's, held, and only the keep is
     /// theirs, held for their seen yes.
@@ -1026,7 +1003,7 @@ pub enum SaidAs {
 /// Lines settled as a known person's, by request, with that person's
 /// memory id and how ([`mark_said_line`]): read after the line is over,
 /// when its lease is gone, by a held line answering its words in its place
-/// ([`ScopeLease::answer_words_seen`], `second_provider::said_saying`). A
+/// (`second_provider::said_saying`). A
 /// narrow takes a line off.
 static SETTLED_LINES: Mutex<std::collections::VecDeque<(u64, String, SaidAs)>> =
     Mutex::new(std::collections::VecDeque::new());
@@ -1060,15 +1037,6 @@ pub fn said_line(request: u64) -> Option<(String, SaidAs)> {
         .iter()
         .find(|(line, _, _)| *line == request)
         .map(|(_, person, how)| (person.clone(), *how))
-}
-
-/// Whose own face was seen speaking `request`'s line, as last marked
-/// ([`mark_seen_line`]); `None` for any other line, one only read as
-/// carried, one narrowed, or one forgotten past [`ONE_FACE_LINES_MOST`].
-pub fn seen_line(request: u64) -> Option<String> {
-    said_line(request)
-        .filter(|(_, how)| *how == SaidAs::Seen)
-        .map(|(person, _)| person)
 }
 
 /// `request`'s line is `person`'s keep by the one-face rule, or (`None`)
@@ -1145,7 +1113,6 @@ impl RequestScope {
                 key,
                 scope,
                 carried: OnceLock::new(),
-                seen_words: OnceLock::new(),
                 keep_for: OnceLock::new(),
                 carried_saves: AtomicBool::new(false),
                 released_keep: OnceLock::new(),
@@ -1208,7 +1175,6 @@ impl RequestScope {
                 key,
                 scope,
                 carried: OnceLock::new(),
-                seen_words: OnceLock::new(),
                 keep_for: OnceLock::new(),
                 carried_saves: AtomicBool::new(false),
                 released_keep: OnceLock::new(),
@@ -1268,8 +1234,6 @@ impl ScopeLease {
         self.is_current().then(|| {
             if self.context.narrowed.load(Ordering::Acquire) {
                 &self.context.room
-            } else if let Some(seen) = self.context.seen_words.get() {
-                seen
             } else if let Some(reads) = self.context.carried_reads.get() {
                 reads
             } else if let Some(carried) = self.context.carried.get() {
@@ -1411,53 +1375,6 @@ impl ScopeLease {
         carried.person().is_none()
     }
 
-    /// A carried line with no words of its own answers, in its place, words
-    /// `person`'s own face was seen saying in the line it cut short
-    /// ([`seen_line`], `LAMP_HELD_WORDS_SEEN`): the words are theirs, seen
-    /// said, so they are answered in their scope as that line's would have
-    /// been, not held, their keeps, corrections and forgets run, and its
-    /// exchange is journalled. lamp-06c1, build 11091, 10 Nov rerun, S1:
-    /// "Lamp. Actually, my bike is blue now." (request 83) was seen spoken
-    /// by her face, cut by a 0-word line (84), and answered in 85's place
-    /// as a carried line: no memory note, no reads, its correction held for
-    /// a yes, so the lamp said it had nothing about the bike's colour, and
-    /// blue was never kept. Only a line carried in full for `person`'s
-    /// conversation ([`Self::carry_conversation`]: no face seen speaking
-    /// it, their own face in view, no other) takes it; `false`, and nothing
-    /// changed, for one revoked, narrowed, admitted held by a gap, carried
-    /// for a keep only, or carried for someone else. A later narrow still
-    /// makes it the room's.
-    pub fn answer_words_seen(&self, person: &str) -> bool {
-        let mut one_face = self
-            .context
-            .one_face
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
-        if !self.is_current()
-            || self.context.narrowed.load(Ordering::Acquire)
-            || self.context.scope.held
-            || self.context.scope.sticky
-            || self.context.keep_for.get().is_some()
-            || self.context.carried.get().and_then(ScopeSnapshot::person) != Some(person)
-        {
-            return false;
-        }
-        let seen = self.context.seen_words.get_or_init(|| ScopeSnapshot {
-            person: Some(Arc::from(person)),
-            held: false,
-            sticky: false,
-            eyes_held: false,
-        });
-        if seen.person() != Some(person) {
-            return false;
-        }
-        // Theirs, seen said: no one-face refusal, nothing held for a yes.
-        *one_face = None;
-        self.context.one_face_reads.store(false, Ordering::Release);
-        self.context.carried_saves.store(false, Ordering::Release);
-        true
-    }
-
     /// A carried line ([`Self::carry_conversation`]) may save: its
     /// `remember` is held, in memory only, for the carried person's yes,
     /// their own face seen saying it, and then written in their scope, the
@@ -1507,7 +1424,6 @@ impl ScopeLease {
             || self.context.narrowed.load(Ordering::Acquire)
             || self.context.scope.held
             || self.context.keep_for.get().is_some()
-            || self.context.seen_words.get().is_some()
         {
             return false;
         }
@@ -1536,13 +1452,11 @@ impl ScopeLease {
 
     /// Whether this line is read as its carried person's
     /// ([`Self::read_carried`]), while current and no narrow came after: its
-    /// exchange is still kept out of every summary, and out of the journal
-    /// unless `LAMP_FACE_STICKY` is on, which journals it in their record
-    /// (the sticky plan's T9, `worker::keep_out_scoped`).
+    /// exchange is still kept out of every summary, and journalled in their
+    /// record (the sticky plan's T9, `worker::keep_out_scoped`).
     pub fn reads_carried(&self) -> bool {
         self.is_current()
             && !self.context.narrowed.load(Ordering::Acquire)
-            && self.context.seen_words.get().is_none()
             && self.context.carried_reads.get().is_some()
     }
 
@@ -1552,7 +1466,6 @@ impl ScopeLease {
     pub fn saves_carried(&self) -> Option<&str> {
         (self.is_current()
             && !self.context.narrowed.load(Ordering::Acquire)
-            && self.context.seen_words.get().is_none()
             && self.context.carried_saves.load(Ordering::Acquire))
         .then(|| match self.context.keep_for.get() {
             Some(person) => Some(&**person),
@@ -1773,7 +1686,6 @@ impl ScopeLease {
             && !self.sticky_held()
             && !self.context.narrowed.load(Ordering::Acquire)
             && self.context.carried.get().is_none()
-            && self.context.seen_words.get().is_none()
             && !self.context.scope.held
             && self.context.scope.person().is_some()
     }
@@ -1968,12 +1880,10 @@ impl ScopeLease {
     /// the lease is current and not narrowed. Never authority to act: only
     /// the by-default name reads it, for the reply (`person::someone_else_now`).
     pub fn carried_for(&self) -> Option<&str> {
-        (self.is_current()
-            && !self.context.narrowed.load(Ordering::Acquire)
-            && self.context.seen_words.get().is_none())
-        .then(|| self.context.carried.get())
-        .flatten()
-        .and_then(ScopeSnapshot::person)
+        (self.is_current() && !self.context.narrowed.load(Ordering::Acquire))
+            .then(|| self.context.carried.get())
+            .flatten()
+            .and_then(ScopeSnapshot::person)
     }
 
     /// The known person this line was admitted as, whatever came after:
@@ -2777,68 +2687,14 @@ mod tests {
         );
         assert_eq!(lease.kept_by_one_face().as_deref(), Some(a_id.as_str()));
     }
-    /// S1, lamp-06c1, 10 Nov rerun (requests 83 to 85): a 0-word line that
-    /// cut a line A's face was seen saying, carried for A's conversation,
-    /// answers those words in A's scope, not held: no keep waits for a yes
-    /// and a correction runs, as on the line A said them in. Carried with
-    /// reads too, it drops the one-face refusals. A line carried for a keep
-    /// only, for B, held by a gap, narrowed, revoked or not carried takes
-    /// none, and a narrow after it makes it the room's.
-    #[test]
-    fn a_held_line_answering_words_seen_said_is_answered_in_their_scope() {
-        let a = ScopeSnapshot::of("A");
-        let a_id = a.person().unwrap().to_owned();
-        for (worker, reads) in [(31, false), (32, true)] {
-            let scope = RequestScope::new(key(worker), a.clone());
-            let lease = scope.lease();
-            assert!(!lease.answer_words_seen(&a_id), "{worker}: not carried");
-            assert!(lease.carry_conversation(&a_id));
-            assert!(lease.save_carried());
-            if reads {
-                assert!(lease.read_carried());
-                assert!(lease.forgets_need_mouth());
-            }
-            assert!(lease.answer_words_seen(&a_id), "{worker}");
-            assert_eq!(lease.scope(), Some(&a), "{worker}: A's, not held");
-            assert!(!lease.forgets_need_mouth(), "{worker}: a correction runs");
-            assert_eq!(lease.saves_carried(), None, "{worker}: kept at once");
-            assert!(!lease.reads_carried(), "{worker}: journalled");
-            assert_eq!(lease.carried_for(), None, "{worker}: a seen line's");
-            assert_eq!(lease.kept_by_one_face(), None, "{worker}");
-            assert!(!lease.read_carried(), "{worker}: never carried again");
-            lease.narrow_to_room();
-            assert_eq!(lease.scope(), Some(&ScopeSnapshot::room()), "{worker}");
-        }
-        let b_id = ScopeSnapshot::of("B").person().unwrap().to_owned();
-        let other = RequestScope::new(key(33), ScopeSnapshot::room());
-        assert!(other.lease().carry_conversation(&b_id));
-        assert!(!other.lease().answer_words_seen(&a_id), "carried for B");
-        assert!(other.lease().scope().unwrap().held());
-        let keep_only = RequestScope::new(key(34), ScopeSnapshot::room());
-        assert!(keep_only.lease().carry_keep_only(&a_id));
-        assert!(!keep_only.lease().answer_words_seen(&a_id), "keep only");
-        let gap = RequestScope::new(key(35), ScopeSnapshot::held_of("A"));
-        assert!(gap.lease().carry_conversation(&a_id));
-        assert!(!gap.lease().answer_words_seen(&a_id), "held by a gap");
-        let narrowed = RequestScope::new(key(36), a.clone());
-        assert!(narrowed.lease().carry_conversation(&a_id));
-        narrowed.lease().narrow_to_room();
-        assert!(!narrowed.lease().answer_words_seen(&a_id), "narrowed");
-        let revoked = RequestScope::new(key(37), a);
-        let lease = revoked.lease();
-        assert!(lease.carry_conversation(&a_id));
-        revoked.revoke();
-        assert!(!lease.answer_words_seen(&a_id), "revoked");
-    }
-
     /// A line seen spoken is marked with whose face said it, and a narrow
     /// takes the mark off.
     #[test]
     fn a_line_seen_spoken_is_marked_until_a_narrow() {
         let request = 9_101;
         mark_seen_line(request, Some("p-a"));
-        assert_eq!(seen_line(request).as_deref(), Some("p-a"));
-        assert_eq!(seen_line(request + 1), None);
+        assert_eq!(said_line(request), Some(("p-a".to_owned(), SaidAs::Seen)));
+        assert_eq!(said_line(request + 1), None);
         let scope = RequestScope::new(
             RequestKey {
                 worker: BootId::new([38; 16]).unwrap(),
@@ -2848,14 +2704,13 @@ mod tests {
             ScopeSnapshot::of("A"),
         );
         scope.lease().narrow_to_room();
-        assert_eq!(seen_line(request), None, "a narrow takes it off");
+        assert_eq!(said_line(request), None, "a narrow takes it off");
         // Read as carried: said, not seen; a narrow takes it off too.
         mark_said_line(request, Some(("p-a", SaidAs::ReadCarried)));
         assert_eq!(
             said_line(request),
             Some(("p-a".to_owned(), SaidAs::ReadCarried))
         );
-        assert_eq!(seen_line(request), None, "read, not seen");
         scope.lease().narrow_to_room();
         assert_eq!(said_line(request), None, "a narrow takes it off");
     }
@@ -4230,14 +4085,9 @@ mod tests {
             })
         };
         assert_eq!(with(&[]), None);
-        assert_eq!(with(&[(GAP_ENVIRONMENT, "on")]), Some(Gap::both(GAP)));
         assert_eq!(
             with(&[(NO_FACE_HOLD_ENVIRONMENT, "on")]),
             Some(Gap::no_face())
-        );
-        assert_eq!(
-            with(&[(NO_FACE_HOLD_ENVIRONMENT, "On"), (GAP_ENVIRONMENT, "on")]),
-            Some(Gap::both(GAP))
         );
         assert_eq!(with(&[(NO_FACE_HOLD_ENVIRONMENT, "1")]), None);
         // Nobody ever known: the room's, and its reason said so.
@@ -4279,9 +4129,7 @@ mod tests {
             "a held forget's yes is never one on it"
         );
         assert_eq!(lease.kept_by_one_face(), Some(a.clone()), "kept as theirs");
-        // No carried line's seen words lift it.
         assert!(lease.carry_conversation(&a));
-        assert!(!lease.answer_words_seen(&a));
         lease.narrow_to_room();
         assert!(!lease.sticky_held() && !lease.forgets_need_mouth());
         assert_eq!(lease.scope(), Some(&ScopeSnapshot::room()));

@@ -21,6 +21,7 @@ fn a_task_the_switch_ended_is_told_the_lamps_exact_line_in_its_language() {
         Language::Korean,
         Language::French,
         Language::Danish,
+        Language::Spanish,
     ] {
         let note = ended_note(Some(language))
             .unwrap_or_else(|| panic!("{language:?}: can't be said as written"));
@@ -49,7 +50,6 @@ fn the_lamp_says_no_switching_or_ready_line() {
     );
     for source in [
         include_str!("../agent_switch_told.rs"),
-        include_str!("../did_voice.rs"),
         include_str!("../skill_words.rs"),
     ] {
         for line in [

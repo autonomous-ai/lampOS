@@ -346,7 +346,7 @@ pub(super) fn prepare(
         "--no-same-owner",
     ]))
     .map_err(|why| (long_error(&why), format!("Node not unpacked: {why}")))?;
-    let node_version = node_version_at(&stage.path.join("node/include/node/node_version.h"));
+    let node_version = node_version_at(root, &stage.path.join("node/include/node/node_version.h"));
     if let Some(found) = &node_version
         && !node_supported(found)
     {
@@ -387,7 +387,7 @@ pub(super) fn prepare(
         return Err(("installer", "no staged .bin/openclaw after npm ci".into()));
     }
     for name in ["openclaw", SEARXNG_PACKAGE] {
-        let actual = package_version_at(&modules.join(name).join("package.json"));
+        let actual = package_version_at(root, &modules.join(name).join("package.json"));
         if actual.as_deref() != Some(kit.version) {
             return Err((
                 "version",

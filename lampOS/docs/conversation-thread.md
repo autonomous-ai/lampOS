@@ -30,6 +30,36 @@ each, with whitespace collapsed. Talk around the lamp that it did not answer
 is not kept: it is dropped when the next thing is heard, or when an answer
 begins more than 20 seconds later.
 
+### The latest spoken turn in second-route chat (8 December 2026)
+
+The 300-byte excerpt is still the persisted and journalled form. For the second
+route's next chat request, the worker also keeps one admitted user line and one
+latest answered line in memory, at most 4,096 UTF-8 bytes each. The answered line
+replaces only its own selected history message. This prevents a supplied passage
+from ending midway through a word before a follow-up question asks about its tail.
+The old excerpt still goes to the file, journal, summary and other thread readers.
+
+The entry is keyed to the admitted request and, when answered, its exact exchange
+and person scope. Existing room-line and running-note selection still apply. A
+newer answered exchange replaces the prior entry, including across people. It
+expires from chat after ten minutes. A stop/conversation close, forget, reload,
+withdrawn/cut answer, or a private service read drops the extension; a restart
+cannot recover it from the file. Sign-in scrubbing runs before retention. This
+adds no new disk record, service request, timer or background worker.
+
+Whitespace is normalized and the first 4 KiB is retained, at UTF-8 boundaries.
+If the line exceeds that bound, the same budget includes the explicit suffix
+`[remaining words omitted]`. It is never silently represented as a complete
+passage. Only the newest in-memory chat entry has the larger bound; this does
+not enlarge all twelve exchanges or the durable memory budget.
+
+Local tests cover the serialized next model request, scope/expiry, interruption,
+file and ordinary-history bounds, and oversized Unicode input. Host assembly
+cost is measured separately from provider response time. The target for a paired
+development run is no more than 10% median input-to-first-text regression, with
+p90 reported too; physical audio latency and quality gains remain unverified.
+Vietnamese: [latest-turn retention](vi/conversation-thread_vi.md).
+
 With the end sent early (`--early-end-ms`, [faster-answers.md](faster-answers.md),
 way 2) an answer's words can arrive before the lamp is sure the person has
 finished. If the request is then given up, because they went on or for any
@@ -227,6 +257,37 @@ running note stay the scope's own ([memory.md](memory.md)). Part of the
 spoke it is told to the person's turn too, marked, since it was said aloud
 beside them; it never enters their running note or saved memory.
 
+With `LAMP_CONVERSATION_LAMP_LINES_TOLD=on` (#9364, the second route), a
+known person's turn is also given the lines the lamp began itself: the
+answer to a written note (a skill's say such as a wellbeing nudge, a
+reminder, task news), which the scoped context keeps as the room's
+(`keep_written`). Each is told within the chat's 12 exchanges and 600 s,
+whenever it was said, not only inside the conversation's 45 s chain, as
+the words said aloud only and marked as said in the room, so "what did you
+just say?" after a nudge said before the person spoke is answered (the
+product owner, 2 Dec). Its note is never told this way: it says more than
+was said and may be another person's (task news holds the agent's answer, a
+reminder its text; the fifth reader's HOLD on #9392). A reminder's note is
+told in full to its creator's turn alone, when the reminder rows
+(`LAMP_SERVICE_RECORDS_REMINDERS`) followed who set it
+(`reminder_rows::creator`, kept as `Thread::kept_for`); the rest are tied
+to no one, so every turn gets their words only. Inside the person's own
+conversation (`LAMP_CONVERSATION_ROOM_LINES_TOLD`) such a line is still its
+words only (the Reviewer-lead's HOLD on #9392); the conversation's other
+room lines are told as before, notes with them.
+A reminder said and an agent's answer said as an add-on's quoted line are
+kept as the lamp's own lines too, their words their note (`keep_written`);
+off, a quoted line is kept for no turn, as before (#2675).
+With `LAMP_LAMP_LINES_OWNER` on too (#9373), a line it admits in the
+owner's scope is the owner's own exchange, not the room's: its note is kept
+under the same scope as its answer, it is told to the owner's turn once as
+their own, and to no other turn; a reminder there keeps its note only when
+the owner set it, and one another known person set stays the room's ([memory.md](memory.md), "The lamp's own lines").
+Another person's own lines are never told; the thread text stays the
+scope's own (`thread::RoomTold`, `Thread::recent_told_after_note`,
+`thread::tests::the_lamps_own_lines_are_told_to_a_known_persons_turn`,
+`thread::tests::a_line_the_lamp_began_is_told_to_another_person_as_its_words_only`).
+
 ## A line soon after the lamp's words (`LAMP_FOLLOWS_ON`)
 
 Off unless `LAMP_FOLLOWS_ON=on` in the voice's environment (#829, the
@@ -265,9 +326,9 @@ session trace's `input_admitted`).
   clock; one cut off never does.
 - **After a Stop that cut the lamp's speech** (a hand, the head, or a stop
   word said over it with `LAMP_STOP_WORDS`) the clock is cleared, so
-  nothing said next is marked from an earlier answer, with
-  `LAMP_STOP_TOLD` or without. With it, the first line after the Stop is
-  told the lamp's words are over (`STOPPED_NOTE`) instead.
+  nothing said next is marked from an earlier answer. The first line
+  after the Stop is told the lamp's words are over (`STOPPED_NOTE`)
+  instead.
 - **A continuation after an early end** isn't marked again. Its first part
   was told beside its own sound, in the same session.
 - **The provider worker** then gives the model `follows_on::NOTE` with the
@@ -366,12 +427,26 @@ note of each scope's conversation:
   a note being made when one came is never kept.
 - **When it fails.** The model failing or taking too long, or giving an
   empty note, is counted (`FAILED`, `EMPTY`) and journalled with sizes and
-  times only; the previous note stays, and the next turn is told it.
+  times only; the previous note stays, and the next turn is told it. A
+  batch the summary's thread has no room for (two already waiting) is
+  dropped, counted (`DROPPED`) and journalled as `conversation summary
+  busy; a note was not updated`, and its exchanges are given back
+  (`Thread::not_given`, #10062): the next batch or the conversation's end
+  gives them, so they still reach the note and the talk note (once the
+  scope has a note)
+  (`conversation_summary::tests::a_batch_dropped_with_the_queue_full_still_reaches_the_talk_note`).
+  A scope still busy at its next batch gives them back again; an exchange
+  the thread drops meanwhile (its oldest, once a scope holds 12) is lost
+  from the note as before. With `LAMP_MEMORY_OBSERVE_FOLDS`, a batch goes
+  to the observation pass only once the summary's thread took it, so a
+  batch given back uses up no fold
+  (`conversation_summary::tests::a_batch_given_back_is_handed_to_the_observation_pass_only_once_taken`).
 
 It costs one DeepSeek call per batch, off the turn's path, and up to about
 6.5 KB more in a turn's prompt once a conversation has a note.
 
-With `LAMP_MEMORY_OBSERVE_FOLDS=on` too (off unless set; beside
+With `LAMP_MEMORY_OBSERVE_FOLDS=on` too (off unless set, on in the product
+with the memory stack, #9390; beside
 `LAMP_MEMORY_OBSERVE`; #9399), each batch's exchanges also go once to the
 memory's observation pass as the batch is handed on
 (`crate::remember::folded`): the memory writer's thread sends those of its
@@ -470,7 +545,7 @@ as that conversation's **talk note** (`talk_note`, memory-days.md):
   whose words is in what the person said in the records it cites while one
   is in the note, counted in the journal.
 
-## An ask left on its holding line (`LAMP_LATE_ANSWER_LET_GO`)
+## An ask left on its holding line
 
 On the second route, a turn that said its holding line ("Let me search
 that.") and then called a function, and ended before any words after that
@@ -479,15 +554,6 @@ exchange answered only by the holding line. Told to a later turn as it
 stands, the ask reads as a promise not yet kept, and the model keeps it in
 that turn: on lamp-9adf on 17 Nov at 18:18, "How many dong is one US
 dollar?" was answered about 25 s later inside the next ask's make turn.
-With `LAMP_LATE_ANSWER_LET_GO=on` (exactly `on`; off unless set, in no
-product unit) such an exchange is marked (`Thread::left_on_holding_line`,
-never kept in the file) and left out of what any later turn is told: the
-history messages, the thread's text, the running summary and the thread
-file. It stays in the thread for the rest (its line is still journalled
-to memory, and the conversation goes on as before); a person who still
-wants the answer asks again. Off, nothing is marked and the thread is told
-as before. See [second-voice.md](second-voice.md), "Words cut short by the
-next line".
 
 ## What it keeps to itself
 
@@ -552,8 +618,8 @@ does not erase that talk when it comes back, and is told it:
   lamp and whom the session was opened for are each process's own and are
   not taken from the file. The second route opens the thread for the person
   at the lamp before each turn (`Thread::at_lamp`, `Thread::opening`),
-  counted from the eyes' known file as the Live worker counts it. With
-  `LAMP_SECOND_SCOPED_CONTEXT=on` and a memory scope bound at admission, the turn's recall, history, kept things
+  counted from the eyes' known file as the Live worker counts it. With a
+  memory scope bound at admission (always, since 11 Dec), the turn's recall, history, kept things
   and answer are that request's scope alone, not the person opened for
   ([memory.md](memory.md#second-route-context-scope), #1675).
 

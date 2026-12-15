@@ -503,6 +503,11 @@ impl FixtureProvider {
                 request,
                 privacy_generation,
             }
+            | ProviderInput::Voiced {
+                request,
+                privacy_generation,
+                ..
+            }
             | ProviderInput::Paused {
                 request,
                 privacy_generation,
@@ -538,17 +543,22 @@ impl FixtureProvider {
                 request,
                 privacy_generation,
             }
+            | ProviderInput::LookHeld {
+                request,
+                privacy_generation,
+                ..
+            }
+            | ProviderInput::LookLetGo {
+                request,
+                privacy_generation,
+                ..
+            }
             | ProviderInput::WalkUnderWay {
                 request,
                 privacy_generation,
                 ..
             }
             | ProviderInput::LongMakeHeard {
-                request,
-                privacy_generation,
-                ..
-            }
-            | ProviderInput::WokenByName {
                 request,
                 privacy_generation,
                 ..
@@ -651,6 +661,7 @@ impl FixtureProvider {
             }
             // A note beside the request: the fixture has no model to tell.
             ProviderInput::Called { .. }
+            | ProviderInput::Voiced { .. }
             | ProviderInput::Paused { .. }
             | ProviderInput::PauseJoin { .. }
             | ProviderInput::StopWords { .. }
@@ -659,9 +670,10 @@ impl FixtureProvider {
             | ProviderInput::SetupInput { .. }
             | ProviderInput::Onboarding { .. }
             | ProviderInput::TurnOpened { .. }
+            | ProviderInput::LookHeld { .. }
+            | ProviderInput::LookLetGo { .. }
             | ProviderInput::WalkUnderWay { .. }
-            | ProviderInput::LongMakeHeard { .. }
-            | ProviderInput::WokenByName { .. } => {}
+            | ProviderInput::LongMakeHeard { .. } => {}
             ProviderInput::End { .. } => {
                 let input = self
                     .input
@@ -789,8 +801,7 @@ impl FixtureProvider {
                 Some(
                     Control::StartCapture
                     | Control::RingHold { .. }
-                    | Control::ConnectReference { .. }
-                    | Control::NameGrant { .. },
+                    | Control::ConnectReference { .. },
                 ) => {
                     return Err(invalid("invalid fixture provider control"));
                 }
@@ -899,7 +910,9 @@ fn output_request(event: &ProviderOutput) -> Option<u64> {
         | ProviderOutput::RequestedAudio { request, .. }
         | ProviderOutput::Unclear { request, .. }
         | ProviderOutput::LookAsked { request, .. }
-        | ProviderOutput::LookNoCall { request, .. }
+        | ProviderOutput::LookCarried { request, .. }
+        | ProviderOutput::LookPutBack { request, .. }
+        | ProviderOutput::LookAtOnce { request, .. }
         | ProviderOutput::NewsAnswered { request, .. }        | ProviderOutput::StopAnswered { request }
         | ProviderOutput::SleepAsked { request }
         | ProviderOutput::ServiceCalled { request }
@@ -1013,7 +1026,6 @@ mod reminder_tests {
                     over_the_lamps_voice: false,
                     heard_of_cut: None,
                     soft_lead_us: 0,
-                    language: None,
                 },
             )
             .unwrap();
@@ -1314,7 +1326,6 @@ mod timed_tests {
                     over_the_lamps_voice: false,
                     heard_of_cut: None,
                     soft_lead_us: 0,
-                    language: None,
                 },
             )
             .unwrap();
@@ -1364,6 +1375,7 @@ mod timed_tests {
                     look: false,
                     search: false,
                     quoted: false,
+                    look_of: None,
                 },
             )
             .unwrap();
@@ -1405,6 +1417,7 @@ mod timed_tests {
                         look: false,
                         search: false,
                         quoted: false,
+                        look_of: None,
                     },
                 )
                 .is_err()

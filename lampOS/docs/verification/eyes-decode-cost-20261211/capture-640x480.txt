@@ -1,0 +1,7 @@
+lamp-eyes-replay --asd --rows off: 20692 frames (0 never arrived), 771 seconds read (183 yes); decode and crop 0.43 ms a frame (0.46 ms each of the 19455 with a face, 0 by their faces' rows), the encoders and head 98.5 ms a second read; fell back: no sound 7, too few frames 4, failed 0
+lamp-eyes-replay --asd --rows on: 20692 frames (0 never arrived), 771 seconds read (183 yes); decode and crop 0.26 ms a frame (0.28 ms each of the 19455 with a face, 19455 by their faces' rows), the encoders and head 98.6 ms a second read; fell back: no sound 7, too few frames 4, failed 0
+lamp-eyes-replay --asd --rows tight: 20692 frames (0 never arrived), 771 seconds read (183 yes); decode and crop 0.20 ms a frame (0.21 ms each of the 19455 with a face, 19455 by their faces' rows), the encoders and head 99.1 ms a second read; fell back: no sound 7, too few frames 4, failed 0
+asd_rows_bench crops on: 771 seconds read, 19275 crops: 0 differ (0 pixels), largest difference 0, mean 0.000000
+asd_rows_bench crops tight: 771 seconds read, 19275 crops: 3 differ (2289 pixels), largest difference 94, mean 0.000091
+compare_scores.py off on: 771 seconds read, 0 with a score changed, largest change 0.000000, mean 0.00000000, verdicts changed 0, yes 183 and 183
+compare_scores.py off tight: 771 seconds read, 3 with a score changed, largest change 0.003490, mean 0.00000702, verdicts changed 0, yes 183 and 183

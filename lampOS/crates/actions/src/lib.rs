@@ -73,22 +73,22 @@ impl Outcome {
         }
     }
 
-    /// The line that answers `name`, short when `short` and the call is
-    /// one of the light's or the volume's and was done: the model is told
+    /// The line that answers `name`, short when the call is one of the
+    /// light's or the volume's and was done: the model is told
     /// to say only a word or two after it ([`SHORT_NEXT`]). The change is
     /// the answer, seen or heard; the words after it only cost time
-    /// (`LAMP_SHORT_DONE`, the first builder on #705, 13:4x). What was
+    /// (the first builder on #705, 13:4x). What was
     /// established is still told, and a call not done, or one that changed
     /// nothing ([`Outcome::Already`]), is said as before. The line carries
     /// the call's own words too ([`short_say`], `"say"`), which the voice's
     /// second route speaks in place of a further chat round when every call
     /// of a turn is so answered (#2877).
-    pub fn line_for(&self, name: &str, short: bool) -> Value {
+    pub fn line_for(&self, name: &str) -> Value {
         match self {
-            Self::Done(said) if short && is_short(name) => {
+            Self::Done(said) if is_short(name) => {
                 json!({"ok": true, "result": {"result": said, "next": SHORT_NEXT, "say": short_say(name)}})
             }
-            Self::Already(said) if short && is_short(name) => {
+            Self::Already(said) if is_short(name) => {
                 json!({"ok": true, "result": {"result": said, "already": true, "next": SHORT_ALREADY_NEXT, "say": already_say(name)}})
             }
             _ => self.line(),
@@ -97,13 +97,10 @@ impl Outcome {
 }
 
 /// What the model is told to say after a light or volume change it asked
-/// for, with `LAMP_SHORT_DONE=on`.
+/// for.
 pub const SHORT_NEXT: &str = "It is done. About this change, say only a word or two, in your own words and not the same each time. Answer anything else they asked as you would.";
 
-/// The switch for [`SHORT_NEXT`]: `on` only.
-pub const SHORT_ENVIRONMENT: &str = "LAMP_SHORT_DONE";
-
-/// Whether `name` is answered short with the switch: the light's and the
+/// Whether `name` is answered short: the light's and the
 /// volume's functions, whose change is the answer.
 pub fn is_short(name: &str) -> bool {
     name.starts_with("light_") || (name.starts_with("volume_") && !is_app_call(name))
@@ -130,7 +127,7 @@ pub fn short_say(name: &str) -> &'static str {
 pub const SHORT_DONE_SAY: &str = "Done.";
 
 /// What the model is told after a light or volume call that changed
-/// nothing, with `LAMP_SHORT_DONE=on` ([`Outcome::Already`]).
+/// nothing ([`Outcome::Already`]).
 pub const SHORT_ALREADY_NEXT: &str = "Nothing changed: it already was so. About this, say only a few words, in your own words. Answer anything else they asked as you would.";
 
 /// The call's own words when it changed nothing ([`Outcome::Already`]): a
@@ -258,9 +255,6 @@ pub fn catalog_file(functions: &[Function]) -> String {
 pub struct Executive<S, L> {
     pub sound: Option<sound::Volume<S>>,
     pub light: Option<L>,
-    /// The light's and the volume's calls answered short
-    /// ([`Outcome::line_for`]).
-    pub short: bool,
 }
 
 impl<S: sound::Mixer, L: light::Light> Executive<S, L> {
@@ -468,21 +462,20 @@ mod tests {
             ("volume_mute", "Done."),
         ] {
             let short = json!({"ok": true, "result": {"result": "The light is warm now.", "next": SHORT_NEXT, "say": say}});
-            assert_eq!(done.line_for(name, true), short, "{name}");
+            assert_eq!(done.line_for(name), short, "{name}");
             // At most two words (#2877).
             assert!(say.split_whitespace().count() <= 2, "{name}");
-            assert_eq!(done.line_for(name, false), done.line(), "{name}");
         }
         // The app's numbers and anything else are not the light or the
         // volume changed for the model.
         for name in ["volume_level", "volume_to", "set_timer", "recall"] {
             assert!(!is_short(name), "{name}");
-            assert_eq!(done.line_for(name, true), done.line(), "{name}");
+            assert_eq!(done.line_for(name), done.line(), "{name}");
         }
         let failed = Outcome::Failed("I could not confirm it changed.".into());
-        assert_eq!(failed.line_for("light_warmer", true), failed.line());
-        // Nothing changed: with the switch, its own words and the model told
-        // so (the first builder on #4710, 17:35); without, as before.
+        assert_eq!(failed.line_for("light_warmer"), failed.line());
+        // Nothing changed: its own words, and the model told so (the first
+        // builder on #4710, 17:35).
         let already = Outcome::Already("My light is already orange.".into());
         for (name, say) in [
             ("light_colour", "It already is."),
@@ -491,13 +484,12 @@ mod tests {
             ("volume_down", "I'm already as quiet as I go."),
         ] {
             assert_eq!(
-                already.line_for(name, true),
+                already.line_for(name),
                 json!({"ok": true, "result": {"result": "My light is already orange.", "already": true, "next": SHORT_ALREADY_NEXT, "say": say}}),
                 "{name}"
             );
-            assert_eq!(already.line_for(name, false), already.line(), "{name}");
         }
-        assert_eq!(already.line_for("set_timer", true), already.line());
+        assert_eq!(already.line_for("set_timer"), already.line());
         assert_eq!(
             already.line(),
             json!({"ok": true, "result": {"result": "My light is already orange."}})

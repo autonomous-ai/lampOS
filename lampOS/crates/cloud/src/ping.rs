@@ -51,25 +51,12 @@ pub struct Payload {
     pub mqtt_tls: bool,
     /// OpenClaw's and Hermes's install states, from lamp-update's fresh
     /// `update/status` (#8881, #9210), and the default's gateway: only with
-    /// `LAMP_BEAT_ENGINES=on`, else left out, so the body is what it was.
+    /// the lamp's bus is there, else left out.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub engines: Option<Engines>,
     /// Harness's version and whether it is installed, as `engines` (#8881).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub harness: Option<Part>,
-}
-
-/// The heartbeat's switch (#8881), in lamp-cloud's unit: `on` exactly.
-pub const ENGINES_ENVIRONMENT: &str = "LAMP_BEAT_ENGINES";
-
-/// Whether this lamp-cloud runs with `LAMP_BEAT_ENGINES=on` (#8881).
-pub fn engines_on() -> bool {
-    engines_from(std::env::var(ENGINES_ENVIRONMENT).ok().as_deref())
-}
-
-/// [`engines_on`] for a given value: `on` exactly.
-pub fn engines_from(value: Option<&str>) -> bool {
-    value == Some("on")
 }
 
 /// One part of the lamp in the heartbeat (#8881): its version, left out
@@ -235,10 +222,8 @@ pub struct Reply {
     #[serde(default, deserialize_with = "text")]
     pub mqtt_ws_url: String,
     /// The burst period the cloud asks of lamp-seen (#7401), kept whole as
-    /// [`SEEN_CLIP_FILE`] for lamp-seen to read, as `region` is. Anything not
-    /// whole seconds of exactly `every_s` and `until_unix_s` reads as none,
-    /// so a strange value never loses the rest of the reply. lamp-seen holds
-    /// it to its own range and the switch (`lamp_seen::clip`).
+    /// [`SEEN_CLIP_FILE`] for compatibility. Only whole seconds are accepted.
+    /// Current lamp-seen keeps its own one-minute minimum regardless of the request.
     #[serde(default, deserialize_with = "seen_clip")]
     pub seen_clip: Option<SeenClip>,
 }
@@ -582,22 +567,16 @@ mod tests {
         }
     }
 
-    /// #8881 (a): with `LAMP_BEAT_ENGINES` off, unset or any value but `on`,
+    /// #8881 (a): with the engines part off,
     /// or with no status, the body is byte for byte what `Payload::of` sends.
     #[test]
     fn the_beat_is_byte_identical_with_its_switch_off_or_no_status() {
         let identity = beat_identity();
         let before = serde_json::to_vec(&Payload::of(&identity)).unwrap();
         let (_root, _bus, kept) = said_status(true);
-        for value in [None, Some("off"), Some("ON"), Some("1"), Some("on ")] {
-            let body = Payload::of(&identity).with_engines(
-                engines_from(value),
-                Some(kept.clone()),
-                &mut None,
-            );
-            assert_eq!(serde_json::to_vec(&body).unwrap(), before, "{value:?}");
-        }
-        let none = Payload::of(&identity).with_engines(engines_from(Some("on")), None, &mut None);
+        let body = Payload::of(&identity).with_engines(false, Some(kept.clone()), &mut None);
+        assert_eq!(serde_json::to_vec(&body).unwrap(), before);
+        let none = Payload::of(&identity).with_engines(true, None, &mut None);
         assert_eq!(serde_json::to_vec(&none).unwrap(), before, "no status");
     }
 
@@ -609,8 +588,7 @@ mod tests {
     fn the_beat_says_the_three_versions_with_a_status() {
         let identity = beat_identity();
         let (_root, _bus, kept) = said_status(true);
-        let body =
-            Payload::of(&identity).with_engines(engines_from(Some("on")), Some(kept), &mut None);
+        let body = Payload::of(&identity).with_engines(true, Some(kept), &mut None);
         let value = serde_json::to_value(&body).unwrap();
         assert_eq!(
             value["engines"],
@@ -682,9 +660,9 @@ mod tests {
         const BEFORE: &str = r#"{"status":"working","setup_completed":true,"mac":"lamp-7f72","version":"0.1.0+abc","local_ip":"192.168.1.42","device":"lamp","device_id":"d-42","wakeword_enabled":false,"voice_input_mode":"automatic"}"#;
         let identity = beat_identity();
         let (_root, _bus, kept) = said_status(true);
-        let off = Payload::of(&identity).with_engines(engines_from(None), Some(kept), &mut None);
+        let off = Payload::of(&identity).with_engines(false, Some(kept), &mut None);
         assert_eq!(serde_json::to_string(&off).unwrap(), BEFORE);
-        let none = Payload::of(&identity).with_engines(engines_from(Some("on")), None, &mut None);
+        let none = Payload::of(&identity).with_engines(true, None, &mut None);
         assert_eq!(serde_json::to_string(&none).unwrap(), BEFORE);
         let plain = Payload::of(&identity).with_tls(false);
         assert_eq!(serde_json::to_string(&plain).unwrap(), BEFORE);

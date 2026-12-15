@@ -1,5 +1,6 @@
 //! lamp-peek's monitor mode as the parts that have words for it see it
-//! (#9211): its flag, and its words socket, which only lamp-peek may read.
+//! (#9211): its mode, said on `peek/monitor`, and its words socket, which
+//! only lamp-peek may read.
 //!
 //! The bus is a folder any lamp part can subscribe in (`docs/bus.md`), so a
 //! turn's words (`voice/exchange`'s, `tasks/step`'s) never go on it. They go
@@ -11,13 +12,16 @@
 //! ([`reader_may`]); lamp-peek takes them only from a connector it names
 //! `lamp-voice.service` as root or `lamp-tasks.service` as `lampos`
 //! ([`writer_may`]). So no app, skill, add-on or lamp-control reads them,
-//! and a flag or a socket put there by anything else turns nothing on.
+//! and a mode said, or a socket put there, by anything else hands no words
+//! to anything but lamp-peek.
 //!
-//! The flag ([`FLAG`]) is there only while lamp-peek runs in monitor mode:
-//! it makes it at start then and removes it otherwise, and systemd removes
-//! its folder (`RuntimeDirectory=lampos-peek`) whenever it stops. A writer
-//! looks at it (one `lstat`, never kept) before each hand-over, so with
-//! monitor mode off nothing even connects.
+//! The mode ([`lamp_msgs::PeekMonitor`] on `peek/monitor`, #10152: once a
+//! flag file beside the socket) is said by lamp-peek every 5 s while it runs,
+//! and as off when it stops; past 15 s unsaid it is off. A writer reads it
+//! (the topic's kept latest, never kept here) before each hand-over, so with
+//! monitor mode off nothing even connects. Only the mode is on the bus: a
+//! mode said by anything else still hands no words to anything but a
+//! listener the kernel names lamp-peek ([`reader_may`]).
 //!
 //! A writer never waits on lamp-peek: [`send_words`] puts the line in a
 //! small queue and a thread of its own connects and writes ([`Handover`]).
@@ -30,12 +34,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{SyncSender, sync_channel};
 use std::time::Duration;
 
-/// lamp-peek's monitor flag: a plain file, there only in monitor mode.
-pub const FLAG: &str = "/run/lampos-peek/monitor";
-/// lamp-peek's words socket, beside the flag: one JSON line a connection.
+/// lamp-peek's words socket: one JSON line a connection.
 pub const WORDS_SOCKET: &str = "/run/lampos-peek/words.sock";
-/// The flag's name in lamp-peek's folder.
-pub const FLAG_NAME: &str = "monitor";
 /// The words socket's name in lamp-peek's folder.
 pub const WORDS_SOCKET_NAME: &str = "words.sock";
 /// The one reader of words.
@@ -47,16 +47,25 @@ pub const MOST_LINE_BYTES: usize = 128 * 1024;
 /// stuck page cannot hold a turn up.
 pub const WRITE_WITHIN: Duration = Duration::from_millis(50);
 
-/// Whether `flag` is there now as a plain file: one look, never kept, so
-/// words stop with the next hand-over once it goes. A link or a folder
-/// there is not the flag.
-pub fn flag_at(flag: &Path) -> bool {
-    std::fs::symlink_metadata(flag).is_ok_and(|found| found.file_type().is_file())
+/// Whether `bus` says monitor mode is on now (`peek/monitor`'s kept latest,
+/// unexpired and `on`): read each time, never kept, so words stop with the
+/// next hand-over once it is said off or runs out.
+pub fn on_in(bus: &lamp_bus::Bus) -> bool {
+    lamp_msgs::PeekMonitor::on_in(
+        bus.latest(lamp_msgs::PeekMonitor::TOPIC)
+            .ok()
+            .flatten()
+            .as_ref(),
+    )
 }
 
-/// Whether lamp-peek's monitor flag ([`FLAG`]) is there now.
+/// Whether monitor mode is on now, on the bus the environment names
+/// ([`on_in`]); with no bus, never.
 pub fn on() -> bool {
-    flag_at(Path::new(FLAG))
+    static BUS: OnceLock<Option<lamp_bus::Bus>> = OnceLock::new();
+    BUS.get_or_init(|| lamp_bus::Bus::from_environment().ok())
+        .as_ref()
+        .is_some_and(on_in)
 }
 
 /// Whether the kernel named a words socket's listener `lamp-peek.service`
@@ -96,16 +105,16 @@ pub fn send_at(socket: &Path, line: &[u8], may: impl Fn(Option<&Caller>) -> bool
         .is_ok()
 }
 
-/// Hands `line` to the listener at `socket` ([`send_at`]) only if the flag
-/// at `flag` is there now ([`flag_at`]), looked at first: with it gone,
+/// Hands `line` to the listener at `socket` ([`send_at`]) only if `on` says
+/// monitor mode is on now ([`on`] for the lamp's own), asked first: off,
 /// nothing connects.
-pub fn send_from(
-    flag: &Path,
+pub fn send_when(
+    on: &dyn Fn() -> bool,
     socket: &Path,
     line: &[u8],
     may: impl Fn(Option<&Caller>) -> bool,
 ) -> bool {
-    flag_at(flag) && send_at(socket, line, may)
+    on() && send_at(socket, line, may)
 }
 
 /// The line a words socket takes: `{"topic":…,"message":…}`, `message`
@@ -133,10 +142,10 @@ pub struct Handover {
 
 impl Handover {
     /// Its thread, `monitor-words`, hands each line to the listener at
-    /// `socket` while the flag at `flag` is there ([`send_from`]), if `may`
+    /// `socket` while `on` says monitor mode is on ([`send_when`]), if `may`
     /// lets in the listener the kernel names. Ends when this is dropped.
     pub fn spawn(
-        flag: PathBuf,
+        on: impl Fn() -> bool + Send + 'static,
         socket: PathBuf,
         may: impl Fn(Option<&Caller>) -> bool + Send + 'static,
     ) -> std::io::Result<Self> {
@@ -145,7 +154,7 @@ impl Handover {
             .name("monitor-words".into())
             .spawn(move || {
                 for line in queued {
-                    send_from(&flag, &socket, &line, &may);
+                    send_when(&on, &socket, &line, &may);
                 }
             })?;
         Ok(Self {
@@ -173,27 +182,25 @@ impl Handover {
     }
 }
 
-/// The lamp's own [`Handover`], to [`WORDS_SOCKET`] while [`FLAG`] is
-/// there, for a listener the kernel names lamp-peek; made at first use.
+/// The lamp's own [`Handover`], to [`WORDS_SOCKET`] while monitor mode is
+/// on ([`on`]), for a listener the kernel names lamp-peek; made at first use.
 fn own_handover() -> Option<&'static Handover> {
     static OWN: OnceLock<Option<Handover>> = OnceLock::new();
     OWN.get_or_init(|| {
         let lampos = caller::uid_named("lampos");
-        Handover::spawn(
-            PathBuf::from(FLAG),
-            PathBuf::from(WORDS_SOCKET),
-            move |listener| reader_may(listener, lampos),
-        )
+        Handover::spawn(on, PathBuf::from(WORDS_SOCKET), move |listener| {
+            reader_may(listener, lampos)
+        })
         .ok()
     })
     .as_ref()
 }
 
-/// Hands the lamp's own lamp-peek `message` (made only if the flag is
-/// there now, [`FLAG`]), the whole of what goes on `topic` with its words,
-/// through [`Handover`]'s queue: never waits. Whether it was queued; the
-/// flag is looked at again, and the listener checked ([`reader_may`]), on
-/// the handover's thread.
+/// Hands the lamp's own lamp-peek `message` (made only if monitor mode is on
+/// now, [`on`]), the whole of what goes on `topic` with its words, through
+/// [`Handover`]'s queue: never waits. Whether it was queued; the mode is read
+/// again, and the listener checked ([`reader_may`]), on the handover's
+/// thread.
 pub fn send_words(topic: &str, message: impl FnOnce() -> Option<serde_json::Value>) -> bool {
     if !on() {
         return false;
@@ -219,23 +226,27 @@ mod tests {
         dir
     }
 
-    /// The flag is a plain file, looked at each time: gone, it is off at
-    /// once; a link or a folder in its place is not it.
+    /// #10152: the mode is `peek/monitor`, read each time: said on, it is on;
+    /// said off, or never said, it is off at once.
     #[test]
-    fn the_flag_is_a_plain_file_looked_at_each_time() {
-        let dir = folder("flag");
-        let flag = dir.join(FLAG_NAME);
-        assert!(!flag_at(&flag));
-        std::fs::write(&flag, b"").unwrap();
-        assert!(flag_at(&flag));
-        std::fs::remove_file(&flag).unwrap();
-        assert!(!flag_at(&flag));
-        std::os::unix::fs::symlink(dir.join("elsewhere"), &flag).unwrap();
-        std::fs::write(dir.join("elsewhere"), b"").unwrap();
-        assert!(!flag_at(&flag));
-        std::fs::remove_file(&flag).unwrap();
-        std::fs::create_dir(&flag).unwrap();
-        assert!(!flag_at(&flag));
+    fn the_mode_is_read_from_the_bus_each_time() {
+        let dir = folder("mode");
+        let bus = lamp_bus::Bus::new(dir.join("bus")).unwrap();
+        assert!(!on_in(&bus));
+        let mut out = bus
+            .publisher_declared(
+                lamp_msgs::PeekMonitor::TOPIC,
+                &lamp_msgs::PeekMonitor::declaration(),
+                "peek",
+            )
+            .unwrap();
+        let mut say = |on: bool| {
+            out.publish_json(1, &lamp_msgs::PeekMonitor { on }).unwrap();
+        };
+        say(true);
+        assert!(on_in(&bus));
+        say(false);
+        assert!(!on_in(&bus));
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -269,17 +280,21 @@ mod tests {
         std::fs::remove_dir_all(dir).unwrap();
     }
 
-    /// #9211: the flag is looked at for every hand-over, so one removed
+    /// #9211: the mode is read for every hand-over, so monitor mode ended
     /// between two (mid-turn) stops the next: nothing connects.
     #[test]
-    fn the_flag_removed_stops_the_next_hand_over() {
+    fn the_mode_ended_stops_the_next_hand_over() {
         let dir = folder("midturn");
-        let (flag, path) = (dir.join(FLAG_NAME), dir.join(WORDS_SOCKET_NAME));
+        let path = dir.join(WORDS_SOCKET_NAME);
         let listener = UnixListener::bind(&path).unwrap();
         listener.set_nonblocking(true).unwrap();
-        std::fs::write(&flag, b"").unwrap();
+        let mode = std::sync::Arc::new(AtomicBool::new(true));
+        let on = {
+            let mode = mode.clone();
+            move || mode.load(Ordering::Acquire)
+        };
         let first = line("voice/exchange", &serde_json::json!({"request": 1}));
-        assert!(send_from(&flag, &path, &first, |_| true));
+        assert!(send_when(&on, &path, &first, |_| true));
         let (mut stream, _) = listener.accept().unwrap();
         stream.set_nonblocking(false).unwrap();
         let mut got = String::new();
@@ -289,9 +304,12 @@ mod tests {
             serde_json::from_str::<serde_json::Value>(&got).unwrap(),
             serde_json::json!({"topic": "voice/exchange", "message": {"request": 1}})
         );
-        std::fs::remove_file(&flag).unwrap();
-        assert!(!send_from(&flag, &path, &first, |_| true));
-        assert!(listener.accept().is_err(), "connected with the flag gone");
+        mode.store(false, Ordering::Release);
+        assert!(!send_when(&on, &path, &first, |_| true));
+        assert!(
+            listener.accept().is_err(),
+            "connected with monitor mode off"
+        );
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -301,10 +319,9 @@ mod tests {
     #[test]
     fn a_hand_over_never_waits_on_lamp_peek() {
         let dir = folder("stuck");
-        let (flag, path) = (dir.join(FLAG_NAME), dir.join(WORDS_SOCKET_NAME));
-        std::fs::write(&flag, b"").unwrap();
+        let path = dir.join(WORDS_SOCKET_NAME);
         // Nobody listening: queued at once, the thread finds no socket.
-        let nobody = Handover::spawn(flag.clone(), path.clone(), |_| true).unwrap();
+        let nobody = Handover::spawn(|| true, path.clone(), |_| true).unwrap();
         let began = std::time::Instant::now();
         for _ in 0..QUEUED {
             nobody.hand(b"{}".to_vec());
@@ -312,10 +329,14 @@ mod tests {
         assert!(began.elapsed() < Duration::from_millis(100));
         // A listener that hangs the thread (here: its check takes 2 s).
         let _listener = UnixListener::bind(&path).unwrap();
-        let stuck = Handover::spawn(flag.clone(), path.clone(), |_| {
-            std::thread::sleep(Duration::from_secs(2));
-            false
-        })
+        let stuck = Handover::spawn(
+            || true,
+            path.clone(),
+            |_| {
+                std::thread::sleep(Duration::from_secs(2));
+                false
+            },
+        )
         .unwrap();
         let began = std::time::Instant::now();
         let queued = (0..100).filter(|_| stuck.hand(b"{}".to_vec())).count();

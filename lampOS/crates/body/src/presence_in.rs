@@ -3,19 +3,17 @@
 //! lamp-eyes, `docs/presence.md`), a face seen or a voice said to the lamp
 //! within 20 s, or nobody for how long.
 //!
-//! Read only with `LAMP_BODY_PRESENCE=on`, from the topic's kept value at
+//! Read only with presence, from the topic's kept value at
 //! most once a second. Someone is there while the eyes say so, and for
 //! [`GRACE_S`] after: someone reading face down is not seen. A value past
 //! its life (`RoomPresence::LASTS`), from the future, past its own life on
 //! the bus or not valid is nobody: with the camera closed nothing is said,
-//! and the lamp folds as it does today. Off: nobody, always.
+//! and the lamp folds as it does today.
 
 use lamp_bus::{Bus, Message};
 use lamp_msgs::RoomPresence;
 use std::time::{Duration, Instant};
 
-/// The switch, the body's alone: off unless exactly `on`.
-pub const SWITCH: &str = "LAMP_BODY_PRESENCE";
 pub const TOPIC: &str = RoomPresence::TOPIC;
 const LOOK_EVERY: Duration = Duration::from_secs(1);
 /// Nobody seen or heard for less than this is still someone there: a
@@ -23,15 +21,6 @@ const LOOK_EVERY: Duration = Duration::from_secs(1);
 /// ponytail: one number for every desk; per-person timing if a ROW shows
 /// lamps folding over someone still working.
 pub const GRACE_S: u32 = 120;
-
-/// Whether the switch's value turns it on: only `on`.
-pub fn enabled(value: Option<&str>) -> bool {
-    value == Some("on")
-}
-
-pub fn enabled_from_environment() -> bool {
-    enabled(std::env::var(SWITCH).ok().as_deref())
-}
 
 /// Whether `message`, read at `now_us` (this boot's monotonic clock), says
 /// someone is at the lamp or was within [`GRACE_S`].
@@ -105,14 +94,6 @@ mod tests {
         let message = bus.latest(TOPIC).unwrap().unwrap();
         let _ = std::fs::remove_dir_all(root);
         message
-    }
-
-    #[test]
-    fn only_on_turns_it_on() {
-        assert!(enabled(Some("on")));
-        for value in [None, Some("off"), Some("1"), Some("ON"), Some("")] {
-            assert!(!enabled(value), "{value:?}");
-        }
     }
 
     /// Someone, or nobody for under two minutes, said within the value's

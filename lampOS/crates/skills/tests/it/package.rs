@@ -675,6 +675,29 @@ fn a_disabled_core_stays_in_inventory_and_cannot_be_packaged_replaced_or_removed
         "kind = \"core\"",
         "kind = \"installable\"",
     );
+    // Only core skills may have limits alone. Supply a valid installable
+    // manifest to exercise the independent protection against replacement.
+    assert!(load(&replacement).unwrap_err().contains("needs a trigger"));
+    fs::write(
+        replacement.join("skill.toml"),
+        r#"
+kind = "installable"
+version = "1.0.0"
+[permissions]
+topics = ["voice/state"]
+body = true
+[trigger]
+topic = "voice/state"
+field = "state"
+equals = "resting"
+[ask]
+policy = "nudge"
+[[do]]
+body = { gesture = "nod" }
+"#,
+    )
+    .unwrap();
+    load(&replacement).unwrap();
     assert!(
         package::install(&skills, None, &replacement)
             .unwrap_err()
@@ -942,7 +965,10 @@ fn a_list_says_each_skills_name_kind_version_and_what_it_may_use() {
             "speak, light, body, camera"
         ]
     );
-    assert_eq!(&columns(lines[2])[..3], ["stuffy-air", "core", "1.0.0"]);
+    assert_eq!(
+        &columns(lines[2])[..3],
+        ["stuffy-air", "installable", "1.0.0"]
+    );
     assert!(
         columns(lines[2])[3]
             .starts_with("not loaded: not permitted: body.gesture needs body = true"),

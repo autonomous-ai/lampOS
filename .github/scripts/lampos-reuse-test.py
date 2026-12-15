@@ -35,7 +35,27 @@ def world():
             {"key": KEY + "0", "ref": "refs/pull/900/merge"}]},  # another key: a prefix match
         f"git/commits/{TESTED}": {"tree": {"sha": TREE}, "parents": [{"sha": BASE}, {"sha": HEAD}]},
         f"git/commits/{PUSH}": {"tree": {"sha": TREE}, "parents": [{"sha": BASE}, {"sha": HEAD}]},
+        # No merge group ran on the push: the train path decides.
+        f"actions/workflows/lampos-arm64.yml/runs?event=merge_group&head_sha={PUSH}&per_page=30": {"workflow_runs": []},
     }
+
+
+def queued():
+    """lamp-voice's merge queue pushed its group's own commit PUSH, whose ARM64 run 8 built and tested it."""
+    w = world()
+    job = lambda name: {"name": name, "conclusion": "success"}  # noqa: E731
+    w[f"actions/workflows/lampos-arm64.yml/runs?event=merge_group&head_sha={PUSH}&per_page=30"] = {"workflow_runs": [
+        {"id": 8, "run_attempt": 1, "head_sha": PUSH, "head_branch": f"gh-readonly-queue/lamp-voice/pr-901-{BASE}",
+         "event": "merge_group", "path": reuse.WORKFLOW, "repository": {"full_name": REPO},
+         "status": "completed", "conclusion": "success"}]}
+    w["actions/runs/8/attempts/1/jobs?per_page=100"] = {"jobs": [job(reuse.BUILD), job(reuse.RELEASE)] + [
+        job(f"{reuse.ARM64}{i}/3)") for i in (1, 2, 3)]}
+    w["actions/runs/8/artifacts?per_page=100"] = {"artifacts": [
+        {"name": f"lampos-arm64-{PUSH}", "expired": False},
+        {"name": f"lampos-arm64-tested-{PUSH}", "expired": False},
+        {"name": f"lampos-arm64-cache-key-build-{KEY}", "expired": False},
+        {"name": "lampos-arm64-cache-key-release-none", "expired": False}]}
+    return w
 
 
 def decide(w):
@@ -132,5 +152,32 @@ for field, value in (("head_branch", "first/train-901"), ("event", "push")):
     w = world()
     w[f"actions/workflows/lampos-arm64.yml/runs?event=pull_request&head_sha={HEAD}&per_page=30"]["workflow_runs"][0][field] = value
     refused(w, "no ARM64 run")
+
+# lamp-voice's merge queue: the group's own commit, built and tested by its run, is published from that run.
+run_id, artifact, _ = decide(queued())
+assert (run_id, artifact) == (8, f"lampos-arm64-{PUSH}")
+
+# A group whose run failed, or lost a test runner, or named another commit as tested, or lost its artifact, or
+# restored a cache not lamp-voice's: refused, never the train path.
+w = queued()
+w[f"actions/workflows/lampos-arm64.yml/runs?event=merge_group&head_sha={PUSH}&per_page=30"]["workflow_runs"][0]["conclusion"] = "failure"
+refused(w, "merge group")
+w = queued()
+w["actions/runs/8/attempts/1/jobs?per_page=100"]["jobs"].pop()
+refused(w, "merge group")
+w = queued()
+w["actions/runs/8/artifacts?per_page=100"]["artifacts"][1]["name"] = f"lampos-arm64-tested-{TESTED}"
+refused(w, "as tested")
+w = queued()
+w["actions/runs/8/artifacts?per_page=100"]["artifacts"][0]["expired"] = True
+refused(w, "absent or expired")
+w = queued()
+w[f"actions/caches?key={KEY}&per_page=100"] = {"actions_caches": [{"key": KEY, "ref": "refs/heads/gh-readonly-queue/lamp-voice/pr-901"}]}
+refused(w, "not lamp-voice's alone")
+
+# A run on another branch (not the queue's) is no merge group's: the train path decides.
+w = queued()
+w[f"actions/workflows/lampos-arm64.yml/runs?event=merge_group&head_sha={PUSH}&per_page=30"]["workflow_runs"][0]["head_branch"] = "pipeline/x"
+assert decide(w)[0] == 7
 
 print("lampos-reuse: every decision as expected")

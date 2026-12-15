@@ -8,8 +8,7 @@
 //!
 //! **Behind [`SWITCH`].** `LAMP_HERMES_GATEWAY=on` exactly, in lamp-update's
 //! environment or the carried `/etc/lampOS/update.env`, on in the product
-//! by that file (with lamp-tasks' `LAMP_TASKS_HERMES_DIRECT` on in its
-//! product unit). Off, nothing of this is written,
+//! by that file (lamp-tasks speaks to it directly). Off, nothing of this is written,
 //! and a unit an earlier round wrote is disabled, stopped and taken out
 //! ([`after_round_off`]).
 //!
@@ -20,7 +19,7 @@
 //! every [`crate::openclaw_install::KEEP_EVERY`] between rounds
 //! ([`keep_between_rounds`]), both through [`crate::gateway_keeper`].
 //! OpenClaw's gateway follows the default with the switch on too (main:
-//! `LAMP_OPENCLAW_GATEWAY_BY_DEFAULT` read as on), so the two never run
+//! `LAMP_HERMES_GATEWAY` read as on), so the two never run
 //! side by side: the keeper reads the default once for both, stops the
 //! unwanted gateway first, and starts the wanted one only once the other
 //! is down.
@@ -137,7 +136,7 @@ pub const LAUNCHER_DIR: &str = "/run/lampos-gateway-bin";
 
 /// Hermes's own run line in its namespace script, which [`NS_EDITS`]
 /// replace with [`GATEWAY_RUN`].
-const RUN_LINE: &str = "exec /usr/bin/unshare --user --map-user=\"$U\" --map-group=\"$G\" /var/lib/lampos-hermes/.local/bin/hermes \"$@\"\n";
+pub(crate) const RUN_LINE: &str = "exec /usr/bin/unshare --user --map-user=\"$U\" --map-group=\"$G\" /var/lib/lampos-hermes/.local/bin/hermes \"$@\"\n";
 
 /// The gateway's run (after the `PATH` lines), in place of [`RUN_LINE`]:
 /// only `gateway run …`; [`LAUNCHER_DIR`] first on `PATH`; Hermes started
@@ -228,6 +227,24 @@ pub const NS_EDITS: [(&str, &str); 9] = [
 /// lamp-control's socket before it is bound
 /// ([`openclaw_install::WAIT_FOR_CONTROL`]), as OpenClaw's gateway has.
 pub fn ns_text(shown: Shown) -> String {
+    let mut text = base_text(shown);
+    for (from, to) in NS_EDITS {
+        text = text.replacen(from, to, 1);
+    }
+    text.replace("hermes-ns: ", "hermes-gateway-ns: ").replace(
+        "only inside the namespace /usr/local/bin/hermes makes",
+        "only inside the namespace lamp-hermes-gateway.service makes",
+    )
+}
+
+/// What [`ns_text`] starts from for `shown`, before [`NS_EDITS`]: Hermes's
+/// script with `shown`'s skills and tasks switches, and with the tasks
+/// switch on, no voice make's home, the pushed skills shown whenever they
+/// are there, and the wait for lamp-control's socket. Shared with the
+/// namespace of Codex and Claude Code installed on the app's tap
+/// ([`crate::tap_install::ns_text`], #9646 #9647), so a direct agent's
+/// namespace shows the lamp's sockets by the same switches as this one.
+pub fn base_text(shown: Shown) -> String {
     let mut text = hermes_install::ns_text(shown.skills, shown.tasks);
     if shown.tasks {
         text = text.replacen(hermes_install::NS_HOME_LINE, "", 1);
@@ -242,13 +259,7 @@ pub fn ns_text(shown: Shown) -> String {
             1,
         );
     }
-    for (from, to) in NS_EDITS {
-        text = text.replacen(from, to, 1);
-    }
-    text.replace("hermes-ns: ", "hermes-gateway-ns: ").replace(
-        "only inside the namespace /usr/local/bin/hermes makes",
-        "only inside the namespace lamp-hermes-gateway.service makes",
-    )
+    text
 }
 
 /// The unit's text. As OpenClaw's gateway's: `lampos`, always started again

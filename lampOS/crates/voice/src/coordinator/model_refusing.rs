@@ -1,11 +1,11 @@
-//! The model service refusing every turn (#4265, `LAMP_SECOND_REFUSED_HOLD`).
+//! The model service refusing every turn (#4265).
 //!
 //! On 29 Oct the relay's chat answered every round with 402 in under a
 //! second: the lamp said nothing to anyone, and setup failed its steps. With
 //! the switch, a turn that fails because a service refused it or could not
 //! be reached starts a refusal: the turns after it are listened to and never
 //! sent, as while only the voice service is down (#830), so the lamp says
-//! the recorded `voice_service_unreachable` line once and breathes its calm
+//! the recorded `voice_service_unreachable` line for each directed request and breathes its calm
 //! offline light; [`TRY_AGAIN_EVERY_US`] after the last refused turn, the
 //! lines are sent again to find the service back, until one's chat is
 //! refused again (a line heard as no words asks nothing, so it is no try:
@@ -24,17 +24,13 @@
 use super::*;
 use crate::provider_worker::{FailedStage, Fault};
 
-/// The switch, exactly `on`. Off unless set.
-pub(super) const ENVIRONMENT: &str = "LAMP_SECOND_REFUSED_HOLD";
-
-/// Whether the switch is on: [`ENVIRONMENT`] exactly `on`, or this
-/// thread's test setting.
+/// Whether turns are held while the model service refuses them: always on
+/// a lamp; in a test only when it asks ([`set_for_test`]).
 pub(super) fn switched_on() -> bool {
     #[cfg(test)]
-    if let Some(on) = FOR_TEST.with(std::cell::Cell::get) {
-        return on;
-    }
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
+    return FOR_TEST.with(std::cell::Cell::get).unwrap_or(false);
+    #[cfg(not(test))]
+    true
 }
 
 #[cfg(test)]
@@ -42,7 +38,7 @@ thread_local! {
     static FOR_TEST: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
 }
 
-/// This thread's switch, for a test; `None` reads the environment again.
+/// This thread's setting, for a test; `None` is off.
 #[cfg(test)]
 pub(super) fn set_for_test(on: Option<bool>) {
     FOR_TEST.with(|cell| cell.set(on));
@@ -50,17 +46,9 @@ pub(super) fn set_for_test(on: Option<bool>) {
 
 /// Whether a spoken line refused only by 429s (the usage limit among them)
 /// is sent all the same, for the route to do a plain light or volume ask
-/// with no model (`LAMP_LIMIT_LOCAL_ASKS`, #7346): that switch, with the
-/// down line that tells the limit and keeps other lines quiet
-/// (`LAMP_SECOND_DOWN_LINE`), and the owner's language English, the only
-/// one its words are matched in.
-pub(super) fn limit_local_on() -> bool {
-    crate::second_provider::limit_local::on()
-        && std::env::var(crate::second_provider::worker::DOWN_LINE_ENVIRONMENT)
-            .ok()
-            .as_deref()
-            == Some("on")
-        && crate::language::at_start().is_none()
+/// without the model (#7346). Only English has the local vocabulary.
+pub(super) fn english_at_limit() -> bool {
+    crate::language::at_start().is_none()
 }
 
 /// While refusing, one turn is sent to find the service back this often.
@@ -122,7 +110,7 @@ impl ModelRefusing {
                 if !self.said.contains(&kind) {
                     self.said.push(kind);
                     eprintln!(
-                        "lamp-voice: request {request}: the model service refused the turn ({kind}); turns are held and the lamp says so, and sent again {} s after the last refused one, until one is refused (LAMP_SECOND_REFUSED_HOLD)",
+                        "lamp-voice: request {request}: the model service refused the turn ({kind}); turns are held and the lamp says so, and sent again {} s after the last refused one, until one is refused",
                         TRY_AGAIN_EVERY_US / 1_000_000
                     );
                 }
@@ -151,7 +139,7 @@ impl ModelRefusing {
     }
 
     /// Refusing, and only ever with 429s ("rate_limited"), the usage
-    /// limit's status ([`limit_local_on`]).
+    /// limit's status ([`english_at_limit`]).
     pub(super) fn only_rate_limited(&self) -> bool {
         self.refusing() && self.said.iter().all(|kind| *kind == "rate_limited")
     }
@@ -313,7 +301,7 @@ mod tests {
         assert!(!well.holds(6) && well.health(6).is_none());
     }
 
-    /// `LAMP_LIMIT_LOCAL_ASKS` (#7346): the coordinator sends a spoken line
+    /// (#7346): the coordinator sends a spoken line
     /// held only for 429s (the usage limit's status), so the route can do a
     /// plain light or volume ask with no model; a refusal that is or was
     /// ever anything else (a 402, a key, unreachable) still holds it.

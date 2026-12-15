@@ -239,7 +239,7 @@ pub struct NewsWords {
     #[serde(default = "failed_no_prompt")]
     pub failed_no_prompt: String,
     /// ...or did not, as the session the router chose for it on
-    /// `{computer}` is busy (lamp-tasks' `agent_busy`, `serve --route`):
+    /// `{computer}` is busy (lamp-tasks' `agent_busy`):
     /// nothing was typed into it, and no new one was started. A skill
     /// without it says the built-in words.
     #[serde(default = "failed_busy")]
@@ -253,7 +253,7 @@ pub struct NewsWords {
     #[serde(default = "failed_closed")]
     pub failed_closed: String,
     /// ...or as reopening it could not be confirmed yet (lamp-tasks'
-    /// `session_resume_unconfirmed`, `LAMP_TASKS_RESUME_CLOSED`): the same,
+    /// `session_resume_unconfirmed`): the same,
     /// and that they may try again in a moment. A skill without it says
     /// the built-in words.
     #[serde(default = "failed_closed_soon")]
@@ -304,7 +304,7 @@ pub struct NewsWords {
     pub joined_asked: String,
     /// Said after [`Self::joined`] or [`Self::joined_asked`] for a session
     /// that was closed and reopened for the work (lamp-tasks'
-    /// `LAMP_TASKS_RESUME_CLOSED`, `dispatch.joined.resumed`): with its earlier
+    /// `dispatch.joined.resumed`): with its earlier
     /// conversation...
     #[serde(default = "joined_reopened")]
     pub joined_reopened: String,
@@ -503,6 +503,14 @@ pub const STOP_CANNOT_STOP_LINE: &str =
 pub const STOP_NOT_RUNNING_LINE: &str = "That one had already finished.";
 /// No work handed over is going now.
 pub const STOP_NOTHING_RUNNING_LINE: &str = "Nothing is running right now.";
+/// None of the work going was handed over on the speaker's own yes
+/// (#8995): another person's is never named or stopped.
+pub const STOP_NOTHING_OF_YOURS_LINE: &str = "Nothing you asked for is running right now.";
+/// The speaker is not known as the lamp's owner (#8995): a stop is only
+/// for work handed over on the speaker's own yes, so nothing is read or
+/// stopped.
+pub const STOP_NOT_KNOWN_LINE: &str =
+    "I can only stop work for the person who asked for it, and I can't tell who's asking.";
 /// The tasks part can't take the stop this moment (`busy`: the work is
 /// being handed over right now, or it has as many stops waiting as it
 /// takes): nothing was stopped, and nothing was asked of the work.

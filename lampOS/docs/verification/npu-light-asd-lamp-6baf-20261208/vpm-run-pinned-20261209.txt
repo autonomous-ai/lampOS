@@ -1,0 +1,26 @@
+# asd_npu_compare.py on lamp-6baf's raw outputs (vpm_run, 9 Dec 05:05), the pinned 14-meeting fine-tune
+# (asd_visual_conv3d_int16.nb d453045d..., asd_audio_int16.nb 3dc7122c...), the 12 one-second chunks of AMI IS1009a
+# (6 talking, 6 silent); from lamp-vision-evals data/attention-climb-20261208/asd-npu-ft2/lamp/compare.txt
+chunk talk vis_cos vis_max|d| aud_cos aud_max|d| score_onnx score_npu score_max|d| frames_flipped_at_0
+c00 1.00 1.00000 0.00507 1.00000 0.00113 2.17870 2.17865 0.00027 0
+c01 1.00 1.00000 0.00276 1.00000 0.00109 2.07188 2.07214 0.00064 0
+c02 1.00 1.00000 0.00422 1.00000 0.00107 0.85493 0.85405 0.00105 0
+c03 1.00 1.00000 0.00462 1.00000 0.00077 2.61484 2.61517 0.00123 0
+c04 1.00 1.00000 0.00298 1.00000 0.00095 2.87468 2.87464 0.00042 0
+c05 0.88 1.00000 0.00272 1.00000 0.00090 2.72046 2.72052 0.00045 0
+c06 0.00 1.00000 0.00500 1.00000 0.00100 -2.30085 -2.30120 0.00048 0
+c07 0.00 1.00000 0.00313 1.00000 0.00086 -2.04247 -2.04211 0.00072 0
+c08 0.00 1.00000 0.00516 1.00000 0.00084 -3.25943 -3.25976 0.00077 0
+c09 0.00 1.00000 0.00447 1.00000 0.00084 -2.69938 -2.69879 0.00077 0
+c10 0.04 1.00000 0.00271 1.00000 0.00121 -1.73701 -1.73688 0.00037 0
+c11 0.00 1.00000 0.00407 1.00000 0.00186 0.52434 0.52476 0.00069 0
+worst: vis cos 0.9999997615814209 aud cos 0.9999998807907104 score max|d| 0.0012276172637939453 frames flipped 0 of 300
+asd_visual_conv3d_int16 timing loops 200 run_us p50 298918 p95 354430 profile_us p50 298402
+asd_audio_int16 timing loops 200 run_us p50 2132 p95 2215 profile_us p50 2027
+
+# run.log, the lamp's side (run_on_lamp.sh)
+asd_audio_int16: 12 runs, 0 failed
+asd_audio_int16: 200 timing loops on c00
+asd_visual_conv3d_int16: 12 runs, 0 failed
+asd_visual_conv3d_int16: 200 timing loops on c00
+outputs in /var/tmp/asd-ft2-check/out

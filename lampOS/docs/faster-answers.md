@@ -481,6 +481,44 @@ lamp-4ace's 600 ms and no end-of-turn model this cannot happen (no answer
 has come sooner than 0.85 s after the end); with the model holding an
 unfinished turn to 1.5 s it can.
 
+### Recorded only: the line's speech at the confirming moment (#9697)
+
+This is the anchored check's coordinator side, record-only. It's Core Loop's part 2 in #9697 c7628607902.
+
+The second route's anchored shadow (#10294) says when a check on a hearing alone would have ruled a call. In a busy room
+that is often seconds before the confirming moment, because the line is everyone's and the lamp waits for the room to
+stop. Whether answering at the anchored ruling would have been good depends on what was said after it, and only the
+coordinator hears that. So at each line's confirming moment, whether its end went early or not, it tells the line's
+speech as its detector heard it:
+
+```
+lamp-voice: request 7: its line's speech at the confirming moment: spans_ms_before=8600-7800,7210-5600,5210-600 speech_ms=7020 dropped=0 end_sent_early=false at_us=9600000 (shadow, #9697)
+```
+
+- **`spans_ms_before`:** each run of speech blocks, as ms before the confirming moment it began and ended, oldest first.
+  Blocks closer than 250 ms are one span.
+- **Bounds:** at most 24 spans and 30 s back, like the second route's line. `dropped` counts what was let go.
+- **`at_us`:** the confirming moment on the coordinator's monotonic clock, as the trace's `answer_first_audio` has it.
+- The same goes to the trace as `line_speech_shadow`.
+- **What is told:** numbers only, no words. Nothing a person hears changes, and no switch is read. A line thrown out as a
+  sound tells nothing.
+
+**How it is read** (offline, per call, by its request number):
+- **The anchored ruling** comes from the request's anchored line (#10294, `name_rule.rs`: `lamp-voice second: request N:
+  anchored check: … saved_ms=S …`). That line carries no clock of its own, and is said when the line's own ruling
+  is made, so on the journal's clock **the anchored ruling is that line's time less `saved_ms`**. A `saved_ms=none`
+  (a read given up) has no anchored ruling.
+- **The join:** the two lines share the request number `N`, and both times are the journal's. The speech spans sit at
+  this line's journal time less each span's `spans_ms_before`. Its `at_us` is for the trace's records
+  (`answer_first_audio`), on the coordinator's monotonic clock, which the anchored line doesn't carry (Reviewer 3's
+  P3 on #10306).
+- **Spoke over:** the speech in the spans after the anchored ruling is what an answer begun then would have been said
+  over. That's the kit's "spoke over a person".
+- **The question's end:** the first pause after the anchored ruling is where the caller's question likely ended.
+- **Time saved:** the confirming moment less the anchored ruling.
+- If that trade is ever taken, the coordinator would take "call ruled at t, its question ended at t'" from the worker as
+  this request's confirming moment. Nothing here does that.
+
 ## 3. A shorter hold before the first sound
 
 The lamp holds the first sound of an answer for at most 350 ms, less when
@@ -1034,9 +1072,7 @@ after our endpoint.
   Gemini's own detection off (`automaticActivityDetection` disabled,
   `crates/gemini/src/wire.rs`), so our `activityEnd` is the only end. The
   worker passes the coordinator's end on at once (`ProviderInput::End`,
-  `provider_worker.rs`), unless `LAMP_RESEND_LOST_LINE` is set, when it
-  keeps the end while a lost line's blocks are sent again; that switch is
-  off on lamp-4ace. The session writes it at once (`Command::End` and
+  `provider_worker.rs`). The session writes it at once (`Command::End` and
   `commit()`, `crates/gemini/src/session.rs`), except while an earlier
   response's barrier is up, when it is held and the journal says for how
   long (`end_withheld_ms`). That hold covered 2 short asks a day, and 1 of
@@ -1064,9 +1100,9 @@ call.
 
 Both of #1608's switches for the end-of-turn worker are on in lamp-4ace's
 unit and stay, and since 22 Oct in the product and template units too (the
-first builder's yes on #2602, 15:0x): `LAMP_TURN_END_NO_SPIN=on` (its ONNX Runtime threads do not
-spin while they wait) and `LAMP_TURN_END_PRIORITY=10` (it lowers itself to
-round-robin 10 under the voice's 20), so the voice's capture and `lamp-name`
+first builder's yes on #2602, 15:0x), and since 11 Dec they are always on, with no switch: its ONNX Runtime threads do not
+spin while they wait, and it lowers itself to
+round-robin 10 under the voice's 20 (`WORKER_PRIORITY`), so the voice's capture and `lamp-name`
 get their cores back from a verdict at once. The first builder's battery
 `mon-te-0840` on voice `5b8295c70` (`b2688bfd390e`), 08:40:59 to 08:56:50
 +07 with both on, held against that morning's baseline (`base-0537`, both

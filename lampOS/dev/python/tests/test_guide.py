@@ -123,8 +123,13 @@ def test_the_one_install_line_is_the_releases_wheel_from_github():
     # advance before its wheel is published; never point a new developer at a missing release.
     # Advance this pin with the guide only after that release's install has been verified.
     blocks = re.findall(r"^```sh\n(.*?)^```$", GUIDE.read_text(), re.S | re.M)
-    lines = [line for block in blocks for line in block.splitlines() if line.startswith("pip install")]
-    assert lines == [_version.install_line("0.1.56")]
+    lines = [
+        line.removeprefix("uv ")  # step 1 installs with uv, which fetches its own Python
+        for block in blocks
+        for line in block.splitlines()
+        if line.startswith(("pip install", "uv pip install"))
+    ]
+    assert lines == [_version.install_line("0.1.106")]
 
 
 def test_every_output_block_says_it_is_what_the_command_prints():

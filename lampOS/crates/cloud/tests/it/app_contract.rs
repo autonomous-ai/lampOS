@@ -41,7 +41,7 @@ const READ: &[(&str, &str, Type)] = &[
     // carries it: an app that missed `onboarding.done` opens Skills on it.
     ("system.info", "onboarding_done_at", Type::Whole),
     // This lamp will send `onboarding.done` (Mobile's ask on #5824): said
-    // only with LAMP_APP_ONBOARDING_DONE on, so the app waits for the event
+    // only with a state folder, so the app waits for the event
     // on such a lamp alone.
     ("system.info", "onboarding_done_supported", Type::Flag),
     // This lamp will send `onboarding.step` as each walk step ends (#5979),
@@ -51,7 +51,7 @@ const READ: &[(&str, &str, Type)] = &[
     // (#6076), with the same switch.
     ("system.info", "onboarding_page_supported", Type::Flag),
     // This lamp sends `update.started` and `update.ended` (#6284): said only
-    // with LAMP_APP_UPDATE_EVENTS on.
+    // with a state folder.
     ("system.info", "update_events_supported", Type::Flag),
     // Which page contract (#6366): 2 is per-tap Add and the `done` page.
     ("system.info", "onboarding_page_version", Type::Whole),
@@ -211,9 +211,7 @@ fn each_field_the_apps_page_reads_is_there_with_the_type_it_takes() {
         update_page: false,
         update_checks: Default::default(),
         restart: None,
-        guard: None,
         make_skill: None,
-        write_skill: None,
         share: None,
         services: None,
         control: None,
@@ -288,7 +286,7 @@ fn each_field_the_apps_page_reads_is_there_with_the_type_it_takes() {
 /// The Lamp 2 page's faces (#2192, `face.list` and `face.remove`): what it
 /// reads of each, by name and type, from `lamp-cloud`'s own answer to a
 /// stand-in for the eyes' request socket, in V1's envelope. Without
-/// `LAMP_FACES_PAGE` the kinds aren't on this lamp, and the page shows no
+/// that socket the kinds aren't on this lamp, and the page shows no
 /// row.
 #[test]
 fn the_faces_page_reads_names_and_removes_one() {
@@ -332,9 +330,7 @@ fn the_faces_page_reads_names_and_removes_one() {
         update_page: false,
         update_checks: Default::default(),
         restart: None,
-        guard: None,
         make_skill: None,
-        write_skill: None,
         share: None,
         services: None,
         control: None,
@@ -430,7 +426,7 @@ fn schedule(socket: &PathBuf, replies: Vec<(&'static str, Value)>) -> std::threa
     })
 }
 
-/// #2195 (Mobile on #1396): with `LAMP_APP_SCHEDULE=on`, the app's Lamp 2
+/// #2195 (Mobile on #1396): with the schedule's socket, the app's Lamp 2
 /// page reads the lamp's timers and reminders, each as the lamp keeps it,
 /// and cancels one, through lamp-schedule (a stand-in here) and the client
 /// the voice's own reminder functions use. Its refusals are its fixed
@@ -499,9 +495,7 @@ fn schedule_list_and_cancel_answer_with_the_switch_and_are_not_here_without() {
         update_page: false,
         update_checks: Default::default(),
         restart: None,
-        guard: None,
         make_skill: None,
-        write_skill: None,
         share: None,
         services: None,
         control: None,
@@ -631,9 +625,7 @@ fn face_remove_entirely_cancels_the_persons_reminders() {
         update_page: false,
         update_checks: Default::default(),
         restart: None,
-        guard: None,
         make_skill: None,
-        write_skill: None,
         share: None,
         services: None,
         control: None,
@@ -673,7 +665,7 @@ fn face_remove_entirely_cancels_the_persons_reminders() {
 /// #2194: `update.status` for the Lamp 2 page, from lamp-update's kept
 /// `update/status` on the bus, with the field types the app takes; `now`
 /// is `unknown` before lamp-update has said anything, and without
-/// `LAMP_APP_UPDATE=on` the kind is not here.
+/// the update page the kind is not here.
 #[test]
 fn the_software_update_is_answered_from_lamp_updates_status() {
     let root = PathBuf::from(format!("/tmp/lcu-{}", std::process::id()));
@@ -698,9 +690,7 @@ fn the_software_update_is_answered_from_lamp_updates_status() {
         update_page: true,
         update_checks: Default::default(),
         restart: None,
-        guard: None,
         make_skill: None,
-        write_skill: None,
         share: None,
         services: None,
         control: None,
@@ -940,7 +930,7 @@ fn the_software_update_is_answered_from_lamp_updates_status() {
 }
 
 /// #6240: the lamp's agents in `update.status`, with the field types the
-/// app takes, only with `LAMP_APP_ENGINES=on` beside `LAMP_APP_UPDATE=on`;
+/// app takes;
 /// `engines.install` in the reply the app reads, refused for an agent that
 /// is not missing or failed, and not here without the switch.
 #[test]
@@ -967,9 +957,7 @@ fn the_lamps_agents_are_answered_and_a_missing_one_installed() {
         update_page: true,
         update_checks: lamp_cloud::update::Checks::with_engines(true),
         restart: None,
-        guard: None,
         make_skill: None,
-        write_skill: None,
         share: None,
         services: None,
         control: None,
@@ -1147,9 +1135,7 @@ fn a_restart_from_the_app_is_the_helpers_answered_first_and_refused_under_an_upd
         update_page: false,
         update_checks: Default::default(),
         restart: Some(socket),
-        guard: None,
         make_skill: None,
-        write_skill: None,
         share: None,
         services: None,
         control: None,
@@ -1230,9 +1216,7 @@ fn a_shutdown_from_the_app_is_the_helpers_answered_once_and_refused_under_an_upd
         update_page: false,
         update_checks: Default::default(),
         restart: None,
-        guard: None,
         make_skill: None,
-        write_skill: None,
         share: None,
         services: None,
         control: None,
@@ -1341,9 +1325,7 @@ fn mic_get_says_who_muted_the_lamp_only_while_muted() {
         update_page: false,
         update_checks: Default::default(),
         restart: None,
-        guard: None,
         make_skill: None,
-        write_skill: None,
         share: None,
         services: None,
         control: None,
@@ -1424,12 +1406,9 @@ fn mic_get_says_who_muted_the_lamp_only_while_muted() {
     let _ = std::fs::remove_dir_all(root);
 }
 
-/// `LAMP_SIGNED_OUT`: `system.info` and `lamp.health` read the state from
-/// `account/state`. No state at all (an older lamp-cloud), a state of signed
-/// in, and the switch off (the state said for the voice alone, with
-/// `LAMP_SERVICES=on`) say no field.
+/// Service login state stays off the app's status messages.
 #[test]
-fn system_info_and_health_say_signed_out_only_while_the_bus_says_so() {
+fn system_info_and_health_omit_account_even_while_the_bus_reports_sign_out() {
     use lamp_msgs::{AccountState, Health};
     let root = tempfile::tempdir().unwrap();
     let places = lamp(&root.path().to_path_buf());
@@ -1462,9 +1441,7 @@ fn system_info_and_health_say_signed_out_only_while_the_bus_says_so() {
         update_page: false,
         update_checks: Default::default(),
         restart: None,
-        guard: None,
         make_skill: None,
-        write_skill: None,
         share: None,
         services: None,
         control: None,
@@ -1504,13 +1481,8 @@ fn system_info_and_health_say_signed_out_only_while_the_bus_says_so() {
             },
         )
         .unwrap();
-    // The switch off: said on the bus for the voice, not to the app.
-    lamp_cloud::signed_out::tell_the_app(false);
     assert!(said(&mut real, "system.info").get("account").is_none());
     assert!(said(&mut real, "lamp.health").get("account").is_none());
-    lamp_cloud::signed_out::tell_the_app(true);
-    assert_eq!(said(&mut real, "system.info")["account"], "signed_out");
-    assert_eq!(said(&mut real, "lamp.health")["account"], "signed_out");
 }
 
 /// #7447: `lamp.health` passes `lamp/health`'s `items` and `missing`
@@ -1569,9 +1541,7 @@ fn health_passes_every_part_and_the_missing_ones_through() {
         update_page: false,
         update_checks: Default::default(),
         restart: None,
-        guard: None,
         make_skill: None,
-        write_skill: None,
         share: None,
         services: None,
         control: None,

@@ -1,4 +1,4 @@
-//! The relay's near addresses (`LAMP_RELAY_ROUTES=on`, #2882): the relay is
+//! The relay's near addresses (#2882): the relay is
 //! asked at `<llm_base_url>/v1/relay/routes`, with the route's key, which
 //! of its services a lamp should reach at a nearer address, and for how
 //! long the answer holds. Asked in the background, never on a turn's way;

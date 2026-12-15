@@ -1,6 +1,6 @@
 //! Room sound classes on `ears/classes` (#1669): speech, music and laughter
 //! scores from YAMNet over mic1, and a door (a door, a sliding door, a slam
-//! or a knock) and footsteps (#2562). Off unless `LAMP_EARS_CLASSES=on`, and
+//! or a knock) and footsteps (#2562). It runs only with the privacy route, and
 //! only with `LAMP_PRIVACY_CONTROLS=on` (docs/sound-events.md).
 //!
 //! Capture hands each admitted 20 ms block to a bounded queue and never waits:
@@ -14,7 +14,6 @@
 //! checked there against an independent NumPy specification.
 use crate::{
     BLOCK, RATE,
-    body_sounds::BodyScores,
     pcm::CaptureStamp,
     privacy::{Permit, PublicationGate},
 };
@@ -24,7 +23,6 @@ use lamp_msgs::{
 use rustfft::{Fft, FftPlanner, num_complex::Complex};
 use sha2::{Digest, Sha256};
 use std::{
-    cell::Cell,
     collections::VecDeque,
     io::Read,
     path::{Path, PathBuf},
@@ -37,34 +35,23 @@ use std::{
 };
 use tract_onnx::{model::ParseResult, prelude::*};
 
-/// Only an exact `on` selects it, as with the other Ears switches.
-pub fn enabled(classes: Option<&str>) -> bool {
-    classes == Some("on")
-}
-
-/// Whether the classifier starts, from its switch (`LAMP_EARS_CLASSES`),
-/// the privacy route (`LAMP_PRIVACY_CONTROLS`) and, on a lamp with no slide,
+/// Whether the classifier starts, from the privacy route (`LAMP_PRIVACY_CONTROLS`) and, on a lamp with no slide,
 /// the person's stored yes to room sounds ([`room_sounds_yes`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Start {
-    /// The switch is not exactly `on`: nothing to say.
-    Off,
-    /// The switch is on, but the route is neither `on` (a lamp with a
+    /// The route is neither `on` (a lamp with a
     /// slide) nor `no-slide`: it never runs, said once.
     NotOnThisRoute,
-    /// The switch is on, on a lamp with no slide, and no yes is stored
+    /// On a lamp with no slide, no yes is stored
     /// (the lead's decision, First on #1722 at 07:33): said once.
     NoYes,
     /// It starts.
     Start,
 }
 
-/// [`Start`] for `classes` and `route`; `yes` is asked only on a lamp with
-/// no slide, with the switch on.
-pub fn start(classes: Option<&str>, route: Option<&str>, yes: impl FnOnce() -> bool) -> Start {
-    if !enabled(classes) {
-        Start::Off
-    } else if crate::privacy::slide(route) {
+/// [`Start`] for `route`; `yes` is asked only on a lamp with no slide.
+pub fn start(route: Option<&str>, yes: impl FnOnce() -> bool) -> Start {
+    if crate::privacy::slide(route) {
         Start::Start
     } else if route != Some("no-slide") {
         Start::NotOnThisRoute
@@ -118,13 +105,6 @@ const SPEECH: usize = 0;
 const MUSIC: usize = 132;
 const LAUGHTER: usize = 13;
 const FOOTSTEPS: usize = 48;
-// The body sounds of a person (#7685), by `yamnet_class_map.csv`'s index:
-// Wheeze 37, Cough 42, Throat clearing 43, Sneeze 44, Sniff 45.
-const WHEEZE: usize = 37;
-const COUGH: usize = 42;
-const THROAT_CLEAR: usize = 43;
-const SNEEZE: usize = 44;
-const SNIFF: usize = 45;
 /// The door group, whose highest score is `door` (#2562): Door (348),
 /// Sliding door (351), Slam (352) and Knock (353). A knock on a door is
 /// AudioSet's Knock, not Door. Tap (354) is left out: desk taps and typing
@@ -421,14 +401,6 @@ impl tract_onnx::data_resolver::ModelDataResolver for PinnedData {
 
 pub struct Model {
     plan: Arc<TypedRunnableModel>,
-    /// Whether the body sounds are scored (`LAMP_EARS_BODY_SOUNDS=on`):
-    /// off, five sigmoids are not even taken.
-    body: bool,
-    /// The body scores of the patch `score` just scored (#7685), for the
-    /// detector in the same worker thread and no one else: they are never in
-    /// `SoundScores`, so never on `ears/classes`. Taken (and so cleared) once
-    /// per patch by `take_body`.
-    last_body: Cell<Option<BodyScores>>,
 }
 
 impl Model {
@@ -457,28 +429,10 @@ impl Model {
             .into_optimized()
             .and_then(|model| model.into_runnable())
             .map_err(said)?;
-        Ok(Self {
-            plan,
-            body: false,
-            last_body: Cell::new(None),
-        })
-    }
-
-    /// Score a person's body sounds too (#7685, `LAMP_EARS_BODY_SOUNDS=on`).
-    pub fn with_body_sounds(mut self, on: bool) -> Self {
-        self.body = on;
-        self
-    }
-
-    /// The body scores of the patch `score` scored last, once: the worker
-    /// hands them to the detector and to nothing else (#7685). None with the
-    /// switch off, or when that patch failed.
-    pub fn take_body(&self) -> Option<BodyScores> {
-        self.last_body.take()
+        Ok(Self { plan })
     }
 
     pub fn score(&self, features: &[f32]) -> Result<SoundScores, String> {
-        self.last_body.set(None);
         let input = Tensor::from_shape(&[1, 1, FRAMES, MELS], features)
             .map_err(|error| error.to_string())?;
         let output = self
@@ -494,15 +448,6 @@ impl Model {
         let logits = view
             .as_slice()
             .ok_or("classifier output is not contiguous")?;
-        if self.body {
-            self.last_body.set(Some(BodyScores {
-                cough: sigmoid(logits[COUGH]),
-                throat_clear: sigmoid(logits[THROAT_CLEAR]),
-                sneeze: sigmoid(logits[SNEEZE]),
-                sniff: sigmoid(logits[SNIFF]),
-                wheeze: sigmoid(logits[WHEEZE]),
-            }));
-        }
         Ok(SoundScores {
             speech: sigmoid(logits[SPEECH]),
             music: sigmoid(logits[MUSIC]),
@@ -510,7 +455,7 @@ impl Model {
             // dropped (the owner, 21 Oct); kept, it is one more sigmoid.
             laughter: sigmoid(logits[LAUGHTER]),
             // Guard mode's arrivals by sound (#2562), read only with
-            // LAMP_GUARD_SOUNDS=on in lamp-skills.
+            // lamp-skills' guard mode.
             door: door(logits),
             footsteps: sigmoid(logits[FOOTSTEPS]),
         })
@@ -708,10 +653,6 @@ impl Window {
 pub struct Classified {
     pub classes: SoundClasses,
     pub fence: u64,
-    /// The body sounds this patch held, told one by one on `ears/body`
-    /// (#7685); empty with the switch off, and only the pump publishes them,
-    /// under the same authority and age bound as the scores.
-    pub body: Vec<lamp_msgs::BodySound>,
 }
 
 impl Classified {
@@ -750,7 +691,6 @@ impl Status {
                 reason: self.reason,
             },
             fence: 0,
-            body: Vec::new(),
         });
     }
 
@@ -885,7 +825,6 @@ pub fn serve(
                             },
                         },
                         fence: patch.fence,
-                        body: Vec::new(),
                     });
                 }
                 Err(_) => {

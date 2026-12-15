@@ -24,6 +24,8 @@ StateDirectoryMode=0700
 ExecCondition=/opt/lampOS/setup/current/lamp-setup kit check
 # Each deployed program in a user, mount and PID namespace of its own, with its own /proc listing only its own
 # processes (util-linux's unshare, as the lamp's agents are started); one that can't be put in them doesn't start.
+# camera/image's folder: only the units that read the camera see it (#10152).
+InaccessiblePaths=-/run/lampos-eyes-image
 ExecStart=/opt/lampOS/bridge/current/lamp-bridge --app-namespaces
 Restart=on-failure
 RestartSec=5s
@@ -57,12 +59,12 @@ InaccessiblePaths=-/var/lib/lamp-journal -/var/lib/lampOS/voice -/var/lib/lampOS
 # The lamp's agents: their homes and their gateways' keys.
 InaccessiblePaths=-/var/lib/lampos-openclaw -/var/lib/lampos-hermes -/var/lib/lampos-hermes-gateway -/var/lib/lampos-agents
 # Private runtime folders: lamp-control's and the Store apps' door, the NPU's, peek's, seen's, the linked services',
-# the voice's, waking's and the records'; the photos, attachments, the eyes' kept sitting and frame link, the camera
+# the voice's, waking's and the records'; the photos, attachments, the eyes' kept sitting, the camera
 # helper's door, the app's skill-making door, and the servo port's and camera's locks.
 InaccessiblePaths=-/run/lampos-control -/run/lampos-apps -/run/lampos-npu -/run/lampos-peek -/run/lampos-phonon -/run/lampos-seen
 InaccessiblePaths=-/run/lampos-services -/run/lampos-voice -/run/lampos-waking -/run/lamp-records -/run/lampos-photos
-InaccessiblePaths=-/run/lampos-attachments -/run/lampos-eyes-kept -/run/lampos-eyes-frames -/run/lampos-eyes-camera
-InaccessiblePaths=-/run/lampos-app-make -/run/lampos-locks
+InaccessiblePaths=-/run/lampos-attachments -/run/lampos-eyes-kept -/run/lampos-eyes-camera
+InaccessiblePaths=-/run/lampos-app-make -/run/lampos-locks -/run/lampos-controls
 # Root's helpers, each a socket systemd holds: restart, Wi-Fi, own keys, settings and apps. The bridge calls none of
 # them (its lamp/socket reaches only the kit's own sockets). The skills' helper, /run/lampos-skills-manage, stays open:
 # skills/push, list and remove ask it, and it takes from the bridge only the kit's three requests, while Connect SDK is

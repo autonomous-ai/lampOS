@@ -211,12 +211,6 @@ pub struct Config {
     /// --push-wait`, #560). The watch's looks stay, as the backstop. Off
     /// unless set.
     pub push_wait: bool,
-    /// Hold Harness's own `watch` on each task the watch looks at, one a
-    /// task and at most `follow::MOST_FOLLOWED`, and read a task at once
-    /// when its agent settles (`serve --push-watch`, #5230). The watch's
-    /// looks stay, as the backstop, and `--push-wait` keeps the tasks no
-    /// watch follows. Off unless set.
-    pub push_watch: bool,
     /// Close the harness each task started once its answer is told and a
     /// read just before finds it idle on that turn (`serve --close-told`,
     /// #1390). Off unless set.
@@ -275,8 +269,7 @@ pub struct SetUpLater {
     /// computer is known offline, or its engine not found there or known not
     /// signed in ([`crate::readiness`]). Off unless set.
     pub engines: bool,
-    /// `LAMP_OPENCLAW_ON_LAMP=on` or `LAMP_HERMES_ON_LAMP=on` (#5978,
-    /// #6226), only with `engines`: the lamp's own machine is looked at
+    /// (#5978, #6226), only with `engines`: the lamp's own machine is looked at
     /// too, and kept as the target [`LAMP_TARGET`], with the lamp's engine
     /// ([`LampSide::order`]) its look says is installed. Harness signed out
     /// (#6407), the first of those installed here ([`LampSide::bin`]) is
@@ -284,7 +277,7 @@ pub struct SetUpLater {
     pub lamp: Option<LampSide>,
 }
 
-/// `LAMP_HERMES_ON_LAMP` (#5978): what lamp-tasks keeps for the lamp's own
+/// #5978: what lamp-tasks keeps for the lamp's own
 /// Hermes. `home` is `lampos`'s (Harness's) home, under which its work
 /// folder [`LAMP_PROJECT`] is made; `machines`
 /// the machines a named hand-over to the lamp looks among for its session,
@@ -294,9 +287,9 @@ pub struct SetUpLater {
 pub struct LampSide {
     pub home: PathBuf,
     pub machines: Arc<Mutex<SessionMachines>>,
-    /// The lamp's engines switched on, the one [`LAMP_ENGINE`] chooses
-    /// first (#6226; Hermes unless set, #6498): the lamp's target has the
-    /// first its look says is installed ([`lamp_order`]).
+    /// The lamp's engines switched on, Hermes first (#6226, #6498): the
+    /// lamp's target has the first its look says is installed
+    /// ([`lamp_order`]).
     pub order: Vec<EngineKind>,
     /// What the Harness lane tells the targets (#6226): a Harness too old
     /// for OpenClaw.
@@ -308,18 +301,16 @@ pub struct LampSide {
     pub bin: PathBuf,
     /// The owner's choice of the lamp's default engine in the app (#6492,
     /// [`ENGINE_DEFAULT_FILE`]): first in [`lamp_order`] while it is in
-    /// [`Self::order`], ahead of [`LAMP_ENGINE`]'s. Changed live, without a
-    /// restart (`app_engine_default`).
+    /// [`Self::order`]. Changed live, without a restart
+    /// (`app_engine_default`).
     pub app: Arc<Mutex<Option<EngineKind>>>,
-    /// [`LAMP_ENGINE`]'s engine, any Harness name it takes a task on
-    /// (#6492): the default after the app's choice, while Harness reports
-    /// it on the lamp. None: unset, or a name no engine has.
-    pub chosen: Option<EngineKind>,
     /// The engines Harness's engines look reports installed on the lamp's
     /// own machine (`harness machines engines`, the machine Harness marks
     /// `current`), in Harness's order, of those that take a task here
     /// ([`lamp_engine_offered`], #6492). Refreshed with each look; None
-    /// before one (or signed out, #6407): [`Self::order`] alone then.
+    /// before one: [`Self::order`] then, plus the direct engines whose
+    /// wrapper is here ([`lamp_order`]). Signed out (#6407), the engines
+    /// switched on whose program is here.
     pub reported: Arc<Mutex<Option<Vec<EngineKind>>>>,
     /// Whether the lamp offers only an engine lamp-update put in
     /// [`Self::bin`] (#6506): its program there is a wrapper carrying
@@ -329,10 +320,18 @@ pub struct LampSide {
     /// taken as the default, whatever Harness reports. On for a lamp
     /// ([`lamp_side`]); off in tests that place no wrapper.
     pub wrapped: bool,
+    /// The engines with no gateway whose direct switch is on (#9646,
+    /// #9647: Codex with `LAMP_TASKS_CODEX_DIRECT`, Claude Code with
+    /// `LAMP_TASKS_CLAUDE_DIRECT`): each is one of the lamp's engines while
+    /// its wrapper is here ([`installed_here`]), whatever Harness's last
+    /// look reported or before any, since lamp-tasks runs it itself
+    /// ([`lamp_order`]).
+    /// Empty: none, as before.
+    pub direct: Vec<EngineKind>,
 }
 
 impl LampSide {
-    /// Both engines on, Hermes first ([`LAMP_ENGINE`] unset, #6498).
+    /// Both engines on, Hermes first (#6498).
     pub fn new(home: PathBuf) -> Self {
         Self::with_order(home, vec![EngineKind::Hermes, EngineKind::Openclaw])
     }
@@ -345,9 +344,9 @@ impl LampSide {
             gateway: Default::default(),
             bin: PathBuf::from(LAMP_ENGINES_BIN),
             app: Default::default(),
-            chosen: None,
             reported: Default::default(),
             wrapped: false,
+            direct: Vec::new(),
         }
     }
 
@@ -357,11 +356,10 @@ impl LampSide {
         self.reported.lock().ok().and_then(|r| r.clone())
     }
 
-    /// Whether `engine` is switched on here (#6492): Hermes and OpenClaw
-    /// only with their own switch on ([`Self::order`]), OpenClaw not under
-    /// a Harness too old for it (#6226). Every other engine has no
-    /// switch of the lamp's: the switches are off-switches only, never the
-    /// list of the lamp's engines, which is Harness's.
+    /// Whether `engine` is the lamp's here (#6492): Hermes and OpenClaw
+    /// as [`Self::order`] has them, OpenClaw not under a Harness too old for
+    /// it (#6226). Every other engine is always here: the
+    /// list of the lamp's engines is Harness's.
     fn switched_on(&self, engine: EngineKind) -> bool {
         match engine {
             EngineKind::Hermes => self.order.contains(&engine),
@@ -457,17 +455,27 @@ pub fn read_openclaw_harness_again(
 /// (a lamp), a reported engine is one only while its program here is a
 /// wrapper lamp-update wrote ([`installed_here`], #6506). No engine is the lamp's by
 /// name here: Harness has many, and how each starts stays Harness's.
+/// Before or after a look has reported, a direct engine with its switch on
+/// ([`LampSide::direct`]) whose wrapper is here follows those engines when
+/// they don't already hold it (#9646, #9647): installed a moment ago by
+/// the app's tap, it is offered at once, not at Harness's next look
+/// (Finn, 7 Dec: `engine_not_installed` 41 s after `installed`), and while
+/// Harness has not reported at all (no look back yet, or Harness's CLI not
+/// answering: Kai, 13 Dec, every `harness` call `executable_changed`),
+/// since lamp-tasks runs it without Harness.
 ///
 /// The default ([`lamp_default`]): the owner's choice in the app
-/// ([`LampSide::app`]), else [`LAMP_ENGINE`]'s, else the build's
-/// ([`lamp_engines`]' first), else the first of them.
+/// ([`LampSide::app`]), else the build's ([`lamp_engines`]' first), else
+/// the first of them.
 pub fn lamp_order(side: &LampSide) -> Vec<EngineKind> {
     let mut order: Vec<EngineKind> = match side.reported() {
         // Only an engine lamp-update wrapped runs on the lamp (#6506).
         Some(reported) => reported
-            .into_iter()
+            .iter()
+            .copied()
             .filter(|engine| side.switched_on(*engine))
             .filter(|engine| !side.wrapped || installed_here(side, *engine))
+            .filter(|engine| direct_fenced(side, *engine))
             .collect(),
         None => side
             .order
@@ -476,6 +484,15 @@ pub fn lamp_order(side: &LampSide) -> Vec<EngineKind> {
             .filter(|engine| side.switched_on(*engine))
             .collect(),
     };
+    for engine in side.direct.iter().copied() {
+        if !order.contains(&engine)
+            && side.switched_on(engine)
+            && installed_here(side, engine)
+            && direct_fenced(side, engine)
+        {
+            order.push(engine);
+        }
+    }
     if let Some(at) = lamp_default_of(side, &order)
         .and_then(|default| order.iter().position(|engine| *engine == default))
     {
@@ -485,13 +502,12 @@ pub fn lamp_order(side: &LampSide) -> Vec<EngineKind> {
     order
 }
 
-/// The default among `order` (#6492): the app's choice, else
-/// [`LAMP_ENGINE`]'s, else the build's first switched on, else the first.
+/// The default among `order` (#6492): the app's choice, else the build's
+/// first switched on, else the first.
 fn lamp_default_of(side: &LampSide, order: &[EngineKind]) -> Option<EngineKind> {
     let here = |engine: &EngineKind| order.contains(engine);
     side.app_choice()
         .filter(here)
-        .or(side.chosen.filter(here))
         .or_else(|| side.order.iter().copied().find(here))
         .or_else(|| order.first().copied())
 }
@@ -501,17 +517,18 @@ fn lamp_default_of(side: &LampSide, order: &[EngineKind]) -> Option<EngineKind> 
 /// not back yet, or timed out), the same when the owner chose nothing
 /// (the build's order, Hermes first): the targets file's engine, possibly
 /// left from an app choice since gone, never wins then (#7019). A choice
-/// (the app's, else [`LAMP_ENGINE`]'s) of an engine outside the switched-on
+/// in the app of an engine outside the switched-on
 /// order, such as a third engine Harness reports on the lamp, can't be
 /// checked before a look, so it gives None and the targets file's engine
 /// (which the last look wrote from that choice) is kept (the
-/// Reviewer-lead's P2 on #7036). None also when the lamp has no engine.
+/// Reviewer-lead's P2 on #7036), except a direct engine
+/// ([`LampSide::direct`]) whose wrapper is here, which is checked without
+/// a look. None also when the lamp has no engine.
 pub fn lamp_default(side: &LampSide) -> Option<EngineKind> {
     let order = lamp_order(side);
     if side.reported().is_none()
         && side
             .app_choice()
-            .or(side.chosen)
             .is_some_and(|choice| !order.contains(&choice))
     {
         return None;
@@ -966,7 +983,7 @@ pub(crate) enum PlaceWait {
 }
 
 /// Whether the next launch waits for OpenClaw's Gateway (#8105, the first
-/// builder's (b)): with `LAMP_OPENCLAW_GATEWAY_BY_DEFAULT` on (lamp-update
+/// builder's (b)): with `LAMP_HERMES_GATEWAY` on (lamp-update
 /// asking, [`crate::gateway::update_asking`]) a launch on OpenClaw while
 /// its Gateway doesn't answer is held in the queue, marking it wanted so
 /// lamp-update starts it, at most `cap`, then given up; the store's loop
@@ -1090,8 +1107,8 @@ fn engine_default_unsaved() -> EngineError {
 /// `lamp_update::openclaw_install::WRAPPER`, `/usr/local/bin/openclaw`).
 pub const LAMP_ENGINES_BIN: &str = "/usr/local/bin";
 
-/// The first of the lamp's engines in [`lamp_order`] (switched on, the one
-/// [`LAMP_ENGINE`] chooses first, OpenClaw left out while the Harness here
+/// The first of the lamp's engines in [`lamp_order`] (switched on, the
+/// app's choice first, OpenClaw left out while the Harness here
 /// is too old for it) whose program is where Harness finds it
 /// ([`LampSide::bin`]): an executable file named as Harness names the
 /// engine (#6407). None when none is.
@@ -1105,6 +1122,15 @@ fn lamp_engine_here(side: &LampSide) -> Option<EngineKind> {
 /// ([`LampSide::bin`]): an executable file by the engine's name (#6407),
 /// and, with [`LampSide::wrapped`], a wrapper lamp-update wrote
 /// ([`lamp_update_wrote`], #6506).
+/// Whether `engine`, if it is one of the lamp's direct engines (Codex,
+/// Claude Code with their direct switch on, [`LampSide::direct`]), has
+/// lamp-update's namespaced wrapper (`crate::direct::fenced_here`, #9646,
+/// #9647): a plain one is never offered as the lamp's default, since its
+/// direct session takes no turn through it. Any other engine: `true`.
+fn direct_fenced(side: &LampSide, engine: EngineKind) -> bool {
+    !side.direct.contains(&engine) || crate::direct::fenced_here(engine)
+}
+
 fn installed_here(side: &LampSide, engine: EngineKind) -> bool {
     let program = side.bin.join(engine.argument());
     fs::metadata(&program)
@@ -1131,79 +1157,20 @@ fn lamp_update_wrote(program: &Path) -> bool {
         })
 }
 
-/// The switch for the lamp's own Hermes (#5978), in lamp-tasks' unit.
-pub const HERMES_ON_LAMP: &str = "LAMP_HERMES_ON_LAMP";
-
-/// Whether [`HERMES_ON_LAMP`] is on: `on` exactly. Unset, `off` or any
-/// other value is off, and work naming no machine goes to a computer as
-/// before the switch.
-pub fn hermes_on_lamp(value: Option<&str>) -> bool {
-    value == Some("on")
+/// The lamp's engines, Hermes first (#6498, the lead's decision; the other
+/// stays installed beside it, [`lamp_order`]). The owner's choice in the
+/// app puts another first ([`lamp_default`]).
+pub fn lamp_engines() -> Vec<EngineKind> {
+    vec![EngineKind::Hermes, EngineKind::Openclaw]
 }
 
-/// The switch for the lamp's own OpenClaw (#6226), in lamp-tasks' unit,
-/// read as [`HERMES_ON_LAMP`] is: `on` exactly.
-pub const OPENCLAW_ON_LAMP: &str = "LAMP_OPENCLAW_ON_LAMP";
-
-/// Whether [`OPENCLAW_ON_LAMP`] is on: `on` exactly.
-pub fn openclaw_on_lamp(value: Option<&str>) -> bool {
-    value == Some("on")
-}
-
-/// Which engine the lamp's own target runs (#6226): `openclaw` or
-/// `hermes`; unset, or any other value, puts `hermes` first. The other is
-/// used when the chosen one is switched off or not installed.
-///
-/// Hermes first by default is the lead's decision (#6498, back from
-/// #6226's OpenClaw): Hermes is the lamp's target while it is installed,
-/// else OpenClaw, which stays installed beside it ([`lamp_order`]). No
-/// memory floor is checked (#6226: every lamp has 6 GB). `openclaw`
-/// always puts OpenClaw first.
-///
-/// Since #6492 it may name any engine Harness reports on the lamp
-/// ([`LampSide::chosen`]): that one is the default while it is among the
-/// lamp's engines ([`lamp_order`]), after the owner's choice in the app.
-pub const LAMP_ENGINE: &str = "LAMP_LAMP_ENGINE";
-
-/// The lamp's engines in the order [`LAMP_ENGINE`]'s `chosen` gives, each
-/// only with its switch on (`hermes`, `openclaw`: the switches' values).
-pub fn lamp_engines(
-    hermes: Option<&str>,
-    openclaw: Option<&str>,
-    chosen: Option<&str>,
-) -> Vec<EngineKind> {
-    let order = if chosen == Some("openclaw") {
-        [EngineKind::Openclaw, EngineKind::Hermes]
-    } else {
-        [EngineKind::Hermes, EngineKind::Openclaw]
-    };
-    order
-        .into_iter()
-        .filter(|engine| match engine {
-            EngineKind::Hermes => hermes_on_lamp(hermes),
-            _ => openclaw_on_lamp(openclaw),
-        })
-        .collect()
-}
-
-/// [`SetUpLater::lamp`] from [`HERMES_ON_LAMP`]'s and [`OPENCLAW_ON_LAMP`]'s
-/// values, [`LAMP_ENGINE`]'s `chosen`, and `lampos`'s (Harness's) `home`:
-/// `None`, the lamp no target, unless a switch is on and there is a home.
-pub fn lamp_side(
-    hermes: Option<&str>,
-    openclaw: Option<&str>,
-    chosen: Option<&str>,
-    home: Option<PathBuf>,
-) -> Option<LampSide> {
-    let order = lamp_engines(hermes, openclaw, chosen);
-    (!order.is_empty())
-        .then_some(home)
-        .flatten()
-        .map(|home| LampSide {
-            chosen: chosen.and_then(lamp_engine_offered),
-            wrapped: true,
-            ..LampSide::with_order(home, order)
-        })
+/// [`SetUpLater::lamp`] from `lampos`'s (Harness's) `home`: `None`, the lamp
+/// no target, when there is no home.
+pub fn lamp_side(home: Option<PathBuf>) -> Option<LampSide> {
+    home.map(|home| LampSide {
+        wrapped: true,
+        ..LampSide::with_order(home, lamp_engines())
+    })
 }
 
 /// `serve --targets-from-machines` asks Harness for the machines once in
@@ -1215,7 +1182,7 @@ pub const MACHINES_EVERY_LOOKS: u32 = 5;
 /// #5541); one Harness still refuses for it is said with `serve
 /// --folder-missing` (#2840).
 pub const MACHINES_PROJECT: &str = "~/harnesses/lamp-tasks";
-/// `LAMP_HERMES_ON_LAMP` (#5978): the alias of the lamp's own machine as a
+/// #5978: the alias of the lamp's own machine as a
 /// target, with Hermes, and the folder it works in there. Never a
 /// computer's alias: a computer whose name makes `lamp` is `lamp-2`.
 pub const LAMP_TARGET: &str = "lamp";
@@ -1460,8 +1427,7 @@ pub trait Adapter: Send + 'static {
     fn wait_lane(&self) -> Option<Arc<dyn WaitLane>> {
         None
     }
-    /// A lane for `watch`, apart from this adapter's own (`serve
-    /// --push-watch`); none when the adapter has no such thing.
+    /// A separate event stream for monitored tasks, if supported by this adapter.
     fn watch_lane(&self) -> Option<Arc<dyn WatchLane>> {
         None
     }
@@ -1642,8 +1608,7 @@ impl Adapter for Cli {
 
 /// The production adapter: Harness's CLI, or, with `serve --set-up-later`
 /// and no program at `--harness`, nothing to hand over with. Harness put on
-/// later is used once the part starts again. With
-/// `LAMP_TASKS_OPENCLAW_DIRECT` or `LAMP_TASKS_HERMES_DIRECT` on,
+/// later is used once the part starts again.
 /// [`Production::Direct`] routes the lamp's own turns of that engine to its
 /// gateway (`crate::direct`) and every other call to the backend inside
 /// (Harness, or the other engine's direct session around Harness), so
@@ -2010,109 +1975,6 @@ pub fn app_caller_may(caller: Option<&Caller>, own_uid: u32) -> bool {
 /// whose OpenClaw cutover asks the same before it swaps the package tree
 /// under a running gateway.
 pub const UPDATE_CALLER_UNITS: [&str; 2] = ["lamp-update.service", "lamp-update-harness.service"];
-
-/// The switch that lets a paired computer start a task on the lamp's own
-/// agent through lamp-control (`agent.task`, the hackathon's brain op):
-/// `on` exactly; anything else, unset too, is off and the route is not
-/// there.
-pub const COMPUTER_TASKS: &str = "LAMP_TASKS_COMPUTER_TASKS";
-
-/// Whether a value of [`COMPUTER_TASKS`] turns it on.
-pub fn computer_tasks_on(value: Option<&str>) -> bool {
-    value == Some("on")
-}
-
-/// A virtual lamp on a developer's desk (lamp-sim's `--tasks`): lamp-control runs there as the developer, in no
-/// systemd unit of its own, so `same-user` takes any caller run as lamp-tasks' own user. The product's unit never sets it.
-pub const COMPUTER_CALLER: &str = "LAMP_TASKS_COMPUTER_CALLER";
-
-/// The one unit that may start a computer's task (`agent.task`).
-pub const COMPUTER_CALLER_UNIT: &str = "lamp-control.service";
-
-/// Whether a caller the kernel named is lamp-control's door: run as
-/// `own_uid` (lamp-tasks' own user, `lampos`) and [`COMPUTER_CALLER_UNIT`].
-/// lamp-control checks the computer's `agent` grant before it asks.
-pub fn computer_caller_may(caller: Option<&Caller>, own_uid: u32) -> bool {
-    caller.is_some_and(|caller| {
-        caller.uid == own_uid && caller.unit.as_deref() == Some(COMPUTER_CALLER_UNIT)
-    })
-}
-
-/// What lamp-control's route may ask: the reads a start needs, `prepare`,
-/// and `confirm` of what it prepared (the engine's own checks: the exact
-/// digest, this session, not expired). Nothing of the voice's or the app's.
-pub fn computer_may(request: &Request) -> bool {
-    matches!(
-        request,
-        Request::Status {}
-            | Request::Targets {}
-            | Request::GetTask { .. }
-            | Request::GetObservation { .. }
-            | Request::GetProgress { .. }
-            | Request::Prepare { .. }
-            | Request::Confirm { .. }
-    )
-}
-
-/// The most tasks lamp-control's route prepared and may still confirm.
-const COMPUTER_PREPARED_MOST: usize = 64;
-/// The most tasks it confirmed whose observations it may still read.
-const COMPUTER_STARTED_MOST: usize = 256;
-
-/// The tasks lamp-control's route prepared and has not confirmed, the
-/// newest [`COMPUTER_PREPARED_MOST`]: its trusted `confirm` is taken only
-/// for one of them, never for a spoken task or a skill's awaiting the
-/// person's yes (Seventh's P3 on #9130). The tasks it confirmed are kept
-/// too, the newest [`COMPUTER_STARTED_MOST`]: it reads an observation (the
-/// agent's final reply, for the computer's `task.done`) only of those,
-/// never of a spoken task's or a skill's.
-#[derive(Default)]
-pub struct ComputerPrepared(
-    std::collections::VecDeque<u64>,
-    std::collections::VecDeque<u64>,
-);
-
-impl ComputerPrepared {
-    /// Whether lamp-control's route may ask `request`: a `confirm` only of
-    /// a task it prepared, an observation only of one it confirmed.
-    pub fn may(&self, request: &Request) -> bool {
-        match request {
-            Request::Confirm { id, .. } => self.0.contains(id),
-            Request::GetObservation { id, .. } => self.1.contains(id),
-            _ => true,
-        }
-    }
-
-    /// The engine's answer to lamp-control's `request`: a task it prepared
-    /// is kept, a confirmed one let go. A `replayed` request (the last
-    /// mutation's exact retry, [`crate::engine::Engine::replays`]) prepared
-    /// nothing here: its receipt may be the voice's prepare, which this
-    /// route never confirms (the Reviewer's P3 on #9130).
-    pub fn answered<E>(&mut self, request: &Request, answer: &Result<Value, E>, replayed: bool) {
-        match (request, answer) {
-            (Request::Prepare { .. }, Ok(_)) if replayed => {}
-            (Request::Prepare { .. }, Ok(with)) => {
-                if let Some(id) = with["id"].as_u64() {
-                    self.0.push_back(id);
-                    while self.0.len() > COMPUTER_PREPARED_MOST {
-                        self.0.pop_front();
-                    }
-                }
-            }
-            (Request::Confirm { id, .. }, Ok(_)) => {
-                self.0.retain(|kept| kept != id);
-                if !self.1.contains(id) {
-                    self.1.push_back(*id);
-                    while self.1.len() > COMPUTER_STARTED_MOST {
-                        self.1.pop_front();
-                    }
-                }
-            }
-            _ => {}
-        }
-    }
-}
-
 /// Whether a caller the kernel named is lamp-update (#8105): root, and one
 /// of [`UPDATE_CALLER_UNITS`]. Such a caller gets only the read of the
 /// lamp's default engine (`app_engine_default_state`), never the app's
@@ -2164,12 +2026,6 @@ enum Route {
     /// lamp-update's read of the lamp's default engine on the app's socket
     /// (#8105, [`update_caller_may`]): `app_engine_default_state` alone.
     UpdateRead,
-    /// lamp-control's door on the app's socket, for a paired computer the
-    /// owner granted `agent` (`LAMP_TASKS_COMPUTER_TASKS=on`,
-    /// [`computer_caller_may`]): a task prepared on it may be confirmed
-    /// there, the owner's grant standing for the spoken yes; nothing else
-    /// trusted ([`computer_may`]).
-    Computer,
 }
 
 struct Work {
@@ -2191,7 +2047,7 @@ struct Report {
     /// With `serve --set-up-later`: what was last found.
     set_up: Option<SetUp>,
     /// The tasks watched now, for their steps ([`crate::steps::wanted`]:
-    /// lamp-peek's monitor flag there, or `LAMP_TASKS_STEPS=on`).
+    /// lamp-peek in monitor mode).
     watched: Vec<Watched>,
     /// Their prompts as handed over, by task number, for each one's step 0
     /// (#9211); empty while steps are not read.
@@ -2448,7 +2304,7 @@ const LOOK_ASIDE_EVERY: Duration = Duration::from_secs(60);
 
 /// The owner's switches: `serve --watch`, `--progress`, the `wait` lane
 /// (`--push-wait`), `--close-told`, `--set-up-later` and what starts a
-/// sign-in (`--sign-in-by-code`), and the `watch` lane (`--push-watch`).
+/// sign-in (`--sign-in-by-code`), and the `watch` lane.
 type Switches = (
     bool,
     bool,
@@ -2643,7 +2499,6 @@ fn owner<C: Clock>(
         lamp_target_defaulted(&later.targets, side);
     }
     let mut requests = 0u64;
-    let mut computer_prepared = ComputerPrepared::default();
     let mut busy = false;
     // The spoken task for the lamp's pane handed to the worker (#7246):
     // its id and launch name, until its launch is answered.
@@ -3309,23 +3164,6 @@ fn owner<C: Clock>(
                         code: "not_on_this_route",
                         message: "lamp-update's route reads only the lamp's default engine.",
                     }));
-                } else if work.route == Route::Computer && !computer_may(&work.request) {
-                    // lamp-control's route starts a computer's task alone.
-                    let _ = work.response.try_send(Err(EngineError {
-                        code: "not_on_this_route",
-                        message: "lamp-control's route only starts a computer's task.",
-                    }));
-                } else if work.route == Route::Computer && !computer_prepared.may(&work.request) {
-                    // Its trusted confirm: only of a task it prepared itself;
-                    // an observation: only of a task it confirmed itself.
-                    let _ = work.response.try_send(Err(EngineError {
-                        code: "not_on_this_route",
-                        message: if matches!(work.request, Request::GetObservation { .. }) {
-                            "lamp-control's route reads an observation only of a task it confirmed."
-                        } else {
-                            "lamp-control's route confirms only a task it prepared."
-                        },
-                    }));
                 } else if work.route == Route::App && !work.request.app() {
                     // The app's route takes the app's sign-in alone: never a
                     // hand-over's confirm, nor the voice's sign-in.
@@ -3577,26 +3415,8 @@ fn owner<C: Clock>(
                     if let Some(side) = lamp.as_ref() {
                         engine.set_lamp_engines(lamp_order(side), lamp_default(side));
                     }
-                    // Whether it is the last mutation's retry, read before
-                    // the engine answers it from that receipt.
-                    let replayed = engine.replays(&work.request);
-                    let answer = engine.handle(
-                        &work.request,
-                        &clock.sample()?,
-                        work.route == Route::Voice
-                            || (work.route == Route::Computer
-                                && matches!(work.request, Request::Confirm { .. })),
-                    );
-                    if work.route == Route::Computer {
-                        computer_prepared.answered(&work.request, &answer, replayed);
-                    }
-                    if work.route == Route::Computer
-                        && let (Request::Confirm { id, .. }, Ok(_)) = (&work.request, &answer)
-                    {
-                        eprintln!(
-                            "tasks: task {id} confirmed by a paired computer through lamp-control (the owner's agent grant, no spoken yes)"
-                        );
-                    }
+                    let answer =
+                        engine.handle(&work.request, &clock.sample()?, work.route == Route::Voice);
                     let answer = with_sign_in(
                         &work.request,
                         answer,
@@ -3735,7 +3555,7 @@ fn owner<C: Clock>(
                 }
                 None => None,
             };
-            // `LAMP_TASKS_ONE_SESSION` on (#7246): a hand-over for the
+            // #7246: a hand-over for the
             // lamp's pane whose place is not known yet waits for it, at most
             // the queue's wait, then fails `busy`; never the per-run way.
             let place_wait = crate::one_session::LAMP.get().map_or(PlaceWait::Go, |one| {
@@ -3800,7 +3620,7 @@ fn owner<C: Clock>(
                 Some(job) => Some(job),
                 None if start_daemon_due.is_some() => None,
                 None if place_wait != PlaceWait::Go || gateway_hold != PlaceWait::Go => None,
-                // `LAMP_TASKS_ONE_SESSION` on (#7246): a spoken task for
+                // #7246: a spoken task for
                 // the lamp's pane waits queued while the pane is held, and
                 // the spoken task holding it lets go once its answer is read.
                 None if crate::one_session::LAMP.get().is_some_and(|one| {
@@ -3973,8 +3793,8 @@ fn owner<C: Clock>(
             let number = status.as_ref().map_or(1, |(number, _)| number + 1);
             status = Some((number, Arc::new(fresh)));
         }
-        // For the steps' reader, while lamp-peek's monitor flag is there
-        // (one `lstat` a pass) or with `LAMP_TASKS_STEPS=on` (#9211): else
+        // For the steps' reader, while lamp-peek is in monitor mode
+        // (one `lstat` a pass) (#9211): else
         // nothing is read. Their prompts too.
         let watched = if crate::steps::wanted() {
             engine.watched(&clock.sample()?)
@@ -4358,8 +4178,7 @@ fn label_of(label: &str) -> Option<String> {
 /// that computer is known to have (`serve --engines-from-machines`, #5199,
 /// [`crate::readiness::Known::chosen`]). Empty without it. The lamp's own
 /// machine (`current`) is a target only where `chosen` gives it an
-/// engine, the lamp's default ([`lamp_order`]; `LAMP_HERMES_ON_LAMP`,
-/// #5978; `LAMP_OPENCLAW_ON_LAMP`, #6226; any engine Harness reports there,
+/// engine, the lamp's default ([`lamp_order`]; #5978, #6226; any engine Harness reports there,
 /// #6492), never a cloud one: [`LAMP_TARGET`] in [`LAMP_PROJECT`],
 /// with no name, and then at most 7 computers, so the file keeps its 8.
 fn from_machines(
@@ -4478,11 +4297,11 @@ fn lamp_folder(home: &Path) -> PathBuf {
     home.join(LAMP_PROJECT.trim_start_matches("~/"))
 }
 
-/// `LAMP_OPENCLAW_ON_LAMP` (#6226): OpenClaw's settings written at the
+/// #6226: OpenClaw's settings written at the
 /// part's start ([`crate::openclaw_config::write`]) under `state_dir`, for
 /// lamp-cloud's forwarder, with the lamp's work folder under `home` its
-/// workspace, the lamp's skills when `skills` and V1's tool grants when
-/// `v1` (`LAMP_OPENCLAW_V1_TOOLS`, #7245). Run as `lampos`, OpenClaw's own
+/// workspace, the lamp's skills when `skills`, and V1's tool grants
+/// (#7245). Run as `lampos`, OpenClaw's own
 /// user, at every start (on a thread of its own: it waits for OpenClaw's
 /// gateway to check the text, minutes at most, #7268), so an existing
 /// lamp's file is brought up to date on its next start or update. One
@@ -4495,7 +4314,6 @@ pub fn set_up_openclaw(
     state_dir: &Path,
     home: &Path,
     skills: bool,
-    v1: bool,
     search_token: &Path,
     searxng_dir: &Path,
 ) -> String {
@@ -4507,18 +4325,16 @@ pub fn set_up_openclaw(
         HERMES_FORWARDER_PORT,
         &workspace,
         skills,
-        v1,
         search,
     ) {
         Ok(changed) => format!(
-            "tasks: OpenClaw's settings for the lamp's DeepSeek: config {}{}{}{}",
+            "tasks: OpenClaw's settings for the lamp's DeepSeek: config {}{}{}",
             if changed { "written" } else { "unchanged" },
             if skills {
                 ""
             } else {
                 ", the lamp's skills off"
             },
-            if v1 { "" } else { ", V1's tools off" },
             search_off.unwrap_or_default()
         ),
         Err(error) => format!("tasks: OpenClaw's settings not written: {error}"),
@@ -4625,7 +4441,7 @@ pub fn write_settings(
     writes
 }
 
-/// `LAMP_HERMES_ON_LAMP` (#5978): Hermes' settings written at the part's
+/// #5978: Hermes' settings written at the part's
 /// start ([`crate::hermes_config::write`]) under `hermes_home`, for
 /// lamp-cloud's forwarder, with its local token read from `token_path` and
 /// its search-only token from `search_token_path` (web search through the
@@ -5363,8 +5179,7 @@ impl Waits {
     /// yet read, or whose latest read was a push (`pushed`), is left out
     /// until the watch's own next read of it: one agent Harness keeps
     /// calling done never holds up the others on its machine (the reviewer
-    /// on #1157). A task a held `watch` follows (`followed`, `serve
-    /// --push-watch`) is left out too.
+    /// on #1157). A task a held `watch` follows (`followed`) is left out too.
     fn tend(
         &mut self,
         watched: &[Watched],
@@ -5523,14 +5338,6 @@ fn works_refresh(
             direct.record_steps(&watched);
         }
     }
-}
-
-/// The steps' reader for [`crate::steps::SWITCH`]'s value and
-/// [`crate::steps::STATE_SETTING`]'s: forced on with the switch `on`; else
-/// it reads only while lamp-peek's monitor flag is there (#9211), and
-/// otherwise nothing, for the records neither.
-fn steps_reader(switch: Option<&str>, state: Option<&str>) -> crate::steps::Steps {
-    crate::steps::switched(switch, crate::steps::roots(state))
 }
 
 fn unix_ms() -> u64 {
@@ -5882,25 +5689,15 @@ fn publish<T: serde::Serialize>(out: &mut Publisher, value: &T, errors: &mut u64
     }
 }
 
-/// How the production adapter calls Harness: `serve`'s switches for it
-/// (`--harness-as-person`, `--folder-missing`, `--engines-ready`,
-/// `--route`, `--reply-named`, `--absolute-folder`), each [`CliConfig`]'s
-/// field of that
-/// name, and `--new-folder`, which keeps the folders seen in
-/// [`NEW_FOLDER_FILE`] of the tasks folder.
+/// Settings for the production Harness adapter.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct HarnessSwitches {
     pub as_person: bool,
     pub folder_missing: bool,
-    pub engines_ready: bool,
-    pub route: bool,
     pub reply_named: bool,
-    pub absolute_folder: bool,
-    pub new_folder: bool,
 }
 
-/// The file in the tasks folder where `serve --new-folder` keeps the
-/// `~/harnesses/<name>` folders seen on each computer.
+/// Computers where the machines project folder has been seen.
 pub const NEW_FOLDER_FILE: &str = "folders-seen.json";
 
 /// The file in the tasks folder where `serve --reply-named` keeps the
@@ -5911,22 +5708,12 @@ pub const NEW_FOLDER_FILE: &str = "folders-seen.json";
 pub const SESSION_INDEX_FILE: &str = "sessions-started.json";
 
 impl HarnessSwitches {
-    /// Set `cli` as `serve` does: each switch its field, and the folders
-    /// seen kept in [`NEW_FOLDER_FILE`] of the tasks folder `dir`.
-    /// `from_machines` is whether `serve --targets-from-machines` is on: it
-    /// names [`MACHINES_PROJECT`], which nothing else makes, so it always
-    /// has that folder made on the first hand-over to each computer, as
-    /// `--new-folder` does, and only that one unless `--new-folder` is set
-    /// (#5541). The two cannot be split.
+    /// Only targets from machines need the first hand-over to create the project folder.
     pub fn apply(&self, cli: &mut CliConfig, dir: &Path, from_machines: bool) {
         cli.as_person = self.as_person;
         cli.folder_missing = self.folder_missing;
-        cli.engines_ready = self.engines_ready;
-        cli.route = self.route;
         cli.reply_named = self.reply_named;
-        cli.absolute_folder = self.absolute_folder;
-        cli.new_folder = (self.new_folder || from_machines).then(|| dir.join(NEW_FOLDER_FILE));
-        cli.new_folder_only = (!self.new_folder && from_machines).then(|| MACHINES_PROJECT.into());
+        cli.new_folder = from_machines.then(|| dir.join(NEW_FOLDER_FILE));
         // Only a lamp that finds sessions by name keeps the ones it started.
         cli.session_index = self.reply_named.then(|| dir.join(SESSION_INDEX_FILE));
     }
@@ -5965,8 +5752,11 @@ pub(crate) fn update_read_body(mut body: Value) -> Value {
 
 /// The lamp's default agent now, read at each call: [`lamp_default`], else
 /// the build's first switched on ([`lamp_order`]), else the lamp target's
-/// own engine. A skill's run with no Harness and a live ask read the same.
-fn default_engine_of(config: &Config, side: Option<LampSide>) -> crate::voice_ask::DefaultEngine {
+/// own engine. Used by a skill run without Harness.
+fn default_engine_of(
+    config: &Config,
+    side: Option<LampSide>,
+) -> Box<dyn Fn() -> Option<EngineKind> + Send + Sync> {
     let target = lamp_target_of(config);
     Box::new(move || {
         side.as_ref()
@@ -6025,39 +5815,31 @@ fn set_no_harness(
     }
 }
 
-/// The lamp's direct sessions ([`crate::direct`]): for each engine whose
-/// switch is on ([`crate::direct::ENGINES`]), its session built, set in
+/// The lamp's direct sessions ([`crate::direct`]): for each engine with no
+/// switch, or whose switch is on ([`crate::direct::ENGINES`]), its session built, set in
 /// its slot ([`crate::direct::slot`]) and its pump started, connecting at
 /// once. Whether OpenClaw's is in use (the one session's pane is then not
 /// made).
 fn direct_start(config: &Config, stop: Arc<AtomicBool>) -> bool {
     let mut openclaw = false;
-    for (engine, switch) in crate::direct::ENGINES {
-        if crate::direct::on(std::env::var(switch).ok().as_deref())
-            && direct_start_one(config, stop.clone(), engine, switch)
-            && engine == EngineKind::Openclaw
-        {
+    for engine in crate::direct::ENGINES {
+        if direct_start_one(config, stop.clone(), engine) && engine == EngineKind::Openclaw {
             openclaw = true;
         }
     }
     openclaw
 }
 
-/// [`direct_start`] for `engine`, its switch `switch` on: whether it is in
-/// use.
-fn direct_start_one(
-    config: &Config,
-    stop: Arc<AtomicBool>,
-    engine: EngineKind,
-    switch: &str,
-) -> bool {
+/// [`direct_start`] for `engine`, its switch (if it has one) on: whether it
+/// is in use.
+fn direct_start_one(config: &Config, stop: Arc<AtomicBool>, engine: EngineKind) -> bool {
     let name = crate::direct::label(engine);
     let (Some(slot), Some(session)) = (
         crate::direct::slot(engine),
         crate::direct::lamp_session(engine),
     ) else {
         eprintln!(
-            "tasks: direct: {switch}=on, but no gateway session is built in yet; {name} keeps the Harness path"
+            "tasks: direct: no gateway session is built in yet; {name} keeps the Harness path"
         );
         return false;
     };
@@ -6080,7 +5862,7 @@ fn direct_start_one(
     }
     match direct.start() {
         Ok(_) => {
-            eprintln!("tasks: direct: on ({switch}=on): {name}'s turns go straight to its gateway");
+            eprintln!("tasks: direct: {name}'s turns go straight to its gateway");
             true
         }
         Err(error) => {
@@ -6097,67 +5879,34 @@ pub fn serve<C: Clock>(
     switches: HarnessSwitches,
     stop: Arc<AtomicBool>,
 ) -> io::Result<()> {
-    // A separate bounded lane; its guard joins on every exit, including errors.
-    let _think = match crate::think::start_lamp(config.enabled, stop.clone()) {
-        Ok(running) => running,
-        Err(_) => {
-            eprintln!("tasks: think unavailable");
-            None
-        }
-    };
     let cancelled = stop.clone();
-    // A skill's `do.task` (#6306), off unless `LAMP_SKILL_TASKS=on`: off,
-    // nothing is bound. A socket that can't be bound or no home leaves
-    // skill tasks off and the rest of the part as it is.
-    let skill_tasks =
-        crate::skill_task::on(std::env::var(crate::skill_task::SWITCH).ok().as_deref());
+    // A skill's `do.task` (#6306). A socket that can't be bound or no home
+    // leaves skill tasks off and the rest of the part as it is.
     // The Harness a skill's run is started through (#6510 Part 1 step 2):
     // set below once Harness is, as spoken tasks have it.
     let skill_harness: crate::skill_task::SkillHarnessSlot = Arc::default();
     // A skill's run with no Harness account (#6685 PR 3): set below, once
     // the lamp's default agent can be read.
     let no_harness: crate::skill_task::NoHarnessSlot = Arc::default();
-    // The lamp's default agent for a live ask (`crate::voice_ask`): set
-    // below with the lamp's engines, whatever LAMP_SKILL_DEFAULT_AGENT says.
-    let ask_default: crate::voice_ask::DefaultEngineSlot = Arc::default();
     // Joined at the stop, so a skill's run is ended before the process exits.
     let mut skill_served: Option<thread::JoinHandle<()>> = None;
     let skill_stop = stop.clone();
-    // `LAMP_TASKS_OPENCLAW_DIRECT` on: OpenClaw's gateway spoken to
-    // directly (`crate::direct`), connected at once on its own thread, in
-    // place of the one session's pane for OpenClaw; `LAMP_TASKS_HERMES_DIRECT`
-    // on, the same for the lamp's Hermes. Off, or no session built, nothing
-    // is made and the Harness path is as before.
+    // OpenClaw's gateway spoken to directly (`crate::direct`), connected
+    // at once on its own thread, in place of the one session's pane for
+    // OpenClaw; the same for the lamp's Hermes. With no session built,
+    // nothing is made and the Harness path is as before.
     let direct = direct_start(&config, stop.clone());
-    // `LAMP_TASKS_ONE_SESSION` on (#7246): the lamp's one standing pane,
+    // The lamp's one standing pane (#7246),
     // opened as soon as it can be, on a thread of its own as the start's
     // sweep is (a pane's open waits on Harness, which the owner loop's one
-    // worker must not). Off, nothing is made. With the direct session on
+    // worker must not). With the direct session on
     // there is no pane: the one session takes OpenClaw's turns only.
-    let one_session = (skill_tasks
-        && !direct
-        && crate::one_session::on(std::env::var(crate::one_session::SWITCH).ok().as_deref()))
-    .then(|| {
+    let one_session = (!direct).then(|| {
         let one = crate::one_session::OneSession::lamp(&config.dir)
             .with_spoken_bound(SPOKEN_PANE_WAIT, stop.clone());
-        // `LAMP_TASKS_KEPT_SESSION` on (openharness#4393): the pane is the
-        // lamp's kept session once Harness keeps program sessions; an
-        // older Harness keeps the pane as before.
-        Arc::new(
-            if crate::one_session::on(
-                std::env::var(crate::one_session::KEPT_SWITCH)
-                    .ok()
-                    .as_deref(),
-            ) {
-                eprintln!(
-                    "tasks: one session: kept session on ({}=on), once Harness keeps program sessions",
-                    crate::one_session::KEPT_SWITCH
-                );
-                one.with_kept_session(config.dir.join(crate::one_session::TOKEN_FILE))
-            } else {
-                one
-            },
-        )
+        // The pane is the lamp's kept session once Harness keeps program
+        // sessions (openharness#4393); an older Harness keeps the pane.
+        Arc::new(one.with_kept_session(config.dir.join(crate::one_session::TOKEN_FILE)))
     });
     if one_session.is_some() && std::env::var_os("HOME").is_none() {
         eprintln!("tasks: one session: not opened: lamp-tasks has no HOME for its folder");
@@ -6167,7 +5916,7 @@ pub fn serve<C: Clock>(
         let project = crate::skill_task::lamp_project(Path::new(&home));
         let slot = skill_harness.clone();
         let (one, stop) = (one.clone(), stop.clone());
-        eprintln!("tasks: one session: on ({}=on)", crate::one_session::SWITCH);
+        eprintln!("tasks: one session: on");
         if let Err(error) = thread::Builder::new()
             .name("one-session".into())
             .spawn(move || {
@@ -6192,7 +5941,7 @@ pub fn serve<C: Clock>(
         }
     }
     match std::env::var_os("HOME").map(PathBuf::from) {
-        Some(home) if skill_tasks => {
+        Some(home) => {
             // A gateway agent's skill run is claimed by the launcher on
             // its own socket (#7133): served with the same switch. One not
             // bound leaves such a run failing closed, the rest as it is.
@@ -6211,26 +5960,22 @@ pub fn serve<C: Clock>(
                 starts,
                 one_session.clone(),
             )
-            .start(true, stop.clone())
+            .start(stop.clone())
             {
                 Ok(served) => {
                     eprintln!(
                         "tasks: a skill's tasks are taken on {}",
                         crate::skill_task::HAND_OVER_SOCKET
                     );
-                    skill_served = served;
+                    skill_served = Some(served);
                 }
                 Err(error) => eprintln!("tasks: a skill's tasks stay off: {error}"),
             }
             // A voice make handed to the lamp's Hermes runs in the same
             // namespace as a skill's run (#6643, the first
-            // builder's guard): with the same switch, or not at all.
-            match crate::skill_make::MakeHandOvers::lamp(
-                &home,
-                skill_harness.clone(),
-                ask_default.clone(),
-            )
-            .start(true, stop.clone())
+            // builder's guard).
+            match crate::skill_make::MakeHandOvers::lamp(&home, skill_harness.clone())
+                .start(stop.clone())
             {
                 Ok(_) => eprintln!(
                     "tasks: a voice make's runs are taken on {}",
@@ -6239,19 +5984,17 @@ pub fn serve<C: Clock>(
                 Err(error) => eprintln!("tasks: a voice make's runs stay off: {error}"),
             }
         }
-        None if skill_tasks => eprintln!("tasks: a skill's tasks stay off: no HOME"),
-        _ => {}
+        None => eprintln!("tasks: a skill's tasks stay off: no HOME"),
     }
     // A skill run's one way to the model (#6306): its namespace has only
     // `lo`, and its relay pipes to this socket, piped on to lamp-cloud's
-    // forwarder. Served while the switch is on; one not bound leaves a
+    // forwarder. One not bound leaves a
     // run's namespace script failing closed, the rest as it is.
-    match crate::net_bridge::Bridge::lamp().start(skill_tasks, stop.clone()) {
-        Ok(Some(_)) => eprintln!(
+    match crate::net_bridge::Bridge::lamp().start(stop.clone()) {
+        Ok(_) => eprintln!(
             "tasks: a skill run's model calls are bridged on {}",
             crate::net_bridge::MODEL_SOCKET
         ),
-        Ok(None) => {}
         Err(error) => eprintln!("tasks: a skill run's model bridge is not there: {error}"),
     }
     let dir = config.dir.clone();
@@ -6281,7 +6024,6 @@ pub fn serve<C: Clock>(
         .as_ref()
         .filter(|later| later.engines && later.from_machines.is_some())
         .and_then(|later| later.lamp.clone());
-    let _ = ask_default.set(default_engine_of(&config, lamp_side.clone()));
     let lamp_has = |engine: EngineKind| {
         lamp_side
             .as_ref()
@@ -6291,13 +6033,11 @@ pub fn serve<C: Clock>(
     // Only with LAMP_SKILL_DEFAULT_AGENT on (Thirteen's P3 on #6829): off, a
     // lamp with no Harness program (#6849 starts the part there) neither
     // sweeps leftover runs nor reads Harness as absent; nothing changes.
-    if skill_tasks
-        && crate::skill_task::on(
-            std::env::var(crate::skill_task::DEFAULT_AGENT_SWITCH)
-                .ok()
-                .as_deref(),
-        )
-        && let Some(home) = std::env::var_os("HOME").map(PathBuf::from)
+    if crate::skill_task::on(
+        std::env::var(crate::skill_task::DEFAULT_AGENT_SWITCH)
+            .ok()
+            .as_deref(),
+    ) && let Some(home) = std::env::var_os("HOME").map(PathBuf::from)
     {
         set_no_harness(&no_harness, &config, lamp_side.clone(), absent, home);
     }
@@ -6307,18 +6047,17 @@ pub fn serve<C: Clock>(
     // they are written again if it comes within `SEARCH_TOKEN_WAIT`
     // (`write_settings`); OpenClaw's write waits for its gateway to check
     // the text, minutes at most (`openclaw_config::GATEWAY_WAITS`, #7268).
-    let openclaw = lamp_side.as_ref().filter(|_| openclaw_on).map(|side| {
+    // A simulated lamp (`sim-paths`, a token named) has its settings written
+    // by the simulator, which turns the file and command tools off: these
+    // writes would put the lamp's own tool grants back.
+    let own_settings = openclaw_on && lamp_agent_gateway::openclaw::sim_token().is_none();
+    let openclaw = lamp_side.as_ref().filter(|_| own_settings).map(|side| {
         let skills = crate::openclaw_config::skills_on(
             std::env::var(crate::openclaw_config::SKILLS_SWITCH)
                 .ok()
                 .as_deref(),
         );
-        let v1 = crate::openclaw_config::v1_tools_on(
-            std::env::var(crate::openclaw_config::V1_TOOLS_SWITCH)
-                .ok()
-                .as_deref(),
-        );
-        (side.home.clone(), skills, v1)
+        (side.home.clone(), skills)
     });
     if hermes_on || openclaw.is_some() {
         std::thread::spawn(move || {
@@ -6336,14 +6075,13 @@ pub fn serve<C: Clock>(
                         )
                     );
                 }
-                if let Some((home, skills, v1)) = &openclaw {
+                if let Some((home, skills)) = &openclaw {
                     eprintln!(
                         "{}",
                         set_up_openclaw(
                             Path::new(OPENCLAW_STATE_DIR),
                             home,
                             *skills,
-                            *v1,
                             search,
                             Path::new(lamp_update::openclaw_install::SEARXNG_DIR)
                         )
@@ -6353,21 +6091,18 @@ pub fn serve<C: Clock>(
         });
     }
     let served = serve_with_adapter(config, clock, stop, move |session| {
-        // The update hold (#5229), off unless set: held, or lifted on a
-        // lamp following the lamp-voice feed, the canary (#6300), decided
-        // once for every writer below.
-        let hold = lamp_msgs::harness_hold::harness_hold(
-            std::env::var(crate::hold::SWITCH).ok().as_deref(),
-            crate::hold::lamp_update_exec_start().as_deref(),
-        );
+        // The update hold (#5229): held, or lifted on a lamp following the
+        // lamp-voice feed, the canary (#6300), decided once for every
+        // writer below.
+        let hold =
+            lamp_msgs::harness_hold::harness_hold(crate::hold::lamp_update_exec_start().as_deref());
         // Harness's launcher in its pinned shape with the update hold
         // (#5493), so a Harness command run by hand holds it too, or with
         // it taken out on the canary; a missing launcher is only said.
-        if let Some(line) =
+        eprintln!(
+            "{}",
             crate::hold::pin_at_start(hold, std::env::var_os("HOME").as_deref().map(Path::new))
-        {
-            eprintln!("{line}");
-        }
+        );
         // Harness's home moved to the XDG folders after all (#7906): said
         // once at the start, in one fixed line; nothing is moved back.
         if let Some(line) = std::env::var_os("HOME")
@@ -6381,96 +6116,84 @@ pub fn serve<C: Clock>(
         let mut cli = CliConfig::new(executable);
         cli.cancel = Some(cancelled);
         switches.apply(&mut cli, &dir, from_machines);
-        // A closed named session reopened with `harness resume`, off unless
-        // set (`LAMP_TASKS_RESUME_CLOSED=on` in lamp-tasks' own unit).
-        cli.resume_closed = crate::harness::resume_closed_on(
-            std::env::var(crate::harness::RESUME_CLOSED_SWITCH)
-                .ok()
-                .as_deref(),
-        );
-        // Harness held at the version installed (#5229), off unless set;
-        // and where the lamp's own Hermes and OpenClaw keep their sessions
+        // A closed named session is reopened with `harness resume` (#5978).
+        cli.resume_closed = true;
+        // Harness held at the version installed (#5229); and where the lamp's own Hermes and OpenClaw keep their sessions
         // (#5978, #6226).
         let held = hold == lamp_msgs::harness_hold::HarnessHold::Held;
         let hermes = hermes_on.then(|| Path::new(HERMES_HOME));
         let openclaw = openclaw_on.then(|| Path::new(OPENCLAW_STATE_DIR));
-        if let Some(written) =
-            crate::hold::env_file_for(hold, &mut cli.environment, hermes, openclaw)
-        {
-            match written {
-                Ok((path, changed)) => {
-                    // Read by the daemon only at its start: one already
-                    // running is started again once (#5978). Nothing
-                    // listening on its port: the next start reads it.
-                    cli.restart_daemon =
-                        changed && crate::hold::ask(crate::hold::port(&cli.environment)).is_ok();
-                    if cli.restart_daemon {
-                        eprintln!(
-                            "tasks: Harness's env file changed while its daemon runs: it is started again once no task is busy"
-                        );
-                    }
-                    if held {
-                        eprintln!(
-                            "tasks: Harness's own updates held ({}=true, {}={})",
-                            crate::hold::DISABLE,
-                            crate::hold::ENV_FILE,
-                            path.display()
-                        );
-                    }
-                    if hold == lamp_msgs::harness_hold::HarnessHold::Lifted {
-                        eprintln!(
-                            "tasks: Harness's own updates not held: this lamp follows the lamp-voice feed, the canary for Harness's releases (#6300)"
-                        );
-                    }
-                    // The health line after each start, held or lifted.
-                    cli.health_after_start = hold != lamp_msgs::harness_hold::HarnessHold::Off;
-                    if hermes.is_some() {
-                        eprintln!(
-                            "tasks: Harness finds the lamp's own Hermes by {}={HERMES_HOME}",
-                            crate::hold::HERMES_HOME
-                        );
-                    }
-                    if openclaw.is_some() {
-                        eprintln!(
-                            "tasks: Harness finds the lamp's own OpenClaw by {}={OPENCLAW_STATE_DIR}",
-                            crate::hold::OPENCLAW_STATE_DIR
-                        );
-                    }
+        match crate::hold::env_file_for(hold, &mut cli.environment, hermes, openclaw) {
+            Ok((path, changed)) => {
+                // Read by the daemon only at its start: one already
+                // running is started again once (#5978). Nothing
+                // listening on its port: the next start reads it.
+                cli.restart_daemon =
+                    changed && crate::hold::ask(crate::hold::port(&cli.environment)).is_ok();
+                if cli.restart_daemon {
+                    eprintln!(
+                        "tasks: Harness's env file changed while its daemon runs: it is started again once no task is busy"
+                    );
                 }
-                Err(why) if held => eprintln!("tasks: Harness's own updates not held: {why}"),
-                Err(why) if hold == lamp_msgs::harness_hold::HarnessHold::Lifted => eprintln!(
-                    "tasks: Harness's hold not taken off on the canary (its env file as it was): {why}"
-                ),
-                Err(why) => eprintln!("tasks: Harness not told of the lamp's own engines: {why}"),
+                if held {
+                    eprintln!(
+                        "tasks: Harness's own updates held ({}=true, {}={})",
+                        crate::hold::DISABLE,
+                        crate::hold::ENV_FILE,
+                        path.display()
+                    );
+                }
+                if hold == lamp_msgs::harness_hold::HarnessHold::Lifted {
+                    eprintln!(
+                        "tasks: Harness's own updates not held: this lamp follows the lamp-voice feed, the canary for Harness's releases (#6300)"
+                    );
+                }
+                // The health line after each start, held or lifted.
+                cli.health_after_start = true;
+                if hermes.is_some() {
+                    eprintln!(
+                        "tasks: Harness finds the lamp's own Hermes by {}={HERMES_HOME}",
+                        crate::hold::HERMES_HOME
+                    );
+                }
+                if openclaw.is_some() {
+                    eprintln!(
+                        "tasks: Harness finds the lamp's own OpenClaw by {}={OPENCLAW_STATE_DIR}",
+                        crate::hold::OPENCLAW_STATE_DIR
+                    );
+                }
             }
+            Err(why) if held => eprintln!("tasks: Harness's own updates not held: {why}"),
+            Err(why) if hold == lamp_msgs::harness_hold::HarnessHold::Lifted => eprintln!(
+                "tasks: Harness's hold not taken off on the canary (its env file as it was): {why}"
+            ),
+            Err(why) => eprintln!("tasks: Harness not told of the lamp's own engines: {why}"),
         }
         cli.session_machines = lamp_side.as_ref().map(|side| side.machines.clone());
         // An OpenClaw launch waits for the Gateway lamp-update keeps
         // running (#6226); lamp-tasks never starts or stops it.
         cli.openclaw_gateway = openclaw_on;
-        if skill_tasks {
-            // The runs an earlier start left are swept first (#6691), on a
-            // thread of its own; the slot is filled once that is done.
-            // The lamp's default engine, read at each run (#6685).
-            let side = lamp_side.clone();
-            let harness =
-                crate::skill_task::SkillHarness::new(cli.clone(), session.into(), lamp_target)
-                    .with_default_engine(Box::new(move || side.as_ref().and_then(lamp_default)));
-            let slot = skill_harness.clone();
-            match std::env::var_os("HOME").map(PathBuf::from) {
-                Some(home) => {
-                    if let Err(error) = thread::Builder::new()
-                        .name("skill-sweep".into())
-                        .spawn(move || crate::skill_task::sweep_at_start(harness, &home, slot))
-                    {
-                        eprintln!(
-                            "tasks: a skill's tasks stay off: the start's sweep not started: {error}"
-                        );
-                    }
+        // The runs an earlier start left are swept first (#6691), on a
+        // thread of its own; the slot is filled once that is done.
+        // The lamp's default engine, read at each run (#6685).
+        let side = lamp_side.clone();
+        let harness =
+            crate::skill_task::SkillHarness::new(cli.clone(), session.into(), lamp_target)
+                .with_default_engine(Box::new(move || side.as_ref().and_then(lamp_default)));
+        let slot = skill_harness.clone();
+        match std::env::var_os("HOME").map(PathBuf::from) {
+            Some(home) => {
+                if let Err(error) = thread::Builder::new()
+                    .name("skill-sweep".into())
+                    .spawn(move || crate::skill_task::sweep_at_start(harness, &home, slot))
+                {
+                    eprintln!(
+                        "tasks: a skill's tasks stay off: the start's sweep not started: {error}"
+                    );
                 }
-                None => {
-                    let _ = slot.set(harness);
-                }
+            }
+            None => {
+                let _ = slot.set(harness);
             }
         }
         let probe = openclaw_on.then(|| cli.clone());
@@ -6568,7 +6291,7 @@ pub fn serve_with_adapter<C: Clock, A: Adapter>(
     )
     .map_err(io::Error::other)?;
     engine.close_told(config.close_told);
-    // `LAMP_TASKS_ONE_SESSION` on (#7600), as `serve` opened it.
+    // #7600, as `serve` opened it.
     engine.keep_untold(crate::one_session::LAMP.get().is_some());
     engine.hermes_on_lamp(
         config
@@ -6606,14 +6329,10 @@ pub fn serve_with_adapter<C: Clock, A: Adapter>(
     } else {
         None
     };
-    let watch_lane = if config.push_watch {
-        let lane = adapter.watch_lane();
-        if lane.is_none() {
-            eprintln!(
-                "tasks: --push-watch asked, but this adapter has no watch; the watch looks as before"
-            );
-        }
-        lane
+    // Every monitored task can use an adapter's event stream. Polling
+    // remains available if the adapter lacks it or a stream fails.
+    let watch_lane = if config.watch {
+        adapter.watch_lane()
     } else {
         None
     };
@@ -6676,17 +6395,16 @@ pub fn serve_with_adapter<C: Clock, A: Adapter>(
     };
     let mut status_published = 0u64;
     // An OpenClaw task's own steps (#7267), on a thread of their own, never
-    // on this accept loop: read while lamp-peek's monitor flag is there or
-    // with `LAMP_TASKS_STEPS=on` (#9211); else nothing is read and a work
+    // on this accept loop: read while lamp-peek is in monitor mode
+    // (#9211); else nothing is read and a work
     // record's step stays empty, its tools from `harness show` alone. While
     // read, each tool call's number and name also go to its task's work
     // record (#7930).
-    let reader = steps_reader(
-        std::env::var(crate::steps::SWITCH).ok().as_deref(),
+    let reader = crate::steps::Steps::new(crate::steps::roots(
         std::env::var(crate::steps::STATE_SETTING).ok().as_deref(),
-    );
+    ));
     // `tasks/step` is declared at its first step, so a lamp whose steps are
-    // never read (no peek flag, no switch) never makes the topic.
+    // never read outside monitor mode.
     let step_bus = bus.clone();
     let mut out: Option<Publisher> = None;
     let report = current.clone();
@@ -6712,8 +6430,7 @@ pub fn serve_with_adapter<C: Clock, A: Adapter>(
                 crate::works::with(|board| board.step(task, n, tool, at));
             };
             // The bus gets the step with no words; its words go
-            // only to lamp-peek's words socket, while its monitor
-            // flag is there (#9211).
+            // only to lamp-peek's words socket, while it is in monitor mode (#9211).
             crate::steps::deliver(
                 step,
                 &mut record,
@@ -6906,8 +6623,6 @@ pub fn serve_with_adapter<C: Clock, A: Adapter>(
     while !stop.load(Ordering::Acquire)
         && config.run_for.is_none_or(|limit| began.elapsed() < limit)
     {
-        let computer_tasks = computer_tasks_on(std::env::var(COMPUTER_TASKS).ok().as_deref());
-        let desk_caller = std::env::var(COMPUTER_CALLER).as_deref() == Ok("same-user");
         let listeners = [
             Some((&public, Route::Public)),
             Some((&trusted, Route::Voice)),
@@ -6927,16 +6642,6 @@ pub fn serve_with_adapter<C: Clock, A: Adapter>(
                             let caller = lamp_ipc::caller::of_stream(&stream);
                             if update_caller_may(caller.as_ref()) {
                                 route = Route::UpdateRead;
-                            } else if computer_tasks
-                                && (computer_caller_may(
-                                    caller.as_ref(),
-                                    rustix::process::geteuid().as_raw(),
-                                ) || (desk_caller
-                                    && caller.as_ref().is_some_and(|caller| {
-                                        caller.uid == rustix::process::geteuid().as_raw()
-                                    })))
-                            {
-                                route = Route::Computer;
                             } else if !(config.app_caller)(caller.as_ref()) {
                                 eprintln!(
                                     "tasks: the app's route refused {}",
@@ -7277,17 +6982,13 @@ mod tests {
         }
     }
 
-    /// #7930, #9211: the steps' reader reads with `LAMP_TASKS_STEPS` exactly
-    /// `on` whatever lamp-peek's flag; off, unset or anything else, only
-    /// while the flag is there (never here), so nothing is read, for the
-    /// work records neither.
     #[test]
-    fn no_steps_read_with_the_switch_off_and_no_peek_flag() {
-        assert!(!lamp_ipc::monitor::on(), "a test machine has no peek flag");
-        for off in [None, Some("off"), Some(""), Some("1"), Some("ON")] {
-            assert!(!super::steps_reader(off, None).wanted(), "{off:?}");
-        }
-        assert!(super::steps_reader(Some("on"), None).wanted());
+    fn no_steps_read_outside_monitor_mode() {
+        assert!(
+            !lamp_ipc::monitor::on(),
+            "a test machine has no lamp-peek in monitor mode"
+        );
+        assert!(!crate::steps::wanted());
     }
 
     /// #5488: `status` says Harness's sign-in once it was read, and nothing
@@ -7583,219 +7284,6 @@ mod tests {
     /// selection stayed unknown and a running OpenClaw lamp never took a new
     /// pinned tree (the searxng plugin, #8976). Root in that unit gets the
     /// same read and nothing more; the unit as another user does not.
-    /// `agent.task` (the hackathon's brain op): only lamp-control's door, run as lamp-tasks' own user, may start a computer's
-    /// task, only with `LAMP_TASKS_COMPUTER_TASKS=on` exactly, and its route asks only the reads, `prepare` and `confirm`.
-    #[test]
-    fn only_lamp_controls_door_may_start_a_computers_task_with_the_switch_on() {
-        let caller = |unit: Option<&str>, uid| Caller {
-            pid: 7,
-            uid,
-            unit: unit.map(str::to_owned),
-        };
-        assert!(computer_caller_may(
-            Some(&caller(Some("lamp-control.service"), 990)),
-            990
-        ));
-        assert!(!computer_caller_may(
-            Some(&caller(Some("lamp-control.service"), 0)),
-            990
-        ));
-        assert!(!computer_caller_may(
-            Some(&caller(Some("lamp-cloud.service"), 990)),
-            990
-        ));
-        assert!(!computer_caller_may(Some(&caller(None, 990)), 990));
-        assert!(!computer_caller_may(None, 990));
-        assert!(computer_tasks_on(Some("on")));
-        for off in [None, Some(""), Some("1"), Some("ON"), Some("true")] {
-            assert!(!computer_tasks_on(off), "{off:?}");
-        }
-        let request = |line: &str| serde_json::from_str::<Request>(line).unwrap();
-        let guard = r#""guard":{"store_id":"0123456789abcdef0123456789abcdef","revision":1,"request_id":"c-1"}"#;
-        for may in [
-            r#"{"op":"status"}"#.to_owned(),
-            r#"{"op":"targets"}"#.to_owned(),
-            format!(r#"{{"op":"prepare",{guard},"text":"tidy my notes","target":"lamp"}}"#),
-            format!(r#"{{"op":"confirm",{guard},"id":3,"prepared_digest":"d","session_id":"s"}}"#),
-        ] {
-            assert!(computer_may(&request(&may)), "{may}");
-        }
-        for may_not in [
-            format!(r#"{{"op":"cancel",{guard},"id":3}}"#),
-            format!(
-                r#"{{"op":"claim_speech",{guard},"id":3,"observation_id":1,"text":"x","session_id":"s"}}"#
-            ),
-            r#"{"op":"forget_sessions"}"#.to_owned(),
-        ] {
-            assert!(!computer_may(&request(&may_not)), "{may_not}");
-        }
-    }
-
-    /// Seventh's P3 on #9130: lamp-control's trusted confirm is only of a
-    /// task its own route prepared, never a spoken task's waiting for the
-    /// person's yes, and each prepared task is confirmed once.
-    #[test]
-    fn lamp_controls_route_confirms_only_a_task_it_prepared() {
-        let request = |line: &str| serde_json::from_str::<Request>(line).unwrap();
-        let guard = r#""guard":{"store_id":"0123456789abcdef0123456789abcdef","revision":1,"request_id":"c-1"}"#;
-        let confirm = |id: u64| {
-            request(&format!(
-                r#"{{"op":"confirm",{guard},"id":{id},"prepared_digest":"d","session_id":"s"}}"#
-            ))
-        };
-        let prepare = request(&format!(
-            r#"{{"op":"prepare",{guard},"text":"tidy my notes","target":"lamp"}}"#
-        ));
-        let mut prepared = ComputerPrepared::default();
-        // A task the voice prepared (3): not this route's to confirm.
-        assert!(!prepared.may(&confirm(3)));
-        assert!(prepared.may(&prepare));
-        assert!(prepared.may(&request(r#"{"op":"status"}"#)));
-        prepared.answered(
-            &prepare,
-            &Ok::<_, ()>(json!({"id": 4, "prepared_digest": "d"})),
-            false,
-        );
-        assert!(prepared.may(&confirm(4)));
-        assert!(!prepared.may(&confirm(3)));
-        // A refused confirm keeps it; a confirmed one is let go.
-        prepared.answered(&confirm(4), &Err::<Value, _>(()), false);
-        assert!(prepared.may(&confirm(4)));
-        prepared.answered(
-            &confirm(4),
-            &Ok::<_, ()>(json!({"id": 4, "queued": true})),
-            false,
-        );
-        assert!(!prepared.may(&confirm(4)));
-        // Only the newest are kept.
-        for id in 10..10 + COMPUTER_PREPARED_MOST as u64 + 1 {
-            prepared.answered(&prepare, &Ok::<_, ()>(json!({"id": id})), false);
-        }
-        assert!(!prepared.may(&confirm(10)));
-        assert!(prepared.may(&confirm(11)));
-    }
-
-    /// The agent's final reply, for a computer's `task.done`: lamp-control's
-    /// route reads an observation only of a task it confirmed itself, never
-    /// of a spoken task's or one it only prepared.
-    #[test]
-    fn lamp_controls_route_reads_an_observation_only_of_a_task_it_confirmed() {
-        let request = |line: &str| serde_json::from_str::<Request>(line).unwrap();
-        let guard = r#""guard":{"store_id":"0123456789abcdef0123456789abcdef","revision":1,"request_id":"c-1"}"#;
-        let confirm = request(&format!(
-            r#"{{"op":"confirm",{guard},"id":4,"prepared_digest":"d","session_id":"s"}}"#
-        ));
-        let prepare = request(&format!(
-            r#"{{"op":"prepare",{guard},"text":"tidy my notes","target":"lamp"}}"#
-        ));
-        let observation = |id: u64| {
-            request(&format!(
-                r#"{{"op":"get_observation","id":{id},"observation_id":1}}"#
-            ))
-        };
-        assert!(computer_may(&observation(4)), "the route may ask it at all");
-        let mut prepared = ComputerPrepared::default();
-        assert!(!prepared.may(&observation(4)), "nothing confirmed yet");
-        prepared.answered(&prepare, &Ok::<_, ()>(json!({"id": 4})), false);
-        assert!(!prepared.may(&observation(4)), "prepared is not confirmed");
-        prepared.answered(&confirm, &Err::<Value, _>(()), false);
-        assert!(
-            !prepared.may(&observation(4)),
-            "a refused confirm is not a start"
-        );
-        prepared.answered(
-            &confirm,
-            &Ok::<_, ()>(json!({"id": 4, "queued": true})),
-            false,
-        );
-        assert!(prepared.may(&observation(4)));
-        assert!(
-            !prepared.may(&observation(3)),
-            "a spoken task's observation is never read here"
-        );
-    }
-
-    /// The Reviewer's P3 on #9130: the voice's prepare is the engine's last
-    /// receipt; the same request asked again on lamp-control's route gets
-    /// that receipt back, the voice's task's id with it, and its route still
-    /// may not confirm that task. As the loop does: `replays` read before
-    /// `handle`, then `answered`.
-    #[test]
-    fn a_voice_prepare_replayed_on_lamp_controls_route_is_not_its_to_confirm() {
-        use crate::protocol::Guard;
-        let root = tempfile::tempdir().unwrap();
-        let clock = |monotonic_ms| ClockSample {
-            boot_id: "test-boot".into(),
-            monotonic_ms,
-        };
-        let targets = BTreeMap::from([(
-            LAMP_TARGET.to_owned(),
-            Target {
-                machine_id: PANE_MACHINE.into(),
-                project: "lamp".into(),
-                engine: EngineKind::Openclaw,
-            },
-        )]);
-        let mut engine = Engine::open(
-            Store::open(&root.path().join("private")).unwrap(),
-            targets,
-            &"1".repeat(32),
-            &"2".repeat(32),
-            &clock(0),
-        )
-        .unwrap();
-        let guard = |engine: &Engine<Store>, what: &str| Guard {
-            store_id: engine.store_id().into(),
-            revision: engine.revision(),
-            request_id: format!("{what}-{}", engine.revision()),
-        };
-        let spoken = Request::Prepare {
-            guard: guard(&engine, "voice-prepare"),
-            text: "What's on my calendar?".into(),
-            target: LAMP_TARGET.into(),
-            session: None,
-            no_news: false,
-            engine: None,
-        };
-        let voice = engine.handle(&spoken, &clock(0), true).unwrap();
-        let id = voice["id"].as_u64().unwrap();
-        // The same request on lamp-control's route.
-        let mut prepared = ComputerPrepared::default();
-        let replayed = engine.replays(&spoken);
-        let answer = engine.handle(&spoken, &clock(1), false);
-        assert_eq!(answer.as_ref().ok(), Some(&voice), "the receipt again");
-        prepared.answered(&spoken, &answer, replayed);
-        let confirm = Request::Confirm {
-            guard: guard(&engine, "confirm"),
-            id,
-            prepared_digest: voice["prepared_digest"].as_str().unwrap().into(),
-            session_id: engine.session_id().into(),
-        };
-        assert!(
-            !prepared.may(&confirm),
-            "the voice's task became lamp-control's to confirm"
-        );
-        // Its own fresh prepare is its own.
-        let own = Request::Prepare {
-            guard: guard(&engine, "control-prepare"),
-            text: "Tidy my notes.".into(),
-            target: LAMP_TARGET.into(),
-            session: None,
-            no_news: false,
-            engine: None,
-        };
-        let replayed = engine.replays(&own);
-        let answer = engine.handle(&own, &clock(2), false);
-        prepared.answered(&own, &answer, replayed);
-        let own_id = answer.unwrap()["id"].as_u64().unwrap();
-        assert!(prepared.may(&Request::Confirm {
-            guard: guard(&engine, "confirm"),
-            id: own_id,
-            prepared_digest: String::new(),
-            session_id: String::new(),
-        }));
-    }
-
     #[test]
     fn lamp_update_harness_may_read_the_lamps_default_engine_too() {
         let caller = |unit: Option<&str>, uid| Caller {
@@ -8380,7 +7868,6 @@ mod tests {
             watch: false,
             progress: false,
             push_wait: false,
-            push_watch: false,
             close_told: false,
             targets_newer: None,
             set_up_later: None,
@@ -8973,32 +8460,14 @@ mod tests {
         assert_eq!(written(&token, &plugin), off);
     }
 
-    /// #6498 (#6226's order turned back): the lamp's engines in order:
-    /// Hermes first unless `LAMP_LAMP_ENGINE=openclaw`, each only with its
-    /// switch on.
+    /// #6498 (#6226's order turned back): the lamp's engines, Hermes first.
     #[test]
-    fn the_lamps_engines_are_hermes_first_unless_openclaw_is_chosen() {
+    fn the_lamps_engines_are_hermes_first() {
         use EngineKind::{Hermes, Openclaw};
-        let on = Some("on");
-        for (hermes, openclaw, chosen, want) in [
-            (on, on, None, vec![Hermes, Openclaw]),
-            (on, on, Some("hermes"), vec![Hermes, Openclaw]),
-            (on, on, Some("other"), vec![Hermes, Openclaw]),
-            (on, on, Some("openclaw"), vec![Openclaw, Hermes]),
-            (None, on, None, vec![Openclaw]),
-            (on, None, Some("openclaw"), vec![Hermes]),
-            (Some("off"), Some("ON"), None, vec![]),
-        ] {
-            assert_eq!(
-                lamp_engines(hermes, openclaw, chosen),
-                want,
-                "{hermes:?} {openclaw:?} {chosen:?}"
-            );
-        }
+        assert_eq!(lamp_engines(), [Hermes, Openclaw]);
         let home = || Some(PathBuf::from("/var/lib/lampos-tasks"));
-        assert!(lamp_side(None, None, None, home()).is_none());
-        assert!(lamp_side(None, on, None, None).is_none());
-        assert_eq!(lamp_side(None, on, None, home()).unwrap().order, [Openclaw]);
+        assert!(lamp_side(None).is_none());
+        assert_eq!(lamp_side(home()).unwrap().order, [Hermes, Openclaw]);
         assert_eq!(LampSide::new(PathBuf::new()).order, [Hermes, Openclaw]);
     }
 
@@ -9208,13 +8677,7 @@ mod tests {
         *side.reported.lock().unwrap() = Some(reported.clone());
         assert_eq!(lamp_order(&side), [Openclaw, Codex, Hermes, Claude]);
         assert_eq!(lamp_default(&side), Some(Openclaw));
-        // LAMP_LAMP_ENGINE names any of them.
-        let chosen = LampSide {
-            chosen: Some(Claude),
-            ..side.clone()
-        };
-        assert_eq!(lamp_order(&chosen), [Claude, Codex, Hermes, Openclaw]);
-        // The app's choice wins over it, and may be a third engine.
+        // The app's choice wins, and may be a third engine.
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join(ENGINE_DEFAULT_FILE);
         let claude = Request::AppEngineDefault {
@@ -9307,6 +8770,148 @@ mod tests {
         // Not executable: not offered either.
         fs::set_permissions(bin.path().join("claude"), fs::Permissions::from_mode(0o644)).unwrap();
         assert!(!installed_here(&side, Claude));
+    }
+
+    /// #9646, #9647 (Finn lamp-b028, 7 Dec 20:13): Codex installed by the
+    /// app's tap was refused as the default 41 s later, Harness's look not
+    /// yet reporting it. A direct engine with its switch on is offered
+    /// while lamp-update's namespaced wrapper is here, after Harness's
+    /// engines; with no wrapper, a plain one (even #9671's first, plain tap
+    /// wrapper, P2-2 on #9947), or its switch off, it is still refused;
+    /// before any look, it follows the build's order (Kai, 13 Dec).
+    #[test]
+    fn a_direct_engine_whose_wrapper_is_here_is_offered_before_harness_reports_it() {
+        use crate::direct::tests::{FENCED_SCRIPT, PLAIN_TAP_CODEX, fenced_wrapper, put_fenced};
+        use EngineKind::{Claude, Codex, Openclaw};
+        use std::os::unix::fs::PermissionsExt;
+        let root = tempfile::tempdir().unwrap();
+        crate::direct::set_test_root(Some(root.path().to_path_buf()));
+        let bin = root.path().join("usr/local/bin");
+        fs::create_dir_all(&bin).unwrap();
+        let runs = |name: &str| {
+            fs::set_permissions(bin.join(name), fs::Permissions::from_mode(0o755)).unwrap();
+        };
+        let place = |name: &str| {
+            fs::write(
+                bin.join(name),
+                format!(
+                    "#!/bin/sh\n# lampOS: {name} on the lamp. {LAMP_WRAPPER_MARK}\nexec true\n"
+                ),
+            )
+            .unwrap();
+            runs(name);
+        };
+        let fence = |engine: EngineKind| {
+            put_fenced(root.path(), engine, &fenced_wrapper(engine), FENCED_SCRIPT);
+            runs(engine.argument());
+        };
+        place("openclaw");
+        let side = LampSide {
+            bin: bin.clone(),
+            wrapped: true,
+            direct: vec![Codex, Claude],
+            ..LampSide::with_order(PathBuf::new(), vec![Openclaw])
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join(ENGINE_DEFAULT_FILE);
+        let ask = |engine: &str| {
+            app_engine_default_operation(
+                &Request::AppEngineDefault {
+                    engine: engine.into(),
+                },
+                Some(&side),
+                &file,
+            )
+        };
+        // (c) Nothing reported yet: the build's order, then a direct
+        // engine whose wrapper is here.
+        assert_eq!(lamp_order(&side), [Openclaw], "before a look, no wrapper");
+        fence(Codex);
+        assert_eq!(lamp_order(&side), [Openclaw, Codex], "before a look");
+        // (b) Harness reports only OpenClaw; no wrapper for Claude Code:
+        // refused.
+        *side.reported.lock().unwrap() = Some(vec![Openclaw]);
+        assert_eq!(ask("claude").unwrap_err().code, ENGINE_NOT_INSTALLED);
+        assert_eq!(read_engine_default(&file), None);
+        // (a) Codex's namespaced wrapper is here: offered after Harness's
+        // engines, and the app's switch to it is taken.
+        assert_eq!(lamp_order(&side), [Openclaw, Codex]);
+        assert!(ask("codex").is_ok());
+        assert_eq!(lamp_order(&side), [Codex, Openclaw]);
+        assert_eq!(read_engine_default(&file), Some(Codex));
+        // The same for Claude Code once its wrapper is here.
+        fence(Claude);
+        assert!(ask("claude").is_ok());
+        assert_eq!(lamp_order(&side), [Claude, Openclaw, Codex]);
+        // Reported by Harness too: once, in Harness's place.
+        *side.reported.lock().unwrap() = Some(vec![Codex, Openclaw]);
+        assert_eq!(lamp_order(&side), [Claude, Codex, Openclaw]);
+        // #9671's first, plain tap wrapper (marked, no namespace): never
+        // offered, reported by Harness or not.
+        fs::write(bin.join("codex"), PLAIN_TAP_CODEX).unwrap();
+        assert_eq!(lamp_order(&side), [Claude, Openclaw]);
+        *side.reported.lock().unwrap() = Some(vec![Openclaw]);
+        assert_eq!(lamp_order(&side), [Claude, Openclaw]);
+        assert_eq!(ask("codex").unwrap_err().code, ENGINE_NOT_INSTALLED);
+        // A plain program by its name, not lamp-update's wrapper: refused.
+        fs::write(bin.join("codex"), "#!/bin/sh\nexec true\n").unwrap();
+        assert_eq!(lamp_order(&side), [Claude, Openclaw]);
+        assert_eq!(ask("codex").unwrap_err().code, ENGINE_NOT_INSTALLED);
+        // Its direct switch off: Harness's report alone, as before.
+        let off = LampSide {
+            direct: Vec::new(),
+            ..side.clone()
+        };
+        assert_eq!(lamp_order(&off), [Openclaw]);
+        crate::direct::set_test_root(None);
+    }
+
+    /// Kai, 13 Dec 03:04: Harness never reported (every `harness` call
+    /// `executable_changed`), so the app's tap of a Codex just installed,
+    /// its direct gateway ready, was refused with `engine_not_installed`.
+    /// A direct engine runs without Harness: with its switch on and its
+    /// namespaced wrapper here it is offered and taken as the default
+    /// before any look; with its direct switch off it is still refused.
+    #[test]
+    fn a_direct_engine_is_offered_while_harness_has_not_reported() {
+        use crate::direct::tests::{FENCED_SCRIPT, fenced_wrapper, put_fenced};
+        use EngineKind::{Codex, Hermes};
+        use std::os::unix::fs::PermissionsExt;
+        let root = tempfile::tempdir().unwrap();
+        crate::direct::set_test_root(Some(root.path().to_path_buf()));
+        let bin = root.path().join("usr/local/bin");
+        fs::create_dir_all(&bin).unwrap();
+        put_fenced(root.path(), Codex, &fenced_wrapper(Codex), FENCED_SCRIPT);
+        fs::set_permissions(bin.join("codex"), fs::Permissions::from_mode(0o755)).unwrap();
+        let on = LampSide {
+            bin,
+            wrapped: true,
+            direct: vec![Codex],
+            ..LampSide::with_order(PathBuf::new(), vec![Hermes])
+        };
+        let off = LampSide {
+            direct: Vec::new(),
+            ..on.clone()
+        };
+        assert_eq!(on.reported(), None);
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join(ENGINE_DEFAULT_FILE);
+        let codex = Request::AppEngineDefault {
+            engine: "codex".into(),
+        };
+        assert_eq!(lamp_order(&off), [Hermes]);
+        assert_eq!(
+            app_engine_default_operation(&codex, Some(&off), &file)
+                .unwrap_err()
+                .code,
+            ENGINE_NOT_INSTALLED
+        );
+        assert_eq!(lamp_order(&on), [Hermes, Codex]);
+        assert!(app_engine_default_operation(&codex, Some(&on), &file).is_ok());
+        assert_eq!(read_engine_default(&file), Some(Codex));
+        assert_eq!(lamp_order(&on), [Codex, Hermes]);
+        assert_eq!(lamp_default(&on), Some(Codex));
+        crate::direct::set_test_root(None);
     }
 
     /// #6226: the lamp's own machine is the target `lamp` with OpenClaw
@@ -9422,7 +9027,7 @@ mod tests {
         let plugin = dir.path().join("searxng-plugin");
         fs::create_dir_all(&plugin).unwrap();
         assert_eq!(
-            set_up_openclaw(&state, &home, true, true, &search, &plugin),
+            set_up_openclaw(&state, &home, true, &search, &plugin),
             "tasks: OpenClaw's settings for the lamp's DeepSeek: config written"
         );
         let config: Value =
@@ -9459,14 +9064,14 @@ mod tests {
         assert!(!text.contains("srch-secret-123"), "{text}");
         assert!(text.contains("/v1/search/${LAMP_SEARCH_TOKEN}"), "{text}");
         assert_eq!(
-            set_up_openclaw(&state, &home, true, true, &search, &plugin),
+            set_up_openclaw(&state, &home, true, &search, &plugin),
             "tasks: OpenClaw's settings for the lamp's DeepSeek: config unchanged"
         );
         // The token there but no SearXNG plugin installed: no search, so
         // no load path to a missing folder, said in the one line.
         let missing = dir.path().join("no-plugin");
         assert_eq!(
-            set_up_openclaw(&state, &home, true, true, &search, &missing),
+            set_up_openclaw(&state, &home, true, &search, &missing),
             "tasks: OpenClaw's settings for the lamp's DeepSeek: config written, web search off: no SearXNG plugin"
         );
         let config: Value =
@@ -9479,13 +9084,13 @@ mod tests {
             json!(["openai", "memory-core", "web-readability"])
         );
         assert_eq!(
-            set_up_openclaw(&state, &home, true, true, &search, &plugin),
+            set_up_openclaw(&state, &home, true, &search, &plugin),
             "tasks: OpenClaw's settings for the lamp's DeepSeek: config written"
         );
         // No token (or an empty one): no search, said in the one line.
         fs::write(&search, "").unwrap();
         assert_eq!(
-            set_up_openclaw(&state, &home, true, true, &search, &plugin),
+            set_up_openclaw(&state, &home, true, &search, &plugin),
             "tasks: OpenClaw's settings for the lamp's DeepSeek: config written, web search off: no search token"
         );
         let config: Value =
@@ -9494,7 +9099,7 @@ mod tests {
         assert_eq!(config["tools"].get("web"), None);
         fs::write(state.join("openclaw.json"), "{\"models\": []}").unwrap();
         assert!(
-            set_up_openclaw(&state, &home, true, true, &search, &plugin)
+            set_up_openclaw(&state, &home, true, &search, &plugin)
                 .starts_with("tasks: OpenClaw's settings not written:")
         );
     }
@@ -10884,7 +10489,7 @@ mod tests {
         );
     }
 
-    /// #8601 (El's second case on #8666, `LAMP_TASKS_ONE_SESSION` on): two
+    /// #8601 (El's second case on #8666): two
     /// OpenClaw tasks held while the lamp's place is not known, known just
     /// inside [`crate::one_session::QUEUE_WAIT`], then a Gateway that never
     /// answers. The head waits its [`crate::gateway::COLD_WITHIN`] and is

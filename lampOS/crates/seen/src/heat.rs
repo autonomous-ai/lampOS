@@ -2,16 +2,13 @@
 //! lamp-health) and the pace it sets for the work nobody waits for here:
 //! activity's bursts and posture's frames.
 //!
-//! - **Read only with `LAMP_HEAT_BACKOFF=on`** ([`SWITCH`], read once at
-//!   start), from the topic's kept value at most once a second, as
+//! - **Read** from the topic's kept value at most once a second, as
 //!   lamp-body reads `room/presence`: never waiting longer than a file read,
-//!   and with no subscriber name. Off: ok, always, and the pace is today's.
+//!   and with no subscriber name.
 //! - **A value past its life** (`BoardHeat::LASTS`), from the future, past
 //!   its own life on the bus or not valid is ok: full speed.
-//! - **The pace** ([`Pace::at_every`]): at warm the next burst is spaced
-//!   ×2 the rate in force ([`crate::activity::EVERY_US`], or
-//!   [`crate::activity::FAST_EVERY_US`] with `LAMP_SEEN_BURST_15S=on`), at
-//!   hot ×4; posture's frame every
+//! - **The pace** ([`Pace::at`]): bursts every two minutes at warm and four
+//!   at hot. Posture checks run every
 //!   30 s at ok and warm, one a minute at hot (never paused).
 //! - **Unchanged at every level:** the frames' spacing within a burst
 //!   ([`crate::activity::SPACING_US`]), a burst under way (it finishes),
@@ -21,19 +18,8 @@ use lamp_bus::{Bus, Message};
 use lamp_msgs::{BoardHeat, HeatLevel};
 use std::time::{Duration, Instant};
 
-/// The switch, shared with lamp-eyes and lamp-body: off unless exactly `on`.
-pub const SWITCH: &str = "LAMP_HEAT_BACKOFF";
 pub const TOPIC: &str = BoardHeat::TOPIC;
 const LOOK_EVERY: Duration = Duration::from_secs(1);
-
-/// Whether the switch's value turns it on: only `on`.
-pub fn enabled(value: Option<&str>) -> bool {
-    value == Some("on")
-}
-
-pub fn enabled_from_environment() -> bool {
-    enabled(std::env::var(SWITCH).ok().as_deref())
-}
 
 /// The level `message` says, read at `now_us` (this boot's monotonic
 /// clock): ok unless it is fresh and valid.
@@ -67,23 +53,10 @@ impl Pace {
         posture_every_us: crate::pose::EVERY_US,
     };
 
-    /// The pace at `level`; with the switch off, [`Pace::FULL`] always.
-    pub fn at(level: HeatLevel, on: bool) -> Pace {
-        Self::at_every(level, on, crate::activity::EVERY_US)
-    }
-
-    /// The same from a burst every `burst_every_us` at ok: a minute, or
-    /// 15 s with `LAMP_SEEN_BURST_15S=on` ([`crate::activity::every_us`],
-    /// #7401). Warm and hot multiply whichever rate is in force; with the
-    /// switch off, that rate always.
-    pub fn at_every(level: HeatLevel, on: bool, burst_every_us: u64) -> Pace {
-        let full = Pace {
-            burst_every_us,
-            ..Self::FULL
-        };
-        if !on {
-            return full;
-        }
+    /// The pace at `level`.
+    pub fn at(level: HeatLevel) -> Pace {
+        let full = Self::FULL;
+        let burst_every_us = full.burst_every_us;
         match level {
             HeatLevel::Ok => full,
             HeatLevel::Warm => Pace {

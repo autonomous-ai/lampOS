@@ -13,10 +13,9 @@
 //!
 //! While one is kept it stands for the lamp's place: the weather's function
 //! asked for no place answers for its rounded position, by its name
-//! (`net::weather`), and the unit's `LAMP_PLACE` is not told beside every
-//! request ([`kept_now`]), so the model is never given two places. Its
-//! area's names join what speech to text listens for ([`terms`]), read
-//! again every [`TERMS_EVERY`]. A clear puts `LAMP_PLACE` back.
+//! (`net::weather`). Its area's names join what speech to text listens for
+//! ([`terms`]), read again every [`TERMS_EVERY`]. A clear restores the
+//! weather lookup by time zone.
 //!
 //! The owner's "forget everything about me" said at the lamp clears it too
 //! ([`forget_with_everything`]); another person's never does.

@@ -2,7 +2,7 @@
 //!
 //! After the person's yes, `confirm_agent_task` is answered at once and
 //! the model says it is handing the work over ("Sure, I'm giving that to
-//! …", said in the same breath with `LAMP_TOOL_LEAD_IN`). The work then
+//! …", said in the same breath, the tasks' lead-in). The work then
 //! waits in lamp-tasks, `queued`, until its agent takes it up. On a cold
 //! session that wait was 76 s on lamp-52e6 (24 Nov 04:3x, #8043's kit-8022:
 //! the Harness pane not running, the session reopened, `ENGINE_NOT_READY`
@@ -29,10 +29,10 @@
 //!
 //! Work queued behind earlier work still under way gets no line: lamp-tasks
 //! runs one at a time (`direct.rs`'s `QUEUED_ABOUT`, "waiting for the task
-//! before it to end", with `LAMP_TASKS_OPENCLAW_DIRECT=on`; the one
-//! session's queue behind the running turn, with `LAMP_TASKS_ONE_SESSION=on`),
+//! before it to end"; the one
+//! session's queue behind the running turn),
 //! so it waits on a busy agent, not a waking one, and the line would be
-//! false (Jarvis's P2 on #8510). With `LAMP_TASKS_BEHIND=on` (#8966) such
+//! false (Jarvis's P2 on #8510). Since #8966 (always on) such
 //! work is told in the hand-over's own breath instead: `confirm_agent_task`'s
 //! answer carries `behind`, and the model says it will get to it after that
 //! work (`agent_tasks::earlier_work`); this look stays silent for it.

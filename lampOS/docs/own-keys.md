@@ -131,7 +131,10 @@ one plain path (`reset-plan-product.json`, the rule on #2060), and
   observation pass go to the person's endpoint with their key, over
   `LAMP_SECOND_DEEPSEEK_BASE_URL`, `deepseek_base_url` or the voice's own
   default for the company relay; whichever of those it was is kept as the
-  relay a refused key falls back to.
+  relay a refused key falls back to. Replies through this DeepSeek chat send
+  `temperature: 0.3`, with either the person's key or the relay's; memory's
+  observation pass sends no temperature. A person's own model (#8362) keeps
+  its separate configuration and sends no temperature override from this path.
 - `own_deepgram.key` there: speech to text goes straight to Deepgram.
 - Otherwise the relay. One journal line each, naming whose key and the
   host, never the key or a path: `DeepSeek: the person's own key, at
@@ -149,13 +152,48 @@ through the restart (`change::quiet_and_unlocked`, as the zone's
 `lamp-schedule` restart does, which still waits the 45 s), since a round puts its build back when the
 voice it restarted changes process in its watch (`updates.md` step 9).
 While an update holds the lock it looks again 10 s later, after the quiet
-again. It waits at most 30 minutes in all; otherwise the voice takes it at
-its next start. Each helper that waits holds one of the socket's 4 connections
+again. It waits at most 30 minutes in all.
+
+What a change owes is kept per unit until that unit's own restart is made
+(`keys::settle_restarts`, #9846). Once the change is kept, and before the
+reply is written (`keys::publish_then_reply`, so an asker gone mid-reply
+still leaves it owed; the reply still goes before any restart), the helper
+publishes it as owed in `/run/lampos-setup-keys/restart-owed`
+(root's, 0600, gone at a reboot, which starts every part on what is kept):
+under the file's lock (`restart-owed.lock` beside it) it takes a generation
+newer than any before and gives it to each unit the change owes, the voice,
+Phonon or `lamp-cloud`. Every read-and-write of the file, a request's
+publication and a helper's settlement alike, is made under that lock; it is
+never held while waiting for quiet or for lamp-update's lock, nor through a
+restart. Holding lamp-update's lock, the helper then takes each unit owed in
+order: it reads the unit's generation, restarts it, and strikes it out only
+if that is still its generation. A change published while the restart was
+made was kept after the unit read what was kept, so it stays owed and is
+made on the next try: an older restart never pays a newer change. A unit
+whose restart fails stays owed, alone; the units restarted are struck out
+and not restarted again. A unit that systemd says is not on this lamp (no
+such unit, or masked, asked only after its restart failed) is struck out as
+nothing to do, and said so; one whose state can't be read counts as failed.
+A pass that is blocked (the lock's state unreadable, no quiet moment) or
+leaves something owed is tried again after 5 s, then 10 s and so on to
+5 minutes between tries, until the 30 minutes are spent. What is still owed
+then is paid by the next `keys.*` request, `keys.get` included, which looks
+at the file first. A request that owes nothing itself (`keys.get`, or one
+refused) gives such a debt one pass: it looks for the quiet moment and
+lamp-update's lock for at most 5 s (`keys::ONE_PASS_MOST`), pays what it
+can, and leaves; what stays owed is left for the next change or the
+unit's next start (Sixth's P3 on #9846). A file that can't be read is
+never taken as owing nothing: a change's helper keeps trying it within
+the same 30 minutes. When the
+file can't be written the helper still makes its own change's restarts. This holds for a removed choice or key as for a
+kept one: the voice and Phonon read it only as they start, so a removal is
+in force once they have restarted, never before. Each helper that waits holds one of the socket's 4 connections
 (`MaxConnections=4`) while it does: in a busy room, a fifth `keys.*` within
-that half hour, `keys.get` included, gets `unavailable`, "the lamp's keys
-are not running", until one restart is done (the reviewer's P3 4 on
-#2167). Left so: four changes in half an hour is not a person's use, and
-handing the restart to one waiter would need a unit of its own.
+that half hour gets `unavailable`, "the lamp's keys are not running",
+until one restart is done (the reviewer's P3 4 on #2167). Only changes
+wait that long, since a `keys.get` waits at most its one pass: four
+changes in half an hour is not a person's use, and handing the restart to
+one waiter would need a unit of its own.
 
 The voice's start lines name the host each time, never the path: DeepSeek's
 chat, search and observation pass say "with the person's own key, at
@@ -539,7 +577,7 @@ on the same `keys.*` path and the same switch, with the contract agreed on
 `cloud/src/settings.rs` (`an_openai_compatible_key_goes_to_the_helper_*`),
 `voice/src/second_config.rs`
 (`the_persons_openai_compatible_model_is_used_only_with_the_switch`) and
-`voice/src/second_provider/tests/chat_second_try.rs`
+`voice/src/second_provider/services.rs`
 (`the_persons_endpoint_down_or_spent_falls_back_to_the_lamps_own`),
 `voice/src/second_provider/net/chat.rs`
 (`an_own_compatible_deepseek_model_is_asked_with_thinking_off_and_no_other`).
@@ -607,21 +645,19 @@ on the same `keys.*` path and the same switch, with the contract agreed on
     head (`OWN_HEAD_WITHIN`, the same 4 s the person's own voice has for its
     first sound). An endpoint that takes the connection and never answers
     then gives way to the lamp's own model at the relay, told as no answer.
-    Before, it held the link until its 30 s read timeout. That is not a
-    rescue on a product turn: its wait is 4.5 s from the words (the 1.5 s
-    cue and 3 s after it, `BEGIN_WITHIN_AFTER_CUE`), 3 s with no cue clip,
-    so the relay has 0.5 s at most, and its first answer comes at about
-    2 s (p50 1.99 s, p90 3.47 s). A hung endpoint mostly still ends the turn
-    unanswered; what it gains is a link freed at 4 s, the warning told, and
-    the next turn's own model tried afresh. A shorter head bound would hand
+    Before, it held the link until its 30 s read timeout. On a product turn
+    with the wait sound the wait is 8.5 s from the words (the 1.5 s cue and
+    7 s after it, `LAMP_SECOND_CHAT_WAIT_LONGER`, on in the product; see the
+    switch's row in `switches.md`), so the relay has 4.5 s for a first answer
+    that comes at about 2 s (p50 1.99 s, p90 3.47 s), so the turn can be
+    answered in time (not yet timed on a lamp: #8476's row). With no cue clip the wait is 3 s, and a hung endpoint still
+    ends that turn unanswered. Either way it frees the link at 4 s, tells the
+    warning, and tries the next turn's own model afresh. A shorter head bound would hand
     healthy but slow own models to the relay, so it stays at 4 s; #8476's
     row times the hung case on the lamp. This is the Reviewer-lead's must-fix
-    on #8543, before the switch-on, with or without the second try.
+    on #8543, before the switch-on.
     A head that comes in time keeps the answer with the person's model, and
-    the wait for its first word is the stream's own. Where the turn's second
-    try is on (`LAMP_SECOND_CHAT_SECOND_TRY`, 2.5 s with no head, in no
-    product unit), it asks the lamp's own model at the relay, not the
-    person's again.
+    the wait for its first word is the stream's own.
   - **The warning:** it clears when the person's own model answers again. A
     failure with no HTTP status is told only once the relay has answered, so
     a lamp off its own Wi-Fi never blames the person's model.

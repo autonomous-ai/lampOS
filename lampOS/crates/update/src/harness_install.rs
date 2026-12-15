@@ -127,7 +127,7 @@ pub const TEXT: &str = "\
 # lamp-update-harness: puts Harness on the lamp before its sign-in, with Harness's own installer, installed only
 # (lampOS/docs/install.md, \"Harness before the sign-in\", #5197). Written and started by a round of lamp-update
 # with LAMP_HARNESS_AT_ONBOARDING=on, whose own sandbox cannot write /usr/local/bin or Harness's home; never
-# enabled. Outside lampos.target, as lamp-update is. With Hermes on (LAMP_HERMES_ON_LAMP) it puts the pinned Hermes there
+# enabled. Outside lampos.target, as lamp-update is. With Hermes on it puts the pinned Hermes there
 # after Harness, as lampos, with its wrapper in /usr/local/bin and its namespace script in /usr/local/lib/lampos
 # (lampOS/docs/install.md, \"Hermes on the lamp\", #5978).
 [Unit]
@@ -138,6 +138,8 @@ After=network-online.target
 Type=oneshot
 User=root
 Group=root
+# Its own PATH, the system's folders only: every command the install names by itself is the system's.
+Environment=PATH=/usr/sbin:/usr/bin:/sbin:/bin
 # The folder of the namespace scripts and the SDK is made before the sandbox, by \"+\" (no sandbox for this line): the
 # \"-\" of ReadWritePaths skips a folder that is missing, and a lamp that took lamp-update from the channel never
 # ran the installer that makes it (#6507).

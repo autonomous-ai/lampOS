@@ -23,7 +23,50 @@ fn known_file(what: &str, eyes: &SpeakingFaces) -> std::path::PathBuf {
     ));
     std::fs::write(&path, "A").unwrap();
     std::fs::write(known_face_of(&path), "f1\n").unwrap();
+    written_now(&known_face_of(&path));
     path
+}
+
+/// Stamps `path` with this moment by the precise wall clock, the one the
+/// eyes' first frame is timed by: `known_with_boot` pairs a known file with
+/// the newest boot whose first frame came before the file's stamp. The stamp
+/// a write leaves comes from the kernel's coarse clock, which can lag the
+/// precise one by a tick or more on a busy runner, so a file written 5 ms
+/// after the first frame could read as older than it, pair with no boot,
+/// and leave every line the room's (#9674: ARM64 run 48230924391, 9 Dec,
+/// `a_new_face_in_the_users_seat_past_the_follow_gap_is_the_rooms`, its
+/// first line `None`, "the known face in 0" of 19 looks).
+fn written_now(path: &std::path::Path) {
+    std::fs::File::options()
+        .write(true)
+        .open(path)
+        .and_then(|file| file.set_modified(std::time::SystemTime::now()))
+        .unwrap();
+}
+
+/// What [`written_now`] mends, shown without a slow runner: the face file
+/// stamped a second back, as a lagging clock stamps it, is older than the
+/// boot's first frame and pairs with no boot; stamped now, it pairs.
+#[test]
+fn a_known_file_stamped_before_the_first_frame_pairs_once_stamped_now() {
+    let eyes = SpeakingFaces::default();
+    let path = known_file("stamped-now", &eyes);
+    let face = known_face_of(&path);
+    let pair = Some(("A".to_owned(), format!("{BOOT}/f1")));
+    assert_eq!(eyes.known_with_boot(&path), pair, "as written");
+    std::fs::File::options()
+        .write(true)
+        .open(&face)
+        .and_then(|file| file.set_modified(std::time::SystemTime::now() - Duration::from_secs(1)))
+        .unwrap();
+    assert_eq!(
+        eyes.known_with_boot(&path),
+        None,
+        "stamped before the first frame"
+    );
+    written_now(&face);
+    assert_eq!(eyes.known_with_boot(&path), pair, "stamped now");
+    clean(&path);
 }
 
 /// How long a one-face forget's listing waits, and the marks it leaves
@@ -67,12 +110,6 @@ thread_local! {
     /// `LAMP_CONVERSATION_CARRIED_MEMORY` ([`Engine::reading_carried`]) for
     /// the next [`lines_known`] on this thread, once.
     static CARRIED_MEMORY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// `LAMP_CONVERSATION_CARRIES_OWN_TRACK` ([`Engine::carrying_own_track`])
-    /// for the next [`lines_known`] on this thread, once.
-    static OWN_TRACK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// `LAMP_FACE_STICKY` ([`Engine::holding_sticky`]) for the next
-    /// [`lines_known`] on this thread, once.
-    static STICKY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// The same-voice check not running for the route
     /// ([`Engine::reading_carried_where_heard`]) for the next
     /// [`lines_known`] on this thread, once.
@@ -132,6 +169,10 @@ thread_local! {
     /// reads by its corners (`from: corners`), once: the product's eyes
     /// mesh the largest face only. Every other face's is read by the mesh.
     static CORNERS: std::cell::Cell<Option<&'static str>> = const { std::cell::Cell::new(None) };
+    /// The voice's thread, as it stands then, told after each line's context
+    /// in the next [`lines_known`] on this thread, once (#10166: whether a
+    /// refused forget's talk is gone before the next line's chat).
+    static TOLD_THREAD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// One test at a time that reads a one-face keep's mark: the marks
@@ -140,8 +181,9 @@ thread_local! {
 static KEEP_MARK_TESTS: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 /// The worker's own setup (`worker::see_who_speaks`) with
-/// `LAMP_SECOND_SPEAKING_FACE` on and `LAMP_PERSON_SCOPE_SEEN` as `seen`,
-/// whose eyes' reader fails to start: a relative bus root, which
+/// `LAMP_SECOND_SPEAKING_FACE` on, then the engine's scoping by sight set
+/// as `seen` (the worker always scopes by sight; the rig drives both), whose
+/// eyes' reader fails to start: a relative bus root, which
 /// `lamp_bus::Bus::new` refuses (reviewer-two's P2, Second's P3 on #3437).
 fn failed_reader(engine: Engine, known: &std::path::Path, seen: bool) -> Engine {
     assert!(engine.scopes_context());
@@ -150,13 +192,12 @@ fn failed_reader(engine: Engine, known: &std::path::Path, seen: bool) -> Engine 
         Some(&known.to_path_buf()),
         Some(std::path::Path::new("relative-bus-root")),
         true,
-        seen,
     );
     assert!(
         eyes.is_none() && reader.is_none(),
         "the reader never started"
     );
-    engine
+    engine.scoping_by_sight(seen).naming_by_one_face(seen)
 }
 
 fn clean(path: &std::path::Path) {
@@ -176,10 +217,25 @@ fn feed(
     feed_faces(eyes, vec![("f1", f1_speaks)], &[], None, boot, done)
 }
 
+thread_local! {
+    /// How long a feeder's thread waits before its first look, for this
+    /// test's feeders only: a thread slow to start, as on a loaded machine
+    /// (#10051). Zero, at once.
+    static FIRST_LOOK_LATE: std::cell::Cell<Duration> = const { std::cell::Cell::new(Duration::ZERO) };
+}
+
+/// How long [`feed_faces`] waits for its thread's first look before it
+/// gives up and returns all the same.
+const FIRST_LOOK_WAIT: Duration = Duration::from_secs(10);
+
 /// [`feed`] with `in_view` the faces in each look, by passing id, each
 /// speaking it or silent; none, looks with no face in them. With `mouths`,
 /// each look reads every face's mouth by the next of them in turn instead.
 /// Each mouth is read by the mesh, but `corners`'s by its corners.
+/// It returns once the eyes have its first look, so a line submitted after
+/// it is never judged before its faces are in view (#10051: under load the
+/// thread's first look came after the line's 40 ms, and a yes by their face
+/// alone in view was judged with no face).
 fn feed_faces(
     eyes: Arc<SpeakingFaces>,
     in_view: Vec<(&'static str, bool)>,
@@ -188,7 +244,10 @@ fn feed_faces(
     boot: &'static str,
     done: Arc<AtomicBool>,
 ) -> std::thread::JoinHandle<()> {
-    std::thread::spawn(move || {
+    let late = FIRST_LOOK_LATE.with(std::cell::Cell::get);
+    let (looked, first_look) = std::sync::mpsc::channel::<()>();
+    let feeder = std::thread::spawn(move || {
+        std::thread::sleep(late);
         let mut frame = 0u64;
         while !done.load(Ordering::Acquire) {
             let mouth = (!mouths.is_empty()).then(|| mouths[frame as usize % mouths.len()]);
@@ -225,9 +284,15 @@ fn feed_faces(
             };
             frame += 1;
             eyes.look(Instant::now(), Some(((boot, frame), &faces)));
+            if frame == 1 {
+                let _ = looked.send(());
+            }
             std::thread::sleep(Duration::from_millis(2));
         }
-    })
+    });
+    // Ended without a look (`done` already set) or looked: either way on.
+    let _ = first_look.recv_timeout(FIRST_LOOK_WAIT);
+    feeder
 }
 
 /// A face's mouth read speaking in one look of four and unread in the
@@ -665,13 +730,24 @@ async fn lines_known(
     // so it never reaches `remembering` below.
     let told_leases: Arc<Mutex<Vec<ScopeLease>>> = Arc::default();
     let seen_told = told_leases.clone();
+    let told_thread = TOLD_THREAD.with(|on| on.replace(false));
     let engine = engine.with_memory_scope(
         lamp_turn_owner::BootId::new([41; 16]).unwrap(),
         cache.clone(),
         runner,
         Some(Arc::new(move |lease: &ScopeLease| {
             seen_told.lock().unwrap().push(lease.clone());
-            Told::from(format!("for {:?}", lease.scope().unwrap().person()))
+            let whose = format!("for {:?}", lease.scope().unwrap().person());
+            Told::from(if told_thread {
+                let thread = crate::thread::THREAD
+                    .lock()
+                    .unwrap()
+                    .recall(Instant::now(), 8_000)
+                    .unwrap_or_default();
+                format!("{whose}\n{thread}")
+            } else {
+                whose
+            })
         })),
     );
     let engine = if eyes_up {
@@ -750,8 +826,6 @@ async fn lines_known(
     let mut engine = engine
         .saving_carried(saves)
         .reading_carried(CARRIED_MEMORY.with(|on| on.replace(false)))
-        .carrying_own_track(OWN_TRACK.with(|on| on.replace(false)))
-        .holding_sticky(STICKY.with(|on| on.replace(false)))
         .keeping_session_person(session_on)
         .reading_carried_where_heard(!CARRIED_UNHEARD.with(|unheard| unheard.replace(false)));
     if let Some(found) = DONT_KNOW_FOUND.with(|found| found.borrow_mut().take()) {
@@ -2573,6 +2647,9 @@ async fn the_carry_window_counts_from_the_lines_start_not_its_end() {
         ));
         std::fs::write(&known, "A").unwrap();
         std::fs::write(known_face_of(&known), "f1\n").unwrap();
+        // Stamped by the precise clock, as `known_file` is: a lagging coarse
+        // file clock could date it before the first frame (#9674).
+        written_now(&known_face_of(&known));
         // Read while her face was named: the pair the line may find.
         assert!(eyes.known_with_boot(&known).is_some(), "{what}");
         clean(&known);
@@ -3450,12 +3527,9 @@ async fn a_yes_on_a_line_theirs_by_one_face_alone_runs_no_held_forget() {
                 asker: asker.clone(),
                 at: now,
                 asked: true,
-                spelling: false,
-                carried: false,
                 line: None,
                 asked_again: false,
                 one_face: false,
-                near: None,
                 offered_alone: false,
                 face_yes: false,
             });
@@ -3515,12 +3589,9 @@ async fn a_held_keeps_yes_on_their_one_face_line_keeps_it_with_the_switch() {
                 asker: asker.clone(),
                 at: now,
                 asked: true,
-                spelling: false,
-                carried: true,
                 line: Some("I start at the bank on Monday.".to_owned()),
                 asked_again: false,
                 one_face: false,
-                near: None,
                 offered_alone: false,
                 face_yes: false,
             });
@@ -3638,12 +3709,9 @@ async fn the_natural_answers_to_the_one_face_question_run_it_and_a_no_keeps_it()
                 asker: asker.clone(),
                 at: now,
                 asked: true,
-                spelling: false,
-                carried: false,
                 line: None,
                 asked_again: false,
                 one_face: true,
-                near: None,
                 offered_alone: true,
                 face_yes: false,
             });
@@ -3945,6 +4013,353 @@ async fn with_reads_a_forget_their_mouth_was_read_saying_runs_as_before() {
     assert_eq!(got.calls, [Some(a.clone())], "runs in A's scope");
     assert_eq!(got.lease, Some(a));
     assert!(!refused_by_one_face(&got));
+}
+
+/// #10166: "forget my coffee" asked on a line the one-face rule refuses
+/// drops the conversation's thread once the round's calls are answered. A
+/// forget their mouth was read saying still runs in their scope, and drops
+/// nothing here (the memory's own run drops it).
+#[tokio::test]
+async fn a_refused_forget_they_asked_for_drops_the_talk() {
+    // The global thread and the drop count: no other test of the crate meanwhile.
+    let _thread = crate::provider_worker::tests::one_thread();
+    use crate::second_provider::REFUSED_FORGET_TALK_DROPS;
+    let a = crate::remember::person_id("A");
+    let what = "drops-talk";
+    let before = REFUSED_FORGET_TALK_DROPS.load(Ordering::Acquire);
+    const EARLIER: &str = "My locker number is 4512, zq10166.";
+    {
+        let mut thread = crate::thread::THREAD.lock().unwrap();
+        thread.person(EARLIER, true, Instant::now());
+        thread.lamp(9_310_166, "Kept.", Instant::now());
+    }
+    let got = one_face_reading(
+        what,
+        FORGET_COFFEE,
+        forget_coffee(),
+        vec![("f1", false)],
+        None,
+        Voice::One,
+    )
+    .await;
+    assert!(got.calls.is_empty(), "{what}: never run: {:?}", got.calls);
+    assert!(refused_by_one_face(&got), "{what}: told why");
+    assert_eq!(
+        REFUSED_FORGET_TALK_DROPS.load(Ordering::Acquire) - before,
+        1,
+        "{what}"
+    );
+    let told = crate::thread::THREAD
+        .lock()
+        .unwrap()
+        .recall(Instant::now(), 8_000)
+        .unwrap_or_default();
+    assert!(
+        !told.contains("zq10166"),
+        "{what}: the earlier line is gone"
+    );
+    let before = REFUSED_FORGET_TALK_DROPS.load(Ordering::Acquire);
+    let got = one_face_reading(
+        "drops-talk-seen",
+        FORGET_COFFEE,
+        forget_coffee(),
+        vec![("f1", true)],
+        None,
+        Voice::One,
+    )
+    .await;
+    assert_eq!(got.calls, [Some(a.clone())], "{what}: runs in A's scope");
+    assert_eq!(
+        got.ran,
+        [(
+            crate::remember::FORGET.to_owned(),
+            json!({"source_id": null})
+        )],
+        "{what}: the model's call, run once"
+    );
+    assert_eq!(
+        REFUSED_FORGET_TALK_DROPS.load(Ordering::Acquire),
+        before,
+        "{what}"
+    );
+}
+
+/// #10166: a refused forget they asked for drops; unasked or another call
+/// drops nothing. A refusal past the round's checks waits for the round's
+/// end, once.
+#[test]
+fn a_refused_forget_drop_needs_their_ask_and_a_late_refusal_waits() {
+    let _thread = crate::provider_worker::tests::one_thread();
+    use crate::second_provider::{
+        refused_forget_drops, refused_forget_waits, take_refused_forget_wait,
+    };
+    assert!(refused_forget_drops(crate::remember::FORGET, true));
+    assert!(!refused_forget_drops(crate::remember::FORGET, false));
+    assert!(!refused_forget_drops(crate::known_faces::FORGET, true));
+    let _ = take_refused_forget_wait();
+    refused_forget_waits(crate::remember::FORGET);
+    assert!(take_refused_forget_wait());
+    assert!(!take_refused_forget_wait(), "taken once");
+}
+
+/// A line said before a #10166 test's turns, kept in the voice's thread
+/// with `mark`, a word no other test says.
+fn said_before(mark: &str) {
+    let mut thread = crate::thread::THREAD.lock().unwrap();
+    thread.person(
+        &format!("My locker number is 4512, {mark}."),
+        true,
+        Instant::now(),
+    );
+    thread.lamp(9_310_167, "Kept.", Instant::now());
+}
+
+/// Whether the voice's thread still holds `mark` ([`said_before`]).
+fn thread_holds(mark: &str) -> bool {
+    crate::thread::THREAD
+        .lock()
+        .unwrap()
+        .recall(Instant::now(), 8_000)
+        .unwrap_or_default()
+        .contains(mark)
+}
+
+/// The refused forgets' talk drops so far
+/// (`second_provider::REFUSED_FORGET_TALK_DROPS`).
+fn talk_drops() -> u64 {
+    crate::second_provider::REFUSED_FORGET_TALK_DROPS.load(std::sync::atomic::Ordering::Acquire)
+}
+
+/// #10166: no drop left waiting by anything before, and a line said before
+/// with `mark`; the drops so far.
+fn drop_ready(mark: &str) -> u64 {
+    let _ = crate::second_provider::take_refused_forget_wait();
+    said_before(mark);
+    talk_drops()
+}
+
+/// Line 1 matched, every later line from a name the eyes hold
+/// (`LAMP_FACE_STICKY`).
+fn held_after_line_one(line: u64) -> Option<bool> {
+    Some(line > 1)
+}
+
+/// #10166: "Lamp, forget my umbrella." on a line A's by their face alone in
+/// view, in the private room: asked about once and held for their yes
+/// ([`asked_once_chats`]). Their "Yes." 5 s later comes from a name the
+/// eyes hold (`LAMP_FACE_STICKY`), answered by `yes_chats`; then each line
+/// of `after`, answered "Okay.". With `told_thread`, each line's context is
+/// told the voice's thread too ([`TOLD_THREAD`]).
+async fn held_umbrella_then_held_name_yes(
+    what: &str,
+    yes_chats: Vec<Vec<net::Result<ChatEvent>>>,
+    after: &[&str],
+    told_thread: bool,
+) -> Outcome {
+    NAMED_LINES.with(|lines| lines.set(Some(held_after_line_one)));
+    TOLD_THREAD.with(|told| told.set(told_thread));
+    let mut chats = forget_umbrella_then(&[]);
+    chats.extend(yes_chats);
+    let mut lines = vec![
+        line(FORGET_UMBRELLA, vec![("f1", false)], 0),
+        line("Yes.", vec![("f1", false)], 5),
+    ];
+    for said in after {
+        chats.push(vec![text("Okay."), Ok(ChatEvent::Done)]);
+        lines.push(line(said, vec![("f1", false)], 5));
+    }
+    asked_once_chats(what, lines, chats, true, None).await
+}
+
+/// #10166, a held forget's run refused (`run_tool_in_context`): A's
+/// "Lamp, forget my umbrella." is asked about once and held; their plain
+/// "Yes." in the private room runs it before round 1
+/// (`take_held_forget`'s `Taken::Runs`), but that line is from a name the
+/// eyes hold, so the run is refused there, past the round's own check. The
+/// model then calls a recall, so the round ends within the turn. The talk
+/// goes once, the earlier line with it.
+#[tokio::test]
+async fn a_held_forgets_run_refused_on_their_yes_drops_the_talk() {
+    let _thread = crate::provider_worker::tests::one_thread();
+    let mark = "zq10166heldrun";
+    let before = drop_ready(mark);
+    let got = held_umbrella_then_held_name_yes(
+        "drops-held-run",
+        one_call(crate::remember::RECALL, json!({"query": "plans"})),
+        &[],
+        false,
+    )
+    .await;
+    assert!(asked_about_umbrella(&got), "held: {:?}", got.rounds);
+    assert_eq!(forgets_ran(&got), Vec::<Value>::new(), "never run");
+    assert_eq!(talk_drops() - before, 1);
+    assert!(!thread_holds(mark), "the earlier line");
+}
+
+/// #10166 (N4): a turn that ends before its round's end leaves its drop
+/// waiting, and the next line's `answer` takes it before that line's chat
+/// is told anything. As [`a_held_forgets_run_refused_on_their_yes_drops_the_talk`],
+/// but the yes's chat fails (`TurnFailed`: no round's end, no
+/// `TurnComplete`); "What time is it?" comes next. The drop is counted once
+/// by then and that line's chat is never told the earlier line.
+#[tokio::test]
+async fn a_drop_a_failed_turn_left_waiting_goes_before_the_next_chat() {
+    let _thread = crate::provider_worker::tests::one_thread();
+    let mark = "zq10166failed";
+    let before = drop_ready(mark);
+    let got = held_umbrella_then_held_name_yes(
+        "drops-failed-turn",
+        vec![vec![Err(net::Error::Status(400))]],
+        &["What time is it?"],
+        true,
+    )
+    .await;
+    assert!(asked_about_umbrella(&got), "held: {:?}", got.rounds);
+    assert_eq!(forgets_ran(&got), Vec::<Value>::new(), "never run");
+    assert!(
+        got.labels.iter().any(|label| label.starts_with("failed:")),
+        "the yes's turn fails: {:?}",
+        got.labels
+    );
+    assert_eq!(talk_drops() - before, 1);
+    let next = format!("{:?}", got.asked.last().unwrap());
+    assert!(
+        next.contains("for Some("),
+        "the next line's own chat: {next}"
+    );
+    assert!(!next.contains(mark), "told it: {next}");
+}
+
+/// #10166, the memory route's own refusal after its late look (`tools`):
+/// "Lamp, forget my coffee." on a line admitted as the room's, so the
+/// round's own one-face check lets its `forget` go to the voice's own
+/// memory route (`tools::run_call_scoped`). By then the eyes' late look has
+/// taken the line by the one-face rule (`keep_for_one_face_recorded`, as
+/// the late look calls it), and the route refuses the forget, nothing
+/// reaching the memory. The talk goes at the round's end, once.
+#[tokio::test]
+async fn a_forget_the_route_refuses_after_the_late_look_drops_the_talk() {
+    let _thread = crate::provider_worker::tests::one_thread();
+    let a = crate::remember::person_id("A");
+    let mark = "zq10166late";
+    let before = drop_ready(mark);
+    let socket = memory_socket(9_310_161);
+    let stop = Arc::new(AtomicBool::new(false));
+    let (memory, serving) = memory_at(&socket, stop.clone());
+    let route = crate::tools::route(
+        &crate::tools::Settings {
+            memory: Some(socket.clone()),
+            ..Default::default()
+        },
+        crate::remember::REMEMBER,
+    );
+    let answers: Arc<Mutex<Vec<Value>>> = Arc::default();
+    let (seen, person) = (answers.clone(), a.clone());
+    let runner: ScopedToolRunner = Arc::new(
+        move |request, heard, name: String, args: Value, lease: ScopeLease| {
+            // The late look takes the room's line by the one-face rule.
+            assert!(lease.keep_for_one_face_recorded(&person), "a room's line");
+            let call = lamp_gemini::ToolCall {
+                id: String::new(),
+                name,
+                args,
+            };
+            let told = crate::tools::run_call_scoped(&route, &call, request, heard, &lease)
+                .1
+                .0;
+            seen.lock().unwrap().push(told.clone());
+            Box::pin(async move { told })
+        },
+    );
+    let script = Arc::new(Script {
+        heard: Mutex::new([Ok(FORGET_COFFEE.to_owned())].into()),
+        chats: Mutex::new(forget_coffee().into()),
+        ..Script::default()
+    });
+    let (engine, _, _) = scripted(script);
+    let mut engine = engine
+        .with_memory_scope(
+            lamp_turn_owner::BootId::new([44; 16]).unwrap(),
+            Arc::new(FaceCache::default()),
+            runner,
+            Some(Arc::new(|lease: &ScopeLease| {
+                Told::from(format!("for {:?}", lease.scope().unwrap().person()))
+            })),
+        )
+        .announcing(false);
+    engine.memory_camera(true, 1);
+    engine.submit(start(1));
+    engine.submit(audio(1, 1));
+    tokio::time::sleep(Duration::from_millis(40)).await;
+    engine.submit(end(1));
+    turn(&mut engine).await;
+    stop.store(true, Ordering::Release);
+    serving.join().unwrap();
+    let _ = std::fs::remove_file(&socket);
+    assert_eq!(
+        *answers.lock().unwrap(),
+        [json!({
+            "forgotten": false,
+            "note": crate::second_provider::ONE_FACE_FORGET,
+        })],
+        "refused by the route"
+    );
+    assert!(
+        memory.lock().unwrap().is_empty(),
+        "nothing reached the memory: {:?}",
+        memory.lock().unwrap()
+    );
+    assert_eq!(talk_drops() - before, 1);
+    assert!(!thread_holds(mark), "the earlier line");
+}
+
+/// #10166: both unseen drops of a held forget they asked for
+/// (`take_held_forget`'s `Taken::Unseen`) leave the talk's drop waiting: a
+/// yes on a line theirs by their face alone in view, and, with the eyes
+/// reading speaking, a yes their face was not seen saying.
+#[test]
+fn both_unseen_yeses_to_a_held_forget_leave_the_drop_waiting() {
+    let _thread = crate::provider_worker::tests::one_thread();
+    let script = Arc::new(Script::default());
+    let (engine, _, _) = scripted(script);
+    let eyes = Arc::new(SpeakingFaces::default());
+    let path = known_file("unseen-yes-waits", &eyes);
+    let engine = engine.confirming_forgets_by_sight(eyes, path.clone());
+    let asker = (7, crate::remember::person_id("A"));
+    for by_one_face in [true, false] {
+        let _ = crate::second_provider::take_refused_forget_wait();
+        let now = Instant::now();
+        engine.shared.held_forget.lock().unwrap().held = Some(HeldForget {
+            call: call("f1", crate::remember::FORGET_EVERYTHING, json!({})),
+            request: 1,
+            asker: asker.clone(),
+            at: now,
+            asked: true,
+            line: None,
+            asked_again: false,
+            one_face: false,
+            offered_alone: false,
+            face_yes: false,
+        });
+        let taken = take_held_forget(
+            &engine.shared,
+            2,
+            true,
+            "Yes.",
+            (Some(&asker), Some(&asker)),
+            by_one_face,
+            now,
+        );
+        assert!(
+            matches!(&taken, Taken::Unseen(name) if name == crate::remember::FORGET_EVERYTHING),
+            "{by_one_face}: dropped as unseen"
+        );
+        assert!(
+            crate::second_provider::take_refused_forget_wait(),
+            "{by_one_face}: the drop waits"
+        );
+    }
+    clean(&path);
 }
 
 const FORGET_UMBRELLA: &str = "Lamp, forget my umbrella.";
@@ -5010,12 +5425,9 @@ fn held_umbrella(engine: &Engine, asker: &HeldAsker, at: Instant) {
             asker: asker.clone(),
             at,
             asked: true,
-            spelling: false,
-            carried: false,
             line: None,
             asked_again: false,
             one_face: true,
-            near: None,
             offered_alone: true,
             face_yes: false,
         });
@@ -5478,7 +5890,7 @@ async fn services_sight(on: bool, request: u64) -> Option<crate::speaking_faces:
 }
 
 /// With `LAMP_SERVICES`, a line A was seen saying is kept as theirs for its
-/// services write, without `LAMP_MEMORY_ROOM_SPEAKER` (lamp-9adf, 3 Nov:
+/// services write, without the room speaker (lamp-9adf, 3 Nov:
 /// every calendar write refused as not seen said); without it, nothing.
 #[tokio::test]
 async fn a_line_seen_said_by_its_person_is_kept_for_a_services_write() {
@@ -6251,10 +6663,11 @@ async fn with_carried_memory_a_one_face_line_is_as_before() {
 }
 
 /// A carried line read as its person's (`LAMP_CONVERSATION_CARRIED_MEMORY`)
-/// is still kept out of the journal and every talk note: only its keep is
-/// written; nothing said off camera is journalled as theirs.
+/// is journalled in their record (the sticky plan's T9, as every lamp has
+/// it since `LAMP_CARRIED_JOURNAL` went on 11 Dec): it is not kept out. It
+/// is still never in a talk note.
 #[test]
-fn a_carried_line_read_as_theirs_is_still_kept_out_of_the_journal() {
+fn a_carried_line_read_as_theirs_is_journalled_but_never_in_a_talk_note() {
     use crate::memory_scope::{RequestKey, RequestScope, ScopeSnapshot};
     let a = crate::remember::person_id("Carried Memory A");
     let request = 9_110_901_u64;
@@ -6277,7 +6690,10 @@ fn a_carried_line_read_as_theirs_is_still_kept_out_of_the_journal() {
         },
         &lease,
     );
-    assert!(crate::remember::kept_out(request));
+    assert!(
+        !crate::remember::kept_out(request),
+        "journalled as theirs, not kept out"
+    );
     super::super::worker::keep_admitted(
         &ProviderOutput::Transcript {
             request: Some(request),
@@ -6347,7 +6763,14 @@ async fn carried_ask_cut_by(
 async fn with_carried_memory_cut_words_answered_by_a_0_word_line_stay_theirs() {
     let a = crate::remember::person_id("A");
     let got = carried_ask_cut_by("cm-cut-empty", "", false, None).await;
-    assert_eq!(got.calls, [Some(a.clone())], "the recall is A's");
+    // Line 1's round, asked in A's scope, answers in the 0-word line's place
+    // (#9697, `kept_round`): no second round, so no recall need run; any that
+    // runs is A's.
+    assert!(
+        got.calls.iter().all(|call| call.as_ref() == Some(&a)),
+        "every recall is A's: {:?}",
+        got.calls
+    );
     assert!(
         got.noted
             .iter()
@@ -6370,6 +6793,28 @@ async fn with_carried_memory_cut_words_answered_by_a_0_word_line_stay_theirs() {
     );
 }
 
+/// #9697 (the PM's c7627661409 point 3): with a known face at the desk, the
+/// main case, a carried ask read as A's has its round 1 asked in A's scope.
+/// Cut before its answer played by a 0-word line, that line answers it in
+/// its place in A's scope too, so it is answered from that round, not from a
+/// round of its own: one round asked in all, in A's context.
+#[tokio::test]
+async fn a_round_asked_in_a_persons_scope_is_answered_in_their_place_from_itself() {
+    let a = crate::remember::person_id("A");
+    let got = carried_ask_cut_by("ps-kept-round", "", false, None).await;
+    assert_eq!(
+        got.rounds.len(),
+        1,
+        "line 1's round answers in the 0-word line's place: {} rounds asked",
+        got.rounds.len()
+    );
+    assert_eq!(
+        got.asked.last(),
+        Some(&Message::system(format!("for {:?}", Some(a.as_str())))),
+        "A's context"
+    );
+}
+
 /// The same cut with `LAMP_CONVERSATION_CARRIES_PAST_SILENT` on: its "the
 /// rule never heard its voice" on the 0-word line leaks no narrow into the
 /// cut words' answer either.
@@ -6386,7 +6831,14 @@ async fn past_silent_cut_words_answered_by_a_0_word_line_stay_theirs() {
         )),
     )
     .await;
-    assert_eq!(got.calls, [Some(a.clone())], "the recall is A's");
+    // Line 1's round, asked in A's scope, answers in the 0-word line's place
+    // (#9697, `kept_round`): no second round, so no recall need run; any that
+    // runs is A's.
+    assert!(
+        got.calls.iter().all(|call| call.as_ref() == Some(&a)),
+        "every recall is A's: {:?}",
+        got.calls
+    );
     assert!(
         got.noted
             .iter()
@@ -6491,12 +6943,10 @@ fn a_one_face_forget_not_asked_says_why_in_the_journal() {
     );
 }
 
-/// #9112 supersedes C63(b)'s covered-face carry: after the eyes remove A's
-/// name, f1 may be the next sitter even without a detector gap. An own-track
-/// switch cannot restore A's conversation, with sticky off or on, or from
-/// either a still-cached A admission or a refreshed room admission.
+/// #9112: after the eyes remove A's name, the same detector id cannot
+/// restore A's conversation, even with a cached admission.
 #[tokio::test]
-async fn a_removed_name_never_carries_even_with_the_own_track_switch() {
+async fn a_removed_name_never_carries() {
     let a = crate::remember::person_id("A");
     fn let_go(request: u64, known: &std::path::Path) {
         if request == 2 {
@@ -6504,45 +6954,17 @@ async fn a_removed_name_never_carries_even_with_the_own_track_switch() {
             let _ = std::fs::remove_file(known_face_of(known));
         }
     }
-    for (what, on, covered, carried, named) in [
-        ("own-track-on", true, vec![("f1", false)], false, true),
-        // With `LAMP_FACE_STICKY` too, the eyes' let-go on her box is
-        // someone else's: never carried as hers (Friday's P2 on #7933).
-        ("own-track-sticky", true, vec![("f1", false)], false, true),
+    for (what, covered, named) in [
+        ("removed-name", vec![("f1", false)], true),
+        ("removed-name-other", vec![("f2", false)], true),
+        ("removed-name-two", vec![("f1", false), ("f2", false)], true),
+        ("removed-name-room", vec![("f1", false)], false),
         (
-            "own-track-sticky-room",
-            true,
-            vec![("f1", false)],
-            false,
-            false,
-        ),
-        ("own-track-other", true, vec![("f2", false)], false, true),
-        (
-            "own-track-two",
-            true,
+            "removed-name-room-two",
             vec![("f1", false), ("f2", false)],
-            false,
-            true,
-        ),
-        ("own-track-off", false, vec![("f1", false)], false, true),
-        ("own-track-room", true, vec![("f1", false)], false, false),
-        (
-            "own-track-room-off",
-            false,
-            vec![("f1", false)],
-            false,
-            false,
-        ),
-        (
-            "own-track-room-two",
-            true,
-            vec![("f1", false), ("f2", false)],
-            false,
             false,
         ),
     ] {
-        OWN_TRACK.with(|own| own.set(on));
-        STICKY.with(|sticky| sticky.set(what.starts_with("own-track-sticky")));
         let chats = vec![
             vec![text("Lunch, then."), Ok(ChatEvent::Done)],
             vec![text("Okay."), Ok(ChatEvent::Done)],
@@ -6577,11 +6999,7 @@ async fn a_removed_name_never_carries_even_with_the_own_track_switch() {
                 "{what}: her opening line, seen said, hers"
             );
         }
-        let told = if carried {
-            Message::system(format!("for {:?}", Some(a.as_str())))
-        } else {
-            Message::system("for None")
-        };
+        let told = Message::system("for None");
         assert_eq!(got.asked[1], told, "{what}: the covered line");
     }
 }
@@ -6599,10 +7017,8 @@ fn identity_removed_after_first(line: u64, known: &std::path::Path) {
 const IDENTITY_MEMORY_LINE: &str = "What did I say about my doctor? We booked the Pine Hill Hotel.";
 
 fn identity_switches(switches: u8) {
-    OWN_TRACK.with(|on| on.set(switches & 1 == 0));
-    STICKY.with(|on| on.set(switches & 2 != 0));
-    SESSION.with(|on| on.set(switches & 4 == 0));
-    CARRIED_MEMORY.with(|on| on.set(switches & 8 == 0));
+    SESSION.with(|on| on.set(switches & 1 == 0));
+    CARRIED_MEMORY.with(|on| on.set(switches & 2 == 0));
 }
 
 /// A's seen opening starts a real test-local conversation. The next line
@@ -6653,11 +7069,11 @@ async fn identity_memory_lines(
 }
 
 /// An unchanged detector id cannot restore an identity the eyes revoked,
-/// including through SESSION or the carried-memory upgrade, with sticky
-/// off as well as on and before as well as after the next cache refresh.
+/// including through SESSION or the carried-memory upgrade, before
+/// as well as after the next cache refresh.
 #[tokio::test]
 async fn a_removed_name_on_the_same_track_never_reaches_the_previous_persons_memory() {
-    for switches in 0..16 {
+    for switches in 0..4 {
         for refresh in [false, true] {
             identity_switches(switches);
             let what = format!("removed-same-track-{switches}-{refresh}");
@@ -6707,7 +7123,7 @@ async fn a_fresh_match_on_the_same_track_reads_and_keeps_only_for_that_person() 
             std::fs::write(known_face_of(known), "f1\n").unwrap();
         }
     }
-    for switches in 0..16 {
+    for switches in 0..4 {
         for refresh in [false, true] {
             for b in [false, true] {
                 identity_switches(switches);
@@ -6744,7 +7160,7 @@ async fn a_fresh_match_on_the_same_track_reads_and_keeps_only_for_that_person() 
 #[tokio::test]
 async fn a_removed_name_with_absent_unknown_or_unavailable_eyes_never_reads_as_memory() {
     let a = crate::remember::person_id("A");
-    for switches in 0..16 {
+    for switches in 0..4 {
         for refresh in [false, true] {
             for (state, next_view) in [
                 ("absent", vec![]),
@@ -6916,7 +7332,6 @@ async fn a_misread_on_the_session_persons_followed_face_stays_theirs_only_with_t
         Some(line > 1)
     }
     for (on, want) in [(true, Some(a.clone())), (false, None)] {
-        STICKY.with(|sticky| sticky.set(true));
         let got = session_lines(
             &format!("session-misread-{on}"),
             on,
@@ -7882,12 +8297,9 @@ fn held_for_face_yes(
             asker: (7, crate::remember::person_id("A")),
             at,
             asked: true,
-            spelling: false,
-            carried: false,
             line: None,
             asked_again: false,
             one_face: false,
-            near: None,
             offered_alone: false,
             face_yes: true,
         });
@@ -8710,6 +9122,28 @@ async fn a_bare_forget_on_a_yes_after_a_call_between_is_held_not_run() {
     assert!(held, "held and asked instead");
 }
 
+/// #10051: the same, with each line's feeder slow to its first look (200 ms,
+/// past the line's 40 ms), as a loaded machine made it once in 196 runs.
+/// Each line is still judged with its faces in view, so the yes is held and
+/// asked: the harness waits for the feeder's first look.
+#[tokio::test]
+async fn a_feeder_slow_to_its_first_look_still_has_the_yes_judged_with_its_face() {
+    FIRST_LOOK_LATE.with(|late| late.set(Duration::from_millis(200)));
+    let (ran, held) = bare_forget_on_a_later_yes(
+        "row-10051-first-look-late",
+        "What's the weather tomorrow?",
+        "Sunny tomorrow. Shall I forget your parking spot?",
+        Some((
+            crate::remember::RECALL,
+            json!({"query": "weather tomorrow"}),
+        )),
+    )
+    .await;
+    FIRST_LOOK_LATE.with(|late| late.set(Duration::ZERO));
+    assert!(!ran, "the keep is never forgotten on that yes");
+    assert!(held, "held and asked, its face in view though fed late");
+}
+
 /// El's P3 2 at 2c7cdd0d21: "Want me to set a reminder so you don't
 /// forget?" reads as asking about forgetting
 /// (`remember::asks_about_forgetting`, its wording rules the owner's, left
@@ -8953,7 +9387,6 @@ async fn a_sticky_keep_sets_no_own_mark() {
     fn sticky_first(line: u64) -> Option<bool> {
         Some(line == 1)
     }
-    STICKY.with(|sticky| sticky.set(true));
     NAMED_LINES.with(|lines| lines.set(Some(sticky_first)));
     let mut chats = one_call(
         crate::remember::REMEMBER,
@@ -9332,12 +9765,9 @@ fn a_face_yes_hold_dropped_unasked_says_unfinished() {
                 asker: a.clone(),
                 at: Instant::now(),
                 asked: false,
-                spelling: false,
-                carried: false,
                 line: None,
                 asked_again: false,
                 one_face: false,
-                near: None,
                 offered_alone: false,
                 face_yes,
             });
@@ -10382,7 +10812,6 @@ async fn a_name_held_sticky_beside_a_speaking_face_marks_no_guest() {
     fn held_after_the_first(line: u64) -> Option<bool> {
         Some(line > 1)
     }
-    STICKY.with(|sticky| sticky.set(true));
     assert!(
         !guest_line_marked(
             "guest-sticky",
@@ -10393,6 +10822,26 @@ async fn a_name_held_sticky_beside_a_speaking_face_marks_no_guest() {
         )
         .await
     );
+}
+
+/// Both desk overrides are thread-local. The blocking worker must see the
+/// same switches as the turn so keeps_for waits for the late look when
+/// keeper_within reaches its deadline first. Clear them before worker reuse.
+struct OwnerAwaySwitches;
+
+impl OwnerAwaySwitches {
+    fn set(away: bool) -> Self {
+        crate::at_desk::set_on_for_test(true);
+        crate::at_desk::set_owner_away_for_test(away);
+        Self
+    }
+}
+
+impl Drop for OwnerAwaySwitches {
+    fn drop(&mut self) {
+        crate::at_desk::set_owner_away_for_test(false);
+        crate::at_desk::set_on_for_test(false);
+    }
 }
 
 /// One "remember" line under `LAMP_DESK_OWNER_HOLD`, with
@@ -10411,8 +10860,7 @@ async fn owner_away_line(
     in_view: Vec<(&'static str, bool)>,
 ) -> Vec<Option<String>> {
     let a = crate::remember::person_id("A");
-    crate::at_desk::set_on_for_test(true);
-    crate::at_desk::set_owner_away_for_test(away);
+    let _switches = OwnerAwaySwitches::set(away);
     crate::known_faces::owner_for_test(Some(Some("A".into())));
     let eyes = Arc::new(SpeakingFaces::default());
     let path = known_file(what, &eyes);
@@ -10442,6 +10890,7 @@ async fn owner_away_line(
         let kept = kept.clone();
         Box::pin(async move {
             let keeps = tokio::task::spawn_blocking(move || {
+                let _switches = OwnerAwaySwitches::set(away);
                 let _ = lease.keeper_within(KEEPER_WAIT);
                 lease.keeps_for(crate::remember::REMEMBER)
             })
@@ -10492,8 +10941,6 @@ async fn owner_away_line(
     clean(&path);
     crate::at_desk::forget();
     crate::known_faces::owner_for_test(None);
-    crate::at_desk::set_owner_away_for_test(false);
-    crate::at_desk::set_on_for_test(false);
     keeps.lock().unwrap().clone()
 }
 

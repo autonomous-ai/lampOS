@@ -67,7 +67,7 @@ pub enum When {
         zone: Option<String>,
     },
     /// Every so many minutes or hours, never both, 15 minutes to 24 hours
-    /// in all (`LAMP_SCHEDULE_EVERY`). With a window, `from` to `to` (local
+    /// in all. With a window, `from` to `to` (local
     /// `HH:MM`, either order: one across midnight is fine, and equal ones are
     /// the whole day), the occurrences are the window's start and every step
     /// after it inside it; the first after it closes is its next start.

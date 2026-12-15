@@ -128,8 +128,7 @@ holds = ["remind me to call Mom at six"]
 [[ask]]
 said = "How do I see my reminders in the app?"
 topic = "reminders"
-cannot = true
-holds = ["aren't in the app yet"]
+holds = ["the app's page for me lists your timers and reminders", "cancel one there"]
 never = ["in the app: skills, then reminders"]
 
 [[ask]]
@@ -143,7 +142,7 @@ topic = "reminders"
 holds = ["every week on a day you name"]
 
 [[ask]]
-said = "How do I stop the water reminders?"
+said = "How do I stop the sit-back nudges?"
 topic = "nudges"
 holds = ["not today", "snooze it until tomorrow morning"]
 
@@ -156,7 +155,7 @@ missing = "quiet-focus"
 [[ask]]
 said = "Why do you keep telling me to stretch?"
 topic = "nudges"
-holds = ["stretch after about 50 minutes", "stop all the nudges"]
+holds = ["if installed", "stretch after about 50 minutes", "stop all the nudges"]
 
 [[ask]]
 said = "How do I turn on guard mode?"

@@ -47,27 +47,26 @@
 //! off nothing is told, kept or refused here, and nothing reads the bus.
 use lamp_msgs::app_fact::{AppContext, AppSaid, ContextLines, Refused, Source};
 use std::path::Path;
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
-
-/// The switch: `on` only. Off by default.
-pub const ENVIRONMENT: &str = "LAMP_APP_MEMORY";
-
-static ON: OnceLock<bool> = OnceLock::new();
 
 #[cfg(test)]
 thread_local! {
     static ON_FOR_TEST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
+/// The isolated bus test receives callbacks on its worker threads.
+#[cfg(test)]
+static ISOLATED_WORKER: std::sync::OnceLock<()> = std::sync::OnceLock::new();
+
 /// Whether app memory is told to the voice.
 pub fn on() -> bool {
     #[cfg(test)]
-    if ON_FOR_TEST.with(std::cell::Cell::get) {
+    if ON_FOR_TEST.with(std::cell::Cell::get) || ISOLATED_WORKER.get().is_some() {
         return true;
     }
-    *ON.get_or_init(|| std::env::var(ENVIRONMENT).ok().as_deref() == Some("on"))
+    false
 }
 
 /// The switch on or off for the calling test's thread alone.
@@ -668,10 +667,6 @@ mod tests {
     /// with 0 privacy leaks (the lead, 5 Dec).
     #[test]
     fn unset_is_off() {
-        assert!(
-            std::env::var_os(ENVIRONMENT).is_none(),
-            "the test run sets LAMP_APP_MEMORY"
-        );
         assert!(!on());
     }
     use serde_json::json;
@@ -1030,7 +1025,6 @@ mod tests {
             .env_clear()
             .env(WORKER, mode)
             .env(WORKER_BUS, &root)
-            .env(ENVIRONMENT, "on")
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped())
             .spawn()
@@ -1071,7 +1065,7 @@ mod tests {
     /// ([`start_telling`]) with its own privacy reading `private`, and
     /// waits until a spoken line was heard, 15 s at most.
     fn as_worker(private: bool) {
-        assert_eq!(std::env::var(ENVIRONMENT).as_deref(), Ok("on"));
+        ISOLATED_WORKER.set(()).unwrap();
         assert!(on());
         set_private(private);
         let root = std::path::PathBuf::from(std::env::var(WORKER_BUS).unwrap());

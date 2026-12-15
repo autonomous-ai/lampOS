@@ -94,7 +94,7 @@ CREATE TABLE IF NOT EXISTS follow_up_offers (
     offered_unix_ms INTEGER NOT NULL
 );
 -- #2849 (the first builder's yes, 23 Oct 09:37; the voice's
--- LAMP_MEMORY_ROOM_SPEAKER): who said a room line, the id of the one known
+-- the room speaker): who said a room line, the id of the one known
 -- person whose face was seen saying it; no row when nobody was. Only for the
 -- room's (`everyone`) exchanges and kept things. A person's id is read
 -- only by `forget_said`, never told. The one other value, `guest` (#8639,

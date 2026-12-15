@@ -8,7 +8,7 @@
 # with the `skills` grant pushes, lists and removes its own skills through root's manage helper
 # (lamp-skills-manage.socket), which reads the push from --state-dir's push/ and installs it into
 # /var/lib/lampOS/skills-dev for lamp-skills. App push (--apps-manage-socket, docs/apps.md "An app from your own
-# computer"): with LAMP_STORE_APPS=on, a paired computer with `skills` pushes, lists and removes its own unsigned apps
+# computer"): a paired computer with `skills` pushes, lists and removes its own unsigned apps
 # through root's apps helper (lamp-apps-manage.socket), staged in /var/lib/lampos-apps-staging. The body's
 # lease socket is opened by the product lamp-body unit (#4568); until it is there, lamp-control
 # retries it and `look` is refused as the body not reachable.
@@ -33,55 +33,31 @@ User=lampos
 Group=lampos
 Slice=lampos-parts.slice
 Nice=10
-# A skill's task (#6305, #6432, docs/control.md): the owner's yes kept in --state-dir's task-yes.json, and a
-# run's service.read and service.write sent to lamp-services; only on the run socket, with the door on or off ((b)).
-Environment=LAMP_SKILL_TASKS=on
 # The lamp's agent's connectors (#6648, #6664): a skill's linked-service grants kept in the owner's yes and carried
 # by the run's token, so service.read and service.write reach only what the yes named. The same line in
 # lamp-tasks, lamp-skills, lamp-skills-manage@ and lamp-voice. On in the product (owner, 13 Nov).
 Environment=LAMP_AGENT_SERVICES=on
-# A made skill's fixed write through the lamp's agent (#6824): a token minted for its one write grant, for a skill
-# whose only step is a fixed write (task_yes::KeptYes::fixed_write_grant), its call given that write by the run's
-# token (runs::FixedWrite), never the agent's words. The same line in lamp-skills, lamp-tasks and lamp-services.
-# On in the product (owner, 13 Nov).
-Environment=LAMP_SKILL_WRITE_AGENT=on
-# A skill's task reaches the public web (80/443) with its owner's spoken yes (#7200).
-Environment=LAMP_TASK_NET=on
 # A skill's own writes (#6142): lamp-control loads a skill in its own process to read its grants before it mints a
 # run's token (task_yes.rs, lamp_skills::load_with), and that load refuses a write step with this off. The same line
 # as lamp-skills, so a skill lamp-skills runs isn't refused a token as "doesn't load".
 Environment=LAMP_SKILL_WRITES=on
 # #7233, docs/skills.md; owner, 16 Nov
 Environment=LAMP_MADE_SKILL_ASKS=on
-# LAMP_NPU: #7415, `pose` forwarded to lamp-npu; on in the product by the first builder's DEFAULT-ON of 20 Nov, the
-# same line in lamp-npu.service; its rules are its row in docs/switches.md.
-Environment=LAMP_NPU=on
 # #8180, docs/switches.md: a skill made on the lamp (put on by the manage helper) is minted its declared grants, and
 # its task check (a run's `net`) agreed for its folder as it is, with no yes kept (task_yes::no_yes_folder). The same
 # line in lamp-voice. Off, every skill's grants wait for the owner's kept yes, as before.
 Environment=LAMP_MADE_CODE_ON_AT_ONCE=on
-# #8475, docs/switches.md: every source's skill (pushed, Store, added by hand, made) is minted its declared grants,
-# and its task check (a run's `net`) agreed for its folder as it is, with no yes kept (task_yes::no_yes_folder). The
-# same line in lamp-skills, lamp-services and lamp-voice. Off, only LAMP_MADE_CODE_ON_AT_ONCE's made skills, as before.
-# #8475's switch-on, after its part 2 (#8535, the stop that ends a run) landed; DEFAULT-ON asked of a second reader.
-Environment=LAMP_TASK_NO_YES=on
 # The run socket (/run/lampos-control/control.sock) for lamp-tasks' skill runs as `lampos` (#6071 PR 1,
-# docs/control.md "The control socket, lamp-control's side"). With LAMP_CONTROL off, lamp-control serves only it and
-# admin.sock (no TLS door), once the first builder's (b) of 12 Nov 08:15 lands.
+# docs/control.md "The control socket, lamp-control’s side"). Without Connect SDK access,
+# local sockets stay available and the network listener stays closed.
 Environment=LAMP_CONTROL_RUN_SOCKET_USER=lampos
-# LAMP_STORE_APPS: #7415, the Store apps; on in the product by the first builder's DEFAULT-ON of 20 Nov; its rules are its rows in docs/switches.md.
-Environment=LAMP_STORE_APPS=on
-# LAMP_APP_TOOLS: #8386's switch-on; with LAMP_STORE_APPS, each running app's tools file read and said on apps/tools,
-# and the voice's app.call sent to the app's socket. The same line in lamp-voice and lamp-apps-manage@; its rules are
-# its rows in docs/switches.md.
-Environment=LAMP_APP_TOOLS=on
 # The door's pre-check lets a far move through only where the body takes the app's reach (#7513's switch-on; docs/switches.md).
-Environment=LAMP_BODY_APP_REACH=on
 # The door looks for the lamp's own map as the body does, so both keep one gate (#7513's switch-on; the same line in lamp-body).
-Environment=LAMP_BODY_REACH_MAP=on
 # Its certificate and paired computers in --state-dir, the owner's side on --admin-socket (0600),
 # the body's mood and lease sockets, the voice's say socket, lamp-actions' call socket (`volume`),
 # root's skills manage helper (skill push) and the ring's light requests on the bus.
+# camera/image's folder: only the units that read the camera see it (#10152).
+InaccessiblePaths=-/run/lampos-eyes-image
 ExecStart=/opt/lampOS/control/current/lamp-control serve --state-dir /var/lib/lampos-control --admin-socket /run/lampos-control/admin.sock --mood-socket /run/lampos-body/mood.sock --lease-socket /run/lampos-body/lease.sock --say-socket /run/lampos-say/say.sock --actions-socket /run/lampos-actions/call.sock --manage-socket /run/lampos-skills-manage/manage.sock --apps-manage-socket /run/lampos-apps-manage/manage.sock --bus-root /run/lampos-bus
 Restart=on-failure
 RestartSec=5s
@@ -116,8 +92,8 @@ ReadWritePaths=/run/lampos-bus
 ReadWritePaths=-/run/lampos-apps
 # A pushed app's package staged for the apps' helper (lampos's, made by lamp-apps-folders.service); `-` as above.
 ReadWritePaths=-/var/lib/lampos-apps-staging
-# `pose` (#7415, docs/npu.md): forwarded to lamp-npu's /run/lampos-npu/npu.sock (lampos's, 0700) only with
-# LAMP_NPU=on in this unit's own environment, set below with the same line in lamp-npu.service. Connecting needs no
+# `pose` (#7415, docs/npu.md): forwarded to lamp-npu's /run/lampos-npu/npu.sock (lampos's, 0700).
+# Connecting needs no
 # ReadWritePaths= (as the body's and the voice's sockets).
 ProtectHome=yes
 PrivateTmp=yes

@@ -45,7 +45,6 @@ use crate::made_skill;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
-use std::io::Read;
 use std::path::{Path, PathBuf};
 
 /// Only the exact value `on`; off unless set.
@@ -231,16 +230,9 @@ pub struct Skill {
 /// A record of `lamp-skills`' that may be absent: none when it isn't
 /// there, why when it is there and can't be read.
 fn read_record(path: &Path) -> Result<Option<String>, String> {
-    let file = match std::fs::File::open(path) {
-        Ok(file) => file,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(format!("{}: {error}", path.display())),
-    };
-    let mut text = String::new();
-    file.take(FILE_MOST)
-        .read_to_string(&mut text)
-        .map_err(|error| format!("{}: {error}", path.display()))?;
-    Ok(Some(text))
+    // As one regular file in `lamp-skills`' folder, of at most FILE_MOST (`others_file`).
+    crate::others_file::read_text(path, FILE_MOST)
+        .map_err(|error| format!("{}: {error}", path.display()))
 }
 
 /// The names in `lamp-skills`' `off` file, a name a line; none when there
@@ -958,7 +950,7 @@ pub fn with_reminders_here(
 /// [`told`] on the lamp, by `use_skill`'s call: the product's places,
 /// `skills` the voice's skills folder, the owner's hearing as a list's
 /// (`services::owner_hears`), and a task's yes as lamp-control keeps it
-/// (`skill_task_yes::asks_by`, with a skill's tasks on).
+/// (`skill_task_yes::asks_by`).
 pub fn told_here(
     asked: &str,
     request: u64,
@@ -976,9 +968,6 @@ pub fn told_here(
         heard,
         || crate::services::owner_hears(request, heard, lease),
         |name| {
-            if !crate::skill_task_yes::on() {
-                return None;
-            }
             task_waits(
                 Path::new(made_skill::MANAGE_SOCKET),
                 Path::new(crate::skill_task_yes::CONTROL_SOCKET),

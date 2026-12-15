@@ -4,7 +4,8 @@
 //! a restart keeps what was observed before it. Nothing is sent twice, a
 //! fold of another scope or of a line never journalled (a held or carried
 //! one) sends nothing, at most six folds a conversation are sent, and a
-//! forget said in the talk closes every job of it unsent. Through Voice's
+//! forget said in the talk closes every job of it unsent, and a talk that
+//! lost a line leaves its folds, the next talk's observed (#10058). Through Voice's
 //! production Days client against the real socket and store, with a
 //! scripted model. One test: the forget count and the model are this
 //! process's. All content is synthetic; no provider, credentials, hardware
@@ -271,4 +272,30 @@ fn each_fold_is_observed_once_and_the_end_sends_only_the_rest() {
         fixture.count("SELECT count(*) FROM jobs WHERE state='pending'"),
         0
     );
+
+    // #10058: Ana's next talk loses a line (too long to journal): its fold
+    // is left and its end tidies nothing. Ben's talk after it is observed
+    // as before; one loss used to leave every fold until a restart.
+    let ids = say(&fixture, &client, ANA, 201..=203);
+    assert!(!client.finished_line(
+        204,
+        fixture.now,
+        &"synthetic ".repeat(6_001),
+        "Fine",
+        Some(ANA)
+    ));
+    assert!(client.folded(Some(ANA), (201..=203).collect()));
+    let lost = of(&ids, 201..=203);
+    let ids = say(&fixture, &client, BEN, 301..=303);
+    assert!(client.folded(Some(BEN), (301..=302).collect()));
+    let end = fixture.next("conversation_end");
+    assert_eq!(end.0["person"], BEN);
+    assert_eq!(source_ids(&end.0), of(&ids, 301..=302));
+    assert_eq!(closed(&fixture, &end), json!([]));
+    assert!(client.end_conversation());
+    let end = fixture.next("conversation_end");
+    assert_eq!(source_ids(&end.0), of(&ids, 303..=303));
+    assert_eq!(closed(&fixture, &end), json!([]));
+    let sent = SENT.lock().unwrap().concat();
+    assert_eq!(sent, of(&ids, 301..=303), "none of Ana's: {lost:?}");
 }

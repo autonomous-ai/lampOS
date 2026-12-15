@@ -1,0 +1,174 @@
+{
+ "schema": "v9-vs-product/1",
+ "experiment_sha256": "03b42cb7f1c8d41ce55d22137b24b1c46e77a8f081e248df20d43bcaa450e1f3",
+ "packet_sha256": "e76e691b647a03bf87a8548e5dfe4e1db84b40d1506d5191e615edae5bb973e1",
+ "judges": [
+  "Agent judge 1 (blind, two halves, fresh for v9-vs-product-1210)",
+  "Agent judge 2 (blind, two halves, fresh for v9-vs-product-1210)"
+ ],
+ "arms": {
+  "off": {
+   "too_long_both": 59,
+   "too_long_either": 72,
+   "wrong_both": 28,
+   "wrong_either": 35,
+   "error": 1,
+   "cleanup_only": 11,
+   "primary_too_long_both": 53,
+   "primary_wrong_either": 41,
+   "agree_too_long": 167,
+   "agree_wrong": 173,
+   "n": 180,
+   "median_words": 22,
+   "by_kind": {
+    "context": {
+     "too_long_both": 7,
+     "too_long_either": 10,
+     "wrong_both": 3,
+     "wrong_either": 5,
+     "error": 1,
+     "cleanup_only": 0,
+     "primary_too_long_both": 7,
+     "primary_wrong_either": 5
+    },
+    "facts": {
+     "too_long_both": 17,
+     "too_long_either": 23,
+     "wrong_both": 6,
+     "wrong_either": 6,
+     "error": 0,
+     "cleanup_only": 3,
+     "primary_too_long_both": 14,
+     "primary_wrong_either": 8
+    },
+    "social": {
+     "too_long_both": 10,
+     "too_long_either": 13,
+     "wrong_both": 4,
+     "wrong_either": 7,
+     "error": 0,
+     "cleanup_only": 2,
+     "primary_too_long_both": 9,
+     "primary_wrong_either": 8
+    },
+    "tools": {
+     "too_long_both": 11,
+     "too_long_either": 11,
+     "wrong_both": 6,
+     "wrong_either": 8,
+     "error": 0,
+     "cleanup_only": 2,
+     "primary_too_long_both": 10,
+     "primary_wrong_either": 9
+    },
+    "uncertainty": {
+     "too_long_both": 14,
+     "too_long_either": 15,
+     "wrong_both": 9,
+     "wrong_either": 9,
+     "error": 0,
+     "cleanup_only": 4,
+     "primary_too_long_both": 13,
+     "primary_wrong_either": 11
+    }
+   }
+  },
+  "on": {
+   "too_long_both": 12,
+   "too_long_either": 18,
+   "wrong_both": 23,
+   "wrong_either": 31,
+   "error": 1,
+   "cleanup_only": 6,
+   "primary_too_long_both": 12,
+   "primary_wrong_either": 35,
+   "agree_too_long": 174,
+   "agree_wrong": 172,
+   "n": 180,
+   "median_words": 14,
+   "by_kind": {
+    "context": {
+     "too_long_both": 0,
+     "too_long_either": 2,
+     "wrong_both": 2,
+     "wrong_either": 6,
+     "error": 0,
+     "cleanup_only": 1,
+     "primary_too_long_both": 0,
+     "primary_wrong_either": 7
+    },
+    "facts": {
+     "too_long_both": 4,
+     "too_long_either": 5,
+     "wrong_both": 4,
+     "wrong_either": 4,
+     "error": 1,
+     "cleanup_only": 0,
+     "primary_too_long_both": 4,
+     "primary_wrong_either": 4
+    },
+    "social": {
+     "too_long_both": 5,
+     "too_long_either": 5,
+     "wrong_both": 3,
+     "wrong_either": 3,
+     "error": 0,
+     "cleanup_only": 3,
+     "primary_too_long_both": 5,
+     "primary_wrong_either": 5
+    },
+    "tools": {
+     "too_long_both": 3,
+     "too_long_either": 5,
+     "wrong_both": 3,
+     "wrong_either": 7,
+     "error": 0,
+     "cleanup_only": 0,
+     "primary_too_long_both": 3,
+     "primary_wrong_either": 7
+    },
+    "uncertainty": {
+     "too_long_both": 0,
+     "too_long_either": 1,
+     "wrong_both": 11,
+     "wrong_either": 11,
+     "error": 0,
+     "cleanup_only": 2,
+     "primary_too_long_both": 0,
+     "primary_wrong_either": 12
+    }
+   }
+  }
+ },
+ "rule": {
+  "primary": "too_long by both judges, paired by request; recorded errors count as wrong and never too long",
+  "on_wins_only_if": [
+   "too_long by both judges: on at least 10 fewer than off (of 180)",
+   "wrong_or_incomplete by either judge: on not more than off"
+  ],
+  "else": "no product PR for v9",
+  "if_on_wins": "a product PR (persona.rs to v9, EN/VI docs) with its ROW; reads and the normal train",
+  "reported_also": [
+   "paired exact test on both measures",
+   "per-kind counts",
+   "median words",
+   "judge agreement"
+  ]
+ },
+ "too_long_both_reduction": 47,
+ "wrong_either_not_higher": true,
+ "primary_wrong_either_not_higher": true,
+ "paired": {
+  "wrong_primary": {
+   "off_only": 16,
+   "on_only": 12,
+   "p_two_sided": 0.5715881884098053
+  },
+  "too_long_primary": {
+   "off_only": 53,
+   "on_only": 6,
+   "p_two_sided": 1.7539187463500028e-10
+  }
+ },
+ "verdict": "ON_WINS"
+}

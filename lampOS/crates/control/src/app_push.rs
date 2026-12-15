@@ -17,9 +17,6 @@ use lamp_skills::app_package::{REMEMBER_GRANT, read_pushed_app_package_bytes};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
-/// The door's switch for app push: the apps' own, `LAMP_STORE_APPS=on`.
-pub use crate::app_yes::{OFF, on};
-
 /// What a lamp with no apps' helper given (`--apps-manage-socket`) says.
 pub const NOT_HERE: &str = "app push is not on this lamp";
 

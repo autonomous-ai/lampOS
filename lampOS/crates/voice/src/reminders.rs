@@ -9,12 +9,6 @@ use std::{cell::RefCell, io, path::PathBuf, rc::Rc, time::Instant};
 
 mod consumer;
 
-/// `on` only: a reminder the person stopped over its ring (a spoken stop,
-/// the head or the button), once some of it played, is held, not rung once
-/// more 5 s later (Seventh's P3 on #5258). Off, such a stop is a cut like
-/// any other (#5219's once more).
-pub const RING_STOP_SWITCH: &str = "LAMP_RING_STOP_ENDS_IT";
-
 /// How long after a ring was cut by a line that line's stop still holds it:
 /// the consumer's pace before it is offered again (5 s), so a stop judged
 /// later than that finds it offered already and changes nothing.
@@ -42,9 +36,13 @@ fn cut_by_a_line(settlement: &ToWorker) -> Option<&PreparedToken> {
     }
 }
 
-/// Whether [`RING_STOP_SWITCH`] is on in this process's environment.
+/// Whether a reminder the person stopped over its ring (a spoken stop, the
+/// head or the button), once some of it played, is held, not rung once more
+/// 5 s later (Seventh's P3 on #5258): always. Its switch,
+/// `LAMP_RING_STOP_ENDS_IT`, was removed on 11 Dec 2026 (the owner:
+/// features ship on); the coordinator's reader is kept returning true.
 pub fn ring_stop_ends_it() -> bool {
-    std::env::var(RING_STOP_SWITCH).ok().as_deref() == Some("on")
+    true
 }
 mod scheduling;
 #[cfg(test)]
@@ -88,12 +86,14 @@ pub(crate) fn clear_clips_without_speech(
     gone
 }
 pub const LEDGER_VARIABLE: &str = "LAMP_SCHEDULE_DELIVERY_DIR";
-/// `on` exactly (#5560): a delivery ledger fenced ahead of the store is
-/// re-fenced to it at the voice's start, and while one still can't be, a
-/// timer or reminder is not set and the model is told it couldn't be.
+/// The removed switch's name (#5560), kept only for `process.rs`'s code
+/// that still names it; it is read nowhere. Always on: a delivery ledger
+/// fenced ahead of the store is re-fenced to it at the voice's start, and
+/// while one still can't be, a timer or reminder is not set and the model
+/// is told it couldn't be.
 pub const REFENCE_VARIABLE: &str = "LAMP_LEDGER_REFENCE";
 /// The file, in the delivery directory, the consumer keeps while its ledger
-/// refuses every item, with [`REFENCE_VARIABLE`] on.
+/// refuses every item.
 pub const CANNOT_RING_FILE: &str = "cannot-ring";
 /// What the model is told for a set refused while the ledger can't ring.
 pub const CANNOT_RING: &str = "Nothing was set: this lamp can't ring timers or reminders right now. Say you couldn't set it, and never that it is set.";
@@ -103,13 +103,9 @@ pub const CANNOT_RING: &str = "Nothing was set: this lamp can't ring timers or r
 /// stopped blocks sets for at most this long.
 pub const CANNOT_RING_FRESH: std::time::Duration = std::time::Duration::from_secs(2);
 
-pub(crate) fn refence_on(value: Option<&str>) -> bool {
-    value == Some("on")
-}
-
 /// The refusal for a call that would set a ring (`set_timer`,
 /// `set_reminder`, `repeat_reminder`) while [`CANNOT_RING_FILE`] is kept and
-/// fresh, with [`REFENCE_VARIABLE`] on; `var` reads the environment.
+/// fresh; `var` reads the environment (the delivery directory).
 pub(crate) fn cannot_ring(
     name: &str,
     var: impl Fn(&str) -> Option<std::ffi::OsString>,
@@ -117,14 +113,13 @@ pub(crate) fn cannot_ring(
     // A move sets the one moved again (#8840).
     let sets = matches!(name, "set_timer" | "set_reminder" | "repeat_reminder")
         || name == lamp_actions::schedule::MOVE;
-    let on = refence_on(var(REFENCE_VARIABLE).as_deref().and_then(|v| v.to_str()));
     let dir = var(LEDGER_VARIABLE).map(PathBuf::from)?;
     let fresh = || {
         std::fs::metadata(dir.join(CANNOT_RING_FILE))
             .and_then(|meta| meta.modified())
             .is_ok_and(|at| at.elapsed().is_ok_and(|age| age < CANNOT_RING_FRESH))
     };
-    (sets && on && fresh()).then(|| serde_json::json!({ "error": CANNOT_RING }))
+    (sets && fresh()).then(|| serde_json::json!({ "error": CANNOT_RING }))
 }
 
 #[cfg(test)]
@@ -384,7 +379,11 @@ pub const TALK_PAUSE_WAIT_US: u64 = 3 * 60_000_000;
 /// A late reminder's wait for a pause in the talk (29e7, 2 Nov: the four
 /// came between the person's own lines, as the microphones opened): it may
 /// begin once nobody has said a line for [`TALK_PAUSE_US`], or once it has
-/// waited [`TALK_PAUSE_WAIT_US`]. One on time does not wait.
+/// waited [`TALK_PAUSE_WAIT_US`]. A repeat ([`Offer::again`]: a line cut an
+/// attempt after some of its audio) waits the same way, on time or not, so
+/// it does not come back into the talk that cut it (Jade, 12 Dec, #9784:
+/// scene D's water timer, cut by the room's talk, came back at the next 1 s
+/// quiet and was cut again). A first ring on time does not wait.
 #[derive(Default)]
 pub(crate) struct TalkPause {
     /// The attempt waiting, and since when.
@@ -397,7 +396,7 @@ impl TalkPause {
         said_at_us: Option<u64>,
         now_us: u64,
     ) -> bool {
-        if !offer.late_line() {
+        if !offer.late_line() && !offer.again {
             return true;
         }
         let talking = said_at_us.is_some_and(|at| now_us.saturating_sub(at) < TALK_PAUSE_US);
@@ -409,7 +408,12 @@ impl TalkPause {
             Some((token, since)) if *token == offer.token => *since,
             _ => {
                 eprintln!(
-                    "lamp-voice: a late reminder waits for a pause in the talk, {} s at most",
+                    "lamp-voice: a {} waits for a pause in the talk, {} s at most",
+                    if offer.late_line() {
+                        "late reminder"
+                    } else {
+                        "reminder's repeat after a line cut it"
+                    },
                     TALK_PAUSE_WAIT_US / 1_000_000
                 );
                 self.since = Some((offer.token.clone(), now_us));
@@ -449,7 +453,7 @@ pub(crate) struct Offer {
     pub again: bool,
     /// A timer, by Schedule's `kind` for the item, not a reminder: at the
     /// usage limit it is rung with its own fixed line
-    /// (`LAMP_LIMIT_LOCAL_ASKS`, #7642). Sent only when true.
+    /// (#7642). Sent only when true.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub timer: bool,
     /// Rung already with no link from the generic line, "You have a
@@ -552,7 +556,7 @@ pub(crate) enum ToWorker {
         /// The person stopped it over its ring, by a spoken stop, the head
         /// or the button, after some of it had played: they heard it, and a
         /// ring again 5 s later would be the lamp not listening (Seventh's P3
-        /// on #5258). Only with [`RING_STOP_SWITCH`] on; sent only when true,
+        /// on #5258). Sent only when true,
         /// so the common packet is the same as before, and a packet without
         /// it is taken as cut by talk.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -563,8 +567,7 @@ pub(crate) enum ToWorker {
     Noticed {},
     /// The person's line that cut the ring `token` was a stop (the second
     /// route answered it "Okay, I'll stop there"): it is held, not rung once
-    /// more (the Reviewer-lead's P2 on #5351). Only with
-    /// [`RING_STOP_SWITCH`] on.
+    /// more (the Reviewer-lead's P2 on #5351).
     RingStopped { token: PreparedToken },
     /// The ring `token` was rung with no link from the generic line, "You
     /// have a reminder.", played whole, and its own words were never told
@@ -680,8 +683,7 @@ impl Receipt {
     }
     /// The person stopped this reply over its ring (a spoken stop, the head
     /// or the button). Counts only once some of its audio came; the drop
-    /// then says so. The coordinator calls it only with
-    /// [`RING_STOP_SWITCH`] on.
+    /// then says so.
     pub fn stopped_by_the_person(&mut self) {
         let mut state = self.0.borrow_mut();
         state.stopped = state.had_audio;
@@ -947,8 +949,7 @@ impl Reminders {
     /// The second route answered a line as a stop over the lamp's answer
     /// (`LAMP_SPOKEN_STOP_ENDS`): if that line cut a ring within
     /// [`STOP_FOR_THE_CUT_US`], the ring is held, not rung once more
-    /// (the Reviewer-lead's P2 on #5351). The caller checks
-    /// [`RING_STOP_SWITCH`].
+    /// (the Reviewer-lead's P2 on #5351).
     /// `request` is the stop's own request: a ring a known line cut is held
     /// only by that line's stop, never by a stop said for another (Thirteen's
     /// P3 on #5351); one cut by talk, whose line isn't known, as before.

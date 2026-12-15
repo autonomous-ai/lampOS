@@ -6,11 +6,10 @@
 //! to the model, which called `look_for` again 4 s later, and the base
 //! turned again.
 //!
-//! The coordinator drops the held look's picture and the search's note and
-//! walk (`coordinator::look_note`). The second route ([`SearchPushed`]) runs
+//! The coordinator drops the held look's picture and ends the search (`coordinator::look_note`). The second route ([`SearchPushed`]) runs
 //! no look call of that conversation for [`QUIET_US`], unless the person
 //! asks again in words, and tells the next request the person asked
-//! ([`NOTE`]), as `LAMP_STOP_TOLD` tells a stop. Only a push while a search
+//! ([`NOTE`]), as a stop is told. Only a push while a search
 //! goes on does any of it: with no search, a push changes nothing here.
 
 use serde_json::Value;
@@ -95,11 +94,7 @@ impl SearchPushed {
         });
     }
 
-    /// A search's own turn (`Written { search: true }`: a look's, its
-    /// note's, or a walk step's look the coordinator asked itself) was
-    /// taken at `at_us`: the search goes on, and its [`SEARCH_HELD_US`]
-    /// counts from here (El's P2 on #2990: a walked search's later looks
-    /// are none the worker asked).
+    /// A written search turn renews the search's [`SEARCH_HELD_US`] window.
     pub fn went_on(&mut self, at_us: u64) {
         if let Some(search) = self.search.as_mut() {
             search.at_us = search.at_us.max(at_us);
@@ -345,9 +340,8 @@ mod tests {
     }
 
     #[test]
-    fn a_walked_search_goes_on_with_its_turns_past_two_minutes() {
-        // The walk's look turns, none a look the worker asked: each one
-        // taken counts as the search's newest (El's P2 on #2990).
+    fn a_search_goes_on_with_its_turns_past_two_minutes() {
+        // Each turn counts as the search's newest.
         let mut walked = searching();
         walked.went_on(S + 100 * S);
         walked.went_on(S + 200 * S);

@@ -86,7 +86,7 @@ breaks, a part that says whether the lamp is online, show it) come after it.
 
 Two cells have changed since that read at `4ad0ec5c3`. Health can now ask
 the internet itself with `--reach-probe on` (`crates/health/src/reach.rs`,
-below), which the product's unit doesn't pass. And the second voice's doc is on `lamp-voice` as
+below), as configured in the product unit. And the second voice's doc is on `lamp-voice` as
 [second-voice.md](second-voice.md).
 
 ## Each part with a clock not set
@@ -146,8 +146,8 @@ out, which is Live waiting for its link. The second route
 (`crates/voice/src/second_provider/link.rs`), so with no internet it shows
 `listening_ready` as soon as the route is up, with no link wait, stays
 active, and never prints the line: the 25 s budget does not apply there at
-all. On the second route it is `LAMP_OFFLINE_VOICE` and `LAMP_REACH_PROBE`
-that make an offline start useful, not `LAMP_START_OFFLINE` (#1844).
+all. On the second route it is the offline voice (always on since 11 Dec,
+with no switch) and the Health verdict that make an offline start useful, not `LAMP_START_OFFLINE` (#1844).
 
 Kind: off unless set. Not yet shown on a host with its network cut or on a
 lamp.
@@ -220,12 +220,11 @@ it showed "not set", and none has since.
 ## Step 3: what says the lamp is online
 
 - **`voice/link`, published** (`crates/voice/src/bus_out.rs`): with
-  `LAMP_BUS=on` and `LAMP_VOICE_LINK=on` the voice publishes it once a
+  `LAMP_BUS=on` the voice publishes it once a
   second beside its `diagnostics`: ready, or unavailable once the link has
   been down for 5 s (`LINK_GRACE_US`, so a session renewing itself is not
   an outage), with the reason `transport`. A refusal is said at once, with
-  no grace, as `authentication` or `limited` (#2231, `link_state`). Off
-  unless set; the product's voice unit sets it.
+  no grace, as `authentication` or `limited` (#2231, `link_state`).
 - **`lamp/online`** (`crates/msgs/src/online.rs`, `Online`), published by
   `lamp-health serve --online on`, which already runs and already hears every
   part's `diagnostics`: online while the voice's fresh report says its link
@@ -233,9 +232,8 @@ it showed "not set", and none has since.
   5 s grace), with `down_for_s`; unknown while no voice reports, and while
   it says `closed` (waiting with its microphones off, #1371). Once a
   second. No probe of its own and no new process. Off unless set.
-- Next: the voice's recorded line and Expression's look, from `lamp/online`.
 
-## The relay is not the internet (`--reach-probe`, `LAMP_REACH_PROBE`)
+## The relay is not the internet
 
 On a product lamp the voice's link goes through the company's relay
 (campaign-api's proxy for Gemini Live, `voice-provider.json`), so the link is
@@ -246,7 +244,7 @@ Decided by the first builder on #830 (17 Oct): `lamp/online` comes from the
 internet, not the relay, and nothing in #830 depends on the relay.
 
 - **`lamp-health serve --online on --reach-probe on`** (`crates/health/src/reach.rs`):
-  while the voice's link is down, and only then, a TCP connection to
+  Health checks connectivity between conversations and during outages. It opens a TCP connection to
   223.5.5.5:443, 1.1.1.1:443 and 8.8.8.8:443 at once (223.5.5.5 for a lamp
   in mainland China, #6414), any answering is enough, at most
   every 30 s (`PROBE_EVERY`), the try bounded at 4 s (`PROBE_WITHIN`; a
@@ -255,50 +253,31 @@ internet, not the relay, and nothing in #830 depends on the relay.
   Its verdict goes in `lamp/online` (`parts::with_reach`): the internet
   answering is `online: true`, `from: "reach"`; not answering is `online:
   false`, `from: "reach"`; **while no probe has ended in this outage, nobody
-  knows** (`online` absent), which Expression takes for online, so its
-  offline face never shows before the probe has spoken. With the link up
+  knows** (`online` absent). With the link up
   again what was found is forgotten, so the next outage asks at once.
   Refused without `--online on`. Off unless set.
-- **`--reach-idle on`** (with `--reach-probe on`, #1844): the probe asks
-  with the link up too, every 30 s, and every 5 s (`PROBE_EVERY_DOWN`) once
-  the internet doesn't answer, and not answering is `online: false`, from
-  `reach`, with the link still ready (`parts::with_idle_reach`). Why: on the
-  second route as the only voice its link goes down only when a turn fails
-  on the network, so a Wi-Fi cut nobody spoke in left `lamp/online` true:
-  38 s and 13 s at lamp-06c1 on 20 Oct, until a turn failed. Off unless
-  set.
+- **Idle checks** (#1844). Health probes every 30 seconds even when the
+  voice link appears ready. After a failed attempt it retries every five
+  seconds. A negative result reports the lamp offline even if nobody
+  has spoken since the connection dropped.
 - **Never port 53** (the reviewer on #1247): a router that forces its own
   name server (OpenWrt's "force DNS", several ISP routers) redirects port 53
   to itself, and that server answers with the WAN down, so a dead network
   would read as online. 443 is asked instead, still with nothing sent. The
   limit that stays: a network that answers 443 itself while the internet is
   down (a captive portal that takes every connection) reads as online.
-- **The voice, `LAMP_REACH_PROBE=on`** (with `LAMP_OFFLINE_VOICE=on`): while its
-  link is down it reads the probe's verdict from the kept `lamp/online` at
-  most once a second (`reach_verdict`) and says the lamp offline only on it
-  (`offline_now`): the internet answering is never offline (no offline line,
-  no offline breath), not answering is offline once past the link's grace, and with
-  no verdict it waits `REACH_WAIT_US` (the 5 s grace, the probe's 2 s bound
-  and two of health's reports: 10 s) before taking the link alone, so a
-  lamp without `lamp-health` is still said offline. So the first seconds of
-  a relay outage never say no internet (El on #1247). Off unless set.
-- **What answers during a relay outage then:** only the second route. With
-  `LAMP_VOICE_SECOND_CONFIG` set the backup voice answers, and its down line
-  (`LAMP_SECOND_DOWN_LINE=on`) when that fails too. **Without the second
-  route, speech while the link is down and the probe says online is dropped
-  without a word or a breath** (`accepted_without_cloud`, trace
-  `input_not_submitted`), unless `LAMP_SERVICE_DOWN_LINE=on` (below). So a unit
-  takes `LAMP_REACH_PROBE=on` where the second route is set, or knowingly
-  without it (the reviewer on #1247).
-- **The service's own line (`LAMP_SERVICE_DOWN_LINE=on`, the first
-  builder's (C), 17 Oct):** with the probe on and no second route answering,
-  a relay outage is no longer silent. Speech is a local-only turn with the
-  offline breath and the service's recording once an outage, "I can't reach
-  my voice service right now", never the internet's words and never "back
-  online" after ([failure-notices.md](failure-notices.md), "Service down").
-  Off unless set; silent until its recording is given.
-- **A long outage (`LAMP_OUTAGE_LINE_AGAIN=on`, #8235, on in the
-  product):** every speech turn of the outage says the existing line of its
+- **Voice** reads the latest `lamp/online` at most once a second while its
+  link is down. Only a fresh result from the probe counts. After the link
+  grace period, a positive result indicates a service outage and a negative
+  result indicates an internet outage. With no verdict the voice waits
+  `REACH_WAIT_US` (the grace period plus five seconds) before reporting
+  an internet outage.
+- **Service outage** (#830). The second route can still answer. When
+  nothing else can answer, a local speech turn uses the service recording
+  and offline breath ([failure-notices.md](failure-notices.md)). The lamp
+  stays silent if the recording is missing.
+- **A long outage (#8235; always on since 11 Dec, with no switch):**
+  every speech turn of the outage says the existing line of its
   cause, not only the first: no internet, "can't reach the internet"; the
   service alone, the second route's "my thoughts are slow just now", so no
   turn let through ends in nothing
@@ -310,47 +289,37 @@ internet, not the relay, and nothing in #830 depends on the relay.
   hosts answer, and back when one does, checked every 5 s and at once when
   the default route comes back ([second-voice.md](second-voice.md), "The link, when it is the only
   voice"). The offline line, the breath, `lamp/online` and "back online"
-  then follow as above. `LAMP_REACH_PROBE` and `LAMP_SERVICE_DOWN_LINE`
-  add nothing there: the worker's own check is already the internet's.
-- **What the product sets** (#830, 17 Oct): `LAMP_START_OFFLINE=on` and
-  `LAMP_OFFLINE_VOICE=on` with `LAMP_OUTAGE_LINE_AGAIN=on` (#8235) in the
-  voice, `--online on` in health, and no probe: its voice's only route is
-  the second one (`LAMP_VOICE_ROUTE=second`), whose worker already checks
-  the internet itself (above). Any link loss, the internet's or the relay's,
-  gets the offline line on every speech turn and the breath; the relay's is
-  said in the internet's words, but never dropped in silence.
-  lamp-4ace's and lamp-52e6's units set no probe either. `install`'s
-  `a_product_lamp_without_a_link_says_so_once_and_never_drops_speech_in_silence`
-  holds it: the probe only where `LAMP_VOICE_SECOND_CONFIG` is set.
+  then follow as above.
+- **Product settings** include `LAMP_START_OFFLINE=on` for voice and
+  `--online on --reach-probe on` for Health. The installer checks that the
+  product voice has its second route and only Health runs the probe.
 - Tests: `reach::tests` (a target answering, none answering and asked again
   only after its time, a target that never answers given up within the
   bound, the default targets never on port 53), health's
-  `lamp_online_asks_the_internet_only_while_the_voice_link_is_down` (a real
-  `serve` with a local listener as the target: link `ready`, no connection;
+  `lamp_online_probes_between_conversations_and_during_outages` (a real
+  `serve` with a local listener as the target: link `ready`, idle probe;
   `down`, online from `reach`; a closed port, offline from `reach`), `parts::tests::a_link_down_with_the_internet_answering_is_online_from_reach`,
   the voice's `the_probe_verdict_is_read_from_lamp_online_only_when_it_is_from_reach`,
   `with_the_probe_the_first_seconds_of_an_outage_wait_for_its_verdict` (the
   first minute of a relay outage, every 250 ms: never offline) and
-  `offline_only_with_the_switch_and_after_the_links_grace`.
+  `offline_only_in_continuous_voice_and_after_the_links_grace`.
 - Not yet shown on a lamp: the first builder's minute with the Wi-Fi off
   (offline, the line once), and a minute with only the relay unreachable
   (online from `reach`, no line). The probe is IPv4 only: on an IPv6-only
   network every target fails, and a relay outage there is said as no
   internet, as without the probe.
 
-## Step 3: the words and the light (`LAMP_OFFLINE_VOICE=on`)
+## Step 3: the words and the light (always on since 11 Dec)
 
 Decided by the first builder on #830 (01:53, 05:44): one switch for the
-voice side, silent until the recordings exist.
+voice side, silent until the recordings exist. Since 11 Dec it is no longer
+a switch: the voice always does this.
 
 - **Someone speaks while offline** (the link down 5 s or more): a local-only
   turn, never sent; the ring's listening face becomes the offline breath;
-  the first speech of the outage gets the recorded line, later tries and
-  sounds get none ([failure-notices.md](failure-notices.md), "Offline").
+  each admitted speech turn gets the recorded line, including retries.
+  Sounds alone get none ([failure-notices.md](failure-notices.md), "Offline").
 - **Idle while offline:** nothing changes.
-- **Expression** (`lamp-expression serve --offline-face`): while `lamp/online`
-  is false, its listening face is drawn as not ready, so the work light does
-  not say "go ahead"; a stale or unknown value counts as online.
 - **Back:** "I'm back online." once, when the link is ready again after an
   outage in which the line was said, when the lamp is free and the room
   quiet, within a minute or not at all.
@@ -432,9 +401,8 @@ and its gate needs a ready session.
   clip (said, cancelled, edited, or its person forgotten) never stays. One
   folder read at each start, one journal line if any went, nothing rendered
   and no network. A factory reset still removes them all.
-- **No second line for a scrap:** a follow-up with under 400 ms of speech,
-  ending within 8 s of the outage's line, gets no line of its own
-  ([failure-notices.md](failure-notices.md)).
+- **Short retries** get the same outage notice as other admitted speech.
+  The reminder switch does not filter speech ([failure notices](failure-notices.md)).
 - **Each pass reads nothing it needn't (Twelve's P3 1 on #8687):** with no
   session seen yet, no clip is read; an item found waiting is not read again
   on later passes, and its wait is said once.

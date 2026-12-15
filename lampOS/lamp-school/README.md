@@ -73,7 +73,7 @@ Everything about the body is the lamp's own software's, read from this repositor
 - **How far (the reach).** Two are kept, both from the body's own numbers:
   - `TODAY`, what any lamp takes today: 17.5 degrees of pitch and of roll either way, 21.9 of yaw, 30.7 of the
     shoulder and of the elbow.
-  - `WIDE`, what a lamp takes once it is on its own hardware's ranges (`LAMP_BODY_APP_REACH` with the lamp's reach
+  - `WIDE`, what a lamp takes once it is on its own hardware's ranges (the app's reach with the lamp's reach
     map; the numbers are the reference lamp's): pitch 89 down to 35 up, roll 91 and 88, yaw 94 and 99, the shoulder
     and the elbow 78 and 75 toward the fold and 33 past the stand.
 

@@ -1,8 +1,5 @@
 //! The owner's yes to an app's install, update or remove, and what lamp-cloud
 //! reads and writes of an installed app (#7415 piece 3a, `docs/apps.md`).
-//! Behind `LAMP_STORE_APPS` ([`ENVIRONMENT`]), off unless `on`: with it off
-//! every op here answers [`OFF`].
-//!
 //! - **The yes** is kept in memory only, never on disk: a restart of
 //!   lamp-control loses it and the person says yes again. It is
 //!   [`MOST`] waiting at most; each lives [`LIVES`] on the monotonic clock
@@ -31,17 +28,6 @@ use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
-
-/// The switch for the whole apps feature: `on` only.
-pub const ENVIRONMENT: &str = "LAMP_STORE_APPS";
-
-/// Whether apps are on in this process.
-pub fn on() -> bool {
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
-}
-
-/// What every op here is told with the switch off.
-pub const OFF: &str = "apps are off on this lamp";
 
 pub const RECORD: &str = "app_yes_record";
 pub const TAKE: &str = "app_yes_take";
@@ -79,7 +65,7 @@ pub const PANEL_EVERY: Duration = Duration::from_secs(60);
 pub const TRIGGER_FOR: Duration = Duration::from_secs(3);
 /// The triggers offered and not yet taken, at most.
 pub const MOST_OFFERED: usize = 16;
-/// How long an app's tool call (`app.call`, `LAMP_APP_TOOLS`) waits for its
+/// How long an app's tool call (`app.call`) waits for its
 /// `app.answer`: under the voice's own 5 s from its publish, so an answer
 /// taken here always reaches the voice in time, the bus hop included (the
 /// Reviewer-lead's P3 on #8496).
@@ -329,10 +315,6 @@ pub struct Live {
     offered: BTreeMap<(String, u64), Instant>,
     /// The turns taken (`app.took`) and not yet told to the voice.
     took_out: Vec<(String, u64)>,
-    /// When each app's last facts were sent (`apps.remember`), at most
-    /// [`crate::app_remember::MOST_A_MINUTE`] in a minute: kept across its
-    /// runs, as the panel's minute is. Only a remove forgets it.
-    remembered: BTreeMap<String, std::collections::VecDeque<Instant>>,
     /// Each app's `app.answer` frames in the last second
     /// ([`Live::may_answer`]).
     answers: BTreeMap<String, std::collections::VecDeque<Instant>>,
@@ -340,18 +322,13 @@ pub struct Live {
     /// [`crate::app_context::EVERY`]: kept across its runs. Only a remove
     /// forgets it.
     context_last: BTreeMap<String, Instant>,
-    /// When each app last sent a report (`log.send`), one an hour.
-    report_last: BTreeMap<String, Instant>,
-    /// The lamp's own date and build, set before a `log.send` is answered
-    /// (none while its clock or zone is not known).
-    report_stamp: Option<(String, u32)>,
     /// The apps whose context line the voice may hold now: told one and not
     /// cleared it. Its last connection closing clears it at the voice.
     context_told: std::collections::BTreeSet<String>,
     /// When each running app's session began, in ms since the epoch: its
     /// first connection's open (`apps/tools`' `since_ms`, #8386).
     since: BTreeMap<String, u64>,
-    /// Each app's tool call in flight (`app.call`, `LAMP_APP_TOOLS`): the
+    /// Each app's tool call in flight (`app.call`): the
     /// voice's id for it and when it was sent. One an app.
     calls: BTreeMap<String, (String, Instant)>,
     /// The calls ended (answered, timed out, or their app gone) and not yet
@@ -406,49 +383,6 @@ impl Live {
             }
         }
         self.reads.insert(name.to_owned(), now);
-        Ok(())
-    }
-
-    /// Sets what `log.send` stamps on a report: the lamp's date and build.
-    pub fn set_report_stamp(&mut self, stamp: Option<(String, u32)>) {
-        self.report_stamp = stamp;
-    }
-
-    /// The date and build to stamp on a report, if the lamp knows its date.
-    pub fn report_stamp(&self) -> Option<&(String, u32)> {
-        self.report_stamp.as_ref()
-    }
-
-    /// An app's `log.send` at `now`: allowed, or how long until one may be
-    /// ([`crate::app_report::EVERY`]).
-    pub fn may_report(&mut self, name: &str, now: Instant) -> Result<(), Duration> {
-        if let Some(last) = self.report_last.get(name) {
-            let since = now.saturating_duration_since(*last);
-            if since < crate::app_report::EVERY {
-                return Err(crate::app_report::EVERY - since);
-            }
-        }
-        self.report_last.insert(name.to_owned(), now);
-        Ok(())
-    }
-
-    /// An app's `apps.remember` at `now`: sent, or how long until one may be
-    /// ([`crate::app_remember::MOST_A_MINUTE`] in any minute).
-    pub fn may_remember(&mut self, name: &str, now: Instant) -> Result<(), Duration> {
-        let minute = crate::app_remember::MINUTE;
-        let sent = self.remembered.entry(name.to_owned()).or_default();
-        while sent
-            .front()
-            .is_some_and(|at| now.saturating_duration_since(*at) >= minute)
-        {
-            sent.pop_front();
-        }
-        if sent.len() >= crate::app_remember::MOST_A_MINUTE
-            && let Some(first) = sent.front()
-        {
-            return Err(minute - now.saturating_duration_since(*first));
-        }
-        sent.push_back(now);
         Ok(())
     }
 
@@ -716,7 +650,6 @@ impl Live {
         self.took.remove(name);
         self.panel_last.remove(name);
         self.revs.remove(name);
-        self.remembered.remove(name);
         self.answers.remove(name);
         // `context_told` stays for the remove's own `context_ends`, which
         // tells the voice the clear.
@@ -755,21 +688,14 @@ impl Live {
     }
 }
 
-/// An installed app's manifest, from its `current` copy under `apps`. One
-/// naming `tools` reads only with `LAMP_APP_TOOLS` on, as a lamp built
-/// before the field read none (#8386).
+/// An installed app's manifest, from its `current` copy under `apps`.
 pub fn installed(apps: &Path, name: &str) -> Option<AppManifest> {
-    installed_switched(apps, name, lamp_skills::app_package::tools_on())
-}
-
-/// [`installed`] with the tools switch given.
-pub fn installed_switched(apps: &Path, name: &str, tools: bool) -> Option<AppManifest> {
     if !app_name_ok(name) {
         return None;
     }
     let bytes = std::fs::read(apps.join(name).join("current").join("lamp-skill.json")).ok()?;
     let manifest: AppManifest = serde_json::from_slice(&bytes).ok()?;
-    (manifest.name == name && (tools || manifest.tools.is_none())).then_some(manifest)
+    (manifest.name == name).then_some(manifest)
 }
 
 /// Every installed app's name.
@@ -921,15 +847,11 @@ pub fn answer(
     place: &Place<'_>,
     asked: &Map<String, Value>,
     peer: Peer,
-    on: bool,
     now: Instant,
 ) -> Option<Value> {
     let (op, value) = [RECORD, TAKE, STATE, SETTINGS_SET]
         .into_iter()
         .find_map(|op| asked.get(op).map(|value| (op, value)))?;
-    if !on {
-        return Some(refused(OFF));
-    }
     Some(match op {
         RECORD => {
             // The owner's tap is the yes (the product rule of 18 Nov): only

@@ -1,0 +1,230 @@
+[
+ {
+  "test": "quiet 20:45",
+  "train": [
+   "noisy 13:34",
+   "loud 15:14"
+  ],
+  "params": [
+   0.98,
+   0.05,
+   2,
+   640,
+   96,
+   0,
+   0.3
+  ],
+  "mode": "union",
+  "hold": 0.5,
+  "veto": [
+   -2.0,
+   null,
+   null,
+   "line"
+  ],
+  "held_out": {
+   "alone_silent": 324,
+   "alone_silent_yes": 27,
+   "alone_talk": 221,
+   "alone_talk_yes": 200,
+   "unseated:alone": 15,
+   "tv_silent": 183,
+   "tv_silent_yes": 17,
+   "unseated:tv": 13
+  },
+  "held_out_default_veto": {
+   "alone_silent": 324,
+   "alone_silent_yes": 26,
+   "alone_talk": 221,
+   "alone_talk_yes": 193,
+   "unseated:alone": 15,
+   "tv_silent": 183,
+   "tv_silent_yes": 12,
+   "unseated:tv": 13
+  },
+  "all": {
+   "quiet 20:45": {
+    "alone_silent": 324,
+    "alone_silent_yes": 27,
+    "alone_talk": 221,
+    "alone_talk_yes": 200,
+    "unseated:alone": 15,
+    "tv_silent": 183,
+    "tv_silent_yes": 17,
+    "unseated:tv": 13
+   },
+   "noisy 13:34": {
+    "alone_silent": 329,
+    "alone_silent_yes": 16,
+    "alone_talk": 222,
+    "alone_talk_yes": 172,
+    "unseated:alone": 9,
+    "tv_silent": 187,
+    "tv_silent_yes": 36,
+    "unseated:tv": 9
+   },
+   "loud 15:14": {
+    "alone_silent": 323,
+    "alone_silent_yes": 60,
+    "alone_talk": 222,
+    "alone_talk_yes": 196,
+    "unseated:alone": 15,
+    "tv_silent": 178,
+    "tv_silent_yes": 26,
+    "unseated:tv": 18
+   }
+  }
+ },
+ {
+  "test": "noisy 13:34",
+  "train": [
+   "quiet 20:45",
+   "loud 15:14"
+  ],
+  "params": [
+   0.98,
+   0.15,
+   4,
+   640,
+   96,
+   0,
+   0.3
+  ],
+  "mode": "union",
+  "hold": 0.5,
+  "veto": [
+   -2.0,
+   null,
+   null,
+   "line"
+  ],
+  "held_out": {
+   "alone_silent": 329,
+   "alone_silent_yes": 11,
+   "alone_talk": 222,
+   "alone_talk_yes": 159,
+   "unseated:alone": 9,
+   "tv_silent": 187,
+   "tv_silent_yes": 36,
+   "unseated:tv": 9
+  },
+  "held_out_default_veto": {
+   "alone_silent": 329,
+   "alone_silent_yes": 11,
+   "alone_talk": 222,
+   "alone_talk_yes": 154,
+   "unseated:alone": 9,
+   "tv_silent": 187,
+   "tv_silent_yes": 22,
+   "unseated:tv": 9
+  },
+  "all": {
+   "quiet 20:45": {
+    "alone_silent": 324,
+    "alone_silent_yes": 24,
+    "alone_talk": 221,
+    "alone_talk_yes": 196,
+    "unseated:alone": 15,
+    "tv_silent": 183,
+    "tv_silent_yes": 16,
+    "unseated:tv": 13
+   },
+   "noisy 13:34": {
+    "alone_silent": 329,
+    "alone_silent_yes": 11,
+    "alone_talk": 222,
+    "alone_talk_yes": 159,
+    "unseated:alone": 9,
+    "tv_silent": 187,
+    "tv_silent_yes": 36,
+    "unseated:tv": 9
+   },
+   "loud 15:14": {
+    "alone_silent": 323,
+    "alone_silent_yes": 55,
+    "alone_talk": 222,
+    "alone_talk_yes": 193,
+    "unseated:alone": 15,
+    "tv_silent": 178,
+    "tv_silent_yes": 27,
+    "unseated:tv": 18
+   }
+  }
+ },
+ {
+  "test": "loud 15:14",
+  "train": [
+   "quiet 20:45",
+   "noisy 13:34"
+  ],
+  "params": [
+   0.85,
+   0.05,
+   4,
+   640,
+   0,
+   0,
+   0.3
+  ],
+  "mode": "union",
+  "hold": 0.5,
+  "veto": [
+   -1.75,
+   null,
+   null,
+   "line"
+  ],
+  "held_out": {
+   "alone_silent": 323,
+   "alone_silent_yes": 69,
+   "alone_talk": 222,
+   "alone_talk_yes": 190,
+   "unseated:alone": 15,
+   "tv_silent": 178,
+   "tv_silent_yes": 22,
+   "unseated:tv": 18
+  },
+  "held_out_default_veto": {
+   "alone_silent": 323,
+   "alone_silent_yes": 65,
+   "alone_talk": 222,
+   "alone_talk_yes": 177,
+   "unseated:alone": 15,
+   "tv_silent": 178,
+   "tv_silent_yes": 22,
+   "unseated:tv": 18
+  },
+  "all": {
+   "quiet 20:45": {
+    "alone_silent": 324,
+    "alone_silent_yes": 35,
+    "alone_talk": 221,
+    "alone_talk_yes": 201,
+    "unseated:alone": 15,
+    "tv_silent": 183,
+    "tv_silent_yes": 12,
+    "unseated:tv": 13
+   },
+   "noisy 13:34": {
+    "alone_silent": 329,
+    "alone_silent_yes": 19,
+    "alone_talk": 222,
+    "alone_talk_yes": 179,
+    "unseated:alone": 9,
+    "tv_silent": 187,
+    "tv_silent_yes": 28,
+    "unseated:tv": 9
+   },
+   "loud 15:14": {
+    "alone_silent": 323,
+    "alone_silent_yes": 69,
+    "alone_talk": 222,
+    "alone_talk_yes": 190,
+    "unseated:alone": 15,
+    "tv_silent": 178,
+    "tv_silent_yes": 22,
+    "unseated:tv": 18
+   }
+  }
+ }
+]

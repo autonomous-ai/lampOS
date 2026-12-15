@@ -147,7 +147,16 @@ export class LampStage {
   async load(url = '/lamp.glb'): Promise<void> {
     if (this.face) return;                             // (it is there already)
     try {
-      const gltf = await new GLTFLoader().loadAsync(url);
+      // Asked for up to 5 times, a second apart: one request dropped as a lamp starts must not leave the page with no lamp.
+      let gltf;
+      for (let tries = 1; !gltf; tries += 1) {
+        try {
+          gltf = await new GLTFLoader().loadAsync(url);
+        } catch (error) {
+          if (tries === 5 || this.gone) throw error;
+          await new Promise((resolve) => setTimeout(resolve, 1000));
+        }
+      }
       if (this.gone || this.face) return;
       this.stand(gltf.scene);
       await this.renderer.compileAsync(this.scene, this.camera).catch(() => undefined);

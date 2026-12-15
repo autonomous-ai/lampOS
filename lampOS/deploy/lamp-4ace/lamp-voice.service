@@ -57,9 +57,6 @@ Environment=LAMP_START_OFFLINE=on
 Environment=LAMP_HEAD_TOUCH=on
 Environment=LAMP_NAME_IN_PASSING=ignored
 Environment=LAMP_SELFTEST_SPEAKER=on
-Environment=LAMP_POLICY_HOLDS_ACTIONS=on
-Environment=LAMP_LOOK_FULL=on
-Environment=LAMP_EYES_FULL_LOOK_FILE=/run/lampos-eyes/look.jpg
 # Since 2026-10-14: in a busy room every answer needs a sign it was meant for the lamp (docs/attention.md).
 Environment=LAMP_ATTENTION=busy-near
 # Since 2026-10-14 18:46 (the build of 41d09542f): busy-near is busy, and a name heard at 0.95 or more
@@ -74,8 +71,6 @@ Environment=LAMP_RING_EYE=strong
 Environment=LAMP_RING_ASLEEP=on
 # Stop words heard all the while the lamp speaks end its answer (#970, #1047 heard-always, fourth; first builder 16 Oct 13:56, to test over its voice).
 Environment=LAMP_STOP_WORDS=heard-always
-# The last 10 s of each reply's stop-word stream audio, as sent, for stt-check (#1047, 16 Oct 21:1x; mine to delete).
-Environment=LAMP_STOP_WORDS_AUDIO=/run/lampos-voice/stop-words-audio.wav
 # Each reply's stop-word counts (blocks sent, pauses asked, results, what was heard), so a cut-in run can read
 # whether "Lamp, stop." reached the speech-to-text (17 Oct 13:0x: it never stopped the lamp today).
 Environment=LAMP_STOP_WORDS_COUNTS=/run/lampos-voice/stop-words-counts.json
@@ -83,43 +78,21 @@ Environment=LAMP_STOP_WORDS_COUNTS=/run/lampos-voice/stop-words-counts.json
 # word said over the lamp along with the echo (crates/audio/src/duplex.rs).
 Environment=LAMP_STOP_WORDS_SOURCE=raw
 Environment=LAMP_SKILLS_DIR=/run/lampos-skills
-Environment=LAMP_TURN_END_PRIORITY=10
-Environment=LAMP_TURN_END_NO_SPIN=on
 Environment=LAMP_CUT_IN_TOLD=on
-# Someone else's answer left alone on the second route (#2136, the first builder at 11:37): a "yes" over the lamp's answer to nothing it asked.
-Environment=LAMP_OTHERS_ANSWER=on
 Environment=LAMP_TIME_PLACES=on
 Environment=LAMP_ROOM_FILE=/run/lampos-voice/room.json
-Environment=LAMP_FOLLOWS_RUN=on
 Environment=LAMP_SPOKEN_TO=on
 # Each stall of 50 ms or more in the voice's loops, with what held it, in /run/lampos-voice (#1179, eighth; first builder 17 Oct 07:3x, for #1178's midnight).
 Environment=LAMP_STALLS=on
 # Switch group 1, 17 Oct 07:5x (the owner: build 100% / quality 90% by Monday; merged features switched on and measured
 # group by group, the battery before and after): conversation and attention.
-Environment=LAMP_TOOL_LEAD_IN=on
-Environment=LAMP_WAIT_KEEPS_ANSWER=on
-# The lamp's own motors take no turn while an answer is awaited (#1712's B, the first builder at 06:44; needs LAMP_BUS=on, set below).
-Environment=LAMP_MOTION_KEEPS_ANSWER=on
-# A sound begun as the body moves is judged against the asker's level, recorded only, so the bar comes from real lines (#1722, 21 Oct 03:38).
-Environment=LAMP_MOTION_VOICE=record
-Environment=LAMP_STOP_TOLD=on
-# LAMP_ADDRESSED stays off: Ten's census (#1238) says "most likely wrong on lamp-4ace" (it sits sideways to the desk).
-# LAMP_ASKER_FIRST records first, to set its 6 dB margin from lamp-4ace (group-talk.md).
-Environment=LAMP_ASKER_FIRST=record
 Environment=LAMP_NAMES=checked
-Environment=LAMP_STAFF_NOTE=on
 Environment=LAMP_MARK_WEIRD=on
 Environment=LAMP_TASK_NEWS_AT_PAUSE=on
 Environment=LAMP_MEMORY_RULES=on
 # Switch group 2, 17 Oct 08:2x: when things go wrong. A skill's light request (#993), the backup voice's line when
-# its chat fails and its sound while it is slow (#754, #1195), and the voice's link on the bus (#830).
+# its chat fails and its sound while it is slow (#754, #1195).
 Environment=LAMP_LIGHT_REQUESTS=on
-Environment=LAMP_SECOND_DOWN_LINE=on
-Environment=LAMP_SECOND_WAIT_CUE=on
-Environment=LAMP_VOICE_LINK=on
-# The coordinator passes every 5 ms rather than 2 while nothing is going on (#1261, eighth; for heat: the quiet
-# voice took ~44% of a core on lamp-4ace on 17 Oct 09:56, coordinator 18.0%).
-Environment=LAMP_QUIET_PACE=on
 # A mute left by the restart guard after a crash is woken by a head tap, as sleep is (#960, #997, nine; first builder 16 Oct 13:08).
 Environment=LAMP_RESTORED_MUTE=on
 # A short utterance in a room that is not busy goes to the model to judge, where the noise gate would drop it
@@ -129,11 +102,8 @@ Environment=LAMP_RESTORED_MUTE=on
 Environment=LAMP_SHORT_SOUNDS=quiet-room-checked
 # Work for Claude Code on the office computer through lamp-tasks.service (lampOS/docs/tasks.md, "The voice's side").
 Environment=LAMP_TASKS_DIR=/run/lampos-tasks
-# Who gets the work (#733, #769): the person names Claude Code or Codex; nobody named is office-claude. On since 2026-10-15 at the owner's word.
-Environment=LAMP_TASKS_WHO=on
+# Who gets the work (#733, #769): the person names Claude Code or Codex; nobody named is office-claude (always on).
 Environment=LAMP_TASKS_TARGET=office-claude
-# Work asked of the staff is handed over every time; a name not made out is asked about (#854, #859). Tried from 2026-10-15 21:30.
-Environment=LAMP_TASKS_ASKED=on
 # A bare call ("Hey Lamp," and a pause) waits up to 2 s for the rest, on lamp-name's early name/rising, and the name
 # carries across a cut (#782, #853; lamp-4ace 2026-10-16 00:27: busy room 3 of 3, from 0 of 3). With --call-wait-ms 2000 above.
 Environment=LAMP_CUT_KEEPS_NAME=on
@@ -162,7 +132,7 @@ Environment=LAMP_SECOND_SPEECH_MODEL=eleven_v4_turbo
 # DeepSeek's chat and search go through the relay, at the address the voice derives from second.json's llm_base_url
 # (second_config::relay_deepseek, #2978) with its llm_credential_file, so no deepseek.key (#1934, #1939). Not
 # LAMP_SECOND_DEEPSEEK_BASE_URL here: an address the unit gives is never routed, so the relay's near route
-# (LAMP_RELAY_ROUTES, #2882) could not take the chat (Queue #3126: lamp-4ace's r11 without it, 0.39 s off the median).
+# (#2882) could not take the chat (Queue #3126: lamp-4ace's r11 without it, 0.39 s off the median).
 # Kept: Gemini has no address derived from llm_base_url, so without it Gemini would be Google's own API, past the
 # relay; this route asks Gemini nothing (chat deepseek, ElevenLabs speech), so it routes nothing today.
 Environment=LAMP_SECOND_GEMINI_BASE_URL=https://campaign-api.autonomous.ai/api/v1/ai/v1/google-search/v1beta
@@ -201,9 +171,6 @@ Environment=LAMP_ROOM_FACTS=on
 Environment=LAMP_BODY_MOOD_SOCKET=/run/lampos-body/mood.sock
 # And tell the eyes (lamp-eyes.service) they may look, while the microphone is permitted.
 Environment=LAMP_EYES_PERMIT_SOCKET=/run/lampos-eyes/permit.sock
-# Know when someone is sitting in front of the lamp (lampOS/docs/speaking-first.md): a reminder or news
-# waits for them, and a skill's note is told who they are. The hello is Welcome back's alone (#2825).
-Environment=LAMP_EYES_PRESENCE_FILE=/run/lampos-eyes/present
 # Remembering a face when asked, and the name told with what a known person says and with a skill's note
 # (lampOS/docs/eyes.md, "Who is there"); the eyes' known file is beside this socket.
 Environment=LAMP_EYES_WHO_SOCKET=/run/lampos-eyes/who.sock

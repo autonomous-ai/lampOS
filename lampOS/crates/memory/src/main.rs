@@ -24,6 +24,50 @@ mod tests {
         parse(args.iter().map(OsString::from))
     }
 
+    /// A panic whose message carries a person's words goes through the
+    /// memory's hook: its line names the place, never the words. The hook
+    /// is set only in a child copy of this test binary, never in the process
+    /// running the other tests.
+    #[test]
+    fn a_panic_line_names_the_place_and_never_the_message() {
+        const MARKER: &str = "my sister Lan's new phone number is 0912 345 678";
+        if std::env::var_os("LAMP_MEMORY_PANIC_CHILD").is_some() {
+            quiet_panics();
+            panic!("{MARKER}");
+        }
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "tests::a_panic_line_names_the_place_and_never_the_message",
+                "--nocapture",
+            ])
+            .env("LAMP_MEMORY_PANIC_CHILD", "1")
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(!output.status.success(), "{stdout}");
+        assert!(
+            stderr.contains(&format!("lamp-memory: panicked at {}:", file!())),
+            "{stderr}"
+        );
+        assert!(!stderr.contains(MARKER), "{stderr}");
+        assert!(!stdout.contains(MARKER), "{stdout}");
+        let here = Location::caller();
+        assert_eq!(
+            panic_line(Some(here), Some("embed")),
+            format!(
+                "lamp-memory: panicked at {}:{} (thread embed)",
+                here.file(),
+                here.line()
+            )
+        );
+        assert_eq!(
+            panic_line(None, None),
+            "lamp-memory: panicked at an unknown place (thread <unnamed>)"
+        );
+    }
+
     #[test]
     fn the_memory_days_start_line_names_the_zone_only_when_one_is_given() {
         let start = |extra: &[&str]| {
@@ -61,7 +105,6 @@ mod tests {
                 utc_offset_minutes: 0,
                 zone: None,
                 memory_days: false,
-                taste_rules: false,
                 bus_root: None,
                 forget: None,
             }))
@@ -84,7 +127,6 @@ mod tests {
                 utc_offset_minutes: 420,
                 zone: None,
                 memory_days: false,
-                taste_rules: false,
                 bus_root: None,
                 forget: None,
             }))
@@ -146,25 +188,6 @@ mod tests {
             .is_err()
         );
         assert!(arguments(&["--memory-days", "--help"]).is_err());
-    }
-
-    /// Plan C, step A: `--taste-rules` is off unless given, needs
-    /// `--memory-days`, and is said in the start line only when on.
-    #[test]
-    fn taste_rules_are_off_unless_given_with_memory_days() {
-        let base = ["--dir", "/m", "--socket", "/s", "--memory-days"];
-        assert!(!arguments(&base).unwrap().unwrap().taste_rules);
-        let on = arguments(&[&base[..], &["--taste-rules"]].concat())
-            .unwrap()
-            .unwrap();
-        assert!(on.taste_rules);
-        assert_eq!(
-            days_start_line(&on),
-            "started memory_days=true taste_rules=on; the model adapter is not configured"
-        );
-        assert!(arguments(&["--dir", "/m", "--socket", "/s", "--taste-rules"]).is_err());
-        assert!(arguments(&[&base[..], &["--taste-rules", "--taste-rules"]].concat()).is_err());
-        assert!(arguments(&["--taste-rules", "--help"]).is_err());
     }
 
     #[test]

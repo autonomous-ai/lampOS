@@ -1451,7 +1451,6 @@ mod tests {
         made_skill::set_off_said_here(Some(true));
         made_skill::set_writes_here(Some(true));
         made_skill::set_scripts_here(Some(true));
-        crate::skill_task_yes::set_on_here(Some(true));
         let tool = crate::make_skill_local::tool();
         assert!(
             tool.description
@@ -1508,7 +1507,6 @@ mod tests {
             .unwrap();
         assert!(remove.contains("for good"), "{remove}");
         assert!(remove.contains("never to turn one off"), "{remove}");
-        crate::skill_task_yes::set_on_here(None);
         made_skill::set_scripts_here(None);
         made_skill::set_writes_here(None);
         made_skill::set_off_said_here(None);
@@ -1527,7 +1525,6 @@ mod tests {
         made_skill::set_off_said_here(Some(true));
         made_skill::set_writes_here(Some(true));
         made_skill::set_scripts_here(Some(true));
-        crate::skill_task_yes::set_on_here(Some(true));
         let tool = crate::make_skill_local::tool();
         for told in ["turn_off at once", "never remove"] {
             assert!(
@@ -1567,7 +1564,6 @@ mod tests {
         ] {
             assert!(TURN_OFF_AT_ONCE.contains(told), "{told}");
         }
-        crate::skill_task_yes::set_on_here(None);
         made_skill::set_scripts_here(None);
         made_skill::set_writes_here(None);
         made_skill::set_off_said_here(None);

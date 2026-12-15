@@ -94,7 +94,7 @@ pub const MODELS_ENV: &str = "/etc/lampOS/models.env";
 /// ([`UPDATE_ENV`]) needs: an older updater refuses its path among the
 /// settings, so it climbs first.
 pub const UPDATE_ENV_UPDATER: u64 = 12;
-/// lamp-update's own switches (`LAMP_APP_ENGINES`, `LAMP_SKILL_TASKS`) as a
+/// lamp-update's own switches (`LAMP_UPDATE_NOW`, `LAMP_SKILL_DEFAULT_AGENT`) as a
 /// file a round carries (#6607): read by lamp-update itself at its start
 /// (crate::switches::update_switch), never by systemd, so a lamp in a home
 /// takes them without its own unit, which no round rewrites, changing.
@@ -140,10 +140,10 @@ pub const IMAGE_FILES: &[&str] = &[
     "/usr/local/libexec/lamp-ramlog-postrotate",
 ];
 /// The image's files a round asks for with `LAMP_UPDATE_IMAGE` off (#7254):
-/// the journal's size and the clean-shutdown keep. The fault keep's own
-/// drop-in (#8713) joins this list, with a test, once it is one of
-/// [`IMAGE_FILES`]. Each is one of [`IMAGE_FILES`].
+/// the journal's size, the clean-shutdown keep and the fault keep's drop-in
+/// (#8713). Each is one of [`IMAGE_FILES`].
 pub const JOURNAL_FILES: &[&str] = &[
+    "/etc/systemd/system/lamp-voice.service.d/lamp-fault-keep.conf",
     "/etc/systemd/journald.conf.d/zz-lamp-journal.conf",
     "/etc/systemd/system/orangepi-ramlog.service.d/zz-lamp-journal-keep.conf",
     "/usr/local/libexec/lamp-journal-keep",

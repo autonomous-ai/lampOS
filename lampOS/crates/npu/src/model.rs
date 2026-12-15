@@ -14,7 +14,7 @@
 //! https on the pinned host; the manifest and signature are fetched into
 //! memory, the signature checked before the manifest is read, the manifest
 //! checked (this op, a head this build reads, this board, at most
-//! [`MOST_MODEL_BYTES`]); the file is fetched into memory, at most its
+//! [`most_model_bytes`] for the op); the file is fetched into memory, at most its
 //! manifest's size, and its size and SHA-256 checked. Only then are the
 //! three written, into a staging folder beside the kept one, synced, and
 //! swapped in by renames. A failed step leaves nothing behind.
@@ -43,6 +43,20 @@ pub const FORMAT: u32 = 1;
 pub const KIND: &str = "npu-model";
 /// The largest model kept: a pose model is 2 to 10 MB.
 pub const MOST_MODEL_BYTES: u64 = 20 * 1024 * 1024;
+/// The largest Light-ASD visual encoder kept (#9157): its Conv3d `.nb` is
+/// 24.6 MB, as ACUITY unrolls it over the 25 frames.
+pub const MOST_ASD_VISUAL_MODEL_BYTES: u64 = 32 * 1024 * 1024;
+
+/// The largest model kept for `op`: [`MOST_ASD_VISUAL_MODEL_BYTES`] for
+/// Light-ASD's visual encoder, [`MOST_MODEL_BYTES`] for any other. The file
+/// is fetched into memory, so the bound is a memory bound too.
+pub fn most_model_bytes(op: &str) -> u64 {
+    if op == crate::faces::ASD_VISUAL_OP {
+        MOST_ASD_VISUAL_MODEL_BYTES
+    } else {
+        MOST_MODEL_BYTES
+    }
+}
 /// The largest manifest read.
 pub const MOST_MANIFEST_BYTES: u64 = 4 * 1024;
 /// The largest signature read (`lamp_skills::package`'s own bound is 1 KiB).
@@ -131,9 +145,10 @@ impl ModelManifest {
         if self.file == MANIFEST || self.file == SIGNATURE {
             return Err(format!("{MANIFEST}: file is not the model's own"));
         }
-        if self.size == 0 || self.size > MOST_MODEL_BYTES {
+        let most = most_model_bytes(op);
+        if self.size == 0 || self.size > most {
             return Err(format!(
-                "{MANIFEST}: size {} is not 1 to {MOST_MODEL_BYTES} bytes",
+                "{MANIFEST}: size {} is not 1 to {most} bytes",
                 self.size
             ));
         }
@@ -153,6 +168,8 @@ pub fn heads_for(op: &str) -> &'static [&'static str] {
         crate::faces::OP => &[crate::faces::HEAD],
         crate::faces::MESH_OP => &[crate::faces::MESH_HEAD],
         crate::faces::PRINT_OP => &[crate::faces::PRINT_HEAD],
+        crate::faces::ASD_VISUAL_OP => &[crate::faces::ASD_VISUAL_HEAD],
+        crate::faces::ASD_AUDIO_OP => &[crate::faces::ASD_AUDIO_HEAD],
         _ => &[],
     }
 }

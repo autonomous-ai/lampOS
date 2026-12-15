@@ -47,6 +47,8 @@ ExecStartPre=-/bin/sh -c 'test "$$LAMP_PEEK" = monitor || /bin/rm -f "$$STATE_DI
 # Port 80 and nothing else: the one capability it is given.
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+# camera/image's folder: only the units that read the camera see it (#10152).
+InaccessiblePaths=-/run/lampos-eyes-image
 ExecStart=/opt/lampOS/peek/current/lamp-peek
 Restart=on-failure
 RestartSec=5s

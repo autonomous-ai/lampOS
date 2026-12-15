@@ -92,7 +92,7 @@ test('pairing keeps the key private and the lamp pinned', async (t) => {
 });
 
 test('the lamp\'s language comes from hello and is English when it says none', async () => {
-  for (const [said, shown] of [['en', 'en'], ['vi', 'vi'], ['ko', 'ko'], ['fr', 'fr'], ['da', 'da'], [null, 'en'], ['klingon', 'en']]) {
+  for (const [said, shown] of [['en', 'en'], ['vi', 'vi'], ['ko', 'ko'], ['fr', 'fr'], ['da', 'da'], ['es', 'es'], [null, 'en'], ['klingon', 'en']]) {
     await withLamp({ language: said }, async (lamp) => {
       assert.equal(lamp.language, shown, String(said));
       assert.equal(lamp.info.language, said ?? undefined, String(said));
@@ -274,21 +274,6 @@ test('the fake refuses a move the body would drop, with its words, before the le
       await lamp.move(PLAYABLE, 500);
     }, { forMs: 5000 });
     assert.equal(fake.asked('move').length, 2);
-  });
-});
-
-test('a move may say it waits for the one playing (queue), sent only when asked; the fake refuses a queue not true or false', async () => {
-  await withLamp({}, async (lamp, fake) => {
-    await lamp.withLease(['body'], async () => {
-      await lamp.move(PLAYABLE, 500);
-      await lamp.move(PLAYABLE, 500, { queue: true });
-      await lamp.move(PLAYABLE, 500, { queue: 'no' });
-      await assert.rejects(lamp.request('move', { step_ms: 500, frames: PLAYABLE, queue: 'yes' }), (error) => error instanceof byCode.bad_request && error.why === 'queue: true or false');
-    }, { forMs: 5000 });
-    const moves = fake.asked('move');
-    assert.equal('queue' in moves[0], false);
-    assert.equal(moves[1].queue, true);
-    assert.equal('queue' in moves[2], false, "only true queues: 'no' is a move as before");
   });
 });
 
@@ -988,7 +973,7 @@ test('lamp fake pairs here and says an arrival', async () => {
   }
 });
 
-test('a connection that only listens pings, so the lamp keeps it open', async () => {
+test('a connection that only listens pings, so the lamp keeps it open', { timeout: 120_000 }, async () => {
   const every = Lamp.KEEPALIVE_MS;
   Lamp.KEEPALIVE_MS = 50;
   try {

@@ -153,6 +153,28 @@ impl Sentences {
         None
     }
 
+    /// The text written so far, when it ends in `!` or `?` with nothing
+    /// after it yet: an answer's first piece that need not wait for the
+    /// whitespace the next piece brings (#9658).
+    /// A `.` waits as before ("3.5" may be split across pieces).
+    pub fn at_mark(&mut self) -> Option<String> {
+        if !matches!(self.text.chars().last(), Some('!' | '?')) {
+            return None;
+        }
+        // Only the last word waits to be decided ([`Self::unlist`]); a word
+        // ending in a mark is never a list marker, so it is decided here.
+        let word = self.text[self.decided..].trim_start();
+        if word.contains(char::is_whitespace) || !word.chars().any(char::is_alphanumeric) {
+            return None;
+        }
+        let piece = self.text.trim().to_owned();
+        self.last = self.text.chars().last();
+        let all = self.text.len();
+        self.decided = all;
+        self.take(all);
+        Some(piece)
+    }
+
     /// The text written so far that no sentence, clause or first words
     /// have taken yet.
     pub fn pending(&self) -> &str {
@@ -433,6 +455,84 @@ mod tests {
                 "-3 at night."
             ]
         );
+    }
+
+    /// An answer's first piece may end at its `!` or `?` before the next
+    /// piece's whitespace comes; the text said is the same.
+    #[test]
+    fn a_first_piece_goes_at_its_mark_and_the_text_is_unchanged() {
+        let mut sentences = Sentences::default();
+        assert!(sentences.push("Hey").is_empty());
+        assert_eq!(sentences.at_mark(), None);
+        assert!(sentences.push("!").is_empty());
+        assert_eq!(sentences.at_mark().as_deref(), Some("Hey!"));
+        assert!(sentences.push(" It").is_empty());
+        assert_eq!(sentences.push("'s bright. Is"), ["It's bright."]);
+        assert_eq!(sentences.finish().as_deref(), Some("Is"));
+
+        let mut asked = Sentences::default();
+        asked.push("Shall I dim it?");
+        assert_eq!(asked.at_mark().as_deref(), Some("Shall I dim it?"));
+        assert_eq!(asked.finish(), None);
+    }
+
+    /// A `.`, a mark alone, a mark already followed by whitespace and a
+    /// list marker still waiting are not cut at a mark.
+    #[test]
+    fn only_a_closing_bang_or_question_is_a_mark() {
+        for (text, cut) in [
+            ("It is 3.", None),
+            ("?", None),
+            ("!!", None),
+            ("Hey! ", None),
+            ("Done!\n-", None),
+            ("Really?", Some("Really?")),
+            ("Oh wow!", Some("Oh wow!")),
+        ] {
+            let mut sentences = Sentences::default();
+            let said = sentences.push(text);
+            assert_eq!(sentences.at_mark().as_deref(), cut, "{text:?} {said:?}");
+        }
+    }
+
+    /// Replay (#9658): recorded chat pieces and their ms offsets, one JSON
+    /// object a line (`pieces`, `offsets`), through the second route's first
+    /// cut (a sentence, else the switch's mark, else a clause, else four
+    /// words); prints when the first piece goes with the switch off and on.
+    #[test]
+    #[ignore = "needs LAMP_FIRST_AT_MARK_REPLAY, recorded token timing"]
+    fn first_piece_at_mark_replay() {
+        let data =
+            std::fs::read_to_string(std::env::var("LAMP_FIRST_AT_MARK_REPLAY").unwrap()).unwrap();
+        for line in data.lines() {
+            let row: serde_json::Value = serde_json::from_str(line).unwrap();
+            let pieces: Vec<String> = serde_json::from_value(row["pieces"].clone()).unwrap();
+            let offsets: Vec<u64> = serde_json::from_value(row["offsets"].clone()).unwrap();
+            let first = |on: bool| -> Option<(u64, String)> {
+                let mut split = Sentences::default();
+                for (piece, at) in pieces.iter().zip(&offsets) {
+                    let mut said = split.push(piece);
+                    if said.is_empty() {
+                        let marked = if on { split.at_mark() } else { None };
+                        said.extend(marked.or_else(|| split.clause()).or_else(|| split.words(4)));
+                    }
+                    if let Some(first) = said.into_iter().next() {
+                        return Some((*at, first));
+                    }
+                }
+                split
+                    .finish()
+                    .map(|rest| (*offsets.last().unwrap_or(&0), rest))
+            };
+            let (off, on) = (first(false), first(true));
+            println!(
+                "FIRST_AT_MARK {}",
+                serde_json::json!({"play": row["play"], "voice": row["voice"], "order": row["order"],
+                    "off_ms": off.as_ref().map(|f| f.0), "on_ms": on.as_ref().map(|f| f.0),
+                    "off_words": off.map(|f| f.1.split_whitespace().count()),
+                    "on_words": on.map(|f| f.1.split_whitespace().count())})
+            );
+        }
     }
 
     #[test]

@@ -32,16 +32,16 @@
 //!   ([`Sink::max_age_us`]), and none is asked until [`FRESH_US`] after
 //!   it. Each frame passed takes the next its own ask: one mark for each
 //!   frame.
-//! - **Sending stops** ([`Sink::stopped`]: the gate closes, the link is
-//!   lost, the grant changes, the process stops): the mark is let go, no
+//! - **Sending stops** ([`Sink::stopped`]: the gate closes, the camera is
+//!   lost, the lineage changes, the process stops): the mark is let go, no
 //!   longer asked for, and its ask forgotten, so a word from the ring that
 //!   came before the next ask counts for nothing. The ring keeps a mark at
 //!   most until its claim lapses: a blink is the dot for 0.6 s, the claim
 //!   [`HOLD_US`] ahead at most, and the ring takes no earlier end, so
 //!   letting go is not asking again.
+use crate::frames::Frame;
 use crate::frames::Sink;
 use lamp_bus::{Bus, Publisher, Subscriber};
-use lamp_camera::frames::FrameMeta;
 use lamp_msgs::{Claim, MarkKind, Priority, RingMark, RingMarkDrawn};
 use std::{io, time::Duration};
 
@@ -188,7 +188,7 @@ impl<R: Ring, S: Sink> Sink for Marked<R, S> {
         self.inner.max_age_us(now_us).min(since_drawn)
     }
 
-    fn frame(&mut self, now_us: u64, meta: &FrameMeta, jpeg: &[u8]) {
+    fn frame(&mut self, now_us: u64, meta: &Frame, jpeg: &[u8]) {
         let inside = self
             .drawn(now_us)
             .is_some_and(|(asked, drawn)| inside_blink(asked, drawn, meta.dequeue_completed_at_us));

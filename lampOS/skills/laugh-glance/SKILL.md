@@ -14,8 +14,8 @@ It never glances while it is speaking, listening or thinking, nor at a laugh
 with nobody in view or over a sound of its own, and keeps still at night (23:00 to 06:00, the lamp's
 local time).
 
-It hears laughter by the ears' room sound scores (`ears/classes`, with
-`LAMP_EARS_CLASSES=on` in lamp-ears): a score from 0 to 1 the lamp works out
+It hears laughter by the ears' room sound scores (`ears/classes`, from
+lamp-ears): a score from 0 to 1 the lamp works out
 on the lamp itself, from the room microphone, keeping no sound. Without them
 it does nothing.
 

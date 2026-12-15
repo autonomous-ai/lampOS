@@ -1067,46 +1067,28 @@ fn reminder_flood_cannot_expand_history_or_repeat_an_old_delivery() {
     assert_eq!(input.counts().rejected, 20);
 }
 
-/// #1671: how the near face seems is taken only with `LAMP_MOOD_SEEMS=on`
-/// (`with_seems`), from the eyes only, good for five seconds, as its kind:
-/// `unsure` is no kind, and the confidence stays the reader's.
+/// Only fresh metadata from the eyes contributes. Uncertain reads have no kind.
 #[test]
-fn how_a_face_seems_is_taken_only_when_switched_on_and_as_its_kind() {
+fn how_a_face_seems_is_taken_as_its_kind() {
     use lamp_msgs::SeemsKind;
     let read = |kind: &str| message(10, &serde_json::json!({"kind": kind, "confidence": 0.8}));
-    let mut off = adapter();
-    assert!(off.ingest(&read("positive"), NOW, WALL).unwrap().is_empty());
-    assert_eq!(off.counts().accepted, 0);
     for (kind, taken) in [
         ("positive", Some(SeemsKind::Positive)),
         ("negative", Some(SeemsKind::Negative)),
         ("unsure", None),
     ] {
-        let events = adapter()
-            .with_seems(true)
-            .ingest(&read(kind), NOW, WALL)
-            .unwrap();
+        let events = adapter().ingest(&read(kind), NOW, WALL).unwrap();
         assert_eq!(events[0].kind, EventKind::Seems(taken));
         assert_eq!(events[0].valid_until_us, NOW + 5_000_000);
     }
     let mut other = read("positive");
     other.header.source = "replay".into();
-    assert!(
-        adapter()
-            .with_seems(true)
-            .ingest(&other, NOW, WALL)
-            .is_err()
-    );
+    assert!(adapter().ingest(&other, NOW, WALL).is_err());
     let wrong = message(
         10,
         &serde_json::json!({"kind": "positive", "confidence": 1.5}),
     );
-    assert!(
-        adapter()
-            .with_seems(true)
-            .ingest(&wrong, NOW, WALL)
-            .is_err()
-    );
+    assert!(adapter().ingest(&wrong, NOW, WALL).is_err());
 }
 
 /// With both face readers on, taking turns on `humans/seems` (the measure's
@@ -1128,7 +1110,7 @@ fn with_both_face_readers_only_blendshapes_is_taken() {
             elapsed_ms,
         )
     };
-    let mut input = adapter().with_seems(true);
+    let mut input = adapter();
     let mut taken = Vec::new();
     // Every 2 s, the readers in turn: Blendshape V2 smiles, FER+ is unsure
     // or smiles too, and Blendshape smiles again.
@@ -1174,10 +1156,7 @@ fn with_both_face_readers_only_blendshapes_is_taken() {
         10,
         &serde_json::json!({"kind": "positive", "confidence": 0.8}),
     );
-    let events = adapter()
-        .with_seems(true)
-        .ingest(&alone, NOW, WALL)
-        .unwrap();
+    let events = adapter().ingest(&alone, NOW, WALL).unwrap();
     assert_eq!(events[0].kind, EventKind::Seems(Some(SeemsKind::Positive)));
 }
 
@@ -1235,67 +1214,8 @@ fn a_nudge_is_taken_only_from_the_add_ons_judge_and_in_bounds() {
     );
 }
 
-/// #1722: how a line sounded is taken only with `LAMP_MOOD_TONE=on`
-/// (`with_tone`), from the voice only, good for five seconds, as what it
-/// counts as: glad, low, lively, or nothing. Numbers out of their ranges are
-/// refused.
 #[test]
-fn how_a_line_sounded_is_taken_only_when_switched_on_and_as_its_kind() {
-    use lamp_mood::engine::ToneKind;
-    let index = INPUTS
-        .iter()
-        .position(|spec| spec.topic == VoiceTone::TOPIC)
-        .unwrap();
-    let line = |arousal: f32, sure: f32, valence: Option<f32>| {
-        message(
-            index,
-            &serde_json::json!({"request": 7, "arousal": arousal, "sure": sure, "valence": valence}),
-        )
-    };
-    let mut off = adapter();
-    assert!(
-        off.ingest(&line(0.0, 0.9, Some(1.0)), NOW, WALL)
-            .unwrap()
-            .is_empty()
-    );
-    assert_eq!(off.counts().accepted, 0);
-    for (arousal, sure, valence, taken) in [
-        (0.0, 0.9, Some(1.0), Some(ToneKind::Glad)),
-        (0.2, 0.9, Some(-1.0), Some(ToneKind::Low)),
-        (0.8, 0.9, None, Some(ToneKind::Lively)),
-        (-0.8, 0.9, None, None),
-        (0.0, 0.0, None, None),
-    ] {
-        let events = adapter()
-            .with_tone(true)
-            .ingest(&line(arousal, sure, valence), NOW, WALL)
-            .unwrap();
-        match taken {
-            Some(kind) => {
-                assert_eq!(events.len(), 1, "{arousal} {sure} {valence:?}");
-                assert_eq!(events[0].kind, EventKind::Tone(kind));
-                assert_eq!(events[0].valid_until_us, NOW + 5_000_000);
-            }
-            None => assert!(events.is_empty(), "{arousal} {sure} {valence:?}"),
-        }
-    }
-    let mut other = line(0.0, 0.9, Some(1.0));
-    other.header.source = "replay".into();
-    assert!(adapter().with_tone(true).ingest(&other, NOW, WALL).is_err());
-    for wrong in [
-        line(1.5, 0.9, None),
-        line(0.0, -0.1, None),
-        line(0.0, 0.9, Some(2.0)),
-    ] {
-        assert!(adapter().with_tone(true).ingest(&wrong, NOW, WALL).is_err());
-    }
-}
-
-/// A nudge and a line can arrive at the same time, in either order. Their
-/// publisher fences and engine timestamps are independent, and switching
-/// tone off leaves the nudge unchanged.
-#[test]
-fn tone_and_nudge_inputs_are_independent_at_the_same_time() {
+fn a_voice_tone_is_ignored_alongside_a_nudge() {
     let index = |topic| INPUTS.iter().position(|spec| spec.topic == topic).unwrap();
     let nudge = message(
         index(MoodNudge::TOPIC),
@@ -1307,25 +1227,21 @@ fn tone_and_nudge_inputs_are_independent_at_the_same_time() {
             until_us: NOW + 600_000_000,
         },
     );
-    let tone = message(
-        index(VoiceTone::TOPIC),
-        &serde_json::json!({"request": 7, "arousal": 0.0, "sure": 0.9, "valence": 1.0}),
-    );
-    for enabled in [false, true] {
-        for messages in [[&nudge, &tone], [&tone, &nudge]] {
-            let mut input = adapter().with_tone(enabled);
-            let mut mood = Engine::new(CLOCK.into(), NOW, Some(12 * 60)).unwrap();
-            for message in messages {
-                for event in input.ingest(message, NOW, WALL).unwrap() {
-                    assert_eq!(event.observed_us, NOW);
-                    mood.apply(NOW, event).unwrap();
-                }
+    let mut tone = nudge.clone();
+    tone.header.topic = VoiceTone::TOPIC.into();
+    for messages in [[&nudge, &tone], [&tone, &nudge]] {
+        let mut input = adapter();
+        let mut mood = Engine::new(CLOCK.into(), NOW, Some(12 * 60)).unwrap();
+        for message in messages {
+            for event in input.ingest(message, NOW, WALL).unwrap() {
+                assert_eq!(event.observed_us, NOW);
+                mood.apply(NOW, event).unwrap();
             }
-            let state = mood.snapshot(NOW, 1, BOOT).unwrap();
-            let (energy, warmth) = if enabled { (0.45, 0.73) } else { (0.35, 0.70) };
-            assert!((state.energy - energy).abs() < 0.000_002, "{state:?}");
-            assert!((state.warmth - warmth).abs() < 0.000_002, "{state:?}");
-            assert_eq!(input.counts().accepted, if enabled { 2 } else { 1 });
         }
+        let state = mood.snapshot(NOW, 1, BOOT).unwrap();
+        let (energy, warmth) = (0.35, 0.70);
+        assert!((state.energy - energy).abs() < 0.000_002, "{state:?}");
+        assert!((state.warmth - warmth).abs() < 0.000_002, "{state:?}");
+        assert_eq!(input.counts().accepted, 1);
     }
 }

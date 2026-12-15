@@ -799,9 +799,7 @@ fn installed_package_ready(c: &Current) -> Option<ReadyPackage> {
     let package = package?;
     let keeping = crate::made_skill::Keeping::from_environment()?;
     let made = crate::made_skill::kept_by_sha256(&keeping.directory, &package)?;
-    if !crate::made_skill::is_on(&keeping.directory, &package)
-        || (made.uses.code && !crate::skill_task_yes::on())
-    {
+    if !crate::made_skill::is_on(&keeping.directory, &package) {
         return None;
     }
     let needs = crate::made_skill::needs_link(&made.uses, || {
@@ -1041,8 +1039,7 @@ pub(crate) fn long_heard(
         let Some(needs)=needs else {return;};
         // Long write/agent-task paths need a separately retained approval;
         // merely installing a package does not establish that permission.
-        let runnable_task=!made.uses.agent_task && made.uses.writes.is_empty() && !made.uses.messages
-            && (!made.uses.code || crate::skill_task_yes::on());
+        let runnable_task=!made.uses.agent_task && made.uses.writes.is_empty() && !made.uses.messages;
         let told=json!({"made":made.name,"description":made.description,"on":true,"task":runnable_task,"needs_link":needs});
         let line=with_record(|slot| {
             let r=slot.as_mut().filter(|r|r.original.same_walk_person(&c)&&r.package.as_deref()==Some(sha.as_str())&&!r.posting)?;

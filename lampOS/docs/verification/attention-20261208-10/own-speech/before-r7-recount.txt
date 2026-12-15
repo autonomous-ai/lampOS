@@ -1,0 +1,5 @@
+# own_counts.py before: the same, OWN_PROBS=continuous (Silero never restarted, as the fourth round's lampmic-cv/),
+# the quiet 20:45 run: the old spans alone and the voice's lines alone, today's veto. Run 11 Dec 2026.
+# OWN_PROBS=continuous; columns: alone talk caught, alone silent read speaking, TV silent read speaking
+quiet 20:45  own spans alone (0.3, 0.05, 4, 480, 32, 96, 0.3), today's veto: 172/221 77.8%  25/324 7.7%  24/183 13.1%
+quiet 20:45  the voice's lines alone (parts + 0.5 s), today's veto: 174/221 78.7%  21/324 6.5%  23/183 12.6%

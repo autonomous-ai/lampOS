@@ -330,6 +330,7 @@ impl VipNet {
                 height: 0,
                 planar: false,
                 half: false,
+                raw: None,
             },
             prepared: false,
         };
@@ -362,7 +363,8 @@ impl VipNet {
             let buffer = Self::buffer(&api, network, index, false).map_err(LoadError::Failed)?;
             net.outputs.push(buffer);
         }
-        net.shape = frame_shape(&net.input.dims, net.input.format).map_err(LoadError::Failed)?;
+        net.shape = input_shape(&net.input.dims, net.input.format, net.input.quant)
+            .map_err(LoadError::Failed)?;
         // SAFETY: the network and the buffers made above.
         unsafe {
             ok((api.prepare_network)(network), "prepare").map_err(LoadError::Transient)?;
@@ -394,6 +396,17 @@ fn known_quant(code: i32) -> Result<(), String> {
     }
 }
 
+/// What a model's input takes: one int16 tensor in dynamic fixed point
+/// (Light-ASD's encoders, `faces`' `asd_visual` and `asd_audio` alone,
+/// #9157; an app's such model is refused at its load, `service`), or else
+/// a frame ([`frame_shape`]).
+pub fn input_shape(dims: &[usize], format: Format, quant: Quant) -> Result<Input, String> {
+    match (format, quant) {
+        (Format::I16, Quant::Dfp { pos }) => Ok(Input::raw(dims.iter().product(), pos)),
+        _ => frame_shape(dims, format),
+    }
+}
+
 /// The frame a model's input takes, from its shape (outermost first): one
 /// RGB frame, `n, h, w, 3` or `n, 3, h, w`, of bytes, or of half floats
 /// (`faces`' `print` alone, #8964: SFace's input keeps the aligned face's
@@ -420,12 +433,14 @@ pub fn frame_shape(dims: &[usize], format: Format) -> Result<Input, String> {
             height: *height,
             planar: false,
             half,
+            raw: None,
         }),
         [1, 3, height, width] => Ok(Input {
             width: *width,
             height: *height,
             planar: true,
             half,
+            raw: None,
         }),
         other => Err(format!(
             "the model's input is {other:?}: one RGB frame is taken"
@@ -562,7 +577,8 @@ mod tests {
                 width: 640,
                 height: 480,
                 planar: false,
-                half: false
+                half: false,
+                raw: None,
             })
         );
         assert_eq!(
@@ -578,6 +594,36 @@ mod tests {
         assert!(frame_shape(&[1, 192, 192, 3], Format::F32).is_err());
         assert!(frame_shape(&[1, 3, 112, 112], Format::I16).is_err());
         assert!(frame_shape(&[1, 192, 192, 1], Format::U8).is_err());
+    }
+
+    #[test]
+    fn an_int16_fixed_point_input_is_one_raw_tensor_and_any_other_is_read_as_a_frame() {
+        // Light-ASD's encoders (#9157): one int16 tensor at their own fl.
+        assert_eq!(
+            input_shape(&[1, 1, 25, 112, 112], Format::I16, Quant::Dfp { pos: 13 }),
+            Ok(Input::raw(313_600, 13))
+        );
+        assert_eq!(
+            input_shape(&[1, 1, 13, 100], Format::I16, Quant::Dfp { pos: 8 }).map(Input::bytes),
+            Ok(2600)
+        );
+        // Not fixed point, or not int16: a frame, as before.
+        assert!(input_shape(&[1, 1, 13, 100], Format::I16, Quant::None).is_err());
+        assert!(
+            input_shape(
+                &[1, 1, 13, 100],
+                Format::I16,
+                Quant::Affine {
+                    scale: 0.1,
+                    zero: 0
+                }
+            )
+            .is_err()
+        );
+        assert_eq!(
+            input_shape(&[1, 3, 112, 112], Format::F16, Quant::None).map(|input| input.half),
+            Ok(true)
+        );
     }
 
     #[test]

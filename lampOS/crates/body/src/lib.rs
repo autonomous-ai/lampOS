@@ -33,7 +33,6 @@ pub mod linux;
 pub mod miss_in;
 #[cfg(any(unix, test))]
 pub mod name_in;
-pub mod night_in;
 pub mod pause_in;
 pub mod peaks;
 pub mod presence_in;

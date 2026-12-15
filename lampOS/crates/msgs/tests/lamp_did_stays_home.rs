@@ -1,7 +1,5 @@
 //! #7757: what the lamp did, and why, stays on the lamp. `lamp/did` and
-//! `LampDid` are published by lamp-skills (and the parts that tell their own
-//! actions, each in a small PR of its own), kept in memory for an hour by the
-//! voice, and named by voice-eval only to count a left-out message by it. No
+//! `LampDid` stay local to skills and voice. Voice-eval counts omitted messages. No
 //! other part reads it: not the cloud, telemetry, the usage reports, memory,
 //! the records or any skill. A part that should is added here on purpose,
 //! by the one who adds it, with the reason.
@@ -11,18 +9,8 @@ use std::path::Path;
 /// Crates that may name the topic or the type, and why.
 const MAY_NAME_IT: &[(&str, &str)] = &[
     ("msgs", "the type and its topic"),
-    (
-        "skills",
-        "tells each outward run it makes (LAMP_DID_PUBLISH)",
-    ),
-    (
-        "body",
-        "tells what the body chooses to do, once it ends (LAMP_DID_BODY)",
-    ),
-    (
-        "voice",
-        "keeps the last hour in memory for the look-up (LAMP_DID_KEEP)",
-    ),
+    ("voice", "tells its own lines"),
+    ("skills", "tells each outward run it makes"),
     (
         "voice-eval",
         "names the topic only to count a left-out message by it (BUS_TOPICS), never reads one",

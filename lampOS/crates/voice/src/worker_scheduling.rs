@@ -1,24 +1,6 @@
-//! The scheduling a worker takes as it starts (#1608). The voice runs at
-//! real-time RR 20 (its units' `CPUSchedulingPolicy=rr`) without
-//! `CPUSchedulingResetOnFork`, so every worker it starts begins there too. A
-//! busy real-time worker takes the CPU from every ordinary part of the lamp:
-//! `lamp-controls`, holding the privacy leases, lost them once while a
-//! same-voice child warmed its model at RR 20 (18 Oct). So each worker sets
-//! its role's scheduling (`WorkerRole::scheduling`) on its first thread,
-//! before any other starts, and every thread it makes after takes it on.
-//! Called by `lamp-voice worker ROLE` first of all, in `main`.
+//! Thread scheduling for background work such as code locking.
 use lamp_voice_processes::Scheduling;
 use std::io;
-
-/// Off unless exactly `on`: with it, each worker takes its role's
-/// scheduling; without it, every worker runs at the voice's RR 20 as before.
-/// The voice passes it to every worker it starts (`worker_command`).
-pub const ENVIRONMENT: &str = "LAMP_WORKER_SCHEDULING";
-
-/// Whether the switch is on: `on`, and nothing else.
-pub fn on(value: Option<&str>) -> bool {
-    value == Some("on")
-}
 
 /// Sets `scheduling` on the calling thread, and checks it took.
 #[cfg(target_os = "linux")]

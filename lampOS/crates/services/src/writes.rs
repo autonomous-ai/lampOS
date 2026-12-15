@@ -3,11 +3,10 @@
 //! read-back (the target, every recipient, who can see it, the whole text)
 //! and a random `send_id`; nothing is sent. The same `send_id` with
 //! `"said":"send"` sends exactly that write, once. Anything else, a second
-//! try or a late one, sends nothing. Off unless `LAMP_SERVICES_WRITE=on`.
+//! try or a late one, sends nothing.
 //! Gmail's `save_draft`, over an app password's link only, goes the same
-//! two phases and is saved in Drafts, never sent; with
-//! `LAMP_GMAIL_DRAFT_EDITS=on`, a saved draft is changed or deleted by its
-//! id the same way ([`prepare_draft_edit`]).
+//! two phases and is saved in Drafts, never sent; a saved draft is changed or
+//! deleted by its id the same way ([`prepare_draft_edit`]).
 use crate::catalog::{self, FACEBOOK_VERSION, Method};
 use crate::mail::{self, Outgoing};
 use crate::reads::{self, page_id};
@@ -41,7 +40,7 @@ pub enum Action {
     /// A mail saved in Gmail's Drafts over IMAP, never sent.
     Draft(Outgoing),
     /// The draft of UID `uid` in Gmail's Drafts over IMAP replaced by
-    /// `out`, or deleted with none (`LAMP_GMAIL_DRAFT_EDITS`); never sent.
+    /// `out`, or deleted with none; never sent.
     DraftEdit { uid: u32, out: Option<Outgoing> },
     /// One HTTP call on the service's write list, before its token.
     Http {
@@ -156,7 +155,7 @@ pub const ROWS_MOST: usize = 50;
 /// The most columns in each of its rows.
 pub const COLUMNS_MOST: usize = 10;
 
-/// What Google Calendar changes besides, with `LAMP_CALENDAR_EDITS=on`: an
+/// What Google Calendar changes besides: an
 /// event it made or read, by that event's id. Listed with each action's
 /// fields in `event_id`'s description ([`CALENDAR_FIELDS`]), since the
 /// write's own description has no room for them within the 1,024 bytes
@@ -165,17 +164,14 @@ pub const CALENDAR_EDITS: &str =
     "update_event {event_id, title, start, end, text, calendar}, delete_event {event_id, calendar}";
 
 /// Google Calendar's actions in the write's description with
-/// `LAMP_CALENDAR_EDITS=on`, their fields in [`CALENDAR_FIELDS`].
+/// their fields in [`CALENDAR_FIELDS`].
 pub const CALENDAR_ACTIONS_SHORT: &str = "create_event, update_event, delete_event: see event_id";
-
-/// What an edit is told with `LAMP_CALENDAR_EDITS` off.
-pub const EDITS_OFF: &str = "changing or cancelling a calendar event is off on this lamp";
 
 /// What an edit is told when its event id is no longer on the calendar:
 /// it was deleted, or changed so, in Google itself.
 pub const EVENT_GONE: &str = "That event is no longer on the Google Calendar: it was deleted or changed there, and nothing was changed. Say it's no longer there, and offer to create it again with create_event.";
 
-/// What Gmail changes besides, with `LAMP_GMAIL_DRAFT_EDITS=on`: a draft
+/// What Gmail changes besides: a draft
 /// the lamp saved or read in Drafts, by that draft's id. Listed with each
 /// action's fields in `draft_id`'s description, as Calendar's edits are in
 /// `event_id`'s ([`CALENDAR_EDITS`]).
@@ -183,7 +179,7 @@ pub const GMAIL_DRAFT_EDITS: &str =
     "update_draft {draft_id, to, cc, subject, text}, delete_draft {draft_id}";
 
 /// Gmail's actions in the write's description with
-/// `LAMP_GMAIL_DRAFT_EDITS=on`, their fields in `draft_id`'s.
+/// their fields in `draft_id`'s.
 pub const GMAIL_ACTIONS_SHORT: &str =
     "send_mail, save_draft, update_draft, delete_draft: see draft_id";
 

@@ -21,6 +21,8 @@ Slice=lampos-parts.slice
 User=lampos
 Group=lampos
 # The product unit (lampOS/docs/install.md): the build lamp-update installed, through its current link.
+# camera/image's folder: only the units that read the camera see it (#10152).
+InaccessiblePaths=-/run/lampos-eyes-image
 ExecStart=/opt/lampOS/selftest/current/lamp-selftest --occasion first-boot --bus-root /run/lampos-bus --dir /var/lib/lamp-selftest
 SuccessExitStatus=1 3
 AmbientCapabilities=CAP_SYSLOG

@@ -6,9 +6,9 @@
 //! someone else's, and its scope narrows to the room: nobody's memory goes to
 //! a stranger, and the answer is not held up. Two faces speaking, one of them
 //! theirs, narrow it too (Third on #2008: at worst their own line loses their
-//! context once). With no face speaking, nothing changes. It needs
-//! `LAMP_SECOND_SCOPED_CONTEXT=on`, which tells and files each turn for its
-//! lease (Second on #2008); without it, it stays off.
+//! context once). With no face speaking, nothing changes. It needs each
+//! turn told and filed for its lease, as every lamp's is (Second on #2008);
+//! without it, it stays off.
 //!
 //! Nothing new is kept: the looks are passing ids (`f3`) and whether each
 //! reads speaking, in memory only and dropped after [`KEPT`], and the
@@ -37,28 +37,15 @@ pub const EYES_EVERY: Duration = Duration::from_millis(500);
 /// ([`SpeakingFaces::in_view_at`]): two of the eyes' frames at their slowest.
 pub const IN_VIEW_BEFORE: Duration = Duration::from_millis(1200);
 
-/// `on` exactly: a line shorter than [`SHORT_LINE_WINDOW`] is judged
-/// ([`SpeakingFaces::speakers`], [`SpeakingFaces::speakers_with_boot`]) by
-/// the looks from [`SHORT_LINE_WINDOW`] before its end to its end, with the
-/// same half rule and [`FEWEST_LOOKS`], and a face counts only if it read
-/// `yes` in a look of the line itself and `no` in none of the window: a
-/// 0.5 s "yes" spans two of the eyes' looks, under the three a line needs,
-/// so it was always the room's (#5522). Off: as before.
-pub const SHORT_LINE_ENVIRONMENT: &str = "LAMP_VOICE_SHORT_LINE_SPEAKER";
 /// The eyes' own speaking window (`lamp-eyes` `speaking::WINDOW_US`): each
 /// look's `yes` already reads the mouth over the 2 s before it.
 pub const SHORT_LINE_WINDOW: Duration = Duration::from_secs(2);
-
-/// Whether [`SHORT_LINE_ENVIRONMENT`] is `on`, and nothing else.
-pub fn short_line_from_environment() -> bool {
-    std::env::var(SHORT_LINE_ENVIRONMENT).ok().as_deref() == Some("on")
-}
 
 /// `on` exactly: who spoke a line ([`SpeakingFaces::speakers`],
 /// [`SpeakingFaces::speakers_with_boot`]) is read from the looks in which
 /// each face's mouth was read: a look where the eyes tracked the face but
 /// left its mouth `unknown` (or did not judge it) says nothing, for or
-/// against it, as `LAMP_TURNED_FACE_SPEAKS` reads a turned mouth. A face
+/// against it. A face
 /// out of view in a look still counts against it, and the line still needs
 /// [`FEWEST_LOOKS`] looks. Off: every look of the line counts, so a face
 /// read `yes` in 3 of 8 looks, `no` in 3, was no face seen speaking it,
@@ -68,6 +55,28 @@ pub const READ_LOOKS_ENVIRONMENT: &str = "LAMP_SPEAKING_READ_LOOKS";
 /// Whether [`READ_LOOKS_ENVIRONMENT`] is `on`, and nothing else.
 pub fn read_looks_from_environment() -> bool {
     std::env::var(READ_LOOKS_ENVIRONMENT).ok().as_deref() == Some("on")
+}
+
+/// How a line's looks are read for who spoke it: [`SHORT_LINE_ENVIRONMENT`]
+/// and [`READ_LOOKS_ENVIRONMENT`], given. The second route's rule holds the
+/// ones its start set (`heeding_by_switches`), so the worker's tests read
+/// them from the product unit as the lamp does (#9963).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Reading {
+    /// [`SHORT_LINE_ENVIRONMENT`].
+    pub short_line: bool,
+    /// [`READ_LOOKS_ENVIRONMENT`].
+    pub read_looks: bool,
+}
+
+impl Reading {
+    /// The two switches as this process's environment sets them.
+    pub fn from_environment() -> Self {
+        Self {
+            short_line: false,
+            read_looks: read_looks_from_environment(),
+        }
+    }
 }
 
 /// Where the voice reads that the eyes judge whether a face is speaking at
@@ -107,13 +116,6 @@ pub struct LineSeen {
     pub known: Option<(String, String)>,
     /// Exact audio interval and words for opt-in requested enrollment.
     pub enrollment: Option<crate::remember_speaker::Proof>,
-    /// `speakers` is the known person's face only because their own voice
-    /// confirmed the line (`LAMP_SAME_VOICE_CONFIRMS`,
-    /// `second_provider::confirmed_by_voice_at`), no face having been seen
-    /// speaking it: memory reads it as theirs, but a linked service's
-    /// write, full read or the owner's enrolled print never does
-    /// (`services::seen_saying_owner`).
-    pub by_voice: bool,
 }
 
 /// Far more lines than run at once: an older answer still running keeps
@@ -247,16 +249,9 @@ struct Look {
     /// Of those, the ones turned to the lamp (`facing`), for a line the lamp
     /// began itself (#2287's follow-up, [`SpeakingFaces::turned_speakers`]).
     turned: Vec<String>,
-    /// The faces turned to the lamp whose mouth read still (`no`), for
-    /// [`SpeakingFaces::turned_only_silent`].
-    turned_silent: Vec<String>,
     /// The faces turned to the lamp whose mouth was not read (`unknown`, or
     /// not judged at all) in this look.
     turned_unread: Vec<String>,
-    /// Of those, the ones whose mouth was not judged at all (no `speaking`:
-    /// the eyes' speaking read off), for
-    /// [`SpeakingFaces::turned_never_seen_speaking`].
-    turned_unjudged: Vec<String>,
     /// Of the faces turned to the lamp, the one read speaking, when the eyes
     /// gave its head pitch or gaze: its `pitch` (radians, down positive) and
     /// `looking`, both from that face (`LAMP_EYES_PITCH_GAZE`,
@@ -362,12 +357,6 @@ pub const NEAR_FACE_HEIGHT: f32 = 0.10;
 /// How long [`SpeakingFaces::known_lately`] keeps a pair read from the
 /// known file: a conversation's going on (`thread::GOING_ON_FOR`, 45 s).
 pub const NAMED_FOR: Duration = Duration::from_secs(45);
-
-/// The longest the face last named may go unseen and still be the same
-/// track ([`SpeakingFaces::own_track_alone`]): the eyes' own life of a
-/// passing id once its box is lost (`SAME_WITHIN_US`, 1.5 s, `lamp-eyes`
-/// bus_out.rs).
-pub const OWN_TRACK_GAP: Duration = Duration::from_millis(1500);
 
 impl SpeakingFaces {
     /// One read of the eyes' `humans/faces/tracked`: their frame, by its
@@ -490,19 +479,9 @@ impl SpeakingFaces {
                     .collect()
             })
             .unwrap_or_default();
-        let turned_silent = turned_faces
-            .iter()
-            .filter(|face| state(face) == Some(SpeakingState::No))
-            .map(|face| face.id.clone())
-            .collect();
         let turned_unread = turned_faces
             .iter()
             .filter(|face| !matches!(state(face), Some(SpeakingState::Yes | SpeakingState::No)))
-            .map(|face| face.id.clone())
-            .collect();
-        let turned_unjudged = turned_faces
-            .iter()
-            .filter(|face| state(face).is_none())
             .map(|face| face.id.clone())
             .collect();
         // The pose of the one turned face read speaking, pitch and gaze
@@ -568,9 +547,7 @@ impl SpeakingFaces {
             still_meshed,
             near,
             turned,
-            turned_silent,
             turned_unread,
-            turned_unjudged,
             turned_pose,
             speaker_pose,
             speaker_lone,
@@ -587,7 +564,7 @@ impl SpeakingFaces {
 
     /// [`Self::speakers`] with [`READ_LOOKS_ENVIRONMENT`] given.
     fn speakers_reading(&self, from: Instant, to: Instant, read_looks: bool) -> Speakers {
-        let rules = (short_line_from_environment(), read_looks);
+        let rules = (false, read_looks);
         self.line_counted(from, to, rules, |_, ids| ids.to_vec())
     }
 
@@ -597,7 +574,17 @@ impl SpeakingFaces {
     /// A lost id the eyes say a face follows as of `to` is that face's
     /// ([`Looks::links_at`], #4885).
     pub fn speakers_with_boot(&self, from: Instant, to: Instant) -> Speakers {
-        self.speakers_with_boot_padded(from, to, short_line_from_environment())
+        self.speakers_with_boot_read(from, to, Reading::from_environment())
+    }
+
+    /// [`Self::speakers_with_boot`], the looks read as `reading` says.
+    pub fn speakers_with_boot_read(
+        &self,
+        from: Instant,
+        to: Instant,
+        reading: Reading,
+    ) -> Speakers {
+        self.speakers_with_boot_padded(from, to, reading.short_line, reading.read_looks)
     }
 
     /// As [`Self::speakers_with_boot`], a line shorter than
@@ -605,16 +592,22 @@ impl SpeakingFaces {
     /// ([`Self::line_counted`]), whatever [`SHORT_LINE_ENVIRONMENT`] says:
     /// for a held face rename's yes with `LAMP_NAME_LEARN_FIX` (#7419).
     pub fn short_line_speakers_with_boot(&self, from: Instant, to: Instant) -> Speakers {
-        self.speakers_with_boot_padded(from, to, true)
+        self.speakers_with_boot_padded(from, to, true, read_looks_from_environment())
     }
 
-    fn speakers_with_boot_padded(&self, from: Instant, to: Instant, padded: bool) -> Speakers {
+    fn speakers_with_boot_padded(
+        &self,
+        from: Instant,
+        to: Instant,
+        padded: bool,
+        read_looks: bool,
+    ) -> Speakers {
         let links = self
             .looks
             .lock()
             .map(|looks| looks.links_at(to))
             .unwrap_or_default();
-        let rules = (padded, read_looks_from_environment());
+        let rules = (padded, read_looks);
         self.line_counted(from, to, rules, |look, ids| {
             let mut ids: Vec<String> = ids
                 .iter()
@@ -959,54 +952,6 @@ impl SpeakingFaces {
         })
     }
 
-    /// `LAMP_CONVERSATION_CARRIES_OWN_TRACK` (C63(b), lamp-06c1, 18 Nov): the
-    /// face [`Self::known_with_boot`] last named, within [`NAMED_FOR`] of
-    /// `to`, as a person `theirs` accepts, when it is the same unbroken track
-    /// from that naming through the line's end: in the eyes' own looks of the
-    /// same boot, never more than [`OWN_TRACK_GAP`] apart, with no look
-    /// counting a face but it (a look with nobody is no other face), and in
-    /// a look of the line (`from` to `to`). Its id as of `to`, a lost id the
-    /// eyes say a new one follows read as that new one ([`Looks::links_at`]).
-    /// A hand over the owner's face lets the eyes' name go (a print under
-    /// their hold's bar) while their box keeps its id: the face is still
-    /// theirs for the carry, and only for it. Never a name: the known file
-    /// and every other rule read the eyes' own word.
-    pub fn own_track_alone(
-        &self,
-        theirs: impl Fn(&str) -> bool,
-        from: Instant,
-        to: Instant,
-    ) -> Option<String> {
-        let (name, face, read) = self.named.lock().ok()?.clone()?;
-        if !theirs(&name) || to.saturating_duration_since(read) > NAMED_FOR {
-            return None;
-        }
-        let looks = self.looks.lock().ok()?;
-        let links = looks.links_at(to);
-        let track = one_face(face, &links);
-        let start = read.min(from);
-        let mut last_seen = start;
-        let mut in_line = false;
-        for look in looks
-            .kept
-            .iter()
-            .filter(|look| look.at >= start && look.at <= to && !look.boot.is_empty())
-        {
-            let own = |id: &String| one_face(format!("{}/{id}", look.boot), &links) == track;
-            if !look.counted.iter().all(own) {
-                return None;
-            }
-            if look.tracked.iter().any(own) {
-                if look.at.saturating_duration_since(last_seen) > OWN_TRACK_GAP {
-                    return None;
-                }
-                last_seen = look.at;
-                in_line |= look.at >= from;
-            }
-        }
-        (in_line && to.saturating_duration_since(last_seen) <= OWN_TRACK_GAP).then_some(track)
-    }
-
     /// Whether the eyes made any look of their own from `from` to `to`,
     /// whoever it tracked: a line carried past silent faces
     /// (`LAMP_CONVERSATION_CARRIES_PAST_SILENT`, #4339) needs the eyes to
@@ -1130,7 +1075,18 @@ impl SpeakingFaces {
     /// As [`Self::turned_speakers`], each id with the eyes' boot, as
     /// [`Self::speakers_with_boot`] gives them.
     pub fn turned_speakers_with_boot(&self, from: Instant, to: Instant) -> Speakers {
-        self.turned_counted(from, to, read_looks_from_environment(), |look, ids| {
+        self.turned_speakers_with_boot_read(from, to, read_looks_from_environment())
+    }
+
+    /// [`Self::turned_speakers_with_boot`], with [`READ_LOOKS_ENVIRONMENT`]
+    /// given as `read_looks`.
+    pub fn turned_speakers_with_boot_read(
+        &self,
+        from: Instant,
+        to: Instant,
+        read_looks: bool,
+    ) -> Speakers {
+        self.turned_counted(from, to, read_looks, |look, ids| {
             ids.iter().map(|id| format!("{}/{id}", look.boot)).collect()
         })
     }
@@ -1166,83 +1122,6 @@ impl SpeakingFaces {
         )
     }
 
-    /// Whether the only faces turned to the lamp from `from` to `to` were
-    /// seen not speaking: one turned to it read still in at least half of the
-    /// looks, none turned to it read speaking in any look (a real asker's
-    /// mouth reads still between words: the reviewer-lead's P2 on #2546),
-    /// and none turned to it went unread in any look. Someone at the lamp looking at a screen
-    /// beside it while two other people talk is not talking to it (lamp-4ace,
-    /// 21 Oct 14:00, `LAMP_TURNED_SPEAKING`). A mouth the eyes could not read
-    /// says nothing, so with `LAMP_EYES_SPEAKING` off this is never true.
-    pub fn turned_only_silent(&self, from: Instant, to: Instant) -> bool {
-        let unread = self.looks.lock().map_or(true, |looks| {
-            looks
-                .kept
-                .iter()
-                .any(|look| look.at >= from && look.at <= to && !look.turned_unread.is_empty())
-        });
-        !unread && self.turned_not_seen_speaking(from, to)
-    }
-
-    /// Whether the faces turned to the lamp from `from` to `to` were read and
-    /// none was seen speaking: one turned to it read still in at least half
-    /// of the looks, and none turned to it read speaking in any look. As
-    /// [`Self::turned_only_silent`], but a look whose turned mouth went
-    /// unread spoils nothing, so a still face the eyes miss now and then is
-    /// still read (`LAMP_TURNED_FACE_SPEAKS`: on lamp-52e6 on 24 Oct at
-    /// 05:31 a still face turned to the lamp let two other voices' desk
-    /// talk out). Evidence is per face: a face turned to the lamp whose mouth
-    /// was never read in the window (as with `LAMP_EYES_SPEAKING` off) says
-    /// nothing, so never true while one is there (the reviewer-lead's P2 on
-    /// #3305: a still face beside it does not speak for it).
-    pub fn turned_not_seen_speaking(&self, from: Instant, to: Instant) -> bool {
-        let spoke_or_unread = self.looks.lock().map_or(true, |looks| {
-            let during = || {
-                looks
-                    .kept
-                    .iter()
-                    .filter(|look| look.at >= from && look.at <= to)
-            };
-            during().any(|look| !look.turned.is_empty())
-                || during()
-                    .flat_map(|look| &look.turned_unread)
-                    .any(|id| !during().any(|look| look.turned_silent.contains(id)))
-        });
-        !spoke_or_unread
-            && !self
-                .counted(from, to, |look| look.turned_silent.clone())
-                .is_empty()
-    }
-
-    /// Whether a face was turned to the lamp from `from` to `to` and none
-    /// turned to it was seen speaking: no turned face read `yes` in any look,
-    /// a face the eyes read still or could not read (`unknown`) both count as
-    /// not speaking (`LAMP_TURNED_FACE_SPEAKS`, #7891: on lamp-74ff on 19 Nov
-    /// "Is it after all?" was let out by a turned face read in 8 looks,
-    /// speaking in 0, unread in 8). As [`Self::turned_not_seen_speaking`],
-    /// and more. A turned face whose mouth the eyes never judged through the
-    /// line (no `speaking` at all, `LAMP_EYES_SPEAKING` off) says nothing, so
-    /// never true while one is there.
-    pub fn turned_never_seen_speaking(&self, from: Instant, to: Instant) -> bool {
-        self.looks.lock().is_ok_and(|looks| {
-            let during = || {
-                looks
-                    .kept
-                    .iter()
-                    .filter(|look| look.at >= from && look.at <= to)
-            };
-            let judged = |id: &String| {
-                during().any(|look| {
-                    look.turned_silent.contains(id)
-                        || look.turned_unread.contains(id) && !look.turned_unjudged.contains(id)
-                })
-            };
-            during().any(|look| !look.turned_silent.is_empty() || !look.turned_unread.is_empty())
-                && !during().any(|look| !look.turned.is_empty())
-                && during().flat_map(|look| &look.turned_unjudged).all(judged)
-        })
-    }
-
     /// How many looks from `from` to `to` read a face turned to the lamp
     /// speaking while it faced the lamp: the turned face read `yes`, its
     /// pitch inside `said_to_me::PITCH_DEG` and not looking away when the
@@ -1263,8 +1142,7 @@ impl SpeakingFaces {
 
     /// Whether a face was seen speaking from `from` to `to`: read `yes` in
     /// at least one look, a face turned to the lamp with `turned`
-    /// (`LAMP_SAID_TO_ME`, #7442). One `yes` is a face seen speaking, as
-    /// [`Self::turned_not_seen_speaking`] takes it; no [`FEWEST_LOOKS`], so
+    /// (`LAMP_SAID_TO_ME`, #7442). One `yes` suffices without [`FEWEST_LOOKS`], so
     /// a short line's one or two looks still tell. A mouth never read, or no
     /// look at all, is no face seen speaking.
     pub fn seen_speaking_between(&self, from: Instant, to: Instant, turned: bool) -> bool {
@@ -1572,15 +1450,12 @@ fn known_with_face_written(known: &Path) -> Option<(String, String, SystemTime)>
 }
 
 fn face_in(path: &Path) -> Option<(String, SystemTime)> {
-    use std::io::Read;
-    let file = std::fs::File::open(path).ok()?;
-    let written = file.metadata().ok()?.modified().ok()?;
+    // As one regular file in the eyes' folder, of at most 64 bytes (`others_file`).
+    let (text, written) = crate::others_file::read_text_with_time(path, 64).ok()??;
     let age = SystemTime::now().duration_since(written).ok()?;
     if age >= crate::known_faces::FRESH {
         return None;
     }
-    let mut text = String::new();
-    file.take(64).read_to_string(&mut text).ok()?;
     let id = text.trim();
     let digits = id.strip_prefix('f')?;
     (!digits.is_empty() && digits.len() <= 10 && digits.bytes().all(|b| b.is_ascii_digit()))
@@ -1641,7 +1516,7 @@ pub async fn known_once_decided(
 /// Beside the eyes' known file: `-unsure`, the known file's words moved
 /// there (its face to `-unsure-face`) while the eyes hold the one known
 /// with no print read as theirs since a gap (`lamp-eyes`'
-/// `who::hold_unsure`, `LAMP_FACE_KNOWN_UNSURE`, #5738). The known file is
+/// `who::hold_unsure`, #5738). The known file is
 /// gone meanwhile: every reader of it sees nobody known.
 pub fn known_unsure_of(known: &Path) -> PathBuf {
     let mut beside = known.as_os_str().to_owned();
@@ -2937,90 +2812,28 @@ mod tests {
         (eyes, from, from + EVERY * looks.len() as u32)
     }
 
-    /// `LAMP_TURNED_FACE_SPEAKS`, per face (the reviewer-lead's P2 on
-    /// #3305): a second face turned to the lamp whose mouth is never read
-    /// keeps the sign though the first is read still; a face read still
-    /// with a few unread looks among them is still not speaking.
-    #[test]
-    fn a_turned_face_never_read_is_not_spoken_for_by_a_still_one() {
-        let not_seen = |looks: &[&[TurnedFace]]| {
-            let (eyes, from, to) = turned_seen(looks);
-            eyes.turned_not_seen_speaking(from, to)
-        };
-        let unknown: &[TurnedFace] = &[("f1", Some(No), true), ("f2", Some(Unknown), true)];
-        assert!(!not_seen(&[unknown; 4]), "f2 unknown");
-        let absent: &[TurnedFace] = &[("f1", Some(No), true), ("f2", None, true)];
-        assert!(!not_seen(&[absent; 4]), "f2 with no speaking read");
-        let still: &[TurnedFace] = &[("f1", Some(No), true)];
-        let missed: &[TurnedFace] = &[("f1", Some(Unknown), true)];
-        assert!(
-            not_seen(&[still, missed, still, still, missed, still]),
-            "f1 with a few unread looks"
-        );
-        assert!(!not_seen(&[missed; 4]), "f1 never read");
-    }
-
-    /// #7891 (lamp-74ff, request 65, "speaking in 0, unread in 8"): for
-    /// `LAMP_TURNED_FACE_SPEAKS` a turned face the eyes judged and never
-    /// read is not seen speaking, alone or beside a still one; one read
-    /// speaking in any look is; a face whose speaking was never judged at
-    /// all (`LAMP_EYES_SPEAKING` off) says nothing; no turned face, nothing.
+    /// #7891, request 65: a turned face unread in all eight looks supplies
+    /// no speaking evidence for `LAMP_SAID_TO_ME`, even beside a still face.
     #[test]
     fn a_turned_face_never_read_speaking_is_not_seen_speaking() {
-        let never = |looks: &[&[TurnedFace]]| {
+        let evidence = |looks: &[&[TurnedFace]]| {
             let (eyes, from, to) = turned_seen(looks);
-            eyes.turned_never_seen_speaking(from, to)
+            (
+                eyes.seen_speaking_between(from, to, true),
+                eyes.turned_speaking_facing_looks(from, to),
+            )
         };
         let missed: &[TurnedFace] = &[("f1", Some(Unknown), true)];
-        assert!(never(&[missed; 8]), "request 65");
         let beside: &[TurnedFace] = &[("f1", Some(No), true), ("f2", Some(Unknown), true)];
-        assert!(never(&[beside; 4]), "beside a still face");
-        let spoke: &[TurnedFace] = &[("f1", Some(Yes), true)];
-        assert!(!never(&[missed, missed, spoke, missed]), "seen speaking");
         let unjudged: &[TurnedFace] = &[("f1", None, true)];
-        assert!(!never(&[unjudged; 4]), "no speaking read");
-        let away: &[TurnedFace] = &[("f1", Some(Unknown), false)];
-        assert!(!never(&[away; 4]), "nobody turned");
-    }
-
-    /// `LAMP_TURNED_SPEAKING` (lamp-4ace, 21 Oct 14:00): the faces turned to
-    /// the lamp are all silent only when one read still in half the looks,
-    /// none turned to it spoke, and none turned to it went unread.
-    #[test]
-    fn only_silent_faces_turned_to_the_lamp_are_told_apart() {
-        let only_silent = |looks: &[&[TurnedFace]]| {
-            let (eyes, from, to) = turned_seen(looks);
-            eyes.turned_only_silent(from, to)
-        };
-        let at_the_desk: &[TurnedFace] = &[("f1", Some(No), true)];
-        assert!(only_silent(&[at_the_desk; 4]), "someone at the desk, still");
-        // Two other people speaking, turned away: still only the silent one.
-        let talking: &[TurnedFace] = &[("f1", Some(No), true), ("f2", Some(Yes), false)];
-        assert!(only_silent(&[talking; 4]));
-        // The one turned to it speaks: someone talking to the lamp.
-        let speaking: &[TurnedFace] = &[("f1", Some(No), true), ("f2", Some(Yes), true)];
-        assert!(!only_silent(&[speaking; 4]));
-        // A real asker: speaking in 2 looks of 5, still between words in 3.
-        let between: &[TurnedFace] = &[("f1", Some(No), true)];
-        let word: &[TurnedFace] = &[("f1", Some(Yes), true)];
-        assert!(!only_silent(&[between, word, between, word, between]));
-        let alone: &[TurnedFace] = &[("f1", Some(Yes), true)];
-        assert!(!only_silent(&[alone; 4]));
-        // A mouth not read says nothing, in any look.
-        let unknown: &[TurnedFace] = &[("f1", Some(Unknown), true)];
-        assert!(!only_silent(&[unknown; 4]));
-        let not_judged: &[TurnedFace] = &[("f1", None, true)];
-        assert!(!only_silent(&[not_judged; 4]));
-        assert!(!only_silent(&[
-            at_the_desk,
-            at_the_desk,
-            at_the_desk,
-            &[("f1", Some(No), true), ("f3", Some(Unknown), true)],
-        ]));
-        // Nobody turned to the lamp, or too few looks: nothing to tell.
-        let turned_away: &[TurnedFace] = &[("f1", Some(No), false)];
-        assert!(!only_silent(&[turned_away; 4]));
-        assert!(!only_silent(&[at_the_desk; 2]));
+        let still: &[TurnedFace] = &[("f1", Some(No), true)];
+        let away: &[TurnedFace] = &[("f1", Some(Yes), false)];
+        let spoke: &[TurnedFace] = &[("f1", Some(Yes), true)];
+        assert_eq!(evidence(&[missed; 8]), (false, 0), "request 65");
+        assert_eq!(evidence(&[beside; 4]), (false, 0));
+        assert_eq!(evidence(&[still, missed, still, unjudged]), (false, 0));
+        assert_eq!(evidence(&[away; 4]), (false, 0));
+        assert_eq!(evidence(&[missed, spoke, missed, still]), (true, 1));
     }
 
     /// A face speaking in at least half of the line's looks spoke through
@@ -3051,8 +2864,7 @@ mod tests {
     /// looks, `no` in 3 and left its mouth unread in 2 (as request 22 on
     /// lamp-52e6: "3 of 8"). Counted over every look, unread ones count
     /// against it, so no face was seen speaking it, though the faces topic
-    /// had it speaking; `turned_not_seen_speaking` took the same marks as
-    /// speaking. With `LAMP_SPEAKING_READ_LOOKS` the unread looks say
+    /// had it speaking. With `LAMP_SPEAKING_READ_LOOKS` the unread looks say
     /// nothing: it read `yes` in half the looks its mouth was read, so it
     /// spoke the line. A face read `yes` less often than `no` still did not,
     /// and too few looks are still too few.
@@ -3099,8 +2911,8 @@ mod tests {
         assert_eq!(eyes.speakers_reading(from, to, true), ["f1", "f2"]);
     }
 
-    /// Seventh's P3 on #7457: the turned speakers (`turned_near_speaks`,
-    /// `carried_by_the_same_speaker`) count as the speakers do: a turned
+    /// Seventh's P3 on #7457: the turned speakers (`turned_near_speaks`)
+    /// count as the speakers do: a turned
     /// face read `yes` in 3 of 8 looks, `no` in 3 and unread in 2 is not a
     /// turned speaker over every look, and is over its read looks.
     #[test]
@@ -3849,133 +3661,6 @@ mod tests {
         assert_eq!(
             alone.line_counted(edge, to, (true, false), ids),
             alone.line_counted(edge, to, (false, false), ids)
-        );
-    }
-
-    /// `LAMP_CONVERSATION_CARRIES_OWN_TRACK` (C63(b), lamp-06c1, 18 Nov):
-    /// the face last named as theirs, the eyes no longer naming it (a hand
-    /// over it), is still theirs for the carry while the same unbroken track
-    /// is the only face in view: from its naming through the line's end, in
-    /// a look at least every [`OWN_TRACK_GAP`], no look with another face. A
-    /// second face, another face alone, a gap, a naming of someone else or
-    /// one too old, and nobody named are not.
-    #[test]
-    fn own_track_alone_is_the_named_face_unbroken_and_alone() {
-        let face = |id: &str, follows: Option<&str>| Face {
-            pitch: None,
-            looking: None,
-            id: id.to_owned(),
-            xmin: 0.1,
-            ymin: 0.1,
-            xmax: 0.3,
-            ymax: 0.4,
-            confidence: 1.0,
-            yaw: None,
-            facing: None,
-            speaking: Some(Speaking {
-                state: SpeakingState::No,
-                score: 0.9,
-                from: None,
-            }),
-            follows: follows.map(str::to_owned),
-        };
-        let t0 = Instant::now();
-        let at = |ms: u64| t0 + Duration::from_millis(ms);
-        let a = |name: &str| name == "A";
-        // Named A on `b/f1` at 0, then each look by `in_view` every 500 ms
-        // to 6 s; the line from 4 s to 6 s.
-        let seen = |in_view: &dyn Fn(u64) -> Vec<Face>| {
-            let eyes = SpeakingFaces::default();
-            *eyes.named.lock().unwrap() = Some(("A".to_owned(), "b/f1".to_owned(), at(0)));
-            for (seq, ms) in (0..=6000).step_by(500).enumerate() {
-                eyes.look(
-                    at(ms),
-                    Some((("b", seq as u64), &Faces { faces: in_view(ms) })),
-                );
-            }
-            eyes
-        };
-        let line = |eyes: &SpeakingFaces| eyes.own_track_alone(a, at(4000), at(6000));
-
-        let own = seen(&|_| vec![face("f1", None)]);
-        assert_eq!(line(&own), Some("b/f1".to_owned()), "their own track alone");
-        assert_eq!(
-            own.own_track_alone(|name| name == "B", at(4000), at(6000)),
-            None,
-            "named as someone else"
-        );
-        let two = seen(&|ms| {
-            let mut faces = vec![face("f1", None)];
-            if ms == 5000 {
-                faces.push(face("f2", None));
-            }
-            faces
-        });
-        assert_eq!(line(&two), None, "a second face in one look");
-        let before = seen(&|ms| {
-            let mut faces = vec![face("f1", None)];
-            if ms == 2000 {
-                faces.push(face("f2", None));
-            }
-            faces
-        });
-        assert_eq!(line(&before), None, "a second face since the naming");
-        let other = seen(&|ms| {
-            if ms < 3000 {
-                vec![face("f1", None)]
-            } else {
-                vec![face("f2", None)]
-            }
-        });
-        assert_eq!(line(&other), None, "another face alone, no follow");
-        let gap = seen(&|ms| {
-            if (1000..=3000).contains(&ms) {
-                vec![]
-            } else {
-                vec![face("f1", None)]
-            }
-        });
-        assert_eq!(line(&gap), None, "out of view over 1.5 s");
-        let blink = seen(&|ms| {
-            if ms == 3000 {
-                vec![]
-            } else {
-                vec![face("f1", None)]
-            }
-        });
-        assert_eq!(line(&blink), Some("b/f1".to_owned()), "one empty look");
-        // The eyes say a new id follows the lost one: the same track.
-        let followed = seen(&|ms| {
-            if ms < 3000 {
-                vec![face("f1", None)]
-            } else {
-                vec![face("f3", Some("f1"))]
-            }
-        });
-        assert_eq!(line(&followed), Some("b/f3".to_owned()), "followed");
-        let unnamed = seen(&|_| vec![face("f1", None)]);
-        *unnamed.named.lock().unwrap() = None;
-        assert_eq!(line(&unnamed), None, "nobody named");
-        let old = seen(&|_| vec![face("f1", None)]);
-        assert_eq!(
-            old.own_track_alone(a, at(4000), at(0) + NAMED_FOR + Duration::from_secs(1)),
-            None,
-            "named too long ago"
-        );
-        let restarted = seen(&|_| vec![face("f1", None)]);
-        restarted.look(
-            at(6200),
-            Some((
-                ("c", 0),
-                &Faces {
-                    faces: vec![face("f1", None)],
-                },
-            )),
-        );
-        assert_eq!(
-            restarted.own_track_alone(a, at(4000), at(6200)),
-            None,
-            "the eyes started again: their f1 is someone else"
         );
     }
 }

@@ -33,47 +33,40 @@ use std::{
 /// The provider worker's flag, and where the coordinator reads the path.
 pub const FLAG: &str = "--eyes-sight";
 pub const ENVIRONMENT: &str = "LAMP_EYES_SIGHT_FILE";
-/// The same file used another way: no picture goes with what is said, and
-/// one goes with a request that is the lamp taking a look because it was
-/// asked to (`ProviderInput::Written` with `look`). Ordinary answers then
-/// carry no picture and pay nothing for one.
+/// Take a look's picture, the worker's flag: no picture goes with what is
+/// said, and one goes with a request that is the lamp taking a look because
+/// it was asked to (`ProviderInput::Written` with `look`). Ordinary answers
+/// then carry no picture and pay nothing for one. Given by
+/// [`arguments_from_environment`] only as the voice's own still
+/// (`look_topic::STILL_FILE`), with [`LOOK_FULL_FLAG`].
 pub const LOOK_FLAG: &str = "--eyes-look";
-pub const LOOK_ENVIRONMENT: &str = "LAMP_EYES_LOOK_FILE";
-/// A full look (#836), `on` only: as the lamp says it will look, the eyes
-/// are asked for one larger still taken once the head has settled
-/// (`lamp-eyes --full-look`), the look waits for it a little, and the model
-/// is told to say what it cannot make out rather than guess. The worker is
-/// told with a flag after the look's path.
-pub const LOOK_FULL_ENVIRONMENT: &str = "LAMP_LOOK_FULL";
+/// A full look (#836), whenever the lamp looks ([`looks`]): as the lamp says
+/// it will look, the voice's keeper takes the first `camera/image` frame
+/// after the head has settled as the look's still (`look_topic`, #10152),
+/// the look waits for it a little, and the model is told to say what it
+/// cannot make out rather than guess. The worker is told with a flag after
+/// the look's path.
 pub const LOOK_FULL_FLAG: &str = "--eyes-look-full";
-/// The still's longer side for every full look, in pixels from 320 to
-/// 4096 (`LAMP_LOOK_FULL_SIDE`, off unless set): the eyes make it up to
-/// that side and 184 KiB (`lamp-eyes`, `{"look_full":ID,"side":N}`), for
-/// writing on paper (#941). Unset, a look's still is 1024 across and 64 KiB
-/// as before. One look may ask its own side instead ([`Look::side_next`]).
-pub const LOOK_FULL_SIDE_ENVIRONMENT: &str = "LAMP_LOOK_FULL_SIDE";
-/// The sides a look may ask for: what the eyes take.
+/// The sides one look may ask for ([`Look::side_next`], #941). Not made
+/// since a look's picture is taken from `camera/image` (#10152): the still
+/// is the camera's own frame, and the journal says a side was asked. The
+/// switch that set every look's side went with the eyes' still, which it
+/// alone shaped.
 pub const LOOK_SIDES: std::ops::RangeInclusive<u32> = 320..=4_096;
-
-/// `LAMP_LOOK_FULL_SIDE`, when it is a side the eyes take.
-pub fn side_from_environment() -> Option<u32> {
-    std::env::var(LOOK_FULL_SIDE_ENVIRONMENT)
-        .ok()
-        .and_then(|value| value.parse().ok())
-        .filter(|side| LOOK_SIDES.contains(side))
-}
 
 /// A look that has not begun this long after the lamp said it would look
 /// is dropped.
 pub const LOOK_BEGINS_WITHIN: Duration = Duration::from_secs(15);
 /// How old a full look's still may be when the look goes. It is taken while
 /// the lamp is still saying it will look, and the look goes once the lamp
-/// has finished saying so, up to [`LOOK_BEGINS_WITHIN`] later; the eyes keep
-/// it as long. At 3 s, as first built, a look that went more than 3 s after
-/// its still was made went without it (#842, lamp-4ace 03:57).
+/// has finished saying so, up to [`LOOK_BEGINS_WITHIN`] later; the keeper
+/// keeps it as long (`look_topic::KEPT`). At 3 s, as first built, a look
+/// that went more than 3 s after its still was made went without it (#842,
+/// lamp-4ace 03:57).
 pub const FULL_FRESH: Duration = LOOK_BEGINS_WITHIN;
 /// How long the look waits for the still after the lamp said it would
-/// look, at most: the eyes give it up after 2.5 s.
+/// look, at most: the keeper gives it up after 2.5 s
+/// (`lamp_msgs::head_settle::GIVE_UP_US`).
 pub const STILL_WAIT: Duration = Duration::from_millis(2_600);
 
 const FRESH: Duration = Duration::from_secs(1);
@@ -92,7 +85,7 @@ pub struct Sight {
     frames: u64,
 }
 
-fn usable(path: &Path) -> bool {
+pub(crate) fn usable(path: &Path) -> bool {
     path.is_absolute()
         && path.as_os_str().len() <= 200
         && !path
@@ -100,49 +93,107 @@ fn usable(path: &Path) -> bool {
             .any(|part| matches!(part, std::path::Component::ParentDir))
 }
 
-/// The provider worker's arguments for the path in the environment: none
-/// when it is unset, so a worker started without it is started as before.
+/// Whether this voice takes a look when asked: where it is given eyes
+/// (`body_link::eyes_named`), whose `camera/image` its keeper takes the
+/// look's picture from (`look_topic`, #10152).
+pub fn looks() -> bool {
+    crate::body_link::eyes_named()
+}
+
+/// The provider worker's arguments from the environment: the eyes' sight
+/// file for a picture as someone begins to speak ([`ENVIRONMENT`], none when
+/// it is unset), and with [`looks`] a full look's, the voice's own still
+/// ([`look_arguments`]). Never an eyes' file for a look.
 pub fn arguments_from_environment() -> Vec<String> {
-    let named = |environment: &str, flag: &str| {
-        std::env::var(environment)
-            .ok()
-            .filter(|path| usable(Path::new(path)))
-            .map(|path| vec![flag.to_owned(), path])
-            .unwrap_or_default()
-    };
-    let mut arguments = named(ENVIRONMENT, FLAG);
-    let look = named(LOOK_ENVIRONMENT, LOOK_FLAG);
-    // A full look reads its still from its own file; the eyes' working
-    // frame stays where it was for whoever else reads it (#873).
-    match full_look_file().filter(|_| !look.is_empty()) {
-        Some(path) => arguments.extend([
-            LOOK_FLAG.to_owned(),
-            path.to_string_lossy().into_owned(),
-            LOOK_FULL_FLAG.to_owned(),
-        ]),
-        None => arguments.extend(look),
+    let mut arguments = std::env::var(ENVIRONMENT)
+        .ok()
+        .filter(|path| usable(Path::new(path)))
+        .map(|path| vec![FLAG.to_owned(), path])
+        .unwrap_or_default();
+    if looks() {
+        arguments.extend(look_arguments());
     }
     arguments
 }
 
-/// The file the eyes keep a full look's still in
-/// (`lamp-eyes --full-look-file`), apart from their working frame.
-pub const FULL_LOOK_FILE_ENVIRONMENT: &str = "LAMP_EYES_FULL_LOOK_FILE";
-
-/// The full look's file, when a look is a full look: `LAMP_LOOK_FULL=on`
-/// and a usable `LAMP_EYES_FULL_LOOK_FILE`. Either missing: no full look.
-pub fn full_look_file() -> Option<PathBuf> {
-    look_full_on()
-        .then(|| std::env::var_os(FULL_LOOK_FILE_ENVIRONMENT))
-        .flatten()
-        .map(PathBuf::from)
-        .filter(|path| usable(path))
+/// The worker's flags for a look: the voice's own still
+/// (`look_topic::STILL_FILE`, `look_topic::still_file`) as a full look's.
+pub fn look_arguments() -> Vec<String> {
+    vec![
+        LOOK_FLAG.to_owned(),
+        crate::look_topic::still_file().display().to_string(),
+        LOOK_FULL_FLAG.to_owned(),
+    ]
 }
 
-/// Whether a look is a full look (`LAMP_LOOK_FULL=on`).
-pub fn look_full_on() -> bool {
-    std::env::var(LOOK_FULL_ENVIRONMENT).is_ok_and(|value| value == "on")
+/// `LAMP_LOOK_OUTLASTS_WORDLESS=on` (off unless set): a look the lamp said it
+/// would take is parked, not dropped, when a newer line begins before it
+/// goes. If that line's turn, and any begun after it, ends with nothing
+/// played, the look goes on, its still asked again; one that plays an
+/// answer drops it, as before. On lamp-6baf (7 Dec, the look set's run in a
+/// busy office) 13 of 36 looks said "Let me look." and were then dropped
+/// ("another turn began first") by room sound that came to no words, and
+/// nothing more was said.
+pub const LOOK_OUTLASTS_WORDLESS_ENVIRONMENT: &str = "LAMP_LOOK_OUTLASTS_WORDLESS";
+
+/// Whether [`LOOK_OUTLASTS_WORDLESS_ENVIRONMENT`] is on in this process.
+pub fn look_outlasts_wordless_on() -> bool {
+    std::env::var(LOOK_OUTLASTS_WORDLESS_ENVIRONMENT).is_ok_and(|value| value == "on")
 }
+
+/// How long a parked look waits for the lines that parked it to end
+/// (`LAMP_LOOK_OUTLASTS_WORDLESS`): as long as a look may take to begin.
+pub const PARKED_LOOK_WAITS: Duration = LOOK_BEGINS_WITHIN;
+
+/// `LAMP_LOOK_CARRIES_STILL=on` (off unless set; only with
+/// [`LOOK_OUTLASTS_WORDLESS_ENVIRONMENT`] on, a full look, and `LAMP_LOOK_TOLD`
+/// or `LAMP_LOOK_KEPT_WITH_ASK`, with which the second route keeps a look's
+/// ask to park): when a spoken line with words takes the turn while a look
+/// is parked, the still taken for that look may go with the line's own
+/// turn, with a note naming the line (`second_provider::CARRY_NOTE`), so the
+/// model answers what it was asked from what it sees, or does only what the
+/// line asks when it says to stop or asks for something else. Only the look
+/// the coordinator still holds as the line begins, told the route with the
+/// id its still was asked with (`ProviderInput::LookHeld`), and only where
+/// its answer is kept as the look's own would be. Once the line answers it
+/// (its first audio, or a stop), the look is over: it never goes on after
+/// the line; a line that plays nothing puts it back as parked. On the 7 Dec
+/// look set's run (lamp-6baf, a busy office) 3 looks were dropped by a line
+/// with words; replayed with the still carried, 12 of 12 answers were right
+/// against 0 of 12, none confidently wrong, and "never mind…" and "Stop,
+/// forget it." were each heeded 3 times of 4 (`look-run-20261207`,
+/// `replay-p1-*`).
+pub const LOOK_CARRIES_STILL_ENVIRONMENT: &str = "LAMP_LOOK_CARRIES_STILL";
+
+/// Whether [`LOOK_CARRIES_STILL_ENVIRONMENT`] is on in this process.
+pub fn look_carries_still_on() -> bool {
+    std::env::var(LOOK_CARRIES_STILL_ENVIRONMENT).is_ok_and(|value| value == "on")
+}
+
+/// `LAMP_LOOK_ANSWER_OUTLASTS=on` (off unless set; only with
+/// [`LOOK_OUTLASTS_WORDLESS_ENVIRONMENT`] on): a look whose still has gone
+/// with the lamp's own turn to answer it, cut by a newer line before any of
+/// that answer played, is parked as a look that line began before, not
+/// dropped with nothing said. If that line, and any begun after it, ends
+/// with nothing played, the look's turn goes again with the still it took
+/// and the route's ask; a line that plays an answer drops it, as a parked
+/// look is dropped. A look whose answer was first cut more than
+/// [`LOOK_ANSWER_OUTLASTS_FOR`] ago is dropped. On lamp-6baf (8 Dec, the
+/// look set's quiet-room run) "can you count these for me?" got "Let me
+/// look.", its picture went with the next turn, and a 13.6 s line of room
+/// sound with no words began as that turn's chat was asked: the turn was
+/// ended with no line in the journal, and nothing more was said.
+pub const LOOK_ANSWER_OUTLASTS_ENVIRONMENT: &str = "LAMP_LOOK_ANSWER_OUTLASTS";
+
+/// Whether [`LOOK_ANSWER_OUTLASTS_ENVIRONMENT`] is on in this process.
+pub fn look_answer_outlasts_on() -> bool {
+    std::env::var(LOOK_ANSWER_OUTLASTS_ENVIRONMENT).is_ok_and(|value| value == "on")
+}
+
+/// How long after a newer line first cut a look's answer it may be cut and
+/// parked again (`LAMP_LOOK_ANSWER_OUTLASTS`): past it, the look is dropped,
+/// so lines of room sound one after another never keep it owed for long.
+pub const LOOK_ANSWER_OUTLASTS_FOR: Duration = Duration::from_secs(30);
 
 /// Take a leading `--eyes-look-full` off a worker's flags.
 pub fn take_look_full(flags: &[String]) -> (bool, &[String]) {
@@ -152,9 +203,10 @@ pub fn take_look_full(flags: &[String]) -> (bool, &[String]) {
     }
 }
 
-/// The id of the ask a still was taken for, from the JPEG comment the eyes
-/// put right after the start of the image (`lamp-eyes`, `full_look::tagged`):
-/// `FF D8 FF FE`, the length, `lamp-look ID`.
+/// The id of the ask a still was taken for, from the JPEG comment its keeper
+/// puts right after the start of the image (`look_topic::tagged`, as the
+/// eyes once marked their still): `FF D8 FF FE`, the length,
+/// `lamp-look ID`.
 pub fn still_id(jpeg: &[u8]) -> Option<u64> {
     let [0xff, 0xd8, 0xff, 0xfe, high, low, ..] = *jpeg else {
         return None;
@@ -166,7 +218,30 @@ pub fn still_id(jpeg: &[u8]) -> Option<u64> {
         .ok()
 }
 
-/// A still as the eyes write it for the ask `id`, for tests.
+/// [`still_id`] of the file at `path`, from its first bytes: the id's
+/// comment is right after the start of the image, and never longer than
+/// this. The file is opened as [`read_jpeg`] opens it ([`open_regular`]:
+/// never through a link, never waiting on a FIFO, a regular file within a
+/// full look's bytes) and must open as a JPEG (`FF D8 FF`); none is read
+/// whole for this.
+pub fn file_still_id(path: &Path) -> Option<u64> {
+    use std::io::Read;
+    let (file, _) = open_regular(path, lamp_gemini::MAX_LOOK_IMAGE_BYTES).ok()?;
+    let mut head = Vec::with_capacity(STILL_ID_BYTES);
+    file.take(STILL_ID_BYTES as u64)
+        .read_to_end(&mut head)
+        .ok()?;
+    if !head.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        return None;
+    }
+    still_id(&head)
+}
+
+/// What [`file_still_id`] reads: the start of the image, the comment's
+/// marker and length and `lamp-look ` with the largest id, with room.
+const STILL_ID_BYTES: usize = 128;
+
+/// A still as its keeper writes it for the ask `id`, for tests.
 #[cfg(test)]
 pub(crate) fn still_of(id: u64) -> Vec<u8> {
     let text = format!("lamp-look {id}");
@@ -179,32 +254,26 @@ pub(crate) fn still_of(id: u64) -> Vec<u8> {
 /// The coordinator's side of a look, full or not.
 #[derive(Debug)]
 pub struct Look {
-    /// The eyes' picture, when a look is a full look.
+    /// The still's file, when a look is a full look: the voice's own
+    /// (`look_topic::STILL_FILE`) on a lamp.
     full: Option<PathBuf>,
     /// The turn whose still was asked for, and the ask's id.
     asked: Option<(u64, u64)>,
     /// The next ask's id: from the clock when this began, so that a still
     /// of a service that stopped is not taken for one of the next.
     next_id: u64,
-    /// The still's side for every look, and for the next one only.
-    side: Option<u32>,
+    /// The still's side for the next look only.
     side_next: Option<u32>,
 }
 
 impl Look {
-    /// From `LAMP_LOOK_FULL` and the look's file, for a lamp that looks.
+    /// A full look whose still is the voice's own, for a lamp that looks.
     pub fn from_environment() -> Self {
-        Self::new(full_look_file()).with_side(side_from_environment())
-    }
-
-    /// Every look's still at this side; `None`, as before.
-    pub fn with_side(mut self, side: Option<u32>) -> Self {
-        self.side = side.filter(|side| LOOK_SIDES.contains(side));
-        self
+        Self::new(Some(crate::look_topic::still_file()))
     }
 
     /// The next look only at this side: what a skill tool's look step asks
-    /// for (`look = { side = N }`, #941). A side the eyes do not take is
+    /// for (`look = { side = N }`, #941). A side out of [`LOOK_SIDES`] is
     /// ignored. Taken by the next [`Self::ask`].
     pub fn side_next(&mut self, side: u32) {
         self.side_next = LOOK_SIDES.contains(&side).then_some(side);
@@ -218,7 +287,6 @@ impl Look {
             full,
             asked: None,
             next_id: now_ms.max(1),
-            side: None,
             side_next: None,
         }
     }
@@ -227,7 +295,7 @@ impl Look {
         self.full.is_some()
     }
 
-    /// The lamp said in `turn` that it will look: the id to ask the eyes
+    /// The lamp said in `turn` that it will look: the id to ask the keeper
     /// for a still with, once, and the still's side if one is asked for.
     /// Never without a full look.
     pub fn ask(&mut self, turn: u64) -> Option<(u64, Option<u32>)> {
@@ -237,18 +305,40 @@ impl Look {
         let id = self.next_id;
         self.next_id += 1;
         self.asked = Some((turn, id));
-        Some((id, self.side_next.take().or(self.side)))
+        Some((id, self.side_next.take()))
     }
 
-    /// Whether the eyes' file holds the still taken for this ask: one with
-    /// its id, not one of an earlier ask written late.
+    /// `turn`'s look, asked already, is to ask its still again (a still
+    /// taken long before the look goes would be too old for it,
+    /// `LAMP_LOOK_SAYS_AT_ONCE`): the next [`Self::ask`] for it asks afresh.
+    /// False, and nothing changed, when the last ask was not `turn`'s.
+    pub fn ask_afresh(&mut self, turn: u64) -> bool {
+        if self.asked.is_some_and(|(of, _)| of == turn) {
+            self.asked = None;
+            true
+        } else {
+            false
+        }
+    }
+
+    /// The id the still for `turn`'s look was asked with, if it was the
+    /// last asked: what `LAMP_LOOK_CARRIES_STILL` tells the second route
+    /// with a line's start (`ProviderInput::LookHeld`), so only that still
+    /// goes with it.
+    pub fn asked_for(&self, turn: u64) -> Option<u64> {
+        self.asked.filter(|(of, _)| *of == turn).map(|(_, id)| id)
+    }
+
+    /// Whether the still's file holds the still taken for this ask: one with
+    /// its id, not one of an earlier ask written late. Only the file's start
+    /// is read, where the id is: a still from `camera/image` is the camera's
+    /// whole frame, about twice the eyes' old still, and this is asked at
+    /// every turn while the look waits.
     pub fn still(&self) -> bool {
         self.full
             .as_deref()
             .zip(self.asked)
-            .is_some_and(|(path, (_, id))| {
-                std::fs::read(path).is_ok_and(|jpeg| still_id(&jpeg) == Some(id))
-            })
+            .is_some_and(|(path, (_, id))| file_still_id(path) == Some(id))
     }
 
     /// For the journal, when a full look goes without its still: the id
@@ -258,16 +348,17 @@ impl Look {
         let Some(path) = self.full.as_deref() else {
             return format!("asked for {asked}, no file");
         };
-        let held = match std::fs::read(path) {
+        let (held, modified) = match read_jpeg(path, lamp_gemini::MAX_LOOK_IMAGE_BYTES) {
             Err(_) => return format!("asked for {asked}, the file held nothing"),
-            Ok(jpeg) => match still_id(&jpeg) {
-                Some(id) => format!("the still of ask {id}"),
-                None => "a picture with no ask's id".to_owned(),
-            },
+            Ok((jpeg, modified)) => (
+                match still_id(&jpeg) {
+                    Some(id) => format!("the still of ask {id}"),
+                    None => "a picture with no ask's id".to_owned(),
+                },
+                modified,
+            ),
         };
-        let age = std::fs::metadata(path)
-            .and_then(|about| about.modified())
-            .ok()
+        let age = modified
             .and_then(|at| now.duration_since(at).ok())
             .unwrap_or_default();
         format!(
@@ -333,20 +424,69 @@ pub fn fresh_up_to(
     within: Duration,
     most: usize,
 ) -> Result<(Vec<u8>, Duration), &'static str> {
-    let about = std::fs::metadata(path).map_err(|_| "the eyes have no picture")?;
-    let age = about
-        .modified()
-        .ok()
+    let (jpeg, modified) = read_jpeg(path, most)?;
+    let age = modified
         .and_then(|at| now.duration_since(at).ok())
         .unwrap_or_default();
     if age > within {
         return Err("the eyes' picture is old");
     }
+    Ok((jpeg, age))
+}
+
+/// The eyes' file read as one regular JPEG file of at most `most` bytes, and
+/// when it was written. The folder is another user's, so it is opened once,
+/// never following a link and never waiting on a FIFO
+/// (`O_NOFOLLOW | O_NONBLOCK`, close-on-exec as every std open), and judged
+/// by the open file itself (`fstat`): a regular file within `most`, read to
+/// at most that, opening as a JPEG (`FF D8 FF`). Nothing of a file refused
+/// is returned.
+fn read_jpeg(path: &Path, most: usize) -> Result<(Vec<u8>, Option<SystemTime>), &'static str> {
+    use std::io::Read;
+    let (file, about) = open_regular(path, most)?;
+    let mut jpeg = Vec::new();
+    file.take(most as u64 + 1)
+        .read_to_end(&mut jpeg)
+        .map_err(|_| "the eyes have no picture")?;
+    if jpeg.len() > most {
+        return Err("the eyes' picture is too large");
+    }
+    if !jpeg.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        return Err("the eyes' picture is not a JPEG");
+    }
+    Ok((jpeg, about.modified().ok()))
+}
+
+/// The file at `path` opened once, never following a link and never
+/// waiting on a FIFO (`O_NOFOLLOW | O_NONBLOCK`), and judged by the open
+/// file itself (`fstat`): a regular file of at most `most` bytes, with what
+/// `fstat` said of it. [`read_jpeg`] and [`file_still_id`] both open the
+/// still this way.
+fn open_regular(
+    path: &Path,
+    most: usize,
+) -> Result<(std::fs::File, std::fs::Metadata), &'static str> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let flags = rustix::fs::OFlags::NOFOLLOW | rustix::fs::OFlags::NONBLOCK;
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(flags.bits() as i32)
+        .open(path)
+        .map_err(|error| {
+            if error.raw_os_error() == Some(rustix::io::Errno::LOOP.raw_os_error()) {
+                "the eyes' picture is not a regular file"
+            } else {
+                "the eyes have no picture"
+            }
+        })?;
+    let about = file.metadata().map_err(|_| "the eyes have no picture")?;
+    if !about.is_file() {
+        return Err("the eyes' picture is not a regular file");
+    }
     if about.len() > most as u64 {
         return Err("the eyes' picture is too large");
     }
-    let jpeg = std::fs::read(path).map_err(|_| "the eyes have no picture")?;
-    Ok((jpeg, age))
+    Ok((file, about))
 }
 
 impl Sight {
@@ -479,6 +619,119 @@ mod tests {
         assert!(Sight::take(&flags(&[FLAG, "/run/../etc/passwd"])).is_err());
     }
 
+    /// A look's worker flags (#10152): it reads the voice's own still as a
+    /// full look's, and no eyes' file at all.
+    #[test]
+    fn a_look_gives_the_worker_the_voices_still_and_no_eyes_file() {
+        let flags = look_arguments();
+        assert!(!flags.iter().any(|flag| flag == FLAG));
+        let directory = scratch("look-flags");
+        let (_, sight, files, _) = crate::provider_worker::parse_flags(&directory, &flags).unwrap();
+        assert!(sight.is_none());
+        assert_eq!(
+            files.look,
+            Some(PathBuf::from(crate::look_topic::STILL_FILE))
+        );
+        assert!(files.look_full);
+        std::fs::remove_dir_all(&directory).unwrap();
+    }
+
+    /// The id is read from the file's start alone, as from the whole.
+    #[test]
+    fn a_stills_id_is_read_from_the_start_of_its_file() {
+        let directory = scratch("still-head");
+        let path = directory.join("look.jpg");
+        assert_eq!(file_still_id(&path), None);
+        // A camera frame's size, within a full look's bytes.
+        let mut still = still_of(u64::MAX);
+        still.extend(std::iter::repeat_n(0x55, 180_000));
+        std::fs::write(&path, &still).unwrap();
+        assert_eq!(file_still_id(&path), Some(u64::MAX));
+        assert_eq!(file_still_id(&path), still_id(&still));
+        std::fs::write(&path, b"\xff\xd8 no id").unwrap();
+        assert_eq!(file_still_id(&path), None);
+        std::fs::remove_dir_all(&directory).unwrap();
+    }
+
+    /// The id is read only from a regular JPEG file within a full look's
+    /// bytes, opened as the whole still is (ae3741018a): a link to a real
+    /// still, a FIFO, a file over the bound and one that is not a JPEG are
+    /// each refused, never followed or waited on.
+    #[test]
+    fn a_stills_id_is_read_only_from_a_regular_jpeg_file() {
+        let directory = scratch("still-head-regular");
+        let path = directory.join("look.jpg");
+        let real = directory.join("real.jpg");
+        std::fs::write(&real, still_of(9)).unwrap();
+        assert_eq!(file_still_id(&real), Some(9));
+        std::os::unix::fs::symlink(&real, &path).unwrap();
+        assert_eq!(file_still_id(&path), None);
+        let look_at = |path: &Path| Look {
+            asked: Some((1, 9)),
+            ..Look::new(Some(path.to_path_buf()))
+        };
+        let look = look_at(&path);
+        assert!(!look.still());
+        std::fs::remove_file(&path).unwrap();
+        // A FIFO holding a whole still's first bytes, from a writer that keeps
+        // it open: read, it would give the id, so only the open's own check
+        // (fstat: not a regular file) can refuse it. The open is made on a
+        // thread of its own and must answer within 2 s: a blocking open would
+        // hang there, and fail the test, not the run.
+        assert!(
+            std::process::Command::new("mkfifo")
+                .arg(&path)
+                .status()
+                .unwrap()
+                .success()
+        );
+        let (ready, filled) = std::sync::mpsc::channel();
+        let (done, finished) = std::sync::mpsc::channel::<()>();
+        let writer = std::thread::spawn({
+            let path = path.clone();
+            move || {
+                use std::io::Write;
+                let mut pipe = std::fs::OpenOptions::new()
+                    .read(true)
+                    .write(true)
+                    .open(&path)
+                    .unwrap();
+                let mut bytes = still_of(9);
+                bytes.resize(STILL_ID_BYTES * 2, 0x55);
+                pipe.write_all(&bytes).unwrap();
+                ready.send(()).unwrap();
+                let _ = finished.recv_timeout(Duration::from_secs(10));
+            }
+        });
+        filled.recv_timeout(Duration::from_secs(2)).unwrap();
+        let (answer, answered) = std::sync::mpsc::channel();
+        std::thread::spawn({
+            let path = path.clone();
+            move || {
+                let _ = answer.send((file_still_id(&path), look_at(&path).still()));
+            }
+        });
+        let got = answered.recv_timeout(Duration::from_secs(2));
+        done.send(()).unwrap();
+        writer.join().unwrap();
+        assert_eq!(
+            got.expect("the still's open waited on a FIFO"),
+            (None, false)
+        );
+        std::fs::remove_file(&path).unwrap();
+        let mut over = still_of(9);
+        over.resize(lamp_gemini::MAX_LOOK_IMAGE_BYTES + 1, 0x55);
+        std::fs::write(&path, &over).unwrap();
+        assert_eq!(file_still_id(&path), None);
+        let mut gif = b"GIF89a".to_vec();
+        gif.extend_from_slice(&still_of(9));
+        std::fs::write(&path, &gif).unwrap();
+        assert_eq!(file_still_id(&path), None);
+        std::fs::write(&path, still_of(9)).unwrap();
+        assert!(look.still());
+        std::fs::remove_dir_all(&directory).unwrap();
+    }
+
     #[test]
     fn it_looks_as_someone_begins_and_then_no_more_than_every_thirty_seconds() {
         let mut sight = Sight::new("/run/x.jpg".into()).unwrap();
@@ -515,12 +768,12 @@ mod tests {
         let sight = Sight::new(path.clone()).unwrap();
         let now = SystemTime::now();
         assert_eq!(sight.picture(now), Err("the eyes have no picture"));
-        std::fs::write(&path, b"frame").unwrap();
+        std::fs::write(&path, b"\xff\xd8\xffframe").unwrap();
         let written = std::fs::metadata(&path).unwrap().modified().unwrap();
         let (jpeg, age) = sight.picture(written + Duration::from_millis(300)).unwrap();
         assert_eq!(
             (jpeg.as_slice(), age),
-            (&b"frame"[..], Duration::from_millis(300))
+            (&b"\xff\xd8\xffframe"[..], Duration::from_millis(300))
         );
         // A clock a moment behind the file's is no age, not an error.
         assert_eq!(
@@ -564,7 +817,7 @@ mod tests {
         assert_eq!(take_look_full(&flags), (false, &flags[..]));
     }
 
-    /// A still as the eyes write it (`lamp_eyes::full_look::tagged`).
+    /// A still as it is marked (`look_topic::tagged`).
     #[test]
     fn a_still_s_id_is_read_from_its_comment_and_nothing_else_has_one() {
         assert_eq!(still_id(&still_of(42)), Some(42));
@@ -609,41 +862,89 @@ mod tests {
     }
 
     #[test]
-    fn a_look_asks_no_side_unless_one_is_set_and_one_look_may_ask_its_own() {
-        let path = PathBuf::from("/run/lampos-eyes/full-look.jpg");
-        // Unset: no side, as before.
-        let mut look = Look::new(Some(path.clone()));
+    fn a_look_asks_no_side_unless_one_look_asks_its_own() {
+        let path = PathBuf::from("/run/lamp-test/look.jpg");
+        // No side, as before.
+        let mut look = Look::new(Some(path));
         assert_eq!(look.ask(1).unwrap().1, None);
         // One look at its own side, the next as before.
         look.side_next(3_264);
         assert_eq!(look.ask(2).unwrap().1, Some(3_264));
         assert_eq!(look.ask(3).unwrap().1, None);
-        // A side the eyes do not take is none.
+        // A side outside 320 to 4096 is none.
         look.side_next(100);
         assert_eq!(look.ask(4).unwrap().1, None);
-        // Every look at a side, one look at another.
-        let mut look = Look::new(Some(path)).with_side(Some(2_048));
-        assert_eq!(look.ask(1).unwrap().1, Some(2_048));
-        look.side_next(3_264);
-        assert_eq!(look.ask(2).unwrap().1, Some(3_264));
-        assert_eq!(look.ask(3).unwrap().1, Some(2_048));
+        look.side_next(5_000);
+        assert_eq!(look.ask(5).unwrap().1, None);
+    }
+
+    /// The eyes' folder is another user's: the still is read only as a
+    /// regular file and a JPEG. A link to a real still, a FIFO and a file
+    /// that is not a JPEG are each refused, and nothing is read from them.
+    #[test]
+    fn the_still_is_read_only_as_a_regular_jpeg_file() {
+        let directory = scratch("regular-jpeg");
+        let path = directory.join("sight.jpg");
+        let real = directory.join("real.jpg");
+        std::fs::write(&real, still_of(7)).unwrap();
+        let now = SystemTime::now();
+        // A link to a real still.
+        std::os::unix::fs::symlink(&real, &path).unwrap();
         assert_eq!(
-            Look::new(None).with_side(Some(5_000)).side,
-            None,
-            "outside 320 to 4096"
+            fresh_within(&path, now, FULL_FRESH),
+            Err("the eyes' picture is not a regular file")
         );
+        std::fs::remove_file(&path).unwrap();
+        // A FIFO: refused at once (well under 1 s), never waited on.
+        assert!(
+            std::process::Command::new("mkfifo")
+                .arg(&path)
+                .status()
+                .unwrap()
+                .success()
+        );
+        let began = std::time::Instant::now();
+        assert_eq!(
+            fresh_within(&path, now, FULL_FRESH),
+            Err("the eyes' picture is not a regular file")
+        );
+        assert!(began.elapsed() < Duration::from_secs(1));
+        std::fs::remove_file(&path).unwrap();
+        // A JPEG over the bound.
+        let mut big = vec![0u8; MAX_IMAGE_BYTES + 1];
+        big[..3].copy_from_slice(&[0xFF, 0xD8, 0xFF]);
+        std::fs::write(&path, &big).unwrap();
+        assert_eq!(
+            fresh_up_to(&path, now, FULL_FRESH, MAX_IMAGE_BYTES),
+            Err("the eyes' picture is too large")
+        );
+        // A regular file that is not a JPEG.
+        std::fs::write(&path, b"GIF89a not a still").unwrap();
+        assert_eq!(
+            fresh_within(&path, now, FULL_FRESH),
+            Err("the eyes' picture is not a JPEG")
+        );
+        // A regular JPEG is read whole.
+        std::fs::write(&path, still_of(7)).unwrap();
+        assert_eq!(fresh_within(&path, now, FULL_FRESH).unwrap().0, still_of(7));
+        std::fs::remove_dir_all(&directory).unwrap();
     }
 
     #[test]
     fn a_sided_still_is_read_up_to_the_look_bound_and_a_frame_only_to_the_old_one() {
         let directory = scratch("sided-still");
         let path = directory.join("full.jpg");
-        std::fs::write(&path, vec![0u8; MAX_IMAGE_BYTES + 1]).unwrap();
+        let jpeg_of = |len: usize| {
+            let mut jpeg = vec![0u8; len];
+            jpeg[..3].copy_from_slice(&[0xFF, 0xD8, 0xFF]);
+            jpeg
+        };
+        std::fs::write(&path, jpeg_of(MAX_IMAGE_BYTES + 1)).unwrap();
         let now = SystemTime::now();
         assert!(fresh_within(&path, now, FULL_FRESH).is_err());
         let most = lamp_gemini::MAX_LOOK_IMAGE_BYTES;
         assert!(fresh_up_to(&path, now, FULL_FRESH, most).is_ok());
-        std::fs::write(&path, vec![0u8; most + 1]).unwrap();
+        std::fs::write(&path, jpeg_of(most + 1)).unwrap();
         assert!(fresh_up_to(&path, now, FULL_FRESH, most).is_err());
         std::fs::remove_dir_all(&directory).unwrap();
     }
@@ -713,13 +1014,13 @@ mod tests {
     fn a_full_look_s_still_may_be_older_than_a_working_frame() {
         let directory = scratch("full-fresh");
         let path = directory.join("sight.jpg");
-        std::fs::write(&path, b"still").unwrap();
+        std::fs::write(&path, b"\xff\xd8\xffstill").unwrap();
         let written = std::fs::metadata(&path).unwrap().modified().unwrap();
         let later = written + Duration::from_millis(1_800);
         assert_eq!(fresh(&path, later), Err("the eyes' picture is old"));
         assert_eq!(
             fresh_within(&path, later, FULL_FRESH).unwrap().0,
-            b"still".to_vec()
+            b"\xff\xd8\xffstill".to_vec()
         );
         // #842: a look that begins more than 3 s after its still was made,
         // the lamp still saying it would look, still takes it.

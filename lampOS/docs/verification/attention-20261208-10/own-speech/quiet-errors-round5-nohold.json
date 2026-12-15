@@ -1,0 +1,50 @@
+{
+ "name": "quiet 20:45",
+ "params": [
+  0.98,
+  0.05,
+  2,
+  640,
+  96,
+  0,
+  0.3
+ ],
+ "hold": 0.5,
+ "veto": [
+  -2.0,
+  null,
+  null,
+  "line"
+ ],
+ "lamp_hold": false,
+ "counts": {
+  "alone_silent": 324,
+  "alone_silent_yes": 33,
+  "alone_talk": 221,
+  "alone_talk_yes": 201,
+  "unseated:alone": 15,
+  "tv_silent": 183,
+  "tv_silent_yes": 17,
+  "unseated:tv": 13
+ },
+ "missed": {
+  "span too late or at an edge": 10,
+  "span, but vetoed": 3,
+  "no span": 6,
+  "no span (talk edge, under 70% of the second)": 1
+ },
+ "false": {
+  "talk edge (within 0.5 s): mean carried by talk earlier in its window": 11,
+  "talk edge (within 0.5 s): no ASD read landed yet": 9,
+  "near talk (0.5-2 s): mean carried by talk earlier in its window": 2,
+  "no talk near: no ASD read landed yet": 5,
+  "the lamp's own voice (within 1 s): no ASD read landed yet": 3,
+  "the lamp's own voice (within 1 s): ASD reads it as speaking": 1,
+  "no talk near: ASD reads it as speaking": 1,
+  "near talk (0.5-2 s): ASD reads it as speaking": 1
+ },
+ "unseated": {
+  "talk: no looks (camera stall)": 7,
+  "silent: no looks (camera stall)": 8
+ }
+}

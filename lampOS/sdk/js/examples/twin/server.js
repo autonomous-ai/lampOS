@@ -38,6 +38,8 @@ import { chooseLan, hostOk, newToken, originOk, parseUrl, tokenOk } from './guar
 import { loadReachMap, rangesDeg, restrict, restrictAll } from './reach-guard.js';
 import { PAIR_GRANTS, PAIR_VALID_MS, mintPairing, pairingLine } from './virtual-lamp.js';
 import { createBridge } from './page-audio-bridge.js';
+import { captionOf, parseJournalLine } from './agent-feed.js';
+import { createInterface } from 'node:readline';
 
 const here = (path) => fileURLToPath(new URL(path, import.meta.url));
 const options = parse(process.argv.slice(2));
@@ -97,12 +99,22 @@ const runFlags = real ? { camera: Boolean(options.camera), microphone: Boolean(o
 const realHost = real ? realKeyring.pairing()?.host ?? '' : '';
 const pages = new Set();
 // `--page-audio-sock PATH` (try.js with --page-audio): the browser is the lamp's microphone and speaker (page-audio-bridge.js).
-const audioBridge = options['page-audio-sock'] ? createBridge({ socketPath: options['page-audio-sock'], log: (line) => console.error(`try-it: ${line}`) }) : null;
+const audioBridge = options['page-audio-sock'] ? createBridge({ socketPath: options['page-audio-sock'], voice: options['page-audio-voice'] !== 'no', log: (line) => console.error(`try-it: ${line}`) }) : null;
 const tell = (message) => {
   const text = JSON.stringify(message);
   for (const page of pages) page.send(text);
 };
 let last = null;
+// `--agent-feed CLIENT` (the try-it app's, from virtual-lamp.js): the lamp's journal lines arrive on standard input, one a line; each
+// action a program other than this viewer (CLIENT) asked is told to the pages as an `agent` message with its caption. A line that
+// is not an action, or this viewer's own, is dropped. Never a quoted word: the journal holds none (a `say` is a length and a tag).
+if (options['agent-feed']) {
+  const viewer = options['agent-feed'];
+  createInterface({ input: process.stdin }).on('line', (line) => {
+    const entry = parseJournalLine(line, viewer);
+    if (entry && !entry.own) tell({ type: 'agent', ...entry, text: captionOf(entry), at: Date.now() });
+  });
+}
 announce = (text) => { console.error(`try-it: ${text}`); tell({ type: 'said', text }); };
 // `--ring-file PATH`: the virtual desktop lamp's ring (lamp-sim's DIR/ring.json: `on`, `colour`, `level`, 32 `#rrggbb` pixels as drawn
 // at that moment, and the `pattern` while one moves), put in the light's `shows` for what the lamp does not say itself: the twin then
@@ -397,6 +409,7 @@ const files = {
   ...(stimDir ? { '/world.js': ['text/javascript; charset=utf-8', () => readFileSync(here('./world.js'))] } : {}),
   ...(audioBridge ? { '/audio.js': ['text/javascript; charset=utf-8', () => readFileSync(here('./audio.js'))] } : {}),
   '/voice-look.js': ['text/javascript; charset=utf-8', () => readFileSync(here('./voice-look.js'))],
+  '/hotspots.js': ['text/javascript; charset=utf-8', () => readFileSync(here('./hotspots.js'))],
   // `lamp` and `mode` name the checklist's key: the lamp's own id and name from hello, and what this page is driving; `grants`
   // are hello's; each row says if it is `disabled` (describe). `camera`/`microphone` say the picture or the sound may show.
   ...(tryPanel ? { '/try.json': ['application/json', () => JSON.stringify({
@@ -414,6 +427,7 @@ const files = {
     lamp: { id: String(lamp.info?.id ?? 'lamp'), name: String(lamp.info?.name ?? '') }, mode, grants: [...lamp.grants], host: realHost,
   })] } : {}),
   ...(tryPanel ? { '/corner.js': ['text/javascript; charset=utf-8', () => readFileSync(here('./corner.js'))] } : {}),
+  ...(tryPanel ? { '/dock.js': ['text/javascript; charset=utf-8', () => readFileSync(here('./dock.js'))], '/dock.css': ['text/css; charset=utf-8', () => readFileSync(here('./dock.css'))] } : {}),
   ...(tryPanel ? { '/panel.js': ['text/javascript; charset=utf-8', () => readFileSync(here('./panel.js'))] } : {}),
   ...(tryPanel ? { '/checklist.js': ['text/javascript; charset=utf-8', () => readFileSync(here('./checklist.js'))] } : {}),
 };
@@ -571,7 +585,8 @@ wss.on('connection', (page) => {
   readLimits();
   // A frame over the cap (or a broken one) closes that page's socket; it must not end the twin.
   page.on('error', () => page.terminate());
-  if (audioBridge) page.send(JSON.stringify({ type: 'page_audio', available: true }));
+  // `voice`: whether a real lamp-voice runs behind the page's speaker (`--real-voice`); without it the lamp has no voice of its own to play there.
+  if (audioBridge) page.send(JSON.stringify({ type: 'page_audio', available: true, voice: options['page-audio-voice'] !== 'no' }));
   if (last) page.send(JSON.stringify({ type: 'state', state: last }));
   if (limits) page.send(JSON.stringify({ type: 'limits', joints: limits }));
   page.on('message', (data, isBinary) => {

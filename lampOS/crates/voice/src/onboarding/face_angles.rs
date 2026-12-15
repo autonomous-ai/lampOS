@@ -726,7 +726,7 @@ pub const SKILL: &str = "face-photos";
 /// kept in the speech cache in the owner's language
 /// (`language::Language::fixed`).
 #[rustfmt::skip]
-pub const FIXED: [(&str, [&str; 6]); 20] = [
+pub const FIXED: [(&str, [&str; 7]); 20] = [
     (INTRO, [
         "Mình sẽ chụp vài tấm ảnh khuôn mặt bạn. Ảnh chỉ lưu trên chiếc đèn này, và khôi phục cài đặt gốc sẽ xóa chúng.",
         "顔の写真を何枚か撮りますね。写真は私の中だけに保存され、工場出荷時の状態に戻すと消去されます。",
@@ -734,6 +734,7 @@ pub const FIXED: [(&str, [&str; 6]); 20] = [
         "얼굴 사진을 몇 장 찍을게요. 사진은 이 램프에만 저장되고, 초기화하면 지워져요.",
         "Je vais prendre quelques photos de votre visage. Elles restent uniquement sur cette lampe, et une réinitialisation d'usine les efface.",
         "Jeg tager et par billeder af dit ansigt. De bliver kun på denne lampe, og en fabriksnulstilling sletter dem.",
+        "Voy a tomar algunas fotos de tu cara. Se quedan solo en esta lámpara, y un restablecimiento de fábrica las borra.",
     ]),
     (FRONT, [
         "Bạn nhìn thẳng vào mình nhé.",
@@ -742,6 +743,7 @@ pub const FIXED: [(&str, [&str; 6]); 20] = [
         "저를 똑바로 바라봐 주세요.",
         "Regardez-moi bien en face.",
         "Kig lige på mig.",
+        "Mírame de frente.",
     ]),
     (LEFT, [
         "Giờ bạn quay đầu sang trái một chút nhé.",
@@ -750,6 +752,7 @@ pub const FIXED: [(&str, [&str; 6]); 20] = [
         "이제 고개를 왼쪽으로 살짝 돌려 주세요.",
         "Maintenant, tournez un peu la tête vers la gauche.",
         "Drej nu hovedet lidt til venstre.",
+        "Ahora gira la cabeza un poco a la izquierda.",
     ]),
     (RIGHT, [
         "Giờ bạn quay đầu sang phải một chút nhé.",
@@ -758,6 +761,7 @@ pub const FIXED: [(&str, [&str; 6]); 20] = [
         "이제 고개를 오른쪽으로 살짝 돌려 주세요.",
         "Maintenant, tournez un peu la tête vers la droite.",
         "Drej nu hovedet lidt til højre.",
+        "Ahora gira la cabeza un poco a la derecha.",
     ]),
     (DOWN, [
         "Giờ bạn nhìn xuống, như khi đang làm việc trên laptop nhé.",
@@ -766,10 +770,11 @@ pub const FIXED: [(&str, [&str; 6]); 20] = [
         "이제 노트북으로 일할 때처럼 아래를 내려다봐 주세요.",
         "Maintenant, regardez vers le bas, comme si vous travailliez sur votre ordinateur portable.",
         "Kig nu ned, som når du arbejder på din bærbare.",
+        "Ahora mira hacia abajo, como si trabajaras en tu portátil.",
     ]),
-    (THREE, ["Ba.", "さん。", "三。", "셋.", "Trois.", "Tre."]),
-    (TWO, ["Hai.", "に。", "二。", "둘.", "Deux.", "To."]),
-    (ONE, ["Một.", "いち。", "一。", "하나.", "Un.", "En."]),
+    (THREE, ["Ba.", "さん。", "三。", "셋.", "Trois.", "Tre.", "Tres."]),
+    (TWO, ["Hai.", "に。", "二。", "둘.", "Deux.", "To.", "Dos."]),
+    (ONE, ["Một.", "いち。", "一。", "하나.", "Un.", "En.", "Uno."]),
     (CHOOSE, [
         "Bạn xem ảnh trong ứng dụng nhé: giữ lại, hoặc chụp lại.",
         "アプリで写真を見てください。このまま残すか、撮り直すか選べます。",
@@ -777,6 +782,7 @@ pub const FIXED: [(&str, [&str; 6]); 20] = [
         "앱에서 사진을 확인해 주세요. 그대로 두거나 다시 찍을 수 있어요.",
         "Regardez la photo dans l'application : gardez-la, ou reprenez-la.",
         "Se billedet i appen: behold det, eller tag det igen.",
+        "Mira la foto en la app: quédatela o tómala de nuevo.",
     ]),
     (AGAIN, [
         "Mình chưa thấy rõ, mình thử lại góc này nhé.",
@@ -785,6 +791,7 @@ pub const FIXED: [(&str, [&str; 6]); 20] = [
         "잘 안 보였어요. 이 각도로 다시 해 볼게요.",
         "Je n'ai pas bien vu. Essayons encore une fois cet angle.",
         "Jeg kunne ikke se det tydeligt. Lad os prøve den vinkel igen.",
+        "No lo vi bien. Probemos esta otra vez.",
     ]),
     (CAMERA_FAULT, [
         "Camera của mình đang gặp trục trặc, nên mình chưa chụp ảnh được.",
@@ -793,6 +800,7 @@ pub const FIXED: [(&str, [&str; 6]); 20] = [
         "지금 카메라에 문제가 있어서 사진을 찍을 수 없어요.",
         "Ma caméra ne fonctionne pas pour le moment, je ne peux donc pas prendre les photos.",
         "Mit kamera virker ikke lige nu, så jeg kan ikke tage billederne.",
+        "Mi cámara no funciona ahora mismo, así que no puedo tomar las fotos.",
     ]),
     (TURN_MORE_LEFT, [
         "Chưa đủ nghiêng, bạn quay trái thêm chút nhé.",
@@ -801,6 +809,7 @@ pub const FIXED: [(&str, [&str; 6]); 20] = [
         "아직 부족해요. 왼쪽으로 조금 더 돌려 주세요.",
         "Pas encore assez : tournez un peu plus vers la gauche.",
         "Ikke helt nok: drej lidt mere til venstre.",
+        "Todavía no es suficiente: gira un poco más a la izquierda.",
     ]),
     (TURN_MORE_RIGHT, [
         "Chưa đủ nghiêng, bạn quay phải thêm chút nhé.",
@@ -809,6 +818,7 @@ pub const FIXED: [(&str, [&str; 6]); 20] = [
         "아직 부족해요. 오른쪽으로 조금 더 돌려 주세요.",
         "Pas encore assez : tournez un peu plus vers la droite.",
         "Ikke helt nok: drej lidt mere til højre.",
+        "Todavía no es suficiente: gira un poco más a la derecha.",
     ]),
     (OTHER_WAY_LEFT, [
         "Bạn đang quay sang phải, quay sang trái nhé.",
@@ -817,6 +827,7 @@ pub const FIXED: [(&str, [&str; 6]); 20] = [
         "오른쪽으로 돌리셨어요. 왼쪽으로 돌려 주세요.",
         "Vous tournez vers la droite : tournez vers la gauche, s'il vous plaît.",
         "Du drejer til højre; drej til venstre, tak.",
+        "Estás girando a la derecha; gira a la izquierda, por favor.",
     ]),
     (OTHER_WAY_RIGHT, [
         "Bạn đang quay sang trái, quay sang phải nhé.",
@@ -825,6 +836,7 @@ pub const FIXED: [(&str, [&str; 6]); 20] = [
         "왼쪽으로 돌리셨어요. 오른쪽으로 돌려 주세요.",
         "Vous tournez vers la gauche : tournez vers la droite, s'il vous plaît.",
         "Du drejer til venstre; drej til højre, tak.",
+        "Estás girando a la izquierda; gira a la derecha, por favor.",
     ]),
     (BOW_MORE, [
         "Cúi thêm chút nữa nhé.",
@@ -833,6 +845,7 @@ pub const FIXED: [(&str, [&str; 6]); 20] = [
         "조금 더 아래를 봐 주세요.",
         "Baissez un peu plus la tête.",
         "Kig lidt længere ned.",
+        "Mira un poco más hacia abajo.",
     ]),
     (STRAIGHT_DOWN, [
         "Cúi thẳng xuống, đừng nghiêng sang bên nhé.",
@@ -841,6 +854,7 @@ pub const FIXED: [(&str, [&str; 6]); 20] = [
         "옆으로 돌리지 말고 똑바로 아래를 봐 주세요.",
         "Baissez la tête bien droit, sans tourner sur le côté.",
         "Kig lige ned, ikke til siden.",
+        "Mira hacia abajo en línea recta, no hacia un lado.",
     ]),
     (NO_FACE, [
         "Mình chưa thấy mặt bạn. Bạn ngồi đối diện mình nhé.",
@@ -849,6 +863,7 @@ pub const FIXED: [(&str, [&str; 6]); 20] = [
         "얼굴이 안 보여요. 저를 향해 앉아 주세요.",
         "Je ne vois pas votre visage. Asseyez-vous face à moi, s'il vous plaît.",
         "Jeg kan ikke se dit ansigt. Sæt dig med ansigtet mod mig.",
+        "No puedo ver tu cara. Siéntate frente a mí, por favor.",
     ]),
     (LOOK_FIRST, [
         "Bạn nhìn lại mình trước đã nhé.",
@@ -857,6 +872,7 @@ pub const FIXED: [(&str, [&str; 6]); 20] = [
         "먼저 저를 다시 봐 주세요.",
         "Regardez-moi d'abord.",
         "Kig på mig først.",
+        "Primero vuelve a mirarme.",
     ]),
     (TWO_FACES, [
         "Mình đang thấy hai người. Chỉ một người ngồi trước mình thôi nhé, người kia lùi ra một chút.",
@@ -865,12 +881,13 @@ pub const FIXED: [(&str, [&str; 6]); 20] = [
         "두 분이 보여요. 한 분만 제 앞에 앉아 주시고, 다른 분은 조금 뒤로 물러나 주세요.",
         "Je vois deux personnes. Une seule devant moi, s'il vous plaît ; l'autre peut reculer un peu.",
         "Jeg kan se to personer. Kun én af jer foran mig, tak; den anden kan træde lidt tilbage.",
+        "Veo a dos personas. Solo una de ustedes frente a mí, por favor; la otra puede echarse un poco hacia atrás.",
     ]),
 ];
 
 /// The fixed rows the switch adds to the lamp's fixed lines: these with
 /// it on, none with it off, so the switch off renders nothing extra.
-pub fn fixed_rows() -> &'static [(&'static str, [&'static str; 6])] {
+pub fn fixed_rows() -> &'static [(&'static str, [&'static str; 7])] {
     if on() { &FIXED } else { &[] }
 }
 

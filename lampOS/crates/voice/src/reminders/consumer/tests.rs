@@ -1880,8 +1880,9 @@ fn an_unofferable_oldest_does_not_silence_later_items_and_each_failure_is_journa
 }
 
 /// A compacted ledger fenced four revisions ahead of `engine`'s store, under
-/// the same `store_id`; with the switch on, armed as `run` arms it.
-fn ahead_of(engine: &Engine<Disk>, switch: Option<&str>) -> Consumer<Disk> {
+/// the same `store_id`; `armed` as `run` arms it, or not (one that can't be
+/// re-fenced yet).
+fn ahead_of(engine: &Engine<Disk>, armed: bool) -> Consumer<Disk> {
     let ahead = json!({
         "kind": "lamp_schedule_delivery_ledger",
         "schema": 1,
@@ -1896,7 +1897,7 @@ fn ahead_of(engine: &Engine<Disk>, switch: Option<&str>) -> Consumer<Disk> {
         ..Data::default()
     })));
     let mut ledger = DeliveryLedger::open(disk, LEDGER_ID).unwrap();
-    if crate::reminders::refence_on(switch) {
+    if armed {
         ledger.refence_at_start();
     }
     Consumer::new(ledger, SESSION.into())
@@ -1904,14 +1905,13 @@ fn ahead_of(engine: &Engine<Disk>, switch: Option<&str>) -> Consumer<Disk> {
 
 /// A ledger whose fence is ahead of the store under the same `store_id`
 /// (lamp-52e6, 6 Nov: fence 96, store 92) refused every offer with
-/// `stale_revision`, so a timer the voice set was never said. With
-/// LAMP_LEDGER_REFENCE on, a voice that starts on such a ledger says a timer
-/// due now (#5560).
+/// `stale_revision`, so a timer the voice set was never said. A voice that
+/// starts on such a ledger says a timer due now (#5560).
 #[test]
 fn a_voice_started_on_a_ledger_ahead_of_the_store_says_a_due_timer() {
     let (engine, socket) = served(1);
     let store = engine.lock().unwrap().revision();
-    let mut consumer = ahead_of(&engine.lock().unwrap(), Some("on"));
+    let mut consumer = ahead_of(&engine.lock().unwrap(), true);
     assert_eq!(consumer.ledger.schedule_revision(), Some(store + 4));
     consumer.retire_earlier_voices().unwrap();
     let now = lamp_ipc::monotonic_us();
@@ -1929,54 +1929,26 @@ fn a_voice_started_on_a_ledger_ahead_of_the_store_says_a_due_timer() {
     assert_eq!(consumer.ledger.schedule_revision(), Some(store));
 }
 
-/// With the switch off, or set to anything but `on`, a ledger ahead of the
-/// store refuses as before: nothing offered, `stale_revision` journaled, the
-/// fence unmoved.
-#[test]
-fn with_the_refence_switch_off_a_ledger_ahead_of_the_store_still_refuses() {
-    for switch in [None, Some("1"), Some("ON"), Some("")] {
-        let (engine, socket) = served(1);
-        let store = engine.lock().unwrap().revision();
-        let mut consumer = ahead_of(&engine.lock().unwrap(), switch);
-        consumer.retire_earlier_voices().unwrap();
-        let now = lamp_ipc::monotonic_us();
-        let report = due(&engine.lock().unwrap(), now);
-        consumer.tick(&socket.path(), Some(&report), now).unwrap();
-        no_offer(&consumer);
-        assert!(
-            consumer
-                .journal
-                .lines
-                .iter()
-                .any(|line| line.contains("not offered") && line.contains("stale_revision")),
-            "{switch:?}: {:?}",
-            consumer.journal.lines
-        );
-        assert_eq!(consumer.ledger.schedule_revision(), Some(store + 4));
-    }
-}
-
 /// #5560's fallback: while the ledger refuses every item and can't be
 /// re-fenced (here: not armed), the consumer keeps its cannot-ring file, and
 /// a `set_timer` is then refused before it reaches the schedule, told as not
 /// set, so no "Timer set." line can come of it. Once the ledger takes items
-/// (armed at a start with the switch on), the file is gone and sets go on.
+/// (armed at a start), the file is gone and sets go on.
 #[test]
 fn a_ledger_that_cannot_ring_refuses_a_new_timer_and_says_it_is_not_set() {
     let dir = std::env::temp_dir().join(format!("lamp-cannot-ring-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let file = dir.join(crate::reminders::CANNOT_RING_FILE);
     let _ = std::fs::remove_file(&file);
-    let env = |on: &'static str| {
+    let env = || {
         let dir = dir.clone();
         move |name: &str| match name {
-            crate::reminders::REFENCE_VARIABLE => Some(on.into()),
             crate::reminders::LEDGER_VARIABLE => Some(dir.clone().into_os_string()),
             _ => None,
         }
     };
     let (engine, socket) = served(1);
-    let mut consumer = ahead_of(&engine.lock().unwrap(), None);
+    let mut consumer = ahead_of(&engine.lock().unwrap(), false);
     consumer.cannot_ring = Some((file.clone(), None));
     let now = lamp_ipc::monotonic_us();
     let report = due(&engine.lock().unwrap(), now);
@@ -1984,7 +1956,7 @@ fn a_ledger_that_cannot_ring_refuses_a_new_timer_and_says_it_is_not_set() {
     no_offer(&consumer);
     assert!(file.exists(), "{:?}", consumer.journal.lines);
 
-    let told = crate::reminders::cannot_ring("set_timer", env("on")).unwrap();
+    let told = crate::reminders::cannot_ring("set_timer", env()).unwrap();
     assert_eq!(told["error"], crate::reminders::CANNOT_RING);
     let calls = [crate::second_provider::net::ToolCall {
         id: "c0".into(),
@@ -1998,12 +1970,11 @@ fn a_ledger_that_cannot_ring_refuses_a_new_timer_and_says_it_is_not_set() {
             None
         );
     }
-    assert!(crate::reminders::cannot_ring("set_reminder", env("on")).is_some());
-    assert!(crate::reminders::cannot_ring("repeat_reminder", env("on")).is_some());
-    // Reads and cancels go on; with the switch anything but `on`, so do sets.
-    assert!(crate::reminders::cannot_ring("list_reminders", env("on")).is_none());
-    assert!(crate::reminders::cannot_ring("cancel_reminder", env("on")).is_none());
-    assert!(crate::reminders::cannot_ring("set_timer", env("ON")).is_none());
+    assert!(crate::reminders::cannot_ring("set_reminder", env()).is_some());
+    assert!(crate::reminders::cannot_ring("repeat_reminder", env()).is_some());
+    // Reads and cancels go on; with no delivery directory, so do sets.
+    assert!(crate::reminders::cannot_ring("list_reminders", env()).is_none());
+    assert!(crate::reminders::cannot_ring("cancel_reminder", env()).is_none());
     assert!(crate::reminders::cannot_ring("set_timer", |_| None).is_none());
 
     // A file left by a consumer that stopped renewing it expires: older
@@ -2018,18 +1989,18 @@ fn a_ledger_that_cannot_ring_refuses_a_new_timer_and_says_it_is_not_set() {
                 - std::time::Duration::from_secs(1),
         )
         .unwrap();
-    assert!(crate::reminders::cannot_ring("set_timer", env("on")).is_none());
+    assert!(crate::reminders::cannot_ring("set_timer", env()).is_none());
     consumer.tick(&socket.path(), Some(&report), now).unwrap();
-    assert!(crate::reminders::cannot_ring("set_timer", env("on")).is_some());
+    assert!(crate::reminders::cannot_ring("set_timer", env()).is_some());
 
-    // A voice started with the switch on re-fences, so the file goes.
+    // A voice started anew re-fences, so the file goes.
     let (engine, socket) = served(1);
-    let mut consumer = ahead_of(&engine.lock().unwrap(), Some("on"));
+    let mut consumer = ahead_of(&engine.lock().unwrap(), true);
     consumer.cannot_ring = Some((file.clone(), None));
     let report = due(&engine.lock().unwrap(), now);
     consumer.tick(&socket.path(), Some(&report), now).unwrap();
     assert!(!file.exists(), "{:?}", consumer.journal.lines);
-    assert!(crate::reminders::cannot_ring("set_timer", env("on")).is_none());
+    assert!(crate::reminders::cannot_ring("set_timer", env()).is_none());
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -2046,7 +2017,7 @@ fn a_ledger_refusing_for_a_minute_is_rearmed_and_rings_again() {
     let _ = std::fs::remove_file(&file);
     let (engine, socket) = served(1);
     let store = engine.lock().unwrap().revision();
-    let mut consumer = ahead_of(&engine.lock().unwrap(), None);
+    let mut consumer = ahead_of(&engine.lock().unwrap(), false);
     consumer.cannot_ring = Some((file.clone(), None));
     let now = lamp_ipc::monotonic_us();
     let report = due(&engine.lock().unwrap(), now);

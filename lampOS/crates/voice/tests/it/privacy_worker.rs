@@ -134,6 +134,23 @@ struct Producer {
 /// `expires_ms`), and the rig reads the worker's feedback every millisecond.
 const SHORTLY_US: u64 = 500_000;
 
+/// A real worker the host held up past its Controls queue ends itself,
+/// rightly unreadable, and exits 0: 32 readings a drain (`DRAIN_LIMIT` in
+/// privacy_bus.rs) at this producer's 5 ms ([`SAMPLE`]) is about 160 ms held
+/// up. The test's own producer was on time then, so only the worker's last
+/// word ([`Rig::tick_or_fail`]) says so (#9674: ARM64 run 48223689253, 9 Dec,
+/// and job 147081803070, 8 Dec, ended cleanly in 0.5 s with no stall seen).
+/// The lib's tests judge the same as a held-up attempt (#8466). So does a
+/// Controls state 50 ms old or more when the worker read it, with the
+/// producer on time: the fence names that check since #10035, and ARM64
+/// loop 48446526266 (10 Dec) ended one real-worker scenario on it in 1,043
+/// rounds under one load thread.
+const WORKER_HELD_UP: [&str; 3] = [
+    "Controls privacy drain overflow",
+    "privacy authority drain overflow",
+    "privacy Controls publisher/clock/order changed: already aged when read",
+];
+
 /// What the rig's failures read as when the worker fails closed: the
 /// worker's fault for a switch it can't read, a gap in the lease stream
 /// this rig reads, and the worker's clean end after either, seen as its
@@ -141,11 +158,9 @@ const SHORTLY_US: u64 = 500_000;
 /// the producer, 2 of 5 runs failed only as that refusal. A worker killed by
 /// a signal between the rig's `check_running` and its send reads as that
 /// refusal too, so under a producer stall such a crash is begun again; it
-/// still opens nothing (the reviewer on #2255). The worker's exit 1 is its
-/// error end, as on "authority snapshot has expired" when a granting
-/// authority lapses in a stall (`privacy_bus::DeniedLapse`): its process
-/// gone, its lease expires, so it fails closed too (train 1226's ARM64, a
-/// 410 ms stall; the first builder's 09:00 on #7814).
+/// still opens nothing (the reviewer on #2255). An error exit also ends publication, so the
+/// lease expires. A lapsed granting lease now produces a clean exit with
+/// a privacy_late fault, checked separately below.
 const FAIL_CLOSED: [&str; 5] = [
     lamp_voice::privacy_bus::UNREADABLE,
     "privacy lease stream lost continuity",
@@ -244,15 +259,56 @@ fn on_time(name: &str, scenario: impl Fn()) {
         let held = RUNNING.with(|running| running.borrow_mut().take());
         let text = failure_text(failure.as_ref());
         let closed = FAIL_CLOSED.iter().any(|fault| text.contains(fault));
-        match held.as_ref().and_then(HeldUp::producer_gap_at_failure) {
-            Some(gap_us) if closed && attempt < 3 => eprintln!(
+        let worker_held = WORKER_HELD_UP
+            .iter()
+            .copied()
+            .find(|fault| text.contains(fault));
+        match (
+            held.as_ref().and_then(HeldUp::producer_gap_at_failure),
+            worker_held,
+        ) {
+            (Some(gap_us), _) if closed && attempt < 3 => eprintln!(
                 "{name}: attempt {attempt} failed closed while the test's producer \
                  was held up {} ms: begun again",
                 gap_us / 1_000
             ),
+            (None, Some(fault)) if closed && attempt < 3 => eprintln!(
+                "{name}: attempt {attempt} failed closed as the host held its worker \
+                 up past its Controls queue ({fault}): begun again"
+            ),
             _ => panic::resume_unwind(failure),
         }
     }
+}
+
+/// [`on_time`] begins a scenario again when its worker ended itself as the
+/// host held it up past its Controls queue, which only the worker's last word
+/// says, and fails at once on a clean end for any other reason (#9674).
+#[test]
+fn a_worker_held_up_past_its_queue_is_begun_again_and_another_clean_end_fails() {
+    let ended = |word: &str| {
+        format!(
+            "Custom {{ kind: Other, error: EndedCleanly(\"privacy worker exited: exit status: 0\") }}; \
+             the worker's last word: Fault {{ code: \"{}{word}\" }}",
+            lamp_voice::privacy_bus::UNREADABLE
+        )
+    };
+    let attempts = AtomicU64::new(0);
+    on_time("held", || {
+        if attempts.fetch_add(1, Ordering::Relaxed) == 0 {
+            panic!("{}", ended("Controls privacy drain overflow"));
+        }
+    });
+    assert_eq!(attempts.load(Ordering::Relaxed), 2, "begun once again");
+    let other = AtomicU64::new(0);
+    let failed = panic::catch_unwind(AssertUnwindSafe(|| {
+        on_time("expired", || {
+            other.fetch_add(1, Ordering::Relaxed);
+            panic!("{}", ended("physical privacy source expired"));
+        })
+    }));
+    assert!(failed.is_err(), "another clean end fails");
+    assert_eq!(other.load(Ordering::Relaxed), 1, "and is not begun again");
 }
 
 /// [`on_time`] begins a scenario again when its worker's error end (exit 1)
@@ -771,10 +827,39 @@ impl Rig {
         }
     }
 
+    /// [`Self::tick`], or the scenario's failure with the worker's last word.
+    /// A worker that ends cleanly says why on its control channel first (an
+    /// unreadable switch is a `Fault`), but `tick` finds the exit before it
+    /// drains that channel. Two CI failures named no reason for that
+    /// (ARM64 run 48223689253 on 9 Dec, job 147081803070 on 8 Dec; #9674).
+    /// The error leads the text unchanged, so [`on_time`] reads it as before.
+    fn tick_or_fail(&mut self) -> Vec<MicrophonePrivacy> {
+        match self.tick() {
+            Ok(values) => values,
+            Err(error) => panic!("{error:?}; the worker's last word: {}", self.last_word()),
+        }
+    }
+
+    /// What the worker left on its control channel, for a failure's text only:
+    /// it takes every event, so call it once the scenario has failed.
+    fn last_word(&mut self) -> String {
+        let mut said = Vec::new();
+        if let Some(worker) = self.worker.as_mut() {
+            while let Ok(Some(event)) = worker.channels.control.receive::<WorkerEvent>() {
+                said.push(format!("{event:?}"));
+            }
+        }
+        if said.is_empty() {
+            "nothing".to_string()
+        } else {
+            said.join(", ")
+        }
+    }
+
     fn until(&mut self, predicate: impl Fn(&MicrophonePrivacy) -> bool) -> MicrophonePrivacy {
         let deadline = Instant::now() + WAIT;
         loop {
-            for value in self.tick().unwrap() {
+            for value in self.tick_or_fail() {
                 if predicate(&value) {
                     return value;
                 }
@@ -791,7 +876,7 @@ impl Rig {
         let until = Instant::now() + duration;
         let mut seen = 0;
         while Instant::now() < until {
-            for value in self.tick().unwrap() {
+            for value in self.tick_or_fail() {
                 check(&value);
                 seen += 1;
             }
@@ -802,7 +887,7 @@ impl Rig {
 
     fn observe_through(&mut self, at_us: u64, check: impl Fn(&MicrophonePrivacy)) {
         while monotonic_us() < at_us {
-            for value in self.tick().unwrap() {
+            for value in self.tick_or_fail() {
                 check(&value);
             }
             thread::sleep(Duration::from_millis(1));
@@ -846,10 +931,16 @@ impl Rig {
                     );
                 }
             }
-            assert!(
-                monotonic_us() < deadline_us,
-                "worker survived the expiry deadline"
-            );
+            // Its last word tells a worker the host held up from one whose
+            // ride a reading restarted (#9674: ARM64 job 148267279857, 9 Dec).
+            let now_us = monotonic_us();
+            if now_us >= deadline_us {
+                panic!(
+                    "worker survived the expiry deadline by {} us; the worker's last word: {}",
+                    now_us - deadline_us,
+                    self.last_word()
+                );
+            }
             thread::sleep(Duration::from_millis(1));
         };
         assert!(
@@ -1387,11 +1478,13 @@ fn the_real_worker_rides_a_900_ms_lapse_of_a_denied_lease() {
             rig.until(|value| value.physical_muted == Some(false));
             let until = Instant::now() + Duration::from_millis(900);
             while Instant::now() < until {
-                rig.worker
-                    .as_mut()
-                    .unwrap()
-                    .check_running()
-                    .expect("the worker ended on a lapse of a Denied lease");
+                if let Err(error) = rig.worker.as_mut().unwrap().check_running() {
+                    let said = rig.last_word();
+                    panic!(
+                        "the worker ended on a lapse of a Denied lease: {error:?}; \
+                         the worker's last word: {said}"
+                    );
+                }
                 // Its readings still come, as the wait takes them.
                 rig.feedback().unwrap();
                 // The leases are read on, as Ears reads them: left queued
@@ -1415,7 +1508,7 @@ fn the_real_worker_rides_a_900_ms_lapse_of_a_denied_lease() {
 }
 
 /// A lapse of a lease that grants the microphones still ends the real
-/// worker, as an error the restart guard counts, not as an unreadable switch.
+/// worker. It must report the lapsed lease before ending cleanly.
 #[test]
 fn a_lapse_of_a_granting_lease_still_ends_the_real_worker() {
     on_time(
@@ -1434,7 +1527,18 @@ fn a_lapse_of_a_granting_lease_still_ends_the_real_worker() {
                 );
                 thread::sleep(Duration::from_millis(5));
             };
-            assert!(!Worker::ended_cleanly(&ended), "{ended}");
+            assert!(Worker::ended_cleanly(&ended), "{ended}");
+            let worker = rig.worker.as_mut().unwrap();
+            let mut faults = Vec::new();
+            while let Some(event) = worker.channels.control.receive::<WorkerEvent>().unwrap() {
+                if let WorkerEvent::Fault { code } = event {
+                    faults.push(code);
+                }
+            }
+            assert_eq!(
+                faults,
+                ["privacy switch unreadable: privacy_late: privacy controller lease expired"]
+            );
             rig.worker.take();
         },
     );

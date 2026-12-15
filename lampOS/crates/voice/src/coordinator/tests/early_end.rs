@@ -399,7 +399,6 @@ impl CapturePeer {
                 break;
             };
             let frame = MicrophoneFrame {
-                held_back: 0,
                 raw: None,
                 linear: None,
                 epoch: 1,
@@ -679,7 +678,7 @@ struct Setup {
     service: Service,
     /// `LAMP_CUT_KEEPS_NAME=on` (#782).
     cut_keeps_name: bool,
-    /// `LAMP_FOLLOWS_ON=on` (#829).
+    /// follows on (#829).
     follows_on: bool,
     /// The speaker says what it played out and retires each answer's last
     /// block, so that an answer that plays settles ([`SpeakerPeer`]).
@@ -730,6 +729,12 @@ impl Setup {
     /// Every caller explicitly selects the same bounded scheduling allowance.
     /// The gate belongs to this conversation; unrelated fixtures retain 50 ms.
     fn run_with_privacy_tolerance(self) -> Session {
+        self.run_for_role("provider")
+    }
+
+    // Keep the scripted output identical while changing the active worker
+    // seen by the coordinator, just as a standby swap changes it.
+    fn run_for_role(self, role: &str) -> Session {
         // Check before any process, provider runtime or sample producer
         // starts: the scenario's logical clock is its own, entered below.
         require_no_outer_scenario_clock();
@@ -738,7 +743,7 @@ impl Setup {
         let dir = SessionDirectory::create().unwrap();
         let (capture, capture_peer_channels) = Worker::sleeping_fixture(&dir.path, "capture");
         let (speaker, speaker_peer_channels) = Worker::sleeping_fixture(&dir.path, "speaker");
-        let (provider, provider_peer_channels) = Worker::sleeping_fixture(&dir.path, "provider");
+        let (provider, provider_peer_channels) = Worker::sleeping_fixture(&dir.path, role);
         let (privacy, privacy_peer_channels) = Worker::sleeping_fixture(&dir.path, "privacy");
         // Every child has crossed its startup barrier. From here the
         // coordinator, its peers, the provider worker and the scripted
@@ -1328,6 +1333,56 @@ fn an_answer_that_arrives_before_the_lamp_is_sure_begins_at_that_moment() {
     assert_eq!(session.given_up(), 0);
 }
 
+#[test]
+fn only_the_active_agent_keeps_literal_answers_even_before_confirmation() {
+    let _one = one_session();
+    for (chat, role, early, words, agent) in [
+        ("agent", "second", None, "snake_case is valid.", true),
+        ("agent", "second", Some(200), "snake_case is valid.", true),
+        ("agent", "second", Some(200), "...", true),
+        ("agent", "second", None, "Let me look.", true),
+        (
+            "agent",
+            "provider",
+            Some(200),
+            "snake_case is valid.",
+            false,
+        ),
+        ("gemini", "second", None, "snake_case is valid.", false),
+    ] {
+        let previous =
+            second::TEST_ENVIRONMENT.replace(Some(vec![("LAMP_SECOND_CHAT", chat.into())]));
+        let look = TEST_FULL_LOOK.replace(Some("unused-agent-still".into()));
+        let session = Setup::lamp(
+            early,
+            4,
+            one_question,
+            Service {
+                words,
+                ..Service::answering_after(0)
+            },
+        )
+        .run_for_role(role);
+        TEST_FULL_LOOK.replace(look);
+        second::TEST_ENVIRONMENT.replace(previous);
+        session.ok();
+        if agent {
+            assert_eq!(session.seen.played(FIRST_ANSWER), 48, "{words}");
+            assert!(session.events("function_named").is_empty());
+            assert!(session.events("look_asked").is_empty());
+            if early.is_some() {
+                assert!(
+                    session.after_block(LAST, session.seen.first_played(FIRST_ANSWER).unwrap())
+                        >= 600
+                );
+            }
+        } else {
+            assert_eq!(session.outcomes(), ["nothing_said"]);
+            assert!(session.seen.chunks.is_empty());
+        }
+    }
+}
+
 /// One that opens with nothing said ("..."), before the lamp is sure: noted
 /// then, and ended unheard at that moment.
 #[test]
@@ -1629,6 +1684,54 @@ fn a_lone_lamp_and_a_pause_and_the_question_go_as_one_request() {
     assert_eq!(seen.played(FIRST_ANSWER), 12 * 4);
 }
 
+/// The anchored check's coordinator side (#9697), record-only: at each
+/// line's confirming moment its speech is told as spans before that moment,
+/// the same whether its end went early or not, and nothing else changes.
+#[test]
+fn a_lines_speech_is_told_as_spans_at_its_confirming_moment() {
+    let _one = one_session();
+    for early_ms in [Some(200), None] {
+        let session = Setup::lamp(
+            early_ms,
+            5,
+            bare_name_then_question,
+            Service::answering_after(900),
+        )
+        .run_with_privacy_tolerance();
+        session.ok();
+        let told = session.events("line_speech_shadow");
+        assert_eq!(told.len(), 1, "{early_ms:?}: {told:?}");
+        let told = told[0];
+        assert_eq!(told["end_sent_early"], early_ms.is_some(), "{told}");
+        assert_eq!(told["dropped"], 0, "{told}");
+        let spans: Vec<(u64, u64)> = told["spans_ms_before"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|span| (span[0].as_u64().unwrap(), span[1].as_u64().unwrap()))
+            .collect();
+        // "Lamp" and the question, apart: the pause between is longer than
+        // a word's own gaps.
+        assert_eq!(spans.len(), 2, "{early_ms:?}: {spans:?}");
+        let (name, question) = (spans[0], spans[1]);
+        assert!(name.0 > name.1 && name.1 > question.0 && question.0 > question.1);
+        let pause = name.1 - question.0;
+        assert!((300..1_000).contains(&pause), "pause {pause} ms");
+        // The lamp is sure once the quiet after the question is long enough.
+        assert!(
+            (400..900).contains(&question.1),
+            "confirmed {} ms after the question",
+            question.1
+        );
+        assert_eq!(
+            told["speech_ms"],
+            (name.0 - name.1) + (question.0 - question.1),
+            "{told}"
+        );
+        assert_eq!(session.events("local_endpoint").len(), 1);
+    }
+}
+
 /// With the option off every message to the service and every record is
 /// what it was: the end at the 600 ms decision, the same requests, and no
 /// record or field of the option's.
@@ -1923,7 +2026,7 @@ fn question_then_one_twenty_two_seconds_on(block: u64) -> f32 {
 }
 
 /// #829, the first builder at 09:01, and El on #1278: with
-/// `LAMP_FOLLOWS_ON=on` an answer that plays to its end starts the clock in
+/// follows on an answer that plays to its end starts the clock in
 /// the coordinator. A question begun about 12 s after its last sound is
 /// marked in its record and sent with the note beside it; one about 22 s
 /// after is not. Without the switch neither is.

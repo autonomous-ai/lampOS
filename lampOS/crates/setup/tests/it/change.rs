@@ -43,6 +43,27 @@ fn the_persons_name_is_written_as_setup_writes_it_and_an_empty_one_removes_it() 
 /// when none is chosen, and a change of the energy alone restarts nothing;
 /// clearing the words removes it; 0 and 6 are refused with nothing written.
 #[test]
+fn a_failed_energy_write_cannot_publish_new_character_words() {
+    let root = Root::new();
+    let config = root.config();
+    let energy = change::beside_language(&config, "energy");
+    let character = change::beside_language(&config, "character");
+    fs::create_dir_all(&energy).unwrap();
+    for previous in [None, Some("previous")] {
+        if let Some(words) = previous {
+            fs::write(&character, words).unwrap();
+        }
+        let (_, done) = answer(
+            r#"{"character":{"text":"private","energy":2}}"#,
+            &config,
+            true,
+        );
+        assert!(done.is_none());
+        assert_eq!(fs::read_to_string(&character).ok().as_deref(), previous);
+    }
+}
+
+#[test]
 fn the_energy_is_kept_with_the_words_and_restarts_nothing() {
     let root = Root::new();
     let config = root.config();
@@ -692,6 +713,79 @@ fn the_dev_monitor_writes_lamp_peeks_drop_in_and_the_reset_forgets_it() {
     );
 }
 
+/// The owner's Loudness boost (`speaker_boost`): on writes the speaker
+/// unit's drop-in, exactly its text, 0644, and asks for the pins to run
+/// again only when it changed; off removes it and asks the same; anything
+/// but one boolean is refused; the product's path is the one the reset
+/// forgets.
+#[test]
+fn the_loudness_boost_writes_the_speakers_drop_in_and_the_reset_forgets_it() {
+    let root = Root::new();
+    let config = root.config();
+    let dropin = &config.speaker_boost_dropin;
+    let (reply, done) = answer(r#"{"speaker_boost": false}"#, &config, true);
+    assert_eq!(reply, json!({"done": {"on": false}}));
+    let done = done.unwrap();
+    assert!(!done.restart_speaker);
+    assert_eq!(done.said, "Loudness boost is off already");
+    assert!(!dropin.exists());
+    let (reply, done) = answer(r#"{"speaker_boost": true}"#, &config, true);
+    assert_eq!(reply, json!({"done": {"on": true}}));
+    let done = done.unwrap();
+    assert!(
+        done.restart_speaker
+            && !done.restart_voice
+            && !done.restart_control
+            && !done.restart_peek
+            && !done.restart_schedule
+            && !done.restart_ears
+    );
+    assert_eq!(done.said, "Loudness boost is on");
+    assert_eq!(
+        fs::read_to_string(dropin).unwrap(),
+        lamp_msgs::speaker_boost::DROPIN_TEXT
+    );
+    assert_eq!(mode(dropin), 0o644);
+    assert_eq!(fs::read_dir(dropin.parent().unwrap()).unwrap().count(), 1);
+    // On again: nothing changed, nothing to run.
+    let (_, done) = answer(r#"{"speaker_boost": true}"#, &config, true);
+    let done = done.unwrap();
+    assert!(!done.restart_speaker);
+    assert_eq!(done.said, "Loudness boost is on already");
+    let (reply, done) = answer(r#"{"speaker_boost": false}"#, &config, true);
+    assert_eq!(reply, json!({"done": {"on": false}}));
+    assert!(done.unwrap().restart_speaker);
+    assert!(!dropin.exists());
+    for line in [r#"{"speaker_boost": "on"}"#, r#"{"speaker_boost": null}"#] {
+        let (reply, done) = answer(line, &config, true);
+        assert_eq!(
+            reply,
+            json!({"refused": "speaker_boost must be true or false"}),
+            "{line}"
+        );
+        assert!(done.is_none());
+    }
+    let own: Config =
+        serde_json::from_str(include_str!("../../fixtures/serve-own-page.json")).unwrap();
+    assert_eq!(
+        own.speaker_boost_dropin,
+        std::path::Path::new(lamp_msgs::speaker_boost::DROPIN)
+    );
+    for plan in [
+        include_str!("../../fixtures/reset-plan-product.json"),
+        include_str!("../../fixtures/reset-plan-example.json"),
+    ] {
+        let plan: Value = serde_json::from_str(plan).unwrap();
+        assert!(
+            plan["wipe"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|w| w == lamp_msgs::speaker_boost::DROPIN)
+        );
+    }
+}
+
 /// The owner's Auto update (`update.auto`, #8769): off writes lamp-update's
 /// off mark, 0644, on removes it; nothing restarts; anything but one boolean
 /// is refused; the product's path is lamp-update's, and the reset forgets it.
@@ -745,6 +839,85 @@ fn auto_update_off_writes_lamp_updates_mark_and_on_and_the_reset_remove_it() {
             .unwrap()
             .iter()
             .any(|w| w == lamp_msgs::AUTO_UPDATE_OFF)
+    );
+}
+
+/// The owner's quiet hours (`quiet.set`): a window kept as one line, 0644,
+/// where every part reads it; off removes it; nothing restarts; a bad
+/// window refused with nothing written; the product's path is the one the
+/// parts read, and the reset forgets it.
+#[test]
+fn quiet_hours_are_kept_as_one_line_and_off_and_the_reset_remove_them() {
+    let root = Root::new();
+    let config = root.config();
+    let file = &config.quiet_hours;
+    let (reply, done) = answer(r#"{"quiet_hours": "off"}"#, &config, true);
+    assert_eq!(
+        reply,
+        json!({"done": {"on": false, "from": "22:00", "to": "07:00"}})
+    );
+    assert_eq!(done.unwrap().said, "quiet hours are off already");
+    assert!(!file.exists());
+    let (reply, done) = answer(r#"{"quiet_hours": "23:30-06:15"}"#, &config, true);
+    assert_eq!(
+        reply,
+        json!({"done": {"on": true, "from": "23:30", "to": "06:15"}})
+    );
+    let done = done.unwrap();
+    assert_eq!(done.said, "quiet hours are 23:30 to 06:15 local");
+    assert!(
+        !done.restart_voice
+            && !done.restart_control
+            && !done.restart_peek
+            && !done.restart_schedule
+            && !done.restart_ears
+    );
+    assert_eq!(fs::read_to_string(file).unwrap(), "23:30-06:15\n");
+    assert_eq!(mode(file), 0o644);
+    assert_eq!(
+        lamp_local_time::quiet_window_in(file),
+        Some(lamp_local_time::QuietWindow {
+            from: 1410,
+            to: 375
+        })
+    );
+    let (_, done) = answer(r#"{"quiet_hours": "23:30-06:15"}"#, &config, true);
+    assert_eq!(
+        done.unwrap().said,
+        "quiet hours are 23:30 to 06:15 local already"
+    );
+    for line in [
+        r#"{"quiet_hours": "22:00-22:00"}"#,
+        r#"{"quiet_hours": "10pm-7am"}"#,
+        r#"{"quiet_hours": true}"#,
+        r#"{"quiet_hours": null}"#,
+    ] {
+        let (reply, done) = answer(line, &config, true);
+        assert_eq!(
+            reply,
+            json!({"refused": change::QUIET_HOURS_REFUSED}),
+            "{line}"
+        );
+        assert!(done.is_none());
+    }
+    assert_eq!(fs::read_to_string(file).unwrap(), "23:30-06:15\n");
+    let (reply, _) = answer(r#"{"quiet_hours": "off"}"#, &config, true);
+    assert_eq!(reply["done"]["on"], json!(false));
+    assert!(!file.exists());
+    let own: Config =
+        serde_json::from_str(include_str!("../../fixtures/serve-own-page.json")).unwrap();
+    assert_eq!(
+        own.quiet_hours,
+        std::path::Path::new(lamp_local_time::QUIET_HOURS_FILE)
+    );
+    let plan: Value =
+        serde_json::from_str(include_str!("../../fixtures/reset-plan-product.json")).unwrap();
+    assert!(
+        plan["wipe"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|w| w == lamp_local_time::QUIET_HOURS_FILE)
     );
 }
 
@@ -812,7 +985,7 @@ fn a_zone_is_written_as_setup_writes_it_and_only_a_new_one_restarts_schedule() {
 fn a_language_is_written_and_only_a_new_one_restarts_the_voice() {
     let root = Root::new();
     let config = root.config();
-    for code in ["vi", "ja", "zh", "ko", "fr", "da", "en"] {
+    for code in ["vi", "ja", "zh", "ko", "fr", "da", "es", "en"] {
         let (reply, done) = answer(&json!({"language": code}).to_string(), &config, true);
         assert_eq!(reply, json!({"done": {"language": code}}));
         let done = done.unwrap();
@@ -838,7 +1011,7 @@ fn a_language_is_written_and_only_a_new_one_restarts_the_voice() {
         let (reply, done) = answer(&json!({ "language": bad }).to_string(), &config, true);
         assert_eq!(
             reply,
-            json!({"refused": "language must be one of en, vi, ja, zh, ko, fr, da"}),
+            json!({"refused": "language must be one of en, vi, ja, zh, ko, fr, da, es"}),
             "{bad}"
         );
         assert!(done.is_none());

@@ -183,35 +183,27 @@ fn two_expression_processes_cannot_own_one_bus() {
 }
 
 #[test]
-fn the_voices_remarks_are_read_only_with_the_remark_glance() {
-    // #4175: off unless `LAMP_REMARK_GLANCE=on`.
+fn expression_does_not_subscribe_to_remarks() {
     use lamp_msgs::VoiceRemarked;
     let root = Root::new();
     let bus = Bus::new(&root.0).unwrap();
-    let service = runtime::Service::new(&bus, Catalogue::builtin(), false, "test").unwrap();
+    let _service = runtime::Service::new(&bus, Catalogue::builtin(), false, "test").unwrap();
     assert!(
         bus.subscribers(VoiceRemarked::TOPIC)
             .unwrap_or_default()
             .is_empty()
     );
-    let _service = service.with_remark_glance(&bus).unwrap();
-    assert_eq!(bus.subscribers(VoiceRemarked::TOPIC).unwrap().len(), 1);
 }
 
 #[test]
-fn a_remark_is_aged_by_wall_time() {
+fn a_remark_is_not_an_expression_input() {
     let mut item = message(
         "voice/remarked",
         "lamp_msgs/VoiceRemarked",
         serde_json::json!({"request":7}),
     );
     item.header.kind = Kind::Event;
-    let input = runtime::input_from_message(&item, 500_000, 1_020, "test", 3).unwrap();
-    let lamp_expression::Input::Remarked { stamp, value } = input else {
-        panic!("not a remark: {input:?}");
-    };
-    assert_eq!(stamp.at_us, 480_000);
-    assert_eq!(value.request, 7);
+    assert!(runtime::input_from_message(&item, 500_000, 1_020, "test", 3).is_err());
 }
 
 fn message(topic: &str, kind: &str, payload: serde_json::Value) -> Message {
@@ -1263,44 +1255,6 @@ fn without_a_pause_said_expression_asks_exactly_as_before() {
     assert_eq!(asked(None), asked(Some(false)));
 }
 
-/// #830, through the service: the same fresh "offline" on `lamp/online`
-/// leaves a service without `--offline-face` drawing listening as ready, and
-/// makes the opted-in service draw it as unavailable.
-#[test]
-fn only_a_service_with_the_offline_face_draws_listening_unavailable_when_offline() {
-    let face = |offline_face: bool| {
-        let root = Root::new();
-        let (bus, _) = bus_on_its_own_clocks(&root.0);
-        let mut service = runtime::Service::new(&bus, Catalogue::builtin(), true, "test").unwrap();
-        if offline_face {
-            service = service.with_offline_face(&bus);
-        }
-        bus.publisher_declared(
-            lamp_msgs::Online::TOPIC,
-            &lamp_msgs::Online::declaration(),
-            "health",
-        )
-        .unwrap()
-        .publish_json(
-            1,
-            &lamp_msgs::Online {
-                online: Some(false),
-                from: "voice".into(),
-                down_for_s: Some(12),
-            },
-        )
-        .unwrap();
-        let wall = populate(&bus, 10_000_000);
-        service
-            .step(|| 10_000_000, wall)
-            .light
-            .expect("a light request")
-            .face
-    };
-    assert_eq!(face(false), lamp_msgs::ExpressionFace::Listening);
-    assert_eq!(face(true), lamp_msgs::ExpressionFace::Unavailable);
-}
-
 /// #711: with `--head-touch`, a request from the head is weighed with the
 /// last `voice/privacy` said: closed, unknown or invalid counts as closed
 /// however late (no sender's trouble reads as open, the reviewer on #1282
@@ -1376,44 +1330,6 @@ fn a_closed_switch_reads_from_the_last_privacy_lease_said() {
     }
     out.publish_json(9, &lease(9, None)).unwrap();
     assert!(runtime::privacy_muted_in(latest()));
-}
-
-/// #830: `--offline-face` reads `lamp/online`: only a fresh, valid "offline"
-/// counts; online, unknown or nothing published does not.
-#[test]
-fn offline_face_reads_only_a_fresh_offline_from_lamp_online() {
-    let root = Root::new();
-    let bus = Bus::new(&root.0).unwrap();
-    assert!(!runtime::offline_in(
-        bus.latest(lamp_msgs::Online::TOPIC).unwrap()
-    ));
-    let mut out = bus
-        .publisher_declared(
-            lamp_msgs::Online::TOPIC,
-            &lamp_msgs::Online::declaration(),
-            "health",
-        )
-        .unwrap();
-    for (online, from, down, offline) in [
-        (Some(false), "voice", Some(12), true),
-        (Some(true), "voice", None, false),
-        (None, "", None, false),
-    ] {
-        out.publish_json(
-            1,
-            &lamp_msgs::Online {
-                online,
-                from: from.into(),
-                down_for_s: down,
-            },
-        )
-        .unwrap();
-        assert_eq!(
-            runtime::offline_in(bus.latest(lamp_msgs::Online::TOPIC).unwrap()),
-            offline,
-            "{online:?}"
-        );
-    }
 }
 
 /// #1670: the service takes the lamp's one breath and its liveliness from

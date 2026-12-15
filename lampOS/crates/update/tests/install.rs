@@ -1030,11 +1030,11 @@ fn a_kept_drop_in_that_turns_lamp_cloud_off_is_named_and_kept() {
     let kept = [
         (
             old,
-            "[Service]\nEnvironment=LAMP_CLOUD_OFFLINE_WILL=on \"LAMP_CLOUD=off\"\n",
+            "[Service]\nEnvironment=LAMP_ATTACHMENTS=on \"LAMP_CLOUD=off\"\n",
         ),
         (
             "/etc/systemd/system/lamp-cloud.service.d/on.conf",
-            "[Service]\nEnvironment=LAMP_CLOUD_OFFLINE_WILL=on LAMP_OFFICE=off\n",
+            "[Service]\nEnvironment=LAMP_ATTACHMENTS=on LAMP_OFFICE=off\n",
         ),
         (
             "/etc/systemd/system/lamp-voice.service.d/30-local.conf",
@@ -1157,7 +1157,7 @@ fn an_edited_setting_or_environment_file_that_turns_a_switch_off_is_named() {
         ),
     )
     .unwrap();
-    fs::write(lamp.on(file), "LAMP_SKILLS_PAGE=\"\"\nLAMP_OFFICE=off\n").unwrap();
+    fs::write(lamp.on(file), "LAMP_SKILL_UPLOAD=\"\"\nLAMP_OFFICE=off\n").unwrap();
     lamp.said.clear();
     lamp.install().unwrap();
     assert_eq!(
@@ -1167,10 +1167,10 @@ fn an_edited_setting_or_environment_file_that_turns_a_switch_off_is_named() {
                 "edited setting {env}, read by lamp-cloud.service, turns LAMP_CLOUD off (\"off\"); the product sets it on"
             ),
             format!(
-                "environment file {file}, read by lamp-cloud.service, turns LAMP_SKILLS_PAGE off (\"\"); the product sets it on"
+                "edited setting {env}, read by lamp-cloud.service, turns LAMP_SKILLS_STORE off (\"off\"); the product sets it on"
             ),
             format!(
-                "edited setting {env}, read by lamp-cloud.service, turns LAMP_SKILLS_STORE off (\"off\"); the product sets it on"
+                "environment file {file}, read by lamp-cloud.service, turns LAMP_SKILL_UPLOAD off (\"\"); the product sets it on"
             ),
             format!(
                 "edited setting {env}, read by lamp-skills-manage@.service, turns LAMP_SKILLS_STORE off (\"off\"); the product sets it on"
@@ -1549,10 +1549,16 @@ fn every_part_of_the_lamp_waits_for_setups_marker_itself() {
             assert!(path.contains(&format!("PathExists={SETUP_DONE}").as_str()));
             assert!(path.contains(&"Unit=lampos.target"));
         } else {
-            assert!(
-                !text.contains("lampos-setup"),
-                "{name} is outside the target and names setup"
-            );
+            // Neither setup's marker and the folder it is in, nor the path
+            // unit that waits for it. A helper's own run folder
+            // (`/run/lampos-setup-keys`, where the keys helper keeps the
+            // restarts a change still owes) is not setup's state.
+            for setups in ["/var/lib/lampos-setup", "lampos-setup-done"] {
+                assert!(
+                    !text.contains(setups),
+                    "{name} is outside the target and names setup ({setups})"
+                );
+            }
         }
     }
     assert_eq!(gated.len(), 34, "{gated:?}");
@@ -1561,18 +1567,6 @@ fn every_part_of_the_lamp_waits_for_setups_marker_itself() {
     }
     let page = include_str!("../../../docs/install.md");
     assert!(page.contains(&format!("`{condition}`")));
-}
-
-/// #5758: recovery is on in the product (the first builder's yes, 11 Nov),
-/// so a lamp whose saved network is gone opens setup's hotspot instead of
-/// needing a reset.
-#[test]
-fn the_product_turns_wifi_recovery_on() {
-    let (_, unit) = PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "lamp-setup-recover.service")
-        .unwrap();
-    assert!(section(unit, "Service").contains(&"Environment=LAMP_WIFI_RECOVERY=on"));
 }
 
 /// #2848: every start of the voice starts the waking face again, so a
@@ -1599,7 +1593,6 @@ fn every_start_of_the_voice_starts_the_waking_face() {
             .any(|line| line.starts_with("PartOf="))
     );
     assert!(section(waking, "Service").contains(&"Restart=no"));
-    assert!(section(waking, "Service").contains(&"Environment=LAMP_WAKING_FACE=on"));
 }
 
 /// #3710: each product unit that runs as root has the sandbox its work
@@ -1708,7 +1701,6 @@ fn the_product_keeps_nothing_personal_while_nobody_is_known() {
         "Environment=LAMP_MEMORY_SOCKET=/run/lampos-memory/memory.sock",
         "Environment=LAMP_MEMORY_PERSONAL_NEEDS_FACE=on",
         "Environment=LAMP_MEMORY_ROOM_NOT_ASKER=on",
-        "Environment=LAMP_MEMORY_FORGET_ASKS=on",
     ] {
         assert!(service.contains(&line), "the voice lacks {line}");
     }
@@ -1788,6 +1780,42 @@ fn the_product_mirrors_memory_into_the_tiers_as_shadow() {
     }
 }
 
+/// Meaning search is on in the product (#9388): `LAMP_MEMORY_SEMANTIC=on` set
+/// once in lamp-memory's unit, which embeds and finds, and once in
+/// lamp-voice's, whose recall asks it. No other unit
+/// sets it, and lamp-memory reads them only with `--memory-days`.
+#[test]
+fn the_product_finds_memory_by_meaning() {
+    let both = ["lamp-memory.service", "lamp-voice.service"];
+    for (switch, units) in [("LAMP_MEMORY_SEMANTIC", both.as_slice())] {
+        let line = format!("Environment={switch}=on");
+        let key = format!("Environment={switch}=");
+        for (unit, text) in install::PRODUCT {
+            let set: Vec<&str> = section(text, "Service")
+                .into_iter()
+                .filter(|set| set.starts_with(&key))
+                .collect();
+            let want = if units.contains(unit) {
+                vec![line.as_str()]
+            } else {
+                vec![]
+            };
+            assert_eq!(set, want, "{unit}: {switch}");
+        }
+    }
+    let memory = install::PRODUCT
+        .iter()
+        .find(|(unit, _)| *unit == "lamp-memory.service")
+        .unwrap()
+        .1;
+    assert!(
+        section(memory, "Service")
+            .iter()
+            .any(|line| line.starts_with("ExecStart=") && line.contains(" --memory-days")),
+        "meaning search needs --memory-days"
+    );
+}
+
 /// The nightly pass is on in the product, with patterns and feelings (the
 /// memory owner's call on 5 Nov): it needs the memory's socket, Days and
 /// the second route's relay, which the unit sets too, and lamp-memory's
@@ -1854,6 +1882,81 @@ fn the_product_writes_a_weekly_chapter() {
     );
 }
 
+/// The measured memory profile's batch 1 is on in the product (#9674): each
+/// setting whose code is on lamp-voice, as the corpus ON arms ran it (its ROW
+/// owed on the 1211 night ON arm, which sets these 9 via env), set exactly once in its own unit's
+/// `[Service]` and named by no other product unit.
+/// `LAMP_MEMORY_NIGHTLY_SETTLE` stays in no unit until Reviewer-three's two
+/// post-merge P2s on #9772 are fixed. `LAMP_OWNER_AWAY_KEEP` turns on with
+/// #9565 (owner-away fail-closed) after that PR's own row, not here.
+#[test]
+fn the_product_runs_the_measured_memory_profile() {
+    for (want, line) in [
+        ("lamp-voice.service", "LAMP_MEMORY_HITS_JOURNAL=on"),
+        ("lamp-voice.service", "LAMP_MEMORY_HITS_TOLD=on"),
+        ("lamp-voice.service", "LAMP_MEMORY_NOTE_NIGHTLY_SUMMARY=on"),
+        ("lamp-voice.service", "LAMP_MEMORY_NOTE_ABOUT_MOST=640"),
+        ("lamp-voice.service", "LAMP_MEMORY_NIGHTLY_SUMMARY=on"),
+        ("lamp-voice.service", "LAMP_NIGHTLY_ANY_QUIET=on"),
+        ("lamp-voice.service", "LAMP_MEMORY_HITS_WITHIN_MS=400"),
+    ] {
+        let set = format!("Environment={line}");
+        let switch = format!("{}=", line.split_once('=').unwrap().0);
+        for (unit, text) in install::PRODUCT {
+            let on = section(text, "Service")
+                .iter()
+                .filter(|have| **have == set)
+                .count();
+            let named = text
+                .lines()
+                .filter(|have| !have.starts_with('#') && have.contains(&switch))
+                .count();
+            let expected = usize::from(*unit == want);
+            assert_eq!(on, expected, "{unit}: {set}");
+            assert_eq!(named, expected, "{unit}: {switch}");
+        }
+    }
+    for (unit, text) in install::PRODUCT {
+        assert!(
+            !text
+                .lines()
+                .any(|have| !have.starts_with('#') && have.contains("LAMP_MEMORY_NIGHTLY_SETTLE")),
+            "{unit} sets LAMP_MEMORY_NIGHTLY_SETTLE (#9772's P2s first)"
+        );
+    }
+}
+
+/// #9774's about-me note, narrowed to an ask about the asker as a whole and
+/// told beside the search (BOUNDS-AUDIT 8 Dec, item 4), is on in the
+/// product: each line set exactly once in the voice's unit, and named by no
+/// other product unit.
+#[test]
+fn the_product_voice_unit_tells_a_whole_about_me_ask() {
+    for line in [
+        "Environment=LAMP_MEMORY_ABOUT_ME_TOLD=on",
+        "Environment=LAMP_MEMORY_ABOUT_ME_NARROW=on",
+    ] {
+        let switch = line
+            .strip_prefix("Environment=")
+            .and_then(|set| set.split_once('='))
+            .unwrap()
+            .0;
+        for (unit, text) in install::PRODUCT {
+            let on = section(text, "Service")
+                .iter()
+                .filter(|set| **set == line)
+                .count();
+            let mentioned = text
+                .lines()
+                .filter(|set| !set.starts_with('#') && set.contains(switch))
+                .count();
+            let want = usize::from(*unit == "lamp-voice.service");
+            assert_eq!(on, want, "{unit}: {line}");
+            assert_eq!(mentioned, want, "{unit}: {switch}");
+        }
+    }
+}
+
 /// What a caller said before their face was known becomes theirs once it is
 /// (`LAMP_MEMORY_FOLLOWS_FACE`, #2176): the memory owner's call on 4 Nov. It
 /// moves nothing without the Days memory, the second route and the eyes'
@@ -1893,7 +1996,7 @@ fn the_product_lets_what_a_caller_said_follow_their_face() {
     );
 }
 
-/// The owner's two yeses from the app (`LAMP_APP_CONSENT`, #5500): on in
+/// The owner's two yeses from the app (#5500): on in
 /// the product since the first builder's yes on 9 Nov, once each set was a
 /// compare-and-set on the key's revision, so a retry of an old yes after a
 /// later "no" at the lamp changes nothing. Taken only with `LAMP_CLOUD=on`, which the
@@ -1908,7 +2011,6 @@ fn the_product_takes_the_owners_yeses_from_the_app() {
     let service = section(cloud, "Service");
     for line in [
         "Environment=LAMP_CLOUD=on",
-        "Environment=LAMP_APP_CONSENT=on",
         "Environment=LAMP_SETTINGS_CHANGE=on",
     ] {
         assert!(service.contains(&line), "lamp-cloud lacks {line}");
@@ -1943,12 +2045,8 @@ fn the_product_rides_a_short_privacy_gap() {
         .unwrap()
         .1;
     let service = section(voice, "Service");
-    for line in [
-        "Environment=LAMP_PRIVACY_RIDES_STALL=on",
-        "Environment=LAMP_PRIVACY_GAP_RIDE=on",
-    ] {
-        assert!(service.contains(&line), "the voice lacks {line}");
-    }
+    let line = "Environment=LAMP_PRIVACY_RIDES_STALL=on";
+    assert!(service.contains(&line), "the voice lacks {line}");
 }
 
 /// The privacy light's look from the app (`LAMP_PRIVACY_LIGHT`, #8696) is
@@ -1990,15 +2088,8 @@ fn the_product_lets_the_app_pick_the_privacy_lights_look() {
     );
 }
 
-/// CAM++ one way only (`LAMP_SAME_VOICE_CONFIRMS`, the memory owner's
-/// decision of 4 Nov) stays off in the product: the lead's ruling of 11 Nov
-/// (#1711) keeps the lead's 20 Oct ruling, as CAM++'s weights are trained on
-/// VoxCeleb, whose training data is not cleared for commercial use. It turns
-/// on only with a speaker model whose training data is cleared. No product
-/// unit, nor the generic voice, sets it or its bar; the voice keeps the
-/// services-only prints.
 #[test]
-fn the_product_voice_does_not_confirm_the_known_person_by_their_voice() {
+fn the_product_limits_voice_prints_to_services() {
     let unit = |name: &str| {
         install::PRODUCT
             .iter()
@@ -2017,50 +2108,59 @@ fn the_product_voice_does_not_confirm_the_known_person_by_their_voice() {
             "the voice lacks {line}"
         );
     }
-    assert!(
-        !voice
-            .iter()
-            .any(|set| set.starts_with("Environment=LAMP_SAME_VOICE_CONFIRM")),
-        "the lead's 11 Nov ruling (#1711): off until a speaker model whose training data is cleared for commercial use"
-    );
-    for other in [
-        "lamp-voice.service",
-        "lamp-cloud.service",
-        "lamp-update.service",
-        "lamp-services.service",
-    ] {
-        assert!(!unit(other).contains("LAMP_SAME_VOICE_CONFIRM"), "{other}");
-    }
-    let generic = include_str!("../../../deploy/units/lamp-voice.service");
-    assert!(
-        !generic.contains("LAMP_SAME_VOICE_CONFIRMS"),
-        "the generic voice"
-    );
 }
 
-/// A don't-know about the person's own kept thing recalls first
-/// (`LAMP_MEMORY_DONT_KNOW_RECALLS`, task C57): the memory owner's call on
-/// 5 Nov, after lamp-06c1 said "I don't remember any holiday plans" without
-/// calling recall (C56).
+/// `about_me` answers up to 24 lines (`LAMP_MEMORY_ABOUT_ME_MORE`, #9388): set
+/// `=on` exactly once in lamp-memory's unit, which reads it from its own
+/// environment, and named by no other product unit (the voice passes
+/// nothing).
 #[test]
-fn the_product_recalls_before_a_dont_know() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "lamp-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    assert!(
-        service.contains(&"Environment=LAMP_MEMORY_DONT_KNOW_RECALLS=on"),
-        "the voice lacks LAMP_MEMORY_DONT_KNOW_RECALLS"
-    );
+fn the_product_memory_unit_turns_about_me_more_on() {
+    const SWITCH: &str = "LAMP_MEMORY_ABOUT_ME_MORE";
+    let line = format!("Environment={SWITCH}=on");
+    for (unit, text) in install::PRODUCT {
+        let on = section(text, "Service")
+            .iter()
+            .filter(|set| **set == line)
+            .count();
+        let mentioned = text
+            .lines()
+            .filter(|set| !set.starts_with('#') && set.contains(SWITCH))
+            .count();
+        let want = usize::from(*unit == "lamp-memory.service");
+        assert_eq!(on, want, "{unit}: {line}");
+        assert_eq!(mentioned, want, "{unit}: {SWITCH}");
+    }
+}
+
+/// `about_me` answers fact and thread lines too (`LAMP_MEMORY_ABOUT_ME_THREADS`, #9774): set
+/// `=on` exactly once in lamp-memory's unit, which reads it from its own
+/// environment, and named by no other product unit (the voice passes
+/// nothing).
+#[test]
+fn the_product_memory_unit_turns_about_me_threads_on() {
+    const SWITCH: &str = "LAMP_MEMORY_ABOUT_ME_THREADS";
+    let line = format!("Environment={SWITCH}=on");
+    for (unit, text) in install::PRODUCT {
+        let on = section(text, "Service")
+            .iter()
+            .filter(|set| **set == line)
+            .count();
+        let mentioned = text
+            .lines()
+            .filter(|set| !set.starts_with('#') && set.contains(SWITCH))
+            .count();
+        let want = usize::from(*unit == "lamp-memory.service");
+        assert_eq!(on, want, "{unit}: {line}");
+        assert_eq!(mentioned, want, "{unit}: {SWITCH}");
+    }
 }
 
 /// After ten quiet minutes the next turn asks the memory's note again
-/// (`LAMP_MEMORY_REOPEN_QUIET`, #1693 (1), C20): the owner's yes on 16 Nov,
-/// so the same person back the next morning can be asked after an open
-/// thread. It does anything only with Days, the second route and threads,
-/// which the unit sets too.
+/// (#1693 (1), C20, always since 11 Dec): the owner's yes on 16 Nov, so the
+/// same person back the next morning can be asked after an open thread. It
+/// does anything only with Days, the second route and threads, which the
+/// unit sets.
 #[test]
 fn the_product_asks_the_note_again_after_a_quiet() {
     let voice = install::PRODUCT
@@ -2070,7 +2170,6 @@ fn the_product_asks_the_note_again_after_a_quiet() {
         .1;
     let service = section(voice, "Service");
     for line in [
-        "Environment=LAMP_MEMORY_REOPEN_QUIET=on",
         "Environment=LAMP_MEMORY_DAYS=on",
         "Environment=LAMP_VOICE_ROUTE=second",
         "Environment=LAMP_MEMORY_THREADS=on",
@@ -2105,7 +2204,7 @@ fn the_product_takes_back_a_doubted_keep() {
 
 /// An unsure line is simply not kept, and nothing is asked, in the
 /// product (`LAMP_MEMORY_UNSURE_NOT_KEPT`, #7739): the product owner's
-/// no-asks rule of 18 Nov. The near word's ask stays out of it.
+/// no-asks rule of 18 Nov.
 #[test]
 fn the_product_keeps_no_unsure_line_and_asks_nothing() {
     let voice = install::PRODUCT
@@ -2118,29 +2217,27 @@ fn the_product_keeps_no_unsure_line_and_asks_nothing() {
         service.contains(&"Environment=LAMP_MEMORY_UNSURE_NOT_KEPT=on"),
         "the voice lacks LAMP_MEMORY_UNSURE_NOT_KEPT"
     );
-    assert!(
-        !service
-            .iter()
-            .any(|line| line.starts_with("Environment=LAMP_MEMORY_ASK_NEAR_HEARD")),
-        "the voice asks about a near word"
-    );
 }
 
-/// "Forget that" right after a keep forgets that keep in the product
-/// (C88, #5022): the memory owner's call on 5 Nov, after lamp-06c1 answered
-/// a bare "forget that" after the umbrella keep in words two days running.
+/// A recall turn's exchange is kept in the product (#9797): a finished
+/// exchange waits briefly for a busy context (`LAMP_MEMORY_EXCHANGE_WAIT`)
+/// and the next session opens fresh before the 64-source bound
+/// (`LAMP_MEMORY_RENEW_BEFORE_BOUND`, with `LAMP_MEMORY_JOURNAL_RESUMES`).
 #[test]
-fn the_product_forgets_what_was_just_kept() {
+fn the_product_keeps_a_recall_turns_exchange() {
     let voice = install::PRODUCT
         .iter()
         .find(|(unit, _)| *unit == "lamp-voice.service")
         .unwrap()
         .1;
     let service = section(voice, "Service");
-    assert!(
-        service.contains(&"Environment=LAMP_MEMORY_FORGET_JUST_KEPT=on"),
-        "the voice lacks LAMP_MEMORY_FORGET_JUST_KEPT"
-    );
+    for line in [
+        "Environment=LAMP_MEMORY_EXCHANGE_WAIT=on",
+        "Environment=LAMP_MEMORY_RENEW_BEFORE_BOUND=on",
+        "Environment=LAMP_MEMORY_JOURNAL_RESUMES=on",
+    ] {
+        assert!(service.contains(&line), "the voice lacks {line}");
+    }
 }
 
 /// An app's live context line (#8228, beside LAMP_APP_REMEMBER in
@@ -2191,33 +2288,28 @@ fn the_product_keeps_no_apps_fact_until_the_memory_corpus_gain() {
     );
 }
 
-/// The memory's corrections, forget-about and recall v2 are on in the
-/// product (#2510, #2176): each passed its check on lamp-06c1 on 4 Nov
-/// (build 10012): "green now, not violet" with `replaces`, both bicycle
-/// things forgotten with the coffee kept, and "last week" a span answer.
+/// The memory's corrections are on in the product (#2510): it passed its
+/// check on lamp-06c1 on 4 Nov (build 10012), "green now, not violet" with
+/// `replaces`.
 #[test]
-fn the_product_corrects_forgets_about_and_recalls_by_span() {
+fn the_product_corrects_what_it_keeps() {
     let voice = install::PRODUCT
         .iter()
         .find(|(unit, _)| *unit == "lamp-voice.service")
         .unwrap()
         .1;
     let service = section(voice, "Service");
-    for line in [
-        "Environment=LAMP_MEMORY_REPLACES=on",
-        "Environment=LAMP_MEMORY_FORGET_ABOUT=on",
-        "Environment=LAMP_MEMORY_RECALL_V2=on",
-    ] {
-        assert!(service.contains(&line), "the voice lacks {line}");
-    }
+    assert!(
+        service.contains(&"Environment=LAMP_MEMORY_REPLACES=on"),
+        "the voice lacks LAMP_MEMORY_REPLACES"
+    );
 }
 
-/// The linked services send in the product (Queue #4710), held to the
-/// owner's voice: `lamp-services` has `LAMP_SERVICES_WRITE=on`, and the
-/// voice makes its prints for the services alone, from the pinned CAM++
+/// The linked services' sends are held to the owner's voice (Queue #4710):
+/// the voice makes its prints for the services alone, from the pinned CAM++
 /// model, so no conversation rule reads a print.
 #[test]
-fn the_product_sends_to_the_linked_services_held_to_the_owners_voice() {
+fn the_linked_services_sends_are_held_to_the_owners_voice() {
     let unit = |name: &str| {
         install::PRODUCT
             .iter()
@@ -2225,12 +2317,6 @@ fn the_product_sends_to_the_linked_services_held_to_the_owners_voice() {
             .unwrap()
             .1
     };
-    let services = section(unit("lamp-services.service"), "Service");
-    let writes: Vec<_> = services
-        .iter()
-        .filter(|line| line.starts_with("Environment=LAMP_SERVICES_WRITE="))
-        .collect();
-    assert_eq!(writes, [&"Environment=LAMP_SERVICES_WRITE=on"]);
     let voice = section(unit("lamp-voice.service"), "Service");
     for line in [
         "Environment=LAMP_SERVICES=on",
@@ -2246,37 +2332,6 @@ fn the_product_sends_to_the_linked_services_held_to_the_owners_voice() {
     }
     for other in ["lamp-cloud.service", "lamp-update.service"] {
         assert!(!unit(other).contains("LAMP_SAME_VOICE_"), "{other}");
-        assert!(
-            !unit(other).contains("Environment=LAMP_SERVICES_WRITE"),
-            "{other}"
-        );
-    }
-}
-
-/// A Google Calendar event is moved or cancelled in the product (#6067; the
-/// lamp-3e83 tester's report, 10 Nov): `LAMP_CALENDAR_EDITS=on` once in
-/// `lamp-services`, the only unit that reads it, beside its writes, and no
-/// other product unit names it.
-#[test]
-fn the_product_moves_and_cancels_a_calendar_event() {
-    for (unit, text) in install::PRODUCT {
-        let service = section(text, "Service");
-        let on = service
-            .iter()
-            .filter(|line| **line == "Environment=LAMP_CALENDAR_EDITS=on")
-            .count();
-        let mentioned = service
-            .iter()
-            .filter(|line| line.contains("LAMP_CALENDAR_EDITS"))
-            .count();
-        assert_eq!(on, usize::from(*unit == "lamp-services.service"), "{unit}");
-        assert_eq!(mentioned, on, "{unit}");
-        if on == 1 {
-            assert!(
-                service.contains(&"Environment=LAMP_SERVICES_WRITE=on"),
-                "{unit} lacks LAMP_SERVICES_WRITE"
-            );
-        }
     }
 }
 
@@ -2410,31 +2465,14 @@ fn the_product_asks_a_holding_answer_to_go_on_in_the_voice_alone() {
     assert!(install::PRODUCT.iter().any(|(unit, _)| *unit == owner));
 }
 
-/// A voice make is made, on at once and said in one line with its undo,
-/// never asked (`LAMP_MAKE_NO_ASKS`, #7783; the first builder's ruling on
-/// #7819, under the product owner's 18:41 rule): `on` once in
-/// `lamp-voice.service`, the one unit that reads it (`make_no_asks::on`,
-/// passed to its provider and second workers), and no other product unit
-/// names it.
 #[test]
-fn the_product_makes_and_removes_with_nothing_asked_in_the_voice_alone() {
-    let name = lamp_voice::make_no_asks::ENVIRONMENT;
-    assert_eq!(name, "LAMP_MAKE_NO_ASKS");
-    let owner = "lamp-voice.service";
-    let line = format!("Environment={name}=on");
+fn product_does_not_bypass_skill_questions_or_schedule_elapsed_time_news() {
     for (unit, text) in install::PRODUCT {
-        let on = section(text, "Service")
-            .iter()
-            .filter(|set| **set == line)
-            .count();
-        let mentioned = text
-            .lines()
-            .filter(|set| !set.starts_with('#') && set.contains(name))
-            .count();
-        assert_eq!(on, usize::from(*unit == owner), "{unit}: {line}");
-        assert_eq!(mentioned, on, "{unit}: {name}");
+        for line in section(text, "Service") {
+            assert!(!line.contains("LAMP_MAKE_NO_ASKS"), "{unit}: {line}");
+            assert!(!line.contains("LAMP_PROGRESS_NEWS"), "{unit}: {line}");
+        }
     }
-    assert!(install::PRODUCT.iter().any(|(unit, _)| *unit == owner));
 }
 
 /// A made skill started on a request said to the lamp (#6526,
@@ -2507,16 +2545,6 @@ fn the_product_lets_a_made_skill_write_after_its_owners_yes() {
             "{owner}"
         );
     }
-    // A made skill's write is sent only with the services' writes on too.
-    let services = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "lamp-services.service")
-        .unwrap()
-        .1;
-    assert!(
-        section(services, "Service").contains(&"Environment=LAMP_SERVICES_WRITE=on"),
-        "lamp-services lacks LAMP_SERVICES_WRITE"
-    );
 }
 
 /// The lamp's agent gets the owner's linked services in the product
@@ -2527,8 +2555,7 @@ fn the_product_lets_a_made_skill_write_after_its_owners_yes() {
 /// `do.task`, its grants said back) and `lamp-control` (the grants kept in
 /// the yes and the run's token), each once, and `lamp-cloud`, whose skills
 /// page only loads a skill's grants as lamp-skills does (16 Nov); no other
-/// product unit names it. It does nothing without `LAMP_SKILL_TASKS` on in
-/// the parts that run a task (all but `lamp-cloud`).
+/// product unit names it.
 #[test]
 fn the_product_gives_the_lamps_agent_the_linked_services() {
     let name = lamp_skills::task::AGENT_SERVICES_ENVIRONMENT;
@@ -2548,12 +2575,6 @@ fn the_product_gives_the_lamps_agent_the_linked_services() {
         let mentioned = service.iter().filter(|line| line.contains(name)).count();
         assert_eq!(on, usize::from(owners.contains(unit)), "{unit}");
         assert_eq!(mentioned, on, "{unit}");
-        if on == 1 && *unit != "lamp-cloud.service" {
-            assert!(
-                service.contains(&"Environment=LAMP_SKILL_TASKS=on"),
-                "{unit} lacks LAMP_SKILL_TASKS"
-            );
-        }
     }
     for owner in owners {
         assert!(
@@ -2566,7 +2587,7 @@ fn the_product_gives_the_lamps_agent_the_linked_services() {
 /// The one run path on in the product (#6685, 13 Nov): `LAMP_SKILL_DEFAULT_AGENT=on`
 /// in the two units that read it, `lamp-tasks` (a skill's run on the
 /// lamp's default agent) and `lamp-update` (every agent's wrapper the one
-/// run path's), each once and beside `LAMP_SKILL_TASKS=on`, and no other
+/// run path's), each once, and no other
 /// product unit names it. lamp-update's carried switch file sets it too,
 /// since no round rewrites lamp-update's own unit (#6607): a lamp in a
 /// home whose lamp-tasks unit a round turns on gets the wrappers it checks.
@@ -2582,12 +2603,6 @@ fn the_product_runs_a_skills_task_on_the_lamps_default_agent() {
         let mentioned = service.iter().filter(|line| line.contains(name)).count();
         assert_eq!(on, usize::from(owners.contains(unit)), "{unit}");
         assert_eq!(mentioned, on, "{unit}");
-        if on == 1 {
-            assert!(
-                service.contains(&"Environment=LAMP_SKILL_TASKS=on"),
-                "{unit} lacks LAMP_SKILL_TASKS"
-            );
-        }
     }
     for owner in owners {
         assert!(
@@ -2603,62 +2618,12 @@ fn the_product_runs_a_skills_task_on_the_lamps_default_agent() {
             .count(),
         1
     );
-    assert!(carried.lines().any(|line| line == "LAMP_SKILL_TASKS=on"));
-}
-
-/// A made skill's fixed write runs through the lamp's agent in the product
-/// (#6824): the owner's ruling on 13 Nov. `LAMP_SKILL_WRITE_AGENT=on` in
-/// the four units that read it, `lamp-skills` (hands the write to
-/// lamp-tasks, the direct send its fallback), `lamp-tasks` (runs it on the
-/// lamp's Hermes), `lamp-control` (mints its one write grant's token and
-/// gives its call the write by it, never the agent's words) and
-/// `lamp-services` (sends it only through `skill_write`, once a run), each
-/// once, and no other product unit names it. lamp-skills and lamp-tasks
-/// hand it over only with the agent's connectors on too.
-#[test]
-fn the_product_runs_a_made_skills_fixed_write_through_the_lamps_agent() {
-    let name = lamp_skills::service_write::AGENT_ENVIRONMENT;
-    assert_eq!(name, "LAMP_SKILL_WRITE_AGENT");
-    let switch = format!("Environment={name}=on");
-    let owners = [
-        "lamp-skills.service",
-        "lamp-tasks.service",
-        "lamp-control.service",
-        "lamp-services.service",
-    ];
-    for (unit, text) in install::PRODUCT {
-        let service = section(text, "Service");
-        let on = service.iter().filter(|line| **line == switch).count();
-        let mentioned = text
-            .lines()
-            .filter(|line| !line.starts_with('#') && line.contains(name))
-            .count();
-        assert_eq!(on, usize::from(owners.contains(unit)), "{unit}");
-        assert_eq!(mentioned, on, "{unit}");
-    }
-    for owner in owners {
-        assert!(
-            install::PRODUCT.iter().any(|(unit, _)| *unit == owner),
-            "{owner}"
-        );
-    }
-    for owner in ["lamp-skills.service", "lamp-tasks.service"] {
-        let text = install::PRODUCT
-            .iter()
-            .find(|(unit, _)| *unit == owner)
-            .unwrap()
-            .1;
-        assert!(
-            section(text, "Service").contains(&"Environment=LAMP_AGENT_SERVICES=on"),
-            "{owner} lacks LAMP_AGENT_SERVICES"
-        );
-    }
 }
 
 /// A skill added from a file in the app, on at once (#5080, #5977): the
 /// switch is on in both parts that read it, `lamp-cloud` (the kind, with
-/// the skills page) and `lamp-voice` (the app-make socket, with the maker
-/// and the say service), once each.
+/// the skills page and its app-make switch) and `lamp-voice` (the app-make
+/// socket, always on there, with the maker and the say service), once each.
 #[test]
 fn the_product_adds_a_skill_from_a_file_on_a_spoken_yes() {
     let unit = |name: &str| {
@@ -2669,11 +2634,8 @@ fn the_product_adds_a_skill_from_a_file_on_a_spoken_yes() {
             .1
     };
     let cloud = section(unit("lamp-cloud.service"), "Service");
-    for line in [
-        "Environment=LAMP_SKILL_UPLOAD=on",
-        "Environment=LAMP_SKILLS_PAGE=on",
-        "Environment=LAMP_APP_MAKE_SKILL=on",
-    ] {
+    {
+        let line = "Environment=LAMP_SKILL_UPLOAD=on";
         assert_eq!(
             cloud.iter().filter(|set| **set == line).count(),
             1,
@@ -2684,7 +2646,6 @@ fn the_product_adds_a_skill_from_a_file_on_a_spoken_yes() {
     for line in [
         "Environment=LAMP_SKILL_UPLOAD=on",
         "Environment=LAMP_MAKE_SKILL=on",
-        "Environment=LAMP_APP_MAKE_SKILL=on",
         "Environment=LAMP_SAY=on",
     ] {
         assert_eq!(
@@ -2695,32 +2656,10 @@ fn the_product_adds_a_skill_from_a_file_on_a_spoken_yes() {
     }
 }
 
-/// A skill that needs a connector not linked is told to the app (#6059):
-/// on in lamp-cloud, once, beside the services' switch it asks.
-#[test]
-fn the_product_tells_the_app_a_skill_needs_a_connector() {
-    let cloud = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "lamp-cloud.service")
-        .unwrap()
-        .1;
-    let service = section(cloud, "Service");
-    for line in [
-        "Environment=LAMP_SKILL_LINK_APP=on",
-        "Environment=LAMP_SERVICES=on",
-    ] {
-        assert_eq!(
-            service.iter().filter(|set| **set == line).count(),
-            1,
-            "lamp-cloud lacks {line}"
-        );
-    }
-}
-
 /// A voice make the lamp's own model can't keep goes to the lamp's own agent
 /// (#6059's proposal, `make_skill_agent`): on in lamp-voice alone, once,
 /// whose second route's worker reads it, beside the maker and the tasks part
-/// it hands the make over; with the one run path on there too (#7245), so
+/// it hands the make over; the one run path is always on there (#7245), so
 /// an OpenClaw lamp's agent takes it as a Hermes lamp's does.
 #[test]
 fn the_product_hands_a_make_deepseek_cant_keep_to_the_lamps_agent() {
@@ -2740,7 +2679,6 @@ fn the_product_hands_a_make_deepseek_cant_keep_to_the_lamps_agent() {
         }
         for line in [
             "Environment=LAMP_MAKE_SKILL_AGENT=on",
-            "Environment=LAMP_MAKE_AGENT_ONE_PATH=on",
             "Environment=LAMP_MAKE_AGENT_GUIDE=on",
             "Environment=LAMP_MAKE_SKILL=on",
             "Environment=LAMP_TASKS_DIR=/run/lampos-tasks",
@@ -2754,50 +2692,30 @@ fn the_product_hands_a_make_deepseek_cant_keep_to_the_lamps_agent() {
     }
 }
 
-/// The skill flow's three switches (the owner, 16 Nov: "Every task must be
+/// The skill flow's two switches (the owner, 16 Nov: "Every task must be
 /// doable; no 'couldn't' here"), each `on` once in the units whose part
 /// reads it and in no other: a made skill started by its own words
 /// (`LAMP_MADE_SKILL_ASKS`, #7233) in lamp-voice, which makes it, and the
 /// four that load it (lamp-skills, its manage helper, lamp-cloud's skills
 /// page and lamp-control's token), and lamp-tasks for an agent make's own
 /// `lamp-skills pack` check (#7245), so such a skill is never refused at
-/// install, not loaded or listed as not loaded; a made skill not on never
-/// said on (`LAMP_MADE_NOT_ON_TOLD`, #7270) in lamp-voice alone; and a
-/// skill's task made sure of (`LAMP_SKILL_TASK_SURE`, #7239) in lamp-skills
-/// alone. A `cannot:` made a task for the lamp's agent
+/// install, not loaded or listed as not loaded. A `cannot:` made a task for the lamp's agent
 /// (`LAMP_MAKE_NO_CANNOT`, #7234) is on with the make flow's five below.
 #[test]
-fn the_product_turns_the_skill_flows_three_switches_on_where_they_are_read() {
-    let switches: [(&str, &[&str]); 3] = [
-        (
-            lamp_voice::made_skill::ASKS_ENVIRONMENT,
-            &[
-                "lamp-voice.service",
-                "lamp-skills.service",
-                "lamp-skills-manage@.service",
-                "lamp-cloud.service",
-                "lamp-control.service",
-                // #7245: an agent make's own lamp-skills pack check.
-                "lamp-tasks.service",
-            ],
-        ),
-        (
-            lamp_voice::made_not_on::ENVIRONMENT,
-            &["lamp-voice.service"],
-        ),
-        (
-            lamp_skills::task_sure::ENVIRONMENT,
-            &["lamp-skills.service"],
-        ),
-    ];
-    assert_eq!(
-        switches.map(|(name, _)| name),
-        [
-            "LAMP_MADE_SKILL_ASKS",
-            "LAMP_MADE_NOT_ON_TOLD",
-            "LAMP_SKILL_TASK_SURE",
-        ]
-    );
+fn the_product_turns_the_skill_flows_switch_on_where_it_is_read() {
+    let switches: [(&str, &[&str]); 1] = [(
+        lamp_voice::made_skill::ASKS_ENVIRONMENT,
+        &[
+            "lamp-voice.service",
+            "lamp-skills.service",
+            "lamp-skills-manage@.service",
+            "lamp-cloud.service",
+            "lamp-control.service",
+            // #7245: an agent make's own lamp-skills pack check.
+            "lamp-tasks.service",
+        ],
+    )];
+    assert_eq!(switches.map(|(name, _)| name), ["LAMP_MADE_SKILL_ASKS"]);
     for (name, owners) in switches {
         let line = format!("Environment={name}=on");
         for (unit, text) in install::PRODUCT {
@@ -2821,81 +2739,10 @@ fn the_product_turns_the_skill_flows_three_switches_on_where_they_are_read() {
     }
 }
 
-/// #8475: `LAMP_TASK_NO_YES` (a skill's task with no folder yes, a send
-/// asked aloud just now with no per-send yes, a half match running
-/// nothing) is `on` once in each of the four units whose part reads it,
-/// lamp-control, lamp-skills, lamp-services and lamp-voice, and named in
-/// no other unit's settings. Fails before this pull request: no unit set it.
 #[test]
-fn the_product_turns_task_no_yes_on_in_the_four_units_that_read_it() {
-    let name = lamp_skills::TASK_NO_YES_ENVIRONMENT;
-    assert_eq!(name, "LAMP_TASK_NO_YES");
-    let owners = [
-        "lamp-control.service",
-        "lamp-skills.service",
-        "lamp-services.service",
-        "lamp-voice.service",
-    ];
-    let line = format!("Environment={name}=on");
+fn the_product_never_sets_the_retired_task_approval_bypass() {
     for (unit, text) in install::PRODUCT {
-        let on = section(text, "Service")
-            .iter()
-            .filter(|set| **set == line)
-            .count();
-        let mentioned = text
-            .lines()
-            .filter(|set| !set.starts_with('#') && set.contains(name))
-            .count();
-        assert_eq!(on, usize::from(owners.contains(unit)), "{unit}: {line}");
-        assert_eq!(mentioned, on, "{unit}: {name}");
-    }
-    for owner in owners {
-        assert!(
-            install::PRODUCT.iter().any(|(unit, _)| *unit == owner),
-            "{owner} is not a product unit"
-        );
-    }
-}
-
-/// #7513's switch-on (the first builder on #7814: the app's reach on by
-/// default once one guard has landed): `LAMP_BODY_APP_REACH=on` in the
-/// product's lamp-body and lamp-control (the door reads it too) and
-/// `LAMP_BODY_REACH_MAP=on` in the same two (the door finds the map as the body does), each named in no other unit.
-/// Fails before this pull request: no unit set either.
-#[test]
-fn the_product_turns_the_app_reach_and_the_reach_map_on() {
-    let wanted = [
-        // `lamp_body::body::APP_REACH` and `lamp_body::reach_map::REACH_MAP`, spelled out: lamp-update does not depend on the body.
-        (
-            "LAMP_BODY_APP_REACH",
-            &["lamp-body.service", "lamp-control.service"][..],
-        ),
-        // lamp-control's door reads it too, to keep the body's one gate (Twelve's P1 on #8983).
-        (
-            "LAMP_BODY_REACH_MAP",
-            &["lamp-body.service", "lamp-control.service"][..],
-        ),
-    ];
-    for (name, owners) in wanted {
-        let line = format!("Environment={name}=on");
-        for (unit, text) in install::PRODUCT {
-            let on = section(text, "Service")
-                .iter()
-                .filter(|set| **set == line)
-                .count();
-            let mentioned = text
-                .lines()
-                .filter(|set| !set.starts_with('#') && set.contains(name))
-                .count();
-            assert_eq!(on, usize::from(owners.contains(unit)), "{unit}: {line}");
-            assert_eq!(mentioned, on, "{unit}: {name}");
-        }
-        for owner in owners {
-            assert!(
-                install::PRODUCT.iter().any(|(unit, _)| unit == owner),
-                "{owner} is not a product unit"
-            );
-        }
+        assert!(!text.contains("LAMP_TASK_NO_YES"), "{unit}");
     }
 }
 
@@ -2912,38 +2759,6 @@ fn the_product_turns_offline_rings_on_only_in_lamp_voice() {
     assert_eq!(name, "LAMP_OFFLINE_RINGS");
     let line = format!("Environment={name}=on");
     let owners = ["lamp-voice.service"];
-    for (unit, text) in install::PRODUCT {
-        let on = section(text, "Service")
-            .iter()
-            .filter(|set| **set == line)
-            .count();
-        let mentioned = text
-            .lines()
-            .filter(|set| !set.starts_with('#') && set.contains(name))
-            .count();
-        assert_eq!(on, usize::from(owners.contains(unit)), "{unit}: {line}");
-        assert_eq!(mentioned, on, "{unit}: {name}");
-    }
-    for owner in owners {
-        assert!(
-            install::PRODUCT.iter().any(|(unit, _)| *unit == owner),
-            "{owner} is not a product unit"
-        );
-    }
-}
-
-/// #8881: `LAMP_BEAT_ENGINES` is on in the product only in lamp-cloud,
-/// once. Its one reader is lamp-cloud's heartbeat (`ping::engines_on`,
-/// `ping::ENGINES_ENVIRONMENT`), which says the OpenClaw, Hermes and
-/// Harness versions and installed state from lamp-update's kept
-/// `update/status`. Named here, not taken from lamp-cloud, which already
-/// dev-depends on this crate. A later edit that drops it, sets it twice,
-/// or names it in another unit fails here.
-#[test]
-fn the_product_turns_beat_engines_on_only_in_lamp_cloud() {
-    let name = "LAMP_BEAT_ENGINES";
-    let line = format!("Environment={name}=on");
-    let owners = ["lamp-cloud.service"];
     for (unit, text) in install::PRODUCT {
         let on = section(text, "Service")
             .iter()
@@ -3023,8 +2838,7 @@ fn the_product_takes_a_line_over_the_answer_as_a_follow_up() {
 /// "make a skill" listened for (`LAMP_SKILL_KEYTERM`) with a thing to do on
 /// a repeat told as a skill, never a reminder
 /// (`LAMP_SKILL_RECURRING_TOLD`). Each beside the companions its row
-/// names, on in the same unit. A skill written in the app
-/// (`LAMP_SKILL_WRITTEN`) follows #7977, the written-note size bound.
+/// names, on in the same unit.
 #[test]
 fn the_product_turns_the_make_flows_five_switches_on_where_they_are_read() {
     let voice: &[&str] = &["lamp-voice.service"];
@@ -3078,7 +2892,6 @@ fn the_product_turns_the_make_flows_five_switches_on_where_they_are_read() {
         &[
             "Environment=LAMP_MAKE_SKILL=on",
             "Environment=LAMP_MADE_SCRIPTS=on",
-            "Environment=LAMP_SKILL_TASKS=on",
         ],
     )];
     for (owner, lines) in companions {
@@ -3111,23 +2924,16 @@ fn the_product_runs_an_uploaded_skill_through_the_lamps_agent() {
             "lamp-voice.service",
             &[
                 "Environment=LAMP_SKILL_UPLOAD=on",
-                "Environment=LAMP_SKILL_TASKS=on",
                 "Environment=LAMP_AGENT_SERVICES=on",
             ],
         ),
         (
             "lamp-skills.service",
-            &[
-                "Environment=LAMP_SKILL_TASKS=on",
-                "Environment=LAMP_AGENT_SERVICES=on",
-            ],
+            &["Environment=LAMP_AGENT_SERVICES=on"],
         ),
         (
             "lamp-skills-manage@.service",
-            &[
-                "Environment=LAMP_SKILL_TASKS=on",
-                "Environment=LAMP_AGENT_SERVICES=on",
-            ],
+            &["Environment=LAMP_AGENT_SERVICES=on"],
         ),
     ];
     for (unit, text) in install::PRODUCT {
@@ -3250,8 +3056,7 @@ fn the_product_counts_an_app_paired_computers_notes_beside_the_service_records()
 /// loader reads these switches from that process: a `do.task`'s connector
 /// grants (`task::grants_of`), a made skill's own code and an uploaded
 /// agent skill (`task::origin_refuses`), a write step, a made skill's
-/// lamp-written limits left out (`shed_made_manners`) and a skill's
-/// `[present]` values. Each is set `on` once in both units, and so is the
+/// lamp-written limits left out (`shed_made_manners`). Each is set `on` once in both units, and so is the
 /// network grant (`LAMP_TASK_NET`, read by `grants_of` too, #7200).
 #[test]
 fn the_skills_page_loads_skills_with_lamp_skills_own_switches() {
@@ -3261,7 +3066,6 @@ fn the_skills_page_loads_skills_with_lamp_skills_own_switches() {
         lamp_skills::service_write::ENVIRONMENT,
         lamp_voice::made_skill::LOOSE_ENVIRONMENT,
         lamp_voice::upload_agent::ENVIRONMENT,
-        lamp_skills::PRESENT_ENVIRONMENT,
         lamp_voice::made_skill::ASKS_ENVIRONMENT,
     ];
     assert_eq!(
@@ -3272,7 +3076,6 @@ fn the_skills_page_loads_skills_with_lamp_skills_own_switches() {
             "LAMP_SKILL_WRITES",
             "LAMP_MADE_SKILL_LOOSE",
             "LAMP_UPLOAD_TO_AGENT",
-            "LAMP_NUDGES_PRESENT",
             "LAMP_MADE_SKILL_ASKS",
         ]
     );
@@ -3293,96 +3096,17 @@ fn the_skills_page_loads_skills_with_lamp_skills_own_switches() {
                 "{unit} lacks {switch}"
             );
         }
-        let net = lamp_voice::skill_task_yes::NET_ENVIRONMENT;
-        assert_eq!(
-            lines
-                .iter()
-                .filter(|line| **line == format!("Environment={net}=on"))
-                .count(),
-            1,
-            "{unit} lacks {net}"
-        );
-    }
-}
-
-/// Skills' runs wait late in a busy day so the voice keeps half of it (#7342,
-/// the first builder's DEFAULT-ON on #7814): `LAMP_SKILL_RUNS_VOICE_SHARE=on`
-/// once in the two units whose part reads it, alike, and named by no other
-/// product unit: `lamp-skills` (the bound, `relay_share::share`, where `on`
-/// is half the day) and `lamp-cloud` (its model forwarder keeps the reading).
-#[test]
-fn the_product_keeps_half_the_day_for_the_voice_alike_in_its_two_units() {
-    let name = lamp_skills::relay_share::SWITCH;
-    assert_eq!(name, "LAMP_SKILL_RUNS_VOICE_SHARE");
-    assert_eq!(
-        lamp_skills::relay_share::share_from(Some("on")),
-        Some(0.5),
-        "`on` keeps half the day"
-    );
-    let switch = format!("Environment={name}=on");
-    let readers = ["lamp-skills.service", "lamp-cloud.service"];
-    for (unit, text) in install::PRODUCT {
-        let service = section(text, "Service");
-        let on = service.iter().filter(|line| **line == switch).count();
-        let mentioned = service.iter().filter(|line| line.contains(name)).count();
-        assert_eq!(on, usize::from(readers.contains(unit)), "{unit}");
-        assert_eq!(mentioned, on, "{unit} names {name}");
-    }
-    for reader in readers {
-        assert!(
-            install::PRODUCT.iter().any(|(unit, _)| *unit == reader),
-            "{reader} is not a product unit"
-        );
-    }
-}
-
-/// A skill's task reaches the public web on 80 and 443 with its owner's
-/// spoken yes (#7200, the first builder's three checks): `LAMP_TASK_NET=on`
-/// once in the six units whose part reads it, and no other product unit
-/// names it: `lamp-tasks` (the run's egress socket, `skill_task::NET_SWITCH`),
-/// `lamp-skills` and its manage helper (`net` loaded as a task grant and
-/// said back), `lamp-control` (`net` kept in the owner's yes, never in a
-/// token), `lamp-voice` (`skill_task_yes::NET_ENVIRONMENT`, said back and
-/// asked) and `lamp-cloud` (the skills page loads with lamp-skills' loader).
-#[test]
-fn the_product_lets_a_skills_task_reach_the_public_web() {
-    let name = lamp_voice::skill_task_yes::NET_ENVIRONMENT;
-    assert_eq!(name, "LAMP_TASK_NET");
-    let switch = format!("Environment={name}=on");
-    let readers = [
-        "lamp-tasks.service",
-        "lamp-skills.service",
-        "lamp-skills-manage@.service",
-        "lamp-control.service",
-        "lamp-voice.service",
-        "lamp-cloud.service",
-    ];
-    for (unit, text) in install::PRODUCT {
-        let service = section(text, "Service");
-        let on = service.iter().filter(|line| **line == switch).count();
-        let mentioned = text
-            .lines()
-            .filter(|line| line.contains(&format!("{name}=")))
-            .count();
-        assert_eq!(on, usize::from(readers.contains(unit)), "{unit}");
-        assert_eq!(mentioned, on, "{unit} names {name}");
-    }
-    for reader in readers {
-        assert!(
-            install::PRODUCT.iter().any(|(unit, _)| *unit == reader),
-            "{reader} is not a product unit"
-        );
     }
 }
 
 /// A skill the owner asks for by voice at night is told within its run
 /// (#7180; lamp-9adf, 16 Nov 02:28: its answer waited behind quiet hours and
-/// was skipped): `LAMP_TOLD_WHEN_ASKED` on, once, in the two units whose part
-/// reads it (lamp-skills' told answer, lamp-voice's second route and say
-/// service), each beside the skill task switch it rides on, and in no other.
+/// was skipped): `LAMP_TOLD_WHEN_ASKED` on, once, in lamp-voice (its second
+/// route and say service; lamp-skills' told answer is always on), and in no
+/// other.
 #[test]
 fn the_product_tells_a_skill_asked_for_by_voice_in_quiet_hours() {
-    let readers = ["lamp-skills.service", "lamp-voice.service"];
+    let readers = ["lamp-voice.service"];
     for (unit, text) in install::PRODUCT {
         let service = section(text, "Service");
         let wanted = usize::from(readers.contains(unit));
@@ -3397,16 +3121,12 @@ fn the_product_tells_a_skill_asked_for_by_voice_in_quiet_hours() {
         if wanted == 0 {
             continue;
         }
-        for line in [
-            "Environment=LAMP_TOLD_WHEN_ASKED=on",
-            "Environment=LAMP_SKILL_TASKS=on",
-        ] {
-            assert_eq!(
-                service.iter().filter(|set| **set == line).count(),
-                1,
-                "{unit} lacks {line}"
-            );
-        }
+        let line = "Environment=LAMP_TOLD_WHEN_ASKED=on";
+        assert_eq!(
+            service.iter().filter(|set| **set == line).count(),
+            1,
+            "{unit} lacks {line}"
+        );
     }
     for unit in readers {
         assert!(
@@ -3416,71 +3136,23 @@ fn the_product_tells_a_skill_asked_for_by_voice_in_quiet_hours() {
     }
 }
 
-/// A gateway agent's (OpenClaw's) run granted `net` (#7742): its own
-/// egress socket, relayed in its skill-start fence alone, with
-/// `LAMP_TASK_NET_GATEWAY=on` once in the three units whose part reads it,
-/// beside `LAMP_TASK_NET`, and in no other: `lamp-tasks` (the run's way
-/// out, `skill_task::GATEWAY_NET_SWITCH`), `lamp-voice` (a make on
-/// OpenClaw may write its own code granted `net`) and
-/// `lamp-skills-manage@` (that code put on after the owner's yes).
-#[test]
-fn the_product_lets_a_gateway_agents_task_reach_the_public_web() {
-    let name = lamp_voice::skill_task_yes::GATEWAY_NET_ENVIRONMENT;
-    assert_eq!(name, "LAMP_TASK_NET_GATEWAY");
-    let switch = format!("Environment={name}=on");
-    let net = format!(
-        "Environment={}=on",
-        lamp_voice::skill_task_yes::NET_ENVIRONMENT
-    );
-    let readers = [
-        "lamp-tasks.service",
-        "lamp-voice.service",
-        "lamp-skills-manage@.service",
-    ];
-    for (unit, text) in install::PRODUCT {
-        let service = section(text, "Service");
-        let on = service.iter().filter(|line| **line == switch).count();
-        let mentioned = text.lines().filter(|line| line.contains(name)).count();
-        assert_eq!(on, usize::from(readers.contains(unit)), "{unit}");
-        assert_eq!(mentioned, on, "{unit} names {name}");
-        if on == 1 {
-            assert!(service.contains(&net.as_str()), "{unit} lacks {net}");
-        }
-    }
-}
-
 /// A skill's read whose service isn't linked says once where to link it
-/// (#5518; the bundled Morning mail, Morning agenda and Tomorrow's plan
-/// otherwise say nothing, every day): `LAMP_SKILL_LINK_NOTE` on, once, in
-/// lamp-skills alone, the one unit whose part reads it, beside
-/// `LAMP_SKILL_READS` and with the `--state-dir` it keeps its note in.
+/// (#5518): lamp-skills always does, so its unit needs the reads and the
+/// `--state-dir` it keeps its note in.
 #[test]
 fn the_product_tells_once_that_a_skills_read_service_is_not_linked() {
     let reader = "lamp-skills.service";
     for (unit, text) in install::PRODUCT {
         let service = section(text, "Service");
-        let wanted = usize::from(*unit == reader);
-        assert_eq!(
-            service
-                .iter()
-                .filter(|line| line.contains("LAMP_SKILL_LINK_NOTE"))
-                .count(),
-            wanted,
-            "{unit}"
-        );
-        if wanted == 0 {
+        if *unit != reader {
             continue;
         }
-        for line in [
-            "Environment=LAMP_SKILL_LINK_NOTE=on",
-            "Environment=LAMP_SKILL_READS=on",
-        ] {
-            assert_eq!(
-                service.iter().filter(|set| **set == line).count(),
-                1,
-                "{unit} lacks {line}"
-            );
-        }
+        let reads = "Environment=LAMP_SKILL_READS=on";
+        assert_eq!(
+            service.iter().filter(|set| **set == reads).count(),
+            1,
+            "{unit} lacks {reads}"
+        );
         assert!(
             service
                 .iter()
@@ -3507,13 +3179,7 @@ fn the_product_takes_a_skills_keys_in_the_app() {
     let name = "LAMP_SKILL_SECRETS";
     let switch = format!("Environment={name}=on");
     let owners: [(&str, &[&str]); 4] = [
-        (
-            "lamp-services.service",
-            &[
-                "Environment=LAMP_SERVICES=on",
-                "Environment=LAMP_SKILL_TASKS=on",
-            ],
-        ),
+        ("lamp-services.service", &["Environment=LAMP_SERVICES=on"]),
         (
             "lamp-cloud.service",
             &[
@@ -3522,14 +3188,8 @@ fn the_product_takes_a_skills_keys_in_the_app() {
                 "Environment=LAMP_SKILL_UPLOAD=on",
             ],
         ),
-        (
-            "lamp-voice.service",
-            &[
-                "Environment=LAMP_SKILL_UPLOAD=on",
-                "Environment=LAMP_SKILL_TASKS=on",
-            ],
-        ),
-        ("lamp-tasks.service", &["Environment=LAMP_SKILL_TASKS=on"]),
+        ("lamp-voice.service", &["Environment=LAMP_SKILL_UPLOAD=on"]),
+        ("lamp-tasks.service", &[]),
     ];
     for (unit, text) in install::PRODUCT {
         let service = section(text, "Service");
@@ -3566,46 +3226,10 @@ fn the_product_answers_a_stop_and_asks_after_a_wordless_cut_in() {
         service.contains(&"Environment=LAMP_SPOKEN_STOP_ENDS=on"),
         "the voice lacks LAMP_SPOKEN_STOP_ENDS"
     );
-    // The stop words asked for as key terms (#5111, the first builder's call
-    // on #1711, 8 Nov): on lamp-52e6 the stop line went from 3/8 to 6/8.
-    assert!(
-        service.contains(&"Environment=LAMP_STOP_WORDS_KEYTERM=on"),
-        "the voice lacks LAMP_STOP_WORDS_KEYTERM"
-    );
     assert!(
         service.contains(&"Environment=LAMP_CUT_IN_WORDLESS_ASKS=on"),
         "the voice lacks LAMP_CUT_IN_WORDLESS_ASKS"
     );
-    // On in the product (#7413): a busy room's wordless cut goes on from the
-    // sentence it cut.
-    assert!(
-        service.contains(&"Environment=LAMP_CUT_IN_WORDLESS_RESUMES=on"),
-        "the voice lacks LAMP_CUT_IN_WORDLESS_RESUMES"
-    );
-}
-
-/// The wellbeing nudges at a present spacing and Comfort break
-/// (`LAMP_NUDGES_PRESENT`, #5207): water after 30 minutes and each 30 after,
-/// Comfort break on, after 60 (the owner, 27 Nov). Each process that loads the
-/// skills folder reads it, so all three units set it together; set only in
-/// `lamp-skills`, Comfort break would speak while the app lists it off.
-#[test]
-fn the_product_loads_the_skills_present_values_in_all_three_units() {
-    for name in [
-        "lamp-skills.service",
-        "lamp-skills-manage@.service",
-        "lamp-cloud.service",
-    ] {
-        let unit = install::PRODUCT
-            .iter()
-            .find(|(unit, _)| *unit == name)
-            .unwrap()
-            .1;
-        assert!(
-            section(unit, "Service").contains(&"Environment=LAMP_NUDGES_PRESENT=on"),
-            "{name} lacks LAMP_NUDGES_PRESENT"
-        );
-    }
 }
 
 /// A skill asked about by voice is answered from the lamp's own records
@@ -3684,25 +3308,6 @@ fn the_product_tells_each_turn_the_light() {
     assert!(
         service.contains(&"Environment=LAMP_LIGHT_TOLD=on"),
         "the voice lacks LAMP_LIGHT_TOLD"
-    );
-}
-
-/// A reply claiming a light, volume or timer action no call made is never
-/// said as it is (`LAMP_ACTION_CLAIM_CHECKED`, #5215): on lamp-52e6 at 9928
-/// (4 Nov) "Lamp, set a timer to one minute." got "Timer set. It rings at
-/// 9:39 am." and no call, and earlier "Louder.", "Brighter." and "Cooler."
-/// came with none.
-#[test]
-fn the_product_never_says_an_action_no_call_made() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "lamp-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    assert!(
-        service.contains(&"Environment=LAMP_ACTION_CLAIM_CHECKED=on"),
-        "the voice lacks LAMP_ACTION_CLAIM_CHECKED"
     );
 }
 
@@ -3797,7 +3402,7 @@ fn the_product_keeps_a_repeated_thing_once() {
 }
 
 /// A known person's own turn is told their name on the second route
-/// (`LAMP_SECOND_FACE_NAME`, #2539), only beside the switches that bind a
+/// (#2539, always), only beside the switches that bind a
 /// turn to the face seen speaking it: without them a silent face in view
 /// would name an off-camera caller (reviewer-two on #3371).
 #[test]
@@ -3808,102 +3413,12 @@ fn the_product_names_a_known_face_only_on_its_own_seen_line() {
         .unwrap()
         .1;
     let service = section(voice, "Service");
-    for line in [
-        "Environment=LAMP_SECOND_FACE_NAME=on",
-        "Environment=LAMP_PERSON_SCOPE_SEEN=on",
-        "Environment=LAMP_SECOND_SPEAKING_FACE=on",
-        "Environment=LAMP_SECOND_SCOPED_CONTEXT=on",
-    ] {
-        assert!(service.contains(&line), "the voice lacks {line}");
-    }
-}
-
-/// Within a conversation going on, a known person's line no face was seen
-/// speaking stays theirs to be told from (`LAMP_CONVERSATION_CARRIES`, #4339),
-/// beside the scope by sight it acts with: on lamp-3e83 on 29 Oct one such
-/// line dropped to the room's and the lamp asked its question again.
-#[test]
-fn the_product_carries_a_conversation_through_an_unseen_line() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "lamp-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    for line in [
-        "Environment=LAMP_PERSON_SCOPE_SEEN=on",
-        "Environment=LAMP_CONVERSATION_CARRIES=on",
-    ] {
-        assert!(service.contains(&line), "the voice lacks {line}");
-    }
-}
-
-/// A carried line's keep waits for that person's seen yes
-/// (`LAMP_CONVERSATION_CARRIED_SAVES`, #4339, approved 30 Oct; #4508),
-/// beside the carry and the scope by sight it acts with: "we booked the Pine
-/// Hill Hotel" said with the face slipped was lost ("I can't save that just
-/// now").
-#[test]
-fn the_product_saves_a_carried_line_into_its_conversation() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "lamp-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    for line in [
-        "Environment=LAMP_PERSON_SCOPE_SEEN=on",
-        "Environment=LAMP_CONVERSATION_CARRIES=on",
-        "Environment=LAMP_CONVERSATION_CARRIED_SAVES=on",
-    ] {
-        assert!(service.contains(&line), "the voice lacks {line}");
-    }
-}
-
-/// A silent face doesn't count against a carry
-/// (`LAMP_CONVERSATION_CARRIES_PAST_SILENT`, #4339): on lamp-3e83 on 30 Oct the
-/// known face was in all 30 looks of a line and alone in none, so 4 lines
-/// carried while one conversation split in two.
-#[test]
-fn the_product_carries_a_conversation_past_a_silent_face() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "lamp-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    for line in [
-        "Environment=LAMP_PERSON_SCOPE_SEEN=on",
-        "Environment=LAMP_CONVERSATION_CARRIES=on",
-        "Environment=LAMP_JOIN_CUT_WORDS=on",
-        "Environment=LAMP_CONVERSATION_CARRIES_PAST_SILENT=on",
-    ] {
-        assert!(service.contains(&line), "the voice lacks {line}");
-    }
-}
-
-/// A carried line keeps the person's memory conversation going
-/// (`LAMP_CARRIED_LINES_KEEP_TALK`), beside the carry it acts with: on
-/// lamp-06c1 on 5 Nov about 97 s of carried lines let the writer's
-/// conversation idle out mid-talk and its earlier piece was dropped.
-#[test]
-fn the_product_keeps_a_talk_going_through_carried_lines() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "lamp-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    for line in [
-        "Environment=LAMP_CONVERSATION_CARRIES=on",
-        "Environment=LAMP_CARRIED_LINES_KEEP_TALK=on",
-    ] {
-        assert!(service.contains(&line), "the voice lacks {line}");
-    }
+    let line = "Environment=LAMP_SECOND_SPEAKING_FACE=on";
+    assert!(service.contains(&line), "the voice lacks {line}");
 }
 
 /// The lamp's name at a line's start is dated from the line's usual start,
-/// not the soft start's lead (`LAMP_NAME_START_USUAL`, #4226), which only
+/// not the soft start's lead (#4226, always), which only
 /// matters with soft starts on: #5234's 3+3 on lamp-c0a4 (4 Nov) held no
 /// "Lamp, …" for a late name in 6 rounds, answered 3/3 on and 2/3 off.
 #[test]
@@ -3914,19 +3429,14 @@ fn the_product_dates_the_name_from_a_lines_usual_start() {
         .unwrap()
         .1;
     let service = section(voice, "Service");
-    for line in [
-        "Environment=LAMP_NAME_START_USUAL=on",
-        "Environment=LAMP_SOFT_START=on",
-    ] {
-        assert!(service.contains(&line), "the voice lacks {line}");
-    }
+    let line = "Environment=LAMP_SOFT_START=on";
+    assert!(service.contains(&line), "the voice lacks {line}");
 }
 
-/// An answer cut by a line or a stop is kept as the words that were played
-/// (`LAMP_SAID_AS_HEARD`, #4547), beside the cut-in note that tells a later
-/// "go on" where it stopped (`LAMP_CUT_IN_TOLD`): probe-cut-in on lamp-06c1
-/// on 30 Oct took resume from 19/20 to 20/20, and two played demos picked up
-/// from the cut 2 of 2.
+/// A later "go on" is told where a cut answer stopped (`LAMP_CUT_IN_TOLD`;
+/// the answer itself is always kept as the words that were played, #4547):
+/// probe-cut-in on lamp-06c1 on 30 Oct took resume from 19/20 to 20/20, and
+/// two played demos picked up from the cut 2 of 2.
 #[test]
 fn the_product_keeps_a_cut_answer_as_heard() {
     let voice = install::PRODUCT
@@ -3935,12 +3445,10 @@ fn the_product_keeps_a_cut_answer_as_heard() {
         .unwrap()
         .1;
     let service = section(voice, "Service");
-    for line in [
-        "Environment=LAMP_CUT_IN_TOLD=on",
-        "Environment=LAMP_SAID_AS_HEARD=on",
-    ] {
-        assert!(service.contains(&line), "the voice lacks {line}");
-    }
+    assert!(
+        service.contains(&"Environment=LAMP_CUT_IN_TOLD=on"),
+        "the voice lacks LAMP_CUT_IN_TOLD=on"
+    );
 }
 
 /// A stop that commits a turn gets the stop line, never the model
@@ -3970,32 +3478,12 @@ fn the_product_answers_a_stop_and_leaves_its_stop_words_off() {
     assert!(voice.contains("PARKED (#5905)"), "the parked line is gone");
 }
 
-/// A person's turn is also told the room's lines of the same conversation
-/// (`LAMP_CONVERSATION_ROOM_LINES_TOLD`, #4339): on lamp-3e83 on 30 Oct a
-/// search answered in the room's thread was unknown to the person's next
-/// turn.
-#[test]
-fn the_product_tells_a_person_the_rooms_lines_of_their_conversation() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "lamp-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    for line in [
-        "Environment=LAMP_PERSON_SCOPE_SEEN=on",
-        "Environment=LAMP_CONVERSATION_ROOM_LINES_TOLD=on",
-    ] {
-        assert!(service.contains(&line), "the voice lacks {line}");
-    }
-}
-
 /// Each spoken turn is told what memory holds that may fit its words
 /// (`LAMP_SECOND_MEMORY_HITS`), on by the memory owner's call of 4 Nov,
 /// who accepted reviewer-two's off-camera risk (#3371): scoped first to the
 /// face seen speaking the line, the known face in view only with no face
 /// seen speaking it. Beside the Days memory and the second route it needs,
-/// and the scoped context and sight that order its scope.
+/// and the sight that orders its scope (the scoped context always on).
 #[test]
 fn the_product_tells_each_turn_its_memory_hits_scoped_by_the_face_seen_speaking() {
     let voice = install::PRODUCT
@@ -4009,9 +3497,7 @@ fn the_product_tells_each_turn_its_memory_hits_scoped_by_the_face_seen_speaking(
         "Environment=LAMP_MEMORY_DAYS=on",
         "Environment=LAMP_VOICE_ROUTE=second",
         "Environment=LAMP_MEMORY_SOCKET=/run/lampos-memory/memory.sock",
-        "Environment=LAMP_SECOND_SCOPED_CONTEXT=on",
         "Environment=LAMP_SECOND_SPEAKING_FACE=on",
-        "Environment=LAMP_PERSON_SCOPE_SEEN=on",
     ] {
         assert!(service.contains(&line), "the voice lacks {line}");
     }
@@ -4033,13 +3519,8 @@ fn the_product_keeps_a_keep_theirs_with_one_known_face_in_view() {
         .unwrap()
         .1;
     let service = section(voice, "Service");
-    for line in [
-        "Environment=LAMP_PERSON_SCOPE_SEEN=on",
-        "Environment=LAMP_PERSON_SCOPE_ONE_FACE=on",
-        "Environment=LAMP_JOIN_CUT_WORDS=on",
-    ] {
-        assert!(service.contains(&line), "the voice lacks {line}");
-    }
+    let line = "Environment=LAMP_JOIN_CUT_WORDS=on";
+    assert!(service.contains(&line), "the voice lacks {line}");
 }
 
 /// A one-face line's reminder reads are its person's own and the room's
@@ -4055,36 +3536,8 @@ fn the_product_lets_a_one_face_line_hear_its_persons_reminders() {
         .unwrap()
         .1;
     let service = section(voice, "Service");
-    for line in [
-        "Environment=LAMP_ONE_FACE_REMINDERS=on",
-        "Environment=LAMP_PERSON_SCOPE_ONE_FACE=on",
-    ] {
-        assert!(service.contains(&line), "the voice lacks {line}");
-    }
-}
-
-/// A line narrowed to the room for want of a face seen speaking it is still
-/// told the person's name, only that, when their own known face was the one
-/// face in view and no other voice was heard (`LAMP_SECOND_NAME_ONE_FACE`):
-/// on lamp-06c1 on 5 Nov the test face alone in 11 of 11 looks, read still
-/// in 6, had no name. The memory owner's call, 5 Nov ("the 'talking'
-/// detection is not trustable"), the risk accepted for the memory hits.
-/// Beside the sight scoping and the one-face rule it acts with.
-#[test]
-fn the_product_names_a_lone_known_face_by_the_one_face_count() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "lamp-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    for line in [
-        "Environment=LAMP_SECOND_NAME_ONE_FACE=on",
-        "Environment=LAMP_PERSON_SCOPE_SEEN=on",
-        "Environment=LAMP_PERSON_SCOPE_ONE_FACE=on",
-    ] {
-        assert!(service.contains(&line), "the voice lacks {line}");
-    }
+    let line = "Environment=LAMP_ONE_FACE_REMINDERS=on";
+    assert!(service.contains(&line), "the voice lacks {line}");
 }
 
 /// A quiet keep counts as a known person's own when their face is the only
@@ -4150,14 +3603,10 @@ fn the_product_counts_only_faces_at_the_desk() {
         .find(|(unit, _)| *unit == "lamp-voice.service")
         .unwrap()
         .1;
-    let service = section(voice, "Service");
-    for line in [
-        "Environment=LAMP_FACES_AT_DESK_ONLY=on",
-        "Environment=LAMP_PERSON_NAME_BY_DEFAULT=on",
-        "Environment=LAMP_PERSON_SCOPE_ONE_FACE=on",
-    ] {
-        assert!(service.contains(&line), "the voice lacks {line}");
-    }
+    assert!(
+        section(voice, "Service").contains(&"Environment=LAMP_FACES_AT_DESK_ONLY=on"),
+        "the voice lacks LAMP_FACES_AT_DESK_ONLY"
+    );
 }
 
 /// A long conversation keeps its rules and score past the thread's view
@@ -4179,9 +3628,9 @@ fn the_product_summarises_a_long_conversation() {
 }
 
 /// Each recent exchange is told to the model once (#6218's history side,
-/// C131): the owner's yes on 16 Nov. `LAMP_HISTORY_SAID_ONCE` leaves the
-/// history's exchanges out of the thread text, and `LAMP_HISTORY_AFTER_NOTE`
-/// those a stored running note holds out of both, which needs the summary.
+/// C131): the owner's yes on 16 Nov. The voice always leaves the history's
+/// exchanges out of the thread text, and those a stored running note holds
+/// out of both, which needs the summary.
 #[test]
 fn the_product_tells_each_exchange_once() {
     let voice = install::PRODUCT
@@ -4191,8 +3640,6 @@ fn the_product_tells_each_exchange_once() {
         .1;
     let service = section(voice, "Service");
     for line in [
-        "Environment=LAMP_HISTORY_SAID_ONCE=on",
-        "Environment=LAMP_HISTORY_AFTER_NOTE=on",
         "Environment=LAMP_CONVERSATION_SUMMARY=on",
         "Environment=LAMP_VOICE_ROUTE=second",
     ] {
@@ -4227,12 +3674,9 @@ fn the_product_sleeps_and_wakes_with_the_privacy_slide() {
 /// plan marked (`LAMP_MEMORY_STRENGTH`), two of Tiers' ideas in Days, are on
 /// in the product (the memory owner's call on 5 Nov, off for the candidate on
 /// 6 Nov, #5464, and back on after their played checks on lamp-06c1 on 6 Nov,
-/// #5331 and #5503). A newer correction first (`LAMP_MEMORY_NEWER_FIRST`)
-/// stays off: with REPLACES and KEEP_QUIETLY on, a played correction is
-/// replaced or kept alone, so it is not reachable as played. Each sends its
-/// field only with Days on.
+/// #5331 and #5503). Each sends its field only with Days on.
 #[test]
-fn the_product_keeps_tastes_first_marks_maybes_and_leaves_newer_first_off() {
+fn the_product_keeps_tastes_first_and_marks_maybes() {
     let voice = install::PRODUCT
         .iter()
         .find(|(unit, _)| *unit == "lamp-voice.service")
@@ -4246,12 +3690,6 @@ fn the_product_keeps_tastes_first_marks_maybes_and_leaves_newer_first_off() {
     ] {
         assert!(service.contains(&line), "the voice lacks {line}");
     }
-    assert!(
-        !service
-            .iter()
-            .any(|line| line.contains("LAMP_MEMORY_NEWER_FIRST")),
-        "the voice sets LAMP_MEMORY_NEWER_FIRST"
-    );
 }
 
 /// A known person's rich session note (`LAMP_MEMORY_NOTE_RICH`, #9389) is on
@@ -4280,6 +3718,28 @@ fn the_product_tells_a_known_person_their_rich_note() {
     );
 }
 
+/// A turn's own search is fused (`LAMP_MEMORY_HITS_MEANING`, #9771): set
+/// `=on` exactly once in the voice's unit and named by no other product unit.
+#[test]
+fn the_product_voice_unit_fuses_the_turns_own_search() {
+    for switch in ["LAMP_MEMORY_HITS_MEANING"] {
+        let line = format!("Environment={switch}=on");
+        for (unit, text) in install::PRODUCT {
+            let on = section(text, "Service")
+                .iter()
+                .filter(|set| **set == line)
+                .count();
+            let mentioned = text
+                .lines()
+                .filter(|set| !set.starts_with('#') && set.contains(&format!("{switch}=")))
+                .count();
+            let want = usize::from(*unit == "lamp-voice.service");
+            assert_eq!(on, want, "{unit}: {line}");
+            assert_eq!(mentioned, want, "{unit}: {switch}");
+        }
+    }
+}
+
 /// A role a seen person gives the lamp lasts with them until they end it
 /// (`LAMP_MEMORY_ROLE`, #5545): a short name kept per known face, read once
 /// with their session's open, and never told as whose on a turn not placed
@@ -4300,23 +3760,6 @@ fn the_product_keeps_a_role_a_seen_person_gives() {
     ] {
         assert!(service.contains(&line), "the voice lacks {line}");
     }
-}
-
-/// A delivery ledger fenced ahead of its store is re-fenced at the voice's
-/// start in the product (#5560, its played row on lamp-52e6 on 8 Nov), so a
-/// lamp whose store was put back rings its new timers again.
-#[test]
-fn the_product_refences_a_ledger_ahead_of_its_store() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "lamp-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    assert!(
-        service.contains(&"Environment=LAMP_LEDGER_REFENCE=on"),
-        "the voice lacks LAMP_LEDGER_REFENCE=on"
-    );
 }
 
 /// "I'm unplugging you" folds the arm first in the product (#5747, #1674):
@@ -4377,51 +3820,6 @@ fn the_product_folds_for_an_unplug_in_every_part_that_reads_it() {
             .contains(&format!("Environment=LAMP_UNPLUG_OFF_SOCKET={listens}").as_str()),
         "lamp-skills does not turn the lamp off at the fold through {listens}"
     );
-}
-
-/// The energy level is on in the product (#6893, row-6893h on lamp-52e6,
-/// 15 Nov, level 5 PASS): Body, Expression, Skills and Voice each read
-/// `LAMP_BODY_ENERGY` (`lamp_body::energy_in`), so every one of their units
-/// sets it, or a level would move the body while its nods and gestures
-/// stayed at level 1.
-#[test]
-fn the_energy_level_is_on_in_every_product_part_that_reads_it() {
-    for name in [
-        "lamp-body.service",
-        "lamp-expression.service",
-        "lamp-skills.service",
-        "lamp-voice.service",
-    ] {
-        let unit = install::PRODUCT
-            .iter()
-            .find(|(unit, _)| *unit == name)
-            .unwrap()
-            .1;
-        assert!(
-            section(unit, "Service").contains(&"Environment=LAMP_BODY_ENERGY=on"),
-            "{name} lacks LAMP_BODY_ENERGY=on"
-        );
-    }
-}
-
-/// A lone known face's line is told and read as theirs, and a carried line
-/// recalls and keeps as its person's, never forgets (the memory owner's call,
-/// switched on 10 Nov after lamp-3e83 answered its known person from the
-/// room's memory).
-#[test]
-fn the_product_reads_a_lone_known_face_and_a_carried_line_as_theirs() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "lamp-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    for switch in [
-        "Environment=LAMP_PERSON_SCOPE_ONE_FACE_READS=on",
-        "Environment=LAMP_CONVERSATION_CARRIED_MEMORY=on",
-    ] {
-        assert!(service.contains(&switch), "the voice lacks {switch}");
-    }
 }
 
 /// Bedtime and Morning comes on in the product with its night caps (#5753):
@@ -4512,28 +3910,162 @@ fn the_product_takes_a_face_from_the_apps_photo_in_all_three_parts() {
     );
 }
 
-/// A first word said as a sentence of its own, written as another word, is the
-/// name when lamp-name heard it near (#6078, its lamp check on lamp-52e6 on
-/// 10 Nov: first "Lamp, ..." lines taken 0/5 off, 3/5 on).
+/// `camera/image`'s file (`lamp_eyes::camera_image::PATH`, #10152) is in a
+/// folder of its own the product's tmpfiles make, `lampos`'s, 0700, and every
+/// product unit that runs as a part but the eyes, which write it, has that
+/// folder inaccessible: only a unit that reads the camera is given it, by its
+/// own change. Two do: lamp-seen (#10152), and the voice, whose take a look
+/// takes its picture from the frame `camera/image` names (#10242; root, so
+/// its whole unit can read every frame while the camera is open, and it
+/// subscribes only while a look waits). A reader's unit names the folder in
+/// no `InaccessiblePaths=` line, however written. The eyes' unit empties it
+/// after every stop and before a start.
 #[test]
-fn the_product_takes_a_misheard_name_said_as_a_sentence() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "lamp-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
+fn only_the_eyes_see_camera_images_folder() {
     assert!(
-        service.contains(&"Environment=LAMP_NAME_AS_A_SENTENCE=on"),
-        "the voice lacks LAMP_NAME_AS_A_SENTENCE=on"
+        install::TMPFILES
+            .lines()
+            .any(|line| line.split_whitespace().collect::<Vec<_>>()
+                == [
+                    "d",
+                    "/run/lampos-eyes-image",
+                    "0700",
+                    "lampos",
+                    "lampos",
+                    "-"
+                ]),
+        "lampos.conf does not make /run/lampos-eyes-image"
     );
+    let hidden = "\nInaccessiblePaths=-/run/lampos-eyes-image\n";
+    // A word of the line without one pair of quotes around it, as systemd
+    // unquotes it (`"/run"` and `'/run'` are `/run`).
+    fn unquoted(word: &str) -> &str {
+        for quote in ['"', '\''] {
+            if let Some(inner) = word
+                .strip_prefix(quote)
+                .and_then(|rest| rest.strip_suffix(quote))
+            {
+                return inner;
+            }
+        }
+        word
+    }
+    // One path of the line as systemd takes it for a system unit: unquoted
+    // (the quotes around the `-` or `+` before it or after it); without that
+    // `-` or `+`; its specifiers expanded (`%t`, the runtime
+    // folder, is `/run`; `%S` `/var/lib`, `%C` `/var/cache`, `%L`
+    // `/var/log`, `%E` `/etc`, `%T` `/tmp`, `%V` `/var/tmp`, `%%` a `%`), any
+    // other taken as `/`, which hides everything, so a spelling this can't
+    // resolve fails rather than passes; and `/var/run` as the `/run` it links
+    // to on the lamp's Debian (systemd follows the link).
+    fn as_systemd_takes(path: &str) -> std::path::PathBuf {
+        let mut expanded = String::new();
+        let mut chars = unquoted(unquoted(path).trim_start_matches(['-', '+'])).chars();
+        while let Some(c) = chars.next() {
+            if c != '%' {
+                expanded.push(c);
+                continue;
+            }
+            expanded.push_str(match chars.next() {
+                Some('%') => "%",
+                Some('t') => "/run",
+                Some('S') => "/var/lib",
+                Some('C') => "/var/cache",
+                Some('L') => "/var/log",
+                Some('E') => "/etc",
+                Some('T') => "/tmp",
+                Some('V') => "/var/tmp",
+                _ => return "/".into(),
+            });
+        }
+        let path = std::path::Path::new(&expanded);
+        match path.strip_prefix("/var/run") {
+            Ok(rest) => std::path::Path::new("/run").join(rest),
+            Err(_) => path.to_path_buf(),
+        }
+    }
+    // Whether any `InaccessiblePaths=` line hides the folder: names it or a
+    // folder above it (`/run`, `/`), with or without `-` or `+`, quoted or
+    // not, beside other paths, with a `/` after it, through `/var/run` or
+    // with a specifier such as `%t`; whole names only.
+    let hides = |text: &str| {
+        text.lines()
+            .filter_map(|line| line.trim().strip_prefix("InaccessiblePaths="))
+            .flat_map(str::split_whitespace)
+            .any(|path| {
+                std::path::Path::new("/run/lampos-eyes-image").starts_with(as_systemd_takes(path))
+            })
+    };
+    for (text, hides_it) in [
+        ("InaccessiblePaths=-/run/lampos-eyes-image\n", true),
+        ("InaccessiblePaths=/x +/run/lampos-eyes-image/\n", true),
+        ("InaccessiblePaths=/run\n", true),
+        ("InaccessiblePaths=-/run/\n", true),
+        ("InaccessiblePaths=/\n", true),
+        ("InaccessiblePaths=/var/run\n", true),
+        ("InaccessiblePaths=-/var/run/lampos-eyes-image/\n", true),
+        ("InaccessiblePaths=%t/lampos-eyes-image\n", true),
+        ("InaccessiblePaths=-%t\n", true),
+        ("InaccessiblePaths=%d/x\n", true),
+        ("InaccessiblePaths=\"/run\"\n", true),
+        ("InaccessiblePaths=\"-/run/lampos-eyes-image/\"\n", true),
+        ("InaccessiblePaths=-\"%t\"\n", true),
+        ("InaccessiblePaths=/x '/var/run'\n", true),
+        ("InaccessiblePaths=/run/lampos-eyes\n", false),
+        ("InaccessiblePaths=/run/lampos-eyes-imagex\n", false),
+        (
+            "InaccessiblePaths=/run/lampos-eyes-image/camera.jpg\n",
+            false,
+        ),
+        ("InaccessiblePaths=/var/runx\n", false),
+        ("InaccessiblePaths=%S/lampos-eyes\n", false),
+        ("InaccessiblePaths=-%t/lampos-eyes\n", false),
+        ("InaccessiblePaths=\"/run/lampos-eyes\"\n", false),
+        ("InaccessiblePaths=\"/run/lampos-eyes-imagex\"\n", false),
+        ("# InaccessiblePaths=/run\n", false),
+    ] {
+        assert_eq!(hides(text), hides_it, "{text}");
+    }
+    let mut seen = Vec::new();
+    let mut readers = Vec::new();
+    for (unit, text) in install::PRODUCT.iter() {
+        let user = text
+            .lines()
+            .find_map(|line| line.strip_prefix("User="))
+            .unwrap_or("root");
+        let runs_as_a_part = user == "lampos" || user == "lampos-memory";
+        if matches!(*unit, "lamp-seen.service" | "lamp-voice.service") {
+            // The readers of camera/image: lamp-seen (#10152) and the voice's
+            // take a look (#10242).
+            assert!(!hides(text), "{unit} reads camera/image's file");
+            readers.push(*unit);
+        } else if *unit == "lamp-eyes.service" {
+            assert!(!hides(text), "the eyes write camera/image's file");
+            // No frame outlives the eyes: the folder is tmpfiles', so the unit empties it after every stop (a crash
+            // or a kill included) and before a start.
+            let remove = "-/usr/bin/rm -f /run/lampos-eyes-image/camera.jpg /run/lampos-eyes-image/camera.jpg.new";
+            for step in ["ExecStopPost=", "ExecStartPre="] {
+                assert!(
+                    text.contains(&format!("\n{step}{remove}\n")),
+                    "lamp-eyes.service has no {step} removal"
+                );
+            }
+        } else if runs_as_a_part && unit.ends_with(".service") {
+            assert!(text.contains(hidden), "{unit} sees camera/image's folder");
+            seen.push(*unit);
+        }
+    }
+    readers.sort_unstable();
+    assert_eq!(readers, ["lamp-seen.service", "lamp-voice.service"]);
+    assert!(seen.len() >= 20, "{seen:?}");
 }
 
 /// The eyes keep a sitting across a short restart of lamp-eyes
 /// (`lamp_eyes::sitting::PATH`, docs/eyes.md, "A sitting kept across a
 /// restart") in a folder the product's tmpfiles make: `lampos`'s, 0700, on
-/// tmpfs, and not the eyes' runtime folder, which a restart still empties so
-/// no frame outlives it.
+/// tmpfs, and not the eyes' runtime folder, which each start and stop still
+/// empty so no frame outlives the run that wrote it (#10243: the folder
+/// itself is kept, emptied in place).
 #[test]
 fn the_product_makes_the_folder_the_eyes_keep_a_sitting_in() {
     assert!(
@@ -4556,7 +4088,54 @@ fn the_product_makes_the_folder_the_eyes_keep_a_sitting_in() {
         .expect("lamp-eyes.service")
         .1;
     assert!(eyes.contains("\nRuntimeDirectory=lampos-eyes\n"));
-    assert!(!eyes.contains("RuntimeDirectoryPreserve="));
+    let service = section(eyes, "Service");
+    let empties = "-/usr/bin/find /run/lampos-eyes -mindepth 1 -delete";
+    for step in ["ExecStartPre=", "ExecStopPost="] {
+        assert!(
+            service.contains(&format!("{step}{empties}").as_str()),
+            "lamp-eyes.service does not empty its folder at {step}"
+        );
+    }
+}
+
+/// #10243: the eyes' runtime folder is made at boot, so the parts that hide
+/// it find it at their start (lamp-seen starts before the eyes, and an
+/// `InaccessiblePaths=-` path not there is skipped); the eyes keep it across
+/// a stop, so no hide is undone by its removal; lamp-seen and lamp-npu hide
+/// it.
+#[test]
+fn the_eyes_folder_is_made_at_boot_and_kept_so_every_hide_holds() {
+    assert!(
+        install::TMPFILES.lines().any(|line| {
+            line.split_whitespace().collect::<Vec<_>>()
+                == ["d", "/run/lampos-eyes", "0755", "lampos", "lampos", "-"]
+        }),
+        "lampos.conf does not make /run/lampos-eyes"
+    );
+    let unit = |name: &str| {
+        install::PRODUCT
+            .iter()
+            .find(|(unit, _)| *unit == name)
+            .unwrap_or_else(|| panic!("{name}"))
+            .1
+    };
+    let eyes = section(unit("lamp-eyes.service"), "Service");
+    assert!(eyes.contains(&"User=lampos"));
+    assert!(eyes.contains(&"RuntimeDirectoryMode=0755"));
+    assert!(eyes.contains(&"RuntimeDirectoryPreserve=yes"));
+    let hidden = |name: &str| -> Vec<String> {
+        section(unit(name), "Service")
+            .iter()
+            .filter_map(|line| line.strip_prefix("InaccessiblePaths="))
+            .flat_map(|paths| paths.split_whitespace().map(str::to_owned))
+            .collect()
+    };
+    for name in ["lamp-seen.service", "lamp-npu.service"] {
+        assert!(
+            hidden(name).contains(&"-/run/lampos-eyes".to_owned()),
+            "{name} does not hide /run/lampos-eyes"
+        );
+    }
 }
 
 /// Music to relax (#1685, #5749): a spoken request may play a skill's
@@ -4617,10 +4196,10 @@ fn the_product_sees_who_speaks() {
 /// speaking switch (a held forget's yes is a plain yes; every room's
 /// "forget my face" is told NOT_THEIRS, #3038), nor the eyes' pitch and
 /// gaze. The eyes still read each face's speaking: a line seen spoken is
-/// still kept as that person's. `LAMP_NAME_FACE_OR_WORDS` stays on: it holds
-/// an unsure hearing on lamp-name's own score, a measured hearing, and a face
-/// only helps a line through (the Reviewer-lead's P2 on #8791: off, #8136's
-/// 0.921 start hearing in two people's talk is a call again).
+/// still kept as that person's. A hearing needing a face or its words
+/// (#8136) is always on, no longer a switch: it holds an unsure hearing on
+/// lamp-name's own score, a measured hearing, and a face only helps a line
+/// through (the Reviewer-lead's P2 on #8791).
 #[test]
 fn the_product_holds_no_line_on_an_unmeasured_sensor() {
     let set = |name: &str, switch: &str| {
@@ -4635,15 +4214,12 @@ fn the_product_holds_no_line_on_an_unmeasured_sensor() {
     };
     for (name, switch) in [
         ("lamp-voice.service", "LAMP_ROOM_HELD_TALK"),
-        ("lamp-voice.service", "LAMP_NO_FACE_FOLLOW_UP_BY_VOICE"),
-        ("lamp-voice.service", "LAMP_TURNED_FACE_SPEAKS"),
         ("lamp-voice.service", "LAMP_EYES_SPEAKING"),
         ("lamp-eyes.service", "LAMP_EYES_PITCH_GAZE"),
     ] {
         assert!(!set(name, switch), "{name} sets {switch}");
     }
     assert!(set("lamp-eyes.service", "LAMP_EYES_SPEAKING"));
-    assert!(set("lamp-voice.service", "LAMP_NAME_FACE_OR_WORDS"));
 }
 
 /// #4710: the memory owner's yes (4 Nov), after Sixth's lamp-52e6 check,
@@ -4675,8 +4251,8 @@ fn the_product_reads_speaking_on_steady_looks() {
 /// (`LAMP_FACE_FOLLOW_NEAR_NEW_ID`) and count no poorly scored takeover look
 /// (`LAMP_FACE_TAKEOVER_SCORE`), the pair on by the owner's call (20 Nov);
 /// the voice holds the conversation's person
-/// with no face (`LAMP_FACE_NO_FACE_HOLD`, T1) and journals carried lines
-/// (`LAMP_CARRIED_JOURNAL`, T9). Each switch is in its own unit only.
+/// with no face (`LAMP_FACE_NO_FACE_HOLD`, T1), and journals carried lines
+/// (T9) always since 11 Dec. Each switch is in its own unit only.
 #[test]
 fn the_product_holds_a_known_name_sticky_with_the_plans_switches_on() {
     for (name, on, off) in [
@@ -4688,14 +4264,13 @@ fn the_product_holds_a_known_name_sticky_with_the_plans_switches_on() {
                 "Environment=LAMP_FACE_FOLLOW_NEAR_NEW_ID=on",
                 "Environment=LAMP_FACE_TAKEOVER_SCORE=on",
             ][..],
-            &["LAMP_FACE_NO_FACE_HOLD=on", "LAMP_CARRIED_JOURNAL=on"][..],
+            &["LAMP_FACE_NO_FACE_HOLD=on"][..],
         ),
         (
             "lamp-voice.service",
             &[
                 "Environment=LAMP_FACE_STICKY=on",
                 "Environment=LAMP_FACE_NO_FACE_HOLD=on",
-                "Environment=LAMP_CARRIED_JOURNAL=on",
             ][..],
             &[
                 "LAMP_FACE_KNOWN_ON_ID=on",
@@ -5250,9 +4825,6 @@ fn a_blank_lamp_runs_every_product_skill_as_the_skill() {
     );
     // A pet on the head is said in the product, and Head pat and its wiggle
     // answer it (#4133's design owner's yes, 29 Oct).
-    let controls =
-        fs::read_to_string(lamp.on("/etc/systemd/system/lamp-controls.service")).unwrap();
-    assert!(section(&controls, "Service").contains(&"Environment=LAMP_HEAD_PET=on"));
     for skill in ["head-pat", "head-pat-wiggle"] {
         assert!(install::PRODUCT_SKILLS.contains(&skill), "{skill}");
         assert!(
@@ -5318,27 +4890,24 @@ fn an_install_puts_a_core_skills_changed_file_back_and_says_so() {
     );
 }
 
-/// The first builder on #2585 (22:24): a disabled core skill turned on
-/// stays on through an install. Comfort break ships off by its own file
-/// (Bedtime and Morning did before #5753); turned on by hand, the next install keeps it on and records it in lamp-skills' state
-/// folder, so an install with its file gone writes it turned on again.
+/// A manual turn-on of a disabled core skill survives install and a missing file.
 #[test]
 fn a_disabled_core_skill_turned_on_stays_on_through_an_install() {
     let mut lamp = Lamp::new(196, &[]);
     lamp.install().unwrap();
     let state_dir = lamp.on("/var/lib/lampos-skills-state");
     fs::create_dir_all(&state_dir).unwrap();
-    let folder = lamp.on("/var/lib/lampOS/skills/comfort-break");
+    let folder = lamp.on("/var/lib/lampOS/skills/smoky-air");
     let toml = folder.join("skill.toml");
     let shipped = fs::read_to_string(&toml).unwrap();
-    assert!(!lamp_skills::load(&folder).unwrap().enabled);
+    assert!(!lamp_skills::load_with(&folder, false).unwrap().enabled);
     fs::write(&toml, shipped.replace("enabled = false", "enabled = true")).unwrap();
 
     lamp.install().unwrap();
     assert!(lamp_skills::load(&folder).unwrap().enabled);
     assert_eq!(
         fs::read_to_string(state_dir.join("on")).unwrap(),
-        "comfort-break\n"
+        "smoky-air\n"
     );
     // The choice is the record's, not only the file's.
     fs::remove_file(&toml).unwrap();
@@ -5355,20 +4924,8 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
         .iter()
         .map(|name| lamp_skills::load(&root.join(name)).unwrap())
         .collect();
-    // Not feeling well came with the product after its lamp check (#1681);
-    // the five of PRODUCT_SKILLS_OFF come installed disabled; the startle
-    // came with its move (#2822); the four wellbeing nudges since 25 Oct;
-    // Head pat and its wiggle since #4133's design owner's yes (29 Oct);
-    // Comfort break, off by its own file and on by its [present] with the
-    // product units' LAMP_NUDGES_PRESENT=on (#5207).
-    // Sit back since its played check with a person (#5208, 4 Nov).
-    // The FAQ, How to use the lamp, since #5790.
-    // Bedtime and Morning since its nights on lamp-06c1 (#5753).
-    // Light show since #5745; Light scenes and Point the light since #5744.
-    // The four seen reactions since the owner's call (#6543), and Posture
-    // since the owner's call of 23 Nov split it from Sit back. Dusty air
-    // on, and Room temperature and Room humidity off, since #9608.
-    assert_eq!(installed.len(), 38);
+    // Eight desk and air nudges are now installed only by choice.
+    assert_eq!(installed.len(), 31);
     // The four the desk-noticing yes covers (the owner's call, 23 Nov on
     // #7668) are installed, each core and on.
     for name in lamp_skills::SEEN_PRODUCT {
@@ -5393,31 +4950,14 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
     assert_eq!(
         bedtime.permissions,
         lamp_skills::Permissions {
-            topics: vec![
-                "humans/faces/tracked".into(),
-                "voice/state".into(),
-                "voice/heard".into()
-            ],
-            speak: true,
-            light: true,
             output_limits: true,
             ..Default::default()
         }
     );
     assert!(root.join("bedtime-morning/SKILL.md").is_file());
-    // Inventory includes the disabled core and its grants; only live skills
-    // contribute functions. The thirty-two live skills (with Bedtime and
-    // Morning, which declares none, since #5753) (with music sway since
-    // #5770 and watch you leave since #2834, Head pat and its wiggle, which declare
-    // none, and Sit back and Posture, which share wellbeing_nudges) offer Dance,
-    // prepare_to_unplug, hidden at run time unless LAMP_UNPLUG=on, the
-    // wellbeing nudges' one wellbeing_nudges (since 25 Oct), Pose's set_pose (#4135),
-    // the FAQ's lamp_help (#5790), Light show's light_show (#5745), and
-    // Light scenes' light_scene and Point the light's point_light (#5744),
-    // and the four seen reactions' one seen_remarks (#6543). Dusty air,
-    // live since #9608, declares none.
+    // Sit back and Posture still share wellbeing_nudges.
     let inventory = lamp_skills::load_each(&root);
-    assert_eq!(inventory.len(), 38);
+    assert_eq!(inventory.len(), 31);
     assert!(inventory.iter().all(|(_, skill)| skill.is_ok()));
     let listed = lamp_skills::package::list(&root).unwrap();
     let row = listed
@@ -5435,16 +4975,16 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
             .last()
             .unwrap()
             .starts_with(
-                "The skills here give the model 9 functions (dance, lamp_help, light_scene, light_show, point_light, prepare_to_unplug, seen_remarks, set_pose, wellbeing_nudges)."
+                "The skills here give the model 10 functions (dance, lamp_help, light_scene, light_show, move_lamp, point_light, prepare_to_unplug, seen_remarks, set_pose, wellbeing_nudges)."
             ),
         "{listed}"
     );
     let (live, errors) = lamp_skills::load_all(&root);
     assert!(errors.is_empty(), "{errors:?}");
-    assert_eq!(live.len(), 32);
+    assert_eq!(live.len(), 26);
     assert!(live.iter().any(|skill| skill.name == bedtime.name));
     // Each core skill installed off is disabled on the lamp and adds no
-    // function, its tool or not: the 9 above are all a session is told.
+    // function, its tool or not: the 10 above are all a session is told.
     for (name, _) in install::PRODUCT_SKILLS_OFF {
         let skill = installed.iter().find(|skill| skill.name == *name).unwrap();
         assert!(!skill.enabled, "{name}");
@@ -5515,41 +5055,27 @@ fn product_routine_state_is_private_persistent_and_its_switches_owned() {
         );
         assert!(Path::new(path).starts_with(format!("/var/lib/{directory}")));
     }
-    // Night sleep is a skill (#940): Skills' routines and Expression's rest
-    // requests are on, each in its own unit only; Bedtime and Morning's
+    // Bedtime and Morning's
     // night caps are on in Actions, Skills and the voice (#5753).
     for (unit, text) in install::PRODUCT {
         for line in section(text, "Service") {
-            for (switch, owner) in [
-                ("LAMP_SKILL_ROUTINES", "lamp-skills.service"),
-                ("LAMP_REST_REQUESTS", "lamp-expression.service"),
-                ("LAMP_OUTPUT_CAPS", "lamp-actions.service"),
-            ] {
-                assert_eq!(
-                    line == format!("Environment={switch}=on"),
-                    line.contains(&format!("{switch}=on")),
-                    "{unit}: {line}"
+            assert_eq!(
+                line == "Environment=LAMP_OUTPUT_CAPS=on",
+                line.contains("LAMP_OUTPUT_CAPS=on"),
+                "{unit}: {line}"
+            );
+            if line.contains("LAMP_OUTPUT_CAPS=on") {
+                assert!(
+                    [
+                        "lamp-actions.service",
+                        "lamp-skills.service",
+                        "lamp-voice.service"
+                    ]
+                    .contains(unit),
+                    "{line}"
                 );
-                if line.contains(&format!("{switch}=on")) {
-                    let caps = switch == "LAMP_OUTPUT_CAPS"
-                        && ["lamp-skills.service", "lamp-voice.service"].contains(unit);
-                    assert!(*unit == owner || caps, "{line}");
-                }
             }
         }
-    }
-    for (owner, switch) in [
-        ("lamp-skills.service", "LAMP_SKILL_ROUTINES"),
-        ("lamp-expression.service", "LAMP_REST_REQUESTS"),
-    ] {
-        let (_, text) = install::PRODUCT
-            .iter()
-            .find(|(unit, _)| *unit == owner)
-            .unwrap();
-        assert!(
-            section(text, "Service").contains(&format!("Environment={switch}=on").as_str()),
-            "{owner}"
-        );
     }
     // Health and crash reports are on in Cloud, which sends them only after
     // the person's yes, and in the voice, which can only stop them (#2862).
@@ -5760,91 +5286,33 @@ fn the_product_signs_harness_in_from_the_app() {
     );
 }
 
-/// #5379: a home lamp keeps the Harness its build pinned. The product's
-/// lamp-tasks holds Harness's own self-update (`LAMP_HARNESS_HOLD_UPDATES`,
-/// #5229), so a newer Harness comes only through a new pin in a build.
+/// openharness#4393 and #7245: beside the one session, the agent make's own
+/// pack check takes a skill its words start, and V1's tool grants for the
+/// lamp's OpenClaw are live in the product (the owner's call: the lamp is
+/// one user's, OpenClaw unrestricted).
 #[test]
-fn the_product_holds_harness_at_its_pinned_version() {
-    let tasks = install::PRODUCT
-        .iter()
-        .find(|(name, _)| *name == "lamp-tasks.service")
-        .unwrap()
-        .1;
-    assert!(
-        section(tasks, "Service").contains(&"Environment=LAMP_HARNESS_HOLD_UPDATES=on"),
-        "the product's lamp-tasks does not hold Harness's updates"
-    );
-}
-
-/// #7246: the product's lamp-tasks keeps one session for the lamp's default
-/// agent (`LAMP_TASKS_ONE_SESSION`), once, beside the switches it needs.
-#[test]
-fn the_product_keeps_one_session_for_the_lamps_agent() {
+fn the_products_one_session_has_its_make_and_tool_switches() {
     let tasks = install::PRODUCT
         .iter()
         .find(|(name, _)| *name == "lamp-tasks.service")
         .unwrap()
         .1;
     let service = section(tasks, "Service");
-    let on = service
-        .iter()
-        .filter(|line| **line == "Environment=LAMP_TASKS_ONE_SESSION=on")
-        .count();
-    assert_eq!(on, 1, "the product's lamp-tasks keeps no one session");
     for line in [
-        "Environment=LAMP_SKILL_TASKS=on",
         "Environment=LAMP_SKILL_DEFAULT_AGENT=on",
+        "Environment=LAMP_MADE_SKILL_ASKS=on",
     ] {
-        assert!(service.contains(&line), "lamp-tasks lacks {line}");
+        let said = service.iter().filter(|said| **said == line).count();
+        assert_eq!(said, 1, "lamp-tasks says {line} {said} times");
     }
 }
 
-/// openharness#4393: the product's lamp-tasks keeps the one session as
-/// the lamp's kept session (`LAMP_TASKS_KEPT_SESSION`), once, beside the
-/// one session it needs; on an older Harness it is the one session as
-/// before.
-#[test]
-fn the_product_keeps_the_one_session_as_the_kept_session() {
-    let tasks = install::PRODUCT
-        .iter()
-        .find(|(name, _)| *name == "lamp-tasks.service")
-        .unwrap()
-        .1;
-    let service = section(tasks, "Service");
-    let on = |line: &str| service.iter().filter(|said| **said == line).count();
-    assert_eq!(on("Environment=LAMP_TASKS_KEPT_SESSION=on"), 1);
-    assert_eq!(on("Environment=LAMP_TASKS_ONE_SESSION=on"), 1);
-    // #7245: the agent make's own pack check takes a skill its words start.
-    assert_eq!(on("Environment=LAMP_MADE_SKILL_ASKS=on"), 1);
-    // #7245: V1's tool grants for the lamp's OpenClaw, live in the product
-    // (the owner's call: the lamp is one user's, OpenClaw unrestricted).
-    assert_eq!(on("Environment=LAMP_OPENCLAW_V1_TOOLS=on"), 1);
-}
-
-/// M8: the product's lamp-tasks speaks to OpenClaw's gateway directly
-/// (`LAMP_TASKS_OPENCLAW_DIRECT`, `on` exactly), once, in lamp-tasks alone:
-/// no other product unit names it. Its way to the gateway stays open: no
-/// network sandbox (the gateway's loopback port is the lamp's own, its
-/// namespaces never a network one) and OpenClaw's folder, with the token,
-/// not hidden from it.
+/// M8: the product's lamp-tasks speaks to OpenClaw's gateway directly.
+/// Its way to the gateway stays open: no network sandbox (the gateway's
+/// loopback port is the lamp's own, its namespaces never a network one)
+/// and OpenClaw's folder, with the token, not hidden from it.
 #[test]
 fn the_product_speaks_to_openclaws_gateway_directly() {
-    // lamp_tasks::direct::SWITCH (lamp-update does not depend on lamp-tasks).
-    let name = "LAMP_TASKS_OPENCLAW_DIRECT";
-    let line = format!("Environment={name}=on");
-    for (unit, text) in install::PRODUCT {
-        let on = section(text, "Service")
-            .iter()
-            .filter(|set| **set == line)
-            .count();
-        let mentioned = text
-            .lines()
-            .filter(|set| !set.starts_with('#') && set.contains(name))
-            .count();
-        let owner = *unit == "lamp-tasks.service";
-        assert_eq!(on, usize::from(owner), "{unit}: {line}");
-        assert_eq!(mentioned, on, "{unit}: {name}");
-    }
     let tasks = install::PRODUCT
         .iter()
         .find(|(name, _)| *name == "lamp-tasks.service")
@@ -5882,29 +5350,14 @@ fn the_product_speaks_to_openclaws_gateway_directly() {
 }
 
 /// Hermes direct: the product's lamp-tasks speaks to Hermes's API gateway
-/// directly (`LAMP_TASKS_HERMES_DIRECT`, `on` exactly), once, in lamp-tasks
-/// alone, and the gateway it needs is on in the product by lamp-update's
+/// directly, and the gateway it needs is on in the product by lamp-update's
 /// carried switch file (`LAMP_HERMES_GATEWAY=on`, once), never by a unit, so a
 /// lamp already in a home takes it. lamp-tasks' way to the gateway stays
 /// open: no network sandbox and the gateway's key folder not hidden from it.
 #[test]
 fn the_product_speaks_to_hermess_gateway_directly() {
-    // lamp_tasks::direct::HERMES_SWITCH (lamp-update does not depend on lamp-tasks).
-    let name = "LAMP_TASKS_HERMES_DIRECT";
-    let line = format!("Environment={name}=on");
     let gateway = lamp_update::hermes_gateway::SWITCH;
     for (unit, text) in install::PRODUCT {
-        let on = section(text, "Service")
-            .iter()
-            .filter(|set| **set == line)
-            .count();
-        let mentioned = text
-            .lines()
-            .filter(|set| !set.starts_with('#') && set.contains(name))
-            .count();
-        let owner = *unit == "lamp-tasks.service";
-        assert_eq!(on, usize::from(owner), "{unit}: {line}");
-        assert_eq!(mentioned, on, "{unit}: {name}");
         let gateway_set = text
             .lines()
             .filter(|set| !set.starts_with('#') && set.contains(gateway))
@@ -5948,22 +5401,6 @@ fn the_product_speaks_to_hermess_gateway_directly() {
             );
         }
     }
-}
-
-/// #7245: the product's lamp-voice makes a skill on the lamp's agent with
-/// the guide, on the one run path (named on #7737, El's P2).
-#[test]
-fn the_product_makes_with_the_agents_guide_on_the_one_path() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(name, _)| *name == "lamp-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    let on = |line: &str| service.iter().filter(|said| **said == line).count();
-    assert_eq!(on("Environment=LAMP_MAKE_SKILL_AGENT=on"), 1);
-    assert_eq!(on("Environment=LAMP_MAKE_AGENT_ONE_PATH=on"), 1);
-    assert_eq!(on("Environment=LAMP_MAKE_AGENT_GUIDE=on"), 1);
 }
 
 /// #811, from lamp-06c1: without Harness (its own installer's to put on the
@@ -6190,7 +5627,7 @@ fn the_pinned_models_are_the_ones_their_parts_check() {
     let (notices, models): (Vec<_>, Vec<_>) = all
         .iter()
         .partition(|model| model.path.starts_with(NOTICES));
-    assert_eq!((models.len(), notices.len()), (12, 6));
+    assert_eq!((models.len(), notices.len()), (16, 6));
     let release = "https://github.com/autonomous-ai/lampOS/releases/download/models-2026-10-16/";
     let same_voice_release =
         "https://github.com/autonomous-ai/lampOS/releases/download/models-2026-11-04/";
@@ -6205,13 +5642,25 @@ fn the_pinned_models_are_the_ones_their_parts_check() {
     let name_release =
         "https://github.com/autonomous-ai/lampOS/releases/download/models-2026-12-01/";
     let name_path = "/opt/lampOS/name/models/name.onnx";
+    let semantic_release =
+        "https://github.com/autonomous-ai/lampOS/releases/download/models-2026-12-08/";
+    let attention_release =
+        "https://github.com/autonomous-ai/lampOS/releases/download/models-2026-12-11/";
+    let attention = [
+        "/opt/lampOS/eyes/models/asd_head_f32.bin",
+        "/opt/lampOS/eyes/models/silero_vad_16k_op15.onnx",
+    ];
     for model in &models {
         let from = if model.path.ends_with(campplus) {
             same_voice_release
         } else if model.path == name_path {
             name_release
+        } else if attention.contains(&model.path.as_str()) {
+            attention_release
         } else if model.path.starts_with("/opt/lampOS/ears/") {
             yamnet_release
+        } else if model.path.starts_with("/opt/lampOS/memory/") {
+            semantic_release
         } else {
             release
         };
@@ -6325,6 +5774,56 @@ fn the_pinned_models_are_the_ones_their_parts_check() {
     ));
     assert_eq!(find("face_mesh_v2.onnx").bytes, 4_915_552);
     assert_eq!(find("face_blendshapes.onnx").bytes, 1_882_583);
+    // The attention pair (#9157): Light-ASD's head and Silero VAD, from their
+    // own release, at the paths and pins the eyes read and check.
+    for (name, pin, path, bytes) in [
+        (
+            "asd_head_f32.bin",
+            include_str!("../../eyes/src/asd.rs"),
+            "HEAD_FILE: &str = ",
+            "HEAD_BYTES: u64 = 793_624;",
+        ),
+        (
+            "silero_vad_16k_op15.onnx",
+            include_str!("../../eyes/src/own_speech.rs"),
+            "MODEL_FILE: &str = ",
+            "MODEL_BYTES: u64 = 1_250_932;",
+        ),
+    ] {
+        let model = find(name);
+        assert_eq!(model.path, format!("/opt/lampOS/eyes/models/{name}"));
+        assert_eq!(model.url, format!("{attention_release}{name}"));
+        assert!(
+            pin.contains(&format!("{path}\"{}\";", model.path)),
+            "{name}"
+        );
+        assert!(pin.contains(&model.sha256), "{name}");
+        assert!(pin.contains(bytes), "{name}");
+        let wanted: u64 = bytes
+            .rsplit(" = ")
+            .next()
+            .unwrap()
+            .trim_end_matches(';')
+            .replace('_', "")
+            .parse()
+            .unwrap();
+        assert_eq!(model.bytes, wanted, "{name}");
+        assert!(model.archive.is_none());
+    }
+    // On in the product since #9157's switch-on: the eyes' unit names both
+    // at the paths install places them, so a new pin restarts the eyes.
+    for (setting, name) in [
+        ("LAMP_EYES_ASD_HEAD", "asd_head_f32.bin"),
+        ("LAMP_EYES_SPEECH_OWN_MODEL", "silero_vad_16k_op15.onnx"),
+    ] {
+        assert_eq!(
+            eyes.matches(&format!("\nEnvironment={setting}={}\n", find(name).path))
+                .count(),
+            1,
+            "{setting}"
+        );
+        assert_eq!(eyes.matches(&format!("Environment={setting}=")).count(), 1);
+    }
     // FER+ stays out of the product (#2799): its training pictures are for
     // research only, so no lamp is given it or runs it, and the measure's
     // log is never on in the product.
@@ -6339,11 +5838,12 @@ fn the_pinned_models_are_the_ones_their_parts_check() {
             "{arg}"
         );
     }
-    assert!(
-        include_str!("../../../deploy/product/lamp-mood.service")
-            .lines()
-            .any(|line| line == "Environment=LAMP_MOOD_SEEMS=on")
-    );
+    let mood = include_str!("../../../deploy/product/lamp-mood.service");
+    assert!(mood.lines().any(
+        |line| line.starts_with("ExecStart=") && line.contains("lamp-mood serve --zone system")
+    ));
+    assert!(!mood.contains("LAMP_MOOD"));
+    assert!(!mood.contains("--enable"));
 }
 
 /// A light show a person asks for comes with the product (#5745): Light
@@ -6417,6 +5917,51 @@ fn music_sway_and_watch_you_leave_are_on_in_the_product() {
     assert!(eyes.contains("--recogniser"));
 }
 
+/// Meaning search's model (#9388): both files placed in one folder from
+/// `models-2026-12-08`, and the folder and both SHA-256s named once by the
+/// product's lamp-memory unit, which reads them with the switch on
+/// (`the_product_finds_memory_by_meaning`); `LAMP_MEMORY_SEMANTIC_BACKEND` is
+/// set in no product unit, so the local backend reads this model.
+#[test]
+fn memorys_meaning_model_is_pinned_where_its_unit_names_it() {
+    let models = install::models().unwrap();
+    let find = |path: &str| models.iter().find(|m| m.path == path).unwrap();
+    let dir = "/opt/lampOS/memory/models/semantic";
+    let model = find(&format!("{dir}/model.onnx"));
+    let tokenizer = find(&format!("{dir}/tokenizer.json"));
+    assert_eq!(model.bytes, 90_405_214);
+    assert_eq!(tokenizer.bytes, 466_247);
+    let memory = install::PRODUCT
+        .iter()
+        .find(|(unit, _)| *unit == "lamp-memory.service")
+        .unwrap()
+        .1;
+    let service = section(memory, "Service");
+    for line in [
+        format!("Environment=LAMP_MEMORY_SEMANTIC_MODEL={dir}"),
+        format!(
+            "Environment=LAMP_MEMORY_SEMANTIC_MODEL_SHA256={}",
+            model.sha256
+        ),
+        format!(
+            "Environment=LAMP_MEMORY_SEMANTIC_TOKENIZER_SHA256={}",
+            tokenizer.sha256
+        ),
+    ] {
+        assert_eq!(
+            service.iter().filter(|l| ***l == *line).count(),
+            1,
+            "{line}"
+        );
+    }
+    for (unit, text) in install::PRODUCT {
+        assert!(
+            !text.contains("Environment=LAMP_MEMORY_SEMANTIC_BACKEND="),
+            "{unit} sets meaning search's backend"
+        );
+    }
+}
+
 /// The product's ears score room sounds (#5748, the lead's ask, 9 Nov), on
 /// the privacy route and with the model's absolute path, so music sway has
 /// `ears/classes` to read.
@@ -6429,7 +5974,6 @@ fn the_product_ears_score_room_sounds_for_music_sway() {
         .1;
     let service = section(ears, "Service");
     for line in [
-        "Environment=LAMP_EARS_CLASSES=on",
         "Environment=LAMP_PRIVACY_CONTROLS=on",
         "Environment=LAMP_EARS_CLASSES_MODEL=/opt/lampOS/ears/models/yamnet.onnx",
     ] {
@@ -8184,12 +7728,9 @@ fn a_lamp_set_up_before_setup_wrote_zone_env_gets_its_saved_zone_at_the_next_ins
 }
 
 /// #830: a product lamp with no link says so once and keeps going. The voice
-/// starts without one and has the offline line (`LAMP_START_OFFLINE`,
-/// `LAMP_OFFLINE_VOICE`), and health publishes `lamp/online` from its link
-/// (`--online on`). The internet probe (`--reach-probe`, `LAMP_REACH_PROBE`)
-/// is only for a lamp with the voice's second route: without it, a relay
-/// outage would read as online and a person's speech be dropped without a
-/// word (docs/offline.md, "The relay is not the internet").
+/// starts without one (`LAMP_START_OFFLINE`) and has the offline line
+/// (always, since 11 Dec), and health publishes `lamp/online` from its link
+/// Health owns the probe, and the product voice has its second route.
 #[test]
 fn a_product_lamp_without_a_link_says_so_once_and_never_drops_speech_in_silence() {
     let unit = |name: &str| {
@@ -8206,15 +7747,11 @@ fn a_product_lamp_without_a_link_says_so_once_and_never_drops_speech_in_silence(
             .collect()
     };
     let voice = settings(unit("lamp-voice.service"));
-    for line in [
-        "Environment=LAMP_START_OFFLINE=on",
-        "Environment=LAMP_OFFLINE_VOICE=on",
-    ] {
-        assert!(
-            voice.iter().any(|set| set == line),
-            "the voice lacks {line}"
-        );
-    }
+    let line = "Environment=LAMP_START_OFFLINE=on";
+    assert!(
+        voice.iter().any(|set| set == line),
+        "the voice lacks {line}"
+    );
     let health = settings(unit("lamp-health.service"));
     let start = health
         .iter()
@@ -8228,14 +7765,18 @@ fn a_product_lamp_without_a_link_says_so_once_and_never_drops_speech_in_silence(
     let second_route = voice
         .iter()
         .any(|line| line.contains("LAMP_VOICE_SECOND_CONFIG="));
+    assert!(second_route);
+    assert!(words.windows(2).any(|pair| pair == ["--reach-probe", "on"]));
+    assert!(!words.contains(&"--reach-idle"));
     for (name, text) in install::PRODUCT {
-        let probes = settings(text)
-            .iter()
-            .any(|line| line.contains("LAMP_REACH_PROBE=") || line.contains("--reach-probe"));
-        assert!(
-            !probes || second_route,
-            "{name} asks the internet with no second route for the voice"
-        );
+        if *name != "lamp-health.service" {
+            assert!(
+                !settings(text)
+                    .iter()
+                    .any(|line| line.contains("--reach-probe")),
+                "{name}"
+            );
+        }
     }
 }
 
@@ -8722,11 +8263,15 @@ fn the_plans_install_shipped_are_listed() {
     assert_eq!(unique.len(), install::RESET_PLAN_SHIPPED.len());
 }
 
-/// #2791's product half: a product lamp's look is the eyes' full look, so
-/// the voice's full look and the eyes' `--full-look` go on together, with
-/// the same file, and the sight file is encoded from the look's picture.
+/// #2791's product half: a product lamp's camera runs at the full look's
+/// size, 1280 by 960, and the sight file is encoded from the look's picture.
+/// Take a look's picture is that size's `camera/image` frame, taken by the
+/// voice (#10152, #10242): its unit names no file of the eyes' for a look,
+/// only the eyes' socket, and the eyes write no look file: the unit passes
+/// no `--full-look-file` and no `--full-look-movement`, and names neither
+/// `/run/lampos-eyes/look.jpg` nor `/run/lampos-eyes/full-look.jpg`.
 #[test]
-fn the_product_full_look_is_on_in_both_units_with_one_file() {
+fn the_product_full_look_is_the_eyes_stream_and_the_voice_reads_no_eyes_file() {
     let eyes = include_str!("../../../deploy/product/lamp-eyes.service");
     let voice = include_str!("../../../deploy/product/lamp-voice.service");
     let exec = eyes
@@ -8734,24 +8279,37 @@ fn the_product_full_look_is_on_in_both_units_with_one_file() {
         .find(|line| line.starts_with("ExecStart="))
         .unwrap();
     assert!(
-        exec.contains(
-            " --full-look 1280x960 --full-look-file /run/lampos-eyes/look.jpg --sight-from-look on"
-        ),
+        exec.contains(" --full-look 1280x960 --sight-from-look on "),
         "{exec}"
     );
+    for line in eyes.lines().filter(|line| !line.starts_with('#')) {
+        for name in [
+            "--full-look-file",
+            "--full-look-movement",
+            "/run/lampos-eyes/look.jpg",
+            "/run/lampos-eyes/full-look.jpg",
+        ] {
+            assert!(!line.contains(name), "{line}");
+        }
+    }
     assert!(
         exec.contains(" --sight-file /run/lampos-eyes/sight.jpg "),
         "{exec}"
     );
+    for line in voice.lines().filter(|line| !line.starts_with('#')) {
+        for name in [
+            "LAMP_EYES_LOOK_FILE",
+            "LAMP_EYES_FULL_LOOK_FILE",
+            "LAMP_EYES_SIGHT_FILE",
+            "LAMP_LOOK_FROM_TOPIC",
+        ] {
+            assert!(!line.contains(name), "{line}");
+        }
+    }
     assert!(
         voice
             .lines()
-            .any(|line| line == "Environment=LAMP_LOOK_FULL=on")
-    );
-    assert!(
-        voice
-            .lines()
-            .any(|line| line == "Environment=LAMP_EYES_FULL_LOOK_FILE=/run/lampos-eyes/look.jpg")
+            .any(|line| line == "Environment=LAMP_EYES_PERMIT_SOCKET=/run/lampos-eyes/permit.sock")
     );
 }
 
@@ -9858,11 +9416,6 @@ fn the_product_runs_who_was_heres_reads_with_times_only() {
         unit("lamp-voice.service").contains(&"Environment=LAMP_USE_SKILL=on"),
         "the voice lacks LAMP_USE_SKILL=on"
     );
-    for line in unit("lamp-skills.service") {
-        for closed in ["LAMP_WHO_WAS_HERE_KNOWN=", "LAMP_WHO_WAS_HERE_NAMES="] {
-            assert!(!line.contains(&format!("Environment={closed}")), "{line}");
-        }
-    }
     let why = install::NOT_PRODUCT_SKILLS
         .iter()
         .find(|(name, _)| *name == "who-was-here")
@@ -9872,11 +9425,11 @@ fn the_product_runs_who_was_heres_reads_with_times_only() {
 }
 
 /// Guard mode, an installable skill from the Store (#5752, #1685): the
-/// product carries its texts with skills' lines alone and describes its
-/// tool off first, and opens nothing more of it. Texts from the app, names,
-/// arrivals by sound and turning it on from the app stay off.
+/// product carries its texts with skills' lines alone, and opens nothing
+/// more of it. Texts from the app, names and turning it on from the app
+/// stay off.
 #[test]
-fn the_product_carries_guard_modes_texts_alone_and_its_off_first_words() {
+fn the_product_carries_guard_modes_texts_alone() {
     let unit = |name: &str| {
         let text = install::PRODUCT
             .iter()
@@ -9891,15 +9444,10 @@ fn the_product_carries_guard_modes_texts_alone_and_its_off_first_words() {
         cloud.contains(&"Environment=LAMP_SKILL_MESSAGES=on"),
         "the cloud lacks LAMP_SKILL_MESSAGES=on"
     );
-    assert!(
-        skills.contains(&"Environment=LAMP_GUARD_WORDS_V2=on"),
-        "the skills lack LAMP_GUARD_WORDS_V2=on"
-    );
     for line in cloud.iter().chain(&skills) {
         for closed in [
             "LAMP_MESSAGES=",
             "LAMP_GUARD_NAMES=",
-            "LAMP_GUARD_SOUNDS=",
             "LAMP_GUARD_FROM_APP=",
         ] {
             assert!(!line.contains(&format!("Environment={closed}")), "{line}");
@@ -10595,9 +10143,8 @@ fn an_install_removes_sysstats_kept_files_and_a_second_changes_nothing() {
 /// Cloud perception is on in the product (#6543's switch-on): lamp-seen
 /// with activity and the stand-up break, and the held sitting's switch
 /// (inert while posture is off: no pose answer shows a close person, so
-/// a sitting ends when the face is lost past the 120 s keep); the voice's yes
-/// and offer, and the app's consent key, read the same
-/// `LAMP_SEEN_ACTIVITY`; lamp-skills' `sooner`. Posture
+/// a sitting ends when the face is lost past the 120 s keep); lamp-skills'
+/// `sooner`. Posture
 /// (`LAMP_SEEN_POSTURE`) and the more doings (`LAMP_SEEN_MORE_DOINGS`,
 /// #7529) are off in every unit (the owner, 30 Nov: the posture readings
 /// were not correct, and the four seen reactions made the lamp chatty).
@@ -10612,28 +10159,13 @@ fn the_product_sees_with_cloud_perception() {
             .unwrap()
             .1
     };
-    for (name, lines) in [
-        (
-            "lamp-seen.service",
-            &[
-                "Environment=LAMP_SEEN_ACTIVITY=on",
-                "Environment=LAMP_SEEN_HOLDS_SITTING=on",
-                "Environment=LAMP_SEEN_BREAK_IS_STANDING=on",
-            ][..],
-        ),
-        (
-            "lamp-voice.service",
-            &["Environment=LAMP_SEEN_ACTIVITY=on"][..],
-        ),
-        (
-            "lamp-cloud.service",
-            &["Environment=LAMP_SEEN_ACTIVITY=on"][..],
-        ),
-        (
-            "lamp-skills.service",
-            &["Environment=LAMP_YAWN_SOONER=on"][..],
-        ),
-    ] {
+    for (name, lines) in [(
+        "lamp-seen.service",
+        &[
+            "Environment=LAMP_SEEN_HOLDS_SITTING=on",
+            "Environment=LAMP_SEEN_BREAK_IS_STANDING=on",
+        ][..],
+    )] {
         let service = section(unit(name), "Service");
         for line in lines {
             assert_eq!(
@@ -10684,90 +10216,87 @@ fn the_apps_folders_unit_is_binary_backed_so_a_round_can_carry_and_add_it() {
     );
 }
 
-/// An installed app's tools are on in the product (#8386's switch-on,
-/// #8406): `LAMP_APP_TOOLS=on` once in each of the three units that read
-/// it, `lamp-voice` (offers the tools to the model and sends its calls),
-/// `lamp-control` (says each running app's tools on `apps/tools` and sends
-/// `app.call` to its socket) and the apps helper's `lamp-apps-manage@`
-/// (its package reader takes a manifest's `tools`), and in no other product
-/// unit. With it on in the voice alone, no app would have a tool to offer;
-/// in lamp-control alone, an app naming `tools` would be refused at install.
-/// lamp-control and the helper read it only beside `LAMP_STORE_APPS`.
+/// The new memory stack is on in the product (#9390's switch-on, after
+/// ROW #9675 c7543396374: cor16h/1208g + cor17/1208h stack): each switch set `=on` exactly once in the
+/// voice's unit, and named by no other product unit. Among them one of
+/// #9304's three (`LAMP_MEMORY_DONE_YES_AGAIN`), parked off until that
+/// corpus (the lead, 5 Dec); the third, a cut line's end kept, is always on since 11 Dec. Art 1208m's ON-arm voice switches join it, each with its PR.
 #[test]
-fn the_product_offers_an_apps_tools_in_its_three_units() {
-    let name = lamp_voice::app_tools::ENVIRONMENT;
-    assert_eq!(name, "LAMP_APP_TOOLS");
-    let owners = [
-        "lamp-voice.service",
-        "lamp-control.service",
-        "lamp-apps-manage@.service",
-    ];
-    let line = format!("Environment={name}=on");
-    for (unit, text) in install::PRODUCT {
-        let service = section(text, "Service");
-        let on = service.iter().filter(|set| **set == line).count();
-        let mentioned = text
-            .lines()
-            .filter(|set| !set.starts_with('#') && set.contains(name))
-            .count();
-        assert_eq!(on, usize::from(owners.contains(unit)), "{unit}: {line}");
-        assert_eq!(mentioned, on, "{unit}: {name}");
-        if on == 1 && *unit != "lamp-voice.service" {
-            assert!(
-                service.contains(&"Environment=LAMP_STORE_APPS=on"),
-                "{unit} lacks LAMP_STORE_APPS"
-            );
+fn the_product_voice_unit_turns_the_memory_stack_on() {
+    for switch in [
+        "LAMP_DESK_OWNER_HOLD",
+        "LAMP_LAMP_LINES_OWNER",
+        "LAMP_NIGHTLY_RETRY_ONCE",
+        "LAMP_REFUSED_KEEP_KEEPS_EXCHANGE",
+        "LAMP_MEMORY_OBSERVE_FOLDS",
+        "LAMP_MEMORY_DONE_YES_AGAIN",
+        "LAMP_MEMORY_NOTICED_IN_RANK",
+        "LAMP_MEMORY_HITS_PLACES_20",
+        // The told-batch's, in the order it merged them.
+        "LAMP_NEXT_WEEKDAY_NEXT_WEEK",
+    ] {
+        let line = format!("Environment={switch}=on");
+        for (unit, text) in install::PRODUCT {
+            let on = section(text, "Service")
+                .iter()
+                .filter(|set| **set == line)
+                .count();
+            let mentioned = text
+                .lines()
+                .filter(|set| !set.starts_with('#') && set.contains(switch))
+                .count();
+            let want = usize::from(*unit == "lamp-voice.service");
+            assert_eq!(on, want, "{unit}: {line}");
+            assert_eq!(mentioned, want, "{unit}: {switch}");
         }
     }
-    for owner in owners {
-        assert!(
-            install::PRODUCT.iter().any(|(unit, _)| *unit == owner),
-            "{owner} is not a product unit"
-        );
-    }
 }
 
-/// `LAMP_SECOND_OWN_ECHO_CUT_END`, `LAMP_MEMORY_HITS_ROOM_NOT_ASKER` and
-/// `LAMP_MEMORY_DONE_YES_AGAIN` are each off in the product until the merged
-/// all-on memory corpus shows a gain with 0 privacy leaks (the lead, 5 Dec;
-/// #9304): the voice's unit names none of them, not even a commented-out
-/// line.
+/// `LAMP_TOLD_DATES` is on in the product (#9390): set `=on` exactly once in
+/// the voice's unit, and named by no other product unit.
 #[test]
-fn the_product_voice_unit_names_no_9304_switch() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "lamp-voice.service")
-        .unwrap()
-        .1;
-    for switch in [
-        "LAMP_SECOND_OWN_ECHO_CUT_END",
-        "LAMP_MEMORY_HITS_ROOM_NOT_ASKER",
-        "LAMP_MEMORY_DONE_YES_AGAIN",
-    ] {
-        assert!(
-            !voice.contains(switch),
-            "the voice's unit names {switch} (#9304: in no product unit)"
-        );
+fn the_product_voice_unit_turns_told_dates_on() {
+    let switch = "LAMP_TOLD_DATES";
+    let line = format!("Environment={switch}=on");
+    for (unit, text) in install::PRODUCT {
+        let on = section(text, "Service")
+            .iter()
+            .filter(|set| **set == line)
+            .count();
+        let mentioned = text
+            .lines()
+            .filter(|set| !set.starts_with('#') && set.contains(switch))
+            .count();
+        let want = usize::from(*unit == "lamp-voice.service");
+        assert_eq!(on, want, "{unit}: {line}");
+        assert_eq!(mentioned, want, "{unit}: {switch}");
     }
 }
 
 #[test]
-fn developer_think_is_not_a_product_unit_default() {
+fn developer_think_is_absent_from_product_tasks_and_the_register() {
     for (unit, text) in install::PRODUCT {
         for line in section(text, "Service") {
             assert!(
                 !(line.starts_with("Environment=") && line.contains("LAMP_TASKS_THINK=")),
-                "{unit}: the obsolete environment opt-in must not replace the root kit flag"
+                "{unit}: the removed fast task endpoint must stay off"
             );
         }
     }
     let docs = include_str!("../../../docs/switches.md");
-    assert!(docs.contains("| Connect SDK (Tasks fast) |"));
+    assert!(!docs.contains("| Connect SDK (Tasks fast) |"));
+    for source in [
+        include_str!("../../tasks/src/main.rs"),
+        include_str!("../../tasks/src/think.rs"),
+    ] {
+        assert!(!source.contains("think.sock"));
+    }
 }
 
-/// `LAMP_ONE_FACE_FORGETS_ON_YES` is off in the product until the merged all-on memory
-/// corpus shows a gain with 0 privacy leaks (the lead, 5 Dec; #9303): the
-/// voice's unit never names it, not even in a commented-out line.
+/// `LAMP_ONE_FACE_FORGETS_ON_YES` is off in the product until its own row leg
+/// (#9303; the lead's 5 Dec condition, a gain with 0 privacy leaks, is met,
+/// but it was in neither kit's ON arm): the voice's unit never names it, not
+/// even in a commented-out line.
 #[test]
 fn the_product_voice_unit_names_no_9303_switch() {
     let voice = install::PRODUCT

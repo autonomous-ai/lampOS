@@ -183,6 +183,172 @@ fn stand_in(
 }
 
 #[test]
+fn the_faces_line_says_when_the_next_look_is_due_only_when_told() {
+    // `next_ms` (legacy scheduling, #9157): a field the line had not,
+    // which any lamp-npu reads past (`check_ask` names the fields it
+    // checks); unsaid, the line is exactly as before.
+    assert_eq!(ask_line_next(None), ask_line());
+    let mut said = ask_line_next(Some(240));
+    assert_eq!(said[NEXT_MS], 240);
+    assert_eq!(said[SHARES], true);
+    said.as_object_mut().unwrap().remove(NEXT_MS);
+    said.as_object_mut().unwrap().remove(SHARES);
+    assert_eq!(said, ask_line());
+    // Through the socket: the line as it is read.
+    let dir = tempfile_dir();
+    let socket = dir.join("faces.sock");
+    let listener = UnixListener::bind(&socket).unwrap();
+    let lines = Arc::new(Mutex::new(Vec::new()));
+    let kept = lines.clone();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let stream = stream.unwrap();
+            let mut reader = BufReader::new(&stream);
+            let mut line = String::new();
+            reader.read_line(&mut line).unwrap();
+            let mut frame = vec![0u8; 245_760];
+            reader.read_exact(&mut frame).unwrap();
+            kept.lock()
+                .unwrap()
+                .push(serde_json::from_str::<Value>(line.trim_end()).unwrap());
+            let (tensors, bytes) = as_npu_sends(&nothing());
+            let mut writer = &stream;
+            writeln!(
+                writer,
+                "{}",
+                json!({"ok": true, "op": "faces", "model": "b51681db39c6", "ms": {"input": 0.2, "npu": 1.8}, "tensors": tensors, "bytes": bytes.len()})
+            )
+            .unwrap();
+            writer.write_all(&bytes).unwrap();
+        }
+    });
+    let picture = picture();
+    assert!(ask_next(&socket, &picture, Duration::from_secs(5), Some(240)).is_ok());
+    assert!(ask(&socket, &picture, Duration::from_secs(5)).is_ok());
+    let lines = lines.lock().unwrap();
+    assert_eq!(lines[0], ask_line_next(Some(240)));
+    assert_eq!(lines[1], ask_line());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_next_look_is_due_where_the_loop_said_and_no_look_comes_before_it() {
+    let next = NextLook::default();
+    let t0 = Instant::now();
+    // None said yet: a look may come, and the line says nothing.
+    assert!(next.reached(t0));
+    assert_eq!(next.next_ms(t0), None);
+    next.looking(t0, Duration::from_millis(500));
+    // Said 5 ms into the look: due 495 ms after the ask.
+    assert_eq!(next.next_ms(t0 + Duration::from_millis(5)), Some(495));
+    // lamp-npu without looks first: the loop is as without `,asd`.
+    assert!(next.reached(t0 + Duration::from_millis(250)));
+    // With it: a quicker cadence after this look (a face moved at 250 ms)
+    // waits for the due said; past it, 0.
+    next.answered(true);
+    assert!(!next.reached(t0 + Duration::from_millis(250)));
+    assert!(!next.reached(t0 + Duration::from_millis(499)));
+    assert!(next.reached(t0 + Duration::from_millis(500)));
+    assert_eq!(next.next_ms(t0 + Duration::from_millis(600)), Some(0));
+    // The asker's copy is the loop's.
+    let asker = next.clone();
+    next.looking(t0 + Duration::from_millis(500), Duration::from_millis(250));
+    assert_eq!(asker.next_ms(t0 + Duration::from_millis(500)), Some(250));
+    asker.answered(false);
+    assert!(next.reached(t0 + Duration::from_millis(501)));
+    // Without `,asd` there is none, and the look loop is as before.
+    let npu = Npu::new(Mode::On, Box::new(|_| unreachable!()), t0);
+    assert!(npu.next_look.is_none());
+}
+
+#[test]
+fn look_waits_stands_aside_only_while_lamp_npu_says_looks_first() {
+    // Not asked: never; asked, without `,asd` or before an answer: as asked.
+    assert!(!asd_look_waits(false, None));
+    assert!(asd_look_waits(true, None));
+    let next = NextLook::default();
+    assert!(asd_look_waits(true, Some(&next)));
+    // lamp-npu says looks first: it holds Light-ASD for the look, so the
+    // look no longer waits for Light-ASD.
+    next.answered(true);
+    assert!(next.kept());
+    assert!(!asd_look_waits(true, Some(&next)));
+    assert!(!asd_look_waits(false, Some(&next)));
+    // It stops saying so (looks first off, or a lamp-npu without it): as asked.
+    next.answered(false);
+    assert!(asd_look_waits(true, Some(&next)));
+}
+
+#[test]
+fn the_look_loop_keeps_the_due_only_with_asd_and_while_lamp_npu_says_looks_first() {
+    let t0 = Instant::now();
+    let ms = Duration::from_millis;
+    // The loop's gate: always without `,asd`.
+    assert!(may_look(None, t0));
+    let next = NextLook::default();
+    next.looking(t0, ms(500));
+    assert!(may_look(Some(&next), t0 + ms(100)));
+    next.answered(true);
+    assert!(!may_look(Some(&next), t0 + ms(100)));
+    assert!(may_look(Some(&next), t0 + ms(500)));
+    // A slower look must not delay tracking when a person arrives.
+    assert_eq!(next_due_in(ms(250), ms(250)), ms(250));
+    assert_eq!(next_due_in(ms(600), ms(250)), ms(250));
+    // Through the socket: the asker says the due, and keeps it as the
+    // answer says.
+    let dir = tempfile_dir();
+    let socket = dir.join("faces.sock");
+    let listener = UnixListener::bind(&socket).unwrap();
+    let lines = Arc::new(Mutex::new(Vec::new()));
+    let kept = lines.clone();
+    let says = Arc::new(Mutex::new(true));
+    let saying = says.clone();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let stream = stream.unwrap();
+            let mut reader = BufReader::new(&stream);
+            let mut line = String::new();
+            reader.read_line(&mut line).unwrap();
+            let mut frame = vec![0u8; 245_760];
+            reader.read_exact(&mut frame).unwrap();
+            kept.lock()
+                .unwrap()
+                .push(serde_json::from_str::<Value>(line.trim_end()).unwrap());
+            let (tensors, bytes) = as_npu_sends(&nothing());
+            let mut answer = json!({"ok": true, "op": "faces", "model": "b51681db39c6", "ms": {"input": 0.2, "npu": 1.8}, "tensors": tensors, "bytes": bytes.len()});
+            if *saying.lock().unwrap() {
+                answer[LOOKS_FIRST] = json!(true);
+                // A share: the next look no sooner than 520 ms on.
+                answer[NEXT_AFTER_MS] = json!(520);
+            }
+            let mut writer = &stream;
+            writeln!(writer, "{answer}").unwrap();
+            writer.write_all(&bytes).unwrap();
+        }
+    });
+    let next = NextLook::default();
+    let mut asker = faces_asker(socket, Some(next.clone()));
+    let picture = picture();
+    let now = Instant::now();
+    next.looking(now, ms(250));
+    assert!(asker(&picture).is_ok());
+    // The share puts the next look past its 250 ms, 520 ms after the
+    // answer.
+    let answered = Instant::now();
+    assert!(!next.reached(now + ms(300)));
+    assert!(!next.reached(answered + ms(500)));
+    assert!(next.reached(answered + ms(530)));
+    *says.lock().unwrap() = false;
+    assert!(asker(&picture).is_ok());
+    assert!(next.reached(Instant::now()));
+    let lines = lines.lock().unwrap();
+    let said = lines[0][NEXT_MS].as_u64().unwrap();
+    assert!((150..=250).contains(&said), "{said}");
+    assert_eq!(lines[0][SHARES], true);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn the_socket_takes_the_pictures_planes_as_bytes_and_its_answer_is_decoded() {
     let dir = tempfile_dir();
     let (socket, frames) = stand_in(&dir, || {
@@ -432,7 +598,8 @@ fn the_switch_takes_mesh_only_after_shadow_or_on() {
         Ok(Switch {
             mode: Mode::Shadow,
             mesh: false,
-            print: None
+            print: None,
+            asd: false,
         })
     );
     assert_eq!(
@@ -440,7 +607,8 @@ fn the_switch_takes_mesh_only_after_shadow_or_on() {
         Ok(Switch {
             mode: Mode::Shadow,
             mesh: true,
-            print: None
+            print: None,
+            asd: false,
         })
     );
     assert_eq!(
@@ -448,7 +616,8 @@ fn the_switch_takes_mesh_only_after_shadow_or_on() {
         Ok(Switch {
             mode: Mode::On,
             mesh: true,
-            print: None
+            print: None,
+            asd: false,
         })
     );
     for refused in [
@@ -458,9 +627,22 @@ fn the_switch_takes_mesh_only_after_shadow_or_on() {
         "on,MESH",
         "on,",
         "shadow,faces",
+        "asd",
+        "off,asd",
+        "on,asd,asd",
     ] {
         assert!(parse(Some(refused)).is_err(), "{refused}");
     }
+}
+
+#[test]
+fn the_switch_takes_asd_once_in_any_place_after_shadow_or_on() {
+    let on = Switch::parse(Some("on,mesh,print,asd")).unwrap();
+    assert!(on.asd && on.mesh && on.print == Some(Mode::On));
+    let first = Switch::parse(Some("on,asd,mesh")).unwrap();
+    assert!(first.asd && first.mesh && first.print.is_none());
+    assert!(!Switch::parse(Some("on,mesh,print")).unwrap().asd);
+    assert!(Switch::parse(Some("shadow,asd")).unwrap().asd);
 }
 
 /// 478 points' x, y and z, the lips 13 and 14 `gap` apart, the face from
@@ -790,7 +972,12 @@ fn landmarks_of_another_shape_are_refused() {
 #[test]
 fn the_switch_takes_print_after_shadow_or_on_in_either_order_with_its_own_mode() {
     let parse = |value: &str| Switch::parse(Some(value));
-    let switch = |mode, mesh, print| Switch { mode, mesh, print };
+    let switch = |mode, mesh, print| Switch {
+        mode,
+        mesh,
+        print,
+        asd: false,
+    };
     assert_eq!(
         parse("on,print"),
         Ok(switch(Mode::On, false, Some(Mode::On)))
@@ -820,6 +1007,34 @@ fn the_switch_takes_print_after_shadow_or_on_in_either_order_with_its_own_mode()
         "on,print=",
         "on,mesh,mesh,print",
     ] {
+        assert!(parse(refused).is_err(), "{refused}");
+    }
+}
+
+#[test]
+fn the_switch_takes_asd_for_lamp_npu_and_changes_nothing_else_the_eyes_read() {
+    // `,asd` is lamp-npu's (Light-ASD's encoders, #9157): the same line in
+    // both units, so the eyes take it and read the rest as before.
+    let parse = |value: &str| Switch::parse(Some(value));
+    assert_eq!(
+        parse("on,mesh,print,asd"),
+        Ok(Switch {
+            mode: Mode::On,
+            mesh: true,
+            print: Some(Mode::On),
+            asd: true,
+        })
+    );
+    assert_eq!(
+        parse("shadow,asd"),
+        Ok(Switch {
+            mode: Mode::Shadow,
+            mesh: false,
+            print: None,
+            asd: true,
+        })
+    );
+    for refused in ["asd", "off,asd", "on,asd,asd", "on,asd=on"] {
         assert!(parse(refused).is_err(), "{refused}");
     }
 }
@@ -991,19 +1206,12 @@ fn print_on_falls_back_to_the_cpu_for_a_check_on_any_failure() {
 
 #[test]
 fn a_print_that_may_be_kept_is_never_asked_of_the_npu() {
-    assert!(print::may_ask(false, false, false));
-    assert!(
-        !print::may_ask(true, false, false),
-        "a face being remembered"
-    );
-    assert!(
-        !print::may_ask(false, true, false),
-        "LAMP_REMEMBER_SPEAKER's anchors"
-    );
+    assert!(print::may_ask(false, false));
+    assert!(!print::may_ask(true, false), "a face being remembered");
     // The Reviewer-lead's P2 on #9622: a check's print that matches a face
     // from a photo is kept with it on its person's yes.
     assert!(
-        !print::may_ask(false, false, true),
+        !print::may_ask(false, true),
         "a face from a photo waiting for its yes"
     );
     let mut npu = Npu::new(Mode::On, Box::new(|_| unreachable!()), Instant::now());
@@ -1472,6 +1680,38 @@ fn the_breaker_says_when_it_opens_and_closes() {
 }
 
 #[test]
+fn an_ask_withdrawn_before_it_was_sent_leaves_the_breaker_as_it_was() {
+    let start = Instant::now();
+    let mut breaker = Breaker::new("asd_visual");
+    let failed = Failure::Failed("late".to_owned());
+    // It neither ends a run of failures nor adds to one.
+    breaker.answered(Some(&failed), start);
+    breaker.answered(Some(&failed), start);
+    for _ in 0..5 {
+        assert_eq!(breaker.answered(Some(&Failure::Withdrawn), start), None);
+    }
+    assert!(!breaker.is_open(start));
+    assert!(
+        breaker.answered(Some(&failed), start).is_some(),
+        "the third failure opens it"
+    );
+    // A probe withdrawn after the cool-off neither closes it nor opens it again.
+    assert!(breaker.allows(start + COOL_OFF));
+    assert_eq!(
+        breaker.answered(Some(&Failure::Withdrawn), start + COOL_OFF),
+        None
+    );
+    assert_eq!((breaker.opened, breaker.closed), (1, 0));
+    assert!(breaker.allows(start + COOL_OFF));
+    assert!(
+        breaker.answered(None, start + COOL_OFF).is_some(),
+        "the next probe's answer closes it"
+    );
+    assert_eq!(Failure::Withdrawn.word(), "withdrawn");
+    assert!(!Failure::Withdrawn.counts());
+}
+
+#[test]
 fn a_face_off_the_picture_or_not_a_number_is_no_answer() {
     assert!(sane_face(&face(40.0, 40.0, 60.0, 0.9)).is_ok());
     assert!(sane_face(&face(f32::NAN, 40.0, 60.0, 0.9)).is_err());
@@ -1611,8 +1851,7 @@ fn saved_faces_are_read_unchanged_with_print_on_and_no_one_reenrols() {
         people.likeness_to("Lan", &unit_print(0, 0.20))
     );
     // Remembering is the CPU's: no print that may be kept is asked of the NPU.
-    assert!(!print::may_ask(true, false, false));
-    assert!(!print::may_ask(false, true, false));
-    assert!(!print::may_ask(false, false, true));
+    assert!(!print::may_ask(true, false));
+    assert!(!print::may_ask(false, true));
     let _ = std::fs::remove_dir_all(&dir);
 }

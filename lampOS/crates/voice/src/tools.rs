@@ -310,9 +310,6 @@ pub struct Settings {
     pub names_checked: bool,
     /// Save only the face seen speaking this exact request.
     pub remember_speaker: bool,
-    /// The person at the lamp may say yes or no to being named in Who was
-    /// here (`LAMP_WHO_WAS_HERE_NAMES=on`, [`crate::known_faces::TELL`]).
-    pub who_visits: bool,
     /// A face added from a photo is asked about, and its person's yes or
     /// no told to the eyes (`LAMP_PHOTO_FACES=on`, [`crate::photo_faces`]).
     pub photo_faces: bool,
@@ -339,7 +336,7 @@ pub struct Settings {
     /// ([`crate::sleep_asked`], `LAMP_SLEEP_ASKED=on`, #3748).
     pub sleep_asked: bool,
     /// The owner may turn seen activity on by voice, and anyone off
-    /// ([`crate::seen_yes`], `LAMP_SEEN_ACTIVITY=on`, #6543).
+    /// ([`crate::seen_yes`], #6543).
     pub seen_activity: bool,
     /// With it, posture too: the offer names it (`LAMP_SEEN_POSTURE=on`).
     pub seen_posture: bool,
@@ -389,18 +386,6 @@ pub fn arguments_from_environment() -> Vec<String> {
                 .ok()
                 .as_deref(),
         ));
-        if crate::remember_speaker::switched_on(
-            std::env::var(crate::remember_speaker::ENVIRONMENT)
-                .ok()
-                .as_deref(),
-        ) {
-            flags.push(crate::remember_speaker::FLAG.to_owned());
-        }
-        flags.extend(crate::known_faces::visits_arguments(
-            std::env::var(crate::known_faces::VISITS_ENVIRONMENT)
-                .ok()
-                .as_deref(),
-        ));
         if crate::photo_faces::on() {
             flags.push(crate::photo_faces::FLAG.to_owned());
         }
@@ -430,9 +415,6 @@ pub fn arguments_from_environment() -> Vec<String> {
             .ok()
             .as_deref(),
     ));
-    flags.extend(crate::watches::arguments(
-        std::env::var(crate::watches::ENVIRONMENT).ok().as_deref(),
-    ));
     flags.extend(crate::requested_audio::arguments_from_environment());
     flags.extend(crate::sleep_asked::arguments(
         std::env::var(crate::sleep_asked::ENVIRONMENT)
@@ -443,7 +425,6 @@ pub fn arguments_from_environment() -> Vec<String> {
         std::env::var(lamp_msgs::SHUTDOWN_SWITCH).ok().as_deref(),
     ));
     flags.extend(crate::seen_yes::arguments_or(
-        std::env::var(crate::seen_yes::ENVIRONMENT).ok().as_deref(),
         std::env::var(crate::seen_yes::POSTURE_ENVIRONMENT)
             .ok()
             .as_deref(),
@@ -474,7 +455,7 @@ pub(crate) fn schedule_arguments(tools: Option<&str>, speak: Option<&str>) -> Ve
 }
 
 /// The six [`SCHEDULE_NAMES`], and `move_reminder` (#8840), which the
-/// executive's catalog offers only with `LAMP_SCHEDULE_MOVE=on`.
+/// executive's catalog offers after the six.
 pub fn is_schedule_tool(name: &str) -> bool {
     SCHEDULE_NAMES.contains(&name) || name == lamp_actions::schedule::MOVE
 }
@@ -611,12 +592,6 @@ pub fn take(flags: &[String]) -> std::io::Result<(Settings, &[String])> {
             && flag == crate::remember_speaker::FLAG
         {
             settings.remember_speaker = true;
-            flags = rest;
-        }
-        if let [flag, rest @ ..] = flags
-            && flag == crate::known_faces::VISITS_FLAG
-        {
-            settings.who_visits = true;
             flags = rest;
         }
         if let [flag, rest @ ..] = flags
@@ -863,7 +838,7 @@ pub fn uncut(settings: &Settings) -> (Vec<Tool>, Vec<String>, BTreeSet<String>) 
 /// ([`crate::second_provider::MOST_DESCRIPTION_BYTES`], #8756).
 /// Taken up to Live's 32 there, each function more of the voice's own
 /// pushed one of the lamp's own actions out of every chat request, with
-/// room to spare (25 Oct: `LAMP_MEMORY_FORGET_ALL`'s `forget_everything`
+/// room to spare (25 Oct: forget-all's `forget_everything`
 /// and `LAMP_REPORTS`' two left `snooze_reminder` out).
 pub fn uncut_within(
     settings: &Settings,
@@ -1074,11 +1049,6 @@ fn core_tools_within(settings: &Settings, bound: usize, described: usize) -> Vec
     }
     if let Some(place) = &settings.tasks {
         tools.extend(crate::agent_tasks::tools(place));
-        // An ask handed to the lamp's agent (`LAMP_HARD_ASKS_TO_AGENT`,
-        // the second route's worker alone): off, nothing more.
-        if crate::agent_asks::hard_on() {
-            tools.push(crate::agent_asks::tool());
-        }
     }
     // A skill made by the lamp's own model: its function is the voice's
     // own, with or without the tasks part. It goes on as soon as it is
@@ -1087,6 +1057,22 @@ fn core_tools_within(settings: &Settings, bound: usize, described: usize) -> Vec
         tools.push(crate::make_skill_local::tool());
         // A make is make_skill's, never a task's (#8022 case 2).
         crate::agent_tasks::tell_make(&mut tools, described);
+        // A standing ask is make_skill's, never a remember nor a kept rule
+        // (`LAMP_MAKE_STANDING_TOLD`, #10046).
+        if crate::skill_recurring::standing_on() {
+            crate::skill_recurring::tell(
+                &mut tools,
+                crate::remember::REMEMBER,
+                crate::skill_recurring::REMEMBER_TOLD,
+                described,
+            );
+            crate::skill_recurring::tell(
+                &mut tools,
+                crate::rules::KEEP_RULE,
+                crate::skill_recurring::RULE_TOLD,
+                described,
+            );
+        }
         // A change to a skill the person made, its own function beside it
         // (#8008, [`crate::made_change::FUNCTION`]).
         tools.push(crate::made_change::tool());
@@ -1209,9 +1195,6 @@ pub(crate) fn voices_own(name: &str) -> bool {
         || name == THE_TIME
         || crate::remember::is_tool(name)
         || crate::agent_tasks::is_tool(name)
-        // Only while it is offered (`LAMP_HARD_ASKS_TO_AGENT`): off, a
-        // skill's tool of that name is the skill's.
-        || (crate::agent_asks::is_tool(name) && crate::agent_asks::hard_on())
         || crate::known_faces::is_tool(name)
         || crate::photo_faces::is_tool(name)
         || crate::marked::is_tool(name)
@@ -1263,22 +1246,28 @@ fn read_catalog(path: &Path) -> Result<Vec<Tool>, String> {
     struct Catalog {
         tools: Vec<Tool>,
     }
-    let Ok(file) = std::fs::File::open(path) else {
-        return Ok(Vec::new());
+    // As one regular file in the tools' folder (`others_file`).
+    let text = match crate::others_file::read_up_to(path, MAX_CATALOG_BYTES) {
+        Ok(None) => return Ok(Vec::new()),
+        Ok(Some(bytes)) if bytes.len() as u64 > MAX_CATALOG_BYTES => {
+            return Err(format!("{CATALOG_FILE} is over {MAX_CATALOG_BYTES} bytes"));
+        }
+        Ok(Some(bytes)) => String::from_utf8(bytes)
+            .map_err(|_| format!("{CATALOG_FILE} could not be read (not UTF-8)"))?,
+        Err(error) => {
+            return Err(format!(
+                "{} could not be read ({})",
+                CATALOG_FILE,
+                error.kind()
+            ));
+        }
     };
-    let mut text = String::new();
-    file.take(MAX_CATALOG_BYTES + 1)
-        .read_to_string(&mut text)
-        .map_err(|error| format!("{} could not be read ({})", CATALOG_FILE, error.kind()))?;
-    if text.len() as u64 > MAX_CATALOG_BYTES {
-        return Err(format!("{CATALOG_FILE} is over {MAX_CATALOG_BYTES} bytes"));
-    }
     let tools = serde_json::from_str::<Catalog>(&text)
         .map_err(|_| format!("{CATALOG_FILE} is not {{\"tools\":[...]}} of functions"))?
         .tools;
     // More functions than a session takes is no fault of the file: the
     // first that fit are told (`declared`), as before #1020 (Sixth on it).
-    let (kept, left_out) = admitted_within(tools, usize::MAX);
+    let (kept, left_out) = admitted_within(tools, usize::MAX, lamp_gemini::MOST_DESCRIPTION_BYTES);
     if left_out.is_empty() {
         Ok(kept)
     } else {
@@ -1322,7 +1311,7 @@ pub enum Route {
     /// (`--skills-dir`): a made skill run now asks it there
     /// ([`crate::made_run`]).
     MakeLocal(Option<PathBuf>),
-    /// Remember or forget a face, or say yes or no to being named, through
+    /// Remember or forget a face through
     /// the eyes on this socket, as switched; with the onboarding file, if
     /// any, which a face saved tells (#3740).
     Faces(PathBuf, crate::known_faces::FaceSwitches, Option<PathBuf>),
@@ -1362,10 +1351,6 @@ pub enum Route {
     /// folder ([`crate::services`]): held to the voice's own rules, and
     /// waited for [`crate::services::DEADLINE`].
     Services(PathBuf),
-    /// An ask handed to the lamp's agent ([`crate::agent_asks`],
-    /// `LAMP_HARD_ASKS_TO_AGENT`): answered at once with the holding line,
-    /// the agent's answer told when it comes.
-    AgentAsk,
     /// How long the person at the desk has sat there ([`crate::desk_time`],
     /// #7694): answered here, at once, from the bus's latched value, and
     /// only for a line heard at the lamp.
@@ -1409,15 +1394,11 @@ pub const LIGHT_OR_VOLUME_BARE: [&str; 10] = [
     "light_cooler",
 ];
 
-/// The face functions' switches. The yes and no to being named need the
-/// memory too: only with it is a line's scope a known person's (the face
-/// cache), so without it every yes would be refused while still asked for.
+/// The face functions' switches.
 fn face_switches(settings: &Settings) -> crate::known_faces::FaceSwitches {
     crate::known_faces::FaceSwitches {
         checked: settings.names_checked,
         remember_speaker: settings.remember_speaker,
-        record: crate::known_faces::record_told_on(),
-        visits: settings.who_visits && settings.memory.is_some(),
         at_setup: false,
         // A rename's yes judged by its guards (`LAMP_NAMES_RENAME_YES`,
         // #5485): only with names checked.
@@ -1520,13 +1501,6 @@ pub fn route(settings: &Settings, name: &str) -> Route {
             .services
             .clone()
             .map_or(Route::Nobody, Route::Services);
-    }
-    if crate::agent_asks::is_tool(name) {
-        return if settings.tasks.is_some() && crate::agent_asks::hard_on() {
-            Route::AgentAsk
-        } else {
-            Route::Nobody
-        };
     }
     if crate::sleep_asked::is_tool(name) {
         return if settings.sleep_asked {
@@ -1999,8 +1973,7 @@ fn named_beside(settings: &Settings, key: &str) -> BTreeSet<String> {
 
 /// `use_skill`'s note that this call already ran `skill`
 /// ([`crate::use_skill::ran`]), but none for a skill whose tools file gives
-/// it a search ([`search_walk`], as the second route's note and walk read
-/// it): a search is several calls of its skill in one turn, each look's
+/// it a search ([`search_walk`]): a search is several calls of its skill in one turn, each look's
 /// answer telling the model to call again with the next place
 /// (look-for-things' `[search]`, a reader's P2 on #5505).
 ///
@@ -2023,9 +1996,8 @@ fn told_ran(settings: &Settings, skills: &[Tool], call: &ToolCall, told: &mut Va
 }
 
 /// Each skill's `when` line, by its tool, from the first skills folder
-/// whose tools file gives one (`when`, `lamp_skills::tools_file` with
-/// `LAMP_USE_SKILL_SUMMARY=on` on lamp-skills, #6218): empty from an older
-/// file, or with the switch off.
+/// whose tools file gives one (`when`, `lamp_skills::tools_file`,
+/// #6218): empty from an older file.
 pub fn skill_whens(settings: &Settings) -> std::collections::BTreeMap<String, String> {
     let mut whens = std::collections::BTreeMap::new();
     for file in tools_files(settings) {
@@ -2101,18 +2073,12 @@ pub(crate) fn speech_asks(settings: &Settings) -> Vec<String> {
 fn tools_files(settings: &Settings) -> Vec<Value> {
     let mut files = Vec::new();
     for folder in skills_folders(settings) {
-        let Ok(file) = std::fs::File::open(folder.join(CATALOG_FILE)) else {
+        // As one regular file in the tools' folder, of at most its bound (`others_file`).
+        let Ok(Some(text)) =
+            crate::others_file::read_text(&folder.join(CATALOG_FILE), MAX_CATALOG_BYTES)
+        else {
             continue;
         };
-        let mut text = String::new();
-        if file
-            .take(MAX_CATALOG_BYTES + 1)
-            .read_to_string(&mut text)
-            .is_err()
-            || text.len() as u64 > MAX_CATALOG_BYTES
-        {
-            continue;
-        }
         if let Ok(file) = serde_json::from_str::<Value>(&text) {
             files.push(file);
         }
@@ -2233,7 +2199,13 @@ fn run_spoken_call_inner(
         }
         let call = stop_as_heard(directory, call, request, heard);
         let ticket = walk_runtime::begin(&call, request, heard, lease);
-        let (mut answer, answered) = ask_with_context(directory, &call, ASK_DEADLINE, context);
+        let (mut answer, answered) = ask_with_context(
+            directory,
+            &call,
+            ASK_DEADLINE,
+            context,
+            Some((request, heard, lease)),
+        );
         if spoken_scope_current(lease, request, context) {
             walk_runtime::finish(
                 ticket,
@@ -2303,40 +2275,6 @@ pub fn run_call(
     run_call_with_scope(route, call, request, heard, None)
 }
 
-/// The Engine's own confirmation cache follows a successful heard deletion.
-/// This is separate from the persisted services enrollment. The runner already
-/// checked authority; the original admitted identity survives face deletion.
-pub(crate) fn forget_confirmation_voice(
-    owner: &crate::same_voice::OwnerVoice,
-    name: &str,
-    face_person: Option<&str>,
-    heard: bool,
-    lease: Option<&crate::memory_scope::ScopeLease>,
-    told: &Value,
-) {
-    if !heard || told.get("error").is_some() {
-        return;
-    }
-    if name == crate::remember::FORGET_EVERYTHING {
-        // An app's live context lines go too (`LAMP_APP_MEMORY`, #7415).
-        crate::app_context::forget_with_everything(name, told);
-        if let Some(lease) = lease
-            && lease.everything_marked()
-            && (told["forgotten"] == true || told["note"] == "I was keeping nothing of them.")
-            && let Some(person) = lease.admitted_person()
-        {
-            owner.forget_person(person);
-        }
-    } else if name == crate::known_faces::FORGET
-        && told["ok"] == true
-        && let Some(person) = face_person
-    {
-        // On a room line the eyes only accept the requested name when its
-        // normalized person matches the face actually seen saying that line.
-        owner.forget_person(person);
-    }
-}
-
 pub fn run_call_scoped(
     route: &Route,
     call: &ToolCall,
@@ -2395,6 +2333,21 @@ fn run_call_with_scope(
     request: u64,
     heard: bool,
     lease: Option<&crate::memory_scope::ScopeLease>,
+) -> (&'static str, (Value, bool)) {
+    run_call_routed(route, call, request, heard, lease, false)
+}
+
+/// [`run_call_with_scope`], with `skills`: the route is a skills folder
+/// ([`is_skills`]), so a call of the owner's newest make carries the
+/// voice's word on it ([`just_made_for`], #10046); any other
+/// executive's call (a light) reads nothing for it.
+fn run_call_routed(
+    route: &Route,
+    call: &ToolCall,
+    request: u64,
+    heard: bool,
+    lease: Option<&crate::memory_scope::ScopeLease>,
+    skills: bool,
 ) -> (&'static str, (Value, bool)) {
     if !scope_current(lease, request) {
         return ("nobody", (unavailable(), false));
@@ -2594,6 +2547,9 @@ fn run_call_with_scope(
                             eprintln!(
                                 "lamp-voice: request {request}: a forget on a line whose keep is the one known face's is not run: nothing saw the mouth say it (LAMP_PERSON_SCOPE_ONE_FACE_READS)"
                             );
+                            // Past the round's checks, so asked for: its
+                            // talk goes at the round's end (#10166).
+                            crate::second_provider::refused_forget_waits(&model.name);
                             return (
                                 serde_json::json!({
                                     "forgotten": false,
@@ -2998,14 +2954,16 @@ fn run_call_with_scope(
             }
             ("the memory", (told, answered))
         }
-        Route::Executive(directory) => (
-            "the executive",
-            ask(
+        Route::Executive(directory) => {
+            let (answer, answered) = ask_with_context(
                 directory,
                 &stop_as_heard(directory, call, request, heard),
                 deadline,
-            ),
-        ),
+                None,
+                skills.then_some((request, heard, lease)),
+            );
+            ("the executive", (answer.told, answered))
+        }
         // A session of theirs, named, only for the lamp's owner, heard, as
         // the services hold it (#6274); a look stops with the request.
         Route::Tasks(place) => (
@@ -3082,9 +3040,6 @@ fn run_call_with_scope(
         Route::Faces(socket, ..) if crate::photo_faces::is_tool(&call.name) => {
             ("the eyes", crate::photo_faces::run(socket, call))
         }
-        // A yes to being named is taken only from the line's own admitted
-        // scope, the named person's (#1997): none, revoked or narrowed to
-        // the room is nobody's.
         Route::Faces(_, _, onboarding) if call.name == crate::onboarding::learn_later::DECLINED => {
             (
                 "the walk",
@@ -3163,7 +3118,7 @@ fn run_call_with_scope(
                 renaming.answered(&told.0, replaced.as_deref());
             }
             // "Forget my face" by the known person whose line it is: their
-            // memory goes with it (`LAMP_MEMORY_FORGET_ALL`, #2850).
+            // memory goes with it (#2850).
             let told = match lease {
                 Some(lease) if call.name == crate::known_faces::FORGET && person.is_some() => {
                     crate::remember::forget_face_memory(told, lease, deadline)
@@ -3325,7 +3280,7 @@ fn run_call_with_scope(
                 (Ok(skill), None) => match crate::tools::route(settings, &skill.name) {
                     found @ Route::Executive(_) if is_skills(settings, &found) => {
                         let (whom, (mut told, answered)) =
-                            run_call_with_scope(&found, &skill, request, heard, lease);
+                            run_call_routed(&found, &skill, request, heard, lease, true);
                         if answered {
                             told_ran(settings, &skills, &skill, &mut told);
                         }
@@ -3352,10 +3307,6 @@ fn run_call_with_scope(
         Route::Services(folder) => (
             "the services",
             crate::services::run(folder, call, request, heard, lease),
-        ),
-        Route::AgentAsk => (
-            "the lamp's agent",
-            (crate::agent_asks::run(call, request, heard, lease), true),
         ),
         Route::SeenActivity(posture, _) => (
             "the seen activity yes",
@@ -3395,11 +3346,12 @@ fn run_call_with_scope(
 /// returns what to tell the model; the second value says whether the
 /// executive answered.
 ///
-/// One line out, `{"op":"call","name":...,"args":{...}}`, and one line
+/// One line out, `{"op":"call","spoken_ask":false,"name":...,"args":{...}}`
+/// for a model call (true only for the named call in [`spoken_ask`]), and one line
 /// back: `{"ok":true,"result":{...}}`, whose result goes to the model as it
 /// is, or `{"ok":false,"error":"..."}`, whose words do.
 pub fn ask(directory: &Path, call: &ToolCall, deadline: Duration) -> (Value, bool) {
-    let (answer, answered) = ask_with_context(directory, call, deadline, None);
+    let (answer, answered) = ask_with_context(directory, call, deadline, None, None);
     (answer.told, answered)
 }
 
@@ -3449,8 +3401,7 @@ fn stop_as_heard(directory: &Path, call: &ToolCall, request: u64, heard: bool) -
     }
 }
 
-/// The key the voice adds to a call line to `lamp-skills` (#8475,
-/// `LAMP_TASK_NO_YES`): `true` when the call is the owner's named ask
+/// The voice marks whether the owner named the skill
 /// ([`spoken_ask`]). `lamp-skills` reads it from the voice's peer alone
 /// (its cgroup), never from the call's `args`, which are the model's.
 pub const SPOKEN_ASK: &str = "spoken_ask";
@@ -3465,13 +3416,41 @@ pub fn spoken_ask(call: &ToolCall) -> bool {
     call.id == crate::skill_named::CALL_ID
 }
 
-/// [`spoken_ask`] on the lamp, for a line to `lamp-skills`: with
-/// `LAMP_TASK_NO_YES` on, whether `call` is the owner's named ask; off,
-/// none, and the line is as before. A tool's call and a made skill's run
-/// now (`make_skill`'s `run`, the `run` op, the first builder's P2 on
-/// #8550) say it alike.
+/// A skill call always carries the voice's own named-ask decision.
 pub fn spoken_ask_here(call: &ToolCall) -> Option<bool> {
-    lamp_services::task_no_yes::on().then(|| spoken_ask(call))
+    Some(spoken_ask(call))
+}
+
+/// The key the voice adds, the make's name, to a call line to
+/// `lamp-skills` for a model's run of the owner's newest make here, taken as named though the
+/// heard words named it in no full call (#10046,
+/// [`crate::just_made::run_named_here`]); its [`SPOKEN_ASK`] stays false.
+/// lamp-skills runs it, but never hands it over as asked aloud, so each
+/// of its sends keeps its own spoken yes. Read from the voice's peer
+/// alone, never from the call's `args`, and only for a run of the skill it
+/// names.
+pub const JUST_MADE: &str = "just_made";
+
+/// The owner's newest make here ([`JUST_MADE`]) when `call`, with the
+/// voice's word `spoken_ask` on it, is a run of it, for the line's request,
+/// whether it was heard and its memory scope (`asker`): `use_skill` or the
+/// skill's own function, as a run now of it is. With no asker (a bare
+/// [`ask`]), never.
+fn just_made_for(
+    call: &ToolCall,
+    spoken_ask: Option<bool>,
+    asker: Option<(u64, bool, Option<&crate::memory_scope::ScopeLease>)>,
+) -> Option<String> {
+    asker.and_then(|(request, heard, lease)| {
+        crate::just_made::run_named_here(
+            spoken_ask,
+            crate::skill_named::function_of(&call.name, &call.args),
+            true,
+            request,
+            heard,
+            lease,
+        )
+    })
 }
 
 fn ask_with_context(
@@ -3479,16 +3458,21 @@ fn ask_with_context(
     call: &ToolCall,
     deadline: Duration,
     context: Option<&lamp_msgs::RequestedAudioContext>,
+    asker: Option<(u64, bool, Option<&crate::memory_scope::ScopeLease>)>,
 ) -> (ToolAnswer, bool) {
     let mut line = json!({"op":"call","name":call.name,"args":call.args});
     if let Some(context) = context {
         line["requested_audio_context"] = json!(context);
     }
-    // With `LAMP_TASK_NO_YES` on (#8475): whether the owner named this
+    // Whether the owner named this
     // skill, for `lamp-skills`, which runs a model's call of a skill's
     // task only then and can't read the voice's record itself.
-    if let Some(spoken_ask) = spoken_ask_here(call) {
+    let spoken_ask = spoken_ask_here(call);
+    if let Some(spoken_ask) = spoken_ask {
         line[SPOKEN_ASK] = json!(spoken_ask);
+    }
+    if let Some(made) = just_made_for(call, spoken_ask, asker) {
+        line[JUST_MADE] = json!(made);
     }
     let told = exchange(&directory.join(CALL_SOCKET), &line, deadline).and_then(|answer| {
         match answer.get("ok").and_then(Value::as_bool)? {
@@ -3557,7 +3541,7 @@ pub fn ask_schedule_for(
         return (unavailable(), false);
     }
     // A ring the voice's ledger would refuse is never set, so no line says
-    // it is (#5560's fallback, `LAMP_LEDGER_REFENCE`).
+    // it is (#5560's fallback).
     if let Some(told) = crate::reminders::cannot_ring(&call.name, |name| std::env::var_os(name)) {
         return (told, false);
     }
@@ -3684,17 +3668,32 @@ fn read_answer(
 /// done that, and nothing said so (#799). Names and lengths only:
 /// descriptions are the voice's own fixed words or the executive's.
 pub fn admitted(tools: Vec<Tool>) -> (Vec<Tool>, Vec<String>) {
-    admitted_within(tools, lamp_gemini::MAX_TOOLS)
+    admitted_within(
+        tools,
+        lamp_gemini::MAX_TOOLS,
+        lamp_gemini::MOST_DESCRIPTION_BYTES,
+    )
 }
 
-/// [`admitted`], keeping at most `most`.
-fn admitted_within(tools: Vec<Tool>, most: usize) -> (Vec<Tool>, Vec<String>) {
+/// [`admitted`] with a description of at most `described` bytes, a route's
+/// own bound and not Gemini Live's: the second route's
+/// ([`crate::second_provider::MOST_DESCRIPTION_BYTES`], #8756), which the
+/// product's chat requests are held to. No count past Live's: a route's
+/// list is cut to its own count as it is made
+/// (`second_provider::worker::chat_tools`).
+pub fn admitted_described(tools: Vec<Tool>, described: usize) -> (Vec<Tool>, Vec<String>) {
+    admitted_within(tools, usize::MAX, described)
+}
+
+/// [`admitted`], keeping at most `most`, each description within
+/// `described` bytes.
+fn admitted_within(tools: Vec<Tool>, most: usize, described: usize) -> (Vec<Tool>, Vec<String>) {
     let mut kept: Vec<Tool> = Vec::new();
     let mut left_out = Vec::new();
     for tool in tools {
         let name = said_name(&tool.name);
-        if tool.validate().is_err() {
-            left_out.push(format!("{name} ({})", fault(&tool)));
+        if tool.validate_within(described).is_err() {
+            left_out.push(format!("{name} ({})", fault(&tool, described)));
         } else if kept.iter().any(|earlier| earlier.name == tool.name) {
             left_out.push(format!("{name} (a name given twice)"));
         } else if kept.len() == most {
@@ -3715,11 +3714,11 @@ fn said_name(name: &str) -> String {
 /// What of `tool` the link would refuse, found by the link's own check
 /// with each part in turn made plain, so that its rules are not written
 /// twice.
-fn fault(tool: &Tool) -> String {
+fn fault(tool: &Tool, described: usize) -> String {
     let passes = |change: &dyn Fn(&mut Tool)| {
         let mut changed = tool.clone();
         change(&mut changed);
-        changed.validate().is_ok()
+        changed.validate_within(described).is_ok()
     };
     if passes(&|tool| tool.description = "a".into()) {
         format!("{} bytes described", tool.description.len())
@@ -3825,7 +3824,6 @@ mod tests {
                 speakers: vec![speaker.to_owned()],
                 known: crate::speaking_faces::known_with_face(&known),
                 enrollment: None,
-                by_voice: false,
             })
         };
         seen(request, "f2");
@@ -4000,168 +3998,22 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// #1997 (Third's guard): a yes to being named reaches the eyes only
-    /// from the named person's own admitted scope; the room's, another
-    /// person's, one narrowed to the room (#2008) or none is refused with
-    /// nothing sent. A no is sent from any scope. Neither is run unheard, nor
-    /// with the switch off.
     #[test]
-    fn a_yes_to_being_named_is_taken_only_from_the_named_persons_own_scope() {
-        use crate::known_faces::{DONT_TELL, FaceSwitches, NOT_SURE_WHOSE_YES, TELL};
-        use crate::memory_scope::{RequestKey, RequestScope, ScopeSnapshot};
-        let dir = std::env::temp_dir().join(format!("tools-visits-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        let socket = dir.join("eyes.sock");
-        let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
-        let sent = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
-        let heard = sent.clone();
-        std::thread::spawn(move || {
-            for mut stream in listener.incoming().flatten() {
-                let mut line = String::new();
-                BufReader::new(&stream).read_line(&mut line).unwrap();
-                let answer = if line.contains("visits_yes") {
-                    "{\"visits\":\"yes\"}\n"
-                } else {
-                    "{\"visits\":\"no\"}\n"
-                };
-                heard.lock().unwrap().push(line.trim().to_owned());
-                stream.write_all(answer.as_bytes()).unwrap();
-            }
-        });
-        let on = FaceSwitches {
-            checked: false,
-            visits: true,
-            remember_speaker: false,
-            at_setup: false,
-            record: false,
-            rename_yes: false,
-            name_learn_fix: false,
-            face_no_ask: false,
-            face_save_known_only: false,
-            face_question: false,
-        };
-        let route = Route::Faces(socket.clone(), on, None);
+    fn retired_visit_tools_are_unavailable_and_not_offered() {
+        use crate::known_faces::{DONT_TELL, FaceSwitches, TELL};
+        let route = Route::Faces(PathBuf::from("/no/eyes"), FaceSwitches::default(), None);
+        let tools = crate::known_faces::tools_checked(true);
         let call = |name: &str| ToolCall {
             id: String::new(),
             name: name.into(),
             args: json!({"name": "Sam"}),
         };
-        let scoped = |route: &Route, name: &str, scope: ScopeSnapshot, narrowed: bool| -> Value {
-            let owner = RequestScope::new(
-                RequestKey {
-                    worker: lamp_turn_owner::BootId::new([7; 16]).unwrap(),
-                    session: 1,
-                    request: 1,
-                },
-                scope,
-            );
-            let lease = owner.lease();
-            if narrowed {
-                lease.narrow_to_room();
-            }
-            run_call_scoped(route, &call(name), 1, true, &lease).1.0
-        };
-        let taken = std::mem::take::<Vec<String>>;
-        // Sam's own scope: the yes reaches the eyes.
-        let told = scoped(&route, TELL, ScopeSnapshot::of("Sam"), false);
-        assert_eq!(told["ok"], true, "{told}");
-        assert_eq!(
-            taken(&mut sent.lock().unwrap()),
-            [r#"{"visits_yes":"Sam"}"#]
-        );
-        // Anyone else's, or nobody's: refused, nothing sent.
-        for (scope, narrowed) in [
-            (ScopeSnapshot::room(), false),
-            (ScopeSnapshot::of("Alex"), false),
-            (ScopeSnapshot::of("Sam"), true),
-        ] {
-            let told = scoped(&route, TELL, scope.clone(), narrowed);
-            assert_eq!(told["error"], NOT_SURE_WHOSE_YES, "{scope:?} {narrowed}");
-        }
-        assert_eq!(
-            run_call(&route, &call(TELL), 1, true).1.0["error"],
-            NOT_SURE_WHOSE_YES
-        );
-        assert!(sent.lock().unwrap().is_empty());
-        // A no from the room's scope is sent.
-        let told = scoped(&route, DONT_TELL, ScopeSnapshot::room(), false);
-        assert_eq!(told["ok"], true, "{told}");
-        assert_eq!(taken(&mut sent.lock().unwrap()), [r#"{"visits_no":"Sam"}"#]);
-        // Unheard (a text, a line the lamp wrote), or with the switch off:
-        // neither reaches the eyes.
         for name in [TELL, DONT_TELL] {
             let unheard = run_call(&route, &call(name), 1, false).1.0;
             assert_eq!(unheard["error"], FACES_IN_PERSON, "{name}");
-            let off = Route::Faces(socket.clone(), FaceSwitches::default(), None);
-            assert_eq!(
-                scoped(&off, name, ScopeSnapshot::of("Sam"), false),
-                unavailable()
-            );
+            assert_eq!(run_call(&route, &call(name), 1, true).1.0, unavailable());
+            assert!(tools.iter().all(|tool| tool.name != name));
         }
-        assert!(sent.lock().unwrap().is_empty());
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    /// #1997: the switch is the worker's `--who-visits`, after the names',
-    /// and only then, with the memory (whose face cache gives a line its
-    /// person), are the yes and the no offered and routed.
-    #[test]
-    fn the_yes_and_no_to_being_named_are_offered_only_with_the_switch() {
-        let flags = |rest: &[&str]| {
-            let mut flags = vec![
-                crate::remember::FLAG,
-                "/run/lampos-memory/memory.sock",
-                crate::known_faces::FLAG,
-                "/run/lampos-eyes/who.sock",
-            ];
-            flags.extend(rest);
-            flags.into_iter().map(String::from).collect::<Vec<_>>()
-        };
-        let names = |settings: &Settings| {
-            declared(settings)
-                .into_iter()
-                .map(|tool| tool.name)
-                .collect::<Vec<_>>()
-        };
-        let visits = [crate::known_faces::TELL, crate::known_faces::DONT_TELL];
-        let on = flags(&[
-            crate::known_faces::NAMES_FLAG,
-            crate::known_faces::VISITS_FLAG,
-        ]);
-        let (settings, rest) = take(&on).unwrap();
-        assert!(settings.who_visits && settings.names_checked && rest.is_empty());
-        for name in visits {
-            assert!(names(&settings).iter().any(|told| told == name), "{name}");
-            assert!(matches!(
-                route(&settings, name),
-                Route::Faces(_, switches, _) if switches.visits && switches.checked
-            ));
-        }
-        // Without the memory, no line is a known person's: neither is offered,
-        // and a call reaches the eyes as switched off.
-        let forgetful = Settings {
-            memory: None,
-            ..settings.clone()
-        };
-        for name in visits {
-            assert!(names(&forgetful).iter().all(|told| told != name), "{name}");
-            assert!(matches!(
-                route(&forgetful, name),
-                Route::Faces(_, switches, _) if !switches.visits
-            ));
-        }
-        let (settings, _) = take(&flags(&[])).unwrap();
-        assert!(!settings.who_visits);
-        for name in visits {
-            assert!(names(&settings).iter().all(|told| told != name), "{name}");
-        }
-        assert_eq!(
-            crate::known_faces::visits_arguments(Some("on")),
-            [crate::known_faces::VISITS_FLAG]
-        );
-        assert!(crate::known_faces::visits_arguments(Some("yes")).is_empty());
-        assert!(crate::known_faces::visits_arguments(None).is_empty());
     }
 
     /// #799: a function the link would refuse is left out and named; the
@@ -4227,8 +4079,8 @@ mod tests {
         );
     }
 
-    /// #799: with every switch of the voice's own on, the name signal
-    /// included, none of its functions is one the link would refuse.
+    /// #799: with every switch of the voice's own on, none of its functions
+    /// is one the link would refuse.
     #[test]
     fn with_every_switch_on_the_voices_own_functions_are_a_list_the_link_takes() {
         let settings = Settings {
@@ -4254,8 +4106,6 @@ mod tests {
                 who: true,
                 lead_in: true,
                 asked: true,
-                accounts: false,
-                machine_names: false,
                 needs: None,
                 staff_note: false,
                 named_only: false,
@@ -4265,17 +4115,17 @@ mod tests {
                 one_yes: false,
                 reply_named: false,
                 harness_status: false,
+                stop: false,
                 sign_in: false,
                 sign_in_app: false,
             }),
             make_skill: false,
             schedule_tools: true,
             schedule_speak: true,
-            who: Some("/run/lampos-eyes/request.sock".into()),
+            who: Some("/run/lampos-eyes/who.sock".into()),
             // The checked `remember_my_face`, with `replace` (#1057).
             names_checked: true,
             remember_speaker: true,
-            who_visits: false,
             photo_faces: false,
             mark: Some("/var/lib/lampos-voice/session".into()),
             onboarding: Some("/var/lib/lampos-voice/onboarding.json".into()),
@@ -4283,8 +4133,7 @@ mod tests {
             devices: false,
             watch: false,
         };
-        let mut tools = declared(&settings);
-        tools.push(crate::attention::name_tool());
+        let tools = declared(&settings);
         let count = tools.len();
         let (kept, left_out) = admitted(tools);
         assert!(left_out.is_empty(), "{left_out:?}");
@@ -4425,8 +4274,7 @@ mod tests {
         }
     }
 
-    /// lamp-52e6 on 30 Oct (8811, #3769): `LAMP_FACE_EXPRESSIONS_ASK`
-    /// unset, the model was still told of face_expressions by `setup_step`
+    /// On lamp-52e6 (#3769) the model was told of face_expressions by `setup_step`
     /// and, after the hello, asked "Do you mind if I notice whether you're
     /// smiling or frowning". The worker's functions name no step at all
     /// (#5499): the walk's order is the runner's, not the model's.
@@ -4577,8 +4425,6 @@ mod tests {
             who: false,
             lead_in: false,
             asked: false,
-            accounts: false,
-            machine_names: false,
             needs: None,
             staff_note: false,
             named_only: false,
@@ -4588,6 +4434,7 @@ mod tests {
             one_yes: false,
             reply_named: false,
             harness_status: false,
+            stop: false,
             sign_in: false,
             sign_in_app: false,
         };
@@ -4617,7 +4464,6 @@ mod tests {
                 who: Some("/run/lampos-eyes/who.sock".into()),
                 names_checked: false,
                 remember_speaker: false,
-                who_visits: false,
                 photo_faces: false,
                 mark: None,
                 onboarding: None,
@@ -4860,7 +4706,7 @@ mod tests {
         };
         let skill = crate::use_skill::translate(&sent, std::slice::from_ref(&remarks)).unwrap();
         assert_eq!(skill.name, crate::seen_yes::REMARKS);
-        let (on, _) = take(&crate::seen_yes::arguments(Some("on"), Some("on"), None)).unwrap();
+        let (on, _) = take(&crate::seen_yes::arguments(Some("on"), None)).unwrap();
         let off = Settings::default();
         for (heard, desk) in [
             ("Stop noticing what I'm doing.", true),
@@ -5290,16 +5136,11 @@ mod tests {
         std::fs::remove_dir_all(dir).unwrap();
     }
 
-    /// #8475: with `LAMP_TASK_NO_YES` on, every call line to the skills
-    /// carries [`SPOKEN_ASK`], `true` for the heard words' own call; off,
-    /// the line is as before, with no such key. Fails on the old
-    /// `ask_with_context`, whose line was only `op`, `name` and `args`.
     #[test]
-    fn a_skills_call_line_says_whether_it_was_named_only_with_task_no_yes() {
-        for (on, id, expected) in [
-            (Some(true), crate::skill_named::CALL_ID, Some(true)),
-            (Some(true), "model-1", Some(false)),
-            (None, crate::skill_named::CALL_ID, None),
+    fn a_skills_call_line_says_whether_it_was_named() {
+        for (id, expected) in [
+            (crate::skill_named::CALL_ID, Some(true)),
+            ("model-1", Some(false)),
         ] {
             let dir = schedule_directory("task-no-yes-line");
             let listener = UnixListener::bind(dir.join(CALL_SOCKET)).unwrap();
@@ -5312,20 +5153,222 @@ mod tests {
                 writeln!(stream, "{}", json!({"ok":true,"result":{}})).unwrap();
                 serde_json::from_str::<Value>(&line).unwrap()
             });
-            lamp_services::task_no_yes::set_here(on);
             let call = ToolCall {
                 id: id.into(),
                 name: "fixture_task_skill".into(),
                 args: json!({}),
             };
             let (_, answered) = ask(&dir, &call, ASK_DEADLINE);
-            lamp_services::task_no_yes::set_here(None);
             assert!(answered);
             let line = served.join().unwrap();
             assert_eq!(line[SPOKEN_ASK].as_bool(), expected, "{line}");
             assert_eq!(line["args"], json!({}));
             std::fs::remove_dir_all(dir).unwrap();
         }
+    }
+
+    /// #10046 (gap U2): a model's call of the skill the owner just made,
+    /// by its own function or by `use_skill`, goes to lamp-skills with
+    /// `just_made`, its `spoken_ask` still false, through the real call
+    /// line; before any make, as before. A line with
+    /// no owner (a guest, the private room off) is not
+    /// named; with `LAMP_PRIVATE_ROOM` on, whoever speaks is the owner, so
+    /// it is; a line not heard never is. Fails with `ask_with_context`'s
+    /// `just_made_for` taken out, its `heard` dropped, or its word sent as
+    /// `spoken_ask`.
+    #[test]
+    fn a_call_of_the_skill_just_made_is_named_only_on_an_owners_heard_line() {
+        let heard_line_of = |call: &ToolCall, heard: bool| {
+            let dir = schedule_directory("run-just-made-line");
+            let listener = UnixListener::bind(dir.join(CALL_SOCKET)).unwrap();
+            let served = std::thread::spawn(move || {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut line = String::new();
+                BufReader::new(stream.try_clone().unwrap())
+                    .read_line(&mut line)
+                    .unwrap();
+                writeln!(stream, "{}", json!({"ok":true,"result":{}})).unwrap();
+                serde_json::from_str::<Value>(&line).unwrap()
+            });
+            let (_, answered) =
+                ask_with_context(&dir, call, ASK_DEADLINE, None, Some((7, heard, None)));
+            assert!(answered);
+            let line = served.join().unwrap();
+            std::fs::remove_dir_all(dir).unwrap();
+            // Never the named ask's own word (the pre-review's P1 on
+            // 7d286cf7dc): only `just_made` says it.
+            assert_eq!(line[SPOKEN_ASK], false, "{line}");
+            line[JUST_MADE] == "fixture-task-skill"
+        };
+        let line_of = |call: &ToolCall| heard_line_of(call, true);
+        let own = ToolCall {
+            id: "model-1".into(),
+            name: "fixture_task_skill".into(),
+            args: json!({}),
+        };
+        let by_use_skill = ToolCall {
+            id: "model-2".into(),
+            name: crate::use_skill::NAME.into(),
+            args: json!({"skill": "fixture_task_skill"}),
+        };
+        // The make's installed skill.toml declares its tool.
+        let installed = schedule_directory("run-just-made-installed");
+        std::fs::create_dir_all(installed.join("fixture-task-skill")).unwrap();
+        std::fs::write(
+            installed.join("fixture-task-skill").join("skill.toml"),
+            "tool = \"fixture_task_skill\"\n",
+        )
+        .unwrap();
+        crate::just_made::set_installed_here(Some(installed.clone()));
+        // The private room on: the make is kept for whoever speaks.
+        crate::person::set_private_room_for_test(Some(true));
+        // Nothing made yet: as before.
+        assert!(!line_of(&own));
+        crate::just_made::made_for_test("fixture-task-skill");
+        assert!(line_of(&own));
+        assert!(line_of(&by_use_skill));
+        // Another skill is never named by it.
+        let other = ToolCall {
+            name: "fixture_other_skill".into(),
+            ..own.clone()
+        };
+        assert!(!line_of(&other));
+        // A line not heard in the room (an app's text, the lamp's own
+        // turn): never named by it.
+        assert!(!heard_line_of(&own, false));
+        // The private room off: a line with no owner (a guest's) is not.
+        crate::person::set_private_room_for_test(Some(false));
+        assert!(!line_of(&own));
+        crate::just_made::set_installed_here(None);
+        crate::person::set_private_room_for_test(None);
+        std::fs::remove_dir_all(installed).unwrap();
+    }
+
+    /// #10046 (pre-review 2): the two call sites that carry the line's
+    /// asker. The spoken skills route (`run_spoken_call_inner`) and
+    /// `use_skill` on the generic route (`run_call_routed`'s Executive arm)
+    /// each say the owner's newest make is named; a light on the
+    /// executive's own folder is never read for it, even one named like
+    /// the make; and a tool named only in the make's installed
+    /// `skill.toml` is matched by it; a line not heard is not. Fails if
+    /// either site passes no asker, the spoken site not its `heard`, or the
+    /// Executive arm goes back to a bare `ask`.
+    #[test]
+    fn both_call_sites_name_the_skill_just_made_and_a_light_reads_nothing() {
+        let dir = schedule_directory("rjm");
+        let skills = dir.join(SKILLS_DIR);
+        std::fs::create_dir(&skills).unwrap();
+        std::fs::write(
+            dir.join(CATALOG_FILE),
+            json!({"tools":[{"name":"light_0","description":"A light."}]}).to_string(),
+        )
+        .unwrap();
+        std::fs::write(
+            skills.join(CATALOG_FILE),
+            json!({"tools":[
+                {"name":"fixture_task_skill","description":"A made skill."},
+                {"name":"written_desk_mail","description":"Another made skill."}]})
+            .to_string(),
+        )
+        .unwrap();
+        let settings = Settings {
+            exec: Some(dir.clone()),
+            use_skill: true,
+            ..Default::default()
+        };
+        // The word on the one line `run` sends to the socket in `folder`.
+        let word = |folder: &Path, run: &dyn Fn()| {
+            let socket = folder.join(CALL_SOCKET);
+            let _ = std::fs::remove_file(&socket);
+            let listener = UnixListener::bind(&socket).unwrap();
+            let served = std::thread::spawn(move || {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut line = String::new();
+                BufReader::new(stream.try_clone().unwrap())
+                    .read_line(&mut line)
+                    .unwrap();
+                writeln!(stream, "{}", json!({"ok":true,"result":{}})).unwrap();
+                serde_json::from_str::<Value>(&line).unwrap()
+            });
+            run();
+            let line = served.join().unwrap();
+            assert_eq!(line[SPOKEN_ASK], false, "{line}");
+            line[JUST_MADE].is_string()
+        };
+        let call = |name: &str, args: Value| ToolCall {
+            id: "model-1".into(),
+            name: name.into(),
+            args,
+        };
+        // Each make's installed skill.toml, which declares its tool.
+        let installed = dir.join("installed");
+        std::fs::create_dir_all(installed.join("fixture-task-skill")).unwrap();
+        std::fs::write(
+            installed.join("fixture-task-skill").join("skill.toml"),
+            "tool = \"fixture_task_skill\"\n",
+        )
+        .unwrap();
+        crate::just_made::set_installed_here(Some(installed.clone()));
+        crate::person::set_private_room_for_test(Some(true));
+        crate::just_made::made_for_test("fixture-task-skill");
+        let own = call("fixture_task_skill", json!({}));
+        let spoken = || {
+            let route = route(&settings, &own.name);
+            assert!(is_skills(&settings, &route), "{route:?}");
+            let (_, _, answered) = run_spoken_call(&settings, &route, &own, 1, true, None);
+            assert!(answered);
+        };
+        assert!(word(&skills, &spoken));
+        // The same call on a line not heard in the room: never named.
+        let unheard = || {
+            let route = route(&settings, &own.name);
+            let (_, _, answered) = run_spoken_call(&settings, &route, &own, 5, false, None);
+            assert!(answered);
+        };
+        assert!(!word(&skills, &unheard));
+        let by_use_skill = call(
+            crate::use_skill::NAME,
+            json!({"skill": "fixture_task_skill"}),
+        );
+        let generic = || {
+            let route = route(&settings, crate::use_skill::NAME);
+            let (_, (_, answered)) = run_call_with_scope(&route, &by_use_skill, 2, true, None);
+            assert!(answered);
+        };
+        assert!(word(&skills, &generic));
+        // The executive's own light, named like a make: never named.
+        crate::just_made::made_for_test("light-0");
+        let light = call("light_0", json!({}));
+        let lit = || {
+            let route = route(&settings, &light.name);
+            assert!(!is_skills(&settings, &route), "{route:?}");
+            let (_, (_, answered)) = run_call_with_scope(&route, &light, 3, true, None);
+            assert!(answered);
+        };
+        assert!(!word(&dir, &lit));
+        // A tool named only in the newest make's installed skill.toml.
+        std::fs::create_dir_all(installed.join("desk-mail-check")).unwrap();
+        crate::just_made::made_for_test("desk-mail-check");
+        let written = call("written_desk_mail", json!({}));
+        let asked = || {
+            let route = route(&settings, &written.name);
+            let (_, _, answered) = run_spoken_call(&settings, &route, &written, 4, true, None);
+            assert!(answered);
+        };
+        assert!(!word(&skills, &asked));
+        std::fs::write(
+            installed.join("desk-mail-check").join("skill.toml"),
+            "tool = \"written_desk_mail\"\n",
+        )
+        .unwrap();
+        assert!(word(&skills, &asked));
+        // Over 64 KiB, never read as its tool.
+        let padded = format!("tool = \"written_desk_mail\"\n#{}\n", "x".repeat(64 * 1024));
+        std::fs::write(installed.join("desk-mail-check").join("skill.toml"), padded).unwrap();
+        assert!(!word(&skills, &asked));
+        crate::just_made::set_installed_here(None);
+        crate::person::set_private_room_for_test(None);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
@@ -5571,7 +5614,7 @@ mod tests {
                 }
                 assert_eq!(
                     served.join().unwrap(),
-                    json!({"op":"call","name":"play_relaxing_music","args":{},
+                    json!({"op":"call","spoken_ask":false,"name":"play_relaxing_music","args":{},
                         "requested_audio_context":context}),
                     "translation must retain the original call id, request and time bound"
                 );
@@ -5900,7 +5943,7 @@ mod tests {
             assert!(!note.contains("relaxing.wav"));
             assert_eq!(
                 server.join().unwrap(),
-                json!({"op":"call","name":"play_relaxing_music",
+                json!({"op":"call","spoken_ask":false,"name":"play_relaxing_music",
                 "args":{},"requested_audio_context":context})
             );
             std::fs::remove_dir_all(dir).unwrap();
@@ -6305,8 +6348,6 @@ mod tests {
             who: false,
             lead_in: false,
             asked: false,
-            accounts: false,
-            machine_names: false,
             needs: None,
             staff_note: false,
             named_only: false,
@@ -6316,6 +6357,7 @@ mod tests {
             one_yes: false,
             reply_named: false,
             harness_status: false,
+            stop: false,
             sign_in: false,
             sign_in_app: false,
         };
@@ -6341,51 +6383,6 @@ mod tests {
             Route::Nobody
         );
         assert!(declared(&Settings::default()).is_empty());
-        // `LAMP_HARD_ASKS_TO_AGENT` (17 Nov): off, no `ask_agent` and
-        // nobody runs it; on, it is offered beside the tasks part's and
-        // routed to the lamp's agent, never with no tasks part.
-        let names = |settings: &Settings| -> Vec<String> {
-            declared(settings)
-                .into_iter()
-                .map(|tool| tool.name)
-                .collect()
-        };
-        crate::agent_asks::set_on_here(Some((true, false)));
-        assert!(!names(&with).contains(&crate::agent_asks::TOOL.to_owned()));
-        assert_eq!(route(&with, crate::agent_asks::TOOL), Route::Nobody);
-        crate::agent_asks::set_on_here(Some((false, true)));
-        assert_eq!(
-            names(&with).last().map(String::as_str),
-            Some(crate::agent_asks::TOOL)
-        );
-        assert_eq!(route(&with, crate::agent_asks::TOOL), Route::AgentAsk);
-        assert_eq!(
-            route(&Settings::default(), crate::agent_asks::TOOL),
-            Route::Nobody
-        );
-        assert!(declared(&Settings::default()).is_empty());
-        // Not heard live: nothing is handed over.
-        let ask = ToolCall {
-            id: "1".into(),
-            name: crate::agent_asks::TOOL.into(),
-            args: serde_json::json!({"ask": "plan a three-day trip to Hue"}),
-        };
-        assert_eq!(
-            crate::agent_asks::run(&ask, 9, false, None)["error"],
-            crate::services::NOT_HEARD
-        );
-        // Heard, but not the owner's own line (Heron's P2 6 on #7509):
-        // nothing is handed over, as a `service_read` is held.
-        assert_eq!(
-            crate::agent_asks::run(&ask, 9, true, None)["error"],
-            crate::agent_asks::OWNER_ONLY_NEXT
-        );
-        // With the switch on, a skill's tool named so is the voice's own;
-        // off, the name is a skill's like any other (Heron's P3).
-        assert!(voices_own(crate::agent_asks::TOOL));
-        crate::agent_asks::set_on_here(Some((false, false)));
-        assert!(!voices_own(crate::agent_asks::TOOL));
-        crate::agent_asks::set_on_here(None);
     }
 
     /// `lamp_goal` is the voice's own only with `LAMP_VOICE_GOALS=on`: off,
@@ -6742,6 +6739,63 @@ mod tests {
             answer.told
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// #10046: with `LAMP_MAKE_STANDING_TOLD` on and `make_skill` declared,
+    /// `remember` is told a standing ask is `make_skill`'s and
+    /// `make_skill` says so, on the second route's bound; with no make, or
+    /// off, each is as before.
+    #[test]
+    fn a_standing_ask_is_told_make_skills_beside_remember_with_its_switch() {
+        let settings = |make_skill: bool| Settings {
+            memory: Some(PathBuf::from("/nonexistent")),
+            make_skill,
+            ..Settings::default()
+        };
+        let described = |make_skill: bool, name: &str| {
+            uncut_within(
+                &settings(make_skill),
+                crate::second_provider::MAX_TOOLS,
+                crate::second_provider::MOST_DESCRIPTION_BYTES,
+            )
+            .0
+            .into_iter()
+            .find(|tool| tool.name == name)
+            .map(|tool| tool.description)
+        };
+        let remember = crate::remember::REMEMBER;
+        let make = crate::made_skill::MAKE;
+        let rule = crate::rules::KEEP_RULE;
+        crate::rules::set_on_for_test(true);
+        crate::skill_recurring::set_standing_here(Some(false));
+        let (remember_off, make_off) = (described(true, remember), described(true, make));
+        let rule_off = described(true, rule);
+        crate::skill_recurring::set_standing_here(Some(true));
+        let (remember_on, make_on) = (described(true, remember), described(true, make));
+        let (rule_on, rule_unmade) = (described(true, rule), described(false, rule));
+        let unmade = described(false, remember);
+        crate::skill_recurring::set_standing_here(None);
+        crate::rules::set_on_for_test(false);
+        let rule_off = rule_off.unwrap();
+        assert_eq!(
+            rule_on.unwrap(),
+            format!("{rule_off}{}", crate::skill_recurring::RULE_TOLD)
+        );
+        assert_eq!(rule_unmade.unwrap(), rule_off);
+        let remember_off = remember_off.unwrap();
+        assert_eq!(
+            remember_on.unwrap(),
+            format!("{remember_off}{}", crate::skill_recurring::REMEMBER_TOLD)
+        );
+        assert_eq!(unmade.unwrap(), remember_off);
+        assert_eq!(
+            make_on.unwrap(),
+            format!(
+                "{}{}",
+                make_off.unwrap(),
+                crate::skill_recurring::STANDING_TOLD
+            )
+        );
     }
 
     /// The first builder's condition on #7335: no new function. With
@@ -7144,18 +7198,14 @@ mod tests {
         assert!(!walking.sleep);
     }
 
-    /// #6543: the seen activity functions are declared and routed only
-    /// with `LAMP_SEEN_ACTIVITY=on`, their flags taken after the shutdown's,
+    /// #6543: the seen activity functions are declared and routed with their
+    /// flags, taken after the shutdown's,
     /// and a yes with no offer just before keeps nothing.
     #[test]
     fn the_seen_activity_yes_is_the_voices_own_and_only_the_owners() {
         let untouched = ["--session".to_owned(), "7".to_owned()];
         let mut flags = crate::without_a_tool::arguments(Some("on"));
-        flags.extend(crate::seen_yes::arguments(
-            Some("on"),
-            Some("on"),
-            Some("on"),
-        ));
+        flags.extend(crate::seen_yes::arguments(Some("on"), Some("on")));
         flags.extend(untouched.clone());
         let (on, rest) = take(&flags).unwrap();
         assert!(on.seen_activity && on.seen_posture && on.seen_voice_offer && on.shutdown_from_app);
@@ -7194,14 +7244,14 @@ mod tests {
         );
     }
 
-    /// The first builder on #7506: with `LAMP_SEEN_ACTIVITY=on` and the
+    /// The first builder on #7506: with the
     /// voice's own offer off (`LAMP_SEEN_VOICE_OFFER` unset, as in the
     /// product), no request is offered `offer_desk_noticing` and a call of
     /// it is nobody's, while the start (anyone's spoken ask, the owner's
     /// call on #7767) and "stop looking" are declared and routed as ever.
     #[test]
     fn with_the_voice_offer_off_no_request_is_offered_the_desk_offer() {
-        let flags = crate::seen_yes::arguments(Some("on"), Some("on"), None);
+        let flags = crate::seen_yes::arguments(Some("on"), None);
         let (settings, rest) = take(&flags).unwrap();
         assert!(rest.is_empty());
         assert!(settings.seen_activity && !settings.seen_voice_offer);
@@ -7292,7 +7342,7 @@ mod tests {
     }
 
     /// #6218: a skill whose tools file gives it a `when` line
-    /// (`LAMP_USE_SKILL_SUMMARY` on lamp-skills) is told that line in the
+    /// is told that line in the
     /// instruction, its choice and yes-or-no still named, and its whole
     /// words come with its call's answer, after the note that it ran. A
     /// skill with none is told and answered as before; no `when` at all
@@ -7393,7 +7443,7 @@ mod tests {
         );
         assert_eq!(
             served.join().unwrap(),
-            json!({"op":"call","name":"dance","args":{"style":"jazz","long":true}})
+            json!({"op":"call","spoken_ask":false,"name":"dance","args":{"style":"jazz","long":true}})
         );
         std::fs::remove_file(skills.join(CALL_SOCKET)).unwrap();
         let served = executive(&skills, b"{\"ok\":true,\"result\":{}}\n", Duration::ZERO);
@@ -7406,7 +7456,7 @@ mod tests {
         assert!(answered);
         assert_eq!(
             served.join().unwrap(),
-            json!({"op":"call","name":"check_my_work","args":{}})
+            json!({"op":"call","spoken_ask":false,"name":"check_my_work","args":{}})
         );
         std::fs::remove_file(skills.join(CALL_SOCKET)).unwrap();
         // No skill of that name: told, and no socket is asked.
@@ -7525,7 +7575,7 @@ mod tests {
         assert!(told.get(crate::use_skill::RAN).is_none(), "{told}");
         assert_eq!(
             served.join().unwrap(),
-            json!({"op":"call","name":"look_for","args":{"place":"desk"}})
+            json!({"op":"call","spoken_ask":false,"name":"look_for","args":{"place":"desk"}})
         );
         std::fs::remove_file(dir.join(CALL_SOCKET)).unwrap();
         // The second, to the left, in the same request: it runs, no note.
@@ -7536,7 +7586,7 @@ mod tests {
         assert!(told.get(crate::use_skill::RAN).is_none(), "{told}");
         assert_eq!(
             served.join().unwrap(),
-            json!({"op":"call","name":"look_for","args":{"place":"left"}})
+            json!({"op":"call","spoken_ask":false,"name":"look_for","args":{"place":"left"}})
         );
         std::fs::remove_file(dir.join(CALL_SOCKET)).unwrap();
         // Dance has no search: still told it ran.
@@ -7763,7 +7813,7 @@ mod tests {
         assert_eq!(answer(&settings, &call, 7, true)["next"], "Dance.");
         assert_eq!(
             served.join().unwrap(),
-            json!({"op":"call","name":"dance","args":{}})
+            json!({"op":"call","spoken_ask":false,"name":"dance","args":{}})
         );
         std::fs::remove_dir_all(dir).unwrap();
     }
@@ -7867,7 +7917,7 @@ mod tests {
         assert!(answered);
         assert_eq!(
             served.join().unwrap(),
-            json!({"op":"call","name":"light_colour","args":{"colour":"blue"}})
+            json!({"op":"call","spoken_ask":false,"name":"light_colour","args":{"colour":"blue"}})
         );
         std::fs::remove_file(dir.join(CALL_SOCKET)).unwrap();
 
@@ -8791,7 +8841,7 @@ mod tests {
     /// names (`{"about": …}`) runs on their heard "Yes." exactly as held,
     /// never read again from the yes's own words, so its `about` is kept
     /// and the memory is asked to forget that thing, not which.
-    /// On the Days memory with `LAMP_MEMORY_FORGET_ABOUT`, as in the product,
+    /// On the Days memory with forget-about on, as in the product,
     /// in a child process of its own (the Days client is once per process).
     #[test]
     fn a_held_named_forget_run_on_a_heard_yes_keeps_its_about() {
@@ -9133,7 +9183,7 @@ mod tests {
     const AGREED_DAYS_CHILD: &str = "LAMP_VOICE_TEST_AGREED_DAYS_CHILD";
 
     /// The agreed forget by id runs as `forget {id}` only with the Days
-    /// memory and `LAMP_MEMORY_FORGET_ALL` on, as in the product; without
+    /// memory and forget-all on, as in the product; without
     /// them a `source_id` forget is the old memory's `forget_last`. Both are
     /// set once per process, so the test `name` runs again in a child
     /// process of its own with them on, its memory on the socket this gives
@@ -10314,8 +10364,6 @@ mod tests {
             who: false,
             lead_in: false,
             asked: false,
-            accounts: false,
-            machine_names: false,
             needs: None,
             staff_note: false,
             named_only: false,
@@ -10325,6 +10373,7 @@ mod tests {
             one_yes: false,
             reply_named: false,
             harness_status: false,
+            stop: false,
             sign_in: false,
             sign_in_app: false,
         };

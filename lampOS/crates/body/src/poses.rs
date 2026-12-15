@@ -175,7 +175,7 @@ pub fn lamp_env(unit_id: &str, read: &RestRead, measured_at: &str) -> Result<Str
 type Span = (u16, u16);
 
 /// The comment line with every servo's own stored limits, as the body reads
-/// them at start with `LAMP_BODY_OWN_RANGES=on` (#3558). One storing
+/// them at start for guarded app reach. One storing
 /// 0-4095 was never calibrated by V1 and needs the hand sweep.
 fn limits_line(read: &RestRead) -> String {
     let [yaw, shoulder, elbow, roll, pitch] = read.limits.map(|(min, max)| format!("{min}-{max}"));

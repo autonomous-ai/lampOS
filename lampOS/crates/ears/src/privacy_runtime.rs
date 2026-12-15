@@ -1,19 +1,22 @@
-//! Linux capture with a Voice-owned lease. Bus/filesystem work stays on one
+//! Capture with a Voice-owned lease: the lamp's microphone on Linux, `bus:mic1` on any system. Bus/filesystem work stays on one
 //! bounded pump; it cannot stall revocation in the microphone owner.
 use crate::{Arguments, NAME, log};
+#[cfg(target_os = "linux")]
 use alsa::{
     Direction, ValueOr,
     pcm::{Access, Format, HwParams, PCM},
 };
 use lamp_bus::{Bus, Message, Notice, Subscriber};
+#[cfg(target_os = "linux")]
+use lamp_ears::{BLOCK, RATE};
 use lamp_ears::{
-    BLOCK, RATE, Settings,
+    Settings,
     classes::Classified,
     privacy::{Capture, CaptureOwner, Emission, LeaseGate, PublicationGate},
 };
 use lamp_msgs::{
-    Audio, BodySound, Diagnostic, Level, MicrophonePrivacy, OwnVoiceEvidence, RoomSound,
-    SoundClasses, SuddenSound, Voice, VoiceState,
+    Audio, Diagnostic, Level, MicrophonePrivacy, RoomSound, SoundClasses, SuddenSound, Voice,
+    VoiceState,
 };
 use std::{
     io,
@@ -32,10 +35,34 @@ const BATCH: usize = 16;
 const CAPACITY: usize = 16;
 const RETRY_US: u64 = 2_000_000;
 
-struct Device(PCM);
+enum Device {
+    #[cfg(target_os = "linux")]
+    Alsa(PCM),
+    Bus(Box<lamp_ears::bus_input::BusInput>),
+}
 
 impl Device {
-    fn open(name: &str) -> io::Result<Self> {
+    fn open(name: &str, bus_root: Option<&Path>) -> io::Result<Self> {
+        if lamp_ears::bus_input::is_bus_device(name) {
+            let bus = match bus_root {
+                Some(root) => Bus::new(root)?,
+                None => Bus::from_environment()?,
+            };
+            return lamp_ears::bus_input::BusInput::on(&bus)
+                .map(|input| Self::Bus(Box::new(input)));
+        }
+        Self::room(name)
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    fn room(name: &str) -> io::Result<Self> {
+        Err(io::Error::other(format!(
+            "listening to {name} needs the lamp's Linux"
+        )))
+    }
+
+    #[cfg(target_os = "linux")]
+    fn room(name: &str) -> io::Result<Self> {
         // Unlike the compatibility path, no read waits for a complete block.
         let pcm = PCM::new(name, Direction::Capture, true).map_err(io::Error::other)?;
         {
@@ -68,26 +95,34 @@ impl Device {
             return Err(io::Error::other("room microphone rate is not 16 kHz"));
         }
         pcm.start().map_err(io::Error::other)?;
-        Ok(Self(pcm))
+        Ok(Self::Alsa(pcm))
     }
 }
 
 impl Capture for Device {
     fn read(&mut self, samples: &mut [i16]) -> io::Result<usize> {
-        match self.0.io_i16().and_then(|reader| reader.readi(samples)) {
-            Ok(count) => Ok(count),
-            Err(error)
-                if io::Error::from_raw_os_error(error.errno()).kind()
-                    == io::ErrorKind::WouldBlock =>
-            {
-                Ok(0)
-            }
-            Err(error) => Err(io::Error::other(error)),
+        match self {
+            Self::Bus(input) => input.read(samples),
+            #[cfg(target_os = "linux")]
+            Self::Alsa(pcm) => match pcm.io_i16().and_then(|reader| reader.readi(samples)) {
+                Ok(count) => Ok(count),
+                Err(error)
+                    if io::Error::from_raw_os_error(error.errno()).kind()
+                        == io::ErrorKind::WouldBlock =>
+                {
+                    Ok(0)
+                }
+                Err(error) => Err(io::Error::other(error)),
+            },
         }
     }
 
     fn discard(&mut self) -> io::Result<()> {
-        self.0.drop().map_err(io::Error::other)
+        match self {
+            #[cfg(target_os = "linux")]
+            Self::Alsa(pcm) => PCM::drop(pcm).map_err(io::Error::other),
+            Self::Bus(input) => input.discard(),
+        }
     }
 }
 
@@ -114,9 +149,6 @@ struct Shared {
     pcm: lamp_ears::pcm::SharedMailbox,
     publication: PublicationGate,
     speaking: AtomicBool,
-    /// The voice's state is fresh and says the lamp is not speaking: the one
-    /// evidence of a quiet lamp (a stale or missing state is not).
-    voice_quiet: AtomicBool,
     stop: AtomicBool,
 }
 
@@ -127,7 +159,6 @@ impl Shared {
             pcm: lamp_ears::pcm::SharedMailbox::new(export),
             publication: PublicationGate::default(),
             speaking: AtomicBool::new(false),
-            voice_quiet: AtomicBool::new(false),
             stop: AtomicBool::new(false),
         }
     }
@@ -226,9 +257,6 @@ fn connected(
         )),
         None => None,
     };
-    // `ears/body` (#7685): made when the first body sound is to be told, so a
-    // lamp with the switch off declares nothing.
-    let mut body_publisher = None;
     let mut audio = None;
     let mut audio_retry = lamp_ears::pcm::ExportRetry::default();
     let mut looked = 0;
@@ -384,20 +412,6 @@ fn connected(
                         SoundClasses::Unavailable { .. } => now,
                     };
                     publisher.publish_json(at_us, &classified.classes)?;
-                    // Under the same authority and age bound as the scores
-                    // they came from: no body sound outlives its privacy.
-                    for heard in classified.body.iter().filter(|heard| heard.check().is_ok()) {
-                        if body_publisher.is_none() {
-                            body_publisher = Some(bus.publisher_declared(
-                                BodySound::TOPIC,
-                                &BodySound::declaration(),
-                                NAME,
-                            )?);
-                        }
-                        if let Some(publisher) = body_publisher.as_mut() {
-                            publisher.publish_json(heard.at_us, heard)?;
-                        }
-                    }
                 }
             }
         }
@@ -415,9 +429,6 @@ fn connected(
                 .as_ref()
                 .is_some_and(|state| state.state == Voice::Speaking);
             shared.speaking.store(speaking, Ordering::Release);
-            shared
-                .voice_quiet
-                .store(state.is_some() && !speaking, Ordering::Release);
         }
         thread::park_timeout(TICK);
     }
@@ -446,7 +457,6 @@ fn pump(
         );
         shared.revoke();
         shared.speaking.store(false, Ordering::Release);
-        shared.voice_quiet.store(false, Ordering::Release);
         if !shared.stop.load(Ordering::Acquire) {
             thread::park_timeout(Duration::from_millis(250));
         }
@@ -454,36 +464,28 @@ fn pump(
 }
 
 /// Room sound classes (#1669): model loading and inference run on their own
-/// thread, never on capture or the pump; capture only offers blocks. Off
-/// unless `LAMP_EARS_CLASSES` is exactly `on`. On a lamp with no slide
+/// thread, never on capture or the pump; capture only offers blocks. On a lamp with no slide
 /// (`route`, `LAMP_PRIVACY_CONTROLS=no-slide`) only with the person's stored
 /// yes (`room_sounds`, read here and again every `YES_EVERY_US` while it
 /// runs; the lead's decision, First on #1722 at 07:33). Otherwise no thread, no model, no handoff for capture and no
 /// publisher for the pump.
 fn start_classes(
-    switch: Option<&str>,
     route: Option<&str>,
     room_sounds: &Path,
     model: Option<String>,
-    body: bool,
     shared: &Arc<Shared>,
 ) -> io::Result<(
     Option<lamp_ears::classes::Handoff>,
     Option<Receiver<Classified>>,
 )> {
-    match lamp_ears::classes::start(switch, route, || {
-        lamp_ears::classes::room_sounds_yes(room_sounds)
-    }) {
-        lamp_ears::classes::Start::Off => return Ok((None, None)),
+    match lamp_ears::classes::start(route, || lamp_ears::classes::room_sounds_yes(room_sounds)) {
         lamp_ears::classes::Start::NotOnThisRoute => {
-            log(
-                "LAMP_EARS_CLASSES=on needs LAMP_PRIVACY_CONTROLS=on or no-slide: no classifier runs",
-            );
+            log("the sound classes need LAMP_PRIVACY_CONTROLS=on or no-slide: no classifier runs");
             return Ok((None, None));
         }
         lamp_ears::classes::Start::NoYes => {
             log(&format!(
-                "LAMP_EARS_CLASSES=on on a lamp with no slide: no yes to room sounds in {}, so no classifier runs",
+                "the sound classes on a lamp with no slide: no yes to room sounds in {}, so no classifier runs",
                 room_sounds.display()
             ));
             return Ok((None, None));
@@ -502,11 +504,7 @@ fn start_classes(
         .spawn(move || {
             let model = lamp_ears::classes::model_from(model.as_deref())
                 .inspect_err(|error| log(&format!("ears/classes says invalid_model: {error}")))
-                .ok()
-                .map(|model| model.with_body_sounds(body));
-            // A person's body sounds (#7685), told one by one: only with the
-            // switch, and a class with no measured bar is never told.
-            let mut detector = body.then(lamp_ears::body_sounds::Detector::new);
+                .ok();
             lamp_ears::classes::serve(
                 intake,
                 &worker_shared.publication,
@@ -515,32 +513,7 @@ fn start_classes(
                 model
                     .as_ref()
                     .map(|model| |features: &[f32]| model.score(features)),
-                |mut classified| {
-                    // The body scores come from the model's last patch, not
-                    // from the message: `ears/classes` never carries them.
-                    let body_scores = model.as_ref().and_then(|model| model.take_body());
-                    if let (
-                        Some(detector),
-                        Some(body_scores),
-                        SoundClasses::Scored {
-                            window, own_voice, ..
-                        },
-                    ) = (detector.as_mut(), body_scores, &classified.classes)
-                    {
-                        // A window the lamp did not speak into is `unknown`
-                        // (the ears cannot tell quiet from a stale state);
-                        // only a fresh voice state that says "not speaking"
-                        // makes it clear. A stale or missing one is speaking.
-                        let voice = match own_voice {
-                            OwnVoiceEvidence::Unknown
-                                if worker_shared.voice_quiet.load(Ordering::Acquire) =>
-                            {
-                                OwnVoiceEvidence::Clear
-                            }
-                            other => *other,
-                        };
-                        classified.body = detector.feed(&body_scores, voice, window.end_us);
-                    }
+                |classified| {
                     // A stalled pump drops results; they would go stale.
                     let _ = send_classes.try_send(classified);
                 },
@@ -557,7 +530,7 @@ fn start_classes(
             );
         })?;
     log(
-        "LAMP_EARS_CLASSES=on: ears/classes scores mic1 locally; at most one patch of one capture era (under 2 s) is held in memory, none written",
+        "ears/classes scores mic1 locally; at most one patch of one capture era (under 2 s) is held in memory, none written",
     );
     Ok((Some(handoff), Some(receive_classes)))
 }
@@ -595,6 +568,23 @@ impl Unpermitted {
     }
 }
 
+/// Where the person's yes to room sounds is kept: the lamp's own file, except on a developer's computer (`--device bus:mic1`,
+/// in no product unit), where `LAMP_EARS_ROOM_SOUNDS_FILE` names an absolute path of the developer's own (the simulator keeps it
+/// in its own folder, never under `/var/lib`). On a lamp's microphone the variable is not read.
+fn room_sounds_file(device: &str) -> std::path::PathBuf {
+    room_sounds_file_given(device, std::env::var_os("LAMP_EARS_ROOM_SOUNDS_FILE"))
+}
+
+fn room_sounds_file_given(device: &str, given: Option<std::ffi::OsString>) -> std::path::PathBuf {
+    let given = given
+        .map(std::path::PathBuf::from)
+        .filter(|path| path.is_absolute());
+    match given {
+        Some(path) if lamp_ears::bus_input::is_bus_device(device) => path,
+        _ => std::path::PathBuf::from(lamp_ears::classes::ROOM_SOUNDS_FILE),
+    }
+}
+
 pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
     let bus = match &arguments.bus {
         Some(root) => Bus::new(root)?,
@@ -603,8 +593,8 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
     // The ordinary Bus discovery interval is 200 ms, longer than a privacy
     // lease. This selected reader must find new publishers before 50 ms.
     .rescan_every(Duration::from_millis(5));
-    let clock_id = std::fs::read_to_string("/proc/sys/kernel/random/boot_id")?
-        .trim()
+    let clock_id = lamp_bus::kernel_boot_id()
+        .ok_or_else(|| io::Error::other("this system's boot id cannot be read"))?
         .to_owned();
     let mut owner = CaptureOwner::<Device>::new(
         clock_id.clone(),
@@ -630,11 +620,9 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
     let (send_input, input) = mpsc::sync_channel(CAPACITY);
     let (output, receive_output) = mpsc::sync_channel(CAPACITY);
     let (classes, receive_classes) = start_classes(
-        std::env::var("LAMP_EARS_CLASSES").ok().as_deref(),
         std::env::var("LAMP_PRIVACY_CONTROLS").ok().as_deref(),
-        Path::new(lamp_ears::classes::ROOM_SOUNDS_FILE),
+        &room_sounds_file(&arguments.device),
         std::env::var("LAMP_EARS_CLASSES_MODEL").ok(),
-        lamp_ears::body_sounds::enabled(std::env::var("LAMP_EARS_BODY_SOUNDS").ok().as_deref()),
         &shared,
     )?;
     let pump_shared = shared.clone();
@@ -717,7 +705,7 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
                 let floor_db = classes.as_ref().and_then(|_| owner.floor_db());
                 match owner.tick_export_while(
                     lamp_ipc::monotonic_us,
-                    || Device::open(&arguments.device),
+                    || Device::open(&arguments.device, arguments.bus.as_deref()),
                     shared.speaking.load(Ordering::Acquire),
                     || seen_fence == shared.publication.generation(),
                     |samples, permit, sequence, captured_at_us| {
@@ -797,33 +785,8 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
 mod tests {
     use super::*;
 
-    /// The reviewer on #1923 (P3): with the switch anything but exactly
-    /// `on`, no classifier thread, no handoff for capture and no publisher
-    /// for the pump.
-    #[test]
-    fn classes_start_nothing_unless_the_switch_is_on() {
-        let shared = Arc::new(Shared::new(false));
-        for switch in [None, Some(""), Some("off"), Some("ON"), Some("on ")] {
-            let (handoff, receiver) = start_classes(
-                switch,
-                Some("on"),
-                Path::new("/nonexistent"),
-                None,
-                false,
-                &shared,
-            )
-            .unwrap();
-            assert!(handoff.is_none() && receiver.is_none(), "{switch:?}");
-        }
-        assert_eq!(
-            Arc::strong_count(&shared),
-            1,
-            "no thread holds the shared state"
-        );
-    }
-
-    /// On a lamp with no slide (`LAMP_PRIVACY_CONTROLS=no-slide`) the switch
-    /// on starts no classifier without the person's stored yes (the lead's
+    /// On a lamp with no slide (`LAMP_PRIVACY_CONTROLS=no-slide`) no
+    /// classifier starts without the person's stored yes (the lead's
     /// decision, 07:33), nor on any other route but `on`: no thread, no
     /// handoff, no publisher.
     #[test]
@@ -841,8 +804,7 @@ mod tests {
             (None, yes.clone()),
             (Some("off"), yes),
         ] {
-            let (handoff, receiver) =
-                start_classes(Some("on"), route, &file, None, false, &shared).unwrap();
+            let (handoff, receiver) = start_classes(route, &file, None, &shared).unwrap();
             assert!(
                 handoff.is_none() && receiver.is_none(),
                 "{route:?} {file:?}"
@@ -854,6 +816,22 @@ mod tests {
             "no thread holds the shared state"
         );
         std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn the_yes_file_is_the_lamps_own_unless_the_bus_microphone_names_another() {
+        let own = std::path::PathBuf::from(lamp_ears::classes::ROOM_SOUNDS_FILE);
+        let given = || Some(std::ffi::OsString::from("/d/consent/room-sounds.json"));
+        assert_eq!(
+            room_sounds_file_given("bus:mic1", given()),
+            std::path::PathBuf::from("/d/consent/room-sounds.json")
+        );
+        assert_eq!(room_sounds_file_given("plug:device_micro1", given()), own);
+        assert_eq!(room_sounds_file_given("bus:mic1", None), own);
+        assert_eq!(
+            room_sounds_file_given("bus:mic1", Some("relative/file".into())),
+            own
+        );
     }
 
     /// Third's yes (04:37): said once, after 10 s with no permission, and

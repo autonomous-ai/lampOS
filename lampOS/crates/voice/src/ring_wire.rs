@@ -62,7 +62,7 @@ pub struct RingFrame {
     /// listening face. It shapes the frame and grants nothing.
     #[serde(default)]
     pub attending: bool,
-    /// The internet cannot be reached (#830, `LAMP_OFFLINE_VOICE=on`): a
+    /// The internet cannot be reached (#830, the offline voice): a
     /// listening frame is drawn as the offline breath. It shapes the frame
     /// and grants nothing.
     #[serde(default)]

@@ -256,7 +256,21 @@ fn on_this_repository_each_listed_switch_is_off_in_every_product_file() {
         Some("lamp-voice.service")
     );
     let found = waiting(&page, &on);
-    assert!(found.len() > 10, "{}", found.len());
+    // Cleanup can leave no switches waiting. Check membership even then.
+    let expected: BTreeSet<_> = notes::rows(&page)
+        .into_iter()
+        .filter(|row| matches!(row.counted.as_str(), "until" | "now"))
+        .filter(|row| row.product.as_deref() != Some(ON_UNSET))
+        .filter(|row| !on.contains_key(&row.switch))
+        .map(|row| row.switch)
+        .collect();
+    assert_eq!(
+        found
+            .iter()
+            .map(|w| w.switch.clone())
+            .collect::<BTreeSet<_>>(),
+        expected
+    );
     for listed in &found {
         assert!(!on.contains_key(&listed.switch), "{} is on", listed.switch);
         assert_eq!(
@@ -398,7 +412,12 @@ fn on_this_repository_each_switch_is_counted_as_the_product_has_it() {
     let page = std::fs::read_to_string(lamp_os.join("docs/switches.md")).unwrap();
     let on = turned_on(&notes::product_files(&lamp_os).unwrap());
     let rows = notes::rows(&page);
-    assert!(rows.len() > 300, "only {} rows read", rows.len());
+    let parts: BTreeSet<_> = rows.iter().map(|row| row.part).collect();
+    assert_eq!(
+        parts.len(),
+        4,
+        "expected all four switch tables, read {parts:?}"
+    );
     let wrong: Vec<String> = rows
         .iter()
         .filter_map(|row| match (row.counted.as_str(), on.get(&row.switch)) {
@@ -417,6 +436,30 @@ fn on_this_repository_each_switch_is_counted_as_the_product_has_it() {
     );
 }
 
+fn waiting_on_a_check(row: &&notes::Row) -> bool {
+    row.proposed.as_deref().is_some_and(|cell| {
+        cell.trim_start_matches(['*', '_', '`', ' '])
+            .to_lowercase()
+            .starts_with("off until")
+    })
+}
+
+#[test]
+fn proposed_wait_is_recognized_even_when_the_product_has_none() {
+    let page = "## The other parts
+| Switch | Values and default | Proposed product default | Counted as |
+|---|---|---|---|
+| LAMP_WAIT | off | **Off until** checked | off |
+| LAMP_STAYS_OFF | off | off | off |";
+    let rows = notes::rows(page);
+    let waits: Vec<_> = rows
+        .iter()
+        .filter(waiting_on_a_check)
+        .map(|row| row.switch.as_str())
+        .collect();
+    assert_eq!(waits, ["LAMP_WAIT"]);
+}
+
 /// The real page: a row whose proposed product default is off until a
 /// check is never counted `off`. It is `until` while it waits, or `on` once
 /// a product file turns it on (the test above). Counted `off`, it is left out
@@ -427,17 +470,14 @@ fn on_this_repository_no_switch_waiting_on_a_check_is_counted_off() {
     let lamp_os = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../lampOS");
     let page = std::fs::read_to_string(lamp_os.join("docs/switches.md")).unwrap();
     let rows = notes::rows(&page);
-    let waiting_on_a_check = |row: &&notes::Row| {
-        row.proposed.as_deref().is_some_and(|cell| {
-            cell.trim_start_matches(['*', '_', '`', ' '])
-                .to_lowercase()
-                .starts_with("off until")
-        })
-    };
-    assert!(
-        rows.iter().filter(waiting_on_a_check).count() > 100,
-        "the Proposed product default column was not read"
-    );
+    for row in &rows {
+        assert!(
+            row.proposed.is_some(),
+            "{} has no Proposed product default in {}",
+            row.switch,
+            row.part
+        );
+    }
     let wrong: Vec<String> = rows
         .iter()
         .filter(waiting_on_a_check)
@@ -550,4 +590,44 @@ fn on_this_repository_each_listed_switch_has_a_plain_line() {
         "add or fix in docs/switches.md's {PLAIN}:\n{}",
         missing.join("\n")
     );
+}
+
+#[test]
+fn visits_needs_the_producer_and_the_eyes_reading_its_file() {
+    let seen = "Before=lamp-eyes.service\nExecStartPre=/opt/lampOS/seen/current/lamp-seen visits --folder /run/lampos-seen";
+    let eyes = "Environment=LAMP_EYES_VISITS=\nEnvironmentFile=-/run/lampos-seen/eyes-visits.env\nExecStart=lamp-eyes $LAMP_EYES_VISITS";
+    let files = BTreeMap::from([
+        ("lamp-seen.service".to_owned(), seen.to_owned()),
+        ("lamp-eyes.service".to_owned(), eyes.to_owned()),
+    ]);
+    assert_eq!(turned_on(&files)["--visits"], "lamp-seen.service");
+    for (unit, text) in &files {
+        for line in text
+            .lines()
+            .filter(|line| *line != "Environment=LAMP_EYES_VISITS=")
+        {
+            let mut broken = files.clone();
+            broken.insert(unit.clone(), text.replace(line, &format!("#{line}")));
+            assert!(!turned_on(&broken).contains_key("--visits"), "{line}");
+        }
+    }
+}
+
+#[test]
+fn installed_service_settings_are_in_the_service_section() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../lampOS");
+    for (unit, text) in notes::product_files(&root).unwrap() {
+        if !unit.ends_with(".service") {
+            continue;
+        }
+        let mut section = "";
+        for (i, line) in text.lines().map(str::trim).enumerate() {
+            if line.starts_with('[') {
+                section = line;
+            }
+            if line.starts_with("Environment=") || line.starts_with("ExecStart=") {
+                assert_eq!(section, "[Service]", "{unit} line {}", i + 1);
+            }
+        }
+    }
 }

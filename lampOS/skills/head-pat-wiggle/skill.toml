@@ -5,8 +5,8 @@
 # lifts from for 2 s gets the wiggle, and a line at most every 10 s. A
 # skill of its own because a skill's [[while]] conditions are all its
 # triggers': the line waits for a quiet voice, the wiggle does not (a body
-# move is fine while the lamp speaks). Controls says `controls/pet` only with
-# LAMP_HEAD_PET=on (docs/controls.md), on in the product's lamp-controls.
+# move is fine while the lamp speaks). Controls says `controls/pet`
+# (docs/controls.md).
 # Written to lamp-skills' schema (docs/skills.md, "The schema, as
 # lamp-skills reads it").
 needs = ["body"]

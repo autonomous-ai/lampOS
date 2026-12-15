@@ -5,13 +5,15 @@
 //! on the bus as the part that senses it would. No model runs.
 use lamp_bus::{Bus, Publisher};
 use lamp_msgs::{
-    AirFeel, AirState, ClockStamp, HandTrack, HeadPet, OwnVoiceEvidence, SoundClasses, SoundScores,
-    SoundWindow, Speech, TouchEvent, TouchGesture, TouchIntent, TouchSource,
+    AirFeel, AirState, ClockStamp, ControlGesture, HandTrack, HeadPet, OwnVoiceEvidence,
+    SoundClasses, SoundScores, SoundWindow, Speech, TouchEvent, TouchGesture, TouchIntent,
+    TouchSource,
 };
 use serde_json::{Value, json};
 use std::{
     io,
     path::{Path, PathBuf},
+    sync::atomic::{AtomicU64, Ordering},
     time::{Duration, Instant},
 };
 
@@ -58,6 +60,10 @@ pub struct Stimuli {
     sound_said: Option<Instant>,
     touch: Publisher,
     pet: Publisher,
+    button: Publisher,
+    /// This boot's clock id, in every button gesture's stamp (what the real contract, `ControlGesture`, carries).
+    clock_id: String,
+    gestures: u64,
     touches: u64,
     air: Publisher,
     air_set: Option<AirState>,
@@ -65,8 +71,25 @@ pub struct Stimuli {
     wave: Option<(u64, Instant)>,
 }
 
+/// The base button's gesture as `lamp_msgs::ControlGesture` is (stamp, source, intent, durations): the real typed contract, so a
+/// consumer that deserializes it (not only lamp-control's reading of its fields) accepts it. What it does NOT do: lamp-controls'
+/// own `controls/state` (its `latest_mute`, which the real voice's software mute reads) is made by that process from its sensors,
+/// and lamp-sim runs no sensor, so a long press is told to programs as a `button` event but does not mute the real voice.
+pub(crate) fn button_gesture(
+    clock_id: &str,
+    sequence: u64,
+    now_us: u64,
+    gesture: &str,
+    intent: &str,
+    held_us: u64,
+) -> serde_json::Value {
+    json!({"stamp": {"clock_id": clock_id, "at_us": now_us, "sequence": sequence},
+           "enabled": true, "session_id": "lamp-sim", "source": "button", "name": "base",
+           "gesture": gesture, "intent": intent, "duration_us": held_us, "released_us": now_us})
+}
+
 impl Stimuli {
-    pub fn on(bus: &Bus, dir: &Path) -> io::Result<Stimuli> {
+    pub fn on(bus: &Bus, dir: &Path, clock_id: &str) -> io::Result<Stimuli> {
         Ok(Stimuli {
             dir: dir.to_owned(),
             heard: bus.publisher_declared(Speech::TOPICS[0], &Speech::declaration(), "voice")?,
@@ -84,6 +107,13 @@ impl Stimuli {
                 "controls",
             )?,
             pet: bus.publisher_declared(HeadPet::TOPIC, &HeadPet::declaration(), "controls")?,
+            button: bus.publisher_declared(
+                ControlGesture::TOPIC,
+                &ControlGesture::declaration(),
+                "controls",
+            )?,
+            clock_id: clock_id.to_owned(),
+            gestures: 0,
             touches: 0,
             air: bus.publisher_declared(AirState::TOPIC, &AirState::declaration(), "air")?,
             air_set: None,
@@ -115,10 +145,33 @@ impl Stimuli {
                     .publish_json(now_us, &tap(self.touches, now_us))?;
             }
         }
+        if let Some(kind) = take(&self.dir.join("button")) {
+            // The base's button, as controls says it (typed, `button_gesture`): a short press is a tap
+            // (intent stop, under 2 s), a long press is held 2 s or more
+            // (intent software_mute); `long_press` is what a program is told.
+            let (gesture, intent, held_us) = if kind.trim() == "long_press" {
+                ("long_press", "software_mute", 2_100_000_u64)
+            } else {
+                ("tap", "stop", 120_000_u64)
+            };
+            self.gestures += 1;
+            self.button.publish_json(
+                now_us,
+                &button_gesture(
+                    &self.clock_id,
+                    self.gestures,
+                    now_us,
+                    gesture,
+                    intent,
+                    held_us,
+                ),
+            )?;
+        }
         if let Some(class) = take(&self.dir.join("sound")) {
             let class = class.trim().to_owned();
             if SOUND_CLASSES.contains(&class.as_str()) {
                 self.sound_on = Some((class, Instant::now()));
+                crate::senses::loud(&self.dir)?;
                 self.sound_said = None;
             } else {
                 // A file written by hand: it would score every class zero, silently.
@@ -235,6 +288,49 @@ fn take(path: &Path) -> Option<String> {
     Some(text)
 }
 
+/// Whole or not there: the running lamp reads and removes the file, and one read half written is a lost word. The temporary name is
+/// each write's own: two of the page's buttons may be writing at once.
+fn put_whole(dir: &Path, file: &str, text: &str) -> io::Result<()> {
+    static WRITES: AtomicU64 = AtomicU64::new(0);
+    let n = WRITES.fetch_add(1, Ordering::Relaxed);
+    let part = dir.join(format!(".{file}.{}.{n}", std::process::id()));
+    std::fs::write(&part, text)
+        .and_then(|()| std::fs::rename(&part, dir.join(file)))
+        .inspect_err(|_| {
+            let _ = std::fs::remove_file(&part);
+        })
+}
+
+/// Makes one thing happen to the lamp in `dir`, from the words of `lamp-sim`'s own commands (`people 1`, `sound door`, `clap`, …): what
+/// the command line and the page's buttons both call. `None` for words that are none of them.
+pub fn do_word(dir: &Path, words: &[&str]) -> Option<io::Result<()>> {
+    // A line each, not a file written over: two claps are two.
+    if words == ["clap"] {
+        return Some(crate::senses::clap(dir));
+    }
+    let (file, text) = match words {
+        ["people", n] if n.parse::<u8>().is_ok() => ("people", (*n).to_owned()),
+        ["hear", text] => ("hear", (*text).to_owned()),
+        ["sound", class] if SOUND_CLASSES.contains(class) => ("sound", (*class).to_owned()),
+        ["touch", kind @ ("tap" | "pet")] => ("touch", (*kind).to_owned()),
+        ["button", kind @ ("press" | "long_press")] => ("button", (*kind).to_owned()),
+        ["hand"] => ("hand", "wave".to_owned()),
+        ["push"] => ("push", "a hand".to_owned()),
+        ["air", reading @ ..] if !reading.is_empty() => {
+            let text = reading.join(" ");
+            if air_of(&text).is_none() {
+                return Some(Err(io::Error::other(
+                    "air takes key=value words: pm1_0 pm2_5 pm4_0 pm10 humidity temperature co2_ppm",
+                )));
+            }
+            ("air", text)
+        }
+        ["sat", minutes] if minutes.parse::<u16>().is_ok() => ("sat", (*minutes).to_owned()),
+        _ => return None,
+    };
+    Some(put_whole(dir, file, &text))
+}
+
 /// A reading from `key=value` words (`pm2_5=41 co2_ppm=1350`); the rest of
 /// the sensor is unknown. None for nothing readable.
 pub fn air_of(text: &str) -> Option<AirState> {
@@ -279,6 +375,19 @@ mod tests {
     }
 
     #[test]
+    fn a_played_sound_also_raises_the_level() {
+        let root = crate::test_root().join(format!("lsm-loud-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("lamp")).unwrap();
+        let bus = Bus::new(root.join("bus")).unwrap();
+        let mut stimuli = Stimuli::on(&bus, &root.join("lamp"), "test").unwrap();
+        std::fs::write(root.join("lamp").join("sound"), "laughter").unwrap();
+        stimuli.step().unwrap();
+        assert!(root.join("lamp").join("loud").exists());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn a_reading_is_words_and_its_feel_follows_the_carbon_dioxide() {
         let air = air_of("pm2_5=41 co2_ppm=1350").unwrap();
         assert_eq!(air.pm2_5, Some(41.0));
@@ -300,12 +409,13 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let bus = Bus::new(dir.join("bus")).unwrap();
-        let mut stimuli = Stimuli::on(&bus, &dir).unwrap();
+        let mut stimuli = Stimuli::on(&bus, &dir, "boot-1").unwrap();
         for (topic, type_name) in [
             ("voice/heard", Speech::TYPE),
             ("humans/hands/tracked", HandTrack::TYPE),
             ("controls/touch", TouchEvent::TYPE),
             ("controls/pet", HeadPet::TYPE),
+            ("controls/gesture", lamp_msgs::ControlGesture::TYPE),
         ] {
             let declared = bus.declaration(topic).unwrap();
             assert_eq!(declared.map(|d| d.type_name).as_deref(), Some(type_name));
@@ -328,5 +438,31 @@ mod tests {
         let said: HeadPet = pet.recv(wait).unwrap().unwrap().parse().unwrap();
         said.check().unwrap();
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_button_gesture_is_the_real_typed_contract_for_both_presses() {
+        use lamp_msgs::{ControlGesture, ControlIntent, Gesture};
+        for (gesture, intent, held, want_gesture, want_intent) in [
+            ("tap", "stop", 120_000, Gesture::Tap, ControlIntent::Stop),
+            (
+                "long_press",
+                "software_mute",
+                2_100_000,
+                Gesture::LongPress,
+                ControlIntent::SoftwareMute,
+            ),
+        ] {
+            let value = button_gesture("boot-1", 7, 5_000_000, gesture, intent, held);
+            let typed: ControlGesture =
+                serde_json::from_value(value).expect("deserializes with its stamp");
+            typed.check().expect("passes the contract's own check");
+            assert_eq!((typed.gesture, typed.intent), (want_gesture, want_intent));
+            assert_eq!(
+                (typed.stamp.clock_id.as_str(), typed.stamp.sequence),
+                ("boot-1", 7)
+            );
+            assert!(typed.enabled && typed.duration_us == held);
+        }
     }
 }

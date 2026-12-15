@@ -1,5 +1,5 @@
-//! Nightly summaries (#9395, a proposal behind the voice's
-//! `LAMP_MEMORY_NIGHTLY_SUMMARY`): one short "who this person is" summary
+//! Nightly summaries (#9395, behind the voice's
+//! `LAMP_MEMORY_NIGHTLY_SUMMARY`, on in the product, #9674): one short "who this person is" summary
 //! per known person, rewritten by the voice's night thread after that
 //! person's day was applied, from the previous summary and the person's
 //! current nightly items (what pass B already checked and kept), never from
@@ -17,14 +17,17 @@
 //! person) takes the summary ([`gone`], from `days::erase`), and so does
 //! one found gone, forgotten under an older build ([`stale`]). Only a known
 //! person's own scope: the room, a rules scope and an unknown speaker are
-//! `bad_person`. A summary is never searched, listed or in the session note;
-//! `summary` reads it. No model is called here and nothing is spoken or
-//! shown. The contract is `docs/memory-days.md`, "Nightly summaries".
+//! `bad_person`. A summary is never searched or listed; `summary` reads it,
+//! and a rich session note asked with `nightly_summary` (the voice's
+//! `LAMP_MEMORY_NOTE_NIGHTLY_SUMMARY`) holds the person's own first, as
+//! `"about"` (`Days::session_open_rich`). No model is called here and
+//! nothing is spoken or shown. The contract is `docs/memory-days.md`, "Nightly summaries".
 use crate::{
     chapters::check,
     days::{Days, Error, Result, ensure_person},
     nightly::{DAY_MS, bad, known},
     store::{Day, Person},
+    strength::Strength,
 };
 use rusqlite::{OptionalExtension, params};
 use serde_json::{Value, json};
@@ -33,6 +36,53 @@ use serde_json::{Value, json};
 /// else's (every person's on a lamp with no owner).
 pub const OWNER_BYTES: usize = 4_096;
 pub const OTHER_BYTES: usize = 1_024;
+/// `about_me`'s lines at most (#9774).
+pub const ABOUT_ME_LINES: usize = 6;
+/// `about_me`'s lines at most with [`ABOUT_ME_MORE_SWITCH`]: the same
+/// newest first, so the first [`ABOUT_ME_LINES`] are as without it. 24, not
+/// 12: on three 1208k corpus store dumps a person held 11 to 21 such lines,
+/// and a line from the first things they told about themselves sat as far
+/// down as 17th (memory-builder `score-v2/ABOUTME-FIX.md:46-47`).
+pub const ABOUT_ME_MORE_LINES: usize = 24;
+/// `LAMP_MEMORY_ABOUT_ME_MORE` (#9388, 1208j replay, 1208k ids dump):
+/// `about_me` answers up to [`ABOUT_ME_MORE_LINES`]. The voice tells them
+/// while they fit its bytes (`remember::ABOUT_ME_BYTES`), cutting only the
+/// tail. Off unless [`Days::enable_about_me_more`].
+pub const ABOUT_ME_MORE_SWITCH: &str = "LAMP_MEMORY_ABOUT_ME_MORE";
+
+/// Whether [`ABOUT_ME_MORE_SWITCH`]'s value turns it on: exactly `on`.
+pub fn about_me_more_set(value: Option<&str>) -> bool {
+    value == Some("on")
+}
+/// `about_me`'s thread lines at most with [`ABOUT_ME_THREADS_SWITCH`].
+pub const ABOUT_ME_THREAD_LINES: usize = 12;
+/// `about_me`'s fact lines at most with [`ABOUT_ME_THREADS_SWITCH`]. With
+/// the 24 others and 12 threads, 60 lines of at most 300 bytes (a fact's
+/// claim, a kept text) and a 4,096-byte summary stay well within the 40,960
+/// bytes the voice reads of the answer (`remember::HITS_ANSWER_BYTES`).
+pub const ABOUT_ME_FACT_LINES: usize = 24;
+/// `LAMP_MEMORY_ABOUT_ME_THREADS` (#9774, 1208m ids dumps): `about_me` also
+/// answers up to [`ABOUT_ME_FACT_LINES`] of the person's own nightly `fact`
+/// observations they said, with no end day (never a `plan` or `maybe`, by
+/// the night's label or by the claim's own words, [`Strength::of`]; kind
+/// `fact`), then up to [`ABOUT_ME_THREAD_LINES`] of their
+/// `thread` observations, each newest first, after its other lines, so the
+/// voice's byte cut takes the threads first, then the facts. The night files
+/// much of what a person told about themselves as a thread or a fact, never
+/// as a profile line: on the 13 about-me asks of the 1208m ON arms, 17 of the
+/// 41 asked lines reached only thread lines; on both te1211e about-me asks
+/// (2 of 2: priscilla, kit-corpus17f out-rowbatch-1332594352 request 42;
+/// rafael, out-rowbatch-1522414352 request 85) the note reached 5 of the 6
+/// asked exchanges, 4 of them only through a profile line, and told none of
+/// the asked fact lines; with the facts, 6 of 6 (memory-builder
+/// `score-v2/aboutme-facts/sim.py`). Facts first costs thread lines: on the
+/// 1208m asks (every fact counted, each when-said as the lamp writes it),
+/// 30 of 41 asked lines and all of an ask's lines for 6 of 13 asks in 3,594
+/// bytes of room (33 and 7 with threads straight after the 24), and 22 of 41
+/// and 2 of 13 beside a 1,500-byte summary (25 and 5), memory-builder
+/// `score-v2/aboutme14/sim3b.py`. Off unless
+/// [`Days::enable_about_me_threads`].
+pub const ABOUT_ME_THREADS_SWITCH: &str = "LAMP_MEMORY_ABOUT_ME_THREADS";
 /// A summary's input at most: items, and encoded bytes with the previous
 /// summary.
 pub const SUMMARY_ITEMS: usize = 64;
@@ -259,6 +309,74 @@ impl Days {
                 json!({"text":text,"night":night,
                     "cites":serde_json::from_str::<Value>(&cites).unwrap_or(json!([]))})
             }))
+    }
+
+    /// `about_me` (#9774, the voice's `LAMP_MEMORY_ABOUT_ME_TOLD`): a known
+    /// person's own current summary ([`Self::summary`]'s, or null) and up to
+    /// [`ABOUT_ME_LINES`] ([`ABOUT_ME_MORE_LINES`] with
+    /// [`ABOUT_ME_MORE_SWITCH`]) of their own kept things, preferences and
+    /// profile lines (`{"id","at_unix_ms","kind","text"}`), newest first, in one
+    /// answer; with [`ABOUT_ME_THREADS_SWITCH`], then up to
+    /// [`ABOUT_ME_FACT_LINES`] of their said fact observations with no end
+    /// day whose words read as said ([`Strength::of`]; kind `fact`), then
+    /// up to [`ABOUT_ME_THREAD_LINES`] of their thread observations, each
+    /// newest first.
+    /// Only their own scope: the room, a rules scope and an unknown speaker
+    /// are `bad_person`. An app's fact is not theirs (as `kept`).
+    pub fn about_me(&mut self, person: &Person) -> Result<Value> {
+        let summary = self.summary(person)?;
+        let most = if self.about_me_more {
+            ABOUT_ME_MORE_LINES
+        } else {
+            ABOUT_ME_LINES
+        };
+        let mut statement = self.db.prepare("SELECT id,at_unix_ms,kind,text FROM entries WHERE person=?1 AND active=1 AND (kind='kept' OR (kind='observation' AND category IN ('preference','profile'))) AND rid NOT IN (SELECT rid FROM app_facts) ORDER BY at_unix_ms DESC,id DESC LIMIT ?2")?;
+        let mut lines = statement
+            .query_map(params![person.as_str(), most as i64], |r| {
+                Ok(
+                    json!({"id":r.get::<_, u64>(0)?,"at_unix_ms":r.get::<_, u64>(1)?,
+                    "kind":r.get::<_, String>(2)?,"text":r.get::<_, String>(3)?}),
+                )
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        if self.about_me_threads {
+            // A fact is told without when it was said and without a strength
+            // label (the voice reads the kind), so it carries its own kind and
+            // is only one the person said, with no end day: never a `plan`
+            // (it ends in 14 days), a `maybe` or a fact valid until a day,
+            // nor one whose own words read as a plan or a maybe
+            // (`Strength::of`, as every read path labels a line), dropped
+            // before the cap.
+            for (kind, category, only, most) in [
+                (
+                    "'fact'",
+                    "fact",
+                    " AND rid IN (SELECT rid FROM nightly_items WHERE kind='fact' AND expires IS NULL AND json_extract(detail,'$.strength')='said')",
+                    ABOUT_ME_FACT_LINES,
+                ),
+                ("kind", "thread", "", ABOUT_ME_THREAD_LINES),
+            ] {
+                let mut statement = self.db.prepare(&format!("SELECT id,at_unix_ms,{kind},text FROM entries WHERE person=?1 AND active=1 AND kind='observation' AND category=?2{only} AND rid NOT IN (SELECT rid FROM app_facts) ORDER BY at_unix_ms DESC,id DESC"))?;
+                let more = statement
+                    .query_map(params![person.as_str(), category], |r| {
+                        Ok(
+                            json!({"id":r.get::<_, u64>(0)?,"at_unix_ms":r.get::<_, u64>(1)?,
+                            "kind":r.get::<_, String>(2)?,"text":r.get::<_, String>(3)?}),
+                        )
+                    })?
+                    .filter(|line| {
+                        category != "fact"
+                            || line.as_ref().ok().is_none_or(|line| {
+                                Strength::of(line["text"].as_str().unwrap_or_default())
+                                    == Strength::Said
+                            })
+                    })
+                    .take(most)
+                    .collect::<rusqlite::Result<Vec<_>>>()?;
+                lines.extend(more);
+            }
+        }
+        Ok(json!({"ok":true,"summary":summary,"entries":lines}))
     }
 }
 
@@ -877,6 +995,7 @@ mod tests {
                 json!({"op":"summary_prepare","owner":true}),
                 json!({"op":"summary_apply","job":"s1","proposal":{}}),
                 json!({"op":"summary"}),
+                json!({"op":"about_me"}),
             ] {
                 if !person.is_null() {
                     request["person"] = person.clone();
@@ -884,7 +1003,8 @@ mod tests {
                 assert_eq!(s.ask(request, NOW + 50)["error"], "bad_person");
             }
         }
-        // Never searched, nor in the session note.
+        // Never searched, nor in the session note unless asked
+        // (`the_note_holds_the_persons_own_summary_first_only_when_asked`).
         let found = s.ask(
             json!({"op":"search","person":MAI,"query":"pottery class","limit":20}),
             NOW + 60,
@@ -895,6 +1015,98 @@ mod tests {
             NOW + 70,
         );
         assert!(!opened.to_string().contains(GOOD), "{opened}");
+    }
+
+    /// A rich session note's text for `who` (`session` new), with
+    /// `nightly_summary` when `nightly`, and its cap when `max_bytes`.
+    fn rich_note(
+        s: &mut Scratch,
+        who: Value,
+        session: &str,
+        nightly: bool,
+        max_bytes: Option<u64>,
+    ) -> String {
+        let mut open = json!({"op":"session_open","session":session,"rich":true});
+        if !who.is_null() {
+            open["person"] = who;
+        }
+        if nightly {
+            open["nightly_summary"] = json!(true);
+        }
+        if let Some(most) = max_bytes {
+            open["max_bytes"] = json!(most);
+        }
+        let opened = s.ask(open, NOW + 70);
+        assert_eq!(opened["ok"], true, "{opened}");
+        opened["snapshot"]["note"].as_str().unwrap().to_owned()
+    }
+
+    /// `LAMP_MEMORY_NOTE_NIGHTLY_SUMMARY`: on, a known person's rich note
+    /// holds their own summary first, as `"about"`; off, the note is the
+    /// same bytes as with no summary at all. Never the room's, never
+    /// another person's.
+    #[test]
+    fn the_note_holds_the_persons_own_summary_first_only_when_asked() {
+        let mut s = Scratch::new("note");
+        let (items, _) = s.mai();
+        let before = rich_note(&mut s, json!(MAI), "before", false, None);
+        assert_eq!(
+            rich_note(&mut s, json!(MAI), "none-yet", true, None),
+            before
+        );
+        assert_eq!(s.summed(MAI, true, GOOD, &items)["accepted"], 1);
+        // Off: as before, byte for byte.
+        let off = rich_note(&mut s, json!(MAI), "off", false, None);
+        assert_eq!(off, before);
+        assert!(!off.contains(GOOD));
+        // On: theirs, the note's first field.
+        let on = rich_note(&mut s, json!(MAI), "on", true, None);
+        assert!(
+            on.starts_with(&format!("{{\"about\":{}", json!(GOOD))),
+            "{on}"
+        );
+        // Lan's note holds her own, never Mai's; the room's neither.
+        let (jazz, _) = s.day(LAN, 1, &["I play jazz piano on Fridays."], |ids| {
+            json!({"facts":[{"kind":"habit","claim":"Plays jazz piano on Fridays.","cites":[ids[0]]}]})
+        });
+        let hers = "Plays jazz piano on Fridays.";
+        assert_eq!(s.summed(LAN, false, hers, &jazz)["accepted"], 1);
+        let lan = rich_note(&mut s, json!(LAN), "lan", true, None);
+        assert!(
+            lan.starts_with(&format!("{{\"about\":{}", json!(hers))),
+            "{lan}"
+        );
+        assert!(!lan.contains("library"), "{lan}");
+        let room = rich_note(&mut s, json!(null), "room", true, None);
+        assert!(
+            !room.contains("about") && !room.contains("library") && !room.contains("jazz"),
+            "{room}"
+        );
+        // Past the summary's room (half a 150-byte cap), it is left out.
+        let small = rich_note(&mut s, json!(MAI), "small", true, Some(150));
+        assert!(!small.contains(GOOD), "{small}");
+    }
+
+    /// A forget of anything under the summary takes it from the next note
+    /// too, and the open note is invalidated.
+    #[test]
+    fn a_forget_takes_the_summary_from_the_note() {
+        let mut s = Scratch::new("note-forget");
+        let (items, lines) = s.mai();
+        assert_eq!(s.summed(MAI, true, GOOD, &items)["accepted"], 1);
+        assert!(rich_note(&mut s, json!(MAI), "first", true, None).contains(GOOD));
+        s.ask(json!({"op":"forget","person":MAI,"id":lines[2]}), NOW + 40);
+        let reopened = s.ask(
+            json!({"op":"session_open","person":MAI,"session":"first","rich":true,"nightly_summary":true}),
+            NOW + 50,
+        );
+        assert_eq!(reopened["snapshot"]["invalidated"], true, "{reopened}");
+        assert!(!reopened.to_string().contains(GOOD), "{reopened}");
+        let next = rich_note(&mut s, json!(MAI), "next", true, None);
+        assert!(
+            !next.contains("about") && !next.contains("pottery"),
+            "{next}"
+        );
     }
 
     #[test]
@@ -956,5 +1168,315 @@ mod tests {
             )
             .to_string();
         assert!(on.contains("\"kind\":\"feeling\""), "{on}");
+    }
+
+    /// `LAMP_MEMORY_ABOUT_ME_MORE` (#9388): 24 lines, newest first, whose
+    /// first six are the six without it; off, six.
+    #[test]
+    fn about_me_more_answers_twenty_four_lines_the_first_six_as_before() {
+        let mut s = Scratch::new("about-me-more");
+        let (items, _) = s.mai();
+        assert_eq!(s.summed(MAI, false, GOOD, &items)["accepted"], 1);
+        s.ask(
+            json!({"op":"remember","person":LAN,"at_unix_ms":NOW+40,"text":"Lan likes green tea."}),
+            NOW + 40,
+        );
+        s.ask(
+            json!({"op":"remember","at_unix_ms":NOW+40,"text":"The room's spare key is in the drawer."}),
+            NOW + 40,
+        );
+        for n in 0..30 {
+            let kept = s.ask(
+                json!({"op":"remember","person":MAI,"at_unix_ms":NOW+n,"text":format!("Mai kept thing {n}.")}),
+                NOW + 40,
+            );
+            assert_eq!(kept["ok"], true, "{kept}");
+        }
+        let texts = |s: &mut Scratch| -> Vec<String> {
+            let got = s.ask(json!({"op":"about_me","person":MAI}), NOW + 50);
+            got["entries"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|e| e["text"].as_str().unwrap().to_owned())
+                .collect()
+        };
+        let off = texts(&mut s);
+        assert_eq!(off.len(), ABOUT_ME_LINES, "{off:?}");
+        s.1.enable_about_me_more();
+        let on = texts(&mut s);
+        assert_eq!(on.len(), ABOUT_ME_MORE_LINES, "{on:?}");
+        assert_eq!(on[..ABOUT_ME_LINES], off[..]);
+        assert_eq!(on[0], "Mai kept thing 29.");
+        // The 16th newest: past twelve, where the 1208k dump found a
+        // person's first-told lines.
+        assert_eq!(on[15], "Mai kept thing 14.");
+        assert_eq!(on[23], "Mai kept thing 6.");
+        // Still only theirs at 24: never Lan's or the room's.
+        assert!(
+            on.iter().all(|line| line.starts_with("Mai kept thing")),
+            "{on:?}"
+        );
+        // Exactly `on`, as every lamp-memory switch.
+        assert!(about_me_more_set(Some("on")));
+        for value in [Some("On"), Some("1"), Some(""), Some("on "), None] {
+            assert!(!about_me_more_set(value), "{value:?}");
+        }
+    }
+
+    #[test]
+    fn about_me_gives_the_persons_own_summary_and_newest_lines_only() {
+        let mut s = Scratch::new("about-me");
+        let (items, _) = s.mai();
+        assert_eq!(s.summed(MAI, false, GOOD, &items)["accepted"], 1);
+        for n in 0..8 {
+            let kept = s.ask(
+                json!({"op":"remember","person":MAI,"at_unix_ms":NOW+n,"text":format!("Mai kept thing {n}.")}),
+                NOW + 40,
+            );
+            assert_eq!(kept["ok"], true, "{kept}");
+        }
+        s.ask(
+            json!({"op":"remember","person":LAN,"at_unix_ms":NOW+9,"text":"Lan likes green tea."}),
+            NOW + 40,
+        );
+        s.ask(
+            json!({"op":"remember","at_unix_ms":NOW+9,"text":"The room's spare key is in the drawer."}),
+            NOW + 40,
+        );
+        let got = s.ask(json!({"op":"about_me","person":MAI}), NOW + 50);
+        assert_eq!(got["summary"]["text"], GOOD, "{got}");
+        let texts: Vec<&str> = got["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| e["text"].as_str().unwrap())
+            .collect();
+        // Newest first, at most six, none of Lan's or the room's.
+        assert_eq!(texts.len(), ABOUT_ME_LINES, "{got}");
+        assert_eq!(texts[0], "Mai kept thing 7.");
+        assert_eq!(texts[5], "Mai kept thing 2.");
+        assert!(!got.to_string().contains("Lan likes") && !got.to_string().contains("spare key"));
+        // Lan has no summary; the room is refused (`nightly::known`, through
+        // `summary`; a rules scope and an unknown speaker are refused beside
+        // `summary`'s in `a_summary_is_each_persons_own_never_the_rooms_nor_searched_or_in_the_note`).
+        let lan = s.ask(json!({"op":"about_me","person":LAN}), NOW + 50);
+        assert_eq!(lan["summary"], Value::Null, "{lan}");
+        assert_eq!(lan["entries"][0]["text"], "Lan likes green tea.");
+        let room = s.ask(json!({"op":"about_me"}), NOW + 50);
+        assert_eq!(room["ok"], false, "{room}");
+    }
+
+    /// #9916 pre-review: `about_me`'s lines are kept things and preference
+    /// and profile observations, each with its kind; never another
+    /// category, an inactive line or an app's fact.
+    #[test]
+    fn about_me_gives_only_kept_preference_and_profile_lines_with_their_kind() {
+        let mut s = Scratch::new("about-me-kinds");
+        for n in 0..6 {
+            let kept = s.ask(
+                json!({"op":"remember","person":MAI,"at_unix_ms":NOW+n,"text":format!("Mai line {n}.")}),
+                NOW + 40,
+            );
+            assert_eq!(kept["ok"], true, "{kept}");
+        }
+        let set = |s: &mut Scratch, n: u64, sql: &str| {
+            let text = format!("Mai line {n}.");
+            s.1.db
+                .execute(&format!("UPDATE entries SET {sql} WHERE text=?1"), [&text])
+                .unwrap();
+        };
+        set(&mut s, 5, "kind='observation',category='preference'");
+        set(&mut s, 4, "kind='observation',category='profile'");
+        set(&mut s, 3, "kind='observation',category='feeling'");
+        set(&mut s, 2, "active=0");
+        s.1.db
+            .execute(
+                "INSERT INTO app_facts(rid,source,kept_day) SELECT rid,'app','2026-10-13' FROM entries WHERE text='Mai line 1.'",
+                [],
+            )
+            .unwrap();
+        let got = s.ask(json!({"op":"about_me","person":MAI}), NOW + 50);
+        let lines: Vec<(&str, &str)> = got["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| (e["text"].as_str().unwrap(), e["kind"].as_str().unwrap()))
+            .collect();
+        assert_eq!(
+            lines,
+            [
+                ("Mai line 5.", "observation"),
+                ("Mai line 4.", "observation"),
+                ("Mai line 0.", "kept")
+            ],
+            "{got}"
+        );
+    }
+
+    /// `LAMP_MEMORY_ABOUT_ME_THREADS` (#9774): off, no thread line; on, the
+    /// person's own thread lines after the others, newest first, at most
+    /// [`ABOUT_ME_THREAD_LINES`], never another person's, an inactive one or
+    /// an app's fact.
+    #[test]
+    fn about_me_threads_adds_the_persons_newest_thread_lines_after_the_others() {
+        let mut s = Scratch::new("about-me-threads");
+        for (person, text, at) in [
+            (MAI, "Mai kept thing.".to_owned(), NOW + 30),
+            (LAN, "Lan thread.".to_owned(), NOW + 31),
+            (MAI, "Mai old thread.".to_owned(), NOW + 1),
+            (MAI, "Mai gone thread.".to_owned(), NOW + 32),
+            (MAI, "Mai app thread.".to_owned(), NOW + 33),
+            // Newer than the kept thing: still told after it, never by time.
+            (MAI, "Mai new thread.".to_owned(), NOW + 35),
+        ]
+        .into_iter()
+        .chain((0..14).map(|n| (MAI, format!("Mai thread {n}."), NOW + 10 + n)))
+        {
+            let kept = s.ask(
+                json!({"op":"remember","person":person,"at_unix_ms":at,"text":text}),
+                NOW + 40,
+            );
+            assert_eq!(kept["ok"], true, "{kept}");
+        }
+        s.1.db
+            .execute(
+                "UPDATE entries SET kind='observation',category='thread' WHERE text LIKE '% thread%'",
+                [],
+            )
+            .unwrap();
+        s.1.db
+            .execute(
+                "UPDATE entries SET active=0 WHERE text='Mai gone thread.'",
+                [],
+            )
+            .unwrap();
+        s.1.db
+            .execute(
+                "INSERT INTO app_facts(rid,source,kept_day) SELECT rid,'app','2026-10-13' FROM entries WHERE text='Mai app thread.'",
+                [],
+            )
+            .unwrap();
+        let texts = |s: &mut Scratch| -> Vec<String> {
+            let got = s.ask(json!({"op":"about_me","person":MAI}), NOW + 50);
+            got["entries"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|e| e["text"].as_str().unwrap().to_owned())
+                .collect()
+        };
+        assert_eq!(texts(&mut s), ["Mai kept thing."]);
+        s.1.enable_about_me_threads();
+        let on = texts(&mut s);
+        assert_eq!(on.len(), 1 + ABOUT_ME_THREAD_LINES, "{on:?}");
+        assert_eq!(on[0], "Mai kept thing.");
+        assert_eq!(on[1], "Mai new thread.");
+        assert_eq!(on[2], "Mai thread 13.");
+        assert_eq!(on[ABOUT_ME_THREAD_LINES], "Mai thread 3.");
+    }
+
+    /// `LAMP_MEMORY_ABOUT_ME_THREADS` (te1211e about-me ROW): off, no fact
+    /// line; on, the person's own fact lines, kind `fact`, after the others
+    /// and before the thread lines, newest first, at most
+    /// [`ABOUT_ME_FACT_LINES`], never another person's, an inactive one, an
+    /// app's fact, a `maybe`, a `plan`, a fact with an end day or one filed
+    /// `said` whose own words are a maybe (`Strength::of`), dropped before the
+    /// cap (told without a label or a when-said, it would read as settled).
+    #[test]
+    fn about_me_threads_adds_the_persons_newest_fact_lines_before_the_threads() {
+        let mut s = Scratch::new("about-me-facts");
+        for (person, text, at) in [
+            (MAI, "Mai kept thing.".to_owned(), NOW + 40),
+            (MAI, "Mai thread.".to_owned(), NOW + 41),
+            (LAN, "Lan fact.".to_owned(), NOW + 42),
+            (MAI, "Mai old fact.".to_owned(), NOW + 1),
+            (MAI, "Mai gone fact.".to_owned(), NOW + 43),
+            (MAI, "Mai app fact.".to_owned(), NOW + 44),
+            (MAI, "Mai maybe fact.".to_owned(), NOW + 45),
+            (MAI, "Mai plan fact.".to_owned(), NOW + 46),
+            (MAI, "Mai until fact.".to_owned(), NOW + 47),
+            // Filed `said` by the night, but its words are a maybe.
+            (MAI, "Mai might move fact.".to_owned(), NOW + 48),
+        ]
+        .into_iter()
+        .chain((0..26).map(|n| (MAI, format!("Mai fact {n}."), NOW + 10 + n)))
+        {
+            let kept = s.ask(
+                json!({"op":"remember","person":person,"at_unix_ms":at,"text":text}),
+                NOW + 50,
+            );
+            assert_eq!(kept["ok"], true, "{kept}");
+        }
+        s.1.db
+            .execute(
+                "UPDATE entries SET kind='observation',category='fact' WHERE text LIKE '% fact%'",
+                [],
+            )
+            .unwrap();
+        s.1.db
+            .execute(
+                "INSERT INTO nightly_items(rid,person,kind,night,expires,detail) SELECT rid,person,'fact','2026-10-13',CASE WHEN text LIKE '%plan%' OR text LIKE '%until%' THEN '2026-10-27' END,CASE WHEN text LIKE '%maybe%' THEN '{\"strength\":\"maybe\"}' WHEN text LIKE '%plan%' THEN '{\"strength\":\"plan\"}' ELSE '{\"strength\":\"said\"}' END FROM entries WHERE category='fact'",
+                [],
+            )
+            .unwrap();
+        s.1.db
+            .execute(
+                "UPDATE entries SET kind='observation',category='thread' WHERE text='Mai thread.'",
+                [],
+            )
+            .unwrap();
+        s.1.db
+            .execute(
+                "UPDATE entries SET active=0 WHERE text='Mai gone fact.'",
+                [],
+            )
+            .unwrap();
+        s.1.db
+            .execute(
+                "INSERT INTO app_facts(rid,source,kept_day) SELECT rid,'app','2026-10-13' FROM entries WHERE text='Mai app fact.'",
+                [],
+            )
+            .unwrap();
+        let lines = |s: &mut Scratch| -> Vec<(String, String)> {
+            let got = s.ask(json!({"op":"about_me","person":MAI}), NOW + 60);
+            got["entries"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|e| {
+                    (
+                        e["text"].as_str().unwrap().to_owned(),
+                        e["kind"].as_str().unwrap().to_owned(),
+                    )
+                })
+                .collect()
+        };
+        let off = lines(&mut s);
+        assert_eq!(off, [("Mai kept thing.".to_owned(), "kept".to_owned())]);
+        s.1.enable_about_me_threads();
+        let on = lines(&mut s);
+        assert_eq!(on.len(), 1 + ABOUT_ME_FACT_LINES + 1, "{on:?}");
+        assert_eq!(on[0], off[0]);
+        for unsaid in [
+            "Mai maybe fact.",
+            "Mai plan fact.",
+            "Mai until fact.",
+            "Mai might move fact.",
+        ] {
+            assert!(
+                on.iter().all(|(text, _)| text != unsaid),
+                "{unsaid}: {on:?}"
+            );
+        }
+        assert_eq!(on[1], ("Mai fact 25.".to_owned(), "fact".to_owned()));
+        assert_eq!(
+            on[ABOUT_ME_FACT_LINES],
+            ("Mai fact 2.".to_owned(), "fact".to_owned())
+        );
+        assert_eq!(
+            on[1 + ABOUT_ME_FACT_LINES],
+            ("Mai thread.".to_owned(), "observation".to_owned())
+        );
     }
 }

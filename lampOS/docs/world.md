@@ -3,8 +3,9 @@
 Step 2 of the core loop (#9152, #9154): the lamp's senses, merged into one
 snapshot of the moment that the other parts read, instead of each part
 putting the room together on its own. lamp-world decides nothing and moves
-nothing. It is off unless `LAMP_WORLD=on`, and off it exits at once with
-nothing touched.
+nothing. The product unit starts it after setup.
+Its paired room and task check on lamp-dbda is scheduled for 14 December
+2026, 10:30–12:00 GMT+7 (#10173).
 
 ```
  humans/faces/tracked ─┐
@@ -40,7 +41,7 @@ second, each value good for 3 s.
 | `tasks_running` | Agent tasks working, starting or installing | `tasks/status` |
 | `privacy` | The microphone slide: `open`, `closed`, or `unknown` when not read within the last second or read with a fault. Only a reading the voice's own reader would take counts (`MicrophonePrivacy::from_message` on this boot's clock): an unsound lease, another boot's, or one whose message and lease disagree is refused. Never guessed open | `voice/privacy` |
 | `muted` | The voice's own mute, apart from the slide, as said within its 3 s; not said, not muted | `voice/mute` |
-| `quiet_hours` | 22:00 to 07:00 in the lamp's own zone | `lamp_local_time::quiet_hours`, `--zone system` |
+| `quiet_hours` | Inside the owner's quiet hours from the app (off by default: never), in the lamp's own zone | `lamp_local_time::quiet_hours`, `--zone system` |
 | `room` | `quiet`, `busy` or `unknown`; `unknown` once its publisher is gone | `room/state` |
 | `at_ms`, `seq` | When the snapshot was made (the lamp's monotonic clock, ms) and its number since lamp-world began | |
 
@@ -75,12 +76,7 @@ words through every input and checks none reaches the snapshot
 The product unit `deploy/product/lamp-world.service` runs
 `lamp-world --zone system --bus-root /run/lampos-bus` as `lampos`, in
 `lampos-parts.slice` at `Nice=10`, after setup's marker, with no writable
-path but the bus. With `LAMP_WORLD=on` set by a drop-in:
-
-```
-[Service]
-Environment=LAMP_WORLD=on
-```
+path but the bus. To stop publication, stop or mask the unit.
 
 It publishes as `lamp_world` and reads every topic as `world`, names the
 bus takes (`[a-z][a-z0-9_]{0,31}`; a test holds every name it uses to that

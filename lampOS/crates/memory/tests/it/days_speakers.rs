@@ -1,5 +1,5 @@
 //! #2849 (the first builder's yes, 23 Oct 09:37; the voice's
-//! `LAMP_MEMORY_ROOM_SPEAKER`): a room line said by one known person keeps
+//! the room speaker): a room line said by one known person keeps
 //! their id beside it, in the `speakers` side table, and that person's
 //! "forget everything" (`forget_said`) removes the room's lines they said
 //! and nothing else. The id is never in anything the memory answers.
@@ -283,7 +283,7 @@ fn forget_said_removes_exactly_that_speakers_room_lines_and_their_versions() {
 /// that other line: nothing climbs, no sibling goes (the #3127 shape). A
 /// kept thing goes only when it is named, by its own speakers row (#3113,
 /// Friday's P1 on #3213): one whose sources are all theirs but that nobody
-/// was seen saying (with `LAMP_MEMORY_FORGET_ALL` a room `remember` carries
+/// was seen saying (with forget-all a room `remember` carries
 /// its conversation's exchanges) stays, and so does one someone else said.
 #[test]
 fn a_thing_made_from_their_lines_goes_only_when_every_source_is_theirs() {

@@ -45,9 +45,6 @@ fn exact_order_drops_all_legacy_extras_and_duplicates() {
     assert_eq!(with_steps(&old), WALK);
     assert_eq!(with_steps(&[]), WALK);
     assert_eq!(with_steps(&WALK), WALK);
-    assert!(!switched(None));
-    assert!(!switched(Some("true")));
-    assert!(switched(Some("on")));
 }
 
 #[test]
@@ -183,6 +180,7 @@ fn status_and_impatience_never_speak_counts_or_promised_durations() {
         Some(Language::Korean),
         Some(Language::French),
         Some(Language::Danish),
+        Some(Language::Spanish),
     ] {
         let lines = state_lines(Step::Touch, 4, 7, language);
         for line in [&lines.which, &lines.how_many, &lines.done] {

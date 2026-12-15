@@ -1,10 +1,7 @@
 //! Hermes put on the lamp after Harness (#5978; docs/install.md, "Hermes on
-//! the lamp"): on by default on a lamp installed as the product
-//! ([`PRODUCT_DEFAULT`] is on: the product owner's decision, 10 Nov, which
+//! the lamp"): always on (the product owner's decision, 10 Nov, which
 //! the first builder allows with the schedule of
-//! [`crate::hermes_schedule`]); `LAMP_HERMES_ON_LAMP=off` in lamp-update's
-//! own unit turns it off, and any other lamp has it only with `on` there.
-//! It rides on Harness before the sign-in ([`crate::harness_install`]):
+//! [`crate::hermes_schedule`]). It rides on Harness before the sign-in ([`crate::harness_install`]):
 //! with that off, Hermes is off as well.
 //!
 //! Hermes (NousResearch hermes-agent) is a coding agent Harness already
@@ -98,17 +95,8 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-/// The switch, in lamp-update's own unit: `on` exactly.
-pub const SWITCH: &str = "LAMP_HERMES_ON_LAMP";
-/// Whether a lamp installed as the product installs Hermes with [`SWITCH`]
-/// unset: on, the product owner's decision (10 Nov), under the lead's
-/// schedule ([`crate::hermes_schedule`]: the first round reached but for
-/// the setup walk, frozen while someone speaks, stopped when the privacy
-/// reading is lost); `off`
-/// turns it off. Any other lamp with it unset is off.
-pub const PRODUCT_DEFAULT: bool = true;
 /// The skills switch (#6128), in lamp-update's own unit: `on` exactly
-/// shows Hermes [`SKILLS_SOCKET`] ([`ns_text`]); read as [`SWITCH`] is,
+/// shows Hermes [`SKILLS_SOCKET`] ([`ns_text`]); read with
 /// with [`SKILLS_PRODUCT_DEFAULT`].
 pub const SKILLS_SWITCH: &str = "LAMP_HERMES_SKILLS";
 /// Whether a lamp installed as the product shows Hermes the skills' socket
@@ -118,15 +106,9 @@ pub const SKILLS_SWITCH: &str = "LAMP_HERMES_SKILLS";
 /// other peer's call while the lamp is private) is what makes that safe.
 /// `off` turns it off; any other lamp with it unset is off.
 pub const SKILLS_PRODUCT_DEFAULT: bool = true;
-/// The skill tasks switch (#6306), in lamp-update's own unit: the same
-/// name lamp-tasks reads (`lamp_tasks::skill_task::SWITCH`), so one name
-/// turns a skill's tasks on. `on` exactly shows Hermes [`CONTROL_SOCKET`]
-/// ([`ns_text`]); off unless set so, on any lamp: no product unit sets it.
-pub const TASKS_SWITCH: &str = "LAMP_SKILL_TASKS";
-
 /// What [`NS`] shows Hermes beyond [`ALLOWED`], each by its own switch:
 /// lamp-skills' socket folder ([`SKILLS_SWITCH`]) and lamp-control's
-/// control socket ([`TASKS_SWITCH`]). Both off is [`NS_TEXT`]. And
+/// control socket (`tasks`). Both off is [`NS_TEXT`]. And
 /// whether every agent runs by the one run path ([`Shown::one_path`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Shown {
@@ -135,7 +117,7 @@ pub struct Shown {
     /// [`CONTROL_SOCKET`] alone, read-only.
     pub tasks: bool,
     /// The one run path (#6685; [`agent_ns::DEFAULT_AGENT_SWITCH`] on, read
-    /// only with [`TASKS_SWITCH`] on): Hermes's wrapper [`WRAPPER`] is the
+    /// only with `tasks`): Hermes's wrapper [`WRAPPER`] is the
     /// one every agent has ([`agent_ns::wrapper::one_path_text`] with
     /// Hermes's data, [`agent`]) and runs [`agent_ns::wrapper::NS`], never
     /// [`NS`]; every other agent's wrapper is the same text with its own
@@ -206,7 +188,7 @@ pub const WORK: &str = "/var/lib/lampos-tasks/harnesses/lamp-tasks";
 /// The lamp's skills, which Hermes reads in place: shown read-only.
 pub const SKILLS: &str = "/var/lib/lampOS/skills";
 /// The skills the owner's own computer pushed (`lamp_skills::PUSHED_DIR`):
-/// with [`TASKS_SWITCH`] on, shown read-only to a skill's run alone
+/// with `tasks`, shown read-only to a skill's run alone
 /// ([`NET_ENV`] `run`), when it is there, so a pushed skill's task finds
 /// its script (`lamp_tasks::skill_task::PUSHED`).
 pub const PUSHED: &str = "/var/lib/lampOS/skills-dev";
@@ -217,14 +199,14 @@ pub const PUSHED: &str = "/var/lib/lampOS/skills-dev";
 /// every other lamp service's folder is.
 pub const SKILLS_SOCKET: &str = "/run/lampos-skills";
 /// lamp-control's socket a skill's run reaches with its one-run token
-/// (`lamp_tasks::skill_task::CONTROL_SOCKET`): with [`TASKS_SWITCH`] on,
+/// (`lamp_tasks::skill_task::CONTROL_SOCKET`): with `tasks`,
 /// the one file under `/run/lampos-control` [`ns_text`] shows Hermes,
 /// read-only, when it is there. Never the folder, so lamp-control's
 /// owner socket (`admin.sock`) beside it stays hidden.
 pub const CONTROL_SOCKET: &str = "/run/lampos-control/control.sock";
 /// The variable a skill's run is started with (`run` exactly, set by
 /// lamp-tasks' `skill_task::HermesRunner`, `lamp_tasks::skill_task::NET_ENV`)
-/// to have a network namespace of its own: with [`TASKS_SWITCH`] on,
+/// to have a network namespace of its own: with `tasks`,
 /// [`wrapper_text`] then adds `--net` to its first `unshare`, and [`NS`]
 /// shows [`MODEL_SOCKET`] and starts [`RELAY`] in it. Opting in only takes
 /// access away. Any other value, or unset, is the network as before:
@@ -256,7 +238,7 @@ pub const EGRESS_ENV: &str = "LAMP_NS_EGRESS";
 /// lamp-tasks' egress sockets' folder (`lamp_tasks::egress::EGRESS_DIR`).
 pub const EGRESS_DIR: &str = "/run/lampos-tasks/egress";
 
-/// The lines [`NS`] runs, with [`TASKS_SWITCH`] on, before it stages the
+/// The lines [`NS`] runs, with `tasks`, before it stages the
 /// work folder and the skills: a run granted `net` ([`NET_ENV`] `run` and
 /// [`EGRESS_ENV`] set) sees only its own run's folder of the work folder,
 /// `<work>/lamp/make-<run id>` (`Z`), over an empty tmpfs on the rest, so
@@ -367,14 +349,14 @@ pub const INSTALL_PATH: &str = "/usr/bin:/bin";
 /// credentials there), `environ` and `fd`; in its own PID namespace no
 /// lamp process is there. Nothing else of the caller's changes, but
 /// `HERMES_YOLO_MODE` is unset: Hermes asks its approvals (#6684); with
-/// [`TASKS_SWITCH`] on, [`RUN_LINES`] decide it instead.
+/// `tasks`, [`RUN_LINES`] decide it instead.
 pub const WRAPPER_TEXT: &str = r#"#!/bin/sh
 # lampOS: Hermes on the lamp (#5978; lampOS/docs/install.md, "Hermes on the lamp"). Written by lamp-update.
 # Hermes runs as its caller (lampos, Harness's user), in a user, mount and PID namespace with its own /proc, where it
 # sees only its own folder, its work folder and the skills, no lamp service's files or sockets, no camera, mic or
 # serial device and no lamp process; it is given only lamp-cloud's local forwarder token. It is never run any other way.
 T=$(cat /var/lib/lampos-cloud/hermes-token 2>/dev/null) && [ -n "$T" ] || {
-  echo "hermes: no forwarder token at /var/lib/lampos-cloud/hermes-token; lamp-cloud makes it with LAMP_HERMES_ON_LAMP=on" >&2
+  echo "hermes: no forwarder token at /var/lib/lampos-cloud/hermes-token; lamp-cloud makes it" >&2
   exit 1
 }
 LAMP_NS_UID=$(id -u) && LAMP_NS_GID=$(id -g) || exit 1
@@ -467,7 +449,7 @@ macro_rules! run_lines_read {
     };
 }
 pub(crate) use run_lines_read;
-/// Hermes's own wrapper's run lines (with [`TASKS_SWITCH`] on and
+/// Hermes's own wrapper's run lines (with `tasks` and
 /// `LAMP_SKILL_DEFAULT_AGENT` off, [`WRAPPER_TASKS_EDITS`], and the older
 /// agent-namespace wrapper's): the one run path's lines
 /// ([`one_run_lines`]) with Hermes's approvals decided in them, as before
@@ -504,7 +486,7 @@ pub const RUN_LINES: &str = run_lines!();
 /// [`one_run_lines`]'s text.
 pub const ONE_RUN_LINES: &str = one_run_lines!();
 
-/// What [`wrapper_text`] changes in [`WRAPPER_TEXT`] with [`TASKS_SWITCH`]
+/// What [`wrapper_text`] changes in [`WRAPPER_TEXT`] with `tasks`
 /// on, each found exactly once (a test holds it): [`RUN_LINES`] first, so
 /// a skill's run started by Harness in its own folder has its token file
 /// read and deleted before anything else; then with [`NET_ENV`] `run`
@@ -515,7 +497,7 @@ pub const ONE_RUN_LINES: &str = one_run_lines!();
 /// value is unset, so [`NS`] never sees `run` without `--net`.
 /// Where a voice make's own home may be (`lamp_tasks::skill_make`, #6643,
 /// the first builder's 19:14 ruling): a fresh, empty folder in the make's
-/// folder in lamp-tasks' work folder, removed after. With [`TASKS_SWITCH`]
+/// folder in lamp-tasks' work folder, removed after. With `tasks`
 /// on, [`wrapper_text`] takes [`HOME_ENV`] only when it names one of these
 /// (never with `..`), and [`ns_text`] then makes it Hermes's `HOME`, with
 /// `HERMES_HOME` under it. For a make it also hides Hermes's lasting home
@@ -575,7 +557,7 @@ const WRAPPER_TASKS_EDITS: [(&str, &str); 3] = [
         "# serial device and no lamp process; it is given only lamp-cloud's local forwarder token. It is never run any other way.\n",
         concat!(
             "# serial device and no lamp process; it is given only lamp-cloud's local forwarder token. It is never run any other way.\n\
-             # LAMP_SKILL_TASKS=on (#6306): a skill's run, started with LAMP_NS_NET=run, also gets a network namespace of its own,\n\
+             # (#6306): a skill's run, started with LAMP_NS_NET=run, also gets a network namespace of its own,\n\
              # with only lo: out only to control.sock and lamp-cloud's model forwarder, through lamp-tasks' bridge socket.\n",
             run_lines!()
         ),
@@ -597,7 +579,7 @@ const WRAPPER_TASKS_EDITS: [(&str, &str); 3] = [
 ];
 
 /// [`WRAPPER`]'s text: [`WRAPPER_TEXT`], with [`WRAPPER_TASKS_EDITS`] when
-/// `tasks` ([`TASKS_SWITCH`]), and the shared namespace piece's journal
+/// `tasks` (`tasks`), and the shared namespace piece's journal
 /// line ([`agent_ns::with_hook_note`], #6530). Written by root beside
 /// [`ns_text`]'s, with the same switch.
 pub fn wrapper_text(tasks: bool) -> String {
@@ -615,7 +597,7 @@ pub fn wrapper_text(tasks: bool) -> String {
 /// it, as in [`WRAPPER_TEXT`]) and given as [`TOKEN_ENV`] with its
 /// [`HERMES_HOME`], and `HERMES_YOLO_MODE` unset, so Hermes asks its
 /// approvals. Data of Hermes's: only in its wrapper's data block.
-pub const AGENT_ENV: &str = r#"  T=$(cat /var/lib/lampos-cloud/hermes-token 2>/dev/null) && [ -n "$T" ] || fail "no forwarder token at /var/lib/lampos-cloud/hermes-token; lamp-cloud makes it with LAMP_HERMES_ON_LAMP=on"
+pub const AGENT_ENV: &str = r#"  T=$(cat /var/lib/lampos-cloud/hermes-token 2>/dev/null) && [ -n "$T" ] || fail "no forwarder token at /var/lib/lampos-cloud/hermes-token; lamp-cloud makes it"
   LAMP_HERMES_TOKEN=$T HERMES_HOME=/var/lib/lampos-hermes/.hermes
   export LAMP_HERMES_TOKEN HERMES_HOME
   unset T HERMES_YOLO_MODE
@@ -774,7 +756,7 @@ const SKILLS_EDITS: [(&str, &str); 6] = [
     ),
 ];
 
-/// What [`ns_text`] changes with [`TASKS_SWITCH`] on, after
+/// What [`ns_text`] changes with `tasks`, after
 /// [`SKILLS_EDITS`] (if any), each found exactly once either way (a test
 /// holds it): [`CONTROL_SOCKET`], the file alone, staged with the rest
 /// before `/run` is hidden (skipped when no socket is there), moved back
@@ -799,7 +781,7 @@ const TASKS_EDITS: [(&str, &str); 9] = [
     (
         "# where these mounts are locked. Any step failing ends it before Hermes runs.\n",
         "# where these mounts are locked. Any step failing ends it before Hermes runs.\n\
-         # LAMP_SKILL_TASKS=on (#6306): it also shows lamp-control's socket /run/lampos-control/control.sock alone, read-only,\n\
+         # (#6306): it also shows lamp-control's socket /run/lampos-control/control.sock alone, read-only,\n\
          # so a skill's run reaches the lamp with its one-run token; nothing else of lamp-control's folder is shown.\n\
          # With LAMP_NS_NET=run (a skill's run, its own network namespace) it shows lamp-tasks' model.sock alone, read-only,\n\
          # brings lo up and starts lamp-tasks net-relay on 127.0.0.1:7741 to it: the run's only other way out.\n\
@@ -888,7 +870,7 @@ const TASKS_EDITS: [(&str, &str); 9] = [
 
 /// [`NS`]'s text for what it shows: [`NS_TEXT`] with [`SKILLS_EDITS`]
 /// when `skills` ([`SKILLS_SWITCH`]), which also shows Hermes
-/// [`SKILLS_SOCKET`], and [`TASKS_EDITS`] when `tasks` ([`TASKS_SWITCH`]),
+/// [`SKILLS_SOCKET`], and [`TASKS_EDITS`] when `tasks` (`tasks`),
 /// which also shows [`CONTROL_SOCKET`] alone, each read-only; both off,
 /// [`NS_TEXT`]. The switches live only in this text, which root writes
 /// and `lampos` cannot change: the script reads nothing to decide them.
@@ -1075,7 +1057,7 @@ struct Ask {
     /// [`Shown::skills`]. Absent (an older round's ask) is off.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     skills: bool,
-    /// [`TASKS_SWITCH`] on: the namespace script written with
+    /// `tasks`: the namespace script written with
     /// [`Shown::tasks`]. Absent (an older round's ask) is off.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     tasks: bool,
@@ -1149,19 +1131,29 @@ fn head(root: &Path) -> Option<String> {
 
 /// [`head`] of a Hermes in `place` instead of [`PLACE`] ([`STAGE`]).
 fn head_in(root: &Path, place: &str) -> Option<String> {
-    let text =
-        fs::read_to_string(on(root, &under(place, &format!("{CHECKOUT}/.git/HEAD")))).ok()?;
+    // Inside lampos's folder: every folder from root's /var/lib by its handle, never through a link, the file a
+    // regular one never waited on, at most a few bytes (`openclaw_install::read_below_var_lib`).
+    let bytes = crate::openclaw_install::read_below_var_lib(
+        root,
+        &on(root, &under(place, &format!("{CHECKOUT}/.git/HEAD"))),
+        MOST_HEAD_BYTES,
+    )?;
+    let text = String::from_utf8(bytes).ok()?;
     let commit = text.trim();
     (commit.len() == 40 && commit.bytes().all(|b| b.is_ascii_hexdigit()))
         .then(|| commit.to_ascii_lowercase())
 }
 
+/// The most of `.git/HEAD` read: a commit and a line end, with room.
+const MOST_HEAD_BYTES: u64 = 4096;
+
 /// Whether the file at `path` under `root` is a regular file holding
-/// `text`, not followed through a link.
+/// `text`: its folder opened without following a link, the file never
+/// followed through one nor waited on, and no more of it read than `text`
+/// and one byte (`regular_file::read`).
 pub(crate) fn holds(root: &Path, path: &str, text: &str) -> bool {
-    let place = on(root, path);
-    fs::symlink_metadata(&place).is_ok_and(|meta| meta.is_file())
-        && fs::read(&place).is_ok_and(|bytes| bytes == text.as_bytes())
+    crate::regular_file::read(&on(root, path), text.len() as u64 + 1)
+        .is_ok_and(|bytes| bytes == text.as_bytes())
 }
 
 /// Hermes there as this build puts it, under `root`: its command, its
@@ -1170,7 +1162,7 @@ pub(crate) fn holds(root: &Path, path: &str, text: &str) -> bool {
 /// [`Shown::one_path`], the one run path's wrapper and the one agent
 /// namespace). Any of them
 /// otherwise is Hermes missing, put there again: so turning
-/// [`SKILLS_SWITCH`] or [`TASKS_SWITCH`] on or off has the script written
+/// [`SKILLS_SWITCH`] or `tasks` or off has the script written
 /// again.
 pub fn present(root: &Path, shown: Shown) -> bool {
     fs::metadata(on(root, HERMES)).is_ok()
@@ -1196,7 +1188,7 @@ pub fn command_there(root: &Path) -> bool {
 
 /// When `serve` starts: off, an earlier record and ask are taken away; on
 /// with Hermes missing (as `shown` says, [`SKILLS_SWITCH`] and
-/// [`TASKS_SWITCH`]) and no record, `absent`.
+/// `tasks`) and no record, `absent`.
 pub fn at_start(root: &Path, records: &Path, switch: bool, shown: Shown, now_unix_ms: u64) {
     if !switch {
         for name in [RECORD, ASK] {
@@ -1252,7 +1244,7 @@ fn write_ask(records: &Path, remove: bool, shown: Shown, gateway: bool) -> io::R
 /// `not_started`), and with Harness missing nothing more: the one-shot
 /// Harness's round starts reads the ask after Harness. Hermes is there
 /// only with the namespace script [`ns_text`] gives for `shown`
-/// ([`SKILLS_SWITCH`], [`TASKS_SWITCH`]), and the ask says so. What was recorded is returned, none when nothing
+/// ([`SKILLS_SWITCH`], `tasks`), and the ask says so. What was recorded is returned, none when nothing
 /// changed.
 pub fn after_round(
     root: &Path,
@@ -1340,6 +1332,14 @@ pub fn after_round_asking(
     // Hermes's to a later round, so no ask is left for a one-shot past it.
     if crate::openclaw_install::under_way(records, now_unix_ms) {
         say("Hermes waits its turn: OpenClaw's install is under way in Harness's one-shot");
+        return None;
+    }
+    // The same for an agent installed on the app's tap (#9646, #9647),
+    // which runs after Hermes in the one-shot.
+    if crate::tap_install::any_under_way(records, now_unix_ms) {
+        say(
+            "Hermes waits its turn: an install asked from the app is under way in Harness's one-shot",
+        );
         return None;
     }
     say(&format!("Hermes may be installed now: {}", window.name()));
@@ -1632,6 +1632,20 @@ pub fn one_shot(
         }
         Ok(None) => {}
         Err(why) => say(&format!("OpenClaw is not installed: {why}")),
+    }
+    // The agents installed on the app's tap (#9646, #9647) after OpenClaw,
+    // the same way: never the unit's failure.
+    for engine in crate::tap_install::ENGINES {
+        let title = engine.title;
+        match crate::tap_install::install_now(root, records, engine, run, now_unix_ms, say) {
+            Ok(Some(said)) => {
+                if let Some(error) = said.error {
+                    say(&format!("{title} is not installed: {error}"));
+                }
+            }
+            Ok(None) => {}
+            Err(why) => say(&format!("{title} is not installed: {why}")),
+        }
     }
     match harness.transpose()?.and_then(|said| said.error) {
         None => Ok(()),

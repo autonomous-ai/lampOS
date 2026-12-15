@@ -1,5 +1,5 @@
 //! The lamp's software update for the app's Lamp 2 page (#2194, Mobile on
-//! #1396), off unless `LAMP_APP_UPDATE=on`.
+//! #1396).
 //!
 //! lamp-update says it on `update/status` (`lamp_msgs::UpdateStatus`): the
 //! build the lamp runs, what its round is doing now, and how the last one
@@ -13,8 +13,7 @@
 //! round keeps its own lock and quiet moment, so a tap never installs in
 //! the middle of a conversation.
 //!
-//! The lamp's agents (#6240, `engines`), with `LAMP_APP_ENGINES=on` here
-//! too ([`ENGINES_ENVIRONMENT`]): `update.status` gives lamp-update's
+//! The lamp's agents (#6240, `engines`): `update.status` gives lamp-update's
 //! `engines` as it said them, and `engines.install` (`{"engine":
 //! "hermes"}`) asks `lamp-update serve` to install a missing or failed one
 //! at its next round: one `update/engine_install` on the bus
@@ -25,9 +24,6 @@ use lamp_bus::{Bus, Publisher};
 use lamp_msgs::{EngineInstallAsk, UpdateCheck, UpdateStatus};
 use serde_json::{Value, json};
 use std::time::Instant;
-
-/// The switch, in lamp-cloud's unit: `on` exactly.
-pub const ENVIRONMENT: &str = "LAMP_APP_UPDATE";
 
 /// `update.check`, refused: lamp-update's round is under way.
 pub const RUNNING: &str = "a round is running";
@@ -47,10 +43,6 @@ pub const WALK: &str = "the lamp is being set up; it updates by itself once setu
 /// written, so lamp-update would take the ask as a plain check.
 pub const NO_MARK: &str = "the lamp could not mark the ask; try again";
 
-/// The lamp's agents' switch (#6240), in lamp-cloud's unit: `on`
-/// exactly, and only with [`ENVIRONMENT`] on as well.
-pub const ENGINES_ENVIRONMENT: &str = "LAMP_APP_ENGINES";
-
 /// `engines.install`, refused: lamp-update says no such agent (an older
 /// lamp-update, its switch off, or a name it does not have).
 pub const NO_ENGINE: &str = "no such agent on this lamp";
@@ -59,26 +51,22 @@ pub const NO_ENGINE: &str = "no such agent on this lamp";
 pub const NOT_MISSING: &str = "the agent is not missing or failed";
 /// `engines.install`, refused: lamp-update says the agent (every engine the
 /// lamp's Harness has is said, #6240), but this build has no installer for
-/// it: any but Hermes and OpenClaw.
+/// it: any but Hermes, OpenClaw, Codex and Claude Code.
 pub const NOT_INSTALLABLE: &str = "not installable from the app on this build";
 /// The agents this build's lamp-update can install when asked: the only
-/// ones it has an installer for (`hermes_install`, `openclaw_install`;
-/// lamp-update's `engines::INSTALLABLE`). Not a list of what is shown:
-/// `engines` lists whatever Harness has on the lamp.
-pub const INSTALLABLE: [&str; 2] = ["hermes", "openclaw"];
-
-pub fn from_environment() -> bool {
-    std::env::var(ENVIRONMENT).is_ok_and(|value| value == "on")
-}
+/// ones it has an installer for (`hermes_install`, `openclaw_install`, and
+/// Codex's and Claude Code's on a tap, #9646, #9647; lamp-update's
+/// `engines::INSTALLABLE`). Not a list of what is shown: `engines` lists
+/// whatever Harness has on the lamp.
+pub const INSTALLABLE: [&str; 4] = ["hermes", "openclaw", "codex", "claude"];
+/// Of [`INSTALLABLE`], those installed only with lamp-update's switch
+/// `tap` (`LAMP_CODEX_ON_LAMP`, `LAMP_CLAUDE_ON_LAMP`): `off` is
+/// [`NO_ENGINE`], as an agent this lamp does not have.
+pub const TAP_ONLY: [&str; 2] = ["codex", "claude"];
 
 /// [`NOW_ENVIRONMENT`] `on` exactly.
 pub fn now_from_environment() -> bool {
     std::env::var(NOW_ENVIRONMENT).is_ok_and(|value| value == "on")
-}
-
-/// [`ENGINES_ENVIRONMENT`] `on` exactly.
-pub fn engines_from_environment() -> bool {
-    std::env::var(ENGINES_ENVIRONMENT).is_ok_and(|value| value == "on")
 }
 
 /// `update.status`: `{"running": {"sequence", "commit"} | null, "now":
@@ -94,7 +82,7 @@ pub fn engines_from_environment() -> bool {
 /// (`lamp_msgs::UpdateRound`) as lamp-update said it, for the app's
 /// Software update screen: absent when idle, and left out, not the page
 /// refused, when its step began before its round. With `engines`
-/// (`LAMP_APP_ENGINES=on`, #6240) and lamp-update saying them, `engines`
+/// (#6240) and lamp-update saying them, `engines`
 /// gives each agent by name as `lamp_msgs::EngineInstall` (`{"state",
 /// "version"?, "reason"?, "at_unix_ms"?}`); one lamp-update could not
 /// have said is left out.
@@ -177,6 +165,11 @@ pub fn installable(status: &Value, engine: &str) -> Result<(), String> {
     if state.is_some() && !INSTALLABLE.contains(&engine) {
         return Err(NOT_INSTALLABLE.to_owned());
     }
+    // Codex or Claude Code `off` (#9646, #9647): lamp-update's switch for
+    // it is not `tap`, so it is no agent this lamp installs.
+    if state == Some("off") && TAP_ONLY.contains(&engine) {
+        return Err(NO_ENGINE.to_owned());
+    }
     match state {
         Some("not_installed" | "failed") => Ok(()),
         Some(_) => Err(NOT_MISSING.to_owned()),
@@ -255,7 +248,7 @@ pub fn started(mut status: Value) -> Value {
 pub struct Checks {
     last: Option<Instant>,
     publisher: Option<Publisher>,
-    /// [`ENGINES_ENVIRONMENT`] on (#6240).
+    /// The lamp's agents asked for (#6240).
     engines: bool,
     /// When the app's last install ask was taken, and its publisher on
     /// `update/engine_install`, made at first use.
@@ -574,13 +567,24 @@ mod tests {
         for state in ["not_installed", "installed"] {
             let told = json!({"engines": {
                 "hermes": {"state": "installed"},
-                "codex": {"state": state},
+                "cursor": {"state": state},
             }});
             assert_eq!(
-                installable(&told, "codex"),
+                installable(&told, "cursor"),
                 Err("not installable from the app on this build".to_owned()),
                 "{state}"
             );
+        }
+        // Codex and Claude Code, installed on a tap (#9646, #9647): as
+        // OpenClaw, missing or failed may be installed; `off` (lamp-update's
+        // switch not `tap`) is no agent this lamp installs.
+        for engine in ["codex", "claude"] {
+            for state in ["not_installed", "failed"] {
+                let told = json!({"engines": {engine: {"state": state}}});
+                assert_eq!(installable(&told, engine), Ok(()), "{engine} {state}");
+            }
+            let told = json!({"engines": {engine: {"state": "off"}}});
+            assert_eq!(installable(&told, engine), Err(NO_ENGINE.to_owned()));
         }
         // None said: none given, with the switch on.
         says.publish_json(

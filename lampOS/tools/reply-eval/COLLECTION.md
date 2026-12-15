@@ -31,7 +31,11 @@ lamp-dbda needs the PM's explicit yes before a played run. This page grants none
    only `packet.json` plus each judge's own blank review to Reviewer 1 and
    Reviewer 3 as a READ ASK. Keep `private.json` and holder metadata from judges.
    They judge independently and do not discuss votes before submission.
-7. After comparator binding and all attempts, create a new paired packet. Retain
+7. After comparator binding and all attempts, create a new paired packet. Apply
+   the whole-pair privacy screen and independent confirmation in README before
+   any human export. Keep the 200-pair denominator, withholding personal or
+   ambiguous pairs without replacement. The form requires the exact privacy
+   receipt and rejects votes for withheld pairs. Retain
    the original quality packet and scores. The organiser assigns seven distinct
    people, one number each. Test the phone form with synthetic fixtures first;
    the ten-minute target and mobile layout have not yet been verified on a phone.

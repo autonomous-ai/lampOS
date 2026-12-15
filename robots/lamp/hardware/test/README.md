@@ -32,7 +32,9 @@ a thermal FAIL: the guard protects the board without hiding a bad heatsink or
 a stopped fan.
 
 **Exit codes.** 0 PASS, 1 FAIL, 2 could not run, 3 INCOMPLETE: a stage was
-skipped or stopped. A skipped or stopped stage is never a pass.
+skipped or stopped. A skipped or stopped stage is never a pass. The record
+written after the memory stage says INCOMPLETE until the run ends, so a board
+that crashes later is never read as a pass.
 
 A run moves no part of the lamp, but it heats the board and writes to the SD
 card: on a lamp, only with its person's yes.
@@ -179,7 +181,7 @@ sudo python3 input-check.py --dry-run  # the same reading, nothing written
 
 **The windows** (nobody races a clock):
 1. **Waiting.** The lamp says "Input test. Touch any head pad or press my button to begin." and waits up to 5 min (`--wait-seconds`).
-2. **30 s touch,** from that first touch, which counts: "Thirty seconds. Touch each head pad, press my button, and press the reset button briefly. Any order, as many times as you like."
+2. **30 s touch,** from that first touch, which counts: "Thirty seconds. Hold each head pad for three seconds, press my button, and press the reset button briefly. Any order." A pad that pulses or drops out under a hand shows only while it is held.
 3. **Hands off.** After "Now hands off me", touches finishing late still count as touches. The 30 s quiet window opens only once nothing has been touched for 3 s (`--settle-seconds`).
 
 **What it reads:**
@@ -194,6 +196,8 @@ sudo python3 input-check.py --dry-run  # the same reading, nothing written
 The privacy switch is recorded whether or not it moved.
 
 **What it writes:** the pads into the pins file exactly as `steps.sh` step 2 writes them (`head_pads` and `head_rest`, which lamp-controls reads, #711), with the profile kept beside. Every result goes out as `RECORD` lines for `factory.env`.
+
+**How a pad is read** (`level` or `pulses`, and `HEAD_PAD_DROPOUT`): `tools/input-check-pads-test.py` tests it on a host, with no lamp.
 
 **lamp-controls is stopped** while the lines are read, so a reset held here resets nothing.
 

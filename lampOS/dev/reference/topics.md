@@ -16,18 +16,23 @@ with lamp.connect("lamp-xxxx.local"):                    # your lamp's name or a
 
 **Kind.** A `latest` topic keeps its newest value: a new listener gets it at once, then each new one. An `event` topic keeps nothing: a listener gets what happens from then on. The bridge says it in each channel's `lamp_kind` (`unknown` for an undeclared topic). **Rate** is what the publisher promises (`period`) and how long a value means anything (`lifespan`); **seen** is what one lamp sent while it was read, or `off on a product lamp` for a topic whose part doesn't run there, with how it comes on.
 
+**Type** names the message on the lamp's own bus: through the bridge you get JSON of that shape, not a message package to install.
+
 **Made by the bridge**, not on the bus: `camera/jpeg` (the eyes' newest frame), `think/slow/events`, and for each deployed program `apps/<name>/log` (`{stream, line, ts}`, see [services.md](services.md#topic-apps-deploy)).
+
+**Made by programs**, not by the lamp: `lm ls` on a lamp can also list topics a program made, such as the kit's tutorials and examples (`tutorial/hello/run_…`, `demo/…`) or a showcase app's (`focus/state`). They belong to that program and are not in this reference.
 
 ## Index
 
-- **[Body](#body)**: [`body/gesture`](#topic-body-gesture), [`body/hand`](#topic-body-hand), [`body/joint_states`](#topic-body-joint_states), [`body/limits`](#topic-body-limits), [`body/stand_asked`](#topic-body-stand_asked), [`body/unplug_state`](#topic-body-unplug_state), [`character/energy`](#topic-character-energy), [`expression/body`](#topic-expression-body), [`expression/light`](#topic-expression-light), [`expression/rest_request`](#topic-expression-rest_request), [`expression/rest_state`](#topic-expression-rest_state), [`expression/sleep_claim`](#topic-expression-sleep_claim), [`expression/state`](#topic-expression-state), [`mood/nudge`](#topic-mood-nudge), [`mood/state`](#topic-mood-state)
-- **[Senses](#senses)**: [`air/state`](#topic-air-state), [`attention/addressed`](#topic-attention-addressed), [`camera/image`](#topic-camera-image), [`camera/jpeg`](#topic-camera-jpeg), [`controls/gesture`](#topic-controls-gesture), [`controls/pet`](#topic-controls-pet), [`controls/state`](#topic-controls-state), [`controls/touch`](#topic-controls-touch), [`controls/touch_state`](#topic-controls-touch_state), [`ears/body`](#topic-ears-body), [`ears/classes`](#topic-ears-classes), [`ears/level`](#topic-ears-level), [`ears/sudden`](#topic-ears-sudden), [`eyes/camera_closed`](#topic-eyes-camera_closed), [`mic1/audio`](#topic-mic1-audio), [`mic2/audio`](#topic-mic2-audio), [`mic2/sleep_audio`](#topic-mic2-sleep_audio), [`name/heard`](#topic-name-heard), [`name/near`](#topic-name-near), [`name/rising`](#topic-name-rising), [`stop/heard`](#topic-stop-heard)
+- **[Body](#body)**: [`body/gesture`](#topic-body-gesture), [`body/hand`](#topic-body-hand), [`body/joint_states`](#topic-body-joint_states), [`body/limits`](#topic-body-limits), [`body/stand_asked`](#topic-body-stand_asked), [`body/unplug_cancel`](#topic-body-unplug_cancel), [`body/unplug_request`](#topic-body-unplug_request), [`body/unplug_state`](#topic-body-unplug_state), [`character/energy`](#topic-character-energy), [`expression/body`](#topic-expression-body), [`expression/light`](#topic-expression-light), [`expression/rest_request`](#topic-expression-rest_request), [`expression/rest_state`](#topic-expression-rest_state), [`expression/sleep_claim`](#topic-expression-sleep_claim), [`expression/state`](#topic-expression-state), [`expression/unplug_state`](#topic-expression-unplug_state), [`mood/nudge`](#topic-mood-nudge), [`mood/state`](#topic-mood-state)
+- **[Senses](#senses)**: [`air/state`](#topic-air-state), [`attention/addressed`](#topic-attention-addressed), [`camera/image`](#topic-camera-image), [`camera/jpeg`](#topic-camera-jpeg), [`controls/gesture`](#topic-controls-gesture), [`controls/pet`](#topic-controls-pet), [`controls/state`](#topic-controls-state), [`controls/touch`](#topic-controls-touch), [`controls/touch_state`](#topic-controls-touch_state), [`ears/body`](#topic-ears-body), [`ears/classes`](#topic-ears-classes), [`ears/level`](#topic-ears-level), [`ears/sudden`](#topic-ears-sudden), [`eyes/camera_closed`](#topic-eyes-camera_closed), [`eyes/near`](#topic-eyes-near), [`mic1/audio`](#topic-mic1-audio), [`mic2/audio`](#topic-mic2-audio), [`mic2/sleep_audio`](#topic-mic2-sleep_audio), [`name/heard`](#topic-name-heard), [`name/near`](#topic-name-near), [`name/rising`](#topic-name-rising), [`stop/heard`](#topic-stop-heard)
 - **[People and the room](#people-and-the-room)**: [`humans/doing`](#topic-humans-doing), [`humans/doing_more`](#topic-humans-doing_more), [`humans/doing_seen`](#topic-humans-doing_seen), [`humans/faces/tracked`](#topic-humans-faces-tracked), [`humans/familiar`](#topic-humans-familiar), [`humans/hands/tracked`](#topic-humans-hands-tracked), [`humans/hands/wanted`](#topic-humans-hands-wanted), [`humans/posture`](#topic-humans-posture), [`humans/seems`](#topic-humans-seems), [`room/activity`](#topic-room-activity), [`room/presence`](#topic-room-presence), [`room/state`](#topic-room-state), [`room/stood_up`](#topic-room-stood_up)
 - **[Voice](#voice)**: [`selftest/speaker`](#topic-selftest-speaker), [`selftest/speaker/request`](#topic-selftest-speaker-request), [`speaker/audio`](#topic-speaker-audio), [`speaker/state`](#topic-speaker-state), [`speaker/volume`](#topic-speaker-volume), [`speaker1/play`](#topic-speaker1-play), [`voice/activity`](#topic-voice-activity), [`voice/arrival`](#topic-voice-arrival), [`voice/decision`](#topic-voice-decision), [`voice/exchange`](#topic-voice-exchange), [`voice/heard`](#topic-voice-heard), [`voice/line`](#topic-voice-line), [`voice/link`](#topic-voice-link), [`voice/mute`](#topic-voice-mute), [`voice/permission`](#topic-voice-permission), [`voice/playout`](#topic-voice-playout), [`voice/privacy`](#topic-voice-privacy), [`voice/progress`](#topic-voice-progress), [`voice/remarked`](#topic-voice-remarked), [`voice/said`](#topic-voice-said), [`voice/sound`](#topic-voice-sound), [`voice/state`](#topic-voice-state), [`voice/timing`](#topic-voice-timing), [`voice/tone`](#topic-voice-tone), [`voice/turn`](#topic-voice-turn), [`voice/turn_accounting`](#topic-voice-turn_accounting), [`voice/turn_record`](#topic-voice-turn_record), [`voice/turn_time`](#topic-voice-turn_time)
-- **[Light](#light)**: [`light/command`](#topic-light-command), [`light/drawn`](#topic-light-drawn), [`light/mark`](#topic-light-mark), [`light/mark_drawn`](#topic-light-mark_drawn), [`light/outranked`](#topic-light-outranked), [`light/reached`](#topic-light-reached), [`light/request`](#topic-light-request), [`light/state`](#topic-light-state), [`light/test`](#topic-light-test), [`output/caps`](#topic-output-caps)
+- **[Light](#light)**: [`light/command`](#topic-light-command), [`light/drawn`](#topic-light-drawn), [`light/mark`](#topic-light-mark), [`light/mark_drawn`](#topic-light-mark_drawn), [`light/outranked`](#topic-light-outranked), [`light/reached`](#topic-light-reached), [`light/request`](#topic-light-request), [`light/state`](#topic-light-state), [`light/test`](#topic-light-test), [`output/caps`](#topic-output-caps), [`ring/unplug_state`](#topic-ring-unplug_state)
 - **[Brain](#brain)**: [`actions/coverage`](#topic-actions-coverage), [`actions/done`](#topic-actions-done), [`addon/ask`](#topic-addon-ask), [`addon/decision`](#topic-addon-decision), [`addon/proposal`](#topic-addon-proposal), [`apps/call`](#topic-apps-call), [`apps/called`](#topic-apps-called), [`apps/context`](#topic-apps-context), [`apps/help`](#topic-apps-help), [`apps/installed`](#topic-apps-installed), [`apps/remember`](#topic-apps-remember), [`apps/remembered`](#topic-apps-remembered), [`apps/said`](#topic-apps-said), [`apps/took`](#topic-apps-took), [`apps/tools`](#topic-apps-tools), [`apps/trigger`](#topic-apps-trigger), [`apps/triggers`](#topic-apps-triggers), [`attachments/arrived`](#topic-attachments-arrived), [`chat/in`](#topic-chat-in), [`chat/out`](#topic-chat-out), [`devices/answer`](#topic-devices-answer), [`devices/ask`](#topic-devices-ask), [`devices/event`](#topic-devices-event), [`goals/set`](#topic-goals-set), [`goals/state`](#topic-goals-state), [`memory/forgot`](#topic-memory-forgot), [`memory/rules`](#topic-memory-rules), [`messages/out`](#topic-messages-out), [`onboarding/pending`](#topic-onboarding-pending), [`policy/decisions`](#topic-policy-decisions), [`reports/request`](#topic-reports-request), [`reports/state`](#topic-reports-state), [`schedule/due`](#topic-schedule-due), [`skills/ask`](#topic-skills-ask), [`skills/events`](#topic-skills-events), [`skills/tasks`](#topic-skills-tasks), [`tasks/status`](#topic-tasks-status), [`tasks/step`](#topic-tasks-step), [`think/slow/events`](#topic-think-slow-events), [`world/state`](#topic-world-state)
 - **[Privacy](#privacy)**: [`privacy/observation`](#topic-privacy-observation), [`privacy/state`](#topic-privacy-state), [`privacy/switch`](#topic-privacy-switch)
 - **[System](#system)**: [`account/state`](#topic-account-state), [`board/heat`](#topic-board-heat), [`board/state`](#topic-board-state), [`diagnostics`](#topic-diagnostics), [`lamp/did`](#topic-lamp-did), [`lamp/health`](#topic-lamp-health), [`lamp/online`](#topic-lamp-online), [`lamp/pause`](#topic-lamp-pause), [`lamp/selftest`](#topic-lamp-selftest), [`lamp/shutdown_request`](#topic-lamp-shutdown_request), [`logs`](#topic-logs), [`update/check`](#topic-update-check), [`update/engine_install`](#topic-update-engine_install), [`update/status`](#topic-update-status)
+- **[Other](#other)**: [`peek/monitor`](#topic-peek-monitor)
 
 ## Body
 
@@ -40,6 +45,8 @@ The arm and head: where the joints are, what moves them, how the lamp holds itse
 | [`body/joint_states`](#topic-body-joint_states) | `lamp_msgs/JointState` | latest | at least every 100 ms | 13 a second | Each joint's `name`, `position` (rad), `velocity` (rad/s), and `effort`, which here is the share of its full strength each servo reports (0 to 1), not newton metres. |
 | [`body/limits`](#topic-body-limits) | `lamp_msgs/BodyLimits` | latest | at least every 10 s | 1 in 4 s | What the body may do, joint by joint, in its servos' counts (4,096 a turn): each joint's `name` (as `JointState`'s), `min` and `max`, `home` (where it was found at start, the frame a computer's deg… |
 | [`body/stand_asked`](#topic-body-stand_asked) | `lamp_msgs/StandAsked` | latest | as it happens | 1 in 4 s | The stand a person asked for by voice (#4135): `share`, 1 to 100 percent of the lamp's own stand (`StandAsked::check`); kept until the next or until the bus is made again at power-up. |
+| [`body/unplug_cancel`](#topic-body-unplug_cancel) | `lamp_body/UnplugCancel` | latest | once, when the person says never mind | not seen on the lamp read | Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. |
+| [`body/unplug_request`](#topic-body-unplug_request) | `lamp_body/UnplugRequest` | latest | once, when the person says they are unplugging the lamp; kept until cancelled | not seen on the lamp read | Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. |
 | [`body/unplug_state`](#topic-body-unplug_state) | `lamp_body/UnplugState` | latest | — | none in 4 s | — |
 | [`character/energy`](#topic-character-energy) | `lamp_msgs/Energy` | latest | at least every 5 s | 2 in 4 s | How lively the lamp moves, 1 (as it always moved) to 5 (`level`), and whether the owner picked it or it was worked out from the character words (`chosen`), said by `lamp-cloud` from `/etc/lampOS/se`… |
 | [`expression/body`](#topic-expression-body) | `lamp_msgs/ExpressionBody` | latest | at least every 20 ms; each good for 200 ms | 50 a second | Relative radian offsets, hold or a normalized calibrated-owner gaze request |
@@ -48,6 +55,7 @@ The arm and head: where the joints are, what moves them, how the lamp holds itse
 | [`expression/rest_state`](#topic-expression-rest_state) | `lamp_msgs/ExpressionRestState` | latest | at least every 200 ms; each good for 500 ms | 5.2 a second | Expression's correlated planning receipt: idle, resting, waking, completed, cancelled or refused, a refusal with its optional `reason` (at most 160 bytes, absent otherwise) |
 | [`expression/sleep_claim`](#topic-expression-sleep_claim) | `lamp_msgs/ExpressionSleepClaim` | latest | at least every 60 s; each good for 180 s | 1 in 4 s | lamp-skills' live claim on the night's sleep (#940): the skill's name (`night-sleep`) and `on`; Expression treats one older than 180 s as none and sleeps by its own schedule, the fallback for one r… |
 | [`expression/state`](#topic-expression-state) | `lamp_msgs/ExpressionState` | latest | at least every 200 ms; each good for 500 ms | 5.2 a second | Planned behaviors, shadow/enabled status, missing facts and warnings |
+| [`expression/unplug_state`](#topic-expression-unplug_state) | `json` | latest | while the body holds a ready fold: each value lasts 500 ms | not seen on the lamp read | Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. |
 | [`mood/nudge`](#topic-mood-nudge) | `lamp_msgs/MoodNudge` | event | as it happens | not seen on the lamp read | A kept add-on's mood for `lamp-mood` (#2530): a clock stamp, the add-on, energy within ±0.1, warmth from 0 to 0.1, and `until_us` at most 10 minutes after the stamp. |
 | [`mood/state`](#topic-mood-state) | `lamp_msgs/MoodState` | latest | at least every 1 s; each good for 2.5 s | none in 4 s | The lamp's mood, from lamp-mood (mood.md), with the optional `familiar`, `breath` and `felt`. |
 
@@ -116,7 +124,7 @@ Example values (made up from the type, not from a lamp):
 Each joint's `name`, `position` (rad), `velocity` (rad/s), and `effort`, which here is the share of its full strength each servo reports (0 to 1), not newton metres. And `commanded` (rad), what each joint was last asked to be.
 
 - **Published by:** Body; the body (body.md, "On the bus")
-- **Listened to by:** the voice (`body_motion.rs`), Expression, the eyes, `lamp-peek`; recorded to measure how the lamp moves
+- **Listened to by:** Expression, the eyes, `lamp-peek`; recorded to measure how the lamp moves
 
 Fields of `JointState` (`crates/msgs/src/lib.rs`):
 
@@ -176,7 +184,7 @@ Example, as a lamp sent it (redacted):
 
 **Type** `lamp_msgs/BodyLimits` v1 · **Kind** latest · **Rate** at least every 10 s · **Seen** 1 in 4 s
 
-What the body may do, joint by joint, in its servos' counts (4,096 a turn): each joint's `name` (as `JointState`'s), `min` and `max`, `home` (where it was found at start, the frame a computer's degrees count from), and the arm's `folded` and `stand` poses on a lamp that may stand; `speed` (counts/s) and `acceleration` (counts/s²) of the head and base; the `force` cap of 1,000; `heat_stop` (°C); `stands`; and `app_reach` (true only when a computer's hold takes the app's reach: `LAMP_BODY_APP_REACH` with the reach map read and holding, #9088; the shoulder's, the elbow's and the pitch's `min`/`max` are then that reach around the stand; left out when false). Said once the body has found where it is, and every 10 s; nothing here can be raised from outside the body (control.md, `get` `body`)
+What the body may do, joint by joint, in its servos' counts (4,096 a turn): each joint's `name` (as `JointState`'s), `min` and `max`, `home` (where it was found at start, the frame a computer's degrees count from), and the arm's `folded` and `stand` poses on a lamp that may stand; `speed` (counts/s) and `acceleration` (counts/s²) of the head and base; the `force` cap of 1,000; `heat_stop` (°C); `stands`; and `app_reach` (true only when a computer's hold takes the app's reach: the app's reach with the reach map read and holding, #9088; the shoulder's, the elbow's and the pitch's `min`/`max` are then that reach around the stand; left out when false). Said once the body has found where it is, and every 10 s; nothing here can be raised from outside the body (control.md, `get` `body`)
 
 Fields of `BodyLimits` (`crates/msgs/src/lib.rs`):
 
@@ -188,7 +196,7 @@ Fields of `BodyLimits` (`crates/msgs/src/lib.rs`):
 | `force` | integer (may be absent) | — | The most force the joints that carry the lamp may push with, of 1,000; none where the body leaves each servo its own. |
 | `heat_stop` | integer | °C | A joint this warm, in degrees Celsius, stops what it does. |
 | `stands` | boolean | — | Whether the lamp may stand: the shoulder and the elbow are driven. |
-| `app_reach` | boolean (may be absent) | — | Whether a computer's hold takes the app's reach (`LAMP_BODY_APP_REACH` with the reach map read and holding, #8983): the shoulder's, the elbow's and the head's pitch's `min` and `max` are then that… |
+| `app_reach` | boolean (may be absent) | — | Whether a computer's hold takes the app's reach (the reach map read and holding, #8983): the shoulder's, the elbow's and the head's pitch's `min` and `max` are then that reach around the stand, not… |
 
 Example, as a lamp sent it (redacted):
 
@@ -242,7 +250,7 @@ Example, as a lamp sent it (redacted):
 
 **Type** `lamp_msgs/StandAsked` v1 · **Kind** latest · **Rate** as it happens · **Seen** 1 in 4 s
 
-The stand a person asked for by voice (#4135): `share`, 1 to 100 percent of the lamp's own stand (`StandAsked::check`); kept until the next or until the bus is made again at power-up. Read by lamp-body with `LAMP_BODY_POSE_ASK=on` in place of `--stand-share` (body.md, "A stand asked by voice"). `body_topics()` lists it
+The stand a person asked for by voice (#4135): `share`, 1 to 100 percent of the lamp's own stand (`StandAsked::check`); kept until the next or until the bus is made again at power-up. Read by lamp-body with the asked stand in place of `--stand-share` (body.md, "A stand asked by voice"). `body_topics()` lists it
 
 Fields of `StandAsked` (`crates/msgs/src/lib.rs`):
 
@@ -257,6 +265,32 @@ Example values (made up from the type, not from a lamp):
   "share": 1
 }
 ```
+
+<a id="topic-body-unplug_cancel"></a>
+
+### `body/unplug_cancel`
+
+**Type** `lamp_body/UnplugCancel` · **Kind** latest · **Rate** once, when the person says never mind · **Seen** not seen on the lamp read
+
+Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. That is a request, a cancel or a first declaration of the topic; do not publish on it from a program. On in the product, but a part makes this topic's folder only when it first publishes, so a lamp lists it from the first "never mind" until the lamp restarts, and nothing holds it before.
+
+The person is not unplugging after all ("never mind"): `{request}` of the request to undo. The body takes it only from the unplug skill, for the request it holds.
+
+- **Published by:** the unplug skill, `prepare-unplug`, in Skills (a core skill; `docs/unplug.md`)
+- **Listened to by:** the body; Expression; the unplug skill itself
+
+<a id="topic-body-unplug_request"></a>
+
+### `body/unplug_request`
+
+**Type** `lamp_body/UnplugRequest` · **Kind** latest · **Rate** once, when the person says they are unplugging the lamp; kept until cancelled · **Seen** not seen on the lamp read
+
+Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. That is a request, a cancel or a first declaration of the topic; do not publish on it from a program. On in the product, but a part makes this topic's folder only when it first publishes, so a lamp lists it from the first unplug run until the lamp restarts, and nothing holds it before.
+
+The person is unplugging the lamp: fold and hold still. `{request}`, an id of up to 128 letters, digits, `_` and `-`.
+
+- **Published by:** the unplug skill, `prepare-unplug`, in Skills (a core skill; `docs/unplug.md`)
+- **Listened to by:** the body (it folds only on one whose source is `skills`, but reads one of any source at its start); Expression and the ring's writer; the unplug skill itself
 
 <a id="topic-body-unplug_state"></a>
 
@@ -393,8 +427,8 @@ Example values (made up from the type, not from a lamp):
 
 Skills' leased rest, wake or cancel intent, bound to the host clock, publisher, Expression session and episode
 
-- **Published by:** `lamp-skills`, with `LAMP_SKILL_ROUTINES=on` and an enabled routine
-- **Listened to by:** Expression, with `LAMP_REST_REQUESTS=on`
+- **Published by:** `lamp-skills`, with an enabled routine
+- **Listened to by:** Expression
 
 Fields of `ExpressionRestRequest` (`crates/msgs/src/expression.rs`):
 
@@ -434,7 +468,7 @@ Example values (made up from the type, not from a lamp):
 
 Expression's correlated planning receipt: idle, resting, waking, completed, cancelled or refused, a refusal with its optional `reason` (at most 160 bytes, absent otherwise)
 
-- **Published by:** `lamp-expression`, with `LAMP_REST_REQUESTS=on`
+- **Published by:** `lamp-expression`
 - **Listened to by:** Skills' routine manager
 
 Fields of `ExpressionRestState` (`crates/msgs/src/expression.rs`):
@@ -485,8 +519,8 @@ Example values (made up from the type, not from a lamp):
 
 lamp-skills' live claim on the night's sleep (#940): the skill's name (`night-sleep`) and `on`; Expression treats one older than 180 s as none and sleeps by its own schedule, the fallback for one release
 
-- **Published by:** `lamp-skills`, with `LAMP_SKILL_ROUTINES=on` and the `night-sleep` folder, every 60 s
-- **Listened to by:** Expression, with `LAMP_REST_REQUESTS=on`: fresh under 180 s, the night is the skill's (#940)
+- **Published by:** `lamp-skills`, with the `night-sleep` folder, every 60 s
+- **Listened to by:** Expression: fresh under 180 s, the night is the skill's (#940)
 
 Fields of `ExpressionSleepClaim` (`crates/msgs/src/expression.rs`):
 
@@ -553,6 +587,19 @@ Example values (made up from the type, not from a lamp):
   "asleep": true
 }
 ```
+
+<a id="topic-expression-unplug_state"></a>
+
+### `expression/unplug_state`
+
+**Type** `json` · **Kind** latest · **Rate** while the body holds a ready fold: each value lasts 500 ms · **Seen** not seen on the lamp read
+
+Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. That is a request, a cancel or a first declaration of the topic; do not publish on it from a program. On in the product, but a part makes this topic's folder only when it first publishes, so a lamp lists it from the first fold the body confirmed ready until the lamp restarts (a confirmed fold turns the product lamp off), and nothing holds it before.
+
+Expression's receipt that it shows the asleep face for the body's fold: `{request, asleep: true}`.
+
+- **Published by:** Expression
+- **Listened to by:** the ring's unplug picture (`ring/unplug_state`) and the unplug skill
 
 <a id="topic-mood-nudge"></a>
 
@@ -653,25 +700,26 @@ What the lamp hears, sees and feels: microphones, sounds, its name, touch, butto
 |---|---|---|---|---|---|
 | [`air/state`](#topic-air-state) | `lamp_msgs/AirState` | latest | at least every 5 s | 2 in 4 s | The air at the lamp's sensor, from lamp-air (air.md): particles under 1, 2.5, 4 and 10 µm (µg/m³), humidity and temperature inside the base (warmed by the lamp, not the room's), carbon dioxide (ppm… |
 | [`attention/addressed`](#topic-attention-addressed) | `lamp_msgs/Addressed` | event | as it happens | none in 4 s | One request: its session and number, when its sound began and ended (the lamp's monotonic clock), the room microphone's highest rise over the quiet and whether that is near, how many looks of the e… |
-| [`camera/image`](#topic-camera-image) | `lamp_msgs/ImageRef` | latest | about 1.67 a second where it is on (declared: at least every 500 ms) | off on a product lamp | The absolute path of the newest frame's file, its width, height and encoding, and when it was captured. |
+| [`camera/image`](#topic-camera-image) | `lamp_msgs/ImageRef` | latest | up to about 15 a second, the camera's own rate bounding it (declared: at least every 500 ms) | not seen on the lamp read | The absolute path of the newest frame's file, its width, height and encoding, and when it was captured. |
 | [`camera/jpeg`](#topic-camera-jpeg) | `foxglove.CompressedImage` | event | about 1.67 a second on a lamp: each new frame of the eyes', at most 5 a second, while their camera is open | not seen on the lamp read | The eyes' newest frame as a JPEG, made by the bridge from the eyes' frame file (never put on the bus). |
 | [`controls/gesture`](#topic-controls-gesture) | `lamp_msgs/ControlGesture` | event | each good for 500 ms | none in 4 s | Original release time, duration, source and gesture, with an explicit Stop, SoftwareMute or Pet intent and shadow/enabled status |
-| [`controls/pet`](#topic-controls-pet) | `lamp_msgs/HeadPet` | event | each good for 500 ms | none in 4 s | A pet on the head (#3997), only with `LAMP_HEAD_PET=on` |
+| [`controls/pet`](#topic-controls-pet) | `lamp_msgs/HeadPet` | event | each good for 500 ms | none in 4 s | A pet on the head (#3997) |
 | [`controls/state`](#topic-controls-state) | `lamp_msgs/ControlsState` | latest | at least every 100 ms; each good for 300 ms | 49 a second | Input freshness/fault, button holds, head/base status and independently retained latest Stop and SoftwareMute requests (the hold's wire name; since #9036 the voice takes it as sleep) |
 | [`controls/touch`](#topic-controls-touch) | `lamp_msgs/TouchEvent` | event | each good for 500 ms | none in 4 s | A touch gesture on the head or the strip, from `lamp-controls --touch` |
 | [`controls/touch_state`](#topic-controls-touch_state) | `lamp_msgs/TouchState` | latest | at least every 100 ms; each good for 300 ms | 10 a second | Each touch source's state now, and its events kept |
-| [`ears/body`](#topic-ears-body) | `lamp_msgs/BodySound` | event | as it happens | off on a product lamp | Never through the bridge: a person's body sounds stay on the lamp (#7685), so no client is told of this topic, even switched on. |
-| [`ears/classes`](#topic-ears-classes) | `lamp_msgs/SoundClasses` | latest | at least every 500 ms; each good for 1.5 s | 2.2 a second | Unavailable with no scores, or multi-label speech/music/laughter scores with original window times, completion, capture epoch, model id and own-voice evidence; Ears publishes it only with `LAMP_EAR`… |
+| [`ears/body`](#topic-ears-body) | `lamp_msgs/BodySound` | event | as it happens | off on a product lamp | The bridge excludes this reserved topic (#7685). |
+| [`ears/classes`](#topic-ears-classes) | `lamp_msgs/SoundClasses` | latest | at least every 500 ms; each good for 1.5 s | 2.2 a second | Unavailable with no scores, or multi-label speech/music/laughter scores with original window times, completion, capture epoch, model id and own-voice evidence; Ears publishes it only with `LAMP_PRI`… |
 | [`ears/level`](#topic-ears-level) | `lamp_msgs/RoomSound` | latest | at least every 100 ms | 10 a second | The room microphone's last 100 ms in dBFS, the room's quiet (none for the first two seconds), whether the lamp's own voice is in it |
 | [`ears/sudden`](#topic-ears-sudden) | `lamp_msgs/SuddenSound` | event | as it happens | none in 4 s | A sound that rose suddenly out of the quiet: its loudest 20 ms, the quiet, how long it stayed loud in 300 ms, whether that was short, how long ago it began |
 | [`eyes/camera_closed`](#topic-eyes-camera_closed) | `lamp_msgs/CameraClosed` | latest | as it happens | none in 4 s | The eyes' receipt for a camera close the voice asked about (`{"close_receipt":N}`, #1802): the voice's token `close` and `released`, whether the last stop of the capture device returned without a f… |
+| [`eyes/near`](#topic-eyes-near) | `lamp_msgs/EyesNear` | latest | at least every 600 ms; each good for 1.5 s | not seen on the lamp read | The near face's height as a share of the picture's (`size`, 0 to 1), said by the eyes after each look that finds a face, with no picture, place or identity; read by the voice (someone at the lamp,… |
 | [`mic1/audio`](#topic-mic1-audio) | `lamp_msgs/Audio` | event | at least every 20 ms | not seen on the lamp read | A block's header: sample rate, channels, sample format, the block's count. |
 | [`mic2/audio`](#topic-mic2-audio) | `lamp_msgs/Audio` | event | at least every 20 ms | 49 a second | A block's header: sample rate, channels, sample format, the block's count. |
-| [`mic2/sleep_audio`](#topic-mic2-sleep_audio) | `lamp_msgs/Audio` | event | at least every 20 ms | off on a product lamp | The same blocks, from the voice's sleep capture only while a hand's sleep listens for its name alone (`LAMP_SLEEP_HEARS_NAME`, migrate-P2), never on `mic2/audio`. |
+| [`mic2/sleep_audio`](#topic-mic2-sleep_audio) | `lamp_msgs/Audio` | event | at least every 20 ms | off on a product lamp | Legacy audio topic. |
 | [`name/heard`](#topic-name-heard) | `lamp_msgs/NameHeard` | event | as it happens | none in 4 s | The lamp's name was heard in what its microphone hears: how sure the listener was, from 0 to 1, and how many milliseconds before this was sent the name began. |
-| [`name/near`](#topic-name-near) | `lamp_msgs/NameHeard` | event | as it happens | none in 4 s | A hearing that reached `lamp-name --near`'s lower bar (`LAMP_NAME_NEAR`), when it is over: its highest score, and how long before this was sent it reached that bar. |
+| [`name/near`](#topic-name-near) | `lamp_msgs/NameHeard` | event | as it happens | none in 4 s | Diagnostic event from `lamp-name --near` with the peak score and time since crossing its threshold. |
 | [`name/rising`](#topic-name-rising) | `lamp_msgs/NameHeard` | event | as it happens | none in 4 s | The same hearing's first sign, as soon as the score reaches the listener's bar and while the name is still being said: the score so far, and how long ago it reached the bar. |
-| [`stop/heard`](#topic-stop-heard) | `lamp_msgs/StopHeard` | event | as it happens | off on a product lamp | "Stop", "wait" or "hold on" was heard in what the microphone hears, by `lamp-name`'s `stop.onnx` with `--stop-least` (off unless set): the score at the step it first reached the bar, and how many m… |
+| [`stop/heard`](#topic-stop-heard) | `lamp_msgs/StopHeard` | event | as it happens | off on a product lamp | Reserved. |
 
 <a id="topic-air-state"></a>
 
@@ -759,9 +807,9 @@ Example values (made up from the type, not from a lamp):
 
 ### `camera/image`
 
-**Type** `lamp_msgs/ImageRef` v1 · **Kind** latest · **Rate** about 1.67 a second where it is on (declared: at least every 500 ms) · **Seen** off on a product lamp: on with `LAMP_EYES_CAMERA_IMAGE=on` (and `LAMP_BUS=on`) in lamp-eyes. `camera/jpeg`, the bridge's own channel, shows the eyes' newest frame without it, from their sight file
+**Type** `lamp_msgs/ImageRef` v1 · **Kind** latest · **Rate** up to about 15 a second, the camera's own rate bounding it (declared: at least every 500 ms) · **Seen** not seen on the lamp read
 
-The absolute path of the newest frame's file, its width, height and encoding, and when it was captured. Published by the eyes only with `LAMP_EYES_CAMERA_IMAGE=on` and `LAMP_BUS=on`, off unless set and in no product unit (#9416): while the camera is open, at most four a second, each good for 2 s; the file is `/run/lampos-eyes/camera.jpg`, the camera's own JPEG (`jpeg`), mode 0640 for the `lampos` group, replaced whole by the next frame and removed when the camera closes (eyes.md, "The camera stream")
+The absolute path of the newest frame's file, its width, height and encoding, and when it was captured. Published by the eyes whenever their bus is on (`LAMP_BUS=on`, every product lamp; no switch of its own since 11 Dec, #9416): while the camera is open, every frame the camera makes at its one rate of 25 a second, each good for 2 s; the file is `/run/lampos-eyes-image/camera.jpg`, the camera's own JPEG (`jpeg`), mode 0640 for the `lampos` group, replaced whole by the next frame and removed when the camera closes (eyes.md, "The camera stream")
 
 - **Published by:** Eyes
 - **Listened to by:** not said in docs/bus.md
@@ -859,7 +907,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `lamp_msgs/HeadPet` v1 · **Kind** event · **Rate** each good for 500 ms · **Seen** none in 4 s
 
-A pet on the head (#3997), only with `LAMP_HEAD_PET=on`
+A pet on the head (#3997)
 
 Fields of `HeadPet` (`crates/msgs/src/controls.rs`):
 
@@ -1164,11 +1212,11 @@ Example values (made up from the type, not from a lamp):
 
 ### `ears/body`
 
-**Type** `lamp_msgs/BodySound` v1 · **Kind** event · **Rate** as it happens · **Seen** off on a product lamp: on with `LAMP_EARS_BODY_SOUNDS=on` (and `LAMP_EARS_CLASSES=on`) in lamp-ears; even then nothing is told until a bar is measured (docs/switches.md)
+**Type** `lamp_msgs/BodySound` v1 · **Kind** event · **Rate** as it happens · **Seen** off on a product lamp: reserved without a body sound publisher
 
-Never through the bridge: a person's body sounds stay on the lamp (#7685), so no client is told of this topic, even switched on. It is for the lamp's own skills.
+The bridge excludes this reserved topic (#7685).
 
-One sound of the person near the lamp heard (`cough`, `throat_clear`, `sneeze`, `sniff` or `wheeze`), with its score and the capture-clock time of its window's end; told once on the rise past a class's measured bar; no audio, no words, no name; stays on the lamp, in no list the cloud, telemetry, the usage reports, memory or the voice reads; only with `LAMP_EARS_BODY_SOUNDS=on` (#7685, ears.md "Body sounds")
+Reserved. No product publisher.
 
 Fields of `BodySound` (`crates/msgs/src/body_sound.rs`):
 
@@ -1194,7 +1242,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `lamp_msgs/SoundClasses` v1 · **Kind** latest · **Rate** at least every 500 ms; each good for 1.5 s · **Seen** 2.2 a second
 
-Unavailable with no scores, or multi-label speech/music/laughter scores with original window times, completion, capture epoch, model id and own-voice evidence; Ears publishes it only with `LAMP_EARS_CLASSES=on` and `LAMP_PRIVACY_CONTROLS=on`, or `no-slide` with the person's stored yes, off by default (#1669, sound-events.md); with `LAMP_EARS_BODY_SOUNDS=on`, body sounds are published on `ears/body` (#7685)
+Unavailable with no scores, or multi-label speech/music/laughter scores with original window times, completion, capture epoch, model id and own-voice evidence; Ears publishes it only with `LAMP_PRIVACY_CONTROLS=on`, or `no-slide` with the person's stored yes (#1669, sound-events.md); with `LAMP_EARS_BODY_SOUNDS=on` the scores also carry `cough`, `throat_clear`, `sneeze`, `sniff` and `wheeze` (#7685; left out of the message when 0, so off it is byte for byte as before)
 
 An object tagged by `status`: `unavailable` with `reason`; `scored` with `model_id`, `window`, `scores`, `own_voice`.
 
@@ -1290,6 +1338,28 @@ Example values (made up from the type, not from a lamp):
 }
 ```
 
+<a id="topic-eyes-near"></a>
+
+### `eyes/near`
+
+**Type** `lamp_msgs/EyesNear` v1 · **Kind** latest · **Rate** at least every 600 ms; each good for 1.5 s · **Seen** not seen on the lamp read
+
+The near face's height as a share of the picture's (`size`, 0 to 1), said by the eyes after each look that finds a face, with no picture, place or identity; read by the voice (someone at the lamp, `speak_up`) and lamp-body's first stand (speaking-first.md). Past its lifespan or absent means nobody seen. A file in the eyes' runtime folder until 12 Dec (#10152)
+
+Fields of `EyesNear` (`crates/msgs/src/eyes_near.rs`):
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `size` | number | — | — |
+
+Example values (made up from the type, not from a lamp):
+
+```json
+{
+  "size": 0.5
+}
+```
+
 <a id="topic-mic1-audio"></a>
 
 ### `mic1/audio`
@@ -1366,9 +1436,9 @@ Example values (made up from the type, not from a lamp):
 
 ### `mic2/sleep_audio`
 
-**Type** `lamp_msgs/Audio` v1 · **Kind** event · **Rate** at least every 20 ms · **Seen** off on a product lamp: on with `LAMP_SLEEP_HEARS_NAME=on` in lamp-voice, and then only while a sleep listens for the lamp's name alone
+**Type** `lamp_msgs/Audio` v1 · **Kind** event · **Rate** at least every 20 ms · **Seen** off on a product lamp: reserved for compatibility, with no sleep capture publisher
 
-The same blocks, from the voice's sleep capture only while a hand's sleep listens for its name alone (`LAMP_SLEEP_HEARS_NAME`, migrate-P2), never on `mic2/audio`. The voice publishes only while every subscriber is the name listener (`lamp-name --sleep-source`); any other stops it. `sleep_audio_topics()` lists it (name.md)
+Legacy audio topic. Current voice and name services neither publish nor consume it.
 
 Fields of `Audio` (`crates/msgs/src/lib.rs`):
 
@@ -1428,7 +1498,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `lamp_msgs/NameHeard` v1 · **Kind** event · **Rate** as it happens · **Seen** none in 4 s
 
-A hearing that reached `lamp-name --near`'s lower bar (`LAMP_NAME_NEAR`), when it is over: its highest score, and how long before this was sent it reached that bar. Read only beside a line's first word, never as the name alone (name.md)
+Diagnostic event from `lamp-name --near` with the peak score and time since crossing its threshold. Used for name-word analysis and shadow measurements only. It cannot open a turn on its own (name.md)
 
 Fields of `NameHeard` (`crates/msgs/src/lib.rs`):
 
@@ -1477,12 +1547,12 @@ Example values (made up from the type, not from a lamp):
 
 ### `stop/heard`
 
-**Type** `lamp_msgs/StopHeard` v1 · **Kind** event · **Rate** as it happens · **Seen** off on a product lamp: on with `lamp-name --stop-least` (docs/stop-word.md)
+**Type** `lamp_msgs/StopHeard` v1 · **Kind** event · **Rate** as it happens · **Seen** off on a product lamp: reserved without a stop model publisher
 
-"Stop", "wait" or "hold on" was heard in what the microphone hears, by `lamp-name`'s `stop.onnx` with `--stop-least` (off unless set): the score at the step it first reached the bar, and how many milliseconds before this was sent. Said at once; a sign, never proof (#828, stop-word.md)
+Reserved. No name listener publisher.
 
-- **Published by:** `lamp-name`, only with `--stop-least` (its `stop.onnx`, #828, stop-word.md). The product's `lamp-name.service` does not pass it and no models release carries `stop.onnx`, so a product lamp's bus has no `stop/` topic: a "stop" there is heard as any talk over the reply is (duplex-listening.md)
-- **Listened to by:** the voice, only with `LAMP_STOP_HEARD=on` (`bus_out.rs`), not set in the product: a "stop" while the reply sounds yields it
+- **Published by:** Reserved. The name listener no longer publishes this topic.
+- **Listened to by:** No product input
 
 Fields of `StopHeard` (`crates/msgs/src/lib.rs`):
 
@@ -1528,8 +1598,8 @@ Who is at the desk, what they are doing, and how the room is.
 
 What the person at the desk was last seen doing this sitting, from pictures sent to be labelled (#6543, cloud perception): `drank_s_ago`, `ate_s_ago`, `break_s_ago`, whole seconds since a drink, eating or a stretch was seen (with `LAMP_SEEN_BREAK_IS_STANDING=on`, `break_s_ago` is since their return from a stand-up, and `last` is never `break`; seen.md); `last`, `drinking`, `eating`, `break` or `none` (nothing seen yet); `confidence`, 0 to 1, of the read behind `last` (0 with `none`). The three timers are always said: with nothing seen (or no frames going out), each counts from the desk arrival, so it is the sitting's length and a skill's `[[while]]` `above` on it still holds, as on the clock alone. Read a timer as "not seen doing it for at least this long". Only this sitting: begun again on `room/stood_up`. Never a raw label, a count or a name. Producer: `lamp-seen` (`lamp_seen`), coming with #6543 phases 2 and 3; nothing publishes it yet. `doing_topics()` lists it
 
-- **Published by:** `lamp-seen` (seen.md, #6543 phase 2; off unless `LAMP_SEEN_ACTIVITY=on`, no product unit yet); `lamp-seen` (`lamp_seen`), from pictures sent to be labelled (#6543); declared in `lamp_msgs::doing_topics()`; `humans/doing` and `humans/doing_seen` published by `lamp-seen` from phase 2 (off unless `LAMP_SEEN_ACTIVITY=on`), `humans/posture` by nobody yet
-- **Listened to by:** the voice (`humans/doing`, with `LAMP_SECOND_DOING=on`, second-voice.md), memory, the policy and skills, each as it is built (#6543); a skill names them in `[permissions] topics`, the `seen` use (cloud.md)
+- **Published by:** `lamp-seen` (seen.md, #6543 phase 2); `lamp-seen` (`lamp_seen`), from pictures sent to be labelled (#6543); declared in `lamp_msgs::doing_topics()`; `humans/doing` and `humans/doing_seen` published by `lamp-seen` from phase 2, `humans/posture` by nobody yet
+- **Listened to by:** memory, the policy and skills, each as it is built (#6543); a skill names them in `[permissions] topics`, the `seen` use (cloud.md)
 
 Fields of `HumanDoing` (`crates/msgs/src/doing.rs`):
 
@@ -1608,8 +1678,8 @@ Example values (made up from the type, not from a lamp):
 
 One activity newly seen (#6543): `what` (`drinking`, `eating` or `break`, never `none`) and its `confidence`, 0 to 1. Said once for each, for Policy and logs. It lasts 5 s (`DoingSeen::LASTS`, `expires_ms`), as `room/stood_up`. Producer: `lamp-seen`, coming with #6543 phases 2 and 3. `doing_topics()` lists it
 
-- **Published by:** `lamp-seen` (seen.md, #6543 phase 2; off unless `LAMP_SEEN_ACTIVITY=on`); `lamp-seen` (`lamp_seen`), from pictures sent to be labelled (#6543); declared in `lamp_msgs::doing_topics()`; `humans/doing` and `humans/doing_seen` published by `lamp-seen` from phase 2 (off unless `LAMP_SEEN_ACTIVITY=on`), `humans/posture` by nobody yet
-- **Listened to by:** the voice (`humans/doing`, with `LAMP_SECOND_DOING=on`, second-voice.md), memory, the policy and skills, each as it is built (#6543); a skill names them in `[permissions] topics`, the `seen` use (cloud.md)
+- **Published by:** `lamp-seen` (seen.md, #6543 phase 2); `lamp-seen` (`lamp_seen`), from pictures sent to be labelled (#6543); declared in `lamp_msgs::doing_topics()`; `humans/doing` and `humans/doing_seen` published by `lamp-seen` from phase 2, `humans/posture` by nobody yet
+- **Listened to by:** memory, the policy and skills, each as it is built (#6543); a skill names them in `[permissions] topics`, the `seen` use (cloud.md)
 
 Fields of `DoingSeen` (`crates/msgs/src/doing.rs`):
 
@@ -1633,7 +1703,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `lamp_msgs/Faces` v1 · **Kind** latest · **Rate** as it happens · **Seen** 1.8 a second
 
-A list of faces: a passing id, a box in fractions of the picture, confidence, yaw if it was estimated, whether it faces the lamp if that was judged, and with `LAMP_EYES_SPEAKING=on` whether its mouth is speaking (`speaking`: `state` yes/no/unknown, a `score`, and `from`, `corners` or `mesh` with `--mouth-model`, whose scale the score is on; `from` absent from eyes before #1470), absent otherwise; with the eyes' `LAMP_FACE_KNOWN_HOLD=on` and `LAMP_FACE_REFOUND=on`, `follows`, the lost passing id a new face is taken to be (#4885), absent otherwise and ignored by older readers; with the eyes' `LAMP_EYES_PITCH_GAZE=on`, `pitch` (radians, 0 level, positive tipped down; π/2 when the marks could not be read, a lost pitch that never counts as facing; absent when not measured) and, for the face the Blendshape V2 seems read ran on, `looking` (whether its eyes look toward the lamp, for 2.5 s after its frame) (#7442), both absent otherwise and ignored by older readers. Skills see `pitch` and `looking` only while the face-expressions yes is kept (`Faces::for_skills`, skills.md): a skill can send what it reads off the lamp
+A list of faces: a passing id, a box in fractions of the picture, confidence, yaw if it was estimated, whether it faces the lamp if that was judged, and with `LAMP_EYES_SPEAKING=on` whether its mouth is speaking (`speaking`: `state` yes/no/unknown, a `score`, and `from`, `corners` or `mesh` with `--mouth-model`, whose scale the score is on, or `heard` with the eyes' `LAMP_EYES_SPEAKING_SPAN=on` (the one near face while a line is heard: a guess, not a read of the mouth; #9157); `from` absent from eyes before #1470), absent otherwise; with the eyes' `LAMP_FACE_KNOWN_HOLD=on` and `LAMP_FACE_REFOUND=on`, `follows`, the lost passing id a new face is taken to be (#4885), absent otherwise and ignored by older readers; in legacy messages, `pitch` (radians, 0 level, positive tipped down; π/2 when the marks could not be read, a lost pitch that never counts as facing; absent when not measured) and, for the face the Blendshape V2 seems read ran on, `looking` (whether its eyes look toward the lamp, for 2.5 s after its frame) (#7442), both absent otherwise and ignored by older readers. Skills see `pitch` and `looking` only while the face-expressions yes is kept (`Faces::for_skills`, skills.md): a skill can send what it reads off the lamp
 
 - **Published by:** Eyes
 - **Listened to by:** not said in docs/bus.md
@@ -1762,8 +1832,8 @@ Example values (made up from the type, not from a lamp):
 
 How the person at the desk has sat over the current window (#6543): `window_s`, the time the window stands for, in every value said, at most 3600 (lamp-seen's: the oldest kept sample's age plus 30 s, at most 60), `bad_share`, the share of its samples read as bad, 0 to 1, and `region`, the one most often bad: `neck`, `trunk`, `upper_arm`, `lower_arm` or `general` (bad by the overall RULA risk, `risk_level` 2 or more, with no one region high (the neck's subscore 3 or more, any other's 4 or more), or no bad sample yet; `none` until the owner's call of 27 Nov on #8377, read as nothing wrong, and still read as `general` by a typed reader so a value said before it keeps its meaning, never written; two paths are left uncovered across an update, each for at most one 90 s life of a value: a skill's predicates compare the raw text, so a kept `none` matches no region rule until the next value 30 s on, and an older typed reader refuses a new `general`; `wrist` is left out: the server fixes it at 1). Not said while the window holds fewer than 2 samples (frames not going out: the opt-in off, the slide shut, the server busy, no body found, the sitting just begun, a privacy or sleep wipe), so the topic runs out and a skill with `unknown = "holds_stale"` runs as it did; a `bad_share` of 0 is said only over at least 2 samples. lamp-seen's window is its newest two samples, a check every 30 s, so it says `window_s` 60, a full minute (the owner, #8377). Never a picture or a keypoint. Producer: `lamp-seen`, coming with #6543 phases 2 and 3. `doing_topics()` lists it
 
-- **Published by:** `lamp-seen` (seen.md, #6543 phase 3; off unless `LAMP_SEEN_POSTURE=on`); `lamp-seen` (`lamp_seen`), from pictures sent to be labelled (#6543); declared in `lamp_msgs::doing_topics()`; `humans/doing` and `humans/doing_seen` published by `lamp-seen` from phase 2 (off unless `LAMP_SEEN_ACTIVITY=on`), `humans/posture` by nobody yet
-- **Listened to by:** the voice (`humans/doing`, with `LAMP_SECOND_DOING=on`, second-voice.md), memory, the policy and skills, each as it is built (#6543); a skill names them in `[permissions] topics`, the `seen` use (cloud.md)
+- **Published by:** `lamp-seen` (seen.md, #6543 phase 3; off unless `LAMP_SEEN_POSTURE=on`); `lamp-seen` (`lamp_seen`), from pictures sent to be labelled (#6543); declared in `lamp_msgs::doing_topics()`; `humans/doing` and `humans/doing_seen` published by `lamp-seen` from phase 2, `humans/posture` by nobody yet
+- **Listened to by:** memory, the policy and skills, each as it is built (#6543); a skill names them in `[permissions] topics`, the `seen` use (cloud.md)
 
 Fields of `HumanPosture` (`crates/msgs/src/doing.rs`):
 
@@ -1789,7 +1859,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `lamp_msgs/HumanSeems` v1 · **Kind** latest · **Rate** at least every 2 s; each good for 5 s · **Seen** none in 4 s
 
-How the near face seems: `kind` `positive`, `negative` or `unsure`, and a `confidence` from 0 to 1. `from`: `fer_plus` or `blendshapes`, the reader that said it; without it, `fer_plus` (the one reader before it). With both readers on, a consumer that wants one takes the stream, not `latest`, and splits by `from`. No name, print or picture. Mood reads its kind with `LAMP_MOOD_SEEMS=on`, whichever reader said it, so a lamp trying it runs one reader (mood.md) (#1671, eyes.md)
+How the near face seems: `kind` `positive`, `negative` or `unsure`, and a `confidence` from 0 to 1. `from`: `fer_plus` or `blendshapes`, the reader that said it; without it, `fer_plus` (the one reader before it). With both readers on, a consumer that wants one takes the stream, not `latest`, and splits by `from`. No name, print or picture. Mood reads its kind, whichever reader said it, so a lamp trying it runs one reader (mood.md) (#1671, eyes.md)
 
 - **Published by:** Eyes, with `--seems` or `--seems-blendshapes` (#1671)
 - **Listened to by:** not said in docs/bus.md
@@ -1818,7 +1888,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `lamp_msgs/RoomActivity` v1 · **Kind** latest · **Rate** at least every 1 s; each good for 3 s · **Seen** 1.2 a second
 
-What the face at the desk shows, against the person's own sitting (#1678, eyes.md): `state` (`away`, `at_desk`, `leaning_in`, `head_down`; `leaning_back` and `sitting_low` were dropped after lamp-75c9's sitting), `for_s`, how long it has held, `sitting_s`, the sitting's length (0 while away), and `baseline`, whether the sitting's first two minutes are in (without it only `away` or `at_desk`). `yawns`, this sitting's yawns, added 2026-10-27, optional and left out at 0 (eyes with `LAMP_EYES_YAWN=on`, #3709; 0 while away). Said by the eyes with `LAMP_ACTIVITY=on`; nothing while they are not looking. Read by Stretch break. `activity_topics()` lists it
+What the face at the desk shows, against the person's own sitting (#1678, eyes.md): `state` (`away`, `at_desk`, `leaning_in`, `head_down`; `leaning_back` and `sitting_low` were dropped after lamp-75c9's sitting), `for_s`, how long it has held, `sitting_s`, the sitting's length (0 while away), and `baseline`, whether the sitting's first two minutes are in (without it only `away` or `at_desk`). `yawns`, this sitting's yawns, added 2026-10-27, optional and left out at 0 (#3709; always 0 now: the eyes no longer count yawns, `LAMP_EYES_YAWN` was deleted). Said by the eyes with `LAMP_ACTIVITY=on`; nothing while they are not looking. Read by Stretch break. `activity_topics()` lists it
 
 - **Published by:** Eyes, with `LAMP_ACTIVITY=on`; the eyes, with `LAMP_ACTIVITY=on`, from their looks (eyes.md)
 - **Listened to by:** `lamp-skills` (Stretch break waits for a look up); "watches you leave" (#1669); with `LAMP_DESK_TIME=on`, the wellbeing notes' `{sitting}` and the voice's `desk_time`, the current sitting only, told only when asked (#7694, second-voice.md)
@@ -1831,7 +1901,7 @@ Fields of `RoomActivity` (`crates/msgs/src/activity.rs`):
 | `for_s` | integer | s | How long `state` has held, in whole seconds. |
 | `sitting_s` | integer | s | How long this sitting has lasted, from its first face, a gap under `RoomActivity::SITTING_GAP_S` forgiven; 0 while away. |
 | `baseline` | boolean | — | Whether the sitting's baseline is in, so that leaning in and head down can be said at all. |
-| `yawns` | integer (may be absent) | counts | This sitting's yawns, as the eyes count them (`LAMP_EYES_YAWN`, #3709); 0 while away, or when they are not counted. |
+| `yawns` | integer (may be absent) | — | This sitting's yawns (#3709): always 0 now, the eyes no longer count them (`LAMP_EYES_YAWN` was deleted); the field stays so a skill that reads it still parses. |
 
 Example values (made up from the type, not from a lamp):
 
@@ -1952,7 +2022,7 @@ The conversation: the voice's state and turns, what it heard and said, and the s
 | [`voice/playout`](#topic-voice-playout) | `lamp_msgs/VoicePlayout` | event | at least every 20 ms; each good for 200 ms | none in 4 s | Committed speaker interval and its level, with cancellation identity |
 | [`voice/privacy`](#topic-voice-privacy) | `lamp_msgs/MicrophonePrivacy` | latest | at least every 10 ms; each good for 50 ms | 92 a second | Voice controller identity, microphone generation, original physical acquisition, expiry, capture permission and known/unknown physical mute |
 | [`voice/progress`](#topic-voice-progress) | `lamp_msgs/VoiceProgress` | latest | at least every 100 ms; each good for 500 ms | 13 a second | Optional complete timing heartbeat with a positive audio generation and explicit resumable hold |
-| [`voice/remarked`](#topic-voice-remarked) | `lamp_msgs/VoiceRemarked` | event | as it happens | not seen on the lamp read | A line the voice held as a remark about the lamp in a busy room, its request's number alone, never its words (#4175). |
+| [`voice/remarked`](#topic-voice-remarked) | `lamp_msgs/VoiceRemarked` | event | as it happens | not seen on the lamp read | The request number of a held remark. |
 | [`voice/said`](#topic-voice-said) | `lamp_msgs/Speech` | event | as it happens | none in 4 s | Text, whether it is finished, and the locale and the request's number if known. |
 | [`voice/sound`](#topic-voice-sound) | `lamp_msgs/VoiceSound` | event | at least every 20 ms; each good for 200 ms | none in 4 s | Optional committed playout interval belonging to one matching audio generation |
 | [`voice/state`](#topic-voice-state) | `lamp_msgs/VoiceState` | latest | at least every 1 s | 1.2 a second | Resting, listening, thinking or speaking |
@@ -2268,7 +2338,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `lamp_msgs/VoiceExchange` v1 · **Kind** event · **Rate** as it happens · **Seen** none in 4 s
 
-A turn's exchange with the second voice's model (#9211), once the turn ends, for a turn the lamp answered or that failed on its way (never one held back or declined): `request`; `calls`, each tool called in the order called (at most 16, `EXCHANGE_MOST_CALLS`), its `name` (1..40 bytes of lowercase letters, digits and `_`) and, in the words copy only, its `args` and `result`; the stages as the session's `answer_stages` has them, `words_ms`, `cue_ms`, `chat_first_ms`, `first_answer_audio_ms`, each when known; and, in the words copy only, `sent` (round 1's person's line as sent to the model) and `reply` (the model's whole reply). Each piece of words is `{text, cut}`, at most 2,048 bytes (`EXCHANGE_MOST_BYTES`), cut on a whole character, `cut: true` when it was. On the bus it never carries words (`without_words()`): the words copy goes only to lamp-peek's words socket, while its monitor flag is there, to a listener the kernel names `lamp-peek.service` (`lamp_ipc::monitor`, peek.md). No skill may read it (`lamp-skills` `NEVER_READ`). `turn_topics()` lists it
+A turn's exchange with the second voice's model (#9211), once the turn ends, for a turn the lamp answered or that failed on its way (never one held back or declined): `request`; `calls`, each tool called in the order called (at most 16, `EXCHANGE_MOST_CALLS`), its `name` (1..40 bytes of lowercase letters, digits and `_`) and, in the words copy only, its `args` and `result`; the stages as the session's `answer_stages` has them, `words_ms`, `cue_ms`, `chat_first_ms`, `first_answer_audio_ms`, each when known; and, in the words copy only, `sent` (round 1's person's line as sent to the model) and `reply` (the model's whole reply). Each piece of words is `{text, cut}`, at most 2,048 bytes (`EXCHANGE_MOST_BYTES`), cut on a whole character, `cut: true` when it was. On the bus it never carries words (`without_words()`): the words copy goes only to lamp-peek's words socket, while it is in monitor mode (`peek/monitor`), to a listener the kernel names `lamp-peek.service` (`lamp_ipc::monitor`, peek.md). No skill may read it (`lamp-skills` `NEVER_READ`). `turn_topics()` lists it
 
 - **Published by:** The second voice, with the bus on
 - **Listened to by:** not said in docs/bus.md
@@ -2395,7 +2465,7 @@ Example values (made up from the type, not from a lamp):
 
 Ready, or unavailable with one of seven kinds of reason
 
-- **Published by:** Voice, with `LAMP_BUS=on` and `LAMP_VOICE_LINK=on` (#830): unavailable once down for 5 s, reason `transport`
+- **Published by:** Voice, with `LAMP_BUS=on` (#830): unavailable once down for 5 s, reason `transport`
 - **Listened to by:** not said in docs/bus.md
 
 Fields of `VoiceLink` (`crates/msgs/src/lib.rs`):
@@ -2420,7 +2490,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `lamp_msgs/VoiceMute` v1 · **Kind** latest · **Rate** at least every 1 s; each good for 3 s · **Seen** 1 a second
 
-Whether the voice's software mute is on (`muted`), and why: `reason: "sleep"` when a hold (the head's, the button's or the base's, #9036) or a spoken "go to sleep" put the lamp to sleep, absent for the restart guard's or an older build's mute (#711). Only while muted, `muted_by` (#4332) says who or what muted it: `sleep`, `button` (a mute with no reason an older build's hold left; since #9036 a hold is a `sleep`), `restart_guard` (`HandControls::restored_after_fault`) or `unreadable` (a record read as muted because the voice couldn't trust it); `lamp-cloud`'s `mic.get` passes it on. It's a field, not new `reason`s: a `reason` an older reader doesn't know fails its parse, a field it doesn't know is skipped, and a voice before it says none. `control: true`, only while muted, when a paired computer holds a mute through lamp-control (`listen.set false`), alone (then with no `muted_by`: an older reader reads the mute as it always was) or beside the person's; for the same reason a field and not a `muted_by` value, which an older reader would refuse. Said by the voice with `LAMP_HEAD_TOUCH=on` and `--controls-mute`, when it changes and every second; Expression's `--head-touch` sleeps from it. `mute_topics()` lists it. Not the physical slide. Only while asleep, `hears_name: true` (migrate-P2, `LAMP_SLEEP_HEARS_NAME`) says the sleep's capture runs and it still listens for its name alone; written only when true, refused by `check()` without a sleep's mute, and skipped by a reader before it, so the sleep reads as before.
+Whether the voice's software mute is on (`muted`), and why: `reason: "sleep"` when a hold (the head's, the button's or the base's, #9036) or a spoken "go to sleep" put the lamp to sleep, absent for the restart guard's or an older build's mute (#711). Only while muted, `muted_by` (#4332) says who or what muted it: `sleep`, `button` (a mute with no reason an older build's hold left; since #9036 a hold is a `sleep`), `restart_guard` (`HandControls::restored_after_fault`) or `unreadable` (a record read as muted because the voice couldn't trust it); `lamp-cloud`'s `mic.get` passes it on. It's a field, not new `reason`s: a `reason` an older reader doesn't know fails its parse, a field it doesn't know is skipped, and a voice before it says none. `control: true`, only while muted, when a paired computer holds a mute through lamp-control (`listen.set false`), alone (then with no `muted_by`: an older reader reads the mute as it always was) or beside the person's; for the same reason a field and not a `muted_by` value, which an older reader would refuse. Said by the voice with `LAMP_HEAD_TOUCH=on` and `--controls-mute`, when it changes and every second; Expression's `--head-touch` sleeps from it. `mute_topics()` lists it. Not the physical slide. Older voices may send `hears_name: true` only while asleep. The current voice omits it (false).
 
 Fields of `VoiceMute` (`crates/msgs/src/lib.rs`):
 
@@ -2430,7 +2500,7 @@ Fields of `VoiceMute` (`crates/msgs/src/lib.rs`):
 | `reason` | one of `sleep` (may be absent) | — | Only while muted; absent is the mute's present meaning. |
 | `muted_by` | one of `sleep`, `button`, `restart_guard`, `unreadable` (may be absent) | — | Only while muted: who or what muted it (#4332). |
 | `control` | boolean (may be absent) | — | Only while muted: a paired computer holds a mute through lamp-control (`listen.set false`, `docs/control.md`), alone or under the person's. |
-| `hears_name` | boolean (may be absent) | — | Only while asleep from a hand held on the head: the lamp still listens for its name, and for nothing else, until the privacy slide closes (migrate-P2, `LAMP_SLEEP_HEARS_NAME`). |
+| `hears_name` | boolean (may be absent) | — | Legacy sleep status. |
 
 Example values (made up from the type, not from a lamp):
 
@@ -2581,10 +2651,10 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `lamp_msgs/VoiceRemarked` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-A line the voice held as a remark about the lamp in a busy room, its request's number alone, never its words (#4175). Said by the second route with `LAMP_REMARK_ABOUT_IT=on`, as `voice/turn` says `held_back` for it; read by Expression with `LAMP_REMARK_GLANCE=on` for one small glance (expression.md)
+The request number of a held remark. Expression ignores it.
 
-- **Published by:** the voice, one for each remark about the lamp it holds in a busy room (`LAMP_REMARK_ABOUT_IT`)
-- **Listened to by:** Expression, with `LAMP_REMARK_GLANCE=on`: one glance
+- **Published by:** Voice can publish a request number for a held remark.
+- **Listened to by:** No expression response
 
 Fields of `VoiceRemarked` (`crates/msgs/src/lib.rs`):
 
@@ -2739,9 +2809,9 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `lamp_msgs/VoiceTone` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-A line's request, its arousal (calm -1 to lively +1) and how sure, from its prosody against the person's baseline, and its words' valence (down -1 to glad +1) when a word says it. Said by the voice with `LAMP_VOICE_TONE=on` (voice-tone.md). `tone_topics()` lists it
+A line's request, its arousal (calm -1 to lively +1) and how sure, from its prosody against the person's baseline, and its words' valence (down -1 to glad +1) when a word says it. Retained for compatibility. The voice no longer publishes it. `tone_topics()` lists it
 
-- **Published by:** Voice, with `LAMP_VOICE_TONE=on`
+- **Published by:** Legacy topic, no current publisher
 - **Listened to by:** not said in docs/bus.md
 
 Fields of `VoiceTone` (`crates/msgs/src/lib.rs`):
@@ -3005,6 +3075,7 @@ The ring: the light asked for, the light shown, and who outranks whom.
 | [`light/state`](#topic-light-state) | `lamp_msgs/Light` | latest | at least every 1 s | 1.2 a second | The ring's base setting, the light as it was set (by voice, the app, `actions/call`); a program's `lamp.light()` doesn't show here, only in `light/drawn`. |
 | [`light/test`](#topic-light-test) | `json` | unknown | — | none in 4 s | `Light::TOPICS` names the first two; `light/test` is the self-test's (`lamp_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light (`lamp_actions::light::DRAWN`). |
 | [`output/caps`](#topic-output-caps) | `lamp_msgs/OutputCaps` | latest | at least every 1 s; each good for 3 s | 1.2 a second | Actions session, persisted revision and up to eight source-owned light/volume ceilings |
+| [`ring/unplug_state`](#topic-ring-unplug_state) | `json` | latest | while the ring shows it: each value lasts 500 ms | not seen on the lamp read | Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. |
 
 <a id="topic-light-command"></a>
 
@@ -3312,6 +3383,19 @@ Example values (made up from the type, not from a lamp):
 }
 ```
 
+<a id="topic-ring-unplug_state"></a>
+
+### `ring/unplug_state`
+
+**Type** `json` · **Kind** latest · **Rate** while the ring shows it: each value lasts 500 ms · **Seen** not seen on the lamp read
+
+Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. That is a request, a cancel or a first declaration of the topic; do not publish on it from a program. On in the product, but a part makes this topic's folder only when it first publishes, so a lamp lists it from the first fold the body confirmed ready until the lamp restarts (a confirmed fold turns the product lamp off), and nothing holds it before.
+
+The ring's receipt that it drew the unplug picture, after its writer accepted the frame: `{request, asleep: true}`.
+
+- **Published by:** the voice's ring writer
+- **Listened to by:** the unplug skill
+
 ## Brain
 
 Deciding, remembering and working: the policy, the world, tasks, skills, apps, the schedule and memory.
@@ -3357,7 +3441,7 @@ Deciding, remembering and working: the policy, the world, tasks, skills, apps, t
 | [`tasks/status`](#topic-tasks-status) | `lamp_msgs/TaskStatus` | latest | as it happens | 1 in 4 s | How each piece of work handed over is going (tasks.md): the store, the run of the tasks part that counted the changes (counts begin again at each run), and for each task its engine, `AgentState`, s… |
 | [`tasks/step`](#topic-tasks-step) | `lamp_msgs/TaskStep` | event | as it happens | none in 4 s | One step an agent took on a task handed over (#7267): the task's number (as `tasks/status` and `voice/decision` give it), its engine, the step's number from 1, or 0 for the task's prompt (#9211), w… |
 | [`think/slow/events`](#topic-think-slow-events) | `json` | event | as a job goes | none in 4 s | Events of a job handed to the lamp's agent with `think/slow`, made by the bridge (`dev/bridge/src/slow.rs`). |
-| [`world/state`](#topic-world-state) | `lamp_msgs/WorldState` | latest | at least every 1 s; each good for 3 s | none in 4 s | One snapshot of the moment from lamp-world (world.md, #9154), off unless `LAMP_WORLD=on`: `people_in_view`, `known_in_view` (a count, never who, never more than `people_in_view`) and `facing_lamp`;… |
+| [`world/state`](#topic-world-state) | `lamp_msgs/WorldState` | latest | at least every 1 s; each good for 3 s | none in 4 s | One snapshot of the moment from lamp-world (world.md, #9154): `people_in_view`, `known_in_view` (a count, never who, never more than `people_in_vie`… |
 
 <a id="topic-actions-coverage"></a>
 
@@ -3656,7 +3740,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `lamp_msgs/AppHelps` v1 · **Kind** latest · **Rate** at least every 10 s; each good for 30 s · **Seen** 2 in 4 s
 
-The help of every installed app with one, started or not (each manifest's `help`, by language key, `en` always there, at most 8 languages of at most 300 bytes, tidied to one line: no double quotes, markup or links; an app whose help holds a backslash, zero-width or bidi character is left out; at most 32 apps and 48,000 bytes); written by lamp-control every 5 s, read by the voice only with `LAMP_APP_HELP=on` for `app_help`; local, no audio (#7415, apps.md)
+The help of every installed app with one, started or not (each manifest's `help`, by language key, `en` always there, at most 8 languages of at most 300 bytes, tidied to one line: no double quotes, markup or links; an app whose help holds a backslash, zero-width or bidi character is left out; at most 32 apps and 48,000 bytes); written by lamp-control every 5 s, read by the voice for `app_help`; local, no audio (#7415, apps.md)
 
 Fields of `AppHelps` (`crates/msgs/src/app_help.rs`):
 
@@ -3685,7 +3769,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `lamp_msgs/InstalledApps` v1 · **Kind** latest · **Rate** at least every 10 s; each good for 30 s · **Seen** not seen on the lamp read
 
-Every installed app, started or not: its manifest name, its title tidied (1 to 40 characters) and, when its English `help` passes the Store's rules, a one-line summary of what it does (`app_installed::summary_of`: the help tidied, its first sentence, at most 120 characters cut at a word); at most 32 apps; written by lamp-control every 5 s, read by the voice only with `LAMP_APP_KNOWN=on` (the titles join speech to text's key terms, a running app's summary is told beside its title in the app tools' section); a topic of its own, so neither side one build apart changes; local, no audio (the owner's ask of 30 Nov, app-tools.md)
+Every installed app, started or not: its manifest name, its title tidied (1 to 40 characters) and, when its English `help` passes the Store's rules, a one-line summary of what it does (`app_installed::summary_of`: the help tidied, its first sentence, at most 120 characters cut at a word); at most 32 apps; written by lamp-control every 5 s, local, no audio
 
 Fields of `InstalledApps` (`crates/msgs/src/app_installed.rs`):
 
@@ -3819,7 +3903,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `lamp_msgs/AppTools` v1 · **Kind** latest · **Rate** at least every 5 s; each good for 30 s · **Seen** 2 in 4 s
 
-The tools of the apps running now, each with a session open: the app's name, title, session start and its checked tools (at most 8, the Store's checks: name, plain-words description, schema subset, `outside`); written by lamp-control, read by the voice behind `LAMP_APP_TOOLS`; local, no audio (#8406)
+The tools of the apps running now, each with a session open: the app's name, title, session start and its checked tools (at most 8, the Store's checks: name, plain-words description, schema subset, `outside`); written by lamp-control, read by the voice; local, no audio (#8406)
 
 Fields of `AppTools` (`crates/msgs/src/app_tools.rs`):
 
@@ -4168,7 +4252,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `lamp_msgs/MemoryForgot` v1 · **Kind** event · **Rate** as it happens · **Seen** none in 4 s
 
-Memory has forgotten everything it kept under a person, asked by the app or by voice: the person's id only, or none for every person (memory.md). Said by memory with `--bus-root`, after the asker's answer; read by the voice's tone baselines. `check()` takes memory's own ids only (`p-…`, its `r-…` twin, `everyone`), never another slug, which could be a name. `memory_topics()` lists it
+Memory has forgotten everything it kept under a person, asked by the app or by voice: the person's id only, or none for every person (memory.md). Said by memory with `--bus-root`, after the asker's answer; read by the second route for conversation summaries. `check()` takes memory's own ids only (`p-…`, its `r-…` twin, `everyone`), never another slug, which could be a name. `memory_topics()` lists it
 
 - **Published by:** Memory, with `--bus-root`
 - **Listened to by:** not said in docs/bus.md
@@ -4579,7 +4663,7 @@ Example values (made up from the type, not from a lamp):
 How each piece of work handed over is going (tasks.md): the store, the run of the tasks part that counted the changes (counts begin again at each run), and for each task its engine, `AgentState`, seconds at it, when last active, when read, how many times its progress line changed, whether it changed at this read, the share of it that is new, and the `Sign`s new in it and seen in it; and the tasks watched whose progress has not been read yet (`unread`, added 2026-10-15, left out when none); and the tasks let go because their agent settled, for two minutes after, with that state (`settled`, `TaskSettled`, added 2026-10-16 for Task news, #1021, left out when none). Never the agent's words
 
 - **Published by:** `lamp-tasks serve --progress`
-- **Listened to by:** The policy's progress question (`lamp-policy --progress`); the voice's task news, for a task newly settled (#560, tasks.md, "Telling") and, with `LAMP_PROGRESS_NEWS=on` or `still`, for progress and the still-working beats; `lamp-peek`'s Tasks section and overview, read as the kept value (peek.md, #7208)
+- **Listened to by:** The policy's progress question (`lamp-policy --progress`); the voice's task news, for a task newly settled (#560, tasks.md, "Telling") and, with `LAMP_PROGRESS_NEWS=on`, for policy progress; `lamp-peek`'s Tasks section and overview, read as the kept value (peek.md, #7208)
 
 Fields of `TaskStatus` (`crates/msgs/src/tasks.rs`):
 
@@ -4637,9 +4721,9 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `lamp_msgs/TaskStep` v2 · **Kind** event · **Rate** as it happens · **Seen** none in 4 s
 
-One step an agent took on a task handed over (#7267): the task's number (as `tasks/status` and `voice/decision` give it), its engine, the step's number from 1, or 0 for the task's prompt (#9211), when the engine wrote it (the prompt: when it was handed over), its `kind` (`call`, `reply`, `error`, or `prompt` for step 0 and only it; `VERSION` 2 since #9211), the tool called (at most 40 bytes), the start of its `args` (at most 120 bytes) and of its `result` (at most 120 bytes for a call or an error, 4,096 for a reply, the agent's answer, or a prompt, `TASK_STEP_MOST_ANSWER_BYTES`), each cut on a whole character (`cut_whole_chars`), `ok` when the transcript says, and `store_id`, the task's store (32 lowercase hex; absent from a lamp-tasks before #9130, and a reader that routes a step privately takes one without it as no task's). On the bus `args` and `result` are always empty (`without_words()`, #9211): the words go only to lamp-peek's words socket in monitor mode (`lamp_ipc::monitor`, peek.md). Its publisher, `lamp-tasks`, reads steps while lamp-peek's monitor flag is there or with `LAMP_TASKS_STEPS=on`, off unless set (#9211) (tasks.md, "An agent's steps"). No skill may read it (`lamp-skills` `NEVER_READ`). `tasks_topics()` lists it
+One step an agent took on a task handed over (#7267): the task's number (as `tasks/status` and `voice/decision` give it), its engine, the step's number from 1, or 0 for the task's prompt (#9211), when the engine wrote it (the prompt: when it was handed over), its `kind` (`call`, `reply`, `error`, or `prompt` for step 0 and only it; `VERSION` 2 since #9211), the tool called (at most 40 bytes), the start of its `args` (at most 120 bytes) and of its `result` (at most 120 bytes for a call or an error, 4,096 for a reply, the agent's answer, or a prompt, `TASK_STEP_MOST_ANSWER_BYTES`), each cut on a whole character (`cut_whole_chars`), `ok` when the transcript says, and `store_id`, the task's store (32 lowercase hex; absent from a lamp-tasks before #9130, and a reader that routes a step privately takes one without it as no task's). On the bus `args` and `result` are always empty (`without_words()`, #9211): the words go only to lamp-peek's words socket in monitor mode (`lamp_ipc::monitor`, peek.md). Its publisher, `lamp-tasks`, reads steps while lamp-peek is in monitor mode (`peek/monitor`) or with `LAMP_TASKS_STEPS=on`, off unless set (#9211) (tasks.md, "An agent's steps"). No skill may read it (`lamp-skills` `NEVER_READ`). `tasks_topics()` lists it
 
-- **Published by:** `lamp-tasks serve` while lamp-peek's monitor flag is there, or with `LAMP_TASKS_STEPS=on` (off unless set, off in the product; #9211): a watched OpenClaw task's prompt as handed over (step 0, `prompt`, once a run, #9211) and its steps read from its session in OpenClaw's SQLite (read-only) every second, from its own `seq` on; a call twice, running then with its result, the latest per `(task, n)` winning; at most 50 a task; never a skill's to read (tasks.md, "An agent's steps", #7267)
+- **Published by:** `lamp-tasks serve` while lamp-peek is in monitor mode (`peek/monitor`), or with `LAMP_TASKS_STEPS=on` (off unless set, off in the product; #9211): a watched OpenClaw task's prompt as handed over (step 0, `prompt`, once a run, #9211) and its steps read from its session in OpenClaw's SQLite (read-only) every second, from its own `seq` on; a call twice, running then with its result, the latest per `(task, n)` winning; at most 50 a task; never a skill's to read (tasks.md, "An agent's steps", #7267)
 - **Listened to by:** `lamp-peek`, in every mode. Never words on the bus since #9211: a step's arguments, result, reply (the agent's answer, up to 4,096 bytes) and prompt (up to 4,096) go only to lamp-peek's words socket in monitor mode, as `voice/exchange`'s do
 
 Fields of `TaskStep` (`crates/msgs/src/tasks.rs`):
@@ -4691,7 +4775,7 @@ Events of a job handed to the lamp's agent with `think/slow`, made by the bridge
 
 **Type** `lamp_msgs/WorldState` v1 · **Kind** latest · **Rate** at least every 1 s; each good for 3 s · **Seen** none in 4 s
 
-One snapshot of the moment from lamp-world (world.md, #9154), off unless `LAMP_WORLD=on`: `people_in_view`, `known_in_view` (a count, never who, never more than `people_in_view`) and `facing_lamp`; `someone_talking`, `talking_to` (`lamp`, `each_other` or `unknown`) and `voices_recent` (0, 1 or 2); `lamp_last_spoke_ms_ago` and `lamp_last_spoke_kind` (`answer`, `reminder`, `greeting` or `other`), both absent until it has spoken; `conversation_open` and `window_left_ms` (the voice's 20 s window, after answers and after its own reminders); `tasks_running`; `privacy` (`open`, `closed` or `unknown`, never guessed open); `muted`; `quiet_hours`; `room`; `at_ms` and `seq`. Counts and states only: no field is text
+One snapshot of the moment from lamp-world (world.md, #9154): `people_in_view`, `known_in_view` (a count, never who, never more than `people_in_view`) and `facing_lamp`; `someone_talking`, `talking_to` (`lamp`, `each_other` or `unknown`) and `voices_recent` (0, 1 or 2); `lamp_last_spoke_ms_ago` and `lamp_last_spoke_kind` (`answer`, `reminder`, `greeting` or `other`), both absent until it has spoken; `conversation_open` and `window_left_ms` (the voice's 20 s window, after answers and after its own reminders); `tasks_running`; `privacy` (`open`, `closed` or `unknown`, never guessed open); `muted`; `quiet_hours`; `room`; `at_ms` and `seq`. Counts and states only: no field is text
 
 Fields of `WorldState` (`crates/msgs/src/world.rs`):
 
@@ -4710,7 +4794,7 @@ Fields of `WorldState` (`crates/msgs/src/world.rs`):
 | `tasks_running` | integer | — | Agent tasks working, starting or installing now. |
 | `privacy` | one of `open`, `closed`, `unknown` | — | — |
 | `muted` | boolean | — | The voice's own mute (`voice/mute`), apart from the slide. |
-| `quiet_hours` | boolean | — | The lamp's quiet hours (22:00 to 07:00 in its own zone, `lamp_local_time::quiet_hours`). |
+| `quiet_hours` | boolean | — | The lamp's quiet hours (the owner's quiet hours from the app, off by default, in its own zone, `lamp_local_time::quiet_hours`). |
 | `room` | one of `unknown`, `quiet`, `busy` | — | — |
 | `at_ms` | integer | ms | When the snapshot was made, in ms of the lamp's monotonic clock. |
 | `seq` | integer | — | The snapshot's number since lamp-world began, from 1. |
@@ -4779,7 +4863,7 @@ Health, heat, power, updates and the lamp's own state.
 
 | Topic | Type | Kind | Rate | Seen | What it is |
 |---|---|---|---|---|---|
-| [`account/state`](#topic-account-state) | `lamp_msgs/AccountState` | latest | at least every 5 s; each good for 15 s | 2 in 4 s | Whether this lamp's login is no longer accepted (`signed_out`) and how long that has lasted (`for_s`), said by `lamp-cloud` with `LAMP_SIGNED_OUT=on` or `LAMP_SERVICES=on` and read by the voice (he… |
+| [`account/state`](#topic-account-state) | `lamp_msgs/AccountState` | latest | at least every 5 s; each good for 15 s | 2 in 4 s | Whether this lamp's login is no longer accepted (`signed_out`) and how long that has lasted (`for_s`), said by `lamp-cloud` with `LAMP_SERVICES=on` and read by the voice to remove the owner's kept… |
 | [`board/heat`](#topic-board-heat) | `lamp_msgs/BoardHeat` | latest | at least every 5 s; each good for 15 s | 1 in 4 s | How hot the board is for the work that can wait (#7879, health.md): `level` (`ok`, `warm` or `hot`, with hysteresis), `zone` (the hotter processor zone), its temperature `c` and `trip_c`, where tha… |
 | [`board/state`](#topic-board-state) | `lamp_msgs/BoardState` | latest | at least every 5 s; each good for 15 s | 1 in 4 s | The computer's numbers: each temperature by sensor (°C), load per processor, memory in use and disk free as fractions, uptime, and the Wi-Fi signal and whether the clock is set if they could be asked |
 | [`diagnostics`](#topic-diagnostics) | `lamp_msgs/Diagnostic` | event | at least every 1 s | 19 a second | — |
@@ -4800,9 +4884,9 @@ Health, heat, power, updates and the lamp's own state.
 
 **Type** `lamp_msgs/AccountState` v1 · **Kind** latest · **Rate** at least every 5 s; each good for 15 s · **Seen** 2 in 4 s
 
-Whether this lamp's login is no longer accepted (`signed_out`) and how long that has lasted (`for_s`), said by `lamp-cloud` with `LAMP_SIGNED_OUT=on` or `LAMP_SERVICES=on` and read by the voice (held turns with `LAMP_SIGNED_OUT=on`; the owner's kept voice print removed) (cloud.md, "Signed out"). Past its lifespan or absent means signed in
+Whether this lamp's login is no longer accepted (`signed_out`) and how long that has lasted (`for_s`), said by `lamp-cloud` with `LAMP_SERVICES=on` and read by the voice to remove the owner's kept voice print on sign-out (cloud.md, "Signed out"). Past its lifespan or absent means signed in
 
-- **Published by:** `lamp-cloud`, with `LAMP_SIGNED_OUT=on` or `LAMP_SERVICES=on`
+- **Published by:** `lamp-cloud`, with `LAMP_SERVICES=on`
 - **Listened to by:** not said in docs/bus.md
 
 Fields of `AccountState` (`crates/msgs/src/account.rs`):
@@ -4810,7 +4894,7 @@ Fields of `AccountState` (`crates/msgs/src/account.rs`):
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
 | `signed_out` | boolean | — | — |
-| `for_s` | integer (may be absent) | s | How long this signed-out spell has lasted, in seconds; kept across a restart, so a restarted voice can tell a new spell from one already said. |
+| `for_s` | integer (may be absent) | s | How long this signed-out spell has lasted, in seconds; kept across a restart. |
 
 Example values (made up from the type, not from a lamp):
 
@@ -4935,7 +5019,7 @@ Example values (made up from the type, not from a lamp):
 
 Never through the bridge: what the lamp did, and why, stays on the lamp (#7757), so no client is told of this topic. It is for the lamp's own parts.
 
-One outward action the lamp took, with its reason: who decided (the part and the skill or rule), what (spoke, moved, lit, started a task), a short fact in plain words as the reason (at most 120 characters; what the lamp measured or decided, never a word a person said), when and how it went (done, refused, cut); local, kept in memory for an hour (200 at most) by the voice, nothing else reads it (#7757)
+One outward action the lamp took, with its reason: who decided (the part and the skill or rule), what (spoke, moved, lit, started a task), a short fact in plain words as the reason (at most 120 characters; what the lamp measured or decided, never a word a person said), when and how it went (done, refused, cut); local, no action history kept by the voice (#7757)
 
 Fields of `LampDid` (`crates/msgs/src/lamp_did.rs`):
 
@@ -5191,7 +5275,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `lamp_msgs/EngineInstallAsk` v1 · **Kind** event · **Rate** as it happens · **Seen** none in 4 s
 
-The app's install of a missing agent (#6240, cloud.md, "The lamp's agents"): `{"engine": "hermes"}`. Said once by lamp-cloud for each `engines.install` it takes (with `LAMP_APP_ENGINES=on` and the agent `not_installed` or `failed` in `update/status`), at most once a minute (`EngineInstallAsk::AGAIN_AFTER`); read by `lamp-update serve --apply on` with its own `LAMP_APP_ENGINES=on`, beside `update/check`: a tap for Hermes, on and missing or failed, ends the wait between rounds and lets the next round start its install past the quiet stretch and clock windows; any other is dropped with a journal line. Nothing is kept, so a lamp-update that starts later reads no old one
+The app's install of a missing agent (#6240, cloud.md, "The lamp's agents"): `{"engine": "hermes"}`. Said once by lamp-cloud for each `engines.install` it takes (with the agent `not_installed` or `failed` in `update/status`), at most once a minute (`EngineInstallAsk::AGAIN_AFTER`); read by `lamp-update serve --apply on` beside `update/check`: a tap for Hermes, on and missing or failed, ends the wait between rounds and lets the next round start its install past the quiet stretch and clock windows; any other is dropped with a journal line. Nothing is kept, so a lamp-update that starts later reads no old one
 
 Fields of `EngineInstallAsk` (`crates/msgs/src/lib.rs`):
 
@@ -5213,7 +5297,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `lamp_msgs/UpdateStatus` v1 · **Kind** latest · **Rate** at least every 60 s; each good for 180 s · **Seen** 1 in 4 s
 
-What lamp-update is doing and last did: the running build, `now` (`idle`, `checking`, `fetching`, `switching`, `watching`, `restoring`) and the last round's outcome by name, build and time, with no reason text; for a round that refused, failed, rolled back, was unreachable or found no quiet moment, a fixed name for where it stopped (`reason`, `UpdateResult::REASONS`: the phase it was in, or `models`), and when the round began (`started_at_unix_ms`), both absent for a round that ended before its first phase and for a value read back from the records at start; while a round runs, `round` (`UpdateRound`, #5473): when the round and its current phase began, and the build it goes to once read (`target`), absent when `idle`; with lamp-update's `LAMP_APP_ENGINES=on`, `engines` (#6240): the lamp's agents by name (`hermes`, and `openclaw` while its install record is there and `LAMP_OPENCLAW_ON_LAMP` is not `off`), each an `EngineInstall` (`state` one of `EngineInstall::STATES`, `version` with `installed`, `reason` with `failed`, one of `EngineInstall::REASONS`, `at_unix_ms` the install record's), absent with the switch off; `refused` (`UpdateRefused`, #6266): the newest refused build newer than the one running, `{sequence, reason, at_unix_ms}`, `reason` one of `UpdateRefused::REASONS` (`cut_short`, `held`, `part_unwell`, `other`) and never the text, absent when none is; said at each phase by a round that acts, read by lamp-cloud for the app (#2194, cloud.md)
+What lamp-update is doing and last did: the running build, `now` (`idle`, `checking`, `fetching`, `switching`, `watching`, `restoring`) and the last round's outcome by name, build and time, with no reason text; for a round that refused, failed, rolled back, was unreachable or found no quiet moment, a fixed name for where it stopped (`reason`, `UpdateResult::REASONS`: the phase it was in, or `models`), and when the round began (`started_at_unix_ms`), both absent for a round that ended before its first phase and for a value read back from the records at start; while a round runs, `round` (`UpdateRound`, #5473): when the round and its current phase began, and the build it goes to once read (`target`), absent when `idle`; `engines` (#6240): the lamp's agents by name (`hermes`, and `openclaw` while its install record is there), each an `EngineInstall` (`state` one of `EngineInstall::STATES`, `version` with `installed`, `reason` with `failed`, one of `EngineInstall::REASONS`, `at_unix_ms` the install record's), absent with the switch off; `refused` (`UpdateRefused`, #6266): the newest refused build newer than the one running, `{sequence, reason, at_unix_ms}`, `reason` one of `UpdateRefused::REASONS` (`cut_short`, `held`, `part_unwell`, `other`) and never the text, absent when none is; said at each phase by a round that acts, read by lamp-cloud for the app (#2194, cloud.md)
 
 Fields of `UpdateStatus` (`crates/msgs/src/lib.rs`):
 
@@ -5224,7 +5308,7 @@ Fields of `UpdateStatus` (`crates/msgs/src/lib.rs`):
 | `last` | object, see [`UpdateResult`](#type-updateresult) (may be absent) | — | — |
 | `harness` | object, see [`HarnessInstall`](#type-harnessinstall) (may be absent) | — | Harness put on the lamp before its sign-in (#5197): only with `LAMP_HARNESS_AT_ONBOARDING=on` (on a product lamp, also with it unset: the build's default), else absent, so the app shows no Harness… |
 | `round` | object, see [`UpdateRound`](#type-updateround) (may be absent) | — | The round under way (#5473), for the app's Software update screen: only while `now` is not `idle`, else absent. |
-| `engines` | object of object, see [`EngineInstall`](#type-engineinstall) (may be absent) | — | The agents (engines) the lamp's Harness has, by name (#6240): only with lamp-update's `LAMP_APP_ENGINES=on`, else absent. |
+| `engines` | object of object, see [`EngineInstall`](#type-engineinstall) (may be absent) | — | The agents (engines) the lamp's Harness has, by name (#6240): only said by lamp-update. |
 | `refused` | object, see [`UpdateRefused`](#type-updaterefused) (may be absent) | — | The newest build the lamp refused (put back and not tried again) that is newer than the one it runs (#6266), so the app can say that an update is blocked, and why, and offer a retry. |
 
 Example values (made up from the type, not from a lamp):
@@ -5276,6 +5360,36 @@ Example values (made up from the type, not from a lamp):
     "reason": "example",
     "at_unix_ms": 1
   }
+}
+```
+
+## Other
+
+Topics no group above takes.
+
+| Topic | Type | Kind | Rate | Seen | What it is |
+|---|---|---|---|---|---|
+| [`peek/monitor`](#topic-peek-monitor) | `lamp_msgs/PeekMonitor` | latest | at least every 5 s; each good for 15 s | not seen on the lamp read | Whether lamp-peek runs in monitor mode (`on`), said by lamp-peek every 5 s while it runs (on once its words socket listens; off at start in any other mode and when it stops), read by the voice and… |
+
+<a id="topic-peek-monitor"></a>
+
+### `peek/monitor`
+
+**Type** `lamp_msgs/PeekMonitor` v1 · **Kind** latest · **Rate** at least every 5 s; each good for 15 s · **Seen** not seen on the lamp read
+
+Whether lamp-peek runs in monitor mode (`on`), said by lamp-peek every 5 s while it runs (on once its words socket listens; off at start in any other mode and when it stops), read by the voice and lamp-tasks before each hand-over of a turn's words to lamp-peek's own socket, and by lamp-tasks for whether it reads its tasks' steps (peek.md, "Words in monitor mode"). Only the mode is on the bus, never a word. Past its lifespan or absent means off. A flag file beside the words socket until 12 Dec (#10152)
+
+Fields of `PeekMonitor` (`crates/msgs/src/peek_monitor.rs`):
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `on` | boolean | — | — |
+
+Example values (made up from the type, not from a lamp):
+
+```json
+{
+  "on": true
 }
 ```
 
@@ -5986,6 +6100,7 @@ A request for the final owner, never a microphone/camera permit or proof of appl
 | `factory_reset` | — |
 | `software_mute` | — |
 | `shutdown` | The primary button released after a hold in the shutdown window (`shutdown_hold`), only with `crate::SHUTDOWN_SWITCH` on: turn the lamp off. |
+| `open_setup` | The reset pinhole let go after a short press (`crate::setup_press`), only with `crate::SETUP_PRESS_SWITCH` on: open setup's hotspot so the Wi-Fi can be set again, nothing wiped. |
 
 <a id="type-touchsourcestate"></a>
 
@@ -6189,4 +6304,4 @@ A face's mouth, judged from its landmarks over the last second or so.
 |---|---|---|---|
 | `state` | one of `yes`, `no`, `unknown` | — | `yes`, `no`, or `unknown` when the face is too small, turned, too new, or its landmarks jitter too much to tell. |
 | `score` | number | — | How much the mouth moved, on the scale of what judged it (`from`): from YuNet's corners, beyond the landmarks' own jitter, in inter-ocular distances a look (`yes` from 0.02); from Face Mesh V2, the… |
-| `from` | one of `corners`, `mesh` (may be absent) | — | What judged it. |
+| `from` | one of `corners`, `mesh`, `heard` (may be absent) | — | What judged it. |

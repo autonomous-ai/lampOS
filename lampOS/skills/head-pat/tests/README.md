@@ -1,7 +1,7 @@
 # Head pat's tests
 
 **How they were made.** Not on a lamp: no lamp says `controls/pet` yet
-(#3997, `LAMP_HEAD_PET` is off everywhere). Each case's `.jsonl` files were
+(#3997). Each case's `.jsonl` files were
 written by a script in the format `lamp-bus record` writes: `controls/pet`
 as Controls says a pet (told apart, then every 100 ms, each good for
 500 ms, then `ended`); `voice/state` once a second; `expression/state`

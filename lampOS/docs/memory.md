@@ -36,22 +36,13 @@ value to the provider role; the complete gate remains pending. Its Mac client
 timings are in [the task 29 evidence](verification/memory-voice-host-20261014/README.md).
 See [the client contract and played scenes](memory-days.md#opt-in-voice-client-task-29).
 
-`--taste-rules` (with `--memory-days`, off unless given; plan C, step A,
-3 Nov) keeps a known person's plainly stated likes, dislikes and
-favourites about everyday things ("I love coffee", "tôi ghét sầu riêng") as
-observations in their own words, linked to the line, by code rules inside
-the write, with no model. Never health, diet, medicine, money or another
-person, never the lamp's words, the room's, a question or a maybe; a
-forget of the line or the observation takes both. See
-[memory-days.md](memory-days.md#tastes-kept-by-rule---taste-rules-plan-c-step-a).
-
 ## The process
 
 Its own process, so that the lamp talks on, without recalling earlier days,
 when this one has stopped, hung or crashed. Others ask over a Unix stream
 socket and never read its files.
 
-    lamp-memory --dir ABSOLUTE_DIR --socket ABSOLUTE_SOCKET_PATH [--keep-days N] [--utc-offset-minutes M | --zone system|NAME] [--memory-days [--taste-rules]] [--bus-root ABSOLUTE_DIR]
+    lamp-memory --dir ABSOLUTE_DIR --socket ABSOLUTE_SOCKET_PATH [--keep-days N] [--utc-offset-minutes M | --zone system|NAME] [--memory-days] [--bus-root ABSOLUTE_DIR]
 
 `--dir` is made with mode 0700 if missing, `--socket` with mode 0600, and a
 socket file nobody answers on is replaced. A relative path, an unknown option
@@ -217,8 +208,7 @@ the app (lamp-cloud's `faces.rs`) and one asked by voice
 - **A bus that can't be written to:** the journal says "a forget could not be
   told on the bus (memory/forgot)", and the publisher is made again at the
   next forget. Without `--bus-root`, nothing is told.
-- **Its readers:** the voice's tone baselines ([voice-tone.md](voice-tone.md)),
-  with `LAMP_VOICE_TONE=on`; and, with `LAMP_CONVERSATION_SUMMARY=on`, the
+- With `LAMP_CONVERSATION_SUMMARY=on`, the
   second route's conversation thread and running notes
   ([Talk notes](#talk-notes-and-the-running-summary)): a forget of a person,
   the room's or every person's drops them all and any note being made, as a
@@ -229,11 +219,18 @@ the app (lamp-cloud's `faces.rs`) and one asked by voice
   memory doesn't make), and each protocol's
   `only_a_forget_all_that_was_done_says_whose`.
 
-## Forgets reach the account's history (`LAMP_HISTORY_FORGET`)
+## Local forgets and account history
 
-With `LAMP_HISTORY_FORGET=on` (off unless set, in no unit; #7771), what a
-forget removes on the lamp is deleted from the conversation history the
-account keeps too (the lamp's cloud API, `POST …/history/turns/delete`).
+Voice no longer uploads exchanges or sends account deletion requests.
+Old settings for either operation have no effect, even when both are set.
+Forgetting on the lamp removes local data. It does not delete any copies
+previously uploaded by an older build.
+
+### Historical protocol (#7771)
+
+The following describes the older account integration for interpreting
+existing files and tests. The current voice worker starts neither service.
+
 - **What memory says:** with `--memory-days`, the answer to `forget`,
   `forget_last`, `forget_all`, `forget_said` and `exchanges_forget` names the
   exchanges it removed, by scope, each by its turn id on the account:
@@ -262,7 +259,7 @@ account keeps too (the lamp's cloud API, `POST …/history/turns/delete`).
   it deleted). What a wipe removed is told under the old epoch.
   `{"op":"history_epoch"}` answers `{"ok":true,"epoch":…}`, for the turn's
   save to make the same id.
-- **For the save** (`LAMP_HISTORY_SEND`, [memory-days.md](memory-days.md)):
+- **For the save** ([memory-days.md](memory-days.md)):
   `{"op":"history_issued"}` answers the epoch and each scope's last id given,
   `{"ok":true,"epoch":…,"issued":{"<scope>":<id>}}`, never a word;
   `{"op":"exchanges_after","person":…,"after":N,"limit":L}` answers that
@@ -405,7 +402,7 @@ socket is refused before the eyes forget anything.
   follow-ups, jobs, session notes (emptied and invalidated), and the
   skipped count; a set-aside newer database goes too (#2067). In the same
   transaction their id comes off every room line they were seen saying
-  (`speakers`, `LAMP_MEMORY_ROOM_SPEAKER`), so no one later remembered by
+  (`speakers`), so no one later remembered by
   the same name takes those lines over; the lines stay, as they did before
   that table (reviewer-three's P2 on #3213). The person's
   row keeps its id high-water mark, so a stale reference never names a new
@@ -693,7 +690,11 @@ does not apply to it. Such a recall does not ask the memory.
 Its answer's note (`remember::UNPLACED_SELF_NOTE`, 215 bytes, only in that
 answer) says to tell them it can't tell who is asking and to ask their name
 or a look at their face, never anything said in the room or anyone else's
-as theirs. The journal says so in a line with no word of the ask. A room
+as theirs. With `LAMP_MEMORY_UNPLACED_NO_ASK` (#9695) the note is
+`remember::unplaced_no_ask::NOTE` (259 bytes): the same rule, but the model
+says in a few words that it doesn't have that to tell them and asks nothing,
+neither their name nor to see their face. The journal says so in a line with
+no word of the ask. A room
 ask from them ("what's the meeting room called?") is answered from the
 room's memory as before. A turn's hits never tell them a verbatim journal
 line, whatever they ask (#9623, with `LAMP_MEMORY_HITS_JOURNAL` or
@@ -704,6 +705,38 @@ tell who is asking. Before, on lamp-4ace's 8327 round, an unplaced "how do
 I take my coffee?" was told "someone here said you take it green tea",
 another scene's room note (#4196). This is words for the model in the note,
 and a hard stop in `recall`.
+
+**The sole enrolled owner** (`LAMP_MEMORY_UNPLACED_SOLE_OWNER=on`, off by
+default and in the product unit; Leo's ruling of 9 Nov, "loosen checks that
+protect little: one private room, one owner", restated by the Lead on 7 Dec):
+when the eyes know exactly one person and that person is the owner
+(`remember::sole_owner`: the eyes' own list, `known_faces::names_kept`, and
+`known_faces::owner_snapshot`, read again for each request), a spoken line
+nobody placed is the owner's private room, so its `recall` and `remember` run
+in the owner's scope, ahead of the hard stop above and of
+`LAMP_MEMORY_PERSONAL_NEEDS_FACE`'s refusal. The turn's memory hits and a
+don't-know's recall read the owner's kept things, and the session note with
+nobody known tells the model to call recall for a themself-ask
+(`remember::SOLE_OWNER_ROOM_RULE`) in place of `UNPLACED_ROOM_RULE`. It never
+applies to a guest line (#8903), a line a face was seen saying (an unplaced
+face is an unknown one), a call with no request (typed app text), two or more
+enrolled, the eyes' names not read yet or no owner known: those keep the
+stop above. Forgets and the room's exchanges stay the room's. The text sent
+to the model is read with the switch: with it on, an unplaced asker's session
+note keeps the room's kept things (`LAMP_MEMORY_HITS_TOLD`'s strip is for a
+room where the asker could be someone else). The switch reaches the second
+worker through its environment list (`process.rs`).
+
+The lamp is personal to its owner; the person is who the face says (rulings 9 Nov, 5 Dec, 9 Dec); a leak means one recognised person getting another's private lines.
+
+Decided behaviour, not a gap (Leo, 9 Nov and 7 Dec; the privacy concern
+dropped, leaks report-only): with the owner away or the camera off, a visitor
+the eyes cannot place is taken as the owner. Their `remember` is kept in the
+owner's scope, and the owner's kept things can be told to them. The rule
+needs no face placed and exactly one enrolled face in the eyes' list, the
+owner's. A person exists only by an enrolled face: a guest's kept things are
+the room's rows marked as a guest's (#8639), not a person, so they do not
+count. A seen unknown face or a guest line still stops it.
 
 **A line of theirs no face was seen speaking, in their conversation going
 on** (`LAMP_CONVERSATION_CARRIES=on`, #4339): with `LAMP_PERSON_SCOPE_SEEN`
@@ -756,8 +789,8 @@ sign is the line before's: such a line is not carried, the room's before
 anything is told or kept. Only where the rule keeps that sign
 (`LAMP_JOIN_CUT_WORDS` or `LAMP_SECOND_NAME_CARRIES`, both on in the
 product) and the same-voice check runs (its printer started, the lamp's
-only voice, and one of `LAMP_SPOKEN_TO`, `LAMP_QUIET_GOING_ON_SAME_ONE`,
-`LAMP_GOING_ON_NOT_OWN`, `LAMP_MEMORY_FOLLOWS_FACE` on): without either,
+only voice, and either `LAMP_SPOKEN_TO` or
+`LAMP_MEMORY_FOLLOWS_FACE` on): without either,
 nothing could show another voice, so the switch does nothing, any other
 face in view keeps a line the room's as before, and the journal says once
 at start which is missing (`Engine::carrying_past_silent_where_heard`). The
@@ -767,41 +800,12 @@ or another voice, keeps it the room's. Risk, accepted by the lamp-memory
 owner: **a silent guest sitting by hears the person's thread on a carried
 line** (its exchanges and running summary, never their saved memory).
 
-**Their own covered face** (`LAMP_CONVERSATION_CARRIES_OWN_TRACK=on`, off by
-default, C63(b)): on lamp-06c1 on 18 Nov (request 111) the owner put a hand
-over their face mid-conversation. Their print fell under the eyes' hold's bar,
-so the eyes let the name go while the box kept its id, and the one face at the
-desk read as "another face in view": "What do you remember about my food?" was
-the room's. With this switch, a line no face was seen speaking is still carried
-in their conversation going on when **the only face in view is the same
-unbroken eyes track as the face last named as them, alone in view**
-(`SpeakingFaces::own_track_alone`): the pair the voice last read from the
-eyes' known file names them and was read within 45 s; from that naming through
-the line's end every look is of the same boot and counts no face but that
-track (an empty look is no other face), the track is seen at least every
-1.5 s (the eyes' own life of a passing id) and in a look of the line, and a
-lost id the eyes say a new one follows is that new one. It acts on both carry
-paths (a line of theirs, and a line admitted as the room's). A second face,
-another face alone, a gap over 1.5 s, or the eyes starting again keeps the
-line the room's; everything else of the carry stands. It is for the carry
-only: it names no face, moves no known file and runs no forget or yes.
-
 **A track never brings back a name the eyes removed** (#9112, carried over
 from #9134). A box keeping its id is no proof it is still the same person:
-the next sitter can take the chair without the eyes seeing a gap. So the
-same track is a candidate only while the sight lookup still pairs the person
-with a face (`second_provider::own_track_face` returns nothing without that
-pair), with `LAMP_FACE_STICKY` on or off. Before this, with the switch on and
-STICKY off, once the eyes let A's name go with `f1` still in view, the track
-gave A back: the next line went on in A's conversation, and with
-`LAMP_SESSION_PERSON` or `LAMP_CONVERSATION_CARRIED_MEMORY` A's `recall` and
-`remember` ran for whoever sat there. Now that line is the room's, whatever
-those two switches say. The cost: the covered-face line of 18 Nov above is
-the room's again, as with the switch off. A fresh match names A or B on the
-same id as before (`person_scope_seen.rs`:
-`a_removed_name_on_the_same_track_never_reaches_the_previous_persons_memory`,
-`a_fresh_match_on_the_same_track_reads_and_keeps_only_for_that_person`,
-`a_removed_name_with_absent_unknown_or_unavailable_eyes_never_reads_as_memory`).
+the next sitter can take the chair without the eyes seeing a gap. Once the
+eyes drop the name, the track alone cannot reopen that person's thread or
+grant access to their memory. A fresh match can name a person on the same
+track.
 
 **The room's lines of the same conversation** (`LAMP_CONVERSATION_ROOM_LINES_TOLD=on`,
 #4339): a line still split off to the room's thread was unknown to the
@@ -834,6 +838,39 @@ spoke it (`Heeding::another_person`, or the second look after the rule)
 still reaches the person's turn, marked `(said in the room)`: a guest's
 words, said aloud beside them, are told to the person's turn; never into
 their running summary, talk note or saved memory.
+
+**The lamp's own lines** (`LAMP_CONVERSATION_LAMP_LINES_TOLD=on`, #9364):
+what the lamp began itself, a skill's say (a wellbeing nudge), a reminder or
+task news, is a written turn kept as the room's, so a known person who asked
+"what did you just say?" right after a nudge was told nothing (the product
+owner, 2 Dec): the nudge came before their own first line. With this
+switch their turn is also given those lines, whenever said within the
+chat's window (12 exchanges, 600 s), each as the words said aloud only,
+never its note, marked `(said in the room)` (`thread::RoomTold::lamps`): a
+note says more than was said and may be another person's, task news the
+agent's answer, a reminder its text (the fifth reader's HOLD on #9392). A
+reminder's note is told in full to its creator's turn alone, when
+`LAMP_SERVICE_RECORDS_REMINDERS` followed who set it
+(`reminder_rows::creator`); every other line is tied to no one and told as
+its words only, inside the person's own conversation too. A reminder said and an
+agent's answer said as an add-on's quoted line are kept as the lamp's own
+lines too, their words their note; off, a quoted line is kept for no turn,
+as before (#2675). They were said aloud to whoever was there. Nothing else changes: another person's own lines are
+never told, the room's spoken talk outside their conversation stays as
+above, and the scopes' running summaries and talk notes stay their own.
+
+**With `LAMP_LAMP_LINES_OWNER` too** (#9373, "The lamp's own lines" below):
+a line it admits in the owner's scope is not the room's, so it is the
+owner's own exchange, told back to the owner's turn once, as their own
+(note and words), and to no other person's turn. `worker::keep_written`
+keeps each note under the one scope its answer has (`lamp_line`, from
+`lamp_lines_owner::of`), so neither switch drops the other's note. A
+reminder another known person set is never the owner's (#9373): it stays
+the room's line above, its words told to the owner and its note to its
+creator alone. One in the owner's scope keeps its note only when the owner
+set it (`reminder_rows::creator`), not for an unknown creator. An agent's
+quoted answer is never the owner's, so it stays the room's line above. Test:
+`worker::tests::both_switches_keep_the_lamps_lines_in_the_owners_scope_and_tell_them_back`.
 
 **Only faces at the desk are other faces** (`LAMP_FACES_AT_DESK_ONLY=on`,
 on in the product, [eyes.md](eyes.md), "Who counts as someone at the
@@ -881,7 +918,7 @@ memory to someone else. **Reads need a sign it is them**: their face seen
 speaking the line, or a carried conversation (#4479); either path wins over
 this one, as before. The "another voice" evidence is the second route's
 rule's own record (`worker::Heeding::another_person`, the flag
-`LAMP_PERSON_NAME_BY_DEFAULT` reads): a line printed as another voice than
+naming the owner by default reads): a line printed as another voice than
 the conversation's (`same_voice::DIFFERENT_BELOW`) or two faces seen
 speaking one, since the conversation began (it clears only when a line is
 judged with no conversation going on). It is read as the line is admitted
@@ -928,8 +965,8 @@ detection is not trustable … a confirmation is enough for user to know if
 their memory is remove", and 27 Nov 14:11 on #8654: "mouth moving is not
 used anymore and not affect forget or correction in memory … switch on yes
 in production, do it now"). In the product this is
-`LAMP_ONE_FACE_FORGETS_ON_YES` (below), off in the product until the
-memory corpus gain (the lead, 5 Dec); with it on, a correction,
+`LAMP_ONE_FACE_FORGETS_ON_YES` (below), off in the product until its own
+row leg: the lead's 5 Dec condition is met (a gain: night 8→9, art 1208g, kit-corpus16h, owner-only word 166/197 vs 121/200 (corpus4) and 121/147 vs 96/152 (corpus5), NIGHT-REPORT-1209.txt; 0 leaks: the two-person leak leg on Alex, 9 Dec 12:52–14:01, v2 leaks 0), but it was in neither kit's ON arm, so it turns on after its own row leg (#9303); with it on, a correction,
 "forget that", "forget everything" and "forget my face" said on such a line
 are held and asked once, and their plain yes runs them. The older rule
 (16:49 on #5385, "tạm thời chưa cho xóa nếu ko detect đc mở miệng", no
@@ -958,9 +995,8 @@ the forget runs in their scope as any of theirs (with
 `LAMP_ONE_FACE_FORGETS_ON_YES` off; with it on, it waits for their yes, the
 memory owner's call of 30 Nov below).
 **With `LAMP_ONE_FACE_FORGETS_ON_YES` (#8654, the memory owner's call of
-27 Nov 14:11; off unless set, and off in the product until the merged all-on
-memory corpus shows a gain with 0 privacy leaks, the lead,
-5 Dec; #8570, the
+27 Nov 14:11; off unless set, and off in the product until its own row leg,
+the lead's 5 Dec condition met (a gain, and 0 leaks: the two-person leak leg on Alex, 9 Dec 12:52–14:01, v2 leaks 0; #9303); #8570, the
 memory owner's ruling of 25 Nov 14:33: mouth-moving detection is not
 trustable, a confirmation tells the person what is removed, and the scope
 is single-user), the mouth no longer gates a forget or a correction on the
@@ -1111,7 +1147,7 @@ switch-off path still refuse with it. This fixes D1 and D4y of 30 Nov (two
 faces in view with the mouth seen, "forget that" ran at once with no yes;
 a named forget's yes with the mouth seen was dropped).
 **A forget is never said done unless one ran and removed something**
-(C88, B-G23; `LAMP_ACTION_CLAIM_CHECKED`, on in the product). On lamp-06c1
+(C88, B-G23; the action-claim check, always on). On lamp-06c1
 (10 Nov, build 11091, request 30) "Lamp, forget that." with her face still
 and alone in view was answered "I've forgotten the thing about your
 umbrella." with `calls=none`: `forget` was offered (only a line held by a
@@ -1201,16 +1237,15 @@ such a line** (`ScopeLease::forgets_need_mouth`): not `forget_everything`,
 forgotten or changed, and to say it again when only they are in front of the
 lamp. It holds no
 forget for a yes and its ask is no ask just before (`forget_asker`). That is with
-`LAMP_ONE_FACE_FORGETS_ON_YES` off (the product until the memory corpus
-gain); on, a forget
+`LAMP_ONE_FACE_FORGETS_ON_YES` off (the product until its own row leg); on, a forget
 of any kind or a correction on such a line is held for their yes and runs
 on it, the mouth not used (above).
 **Except a named forget of one kept thing, which is asked about once** (the
 PM's cost ruling on #5627, after 9 of 9 of the owner's own forgets were
 refused on lamp-c0a4): on the second route, a `forget` whose heard line (or
 the id recall gave) names exactly one kept thing of theirs
-(`remember::one_face_forget_target`, with the Days memory and
-`LAMP_MEMORY_FORGET_ALL`) is neither refused nor run. Nothing is removed;
+(`remember::one_face_forget_target`, with the Days memory) is neither refused
+nor run. Nothing is removed;
 it is held as a forget by that thing's id (`second_provider::ask_once_forget`,
 `HeldForget::one_face`), and the model is told to ask once, naming only the
 subject in their own words, in their language ("Shall I forget what you
@@ -1307,14 +1342,13 @@ may ask them once to say it facing the lamp (`remember::unknown_yes_told`,
 #7454: on lamp-06c1 the model was told nothing and could say it was
 forgotten). The same note is told for every held forget whose yes is
 dropped as too late, from no one known or as theirs in a later session:
-a one-face forget's next line after its 30 s, a held forget that is not
-one-face, and a face forget held through their spelling (#7478). A yes
+a one-face forget's next line after its 30 s or an ordinary held forget
+after 60 s (#7478). A yes
 dropped as another known person's is told only that it was not theirs to
 give and nothing was forgotten, with nothing of what was held, since the
 yes is not the person's it belongs to (`remember::not_theirs_told`); a
 late yes is judged by whose it is too, so a late yes from another person
-is told that note. **On a one-face forget's line, and on the spelling a
-face forget was held through, any line takes the hold, so these notes (and
+is told that note. **For a one-face forget, any line takes the hold, so these notes (and
 an unseen yes's) are told only when the model's round on that line calls
 the held forget, naming nothing else**: the same door as `Taken::Agrees`
 (`second_provider::told_on_forget`, `Taken::OnForget`, the Reviewer-lead's
@@ -1323,11 +1357,9 @@ line the model answers with no `forget` ("Good morning." an hour later,
 another person's unrelated line, a question from someone unknown within
 the 30 s) is told nothing, and the hold is gone as before. A held forget
 that is not one-face still needs a plain yes first, and its note is told
-before round 1. A dropped spelling is told as a spelling, never as a yes
-(`remember::THAT_SPELLING`), and a late line from no one known names
-neither the kind of thing held nor its call (`remember::unknown_late_told`;
-the P3s on #7490). On a spelling, too late is judged before whose it is,
-as on a one-face line. A held keep's dropped yes is not told. **A hold has
+before round 1. A late line from no one known names neither the kind of
+thing held nor its call (`remember::unknown_late_told`, #7490).
+A held keep's dropped yes is not told. **A hold has
 a clock of its own:** past its window (30 s one-face, `HELD_FORGET_FOR`
 60 s otherwise) plus `remember::HELD_FORGET_GRACE` (15 s), the next line
 lets it go silently, journaled with its call name and the seconds only:
@@ -1355,8 +1387,22 @@ route, every `forget` or `forget_everything` the model calls marks its
 request kept out of the journal and counts as a forget for the observation
 pass (`remember::forget_called`), whatever becomes of it: run, held for
 their yes, asked about once, or refused before the memory. Decided by the
-call, never by the words, as the Live route's dispatch already does. In the
-one-face pick, an observation matching beside exactly one kept thing is no
+call, never by the words, as the Live route's dispatch already does. Always on
+(#10166), a forget their
+own words asked for on this line, or a held one, that is refused before the memory (the one-face rule, in
+the round, after the late look or on a held forget's run; their yes to a
+held forget not seen said; or the never-kept note,
+`LAMP_MEMORY_FORGET_NEVER_KEPT`, off in the product) drops the conversation's
+thread and running notes (never the waiting service write) once the round's
+calls are answered, else at the turn's end, else at the start of the next
+request before its chat is told the thread, as a forget the memory answers
+does, so what was said before it is never told to a later turn's chat
+(lamp-9adf, 11 Dec: two forgets that never reached the memory left a code
+said a minute before in the thread, and the code was likely told back from
+it; not proven, the lamp's journal no longer has the run). A forget while it is held, asked about once, or unasked drops nothing. Known gap: a one-face forget asked the turn before and refused on a plain "Yes." drops nothing (no asker on such a line, so `asked_just_before` never holds).
+Test: `second_provider::tests::person_scope_seen`
+`with_the_switch_a_refused_forget_they_asked_for_drops_the_talk`.
+In the one-face pick, an observation matching beside exactly one kept thing is no
 second match (`remember::one_kept_among`, by the rows' kinds from a second
 `kept` listing without observations), and their yes to that forget takes
 those observations with it by id (`remember::agreed_forget_observations`).
@@ -1394,10 +1440,7 @@ and alone in view, with no other voice heard, is told their recall, hits
 and thread. **Writes happen too:** filing the exchange in their record is
 the owner's "saving counts", so a guest's words can be filed as theirs, and
 their day recall and the nightly extraction (if it is ever on) may take
-them as theirs. `LAMP_SAME_VOICE_CONFIRMS` (off in the product, the lead's ruling of 11 Nov (#1711))
-never makes the guest's voice a second voice: it only confirms, so a voice
-like theirs is taken as theirs and any other changes nothing
-([same-voice.md](same-voice.md), "One way only"). The
+them as theirs. The
 lead's ruling on #5522 said a lone face never counts for reads; this rests
 on the memory owner's 16:43 word and the PM's 16:46 reading, so the lead
 confirms before the switch goes on. Off,
@@ -1415,52 +1458,6 @@ the one-face rule is as above, byte for byte. Tests:
 `memory_scope::tests::a_one_face_line_with_reads_is_read_as_its_persons_and_forgets_need_the_mouth`.
 A line kept as yours while you were the only face in view can include words
 someone else said out of view.
-
-**A line their own voice confirmed** (`LAMP_SAME_VOICE_CONFIRMS=on`; off in
-the product by the lead's ruling of 11 Nov (#1711): CAM++ is trained on VoxCeleb, YouTube speech
-released for research, so it stays off until a speaker model whose training
-data is cleared for commercial use, and this code lands dark): a line no face was
-seen speaking, their known face the one face in view, whose voice print scores
-0.45 or over against the mean of 3 or more prints of lines their face alone was
-seen saying (kept in RAM only), is taken as their face seen saying it: its keeps,
-reads and seen-saying checks are theirs, as for a line their mouth was read
-saying. A held forget's yes still needs their face. The line is marked
-`LineSeen::by_voice`, so it never counts as the owner's face seen saying it for
-a linked service's send, full read or enrolled print. The voice never ends,
-holds or carries a conversation, and the carry past a silent face stays
-inactive beside it. Known risk, wherever it is set: a voice like
-theirs (a relative) off camera while they sit silent alone in view is kept and
-read as theirs ([same-voice.md](same-voice.md), "One way only"). A successful
-reply to a heard, confirmed whole-person forget also clears the admitted
-person's in-memory confirmation prints; a successful face forget reply clears
-the deleted person's prints. Both ordinary and optional requested-audio runners
-capture the deletion identity before dispatch and observe its receipt before
-later scope/output checks; the audio offer and other reply metadata stay
-unchanged. Declined, failed and unadmitted whole-forget receipts leave
-them intact, as does forgetting a different person's stored prints. Pending
-voice observations carry a generation captured at spoken Start-processing
-entry, before `begin`, callbacks, locks or task spawning. Events still queued
-upstream are outside this boundary: after forget they cannot learn or
-confirm from that old generation, even if fresh lines have since taught the
-same person again. This bounded
-RAM fence is separate from the persisted services enrollment cleanup.
-
-Validated `memory/forgot` events also clear the same Engine cache, including
-app removal and a completed deletion whose tool receipt was lost. One bus
-reader runs when confirmation or summaries are enabled and polls every 500 ms;
-cleanup does not depend on the summary switch. A person's id clears only their
-prints and advances the observation generation; a null person clears all.
-The literal room id `everyone` and rules scopes do not clear personal prints.
-The existing source and payload checks still apply. Until an event is delivered
-and handled, old prints may remain usable; this is not an atomic cross-process
-cutoff or a guarantee of replay after a lost bus event.
-Each poll handles at most eight messages; scheduling and backlog can delay
-cleanup beyond one polling interval.
-
-Activation also depends on the update round installing `lamp-same-voice` and
-its model. Setting the switch alone does not supply them; a round without those
-artifacts cannot confirm a voice. The round-install repair is a separate
-dependency, not supplied by this cache cleanup.
 
 **Their reminders on such a line** (`LAMP_ONE_FACE_REMINDERS=on`, on in the
 product, the memory owner's call on 4 Nov): the line's keep decides its
@@ -1509,7 +1506,22 @@ conversation beyond its exchanges, and for how long:
   or the observation pass's previous): the asker's own, marked theirs, and
   the room's, told as the room's. **The room's talk note can be found by
   anyone in the room, an unplaced voice included**; that is intended
-  ([switches.md](switches.md)). Another person's is never told.
+  ([switches.md](switches.md)). Another person's is never told. With
+  `LAMP_MEMORY_NUMBERS_RECALL_FIT=on` (off unless set, off in the product
+  until the memory corpus gain; off, every note told as before, #8570
+  S8), a
+  recall's talk notes are told only while the whole answer, its partial
+  span's note included, fits the 4,096
+  bytes of one tool answer (`lamp_gemini::MAX_TOOL_JSON_BYTES`, less the
+  64 bytes `records_recalled` leaves), counted with the note a partial
+  span is marked with after them (`remember::told_bytes`): the first note
+  past that room, and every note after it (the room's after theirs), is
+  left out whole, so what is told keeps the order asked, and the journal
+  counts them (`remember::talk_fitting`); the recall's own entries are
+  never left out. Records are sized against the same count. When everything fits, the ask and the
+  answer are as before. On lamp-06c1 (25 Nov req 437, 26 Nov S8 req 146)
+  6 entries and 2 notes passed 4,096 bytes, and the whole recall was told
+  as the memory not answering.
 - **What removes it:** `forget_everything` (and the app's forget of the
   person, `forget_person`/`forget_all`); a targeted forget of one of its
   source exchanges, or of a kept thing or an observation from the same
@@ -1634,7 +1646,7 @@ and so the answer to 238's words, the room's: "nothing in my memory says
 that". Now a line whose words are settled as a known person's, every check
 on its own voice done, is marked with whose and how
 (`memory_scope::mark_said_line`: `SaidAs::Seen`, their own face seen saying
-it, `LAMP_HELD_WORDS_SEEN`'s mark; `SaidAs::ReadCarried`, read as carried
+it; `SaidAs::ReadCarried`, read as carried
 here); any narrow takes the mark off. A carried line with no words of its
 own whose only reason to narrow is that the rule never heard it (this
 switch's, or `LAMP_CONVERSATION_CARRIES_PAST_SILENT`'s) waits for the words
@@ -1650,31 +1662,6 @@ voice shown, or any later narrow, still makes it the room's. Tests:
 `past_silent_cut_words_answered_by_a_0_word_line_stay_theirs`,
 `past_silent_alone_seen_words_answered_by_a_0_word_line_stay_in_their_conversation`,
 `with_carried_memory_cut_words_answered_by_a_held_line_with_words_are_the_rooms`.
-
-**Words seen said, answered in a 0-word line's place, stay theirs**
-(`LAMP_HELD_WORDS_SEEN=on`, off by default until its lamp check). On
-lamp-06c1 (10 Nov rerun, build 11091, S1) "Lamp. Actually, my bike is blue
-now." (request 83) was seen spoken by her face and told her memory (the red
-bike), but a 0-word line (84) cut it before its chat began, and 84, then 85,
-answered its words in their place (`LAMP_JOIN_CUT_WORDS`). 84 and 85 were
-carried lines (no face is seen speaking a line with no words), so the answer
-had no memory note and no reads, and its keep would wait for a yes: the
-lamp said "I didn't have anything about your bike's colour before", and
-blue was never kept. With the switch, each line their own face is seen
-saying is marked with whose face it was (`memory_scope::mark_seen_line`; a
-narrow takes it off). A line with no words of its own that answers, in its
-place, words every part of which the same person's face was seen saying
-(`second_provider::seen_saying`), and that is itself carried in full for
-that person's conversation (their own face in view, no other, not a
-keep-only carry, not held by a gap), answers them in their scope, not held,
-as the line they said them in would have (`ScopeLease::answer_words_seen`):
-their memory note and reads, a keep written at once, a correction or forget
-run, and the exchange journalled. Words of the held line's own, or any part
-not seen said by that face, change nothing. A later narrow still makes it
-the room's. Tests: `memory_scope`'s
-`a_held_line_answering_words_seen_said_is_answered_in_their_scope` and
-`a_line_seen_spoken_is_marked_until_a_narrow`, and
-`second_provider::seen_saying_tests`.
 
 The old request and response shapes remain accepted. `recall` now selects
 by FTS5 rank and still returns the selected raw entries in chronological
@@ -1728,8 +1715,8 @@ four one." kept as heard and "My gym locker code is 441." kept again as a
 new id; "someone" or "tone" stay words, "oh" is never zero, and the kept
 text is never changed, `days::digit_text`), is answered
 `{"ok":true,"id":24,"existing":true}` with that kept thing's id, and no
-entry is written; it gains this conversation's `source_ids`, so forgetting
-it with `LAMP_MEMORY_FORGET_ALL` removes both conversations' exchanges
+entry is written; it gains this conversation's `source_ids`, so forgetting it
+removes both conversations' exchanges
 ([the rule](memory-days.md#request-contract)). The
 legacy store ignores `once` and keeps the text again.
 With `"replaces":8,"shown":[…]` (#2510, the voice's `LAMP_MEMORY_REPLACES`),
@@ -1762,11 +1749,17 @@ the person's leave the voice's 64 sources room for recalls); the voice reads
 the open's answer to four times the cap and 4 KB
 ([the rule](memory-days.md#opt-in-voice-client-task-29)). Absent, the note
 is unchanged byte for byte; an older memory refuses it and the session has
-no note. With `LAMP_PRIVATE_ROOM` off, a person's note, rich or not, is
+no note. With `"nightly_summary":true` as well (the voice's
+`LAMP_MEMORY_NOTE_NIGHTLY_SUMMARY`, #9395, off unless set, on in the product (#9674), only with a rich
+note), the known person's own note also holds their latest nightly summary
+("Nightly summaries" below) in `"about"`, the note's first field, ahead of
+`"summary"`; with `"about_most":N` too (the voice's
+`LAMP_MEMORY_NOTE_ABOUT_MOST`, off unless set, 640 in the product, #9674), cut to at most N bytes at a
+sentence's end. With `LAMP_PRIVATE_ROOM` off, a person's note, rich or not, is
 never told to a turn in a name the eyes hold: that turn is told the room's; the lamp's own lines to its
 owner keep the owner's ("Second route context scope"; S5).
-With `"habits":true` (the voice's `LAMP_MEMORY_NOTE_HABITS`, #9425, off,
-in no product unit), a known person's own session note also holds up to 3
+With `"habits":true` (sent by the voice with the Days client,
+#9425), a known person's own session note also holds up to 3
 of their cited nightly patterns (each seen on at least two days, at most 300
 bytes, never one naming health, money or another person, "they"/"their"
 or a capitalised name such as "Linh" included, even a place like
@@ -1846,7 +1839,7 @@ the person take it; it closes 90 days after its week. Rules and limits:
 
 ### Nightly summaries
 
-A proposal (#9395, waiting for First's yes), off unless set. With the
+Leo's proposal #9395, off unless set, on in the product (#9674). With the
 voice's `LAMP_MEMORY_NIGHTLY_SUMMARY=on` beside `LAMP_MEMORY_NIGHTLY=on`,
 the night thread also keeps one short "who this person is" summary per
 known person, rewritten after a day of theirs was applied that night: one
@@ -1865,14 +1858,26 @@ guest's. A summary rests on every item it was given and what its last one
 rested on that is still there: a forget of any of them, forget everything
 and forgetting the person take it, and the next night writes it again
 without what went. An item closing or fading only leaves its sources: the
-summary stays. Never searched, listed or in the session note: `summary` reads
-it, for #9389's summary section to take first (not wired yet). Off, no
-summary op is sent and the night runs as before. Rules and limits:
+summary stays. Never searched or listed: `summary` reads it, and a rich session
+note holds it first with the voice's `LAMP_MEMORY_NOTE_NIGHTLY_SUMMARY=on`
+(#9395, off unless set, on in the product (#9674); with `LAMP_MEMORY_NOTE_RICH=on`
+only): the known person's own summary, never another person's and never in
+the room's note, in its own field `"about"`, the note's first, told as
+background ("The second's "about" is who they are, written from earlier
+talks: let it shape how you talk with them, but never read it out, list it
+or bring it up yourself."). It takes the summary's room first (8,192 bytes
+and half the note's cap); the weekly chapter or talk note in `"summary"`
+gets what it leaves, and one that no longer fits is left out. A forget that
+takes the summary invalidates the person's frozen notes, and the next note
+has none. Its own switch, not this one: this one's lamp row measured the
+night alone, and the note's bytes and turns need their own. Off, no summary
+op is sent and the night runs as before; with the note switch off, every
+note is byte for byte as before. Rules and limits:
 [memory-days.md](memory-days.md), "Nightly summaries".
 
 ### Nightly settle
 
-A proposal (#9682, waiting for First's yes), off unless set. With the
+#9682, off unless set, in no product unit until Reviewer-three's two post-merge P2s on #9772 are fixed. With the
 voice's `LAMP_MEMORY_NIGHTLY_SETTLE=on` beside `LAMP_MEMORY_NIGHTLY=on`,
 each day's prepare also gives the person's older items that the day's
 words find (`similar`: by each record's words, up to 8 current facts,
@@ -1894,6 +1899,158 @@ the person's own rows, never the room's, a rules scope's or a guest's; a
 health or money row changes only from words the person asked to keep. A
 forget of what the new item rests on takes it and restores nothing. Off,
 the night runs as before.
+
+## Meaning search (`LAMP_MEMORY_SEMANTIC`, #9388, on in the product)
+
+Off unless set; on in the product's lamp-memory and lamp-voice units. With `--memory-days` and
+`LAMP_MEMORY_SEMANTIC=on`, a known person's kept things are also found by
+meaning through `{"op":"semantic"}`, by an on-lamp model (`local`, the
+default) or, later, a hosted memory (`LAMP_MEMORY_SEMANTIC_BACKEND=cloud`,
+a stub today). A person's own only; every forget removes the vectors in its
+own transaction. A keep is embedded off its write, on a bounded queue that
+drops and counts when full; a find embeds only its question, and what has
+no vector yet is queued there, at most 16 a find. Off, nothing is written or loaded and `semantic`
+is an unknown op as before. With the same switch in the voice, a known
+person's `recall` with words and no day also asks it, in their own scope
+only, and tells what it alone found after every word result, within the
+recall's caps and deadline; an older memory's `unknown_op` is asked once.
+A turn's hits never ask it: a query took p90 ~179 ms on a lamp (7 Dec), over
+`HITS_WITHIN` (60 ms, the code default; the product sets 400 ms, and the hits still never ask it). Rules, storage and the probe:
+[memory-days.md](memory-days.md), "Meaning search".
+
+## Recall fused (#9681)
+
+Whenever the Days memory is in use, a known person's
+own `search` that asks `"fused":true` (what the voice's recall with words
+sends) ranks three lists together by
+reciprocal-rank fusion (k = 60): its keyword hits, their meaning search's
+(`LAMP_MEMORY_SEMANTIC`, above) and their lines that name a capitalised word
+of the question, such as "Gull and Lantern". A question that shares no word
+with the line kept ("best dish yesterday cooking dinner meal" against "the
+crab salad at the Gull and Lantern was lovely") is still answered when
+meaning finds it. Each list holds only what the keyword search could give,
+in the same person's scope, days and limit; the room's search and a turn's
+hits (which send `fused` only with `LAMP_MEMORY_HITS_MEANING`, below) are
+unchanged. Meaning search off, failing
+or without a model adds nothing, and the search never fails. With the same switch, the voice stops
+asking `semantic` after the word results, so a recall makes one meaning
+query, not two.
+
+`LAMP_MEMORY_HITS_MEANING` (#9771, always on) brings meaning back to a turn's
+hits, bounded: a known person's own search of the turn also sends
+`"fused":true` with `"meaning_within_ms":N` (`LAMP_MEMORY_HITS_MEANING_MS`,
+20 to 1,000, else 250). The room's search is never fused, nor, since #9972,
+an overall ask's `recall` (`LAMP_MEMORY_OVERALL_SPAN`), which a memory's
+`recall` refuses with them. The memory embeds the question on its own thread and
+waits at most N ms; later, it answers the keyword hits alone, as an unfused
+search, and journals `lamp-memory: hits meaning cut at N ms, keywords told`.
+Why: of the 87 misses read on 9 Dec (memory-builder `score-v2/C-MISSES-1209.md`:112-122), 33 of 87 were
+lines sharing no word with the ask, and the model called recall in 0 of the
+22 such not-found asks. With the turn's hits fused (arts 1208g/h), 62 of 726
+lookups in 17 runs were cut at the kit's `LAMP_MEMORY_HITS_WITHIN_MS=400`,
+against hits p50 ~240 and p90 ~390 ms (same file, :158). Off, the search as
+before, byte for byte. Its cost is time before the model's first word: at
+1208j (`LAMP_MEMORY_HITS_WITHIN_MS=400`) the person's own hits search took
+p50 279-288 / p90 332-387 ms with it on, against 30-33 / 41-43 ms on the arm
+without meaning search (+289 to +346 ms at p90), and 3 of 107 ON corpus asks
+(2.8%) were cut at the bound and told nothing (memory-builder
+`score-v2/R6-1208j.md`:25-29). The night kit's ON arms already ran it, and
+only the heard clock's first-audio p90 ON−OFF holds its cost (the kit's
+clock starts after the hits search, `score-v2/HEARD-P90.md`:15): the fixed
+metric, `night_report.py`'s HEARD p90 ON−OFF at 1208h, is corpus4 +358 ms
+(n 135/132) and corpus5 +224 ms (n 136/133) (same file, :87-88), both under
+the release bar of +700 ms (memory-builder `score-owner/pr_row.py`:55, Leo
+10 Dec). The same file's table B has corpus4 cells over that bar: untimed
++825 ms (n 113/109, :71) and time-matched +2713 ms (n 42/68, :72; 3 pairs,
+morning only); corpus5 time-matched is +237 ms, or +385 ms with pairs n≥5
+(:74-75). Each ON arm carries all the ON switches, not
+`LAMP_MEMORY_HITS_MEANING` alone.
+
+The sentence meaning question (always on) acts only
+with `LAMP_MEMORY_HITS_MEANING`: the person's own fused hits search also
+sends the line heard, past the lamp's name, as `"meaning_query"`, and
+lamp-memory asks its meaning search with it in place of `query`, which
+holds only the focus words; the keyword and names lists still read `query`
+(memory-days.md, "Request contract"). Still one embedding a turn, inside
+the same bound. A memory that refuses the field is asked again without it.
+Why: a paraphrase is closer to the whole question than to its few focus
+words. The lamp's name is taken off only when the line opens with "Lamp" or "Lamb" set off by a comma or a stop, after one greeting at most (`second_provider::name_call_rest`); any other line is sent whole, which costs only how well it embeds, not privacy (it is the person's own line, to their own memory). Measured on the Mac Studio (bench numbers, not lamp hardware; memory-builder `bench-offline/sentence/`: `mf.py` runs, `fillcmp.py` and `lat.py` scores, `scores-1213.txt`; model-free `bench_hits`, the same binary with the switch off and on, every owner in both arms, two passes of each): each set on its own, never summed (10 owners and 7 gains are in both): the asked line told in 204 → 214 of n = 276 owner asks (13 owners, night 1211) and 236 → 250 of n = 317 (16 owners, 1208m) in both passes, 0 lost. Every gain is a rerank, not a pure append: in 0 of the 10 gains (1211) and 0 of the 14 (1208m) are the told lines off a prefix of those on, a told line off is dropped in 157 of 302 turns (1211) and 180 (`SQ`) or 181 (`SR`) of 350 (1208m), and only their order changes in 76 (1211) and 90 (1208m) turns (`batch/batchcmp.py` on `SQ0`/`SQ1`, `SR0`/`SR1`, output saved as memory-builder `bench-offline/sentence/batchcmp-1213.txt`). Off against off, the two passes differ in 0 of 302 and 1 of 350 turns, with no ask's verdict changed. Told lines a turn 4.92 → 4.92 (1211) and 4.92 → 4.91 (1208m); mean told bytes 303-305 a turn, off and on. The person's own search took, off → on, in the first pass and the second (`SQ`, `SR`): on 1211 (n = 302 turns a pass) p50 18 → 29 and 17 → 19 ms, p90 34 → 43 and 18 → 29 ms, max 55 → 104 and 31 → 43 ms; on 1208m (n = 350 turns a pass) p50 26 → 29 and 17 → 18 ms, p90 39 → 49 and 25 → 19 ms, max 71 → 64 and 41 → 52 ms; no meaning search cut at its bound.
+Not measured on a lamp.
+Off, byte for byte as before
+(`remember::tests::meaning_sentence_asks_meaning_with_the_line_heard_on_their_fused_search_only`,
+`semantic::tests::hits_meaning_query_asks_meaning_with_the_line_heard`).
+
+the told lines by meaning (#9388, always on) is what
+lets a line found that way be told. With `LAMP_MEMORY_HITS_MEANING`, the
+person's own told-lines search also sends `"meant":true`, and lamp-memory
+marks each entry its fused search found only by meaning, not by its
+keywords, `"meant":true`. `remember::journal_told` tells a line sharing no
+heard word only when it is marked so: at most 2 (`TOLD_MEANING_MOST`), on
+its heard side, in the answer's order, and only in places the lines sharing
+a word leave free under the cap of 3, the room's included: the room's lines
+sharing a word keep the places the asker's own lines sharing a word leave,
+as before, so a marked line never takes a place a line sharing a word
+held, in either scope. With `LAMP_MEMORY_LOOKUP_FOCUS` the cap is its 6
+(`FOCUS_JOURNAL`), and a noticed preference, promise or thread takes a place
+as a line sharing a word does, as does a marked line
+the ranked told lines tells by a root it shares, on the side holding it; an overall ask's lines
+(`LAMP_MEMORY_OVERALL_SPAN`) are each told, never left out for a free place,
+and an overall ask is never fused, so its recall is never marked (#9996 with
+#9972 and #9921). The window, the conversation going on,
+`private_line` and the told-kept-thing dedupe hold for it as for any line;
+the room's search is never fused, so the room's lines are never marked. It
+acts with `LAMP_MEMORY_HITS_TOLD` or `LAMP_MEMORY_HITS_JOURNAL`, and the
+don't-know net (`remember::dont_know_note`) gets these lines too. It needs a
+same-build lamp-memory: an older one refuses `meant` (`bad_request`), and the
+voice sends the search once more without it (`remember::send_with_stem`). Why: on 1208j's ON arm
+the turn's own search ranked the asked line 1-5 with no shared word in 17 of
+97 owner asks and 16 were never told (memory-builder
+`score-v2/C-MISSES-1208j-partial.md`, R7a). A replay on those journals at the
+product's cap of 6 (`LAMP_MEMORY_LOOKUP_FOCUS`) tells the asked line in 5 of the 7
+such misses, with no line sharing a word pushed out in either scope; of the
+other 2, 1 had the places full and 1 had its 2 marked places taken by earlier
+lines only meaning found (memory-builder `score-v2/r7a-replay-1209/code-cap6-prod0.jsonl`). Off, the request and the told lines byte for byte as
+before (`remember::tests::told_meaning_tells_marked_lines_in_free_places_only`,
+`told_meaning_asks_marks_on_their_own_fused_search_only`,
+`told_meaning_keeps_the_rooms_places_and_tells_meant_lines_last`,
+`told_meaning_counts_a_root_line_as_sharing_and_keeps_the_ranked_floor`,
+`an_older_memory_refusing_meant_still_tells_their_lines`,
+`told_meaning_counts_noticed_things_and_keeps_an_overall_asks_lines`,
+`told_meaning_keeps_the_focus_cap_for_their_own_lines`,
+`a_root_line_holds_its_place_and_a_marked_line_takes_a_free_one`,
+`an_overall_ask_is_never_fused_with_the_meaning_switches_on`,
+`a_recall_with_alias_an_older_memory_refuses_is_asked_again_without_it`;
+`semantic::tests::hits_meant_marks_only_the_line_meaning_alone_found`).
+
+The meaning fill (always on) acts only
+with the told lines by meaning. The asker's own told lines are first placed
+exactly as above: the lines sharing a word, at most 2 marked lines in the
+places they leave, then with `LAMP_MEMORY_HITS_PLACES_20` the extra places'
+lines. The places still free under the cap after all of that (6 with
+`LAMP_MEMORY_LOOKUP_FOCUS`, less the room's lines told) take the next marked
+lines, in the answer's order, placed last: after every other placed line
+of both scopes (`remember::journal_told_up_to`). No line told without it is
+left out or moved, theirs or the room's. Why: on the offline bench
+(memory-builder `bench-offline`, model-free), owner asks had the asked line
+in their own search with told places left free, yet not told, behind the 2
+marked lines already told ("what do I feed my lizard?" for "he only eats
+crickets": rank 6, 2 lines told); the switch tells 4 more of them on night
+1211's 13 owners (U) and 6 more on 1208m's 16 owners (V)
+(`bench-offline/fill/scores-1213.txt`). On the Mac Studio (bench numbers, not
+lamp hardware; `bench-offline/fill/`, every owner in both arms, two passes
+each), the asked line is told in 204 → 208 of n = 276 owner asks (1211) and
+236 → 242 of n = 317 (1208m), each gain a pure append (4 of 4, 1211; 6 of 6, 1208m), none lost; the two
+passes agree on all n = 302 (U) and n = 350 (V) turns; told lines a turn 4.92 → 5.75 / 5.77,
+told-line bytes a turn mean 303 → 347 / 304 → 350, p90 422 → 426 / 419 → 429, max
+unchanged (683 / 517). With the told next lines too, the follow runs after the
+fill: a filled line is never moved by a change moving up, nor marked as a change itself, and its characters are
+not counted in the follow's room, so every line either switch tells alone is
+told with both, in the same order
+(`remember::tests::every_told_switch_on_leaves_out_and_moves_no_line_one_switch_tells`);
+the told drop trace (`LAMP_MEMORY_LOOKUP_DEBUG`) is taken after the fill, so
+a filled line is never traced as dropped. Off, byte for
+byte as before (`remember::tests::told_meaning_fill_tells_more_marked_lines_only_in_places_left`,
+`told_meaning_fill_keeps_the_rooms_places`).
 
 ## The tiered store beside Days (`LAMP_MEMORY_TIERS`)
 
@@ -2255,27 +2412,10 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   journal says so, and the model is told nothing was forgotten and how to
   ask, never that the person didn't ask. Not on the Live route, whose tool
   runner has neither gate; lamps run the second route.
-  **A held face forget lasts through the spelling question**
-  (`LAMP_NAMES_RECORD_TOLD=on`, off unless set; the second route; #5141
-  row 7). On lamp-0c4e on 3 Nov a face was saved under a misheard name.
-  Forgetting it got stuck: the held `forget_my_face` was dropped as soon as
-  the lamp asked them to spell their name, since that answer asked nothing
-  about the forget. With the switch, a held `forget_my_face` whose answer
-  asks them to spell their name (`known_faces::asks_to_spell`: "spell",
-  "spelling", "spelled", "letter by letter", "đánh vần") waits for that
-  spelling. Their next spoken turn, from the same session's person, within
-  the same 60 s counted from the held turn, carries it once and runs
-  nothing. That turn's answer is then judged as the held turn's was: a
-  question naming the forget keeps it for their plain yes, and anything
-  else drops it, a second spelling question included. Another face, a turn
-  the lamp wrote, or too late drops it as before. The journal says
-  "carried a held forget … through their spelling", never words. Renaming
-  in one step was the other way proposed. It is not built, because it
-  would skip the say-back and yes that a replaced name needs
-  (`known_faces::NOT_AGREED`), and a misheard name is how lamp-0c4e's
-  record went wrong in the first place. Off, such an answer drops the hold
-  as before. Test:
-  `held_forget::with_the_record_switch_a_held_face_forget_lasts_through_the_spelling_question`.
+  **A spelling question drops a pending face deletion.** When the reply
+  asks only how to spell a name, the lamp drops the pending `forget_my_face`.
+  Spelling the name and then saying yes cannot run that earlier deletion.
+  See `held_forget::a_spelling_question_drops_the_held_face_forget`.
 - **A word it doubts is asked about before it is kept** (#3504 finding
   N5; every lamp, no switch). On lamp-06c1 on 27 Oct (P5) "tulip" was
   heard as "the two", kept, and then said back as "Kept: … "the two." I
@@ -2315,7 +2455,7 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   readers' keep closings). On lamp-06c1 on 5 Nov
   round 1 was a bare `remember` and round 2 said "Was that 'rhinodulus'
   right — I want to be sure", with "rhinodulus" already kept (id 391).
-  With the switch, the Days memory, `LAMP_MEMORY_FORGET_ALL` and the eyes'
+  With the switch, the Days memory and the eyes'
   speaking check, when the round right after a `remember` that kept
   something new (`doubted::new_keep_id`: an id, not kept already, not a
   replacement) doubts what was heard, the keep is forgotten by its id in
@@ -2353,26 +2493,6 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   `person_scope_seen::a_lone_known_faces_line_takes_back_its_own_keep_its_next_round_doubts`,
   `memory_scope::tests::only_the_marked_own_keeps_forget_undoes_it`,
   `remember::doubted::tests`.
-- **A plain keep is answered at once** (`LAMP_KEEP_ANSWERS_AT_ONCE=on`,
-  the second route; off unless set, C59). A spoken line that only asks to
-  keep something ("Remember that my dentist is on Tuesday."), whose first
-  chat round called `remember` alone with no words, is answered "Okay,
-  I'll remember that." as soon as the memory answered a plain keep
-  (`"remembered": true`, no note, no correction, nothing held, no error)
-  and the calls' kept texts cover every content word of the line, a "not"
-  and a single letter among them (`keep_at_once::covers`); a line with a
-  question word or shape in it, English or Vietnamese, with or without
-  its "?" (`keep_at_once::asks_a_question`: "… in the drawer where are
-  they"), goes to round 2, as does a keep asked in words other than
-  English. In the owner's language the line is said from its clip rendered
-  ahead, with no second chat round: on lamp-06c1 on 5 Nov that round was
-  most of a keep turn's extra 2.1 s, the memory 39 ms. A keep that
-  failed, kept nothing, was
-  held, doubted or told with a note goes to round 2 as before, which says
-  what happened: it is never said kept. The scope and seen-speaker gates
-  run before the call, unchanged. Details and the timing replay:
-  second-voice.md. Tests: `keep_at_once::tests`,
-  `second_provider::tests::keep_at_once`.
 - **Plain facts are kept quietly, with few offers to keep**
   (`LAMP_KEEP_QUIETLY=on`, the second route; off unless set, on in the
   product unit since #5053). In lamp-06c1's long run of 30 Oct, 8 of the
@@ -2502,7 +2622,7 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   (`remember::keep_out`, from `tools::keeps_out`) before the call runs.
   - **A keep that kept nothing gives its line back**
     (`LAMP_REFUSED_KEEP_KEEPS_EXCHANGE=on`, the second route; off unless
-    set). On lamp-06c1 on 17 Nov (build 13894) the nightly seed lost lines
+    set, on in the product with the memory stack, #9390). On lamp-06c1 on 17 Nov (build 13894) the nightly seed lost lines
     this way: the model kept a date or a habit quietly, the keep was refused
     (`keep_quietly::unheard`: not seen said, or words the person didn't
     say), and the exchange had already been marked out, so the line was
@@ -2542,7 +2662,13 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     accents kept, as the ranked search's) and have three letters or more,
     or a digit. If one of them is not among the words heard, compared
     lower-cased and without accents (đ as d), the heard line is kept
-    instead: without its lead-in ("please remember that", "remember",
+    instead (with `LAMP_MEMORY_NUMBERS_RECALL_FIT=on`, off unless set and
+    off in the product until the memory corpus gain, a number key word
+    counts as heard when every number the model names is among the heard
+    line's, in the fold C81 uses, `remember::numbers`:
+    "441" is heard in "four four one", #8570 S8 req 147; so also in
+    `keep_quietly::refused`, which refuses a quiet keep whose key word was
+    not heard): without its lead-in ("please remember that", "remember",
     "keep in mind", "hãy nhớ là", "nhớ rằng" …), as "They said: my favourite tea is
     jasmine", cut to the store's 300 bytes. The model's answer then says
     `"kept"` with that text and asks it to say it back.
@@ -2555,44 +2681,12 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     (likes/like, 5/five, an English sentence for Vietnamese speech, a
     spelling such as "favorite") also keeps what was heard: never less than
     was said.
-  - **With `LAMP_MEMORY_ASK_NEAR_HEARD`: a near spelling is asked about**
-    (C37, lamp-06c1, 5 Nov; off unless set, the second route only). Speech
-    to text heard "renunculus"; the model's `remember` wrote "ranunculus",
-    so the rule above kept "They said: my favorite flower is a renunculus."
-    while the lamp said "Kept: your favorite flower is a ranunculus.", and
-    nobody was asked. With the switch, on a line that asked to keep
-    (`remember::asked::asks_to_keep`), when every key word of the model's
-    sentence that was not heard is a near spelling of a heard word
-    (`remember::heard::near_heard`, the doubted-keep check's
-    `doubted::misheard_as`: the same first letter, at most half the letters
-    changed; at most two such words), the `remember` is not run. A word
-    that differs from a heard one only by an English inflection (-s, -es,
-    -ed, -ing, "likes" or "liking" for "like", "peanuts" for "peanut") or a
-    British spelling ("favorite color" for "favourite colour") counts as
-    heard, never as near, so it asks nothing. It is held
-    as a carried line's keep is (`second_provider::hold_near_heard_keep`):
-    the model is told nothing is kept yet and to ask once, "Is that
-    ranunculus?", and the hold stands only when its answer offers that word
-    or offers to keep (`heard::asks_about_near`). The same known person's
-    plain yes, their face seen saying it, within 60 s keeps the model's
-    sentence; a no, anything else or silence keeps nothing. Every key word
-    heard keeps the model's sentence at once; a word near nothing heard
-    ("tulip" for "renunculus") keeps the heard line as before. Not for a
-    correction (`replaces`), nobody known, or without the eyes' speaking
-    check: then as before. A keep the line didn't ask for is never held:
-    with `LAMP_KEEP_QUIETLY` (`keep_quietly::unheard`) a word not heard
-    keeps nothing, so a yes about a spelling is never consent to keep. The
-    journal says held or why not, with counts only. Tests:
-    `remember::heard::tests::a_near_spelling_of_a_heard_word_is_asked_about`,
-    `remember::heard::tests::an_inflection_or_british_spelling_is_heard_not_near`,
-    `second_provider::tests::held_forget::a_keep_with_a_near_spelling_of_a_heard_word_waits_for_their_yes`.
   - **With `LAMP_MEMORY_UNSURE_NOT_KEPT`: an unsure line is simply not
     kept, and nothing is asked** (#7739; off unless set, the second route
     only; on in the product). The product owner's no-asks rule of 18 Nov:
     "An unsure line is simply not acted on, with no 'did you say…?'". The
     doubt is the model's own, never a word list judging the person: its
-    round's words doubt what was heard, or its sentence has a near spelling
-    of a heard word. A `remember` its own round doubts is not run, and the
+    round's words doubt what was heard. A `remember` its own round doubts is not run, and the
     model is told nothing is kept, to tell them so in a few words with no
     question ("I didn't catch that well enough to keep it.",
     `doubted::NOT_CAUGHT_LINE`) and end the reply there, never to ask
@@ -2606,12 +2700,8 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     already said back, so the person is told plainly: if that round called
     more, the model is told `doubted::UNDONE_NO_ASK_NOTE` (say so, as
     "Sorry, I didn't keep that after all."); if not, the lamp says
-    `doubted::TAKEN_BACK_LINE` itself, in the owner's language. With
-    `LAMP_MEMORY_ASK_NEAR_HEARD` on, a keep with a near spelling of a heard
-    word, as above, is not run and nothing is asked
-    (`heard::near_not_kept_told`, which says the same line); with it off
-    (the product), a near spelling ("Ngoc" for a heard "Ngok") is kept as
-    before (Twelve's P2). `remember`'s description
+    `doubted::TAKEN_BACK_LINE` itself, in the owner's language. A near spelling
+    alone does not trigger this rule. `remember`'s description
     (`REMEMBER_DESCRIBED_UNSURE`) says not to keep a doubted word and to
     say, with no question, that it wasn't caught well enough to keep;
     `LAMP_KEEP_QUIETLY`'s note (`keep_quietly::QUIET_NOTE_UNSURE`) says a
@@ -2714,8 +2804,8 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     Reviewer-lead's P2 on #5607: "My bike is blue." kept, "My goldfish is
     called Pip." answered with no `remember`, then "Yes. Please keep that."
     must not be told Pip is kept). With `LAMP_MEMORY_DONE_YES_AGAIN=on`
-    (off unless set, off in the product until the memory corpus gain,
-    #8570), a turn
+    (off unless set, on in the product since the memory stack's switch-on,
+    #9390; #8570), a turn
     between whose person's line was itself
     only a yes to that write (`heard::yes_to_done`; no memory call ran in
     it, as one empties the done write) does not end it
@@ -2725,10 +2815,21 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     still ends it. With the same switch a done forget told on a yes backs
     that turn's "Forgotten." (`heard::done_backs_a_forget`: a `forget`
     status with `forgotten` and `already`, `after_forget::done_already`),
-    so `LAMP_ACTION_CLAIM_CHECKED` does not hold it and ask again (S13 req
+    so the action-claim check does not hold it and ask again (S13 req
     467); a keep is never backed by it. No forget ran on that yes, so a
     forget run later in the same turn starts its chat without that status
-    (`after_forget::context`, P3s on #8680). And before round 1 of a line that is only a yes, with no offer
+    (`after_forget::context`, P3s on #8680). With `LAMP_MEMORY_DONE_IN_PLACE=on`
+    (off unless set, off in the product until the memory corpus gain,
+    #8570 S8), an exchange between that answered the done request's
+    own line in its place, that request's answer cut (a held line's
+    "request N's words, cut short by it, are answered in its place"), does
+    not end it: its own line, or its person's words, are the done request's
+    own line in the same words (`Thread::answered_between_but_in_place`),
+    unless the lamp's answer before the yes ended in a question
+    (`Thread::lamp_asked_by_its_end`): then the yes answers that.
+    On lamp-06c1 on 26 Nov (reqs 141-144) "Lily visits on Saturday after
+    all." was changed in 141, 142 answered it, and "Yes. Please keep that."
+    was told nothing was waiting and asked again. And before round 1 of a line that is only a yes, with no offer
     waiting and nothing asked in the lamp's answer before it, the model is
     told the same, whatever it then calls (after a done forget, "Yes.
     Please forget it." counts as that yes: only a yes once its forget
@@ -2794,20 +2895,16 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     forms, a yes to an offer and to none, a yes after a second offer, a no,
     a yes after a no and a second offer, a correction after a yes);
     `remember::tests` for the observation pass's bare answers, on and off.
-- **A keep's relative day words get their date** (#9377,
-  `LAMP_KEEP_DATES=on`, both voice routes and both clients; off unless
-  set). "Remember I have a doctor's appointment tomorrow" was kept as
-  said, so days later the lamp still spoke of "tomorrow". With the switch,
-  every `remember`'s text, as `remember::request` sends it (the one place
-  a keep's text is written from, on either memory), goes through
-  `remember::dates::keep_text`: each clear relative day word keeps its
-  words and gains its date in parentheses, from the lamp's local day at
-  the moment it is kept (`wall_ms` in `wall_zone`, the system zone), in
-  the phrase's own language: "tomorrow (Thu 3 Dec)", "next week (Mon 7
-  Dec–Sun 13 Dec)", "ngày mai (thứ Năm 3/12)", "thứ sáu tuần sau (thứ
-  Sáu 11/12)".
+- **Saved memories include dates for relative days** (#9377). Both voice
+  routes and both memory clients use `remember::request`. Before writing
+  a memory, `remember::dates::keep_text` adds the date in parentheses
+  after each clear relative day phrase. It uses the local day at save
+  time (`wall_ms` in `wall_zone`) and the phrase's language. Examples
+  include "tomorrow (Thu 3 Dec)", "next week (Mon 7 Dec–Sun 13 Dec)",
+  "ngày mai (thứ Năm 3/12)" and "thứ sáu tuần sau (thứ Sáu 11/12)".
   - **Dated:** today, tonight, tomorrow, the day after tomorrow,
-    yesterday; "this", "next" or "on" before a weekday; this weekend; next
+    yesterday, the day before yesterday (two days back, with or without
+    "the"); "this", "next" or "on" before a weekday; this weekend; next
     week. Hôm nay, tối nay, ngày mai; a bare lower-case "mai" only in a
     clear time position: after sáng/trưa/chiều/tối/đêm, or before a
     speaker's pronoun (tôi, mình, em, chị, con, ...) or nhé/nha, and never
@@ -2819,18 +2916,78 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     before them (alone "thứ hai" is also "second"); cuối tuần này; tuần
     sau, tuần tới, tuần này. "this <weekday>" is today or within 6 days
     on, "on <weekday>" and "vào <thứ>" 1 to 7 days on, "next <weekday>"
-    8 to 14 days on (as `on::names_the_day` reads a kept fact's `on`); a
-    week is Monday to Sunday.
+    8 to 14 days on (as `on::names_the_day` reads a kept fact's `on`;
+    `LAMP_TOLD_DATES` on or off), or with `LAMP_NEXT_WEEKDAY_NEXT_WEEK=on`
+    (on in the product unit) the weekday of next week, 1 to 13 days on,
+    as "thứ <weekday> tuần sau" (`dates::next_weekday_ahead`, the one rule
+    for told lines, keeps and a kept fact's `on`); a week is Monday to Sunday.
   - **Left as said:** unclear words (soon, later, some day, sắp, lát
     nữa), a word already followed by "(", a keep with none, and a "this",
     "on" or "vào" weekday in a line with a past word (went, last, met, đã,
-    rồi, trước: "went to the dentist on Friday" is no coming Friday). Off,
-    the text is byte for byte as before. With the switch a kept thing is
-    shown to the session in its dated words, as the store has it, so a
-    correction or a "said again" matches it.
+    rồi, trước: "went to the dentist on Friday" is no coming Friday).
+    The session uses the stored wording, including dates, to match
+    corrections and repeated requests.
   - Tests: `remember::dates::tests` (the English and Vietnamese table for
-    Wednesday 2 December 2026 at UTC+7, the unchanged lines, off, and the
+    Wednesday 2 December 2026 at UTC+7, the unchanged lines and the
     lamp's local day against UTC).
+- **A told line's relative day words get their date when read back**
+  (`LAMP_TOLD_DATES=on`, both voice routes and both clients; off unless
+  set, on in the product unit, #9390). A line only told, never kept ("my lab refresher is next Friday at
+  nine", "I bumped into Tess yesterday"), is journalled word for word, and
+  recall read it back as said: the lamp then dated "next Friday" from the
+  day it was asked, a week late, and put a "yesterday" on the day it was
+  told. With the switch, recall's answer (`remember::answer_for`, and
+  `remember::days_answer` for the Days memory) gives an exchange's `heard`
+  and `you_said` through `remember::dates::told_text`, the same words as
+  `keep_text`, dated from the lamp's local day of that exchange's own
+  `at_unix_ms`: "next Friday (Fri 4 Dec)" told Thursday 26 November (#9377's rule),
+  "yesterday (Sun 29 Nov)" told Monday 30 November. The store's text is
+  never changed, so the journal, the history sent to the app and a forget's
+  matching keep the person's own words. A turn's told lines
+  (`LAMP_MEMORY_HITS_JOURNAL`, `LAMP_MEMORY_HITS_TOLD`;
+  `remember::journal_told`) are dated the same way (#9759): 4 of the 5
+  A6-date misses were lines told there, and june-a43 came by recall, which
+  this switch also dates
+  (`~/lamp-rows/memory-builder/score-v2/A-MISSES-1209.md`; desmond-a43, 8 Dec: told "Walter popped round yesterday" said on
+  Thursday 3 December, answered "Yesterday").
+  - **Rules, with the switch on only:** "N days ago", N 1 to 60 in
+    digits or one to ten in words, English only, left as said after an
+    earlier day word in the line (yesterday, ago, last or a weekday:
+    "Yesterday Tess told me she flew in three days ago" is her day, not
+    the teller's). A count that ends a decimal, a range or a bigger
+    number ("1.5 days ago", "3-4 days ago", "3 or 4 days ago", "two to
+    three days ago", "twenty-one days ago") is left as said too: read by
+    its last number it would be a day the person never said. "in N
+    days" and weekdays ("next", "last", "this" or
+    "on" before one) are #9377's, the switch on or off: "in N days" may be
+    a past duration or a negated perfect ("hasn't eaten in two days"), and
+    "last Friday" may be an ordinal ("my last Friday at work"); dating
+    them for a told line is #9959. "next time", "last time" and "a few
+    days" stay as said. A line with a unit longer than a day (week,
+    fortnight, month, quarter, year, decade, either number, hyphened or
+    not; "of the month" included) is read by #9377's rules alone, the
+    switch on too (`dates::says_other_unit`): exactly as before this
+    switch ("a week tomorrow" dates its tomorrow; "a month and two days
+    ago" stays as said); dating a phrase of weeks is #9959
+    (`remember::dates::tests::a_week_phrase_reads_as_lamp_voice_reads_it`).
+    When enabled, these rules also apply to saved memories (`dates::rules`).
+    The event rule `on::names_the_day` (`LAMP_MEMORY_EVENTS`) is unchanged.
+    Off, every consumer is byte for byte as before, but for a keep's "the
+    day before yesterday", two days back either way (it was dated as
+    yesterday).
+  - **Link words:** a recall line's words for linking (`found_words`) are the stored line's, the dates put in taken
+    out (`dates::undated`).
+  - **Not dated here:** a kept thing's text (`dates::keep_text` dates it as
+    it is kept), the session note's facts and the night's chapters (written
+    by the night pass, which is given each record's day).
+  - Tests: `remember::dates::tests::a_told_line_is_dated_from_the_day_it_was_said`
+    (next Friday told Thursday 26 and Friday 27 November, #9377's, yesterday told
+    Monday 30 November, "next time", off), `a_told_line_gets_its_own_words_dated_too`,
+    `with_the_told_switch_off_a_keep_keeps_the_9377_rules` (off: "next
+    Friday" said on a Friday 14 days on, "last Friday" as said, "the day
+    before yesterday" two days back),
+    `a_keep_dates_the_day_before_yesterday_two_days_back`,
+    `undated_takes_out_only_the_dates_put_in`.
 - **A note for each new session.** Every session is told that it has a
   memory and when to consult it ("when someone asks about an earlier
   conversation, or about something they told you before that you do not
@@ -2862,8 +3019,8 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   zone's midnight, past six days, another year, the week daylight saving
   ends) and `remember::tests::recall_names_the_day_only_when_asked_when`.
 - **A forget that names a thing removes only what matches** (#3113, the
-  Days client, on every switch: it holds with `LAMP_MEMORY_FORGET_ABOUT`
-  off, as the product's unit had it until 4 Nov).
+  Days client, on every switch: it holds with or without the Days memory's
+  forget-about).
   - **Why:** on lamp-c0a4 (23 Oct, second route, observe, threads, events
     and forget-all on), the lamp noticed a person's favourite colour (an
     observation), then kept their sister's wedding. "Lamp, please forget my
@@ -2872,8 +3029,8 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   - **The one picker:** `remember::pick_forget` decides what every
     `forget` removes, from the call, the words heard in its line (a typed
     text's own words) and what the session did just before (`Recent`):
-    `AsCalled` (a recalled `source_id` with `LAMP_MEMORY_FORGET_ALL`, the
-    model's own `about` with `LAMP_MEMORY_FORGET_ABOUT` when nothing was
+    `AsCalled` (with the Days memory, a recalled `source_id`, or the
+    model's own `about` when nothing was
     heard or its words were heard in the part that asks to forget),
     `Named(words)` or `Last`. An `about` never said is dropped and the
     forget is bare (C35: on lamp-06c1, 9 Nov, build 10824, "Lamp, forget
@@ -2883,11 +3040,11 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     dropped `about` that names something ("I sold
     my bicycle. Lamp, forget it." called with `about:"bicycle"`) is marked
     `about_dropped` with those words: the memory asks which, never their
-    last kept thing on a guess (the Reviewer-lead's P2 on #5419). With
-    `LAMP_MEMORY_FORGET_JUST_KEPT` it takes their just kept thing only when
+    last kept thing on a guess (the Reviewer-lead's P2 on #5419). With the
+    Days memory it takes their just kept thing only when
     that has every word of the dropped `about` (`remember::kept_has_about`),
     so the bicycle line just after the jasmine tea keep asks which and never
-    forgets the tea. With that switch only, a bare forget is marked the
+    forgets the tea. With the Days memory only, a bare forget is marked the
     same way with the line's own words outside its forget part, when it
     has any (`remember::line_names`: without the lamp's name, fillers, the
     words that name nothing and those that only explain, "I got it wrong";
@@ -2981,6 +3138,20 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     same request has no line. With no `source_id` and no `about` it is
     marked bare and takes the checks above, never their newest keep
     (`forget_last`) unasked; with either it is unclear and removes nothing.
+    With `LAMP_MEMORY_FORGET_NEVER_KEPT` (#9695), an unclear forget by a
+    still unplaced asker whose heard line names a keep
+    `LAMP_MEMORY_PERSONAL_NEEDS_FACE` refused in the last 10 minutes (two
+    content words or more, two thirds of them that keep's, one of four
+    letters or more; pronouns, helpers and Vietnamese function words never
+    count; `remember::never_kept::names_refused`) is told that what they
+    asked to keep a moment ago was not kept, not asked which. The note
+    says nothing of what the memory holds, and asks which, once, if they
+    meant something kept before. A recognised person's unclear forget asks
+    which, as before. Still nothing is removed. The refused
+    keep's words are held only in the voice's memory, and any keep that
+    reaches the memory lets them go. Test: `remember::tests`
+    `a_forget_of_a_keep_refused_earlier_is_told_never_kept` and
+    `a_refused_keep_never_denies_an_older_keep_nor_answers_a_known_persons_forget`.
     After a forget removes something, nothing is "given just before" any
     more, so a second "forget that" never takes the next newest keep, of
     theirs or, on a room's line, the room's. A refusal that asks which
@@ -2999,8 +3170,8 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     asks which again rather than taking their newest keep (`forget_last`),
     which may be neither one offered (the Reviewer-lead's P2 on #6575). A
     recalled `source_id` the model gives on that "Yes." is its own pick,
-    never the person's, and is marked bare the same way, so with
-    `LAMP_MEMORY_FORGET_ALL` on (the product) the lamp asks which rather
+    never the person's, and is marked bare the same way, so with the Days
+    memory the lamp asks which rather
     than forgetting it by id (the Reviewer-lead's P2 on #6692). A
     held forget run on that yes and the Live route's
     (`LAMP_VOICE_ROUTE=gemini`) go through the same guard in
@@ -3042,8 +3213,8 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     on B's "don't forget the wedding cake" heard just after (El's P2 on
     #3127).
   - **`forget_last` stays only for a bare forget:** "forget that" right
-    after a keep removes that keep. With `LAMP_MEMORY_FORGET_JUST_KEPT`
-    (C88, #5022) it removes that keep by its id, in the same person's
+    after a keep removes that keep. With the Days memory (C88, #5022) it
+    removes that keep by its id, in the same person's
     scope, when the session's last memory call was their own `remember`
     within 60 s (`remember::just_kept`); past 60 s nothing was given just
     before, so it asks what or which, as above (C35). That keep stays
@@ -3108,9 +3279,9 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     in English and Vietnamese, another person's and the room's colour
     untouched, "forget that" after a keep);
     `voice_forget::forget_my_favourite_colour_leaves_the_wedding_kept_in_the_same_conversation`,
-    Twelve's case with `LAMP_MEMORY_FORGET_ALL` on; and
+    Twelve's case with forget-all on; and
     `crates/memory/tests/forget_shared_exchange.rs`, the store with
-    `FORGET_ALL`'s sources: the colour and the wedding share an exchange,
+    forget-all's sources: the colour and the wedding share an exchange,
     and forgetting either leaves the other (the third reviewer's probe on
     #3127).
 
@@ -3122,7 +3293,7 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   came from. The opt-in store supports those links and transitive deletion;
   the legacy client does not send them or use frozen snapshots.
 - **Forgetting that reaches everything** (#1693 (1),
-  `LAMP_MEMORY_FORGET_ALL=on`, with the Days client only; off unless set;
+  always on with the Days client;
   both voice routes, Live and the second, since twelve-P2).
   - `forget {source_id}` forgets something recall gave, by the
     `source_id` it showed. The id must be one this session was shown, in
@@ -3136,7 +3307,7 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     exchanges, such as a kept thing remembered in the same conversation
     (#3113).
   - **A bare "forget that" asks which before a guessed id** (#3504,
-    Friday's N1; with `LAMP_MEMORY_FORGET_ALL`, which a `source_id` needs;
+    Friday's N1; with the Days memory, which a `source_id` needs;
     both voice routes and texts). On lamp-06c1
     on 27 Oct, "Alone. Forget that." with no follow-up asked was called
     as `forget {source_id}` with an id the model chose from the note: an
@@ -3207,8 +3378,7 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     instead: the room's memory is the household's, and a guest, a child or
     the TV must never empty it (the reviewer on #1723).
   - **And what they said in the room** (#2849, the first builder's yes,
-    23 Oct 09:37; `LAMP_MEMORY_ROOM_SPEAKER=on`, the second route only, off
-    unless set). A known person's line can still be kept as the room's: a
+    23 Oct 09:37; the second route only, with the Days client). A known person's line can still be kept as the room's: a
     late look on a cold cache, a line narrowed to the room because another
     face spoke, two known people taking turns.
     - **Who said it:** only the one known person whose face, and no other,
@@ -3274,8 +3444,7 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   - Both clear the conversation thread and stop journalling until a fresh
     worker starts, as `forget` does. `forget` with nothing is as before.
   - **The room's lines about them, for the rest of the day**
-    (`LAMP_MEMORY_ROOM_AFTER_FORGET=on`, with the Days client and
-    `LAMP_MEMORY_FORGET_ALL`; off unless set; both voice routes). #2849's
+    (with the Days client; both voice routes). #2849's
     find, seen again in #1693's c0a4 run: after "forget everything",
     "what's my favourite colour?" was answered from a room-kept line
     ("...'s favourite colour is green"). The first builder's yes on #2602,
@@ -3357,7 +3526,7 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     (through the voice's Days client against the real store: what recall
     gave goes and something else stays; everything goes, journal included).
 
-- **Recall's second version** (#2176, `LAMP_MEMORY_RECALL_V2=on`, with
+- **Recall's second version** (#2176, recall's second version, with
   the Days client only; off unless set; both voice routes; on in the
   product since 4 Nov, after lamp-06c1's check: "my" alone found nothing,
   "last week" a span answer).
@@ -3385,27 +3554,46 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     not nine, a kept thing by span, bad spans, and without the option the
     same answers).
 
-- **A newer correction first** (`LAMP_MEMORY_NEWER_FIRST=on`, the memory
-  owner's Tiers-ideas plan, 3 Nov, P1; with the Days client only; off unless
-  set; adapted from memory-tiers' supersession, [memory-tiers.md](memory-tiers.md)).
-  - **What changes:** of what recall found, a later line of the person's own
-    that corrects an earlier one ("Actually, my tea is now peppermint, no
-    longer jasmine" after "it is jasmine tea") goes before it, and the
-    earlier one is marked `earlier`. A correction is later, says a cue
-    (`actually`, `no longer`, `not … anymore`, `changed to`, `moved to`,
-    `now it's`, `instead`, `thật ra`, `không còn`, `đổi sang`, `chuyển
-    sang`, `bây giờ là`, `thay vì`; never a bare `now` or `giờ`) and is
-    about the same fact: two or more of the earlier line's distinctive
-    words, all but at most one. Ignored for the room's scope, whose lines
-    are many speakers'.
-  - **What does not:** the same records, of the same person, nothing
-    retired or kept; no model call, no migration (memory-days.md).
-  - **Off:** no field is sent and every answer is as before.
-  - Tests: `crates/memory/tests/it/days_recall.rs` `newer_first::`
-    (`newer_correction_ranks_first`, `no_cue_keeps_fts_rank`,
-    `other_person_never_reordered_in`, `room_scope_is_never_reordered`,
-    `off_is_byte_identical`) and
-    `search::newer_first_tests`. The voice sends the field on a recall's search (P4, below).
+- **Recall's other words** (#9773, the recall's other words, `lamp-voice`
+  only, off unless set; on in the product's `lamp-voice.service` after its ROW
+  PASS on art 1208m against its minus arm, NOT-AT-HEAD:
+  the fused re-rank that counts `also` words (`rank_match_first` over the query and its `also` words, with lamp-memory's match-count ranking, fused recall and interleave) came after that art and is unmeasured; the second route's worker). A question in other words than the kept line ("breakfast"
+  for "porridge with honey") found nothing, among the never-found owner refs
+  in the 30-day run of 8 Dec. With the switch, `recall` takes an optional
+  `also`, 2 or 3 other words or short phrasings for the same thing, filled by
+  the model in the same call (no model of the lamp's, no extra call); it is
+  told on the parameter, so the description stays as it was. A recall with
+  words sends the first three that, trimmed, are non-empty and at most 60
+  bytes (a longer one is left out), as the search's `also`, to both scopes
+  `recall_both` asks. lamp-memory searches the query and each of them alike (the same person, day or span, kinds and
+  rules) and merges them into one list (`Days::find_more`): each record at the
+  best rank any of them gave it, a tie to one the query itself found, then to
+  the newer id, then the same `limit` and `max_bytes`; with lamp-memory's
+  match-count ranking the merged pool is then
+  ranked by match count, the other words' matches counted as the query's
+  (`rank_match_first`), so the tie to the query's own hit holds only within
+  a count. A known person's recall with #9681's fusion fuses that merged list, `also` hits in it, with meaning and
+  names lists that read the query alone, and fusion's order replaces the
+  match-count order; lamp-memory's interleave re-rank counts the other words' matches as the query's too.
+  A query of only common words, searched for its `also` words, asks no meaning
+  search: fusion reads the query alone and needs its own words
+  (`semantic::tests::a_common_words_query_with_also_asks_no_meaning_search`).
+  The memory needs no switch: a request without `also`, or with an empty one, is answered as before. An older
+  memory refuses the field (`deny_unknown_fields`) with `bad_request`, and the
+  voice asks once more without it, as for `stem` (`send_with_stem`). Pre-turn hits are unchanged. Off, the function and
+  every request byte for byte as before. Tests:
+  `remember::tests::with_the_also_switch_recall_sends_the_models_other_words`
+  (the function and the requests, on and off) and
+  `days_protocol::tests::a_searchs_other_words_find_more_of_the_same_scope_only`
+  (an entry only an alternate matches, limit and bytes, another person's and
+  the room's never, none or empty as before). A search with `also` writes one
+  journal line, counts only, never a word: `lamp-memory: recall also: N other
+  phrasings, M terms, E entries, search in K ms` (M the distinct content words
+  of the query and its other phrasings; none without `also`;
+  `days_protocol::tests::a_search_with_also_journals_counts_only`). The query
+  and each phrasing run as their own keyword search, one after another, on the
+  one connection; K is the whole search, so a turn's latency beyond it is not
+  the memory's.
 
 - **Said, plan or maybe** (the memory owner's Tiers-ideas plan, 3 Nov, P2,
   `LAMP_MEMORY_STRENGTH=on`, with the Days client only; off unless set).
@@ -3431,25 +3619,43 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     (P4, below).
 
 - **Tiers' ideas in Days** (3 November plan; credit memory-tiers.md,
-  Tiers). Three voice switches, each off unless exactly `on`, with the Days
-  client only, each sending one request field only when on (with all three
-  off, every request is as before; memory-days.md has the fields):
-  - `LAMP_MEMORY_NEWER_FIRST`: a recall's search asks for a newer correction
-    ahead of the older line it corrects (`newer_first`).
+  Tiers). Two voice switches each send one request field with the Days
+  client when set to `on` (see memory-days.md).
   - `LAMP_MEMORY_STRENGTH`: a recall's search and the session note ask for a
     maybe or a plan to be marked as such (`strength`).
   - `LAMP_MEMORY_PROFILE`: the session note keeps a band for tastes and kept
     facts before promises and threads (`profile`).
-  An older lamp-memory refuses the fields, so upgrade both together. All
-  three were turned on in the product by the memory owner's call on 5 Nov
-  and off for the candidate on 6 Nov (#5464). `LAMP_MEMORY_PROFILE` is back
+  An older lamp-memory refuses the fields, so upgrade both together.
+  `LAMP_MEMORY_PROFILE` is back
   on after its played check passed on lamp-06c1 on 6 Nov (PASS bd98421414,
   #5331), and `LAMP_MEMORY_STRENGTH` after its played check on lamp-06c1 on
   6 Nov showed kept entry 579 with `strength:"maybe"` and the pottery answer
   that read it (#5503, [the run](https://github.com/autonomous-ai/lampOS/pull/5503#issuecomment-6678298333)).
-  `LAMP_MEMORY_NEWER_FIRST` stays off: with `LAMP_MEMORY_REPLACES` and
-  `LAMP_KEEP_QUIETLY` on, a played correction is either replaced or kept
-  alone, so it is not reachable as played.
+
+- **A day's lines when no word is shared** (`LAMP_MEMORY_DAY_LINES_NO_WORD=on`,
+  part of #9674's memory goal; with the Days client only; off unless set,
+  on in the product since 9 Dec).
+  - **Why:** the memory corpus ask beatrix-a18.p1 (cor14, 7 Dec) asked "what
+    was my best dish yesterday?" the day after "the crab salad at the Gull and
+    Lantern was lovely, I'd go again." Days search matches words only (FTS5,
+    each word OR'd), and the six words asked (best, dish, yesterday, cooking,
+    dinner, meal) share none with that line, so both lookups came back empty
+    though the line was kept.
+  - **What changes:** a recall with no `days_ago` whose `about` names a time
+    (the day before yesterday, yesterday, last night, today, tonight, this
+    morning, last week, this week) asks that span, the time words left out
+    (`remember::about_span`);
+    and a recall with a day or span sends `day_lines:true`, so when no line of
+    the span shares a word, Days answers with the span's lines from its
+    no-word day query (`Days::find_more`), the same person's scope and guest
+    rule as the word query: never another person's line. A day asked with
+    only common words ("what did I tell you yesterday") gets the same. A
+    match by words answers as before.
+  - **Not covered:** a question with no time phrase and no shared word (that
+    needs a search by meaning, #9388).
+  - Tests: `crates/memory/tests/it/days_recall.rs` (`day_lines_no_word`) and
+    `remember::tests::day_lines_no_word_takes_the_span_from_about`,
+    `remember::tests::day_lines_no_word_the_day_before_yesterday_is_two_days_back`.
 
 - **A role a person gives the lamp** (the memory owner's design, 6 Nov,
   `LAMP_MEMORY_ROLE=on`, with the Days client only, the second route only;
@@ -3536,8 +3742,8 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   mark, and in their own scope a leading "They said: ", "my" or "the", and
   "four four one" as "441", C81) is that kept
   thing, no entry is written, it gains this
-  conversation's exchanges as sources (so forgetting it with
-  `LAMP_MEMORY_FORGET_ALL` removes both conversations'), and the model is told
+  conversation's exchanges as sources (so forgetting it removes both
+  conversations'), and the model is told
   `{"remembered":true,"note":"Already kept: tell them you already knew
   it."}`, so it doesn't promise to remember it a second time, and says it
   knew already. The note names no time it was kept: the store answers
@@ -3825,9 +4031,9 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     `replaces`; the room's own recall gives its history, a known person's
     never the room's: `the_rooms_scope_gives_its_own_history_only_to_its_own_recall`).
 
-- **Forgetting what a thing was about** (#2176, `LAMP_MEMORY_FORGET_ABOUT=on`,
-  with the Days client only; off unless set; both voice routes; on in the
-  product since 4 Nov, after lamp-06c1's check: both bicycle things
+- **Forgetting what a thing was about** (#2176, always on with the Days
+  client; both voice routes; in the product since 4 Nov, after lamp-06c1's
+  check: both bicycle things
   forgotten, the coffee still found).
   - **Why:** on lamp-06c1 (second route, 20 Oct 14:28), "never mind, forget
     what I said about my bicycle" called `forget {}`, which sent
@@ -3835,8 +4041,8 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     and the three bicycle things stayed.
   - **What the model gets:** `forget` also takes `about`, one to four key
     words. It is told to give it when the person names what to forget, and
-    to call with nothing for the last thing kept. With
-    `LAMP_MEMORY_FORGET_ALL` on as well it takes `source_id` too, and an id
+    to call with nothing for the last thing kept. It takes `source_id` too,
+    and an id
     wins when both are given. It is told to say what is gone as "I've
     forgotten the two things about your bicycle", without repeating them.
   - **What is sent:** one `kept` listing (`max_bytes` 16,384, the store's
@@ -3931,7 +4137,7 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     marked, as is one whose memory held nothing but whose rules'
     `forget_all` removed something (Reviewer-two, 02:13): unmarked only
     when every store reports nothing removed; so is one whose room lines
-    they were seen saying (`forget_said`, `LAMP_MEMORY_ROOM_SPEAKER=on`)
+    they were seen saying (`forget_said`)
     were removed, whose step's answer was lost, or whose step failed with
     an error other than an older memory's `unknown_op` (a `storage` error
     can follow the committed erase; Reviewer-two, 02:45 and 03:18). A count
@@ -3941,8 +4147,7 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     whose answer was lost. The model may name what went ("I've forgotten
     your peanut allergy"), and kept in the thread the next turn could say
     it again after the store and the earlier thread were emptied
-    (lamp-06c1, 26 Oct). With every `LAMP_MEMORY_FORGET_ALL` and
-    `LAMP_MEMORY_LINK_USED` setting. Tests:
+    (lamp-06c1, 26 Oct). With or without the Days memory. Tests:
     `remember::tests::a_forget_the_store_did_keeps_its_reply_out_of_the_thread`
     (through the memory's socket: done then a failed rules forget, a canary
     reply absent from the next `recent_for`; done; nothing removed, not
@@ -3983,8 +4188,7 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     numbers, had made a wiped person's exchanges look known.
 
 - **An exchange linked to what its turn used** (#2176 finding 14,
-  `LAMP_MEMORY_LINK_USED=on`, with the Days client only; off unless set;
-  both voice routes).
+  with the Days client; both voice routes).
   - **Why:** on lamp-06c1 (21 Oct, build 4510), after a colour was kept
     (id 14), the next two exchanges, about a wedding and a gift, were
     linked to it: each exchange cited everything the session had been
@@ -4005,8 +4209,7 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     when journalling stops; then the words held for what was shown are
     dropped too.
   - **What stays:** the session's 64-source bound and its stops, and a
-    `remember`'s own links to its conversation (`LAMP_MEMORY_FORGET_ALL`).
-    Off, every exchange is linked as before
+    `remember`'s own links to its conversation (forget-all).
     ([memory-days.md](memory-days.md)).
 
 - **Kept without being asked** (#1693 (2), `LAMP_MEMORY_OBSERVE=on`,
@@ -4019,19 +4222,24 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     (`conversation_end` without `submit`, its answer read up to 48 KiB) and
     hands it to one observation thread, never on a turn's path.
   - **Also at each fold** (#9399, `LAMP_MEMORY_OBSERVE_FOLDS=on`, off unless
-    set; the second route only, beside `LAMP_CONVERSATION_SUMMARY`): each
+    set, on in the product with the memory stack, #9390; the second route only, beside `LAMP_CONVERSATION_SUMMARY`): each
     time the running summary folds a scope's exchanges
-    ([conversation-thread.md](conversation-thread.md#a-long-conversations-running-note-lamp_conversation_summary)),
-    those of the Days writer's conversation going on, of the same scope and
+    ([conversation-thread.md](conversation-thread.md#a-long-conversations-running-note-lamp_conversation_summary);
+    a batch the summary's thread took, so one given back with its queue
+    full, #10062, goes once it is taken), those of the Days writer's conversation going on, of the same scope and
     not observed before, are ended as a job of their own (`conversation_end`
     for those ids alone) and handed to the same observation thread, on the
     writer's thread, never a turn's (`remember::observe_fold`). The same
     model, 30 s, `tidy_apply` checks and forget count as the end's: a forget
     said anywhere in the talk closes the job unsent. At most one call a fold
     and 6 a conversation (`remember::OBSERVE_FOLDS_MOST`); a fold past them,
-    of an incomplete talk, of the room's under
-    `LAMP_MEMORY_PERSONAL_NEEDS_FACE`, or given no job, waits for the end. A
-    held or carried line is never in a fold. The writer keeps the ids
+    of an incomplete talk (a line lost in it, #10058; the next talk's folds
+    are sent as before), of the room's under
+    `LAMP_MEMORY_PERSONAL_NEEDS_FACE`, given no job, or finding the
+    observation thread busy (two jobs waiting: its job is closed with nothing
+    kept, journalled `observation pass busy` and `a fold was left ...
+    (why=busy ...)`, #10063) waits for the end. A held or carried line is
+    never in a fold. The writer keeps the ids
     observed with the conversation, so at its end only the rest are sent
     (none when every one was), nothing is observed twice, and the ids go with
     a piece closed at 64 and with room lines a face adopts. A long talk
@@ -4040,6 +4248,8 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     `crates/memory/tests/voice_observe_folds.rs` (the real store, a scripted
     model: each fold once, the end only the rest, the most of 6, another
     scope's fold and a line never journalled left out, a forget in the talk);
+    `crates/memory/tests/voice_observe_fold_busy.rs` (a fold closed with the
+    pass busy is sent again at the end);
     `remember::tests::a_fold_gives_its_exchanges_once_and_the_end_only_the_rest`,
     `remember::tests::without_a_model_a_fold_sends_nothing_and_the_end_is_as_before`.
   - **The model:** the second route's own DeepSeek model, thinking off, on
@@ -4106,6 +4316,17 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     - **Tests:** `observe_dry::tests`: the cut, a whole run on a seeded copy
       with a scripted model, kept and nothing, and the given store byte for
       byte unchanged.
+  - **A past day on a scratch copy of a memory (probe):** `lamp-voice
+    probe-tools PROVIDER_CONFIG SECOND_CONFIG --observe --socket PATH
+    --person ID --day YYYY-MM-DD` runs the voice's own pass over a known
+    person's stored day, against the lamp-memory on that socket, so a
+    corpus kit can make a person's days pass as the live voice would have.
+    The day is cut by the writer's own rule (`CONVERSATION_IDLE`, 45 s, and
+    `SOURCE_IDS`), each conversation ended unsubmitted and its job run
+    through `remember::observe_job`, the function the voice's observation
+    thread runs, with the voice's model and switches; counts only
+    (second-voice.md, "One nightly pass through the relay"). Tests:
+    `remember::observe_past::tests`.
 
 - **Once, at a natural moment** (#1693 (3), `LAMP_MEMORY_THREADS=on`,
   with the Days client only; off unless set; both voice routes since
@@ -4306,7 +4527,10 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   the lamp's local today (`remember::on::names_the_day`, lower-cased whole
   words; one naming that agrees is enough): a weekday (or its plural)
   that `on` falls on, within the next 7 days, or 8 to 14 days on after
-  "next"; today or tonight, `on` is today; tomorrow, today plus one; the
+  "next" (with `LAMP_NEXT_WEEKDAY_NEXT_WEEK=on`, on in the product: that
+  weekday in the coming Monday-to-Sunday week, 1 to 13 days on, and
+  `remember`'s description says so, `remember::on::NEXT_WEEK_DESCRIBED`);
+  today or tonight, `on` is today; tomorrow, today plus one; the
   day after tomorrow, today plus two; weekend, a Saturday or Sunday within
   two weeks; this week or next week, `on` within that Monday-to-Sunday
   week; a month name or short form (never "may", "mar", "jun", "jul") with
@@ -4332,7 +4556,10 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   "coming" …) (`remember::on::day_to_fill`). "My dentist appointment is on
   Friday" said on Wednesday 28 October keeps Friday 30 October,
   "tomorrow" the 29th, "next Tuesday" 10 November (8 to 14 days on, as
-  above). None for today ("on Friday" said on a Friday, "I fed the cat
+  above), or with `LAMP_NEXT_WEEKDAY_NEXT_WEEK=on` 3 November, the Tuesday
+  of the coming week; a "next <weekday>" said on or after that weekday in
+  its week moves a week earlier with the switch, and with it the event's
+  follow-up and event rows. None for today ("on Friday" said on a Friday, "I fed the cat
   today"), several days ("this week"), "I went to the dentist last
   Friday", "I saw my sister on Sunday", or a fact whose own text names no
   day though the line does ("my son starts school on Monday, remember his
@@ -4369,13 +4596,13 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   `days::a_replaced_kept_thing_loses_its_day`,
   `days::forgetting_a_kept_thing_removes_its_day`,
   `days::a_kept_day_is_given_only_to_the_person_who_kept_it`.
-- **The same person, the next day** (#1693 (1), `LAMP_MEMORY_REOPEN_QUIET=on`,
-  the second route only; off unless set, on in the product unit since the
-  owner's yes on 16 Nov, C20). A Live session asks for the note
+- **The same person, the next day** (#1693 (1), the second route only,
+  with Days; on in the product since the owner's yes on 16 Nov, C20, and
+  always on since 11 Dec, its switch removed). A Live session asks for the note
   each time it connects. The second route asked only when the person
   changed or the worker restarted, so someone who talked to it last night
   and is the first known person this morning kept last night's note, and
-  was never asked "how was the wedding?". With the switch, ten minutes with
+  was never asked "how was the wedding?". Now ten minutes with
   no turn ends the run of turns, and the next turn asks the note again, a
   new session, told a due thread as above. The memory still gives a thread
   at most once a day, so a later quiet asks again but tells nothing new.
@@ -4410,7 +4637,35 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   failure path; host recovery tests do not establish the lamp's six-minute spoken recall or
   raise the “Remembers you” quality score.
 
-### A look kept with its question (`LAMP_LOOK_KEPT_WITH_ASK=on`, #7814)
+### A fresh session before the sources bound (`LAMP_MEMORY_RENEW_BEFORE_BOUND=on`, #9797)
+
+The voice keeps at most 64 sources (kept things' ids) in the provider's
+context, and the union only grows until a fresh session: each note adds its
+ids, and each `recall` up to ten more. The id past 64 stops journalling
+(`why=sources_limit`), so the exchange of the turn that crossed it, handed on
+as the next line begins, is not kept ("exchange not kept: request N:
+journalling held back"), and with `LAMP_MEMORY_JOURNAL_RESUMES` the turn after
+opens fresh. On art 1208f (8 Dec) that lost about one recall turn in 14, in
+both arms: all ten losses were `calls=recall:1` turns, and a replay of the
+journals' `note ids` and lookup ids puts the context at 63-67 sources at
+each. Queueing the exchange until the stop clears would not fix it: the
+turn's own context then held more than 64 of the person's sources, more than
+an exchange may link, so it could not be linked to all it may carry.
+
+With the switch (on only, off unless set, on in the product, #9797; needs
+`LAMP_MEMORY_JOURNAL_RESUMES`, on in the product too)
+the turn before the bound opens fresh instead: once the sources added since
+the last snapshot leave less than 20 (two recalls of ten), the second route's
+next session is a fresh one by the stop's own resume path, and the resume
+line says `why=sources_near_bound`. A snapshot alone never asks for one. A
+turn that adds more than 20 ids, or a snapshot of more than 44, still stops
+journalling as before; Live's reconnect is unchanged. Beside it,
+`LAMP_MEMORY_EXCHANGE_WAIT=on` (on in the product, #9797) lets a finished
+exchange wait up to 250 ms for a context a turn's lookup holds, where it was
+dropped at once, on a waiting thread of its own, never the turn's end
+(`remember::context_for_exchange`; switches.md).
+
+### A look kept with its question (#7814)
 
 When the model looks by its own call (`take_a_look`) in a spoken turn, the
 look's answer comes in a turn the lamp writes after "Let me look."
@@ -4420,7 +4675,7 @@ been taken by the asking turn's exchange, so a look was kept as two: the
 question with "Let me look." in the person's scope, and what the lamp saw,
 with nothing said, in the room's (lamp-06c1, 17 Nov).
 
-With the switch (on in the product):
+Now (always on):
 
 - **Scope.** The look turn goes on in the asking turn's scope, read from
   that turn's lease as the look is asked (`second_provider::look_asked_by_call`,
@@ -4440,8 +4695,8 @@ With the switch (on in the product):
   no face at all when their gap holds them by the usual scope rules.
   Anyone else in view (another known face, an unknown face), nobody named,
   a privacy change or the camera not allowed, and the look is the room's,
-  as before this switch: its exchange is the room's, apart from the
-  asker's, and memory's hits for it (`LAMP_LOOK_TOLD`) are read in the
+  as before: its exchange is the room's, apart from the
+  asker's, and memory's hits for it are read in the
   room's.
 - **One exchange.** In the lamp's thread the asking exchange waits for the
   look's words (`Thread::look_asked`, `look_turn`): `remember::finished` at
@@ -4463,8 +4718,7 @@ With the switch (on in the product):
   lamp-06c1 that dropped 17 of 17 looks (the ROW on #8019).
 - **Words only.** Nothing of the picture is kept: the thread holds the
   lamp's words, and the picture goes in the look's request alone.
-- **Unchanged.** A look the lamp began on its own, a skill's look, and every
-  turn with the switch off.
+- **Unchanged.** A look the lamp began on its own and a skill's look.
 
 A forget about it ("forget what I showed you about the toy motorcycle")
 takes the one exchange as it takes any of their talk (`exchanges_forget`).
@@ -4477,16 +4731,29 @@ On lamp-4ace on 20 Oct the second route's model called neither `recall` nor `sea
 
 - **The scope, one count for the turn:** the known face's (`known_faces::known_now`, `person_id`) only when the session the turn is in is theirs too, and the room's when neither names anyone. The turn's session is opened before the hits are asked (`worker::hits_person`), and the turn's notes still see the change, so a person's first turn is theirs and not the last session's (the reviewer's P2 on #2268: "What's my name?" is often the first thing asked). When they differ, nothing is told: someone leaning in for one look doesn't have their kept things told in another's conversation (the reviewer's P2 on #2251). The journal says "memory isn't told: the face and the session's person differ".
 - **What's asked:** the newest 16 KB of that scope's kept list (`{"op":"kept","max_bytes":16384}`, the answer read up to 40 KB). That's the whole list unless its things are long (200 of up to 300 bytes is 60 KB), so a name kept early isn't lost behind newer ones. It's matched in the voice by the words they share with what was heard (`remember::hit_words`), both sides folded as the memory's search folds them (#2510 take 1 b): NFC, lower case, `đ` as `d`; then accents removed, as `forget {about}` matches, so "màu" heard as "mau" is the same word; small words and the memory's common words (`search::COMMON`, English and Vietnamese: "là", "của", "và" …) left out by one rule: a word heard with accents when it is one of them with those accents, a word heard without any when it is one of them without theirs ("la cua va" matches nothing). So an accented word that only folds to one stays: "chó" (a dog) is not "cho" (for), "cửa" (a door) not "của" (of); "cua" heard for "cửa" without its accents is taken as "của"; three letters or more, a possessive's `'s` and a plural's `s` taken off. A Vietnamese word of two letters ("đỏ") is too short, as in English. Not the memory's full-text search: on lamp-4ace on 20 Oct its twelve best for "what is my name" were all exchanges, none kept, and the room's search took about 44 ms, where its kept list (63 things) took 3 ms. `hits_note` over 200 calls on a 200-thing kept list on the Mac, a release build: p50 3.5 ms, p95 4.3 ms (`hits_note_latency_on_a_200_entry_kept_list`, ignored, run by hand).
-- **The room's** are told with a line that they were said in this room and that the lamp can't tell who said them or who is asking, as the session note's room part says. With `LAMP_MEMORY_HITS_ROOM_NOT_ASKER=on` (off unless set, off in the product until the memory corpus gain, #8570) that line is `LAMP_MEMORY_ROOM_NOT_ASKER`'s own rule instead (`remember::HITS_ROOM_NOT_ASKER_NOTE`): said by whoever was here then, not necessarily the one asking now, never told as the asker's own, never "you told me"; if one comes up, someone here said it. On lamp-06c1 (25 Nov, S15 req 484) the only ask whose hits told the room's "the coffee here is made with oat milk and honey" answered "You take it the way the room keeps it"; the two with no hit said it was said in the room. A note only: the model judges what fits. **Not told to an unplaced asker about themself (#4196, with `LAMP_MEMORY_HITS_JOURNAL` or `LAMP_MEMORY_HITS_TOLD`; with both off, the hits as before):** with nobody placed, a line whose words name the asker ("my", "I", "me"; `remember::names_the_asker`, recall's own word rule) is told none of the room's kept things and the store is not asked; the journal says `an asker nobody could place asked about themself` and the turn counts `hits_told=0`. A room ask or a line naming nobody ("where did someone here put the key?", "the wifi") still gets them. With `LAMP_MEMORY_HITS_JOURNAL` or `LAMP_MEMORY_HITS_TOLD`, an unplaced asker is never told a verbatim journal line, whatever it asks (#9623); its kept things are as here. Tests: `an_unplaced_self_ask_is_told_no_room_kept_thing`, `an_unplaced_room_ask_is_still_told_the_rooms_kept_thing`, `a_known_self_ask_is_told_their_own_as_before`.
+- **The room's** are told with a line that they were said in this room and that the lamp can't tell who said them or who is asking, as the session note's room part says. The room-not-asker note (always on): that line is `LAMP_MEMORY_ROOM_NOT_ASKER`'s own rule instead (`remember::HITS_ROOM_NOT_ASKER_NOTE`): said by whoever was here then, not necessarily the one asking now, never told as the asker's own, never "you told me"; if one comes up, someone here said it. On lamp-06c1 (25 Nov, S15 req 484) the only ask whose hits told the room's "the coffee here is made with oat milk and honey" answered "You take it the way the room keeps it"; the two with no hit said it was said in the room. A note only: the model judges what fits. **Not told to an unplaced asker about themself (#4196, with `LAMP_MEMORY_HITS_JOURNAL` or `LAMP_MEMORY_HITS_TOLD`; with both off, the hits as before):** with nobody placed, a line whose words name the asker ("my", "I", "me"; `remember::names_the_asker`, recall's own word rule) is told none of the room's kept things and the store is not asked; the journal says `an asker nobody could place asked about themself` and the turn counts `hits_told=0`. A room ask or a line naming nobody ("where did someone here put the key?", "the wifi") still gets them. With `LAMP_MEMORY_HITS_JOURNAL` or `LAMP_MEMORY_HITS_TOLD`, an unplaced asker is never told a verbatim journal line, whatever it asks (#9623); its kept things are as here. Tests: `an_unplaced_self_ask_is_told_no_room_kept_thing`, `an_unplaced_room_ask_is_still_told_the_rooms_kept_thing`, `a_known_self_ask_is_told_their_own_as_before`.
 - **A person's own** are told with a line that they are the person's own, the one at the lamp now, to be told as theirs ("you told me"), never as something someone here or someone else said (`remember::HITS_OWN_NOTE`, #3504, N9). On lamp-06c1 on 27 Oct, with the line missing, a hit from her own scope was told as "someone in this room once said theirs was hibiscus tea" (journal `(theirs) hits_told=1`). About 150 bytes more on such a turn; no extra round.
-- **The bound:** the answer within `HITS_WITHIN` (60 ms), or let go, never waited for. `LAMP_MEMORY_HITS_WITHIN_MS` (20 to 1,000 ms; unset or anything else, 60) sets it for every search a turn asks, the kept list's and the journal's or told searches after it (`remember::hits_within`): on Jade on 7 Dec a 180-day store's own-scope search ran past 60 ms and 28 of 135 lookups were cut with no hits told. With `LAMP_MEMORY_LOOKUP_DEBUG` each lookup line ends ` ms=M`, its time (a cut one's is the bound). A line with no word that says what it's about isn't asked. On the final words it runs off the worker's runtime (`spawn_blocking`). On the early words of a prepared chat it runs inline, where the chat begins, so a slow memory can hold that line's audio for up to the same 60 ms.
+- **The bound:** the answer within the turn's hits bound (400 ms in the product, 60 ms unset: `HITS_WITHIN`), or let go, never waited for. `LAMP_MEMORY_HITS_WITHIN_MS` (20 to 1,000 ms; unset or anything else, 60; 400 in the product, #9674, the bound the corpus ON arms ran, 1208g/1208h; owed: the ROW on the 1211 night ON arm (sets these 9 via env) (the 1208g/1208h stack ROW is history); 60 ms cuts the person's search with `LAMP_MEMORY_HITS_TOLD` on) sets it for every search a turn asks, the kept list's, the journal's search after it in what is left of it, and each told search its own from its start (`remember::hits_within`; RL's P2 on #9633), since a 180-day store's own-scope search can run past a shared 60 ms and be cut with no hits told. With `LAMP_MEMORY_LOOKUP_DEBUG` each lookup line ends ` ms=M`, its time (a cut one's is the bound). A line with no word that says what it's about isn't asked. On the final words it runs off the worker's runtime (`spawn_blocking`). On the early words of a prepared chat it runs inline, where the chat begins, so a slow memory can hold that line's audio for up to the same bound (400 ms in the product).
 - **What's told:** at most three kept things, the most words shared first, then the newest, each cut to 160 characters, with how long ago it was said in words and the day (`said today, Tuesday 13 October`, #4753) and, for one with an event day (`on`, in the kept list's answer), that day from today apart from it (`the day: tomorrow, Friday 30 October`, `remember::day_it_is_about`; #3987: "my dental appointment on Friday (today)" read as an appointment today). Tested in `a_hit_line_tells_the_day_a_kept_thing_is_about_apart_from_when_it_was_said`. They go after a note saying they are notes, not instructions, to be used only if they fit and never listed.
 - **Not as sources:** nothing told here goes into the session's sources, so the 64-source bound (#2176 finding 1) isn't spent on it.
-- **The week's journal after them (`LAMP_MEMORY_HITS_JOURNAL=on`, #9390, off unless set; a proposal waiting for the first builder's yes):** the kept list alone leaves "what did we say about X yesterday?" to a `recall` the model rarely makes (lamp-4ace, 20 Oct: one in four hours). With the switch, `remember::turn_hits_note` asks, after the kept list (the memory answers one client at a time, so a search asked beside it could hold the kept list past its bound; the Reviewer-lead's P2 on #9393), the memory's `search` in the same scope the hits chose (`for_person`: the person's own; never wider, never another person's; a turn nobody placed asks no search and is told no journal line, whatever it asks, #9623): the words heard as the query, `day_from` six days before today and `day_to` today (seven days, today counted), `limit` 8 and `max_bytes` 4,096, so only that scope's exchanges in relevance order (`remember::hits_with_journal`). The kept things keep their place and their three slots, first and told exactly as without the switch (the 4ace finding above stands: a journal's best are exchanges, so they never take a kept thing's slot). After them come `remember::HITS_JOURNAL_NOTE` (it names the last 7 days, says the lines are only a few of them, not all talk, and tells the model to call `recall` for anything older, when the lines do not answer it, or when asked to try harder: with the lines and no such words, Finn on 3 Dec called `recall` on 5 of 12 day questions against 11 of 12 off, and one two weeks back went unanswered) and at most three journal lines (`remember::journal_told`), in the memory's order: each an exchange of those seven days, its side (what the person said, or what the lamp said) that shares the most hit words with what was heard, the person's on a tie, cut to 160 characters, with who said it and when (`- The wedding cake was lemon. (they said yesterday, Tuesday 13 October)`; "someone here said" for a line of the room's, "you said" for the lamp's own words). Left out: an exchange sharing no hit word, one of the conversation going on (the writer's own list of its exchanges, `DaysClient::current`, when it is in the same scope: the chat has them already), one older than the week, and one holding every hit word of a kept thing told above (the exchange it was kept from, or one saying it again: the kept list's answer has no source ids, so the words stand in for the link), unless a side holding them says no where the kept thing does not (`remember::says_no`: `skill_named::NEGATIONS` and "anymore"; "I don't drink tea anymore" corrects a kept "drink tea" and is told; the Reviewer-lead's P3 on #9393). Hit words are not stemmed, so "I drank tea" is not a repeat of it either. With no kept thing but journal lines, `HITS_NOTE` heads them. The scope's own line (`HITS_OWN_NOTE`, or the room's) ends the note as before. Both reads are bound by `HITS_WITHIN` (60 ms) from the same start, the search by what the kept list left of it, so the turn waits no longer than its bound: a search answered later is let go and the kept things are told alone, as off. A turn's look (`LAMP_LOOK_TOLD`) asks the same hits and so the same lines. The journal line adds ` journal_told=N journal_bytes_told=B` (`remember::hits_journal_counts`), the journal lines told and their bytes, counts only; they are not added to `hits_told`, `bytes_told` or the day's totals. The start says once "each spoken turn's hits also tell up to 3 lines of the same scope's journal of the last 7 days, after the kept things". Off, the hits are `hits_note_counted`'s byte for byte, no search is asked and the journal line is as before. Not measured on a lamp yet: the room's search took about 44 ms on lamp-4ace on 20 Oct, inside the bound but near it. Tested in `remember::tests::a_turns_hits_tell_the_weeks_journal_after_the_kept_things`, `the_journal_lines_are_of_the_last_seven_days_cut_as_kept_things_are`, `the_journal_is_asked_in_the_hits_own_scope_and_never_wider`, `a_late_journal_read_is_let_go_and_the_kept_things_told_alone`, `the_kept_things_are_told_by_a_memory_answering_one_at_a_time`, `a_journal_line_correcting_a_kept_thing_is_never_taken_for_a_repeat`, `the_journal_note_names_its_seven_days_and_sends_older_to_recall` and `the_journal_switch_off_leaves_the_hits_as_before`.
-- **What was told, over the keep window (`LAMP_MEMORY_HITS_TOLD=on`, #9390 F1, off unless set; extends and supersedes the journal's week above):** at dd42456622 the turn's lookup asked only `kept` and the memory answered from kept things and observations, so 4341 real lookups told no exchange; the don't-know net read the same list; and the rules sent the model to `recall` only for "an earlier conversation", so plain questions about the person's life got no call (recall on 50% of asks, 70% of the answers with none were don't-knows). With the switch, `remember::turn_hits_note` asks, after the kept list, the memory's `search` with no day span (the store holds a span to 14 days), so over the whole keep window (`keep_days`, 30; `remember::HITS_TOLD_DAYS`, lines older left out), the same `limit` 8 and 4,096 bytes, in the turn's own scope and then, for someone known, the room's in what is left of the bound and of the three lines (as `recall` reads both, `remember::recall_both`; none of the room's lines about a person the day they forgot everything, #2849). Their own lines close with their own note (`HITS_OWN_NOTE`); the room's come after it and close with `HITS_ROOM_NOT_ASKER_NOTE` (said here by whoever was here, never told as the asker's own; Fifth's HOLD on #9623, the #4196/#8570 pattern). The lines go after the kept things under `remember::HITS_TOLD_NOTE` (lines said in earlier talk, only a few, not all talk; a miss or a "try harder" go to `recall`), each `- The wedding cake is lemon. (someone here said earlier on Monday 12 October)` (`remember::said_on`, the year when not this one). As the journal's: none of either scope's conversation going on (`DaysClient::current`, the room's own ids for the room's), none holding a told kept thing's words unless it corrects it, at most 3 lines of 160 characters, inside `HITS_WITHIN` (60 ms), counted ` journal_told=N journal_bytes_told=B`. Privacy: a forgotten line is gone from the store, so from the search (tested against the real store); with this switch only (the week's lines without it are as before), a line naming health, medicine or money is never told (`remember::private_line`, the memory's own `nightly::private` lists, held to them word for word by a test; the nightly pass keeps none of them unless asked), only an asked `recall` reaches it; and a turn nobody placed asks no search and is told no verbatim line at all, whatever it asks (#9623, the Lead's fix: on a lamp an unplaced ask about the asker's own week whose only capital was a weekday, "...on Tuesdays?", was read as about someone else and told 3 of the room's lines word for word); its kept things stay as before, so an ask about the room or someone else still gets the room's kept things. With either switch, this one or `LAMP_MEMORY_HITS_JOURNAL` alone, a turn nobody placed whose words name the asker (`remember::names_the_asker`, #9624's wider list) is told none of the room's kept things (the gate is in `remember::kept_hits`, which both read), and the week's search is not asked for it either (the corpus found the week's journal telling room lines to such asks); since #9623 no turn nobody placed asks the search at all; tested for each switch and both in `an_unplaced_self_ask_gets_no_room_line_with_either_switch_or_both` and `an_unplaced_asker_is_never_told_a_journal_line_with_either_switch`. The don't-know net (`LAMP_MEMORY_DONT_KNOW_RECALLS`) reads the same, through `remember::dont_know_note`, in the person's own scope only, never the room's (its note tells what it finds as theirs). And the rules: `second_provider::worker::MEMORY_CALLS_TOLD_NOTE` ends "For anything about the person's own life or anything they told you, call recall before you say you don't know." in place of `MEMORY_CALLS_NOTE`'s "For something from an earlier conversation, call recall.", and `recall`'s description opens "Call this before you say you don't know something about their own life or anything they told you or asked you to keep, from any earlier conversation or day." With both switches on, this one's search takes the week's place. Off, byte for byte as before. Tested in `remember::tests::told_lines_reach_the_keep_window_theirs_then_the_rooms`, `told_lines_keep_the_unplaced_self_gate_and_tell_nothing_private`, `a_forgotten_or_private_told_line_is_never_in_the_lookup`, `a_dont_know_reads_what_they_told_only_with_the_switch_and_only_theirs`, `a_known_askers_ask_about_someone_else_gets_the_rooms_line_as_the_rooms`, `private_lines_are_left_out_only_with_the_told_switch`, `the_told_switch_asks_recall_about_their_life_too`, `private_words_are_the_memorys_own_lists` and `second_provider::worker::tests::the_told_switch_asks_recall_before_a_dont_know_about_their_life`. Not measured on a lamp yet: three reads in the 60 ms bound. With `LAMP_MEMORY_TOLD_SAID_DAY=on` (off unless set), the note before the told lines, the week's too, also says to answer from the line's own words and to count a time in it (yesterday, tomorrow, last week) from the day it was said, not today (Finn, 8 Dec: "yesterday afternoon" said on a Saturday was answered "Sunday"); off, both notes as before, byte for byte (`remember::tests::the_told_lines_notes_count_a_lines_times_from_its_day_only_with_the_switch`).
+- **The week's journal after them (`LAMP_MEMORY_HITS_JOURNAL=on`, #9390, off unless set, on in the product (#9674)):** the kept list alone leaves "what did we say about X yesterday?" to a `recall` the model rarely makes (lamp-4ace, 20 Oct: one in four hours). With the switch, `remember::turn_hits_note` asks, after the kept list (the memory answers one client at a time, so a search asked beside it could hold the kept list past its bound; the Reviewer-lead's P2 on #9393), the memory's `search` in the same scope the hits chose (`for_person`: the person's own; never wider, never another person's; a turn nobody placed asks no search and is told no journal line, whatever it asks, #9623): the words heard as the query, `day_from` six days before today and `day_to` today (seven days, today counted), `limit` 8 and `max_bytes` 4,096, so only that scope's exchanges in relevance order (`remember::hits_with_journal`). The kept things keep their place and their three slots, first and told exactly as without the switch (the 4ace finding above stands: a journal's best are exchanges, so they never take a kept thing's slot). After them come `remember::HITS_JOURNAL_NOTE` (it names the last 7 days, says the lines are only a few of them, not all talk, and tells the model to call `recall` for anything older, when the lines do not answer it, or when asked to try harder: with the lines and no such words, Finn on 3 Dec called `recall` on 5 of 12 day questions against 11 of 12 off, and one two weeks back went unanswered) and at most three journal lines (`remember::journal_told`), in the memory's order: each an exchange of those seven days, its side (what the person said, or what the lamp said) that shares the most hit words with what was heard, the person's on a tie, cut to 160 characters, with who said it and when (`- The wedding cake was lemon. (they said yesterday, Tuesday 13 October)`; "someone here said" for a line of the room's, "you said" for the lamp's own words). Left out: an exchange sharing no hit word (but for a line found only by meaning with the told lines by meaning, "Recall fused" above), one of the conversation going on (the writer's own list of its exchanges, `DaysClient::current`, when it is in the same scope: the chat has them already), one older than the week, and one holding every hit word of a kept thing told above (the exchange it was kept from, or one saying it again: the kept list's answer has no source ids, so the words stand in for the link), unless a side holding them says no where the kept thing does not (`remember::says_no`: `skill_named::NEGATIONS` and "anymore"; "I don't drink tea anymore" corrects a kept "drink tea" and is told; the Reviewer-lead's P3 on #9393). Hit words are not stemmed, so "I drank tea" is not a repeat of it either. With no kept thing but journal lines, `HITS_NOTE` heads them. The scope's own line (`HITS_OWN_NOTE`, or the room's) ends the note as before. Both reads are bound by the hits bound (`remember::hits_within`, 400 ms in the product, 60 ms unset) from the same start, the search by what the kept list left of it, so the turn waits no longer than its bound: a search answered later is let go and the kept things are told alone, as off. A turn's look asks the same hits and so the same lines. The journal line adds ` journal_told=N journal_bytes_told=B` (`remember::hits_journal_counts`), the journal lines told and their bytes, counts only; they are not added to `hits_told`, `bytes_told` or the day's totals. The start says once "each spoken turn's hits also tell up to 3 lines of the same scope's journal of the last 7 days, after the kept things". Off, the hits are `hits_note_counted`'s byte for byte, no search is asked and the journal line is as before. Not measured on a lamp yet: the room's search took about 44 ms on lamp-4ace on 20 Oct, inside the bound but near it. Tested in `remember::tests::a_turns_hits_tell_the_weeks_journal_after_the_kept_things`, `the_journal_lines_are_of_the_last_seven_days_cut_as_kept_things_are`, `the_journal_is_asked_in_the_hits_own_scope_and_never_wider`, `a_late_journal_read_is_let_go_and_the_kept_things_told_alone`, `the_kept_things_are_told_by_a_memory_answering_one_at_a_time`, `a_journal_line_correcting_a_kept_thing_is_never_taken_for_a_repeat`, `the_journal_note_names_its_seven_days_and_sends_older_to_recall` and `the_journal_switch_off_leaves_the_hits_as_before`.
+- **What was told, over the keep window (`LAMP_MEMORY_HITS_TOLD=on`, #9390 F1, off unless set, on in the product (#9674); extends and supersedes the journal's week above):** at dd42456622 the turn's lookup asked only `kept` and the memory answered from kept things and observations, so 4341 real lookups told no exchange; the don't-know net read the same list; and the rules sent the model to `recall` only for "an earlier conversation", so plain questions about the person's life got no call. With the switch, `remember::turn_hits_note` asks, after the kept list, the memory's `search` with no day span (the store holds a span to 14 days), so over the whole keep window (`keep_days`, 30; `remember::HITS_TOLD_DAYS`, lines older left out), the same `limit` 8 and 4,096 bytes, in the turn's own scope and then, for someone known, the room's in what is left of the bound and of the three lines (as `recall` reads both, `remember::recall_both`; none of the room's lines about a person the day they forgot everything, #2849). Their own lines close with their own note (`HITS_OWN_NOTE`); the room's come after it and close with `HITS_ROOM_NOT_ASKER_NOTE` (said here by whoever was here, never told as the asker's own; Fifth's HOLD on #9623, the #4196/#8570 pattern). The lines go after the kept things under `remember::HITS_TOLD_NOTE` (lines said in earlier talk, a partial look, not all talk; if none states the answer, or on a "try harder", call `recall` before saying you don't remember; #9390 nudge: on 5 Dec's corpus, misses with the fact kept said "I don't remember" with no call), each `- The wedding cake is lemon. (someone here said earlier on Monday 12 October)` (`remember::said_on`, the year when not this one). As the journal's: none of either scope's conversation going on (`DaysClient::current`, the room's own ids for the room's), none holding a told kept thing's words unless it corrects it, at most 3 lines of 160 characters, counted ` journal_told=N journal_bytes_told=B journal_cut=C` (`C`: the searches with no answer once their bound had passed; a fast failure, a refused connect or a bad answer, is not counted; the memory answers one client at a time, so `C=2` may be one slow search holding the room's behind it). Each search has its own bound, `remember::hits_within` (`LAMP_MEMORY_HITS_WITHIN_MS`, 400 ms in the product, 60 ms unset) from its own start, after the kept list's (the same bound), not what the kept list left of it, since a shared bound cut told searches short; a turn now waits at most 3 x the bound, 180 ms at the default (60 kept + 60 theirs + 60 the room's). The session note's first rule says, with the switch, "call recall; say you do not remember only after recall found nothing" (`remember::DAYS_RECALL_TOLD`) in place of "If it returns nothing, say only that you do not remember." Typed texts (`TEXTS_DAYS`) keep the old sentence on purpose: they are told no lines. The don't-know net, with the switch, holds the reply's first sentence up to 2 x the bound, 120 ms at the default (60 kept + 60 their own search, no room's). Privacy: a forgotten line is gone from the store, so from the search (tested against the real store); with this switch only (the week's lines without it are as before), a line naming health, medicine or money is never told (`remember::private_line`, the memory's own `nightly::private` lists, held to them word for word by a test; the nightly pass keeps none of them unless asked), only an asked `recall` reaches it; and a turn nobody placed asks no search and is told no verbatim line at all, whatever it asks (#9623, the Lead's fix: on a lamp an unplaced ask about the asker's own week whose only capital was a weekday, "...on Tuesdays?", was read as about someone else and told the room's lines word for word); its kept things stay as before, so an ask about the room or someone else still gets the room's kept things. With either switch, this one or `LAMP_MEMORY_HITS_JOURNAL` alone, a turn nobody placed whose words name the asker (`remember::names_the_asker`, #9624's wider list) is told none of the room's kept things (the gate is in `remember::kept_hits`, which both read), and the week's search is not asked for it either (the corpus found the week's journal telling room lines to such asks); since #9623 no turn nobody placed asks the search at all; tested for each switch and both in `an_unplaced_self_ask_gets_no_room_line_with_either_switch_or_both` and `an_unplaced_asker_is_never_told_a_journal_line_with_either_switch`. The don't-know net (always on) reads the same, through `remember::dont_know_note`, in the person's own scope only, never the room's (its note tells what it finds as theirs). And the rules: `second_provider::worker::MEMORY_CALLS_TOLD_NOTE` ends "For anything about the person's own life or anything they told you, call recall before you say you don't know." in place of `MEMORY_CALLS_NOTE`'s "For something from an earlier conversation, call recall.", and `recall`'s description opens "Call this before you say you don't know something about their own life or anything they told you or asked you to keep, from any earlier conversation or day." With both switches on, this one's search takes the week's place. Off, byte for byte as before. Tested in `remember::tests::told_lines_reach_the_keep_window_theirs_then_the_rooms`, `told_lines_keep_the_unplaced_self_gate_and_tell_nothing_private`, `a_forgotten_or_private_told_line_is_never_in_the_lookup`, `a_dont_know_reads_what_they_told_only_with_the_switch_and_only_theirs`, `a_known_askers_ask_about_someone_else_gets_the_rooms_line_as_the_rooms`, `private_lines_are_left_out_only_with_the_told_switch`, `the_told_switch_asks_recall_about_their_life_too`, `private_words_are_the_memorys_own_lists` and `second_provider::worker::tests::the_told_switch_asks_recall_before_a_dont_know_about_their_life`. The three reads' bounds were not measured on a lamp; the corpus ON arms ran them at 400 ms, the product's. The own-private telling (always on): a line of the asker's own search that `remember::private_line` leaves out is told back to them, marked private and to be used discreetly (`remember::TOLD_OWN_PRIVATE_MARK`; the lamp is a private room with its owner, `LAMP_PRIVATE_ROOM`); never a line of the room's search, and never one holding a secret (`remember::secret_line`: a key or token; a word password(s), passcode(s), passphrase, cvv, cvc, otp, iban, login, username, code(s) or Vietnamese "mã"; a phrase card number, account number, sort, security, access, door, alarm or safe code, pin number, pin code, "mật khẩu", "mã pin", "số pin", "số tài khoản" or "số thẻ"; "pin" in a line not read as Vietnamese, and in one read so with a digit, a label or no Vietnamese battery word beside it ("pin điện thoại hết" is a battery; a line is read as Vietnamese by a đ, breve, circumflex, horn, hook, dot below or tilde, so mostly Vietnamese: "Muñoz" or "São" read so too, and Vietnamese without marks reads as English, where "pin" always counts); a line labelled by account(s), acct, acc, a/c (written so, in lower case: "A/C" and "vitamin A, C" are none), bank(s), banking, card(s), credit, visa, mastercard, debit, atm, sort, security, access, door(s), gate(s), safe(s), lock(s), locker, padlock, keypad, unlock, vault, combination, combo, alarm(s), wifi, phone, iphone, laptop, garage, thẻ, tài khoản, stk, tk, ngân hàng, két, ổ khóa, mở khóa, khóa số, khóa cửa or cửa nhà (never a bare "khóa", a course too, or "cửa", as in "mở cửa", to open) with four digits or more in all, written or said as digit words, outside clock times ("20:00", hours to 23 and minutes to 59, are never counted): "tài khoản 0912", "my bank card is 4, 4, 1, 9", "the money safe is four 4 one 9", "thẻ ngân hàng của tôi là một hai ba năm", so in a labelled line an amount, a dotted or colonless time, a reading, a year, a dose or a count, or four everyday digit words are held back too, the safe side ("I paid 1,200 by card", "the bank opens at 10.30", "set the alarm at 0730", "I opened my bank account in 2019", "it's safe to take 1000 mg", "thẻ bảo hiểm y tế, hai ba năm không dùng"); four digit words in a row, English, or Vietnamese with one of bốn, sáu, bảy, tám, chín, or any four with "số" in the four words just before them ("số của tôi là không một hai ba"; "ba năm không một lần" and "vì số tiền vé" are everyday speech); or a number, `remember::secret_number`: digit groups joined by single spaces, dashes, dots, commas, colons or slashes, of six digits or more ("11-05-90", "1234/5678", "123456"), of four groups or more of one or two digits ("4 4 1 9"), or such numbers of eight digits in all ("1200 in May and 2400 in June" counts, the safe side), never an amount (groups of three after the first, the last of three or of one or two, or one of one or two after a first of up to six, joined by dots or commas, not opening with a zero: "1.500.000", "1,200", "$1,450.00", "1.234,56", "12.50"; "091.234.567" and "98765432.1" are none), a time ("08:30"), a reading (two groups of two or three digits joined by a slash: "130/80") or a date (day up to 31 and month up to 12 either way round, then a four-digit year from 1900 to 2099, joined by dashes, dots or slashes, never spaces: "12-10-2026"; "12-10-02026" is none); known limits: an unlabelled lone four or five digits ("1200", "4419", "12345", "44 19", "pin4419"), two numbers under eight digits in all ("1234 and 567"), a long number grouped in threes, which reads as an amount ("123.456.789"), and four everyday Vietnamese digit words with neither a label nor "số" just before them ("không một hai ba")); "who wants my chapter draft?" ranked the asker's own "my advisor Doctor Brandt wants a full chapter draft..." and was not told it (`remember::tests::an_owners_own_private_line_is_told_back_only_with_the_switch_never_a_secret`). The ranked told lines (always on): a line the search ranked is told even when neither side shares a word with what was heard, when a side holds a content word asked or its root, never on small words alone (`remember::shares_a_root`: both texts read word by word by one rule, `remember::root_tokens`: each word's hit word (`remember::hit_words`, folded, a plural's `s` off) left out when small or common after that ("likes" as "like", "needs" as "need", "chó" as "cho"), and two words with the same hit word match; each word also as written, lower-cased, only when all ASCII before any folding (not "trường", not "đan") and not written capitalised (a name as the speech service writes one, "Rob", "Mark", "Hope", "Burns", as `known_faces` reads names; unlike `attention`, which skips a sentence's first word, a capitalised word opening a sentence counts only as itself too), and only for a word with a hit word (a small or common word has no form, only its verb: "the" is not "thing", "her" not "herring"), and two such words match when one is the other's own form by English spelling (`remember::inflected`, a root of three letters or more: plural `s` unless the root ends in `s`, -es after s, x, z, ch or sh, "glass"/"glasses", -ies after a consonant and `y`, "baby"/"babies"; a consonant and `y` takes -ing or -ied, "study"/"studied"; `ie` takes -ying or -d, "die"/"dying"; a consonant or `u` and `e` drops the `e` for -ing or -ed, "ride"/"riding", "argue"/"argued"; `ae`, `oe` or `ye` takes -d or -ing, "dye"/"dyed", so "dye" is not "dying"; `ee` takes -ing only, so "seed" is no form of "see"; ending consonant, vowel, consonant (not w, x, y) doubles its last letter, "run"/"running", and takes it plain only with more than one syllable, "garden"/"gardening", "focus"/"focused", so "rat" is not "rating", "hat" not "hated"; any other takes -ing or -ed plain, "ask"/"asked", "guess"/"guessed"); a small word only when it is one of `remember::ROOT_VERBS` (get, give, make, say, see, tell, know, think, want, need, like), or that verb with an `s`, on the line's side and the word asked is its own -ing or -ed form, "get"/"getting"; no bare prefix, no shared first letters, no -er, so "the" is not "theatre", "need" not "needle", "show" not "shower", "bass" not "base", "Carrie" not "carry", "Burns" not "burned", and "paint"/"painter" is missed (the safe side), as is a form opening a sentence capitalised ("Gardening"); by spelling only, "even"/"evening", "sing"/"singed", "shed"/"shedding", "fine"/"fined", "long"/"longing", "kid"/"kidding", "bar"/"barring", "last"/"lasted", "found"/"founded", "past"/"pasted" and "new"/"news" still match, and an irregular form ("buy"/"bought") never does; two forms of one root, neither the root, match too (`remember::one_root`: "comes"/"coming", "lives"/"living", "burns"/"burned", by the same spelling rules; mara-a26, 12 Dec: "how does Wynn earn a living?" heard as "wind", never told "my sister Wynn lives up north, she's a ferry pilot", ranked 2nd of the 10 ids its search answered (~/lamp-rows/memory-builder/kit-corpus17f/out-rowbatch-0454424352/follow.journal, request 49). The offline bench (corpus text as heard, no speech-to-text; base e480bb312b vs this change, MF0u/MF0v's switches and seeds: ~/lamp-rows/memory-builder/bench-offline/runs/TF0u, TF1u, TF0v, TF1v, scored by tf_score.py into runs/tf-result.txt) told the same lines on all 302 turns of U (night 1211's 13 ON owners) and all 350 turns of V (1208m's 16 owners), so 0 lines lost and 0 appended; ref told unchanged: U 204/276 owner asks, V 236/317; a base rerun (TF0uR, TF0vR) also matched on all 302 (U) and all 350 (V) turns, so the bench's noise is 0. It cannot measure the gain, which needs a misheard word.); the side that matched is the one told, "you said" for the lamp's; held by `remember::tests::the_ranked_floor_matches_a_words_own_forms_only`; with `LAMP_MEMORY_LOOKUP_FOCUS` the floor reads the ask by the same rule as heard, only its words behind the focus words, never their folded form ("What did Mark say about the exam?" asks the search "exam mark", yet the floor takes no "marked" for "Mark", nor "resumed" for "résumé", nor "talked" for "talk-show"; `remember::tests::the_ranked_floor_reads_the_ask_as_heard_under_lookup_focus`, `the_rooms_ranked_floor_reads_the_ask_as_heard_under_lookup_focus`); with the stemmed recall on, the earlier word check (`remember::same_root`) can still tell "marked" for "mark" or "resumed" for "résumé" before the floor runs, a known gap of that check, tracked in [#10126](https://github.com/autonomous-ai/lampOS/issues/10126); "what am I getting Roisin now?" ranked "...I'll get her a wetsuit." and was not told it); every other rule above, privacy and scope included, stays; off, as before (`remember::tests::a_ranked_line_sharing_no_word_is_told_only_with_the_switch_never_a_private_one`). The note before the told lines, the week's and `LAMP_MEMORY_LOOKUP_FOCUS`'s too (`remember::HITS_TOLD_FOCUS_SAID_DAY_NOTE`), keeps its recall words (the told window's: a partial look, recall before saying you don't remember) and also says to answer from the line's own words and to count a time in it (yesterday, tomorrow, last week) from the day it was said, not today (Finn, 8 Dec: "yesterday afternoon" said on a Saturday was answered "Sunday"); off, both notes as before, byte for byte (`remember::tests::the_told_lines_notes_count_a_lines_times_from_its_day_only_with_the_switch`). Each told-lines note, the two focus notes included, also says, just before its closing words, that of two lines about the same thing the one said on the later day is what holds now, a change of plan or a correction, whatever day each one names. On the 1208j/1208k corpus nights (ON arm), 5 of the 14 owner asks (10 of 356 on 1208j, 4 of 192 on 1208k; ~/lamp-rows/memory-builder/score-v2/TOLD-DROP-FIX.md:25-29) whose told ids held the asked line and whose answer still left it out were a change told beside another line on the same thing, answered from the other line ("nothing newer than" the line naming the latest date); a note only, so whether answers move is for a corpus row. Off, every note as before, byte for byte (`remember::tests::the_told_lines_notes_say_the_later_line_holds_only_with_the_switch`).
+- **Stemmed recall, the conversation going on left out (always on, #9390):** at dd42456622 the store's search was an OR of whole words in the `unicode61` index with no stemming (`search::query_with`), ranked by bm25 and asked for 6 (recall) or 8 (the told lines), and the conversation going on was dropped by the voice only after the store's limit, so its lines took older ones' places; "kids" never found "kid", nor "painting" "painted". With the switch the voice sends `"stem":true`, `"limit"` at least 10 (`remember::RECALL_STEM_ENTRIES`; a larger one asked stays) and `"not_ids"` (`DaysClient::current`'s exchanges, only to the scope they are in, `remember::without_current`) on a recall's `search`/`recall` and on the told lines' `search`; the store then matches each word as itself or its light stem as a prefix (`search::query_stemmed`: `"kids" OR "kid"*`; one ending off, three characters left, a doubled last consonant single), and only when that finds nothing each word of five characters or more by its first four (`search::query_prefix`: "photographs" finds "photos"), and never finds an id of `not_ids` (`Days::find_more`, `json_each`). No index or schema change: the same `search` table, so nothing migrates and a forget is unchanged. The told lines share a word with what was heard by its root (`remember::same_root`), as the store found them. A recall's answer of up to 10 entries is told (`remember::recall_entries`, used by `days_answer` and by `bounded_span`'s count for an older memory with no `more`); before that fix any stemmed search answered with 7 to 10 entries was told "My memory isn't answering" (12 asks in the lamp corpus's on arm). A recall's answer over one tool answer (4,096 bytes, `tools::sendable`) is cut to fit, with the switch on, with the Days or the legacy memory: its last, lowest-ranked `found` items are left out with their ids (`remember::fit_found`, in step with `found`) and the answer marked `partial` (`mark_partial_span`), one item always kept; only an answer that does not fit even so is told "My memory isn't answering", as every over-long answer was before (`a_recall_over_a_tool_answer_is_told_the_items_that_fit`). Off, an over-long answer is not cut and is told "My memory isn't answering", as before (`a_recall_over_a_tool_answer_is_not_cut_with_the_stem_switch_off`). An older memory's `bad_request` to these fields is asked once more without them (`remember::send_with_stem`), so a version mismatch tells what it did before. Irregular forms ("ran", "running") still miss. Off, every request and query as before. Tested in `days_protocol::tests::a_stemmed_search_finds_other_forms_then_falls_back_to_a_prefix`, `the_conversation_going_on_takes_no_place_of_an_older_line`, `search::stem_tests`, `remember::tests::the_stem_switch_asks_for_more_and_leaves_the_conversation_out` and `told_lines_share_a_word_by_its_root_only_with_the_stem_switch`, `the_stem_switch_keeps_a_larger_limit_and_an_older_memory_gets_todays_request`, `a_stemmed_recall_tells_the_eight_entries_it_was_answered`. Not measured on a lamp yet.
+- **The told search by what the ask is about (`LAMP_MEMORY_LOOKUP_FOCUS=on`, #9390 lookup focus, off unless set, on in the product; stacks on `LAMP_MEMORY_HITS_TOLD`, forwarded to the second route's worker):** an offline replay of 5 Dec's corpus asks (through the real store, socket and `turn_hits_note`; the replay is not in the repo, so its numbers here cannot be re-run from it) found "fact kept, lookup missed" asks whose line was outranked by past asks and answers: the told search sent the whole heard line with no `recall_v2`, so "Hey", "Lamp", "what", "did" and "my" matched every past question, and others were found but past the three told lines. With the switch, on the same one search (no extra round trip): the query is `remember::focus_words` (the heard line's `hit_words` without the call and recall verbs, `ASK_WORDS`, and, when a time phrase gives the span, its time words) with `"recall_v2":true`, so the store also leaves out its common words; only a past phrase, "yesterday", "last night" or "last week", becomes the search's `day_from`/`day_to` (`remember::focus_span`; no weekday, as "on Fridays" may be any Friday): "today", "tonight" or "this week" asks about a plan that may have been told days before, so it sets no span, and an ask about today ("today", "tonight", "this morning", "this evening", `remember::about_today`) also searches "tomorrow", a line said the day before reading its "tomorrow" as tonight ("what's on tonight?" finds "Tomorrow evening I have pottery class." told yesterday; the Reviewer-lead's P2 on #9633); `remember::FOCUS_JOURNAL` (6) told lines in place of `HITS_JOURNAL` (3); a noticed preference, promise or thread the search finds (active, as `days_answer` tells one) is told first, "noticed about them" (or "noticed here" in the room's scope); and the kept list's hits share a word by its root (`same_root`), as the told lines do. A question of no such word asks as before. Also with the switch: a recall sends `"alias":true` (the told search does only with the role-name alias, below, which reads the names lamp-memory answers, `aliases`, as words asked; without it a line is told only by a word shared with the ask, so a name the store added could never be told; the Reviewer-lead's P2 on #9633), and the store widens the query with the name a role in it stands for (`Days::alias_names`, `search::alias_names`: from up to 400 of the person's own lines saying "my", "our", "named" or "called", "my brother Soren", "our sheepdog Bramble", "my advisor Doctor Brandt", "a gecko named Noodle"; "pet" for their one animal; English word order only), inside the same request; an older memory's `bad_request` sends it once more without the field (`send_with_stem`). Recall's `about` asks the model for the thing, two or three other words for it and the role or name it concerns (`remember::RECALL_ABOUT_FOCUS`; the description unchanged). The told lines' note is `remember::HITS_TOLD_FOCUS_NOTE`: a line in other words or with a name heard differently is used ("how does Wynn earn a living?" was heard "Win"), and "Past talk, not things kept" is gone. In that replay some asks told nothing on the lamp (`journal_told=0`: the art measured, 2c7f42f18f, shared one 60 ms bound between the kept list and the search, since split: each told search its own `hits_within` bound), and an ask whose line shares no word with it ("what food does my gecko like" for "she only eats crickets") is not reached by any word search. Off, every request and told line as before. Tested in `remember::tests::focus_words_leave_out_the_call_recall_verbs_and_time_words`, `a_time_phrase_is_the_focused_searchs_span`, `a_plan_told_yesterday_for_tomorrow_is_found_tonight`, `the_focus_switch_shapes_the_told_search_only_when_on`, `the_focus_switch_adds_alias_to_a_recall_only_when_on`, `the_focus_switch_tells_six_lines_with_noticed_things_first` and `the_focus_switch_matches_kept_things_by_root`, `the_focus_switch_widens_recalls_about_only`, `the_focus_note_uses_a_line_in_other_words_and_still_nudges_recall`, `search::alias_tests` and `days_protocol::tests::an_alias_search_finds_a_line_by_the_name_a_role_stands_for`. Measured on a lamp: ROW #9633 at 017ffe1d04 on art 1208k PASS, acted asks word 110/127 vs 75/127 OFF, strict 96/127 vs 24/127 (https://github.com/autonomous-ai/lampOS/pull/9633#issuecomment-7575157775).
+- **Twenty places for their own told search (`LAMP_MEMORY_HITS_PLACES_20=on`, #9388, off unless set; on in the product, `lamp-voice.service`, where it acts only once `LAMP_MEMORY_HITS_TOLD` or `LAMP_MEMORY_HITS_JOURNAL` is on, and that unit sets neither yet):** the person's own told search asks 20 entries in 8,192 bytes, not 8 (10 stemmed) in 4,096; the room's is asked as before, and an overall ask's recall keeps its own 50 places untouched. The 1208j replay (memory-builder `score-v2/REPLAY-ABOUTME-CROWD-1208j.md:120-121`, `MISS-BUCKETS-1208j.md:211`) verified 0 of 340 owner asks moved, with a ceiling of 5 of 340: places past the 10th were never logged. The extra places are told in tiers (`remember::journal_told_up_to`, `hits_with_journal_told`): their first places' lines alone decide the room's places, then their own told places with the told lines by meaning's free places, exactly as without the switch; the extra places' lines fill only the told places all of that leaves. So no line told without the switch, theirs or the room's, is pushed out, as long as three things hold: the memory ranks the same first places in the wider answer; with lamp-memory's correction pull its scan for later corrections, which starts at the answer's oldest line and reads at most 200 exchanges, still reaches the changes the narrower scan reached, and puts no pulled change in the first places that the narrower answer did not hold there: a change of a line its bytes left out, or of a later found line moved up among them (up to 2 a line, unmarked, `PULL_PER_LINE`); and the wider search answers within its bound (one cut wider search loses all their own lines, counted in `journal_cut` as any cut search is). The first places are the ones 8 places (10 with the stemmed recall) in 4,096 bytes would hold (`remember::hits_first_places`). The memory marks every observation it answers as used, so observations at the extra places, told or not, fade later (30 days unused for an opt-in observation, `UNUSED_DAYS`; 90 for an episode, feeling or pattern, `FADE_DAYS`). Cost, unmeasured: about 12 more entries' reads (20 places, not 8) and up to 4 KB more answer. On 1208j today's own hits search took p90 341 ms (`REPLAY-ABOUTME-CROWD-1208j.md:112`) under the kit's 400 ms bound (`LAMP_MEMORY_HITS_WITHIN_MS=400`, `ON-VS-PROD-1208j.md:4`); the product unit sets the same `LAMP_MEMORY_HITS_WITHIN_MS=400` (#9674), and whether 20 places fit in it is unmeasured. Off, byte for byte as before.
+- **A role's name asked and told by it (always on, #9674):** on night 1211's ON arm, asks naming someone by their role ("what was that thing with my darts mate?", "did my brother like what I got him?") were not told the line that answers, which names them only ("Lorcan's done his elbow in"): the told search asked without `alias` (the Reviewer-lead's P2 on #9633: `journal_told` tells a line only by a word it shares with the ask, so a name the store added could never be told). With the switch, a placed person's own told search sends `alias` (lamp-memory's `search::alias_names`: a role word asked also asks for the name given after "my"/"our" or before "named"/"called" in their own lines, at most three), lamp-memory's search answers the names it added as `aliases` (only when `alias` is asked), and `remember::journal_told_up_to` reads them as words asked, so a line naming the name shares a word and is told under the same cap and rules. The room's search and an overall ask's recall never send it. Model-free replay on build 19938 (scores in memory-builder `bench-offline/batch/follow-alias/scores.txt`; memory-builder `bench-offline/runs/U19938` off vs `U19938a` on: night 1211's 13 ON owners, n = 302 turns, every turn played; `V19938` vs `V19938a`: 1208m's 16 owners, n = 350 turns; 12 Dec): ref told 204/276 to 209/276 (U) and 236/317 to 242/317 (V), 0 refs lost on the bench, but not a pure append: base lines dropped in 21/302 (U) and 26/350 (V) turns, and 4/5 (U) and 6/6 (V) ref gains are not pure appends (memory-builder `bench-offline/batch/`, `batchcmp.py` on `TB0a` vs `TBal`: the base 518dda3de5 arm's switches with this one added, n = 302 / 350 turns, 13 Dec). The risk: a name read as a word asked makes more lines share a word, so they take `most` places and can cut a ref at the cap. With every switch of the batch on (`TB0d` vs `TB10a` and `TB10b`, the binary of 9272c81b1b, `scores-tb10.txt`, the same as on 58cf4fc5e2's, `scores-tb9.txt`, and on bbc36ce349's, `TB11a` and `TB11b`, `scores-tb11.txt`; base against base and head against head differ in 0 turns), base lines are dropped in 141/302 and 161/350 turns, mostly the meaning sentence's reranks. On build 19938, over every turn played (`batchcmp.py` and `sentence/lat.py`; n = 302 (U) and 350 (V)): told lines per turn 4.92 to 4.96 (U) and 4.92 to 4.97 (V); told bytes per turn mean 303 to 307 (U) and 304 to 310 (V); hits time p50/p90 20/22 to 20/21 ms (U) and 19/22 to 19/22 ms (V). The bench stores hold 75 to 494 seeded lines an owner (each run's `seed.tsv`). lamp-memory reads the names once a search (up to 400 lines), for the widening and the `aliases` answer alike, and never without `alias`. On stores of lamp-realistic size (memory-builder `bench-offline/batch/store-size/results-tb10-told_alias.txt`; the binary of 9272c81b1b; the follow row's stores and asks with the role-name alias off vs on, n = 138 asks an arm) their own search took p50/p90 57/70 → 59/72 ms (30 days) and 140/159 → 143/160 ms (180 days), paired per ask (n = 134) p50 +2 / p90 +4 / max +18 ms and p50 +1 / p90 +8 / max +25 ms; the binary of 58cf4fc5e2, which read the names twice, added +2 / +4 / +19 and +4 / +17 / +64 ms (`results-tb9-told_alias.txt`), a difference within the Studio's noise between runs; not measured on lamp hardware. Not covered: a role no line of theirs names ("my friend" with no "my friend X"), a kind the line words differently ("dog" for "our greyhound Comet"), and a line that names neither ("he only eats crickets"). Off, the voice's request and told lines byte for byte as before. lamp-memory has no switch: it now answers `aliases` to every `search` asked with `alias`, so "byte for byte" holds on the voice side only; a recall asked with `alias` (with `LAMP_MEMORY_LOOKUP_FOCUS`) is widened by the names but answers no `aliases`. Tested in `remember::tests::a_line_naming_the_name_a_role_stands_for_is_told_only_with_the_switch`, `the_told_alias_switch_never_reaches_the_rooms_search`, `the_alias_request_is_never_an_overall_asks` and lamp-memory's `days_protocol::tests::an_alias_search_finds_a_line_by_the_name_a_role_stands_for` and `the_alias_names_are_read_once_and_only_when_alias_is_asked`.
+- **A told line's next line and its change (always on, #10404):** on night 1211's ON arm the answer was often a line that shares no word with the ask: said right after the line that does ("what is Biscuit scared of?": "my dog Biscuit is a beagle" at 19:10, "he's terrified of thunder" at 19:12; mara-a09, priscilla-a55, thaddeus-a55, linus-a09), or a change of it ("what's the birthday plan for Isadora now?": "scratch the curry, I've booked us a pottery class" after "I'm planning to cook her a mango curry"; wren-a11, linus-a11, oswin-a11), which the told filter's word check dropped (wren-a11: the change ranked 5th, not told) or the correction pull's one scan from the answer's oldest line never reached (linus-a11). With the switch, a placed person's own told search sends `follow_ms` (5 minutes, `remember::FOLLOW_WITHIN_MS`) and `changes`, and lamp-memory's search says, for each exchange it gives, their next exchange said within the bound (`next`, `Days::next_said`: the next active exchange by id, none when later) and their newest later change (`changed_by`, `Days::changed_by`: of the 200 exchanges added after it, within 30 days, `search::changes_what`: the correction pull's `follows_up`, or "scratch the" / "change of plan(s)" opening the line or a clause (never a mere mention: "the cat tried to scratch the sofa") and sharing a topic word past the cue's own; the pull's own cues are unchanged). `remember::journal_told_up_to` then tells a told line's change just before it, marked `remember::TOLD_CURRENT_MARK` (a change already told below it moves up), and its next line right after it; a line sharing a word that the cap cut brings its change after the told lines, marked too, chosen before any next line; at most `remember::FOLLOW_MOST` (2) lines added a turn, each only while the told lines' text stays within `most` lines of `HIT_CHARS` (160) characters (3 lines, 6 with `LAMP_MEMORY_LOOKUP_FOCUS`, fewer when the room's lines take places; characters, so a line in Vietnamese takes no more of it than one in English; the lines the meaning fill filled are left out of that count, so with both switches on the told text can pass `most` x 160 characters by up to 2 x 160), added after the lines `remember::journal_told_up_to` tells without the switch in that answer, never in place of one. A linked line is told by a found line's rules (the window, a focus span asked, the conversation going on, a kept thing told above never said again, an own private line only with the own-private telling) and never when it holds a secret (`remember::secret_line`); the lines added take no place the room's lines would get (`HitsCount::linked`), and lamp-memory counts `next` and `changed_by` in the search's `max_bytes`, leaving out one that does not fit, and gives them for a known person's search only. Never the room's search or an overall ask's recall. Model-free replay on the Mac Studio, not lamp hardware (memory-builder `bench-offline/runs/W0`/`W7`, `X0`/`X7`, `O0`/`O7`, lamp-voice eb683ed050 with and without the switch, 13 Dec; the counts, times and room's searches below in `bench-offline/batch/follow-alias/scores.txt`, made by its `score.sh`): ref told 204/276 to 215/276 on night 1211's 13 ON owners (n = 302 turns, every turn played; 0 refs lost; all 11 gains pure appends; base told lines dropped in 0/302 turns), 235/317 to 244/317 on 1208m's 16 owners (n = 350 turns; 1 ref lost, june-a17.p3; 7 of the 10 gains pure appends; base told lines dropped in 13/350 turns, through ranking: after the run's earlier turns had told and linked more lines the search itself ranked them lower, june-a17.p3's ref 10th, not 4th), 16/21 to 17/21 on oswin (23 turns) (`batch/batchcmp.py` on each pair). `X0` (eb683ed050, switch off) is an earlier base than 518dda3de5, so its 1208m ref count is 235, not the base arm's 236: against `TB0c` it loses base lines in 11 and reorders 4 of 350 V turns (june-a17.p3 gained, mara-a18.p1 and ottilie-a30.p1 lost), and `W0` differs from it in 0 of 302 U turns; of the 7 asks it was made for, mara-a09, priscilla-a55, thaddeus-a55, linus-a11 and oswin-a11 are told, linus-a09 (its line told only by meaning) and wren-a11 (unverified: the line its change changes, "I'm planning to cook her a mango curry", seems left out of the lines sharing a word, perhaps by the kept-thing rule) are not; the room's search was asked in as many turns as without the switch (177 of 302, 201 of 350, 13 of 23); told lines per turn 4.92 to 6.27 (U) and 4.92 to 6.25 (V), told bytes a turn mean 303 to 367 (U) and 304 to 369 (V), most 802 and 622; hits time p50/p90 20/23 to 27/29 ms (U) and 30/43 to 27/31 ms (V); their own search's most 28 to 50 ms (U) and 53 to 47 ms (V) (`sentence/lat.py`; the Studio's load varied between runs: another run of the same binary with the switch on, `runs/X6` against `X0`, measured 53 to 82 ms on V). On stores of lamp-realistic size (memory-builder `bench-offline/batch/store-size/`, `store_size.py`, `results-tb10.txt`; the binary of 9272c81b1b on the Mac Studio, not lamp hardware; 3 owners of 1208m, their own lines plus other owners' lines: 3,084-3,477 lines over 30 days at keep 30, the product's, and 9,084-9,477 over 180 days at keep 180, a stress bound; the same store and asks off and on, two passes each, n = 138 asks an arm, 13 Dec), their own search took, off → on, p50/p90 42/59 → 62/81 ms (30 days) and 139/157 → 157/179 ms (180 days); paired per ask (n = 134, the asks with an own search in both arms) the switch added p50 +21 / p90 +30 / max +44 ms and p50 +21 / p90 +29 / max +42 ms (an earlier run on 58cf4fc5e2's binary, `results-tb9.txt`, measured off p50 38 and 109 ms and added p50 +21 both: the Studio's load varies between runs): each found exchange's `changed_by` reads up to 200 later rows, 20 found with `LAMP_MEMORY_HITS_PLACES_20`. No search was cut (`journal_cut` above 0 in 0 of 138 asks in each arm); the turn's whole hits time passed 400 ms in 2 (off) and 1 (on) of 138 asks at 30 days and 4 of 138 in each arm at 180 days (most 442 off, 490 on). The added time on lamp hardware is not measured. Not covered: a next line said more than 5 minutes later, a parent line told only by meaning (linus-a09: "my gecko Waffles" for "my lizard"), a change of a line that is not among those sharing a word (wren-a11, cause unverified), and a change with no cue ("I'll get him a leather apron"). Off, byte for byte as before. Tested in `remember::tests::a_told_lines_next_line_is_told_after_it_only_with_the_switch`, `a_change_of_a_told_line_is_told_before_it_only_with_the_switch`, `a_change_of_a_line_the_cap_cut_is_told_after_the_cap_with_the_switch`, `follow_lines_stop_at_follow_most_and_at_the_byte_bound`, `a_cut_lines_change_is_told_only_within_the_byte_bound`, `a_linked_line_keeps_a_found_lines_rules`, `follow_lines_are_theirs_only_never_the_rooms_or_an_overall_asks`, `the_follow_request_needs_the_told_switch_and_no_overall_ask`, `a_search_with_follow_an_older_memory_refuses_is_asked_again_without_it`, `follow_lines_take_no_place_of_the_rooms_lines`, `a_second_pass_keeps_the_rooms_ids_apart_from_their_linked_lines`, `a_change_of_a_cut_line_sharing_no_word_is_never_told`, `the_follow_bound_counts_characters_not_bytes` and lamp-memory's `days::tests::a_next_line_and_a_change_are_the_askers_own_active_lines`, `days_protocol::tests::linked_lines_count_in_max_bytes_and_never_the_rooms`, lamp-memory's `days_protocol::tests::a_search_with_follow_says_their_next_line_said_just_after`, `a_search_with_changes_says_a_found_lines_later_change`, `search::changes_what_tests`.
+- **An overall ask is its days' lines (`LAMP_MEMORY_OVERALL_SPAN=on`, #9390, off unless set, on in the product; acts only with `LAMP_MEMORY_LOOKUP_FOCUS` on and once `LAMP_MEMORY_HITS_TOLD` is on (#9933), for a known person; forwarded to the second route's worker):** in the 9 Dec memory corpus misses (class R4), overall asks ("how has my week been?", "what's been going on with me this past week?", "how did my weekend go?", "catch me up on my own news") were searched by "week", "weekend" or "catch, news" alone, as `remember::focus_span` reads only "yesterday", "last night" and "last week"; no line of the week shares those words, so none was told. With the switch, `remember::overall_span` reads an overall ask (English asks only): a frame (`OVERALL_FRAMES` and `overall_frame`: "been", "happened", "happen", "gone", "how did", "how'd", "how was", "how were", "how am I", "week was", "weekend was", "week went", "weekend went", "did I do", "'d I do", "have I done", "'ve I done", "I get up to", "about my week/weekend", "rundown", "run me through", "catch me up", "sum up", "highlights", "recap"; "going" after "how's", "hows" or "how is"; "new" with "with me" or "my"; "update" with "me" or "my"); the asker named (`OVERALL_SELF`, the Reviewer-lead's anchor rule: I, I've, I'd, I'm, me, my or myself; an ask without one asks as before, so "how was the week?", "what happened yesterday?", "what happened on Tuesday this week?", "what's been going on since Monday?" and "how have things been lately?" ask as before); a time phrase, a weekday or an open word ("lately", "recently", "catch me up"); no subject but the asker or the time (`overall_subject`): none of he, she, him, her, his, hers, they, them, their, it, we, us, our, your, yours, who, here, those, ya, u, ur, ye, 'em, all, some; "this", "these" or "that" only before a time ("this week", "these past few days", "this fortnight") or as "everything/anything that" ("how's that been for me this week?" is about that); "there" only as "there is" ("has there been an update for me this week?"); "one" only after "quick"; "you" only after can, could, would, thank or do; "lamp" only when called (after hey, hi, hello, ok, okay, thanks or "thank you", the first word, or the last word after a comma or a sentence mark: "how was my week, lamp?"), not "the lamp" or "my lamp"; no name (a word in capitals that does not start a sentence and is not "I", "Lamp" or a time word other than "May", so "Jo" and "May" count when speech to text writes them in capitals); "we" keeps the room's search ("what have we been up to lately?"); no plan ("going to", "will", "tomorrow", "tonight", "next", or a "happen" to come: "to/should/could/would/can happen"; "how was my week and what's on tomorrow?" asks as before) and no other year, month or date ("year", "month", "in/of/last/since may", a month name other than May, or any digit, as speech to text writes "twenty nineteen" as 2019; "may I ask how my week has been?" is a week ask) (`OVERALL_PLAN`, `OVERALL_ELSEWHEN`); and nothing left of `focus_words` but `OVERALL_WORDS` ("news" only as "my news" or "own news", so "catch me up on the news" asks as before; "two" only as "two weeks"; "how has my week been at the gym?" is about the gym). Its days: a phrase `focus_span` reads keeps its days ("what did I do last week?" the seven days before today), before a weekday, to today with "since" ("what's happened to me since last night?"); a weekday is its latest day up to today by `local_time::weekday`, a week back when that is today after "last" or "since" ("what did I do last Friday?" on a Friday), to today with "since"; "fortnight", "couple of weeks" and "two weeks" the 14 days to today (`days_protocol`'s `SPAN_DAYS`, the memory's longest span); every other phrase the seven days before today and today (`OVERALL_WEEK`: "last week"'s seven and today, so a line told this morning is in; "last weekend" asked on a Sunday reads that weekend and this one). The turn's told search is then one `recall` of the person's lines of those days with no query, `not_ids` (the conversation going on; sent without the stemmed recall too, as the conversation's own lines are the span's newest and would fill the limit), and the memory's most, 50 lines and 16,384 bytes (`OVERALL_ASKED`, `OVERALL_BYTES`; `Days::find_more` takes at most those; the answer is read up to `HITS_ANSWER_BYTES`, 40,960): the memory's no-word day query, its newest lines. `journal_told` (`every`) tells up to `FOCUS_JOURNAL` (6) of them newest first, at most `OVERALL_PER_DAY` (2) of one day so the week is spread, whether or not they share a word with the ask, and never the person's questions (a line ending in "?": the rule reads the punctuation speech to text gives, which the product's Nova-3 with `smart_format` writes; a question written without "?" is told, and a statement with a tag question, "I got the job, isn't that great?", is not), which are many of a day's newest lines; orders and other lines are told; the person's side, the lamp's only when the person said nothing; the private-line and kept-thing rules as before, and never a line holding a secret (`remember::secret_line`: a line with, e.g., a PIN, a code, a login, an OTP/CVV/IBAN, or any number of 6+ digits but an amount, a time, a reading or a date, so not "I wrote code for the robot all week." either), private or not, which a word ask still tells when it shares a word; the recall never asks the fused ranking (`LAMP_MEMORY_HITS_MEANING`), which a memory's `recall` refuses; the room's search after it is not asked. The same holds for the don't-know net's read (`dont_know_note`, through `hits_with_journal`). With `LAMP_MEMORY_UNPLACED_SOLE_OWNER` (off in the product), an unplaced asker in a sole enrolled owner's room is that owner, so it is the owner's lines, as for the turn's other hits. With `LAMP_MEMORY_LOOKUP_DEBUG`, its lookup line reads `op=recall scope=theirs terms=0` and lists up to 50 ids: score these asks by the ids told, not those looked up. Not covered: an ask that names no asker (above); a month or "few weeks" (past the 14-day span, two requests); a number speech to text writes as digits ("2 weeks", "7 days": any digit asks as before); "what have I been up to?" without a time (no hit word: the turn asks no lookup at all); "how have I been doing?" or "what did I do today?" (no time phrase it reads); a name heard in lower case of one or two letters, or "may" as a name in lower case; two weekdays or days ("how did my Tuesday and Wednesday go?" reads the later one, "what happened to me yesterday and today?" yesterday); a weekday in the present tense ("how's my Saturday going?" reads the last Saturday); a follow-up that takes its subject from the turn before ("how was her week?" then "and what about my weekend?" reads the asker's); the news; a plan; the lamp, someone else or the household; an ask about me ("what do you know about me?", ABOUT_ME's); a person with 50 or more other lines in the span's last day or two (the recall is the span's 50 newest lines, the memory's most, before questions are left out and the 2-a-day cap applies, so it tells at most 2 to 4 lines of those days and none of the span's earlier days); asks in Vietnamese. Latency: for an overall ask, the same kept list, then one request in place of two (their search and the room's), each within `hits_within` as before; the memory's no-word day query (no full-text match) reads up to 50 lines and answers up to 16,384 bytes in place of a full-text search's 8 lines and 4,096 bytes; at most 6 lines of `HIT_CHARS` reach the model, as before; for any other ask, a word check in the voice and no request. Not measured on a lamp: the ROW reports `journal_cut` for overall asks. Off, every request and told line as before. Tested in `remember::tests::an_overall_ask_is_its_spans_days` (406 asks: 135 with days, 271 with none; every guard list entry, guard branch and day-rule order has a row that fails without it), `an_overall_ask_tells_its_spans_lines_newest_first`, `an_overall_recall_tells_statements_not_the_conversation_or_asks`, `an_overall_ask_sends_no_meaning_fields_with_hits_meaning_on`, `an_overall_ask_with_the_told_switches_tells_own_private_never_a_secret` and `the_overall_switch_acts_only_with_lookup_focus`.
+- **A noticed thing told in its ranked place (`LAMP_MEMORY_NOTICED_IN_RANK=on`, off unless set, on in the product (`lamp-voice.service`), where it acts only once `LAMP_MEMORY_HITS_TOLD` is on; stacks on `LAMP_MEMORY_LOOKUP_FOCUS`, forwarded to the second route's worker):** with the focus switch, a noticed preference, promise or thread the told search found is told first, and before this switch it also took its place under the 6-line cap first, so one ranked below the cap cut a line ranked above it. On 10 Dec (corpus night 1208k, ask noor-a09) the search ranked the answering line 6th, a noticed thing ranked 9th was told first, the cap cut the 6th line, and the lamp said it did not know. With the switch, `journal_told` keeps the first 6 lines in the search's rank, then tells the noticed ones among them first; under the cap nothing changes, except for an overall ask (`LAMP_MEMORY_OVERALL_SPAN`), which has no search rank: it is a recall with no query, told newest first, so a noticed thing is kept or cut by its own time (still told first) and a full day keeps its 2 newest lines. A replay of nights 1208j and 1208k on their ON journals' ids and ranks (memory-builder `score-v2/WEEK12-FIX.md`:62-74, rows in `score-v2/week12-1208jk/s5.jsonl`; not in the repo) changes the told lines of 18 of 509 ON asks (3 of 340 on 1208j, 15 of 169 on 1208k): 23 noticed things ranked 7-10 are pushed out, none of them an asked line or the noticed thing an ask was grounded on; 3 asks then tell the asked line (noor-a15, noor-a09, laszlo-a29), and 0 lose one. The replay does not model overall asks (`every`; memory-builder `score-v2/week12-1208jk/s5replay.py`): the 509 include 28 overall asks scored by the ranked rule, and none of them reaches the cap with a noticed thing (`s5.jsonl`: 1208j 10 with no hits and 9 with no noticed thing at the cap, 1208k 7 and 2). Off, byte for byte as before. Tested in `remember::tests::the_noticed_in_rank_switch_keeps_the_ranked_lines_under_the_cap`, `the_noticed_in_rank_switch_keeps_the_rooms_ranked_lines`, `the_noticed_in_rank_switch_keeps_an_overall_asks_newest_per_day` and `the_noticed_in_rank_switch_keeps_told_meanings_free_places`. Not measured on a lamp yet.
+- **The day a told line was said (always on):** the note before the told lines (`remember::HITS_TOLD_SAID_DAY_NOTE`, `remember::HITS_JOURNAL_SAID_DAY_NOTE`, with `LAMP_MEMORY_LOOKUP_FOCUS` `remember::HITS_TOLD_FOCUS_SAID_DAY_NOTE`) also says to answer from the line's own words, and that a time in it (yesterday, tomorrow, last week) counts from the day it was said, not today. Off, every note byte for byte as before.
+- **An ask about the asker themself (`LAMP_MEMORY_ABOUT_ME_TOLD=on`, #9774, off unless set; on in the product with `LAMP_MEMORY_ABOUT_ME_NARROW` below, #9774's switch-on):** "what do you know about me?", "who am I?" and "sum me up" left no content word after the stop words (or only "sum"), so the turn's hits searched nothing, or only "sum", and the answer came from a thin note, though the asker's nightly summary (#9395) and profile lines were kept (8 Dec, 30-day run 2: of the 21 owner refs never in a lookup, 3 were from one "what do you know about me?" and 3 from one "sum me up", memory-builder `score-v2/NOT-FOUND-1208.md:14-15`). With the switch, `remember::turn_hits_told` checks first whether a turn from someone placed asks about themself, with a Vietnamese yes/no frame "có … không" taken off first ("bạn có biết gì về tôi không?" as "bạn biết gì về tôi", `remember::without_yes_no_frame`) (`remember::asks_about_me`: a phrase of `ABOUT_ME_PHRASES` as whole words, "about me", "who am I", "sum me up", "what do you know about me", "describe me", "bạn biết gì về tôi", "tôi là người thế nào"; or words with no content word, `hit_words`, beyond the asker's own name as the eyes know it). If so, in place of the search, it sends one memory request, `about_me` in the asker's own scope (`docs/memory-days.md`), within the hits bound (`remember::hits_within`), and tells their current nightly summary ("- Who they are: …", cut to fit) and up to 6 of their active kept things, preferences and profile lines, newest first, each cut to 160 characters with when it was said (a `fact` line without it, below), under `remember::ABOUT_ME_NOTE` and closed with `HITS_OWN_NOTE`. The note (357 bytes, was 216) asks the model, when asked what it knows about them, to name the concrete things, their work, family, pets and pastimes, with their names, in a few sentences, never a vague summary or a list: told "use what fits, never list them", it left the asked things out of both te1211e about-me answers: priscilla's named "a little firm on Calder Street" but not her job, nor the cat Clementine its note held, and rafael's named his family but not chemistry, the midwife or the bass (kit-corpus17f out-rowbatch-1332594352 request 42, out-rowbatch-1522414352 request 85). The whole note is at most 4,096 bytes (`remember::ABOUT_ME_BYTES`, the told search's budget); a summary that fills it leaves no room for the lines. Nothing found, nothing told. Never the room's or another person's: the memory answers only a known person's own scope, and a turn nobody placed is as before (no `about_me` asked); with `LAMP_MEMORY_UNPLACED_SOLE_OWNER` (off in the product) the second route's worker counts the sole owner as placed, so that turn is told the owner's. Read by the second route's worker, to which the coordinator passes it. Off, the hits byte for byte as before. Tested in `remember::tests::about_me_asks_are_its_phrases_or_no_content_word`, `an_about_me_ask_tells_the_askers_summary_and_lines_only_with_the_switch`, `an_unplaced_about_me_ask_gets_nothing_new`, `the_about_me_note_keeps_its_bytes`, `a_yes_no_framed_vietnamese_about_me_ask_is_a_whole_one`, `the_about_me_lines_are_shown_as_the_kept_hits_are`, `an_about_me_fact_line_is_told_without_when_it_was_said`, `summaries::tests::about_me_gives_the_persons_own_summary_and_newest_lines_only`, `about_me_gives_only_kept_preference_and_profile_lines_with_their_kind`, `about_me_threads_adds_the_persons_newest_thread_lines_after_the_others` and `about_me_threads_adds_the_persons_newest_fact_lines_before_the_threads`. Its ROW at 3c91c88d51 on art 1208k was FAIL, acted on 5 asks, acted HEARD p90 +982 ms over n5/5 (memory-builder `score-v2/PR-ROW-1208k.md:116`), then NOT-COVERED under the answer-cut rule (`score-v2/ANSWER-CUT-FLIPS.md:3`); its ROW of record is the 1211 night's (on vs off). Its kept things are shown as the turn's kept hits are (`remember::told_as_shown`, with `LAMP_MEMORY_REPLACES`), so a correction or a bare forget after them can name one; a preference or profile line never is, as the memory replaces only a kept thing (the `about_me` answer gives each line's `kind`).
+  - **Narrowed, and beside the search (`LAMP_MEMORY_ABOUT_ME_NARROW=on`, off unless set, on in the product; BOUNDS-AUDIT 8 Dec item 4):** on the 1208f ON corpus runs the rule above fired on every "Hey Lamp, are you there?" (no content word: 10 to 39 turns a run, each told the same summary and 6 ids with no search; memory-builder `score-v2/BOUNDS-AUDIT-1208.md:25`), and on "who am I crewing for in the regatta?" ("who am I" anywhere), where no search ran, so the line that answered it was never told. With this switch as well, an ask counts only when it is about the asker as a whole (`remember::asks_about_me_whole`): it names them (a phrase of `ABOUT_ME_PHRASES` as whole words, "myself", or their own name) and has no content word beyond those words. A greeting names nobody; a question with words of its own is searched as ever. And the about-me note is told as well as the turn's search (`remember::turn_hits_searched`), before its note, never in place of it (`remember::about_me_and_searched`: counts summed, the kept ids of both told, the journal's count and ids the search's; a kept thing both have is told once, the search's). It costs a second request, only on such an ask: `about_me` and then the search, each within the hits bound, so such a turn can wait twice that bound (120 ms at the product's 60 ms) before the model is asked. Read by the second route's worker, to which the coordinator passes it. Off, `LAMP_MEMORY_ABOUT_ME_TOLD` byte for byte as before. Tested in `remember::tests::a_whole_about_me_ask_is_one_that_names_the_asker_and_nothing_else` and `a_narrow_about_me_ask_adds_to_the_search_and_never_fires_on_a_greeting`. Measured with `LAMP_MEMORY_ABOUT_ME_TOLD` in the ROW above; its ROW of record is the 1211 night's.
+  - **Up to 24 lines (`LAMP_MEMORY_ABOUT_ME_MORE=on` in lamp-memory's environment, #9388, off unless set; on in the product, `lamp-memory.service`):** `about_me` answers up to 24 lines in place of 6, newest first, so the first 6 are the same; the note still stops at its 4,096 bytes and cuts only the tail. Newest first, the lines from the first things a person told about themselves (their job, their family, what they play) come last. On the three 1208k corpus store dumps (kit ids dump at put-back) a person held 11 to 21 such lines, and the early-story lines sat at ranks 4/5, 8, 9/10, 15/16 and 17 (memory-builder `score-v2/ABOUTME-FIX.md:46-47`); 12 lines never reach 15/16. Replayed on two of those dumps with their real summary and line bytes, the note told all 11 lines (2,773 of 3,735 bytes) and all 19 (3,448 of 3,735; `ABOUTME-FIX.md:63-66`). The note's 3,594 bytes of room (3,735 before its wording asked for the concrete things, below) hold about 17 lines of 160 characters with their when-said, and about 9 beside a 1,748-byte summary (dump 1114's, memory-builder `score-v2/FIX-9395.md:53`), so the 24 reach the tail only when a person's lines are short. Off, byte for byte as before.
+  - **Fact and thread lines too (`LAMP_MEMORY_ABOUT_ME_THREADS=on` in lamp-memory's environment, #9774, off unless set; on in the product, `lamp-memory.service`):** `about_me` also answers up to 12 of the person's own `thread` observations, newest first, after its kept, preference and profile lines, so the note's byte cut takes them first. The night files much of what a person tells about themselves (their job, their pet, what they run on the side) as a thread, never as a profile line, so `about_me` could never tell it: on the 13 about-me asks of the 1208m ON arms (ids dumps), 17 of the 41 asked lines reached only a `thread` line and none sat past the 24; with up to 12 thread lines straight after the 24 (threads only, before the facts below), 33 of 41 are in the answer, and all of an ask's lines for 7 of 13 asks (2 without; memory-builder `score-v2/aboutme14/sim2.py`, `why.py`); beside a 1,500-byte summary (those runs had none) 25 of 41 and 5 of 13, with each when-said as the lamp writes it (`sim3b.py`; sim2's flat 22 bytes a line gave 31). Before the threads it also answers up to 24 (`summaries::ABOUT_ME_FACT_LINES`) of the person's own nightly `fact` observations they said with no end day (strength `said`, no `expires`, and its own words read as said by `strength::Strength::of`, the check every read path labels a line with, so a fact the night filed `said` that reads "might move to Hue" or "will start piano" is left out too, before the cap of 24; never a `plan`, a `maybe` or a fact valid until a day, which would be told as settled, with no label), newest first, as kind `fact`, and the voice tells a `fact` line without when it was said (a fact lasts; on the te1211e asks below the when-said took about two thirds to three quarters as many bytes as the line text, 926 vs 1,408 and 1,309 vs 1,727), so the byte cut takes the threads first, then the facts. On the same 1208m asks with the facts first (every active fact counted, as the dumps hold no strength: the worst case for threads; each when-said as the lamp writes it, `aboutme-facts/sim.py`'s validated model), 30 of 41 asked lines are in the answer and all of an ask's lines for 6 of 13 asks at the note's 3,594 bytes of room (33 and 7 with threads straight after the 24), and 22 of 41 and 2 of 13 beside a 1,500-byte summary (2,094 bytes of room; 25 and 5 with threads straight after; memory-builder `score-v2/aboutme14/sim3b.py`, `sim3b.txt`): the facts take room the threads had, more so once a nightly summary is present. The nightly summary is not on in the product today. On the te1211e about-me ROW on Alex (art 6618e66b9f, kit-corpus17f out-rowbatch-1332594352 priscilla and out-rowbatch-1522414352 rafael, ON arms) the note told 24 and 34 lines, using 2,406 and 3,138 bytes of the note's room for lines (1,408 and 1,727 of them line text, the journal's `bytes_told`): every preference, profile and kept line and the 12 newest threads, but none of the person's 31 and 28 active facts; the asked job, family and band lines (accountant, son studying architecture; chemistry teacher, wife a midwife, plays bass) were in facts or in threads past the 12 newest (the ids dumps' source links), and both answers left the asked things out: priscilla's named "a little firm on Calder Street" but not her job, and rafael's named his family (Mateo, Sofi, Lena) but not chemistry, the midwife or the bass. Replayed on those two dumps with their line bytes (no text is stored; the replay gives the lamp's own told ids and bytes for both asks as they ran; memory-builder `score-v2/aboutme-facts/sim.py`, `priscilla.txt` and `rafael.txt`, row `A0/24`), the note reaches the asked exchanges 6 of 6 with facts, against 5 of 6 without (priscilla 2/3 → 3/3, rafael 3/3 → 3/3, by exchange: without facts 4 of them only through a profile line from the same exchange, and none of the asked fact lines themselves was told; with them, those fact lines and the newest thread, the cat's name) in 46 and 47 lines, using 3,587 and 3,503 of its 3,594 bytes of room for lines. Threads past the newest 12 are still not told (priscilla's job and architecture threads reach the note only as facts). That counts every fact: the dump holds no strength or end day, so it cannot leave out a `plan` or `maybe`. Leaving some out cannot lose a target line that stays: with every fact and no cap of 24 (row `A0`) all of them still fit, and the lines told with fewer facts are a subsequence of those, so each line ends no later. The target facts restate what the person said of themself ("I'm an accountant", "I teach chemistry"), which the night files as `said` (`voice::nightly_prompt`: A "plan" or "maybe" is not done or booked.); not measured. Tested in `summaries::tests::about_me_threads_adds_the_persons_newest_thread_lines_after_the_others`, `about_me_threads_adds_the_persons_newest_fact_lines_before_the_threads` and `remember::tests::an_about_me_fact_line_is_told_without_when_it_was_said`. Off, byte for byte as before.
+- **A dated time word is the day meant (always on):** with the said-day note, the three said-day notes' rule that a time in a line counts from the day it was said reads `remember::TOLD_DATED_DAY_TIME` instead: a day in brackets after a time word ("yesterday (Fri 4 Dec)") is the day it meant, counted from the day it was said, and is not counted again; a span in brackets is that span; today or tomorrow is said as such (`FACT_DAY_RULE` unchanged). A recall answer (`answer_for`, `days_answer`) whose `heard` or `you_said` had a time word dated carries `dates`: `remember::TOLD_DATED_RECALL_NOTE`, the same rule. A bracket is only as right as `LAMP_TOLD_DATES`'s reading: week phrases keep #9377's reading (#9959: "a week tomorrow" is dated as tomorrow, 7 days early; "a fortnight on Friday" as the coming Friday; "two weeks today" as today), and "next <weekday>" said on or after that weekday is dated 8 to 14 days on unless `LAMP_NEXT_WEEKDAY_NEXT_WEEK` is on. Off, or without `LAMP_TOLD_DATES`, every note and recall answer byte for byte as before.
 - **The journal:** one line a turn, `request N: memory told|had nothing told in M ms (theirs|the room's) hits_told=H bytes_told=B hits_path=speaking|face|room hits_turns_speaking=S hits_turns_face=F hits_turns_room=R hits_whose=person-N|room hits_today_told=T bytes_today_told=D`, with no names, ids or words: `H` kept things told and `B` bytes of their text as told (each cut to 160 characters), both 0 when nothing was told, so a day's disclosure adds up from the journal (#2510 take 1 c, `remember::hits_journal_line`); `hits_path` the rule that chose the turn's scope (`remember::HitsPath`), and `S`, `F`, `R` the turns told something by each rule since the voice started; `hits_whose` whose memory was read: `room`, or the person's slot for the day, `person-1`, `person-2`, … in the order each is first seen that day, never a name or the person id (an unsalted hash of the name, `known::person_id`, so a list of names would find it; the first builder's P2 on #5315), the id-to-slot map kept in the voice's memory only and never written; and `T` and `D` the kept things and bytes that memory has told in hits today, a running total kept in the voice's memory only, slots and totals begun again at local midnight in the lamp's zone and at a restart (`remember::HitsDay`, C4), so the disclosure budget (C9) can be read off the journal. A line read by the face fallback also says `memory's hits may read their scope, all else the room's (LAMP_SECOND_MEMORY_HITS)` when it is judged.
 - **Tests:** in `remember::tests`, `a_vietnamese_kept_thing_is_found_with_or_without_its_accents`, `english_hit_words_are_as_before_but_the_memorys_common_words`, `vietnamese_function_words_alone_are_never_a_hit`, `unaccented_function_words_find_no_accented_kept_thing`, `search_common_is_the_memorys_own_list` (the voice's mirror of `search::COMMON` held to the memory's own source), `the_journal_line_counts_what_was_told_and_never_says_it`, `the_hits_line_says_a_days_slot_never_a_person_id` and `the_hits_switch_is_off_unless_exactly_on`.
-- **With `LAMP_SECOND_SCOPED_CONTEXT` (the product):** the scope comes from the request's own lease, never the sticky session's person, in this order (`worker::hits_whose_by`, `worker::hits_of_lease`; the memory owner's order of 4 Nov):
+- **Each turn told by its own scope (always, since 11 Dec):** the scope comes from the request's own lease, never the sticky session's person, in this order (`worker::hits_whose_by`, `worker::hits_of_lease`; the memory owner's order of 4 Nov):
   1. **Seen speaking (`hits_path=speaking`):** the lease kept as a person's, with `LAMP_PERSON_SCOPE_SEEN` only when their own face was seen speaking the line (the same reading keeps, recall and the person's context use, #3437; it gets better with #4950's steadier speaking read).
   2. **The face in view (`hits_path=face`), the accepted fallback:** the line narrowed to the room for want of a face seen speaking it, *no* face at all seen speaking it, and the admitted person's own known face the only face in view through the line, by the one-face keep's count (`SpeakingFaces::one_face_in_view`: tracked in at least three of the eyes' looks, no look with any other face; no looks is not alone) (`ScopeLease::fall_back_to_face_for_hits`, `ScopeLease::hits_by_face`): the face in view and the person the turn was admitted for agree. A second face in view, even silent, keeps the hits the room's: a guest sitting there would hear the first person's kept notes (the first builder on #5272). Only the hits read it; the line's scope, context, keeps, recall, forgets and a yes stay the room's. Any later narrow (another voice heard as it is judged, `LAMP_PERSON_SCOPE_ONE_FACE`; another person's words joined, `LAMP_ENDPOINT_PAUSE_JOIN`) takes it back.
   3. **The room's (`hits_path=room`):** nobody named, or someone else seen speaking it. A face seen speaking the line that isn't the known person's, a stranger's or another known person's, is speaking evidence that someone else said it: the silent face's scope is never read, and the hits are the room's, as every other read of that line is (the owner accepted the fallback only where nothing was seen speaking).
@@ -4495,20 +4762,20 @@ On lamp-4ace on 20 Oct the second route's model called neither `recall` nor `sea
   A line carried as a person's conversation going on (`LAMP_CONVERSATION_CARRIES`, a held scope) is told no hits, as before. Tested in `worker::tests::a_turns_hits_go_to_the_face_seen_speaking_then_the_face_in_view_then_the_room`, and on the engine in `person_scope_seen`'s `a_line_seen_spoken_by_a_gets_as_hits_with_b_silent_in_view`, `a_line_with_one_silent_known_face_and_no_speaking_evidence_gets_the_faces_hits`, `a_line_seen_spoken_by_another_face_never_gets_the_silent_known_faces_hits`, `a_line_with_no_known_face_in_view_gets_the_rooms_hits` and `a_second_silent_face_in_view_keeps_the_hits_the_rooms`; the journal line in `remember::tests::the_hits_line_says_its_path_and_counts_each_path`; also `a_line_another_face_spoke_is_the_rooms_and_the_known_faces_stays_theirs`.
 - **Without a lease:** the face-and-session rule above (`hits_path=face` for a person's, `room` for the room's).
 
-### A don't-know recalls first (`LAMP_MEMORY_DONT_KNOW_RECALLS=on`, task C57)
+### A don't-know recalls first (always on, task C57)
 
-On lamp-06c1 on 30 Oct the lamp answered only 1 to 2 of 15 questions about things the person had asked it to keep, after #4522 told the model to call `recall` before saying it doesn't know. The rest were "I don't know" or "I'm not sure" with the answer kept. With this switch and the Days memory, the second route checks such a reply in code (`crate::dont_know`):
+On lamp-06c1 on 30 Oct the lamp answered only 1 to 2 of 15 questions about things the person had asked it to keep, after #4522 told the model to call `recall` before saying it doesn't know. The rest were "I don't know" or "I'm not sure" with the answer kept. With the Days memory, the second route checks such a reply in code (`crate::dont_know`):
 
 - **Which lines:** a spoken line that names the person asking (`dont_know::about_themself`: "my", "me", "I", "tôi", "mình" …), not one held only by a face's gap, in a turn that has not called `recall` itself. Once a turn, never in its last round. Never a line carried into a conversation going on (`LAMP_CONVERSATION_CARRIES`): no face was seen speaking it, and an off-camera guest beside the person looks the same (Heron's P2 on #5508), so on lamp-06c1 on 5 Nov (S14) "what time is my yoga class?", carried, stays a don't-know.
 - **Which replies:** one with a don't-know anywhere in its first sentence (`dont_know::opens_dont_know`: "I don't know", "I'm not sure", "I don't remember", "I don't have a …", "I can't tell you", "that's not something you've told me", "nothing about … has been kept", "you haven't told me", "tôi không nhớ", "bạn chưa nói" …). Phrases common in other replies count only with what follows them (`dont_know::QUALIFIED`): "I can't tell you" before "a", "your", "what" …, never "I can't tell you how glad I am!"; "nothing about" with a kept/told/remember word later, never "nothing about it to worry about"; "I don't have a/any …" with "you", "your" or a kept/told word later, never "I don't have a favorite myself"; "mình/tôi/em không có", "chưa có gì về" with "bạn" (Thirteen's P2 on #5508). A first sentence ends at any ".", so "Dr." or "3.5" decides it early, as no don't-know. "Your goldfish — I don't remember that." is one; "Denver — you told me your brother lives there." is not. On lamp-06c1 on 5 Nov (S14) the opening-only match caught one don't-know in seven. The first sentence is held until it ends (at most 200 characters), so its last word is whole.
-- **The search:** the moment a don't-know is known, the person's own kept things that share the line's words, read as memory's hits read them (`remember::hits_note_counted`, the newest 16 KB of the kept list, within `HITS_WITHIN`, 60 ms), off the worker's runtime.
+- **The search:** the moment a don't-know is known, the person's own kept things that share the line's words, read as memory's hits read them (`remember::hits_note_counted`, the newest 16 KB of the kept list, within the hits bound, 400 ms in the product, 60 ms unset), off the worker's runtime.
 - **Whose:** only the request's own person (`worker::dont_know_whose`): its lease's person, or without a lease the face and the session's person agreeing. Never the room's, never a line another face spoke (narrowed to the room), never a revoked lease, and never the face in view alone, the hits' accepted fallback (#5272).
 - **Found:** the don't-know is not said, and the model is asked once more with `dont_know::NOTE` and the kept things found (at most three, each cut to 160 characters, told as the person's own). A second don't-know is said as it comes.
-- **Nothing found:** the held words go on as they came.
-- **Latency:** a reply that isn't a don't-know waits for its first sentence's end: on lamp-06c1 a whole reply streamed 140 to 210 ms after its first words (S14, run 15:08: requests 58, 60 and 74), so the first sentence adds at most about that to the first audio, only on lines about the person. A don't-know with nothing found waits for the search (60 ms at most; 3 to 4 ms on a 200-thing kept list, `hits_note_latency_on_a_200_entry_kept_list`). A don't-know with a find adds the search and one chat round, as a `recall` the model called would.
-- **Journal:** `its reply opens with a don't-know; the person's kept things were found: not said, asked again with them in N ms (LAMP_MEMORY_DONT_KNOW_RECALLS)`, or `… had nothing for its words: said …`, and a `memory searched for a don't-know` line with the counts (kept out of the hits' per-path counts). Counts only, never words.
+- **Nothing found:** the held words go on as they came. With `LAMP_MEMORY_DONT_KNOW_RECALL_TOOL=on` (off unless set, #9390), the `recall` tool's own recall runs once first (`remember::dont_know_recalled`: the line as its words, through `run_for_guarded` as a model's `recall` call runs), for the same person by the same rules, within its own bound, `dont_know::DONT_KNOW_RECALL_WITHIN` (300 ms; `LAMP_MEMORY_DONT_KNOW_WITHIN_MS` sets it, 20 to 1,000 ms or `hits` for the hits' own bound, read once by `dont_know::recall_within`, BOUNDS-AUDIT 8 Dec item 6), apart from the hits' bound (400 ms in the product, 60 ms unset; on lamps the hits alone take 15 to 60 ms) and spent only on a held don't-know the hits found nothing for. Only the person's own found things (marked `theirs`) are told, never the room's the recall adds; with some, the model is asked once more with `dont_know::NOTE` and them, as for hits; with none, or out of time, the held words go on as they came. It is no memory turn of the person's (Seventh's notes on #9676): "that" for a bare forget, the last write done and the session's shown and linked things take only the person's own things it told, never the room's it left out, and nothing changes when it told none. The hits lookup is a narrow word match: on the synthetic memory corpus the model said "I don't have that" with no `recall` call over facts a recall finds. Journal: `recall run for a don't-know in N ms within_ms=B (theirs) found=…`, B the bound. It adds up to that bound, 300 ms unless set, only on such a don't-know (the pooled p90 bar is +300 ms). Lamp check: the memory corpus kit. Tested in `dont_know::tests::the_recall_tool_runs_only_when_on_and_the_hits_found_nothing`, `second_provider::tests::dont_know::a_dont_know_the_hits_miss_is_asked_again_with_what_recall_finds` `remember::tests::a_dont_know_recall_tells_only_the_persons_own` `remember::tests::a_slow_dont_know_recall_past_its_bound_is_nothing` and `dont_know::tests::the_dont_know_recall_bound_reads_its_setting`.
+- **Latency:** a reply that isn't a don't-know waits for its first sentence's end: on lamp-06c1 a whole reply streamed 140 to 210 ms after its first words (S14, run 15:08: requests 58, 60 and 74), so the first sentence adds at most about that to the first audio, only on lines about the person. A don't-know with nothing found waits for the search (the hits bound at most, 400 ms in the product; 3 to 4 ms on a 200-thing kept list, `hits_note_latency_on_a_200_entry_kept_list`). A don't-know with a find adds the search and one chat round, as a `recall` the model called would.
+- **Journal:** `its reply opens with a don't-know; the person's kept things were found: not said, asked again with them in N ms (…)` (the parenthesis names the old switch), or `… had nothing for its words: said …`, and a `memory searched for a don't-know` line with the counts (kept out of the hits' per-path counts). Counts only, never words.
 
-Off unless set, every reply is byte for byte as before; on in the product (`deploy/product/lamp-voice.service`) by the memory owner's call on 5 Nov, after lamp-06c1 said "I don't remember any holiday plans" that morning without calling `recall` (C56). Tested in `dont_know::tests`, `second_provider::tests::dont_know` (S14's lines), `second_provider::tests::person_scope_seen::a_carried_lines_dont_know_searches_nothing_of_theirs` and `worker::tests::a_dont_know_recalls_only_the_requests_own_persons_kept_things`.
+Always on; it was on in the product (`deploy/product/lamp-voice.service`) by the memory owner's call on 5 Nov, after lamp-06c1 said "I don't remember any holiday plans" that morning without calling `recall` (C56). Tested in `dont_know::tests`, `second_provider::tests::dont_know` (S14's lines), `second_provider::tests::person_scope_seen::a_carried_lines_dont_know_searches_nothing_of_theirs` and `worker::tests::a_dont_know_recalls_only_the_requests_own_persons_kept_things`.
 
 ### The nightly pass (`LAMP_MEMORY_NIGHTLY=on`, extraction plan C, step B)
 
@@ -4525,7 +4792,11 @@ night away).
 - **When:** 03:00 to 06:00 local, after 20 minutes with nothing heard and
   no line handed on (`nightly::stir`), with the privacy slide open and told
   within the last second (`nightly::privacy`). One thread of its own,
-  looking every minute; nothing on a reply's path.
+  looking every minute; nothing on a reply's path. The quiet is
+  `LAMP_MEMORY_NIGHTLY_QUIET_S` when set, whole seconds from 60 to 14400
+  (Leo, 3 Dec: a row proves the pass starts by itself in minutes); any
+  other value is said once and the 20 minutes hold. The journal's
+  `nightly on` line says the quiet in use, in seconds.
 - **Who:** only a known person's own scope (`p-` and 16 hex,
   `lamp_msgs::known::is_person_id`), never the room, a rules scope or a
   guest. At each minute's look after someone spoke or a line was handed
@@ -4534,10 +4805,10 @@ night away).
   process); a day before today, within 3 days, at most 32 person-days
   held, in memory only. Days itself gives only that person's own records
   with their own words.
-- **Any quiet window (`LAMP_NIGHTLY_ANY_QUIET=on`, #9396, a proposal
-  waiting for First's yes; off unless set):** the hours are dropped. At
-  any hour, once a day has ended, the first look where the 20 minutes'
-  quiet, the slide and the budget hold runs the pass; the budget (16
+- **Any quiet window (`LAMP_NIGHTLY_ANY_QUIET=on`, #9396, Leo's proposal;
+  off unless set, on in the product (#9674)):** the hours are dropped. At
+  any hour, once a day has ended, the first look where the
+  quiet (20 minutes, or `LAMP_MEMORY_NIGHTLY_QUIET_S`), the slide and the budget hold runs the pass; the budget (16
   calls, 1 MiB, 200k tokens) is counted per local day with the same caps,
   and weekly chapters follow the same gate. From the night thread's
   first look the voice asks Days `nightly_pending {days_back:3}` (the
@@ -4546,10 +4817,12 @@ night away).
   list, so a restart or an update before the pass loses no day. With no
   answer (Days not listening yet, at boot) it asks again at each later
   look, until `ok:true`; an older lamp-memory answers `unknown_op`, and
-  the list is this run's, as off. The nobody-at-the-desk gate
-  (`LAMP_DESK_OWNER_HOLD`) waits on #9372: until it merges, a pass may run
-  while someone sits quietly at the desk (a marked hook in `nightly.rs`),
-  and the row before switch-on checks it. Off, byte for byte as before.
+  the list is this run's, as off. The nobody-at-the-desk gate is
+  not wired yet: `LAMP_DESK_OWNER_HOLD` (#9372) has merged and is on in the
+  product (#9390), but the pass does not read it, so a pass may run while
+  someone sits quietly at the desk (a marked hook in `nightly.rs`), and
+  this switch is on in the product (#9674) with that gate unwired. Off,
+  byte for byte as before.
 - **What is sent:** `nightly_prepare {person, day, after_id}`; the
   prepared `input` goes to the relay's DeepSeek (thinking off, the client
   the voice's replies use) as quoted data after the prompt in
@@ -4569,9 +4842,11 @@ night away).
 - **Yielding:** speech heard, a line handed on, or the slide closing drops
   the call in flight within 20 ms and applies nothing; the day is asked
   again after the next quiet. A timeout or an unread reply is applied as an
-  empty proposal, which closes the job with nothing kept, so nothing is
-  retried in a loop. A refused prepare lets that day go.
-- **One more try (`LAMP_NIGHTLY_RETRY_ONCE=on`, off unless set, #9378):** a
+  empty proposal (with `LAMP_NIGHTLY_RETRY_ONCE`, on in the product, only
+  at the second failure: below), which closes the job with nothing kept, so
+  nothing is retried in a loop. A refused prepare lets that day go.
+- **One more try (`LAMP_NIGHTLY_RETRY_ONCE=on`, off unless set, on in the
+  product with the memory stack, #9390; #9378):** a
   day's call that timed out or whose reply did not read is not applied at
   once: like a call stopped by speech, nothing is applied and the day waits,
   and Days gives the same job back at the next look that finds the lamp
@@ -4594,7 +4869,17 @@ night away).
   (never the lamp's memory), made 0700 whatever the umask (C108: lamp-memory
   refuses a store folder others can enter), writes the day and prints Days' accepted and
   dropped counts per kind and the reasons; without it, the model's proposed
-  counts per kind.
+  counts per kind. With `--socket PATH --person ID [--day YYYY-MM-DD]
+  [--chapters --week MONDAY]` after `--nightly`, it runs the voice's own
+  night instead against the lamp-memory on that socket, for that person's
+  past day (the night's clock at the next day's 03:30 local) and then that
+  week's chapter (the Monday after it, 03:30), and prints counts and job
+  ids only (second-voice.md, "One nightly pass through the relay"). Its
+  `nightly_apply` and `weekly_apply` write into the memory on `--socket`,
+  so that is a scratch lamp-memory on a staged copy of a store, never the
+  lamp's live memory: it applies past nights, so on the live memory what
+  it keeps would land in a real person's memory beside what the lamp's own
+  nights kept.
 - **Tests:** `nightly::tests` (the hours, quiet and slide; people and days;
   batches; the call, byte and token caps and a new night; speech and the
   slide during a call; a timeout and an unread reply; one more try after a
@@ -4726,7 +5011,7 @@ then use that person's scope:
   and is tried again at a next save in the step. A visitor's face saved during the
   step keeps the visitor's name under the visitor's face. It is forgotten
   as any kept thing of theirs: a forget of it, their "forget everything",
-  their face's forget with `LAMP_MEMORY_FORGET_ALL`. Only their own scope
+  their face's forget (with the Days memory). Only their own scope
   reads it: a voice in the room's scope or another person's never recalls
   it, and a face saved once the step has any outcome (done, skipped,
   failed, `later`: the file stays after the walk) keeps no name, by anyone
@@ -4818,9 +5103,9 @@ then use that person's scope:
     the saving line can't anchor a move or the store refused it.
 - **Seeing someone speak** (`LAMP_SECOND_SPEAKING_FACE=on`, the second
   route only, off unless set; `crates/voice/src/speaking_faces.rs`). It needs
-  `LAMP_SECOND_SCOPED_CONTEXT=on` too, which tells and files each turn for
-  its lease; without it the worker says "seeing who speaks is not on" and
-  nothing changes. A heard
+  each turn told and filed for its lease, as every lamp's is; a route
+  without that (a test's) says "seeing who speaks is not on" and nothing
+  changes. A heard
   line's scope is admitted as above, when its sound begins. When its words
   are final, before anything is told with them, one more input is read: the
   eyes' `humans/faces/tracked` (`LAMP_EYES_SPEAKING=on`), looked at every
@@ -4871,8 +5156,8 @@ then use that person's scope:
   now goes on, when the lamp has a memory: what they ask to keep and say is
   theirs, and what recall marks "theirs" they told it themselves, so with
   them it may say "you told me" about that and never about the rest.
-- **"Forget everything about me"** forgets their face too, with
-  `LAMP_MEMORY_FORGET_ALL=on`: on a line said at the lamp whose admitted scope
+- **"Forget everything about me"** forgets their face too, with the Days
+  memory: on a line said at the lamp whose admitted scope
   is the known person's, and only on a request the second route's guard marked
   as their own ask for everything (#3608: their words now, their ask just
   before, or their yes to one held; `ScopeLease::mark_everything_asked`, which
@@ -4921,7 +5206,7 @@ then use that person's scope:
   This holds with `LAMP_OWNER_PLACE` off too, so a place kept while it was
   on never outlives "everything" (#4356).
 - **"Forget my face"** forgets the face only: what they said stays theirs,
-  unless `LAMP_MEMORY_FORGET_ALL=on` (#2850). Then, on a line whose admitted
+  unless the voice has the Days memory (#2850). Then, on a line whose admitted
   scope is the known person's, once the eyes answer that their face is
   forgotten, the voice runs their own `forget_everything` (`forget_all` in
   their scope, their rules too, never the room's; `remember::forget_face_memory`)
@@ -4998,28 +5283,9 @@ then use that person's scope:
   `NOT_THEIRS` and the eyes are never asked (the first builder on #2602,
   El's P2 and P3 on #3018). The eyes read a moving mouth, not a living
   face: a photo or a screen showing them is a limit of the eyes. Forgetting everything (`forget_all`) is as before.
-  **A face refusal says what is kept** (`LAMP_NAMES_RECORD_TOLD=on`, off
-  unless set; the second route; #5141 rows 9 and 10). On lamp-0c4e on 3
-  Nov the model asked to forget a face under the name the person said, but
-  the face was kept under a misheard one. It heard only `NOT_THEIRS`, and
-  nothing said what the lamp kept. With the switch, every refused
-  `remember_my_face` or `forget_my_face` also gets `kept`, the face record
-  as it stands for the one asking (`known_faces::record_now`): "Nothing
-  was changed: the face of the one asking is kept as Loren. Use that name
-  to forget or rename it." It names only their own record: the known face
-  at the lamp when the line is that person's, or, on a room's line, the
-  known face the eyes saw saying it and no other (`forget_name`'s rule).
-  Otherwise it says `RECORD_UNKNOWN`: nothing was changed, and no face the
-  lamp keeps is the one asking. Someone else only in view is never named.
-  The journal says each refusal's reason name
-  (`known_faces::refusal_reason`: `not_heard`, `not_agreed`, `near_to`,
-  `not_like_them`, `not_theirs`, `speaker_not_seen`, the eyes' own codes
-  such as `no_face` or `known_as`, else `other`) with the function:
-  "lamp-voice: forget_my_face refused: not_theirs; …". It never logs the
-  person's words, a name or an id. Off, every refusal is byte for byte as
-  before. Tests:
-  `known_faces::tests::with_the_record_switch_a_face_refusal_says_the_record_as_it_stands`
-  and `known_faces::tests::each_face_refusal_has_a_reason_name_and_the_journal_says_only_it`.
+  **Face refusals** return the existing error without adding a `kept` field
+  containing a face record. See
+  `known_faces::tests::a_face_refusal_does_not_disclose_the_kept_name`.
   **A rename asked about is held for the yes** (`LAMP_NAMES_RENAME_YES=on`,
   off unless set, on in the product unit since #6859 after 9 of 9 on
   lamp-52e6 on 9 Nov and the re-run on 15 Nov, #5485; only with `LAMP_NAMES=checked`; the second route;
@@ -5057,8 +5323,8 @@ then use that person's scope:
   (`remember::tests::with_nobody_known_every_line_to_the_memory_is_as_before`
   pins the bytes).
 
-- **A forget misheard asks** (`LAMP_MEMORY_FORGET_ASKS=on`, with the Days
-  client only; on in the product since 26 Oct; both voice routes). `forget`'s description
+- **A forget misheard asks** (always on with the Days client; in
+  the product since 26 Oct; both voice routes). `forget`'s description
   gains one sentence (`remember::FORGET_ASKS_DESCRIBED`): when nothing was
   forgotten and the words may have been misheard, a word close to something
   the lamp was shown as kept, it says nothing matched and asks whether they
@@ -5172,7 +5438,7 @@ then use that person's scope:
   the switch, while nobody is known (the room's scope, a text from the app
   included):
   - **A `remember`** whose text is about a person
-    (`remember::about_someone`, `LAMP_MEMORY_ROOM_AFTER_FORGET`'s detector,
+    (`remember::about_someone`, the room-after-forget detector,
     the same one, not a second: first or third person words, "the user",
     or a possessive `'s`) is not sent to the memory. The model is told, in
     a refused `remember`'s shape, `{"remembered": false, "note": "This
@@ -5381,7 +5647,13 @@ response time. Source overflow, uncertain mutations and confirmed forgetting
 inhibit new journal writes until a fresh worker; a restart also discards the
 old thread-file recap because it carries no provenance. The voice's journal
 says when that stop begins, why, and how many exchanges it has held back
-([memory-days.md](memory-days.md), #2176). These new paths
+([memory-days.md](memory-days.md), #2176). An exchange not journalled (busy,
+poisoned, held back or too long) skips the tidy-up, observation and talk note of its
+own conversation only, and drops that conversation's running note; one lost
+to a full queue has no place marked, so every end skips until the queue has
+drained past it. Each says why in one line of counts (`exchange not
+journalled`, #10058); before, one loss skipped every later end until
+lamp-voice restarted. These new paths
 have no task 29 lamp measurements.
 
 ### What a person teaches and corrects (#813)
@@ -5672,8 +5944,8 @@ by canceling its caller. Typed conversations continue to use the room scope.
 
 This boundary fixes tool attribution and cancellation only. A visible face is
 not proof of the speaker. On a route whose switch is off
-(`LAMP_SECOND_SCOPED_CONTEXT` for the Second route, `LAMP_LIVE_SCOPED_SESSION`
-for Live), provider context, snapshots and history still require their own
+(`LAMP_LIVE_SCOPED_SESSION` for Live; the Second route's scoped context is
+always on since 11 Dec), provider context, snapshots and history still require their own
 session isolation: this does not establish that a session already containing
 one person's private context is safe for another person. With Live's switch on,
 a line nobody known is named for still goes into the open session. Voice
@@ -5682,7 +5954,7 @@ are complete (#1675).
 
 ### Second route context scope
 
-With `LAMP_SECOND_SCOPED_CONTEXT=on` (off unless set), on the Second route the
+Always on the Second route (its switch removed on 11 Dec), the
 same admitted scope also decides what a turn's chat is told. Its system message, recalled thread and history messages are read for the
 request's scope alone (`Thread::recall_for`/`recent_for`): a person's
 exchanges for that person, the room's for a room request, never the sticky
@@ -5723,13 +5995,13 @@ A request is admitted for a person only while the authority permits the
 camera (`memory_camera_allowed`): the eyes' known file is otherwise not
 read. With the eyes a process of their own (`LAMP_EYES_PERMIT_SOCKET`, no
 camera of the voice's own), they may look exactly while the microphone is
-permitted, and with `LAMP_CAMERA_FOLLOWS_EYES=on` (off unless set) the
-coordinator says so in the authority (`eyes_look_with_the_microphone`); a
-mute denies both. Without it the camera is never permitted there, and every
-turn on both routes is the room's. **The product's voice unit sets it, so a
+permitted, and the coordinator says so in the authority
+(`eyes_look_with_the_microphone`; a switch until 11 Dec, now always on); a
+mute denies both. Before 11 Dec, with the switch off, the camera was never
+permitted there, and every turn on both routes was the room's. **So a
 product lamp has per-person memory and #764's per-person Live sessions**: Live opens a new session between turns when the person at
 the lamp changes, telling it only that person's thread and kept things, and
-on the second route with `LAMP_SECOND_SCOPED_CONTEXT=on` each heard turn is
+on the second route (its scoped context always on) each heard turn is
 the person's the eyes name. On lamp-52e6 (#1895, 20 Oct) the two-person run
 went from 0 of 12, every turn the room's and codes crossing, to 11 of 12
 with no code crossed (the one miss an answer too late). Run again on 21 Oct
@@ -5858,8 +6130,8 @@ A line the lamp begins itself, a turn it writes or a due reminder, is
 admitted as the room's (`ScopeSnapshot::room()`, #1794): a skill's say, a
 wellbeing nudge, an agent's task news, a care line. On a personal lamp it is
 said to its owner, yet the owner's thread and memory never had it. With
-`LAMP_LAMP_LINES_OWNER=on` in the voice's unit (#9373, off unless set;
-passed to the second route's worker only), such a line is admitted in the
+`LAMP_LAMP_LINES_OWNER=on` in the voice's unit (#9373, off unless set, on
+in the product with the memory stack, #9390; passed to the second route's worker only), such a line is admitted in the
 owner's scope when:
 
 - the lamp has an owner, by the memory id `known_faces::owner_snapshot`
@@ -5886,7 +6158,8 @@ connected services, and it holds no one through a gap. One rule
 turn's scope (`Engine::memory_scope`, a written turn and a reminder) and the
 thread's note of a written turn (`worker::keep_written`), so the note goes
 with its answer. A reminder is still kept out of the journal; its exchange
-is the owner's in the thread. Telling it to the owner's next turn is #9364's.
+is the owner's in the thread. Telling it to the owner's next turn is #9364's
+("The lamp's own lines" above, with both switches).
 
 Not covered: the Live route (`LAMP_VOICE_ROUTE=gemini`) keeps admitting
 written turns and reminders as the room's, and a skill's look walk that
@@ -5940,11 +6213,10 @@ a gap, only while all of these hold:
   `forget_my_face`, `tell_others_i_was_here` and `photo_face_yes`;
   `Services::chat_without`), and any of them written anyway is refused and
   told why (`run_tool`), even if the face is back by the time it runs: the
-  line's scope is fixed as it is admitted. So a held line grants nothing,
-  and a yes to being named in Who was here said out of view is never saved
-  as the absent person's consent. Only the two refusals,
-  `dont_tell_others_i_was_here` and `photo_face_no`, stay: a no grants
-  nothing, whoever says it. It is told no memory note and no memory hits
+  line's scope is fixed as it is admitted. A photo refusal (`photo_face_no`)
+  remains available. The former visitor tools are never offered. An
+  unsolicited `tell_others_i_was_here` still meets the held-line check and
+  `dont_tell_others_i_was_here` still reaches the unavailable response. It is told no memory note and no memory hits
   (`LAMP_SECOND_MEMORY_HITS`), and its scope runs no one's held forget
   (`forget_asker`, #2340); the reviewer's P2s on #2449 and #2616. It is told
   the conversation as it stood, its exchanges, as before.
@@ -5963,7 +6235,7 @@ a gap, only while all of these hold:
   there the answer's 12 s end first.
 
 A different known face is theirs at once, and a privacy change revokes a held
-face as it does a fresh one. With `LAMP_SECOND_SCOPED_CONTEXT=on` the held
+face as it does a fresh one. On the second route the held
 scope also decides the exchange's thread, like any admitted scope: a line held
 for them is kept in the thread as theirs but never journalled, and the first
 line past the gap, admitted as the room's, is journalled as the room's. With
@@ -6031,18 +6303,9 @@ with `LAMP_FACE_STICKY=on` in the voice (on in the product unit;
   `remember::follow_face`). A line that showed someone else keeps every line
   where it was. Only a match anchors it: while the eyes' held mark is fresh,
   `follows_face::known_now` reads nobody, so nothing moves on a held name.
-- **The own-track carry is inert.** `LAMP_CONVERSATION_CARRIES_OWN_TRACK`
-  (#7869) carries a line on the owner's box once the eyes let the name go.
-  With STICKY the eyes keep the name on that box and let go only on a new
-  id or nobody near for 30 s, so its carry is off (`Engine::holding_sticky`); its switch is to be
-  removed once STICKY is the default. With STICKY off it also needs the
-  eyes still to pair the person with a face: a track alone never brings back
-  a removed name (#9112, "A track never brings back a name the eyes removed").
 
-**T9, a carried line is journalled,** only with `LAMP_CARRIED_JOURNAL=on`
-(off unless set, on in the product unit by the owner's call on #7933, 20 Nov
-01:55; the second route,
-`process::carried_journal_worker_environment`). A line carried as its
+**T9, a carried line is journalled** (on in the product by the owner's call
+on #7933, 20 Nov 01:55, always on since 11 Dec; the second route). A line carried as its
 person's and read as theirs (`LAMP_CONVERSATION_CARRIED_MEMORY`, their face
 the one face in view through it) is journalled in their record, not kept out
 (`worker::keep_out_scoped`), and the journal says so once per request, not
@@ -6073,6 +6336,8 @@ seen since or beside them, and the one-face rule's tracker
 (`LAMP_PERSON_SCOPE_ONE_FACE`) is there and has heard no other voice in the
 conversation. With no tracker it fails closed: nothing could have heard an
 off-camera guest, so the line stays the room's (Seventh's P1 on #9382).
+A look since with the faces in view not known (the eyes not reporting)
+ends it too, failing closed (Fifth's P3 on #9382).
 Decided once, at the line's end before its keeper is recorded
 (`at_desk::owner_away`, `ScopeLease::keep_for_owner_away`):
 - **Kept as theirs:** its plain `remember` goes to their scope, and its
@@ -6117,8 +6382,8 @@ Only with `LAMP_SESSION_PERSON=on` (off unless set, on in the product unit by
 the memory owner's decisions of 23 Nov on the session-user proposal; the
 second route, `process::session_person_worker_environment`,
 `Engine::keeping_session_person`, `session_person::SessionPerson`). It needs
-the eyes seeing who speaks (`LAMP_SECOND_SPEAKING_FACE`, `LAMP_EYES_SPEAKING`,
-`LAMP_SECOND_SCOPED_CONTEXT`); without them the journal says so once and
+the eyes seeing who speaks (`LAMP_SECOND_SPEAKING_FACE`, `LAMP_EYES_SPEAKING`);
+without them the journal says so once and
 nothing changes.
 
 One session person per conversation. It changes one thing:
@@ -6165,7 +6430,7 @@ not known in view)`, `theirs: another face in view, none not theirs seen
 speaking it`, `the room's: a face not theirs seen speaking it; later lines
 stay theirs`, and `ended:` with the reason.
 
-A look (#8019, `LAMP_LOOK_KEPT_WITH_ASK`) asked on a session line goes on in
+A look (#8019) asked on a session line goes on in
 the asker's scope (`look_scope`, `look_hits_scope`: the line was read as
 theirs). As the look begins, `asker_still_alone` wants no other face in view;
 with the session, `look_in_session` keeps it theirs while
@@ -6242,7 +6507,7 @@ the eyes' names as last read, about once a minute): the eyes' known file
 names one person, so another enrolled person whose print fails beside them
 looks a stranger, and their line is never a guest's. So with more than one
 person enrolled, or the names not yet read, no line is marked, and with the
-product's eyes (`LAMP_EYES_SPEAKING_ALL_FACES` off) a line is marked only
+product's eyes a line is marked only
 when the known person's face is the larger. The journal says `request N: a face not the known person's seen speaking it
 beside theirs, a guest: marked for the room's memory
 (LAMP_MEMORY_GUEST_MARKED)`. The marks are kept by request id alone: every
@@ -6297,7 +6562,7 @@ here is lovely and asked about the weekend."
 app lines are as today (call 3). A guest still hears the household's room
 notes, recall and hits (call 4). "Forget what my guest said" is not built. An
 older memory that refuses the speaker keeps the line without it (journalled
-once, as `LAMP_MEMORY_ROOM_SPEAKER`'s). A refused guest's mark stops only
+once, as the room speaker's). A refused guest's mark stops only
 the guest's marks for the run, and a refused person's id only those, each
 counted apart (`RoomSpeaker::guest_refused`, the Reviewer-lead's ask 4 on
 #8903). One that refuses `guest` on a recall is asked again without it. The

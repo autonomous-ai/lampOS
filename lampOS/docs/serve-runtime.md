@@ -444,7 +444,7 @@ lamp-voice: capture: thread CPU P % on CPU C over the last 60 s, N passes, B blo
 - `reference`: each reference packet accepted and each block's step. Both
   render into the canceller and the echo evidence's observer.
 - `canceller`: all of `EchoProcessor::capture`. That is AEC3, and also the
-  echo evidence's search (the work `LAMP_QUIET_EVIDENCE` skips) and the
+  echo evidence's search and the
   steady reference, so a large `canceller` is not AEC3 alone.
 - `detector`: the speech detector; `encode`: the frame's encode and send.
 - `rest of pass`: the rest of each pass (control, sockets, authority).
@@ -478,13 +478,13 @@ read 180 and 80 µs, rest of pass 205 and 100 µs, wait 75 and 45 µs (each
 over the block's five passes), encode 92–93 and 43 µs, reference 98 and
 40 µs. It is a diagnostic, in no unit.
 
-## A quieter pace while nothing happens: `LAMP_QUIET_PACE=on`
+## A quieter pace while nothing happens
 
-The coordinator's loop passes every 2 ms whatever is happening. On lamp-4ace
+The coordinator's loop passed every 2 ms whatever was happening. On lamp-4ace
 on 2026-10-17 the quiet voice took half a core, and the chip ran past the
-90 °C where it slows itself (#705, 08:37). With `LAMP_QUIET_PACE=on` (off
-unless set, `crates/voice/src/quiet_pace.rs`) the coordinator passes every
-5 ms instead while nothing is going on: no reply, nothing queued for the
+90 °C where it slows itself (#705, 08:37). Now (always on,
+`crates/voice/src/quiet_pace.rs`) the coordinator passes every 5 ms instead
+while nothing is going on: no reply, nothing queued for the
 provider, no admitted speech, nothing draining, the room not busy, and no
 block the detector called speech in the last 2 s. The first pass after any
 of those ends is at 2 ms again. What it costs is up to 3 ms more before a
@@ -496,24 +496,11 @@ on every 10 ms block while the lamp says nothing: it searches up to 32
 alignments of the speaker's sound against the microphone on a block louder
 than -60 dBFS (a fan, an office), and, once the lamp has spoken since the
 last canceller reset, it fits the held alignment on every block, in a room
-of any level. With `LAMP_QUIET_EVIDENCE=on` (off unless set, passed on to
-the capture worker only) neither is run while every sample of the speaker's
-sound they would read, the last 520 ms, is zero. They could find nothing
-then: the evidence is the same block for block (no echo, the held
-alignment's age, the search's place moved on), which a test runs both ways
-to show. With the switch on, capture says once a minute in the journal how
-often it applied: `the echo search was skipped on 5700 of 6000 blocks in the
-last 60 s, 4100 of them loud or with an alignment held`. Only the second
-number saved work: a quiet room with nothing held is skipped, but would not
-have been searched. Measured on a laptop (`measure_a_silent_render_block`), the
-evidence took 12-15 us a block in a -26 dBFS room, with or without an
-alignment held, and 4.4 us in a quiet room with one held; 1.4-1.8 us with
-the skip.
+of any level.
 
 On lamp-4ace on 2026-10-17 capture rose from 7 % to 17-19 % of a core
-(#705, 11:46). What caused that is not known yet. By these numbers the
-evidence is at most a part of it; the A/B with the switch on lamp-4ace will
-say how much. The canceller itself is not it either: on lamp-75c9 it took
+(#705, 11:46). The contribution of the echo search is unknown. On
+lamp-75c9 the canceller took
 203 us a block (p50) with the lamp's echo playing and 124 us in the silence
 after it (`lamp-audio bench-aec-fixture`). A laptop is no guide to that
 second figure: on x86 the canceller's filters decay into subnormal floats in
@@ -626,57 +613,16 @@ generated "Stop." kept in the linear output: at 95 % and at 50 % explained
 it scores as speech with `linear` and as silence with `linear-gated`; at 10 %,
 or with the room clear, block for block what `linear` gives).
 
-## The capture worker waits instead of ticking: `LAMP_CAPTURE_WAIT=on`
+## The capture worker's tick
 
-The capture worker's loop passes every 2 ms (`audio_workers.rs`, `TICK`),
-five passes to a 10 ms block, four of them with nothing to read; on a small
-core those passes cost 460 us a block (#1454). With `LAMP_CAPTURE_WAIT=on`
-(off unless set, passed on to the capture worker only, which says so once
-in the journal at start) the end of a pass is a `poll` instead of the tick's sleep, on:
+The capture worker's loop passes every 2 ms (`audio_workers.rs`, `TICK`).
+Each pass reads controls, the speaker's reference and at most one block.
+On a small core the five passes per 10 ms block cost 460 us (#1454).
 
-- the microphone's ALSA descriptors (`snd_pcm_poll_descriptors`, their
-  `revents` read through `snd_pcm_poll_descriptors_revents`;
-  `CaptureDevice::wait` in `crates/audio`);
-- the coordinator's control socket, which carries the stop and the
-  authority, and the speaker's reference control and render sockets
-  (`impl AsFd for Channel`, `transport.rs`). The capture worker has no
-  other stop: a stop is `Control::Stop` on that socket;
-- at most 20 ms from the pass's start (`WAIT_AT_MOST`), so a wake that was
-  missed costs one wait, and the authority, the partial block's deadline
-  and the channels' ages are still looked at that often.
-
-With the switch, each wait first sets the microphone's `avail_min` to the
-samples the block being assembled still needs (a whole block after a whole
-one was read; set again only when that changes), so its descriptor wakes
-the wait as the block arrives, and the microphone is polled for the whole
-wait, beside the sockets. A block is read as it arrives whenever the
-speaker's render comes: some microphones hand over whole blocks (the rig's,
-and the lamp's `plug:device_micro2`, whose rate plugin converts the Jieli's
-48 kHz a period at a time), and the speaker renders on its own clock, so
-a wait timed from the read would read each block when the next render came
-(#1498's review). A descriptor that wakes with no samples (a plugin's)
-costs a 2 ms tick before it is polled again, never a busy loop. Off,
-`avail_min` stays 1. A block already in the device
-(its status after the last read said so) is read at once, with no wait:
-nothing is read ahead of the loop, so there is nothing else a `poll` could
-miss. Nothing is read in the wait: each pass reads controls, reference and
-then at most one block, in the old order, so no block is lost or reordered
-and the overrun handling and the reference path are the same. The loop
-waits only while the microphone runs with nothing due on time alone: before
-its start, through a stall's gap and while a prime awaits its start it
-ticks as before. Off, the loop ends every pass in the old tick.
-
-On Linux x86_64, native, 20 cores (run by Nine on this head:
-`capture_wait_cost` in `tests/capture_hold_worker.rs`, the real loop over
-a scripted microphone that holds a whole block at once, 10 s each, release
-build). On a core this fast the share of a core is at the noise floor both
-ways; lamp-4ace's `pidstat` is what counts for it. The rig sends
-the speaker's render beside each block, so these numbers hold only when
-the render comes with each block. With the render 5 ms after each block,
-`with_the_render_5_ms_after_each_block_all_but_a_few_blocks_are_read_within_a_ms`
-(the same file) holds all but a few reads within 1 ms of the block, at most
-5 of 200 slower when the runner takes the capture thread off its core (#1569
-row 41): the wait follows the microphone, not the render:
+For comparison, an earlier Linux x86_64 experiment measured the tick
+against a retired socket wait. The scripted microphone delivered a whole
+block at a time, with the speaker's render beside it. Each run lasted 10 s
+in a release build on a 20-core machine.
 
 | | wakeups/s | capture thread | block read after it was there | frame sent after it was there |
 |---|---|---|---|---|
@@ -684,17 +630,6 @@ row 41): the wait follows the microphone, not the render:
 | wait, quiet | 124 | 2.84 % | 87 us | 266 us |
 | tick, talking | 484 | 3.03 % | 1,070 us | 1,243 us |
 | wait, talking | 124 | 2.53 % | 69 us | 257 us |
-
-The 124 wakes a second are the speaker's render (one a block, sent beside
-it) and the coordinator's authority (every 40 ms in the rig). How the
-lamp's own microphone and speaker clocks fall, only a lamp shows.
-
-On lamp-4ace the first builder measures it as for #1459: the same build
-with and without `LAMP_CAPTURE_WAIT=on` in the drop-in, `LAMP_STALLS=on` in
-both; `pidstat -t -w -p $(pgrep -f 'lamp-voice worker capture') 1 60` for the
-capture thread's share of a core and its `cswch/s` with nobody talking, then
-four talking turns, each answered, with no stall line and no lapsed lease
-in `/run/lampos-voice/stalls-capture.log` or the journal.
 
 ## Stop and current limits
 

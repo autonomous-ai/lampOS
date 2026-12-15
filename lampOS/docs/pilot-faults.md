@@ -100,7 +100,6 @@ All scenarios use V1-baseline unless marked otherwise.
 | Same, under `vad-only` (F1) | after 3 accepted chunks | Before `33a86363`: unbounded. After: `runtime_failed`, "speaker acknowledgment expired", 199–209 ms (asserted 190–300 ms) | `stalled_speaker_under_vad_only_is_bounded_too` |
 | Capture worker fault | during output | `runtime_failed` | `capture_fault_during_output_cancels_the_answer_and_ends_the_run` |
 | Capture stops sending frames | mid-question | `runtime_failed`; no End sent, no answer | `capture_stall_during_a_question_ends_the_run_without_an_answer` |
-| A block skipped inside one microphone epoch, no gap told (#9069) | idle; under the lamp's own sound; while a question is asked; after c0a4's reopen and 158 ms stall | Off: "capture discontinuity" (exit). `LAMP_VOICE_STALL_KEEPS_VOICE=on`: a `capture_gap` with the block dropped, heard again within 200 ms, a question being asked cut as a gap cuts it, the voice goes on | `a_block_skipped_inside_one_epoch_while_idle_is_a_gap_with_the_switch`, `…_under_the_lamps_own_sound_…`, `a_block_skipped_while_a_question_streams_withdraws_it_and_keeps_the_voice_with_the_switch`, `c0a4s_reopen_stall_and_held_block_keep_the_voice_with_the_switch` |
 | Ring fault (SPI) | during output | Ring degraded, blanked and exited; the answer completes in full; no new readiness; cleanup verified | `ring_fault_during_an_answer_keeps_the_conversation_and_cleans_up` |
 | Ring exits without blanking | during output | The answer completes in full. Cleanup fails truthfully ("ring shutdown has no verified black-write receipt"), so the mute is not restartable | `ring_lost_without_blanking_keeps_the_answer_but_cleanup_fails_truthfully` |
 | Camera stops reporting progress | during output | One `camera_unavailable`; only sight revoked; the answer completes in full; no new readiness; revoke and teardown receipts verified | `camera_loss_during_an_answer_revokes_only_sight` |
@@ -441,8 +440,7 @@ Two of the voice's start-up failures, found on lamp-52e6 and lamp-4ace on
   the board was heavily loaded (1-minute load 7.9 at 31 s; containerd
   35.7 s and lircd 13 s in `systemd-analyze blame`) (#7224). The timeout
   names the role and how long it waited (`worker readiness timed out
-  (capture after 3012 ms)`). With `LAMP_VOICE_YOUNG_BOOT_GRACE=on` (off
-  unless set, read by the process that spawns the worker), a worker
+  (capture after 3012 ms)`). A worker
   spawned while the system has been up less than 2 min
   (`YOUNG_BOOT`, on `CLOCK_BOOTTIME`) has 10 s for its first ready
   (`YOUNG_BOOT_STARTUP_TIMEOUT`) instead of 3 s; a role already ready
@@ -452,9 +450,9 @@ Two of the voice's start-up failures, found on lamp-52e6 and lamp-4ace on
   speaker busy at start gets its 20 s on top of its own bound, so 20 s
   plus 10 s with the grace. The journal says once per worker given it
   `lamp-voice: capture was given the young-boot grace (system up 31 s):
-  readiness bound 10 s`. Off, the bound and the journal are as before.
+  readiness bound 10 s`.
   Off Linux there is no boot clock read, so no start is young.
-  Whatever the switch, the `second` worker is waited for past its bound
+  The `second` worker is waited for past its bound
   while it is still running (#7224 fault 5: lamp-06c1, stable 15203,
   20 Nov 23:28, a normal reboot: `worker readiness timed out (second after
   3000 ms)` 9 s after the start, a restart, ready 15 s after the start).
@@ -961,49 +959,6 @@ Two of the voice's start-up failures, found on lamp-52e6 and lamp-4ace on
   once-per-reopen line each on their own. Not yet tried on a
   lamp.
 
-- **A capture stall after a held turn's cut, and a block dropped inside
-  one epoch.** On lamp-06c1 at 11:55:01 on 30 Nov (#8678's kit, 16813,
-  stock voice), a 250 ms `SIGSTOP` of the capture worker during a turn
-  held for a make: `no capture frame kept for 63 ms while a turn is
-  held`, the cut, then the speaker's re-prime of epoch 2 went unanswered,
-  and 100 ms later (`reference::barrier_us`, unchanged) the speaker ended
-  on `reference BarrierTimeout`, the voice exited 1 and came back muted by
-  the restart guard (#9069). #7224 had exempted only capture's own barrier
-  during a reopen hold. On lamp-c0a4 at 11:50:53 the same day, after a
-  ridden privacy lapse, its reopen and a 158 ms stall, a frame came one
-  block past the next inside one microphone epoch, read under 100 ms after
-  the one before, so no gap was declared, and the turn detector ended the
-  voice on `capture discontinuity` (inferred: the reopen hold dropped the
-  block for the sleep cue's re-prime and its cut). With
-  `LAMP_VOICE_STALL_KEEPS_VOICE=on` (off by default, in no product unit):
-  the speaker whose later epoch's prime is not answered within its 100 ms
-  barrier, by the check or by a late answer, stops, reports the reset and
-  primes the next epoch once (`stall_keeps_voice::REPRIMES`, 1; a second
-  miss before a clock starts is the old fault); capture, held up past the
-  first prime, takes it unanswered only to chain the epochs
-  (`ReferenceAssembly::take_prime`) and answers the newer one, and its own
-  barrier for a later epoch also covers that one prime again; the
-  coordinator takes a frame that would break the detector's continuity (a
-  sequence not one past the last, or over 50 ms after it) with no gap
-  declared as a gap's end, its skipped blocks counted as dropped (less
-  those already delivered late and dropped since the last frame kept, so
-  each is counted once); a question being asked across that hole is cut as
-  a gap cuts it: the frame is the gap's, and the next pass abandons the
-  question before any later frame reaches the detector or admission; and
-  capture tells it the blocks its reopen hold dropped with the next frame
-  (`MicrophoneFrame::held_back`). A frame read before the last still ends
-  the voice. A stall must end within about two barriers of the re-prime:
-  with the cut 60 ms in, a stall of up to about 250 ms; longer still ends
-  the voice as before. Unit tests: the speaker's own loop over a software
-  queue, capture held up 150 ms past an epoch 2 prime, primes epoch 3 and
-  its clock starts within 200 ms of capture going on, the next line's render
-  packets all of epoch 3 and contiguous from the prime, each taken by the
-  reference capture assembles; held up past both, it still ends on
-  `BarrierTimeout` of epoch 3; off, on epoch 2 as before. In the harness a
-  block skipped inside one epoch, idle or under the lamp's own sound, is a
-  gap with the switch, heard again within 200 ms, and ends the voice off;
-  so does c0a4's reopen, stall and held block. Not yet tried on a lamp.
-
 - **The voice's processes stalled together on a page read back from the
   card.** On lamp-06c1 at 21:30:02 on 6 Nov, during an SD log flush,
   capture, the ring and the coordinator stalled 120-132 ms together, each
@@ -1112,14 +1067,14 @@ Two of the voice's start-up failures, found on lamp-52e6 and lamp-4ace on
   Controls state 50 ms old ("privacy Controls publisher/clock/order
   changed"), since that fence never rode, even with
   `LAMP_PRIVACY_GAP_RIDE=on`. Each is lateness alone, the publisher, clock,
-  session and order intact. With `LAMP_PRIVACY_LATE_TOLD=on` (dark, in no
-  unit) the first two are the switch unreadable with why `privacy_late`.
+  session and order intact. The worker reports the first two as an
+  unreadable switch with reason `privacy_late`.
   The microphones close, the cycle's `reason` is `privacy_late`, and a fresh
   worker reads again. The third is ridden as the slide's aged state is,
   with nothing granted until a fresh, steady reading
   ([privacy-switch.md](privacy-switch.md), "A reading only late"). A closed
   aged reading, a publisher restart, another clock and a broken envelope
-  still end the worker as before. Off, nothing changes. Owed: the sim's
+  still end the worker as before. Remaining checks include the simulator's
   10 of 10 under load, and a lamp round that restarts lamp-voice and
   lamp-controls together under load.
 

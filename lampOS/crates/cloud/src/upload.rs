@@ -54,7 +54,7 @@ use serde_json::{Value, json};
 
 use crate::settings::Outcome;
 
-/// `on` answers the kind, with the skills page (`LAMP_SKILLS_PAGE`).
+/// `on` answers the kind, with the skills page.
 pub const ENVIRONMENT: &str = "LAMP_SKILL_UPLOAD";
 /// The kind's family, as `system.info`'s `can` names it.
 pub const KIND: &str = "skills.upload";

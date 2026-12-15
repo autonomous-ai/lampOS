@@ -22,7 +22,7 @@ known. Each `expect.toml` sets the local time of the first message
 (`clock = "14:20"`), and the model calls `keep_watch` at 4 s. The mark is
 `light`, the mark given back `ends`, a text `text`, the one turn of the
 head to an arrival `body.gaze` and "I'm off guard" aloud `say`. A replay
-takes arrivals by sound as the program does with `LAMP_GUARD_SOUNDS=on`.
+takes arrivals by sound as the program does.
 
 **Run** with `lamp-skills test lampOS/skills/guard-mode` (or `cargo test -p
 lamp-skills`, which runs every skill's cases).

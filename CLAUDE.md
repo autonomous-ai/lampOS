@@ -2,7 +2,9 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-A session that opens with "you are <name>" is a lampOS builder's: read `lampOS/docs/joining.md` as it is on `origin/lamp-voice` and follow its "Starting a session".
+When your person says **"open the lamp dashboard"**: open `goals/index.html` from this repo in their browser (`open goals/index.html` on a Mac, `xdg-open goals/index.html` on Linux). It reads the newest `goals/Goals.md` by itself; nothing else is needed.
+
+A session that opens with "you are <name>" is a lampOS builder's: read `lampOS/docs/joining.md` as it is on `origin/lamp-voice` and follow its "Starting a session". A session that takes over a builder from a Harness hand-over is one too: after the hand-over note, read that file's "How we work, every team" before your first post or message.
 
 ## Multi-IDE Rules (Cursor + Claude Code)
 
@@ -136,6 +138,21 @@ Rules:
 
 - **Always ask the user before running any `sshpass` or `ssh` command to the Pi.** Do not SSH automatically.
 - Pi SSH: `ssh pi@<IP>` (credentials stored in team password manager; IP varies per session).
+
+**Exception for lampOS builders (the owner, 2026-12-11: "don't ask for
+permission for normal work"; 2026-12-13 09:05: "The team should never go to
+me. They should go to you and you approve it.").** A lampOS builder (a session
+working as a builder named in `lampOS/builders/`, as `lampOS/docs/joining.md`
+describes) **does not ask the owner**. It may `ssh` to its team's test lamp
+for its own reviewed work under the lamp's lock, with no one's yes, as
+joining.md's "How we work, every team" says. Anything beyond that (another
+lamp, a change the lamp's `LAMP.md` reserves, an approval of any kind) it asks
+of **the lampOS PM**, in one line on its goal's issue or the Queue, never of
+the owner and never by ringing the owner's dial. The PM's yes never replaces
+what a lamp's `LAMP.md` requires (a person at the lamp, another builder's
+turn) or the kept rules in joining.md (never undo a person's mute, reboot a
+lamp, restart journald, or post people's words). Outside lampOS builder work,
+the rule above stands unchanged.
 
 ## Harness integration context
 

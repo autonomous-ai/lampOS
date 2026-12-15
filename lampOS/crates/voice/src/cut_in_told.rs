@@ -2,7 +2,7 @@
 //! 19 October), off unless `LAMP_CUT_IN_TOLD=on`.
 //!
 //! A touch or the stop button that stops the lamp tells the model that
-//! what it was saying is over (`LAMP_STOP_TOLD`,
+//! what it was saying is over (always,
 //! `crate::provider_worker::STOPPED_NOTE`). A person who cuts in by speaking
 //! told it nothing. On lamp-4ace on 19 October at 02:59, "Okay, okay, that
 //! is enough." was heard right, committed over the lamp's story, and the
@@ -28,7 +28,7 @@
 //!
 //! On lamp-06c1 on 30 October the resume came both times, but "Oh, sure —"
 //! only once: the other time the model just answered. The character tells
-//! it not to use "repetitive acknowledgments" (`config::CHAT_INSTRUCTION`),
+//! it not to use "repeated acknowledgments" (`config::CHAT_INSTRUCTION`),
 //! and the acknowledgement was the note's third sentence, among other notes
 //! told after it. So the note now opens with it, says that rule does not
 //! hold for this reply, and gives one example, and the second route tells
@@ -39,16 +39,14 @@
 //! note keeps the stop.
 //!
 //! The second route keeps only the played words of a cut answer,
-//! with `said_as_heard::CUT` after a piece cut while it played, when
-//! `LAMP_SAID_AS_HEARD` is on; with this switch such an answer is followed
+//! with `said_as_heard::CUT` after a piece cut while it played
+//! (`crate::said_as_heard`, always on); with this switch such an answer is followed
 //! in the history by [`CUT_HERE`] ([`cut_here`]), so the line that asks it to go on, told no
-//! cut-in note of its own, knows where it stopped. With `LAMP_SAID_AS_HEARD`
-//! off the thread keeps the whole answer and nothing marks the played part;
-//! the Live route's history is Gemini's own, which keeps this note.
+//! cut-in note of its own, knows where it stopped. The Live route's history is Gemini's own, which keeps this note.
 
 /// Where the coordinator reads the switch.
 pub const ENVIRONMENT: &str = "LAMP_CUT_IN_TOLD";
-/// The provider worker's flag for it, right after `--going-on-asks`.
+/// The provider worker's flag for it.
 pub const FLAG: &str = "--cut-in-told";
 
 /// What the model is told beside a request that cut in over its answer.
@@ -81,7 +79,7 @@ pub fn note(heard: &str) -> &'static str {
 }
 
 /// Told in the history right after an answer of the lamp's that was cut
-/// while it played and is kept as heard (`LAMP_SAID_AS_HEARD`), with this
+/// while it played and is kept as heard (`crate::said_as_heard`), with this
 /// switch.
 pub const CUT_HERE: &str = "(Your answer just above was cut off where it ends: they never heard the rest. If they ask you to go on with it, first say in a few words where you were, such as \"Where was I… the keeper had just…\", then go on from there, not from the start.)";
 

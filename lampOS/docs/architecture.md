@@ -35,23 +35,21 @@ In the diagrams, a solid line or box is how the product runs on `lamp-voice` tod
 ```mermaid
 flowchart LR
     S["SENSES<br/>mic2 → lamp-voice: wake, words<br/>mic1 → lamp-ears: sound classes<br/>camera → lamp-eyes: faces, look<br/>touch → lamp-controls<br/>air → lamp-air<br/>activity → lamp-seen"]
-    W["WORLD<br/>lamp-world: world/state<br/>merged, off"]
+    W["WORLD<br/>lamp-world: world/state<br/>counts and states"]
     D["DECIDING, in three places today<br/>reflexes, instant: wake word,<br/>privacy cut, perk-up, light<br/>each program's own rules,<br/>the voice's call rules among them<br/>lamp-policy: the hello by rule<br/>trial: asks, goals"]
     A["ACTING<br/>voice: speech-to-text → chat (DeepSeek)<br/>→ speech, and the ring<br/>actions: volume, light, timers, apps<br/>body + expression: pose, glances, nods<br/>skills · apps · tasks<br/>agents: OpenClaw, Hermes, Claude Code"]
     P(("the person"))
     P -- "sound, face, touch" --> S
     S -- "topics" --> D
-    S -. "topics" .-> W
+    S -- "topics" --> W
     W -.-> D
     D --> A
     A -- "voice, light, movement" --> P
     A -. "actions/done and the person's goals: merged, off;<br/>the lamp's own score: in review" .-> W
-    classDef planned stroke-dasharray: 5 5
-    class W planned
 ```
 
 - **Senses** publish what they notice on the bus.
-- **lamp-world** merges them into one snapshot of the moment (`world/state`), with counts and states only. It is in review (#9161) and off by default.
+- **lamp-world** merges them into one snapshot of the moment (`world/state`), with counts and states only. The product unit enables it after setup (#9161).
 - **Deciding** happens in three places today:
   - reflexes, which never wait;
   - each program's own rules, the voice's call rules among them;
@@ -126,7 +124,7 @@ flowchart TB
     subgraph LAMP["On the lamp"]
         senses["SENSES<br/>lamp-name · lamp-ears · lamp-eyes<br/>lamp-controls · lamp-seen · lamp-air<br/>lamp-npu · lamp-voice's capture half"]
         bus{{"THE BUS<br/>/run/lampos-bus"}}
-        deciding["WORLD AND DECIDING<br/>lamp-policy · lamp-mood<br/>lamp-world, merged, off"]
+        deciding["WORLD AND DECIDING<br/>lamp-policy · lamp-mood<br/>lamp-world"]
         acting["ACTING<br/>lamp-voice · lamp-actions · lamp-body<br/>lamp-expression · lamp-waking · lamp-play<br/>lamp-schedule · lamp-skills · apps (lamp-app@, one per app)<br/>lamp-addons · lamp-tasks · lamp-services"]
         memory["MEMORY AND IDENTITY<br/>lamp-memory<br/>known faces, in lamp-eyes<br/>voice prints, in lamp-voice"]
         life["THE LAMP'S OWN LIFE<br/>lamp-setup · lamp-cloud · lamp-update<br/>lamp-health · lamp-selftest · lamp-records<br/>lamp-control · lamp-peek<br/>systemd keeps them all: lampos.target"]
@@ -166,7 +164,7 @@ flowchart TB
 
 | Program | What it does | Doc |
 |---|---|---|
-| lamp-world | one snapshot of the moment, `world/state`, from 17 topics, about once a second and on change. Counts and closed states only. Off by default (`LAMP_WORLD`); in review as #9161 | world.md (#9161) |
+| lamp-world | one snapshot of the moment, `world/state`, from 17 topics, about once a second and on change. Counts and closed states only. Run by the product unit | world.md (#9161) |
 | lamp-policy | in the product: the lamp's hello (Welcome back), decided by hard rules (`--hello-by-rule`) and the people's rules about speaking first (`--rules`), as the answer to the one skill that asks (`skills/ask`). Jev, its judge, is asked only in shadow and never acted on. The core loop's trial adds the runs that triggers start, except add-ons (their judge decides) and the lamp's own sleep, and the person's goals (`LAMP_SKILLS_ASK=policy`, `--gate-by-rule`; #9160, not merged) | [policy.md](policy.md) |
 | lamp-mood | a small, deterministic inner state, published for others to read; it commands nothing | [mood.md](mood.md) |
 
@@ -179,7 +177,7 @@ flowchart TB
 | lamp-body (+ body-port) | the servos: standing, turning, gestures and their limits; the lean check before a pose | [body.md](body.md), [lean.md](lean.md) |
 | lamp-expression | posture, glances, nods and the light's face, on one clock with the voice | [expression.md](expression.md) |
 | lamp-waking | the waking face on the ring, until the voice takes it | [ring-choreography.md](ring-choreography.md) |
-| lamp-play | plays a URL's sound | — |
+| lamp-play | exits immediately for installation compatibility | — |
 | lamp-schedule | reminders and timers: kept, made due, delivered | [schedule.md](schedule.md) |
 | lamp-skills (+ manage helper) | runs installed skills: their triggers, their asks to the Policy, their steps | [skills.md](skills.md), [skill-format.md](skill-format.md) |
 | lamp-apps (folders, start, manage, one unit per app) | apps: programs a developer writes with the SDK, published to the Skills Store and installed from the phone app; each runs as its own unprivileged unit (`lamp-app@<name>`) with its grants | [apps.md](apps.md) |
@@ -280,9 +278,9 @@ flowchart LR
 ```
 
 1. **Declared once,** as `NameHeard` in `crates/msgs`: type `lamp_msgs/NameHeard` v1, an event, with a score from 0 to 1 and `ago_ms`, how long before sending the name began. Its check refuses a score outside 0 to 1, and a reader asks for that type when it subscribes.
-2. **The sound:** lamp-voice publishes mic2's echo-cancelled sound on `mic2/audio`, 16 kHz mono in 20 ms blocks, about 50 a second (`LAMP_BUS_AUDIO`, on in the product). lamp-name is its only reader.
+2. **The sound:** lamp-voice publishes mic2's echo-cancelled sound on `mic2/audio`, 16 kHz mono in 20 ms blocks, about 50 a second (`LAMP_BUS_AUDIO`, on in the product). lamp-name is its reader in the product; with `LAMP_EYES_SPEECH_OWN=on` (off unless set) lamp-eyes reads it too, for whether someone is talking (eyes.md).
 3. **The hearing:** lamp-name scores the sound with the name model. While the name is being said it publishes `name/rising`, the first sign, which lets the voice wait up to 2 s for the rest after a bare "Hey Lamp" (`--call-wait-ms 2000`). When the name is over it publishes `name/heard` with the highest score.
-4. **The readers,** each with its own copy on its own socket: lamp-voice's call rules (as `second`, `second_wordless` and `voice_faint`), lamp-body, lamp-expression, lamp-policy, lamp-mood, lamp-control and the voice's first walk (`onboarding`). On the lamp measured on 1 Dec, the A/B's lamp-world read it too.
+4. **The readers,** each with its own copy on its own socket: lamp-voice's call rules (as `second` and `second_wordless`), lamp-body, lamp-expression, lamp-policy, lamp-mood, lamp-control and the voice's first walk (`onboarding`). On the lamp measured on 1 Dec, the A/B's lamp-world read it too.
 5. **Nothing is kept,** which is right for "the name was just said": a late reader must not take an old call for a new one. What a late reader must know, such as whether the voice is listening, is a kept topic (`voice/state`).
 
 ## The voice
@@ -332,7 +330,7 @@ sequenceDiagram
   - **Total:** 2.9–3.3 s p50 and 3.5–3.9 s p90, against a target of 1.5 s.
 - **The core loop keeps off this path, by design:**
   - reflexes stay local and instant: the wake word, the privacy cut, the perk-up, the light;
-  - the voice proposes "answer this" and the Policy grants it by today's rules, adding under 10 ms (#9146). Today the voice's own call rules decide, and the Policy's verdict runs beside them only in the core loop's A/B, in shadow;
+  - the voice's own call rules decide whether to answer. The comparison trial (#9146) ended without handing that choice to the Policy;
   - Jev is never on the answer's critical path: its decisions took about 0.35–0.51 s on one lamp on 1 Dec (its own `took_ms`), so it decides in parallel or in shadow;
   - the world's picture, once a second, isn't on the voice path.
   - The real cost comes from #9199's interleaved A/B: the first answer audio with the loop on against off.
@@ -419,13 +417,13 @@ flowchart LR
     A -. "actions/done" .-> F["Self-scoring<br/>from what happens next"]
     F -. "on the lamp first,<br/>then the fleet" .-> P
     classDef planned stroke-dasharray: 5 5
-    class W,PR,G,F planned
+    class PR,G,F planned
 ```
 
 - **Reflexes stay outside the Policy** and never wait on it.
 - **Feedback is the lamp judging itself, never a person asked to judge it** (#9147, re-scoped by the product owner on 1 Dec). Each lamp scores its own actions from what happens next: the action completed (`actions/done`), or the person repeated, rephrased or cut in, went quiet, left or said "stop". It learns on the lamp first; then the fleet learns from what each lamp learned, sharing only statistics or weights, never audio, frames, faces, voice prints or words. Every learning change goes through a fair interleaved A/B before it becomes the default.
 - **Teaching isn't feedback:** "remember that I…" is the person telling the lamp something, and its rules reach the Policy on `memory/rules`.
-- The dashed boxes are in review or planned: lamp-world, the proposals beyond today's Welcome back ask, goals and self-scoring.
+- The dashed boxes are in review or planned: the proposals beyond today's Welcome back ask, goals and self-scoring.
 
 | Step | Piece | State on 1 Dec |
 |---|---|---|
@@ -457,10 +455,10 @@ flowchart LR
     end
 ```
 
-- **The world's picture is a dead end.** The A/B's lamp-world publishes `world/state` once a second, and nothing reads it. lamp-world itself is PR #9161, in review, and isn't in `lamp-voice`'s code yet.
+- **World state in the 1 Dec sample.** No reader used the A/B publisher at that instant. The product unit now publishes `world/state` after setup. Voice context remains separately controlled.
 - **The Policy reads the senses directly, not the world:** `humans/faces/tracked`, `name/heard`, `room/state`, `voice/heard`, `voice/said`, `voice/state` and `attention/addressed`, and with its options `skills/ask`, `memory/rules`, `tasks/status`, `voice/turn` and `voice/arrival`.
 - **Its decisions reach few actors.** In the product only lamp-skills acts on `policy/decisions`, for the Welcome back hello. On the measured lamp lamp-voice read them too, only because the A/B was armed. Jev's answers are shadow: nothing acts on them.
-- **The voice decides for itself** whether to answer, by its own call rules. The A/B only puts its verdict beside the Policy's, in shadow (#9146, PR #9164).
+- **The voice decides for itself** whether to answer, by its own call rules. The A/B compared the two verdicts in the journal (#9146, PR #9164). The voice observer has since been removed.
 - **The actors listen to the senses themselves:**
 
 | Sense topic (from) | Read directly by | What it does for the person |
@@ -490,7 +488,7 @@ Reflexes stay direct by design: the look-up at "Hey Lamp", the privacy cut, the 
 
 ## Skills, apps, tasks and the developer platform
 
-- **Skills** ([skills.md](skills.md)): a folder in the open `SKILL.md` format plus `skill.toml` (triggers on bus topics, steps that call services, its own moves and lights). lamp-skills runs them. In the product (`LAMP_SKILLS_ASK=skip`) a skill acts on its own triggers without asking, except the Welcome back hello, which still asks the Policy (`skills/ask`) and acts only on its yes. In the core loop's trial (`policy`) every run a trigger starts asks. A run a person asks for never asks, and neither do add-ons (their judge decides) nor the lamp's own sleep. A skill is data and steps; only format 2 may add a script step, run under the skill's own grants ([skill-format.md](skill-format.md)).
+- **Skills** ([skills.md](skills.md)): a folder in the open `SKILL.md` format plus `skill.toml` (triggers on bus topics, steps that call services, its own moves and lights). lamp-skills runs them. In the product (`LAMP_SKILLS_ASK=skip`) a skill acts on its own triggers without asking, except the Welcome back hello, which still asks the Policy (`skills/ask`) and acts only on its yes. In the core loop's trial (`policy`) every run a trigger starts asks. A run a person asks for never asks, and neither do add-ons (their judge decides) nor the lamp's own sleep. A skill is data and steps. A script step (a task's script, or a `run` step) runs under the skill's own grants in either format; format 2 changes only how `look` and `camera` are read ([skills.md](skills.md), [skill-format.md](skill-format.md)).
 - **Apps** ([apps.md](apps.md)): programs written with the SDK, from the Skills Store, each running as its own unprivileged unit with the grants the owner gave it.
 - **Tasks** ([tasks.md](tasks.md)): the voice hands a long job to an agent (OpenClaw, Hermes or Claude Code) through lamp-tasks and the agent's gateway, and the lamp says the result when it's done.
 - **The developer platform** ([develop.md](develop.md), [control.md](control.md), [cheat-sheet.md](cheat-sheet.md)):
@@ -548,7 +546,7 @@ sequenceDiagram
     V-->>P: the result, said when it's ready
 ```
 
-- **An app gives Lamp's model tools.** The person talks to one Lamp, and Lamp's model holds the conversation ([app-tools.md](app-tools.md)); `LAMP_APP_TOOLS` and `LAMP_APP_TRIGGERS` are on in the product. An app reaches the lamp only through lamp-control's apps socket.
+- **An app gives Lamp's model tools.** The person talks to one Lamp, and Lamp's model holds the conversation ([app-tools.md](app-tools.md)); the voice's side of both, an app's tools and its spoken trigger, is always on, as is lamp-control's side. An app reaches the lamp only through lamp-control's apps socket.
 - **Work reaches an agent three ways:** from the voice, after the person's heard yes; from a skill's task (`do.task`); and from the phone app, which can ask the lamp to make a skill or upload a skill file that runs through the lamp's Hermes. The task-news skill tells the result through the say service, and the voice tells it itself if no skill asks within 10 s.
 
 ## Setup and first run
@@ -678,7 +676,7 @@ flowchart LR
 | **direct call** | "Do this and tell me": a request with an answer, on a local socket under `/run/lampos-*`. |
 | **lease** | A publisher's sign of life on a topic, renewed about once a second. After 3 s without it, its readers hear "source gone". |
 | **reflex** | An instant reaction inside one program that never waits on the Policy: the look-up at "Hey Lamp", the privacy cut, the perk-up, the light following the voice. |
-| **world** | `world/state`, from lamp-world: one picture of the moment, counts and closed states only. In review (#9161). |
+| **world** | `world/state`, from lamp-world: one picture of the moment, counts and closed states only. Enabled after setup (#9161). |
 | **Policy** | lamp-policy: decides whether and when the lamp acts, never what it says. Rules first, Jev where it wins. |
 | **Jev** | A decision model (TypeSafe `jev-1.13`), not a language model. Given a situation and a small multiple-choice question, it returns a choice with a probability. The Policy asks it through the relay; today only in shadow. |
 | **shadow** | Run and logged beside the real decider, and never acted on. |
@@ -720,7 +718,7 @@ flowchart LR
 From lamp-dbda (17042 plus the core loop's A/B overrides) on 1 Dec 2026 at 07:30, by `lamp-bus topics` and `lamp-bus info`.
 - "Published by" and "Read by" are the live publishers and subscribers at that moment, by their bus names.
 - "—" means none was live. A topic can be declared by a reader before any writer, as with `goals/set`.
-- `world/state` and `goals/*` are from the A/B overrides, not yet in the product.
+- `world/state` and `goals/*` came from A/B overrides in this sample. The product unit now enables `world/state`.
 
 | Topic | Published by | Read by | Kind |
 |---|---|---|---|
@@ -789,7 +787,7 @@ From lamp-dbda (17042 plus the core loop's A/B overrides) on 1 Dec 2026 at 07:30
 | `memory/forgot` | — | lamp_seen, voice | events |
 | `memory/rules` | — | policy | kept value |
 | `messages/out` | — | cloud | events |
-| `mic2/audio` | voice | name | events |
+| `mic2/audio` | voice | name (and eyes, with `LAMP_EYES_SPEECH_OWN=on`) | events |
 | `mood/state` | — | control | events |
 | `name/heard` | name | body, control, expression, inside_view, onboarding | events |
 | `name/near` | name | second | events |
@@ -819,7 +817,7 @@ From lamp-dbda (17042 plus the core loop's A/B overrides) on 1 Dec 2026 at 07:30
 | `update/check` | — | update | events |
 | `update/engine_install` | — | — | events |
 | `update/status` | — | — | kept value |
-| `voice/activity` | voice | expression | kept value |
+| `voice/activity` | voice | expression (and eyes, with `LAMP_EYES_SPEECH_OWN=on`) | kept value |
 | `voice/arrival` | — | — | events |
 | `voice/decision` | — | — | events |
 | `voice/heard` | voice | control, expression, inside_view, policy, skills | events |

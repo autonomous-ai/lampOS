@@ -3,7 +3,11 @@
 # refused before its line is read. A key is checked with one request to its service (5 s, no
 # redirect) and kept only if it works, root's, 0600, in the folder the voice loads whole; then the
 # voice is restarted once it has rested 1 s (KEY_CHANGE_QUIET, #8710) and no update is at work
-# (holding lamp-update's lock through the restarts), waiting at most 30 minutes; for a model key,
+# (holding lamp-update's lock through the restarts), waiting at most 30 minutes; what a change owes
+# is kept per unit in /run/lampos-setup-keys/restart-owed (under restart-owed.lock, with a generation)
+# until that unit's own restart is made: a blocked or failed restart is tried again and a later
+# request pays it, a unit not on the lamp is nothing to do, and an older restart never pays a newer
+# change, so a removed choice is never left in use; for a model key,
 # lamp-cloud 5 s after the voice's restart, with no rest waited for (CLOUD_AFTER_REPLY, so the reply
 # it holds is relayed first while the link is up),
 # whose forwarder loads the key by LoadCredential= only at its start (#8735).
@@ -24,10 +28,11 @@ RuntimeMaxSec=35min
 NoNewPrivileges=yes
 ProtectSystem=strict
 # The keys' folder, made 0700 if it is missing, is the one place it writes; the bus, read to
-# judge quiet; lamp-update's records, only for its lock, held through the voice's restart.
+# judge quiet; lamp-update's records, only for its lock, held through the voice's restart; the
+# socket's folder, only for the restart owed (never the keys' folder, which the voice loads whole).
 ConfigurationDirectory=lampOS/voice/own
 ConfigurationDirectoryMode=0700
-ReadWritePaths=/run/lampos-bus -/var/lib/lampos-update
+ReadWritePaths=/run/lampos-bus -/var/lib/lampos-update -/run/lampos-setup-keys
 ProtectHome=yes
 PrivateTmp=yes
 # The network for the key's one check (AF_INET, AF_INET6); AF_UNIX for systemctl and the bus.

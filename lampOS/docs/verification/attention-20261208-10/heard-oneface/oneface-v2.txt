@@ -1,0 +1,7 @@
+#9796 (heard + product or lips)              desk 28/31 (90%) wrong 0(+0)/377 | solo 4/5 exam 5/5 live 7/8 two 12/13 | AMI-train 64.2/19.2 AMI-test 86.7/16.1
+one face v2 floor 0.0 turn 40 (refusals kept) desk 31/31 (100%) wrong 0(+0)/377 | solo 5/5 exam 5/5 live 8/8 two 13/13 | AMI-train 71.6/53.0 AMI-test 90.5/68.3
+one face v2 floor 0.0005 turn 40 (refusals kept) desk 31/31 (100%) wrong 0(+0)/377 | solo 5/5 exam 5/5 live 8/8 two 13/13 | AMI-train 71.5/52.8 AMI-test 90.5/68.1
+one face v2 floor 0.002 turn 40 (refusals kept) desk 30/31 (97%) wrong 0(+0)/377 | solo 4/5 exam 5/5 live 8/8 two 13/13 | AMI-train 70.7/40.3 AMI-test 90.2/47.7
+one face v2 floor 0.004 turn 40 (refusals kept) desk 29/31 (94%) wrong 0(+0)/377 | solo 4/5 exam 5/5 live 8/8 two 12/13 | AMI-train 69.1/31.3 AMI-test 89.6/33.6
+one face v2 floor 0.0138 turn 40 (refusals kept) desk 28/31 (90%) wrong 0(+0)/377 | solo 4/5 exam 5/5 live 7/8 two 12/13 | AMI-train 64.7/19.9 AMI-test 86.9/16.8
+desk fit windows' movement: silent n 615 p50 0.0023 p90 0.0111 p95 0.0138; talking n 435 p10 0.0006 p50 0.0038

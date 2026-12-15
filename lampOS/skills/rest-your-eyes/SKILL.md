@@ -38,8 +38,7 @@ What it says and when:
 It keeps nothing about you: only, in memory, when it last went; off is one
 line with its name.
 
-A core skill: it comes with the lamp, on, and can be turned off by voice
-or in the app.
+An optional skill. Once installed, it can be turned off by voice or in the app.
 
 If asked about it, the lamp says something like: "Every so often, when
 you've been at the screen a while, I soften my light a moment and suggest

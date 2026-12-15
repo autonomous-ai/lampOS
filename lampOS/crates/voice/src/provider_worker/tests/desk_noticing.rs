@@ -161,6 +161,7 @@ async fn a_written_turn_is_told_nothing() {
             look: false,
             search: false,
             quoted: false,
+            look_of: None,
         })
         .unwrap();
     assert!(matches!(

@@ -169,38 +169,19 @@ pub fn takes_over(lamp_answering: bool, replaced_was_said: bool) -> bool {
     lamp_answering || replaced_was_said
 }
 
-/// After a hand or a head stops the lamp's speech (`hand_stop`,
-/// `head_stop`), a short utterance is a sound for this long, not sent as a
-/// request, whatever [`AFTER_OWN_WORDS_US`], the close count and
-/// [`sent_anyway`] say ([`dropped`]). On lamp-4ace on
-/// 16 October from 16:32:16 to 16:32:34 the owner tapped the lamp's head to
-/// stop a story six times. Each time, within 1 to 3 s, the tap's own sound
-/// was heard ("¿Quién?", "un", "¿Qué?"), excused as a short word after the
-/// lamp's own, sent to the model, and the story began again (the first
-/// builder, #829, 16:33).
-pub const AFTER_STOP_US: u64 = 4_000_000;
-
 /// The first request this soon after a hand or the head stopped the lamp
 /// tells the model it was stopped, so that it does not pick up what it was
 /// saying again (#829, the first builder at 16:33): two minutes, a request
 /// in the same conversation.
 pub const TELL_STOP_WITHIN_US: u64 = 120_000_000;
 
-/// Where the coordinator reads whether the model is told of a Stop
-/// ([`StopToTell`]). `on` only: off until it is played on lamp-4ace (the
-/// first builder on #1148).
-pub const STOP_TOLD_ENVIRONMENT: &str = "LAMP_STOP_TOLD";
-
-/// Whether the environment tells the model of a Stop.
+/// Whether the model is told of a Stop ([`StopToTell`], #1332; the first
+/// builder on #1148): always, its switch removed (on in the product).
 pub fn stop_told_from_environment() -> bool {
-    stop_told(std::env::var(STOP_TOLD_ENVIRONMENT).ok().as_deref())
+    true
 }
 
-fn stop_told(value: Option<&str>) -> bool {
-    value == Some("on")
-}
-
-/// A Stop the model has not been told of yet (`LAMP_STOP_TOLD=on`): when a
+/// A Stop the model has not been told of yet: when a
 /// hand or the head stopped the lamp's speech, and the session of the
 /// answer it stopped. The first request after it on that session, within
 /// [`TELL_STOP_WITHIN_US`], tells the model. A request that took it and was
@@ -235,38 +216,9 @@ impl StopToTell {
     }
 }
 
-/// Whether the lamp was stopped by a hand or its head (`stopped_at_us`)
-/// less than [`AFTER_STOP_US`] before `now_us`, and has not spoken since
-/// (`last_spoke_us`): once it answers again ("Want another?"), a short
-/// "Yes." is an answer to that, not the tap's own sound (the reviewer on
-/// #1107).
-pub fn just_stopped(stopped_at_us: Option<u64>, last_spoke_us: Option<u64>, now_us: u64) -> bool {
-    stopped_at_us.is_some_and(|at| {
-        now_us.saturating_sub(at) < AFTER_STOP_US && last_spoke_us.is_none_or(|spoke| spoke <= at)
-    })
-}
-
-/// How long ago the lamp's own words were (`last_spoke_us`), as an excuse
-/// for a short word after them: none just after it was stopped, for its
-/// words then were cut, not answered.
-pub fn own_words_ago(
-    last_spoke_us: Option<u64>,
-    stopped_at_us: Option<u64>,
-    now_us: u64,
-) -> Option<u64> {
-    if just_stopped(stopped_at_us, last_spoke_us, now_us) {
-        return None;
-    }
-    last_spoke_us.map(|at| now_us.saturating_sub(at))
-}
-
 /// Whether an utterance that has just ended is dropped as a sound and not
 /// sent as a request: [`scrap`] by its blocks, unless short sounds go to
-/// the model ([`sent_anyway`]). Just after a Stop (`just_stopped`) neither
-/// the close count nor short sounds excuse it: a tap on the head is close
-/// to the lamp by nature, and its thump is no word (the reviewer on #1107:
-/// with #1137's close count, a thump of 12 blocks and 4 loud ones was kept).
-#[allow(clippy::too_many_arguments)]
+/// the model ([`sent_anyway`]). A stop does not change this decision.
 pub fn dropped(
     speech_blocks: usize,
     took_over: bool,
@@ -274,14 +226,13 @@ pub fn dropped(
     loud_when_close: Option<usize>,
     short_sounds: bool,
     busy: bool,
-    just_stopped: bool,
 ) -> bool {
     scrap(
         speech_blocks,
         took_over,
         since_own_words_us,
-        loud_when_close.filter(|_| !just_stopped),
-    ) && !sent_anyway(short_sounds && !just_stopped, busy)
+        loud_when_close,
+    ) && !sent_anyway(short_sounds, busy)
 }
 
 /// Whether an utterance that has just ended, with this many blocks scored
@@ -450,7 +401,7 @@ fn opens_as_a_written_call(rest: &str, ended: bool) -> Option<Option<String>> {
 
 /// The actions part's own words after a light or volume step, each with
 /// its function (`lamp_actions::short_say`; a test holds the two the
-/// same). With `LAMP_SHORT_DONE` they end the chat's earlier turns, kept
+/// same). They end the chat's earlier turns, kept
 /// in the thread as the lamp's lines, and the model copies them with no
 /// call. "Done." is no step's own and is left out: alone it answers many
 /// things.
@@ -787,7 +738,7 @@ fn unclear_arguments_in(
     unclear_arguments(value)
 }
 
-fn unclear_arguments(value: Option<&str>) -> Vec<String> {
+pub(crate) fn unclear_arguments(value: Option<&str>) -> Vec<String> {
     if value == Some(UNCLEAR) {
         vec![UNCLEAR_FLAG.to_owned()]
     } else {
@@ -803,41 +754,8 @@ pub fn take_unclear(flags: &[String]) -> (bool, &[String]) {
     }
 }
 
-/// Where the coordinator reads a language hint for the service's transcript
-/// of what it hears (#926): on lamp-4ace on 2026-10-17 English said with a
-/// Vietnamese accent came back in Devanagari and was held as another
-/// script. Unset, the transcript has no hint, as before.
-pub const TRANSCRIPTION_ENVIRONMENT: &str = "LAMP_TRANSCRIPTION_LANGUAGE";
 /// The provider worker's flag for it, followed by the language tag.
 pub const TRANSCRIPTION_FLAG: &str = "--transcription-language";
-
-/// The provider worker's arguments for the transcript's language hint, from
-/// the environment.
-pub fn transcription_arguments_from_environment() -> Vec<String> {
-    transcription_arguments(std::env::var(TRANSCRIPTION_ENVIRONMENT).ok().as_deref())
-}
-
-fn transcription_arguments(value: Option<&str>) -> Vec<String> {
-    match value {
-        Some(tag) if language_tag(tag) => vec![TRANSCRIPTION_FLAG.to_owned(), tag.to_owned()],
-        Some(other) if !other.is_empty() => {
-            // A wrong value must not stop the voice: no hint, said once a
-            // worker.
-            eprintln!(
-                "lamp-voice: {TRANSCRIPTION_ENVIRONMENT}={other:?} is not a language tag such as en-US; the transcript has no hint"
-            );
-            Vec::new()
-        }
-        _ => Vec::new(),
-    }
-}
-
-/// A language tag exactly as `lamp_gemini` takes one, by its own rule, so
-/// a value passed on is never one the worker's session refuses (the
-/// reviewer on #1367: `en-U` passed here and stopped the worker).
-fn language_tag(value: &str) -> bool {
-    lamp_gemini::valid_language_code(value)
-}
 
 /// Take a leading [`TRANSCRIPTION_FLAG`] and its tag off a worker's flags.
 pub fn take_transcription(flags: &[String]) -> (Option<String>, &[String]) {
@@ -1168,6 +1086,10 @@ mod tests {
             unclear_arguments_in(Some(Language::Danish), Some(UNCLEAR)),
             asking
         );
+        assert_eq!(
+            unclear_arguments_in(Some(Language::Spanish), Some(UNCLEAR)),
+            asking
+        );
         for language in [Language::Japanese, Language::Chinese, Language::Korean] {
             assert!(unclear_arguments_in(Some(language), Some(UNCLEAR)).is_empty());
         }
@@ -1302,26 +1224,9 @@ mod tests {
         }
     }
 
-    /// #926: `LAMP_TRANSCRIPTION_LANGUAGE` reaches the provider worker as a
-    /// flag and its tag, and from there the session's transcript, and only
-    /// there; unset or not a tag, nothing changes.
+    /// The worker flag affects only the session transcript.
     #[test]
     fn a_transcription_language_reaches_only_the_sessions_transcript() {
-        assert_eq!(
-            transcription_arguments(Some("en-US")),
-            [TRANSCRIPTION_FLAG, "en-US"]
-        );
-        for value in [
-            None,
-            Some(""),
-            Some("english please"),
-            Some("e"),
-            Some("en_US"),
-            Some("en-U"),
-            Some("en-u-ca-gregory"),
-        ] {
-            assert!(transcription_arguments(value).is_empty(), "{value:?}");
-        }
         let flags: Vec<String> = [TRANSCRIPTION_FLAG, "vi-VN", "--next"]
             .map(str::to_owned)
             .to_vec();
@@ -1384,52 +1289,16 @@ mod tests {
         assert_eq!(stop.take_for(3, 31 * S), None);
         stop.stopped(40 * S, 3);
         assert_eq!(stop.take_for(3, 40 * S + TELL_STOP_WITHIN_US + 1), None);
-        assert!(stop_told(Some("on")));
-        for value in [None, Some(""), Some("off"), Some("ON")] {
-            assert!(!stop_told(value), "{value:?}");
-        }
+        assert!(stop_told_from_environment());
     }
 
-    /// #829, the first builder at 16:33: a tap's own sound just after it
-    /// stopped the lamp is a sound, not a short word answering the lamp, and
-    /// is not sent as a request even where short sounds go to the model, or
-    /// it was said close to the lamp. Real words are taken, and so is a
-    /// short word once the moment has passed or the lamp has spoken again.
     #[test]
-    fn a_short_sound_just_after_the_lamp_is_stopped_is_a_sound() {
-        const S: u64 = 1_000_000;
-        let (spoke, stopped) = (Some(10 * S), Some(10 * S + 100_000));
-        // 2 s after the stop: no excuse, a sound.
-        let ago = own_words_ago(spoke, stopped, 12 * S);
-        assert_eq!(ago, None);
-        assert!(was_a_sound(12, false, ago));
-        assert!(just_stopped(stopped, spoke, 12 * S));
-        // Said close (12 blocks and 4 loud, the reviewer's probe on #1107):
-        // kept by the close count, but not just after a stop.
-        assert!(!dropped(12, false, None, Some(4), false, false, false));
-        assert!(dropped(12, false, None, Some(4), false, false, true));
-        // With short sounds sent to the model in a quiet room: sent on, but
-        // not just after a stop.
-        assert!(!dropped(12, false, None, None, true, false, false));
-        assert!(dropped(12, false, None, None, true, false, true));
-        // The lamp spoke again after the stop: the 4 s are over.
-        assert!(!just_stopped(stopped, Some(12 * S), 13 * S));
-        // Real words are not a sound.
-        assert!(!was_a_sound(SCRAP_BLOCKS, false, ago));
-        // Not stopped: a short word 2 s after the lamp's own is its answer.
-        let ago = own_words_ago(spoke, None, 12 * S);
-        assert_eq!(ago, Some(2 * S));
-        assert!(!was_a_sound(12, false, ago));
-        // Once the moment has passed, as before.
-        assert!(!just_stopped(
-            stopped,
-            spoke,
-            10 * S + 100_000 + AFTER_STOP_US
-        ));
-        assert_eq!(
-            own_words_ago(spoke, stopped, 10 * S + 100_000 + AFTER_STOP_US),
-            Some(AFTER_STOP_US + 100_000)
-        );
+    fn a_short_correction_uses_the_same_rules_even_after_a_stop() {
+        assert!(!dropped(12, false, Some(2_000_000), None, false, false));
+        assert!(!dropped(12, false, None, Some(4), false, false));
+        assert!(!dropped(12, false, None, None, true, false));
+        assert!(dropped(12, false, None, None, true, true));
+        assert!(!dropped(12, true, None, None, false, true));
     }
 
     /// #800: `quiet-room-checked` lets short sounds through as `quiet-room`

@@ -102,8 +102,11 @@ first, a start slowed past 50 ms read a state already that old, and the
 worker ended on it (`privacy Controls publisher/clock/order changed`) before
 its first reading, with fresh states queued right behind it (the
 `privacy_bus` real-worker tests, 1 or 2 runs in 30 on a loaded Mac).
-It ends cleanly, telling the voice the switch is unreadable (a fault beginning
-`privacy switch unreadable: `), and the voice keeps the microphones closed and
+(That fault names the check that refused the state after its words, for
+example `privacy Controls publisher/clock/order changed: already aged when
+read`.) It ends cleanly, telling the voice the switch is unreadable (a fault
+beginning `privacy switch unreadable: `), and the voice keeps the microphones
+closed and
 reads again with a fresh worker each second instead of exiting (#795). So
 it does when the worker ends cleanly before the voice has read its start, as
 it does at once while Controls restarts (an update round that switches the
@@ -135,7 +138,7 @@ exit that ends the service.
 Source acquisition sequence can advance several times between publications;
 it must advance, but need not be consecutive at the consumer.
 
-With `LAMP_PRIVACY_GAP_RIDE=on`, the conversation's worker has one bounded
+In a continuous conversation the worker has one bounded
 exception after it published an allowed capture lease: its own missing-acquisition
 expiry becomes `PrivacyUnavailable`, and it keeps reading while publishing
 only denied/unknown privacy leases. A state that holds but carries a stale or
@@ -270,8 +273,8 @@ Denied authority that comes during that ride re-arms the worker at once, as
 Denied; with none by 1.75 s after the start the worker ends as before. The
 voice does not retry a worker that ended. The switch's own checks run
 on every look, ride or not: a stale or missing reading, or the publisher
-gone or late, ends the worker as before, unless `LAMP_PRIVACY_GAP_RIDE`
-rides it (above). A worker that ended abnormally
+gone or late, ends the worker as before, unless the gap ride takes it
+(above). A worker that ended abnormally
 still ends the wait with an error that is not an unreadable switch, so the
 voice exits and the restart guard counts it.
 
@@ -334,7 +337,7 @@ switch on:
   turn keeps every check.
 - The coordinator treats a freshness loss seen in a pass held up by its own
   stall as a ridden privacy gap (`privacy_gap::GapRide`, as
-  `LAMP_PRIVACY_GAP_RIDE` rides one): a pass more than 20 ms after the one
+  the gap ride rides one): a pass more than 20 ms after the one
   before, or one already running more than 20 ms since its own top, as a page
   fault in running code holds it (`HELD_UP_PASS_US`; passes take 2-5 ms, and
   the reading is up to 20 ms old when a stall starts). It rides for at most
@@ -387,31 +390,14 @@ the second worker on its heartbeat, the coordinator on the freshness lost,
 the cleanup as failed, and the voice exits for the restart guard to count.
 Not yet run on a lamp.
 
-A ridden gap's reopen followed by a capture stall or a re-prime is not this
-switch's to keep (#9069): on lamp-c0a4 at 11:50:52 on 30 Nov a 65 ms stall
-with the privacy readings lapsed in it was ridden and the switch read open
-again after 89 ms, then the microphone stalled 158 ms and, inside the
-reopened epoch, the reopen hold dropped a block for the sleep cue's
-re-prime, with no gap told; the voice ended on `capture discontinuity`, and
-the restart guard muted the next start. With `LAMP_VOICE_STALL_KEEPS_VOICE=on`
-(off unless set, only exactly `on`, in no product unit;
-[pilot-faults.md](pilot-faults.md)) that hole is a capture gap, and so is a
-speaker whose re-prime capture could not answer in a stall. The ride above,
-its 1.5 s bound and its fail-closed are unchanged: a lapse still stops
-listening and grants nothing until a fresh, steady open reading, and a fault
-that does end the voice still leaves the restart guard's mute, as before.
+### A reading only late
 
-### A reading only late (`LAMP_PRIVACY_LATE_TOLD`)
-
-With `LAMP_PRIVACY_LATE_TOLD=on` (#9142; off unless set, only exactly `on`,
-in no unit yet, passed to the privacy worker alone in its cleared
-environment), a privacy reading that is only late, its publisher, clock,
-session and order all intact, is told as the switch unreadable with why
-`privacy_late`, not as a crashed worker. The worker says
+The privacy worker handles timing faults directly (#9142). If an authority
+expires outside the allowed recovery window, the worker reports
 `privacy switch unreadable: privacy_late: <what was late>` and ends cleanly.
-The voice then closes the microphones, records the cycle's `reason` as
-`privacy_late` (`coordinator/service.rs`), and reads the switch again with a
-fresh worker, as for any unreadable switch. Three cases are only late:
+The voice closes the microphones, records `privacy_late` as the cycle reason
+and starts a fresh worker. No separate setting is needed. The three cases
+below require intact publisher, clock, session and ordering.
 
 - **A granting authority lapsed in the worker's queue** that the rides leave
   (`LAMP_PRIVACY_RIDES_STALL` off): before, `authority snapshot has expired`,
@@ -423,7 +409,7 @@ fresh worker, as for any unreadable switch. Three cases are only late:
   worker's exit 1 and the voice's. Now
   `privacy_late: privacy controller lease expired`. Nothing is published
   from the lapsed lease either way.
-- **On the no-slide route, with `LAMP_PRIVACY_GAP_RIDE=on` and capture
+- **On the no-slide route, in a continuous conversation with capture
   granted, a Controls state that is 50 ms old or more when the worker reads
   it:** before, the first one ended the worker on
   `privacy Controls publisher/clock/order changed`, since the no-slide fence
@@ -433,13 +419,11 @@ fresh worker, as for any unreadable switch. Three cases are only late:
   once the last fresh publication is 50 ms old, until a fresh one, steady
   for the gate's 60 ms. The ride's 1 s bound (`RIDE_US`) is unchanged.
 
-Everything else is as before: a closed reading in an aged state
-(`AGED_CLOSED`), a publisher restart, another clock, a broken or
-discontinuous envelope, and a state past its 300 ms header life. Off, the
-worker's errors and the service's `privacy_unreadable` are as before, byte
-for byte. On a machine too busy for the voice (h3's sim under load, #9142),
-the late reading ends the conversation with the microphones closed, not
-the voice. Not yet run on a lamp or in the sim.
+A closed reading in an aged state (`AGED_CLOSED`), a publisher restart,
+another clock, a broken or discontinuous envelope and a state past its
+300 ms header life still follow their existing failure paths. The timing
+change has host coverage. Verification under load in the simulator and
+on a lamp remains open.
 
 The coordinator keeps renewing every worker's authority through its startup
 prologue too, from its last start-up pulse to its loop's first publish, at
@@ -511,6 +495,26 @@ read/discard and process scheduling still require device timing measurements.
 Derived metadata already inside a Bus send cannot be retracted; its original
 timestamp is retained. See [Ears](ears.md) for that boundary.
 
+## The slide's wiring (#9865)
+
+The factory's pins file says how the slide is wired, and Controls reads it as
+written (`privacy` in [controls.md](controls.md)): the slide's active level is
+muted. v1's slide is active-low chip 1 line 9, pulled up; HAT v2's is chip 1
+line 9, not active-low, pulled up (slide position 2 is muted). The line must
+rest at its muted level when nothing drives it: a section with no pull, or not
+active-low and pulled down, is refused.
+
+The voice's own reader (without `LAMP_PRIVACY_CONTROLS=on`,
+`crates/voice/src/physical_privacy.rs`) reads v1's slide only, and only once
+the board is positively v1 (`crates/voice/src/slide_wiring.rs`): v1's speaker
+(C-Media `0d8c:0014`) among the board's USB devices, no HAT v2 speaker
+(ReSpeaker Lite `2886:0019`), and the lamp's own pins file
+(`/etc/lampOS/controls/controls-pins.json`) absent or with v1's privacy
+section. Until then it opens no line, reports muted every 5 ms and asks again
+every second. On a HAT v2 speaker, a privacy section other than v1's, or a
+pins file that does not parse, it settles: no line is ever read, the journal
+says why once, and the voice stays muted until Controls owns the slide.
+
 ## A lamp with no slide (`no-slide`)
 
 On a board with no slide fitted, the pins file has no `privacy` section, so
@@ -563,7 +567,7 @@ observation only.
 
 **The ring.** Only a verified physical LOW paints the red breath, and a
 no-slide lamp has none, so its ring is as with the route off: the asleep face
-(`LAMP_RING_ASLEEP=on`), the tap face and the reminder pulse are allowed, and
+(`LAMP_RING_ASLEEP=on`) and the tap face are allowed, and
 the wait never starts the muted indicator worker (`worker ring --privacy`), so
 the ring keeps one writer. With a slide, a hand's sleep still shows the
 asleep face while the slide is open, and gives the ring to the red breath
@@ -578,10 +582,10 @@ with no slide has no switch to close, so a head tap looks up as on a lamp
 without the route, muted by software or not. The unknown lease, with the
 Controls word stale, still counts as closed.
 
-**Classes stay off without a yes.** lamp-ears' room sound classes (#1923,
-`LAMP_EARS_CLASSES=on`) start on `on`, a lamp with a slide, as built. With
+**Classes stay off without a yes.** lamp-ears' room sound classes (#1923)
+start on `on`, a lamp with a slide, as built. With
 `no-slide` they start only with the person's stored yes from setup, or
-from the app with `LAMP_APP_CONSENT=on` (#5500) (the
+from the app (#5500) (the
 lead's decision, #1711, 07:33 on #1722): `classes::start` reads
 `/var/lib/lampOS/consent/room-sounds.json` (Seventh's #2110, `root:lampos`
 0640) as lamp-ears starts, and only a JSON object whose `room_sounds` is
@@ -602,50 +606,29 @@ the room sounds' yes and kept the same way (`root:lampos` 0640 in the 0750
 folder lamp-eyes, in group `lampos`, can traverse), and only a JSON object
 whose `face_expressions` is exactly `"yes"` counts. Missing, unreadable,
 over 4096 bytes or anything else is no: no face is read and nothing goes on
-`humans/seems` or into `--seems-log`. The yes is read again every 2 s while
+`humans/seems`. The yes is read again every 2 s while
 a face is near, so a removed yes stops the reads within that and the one read
 already running. The journal says once each time the yes comes or goes. The
 eyes still look: the camera, the gaze, presence, who is there and the
-speaking read are unchanged. With `LAMP_EYES_PITCH_GAZE=on` (#7442) the
-eyes also compute, with no yes, only where the near face is looking, on the
-lamp, for the voice to decide whether a line was said to it: the
-Blendshape V2 model runs on the same 2 s timing, only its eye-look scores
-are kept to give `looking` on `humans/faces/tracked`, and every other score
-is dropped at once. The eyes write it nowhere: it lives only on the
-lamp's bus (its newest message in `/run`, gone at a reboot), and nothing
-of how the face seems is read (eyes.md, "Pitch and gaze"). Skills, which
+speaking read are unchanged. Current eyes omit gaze and pitch estimates. Skills, which
 can send what they read off the lamp, see neither `looking` nor `pitch`
 without the yes: `lamp-skills` takes both out of `humans/faces/tracked`
 before any skill sees it unless the yes file holds a yes (missing or
 unreadable is no; `Faces::for_skills`, the Reviewer-lead's P2 on #7450).
 The lamp's own parts, such as the voice deciding whether a line was said
-to it, read them on the lamp. The voice's
-onboarding writes it: with `LAMP_FACE_EXPRESSIONS_ASK=on` it asks once
-whether the lamp may notice whether people look happy or upset, to
-answer more warmly (never said aloud, no picture of a face kept), and keeps
-only a yes: a yes for this lamp, covering everyone it sees, not the yes of
-the one who answered; a no or silence leaves no file, as never asked does. `redo_setup`, a
-forget of everything and the reset plan remove it, as `room-sounds.json`
-([onboarding.md](onboarding.md), "Face expressions"), whoever gave it. With
-`LAMP_APP_CONSENT=on` on `lamp-cloud` (#5500, on in the product since 9 Nov) the
-owner also turns it on and off in the app (`consent.set`, [cloud.md](cloud.md),
-"The two yeses from the app"): root's change helper writes the same file
-with `"by":"app"`, which the eyes ignore, and removes it for an off; the
-voice's starts and writes keep that yes until a redo or a "no" at the lamp
-after it, taken back when the voice first writes it, whatever the clocks
-say; a take-back the disk refused is retried every 2 s until the file
-goes, without a fence or restart. Without the ask or the app (the
-product's units set neither yet), a test lamp's yes is written by hand, as
-root:
-`printf '{"face_expressions":"yes"}' > /var/lib/lampOS/consent/face-expressions.json`,
-`chown root:lampos` and `chmod 0640` it, and remove it after.
+to it, read them on the lamp. [Onboarding](onboarding.md) skips the face
+expression question. The lamp still reads the choice saved by an earlier
+walk or the app. The setting covers everyone at that lamp.
+The owner can change this choice
+in the app through `consent.set` ([cloud.md](cloud.md), "The two yeses from
+the app"). Existing revocation and reset paths still apply.
 
 **One rule for the yeses, and the default (#7767).** The face-expressions
 and room-sounds files above and seen activity's (seen.md) are all read by
 one rule, `lamp_msgs::consent::allowed`: exactly `"yes"` is on, exactly
 `"no"` is off, a file that can't be read, over 4096 bytes or not JSON is
 off, and a missing file is off unless `LAMP_NOTICING_BY_DEFAULT=on`
-(switches.md, off unless set, in no unit). Health and crash reports'
+(switches.md, off unless set, on in the product units). Health and crash reports'
 `share` (cloud.md) keeps the same rule with its own default: no record is
 on (the product owner, 25 Nov 2026). With the switch on, a missing
 face-expressions or room-sounds file reads as a yes, so faces are read and room sounds
@@ -669,7 +652,7 @@ who declined face expressions, room sounds or seen activity never reads as
 on afterwards (the first builder's c7002724376 and c7003588081;
 [onboarding.md](onboarding.md), "Room sounds"). The reset still removes
 both files, a no too. The app's `consent.set` off keeps a no too, `"by":"app"`
-(slice 6 of #7767, behind `LAMP_APP_CONSENT`), with the switch on and,
+(slice 6 of #7767), with the switch on and,
 once the old nos are kept, with it off, as the app's desk noticing off
 does; `consent.get` says a missing file as `true`, and `system.info`'s
 `can` carries `defaults_on` only with both switches on

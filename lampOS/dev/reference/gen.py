@@ -1404,15 +1404,7 @@ EXAMPLES_OF_TYPES: dict[str, object] = {
 # What a source says that the code no longer does: per topic, the words in
 # its docs/msgs.md meaning, and what the code does in their place. Each is
 # checked to be there still, so a fixed doc stops the run until this goes.
-MEANING_FIXES: dict[str, tuple[str, str]] = {
-    # Ears tells body sounds on `ears/body` (crates/ears/src/body_sounds.rs),
-    # never in these scores (crates/msgs/src/sound_classes.rs).
-    "ears/classes": (
-        "with `LAMP_EARS_BODY_SOUNDS=on` the scores also carry `cough`, `throat_clear`, `sneeze`, `sniff` "
-        "and `wheeze` (#7685; left out of the message when 0, so off it is byte for byte as before)",
-        "with `LAMP_EARS_BODY_SOUNDS=on`, body sounds are published on `ears/body` (#7685)",
-    ),
-}
+MEANING_FIXES: dict[str, tuple[str, str]] = {}
 
 
 # A page says what a topic or a field is in plain words of its own, never by
@@ -1443,6 +1435,7 @@ PLAIN_WORDS: list[tuple[str, str]] = [
 ]
 # A page that names one anyway.
 FRAMEWORK = re.compile(r"[^\n]*\bROS[^\n]*")
+ROS_WORD = re.compile(r"\bROS")
 PLAIN_USED: set[str] = set()
 
 
@@ -1459,38 +1452,85 @@ def plainly(text: str) -> str:
 # "missing": the unit whose switch turns it on, the switch, and how it comes
 # on. Each switch is checked to be off in that product unit still (outside
 # its comments), so one turned on stops the run until it goes from here.
-OFF_ON_PRODUCT: dict[str, tuple[str, str, str]] = {
-    "ears/body": ("lamp-ears.service", "LAMP_EARS_BODY_SOUNDS=on",
-                  "on with `LAMP_EARS_BODY_SOUNDS=on` (and `LAMP_EARS_CLASSES=on`) in lamp-ears; even then nothing "
-                  "is told until a bar is measured (docs/switches.md)"),
-    "stop/heard": ("lamp-name.service", "--stop-least",
-                   "on with `lamp-name --stop-least` (docs/stop-word.md)"),
-    "mic2/sleep_audio": ("lamp-voice.service", "LAMP_SLEEP_HEARS_NAME=on",
-                         "on with `LAMP_SLEEP_HEARS_NAME=on` in lamp-voice, and then only while a sleep listens for "
-                         "the lamp's name alone"),
-    "camera/image": ("lamp-eyes.service", "LAMP_EYES_CAMERA_IMAGE=on",
-                     "on with `LAMP_EYES_CAMERA_IMAGE=on` (and `LAMP_BUS=on`) in lamp-eyes. `camera/jpeg`, the "
-                     "bridge's own channel, shows the eyes' newest frame without it, from their sight file"),
+OFF_ON_PRODUCT: dict[str, tuple[str, str | None, str]] = {
+    "ears/body": ("lamp-ears.service", None, "reserved without a body sound publisher"),
+    "stop/heard": ("lamp-name.service", None, "reserved without a stop model publisher"),
+    "mic2/sleep_audio": ("lamp-voice.service", None,
+                         "reserved for compatibility, with no sleep capture publisher"),
 }
 
 # How often a topic really comes, where a lamp was measured below what its
-# declaration promises (the rc1 developer run, 3 Dec: 1.67 frames a second).
+# declaration promises (the rc1 developer run, 3 Dec: 1.67 frames a second), or what a topic's rate is where it was raised since.
 RATE_NOTES: dict[str, str] = {
-    "camera/image": "about 1.67 a second where it is on (declared: at least every 500 ms)",
+    "camera/image": "up to about 15 a second, the camera's own rate bounding it (declared: at least every 500 ms)",
 }
 
 # What a developer needs to know of a topic that its sources don't say, as
 # programs on a lamp found it (the Mac 3 laptop run, 3 Dec): put before the
 # topic's own meaning, in its row and on its page.
+# The one statement every unplug topic carries (the Reviewer-lead's check of #10010, 10 Dec; the product
+# gap, that the bridge accepts these publishes, is with the first builder, #9075).
+_UNPLUG_WARNING = ("Not a program's to publish: the bridge accepts it, but any message here can stop the unplug "
+                   "skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts.")
+# The first sentence is all a catalog, a docstring, the MCP list and the tables show, so the warning
+# leads, and what it covers follows in the second.
+_UNPLUG_WARNING_MORE = ("That is a request, a cancel or a first declaration of the topic; do not publish on it "
+                        "from a program.")
+
 TOPIC_NOTES: dict[str, str] = {
     "light/state": "The ring's base setting, the light as it was set (by voice, the app, `actions/call`); a "
                    "program's `lamp.light()` doesn't show here, only in `light/drawn`.",
     "light/drawn": "What the ring shows now: its base setting (`light/state`) with what is drawn over it, a "
                    "program's `lamp.light()` included, which shows here only.",
-    "ears/body": "Never through the bridge: a person's body sounds stay on the lamp (#7685), so no client is "
-                 "told of this topic, even switched on. It is for the lamp's own skills.",
+    "ears/body": "The bridge excludes this reserved topic (#7685).",
     "lamp/did": "Never through the bridge: what the lamp did, and why, stays on the lamp (#7757), so no client "
                 "is told of this topic. It is for the lamp's own parts.",
+    **{t: _UNPLUG_WARNING + " " + _UNPLUG_WARNING_MORE + " On in the product, but a part makes this topic's folder "
+          "only when it first publishes, so " + when + " until the lamp restarts" + off + ", and nothing holds it before."
+       for t, when, off in (("body/unplug_request", "a lamp lists it from the first unplug run", ""),
+                            ("body/unplug_cancel", "a lamp lists it from the first \"never mind\"", ""),
+                            ("expression/unplug_state", "a lamp lists it from the first fold the body confirmed ready",
+                             " (a confirmed fold turns the product lamp off)"),
+                            ("ring/unplug_state", "a lamp lists it from the first fold the body confirmed ready",
+                             " (a confirmed fold turns the product lamp off)"))},
+}
+
+# The unplug skill's topics (docs/unplug.md): on in the product, but a part makes a topic's folder only
+# at its first publish, so a lamp lists each from the first time its publisher ran, until it restarts
+# (a confirmed fold turns the product lamp off, which clears the bus); on a lamp at build 18890, 9 Dec,
+# only `body/unplug_state` was listed. Declared by their parts, in `crates/body/src/unplug.rs`,
+# `crates/expression/src/unplug.rs`, `crates/voice/src/ring_unplug.rs` and `crates/skills/src/unplug.rs`,
+# not in `lamp-msgs`' catalogues, so written here; each entry is read from those files. None is a
+# program's to publish (`_UNPLUG_WARNING`): the bridge lets a client publish or declare them, and the
+# readers take a message of any source (the body's `startup`, Expression, the skill's `begin`, the
+# ring), so a client's message is not harmless.
+UNPLUG_TOPICS: dict[str, dict] = {
+    "body/unplug_request": {
+        "type": "lamp_body/UnplugRequest", "kind": "latest",
+        "rate": "once, when the person says they are unplugging the lamp; kept until cancelled",
+        "meaning": "The person is unplugging the lamp: fold and hold still. `{request}`, an id of up to 128 "
+                   "letters, digits, `_` and `-`.",
+        "who": ("the unplug skill, `prepare-unplug`, in Skills (a core skill; `docs/unplug.md`)",
+                "the body (it folds only on one whose source is `skills`, but reads one of any source at its "
+                "start); Expression and the ring's writer; the unplug skill itself")},
+    "body/unplug_cancel": {
+        "type": "lamp_body/UnplugCancel", "kind": "latest",
+        "rate": "once, when the person says never mind",
+        "meaning": "The person is not unplugging after all (\"never mind\"): `{request}` of the request to "
+                   "undo. The body takes it only from the unplug skill, for the request it holds.",
+        "who": ("the unplug skill, `prepare-unplug`, in Skills (a core skill; `docs/unplug.md`)",
+                "the body; Expression; the unplug skill itself")},
+    "expression/unplug_state": {
+        "type": "json", "kind": "latest",
+        "rate": "while the body holds a ready fold: each value lasts 500 ms",
+        "meaning": "Expression's receipt that it shows the asleep face for the body's fold: `{request, asleep: true}`.",
+        "who": ("Expression", "the ring's unplug picture (`ring/unplug_state`) and the unplug skill")},
+    "ring/unplug_state": {
+        "type": "json", "kind": "latest",
+        "rate": "while the ring shows it: each value lasts 500 ms",
+        "meaning": "The ring's receipt that it drew the unplug picture, after its writer accepted the frame: "
+                   "`{request, asleep: true}`.",
+        "who": ("the voice's ring writer", "the unplug skill")},
 }
 
 # About how many topics a lamp lists (`lm ls`): 131 on the rc1 run, 3 Dec. It
@@ -1506,6 +1546,8 @@ def off_on_product_checked() -> None:
         path = LAMPOS / "deploy/product" / unit
         need(path.is_file(), f"{rel(path)}, which turns {topic} on, is not there")
         lines = [line for line in path.read_text().splitlines() if not line.lstrip().startswith("#")]
+        if switch is None:  # Reserved topic without a product switch.
+            continue
         need(not any(switch in line for line in lines),
              f"{rel(path)} sets {switch}: {topic} is on in the product now; take it out of OFF_ON_PRODUCT")
 
@@ -1547,6 +1589,7 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
                               "meaning": "Events of a job handed to the lamp's agent with `think/slow`, made by the bridge (`dev/bridge/src/slow.rs`).",
                               "who": ("the bridge's `think/slow`", "any client that asked")},
     }
+    made = made | UNPLUG_TOPICS
     topics = sorted(set(declared) | set(seen) | set(made))
     for noted in [*OFF_ON_PRODUCT, *RATE_NOTES, *TOPIC_NOTES]:
         need(noted in topics, f"{noted}, noted in gen.py, is no topic of the lamp's now")
@@ -1589,9 +1632,16 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
         "(`period`) and how long a value means anything (`lifespan`); **seen** is what one lamp sent while it was read, "
         "or `off on a product lamp` for a topic whose part doesn't run there, with how it comes on.",
         "",
+        "**Type** names the message on the lamp's own bus: through the bridge you get JSON of that shape"
+        ", not a message package to install.",
+        "",
         "**Made by the bridge**, not on the bus: `camera/jpeg` (the eyes' newest frame), `think/slow/events`, "
         "and for each deployed program `apps/<name>/log` (`{stream, line, ts}`, see [services.md](services.md#"
         + anchor("apps/deploy") + ")).",
+        "",
+        "**Made by programs**, not by the lamp: `lm ls` on a lamp can also list topics a program made, such as "
+        "the kit's tutorials and examples (`tutorial/hello/run_…`, `demo/…`) or a showcase app's (`focus/state`). "
+        "They belong to that program and are not in this reference.",
         "",
         "## Index",
         "",
@@ -2360,9 +2410,10 @@ def generate() -> dict[str, str]:
     unused = [said for said, _ in PLAIN_WORDS if said not in PLAIN_USED]
     need(not unused, f"no source says any more: {unused[0] if unused else ''}; take it out of gen.py's PLAIN_WORDS")
     for name, text in pages.items():
-        named = FRAMEWORK.search(text)
+        # Line by line: FRAMEWORK, unanchored, is quadratic in a long line that has no match.
+        named = next((line for line in text.split("\n") if ROS_WORD.search(line)), None)
         need(named is None, f"{name} would compare the kit to another framework: "
-             f"{named.group(0)[:160] if named else ''}; put it plainly in gen.py's PLAIN_WORDS")
+             f"{named[:160] if named else ''}; put it plainly in gen.py's PLAIN_WORDS")
     return pages
 
 

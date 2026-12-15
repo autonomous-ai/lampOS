@@ -1,5 +1,5 @@
 //! A skill's run's held write, read back and sent on the person's spoken
-//! yes (#6432, `LAMP_SKILL_TASKS`, off unless `on`).
+//! yes (#6432).
 //!
 //! A skill run on the lamp's Hermes prepares a write through lamp-control
 //! and `lamp-services` (`service.write`): read back, held two minutes, and
@@ -55,19 +55,6 @@ use std::{
     sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
-
-/// The switch, as `lamp-services` and lamp-control read it.
-pub const ENVIRONMENT: &str = lamp_services::SKILL_TASKS_ENVIRONMENT;
-
-/// Whether `value` turns it on: `on` only.
-pub fn on_for(value: Option<&str>) -> bool {
-    value == Some("on")
-}
-
-/// Whether [`ENVIRONMENT`] is on in this process.
-pub fn on() -> bool {
-    on_for(std::env::var(ENVIRONMENT).ok().as_deref())
-}
 
 /// How often `lamp-services` is asked, at most.
 pub const ASK_EVERY: Duration = Duration::from_secs(3);
@@ -204,16 +191,13 @@ pub fn parse(text: &str) -> Option<RunWrite> {
 }
 
 /// A written request this worker was given (`request`, `text`): a run's
-/// read-back note keeps its write waiting for the yes, with the switch on.
+/// read-back note keeps its write waiting for the yes.
 pub fn written(request: u64, text: &str) {
-    written_with(on(), request, text, Instant::now());
+    written_with(request, text, Instant::now());
 }
 
-/// [`written`] with the switch as `on`; whether a write now waits.
-pub fn written_with(on: bool, request: u64, text: &str, now: Instant) -> bool {
-    if !on {
-        return false;
-    }
+/// [`written`] at `now`; whether a write now waits.
+pub fn written_with(request: u64, text: &str, now: Instant) -> bool {
     let Some(run) = parse(text) else {
         return false;
     };
@@ -222,14 +206,16 @@ pub fn written_with(on: bool, request: u64, text: &str, now: Instant) -> bool {
 }
 
 /// Whether the lamp's quiet hours hold now (`lamp_local_time::quiet_hours`,
-/// the one definition skills keep): a local time not known is quiet, as a
-/// skill's is.
+/// the one definition skills keep, the owner's setting, off unless set): a
+/// local time not known is quiet while the owner has them set, as a skill's is.
 pub fn quiet_hours_now() -> bool {
     let now_ms = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| since.as_millis() as u64);
-    crate::local_time::system()
-        .is_none_or(|zone| lamp_local_time::quiet_hours(zone.minute_of_day(now_ms)))
+    crate::local_time::system().map_or_else(
+        || lamp_local_time::quiet_window().is_some(),
+        |zone| lamp_local_time::quiet_hours(zone.minute_of_day(now_ms)),
+    )
 }
 
 /// Whether a run's write may be read back now, as `LAMP_PRIVATE_ROOM`
@@ -320,22 +306,17 @@ pub struct Waits {
 }
 
 impl Waits {
-    /// With the switch on, asking `lamp-services`' tools folder; the faces
-    /// in view counted in this process too, for [`read_back_allowed_now`].
-    pub fn from_environment() -> Option<Self> {
-        if !on() {
-            return None;
-        }
+    /// Asking `lamp-services`' tools folder; the faces in view counted in
+    /// this process too, for [`read_back_allowed_now`].
+    pub fn from_environment() -> Self {
         if let Ok(bus) = lamp_bus::Bus::from_environment() {
             crate::known_faces::keep_faces_counted(bus);
         }
-        Some(Self::new(PathBuf::from(crate::services::FOLDER)))
+        Self::new(PathBuf::from(crate::services::FOLDER))
     }
 
     pub fn new(folder: PathBuf) -> Self {
-        eprintln!(
-            "lamp-voice: a skill run's held write is read back for a spoken yes (LAMP_SKILL_TASKS)"
-        );
+        eprintln!("lamp-voice: a skill run's held write is read back for a spoken yes");
         Self {
             folder,
             asked: Arc::new(Mutex::new(Asked::default())),
@@ -658,25 +639,6 @@ mod tests {
         assert!(due_of(None, &VecDeque::new(), now).is_none());
     }
 
-    /// The switch off: a run's read-back note keeps nothing waiting, and a
-    /// send finds nothing.
-    #[test]
-    fn the_switch_off_ignores_it() {
-        let now = Instant::now();
-        assert!(!on_for(None) && !on_for(Some("1")) && on_for(Some("on")));
-        assert!(!written_with(false, 4, &run().note(), now));
-        let mut pending = None;
-        assert!(services::waiting_note(5, Some("p-owner"), now).is_none());
-        let told = services::gate(
-            &mut pending,
-            &send("gmail", &run().send_id),
-            5,
-            &turn(true),
-            now,
-        );
-        assert_eq!(told.unwrap_err()["error"], services::NOTHING_WAITING);
-    }
-
     /// Read back in request 4, a plain yes in request 5 sends exactly the
     /// write held, with the SHA-256 of the words read back; the model is
     /// told of it in that turn.
@@ -684,7 +646,7 @@ mod tests {
     fn a_plain_yes_sends_it() {
         let now = Instant::now();
         let run = run();
-        assert!(written_with(true, 4, &run.note(), now));
+        assert!(written_with(4, &run.note(), now));
         services::lamp_said(4, &run.line(), now);
         let note = services::waiting_note(5, Some("p-owner"), now);
         assert!(note.is_none() || note.as_deref().is_some_and(|n| n.contains(&run.send_id)));
@@ -714,7 +676,7 @@ mod tests {
         let now = Instant::now();
         let run = run();
         // The model sends on words that are no plain yes: refused, dropped.
-        written_with(true, 4, &run.note(), now);
+        written_with(4, &run.note(), now);
         services::lamp_said(4, &run.line(), now);
         let refused = services::with_pending(|pending| {
             services::gate(pending, &send("gmail", &run.send_id), 5, &turn(false), now)
@@ -723,7 +685,7 @@ mod tests {
         assert!(services::with_pending(|pending| pending.is_none()));
         // "No": the lamp answers with no send, and the next line's send
         // finds nothing.
-        written_with(true, 4, &run.note(), now);
+        written_with(4, &run.note(), now);
         services::lamp_said(4, &run.line(), now);
         services::lamp_said(5, "Okay, I won't send it.", now);
         assert!(services::waiting_note(6, Some("p-owner"), now).is_none());
@@ -733,7 +695,7 @@ mod tests {
             left: Duration::from_secs(5),
             ..run.clone()
         };
-        written_with(true, 4, &late.note(), now);
+        written_with(4, &late.note(), now);
         let refused = services::with_pending(|pending| {
             services::gate(
                 pending,
@@ -777,7 +739,7 @@ mod tests {
             (false, Some(0.9), true),
             (true, None, true),
         ] {
-            written_with(true, 4, &run.note(), now);
+            written_with(4, &run.note(), now);
             services::lamp_said(4, &run.line(), now);
             let seen_owner = services::owner_seen_saying(true, private_room, None, |_| false);
             let turn = services::Turn {
@@ -814,7 +776,7 @@ mod tests {
             "Stop, please.",
             "Không, đừng gửi.",
         ] {
-            written_with(true, 4, &run.note(), now);
+            written_with(4, &run.note(), now);
             let mut dropped = None;
             let told = services::run_declined_with(5, no, |kept| {
                 dropped = Some((kept.service.clone(), kept.send_id.clone()));
@@ -831,13 +793,13 @@ mod tests {
             "Send it.",
             "What does it say?",
         ] {
-            written_with(true, 4, &run.note(), now);
+            written_with(4, &run.note(), now);
             let told = services::run_declined_with(5, not_no, |_| panic!("dropped"));
             assert!(told.is_none(), "{not_no}");
             assert!(services::with_pending(|pending| pending.is_some()));
         }
         // In the read-back's own request, or with nothing waiting: nothing.
-        written_with(true, 4, &run.note(), now);
+        written_with(4, &run.note(), now);
         assert!(services::run_declined_with(4, "No.", |_| panic!("dropped")).is_none());
         services::with_pending(|pending| *pending = None);
         assert!(services::run_declined_with(5, "No.", |_| panic!("dropped")).is_none());

@@ -1,6 +1,6 @@
 # The virtual lamp: a lamp that runs on a desktop
 
-Design for the first builder's yes, by sim-1 and sim-2. Nothing in it is built yet.
+Design for the first builder's yes, by sim-1 and sim-2. Built since: `lamp-sim`, the twin and the SDK path run (`crates/sim/README.md` says what is there and what is not); this page keeps the design and its open questions.
 
 Goal: a lamp that runs on a desktop, looks and moves like the real one, and is
 indistinguishable to the SDK (Python, JS) and lamp-mcp.
@@ -31,7 +31,7 @@ turn/listen), `--actions-socket` (volume), `--bus-root` (events in, `light/reque
 - Real, unchanged, on the host: `lamp-control`, `lamp-bus`, `lamp-msgs`, `lamp-ipc`
   (Linux+macOS; the bus is Unix datagrams + hard links, so NOT native Windows: WSL/container
   or a later bus port).
-- Real body logic: `lamp-body` (limits, caps, gestures, lease, `body/joint_states`, refusals), with a real V1 lamp's reach: its own reach map (written by lamp-sim, the V1 map with the virtual lamp's frame), `LAMP_BODY_APP_REACH` and 75c9's stored servo spans around the virtual lamp's home (`crates/sim/README.md`).
+- Real body logic: `lamp-body` (limits, caps, gestures, lease, `body/joint_states`, refusals), with a real V1 lamp's reach: its own reach map (written by lamp-sim, the V1 map with the virtual lamp's frame), the app's reach and 75c9's stored servo spans around the virtual lamp's home (`crates/sim/README.md`).
   Its core `MotorControl<P: BusPort, C: Clock>` is generic over a 3-method `BusPort`; its
   supervised runtime (runtime/native, linux/motion.rs, worker) is Linux-only. Two ways:
   (b) Linux v1: a simulated STS3215 servo (packets in docs/hardware-contract.md) on a pty,
@@ -47,10 +47,10 @@ turn/listen), `--actions-socket` (volume), `--bus-root` (events in, `light/reque
   (`humans/faces/tracked`, `humans/hands/tracked`) from the twin's buttons in v1.
   It also says `room/presence` as lamp-eyes does (once a second; someone while `DIR/people` is 1 or more or a line was
   heard on `voice/heard`, each counted from when it was heard, and for 20 s after; a voice that stopped renews
-  nothing), and lamp-body runs with the product's `LAMP_BODY_PRESENCE=on`: a
+  nothing), and lamp-body runs with the product's presence: a
   standing lamp stays up while someone is there and makes its own small shifts every 20-60 s, instead of folding
   90 s after the last request. lamp-body also gets `--gaze-socket DIR/gaze.sock --gaze 428,341` (the MuJoCo head
-  camera's turn) and `LAMP_BODY_GAZE_DEFAULT=on`: only the MuJoCo world sends faces there, and the body turns to one
+  camera's turn) and the product's default gaze: only the MuJoCo world sends faces there, and the body turns to one
   only while the lamp listens or speaks. With `--real-voice`, the voice gets `LAMP_BODY_MOOD_SOCKET=DIR/mood.sock`
   (as the product routes it), so the body listens and speaks with it and the gaze can turn. The voice's ring eye (its
   breath and blink) is not in the sim: its worker writes only to the ring's SPI device, so lamp-sim never starts it
@@ -81,10 +81,12 @@ turn/listen), `--actions-socket` (volume), `--bus-root` (events in, `light/reque
     ends it, on a real error, or when no whole answer has come 2 s after the ask (`mujoco::SILENT`, however its
     bytes trickle in), and is then made again at once. With no
     world there, lamp-sim tries the socket every second, and says once when the world answers.
+  - `--mujoco-world W --mujoco-python PY` (what `tools/native-sim.sh --mujoco` gives) has lamp-sim start and watch the world
+    itself; if it does not come up or ends, the lamp runs with its own model. With a world and `--kit`, a program listening to
+    `camera/jpeg` makes the head draw with no `--camera`.
   - Product lamps never see this: it is lamp-sim's flag, and no product unit runs lamp-sim.
-- Real `lamp-voice` (Gemini, turn logic) is NOT in v1: 280k lines, needs keys and the audio
-  stack; the virtual lamp acts as a lamp with a developer's program driving it, `say` goes
-  to a TTS stand-in. Later: run the real voice against host audio.
+- v1 left the real `lamp-voice` out. Since: with a relay key it runs, a browser or the host its
+  microphone and speaker; with none, Phonon or a stand-in speaks `say`.
 
 ## 3. The 3D view
 Spike result (10 Nov 16:10, throwaway): lamp.glb loads in three.js (GLTFLoader) and the five
@@ -148,6 +150,57 @@ stream`, `microphone.stream`, privacy rules) run on them unchanged.
   `--camera-opens-on-demand` (#6095), off by default so real lamps behave as before; lamp-sim
   passes it with `--camera`. Each picture still goes to a computer only while the ring shows the
   camera's mark.
+- Real faces (`--faces[=mouth,seems,who]`, with `--camera=always`, off unless asked for): the stand-in's one fixed
+  face (people.rs) stays the default. With the flag, the lamp's own picture (`sight.jpg`, the host's webcam)
+  is read about five times a second by the eyes' own code, as a lamp's eyes read their camera: YuNet finds the
+  faces (CPU, pure Rust ONNX, on x86 and aarch64), and `humans/faces/tracked`, `room/presence` and
+  `eyes/near` say what was found, with passing ids, yaw and `facing` from the five marks. `mouth` (the
+  default with the flag) runs Face Mesh V2 on the largest face so each face's `speaking` is judged from its lips;
+  `seems` adds Blendshape V2 on the near face, said on `humans/seems` at most every 2 s (it reads a person's
+  expression, which a lamp reads only on its owner's yes: here the flag is the developer's own yes). The weights
+  are not in the image or the repository: they are fetched once, on first use, into the lamp's folder
+  (`models/`, or `--faces-models DIR`), from the same release URLs, sizes and SHA-256 the product pins in
+  `deploy/product/models.json`, and kept only when those match (curl does the transfer). Without `who`, no
+  picture, print or name is kept or said, and no face is recognised. `who` is its own word (no other implies it)
+  and the only one that keeps anything about a person: it runs the eyes' SFace recogniser and print store behind
+  the eyes' request socket (`DIR/faces/who.sock`, which the real voice is told as `LAMP_EYES_WHO_SOCKET`), so
+  `remember_my_face`, `forget_my_face` and who is at the lamp work as on a lamp (the known file beside the
+  socket says who). A print is kept only when the person asks the lamp to remember them, as the voice's consent
+  rules require; it is 128 numbers, never a picture (no camera frame is written anywhere by this), in
+  `DIR/faces/people.json` (0600) on the developer's own computer, and `lamp-sim forget-faces DIR` removes
+  every print and name with one command. The speaker-bound, photo and visits asks of the product are not in the
+  simulator. The MuJoCo person is a capsule and a head with no face on it, so a detector finds nothing in the head camera's picture
+  (the flag says so at start): faces are found on the host's webcam (the plain body), never in the MuJoCo room. The
+  head does not follow a found face yet. A container has no webcam, so there the flag changes nothing useful.
+- Real room sounds and the name follow the microphone (`--microphone`, or the page's with `--page`/`--page-audio`): when `lamp-ears` and
+  `lamp-name` are beside lamp-sim, it starts the product's own `lamp-ears` (`--device bus:mic1`: YAMNet scores speech, music, laughter,
+  door and footsteps on `ears/classes`) and the
+  product's own `lamp-name`
+  (`--microphone mic1`, the unit's thresholds: "Hey Lamp" on `name/heard`, which the body turns to, see below). Both read the microphone off the bus (`mic1/audio`). Turning the microphone on is the developer's own yes to hearing their room
+  and voice, said once at start, and kept as the yes the product's code asks for in the lamp's own folder
+  (`DIR/consent/room-sounds.json`, mode 0600), never under `/var/lib`
+  (lamp-ears is told where by `LAMP_EARS_ROOM_SOUNDS_FILE`, which it reads only with `--device bus:mic1`). The microphone lease is the voice's, as on a
+  lamp (lamp-ears' no-slide route): the real voice's when it runs, and with no key the stand-in voice's, which says exactly
+  the same lease (no slide, permitted, renewed every 10 ms) and nothing more, so a keyless virtual lamp hears too. Their weights (about
+  18 MB) are fetched once. None of these ends the lamp, and each is said in one line: a program that is not there (the container does
+  not carry them yet), weights that cannot be fetched (offline, a proxy; start again to retry);
+  a host microphone that cannot be read (none there, a refusal ffmpeg reports, no `ffmpeg`; with or without
+  the two programs) leaves the lamp's microphone silent until the next start. On macOS a refused permission may give silence with
+  no line (not tested, and nothing here detects it): if nothing is heard, check System Settings > Privacy > Microphone. Nothing is recorded: lamp-ears keeps only its two-second
+  classifier window in memory, no raw export (`LAMP_BUS_AUDIO` is removed from both programs' environment even when the
+  developer's shell has it on, and lamp-ears refuses `bus:mic1` with it on), lamp-name keeps no sound. While they run, lamp-ears
+  says `ears/level`, so the stand-in's level stops (a hand clap still tells `ears/sudden`). The weights (YAMNet's graph and
+  its 14.9 MB data, and the name's three files) are fetched once, on first use, into `models/` by the product's own pins in
+  `deploy/product/models.json` (size and SHA-256 kept or not kept, as for `--faces`).
+  A call is answered as a lamp answers it: with them running the real lamp-body is given `--look-at-name on` (the product
+  unit's own flag, `deploy/product/lamp-body.service`), so it turns to a fresh `name/heard` and takes the call as being spoken
+  to for 2 s (`body.rs` `CALLED_FOR`), at most one call in 10 s; the real
+  lamp-expression already reads `name/heard`. With `--real-voice` the voice also gets the unit's switches for hearing a call
+  (`real_voice.rs` `NAME_SWITCHES`: "Hey Lamp" at a line's start, a line within 20 s of the lamp's words, the name's near and
+  second signs, and the other switches listed there, not the ones about naming people), read from the unit itself, so one the
+  unit drops is not set, and a test fails when the unit gains a `LAMP_NAME*` or `LAMP_CALL_*` line that is neither listed nor left out. That keyed path is unit-tested only here (no key was used). The keyless
+  stand-in voice has no call logic of its own and is given none: the body's turn is what a keyless lamp shows. Sleep wake by
+  name is not wired (it needs the second microphone's sleep audio).
 - Mic: capture host mic, resample to 16 kHz mono S16, 20 ms blocks (320 samples), publish
   `mic1/audio` as the ears do (`json+pcm`, 50/s). `microphone.stream` and `hear` then work.
   Needs the OS mic permission on macOS (one prompt); say so in the README.
@@ -167,8 +220,10 @@ builds and is tested on macOS arm64 since sim-3-P2 (13 Nov), what is missing the
 "Known gaps". Windows and a desktop shell (single installer) later.
 
 ### In a container (30 Nov, for a hackathon laptop that is a Mac)
-`tools/virtual-lamp-docker.sh` runs the image built by `tools/virtual-lamp/Dockerfile` (the four parts `lamp-sim`, `lamp-body`,
-`lamp-control` and `lamp-skills` in release, Node, the SDK and the try-it page, the rigged CAD baked in so no Git LFS is needed):
+**Two images (8 Dec).** The default build is **lite**: the lamp, its voice, the developer kit, the MuJoCo body and its camera, with the programs' symbols stripped. **Full** (`--build --full`, or `docker build --target full`) adds the lamp's own agent, OpenClaw, which only starts on a lamp with a relay key, and lamp-mcp. On a lite lamp with a key the start says the agent is not in it.
+
+`tools/virtual-lamp-docker.sh` runs the image built by `tools/virtual-lamp/Dockerfile` (the parts `lamp-sim`, `lamp-body`,
+`lamp-control`, `lamp-skills`, `lamp-actions`, `lamp-schedule`, `lamp-voice`, `lamp-controls`, `lamp-memory` and `lamp-tasks` in release, Node, the SDK and the try-it page, the rigged CAD baked in so no Git LFS is needed):
 one command on Docker Desktop (Apple silicon or Intel) or Linux, no 20 to 25 minute build on the laptop. `--build` compiles with one job per 3 GB of the memory Docker has (2 on Docker Desktop's default 6 GB, where 4 ran out of memory; at most 4); `LAMPOS_BUILD_JOBS=N` sets it. The door (7731, for
 the SDK, lamp-mcp and OpenClaw) and the page (8737) are published on the host's `127.0.0.1` only, so the lamp is not open to the
 venue's network; inside the container the door listens on `0.0.0.0` (`--door-host`), because a loopback socket is not reachable
@@ -179,17 +234,56 @@ skills, and no camera, microphone or speaker unless `--grants` asks. The code an
 a file (`pair.mjs` mints one with the lamp's own `lamp-sim code`; the smoke checks they are not in the container's output). The page itself pairs by itself, as the
 lamp's own viewer. The lamp's sockets and bus
 stay inside the container: a Mac's mount carries neither Unix sockets nor hard links. The door listens on `0.0.0.0` inside, with `LAMP_CONTROL_REMOTE=on` (a program on the host arrives from Docker's bridge, not the lamp's own network): on Linux another container on the same bridge could reach it, so the container is for a developer's laptop, not a shared server; pairing still needs the one code. No camera and no microphone are passed in.
-The real voice runs in the container too, which a Mac cannot do natively (it needs Linux with a systemd, ALSA and a host microphone): the image holds
-`lamp-voice` and `lamp-controls` (release) and a stand-in `/usr/bin/systemctl` (`is-active` answers "no such unit", exit 3, which is all
+On a Linux computer without a container, `tools/virtual-lamp-voice.sh` starts the lamp with the real voice in one command. It needs node 20 or newer; on a checkout with no `sdk/js/node_modules/ws` it first runs `npm install --prefix sdk/js` (once, needs npm and the network), and stops with a line saying what to run if it cannot.
+
+The real voice runs in the container too, for a computer with no build of its own (a Mac runs it natively too, with the browser as microphone and speaker: no host microphone, no systemd): the image holds
+`lamp-voice` (release, with `sim-paths`: take a look below) and `lamp-controls` (release) and a stand-in `/usr/bin/systemctl` (`is-active` answers "no such unit", exit 3, which is all
 `lamp-voice`'s start asks of it), and the entrypoint starts the lamp with `--page-audio --controls --real-voice=second`, so the BROWSER on
 your computer is the microphone and the speaker (the page asks its own permission; it is served on `127.0.0.1`, a secure context) and the
 team's relay key comes from the keys folder (`tools/virtual-lamp-docker.sh keys set relay`: a hidden prompt, kept in
-`$LAMPOS_VIRTUAL_HOME/keys`, mode 0600). With no key lamp-sim says so in one line and the stand-in voice answers; `LAMP_VOICE=off` starts the
-lamp without the voice. An image you built with `--build` is `lampos-virtual:local`, and the launcher runs (and sets the key in) that one
+`$LAMPOS_VIRTUAL_HOME/keys`, mode 0600). With no key lamp-sim says so in one line and the stand-in voice answers. An image you built with `--build` is `lampos-virtual:local`, and the launcher runs (and sets the key in) that one
 unless `LAMPOS_VIRTUAL_IMAGE` names another. Built here (x86_64): the first build took 31 minutes on a loaded 20-core machine; the smoke
 starts the voice with a dummy key and an address that never resolves, and it starts on its first try and holds (three runs of 40 s). A
 spoken turn needs the real key and a browser microphone: not tried.
 Multi-arch (`linux/amd64`, `linux/arm64`), each built natively. Not run on macOS by its author.
+
+Same voice (with `--real-voice=second`, so in the container): the real voice's same-voice check, set as the product's lamp-voice.service sets it
+(`LAMP_SAME_VOICE_MODEL`, `LAMP_SAME_VOICE_FOR=services`, `LAMP_JOIN_SAME_VOICE=on`). The voice starts `lamp-same-voice` beside itself, which
+prints each line it answered (CAM++, 3D-Speaker, pure Rust), and a line whose voice is plainly not the conversation's is no part of it; one
+person's cut words join. It shows only with two voices in the room: with one speaker the lamp answers as without it. The model (about 30 MB) is
+not in the image or the repository: it is fetched once, on first use, from the product's pinned release (`deploy/product/models.json`: size and
+SHA-256 checked) into the lamp's `models` folder (`--models DIR`; the launcher keeps it in `$LAMPOS_VIRTUAL_HOME/models`). If the model or the program cannot be had, the lamp says so and the voice runs without the check. Nothing about a voice is
+written: the prints stay in the voice's memory and go with it.
+
+Take a look (the real voice with the camera grant and `--camera`; in the container `--body mujoco` gives it): the voice is given the stand-in eyes'
+socket (`DIR/eyes.sock`), so it offers take a look, and takes the look's picture as a lamp's voice does, the first `camera/image` frame after the
+head settles (#10152). lamp-sim's stand-in eyes (`crates/sim/src/eyes.rs`) say those frames with the eyes' own code (`lamp_eyes::camera_image`):
+while the camera is permitted, each new picture of the lamp's camera (`DIR/sight.jpg`, the MuJoCo head camera's while the voice permits it) is
+written to `DIR/run/lampos-eyes-image/camera.jpg` and said on `camera/image` by `eyes`. A desktop has no `/run` of the lamp's, and the container runs
+the voice as `lamp`: `DIR/run` stands for it. The voice reads it only when built with its `sim-paths` feature (the image, the native bundle and
+`tools/virtual-lamp-voice.sh` build it so; by hand, `cargo build --release -p lamp-voice --features sim-paths`) and told the folder
+(`LAMP_SIM_RUN_DIR=DIR/run`); it keeps its still in `DIR/run/lampos-voice/look.jpg`. A product build has no `sim-paths` and reads only `/run`.
+Either says once at start, in its journal, a `LAMP_SIM_RUN_DIR` it does not take: a `sim-paths` voice one it refuses (not absolute, with `..`, or
+making a path longer than 200 bytes) and the `/run` paths it uses instead; a product build that the variable is ignored, as it has no sim paths.
+
+Policy: the real `lamp-policy` runs beside `lamp-skills` with the product unit's arguments (`--hello --act hello --gate --hello-by-rule --rules`). It
+answers one thing, Welcome back's hello, by hard rules in code (never over talk, 20 minutes between hellos, one an hour to a person, the people's quiet-hours
+rules), so the virtual lamp says its hello on arrival when a lamp would. Every other skill acts at once and asks nothing (`LAMP_SKILLS_ASK=skip`, as on a lamp).
+The judge model, which a lamp asks in shadow, is not here: its key is the product's alone, the key file is a placeholder (in the container's private folder, never
+a key, never sent) and the judge's address is a closed port on this computer, so nothing leaves it; the judge's question fails and is logged. The decisions are
+on `policy/decisions`, the log in the container's private folder.
+
+A lamp with no relay key talks with Phonon, a voice with no key (not started with a relay key, where the real voice speaks, or on a silent unattended run, `LAMP_SIM_SPEAKER=silent`): the image holds `lamp-phonon` (the product's binary, `crates/phonon`, pure Rust, built for the machine the image is built on), and the entrypoint starts it as `lamp-phonon.service` does: the voice's choice (`Freya`, or `LAMPOS_PHONON_VOICE=Name`), one tensor thread, and a ceiling of 600 MB (the unit's `MemoryMax`; a container has no cgroup of its own here, so the entrypoint ends the process above it and starts it again, at most five starts). The first start fetches the model (about 65 MB, from its pinned Hugging Face commit, each file checked against its pinned SHA-256) into `$LAMPOS_VIRTUAL_HOME/phonon`, so later starts do not fetch. lamp-sim is told its socket (`LAMP_SIM_PHONON_SOCKET`); the STAND-IN voice then makes each line it is asked to say through `lamp-phonon` and puts the sound on `speaker1/play` at the clock's pace, which the page plays as it plays the real voice. So a lamp with no key really talks: a program's `say` is heard in the browser. Until `lamp-phonon` has first served (the first start downloads the voice), a `say` is not spoken and answers `dropped` with `not ready: downloading the voice`, and the launcher says so once before that first start. Afterwards, for a line it cannot say, and if the container gives `lamp-phonon` up (five failed starts), the stand-in speaks as before (the host's engine, else a silent wait as long as the line). The real voice (a relay key) keeps the relay's speech: this is the keyless lamp's voice. Phonon speaks English only. Measured on an x86_64 Linux server, 10 Dec 2026 (the files are in `dev/tests/phonon-sim-run-2026-12-10/`, named for each figure): the first start fetched the model in 30.0 s (`direct-run.txt`) and 31.5 s (`container-phonon.log`), n=2, both from an empty state folder; in the direct run each file's size and SHA-256 were checked against its pin by the script, 64,512,352 bytes for the weights, all three equal (`direct-run.txt`); a short line's first sound came 149 to 163 ms after the ask (n=4: three direct tries, one through the stand-in voice) and a longer one's at 360 to 368 ms (n=4 the same way) (`direct-run.txt`, `container-run.txt`), at a real-time factor of 0.25 to 0.26 (n=6 direct tries, `direct-run.txt`); `lamp-phonon` peaked at 225,408 kB (n=1 run) against the 614,400 kB ceiling (`container-run.txt`); and the page's audio socket received every block of both lines, 2.16 s and 5.60 s of speech (n=1 each, `container-run.txt`). A lamp's Arm board is slower than that server: its figures are not these.
+
+What runs today, beside lamp-sim (the entrypoint starts each as the product's unit does, with the unit's `LAMP_*` lines it can use; the lines left out are named in the entrypoint's comments and in PR #9474): the lamp's 45 built-in skills are installed (`lamp-skills install`, as lamp-update does) and `lamp-skills` serves them, so the voice offers them through `use_skill`; `lamp-actions` is the executive, which offers the voice's light functions (`set_light`, `light_colour`) while the ring's owner says what it shows, and `lamp-schedule` keeps timers and reminders (`set_timer`, `set_reminder`), which the voice says when due. lamp-sim sets the voice's matching switches (`LAMP_USE_SKILL`, `LAMP_SKILLS_DIR`, `LAMP_ACTIONS_DIR`, the `LAMP_SCHEDULE_*` ones) only when the entrypoint passes `--services-outside`, that is when it started those three; tests read `deploy/product/lamp-voice.service` and fail when a switch differs. Not run: lamp-eyes' `who.sock` (who was here), the mood service (the voice's mood goes straight to the body's socket), linked services, updates, apps and setup; and the unit lines for a task network, an unplug socket and the lamp's unprompted nudges (`LAMP_NUDGES_PRESENT`, `LAMP_YAWN_SOONER`, `LAMP_DESK_TIME`, `LAMP_NOTICING_BY_DEFAULT`), none of which a demo container has behind it.
+
+The container also runs `lamp-expression` as its unit does, with the body's `LAMP_EXPRESSION_BODY` and the voice's `LAMP_EXPRESSION_OUT`. Expression moves the lamp only while the voice runs (a relay key set): without one it only says `expression/state`. With the voice, on its own, at rest, the head breathes (every 5.2 s) and drifts a little every 30 to 90 s; it sleeps from 23:00 to 06:00 in the system's zone or after 15 minutes with nobody, with a small stretch on waking; it takes small poses while it listens, thinks and speaks, leans into a hand on the head, and says `expression/state`, the clock `lamp.light()` asks by. Left out: `LAMP_UNPLUG` and the energy level. Without the voice nothing draws its light cues (`expression/light`).
+
+**Parity limit (8 Dec).** The developer kit's silent programs were compared with a real lamp's on this container with no relay key: 16 and 17 of 21 matched in two runs. With a key the lamp also moves on its own (the breath, the drift, the sleep above), and how close it stays to a real lamp then has not been measured.
+
+**The nightly image (8 Dec, for CI only).** At 02:30 GMT+7 the image workflow builds `lamp-voice`'s tree, checks that it holds no key, token or credential (`tools/virtual-lamp/no-keys-check.sh`, also run on a pull request's build) and pushes `ghcr.io/autonomous-ai/lampos-virtual:nightly` and `:nightly-<first 10 characters of the commit>`. A CI job pulls the sha tag or the digest. No lamp pulls it, and no `latest` is published.
+
+**The public image (8 Dec).** `ghcr.io/autonomous-ai/lampos-virtual-lamp`, `:stable` (lite) and `:stable-full`, is built at 22:00 GMT+7 only from the commit of the build on the stable feed, smoke-tested and checked for keys (`.github/workflows/lampos-virtual-image-public.yml`). The launcher pulls `:stable` unless you built your own image or name one in `LAMPOS_VIRTUAL_IMAGE`. Until a build with the two images is promoted, and until the package is public, the pull fails: use `--build`.
 
 ### The panel and the reach map
 The virtual lamp's page reads the same reach map its body does (the run folder's `reach-map.json`, given to the page as `--reach-map`). Each Joints row
@@ -219,17 +313,18 @@ it answers `app push is not on this lamp`, on purpose. Root's apps helper (`lamp
 unit under its own user, and the container has no systemd and runs as one user, so lamp-control is started without the helper's socket.
 Skills push as on a lamp (`lamp skill push`, `lamp skill list`); an app is tried on a lamp.
 
-A pushed skill runs in the container only on a lamp with NO relay key: the entrypoint then starts `lamp-skills` and `lamp-tasks`, and a
+A pushed skill runs in the container only on a lamp with NO relay key: the entrypoint then starts `lamp-tasks` and gives the one `lamp-skills` its tasks socket (the skills' task socket is given only there), and a
 `run` step's script runs with no fence (Docker refuses the namespace fence a lamp gives it; the container is the boundary, so push only
-code you would run in it). With a key the start says run steps are off and why. Its line is said by the stand-in voice; agent tasks
-(`do.task`) from a skill don't run here ([tasks.md](tasks.md), "No fence in the virtual lamp").
+code you would run in it). With a key the start says run steps are off and why. Its line is said by the stand-in voice; an agent task
+(`do.task`) from a skill is handed to lamp-tasks, which refuses it in words and starts nothing: the container has no Hermes wrapper to
+run it through ([tasks.md](tasks.md), "A skill's task on the lamp's Hermes"; "No fence in the virtual lamp").
 
 Think fast (`lm fast`, `lamp.think_fast`) on a lamp with no key is a stand-in, said at start: no model is asked, and every prompt gets
-the one line `Time for a short walk.` (`lm sim`'s), on the socket a real lamp serves it on.
+the one line `Time for a short walk.` (`lm sim`'s), after 0.8 s as a model takes, on the socket a real lamp serves it on.
 
 Think slow (`lm slow`, `lamp.think_slow`) is a stand-in there too: no agent runs and nothing is said. The stand-in answers the task sockets
-the kit's bridge asks, so the bridge's own `think/slow/events` go queued, starting, working and, after 3 s, finished with
-`Sunny tomorrow, 24 C.`; `tasks/call` `targets` names the engine `stand-in`.
+the kit's bridge asks, so the bridge's own `think/slow/events` go queued, starting, working and, after 3 s, finished with a
+fixed made-up plan of some 50 words (`Here is a stand-in plan, …`, `lm sim`'s); `tasks/call` `targets` names the engine `stand-in`.
 
 ### A MuJoCo body (`--body mujoco`, 1 Dec)
 `tools/virtual-lamp.sh --body mujoco` (Linux; the container later) replaces lamp-sim's own body model with MuJoCo (`tools/mujoco`): the lamp's

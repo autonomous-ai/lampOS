@@ -115,6 +115,7 @@ pub(super) fn request_of(command: &ProviderInput) -> u64 {
         | ProviderInput::Audio { request, .. }
         | ProviderInput::End { request, .. }
         | ProviderInput::Called { request, .. }
+        | ProviderInput::Voiced { request, .. }
         | ProviderInput::Paused { request, .. }
         | ProviderInput::PauseJoin { request, .. }
         | ProviderInput::StopWords { request, .. }
@@ -123,9 +124,10 @@ pub(super) fn request_of(command: &ProviderInput) -> u64 {
         | ProviderInput::SetupInput { request, .. }
         | ProviderInput::Onboarding { request, .. }
         | ProviderInput::TurnOpened { request, .. }
+        | ProviderInput::LookHeld { request, .. }
+        | ProviderInput::LookLetGo { request, .. }
         | ProviderInput::WalkUnderWay { request, .. }
         | ProviderInput::LongMakeHeard { request, .. }
-        | ProviderInput::WokenByName { request, .. }
         | ProviderInput::Written { request, .. }
         | ProviderInput::Reminder { request, .. } => *request,
     }
@@ -194,6 +196,7 @@ impl Routes {
 
     /// Whether a second route's worker runs at all, standing by or as the
     /// only voice: the one that answers texts (`crate::messages`).
+    #[cfg(test)]
     pub(super) fn has_second(&self) -> bool {
         matches!(self, Self::Live { standby: Some(_) } | Self::SecondOnly(_))
     }
@@ -355,8 +358,7 @@ pub(super) const SECOND_ONLY_LINE: &str = "lamp-voice: the voice route is second
 
 /// The `worker second` arguments: the Live worker's, its configuration
 /// first, then the second route's, then the route's own flags (`--wait-cue`
-/// with `LAMP_SECOND_WAIT_CUE=on`, `--down-line` with
-/// `LAMP_SECOND_DOWN_LINE=on`, `--only-voice` with `LAMP_VOICE_ROUTE=second`,
+/// and `--down-line` always, `--only-voice` with `LAMP_VOICE_ROUTE=second`,
 /// `--gemini-chat` and `--gemini-speech` with `LAMP_SECOND_CHAT=gemini` and
 /// `LAMP_SECOND_SPEECH=gemini`, `RouteFlags`), then its flags but
 /// `--keep-link` and `--wait-for-room`, which are for Gemini's link.
@@ -1039,7 +1041,6 @@ mod tests {
             over_the_lamps_voice: false,
             heard_of_cut: None,
             soft_lead_us: 0,
-            language: None,
         }
     }
 
@@ -1136,6 +1137,7 @@ mod tests {
             ChatRoute::Gemini,
             ChatRoute::OpenRouter,
             ChatRoute::DeepSeek,
+            ChatRoute::Agent,
         ] {
             for search in [
                 None,
@@ -1403,7 +1405,8 @@ mod tests {
     }
 
     /// The Gemini switches are on with `gemini` and off unset or empty;
-    /// anything else is refused at start. The two older ones keep `on`.
+    /// anything else is refused at start. The wait's sound and the down
+    /// line are always on.
     #[test]
     fn the_second_routes_switches_are_read_and_a_wrong_one_refused() {
         let flags = |pairs: &'static [(&'static str, &'static str)]| {
@@ -1414,42 +1417,19 @@ mod tests {
                     .map(|(_, value)| OsString::from(*value))
             })
         };
-        assert_eq!(flags(&[]), Ok(RouteFlags::default()));
+        let always = RouteFlags {
+            wait_cue: true,
+            down_line: true,
+            ..RouteFlags::default()
+        };
+        assert_eq!(flags(&[]), Ok(always));
         assert_eq!(
-            flags(&[
-                ("LAMP_SECOND_CHAT", "gemini"),
-                ("LAMP_SECOND_SPEECH", ""),
-                ("LAMP_SECOND_WAIT_CUE", "on"),
-                ("LAMP_SECOND_DOWN_LINE", "yes"),
-            ]),
+            flags(&[("LAMP_SECOND_CHAT", "gemini")]),
             Ok(RouteFlags {
-                wait_cue: true,
                 chat: Some(ChatRoute::Gemini),
-                ..RouteFlags::default()
+                ..always
             })
         );
-        // One voice per lamp: each value picks its voice (#1712).
-        for (value, voice) in [
-            ("gemini", SpeechRoute::Gemini),
-            ("elevenlabs", SpeechRoute::ElevenLabs),
-            ("openai", SpeechRoute::OpenAi),
-        ] {
-            let route = RouteFlags::from_values(|name| {
-                (name == "LAMP_SECOND_SPEECH").then(|| OsString::from(value))
-            })
-            .unwrap();
-            assert_eq!(route.speech, Some(voice), "{value}");
-            let given: Vec<String> = route
-                .flags()
-                .iter()
-                .map(|flag| (*flag).to_owned())
-                .collect();
-            assert_eq!(
-                RouteFlags::take(&given).0,
-                route,
-                "{value} goes to the worker"
-            );
-        }
         assert_eq!(
             flags(&[
                 ("LAMP_SECOND_CHAT", "openrouter"),
@@ -1458,7 +1438,7 @@ mod tests {
             Ok(RouteFlags {
                 chat: Some(ChatRoute::OpenRouter),
                 search: Some(SearchRoute::OpenRouter),
-                ..RouteFlags::default()
+                ..always
             })
         );
         assert_eq!(
@@ -1469,7 +1449,7 @@ mod tests {
             Ok(RouteFlags {
                 chat: Some(ChatRoute::DeepSeek),
                 search: Some(SearchRoute::DeepSeek),
-                ..RouteFlags::default()
+                ..always
             })
         );
         assert_eq!(
@@ -1477,14 +1457,16 @@ mod tests {
             Ok(Some(SearchRoute::Exa))
         );
         for (name, value, words) in [
-            ("LAMP_SECOND_CHAT", "on", "gemini, openrouter, deepseek"),
+            (
+                "LAMP_SECOND_CHAT",
+                "on",
+                "gemini, openrouter, deepseek, agent",
+            ),
             (
                 "LAMP_SECOND_CHAT",
                 "DeepSeek",
-                "gemini, openrouter, deepseek",
+                "gemini, openrouter, deepseek, agent",
             ),
-            ("LAMP_SECOND_SPEECH", "Gemini", "gemini, elevenlabs, openai"),
-            ("LAMP_SECOND_SPEECH", "polly", "gemini, elevenlabs, openai"),
             ("LAMP_SECOND_SEARCH", "google", "deepseek, openrouter, exa"),
         ] {
             let why =
@@ -1748,6 +1730,7 @@ mod tests {
             look: false,
             search: false,
             quoted: false,
+            look_of: None,
         }
     }
 

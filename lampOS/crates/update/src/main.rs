@@ -70,18 +70,21 @@ harness-install run by lamp-update-harness.service, which a `serve` round starts
         LAMP_HARNESS_AT_ONBOARDING=on while Harness is missing (#5197): harness-on's
         install alone, through the manifest the round pinned if it named one (its sha256
         checked first), recorded for update/status; no Harness at boot, no daemon. Then
-        Hermes after it (on by default on a product lamp, LAMP_HERMES_ON_LAMP=off
-        turns it off), pinned, as lampos, only in its quiet window and watched by
+        Hermes after it, pinned, as lampos, only in its quiet window and watched by
         serve while it runs (#5978); with LAMP_HERMES_SKILLS (on by default on a
         product lamp), its namespace shows lamp-skills' socket (#6128); with
-        LAMP_SKILL_TASKS=on, lamp-control's control socket alone (#6306). Then OpenClaw
-        after Hermes (on by default on a product lamp, LAMP_OPENCLAW_ON_LAMP=off turns
-        it off; off with Harness off): a pinned Node 24 and the pinned openclaw package,
+        lamp-control's control socket alone (#6306). Then OpenClaw
+        after Hermes (off with Harness off): a pinned Node 24 and the pinned openclaw package,
         as lampos, in the same namespace and the same window, taking turns with Hermes,
         with its gateway lamp-openclaw-gateway.service on loopback, enabled and always
         on while the switch is (disabled and stopped with it off); with
         LAMP_OPENCLAW_SKILLS (on by default on a product lamp) its namespace shows
-        lamp-skills' socket (#6226).
+        lamp-skills' socket (#6226). Then Codex and Claude Code, each only when the
+        app's tap asked for it with LAMP_CODEX_ON_LAMP / LAMP_CLAUDE_ON_LAMP `tap`
+        (off by default; npm runs on OpenClaw's Node, there under Harness): the
+        pinned npm package as lampos into its own folder, its wrapper in
+        /usr/local/bin (#9646, #9647);
+        with the switch off, taken out, its folder with it.
 agents-preinstall  on an image being built, in its root after install --setup on
         (#7274): Harness, Hermes and OpenClaw as a round on a product lamp would ask
         for them (each missing one's ask written as the round writes it, OpenClaw's
@@ -148,6 +151,8 @@ manifest  writes DIR/manifest.json for the binaries in --binaries, the units of
           carried, and N is then at least 4.
 sign      writes the signed envelope (lampos-manifest.json) for a manifest, with a
           private key: an unencrypted PKCS#8 Ed25519 key in base64.
+product-skills writes into --out the skill folders a lamp gets from --skills
+          (lampOS/skills), as a round places them: for the native virtual lamp's bundle.
 public-key prints the public key of a private key, in base64: what a lamp is given.
 
 check and once end with 0 when up to date, switched, or only saying what they would
@@ -188,6 +193,7 @@ fn main() -> ExitCode {
         "writer-refresh" => writer_refresh(&options),
         "check-units" => return check_units(&options),
         "manifest" => make_manifest(&options),
+        "product-skills" => write_product_skills(&options),
         "sign" => sign(&options),
         "public-key" => public_key(&options),
         _ => return usage(),
@@ -297,6 +303,24 @@ fn settings_switches(choice: Option<&std::ffi::OsStr>, self_switch: bool) -> (bo
         lamp_update::apply::on(choice.and_then(std::ffi::OsStr::to_str)),
         choice.is_none() && self_switch,
     )
+}
+
+fn write_product_skills(options: &BTreeMap<String, String>) -> Result<(), String> {
+    known(options, &["skills", "out"])?;
+    let bundle = lamp_update::product_skills::make(
+        Path::new(wanted(options, "skills")?),
+        install::PRODUCT_SKILLS,
+    )
+    .map_err(|error| error.to_string())?;
+    let out = Path::new(wanted(options, "out")?);
+    for file in &bundle.files {
+        let at = out.join(&file.path);
+        fs::create_dir_all(at.parent().ok_or("a skill file with no folder")?)
+            .and_then(|()| fs::write(&at, &file.text))
+            .map_err(|error| format!("{}: {error}", at.display()))?;
+    }
+    println!("{} skills", bundle.skills.len());
+    Ok(())
 }
 
 fn make_manifest(options: &BTreeMap<String, String>) -> Result<(), String> {
@@ -1194,10 +1218,9 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
     let hermes = {
         use lamp_update::hermes_install as hermes;
         let acts = config.apply && command == "serve";
-        // On by this build's default on a product lamp (PRODUCT_DEFAULT true, the product owner's
-        // decision, 10 Nov, with the first builder's schedule: crate::hermes_schedule);
-        // LAMP_HERMES_ON_LAMP=off turns it off, and another lamp needs `on`. Its skills switch
-        // (#6128) the same way; a skill's tasks (#6306) and the one run path (#6685) as
+        // Always on (the product owner's decision, 10 Nov, with the first builder's
+        // schedule: crate::hermes_schedule). Its skills switch
+        // (#6128) the product's default; a skill's tasks (#6306) and the one run path (#6685) as
         // lamp-update's switches read them (#6607). All in crate::preinstall::wanted.
         let (wanted, shown) = agents.hermes;
         if acts && wanted && harness.is_none() {
@@ -1221,9 +1244,8 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
     let openclaw = {
         use lamp_update::openclaw_install as openclaw;
         let acts = config.apply && command == "serve";
-        // On by this build's default on a product lamp (PRODUCT_DEFAULT true: beside Hermes,
-        // the default engine, under Harness, #6498); LAMP_OPENCLAW_ON_LAMP=off turns it off, and
-        // another lamp needs `on`. Its skills switch is read the same way, and the one run path
+        // Always on, beside Hermes, the default engine, under Harness (#6498). Its skills
+        // switch is read as the product's default, and the one run path
         // (#6685) as Hermes's. All in crate::preinstall::wanted.
         let (wanted, shown) = agents.openclaw;
         if acts && wanted && harness.is_none() {
@@ -1243,7 +1265,7 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
     };
     // One agent gateway at a time (crate::gateway_keeper): OpenClaw's only
     // while OpenClaw is the lamp's default agent (#8105,
-    // LAMP_OPENCLAW_GATEWAY_BY_DEFAULT), Hermes's API gateway (Hermes direct,
+    // LAMP_HERMES_GATEWAY), Hermes's API gateway (Hermes direct,
     // LAMP_HERMES_GATEWAY) only while Hermes is; with Hermes's on, OpenClaw's
     // follows the default as well. One thread keeps both: every KEEP_EVERY
     // it asks lamp-tasks once, stops the unwanted gateway, then starts the
@@ -1256,8 +1278,7 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
     // file restarts lamp-update (switches::restart_for).
     let hermes_gateway_switch = switches.hermes_gateway;
     let hermes_gateway = matches!(hermes, Some((true, _))) && hermes_gateway_switch;
-    let gateway_by_default = matches!(openclaw, Some((true, _)))
-        && (switches.gateway_by_default || hermes_gateway_switch);
+    let gateway_by_default = matches!(openclaw, Some((true, _))) && hermes_gateway_switch;
     let tasks_app_socket = config
         .root
         .join(lamp_update::openclaw_install::TASKS_APP_SOCKET.trim_start_matches('/'));
@@ -1266,7 +1287,7 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
         use lamp_update::{gateway_keeper, openclaw_install as openclaw};
         if gateway_by_default {
             say(
-                "OpenClaw's gateway runs only while OpenClaw is the lamp's agent (LAMP_OPENCLAW_GATEWAY_BY_DEFAULT)",
+                "OpenClaw's gateway runs only while OpenClaw is the lamp's agent (LAMP_HERMES_GATEWAY)",
             );
         }
         if hermes_gateway {
@@ -1312,15 +1333,22 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
             ));
         }
     }
+    // Codex and Claude Code (#9646, #9647): on only with their switch `tap`
+    // (`switches.taps`: lamp-update's environment, else the carried
+    // /etc/lampOS/update.env) and OpenClaw on for this `serve` (its Node;
+    // always on under Harness), by a `serve` that acts; installed only on
+    // the app's tap, never by a round on its own.
+    let taps = switches
+        .taps
+        .map(|on| on && matches!(openclaw, Some((true, _))));
     // Hermes's schedule (#5978): each install watched while it runs, the
     // voice heard from the start, so speech freezes it and a lost privacy
     // reading stops it; one watch for Hermes's and OpenClaw's both (#6226).
     let hermes_watch = (matches!(hermes, Some((true, _))) || matches!(openclaw, Some((true, _))))
         .then(|| lamp_update::hermes_schedule::Watcher::start(&bus_root, &records));
-    // The lamp's agents for the app (#6240): LAMP_APP_ENGINES, as read above
-    // (#6607). Hermes's state on update/status, and the app's tap heard beside
+    // The lamp's agents for the app (#6240). Hermes's state on update/status, and the app's tap heard beside
     // the app's checks.
-    let engines = switches.engines.then(|| lamp_update::engines::Engines {
+    let engines = lamp_update::engines::Engines {
         root: config.root.clone(),
         hermes_on: matches!(hermes, Some((true, _))),
         frozen: hermes_watch
@@ -1332,9 +1360,13 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
         // V2's ask of 12 Nov): on as its install is (its switch, Harness's).
         openclaw_on: matches!(openclaw, Some((true, _))),
         openclaw_pending: Default::default(),
+        taps: taps.map(|on| lamp_update::engines::Tap {
+            on,
+            pending: Default::default(),
+        }),
         harness: Default::default(),
-    });
-    if let Some(engines) = &engines {
+    };
+    {
         // Every other engine the lamp's Harness has (the lead's rule of 12
         // Nov: the list is Harness's, never a fixed two), looked at on a
         // thread of its own every five minutes (`HARNESS_LOOK_EVERY`), only by a `serve` that acts.
@@ -1354,45 +1386,16 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
             ))
         });
     }
-    // One agent namespace for every engine Harness reports (#6510 Part 1,
-    // step 1): only with lamp-update's own LAMP_AGENT_NS=on (no product unit
-    // sets it), by a `serve` that acts, beside the look at Harness's engines
-    // (LAMP_APP_ENGINES=on) that says which; the namespace shows what
-    // Hermes's does (its skills and tasks switches).
-    let agent_ns = {
-        use lamp_update::agent_ns::rounds;
-        let wanted = config.apply
-            && command == "serve"
-            && rounds::on(std::env::var(rounds::SWITCH).ok().as_deref());
-        if wanted && engines.is_none() {
-            say(&format!(
-                "the agent namespace for every engine: off, as {} (the look at Harness's engines) is off",
-                lamp_update::engines::SWITCH
-            ));
-        }
-        if wanted && harness.is_none() {
-            say("the agent namespace for every engine: off, as Harness before the sign-in is off");
-        }
-        match (wanted, &engines, hermes) {
-            (true, Some(engines), Some((_, shown))) if harness.is_some() => {
-                Some((engines.harness.clone(), shown))
-            }
-            _ => None,
-        }
-    };
     // `update/status` (#2194): where each round is, and how the last ended,
     // only for a round that acts; Harness's record looked at often only
     // with its switch on.
     // Held in a cell: the round's phase and target both tell it (#5473).
-    // What the agent namespace's rounds last said, so a line that stays
-    // true is said once (#6510).
-    let mut agent_ns_said = lamp_update::agent_ns::rounds::Said::default();
     let telling = std::cell::RefCell::new(config.apply.then(|| {
         lamp_update::status::Telling::start(
             &bus_root,
             &records,
             harness.is_some(),
-            engines.clone(),
+            Some(engines.clone()),
             &mut say,
         )
     }));
@@ -1513,10 +1516,7 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
                 })
                 // The app's tap (#6240): a recent failure does not hold it.
                 .map(|window| {
-                    if engines
-                        .as_ref()
-                        .is_some_and(lamp_update::engines::Engines::pending)
-                    {
+                    if engines.pending() {
                         hermes_schedule::Window::Asked
                     } else {
                         window
@@ -1535,9 +1535,7 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
                     window,
                     &mut say,
                 );
-                if let Some(engines) = &engines {
-                    engines.settle(&records);
-                }
+                engines.settle(&records);
                 // Hermes's gateway after Hermes's own step (LAMP_HERMES_GATEWAY).
                 if let (true, Some(wanted)) = (hermes_gateway, hermes_gateway_wanted) {
                     lamp_update::hermes_gateway::after_round(
@@ -1561,10 +1559,7 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
                 })
                 // The app's tap (#6240): a recent failure does not hold it.
                 .map(|window| {
-                    if engines
-                        .as_ref()
-                        .is_some_and(lamp_update::engines::Engines::openclaw_pending)
-                    {
+                    if engines.openclaw_pending() {
                         hermes_schedule::Window::Asked
                     } else {
                         window
@@ -1582,25 +1577,41 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
                     window,
                     &mut say,
                 );
-                if let Some(engines) = &engines {
-                    engines.settle_openclaw(&records);
-                }
+                engines.settle_openclaw(&records);
             }
-            // Every other engine Harness says is installed, after Hermes's
-            // and OpenClaw's own installers (#6510): its wrapper, the
-            // namespace script and its home, written again when not there.
-            if let Some((look, shown)) = &agent_ns {
-                let look = look.lock().unwrap_or_else(|e| e.into_inner()).clone();
-                lamp_update::agent_ns::rounds::after_round(
+            // Codex and Claude Code after OpenClaw (#9646, #9647): only a
+            // tap the round has not taken up yet installs one; its window
+            // is then `Asked`, never while the setup walk is under way.
+            for (engine, on) in lamp_update::tap_install::ENGINES.into_iter().zip(taps) {
+                use lamp_update::hermes_schedule;
+                if !on || hermes_watch.is_none() {
+                    continue;
+                }
+                let asked = engines.tap_pending(engine);
+                let window = hermes_schedule::window(&hermes_schedule::Moment {
+                    walk_under_way: lamp_update::walk::under_way(&config),
+                })
+                .map(|window| {
+                    if asked {
+                        hermes_schedule::Window::Asked
+                    } else {
+                        window
+                    }
+                });
+                // Hermes's skills and tasks switches, as read for Hermes's
+                // gateway: the namespace shows the lamp's sockets by them.
+                lamp_update::tap_install::after_round(
                     &config.root,
-                    &look,
-                    *shown,
-                    &mut agent_ns_said,
-                    &mut lamp_update::agent_ns::rounds::lampos_ids,
-                    &mut lamp_update::agent_ns::wrapper::login_finds,
-                    &mut lamp_update::agent_ns::wrapper::login_programs,
+                    &records,
+                    engine,
+                    asked,
+                    agents.hermes.1,
+                    &mut systemd,
+                    lamp_update::records::unix_ms(),
+                    window,
                     &mut say,
                 );
+                engines.settle_tap(&records, engine);
             }
         }
         if matches!(hermes, Some((false, _)))
@@ -1628,6 +1639,26 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
                 &mut systemd,
                 &mut say,
             );
+        }
+        // Codex or Claude Code off (#9646, #9647): what an install left is
+        // taken out by the one-shot, its folder with it (the disk freed).
+        if openclaw.is_some()
+            && !matches!(
+                outcome,
+                Outcome::Unreachable(_) | Outcome::SelfSwitched { .. } | Outcome::Climbs { .. }
+            )
+        {
+            for (engine, on) in lamp_update::tap_install::ENGINES.into_iter().zip(taps) {
+                if !on {
+                    lamp_update::tap_install::after_round_off(
+                        &config.root,
+                        &records,
+                        engine,
+                        &mut systemd,
+                        &mut say,
+                    );
+                }
+            }
         }
         let kept = lamp_update::first_update::kept(before_setup, &outcome);
         if let Some(telling) = telling.borrow_mut().as_mut() {

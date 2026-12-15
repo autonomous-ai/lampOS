@@ -16,7 +16,7 @@
 //! The qualification, the shortest tap and the gap are settings
 //! ([`HeadTiming`]), to be sized from a recording of the lamp's own pads.
 //!
-//! With `LAMP_HEAD_PET` on ([`TouchEngine::set_head_pet`], #3997, Part of
+//! With pets told apart ([`TouchEngine::set_head_pet`], #3997, Part of
 //! #4133), a hand petting the head, its pads taking turns alone, is told
 //! apart and said on `controls/pet` ([`HeadPet`]), never as a gesture of
 //! `controls/touch`. That contact asks no sleep and holds nothing from then
@@ -68,7 +68,7 @@ pub const PET_RESTING_US: u64 = 400_000;
 /// While a pet lasts, it is said again at most this often (ten a second).
 pub const PET_EVERY_US: u64 = 100_000;
 
-/// What a head hand kept [`HEAD_SLEEP_US`] asks with `LAMP_HEAD_PET` on
+/// What a head hand kept [`HEAD_SLEEP_US`] asks with pets told apart
 /// (#3997, #4133).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HoldSleeps {
@@ -78,18 +78,9 @@ pub enum HoldSleeps {
     Never,
 }
 
-/// The head's sleep with `LAMP_HEAD_PET` on: one line to change when
+/// The head's sleep with pets told apart: one line to change when
 /// #4133's design is agreed on a lamp.
 pub const HEAD_PET_HOLD: HoldSleeps = HoldSleeps::PetOnly;
-
-/// The switch, read by Controls when it serves the head (#3997).
-pub const HEAD_PET_ENV: &str = "LAMP_HEAD_PET";
-
-/// What `LAMP_HEAD_PET` asks: [`HEAD_PET_HOLD`] when it is exactly `on`,
-/// and nothing otherwise, unset as on every lamp today.
-pub fn head_pet(value: Option<&str>) -> Option<HoldSleeps> {
-    (value == Some("on")).then_some(HEAD_PET_HOLD)
-}
 
 /// The head's timing, from the touch pins file (`head_qualify_ms`,
 /// `head_tap_min_ms`, `head_gap_ms`), each defaulting to the constants above.
@@ -275,7 +266,7 @@ pub struct StripSample {
 pub struct TouchOutput {
     pub events: Vec<TouchEvent>,
     pub state: TouchState,
-    /// `controls/pet`, only with `LAMP_HEAD_PET` on: left out when empty, so
+    /// `controls/pet`, only with pets told apart: left out when empty, so
     /// a replay's frames are as before.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pets: Vec<HeadPet>,
@@ -570,7 +561,7 @@ struct Head {
     /// This contact overlapped a push: it asks nothing more.
     spoiled: bool,
     timing: HeadTiming,
-    /// `LAMP_HEAD_PET`: none when off ([`TouchEngine::set_head_pet`]).
+    /// Pets: none when not told apart ([`TouchEngine::set_head_pet`]).
     pet: Option<HoldSleeps>,
     /// This contact's pet, as [`Pet`] counts it.
     petting: Pet,
@@ -837,6 +828,9 @@ pub struct TouchEngine {
     /// [`lamp_msgs::SHUTDOWN_SWITCH`] on: the primary button held 5 s or
     /// more asks to turn the lamp off, not for the mute ([`Self::set_shutdown`]).
     shutdown: bool,
+    /// [`lamp_msgs::SETUP_PRESS_SWITCH`] on: the reset pinhole let go after 1
+    /// to 4 s asks for setup's hotspot ([`Self::set_setup_press`]).
+    setup_press: bool,
     head_evidence: lamp_ipc::action_evidence::Reporter,
     strip_evidence: lamp_ipc::action_evidence::Reporter,
 }
@@ -901,6 +895,7 @@ impl TouchEngine {
             state_sequence: 0,
             rejected_inputs: 0,
             shutdown: false,
+            setup_press: false,
             head_evidence: Default::default(),
             strip_evidence: Default::default(),
         })
@@ -913,12 +908,20 @@ impl TouchEngine {
     pub fn set_shutdown(&mut self, on: bool) {
         self.shutdown = on;
     }
+    /// With the setup press's switch on (`docs/setup.md`), the reset pinhole
+    /// let go after [`lamp_msgs::SETUP_PRESS_FROM_US`], before
+    /// [`lamp_msgs::SETUP_PRESS_UNDER_US`], asks for
+    /// [`TouchIntent::OpenSetup`]: a tap of the reset. Off, as any release
+    /// under 5 s, it asks for nothing.
+    pub fn set_setup_press(&mut self, on: bool) {
+        self.setup_press = on;
+    }
     /// Whether the body feels the head being pushed by hand now. A head
     /// contact that overlaps a push asks for nothing more (#711).
     pub fn set_head_pushed(&mut self, pushed: bool) {
         self.head.pushed = pushed;
     }
-    /// `LAMP_HEAD_PET` (#3997): with `Some`, a hand petting the head is said
+    /// Pets (#3997): with `Some`, a hand petting the head is said
     /// on `controls/pet`, and a kept hand's sleep is as `hold` says. With
     /// `None`, the default, the head is exactly as before.
     pub fn set_head_pet(&mut self, hold: Option<HoldSleeps>) {
@@ -1081,17 +1084,24 @@ impl TouchEngine {
                 && let Some(contact) = button.observe(active, at)?
             {
                 let held = at - contact.began;
-                if source == TouchSource::Reset && held < RESET_HOLD_US {
+                let setup_press = source == TouchSource::Reset
+                    && self.setup_press
+                    && lamp_msgs::setup_press(held);
+                if source == TouchSource::Reset && held < RESET_HOLD_US && !setup_press {
                     continue;
                 }
                 let mut event = self.event_for(source, contact, at, now);
                 event.released_us = Some(at);
-                event.gesture = if source == TouchSource::Reset || held >= PRIMARY_HOLD_US {
+                event.gesture = if setup_press {
+                    TouchGesture::Tap
+                } else if source == TouchSource::Reset || held >= PRIMARY_HOLD_US {
                     TouchGesture::Hold
                 } else {
                     TouchGesture::Tap
                 };
-                let intent = if source == TouchSource::Reset {
+                let intent = if setup_press {
+                    TouchIntent::OpenSetup
+                } else if source == TouchSource::Reset {
                     TouchIntent::FactoryReset
                 } else if self.shutdown && held >= lamp_msgs::SHUTDOWN_HOLD_US {
                     if !lamp_msgs::shutdown_hold(held) {
