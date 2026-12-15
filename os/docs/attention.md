@@ -385,7 +385,7 @@ What the model then says is spoken like any answer. The trace has
   wait for an answer has run out, four seconds after the person stopped
   (`no_reply_after_ms`, lamp-4ace's provider file). The answer comes a
   second or so after that. On a product lamp the wait is the 8 s that
-  `LAMP_PROVIDER_PATIENCE` fills in, so the second look comes about 9 s
+  the provider worker fills in, so the second look comes about 9 s
   after the person stopped; before it, a silent request there ended at 30 s
   with its connection and the second look was dropped (the reviewer on
   #1394).

@@ -348,10 +348,9 @@ mod tests {
         // "For the services only").
         // `LAMP_TASKS_AFTER_NEWS` only picks the tool the first round must call on the line after
         // the lamp's own task news; it decides nothing about whom the voice answers (#8809).
-        const NOT_THE_GROUP: [&str; 10] = [
+        const NOT_THE_GROUP: [&str; 9] = [
             "LAMP_FIRST_OUTPUT",
             "LAMP_HEAD_TOUCH",
-            "LAMP_PROVIDER_PATIENCE",
             "LAMP_REPORTS",
             "LAMP_SAME_VOICE_FOR",
             "LAMP_SAME_VOICE_MODEL",

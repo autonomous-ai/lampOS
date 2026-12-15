@@ -1513,7 +1513,7 @@ on #6009, below): there the asker's voice; anywhere else, whoever says it.
   (`own_echo::TAIL_US`) after its latest words would have played to their
   end, and sharing at least one word with them
   (`own_echo::in_tail_with_its_words`, judged on the second route as the
-  line's words come, whether or not `LAMP_SECOND_OWN_ECHO` is on, and kept
+  line's words come, and kept
   with the waiting write: `services::line_in_echo_tail`,
   `Pending.echo_tail`, `Turn.in_echo_tail`), may be the lamp's own words
   heard back, however short: a person's "Yes, send it." shares "send it"

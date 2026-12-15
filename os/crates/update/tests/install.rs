@@ -7866,7 +7866,7 @@ fn a_lamp_set_up_before_setup_wrote_zone_env_gets_its_saved_zone_at_the_next_ins
 }
 
 /// #830: a product lamp with no link says so once and keeps going. The voice
-/// starts without one (`LAMP_START_OFFLINE`) and has the offline line
+/// starts without one and has the offline line
 /// (always, since 11 Dec), and health publishes `lamp/online` from its link
 /// Health owns the probe, and the product voice has its second route.
 #[test]
@@ -7885,11 +7885,6 @@ fn a_product_lamp_without_a_link_says_so_once_and_never_drops_speech_in_silence(
             .collect()
     };
     let voice = settings(unit("lamp-voice.service"));
-    let line = "Environment=LAMP_START_OFFLINE=on";
-    assert!(
-        voice.iter().any(|set| set == line),
-        "the voice lacks {line}"
-    );
     let health = settings(unit("lamp-health.service"));
     let start = health
         .iter()

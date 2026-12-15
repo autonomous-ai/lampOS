@@ -1494,11 +1494,11 @@ order is kept. A written turn is the same from the chat on.
   replay of the line before; the lamp's own as an echo of its answer; few
   of either as someone speaking. The route keeps the words of its latest
   answer sent to the voice, with its request, for this (`lamp_said`).
-- **With `LAMP_SECOND_OWN_ECHO=on`, the lamp's own words heard back are
-  held as its echo** (off unless set; #2997; `second_provider/own_echo.rs`).
+- **The lamp's own words heard back are
+  held as its echo** (#2997, `second_provider/own_echo.rs`).
   On lamp-4ace on 22 Oct (14:40–16:45) 8 of 214 lines were mostly the
-  lamp's own words by the count above, and 5 of those 8 were answered. With
-  the switch, a line begun while the lamp's answer could be heard (`Start`'s
+  lamp's own words by the count above, and 5 of those 8 were answered.
+  A line begun while the lamp's answer could be heard (`Start`'s
   `over_the_lamps_voice`), or within 1.5 s (`TAIL_US`) after its words sent
   would have played to their end (the end the conversation goes on from,
   `Did::Said`), is judged against that answer, before the attention rule.
@@ -3588,8 +3588,7 @@ record is written.
   asked; speech to text and the chat connect per line. A refused or silent
   Deepgram, DeepSeek or ElevenLabs fails each line (`TurnFailed`, with the
   fault of `second_provider::fault`), never readiness, so the voice runs
-  past the 25 s budget with `LAMP_START_OFFLINE` on or off; the switch has
-  nothing to wait for here
+  past the 25 s budget. This route has no link to wait for at startup
   (`the_second_route_alone_with_its_services_refused_stays_up_past_the_startup_budget`,
   `the_second_workers_link_is_ready_before_any_service_is_asked`).
 - **No "My voice sounds a little different just now."** `--only-voice` turns

@@ -917,26 +917,6 @@ fn follows_run_is_read_right_after_policy_holds() {
     assert!(parse_flags(dir, &wrong).is_err());
 }
 
-/// `--provider-patience` is read where the coordinator puts it, after
-/// `--staff-note`, on both routes (#705, 17 Oct).
-#[test]
-fn provider_patience_is_read_after_the_staff_note() {
-    let dir = std::path::Path::new("/run/test");
-    let flags: Vec<String> = [crate::staff_note::FLAG, crate::config::PATIENCE_FLAG]
-        .map(String::from)
-        .into();
-    let (_, files, _) = parse_flags(dir, &flags).unwrap();
-    assert!(files.provider_patience);
-    let (_, files, _) = crate::second_provider::worker::parse_flags(dir, &flags).unwrap();
-    assert!(files.provider_patience);
-    let (_, files, _) = parse_flags(dir, &flags[..1]).unwrap();
-    assert!(!files.provider_patience);
-    let wrong: Vec<String> = [crate::config::PATIENCE_FLAG, crate::staff_note::FLAG]
-        .map(String::from)
-        .into();
-    assert!(parse_flags(dir, &wrong).is_err());
-}
-
 /// The worker reads `--transcription-language` and its tag where the
 /// coordinator puts them, after `--ask-unclear` and before
 /// `--policy-holds-actions`, on both routes (#926, the reviewer on #1367).

@@ -17,6 +17,7 @@ type Told = Arc<Mutex<Vec<Value>>>;
 /// carries that id, and the made skill goes on beside the other one.
 #[tokio::test]
 async fn keep_both_on_the_next_line_goes_on_with_the_clash_id() {
+    let _one = crate::provider_worker::tests::one_thread();
     let (root, keeping) = keeping("clash-second-route");
     let other = keeping.installed.join("rest-glow");
     std::fs::create_dir_all(&other).unwrap();
@@ -132,7 +133,7 @@ async fn keep_both_on_the_next_line_goes_on_with_the_clash_id() {
     let helper = manage_helper(&keeping.manage);
     engine.retire_through(1);
     engine.submit(start(2));
-    engine.submit(audio(2, 1));
+    engine.submit(after_reply(&engine, 2));
     engine.submit(end(2));
     turn(&mut engine).await;
 

@@ -4511,16 +4511,9 @@ pub fn serve(
     engine = engine.judging_call_words(true);
     // The lamp's own words heard back are held as its echo, or taken out
     // of a mixed line's start or end (#2997).
-    if std::env::var(crate::second_provider::OWN_ECHO_ENVIRONMENT)
-        .ok()
-        .as_deref()
-        == Some("on")
-    {
-        eprintln!(
-            "lamp-voice second: a line begun over the lamp's answer or within 1.5 s after it, nothing but its own words in their order, is held as its echo; its own words at a line's start or end are taken out (LAMP_SECOND_OWN_ECHO)"
-        );
-        engine = engine.holding_own_echo(true);
-    }
+    eprintln!(
+        "lamp-voice second: a line begun over the lamp's answer or within 1.5 s after it, nothing but its own words in their order, is held as its echo; its own words at a line's start or end are taken out"
+    );
     // `LAMP_CARE_LINE` (#7689): words of self-harm answered with care, and
     // the fixed care line for the lamp's region and language after it.
     if crate::care_line::on_from_environment() {

@@ -1588,7 +1588,7 @@ cầu; ở mọi chỗ khác, ai nói cũng được.
   giọng đèn hoặc trong vòng 1,5 s (`own_echo::TAIL_US`) sau khi lời mới nhất
   của đèn lẽ ra đã phát hết, và có chung ít nhất một từ với lời đó
   (`own_echo::in_tail_with_its_words`, được xét trên tuyến thứ hai khi lời của
-  câu đến, dù `LAMP_SECOND_OWN_ECHO` bật hay không, và được giữ cùng lần ghi
+  câu đến, và được giữ cùng lần ghi
   đang chờ: `services::line_in_echo_tail`, `Pending.echo_tail`,
   `Turn.in_echo_tail`), có thể là chính lời của đèn vọng lại, dù ngắn đến đâu:
   câu "Yes, send it." của một người có chung "send it" với câu "Shall I send

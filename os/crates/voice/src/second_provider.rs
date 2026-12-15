@@ -2214,10 +2214,6 @@ struct Shared {
     /// lamp-name's best hearing in a line, for a short sound heard in it
     /// at its bar ([`Engine::knowing_the_name_in_a_line`], #7891).
     name_in_line: Option<wordless_call::BestHeard>,
-    /// A line of nothing but the lamp's own words heard back is held, and
-    /// its own words at a line's start or end are taken out
-    /// ([`Engine::holding_own_echo`]).
-    own_echo: bool,
     /// `LAMP_CARE_LINE` (#7689): words of self-harm caught on a line, and
     /// the fixed care line said after its answer ([`Engine::caring`]).
     care: Option<Arc<crate::care_line::Care>>,
@@ -4661,7 +4657,7 @@ struct Marks {
     folded: bool,
     /// Begun while the lamp's answer could be heard, not only over its wait
     /// sound (`Start`'s `over_the_lamps_voice`): judged for its echo
-    /// ([`Engine::holding_own_echo`]).
+    /// ([`own_echo`]).
     over_the_lamps_voice: bool,
     /// The request whose answer it cut as it began (`Start`'s
     /// `heard_of_cut`): its echo has no end run (#8570, S6).
@@ -5215,7 +5211,6 @@ impl Engine {
                 name_rule: None,
                 wordless_by_own_words: false,
                 name_in_line: None,
-                own_echo: false,
                 care: None,
                 spare: Mutex::new(None),
                 sent_write: Mutex::new(Vec::new()),
@@ -6737,12 +6732,6 @@ impl Engine {
         self
     }
 
-    /// `LAMP_SECOND_OWN_ECHO=on` ([`own_echo`], #2997): a spoken line begun
-    /// over the lamp's answer or just after it, nothing but runs of the
-    /// lamp's own words in its answer's order, is held as its echo; one such
-    /// run at its start or end is taken out of what the model is sent. A
-    /// line adding words, or begun after its words and answering its offer
-    /// or question, is never held. Before any turn only.
     /// With `LAMP_CARE_LINE` (#7689): a line whose words say the person
     /// might harm themselves ([`crate::care_line::said_harm`]) is told so
     /// beside it, kept out of memory, and its answer is followed by the
@@ -6750,13 +6739,6 @@ impl Engine {
     pub fn caring(mut self, care: Option<Arc<crate::care_line::Care>>) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.care = care;
-        }
-        self
-    }
-
-    pub fn holding_own_echo(mut self, on: bool) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.own_echo = on;
         }
         self
     }
@@ -12583,11 +12565,11 @@ async fn spoken(
             "lamp-voice second: request {request}: its answer is held back: a short sound, and nothing shows it was said to the lamp: not heard as a short word (this route has no ears or eyes)"
         );
     }
-    // The lamp's own words heard back (`LAMP_SECOND_OWN_ECHO`, #2997): held
+    // The lamp's own words heard back (#2997): held
     // as its echo when mostly its own; taken out at the line's start or end
     // when fewer, before the model is sent it. Judged before the rule.
     // While a made skill's writes wait for the yes (#6066), a line of only
-    // the lamp's own words in their echo tail is held, switch or not, even
+    // the lamp's own words in their echo tail is held even
     // in the private room: the say-back heard back is never the yes. So too
     // while a made skill's clash waits for the person's choice (Heron's P2
     // on #6614): its question heard back never replaces a skill.
@@ -12604,7 +12586,7 @@ async fn spoken(
         crate::skill_write_yes::echo_held(request);
         crate::made_clash::echo_held(request);
         own_echo::Echo::Held(line)
-    } else if shared.own_echo && !empty && !held {
+    } else if !empty && !held {
         own_echo_of(&shared, request, &text, &said, &marks)
     } else {
         own_echo::Echo::Answered(None)
@@ -12647,8 +12629,7 @@ async fn spoken(
     // A line begun over the lamp's voice or within its tail, with any of
     // its words, may be its own words heard back however short ("Yes.",
     // "Send it."): a waiting write's send on it needs the asker's voice
-    // (`services::Turn::in_echo_tail`, Thirteen's option 1 on #6009),
-    // whether or not `LAMP_SECOND_OWN_ECHO` is on.
+    // (`services::Turn::in_echo_tail`, Thirteen's option 1 on #6009).
     let in_echo_tail =
         !empty && !held && !echoed && in_echo_tail_of(&shared, request, &text, &said, &marks);
     if in_echo_tail {
@@ -13576,7 +13557,7 @@ async fn spoken(
     // in a held line's place should one cut them short.
     shared.let_out_by_the_rule(request);
     // The lamp's own words at its start or end are not sent to the model
-    // (`LAMP_SECOND_OWN_ECHO`); the line was told as heard above.
+    // (#2997). The line was told as heard above.
     let text = stripped.unwrap_or(text);
     // Words cut short by this line, the same person's: asked before its
     // own, as one line (`LAMP_JOIN_CUT_WORDS`).
@@ -15732,10 +15713,6 @@ pub const SHORT_LINE_TEXT_ENVIRONMENT: &str = "LAMP_SHORT_LINE_TEXT";
 /// `on`, and nothing else.
 pub const FIRST_SECONDS_QUIET_ENVIRONMENT: &str = "LAMP_FIRST_SECONDS_QUIET";
 
-/// Where the worker reads [`Engine::holding_own_echo`] (#2997): `on`, and
-/// nothing else.
-pub const OWN_ECHO_ENVIRONMENT: &str = "LAMP_SECOND_OWN_ECHO";
-
 /// Round 1 of a spoken turn's chat begun on the line's early words
 /// (`LAMP_SECOND_PREPARED`, #1712, the first builder at 17:02: the route's
 /// first word came about 3.4 s after a line, Live's 2.4 s). Its events are
@@ -15938,7 +15915,7 @@ fn tell_whose_words(shared: &Shared, request: u64, heard: &str) {
 }
 
 /// Why a line held as the lamp's own echo is held ([`own_echo`]).
-const OWN_ECHO_HELD: &str = "the lamp's own echo (LAMP_SECOND_OWN_ECHO)";
+const OWN_ECHO_HELD: &str = "the lamp's own echo";
 
 /// [`own_echo::judge`] for `request`'s words `heard`: when its line began
 /// (`said`, the microphone's read time of its first packet), over the lamp's
@@ -27713,10 +27690,9 @@ impl Playback<'_> {
                 }
                 // Each packet's words, as long as it plays, after the one
                 // before it or from now.
-                // Also kept for the echo's tail (`LAMP_SECOND_OWN_ECHO`).
+                // Also kept for the echo's tail (#2997).
                 // And for a stop said just after it (`LAMP_SPOKEN_STOP_ENDS`).
-                if answering && (shared.did.is_some() || shared.own_echo || shared.spoken_stop_ends)
-                {
+                if answering {
                     let until = shared.said_through(samples.len(), monotonic_us());
                     if let Some(did) = &shared.did {
                         did(Did::Said(request, until));

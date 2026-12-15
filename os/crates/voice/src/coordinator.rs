@@ -4803,7 +4803,6 @@ fn provider_arguments(
     arguments.extend(crate::not_speech::arguments_from_environment());
     arguments.extend(crate::not_speech::unclear_arguments_from_environment());
     arguments.extend(crate::staff_note::arguments_from_environment());
-    arguments.extend(crate::config::patience_arguments_from_environment());
     arguments.extend(crate::cut_in_told::arguments_from_environment());
     arguments.extend(crate::spoken_stop::arguments_from_environment());
     arguments.extend(crate::holding_answer::arguments_from_environment());
@@ -6153,8 +6152,7 @@ fn conversation_with_gate_inner(
         record(trace, event)?;
     }
     let mut session_clock =
-        SessionClock::new(lifetime, session_instant(), INPUT_READINESS_TIMEOUT)?
-            .with_start_offline(crate::session_lifetime::start_offline());
+        SessionClock::new(lifetime, session_instant(), INPUT_READINESS_TIMEOUT)?;
     // Said once when a service started with no link goes on listening.
     let mut said_waiting_for_link = false;
     // A service speaks for itself when the internet cannot be reached

@@ -52,7 +52,6 @@ Environment=LAMP_SAY=on
 Environment=LAMP_SAY_GROUP=orangepi
 Environment=LAMP_FIRST_WORDS=kept
 Environment=LAMP_OTHER_LANGUAGE=sorry
-Environment=LAMP_START_OFFLINE=on
 Environment=LAMP_HEAD_TOUCH=on
 Environment=LAMP_NAME_IN_PASSING=ignored
 Environment=LAMP_SELFTEST_SPEAKER=on

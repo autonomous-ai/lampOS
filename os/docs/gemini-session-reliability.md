@@ -115,7 +115,7 @@ neither that nor any further output for `Timeouts::barrier` (2 s):
 | `BarrierPolicy` | Result |
 |---|---|
 | `Require` (library default; the worker's with `silent_response: fail` or unset) | `BarrierTimeout`; the connection fails |
-| `AssumeAfterQuiet` (`silent_response: assume_over`, which `LAMP_PROVIDER_PATIENCE=on` fills in; the product sets it) | The response is treated as over; `Event::BarrierAssumed` names both requests; the next request is committed |
+| `AssumeAfterQuiet` (`silent_response: assume_over`, the worker default) | The response is treated as over; `Event::BarrierAssumed` names both requests; the next request is committed |
 
 The bound restarts on every event of the earlier response, so a slow but
 active response is waited for. If it produces output again after an assumption
@@ -127,7 +127,7 @@ forever.
 Integration kept `Require` until #1394: the live endpoint has not been
 probed for cancellation ordering, and silence cannot qualify a late answer's
 owner. The provider file's `silent_response: assume_over` selects the
-assumption policy, and `LAMP_PROVIDER_PATIENCE=on` (on in the product unit)
+assumption policy, and the provider worker
 fills it in where the file leaves it unset: on lamp-cb94 every
 `BarrierTimeout` had cost the line behind it (#705). The coordinator records
 each assumption as `provider_ownership_assumed`; the answer that follows is

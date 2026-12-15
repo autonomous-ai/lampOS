@@ -6273,44 +6273,39 @@ fn a_second_worker_that_ignores_stop_is_killed_and_the_mute_stays_a_mute() {
 /// speech to text, chat or voice that refuses or does not answer can never
 /// hold the voice's readiness. Each line then fails on its own
 /// (`TurnFailed`, before any audio), and a service runs past the 25 s
-/// startup budget to its mute, with `LAMP_START_OFFLINE` on or off; nothing
+/// startup budget to its mute. Nothing
 /// waits for a link.
 #[test]
 fn the_second_route_alone_with_its_services_refused_stays_up_past_the_startup_budget() {
     let _one = super::pilot_faults::one_session();
     let past = INPUT_READINESS_TIMEOUT + Duration::from_secs(3);
-    for start_offline in [true, false] {
-        crate::session_lifetime::set_start_offline_for_test(Some(start_offline));
-        let run = run(Script {
-            second: false,
-            only: true,
-            second_fails: Some(Fault::Transport),
-            mute_at_frame: Some(past.as_millis() as u64 / 10),
-            limit: past + Duration::from_secs(5),
-            ..Script::question(Live::Answer(12))
-        });
-        crate::session_lifetime::set_start_offline_for_test(None);
-        run.assert_clean();
-        let error = run.result.as_ref().unwrap_err().to_string();
-        assert!(!error.contains("never became ready"), "{error}");
-        assert!(run.events("waiting_for_link").is_empty());
-        assert_eq!(
-            run.finished(1)["outcome"],
-            "provider_failed",
-            "{}",
-            run.summary()
-        );
-        // Muted past the budget, not ended at it.
-        let at = |kind: &str| run.events(kind)[0]["at_us"].as_u64().unwrap();
-        assert!(
-            at("physical_mute") - at("capture_started")
-                >= INPUT_READINESS_TIMEOUT.as_micros() as u64,
-            "{}",
-            run.summary()
-        );
-        whole_line(&run.seen.second, 1);
-        assert!(run.played(1).is_empty());
-    }
+    let run = run(Script {
+        second: false,
+        only: true,
+        second_fails: Some(Fault::Transport),
+        mute_at_frame: Some(past.as_millis() as u64 / 10),
+        limit: past + Duration::from_secs(5),
+        ..Script::question(Live::Answer(12))
+    });
+    run.assert_clean();
+    let error = run.result.as_ref().unwrap_err().to_string();
+    assert!(!error.contains("never became ready"), "{error}");
+    assert!(run.events("waiting_for_link").is_empty());
+    assert_eq!(
+        run.finished(1)["outcome"],
+        "provider_failed",
+        "{}",
+        run.summary()
+    );
+    // Muted past the budget, not ended at it.
+    let at = |kind: &str| run.events(kind)[0]["at_us"].as_u64().unwrap();
+    assert!(
+        at("physical_mute") - at("capture_started") >= INPUT_READINESS_TIMEOUT.as_micros() as u64,
+        "{}",
+        run.summary()
+    );
+    whole_line(&run.seen.second, 1);
+    assert!(run.played(1).is_empty());
 }
 
 /// Services that refuse every call, and count each.
@@ -7269,7 +7264,6 @@ fn a_line_with_no_call_heard_offline_gets_the_outage_line() {
     /// `FailureNotices::synthetic_offline`'s outage line, sample by sample.
     const OFFLINE_LINE: i16 = 123;
     let offline = |simple_call: bool| {
-        crate::session_lifetime::set_start_offline_for_test(Some(true));
         TEST_SIMPLE_CALL.with(|on| on.set(simple_call));
         // No link ever: Gemini is never Ready and there is no second route.
         // The line begins at 30 s, past the startup budget and the link's
@@ -7284,7 +7278,6 @@ fn a_line_with_no_call_heard_offline_gets_the_outage_line() {
             ..Script::question(Live::Answer(12))
         });
         TEST_SIMPLE_CALL.with(|on| on.set(false));
-        crate::session_lifetime::set_start_offline_for_test(None);
         let said = run
             .seen
             .chunks
@@ -7316,7 +7309,6 @@ fn a_line_with_no_call_heard_offline_gets_the_outage_line() {
 fn a_short_offline_retry_after_an_outage_notice_gets_its_own_notice() {
     let _one = super::pilot_faults::one_session();
     const OFFLINE_LINE: i16 = 123;
-    crate::session_lifetime::set_start_offline_for_test(Some(true));
     TEST_SIMPLE_CALL.with(|on| on.set(true));
     TEST_NAMED_LINES.with(|named| named.set(1));
     let run = run(Script {
@@ -7334,7 +7326,6 @@ fn a_short_offline_retry_after_an_outage_notice_gets_its_own_notice() {
     });
     TEST_NAMED_LINES.with(|named| named.set(0));
     TEST_SIMPLE_CALL.with(|on| on.set(false));
-    crate::session_lifetime::set_start_offline_for_test(None);
     let summary = run.summary();
     let said = run
         .seen

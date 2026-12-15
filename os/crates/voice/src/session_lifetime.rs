@@ -1,6 +1,6 @@
 //! Session duration is independent of turn, provider and hardware authority.
 use std::{
-    env, io,
+    io,
     time::{Duration, Instant},
 };
 
@@ -30,43 +30,11 @@ impl Lifetime {
     }
 }
 
-/// `on` for a service to start with no link to the speech service
-/// (`docs/offline.md`, #830): once the microphone is being retained it
-/// keeps listening past the startup budget and becomes ready when the link
-/// comes up. Anything else: the budget covers the link too, as before.
-pub const START_OFFLINE_ENVIRONMENT: &str = "LAMP_START_OFFLINE";
-
-/// Whether the environment switches it on. In a test, this thread's
-/// [`set_start_offline_for_test`] decides instead, so parallel tests never
-/// share the process environment.
-pub(crate) fn start_offline() -> bool {
-    #[cfg(test)]
-    if let Some(on) = START_OFFLINE_FOR_TEST.with(std::cell::Cell::get) {
-        return on;
-    }
-    env::var(START_OFFLINE_ENVIRONMENT).ok().as_deref() == Some("on")
-}
-
-#[cfg(test)]
-thread_local! {
-    static START_OFFLINE_FOR_TEST: std::cell::Cell<Option<bool>> =
-        const { std::cell::Cell::new(None) };
-}
-
-/// This thread's `LAMP_START_OFFLINE`, for a test; `None` reads the
-/// environment again.
-#[cfg(test)]
-pub(crate) fn set_start_offline_for_test(on: Option<bool>) {
-    START_OFFLINE_FOR_TEST.with(|cell| cell.set(on));
-}
-
 pub(crate) struct SessionClock {
     lifetime: Lifetime,
     startup_deadline: Instant,
     ready: bool,
     deadline: Option<Instant>,
-    /// A service may wait for its link past the startup budget.
-    start_offline: bool,
     /// Input has been retained: the budget's other half is met.
     capturing: bool,
 }
@@ -83,16 +51,8 @@ impl SessionClock {
             startup_deadline: started + startup_budget,
             ready: false,
             deadline: None,
-            start_offline: false,
             capturing: false,
         })
-    }
-
-    /// Lets a service wait for its link once input is retained. A finite
-    /// session keeps its whole budget.
-    pub(crate) fn with_start_offline(mut self, on: bool) -> Self {
-        self.start_offline = on && self.lifetime.continuous();
-        self
     }
 
     /// Input is being retained: microphone, privacy and capture are up.
@@ -102,7 +62,7 @@ impl SessionClock {
 
     /// Waiting past the budget for the link only, with input retained.
     pub(crate) fn waiting_for_link(&self, at: Instant) -> bool {
-        !self.ready && self.start_offline && self.capturing && at >= self.startup_deadline
+        !self.ready && self.lifetime.continuous() && self.capturing && at >= self.startup_deadline
     }
 
     pub(crate) fn ready(&self) -> bool {
@@ -176,9 +136,7 @@ mod tests {
     fn serve_started_offline_waits_for_its_link_once_input_is_retained() {
         let started = Instant::now();
         let budget = Duration::from_secs(25);
-        let mut clock = SessionClock::new(Lifetime::Serve, started, budget)
-            .unwrap()
-            .with_start_offline(true);
+        let mut clock = SessionClock::new(Lifetime::Serve, started, budget).unwrap();
         clock.capture_retained();
         // Not before the budget: within it a link is only coming up.
         assert!(!clock.waiting_for_link(started));
@@ -195,24 +153,15 @@ mod tests {
     }
 
     #[test]
-    fn started_offline_without_input_or_switch_or_as_a_finite_session_still_fails() {
+    fn started_offline_without_input_or_as_a_finite_session_still_fails() {
         let started = Instant::now();
         let budget = Duration::from_secs(25);
         let at = started + budget;
         // No input retained: the microphone is the part that failed.
-        let clock = SessionClock::new(Lifetime::Serve, started, budget)
-            .unwrap()
-            .with_start_offline(true);
+        let clock = SessionClock::new(Lifetime::Serve, started, budget).unwrap();
         assert!(clock.startup_expired(at));
-        // Switch off: exactly as before.
-        let mut clock = SessionClock::new(Lifetime::Serve, started, budget).unwrap();
-        clock.capture_retained();
-        assert!(clock.startup_expired(at));
-        assert!(clock.activate(at).is_err());
         // A finite session never waits.
-        let mut clock = SessionClock::new(Lifetime::Finite(60), started, budget)
-            .unwrap()
-            .with_start_offline(true);
+        let mut clock = SessionClock::new(Lifetime::Finite(60), started, budget).unwrap();
         clock.capture_retained();
         assert!(clock.startup_expired(at));
         assert!(clock.activate(at).is_err());

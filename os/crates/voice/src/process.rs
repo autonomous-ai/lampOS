@@ -2935,9 +2935,6 @@ fn second_route_worker_environment(
         crate::second_provider::SHORT_LINE_TEXT_ENVIRONMENT,
         // A call's heard words past the name judged as words (#8073).
         crate::second_provider::FIRST_SECONDS_QUIET_ENVIRONMENT,
-        // The name said as a sentence of its own, with the near hearing (#5277).
-        // A plain light or volume ask done at the usage limit (#7346).
-        crate::second_provider::OWN_ECHO_ENVIRONMENT,
         // #8570's two: a yes said again after a done yes, and the room's hits
         // never as the asker's.
         crate::remember::heard::DONE_YES_AGAIN_ENVIRONMENT,
@@ -3390,7 +3387,6 @@ mod tests {
             crate::second_provider::NAME_CARRIES_ENVIRONMENT,
             crate::second_provider::SHORT_LINE_TEXT_ENVIRONMENT,
             crate::second_provider::FIRST_SECONDS_QUIET_ENVIRONMENT,
-            crate::second_provider::OWN_ECHO_ENVIRONMENT,
             crate::remember::heard::DONE_YES_AGAIN_ENVIRONMENT,
             crate::remember::LOOKUP_SALT_ENVIRONMENT,
             crate::remember::HITS_JOURNAL_ENVIRONMENT,
@@ -4408,7 +4404,6 @@ mod tests {
                     || name == crate::second_provider::NAME_CARRIES_ENVIRONMENT
                     || name == crate::second_provider::SHORT_LINE_TEXT_ENVIRONMENT
                     || name == crate::second_provider::FIRST_SECONDS_QUIET_ENVIRONMENT
-                    || name == crate::second_provider::OWN_ECHO_ENVIRONMENT
                     || name == crate::remember::heard::DONE_YES_AGAIN_ENVIRONMENT
                     || name == crate::remember::LOOKUP_SALT_ENVIRONMENT
                     || name == crate::remember::HITS_JOURNAL_ENVIRONMENT
@@ -4671,7 +4666,6 @@ mod tests {
                     "LAMP_SECOND_LISTENING_BASE_URL=https://near.example.invalid/ai",
                     "LAMP_SECOND_MEMORY_HITS=on",
                     "LAMP_SECOND_NAME_CARRIES=on",
-                    "LAMP_SECOND_OWN_ECHO=on",
                     "LAMP_SECOND_SKILL_LOOK=on",
                     "LAMP_SECOND_SPEAKING_FACE=on",
                     "LAMP_SECOND_SPEECH_BASE_URL=https://near.example.invalid/ai",

@@ -125,45 +125,27 @@ about 70 s later; with no internet it stays wrong.
    while every task fails to be sent; `voice/link` is declared and never
    published.
 
-## Step 2: the voice starts with no internet (`LAMP_START_OFFLINE`)
+## Step 2: the voice starts with no internet
 
-With `LAMP_START_OFFLINE=on` in a voice service's environment, a service
-started with no internet no longer exits after the 25 s startup budget
-(`INPUT_READINESS_TIMEOUT`) once its microphone is retained: it keeps
-listening, says once on its log "listening with no link to the speech
-service; it keeps trying" (trace record `waiting_for_link`), and becomes
-ready (`listening_ready`) when the link comes up. The serving link
-(`RecoveryPolicy::endless`) already redials its first connection like any
-other outage, so nothing else waits. A service whose microphone, privacy or
-capture never comes up still fails at 25 s, and so does every finite
-(`directed`) session; with the switch off or anything but `on`, the budget
-covers the link as before (`crates/voice/src/session_lifetime.rs`, tests
-`serve_started_offline_*` and `started_offline_without_*`).
+When a continuous voice service has retained microphone input, it can
+wait past the 25 s startup deadline for the Live provider link. At the
+deadline it records `waiting_for_link` once. The serving link keeps trying
+(`RecoveryPolicy::endless`). The voice records `listening_ready` only when
+the link comes up. If microphone, privacy or capture startup fails, the
+deadline still applies. A finite (`directed`) session must also have its
+link by the deadline. See `crates/voice/src/session_lifetime.rs` and its
+`serve_started_offline_*` and `started_offline_without_*` tests.
 
-The line is printed only by a voice still not ready when the budget runs
-out, which is Live waiting for its link. The second route
-(`LAMP_VOICE_ROUTE=second`) says its link is Ready at start
-(`crates/voice/src/second_provider/link.rs`), so with no internet it shows
-`listening_ready` as soon as the route is up, with no link wait, stays
-active, and never prints the line: the 25 s budget does not apply there at
-all. On the second route it is the offline voice (always on since 11 Dec,
-with no switch) and the Health verdict that make an offline start useful, not `LAMP_START_OFFLINE` (#1844).
+A normal start produces no waiting message. On lamp-4ace on 16 Oct the
+link was ready in 0.5 s. The coordinator test
+`a_service_started_with_no_link_says_so_once_and_is_ready_when_the_link_comes`
+also covers a link arriving 3 s late. The service reports the wait once,
+becomes ready and runs until muted.
 
-Kind: off unless set. Not yet shown on a host with its network cut or on a
-lamp.
-
-**Why the line never printed on lamp-4ace (the first builder, 17 Oct):** it
-needs all of `LAMP_START_OFFLINE=on`, a service (`Lifetime::Serve`), the
-microphone retained, the budget passed and the link still down. The unit
-installed on lamp-4ace has had the switch since #884's run on 16 Oct (set on
-the lamp; since 17 October the `deploy/product` unit carries it too, #1332), so the reason there is the last one: in the 16 Oct cut the
-link was in fact up (`listening_ready` at 0.5 s). The coordinator's own loop is now
-tested both ways
-(`coordinator::tests::endpoint_session::a_service_started_with_no_link_says_so_once_and_is_ready_when_the_link_comes`,
-on the stepped clock): with the switch, a link 3 s past the budget gives the
-line once, then readiness, and the service runs on to a mute; without it,
-the service ends at the budget with "voice input never became ready". The
-product's voice unit sets it (`LAMP_START_OFFLINE=on`).
+The second route (`LAMP_VOICE_ROUTE=second`) reports its link ready at
+startup (`crates/voice/src/second_provider/link.rs`). It never waits for
+a network link or logs that message. It relies on the offline voice and
+the Health verdict (#1844).
 
 **A session the provider refuses at start (#1567, lamp-75c9, 19 Oct):** the
 model's account out of quota, the provider worker says `unavailable`
@@ -171,18 +153,15 @@ model's account out of quota, the provider worker says `unavailable`
 it asks again only after `refusal_pause` (120 s, `RecoveryPolicy`), once,
 and a session that comes up is reported fresh (`lamp-gemini`
 `a_first_connection_refused_for_quota_is_asked_again_after_the_pause`). To
-the voice it is a link not up yet, so with `LAMP_START_OFFLINE=on` it stays
-up past the budget and becomes ready on the later session; without the
-switch it ends at 25 s, as lamp-75c9 did ten times on a 16 Oct unit, which
-did not carry the switch (the product unit has since e0e23ef8c, 17 Oct).
+the voice it is a link still coming up. The service stays
+up past the budget and becomes ready on the later session.
 Tested through the loop for quota and rate refusals
 (`a_session_refused_at_start_does_not_end_a_service_started_offline`). A
 refusal never reaches the voice as `terminal` on the serving link; on one
 that does (a finite session's), the voice ends in order and stays 120 s
 before leaving (`REFUSAL_WAIT`). Slow ears are the other half of the
 budget: a microphone that starts within 25 s is waited for, one that has not
-by then ends the voice even with the switch, since input not retained is not
-proven
+by then ends the voice because capture readiness is unproven
 (`slow_ears_within_the_budget_are_waited_for_and_past_it_end_the_voice`).
 
 ## Step 2: the board knows when its clock is set (`lamp-health --clock kernel`)
@@ -290,7 +269,7 @@ internet, not the relay, and nothing in #830 depends on the relay.
   the default route comes back ([second-voice.md](second-voice.md), "The link, when it is the only
   voice"). The offline line, the breath, `lamp/online` and "back online"
   then follow as above.
-- **Product settings** include `LAMP_START_OFFLINE=on` for voice and
+- **Product settings** include
   `--online on --reach-probe on` for Health. The installer checks that the
   product voice has its second route and only Health runs the probe.
 - Tests: `reach::tests` (a target answering, none answering and asked again
