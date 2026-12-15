@@ -310,7 +310,8 @@ def report(folder):
     for arm, shas in arm_exes(folder).items():
         out[arm]["body_exe"] = shas
     # #10671: AB_BUILD_ARMS=1 compares two whole builds, one per arm (each arm's blocks all on its own build).
-    one_each = os.environ.get("AB_BUILD_ARMS") == "1" and all(len(v) == 1 for v in arm_builds.values())
+    one_each = (os.environ.get("AB_BUILD_ARMS") == "1" and all(len(v) == 1 for v in arm_builds.values())
+                and arm_builds["A"] != arm_builds["B"])
     out["ok"] = bool(pairs) and not single and (len(builds) == 1 or one_each)
     return out
 
