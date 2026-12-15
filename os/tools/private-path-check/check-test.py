@@ -171,6 +171,11 @@ class Brain(unittest.TestCase):
             why = C.brain_problems(rows, files.get)
             self.assertTrue(any("on a code line" in line for line in why), source)
 
+    def test_a_url_or_a_test_helper_before_the_topic_is_fine(self):
+        self.assertTrue(C.code_line('let u = "http://x"; bus.pub("a/b");', 'bus.pub("a/b")', '"a/b"'))
+        self.assertTrue(C.code_line('#[cfg(test)]\nfn h() {}\nbus.pub("a/b");', 'bus.pub("a/b")', '"a/b"'))
+        self.assertFalse(C.code_line('#[cfg(test)]\nmod tests {\nbus.pub("a/b");', 'bus.pub("a/b")', '"a/b"'))
+
     def test_a_comment_publisher_does_not_count(self):
         rows = C.brain_rows("e\tp\tout\ttasks/status\tbus\ta.rs:\"tasks/status\" && a.rs:publisher_declared\n")
         why = C.brain_problems(rows, {"a.rs": '"tasks/status"\n// publisher_declared'}.get)
