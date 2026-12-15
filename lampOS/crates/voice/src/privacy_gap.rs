@@ -1,8 +1,8 @@
 //! Riding out a short gap in the privacy readings inside a conversation
 //! (#2602's finding 3, the first builder's (B) at 17:4x; lamp-75c9, 21 Oct
-//! 16:33:06). With `LAMP_PRIVACY_GAP_RIDE=on`, on the Controls route, a
-//! lapse of the switch's freshness after the microphone was allowed no
-//! longer ends the conversation at once:
+//! 16:33:06). In a continuous conversation on the Controls route, a lapse
+//! of the switch's freshness after the microphone was allowed does not end
+//! the conversation at once:
 //!
 //! - from that moment no capture frame is taken (`GapRide::takes_frame`),
 //!   the turn in flight is cut and the speaker told at once, nothing new
@@ -22,14 +22,14 @@
 //!   either end is marked (`privacy_gap` `ended`, with why).
 //!
 //! Capture's own bound on a closed microphone (`REOPEN_US`, 1.5 s) is past
-//! [`RIDE_US`], so a ride ends before capture would. Off, every lapse ends
-//! the conversation as it always has. Nothing here reads a clock or the
-//! switch: the coordinator gives it times and what it knows.
+//! [`RIDE_US`], so a ride ends before capture would. Elsewhere every lapse
+//! ends the conversation. Nothing here reads a clock or the switch: the
+//! coordinator gives it times and what it knows.
 //!
 //! With `LAMP_PRIVACY_RIDES_STALL=on` ([`STALL_SWITCH`], #5611) a lapse
 //! noticed in a pass held up by the voice's own stall (more than
 //! [`HELD_UP_PASS_US`] since the pass before, or since its own top) is
-//! ridden the same way, with or without `LAMP_PRIVACY_GAP_RIDE`, for at most
+//! ridden the same way, for at most
 //! [`STALL_RIDE_US`] counted from where the stall began; the reopen's 60 ms
 //! steady time (`REOPEN_STABLE_US`) counts inside it, so a stall under about
 //! 1.44 s is ridden and a longer one still ends. On lamp-06c1 on 6 Nov a 120 ms stall of
@@ -41,8 +41,6 @@
 //! with intact publisher, clock, session and order is treated like an aged
 //! slide state. The microphones stay closed until a fresh, steady, open reading.
 
-/// The switch: only `on` rides a gap.
-pub const SWITCH: &str = "LAMP_PRIVACY_GAP_RIDE";
 /// The longest gap ridden. A Controls that stalls for longer is Controls'
 /// publishing to fix, not a longer wait here (the first builder).
 pub const RIDE_US: u64 = 1_000_000;
@@ -65,11 +63,6 @@ pub const HELD_UP_PASS_US: u64 = 20_000;
 /// Whether the switch's value turns it on: only `on`.
 pub fn enabled(value: Option<&str>) -> bool {
     value == Some("on")
-}
-
-/// Whether the switch is on in this process's environment.
-pub fn enabled_from_environment() -> bool {
-    enabled(std::env::var(SWITCH).ok().as_deref())
 }
 
 /// Whether [`STALL_SWITCH`] is on in this process's environment: only `on`.
@@ -100,7 +93,7 @@ impl Default for GapRide {
 }
 
 impl GapRide {
-    /// `on`: the switch, on the route that rides (the Controls route).
+    /// `on`: the conversation rides gaps (continuous, on the Controls route).
     pub fn new(on: bool) -> Self {
         Self {
             on,
@@ -223,14 +216,6 @@ impl GapRide {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn only_on_turns_it_on() {
-        assert!(enabled(Some("on")));
-        for value in [None, Some("off"), Some("1"), Some("ON"), Some("")] {
-            assert!(!enabled(value), "{value:?}");
-        }
-    }
 
     /// Off, nothing is ridden. On, a lapse with the microphone permitted
     /// begins a gap, ridden for less than a second and never longer; none

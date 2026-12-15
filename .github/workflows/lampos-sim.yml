@@ -246,7 +246,7 @@ jobs:
       # Controls state by CLOCK_MONOTONIC, not the wall clock a slow runner outran. 18 Nov (#7657 made it block): it
       # still ends "privacy switch unreadable: physical privacy closed or lost freshness" on a slow runner, after
       # `listening_ready`, because lamp-controls' loop didn't run for 134 ms, past the privacy reading's 50 ms
-      # (lamp-voice at 1069d04a6 and train 1034, 11:4x). #7675: LAMP_PRIVACY_GAP_RIDE=on (#2602) rides a stall under a second, but only in a `serve` run
+      # (lamp-voice at 1069d04a6 and train 1034, 11:4x). #7675: The gap ride (#2602) rides a stall under a second, but only in a `serve` run
       # (`GapRide::new(.. && lifetime.continuous())`); this step's directed-fixture run is finite, so the ride is inert
       # here: run 44292874929 (18 Nov 12:05Z) ended the same way, with no `privacy_gap` row. It stays non-blocking until the
       # sim's loop keeps its 50 ms or the step runs the voice as a service.

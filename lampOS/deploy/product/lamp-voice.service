@@ -97,8 +97,6 @@ Environment=LAMP_PRIVACY_CONTROLS=on
 Environment=LAMP_PRIVACY_RIDES_STALL=on
 # LAMP_VOICE_UNSTARTED_FRAME_DROP: its why and rules are its row in docs/switches.md (#7224).
 Environment=LAMP_VOICE_UNSTARTED_FRAME_DROP=on
-# LAMP_PRIVACY_GAP_RIDE: its why and rules are its row in docs/switches.md (#2602, #7224 fault 5).
-Environment=LAMP_PRIVACY_GAP_RIDE=on
 # LAMP_PRIVACY_LIGHT: #8696, the privacy light red, dim or off as the person picks in the app; on in the product by the
 # lead's call (c7207644723, 27 Nov). The same line in lamp-cloud.service; its rules are its row in docs/switches.md.
 Environment=LAMP_PRIVACY_LIGHT=on

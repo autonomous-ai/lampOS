@@ -138,7 +138,7 @@ exit that ends the service.
 Source acquisition sequence can advance several times between publications;
 it must advance, but need not be consecutive at the consumer.
 
-With `LAMP_PRIVACY_GAP_RIDE=on`, the conversation's worker has one bounded
+In a continuous conversation the worker has one bounded
 exception after it published an allowed capture lease: its own missing-acquisition
 expiry becomes `PrivacyUnavailable`, and it keeps reading while publishing
 only denied/unknown privacy leases. A state that holds but carries a stale or
@@ -273,8 +273,8 @@ Denied authority that comes during that ride re-arms the worker at once, as
 Denied; with none by 1.75 s after the start the worker ends as before. The
 voice does not retry a worker that ended. The switch's own checks run
 on every look, ride or not: a stale or missing reading, or the publisher
-gone or late, ends the worker as before, unless `LAMP_PRIVACY_GAP_RIDE`
-rides it (above). A worker that ended abnormally
+gone or late, ends the worker as before, unless the gap ride takes it
+(above). A worker that ended abnormally
 still ends the wait with an error that is not an unreadable switch, so the
 voice exits and the restart guard counts it.
 
@@ -337,7 +337,7 @@ switch on:
   turn keeps every check.
 - The coordinator treats a freshness loss seen in a pass held up by its own
   stall as a ridden privacy gap (`privacy_gap::GapRide`, as
-  `LAMP_PRIVACY_GAP_RIDE` rides one): a pass more than 20 ms after the one
+  the gap ride rides one): a pass more than 20 ms after the one
   before, or one already running more than 20 ms since its own top, as a page
   fault in running code holds it (`HELD_UP_PASS_US`; passes take 2-5 ms, and
   the reading is up to 20 ms old when a stall starts). It rides for at most
@@ -409,7 +409,7 @@ below require intact publisher, clock, session and ordering.
   worker's exit 1 and the voice's. Now
   `privacy_late: privacy controller lease expired`. Nothing is published
   from the lapsed lease either way.
-- **On the no-slide route, with `LAMP_PRIVACY_GAP_RIDE=on` and capture
+- **On the no-slide route, in a continuous conversation with capture
   granted, a Controls state that is 50 ms old or more when the worker reads
   it:** before, the first one ended the worker on
   `privacy Controls publisher/clock/order changed`, since the no-slide fence
