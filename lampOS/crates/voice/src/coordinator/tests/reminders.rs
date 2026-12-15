@@ -1059,6 +1059,19 @@ fn no_audio_or_provider_failure_stays_pending_and_selects_no_failure_recording()
         for failed in [false, true] {
             let mut test = Test::new();
             let answered = test.ask_skill();
+            // The brain's own empty answer tells `Unsaid`; a turn the route
+            // gave up on, or one that failed, tells none (the second HOLD's
+            // P1 on #10721).
+            let told_unsaid = !had_audio && !failed;
+            if told_unsaid {
+                let request = test.reply.as_ref().unwrap().owner.turn();
+                observe_provider_output(
+                    &mut CloudAvailability::default(),
+                    &mut test.reply,
+                    &ProviderOutput::Unsaid { request },
+                )
+                .unwrap();
+            }
             if had_audio {
                 let chunk = test.generation(17);
                 test.accept(&chunk, 240);
@@ -2341,10 +2354,16 @@ fn a_generic_offline_ring_played_whole_is_settled_rung_not_told() {
 fn a_reminder_cut_as_nothing_said_is_declined_and_any_other_cut_is_not() {
     let clock = crate::scenario_clock::Scope::enter(Duration::from_secs(24)).unwrap();
     clock.set_pump(|_| Ok(())).unwrap();
-    for (reason, declined) in [("nothing_said", true), ("user_interrupted", false)] {
+    for (reason, chose, declined) in [
+        ("nothing_said", true, true),
+        // A cut for no word of silence is no verdict (the second HOLD's P1).
+        ("nothing_said", false, false),
+        ("user_interrupted", false, false),
+    ] {
         let mut test = Test::new();
         let _answered = test.ask_skill();
-        let reply = test.reply.take().unwrap();
+        let mut reply = test.reply.take().unwrap();
+        reply.brain_unsaid = chose;
         record_cancelled_reply(reply, &mut test.trace, reason, monotonic_us()).unwrap();
         assert_eq!(
             matches!(test.probe.settlement(), Some(ToWorker::Declined { .. })),
@@ -2353,4 +2372,26 @@ fn a_reminder_cut_as_nothing_said_is_declined_and_any_other_cut_is_not() {
             test.probe.settlement()
         );
     }
+}
+
+/// The second HOLD's P1 on #10721: a reminder's turn the route gave up on
+/// (its first round not begun within `BEGIN_WITHIN`, `Stop::GaveUp`) ends
+/// whole with no audio and no `Unsaid`: no verdict of the brain's. It is
+/// abandoned, never audio, to be offered again, never Declined.
+#[test]
+fn a_reminder_turn_given_up_is_abandoned_to_be_offered_again_never_declined() {
+    let clock = crate::scenario_clock::Scope::enter(Duration::from_secs(24)).unwrap();
+    clock.set_pump(|_| Ok(())).unwrap();
+    let mut test = Test::new();
+    let _answered = test.ask_skill();
+    test.provider_complete();
+    assert!(test.finish_if_settled());
+    assert!(
+        matches!(
+            test.probe.settlement(),
+            Some(ToWorker::Abandon { no_audio: true, .. })
+        ),
+        "{:?}",
+        test.probe.settlement()
+    );
 }

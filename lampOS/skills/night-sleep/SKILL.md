@@ -4,7 +4,8 @@ description: The lamp falls asleep at night once nobody has been at the desk for
 ---
 
 This core skill holds when the lamp sleeps at night. It has no model tool
-and says nothing, lights nothing and plays nothing.
+and lights nothing and plays nothing; it says a short goodnight only if the
+brain chooses one (#10683), and rests either way.
 
 From 23:00 to 06:00, once no face has been seen, the voice has rested and
 the lamp has been awake for fifteen minutes, it gives the brain a moment

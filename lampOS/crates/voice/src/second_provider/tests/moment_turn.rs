@@ -81,3 +81,56 @@ fn the_moment_line_names_the_skill_its_kind_and_the_brains_verdict() {
     );
     assert_eq!(crate::say::moment_skill("Tell them the weather."), None);
 }
+
+/// The events of the moment's turn up to its `TurnComplete`: whether it
+/// told `Unsaid` and whether any audio came.
+async fn told_unsaid(chats: Vec<Vec<net::Result<ChatEvent>>>, hold_chat: bool) -> (bool, bool) {
+    let script = Arc::new(Script {
+        chats: Mutex::new(chats.into()),
+        hold_chat,
+        ..Script::default()
+    });
+    let (mut engine, _, _) = scripted(script);
+    engine.submit(written(1, &moment()));
+    let (mut unsaid, mut audio) = (false, false);
+    loop {
+        let event = tokio::time::timeout(BEGIN_WITHIN * 2, engine.next())
+            .await
+            .expect("the turn ends");
+        match event {
+            ProviderOutput::Unsaid { request } => {
+                assert_eq!(request, 1);
+                unsaid = true;
+            }
+            ProviderOutput::Audio { .. } => audio = true,
+            ProviderOutput::TurnComplete { .. } | ProviderOutput::TurnFailed { .. } => break,
+            _ => {}
+        }
+    }
+    (unsaid, audio)
+}
+
+/// The second HOLD's P1 on #10721: only the brain's own answer, ended
+/// whole with no words, tells `Unsaid`; a turn the route gave up on (its
+/// first round not begun within `BEGIN_WITHIN`, `Stop::GaveUp`) tells none,
+/// so the coordinator never takes it for the brain's silence; nor does an
+/// answer with words.
+#[tokio::test(start_paused = true)]
+async fn only_the_brains_own_empty_answer_tells_unsaid_never_a_turn_given_up() {
+    assert_eq!(
+        told_unsaid(vec![vec![Ok(ChatEvent::Done)]], false).await,
+        (true, false),
+        "the brain's empty answer"
+    );
+    assert_eq!(
+        told_unsaid(vec![vec![]], true).await,
+        (false, false),
+        "a turn given up"
+    );
+    let (unsaid, audio) = told_unsaid(
+        vec![vec![text("Welcome back."), Ok(ChatEvent::Done)]],
+        false,
+    )
+    .await;
+    assert!(!unsaid && audio, "an answer with words");
+}

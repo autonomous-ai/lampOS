@@ -811,7 +811,6 @@ const SILENT_ANSWERS: &[&str] = &[
     "no response",
     "no response needed",
     "none",
-    "quiet",
     "stay quiet",
     "stays quiet",
     "says nothing",
@@ -825,10 +824,17 @@ const SILENT_ANSWERS: &[&str] = &[
 /// at all (\"...\"), or only a word for it (\"Nothing.\", \"(silence)\"),
 /// which the brain wrote in place of leaving the answer empty.
 pub fn says_silence(text: &str) -> bool {
-    // A stage direction, wholly in brackets or asterisks ("(nods)", "*stays
-    // quiet*", "[silent]"), is no line: TTS would read it aloud.
+    let kept = kept_words(text);
+    if kept.is_empty() || SILENT_ANSWERS.contains(&kept.as_str()) {
+        return true;
+    }
+    // A stage direction, wholly in brackets or asterisks, is silence only
+    // when it is a gesture or a word for silence ("(nods)", "*stays
+    // quiet*", "(I'll stay silent)"), never a sentence in them ("*Time to
+    // stretch!*", "(Your call is in five minutes.)"), which is a line (the
+    // second HOLD's P2 on #10721).
     let trimmed = text.trim().trim_end_matches(['.', '!']);
-    let directed = [('(', ')'), ('[', ']'), ('*', '*'), ('_', '_')]
+    let directed = [('(', ')'), ('[', ']'), ('*', '*')]
         .iter()
         .any(|(open, close)| {
             trimmed.len() > 1
@@ -836,17 +842,41 @@ pub fn says_silence(text: &str) -> bool {
                 && trimmed.ends_with(*close)
                 && !trimmed[1..trimmed.len() - 1].contains([*open, *close])
         });
-    if directed {
-        return true;
-    }
+    directed && STAGE_GESTURES.contains(&kept.as_str())
+}
+
+/// A text's letters and digits alone, lowercased, one space between words.
+fn kept_words(text: &str) -> String {
     let kept: String = text
         .chars()
         .map(|c| if c.is_alphanumeric() { c } else { ' ' })
         .collect::<String>()
         .to_lowercase();
-    let kept = kept.split_whitespace().collect::<Vec<_>>().join(" ");
-    kept.is_empty() || SILENT_ANSWERS.contains(&kept.as_str())
+    kept.split_whitespace().collect::<Vec<_>>().join(" ")
 }
+
+/// What a stage direction wholly in brackets or asterisks may say and be
+/// silence ([`says_silence`]): a gesture, or the brain keeping quiet.
+const STAGE_GESTURES: &[&str] = &[
+    "nods",
+    "nod",
+    "smiles",
+    "smile",
+    "glances",
+    "glances up",
+    "looks up",
+    "waves",
+    "shrugs",
+    "pauses",
+    "quiet",
+    "silent",
+    "i ll stay silent",
+    "i ll stay quiet",
+    "i will stay silent",
+    "i will stay quiet",
+    "stays silent",
+    "no response needed",
+];
 
 /// [`says_silence`] for a piece of an answer still coming: only one that
 /// ends as a whole answer does (a full stop, `!`, or a closing bracket or
@@ -4770,6 +4800,11 @@ mod tests {
             "Pass me the salt, would you?",
             "Quiet day today?",
             "The air reads like smoke (please check).",
+            // A real line wholly in asterisks or brackets is a line.
+            "*Time to stretch!*",
+            "(Your call is in five minutes.)",
+            "(Your 3 pm call is in five minutes.)",
+            "Quiet!",
         ] {
             assert!(!says_silence(said), "{said:?}");
         }

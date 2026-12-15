@@ -14,8 +14,8 @@ pale light at that level, and with their light off it only droops. It does the s
 when a part that came up well this time has not been heard from for five
 minutes: a part that crashed and did not come back. Its own light comes
 back when the error ends or the part is heard again, or when the lamp's
-health has said nothing for fifteen seconds. It never says a word about it
-on its own, and it never blinks, flashes or turns red: it is a creature
+health has said nothing for fifteen seconds. It speaks of it only as the
+brain chooses (#10683), one plain line at most, and it never blinks, flashes or turns red: it is a creature
 feeling a little unwell, not a warning light.
 
 It does this once each time. A part that fails and is well again within the

@@ -536,15 +536,31 @@ fn moment() -> Test {
 /// [`crate::say::BRAIN_SILENT`], which lamp-skills counts as decided.
 #[test]
 fn a_moment_the_brain_left_silent_is_unsaid_and_never_begun() {
-    let mut test = moment();
-    test.provider_complete();
-    assert!(test.finish_if_settled());
-    assert_eq!(
-        test.answered.try_recv(),
-        Ok(Answer::Done(Outcome::Unsaid(
-            crate::say::BRAIN_SILENT.into()
-        )))
-    );
+    for (told_unsaid, outcome) in [
+        (true, Outcome::Unsaid(crate::say::BRAIN_SILENT.into())),
+        // The second HOLD's P1 on #10721: a turn the route gave up on ends
+        // whole with no audio too, but the brain told no `Unsaid`: no
+        // verdict, dropped.
+        (false, Outcome::Dropped("no_audio_answer".into())),
+    ] {
+        let mut test = moment();
+        if told_unsaid {
+            let request = test.reply.as_ref().unwrap().owner.turn();
+            observe_provider_output(
+                &mut test.cloud,
+                &mut test.reply,
+                &ProviderOutput::Unsaid { request },
+            )
+            .unwrap();
+        }
+        test.provider_complete();
+        assert!(test.finish_if_settled());
+        assert_eq!(
+            test.answered.try_recv(),
+            Ok(Answer::Done(outcome)),
+            "told unsaid {told_unsaid}"
+        );
+    }
 }
 
 /// #10683, P2-1 of the pre-review: a moment whose turn failed is no
@@ -579,18 +595,28 @@ fn a_moment_whose_turn_failed_is_dropped_not_the_brains_silence() {
 /// Any other cut of a moment is `dropped` as before.
 #[test]
 fn a_moment_cut_as_nothing_said_is_the_brains_silence() {
-    for (reason, outcome) in [
+    for (reason, chose, outcome) in [
         (
             "nothing_said",
+            true,
             Outcome::Unsaid(crate::say::BRAIN_SILENT.into()),
+        ),
+        // Cut as nothing said for no word of silence (a function's name,
+        // a first piece of "..."): no verdict (the second HOLD's P1).
+        (
+            "nothing_said",
+            false,
+            Outcome::Dropped("nothing_said".into()),
         ),
         (
             "user_interrupted",
+            false,
             Outcome::Dropped("user_interrupted".into()),
         ),
     ] {
         let mut test = moment();
-        let reply = test.reply.take().unwrap();
+        let mut reply = test.reply.take().unwrap();
+        reply.brain_unsaid = chose;
         record_cancelled_reply(reply, &mut test.trace, reason, monotonic_us()).unwrap();
         assert_eq!(
             test.answered.try_recv(),

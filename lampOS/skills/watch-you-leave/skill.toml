@@ -14,7 +14,8 @@ version = "1.0.0"
 
 # What it may read and use, and nothing more: the eyes' word that the sitter
 # left, the voice's state, a hand on the lamp, and the body. It never
-# speaks or lights.
+# lights. A moment for the brain (#10683): it may say a short goodbye or stay
+# silent; the glance follows either way.
 [permissions]
 speak = true
 topics = ["room/stood_up", "voice/state", "body/hand"]

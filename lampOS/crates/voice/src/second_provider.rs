@@ -10307,7 +10307,8 @@ pub(crate) fn output_request(event: &ProviderOutput) -> Option<u64> {
         | ProviderOutput::PersonTranscript { request, .. }
         | ProviderOutput::OwnWordsSaid { request }
         | ProviderOutput::DownLineSaid { request }
-        | ProviderOutput::MakeWaiting { request } => Some(*request),
+        | ProviderOutput::MakeWaiting { request }
+        | ProviderOutput::Unsaid { request } => Some(*request),
         ProviderOutput::Transcript { request, .. } => *request,
     }
 }
@@ -27463,6 +27464,17 @@ async fn answer(
         && asked == Asker::Spoken
         && !called.load(Ordering::Relaxed)
         && matches!(&ended, Ok((_, whole)) if crate::holding_answer::holding_only(whole));
+    // The brain's answer to a moment ended whole with no audio of its own
+    // (#10683): its choice to leave it unsaid, told before the turn's end.
+    // A turn given up (`Stop::GaveUp`), held, failed or gone tells none (the
+    // HOLD's P1 on #10721).
+    if moment.is_some()
+        && ended.is_ok()
+        && !answered.load(Ordering::Relaxed)
+        && !shared.emit(ProviderOutput::Unsaid { request }).await
+    {
+        return;
+    }
     finish_reply(&playback, ended, &ran, &acted, holding).await;
 }
 

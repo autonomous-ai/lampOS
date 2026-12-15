@@ -240,11 +240,20 @@ mod tests {
         does: Vec<Do>,
     }
 
+    /// A `[[do]]` step: a feeling's (`on`, its move and light), or the
+    /// moment's note for the brain before them (#10683), which names none.
     #[derive(serde::Deserialize)]
     struct Do {
-        on: String,
-        body: toml::Value,
-        light: toml::Value,
+        on: Option<String>,
+        body: Option<toml::Value>,
+        light: Option<toml::Value>,
+    }
+
+    /// A feeling's step: its trigger's name, its move and its light.
+    struct Feels<'a> {
+        on: &'a str,
+        body: &'a toml::Value,
+        light: &'a toml::Value,
     }
 
     fn ms(text: &str) -> u32 {
@@ -258,8 +267,19 @@ mod tests {
     fn the_table_is_the_skills_do() {
         let text = std::fs::read_to_string(skill().join("skill.toml")).unwrap();
         let file: SkillFile = toml::from_str(&text).unwrap();
-        assert_eq!(file.does.len(), FEELINGS.len());
-        for (feeling, does) in FEELINGS.iter().zip(&file.does) {
+        let feels: Vec<Feels> = file
+            .does
+            .iter()
+            .filter_map(|does| {
+                Some(Feels {
+                    on: does.on.as_deref()?,
+                    body: does.body.as_ref()?,
+                    light: does.light.as_ref()?,
+                })
+            })
+            .collect();
+        assert_eq!(feels.len(), FEELINGS.len());
+        for (feeling, does) in FEELINGS.iter().zip(&feels) {
             assert_eq!(feeling.name, does.on);
             assert_eq!(
                 Some(feeling.written().name.as_str()),

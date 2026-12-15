@@ -1054,6 +1054,10 @@ struct Reply {
     /// playing, so it thinks between that line and the make's answer.
     /// Never set with the switch off.
     make_waiting: bool,
+    /// The brain left this turn unsaid by its own choice (#10683): the
+    /// second route's `Unsaid`, or a cut of its answer that only meant
+    /// silence. Only then is a moment's silence the brain's decision.
+    brain_unsaid: bool,
 }
 impl Reply {
     /// Whether a mark for this turn can still be sent: its input still
@@ -1231,10 +1235,12 @@ impl Reply {
             return;
         }
         // A reminder's moment the brain left unsaid (#10683): its turn came
-        // back whole with no audio at all. Its decision, settled once, never
-        // offered again (the HOLD's P1 on #10721). A failed turn is no
-        // verdict: its receipt is abandoned as before.
-        if !self.had_audio
+        // back whole with no audio at all, and the brain said so (`Unsaid`).
+        // Its decision, settled once, never offered again. A failed turn, or
+        // one the route gave up on, is no verdict: its receipt is abandoned
+        // and offered again as before (the HOLDs' P1s on #10721).
+        if self.brain_unsaid
+            && !self.had_audio
             && self.notice.origin() == SpeechOrigin::Provider
             && matches!(self.cloud.outcome, Some(RequestOutcome::Complete))
             && let Some(reminder) = &mut self.reminder
@@ -1382,7 +1388,11 @@ impl Reply {
         let moment = say.moment();
         say.answer(if spoken {
             crate::say::Outcome::Spoken
-        } else if moment && !self.sounded && self.delivery_outcome() == "no_audio_answer" {
+        } else if moment
+            && !self.sounded
+            && self.brain_unsaid
+            && self.delivery_outcome() == "no_audio_answer"
+        {
             // The brain left the moment unsaid (#10683); a failed turn is
             // no verdict, dropped below, so lamp-skills gives its place back.
             crate::say::Outcome::Unsaid(crate::say::BRAIN_SILENT.to_owned())
@@ -4273,6 +4283,13 @@ fn observe_provider_output(
         ProviderOutput::MakeWaiting { request } => {
             if let Some(current) = reply.as_mut().filter(|r| r.owner.turn() == *request) {
                 current.make_waiting = true;
+            }
+        }
+        // The brain left this turn unsaid (#10683): only then is a silence
+        // its choice.
+        ProviderOutput::Unsaid { request } => {
+            if let Some(current) = reply.as_mut().filter(|r| r.owner.turn() == *request) {
+                current.brain_unsaid = true;
             }
         }
         ProviderOutput::HoldingAnswer { request, session } => {
@@ -8733,7 +8750,8 @@ fn conversation_with_gate_inner(
                 ProviderOutput::NewsAnswered { .. }
                 | ProviderOutput::OwnWordsSaid { .. }
                 | ProviderOutput::Cases { .. }
-                | ProviderOutput::MakeWaiting { .. } => {}
+                | ProviderOutput::MakeWaiting { .. }
+                | ProviderOutput::Unsaid { .. } => {}
                 // Put on its turn by `observe_provider_output` too. A call's
                 // line the slow chat answered with its down line (#5563):
                 // its try is the provider's, never the person's miss.
@@ -9328,8 +9346,12 @@ fn conversation_with_gate_inner(
                             current.reminder.is_some()
                                 || current.say.as_ref().is_some_and(crate::say::Ticket::moment)
                         });
-                        let worded = text.chars().any(char::is_alphanumeric)
-                            && !(moment && crate::say::says_silence_whole(&text));
+                        // A word for silence alone, said as a whole answer:
+                        // the brain's choice, set on the turn as it is cut.
+                        let chose_silence = moment
+                            && text.chars().any(char::is_alphanumeric)
+                            && crate::say::says_silence_whole(&text);
+                        let worded = text.chars().any(char::is_alphanumeric) && !chose_silence;
                         let had_word = answer_words.is_some_and(|(_, word)| word);
                         answer_words = Some((turn, had_word || worded));
                         // Nor is the name of a function said aloud where it
@@ -9355,6 +9377,12 @@ fn conversation_with_gate_inner(
                                     trace,
                                     json!({"kind":"function_named","turn":turn,"at_us":monotonic_us()}),
                                 )?;
+                            }
+                            if chose_silence
+                                && !named
+                                && let Some(current) = reply.as_mut()
+                            {
+                                current.brain_unsaid = true;
                             }
                             let heard_on = reply.as_ref().map(|current| current.cloud.session);
                             cancel_reply(owner, reply, trace, "nothing_said")?;
@@ -17101,6 +17129,7 @@ fn commit_written_turn(
         news_not_heard: None,
         down_line_said: false,
         make_waiting: false,
+        brain_unsaid: false,
         last_provider_audio_at_us: None,
         start: playout_start.gate(),
         need: StartNeed::default(),
@@ -17345,6 +17374,7 @@ fn commit_admitted_input(
         news_not_heard: None,
         down_line_said: false,
         make_waiting: false,
+        brain_unsaid: false,
         last_provider_audio_at_us: None,
         start: playout_start.gate(),
         need: StartNeed::default(),
@@ -17460,6 +17490,7 @@ fn commit_offline_input(
         news_not_heard: None,
         down_line_said: false,
         make_waiting: false,
+        brain_unsaid: false,
         last_provider_audio_at_us: None,
         start: playout_start.gate(),
         need: StartNeed::default(),
@@ -17611,6 +17642,7 @@ fn commit_own_line(
         news_not_heard: None,
         down_line_said: false,
         make_waiting: false,
+        brain_unsaid: false,
         last_provider_audio_at_us: None,
         start: playout_start.gate(),
         need: StartNeed::default(),
@@ -17725,6 +17757,7 @@ fn continue_after_early_end(
         news_not_heard: None,
         down_line_said: false,
         make_waiting: false,
+        brain_unsaid: false,
         last_provider_audio_at_us: None,
         start: playout_start.gate(),
         need: StartNeed::default(),
@@ -18887,9 +18920,12 @@ fn record_cancelled_reply(
     cancelled_at_us: u64,
 ) -> Result<()> {
     let mut current = current;
-    // A reminder's moment answered with nothing (#10683, `nothing_said`):
-    // the brain's decision, settled once, never offered again.
+    // A reminder's moment answered with a word for silence alone (#10683,
+    // `nothing_said` with `brain_unsaid`): the brain's decision, settled
+    // once, never offered again. A cut for any other reason, a function's
+    // name or a first piece of no word, is no verdict.
     if reason == "nothing_said"
+        && current.brain_unsaid
         && !current.sounded
         && let Some(reminder) = current.reminder.as_mut()
     {
@@ -18904,7 +18940,8 @@ fn record_cancelled_reply(
         };
         // A moment the brain answered with no word (#10683) was left unsaid
         // by it, not dropped.
-        let silent = reason == "nothing_said" && say.moment() && !current.sounded;
+        let silent =
+            reason == "nothing_said" && current.brain_unsaid && say.moment() && !current.sounded;
         say.answer(if silent {
             crate::say::Outcome::Unsaid(crate::say::BRAIN_SILENT.to_owned())
         } else {
@@ -20601,6 +20638,7 @@ mod tests {
                 news_not_heard: None,
                 down_line_said: false,
                 make_waiting: false,
+                brain_unsaid: false,
                 last_provider_audio_at_us: None,
                 start: StartGate::new(0),
                 need: StartNeed::default(),
@@ -22413,6 +22451,7 @@ mod tests {
             news_not_heard: None,
             down_line_said: false,
             make_waiting: false,
+            brain_unsaid: false,
             last_provider_audio_at_us: None,
             start: StartGate::new(0),
             need: StartNeed::default(),
@@ -22767,6 +22806,7 @@ mod tests {
             news_not_heard: None,
             down_line_said: false,
             make_waiting: false,
+            brain_unsaid: false,
             last_provider_audio_at_us: None,
             start: StartGate::new(0),
             need: StartNeed::default(),

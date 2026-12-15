@@ -2947,9 +2947,10 @@ fn start(
         // A rest after the say (Night sleep's moment, #10683): the brain
         // chooses first, and the rest is asked only once the say has ended,
         // its goodnight said whole or its silence chosen. A trigger's run
-        // rests on any other end too (refused, dropped, expired, the voice
-        // down): the lamp's own sleep is never a no-op (the HOLD's P1 on
-        // #10721). A tool's run rests only on the brain's choice.
+        // rests when the voice could not take the say too (refused, dropped,
+        // the voice down): the lamp's own sleep is never a no-op (the HOLD's
+        // P1 on #10721); not once its moment passed (expired, or someone
+        // started talking). A tool's run rests only on the brain's choice.
         let mut said_first = None;
         let calls = match calls.iter().position(|call| *call == Call::AfterSay) {
             Some(at)
@@ -2966,7 +2967,7 @@ fn start(
                     (glows.as_ref(), asks_body),
                     (made.clone(), None),
                 );
-                let chosen = sockets.may.moment
+                let chosen = (sockets.may.moment && !lamp_skills::moment_passed(&said))
                     || said.split("; ").any(|part| part == "say: spoken")
                     || lamp_skills::brain_silent(&said);
                 if !chosen {
@@ -4843,13 +4844,18 @@ fn perform(
             said.extend(begun);
             // A moment the brain left unsaid (#10683) is a choice made: the
             // steps after the say are made without words (Light out into an
-            // empty room). A trigger's moment makes them on any end of its
-            // say, the voice unable to take it too (refused, dropped,
-            // expired, down): the skill's own act, never a no-op (the HOLD's
-            // P1 on #10721). A tool's run, nothing after a say never begun.
+            // empty room). A trigger's moment makes them too when the voice
+            // could not take its say at once (refused while muted or
+            // private, dropped on a failed turn, the voice down): the skill's
+            // own act, never a no-op (the HOLD's P1 on #10721). Not once its
+            // moment has passed (expired, or let go as someone talked or
+            // turned away): a late glance or a fade in a talk is no act of
+            // the moment's (the second HOLD's P2). A tool's run, nothing
+            // after a say never begun.
             let chosen_silence = lamp_skills::brain_silent(&outcome);
+            let acts_anyway = sockets.may.moment && !lamp_skills::moment_passed(&outcome);
             said.push(outcome);
-            if was_begun || chosen_silence || sockets.may.moment {
+            if was_begun || chosen_silence || acts_anyway {
                 act(
                     &after,
                     sockets,
@@ -9401,34 +9407,41 @@ mod tests {
     /// #10683, Leo's ruling on the body and light skills: a moment the brain
     /// left unsaid is a choice made, so the steps after the say are made
     /// with no words (a move; Light out into an empty room). A trigger's
-    /// moment makes them on every other end of its say too: someone talking,
-    /// refused (muted, private), dropped (a failed turn), expired, or the
-    /// voice down (the HOLD's P1 on #10721: Light out goes dark, Not feeling
-    /// well droops). A tool's run makes them on the brain's choice alone.
+    /// moment makes them too when the voice could not take its say: refused
+    /// (muted, private), dropped (a failed turn) or the voice down (the
+    /// HOLD's P1 on #10721: Light out goes dark, Not feeling well droops).
+    /// Not once its moment passed: expired, or someone started talking (the
+    /// second HOLD's P2: no late glance, no fade in a talk). A tool's run
+    /// makes them on the brain's choice alone.
     #[test]
     fn a_silent_moment_still_acts_after_its_say_and_light_out_goes_out_wordless() {
-        let outcomes: [(Option<&str>, bool); 6] = [
+        // Each end: chosen by the brain, and passed (its moment gone).
+        let outcomes: [(Option<&str>, bool, bool); 6] = [
             (
                 Some(r#"{"outcome":"unsaid","why":"the brain chose silence"}"#),
                 true,
+                false,
             ),
             (
                 Some(r#"{"outcome":"unsaid","why":"someone started talking"}"#),
                 false,
+                true,
             ),
-            (Some(r#"{"outcome":"expired"}"#), false),
+            (Some(r#"{"outcome":"expired"}"#), false, true),
             (
                 Some(r#"{"outcome":"refused","why":"the lamp is muted"}"#),
+                false,
                 false,
             ),
             (
                 Some(r#"{"outcome":"dropped","why":"provider_failed"}"#),
                 false,
+                false,
             ),
             // The voice down: nothing listens on its say socket.
-            (None, false),
+            (None, false, false),
         ];
-        for (outcome, chosen) in outcomes {
+        for (outcome, chosen, passed) in outcomes {
             for moment in [true, false] {
                 for (step, made) in [
                     (Call::Gesture("nod".into()), "nod"),
@@ -9491,7 +9504,7 @@ mod tests {
                     }
                     assert_eq!(
                         said.contains(made),
-                        chosen || moment,
+                        chosen || (moment && !passed),
                         "{outcome:?} moment {moment}: {said}"
                     );
                 }
@@ -9607,40 +9620,51 @@ mod tests {
     /// #10683, Leo's ruling on Night sleep: its rest waits for the end of
     /// its goodnight's say, never asked before the voice answers. Its silence
     /// chosen rests the lamp with no words; a goodnight said whole rests it
-    /// after the words. A trigger's run rests on every other end too (a say
-    /// refused, dropped, expired, or the voice down: the HOLD's P1 on
-    /// #10721); a tool's run rests only on the brain's choice.
+    /// after the words. A trigger's run rests too when the voice could not
+    /// take the say (refused, dropped, the voice down: the HOLD's P1 on
+    /// #10721), not once its moment passed (expired, someone talking: the
+    /// second HOLD's P2); a tool's run rests only on the brain's choice.
     #[test]
     fn night_sleeps_rest_follows_the_brains_choice_with_or_without_a_goodnight() {
         use lamp_msgs::ExpressionRestOp as Op;
         use lamp_skills::{daily::Window, routine};
 
-        let cases: [(Option<&[&str]>, bool); 6] = [
+        // Each end: chosen by the brain, and passed (its moment gone).
+        let cases: [(Option<&[&str]>, bool, bool); 7] = [
             (
                 Some(&[r#"{"outcome":"unsaid","why":"the brain chose silence"}"#]),
                 true,
+                false,
             ),
             (
                 Some(&[r#"{"event":"begun","at_us":5}"#, r#"{"outcome":"spoken"}"#]),
                 true,
+                false,
             ),
-            (Some(&[r#"{"outcome":"expired"}"#]), false),
+            (Some(&[r#"{"outcome":"expired"}"#]), false, true),
+            (
+                Some(&[r#"{"outcome":"unsaid","why":"someone started talking"}"#]),
+                false,
+                true,
+            ),
             (
                 Some(&[r#"{"outcome":"refused","why":"the lamp is muted"}"#]),
+                false,
                 false,
             ),
             (
                 Some(&[r#"{"outcome":"dropped","why":"provider_failed"}"#]),
                 false,
+                false,
             ),
             // The voice down: nothing listens on its say socket.
-            (None, false),
+            (None, false, false),
         ];
-        for ((answer, chosen), moment) in cases
+        for ((answer, chosen, passed), moment) in cases
             .into_iter()
             .flat_map(|case| [(case, true), (case, false)])
         {
-            let rests = chosen || moment;
+            let rests = chosen || (moment && !passed);
             let root = tempfile::Builder::new()
                 .prefix("night-moment-")
                 .tempdir_in("/tmp")

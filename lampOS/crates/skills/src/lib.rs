@@ -1384,6 +1384,17 @@ pub fn ended_unsaid(outcome: &str) -> bool {
             .any(|part| part == UNSAID || part.starts_with("say: unsaid ("))
 }
 
+/// Whether a run's outcome says its say's moment passed before anything
+/// of it was said (#10683): `say: expired`, or let go unsaid for anything
+/// but the brain's choice (someone started talking, the person turned
+/// away). A moment's own act is not made then: it would come late or into
+/// a talk (the second HOLD's P2 on #10721).
+pub fn moment_passed(outcome: &str) -> bool {
+    outcome.split("; ").any(|part| {
+        part == "say: expired" || (part.starts_with("say: unsaid (") && !brain_silent(part))
+    })
+}
+
 /// Whether a run's outcome holds a moment the brain left unsaid
 /// (`say: unsaid (the brain chose silence)`, #10683): the moment was
 /// decided, so its start stays spent, never given back and asked again.

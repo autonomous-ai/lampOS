@@ -1325,6 +1325,16 @@ pub enum ProviderOutput {
     MakeWaiting {
         request: u64,
     },
+    /// The brain's answer to the lamp's own written turn `request` ended
+    /// whole with no audio of its own (#10683): its choice to leave a
+    /// moment unsaid. Sent by the second route just before that turn's
+    /// `TurnComplete`, only then: a turn the route gave up on (its first
+    /// round not begun in time), held, failed or gone sends none, so only
+    /// this positive signal makes a silence the brain's (the HOLD's P1 on
+    /// #10721).
+    Unsaid {
+        request: u64,
+    },
     /// With the make's one run path (always on, #7418):
     /// how many voice makes run now in the worker, `count`, sent as it
     /// changes. A make counts from its work's start until the work
@@ -1750,6 +1760,7 @@ fn prune_retired_output(output: &mut VecDeque<Outbound>, retired_through: u64) {
         | ProviderOutput::OwnWordsSaid { request }
         | ProviderOutput::DownLineSaid { request }
         | ProviderOutput::MakeWaiting { request }
+        | ProviderOutput::Unsaid { request }
         | ProviderOutput::WordsEnd { request, .. }
         | ProviderOutput::Stages { request, .. } => Some(*request),
         };
