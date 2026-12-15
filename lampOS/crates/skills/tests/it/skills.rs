@@ -9292,6 +9292,68 @@ body = { mood = "reading", for = "10s", toward = -0.5 }
 /// A call so refused is no run: its `[again]` while has not begun, so the
 /// dance asked once the body is up is not "You just danced." (#8640's row
 /// on lamp 16345); the dance that did run starts it.
+/// #10552 (the RL's P2 on #10674): a look at the face asked by a tool,
+/// Move's centre, is refused aloud while the body is down, as a gesture
+/// is, and runs once it is up.
+#[test]
+fn a_look_at_the_face_is_refused_aloud_while_the_body_is_down() {
+    let face_me = r#"
+tool = "face_me"
+[permissions]
+body = true
+topics = ["humans/faces/tracked"]
+[[do]]
+body = { look_at = "face" }
+"#;
+    let program = ToolProgram::with("face_me", face_me, &[]);
+    let bus = Bus::new(program._dir.path().join("bus")).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while bus.subscribers(Faces::TOPIC).unwrap().is_empty() {
+        assert!(Instant::now() < deadline, "the skill was never loaded");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let mut eyes = bus
+        .publisher_declared(Faces::TOPIC, &Faces::declaration(), "eyes")
+        .unwrap();
+    let mut health = bus
+        .publisher_declared(
+            lamp_msgs::Health::TOPIC,
+            &lamp_msgs::Health::declaration(),
+            "health",
+        )
+        .unwrap();
+    let body = |level| lamp_msgs::Health {
+        level,
+        message: "body: stopped; down for 5 s".into(),
+        items: vec![lamp_msgs::HealthItem {
+            name: "body".into(),
+            level,
+            message: "stopped; down for 5 s".into(),
+            age_ms: 0,
+        }],
+        missing: Vec::new(),
+        quiet_ms: 0,
+    };
+    let face = serde_json::json!({"faces": [{"id": "a1", "xmin": 0.25, "ymin": 0.25,
+        "xmax": 0.75, "ymax": 0.5, "confidence": 0.9}]});
+    eyes.publish_json(1, &face).unwrap();
+    health
+        .publish_json(1, &body(lamp_msgs::Level::Error))
+        .unwrap();
+    std::thread::sleep(Duration::from_millis(200));
+    let answer = program.call("face_me", "{}");
+    assert_eq!(answer["ok"], false, "{answer}");
+    let error = answer["error"].as_str().unwrap_or_default();
+    assert!(error.starts_with(lamp_skills::CANNOT_MOVE), "{answer}");
+    assert!(error.contains("my body has stopped."), "{answer}");
+    // Up again, the face still in view: the look is made.
+    health.publish_json(2, &body(lamp_msgs::Level::Ok)).unwrap();
+    eyes.publish_json(2, &face).unwrap();
+    std::thread::sleep(Duration::from_millis(200));
+    let answer = program.call("face_me", "{}");
+    assert_eq!(answer["ok"], true, "{answer}");
+}
+
 #[test]
 fn a_gesture_is_refused_aloud_while_the_body_is_down() {
     let jive = r#"

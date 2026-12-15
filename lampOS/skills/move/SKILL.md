@@ -17,10 +17,11 @@ What it can and cannot do:
 - Small moves only: a turn of about ten degrees, a look up or down of
   about nine, each held about two seconds and then back where it was. It
   never stays turned, and it never goes past the body's own reach.
-- Centre faces the person it sees; with nobody in view it stays where it
-  is, which is already the middle.
-- A body that is held, let go or faulted does not move, and the lamp says
-  it can't move right now.
+- Centre turns toward the face it sees, even one off to a side; with
+  nobody in view it stays where it is, which is already the middle.
+- A body that has stopped, gone quiet, is let go asking for a hand, or
+  does not stand this time does not move, and the lamp says it can't move
+  right now. With a hand on the lamp the body lets the move go.
 - It moves only when asked, never on its own.
 
 If asked about it, the lamp says something like: "Ask me to turn left or

@@ -4,8 +4,10 @@
 # own for a turn or a look up or down, the body's nod and headshake clips,
 # and a look at the face for centre. Each move begins and ends where the
 # lamp was, so it never stays turned; the body judges each as it begins,
-# with its own reach, speeds and holds, and a held or faulted body refuses
-# the call aloud (lamp-skills' CANNOT_MOVE).
+# with its own reach, speeds and holds. A body that has stopped, gone
+# quiet, is let go asking for a hand or does not stand this run refuses the
+# call aloud (lamp-skills' CANNOT_MOVE, `body_down`); a hand on the lamp is
+# not read there, and the body drops the move under it.
 needs = ["voice", "body"]
 # Comes with the lamp (docs/skills.md, "Core and installable skills").
 kind = "core"

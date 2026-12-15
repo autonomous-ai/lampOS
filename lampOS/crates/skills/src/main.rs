@@ -3949,14 +3949,16 @@ fn tool_call(
         );
         return refuse(lamp_skills::CANNOT_TURN);
     }
-    // #6834: a gesture, a move or a stand the body would drop is never told
-    // to the model as done. Read without waiting: the health the bus keeps
-    // (it means nothing after 15 s) and the body's limits, said every 10 s.
-    if run
-        .calls
-        .iter()
-        .any(|call| matches!(call, Call::Gesture(_) | Call::Move(_) | Call::Stand(_)))
-    {
+    // #6834: a gesture, a move, a stand or a look at a face (#10552, Move's
+    // centre) the body would drop is never told to the model as done. Read
+    // without waiting: the health the bus keeps (it means nothing after
+    // 15 s) and the body's limits, said every 10 s.
+    if run.calls.iter().any(|call| {
+        matches!(
+            call,
+            Call::Gesture(_) | Call::Move(_) | Call::Stand(_) | Call::Gaze { .. }
+        )
+    }) {
         let health =
             said_within::<lamp_msgs::Health>(&runner.bus, lamp_msgs::Health::TOPIC, 15_000);
         let stands =
