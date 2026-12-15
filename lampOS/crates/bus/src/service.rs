@@ -239,6 +239,9 @@ impl Client {
 /// its saved destination, even if a handler changes the public fields.
 #[derive(Debug)]
 pub struct Request {
+    /// Last instant before which queued work may start. A handler that
+    /// already started must still reply so a retry can recover its outcome.
+    pub deadline: Instant,
     pub header: Header,
     pub caller: Caller,
     pub call_id: String,
@@ -284,21 +287,14 @@ impl AsFd for Server {
     }
 }
 
-fn current(header: &Header, now: &crate::Now<'_>) -> bool {
-    let Some(ms) = header.expires_ms else {
-        return false;
+fn remaining(header: &Header, now: &crate::Now<'_>) -> Option<Duration> {
+    let limit = Duration::from_millis(header.expires_ms?);
+    let age = match header.stamp_clock(now) {
+        StampClock::OtherBoot => return None,
+        StampClock::Monotonic => Duration::from_micros(now.monotonic_us.checked_sub(header.at_us)?),
+        StampClock::Wall => Duration::from_millis(now.unix_ms.checked_sub(header.at_unix_ms)?),
     };
-    match header.stamp_clock(now) {
-        StampClock::OtherBoot => false,
-        StampClock::Monotonic => now
-            .monotonic_us
-            .checked_sub(header.at_us)
-            .is_some_and(|age| age < ms.saturating_mul(1000)),
-        StampClock::Wall => now
-            .unix_ms
-            .checked_sub(header.at_unix_ms)
-            .is_some_and(|age| age < ms),
-    }
+    limit.checked_sub(age).filter(|left| !left.is_zero())
 }
 
 impl Server {
@@ -406,7 +402,7 @@ impl Server {
             return Ok(None);
         };
         let started = Instant::now();
-        if !current(&header, &self.bus.now()) {
+        if remaining(&header, &self.bus.now()).is_none() {
             return Ok(None);
         }
         let bytes = payload.len();
@@ -455,7 +451,13 @@ impl Server {
         let Ok(Call { call_id, body }) = serde_json::from_slice(payload) else {
             return Ok(None);
         };
-        if call_id.is_empty() || !current(&header, &self.bus.now()) {
+        let sampled = Instant::now();
+        let Some(deadline) =
+            remaining(&header, &self.bus.now()).and_then(|left| sampled.checked_add(left))
+        else {
+            return Ok(None);
+        };
+        if call_id.is_empty() {
             return Ok(None);
         }
         let key = Key {
@@ -495,6 +497,7 @@ impl Server {
             destinations: VecDeque::from([dest]),
         });
         Ok(Some(Request {
+            deadline,
             header,
             caller,
             call_id,

@@ -19,7 +19,9 @@ when the service path already names it.
    the guarded proposal to `tasks/prepare`. This starts no work.
 2. After the person confirms, Voice sends the exact `confirm` request as a
    `tasks/run` goal, including the task ID, prepared digest, fresh guard
-   and session ID. The owner must accept that confirmation. Watch must be on.
+   and session ID. Watch must be on. The owner refuses a queued confirmation
+   once the original goal deadline passes. If a write began in time, retry
+   with the same `call_id` to recover the decision and any accepted goal ID.
 3. Feedback gives the state, task `id`, available progress counters and
    `observation_id`. A `question` keeps the goal open. Read the words
    privately with `tasks/get_observation` using both IDs. The same lookup

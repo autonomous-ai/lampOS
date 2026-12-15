@@ -426,8 +426,12 @@ goals too. Events have the usual loss and queue limits. A late observer
 can read the last snapshot, which can be stale after a crash. A new server
 starts a fresh ID sequence under a new publisher boot ID.
 
-Poll `goal_fd()` and `cancel_fd()` alongside worker completion. Answer each
-`recv_goal` with `accept` or `refuse` immediately. The actuator owner decides
+Poll `goal_fd()` and `cancel_fd()` alongside worker completion. Pass the
+original `Goal.deadline` (the service's `Request.deadline`, a local
+`Instant`) to any queue. Refuse work still queued at expiry. Answer each
+`recv_goal` with `accept` or `refuse` as soon as admission is decided.
+If a commit began in time, keep its request until the decision is known
+so a retry can recover it. The actuator owner decides
 which work can run together (at most 256 active goals). Report progress
 with `feedback`. Only the originating unit and UID can cancel. On
 `recv_cancel`, request a stop. Call `finish` once work has actually ended.

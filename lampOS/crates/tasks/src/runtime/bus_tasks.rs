@@ -49,7 +49,7 @@ struct Endpoint {
 }
 struct Waiting {
     rx: Receiver<Result<Value, EngineError>>,
-    deadline: Instant,
+    reply_by: Option<Instant>,
     _slot: Option<StopReply>,
 }
 impl Waiting {
@@ -57,14 +57,23 @@ impl Waiting {
         owner: &SyncSender<Work>,
         request: Request,
         route: Route,
-        ttl: Duration,
+        caller_deadline: Instant,
     ) -> Result<Self, &'static str> {
         let slot = if matches!(request, Request::Stop { .. }) {
             Some(StopReply::take().ok_or("busy")?)
         } else {
             None
         };
-        let deadline = Instant::now() + ttl.min(request_bound(&request));
+        let now = Instant::now();
+        if caller_deadline <= now {
+            return Err("expired");
+        }
+        let deadline = caller_deadline.min(now + request_bound(&request));
+        // The owner checks deadline immediately before starting. A confirm
+        // that passed that check may be committing after the client times
+        // out. Keep the goal and receiver until the owner answers, so the
+        // same call_id can recover the accepted goal on retry.
+        let reply_by = (!matches!(request, Request::Confirm { .. })).then_some(deadline);
         let (response, rx) = mpsc::sync_channel(1);
         owner
             .try_send(Work {
@@ -76,14 +85,18 @@ impl Waiting {
             .map_err(|_| "busy")?;
         Ok(Self {
             rx,
-            deadline,
+            reply_by,
             _slot: slot,
         })
     }
     fn take(&self) -> Option<Result<Value, String>> {
         match self.rx.try_recv() {
             Ok(result) => Some(result.map_err(|e| e.code.into())),
-            Err(mpsc::TryRecvError::Empty) if Instant::now() < self.deadline => None,
+            Err(mpsc::TryRecvError::Empty)
+                if self.reply_by.is_none_or(|end| Instant::now() < end) =>
+            {
+                None
+            }
             Err(_) => Some(Err("uncertain".into())),
         }
     }
@@ -262,15 +275,7 @@ impl Bridge {
                 }
                 let request = parse(endpoint.op, &req.body)?;
                 let route = route(&request, req.caller.unit.as_deref())?;
-                let elapsed = Duration::from_micros(
-                    lamp_bus::monotonic_us().saturating_sub(req.header.at_us),
-                );
-                let ttl = Duration::from_millis(req.header.expires_ms.unwrap_or(0))
-                    .saturating_sub(elapsed);
-                if ttl.is_zero() {
-                    return Err("expired");
-                }
-                Waiting::submit(owner, request, route, ttl)
+                Waiting::submit(owner, request, route, req.deadline)
             })();
             match result {
                 Ok(wait) => self.calls.push((index, req, wait)),
@@ -323,10 +328,7 @@ impl Bridge {
             {
                 return Err("busy");
             }
-            Ok((
-                id,
-                Waiting::submit(owner, request, route, REQUEST_DEADLINE)?,
-            ))
+            Ok((id, Waiting::submit(owner, request, route, goal.deadline)?))
         })();
         match result {
             Ok((id, wait)) => self.confirmations.push(Confirmation { goal, id, wait }),
@@ -361,7 +363,7 @@ impl Bridge {
                     owner,
                     Request::Stop { guard, id: *id },
                     Route::Voice,
-                    STOP_REQUEST_DEADLINE,
+                    Instant::now() + STOP_REQUEST_DEADLINE,
                 ) {
                     Ok(wait) => *stop = Some(wait),
                     Err(e) => self.run.refuse_cancel(key, e)?,
@@ -545,7 +547,7 @@ mod tests {
                 &tx,
                 Request::Status {},
                 Route::Public,
-                Duration::from_secs(5),
+                Instant::now() + Duration::from_secs(5),
             )
         };
         let pending = submit().unwrap();

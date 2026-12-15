@@ -2035,6 +2035,18 @@ struct Work {
     deadline: Instant,
     response: SyncSender<Result<Value, EngineError>>,
 }
+impl Work {
+    fn check_deadline(&self) -> Result<(), EngineError> {
+        if Instant::now() >= self.deadline {
+            return Err(EngineError {
+                code: "timeout",
+                message: "The queued request expired before it started.",
+            });
+        }
+        Ok(())
+    }
+}
+
 #[derive(Clone)]
 struct Report {
     actions: BTreeMap<u64, (&'static str, Option<u64>)>,
@@ -3155,11 +3167,8 @@ fn owner<C: Clock>(
                         direct.refresh(tracker.as_mut(), &watched);
                     }
                 }
-                if Instant::now() >= work.deadline {
-                    let _ = work.response.try_send(Err(EngineError {
-                        code: "timeout",
-                        message: "The queued request expired before it started.",
-                    }));
+                if let Err(error) = work.check_deadline() {
+                    let _ = work.response.try_send(Err(error));
                 } else if work.route == Route::UpdateRead && !update_read_may(&work.request) {
                     // lamp-update reads the lamp's default engine alone (#8105).
                     let _ = work.response.try_send(Err(EngineError {

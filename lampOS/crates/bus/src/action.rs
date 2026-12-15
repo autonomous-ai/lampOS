@@ -11,7 +11,7 @@ use std::{
     collections::BTreeMap,
     io,
     os::fd::{AsFd, BorrowedFd},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 #[cfg(test)]
@@ -19,6 +19,8 @@ mod tests;
 
 #[must_use = "accept or refuse each goal immediately"]
 pub struct Goal {
+    /// Admission deadline inherited from the original goal service call.
+    pub deadline: Instant,
     pub caller: Caller,
     pub call_id: String,
     pub body: Value,
@@ -224,6 +226,7 @@ impl Server {
 
     pub fn recv_goal(&mut self, timeout: Duration) -> io::Result<Option<Goal>> {
         Ok(self.goals.recv(timeout)?.map(|mut request| Goal {
+            deadline: request.deadline,
             caller: request.caller.clone(),
             call_id: request.call_id.clone(),
             body: request.body.take(),

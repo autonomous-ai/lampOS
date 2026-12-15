@@ -16,7 +16,9 @@ khoản của bên gọi. Nội dung JSON giống yêu cầu trên socket. Có t
    gửi đề xuất kèm `guard` tới `tasks/prepare`. Việc chưa chạy ở bước này.
 2. Sau khi người dùng xác nhận, Voice gửi yêu cầu `confirm` tới
    `tasks/run`, kèm mã việc, `prepared_digest`, `guard` mới và mã phiên.
-   Bộ quản lý phải chấp nhận xác nhận và chế độ theo dõi phải bật.
+   Phải bật chế độ theo dõi. Bộ quản lý từ chối xác nhận còn trong hàng đợi
+   khi hết hạn ban đầu. Nếu đã bắt đầu ghi đúng hạn, hãy thử lại với cùng
+   `call_id` để nhận quyết định và mã việc `goal_id` nếu được chấp nhận.
 3. Phản hồi cho biết trạng thái, mã việc `id`, số liệu tiến độ và
    `observation_id` khi có. Trạng thái `question` vẫn giữ việc mở. Dùng
    cả hai mã để đọc riêng câu hỏi qua `tasks/get_observation`. Khi nhận
