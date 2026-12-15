@@ -1877,6 +1877,9 @@ between them:
   at once from what it already saw, with the listening pose, if the newest
   sight is no older than 1.5 s. Until 2026-12-15 it took three new sights
   after the pose had settled. Not yet run on a lamp.
+- It lets go 2.5 s after the lamp last listened, thought or spoke, even with
+  the face still in view: the offset goes back at 60 counts a second, so a
+  person who sits there quietly is not stared at. Not yet run on a lamp.
 - After three such sights in a row with a face in them it takes the middle
   one, across and down separately (their mean until 2026-10-13, when one
   stray face at the corner of a picture moved lamp-4ace's head).
