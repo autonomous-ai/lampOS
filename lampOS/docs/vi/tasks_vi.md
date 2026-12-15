@@ -3770,7 +3770,7 @@ phiên quyết định nơi nó chạy, còn việc thật sự chưa đăng nh�
 chạy. Test:
 `the_lamps_fenced_direct_codex_said_signed_out_still_prepares`.
 
-`do.task` của một skill và một make trên Codex hoặc Claude Code, agent mặc
+`do.task` của một skill và một make trên Codex, Claude Code hoặc Gemini CLI, agent mặc
 định của đèn, đi cùng đường như skill run hay make trên phiên trực tiếp của
 Hermes (`skill_turn`: quyền skill-start của run, lời nhắc gọi launcher
 `/usr/local/lib/lampos/skill-start <run-id>`, câu trả lời chỉ được giữ khi
@@ -3785,16 +3785,16 @@ LAMP_CONTROL_TOKEN LAMP_CONTROL_SOCKET LAMP_NS_NET`, và dòng cuối
 namespace cho thấy thư mục skill-start (`Q=/run/lampos-skill-start`). Wrapper
 không có những dòng đó (bản thường đầu tiên của #9671, hay bất kỳ bản nào
 khác) bị từ chối, nên với nó skill run hay make
-trên Codex hoặc Claude Code bị từ chối như trước và không gì được chạy: công
+trên Codex, Claude Code hoặc Gemini CLI bị từ chối như trước và không gì được chạy: công
 tắc không bao giờ đưa một agent ngoài namespace vào skill run. Một make mà
-lamp-tasks của đèn Codex hay Claude Code không nhận (công tắc trực tiếp tắt,
+lamp-tasks của đèn Codex, Claude Code hay Gemini CLI không nhận (công tắc trực tiếp tắt,
 hoặc wrapper không phải bản có namespace) bị từ chối `not_taken`
 (`lamp_tasks::skill_make::NOT_TAKEN`), lamp-voice coi như không có make run:
 nó tự làm skill bằng model riêng, như trước (docs/skills.md). Để giọng nói
 không giao make nào cho đèn như vậy, target `lamp` trong câu trả lời targets
-chỉ có `"direct":true` khi Codex hoặc Claude Code của nó nhận make ở đó
+chỉ có `"direct":true` khi Codex, Claude Code hoặc Gemini CLI của nó nhận make ở đó
 (`crate::direct::takes_runs`, đúng như socket make chọn), không có trên mọi
-đèn khác; lamp-voice chỉ giao make cho Codex hoặc Claude Code khi có trường
+đèn khác; lamp-voice chỉ giao make cho Codex, Claude Code hoặc Gemini CLI khi có trường
 này (`make_skill_agent::Agent::takes`), nên khi công tắc tắt lần tạo vẫn như
 trước (test:
 `the_targets_answer_says_direct_only_while_the_lamps_codex_takes_a_make`). Tham số mỗi
@@ -3807,6 +3807,67 @@ Codex chạy với sandbox riêng của Codex tắt
 kiểm tra của make cần namespace riêng, được namespace của agent giữ lại. Cả
 hai được dặn chạy launcher ở foreground và chờ nó kết thúc. Tham số của việc
 nói như trên. Cần phần 1 (đường model) và phần 2 (cài đặt) để chạy thật.
+
+#### Gemini CLI chạy trực tiếp (#10676)
+
+Gemini CLI chỉ là engine riêng của đèn, không bao giờ là target trên máy
+tính: máy tính mà Harness báo có `gemini` không đưa ra agent Gemini, không
+nhận Gemini làm remote default, và lời "nhờ Gemini làm trên máy tính của
+tôi" không được chuyển tới đó (`EngineKind::lamp_only`, lọc trong
+`Engine::computer_agents` và `remote_default_for`; test:
+`engine::tests::gemini_is_never_a_computers_agent_or_remote_default`).
+Nó cũng không bao giờ là engine target của một máy tính: tệp targets ghi
+`gemini` cho target nào khác `lamp` bị từ chối (`read_targets`), và
+`serve --targets-from-machines gemini` bị từ chối ngay lúc khởi động (test:
+`runtime::tests::a_lamp_only_engine_is_never_a_computers_target`).
+
+Gemini CLI, được cài bằng nút bấm trong app (`gemini_install` của
+lamp-update, docs/install.md, "Gemini CLI on the lamp"), đi cùng đường trực
+tiếp như Codex và Claude Code ở trên, không có công tắc riêng (luật không
+thêm cờ của chủ, #10584): session của nó (`lamp_agent_gateway::gemini`,
+`direct::GEMINI_LAMP`) được dựng trên mọi đèn và chỉ sẵn sàng khi
+`/usr/local/bin/gemini` là wrapper có namespace của lamp-update (cùng
+`fence_gate`, `# lampOS: gemini in its own namespace ...`) và thư mục làm
+việc `/var/lib/lampos-gemini/work` có ở đó. Vì vậy nó là một engine của
+đèn, và app có thể đặt nó làm mặc định (`engines.default`,
+`app_engine_default`), đúng khi wrapper đó có ở đó, như Codex và Claude Code
+(`LampSide::direct`, `lamp_order`,
+`direct::per_turn`, luật chung mà mọi kiểm tra engine chạy theo lượt đọc).
+Mỗi lượt là một lần chạy headless, `gemini --skip-trust --output-format
+stream-json [tham số theo loại] -p <lời>`, trong thư mục riêng của lượt:
+`--skip-trust` vì thư mục đó mới mỗi lượt và Gemini CLI 0.73.0 từ chối chạy
+headless trong thư mục nó chưa tin; không dùng `--resume` hay
+`--session-id`, nên mỗi việc bắt đầu mới, như Codex và Claude Code. Việc nói
+chạy ở chế độ duyệt mặc định của Gemini CLI (công cụ nào cần hỏi thì bị từ
+chối, vì ở headless không ai trả lời); skill run chỉ được chạy launcher
+(`--allowed-tools run_shell_command(/usr/local/lib/lampos/skill-start)`, chặn
+mọi lệnh shell khác); make chạy với `--approval-mode yolo`, được namespace
+của agent giữ lại; cả hai được dặn chạy launcher ở foreground. Các dòng
+stream-json được đọc như sự kiện của một run Hermes: `init` là bắt đầu,
+`message` của `assistant` (gửi từng phần) là lời, nối lại từ sau `tool_use`
+cuối thành câu trả lời, `tool_use` và `tool_result` là bắt đầu và kết thúc
+một công cụ, `error` được giữ làm lời lỗi, `result` có `status` `success` là
+kết thúc, `result` khác là lỗi với `error.message` của nó. Gemini CLI đăng
+nhập qua forwarder của đèn, không cần key cá nhân (Lead trên #10676; route
+của forwarder là #10688): lamp-tasks không đưa gì cho nó, namespace của nó
+(`gemini-ns`) đọc token của forwarder như của Codex và Claude Code và đưa
+vào `GEMINI_API_KEY`, với forwarder là `GOOGLE_GEMINI_BASE_URL`, nên một lần
+chạy qua Harness cũng đăng nhập như vậy. Cài đặt người dùng của nó
+(`~/.gemini/settings.json` trong home mới; không phải cài đặt hệ thống, vì
+Gemini CLI bỏ qua tệp đó khi chủ không phải uid 0, như trong user namespace
+của nó) chọn đăng nhập bằng API key đó và nén hội thoại ở 10% ngữ cảnh mà Gemini CLI tưởng là
+của model (`model.compressionThreshold` 0.1, khoảng 105K token, dưới ~128K
+của DeepSeek sau forwarder; docs/install.md, "Gemini CLI on the lamp").
+Store có việc của Gemini CLI được ghi là schema 10 (`SCHEMA` trong
+`engine.rs`), mà bản build trước sẽ để sang một bên. **Quay lui:** quay về
+một bản build đọc schema 9 sau khi đã lưu bất kỳ việc nào của Gemini CLI sẽ
+để CẢ store sang một bên, không chỉ các việc của Gemini CLI
+(`tasks.sqlite3.newer-10-<secs>`, có tên trong `set_aside` của summary), và
+bắt đầu store trống: mọi việc còn đang theo dõi và mọi câu trả lời chưa báo,
+dù của engine nào, bị mất với bản build đó, và nó không báo cho ai. Cập nhật
+lên lại không gộp nó về; chỉ đổi tên file bằng tay mới được. Các lời "có"
+đã nhớ và kỹ năng đã tạo nằm ở lamp-control và lamp-skills, không bị ảnh
+hưởng. Test: `engine::tests::a_new_stored_value_comes_with_a_schema_bump`.
 
 #### Người dùng dừng một việc đang chạy (`stop`)
 
@@ -4161,7 +4222,7 @@ không thêm gì vào prompt của lượt ngoài một dòng việc-còn-mở b
   không có dòng nào ("Bản ghi công việc", bên dưới).
   Việc được coi là làm trên đèn khi engine là Hermes, OpenClaw, hoặc một
   engine khác của chính đèn theo lần phần tasks báo gần nhất (Codex, Claude
-  Code chạy trực tiếp, #9646, #9647; nên một máy tính ai đó đặt tên `lamp`
+  Code, Gemini CLI chạy trực tiếp, #9646, #9647, #10676; nên một máy tính ai đó đặt tên `lamp`
   vẫn là máy tính). Engine riêng của đèn không bao giờ được nói tên với người dùng (#7930,
   chủ đèn): lời đọc lại, `where` và lời giao việc nói "the lamp", tin báo
   nói "the lamp" và thêm "Never tell the person which agent runs their
@@ -4764,7 +4825,8 @@ lamp-c0a4) thì không đổi gì: OpenClaw vẫn là engine của đèn, và ph
   (hoặc khi đăng xuất, #6407), các engine của đèn là những engine đang bật,
   như trước. Dù thế nào, Codex và Claude Code có công tắc trực tiếp đang bật
   (`LAMP_TASKS_CODEX_DIRECT`, `LAMP_TASKS_CLAUDE_DIRECT`,
-  `LampSide::direct`, #9646, #9647) nằm trong số đó khi wrapper của chúng có
+  `LampSide::direct`, #9646, #9647), và Gemini CLI, không có công tắc
+  (#10676), nằm trong số đó khi wrapper của chúng có
   ở đó, kể cả khi Harness chưa báo, sau các engine kia: lamp-tasks tự
   chạy chúng, nên agent vừa được cài bằng nút bấm trong app có thể đặt làm
   mặc định ngay, không phải chờ lần xem sau của Harness (khoảng 5 phút; Finn,

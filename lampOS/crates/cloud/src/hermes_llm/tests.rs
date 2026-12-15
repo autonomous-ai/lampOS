@@ -1526,3 +1526,120 @@ async fn a_messages_stream_cut_upstream_is_an_error_event() {
     assert!(answer.contains("event: error\n"), "{answer}");
     assert!(!answer.contains("message_stop"), "{answer}");
 }
+
+/// Gemini CLI's path for `model` and `method`.
+fn gemini_path(model: &str, method: &str) -> String {
+    format!("{}{model}:{method}", gemini::PREFIX)
+}
+
+/// Gemini CLI's turn, streamed, on `x-goog-api-key`: a chat upstream, its
+/// stream sent back as Gemini's chunks.
+#[tokio::test]
+async fn gemini_clis_stream_goes_as_a_chat_and_comes_back_as_geminis() {
+    let sse = "data: {\"choices\":[{\"delta\":{\"content\":\"hi\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n";
+    let (base, seen) = relay(sse, "text/event-stream").await;
+    let address = forwarder(&base).await;
+    let body = r#"{"contents":[{"role":"user","parts":[{"text":"say hi"}]}],"generationConfig":{"maxOutputTokens":65536}}"#;
+    let raw = format!(
+        "POST {}?alt=sse HTTP/1.1\r\nx-goog-api-key: {TOKEN}\r\nContent-Length: {}\r\n\r\n{body}",
+        gemini_path("gemini-3.1-pro-preview", "streamGenerateContent"),
+        body.len()
+    );
+    let (status, head, answer) = ask(address, raw.as_bytes()).await;
+    assert_eq!(status, 200);
+    assert!(head.contains("Content-Type: text/event-stream"));
+    let answer = String::from_utf8(answer).unwrap();
+    let chunks: Vec<Value> = answer
+        .lines()
+        .filter_map(|line| line.strip_prefix("data: "))
+        .map(|data| serde_json::from_str(data).unwrap())
+        .collect();
+    assert_eq!(
+        chunks[0]["candidates"][0]["content"]["parts"],
+        serde_json::json!([{"text": "hi"}]),
+        "{answer}"
+    );
+    assert_eq!(chunks[1]["candidates"][0]["finishReason"], "STOP");
+    assert_eq!(chunks[1]["modelVersion"], "gemini-3.1-pro-preview");
+    let upstream = String::from_utf8(seen.await.unwrap()).unwrap();
+    assert!(upstream.starts_with("POST /api/v1/ai/v1/deepseek/chat/completions HTTP/1.1\r\n"));
+    assert!(!upstream.contains(TOKEN));
+    let sent: Value =
+        serde_json::from_str(&upstream[find_head_end(upstream.as_bytes()).unwrap() + 4..]).unwrap();
+    assert_eq!(sent["model"], MODEL);
+    assert_eq!(sent["max_tokens"], 8192);
+    assert_eq!(
+        sent["messages"],
+        serde_json::json!([{"role": "user", "content": "say hi"}])
+    );
+}
+
+/// The model router's classifier: one JSON answer, its text the chat's.
+#[tokio::test]
+async fn gemini_clis_generate_content_is_one_json_answer() {
+    let said = r#"{"choices":[{"message":{"role":"assistant","content":"{\"model_choice\":\"flash\"}"},"finish_reason":"stop"}]}"#;
+    let (base, seen) = relay(said, "application/json").await;
+    let address = forwarder(&base).await;
+    let body = r#"{"contents":[{"role":"user","parts":[{"text":"route me"}]}],"generationConfig":{"responseMimeType":"application/json"}}"#;
+    let raw = format!(
+        "POST {} HTTP/1.1\r\nx-goog-api-key: {TOKEN}\r\nContent-Length: {}\r\n\r\n{body}",
+        gemini_path("gemini-3.5-flash-lite", "generateContent"),
+        body.len()
+    );
+    let (status, head, answer) = ask(address, raw.as_bytes()).await;
+    assert_eq!(status, 200);
+    assert!(head.contains("Content-Type: application/json"));
+    let answer: Value = serde_json::from_slice(&answer).unwrap();
+    assert_eq!(
+        answer["candidates"][0]["content"]["parts"][0]["text"],
+        r#"{"model_choice":"flash"}"#
+    );
+    let upstream = String::from_utf8(seen.await.unwrap()).unwrap();
+    let sent: Value =
+        serde_json::from_str(&upstream[find_head_end(upstream.as_bytes()).unwrap() + 4..]).unwrap();
+    assert_eq!(sent["response_format"]["type"], "json_object");
+}
+
+/// `countTokens` is answered here; a wrong key, a method not served and a
+/// path off the prefix are refused, before anything goes upstream.
+#[tokio::test]
+async fn gemini_count_tokens_is_answered_here_and_wrong_asks_are_refused() {
+    let address = forwarder("http://127.0.0.1:9/none").await;
+    let body = r#"{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}"#;
+    let raw = |method: &str, path: &str, key: &str| {
+        format!(
+            "{method} {path} HTTP/1.1\r\nx-goog-api-key: {key}\r\nContent-Length: {}\r\n\r\n{body}",
+            body.len()
+        )
+    };
+    let count = gemini_path("gemini-2.5-flash", "countTokens");
+    let (status, _, answer) = ask(address, raw("POST", &count, TOKEN).as_bytes()).await;
+    assert_eq!(
+        (status, answer.as_slice()),
+        (200, &br#"{"totalTokens":11}"#[..])
+    );
+    for (method, path, key, refused) in [
+        ("POST", count.as_str(), "wrong", 401),
+        ("POST", count.as_str(), "", 401),
+        ("GET", count.as_str(), TOKEN, 405),
+        (
+            "POST",
+            &gemini_path("gemini-2.5-flash", "embedContent"),
+            TOKEN,
+            404,
+        ),
+        (
+            "POST",
+            "/v1beta/models/gemini-2.5-flash:generateContent",
+            TOKEN,
+            404,
+        ),
+    ] {
+        let (status, _, _) = ask(address, raw(method, path, key).as_bytes()).await;
+        assert_eq!(status, refused, "{method} {path} {key}");
+    }
+    assert_eq!(
+        asked_name("POST", &gemini_path("secret-words", "generateContent")),
+        "POST /v1/deepseek/v1beta/models/…"
+    );
+}
