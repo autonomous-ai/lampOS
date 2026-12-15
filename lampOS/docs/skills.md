@@ -4614,22 +4614,33 @@ gone ([switches.md](switches.md)). What happens:
      model's, as before. Behind a clock opener "tell me" is a fetch only in
      one of two shapes (`make_skill_asked::clock_fetch`); anything else is
      left to the model. A clause: "if", "whether", "who", "which", "how many"
-     or "how much" (`FETCHED`) first, and no "to" after it ("tell me which
-     emails are urgent"; never "tell me which pills to take"). An object:
-     "my", "the", "any", "new", "next" (`OBJECT_OPENS`) or an owner's "'s"
-     (never "there's", "here's", "he's", "she's", "it's", "that's", "let's",
-     "who's": `NOT_OWNING`; "what's" is one) first, a fetch noun
-     (`FETCH_NOUNS`: inbox, email, calendar, agenda, schedule, meeting(s),
-     weather, forecast, news, headlines, price, stock, score, tasks,
-     appointments, to do list and the like) in the next three words, and after
-     it only words of a time it is for or another fetch ("for", "of", "the",
-     "this", "today", "tomorrow", "tonight", "now", "week", "morning",
-     "afternoon", "evening", "day", "and", "my", "new": `FETCH_TAIL`) or fetch
-     nouns, to the end ("tell me the weather for today", "tell me my meetings
-     and new emails"). Any other word after the noun, a verb above all, leaves
-     the line to the model ("tell me my meeting starts at ten", "tell me the
-     mail went out", "tell me my meeting at ten", "tell me the news at nine";
-     "tell me the price of Bitcoin" too, a fetch missed safely). An act
+     or "how much" (`FETCHED`) first, and after it none of the closed class
+     `CLAUSE_REFUSED` ("to", "can", "could", "will", "would", "shall",
+     "should", "may", "might", "must", "ought", "need", "needs", "needed",
+     "gotta", and the person as subject: "I", "I'm", "I've", "we", "we're",
+     "we've") nor a word ending "'ll" or "'d" ("tell me if Anna emailed me",
+     "tell me which emails are urgent"; never "tell me which pills to take",
+     "tell me whether I should take my pills", "tell me how many unread emails
+     I have"). An object: one to three words before a fetch noun, each from
+     the closed list `OBJECT_WORDS` ("my", "the", "any", "new", "next",
+     "open", "unread", "top", "first", "failing", "latest", "local", "big",
+     "daily", "on", "pull", "BBC", "GitHub", "Bitcoin", from the kit-10046
+     corpus's clock asks), an owner's "'s" (never "there's", "here's", "he's",
+     "she's", "it's", "that's", "let's", "who's": `NOT_OWNING`; "what's" is
+     one) or a number; then the fetch noun (`FETCH_NOUNS`: inbox, email,
+     calendar, agenda, schedule, meeting(s), weather, forecast, news,
+     headlines, price, stock, score, tasks, appointments, requests, checks and
+     the like); then only words of a time it is for or another fetch ("for",
+     "of", "the", "this", "today", "tomorrow", "tonight", "now", "week",
+     "morning", "afternoon", "evening", "day", "and", "my", "new":
+     `FETCH_TAIL`) or fetch nouns, to the end ("tell me my unread email
+     count", "tell me failing GitHub checks", "tell me the weather for
+     today"). Any other word before or after the noun leaves the line to the
+     model ("tell me my dad has mail", "tell me Anna's in the meeting", "tell
+     me my meeting starts at ten", "tell me the news at nine"; "tell me the
+     price of Bitcoin" too, a fetch missed safely). Every standing clock "tell
+     me" ask of the kit-10046 corpus is forced (test
+     `a_standing_clock_ask_is_told_apart_from_a_one_off_reminder`). An act
      holding "remind", "reminds", "reminder" or "reminders" (`REMINDING`) is
      never forced, but for "my reminders" after "read" or "list" ("read me my
      reminders"). So "Every day at noon, tell me lunch time", "…, tell me the

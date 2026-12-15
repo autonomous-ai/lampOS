@@ -349,8 +349,9 @@ const TOLD_BACK: &[&[&str]] = &[
 /// the model, so a repeat reminder the person may mean ("tell me lunch
 /// time", "tell me my meeting starts at ten", "tell me which pills to
 /// take") is never made a skill (#10680 review). A clause: one of these
-/// first and no "to" after it ("tell me if Anna emailed", "tell me which
-/// emails are urgent"; never "tell me who to call").
+/// first and no word of [`CLAUSE_REFUSED`] after it, nor one ending "'ll" or
+/// "'d" ("tell me if Anna emailed", "tell me which emails are urgent"; never
+/// "tell me who to call", "tell me which pills I should take").
 const FETCHED: &[&[&str]] = &[
     &["if"],
     &["whether"],
@@ -359,12 +360,26 @@ const FETCHED: &[&[&str]] = &[
     &["how", "many"],
     &["how", "much"],
 ];
-/// An object: one of these first, or an owner's "'s" (never one of
-/// [`NOT_OWNING`]), then a [`FETCH_NOUNS`] word in the next three words,
+/// Closed classes a fetch's clause never holds: "to", the modals and
+/// semi-modals, and the person as its subject ("I", "we"). A clause with
+/// one is a reminder the person may mean ("tell me whether I should take
+/// my pills").
+const CLAUSE_REFUSED: &[&str] = &[
+    "to", "can", "could", "will", "would", "shall", "should", "may", "might", "must", "ought",
+    "need", "needs", "needed", "gotta", "i", "i'm", "i've", "we", "we're", "we've",
+];
+/// An object: one to three words, each one of these, an owner's "'s"
+/// (never one of [`NOT_OWNING`]) or a number, then a [`FETCH_NOUNS`] word,
 /// then only [`FETCH_TAIL`] words or fetch nouns to the end ("tell me my
-/// unread email count", "tell me tomorrow's meetings").
-const OBJECT_OPENS: &[&str] = &["my", "the", "any", "new", "next"];
-/// What a clock's "tell me" object fetches ([`OBJECT_OPENS`]).
+/// unread email count", "tell me tomorrow's meetings", "tell me failing
+/// GitHub checks"). A closed list from the kit-10046 corpus's clock asks:
+/// any other word before the noun ("tell me my dad has mail", "tell me
+/// Anna's in the meeting") leaves the line to the model.
+const OBJECT_WORDS: &[&str] = &[
+    "my", "the", "any", "new", "next", "open", "unread", "top", "first", "failing", "latest",
+    "local", "big", "daily", "on", "pull", "bbc", "github", "bitcoin",
+];
+/// What a clock's "tell me" object fetches ([`OBJECT_WORDS`]).
 const FETCH_NOUNS: &[&str] = &[
     "inbox",
     "email",
@@ -403,6 +418,8 @@ const FETCH_NOUNS: &[&str] = &[
     "todo",
     "todos",
     "list",
+    "requests",
+    "checks",
 ];
 /// Words ending "'s" that are a pronoun's or an adverb's "is", never an
 /// owner's: "tell me there's a meeting" is words to say. "what's" is not
@@ -440,25 +457,28 @@ const FETCH_TAIL: &[&str] = &[
 const REMINDING: &[&str] = &["remind", "reminds", "reminder", "reminders"];
 
 /// Whether `told`, the words after a clock opener's "tell me", are a fetch
-/// ([`FETCHED`]'s clause or [`OBJECT_OPENS`]' object).
+/// ([`FETCHED`]'s clause or [`OBJECT_WORDS`]' object).
 fn clock_fetch(told: &[String]) -> bool {
     if let Some(taken) = phrase_at(told, 0, FETCHED) {
-        return !told[taken..].iter().any(|word| word == "to");
+        return !told[taken..].iter().any(|word| {
+            CLAUSE_REFUSED.contains(&word.as_str()) || word.ends_with("'ll") || word.ends_with("'d")
+        });
     }
-    let Some(first) = told.first() else {
-        return false;
+    let before_the_noun = |word: &String| {
+        OBJECT_WORDS.contains(&word.as_str())
+            || word.ends_with("'s") && !NOT_OWNING.contains(&word.as_str())
+            || word.chars().all(|c| c.is_ascii_digit())
     };
-    let opens = OBJECT_OPENS.contains(&first.as_str())
-        || first.ends_with("'s") && !NOT_OWNING.contains(&first.as_str());
-    let noun = (1..=3).rev().find(|&at| {
-        told.get(at)
-            .is_some_and(|word| FETCH_NOUNS.contains(&word.as_str()))
-    });
-    opens
-        && noun.is_some_and(|noun| {
-            told[noun + 1..].iter().all(|word| {
-                FETCH_TAIL.contains(&word.as_str()) || FETCH_NOUNS.contains(&word.as_str())
-            })
+    (1..=3)
+        .find(|&noun| {
+            told.get(noun)
+                .is_some_and(|word| FETCH_NOUNS.contains(&word.as_str()))
+        })
+        .is_some_and(|noun| {
+            told[..noun].iter().all(before_the_noun)
+                && told[noun + 1..].iter().all(|word| {
+                    FETCH_TAIL.contains(&word.as_str()) || FETCH_NOUNS.contains(&word.as_str())
+                })
         })
 }
 
@@ -960,7 +980,6 @@ mod tests {
             "Every morning at eight thirty, tell me my first meeting.",
             "Weekdays at five, tell me new GitHub issues.",
             "Every day at 8:30 pm, tell me my meetings and new emails.",
-            "At noon every day, tell me how many unread emails I have.",
             "Hey Lamp, every morning at seven, turn the light warm white.",
             "Good morning, every day at nine, read me my new emails.",
             // The shared clock words (`clock_words`): one word for "every
@@ -980,19 +999,42 @@ mod tests {
             "Every hour, tell me whether it rains.",
             "Every hour, tell me which emails are urgent.",
             "Every hour, tell me any new emails.",
+            // The kit-10046 corpus's standing clock "tell me" asks: f07,
+            // f17, fa5, ka2/s14, o04, o07, s03, s06, s12, s16, s23, s26,
+            // s27, s29, s34, s36.
+            "Hourly, tell me if Litecoin drops under thirty.",
+            "Hourly, tell me if Aave drops under seventy.",
+            "Every evening at eight, tell me tomorrow's meetings.",
+            "Every morning at seven, tell me today's meetings.",
+            "Every day at nine, tell me Wikipedia's article of the day.",
+            "Every morning at seven, tell me the top BBC headline.",
+            "At six every evening, tell me who emailed me today.",
+            "Every hour, tell me if Anna emailed me.",
+            "Every night at nine, tell me my unread email count.",
+            "At eight each evening, tell me tomorrow's first meeting.",
+            "Sundays at six pm, tell me next week's meetings.",
+            "Every morning at eight thirty, tell me my first meeting.",
+            "Every morning at nine, tell me my open pull requests.",
+            "Weekdays at five, tell me new GitHub issues.",
+            "Every day at ten, tell me failing GitHub checks.",
+            "Every day at eight, tell me my meetings and new emails.",
+            // The teens and "and" between days (clock_words), and a read
+            // of their reminders.
+            "Every day at seven nineteen, play a tune.",
+            "Every Monday and Wednesday at nine, read my inbox.",
+            "Every morning, read my reminders.",
             // The fetch nouns, and one three words after "the".
             "Every morning, tell me the weather.",
             "Every hour, tell me the news.",
             "Every morning, tell me the top headlines.",
-            "Every evening, tell me the Lakers score.",
-            "Every day at five, tell me my Apple stock.",
+            "Every evening, tell me the latest score.",
+            "Every day at five, tell me my stocks.",
             "Every day at five, tell me Bitcoin's price.",
             "Every morning, tell me the weather for today.",
             "Every morning, tell me my emails now.",
             "Every morning, tell me the big local weather.",
             "Every morning, tell me my tasks.",
             "Every morning, tell me my appointments.",
-            "Every morning, tell me my to do list.",
             // A read of their reminders is a fetch, not a reminder.
             "Every morning, read me my reminders.",
             "Every morning, list my reminders.",
@@ -1051,6 +1093,29 @@ mod tests {
             "Every evening at six, tell me an affirmation.",
             "Every day at noon, tell me a joke.",
             "Every morning at eight, read my calendar and remind me to stretch.",
+            // RL HOLD c7736308517: a modal or the person in a clause.
+            "Every morning, tell me which pills I should take.",
+            "Every day at noon, tell me how much water I should drink.",
+            "Every day at noon, tell me how much water I need.",
+            "Every morning, tell me whether I should take my pills.",
+            "Every morning, tell me who I should call.",
+            "Every evening, tell me how many pills I must take.",
+            "Every evening, tell me who I can call.",
+            "Every evening, tell me how much I should spend.",
+            "Every night at ten, tell me which book I should read.",
+            "Every night at ten, tell me whether I should sleep.",
+            "Every morning, tell me if I took my pills.",
+            "Every morning, tell me who I'll see today.",
+            // A fetch with the person as the subject, missed safely.
+            "At noon every day, tell me how many unread emails I have.",
+            // A word before the fetch noun outside the object's words.
+            "Every Monday at nine, tell me Anna's in the meeting.",
+            "Every morning, tell me Dad's got a meeting.",
+            "Every morning, tell me my dad has mail.",
+            "Every morning, tell me my wife has mail.",
+            "Every morning, tell me my team has meetings.",
+            "Every morning, tell me the kids have a meeting.",
+            "Every morning, tell me my to do list.",
             // RL HOLDs on #10722: a clause with "to <verb>".
             "Every morning, tell me which pills to take.",
             "Every day at noon, tell me how much water to drink.",

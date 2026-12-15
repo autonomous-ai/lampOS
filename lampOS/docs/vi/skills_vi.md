@@ -1001,30 +1001,42 @@ sau:
      "tell me" chỉ là việc lấy dữ liệu ở một trong hai dạng
      (`make_skill_asked::clock_fetch`); mọi dạng khác để cho mô hình. Mệnh đề:
      mở đầu bằng "if", "whether", "who", "which", "how many" hoặc "how much"
-     (`FETCHED`) và phía sau không có "to" ("tell me which emails are urgent";
-     không bao giờ "tell me which pills to take"). Đối tượng: mở đầu bằng
-     "my", "the", "any", "new", "next" (`OBJECT_OPENS`) hoặc một từ sở hữu
-     "'s" (không phải "there's", "here's", "he's", "she's", "it's", "that's",
-     "let's", "who's": `NOT_OWNING`; "what's" thì được), trong ba từ sau có
-     một danh từ lấy dữ liệu (`FETCH_NOUNS`: inbox, email, calendar, agenda,
-     schedule, meeting(s), weather, forecast, news, headlines, price, stock,
-     score, tasks, appointments, to do list và tương tự), và sau danh từ đó
-     chỉ có từ chỉ thời điểm hoặc việc lấy dữ liệu khác ("for", "of", "the",
-     "this", "today", "tomorrow", "tonight", "now", "week", "morning",
-     "afternoon", "evening", "day", "and", "my", "new": `FETCH_TAIL`) hoặc
-     danh từ lấy dữ liệu, đến hết câu ("tell me the weather for today", "tell
-     me my meetings and new emails"). Bất kỳ từ nào khác sau danh từ, nhất là
-     động từ, khiến câu được để cho mô hình ("tell me my meeting starts at
-     ten", "tell me the mail went out", "tell me my meeting at ten", "tell me
-     the news at nine"; cả "tell me the price of Bitcoin", một việc lấy dữ
-     liệu bị bỏ sót an toàn). Hành động có "remind", "reminds", "reminder"
-     hoặc "reminders" (`REMINDING`) không bao giờ bị ép, trừ "my reminders"
-     sau "read" hoặc "list" ("read me my reminders"). Vì vậy "Every day at
-     noon, tell me lunch time", "…, tell me the trash goes out", "…, tell me
-     my pills", "…, tell me when to leave", "…, tell me who to call", "…, tell
-     me there's a meeting", "…, tell me a joke", "…, read me a reminder for my
-     pills" và "…, tell me a reminder to drink water" vẫn là việc của
-     repeat_reminder hay mô hình. Chỉ tiếng Anh: mốc giờ nói
+     (`FETCHED`), và phía sau không có từ nào thuộc lớp đóng `CLAUSE_REFUSED`
+     ("to", "can", "could", "will", "would", "shall", "should", "may",
+     "might", "must", "ought", "need", "needs", "needed", "gotta", và người
+     nói làm chủ ngữ: "I", "I'm", "I've", "we", "we're", "we've") hay từ kết
+     thúc bằng "'ll" hoặc "'d" ("tell me if Anna emailed me", "tell me which
+     emails are urgent"; không bao giờ "tell me which pills to take", "tell me
+     whether I should take my pills", "tell me how many unread emails I
+     have"). Đối tượng: một đến ba từ trước một danh từ lấy dữ liệu, mỗi từ
+     thuộc danh sách đóng `OBJECT_WORDS` ("my", "the", "any", "new", "next",
+     "open", "unread", "top", "first", "failing", "latest", "local", "big",
+     "daily", "on", "pull", "BBC", "GitHub", "Bitcoin", lấy từ các câu hỏi
+     theo giờ của corpus kit-10046), một từ sở hữu "'s" (không phải "there's",
+     "here's", "he's", "she's", "it's", "that's", "let's", "who's":
+     `NOT_OWNING`; "what's" thì được) hoặc một con số; rồi danh từ lấy dữ liệu
+     (`FETCH_NOUNS`: inbox, email, calendar, agenda, schedule, meeting(s),
+     weather, forecast, news, headlines, price, stock, score, tasks,
+     appointments, requests, checks và tương tự); sau đó chỉ có từ chỉ thời
+     điểm hoặc việc lấy dữ liệu khác ("for", "of", "the", "this", "today",
+     "tomorrow", "tonight", "now", "week", "morning", "afternoon", "evening",
+     "day", "and", "my", "new": `FETCH_TAIL`) hoặc danh từ lấy dữ liệu, đến
+     hết câu ("tell me my unread email count", "tell me failing GitHub
+     checks", "tell me the weather for today"). Bất kỳ từ nào khác trước hay
+     sau danh từ khiến câu được để cho mô hình ("tell me my dad has mail",
+     "tell me Anna's in the meeting", "tell me my meeting starts at ten",
+     "tell me the news at nine"; cả "tell me the price of Bitcoin", một việc
+     lấy dữ liệu bị bỏ sót an toàn). Mọi câu "tell me" theo giờ lặp của corpus
+     kit-10046 đều bị ép (test
+     `a_standing_clock_ask_is_told_apart_from_a_one_off_reminder`). Hành động
+     có "remind", "reminds", "reminder" hoặc "reminders" (`REMINDING`) không
+     bao giờ bị ép, trừ "my reminders" sau "read" hoặc "list" ("read me my
+     reminders"). Vì vậy "Every day at noon, tell me lunch time", "…, tell me
+     the trash goes out", "…, tell me my pills", "…, tell me when to leave",
+     "…, tell me who to call", "…, tell me there's a meeting", "…, tell me a
+     joke", "…, read me a reminder for my pills" và "…, tell me a reminder to
+     drink water" vẫn là việc của repeat_reminder hay mô hình. Chỉ tiếng Anh:
+     mốc giờ nói
      bằng ngôn ngữ khác không bao giờ được đọc. Chưa đo trên đèn. Những
      chỗ bỏ sót an toàn (được hỏi như trước): lời chào khác trước phần mở
      đầu, một từ `DOUBT` bên trong hành động ("stop the music", "make sure
