@@ -734,7 +734,7 @@ fn a_message_over_the_limit_is_refused_and_nothing_is_sent_or_kept() {
     assert_eq!(publisher.totals(), Totals::default());
     // A frame goes by reference, and the count did not move for the three
     // refused: this is the publisher's first message.
-    let reference = json!({"file": "/run/lampos-eyes/sight.jpg", "bytes": 61_234});
+    let reference = json!({"file": "/run/lampos-eyes-image/camera.jpg", "bytes": 61_234});
     assert_eq!(publisher.publish_json(2, &reference).unwrap(), ONE);
     let message = subscriber.recv(WAIT).unwrap().unwrap();
     assert_eq!((message.header.seq, message.gap), (1, 0));

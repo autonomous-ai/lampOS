@@ -500,6 +500,50 @@ mod tests {
         }
     }
 
+    /// Every asker's camera mark is drawn and said drawn on `light/mark_drawn` under its own source, as the voice's ring does: the
+    /// developer kit's `camera/jpeg` (`bridge:camera`) as much as a computer's camera stream (`control:<client>`), so the kit's
+    /// bridge, which sends a frame only within a second of that word, shows the camera here too.
+    #[test]
+    fn every_asker_s_mark_the_kit_bridge_s_included_is_said_drawn() {
+        let (mut ring, _asker, clock, root) = asked("marks");
+        let bus = Bus::new(&root).unwrap();
+        let mut marks = bus
+            .publisher_declared(RingMark::TOPIC, &RingMark::declaration(), "bridge")
+            .unwrap();
+        let mut said = bus
+            .subscribe_typed(RingMarkDrawn::TOPIC, "test", RingMarkDrawn::TYPE)
+            .unwrap();
+        let now_us = lamp_ipc::monotonic_us();
+        for source in ["bridge:camera", "control:c_1"] {
+            let mark = RingMark {
+                claim: Claim {
+                    source: source.to_owned(),
+                    priority: Priority::Skill,
+                    clock_id: clock.clone(),
+                    until_us: now_us + 2_000_000,
+                },
+                kind: MarkKind::Camera,
+                blink: false,
+            };
+            marks.publish_json(now_us, &mark).unwrap();
+        }
+        ring.step(&clock).unwrap();
+        let mut heard = Vec::new();
+        while let Ok(Some(message)) = said.recv(Duration::from_millis(200)) {
+            assert_eq!(message.header.source, RingMarkDrawn::SOURCE);
+            let drawn = message.parse::<RingMarkDrawn>().unwrap();
+            assert_eq!(drawn.clock_id, clock);
+            heard.push(drawn.source);
+            if heard.len() == 2 {
+                break;
+            }
+        }
+        heard.sort();
+        assert_eq!(heard, ["bridge:camera", "control:c_1"]);
+        assert!(ring.camera_marked_us > 0);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
     #[test]
     fn the_ring_says_what_it_shows_as_a_light() {
         let (_ring, _asker, _clock, root) = asked("typed");

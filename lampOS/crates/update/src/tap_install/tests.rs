@@ -1166,3 +1166,46 @@ fn only_the_folder_a_turn_starts_in_is_writable() {
         .unwrap();
     assert_eq!(String::from_utf8(out.stdout).unwrap(), "");
 }
+
+#[test]
+fn robot_guidance_in_fresh_homes_only_with_installed_files() {
+    for (engine, name) in [
+        (&codex_install::ENGINE, "AGENTS.md"),
+        (&claude_install::ENGINE, "CLAUDE.md"),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path().join("home");
+        fs::create_dir(&home).unwrap();
+        let file = home.join(name);
+        let script = format!(
+            "mount() {{ :; }}\nro() {{ echo \"$1\"; }}\n{}",
+            fresh_home_lines(engine)
+        )
+        .replace(engine.home, home.to_str().unwrap())
+        .replace(
+            "/etc/lampOS/ROBOT.md",
+            dir.path().join("ROBOT.md").to_str().unwrap(),
+        )
+        .replace("-f /etc/lampOS", &format!("-f {}", dir.path().display()));
+        let run = || {
+            let output = std::process::Command::new("/bin/sh")
+                .args(["-ec", &script])
+                .output()
+                .unwrap();
+            assert!(output.status.success(), "{output:?}");
+            String::from_utf8(output.stdout).unwrap()
+        };
+        run();
+        assert!(!file.exists());
+        fs::write(dir.path().join("robot.toml"), "id='robot'").unwrap();
+        run();
+        assert!(!file.exists());
+        let words = "I am 小灯. See robot.toml. $(exit 1)\n";
+        fs::write(dir.path().join("ROBOT.md"), words).unwrap();
+        assert!(run().lines().any(|line| Path::new(line) == file));
+        assert_eq!(
+            fs::read_to_string(file).unwrap(),
+            format!("{words}\n{ROBOT_POINTER}\n")
+        );
+    }
+}

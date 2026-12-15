@@ -1,8 +1,32 @@
 # The lamp's character
 
-Who the lamp is, how it talks and when it keeps quiet are not in the
-runtime. They are a text file the voice service is given as its system
-instruction (`instruction_file` in the provider configuration, see
+## Voice on a robot
+
+At startup, `lamp-voice` reads [the robot profile](robot-file.md) from
+`/etc/lampOS/robot.toml` and `/etc/lampOS/ROBOT.md`. Install both files
+together. A missing partner or invalid file stops configuration loading.
+
+`ROBOT.md` supplies the robot's words. On both voice routes the model
+receives a list generated from the part tables in `robot.toml`, in the
+reader's order. Voice replaces the final paragraph “See robot.toml for
+my parts.” with that list. With a different reference it appends the
+list. Device paths and numeric limits stay out of the voice instruction.
+
+The shipped Lamp paragraph and full set of parts select the existing
+instruction for each camera mode, byte for byte. An existing lamp with
+neither file follows the same path. Both keep the provider's private
+`instruction_file` override. Changing the words or the set of parts
+selects the generated instruction even if the ID is still `lamp`.
+
+Language, personal settings and the care line still apply. After a forget
+the voice rebuilds the instruction without the owner's name. The robot's
+[call name](attention.md) comes from `robot.toml` independently.
+
+[Tiếng Việt](vi/character_vi.md)
+
+## Lamp's private instruction file
+
+The provider configuration can name an `instruction_file` on Lamp (see
 [live-runtime.md](live-runtime.md)). The one lamp-4ace runs is kept here
 as [`deploy/character/lamp.txt`](../deploy/character/lamp.txt). Change it
 there, install it on the lamp, and run the checks below again: several of

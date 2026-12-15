@@ -24,7 +24,7 @@ LoadCredential=jev.key:/etc/lampOS/policy/jev.key
 # rules alone, the judge only in shadow, as the product runs it. The pinned binary predates it, and
 # lamp-policy refuses an unknown option and exits (status 2) at every start, so the option comes in
 # the same change that pins a lamp-policy built with #4625. --gate is as old as #958 (15 Oct).
-ExecStart=/opt/lampOS/policy/aef70157b022d155794f9396da27e6606d839aeab690f6fffb1d51a84f8e9dd4/lamp-policy --progress --act progress --act attention --hello --act hello --gate --images typesafe/jev-1.14 --sight-file /run/lampos-eyes/sight.jpg --zone system --key-file %d/jev.key --log-dir /var/lib/lampos-policy
+ExecStart=/opt/lampOS/policy/aef70157b022d155794f9396da27e6606d839aeab690f6fffb1d51a84f8e9dd4/lamp-policy --progress --act progress --act attention --hello --act hello --gate --zone system --key-file %d/jev.key --log-dir /var/lib/lampos-policy
 Restart=on-failure
 RestartSec=5s
 SyslogIdentifier=lamp-policy

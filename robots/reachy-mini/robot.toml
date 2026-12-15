@@ -1,0 +1,12 @@
+id = "reachy-mini"
+name = "Reachy Mini"
+
+[voice]
+
+[ears]
+
+[eyes]
+driver = "rpicam"
+
+[body]
+program = "/opt/lampOS/robots/reachy-mini/body/main.py"

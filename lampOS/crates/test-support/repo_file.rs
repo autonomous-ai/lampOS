@@ -1,4 +1,4 @@
-//! Files of the repository around `lampOS/` (`robots/`, `hal/`, `scripts/`)
+//! Files of the repository around `lampOS/` (`robots/`, `scripts/`)
 //! that tests read at run time, never by `include_str!`, so a lampOS-only
 //! copy still builds and runs them (#9220). One copy, included by `#[path]`
 //! in each crate whose tests read them.

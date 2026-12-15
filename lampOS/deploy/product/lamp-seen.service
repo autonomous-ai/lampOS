@@ -5,6 +5,9 @@
 # Nothing is sent until the owner's yes. The camera is read from camera/image (#10152).
 [Unit]
 Description=lampOS seen (lamp-seen)
+# A lamp updated before its first robot file still has every part.
+ConditionPathExists=|!/etc/lampOS/robot.toml
+ConditionPathExists=|/etc/lampOS/parts/eyes
 PartOf=lampos.target
 # Not before setup has finished (#806). The target's own condition holds back none of its parts.
 ConditionPathExists=/var/lib/lampos-setup/done

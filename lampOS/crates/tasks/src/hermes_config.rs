@@ -1046,6 +1046,23 @@ pub fn write_guidance(folder: &Path) -> io::Result<bool> {
 /// `text` in `folder`'s [`GUIDANCE_FILE`], as [`write_guidance`] writes
 /// Hermes' guidance: only when it differs, never through a link.
 pub(crate) fn write_guidance_text(folder: &Path, text: &str) -> io::Result<bool> {
+    let robot = lamp_robot_file::RobotFile::installed()?;
+    write_project_guidance(folder, text, robot.as_ref())
+}
+
+fn write_project_guidance(
+    folder: &Path,
+    base: &str,
+    robot: Option<&lamp_robot_file::RobotFile>,
+) -> io::Result<bool> {
+    let mut text = base.to_owned();
+    if let Some(robot) = robot {
+        text.push('\n');
+        text.push_str(&robot.words);
+        text.push('\n');
+        text.push_str(lamp_update::tap_install::ROBOT_POINTER);
+        text.push('\n');
+    }
     if !fs::symlink_metadata(folder)?.is_dir() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -1056,7 +1073,7 @@ pub(crate) fn write_guidance_text(folder: &Path, text: &str) -> io::Result<bool>
     if read_or_empty(&path)? == text {
         return Ok(false);
     }
-    replace(&path, text)?;
+    replace(&path, &text)?;
     Ok(true)
 }
 
@@ -1572,6 +1589,35 @@ skills:
         }
         let on = crate::openclaw_config::guidance(true);
         assert_eq!(on.replace(&WEB_RULES.concat(), ""), off);
+    }
+
+    #[test]
+    fn robot_guidance_keeps_the_engines_rules_and_legacy_bytes() {
+        let dir = tempfile::tempdir().unwrap();
+        let facts = dir.path().join("robot.toml");
+        let words = "I am 小灯. See robot.toml for my parts.\n";
+        fs::write(&facts, "id='mini'\nname='Mini'\n[voice]\n[limits]\nspeed=2").unwrap();
+        fs::write(dir.path().join("ROBOT.md"), words).unwrap();
+        let robot = lamp_robot_file::RobotFile::read(&facts).unwrap();
+        let path = dir.path().join(GUIDANCE_FILE);
+        for base in [
+            guidance(),
+            crate::openclaw_config::guidance(true),
+            crate::openclaw_config::guidance(false),
+        ] {
+            let write = |profile| write_project_guidance(dir.path(), &base, profile).unwrap();
+            write(None);
+            assert_eq!(fs::read_to_string(&path).unwrap(), base);
+            assert!(write(Some(&robot)));
+            let actual = fs::read_to_string(&path).unwrap();
+            assert!(actual.starts_with(&base));
+            assert!(actual.contains(words));
+            assert!(actual.contains("/etc/lampOS/robot.toml"));
+            assert!(!actual.contains("speed=2"));
+            assert!(!write(Some(&robot)));
+            assert!(write(None));
+            assert_eq!(fs::read_to_string(&path).unwrap(), base);
+        }
     }
 
     #[test]

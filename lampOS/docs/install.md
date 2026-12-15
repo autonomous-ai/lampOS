@@ -80,7 +80,7 @@ differs. Folders are what the unit makes or names.
 | bridge | `lamp-bridge` (port 8765, existing developer setting only) | lampos | `/var/lib/lampos-bridge` (0700) | validated Connect SDK setting | bus and local service sockets |
 | voice | `lamp-voice serve` | root | `/var/lib/lampOS/voice/` (sessions, first output, reminder delivery); `/run/lampos-voice/` (0700, kept across restarts) | `/etc/lampOS/voice/provider.json` and the credential it names; the character file | the thread `/run/lampos-voice/thread.json` |
 | body | `lamp-body` | orangepi, `dialout` | `/run/lampos-body/` (0755); the servo lock folder | none: its poses are options | `mood.sock`, `gaze.sock` |
-| eyes | `lamp-eyes` | orangepi, `video` | `/var/lib/lampos-eyes/` (0700, `people.json`); `/run/lampos-eyes/` (0755); the camera lock folder | two models, `/opt/lampOS/eyes/*.onnx`, outside the build's folder | `permit.sock`, `who.sock`, `present`, `known`, `sight.jpg` |
+| eyes | `lamp-eyes` | orangepi, `video` | `/var/lib/lampos-eyes/` (0700, `people.json`); `/run/lampos-eyes/` (0755); the camera lock folder | two models, `/opt/lampOS/eyes/*.onnx`, outside the build's folder | `permit.sock`, `who.sock`, `present`, `known`; `camera/image`'s file, `/run/lampos-eyes-image/camera.jpg` (no `sight.jpg` since #10152; lamp-4ace's and lamp-52e6's pinned builds still write it) |
 | name | `lamp-name` | orangepi | none | models, `/opt/lampOS/name/models`, outside the build's folder | the bus |
 | expression | `lamp-expression serve` | orangepi | none | a catalogue; the product's is `/etc/lampOS/expression/expression.json` (install's, then each build's settings) | the bus |
 | actions | `lamp-actions` | orangepi, `audio` (product: lampos, `audio`) | `/run/lampos-actions/` (0755, kept across restarts); product: `/var/lib/lampos-output-caps/` (0700) | none | its folder; the bus |
@@ -947,8 +947,26 @@ Setup, its reset and the waking face start the same binary, `/opt/lampOS/setup/c
 ## The install command
 
 ```text
-lamp-update install --channel-url URL [--channel NAME] [--key-file PATH] [--setup on|off]
+lamp-update install --channel-url URL [--channel NAME] [--key-file PATH] [--setup on|off] [--robot PATH]
 ```
+
+For a new robot add `--robot robots/<id>/robot.toml` from a trusted local
+checkout. Keep the product stopped during provisioning. The installer checks
+the [profile and folder](robot-file.md) before writing any product file.
+It installs the exact bytes of both `robot.toml` (up to 65,536 bytes) and
+its sibling `ROBOT.md` (up to 4,096 UTF-8 bytes) under `/etc/lampOS/`.
+A bare install preserves the installed pair. A machine with neither file
+defaults to the standalone Lamp pair. If either file alone is missing,
+supply both files again with `--robot`. The installer never fills in the
+missing half from a different robot. Provision a robot's body program
+separately.
+
+The installer removes stale known markers and writes one empty file per
+declared part in `/etc/lampOS/parts/` before writing units. Lamp gets all
+eight. A reinstall repairs missing markers. Files are replaced individually
+under the install lock. If interrupted, repeat the same command with the
+same source before starting services. Ordinary channel updates keep the
+local selection. Hardware conditions and health take effect on startup.
 
 The product unit it writes follows the CDN feed,
 `https://cdn.autonomous.ai/lampos/stable/` (#6589). A lamp installed before
@@ -1912,7 +1930,9 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
           (its `store`, Harness's own files) is shown;
        3. an empty tmpfs over `/run`, `/var/lib` and `/etc/lampOS` (when
           there), the mount points made in it and the staged mounts moved
-          back; the skills and `resolv.conf` remounted read-only (with the
+          back. Only the installed `robot.toml` and `ROBOT.md` pair is
+          visible under `/etc/lampOS`. The pair, skills and `resolv.conf`
+          are remounted read-only (with the
           flags they had, as a user namespace may only add flags); then
           the three overlays remounted read-only;
        4. `/dev/null` bound over every character device matching

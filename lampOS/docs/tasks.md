@@ -7,6 +7,16 @@ restart. It starts no work without `--enable` and a fresh trusted confirmation.
 The lamp's existing Voice, Actions, deployment and account configuration are
 unchanged by this crate.
 
+## Instructions for an installed robot (#10751)
+
+Hermes and OpenClaw read the installed `/etc/lampOS/ROBOT.md` text in the
+project’s `AGENTS.md`, after their usual guidance. Direct Codex and Claude
+Code runs get the same text in their fresh configuration directories, in
+`AGENTS.md` and `CLAUDE.md` respectively. Each instruction points to
+`/etc/lampOS/robot.toml` for parts and limits. The agent sees only this
+pair of files under `/etc/lampOS`, both read-only. On a lamp with neither
+file, the existing instructions stay unchanged.
+
 ## What exists and what we take
 
 The chosen route is the installed Harness CLI, as described in

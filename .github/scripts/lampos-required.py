@@ -1,9 +1,6 @@
 #!/usr/bin/env python3
 """lampOS's required checks, as one result for lamp-voice's merge queue (#9674; the owner, 11 Dec).
 
-    lampos-required.py --pr N --sha HEAD          a pull request into lamp-voice
-    lampos-required.py --merge-group --sha SHA    a merge group's commit
-
 The ruleset requires this one result (and the review gate's status) instead of each workflow's jobs: those
 workflows skip pull requests their path filters leave out, and a required check that never reports would
 hold such a pull request forever. For each watched workflow:
@@ -11,23 +8,16 @@ hold such a pull request forever. For each watched workflow:
   pattern a file matches decides, a `!` pattern taking it out) waits for that workflow's run on the head
   and passes only if it succeeded; one the filter leaves out passes without it;
 - a merge group always waits for each one's run on the group's commit (merge_group has no path filter).
-A run that hasn't started within START_WAIT, or isn't done within DONE_WAIT, fails. Exit 0 or 1; 2 on an
-error.
+Missing and unfinished runs stay pending. Each delivery reads fresh results once.
 """
-import argparse
 import json
 import os
 import re
 import subprocess
-import sys
-import time
 from pathlib import Path
 
 REPO = os.environ.get("GITHUB_REPOSITORY", "autonomous-ai/lampOS")
 WATCHED = (".github/workflows/lampos-arm64.yml", ".github/workflows/lampos-clippy.yml")
-START_WAIT = 15 * 60
-DONE_WAIT = 150 * 60
-POLL = 30
 
 
 def api(path):
@@ -109,52 +99,68 @@ def changed(number):
         page += 1
 
 
-def wait_for(workflow, sha, event):
-    """The workflow's run on `sha` for `event`, once done: (ok, why)."""
+def target(event, data):
+    if event == "merge_group":
+        return data["merge_group"]["head_sha"], None
+    if event == "pull_request":
+        sha = data["pull_request"]["head"]["sha"]
+        numbers = [data["number"]]
+    else:
+        run = data["workflow_run"]
+        if run["path"] not in WATCHED:
+            return
+        sha = run["head_sha"]
+        if run["event"] == "merge_group":
+            return sha, None
+        if run["event"] != "pull_request":
+            return
+        prs = run["pull_requests"] or api(f"repos/{REPO}/commits/{sha}/pulls")
+        numbers = [pr["number"] for pr in prs if pr["base"]["ref"] == "lamp-voice"]
+    for number in numbers:
+        pr = api(f"repos/{REPO}/pulls/{number}")
+        if pr["state"] == "open" and pr["base"]["ref"] == "lamp-voice" and pr["head"]["sha"] == sha:
+            return sha, number
+
+
+def result(workflow, sha, event):
     name = Path(workflow).name
-    began = time.monotonic()
-    while True:
-        runs = api(f"repos/{REPO}/actions/workflows/{name}/runs?head_sha={sha}&event={event}&per_page=10")
-        runs = sorted(runs.get("workflow_runs", []), key=lambda r: r["run_number"])
-        if runs:
-            run = runs[-1]
-            if run["status"] == "completed":
-                ok = run["conclusion"] == "success"
-                return ok, f"{name} {run['conclusion']} ({run['html_url']})"
-            if time.monotonic() - began > DONE_WAIT:
-                return False, f"{name} not done within {DONE_WAIT // 60} min ({run['html_url']})"
-        elif time.monotonic() - began > START_WAIT:
-            return False, f"{name} has no {event} run on {sha[:10]} after {START_WAIT // 60} min"
-        time.sleep(POLL)
+    rows = api(f"repos/{REPO}/actions/workflows/{name}/runs?head_sha={sha}&event={event}&per_page=10")
+    run = max(rows["workflow_runs"], key=lambda r: r["run_number"], default=None)
+    if not run or run["status"] != "completed":
+        return "pending"
+    if run["conclusion"] != "success":
+        return "failure"
+    if event == "pull_request" and name == "lampos-arm64.yml":
+        # A successful workflow with skipped build jobs is not a tested head.
+        jobs = api(f"repos/{REPO}/actions/runs/{run['id']}/jobs?per_page=100")["jobs"]
+        built = {j["name"] for j in jobs if j["conclusion"] == "success"}
+        prefix = "lampOS — build and test on Linux ARM64 "
+        if not all(prefix + suffix in built for suffix in ("(build)", "(release)")) or not any(
+                j.startswith(prefix + "(1/") for j in built):
+            return "pending"
+    return "success"
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--pr", type=int)
-    parser.add_argument("--merge-group", action="store_true")
-    parser.add_argument("--sha", required=True)
-    parser.add_argument("--root", default=".", help="where the watched workflows are read")
-    args = parser.parse_args()
-    if not (args.pr or args.merge_group):
-        parser.error("--pr or --merge-group")
-    try:
-        files = None if args.merge_group else changed(args.pr)
-        event = "merge_group" if args.merge_group else "pull_request"
-        bad = 0
-        for workflow in WATCHED:
-            if files is not None:
-                patterns = pr_paths((Path(args.root) / workflow).read_text())
-                if patterns is None or not taken(patterns, files):
-                    print(f"{Path(workflow).name}: not run for this pull request's files: passes without it")
-                    continue
-            ok, why = wait_for(workflow, args.sha, event)
-            print(("PASS " if ok else "FAIL ") + why, flush=True)
-            bad += not ok
-    except RuntimeError as error:
-        print(f"required checks: {error}", file=sys.stderr)
-        return 2
-    return 1 if bad else 0
+def evaluate(sha, number):
+    files = changed(number) if number else None
+    results = {}
+    for workflow in WATCHED:
+        if files is not None:
+            patterns = pr_paths(Path(workflow).read_text())
+            if patterns is None or not taken(patterns, files):
+                continue
+        results[Path(workflow).stem] = result(workflow, sha, "pull_request" if number else "merge_group")
+    state = next((s for s in ("failure", "pending") if s in results.values()), "success")
+    return state, ", ".join(f"{k} {v}" for k, v in results.items()) or "Both path filters skipped"
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    pair = target(os.environ["GITHUB_EVENT_NAME"], json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text()))
+    if pair:
+        sha, number = pair
+        state, detail = evaluate(sha, number)
+        print(sha, state, detail)
+        subprocess.run(["gh", "api", "--silent", f"repos/{REPO}/statuses/{sha}",
+                        "-f", "context=lampOS required checks", "-f", f"state={state}",
+                        "-f", f"description={detail}", "-f",
+                        f"target_url=https://github.com/{REPO}/actions/runs/{os.environ['GITHUB_RUN_ID']}"], check=True)

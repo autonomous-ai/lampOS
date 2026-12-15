@@ -332,7 +332,7 @@ fn simple_call_answers_a_reply_to_the_lamps_news() {
     );
 }
 
-/// A bare "Hey Lamp." is a call, and its next line within 45 s is answered:
+/// A bare "Hey Lamp." is a call, and its next line within 20 s is answered:
 /// after the lamp's "Yes?", and as the line going on from the call before
 /// the lamp said anything (`continues_from`).
 #[test]
@@ -618,9 +618,9 @@ fn simple_call_a_button_press_from_the_bus_calls_the_line_after_it() {
     std::fs::remove_dir_all(root).unwrap();
 }
 
-/// A natural pause past the old cutoff still belongs to this conversation.
+/// A live memory thread and a pending question cannot extend the follow-up window.
 #[test]
-fn simple_call_allows_a_reply_after_a_thirty_second_pause() {
+fn simple_call_holds_a_reply_after_thirty_seconds_even_with_an_open_thread() {
     let _one = crate::provider_worker::tests::one_thread();
     use crate::room_told::Room;
     let mut heeding = heeding(true, Some(30));
@@ -630,7 +630,10 @@ fn simple_call_allows_a_reply_after_a_thirty_second_pause() {
         lamp_asked: true,
         ..signs(None, Room::Quiet, vec![])
     };
-    assert_eq!(judged(&mut heeding, 9, now, "Yes.", every_window), None);
+    assert_eq!(
+        judged(&mut heeding, 9, now, "Yes.", every_window),
+        Some(crate::second_provider::SIMPLE_HELD)
+    );
 }
 
 /// A stop keeps the conversation open for its ordinary duration:
@@ -894,9 +897,9 @@ fn simple_call_turns_the_switches_read_through_it_off() {
 }
 
 /// The window's edges (the Reviewer-lead's P3): a line begun 19 s after the
-/// end of the lamp's last words is answered, one begun 46 s after is held.
+/// end of the lamp's last words is answered, one begun 21 s after is held.
 #[test]
-fn simple_call_uses_the_thread_duration_from_the_end_of_speech() {
+fn simple_call_holds_an_uncalled_line_begun_21_s_after_the_lamps_last_words() {
     let _one = crate::provider_worker::tests::one_thread();
     use crate::room_told::Room;
     let line = |ended_ago_s: u64| {
@@ -911,10 +914,7 @@ fn simple_call_uses_the_thread_duration_from_the_end_of_speech() {
         )
     };
     assert_eq!(line(19), None, "19 s");
-    assert_eq!(line(21), None);
-    assert!(crate::thread::continuing_call(Some(S), 46 * S));
-    assert!(!crate::thread::continuing_call(Some(S), 46 * S + 1));
-    assert_eq!(line(46), Some(crate::second_provider::SIMPLE_HELD));
+    assert_eq!(line(21), Some(crate::second_provider::SIMPLE_HELD));
 }
 
 /// A spoken "Stop." in the window is judged as a line, as any line is: let
@@ -985,7 +985,7 @@ fn simple_call_a_hearing_outside_a_line_or_at_its_end_does_not_admit_the_next_li
 
 /// An unnamed follow-up is offered an app's tools only in answer to the
 /// lamp's own question (the First builder on #7570, 7 Dec 12:52: "a stray
-/// 'forty five minutes' changing a plan is real harm"). In the 45 s window,
+/// 'forty five minutes' changing a plan is real harm"). In the 20 s window,
 /// "Forty five minutes." after "Your plan is set." is answered but marked
 /// unasked; after "How long should each workout be?" it is not; a "Hey Lamp"
 /// line is never marked.
@@ -1745,7 +1745,7 @@ fn simple_call_a_held_line_is_never_left_unclear_for_the_coordinator_to_ask_agai
     let now = monotonic_us();
     let said = (now.saturating_sub(2 * S), now.saturating_sub(S));
     for (request, heard) in [(1, "नमस्ते, आप कैसे हैं?"), (2, "47")] {
-        // No answer of the lamp's within 45 s: the one rule holds the line.
+        // No answer of the lamp's within 20 s: the one rule holds the line.
         let mut heeding = heeding(true, None);
         heeding.asking_again(false);
         assert_eq!(
@@ -1770,5 +1770,29 @@ fn simple_call_a_held_line_is_never_left_unclear_for_the_coordinator_to_ask_agai
             inside.unclear(request).is_some(),
             "{heard:?}: a line let out keeps its unclear record, as before"
         );
+    }
+}
+
+#[test]
+fn simple_call_uses_the_installed_robots_full_name_without_a_detector_score() {
+    let _one = crate::provider_worker::tests::one_thread();
+    crate::call_name::reachy();
+    for (line, admitted) in [
+        ("Hey Reachy Mini, what time is it?", true),
+        ("Hi, Reachy Mini!", true),
+        ("Hello Reachy Mini", true),
+        ("Hey Lamp, what time is it?", false),
+        ("Hey Reachy Miniature", false),
+        ("Tell me about Hello Reachy Mini", false),
+        ("Reachy Mini, what time is it?", false),
+    ] {
+        let verdict = judged(
+            &mut heeding(true, None),
+            9,
+            monotonic_us(),
+            line,
+            signs(None, crate::room_told::Room::Unknown, vec![]),
+        );
+        assert_eq!(verdict.is_none(), admitted, "{line}: {verdict:?}");
     }
 }

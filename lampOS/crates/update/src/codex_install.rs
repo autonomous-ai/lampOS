@@ -144,6 +144,7 @@ pub const ENGINE: Engine = Engine {
     reads: crate::openclaw_install::NODE_DIR,
     run_lines: RUN_LINES,
     program: PROGRAM,
+    guidance: "AGENTS.md",
     config: &[(CONFIG, CONFIG_TEXT)],
     seeds: &[],
     // A floor, not a measure: on a lamp the install took 392 MiB of

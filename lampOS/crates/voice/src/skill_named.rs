@@ -1075,9 +1075,10 @@ impl Catalog {
         if let Some(found) = exact(heard) {
             return Some(found);
         }
-        let words = lower_words(heard);
+        let request = crate::call_name::without_call(heard);
+        let words = lower_words(request);
         let body = speech::after_greeting(&words);
-        if body.len() < words.len() {
+        if request.len() < heard.len() || body.len() < words.len() {
             let line = body.join(" ");
             if let Some(found) = exact(&line) {
                 return ask_refused(&line).is_none().then_some(found);
@@ -1159,7 +1160,7 @@ impl Heard {
     fn stamps(&self) -> Vec<Stamp> {
         let mut files: Vec<std::path::PathBuf> = Vec::new();
         for folder in crate::tools::every_skills_folder(&self.settings) {
-            files.push(folder.join(crate::tools::CATALOG_FILE));
+            files.push(crate::tools::skills_catalog(&folder));
             files.push(folder.join(crate::tools::CALL_SOCKET));
         }
         if let Some(exec) = &self.settings.exec {

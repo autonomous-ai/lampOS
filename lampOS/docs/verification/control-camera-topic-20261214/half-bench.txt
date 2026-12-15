@@ -1,0 +1,9 @@
+# 2026-12-14 15:35 +0700, M1 Max, load 17.53 23.80 32.76
+# BEST=5 camera_half_bench data/attention-live-20261209/monitor-looksfirst-a/talk10-20261210-212629/1796912826585/frames data/two-person-20261204/1796379548829/frames
+data/attention-live-20261209/monitor-looksfirst-a/talk10-20261210-212629/1796912826585/frames: 1613 frames, 0 not read or not halved
+  1280x960: 1613 frames, kB mean 104.33 p50 104.32 p95 125.37
+  halved to 640x480: 1613 frames, ms mean 3.51 p50 3.27 p95 5.54, kB mean 31.98 p50 28.97 p95 40.76
+data/two-person-20261204/1796379548829/frames: 4344 frames, 1 not read or not halved
+  1280x960: 4343 frames, kB mean 135.91 p50 137.30 p95 154.63
+  halved to 640x480: 4343 frames, ms mean 2.85 p50 2.81 p95 3.07, kB mean 50.43 p50 50.96 p95 56.47
+# after: load 8.88 19.17 30.02

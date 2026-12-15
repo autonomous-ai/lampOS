@@ -2,6 +2,15 @@
 
 /// Remove only a leading address or courtesy, never words from the request itself.
 pub(super) fn after_greeting(mut words: &[String]) -> &[String] {
+    if crate::call_name::robot().is_some() {
+        while let [word, rest @ ..] = words {
+            if !matches!(word.as_str(), "hello" | "okay" | "ok" | "please") {
+                break;
+            }
+            words = rest;
+        }
+        return words;
+    }
     loop {
         match words {
             [a, lamp, rest @ ..]
