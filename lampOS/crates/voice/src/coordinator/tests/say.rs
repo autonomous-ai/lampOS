@@ -2590,3 +2590,33 @@ fn a_reminder_the_policy_holds_waits_for_its_say_at_most_two_minutes() {
     assert!(!held_past_its_wait(&held, None, 1_000 + SKILL_WAITS_US));
     assert!(!held_past_its_wait(&None, hold, 1_000 + SKILL_WAITS_US));
 }
+
+#[test]
+#[ignore = "run tools/virtual-lamp/rebuild-proof.py"]
+fn written_during_speech() {
+    let (mut says, answered) = crate::say::Says::quiet_exact_for_test(
+        "dusty-air",
+        vec![400; 480],
+        crate::say::NORMAL_PRIORITY,
+    );
+    let mut owner = resting_owner();
+    let (mut reply, mut trace) = (None, SessionState::default());
+    let admission = InputAdmission::default();
+    let rest = sound_now(&mut owner, &reply, &admission, &says);
+    for listening in [true, false] {
+        let now = crate::say::SoundNow {
+            listening,
+            conversing: false,
+            ..rest
+        };
+        assert!(
+            !take_exact(&mut says, &now, &mut owner, &mut reply, &mut trace),
+            "skill started with listening={listening}"
+        );
+        assert!(reply.is_none());
+    }
+    assert!(matches!(
+        answered.try_recv(),
+        Ok(Answer::Done(Outcome::Dropped(_)))
+    ));
+}

@@ -505,3 +505,224 @@ async fn name_pause_request() {
         "only the request answered, no overlap or carried call audio or text",
     );
 }
+
+#[tokio::test(start_paused = true)]
+#[ignore = "run tools/virtual-lamp/rebuild-proof.py"]
+async fn slow_answer() {
+    let mut engine = waiting(
+        Some(Duration::from_secs(3)),
+        vec![vec![text("It is noon."), Ok(ChatEvent::Done)]],
+    )
+    .announcing(false);
+    // One sample per cached cue makes each emitted sound unambiguous.
+    wait_clip_ready(&engine, true);
+    let start = tokio::time::Instant::now();
+    spoken_turn(&mut engine);
+    let mut cues = Vec::new();
+    let mut answered = false;
+    loop {
+        match engine.next().await {
+            ProviderOutput::Audio {
+                request: 1,
+                spoken: true,
+                ..
+            } => answered = true,
+            ProviderOutput::Audio {
+                request: 1,
+                spoken: false,
+                samples,
+                ..
+            } => {
+                assert!(!answered, "cue after speech started");
+                assert_eq!(samples.len(), 1);
+                cues.push(start.elapsed());
+            }
+            ProviderOutput::TurnComplete { request: 1, .. } => break,
+            ProviderOutput::TurnFailed { .. } => panic!("slow answer failed"),
+            _ => {}
+        }
+    }
+    assert!(answered);
+    assert_eq!(cues, [Duration::from_millis(1500)]);
+    report(
+        "slow_answer",
+        "What time is it?",
+        "answered",
+        "one cue at 1500 ms, none after speech began",
+    );
+}
+
+#[tokio::test]
+#[ignore = "run tools/virtual-lamp/rebuild-proof.py"]
+async fn failed_tool() {
+    const ASK: &str = "Set a timer for five minutes.";
+    const FAILURE: &str = "I couldn't set the timer.";
+    let script = Arc::new(Script {
+        heard: Mutex::new([Ok(ASK.into())].into()),
+        chats: Mutex::new(
+            [
+                vec![
+                    Ok(ChatEvent::ToolCalls(vec![call(
+                        "timer",
+                        "set_timer",
+                        json!({"seconds":300}),
+                    )])),
+                    Ok(ChatEvent::Done),
+                ],
+                vec![text(FAILURE), Ok(ChatEvent::Done)],
+                vec![text("Timer set."), Ok(ChatEvent::Done)],
+            ]
+            .into(),
+        ),
+        ..Script::default()
+    });
+    let tools: ToolRunner = Arc::new(|_, heard, name, _| {
+        assert!(heard);
+        assert_eq!(name, "set_timer");
+        Box::pin(async { json!({"ok":false,"error":"schedule unavailable"}) })
+    });
+    let mut engine = Engine::new(script.clone(), Told::default, tools).announcing(false);
+    check_startup_clips(&engine, &script).await;
+    let out = answer(&mut engine, 1, ASK).await;
+    let asked = script.asked.lock().unwrap();
+    assert_eq!(asked.len(), 2, "unexpected extra confirmation round");
+    assert!(asked[1].iter().any(|m| {
+        m.role == "tool"
+            && m.content
+                .as_ref()
+                .unwrap()
+                .to_string()
+                .contains("schedule unavailable")
+    }));
+    assert_eq!(script.spoken.lock().unwrap().as_slice(), [FAILURE]);
+    assert_eq!(
+        out.iter().filter(|s| s.starts_with("said:")).count(),
+        1,
+        "{out:?}"
+    );
+    report(
+        "failed_tool",
+        ASK,
+        "failure spoken once",
+        "one failed timer result and no second confirmation",
+    );
+}
+
+#[tokio::test]
+#[ignore = "run tools/virtual-lamp/rebuild-proof.py"]
+async fn cut_history() {
+    const FIRST: &str = "Once a keeper lived by the sea.";
+    const REST: &str = "Every night he climbed the stairs.";
+    let script = Arc::new(Script {
+        heard: Mutex::new([Ok("Tell me a story.".into()), Ok("Who was he?".into())].into()),
+        chats: Mutex::new(
+            [
+                vec![text(&format!("{FIRST} ")), text(REST), Ok(ChatEvent::Done)],
+                vec![text("A keeper named Tom."), Ok(ChatEvent::Done)],
+            ]
+            .into(),
+        ),
+        endless: Some(REST),
+        ..Script::default()
+    });
+    let thread = Arc::new(Mutex::new(crate::thread::Thread::new()));
+    let history = thread.clone();
+    let mut engine = Engine::with_clock(
+        script.clone(),
+        Arc::new(move || Told {
+            text: "SYSTEM".into(),
+            after: None,
+            history: history
+                .lock()
+                .unwrap()
+                .recent(Instant::now(), Duration::from_secs(300), 6)
+                .into_iter()
+                .flat_map(|e| [Message::user(e.person), Message::assistant(e.lamp)])
+                .collect(),
+        }),
+        Arc::new(|_, _, _, _| panic!("unexpected tool")),
+        Arc::new(Instant::now),
+    )
+    .telling_cut_ins(true)
+    .announcing(false);
+    spoken_turn(&mut engine);
+    let mut played = 0;
+    loop {
+        match engine.next().await {
+            ProviderOutput::Transcript {
+                request: None,
+                text,
+                finished,
+            } => thread
+                .lock()
+                .unwrap()
+                .person(&text, finished, Instant::now()),
+            ProviderOutput::Transcript {
+                request: Some(1),
+                text,
+                ..
+            } if !text.is_empty() => {
+                thread
+                    .lock()
+                    .unwrap()
+                    .lamp(1, &format!("{} ", text.trim()), Instant::now())
+            }
+            ProviderOutput::Audio {
+                request: 1,
+                spoken: true,
+                samples,
+                ..
+            } => {
+                if played == 1500 {
+                    break;
+                } // next piece queued, not played
+                played += samples.len();
+                assert!(played <= 1500);
+            }
+            ProviderOutput::TurnComplete { .. } | ProviderOutput::TurnFailed { .. } => {
+                panic!("story finished before interruption")
+            }
+            _ => {}
+        }
+    }
+    let mut next = start_marked(2, true, false, false);
+    if let ProviderInput::Start { heard_of_cut, .. } = &mut next {
+        *heard_of_cut = Some(crate::said_as_heard::HeardOfCut {
+            request: 1,
+            samples: played as u64,
+        });
+    }
+    super::super::worker::keep_heard(&mut thread.lock().unwrap(), &engine, &next);
+    engine.retire_through(1);
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert!(engine.try_output().is_none(), "stale output after cut");
+    assert_eq!(Arc::strong_count(&script.token), 1, "story still streaming");
+    engine.submit(next);
+    engine.submit(audio(2, 1));
+    engine.submit(end(2));
+    let mut answered = false;
+    loop {
+        match engine.next().await {
+            ProviderOutput::Audio { request: 1, .. } => panic!("old audio after cut"),
+            ProviderOutput::Audio {
+                request: 2,
+                spoken: true,
+                ..
+            } => answered = true,
+            ProviderOutput::TurnComplete { request: 2, .. } => break,
+            ProviderOutput::TurnFailed { .. } => panic!("follow-up failed"),
+            _ => {}
+        }
+    }
+    assert!(answered);
+    let asked = script.asked.lock().unwrap();
+    assert_eq!(asked.len(), 2);
+    let prefix = asked[1]
+        .iter()
+        .find(|m| m.role == "assistant")
+        .and_then(Message::words)
+        .unwrap();
+    // Playback stopped on a sentence boundary, with no partial next word.
+    assert_eq!(prefix, FIRST);
+    report("cut_history", "Who was he?", "answered", prefix);
+}

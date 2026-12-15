@@ -59,8 +59,29 @@ def results(output, expected=STEPS):
         raise RuntimeError(f"expected {expected}, observed {rows}")
 
 
-def run(root, bins, test):
-    for name in ("schedule", "actions", "bus", "output-caps"):
+# #10529. Keep each pass condition visible even if its assertion fails.
+CHECKS = dict([
+    ("slow_answer", "A slow answer gives exactly one wait cue at 1.5 s and none after the answer begins."),
+    ("failed_tool", "A tool that fails says so once and no second confirmation follows."),
+    ("memory_round_trip", "A save asked aloud is kept, recalled later and forgotten only after a clear yes."),
+    ("written_during_speech", "A skill line arriving during speech is dropped, never started or played late."),
+    ("cut_history", "An interrupted answer stops within the turn and the next answer knows where it was cut."),
+    ("head_touch", "A stroke gives a pat reply without sleep and a stationary 3 s hold gives sleep."),
+])
+
+
+def check(test, case, root, env):
+    proof = subprocess.run(
+        [test, case, "--exact", "--ignored", "--nocapture", "--test-threads=1"],
+        cwd=root, env=env, stdout=subprocess.PIPE, text=True, timeout=60)
+    if proof.returncode or "1 passed;" not in proof.stdout:
+        print(proof.stdout, file=sys.stderr)
+        raise RuntimeError(f"{case} did not pass exactly once (exit {proof.returncode})")
+    return proof.stdout
+
+
+def run(root, bins, tests):
+    for name in ("schedule", "actions", "bus", "output-caps", "memory"):
         (root / name).mkdir(mode=0o700)
     socket = root / "schedule/call.sock"
     bus = root / "bus"
@@ -80,15 +101,38 @@ def run(root, bins, test):
                           "--caps-dir", root / "output-caps"],
                          LAMP_SCHEDULE_TOOLS="on", LAMP_SCHEDULE_SOCKET=str(socket))
         ready(actions, root / "actions/ready")
-        for case, expected in (("rebuild_conversation", STEPS[:8]), ("name_pause_request", STEPS[8:])):
-            proof = subprocess.run(
-                [test, f"{MODULE}::{case}", "--exact", "--ignored", "--nocapture", "--test-threads=1"],
-                cwd=root, env=env, stdout=subprocess.PIPE, text=True, timeout=60)
-            if proof.returncode:
-                print(proof.stdout, file=sys.stderr)
-                print(f"FAIL {case}", file=sys.stderr)
-                proof.check_returncode()
-            results(proof.stdout, expected)
+        voice = tests["lamp_voice"]
+        failures = []
+        for case, expected in [("rebuild_conversation", STEPS[:8]), ("name_pause_request", STEPS[8:]),
+                               *((name, [name]) for name in CHECKS)]:
+            try:
+                if case in CHECKS:
+                    print(f"{case} | {CHECKS[case]}", flush=True)
+                if case == "memory_round_trip":
+                    mem = root / "memory"
+                    memory = launch([bins["lamp-memory"], "--dir", mem / "store",
+                                     "--socket", mem / "m.sock"])
+                    ready(memory, mem / "ready")
+                    check(voice, "second_provider::tests::person_scope_seen::memory_round_trip", root, env)
+                    if memory.poll() is not None:
+                        raise RuntimeError("Memory exited during the check")
+                    output = 'PROOF ' + json.dumps(dict(step=case, input="save, recall, no, yes",
+                        outcome="one item forgotten", reason="recalled blue, retained after no, gone after yes"))
+                elif case == "written_during_speech":
+                    check(voice, "coordinator::tests::say::written_during_speech", root, env)
+                    output = 'PROOF ' + json.dumps(dict(step=case, input="skill during speech",
+                        outcome="dropped", reason="no start during speech or after quiet returned"))
+                elif case == "head_touch":
+                    check(voice, "hand_controls::tests::touch_input", root, env)
+                    output = check(tests["lamp_skills"], "head_pat_reply", root, env)
+                else:
+                    output = check(voice, f"{MODULE}::{case}", root, env)
+                results(output, expected)
+            except (RuntimeError, subprocess.TimeoutExpired, ValueError, KeyError) as error:
+                print(f"FAIL {case} | {error}", file=sys.stderr, flush=True)
+                failures.append(case)
+        if failures:
+            raise RuntimeError("Failed checks: " + ", ".join(failures))
         if any(p.poll() is not None for p in (schedule, actions)):
             raise RuntimeError("a product program exited during the conversation")
 
@@ -96,11 +140,11 @@ def run(root, bins, test):
 def main():
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=WORKSPACE, text=True)
     print(f"Virtual lamp {revision.strip()} | scripted STT, model, TTS and timing", flush=True)
-    bins = artifacts("build", "lamp-actions", "lamp-schedule")
-    test = artifacts("test", "lamp-voice")["lamp_voice"]
+    bins = artifacts("build", "lamp-actions", "lamp-schedule", "lamp-memory")
+    tests = artifacts("test", "lamp-voice", "lamp-skills")
     with tempfile.TemporaryDirectory(prefix="lp-", dir="/tmp") as directory:
-        run(Path(directory).resolve(), bins, test)
-    print("PASS 9/9")
+        run(Path(directory).resolve(), bins, tests)
+    print("PASS 15/15")
 
 
 if __name__ == "__main__":
