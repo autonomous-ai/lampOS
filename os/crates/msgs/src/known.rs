@@ -101,6 +101,12 @@ pub fn person_id(name: &str) -> String {
 /// with a known speaker, and `forget_said` never takes it.
 pub const GUEST_SPEAKER: &str = "guest";
 
+/// The `category` of an exchange that is the lamp's news of what became of
+/// work the person handed to their agent (#10672): said only, its `heard`
+/// empty. The voice sends it on `append_linked`; the memory's night reads
+/// such a line in a known person's own scope (lamp-memory's `nightly::NIGHT_READS`).
+pub const AGENT_TASK: &str = "agent_task";
+
 /// Whether `id` is one the eyes give: [`person_id`]'s shape, or it with a
 /// `-` and up to three digits, given when that id is already another's.
 pub fn is_person_id(id: &str) -> bool {

@@ -341,3 +341,14 @@ CREATE TABLE IF NOT EXISTS history_unsent (
     scope TEXT NOT NULL,
     turn TEXT
 );
+-- #10672: what the person asked their agent for, beside the lamp's news of
+-- what became of it (an exchange of `category` 'agent_task'), as
+-- "<agent>: <task>". Read only by the nightly apply, never told: the words
+-- an episode's task line may take from the news (`nightly::Apply`), where
+-- the rest of the news (the agent's answer) is the lamp's words. Its row
+-- goes with the entry. Older builds pass this table over; `user_version`
+-- stays 1.
+CREATE TABLE IF NOT EXISTS agent_asks (
+    rid INTEGER PRIMARY KEY REFERENCES entries(rid) ON DELETE CASCADE,
+    asked TEXT NOT NULL
+);
