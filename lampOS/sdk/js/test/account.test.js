@@ -39,13 +39,13 @@ test('the slug and 24 hex id patterns name exactly one segment each', async () =
   });
 });
 
-test('an error status is an answer, not an error, and a body goes only where the method takes one', async () => {
+test('an error status is an answer, not an error, and these calls take no body', async () => {
   await withApp({}, async (fake, lamp) => {
     fake.accountBackend = () => ({ status: 422, body: { error: 'title taken' } });
-    assert.deepEqual(await lamp.account('POST', '/radio-drama/episodes', { title: 'one' }), { status: 422, body: { error: 'title taken' } });
-    assert.deepEqual(fake.accountCalls, [{ method: 'POST', path: '/radio-drama/episodes', body: { title: 'one' } }]);
+    assert.deepEqual(await lamp.account('POST', '/radio-drama/episodes'), { status: 422, body: { error: 'title taken' } });
+    assert.deepEqual(fake.accountCalls, [{ method: 'POST', path: '/radio-drama/episodes', body: null }]);
     await assert.rejects(lamp.account('GET', '/radio-drama/x', { a: 1 }), byCode.bad_request);
-    await assert.rejects(lamp.account('POST', '/radio-drama/episodes', { text: 'x'.repeat(16 * 1024) }), byCode.bad_request);
+    await assert.rejects(lamp.account('POST', '/radio-drama/episodes', { title: 'one' }), byCode.bad_request);
     assert.equal(fake.accountCalls.length, 1);
   });
 });

@@ -1884,10 +1884,7 @@ class FakeLamp:
         if not any(call["method"] == method and _account_names(call["path"], path) for call in self.account_list):
             return await bad(f"{method} {path} is not in this app's account list")
         if body is not None:
-            if method in ("GET", "DELETE"):
-                return await bad(f"a {method} has no body")
-            if len(json.dumps(body, separators=(",", ":"), ensure_ascii=False).encode()) > 16 * 1024:
-                return await bad("body is at most 16384 bytes")
+            return await bad("these account calls take no body")
         self.account_calls.append({"method": method, "path": path, "body": body})
         answered = self.account_backend(method, path, body)
         if 300 <= answered["status"] < 400:

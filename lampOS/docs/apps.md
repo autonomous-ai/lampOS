@@ -56,12 +56,15 @@ manifest says only `"grants": ["account"]`; an `account` field is refused as unk
 - **A request** (`{method, path, body}`; no headers and no query, and any other field is refused) must be named by one of
   the fixed list's calls, by method and path. A path is never rewritten: one with a `%` (so any encoding, and a double one),
   `..` or a dot segment, `//`, `?`, `#`, `;`, `:`, `@`, `\`, a space, a control or non-ASCII character is refused whole.
-  A `GET` or `DELETE` has no body; a body is at most 16 KiB.
+  These calls take no body.
 - **An answer** is at most 48 KiB, and a redirect is never followed or handed to the app.
 - The checks are `lamp_skills::app_account` (`fixed_for`, `check_request`, `check_answer`). The fixed list
   is `FIXED_CALLS` (the paths are the server team's, #10720 c7729929700). The call
-  itself, with the lamp's key and a `X-Lamp-App: <app id>` header so the server can count and stop one app alone, is not
-  built yet: a lamp answers `unavailable`.
+  goes from lamp-control over the bus (`app_account/request` and `/answer`) to `lamp-cloud`, which holds the key, checks
+  it again, adds `X-Lamp-App: <app name>` so the server can count and stop one app alone, and answers. One app's calls are
+  spaced a second apart, at most four wait at once, and a call that gets no answer in 12 s is `unavailable`. The
+  `{slug}` of a request is the server's own name for a series, so the refused-name filter does not apply to it. These
+  calls take no body: one is refused.
 
 ## The package (format 2)
 

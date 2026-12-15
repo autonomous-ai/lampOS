@@ -1467,9 +1467,7 @@ export class FakeLamp {
     if (!this.accountList.some((call) => call.method === method && accountNames(call.path, path))) return bad(`${method} ${path} is not in this app's account list`);
     let sent = null;
     if (body !== undefined && body !== null) {
-      if (method === 'GET' || method === 'DELETE') return bad(`a ${method} has no body`);
-      sent = body;
-      if (Buffer.byteLength(JSON.stringify(body)) > 16 * 1024) return bad('body is at most 16384 bytes');
+      return bad('these account calls take no body');
     }
     this.accountCalls.push({ method, path, body: sent });
     const answered = this.accountBackend(method, path, sent);

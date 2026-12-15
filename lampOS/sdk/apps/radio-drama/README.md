@@ -11,4 +11,4 @@ PYTHONPATH=../../python/src python3 -m pytest -q tests   # on the SDK's fake lam
 
 Try your own paths: add a call to `LIST` in `tests/test_app.py` (the fake lamp's stand-in for the lamp's fixed list),
 then set `fake.account_backend`. A path the list does not name, or one that is not plain (`..`, `%`, `?`, `//`), is `bad_request`.
-The real call, with the lamp's key held by `lamp-cloud`, is not on yet: a lamp answers `unavailable`.
+On a lamp the call is made by `lamp-cloud` with the lamp's key, for the built-in app only; here it is the fake backend.

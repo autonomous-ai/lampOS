@@ -2393,12 +2393,13 @@ async fn connection<S>(
                         quiet_until = tokio::time::Instant::now() + quiet;
                         continue;
                     }
-                    // An app's Autonomous API call for its owner (`account.request`): judged here against its
-                    // manifest's list. No backend is wired yet, so a checked one is answered `unavailable`.
+                    // An app's Autonomous API call for its owner (`account.request`): judged here against the lamp's
+                    // fixed list for a built-in app, then made through the bus by lamp-cloud (it waits, so it is spawned).
                     if let Some(app) = session.app_peer().cloned()
                         && let Ok(Value::Object(frame)) = serde_json::from_str::<Value>(text.as_str())
                         && crate::app_account::is_ours(&frame)
                     {
+                        let mut spawned = false;
                         let reply = if session.client().is_none() {
                             crate::protocol::refused(
                                 frame.get("id").and_then(Value::as_u64),
@@ -2418,16 +2419,29 @@ async fn connection<S>(
                                 ),
                                 Some(crate::app_account::Step::Reply(reply)) => reply,
                                 Some(crate::app_account::Step::Call(re, checked)) => {
+                                    // The call waits for the cloud, up to seconds: its reply goes through the
+                                    // outbox when it is made, and this connection goes on reading meanwhile.
                                     let bridge = shared.account.lock().expect("account").clone();
-                                    let made = match bridge {
-                                        Some(bridge) => bridge.call(&app.name, &checked).await,
-                                        None => Err(crate::app_account::NOT_ON.to_owned()),
-                                    };
-                                    crate::app_account::finish(re, made)
+                                    let reply_to = answers.clone();
+                                    let name = app.name.clone();
+                                    tokio::spawn(async move {
+                                        let made = match bridge {
+                                            Some(bridge) => bridge.call(&name, &checked).await,
+                                            None => Err(crate::app_account::NOT_ON.to_owned()),
+                                        };
+                                        if let Some(outbox) = reply_to.upgrade() {
+                                            let _ = outbox
+                                                .send(crate::app_account::finish(re, made).into());
+                                        }
+                                    });
+                                    spawned = true;
+                                    Value::Null
                                 }
                             }
                         };
-                        if socket.send(Message::text(reply.to_string())).await.is_err() {
+                        if !spawned
+                            && socket.send(Message::text(reply.to_string())).await.is_err()
+                        {
                             break;
                         }
                         quiet_until = tokio::time::Instant::now() + quiet;

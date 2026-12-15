@@ -1267,7 +1267,7 @@ class Lamp:
         backend's status (a 404 or a 422 is an answer, not an error) and its JSON. The app never holds the lamp's key and
         sends no header or query. A path is never rewritten: one that is not plain, or that the list does not name by
         method and path, is `BadRequestError`; refused `no_grant` without the grant, and `unavailable` while the lamp's
-        account calls are not on or the backend does not answer. A GET or DELETE has no body; a body is at most 16 KiB."""
+        account calls are not on or the backend does not answer. These calls take no body."""
         fields: dict[str, Any] = {"method": method, "path": path}
         if body is not None:
             fields["body"] = body

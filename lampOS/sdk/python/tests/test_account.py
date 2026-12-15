@@ -66,18 +66,18 @@ def test_the_slug_and_24_hex_id_patterns_name_exactly_one_segment_each():
     with_app(body, app_account=fixed)
 
 
-def test_an_error_status_is_an_answer_and_a_body_goes_only_where_the_method_takes_one():
+def test_an_error_status_is_an_answer_and_these_calls_take_no_body():
     async def body(fake, lamp):
         fake.account_backend = lambda *_: {"status": 422, "body": {"error": "title taken"}}
-        assert await lamp.account("POST", "/radio-drama/episodes", {"title": "one"}) == {
+        assert await lamp.account("POST", "/radio-drama/episodes") == {
             "status": 422,
             "body": {"error": "title taken"},
         }
-        assert fake.account_calls == [{"method": "POST", "path": "/radio-drama/episodes", "body": {"title": "one"}}]
+        assert fake.account_calls == [{"method": "POST", "path": "/radio-drama/episodes", "body": None}]
         with pytest.raises(BY_CODE["bad_request"]):
             await lamp.account("GET", "/radio-drama/x", {"a": 1})
         with pytest.raises(BY_CODE["bad_request"]):
-            await lamp.account("POST", "/radio-drama/episodes", {"text": "x" * (16 * 1024)})
+            await lamp.account("POST", "/radio-drama/episodes", {"title": "one"})
         assert len(fake.account_calls) == 1
 
     with_app(body)

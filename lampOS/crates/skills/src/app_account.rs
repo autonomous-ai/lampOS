@@ -146,6 +146,12 @@ fn refused_segment(segment: &str) -> bool {
 
 /// The path's literal segments, or why not. `wild` lets a last `*` stand for anything below.
 fn segments(path: &str, wild: bool) -> Result<(Vec<&str>, bool), String> {
+    segments_with(path, wild, true)
+}
+
+/// [`segments`], with the refused-name filter on or off: a request's `{slug}` value is the backend's own name for a
+/// series and may be a word the filter refuses, so a request is filtered only on the segments the list names literally.
+fn segments_with(path: &str, wild: bool, filter: bool) -> Result<(Vec<&str>, bool), String> {
     if path.len() > MOST_PATH {
         return Err(format!("path is at most {MOST_PATH} characters"));
     }
@@ -169,7 +175,7 @@ fn segments(path: &str, wild: bool) -> Result<(Vec<&str>, bool), String> {
                 "path {path:?}: {part:?} is not a plain segment (letters, digits and . _ ~ - between single slashes)"
             ));
         }
-        if refused_segment(part) {
+        if filter && refused_segment(part) {
             return Err(format!(
                 "path {path:?}: {part:?} is the account's own, billing, keys, sign-in or other lamps and people"
             ));
@@ -236,7 +242,7 @@ fn names(call: &Call, path: &str) -> bool {
     }
 }
 
-/// One `account.request` against the manifest's list: a known field set, a method and plain path the list names,
+/// One `account.request` against a list of calls (the lamp's fixed one): a known field set, a method and plain path the list names,
 /// and a body only where the method takes one, within the cap. Refused with why, never rewritten.
 pub fn check_request(calls: &[Call], request: &Request) -> Result<Checked, String> {
     let Some(method) = METHODS.iter().find(|known| **known == request.method) else {
@@ -246,15 +252,19 @@ pub fn check_request(calls: &[Call], request: &Request) -> Result<Checked, Strin
             METHODS.join(", ")
         ));
     };
-    segments(&request.path, false)?;
-    if !calls
+    segments_with(&request.path, false, false)?;
+    let Some(call) = calls
         .iter()
-        .any(|call| call.method == *method && names(call, &request.path))
-    {
+        .find(|call| call.method == *method && names(call, &request.path))
+    else {
         return Err(format!(
             "{method} {} is not in this app's account list",
             request.path
         ));
+    };
+    // A call with a `{slug}` or `{id24}` names its literal segments itself; any other list is filtered whole.
+    if !call.path.contains('{') {
+        segments(&request.path, false)?;
     }
     let body = match (&request.body, *method) {
         (None | Some(Value::Null), _) => None,
@@ -370,6 +380,9 @@ mod tests {
             .is_ok()
         };
         assert!(ask("GET", "/radio-drama/series"));
+        // A series' slug is the server's own word: a refused name there is not refused.
+        assert!(ask("GET", "/radio-drama/series/secret"));
+        assert!(ask("GET", "/radio-drama/series/team"));
         assert!(ask("GET", "/radio-drama/series/the-lighthouse"));
         assert!(ask("POST", &format!("/radio-drama/episodes/{id}/play")));
         for (method, path) in [

@@ -1,14 +1,14 @@
 //! The lamp-control half of a built-in app's account call (#10720): a request the door has judged goes out on
 //! `app_account/request` and the answer comes back on `app_account/answer`, because only `lamp-cloud` holds the lamp's
 //! key and the HTTP client. The bus is lossy, so a call that gets no answer in [`WAIT`] ends `no answer in time`, and the
-//! rest is bounded here: one call a second for each app, at most [`MOST_AT_ONCE`] waiting at once, an answer taken only
-//! for the id asked.
+//! rest is bounded here: calls of one app spaced a second apart (delayed, not refused), at most [`MOST_AT_ONCE`] waiting
+//! at once, an answer taken only for the id asked.
 use crate::app_account::Made;
 use lamp_bus::{Bus, Publisher};
 use lamp_msgs::{AppAccountAnswer, AppAccountRequest, MOST_BODY};
 use lamp_skills::app_account::Checked;
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -24,16 +24,18 @@ pub struct Bridge {
     out: Mutex<Publisher>,
     boot: u64,
     next: AtomicU64,
-    waiting: AtomicUsize,
+    /// Which of the [`MOST_AT_ONCE`] subscriber names are in use: a call holds one while it waits, so a name stays
+    /// short (a bus name is at most 32 characters) however many calls the lamp makes.
+    slots: Mutex<[bool; MOST_AT_ONCE]>,
     last: Mutex<HashMap<String, Instant>>,
 }
 
-/// A slot taken for a waiting call, given back when it ends.
-struct Slot<'a>(&'a AtomicUsize);
+/// A subscriber name held for a waiting call, given back when it ends.
+struct Slot<'a>(&'a Mutex<[bool; MOST_AT_ONCE]>, usize);
 
 impl Drop for Slot<'_> {
     fn drop(&mut self) {
-        self.0.fetch_sub(1, Ordering::AcqRel);
+        self.0.lock().expect("slots")[self.1] = false;
     }
 }
 
@@ -49,38 +51,44 @@ impl Bridge {
             out: Mutex::new(out),
             boot: lamp_ipc::monotonic_us(),
             next: AtomicU64::new(0),
-            waiting: AtomicUsize::new(0),
+            slots: Mutex::new([false; MOST_AT_ONCE]),
             last: Mutex::new(HashMap::new()),
         }))
     }
 
-    /// Whether `app` may call now, noting the time if so.
-    fn paced(&self, app: &str) -> bool {
+    /// How long `app` must wait before its call may start, and the time it will start, noted. The calls of one app
+    /// are spaced by [`EVERY`] (delayed, not refused: an app asks for a list and then for an item at once), so one
+    /// app is held to about a call a second however fast it asks; a few waiting calls at most.
+    fn pace(&self, app: &str) -> Option<Duration> {
         let mut last = self.last.lock().expect("last");
         let now = Instant::now();
-        if last
-            .get(app)
-            .is_some_and(|at| now.duration_since(*at) < EVERY)
-        {
-            return false;
+        let start = last.get(app).map_or(now, |at| (*at + EVERY).max(now));
+        if start.duration_since(now) > EVERY * 3 {
+            return None;
         }
         if last.len() > 64 {
-            last.retain(|_, at| now.duration_since(*at) < EVERY);
+            last.retain(|_, at| *at + EVERY > now);
         }
-        last.insert(app.to_owned(), now);
-        true
+        last.insert(app.to_owned(), start);
+        Some(start.duration_since(now))
+    }
+
+    fn slot(&self) -> Option<Slot<'_>> {
+        let mut slots = self.slots.lock().expect("slots");
+        let free = slots.iter().position(|taken| !taken)?;
+        slots[free] = true;
+        Some(Slot(&self.slots, free))
     }
 
     /// `checked`, made for `app`: the backend's status and its JSON as bytes, or why not.
     pub async fn call(self: &Arc<Self>, app: &str, checked: &Checked) -> Made {
-        if !self.paced(app) {
-            return Err("one account call a second: try again in a moment".into());
-        }
-        if self.waiting.fetch_add(1, Ordering::AcqRel) >= MOST_AT_ONCE {
-            self.waiting.fetch_sub(1, Ordering::AcqRel);
+        let Some(slot) = self.slot() else {
             return Err("the lamp is busy with account calls: try again in a moment".into());
-        }
-        let me = self.clone();
+        };
+        let Some(wait) = self.pace(app) else {
+            return Err("too many account calls at once: try again in a moment".into());
+        };
+        tokio::time::sleep(wait).await;
         let request = AppAccountRequest {
             id: format!(
                 "{}-{}",
@@ -91,17 +99,21 @@ impl Bridge {
             method: checked.method.to_owned(),
             path: checked.path.clone(),
         };
-        let slot = tokio::task::spawn_blocking(move || {
-            let _slot = Slot(&me.waiting);
-            me.round_trip(&request)
+        let me = self.clone();
+        let index = slot.1;
+        let finished = tokio::task::spawn_blocking(move || {
+            let _held = Slot(&me.slots, index);
+            me.round_trip(&request, index)
         });
-        slot.await
+        std::mem::forget(slot);
+        finished
+            .await
             .map_err(|_| "the account call broke off".to_owned())?
     }
 
     /// Subscribes before it asks, so the answer cannot arrive unheard, then waits for the answer to this id only.
-    fn round_trip(&self, request: &AppAccountRequest) -> Made {
-        let name = format!("control_acct_{}", request.id.replace('-', "_"));
+    fn round_trip(&self, request: &AppAccountRequest, slot: usize) -> Made {
+        let name = format!("control_acct_{slot}");
         let mut answers = self
             .bus
             .subscribe_typed(AppAccountAnswer::TOPIC, &name, AppAccountAnswer::TYPE)
@@ -254,16 +266,22 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn one_call_a_second_for_each_app_and_four_at_once() {
+    async fn an_apps_calls_are_spaced_not_refused_and_four_slots_are_all_there_are() {
         let bus = bus("pace");
         let bridge = Bridge::new(&bus).unwrap();
-        assert!(bridge.paced("radio-drama"));
-        assert!(!bridge.paced("radio-drama"));
-        assert!(bridge.paced("another"));
-        bridge.waiting.store(MOST_AT_ONCE, Ordering::SeqCst);
+        assert_eq!(bridge.pace("radio-drama"), Some(Duration::ZERO));
+        let second = bridge.pace("radio-drama").unwrap();
+        assert!(second > Duration::from_millis(800) && second <= EVERY);
+        assert!(bridge.pace("another") == Some(Duration::ZERO));
+        // A fourth queued call of one app is too many.
+        let _ = bridge.pace("radio-drama");
+        let _ = bridge.pace("radio-drama");
+        assert!(bridge.pace("radio-drama").is_none());
+        let held: Vec<_> = (0..MOST_AT_ONCE).map(|_| bridge.slot().unwrap()).collect();
+        assert!(bridge.slot().is_none());
         let busy = bridge.call("third", &checked("/radio-drama/series")).await;
         assert!(busy.unwrap_err().contains("busy"));
-        let again = bridge.call("third", &checked("/radio-drama/series")).await;
-        assert!(again.unwrap_err().contains("one account call a second"));
+        drop(held);
+        assert!(bridge.slot().is_some());
     }
 }

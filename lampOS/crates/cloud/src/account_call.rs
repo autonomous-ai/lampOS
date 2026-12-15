@@ -150,14 +150,15 @@ async fn answered(
             body: serde_json::Value::Null,
             why: None,
         },
-        Ok(Reply { status, body }) => match serde_json::from_slice(&body) {
-            Ok(json) if body.len() <= lamp_msgs::MOST_BODY => lamp_msgs::AppAccountAnswer {
-                id,
-                status,
-                body: json,
-                why: None,
-            },
-            _ => failed("the answer is not JSON or is too large".into()),
+        Ok(Reply { body, .. }) if body.len() > lamp_msgs::MOST_BODY => {
+            failed("the answer is too large".into())
+        }
+        // A text or HTML answer (a gateway's 502, say) keeps its status; the app is not handed a page it cannot read.
+        Ok(Reply { status, body }) => lamp_msgs::AppAccountAnswer {
+            id,
+            status,
+            body: serde_json::from_slice(&body).unwrap_or(serde_json::Value::Null),
+            why: None,
         },
     }
 }
@@ -210,6 +211,12 @@ pub async fn serve(
                     continue;
                 }
                 let Ok(slot) = busy.clone().try_acquire_owned() else {
+                    let _ = done_tx.send(lamp_msgs::AppAccountAnswer {
+                        id: request.id.clone(),
+                        status: 0,
+                        body: serde_json::Value::Null,
+                        why: Some("the lamp is busy with account calls".into()),
+                    });
                     continue;
                 };
                 let base = accounts

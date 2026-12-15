@@ -1,6 +1,6 @@
 //! `account.request` on the app socket: an installed app with the `account` grant asks the lamp to make one of the
 //! Autonomous API calls its manifest names, for its owner (`docs/apps.md`, "Account calls"). The door judges the ask
-//! here, with the manifest's list the peer was read with, never the app's word: the grant, the shape (`id`, `op`,
+//! here, with the lamp's fixed list the peer was read with (built-in apps only), never the app's word: the grant, the shape (`id`, `op`,
 //! `method`, `path` and an optional `body`, no other field and so no header), then
 //! [`lamp_skills::app_account::check_request`]. A checked request goes to the backend function and what comes back is
 //! checked again ([`lamp_skills::app_account::check_answer`]: never a redirect, at most 48 KiB) before the app sees it.
@@ -59,6 +59,12 @@ pub fn prepare(app: &AppPeer, frame: &Map<String, Value>) -> Option<Step> {
         }
     };
     Some(match check_request(&app.account, &request) {
+        // The lamp's fixed calls take no body and the call sends none: one is refused, never dropped silently.
+        Ok(Checked { body: Some(_), .. }) => Step::Reply(refuse(
+            re,
+            ErrorCode::BadRequest,
+            "these account calls take no body",
+        )),
         Ok(checked) => Step::Call(re, checked),
         Err(why) => Step::Reply(refuse(re, ErrorCode::BadRequest, &why)),
     })
@@ -240,13 +246,21 @@ mod tests {
     }
 
     #[test]
-    fn a_body_goes_to_the_backend_serialised_and_an_error_status_comes_back_as_it_is() {
+    fn a_body_is_refused_and_an_error_status_comes_back_as_it_is() {
         let app = peer(&[("POST", "/radio-drama/episodes")]);
         let fake = |checked: &Checked| -> Made {
-            assert_eq!(checked.body.as_deref(), Some(&br#"{"title":"one"}"#[..]));
+            assert!(checked.body.is_none());
             Ok((422, br#"{"error":"title taken"}"#.to_vec()))
         };
-        let reply = answer(&app, &frame(json!({"id": 6, "op": OP, "method": "POST", "path": "/radio-drama/episodes", "body": {"title": "one"}})), Some(&fake)).unwrap();
+        let with = answer(&app, &frame(json!({"id": 6, "op": OP, "method": "POST", "path": "/radio-drama/episodes", "body": {"title": "one"}})), Some(&fake)).unwrap();
+        assert_eq!(with["ok"], false);
+        assert!(with["error"]["why"].as_str().unwrap().contains("no body"));
+        let reply = answer(
+            &app,
+            &frame(json!({"id": 7, "op": OP, "method": "POST", "path": "/radio-drama/episodes"})),
+            Some(&fake),
+        )
+        .unwrap();
         assert_eq!(reply["ok"], true);
         assert_eq!(reply["status"], 422);
         assert_eq!(reply["body"]["error"], "title taken");
