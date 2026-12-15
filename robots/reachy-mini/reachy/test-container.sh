@@ -84,6 +84,8 @@ if run; then exit 1; fi
 if grep -q '^start ' /tmp/calls; then exit 1; fi
 rm /tmp/wrong-words
 run
+cmp robot.toml /etc/lampOS/robot.toml
+[[ ! -e /etc/lampOS/parts/agent ]]
 cmp ROBOT.md /etc/lampOS/ROBOT.md
 grep -qx 'start lampos.target' /tmp/calls
 grep -q 'body/main.py' /etc/systemd/system/lamp-body.service.d/reachy.conf
@@ -116,7 +118,7 @@ mkdir -p /tmp/robots/reachy-mini
 ln -s /src/lampOS /tmp/lampOS
 cp -R install.sh reachy /tmp/robots/reachy-mini/
 cd /tmp/robots/reachy-mini
-printf 'id="reachy-mini"\nname="Reachy"\n[voice]\n' >robot.toml
+printf 'id="reachy-mini"\nname="Reachy"\n[voice]\n[agent]\ndefault="codex"\n' >robot.toml
 mv /tmp/fail /tmp/recovered
 before=$(grep -c '^daemon-reload' /tmp/calls)
 if run; then exit 1; fi
