@@ -1557,12 +1557,14 @@ fn a_legacy_lamp_without_robot_or_markers_can_start_every_hardware_unit_after_an
         fs::write(file, []).unwrap();
     }
     assert!(!root.join("etc/lampOS/robot.toml").exists());
+    assert!(!root.join("etc/lampOS/ROBOT.md").exists());
     let markers = root.join("etc/lampOS/parts");
     assert!(!markers.exists());
     for (name, _) in HARDWARE_UNITS {
         assert!(hardware_start_allowed(root, name), "{name}");
     }
     // A declared profile turns on the marker requirement for each unit.
+    fs::write(root.join("etc/lampOS/ROBOT.md"), SMALL_WORDS).unwrap();
     fs::write(root.join("etc/lampOS/robot.toml"), SMALL_ROBOT).unwrap();
     fs::create_dir(&markers).unwrap();
     for (name, part) in HARDWARE_UNITS {
@@ -10406,10 +10408,10 @@ fn the_product_voice_unit_names_no_9303_switch() {
     );
 }
 
+const SMALL_WORDS: &str = "You are a small desktop robot.\n\nSee robot.toml for my parts.\n";
 const SMALL_ROBOT: &str = r#"schema = 1
 id = "test-bot"
 name = "Test Bot"
-describe = "You are a small desktop robot."
 [voice]
 [light]
 pixels = 16
@@ -10427,10 +10429,16 @@ fn install_robot(lamp: &mut Lamp, path: &Path) -> Result<install::Installed, Str
 
 #[test]
 fn install_selects_and_preserves_the_local_robot_and_reconciles_its_markers() {
-    use lamp_robot_file::{PARTS_DIR, Part, ROBOT_PATH};
+    use lamp_robot_file::{PARTS_DIR, Part, ROBOT_PATH, RobotFile, WORDS_PATH};
     let mut lamp = Lamp::new(188, &[]);
     lamp.install().unwrap();
     let markers = lamp.on(PARTS_DIR);
+    let installed = lamp.on(WORDS_PATH);
+    assert_eq!(
+        fs::read_to_string(&installed).unwrap(),
+        include_str!("../../../deploy/robots/lamp/ROBOT.md")
+    );
+    assert_eq!(RobotFile::read(&lamp.on(ROBOT_PATH)).unwrap().id, "lamp");
     for part in Part::ALL {
         assert!(fs::read(markers.join(part.as_str())).unwrap().is_empty());
     }
@@ -10438,12 +10446,20 @@ fn install_selects_and_preserves_the_local_robot_and_reconciles_its_markers() {
     fs::create_dir_all(&dir).unwrap();
     let source = dir.join("robot.toml");
     fs::write(&source, SMALL_ROBOT).unwrap();
+    assert!(
+        install_robot(&mut lamp, &source)
+            .unwrap_err()
+            .contains("ROBOT.md")
+    );
+    assert_eq!(RobotFile::read(&lamp.on(ROBOT_PATH)).unwrap().id, "lamp");
+    fs::write(dir.join("ROBOT.md"), SMALL_WORDS).unwrap();
     install_robot(&mut lamp, &source).unwrap();
     assert_eq!(
         fs::read_to_string(lamp.on(ROBOT_PATH)).unwrap(),
         SMALL_ROBOT
     );
     assert_eq!(fs::read_dir(&markers).unwrap().count(), 2);
+    fs::remove_file(dir.join("ROBOT.md")).unwrap();
     fs::remove_file(&source).unwrap();
     fs::remove_file(markers.join("voice")).unwrap();
     fs::write(markers.join("eyes"), []).unwrap();
@@ -10454,6 +10470,12 @@ fn install_selects_and_preserves_the_local_robot_and_reconciles_its_markers() {
         assert!(fs::read(markers.join(part)).unwrap().is_empty());
     }
     assert!(lamp.install().unwrap().changed.is_empty());
+    assert_eq!(fs::read_to_string(&installed).unwrap(), SMALL_WORDS);
+    fs::remove_file(&installed).unwrap();
+    assert!(lamp.install().unwrap_err().contains("ROBOT.md"));
+    fs::write(&installed, SMALL_WORDS).unwrap();
+    fs::remove_file(lamp.on(ROBOT_PATH)).unwrap();
+    assert!(lamp.install().unwrap_err().contains("robot.toml"));
 }
 
 #[test]
@@ -10462,6 +10484,29 @@ fn reject_bad_robot_inputs_before_installing_product_files() {
     let dir = lamp.on("/robots/test-bot");
     fs::create_dir_all(&dir).unwrap();
     let source = dir.join("robot.toml");
+    let words = dir.join("ROBOT.md");
+    fs::write(&source, SMALL_ROBOT).unwrap();
+    for bad in [
+        vec![0xff],
+        vec![b' '; 8],
+        vec![b'x'; lamp_robot_file::MAX_WORDS_BYTES + 1],
+    ] {
+        fs::write(&words, bad).unwrap();
+        assert!(
+            install_robot(&mut lamp, &source)
+                .unwrap_err()
+                .contains("ROBOT.md")
+        );
+    }
+    fs::remove_file(&words).unwrap();
+    std::os::unix::fs::symlink(&source, &words).unwrap();
+    assert!(
+        install_robot(&mut lamp, &source)
+            .unwrap_err()
+            .contains("ROBOT.md")
+    );
+    fs::remove_file(&words).unwrap();
+    fs::write(&words, SMALL_WORDS).unwrap();
     fs::write(&source, SMALL_ROBOT.replace("test-bot", "lamp")).unwrap();
     assert!(
         install_robot(&mut lamp, &source)
@@ -10484,6 +10529,7 @@ fn reject_bad_robot_inputs_before_installing_product_files() {
     std::os::unix::fs::symlink("/dev/null", &source).unwrap();
     assert!(install_robot(&mut lamp, &source).is_err());
     assert!(!lamp.on("/etc/lampOS/robot.toml").exists());
+    assert!(!lamp.on("/etc/lampOS/ROBOT.md").exists());
     assert!(!lamp.on("/opt/lampOS/voice/current").exists());
     assert!(!lamp.on("/etc/systemd/system/lamp-voice.service").exists());
 }
