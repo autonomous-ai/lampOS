@@ -4248,6 +4248,34 @@ fn the_eyes_folder_is_made_at_boot_and_kept_so_every_hide_holds() {
     }
 }
 
+/// A part that is given the bus root makes topics or binds a reader's socket
+/// there, so a unit that locks the system read-only (`ProtectSystem=strict`)
+/// leaves the bus root writable. Build 21180 never installed: `lamp-npu`
+/// began to serve on the bus (#10823) while its unit still kept the bus
+/// read-only, and it exited at start five times.
+#[test]
+fn a_locked_down_unit_given_the_bus_root_can_write_it() {
+    let mut checked = 0;
+    for (unit, text) in install::PRODUCT.iter() {
+        let strict = text.lines().any(|line| line == "ProtectSystem=strict");
+        let given = text.lines().any(|line| {
+            (line.starts_with("ExecStart=") || line.starts_with("Environment="))
+                && line.contains("/run/lampos-bus")
+        });
+        if !(strict && given) {
+            continue;
+        }
+        checked += 1;
+        let writes = text
+            .lines()
+            .filter_map(|line| line.strip_prefix("ReadWritePaths="))
+            .flat_map(|paths| paths.split_whitespace())
+            .any(|path| path.trim_start_matches('-') == "/run/lampos-bus");
+        assert!(writes, "{unit} is given the bus root and cannot write it");
+    }
+    assert!(checked > 0, "no locked-down unit is given the bus root");
+}
+
 /// Music to relax (#1685, #5749): a spoken request may play a skill's
 /// checked local recording only with `LAMP_REQUESTED_AUDIO=on` in all three
 /// parts that read it, so the product sets it in each.
