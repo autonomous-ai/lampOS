@@ -55,8 +55,11 @@ pub enum SeemsMood {
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct HumanSeems {
     pub kind: SeemsKind,
-    /// The model's share for the kind, 0 to 1; for `unsure`, the larger of
-    /// the positive and negative shares.
+    /// How sure the read is, 0 to 1: FER+'s and Blendshape V2's, the
+    /// model's share for the kind (for `unsure`, the larger of the positive
+    /// and negative shares); the expression read's, its named group's share
+    /// (for `none`, the largest group's), and for `tired` the jaw's openness
+    /// (Blendshape V2's `jawOpen`).
     pub confidence: f32,
     #[serde(default)]
     pub from: SeemsReader,

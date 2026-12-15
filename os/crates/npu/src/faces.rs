@@ -349,7 +349,8 @@ pub struct Spec {
     /// visual encoder's waited for it, up to 0.4 s), so while an encoder
     /// runs a look's ask is answered `busy` at once, which the eyes take as
     /// "the CPU for this look", never against their breaker. Light-ASD's
-    /// two are served on a thread of their own and wait for the NPU.
+    /// two are served on a thread of their own and wait for the NPU, and so
+    /// is the expression read (#1671), on another.
     pub first: bool,
     /// How many runs the heat budget lets through in each of its windows:
     /// two for the visual encoder (one each for up to two faces a second),
@@ -437,7 +438,7 @@ pub const EXPRESSION: Spec = Spec {
     convert: Convert::AsAsked,
     outputs: EXPRESSION_OUTPUTS,
     answer: Answered::Tensors,
-    first: true,
+    first: false,
     per_window: 1,
 };
 
@@ -953,9 +954,11 @@ pub struct Faces {
     /// ([`Spec::first`]).
     npu: Mutex<()>,
     /// The run or load under way on the socket's own thread, by the real
-    /// clock, and its deadline; and the one on Light-ASD's thread.
+    /// clock, and its deadline; the one on Light-ASD's thread; and the one
+    /// on the expression read's.
     running: Mutex<Option<(Instant, Duration)>>,
     asd_running: Mutex<Option<(Instant, Duration)>>,
+    expression_running: Mutex<Option<(Instant, Duration)>>,
     pub counts: Counts,
 }
 
@@ -1133,20 +1136,21 @@ impl Faces {
             npu: Mutex::new(()),
             running: Mutex::new(None),
             asd_running: Mutex::new(None),
+            expression_running: Mutex::new(None),
             counts: Counts::default(),
         })
     }
 
     /// Loads the models now, if they are not, so the first look does not
     /// wait for them. What failed first, if anything did.
-    /// A look's models (`faces`, `mesh`, `print`, `expression`), on the socket's own
-    /// thread; Light-ASD's are [`Faces::preload_asd`], on theirs.
+    /// A look's models (`faces`, `mesh`, `print`), on the socket's own
+    /// thread; Light-ASD's are [`Faces::preload_asd`] and the expression
+    /// read's [`Faces::preload_expression`], each on its own.
     pub fn preload(&self, now: Instant) -> Result<(), Refused> {
         self.preload_slots(
             std::iter::once(&self.detector)
                 .chain(self.mesh.as_ref())
-                .chain(self.print.as_ref())
-                .chain(self.expression.as_ref()),
+                .chain(self.print.as_ref()),
             now,
         )
     }
@@ -1165,6 +1169,18 @@ impl Faces {
     /// Whether Light-ASD's two encoders are served.
     pub fn serves_asd(&self) -> bool {
         self.asd.is_some()
+    }
+
+    /// The expression read's model, if it is served (#1671): on its own
+    /// thread, so its 7.4 MB checked and loaded (and tried again after a
+    /// failed load, or once the Store's fetch ends) never hold a look.
+    pub fn preload_expression(&self, now: Instant) -> Result<(), Refused> {
+        self.preload_slots(self.expression.iter(), now)
+    }
+
+    /// Whether the expression read's model is served.
+    pub fn serves_expression(&self) -> bool {
+        self.expression.is_some()
     }
 
     fn preload_slots<'a>(
@@ -1556,7 +1572,7 @@ impl Faces {
     /// How long the run or load under way has taken, once past its
     /// deadline: the watchdog's cue.
     pub fn hung(&self, now: Instant) -> Option<Duration> {
-        [&self.running, &self.asd_running]
+        [&self.running, &self.asd_running, &self.expression_running]
             .into_iter()
             .filter_map(|clock| {
                 let (started, deadline) = (*clock.lock().expect("running"))?;
@@ -1570,6 +1586,8 @@ impl Faces {
     fn clock(&self, slot: &Slot) -> &Mutex<Option<(Instant, Duration)>> {
         if slot.spec.first {
             &self.running
+        } else if slot.spec.op == EXPRESSION_OP {
+            &self.expression_running
         } else {
             &self.asd_running
         }
@@ -1581,6 +1599,9 @@ pub const ASD_BUSY_RETRY: Duration = Duration::from_millis(50);
 /// How many of Light-ASD's asks wait for its thread; one more is `busy`
 /// (a second's worth: two faces' visual asks and the audio one).
 pub const ASD_QUEUE: usize = 3;
+/// How many of the expression read's asks wait for its thread; one more is
+/// `busy` (the eyes ask one at a time, at most one every 2 s).
+pub const EXPRESSION_QUEUE: usize = 1;
 
 fn private() -> Refused {
     Refused::new("private", "the lamp is private", None)
@@ -1725,6 +1746,27 @@ pub fn serve_within(
             .expect("Light-ASD's thread");
         send
     });
+    // The expression read (#1671) the same way, on a thread of its own: its
+    // model's load and its run wait there for the NPU, never on a look.
+    let expression = faces.serves_expression().then(|| {
+        let (send, receive) = std::sync::mpsc::sync_channel::<Pending>(EXPRESSION_QUEUE);
+        let (worker, worker_conditions) = (faces.clone(), conditions.clone());
+        std::thread::Builder::new()
+            .name("faces-expression".to_owned())
+            .spawn(move || {
+                let _ = worker.preload_expression(Instant::now());
+                for pending in receive {
+                    let until = Instant::now() + pending.wait;
+                    pending.finish(&worker, worker_conditions.as_ref(), until);
+                }
+            })
+            .expect("the expression read's thread");
+        send
+    });
+    let queues = Queues {
+        asd: asd.as_ref(),
+        expression: expression.as_ref(),
+    };
     for stream in listener.incoming() {
         let Ok(stream) = stream else { continue };
         if !may(&stream) {
@@ -1739,7 +1781,7 @@ pub fn serve_within(
             let _ = stream.shutdown(std::net::Shutdown::Both);
             continue;
         }
-        one(stream, &faces, conditions.as_ref(), wait, asd.as_ref());
+        one(stream, &faces, conditions.as_ref(), wait, &queues);
     }
 }
 
@@ -1761,15 +1803,21 @@ impl Read for Within<'_> {
     }
 }
 
+/// The threads off the socket's own, each with its queue, when served.
+struct Queues<'a> {
+    asd: Option<&'a SyncSender<Pending>>,
+    expression: Option<&'a SyncSender<Pending>>,
+}
+
 /// One ask on `stream`: its line read here; a look's frame read, run and
-/// answered here, and Light-ASD's handed to its thread (`busy` if
-/// [`ASD_QUEUE`] already wait).
+/// answered here, and Light-ASD's and the expression read's handed to their
+/// threads (`busy` if [`ASD_QUEUE`] or [`EXPRESSION_QUEUE`] already wait).
 fn one(
     stream: UnixStream,
     faces: &Faces,
     conditions: &dyn Fn() -> Conditions,
     wait: Duration,
-    asd: Option<&SyncSender<Pending>>,
+    queues: &Queues,
 ) {
     let _ = stream.set_write_timeout(Some(wait));
     // A look's whole ask, its line and its frame, has `wait` from now.
@@ -1808,8 +1856,31 @@ fn one(
         leftover,
         wait,
     };
-    match (asd, pending.asked["op"].as_str()) {
-        (Some(asd), Some(ASD_VISUAL_OP | ASD_AUDIO_OP)) => {
+    match (queues.asd, queues.expression, pending.asked["op"].as_str()) {
+        (_, Some(expression), Some(EXPRESSION_OP)) => match expression.try_send(pending) {
+            Ok(()) => {}
+            Err(TrySendError::Full(pending)) => answer(
+                &pending.stream,
+                faces,
+                Err(Refused::new(
+                    "busy",
+                    format!("{EXPRESSION_QUEUE} expression ask(s) already wait"),
+                    Some(Duration::from_millis(100)),
+                )),
+            ),
+            // Its thread has stopped (it panicked): `unavailable` until
+            // lamp-npu restarts, as Light-ASD's below.
+            Err(TrySendError::Disconnected(pending)) => answer(
+                &pending.stream,
+                faces,
+                Err(Refused::new(
+                    "unavailable",
+                    "the expression read's thread has stopped",
+                    None,
+                )),
+            ),
+        },
+        (Some(asd), _, Some(ASD_VISUAL_OP | ASD_AUDIO_OP)) => {
             match asd.try_send(pending) {
                 Ok(()) => {}
                 Err(TrySendError::Full(pending)) => answer(
