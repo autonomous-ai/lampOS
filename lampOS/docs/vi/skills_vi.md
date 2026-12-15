@@ -2,6 +2,8 @@
 
 Đèn bỏ qua `LAMP_MAKE_NO_ASKS`. Các mô tả về tùy chọn này bên dưới dành cho phiên bản cũ. Yêu cầu bằng giọng nói vẫn qua bước xác nhận và kiểm tra xung đột kỹ năng.
 
+Đèn kiểm tra yêu cầu tạo kỹ năng trước khi hỏi xác nhận. Nếu yêu cầu vượt quá 7.500 ký tự sau khi chuẩn hóa khoảng trắng, đèn đề nghị nói ngắn hơn. Với yêu cầu đang chờ, đèn báo lỗi này một lần kèm tên kỹ năng.
+
 Trang này chỉ dịch phần mới về kỹ năng tạo bằng giọng nói. Toàn bộ thiết
 kế kỹ năng là [skills.md](../skills.md), bằng tiếng Anh; nếu hai trang khác
 nhau, bản tiếng Anh đúng.
