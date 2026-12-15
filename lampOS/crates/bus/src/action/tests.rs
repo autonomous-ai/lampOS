@@ -243,3 +243,44 @@ fn a_replayed_goal_gets_the_original_id_without_new_work() {
     assert_eq!(c.result(WAIT).unwrap().unwrap().goal_id, id);
     assert!(c.result(POLL).unwrap().is_none());
 }
+
+#[test]
+fn undiscoverable_actions_are_rejected_before_opening_either_service() {
+    let f = Fixture::new();
+    let allowed = &[Writer::new("lamp-test.service", "root")];
+    for (name, stem) in [
+        ("ping", "lamp_msgs/Ping"),
+        (NAME, "lamp_msgs/"),
+        (NAME, "other/Ping"),
+        (NAME, "lamp_msgs/nested/Ping"),
+        (NAME, "lamp_msgs/ABCDEFGHIJKLMNOPQRST"),
+    ] {
+        for error in [
+            Server::bind(&f.0, name, stem, "worker", allowed).err(),
+            Server::bind_private(&f.0, name, stem, "worker", allowed).err(),
+            Client::new(&f.0, name, stem, "tester").err(),
+            Client::new_private(&f.0, name, stem, "tester").err(),
+        ] {
+            assert_eq!(
+                error.map(|e| e.kind()),
+                Some(io::ErrorKind::InvalidInput),
+                "{name} {stem}"
+            );
+        }
+        assert!(!f.0.root().join(name).exists());
+    }
+    let _server = Server::bind(
+        &f.0,
+        "demo/nested/ping",
+        "lamp_msgs/Ping",
+        "worker",
+        allowed,
+    )
+    .unwrap();
+    let _client = Client::new(&f.0, "demo/nested/ping", "lamp_msgs/Ping", "tester").unwrap();
+    assert!(
+        f.0.declaration("demo/nested/ping/cancel/request")
+            .unwrap()
+            .is_some()
+    );
+}

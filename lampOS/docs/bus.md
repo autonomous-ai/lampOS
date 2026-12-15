@@ -407,7 +407,10 @@ topic, F2 of #10152's plan) that this one does not provide.
 
 Use `lamp_bus::action` for work that can outlive the first answer. One
 server owns both services. For an action with stem `lamp_msgs/Work`, all
-declarations use version 1.
+declarations use version 1. Clients and servers check the action name
+and type before opening either service. Use at least two path components
+(such as `voice/say`) and a type directly in `lamp_msgs`. Leave room for
+`/cancel/request` and `CancelRequest` in the topic and type length limits.
 
 | Suffix | Type after the stem | What travels |
 | --- | --- | --- |
