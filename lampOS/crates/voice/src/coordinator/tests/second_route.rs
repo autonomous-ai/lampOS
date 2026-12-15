@@ -538,13 +538,20 @@ fn whole_line(inputs: &[ProviderInput], request: u64) -> usize {
         matches!(mine.last(), Some(ProviderInput::End { .. })),
         "{mine:?}"
     );
-    for (index, input) in mine[1..mine.len() - 1].iter().enumerate() {
+    // The second worker gets one level summary immediately before End.
+    // Keep checking every audio sequence and reject metadata elsewhere.
+    let body = &mine[1..mine.len() - 1];
+    let audio = match body {
+        [audio @ .., ProviderInput::Voiced { .. }] => audio,
+        _ => body,
+    };
+    for (index, input) in audio.iter().enumerate() {
         match input {
             ProviderInput::Audio { sequence, .. } => assert_eq!(*sequence, index as u64 + 1),
             other => panic!("{other:?} inside a line"),
         }
     }
-    mine.len() - 2
+    audio.len()
 }
 
 fn request_of(input: &ProviderInput) -> u64 {
@@ -4724,6 +4731,9 @@ fn a_skills_say_waits_a_minute_after_the_talk_ends_through_the_loop() {
             crate::say::Says::note_for_test("stuffy-air", NOTE, crate::say::NORMAL_PRIORITY);
         TEST_SAYS.with(|given| *given.borrow_mut() = Some(says));
         TEST_SKILL_SAY_WAITS.with(|on| on.set(waits));
+        // Both the first turn and the later unanswered call must appear on
+        // voice/state to count as talk. Unaddressed room sound stays idle.
+        TEST_NAMED_LINES.with(|named| named.set(1 + speak_at.len() as u32));
         let run = run(Script {
             second: false,
             only: true,
@@ -4735,6 +4745,7 @@ fn a_skills_say_waits_a_minute_after_the_talk_ends_through_the_loop() {
             limit: Duration::from_secs(mute_at / 100 + 20),
             ..Script::question(Live::Answer(12))
         });
+        TEST_NAMED_LINES.with(|named| named.set(0));
         TEST_SKILL_SAY_WAITS.with(|on| on.set(false));
         TEST_SAYS.with(|given| given.borrow_mut().take());
         (run, answered.try_iter().collect::<Vec<_>>())
@@ -6545,12 +6556,15 @@ fn a_stop_during_a_slow_tool_call_lets_the_second_worker_exit_within_its_deadlin
 #[test]
 fn the_second_route_alone_gives_mood_what_was_heard_and_the_voices_phases() {
     let _one = super::pilot_faults::one_session();
+    // Only an addressed turn shows listening and waiting.
+    TEST_NAMED_LINES.with(|named| named.set(1));
     let alone = run(Script {
         second: false,
         only: true,
         second_hears: Some("what time is it"),
         ..Script::question(Live::Answer(12))
     });
+    TEST_NAMED_LINES.with(|named| named.set(0));
     alone.assert_clean();
     let heard: Vec<_> = alone
         .events("transcript")
