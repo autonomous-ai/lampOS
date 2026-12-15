@@ -50,7 +50,8 @@ They own the larger part of the evidence, the faces; the voice's lines come
 to them on `voice/heard`. A face published on `humans/faces/tracked`
 counts when the detector is at least 0.70 sure of it
 (`away::SURE_SCORE`, the voice's own bar for a face at the desk) or it is
-at least 0.10 of the picture tall (`away::NEAR_TALL`, `who::NEAR_ENOUGH`):
+at least 0.10 of the picture tall by its own height, before the picture's
+edge cuts it (`away::NEAR_TALL`, `who::NEAR_ENOUGH`):
 a sure face counts however far, a near one however unsure (a guest at the
 desk turned sideways, about 0.65). A far face the detector is unsure of
 does not: on the empty desk's six evenings of 5 Dec, 20 of the 23 faces
@@ -132,8 +133,12 @@ eyes' own judge of the sitter (a near face followed by place, away 20 s
 after it is lost, [eyes.md](eyes.md)), not readers of this topic: they are
 as before. What changes for every reader is only the face rule above: a far
 face the detector is unsure of no longer brings the light back, opens
-lamp-seen's gate or begins a spell; a sure face, a near one or a voice
-still does at once.
+lamp-seen's gate or begins a spell, and no longer keeps a standing lamp up
+or the light on; a sure face, a near one (by the detector's own height, so
+one cut by the picture's edge still is) or a voice still does at once. The
+cost, a real person far from the lamp the detector is unsure of now read as
+nobody, is measured by no labelled set: on the empty desk's evenings every
+such face was nobody.
 
 **How it is measured** (the goal "99% of the time it knows if someone is
 there", goals/Goals.md). Truth is a label per second, someone at the desk

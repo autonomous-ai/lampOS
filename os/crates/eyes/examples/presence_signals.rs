@@ -101,14 +101,14 @@ fn main() {
         }
         next = Some(at);
         let found: Vec<Face> = look.faces.iter().map(|b| face(b, look.picture)).collect();
-        // As `bus_out::saw`: the faces as published, clamped to the
-        // picture, those that count (sure or near) alone.
+        // As `bus_out::saw`: the faces that count (sure, or near by the
+        // detector's own height), their height clamped to the picture.
         let tallest = look
             .faces
             .iter()
-            .map(|b| ((b.y + b.height).min(1.0) - b.y.max(0.0), b.score))
-            .filter(|(tall, score)| pai_eyes::away::face_counts(*score, *tall))
-            .map(|(tall, _)| tall)
+            .filter(|b| pai_eyes::away::face_counts(b.score, b.height))
+            .map(|b| (b.y + b.height).min(1.0) - b.y.max(0.0))
+            .filter(|tall| *tall > 0.0)
             .max_by(f32::total_cmp);
         away.looked(look.at_us, tallest);
         judge.looked(

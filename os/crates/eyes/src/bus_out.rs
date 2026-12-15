@@ -782,15 +782,21 @@ impl BusOut {
         self.alive_at_us = now_us;
         let _ = self.faces.publish_json(now_us, &seen);
         if let Some(presence) = self.presence.as_mut() {
-            // The faces as published, clamped to the picture, so the
-            // journal's height matches `humans/faces/tracked`; only those
-            // the detector is sure of or that are near count.
-            let tallest = seen
-                .faces
+            // The faces published (a box with some size in the picture),
+            // each judged sure or near by the detector's own height, not
+            // the height cut by the picture's edge: a face at the desk cut
+            // by the top or bottom scores lower (0.61 seen) and is still
+            // near. The journal's height is the published, clamped one, as
+            // `humans/faces/tracked` says it.
+            let picture_tall = filled.1.max(1) as f32;
+            let tallest = found
                 .iter()
-                .map(|face| (face.ymax - face.ymin, face.confidence))
-                .filter(|(tall, confidence)| crate::away::face_counts(*confidence, *tall))
-                .map(|(tall, _)| tall)
+                .map(|face| (face, edges(face, filled)))
+                .filter(|(_, edge)| edge[0] < edge[2] && edge[1] < edge[3])
+                .filter(|(face, _)| {
+                    crate::away::face_counts(face.score, face.height / picture_tall)
+                })
+                .map(|(_, edge)| edge[3] - edge[1])
                 .max_by(f32::total_cmp);
             presence.away.looked(now_us, tallest);
         }
@@ -1583,6 +1589,24 @@ mod tests {
         };
         out.saw(&[near], &[], PICTURE, 10 * s);
         assert_eq!(someone(&out, 10 * s), (true, Some(true)), "a near face");
+        // Near by the detector's own height, cut by the picture's top edge to
+        // a sliver (from -90 to 6, 6 of 480 in the picture), and unsure: still
+        // someone, its journal height the sliver's.
+        out.presence.as_mut().unwrap().away = Away::default();
+        let cut = faces::Face {
+            score: 0.61,
+            ..face(240.0, -90.0, 80.0, 96.0, 0.0)
+        };
+        out.saw(&[cut], &[], PICTURE, 20 * s);
+        assert_eq!(
+            someone(&out, 20 * s),
+            (true, Some(true)),
+            "a near face cut by the edge"
+        );
+        assert_eq!(
+            out.presence.as_ref().unwrap().away.cause(),
+            "face, 0.01 of the picture tall"
+        );
         std::fs::remove_dir_all(&root).unwrap();
     }
 

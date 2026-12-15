@@ -36,8 +36,9 @@ pub const SURE_SCORE: f32 = 0.70;
 /// the desk turned sideways scores about 0.65 and is far taller.
 pub const NEAR_TALL: f32 = crate::who::NEAR_ENOUGH;
 
-/// Whether a face of `confidence`, `tall` a share of the picture's height,
-/// shows someone at the lamp: sure ([`SURE_SCORE`]) or near ([`NEAR_TALL`]).
+/// Whether a face of `confidence`, `tall` a share of the picture's height
+/// (the detector's own, before the picture's edge cuts it), shows someone at
+/// the lamp: sure ([`SURE_SCORE`]) or near ([`NEAR_TALL`]).
 pub fn face_counts(confidence: f32, tall: f32) -> bool {
     confidence >= SURE_SCORE || tall >= NEAR_TALL
 }
