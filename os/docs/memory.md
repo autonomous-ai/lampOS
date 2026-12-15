@@ -6358,9 +6358,10 @@ longer, in its asker's scope only:
   what they asked the agent for and whether it finished.
 - What the agent came back with is never kept as the person's, in code:
   any episode, fact, profile line, pattern, plan or feeling taking a word
-  (three letters or more) or a number of any length (its digits alone, so
-  "9:30" is "930", "2B" is "2"; `nightly::guard_words`) a news of the
-  night's batch said, that nothing else in the batch holds
+  (three letters or more) or a written number (compared by its digit runs
+  and their joins across `:` `.` `,` `-` `/` and spaces, leading zeros off,
+  so "9 30" or "09:30" meets "9:30"; spelled-out numbers are not compared;
+  `nightly::guard_words`) a news of the night's batch said, that nothing else in the batch holds
   (a heard line, a kept thing) and that is neither the ask's nor a word of
   what became of the task, is dropped `lamp_words`, whatever it cites or
   covers.

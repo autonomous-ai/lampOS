@@ -320,18 +320,42 @@ struct Source {
 
 /// #10672: what [`Apply::agent_words`] compares of a text: its distinctive
 /// words ([`tidy::about_words`], three characters or more) and its numbers,
-/// short or not, each as its digits alone after a `#`, so "9:30", "9.30"
-/// and "930" are one, "$40" is "40", "the 14" and "14th" are "14", "2B" is
-/// "2", "1,200" is "1200". A number joins its token's digits across `:`,
-/// `.` and `,`; any other mark ends it ("9:30-10:00" is "930" and "1000").
+/// each key its ASCII digits alone after a `#`, leading zeros off:
+/// - every maximal run of digits ("9:30" gives "9" and "30", "09:05" "9"
+///   and "5", "2B" "2", "14th" "14", "$40" "40");
+/// - each run of digits and `:` `.` `,` `-` `/` joined ("9:30", "9.30" and
+///   "930" are "930"; "15/12" and "15.12" "1512"; "090-123-4567" and
+///   "0901234567" "901234567");
+/// - each such run with the spaces between them joined too ("9 30" is
+///   "930").
+///
+/// Both sides read the same keys, so an answer's "9:30" is blocked in a
+/// gist's "9 30" or "9 giờ 30", and a person's "9 30" allows a "9:30".
+/// Over-blocking is the fail-safe side. Spelled-out numbers ("nine
+/// thirty") are words, not numbers: a lexical ceiling.
 fn guard_words(text: &str) -> BTreeSet<String> {
+    fn key(digits: &str) -> String {
+        let trimmed = digits.trim_start_matches('0');
+        format!("#{}", if trimmed.is_empty() { "0" } else { trimmed })
+    }
+    fn joined(span: &str) -> Option<String> {
+        let digits: String = span.chars().filter(char::is_ascii_digit).collect();
+        (!digits.is_empty()).then(|| key(&digits))
+    }
     let mut words = tidy::about_words(text);
     words.extend(
-        text.split(|c: char| !c.is_alphanumeric() && !matches!(c, ':' | '.' | ','))
-            .filter_map(|token| {
-                let digits: String = token.chars().filter(char::is_ascii_digit).collect();
-                (!digits.is_empty()).then(|| format!("#{digits}"))
-            }),
+        text.split(|c: char| !c.is_ascii_digit())
+            .filter(|run| !run.is_empty())
+            .map(key),
+    );
+    let mark = |c: char| matches!(c, ':' | '.' | ',' | '-' | '/');
+    words.extend(
+        text.split(|c: char| !c.is_ascii_digit() && !mark(c))
+            .filter_map(joined),
+    );
+    words.extend(
+        text.split(|c: char| !c.is_ascii_digit() && !mark(c) && !c.is_whitespace())
+            .filter_map(joined),
     );
     words
 }
@@ -4703,6 +4727,89 @@ mod tests {
                 assert_eq!(applied["accepted"]["episode"], 0, "{applied}");
                 assert_eq!(applied["accepted"]["fact"], 0, "{applied}");
                 assert_eq!(applied["reasons"], json!({"lamp_words":6}), "{applied}");
+            }
+        }
+        // The Reviewer-lead's HOLD at 9561625550: each written form of the
+        // answer's number, in a fact citing the person's own line, is the
+        // answer's; the person's own "9 30" allows "9:30".
+        for (answer, heard, claim, kept) in [
+            (
+                "at 9:30",
+                "I have a book club.",
+                "Book club at 9 30.",
+                false,
+            ),
+            (
+                "at 9:30",
+                "I have a book club.",
+                "Book club at 9 giờ 30.",
+                false,
+            ),
+            (
+                "at 09:05",
+                "I have a book club.",
+                "Book club at 9:05.",
+                false,
+            ),
+            (
+                "on 15/12",
+                "I have a book club.",
+                "Book club on 15.12.",
+                false,
+            ),
+            (
+                "on 15.12",
+                "I have a book club.",
+                "Book club on 15/12.",
+                false,
+            ),
+            (
+                "call 090-123-4567",
+                "I have a book club.",
+                "Book club, call 0901234567.",
+                false,
+            ),
+            (
+                "call 0901234567",
+                "I have a book club.",
+                "Book club, call 090-123-4567.",
+                false,
+            ),
+            (
+                "at 9:30",
+                "My book club is at 9 30.",
+                "Book club at 9:30.",
+                true,
+            ),
+        ] {
+            let mut s = Scratch::new(&format!(
+                "agent-task-forms-{}",
+                claim.len() + usize::from(kept)
+            ));
+            let handoff = hand_off(&mut s, NOW - 3 * DAY_MS);
+            let line = s.say(NOW - DAY_MS, heard, "Okay.");
+            agent_news(
+                &mut s,
+                MAI,
+                NOW - DAY_MS + 1,
+                &format!("Claude Code finished your inbox summary: the book club is {answer}."),
+                handoff,
+            );
+            let input = s.prepare(NOW - DAY_MS, NOW);
+            let applied = s.apply(
+                &input["input"]["job"],
+                json!({"facts":[{"kind":"event","claim":claim,"cites":[line]}]}),
+                false,
+                NOW + 10,
+            );
+            if kept {
+                assert_eq!(applied["accepted"]["fact"], 1, "{claim}: {applied}");
+            } else {
+                assert_eq!(
+                    applied["reasons"],
+                    json!({"lamp_words":1}),
+                    "{claim}: {applied}"
+                );
             }
         }
     }

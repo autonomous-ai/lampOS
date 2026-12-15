@@ -2742,9 +2742,12 @@ bị bỏ và đếm theo lý do, mục tốt được ghi.
   không bao giờ quay lại qua tin báo; tin như vậy không được đọc. Prompt giữ
   nó thành một dòng việc trong episode. Trong mã, `nightly_apply` bỏ
   (`lamp_words`) mọi episode, fact, dòng hồ sơ, pattern, kế hoạch hay cảm
-  xúc lấy một từ riêng (từ ba chữ trở lên) hay một con số bất kỳ độ dài
-  (chỉ tính chữ số: "9:30", "9.30" và "930" là một, "2B" là "2";
-  `nightly::guard_words`) mà một tin báo trong lô đã nói, không gì khác trong lô
+  xúc lấy một từ riêng (từ ba chữ trở lên) hay một con số viết bằng chữ số,
+  so ở cả hai phía theo chữ số ASCII, bỏ số 0 đầu: từng dãy chữ số, và các
+  dãy nối qua `:` `.` `,` `-` `/` và khoảng trắng ("9:30", "9 30", "9 giờ 30",
+  "09:30" đều khớp "9:30"; "15.12" khớp "15/12"; "090-123-4567" khớp
+  "0901234567"; chặn thừa là phía an toàn; số viết bằng chữ như "chín giờ
+  rưỡi" không được so, giới hạn của cách so theo từ; `nightly::guard_words`) mà một tin báo trong lô đã nói, không gì khác trong lô
   có (lời người đó nói, điều đã giữ), không nằm trong điều nhờ hay các từ về
   việc đã ra sao (`nightly::TASK_WORDS`), dù nó dẫn hay bao bản ghi nào: câu
   trả lời của agent (thư, tệp, trang web) không bao giờ thành điều về người
