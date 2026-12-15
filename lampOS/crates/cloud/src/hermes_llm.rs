@@ -23,7 +23,12 @@
 //! - `POST /v1/deepseek/v1/messages` and `…/v1/messages/count_tokens`:
 //!   Anthropic's Messages API for Claude Code (its `ANTHROPIC_BASE_URL` the
 //!   base above), made a chat and sent as one ([`messages`]); the token in
-//!   `x-api-key` too.
+//!   `x-api-key` too;
+//! - `POST /v1/deepseek/v1beta/models/{model}:generateContent`,
+//!   `…:streamGenerateContent?alt=sse` and `…:countTokens`: Google's Gemini
+//!   API for Gemini CLI (its `GOOGLE_GEMINI_BASE_URL` the base above), made
+//!   a chat and sent as one ([`gemini`]), matched by prefix as the model is
+//!   in the path; the token in `x-goog-api-key` too.
 //!
 //! Anything else is 404, a wrong or missing token 401, a chat for any
 //! model but [`MODEL`] 400. A body is at most [`MOST_BODY`]; at most
@@ -618,10 +623,12 @@ impl std::fmt::Debug for Forwarder {
     }
 }
 
-/// A request let through: for the relay, or a web search.
+/// A request let through: for the relay, a web search, or answered here
+/// (Gemini's `countTokens`).
 enum Asked {
     Relay(Request),
     Search(search::Ask),
+    Here(String),
 }
 
 /// A request as read and let through: its method, path (no query) and
@@ -638,6 +645,8 @@ struct Request {
     responses: Option<(bool, Value)>,
     /// A Messages request, made a chat: what to answer it with.
     messages: Option<messages::Asked>,
+    /// A Gemini request, made a chat: what to answer it with.
+    gemini: Option<gemini::Asked>,
     _running: OwnedSemaphorePermit,
 }
 
@@ -699,6 +708,7 @@ fn asked_name(method: &str, path: &str) -> String {
     let path = match path {
         CHAT_PATH | RESPONSES_PATH | MODELS_PATH | MESSAGES_PATH | COUNT_PATH => path,
         _ if path.starts_with(search::PREFIX) => "/v1/search/…",
+        _ if path.starts_with(gemini::PREFIX) => "/v1/deepseek/v1beta/models/…",
         _ => "another path",
     };
     format!("{method} {path}")
@@ -977,7 +987,7 @@ impl Forwarder {
         let path = target.split('?').next().unwrap_or_default().to_owned();
         *named = asked_name(method, &path);
         let (mut length, mut bearer, mut chunked, mut expects) = (None, None, false, false);
-        let mut api_key: Option<String> = None;
+        let mut api_keys: Vec<String> = vec![];
         let mut think_fast = None;
         for line in lines {
             let Some((name, value)) = line.split_once(':') else {
@@ -1000,8 +1010,9 @@ impl Forwarder {
                         .map(|token| token.trim().to_owned());
                 }
                 // Claude Code's `ANTHROPIC_API_KEY` (its auth token is the
-                // bearer); either one holding the token is enough.
-                "x-api-key" => api_key = Some(value.to_owned()),
+                // bearer), Gemini CLI's `GEMINI_API_KEY`; any one holding
+                // the token is enough.
+                "x-api-key" | "x-goog-api-key" => api_keys.push(value.to_owned()),
                 "x-lamp-think-fast" => {
                     if value != "1" || think_fast.replace(true).is_some() {
                         return Err(Refusal::Bad);
@@ -1018,17 +1029,19 @@ impl Forwarder {
                 .ask(method, target, rest, bearer.as_deref())
                 .map(Asked::Search);
         }
-        let authorized = [bearer, api_key]
+        let authorized = bearer
             .iter()
-            .flatten()
+            .chain(&api_keys)
             .any(|given| same(given.as_bytes(), self.token.as_bytes()));
         if !authorized {
             return Err(Refusal::Unauthorized);
         }
-        match (method, path.as_str()) {
-            ("POST", CHAT_PATH | RESPONSES_PATH | MESSAGES_PATH | COUNT_PATH)
-            | ("GET", MODELS_PATH) => {}
-            (_, CHAT_PATH | RESPONSES_PATH | MODELS_PATH | MESSAGES_PATH | COUNT_PATH) => {
+        match (method, path.as_str(), gemini::asked_path(&path)) {
+            ("POST", CHAT_PATH | RESPONSES_PATH | MESSAGES_PATH | COUNT_PATH, _)
+            | ("GET", MODELS_PATH, _)
+            | ("POST", _, Some(_)) => {}
+            (_, CHAT_PATH | RESPONSES_PATH | MODELS_PATH | MESSAGES_PATH | COUNT_PATH, _)
+            | (_, _, Some(_)) => {
                 return Err(Refusal::NotAllowed);
             }
             _ => return Err(Refusal::NotFound),
@@ -1068,6 +1081,20 @@ impl Forwarder {
             let (chat, asked) = messages::chat_request(&body, MODEL).ok_or(Refusal::Bad)?;
             (body, path, asked_messages) = (chat, CHAT_PATH.to_owned(), Some(asked));
         }
+        let mut asked_gemini = None;
+        if let Some((model, method)) = gemini::asked_path(&path) {
+            if method == gemini::Method::Count {
+                return gemini::count_tokens(&body)
+                    .map(Asked::Here)
+                    .ok_or(Refusal::Bad);
+            }
+            let asked = gemini::Asked {
+                model: model.to_owned(),
+                stream: method == gemini::Method::Stream,
+            };
+            let (chat, asked) = gemini::chat_request(&body, asked, MODEL).ok_or(Refusal::Bad)?;
+            (body, path, asked_gemini) = (chat, CHAT_PATH.to_owned(), Some(asked));
+        }
         if path == CHAT_PATH || path == RESPONSES_PATH {
             // Only the voice's model, so nothing dearer goes on its key.
             let asked: serde_json::Value =
@@ -1088,6 +1115,7 @@ impl Forwarder {
             think_fast: think_fast.unwrap_or(false),
             responses,
             messages: asked_messages,
+            gemini: asked_gemini,
             _running: running,
         }))
     }
@@ -1137,6 +1165,7 @@ impl Forwarder {
                 let search = self.search.as_ref().expect("asked only when served");
                 return search.answer(&mut stream, ask).await;
             }
+            Ok(Asked::Here(answer)) => return Self::json_here(&mut stream, &answer).await,
             Err(refusal) => return Self::refuse(&mut stream, &refusal, &named).await,
         };
         if request.path == COUNT_PATH {
@@ -1159,8 +1188,12 @@ impl Forwarder {
             }
             match self.ask_own(route, &request.body, request.think_fast).await {
                 Ok(Some(mut answer)) => {
-                    let mut translate =
-                        Self::translate(&answer, &request.responses, &request.messages);
+                    let mut translate = Self::translate(
+                        &answer,
+                        &request.responses,
+                        &request.messages,
+                        &request.gemini,
+                    );
                     let head = Self::head(&answer, translate.as_ref()).1;
                     let passed =
                         Self::pass(&mut stream, &mut answer, head, None, translate.as_mut()).await;
@@ -1198,7 +1231,12 @@ impl Forwarder {
             Err(_) => return Self::refuse(&mut stream, &Refusal::Unreachable, &named).await,
         };
         let status = answer.status();
-        let mut translate = Self::translate(&answer, &request.responses, &request.messages);
+        let mut translate = Self::translate(
+            &answer,
+            &request.responses,
+            &request.messages,
+            &request.gemini,
+        );
         let (kind, head) = Self::head(&answer, translate.as_ref());
         // The relay's day used, read only with the switch set (#7342).
         let header = self.meter.as_ref().and_then(|_| {
@@ -1238,7 +1276,13 @@ impl Forwarder {
         answer: &reqwest::Response,
         responses: &Option<(bool, Value)>,
         messages: &Option<messages::Asked>,
+        gemini: &Option<gemini::Asked>,
     ) -> Option<Translate> {
+        if let Some(asked) = gemini {
+            let mut reply = gemini::Reply::new(asked.clone());
+            let kind = reply.begin(answer.status().as_u16(), &Self::kind(answer));
+            return Some(Translate::Gemini { reply, kind });
+        }
         if let Some(asked) = messages {
             let mut reply = messages::Reply::new(asked.clone());
             let (kind, first) = reply.begin(answer.status().as_u16(), &Self::kind(answer));
@@ -1328,8 +1372,8 @@ impl Forwarder {
     }
 }
 
-/// A chat answer sent on as another API's: Codex's Responses or Claude
-/// Code's Messages.
+/// A chat answer sent on as another API's: Codex's Responses, Claude
+/// Code's Messages or Gemini CLI's `GenerateContentResponse`s.
 enum Translate {
     Responses(responses::Translate),
     Messages {
@@ -1338,19 +1382,23 @@ enum Translate {
         /// The events sent before any piece (`message_start`).
         first: Vec<u8>,
     },
+    Gemini {
+        reply: gemini::Reply,
+        kind: &'static str,
+    },
 }
 
 impl Translate {
     fn kind(&self) -> &'static str {
         match self {
             Self::Responses(translate) => translate.kind(),
-            Self::Messages { kind, .. } => kind,
+            Self::Messages { kind, .. } | Self::Gemini { kind, .. } => kind,
         }
     }
 
     fn start(&mut self) -> Vec<u8> {
         match self {
-            Self::Responses(_) => Vec::new(),
+            Self::Responses(_) | Self::Gemini { .. } => Vec::new(),
             Self::Messages { first, .. } => std::mem::take(first),
         }
     }
@@ -1359,6 +1407,7 @@ impl Translate {
         match self {
             Self::Responses(translate) => translate.feed(piece),
             Self::Messages { reply, .. } => reply.feed(piece),
+            Self::Gemini { reply, .. } => reply.feed(piece),
         }
     }
 
@@ -1366,6 +1415,7 @@ impl Translate {
         match self {
             Self::Responses(translate) => translate.end(),
             Self::Messages { reply, .. } => reply.end(),
+            Self::Gemini { reply, .. } => reply.end(),
         }
     }
 
@@ -1376,6 +1426,7 @@ impl Translate {
             Self::Responses(translate) => (translate.fail("the model's answer was cut"), false),
             // An error event and a closed answer: never a finished turn.
             Self::Messages { reply, .. } => (reply.cut(), true),
+            Self::Gemini { reply, .. } => (reply.cut(), true),
         }
     }
 }
@@ -1499,6 +1550,7 @@ pub async fn serve_at(
     }
 }
 
+mod gemini;
 mod messages;
 mod responses;
 mod search;
