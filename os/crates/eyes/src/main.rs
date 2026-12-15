@@ -720,10 +720,15 @@ enum WhoAsked {
     /// caller check, unchanged.
     V2(pai_msgs::required_face::Request),
     /// A legacy line its caller may send: its request, or `None` for a
-    /// line that is no request (to be answered `not_understood`); and
-    /// whether `{"known":true}` is answered to it in full
-    /// (`who_callers::known_in_full`: the voice, root by hand).
-    Legacy(Option<pai_eyes::who::Ask>, bool),
+    /// line that is no request (to be answered `not_understood`); and its
+    /// caller as the check named it, for whether `{"known":true}` is
+    /// answered to it in full (`who_callers::known_in_full`: the voice, root
+    /// by hand) and whose share a subscription takes
+    /// (`known_now::Of`).
+    Legacy(
+        Option<pai_eyes::who::Ask>,
+        Option<pai_eyes::who_callers::Asker>,
+    ),
     /// Answered here: a line too long for a legacy request
     /// (`not_understood`), or a legacy line refused for its caller
     /// (`authority`).
@@ -774,14 +779,10 @@ fn accept_who(
         return Some((stream, caller, WhoAsked::Answered));
     }
     let ask = pai_eyes::who::ask_of(line.trim_ascii());
-    // The voice and root by hand are named without the `lampos` user or the
-    // kit's switch, so neither is read for this.
-    let in_full = pai_eyes::who_callers::known_in_full(pai_eyes::who_callers::asker_of(
-        caller.as_ref(),
-        None,
-        in_session,
-        || false,
-    ));
+    // Who asks, for how much they are told and whose share a subscription
+    // takes: the kit's switch is not read for it (the kit subscribes to
+    // nothing and is never told who is known).
+    let asker = pai_eyes::who_callers::asker_of(caller.as_ref(), pai_uid, in_session, || false);
     // Each legacy request only from the part that asks it, as the kernel
     // names the caller (`who_callers`), before anything is done with it.
     if let Some(refused) = legacy_caller_refusal(
@@ -795,7 +796,7 @@ fn accept_who(
         let _ = writeln!(stream, "{refused}");
         return Some((stream, caller, WhoAsked::Answered));
     }
-    Some((stream, caller, WhoAsked::Legacy(ask, in_full)))
+    Some((stream, caller, WhoAsked::Legacy(ask, asker)))
 }
 
 /// [`accept_who`] as the lamp runs it: the kernel's naming at accept, and
@@ -1925,9 +1926,9 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 else {
                     break;
                 };
-                let (ask, in_full) = match asked {
+                let (ask, asker) = match asked {
                     WhoAsked::Answered => continue,
-                    WhoAsked::Legacy(ask, in_full) => (ask, in_full),
+                    WhoAsked::Legacy(ask, asker) => (ask, asker),
                     // The caller named at accept: one `SO_PEERCRED` a
                     // request.
                     WhoAsked::V2(request) => {
@@ -1960,10 +1961,22 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                     // answer at once and each change after; past the bound,
                     // busy. It takes this accept and none after.
                     Some(Ask::KnownSubscribe) => {
+                        use pai_eyes::{known_now::Of, who_callers::Asker};
+                        // Each caller within its own share, so none takes
+                        // the voice's room.
+                        let of = match asker {
+                            Some(Asker::Voice) => Of::Voice,
+                            Some(Asker::Skills) => Of::Skills,
+                            Some(Asker::ByHand) => Of::ByHand,
+                            _ => {
+                                answer(&mut stream, serde_json::json!({"error": "authority"}));
+                                continue;
+                            }
+                        };
                         let _ = stream.set_nonblocking(true);
                         if let Err(mut refused) =
                             who.subscribers
-                                .add(stream, in_full, &who.known_now, Instant::now())
+                                .add(stream, of, &who.known_now, Instant::now())
                         {
                             let _ = refused.set_nonblocking(false);
                             answer(&mut refused, serde_json::json!({"error": "busy"}));
@@ -1974,7 +1987,9 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                     Some(Ask::List) => serde_json::json!({"people": who.people.names()}),
                     // The one known at the lamp (#10152): the voice's in
                     // full, the skills' the name and its id alone.
-                    Some(Ask::Known) => known_reply(&who.known_now, in_full),
+                    Some(Ask::Known) => {
+                        known_reply(&who.known_now, pai_eyes::who_callers::known_in_full(asker))
+                    }
                     // A yes to being named, as the names are now: a yes or
                     // no, never a name (#2562, #10152).
                     Some(Ask::TellableCheck(named)) => {
@@ -3771,6 +3786,37 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
 
 #[cfg(test)]
 mod tests {
+    /// The review's P3-3 on 50c007f675: the eyes' loop pushes who is known
+    /// to its subscribers where it wrote the known file, at that turn: the
+    /// recognition check's word, before the look's other work; the camera's
+    /// close; after the requests; and each pass's top, for the heartbeat.
+    /// The loop runs on Linux only, so its own text is held to it here.
+    #[test]
+    fn the_loop_pushes_who_is_known_where_the_files_were_written() {
+        let own = include_str!("main.rs");
+        let push = "who.subscribers.turn(&who.known_now, Instant::now());";
+        let within = |from: &str, to: &str| {
+            let start = own.find(from).expect(from);
+            let end = start + own[start..].find(to).expect(to);
+            own[start..end].contains(push)
+        };
+        assert!(within(
+            "pai_eyes::identity::Decision::Cleared => {",
+            "// How the near face seems"
+        ));
+        assert!(within(
+            "// the camera closed lets the one known go at once",
+            "camera = pai_eyes::bus_out::Camera::Closed;"
+        ));
+        assert!(within(
+            "// A request may have changed who is known or the names",
+            "// How many were refused for their caller"
+        ));
+        assert!(within(
+            "as their heartbeat (#10152).",
+            "// With PAI_EYES_NPU, every 10 s"
+        ));
+    }
     use super::*;
 
     /// One connection to `listener` at `socket`: `line` sent, the eyes'
@@ -3938,7 +3984,13 @@ mod tests {
             true,
             &mut refusals,
         );
-        assert!(matches!(asked, WhoAsked::Legacy(None, true)), "{asked:?}");
+        assert!(
+            matches!(
+                asked,
+                WhoAsked::Legacy(None, Some(pai_eyes::who_callers::Asker::Voice))
+            ),
+            "{asked:?}"
+        );
         assert_eq!(answer, "");
         // Too long for a legacy line, from anyone: not_understood, as before.
         let long = format!(r#"{{"forget":"{}"}}"#, "a".repeat(1100));
@@ -3989,7 +4041,10 @@ mod tests {
                 .unwrap();
             if by_hand_here {
                 assert!(
-                    matches!(asked, WhoAsked::Legacy(Some(_), true)),
+                    matches!(
+                        asked,
+                        WhoAsked::Legacy(Some(_), Some(pai_eyes::who_callers::Asker::ByHand))
+                    ),
                     "{asked:?}"
                 );
             } else {

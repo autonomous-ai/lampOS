@@ -202,10 +202,12 @@ impl Recognition {
         // A subscription, kept and sent the answer at once and each change after, as the eyes do (#10152).
         if ask == Some(Ask::KnownSubscribe) {
             let _ = stream.set_nonblocking(true);
-            if let Err(refused) = self
-                .subscribers
-                .add(stream, true, &self.known, Instant::now())
-            {
+            if let Err(refused) = self.subscribers.add(
+                stream,
+                pai_eyes::known_now::Of::Voice,
+                &self.known,
+                Instant::now(),
+            ) {
                 let _ = refused.set_nonblocking(false);
                 reply(&refused, serde_json::json!({"error": "busy"}));
             }
