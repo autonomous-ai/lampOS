@@ -559,6 +559,7 @@ pub fn carry_out_turns(
         &crate::codex_install::TURN,
         &crate::claude_install::TURN,
         &crate::gemini_install::TURN,
+        &crate::grok_install::TURN,
     ];
     let at = turns
         .iter()

@@ -1,8 +1,9 @@
 //! The agents installed only on the app's tap (#9646 Codex, #9647 Claude
-//! Code, part 2, #10676 Gemini CLI; docs/install.md, "Codex and Claude
-//! Code on the lamp" and "Gemini CLI on the lamp"): what
-//! [`crate::codex_install`], [`crate::claude_install`] and
-//! [`crate::gemini_install`] share, each an [`Engine`] of constants.
+//! Code, part 2, #10676 Gemini CLI, #10734 Grok; docs/install.md, "Codex
+//! and Claude Code on the lamp", "Gemini CLI on the lamp" and "Grok on the
+//! lamp"): what [`crate::codex_install`], [`crate::claude_install`],
+//! [`crate::gemini_install`] and [`crate::grok_install`] share, each an
+//! [`Engine`] of constants.
 //! Shaped like [`crate::openclaw_install`] (#6226), with three differences:
 //!
 //! - **Only on a tap.** [`Engine::switch`], in lamp-update's environment
@@ -10,7 +11,7 @@
 //!   (crate::switches::update_switches, the environment winning), is off
 //!   unless [`TAP`] exactly; the product's unit and that file set it `tap`
 //!   (after the #9646/#9647 ROW), and `PRODUCT_DEFAULT` (unset) is false;
-//!   Gemini CLI has none ([`switched_on`], #10584): a tap alone. With it
+//!   Gemini CLI and Grok have none ([`switched_on`], #10584): a tap alone. With it
 //!   `tap`, a round never installs the agent on its own: only the app's `update/engine_install` for it
 //!   (`crate::engines::Asks`, marking it pending) has the next round's
 //!   step ([`after_round`]) ask Harness's one-shot, in
@@ -25,6 +26,11 @@
 //!   prefix ([`Engine::prefix`]), with no package's install scripts, by
 //!   the Node OpenClaw's install unpacked
 //!   ([`crate::openclaw_install::NODE`]). No Node there: `no_node`.
+//!   Grok (#10734) is no npm package but one prebuilt binary
+//!   ([`Engine::binary`]): fetched by `curl` as `lampos` into its own
+//!   folder and kept only when its size and SHA-256 are the ones this build
+//!   pins ([`Binary`], our own hash: none is published), else taken out
+//!   (`pin_mismatch`); it needs no Node.
 //! - **Its own namespace, as Hermes's gateway's** (#9646 #9647).
 //!   [`Engine::wrapper`] in `/usr/local/bin` (so Harness and lamp-tasks
 //!   find it) runs only [`Engine::ns`] in its own user, mount and PID
@@ -44,8 +50,8 @@
 //!   each run with the agent's config pinned read-only; the skills and
 //!   [`Engine::reads`] read-only; lamp-tasks' skill-start socket folder
 //!   ([`START_DIR`]) shown read-only and the launcher first on `PATH` as
-//!   `skill-start`; `/run` read-only. Codex's and Claude Code's config
-//!   names the forwarder, `http://127.0.0.1:7741/v1/deepseek`, and no key;
+//!   `skill-start`; `/run` read-only. Codex's, Claude Code's and Grok's
+//!   config names the forwarder, `http://127.0.0.1:7741/v1/deepseek`, and no key;
 //!   Gemini CLI's names no route and no key (its route and key are in its
 //!   namespace's environment). A round
 //!   keeps [`START_DIR`] there at each boot by [`START_UNIT`], while an
@@ -103,8 +109,31 @@ pub struct Pin {
     pub integrity: &'static str,
 }
 
+/// One prebuilt binary an agent is, in place of an npm tree (Grok, #10734):
+/// fetched from [`Binary::url`] and kept only with exactly [`Binary::bytes`]
+/// and [`Binary::sha256`], a hash this build pins itself (its upstream
+/// publishes none; where and when it was taken is said beside the pin).
+pub struct Binary {
+    /// Where it is fetched, https only.
+    pub url: &'static str,
+    /// Its SHA-256, hex.
+    pub sha256: &'static str,
+    /// Its size in bytes.
+    pub bytes: u64,
+    /// Where it is kept, under [`Engine::prefix`], 0755: the program
+    /// [`Engine::program`] runs.
+    pub file: &'static str,
+}
+
+impl Binary {
+    /// Where `curl` writes it, beside [`Binary::file`], until it is checked.
+    pub fn partial(&self) -> String {
+        format!("{}.download", self.file)
+    }
+}
+
 /// One agent installed on the tap: everything that differs between Codex,
-/// Claude Code and Gemini CLI.
+/// Claude Code, Gemini CLI and Grok.
 pub struct Engine {
     /// Its name among the engines, as the app reads it and Harness's engine
     /// id: also the command the wrapper is.
@@ -113,7 +142,7 @@ pub struct Engine {
     pub title: &'static str,
     /// Its switch, in lamp-update's environment or its carried switch file
     /// (crate::switches::update_switches): [`TAP`] exactly, else off. `""`
-    /// for none (Gemini CLI, #10676): always on ([`switched_on`]), so only
+    /// for none (Gemini CLI, #10676; Grok, #10734): always on ([`switched_on`]), so only
     /// the person's tap installs it, and it is taken out only on a `serve`
     /// with no Harness (`LAMP_HARNESS_AT_ONBOARDING` off), which is what
     /// turns OpenClaw off there.
@@ -128,7 +157,8 @@ pub struct Engine {
     /// whole by an uninstall.
     pub place: &'static str,
     /// The npm folder, `lampos`'s: the manifest and lockfile written there
-    /// by root, then `npm ci` run there.
+    /// by root, then `npm ci` run there; for a [`Binary`], the folder it is
+    /// kept in.
     pub prefix: &'static str,
     /// The agent's own home (its config and state), `lampos`'s, 0700. In
     /// [`Engine::ns`] a fresh tmpfs over it each run, its files written
@@ -138,12 +168,13 @@ pub struct Engine {
     /// fresh folder in it, the one folder of it [`Engine::ns`] shows
     /// read-write, for that turn (a skill run's or make's is lamp-tasks').
     pub work: &'static str,
-    /// The npm package.
+    /// The npm package (`""` for a [`Binary`], as the four after
+    /// [`Engine::version`]).
     pub package: &'static str,
     /// Its pinned version.
     pub version: &'static str,
     /// The package and its linux-arm64 build, as the lockfile must pin them.
-    pub pins: [Pin; 2],
+    pub pins: &'static [Pin],
     /// The npm project `npm ci` installs: [`Engine::package`] at
     /// [`Engine::version`] exactly.
     pub manifest: &'static str,
@@ -153,6 +184,9 @@ pub struct Engine {
     /// [`Engine::lockfile`]'s SHA-256, checked by a test and before each
     /// install.
     pub lockfile_sha256: &'static str,
+    /// The agent as one prebuilt binary, not npm (Grok, #10734): none of
+    /// the npm fields above is used, and it needs no Node.
+    pub binary: Option<Binary>,
     /// The `/usr/local/bin` command Harness finds: [`Engine::wrapper_text`],
     /// root's, 0755, written last.
     pub wrapper: &'static str,
@@ -163,7 +197,8 @@ pub struct Engine {
     /// The namespace script the wrapper runs: [`ns_text`], root's, 0755.
     pub ns: &'static str,
     /// The variable the agent reads the forwarder's token from (Gemini
-    /// CLI's `GEMINI_API_KEY`, the forwarder's route #10688).
+    /// CLI's `GEMINI_API_KEY`, the forwarder's route #10688; Grok's
+    /// `LAMP_HERMES_TOKEN`, never `XAI_API_KEY`, #10734).
     pub token_env: &'static str,
     /// A folder shown read-only beside the agent's own, `""` for none:
     /// Codex's and Gemini CLI's Node, OpenClaw's.
@@ -175,8 +210,9 @@ pub struct Engine {
     /// The instruction file the engine reads from its fresh home.
     pub guidance: &'static str,
     /// Files root writes for the agent, 0644, checked by [`present`]: its
-    /// config (Codex's `config.toml`, Gemini CLI's `.gemini/settings.json`,
-    /// its folder made when not there), with no key in it.
+    /// config (Codex's and Grok's `config.toml`, Gemini CLI's
+    /// `.gemini/settings.json`, its folder made when not there), with no
+    /// key in it.
     pub config: &'static [(&'static str, &'static str)],
     /// Files the namespace writes fresh into each run's home (a new tmpfs),
     /// left writable: what the agent changes itself as it runs (Claude
@@ -628,17 +664,18 @@ pub fn stopped(records: &Path, engine: &Engine, error: &str, now_unix_ms: u64) -
 }
 
 /// The tap agents this build has, in the order the one-shot installs them.
-pub const ENGINES: [&Engine; 3] = [
+pub const ENGINES: [&Engine; 4] = [
     &crate::codex_install::ENGINE,
     &crate::claude_install::ENGINE,
     &crate::gemini_install::ENGINE,
+    &crate::grok_install::ENGINE,
 ];
 
 /// Each of [`ENGINES`] on as far as its switch goes: `switched`
 /// (crate::switches::UpdateSwitches::taps) for one with a switch, always
-/// for one with none (Gemini CLI, #10676: the person's tap is its only
-/// gate, under the owner's no-new-flags rule, #10584).
-pub fn switched_on(switched: [bool; 3]) -> [bool; 3] {
+/// for one with none (Gemini CLI, #10676, and Grok, #10734: the person's
+/// tap is its only gate, under the owner's no-new-flags rule, #10584).
+pub fn switched_on(switched: [bool; 4]) -> [bool; 4] {
     std::array::from_fn(|at| ENGINES[at].switch.is_empty() || switched[at])
 }
 
@@ -662,8 +699,14 @@ pub fn ns_text(engine: &Engine, shown: Shown) -> String {
 }
 
 /// The agent's pinned tree there: each [`Pin`] at its version and this
-/// build's lockfile.
+/// build's lockfile; for a [`Binary`], a file of its pinned size at
+/// [`Binary::file`] (its SHA-256 was checked when it was fetched: a round
+/// never reads 170 MiB to hash it again).
 fn tree_present(root: &Path, engine: &Engine) -> bool {
+    if let Some(binary) = &engine.binary {
+        return fs::symlink_metadata(on(root, binary.file))
+            .is_ok_and(|meta| meta.is_file() && meta.len() == binary.bytes);
+    }
     engine
         .pins
         .iter()
@@ -733,7 +776,7 @@ pub fn lockfile_pinned(engine: &Engine, lockfile: &str, sha256: &str) -> Result<
             engine.package, engine.version
         ));
     }
-    for pin in &engine.pins {
+    for pin in engine.pins {
         let package = packages
             .get(pin.key)
             .ok_or(format!("the lockfile has no {}", pin.key))?;
@@ -1077,14 +1120,141 @@ pub fn npm_ci_argv(engine: &Engine) -> Vec<String> {
     )
 }
 
-/// Whether `argv` is a tap agent's `npm ci` ([`npm_ci_argv`]): one of the
-/// long steps [`install::output_of`] gives
-/// [`openclaw_install::LONG_STEP_WITHIN`], as OpenClaw's `npm ci`.
+/// Whether `argv` is a tap agent's `npm ci` ([`npm_ci_argv`]) or its
+/// binary's fetch ([`fetch_argv`]): one of the long steps
+/// [`install::output_of`] gives [`openclaw_install::LONG_STEP_WITHIN`], as
+/// OpenClaw's `npm ci`.
 pub fn runs_long_step(argv: &[String]) -> bool {
-    argv.iter().any(|arg| arg == "ci")
+    let npm_ci = argv.iter().any(|arg| arg == "ci")
         && argv
             .windows(2)
-            .any(|pair| pair[0] == "--prefix" && ENGINES.iter().any(|e| pair[1] == e.prefix))
+            .any(|pair| pair[0] == "--prefix" && ENGINES.iter().any(|e| pair[1] == e.prefix));
+    npm_ci
+        || argv.windows(2).any(|pair| {
+            pair[0] == "-o"
+                && ENGINES
+                    .iter()
+                    .filter_map(|e| e.binary.as_ref())
+                    .any(|binary| pair[1] == binary.partial())
+        })
+}
+
+/// `curl` fetching `binary` as `lampos` into [`Binary::partial`]: https
+/// only, no `.curlrc` read (`-q`), at most its pinned size.
+pub fn fetch_argv(engine: &Engine, binary: &Binary) -> Vec<String> {
+    let bytes = binary.bytes.to_string();
+    let partial = binary.partial();
+    as_lampos(
+        engine,
+        &[
+            "curl",
+            "-q",
+            "-fsSL",
+            "--proto",
+            "=https",
+            "--tlsv1.2",
+            "--max-filesize",
+            &bytes,
+            "-o",
+            &partial,
+            binary.url,
+        ],
+    )
+}
+
+/// [`Binary::partial`], fetched as `lampos` ([`fetch_argv`]), read back by
+/// root by descriptor with no link followed (and never blocking on a FIFO
+/// put there): a regular file of exactly [`Binary::bytes`] whose SHA-256 is
+/// [`Binary::sha256`] is made 0755, synced and renamed onto
+/// [`Binary::file`], and the name must then still be that file; any other
+/// is taken out (`pin_mismatch`). Every other file in its folder (an
+/// earlier version's binary) is then taken out, so a version bump frees the
+/// old one. Not fetched: `installer`. The file stays `lampos`'s, as an npm
+/// agent's tree does: the agent runs as `lampos` anyway, so one it changed
+/// later gains it nothing it did not have.
+fn fetch_binary(
+    root: &Path,
+    engine: &Engine,
+    binary: &Binary,
+    run: &mut Runner,
+) -> Result<(), (&'static str, String)> {
+    let installer = |error: io::Error| ("installer", format!("{}: {error}", binary.file));
+    let partial = binary.partial();
+    let (dirs, leaf) = parts(engine, &partial).map_err(installer)?;
+    let (_, name) = parts(engine, binary.file).map_err(installer)?;
+    let dir = open_own(root, engine, &dirs).map_err(installer)?;
+    let drop_partial = || {
+        let _ = rustix::fs::unlinkat(&dir, leaf, rustix::fs::AtFlags::empty());
+    };
+    drop_partial();
+    if let Err(why) = run(&fetch_argv(engine, binary)) {
+        drop_partial();
+        return Err((
+            "installer",
+            format!("not fetched from {}: {why}", binary.url),
+        ));
+    }
+    let checked = rustix::fs::openat(
+        &dir,
+        leaf,
+        OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
+        Mode::empty(),
+    )
+    .map_err(io::Error::from)
+    .and_then(|file| {
+        let stat = rustix::fs::fstat(&file)?;
+        let size = u64::try_from(stat.st_size).unwrap_or(0);
+        if !rustix::fs::FileType::from_raw_mode(stat.st_mode).is_file() || size != binary.bytes {
+            return Ok(Err(format!("{size} B, not {} B", binary.bytes)));
+        }
+        let file = fs::File::from(file);
+        let found = crate::round::read_sha256(&file)?;
+        if found != binary.sha256 {
+            return Ok(Err(format!("sha256 {found}, not {}", binary.sha256)));
+        }
+        rustix::fs::fchmod(&file, Mode::from_raw_mode(0o755))?;
+        // A round trusts the kept file by its size alone: its bytes are on
+        // the disk before its name is.
+        file.sync_all()?;
+        Ok(Ok((stat.st_dev, stat.st_ino)))
+    });
+    match checked {
+        Ok(Ok(checked)) => {
+            if let Err(error) = rustix::fs::renameat(&dir, leaf, &dir, name) {
+                drop_partial();
+                return Err(installer(error.into()));
+            }
+            let _ = rustix::fs::fsync(&dir);
+            let kept = rustix::fs::statat(&dir, name, rustix::fs::AtFlags::SYMLINK_NOFOLLOW)
+                .map(|stat| (stat.st_dev, stat.st_ino));
+            if kept.ok() != Some(checked) {
+                let _ = rustix::fs::unlinkat(&dir, name, rustix::fs::AtFlags::empty());
+                return Err((
+                    "pin_mismatch",
+                    format!("{} changed between its check and its rename", binary.file),
+                ));
+            }
+            // An earlier version's binary (or anything else here) goes.
+            // Listed by its descriptor too, never by a path a link may move.
+            if let Ok(entries) = rustix::fs::Dir::read_from(&dir) {
+                for other in entries.flatten() {
+                    let other = other.file_name();
+                    if ![&b"."[..], b"..", name.as_bytes()].contains(&other.to_bytes()) {
+                        let _ = rustix::fs::unlinkat(&dir, other, rustix::fs::AtFlags::empty());
+                    }
+                }
+            }
+            Ok(())
+        }
+        Ok(Err(why)) => {
+            drop_partial();
+            Err(("pin_mismatch", format!("{} gave {why}", binary.url)))
+        }
+        Err(error) => {
+            drop_partial();
+            Err(installer(error))
+        }
+    }
 }
 
 /// `lampos`'s ids, as the install found them.
@@ -1314,14 +1484,19 @@ fn steps(
         ));
         return TapInstall::installed(engine, now_unix_ms());
     }
-    if !on(root, openclaw_install::NODE).is_file() || !on(root, openclaw_install::NPM).is_file() {
+    if engine.binary.is_none()
+        && (!on(root, openclaw_install::NODE).is_file()
+            || !on(root, openclaw_install::NPM).is_file())
+    {
         let why = format!(
             "no Node at {}: OpenClaw's install puts it there, so OpenClaw is installed first",
             openclaw_install::NODE
         );
         return fail("no_node", why, say);
     }
-    if let Err(why) = lockfile_pinned(engine, engine.lockfile, lockfile_sha256) {
+    if engine.binary.is_none()
+        && let Err(why) = lockfile_pinned(engine, engine.lockfile, lockfile_sha256)
+    {
         return fail("pin_mismatch", why, say);
     }
     match available_kb(root) {
@@ -1352,34 +1527,21 @@ fn steps(
     if let Err(error) = make_folders(root, engine, ids) {
         return fail("installer", format!("{}: {error}", engine.place), say);
     }
-    for (path, text) in [
-        (engine.manifest_at(), engine.manifest),
-        (engine.lockfile_at(), engine.lockfile),
-    ] {
-        if let Err(error) = write_own(root, engine, &path, text, 0o644, None) {
-            return fail("installer", format!("{path}: {error}"), say);
+    if let Some(binary) = &engine.binary {
+        say(&format!(
+            "{title} {}: fetching its binary as {USER}, checked by its pinned SHA-256",
+            engine.version
+        ));
+        if let Err((error, why)) = fetch_binary(root, engine, binary, run) {
+            return fail(error, why, say);
         }
-    }
-    say(&format!(
-        "{title} {}: npm ci of the pinned tree as {USER}, by OpenClaw's Node",
-        engine.version
-    ));
-    let ran = run(&npm_ci_argv(engine));
-    // npm's cache is only a second copy of the tarballs: freed either way.
-    let _ = fs::remove_dir_all(on(root, &engine.cache()));
-    if let Err(why) = ran {
-        return fail("installer", format!("npm ci: {why}"), say);
-    }
-    for pin in &engine.pins {
-        let found = engine.installed_version(root, pin);
-        if found.as_deref() != Some(pin.version) {
-            let why = format!(
-                "{} is {} after npm ci, not {}",
-                pin.key,
-                found.as_deref().unwrap_or("not there"),
-                pin.version
-            );
-            return fail("version", why, say);
+    } else {
+        say(&format!(
+            "{title} {}: npm ci of the pinned tree as {USER}, by OpenClaw's Node",
+            engine.version
+        ));
+        if let Err((error, why)) = npm_tree(root, engine, run) {
+            return fail(error, why, say);
         }
     }
     if let Err(why) = write_entry_points(root, engine, shown, ids) {
@@ -1390,6 +1552,37 @@ fn steps(
         engine.version, engine.wrapper
     ));
     TapInstall::installed(engine, now_unix_ms())
+}
+
+/// The npm agent's tree: its manifest and lockfile written, `npm ci` run
+/// (npm's cache freed after), then each pin's version checked.
+fn npm_tree(root: &Path, engine: &Engine, run: &mut Runner) -> Result<(), (&'static str, String)> {
+    for (path, text) in [
+        (engine.manifest_at(), engine.manifest),
+        (engine.lockfile_at(), engine.lockfile),
+    ] {
+        write_own(root, engine, &path, text, 0o644, None)
+            .map_err(|error| ("installer", format!("{path}: {error}")))?;
+    }
+    let ran = run(&npm_ci_argv(engine));
+    // npm's cache is only a second copy of the tarballs: freed either way.
+    let _ = fs::remove_dir_all(on(root, &engine.cache()));
+    if let Err(why) = ran {
+        return Err(("installer", format!("npm ci: {why}")));
+    }
+    for pin in engine.pins {
+        let found = engine.installed_version(root, pin);
+        if found.as_deref() != Some(pin.version) {
+            let why = format!(
+                "{} is {} after npm ci, not {}",
+                pin.key,
+                found.as_deref().unwrap_or("not there"),
+                pin.version
+            );
+            return Err(("version", why));
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
