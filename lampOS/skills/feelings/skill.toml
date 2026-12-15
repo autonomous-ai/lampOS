@@ -5,7 +5,7 @@
 # voice, low beside someone low. A bang and the air are no feeling, so they
 # show nothing here. Written to lamp-skills' schema (docs/skills.md, "The
 # schema, as lamp-skills reads it").
-needs = ["eyes", "body", "light"]
+needs = ["eyes", "body", "light", "voice"]
 # A core skill (docs/skills.md, "Core and installable skills"), installed
 # disabled until its lamp check (install::PRODUCT_SKILLS_OFF). It waits for fresh mood/state.
 kind = "core"
@@ -17,6 +17,7 @@ most_a_day = 6
 # state, what the person at the desk is doing, the faces, a hand on the
 # head, a small move of its own and its light. It never speaks.
 [permissions]
+speak = true
 topics = ["mood/state", "voice/state", "room/activity", "humans/faces/tracked", "body/hand"]
 body = true
 light = true
@@ -109,7 +110,14 @@ policy = "nudge"
 # person's level for 12 s, never brighter (the first builder's 2). At level 1,
 # where there is no level under it, the warmth alone while the colour is still
 # white; already warm, nothing (#3691).
+# A moment for the brain (#10683, Leo's ruling): one turn when it fires. It
+# may stay silent; the steps after the say are made once it has chosen,
+# with its words or without them.
 [[do]]
+say = "The lamp feels something now (glad, lively or low, as its own mood says) and shows it with a small move and its light whatever you choose. That is enough on its own: say nothing, unless one short warm line truly fits the moment."
+
+[[do]]
+after = "say"
 on = "glad"
 body = { move = "glad-lift" }
 light = { relative = { warmer = 1, dimmer = 1, warm_at_dimmest = true }, for = "12s", pattern = { kind = "breathe", period = "6s" } }

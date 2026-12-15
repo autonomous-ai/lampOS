@@ -7,7 +7,7 @@
 # theirs again, as they kept it (LAMP_LIGHT_KEEP), the moment the ask ends.
 # Written to lamp-skills' schema (docs/skills.md); its defaults are in
 # docs/presence.md.
-needs = ["eyes", "light"]
+needs = ["eyes", "light", "voice"]
 # A core skill (docs/skills.md, "Core and installable skills"), installed
 # disabled until its lamp check (install::PRODUCT_SKILLS_OFF).
 # Without the eyes' room/presence it does nothing.
@@ -17,6 +17,7 @@ version = "1.0.0"
 # What it may read and use, and nothing more: whether anyone is at the lamp,
 # the voice's state, and the light. It never speaks or moves.
 [permissions]
+speak = true
 topics = ["room/presence", "voice/state", "memory/rules"]
 light = true
 
@@ -45,7 +46,14 @@ to = "06:00"
 [ask]
 policy = "light"
 
+# A moment for the brain (#10683, Leo's ruling): one turn when it fires. It
+# may stay silent; the steps after the say are made once it has chosen,
+# with its words or without them.
 [[do]]
+say = "Nobody has been at the desk for a long while, so the lamp's light fades out whatever you choose. Into an empty room say nothing: the light going out is the whole of it. One short line only if someone is plainly there to hear it."
+
+[[do]]
+after = "say"
 # Out over 30 s, like falling asleep: to the ring's ember, never dark, which
 # still shows the lamp can hear. Given back the moment someone is seen or
 # heard, or when the eyes stop looking.

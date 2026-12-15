@@ -4766,9 +4766,13 @@ fn perform(
                 None => say(&sockets.say, what, skill, asking, rest_permits, on_begun),
             };
             said.extend(begun);
+            // A moment the brain left unsaid (#10683) is a choice made: the
+            // steps after the say are made without words (Light out into an
+            // empty room). Nothing else never begun makes them.
+            let chosen_silence = lamp_skills::brain_silent(&outcome);
             said.push(outcome);
             // Nothing after a say never begun, as nothing with it.
-            if was_begun {
+            if was_begun || chosen_silence {
                 act(
                     &after,
                     sockets,
@@ -9308,6 +9312,82 @@ mod tests {
             assert!(!said.contains("gesture"), "{said}");
             // Never told that its body was made: the sender is gone.
             assert!(told.recv().is_err());
+        }
+    }
+
+    /// #10683, Leo's ruling on the body and light skills: a moment the brain
+    /// left unsaid is a choice made, so the steps after the say are made
+    /// with no words (a move; Light out into an empty room); a say let go
+    /// for any other reason makes none of them.
+    #[test]
+    fn a_silent_moment_still_acts_after_its_say_and_light_out_goes_out_wordless() {
+        for (outcome, acts) in [
+            (
+                r#"{"outcome":"unsaid","why":"the brain chose silence"}"#,
+                true,
+            ),
+            (
+                r#"{"outcome":"unsaid","why":"someone started talking"}"#,
+                false,
+            ),
+            (r#"{"outcome":"expired"}"#, false),
+        ] {
+            for (step, made) in [
+                (Call::Gesture("nod".into()), "nod"),
+                (
+                    Call::Out {
+                        over_ms: Some(30_000),
+                        until_ends: false,
+                    },
+                    "light out",
+                ),
+            ] {
+                // Short: a socket's whole path has to fit a Unix address.
+                let dir = tempfile::Builder::new()
+                    .prefix("ms")
+                    .tempdir_in("/tmp")
+                    .unwrap();
+                let bus = Bus::new(dir.path().join("bus")).unwrap();
+                let voice = UnixListener::bind(dir.path().join("say.sock")).unwrap();
+                let answer = outcome.to_owned();
+                let voice = std::thread::spawn(move || {
+                    let (stream, _) = voice.accept().unwrap();
+                    let mut line = String::new();
+                    BufReader::new(&stream).read_line(&mut line).unwrap();
+                    writeln!(&stream, "{answer}").unwrap();
+                    line
+                });
+                let sockets = nowhere(
+                    dir.path(),
+                    Permissions {
+                        body: true,
+                        speak: true,
+                        light: true,
+                        ..Permissions::default()
+                    },
+                );
+                let (sent, _) = mpsc::channel();
+                let said = perform(
+                    "test",
+                    (
+                        &[Call::Say("A moment.".into()), Call::AfterSay, step.clone()],
+                        &[],
+                        &[],
+                    ),
+                    &sockets,
+                    &bus,
+                    // The light shown, so a light step may be made.
+                    Some(Light {
+                        on: true,
+                        colour: "white".into(),
+                        level: 3,
+                    }),
+                    (None, false),
+                    (sent, None),
+                );
+                assert!(voice.join().unwrap().contains("A moment."));
+                assert_eq!(said.contains(made), acts, "{outcome}: {said}");
+            }
         }
     }
 

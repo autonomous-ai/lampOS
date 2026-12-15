@@ -5,6 +5,12 @@ clock = "10:00"
 [[expect]]
 at = "40s"
 within = "1s"
+call = "say"
+args = { note = "The lamp feels something now (glad, lively or low, as its own mood says) and shows it with a small move and its light whatever you choose. That is enough on its own: say nothing, unless one short warm line truly fits the moment." }
+
+[[expect]]
+at = "40s"
+within = "1s"
 call = "body.move"
 args = { move = "glad-lift" }
 
@@ -13,6 +19,12 @@ at = "40s"
 within = "1s"
 call = "light"
 args = { relative = { warmer = 1, dimmer = 1, warm_at_dimmest = true }, for = "12s", breathe_ms = 6000 }
+
+[[expect]]
+at = "1300s"
+within = "1s"
+call = "say"
+args = { note = "The lamp feels something now (glad, lively or low, as its own mood says) and shows it with a small move and its light whatever you choose. That is enough on its own: say nothing, unless one short warm line truly fits the moment." }
 
 [[expect]]
 at = "1300s"

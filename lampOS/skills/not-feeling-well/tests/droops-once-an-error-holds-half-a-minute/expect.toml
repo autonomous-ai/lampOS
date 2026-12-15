@@ -7,6 +7,12 @@ clock = "10:00"
 [[expect]]
 at = "90s"
 within = "1s"
+call = "say"
+args = { note = "Something in the lamp itself is not working well just now; it droops a little and pales its light whatever you choose. Say one short plain line about it only if someone is there and it fits; otherwise say nothing." }
+
+[[expect]]
+at = "90s"
+within = "1s"
 call = "body.gesture"
 args = { gesture = "sleepy" }
 

@@ -7,7 +7,7 @@
 # is `lamp/health`'s, for `lamp-health` and the app. Written to lamp-skills'
 # schema (docs/skills.md, "The schema, as
 # lamp-skills reads it").
-needs = ["body", "light"]
+needs = ["body", "light", "voice"]
 # A core skill (docs/skills.md, "Core and installable skills"), in the
 # product's install since its lamp check: row 8 on lamp-52e6 with the lead,
 # 20 Oct 11:35 (one slow droop, the light back 10.8 s after the part).
@@ -17,6 +17,7 @@ version = "1.0.0"
 # What it may read and use, and nothing more: the lamp's health, the voice's
 # state, the droop and a pale breath. It never speaks.
 [permissions]
+speak = true
 topics = ["lamp/health", "voice/state"]
 light = true
 body = true
@@ -50,7 +51,14 @@ to = "08:00"
 [ask]
 policy = "nudge"
 
+# A moment for the brain (#10683, Leo's ruling): one turn when it fires. It
+# may stay silent; the steps after the say are made once it has chosen,
+# with its words or without them.
 [[do]]
+say = "Something in the lamp itself is not working well just now; it droops a little and pales its light whatever you choose. Say one short plain line about it only if someone is there and it fits; otherwise say nothing."
+
+[[do]]
+after = "say"
 body = { gesture = "sleepy" }          # a slow droop, once
 # A pale, low, slow breath, given back when what ran it ends (the error, or
 # the quiet part heard again) or lamp/health goes silent. Without the ring's

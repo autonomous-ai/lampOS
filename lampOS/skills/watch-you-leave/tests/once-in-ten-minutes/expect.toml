@@ -4,8 +4,20 @@ clock = "10:00"
 [[expect]]
 at = "10s"
 within = "1s"
+call = "say"
+args = { note = "They are getting up to leave the desk; the lamp watches them go whatever you choose. Usually say nothing; a short goodbye only if it fits." }
+
+[[expect]]
+at = "10s"
+within = "1s"
 call = "body.move"
 args = { move = "watch-left" }
+
+[[expect]]
+at = "700s"
+within = "1s"
+call = "say"
+args = { note = "They are getting up to leave the desk; the lamp watches them go whatever you choose. Usually say nothing; a short goodbye only if it fits." }
 
 [[expect]]
 at = "700s"

@@ -5483,7 +5483,6 @@ fn manifest(
             ));
         }
     }
-    let any_on = file.steps.iter().any(|step| step.on.is_some());
     // A tool alone starts it: a person asked, so what it does may be kept
     // or played as they asked, never on its own (#1679).
     let asked_alone = file.tool.is_some() && triggers.is_empty();
@@ -5667,11 +5666,8 @@ fn manifest(
         {
             return Err(format!("on = {on:?} names none of the skill's triggers"));
         }
-        // Steps for one trigger and steps after the say are not put together
-        // until a skill needs both (chosen).
-        if any_on && step.after.is_some() {
-            return Err("after = \"say\" in a skill whose steps name their trigger".into());
-        }
+        // Steps for one trigger may follow the say (#10683: Feelings' moves
+        // wait for the brain's choice): the wait is every run's.
         let on = match (step.on.clone(), &step.if_choice) {
             (Some(_), Some(_)) => {
                 return Err(

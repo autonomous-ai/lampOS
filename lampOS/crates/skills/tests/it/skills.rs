@@ -7661,11 +7661,6 @@ fn the_loader_refuses_an_item_trigger_or_a_step_it_cannot_use() {
             "names none of the skill's triggers",
         ),
         (
-            "on = \"done\"\n",
-            "on = \"done\"\nafter = \"say\"\n",
-            "in a skill whose steps name their trigger",
-        ),
-        (
             "say = \"It failed.\"",
             "say = \"It failed.\"\n[[do]]\non = \"failed\"\nsay = \"Again.\"",
             "one say or sound a skill",
@@ -17232,9 +17227,17 @@ fn music_sway_follows_the_energy_level_and_level_one_is_as_written() {
     copy(&skill, &lively);
     let second = lively.join("tests/a-second-piece-within-half-an-hour-gets-nothing/expect.toml");
     let expect = fs::read_to_string(&second).unwrap();
+    // Its moment's note (#10683), said before each sway.
+    let toml = fs::read_to_string(skill.join("skill.toml")).unwrap();
+    let note = toml
+        .lines()
+        .find_map(|line| line.strip_prefix("say = \""))
+        .and_then(|rest| rest.strip_suffix('"'))
+        .unwrap()
+        .to_owned();
     fs::write(
         &second,
-        format!("{expect}\n[[expect]]\nat = \"440s\"\nwithin = \"1s\"\ncall = \"body.move\"\nargs = {{ move = \"sway\" }}\n"),
+        format!("{expect}\n[[expect]]\nat = \"440s\"\nwithin = \"1s\"\ncall = \"say\"\nargs = {{ note = \"{note}\" }}\n\n[[expect]]\nat = \"440s\"\nwithin = \"1s\"\ncall = \"body.move\"\nargs = {{ move = \"sway\" }}\n"),
     )
     .unwrap();
     // One playlist, 20 minutes at 0.85, the voice resting.
@@ -17268,7 +17271,7 @@ fn music_sway_follows_the_energy_level_and_level_one_is_as_written() {
     fs::write(case.join("ears_classes.jsonl"), lines.join("\n") + "\n").unwrap();
     let sways: String = ["20s", "380s", "740s", "1100s"]
         .iter()
-        .map(|at| format!("[[expect]]\nat = \"{at}\"\nwithin = \"1s\"\ncall = \"body.move\"\nargs = {{ move = \"sway\" }}\n\n"))
+        .map(|at| format!("[[expect]]\nat = \"{at}\"\nwithin = \"1s\"\ncall = \"say\"\nargs = {{ note = \"{note}\" }}\n\n[[expect]]\nat = \"{at}\"\nwithin = \"1s\"\ncall = \"body.move\"\nargs = {{ move = \"sway\" }}\n\n"))
         .collect();
     fs::write(
         case.join("expect.toml"),
@@ -17286,7 +17289,7 @@ fn music_sway_follows_the_energy_level_and_level_one_is_as_written() {
         .unwrap();
     let why = run_tests_at(&lively, 1).unwrap_err();
     assert!(
-        why.contains("twenty-minutes-of-one-playlist") && why.contains("made 1 calls, 4 expected"),
+        why.contains("twenty-minutes-of-one-playlist") && why.contains("made 2 calls, 8 expected"),
         "{why}"
     );
 }

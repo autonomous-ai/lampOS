@@ -5,7 +5,7 @@
 # toward the side of the picture they left by, holds about two seconds, and
 # turns back. From the middle, no clear side: it does not move. No search,
 # no second look. Written to lamp-skills' schema (docs/skills.md).
-needs = ["eyes", "body"]
+needs = ["eyes", "body", "voice"]
 # A core skill (docs/skills.md, "Core and installable skills"), on in the
 # product since #2834 (install::PRODUCT_SKILLS).
 # It moves the body, so it is tried only with someone at the arm.
@@ -16,6 +16,7 @@ version = "1.0.0"
 # left, the voice's state, a hand on the lamp, and the body. It never
 # speaks or lights.
 [permissions]
+speak = true
 topics = ["room/stood_up", "voice/state", "body/hand"]
 body = true
 
@@ -59,7 +60,14 @@ policy = "nudge"
 # 250). Head level, no pitch. The sign is the gaze's: a face at the picture's
 # left turns the base the negative way on a lamp whose `--gaze` yaw is
 # positive (lamp-4ace's 727); the arm hour checks it.
+# A moment for the brain (#10683, Leo's ruling): one turn when it fires. It
+# may stay silent; the steps after the say are made once it has chosen,
+# with its words or without them.
 [[do]]
+say = "They are getting up to leave the desk; the lamp watches them go whatever you choose. Usually say nothing; a short goodbye only if it fits."
+
+[[do]]
+after = "say"
 if_choice = ["left"]
 body = { move = "watch-left" }
 

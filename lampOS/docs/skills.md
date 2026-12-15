@@ -1157,6 +1157,17 @@ the one judge; no Policy is asked before it.
   forces them out.
 - **Reflexes** (the Lead's Q1, provisional): startle (Expression) and Head
   pat wiggle make no say, so no brain turn.
+- **The body and light skills are moments too** (Leo's ruling): Feelings,
+  Light out, Music sway, Not feeling well and Watch you leave each say a
+  note (kind `other`) and make their body and light steps `after = "say"`.
+  The note says the steps happen whatever the brain chooses, and that
+  silence is usually right (Light out into an empty room: the light goes
+  out, no words). A silence is a choice made: lamp-skills makes the steps
+  after the say on `unsaid (the brain chose silence)` too, never on a say
+  let go for any other reason (`a_silent_moment_still_acts_after_its_say_and_light_out_goes_out_wordless`).
+  Steps for one trigger (`on`) may now follow the say. Not changed: Night
+  sleep (its `sleep` grant allows rest steps alone), Bedtime and Morning
+  (no trigger of its own) and Laugh glance (parked, #1669).
 - **The hello's facts** (the Lead's Q3, provisional): Welcome back's moment
   is told, as facts, when the brain last greeted this person (by known face,
   or one key for faces not known) against one hello an hour

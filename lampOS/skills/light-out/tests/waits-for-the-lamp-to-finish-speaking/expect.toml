@@ -7,6 +7,12 @@ clock = "10:00"
 [[expect]]
 at = "641s"
 within = "1s"
+call = "say"
+args = { note = "Nobody has been at the desk for a long while, so the lamp's light fades out whatever you choose. Into an empty room say nothing: the light going out is the whole of it. One short line only if someone is plainly there to hear it." }
+
+[[expect]]
+at = "641s"
+within = "1s"
 call = "light"
 args = { out = true, over_ms = 30000, until = "ends" }
 

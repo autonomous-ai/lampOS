@@ -4,6 +4,12 @@ clock = "10:00"
 [[expect]]
 at = "40s"
 within = "1s"
+call = "say"
+args = { note = "The lamp feels something now (glad, lively or low, as its own mood says) and shows it with a small move and its light whatever you choose. That is enough on its own: say nothing, unless one short warm line truly fits the moment." }
+
+[[expect]]
+at = "40s"
+within = "1s"
 call = "body.move"
 args = { move = "perk" }
 

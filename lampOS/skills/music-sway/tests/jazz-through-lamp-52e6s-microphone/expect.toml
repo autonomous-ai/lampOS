@@ -8,5 +8,11 @@ clock = "12:00"
 [[expect]]
 at = "43100ms"
 within = "1s"
+call = "say"
+args = { note = "Music is playing and the lamp sways along with it whatever you choose. Usually say nothing: the sway is enough. One short line only if it truly adds something, never over the music's words." }
+
+[[expect]]
+at = "43100ms"
+within = "1s"
 call = "body.move"
 args = { move = "sway" }

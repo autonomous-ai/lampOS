@@ -5,7 +5,7 @@
 # since #5748) and sways its head a little, once,
 # when music has played in the room for a while. Written to lamp-skills'
 # schema (docs/skills.md).
-needs = ["ears", "body"]
+needs = ["ears", "body", "voice"]
 # A core skill (docs/skills.md, "Core and installable skills"), on in the
 # product since #5770.
 # Without the ears' classes it does nothing.
@@ -15,6 +15,7 @@ version = "1.0.0"
 # What it may read and use, and nothing more: the room's sound scores, the
 # voice's state, and the body. It never speaks or lights.
 [permissions]
+speak = true
 topics = ["ears/classes", "voice/state", "body/hand"]
 body = true
 
@@ -53,5 +54,12 @@ to = "06:00"
 [ask]
 policy = "nudge"
 
+# A moment for the brain (#10683, Leo's ruling): one turn when it fires. It
+# may stay silent; the steps after the say are made once it has chosen,
+# with its words or without them.
 [[do]]
+say = "Music is playing and the lamp sways along with it whatever you choose. Usually say nothing: the sway is enough. One short line only if it truly adds something, never over the music's words."
+
+[[do]]
+after = "say"
 body = { move = "sway" }
