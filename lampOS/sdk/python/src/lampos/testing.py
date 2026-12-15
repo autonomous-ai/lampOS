@@ -626,7 +626,7 @@ class FakeLamp:
         self.app_name = app_name
         self.app_version = app_version
         self.app_grants = list(app_grants)
-        # `app_account`: the manifest's `account` list of `{"method", "path"}` calls the app may make (with the `account`
+        # `app_account`: the lamp's fixed `account` list (the real one is lamp-control's, for built-in apps) of `{"method", "path"}` calls the app may make (with the `account`
         # grant), as lamp-control's app_account.rs holds it. A request it names reaches `account_backend(method, path,
         # body)` (a test sets it: `{"status", "body"}`; the default answers 404) and each such call is kept in
         # `account_calls`.

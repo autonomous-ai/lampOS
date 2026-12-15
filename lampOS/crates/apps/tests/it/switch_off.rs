@@ -45,7 +45,6 @@ fn an_install_with_the_switch_off_is_refused_and_nothing_runs() {
             net: false,
             logs: false,
             grants: vec![],
-            account: Vec::new(),
             entry: "app.main".into(),
         },
         files: BTreeMap::new(),

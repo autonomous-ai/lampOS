@@ -66,10 +66,6 @@ pub struct Record {
     /// Absent in a record an earlier build wrote: no logs.
     #[serde(default)]
     pub logs: bool,
-    /// The `account` calls the installed manifest names, each `METHOD path`. Absent in a record an earlier build wrote:
-    /// none known, so an update that keeps the grant and names any call asks for the yes again.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub account: Vec<String>,
     pub sha256: String,
     /// Pushed from a paired computer (`dev`), unsigned: never a Store
     /// install's or update's to replace. Absent: from the Store.
@@ -98,13 +94,6 @@ pub fn installed_record(layout: &Layout, name: &str) -> Option<Record> {
 fn triple(version: &str) -> Option<(u64, u64, u64)> {
     let mut parts = version.split('.').map(|part| part.parse::<u64>().ok());
     Some((parts.next()??, parts.next()??, parts.next()??))
-}
-
-fn account_calls(app: &crate::package::AppSpec) -> Vec<String> {
-    let mut calls = app.account.clone();
-    calls.sort();
-    calls.dedup();
-    calls
 }
 
 fn sorted(grants: &[String]) -> Vec<String> {
@@ -232,7 +221,6 @@ fn lay_and_start(
         grants: sorted(&package.app.grants),
         net: package.app.net,
         logs: package.app.logs,
-        account: account_calls(&package.app),
         sha256: sha.to_owned(),
         pushed: pushed.cloned(),
     };
@@ -306,15 +294,7 @@ pub fn install(
             None => sorted(&package.app.grants),
             Some(have) => sorted(&package.app.grants)
                 .into_iter()
-                .filter(|grant| {
-                    !have.grants.contains(grant)
-                        // An update that widens the `account` list is asked for again: the grant is the same, the
-                        // calls it lets the app make on the owner's account are not.
-                        || (grant == lamp_skills::app_account::GRANT
-                            && account_calls(&package.app)
-                                .iter()
-                                .any(|call| !have.account.contains(call)))
-                })
+                .filter(|grant| !have.grants.contains(grant))
                 .collect(),
         },
         // `net` and `logs` are manifest booleans outside the grants but as

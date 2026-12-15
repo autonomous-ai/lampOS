@@ -5,10 +5,6 @@
   "min_build": 15672,
   "runtime": { "name": "python3", "entry": "radio_drama.app" },
   "grants": ["speak", "account"],
-  "account": [
-    { "method": "GET", "path": "/radio-drama/episodes" },
-    { "method": "POST", "path": "/radio-drama/plays" }
-  ],
   "net": false,
   "logs": false,
   "triggers": []

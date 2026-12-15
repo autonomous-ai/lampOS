@@ -116,8 +116,8 @@ pub struct AppPeer {
     pub net: bool,
     /// Lamp Doctor's grants the manifest asks (`lamp_skills::app_package::DOCTOR_GRANTS`).
     pub doctor: BTreeSet<String>,
-    /// The manifest's `account` calls, asked with the `account` grant (`lamp_skills::app_account`): empty when the
-    /// app has no such grant. `account.request` is checked against them, never the app's word.
+    /// The lamp's fixed `account` calls (`lamp_skills::app_account::fixed_for`), for a built-in app that holds the
+    /// `account` grant: empty for any other. `account.request` is checked against them, never the app's word.
     pub account: Vec<lamp_skills::app_account::Call>,
 }
 
@@ -173,7 +173,7 @@ pub fn peer_for(apps: &Path, name: &str, net_unit: bool) -> Result<AppPeer, Stri
             continue;
         }
         if grant == lamp_skills::app_package::ACCOUNT_GRANT {
-            account = manifest.account.clone();
+            account = lamp_skills::app_account::fixed_for(name);
             continue;
         }
         if lamp_skills::app_package::DOCTOR_GRANTS.contains(&grant.as_str()) {

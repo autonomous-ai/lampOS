@@ -18,7 +18,6 @@ fn package(name: &str, net: bool) -> AppPackage {
             net,
             logs: false,
             grants: vec!["hear".into(), "speak".into()],
-            account: Vec::new(),
             entry: "app.main".into(),
         },
         files: BTreeMap::from([("src/app/main.py".to_owned(), b"x".to_vec())]),

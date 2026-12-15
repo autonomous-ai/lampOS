@@ -28,7 +28,6 @@ fn package_of(name: &str, version: &str, grants: &[&str]) -> AppPackage {
             net: false,
             logs: false,
             grants: grants.iter().map(|grant| (*grant).to_owned()).collect(),
-            account: Vec::new(),
             entry: "app.main".into(),
         },
         files: BTreeMap::from([

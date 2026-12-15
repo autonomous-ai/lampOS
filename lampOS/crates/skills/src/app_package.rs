@@ -56,8 +56,9 @@ pub const GRANTS: [&str; 19] = [
 /// fact kept for the lamp's known person marked with the app (#7415, C166;
 /// granted at install with nothing more asked, the owner's 18 Nov rule).
 pub const REMEMBER_GRANT: &str = "remember";
-/// An app's own grant, no computer's: `account.request` on the app socket, the Autonomous API calls the manifest's
-/// `account` list names, made for the owner by the lamp ([`super::app_account`]). The app never holds the lamp's key.
+/// An app's own grant, no computer's: `account.request` on the app socket, the Autonomous API calls the lamp's
+/// fixed list names ([`super::app_account`]), made for the owner by the lamp; built-in apps only. The app never holds
+/// the lamp's key.
 pub const ACCOUNT_GRANT: &str = super::app_account::GRANT;
 /// Lamp Doctor's app-only grants (#8726). Only turn records are available.
 pub const TURNS_GRANT: &str = "turns";
@@ -160,12 +161,6 @@ pub struct AppManifest {
     /// fetched at its install. Optional, and left out when empty.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub npu: Vec<String>,
-    /// The Autonomous API calls it asks the lamp to make for its owner, a method and a path each
-    /// ([`super::app_account`]); the `account` grant goes with them. Optional, and left out when empty; a lamp built
-    /// before it refuses a manifest that names it, so an app that does sets `min_build` to a build that reads it, as
-    /// `npu` does.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub account: Vec<super::app_account::Call>,
     /// The names the app answers on its socket for its views (#7415, `docs/apps.md` "App views"): up to 16. Optional,
     /// left out when empty; a lamp built before it refuses a manifest that names it, so an app that does sets
     /// `min_build` to a build that reads it, as `npu` does.
@@ -518,8 +513,6 @@ pub fn check_manifest(manifest: &AppManifest) -> Result<(), String> {
             ));
         }
     }
-    super::app_account::check(&manifest.grants, &manifest.account)
-        .map_err(|why| format!("{MANIFEST}: {why}"))?;
     super::app_views::check(&manifest.ops, &manifest.views)
         .map_err(|why| format!("{MANIFEST}: {why}"))?;
     phrases_ok("phrases", &manifest.phrases, MOST_PHRASES)?;

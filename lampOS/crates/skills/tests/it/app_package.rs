@@ -733,46 +733,18 @@ fn the_name_rules_are_the_texts_and_a_clip_may_be_quiet() {
     // Lamp Doctor's two, also an app's own (#8726).
     assert_eq!(app_package::GRANTS[15], app_package::REMEMBER_GRANT);
     assert_eq!(app_package::GRANTS[16..18], app_package::DOCTOR_GRANTS);
-    // `account` is the last: an app's own too, and it goes with a list of calls.
+    // `account` is the last: an app's own too, for built-in apps and the lamp's fixed list of calls.
     assert_eq!(app_package::GRANTS[18], app_package::ACCOUNT_GRANT);
 }
 
 #[test]
-fn account_calls_go_with_the_account_grant_and_name_plain_paths() {
-    let call = json!([{"method": "GET", "path": "/radio-drama/*"}]);
-    assert!(
-        changed(|m, _| {
-            m["grants"] = json!(["hear", "account"]);
-            m["account"] = call.clone();
-        })
-        .is_ok()
-    );
-    refused(
-        changed(|m, _| m["grants"] = json!(["hear", "account"])),
-        "needs an account list",
-    );
-    refused(
-        changed(|m, _| m["account"] = call.clone()),
-        "need the account grant",
-    );
-    for (path, why) in [
-        ("/*", "bare /*"),
-        ("/radio-drama/../x", "plain segment"),
-        ("/radio-drama/%2e%2e", "plain segment"),
-        ("/billing/x", "billing"),
-    ] {
-        refused(
-            changed(|m, _| {
-                m["grants"] = json!(["hear", "account"]);
-                m["account"] = json!([{"method": "GET", "path": path}]);
-            }),
-            why,
-        );
-    }
+fn the_account_grant_takes_no_list_in_the_manifest() {
+    // The calls are the lamp's own fixed list (#10720), never an app's: the grant alone is all a manifest says.
+    assert!(changed(|m, _| m["grants"] = json!(["hear", "account"])).is_ok());
     refused(
         changed(|m, _| {
             m["grants"] = json!(["hear", "account"]);
-            m["account"] = json!([{"method": "GET", "path": "/a", "headers": {}}]);
+            m["account"] = json!([{"method": "GET", "path": "/radio-drama/*"}]);
         }),
         "unknown field",
     );

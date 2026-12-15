@@ -1,6 +1,7 @@
-//! An app's `account` calls: the manifest's list of the Autonomous API methods and paths it asks for, and the check
-//! of one request against that list. This module only READS and CHECKS; lamp-control's `account.request` and the
-//! call itself with the lamp's key (held by lamp-cloud, never by the app) are later pieces.
+//! An app's `account` calls: the lamp's FIXED list of Autonomous API methods and paths (the PM's placement on #10720,
+//! after the server team's limits on #10592: not a list from the manifest, which an app could widen; read-only; built-in
+//! apps only), and the check of one request against it. This module only READS and CHECKS; lamp-control's
+//! `account.request` and the call itself with the lamp's key and `X-Lamp-App` header are later pieces.
 //!
 //! Nothing here rewrites a path: a path that is not already plain is refused, so no decoder, normaliser or URL parser
 //! can disagree with the check about what it names. A path is ASCII segments of letters, digits and `._~-` between
@@ -12,8 +13,28 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeSet;
 
-/// The manifest's grant that goes with a non-empty `account`.
+/// The grant an app asks for in its manifest; it takes effect only for a built-in app ([`BUILT_IN_APPS`]), and what it
+/// lets the app call is [`fixed_for`], never anything the manifest says.
 pub const GRANT: &str = "account";
+/// Autonomous's own apps that the grant works for, by name. Every other app that asks for it gets no calls (`no_grant`).
+pub const BUILT_IN_APPS: [&str; 1] = ["radio-drama"];
+/// The calls built-in apps may make, `(method, path)`: radio-drama's three, read-only (list series, one series, play
+/// one episode). EMPTY until the exact paths are agreed on #10720; a lamp answers `no_grant` for all of them until then.
+pub const FIXED_CALLS: [(&str, &str); 0] = [];
+
+/// What `app` may call for its owner: the fixed list for a built-in app, nothing for any other.
+pub fn fixed_for(app: &str) -> Vec<Call> {
+    if !BUILT_IN_APPS.contains(&app) {
+        return Vec::new();
+    }
+    FIXED_CALLS
+        .iter()
+        .map(|(method, path)| Call {
+            method: (*method).to_owned(),
+            path: (*path).to_owned(),
+        })
+        .collect()
+}
 /// At most this many calls in a manifest.
 pub const MOST_CALLS: usize = 16;
 /// The longest path, in a manifest or a request.
@@ -144,8 +165,8 @@ fn segments(path: &str, wild: bool) -> Result<(Vec<&str>, bool), String> {
     Ok((parts, star))
 }
 
-/// Whether a manifest's `account` is as the grant says: none without the grant, the grant only with some, and each
-/// call a known method and a plain path.
+/// Whether a list of calls is as the grant says (a fixed list's own test): the grant only with some, and each call a
+/// known method and a plain path.
 pub fn check(grants: &[String], calls: &[Call]) -> Result<(), String> {
     let has = grants.iter().any(|grant| grant == GRANT);
     if calls.is_empty() {
@@ -304,6 +325,16 @@ mod tests {
                 "{path}"
             );
         }
+    }
+
+    #[test]
+    fn the_fixed_list_is_valid_read_only_and_only_for_a_built_in_app() {
+        let fixed: Vec<Call> = FIXED_CALLS.iter().map(|(m, p)| call(m, p)).collect();
+        assert_eq!(check(&grants(), &fixed), Ok(()));
+        assert!(fixed.iter().all(|c| c.method == "GET"));
+        assert!(BUILT_IN_APPS.iter().all(|app| fixed_for(app) == fixed));
+        assert!(fixed_for("some-store-app").is_empty());
+        assert!(fixed_for("Radio-Drama").is_empty());
     }
 
     #[test]

@@ -146,7 +146,6 @@ fn an_install_goes_through_the_staging_rule_the_yes_and_the_reader() {
             net: false,
             logs: false,
             grants: vec!["speak".into()],
-            account: Vec::new(),
             entry: "app.main".into(),
         },
         files: BTreeMap::from([("src/app/main.py".to_owned(), b"x".to_vec())]),

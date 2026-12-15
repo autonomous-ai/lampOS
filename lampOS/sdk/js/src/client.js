@@ -955,7 +955,7 @@ export class Lamp {
     return undefined;
   }
 
-  // Make one of the Autonomous API calls the app's manifest names in its `account` list, for its owner (the `account`
+  // Make one of the Autonomous API calls the lamp's fixed list names (built-in apps only), for its owner (the `account`
   // grant, an app's own): `await lamp.account('GET', '/radio-drama/episodes')` is `{ status, body }`, the backend's status
   // (a 404 or a 422 is an answer, not an error) and its JSON. The app never holds the lamp's key and sends no header or
   // query. A path is never rewritten: one that is not plain, or that the list does not name by method and path, is
