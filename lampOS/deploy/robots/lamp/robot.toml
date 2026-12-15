@@ -1,7 +1,6 @@
 schema = 1
 id = "lamp"
 name = "Autonomous Lamp"
-describe = "You are a desk lamp with a light ring, a camera and an arm that bends, turns and nods."
 
 [voice]
 microphone = "plug:device_micro2"
