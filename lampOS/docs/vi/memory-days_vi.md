@@ -338,6 +338,29 @@ Mỗi lần mất ghi một dòng, chỉ có số đếm:
 dấu của nó đã vào hàng đợi chưa; `lost` đếm mọi lần mất từ khi worker khởi
 động.
 
+## Các dòng nhật ký chỉ có id của bộ nhớ (luôn bật)
+
+Voice luôn ghi bốn dòng mà phần chấm strict của kit bộ nhớ đọc, không có công
+tắc (`LAMP_MEMORY_LOOKUP_DEBUG` không còn). Mỗi dòng chỉ có id, số đếm và lý do
+cố định: không bao giờ có nội dung mục, nội dung ghi chú, id người hay lời nghe
+được.
+
+- Mỗi lần tra bộ nhớ (`search` hoặc `recall`; `remember::log_lookup`):
+  `lamp-voice provider: memory lookup op=… scope=… terms=N [h1 h2 …] limit=… ids=[…] ms=M`;
+  mỗi từ khoá là 4 ký tự hex đầu của sha256(muối + từ) chỉ khi có
+  `LAMP_MEMORY_LOOKUP_SALT` (kit đặt trong drop-in và gỡ khi trả đèn), không có
+  thì `-`.
+- Mỗi lượt nói: `lamp-voice second: request N: told ids journal=[…] kept=[…]`,
+  các id mục bộ nhớ đã đưa cho model (`remember::told_ids_text`).
+- Mỗi lần mở ghi chú phiên vào ngữ cảnh:
+  `lamp-voice provider: note ids room=[…] theirs=[…]` (`remember::note_ids_line`).
+- Một lượt xong mà không giao được cho bộ nhớ:
+  `lamp-voice provider: exchange not kept: request N: <lý do>`
+  (`remember::exchange_lost_text`), chỉ số request và lý do.
+
+Dấu vết `told drop id=… rule=…` chỉ còn trong test. Bản đầy đủ:
+[memory.md](../memory.md).
+
 ## Điều được giữ là điều đã nói (`LAMP_MEMORY_KEEP_HEARD`)
 
 `LAMP_MEMORY_KEEP_HEARD=on` (#2176; tắt nếu không đặt, cả hai đường voice)
