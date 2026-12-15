@@ -13701,12 +13701,7 @@ pub fn quote_cut_to_fit(line: &str, most: usize) -> String {
     if line.len() <= most {
         return line.to_owned();
     }
-    // The asks it quotes are kept whole (#10680): a say after them is cut.
-    let asked = asks_quoted(line).1;
-    let Some(start) = line[asked..]
-        .find('“')
-        .map(|open| asked + open + '“'.len_utf8())
-    else {
+    let Some(start) = line.find('“').map(|open| open + '“'.len_utf8()) else {
         return line.to_owned();
     };
     let Some(close) = line[start..].find('”').map(|at| start + at) else {
@@ -17693,8 +17688,7 @@ light = { colour = "green", level = 3, for = "20s" }
     /// #10680, lamp-74ff, 15 Dec: the made line the voice's model is told
     /// names the asks as kept ("party time", "sunset now"), and the model
     /// is told to say them whole; a multi-word ask, one ending in "time",
-    /// and two asks are named as they are kept; a long say is cut, never an
-    /// ask, within the note's cap; a line with no asks is told as before.
+    /// and two asks are named as they are kept; a line with no asks is told as before.
     #[test]
     fn the_made_line_told_names_the_kept_asks() {
         set_asks_here(Some(true));
@@ -17744,19 +17738,6 @@ light = { colour = "green", level = 3, for = "20s" }
             assert!(told.contains(ASKS_TOLD), "{told}");
             assert!(told.contains(&format!("“{}”", want[0])), "{told}");
         }
-        // A long say is cut after the asks, each named whole, within the cap.
-        let long = "một ".repeat(75);
-        let kept = one_word_asks_kept(
-            &asks("\"party\", \"dance mode\"", long.trim()),
-            "When I say party, flash the light, and when I say dance mode, do the same.",
-            &taken,
-        );
-        let said = on_line(&made(&kept));
-        assert!(said.len() <= most_line_bytes(), "{}: {said}", said.len());
-        assert_eq!(asks_named(&said), ["party time", "dance mode"], "{said}");
-        assert!(said.contains("…”"), "{said}");
-        let note = crate::app_make::say_note(&said).expect("said as a note");
-        assert!(note.len() <= crate::say::MOST_WORDS_BYTES, "{}", note.len());
         // No asks: told as before, with nothing of them.
         let plain = "I made x, and it's on.";
         assert!(asks_named(plain).is_empty());

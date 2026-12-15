@@ -5852,10 +5852,9 @@ chính đèn (đèn, đầu, một câu nói). "When I say send my test note, em
    dặn mô hình (`in_their_language`), khi dòng có trích cụm, thêm rằng nó
    nói đúng các cụm được trích sau "you say", đủ từng từ, không bao giờ chỉ
    một từ của người dùng (`ASKS_TOLD`), và câu trả lời `make_skill` của
-   giọng nói mang chúng trong `asks` (["party time"]). Một câu nói dài trong
-   dòng bị cắt sau các cụm, không bao giờ cắt một cụm (`quote_cut_to_fit`),
-   và `most_line_bytes` chừa chỗ cho `ASKS_TOLD`, nên lời dặn vẫn trong 900
-   byte của say service. Test `the_made_line_told_names_the_kept_asks`,
+   giọng nói mang chúng trong `asks` (["party time"]). `most_line_bytes`
+   chừa chỗ cho `ASKS_TOLD`, nên lời dặn vẫn trong 900 byte của say service.
+   Test `the_made_line_told_names_the_kept_asks`,
    `a_made_skill_its_words_start_is_told_with_its_kept_asks`.
    Cụm của một kỹ năng chỉ
    được khớp nguyên cả cụm (`named_among` của `skill_named`), nên chỉ

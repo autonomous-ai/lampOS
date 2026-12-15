@@ -9960,10 +9960,9 @@ grants, its code, or the lamp's own steps (the light, the head, a say).
    told (`in_their_language`) adds, when the line quotes asks, that it
    says them exactly as quoted after "you say", every word, never only
    the person's one word (`ASKS_TOLD`), and the voice's `make_skill`
-   answer carries them as `asks` (["party time"]). A long say in the line
-   is cut after the asks, never one of them (`quote_cut_to_fit`), and
-   `most_line_bytes` holds room for `ASKS_TOLD`, so the note stays within
-   the say service's 900 bytes. Test
+   answer carries them as `asks` (["party time"]). `most_line_bytes` holds
+   room for `ASKS_TOLD`, so the note stays within the say service's 900
+   bytes. Test
    `the_made_line_told_names_the_kept_asks`,
    `a_made_skill_its_words_start_is_told_with_its_kept_asks`.
    A skill's ask
