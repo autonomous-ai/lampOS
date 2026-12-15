@@ -2124,6 +2124,7 @@ mod tests {
             kind,
             confidence,
             from: pai_msgs::SeemsReader::FerPlus,
+            mood: None,
         };
         out.seems(read(SeemsKind::Positive, 0.9), 1_000_000);
         assert!(hears.recv(Duration::ZERO).unwrap().is_none());

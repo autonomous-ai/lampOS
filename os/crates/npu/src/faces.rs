@@ -83,6 +83,17 @@
 //! own net and budget (`Config::gaze_mesh_each`), so the gaze never spends
 //! the mouth's.
 //!
+//! With `,expression` in the switch (its model from the Store's
+//! `expression` folder) or `--faces-expression-model`, the same socket also
+//! answers `expression` (#1671): HSEmotion's EfficientNet-B0, eight
+//! expressions, int16 inside: [`expression_ask_line`], then the near face
+//! as the eyes cut it for the print, enlarged to [`EXPRESSION_SIDE`] square,
+//! red, green and blue bytes interleaved ([`EXPRESSION_BYTES`]); the
+//! model's own normalisation is inside it. The answer is the one tensor,
+//! `[1, 8]`, the eight expressions' scores, read by the eyes. Its own pinned
+//! file and heat budget (`Config::expression_each`); the same peer check,
+//! privacy rule, framing and thread as `faces`.
+//!
 //! Only `pai-eyes.service` run as `lampos` may ask, as the kernel names
 //! the connector (`SO_PEERCRED` and its cgroup); any other is closed
 //! unanswered and counted. Its own heat budget (`Config::each`), apart from
@@ -168,6 +179,24 @@ pub const PRINT_LAYOUT: &str = "rgb_planar_f32";
 /// The print's one output, `fc1`.
 pub const PRINT_OUTPUTS: usize = 1;
 
+/// The expression read's op, its converted model and its pin (#1671):
+/// HSEmotion's EfficientNet-B0 (`enet_b0_8_best_vgaf`, eight AffectNet
+/// expressions), int16 inside, 224 square; its top class matched the float
+/// model's on 3,060 of 3,068 RAF-DB faces (lamp-vision-evals
+/// `models/npu-expression`). AffectNet-trained models are approved for the
+/// product (the owner's decision, 15 Dec, relayed by scholes on #10529).
+pub const EXPRESSION_OP: &str = "expression";
+pub const EXPRESSION_MODEL_FILE: &str = "hsemotion_enet_b0_224_int16.nb";
+pub const EXPRESSION_MODEL_BYTES: u64 = 7_387_344;
+pub const EXPRESSION_MODEL_SHA256: &str =
+    "d222219c575ecbad4d6b8aeb840194fe1223ddfb7835ab6f9a257a752765e231";
+/// The face: 224 square, red, green, blue bytes interleaved.
+pub const EXPRESSION_SIDE: usize = 224;
+pub const EXPRESSION_BYTES: usize = 3 * EXPRESSION_SIDE * EXPRESSION_SIDE;
+pub const EXPRESSION_LAYOUT: &str = "rgb_interleaved";
+/// Its one output, the eight expressions' scores.
+pub const EXPRESSION_OUTPUTS: usize = 1;
+
 /// Light-ASD's visual encoder (#9157): its op, its converted model (the
 /// authors' Conv3d, fine-tuned on 14 AMI meetings cut as the lamp cuts
 /// frames, int16 inside; `models/training/npu-yunet/convert_asd.sh`) and its pin.
@@ -248,6 +277,8 @@ pub const GAZE_MESH_OP: &str = "gaze_mesh";
 /// Face Mesh V2's 1434 landmark numbers.
 pub const HEAD: &str = "yunet";
 pub const MESH_HEAD: &str = "face-mesh-v2";
+/// HSEmotion's eight scores, read by the eyes.
+pub const EXPRESSION_HEAD: &str = "hsemotion-8";
 /// SFace's 128 numbers (`fc1`), made of length one by the eyes.
 pub const PRINT_HEAD: &str = "sface";
 /// Light-ASD's two encoders' 25 x 128 features, read by the eyes' GRUs.
@@ -260,7 +291,8 @@ pub const GAZE_HEAD: &str = "eth-xgaze-resnet18";
 /// pai-eyes.service): with `shadow` or `on` the Store's `faces` model is
 /// fetched and served, with `,mesh` after either the `mesh` model too,
 /// with `,print` (or `,print=shadow`) the `print` model, with `,asd`
-/// Light-ASD's two encoders (#9157), and with `,gaze` the gaze's model.
+/// Light-ASD's two encoders (#9157), with `,gaze` the gaze's model, and with
+/// `,expression` the expression read's model (#1671).
 pub const SWITCH: &str = "PAI_EYES_NPU";
 
 /// What [`SWITCH`] asks of pai-npu, read as pai-eyes reads it
@@ -272,6 +304,7 @@ pub struct Wanted {
     pub print: bool,
     pub asd: bool,
     pub gaze: bool,
+    pub expression: bool,
 }
 
 impl Wanted {
@@ -281,16 +314,17 @@ impl Wanted {
         print: false,
         asd: false,
         gaze: false,
+        expression: false,
     };
 
     /// `shadow` or `on`: faces; then any of `,mesh`, `,print` or
-    /// `,print=shadow`, `,asd` and `,gaze`, each once, in any order
-    /// (`on,mesh,print,asd,gaze`): those too. Unset, empty or `off` is off;
+    /// `,print=shadow`, `,asd`, `,gaze` and `,expression`, each once, in any order
+    /// (`on,mesh,print,asd,gaze,expression`): those too. Unset, empty or `off` is off;
     /// anything else is off and said, as the eyes say it.
     pub fn parse(value: Option<&str>) -> Result<Self, String> {
         let refused = || {
             format!(
-                "{SWITCH}={:?} is not off, or shadow or on with ,mesh, ,print or ,print=shadow, ,asd and ,gaze: off",
+                "{SWITCH}={:?} is not off, or shadow or on with ,mesh, ,print or ,print=shadow, ,asd, ,gaze and ,expression: off",
                 value.unwrap_or("")
             )
         };
@@ -310,6 +344,7 @@ impl Wanted {
                 "print" | "print=shadow" if !wanted.print => wanted.print = true,
                 "asd" if !wanted.asd => wanted.asd = true,
                 "gaze" if !wanted.gaze => wanted.gaze = true,
+                "expression" if !wanted.expression => wanted.expression = true,
                 _ => return Err(refused()),
             }
         }
@@ -353,6 +388,11 @@ pub fn gaze_mesh_ask_line() -> Value {
 /// The ask's line for a gaze patch of [`GAZE_BYTES`].
 pub fn gaze_ask_line() -> Value {
     json!({"op": GAZE_OP, "width": GAZE_SIDE, "height": GAZE_SIDE, "layout": GAZE_LAYOUT, "bytes": GAZE_BYTES})
+}
+
+/// The ask's line for a face of [`EXPRESSION_BYTES`].
+pub fn expression_ask_line() -> Value {
+    json!({"op": EXPRESSION_OP, "width": EXPRESSION_SIDE, "height": EXPRESSION_SIDE, "layout": EXPRESSION_LAYOUT, "bytes": EXPRESSION_BYTES})
 }
 
 /// The ask's line for one second of a face's crops, [`ASD_VISUAL_BYTES`].
@@ -475,6 +515,28 @@ pub const GAZE_MESH: Spec = Spec {
     op: GAZE_MESH_OP,
     aside: true,
     ..MESH
+};
+
+/// HSEmotion's: the eyes' aligned face enlarged to 224 square, interleaved
+/// bytes, as the mesh's crop.
+pub const EXPRESSION: Spec = Spec {
+    op: EXPRESSION_OP,
+    line: &[("width", EXPRESSION_SIDE), ("height", EXPRESSION_SIDE)],
+    layout: EXPRESSION_LAYOUT,
+    bytes: EXPRESSION_BYTES,
+    input: Input {
+        width: EXPRESSION_SIDE,
+        height: EXPRESSION_SIDE,
+        planar: false,
+        half: false,
+        raw: None,
+    },
+    convert: Convert::AsAsked,
+    outputs: EXPRESSION_OUTPUTS,
+    answer: Answered::Tensors,
+    first: true,
+    per_window: 1,
+    aside: false,
 };
 
 /// SFace's: the eyes' aligned face, f32 values on the wire, half floats in
@@ -684,6 +746,13 @@ pub struct Config {
     /// [`GAZE_MODEL_SHA256`].
     pub gaze_bytes: u64,
     pub gaze_sha256: String,
+    /// The expression read's own budget at ok, warm and hot: 2, 1 and one
+    /// each 4 s (the eyes read the near face at most every 2 s).
+    pub expression_each: [Duration; 3],
+    /// Its model's size and SHA-256: [`EXPRESSION_MODEL_BYTES`] and
+    /// [`EXPRESSION_MODEL_SHA256`].
+    pub expression_bytes: u64,
+    pub expression_sha256: String,
 }
 
 impl Default for Config {
@@ -734,6 +803,13 @@ impl Default for Config {
             ],
             gaze_bytes: GAZE_MODEL_BYTES,
             gaze_sha256: GAZE_MODEL_SHA256.to_owned(),
+            expression_each: [
+                Duration::from_millis(500),
+                Duration::from_secs(1),
+                Duration::from_secs(4),
+            ],
+            expression_bytes: EXPRESSION_MODEL_BYTES,
+            expression_sha256: EXPRESSION_MODEL_SHA256.to_owned(),
         }
     }
 }
@@ -762,6 +838,10 @@ pub struct Settings {
     /// The gaze's model: from the Store with `,gaze` in the switch, or by
     /// path ([`Settings::with_gaze_path`]).
     pub gaze_model: Option<Origin>,
+    /// The expression read's model (#1671): from the Store with
+    /// `,expression` in the switch, or by path
+    /// ([`Settings::with_expression_path`]).
+    pub expression_model: Option<Origin>,
 }
 
 impl Settings {
@@ -786,6 +866,7 @@ impl Settings {
                 print_model: by_path(print_model),
                 asd_models: None,
                 gaze_model: None,
+                expression_model: None,
             })),
             (Some(_), None) if mesh_model.is_some() || print_model.is_some() => Err(
                 "--faces-mesh-model and --faces-print-model need --faces-model (from the Store, give none)"
@@ -798,6 +879,7 @@ impl Settings {
                 print_model: wanted.print.then_some(Origin::Store),
                 asd_models: wanted.asd.then_some((Origin::Store, Origin::Store)),
                 gaze_model: wanted.gaze.then_some(Origin::Store),
+                expression_model: wanted.expression.then_some(Origin::Store),
             })),
         }
     }
@@ -851,12 +933,32 @@ impl Settings {
         }
     }
 
+    /// The expression read's model by path, for development
+    /// (`--faces-expression-model`), only beside `faces`' own model by
+    /// path. None given: the settings as they are.
+    pub fn with_expression_path(
+        settings: Option<Self>,
+        path: Option<&str>,
+    ) -> Result<Option<Self>, String> {
+        match (path, settings) {
+            (None, settings) => Ok(settings),
+            (Some(path), Some(mut settings)) if matches!(settings.model, Origin::Path(_)) => {
+                settings.expression_model = Some(Origin::Path(path.into()));
+                Ok(Some(settings))
+            }
+            (Some(_), _) => {
+                Err("--faces-expression-model needs --faces-socket and --faces-model".to_owned())
+            }
+        }
+    }
+
     /// Whether any of its models comes from the Store.
     pub fn from_store(&self) -> bool {
         self.model == Origin::Store
             || self.mesh_model == Some(Origin::Store)
             || self.print_model == Some(Origin::Store)
             || self.gaze_model == Some(Origin::Store)
+            || self.expression_model == Some(Origin::Store)
             || matches!(
                 self.asd_models,
                 Some((Origin::Store, _) | (_, Origin::Store))
@@ -999,6 +1101,7 @@ struct Beside {
     print: Option<Origin>,
     asd: Option<(Origin, Origin)>,
     gaze: Option<Origin>,
+    expression: Option<Origin>,
 }
 
 pub struct Faces {
@@ -1013,6 +1116,8 @@ pub struct Faces {
     /// The gaze's mesh: the mesh's model under its own op and budget, with
     /// `gaze` and `mesh` both served; a Store model through the mesh's slot.
     gaze_mesh: Option<Slot>,
+    /// The expression read's model (#1671).
+    expression: Option<Slot>,
     /// The Store, for a slot whose model comes from it.
     from_store: Option<Arc<FromStore>>,
     /// The NPU, one network at a time: a look's op takes it only if it is
@@ -1087,6 +1192,26 @@ impl Faces {
         )
     }
 
+    /// `faces`, and the expression read with `expression_model`, both by
+    /// path.
+    pub fn with_expression(
+        config: Config,
+        model: PathBuf,
+        expression_model: Option<PathBuf>,
+        backend: Box<dyn Backend>,
+    ) -> Arc<Self> {
+        Self::build(
+            config,
+            Origin::Path(model),
+            Beside {
+                expression: expression_model.map(Origin::Path),
+                ..Beside::default()
+            },
+            backend,
+            None,
+        )
+    }
+
     /// `faces`, and Light-ASD's two encoders with `asd_models` (visual,
     /// audio), all by path.
     pub fn with_asd(
@@ -1128,6 +1253,7 @@ impl Faces {
                 print: settings.print_model.clone(),
                 asd: settings.asd_models.clone(),
                 gaze: settings.gaze_model.clone(),
+                expression: settings.expression_model.clone(),
             },
             backend,
             from_store.map(Arc::new),
@@ -1146,6 +1272,7 @@ impl Faces {
             print: print_model,
             asd: asd_models,
             gaze: gaze_model,
+            expression: expression_model,
         } = beside;
         let detector = Slot::new(
             DETECTOR,
@@ -1167,6 +1294,14 @@ impl Faces {
                 origin,
                 (config.print_bytes, config.print_sha256.clone()),
                 config.print_each,
+            )
+        });
+        let expression = expression_model.map(|origin| {
+            Slot::new(
+                EXPRESSION,
+                origin,
+                (config.expression_bytes, config.expression_sha256.clone()),
+                config.expression_each,
             )
         });
         let asd = asd_models.map(|(visual, audio)| {
@@ -1215,6 +1350,7 @@ impl Faces {
             asd,
             gaze,
             gaze_mesh,
+            expression,
             from_store,
             npu: Mutex::new(()),
             running: Mutex::new(None),
@@ -1227,14 +1363,15 @@ impl Faces {
 
     /// Loads the models now, if they are not, so the first look does not
     /// wait for them. What failed first, if anything did.
-    /// A look's models (`faces`, `mesh`, `print`), on the socket's own
+    /// A look's models (`faces`, `mesh`, `print`, `expression`), on the socket's own
     /// thread; Light-ASD's are [`Faces::preload_asd`], on theirs, and the
     /// gaze's [`Faces::preload_aside`], on theirs.
     pub fn preload(&self, now: Instant) -> Result<(), Refused> {
         self.preload_slots(
             std::iter::once(&self.detector)
                 .chain(self.mesh.as_ref())
-                .chain(self.print.as_ref()),
+                .chain(self.print.as_ref())
+                .chain(self.expression.as_ref()),
             now,
         )
     }
@@ -1484,6 +1621,13 @@ impl Faces {
                     None,
                 )
             })?,
+            Some(EXPRESSION_OP) => self.expression.as_ref().ok_or_else(|| {
+                Refused::new(
+                    "bad_request",
+                    "expression: not served here (no --faces-expression-model, or no ,expression in PAI_EYES_NPU)",
+                    None,
+                )
+            })?,
             Some(op @ (ASD_VISUAL_OP | ASD_AUDIO_OP)) => {
                 let (visual, audio) = self.asd.as_ref().ok_or_else(|| {
                     Refused::new(
@@ -1499,7 +1643,7 @@ impl Faces {
             _ => {
                 return Err(Refused::new(
                     "bad_request",
-                    "op: faces, mesh, print, gaze, gaze_mesh, asd_visual or asd_audio",
+                    "op: faces, mesh, print, gaze, gaze_mesh, expression, asd_visual or asd_audio",
                     None,
                 ));
             }

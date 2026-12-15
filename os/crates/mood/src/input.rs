@@ -538,8 +538,10 @@ impl InputAdapter {
             // taken, so they never break its run (Ten's 75c9 run on #2602,
             // 22 Oct 02:05: each FER+ smile was followed by Blendshape's
             // `unsure`, and Mood never smiled).
+            // The expression read (#1671) is the product's too, as Blendshape
+            // V2's is: its `kind` is taken as Blendshape's.
             Payload::Seems(kind, reader) => {
-                if reader == SeemsReader::Blendshapes {
+                if matches!(reader, SeemsReader::Blendshapes | SeemsReader::Expression) {
                     self.blendshapes_until_us = observed_us.saturating_add(BLENDSHAPES_HOLD_US);
                     Some(EventKind::Seems(
                         (kind != SeemsKind::Unsure).then_some(kind),

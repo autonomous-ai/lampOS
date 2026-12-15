@@ -39,7 +39,9 @@ Nice=10
 # build's pinned SHA-256, and kept in /var/lib/pai-npu/models/ (docs/npu.md, "faces").
 # `,asd`: Light-ASD's two encoders, from the Store's asd_visual/ and asd_audio/ folders (#9821, #9157).
 # `,gaze`: the gaze model (ETH-XGaze ResNet-18), from the Store's gaze/ folder: whether a face looks at the lamp.
-Environment=PAI_EYES_NPU=on,mesh,print,asd,gaze
+# `,expression`: the expression read's model, from the Store's expression/ folder (#1671); until the Store has it, the
+# op is refused `unavailable` and the eyes' seems read is Blendshape V2's alone.
+Environment=PAI_EYES_NPU=on,mesh,print,asd,gaze,expression
 # camera/image's folder: only the units that read the camera see it (#10152).
 ReadOnlyPaths=-/run/pai-eyes-image
 ExecStart=/opt/pai/npu/current/pai-npu serve --socket /run/pai-npu/npu.sock --state /var/lib/pai-npu --bus-root /run/pai-bus --apps /opt/pai/apps --models-url https://cdn.autonomous.ai/production/skills-store/npu-models --models-host cdn.autonomous.ai --faces-socket /run/pai-npu/faces.sock
