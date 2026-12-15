@@ -308,7 +308,7 @@ pub struct Use {
 }
 
 /// What a skill may use, by machine name, in the order the page shows it.
-pub const USES: [Use; 23] = [
+pub const USES: [Use; 24] = [
     use_of("speak", "speaks, or plays a short sound", false),
     use_of("light", "changes the light", false),
     use_of("body", "moves the lamp", false),
@@ -354,6 +354,14 @@ pub const USES: [Use; 23] = [
     use_of(
         "presence",
         "notices whether someone is at the desk, with the camera",
+        true,
+    ),
+    // The body in view (`humans/bodies/tracked`): the camera's, so private,
+    // and a use of its own, since where a person's head, arms and hands are
+    // says how they sit, stand and move, more than whether they are there.
+    use_of(
+        "body_pose",
+        "sees where your head, shoulders, arms and hands are, with the camera",
         true,
     ),
     // What the person at the desk was seen doing and how they sat, from
@@ -404,6 +412,7 @@ fn topic_use(topic: &str) -> &'static str {
     match topic {
         "humans/faces/tracked" => "faces",
         "room/presence" | "room/activity" => "presence",
+        "humans/bodies/tracked" => "body_pose",
         "humans/doing" | "humans/doing_seen" | "humans/posture" => "seen",
         "humans/doing_more" => "seen_more",
         "voice/heard" | "name/heard" => "hearing",
@@ -1782,6 +1791,18 @@ pub mod tests {
                 "{topic}"
             );
         }
+        // The body's points are the camera's, a use of their own: never the
+        // lamp's own state, and not `presence` either.
+        let body = may_use(&Permissions {
+            topics: vec!["humans/bodies/tracked".into()],
+            ..Permissions::default()
+        });
+        assert_eq!(
+            body.iter()
+                .map(|used| (used.name, used.privacy))
+                .collect::<Vec<_>>(),
+            [("body_pose", Some(PRIVACY))]
+        );
         // Tiredness, desk work and celebrating are a use of their own: a
         // skill given `seen` does not have them, and naming them shows
         // `seen_more`, private, apart from `seen`.

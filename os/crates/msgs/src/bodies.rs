@@ -47,9 +47,10 @@ impl Bodies {
     pub const TYPE: &str = "lamp_msgs/Bodies";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "humans/bodies/tracked";
-    /// At most a run each 100 ms while someone may be at the lamp (the eyes
-    /// run one with each look, 2 to 4 a second); a wave, a wrist swinging at
-    /// 2 to 3 a second, would need 8 to 10 a second to be seen.
+    /// The eyes run at most one each 100 ms, with a look (2 to 4 a second)
+    /// and only while someone may be at the lamp: no period is promised, and
+    /// nothing is said with nobody there. A wave, a wrist swinging at 2 to 3
+    /// a second, would need 8 to 10 a second to be seen.
     pub const EVERY: Duration = Duration::from_millis(100);
     /// A run's points mean nothing a second later.
     pub const LASTS: Duration = Duration::from_secs(1);
@@ -76,12 +77,11 @@ impl Bodies {
         "right_ankle",
     ];
 
-    /// The newest replaces the last; every run says one, at most ten a
-    /// second, each good for a second. A subscriber is given each.
+    /// The newest replaces the last; every run says one, each good for a
+    /// second. With the looks, and none while nobody is there: no period is
+    /// promised, as for `humans/faces/tracked`. A subscriber is given each.
     pub fn declaration() -> Declaration {
-        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
-            .every(Self::EVERY)
-            .lasting(Self::LASTS)
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest).lasting(Self::LASTS)
     }
 
     /// A stamp, and each body a person's 17 points within the frame.
