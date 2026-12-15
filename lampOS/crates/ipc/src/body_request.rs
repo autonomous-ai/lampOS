@@ -1,6 +1,6 @@
 //! A request to the body (a mood, a gesture, a move) sent on the bus topic
 //! `body/request`, where the body is told who sent it by the kernel
-//! (`lamp_bus::Bus::subscribe_passing_senders`), and on the body's mood
+//! (`lamp_bus::Bus::subscribe_passing_callers`), and on the body's mood
 //! socket when the topic does not reach it (a body built before the topic,
 //! or no bus). The same bytes either way; each request goes by one of them,
 //! never both, so the body hears it once and in the order it was sent.
@@ -162,7 +162,7 @@ mod tests {
     fn a_request_the_body_takes_on_the_topic_goes_there_and_not_to_the_socket() {
         let root = scratch();
         let bus = Bus::new(root.join("bus")).unwrap();
-        let mut body = bus.subscribe_passing_senders(TOPIC, "body").unwrap();
+        let mut body = bus.subscribe_passing_callers(TOPIC, "body").unwrap();
         let socket = root.join("mood.sock");
         let listening = UnixDatagram::bind(&socket).unwrap();
         listening.set_nonblocking(true).unwrap();
@@ -211,7 +211,7 @@ mod tests {
     fn requests_keep_their_order_on_the_topic() {
         let root = scratch();
         let bus = Bus::new(root.join("bus")).unwrap();
-        let mut body = bus.subscribe_passing_senders(TOPIC, "body").unwrap();
+        let mut body = bus.subscribe_passing_callers(TOPIC, "body").unwrap();
         let mut out = Out::on(bus, "skills");
         let socket = root.join("none.sock");
         for n in 0..5u8 {
