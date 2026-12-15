@@ -161,7 +161,7 @@ Confirm one audible answer.
 with a nod or tilt. `robot.toml` selects the camera, body program and
 Codex preference. Use an installer that accepts the shipped `[agent]` table
 ([#10898](https://github.com/autonomous-ai/lampOS/pull/10898)).
-Follow the [Reachy installer guide](../../robots/reachy-mini/INSTALL.md)
+Follow the [Reachy installer guide](https://github.com/autonomous-ai/lampOS/blob/lamp-voice/robots/reachy-mini/INSTALL.md)
 on Pollen's Debian 13 arm64 image. Prepare its matching tools, wheels,
 signed channel and trusted key. Stop `lampos.target` before reinstalling.
 
