@@ -1216,8 +1216,8 @@ fn a_soft_lead_is_counted_only_for_an_ordinary_start() {
     assert_eq!(soft_lead_us(&longer, trigger, true), lead * 10_000);
 }
 
-/// #1722: only a start as the lamp's sound ends reaches back: with the
-/// switch, quiet under 640 ms, and echo evidence to say so.
+/// #1722: a start can reach back only with first words kept and echo
+/// evidence showing less than 640 ms of quiet.
 #[test]
 fn a_start_reaches_past_the_reply_only_as_the_lamps_sound_ends() {
     use lamp_audio::evidence::QUIET_BLOCKS_CEILING;

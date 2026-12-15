@@ -1420,10 +1420,10 @@ functions:
 | `a_person_who_speaks_once_the_lamp_is_silent_is_an_ordinary_turn` | Six blocks and admitted, as ever |
 | `first_words_older_than_the_provider_takes_are_dropped_before_the_commit` | Paced on the scenario clock, 40 ms a block: first words 2.5 s before the commit are trimmed to 2.0 s; the onset and what followed are kept, in one run; the drop is recorded |
 | `with_first_words_kept_a_yields_request_begins_at_the_words_said_under_the_lamp` | With `LAMP_FIRST_WORDS=kept`, the request begins 20 blocks before the first words said under the lamp's voice, through the same yield and commit; without it, 30 blocks before the onset |
-| `with_the_reply_end_reach_a_line_begun_under_the_lamps_last_words_keeps_its_name` | With `LAMP_REPLY_END_REACH=on`, a name said under the lamp's last sound, with no yield, begins its line 20 blocks before its onset; without the switch, 300 ms before the trigger after the lamp's sound; the lamp's last words scored 0.6 aren't reached back to |
+| `with_the_reply_end_reach_a_line_begun_under_the_lamps_last_words_keeps_its_name` | With `LAMP_FIRST_WORDS=kept`, the line begins 20 blocks before the name's onset under the end of the reply. Without first-word retention it begins 300 ms before the trigger. Neither case includes the lamp's last words scored 0.6. |
 | `with_the_reply_end_reach_the_lamps_words_before_a_pause_are_not_taken` | The lamp's last words scored 0.9, then a 610 ms pause with a 600 ms end-of-speech wait, then the name: the line begins at the name, not in them |
-| `with_the_reply_end_reach_a_line_long_after_the_lamps_sound_starts_as_before` | A line begun 640 ms after the lamp's sound starts as without the switch, though words said under that sound are in the pre-roll |
-| `a_start_reaches_past_the_reply_only_as_the_lamps_sound_ends` | Only with the switch, echo evidence and the lamp's sound quiet under 64 blocks |
+| `with_the_reply_end_reach_a_line_long_after_the_lamps_sound_starts_as_before` | At 640 ms of quiet, the line keeps the usual 300 ms in both first-word settings even with earlier speech in the buffer. |
+| `a_start_reaches_past_the_reply_only_as_the_lamps_sound_ends` | Reaching into the reply requires first-word retention, echo evidence and fewer than 64 quiet blocks. |
 
 ## Verification
 
