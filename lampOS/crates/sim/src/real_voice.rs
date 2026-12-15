@@ -847,7 +847,7 @@ pub enum Speech {
 }
 
 impl Speech {
-    /// `tts_provider` and `LAMP_SECOND_SPEECH` as lamp-voice names it.
+    /// `tts_provider` as lamp-voice names it.
     fn name(self) -> &'static str {
         match self {
             Self::ElevenLabs => "elevenlabs",
@@ -1082,10 +1082,6 @@ pub fn prepare_second(setup: &Setup, keys: &SecondKeys) -> io::Result<Launch> {
         ),
         ("LAMP_OWN_KEYS".to_owned(), "on".to_owned()),
         ("LAMP_SECOND_CHAT".to_owned(), "deepseek".to_owned()),
-        (
-            "LAMP_SECOND_SPEECH".to_owned(),
-            keys.speech.name().to_owned(),
-        ),
         (
             "CREDENTIALS_DIRECTORY".to_owned(),
             home.path.display().to_string(),
@@ -2615,7 +2611,6 @@ mod tests {
         );
         assert_eq!(set["LAMP_OWN_KEYS"], "on");
         assert_eq!(set["LAMP_SECOND_CHAT"], "deepseek");
-        assert_eq!(set["LAMP_SECOND_SPEECH"], "elevenlabs");
         assert_eq!(
             set["CREDENTIALS_DIRECTORY"],
             home.path.display().to_string()
