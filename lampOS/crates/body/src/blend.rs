@@ -63,6 +63,8 @@ pub enum Why {
     Acceleration,
     /// The centre of gravity past 85% of the anti-tip limit.
     Tip,
+    /// The look-ahead took too many steps.
+    Late,
 }
 
 impl Why {
@@ -74,6 +76,7 @@ impl Why {
             Why::Speed => "the sum is faster than a move may go",
             Why::Acceleration => "the sum asks more acceleration than the clip alone",
             Why::Tip => "the sum takes the centre of gravity near the tip line",
+            Why::Late => "the look-ahead was not done in time",
         }
     }
 }
@@ -410,36 +413,103 @@ pub fn fade_for(
     play: &Playback,
     frame: &Frame,
 ) -> Result<(Carry, Table), Why> {
-    let table = play.table();
-    // A fade that outlasted the clip would end in a jump to nothing.
-    let longest = USUAL_FADE.min(play.seconds());
-    let own = peaks(&table, &Carry::none());
-    let mut len = longest;
-    let mut why = Why::Reach;
-    while len >= QUICKEST_FADE - 1e-3 {
-        let carry = Carry { from, speed, len };
-        match inside(&carry, &table, frame, own) {
-            Ok(()) => return Ok((carry, table)),
-            Err(broken) => why = broken,
+    let mut plan = Planning::new(from, speed, play);
+    loop {
+        if let Some(done) = plan.walk(frame, usize::MAX) {
+            return done;
         }
-        len -= FADE_STEP;
     }
-    Err(why)
 }
 
-/// Whether the sum of `carry` and the table stays inside (see [`fade_for`]).
-fn inside(carry: &Carry, table: &Table, frame: &Frame, own: ([f32; 5], f32)) -> Result<(), Why> {
-    fits(carry, table, 0, frame)?;
-    let (fastest, most) = peaks(table, carry);
-    for ((fast, limit), alone) in fastest.iter().zip(crate::moves::FASTEST).zip(own.0) {
-        if *fast > (limit * SPEED_SHARE).max(alone * 1.1) {
-            return Err(Why::Speed);
+/// How far (counts) the pose may move between the look's start and its end.
+pub const MOST_MOVED: f32 = 20.0;
+
+/// The most steps a look-ahead may take before the old ease plays instead.
+pub const MOST_PLAN_STEPS: u32 = 150;
+
+/// [`fade_for`] done a few ticks a step, so that no step of the body pays
+/// for the whole look: the old gesture keeps playing meanwhile.
+#[derive(Clone, Debug)]
+pub struct Planning {
+    carry: Carry,
+    table: Table,
+    own: ([f32; 5], f32),
+    next: usize,
+    why: Why,
+    steps: u32,
+}
+
+impl Planning {
+    /// Begins a look for a blend from `from` at `speed`, the usual fade first.
+    pub fn new(from: [f32; 5], speed: [f32; 5], play: &Playback) -> Self {
+        let table = play.table();
+        // A fade that outlasted the clip would end in a jump to nothing.
+        let len = USUAL_FADE.min(play.seconds());
+        Planning {
+            own: peaks(&table, &Carry::none()),
+            carry: Carry { from, speed, len },
+            table,
+            next: 0,
+            why: Why::Reach,
+            steps: 0,
         }
     }
-    if most > MOST_ACCELERATION.max(own.1 * 1.25) {
-        return Err(Why::Acceleration);
+
+    /// The pose the look began from.
+    pub fn from(&self) -> [f32; 5] {
+        self.carry.from
     }
-    Ok(())
+
+    /// Looks at up to `budget` ticks. `None` while there is more to do; `Some`
+    /// with the carry and the table, or the rule the quickest fade broke.
+    pub fn walk(
+        &mut self,
+        frame: &Frame,
+        mut budget: usize,
+    ) -> Option<Result<(Carry, Table), Why>> {
+        self.steps += 1;
+        if self.steps > MOST_PLAN_STEPS {
+            return Some(Err(Why::Late));
+        }
+        while budget > 0 {
+            let end = self.next.saturating_add(budget).min(self.table.ticks());
+            let verdict = (self.next..end)
+                .try_for_each(|tick| check_tick(&self.carry, &self.table, tick, frame));
+            budget -= end - self.next;
+            self.next = end;
+            let verdict: Result<(), Why> = match verdict {
+                Ok(()) if self.next >= self.table.ticks() => {
+                    let (fastest, most) = peaks(&self.table, &self.carry);
+                    let mut result = Ok(());
+                    for ((fast, limit), alone) in
+                        fastest.iter().zip(crate::moves::FASTEST).zip(self.own.0)
+                    {
+                        if *fast > (limit * SPEED_SHARE).max(alone * 1.1) {
+                            result = Err(Why::Speed);
+                        }
+                    }
+                    if result.is_ok() && most > MOST_ACCELERATION.max(self.own.1 * 1.25) {
+                        result = Err(Why::Acceleration);
+                    }
+                    match result {
+                        Ok(()) => return Some(Ok((self.carry, std::mem::take(&mut self.table)))),
+                        Err(why) => Err(why),
+                    }
+                }
+                Ok(()) => continue,
+                Err(why) => Err(why),
+            };
+            if let Err(why) = verdict {
+                self.why = why;
+                self.carry.len -= FADE_STEP;
+                self.next = 0;
+                if self.carry.len < QUICKEST_FADE - 1e-3 {
+                    return Some(Err(self.why));
+                }
+            }
+        }
+        None
+    }
 }
 
 /// A re-look under way: the rest of a blend judged against what the held
@@ -839,5 +909,34 @@ mod tests {
         );
         assert!(slice < Duration::from_millis(5), "{slice:?}");
         assert!(whole < Duration::from_millis(60), "{whole:?}");
+    }
+
+    #[test]
+    fn a_look_in_slices_comes_to_what_the_whole_look_does() {
+        let tight = [60.0, 60.0, 60.0, 60.0, 60.0];
+        for (reach, from) in [(REACH, [10.0; 5]), (tight, [40.0, 0.0, 0.0, 30.0, 0.0])] {
+            let play = play(nod(), 50);
+            let framed = frame(BASE, reach);
+            let whole = fade_for(from, [0.0; 5], &play, &framed).map(|(carry, _)| carry);
+            let mut plan = Planning::new(from, [0.0; 5], &play);
+            let mut steps = 0;
+            let sliced = loop {
+                steps += 1;
+                if let Some(done) = plan.walk(&framed, 5) {
+                    break done.map(|(carry, _)| carry);
+                }
+            };
+            assert_eq!(whole, sliced);
+            assert!(steps > 1, "a slice of 5 ticks is not the whole clip");
+        }
+    }
+
+    #[test]
+    fn a_look_that_takes_too_many_steps_gives_up() {
+        let play = play(nod(), 50);
+        let framed = frame(BASE, REACH);
+        let mut plan = Planning::new([0.0; 5], [0.0; 5], &play);
+        let verdict = (0..MOST_PLAN_STEPS + 2).find_map(|_| plan.walk(&framed, 0));
+        assert_eq!(verdict.map(|done| done.map(|_| ())), Some(Err(Why::Late)));
     }
 }

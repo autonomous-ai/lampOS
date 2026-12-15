@@ -23986,14 +23986,13 @@ fn blend_limits(ceiling: Option<u16>) -> Limits {
 }
 
 /// POINT 1, two gestures asked at one moment while the first is on its way
-/// home. The body is told one ask a step (`asked()` is called once a step), so
-/// "the same step" is two consecutive ones: the first (B) is taken and
-/// blended at once, and the second (C) finds B playing and not yet on its way
-/// home, so it is dropped (`another gesture plays` without arbitration, busy
-/// with it, as an equal rank does not take over). What happened: B taken,
-/// blends.taken == 1, no fall back, C dropped, no goal jumps.
+/// home. The body is told one ask a step, so "the same step" is two
+/// consecutive ones: the first (B) is looked at ahead while A plays on, the
+/// second (C) comes before the look is done and takes its place (the newest
+/// ask wins, as a plain one waiting does): B is dropped, C is blended once,
+/// blends.taken == 1, no fall back, no goal jumps.
 #[test]
-fn two_gestures_asked_at_once_on_the_way_home_take_the_first_and_drop_the_second() {
+fn two_gestures_asked_at_once_on_the_way_home_take_the_newest_and_drop_the_first() {
     let ms = Duration::from_millis;
     let (a, b, c) = (
         handed_clip("same-a", 100),
@@ -24017,12 +24016,12 @@ fn two_gestures_asked_at_once_on_the_way_home_take_the_first_and_drop_the_second
             "{arbitration} {:?}",
             report.blends
         );
-        assert!(fates.contains(&("same-b", "taken: it plays")), "{fates:?}");
+        assert!(fates.contains(&("same-c", "taken: it plays")), "{fates:?}");
         let dropped = fates
             .iter()
-            .any(|fate| fate.0 == "same-c" && fate.1.starts_with("dropped"));
+            .any(|fate| fate.0 == "same-b" && fate.1.starts_with("dropped"));
         assert!(dropped, "{arbitration} {fates:?}");
-        assert!(seen.iter().all(|step| step.1 != Some("same-c")));
+        assert!(seen.iter().all(|step| step.1 != Some("same-b")));
         let won: Vec<Won> = seen
             .iter()
             .map(|step| (step.0, step.1, step.2, step.3, 1.0))
@@ -24262,7 +24261,13 @@ fn same_event_twice(
     let (_, plain_fates, plain_seen) = blend_steps(limits, 1, stop_at, plain, flags_for(event));
     let (report, fates, seen) = blend_steps(limits, 1, stop_at, both, flags_for(event));
     assert_eq!(report.blends.taken, 1, "{:?}", report.blends);
-    assert_eq!(began(&plain_seen, "blend-b"), began(&seen, "blend-b"));
+    // The look-ahead takes a few steps while the old gesture plays on: the
+    // blended one begins a little after the plain one, never before.
+    let (plain_at, blend_at) = (began(&plain_seen, "blend-b"), began(&seen, "blend-b"));
+    assert!(
+        blend_at >= plain_at && blend_at <= plain_at + TICK * 12,
+        "{plain_at:?} {blend_at:?}"
+    );
     (event, (plain_fates, plain_seen), (fates, seen))
 }
 
@@ -24306,7 +24311,13 @@ fn stop_in_the_middle_of_a_blend_acts_as_on_a_plain_gesture() {
     let (report, plain_fates, plain_seen) =
         blend_steps(limits, 1, event, plain, |_| Asked::default());
     assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
-    assert_eq!(began(&plain_seen, "blend-b"), began(&seen, "blend-b"));
+    // The look-ahead takes a few steps while the old gesture plays on: the
+    // blended one begins a little after the plain one, never before.
+    let (plain_at, blend_at) = (began(&plain_seen, "blend-b"), began(&seen, "blend-b"));
+    assert!(
+        blend_at >= plain_at && blend_at <= plain_at + TICK * 12,
+        "{plain_at:?} {blend_at:?}"
+    );
     let (here, there) = (gone_at(&seen, event), gone_at(&plain_seen, event));
     assert_eq!(here, there, "the step it is gone in");
     assert!(seen[here].0 <= event + TICK * 2, "{:?}", seen[here]);
@@ -24379,7 +24390,11 @@ fn a_lease_let_go_in_the_middle_of_a_blend_acts_as_on_a_plain_gesture() {
     let (_, (_, kept_plain), (kept_fates, kept_seen)) = same_event_twice(limits, kept);
     for (name, flags) in [("let go", let_go as fn(Duration) -> Flags), ("limp", limp)] {
         let (event, (plain_fates, plain), (fates, seen)) = same_event_twice(limits, flags);
-        assert_eq!(end(&seen), end(&plain), "{name}: the step it ends in");
+        // The blended one begins a few steps after the plain one (the look-ahead), and ends as many after.
+        assert!(
+            end(&seen) >= end(&plain) && end(&seen) <= end(&plain) + 12,
+            "{name}: the step it ends in"
+        );
         assert_eq!(
             end(&seen),
             end(&kept_seen),
@@ -24575,4 +24590,36 @@ fn a_hand_on_the_elbow_stops_the_lead_at_once() {
         seen.windows(2)
             .all(|w| w[0].3[1].abs_diff(w[1].3[1]) <= ARM_GOAL_STEP)
     );
+}
+
+/// The look-ahead takes steps, not a long one: the old gesture plays on
+/// while the sum is looked at, and the new one begins within a few steps.
+#[test]
+fn the_old_gesture_plays_on_while_the_blend_is_looked_at() {
+    let limits = blend_limits(None);
+    let ask = asked_b_at(limits);
+    let (a, b) = (handed_clip("blend-a", 100), handed_clip("blend-b", -60));
+    let asks = vec![
+        (Duration::from_secs(8), a, Priority::Skill, None),
+        (ask, b, Priority::Skill, None),
+    ];
+    let (report, _, seen) = blend_steps(limits, 1, Duration::from_secs(30), asks, |_| {
+        Asked::default()
+    });
+    assert_eq!(report.blends.taken, 1, "{:?}", report.blends);
+    let began_b = began(&seen, "blend-b");
+    let between: Vec<_> = seen
+        .iter()
+        .filter(|s| s.0 >= ask && s.0 < began_b)
+        .collect();
+    assert!(
+        !between.is_empty(),
+        "the blend began at the ask: no look-ahead steps"
+    );
+    assert!(
+        between.iter().all(|s| s.1 == Some("blend-a")),
+        "the old gesture plays on meanwhile: {between:?}"
+    );
+    assert!(began_b <= ask + TICK * 12, "{began_b:?} {ask:?}");
+    assert_no_jump(&won(&seen), Duration::from_secs(8), "look-ahead");
 }

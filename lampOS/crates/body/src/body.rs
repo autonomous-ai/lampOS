@@ -5497,6 +5497,17 @@ impl Stall {
 /// is the pitch, roll and yaw every gesture is an offset from; without one
 /// it is the pose found at start. With one, the head first eases there from
 /// where it is found, at the same speed as everything else.
+/// A blend's look-ahead under way: what it is for and what it follows.
+struct Plan {
+    look: crate::blend::Planning,
+    looked: crate::blend::Looked,
+    clip: &'static Clip,
+    old: &'static Clip,
+    old_since: Duration,
+    replace: bool,
+    source: Option<Source>,
+}
+
 /// The most the arm's lead may add in the look-ahead: only a move is led, and
 /// only the way "up" goes on this lamp (`lead::direction`).
 fn lead_most_for(clip: &Clip, standing: Option<&Standing>) -> [f32; 2] {
@@ -7237,7 +7248,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // A gesture begun over one on its way home ([`crate::blend`]): the pose
     // it is laid over, from the ask until the gesture waiting begins, then
     // with the time it began.
-    let mut blend_wanted = false;
+    // A blend being looked at ahead while the old gesture plays on.
+    let mut planning: Option<Plan> = None;
     let mut carry: Option<(crate::blend::Carry, Duration, crate::blend::Looked)> = None;
     // The blend's clip worked out at each tick once, and a re-look under way
     // (a few ticks a step, so that no step pays for the whole clip).
@@ -8420,11 +8432,18 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     // Asked over a gesture playing: it ends now and eases
                     // out at the gesture's own step, and this one waits
                     // until it has.
+                    let rising = standing.map_or(0.0, |up| {
+                        if woke_for_gesture {
+                            up.seconds
+                        } else {
+                            (1.0 - stand).max(0.0) * up.seconds
+                        }
+                    });
                     let ender = Told {
                         source: None,
                         by: asked_source,
                     };
-                    let mut ended_old = false;
+                    let mut defer_old = None;
                     let was_yielding = yielding;
                     if let Some((old, old_since)) = playing.filter(|(old, _)| !idle::is_move(old)) {
                         // Only one on its way home (its `hand_over_at_ms`
@@ -8435,32 +8454,52 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                             stretch,
                             now.saturating_sub(old_since),
                         );
-                        ended_old = from_outside(old) && on_its_way;
+                        let ended_old = from_outside(old) && on_its_way;
                         let handed_on = !asked_now.replace && on_its_way;
-                        if asked_now.replace {
-                            handed_over = Some((old.name, clip.name));
+                        // On its way home, over a calm standing lamp: the old
+                        // one keeps playing while the sum is looked at, a few
+                        // ticks a step; it ends when the look is done.
+                        let wanted = ended_old
+                            && from_outside(clip)
+                            && stood_still
+                            && !was_yielding
+                            && rising <= 0.0
+                            && paused.is_none()
+                            && gesture_now != [0.0; 5];
+                        let defer = wanted && !blind;
+                        if wanted && blind {
+                            // Never without a fresh reading of the motors.
+                            report.blends.fell_back += 1;
+                            report.blends.last = Some((clip.name, "a motor reading was missed"));
                         }
-                        if from_outside(old) {
-                            gesture_fates.push_told(
-                                (
-                                    old.name,
-                                    if asked_now.replace {
-                                        crate::moves::REPLACED
-                                    } else if handed_on {
-                                        crate::moves::HANDED_ON
-                                    } else {
-                                        crate::moves::ended(asked_by)
+                        if defer {
+                            defer_old = Some((old, old_since, asked_now.replace));
+                        } else {
+                            if asked_now.replace {
+                                handed_over = Some((old.name, clip.name));
+                            }
+                            if from_outside(old) {
+                                gesture_fates.push_told(
+                                    (
+                                        old.name,
+                                        if asked_now.replace {
+                                            crate::moves::REPLACED
+                                        } else if handed_on {
+                                            crate::moves::HANDED_ON
+                                        } else {
+                                            crate::moves::ended(asked_by)
+                                        },
+                                    ),
+                                    Told {
+                                        source: playing_by.1,
+                                        ..ender
                                     },
-                                ),
-                                Told {
-                                    source: playing_by.1,
-                                    ..ender
-                                },
-                            );
+                                );
+                            }
+                            playing = None;
+                            yielding = true;
+                            easing_out = Some((0, gesture_now, gesture_moved, GESTURE_STEP));
                         }
-                        playing = None;
-                        yielding = true;
-                        easing_out = Some((0, gesture_now, gesture_moved, GESTURE_STEP));
                     }
                     if let Some((old, _)) = pending.filter(|(old, _)| from_outside(old)) {
                         gesture_fates.push_told(
@@ -8475,13 +8514,6 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     // rising, as long as the rest of the rise; and then as
                     // long as any gesture waits for a rising lamp. Never
                     // less than the gesture it replaces was given.
-                    let rising = standing.map_or(0.0, |up| {
-                        if woke_for_gesture {
-                            up.seconds
-                        } else {
-                            (1.0 - stand).max(0.0) * up.seconds
-                        }
-                    });
                     // #8153: under the energy level a built-in clip is
                     // played at the level's size and pace, and everything
                     // below (its window, the reach, the anti-tip check)
@@ -8499,17 +8531,36 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     // not calm) is eased out for as before.
                     // Two asks in one step: the second keeps what the first
                     // wanted (it ended the old gesture, this one finds none).
-                    blend_wanted = blend_wanted
-                        || (ended_old
-                            && from_outside(clip)
-                            && stood_still
-                            && !was_yielding
-                            && rising <= 0.0
-                            && paused.is_none()
-                            && gesture_now != [0.0; 5]);
-                    if blend_wanted {
-                        yielding = false;
-                        easing_out = None;
+                    planning = None;
+                    if let Some((old, old_since, replace)) = defer_old {
+                        let base = crate::blend::base_pose(
+                            [written[0], written[1], written[2]],
+                            arm_written,
+                            gesture_now,
+                            lead_written,
+                        );
+                        let speed = gesture_moved.map(|moved| moved / TICK.as_secs_f32());
+                        planning = Some(Plan {
+                            look: crate::blend::Planning::new(
+                                gesture_now,
+                                speed,
+                                &crate::blend::Playback { clip, stretch },
+                            ),
+                            looked: crate::blend::Looked {
+                                base,
+                                low: gesture_low,
+                                high: gesture_high,
+                                mapped: limits
+                                    .reach_map
+                                    .is_some_and(|_| standing.is_some() && stand >= 1.0),
+                                at: now,
+                            },
+                            clip,
+                            old,
+                            old_since,
+                            replace,
+                            source: asked_source,
+                        });
                     }
                     let earlier = pending;
                     let begins = (now + Duration::from_secs_f32(rising))
@@ -8535,73 +8586,103 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 }
             }
         }
-        let mut began_woke = None;
-        if let Some((clip, since)) = pending {
-            // Begun over a gesture on its way home: the pose and speed the lamp
-            // has at this moment, and the sum looked at ahead against the
-            // reach, the reach map and the anti-tip share; else the old way
-            // (eased out, then it plays).
-            let mut blended = None;
-            if blend_wanted {
-                blend_wanted = false;
-                // The arm's lead is taken off the pose it was written at (one step old here, at most 2 counts).
-                let base = crate::blend::base_pose(
-                    [written[0], written[1], written[2]],
-                    arm_written,
-                    gesture_now,
-                    lead_written,
-                );
-                let speed = gesture_moved.map(|moved| moved / TICK.as_secs_f32());
-                let play = crate::blend::Playback { clip, stretch };
+        // A look-ahead under way (a blend over the gesture still playing, on
+        // its way home): a few ticks a step, the old one playing meanwhile;
+        // done, the old one ends and the new begins over the pose and speed
+        // the lamp has now; else the old way (eased out, then it plays).
+        let mut planned = None;
+        if let Some(mut plan) = planning.take() {
+            let alive = playing
+                .is_some_and(|(old, since)| std::ptr::eq(old, plan.old) && since == plan.old_since)
+                && pending.is_some_and(|(clip, _)| std::ptr::eq(clip, plan.clip));
+            if alive {
                 let frame = crate::blend::Frame {
-                    base,
-                    low: gesture_low,
-                    high: gesture_high,
+                    base: plan.looked.base,
+                    low: plan.looked.low,
+                    high: plan.looked.high,
                     map: limits
                         .reach_map
                         .filter(|_| standing.is_some() && stand >= 1.0),
                     // Only a move is led, and only the way "up" goes on this lamp.
-                    lead_most: lead_most_for(clip, standing.as_ref()),
+                    lead_most: lead_most_for(plan.clip, standing.as_ref()),
                 };
-                // Never without a fresh reading of the motors: the speed it
-                // would start from is not known on a blind step.
-                if upright && !yielding && paused.is_none() && !blind {
-                    match crate::blend::fade_for(gesture_now, speed, &play, &frame) {
-                        Ok((fade, table)) => {
-                            report.blends.taken += 1;
-                            blend_table = table;
-                            relook = None;
-                            blended = Some((
-                                fade,
-                                crate::blend::Looked {
-                                    base,
-                                    low: gesture_low,
-                                    high: gesture_high,
-                                    mapped: frame.map.is_some(),
-                                    at: now,
+                let verdict = if blind {
+                    Some(Err(None))
+                } else if !(upright && !yielding && paused.is_none()) {
+                    Some(Err(Some(crate::blend::Why::Late)))
+                } else {
+                    plan.look
+                        .walk(&frame, crate::blend::SLICE_TICKS)
+                        .map(|done| done.map_err(Some))
+                };
+                let moved = gesture_now
+                    .iter()
+                    .zip(plan.look.from())
+                    .any(|(now, was)| (now - was).abs() > crate::blend::MOST_MOVED);
+                match verdict {
+                    None => planning = Some(plan),
+                    Some(done) => {
+                        // The old one ends now, as it would have at the ask.
+                        let told = Told {
+                            source: playing_by.1,
+                            by: plan.source,
+                        };
+                        gesture_fates.push_told(
+                            (
+                                plan.old.name,
+                                if plan.replace {
+                                    crate::moves::REPLACED
+                                } else {
+                                    crate::moves::HANDED_ON
                                 },
-                            ));
+                            ),
+                            Told {
+                                by: plan.source,
+                                ..told
+                            },
+                        );
+                        if plan.replace {
+                            handed_over = Some((plan.old.name, plan.clip.name));
                         }
-                        Err(why) => {
-                            report.blends.fell_back += 1;
-                            report.blends.last = Some((clip.name, why.text()));
-                            eprintln!(
-                                "lamp-body: step {} blend {} fell back to the ease: {}",
-                                report.steps,
-                                clip.name,
-                                why.text()
-                            );
+                        playing = None;
+                        match done {
+                            Ok((fade, table)) if !moved => {
+                                report.blends.taken += 1;
+                                blend_table = table;
+                                relook = None;
+                                let speed = gesture_moved.map(|moved| moved / TICK.as_secs_f32());
+                                planned = Some((
+                                    crate::blend::Carry {
+                                        from: gesture_now,
+                                        speed,
+                                        len: fade.len,
+                                    },
+                                    plan.looked,
+                                ));
+                            }
+                            other => {
+                                let why = match other {
+                                    Ok(_) => "the pose moved while it was looked at",
+                                    Err(Some(why)) => why.text(),
+                                    Err(None) => "a motor reading was missed",
+                                };
+                                report.blends.fell_back += 1;
+                                report.blends.last = Some((plan.clip.name, why));
+                                eprintln!(
+                                    "lamp-body: step {} blend {} fell back to the ease: {why}",
+                                    report.steps, plan.clip.name
+                                );
+                                yielding = true;
+                                easing_out = Some((0, gesture_now, gesture_moved, GESTURE_STEP));
+                            }
                         }
                     }
-                } else if blind {
-                    report.blends.fell_back += 1;
-                    report.blends.last = Some((clip.name, "a motor reading was missed"));
-                }
-                if blended.is_none() {
-                    yielding = true;
-                    easing_out = Some((0, gesture_now, gesture_moved, GESTURE_STEP));
                 }
             }
+        }
+        let mut began_woke = None;
+        if let Some((clip, since)) = pending.filter(|_| planning.is_none()) {
+            let blended = planned;
             if blended.is_none() && yielding {
                 // The old way: it waits until the ease out is over.
             } else if upright && !yielding {
@@ -8636,9 +8717,6 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     );
                 }
             }
-        }
-        if pending.is_none() {
-            blend_wanted = false;
         }
         // With the app's reach, a gesture asked past what the lamp's hardware
         // gives each side is dropped whole, said, never played cut short
