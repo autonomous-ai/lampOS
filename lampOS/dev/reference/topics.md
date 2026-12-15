@@ -3347,8 +3347,8 @@ Example, as a lamp sent it (redacted):
 
 Actions session, persisted revision and up to eight source-owned light/volume ceilings
 
-- **Published by:** `lamp-actions`, with `LAMP_OUTPUT_CAPS=on`
-- **Listened to by:** Voice's ring worker, with `LAMP_OUTPUT_CAPS=on`
+- **Published by:** `lamp-actions`
+- **Listened to by:** Voice's ring worker
 
 Fields of `OutputCaps` (`crates/msgs/src/output_caps.rs`):
 

@@ -27,7 +27,9 @@ about the provider: a call is one line on a local socket.
 
 ## The process
 
-    lamp-actions --dir ABSOLUTE_DIR [--mixer-card NAME --mixer-control NAME [--volume-ceiling 1..100]] [--bus-root ABSOLUTE_DIR]
+    lamp-actions --dir ABSOLUTE_DIR [--mixer-card NAME --mixer-control NAME [--volume-ceiling 1..100]] --bus-root ABSOLUTE_DIR [--caps-dir ABSOLUTE_PERSISTENT_DIR]
+
+Supply `LAMP_OUTPUT_CAPS_DIR` if the command line omits `--caps-dir`.
 
 In `--dir` it keeps `tools.json` (what it can do now), `call.sock` and
 `ready`. Calls are taken one at a time, and two changes to one control
@@ -79,7 +81,8 @@ does not inspect that setting or connect to Schedule. The product's
 ```sh
 LAMP_SCHEDULE_TOOLS=on \
 LAMP_SCHEDULE_SOCKET=/run/lampos-schedule/call.sock \
-lamp-actions --dir /run/lampos-actions
+LAMP_OUTPUT_CAPS_DIR=/var/lib/lampos-output-caps \
+lamp-actions --dir /run/lampos-actions --bus-root /run/lampos-bus
 ```
 
 Schedule must already be configured with its own private store, trusted clock
@@ -349,12 +352,14 @@ is judged before anything is carried over. For V1's intent component
 | Six scenes (the seventh of the count may be the command that turns one off) | Rebuilt as a skill | Light scenes (`skills/light-scenes`, #1679): V1's six names and their order of brightness on the five levels, set as the person's own light through `light_colour` and the level steps, kept; reading and focus bring the head over the desk. Never the microphone, the camera or the speaker. In the product since #5744 |
 | Following, music, "stop talking" | Not yet judged | Each when it is built |
 
-## Optional output ceilings (#1672)
+## Output ceilings (#1672)
 
-With exact `LAMP_OUTPUT_CAPS=on`, Actions also requires a caps directory,
+Actions requires a caps directory,
 `LAMP_OUTPUT_CAPS_DIR=ABS` (as the product unit gives it) or `--caps-dir ABS`,
 which wins when both are given, and `--bus-root ABS`. The cap directory is durable and private, separate
-from the runtime socket directory. With the switch absent, it is not opened.
+from the runtime socket directory.
+Actions uses the host boot ID from Linux procfs or, on macOS development hosts,
+`kern.bootsessionuuid`.
 The strict private socket operations are `caps_get`, `caps_put` with a `cap`
 object, and `caps_remove` with `source` and `token`. They are separate from
 `call`, have no model catalogue entry, and cannot be reached by `use_skill`.
@@ -413,7 +418,7 @@ The full `output/caps` Latest snapshot is published every second. The ring
 accepts only a fresh matching host/publisher stamp and persisted revision;
 silence or malformed input cannot remove an admitted restriction. Its startup
 stays dark until a valid snapshot arrives. See [Bedtime and Morning](bedtime-morning.md)
-for the skill, switches and the unperformed physical check.
+for the skill, permissions and the unperformed physical check.
 
 ## Evaluation timer fixture comparison
 

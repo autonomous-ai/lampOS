@@ -440,6 +440,14 @@ pub const PRODUCT_SKILLS: &[&str] = &[
     // The startle (#2822): Expression's glance at a sudden sound, its move
     // read from this skill's file when Expression starts.
     "startle",
+    // Install the same core definitions the body embeds.
+    "body-default-gaze",
+    "body-energy",
+    "body-idle",
+    "body-look-at-name",
+    "body-presence",
+    "body-rest-glance",
+    "body-wake",
     // Watch you leave (#2834): a core skill on in the product, reading the
     // eyes' activity (`LAMP_ACTIVITY=place` in lamp-eyes).
     "watch-you-leave",
@@ -734,6 +742,20 @@ pub const SETTINGS: &[(&str, &str)] = &[
     skill_file!("prepare-unplug", "SKILL.md"),
     skill_file!("startle", "skill.toml"),
     skill_file!("startle", "SKILL.md"),
+    skill_file!("body-default-gaze", "skill.toml"),
+    skill_file!("body-default-gaze", "SKILL.md"),
+    skill_file!("body-energy", "skill.toml"),
+    skill_file!("body-energy", "SKILL.md"),
+    skill_file!("body-idle", "skill.toml"),
+    skill_file!("body-idle", "SKILL.md"),
+    skill_file!("body-look-at-name", "skill.toml"),
+    skill_file!("body-look-at-name", "SKILL.md"),
+    skill_file!("body-presence", "skill.toml"),
+    skill_file!("body-presence", "SKILL.md"),
+    skill_file!("body-rest-glance", "skill.toml"),
+    skill_file!("body-rest-glance", "SKILL.md"),
+    skill_file!("body-wake", "skill.toml"),
+    skill_file!("body-wake", "SKILL.md"),
     // Installed disabled (PRODUCT_SKILLS_OFF).
     skill_file_off!("light-out"),
     skill_file!("light-out", "SKILL.md"),

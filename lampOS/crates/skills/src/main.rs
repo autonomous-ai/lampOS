@@ -1230,19 +1230,17 @@ fn serve(
     let (woken, waker) = wake_pipe()?;
     let waker = Arc::new(waker);
     let (finished, done) = waking::<SkillEvent>(&waker);
-    let limits = if std::env::var("LAMP_OUTPUT_CAPS").is_ok_and(|value| value == "on") {
-        let local = options
-            .local_time
-            .clone()
-            .ok_or_else(|| io::Error::other("skill output limits require a local zone"))?;
-        Some(lamp_skills::limits::Client::start_with_clock_trust(
-            sockets.actions.clone(),
-            local,
-            options.trust_clock,
-        )?)
-    } else {
-        None
+    // Apply the product zone to output limits alone when a standalone
+    // invocation has no explicit local time for its other features.
+    let limits_zone = match &options.local_time {
+        Some(zone) => zone.clone(),
+        None => Arc::new(lamp_local_time::LocalTime::zone("system")?),
     };
+    let limits = lamp_skills::limits::Client::start_with_clock_trust(
+        sockets.actions.clone(),
+        limits_zone,
+        options.trust_clock,
+    )?;
     let (mut routines, rest_client) = {
         let (mut manager, client) = lamp_skills::routine::Manager::new(
             bus.clone(),
@@ -1696,9 +1694,7 @@ fn serve(
                 // cap declarations cannot be installed as one bounded set.
                 // The earlier asset scan still revokes changed media;
                 // refusing this replacement cannot restore those grants.
-                if let Some(limits) = &limits
-                    && let Err(error) = limits.replace(&skills)
-                {
+                if let Err(error) = limits.replace(&skills) {
                     eprintln!("lamp-skills: reload refused: {error}");
                     continue;
                 }

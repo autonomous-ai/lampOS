@@ -210,19 +210,9 @@ pub fn run_with_sink_resting(
     }
 }
 
-#[cfg(target_os = "linux")]
-pub fn run(mut link: WorkerChannels, controller_boot: BootId) -> io::Result<()> {
-    match lamp_ring::linux::open(controller_boot) {
-        Ok((ring, _configuration)) => {
-            run_guarded(link, controller_boot, ring, false, None, Senses::default())
-        }
-        Err(error) => report_start_failure(&mut link, error),
-    }
-}
-
 /// The bounded directed worker uses the same caps as the continuous worker.
 #[cfg(target_os = "linux")]
-pub fn run_with_caps(
+pub fn run(
     mut link: WorkerChannels,
     controller_boot: BootId,
     bus_root: Option<&std::path::Path>,
@@ -266,7 +256,6 @@ pub struct RingOptions<'a> {
     pub head_touch: bool,
     pub light_requests: bool,
     pub light_keep: Option<&'a std::path::Path>,
-    pub output_caps: bool,
 }
 
 /// Supervisor-only lifetime selection. This removes the finite test ceiling,
@@ -296,9 +285,8 @@ pub fn run_continuous(
         head_touch,
         light_requests,
         light_keep,
-        output_caps,
     } = options;
-    let caps = output_caps.then(|| open_caps(bus_root));
+    let caps = Some(open_caps(bus_root));
     let light = bus_root.and_then(|root| match RingLight::on_keeping(root, light_keep) {
         Ok((mut light, begins)) => {
             // Without them the ring still shows the person's light.

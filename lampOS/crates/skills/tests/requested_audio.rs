@@ -1438,7 +1438,6 @@ impl Service {
             .env_clear()
             .env("LAMP_REQUESTED_AUDIO", switch)
             .env("LAMP_SKILL_ROUTINES", if limits { "on" } else { "off" })
-            .env("LAMP_OUTPUT_CAPS", if limits { "on" } else { "off" })
             .env("LAMP_SKILLS_ASK", "skip")
             .env(package::ANY_ASKER, if voice { "on" } else { "" })
             .stdin(Stdio::null())

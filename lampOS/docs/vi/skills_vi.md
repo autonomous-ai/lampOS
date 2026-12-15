@@ -8407,3 +8407,40 @@ Test: `crates/skills/tests/it/store.rs`
 (`a_store_package_never_takes_a_name_the_developer_kit_pushed`),
 `crates/skills/tests/it/kit.rs` (`a_kit_push_never_takes_a_store_skills_name`,
 `a_kit_remove_racing_a_push_never_leaves_the_yes_behind`).
+
+
+## Giới hạn ánh sáng và âm lượng
+
+Skills luôn gửi các giới hạn của kỹ năng đã bật và được cấp quyền
+`output_limits` đến Actions qua socket riêng. Nếu không chỉ định múi giờ
+hoặc độ lệch UTC, riêng phần giới hạn dùng múi giờ hệ thống.
+Actions cần `--bus-root` và thư mục lưu trữ riêng, tách khỏi `--dir`.
+Bản cài đặt dùng `LAMP_OUTPUT_CAPS_DIR=/var/lib/lampos-output-caps`
+với quyền 0700. Tùy chọn `--caps-dir` được ưu tiên nếu có cả hai.
+
+Actions áp dụng giới hạn âm lượng và gửi toàn bộ trạng thái lên
+`output/caps` mỗi giây, kể cả khi không có giới hạn nào. Vòng đèn thông thường
+của Voice giữ tối đến khi nhận được bản tin hợp lệ. Khi mất liên lạc, vòng đèn
+vẫn giữ giới hạn đã nhận. Nếu có nhiều giới hạn, mức thấp nhất được áp dụng.
+
+## Bảy kỹ năng chuyển động lõi (#10529)
+
+Dịch vụ `lamp-skills` kiểm tra từng thư mục và quyền `body_reflex`.
+Thư viện `lamp-skills-reflexes` chạy các bảng đóng gói ngay trong tiến
+trình thân đèn, không đọc tệp hoặc chờ phản hồi trong nhịp 20 ms.
+Thân đèn giữ các động tác và giới hạn cơ học.
+
+- `body-wake` dùng vị trí gốc đã đo. `body-default-gaze` chỉ dùng
+  760 và 555 khi chưa có hiệu chuẩn riêng.
+- `body-look-at-name` lắng nghe 2 giây, cách hai lần gọi ít nhất 10 giây.
+  `body-rest-glance` nhận biểu cảm lúc nghỉ, nhường yêu cầu nhìn cụ thể.
+- `body-presence` giữ trạng thái có người khi vắng dưới 120 giây. Một lần
+  đến hoặc nói chuyện kéo dài thời gian đứng tối đa 900 giây. Tăng hai
+  mức hoạt động trong 120 giây rồi một mức trong 120 giây tiếp theo.
+- `body-energy` dùng mức 1 đến 5, mặc định 1. `body-idle` giữ cách chọn
+  ngẫu nhiên khoảng chờ 20–60 giây hoặc 40–180 giây theo cấu hình hiện diện,
+  điều chỉnh theo mức hoạt động.
+
+Đèn luôn nhường tay rồi trở lại, thả lỏng khi bị ép, bảo vệ khi quá tải và
+làm mát khi ngồi. Chế độ nhà máy không tự cử động. Sáu tùy chọn dòng lệnh
+cũ cho các hành vi này đã bỏ.

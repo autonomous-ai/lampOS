@@ -324,6 +324,8 @@ struct SkillFile {
     /// file and plays it as its reflex; here it is checked by Expression's
     /// own check, and the skill is never run.
     startle: Option<lamp_expression::startle::Startle>,
+    /// The body reads and runs its own reflexes. Check its definition here too.
+    body_reflex: Option<lamp_body::reflexes::Definition>,
     /// Local hours when the skill never starts itself.
     quiet: Option<QuietFile>,
     /// The most runs it starts itself a local day (#1685's nudges).
@@ -2116,8 +2118,14 @@ pub struct Permissions {
 /// so its runs ask nobody, the Policy or `LAMP_SKILLS_ASK`, and its steps
 /// are its rest alone, no light, sound or words; and `startle`, the glance
 /// at a sudden sound (#2822): its `[startle]` is the move Expression plays
-/// as a reflex, and the skill has nothing else.
-pub const CORE_GRANTS: [&str; 4] = ["onboarding", "prepare_unplug", "sleep", "startle"];
+/// as a reflex. Likewise `body_reflex` grants only a checked body definition.
+pub const CORE_GRANTS: [&str; 5] = [
+    "onboarding",
+    "prepare_unplug",
+    "sleep",
+    "startle",
+    "body_reflex",
+];
 
 /// An add-on's say grant, the one value of `[permissions] say`: its words
 /// reach the voice quoted and untrusted, never as an instruction.
@@ -4589,6 +4597,21 @@ pub fn load_with(dir: &Path, present: bool) -> Result<Skill, String> {
     let manifest_text = read("skill.toml")?;
     let mut table: toml::Table =
         toml::from_str(&manifest_text).map_err(|error| format!("skill.toml: {error}"))?;
+    // A body reflex is configuration only. Check the original keys before
+    // expanding [present] so an overlay cannot attach a trigger or steps.
+    if table.contains_key("body_reflex")
+        && (table.keys().any(|key| {
+            !matches!(
+                key.as_str(),
+                "needs" | "kind" | "version" | "permissions" | "body_reflex"
+            )
+        }) || table
+            .get("permissions")
+            .and_then(toml::Value::as_table)
+            .is_none_or(|p| p.len() != 1 || !p.contains_key("core")))
+    {
+        return Err("[body_reflex] takes only needs, kind, version and [permissions] core".into());
+    }
     let texts = (description_text.as_str(), manifest_text.as_str());
     let read_file = |table: toml::Table| {
         toml::Value::Table(table)
@@ -4645,6 +4668,9 @@ fn manifest(
     }
     let kind = SkillKind::read(file.kind.as_deref())?;
     file.permissions.check_core(kind)?;
+    if file.permissions.grants("body_reflex") && file.body_reflex.is_none() {
+        return Err("the body_reflex grant requires [body_reflex]".into());
+    }
     file.permissions.check_say(kind)?;
     if kind == SkillKind::Addon {
         addon_file(&file, file.trigger.is_none())?;
@@ -4766,6 +4792,14 @@ fn manifest(
                 );
             }
         }
+    } else if let Some(definition) = &file.body_reflex {
+        if file.permissions.core != ["body_reflex"]
+            || file.needs != ["body"]
+            || file.version.as_deref() != Some("1.0.0")
+        {
+            return Err(r#"[body_reflex] requires core = ["body_reflex"], needs = ["body"] and version = "1.0.0""#.into());
+        }
+        lamp_body::reflexes::validate(&name, definition)?;
     } else if file.permissions.grants("startle") {
         // The startle (#2822) is Expression's reflex: its move is this
         // file's `[startle]`, and lamp-skills never runs it.

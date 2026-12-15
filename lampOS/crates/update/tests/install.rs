@@ -3801,10 +3801,18 @@ fn the_product_runs_bedtime_and_morning_with_its_night_caps() {
     let bedtime = lamp_skills::load(&lamp.on("/var/lib/lampOS/skills/bedtime-morning")).unwrap();
     assert!(bedtime.enabled, "Bedtime and Morning is installed off");
     assert!(bedtime.permissions.output_limits);
-    for name in [
-        "lamp-actions.service",
-        "lamp-skills.service",
-        "lamp-voice.service",
+    for (name, required) in [
+        ("lamp-actions.service", "--bus-root /run/lampos-bus"),
+        (
+            "lamp-skills.service",
+            "--actions-socket /run/lampos-actions/call.sock",
+        ),
+        ("lamp-skills.service", "--zone system"),
+        (
+            "lamp-voice.service",
+            "Environment=LAMP_BUS_ROOT=/run/lampos-bus",
+        ),
+        ("lamp-voice.service", "Environment=LAMP_BUS=on"),
     ] {
         let unit = install::PRODUCT
             .iter()
@@ -3812,8 +3820,10 @@ fn the_product_runs_bedtime_and_morning_with_its_night_caps() {
             .unwrap()
             .1;
         assert!(
-            section(unit, "Service").contains(&"Environment=LAMP_OUTPUT_CAPS=on"),
-            "{name} lacks LAMP_OUTPUT_CAPS=on"
+            section(unit, "Service")
+                .iter()
+                .any(|line| line.contains(required)),
+            "{name} lacks {required}"
         );
     }
 }
@@ -5022,28 +5032,6 @@ fn product_routine_state_is_private_persistent_and_its_switches_owned() {
         );
         assert!(Path::new(path).starts_with(format!("/var/lib/{directory}")));
     }
-    // Bedtime and Morning's
-    // night caps are on in Actions, Skills and the voice (#5753).
-    for (unit, text) in install::PRODUCT {
-        for line in section(text, "Service") {
-            assert_eq!(
-                line == "Environment=LAMP_OUTPUT_CAPS=on",
-                line.contains("LAMP_OUTPUT_CAPS=on"),
-                "{unit}: {line}"
-            );
-            if line.contains("LAMP_OUTPUT_CAPS=on") {
-                assert!(
-                    [
-                        "lamp-actions.service",
-                        "lamp-skills.service",
-                        "lamp-voice.service"
-                    ]
-                    .contains(unit),
-                    "{line}"
-                );
-            }
-        }
-    }
     // Health and crash reports are on in Cloud, which sends them only after
     // the person's yes, and in the voice, which can only stop them (#2862).
     // No other product unit sets the switch.
@@ -5056,28 +5044,12 @@ fn product_routine_state_is_private_persistent_and_its_switches_owned() {
         assert_eq!(on, owner, "{unit}");
         assert_eq!(mentioned, owner, "{unit}");
     }
-    // Actions needs no caps path while off, and the product's new argument
-    // alone must not open persistent storage or opt into the cap service.
     let caps = Path::new("/var/lib/lampos-output-caps");
     let bus = Path::new("/run/lampos-bus");
-    assert!(
-        lamp_actions::caps_service::Config::configured(None, None, None)
-            .unwrap()
-            .is_none()
-    );
-    assert!(
-        lamp_actions::caps_service::Config::configured(None, Some(caps), Some(bus))
-            .unwrap()
-            .is_none()
-    );
-    assert!(
-        lamp_actions::caps_service::Config::configured(
-            Some(std::ffi::OsStr::new("on")),
-            None,
-            Some(bus)
-        )
-        .is_err()
-    );
+    let config = lamp_actions::caps_service::Config::configured(Some(caps), Some(bus)).unwrap();
+    assert_eq!(config.directory, caps);
+    assert_eq!(config.bus_root, bus);
+    assert!(lamp_actions::caps_service::Config::configured(None, Some(bus)).is_err());
 }
 
 /// An install takes the units from the updater's own build and the binaries
