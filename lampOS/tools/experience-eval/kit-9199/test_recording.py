@@ -41,41 +41,27 @@ class RecordingTests(unittest.TestCase):
         self.assertNotIn("voice", records[1])
         self.assertNotIn("private-canary", json.dumps(records))
 
-    def test_b_keeps_both_component_boundaries(self):
+    def test_b_says_call_and_question_as_one_line_in_one_voice(self):
+        # 20631+ (the Lead, 14 Dec): a bare call is silent by design and the line must follow within 5 s in the
+        # caller's voice, so B is one utterance, scored once, with no sleep between call and question.
         records = []
         with ExitStack() as stack:
             for name in ("quiet_gap", "mark", "log"):
                 stack.enter_context(patch.object(runner, name))
-            stack.enter_context(patch.object(runner.time, "sleep"))
+            sleep = stack.enter_context(patch.object(runner.time, "sleep"))
             stack.enter_context(patch.object(runner.scenes, "VOICES", ["voice-canary"]))
             stack.enter_context(patch.object(runner.scenes, "PAUSE_CALLS", [("one two", "three four five")]))
-            stack.enter_context(patch.object(runner, "say", side_effect=[(100, 101), (104, 106)]))
+            say = stack.enter_context(patch.object(runner, "say", side_effect=[(100, 104)]))
             stack.enter_context(patch.object(runner, "outcome_after", return_value=None))
-            runner.play(argparse.Namespace(scenes="B", pause=3), 0, records)
-        self.assertEqual([r["role"] for r in records], ["call", "question"])
-        self.assertEqual([r["scored"] for r in records], [False, True])
-        self.assertEqual(records[1]["call_start"], 100)
-        self.assertEqual(records[1]["call_end"], 101)
-        self.assertEqual(records[1]["question_start"], 104)
-        self.assertEqual([r["word_count"] for r in records], [2, 3])
+            runner.play(argparse.Namespace(scenes="B", pause=None), 0, records)
+        self.assertEqual([c.args for c in say.call_args_list], [("one two three four five", "voice-canary")])
+        sleep.assert_not_called()
+        self.assertEqual([r["role"] for r in records], ["question"])
+        self.assertEqual([r["scored"] for r in records], [True])
+        self.assertEqual((records[0]["call_start"], records[0]["call_end"], records[0]["question_start"]), (100, 100, 100))
+        self.assertEqual(records[0]["word_count"], 5)
         self.assertNotIn("voice-canary", json.dumps(records))
         self.assertEqual(len(score.score_played([], records, 0)["lines"]), 1)
-
-    def test_b_pauses_cycle_by_index_unless_one_is_given(self):
-        # #10173 (the PM's point 5): B's pauses straddle 2.5 s, the same by index in both arms; G keeps 2.0 s.
-        for given, want in ((None, [1.5, 2.5, 3.5, 4.5, 1.5]), (3.0, [3.0] * 5)):
-            records = []
-            with ExitStack() as stack:
-                for name in ("quiet_gap", "mark", "log"):
-                    stack.enter_context(patch.object(runner, name))
-                sleep = stack.enter_context(patch.object(runner.time, "sleep"))
-                stack.enter_context(patch.object(runner.scenes, "PAUSE_CALLS", [("Hey Lamp.", "What is one plus one?")] * 5))
-                stack.enter_context(patch.object(runner, "say", side_effect=[(i, i + 1) for i in range(10)]))
-                stack.enter_context(patch.object(runner, "outcome_after", return_value=None))
-                runner.play(argparse.Namespace(scenes="B", pause=given), 0, records)
-            with self.subTest(given=given):
-                self.assertEqual([c.args[0] for c in sleep.call_args_list], want)
-                self.assertEqual([r["pause_s"] for r in records if r["role"] == "question"], want)
 
     def test_c_plays_every_follow_up_and_scores_its_seeds(self):
         # Core Loop, 11 Dec (#10173): C is 12 a block by design. A seed not answered no longer skips its chain; the

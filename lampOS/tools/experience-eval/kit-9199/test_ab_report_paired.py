@@ -95,6 +95,23 @@ class PairedTests(unittest.TestCase):
         a["journal_capture_complete"] = True
         self.assertEqual(ab_report.paired([(a, b)])["hold"]["b_only"], 1)
 
+    def test_two_whole_builds_are_ok_only_with_build_arms_and_one_build_each(self):
+        # #10671: arm A on 20631, arm B on 20760; refused unless AB_BUILD_ARMS=1, and an arm on two builds still is.
+        def ok(names, env):
+            with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, env, clear=False), \
+                    mock.patch.object(ab_report, "arm_summary", return_value={}), \
+                    mock.patch.object(ab_report.bad_moments, "compare", return_value={}), \
+                    mock.patch.object(ab_report, "paired", return_value={}):
+                for n in names:
+                    with open(os.path.join(d, n), "w") as f:
+                        json.dump({"lines": [], "bad_moments": {}}, f)
+                return ab_report.report(d)["ok"]
+        apart = ["20631-ab-A1-20261215-1330.json", "20760-ab-B1-20261215-1410.json"]
+        mixed = apart + ["20760-ab-A2-20261215-1450.json", "20760-ab-B2-20261215-1530.json"]
+        self.assertFalse(ok(apart, {"AB_BUILD_ARMS": ""}))
+        self.assertTrue(ok(apart, {"AB_BUILD_ARMS": "1"}))
+        self.assertFalse(ok(mixed, {"AB_BUILD_ARMS": "1"}))
+
 
 if __name__ == "__main__":
     unittest.main()

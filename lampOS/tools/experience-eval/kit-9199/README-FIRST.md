@@ -172,6 +172,12 @@ One baseline night run on a team lamp: scenes A-E on the installed build, nothin
 `--judge-answers`: the Mac's microphone is never opened, answer correctness stays unknown), played with `say` from the
 Mac beside the lamp at volume 70; with `EMPTY_ROOM=1` also `diagnostics.py`'s blocks (no microphone).
 
+`row-build-arms.sh` (#10671) compares two whole builds instead of a switch: before each block it puts the lamp on the
+arm's build (Fifth's `restore-stable-lamp.sh`) and pins its feed there (`feedhold.sh`), runs one plain `row-9784.sh`
+block of every scene, and at the end puts the lamp back on the build and feed it was found on. Each pair's order is
+drawn at random into `order.txt`; `PREP=1` draws it and makes only the first install (silent, before a nap). The blocks
+are scored by `ab_report.py` with `AB_BUILD_ARMS=1`, which accepts one build per arm.
+
 `AB=1` (the night of 8 Dec on Finn, lamp-b028, installed stable 18533; the Lead 18:04) runs the interleaved A/B
 instead: blocks A, B, A, B ... (`PAIRS`, default 2) of scenes A-E, one `run.py` run each, on one lamp in one session.
 Arm A is the installed build as is; arm B adds the `AB_B` config at the top of `row-9784.sh` (pinned in the kit sha):
