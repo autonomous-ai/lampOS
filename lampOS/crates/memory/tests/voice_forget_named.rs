@@ -15,6 +15,7 @@ use lamp_memory::{
 use lamp_voice::remember::{
     Carry, DaysClient, FORGET, REMEMBER, forget_about_on, forget_all_on, named_forget_with,
 };
+use lamp_voice::{app_context::now_ms, local_time::system, remember::dates};
 use serde_json::{Value, json};
 use std::{
     fs::{self, DirBuilder},
@@ -196,6 +197,7 @@ fn a_forget_that_names_a_thing_removes_only_it_and_never_the_newest_kept_line() 
         let client = DaysClient::new(fixture.socket.clone()).unwrap();
         let carry = Carry::default();
         remember(&client, Some(MAI), wedding, &carry);
+        let wedding: &str = &dates::keep_text(wedding, now_ms(), system(), dates::rules());
         let mut both = [colour, wedding];
         both.sort();
         assert_eq!(listed(&fixture.socket, Some(MAI)), both, "{name}");
