@@ -1701,7 +1701,6 @@ fn the_product_keeps_nothing_personal_while_nobody_is_known() {
         "Environment=LAMP_MEMORY_SOCKET=/run/lampos-memory/memory.sock",
         "Environment=LAMP_MEMORY_PERSONAL_NEEDS_FACE=on",
         "Environment=LAMP_MEMORY_ROOM_NOT_ASKER=on",
-        "Environment=LAMP_MEMORY_FORGET_ASKS=on",
     ] {
         assert!(service.contains(&line), "the voice lacks {line}");
     }
@@ -2224,41 +2223,6 @@ fn the_product_keeps_no_unsure_line_and_asks_nothing() {
     );
 }
 
-/// "Forget that" right after a keep forgets that keep in the product
-/// (C88, #5022): the memory owner's call on 5 Nov, after lamp-06c1 answered
-/// a bare "forget that" after the umbrella keep in words two days running.
-#[test]
-fn the_product_forgets_what_was_just_kept() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "lamp-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    assert!(
-        service.contains(&"Environment=LAMP_MEMORY_FORGET_JUST_KEPT=on"),
-        "the voice lacks LAMP_MEMORY_FORGET_JUST_KEPT"
-    );
-}
-
-/// A forget asked drops what the conversation said before it in the product
-/// (#10166): on lamp-9adf, 11 Dec, two forgets that never reached the memory
-/// left a code said a minute before in the thread, and it was likely told back
-/// from it (not proven: the lamp's journal no longer has the run).
-#[test]
-fn the_product_forget_drops_the_talk() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "lamp-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    assert!(
-        service.contains(&"Environment=LAMP_MEMORY_FORGET_DROPS_TALK=on"),
-        "the voice lacks LAMP_MEMORY_FORGET_DROPS_TALK"
-    );
-}
-
 /// A recall turn's exchange is kept in the product (#9797): a finished
 /// exchange waits briefly for a busy context (`LAMP_MEMORY_EXCHANGE_WAIT`)
 /// and the next session opens fresh before the 64-source bound
@@ -2328,24 +2292,21 @@ fn the_product_keeps_no_apps_fact_until_the_memory_corpus_gain() {
     );
 }
 
-/// The memory's corrections, forget-about and recall v2 are on in the
-/// product (#2510, #2176): each passed its check on lamp-06c1 on 4 Nov
-/// (build 10012): "green now, not violet" with `replaces`, both bicycle
-/// things forgotten with the coffee kept, and "last week" a span answer.
+/// The memory's corrections are on in the product (#2510): it passed its
+/// check on lamp-06c1 on 4 Nov (build 10012), "green now, not violet" with
+/// `replaces`.
 #[test]
-fn the_product_corrects_forgets_about_and_recalls_by_span() {
+fn the_product_corrects_what_it_keeps() {
     let voice = install::PRODUCT
         .iter()
         .find(|(unit, _)| *unit == "lamp-voice.service")
         .unwrap()
         .1;
     let service = section(voice, "Service");
-    for line in [
-        "Environment=LAMP_MEMORY_REPLACES=on",
-        "Environment=LAMP_MEMORY_FORGET_ABOUT=on",
-    ] {
-        assert!(service.contains(&line), "the voice lacks {line}");
-    }
+    assert!(
+        service.contains(&"Environment=LAMP_MEMORY_REPLACES=on"),
+        "the voice lacks LAMP_MEMORY_REPLACES"
+    );
 }
 
 /// The linked services' sends are held to the owner's voice (Queue #4710):

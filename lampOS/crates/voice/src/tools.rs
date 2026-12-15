@@ -838,7 +838,7 @@ pub fn uncut(settings: &Settings) -> (Vec<Tool>, Vec<String>, BTreeSet<String>) 
 /// ([`crate::second_provider::MOST_DESCRIPTION_BYTES`], #8756).
 /// Taken up to Live's 32 there, each function more of the voice's own
 /// pushed one of the lamp's own actions out of every chat request, with
-/// room to spare (25 Oct: `LAMP_MEMORY_FORGET_ALL`'s `forget_everything`
+/// room to spare (25 Oct: forget-all's `forget_everything`
 /// and `LAMP_REPORTS`' two left `snooze_reminder` out).
 pub fn uncut_within(
     settings: &Settings,
@@ -3118,7 +3118,7 @@ fn run_call_routed(
                 renaming.answered(&told.0, replaced.as_deref());
             }
             // "Forget my face" by the known person whose line it is: their
-            // memory goes with it (`LAMP_MEMORY_FORGET_ALL`, #2850).
+            // memory goes with it (#2850).
             let told = match lease {
                 Some(lease) if call.name == crate::known_faces::FORGET && person.is_some() => {
                     crate::remember::forget_face_memory(told, lease, deadline)
@@ -8841,7 +8841,7 @@ mod tests {
     /// names (`{"about": …}`) runs on their heard "Yes." exactly as held,
     /// never read again from the yes's own words, so its `about` is kept
     /// and the memory is asked to forget that thing, not which.
-    /// On the Days memory with `LAMP_MEMORY_FORGET_ABOUT`, as in the product,
+    /// On the Days memory with forget-about on, as in the product,
     /// in a child process of its own (the Days client is once per process).
     #[test]
     fn a_held_named_forget_run_on_a_heard_yes_keeps_its_about() {
@@ -9183,7 +9183,7 @@ mod tests {
     const AGREED_DAYS_CHILD: &str = "LAMP_VOICE_TEST_AGREED_DAYS_CHILD";
 
     /// The agreed forget by id runs as `forget {id}` only with the Days
-    /// memory and `LAMP_MEMORY_FORGET_ALL` on, as in the product; without
+    /// memory and forget-all on, as in the product; without
     /// them a `source_id` forget is the old memory's `forget_last`. Both are
     /// set once per process, so the test `name` runs again in a child
     /// process of its own with them on, its memory on the socket this gives

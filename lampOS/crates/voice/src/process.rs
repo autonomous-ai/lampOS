@@ -1604,10 +1604,6 @@ fn worker_command(
             role,
             var(crate::remember::EVENTS_ENVIRONMENT).as_deref(),
         ))
-        .envs(memory_forget_all_worker_environment(
-            role,
-            var(crate::remember::FORGET_ALL_ENVIRONMENT).as_deref(),
-        ))
         .envs(memory_journal_resumes_worker_environment(
             role,
             var(crate::remember::JOURNAL_RESUMES_ENVIRONMENT).as_deref(),
@@ -1696,18 +1692,6 @@ fn worker_command(
             role,
             var(crate::follows_face::ENVIRONMENT).as_deref(),
         ))
-        .envs(memory_forget_about_worker_environment(
-            role,
-            var(crate::remember::FORGET_ABOUT_ENVIRONMENT).as_deref(),
-        ))
-        .envs(memory_forget_just_kept_worker_environment(
-            role,
-            var(crate::remember::FORGET_JUST_KEPT_ENVIRONMENT).as_deref(),
-        ))
-        .envs(memory_forget_drops_talk_worker_environment(
-            role,
-            var(crate::second_provider::FORGET_DROPS_TALK_ENVIRONMENT).as_deref(),
-        ))
         .envs(memory_room_not_asker_worker_environment(
             role,
             var(crate::remember::ROOM_NOT_ASKER_ENVIRONMENT).as_deref(),
@@ -1780,10 +1764,6 @@ fn worker_command(
         .envs(memory_replaces_worker_environment(
             role,
             var(crate::remember::REPLACES_ENVIRONMENT).as_deref(),
-        ))
-        .envs(memory_forget_asks_worker_environment(
-            role,
-            var(crate::remember::FORGET_ASKS_ENVIRONMENT).as_deref(),
         ))
         .envs(told_dates_worker_environment(
             role,
@@ -2166,50 +2146,6 @@ fn memory_rules_worker_environment(
         .then_some((crate::rules::ENVIRONMENT, "on"))
 }
 
-// Forgetting that reaches everything (#1693), passed the same narrow way:
-// the exact `on`, to the two routes that offer the memory's functions, as the
-// Days store's own switch is. The second route starts the same Days client;
-// without it there, "forget that" and "forget everything" ran as before
-// #1723 on the new flow (twelve-P2).
-fn memory_forget_all_worker_environment(
-    role: &str,
-    value: Option<&std::ffi::OsStr>,
-) -> Option<(&'static str, &'static str)> {
-    (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
-        .then_some((crate::remember::FORGET_ALL_ENVIRONMENT, "on"))
-}
-
-// Forgetting what a thing was about (#2176), passed the same narrow way, to
-// the same two routes as forgetting everything.
-fn memory_forget_about_worker_environment(
-    role: &str,
-    value: Option<&std::ffi::OsStr>,
-) -> Option<(&'static str, &'static str)> {
-    (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
-        .then_some((crate::remember::FORGET_ABOUT_ENVIRONMENT, "on"))
-}
-
-// A bare "forget that" right after the person's own keep forgets that keep
-// (C88, #5022), passed the same narrow way, to the same two routes.
-fn memory_forget_just_kept_worker_environment(
-    role: &str,
-    value: Option<&std::ffi::OsStr>,
-) -> Option<(&'static str, &'static str)> {
-    (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
-        .then_some((crate::remember::FORGET_JUST_KEPT_ENVIRONMENT, "on"))
-}
-
-// A forget they asked for, refused before the memory, drops the
-// conversation's thread (#10166), passed the same narrow way, to the second
-// route alone, the one that refuses it (`second_provider::one_face_refused`).
-fn memory_forget_drops_talk_worker_environment(
-    role: &str,
-    value: Option<&std::ffi::OsStr>,
-) -> Option<(&'static str, &'static str)> {
-    (role == "second" && value == Some(std::ffi::OsStr::new("on")))
-        .then_some((crate::second_provider::FORGET_DROPS_TALK_ENVIRONMENT, "on"))
-}
-
 // Journalling resumed with a fresh session (#2176 row 1b), passed the same
 // narrow way: the exact `on`, to the two routes whose Days client stops and
 // resumes it.
@@ -2579,17 +2515,6 @@ fn memory_replaces_worker_environment(
 ) -> Option<(&'static str, &'static str)> {
     (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
         .then_some((crate::remember::REPLACES_ENVIRONMENT, "on"))
-}
-
-// A forget that found nothing asks about a kept thing near misheard words,
-// passed the same narrow way: the exact `on`, to the two routes that run
-// `remember` (each reads it in `remember::start`).
-fn memory_forget_asks_worker_environment(
-    role: &str,
-    value: Option<&std::ffi::OsStr>,
-) -> Option<(&'static str, &'static str)> {
-    (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
-        .then_some((crate::remember::FORGET_ASKS_ENVIRONMENT, "on"))
 }
 
 // A told line's relative day words dated as recall reads it back, passed
@@ -3567,10 +3492,6 @@ mod tests {
                 ["provider", "second"].as_slice(),
             ),
             (
-                crate::remember::FORGET_ASKS_ENVIRONMENT,
-                ["provider", "second"].as_slice(),
-            ),
-            (
                 crate::remember::dates::TOLD_ENVIRONMENT,
                 ["provider", "second"].as_slice(),
             ),
@@ -3894,12 +3815,6 @@ mod tests {
                         "LAMP_MEMORY_EVENTS",
                         ["provider", "second"].as_slice(),
                     ),
-                    // So does forgetting everything (#1693).
-                    (
-                        memory_forget_all_worker_environment,
-                        "LAMP_MEMORY_FORGET_ALL",
-                        ["provider", "second"].as_slice(),
-                    ),
                     (
                         memory_strength_worker_environment,
                         "LAMP_MEMORY_STRENGTH",
@@ -4029,12 +3944,6 @@ mod tests {
                         "LAMP_MEMORY_REPLACES",
                         ["provider", "second"].as_slice(),
                     ),
-                    // A forget that found nothing asks about a near kept thing.
-                    (
-                        memory_forget_asks_worker_environment,
-                        "LAMP_MEMORY_FORGET_ASKS",
-                        ["provider", "second"].as_slice(),
-                    ),
                     // Memory keyed on the eyes' stable id (#2176).
                     (
                         memory_stable_id_worker_environment,
@@ -4045,24 +3954,6 @@ mod tests {
                     (
                         memory_follows_face_worker_environment,
                         "LAMP_MEMORY_FOLLOWS_FACE",
-                        ["second"].as_slice(),
-                    ),
-                    // And forgetting by what it is about (#2176).
-                    (
-                        memory_forget_about_worker_environment,
-                        "LAMP_MEMORY_FORGET_ABOUT",
-                        ["provider", "second"].as_slice(),
-                    ),
-                    // And "forget that" right after a keep (C88).
-                    (
-                        memory_forget_just_kept_worker_environment,
-                        "LAMP_MEMORY_FORGET_JUST_KEPT",
-                        ["provider", "second"].as_slice(),
-                    ),
-                    // And a refused forget they asked for dropping the thread (#10166).
-                    (
-                        memory_forget_drops_talk_worker_environment,
-                        "LAMP_MEMORY_FORGET_DROPS_TALK",
                         ["second"].as_slice(),
                     ),
                     // The room's kept things as someone's (#2176): both routes.
@@ -4398,12 +4289,8 @@ mod tests {
                     "LAMP_HISTORY_FORGET",
                     "LAMP_MEMORY_DAYS",
                     crate::rules::ENVIRONMENT,
-                    crate::remember::FORGET_ALL_ENVIRONMENT,
                     crate::remember::ROOM_NOT_ASKER_ENVIRONMENT,
                     crate::remember::needs_face::ENVIRONMENT,
-                    crate::remember::FORGET_ABOUT_ENVIRONMENT,
-                    crate::remember::FORGET_JUST_KEPT_ENVIRONMENT,
-                    crate::second_provider::FORGET_DROPS_TALK_ENVIRONMENT,
                     crate::remember::JOURNAL_RESUMES_ENVIRONMENT,
                     crate::remember::asked::ENVIRONMENT,
                     crate::tools::schedule_asked::ENVIRONMENT,
@@ -4442,7 +4329,6 @@ mod tests {
                     crate::keep_quietly::ENVIRONMENT,
                     crate::remember::REMEMBER_ONCE_ENVIRONMENT,
                     crate::remember::REPLACES_ENVIRONMENT,
-                    crate::remember::FORGET_ASKS_ENVIRONMENT,
                     crate::remember::dates::TOLD_ENVIRONMENT,
                     crate::remember::dates::NEXT_WEEK_ENVIRONMENT,
                     lamp_msgs::known::ENVIRONMENT,
@@ -4654,10 +4540,6 @@ mod tests {
                     "LAMP_MEMORY_DAYS=on",
                     "LAMP_MEMORY_DAY_LINES_NO_WORD=on",
                     "LAMP_MEMORY_EVENTS=on",
-                    "LAMP_MEMORY_FORGET_ABOUT=on",
-                    "LAMP_MEMORY_FORGET_ALL=on",
-                    "LAMP_MEMORY_FORGET_ASKS=on",
-                    "LAMP_MEMORY_FORGET_JUST_KEPT=on",
                     "LAMP_MEMORY_JOURNAL_RESUMES=on",
                     "LAMP_MEMORY_KEEP_HEARD=on",
                     "LAMP_MEMORY_NIGHTLY=on",
@@ -4757,11 +4639,6 @@ mod tests {
                     "LAMP_MEMORY_EVENTS=on",
                     "LAMP_MEMORY_EXCHANGE_WAIT=on",
                     "LAMP_MEMORY_FOLLOWS_FACE=on",
-                    "LAMP_MEMORY_FORGET_ABOUT=on",
-                    "LAMP_MEMORY_FORGET_ALL=on",
-                    "LAMP_MEMORY_FORGET_ASKS=on",
-                    "LAMP_MEMORY_FORGET_DROPS_TALK=on",
-                    "LAMP_MEMORY_FORGET_JUST_KEPT=on",
                     "LAMP_MEMORY_GUEST_MARKED=on",
                     "LAMP_MEMORY_HITS_JOURNAL=on",
                     "LAMP_MEMORY_HITS_MEANING=on",

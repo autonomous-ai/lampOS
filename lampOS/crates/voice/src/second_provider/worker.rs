@@ -4587,13 +4587,9 @@ pub fn serve(
     }
     // A keep the round right after it doubts is taken back and held for
     // their yes (`LAMP_MEMORY_DOUBT_UNDOES`, C37). It forgets by id, so it
-    // needs `LAMP_MEMORY_FORGET_ALL` and the Days memory.
+    // needs the Days memory.
     if crate::remember::doubted::undoes_on() {
-        let by_id = crate::remember::days_from_environment()
-            && std::env::var(crate::remember::FORGET_ALL_ENVIRONMENT)
-                .ok()
-                .as_deref()
-                == Some("on");
+        let by_id = crate::remember::days_from_environment();
         if by_id {
             eprintln!(
                 "lamp-voice second: a keep the round after it doubts is taken back, kept again on their yes ({})",
@@ -4601,9 +4597,8 @@ pub fn serve(
             );
         } else {
             eprintln!(
-                "lamp-voice second: a doubted keep is not taken back: {} needs the Days memory and {}",
-                crate::remember::doubted::UNDOES_ENVIRONMENT,
-                crate::remember::FORGET_ALL_ENVIRONMENT
+                "lamp-voice second: a doubted keep is not taken back: {} needs the Days memory",
+                crate::remember::doubted::UNDOES_ENVIRONMENT
             );
         }
         engine = engine.undoing_doubted_keeps(by_id);
@@ -30883,7 +30878,6 @@ mod memory_switches {
                 ])
                 .env(CHILD, "1")
                 .env(crate::remember::DAYS_ENVIRONMENT, "on")
-                .env(crate::remember::FORGET_ALL_ENVIRONMENT, "on")
                 .env(crate::remember::THREADS_ENVIRONMENT, "on")
                 .env(crate::rules::ENVIRONMENT, "on")
                 .output()

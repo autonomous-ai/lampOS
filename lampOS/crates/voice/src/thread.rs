@@ -1510,7 +1510,7 @@ impl Thread {
 
     /// [`Self::forget`] without the waiting service write: the thread and
     /// the running notes only, for a forget refused before the memory
-    /// (`LAMP_MEMORY_FORGET_DROPS_TALK`, #10166), whose voice may not be the
+    /// (`second_provider::refused_forget_drops`, #10166), whose voice may not be the
     /// owner's who asked for that write.
     pub fn forget_talk(&mut self) {
         crate::conversation_summary::forget_all();
