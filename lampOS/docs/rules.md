@@ -7,7 +7,6 @@ Tests in pending rows are acceptance cases. No real-person runs are claimed here
 
 | Component | Decision and reason | Limits | Source under lampOS | Test |
 |---|---|---|---|---|
-| `language_asked` | Change the spoken language or voice on request and report the helper's result | Three changes per ten minutes, voice requires chosen voice | `crates/voice/src/language_asked.rs` | `a_refusal_or_no_helper_is_never_told_as_done` |
 | `for_me` | Admit a call, follow-up or touch using the speech start time | 20 s after words, 15 s after an unanswered call | `crates/voice/src/for_me.rs` | `only_an_answer_renews_the_twenty_seconds` |
 | `barge_in` | Interrupt playback and active work together. Stop clears the unanswered call. Audible words renew the 20 s window and sleep mutes | One path, no reply to an empty interruption | `crates/voice/src/barge_in.rs` | `stop_checks_for_work_once_over_playback_or_in_quiet` |
 | `sentence` | Keep first words, end a sentence and reject playback echo using the signal | Score after 200 ms quiet, confident end 400 ms, fallback 600 ms, bound 1,200 ms, pre-roll ≤1,600 ms | `crates/voice/src/sentence.rs` | `matched_playback_is_silent_and_overlap_survives` |
@@ -27,6 +26,7 @@ Tests in pending rows are acceptance cases. No real-person runs are claimed here
 | `safety` | Keep reach, speed, load and cooling limits with the body | Always active, no extra tick | [Pending #10842 · body/src/bin/lamp-body.rs](https://github.com/autonomous-ai/lampOS/blob/1c068417d3/lampOS/crates/body/src/bin/lamp-body.rs) | `the_lease_door_refuses_a_look_while_the_base_is_limp` |
 | `light_skills` | Choose eye, ring and motion behaviours at existing frame boundaries | 3 s away before arrival, no extra ticks | [Pending #10840 · skills/src/reflex](https://github.com/autonomous-ai/lampOS/tree/0a1a47c10c/lampOS/crates/skills/src/reflex) | `orbit_and_decline_match_the_product_trace` |
 | `status` | Map status to light or sound and restore after expiry | Audio cue 1.5 s first, 1 s later, update cycle 10 s, save interval 1 s, refresh 10 s, hold 15 s, reset blink 500 ms | [Pending #10840 · expression/src/status.rs](https://github.com/autonomous-ai/lampOS/blob/0a1a47c10c/lampOS/crates/expression/src/status.rs) | `setup_and_reset_do_not_overlap` |
+| `language_asked` | Send a language or voice change asked at the lamp to the setup helper, and tell it as done only when the helper says done. A refusal, an odd answer, no answer or no helper is told as not changed | Heard lines only, never typed or from a skill, not during onboarding. At most 3 changes in 10 min, counted across restarts. Helper waited 15 s. To fold into `tool_result` | `crates/voice/src/language_asked.rs` | `a_refusal_or_no_helper_is_never_told_as_done` |
 
 The [tool-use probe](https://github.com/autonomous-ai/lampOS/pull/10833)
 checks 160 requests for tools and 40 plain-chat controls. Up to 40 simulated
