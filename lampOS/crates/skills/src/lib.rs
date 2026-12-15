@@ -32,6 +32,7 @@ macro_rules! eprintln {
 }
 
 pub mod addon;
+pub mod app_account;
 pub mod app_package;
 pub mod app_views;
 pub mod clock;

@@ -4270,6 +4270,7 @@ mod tests {
             remember: true,
             net: false,
             doctor: Default::default(),
+            account: Vec::new(),
         };
         let gates = shared.remember_gates(&coach);
         assert!(gates.on && gates.granted && gates.private);
@@ -4295,6 +4296,7 @@ mod tests {
             remember: true,
             net: false,
             doctor: Default::default(),
+            account: Vec::new(),
         }
     }
 
@@ -4340,6 +4342,7 @@ mod tests {
             remember: false,
             net: false,
             doctor: Default::default(),
+            account: Vec::new(),
             ..gym_coach()
         };
         assert_eq!(
@@ -4492,6 +4495,7 @@ mod tests {
             remember: true,
             net: false,
             doctor: Default::default(),
+            account: Vec::new(),
         };
         assert!(shared.remember_gates(&coach).forgetting);
         // Memory comes back: the facts go with no second remove.

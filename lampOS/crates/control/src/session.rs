@@ -4402,6 +4402,7 @@ mod tests {
             remember: false,
             net: false,
             doctor: Default::default(),
+            account: Vec::new(),
         }
     }
 

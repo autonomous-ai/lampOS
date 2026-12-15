@@ -344,7 +344,8 @@ fn grants_are_the_doors_fourteen_and_nothing_else() {
             changed(move |m, _| m["grants"] = json!([grant, "hear"])).is_ok()
                 || grant == "hear"
                 || grant == "turns"
-                || grant == "report",
+                || grant == "report"
+                || grant == "account",
             "{grant}"
         );
     }
@@ -726,12 +727,55 @@ fn the_name_rules_are_the_texts_and_a_clip_may_be_quiet() {
     assert!(!app_package::app_name_ok(&"a".repeat(25)));
     assert!(!app_package::app_name_ok("-a"));
     assert!(!app_package::app_name_ok("a_b"));
-    assert_eq!(app_package::GRANTS.len(), 18);
+    assert_eq!(app_package::GRANTS.len(), 19);
     // `remember` is an app's own grant (apps.remember), never the door's plain
     // one a computer is paired with: the first after the door's 15, then
     // Lamp Doctor's two, also an app's own (#8726).
     assert_eq!(app_package::GRANTS[15], app_package::REMEMBER_GRANT);
-    assert_eq!(app_package::GRANTS[16..], app_package::DOCTOR_GRANTS);
+    assert_eq!(app_package::GRANTS[16..18], app_package::DOCTOR_GRANTS);
+    // `account` is the last: an app's own too, and it goes with a list of calls.
+    assert_eq!(app_package::GRANTS[18], app_package::ACCOUNT_GRANT);
+}
+
+#[test]
+fn account_calls_go_with_the_account_grant_and_name_plain_paths() {
+    let call = json!([{"method": "GET", "path": "/radio-drama/*"}]);
+    assert!(
+        changed(|m, _| {
+            m["grants"] = json!(["hear", "account"]);
+            m["account"] = call.clone();
+        })
+        .is_ok()
+    );
+    refused(
+        changed(|m, _| m["grants"] = json!(["hear", "account"])),
+        "needs an account list",
+    );
+    refused(
+        changed(|m, _| m["account"] = call.clone()),
+        "need the account grant",
+    );
+    for (path, why) in [
+        ("/*", "bare /*"),
+        ("/radio-drama/../x", "plain segment"),
+        ("/radio-drama/%2e%2e", "plain segment"),
+        ("/billing/x", "billing"),
+    ] {
+        refused(
+            changed(|m, _| {
+                m["grants"] = json!(["hear", "account"]);
+                m["account"] = json!([{"method": "GET", "path": path}]);
+            }),
+            why,
+        );
+    }
+    refused(
+        changed(|m, _| {
+            m["grants"] = json!(["hear", "account"]);
+            m["account"] = json!([{"method": "GET", "path": "/a", "headers": {}}]);
+        }),
+        "unknown field",
+    );
 }
 
 #[test]
