@@ -99,8 +99,12 @@ Environment=LAMP_CLOCK=on
 Environment=LAMP_SESSION_FACT=on
 Environment=LAMP_ROOM_FACTS=on
 Environment=LAMP_BODY_MOOD_SOCKET=/run/lampos-body/mood.sock
-# And tell the eyes (lamp-eyes.service) they may look, while the microphone is permitted.
-Environment=LAMP_EYES_PERMIT_SOCKET=/run/lampos-eyes/permit.sock
+# And tell the eyes (lamp-eyes.service) they may look, while the microphone is permitted: on the
+# bus's voice/camera_permit since #10152 (the eyes' permit socket is gone). The voice pinned above
+# predates it and still sends to the socket this names, which no eyes bind now: the camera stays
+# shut here until a voice and eyes built from #10152 or later are pinned (deploy/units/README.md,
+# "A pin takes its unit's flags").
+Environment=LAMP_EYES_PERMIT_SOCKET=voice/camera_permit
 # Let the lamp take a look when it says "Let me look" (lampOS/docs/speaking-first.md): the eyes'
 # newest frame goes to the model with that one request and with no other.
 Environment=LAMP_EYES_LOOK_FILE=/run/lampos-eyes/sight.jpg

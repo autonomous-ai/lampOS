@@ -1,6 +1,7 @@
-//! The eyes' stand-in for the virtual lamp: their socket, where the real voice says whether the camera may be open
-//! (`LAMP_EYES_PERMIT_SOCKET`, `{"camera":true}` every 0.5 s while the microphone is permitted and `{"camera":false}`,
-//! crates/voice/src/body_link.rs), and the camera's frames on `camera/image` as lamp-eyes says them, by the eyes' own
+//! The eyes' stand-in for the virtual lamp: the bus's `voice/camera_permit`, where the real voice says whether the camera
+//! may be open (`LAMP_EYES_PERMIT_SOCKET` names it, `lamp_msgs::CameraPermit`: yes every 0.5 s while the microphone is
+//! permitted and no at once, crates/voice/src/body_link.rs; one user runs the whole virtual lamp, so no writer is
+//! checked here), and the camera's frames on `camera/image` as lamp-eyes says them, by the eyes' own
 //! code (`lamp_eyes::camera_image`). While a permission to see is in force ([`open`]: the voice's permit, a client's
 //! mark or the always switch, as the ring tells it with [`note_host`]), each new picture the lamp's camera makes
 //! (`DIR/sight.jpg`: the MuJoCo head camera, the host's or the page's) is written to the eyes' file under the lamp's
@@ -15,16 +16,16 @@
 
 use lamp_bus::Bus;
 use lamp_eyes::camera_image::{self, CameraImage};
+use lamp_msgs::CameraPermit;
 use std::io::{self, Read as _};
 use std::os::unix::fs::DirBuilderExt as _;
-use std::os::unix::net::UnixDatagram;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-/// The eyes' socket in the lamp's folder.
-pub const SOCKET: &str = "eyes.sock";
+/// The stand-in's subscriber's name on `voice/camera_permit`.
+pub const SUBSCRIBER: &str = "sim_eyes";
 /// The lamp's own `/run`, in its folder: what the product's parts keep under `/run` for a look (the eyes' image
 /// folder, the voice's runtime folder), for a voice built with `sim-paths`.
 pub const RUN: &str = "run";
@@ -101,14 +102,14 @@ fn beside(file: &Path) -> PathBuf {
     PathBuf::from(beside)
 }
 
-/// What the real voice is told of its eyes: their socket, as the product's unit names the eyes' (a voice given eyes
-/// takes a look, `sight::looks`), and the lamp's own `/run`, where a `sim-paths` voice finds the eyes' frame and keeps
-/// its still.
+/// What the real voice is told of its eyes: where their grant goes, `voice/camera_permit`, as the product's unit names
+/// it (a voice given eyes takes a look, `sight::looks`), and the lamp's own `/run`, where a `sim-paths` voice finds the
+/// eyes' frame and keeps its still.
 pub fn voice_environment(dir: &Path) -> Vec<(String, String)> {
     vec![
         (
             "LAMP_EYES_PERMIT_SOCKET".to_owned(),
-            dir.join(SOCKET).display().to_string(),
+            CameraPermit::TOPIC.to_owned(),
         ),
         (
             RUN_ENVIRONMENT.to_owned(),
@@ -146,8 +147,8 @@ pub fn kit_wants(file: Option<&Path>, now: SystemTime) -> bool {
     .is_some_and(|at| now.duration_since(at).unwrap_or_default() < KIT_WANTED_FOR)
 }
 
-/// When the voice last said the camera may be open (`{"camera":true}`, repeated every 0.5 s while the microphone is permitted), in unix
-/// milliseconds; 0 after a `{"camera":false}`. One lamp to a process.
+/// When the voice last said the camera may be open (a yes on `voice/camera_permit`, repeated every 0.5 s while the microphone is
+/// permitted), in unix milliseconds; 0 after a no. One lamp to a process.
 static PERMITTED_AT_MS: AtomicU64 = AtomicU64::new(0);
 /// The real eyes close when the permission has not come for a second and a half.
 const PERMIT_FOR_MS: u64 = 1_500;
@@ -183,12 +184,13 @@ fn unix_us(now: SystemTime) -> u64 {
         .map_or(0, |since| since.as_micros() as u64)
 }
 
-/// A `{"camera":true|false}` datagram: what the voice says to the eyes. Anything else is not one.
-pub fn permit(message: &[u8]) -> Option<bool> {
-    serde_json::from_slice::<serde_json::Value>(message)
-        .ok()?
-        .get("camera")?
-        .as_bool()
+/// A grant on `voice/camera_permit` (`lamp_msgs::CameraPermit`): what the voice says to the eyes, yes or no. Anything
+/// else is not one.
+pub fn permit(message: &lamp_bus::Message) -> Option<bool> {
+    message
+        .parse::<CameraPermit>()
+        .ok()
+        .map(|grant| grant.allowed)
 }
 
 /// Whether the voice lets the camera be open now, as the real eyes take it: a yes within the last 1.5 s.
@@ -288,8 +290,8 @@ impl Frames {
     }
 }
 
-/// The eyes' thread and socket: while it lives the voice's permits are heard and the camera's frames said; dropping it (the lamp's end) stops the
-/// thread, removes the eyes' file, the socket and the voice's still (as the voice's unit removes it after any stop).
+/// The eyes' thread and subscription: while it lives the voice's permits are heard and the camera's frames said; dropping it (the lamp's end)
+/// stops the thread, removes the eyes' file and the voice's still (as the voice's unit removes it after any stop).
 pub struct Eyes {
     dir: PathBuf,
     stop: Arc<AtomicBool>,
@@ -302,43 +304,37 @@ impl Drop for Eyes {
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }
-        let _ = std::fs::remove_file(self.dir.join(SOCKET));
         let still = voice_still(&self.dir);
         let _ = std::fs::remove_file(&still);
         let _ = std::fs::remove_file(beside(&still));
     }
 }
 
-/// The lamp's `/run` made ready ([`run_folder`]), the eyes' socket bound in `dir` and `camera/image` declared on the bus at `bus_root`: the permits are
-/// heard and the frames said on a thread for as long as the returned [`Eyes`] lives.
+/// The lamp's `/run` made ready ([`run_folder`]), `voice/camera_permit` subscribed to and `camera/image` declared on the bus
+/// at `bus_root`: the permits are heard and the frames said on a thread for as long as the returned [`Eyes`] lives.
 pub fn start(dir: &Path, bus_root: &Path) -> io::Result<Eyes> {
     run_folder(dir)?;
-    let mut frames = Frames::new(&Bus::new(bus_root)?, dir)?;
-    let path = dir.join(SOCKET);
-    let _ = std::fs::remove_file(&path);
-    let socket = UnixDatagram::bind(&path)?;
-    socket.set_read_timeout(Some(EVERY))?;
+    let bus = Bus::new(bus_root)?;
+    let mut frames = Frames::new(&bus, dir)?;
+    let mut grants = bus.subscribe_typed(CameraPermit::TOPIC, SUBSCRIBER, CameraPermit::TYPE)?;
     let stop = Arc::new(AtomicBool::new(false));
     let thread_stop = Arc::clone(&stop);
     let thread = std::thread::Builder::new()
         .name("eyes".to_owned())
         .spawn(move || {
-            let mut got = [0u8; 256];
             while !thread_stop.load(Ordering::Relaxed) {
-                match socket.recv(&mut got) {
-                    Ok(length) => {
-                        if let Some(yes) = permit(&got[..length]) {
+                match grants.recv(EVERY) {
+                    Ok(Some(message)) => {
+                        // An expired grant is never handed over; a kept one is, as datagrams are.
+                        if let Some(yes) = permit(&message) {
                             PERMITTED_AT_MS.store(
                                 if yes { unix_ms(SystemTime::now()) } else { 0 },
                                 Ordering::Relaxed,
                             );
                         }
                     }
-                    Err(error)
-                        if matches!(
-                            error.kind(),
-                            io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
-                        ) => {}
+                    Ok(None) => {}
+                    Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
                     Err(_) => break,
                 }
                 frames.step(&|| open(SystemTime::now()));
@@ -410,10 +406,32 @@ mod tests {
     #[test]
     fn the_camera_is_open_for_a_second_and_a_half_after_a_yes_and_shut_by_a_no() {
         let _turn = PERMIT.lock().unwrap_or_else(|e| e.into_inner());
-        assert_eq!(permit(br#"{"camera":true}"#), Some(true));
-        assert_eq!(permit(br#"{"camera":false}"#), Some(false));
+        let message = |payload: &[u8]| lamp_bus::Message {
+            header: lamp_bus::Header {
+                topic: CameraPermit::TOPIC.into(),
+                kind: lamp_bus::Kind::Latest,
+                enc: lamp_bus::JSON.into(),
+                type_name: Some(CameraPermit::TYPE.into()),
+                source: "voice".into(),
+                boot: "0123456789abcdef".into(),
+                seq: 1,
+                at_us: 1,
+                at_unix_ms: 1,
+                expires_ms: None,
+                clock: None,
+            },
+            payload: payload.to_vec(),
+            gap: 0,
+            publisher_restarted: false,
+            expired: false,
+        };
+        assert_eq!(permit(&message(br#"{"allowed":true}"#)), Some(true));
         assert_eq!(
-            permit(br#"{"look_full":3}"#),
+            permit(&message(br#"{"allowed":false,"close_receipt":4}"#)),
+            Some(false)
+        );
+        assert_eq!(
+            permit(&message(br#"{"look_full":3}"#)),
             None,
             "no still is asked of these eyes"
         );
@@ -470,8 +488,8 @@ mod tests {
                 .map(|(_, value)| value.clone())
         };
         assert_eq!(
-            value(lamp_voice::body_link::EYES_ENVIRONMENT),
-            Some(dir.join(SOCKET).display().to_string())
+            value(lamp_voice::body_link::EYES_ENVIRONMENT).as_deref(),
+            Some(CameraPermit::TOPIC)
         );
         assert_eq!(
             value(RUN_ENVIRONMENT),
@@ -701,8 +719,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// The thread as a lamp runs it: the voice's yes on the socket opens the eyes and the picture is said; its no
-    /// removes the file at once; the lamp's end removes the file, the socket and the voice's still.
+    /// The thread as a lamp runs it: the voice's yes on `voice/camera_permit` opens the eyes and the picture is said; its
+    /// no removes the file at once; the lamp's end removes the file and the voice's still.
     #[test]
     fn the_voices_yes_says_the_frames_and_its_no_and_the_end_remove_them() {
         let _turn = PERMIT.lock().unwrap_or_else(|e| e.into_inner());
@@ -711,10 +729,21 @@ mod tests {
         let (root, dir) = scratch("socket");
         let bus = Bus::new(root.join("bus")).unwrap();
         let eyes = start(&dir, &root.join("bus")).unwrap();
-        let client = UnixDatagram::unbound().unwrap();
-        client
-            .send_to(br#"{"camera":true}"#, dir.join(SOCKET))
+        let mut client = bus
+            .publisher_declared(CameraPermit::TOPIC, &CameraPermit::declaration(), "voice")
             .unwrap();
+        let mut say = |allowed| {
+            client
+                .publish_json(
+                    lamp_bus::monotonic_us(),
+                    &CameraPermit {
+                        allowed,
+                        close_receipt: None,
+                    },
+                )
+                .unwrap();
+        };
+        say(true);
         std::thread::sleep(Duration::from_millis(100));
         picture(&dir, &jpeg(64, 48), SystemTime::now());
         let file = image_file(&dir);
@@ -726,21 +755,16 @@ mod tests {
         assert_eq!(message.header.source, "eyes");
         assert_eq!(image.path, file.display().to_string());
         assert!(file.exists());
-        client
-            .send_to(br#"{"camera":false}"#, dir.join(SOCKET))
-            .unwrap();
+        say(false);
         let until = std::time::Instant::now() + Duration::from_secs(5);
         while file.exists() && std::time::Instant::now() < until {
             std::thread::sleep(Duration::from_millis(20));
         }
         assert!(!file.exists(), "a no: the file is gone");
-        client
-            .send_to(br#"{"camera":true}"#, dir.join(SOCKET))
-            .unwrap();
+        say(true);
         std::fs::write(voice_still(&dir), b"the voice's still").unwrap();
         drop(eyes);
         assert!(!file.exists(), "the end: the eyes' file is gone");
-        assert!(!dir.join(SOCKET).exists(), "and the socket");
         assert!(!voice_still(&dir).exists(), "and the voice's still");
         PERMITTED_AT_MS.store(0, Ordering::Relaxed);
         let _ = std::fs::remove_dir_all(&root);

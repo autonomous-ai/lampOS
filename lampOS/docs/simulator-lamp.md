@@ -255,8 +255,8 @@ not in the image or the repository: it is fetched once, on first use, from the p
 SHA-256 checked) into the lamp's `models` folder (`--models DIR`; the launcher keeps it in `$LAMPOS_VIRTUAL_HOME/models`). If the model or the program cannot be had, the lamp says so and the voice runs without the check. Nothing about a voice is
 written: the prints stay in the voice's memory and go with it.
 
-Take a look (the real voice with the camera grant and `--camera`; in the container `--body mujoco` gives it): the voice is given the stand-in eyes'
-socket (`DIR/eyes.sock`), so it offers take a look, and takes the look's picture as a lamp's voice does, the first `camera/image` frame after the
+Take a look (the real voice with the camera grant and `--camera`; in the container `--body mujoco` gives it): the voice is given the stand-in eyes
+(`LAMP_EYES_PERMIT_SOCKET=voice/camera_permit`: its camera grant on the lamp's bus, which they subscribe to with no writer list, #10152), so it offers take a look, and takes the look's picture as a lamp's voice does, the first `camera/image` frame after the
 head settles (#10152). lamp-sim's stand-in eyes (`crates/sim/src/eyes.rs`) say those frames with the eyes' own code (`lamp_eyes::camera_image`):
 while the camera is permitted, each new picture of the lamp's camera (`DIR/sight.jpg`, the MuJoCo head camera's while the voice permits it) is
 written to `DIR/run/lampos-eyes-image/camera.jpg` and said on `camera/image` by `eyes`. A desktop has no `/run` of the lamp's, and the container runs

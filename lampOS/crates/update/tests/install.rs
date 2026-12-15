@@ -8267,9 +8267,11 @@ fn the_plans_install_shipped_are_listed() {
 /// size, 1280 by 960, and the sight file is encoded from the look's picture.
 /// Take a look's picture is that size's `camera/image` frame, taken by the
 /// voice (#10152, #10242): its unit names no file of the eyes' for a look,
-/// only the eyes' socket, and the eyes write no look file: the unit passes
+/// only the eyes' grant, now the bus's `voice/camera_permit` (the eyes'
+/// permit socket is gone), and the eyes write no look file: the unit passes
 /// no `--full-look-file` and no `--full-look-movement`, and names neither
-/// `/run/lampos-eyes/look.jpg` nor `/run/lampos-eyes/full-look.jpg`.
+/// `/run/lampos-eyes/look.jpg` nor `/run/lampos-eyes/full-look.jpg`; nor
+/// `--permit-socket` or its socket.
 #[test]
 fn the_product_full_look_is_the_eyes_stream_and_the_voice_reads_no_eyes_file() {
     let eyes = include_str!("../../../deploy/product/lamp-eyes.service");
@@ -8288,6 +8290,8 @@ fn the_product_full_look_is_the_eyes_stream_and_the_voice_reads_no_eyes_file() {
             "--full-look-movement",
             "/run/lampos-eyes/look.jpg",
             "/run/lampos-eyes/full-look.jpg",
+            "--permit-socket",
+            "permit.sock",
         ] {
             assert!(!line.contains(name), "{line}");
         }
@@ -8302,6 +8306,7 @@ fn the_product_full_look_is_the_eyes_stream_and_the_voice_reads_no_eyes_file() {
             "LAMP_EYES_FULL_LOOK_FILE",
             "LAMP_EYES_SIGHT_FILE",
             "LAMP_LOOK_FROM_TOPIC",
+            "permit.sock",
         ] {
             assert!(!line.contains(name), "{line}");
         }
@@ -8309,7 +8314,7 @@ fn the_product_full_look_is_the_eyes_stream_and_the_voice_reads_no_eyes_file() {
     assert!(
         voice
             .lines()
-            .any(|line| line == "Environment=LAMP_EYES_PERMIT_SOCKET=/run/lampos-eyes/permit.sock")
+            .any(|line| line == "Environment=LAMP_EYES_PERMIT_SOCKET=voice/camera_permit")
     );
 }
 

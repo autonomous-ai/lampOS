@@ -42,7 +42,7 @@
 /run/lampos-eyes/full-look.jpg	moved	camera: take a look's picture is a camera/image frame (#10242); the eyes write no still (#10548)
 /run/lampos-eyes/known	move	who
 /run/lampos-eyes/look.jpg	moved	camera: take a look's picture is a camera/image frame (#10242); the eyes write no still (#10548)
-/run/lampos-eyes/permit.sock	keep	a service with a caller check, the camera's privacy gate: lamp-eyes takes a grant only from lamp-voice.service as root, read from each datagram's credentials and the sender's cgroup (#10556) (ruled c7722683408)
+/run/lampos-eyes/permit.sock	moved	camera grant: voice/camera_permit, taken only from lamp-voice.service as root by each message's kernel-named sender (the bus's writers checked) (#PRNUM; the owner's strict topics, #10152 c7726864919)
 /run/lampos-eyes/present	moved	who: eyes/near (#10353)
 /run/lampos-eyes/request.sock	moved	who: never served (the eyes answer on who.sock), gone from the code (#10534)
 /run/lampos-eyes/sight.jpg	move	camera

@@ -698,17 +698,26 @@ fn camera_flow(eyes: Eyes) -> (Outcome, String) {
     first.eyes = Some(lamp_bus::Bus::new(&root).unwrap());
     let token = offer(&mut first, T, 1);
     deliver(&mut first, token, T);
-    // A socket path must be short: the store's directory may not be.
-    let socket = std::env::temp_dir().join(format!(
-        "lcr-{}-{}",
+    // The eyes' grant on a bus of its own: a socket path must be short, and
+    // the store's directory may not be.
+    let socket = std::path::PathBuf::from(format!(
+        "/tmp/lcr-{}-{}",
         std::process::id(),
         crate::process::boot_text(crate::process::new_boot().unwrap())
             .get(..8)
             .unwrap()
     ));
-    let permit = std::os::unix::net::UnixDatagram::bind(&socket).unwrap();
-    permit.set_nonblocking(true).unwrap();
-    let mut link = crate::body_link::EyesLink::to(socket.clone()).unwrap();
+    let grants = lamp_bus::Bus::new(&socket)
+        .unwrap()
+        .rescan_every(Duration::ZERO);
+    let mut permit = grants
+        .subscribe_typed(
+            lamp_msgs::CameraPermit::TOPIC,
+            "eyes",
+            lamp_msgs::CameraPermit::TYPE,
+        )
+        .unwrap();
+    let mut link = crate::body_link::EyesLink::on(grants);
     link.close();
     let started = Instant::now();
     let (checkpoint, records) = first.take_close_candidate_telling(
@@ -731,19 +740,19 @@ fn camera_flow(eyes: Eyes) -> (Outcome, String) {
     };
     assert_eq!(camera_state, Some(json!(wanted)));
     assert!(first.take_records().is_empty(), "handed back, not kept");
-    let mut datagram = [0u8; 64];
     let mut told = Vec::new();
-    while let Ok(length) = permit.recv(&mut datagram) {
-        told.push(String::from_utf8_lossy(&datagram[..length]).into_owned());
+    while let Some(message) = permit.recv(Duration::ZERO).unwrap() {
+        let grant: lamp_msgs::CameraPermit = message.parse().unwrap();
+        told.push((grant.allowed, grant.close_receipt));
     }
-    assert_eq!(told[0], r#"{"camera":false}"#, "no comes first");
+    assert_eq!(told[0], (false, None), "no comes first");
     let asked = checkpoint.camera();
     match (&eyes, asked) {
         (Eyes::Absent, None) => assert_eq!(told.len(), 1),
         (Eyes::Absent, Some(_)) => panic!("no eyes on the bus, yet a receipt asked"),
         (_, None) => panic!("eyes on the bus, no receipt asked"),
         (_, Some(close)) => {
-            assert_eq!(told[1], format!(r#"{{"close_receipt":{}}}"#, close.token));
+            assert_eq!(told[1], (false, Some(close.token)));
         }
     }
     assert!(matches!(
@@ -777,7 +786,8 @@ fn camera_flow(eyes: Eyes) -> (Outcome, String) {
     second.maintain_privacy(after_io, true).unwrap();
     context(&mut second, after_io + 2, 5, false);
     second.maintain_privacy(after_io + 2, true).unwrap();
-    let _ = std::fs::remove_file(&socket);
+    drop((link, permit));
+    let _ = std::fs::remove_dir_all(&socket);
     let outcome = second.desired.steps["privacy"].outcome;
     let owed = second.owed.clone().unwrap();
     drop(publisher);
@@ -840,15 +850,14 @@ fn the_mute_reads_only_what_the_last_look_at_the_bus_kept() {
             "eyes",
         )
         .unwrap();
-    let socket = std::env::temp_dir().join(format!(
-        "lcm-{}-{}",
+    let socket = std::path::PathBuf::from(format!(
+        "/tmp/lcm-{}-{}",
         std::process::id(),
         crate::process::boot_text(crate::process::new_boot().unwrap())
             .get(..8)
             .unwrap()
     ));
-    let _permit = std::os::unix::net::UnixDatagram::bind(&socket).unwrap();
-    let mut link = crate::body_link::EyesLink::to(socket.clone()).unwrap();
+    let mut link = crate::body_link::EyesLink::on(lamp_bus::Bus::new(&socket).unwrap());
     let (checkpoint, records) = first.take_close_candidate_telling(
         &receipt(2, T + 10_000, true),
         T + 10_000,
@@ -858,8 +867,8 @@ fn the_mute_reads_only_what_the_last_look_at_the_bus_kept() {
     assert!(records.iter().any(
         |line| line["kind"] == "onboarding_privacy_camera" && line["state"] == "not_available"
     ));
-    drop(publisher);
-    let _ = std::fs::remove_file(&socket);
+    drop((publisher, link));
+    let _ = std::fs::remove_dir_all(&socket);
 }
 
 #[test]
