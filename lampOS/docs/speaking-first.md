@@ -877,8 +877,8 @@ hour from its ask ([skills.md](skills.md), "A say's priority"). It is a
 written turn like
 the others (`skill_says` in the record, with the skill, the priority, `told_who`
 and `familiar` (above); never the words), the lamp's own turn to the attention rule and the
-Policy's hold. The Policy is not asked here: whoever asks the voice to
-speak has asked the Policy's gate first ([skills.md](skills.md)).
+Policy's hold. No skill asks the Policy since #10683; the brain
+decides the moment ([skills.md](skills.md)).
 
 **What the voice keeps: `from` (#939, (c), the first builder's 12:32).**
 `{"skill":"reminders","from":"schedule","priority":8,"expires_in_ms":30000}`
@@ -997,9 +997,8 @@ yet run; off in the product unit until its lamp-52e6 row.
 
 Removed with the voice's own hello (#2825). It held a due hello up to 2 s
 for the Policy's decision on `voice/arrival` (`LAMP_HELLO_ASKS_POLICY=on`).
-Welcome back asks the Policy itself (`[ask] policy = "hello"`), put to the
-same question as an arrival (`lamp-policy --gate`,
-[policy.md](policy.md#hello-on-arrival-say-hello-now-752)). The measures of
+Since #10683 Welcome back asks nobody: its note is a moment the brain
+decides ([skills.md](skills.md)). The measures of
 how long the voice's hello waited are kept with the run
 ([verification](verification/hello-asks-host-20261015/README.md)).
 

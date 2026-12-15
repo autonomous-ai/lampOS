@@ -453,11 +453,10 @@ and expiry, cannot replace it. A fully granted `rise` trigger is still refused,
 whether or not the skill also exposes a tool. Disabled
 packages reserve their names and remain inventory without audio authority.
 
-For ordinary trigger-started skills, the ask is the only admission gate. The runtime
-adds no conditions of its own, such as the pause or someone speaking: per
-the design above, the Policy is the one
-gate for everything the lamp starts itself (#939). Until that gate exists, a
-skill that must keep quiet in those cases says so with a `[[while]]`.
+Since #10683 no ask gates a trigger's run: its note is a moment for the
+brain, and the runtime adds no conditions of its own, such as the pause or
+someone speaking. A skill that must keep quiet in those cases says so with a
+`[[while]]`.
 Routine skills additionally require their documented freshness, local-time
 and durable daily admission checks; see [bedtime-morning.md](bedtime-morning.md#authored-routine).
 
@@ -1219,16 +1218,20 @@ the one judge; no Policy is asked before it.
   first audio, not when the turn is written, so a silent choice makes no
   look, glow or gesture.
 - **A silence** is answered `{"outcome":"unsaid","why":"the brain chose
-  silence"}` (`say::BRAIN_SILENT`): a turn that ended with no audio and no
-  fault, or an answer that only means silence (`say::says_silence`: no
-  letter at all, "..." or "—", a word for it alone, "Nothing.",
-  "Silence.", "Pass.", "Nothing to say.", or a stage direction wholly in
-  brackets or asterisks, "(nods)", "*stays quiet*", "[silent]"; never "Okay."
-  or a line that says more,
-  cut as `nothing_said` once a piece ends as a whole answer). lamp-skills
-  counts that moment decided (`lamp_skills::brain_silent`): its start stays
-  spent and is never given back to ask the brain again. A turn that failed
-  (`provider_failed`) is no verdict: `dropped`, and its place given back.
+  silence"}` (`say::BRAIN_SILENT`) only when the second route sends
+  `ProviderOutput::Unsaid` for a turn with no audio, or when a piece ends as
+  a whole answer that is a word for silence (`say::says_silence_whole`, needs
+  at least one letter: "Nothing.", "Silence.", "Pass.", "Nothing to say.",
+  or a stage direction wholly in brackets or asterisks that is exactly a
+  listed gesture or a word for quiet, "(nods)", "*stays quiet*", "[silent]";
+  never "Okay.", a line that says more, or a gesture with an adverb such as
+  "(nods softly)", which is spoken). lamp-skills counts that moment decided
+  (`lamp_skills::brain_silent`): its start stays spent and is never given
+  back to ask the brain again. An answer with no letter at all ("..." or
+  "—") is cut as `nothing_said` and a turn that failed or was given up on
+  (`provider_failed`) is dropped: no verdict, `dropped`, its place given
+  back, and a reminder is offered again. On the agent route or Live a silent
+  moment is `dropped` (`no_audio_answer`).
 - **The measure** (n of N): the second route writes one line a moment,
   with its kind, `lamp-voice: moment <skill> [reminder|safety|other]: the
   brain spoke | stayed silent | called <tool>`, from the turn's own calls
