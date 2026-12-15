@@ -1912,7 +1912,9 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
           (its `store`, Harness's own files) is shown;
        3. an empty tmpfs over `/run`, `/var/lib` and `/etc/lampOS` (when
           there), the mount points made in it and the staged mounts moved
-          back; the skills and `resolv.conf` remounted read-only (with the
+          back. Only the installed `robot.toml` and `ROBOT.md` pair is
+          visible under `/etc/lampOS`. The pair, skills and `resolv.conf`
+          are remounted read-only (with the
           flags they had, as a user namespace may only add flags); then
           the three overlays remounted read-only;
        4. `/dev/null` bound over every character device matching
