@@ -1,5 +1,4 @@
-//! A kept fact as it was heard (#2176, row 10), with
-//! `LAMP_MEMORY_KEEP_HEARD=on`.
+//! Historical heard-word comparison for the memory tests.
 //!
 //! The model writes the sentence `remember` keeps, and nothing checked it
 //! against what was said: on lamp-06c1 on 20 Oct "please remember that my
@@ -31,9 +30,6 @@ use serde_json::{Value, json};
 use std::time::Instant;
 use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 
-/// Only the exact value `on`. Off, `remember` keeps the model's text.
-pub const ENVIRONMENT: &str = "LAMP_MEMORY_KEEP_HEARD";
-
 /// The memory's own cap on a kept text (`lamp_memory::store::TEXT_BYTES`).
 const TEXT_BYTES: usize = 300;
 /// How a kept heard line begins, so the note reads as theirs.
@@ -61,19 +57,13 @@ pub(crate) fn set_on_for_test(on: bool) {
     ON_FOR_TEST.with(|cell| cell.set(on));
 }
 
-/// Only the exact value `on` (#8570, S13). A yes said again after a yes
-/// told the write is done ([`done_already`]) is told it is done too: the
-/// turn between, only a yes answered with no memory call, does not end
-/// "your last turn" ([`done_last_turn`]).
-pub const DONE_YES_AGAIN_ENVIRONMENT: &str = "LAMP_MEMORY_DONE_YES_AGAIN";
-
 #[cfg(test)]
 thread_local! {
-    /// [`DONE_YES_AGAIN_ENVIRONMENT`] for one test's own thread.
+    /// repeat-yes handling for one test's own thread.
     static DONE_YES_AGAIN_FOR_TEST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-/// Whether [`DONE_YES_AGAIN_ENVIRONMENT`] is on in this process, read once.
+/// Repeat-yes handling is disabled outside tests.
 pub fn done_yes_again_on() -> bool {
     #[cfg(test)]
     if DONE_YES_AGAIN_FOR_TEST.with(std::cell::Cell::get) {
@@ -596,7 +586,7 @@ fn done_last_turn(
 ) -> Option<super::MemoryDone> {
     let (done, done_for) = done?;
     let done_for = done_for.filter(|&done_for| done_for <= request)?;
-    // With [`DONE_YES_AGAIN_ENVIRONMENT`], a turn between that was itself
+    // With repeat-yes handling, a turn between that was itself
     // only a yes to this write keeps it the last turn's: no memory call was
     // sent in it, as one empties the done write (#8570, S13 reqs 453-454:
     // "Yes, please keep that." said again was told nothing was kept).
@@ -874,15 +864,9 @@ pub fn answered(
 mod tests {
     use super::*;
 
-    /// Unset, `LAMP_MEMORY_DONE_YES_AGAIN` is off: the code's default;
-    /// the product's `lamp-voice.service` sets it on with the rest of the
-    /// memory stack (#9390).
+    /// The old repeat-yes behavior is available only to tests.
     #[test]
     fn done_yes_again_unset_is_off() {
-        assert!(
-            std::env::var_os(DONE_YES_AGAIN_ENVIRONMENT).is_none(),
-            "the test run sets LAMP_MEMORY_DONE_YES_AGAIN"
-        );
         assert!(!done_yes_again_on());
     }
 
@@ -1769,7 +1753,7 @@ mod tests {
     /// between that was itself only a yes, answered as done already, keeps
     /// the done write the yes's last turn: told it is done already, never
     /// asked again. The same for a done forget's repeated yes. With
-    /// `LAMP_MEMORY_DONE_YES_AGAIN` only; off, as before.
+    /// Repeat-yes comparison only.
     #[test]
     fn a_yes_said_again_after_a_done_yes_is_still_told_it_is_done() {
         use super::super::MemoryDone;

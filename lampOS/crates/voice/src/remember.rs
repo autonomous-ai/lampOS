@@ -2810,7 +2810,7 @@ pub fn tools_with(rules: bool) -> Vec<Tool> {
     tools.retain(|tool| tool.name != FORGET_EVERYTHING);
     for tool in &mut tools {
         match tool.name.as_str() {
-            REMEMBER => tool.description = "Save a fact only when the speaker explicitly asks. Use their words.".into(),
+            REMEMBER => tool.description = SAVE_REQUEST_DESCRIPTION.into(),
             FORGET => tool.description = "Identify one memory the speaker asks to forget. Use its recalled source_id or name the subject. Wait for confirmation before reporting deletion.".into(),
             _ => {}
         }
@@ -2899,6 +2899,9 @@ fn replaces_described(mut tools: Vec<Tool>) -> Vec<Tool> {
     tools
 }
 
+pub(crate) const SAVE_REQUEST_DESCRIPTION: &str =
+    "Save a fact only when the speaker explicitly asks. Use their words.";
+
 /// [`tools_with`] with each forgetting switch on or off. With
 /// `forget_about` off, every function is exactly what it was before #2176.
 /// The `remember` function's description. When unsure of a key word, ask
@@ -2913,7 +2916,7 @@ pub const REMEMBER_DESCRIBED: &str = "Call this when someone asks you to remembe
                           never also ask whether to keep it.";
 
 /// [`REMEMBER_DESCRIBED`] when an unsure line is not kept
-/// ([`doubted::UNSURE_ENVIRONMENT`], #7739): a doubted key word is neither
+/// (the no-ask comparison, #7739): a doubted key word is neither
 /// kept nor asked about. Shorter than it, for the link's 1,024 bytes.
 pub const REMEMBER_DESCRIBED_UNSURE: &str = "Call this when someone asks you to remember something or keep it in mind for later. \
                           Give what to keep as one short sentence that will still make sense weeks from now, \
@@ -2924,7 +2927,7 @@ pub const REMEMBER_DESCRIBED_UNSURE: &str = "Call this when someone asks you to 
                           never also ask whether to keep it.";
 
 /// `remember` with [`REMEMBER_DESCRIBED_UNSURE`] in place of
-/// [`REMEMBER_DESCRIBED`] when `unsure` ([`doubted::UNSURE_ENVIRONMENT`]);
+/// [`REMEMBER_DESCRIBED`] when `unsure` (the no-ask comparison);
 /// every other function, and every function when off, as it is.
 fn unsure_described(mut tools: Vec<Tool>, unsure: bool) -> Vec<Tool> {
     if !unsure {

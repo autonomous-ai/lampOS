@@ -108,6 +108,7 @@ impl Wording {
             .filter(|tool| tool.name == crate::remember::REMEMBER)
         {
             for was in [
+                crate::remember::SAVE_REQUEST_DESCRIPTION,
                 crate::remember::REMEMBER_DESCRIBED_UNSURE,
                 crate::remember::REMEMBER_DESCRIBED,
             ] {
