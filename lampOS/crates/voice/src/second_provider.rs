@@ -4854,7 +4854,7 @@ impl Engine {
             let late = heard && self.memory_camera_allowed && self.scopes_context();
             let scope = if heard && self.memory_camera_allowed {
                 let now = std::time::Instant::now();
-                let scope = cache.snapshot(now);
+                let scope = crate::speaker_memory::private_context(cache.snapshot(now));
                 // With the short face hold, why the line is or isn't
                 // held: counts and ms only (c0a4's run on #2449).
                 if let Some(told) = cache.gap_told(now) {
@@ -9282,13 +9282,16 @@ async fn spoken(
                 // #8639, "Mine, unless stranger is seen" (the memory owner,
                 // 30 Nov 15:1x on #8903): the guest's line, the room's and
                 // marked, inside their session or not.
-                if guest_seen(
-                    own_in_view,
-                    someone_elses,
-                    matched,
-                    own_face.is_some_and(|face| eyes.read_still_by_mesh(face, begun, finishing)),
-                    crate::remember::guest::only_enrolled(&person),
-                ) {
+                if !crate::person::private_room()
+                    && guest_seen(
+                        own_in_view,
+                        someone_elses,
+                        matched,
+                        own_face
+                            .is_some_and(|face| eyes.read_still_by_mesh(face, begun, finishing)),
+                        crate::remember::guest::only_enrolled(&person),
+                    )
+                {
                     crate::remember::guest::mark_line(request, true);
                     if crate::remember::guest::on() {
                         eprintln!(
@@ -9297,7 +9300,8 @@ async fn spoken(
                         );
                     }
                 }
-                let carried = !session_theirs
+                let carried = !crate::person::private_room()
+                    && !session_theirs
                     && shared.scope_seen
                     && unseen_carry(
                         &shared,
@@ -9450,6 +9454,8 @@ async fn spoken(
             eprintln!(
                 "lamp-voice second: request {request}: no face was seen speaking it, the known person's face the one face in view and no other voice heard: told, read and kept as theirs, no forget or yes runs on it (LAMP_PERSON_SCOPE_ONE_FACE_READS)"
             );
+        } else if crate::person::private_room() {
+            scope.keep_private_context();
         } else {
             scope.narrow_to_room();
             if one_face && scope.take_by_one_face() {
@@ -10162,16 +10168,20 @@ async fn spoken(
             || scope.hits_by_face().is_some()
             || scope.named_by_one_face_for_reply().is_some())
     {
-        scope.narrow_to_room();
-        eprintln!(
-            "lamp-voice second: request {request}: another voice in the conversation, heard as it was judged: its keep, hits and name are the room's too (LAMP_PERSON_SCOPE_ONE_FACE)"
-        );
-        // Read as theirs until now (`LAMP_PERSON_SCOPE_ONE_FACE_READS`):
-        // the chat begun on its early words was told as theirs.
-        if read_by_one_face && prepared.take().is_some() {
+        if crate::person::private_room() {
+            scope.keep_private_context();
+        } else {
+            scope.narrow_to_room();
             eprintln!(
-                "lamp-voice second: request {request}: the chat begun on its early words is dropped: it was told as the person's"
+                "lamp-voice second: request {request}: another voice in the conversation, heard as it was judged: its keep, hits and name are the room's too (LAMP_PERSON_SCOPE_ONE_FACE)"
             );
+            // Read as theirs until now (`LAMP_PERSON_SCOPE_ONE_FACE_READS`):
+            // the chat begun on its early words was told as theirs.
+            if read_by_one_face && prepared.take().is_some() {
+                eprintln!(
+                    "lamp-voice second: request {request}: the chat begun on its early words is dropped: it was told as the person's"
+                );
+            }
         }
     }
     // Read as its carried person's, every check on its own voice done: its
@@ -13023,10 +13033,11 @@ fn prepared_on(
     if marks.count_only.load(Ordering::Acquire) {
         return None;
     }
-    // Wait for the final speaker estimate before preparing personal context.
-    if scope
-        .and_then(|lease| lease.scope())
-        .is_some_and(|scope| scope.person().is_some())
+    // Only a shared room needs the final speaker estimate before a read.
+    if !crate::person::private_room()
+        && scope
+            .and_then(|lease| lease.scope())
+            .is_some_and(|scope| scope.person().is_some())
     {
         return None;
     }

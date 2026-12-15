@@ -61,6 +61,27 @@ impl Estimates {
     }
 }
 
+/// The setup owner remains readable without a fresh match. A fallback
+/// carries no proof of presence and cannot authorize a deletion.
+pub(crate) fn private_context(
+    scope: crate::memory_scope::ScopeSnapshot,
+) -> crate::memory_scope::ScopeSnapshot {
+    if !crate::person::private_room() {
+        return scope;
+    }
+    let owners = crate::person::owner_ids();
+    match owners.first() {
+        Some(owner)
+            if !scope
+                .person()
+                .is_some_and(|id| owners.iter().any(|known| known == id)) =>
+        {
+            crate::memory_scope::ScopeSnapshot::lamp_line_of(owner)
+        }
+        _ => scope,
+    }
+}
+
 pub(crate) fn requested(words: Option<&str>) -> bool {
     words.is_some_and(remember::asked::asks_to_keep)
 }
@@ -77,6 +98,9 @@ pub(crate) async fn before_forget(
     lookup: impl std::future::Future<Output = Option<Value>>,
 ) -> Option<Value> {
     match name {
+        remember::REMEMBER if remember::corrects(name, args) && !requested(spoken) => {
+            Some(json!({"remembered":false,"error":"Save only on an explicit request."}))
+        }
         remember::FORGET_EVERYTHING => Some(json!({"error":"Choose one memory to forget."})),
         remember::FORGET if !lease.is_some_and(|scope| scope.agreed_forget(args)) => {
             if !already_ran
@@ -139,6 +163,36 @@ pub(crate) fn refusal(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn private_context_is_not_proof_of_presence_or_consent() {
+        use crate::memory_scope::{RequestKey, RequestScope, ScopeSnapshot};
+        crate::person::set_private_room_for_test(Some(true));
+        let key = RequestKey {
+            worker: lamp_turn_owner::BootId::new([31; 16]).unwrap(),
+            session: 31,
+            request: 701,
+        };
+        for admitted in [
+            ScopeSnapshot::of("A"),
+            ScopeSnapshot::sticky_of("A"),
+            ScopeSnapshot::held_of("A"),
+        ] {
+            let request = RequestScope::new(key, admitted);
+            let lease = request.lease();
+            lease.keep_private_context();
+            assert_eq!(
+                lease.scope().unwrap().note_person(),
+                Some(remember::person_id("A").as_str())
+            );
+            assert!(lease.sticky_held() && lease.forgets_need_mouth());
+            assert!(!lease.in_view_by_one_face() && !lease.theirs_for_a_yes());
+            assert!(!crate::services::alone_in(Some(1), lease.sticky_held()));
+            lease.narrow_to_room();
+            lease.keep_private_context();
+            assert!(lease.scope().unwrap().person().is_none());
+        }
+        crate::person::set_private_room_for_test(None);
+    }
     #[test]
     fn another_voice_never_inherits_the_visible_person() {
         assert_eq!(Speaker::estimate(true, true, true), Speaker::Room);

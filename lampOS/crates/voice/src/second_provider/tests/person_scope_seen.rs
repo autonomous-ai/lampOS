@@ -122,6 +122,7 @@ thread_local! {
     /// is held unjudged.
     static CUT_FIRST: std::cell::Cell<Option<(&'static str, bool)>> =
         const { std::cell::Cell::new(None) };
+    static APP_FACTS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// The one kept thing of A's a named forget on a one-face line names
     /// ([`Engine::targeting_one_face_forgets`]) for the next
     /// [`lines_known`] on this thread, once: its id and subject, for any
@@ -771,6 +772,24 @@ async fn lines_known(
                 ))
             },
         )),
+        None if APP_FACTS.with(std::cell::Cell::take) => {
+            engine.targeting_one_face_forgets(Arc::new(
+                |call: &net::ToolCall, said: &str, _: &str, _: &ScopeLease| {
+                    crate::remember::one_face_pick(
+                        &lamp_gemini::ToolCall {
+                            id: call.id.clone(),
+                            name: call.name.clone(),
+                            args: call.args.clone(),
+                        },
+                        said,
+                        &[
+                            (31, "Gym Coach squats".into()),
+                            (32, "Gym Coach lunges".into()),
+                        ],
+                    )
+                },
+            ))
+        }
         None => engine,
     };
     let engine = engine
@@ -5534,7 +5553,7 @@ fn one_call(name: &str, args: Value) -> Vec<Vec<net::Result<ChatEvent>>> {
 async fn with_reads_a_correction_is_refused_and_a_plain_keep_still_writes() {
     let got = one_face_reading(
         "reads-replaces",
-        "Lamp, my class is on Thursday now.",
+        "Lamp, remember my class is on Thursday now.",
         one_call(
             crate::remember::REMEMBER,
             json!({"text": "Class is on Thursday.", "replaces": 3}),
@@ -7465,7 +7484,7 @@ fn held_told(got: &Outcome, note: &str) -> bool {
         .any(|message| format!("{message:?}").contains(note))
 }
 
-const CORRECTS: &str = "Actually, my gym is on Ninth Street.";
+const CORRECTS: &str = "Remember my gym is on Ninth Street now.";
 const FORGET_FACE: &str = "Lamp, forget my face.";
 /// The held note of a forget, `forget_my_face` and a correction, as told.
 const HELD: &str = "this waits for their yes";
@@ -10236,4 +10255,147 @@ fn a_line_with_no_face_named_keeps_for_the_owner_away_only_where_nothing_else_sp
         let keeps = runtime.block_on(owner_away_line(what, away, another, named_late, in_view));
         assert_eq!(keeps, [expected], "{what}");
     }
+}
+
+#[tokio::test]
+async fn private_room_prepares_the_owners_memory_before_the_final_words() {
+    let setup = std::env::temp_dir().join(format!("private-setup-{}", std::process::id()));
+    std::fs::write(&setup, "A").unwrap();
+    crate::person::set_for_test(Some(setup.clone()));
+    crate::person::set_private_room_for_test(Some(true));
+    let owner = crate::remember::person_id("A");
+    for (what, faces, eyes_up, named, voice) in [
+        ("off-camera", vec![], true, true, Voice::One),
+        ("hidden", vec![("f1", false)], true, false, Voice::One),
+        ("no-eyes", vec![], false, false, Voice::One),
+        (
+            "second-voice",
+            vec![("f1", false), ("f2", true)],
+            true,
+            true,
+            Voice::AnotherInIt,
+        ),
+    ] {
+        eprintln!("private-room check {what}");
+        ONE_FACE_READS.with(|reads| reads.set(true));
+        let got = lines_saving(
+            what,
+            vec![line("When is my next trip?", faces, 0)],
+            answers(),
+            BOOT,
+            true,
+            eyes_up,
+            Some("when is my next trip"),
+            None,
+            named,
+            true,
+            voice,
+        )
+        .await;
+        assert!(
+            got.labels.iter().any(|s| s.starts_with("audio:")),
+            "{what}: {:?}",
+            got.labels
+        );
+        assert_eq!(
+            got.noted,
+            [(Some(owner.clone()), "when is my next trip".to_owned())],
+            "{what}"
+        );
+        assert_eq!(
+            got.asked,
+            [Message::system(format!("for {:?}", Some(owner.as_str())))],
+            "{what}"
+        );
+        assert_eq!(got.lease.as_ref(), Some(&owner), "{what}");
+    }
+    crate::person::set_private_room_for_test(None);
+    crate::person::set_for_test(None);
+    std::fs::remove_file(setup).unwrap();
+}
+
+#[tokio::test]
+async fn a_shared_app_title_and_yes_cannot_select_the_first_fact() {
+    crate::person::set_private_room_for_test(Some(true));
+    for (at, words, subject) in [
+        ("shared", "Forget what the gym coach said.", "gym coach"),
+        ("specific", "Forget my lunges.", "lunges"),
+    ] {
+        APP_FACTS.with(|on| on.set(true));
+        ONE_FACE_READS.with(|on| on.set(true));
+        let got = lines_saving(
+            at,
+            vec![
+                line(words, vec![("f1", true)], 0),
+                line("Yes.", vec![("f1", true)], 4),
+            ],
+            asks_then(
+                crate::remember::FORGET,
+                json!({"about":subject}),
+                if at == "shared" {
+                    "Which one?"
+                } else {
+                    "Shall I forget your lunges?"
+                },
+                1,
+            ),
+            BOOT,
+            true,
+            true,
+            None,
+            None,
+            true,
+            true,
+            Voice::One,
+        )
+        .await;
+        if at == "shared" {
+            assert!(
+                held_told(&got, crate::remember::FORGET_SEVERAL_MATCH),
+                "{:?}",
+                got.rounds
+            );
+            assert!(forgets_ran(&got).is_empty());
+        } else {
+            assert_eq!(
+                forgets_ran(&got),
+                [json!({"source_id":32,"about":"lunges"})]
+            );
+            assert_eq!(got.calls, [Some(crate::remember::person_id("A"))]);
+        }
+    }
+    crate::person::set_private_room_for_test(None);
+}
+
+#[tokio::test]
+async fn a_spoken_fact_and_a_model_correction_never_hold_or_replace() {
+    let got = asked_once_chats(
+        "unasked-correction",
+        vec![
+            line(
+                "Actually, my gym is on Ninth Street.",
+                vec![("f1", true)],
+                0,
+            ),
+            line("Yes.", vec![("f1", true)], 4),
+        ],
+        asks_then(
+            crate::remember::REMEMBER,
+            json!({"text":"Gym is on Ninth Street.","replaces":7}),
+            "Shall I remember that instead?",
+            1,
+        ),
+        true,
+        None,
+    )
+    .await;
+    // The first lease has retired by the time the second line ends.
+    let owner = crate::remember::person_id("A");
+    assert_eq!(
+        got.asked[0],
+        Message::system(format!("for {:?}", Some(owner.as_str())))
+    );
+    assert!(got.calls.is_empty());
+    assert!(!held_told(&got, "waits for their yes"));
+    assert!(held_told(&got, "Save only on an explicit request."));
 }

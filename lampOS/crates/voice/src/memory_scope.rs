@@ -913,6 +913,8 @@ struct RequestContext {
     /// [`Self::one_face`] and [`Self::one_face_reads`], so no forget, yes or
     /// correction runs on it. Any narrow after it wins.
     carried_reads: OnceLock<ScopeSnapshot>,
+    /// Private-room context without evidence of presence or consent.
+    private_reads: OnceLock<ScopeSnapshot>,
     /// The owner (a memory id) a room's line with no face named is kept for,
     /// named at the desk within 5 min and no other face seen since
     /// (`LAMP_OWNER_AWAY_KEEP`, #9374, [`ScopeLease::keep_for_owner_away`]):
@@ -1112,6 +1114,7 @@ impl RequestScope {
                 released_keep: OnceLock::new(),
                 one_face: Mutex::new(one_face),
                 one_face_reads: AtomicBool::new(one_face_reads),
+                private_reads: OnceLock::new(),
                 carried_reads: OnceLock::new(),
                 owner_away: OnceLock::new(),
                 narrowed: AtomicBool::new(false),
@@ -1174,6 +1177,7 @@ impl RequestScope {
                 released_keep: OnceLock::new(),
                 one_face: Mutex::new(one_face),
                 one_face_reads: AtomicBool::new(one_face_reads),
+                private_reads: OnceLock::new(),
                 carried_reads: OnceLock::new(),
                 owner_away: OnceLock::new(),
                 narrowed: AtomicBool::new(false),
@@ -1228,6 +1232,8 @@ impl ScopeLease {
         self.is_current().then(|| {
             if self.context.narrowed.load(Ordering::Acquire) {
                 &self.context.room
+            } else if let Some(reads) = self.context.private_reads.get() {
+                reads
             } else if let Some(reads) = self.context.carried_reads.get() {
                 reads
             } else if let Some(carried) = self.context.carried.get() {
@@ -1237,6 +1243,16 @@ impl ScopeLease {
             }
         })
     }
+    /// Keep the admitted private-room context without certifying presence.
+    /// A revoked or narrowed lease stays revoked or narrowed.
+    pub(crate) fn keep_private_context(&self) {
+        if let Some(person) = self.scope().and_then(ScopeSnapshot::person) {
+            self.context
+                .private_reads
+                .get_or_init(|| ScopeSnapshot::lamp_line_of(person));
+        }
+    }
+
     /// The line turned out to be someone else's (a face seen speaking
     /// through it that is not the known person's, `crate::speaking_faces`):
     /// every later boundary reads the room. One way only; nothing widens a
@@ -1664,7 +1680,8 @@ impl ScopeLease {
             .one_face
             .lock()
             .unwrap_or_else(|e| e.into_inner());
-        one_face.is_some() && self.context.one_face_reads.load(Ordering::Acquire)
+        self.context.private_reads.get().is_some()
+            || (one_face.is_some() && self.context.one_face_reads.load(Ordering::Acquire))
     }
 
     /// Whether this line is its person's by their own known face alone in
@@ -1719,7 +1736,7 @@ impl ScopeLease {
     pub fn sticky_held(&self) -> bool {
         self.is_current()
             && !self.context.narrowed.load(Ordering::Acquire)
-            && self.context.scope.sticky
+            && (self.context.scope.sticky || self.context.private_reads.get().is_some())
     }
 
     /// Whose scope this line's `remember` goes to by the one-face rule

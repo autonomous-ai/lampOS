@@ -4820,28 +4820,6 @@ pub fn one_face_forget_target(
     one_face_target_of(client, call, said, person, lease)
 }
 
-/// The first id of the one app's facts that every entry `about` matches is
-/// ([`one_app_group`], #8228): `None` when a kept thing or an observation
-/// matches too, or two apps' facts, or their words don't name the app.
-fn app_group_pick(entries: &[(u64, String)], facts: &AppFacts, about: &str) -> Option<u64> {
-    let found: Vec<u64> = entries
-        .iter()
-        .filter(|(_, text)| names_about(text, about))
-        .map(|(id, _)| *id)
-        .collect();
-    let subjects: Vec<Vec<String>> = about_subjects(about).into_iter().map(|(_, w)| w).collect();
-    let group = one_app_group(
-        found.iter().map(|id| {
-            facts
-                .iter()
-                .find(|(fact, _, _)| fact == id)
-                .map(|(_, text, source)| (text.as_str(), source.as_str()))
-        }),
-        &subjects,
-    );
-    group.then(|| found.iter().copied().min()).flatten()
-}
-
 /// [`one_face_forget_target`] with `client`, the days memory taking ids.
 fn one_face_target_of(
     client: &DaysClient,
@@ -4850,23 +4828,15 @@ fn one_face_target_of(
     person: &str,
     lease: &crate::memory_scope::ScopeLease,
 ) -> Result<(u64, String), ForgetNotAsked> {
-    let (want, said_subject) = forget_want(call, said)?;
+    let (want, _) = forget_want(call, said)?;
     let (entries, app_facts) = client.kept_listing(person, &want, lease)?;
     // An app's fact is a kept thing of theirs too.
     let kept = client.kept_ids(person, lease).map(|mut kept| {
         kept.extend(app_facts.iter().map(|(id, _, _)| *id));
         kept
     });
-    let (id, subject) = match one_face_pick_among(call, said, &entries, kept.as_deref()) {
-        // One app's facts alone, the app named (#8228): asked about once in
-        // their words, the yes takes them all ([`agreed_forget_app_facts`]).
-        Err(ForgetNotAsked::SeveralMatch(ForgetWant::About(about), _))
-            if let Some(first) = app_group_pick(&entries, &app_facts, &about) =>
-        {
-            (first, said_subject)
-        }
-        picked => picked?,
-    };
+    // A shared app title cannot identify a record for a spoken yes.
+    let (id, subject) = one_face_pick_among(call, said, &entries, kept.as_deref())?;
     let line = client
         .context
         .lock()
@@ -4928,10 +4898,15 @@ fn one_face_pick_among(
 ) -> Result<(u64, String), ForgetNotAsked> {
     let (want, subject) = forget_want(call, said)?;
     let (id, text) = one_kept_among(entries, kept, &want)?;
-    // A recalled ID identifies a candidate. The question must describe
-    // that very record, even if a different entry matches the speaker.
-    if matches!(want, ForgetWant::Id(_)) && !names_about(&text, &subject) {
-        return Err(ForgetNotAsked::NoMatch(want));
+    // A model-provided ID cannot disambiguate the speaker's words.
+    if matches!(want, ForgetWant::Id(_)) {
+        if !names_about(&text, &subject) {
+            return Err(ForgetNotAsked::NoMatch(want));
+        }
+        let (named, _) = one_kept_among(entries, kept, &ForgetWant::About(subject.clone()))?;
+        if named != id {
+            return Err(ForgetNotAsked::NoMatch(want));
+        }
     }
     Ok((id, subject))
 }
@@ -24864,17 +24839,9 @@ mod tests {
         let _ = std::fs::remove_file(&socket);
     }
 
-    /// The first builder's HOLD on #8228 (7065252839) and Friday's
-    /// (7065295883), on the real memory: words naming an app take all of
-    /// that app's facts for the person. One face in view, three Gym Coach
-    /// facts: "forget what the gym coach said" asks once and the yes takes
-    /// all three; a guest's ask takes none; a single fact still works; a
-    /// plain kept thing matching beside an app fact stays SeveralMatch(2)
-    /// and is never pulled into the group. Several faces (the forget about),
-    /// nine facts of the app go together past the eight a forget about
-    /// takes.
+    /// Spoken selection needs one fact, even when all matches share a title and source.
     #[test]
-    fn words_naming_an_app_take_all_its_facts_one_face_or_not() {
+    fn an_app_title_requires_clarification_before_selecting_one_fact() {
         use lamp_memory::{
             Server,
             days::Days,
@@ -24938,54 +24905,36 @@ mod tests {
         client.forget_about.store(true, Ordering::Release);
         let named = call(FORGET, json!({}));
         let said = "Lamp, forget what the gym coach said.";
-        // The one-face yes: the forget by the asked id, then the rest of
-        // the app's group, as tools.rs runs them.
-        let yes = |id: u64, subject: &str| {
-            let told = client.run_at(
-                &call(FORGET, json!({"source_id": id})),
-                FIRST_READ,
-                NOW,
-                Some(&EAST),
-                Some(&owner),
-            );
-            agreed_forget_app_facts(
-                &socket,
-                told,
-                &json!(subject),
-                &owner,
-                Duration::from_secs(2),
-                &owner_lease,
-            )
-        };
-
-        // Three facts: a guest takes none; the owner's yes takes all three.
-        let three = [
-            coach("squats 3x10 zorblax"),
-            coach("lunges 2x8 zorblax"),
-            coach("plank 60 s zorblax"),
-        ];
+        let squats = coach("squats 3x10 zorblax");
+        let lunges = coach("lunges 2x8 zorblax");
         assert!(matches!(
             one_face_target_of(&client, &named, said, &guest, &guest_lease),
             Err(ForgetNotAsked::NoMatch(_))
         ));
-        assert_eq!(listed(), three);
-        let (id, subject) =
-            one_face_target_of(&client, &named, said, &owner, &owner_lease).unwrap();
-        assert_eq!(id, three[0]);
-        assert!(!subject.contains("zorblax"), "{subject}");
-        let (told, answered) = yes(id, &subject);
-        assert!(answered, "{told}");
-        assert_eq!(told["count"], 3, "{told}");
-        assert!(listed().is_empty());
-
-        // One fact: still that one alone.
-        let one = coach("rows 4x12 zorblax");
-        let (id, subject) =
-            one_face_target_of(&client, &named, said, &owner, &owner_lease).unwrap();
-        assert_eq!(id, one);
-        let (told, _) = yes(id, &subject);
-        assert_eq!(told["forgotten"], true, "{told}");
-        assert!(listed().is_empty());
+        for proposed in [named.clone(), call(FORGET, json!({"source_id": squats}))] {
+            let why =
+                one_face_target_of(&client, &proposed, said, &owner, &owner_lease).unwrap_err();
+            assert!(matches!(why, ForgetNotAsked::SeveralMatch(_, 2)), "{why:?}");
+            assert_eq!(why.told(), Some(FORGET_SEVERAL_MATCH));
+        }
+        assert!(one_face_target_of(&client, &named, "Yes.", &owner, &owner_lease).is_err());
+        assert_eq!(listed(), [squats, lunges]);
+        let (id, _) =
+            one_face_target_of(&client, &named, "Forget my lunges.", &owner, &owner_lease).unwrap();
+        assert_eq!(id, lunges);
+        assert_eq!(listed(), [squats, lunges]);
+        let (told, answered) = client.run_at(
+            &call(FORGET, json!({"source_id": id})),
+            FIRST_READ,
+            NOW,
+            Some(&EAST),
+            Some(&owner),
+        );
+        assert!(answered && told["forgotten"] == true, "{told}");
+        assert_eq!(listed(), [squats]);
+        let (id, _) = one_face_target_of(&client, &named, said, &owner, &owner_lease).unwrap();
+        assert_eq!(id, squats);
+        ask(json!({"op":"forget","person":&owner,"id":id}));
 
         // A plain kept thing beside an app fact: two match, nothing picked,
         // and the group never pulls the kept thing in.
