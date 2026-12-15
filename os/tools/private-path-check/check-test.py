@@ -131,5 +131,43 @@ class Check(unittest.TestCase):
         self.assertFalse(C.skipped("os/crates/eyes/src/main.rs"))
 
 
+class Brain(unittest.TestCase):
+    TEXT = ("# a comment\n"
+            "e\tstatus\tout\ttasks/status\tbus\ttip\ta.rs:TOPIC = \"tasks/status\"\n"
+            "e\tturn\tin\tHTTP\tnot\tbranch\tb.py:def chat( && b.py:/v1/chat\n"
+            "f\tkey\tin\tkey file\tout\ttip\ta.rs:KEY\n")
+    FILES = {"a.rs": 'TOPIC = "tasks/status"; KEY', "b.py": "def chat(): '/v1/chat'"}
+
+    def test_anchors_present_pass_and_count(self):
+        rows = C.brain_rows(self.TEXT)
+        self.assertEqual(C.brain_problems(rows, lambda source, f: self.FILES.get(f)), [])
+        self.assertEqual(C.brain_number(rows, "a1e9f0d91e"), [
+            "brain over bus topics: bus 1/2 (50%); 3 rows, 1 out (ruled out of the count)",
+            "  e: 1/2 (50%)  [source=branch at a1e9f0d91e, not merged]",
+            "  f: 0/0",
+            "  merged tip only: 1/1 (100%)"])
+
+    def test_a_stale_anchor_or_missing_file_fails(self):
+        rows = C.brain_rows(self.TEXT)
+        why = C.brain_problems(rows, lambda source, f: {"a.rs": "KEY"}.get(f))
+        self.assertTrue(any("no longer in a.rs" in line for line in why))
+        self.assertTrue(any("b.py not found" in line for line in why))
+
+    def test_a_bus_row_must_name_its_topic(self):
+        rows = C.brain_rows("e\tstatus\tout\ttasks/status\tbus\ttip\ta.rs:KEY\n")
+        why = C.brain_problems(rows, lambda source, f: self.FILES.get(f))
+        self.assertTrue(any("no anchor names the topic" in line for line in why))
+
+    def test_a_bad_brain_line_is_an_error(self):
+        for line in ("e\tp\tin\tt\tmaybe\ttip\ta.rs:x", "e\tp\tin\tt\tbus\tsomewhere\ta.rs:x",
+                     "e\tp\tin\tt\tbus\ttip\tno-colon", "e\tp\tin\tt\tbus\ttip"):
+            with self.assertRaises(ValueError):
+                C.brain_rows(line + "\n")
+
+    def test_the_list_is_well_formed(self):
+        rows = C.brain_rows(C.BRAIN.read_text(encoding="utf-8"))
+        self.assertEqual(len(rows), 83)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -45,3 +45,17 @@ socket activation units. It fails on an increase over `--base` (locally,
 `HEAD` by default). The starting count was 27 at 8b8a146f06. Each reduction
 becomes the ceiling for the next pull request, even for paths already on the
 private path list.
+
+## Brain data over bus topics (#10724)
+
+`check.py --brain` scores `brain-paths.tsv`: one row per path of data between
+the lamp and its brain (the agent adapter and each engine lamp-tasks runs),
+with its transport, its state (`bus`, `not`, or `out` by a ruling) and code
+anchors (`file:string`), each of which must still be in the code, so a stale
+row fails. A `bus` row counts only when an anchor names its topic. It prints
+`bus n/78` overall and per engine; the adapter's rows (`source` `branch`, not
+merged) are read at `--branch-ref` (default `a1e9f0d91e`) and flagged. The
+Lead's rulings (c7726772248): a mirror and a kept service that says each call
+on a topic count as bus; no words on brain topics; the 5 credential rows are
+out, so the denominator is 78 (83 rows). Baseline at lamp-voice `3204458d9f`:
+14/78.
