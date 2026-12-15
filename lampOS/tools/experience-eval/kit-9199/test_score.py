@@ -37,6 +37,18 @@ class AttributionTests(unittest.TestCase):
                   event(100, "the lamp looked: a picture of 900 bytes went with request 7")]
         self.assertEqual(score.requests(events), {})
 
+    def test_a_carried_line_let_out_over_the_hold_is_answered(self):
+        # #10671: the voice writes no played/held line for this carry; its fixed let-out line is the verdict.
+        for why in ("said by a called name held with the look", "after a called name held with the look, within the call's carry"):
+            events = [event(100, "request 196 heard 7 words, the last 900 ms after the line ended"),
+                      event(100.1, f"request 196: {why}: the call's line, let out (LAMP_NAME_ALONE_LOOKS)")]
+            q = next(iter(evaluation.requests(events).values()))
+            with self.subTest(why=why):
+                self.assertEqual(q["verdicts"][0][1:], ("answered", "call"))
+                self.assertEqual(evaluation._verdict([q])[0], "answered")
+        events = [event(100, "request 5 heard 7 words"), event(100.1, "request 5: the call's line, let out (LAMP_NAME_ALONE_LOOKS)")]
+        self.assertEqual(evaluation._verdict(list(evaluation.requests(events).values()))[0], "unknown")
+
     def test_wrong_unit_and_unanchored_grammar_are_rejected(self):
         events = [(100, "lamp-actions", "lamp-voice second: request 1 heard 5 words"),
                   event(101, "diagnostic request 2 heard 5 words")]

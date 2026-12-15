@@ -113,6 +113,38 @@ class SanitizeTests(unittest.TestCase):
                 kept = journal_counts.sanitize(raw(1796000000.25, "lamp-voice", line))
                 self.assertIsNone(kept and score.RX["name_one_face_not_joined"].search(kept))
 
+    def test_join_whys_and_let_out_lines_are_kept_whole(self):
+        # Product lines (second_provider.rs said_by_the_name + the let-outs after heed): their whys are fixed phrases
+        # and counts, so each is kept whole, idempotent, and a said-by line still counts as a carry.
+        lines = [
+            "lamp-voice second: request 196 is said by the name of request 195: no sign of a second person: 1 face in "
+            "view at request 195's end, no face in view at request 196's, a quiet room, no other voice heard and no two "
+            "faces seen speaking in the conversation (LAMP_SECOND_NAME_CARRIES)",
+            "lamp-voice second: request 9 is said by the name of request 8: the same voice said both (LAMP_SECOND_NAME_CARRIES)",
+            "lamp-voice second: request 200 is not said by the name of request 199: a voice print did not come in 1500 "
+            "ms; request 200 has no voice print (too short, or begun over the lamp's sound), and no one face was seen "
+            "speaking both; no face in view at request 199's end, 1 face in view at request 200's, in a room not known "
+            "to be quiet; it is judged as its own (LAMP_SECOND_NAME_CARRIES)",
+            "lamp-voice second: request 7 is not said by the name of request 6: two voices (cosine 0.12); it is judged "
+            "as its own (LAMP_SECOND_NAME_CARRIES)",
+            "lamp-voice second: request 196: said by a called name held with the look: the call's line, let out "
+            "(LAMP_NAME_ALONE_LOOKS)",
+            "lamp-voice second: request 200: after a called name held with the look, within the call's carry: the "
+            "call's line, let out (LAMP_NAME_ALONE_LOOKS)",
+        ]
+        for line in lines:
+            with self.subTest(line=line):
+                kept = journal_counts.sanitize(raw(1796000000.25, "lamp-voice", line))
+                self.assertEqual(kept, f"1796000000.250000 boot-{BOOT} lamp-voice[42]: {line}\n")
+                self.assertEqual(journal_counts.sanitize(kept), kept)
+        e = ev.parse([journal_counts.sanitize(raw(1796000000.25, "lamp-voice", lines[0]))])
+        self.assertEqual(score.implicit(e, ev.requests(e), 1796000000, 1796000001)["name_carried"]["count"], 1)
+        # A why outside the closed grammar is never kept: said-by falls back to its count, not-said is dropped.
+        private = [lines[0].replace("a quiet room", "PRIVATE_WORDS"), lines[2].replace("in a room", "PRIVATE_WORDS")]
+        for line in private:
+            with self.subTest(line=line):
+                self.assertNotIn("PRIVATE", journal_counts.sanitize(raw(1796000000.25, "lamp-voice", line)))
+
     def test_other_body_lines_are_dropped(self):
         self.assertIsNone(journal_counts.sanitize(raw(1796000000.25, "lamp-body", "lamp-body: step 9 gesture nod")))
 

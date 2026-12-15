@@ -22,6 +22,33 @@ NAME_LOOKED = "its answer is held back: only the lamp's name, looked at (LAMP_NA
 HELD_TAG = re.compile(r"\((LAMP_[A-Z0-9_]+|#\d{1,6})\)\s*$")
 
 
+# The join's why (second_provider.rs said_by_the_name, LAMP_SECOND_NAME_CARRIES): a closed grammar of the voice's own
+# fixed phrases (second_provider.rs + worker.rs same_speaker / one_speaker / no_second_person / called_in_the_band /
+# said_by_one) with request numbers, face counts, cosines and ms only, never a person's words. A why outside it keeps
+# today's count-only form (said by) or is dropped (not said).
+_COS = r"-?\d+\.\d{2}"
+_SEEN = r"(?:1 face in view|no face in view|\d+ faces in view|no fresh look from the eyes)"
+_LOOKS = _SEEN + r" at request \d+'s end, " + _SEEN + r" at request \d+'s"
+_NO_SECOND = (r"(?:no sign of a second person: " + _LOOKS + r"(?:, a quiet room)?, no other voice heard and no two faces "
+              r"seen speaking in the conversation|the first piece called the lamp, cosine " + _COS + r", no face in view)")
+_SAME = r"(?:the same voice said both|one face was seen speaking both)"
+_VOICE_PART = (r"(?:a likeness between the bars \(cosine " + _COS + r"\), and |no voice check, and |neither has a voice "
+               r"print, and |request \d+ has no voice print, and |request \d+ has no voice print \(too short, or begun "
+               r"over the lamp's sound\), and )?")
+_SIGN = (r"(?:another voice or two faces speaking in the conversation \(request \d+\)|nothing kept of the room at request "
+         r"\d+|" + _LOOKS + r"(?:, in a busy room|, in a room not known to be quiet)?)")
+_NOT = (r"(?:a voice print did not come in \d+ ms; )?(?:two faces were seen speaking them|two voices \(cosine " + _COS +
+        r"\)|" + _VOICE_PART + r"(?:no eyes read|no one face was seen speaking both); " + _SIGN + r"|" + _NO_SECOND +
+        r"(?:, but not both in a quiet room|, in a room not known to be quiet)|nothing here tells whether one person "
+        r"said both|a voice print still to come past the wait|the rule is not readable)")
+CARRIES_WHY = r"(?:" + _SAME + r"|" + _NO_SECOND + r")"
+
+
+def verbatim(m):
+    """A fully matched fixed-grammar line, kept whole under the second route's prefix."""
+    return "lamp-voice second: " + m[0].split(": ", 1)[1]
+
+
 def held_kept(message):
     tag = HELD_TAG.search(message)
     return f"held ({tag[1]})" if tag else "held"
@@ -55,6 +82,9 @@ EVENTS = {
                     r"|, the stir's hold: asleep for the night, LAMP_REST_THROUGH_SOUNDS)?)\)"),
          lambda m: (f"lamp-voice second: request {int(m[1])}: only the lamp's name: its answer waits {int(m[2])} ms for "
                     f"the line after it (LAMP_SECOND_NAME_CARRIES{m[3]})")),
+        # The said-by line keeps its why whole when the why is in the closed grammar (CARRIES_WHY).
+        (re.compile(VOICE + r"request \d+ is said by the name of request \d+: " + CARRIES_WHY + r" \(LAMP_SECOND_NAME_CARRIES\)"),
+         verbatim),
         (re.compile(VOICE + r"request (\d+) is said by the name of request (\d+)(?:: .*)? \(LAMP_SECOND_NAME_CARRIES\)"),
          lambda m: f"lamp-voice second: request {int(m[1])} is said by the name of request {int(m[2])} (LAMP_SECOND_NAME_CARRIES)"),
         # #10108: a called name's line takes the line after it (count-only: the reason's words are dropped).
@@ -62,13 +92,20 @@ EVENTS = {
          lambda m: f"lamp-voice second: request {int(m[1])} is said by the name of request {int(m[2])} (LAMP_CALLED_NAME_JOINS)"),
         # #10108 (Reviewer 3, 11 Dec 00:54): the one case the join leaves out by design, one face in view at each line,
         # not seen speaking both, in a room not quiet (worker.rs one_speaker's in_quiet over no_second_person's one_each
-        # text). Only that whole fixed product line is kept, short; every other not-said line stays dropped.
+        # text). That whole fixed product line is kept short (score.py counts it apart); any other not-said line is kept
+        # whole when its why is in the closed grammar (_NOT), else dropped.
         (re.compile(VOICE + r"request (\d+) is not said by the name of request (\d+): (?:no sign of a second person: 1 face "
                     r"in view at request \d+'s end, 1 face in view at request \d+'s, no other voice heard and no two faces "
                     r"seen speaking in the conversation, but not both in a quiet room; it is judged as its own"
                     r"|one face in view at each, not both in a quiet room) \(LAMP_SECOND_NAME_CARRIES\)"),
          lambda m: (f"lamp-voice second: request {int(m[1])} is not said by the name of request {int(m[2])}: one face in "
                     f"view at each, not both in a quiet room (LAMP_SECOND_NAME_CARRIES)")),
+        (re.compile(VOICE + r"request \d+ is not said by the name of request \d+: " + _NOT +
+                    r"; it is judged as its own \(LAMP_SECOND_NAME_CARRIES\)"), verbatim),
+        # A carried line let out over the one rule's hold (second_provider.rs, after heed: `heeded = None`): the voice
+        # writes no "its answer is played" or "held back" line for it, so this fixed line is its only verdict.
+        (re.compile(VOICE + r"request \d+: (?:said by a called name held with the look|after a called name held with the "
+                    r"look, within the call's carry): the call's line, let out \(LAMP_NAME_ALONE_LOOKS\)"), verbatim),
     ],
     'lamp-name': [
         (re.compile(r'lamp-name: passed over a hearing that began while the lamp spoke(?:: score=\d+\.\d{3} '
