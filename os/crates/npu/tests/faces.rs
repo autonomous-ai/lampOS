@@ -518,6 +518,73 @@ fn an_ask_of_another_shape_is_refused_unrun() {
     assert_eq!(fake.runs.load(Ordering::SeqCst), 0);
 }
 
+/// The eyes' body (`humans/bodies/tracked`): their 192 by 192 input goes to
+/// the service's `pose` (here a stand-in that keeps what it was given), and
+/// its answer comes back on the line, with no bytes after it.
+#[test]
+fn the_eyes_body_input_goes_to_the_services_pose_and_its_answer_comes_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let (path, config) = model(dir.path());
+    let fake = fake();
+    let faces = Faces::new(config, path, Box::new(fake.clone()));
+    let given: Arc<std::sync::Mutex<Vec<usize>>> = Arc::default();
+    let kept = given.clone();
+    let pose: faces::Pose = Arc::new(move |rgb, _now, conditions| {
+        assert!(!conditions().private);
+        kept.lock().unwrap().push(rgb.len());
+        let keypoints: Vec<Value> = (0..17)
+            .map(|_| json!({"x": 96.0, "y": 96.0, "score": 0.5}))
+            .collect();
+        Ok(
+            json!({"ok": true, "pose": {"score": 0.6, "keypoints": keypoints},
+            "model": "movenet-lightning-i16-1"}),
+        )
+    });
+    let socket = dir.path().join("faces.sock");
+    let listener = UnixListener::bind(&socket).unwrap();
+    let serving = faces.clone();
+    std::thread::spawn(move || {
+        faces::serve_posing(
+            listener,
+            serving,
+            Arc::new(|| OPEN),
+            anyone(),
+            faces::WAIT,
+            Some(pose),
+        )
+    });
+    let input = vec![7u8; faces::POSE_BYTES];
+    let (line, bytes) = ask(&socket, &faces::pose_ask_line(), &input).unwrap();
+    assert_eq!(line["ok"], true, "{line}");
+    assert_eq!(line["op"], "pose");
+    assert_eq!(line["bytes"], 0);
+    assert!(bytes.is_empty());
+    assert_eq!(line["pose"]["keypoints"].as_array().unwrap().len(), 17);
+    assert_eq!(line["model"], "movenet-lightning-i16-1");
+    assert_eq!(*given.lock().unwrap(), [faces::POSE_BYTES]);
+    // Another size: refused, the service never asked.
+    let mut wrong = faces::pose_ask_line();
+    wrong["width"] = json!(256);
+    let (answer, _) = ask(&socket, &wrong, &[]).unwrap();
+    assert_eq!(answer["code"], "bad_request", "{answer}");
+    assert_eq!(given.lock().unwrap().len(), 1);
+    // The detector's own net never ran for it.
+    assert_eq!(fake.runs.load(Ordering::SeqCst), 0);
+}
+
+/// Without the service's `pose` (a socket served without it), the body's ask
+/// is `unavailable`, not run.
+#[test]
+fn without_the_service_the_body_is_unavailable() {
+    let dir = tempfile::tempdir().unwrap();
+    let (path, config) = model(dir.path());
+    let faces = Faces::new(config, path, Box::new(fake()));
+    let socket = served(dir.path(), faces, Arc::new(|| OPEN), anyone());
+    let input = vec![7u8; faces::POSE_BYTES];
+    let (answer, _) = ask(&socket, &faces::pose_ask_line(), &input).unwrap();
+    assert_eq!(answer["code"], "unavailable", "{answer}");
+}
+
 #[test]
 fn only_the_eyes_may_ask_another_peer_is_closed_unanswered() {
     let dir = tempfile::tempdir().unwrap();

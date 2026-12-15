@@ -465,6 +465,23 @@ and its journal lines). The table gives lamp-npu's side of each failure.
 | an op it does not serve (no `--faces-mesh-model`, `--faces-print-model` or `--faces-asd-visual-model`, or its token not in the switch) | refuses `bad_request` ("not served here") | CPU; the breaker opens after 3; for Light-ASD, the speaking read without it (#9796's rule) | nothing |
 | Light-ASD's own thread stopped (it panicked) | refuses its asks `unavailable` at once, with no `retry_ms`, never `busy`; the journal says `[lamp-npu] faces: Light-ASD's thread has stopped: N of its ask(s) answered unavailable` at the first and each hundredth (`crates/npu/src/faces.rs`); looks, meshes and prints are served as before | a failed read, counted toward the op's breaker (open after 3); the speaking read without Light-ASD (#9796's rule); with `LAMP_EYES_SPEAKING_SPAN`, its reads lost after 30 s | until lamp-npu restarts |
 
+### `pose` on the faces socket (the eyes' body in view)
+
+The eyes' faces socket also answers `pose` (`faces::POSE_OP`), for their
+`humans/bodies/tracked` ([eyes.md](eyes.md), "The body in view"): the ask
+line `{"op":"pose","width":192,"height":192,"layout":"rgb_interleaved",
+"bytes":110592}` and then MoveNet's input as the eyes fit it from a frame;
+the answer, one line with `bytes` 0, the service's own `pose` answer
+(`pose`: the person's `score` and 17 `keypoints` in the input's pixels, or
+`null`; `model`; `ms`). It is no slot of this socket: the input goes
+straight to the service's `pose` path (`Service::pose_rgb`, no JPEG to
+decode), the same Store model, privacy check before and after the run,
+watchdog and heat budget as an app's `pose`, as the client `eyes`, so at
+`ok` 15 a second at most, 5 at `warm` and 1 at `hot` (`rate` past that);
+the eyes ask with each look, 2 to 4 a second.
+The model is fetched at the first ask, as at an app's, and let go 3 minutes
+after the last. Only lamp-eyes may ask, as for every op of the socket.
+
 ## Models and heads
 
 A model is a network binary graph (`.nb`) converted for the NPU with its
@@ -488,7 +505,9 @@ model is let go. A head reads the outputs (`crates/npu/src/head.rs`, the
 - `movenet`: MoveNet SinglePose (Lightning, 192x192; Thunder, 256x256),
   Apache-2.0, the model the lamp ships (the owner, 19 Nov). Converted for the
   NPU with int16 dynamic fixed point outputs (`movenet_lightning_i16.nb`,
-  192x192 RGB bytes fed as they are, interleaved), it stops before MoveNet's
+  192x192 RGB bytes fed as they are, interleaved; its record, with the
+  Store file's size and SHA-256, is
+  `models/training/npu-yunet/movenet/README.md`), it stops before MoveNet's
   own decode and gives four maps on a 48x48 grid, channels last: the
   person's centre (1), the keypoints' heat (17), their offsets in the cell
   (34) and their distance from the centre (34), each `q / 2^fl` (fl 15, 15,

@@ -867,6 +867,71 @@ mod turbo {
             bytes,
         }
     }
+
+    /// The whole of `jpeg` in red, green and blue, decoded by libjpeg's DCT
+    /// scaling at the smallest of 1/8, 1/4, 1/2 and 1 whose longer side is
+    /// still at least `least`: the entropy decode is the frame's, the rest a
+    /// fraction of it. For the body's input (`crate::bodies`), 192 across:
+    /// a quarter of the product's 1280 by 960, a half of 640 by 480.
+    pub fn decode_rgb(jpeg: &[u8], least: usize) -> (usize, usize, Vec<u8>) {
+        let mut err: Box<jpeg_error_mgr> = Box::new(unsafe { std::mem::zeroed() });
+        unsafe { jpeg_std_error(&mut err) };
+        err.error_exit = Some(error_exit);
+        err.output_message = Some(output_message);
+        let mut guard = Guard(unsafe { std::mem::zeroed() });
+        let cinfo = &mut guard.0;
+        cinfo.common.err = &mut *err;
+        unsafe {
+            jpeg_create_decompress(cinfo);
+            jpeg_mem_src(cinfo, jpeg.as_ptr(), jpeg.len() as _);
+            jpeg_read_header(cinfo, 1);
+        }
+        cinfo.out_color_space = J_COLOR_SPACE::JCS_RGB;
+        let longer = cinfo.image_width.max(cinfo.image_height) as usize;
+        cinfo.scale_num = 1;
+        cinfo.scale_denom = [8u32, 4, 2]
+            .into_iter()
+            .find(|denom| longer / *denom as usize >= least)
+            .unwrap_or(1);
+        cinfo.dct_method = J_DCT_METHOD::JDCT_IFAST;
+        cinfo.do_fancy_upsampling = 0;
+        unsafe { jpeg_start_decompress(cinfo) };
+        let (width, height) = (cinfo.output_width as usize, cinfo.output_height as usize);
+        let stride = width * 3;
+        let mut bytes = vec![0u8; stride * height];
+        let mut read = 0;
+        while read < height {
+            let mut row = bytes[read * stride..].as_mut_ptr();
+            let got = unsafe { jpeg_read_scanlines(cinfo, &mut row, 1) } as usize;
+            if got == 0 {
+                break;
+            }
+            read += got;
+        }
+        bytes.truncate(read * stride);
+        (width, read, bytes)
+    }
+}
+
+/// [`turbo::decode_rgb`] with its panics caught: the whole frame in red,
+/// green and blue, scaled down by a power of two while its longer side stays
+/// at least `least`, as (width, height, bytes), or why it couldn't be
+/// decoded.
+pub fn decode_rgb_scaled(jpeg: &[u8], least: usize) -> Result<(usize, usize, Vec<u8>), String> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        turbo::decode_rgb(jpeg, least)
+    }))
+    .map_err(|panic| {
+        panic
+            .downcast_ref::<String>()
+            .cloned()
+            .unwrap_or_else(|| "libjpeg failed".to_owned())
+    })
+    .and_then(|(width, height, bytes)| {
+        (width > 0 && height > 0 && bytes.len() == width * height * 3)
+            .then_some((width, height, bytes))
+            .ok_or_else(|| "a frame cut short".to_owned())
+    })
 }
 
 /// A frame's size from its header as libjpeg-turbo reads it, or why it

@@ -3392,6 +3392,50 @@ Pure tests in `sitting.rs`: kept across a 10 s restart on one boot; not past
 the gap, across a boot, or without the sitter at their place; told by face,
 someone else at the place begins a new sitting.
 
+### The body in view (`humans/bodies/tracked`)
+
+The eyes also say the body in view: one person's 17 points (COCO's order:
+nose, eyes, ears, shoulders, elbows, wrists, hips, knees, ankles) as
+shares of the whole frame, each with its score, the person's score, the
+frame's capture stamp and the model's id, on `humans/bodies/tracked`
+(`pai_msgs::Bodies`, [msgs.md](msgs.md)). For presence (a person whose
+face is out of view: standing at the desk, a back turned) and the gestures
+(a raised hand) (`crates/eyes/src/bodies.rs`).
+
+- **Only while someone may be at the lamp:** the eyes' own `room/presence`
+  says `someone` (a face or a voice within 20 s), the camera open. With
+  nobody there nothing is fitted, asked or said.
+- **On each look's own picture, no second decode:** the 320 by 240 the
+  look already decoded for its faces (the detector's planes,
+  `bodies::from_picture`), at most one each 100 ms (`Bodies::EVERY`), so at
+  the looks' own rate, 2 to 4 a second. It is copied to a thread of its own
+  that holds one; one it has no room for is dropped, never waited for, so a
+  look never waits on it.
+- **MoveNet's input made there:** the picture fitted, bilinear, into 192 by
+  192 centred on black (`bodies::fit`).
+- **Run on the NPU:** lamp-npu's `pose` op on the eyes' own faces socket
+  (`npu::ask_pose`): the service's MoveNet, the Store's `pose` model, its
+  privacy check and heat budget as an app's, as the client `eyes`
+  ([npu.md](npu.md), "`pose` on the faces socket"). Its keypoints come back
+  in the input's pixels and are taken back to shares of the frame here
+  (`Input::back`). A run's ask has 300 ms; a refusal or a failure says
+  nothing for that picture.
+- **On** wherever the eyes ask the NPU for their faces (`LAMP_EYES_NPU=on`,
+  the product's) and say `room/presence` (`LAMP_PRESENCE=on`) on the bus:
+  no switch of its own. A minute line in the journal counts runs, said,
+  with a body, failed, and the time a run's fit took.
+- **Cost, measured on the Mac** (`examples/body_cost.rs`, 300 of
+  lamp-6baf's camera frames, the thread's own CPU time): the fit of a look's
+  picture, 0.40 ms a run (p95 0.43). The lamp's processor took about 1.66
+  times the Mac's for a frame's decode (4.39 against 2.65 ms, above), so
+  about 0.7 ms a run there: 0.3% of a core at 4 a second, 0.15% at 2.
+  A frame decoded for the body alone, to run faster than the looks, would
+  cost the frame's whole entropy decode at a quarter of its size
+  (`asd::decode_rgb_scaled`): 1.6 ms of the Mac's CPU at 74 KB a frame and
+  more for larger ones, so ten a second would be 3 to 5% of a core on the
+  lamp. The gestures' wave, which needs 8 to 10 a second, is its own case.
+  On the lamp, the presence kit's `bodies.sh` measures it.
+
 ### Whether a face is speaking (`LAMP_EYES_SPEAKING=on`, #720)
 
 Off unless `LAMP_EYES_SPEAKING=on` is in the eyes' unit beside `LAMP_BUS=on`.
