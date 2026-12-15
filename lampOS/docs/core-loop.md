@@ -16,7 +16,7 @@ then 16977) unless a line says otherwise.
 | **Senses** | Programs that turn raw signals into topics | lamp-name, lamp-ears, lamp-eyes, lamp-controls, lamp-tasks | constant | a "Hey Lamp" score, a face and whether it's known, a tap, the slide's position, a task's progress |
 | **Reflexes** | Instant automatic reactions, no thinking | on the lamp, inside each program | milliseconds | "Hey Lamp" detected → listening; the body perks up; the light shows listening; slide closed → microphone off; a tap → stop talking |
 | **World state** | One shared picture of the moment, kept on the lamp (rule 3) | `lamp-world` → `world/state` (#9154) | 1–2 a second | "1 person, known, facing the lamp, not talking; the lamp answered 8 s ago; 1 task running" |
-| **Policy** | Decides *whether and when* the lamp acts, never *what* it says | on the lamp: rules today, Jev only where it wins | milliseconds | a line 10 s after an answer → yes (the window); a reminder due while someone is talking → wait for a pause; a 7th nudge today → drop; slide closed → hold everything |
+| **Policy** | Decides *whether and when* the lamp acts, never *what* it says | on the lamp: rules today, Jev only where it wins | milliseconds | a line 10 s after an answer → yes (the window); a 7th nudge today → drop; slide closed → hold everything |
 | **Fast thinking** | Speech-to-text → **DeepSeek** → a reply and simple actions → speech | lamp-voice (Deepgram, DeepSeek, ElevenLabs) | 1.5–2.5 s | "What time is it?" · "Make the light warmer" · "Timer for 10 minutes" · and deciding "this is big, hand it to the agent" |
 | **Deep thinking** | An **agent** working in a loop with tools | lamp-tasks → **Hermes** or **OpenClaw** | seconds to minutes | "Find a good Italian place nearby and book it" · "Summarise my unread email" · "Plan my week" |
 | **Actions** | Direct commands that do things | lamp-actions, lamp-body, the say socket, lamp-control | milliseconds | set the light, start a timer, nod, speak a line |
@@ -52,8 +52,7 @@ holds the provider account. The lamp holds only its own relay key.
 A water reminder comes due while the person is on a call:
 
 ```
-SKILLS proposes "remind now" → POLICY reads the world state: someone is talking → wait
-a pause → POLICY: yes → the lamp says the reminder → the 20 s window opens
+SKILLS: reminder due → moment turn to the brain (since #10683; no Policy gate) → the lamp says the reminder → the 20 s window opens
 "thanks, snooze 30 minutes" → FAST THINKING → timer set (no "Hey Lamp" needed)
 ```
 
@@ -245,7 +244,7 @@ live with?
 |---|---|---|---|---|
 | 1 | Every direct call publishes `actions/done` (no content) | #9145; PR #9168 (#9218 follows) | Builder #3 | merged 2 Dec, off |
 | 2 | `lamp-world` publishes `world/state` (on in the product unit); lamp-voice can add a short "what I know now" to DeepSeek's turn | #9154; PRs #9161 and #9164 | first builder | publisher enabled in unit, voice check 14 Dec |
-| 3 | Propose and grant for the lamp's own initiative: reminders, nudges, greetings, remarks, task news. One budget (1 an hour, 6 a day), never while someone talks, never with the slide closed. Skills ask on `skills/ask`, and `lamp-policy --gate --gate-by-rule` decides by rule at once | #9152; PR #9160 | first builder | merged 2 Dec, off |
+| 3 | Propose and grant for the lamp's own initiative: reminders, nudges, greetings, remarks, task news. One budget (1 an hour, 6 a day), never while someone talks, never with the slide closed. Until #10683 skills asked on `skills/ask`, and `lamp-policy --gate --gate-by-rule` decided by rule at once; since then nothing asks | #9152; PR #9160 | first builder | merged 2 Dec, off |
 | 4 | The simple-call rule decides whether the lamp answers. The comparison with policy decisions was retired after the shadow trial. | #9146; #10173 | Core Loop | comparison removed 13 Dec |
 | 5 | Feedback as a topic: each lamp judges its own actions from what happens next, with no one asked (the product owner's re-scope on #9147, 1 Dec: no thumbs in the app). Implicit signals come first, counted from the journals (off, not yet a reward) | #9147; #9158 (PR #9163) | first builder; Tests (the implicit rows) | implicit rows in review |
 | 6 | Goals set by the person, or by the agent when asked: the Policy keeps them (`goals/set`, `goals/state`), and the voice sets them, kept only once `goals/state` confirms (`LAMP_VOICE_GOALS`, off) | PRs #9160 and #9164 | first builder | merged 2 Dec, off |

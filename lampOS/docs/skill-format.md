@@ -157,7 +157,7 @@ outside ASCII can pass the schema and still be too long on the lamp.
 | `[permissions]` | table | what it may read and do: see "Permissions" |
 | `[trigger]`, `[[trigger]]` | table, or a list of them | when it starts itself |
 | `[[while]]` | list | conditions that must hold for a trigger to start it |
-| `[ask]` | `{ policy }` | the ask policy a trigger's run is held to. Required with a trigger, unless an add-on or a core `sleep` skill |
+| `[ask]` | `{ policy }` | a label only since #10683: nothing asks it, a trigger's note is a moment the brain decides. Required with a trigger, unless an add-on or a core `sleep` skill |
 | `[choice]`, `[flag]` | | the tool's one argument: a named value, or yes or no |
 | `[again]` | `{ within, if_heard, told }` | when the tool is called again soon after it ran |
 | `[quiet]`, `[active]` | windows | local hours when it never starts itself, or the only ones it may |

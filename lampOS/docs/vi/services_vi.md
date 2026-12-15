@@ -2089,7 +2089,7 @@ theo lịch vẫn chờ một phút sau nó. Câu trả lời cho lời hỏi c�
 vẫn giữ cổng này sau một câu ngắn, còn lần chạy không ai hỏi giữ nguyên cổng. Mỗi kỹ năng đọc một lần
 mỗi ngày địa phương (giữ trong bộ nhớ của `lamp-skills`, nên khởi động lại thì
 quên và có thể cho phép đọc lại trong ngày đó). Trong lúc lượt chạy chờ cổng, và sau khi đến hạn cho tới nửa đêm địa
-phương, trigger của kỹ năng không được ghi là triggered hay hỏi Policy mỗi
+phương, trigger của kỹ năng không được ghi là triggered hay hỏi mỗi
 lần nó giữ: cơ hội bị bỏ với một dòng journal mỗi lần giữ, `<skill> not run:
 its read is still under way` hoặc `... its read came due once today already`
 (cổng đọc của `Engine`; lamp-9adf, 5/11: một trigger hiện diện giữ mỗi giây

@@ -18,8 +18,8 @@ five minutes", and says it. Nothing more: no gesture, no light.
   The next eligible heartbeat after a talk can ask again even with the same
   count. One reminder run may execute at a time; additional chances while
   it waits are rejected as busy.
-- **Ask:** the Policy's `reminder` question. The person asked for this, so
-  it should hold only while someone is talking to the lamp.
+- **Ask:** nobody since #10683; the reminder is a moment the brain decides
+  (docs/skills.md). The person asked for this, so it is told when it is due.
 - **Do:** ask the voice to say the reminder it keeps (`say = { from = "schedule" }`, #939). The voice keeps
   the reminder and the delivery. Only after Voice says it has begun does the
   skill look at the face, if one is in view. Voice says it in this skill's own words

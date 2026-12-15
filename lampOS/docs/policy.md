@@ -2147,8 +2147,8 @@ and for a hello its minutes away and seconds there), and is answered by a
   model (`hello_held_talking`, `hello_held_recent`, `hello_held_rule`).
   Tests: `moment::tests::a_kept_rule_never_holds_a_reminder_and_still_holds_the_rest`,
   `moment::tests::a_rule_kept_while_the_question_is_out_holds_it_when_the_asker_goes`.
-- `reminder`, a reminder the person set and now due (the Reminders skill,
-  `[ask] policy = "reminder"`), is the moment question's **hard rule
+- `reminder`, a reminder the person set and now due (asked by the Reminders skill,
+  `[ask] policy = "reminder"`, until #10683), is the moment question's **hard rule
   alone**: `wait` while anyone is talking to the lamp, else `say_now` by
   the rule at once, with no model asked and nothing recorded as failed. The
   hour, the room, whether anyone is at the lamp and how often it spoke up

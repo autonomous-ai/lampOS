@@ -15,7 +15,7 @@ comes back: look up, say it in a line, and leave it there.
   stopped to ask the person something: asking), each task on its own. A task already
   there when the lamp starts is not told again. Two tasks done one after the
   other are two pieces of news, each told on its own, never put together.
-- **Ask:** the Policy's `news` question (#958), before anything is done.
+- **Ask:** nobody since #10683; the news is a moment the brain decides (docs/skills.md).
 - **Done:** look at the person if a face is in view, a small glad sway
   (`happy`), and the news, said once and briefly, naming who did it
   ("Claude Code's done with the story").

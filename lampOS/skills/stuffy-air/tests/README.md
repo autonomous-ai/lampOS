@@ -43,5 +43,4 @@ drowsy lamp, not a gesture on cue, is for the lamp check to judge (still
 open; the reviewer on #1066). A smaller droop as a `moves/` file is the
 other way, if it does not.
 
-The pause has no case: it is the Policy's gate (#939), which `lamp-skills
-test` skips, as Stretch break's `quiet-when-paused` notes.
+The pause has no case: it was the Policy's gate (#939) until #10683, as Stretch break's `quiet-when-paused` notes.

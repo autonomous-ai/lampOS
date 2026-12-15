@@ -1995,7 +1995,7 @@ read runs once a local day per skill (kept in `lamp-skills`' memory, so a
 restart of `lamp-skills` forgets it and can allow another read that day).
 While its run waits for the gate, and after it came
 due until local midnight, the skill's trigger is not said triggered or asked
-of the Policy each time it holds: the chance is dropped with one journal
+each time it holds: the chance is dropped with one journal
 line a hold, `<skill> not run: its read is still under way` or `... its read
 came due once today already` (`Engine`'s read gate; lamp-9adf, 5 Nov: a
 presence trigger held each second wrote four lines a second per skill, 912

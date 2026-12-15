@@ -36,6 +36,6 @@ slow rise each speak once, 5 minutes after the air passed 35 (485, 645 and
 
 The skill is on in the product since #9608, with V1's numbers (the lead:
 V1's, not tuned to an office's own readings; an office at about 100 µg/m³
-hears it). What no case shows: the Policy's gate (`nudge`), which
-`lamp-skills test` skips, the voice's own gates for a say, and the air's
+hears it). What no case shows: the Policy's gate (`nudge`, until #10683), which
+`lamp-skills test` skipped, the voice's own gates for a say, and the air's
 `[apart]` gap shared with the other air skills.

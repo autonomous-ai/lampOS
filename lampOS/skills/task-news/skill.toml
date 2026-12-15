@@ -70,7 +70,7 @@ field = "state"
 equals = "needs_input"    # the agent stopped to ask the person something
 when = "appears"
 
-[ask]                     # the Policy's moment question (#958), before anything is done
+[ask]                     # a label only: nobody since #10683; the news is a moment the brain decides (docs/skills.md)
 policy = "news"
 
 # The voice keeps the news of work handed over (who did it, what came

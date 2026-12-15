@@ -37,7 +37,7 @@ lamp-skills`, which runs every skill's cases).
   a settled task in its first value (#1048), so it is not told again; that
   is #1048's own test, not this replay.
 - **"Still said when someone arrives."** With nobody near, the skill asks
-  the voice at once, without the look; whether it waits for someone is the
-  Policy's `news` answer (#958: no by its rule when nobody is there) and the
+  the voice at once, without the look; whether it waits for someone was the
+  Policy's `news` answer (#958, until #10683) and is now the brain's moment, and the
   voice's own news, which keeps what it has not told (#1033's voice side).
   Neither is in the replay.
