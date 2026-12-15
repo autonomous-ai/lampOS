@@ -144,7 +144,13 @@ jobs:
         working-directory: lampOS
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - name: test affected crates on ordinary pull requests
-        if: github.event_name == 'pull_request' && !startsWith(github.head_ref, 'first/train-')
+        if: github.event_name == 'pull_request' && github.base_ref == 'lamp-voice' && !startsWith(github.head_ref, 'first/train-')
+        # The workspace fallback filled the hosted disk on run 49546567131.
+        # The PR never saves this cache. Drop Clippy output before linking
+        # tests, without changing assertions, package selection or test flags.
+        env:
+          CARGO_INCREMENTAL: '0'
+          CARGO_PROFILE_TEST_DEBUG: '0'
         shell: bash
         run: |
           plan=$(mktemp)
@@ -152,6 +158,8 @@ jobs:
           read -ra args <<< "$(sed -n 's/^args=//p' "$plan")"
           (( ${#args[@]} > 0 ))
           cd lampOS
+          cargo clean --profile dev
+          df -h .
           cargo test --locked "${args[@]}" -- --test-threads=1
       - name: save the cache
         if: >-

@@ -237,6 +237,31 @@ class Contracts(unittest.TestCase):
                          ["ask", "route", "reuse", "arm64", "arm64-release", "arm64-test", "cache",
                           "publish", "promote-stable", "report-full-run-failure", "mirror-cdn"])
 
+    def test_quick_check_frees_space_and_preserves_selection(self):
+        name = "test affected crates on ordinary pull requests"
+        block = CLIPPY.split("      - name: " + name, 1)[1].split("\n      - ", 1)[0]
+        self.assertIn("CARGO_INCREMENTAL: '0'", block)
+        self.assertIn("CARGO_PROFILE_TEST_DEBUG: '0'", block)
+        self.assertIn("github.base_ref == 'lamp-voice'", block)
+        script = step_script(CLIPPY, name)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "lampOS").mkdir()
+            for tool, body in (("python3", 'echo "args=$PLAN" > "$GITHUB_OUTPUT"'),
+                               ("cargo", 'echo "$*" >> "$CALLS"')):
+                path = root / tool
+                path.write_text("#!/bin/sh\n" + body + "\n")
+                path.chmod(0o755)
+            for plan in ("--workspace", "-p lamp-voice -p lamp-update"):
+                calls = root / "calls"
+                calls.write_text("")
+                env = dict(os.environ, PATH=directory + os.pathsep + os.environ["PATH"],
+                           TMPDIR=directory, PLAN=plan, CALLS=str(calls))
+                subprocess.run(["bash", "-eo", "pipefail", "-c", script], cwd=root, env=env,
+                               capture_output=True, check=True)
+                self.assertEqual(calls.read_text().splitlines(), [
+                    "clean --profile dev", f"test --locked {plan} -- --test-threads=1"])
+
     def test_fake_nextest_consumer(self):
         script = step_script(ARM, "test (full run, every test one at a time; otherwise selected packages, including realtime)")
         script = re.sub(r"\$\{\{.*?\}\}", "1", script)
