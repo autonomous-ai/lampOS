@@ -1455,13 +1455,7 @@ cho worker của tuyến thứ hai. Khi bật cùng `LAMP_MEMORY_ABOUT_ME_TOLD`,
 chú về chính mình chỉ được kể khi câu hỏi là về cả con người họ
 (`remember::asks_about_me_whole`): câu nhắc tới họ (một cụm của
 `ABOUT_ME_PHRASES` nguyên từ, "myself", hoặc tên của họ) và không còn từ nội
-dung nào ngoài những từ đó, và, khi một cụm hay "myself" đã nhắc tới họ,
-`ABOUT_ME_WHOLE_WORDS` ("far", "found", "learn", "learned", "learnt", "you've",
-"youve": hai câu của
-cor17y8 "what have you learned about me so far?" và "tell me what you've
-learned about me so far" đã không được kể ghi chú về chính mình,
-kit-corpus17f out-rowbatch-2223389216 request 80, out-rowbatch-0007101536
-request 49). "Hey Lamp, are you there?" không nhắc tới ai nên
+dung nào ngoài những từ đó. "Hey Lamp, are you there?" không nhắc tới ai nên
 không tính; "who am I crewing for on Saturday?" có từ riêng nên vẫn tìm như
 thường. Và ghi chú được kể cùng với lần tìm của lượt đó, đứng trước ghi chú
 của lần tìm, không bao giờ thay cho nó; một điều đã giữ có ở cả hai thì chỉ kể

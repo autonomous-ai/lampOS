@@ -12417,26 +12417,12 @@ fn asks_about_me(heard: &str, name: Option<&str>) -> bool {
     hit_words(heard).iter().all(|word| own.contains(word))
 }
 
-/// Words a whole about-me ask may say beyond its phrase, which name no
-/// topic: "what have you learned about me so far?" and "tell me what you've
-/// learned about me so far" (cor17y8 viktor-a41.p2 and beatrix-a41.p2:
-/// "learned" and "far", and "you've", were content words, so neither was
-/// told the about-me note; kit-corpus17f out-rowbatch-2223389216 request 80,
-/// out-rowbatch-0007101536 request 49).
-/// "learn", "found" ("what have you found out about me?") and "youve"
-/// (heard without its apostrophe) too.
-const ABOUT_ME_WHOLE_WORDS: &[&str] = &[
-    "far", "found", "learn", "learned", "learnt", "you've", "youve",
-];
-
 /// [`asks_about_me`] with [`ABOUT_ME_NARROW_ENVIRONMENT`]: the ask is about
 /// the asker as a whole. It names them (one of [`ABOUT_ME_PHRASES`] as whole
 /// words, "myself", or their own `name`) and has no content word
-/// ([`hit_words`]) beyond those, and, once a phrase or "myself" names them,
-/// [`ABOUT_ME_WHOLE_WORDS`]. So a bare
-/// greeting, which names nobody ("Hey Lamp, are you there?"), is not one,
-/// nor is an ordinary question with words of its own ("who am I crewing for
-/// on Saturday?").
+/// ([`hit_words`]) beyond those. So a bare greeting, which names nobody
+/// ("Hey Lamp, are you there?"), is not one, nor is an ordinary question
+/// with words of its own ("who am I crewing for on Saturday?").
 fn asks_about_me_whole(heard: &str, name: Option<&str>) -> bool {
     let said = format!(" {} ", about_me_words(heard));
     let own = name.map(hit_words).unwrap_or_default();
@@ -12451,9 +12437,7 @@ fn asks_about_me_whole(heard: &str, name: Option<&str>) -> bool {
     }
     let words = hit_words(heard);
     (named || words.iter().any(|word| own.contains(word)))
-        && words.iter().all(|word| {
-            allowed.contains(word) || named && ABOUT_ME_WHOLE_WORDS.contains(&word.as_str())
-        })
+        && words.iter().all(|word| allowed.contains(word))
 }
 
 /// [`ABOUT_ME_NARROW_ENVIRONMENT`]: the about-me note, then the search's,
@@ -36491,39 +36475,6 @@ mod tests {
         // The old rule fires on the greeting and on the crewing question.
         assert!(asks_about_me("Hey Lamp, are you there?", None));
         assert!(asks_about_me("Who am I crewing for on Saturday?", None));
-    }
-
-    /// The cor17y8 overall asks "what have you learned about me so far?"
-    /// (viktor-a41.p2) and "tell me what you've learned about me so far"
-    /// (beatrix-a41.p2) are about the asker as a whole: "learned", "far" and
-    /// "you've" name no topic once a phrase names the asker. Without such a
-    /// phrase, or with a word of its own, they are not.
-    #[test]
-    fn a_whole_about_me_ask_may_ask_what_was_learned_so_far() {
-        for heard in [
-            "Hey Lamp, what have you learned about me so far?",
-            "Hey Lamp, tell me what you've learned about me so far.",
-            "Hey Lamp, tell me what you\u{2019}ve learned about me so far.",
-            "What have you learnt about me?",
-            "What do you know about me so far?",
-            "What did you learn about me?",
-            "What have you found out about me?",
-            "Tell me what youve learned about me so far.",
-        ] {
-            assert!(asks_about_me_whole(heard, None), "{heard}");
-        }
-        for heard in [
-            "What have you learned about my garden so far?",
-            "What have you learned so far?",
-            "How far is the station?",
-            "What have you learned about the ferry?",
-            "What did you learn at school?",
-            "Have you found out the score?",
-        ] {
-            assert!(!asks_about_me_whole(heard, None), "{heard}");
-        }
-        // Their own name alone names them, never with these words.
-        assert!(!asks_about_me_whole("Ambrose, how far?", Some("Ambrose")));
     }
 
     /// `LAMP_MEMORY_ABOUT_ME_NARROW` with `LAMP_MEMORY_ABOUT_ME_TOLD`: a
