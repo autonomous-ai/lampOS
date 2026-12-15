@@ -172,8 +172,7 @@ the same fresh authority (a held turn cut before its lease lapses revokes
 both), which clears the clock's start until its notice. The coordinator's
 check, meant for the boot barrier, then ended the voice with exit 1 on the
 reopened epoch's first frame ("capture frame preceded certified running
-reference clock", #7224 fault 4, lamp-c0a4). With
-`LAMP_VOICE_UNSTARTED_FRAME_DROP=on` (on in the product unit) capture sends
+reference clock", #7224 fault 4, lamp-c0a4). Capture sends
 no frame after a reopen until the current playback epoch's clock has
 started, as the first start waits. Each block read meanwhile, under the
 authority every read checks, is dropped before the reference sees it, so
@@ -191,8 +190,8 @@ authority, as after a stall, the speaker re-priming on its own; another
 was, ends capture with the old error (a reopen that never comes ends at the
 gap's 1.5 s bound, the worker's and the heartbeat's alike), so the voice exits and
 systemd restarts it, one line per step with counts only, and each reopen
-journals the ms from the reopen to the clock's start. With the switch on
-the hold's two steps run before the coordinator's 1.5 s retention
+journals the ms from the reopen to the clock's start.
+The hold's two steps run before the coordinator's 1.5 s retention
 heartbeat: the recovery's `ClockNotStarted` gap moves the heartbeat's start
 to when capture closed the microphone (its `closed_at_us`), as a ridden privacy gap's reopen does, once a hold,
 and the heartbeat still bounds everything else. The coordinator's check ends the

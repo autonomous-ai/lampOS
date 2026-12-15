@@ -937,8 +937,7 @@ Two of the voice's start-up failures, found on lamp-52e6 and lamp-4ace on
   both audio workers; capture reopens under the fresh authority with its
   sequence from 1, and the speaker re-primes on it, clearing the clock's
   start until `ClockStarted`; a reopen, unlike the first start, did not
-  wait for it. With `LAMP_VOICE_UNSTARTED_FRAME_DROP=on` (on in the
-  product unit) capture holds a reopened microphone's frames back until the
+  wait for it. Capture holds a reopened microphone's frames back until the
   clock has started, up to 500 ms and then dropped and counted until it
   comes; a clock still not started 800 ms after the reopen is recovered
   by one fresh reopen, and 800 ms more without it ends capture with the
@@ -948,15 +947,12 @@ Two of the voice's start-up failures, found on lamp-52e6 and lamp-4ace on
   coordinator ends the voice on that check only at the boot
   barrier; mid-run the frame is a gap's dropped frame, said once per
   reopen. Unit tests: in the harness the held turn's cut then a reopen
-  whose first frame has no clock start goes on with the switch, the reply
-  cut once as `capture_gap` and the frame counted in the gap, and ends
-  with the exit off; a boot's first frame before the clock still ends the
-  voice with it on; a clock starting 1.2 s after a reopen goes on with
-  it (off, the heartbeat ends it as before), and one that never starts
-  ends in capture's fault, not the heartbeat; the worker's hold, its 500
-  ms bound, the recovery
-  then the exit for a clock that never starts, and the coordinator's
-  once-per-reopen line each on their own. Not yet tried on a
+  whose first frame has no clock start goes on. The reply is cut once as
+  `capture_gap` and the frame counted in the gap. A boot's first frame before
+  the clock still ends the voice. A clock starting 1.2 s after a reopen
+  recovers, and one that never starts ends in a capture fault. Separate
+  tests cover the worker's hold, its 500 ms bound, the recovery and exit,
+  and the coordinator's once-per-reopen line. Not yet tried on a
   lamp.
 
 - **The voice's processes stalled together on a page read back from the

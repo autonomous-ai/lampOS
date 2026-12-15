@@ -734,7 +734,7 @@ pub enum ProviderInput {
         heard_of_cut: Option<crate::said_as_heard::HeardOfCut>,
         /// How long the line's sound begins before its usual start, the
         /// detector's 300 ms pre-roll, by the soft start's lead
-        /// (`LAMP_SOFT_START=on`), in microseconds: never more than
+        /// in microseconds, never more than
         /// [`crate::activity::SOFT_START_LEAD_BLOCKS`] blocks' worth, and 0
         /// for any start that is not an ordinary one (#4226). The second
         /// route dates the name at the line's start from the usual start with
