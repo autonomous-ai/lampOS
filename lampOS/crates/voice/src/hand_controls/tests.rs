@@ -249,8 +249,8 @@ fn pump_subscriptions_open_both_declared_topics_with_a_valid_bus_name() {
             .is_empty()
     );
     drop(subscribed);
-    // The head pads' topics only with LAMP_HEAD_TOUCH=on (#711), and
-    // `voice/mute` said only where sleep from the head is on.
+    // The head reader subscribes to the pads. Only a durable mute
+    // enables the publisher of `voice/mute`.
     let (subscribed, mute) =
         subscriptions(&directory.0, true, false).expect("head touch subscriptions");
     assert_eq!(
@@ -1376,7 +1376,7 @@ fn head_touch() -> (TouchState, Vec<TouchEvent>) {
 }
 
 #[test]
-fn a_head_touch_is_taken_once_fresh_and_only_with_lamp_head_touch_on() {
+fn a_head_touch_is_taken_once_fresh_and_only_with_a_head_reader() {
     let (state, events) = head_touch();
     assert_eq!(events.len(), 1);
     let touched = events[0].observed_us;
@@ -2356,7 +2356,7 @@ fn idle_pump_requests_two_millisecond_parks() {
 }
 
 /// The PM on #9697, 11 Dec 02:54 (Amendment 15): a durable mute with head
-/// touch off (`LAMP_HEAD_TOUCH=off`, a night kit's setting) made no
+/// touch off in a night kit made no
 /// publisher, so `voice/mute` was never said by the running voice and every
 /// reader saw the last voice's value, 2 h 55 min stale, and held. With a
 /// durable mute it is said whatever head touch says: open at once, again
@@ -4508,7 +4508,7 @@ fn a_buttons_hold_sleeps_after_the_sleep_line_and_never_mutes() {
 
 /// Controls' own button recognizer (`lamp_controls::engine`, the legacy
 /// protocol the touch runtime publishes for the primary button), stepped
-/// every 50 ms with the button pressed or not, `LAMP_SHUTDOWN=on` as in the
+/// every 50 ms with the button pressed or not, as in the
 /// product: the `controls/state` it would publish at each step (#9036).
 struct TestButton {
     engine: lamp_controls::engine::Engine,
@@ -4524,8 +4524,7 @@ impl TestButton {
             head_pads: vec![],
             base_selected_mask: None,
         };
-        let mut engine = lamp_controls::engine::Engine::new(config, CLOCK, SESSION).unwrap();
-        engine.set_shutdown(true);
+        let engine = lamp_controls::engine::Engine::new(config, CLOCK, SESSION).unwrap();
         Self {
             engine,
             next_us: from_us,

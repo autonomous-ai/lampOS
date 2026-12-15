@@ -416,9 +416,6 @@ pub(crate) struct Service {
 
 impl Service {
     pub(crate) fn from_environment() -> io::Result<Option<Arc<Self>>> {
-        if !super::enabled(std::env::var(super::ENVIRONMENT).ok().as_deref()) {
-            return Ok(None);
-        }
         // A stalled regular-file read cannot be joined on the conversation
         // thread. Reusing this one process-lifetime pair prevents session or
         // privacy restarts from accumulating detached readers. Configuration

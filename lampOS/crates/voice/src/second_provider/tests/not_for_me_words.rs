@@ -13,16 +13,6 @@ async fn answered(
     alone: bool,
     events: Vec<net::Result<ChatEvent>>,
 ) -> (Vec<String>, Vec<(u64, lamp_msgs::TurnVerdict)>) {
-    answered_tagged(on, alone, None, events).await
-}
-
-/// [`answered`], with speech tags (`LAMP_SECOND_SPEECH_TAGS`) as `tags`.
-async fn answered_tagged(
-    on: bool,
-    alone: bool,
-    tags: Option<bool>,
-    events: Vec<net::Result<ChatEvent>>,
-) -> (Vec<String>, Vec<(u64, lamp_msgs::TurnVerdict)>) {
     let script = Arc::new(Script {
         heard: Mutex::new([Ok(CUTE.to_owned())].into()),
         chats: Mutex::new([events].into()),
@@ -33,8 +23,7 @@ async fn answered_tagged(
         .noting_the_conversation_alone(Arc::new(move |_| {
             alone.then_some(worker::CONVERSATION_ALONE)
         }))
-        .declining_in_words(on)
-        .speaking_tags(tags);
+        .declining_in_words(on);
     let (mut engine, told) = telling(engine);
     engine.submit(start(1));
     engine.submit(audio(1, 1));
@@ -111,17 +100,15 @@ async fn not_for_me_written_as_words_alone_is_the_decline() {
         assert_eq!(labels, called, "{cut:?}");
         assert_eq!(told, called_told, "{cut:?}");
     }
-    // A speech tag before the words (`LAMP_SECOND_SPEECH_TAGS`), whole or
+    // A speech tag before the words, whole or
     // cut, is no opening of its own.
     for cut in [
         &["[softly] Not for me."][..],
         &["[sof", "tly]", " Not for", " me."],
     ] {
-        for tags in [Some(true), Some(false), None] {
-            let (labels, told) = answered_tagged(true, true, tags, pieces(cut)).await;
-            assert_eq!(labels, called, "{cut:?}, tags {tags:?}");
-            assert_eq!(told, called_told, "{cut:?}, tags {tags:?}");
-        }
+        let (labels, told) = answered(true, true, pieces(cut)).await;
+        assert_eq!(labels, called, "{cut:?}");
+        assert_eq!(told, called_told, "{cut:?}");
     }
 }
 
@@ -148,8 +135,7 @@ async fn not_for_me_to_say_and_a_tag_before_words_are_said() {
             assert!(told.is_empty(), "{cut:?}: {told:?}");
         }
     }
-    let (labels, told) =
-        answered_tagged(true, true, Some(false), pieces(&["[softly] Sure."])).await;
+    let (labels, told) = answered(true, true, pieces(&["[softly] Sure."])).await;
     assert_eq!(spoken(&labels), "Sure.", "{labels:?}");
     assert!(told.is_empty(), "{told:?}");
 }
@@ -227,7 +213,7 @@ async fn words_then_the_not_for_me_call_are_unchanged() {
 #[tokio::test(start_paused = true)]
 async fn the_check_costs_the_first_audio_only_the_pieces_its_opening_waits_for() {
     const GAP: Duration = Duration::from_millis(40);
-    async fn first_said(on: bool, first_words: Option<usize>, reply: &str) -> Duration {
+    async fn first_said(on: bool, reply: &str) -> Duration {
         let cut: Vec<&str> = reply.split_inclusive(' ').collect();
         let script = Arc::new(Script {
             heard: Mutex::new([Ok(CUTE.to_owned())].into()),
@@ -239,9 +225,6 @@ async fn the_check_costs_the_first_audio_only_the_pieces_its_opening_waits_for()
         let mut engine = engine
             .noting_the_conversation_alone(Arc::new(|_| Some(worker::CONVERSATION_ALONE)))
             .declining_in_words(on);
-        if let Some(words) = first_words {
-            engine = engine.cutting_first_words(words);
-        }
         engine.submit(start(1));
         engine.submit(audio(1, 1));
         engine.submit(end(1));
@@ -281,15 +264,13 @@ async fn the_check_costs_the_first_audio_only_the_pieces_its_opening_waits_for()
             .find(|&n| crate::not_speech::opens_not_for_me(&cut[..n].concat(), false).is_some())
             .unwrap_or(cut.len());
         let held = GAP * (deciding as u32 - 1);
-        for first_words in [None, Some(4)] {
-            let off = first_said(false, first_words, reply).await;
-            let on = first_said(true, first_words, reply).await;
-            eprintln!(
-                "LAMP_NOT_FOR_ME_WORDS first audio, first words {first_words:?}: off {} ms, on {} ms: {reply}",
-                off.as_millis(),
-                on.as_millis()
-            );
-            assert_eq!(on, off + held, "{first_words:?}: {reply}");
-        }
+        let off = first_said(false, reply).await;
+        let on = first_said(true, reply).await;
+        eprintln!(
+            "LAMP_NOT_FOR_ME_WORDS first audio,  off {} ms, on {} ms: {reply}",
+            off.as_millis(),
+            on.as_millis()
+        );
+        assert_eq!(on, off + held, "{reply}");
     }
 }

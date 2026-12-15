@@ -3,7 +3,7 @@
 //! round ends the ring shows one short look, a swell when the lamp kept the
 //! new build and a dip when it did not.
 //!
-//! Only with `LAMP_RING_UPDATE=on`, handed to the ring worker alone. As the
+//! The ring worker owns this cue. As with the
 //! night's asleep face ([`crate::ring_night`]), it shapes the resting frame
 //! only, so whatever already decides the ring decides it too: a turn's
 //! faces paint over it, the privacy switch and a mute blank it, and the
@@ -39,21 +39,14 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-/// The switch: the ring shows an update only with `on`.
-pub const ENVIRONMENT: &str = "LAMP_RING_UPDATE";
 /// Where the last round's end whose look was drawn (or dropped) is kept.
 pub const KEEP_PATH: &str = "/var/lib/lampOS/voice/update-cue";
-
-/// Whether the switch is on in this process's environment.
-pub fn enabled() -> bool {
-    std::env::var(ENVIRONMENT).is_ok_and(|value| value == "on")
-}
 
 /// lamp-update says its status at each phase and every minute; four looks
 /// a second are enough for a breath that takes ten.
 const LOOK_EVERY: Duration = Duration::from_millis(250);
 /// One breath while updating: about twice the plain 5.2 s.
-pub const BREATH_US: u64 = 10_000_000;
+pub const BREATH_US: u64 = lamp_expression::status::STATUS.update_breath_us;
 /// The breath's pace for the eye's blinks, as Mood says it: 5.2 s over 10.
 const BREATH_PACE: f32 = 0.52;
 /// How low the updating breath goes, as a share of the person's light.

@@ -71,11 +71,10 @@ pub struct Service<G: PinReader, S: StripReader> {
     state: Publisher,
     events: Publisher,
     /// `controls/pet`, declared only with head pads
-    /// ([`Self::head_pet`]).
     pets: Option<Publisher>,
-    /// With `LAMP_SHUTDOWN=on`: [`lamp_msgs::ShutdownRequest`], which setup's
+    /// [`lamp_msgs::ShutdownRequest`], which setup's
     /// watcher acts on (#3697).
-    shutdown_requests: Option<Publisher>,
+    shutdown_requests: Publisher,
     diagnostic: Publisher,
     last_report_us: Option<u64>,
     pub counts: Counts,
@@ -235,6 +234,7 @@ impl<G: PinReader, S: StripReader> Service<G, S> {
         let lock = owner_lock(bus.root())?;
         let state =
             bus.publisher_declared(TouchState::TOPIC, &TouchState::declaration(), "controls")?;
+        let has_head_pads = !wiring.head_pads.is_empty();
         let mut engine = TouchEngine::new(touch, clock, state.boot()).map_err(io::Error::other)?;
         if engine.config().enabled {
             let scope = |active, capability| {
@@ -257,22 +257,6 @@ impl<G: PinReader, S: StripReader> Service<G, S> {
                     engine.config().strip_pads.is_some(),
                     lamp_msgs::ActionCapability::StripGestures,
                 ),
-            );
-        }
-        // The primary button held 5 to 15 s turns the lamp off (#3697).
-        let shutdown = lamp_msgs::shutdown_switched_on();
-        engine.set_shutdown(shutdown);
-        // The reset pinhole's short press opens setup's hotspot (docs/setup.md).
-        let setup_press = lamp_msgs::setup_press_switched_on();
-        engine.set_setup_press(setup_press);
-        if setup_press {
-            eprintln!(
-                "lamp-controls: LAMP_RESET_OPENS_SETUP=on: the reset pinhole released after 1 to 4 s asks for setup's hotspot"
-            );
-        }
-        if shutdown {
-            eprintln!(
-                "lamp-controls: LAMP_SHUTDOWN=on: the primary button released after 5 to 15 s asks to turn the lamp off"
             );
         }
         // Preserve the installed Voice receiver's primary-button behavior in
@@ -308,7 +292,6 @@ impl<G: PinReader, S: StripReader> Service<G, S> {
                 state.boot(),
             )
             .map_err(io::Error::other)?;
-            legacy.set_shutdown(shutdown);
             if config.enabled && button.is_some() {
                 legacy.attach_action_evidence(
                     lamp_ipc::action_evidence::Reporter::from_environment_at(
@@ -344,16 +327,16 @@ impl<G: PinReader, S: StripReader> Service<G, S> {
                 &TouchEvent::declaration(),
                 "controls",
             )?,
-            pets: None,
-            shutdown_requests: shutdown
+            pets: (has_head_pads)
                 .then(|| {
-                    bus.publisher_declared(
-                        lamp_msgs::ShutdownRequest::TOPIC,
-                        &lamp_msgs::ShutdownRequest::declaration(),
-                        "controls",
-                    )
+                    bus.publisher_declared(HeadPet::TOPIC, &HeadPet::declaration(), "controls")
                 })
                 .transpose()?,
+            shutdown_requests: bus.publisher_declared(
+                lamp_msgs::ShutdownRequest::TOPIC,
+                &lamp_msgs::ShutdownRequest::declaration(),
+                "controls",
+            )?,
             diagnostic: bus.publisher_declared(
                 Diagnostic::TOPIC,
                 &Diagnostic::declaration(),
@@ -406,16 +389,6 @@ impl<G: PinReader, S: StripReader> Service<G, S> {
             return Err(io::Error::other("touch recorder is already attached"));
         }
         self.recorder = Some(crate::record::Recorder::create_touch(path)?);
-        Ok(())
-    }
-
-    /// With head pads (#3997): a hand petting the head is said on
-    /// `controls/pet`, and a kept hand's sleep is as `hold` says. Never
-    /// called with it off, so `controls/pet` is not even declared then.
-    pub fn head_pet(&mut self, bus: &Bus, hold: crate::touch::HoldSleeps) -> io::Result<()> {
-        self.pets =
-            Some(bus.publisher_declared(HeadPet::TOPIC, &HeadPet::declaration(), "controls")?);
-        self.engine.set_head_pet(Some(hold));
         Ok(())
     }
 
@@ -665,14 +638,15 @@ impl<G: PinReader, S: StripReader> Service<G, S> {
         );
         for event in &output.events {
             account(&mut self.counts, self.events.publish_json(at_us, event));
-            if let Some(requests) = &mut self.shutdown_requests
-                && let Some(request) = crate::touch::shutdown_request(event)
-            {
+            if let Some(request) = crate::touch::shutdown_request(event) {
                 eprintln!(
                     "lamp-controls: {}: asking to turn the lamp off",
                     request.reason
                 );
-                account(&mut self.counts, requests.publish_json(at_us, &request));
+                account(
+                    &mut self.counts,
+                    self.shutdown_requests.publish_json(at_us, &request),
+                );
             }
         }
         if let Some(pets) = &mut self.pets {

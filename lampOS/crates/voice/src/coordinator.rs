@@ -1605,8 +1605,7 @@ fn asleep_face_allowed(switch_on: bool, privacy_controls: bool) -> bool {
 /// with head touch, where the asleep face is the muted look (not while the
 /// Controls privacy route's wait has the ring, [`privacy_ring`], whose ring
 /// is the switch's own indication and has one writer, #755), and not
-/// already shown all the time by
-/// `LAMP_RING_ASLEEP=on`.
+/// already shown all the time by the muted face.
 fn tap_face_allowed(head_touch: bool, asleep_on: bool, privacy_controls: bool) -> bool {
     head_touch && !asleep_on && !privacy_controls
 }
@@ -1614,7 +1613,7 @@ fn tap_face_allowed(head_touch: bool, asleep_on: bool, privacy_controls: bool) -
 /// Whether a hand's sleep shows the asleep face while the service waits
 /// (#1362, the first builder on #1362, 21 Oct 09:21), and if so whether it
 /// yields to a closing slide: with head touch, where the face is not
-/// already shown all along by `LAMP_RING_ASLEEP=on`, and on the Controls
+/// already shown all along by the muted face, and on the Controls
 /// privacy route too, while its slide is open, giving the ring to the
 /// slide's indication when it closes ([`crate::ring_asleep::SleepFace`]).
 /// A dark ring reads as idle.
@@ -2887,7 +2886,7 @@ const KEY_REFUSED_AGAIN_WITHIN: Duration = Duration::from_secs(600);
 
 pub fn run_serve(config: &Path, output: &Path, mut options: SessionOptions) -> Result<()> {
     crate::sentence::configure(&mut options.directed);
-    options.validate_serve()?;
+    options.prepare_serve()?;
     // Which route is the voice: refused here, before anything starts (the
     // signal handler, the hand controls, the session folder, any worker),
     // when `LAMP_VOICE_ROUTE` is wrong or `second` lacks its configuration,
@@ -3203,7 +3202,7 @@ fn run_source(
             // (#7402), not on a bare `os error 2`.
             crate::process::refuse_removed_binary(&executable)?;
             // While it waits out a mute or a closed privacy switch, a lamp
-            // with a ring shows the asleep face (#712, `LAMP_RING_ASLEEP=on`).
+            // with a ring shows the asleep face (#712).
             // Not with the Controls privacy route's slide: its wait paints the
             // physical-mute indication, and the ring has one writer (#795).
             // With no slide there is no indication, and the faces stay.
@@ -3213,28 +3212,21 @@ fn run_source(
                     .flatten()
                     .map(|(_, route)| route),
             );
-            let asleep_ceiling = options.ring_channel_ceiling.filter(|_| {
-                asleep_face_allowed(
-                    crate::ring_asleep::enabled_from_environment(),
-                    privacy_controls,
-                )
-            });
+            let asleep_ceiling = options
+                .ring_channel_ceiling
+                .filter(|_| asleep_face_allowed(true, privacy_controls));
             // A tap on the head while it waits gets the asleep face for
             // about a second (#711), where that is the muted look and it is
             // not already shown.
-            let tap_face_ceiling = options.ring_channel_ceiling.filter(|_| {
-                tap_face_allowed(
-                    crate::hand_controls::head_touch_from_environment(),
-                    crate::ring_asleep::enabled_from_environment(),
-                    privacy_controls,
-                )
-            });
+            let tap_face_ceiling = options
+                .ring_channel_ceiling
+                .filter(|_| tap_face_allowed(controls_options.head_touch, true, privacy_controls));
             // A hand's sleep shows the asleep face where it is not shown
             // all along, on the privacy route too while its slide is open
             // (#1362).
             let sleep_face_ceiling = options.ring_channel_ceiling.zip(sleep_face_allowed(
-                crate::hand_controls::head_touch_from_environment(),
-                crate::ring_asleep::enabled_from_environment(),
+                controls_options.head_touch,
+                true,
                 privacy_controls,
             ));
             let supervised = service::supervise(
@@ -4705,7 +4697,9 @@ fn provider_arguments(
     arguments.extend(crate::same_voice::arguments_from_environment());
     arguments.extend(crate::attention::name_arguments_from_environment());
     arguments.extend(crate::called::arguments_from_environment());
-    arguments.extend(crate::attention::head_touch_arguments_from_environment());
+    if lifetime.continuous() {
+        arguments.push(crate::attention::HEAD_TOUCH_FLAG.to_owned());
+    }
     arguments.extend(crate::bus_out::worker_arguments_from_environment());
     arguments.extend(crate::first_output::arguments_from_environment());
     arguments.extend(crate::not_speech::arguments_from_environment());
@@ -4844,32 +4838,25 @@ fn spawn_rig(
     // that runs all day (`ring_light`). A worker is started with no
     // environment, so it is told where the bus is.
     let ring_bus = crate::bus_out::worker_arguments_from_environment();
-    // And whether its face is the eye (`LAMP_RING_EYE=on`, task 34), which
+    // The product uses the strong eye (task 34), which
     // needs that bus to see where people are.
-    let ring_eye = crate::ring_sight::arguments_from_environment();
-    // And whether a hand kept on the head dims it, a countdown to sleep
-    // (`LAMP_HEAD_TOUCH=on`, #711), which reads Controls on that bus.
-    let ring_head = crate::ring_head::arguments_from_environment();
+    let ring_eye = crate::ring_sight::arguments();
     // And whether lights asked for that lapse are shown over the person's
-    // (`LAMP_LIGHT_REQUESTS=on`, #940), on that bus too.
-    let ring_requests = crate::ring_light::arguments_from_environment();
+    // (#940), on that bus too.
+    let ring_requests = crate::ring_light::arguments();
     // And whether the person's light is kept across a restart
-    // (`LAMP_LIGHT_KEEP=on`, #1464).
-    let ring_keep = crate::ring_light::keep_arguments_from_environment();
+    // (#1464).
+    let ring_keep = crate::ring_light::keep_arguments();
     // The ring always enforces the per-asker pulse limit. No override is passed.
     let ring_every_pulse = crate::ring_light::every_pulse_arguments_from_environment();
-    let ring_caps = crate::ring_caps::arguments_from_environment();
+    ring_arguments.extend(ring_bus.iter().map(String::as_str));
     if lifetime.continuous() {
-        ring_arguments.extend(ring_bus.iter().map(String::as_str));
         ring_arguments.extend(ring_eye.iter().map(String::as_str));
-        ring_arguments.extend(ring_head.iter().map(String::as_str));
+        // The service ring reads the hand countdown from Controls (#711).
+        ring_arguments.push(crate::ring_head::FLAG);
         ring_arguments.extend(ring_requests.iter().map(String::as_str));
         ring_arguments.extend(ring_keep.iter().map(String::as_str));
         ring_arguments.extend(ring_every_pulse.iter().map(String::as_str));
-        ring_arguments.extend(ring_caps.iter().map(String::as_str));
-    } else if !ring_caps.is_empty() {
-        ring_arguments.extend(ring_caps.iter().map(String::as_str));
-        ring_arguments.extend(ring_bus.iter().map(String::as_str));
     }
     let mut ring = if options.ring_channel_ceiling.is_some() {
         OptionalRing::spawn(&executable, directory, boot, &ring_arguments, || {
@@ -15852,12 +15839,7 @@ fn start_timed_fixture(
     .map(Some)
 }
 
-/// Why an add-on's quoted say may not be taken by the provider in `role`,
-/// if so (#2530 part 2): only the second route asks a turn with no
-/// functions declared, so only it takes one. Any other say is taken.
-fn quoted_refused(quoted: bool, role: &str) -> Option<&'static str> {
-    (quoted && role != "second").then_some("add-on says need the second route")
-}
+use crate::second_provider::output::quoted_refused;
 
 /// Whether a say answered `spoken` as the skill `spoken` tells the provider
 /// workers that the air's note is told (`Control::AirSaid`, #8773): the
@@ -17808,9 +17790,8 @@ fn cut_after_speaker_lapse<T>(
     eprintln!(
         "lamp-voice: the speaker was held up (its authority lapsed, or it underran); its answer is cut, the voice goes on"
     );
+    crate::second_provider::output::discard(provider_queue, speaker_pending);
     cancel_reply(owner, reply, trace, SPEAKER_LAPSED)?;
-    provider_queue.clear();
-    *speaker_pending = None;
     Ok(true)
 }
 

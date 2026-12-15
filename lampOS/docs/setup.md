@@ -559,8 +559,7 @@ most `check` takes (96 since lamp-peek's kept turns, #9211, made it 65).
 While the reset button is held, the voice's ring worker shows the hold
 counting (#5929, ring-choreography.md, "The reset's red"): nothing under 2 s,
 a soft red blinking from 2 s, steady red from 5 s. Let go before 5 s, the red
-goes and nothing is said or wiped. With `LAMP_RESET_OPENS_SETUP=on` (on in the
-product) a release from 1 s to under 4 s opens setup's hotspot instead and
+goes and nothing is said or wiped. A release from 1 s to under 4 s opens setup's hotspot instead and
 says `lamp_msgs::SETUP_OPENED`, nothing wiped ("Setting the Wi-Fi again: the
 pinhole's short press", below); the ring shows setup's white from 1 s to 4 s
 and the red only from 4 s, and a release from 4 s to under 5 s does nothing.
@@ -1022,7 +1021,7 @@ all the same) and runs `systemctl restart lampos.target`, never the machine
 (this connection's instance is not part of the target, so the restart does
 not stop it); the shutdown lets the lock go and starts `lamp-setup shutdown`
 (shutdown.md), which takes it again. Which of them `lamp-cloud` asks is its
-own (a restart always, a shutdown with `LAMP_SHUTDOWN`; cloud.md).
+own (a restart always, a shutdown through the enabled watcher; cloud.md).
 
 | Change | Checked | Written | Who follows, and how |
 |---|---|---|---|
@@ -1567,8 +1566,7 @@ and the voice back.
 
 ## Setting the Wi-Fi again: the pinhole's short press
 
-With `LAMP_RESET_OPENS_SETUP=on` (on in the product's `lamp-controls`,
-`lamp-voice` and `lamp-setup-reset` units) and recovery's `recover` running,
+With recovery's `recover` running,
 the reset pinhole pressed 1 s and let go before 4 s opens setup's hotspot and
 page on a set-up lamp, nothing wiped, so the app sets a new network (a new
 router, a changed password). While it is held, the ring shows setup's soft

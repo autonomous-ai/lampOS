@@ -903,12 +903,6 @@ fn run_touch(args: Args, config: Config, clock: &str) -> Result<(), Box<dyn std:
         None::<lamp_controls::strip_worker::Worker>,
         clock,
     )?;
-    // A pet on the head (#3997), only with head pads to read.
-    if !wiring.head_pads.is_empty() {
-        let hold = lamp_controls::touch::HEAD_PET_HOLD;
-        eprintln!("lamp-controls: head pets on (controls/pet), a kept hand's sleep: {hold:?}");
-        service.head_pet(&bus, hold)?;
-    }
     if let Some(lines) = head_lines {
         eprintln!("lamp-controls: head pads: {}", lines.said());
         service.head_probed(lines);

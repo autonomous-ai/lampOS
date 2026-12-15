@@ -659,9 +659,7 @@ mod tests {
             over.contains("# home pitch 2040 is over the body's home range 1760..2020: 2020 kept")
         );
         assert!(over.contains("--home 2020,2057,2034 "));
-        // Neither file says --wake: lamp-body wakes unless given off, and the
-        // product unit and the factory's stands say --wake themselves, where
-        // a second one is refused. Waking is what lets the live 1755 start.
+        // Waking the live 1755 home is built in. Pose files supply no wake option.
         assert!(!under.contains("--wake") && !over.contains("--wake"));
     }
 

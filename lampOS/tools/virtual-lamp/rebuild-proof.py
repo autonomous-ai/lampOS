@@ -60,7 +60,7 @@ def results(output, expected=STEPS):
 
 
 def run(root, bins, test):
-    for name in ("schedule", "actions", "bus"):
+    for name in ("schedule", "actions", "bus", "output-caps"):
         (root / name).mkdir(mode=0o700)
     socket = root / "schedule/call.sock"
     bus = root / "bus"
@@ -76,7 +76,8 @@ def run(root, bins, test):
                            root / "schedule/store", "--socket", socket, "--zone", "UTC",
                            "--bus-root", bus, "--boot-id", "virtual-proof", "--trust-clock"])
         ready(schedule, socket)
-        actions = launch([bins["lamp-actions"], "--dir", root / "actions", "--bus-root", bus],
+        actions = launch([bins["lamp-actions"], "--dir", root / "actions", "--bus-root", bus,
+                          "--caps-dir", root / "output-caps"],
                          LAMP_SCHEDULE_TOOLS="on", LAMP_SCHEDULE_SOCKET=str(socket))
         ready(actions, root / "actions/ready")
         for case, expected in (("rebuild_conversation", STEPS[:8]), ("name_pause_request", STEPS[8:])):

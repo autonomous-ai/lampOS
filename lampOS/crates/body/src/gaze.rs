@@ -67,14 +67,6 @@ impl Looking {
     }
 }
 
-/// The product camera's turn (`--usb 01da:5875`), between the three lamps
-/// measured with a face: lamp-4ace 727,553, lamp-fc4b 755,555, lamp-52e6 and
-/// lamp-06c1 782,557, within about 4% of each other. A gain a few percent
-/// off still settles: each correction takes [`SHARE`] of what it sees, so
-/// any gain under about 2.8 times the true one converges, and it never
-/// searches.
-pub const PRODUCT_TURN: [i16; 2] = [760, 555];
-
 /// A picture counts only if the head has been still this long: one taken
 /// while it moved, or just after, shows where the face was.
 const STILL_US: u64 = 400_000;
