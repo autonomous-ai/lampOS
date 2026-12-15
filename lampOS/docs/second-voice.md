@@ -1751,7 +1751,8 @@ order is kept. A written turn is the same from the chat on.
   open with "every", "everyday", "each", "at", "daily", "weekday" or a
   plural day ("Sundays", "Weekdays") and go on with clock words only (`unfinished_words::CLOCK_WORDS`:
   parts of the day, days, "around", "noon", "midnight", "hour", "am"/"pm",
-  "o'clock", "half", "past", number words, and numbers as the service
+  "o'clock", "half", "past", "hundred", "and", number words with the
+  teens, and numbers as the service
   writes them, "8", "6:30", "3pm"; fillers aside) are told as class
   `clock_opener` (`unfinished_words::only_a_clock`), and the detector holds
   a due end there by the same wait and bound as above. The first word that
@@ -1766,15 +1767,18 @@ order is kept. A written turn is the same from the chat on.
   (`kit-10046-report/gap-1214-hermes-gmail.md:36`), and round 1 saw only
   the act (`forced=none`, `service_read`, no make;
   `kit-10046c-jade/out-10046-b028-live-1214-070828` try-2-s01, try-7-s06).
-  On the art they split on 7 of 11 s01 and 4 of 6 s06 tries
-  (`kit-10046-report/gap-1214-hermes-gmail.md:66`). That the 1.3 s bound
+  Over all Gmail runs 11-14 Dec, both arms (base and art), Jade and Finn,
+  they split on 7 of 11 s01 and 4 of 6 s06 tries; the art arm alone 2 of
+  4 and 2 of 3 (`kit-10046c-jade/out-*-121[134]-*`,
+  `kit-10046-report/gap-1214-hermes-gmail.md:66`). That the 1.3 s bound
   covers this pause is not measured on a lamp, and the kit's clips are a
   TTS voice (ElevenLabs, kit-10046/clips/render.sh): a person's pause may
   differ. The 1.06–1.33 s gap mark on those splits ("began N ms after
   them") is the worker's clock, not the pause. Its cost: a person who
   truly stops after a clock phrase ("At noon.", "Every day.", or "At
   eight." said in answer to the lamp's own question) is answered at most
-  1.3 s later; a pause inside the ask costs nothing more, since speech
+  1.3 s later, and so is a short answer that only looks like one ("At
+  50%.", "At $5.", "Each one."); a pause inside the ask costs nothing more, since speech
   lets the hold go at once. OpenClaw's f27 miss on 14 Dec is not this:
   one request, heard 6 of the clip's 8 words (±3), no cut, and the model
   answered with words. Tests:

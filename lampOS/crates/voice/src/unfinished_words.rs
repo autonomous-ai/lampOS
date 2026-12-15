@@ -49,14 +49,17 @@
 //! English words only. On 14 Dec s01 and s06 (Hermes, Finn) were cut at
 //! the comma, a pause of 0.30 and 0.34 s on their clips
 //! (kit-10046-report/gap-1214-hermes-gmail.md:36), and the act was asked
-//! alone with no make (try-2-s01, try-7-s06); on the art they split 7 of
-//! 11 (s01) and 4 of 6 (s06) tries (gap-1214-hermes-gmail.md:66). That the
+//! alone with no make (try-2-s01, try-7-s06). Over all Gmail runs 11-14
+//! Dec, both arms (base and art), Jade and Finn, they split 7 of 11 (s01)
+//! and 4 of 6 (s06) tries; the art arm alone 2 of 4 and 2 of 3
+//! (kit-10046c-jade/out-*-121[134]-*, gap-1214-hermes-gmail.md:66). That the
 //! 1.3 s bound covers this pause is not measured on a lamp, and the clips
 //! are a TTS voice (ElevenLabs): a person's pause may differ. The 1.06 to
 //! 1.33 s gap mark on those splits is the worker's clock, not the pause.
 //! Its cost: a person who did stop there ("At noon.", or "At eight." said
 //! in answer to the lamp's question) is answered at most [`WAIT_BLOCKS`]
-//! later.
+//! later, and so is a short answer that only looks like one ("At 50%.",
+//! "At $5.", "Each one.").
 use serde::{Deserialize, Serialize};
 use unicode_normalization::UnicodeNormalization;
 
@@ -227,6 +230,8 @@ const CLOCK_WORDS: &[&str] = &[
     "past",
     "quarter",
     "oh",
+    "and",
+    "hundred",
     "one",
     "two",
     "three",
@@ -239,7 +244,13 @@ const CLOCK_WORDS: &[&str] = &[
     "ten",
     "eleven",
     "twelve",
+    "thirteen",
+    "fourteen",
     "fifteen",
+    "sixteen",
+    "seventeen",
+    "eighteen",
+    "nineteen",
     "twenty",
     "thirty",
     "forty",
@@ -635,6 +646,22 @@ mod tests {
             "Every day at 3pm,",
             "At seven o'clock,",
             "Every day at five forty-five,",
+            // Teen minutes and hours, and days joined by "and".
+            "Every day at seven nineteen,",
+            "At thirteen hundred,",
+            "Every thirteen minutes,",
+            "Every Monday and Wednesday at nine,",
+            "Mondays and Thursdays at nine,",
+            // Openers and words no other case uses.
+            "Each Monday at nine,",
+            "Daily at eight,",
+            "Weekends at ten,",
+            "Every other day at two,",
+            "Every afternoon at four,",
+            "Every evening on the hour,",
+            "Every quarter past twelve,",
+            "Every day at eight oh five,",
+            "Every day at 8am,",
             // Words so far, before the clock phrase is whole.
             "Every",
             "Every morning at",
@@ -682,6 +709,16 @@ mod tests {
                 "{words}"
             );
         }
+        // "and" before an act is whole, like any other act word.
+        assert_eq!(
+            trailing("Every Monday and Wednesday at nine, read my inbox."),
+            None
+        );
+        // The documented cost: a clock-only answer is held.
+        assert_eq!(
+            trailing("At eight.").map(Trailing::name),
+            Some("clock_opener")
+        );
         // A last word with a class of its own keeps it.
         assert_eq!(
             trailing("Every morning at eight and"),
