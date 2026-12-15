@@ -3172,6 +3172,7 @@ dependencies = [
  "lamp-turn-end-wire",
  "lamp-turn-owner",
  "lamp-voice-processes",
+ "lamp-voice-rule-check",
  "lamp-weather-skill",
  "nix 0.29.0",
  "reqwest",
@@ -3225,6 +3226,16 @@ dependencies = [
 [[package]]
 name = "lamp-voice-processes"
 version = "0.1.0"
+
+[[package]]
+name = "lamp-voice-rule-check"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "sha2",
+ "syn 2.0.119",
+]
 
 [[package]]
 name = "lamp-weather-skill"
