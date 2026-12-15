@@ -1,5 +1,5 @@
 # Every path of data between the lamp and its brain (#10724): the agent adapter and each engine lamp-tasks runs.
-# Baseline 14/83 on lamp-voice 753273d2b74d (agent-builder on #10528, c7724522178); one row per path and direction.
+# Baseline 14/78 at lamp-voice 3204458d9f (14/83 before ruling 3: c7724522178 on 753273d2b74d); one row per path and direction.
 # engine<TAB>path<TAB>direction<TAB>transport<TAB>state<TAB>source<TAB>anchors
 # - direction: in (lamp to brain), out (brain to lamp), both.
 # - state: bus (every hop a lamp bus topic; transport is that topic's name), not (another transport), out (left out

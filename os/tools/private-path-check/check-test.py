@@ -160,13 +160,16 @@ class Brain(unittest.TestCase):
 
     def test_a_bad_brain_line_is_an_error(self):
         for line in ("e\tp\tin\tt\tmaybe\ttip\ta.rs:x", "e\tp\tin\tt\tbus\tsomewhere\ta.rs:x",
-                     "e\tp\tin\tt\tbus\ttip\tno-colon", "e\tp\tin\tt\tbus\ttip"):
+                     "e\tp\tin\tt\tbus\ttip\tno-colon", "e\tp\tin\tt\tbus\ttip",
+                     "e\tp\tin\t\tbus\ttip\ta.rs:x", "e\tp\tsideways\tt\tbus\ttip\ta.rs:x"):
             with self.assertRaises(ValueError):
                 C.brain_rows(line + "\n")
 
     def test_the_list_is_well_formed(self):
         rows = C.brain_rows(C.BRAIN.read_text(encoding="utf-8"))
         self.assertEqual(len(rows), 83)
+        states = [r["state"] for r in rows]
+        self.assertEqual((states.count("bus"), states.count("not"), states.count("out")), (14, 64, 5))
 
 
 if __name__ == "__main__":

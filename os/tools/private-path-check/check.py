@@ -165,6 +165,7 @@ BRAIN = HERE / "brain-paths.tsv"
 BRANCH_REF = "a1e9f0d91eb11b50c9099fb77ded454705772b19"   # agent-builder/10528-adapter-ab, the adapter (#10528)
 STATES = ("bus", "not", "out")
 SOURCES = ("tip", "branch")
+DIRECTIONS = ("in", "out", "both")
 
 
 def brain_rows(text):
@@ -174,8 +175,9 @@ def brain_rows(text):
         if not line.strip() or line.startswith("#"):
             continue
         fields = line.split("\t")
-        if len(fields) != 7 or fields[4] not in STATES or fields[5] not in SOURCES or not all(fields):
-            raise ValueError(f"brain-paths.tsv line {number}: want engine, path, direction, transport, "
+        if (len(fields) != 7 or fields[4] not in STATES or fields[5] not in SOURCES or fields[2] not in DIRECTIONS
+                or not all(fields)):
+            raise ValueError(f"brain-paths.tsv line {number}: want engine, path, direction {DIRECTIONS}, transport, "
                              f"state {STATES}, source {SOURCES}, anchors: {line!r}")
         anchors = [tuple(a.split(":", 1)) for a in fields[6].split(" && ")]
         if not all(len(a) == 2 and all(a) for a in anchors):

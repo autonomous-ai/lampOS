@@ -59,3 +59,6 @@ Lead's rulings (c7726772248): a mirror and a kept service that says each call
 on a topic count as bus; no words on brain topics; the 5 credential rows are
 out, so the denominator is 78 (83 rows). Baseline at lamp-voice `3204458d9f`:
 14/78.
+
+Not in CI yet (it needs the adapter branch's commit) and no may-only-shrink
+rule yet: run it by hand on each step's head and post the line on #10724.
