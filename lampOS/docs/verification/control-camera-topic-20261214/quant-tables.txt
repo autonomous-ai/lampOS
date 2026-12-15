@@ -1,0 +1,5 @@
+# python3 -I quant_tables.py data/... (headers only): ((width, height), ((table, libjpeg quality), ...)), frames
+attention-live-20261209/monitor-looksfirst-a/talk10-20261210-212629/1796912826585/frames [(((1280, 960), ((0, 77), (1, 66))), 1613)]
+two-person-20261204/1796379548829/frames [(((1280, 960), ((0, 77), (1, 66))), 4343), ((None, ()), 1)]
+solo-20261202/1796205543281/frames [(((1280, 960), ((0, 77), (1, 66))), 4953)]
+attention-live-monitor-20261209/capture/run-20261209-002341/attn-mon-1796750634453/frames25.bin [(((640, 480), ((0, 77), (1, 66))), 20692)]

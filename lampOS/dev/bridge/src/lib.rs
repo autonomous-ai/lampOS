@@ -11,8 +11,12 @@
 //! - **Channels** are the bus's topics (`Bus::topics`), read again every 2 s,
 //!   each `json`, its schema name the topic's declared type or `json`, its
 //!   payload as the bus has it; and the bridge's own: `camera/jpeg`
-//!   (`foxglove.CompressedImage`, base64 JPEG), the eyes' newest frame about
-//!   5 times a second, and `think/slow/events` ([`slow`]).
+//!   (`foxglove.CompressedImage`, base64 JPEG), the eyes' newest
+//!   `camera/image` frame at most 5 times a second, as the camera made it
+//!   (1280 by 960 on the product, [`camera_topic`]), read only while the kit
+//!   is on, the lamp is not private and the ring shows the camera's mark
+//!   (the PM's conditions, c7719145864 ruling 2: [`KitGate`],
+//!   `feeds::private`, `feeds::Mark`), and `think/slow/events` ([`slow`]).
 //! - **Subscribing** binds one bus subscriber for a topic, shared by every
 //!   client, and sends the topic's kept value first. Sound (`json+pcm`) goes
 //!   as `{"audio": <its header>, "pcm_b64": …}`.
@@ -28,6 +32,7 @@
 //!   library's, in `serverInfo`'s `metadata` and on `GET /version`
 //!   ([`version`]).
 mod apps;
+pub mod camera_topic;
 mod channels;
 mod client;
 mod feeds;
@@ -45,6 +50,7 @@ pub use apps::{
     AppsConfig, DEFAULT_ROOT as DEFAULT_APPS, NAMESPACE_FLAGS as APP_NAMESPACE_FLAGS,
     ROOT_ENVIRONMENT as APPS_ENVIRONMENT,
 };
+pub use feeds::{KitGate, MARK_SOURCE};
 pub use services::{Service, Sockets};
 
 use lamp_bus::Bus;
@@ -92,7 +98,8 @@ pub struct Config {
     pub rescan: Duration,
     /// How often the camera's frame is looked at: 200 ms.
     pub camera_every: Duration,
-    /// A frame older than this is the camera closed: 2 s.
+    /// A frame captured longer ago than this when it is looked at is stale:
+    /// 1 s ([`camera_topic::FRESH`]).
     pub camera_fresh: Duration,
     /// Where deployed apps live and how they run.
     pub apps: AppsConfig,
@@ -103,6 +110,14 @@ pub struct Config {
     /// The lamp's `lamp-skills` and the stage for skills pushed from the
     /// kit ([`skills`]).
     pub skills: skills::SkillsConfig,
+    /// Whether the kit is on, asked at every look of the camera: the lamp's
+    /// own switch ([`KitGate::lamp`]), or the file `--kit-flag` names.
+    pub kit: KitGate,
+    /// The boot's monotonic clock the ring's camera mark is asked on:
+    /// `/proc/sys/kernel/random/boot_id` (`lamp_bus::kernel_boot_id`), or
+    /// `--boot-id`. None to read: empty, and the ring never draws a mark on
+    /// it, so `camera/jpeg` sends nothing.
+    pub clock_id: String,
 }
 
 impl Config {
@@ -112,10 +127,12 @@ impl Config {
             sockets,
             rescan: Duration::from_secs(2),
             camera_every: Duration::from_millis(200),
-            camera_fresh: Duration::from_secs(2),
+            camera_fresh: camera_topic::FRESH,
             apps: AppsConfig::default(),
             unpublished_for: Duration::from_secs(10),
             skills: skills::SkillsConfig::default(),
+            kit: KitGate::lamp(),
+            clock_id: lamp_bus::kernel_boot_id().unwrap_or_default().to_owned(),
         }
     }
 }
@@ -207,10 +224,13 @@ impl Shared {
     pub fn camera(&self) -> feeds::Camera {
         feeds::Camera {
             bus: self.config.bus.clone(),
-            sight: self.config.sockets.sight.clone(),
+            folder: self.config.sockets.camera_image.clone(),
             every: self.config.camera_every,
             fresh: self.config.camera_fresh,
             wanted: feeds::wanted_file(|name| std::env::var_os(name)),
+            kit: self.config.kit.clone(),
+            clock_id: self.config.clock_id.clone(),
+            reads: Arc::default(),
         }
     }
 }

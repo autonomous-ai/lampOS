@@ -413,9 +413,8 @@ async fn to_first_word(
 /// client's read timeout (`net::STALL`, 30 s with no byte, inside the
 /// request's 40 s bound). The same 4 s the person's own voice has for its
 /// first sound (`START_WITHIN`). A product turn with the wait sound waits
-/// 8.5 s from the words (`CUE_AFTER` + `BEGIN_WITHIN_AFTER_CUE_LONGER`, as
-/// `LAMP_SECOND_CHAT_WAIT_LONGER` is on in the product; see its row in
-/// `docs/switches.md`), so the relay has 4.5 s for a first answer that comes
+/// 8.5 s from the words (`CUE_AFTER` + `BEGIN_WITHIN_AFTER_CUE`),
+/// so the relay has 4.5 s for a first answer that comes
 /// at about 2 s. With no cue clip the wait is 3 s and a hung endpoint still
 /// ends the turn unanswered (Fifth's #8543 P2; #8476's row times it). Shorter would hand
 /// healthy but slow own models to the relay. A head that comes in time keeps
@@ -532,10 +531,10 @@ impl Net {
         Ok(Self {
             agent: None,
             // The configured chat is the relay's (`llm_*`, its key).
-            chat: Arc::new(Chat::new(&config, declare.clone())?.on_the_relay(
-                crate::second_provider::net::chat_gzip_on()
-                    && crate::second_config::on_company_relay(&config.llm_base_url),
-            )),
+            chat: Arc::new(
+                Chat::new(&config, declare.clone())?
+                    .on_the_relay(crate::second_config::on_company_relay(&config.llm_base_url)),
+            ),
             tts: Arc::new(Tts::new(&config)?),
             gemini_tts: None,
             own_gemini: None,
@@ -700,7 +699,7 @@ impl Net {
             )
             .ok()?
             .replying()
-            .on_the_relay(crate::second_provider::net::chat_gzip_on());
+            .on_the_relay(true);
             if let Some(force) = &self.force {
                 chat.forcing(force.clone());
             }
@@ -781,7 +780,7 @@ impl Net {
                     false,
                 )?
                 .replying()
-                .on_the_relay(crate::second_provider::net::chat_gzip_on()),
+                .on_the_relay(true),
             ),
             told,
             answered: None,
@@ -875,8 +874,7 @@ impl Net {
             .replying()
             .on_the_relay(
                 key == self.config.llm_key.expose()
-                    && crate::second_config::on_company_relay(&base)
-                    && crate::second_provider::net::chat_gzip_on(),
+                    && crate::second_config::on_company_relay(&base),
             ),
         });
         Ok(self)
@@ -4156,7 +4154,8 @@ pub(crate) mod tests {
     }
 
     /// #2882 (e): a near chat that refuses the connection, answers 503 or
-    /// 401 is asked no more this turn: the same request goes to the chat's
+    /// 401 after the plain retry is skipped for the rest of the turn. The
+    /// same request goes to the chat’s
     /// own address, and the answer comes. A 400 is not the link's, and
     /// fails as it would.
     #[tokio::test]
@@ -4190,7 +4189,8 @@ pub(crate) mod tests {
             assert_eq!(words(&net).await, "relay", "{why}");
             assert_eq!(relay.asked(CHAT), before + 2, "{why}");
             let expected: &[&str] = if head.is_some() {
-                &["POST /api/v1/ai/v1/deepseek/chat/completions HTTP/1.1"]
+                // The compressed request and its single plain retry.
+                &["POST /api/v1/ai/v1/deepseek/chat/completions HTTP/1.1"; 2]
             } else {
                 &[]
             };
@@ -4225,6 +4225,7 @@ pub(crate) mod tests {
         let before = relay.asked(CHAT);
         let events: Vec<_> = net.chat(vec![Message::user("hello")]).collect().await;
         assert_eq!(events, [Err(net::Error::Status(400))]);
+        assert_eq!(refusing.asked(CHAT), 2);
         assert_eq!(relay.asked(CHAT), before);
     }
 

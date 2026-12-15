@@ -9,7 +9,7 @@
 //! file the eyes keep. While the camera is open, its newest frame, as the
 //! camera made it (MJPEG: never decoded or encoded for this, so it costs the
 //! eyes one file write), replaces [`PATH`] with every frame the camera makes,
-//! at its one rate ([`crate::tap::FAST_FPS`], 25 a second): written
+//! at its one rate ([`crate::CAMERA_FPS`], 25 a second): written
 //! beside it and renamed over it ([`Kept`]), so a reader gets one whole frame
 //! or the one before, mode 0640, so the `lampos` group may read it. Each new
 //! frame is then said on `camera/image` as [`ImageRef`], declared as

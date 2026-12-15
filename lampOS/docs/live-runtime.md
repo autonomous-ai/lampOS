@@ -172,8 +172,7 @@ the same fresh authority (a held turn cut before its lease lapses revokes
 both), which clears the clock's start until its notice. The coordinator's
 check, meant for the boot barrier, then ended the voice with exit 1 on the
 reopened epoch's first frame ("capture frame preceded certified running
-reference clock", #7224 fault 4, lamp-c0a4). With
-`LAMP_VOICE_UNSTARTED_FRAME_DROP=on` (on in the product unit) capture sends
+reference clock", #7224 fault 4, lamp-c0a4). Capture sends
 no frame after a reopen until the current playback epoch's clock has
 started, as the first start waits. Each block read meanwhile, under the
 authority every read checks, is dropped before the reference sees it, so
@@ -191,8 +190,8 @@ authority, as after a stall, the speaker re-priming on its own; another
 was, ends capture with the old error (a reopen that never comes ends at the
 gap's 1.5 s bound, the worker's and the heartbeat's alike), so the voice exits and
 systemd restarts it, one line per step with counts only, and each reopen
-journals the ms from the reopen to the clock's start. With the switch on
-the hold's two steps run before the coordinator's 1.5 s retention
+journals the ms from the reopen to the clock's start.
+The hold's two steps run before the coordinator's 1.5 s retention
 heartbeat: the recovery's `ClockNotStarted` gap moves the heartbeat's start
 to when capture closed the microphone (its `closed_at_us`), as a ridden privacy gap's reopen does, once a hold,
 and the heartbeat still bounds everything else. The coordinator's check ends the
@@ -389,9 +388,10 @@ silent_response assume_over (filled), response 12000 ms (filled), no-reply
 it such a request fails the connection at the response timeout. On lamp-4ace a
 service instructed to stay quiet for speech not meant for it sent nothing at
 all for such a request, and the ten-second timeout ended the process;
-`instruction_file` names a private text file of at most 16 KiB that replaces
-the built-in instruction. The one lamp-4ace runs, and what it has to say for
-the lamp to behave, is in [character.md](character.md).
+on Lamp, `instruction_file` names a private text file of at most 16 KiB
+that replaces the built-in instruction. Other robots use the live
+instruction with the name and body description from `robot.toml`.
+See [character.md](character.md).
 
 Two more optional fields, both `false` unless set. `search` lets the model
 use the service's own web search for what it cannot know by itself (the

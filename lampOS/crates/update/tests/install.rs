@@ -557,22 +557,6 @@ fn a_blank_lamp_gets_every_part_its_units_and_nothing_started() {
     assert_eq!(state["installed"]["sequence"], 188, "{state}");
 }
 
-/// The fast camera stream (#5894): the eyes serve their frames to lamp-control
-/// only with `LAMP_EYES_FAST_STREAM=on`, so the product sets it in the eyes'
-/// unit.
-#[test]
-fn the_product_serves_the_fast_camera_stream_from_the_eyes() {
-    let unit = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "lamp-eyes.service")
-        .unwrap()
-        .1;
-    assert!(
-        section(unit, "Service").contains(&"Environment=LAMP_EYES_FAST_STREAM=on"),
-        "lamp-eyes.service lacks LAMP_EYES_FAST_STREAM=on"
-    );
-}
-
 /// The voice's memory kept from reclaim (#7383): `MemoryMin` on lamp-voice's
 /// unit holds only with the same on every ancestor slice but the root, so
 /// its cgroup `/lampos.slice/lampos-voice.slice/lamp-voice.service` has it
@@ -1704,23 +1688,6 @@ fn the_product_keeps_nothing_personal_while_nobody_is_known() {
     ] {
         assert!(service.contains(&line), "the voice lacks {line}");
     }
-}
-
-/// #7224, fault 4 (the first builder, 23:14): a capture reopen racing the
-/// speaker's re-prime mid-run is dropped as a gap, never the voice's exit,
-/// in the product from landing.
-#[test]
-fn the_product_voice_drops_frames_before_a_restarted_clock() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "lamp-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    assert!(
-        service.contains(&"Environment=LAMP_VOICE_UNSTARTED_FRAME_DROP=on"),
-        "the voice lacks LAMP_VOICE_UNSTARTED_FRAME_DROP=on"
-    );
 }
 
 /// The tiered store beside Days is on in the product as `shadow`
@@ -3417,22 +3384,6 @@ fn the_product_names_a_known_face_only_on_its_own_seen_line() {
     assert!(service.contains(&line), "the voice lacks {line}");
 }
 
-/// The lamp's name at a line's start is dated from the line's usual start,
-/// not the soft start's lead (#4226, always), which only
-/// matters with soft starts on: #5234's 3+3 on lamp-c0a4 (4 Nov) held no
-/// "Lamp, …" for a late name in 6 rounds, answered 3/3 on and 2/3 off.
-#[test]
-fn the_product_dates_the_name_from_a_lines_usual_start() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "lamp-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    let line = "Environment=LAMP_SOFT_START=on";
-    assert!(service.contains(&line), "the voice lacks {line}");
-}
-
 /// A later "go on" is told where a cut answer stopped (`LAMP_CUT_IN_TOLD`;
 /// the answer itself is always kept as the words that were played, #4547):
 /// probe-cut-in on lamp-06c1 on 30 Oct took resume from 19/20 to 20/20, and
@@ -3914,10 +3865,15 @@ fn the_product_takes_a_face_from_the_apps_photo_in_all_three_parts() {
 /// folder of its own the product's tmpfiles make, `lampos`'s, 0700, and every
 /// product unit that runs as a part but the eyes, which write it, has that
 /// folder inaccessible: only a unit that reads the camera is given it, by its
-/// own change. Two do: lamp-seen (#10152), and the voice, whose take a look
+/// own change. Four do: lamp-seen (#10152); the voice, whose take a look
 /// takes its picture from the frame `camera/image` names (#10242; root, so
 /// its whole unit can read every frame while the camera is open, and it
-/// subscribes only while a look waits). A reader's unit names the folder in
+/// subscribes only while a look waits); lamp-control, whose fast camera
+/// stream is that frame (#10547, the PM's c7688637392; it subscribes and
+/// reads only while a computer's stream runs); and the developer bridge,
+/// whose `camera/jpeg` is that frame (#10152, the PM's c7719145864, ruling
+/// 2; it reads only while a client subscribes, the kit is on, the lamp is
+/// not private and the ring shows its mark). A reader's unit names the folder in
 /// no `InaccessiblePaths=` line, however written. The eyes' unit empties it
 /// after every stop and before a start.
 #[test]
@@ -4034,9 +3990,17 @@ fn only_the_eyes_see_camera_images_folder() {
             .find_map(|line| line.strip_prefix("User="))
             .unwrap_or("root");
         let runs_as_a_part = user == "lampos" || user == "lampos-memory";
-        if matches!(*unit, "lamp-seen.service" | "lamp-voice.service") {
-            // The readers of camera/image: lamp-seen (#10152) and the voice's
-            // take a look (#10242).
+        if matches!(
+            *unit,
+            "lamp-seen.service"
+                | "lamp-voice.service"
+                | "lamp-control.service"
+                | "lamp-bridge.service"
+        ) {
+            // The readers of camera/image: lamp-seen (#10152), the voice's
+            // take a look (#10242), lamp-control's fast camera stream
+            // (#10547) and the developer bridge's camera/jpeg (#10152,
+            // c7719145864 ruling 2).
             assert!(!hides(text), "{unit} reads camera/image's file");
             readers.push(*unit);
         } else if *unit == "lamp-eyes.service" {
@@ -4056,7 +4020,15 @@ fn only_the_eyes_see_camera_images_folder() {
         }
     }
     readers.sort_unstable();
-    assert_eq!(readers, ["lamp-seen.service", "lamp-voice.service"]);
+    assert_eq!(
+        readers,
+        [
+            "lamp-bridge.service",
+            "lamp-control.service",
+            "lamp-seen.service",
+            "lamp-voice.service"
+        ]
+    );
     assert!(seen.len() >= 20, "{seen:?}");
 }
 
@@ -5188,9 +5160,9 @@ fn the_skills_tools_are_in_their_own_folder_which_the_voice_reads() {
     };
     let skills = unit("lamp-skills.service");
     assert!(skills.contains("\nRuntimeDirectory=lampos-skills\n"));
-    // Kept through a restart (an update's), never a stop: its holds.json
-    // keeps a long held trigger's start (`docs/skills.md`, "A hold kept
-    // across a restart"); tmpfs, so never across a reboot.
+    // Kept through a restart (an update's), never a stop; tmpfs, so never
+    // across a reboot. The long holds are on the bus's `skills/holds` since
+    // #10709 (`docs/skills.md`, "A hold kept across a restart").
     assert!(skills.contains("\nRuntimeDirectoryPreserve=restart\n"));
     // The skills a person turned off are kept across a restart in its own
     // state folder (#1685), the one #1732's daily journal shares.
@@ -8264,14 +8236,13 @@ fn the_plans_install_shipped_are_listed() {
 }
 
 /// #2791's product half: a product lamp's camera runs at the full look's
-/// size, 1280 by 960, and the sight file is encoded from the look's picture.
-/// Take a look's picture is that size's `camera/image` frame, taken by the
-/// voice (#10152, #10242): its unit names no file of the eyes' for a look,
-/// only the eyes' grant, now the bus's `voice/camera_permit` (the eyes'
-/// permit socket is gone), and the eyes write no look file: the unit passes
-/// no `--full-look-file` and no `--full-look-movement`, and names neither
-/// `/run/lampos-eyes/look.jpg` nor `/run/lampos-eyes/full-look.jpg`; nor
-/// `--permit-socket` or its socket.
+/// size, 1280 by 960. Take a look's picture is that size's `camera/image`
+/// frame, taken by the voice (#10152, #10242): its unit names no file of the
+/// eyes' for a look, and the eyes write no look file
+/// and no sight file (every reader takes `camera/image`): the unit passes no
+/// `--full-look-file`, no `--full-look-movement`, no `--permit-socket`, no `--sight-file` and no
+/// `--sight-from-look`, and names none of `/run/lampos-eyes/look.jpg`,
+/// `/run/lampos-eyes/full-look.jpg` and `/run/lampos-eyes/sight.jpg`.
 #[test]
 fn the_product_full_look_is_the_eyes_stream_and_the_voice_reads_no_eyes_file() {
     let eyes = include_str!("../../../deploy/product/lamp-eyes.service");
@@ -8280,26 +8251,22 @@ fn the_product_full_look_is_the_eyes_stream_and_the_voice_reads_no_eyes_file() {
         .lines()
         .find(|line| line.starts_with("ExecStart="))
         .unwrap();
-    assert!(
-        exec.contains(" --full-look 1280x960 --sight-from-look on "),
-        "{exec}"
-    );
+    assert!(exec.contains(" --full-look 1280x960 "), "{exec}");
     for line in eyes.lines().filter(|line| !line.starts_with('#')) {
         for name in [
             "--full-look-file",
             "--full-look-movement",
+            "--sight-file",
+            "--sight-from-look",
             "/run/lampos-eyes/look.jpg",
             "/run/lampos-eyes/full-look.jpg",
             "--permit-socket",
             "permit.sock",
+            "/run/lampos-eyes/sight.jpg",
         ] {
             assert!(!line.contains(name), "{line}");
         }
     }
-    assert!(
-        exec.contains(" --sight-file /run/lampos-eyes/sight.jpg "),
-        "{exec}"
-    );
     for line in voice.lines().filter(|line| !line.starts_with('#')) {
         for name in [
             "LAMP_EYES_LOOK_FILE",

@@ -191,26 +191,11 @@ pub const CUE_AFTER: Duration = Duration::from_millis(1_500);
 /// all such a round (7 cases, p50 1.4 s, p90 4.0 s), each of its waits
 /// under [`CUE_AFTER`].
 pub const GAP_CUE_AFTER: Duration = Duration::from_secs(1);
-/// Time allowed for the first chat event after the scheduled cue, when a
-/// clip is ready. With [`CUE_AFTER`] the deadline is 4.5 s from the words.
-pub const BEGIN_WITHIN_AFTER_CUE: Duration = Duration::from_secs(3);
-/// With `LAMP_SECOND_CHAT_WAIT_LONGER=on` ([`CHAT_WAIT_LONGER_ENVIRONMENT`],
-/// #10046): the time allowed for the first chat event after the wait's
-/// sound in place of [`BEGIN_WITHIN_AFTER_CUE`], 8.5 s from the words with
-/// [`CUE_AFTER`], so a slow first round that is still coming is answered,
-/// not dropped. On lamp-361f on 11 Dec spoken turns ended unanswered at the
-/// 4.5 s bound, in a kit run and in its base run
-/// (`~/lamp-rows/skill-builder/kit-10046c-jade/out-10046-361f-live-1211-150925/`,
-/// `…/out-10046-361f-live-1211-141826/`). 7 s is a chosen bound, not one
-/// those runs measured: a kit run with the switch on and off checks it.
-pub const BEGIN_WITHIN_AFTER_CUE_LONGER: Duration = Duration::from_secs(7);
-/// Where the worker reads [`BEGIN_WITHIN_AFTER_CUE_LONGER`]'s switch
-/// ([`Engine::waiting_longer_after_cue`]): `on`, and nothing else.
-pub const CHAT_WAIT_LONGER_ENVIRONMENT: &str = "LAMP_SECOND_CHAT_WAIT_LONGER";
-/// In mainland China (#6414) a chat's first event crosses a slower border:
-/// [`BEGIN_WITHIN`] is 5 s there and [`BEGIN_WITHIN_AFTER_CUE`] 4 s.
+/// A spoken turn with a wait clip allows 7 s after the scheduled cue
+/// (#10046), or 8.5 s from the words with [`CUE_AFTER`], in every region.
+pub const BEGIN_WITHIN_AFTER_CUE: Duration = Duration::from_secs(7);
+/// Mainland China allows a slower first event when no cue is available (#6414).
 pub const CN_BEGIN_WITHIN: Duration = Duration::from_secs(5);
-pub const CN_BEGIN_WITHIN_AFTER_CUE: Duration = Duration::from_secs(4);
 /// Where the voice reads the region the backend places the lamp in (#6414):
 /// the file lamp-cloud keeps in its state folder from the ping's reply,
 /// `CN` or empty. Unset: [`REGION_FILE`].
@@ -234,15 +219,14 @@ pub fn region_from_file() -> Option<String> {
         .flatten()
 }
 
-/// A spoken turn's first-round bounds, without and with the wait's sound:
-/// [`BEGIN_WITHIN`] and [`BEGIN_WITHIN_AFTER_CUE`], or their longer China
-/// values.
+/// First-round timeouts without a cue and after a scheduled cue.
 pub fn begin_limits(in_china: bool) -> (Duration, Duration) {
-    if in_china {
-        (CN_BEGIN_WITHIN, CN_BEGIN_WITHIN_AFTER_CUE)
+    let without_cue = if in_china {
+        CN_BEGIN_WITHIN
     } else {
-        (BEGIN_WITHIN, BEGIN_WITHIN_AFTER_CUE)
-    }
+        BEGIN_WITHIN
+    };
+    (without_cue, BEGIN_WITHIN_AFTER_CUE)
 }
 /// A look's first round may take this long: a picture is slower to read
 /// than words (lamp-52e6 on 2026-10-16, one of two real looks past 3 s; the
@@ -1001,7 +985,7 @@ pub(crate) const SHORT_DONE_TOGETHER: &str = "Done.";
 /// wake for a line (its "Hey Lamp" heard at the line's start; the words,
 /// only for understanding the request, decide nothing), a tap, a computer's
 /// turn, or the lamp's own turn; a line begun within
-/// [`crate::thread::GOING_ON_FOR`] (45 s) of the end of the lamp's last
+/// [`crate::follows_on::WITHIN_US`] (20 s) of the end of the lamp's last
 /// words is the lamp's and is answered, and every answer renews it; any
 /// other line is never answered
 /// ([`worker::Heeding::taking_simple_calls`]). The model is offered no
@@ -6573,7 +6557,7 @@ impl Engine {
     /// the lamp's name after a calling greeting ("Hi Lamp.", "Hello,
     /// Lamp.", "Oh hi Lamp", "Hi Lamb."; never a bare "Lamb." or "Okay,
     /// lamb."; [`greeted_name_alone`]) is the name alone, as a call.
-    /// [`name_alone`] passes over "hey" and "ok" only, so in the 45 s
+    /// [`name_alone`] passes over "hey" and "ok" only, so in the 20 s
     /// window, where no call's wait ends the line and the coordinator sends
     /// no `Called`, "Hi Lamp." is answered at once as a window line (the
     /// code's behaviour, shown by the test; no such line is known to have
@@ -7347,30 +7331,11 @@ impl Engine {
         self
     }
 
-    /// In mainland China (#6414): a first round may begin as late as
-    /// [`CN_BEGIN_WITHIN`], or [`CN_BEGIN_WITHIN_AFTER_CUE`] after the wait's
-    /// sound. Before any turn only, and before
-    /// [`Engine::waiting_longer_after_cue`], which it would reset to 4 s
-    /// (the worker calls them in that order, `worker.rs`'s `serve`).
+    /// Set the regional first-round deadline before any turn. The wait
+    /// after a cue is the same in every region.
     pub fn in_china(mut self, on: bool) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            debug_assert!(
-                shared.begin.1 < BEGIN_WITHIN_AFTER_CUE_LONGER,
-                "in_china after waiting_longer_after_cue"
-            );
             shared.begin = begin_limits(on);
-        }
-        self
-    }
-
-    /// `LAMP_SECOND_CHAT_WAIT_LONGER=on` (#10046): a spoken turn's first
-    /// round may begin as late as [`BEGIN_WITHIN_AFTER_CUE_LONGER`] after the
-    /// wait's sound, or the China bound if that is longer. A turn with no
-    /// wait sound is bounded as before. After [`Engine::in_china`], before
-    /// any turn only.
-    pub fn waiting_longer_after_cue(mut self, on: bool) -> Self {
-        if on && let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.begin.1 = shared.begin.1.max(BEGIN_WITHIN_AFTER_CUE_LONGER);
         }
         self
     }
@@ -7749,7 +7714,7 @@ impl Engine {
     }
 
     /// With `LAMP_SIMPLE_CALL`: whether a line was let out only as begun
-    /// within 45 s of the lamp's words, with no "Hey Lamp", while those
+    /// within 20 s of the lamp's words, with no "Hey Lamp", while those
     /// words asked nothing. Such a line is offered no app's tools, so a
     /// stray "forty five minutes" changes no plan (the First builder on
     /// #7570, 7 Dec). Before any turn only.
@@ -9811,7 +9776,7 @@ impl Engine {
         // stop, the mute or a gap cut its words now, and a turn over ended
         // them already: they end here at the latest, in the route and the
         // rule, so a later line, told of the stop or not, never starts a
-        // fresh 45 s (Reviewer-three's P2 on #8892).
+        // fresh 20 s (Reviewer-three's P2 on #8892).
         self.shared.went_quiet();
         // `LAMP_NAME_WORDS`: a stopped turn's second read ends here.
         if let Some(rule) = &self.shared.name_rule {
@@ -12274,7 +12239,7 @@ async fn spoken(
     // so the question after it is still said by it.
     // `LAMP_NAME_ALONE_GREETED` (#9995): the name after a calling greeting
     // ("Hi Lamp.") is the name alone, as a call, though no call's wait ended it:
-    // in the 45 s window it waits for the line after it, and is held with
+    // in the 20 s window it waits for the line after it, and is held with
     // `LAMP_NAME_ALONE_LOOKS`, as the same words are when lamp-name's call
     // opened the line.
     // A short line that is the name as speech-to-text misheard it, after a

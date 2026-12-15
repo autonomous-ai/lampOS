@@ -1,18 +1,23 @@
-//! The eyes' stand-in for the virtual lamp: the bus's `voice/camera_permit`, where the real voice says whether the camera
-//! may be open (`LAMP_EYES_PERMIT_SOCKET` names it, `lamp_msgs::CameraPermit`: yes every 0.5 s while the microphone is
-//! permitted and no at once, crates/voice/src/body_link.rs; one user runs the whole virtual lamp, so no writer is
-//! checked here), and the camera's frames on `camera/image` as lamp-eyes says them, by the eyes' own
-//! code (`lamp_eyes::camera_image`). While a permission to see is in force ([`open`]: the voice's permit, a client's
-//! mark or the always switch, as the ring tells it with [`note_host`]), each new picture the lamp's camera makes
-//! (`DIR/sight.jpg`: the MuJoCo head camera, the host's or the page's) is written to the eyes' file under the lamp's
-//! own `/run` ([`image_file`]: `DIR/run/lampos-eyes-image/camera.jpg`, written beside it and renamed over it) and said
-//! on `camera/image` by `eyes`: that file, its width and height from its own header, `jpeg`, and when the picture was
-//! made (its file's time). A picture is said once, only if it is whole, at most a second old and made since the
-//! permission began. The real voice, built with `sim-paths` and told the lamp's `/run` (`LAMP_SIM_RUN_DIR`,
-//! [`voice_environment`]), takes a look's picture from these frames (crates/voice/src/look_topic.rs) and keeps its
-//! still in `DIR/run/lampos-voice`, as a lamp's voice takes it from the real eyes' frames. Nothing is written or said
-//! without the permission: the file goes the moment it ends, and at the end of the lamp (drop of [`Eyes`]), as the real
-//! eyes remove theirs when the camera closes; the voice's still goes then too, as its unit's stop removes it.
+//! The eyes' stand-in for the virtual lamp, for its whole run: the camera's frames on `camera/image` as lamp-eyes says
+//! them, by the eyes' own code (`lamp_eyes::camera_image`), the only way any part of the lamp gets a picture (#10152):
+//! lamp-control's snapshot and stream (`--camera-image-folder`, [`image_folder`]), the real voice's look and the developer
+//! kit's `camera/jpeg` read these frames, and nothing reads the lamp's own picture file but these eyes. While a
+//! permission to see is in force ([`open`]: the real voice's grant on `voice/camera_permit`
+//! (`LAMP_EYES_PERMIT_SOCKET`, `lamp_msgs::CameraPermit`, renewed every 0.5 s while the microphone is permitted,
+//! no writer list in the single-user simulator, crates/voice/src/body_link.rs); a client's mark or the always switch, as the ring tells it with
+//! [`note_host`]; or the developer kit asking, [`note_kit`]), each new picture the lamp's camera makes (`DIR/sight.jpg`,
+//! the simulator's own picture file: the MuJoCo head camera, the host's or the page's) is written to the eyes' file
+//! under the lamp's own `/run` ([`image_file`]: `DIR/run/lampos-eyes-image/camera.jpg`, written beside it and renamed
+//! over it) and said on `camera/image` by `eyes`: that file, its width and height from its own header, `jpeg`, and when
+//! the picture was made (its file's time). A picture is said once, only if it is whole, at most a second old and made
+//! since the permission began. With the kit's test card ([`Frames::with_card`], `lamp-sim run --kit` with no camera
+//! asked for), the card is said in the same way in place of the lamp's picture while the kit asks and no page holds a
+//! camera, so it is then the simulated lamp's camera picture for every reader. The real voice, built with `sim-paths`
+//! and told the lamp's `/run` (`LAMP_SIM_RUN_DIR`, [`voice_environment`]), takes a look's picture from these frames
+//! (crates/voice/src/look_topic.rs) and keeps its still in `DIR/run/lampos-voice`, as a lamp's voice takes it from the
+//! real eyes' frames. Nothing is written or said without the permission: the file goes the moment it ends, and at the
+//! end of the lamp (drop of [`Eyes`]), as the real eyes remove theirs when the camera closes; the voice's still goes
+//! then too, as its unit's stop removes it.
 
 use lamp_bus::Bus;
 use lamp_eyes::camera_image::{self, CameraImage};
@@ -37,6 +42,9 @@ pub const VOICE_STILL: &str = "lampos-voice/look.jpg";
 const FRESH: Duration = Duration::from_secs(1);
 /// How often a new picture is looked for: the real eyes say every frame at the camera's one rate, 25 a second.
 const EVERY: Duration = Duration::from_millis(40);
+/// How often the kit's test card is said again while the kit asks: well within a frame's [`FRESH`], as often as the
+/// kit's own copy of it was written before.
+const CARD_EVERY: Duration = Duration::from_millis(500);
 
 /// A path under `/run` (`lampos-voice/look.jpg`, or a product path that begins with `/run/`) under the lamp's own `/run`
 /// ([`RUN`]) in its place.
@@ -48,6 +56,15 @@ fn under_run(dir: &Path, path: &str) -> PathBuf {
 /// `camera/image`'s file on this lamp: the real eyes' (`lamp_eyes::camera_image::PATH`) under its own `/run`.
 pub fn image_file(dir: &Path) -> PathBuf {
     under_run(dir, camera_image::PATH)
+}
+
+/// The eyes' folder for that file on this lamp (`DIR/run/lampos-eyes-image`, made by [`run_folder`]): lamp-control's
+/// `--camera-image-folder`, which takes a frame only when its message names this folder's `camera.jpg`, and where the
+/// developer kit's `RUN/lampos-eyes-image` leads.
+pub fn image_folder(dir: &Path) -> PathBuf {
+    let file = image_file(dir);
+    file.parent()
+        .map_or_else(|| dir.join(RUN), Path::to_path_buf)
 }
 
 /// The voice's still on this lamp, where a `sim-paths` voice keeps it: [`VOICE_STILL`] under its own `/run`.
@@ -118,7 +135,7 @@ pub fn voice_environment(dir: &Path) -> Vec<(String, String)> {
     ]
 }
 
-/// Which cameras are open: `(the simulated head, the host's webcam)`. The always switch or a client's mark opens both; the voice's permit (the eyes' socket) opens
+/// Which cameras are open: `(the simulated head, the host's webcam)`. The always switch or a client's mark opens both; the voice's permit (`voice/camera_permit`) opens
 /// only the simulated head, and only when `--camera` is on: the host's own webcam is never opened for the voice's listening. So does a developer kit's
 /// subscription to `camera/jpeg` (`kit`, [`kit_wants`]).
 pub fn camera_open(
@@ -154,11 +171,12 @@ static PERMITTED_AT_MS: AtomicU64 = AtomicU64::new(0);
 const PERMIT_FOR_MS: u64 = 1_500;
 /// When the ring last saw the host camera wanted (a client's mark with `--camera`, or `--camera=always`), in unix milliseconds; 0 when not.
 static HOST_AT_MS: AtomicU64 = AtomicU64::new(0);
+/// When the ring last saw the developer kit want the camera ([`kit_wants`]), in unix milliseconds; 0 when not.
+static KIT_AT_MS: AtomicU64 = AtomicU64::new(0);
 
-/// The ring says, every tick, whether the host camera is wanted (the second of [`camera_open`]'s answers): a mark or the always switch keep the eyes
-/// open as the voice's permit does.
-pub fn note_host(wanted: bool) {
-    HOST_AT_MS.store(
+/// `at` set to now while `wanted`, else to 0.
+fn note(at: &AtomicU64, wanted: bool) {
+    at.store(
         if wanted {
             unix_ms(SystemTime::now()).max(1)
         } else {
@@ -168,10 +186,34 @@ pub fn note_host(wanted: bool) {
     );
 }
 
-/// Whether any permission to see is in force at `now`: the voice's permit or the host camera's mark/always. A frame is written and said only then.
+/// Whether `at` was set within the last [`PERMIT_FOR_MS`] of `now`.
+fn recent(at: &AtomicU64, now: SystemTime) -> bool {
+    let at = at.load(Ordering::Relaxed);
+    at != 0 && unix_ms(now).saturating_sub(at) < PERMIT_FOR_MS
+}
+
+/// The ring says, every tick, whether the host camera is wanted (the second of [`camera_open`]'s answers): a mark or the always switch keep the eyes
+/// open as the voice's permit does.
+pub fn note_host(wanted: bool) {
+    note(&HOST_AT_MS, wanted);
+}
+
+/// The ring says, every tick, whether the developer kit wants the camera ([`kit_wants`]): a kit program reading `camera/jpeg` keeps the eyes open
+/// as the voice's permit does, so the bridge, which reads only `camera/image`, gets the frames of the camera that opened for it (the simulated
+/// head, the page's) or the kit's test card ([`Frames::with_card`]).
+pub fn note_kit(wanted: bool) {
+    note(&KIT_AT_MS, wanted);
+}
+
+/// Whether the developer kit wants the camera at `now`, as the ring last said ([`note_kit`]).
+pub fn kit_looking(now: SystemTime) -> bool {
+    recent(&KIT_AT_MS, now)
+}
+
+/// Whether any permission to see is in force at `now`: the voice's permit, the host camera's mark/always or the kit asking. A frame is written and
+/// said only then.
 pub fn open(now: SystemTime) -> bool {
-    let host = HOST_AT_MS.load(Ordering::Relaxed);
-    permitted(now) || (host != 0 && unix_ms(now).saturating_sub(host) < PERMIT_FOR_MS)
+    permitted(now) || recent(&HOST_AT_MS, now) || kit_looking(now)
 }
 
 fn unix_ms(now: SystemTime) -> u64 {
@@ -206,9 +248,10 @@ fn whole_jpeg(jpeg: &[u8]) -> bool {
 }
 
 /// The camera's pictures as `camera/image` frames: the lamp's picture file, the eyes' file and topic
-/// ([`CameraImage`]), and the permission each frame goes under.
+/// ([`CameraImage`]), the permission each frame goes under, and the kit's test card, if this lamp has one.
 pub struct Frames {
     image: CameraImage,
+    /// The simulator's own picture file (`DIR/sight.jpg`): only these eyes read it.
     sight: PathBuf,
     /// The picture file's time when it was last said: each picture is said once.
     said: Option<SystemTime>,
@@ -216,6 +259,10 @@ pub struct Frames {
     since: Option<SystemTime>,
     /// One more at each permission's beginning: a frame goes only under the one it was read under.
     hold: u64,
+    /// The kit's test card ([`Self::with_card`]); none on a lamp with a camera asked for.
+    card: Option<Vec<u8>>,
+    /// When the card was last said, while the eyes' file holds it; none while it does not.
+    card_said: Option<std::time::Instant>,
 }
 
 impl Frames {
@@ -228,19 +275,35 @@ impl Frames {
             said: None,
             since: None,
             hold: 0,
+            card: None,
+            card_said: None,
         })
+    }
+
+    /// With the developer kit's test card (`lamp-sim run --kit` with no camera asked for, kit_stand_ins.rs
+    /// `test_card`): on a turn told the card is the picture ([`Self::step`]'s `card`: the kit asks and no page holds
+    /// a camera), the card is said in place of the lamp's picture, by these eyes and no other writer of their file:
+    /// written beside the eyes' file and renamed over it, said by `eyes` with that file, its size and the write's
+    /// time, again every [`CARD_EVERY`], under the permission in force as any frame. So while the kit watches, the card
+    /// is the simulated lamp's camera picture for every reader of `camera/image` (lamp-control's snapshot and stream,
+    /// the voice's look, the kit's `camera/jpeg`); on the first turn it is not, it goes at once.
+    pub fn with_card(mut self, card: Option<Vec<u8>>) -> Frames {
+        self.card = card;
+        self
     }
 
     /// One turn of the eyes, a permission in force while `open()` says so (asked again before the frame is written,
     /// before it is renamed into place and before it is said, as the real eyes ask their hold). With one: the picture
     /// made since the last one said, whole, at most [`FRESH`] old and made since the permission began, written and said,
-    /// its capture the picture file's time. Without one: the eyes' file and anything beside it are gone, and nothing is
+    /// its capture the picture file's time; or, while `card` says the kit's test card is the picture and this lamp has
+    /// one ([`Self::with_card`]), the card. Without one: the eyes' file and anything beside it are gone, and nothing is
     /// said. Whether a frame was said.
-    pub fn step(&mut self, open: &dyn Fn() -> bool) -> bool {
+    pub fn step(&mut self, open: &dyn Fn() -> bool, card: bool) -> bool {
         if !open() {
             if self.since.take().is_some() {
                 self.image.closed();
             }
+            self.card_said = None;
             self.image.alive(None);
             return false;
         }
@@ -250,7 +313,23 @@ impl Frames {
         }
         let hold = self.hold;
         let held = || open().then_some(hold);
+        let card = self.card.as_deref().filter(|_| card);
+        // The card is no longer the picture: it goes at once, whatever else keeps the eyes open.
+        if card.is_none() && self.card_said.take().is_some() {
+            self.image.closed();
+        }
         self.image.alive(held());
+        if let Some(card) = card {
+            if self.card_said.is_some_and(|at| at.elapsed() < CARD_EVERY) {
+                return false;
+            }
+            self.card_said = Some(std::time::Instant::now());
+            let now = SystemTime::now();
+            let now_us = lamp_ipc::monotonic_us();
+            return self
+                .image
+                .frame_at(card, now_us, hold, &held, now_us, unix_us(now));
+        }
         let Some((jpeg, made)) = self.newest() else {
             return false;
         };
@@ -286,6 +365,7 @@ impl Frames {
     /// The end of the eyes: the file and anything beside it go.
     pub fn close(&mut self) {
         self.since = None;
+        self.card_said = None;
         self.image.closed();
     }
 }
@@ -310,12 +390,14 @@ impl Drop for Eyes {
     }
 }
 
-/// The lamp's `/run` made ready ([`run_folder`]), `voice/camera_permit` subscribed to and `camera/image` declared on the bus
-/// at `bus_root`: the permits are heard and the frames said on a thread for as long as the returned [`Eyes`] lives.
-pub fn start(dir: &Path, bus_root: &Path) -> io::Result<Eyes> {
+/// The lamp's `/run` made ready ([`run_folder`]), `voice/camera_permit` subscribed to and `camera/image` declared on the bus at `bus_root`: the permits are
+/// heard and the frames said on a thread for as long as the returned [`Eyes`] lives, with the kit's test card `card`, if given, said while the kit
+/// asks ([`note_kit`]) and no page holds a camera ([`Frames::with_card`]). Started before lamp-control, whose camera is these frames, for the lamp's
+/// whole run.
+pub fn start(dir: &Path, bus_root: &Path, card: Option<Vec<u8>>) -> io::Result<Eyes> {
     run_folder(dir)?;
     let bus = Bus::new(bus_root)?;
-    let mut frames = Frames::new(&bus, dir)?;
+    let mut frames = Frames::new(&bus, dir)?.with_card(card);
     let mut grants = bus.subscribe_typed(CameraPermit::TOPIC, SUBSCRIBER, CameraPermit::TYPE)?;
     let stop = Arc::new(AtomicBool::new(false));
     let thread_stop = Arc::clone(&stop);
@@ -337,7 +419,9 @@ pub fn start(dir: &Path, bus_root: &Path) -> io::Result<Eyes> {
                     Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
                     Err(_) => break,
                 }
-                frames.step(&|| open(SystemTime::now()));
+                // The card is the picture while the kit asks and no page holds a camera (a page that does gives its own).
+                let card = kit_looking(SystemTime::now()) && !crate::page::connected();
+                frames.step(&|| open(SystemTime::now()), card);
             }
             frames.close();
         })?;
@@ -355,7 +439,7 @@ mod tests {
     use std::cell::Cell;
     use std::os::unix::fs::PermissionsExt as _;
 
-    /// `PERMITTED_AT_MS` and `HOST_AT_MS` are the process's own: the tests that set them take turns.
+    /// `PERMITTED_AT_MS`, `HOST_AT_MS` and `KIT_AT_MS` are the process's own: the tests that set them, or start the eyes' thread, take turns.
     static PERMIT: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
     /// A lamp's folder and a bus of the test's own, short for the bus's sockets.
@@ -571,12 +655,12 @@ mod tests {
         let bus = Bus::new(root.join("bus")).unwrap();
         let mut frames = Frames::new(&bus, &dir).unwrap();
         let yes = || true;
-        assert!(!frames.step(&yes), "no picture yet");
+        assert!(!frames.step(&yes, false), "no picture yet");
         assert!(said(&bus).is_none());
         let first = jpeg(64, 48);
         let made = SystemTime::now();
         picture(&dir, &first, made);
-        assert!(frames.step(&yes));
+        assert!(frames.step(&yes, false));
         let (message, image) = said(&bus).unwrap();
         assert_eq!(message.header.source, "eyes");
         assert_eq!(image.path, image_file(&dir).display().to_string());
@@ -605,12 +689,12 @@ mod tests {
         let written_us = unix_us(std::fs::metadata(&file).unwrap().modified().unwrap());
         assert!(written_us <= said_unix_us + 1_000);
         let seq = message.header.seq;
-        assert!(!frames.step(&yes), "the same picture is said once");
+        assert!(!frames.step(&yes, false), "the same picture is said once");
         assert_eq!(said(&bus).unwrap().0.header.seq, seq);
         // A later picture is said with its own size.
         let second = jpeg(32, 24);
         picture(&dir, &second, later());
-        assert!(frames.step(&yes));
+        assert!(frames.step(&yes, false));
         let (message, image) = said(&bus).unwrap();
         assert!(message.header.seq > seq);
         assert_eq!((image.width, image.height), (32, 24));
@@ -621,9 +705,9 @@ mod tests {
             &jpeg(16, 16),
             SystemTime::now() - Duration::from_secs(2),
         );
-        assert!(!frames.step(&yes), "stale");
+        assert!(!frames.step(&yes, false), "stale");
         picture(&dir, &first[..first.len() - 2], later());
-        assert!(!frames.step(&yes), "not whole");
+        assert!(!frames.step(&yes, false), "not whole");
         assert_eq!(std::fs::read(&file).unwrap(), second);
         drop(frames);
         let _ = std::fs::remove_dir_all(&root);
@@ -639,27 +723,30 @@ mod tests {
         let mut frames = Frames::new(&bus, &dir).unwrap();
         let file = image_file(&dir);
         picture(&dir, &jpeg(64, 48), SystemTime::now());
-        assert!(!frames.step(&|| false), "no permission: nothing said");
+        assert!(
+            !frames.step(&|| false, false),
+            "no permission: nothing said"
+        );
         assert!(said(&bus).is_none());
         assert!(!file.exists(), "nor written");
         // The picture was made before the permission: not said under it.
         std::thread::sleep(Duration::from_millis(15));
-        assert!(!frames.step(&|| true));
+        assert!(!frames.step(&|| true, false));
         assert!(said(&bus).is_none());
         picture(&dir, &jpeg(64, 48), later());
-        assert!(frames.step(&|| true));
+        assert!(frames.step(&|| true, false));
         assert!(file.exists());
         let seq = said(&bus).unwrap().0.header.seq;
         // The permission goes: the file at once, and nothing more is said.
-        assert!(!frames.step(&|| false));
+        assert!(!frames.step(&|| false, false));
         assert!(!file.exists(), "the permission went: the file with it");
         picture(&dir, &jpeg(64, 48), later());
-        assert!(!frames.step(&|| false));
+        assert!(!frames.step(&|| false, false));
         assert!(!file.exists());
         assert_eq!(said(&bus).unwrap().0.header.seq, seq);
         // The next permission: what was made while there was none is still not said.
         std::thread::sleep(Duration::from_millis(15));
-        assert!(!frames.step(&|| true), "made before this permission");
+        assert!(!frames.step(&|| true, false), "made before this permission");
         assert_eq!(said(&bus).unwrap().0.header.seq, seq);
         // A permission that ends while a frame is put in place (it holds for the turn's first three asks, and is gone
         // by the rename): the frame is not said, and nothing of it stays.
@@ -669,7 +756,7 @@ mod tests {
             asked.get() <= 3
         };
         picture(&dir, &jpeg(64, 48), later());
-        assert!(!frames.step(&ending));
+        assert!(!frames.step(&ending, false));
         assert!(asked.get() > 3);
         assert_eq!(said(&bus).unwrap().0.header.seq, seq);
         assert!(!file.exists());
@@ -698,9 +785,9 @@ mod tests {
         keeper.ask(42, asked_us);
         // No body on this bus: nothing to wait for (`head_settle::Head::Absent`).
         keeper.body(lamp_msgs::head_settle::Head::Absent, asked_us);
-        assert!(!frames.step(&|| true));
+        assert!(!frames.step(&|| true, false));
         picture(&dir, &jpeg(64, 48), later());
-        assert!(frames.step(&|| true));
+        assert!(frames.step(&|| true, false));
         let (message, image) = said(&bus).unwrap();
         let said = Said {
             image: &image,
@@ -725,10 +812,11 @@ mod tests {
     fn the_voices_yes_says_the_frames_and_its_no_and_the_end_remove_them() {
         let _turn = PERMIT.lock().unwrap_or_else(|e| e.into_inner());
         note_host(false);
+        note_kit(false);
         PERMITTED_AT_MS.store(0, Ordering::Relaxed);
         let (root, dir) = scratch("socket");
         let bus = Bus::new(root.join("bus")).unwrap();
-        let eyes = start(&dir, &root.join("bus")).unwrap();
+        let eyes = start(&dir, &root.join("bus"), None).unwrap();
         let mut client = bus
             .publisher_declared(CameraPermit::TOPIC, &CameraPermit::declaration(), "voice")
             .unwrap();
@@ -804,10 +892,134 @@ mod tests {
     fn a_clients_mark_or_the_always_switch_keeps_the_eyes_open_without_the_voice() {
         let _turn = PERMIT.lock().unwrap_or_else(|e| e.into_inner());
         PERMITTED_AT_MS.store(0, Ordering::Relaxed);
+        note_kit(false);
         note_host(true);
         assert!(open(SystemTime::now()), "a host camera wanted: open");
         note_host(false);
         assert!(!open(SystemTime::now()), "no mark any more: shut");
+    }
+
+    /// The developer kit asking (the ring's [`note_kit`]) opens the eyes with no voice and no mark, as their thread
+    /// runs on a lamp: the lamp's picture is said on `camera/image`, where the kit's bridge reads it, for as long as the
+    /// kit asks; when it stops, the file goes at once. It opens no camera of its own (that is [`camera_open`]'s).
+    #[test]
+    fn the_stand_in_eyes_say_frames_while_only_the_kit_wants_them() {
+        let _turn = PERMIT.lock().unwrap_or_else(|e| e.into_inner());
+        PERMITTED_AT_MS.store(0, Ordering::Relaxed);
+        note_host(false);
+        note_kit(false);
+        assert!(!open(SystemTime::now()) && !kit_looking(SystemTime::now()));
+        note_kit(true);
+        assert!(open(SystemTime::now()) && kit_looking(SystemTime::now()));
+        assert!(
+            !kit_looking(SystemTime::now() + Duration::from_secs(2)),
+            "a kit that stopped asking 1.5 s ago is not looking"
+        );
+        let (root, dir) = scratch("kit");
+        let bus = Bus::new(root.join("bus")).unwrap();
+        let eyes = start(&dir, &root.join("bus"), None).unwrap();
+        let file = image_file(&dir);
+        // The eyes open on their first turn; a picture made after it.
+        std::thread::sleep(Duration::from_millis(100));
+        note_kit(true);
+        picture(&dir, &jpeg(64, 48), SystemTime::now());
+        let until = std::time::Instant::now() + Duration::from_secs(5);
+        while said(&bus).is_none() && std::time::Instant::now() < until {
+            note_kit(true);
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let (message, image) = said(&bus).expect("a frame said while only the kit asks");
+        assert_eq!(message.header.source, "eyes");
+        assert_eq!(image.path, file.display().to_string());
+        assert_eq!((image.width, image.height), (64, 48));
+        assert_eq!(
+            Path::new(&image.path).parent(),
+            Some(image_folder(&dir).as_path()),
+            "in the folder lamp-control is given"
+        );
+        note_kit(false);
+        let until = std::time::Instant::now() + Duration::from_secs(5);
+        while file.exists() && std::time::Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(!file.exists(), "the kit stopped asking: the file is gone");
+        drop(eyes);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// The kit's test card (`lamp-sim run --kit` with no camera asked for) is said by these eyes as their frame while
+    /// the kit asks: written to the eyes' file (whole, 0640) and said on `camera/image` by `eyes` with that file, the
+    /// card's size and the write's time, again every [`CARD_EVERY`]; the moment the kit stops asking it goes, even with
+    /// another permission in force, and the lamp's own pictures are said again. A lamp with no card says only those.
+    #[test]
+    fn the_kits_test_card_is_said_on_camera_image_while_the_kit_wants_it_and_gone_after() {
+        let (root, dir) = scratch("card");
+        run_folder(&dir).unwrap();
+        let bus = Bus::new(root.join("bus")).unwrap();
+        let card = crate::kit_stand_ins::test_card().unwrap();
+        let mut frames = Frames::new(&bus, &dir)
+            .unwrap()
+            .with_card(Some(card.clone()));
+        let file = image_file(&dir);
+        let yes = || true;
+        assert!(!frames.step(&yes, false), "the kit does not ask: no card");
+        assert!(said(&bus).is_none() && !file.exists());
+        let before = SystemTime::now();
+        assert!(frames.step(&yes, true));
+        let after = SystemTime::now();
+        let stepped = std::time::Instant::now();
+        let (message, image) = said(&bus).unwrap();
+        assert_eq!(message.header.source, "eyes");
+        assert_eq!(image.path, file.display().to_string());
+        assert_eq!((image.width, image.height), (320, 240));
+        assert_eq!(image.encoding, "jpeg");
+        assert!(image.check().is_ok());
+        let seconds = |at: SystemTime| at.duration_since(UNIX_EPOCH).unwrap().as_secs_f64();
+        assert!(
+            image.stamp >= seconds(before) - 0.005 && image.stamp <= seconds(after) + 0.005,
+            "its time is the write's: {} in {}..{}",
+            image.stamp,
+            seconds(before),
+            seconds(after)
+        );
+        assert_eq!(std::fs::read(&file).unwrap(), card);
+        let mode = std::fs::metadata(&file).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o640);
+        let seq = message.header.seq;
+        // Not again before CARD_EVERY: judged only while it has not passed,
+        // since a loaded test machine can take that long over the checks above.
+        let again_now = frames.step(&yes, true);
+        if stepped.elapsed() < CARD_EVERY {
+            assert!(!again_now, "not again before CARD_EVERY");
+        }
+        std::thread::sleep(CARD_EVERY + Duration::from_millis(20));
+        assert!(frames.step(&yes, true), "again after it");
+        let (message, again) = said(&bus).unwrap();
+        assert!(message.header.seq > seq && again.stamp > image.stamp);
+        let seq = message.header.seq;
+        // The kit stops asking while another permission keeps the eyes open: the card goes at once, unsaid again.
+        assert!(!frames.step(&yes, false));
+        assert!(!file.exists(), "the card is gone");
+        let mut beside = file.clone().into_os_string();
+        beside.push(".new");
+        assert!(!Path::new(&beside).exists());
+        assert_eq!(said(&bus).unwrap().0.header.seq, seq);
+        // The lamp's own picture is said again.
+        picture(&dir, &jpeg(64, 48), later());
+        assert!(frames.step(&yes, false));
+        assert_eq!(said(&bus).unwrap().1.width, 64);
+        // The kit asks again, then every permission ends: the card is said, then gone.
+        assert!(frames.step(&yes, true));
+        assert_eq!(std::fs::read(&file).unwrap(), card);
+        assert!(!frames.step(&|| false, true));
+        assert!(!file.exists());
+        drop(frames);
+        // A lamp with no card (a camera asked for): the kit's asking says only the lamp's pictures, and there is none new.
+        let mut plain = Frames::new(&bus, &dir).unwrap();
+        assert!(!plain.step(&yes, true));
+        assert!(!file.exists());
+        drop(plain);
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

@@ -31,6 +31,8 @@ use crate::{
     protocol::{self, MOST_LINE_BYTES},
     store::Store,
 };
+use lamp_ipc::service_call::ServiceCalls;
+use lamp_msgs::{ServiceCall, ServiceResult};
 use rustix::event::{PollFd, PollFlags};
 use std::{
     fs::{self, DirBuilder, OpenOptions, Permissions},
@@ -104,6 +106,7 @@ pub struct Server {
     stop: Arc<AtomicBool>,
     /// Where a forget is told (`memory/forgot`), with `--bus-root`.
     forgot: Option<Mutex<ForgotOut>>,
+    calls: Option<ServiceCalls>,
     /// The app's narrow socket, its path and its role.
     narrows: Vec<(UnixListener, PathBuf, Door)>,
 }
@@ -239,8 +242,21 @@ impl Server {
             patience: PATIENCE,
             stop: Arc::new(AtomicBool::new(false)),
             forgot: None,
+            calls: None,
             narrows: Vec::new(),
         })
+    }
+
+    /// Optional numeric reporting for the group socket only.
+    pub fn report_forget_calls(&mut self, root: &Path) -> io::Result<()> {
+        if !self.narrows.is_empty() {
+            self.calls = Some(ServiceCalls::start(
+                root,
+                ServiceCall::MEMORY_FORGET,
+                "memory",
+            )?);
+        }
+        Ok(())
     }
 
     /// Tell each forget of everything kept under a person on the bus
@@ -413,7 +429,13 @@ impl Server {
     ) {
         let mut held = Vec::new();
         loop {
-            let answer = match self.line(stream, &mut held) {
+            let request = self.line(stream, &mut held);
+            let timing = self
+                .calls
+                .as_ref()
+                .filter(|_| narrow)
+                .map(|calls| (calls, lamp_ipc::monotonic_us()));
+            let answer = match request {
                 // The narrow socket's line is checked and re-encoded before
                 // the store sees it; a refusal never reaches the store.
                 Line::Whole(line) if narrow => match protocol::narrow(&line) {
@@ -433,6 +455,11 @@ impl Server {
             let mut line = answer.line.into_bytes();
             line.push(b'\n');
             let sent = self.send(stream, &line);
+            if let Some((calls, start)) = timing {
+                let end = lamp_ipc::monotonic_us();
+                let result = call_result(sent.is_ok(), answer.storage_fault, &line);
+                calls.report(start, end, result);
+            }
             // Done either way, so told either way: after the answer, so the
             // asker never waits for the bus.
             if let (Some(forgot), Some(out)) = (forgot, self.forgot.as_ref()) {
@@ -578,6 +605,25 @@ enum Line {
     Closed,
 }
 
+// Both stores use the same wire flag. Decode only this field, locally,
+// after attempting the reply. Never pass a line to the reporting worker.
+fn call_result(sent: bool, storage_fault: bool, line: &[u8]) -> ServiceResult {
+    #[derive(serde::Deserialize)]
+    struct Reply {
+        ok: bool,
+    }
+
+    if !sent {
+        ServiceResult::WriteFailed
+    } else if storage_fault {
+        ServiceResult::StorageFault
+    } else if serde_json::from_slice::<Reply>(line).is_ok_and(|r| r.ok) {
+        ServiceResult::Success
+    } else {
+        ServiceResult::Refused
+    }
+}
+
 impl Drop for Server {
     fn drop(&mut self) {
         let _ = fs::remove_file(&self.ready);
@@ -591,6 +637,13 @@ impl Drop for Server {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn service_result_prioritizes_write_failure_and_storage_fault() {
+        assert_eq!(call_result(false, true, b""), ServiceResult::WriteFailed);
+        assert_eq!(call_result(true, true, b""), ServiceResult::StorageFault);
+        assert_eq!(call_result(true, false, b"{}"), ServiceResult::Refused);
+    }
 
     #[test]
     fn a_group_is_found_by_its_whole_name_only() {

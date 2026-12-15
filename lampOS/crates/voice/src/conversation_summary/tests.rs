@@ -544,11 +544,13 @@ fn a_conversations_end_keeps_its_note_with_the_rest_folded_in() {
             start,
         );
     }
-    // Too short: no note, nothing kept.
+    // Too short: no note, nothing kept, and counted (#10486).
+    let no_note = TALK_NO_NOTE.load(Ordering::Acquire);
     assert_eq!(
         ended_with(summaries, &thread, Some("tom"), start, true, &folding),
         None
     );
+    assert!(TALK_NO_NOTE.load(Ordering::Acquire) > no_note);
     summarize_now(
         summaries,
         Some("tom".into()),

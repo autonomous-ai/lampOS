@@ -1476,3 +1476,94 @@ fn a_build_put_back_puts_the_acceleration_drop_in_back() {
         lamp.said
     );
 }
+
+/// #9865: the HAT v2 factory kit's privacy drop-in, the installed
+/// lamp-controls' own command with `--privacy-from /run/lamp-dev/privacy`
+/// after it, as `hatv2-setup.sh` wrote it on each v2 lamp it set up.
+fn hatv2_privacy_drop_in(lamp: &Lamp) -> String {
+    let unit = lamp.read("/etc/systemd/system/lamp-controls.service");
+    let command = unit
+        .lines()
+        .filter_map(|line| line.strip_prefix("ExecStart="))
+        .next_back()
+        .unwrap();
+    format!(
+        "# HAT v2 internal dev lamp: the kit's own comment\n\
+         [Unit]\nWants=lamp-dev-privacy.service\nAfter=lamp-dev-privacy.service\n\
+         [Service]\n\
+         ExecStartPre=+/bin/cp /etc/lampOS/controls/controls-hatv2.json /etc/lampOS/controls/controls.json\n\
+         ExecStartPre=+/bin/cp /etc/lampOS/controls/controls-pins-hatv2.json /etc/lampOS/controls/controls-pins.json\n\
+         ExecStart=\nExecStart={command} --privacy-from /run/lamp-dev/privacy\n"
+    )
+}
+
+const HATV2_DROP_IN: &str = "etc/systemd/system/lamp-controls.service.d/zz-hatv2-dev.conf";
+
+/// #9865 (lamp-9e5f and lamp-c08a, 14 Dec): a HAT v2 lamp the factory kit
+/// set up was refused every round ("head touch mode has a local override in
+/// …/zz-hatv2-dev.conf"). Now that drop-in is no mode override: the round
+/// switches and keeps it where it is, byte for byte, since the lamp reads its
+/// privacy slide through it; the build's lamp-controls, when carried, is the
+/// same command.
+#[test]
+fn the_hatv2_kits_privacy_drop_in_is_admitted_and_kept() {
+    for carried in [false, true] {
+        let mut lamp = old_product(true);
+        let mut build = publish_readers(&mut lamp, true, true, true);
+        if carried {
+            let text = lamp.read("/etc/systemd/system/lamp-controls.service");
+            replace_carried_unit(&mut lamp, &mut build, "lamp-controls.service", text);
+            needing(&mut lamp, build, manifest::SETTINGS_UPDATER);
+        }
+        let drop_in = hatv2_privacy_drop_in(&lamp);
+        fs::create_dir_all(lamp.root.join("etc/systemd/system/lamp-controls.service.d")).unwrap();
+        fs::write(lamp.root.join(HATV2_DROP_IN), &drop_in).unwrap();
+        assert_eq!(
+            lamp.round(),
+            Outcome::Switched(2),
+            "{carried}: {:?}",
+            lamp.said
+        );
+        assert_eq!(
+            fs::read_to_string(lamp.root.join(HATV2_DROP_IN)).unwrap(),
+            drop_in
+        );
+        assert!(!lamp.records().join("aside/zz-hatv2-dev.conf").exists());
+        assert!(head_voice(&lamp));
+    }
+}
+
+/// Anything else in such a drop-in, a place other than lamp-controls' own
+/// folder under /etc, or a build whose lamp-controls runs another command
+/// (the drop-in would run the old one over it), is still refused before
+/// anything is written, as before.
+#[test]
+fn any_other_hatv2_privacy_drop_in_or_command_is_still_refused() {
+    for change in ["extra", "file", "unit", "copy", "section", "run", "build"] {
+        let mut lamp = old_product(true);
+        let mut build = publish_readers(&mut lamp, true, true, true);
+        let mut drop_in = hatv2_privacy_drop_in(&lamp);
+        let mut place = HATV2_DROP_IN.to_owned();
+        match change {
+            "extra" => drop_in.push_str("Environment=OTHER=x\n"),
+            "file" => drop_in = drop_in.replace("/run/lamp-dev/privacy\n", "/run/other\n"),
+            "unit" => drop_in = drop_in.replace("Wants=lamp-dev-privacy.service\n", ""),
+            "copy" => drop_in = drop_in.replace("controls-pins-hatv2.json", "other.json"),
+            "section" => drop_in.push_str("[Install]\nWantedBy=multi-user.target\n"),
+            "run" => place = HATV2_DROP_IN.replace("etc/systemd", "run/systemd"),
+            _ => {
+                let text = with_exec_suffix(
+                    &lamp.read("/etc/systemd/system/lamp-controls.service"),
+                    " --record /var/lib/lampOS/controls/record.jsonl",
+                );
+                replace_carried_unit(&mut lamp, &mut build, "lamp-controls.service", text);
+                needing(&mut lamp, build, manifest::SETTINGS_UPDATER);
+            }
+        }
+        let path = lamp.root.join(&place);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, &drop_in).unwrap();
+        refused_without_writes(&mut lamp);
+        assert_eq!(fs::read_to_string(&path).unwrap(), drop_in, "{change}");
+    }
+}

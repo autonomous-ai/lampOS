@@ -52,6 +52,8 @@ pub use lamp_bus::logging::{Log, LogLevel};
 
 /// The independent root-controlled kit choice, shared by runtime readers.
 pub mod kit;
+mod service_call;
+pub use service_call::{ServiceCall, ServiceResult};
 
 mod expression;
 pub use expression::*;
@@ -2867,6 +2869,7 @@ pub fn memory_topics() -> Vec<(&'static str, Declaration)> {
     vec![
         (Rules::TOPIC, Rules::declaration()),
         (MemoryForgot::TOPIC, MemoryForgot::declaration()),
+        (ServiceCall::MEMORY_FORGET, ServiceCall::declaration()),
     ]
 }
 
@@ -3079,19 +3082,19 @@ mod tests {
     #[test]
     fn an_image_reference_names_a_file_every_process_can_find() {
         let image = ImageRef {
-            path: "/run/lampos-eyes/sight.jpg".into(),
+            path: "/run/lampos-eyes-image/camera.jpg".into(),
             width: 640,
             height: 480,
             encoding: "jpeg".into(),
             stamp: 1_791_878_400.125,
         };
-        let text = "{\"path\":\"/run/lampos-eyes/sight.jpg\",\"width\":640,\"height\":480,\
+        let text = "{\"path\":\"/run/lampos-eyes-image/camera.jpg\",\"width\":640,\"height\":480,\
                     \"encoding\":\"jpeg\",\"stamp\":1791878400.125}";
         round_trip(&image, text);
         needs::<ImageRef>(text, "stamp");
         assert_eq!(image.check(), Ok(()));
         let relative = ImageRef {
-            path: "sight.jpg".into(),
+            path: "camera.jpg".into(),
             ..image.clone()
         };
         assert!(relative.check().unwrap_err().0.contains("not absolute"));

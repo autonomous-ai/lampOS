@@ -155,8 +155,6 @@ fn the_sample_pilot_config_forwards_the_installed_pilot_settings() {
             "--runtime-env",
             "LAMP_SECOND_SEARCH=deepseek",
             "--runtime-env",
-            "LAMP_SECOND_SPEECH=elevenlabs",
-            "--runtime-env",
             "LAMP_VOICE_SECOND_CONFIG=/etc/lampOS/voice/second.json"
         ])
     );
@@ -205,8 +203,6 @@ fn the_endpoint_trial_config_adds_only_the_endpoint_flag() {
             "LAMP_SECOND_CHAT=deepseek",
             "--runtime-env",
             "LAMP_SECOND_SEARCH=deepseek",
-            "--runtime-env",
-            "LAMP_SECOND_SPEECH=elevenlabs",
             "--runtime-env",
             "LAMP_VOICE_SECOND_CONFIG=/etc/lampOS/voice/second.json"
         ])

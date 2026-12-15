@@ -9,8 +9,7 @@
 //! whose check guards the boot barrier, ended the voice with exit 1
 //! ("capture frame preceded certified running reference clock").
 //!
-//! With `LAMP_VOICE_UNSTARTED_FRAME_DROP=on` (on in the product unit) the
-//! capture worker sends no frame after a reopen until the current playback
+//! The capture worker sends no frame after a reopen until the current playback
 //! epoch's clock has started ([`ReopenHold`]): it waits up to
 //! [`WAIT_US`], and past that drops and counts frames until the clock
 //! comes. The person loses at most that sound, never the process. A clock
@@ -24,12 +23,9 @@
 //! coordinator, as a backstop, ends the voice on a frame that fails that
 //! check only at the boot barrier, before the first certified start;
 //! anywhere else the frame is a gap's dropped frame, said once per reopen
-//! ([`UnstartedFrames`]). Off, exactly as before.
+//! ([`UnstartedFrames`]).
 
 use crate::wire::ReferenceTiming;
-
-/// The switch, read by the voice and passed to its capture worker.
-pub const ENVIRONMENT: &str = "LAMP_VOICE_UNSTARTED_FRAME_DROP";
 
 /// How long a reopen waits for the clock before its frames are counted as
 /// dropped past the wait.
@@ -60,24 +56,6 @@ pub enum Recovery {
     Exit(String),
 }
 
-/// On only for exactly `on`.
-pub fn switched_on(value: Option<&str>) -> bool {
-    value == Some("on")
-}
-
-/// The switch on for every capture worker started in this process, in
-/// place of the environment: the capture worker's own tests over a scripted
-/// microphone (`tests/it/capture_hold_worker.rs`), which run it on a thread
-/// and may not set the environment. Never set outside them.
-#[doc(hidden)]
-pub static ON_FOR_TESTS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-/// The switch as this process's environment sets it.
-pub fn from_environment() -> bool {
-    ON_FOR_TESTS.load(std::sync::atomic::Ordering::Relaxed)
-        || switched_on(std::env::var(ENVIRONMENT).ok().as_deref())
-}
-
 /// Whether a frame's reference timing says the clock it was cancelled
 /// against has not started: no playback epoch yet, or the first frame of a
 /// microphone epoch with no clock start. The coordinator's check.
@@ -90,7 +68,6 @@ pub fn unstarted(frame_sequence: u64, reference: &ReferenceTiming) -> bool {
 /// the current playback epoch's clock has started.
 #[derive(Debug, Default)]
 pub struct ReopenHold {
-    on: bool,
     /// Since when a reopen has waited for the clock.
     waiting_since: Option<u64>,
     /// Frames held back inside the wait, and past it, since the last line.
@@ -113,13 +90,6 @@ pub struct ReopenHold {
 }
 
 impl ReopenHold {
-    pub fn new(on: bool) -> Self {
-        Self {
-            on,
-            ..Self::default()
-        }
-    }
-
     /// The microphone reopened after a gap, at `at_us`. A reopen during a
     /// wait starts step 1's clock again; once the recovery's reopen has
     /// been made, a further reopen leaves step 2's clock where it is, so
@@ -127,9 +97,6 @@ impl ReopenHold {
     /// however many stalls come in it. `recovering` is cleared only by a
     /// started clock.
     pub fn reopened(&mut self, at_us: u64) {
-        if !self.on {
-            return;
-        }
         self.last_reopen_at = Some(at_us);
         if !self.recovering || std::mem::take(&mut self.recovery_reopen_owed) {
             self.waiting_since = Some(at_us);
@@ -180,7 +147,7 @@ impl ReopenHold {
         let dropped = std::mem::take(&mut self.held) + std::mem::take(&mut self.past_wait);
         if self.recovering {
             return Some(Recovery::Exit(format!(
-                "lamp-voice: capture: the speaker's clock has not started {} ms after the recovery's reopen, {dropped} blocks dropped since; recovery step 2: capture ends ({ENVIRONMENT}=on)",
+                "lamp-voice: capture: the speaker's clock has not started {} ms after the recovery's reopen, {dropped} blocks dropped since; recovery step 2: capture ends",
                 waited / 1_000
             )));
         }
@@ -193,7 +160,7 @@ impl ReopenHold {
         self.waiting_since = Some(at_us);
         self.overran = false;
         Some(Recovery::Reopen(format!(
-            "lamp-voice: capture: the speaker's clock has not started {} ms after a reopen, {dropped} blocks dropped; recovery step 1: the microphone is reopened under a fresh authority ({ENVIRONMENT}=on)",
+            "lamp-voice: capture: the speaker's clock has not started {} ms after a reopen, {dropped} blocks dropped; recovery step 1: the microphone is reopened under a fresh authority",
             waited / 1_000
         )))
     }
@@ -232,7 +199,7 @@ impl ReopenHold {
             if self.past_wait > 0 && !self.overran {
                 self.overran = true;
                 return Some(format!(
-                    "lamp-voice: capture: the speaker's clock has not started {} ms after a reopen; {} blocks held, dropping until it does ({ENVIRONMENT}=on)",
+                    "lamp-voice: capture: the speaker's clock has not started {} ms after a reopen; {} blocks held, dropping until it does",
                     WAIT_US / 1_000,
                     self.held
                 ));
@@ -245,7 +212,7 @@ impl ReopenHold {
             std::mem::take(&mut self.past_wait),
         );
         Some(format!(
-            "lamp-voice: capture: the speaker's clock started {waited_ms} ms after the reopen; {} blocks read before it were dropped, {past} of them past the {} ms wait ({ENVIRONMENT}=on)",
+            "lamp-voice: capture: the speaker's clock started {waited_ms} ms after the reopen; {} blocks read before it were dropped, {past} of them past the {} ms wait",
             held + past,
             WAIT_US / 1_000
         ))
@@ -256,8 +223,7 @@ impl ReopenHold {
 /// unstarted-clock check.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Unstarted {
-    /// End the voice, as before: the switch is off, or this is the boot
-    /// barrier.
+    /// End the voice at the boot barrier.
     Exit,
     /// Drop it as a gap's frame; with the line to journal, once per reopen.
     Drop(Option<String>),
@@ -266,7 +232,6 @@ pub enum Unstarted {
 /// The coordinator's side, a backstop to [`ReopenHold`].
 #[derive(Debug, Default)]
 pub struct UnstartedFrames {
-    on: bool,
     /// A frame has passed the check: the first certified start is behind.
     certified: bool,
     /// The microphone epoch last said.
@@ -274,13 +239,6 @@ pub struct UnstartedFrames {
 }
 
 impl UnstartedFrames {
-    pub fn new(on: bool) -> Self {
-        Self {
-            on,
-            ..Self::default()
-        }
-    }
-
     /// A frame passed the check.
     pub fn passed(&mut self) {
         self.certified = true;
@@ -289,7 +247,7 @@ impl UnstartedFrames {
     /// A frame of microphone epoch `epoch` failed only the unstarted-clock
     /// check.
     pub fn failed(&mut self, epoch: u64) -> Unstarted {
-        if !self.on || !self.certified {
+        if !self.certified {
             return Unstarted::Exit;
         }
         if self.said_epoch == Some(epoch) {
@@ -297,7 +255,7 @@ impl UnstartedFrames {
         }
         self.said_epoch = Some(epoch);
         Unstarted::Drop(Some(format!(
-            "lamp-voice: a capture frame of microphone epoch {epoch} came before the speaker's clock had started again; dropped as a gap ({ENVIRONMENT}=on)"
+            "lamp-voice: a capture frame of microphone epoch {epoch} came before the speaker's clock had started again; dropped as a gap"
         )))
     }
 }
@@ -315,21 +273,6 @@ mod tests {
     }
 
     #[test]
-    fn on_only_for_exactly_on() {
-        assert!(switched_on(Some("on")));
-        for value in [
-            None,
-            Some(""),
-            Some("off"),
-            Some("ON"),
-            Some("1"),
-            Some("on "),
-        ] {
-            assert!(!switched_on(value), "{value:?}");
-        }
-    }
-
-    #[test]
     fn the_check_is_the_coordinators() {
         assert!(unstarted(5, &started(0, Some(1))));
         assert!(unstarted(1, &started(2, None)));
@@ -342,7 +285,7 @@ mod tests {
     /// clock has started; one line with the count.
     #[test]
     fn after_a_reopen_frames_wait_for_the_clock_and_are_counted() {
-        let mut hold = ReopenHold::new(true);
+        let mut hold = ReopenHold::default();
         // Before any reopen nothing is held, even with no start.
         assert!(hold.takes(&started(1, None), 0));
         hold.reopened(1_000_000);
@@ -358,10 +301,6 @@ mod tests {
             "{line}"
         );
         assert!(line.contains("0 of them past"), "{line}");
-        assert!(
-            line.contains("LAMP_VOICE_UNSTARTED_FRAME_DROP=on"),
-            "{line}"
-        );
         assert_eq!(hold.line(), None);
         // Once started, a later re-prime with no reopen holds nothing back.
         assert!(hold.takes(&started(3, None), 1_040_000));
@@ -371,7 +310,7 @@ mod tests {
     /// until the clock comes, said once at the bound and once at the end.
     #[test]
     fn past_the_wait_frames_are_dropped_and_counted_until_the_clock() {
-        let mut hold = ReopenHold::new(true);
+        let mut hold = ReopenHold::default();
         hold.reopened(0);
         assert!(!hold.takes(&started(2, None), WAIT_US - 1));
         assert_eq!(hold.line(), None);
@@ -398,7 +337,7 @@ mod tests {
     /// in silence for good.
     #[test]
     fn a_clock_that_never_starts_is_recovered_then_ends_capture() {
-        let mut hold = ReopenHold::new(true);
+        let mut hold = ReopenHold::default();
         let unstarted = started(2, None);
         hold.reopened(0);
         assert_eq!(hold.due(&unstarted, RECOVER_US - 1), None);
@@ -431,7 +370,7 @@ mod tests {
     /// the 800 ms count starts at the reopen, not at step 1.
     #[test]
     fn step_2_waits_for_the_recoverys_reopen() {
-        let mut hold = ReopenHold::new(true);
+        let mut hold = ReopenHold::default();
         let unstarted = started(2, None);
         hold.reopened(0);
         let step1 = RECOVER_US;
@@ -458,7 +397,7 @@ mod tests {
     /// reopen starts again at step 1.
     #[test]
     fn a_recovery_that_brings_the_clock_goes_on() {
-        let mut hold = ReopenHold::new(true);
+        let mut hold = ReopenHold::default();
         hold.reopened(0);
         assert!(matches!(
             hold.due(&started(2, None), RECOVER_US),
@@ -474,21 +413,11 @@ mod tests {
         ));
     }
 
-    /// Off, nothing is ever recovered.
-    #[test]
-    fn off_nothing_is_recovered() {
-        let mut hold = ReopenHold::new(false);
-        hold.reopened(0);
-        hold.primed(1);
-        assert!(!hold.waiting());
-        assert_eq!(hold.due(&started(2, None), 100 * RECOVER_US), None);
-    }
-
     /// A reopen with the clock running sends at once; its line says the
     /// clock waited for nothing, so every reopen's wait is journalled.
     #[test]
     fn a_reopen_with_the_clock_running_waits_for_nothing() {
-        let mut hold = ReopenHold::new(true);
+        let mut hold = ReopenHold::default();
         hold.reopened(5_000);
         assert!(hold.takes(&started(1, Some(1)), 5_000));
         let line = hold.line().unwrap();
@@ -504,7 +433,7 @@ mod tests {
     /// the total stays bounded; only a started clock clears it.
     #[test]
     fn a_reopen_in_the_wait_restarts_step_1_but_not_step_2() {
-        let mut hold = ReopenHold::new(true);
+        let mut hold = ReopenHold::default();
         let unstarted = started(2, None);
         hold.reopened(0);
         hold.reopened(500_000);
@@ -534,7 +463,7 @@ mod tests {
     /// reopen, holds nothing.
     #[test]
     fn a_reprime_soon_after_a_reopen_is_held() {
-        let mut hold = ReopenHold::new(true);
+        let mut hold = ReopenHold::default();
         hold.primed(10);
         assert!(!hold.waiting(), "no reopen");
         hold.reopened(1_000);
@@ -554,28 +483,18 @@ mod tests {
         // That clock started after the reopen: a later re-prime is not it.
         hold.primed(320_000);
         assert!(!hold.waiting());
-        let mut late = ReopenHold::new(true);
+        let mut late = ReopenHold::default();
         late.reopened(0);
         assert!(late.takes(&started(1, Some(1)), 0));
         late.primed(RECOVER_US);
         assert!(!late.waiting());
     }
 
-    /// Off, a reopen holds nothing back: today's behaviour.
-    #[test]
-    fn off_a_reopen_holds_nothing_back() {
-        let mut hold = ReopenHold::new(false);
-        hold.reopened(0);
-        assert!(hold.takes(&started(2, None), 0));
-        assert!(hold.takes(&started(0, None), WAIT_US));
-        assert_eq!(hold.line(), None);
-    }
-
     /// Mid-run, an unstarted frame is a gap's drop, said once per reopen,
     /// however many come: there is no count that ends the voice.
     #[test]
     fn mid_run_unstarted_frames_are_dropped_and_said_once_per_reopen() {
-        let mut frames = UnstartedFrames::new(true);
+        let mut frames = UnstartedFrames::default();
         frames.passed();
         let Unstarted::Drop(Some(line)) = frames.failed(2) else {
             panic!("the first of epoch 2 is said");
@@ -588,19 +507,11 @@ mod tests {
         assert!(matches!(frames.failed(3), Unstarted::Drop(Some(_))));
     }
 
-    /// Off, the exit is kept.
-    #[test]
-    fn off_the_exit_is_kept() {
-        let mut frames = UnstartedFrames::new(false);
-        frames.passed();
-        assert_eq!(frames.failed(2), Unstarted::Exit);
-    }
-
     /// Before the first certified start, the boot barrier's exit is
     /// unchanged.
     #[test]
     fn at_boot_the_exit_is_unchanged() {
-        let mut frames = UnstartedFrames::new(true);
+        let mut frames = UnstartedFrames::default();
         assert_eq!(frames.failed(1), Unstarted::Exit);
     }
 }
