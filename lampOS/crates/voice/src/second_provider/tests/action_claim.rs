@@ -50,7 +50,7 @@ fn claimed(
 /// [`claimed`], with the answer at once and short lines as `product`.
 fn turn_as(
     on: bool,
-    _product: bool,
+    product: bool,
     heard: &str,
     first: Vec<net::Result<ChatEvent>>,
     later: Vec<Vec<net::Result<ChatEvent>>>,
@@ -63,7 +63,7 @@ fn turn_as(
 fn turn_with(
     on: bool,
     worded_on: bool,
-    _product: bool,
+    product: bool,
     heard: &str,
     first: Vec<net::Result<ChatEvent>>,
     later: Vec<Vec<net::Result<ChatEvent>>>,
@@ -75,7 +75,7 @@ fn turn_with(
 fn went(
     on: bool,
     worded_on: bool,
-    _product: bool,
+    product: bool,
     heard: &str,
     written: bool,
     first: Vec<net::Result<ChatEvent>>,
