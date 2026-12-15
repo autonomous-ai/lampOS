@@ -1275,11 +1275,81 @@ impl HandsWanted {
     }
 }
 
-/// The hand-follow's two topics, apart from the first topics.
+/// A person's gesture's kind on `humans/gestures` (a hand on the lamp's
+/// touch strip is [`Gesture`], not this).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HumanGestureKind {
+    RaisedHand,
+    /// Not said yet: for the thumbs-up's own rules to come.
+    ThumbsUp,
+    /// Not said yet: for the point's own rules to come.
+    Point,
+    /// Not said yet: for the wave to come, from the body's points.
+    Wave,
+}
+
+/// What a gesture was seen by: a hand's landmarks, or the body's points.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HumanGestureFrom {
+    Hand,
+    Body,
+}
+
+/// A gesture seen (`humans/gestures`): a person near the lamp raised a
+/// hand. `kind`; `x` and `y`, the hand's centre as shares of the picture's
+/// width and height from its left and top; `size`, the palm's length as a
+/// share of the picture's width; `confidence`, 0 to 1; `from`, what showed it (a hand's landmarks). One
+/// message when the gesture is first held long enough, never repeated
+/// while it is held. Never the picture, the keypoints or who it is
+/// (pai-eyes, docs/eyes.md, "Gestures"). `thumbs_up`, `point`, `wave` and
+/// `body` are for what comes later (their own rules; the wave from the
+/// body's points) and not said yet.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct HumanGesture {
+    pub kind: HumanGestureKind,
+    pub x: f32,
+    pub y: f32,
+    pub size: f32,
+    pub confidence: f32,
+    pub from: HumanGestureFrom,
+}
+
+impl HumanGesture {
+    pub const TYPE: &str = "pai_msgs/HumanGesture";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "humans/gestures";
+
+    /// One a gesture, no period promised: something that happened, not a
+    /// state kept.
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
+    }
+
+    /// Every share is from 0 to 1.
+    pub fn check(&self) -> Result<(), Invalid> {
+        for (name, value) in [
+            ("x", self.x),
+            ("y", self.y),
+            ("size", self.size),
+            ("confidence", self.confidence),
+        ] {
+            if !(0.0..=1.0).contains(&value) {
+                return invalid(format!("gesture {name} is {value}: from 0 to 1"));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The hands' topics: the hand-follow's two and the gestures seen, apart
+/// from the first topics.
 pub fn hand_topics() -> Vec<(&'static str, Declaration)> {
     vec![
         (HandTrack::TOPIC, HandTrack::declaration()),
         (HandsWanted::TOPIC, HandsWanted::declaration()),
+        (HumanGesture::TOPIC, HumanGesture::declaration()),
     ]
 }
 
@@ -3769,6 +3839,55 @@ mod tests {
             first_topics()
                 .iter()
                 .all(|(topic, _)| { *topic != HandTrack::TOPIC && *topic != HandsWanted::TOPIC })
+        );
+    }
+
+    /// A gesture seen (`humans/gestures`): its kind and source as words,
+    /// shares from 0 to 1, an event of its own topic, known by name.
+    #[test]
+    fn a_gesture_seen() {
+        round_trip(
+            &HumanGesture {
+                kind: HumanGestureKind::ThumbsUp,
+                x: 0.5,
+                y: 0.25,
+                size: 0.125,
+                confidence: 0.75,
+                from: HumanGestureFrom::Hand,
+            },
+            "{\"kind\":\"thumbs_up\",\"x\":0.5,\"y\":0.25,\"size\":0.125,\"confidence\":0.75,\"from\":\"hand\"}",
+        );
+        for (kind, word) in [
+            (HumanGestureKind::Wave, "\"wave\""),
+            (HumanGestureKind::Point, "\"point\""),
+            (HumanGestureKind::RaisedHand, "\"raised_hand\""),
+        ] {
+            assert_eq!(serde_json::to_string(&kind).unwrap(), word);
+        }
+        assert_eq!(
+            serde_json::to_string(&HumanGestureFrom::Body).unwrap(),
+            "\"body\""
+        );
+        let gesture = |x, size| HumanGesture {
+            kind: HumanGestureKind::Wave,
+            x,
+            y: 0.5,
+            size,
+            confidence: 0.5,
+            from: HumanGestureFrom::Body,
+        };
+        assert!(gesture(1.0, 0.0).check().is_ok());
+        assert!(gesture(1.01, 0.1).check().is_err());
+        assert!(gesture(0.5, f32::NAN).check().is_err());
+        assert_eq!(HumanGesture::declaration().kind, Kind::Event);
+        assert_eq!(
+            declaration_of(HumanGesture::TOPIC),
+            Some(HumanGesture::declaration())
+        );
+        assert!(
+            first_topics()
+                .iter()
+                .all(|(topic, _)| *topic != HumanGesture::TOPIC)
         );
     }
 

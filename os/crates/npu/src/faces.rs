@@ -243,6 +243,39 @@ pub const GAZE_ANSWER_SHAPE: [usize; 2] = [1, 2];
 /// mouth's `mesh`; served with `,gaze` beside `,mesh`.
 pub const GAZE_MESH_OP: &str = "gaze_mesh";
 
+/// The palm detector's op (the gestures goal, `docs/npu.md`, "`palm` and
+/// `hand`"): MediaPipe's palm detector (OpenCV Zoo's 2023feb), converted at
+/// its 192x192 input, int16 inside, u8 in: [`palm_ask_line`], then
+/// [`PALM_BYTES`] bytes as `pai_eyes::hands::palm_input` cuts them (red,
+/// green, blue interleaved, 0 to 255); the answer is its two raw outputs,
+/// the 2016 anchors' 18 numbers and their scores, which the eyes decode
+/// (`hands::decode_palms`). Asked only while a person is near the lamp.
+pub const PALM_OP: &str = "palm";
+pub const PALM_MODEL_FILE: &str = "palm_detection_mediapipe_2023feb_192_int16.nb";
+pub const PALM_MODEL_BYTES: u64 = 1_751_616;
+pub const PALM_MODEL_SHA256: &str =
+    "d01a969efdc5e75307bf46f28d976abfb96ee499ada5db7bbb8f4fe7e26b9623";
+pub const PALM_SIDE: usize = 192;
+pub const PALM_BYTES: usize = 3 * PALM_SIDE * PALM_SIDE;
+pub const PALM_LAYOUT: &str = "rgb_interleaved";
+pub const PALM_OUTPUTS: usize = 2;
+
+/// The hand landmarks' op: MediaPipe's hand landmarks (OpenCV Zoo's
+/// 2023feb), at its 224x224 input, int16 inside, u8 in: [`hand_ask_line`],
+/// then [`HAND_BYTES`] bytes as `pai_eyes::hands::HandCrop::input` cuts
+/// them; the answer is its raw outputs, the 21 points' 63 numbers, how sure
+/// it is of a hand and which hand, read by `hands::decode_hand`. Asked
+/// only for a palm the detector found.
+pub const HAND_OP: &str = "hand";
+pub const HAND_MODEL_FILE: &str = "handpose_estimation_mediapipe_2023feb_224_int16.nb";
+pub const HAND_MODEL_BYTES: u64 = 1_858_400;
+pub const HAND_MODEL_SHA256: &str =
+    "d98b4db2a61cd36be36a75fce9075d077c09161122d17603e177ccb8a0054da3";
+pub const HAND_SIDE: usize = 224;
+pub const HAND_BYTES: usize = 3 * HAND_SIDE * HAND_SIDE;
+pub const HAND_LAYOUT: &str = "rgb_interleaved";
+pub const HAND_OUTPUTS: usize = 3;
+
 /// How each model's outputs are read, as its Store manifest's `head` says
 /// (`model::heads_for`): YuNet's twelve raw tensors, decoded by the eyes;
 /// Face Mesh V2's 1434 landmark numbers.
@@ -255,6 +288,10 @@ pub const ASD_VISUAL_HEAD: &str = "light-asd-visual";
 pub const ASD_AUDIO_HEAD: &str = "light-asd-audio";
 /// The gaze's two numbers, pitch and yaw.
 pub const GAZE_HEAD: &str = "eth-xgaze-resnet18";
+/// The palm detector's two raw outputs and the hand landmarks', decoded by
+/// the eyes (`pai_eyes::hands`).
+pub const PALM_HEAD: &str = "palm-mediapipe";
+pub const HAND_HEAD: &str = "hand-mediapipe";
 
 /// The eyes' switch, read here too (the same line in pai-npu.service and
 /// pai-eyes.service): with `shadow` or `on` the Store's `faces` model is
@@ -367,6 +404,16 @@ pub fn pose_ask_line() -> Value {
 
 pub fn asd_audio_ask_line() -> Value {
     json!({"op": ASD_AUDIO_OP, "mfcc": ASD_MFCC, "frames": ASD_MFCC_FRAMES, "layout": ASD_AUDIO_LAYOUT, "bytes": ASD_AUDIO_BYTES})
+}
+
+/// The ask's line for a palm detector's input of [`PALM_BYTES`].
+pub fn palm_ask_line() -> Value {
+    json!({"op": PALM_OP, "width": PALM_SIDE, "height": PALM_SIDE, "layout": PALM_LAYOUT, "bytes": PALM_BYTES})
+}
+
+/// The ask's line for a hand's crop of [`HAND_BYTES`].
+pub fn hand_ask_line() -> Value {
+    json!({"op": HAND_OP, "width": HAND_SIDE, "height": HAND_SIDE, "layout": HAND_LAYOUT, "bytes": HAND_BYTES})
 }
 
 /// One op the socket answers: its line's fields, the input its model must
@@ -564,6 +611,49 @@ pub const GAZE: Spec = Spec {
     aside: true,
 };
 
+/// The palm detector's: a 192 square of the frame, interleaved. Two a
+/// window: the eyes may look for palms in two places of one frame (around
+/// the near face, and the whole frame while a computer wants a hand).
+pub const PALM: Spec = Spec {
+    op: PALM_OP,
+    line: &[("width", PALM_SIDE), ("height", PALM_SIDE)],
+    layout: PALM_LAYOUT,
+    bytes: PALM_BYTES,
+    input: Input {
+        width: PALM_SIDE,
+        height: PALM_SIDE,
+        planar: false,
+        half: false,
+        raw: None,
+    },
+    convert: Convert::AsAsked,
+    outputs: PALM_OUTPUTS,
+    answer: Answered::Tensors,
+    first: true,
+    per_window: 2,
+};
+
+/// The hand landmarks': a hand's 224 square crop, interleaved. Two a
+/// window: two hands in one look.
+pub const HAND: Spec = Spec {
+    op: HAND_OP,
+    line: &[("width", HAND_SIDE), ("height", HAND_SIDE)],
+    layout: HAND_LAYOUT,
+    bytes: HAND_BYTES,
+    input: Input {
+        width: HAND_SIDE,
+        height: HAND_SIDE,
+        planar: false,
+        half: false,
+        raw: None,
+    },
+    convert: Convert::AsAsked,
+    outputs: HAND_OUTPUTS,
+    answer: Answered::Tensors,
+    first: true,
+    per_window: 2,
+};
+
 /// How far past 0 and 255 an aligned face's value may be and still be
 /// taken, clamped: `who::align`'s bilinear sums overshoot by float error
 /// (255.00002 in 1,381 of 2,635 recorded faces on lamp-6baf, 5 Dec).
@@ -684,7 +774,26 @@ pub struct Config {
     /// [`GAZE_MODEL_SHA256`].
     pub gaze_bytes: u64,
     pub gaze_sha256: String,
+    /// The palm detector's and the hand landmarks' own budgets at ok, warm
+    /// and hot, each two runs a window: one window each 250 ms, 500 ms and
+    /// 2 s (the eyes look at most four times a second, for at most two
+    /// places and two hands).
+    pub palm_each: [Duration; 3],
+    pub hand_each: [Duration; 3],
+    /// Their models' sizes and SHA-256s: [`PALM_MODEL_BYTES`],
+    /// [`PALM_MODEL_SHA256`], [`HAND_MODEL_BYTES`] and [`HAND_MODEL_SHA256`].
+    pub palm_bytes: u64,
+    pub palm_sha256: String,
+    pub hand_bytes: u64,
+    pub hand_sha256: String,
 }
+
+/// The hands' budget at ok, warm and hot.
+const HANDS_EACH: [Duration; 3] = [
+    Duration::from_millis(250),
+    Duration::from_millis(500),
+    Duration::from_secs(2),
+];
 
 impl Default for Config {
     fn default() -> Self {
@@ -734,6 +843,12 @@ impl Default for Config {
             ],
             gaze_bytes: GAZE_MODEL_BYTES,
             gaze_sha256: GAZE_MODEL_SHA256.to_owned(),
+            palm_each: HANDS_EACH,
+            hand_each: HANDS_EACH,
+            palm_bytes: PALM_MODEL_BYTES,
+            palm_sha256: PALM_MODEL_SHA256.to_owned(),
+            hand_bytes: HAND_MODEL_BYTES,
+            hand_sha256: HAND_MODEL_SHA256.to_owned(),
         }
     }
 }
@@ -762,6 +877,10 @@ pub struct Settings {
     /// The gaze's model: from the Store with `,gaze` in the switch, or by
     /// path ([`Settings::with_gaze_path`]).
     pub gaze_model: Option<Origin>,
+    /// The palm detector and the hand landmarks (the gestures goal), both or
+    /// neither: from the Store whenever `faces` is (no switch of their
+    /// own), or by path ([`Settings::with_hands_paths`]).
+    pub hands_models: Option<(Origin, Origin)>,
 }
 
 impl Settings {
@@ -786,6 +905,7 @@ impl Settings {
                 print_model: by_path(print_model),
                 asd_models: None,
                 gaze_model: None,
+                hands_models: None,
             })),
             (Some(_), None) if mesh_model.is_some() || print_model.is_some() => Err(
                 "--faces-mesh-model and --faces-print-model need --faces-model (from the Store, give none)"
@@ -798,6 +918,7 @@ impl Settings {
                 print_model: wanted.print.then_some(Origin::Store),
                 asd_models: wanted.asd.then_some((Origin::Store, Origin::Store)),
                 gaze_model: wanted.gaze.then_some(Origin::Store),
+                hands_models: Some((Origin::Store, Origin::Store)),
             })),
         }
     }
@@ -851,6 +972,33 @@ impl Settings {
         }
     }
 
+    /// The palm detector and the hand landmarks by path, for development
+    /// and a lamp check before the Store serves them (`--faces-palm-model`
+    /// and `--faces-hand-model`): both or neither, wherever `faces` runs,
+    /// its other models by path or from the Store. Neither given: the
+    /// settings as they are.
+    pub fn with_hands_paths(
+        settings: Option<Self>,
+        palm: Option<&str>,
+        hand: Option<&str>,
+    ) -> Result<Option<Self>, String> {
+        match (palm, hand) {
+            (None, None) => Ok(settings),
+            (Some(palm), Some(hand)) => match settings {
+                Some(mut settings) => {
+                    settings.hands_models =
+                        Some((Origin::Path(palm.into()), Origin::Path(hand.into())));
+                    Ok(Some(settings))
+                }
+                None => Err(
+                    "--faces-palm-model and --faces-hand-model need faces served (--faces-socket, with --faces-model or the switch on)"
+                        .to_owned(),
+                ),
+            },
+            _ => Err("--faces-palm-model and --faces-hand-model go together".to_owned()),
+        }
+    }
+
     /// Whether any of its models comes from the Store.
     pub fn from_store(&self) -> bool {
         self.model == Origin::Store
@@ -859,6 +1007,10 @@ impl Settings {
             || self.gaze_model == Some(Origin::Store)
             || matches!(
                 self.asd_models,
+                Some((Origin::Store, _) | (_, Origin::Store))
+            )
+            || matches!(
+                self.hands_models,
                 Some((Origin::Store, _) | (_, Origin::Store))
             )
     }
@@ -999,6 +1151,7 @@ struct Beside {
     print: Option<Origin>,
     asd: Option<(Origin, Origin)>,
     gaze: Option<Origin>,
+    hands: Option<(Origin, Origin)>,
 }
 
 pub struct Faces {
@@ -1013,6 +1166,8 @@ pub struct Faces {
     /// The gaze's mesh: the mesh's model under its own op and budget, with
     /// `gaze` and `mesh` both served; a Store model through the mesh's slot.
     gaze_mesh: Option<Slot>,
+    /// The palm detector and the hand landmarks, both or neither.
+    hands: Option<(Slot, Slot)>,
     /// The Store, for a slot whose model comes from it.
     from_store: Option<Arc<FromStore>>,
     /// The NPU, one network at a time: a look's op takes it only if it is
@@ -1107,6 +1262,26 @@ impl Faces {
         )
     }
 
+    /// `faces`, and the palm detector and hand landmarks with
+    /// `hands_models` (palm, hand), all by path.
+    pub fn with_hands(
+        config: Config,
+        model: PathBuf,
+        hands_models: Option<(PathBuf, PathBuf)>,
+        backend: Box<dyn Backend>,
+    ) -> Arc<Self> {
+        Self::build(
+            config,
+            Origin::Path(model),
+            Beside {
+                hands: hands_models.map(|(palm, hand)| (Origin::Path(palm), Origin::Path(hand))),
+                ..Beside::default()
+            },
+            backend,
+            None,
+        )
+    }
+
     /// As `settings` say, with `from_store` for a model that comes from the
     /// Store: refused if one does and none is given.
     pub fn from_settings(
@@ -1128,6 +1303,7 @@ impl Faces {
                 print: settings.print_model.clone(),
                 asd: settings.asd_models.clone(),
                 gaze: settings.gaze_model.clone(),
+                hands: settings.hands_models.clone(),
             },
             backend,
             from_store.map(Arc::new),
@@ -1146,6 +1322,7 @@ impl Faces {
             print: print_model,
             asd: asd_models,
             gaze: gaze_model,
+            hands: hands_models,
         } = beside;
         let detector = Slot::new(
             DETECTOR,
@@ -1206,6 +1383,22 @@ impl Faces {
                 config.gaze_each,
             )
         });
+        let hands = hands_models.map(|(palm, hand)| {
+            (
+                Slot::new(
+                    PALM,
+                    palm,
+                    (config.palm_bytes, config.palm_sha256.clone()),
+                    config.palm_each,
+                ),
+                Slot::new(
+                    HAND,
+                    hand,
+                    (config.hand_bytes, config.hand_sha256.clone()),
+                    config.hand_each,
+                ),
+            )
+        });
         Arc::new(Self {
             config,
             backend,
@@ -1215,6 +1408,7 @@ impl Faces {
             asd,
             gaze,
             gaze_mesh,
+            hands,
             from_store,
             npu: Mutex::new(()),
             running: Mutex::new(None),
@@ -1227,14 +1421,21 @@ impl Faces {
 
     /// Loads the models now, if they are not, so the first look does not
     /// wait for them. What failed first, if anything did.
-    /// A look's models (`faces`, `mesh`, `print`), on the socket's own
-    /// thread; Light-ASD's are [`Faces::preload_asd`], on theirs, and the
-    /// gaze's [`Faces::preload_aside`], on theirs.
+    /// A look's models (`faces`, `mesh`, `print`, and the hands' `palm` and
+    /// `hand`, about 2 MB each), on the socket's own thread; Light-ASD's are
+    /// [`Faces::preload_asd`], on theirs, and the gaze's
+    /// [`Faces::preload_aside`], on theirs.
     pub fn preload(&self, now: Instant) -> Result<(), Refused> {
+        let (palm, hand) = match &self.hands {
+            Some((palm, hand)) => (Some(palm), Some(hand)),
+            None => (None, None),
+        };
         self.preload_slots(
             std::iter::once(&self.detector)
                 .chain(self.mesh.as_ref())
-                .chain(self.print.as_ref()),
+                .chain(self.print.as_ref())
+                .chain(palm)
+                .chain(hand),
             now,
         )
     }
@@ -1484,6 +1685,16 @@ impl Faces {
                     None,
                 )
             })?,
+            Some(op @ (PALM_OP | HAND_OP)) => {
+                let (palm, hand) = self.hands.as_ref().ok_or_else(|| {
+                    Refused::new(
+                        "bad_request",
+                        format!("{op}: not served here (no --faces-palm-model)"),
+                        None,
+                    )
+                })?;
+                if op == PALM_OP { palm } else { hand }
+            }
             Some(op @ (ASD_VISUAL_OP | ASD_AUDIO_OP)) => {
                 let (visual, audio) = self.asd.as_ref().ok_or_else(|| {
                     Refused::new(
@@ -1499,7 +1710,7 @@ impl Faces {
             _ => {
                 return Err(Refused::new(
                     "bad_request",
-                    "op: faces, mesh, print, gaze, gaze_mesh, asd_visual or asd_audio",
+                    "op: faces, mesh, print, gaze, gaze_mesh, palm, hand, asd_visual or asd_audio",
                     None,
                 ));
             }
