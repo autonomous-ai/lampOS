@@ -128,6 +128,8 @@ class topics:
     """Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts."""
     eyes_camera_closed = Topic("eyes/camera_closed")
     """The eyes' receipt for a camera close the voice asked about (`close_receipt` on `voice/camera_permit`, #1802): the voice's token `close` and `released`, whether the last stop of the capture device r…"""
+    eyes_light = Topic("eyes/light")
+    """How light the camera's picture is: the mean luma (`luma`, BT.601, 0 to 255) of the picture each look is made from, said by the eyes at the first look after the camera opens, then once a second and…"""
     eyes_near = Topic("eyes/near")
     """The near face's height as a share of the picture's (`size`, 0 to 1), said by the eyes after each look that finds a face, with no picture, place or identity; read by the voice (someone at the lamp,…"""
     goals_set = Topic("goals/set")

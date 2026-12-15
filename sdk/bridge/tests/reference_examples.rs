@@ -38,6 +38,7 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::RoomSound>(&mut failed, "topics.md ears/level", r#"{"level_db": 0.5, "floor_db": 0.5, "own_voice": true}"#);
     check::<pai_msgs::SuddenSound>(&mut failed, "topics.md ears/sudden", r#"{"peak_db": 0.5, "floor_db": 0.5, "loud_ms": 1, "short": true, "ago_ms": 1}"#);
     check::<pai_msgs::CameraClosed>(&mut failed, "topics.md eyes/camera_closed", r#"{"close": 1, "released": true}"#);
+    check::<pai_msgs::EyesLight>(&mut failed, "topics.md eyes/light", r#"{"luma": 0.5}"#);
     check::<pai_msgs::EyesNear>(&mut failed, "topics.md eyes/near", r#"{"size": 0.5}"#);
     check::<pai_msgs::Audio>(&mut failed, "topics.md mic1/audio", r#"{"sample_rate": 1, "channels": 1, "sample_format": "example", "sequence": 1}"#);
     check::<pai_msgs::Audio>(&mut failed, "topics.md mic2/audio", r#"{"sample_rate": 1, "channels": 1, "sample_format": "example", "sequence": 1}"#);

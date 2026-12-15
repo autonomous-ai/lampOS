@@ -12,7 +12,7 @@
 //! stdout:
 //!
 //! `unix_s frames looks looks_face best_conf face_h luma luma_mid luma_p5
-//! luma_p95 noise width height light`
+//! luma_p95 noise width height light eyes_luma`
 //!
 //! - `frames`: `camera/image` messages whose capture time falls in the
 //!   second (the camera's rate: under 25 if it slows in the dark);
@@ -28,7 +28,10 @@
 //!   Laplacian difference, every second row and column), so the lamp's own
 //!   noise in the dark can be set against the offline simulation's; `-`
 //!   when no frame was read;
-//! - `light`: `on/colour/level` from `light/drawn`, or `-`.
+//! - `light`: `on/colour/level` from `light/drawn`, or `-`;
+//! - `eyes_luma`: the eyes' own light, the newest `eyes/light` said in the
+//!   second (`pai_msgs::EyesLight`, from the picture each look is made
+//!   from), or `-` (eyes from before it, or nothing said).
 //!
 //! `dim_meter [--seconds S] [--bus ROOT]` (S 60 by default; the bus root
 //! `/run/lampos-bus` unless given). Run it as `lampos`: `camera/image`'s
@@ -53,6 +56,7 @@ struct Second {
     best_conf: Option<f64>,
     face_h: Option<f64>,
     grey: Option<[f64; 5]>,
+    eyes_luma: Option<f64>,
     size: Option<(u64, u64)>,
 }
 
@@ -148,12 +152,13 @@ fn main() -> Result<()> {
     let mut images = bus.subscribe("camera/image", "dim_meter")?;
     let mut faces = bus.subscribe("humans/faces/tracked", "dim_meter")?;
     let mut light = bus.subscribe("light/drawn", "dim_meter")?;
+    let mut eyes_light = bus.subscribe("eyes/light", "dim_meter")?;
     let mut light_now = "-".to_string();
     let mut table: BTreeMap<u64, Second> = BTreeMap::new();
     let mut read_in: Option<u64> = None;
     let until = Instant::now() + Duration::from_secs(seconds);
     println!(
-        "unix_s\tframes\tlooks\tlooks_face\tbest_conf\tface_h\tluma\tluma_mid\tluma_p5\tluma_p95\tnoise\twidth\theight\tlight"
+        "unix_s\tframes\tlooks\tlooks_face\tbest_conf\tface_h\tluma\tluma_mid\tluma_p5\tluma_p95\tnoise\twidth\theight\tlight\teyes_luma"
     );
     let mut printed_to = now_s();
     while Instant::now() < until {
@@ -213,6 +218,16 @@ fn main() -> Result<()> {
                 );
             }
         }
+        while let Some(message) = eyes_light.recv(Duration::ZERO)? {
+            if let Ok(said) = message.json()
+                && let Some(luma) = said["luma"].as_f64()
+            {
+                table
+                    .entry(message.header.at_unix_ms / 1_000)
+                    .or_default()
+                    .eyes_luma = Some(luma);
+            }
+        }
         // A second is printed once two have passed, so its late looks and
         // frames are in.
         let now = now_s();
@@ -221,7 +236,7 @@ fn main() -> Result<()> {
             let g = s.grey;
             let (w, h) = s.size.unwrap_or((0, 0));
             println!(
-                "{printed_to}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{w}\t{h}\t{light_now}",
+                "{printed_to}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{w}\t{h}\t{light_now}\t{}",
                 s.frames,
                 s.looks,
                 s.looks_face,
@@ -232,6 +247,7 @@ fn main() -> Result<()> {
                 dash(g.map(|g| g[2]), 0),
                 dash(g.map(|g| g[3]), 0),
                 dash(g.map(|g| g[4]), 2),
+                dash(s.eyes_luma, 1),
             );
             printed_to += 1;
         }

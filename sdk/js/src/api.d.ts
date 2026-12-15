@@ -121,6 +121,8 @@ export declare const topics: {
   readonly expression_unplug_state: Topic<"expression/unplug_state", unknown>;
   /** The eyes' receipt for a camera close the voice asked about (`close_receipt` on `voice/camera_permit`, #1802): the voice's token `close` and `released`, whether the last stop of the capture device r… */
   readonly eyes_camera_closed: Topic<"eyes/camera_closed", CameraClosed>;
+  /** How light the camera's picture is: the mean luma (`luma`, BT.601, 0 to 255) of the picture each look is made from, said by the eyes at the first look after the camera opens, then once a second and… */
+  readonly eyes_light: Topic<"eyes/light", EyesLight>;
   /** The near face's height as a share of the picture's (`size`, 0 to 1), said by the eyes after each look that finds a face, with no picture, place or identity; read by the voice (someone at the lamp,… */
   readonly eyes_near: Topic<"eyes/near", EyesNear>;
   /** A change to the goals asked of the policy (#9152): `set` or `clear` of `quiet_hours`, `focus` (a window; clearing without one clears all) or `nudge_budget` (`per_hour` and `per_day`, the day's at l… */
@@ -618,6 +620,9 @@ export type ExpressionSleepClaim = { skill: string; on: boolean };
 
 /** What the planner intends, never a hardware completion report. */
 export type ExpressionState = { stamp: ClockStamp; enabled: boolean; turn?: number | null; request?: number | null; behaviours: Array<string>; missing: Array<string>; warnings: Array<string>; body: boolean; light: boolean; asleep?: boolean | null };
+
+/** The mean luma of the eyes' picture (BT.601, 0 black to 255 white). */
+export type EyesLight = { luma: number };
 
 /** The near face's height as a share of the picture's, 0 to 1. */
 export type EyesNear = { size: number };

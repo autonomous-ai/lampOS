@@ -18,7 +18,12 @@
 //! - `boxgain`: `box`, then `gain`;
 //! - `gainp`: as `gain`, but never so much that the picture's 99th
 //!   percentile goes past 240: a face lit by a screen in a dark room keeps
-//!   its shades.
+//!   its shades;
+//! - `second`: the eyes' own second look at a dark picture
+//!   (`pai_eyes::dark`, as shipped): `base`, and when it has no face at the
+//!   eyes' bar of 0.6 in a dark picture, the faces of the same picture
+//!   lifted; `mean` is then the picture's luma, and `ms_pre` the luma and
+//!   the lift.
 //!
 //! `base` must come first: a variant that leaves the picture as it is
 //! (`gain` and `gamma` on a picture that is not dark) is given base's faces.
@@ -160,6 +165,25 @@ fn find(plan: &std::sync::Arc<TypedRunnableModel>, picture: &Picture) -> Result<
     Ok(faces::decode(&plain, LEAST)?)
 }
 
+/// Faces as `[score,x,y,w,h]`, the box in shares of the filled picture.
+fn boxes_of(found: &[faces::Face], filled: (usize, usize)) -> String {
+    let (fw, fh) = (filled.0 as f32, filled.1 as f32);
+    found
+        .iter()
+        .map(|f| {
+            format!(
+                "[{:.4},{:.4},{:.4},{:.4},{:.4}]",
+                f.score,
+                f.x / fw,
+                f.y / fh,
+                f.width / fw,
+                f.height / fh
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
 fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().collect();
     let [_, model, variants] = args.as_slice() else {
@@ -199,7 +223,45 @@ fn main() -> Result<()> {
         let decoded = started.elapsed();
         let base_mean = mean(&base);
         let mut base_faces: Option<String> = None;
+        let mut base_found: Vec<faces::Face> = Vec::new();
         for variant in &variants {
+            if *variant == "second" {
+                let started = Instant::now();
+                let light = pai_eyes::dark::luma(&base);
+                let first: Vec<faces::Face> = base_found
+                    .iter()
+                    .filter(|face| face.score >= faces::LEAST_SCORE)
+                    .copied()
+                    .collect();
+                let lifted = pai_eyes::dark::wants_second(light, &first)
+                    .then(|| pai_eyes::dark::lifted(&base, light))
+                    .flatten();
+                let pre = started.elapsed();
+                let (faces_json, net) = match lifted {
+                    Some(lifted) => {
+                        let run = Instant::now();
+                        let found = pai_eyes::dark::second_faces(
+                            find(&plan, &lifted)?
+                                .into_iter()
+                                .filter(|face| face.score >= faces::LEAST_SCORE)
+                                .collect(),
+                            lifted.filled,
+                        );
+                        (boxes_of(&found, lifted.filled), run.elapsed())
+                    }
+                    None => (
+                        base_faces.clone().unwrap_or_default(),
+                        std::time::Duration::ZERO,
+                    ),
+                };
+                writeln!(
+                    out,
+                    "{{\"i\":{index},\"v\":\"second\",\"mean\":{light:.2},\"faces\":[{faces_json}],\"ms_pre\":{:.4},\"ms_net\":{:.3}}}",
+                    pre.as_secs_f64() * 1e3,
+                    net.as_secs_f64() * 1e3
+                )?;
+                continue;
+            }
             let started = Instant::now();
             let mut picture = if variant.starts_with("box") {
                 boxed(&frame.rgb, frame.width, frame.height, base.filled)
@@ -237,21 +299,10 @@ fn main() -> Result<()> {
                     let run = Instant::now();
                     let found = find(&plan, &picture)?;
                     let net = run.elapsed();
-                    let (fw, fh) = (picture.filled.0 as f32, picture.filled.1 as f32);
-                    let boxes: Vec<String> = found
-                        .iter()
-                        .map(|f| {
-                            format!(
-                                "[{:.4},{:.4},{:.4},{:.4},{:.4}]",
-                                f.score,
-                                f.x / fw,
-                                f.y / fh,
-                                f.width / fw,
-                                f.height / fh
-                            )
-                        })
-                        .collect();
-                    (boxes.join(","), net)
+                    if *variant == "base" {
+                        base_found = found.clone();
+                    }
+                    (boxes_of(&found, picture.filled), net)
                 }
             };
             if *variant == "base" {
