@@ -1,6 +1,8 @@
 //! `skills/events`: what a physical skill did and why.
 use lamp_bus::Kind;
-use lamp_msgs::{SkillEvent, SkillStage, SkillTask, SkillTaskStage, declaration_of, skills_topics};
+use lamp_msgs::{
+    SkillEvent, SkillHolds, SkillStage, SkillTask, SkillTaskStage, declaration_of, skills_topics,
+};
 use serde_json::{Value, json};
 
 fn answered() -> SkillEvent {
@@ -57,7 +59,7 @@ fn the_topic_is_an_event_found_by_its_name() {
     let declared = declaration_of(SkillEvent::TOPIC).unwrap();
     assert_eq!(declared.type_name, SkillEvent::TYPE);
     assert_eq!(declared.kind, Kind::Event);
-    assert_eq!(skills_topics().len(), 2);
+    assert_eq!(skills_topics().len(), 3);
     let declared = declaration_of(SkillTask::TOPIC).unwrap();
     assert_eq!(declared.type_name, SkillTask::TYPE);
     assert_eq!(declared.kind, Kind::Event);
@@ -115,4 +117,12 @@ fn a_skill_task_carries_its_run_engine_and_gate_with_their_stages_only() {
     let mut wrong = news(Started);
     wrong.skill = "Mail Check".into();
     assert!(wrong.check().unwrap_err().0.contains("skill"));
+}
+
+/// #10709: the holds are a kept value found by their name.
+#[test]
+fn the_holds_are_kept_and_found_by_their_name() {
+    let declared = declaration_of(SkillHolds::TOPIC).unwrap();
+    assert_eq!(declared.type_name, SkillHolds::TYPE);
+    assert_eq!(declared.kind, Kind::Latest);
 }

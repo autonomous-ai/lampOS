@@ -1297,10 +1297,20 @@ fn serve(
             Err(error) => eprintln!("lamp-skills: the skills turned off not read: {error}"),
         }
     }
-    // A long held trigger kept across a short restart (an update's), in the
-    // runtime folder beside the tools: tmpfs, so never across a reboot, and
-    // taken back only on the same boot (`lamp_skills::holds`).
+    // A long held trigger kept across a short restart (an update's), on the
+    // bus's `skills/holds` (#10709): tmpfs, so never across a reboot, and
+    // taken back only on the same boot (`lamp_skills::holds`). Only with a
+    // tools folder, as before, which a lamp's program always has.
     if let Some(tools) = tools {
+        // For one release: the file the holds were kept in before #10709,
+        // never read again (an update loses the long holds once), removed.
+        match std::fs::remove_file(tools.join("holds.json")) {
+            Ok(()) => eprintln!(
+                "lamp-skills: holds.json from before skills/holds removed: its long holds begin again once"
+            ),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => eprintln!("lamp-skills: holds.json from before not removed: {error}"),
+        }
         let boot = match options.boot_id.as_deref() {
             Some(id) => Ok(id.to_owned()),
             None => std::fs::read_to_string("/proc/sys/kernel/random/boot_id")
@@ -1314,19 +1324,16 @@ fn serve(
                 Ok(boot)
             }
         }) {
-            Ok(boot) => {
-                let file = tools.join(lamp_skills::holds::FILE);
-                match engine.keep_holds_in(file.clone(), boot, clock::now_us()) {
-                    Ok(read) => eprintln!(
-                        "lamp-skills: the long holds kept in {}: {read} read from before",
-                        file.display()
-                    ),
-                    Err(error) => eprintln!(
-                        "lamp-skills: the long holds kept in {}; none read: {error}",
-                        file.display()
-                    ),
-                }
-            }
+            Ok(boot) => match engine.keep_holds_on(&bus, boot, clock::now_us()) {
+                Ok(read) => eprintln!(
+                    "lamp-skills: the long holds kept on {}: {read} read from before",
+                    lamp_msgs::SkillHolds::TOPIC
+                ),
+                Err(error) => eprintln!(
+                    "lamp-skills: the long holds kept on {}; none read: {error}",
+                    lamp_msgs::SkillHolds::TOPIC
+                ),
+            },
             Err(error) => {
                 eprintln!("lamp-skills: the long holds not kept across a restart: {error}")
             }

@@ -526,10 +526,6 @@ pub fn take(flags: &[String]) -> std::io::Result<(Settings, &[String])> {
             return Err(std::io::Error::other("--skills-dir must be absolute"));
         }
         settings.skills = Some(PathBuf::from(folder));
-        // The voice's skills folder, for the skills' records a schedule
-        // answer carries (`skill_about::with_reminders_here`), whose route
-        // has no settings.
-        crate::skill_about::note_tools_dir(Path::new(folder));
         flags = rest;
     }
     if let [flag, rest @ ..] = flags
@@ -2131,13 +2127,12 @@ fn run_spoken_call_inner(
             && context.call_id == call.id
             && context.check().is_ok()
     });
-    let result = if let Route::UseSkill(settings) = route
+    let result = if let Route::UseSkill(_) = route
         && let Some(asked) = crate::skill_about::asked(call)
     {
         // A question about a skill on the lamp (`LAMP_SKILL_STATE_TOLD`,
         // #7335): told from the lamp's own records, no skill run.
-        let told =
-            crate::skill_about::told_here(asked, request, heard, lease, settings.skills.as_deref());
+        let told = crate::skill_about::told_here(asked, request, heard, lease);
         (crate::skill_about::WHOM, ToolAnswer::plain(told), true)
     } else if let Route::UseSkill(settings) = route {
         let skills = skill_tools(settings);
@@ -2995,14 +2990,7 @@ fn run_call_routed(
             // A question about their skills that came to the made ones
             // (`LAMP_SKILL_STATE_TOLD`, #7335's row): the answer carries
             // every skill's line too. A make's is untouched; off, as before.
-            crate::skill_about::with_made_here(
-                call,
-                &mut told,
-                request,
-                heard,
-                lease,
-                skills.as_deref(),
-            );
+            crate::skill_about::with_made_here(call, &mut told, request, heard, lease);
             ("the lamp's own model", (told, true))
         }
         Route::Schedule(directory) => {
@@ -3246,7 +3234,7 @@ fn run_call_routed(
         ),
         // A question about a skill on the lamp (`LAMP_SKILL_STATE_TOLD`,
         // #7335): told from the lamp's own records, no skill run.
-        Route::UseSkill(settings) if crate::skill_about::asked(call).is_some() => (
+        Route::UseSkill(_) if crate::skill_about::asked(call).is_some() => (
             crate::skill_about::WHOM,
             (
                 crate::skill_about::told_here(
@@ -3254,7 +3242,6 @@ fn run_call_routed(
                     request,
                     heard,
                     lease,
-                    settings.skills.as_deref(),
                 ),
                 true,
             ),

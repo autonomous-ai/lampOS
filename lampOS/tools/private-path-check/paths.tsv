@@ -90,7 +90,6 @@
 /run/lampos-skills	own	a folder
 /run/lampos-skills-manage	own	a folder
 /run/lampos-skills-manage/manage.sock	keep	a root helper's socket (skills install)
-/run/lampos-skills-noted	own	a folder
 /run/lampos-skills/call.sock	moved	calls
 /run/lampos-surround/operator.sock	own	one program's own (the surround tool's operator console)
 /run/lampos-tasks	own	a folder

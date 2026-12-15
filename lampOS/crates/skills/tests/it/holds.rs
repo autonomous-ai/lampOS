@@ -1,8 +1,8 @@
 //! A long held trigger kept across a short restart of lamp-skills
 //! (`src/holds.rs`, `docs/skills.md`, "A hold kept across a restart"): each
 //! update restarts the program, and a 50-minute sitting began again at
-//! every one. A restart is a new [`Engine`] reading the file the old one
-//! wrote, as the program's start does.
+//! every one. A restart is a new [`Engine`] reading what the old one kept on
+//! the bus (`skills/holds`), as the program's start does.
 use lamp_skills::{Engine, holds, load};
 use std::{
     fs,
@@ -10,6 +10,8 @@ use std::{
 };
 
 const BOOT: &str = "boot-a";
+/// Where a test keeps the holds: a bus root of its own (`skills/holds`).
+const HOLDS: &str = "bus";
 
 /// A nudge after 50 minutes of stuffy air, a 2-minute gap, and again 50
 /// minutes after its last run while it holds: the present water nudge's
@@ -51,9 +53,15 @@ fn stuffy(engine: &mut Engine, from_s: u64, to_s: u64) -> Vec<u64> {
 }
 
 fn keeping(dir: &Path, skill: lamp_skills::Skill) -> (Engine, PathBuf) {
-    let file = dir.join(holds::FILE);
+    let file = dir.join(HOLDS);
     let mut engine = Engine::new(vec![skill], true);
-    engine.keep_holds_in(file.clone(), BOOT.into(), 0).unwrap();
+    engine
+        .keep_holds_on(
+            &lamp_bus::Bus::new(file.to_path_buf()).unwrap(),
+            BOOT.into(),
+            0,
+        )
+        .unwrap();
     (engine, file)
 }
 
@@ -61,7 +69,11 @@ fn keeping(dir: &Path, skill: lamp_skills::Skill) -> (Engine, PathBuf) {
 fn restarted(skill: lamp_skills::Skill, file: &Path, boot: &str, at_s: u64) -> (Engine, usize) {
     let mut engine = Engine::new(vec![skill], true);
     let read = engine
-        .keep_holds_in(file.to_path_buf(), boot.into(), at_s * 1_000_000)
+        .keep_holds_on(
+            &lamp_bus::Bus::new(file.to_path_buf()).unwrap(),
+            boot.into(),
+            at_s * 1_000_000,
+        )
         .unwrap();
     (engine, read)
 }
@@ -228,9 +240,15 @@ fn stuffy_runs(engine: &mut Engine, from_s: u64, to_s: u64) -> Vec<(u64, String)
 }
 
 fn keeping_all(dir: &Path, skills: Vec<lamp_skills::Skill>) -> (Engine, PathBuf) {
-    let file = dir.join(holds::FILE);
+    let file = dir.join(HOLDS);
     let mut engine = Engine::new(skills, true);
-    engine.keep_holds_in(file.clone(), BOOT.into(), 0).unwrap();
+    engine
+        .keep_holds_on(
+            &lamp_bus::Bus::new(file.to_path_buf()).unwrap(),
+            BOOT.into(),
+            0,
+        )
+        .unwrap();
     (engine, file)
 }
 
@@ -242,7 +260,11 @@ fn restarted_all(
 ) -> (Engine, usize) {
     let mut engine = Engine::new(skills, true);
     let read = engine
-        .keep_holds_in(file.to_path_buf(), boot.into(), at_s * 1_000_000)
+        .keep_holds_on(
+            &lamp_bus::Bus::new(file.to_path_buf()).unwrap(),
+            boot.into(),
+            at_s * 1_000_000,
+        )
         .unwrap();
     (engine, read)
 }
@@ -283,13 +305,13 @@ fn after_rest_your_eyes_ran_the_sips_hold_is_kept_and_waits_the_group_gap() {
 fn a_member_waiting_out_the_group_gap_is_written_on_the_cadence() {
     let dir = tempfile::tempdir().unwrap();
     let (mut engine, file) = keeping_all(dir.path(), wellbeing(dir.path()));
-    let (mut writes, mut last, mut turns) = (0u32, Vec::new(), 0u32);
+    let (mut writes, mut last, mut turns) = (0u32, None, 0u32);
     for at in 0..=4_400u64 {
         engine.observe("air/indoor", at * 1_000_000, br#"{"co2":1200}"#, None);
         engine.keep_holds(at * 1_000_000);
         if at >= 3_100 {
             turns += 1;
-            let now = fs::read(&file).unwrap_or_default();
+            let now = holds::kept_on(&lamp_bus::Bus::new(file.to_path_buf()).unwrap());
             if now != last {
                 writes += 1;
                 last = now;
@@ -343,12 +365,16 @@ fn another_days_count_is_dropped() {
         let mut engine = Engine::new(sip(dir), true);
         engine.clock(0, 0, LATE_MS);
         let read = engine
-            .keep_holds_in(file.to_path_buf(), BOOT.into(), boot_at_s * 1_000_000)
+            .keep_holds_on(
+                &lamp_bus::Bus::new(file.to_path_buf()).unwrap(),
+                BOOT.into(),
+                boot_at_s * 1_000_000,
+            )
             .unwrap();
         (engine, read)
     };
     let other = tempfile::tempdir().unwrap();
-    let (mut never, _) = clocked(other.path(), 0, &other.path().join(holds::FILE));
+    let (mut never, _) = clocked(other.path(), 0, &other.path().join(HOLDS));
     let expected: Vec<u64> = stuffy_runs(&mut never, 0, 6_100)
         .into_iter()
         .map(|(at, _)| at)
@@ -356,11 +382,12 @@ fn another_days_count_is_dropped() {
     assert_eq!(expected, [3_000, 6_000], "the second on the next day");
 
     let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join(holds::FILE);
+    let file = dir.path().join(HOLDS);
     let (mut engine, _) = clocked(dir.path(), 0, &file);
     // Stopped at 23:59:50, the file written last before midnight.
     assert_eq!(stuffy_runs(&mut engine, 0, 3_590).len(), 1);
-    let kept: serde_json::Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    let kept: serde_json::Value =
+        holds::kept_on(&lamp_bus::Bus::new(file.to_path_buf()).unwrap()).unwrap();
     assert_eq!(
         kept["limits"]["skills"]["sip"]["day"][1], 1,
         "today's count"
@@ -370,7 +397,8 @@ fn another_days_count_is_dropped() {
     let (mut engine, read) = clocked(dir.path(), 3_610, &file);
     assert_eq!(read, 1);
     assert!(stuffy_runs(&mut engine, 3_610, 3_800).is_empty());
-    let kept: serde_json::Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    let kept: serde_json::Value =
+        holds::kept_on(&lamp_bus::Bus::new(file.to_path_buf()).unwrap()).unwrap();
     assert!(
         kept["limits"]["skills"]["sip"]["day"].is_null(),
         "yesterday's count not written again: {kept}"
@@ -428,10 +456,16 @@ fn a_reads_hold_is_not_kept_once_its_read_came_due_today() {
     // 10:00 UTC on a day, the local time UTC.
     const MORNING_MS: u64 = 1_762_336_800_000;
     let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join(holds::FILE);
+    let file = dir.path().join(HOLDS);
     let mut engine = Engine::new(vec![reader(dir.path())], true);
     engine.clock(0, 0, MORNING_MS);
-    engine.keep_holds_in(file.clone(), BOOT.into(), 0).unwrap();
+    engine
+        .keep_holds_on(
+            &lamp_bus::Bus::new(file.to_path_buf()).unwrap(),
+            BOOT.into(),
+            0,
+        )
+        .unwrap();
     let kept = |at_s: u64| restarted(reader(dir.path()), &file, BOOT, at_s).1;
     assert!(here(&mut engine, 0, 60, true).is_empty());
     assert_eq!(kept(65), 1, "its read still to come: kept");

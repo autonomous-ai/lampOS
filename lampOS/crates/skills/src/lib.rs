@@ -7864,7 +7864,7 @@ pub struct Engine {
     off_file: Option<PathBuf>,
     /// Set at this start's [`Engine::keep_off_in`] when the
     /// [`CARRIED_POSTURE`] carry had not been made: Sit back's snooze read
-    /// back after it ([`Engine::keep_holds_in`]) is carried too.
+    /// back after it ([`Engine::keep_holds_on`]) is carried too.
     posture_carry: bool,
     /// Who was at the lamp, from `room/presence`, for a `[history]` (#1685).
     visits: visits::Visits,
@@ -8274,20 +8274,20 @@ impl Engine {
         }
     }
 
-    /// The long holds kept in `file` across a short restart of the program
-    /// ([`holds`], `docs/skills.md`, "A hold kept across a restart"), on the
-    /// boot `boot`: what the file keeps of this boot is read now, and taken
+    /// The long holds kept on `bus`'s `skills/holds` across a short restart
+    /// of the program ([`holds`], `docs/skills.md`, "A hold kept across a
+    /// restart"), on the boot `boot`: what it keeps of this boot is read now, and taken
     /// back at the first load of skills; the nudges' limits kept with them
     /// ([`holds::Limits`]) are taken back now. From then on
     /// [`Engine::keep_holds`] writes both. How many holds were read is
     /// returned.
-    pub fn keep_holds_in(
+    pub fn keep_holds_on(
         &mut self,
-        file: PathBuf,
+        bus: &lamp_bus::Bus,
         boot: String,
         now_us: u64,
     ) -> Result<usize, String> {
-        let keeper = holds::Keeper::new(file, boot);
+        let keeper = holds::Keeper::new(bus, boot).map_err(|error| error.to_string())?;
         let read = keeper.read(now_us);
         self.holds = Some(keeper);
         let mut read = read.map_err(|error| error.to_string())?;
@@ -8304,7 +8304,7 @@ impl Engine {
     }
 
     /// The long holds and the nudges' limits written where they are kept
-    /// ([`Engine::keep_holds_in`]), when they changed, or every
+    /// ([`Engine::keep_holds_on`]), when they changed, or every
     /// [`holds::WRITE_EVERY_US`] while any hold is kept. The program calls
     /// it at each turn of its loop.
     pub fn keep_holds(&mut self, now_us: u64) {
