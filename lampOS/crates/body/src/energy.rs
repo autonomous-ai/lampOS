@@ -824,7 +824,7 @@ mod tests {
     /// #6893 / #8153: level 5 is judged against V1 (the lead's bar: level 5
     /// is almost V1, never past it), joint by joint, on the two clips the
     /// issue names. V1's peak to peak, counts, over all of
-    /// `hal/recordings/excited.csv` and `happy_wiggle.csv`, the stretch
+    /// `crates/body/recordings/excited.csv` and `happy_wiggle.csv`, the stretch
     /// level 5 now plays (`clips::V1_SWING`, checked against the files by
     /// `level_five_swings_no_joint_past_v1`). No joint is past V1 but
     /// where level 1's own gains already are; a joint under 0.75 of V1 is
@@ -1044,7 +1044,7 @@ mod tests {
         ));
     }
 
-    /// Each built-in clip and its `hal/recordings/NAME.csv` (#8153), as the
+    /// Each built-in clip and its `crates/body/recordings/NAME.csv` (#8153), as the
     /// generator names them (`tools/generate_clips.py`).
     const RECORDINGS: [(&str, &str); 21] = [
         ("nod", "nod"),
@@ -1070,23 +1070,23 @@ mod tests {
         ("dance_jazz", "music_jazz"),
     ];
 
-    /// The recordings, read at run time, not `include_str!`: `hal/` is
-    /// outside lampOS/, so a lampOS-only copy must still build and run these
-    /// tests (`repo_file`, #9220): None there, failing in CI. With `hal/`
-    /// there, a missing recording fails.
-    fn recordings() -> Option<Vec<(&'static str, String)>> {
-        let dir = crate::repo_file::path("hal/recordings")?;
-        Some(
-            RECORDINGS
-                .iter()
-                .map(|(clip, file)| {
-                    let path = dir.join(format!("{file}.csv"));
-                    let csv = std::fs::read_to_string(&path)
-                        .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
-                    (*clip, csv)
-                })
-                .collect(),
-        )
+    /// Use the same recordings as the clip generator, including in a lampOS-only checkout.
+    fn recordings() -> Vec<(&'static str, String)> {
+        let dir = std::env::var_os("CARGO_MANIFEST_DIR")
+            .map_or_else(
+                || std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")),
+                std::path::PathBuf::from,
+            )
+            .join("recordings");
+        RECORDINGS
+            .iter()
+            .map(|(clip, file)| {
+                let path = dir.join(format!("{file}.csv"));
+                let csv = std::fs::read_to_string(&path)
+                    .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+                (*clip, csv)
+            })
+            .collect()
     }
 
     /// #8153 (the lead, 20 Nov): level 5 plays each built-in clip for all
@@ -1102,9 +1102,7 @@ mod tests {
     fn level_five_plays_each_clip_for_all_of_its_v1_recording() {
         let ceiling = Some(1_000.0);
         let mut whole = 0;
-        let Some(recordings) = recordings() else {
-            return;
-        };
+        let recordings = recordings();
         for clip in crate::clips::ALL {
             let (_, csv) = recordings
                 .iter()
@@ -1172,7 +1170,7 @@ mod tests {
     }
 
     /// V1's swing of each joint, peak to peak, counts, over all of `csv`
-    /// (a `hal/recordings` file): the generator's units, lerobot's -100 to
+    /// (a `crates/body/recordings` file): the generator's units, lerobot's -100 to
     /// 100 over each joint's range in counts (`tools/generate_clips.py`'s
     /// RANGE, from `hal/calibration/robots/hal_follower/hal.json`), in the
     /// clip's joint order. Read here from the files, not from the
@@ -1217,9 +1215,7 @@ mod tests {
     /// Prints each joint the cap holds (`cargo test -- --nocapture`).
     #[test]
     fn level_five_swings_no_joint_past_v1() {
-        let Some(recordings) = recordings() else {
-            return;
-        };
+        let recordings = recordings();
         for clip in crate::clips::ALL {
             let (_, csv) = recordings
                 .iter()

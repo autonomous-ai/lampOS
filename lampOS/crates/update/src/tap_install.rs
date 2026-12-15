@@ -163,6 +163,8 @@ pub struct Engine {
     pub run_lines: &'static str,
     /// The agent's program and its first words, run by [`Engine::ns`].
     pub program: &'static str,
+    /// The instruction file the engine reads from its fresh home.
+    pub guidance: &'static str,
     /// Files root writes for the agent, 0644, checked by [`present`]: its
     /// config, with no key in it.
     pub config: &'static [(&'static str, &'static str)],
@@ -428,6 +430,9 @@ unset E
 /// here-document's last line: in no file's text (a test holds it).
 pub const TEXT_END: &str = "LAMPOS_TEXT_END";
 
+/// Shared by project guidance and the fresh per-turn homes.
+pub const ROBOT_POINTER: &str = "Read /etc/lampOS/robot.toml for this robot’s parts and limits.";
+
 /// The lines that make [`Engine::home`] fresh for each run: a tmpfs over
 /// it (the agent's, as the namespace's root is `lampos`), then each of
 /// [`Engine::config`] written from this script's text and bound read-only
@@ -445,6 +450,16 @@ pub fn fresh_home_lines(engine: &Engine) -> String {
              mount --bind {path} {path} && ro {path} || fail \"{path} not read-only\"\n"
         );
     }
+    // Direct runs start outside the lamp project. Write the engine's own
+    // instruction file in its fresh config directory, never in a past run.
+    let file = engine.guidance;
+    lines += &format!(
+        r#"if [ -f /etc/lampOS/ROBOT.md ] && [ -f /etc/lampOS/robot.toml ]; then
+  cat /etc/lampOS/ROBOT.md > {home}/{file} && printf '\n%s\n' '{ROBOT_POINTER}' >> {home}/{file} || fail "no {file}"
+  mount --bind {home}/{file} {home}/{file} && ro {home}/{file} || fail "{file} not read-only"
+fi
+"#
+    );
     for (path, text) in engine.seeds {
         lines += &format!("cat > {path} <<'{TEXT_END}' || fail \"no {path}\"\n{text}{TEXT_END}\n");
     }

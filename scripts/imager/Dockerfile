@@ -26,13 +26,7 @@ RUN apt-get update && apt-get install -y \
 RUN which wpa_passphrase
 
 WORKDIR /work
-COPY build.sh /work/build.sh
-COPY build-pi5.sh /work/build-pi5.sh
-COPY build-orangepi.sh /work/build-orangepi.sh
 COPY build-orangepi-v2.sh /work/build-orangepi-v2.sh
 COPY lib /work/lib
-RUN chmod +x /work/build.sh /work/build-pi5.sh /work/build-orangepi.sh /work/build-orangepi-v2.sh
-
-# Default to OrangePi build; the Makefile overrides at run-time by appending
-# /work/build.sh when TARGET=rpi.
-CMD ["/work/build-orangepi.sh"]
+RUN chmod +x /work/build-orangepi-v2.sh
+CMD ["/work/build-orangepi-v2.sh"]

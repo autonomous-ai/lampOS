@@ -4,6 +4,26 @@ Scope: `crates/voice/src/attention.rs` and its use in the provider worker
 (`crates/voice/src/provider_worker.rs`). Part of step 7 of
 [brain-build.md](brain-build.md), brought forward on what the lamp did.
 
+## Calling another robot
+
+At startup, voice reads [the installed profile](robot-file.md) from
+`/etc/lampOS/robot.toml` and its companion `ROBOT.md`. The existing
+Lamp rules apply when both files are absent or `id = "lamp"`, even if
+the display name is longer.
+
+For any other ID, the text of a call must start with **Hey**, **Hi** or
+**Hello** followed by the full `name`. For example, with
+`name = "Reachy Mini"`, “Hi, Reachy Mini, what time is it?” opens a turn.
+“Hey Lamp”, “Hey Reachy” and “Did you hear Hello Reachy Mini?” do not.
+Matching ignores case and keeps possessives and hyphenated words intact.
+Lamp's aliases, phonetic matches and localized spellings stay on Lamp.
+Both voice routes use the same opening, and speech recognition gets the
+configured name as its first key term.
+
+The audio detector is a separate source of calls. Installing a new name
+does not train or replace its wake model. Taps, carried calls and the
+follow-up window keep their existing rules.
+
 ## The rule
 
 The model decides what to say. For the first things a new session hears,

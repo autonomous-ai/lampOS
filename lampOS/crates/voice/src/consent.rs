@@ -410,7 +410,8 @@ const ASKING: &[&str] = &[
 /// The words of `line`, lower case, cut at anything not a letter or digit
 /// ("what's" is "what", "s"), the lamp's own name left out.
 fn skill_words(line: &str) -> Vec<String> {
-    let name = crate::second_provider::net::key_terms::NAME.to_lowercase();
+    let line = crate::call_name::without_call(line);
+    let name = crate::call_name::name().to_lowercase();
     line.split(|c: char| !c.is_alphanumeric())
         .filter(|word| !word.is_empty())
         .map(str::to_lowercase)

@@ -6,6 +6,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+lamp-robot-file = { path = "../robot-file" }
 lamp-ipc = { path = "../ipc" }
 # The one checked replace of a settings file, shared with lamp-update and
 # lamp-setup (#7868): openclaw.json checked by OpenClaw before the rename.

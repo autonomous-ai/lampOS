@@ -1,5 +1,5 @@
 //! Check every v2 robot through the same reader used at install time.
-use lamp_robot_file::{Part, RobotFile};
+use lamp_robot_file::{MAX_WORDS_BYTES, Part, RobotFile};
 use std::{fs, path::Path};
 
 #[test]
@@ -40,29 +40,41 @@ fn every_robot_is_compliant() {
 #[test]
 fn standalone_lamp_matches_the_repository() {
     let workspace = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let lamp = fs::read(workspace.join("../robots/lamp/robot.toml")).unwrap();
-    let copy = fs::read(workspace.join("deploy/robots/lamp/robot.toml")).unwrap();
-    assert!(
-        lamp == copy,
-        "standalone lamp manifest differs from robots/lamp/robot.toml"
-    );
+    for name in ["robot.toml", "ROBOT.md"] {
+        let lamp = fs::read(workspace.join("../robots/lamp").join(name)).unwrap();
+        let copy = fs::read(workspace.join("deploy/robots/lamp").join(name)).unwrap();
+        assert!(
+            lamp == copy,
+            "standalone lamp {name} differs from robots/lamp/{name}"
+        );
+    }
 }
 
 #[test]
 fn compliance_uses_the_strict_robot_reader() {
-    let fields = "id = \"test\"\nname = \"Test\"\ndescribe = \"A stationary test robot.\"\n";
+    let fields = "id = \"test\"\nname = \"Test\"\n";
+    let words = "See robot.toml for my parts.";
     let minimal = format!("{fields}[voice]\n");
-    let robot = RobotFile::parse(&minimal).unwrap();
+    let robot = RobotFile::parse(&minimal, words).unwrap();
     assert_eq!(robot.parts().collect::<Vec<_>>(), [Part::Voice]);
     assert!(robot.check_folder(Path::new("robots/other")).is_err());
     for invalid in [
         fields.to_owned(),
+        format!("describe = 'obsolete'\n{minimal}"),
         format!("schema = 2\n{minimal}"),
         format!("parts = [\"voice\"]\n{minimal}"),
         format!("soul = \"SOUL.md\"\n{minimal}"),
         format!("{minimal}[unknown]\n"),
         format!("{minimal}[limits]\nspeed = nan\n"),
     ] {
-        assert!(RobotFile::parse(&invalid).is_err(), "accepted {invalid:?}");
+        assert!(
+            RobotFile::parse(&invalid, words).is_err(),
+            "accepted {invalid:?}"
+        );
+    }
+    let full = format!("{words:MAX_WORDS_BYTES$}");
+    assert_eq!(RobotFile::parse(&minimal, &full).unwrap().words, full);
+    for invalid in ["", "No reference", "robot.toml\0", &format!("{full}x")] {
+        assert!(RobotFile::parse(&minimal, invalid).is_err());
     }
 }
