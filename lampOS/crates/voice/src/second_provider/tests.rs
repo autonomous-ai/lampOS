@@ -50,6 +50,7 @@ mod pause_chat;
 mod pause_join;
 mod person_scope_seen;
 mod read_back_words;
+mod rebuild_proof;
 mod recall_line;
 mod remember_speaker;
 mod remove_words;
