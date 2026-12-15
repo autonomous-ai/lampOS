@@ -199,6 +199,7 @@ pub(super) fn start(
         return Ok(None);
     };
     let snapshot = commit_written_turn(
+        crate::speak_now::Source::Answer,
         owner,
         reply,
         queue,
