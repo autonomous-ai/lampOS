@@ -115,8 +115,8 @@ pub const TURN_OFF_CGROUP: &str = "/lampos.slice/lampos-parts.slice/lamp-skills.
 
 /// Where the system's manager puts [`VOICE_UNIT`] (`Slice=lampos-voice.slice`
 /// in its product unit): the voice may ask the change helper for the
-/// language or the voice alone, as the person at the lamp asked them out
-/// loud (`lamp_voice::language_asked`), told apart by its cgroup as
+/// language alone, as the person at the lamp asked it out loud
+/// (`lamp_voice::language_asked`), told apart by its cgroup as
 /// [`ASKER_UNIT`] is.
 pub const VOICE_CGROUP: &str = "/lampos.slice/lampos-voice.slice/lamp-voice.service";
 

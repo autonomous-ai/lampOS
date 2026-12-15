@@ -374,7 +374,7 @@ fn only_lamp_clouds_processes_are_the_asker() {
     }
 }
 
-/// The language or the voice asked out loud: lamp-voice's processes, by
+/// The language asked out loud: lamp-voice's processes, by
 /// their cgroup only, never lamp-cloud's or lamp-skills' as it.
 #[test]
 fn only_lamp_voices_processes_are_the_voice_asker() {

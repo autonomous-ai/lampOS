@@ -762,7 +762,7 @@ fn change(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::erro
         writeln!(out, "{}", serde_json::json!({"refused": NOT_THE_CLOUD}))?;
         out.flush()?;
         eprintln!(
-            "lamp-setup: change refused: {} may ask the language or the voice only",
+            "lamp-setup: change refused: {} may ask the language only",
             lamp_setup::keys::VOICE_UNIT
         );
         return Ok(true);

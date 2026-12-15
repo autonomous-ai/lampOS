@@ -979,6 +979,19 @@ helper does). The one other peer is `lamp-skills.service`, by its cgroup
 unplug.md step 7): its line is read, and only exactly `{"shutdown":"lamp"}`
 is taken (`change::turn_off_asker_may`); any other line from it, a restart
 or a setting included, gets the same refusal with nothing changed. The
+third is `lamp-voice.service`, by its cgroup (`keys::VOICE_CGROUP`), for the
+language asked out loud at the lamp alone ("Lamp, speak Spanish from now on",
+the voice's `change_language`, `crates/voice/src/language_asked.rs`): its line
+is read, and only exactly one key, `{"language": string}`, is taken
+(`change::voice_asker_may`), the code then checked again by `parse` as the
+app's is; any other line from it, the voice's `{"voice": …}` included, gets
+the same refusal with nothing changed. `LAMP_SETTINGS_CHANGE` does not gate
+the voice's asks: the function is declared wherever this socket is (a set-up
+lamp). The voice sends at most 3 changes in 10 minutes (kept in
+`/var/lib/lampOS/voice/language-asked` across the restart each makes), far
+under `lamp-voice.service`'s 10 starts in 600 s, and only for a line heard at
+the lamp, not a typed one or a skill's, and not during onboarding. Anyone
+heard at the lamp may ask, as for the volume. The
 privacy light's two lines (#8696, below) are held tighter still: after its
 line is read, the helper takes them only from lamp-cloud's own process, its
 peer's uid `lampos`'s **and** its cgroup lamp-cloud's
