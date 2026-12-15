@@ -1628,14 +1628,8 @@ fn serve(
                 )
             }));
             // Reload on marker changes even when lamp/health is absent or unchanged.
-            let health = runner
-                .bus
-                .latest(lamp_msgs::Health::TOPIC)
-                .ok()
-                .flatten()
-                .and_then(|message| message.parse::<lamp_msgs::Health>().ok());
             let parts =
-                lamp_skills::Parts::read(Path::new(lamp_skills::PARTS_DIR), health.as_ref());
+                lamp_skills::Parts::on_bus(Path::new(lamp_skills::PARTS_DIR), Some(&runner.bus));
             let snapshot = (print, parts);
             if !accepted || seen.as_ref() != Some(&snapshot) {
                 let (_, parts) = &snapshot;

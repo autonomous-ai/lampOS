@@ -7060,6 +7060,22 @@ pub struct Parts {
 }
 
 impl Parts {
+    /// Service and management commands use the same last known health.
+    /// Unavailable bus or unreadable health leaves marker checks intact.
+    pub fn on_bus(dir: &Path, bus: Option<&lamp_bus::Bus>) -> Self {
+        let health = bus
+            .and_then(|bus| bus.latest(lamp_msgs::Health::TOPIC).ok().flatten())
+            .and_then(|message| message.parse::<lamp_msgs::Health>().ok());
+        Self::read(dir, health.as_ref())
+    }
+
+    fn installed() -> Self {
+        Self::on_bus(
+            Path::new(PARTS_DIR),
+            lamp_bus::Bus::from_environment().ok().as_ref(),
+        )
+    }
+
     pub fn read(dir: &Path, health: Option<&lamp_msgs::Health>) -> Self {
         // Only a missing directory selects legacy behavior. A malformed
         // directory or unreadable marker cannot establish that a part exists.
@@ -14445,7 +14461,22 @@ not a name!
         let mut skills = all;
         assert!(full.keep_by_needs(&mut skills).is_empty());
         assert_eq!(skills.len(), 50);
-        let no_sensor = Parts::read(dir.path(), Some(&health_without_air()));
+        let bus = lamp_bus::Bus::new(dir.path().join("bus")).unwrap();
+        assert_eq!(Parts::on_bus(dir.path(), Some(&bus)), full);
+        let mut health = bus
+            .publisher_declared(
+                lamp_msgs::Health::TOPIC,
+                &lamp_msgs::Health::declaration(),
+                "health",
+            )
+            .unwrap();
+        health.publish_json(1, &health_without_air()).unwrap();
+        fs::remove_file(dir.path().join("voice")).unwrap();
+        let no_sensor = Parts::on_bus(dir.path(), Some(&bus));
+        assert_eq!(
+            no_sensor.missing(&["air".into(), "voice".into()]),
+            Some("air")
+        );
         assert_eq!(no_sensor.missing(&["air".into()]), Some("air"));
     }
 

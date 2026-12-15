@@ -2896,7 +2896,7 @@ fn kit_request(
                 .and_then(|done| serde_json::to_value(done).map_err(|error| error.to_string()))
         }
         "list_kit" => {
-            let parts = super::Parts::read(Path::new(super::PARTS_DIR), None);
+            let parts = super::Parts::installed();
             let offs = super::read_names(&state.join(super::OFF_FILE)).unwrap_or_default();
             // Each as the running program loads it with every other skill on
             // the lamp: one whose function another took first is not on, and
@@ -4282,10 +4282,7 @@ pub fn asked(
 /// may use, or why it does not load, as the running program loads them
 /// ([`load_each`]); then the functions they give the model.
 pub fn list(skills: &Path) -> Result<String, String> {
-    list_with_parts(
-        skills,
-        &super::Parts::read(Path::new(super::PARTS_DIR), None),
-    )
+    list_with_parts(skills, &super::Parts::installed())
 }
 
 fn available(skill: Skill, parts: &super::Parts) -> Result<Skill, String> {
