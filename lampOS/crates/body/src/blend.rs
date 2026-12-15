@@ -82,6 +82,21 @@ impl Why {
 /// (counts): the look-ahead allows for it on the shoulder and the elbow.
 pub const ARM_LEAD_MOST: f32 = 40.0;
 
+/// The leads the look-ahead tries, shoulder and elbow: the lead is signed
+/// ('up' is from the folded count toward the stand count, which is not always
+/// the larger count), so it allows both ways, and none.
+const LEADS: [(f32, f32); 9] = [
+    (0.0, 0.0),
+    (ARM_LEAD_MOST, ARM_LEAD_MOST),
+    (-ARM_LEAD_MOST, -ARM_LEAD_MOST),
+    (ARM_LEAD_MOST, 0.0),
+    (-ARM_LEAD_MOST, 0.0),
+    (0.0, ARM_LEAD_MOST),
+    (0.0, -ARM_LEAD_MOST),
+    (ARM_LEAD_MOST, -ARM_LEAD_MOST),
+    (-ARM_LEAD_MOST, ARM_LEAD_MOST),
+];
+
 /// The pose without the gesture and without the arm's lead: what was written
 /// (head pitch, roll, yaw, shoulder, elbow) less the gesture's offsets and the
 /// lead the arm's command carries (`arm_lead`, shoulder and elbow). The one
@@ -315,27 +330,30 @@ fn fits(carry: &Carry, play: &Playback, from: f32, frame: &Frame) -> Result<(), 
                 elbow: f64::from(frame.base[4]) + f64::from(offsets[4]),
                 pitch: f64::from(frame.base[0]) + f64::from(offsets[0]),
             };
-            let led = Pose {
-                shoulder: pose.shoulder + f64::from(ARM_LEAD_MOST),
-                elbow: pose.elbow + f64::from(ARM_LEAD_MOST),
-                ..pose
-            };
-            if map.outside(pose) || map.outside(led) {
-                return Err(Why::Map);
+            for (ls, le) in LEADS {
+                let led = Pose {
+                    shoulder: pose.shoulder + f64::from(ls),
+                    elbow: pose.elbow + f64::from(le),
+                    ..pose
+                };
+                if map.outside(led) {
+                    return Err(Why::Map);
+                }
             }
         }
     }
     if !sum.is_empty() {
-        let led = [
-            frame.base[0],
-            frame.base[1],
-            frame.base[2],
-            frame.base[3].saturating_add(ARM_LEAD_MOST as u16),
-            frame.base[4].saturating_add(ARM_LEAD_MOST as u16),
-        ];
-        let worst = cog::worst_frame(frame.base, &sum)
-            .1
-            .max(cog::worst_frame(led, &sum).1);
+        let mut worst = 0.0f64;
+        for (ls, le) in LEADS {
+            let led = [
+                frame.base[0],
+                frame.base[1],
+                frame.base[2],
+                (f32::from(frame.base[3]) + ls).max(0.0) as u16,
+                (f32::from(frame.base[4]) + le).max(0.0) as u16,
+            ];
+            worst = worst.max(cog::worst_frame(led, &sum).1);
+        }
         if worst > cog::CLIP_MM * TIP_SHARE {
             return Err(Why::Tip);
         }
@@ -378,9 +396,8 @@ pub fn fade_for(
 fn inside(carry: &Carry, play: &Playback, frame: &Frame, own: ([f32; 5], f32)) -> Result<(), Why> {
     fits(carry, play, 0.0, frame)?;
     let (fastest, most) = peaks(play, carry);
-    for joint in 0..5 {
-        let allowed = (crate::moves::FASTEST[joint] * SPEED_SHARE).max(own.0[joint] * 1.1);
-        if fastest[joint] > allowed {
+    for ((fast, limit), alone) in fastest.iter().zip(crate::moves::FASTEST).zip(own.0) {
+        if *fast > (limit * SPEED_SHARE).max(alone * 1.1) {
             return Err(Why::Speed);
         }
     }
@@ -629,36 +646,28 @@ mod tests {
                 [0, 0, 0, (230.0 * x) as i16, (200.0 * x) as i16]
             })
             .collect();
-        let (mut with, mut without) = (None, None);
-        for lead in [0u16, 40] {
-            let base = [
-                BASE[0],
-                BASE[1],
-                BASE[2],
-                BASE[3] - 120 + lead,
-                BASE[4] - 100 + lead,
-            ];
-            let over = [BASE[0], BASE[1], BASE[2], base[3] + 40, base[4] + 40];
-            let worst_plain = cog::worst_frame(base, &arm_up).1;
-            let worst_led = cog::worst_frame(over, &arm_up).1;
-            if lead == 0 {
-                without = Some((worst_plain, worst_led));
-            } else {
-                with = Some((worst_plain, worst_led));
-            }
-        }
-        // Whatever the geometry, the look-ahead takes the worse of the two.
-        let (a, b) = without.unwrap();
-        let framed = frame(
-            [BASE[0], BASE[1], BASE[2], BASE[3] - 120, BASE[4] - 100],
-            REACH,
-        );
-        let verdict = fade_for([0.0; 5], [0.0; 5], &play(arm_up, 50), &framed);
-        let worst = a.max(b);
+        let base = [BASE[0], BASE[1], BASE[2], BASE[3] - 120, BASE[4] - 100];
+        let framed = frame(base, REACH);
+        let verdict = fade_for([0.0; 5], [0.0; 5], &play(arm_up.clone(), 50), &framed);
+        // Whatever the geometry, the look-ahead takes the worst of the leads,
+        // either way.
+        let worst = LEADS
+            .iter()
+            .map(|(ls, le)| {
+                let led = [
+                    base[0],
+                    base[1],
+                    base[2],
+                    (f32::from(base[3]) + ls) as u16,
+                    (f32::from(base[4]) + le) as u16,
+                ];
+                cog::worst_frame(led, &arm_up).1
+            })
+            .fold(0.0, f64::max);
         assert_eq!(
             verdict.is_ok(),
             worst <= cog::CLIP_MM * TIP_SHARE,
-            "{a:.1} {b:.1} {verdict:?} {with:?}"
+            "{worst:.1} {verdict:?}"
         );
     }
 }

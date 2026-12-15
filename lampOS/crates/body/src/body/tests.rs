@@ -23877,3 +23877,509 @@ fn a_name_call_ends_a_blended_gesture() {
         .collect();
     assert_no_jump(&won, ms(10_000), "call");
 }
+
+/// What [`blend_steps`] sees each step: when, the gesture playing, the head's
+/// goals, the arm's, the stand and whether a hand is said.
+type Beat = (
+    Duration,
+    Option<&'static str>,
+    [u16; 3],
+    [u16; 2],
+    f32,
+    bool,
+);
+
+/// A standing lamp at energy `level`, stopped at `stop_at`, with `asks` over
+/// its gesture (one per step, as the body is told them) and the flags `flags`
+/// gives at each moment (held, limp, a hand, reads to miss).
+fn blend_steps(
+    limits: Limits,
+    level: u8,
+    stop_at: Duration,
+    asks: Vec<ReplaceAsk>,
+    mut flags: impl FnMut(Duration) -> Asked,
+) -> (BodyReport, Fated, Vec<Beat>) {
+    let (mut lamp, mut clock) = folded(stop_at);
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    lamp.may_take_hold = true;
+    let time = clock.time.clone();
+    let seen_at = clock.time.clone();
+    let mut asks = VecDeque::from(asks);
+    let (mut fates, mut seen) = (Vec::new(), Vec::new());
+    let report = run_told(
+        &mut lamp,
+        &mut clock,
+        limits,
+        Some(HOME),
+        Some(standing(100, 60)),
+        None,
+        || Some((Mood::Reading, 60)),
+        move || {
+            let base = Asked {
+                energy: level,
+                ..flags(time.get())
+            };
+            match asks.front() {
+                Some((at, clip, by, replace)) if time.get() >= *at => {
+                    let asked = Asked {
+                        gesture: Some(*clip),
+                        replace: replace.is_some(),
+                        lively: false,
+                        ..base
+                    };
+                    let told = (asked, *by, replace.and_then(Source::new));
+                    asks.pop_front();
+                    told
+                }
+                _ => (base, Priority::Conversation, None),
+            }
+        },
+        |glimpse| {
+            fates.extend(glimpse.gesture_fates);
+            seen.push((
+                seen_at.get(),
+                glimpse.gesture,
+                glimpse.goals,
+                glimpse.arm_goals,
+                glimpse.stand,
+                glimpse.hand,
+            ));
+        },
+    );
+    (report, fates, seen)
+}
+
+/// The steps as [`assert_no_jump`] takes them.
+fn won(seen: &[Beat]) -> Vec<Won> {
+    seen.iter()
+        .map(|step| (step.0, step.1, step.2, step.3, step.4))
+        .collect()
+}
+
+/// When `name` first plays in `seen`.
+fn began(seen: &[Beat], name: &str) -> Duration {
+    seen.iter().find(|step| step.1 == Some(name)).unwrap().0
+}
+
+/// The limits of a blend test: arbitration on, and the energy stretch to
+/// `ceiling` counts a second when one is given.
+fn blend_limits(ceiling: Option<u16>) -> Limits {
+    Limits {
+        arbitration: true,
+        energy: ceiling.is_some(),
+        servo_speed: ceiling.unwrap_or(1_000),
+        ..gesture_limits()
+    }
+}
+
+/// POINT 1, two gestures asked at one moment while the first is on its way
+/// home. The body is told one ask a step (`asked()` is called once a step), so
+/// "the same step" is two consecutive ones: the first (B) is taken and
+/// blended at once, and the second (C) finds B playing and not yet on its way
+/// home, so it is dropped (`another gesture plays` without arbitration, busy
+/// with it, as an equal rank does not take over). What happened: B taken,
+/// blends.taken == 1, no fall back, C dropped, no goal jumps.
+#[test]
+fn two_gestures_asked_at_once_on_the_way_home_take_the_first_and_drop_the_second() {
+    let ms = Duration::from_millis;
+    let (a, b, c) = (
+        handed_clip("same-a", 100),
+        handed_clip("same-b", -60),
+        handed_clip("same-c", 80),
+    );
+    for arbitration in [true, false] {
+        let asks = vec![
+            (ms(8_000), a, Priority::Skill, None),
+            (ms(10_400), b, Priority::Skill, None),
+            (ms(10_400), c, Priority::Skill, None),
+        ];
+        let (report, fates, seen, _) = replace_run(arbitration, asks, 20);
+        assert_eq!(
+            (
+                report.blends.taken,
+                report.blends.fell_back,
+                report.blends.cut
+            ),
+            (1, 0, 0),
+            "{arbitration} {:?}",
+            report.blends
+        );
+        assert!(fates.contains(&("same-b", "taken: it plays")), "{fates:?}");
+        let dropped = fates
+            .iter()
+            .any(|fate| fate.0 == "same-c" && fate.1.starts_with("dropped"));
+        assert!(dropped, "{arbitration} {fates:?}");
+        assert!(seen.iter().all(|step| step.1 != Some("same-c")));
+        let won: Vec<Won> = seen
+            .iter()
+            .map(|step| (step.0, step.1, step.2, step.3, 1.0))
+            .collect();
+        assert_no_jump(&won, ms(8_000), "same step");
+    }
+}
+
+/// POINT 2, one clock. `hand_over_real` is the clip's own `hand_over_at_ms`
+/// as it is played: 2000 ms with no stretch, and longer in proportion to the
+/// clip's stretched duration with a ceiling.
+#[test]
+fn the_hand_over_point_is_in_real_time_at_the_stretch() {
+    let clip = handed_clip("real-time", 140);
+    assert_eq!(
+        crate::blend::hand_over_real(clip, None),
+        Some(Duration::from_millis(2_000))
+    );
+    let ceiling = Some(50.0);
+    let (own, played) = (clip.duration_us(), clip.duration_within_us(ceiling));
+    assert!(
+        played > own * 3 / 2,
+        "the fixture must stretch: {own} {played}"
+    );
+    let want = Duration::from_millis(2_000).mul_f64(played as f64 / own as f64);
+    assert_eq!(crate::blend::hand_over_real(clip, ceiling), Some(want));
+    assert!(crate::blend::past_hand_over(clip, ceiling, want));
+    assert!(!crate::blend::past_hand_over(
+        clip,
+        ceiling,
+        want - Duration::from_millis(1)
+    ));
+    // A move that said none has none.
+    let bare: &'static Clip = Box::leak(Box::new(Clip {
+        name: "real-time-bare",
+        step_ms: 100,
+        frames: Box::leak(vec![[0; 5]; 3].into_boxed_slice()),
+    }));
+    assert_eq!(crate::blend::hand_over_real(bare, ceiling), None);
+}
+
+/// POINT 2, the body takes the same clock under the energy stretch at each
+/// level: a gesture asked 0.1 s after `hand_over_real` of the one playing is
+/// blended (the first is `handed on`), and one asked 0.3 s before it is not,
+/// but dropped as before.
+#[test]
+fn a_hand_over_is_taken_by_the_stretched_clock_at_every_energy_level() {
+    let ms = Duration::from_millis;
+    for level in 1..=3u8 {
+        for ceiling in [50u16, 100] {
+            let limits = blend_limits(Some(ceiling));
+            let (a, b) = (handed_clip("clock-a", 140), handed_clip("clock-b", -90));
+            let probe = vec![(ms(8_000), a, Priority::Skill, None)];
+            let (_, _, alone) = blend_steps(limits, level, ms(40_000), probe, |_| Asked::default());
+            let start = began(&alone, "clock-a");
+            let real = crate::blend::hand_over_real(a, Some(f32::from(ceiling))).unwrap();
+            assert!(real > ms(2_000), "{level} {ceiling}: {real:?}");
+            for (shift, handed) in [(100i64, true), (-300, false)] {
+                let at = if handed {
+                    start + real + ms(100)
+                } else {
+                    start + real - ms(300)
+                };
+                let asks = vec![
+                    (ms(8_000), a, Priority::Skill, None),
+                    (at, b, Priority::Skill, None),
+                ];
+                let (report, fates, seen) =
+                    blend_steps(limits, level, ms(40_000), asks, |_| Asked::default());
+                let why = format!("level {level} ceiling {ceiling} shift {shift}");
+                assert_eq!(
+                    fates.contains(&("clock-a", crate::moves::HANDED_ON)),
+                    handed,
+                    "{why} {fates:?}"
+                );
+                if handed {
+                    assert!(fates.contains(&("clock-b", "taken: it plays")), "{why}");
+                    assert_eq!(report.blends.taken, 1, "{why} {:?}", report.blends);
+                    assert_no_jump(&won(&seen), ms(8_000), &why);
+                } else {
+                    let dropped = fates
+                        .iter()
+                        .any(|fate| fate.0 == "clock-b" && fate.1.starts_with("dropped"));
+                    assert!(dropped, "{why} {fates:?}");
+                    assert_eq!(report.blends.taken, 0, "{why}");
+                }
+            }
+        }
+    }
+}
+
+/// A blend begun over A, B asked 0.1 s after A's way home began; the flags
+/// are the test's.
+fn blended_steps(
+    limits: Limits,
+    asks_b_at: Duration,
+    stop_at: Duration,
+    flags: impl FnMut(Duration) -> Asked,
+) -> (BodyReport, Fated, Vec<Beat>) {
+    let (a, b) = (handed_clip("blend-a", 100), handed_clip("blend-b", -60));
+    let asks = vec![
+        (Duration::from_secs(8), a, Priority::Skill, None),
+        (asks_b_at, b, Priority::Skill, None),
+    ];
+    blend_steps(limits, 1, stop_at, asks, flags)
+}
+
+/// When B is asked in [`blended_steps`]: 0.1 s after A's way home began.
+fn asked_b_at(limits: Limits) -> Duration {
+    let a = handed_clip("blend-a", 100);
+    let probe = vec![(Duration::from_secs(8), a, Priority::Skill, None)];
+    let (_, _, alone) = blend_steps(limits, 1, Duration::from_secs(30), probe, |_| {
+        Asked::default()
+    });
+    began(&alone, "blend-a") + Duration::from_millis(2_100)
+}
+
+/// POINT 3a, blind while a blend plays: three reads missed on purpose 0.6 s
+/// into B stand the carry and the clip still together (both clocks), so no
+/// goal jumps, B ends in the same step, the blind steps later in time, and the
+/// goals of each step after it are the run's with no miss, step for step.
+#[test]
+fn a_miss_in_the_middle_of_a_blend_holds_the_carry_and_the_clip_together() {
+    let limits = blend_limits(None);
+    let ask = asked_b_at(limits);
+    let miss = ask + Duration::from_millis(600);
+    let (_, _, clean) = blended_steps(limits, ask, Duration::from_secs(30), |_| Asked::default());
+    let mut asked = false;
+    let (report, fates, missed) = blended_steps(limits, ask, Duration::from_secs(30), move |now| {
+        let due = !asked && now >= miss;
+        asked |= due;
+        Asked {
+            missed_by_test: if due { 3 } else { 0 },
+            ..Asked::default()
+        }
+    });
+    assert_eq!(report.missed_reads, 3, "{report:?}");
+    assert_eq!(report.blends.taken, 1, "{:?}", report.blends);
+    assert_eq!(report.gestures_dropped, 0);
+    assert!(fates.contains(&("blend-b", "taken: it plays")), "{fates:?}");
+    assert!(
+        !fates.iter().any(|fate| fate.1.contains("missed")),
+        "{fates:?}"
+    );
+    assert_no_jump(&won(&missed), Duration::from_secs(8), "blind in a blend");
+    let last = |seen: &[Beat]| seen.iter().rposition(|s| s.1 == Some("blend-b")).unwrap();
+    // The clock the clip and the carry share stood still while blind: the same
+    // step ends it, the wall time of that step is the blind steps later.
+    let late = missed[last(&missed)].0 - clean[last(&clean)].0;
+    assert_eq!(last(&missed), last(&clean), "the same step ends it");
+    assert!(late >= TICK * 2 && late <= TICK * 4, "ended {late:?} late");
+    // Past the miss, the goals of each step are the clean run's, step for step.
+    let from = missed.iter().position(|s| s.0 >= miss).unwrap();
+    for index in from..last(&clean) + 5 {
+        let (now, then) = (missed[index].2, clean[index].2);
+        for joint in 0..3 {
+            assert!(
+                now[joint].abs_diff(then[joint]) <= 6,
+                "{index} {joint}: {now:?} against {then:?}"
+            );
+        }
+    }
+}
+
+/// B asked in [`blended_steps`] with one read missed in the step before.
+fn blended_with_a_blind_ask() -> (BodyReport, Fated, Vec<Beat>) {
+    let limits = blend_limits(None);
+    let ask = asked_b_at(limits);
+    let miss = ask - Duration::from_millis(20);
+    let mut asked = false;
+    blended_steps(limits, ask, Duration::from_secs(30), move |now| {
+        let due = !asked && now >= miss;
+        asked |= due;
+        Asked {
+            missed_by_test: u8::from(due),
+            ..Asked::default()
+        }
+    })
+}
+
+/// POINT 3b, a gesture asked while a read is missed does not begin as a
+/// blend: no blend is taken, the ease plays with no jump (a step or more with
+/// nothing playing), then B plays.
+#[test]
+fn a_gesture_asked_while_a_read_is_missed_is_eased_to_and_not_blended() {
+    let (report, fates, seen) = blended_with_a_blind_ask();
+    assert_eq!(report.missed_reads, 1, "{report:?}");
+    assert_eq!(report.blends.taken, 0, "{:?}", report.blends);
+    assert!(
+        fates.contains(&("blend-a", crate::moves::HANDED_ON)),
+        "{fates:?}"
+    );
+    assert!(fates.contains(&("blend-b", "taken: it plays")), "{fates:?}");
+    assert_no_jump(&won(&seen), Duration::from_secs(8), "blind ask");
+    let (a, b) = (
+        seen.iter().rposition(|s| s.1 == Some("blend-a")).unwrap(),
+        seen.iter().position(|s| s.1 == Some("blend-b")).unwrap(),
+    );
+    assert!(b > a + 1, "{a} {b}");
+    assert!(seen[a + 1..b].iter().all(|s| s.1.is_none()));
+}
+
+/// POINT 3b, as the blend code says it: a blend asked blind is counted
+/// `fell_back` and said `a motor reading was missed`.
+#[test]
+fn a_gesture_asked_while_a_read_is_missed_is_counted_as_fallen_back() {
+    let (report, _, _) = blended_with_a_blind_ask();
+    assert_eq!(
+        (report.blends.taken, report.blends.fell_back),
+        (0, 1),
+        "{:?}",
+        report.blends
+    );
+    assert_eq!(
+        report.blends.last,
+        Some(("blend-b", "a motor reading was missed"))
+    );
+}
+
+/// Runs the same event twice, once with B alone and once with B laid over A
+/// on its way home, the event 0.6 s after B began: `(event, plain, blended)`,
+/// each `(fates, steps)`.
+#[allow(clippy::type_complexity)]
+fn same_event_twice(
+    limits: Limits,
+    flags_for: impl Fn(Duration) -> Box<dyn FnMut(Duration) -> Asked>,
+) -> (Duration, (Fated, Vec<Beat>), (Fated, Vec<Beat>)) {
+    let ask = asked_b_at(limits);
+    let event = ask + Duration::from_millis(600);
+    let stop_at = Duration::from_secs(30);
+    let (a, b) = (handed_clip("blend-a", 100), handed_clip("blend-b", -60));
+    let plain = vec![(ask, b, Priority::Skill, None)];
+    let both = vec![
+        (Duration::from_secs(8), a, Priority::Skill, None),
+        (ask, b, Priority::Skill, None),
+    ];
+    let (_, plain_fates, plain_seen) = blend_steps(limits, 1, stop_at, plain, flags_for(event));
+    let (report, fates, seen) = blend_steps(limits, 1, stop_at, both, flags_for(event));
+    assert_eq!(report.blends.taken, 1, "{:?}", report.blends);
+    assert_eq!(began(&plain_seen, "blend-b"), began(&seen, "blend-b"));
+    (event, (plain_fates, plain_seen), (fates, seen))
+}
+
+/// The fates said of B, which the two runs must say alike.
+fn of_b(fates: &Fated) -> Fated {
+    fates
+        .iter()
+        .filter(|fate| fate.0 == "blend-b")
+        .copied()
+        .collect()
+}
+
+/// The first step from `event` on with no gesture playing.
+fn gone_at(seen: &[Beat], event: Duration) -> usize {
+    seen.iter()
+        .position(|s| s.0 >= event && s.1.is_none())
+        .unwrap()
+}
+
+/// POINT 4, stop 0.6 s into B: a plain gesture and a blended one end in the
+/// same step (nothing plays two steps after the stop is seen), with the same
+/// fates for B, and no goal jumps.
+#[test]
+fn stop_in_the_middle_of_a_blend_acts_as_on_a_plain_gesture() {
+    let limits = blend_limits(None);
+    let ask = asked_b_at(limits);
+    let event = ask + Duration::from_millis(600);
+    let stop = |ev: Duration| -> (Duration, (Fated, Vec<Beat>)) {
+        let (a, b) = (handed_clip("blend-a", 100), handed_clip("blend-b", -60));
+        let asks = vec![
+            (Duration::from_secs(8), a, Priority::Skill, None),
+            (ask, b, Priority::Skill, None),
+        ];
+        let (report, fates, seen) = blend_steps(limits, 1, ev, asks, |_| Asked::default());
+        assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+        assert_eq!(report.blends.taken, 1, "{:?}", report.blends);
+        (ev, (fates, seen))
+    };
+    let (_, (fates, seen)) = stop(event);
+    let plain = vec![(ask, handed_clip("blend-b", -60), Priority::Skill, None)];
+    let (report, plain_fates, plain_seen) =
+        blend_steps(limits, 1, event, plain, |_| Asked::default());
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert_eq!(began(&plain_seen, "blend-b"), began(&seen, "blend-b"));
+    let (here, there) = (gone_at(&seen, event), gone_at(&plain_seen, event));
+    assert_eq!(here, there, "the step it is gone in");
+    assert!(seen[here].0 <= event + TICK * 2, "{:?}", seen[here]);
+    assert!(seen[here..].iter().all(|s| s.1.is_none()));
+    assert_eq!(of_b(&fates), of_b(&plain_fates));
+    assert_no_jump(&won(&seen), Duration::from_secs(8), "stop in a blend");
+    assert_no_jump(&won(&plain_seen), Duration::from_secs(8), "stop, plain");
+}
+
+/// POINT 4, a hand (the test input's, `held_by_test`) 0.6 s into B: a plain
+/// gesture and a blended one end by it in the same step, `ended: by a hand`,
+/// eased out with no jump.
+#[test]
+fn a_hand_in_the_middle_of_a_blend_acts_as_on_a_plain_gesture() {
+    let limits = Limits {
+        give_way: Some(GiveWay::Return),
+        ..blend_limits(None)
+    };
+    let hand = |event: Duration| -> Box<dyn FnMut(Duration) -> Asked> {
+        Box::new(move |now| Asked {
+            held_by_test: now >= event && now < event + Duration::from_secs(4),
+            ..Asked::default()
+        })
+    };
+    let (event, (plain_fates, plain), (fates, seen)) = same_event_twice(limits, hand);
+    let (here, there) = (gone_at(&seen, event), gone_at(&plain, event));
+    assert_eq!(here, there, "the step it is gone in");
+    assert!(seen[here..].iter().all(|s| s.1.is_none()));
+    assert_eq!(of_b(&fates), of_b(&plain_fates));
+    assert!(
+        fates.contains(&("blend-b", crate::moves::ENDED_BY_HAND)),
+        "{fates:?}"
+    );
+    assert_no_jump(&won(&seen), Duration::from_secs(8), "hand in a blend");
+    assert_no_jump(&won(&plain), Duration::from_secs(8), "hand, plain");
+    assert_eq!(
+        seen.iter().map(|s| s.5).collect::<Vec<_>>(),
+        plain.iter().map(|s| s.5).collect::<Vec<_>>(),
+        "the hand is said in the same steps"
+    );
+}
+
+/// POINT 4, a lease let go (and a limp base) 0.6 s into B: as on a plain
+/// gesture, and as the existing statement of the code has it, neither ends
+/// it; B plays on to its end in the same step in both, no goal jumps.
+#[test]
+fn a_lease_let_go_in_the_middle_of_a_blend_acts_as_on_a_plain_gesture() {
+    let limits = blend_limits(None);
+    type Flags = Box<dyn FnMut(Duration) -> Asked>;
+    let let_go = |event: Duration| -> Flags {
+        Box::new(move |now| Asked {
+            held: now < event,
+            ..Asked::default()
+        })
+    };
+    let limp = |event: Duration| -> Flags {
+        Box::new(move |now| Asked {
+            held: true,
+            limp: (event..event + Duration::from_millis(1_200)).contains(&now),
+            ..Asked::default()
+        })
+    };
+    let kept = |_: Duration| -> Flags {
+        Box::new(|_| Asked {
+            held: true,
+            ..Asked::default()
+        })
+    };
+    let end = |seen: &[Beat]| seen.iter().rposition(|s| s.1 == Some("blend-b")).unwrap();
+    let (_, (_, kept_plain), (kept_fates, kept_seen)) = same_event_twice(limits, kept);
+    for (name, flags) in [("let go", let_go as fn(Duration) -> Flags), ("limp", limp)] {
+        let (event, (plain_fates, plain), (fates, seen)) = same_event_twice(limits, flags);
+        assert_eq!(end(&seen), end(&plain), "{name}: the step it ends in");
+        assert_eq!(
+            end(&seen),
+            end(&kept_seen),
+            "{name}: as with the lease kept"
+        );
+        assert_eq!(end(&plain), end(&kept_plain), "{name}");
+        assert!(
+            seen[end(&seen)].0 > event + Duration::from_secs(1),
+            "{name}"
+        );
+        assert_eq!(of_b(&fates), of_b(&plain_fates), "{name}");
+        assert_eq!(of_b(&fates), of_b(&kept_fates), "{name}");
+        assert_no_jump(&won(&seen), Duration::from_secs(8), name);
+    }
+}

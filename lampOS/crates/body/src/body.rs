@@ -8482,7 +8482,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     blend_wanted = blend_wanted
                         || (ended_old
                             && from_outside(clip)
-                            && upright
+                            && stood_still
                             && !was_yielding
                             && rising <= 0.0
                             && paused.is_none()
@@ -8595,7 +8595,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 began_woke = Some(pending_woke);
             }
             if pending.is_some()
-                && !(upright && !yielding)
+                && (!upright || yielding)
                 && now.saturating_sub(since) >= GESTURE_WAIT
             {
                 pending = None;
