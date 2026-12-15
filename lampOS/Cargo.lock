@@ -2872,6 +2872,7 @@ dependencies = [
  "lamp-controls",
  "lamp-ipc",
  "lamp-msgs",
+ "lamp-robot-file",
  "serde",
  "serde_json",
 ]
