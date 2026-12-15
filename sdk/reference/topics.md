@@ -662,9 +662,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `lamp_msgs/MoodState` v1 · **Kind** latest · **Rate** at least every 1 s; each good for 2.5 s · **Seen** none in 4 s
 
-The lamp's mood, from lamp-mood (mood.md), with the optional `familiar`, `breath` and `felt`; `felt`, what the lamp felt, which a face read can start (a smile, someone low), never reaches a client: the bridge takes it out of every state it sends (#1671).
-
-The lamp's mood, from lamp-mood (mood.md), with the optional `familiar`, `breath` and `felt`. `mood_topics()` lists it
+The lamp's mood, from lamp-mood (mood.md), with the optional `familiar`, `breath` and `felt`; `felt`, what the lamp felt, which a face read can start (a smile, someone low), never reaches a client: the bridge takes it out of every state it sends (#1671). `mood_topics()` lists it
 
 Fields of `MoodState` (`crates/msgs/src/mood.rs`):
 
@@ -5425,6 +5423,7 @@ Fields of `UpdateStatus` (`crates/msgs/src/lib.rs`):
 | `round` | object, see [`UpdateRound`](#type-updateround) (may be absent) | — | The round under way (#5473), for the app's Software update screen: only while `now` is not `idle`, else absent. |
 | `engines` | object of object, see [`EngineInstall`](#type-engineinstall) (may be absent) | — | The agents (engines) the lamp's Harness has, by name (#6240): only said by lamp-update. |
 | `refused` | object, see [`UpdateRefused`](#type-updaterefused) (may be absent) | — | The newest build the lamp refused (put back and not tried again) that is newer than the one it runs (#6266), so the app can say that an update is blocked, and why, and offer a retry. |
+| `retry` | object, see [`UpdateRetry`](#type-updateretry) (may be absent) | — | — |
 
 Example values (made up from the type, not from a lamp):
 
@@ -5436,6 +5435,7 @@ Example values (made up from the type, not from a lamp):
   },
   "now": "example",
   "last": {
+    "cause": "skill_incompatible",
     "outcome": "example",
     "sequence": 1,
     "at_unix_ms": 1,
@@ -5474,6 +5474,11 @@ Example values (made up from the type, not from a lamp):
     "sequence": 1,
     "reason": "example",
     "at_unix_ms": 1
+  },
+  "retry": {
+    "sequence": 1,
+    "cause": "example",
+    "attempts": 1
   }
 }
 ```
@@ -6285,11 +6290,24 @@ One round's end.
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
+| `cause` | one of `skill_incompatible`, `part_unwell`, `cut_short`, `self_unconfirmed`, `other` (may be absent) | — | Why the attempt stopped, independent of the phase in `reason`. |
 | `outcome` | string | — | — |
 | `sequence` | integer (may be absent) | — | — |
 | `at_unix_ms` | integer | ms since 1970 | — |
 | `reason` | string (may be absent) | — | For a round that refused, failed, rolled back, was unreachable or found no quiet moment, a fixed name for where it stopped, one of `UpdateResult::REASONS`: never the reason's text, which may carry… |
 | `started_at_unix_ms` | integer (may be absent) | ms since 1970 | When the round began, its `checking`, in Unix milliseconds. |
+
+<a id="type-updateretry"></a>
+
+### `UpdateRetry`
+
+Installation attempts for a target put back after a failed start.
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `sequence` | integer | — | — |
+| `cause` | string | — | — |
+| `attempts` | integer | — | — |
 
 <a id="type-updateround"></a>
 

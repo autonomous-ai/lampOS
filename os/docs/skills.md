@@ -60,10 +60,12 @@ eyes' `LAMP_PRESENCE=on`, [presence.md](presence.md)), `name/heard`,
 `controls/touch`, `controls/gesture`,
 `ears/level`, `ears/sudden`, `air/state`, `schedule/due`, `tasks/status`,
 `body/joint_states`, `body/hand`, `light/state`, `policy/decisions`,
-`lamp/pause`, `mood/state` (its `felt`, what the lamp felt, only while the
-face-expressions yes is kept, since a smile or someone low starts it;
-without it `lamp-skills` takes `felt` out and the skill gets the rest,
-`MoodState::for_skills`, #1671). A skill never reads `humans/seems`.
+`lamp/pause`, `mood/state` (its `felt`, what the lamp felt, only with the
+face-expressions yes, by the same rule as `pitch` and `looking`: a kept yes,
+or no file on a lamp where noticing is on by default, as the product's is;
+a smile or someone low starts it, so without the yes `lamp-skills` takes
+`felt` out and the skill gets the rest, `MoodState::for_skills`, #1671).
+A skill never reads `humans/seems` (`NEVER_READ`).
 
 Declared for #6543 (cloud perception), with no publisher yet:
 `humans/doing` (seconds since a drink, eating or a stretch was seen this
@@ -3383,11 +3385,12 @@ core = []       # a core skill's alone (kind = "core"): its core-only grants
   what it lacks: `lamp-skills: not loaded: /var/lib/lampOS/skills/x: not
   permitted: a [[while]] reads voice/state, and voice/state is not in
   [permissions] topics`. A topic in `NEVER_READ` is no skill's to read,
-  whatever it lists (#7267). There are four: `tasks/step`, an agent's
+  whatever it lists (#7267). There are five: `tasks/step`, an agent's
   steps ([tasks.md](tasks.md), "An agent's steps"); `voice/decision`, the
   tools a turn called for what was said; `lamp/did`, what the lamp did and
-  why (#7757); and `voice/exchange`, a turn's exchange with the model, its
-  tools in order and its stages' times (#9211). Since #9211 none of them
+  why (#7757); `voice/exchange`, a turn's exchange with the model, its
+  tools in order and its stages' times (#9211); and `humans/seems`, how the
+  near face seems, read on the lamp for Mood (#1671). Since #9211 none of them
   carries words on the bus: a step's and an exchange's words go only to
   lamp-peek's own socket in monitor mode ([peek.md](peek.md)). The
   steps, decisions and exchanges are shown only on the owner's dev
@@ -10720,6 +10723,16 @@ A once-a-day trigger whose watch is reset after it had begun holding says once
 `<trigger> watch reset after N s: <why>`, where why is `stopped holding: <topic> <field> no longer <value>`
 (or `<field> no longer rising` for a rise), `went silent: nothing held it on <topic> for N s, past its N s`,
 `left its window HH:MM–HH:MM` or `no trusted local moment`. A watch that never held says nothing.
+A trigger that reads what stays on the lamp (`Trigger::reads_what_stays_on_the_lamp`:
+`mood/state`'s `felt`, as the feelings skill's `glad`, `lively` and `low` do) is said
+`trigger` in these lines, as one with no name, and its watch reset says
+`what it reads stays on the lamp` for its why: `skills/events` leaves the lamp through
+the developer kit's bridge, and `low chance dropped` would tell a laptop the lamp felt
+low (#1671). The `Done` of a run such a trigger held names none of its moves or
+gestures: `move low-droop: told the body` is said `move: told the body`, and the name
+said alone, in why the body held one back, is said `it` (`pai_skills::unsaid_moves`).
+A move whose run no such trigger held keeps its name.
+Test: `crates/skills/tests/it/felt_unsaid.rs`.
 A due chance any other gate drops or holds back, for every trigger kind,
 says one journal line naming the gate (#2602; on lamp-52e6 two Welcome
 back runs were lost with nothing said): `lamp-skills: <skill> not run:

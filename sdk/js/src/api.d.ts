@@ -143,8 +143,6 @@ export declare const topics: {
   readonly humans_hands_wanted: Topic<"humans/hands/wanted", HandsWanted>;
   /** How the person at the desk has sat over the current window (#6543): `window_s`, the time the window stands for, in every value said, at most 3600 (lamp-seen's: the oldest kept sample's age plus 30… */
   readonly humans_posture: Topic<"humans/posture", HumanPosture>;
-  /** How the near face seems: `kind` `positive`, `negative` or `unsure`, and a `confidence` from 0 to 1. */
-  readonly humans_seems: Topic<"humans/seems", HumanSeems>;
   /** How the whole lamp is: the worst level, one sentence, every part that has reported with its level, message and age, worst first, and the parts that are expected and never reported */
   readonly lamp_health: Topic<"lamp/health", Health>;
   /** `online` true, false or absent (nobody knows), `from` the part whose link said so, `down_for_s` while offline */
@@ -191,7 +189,7 @@ export declare const topics: {
   readonly mic2_sleep_audio: Topic<"mic2/sleep_audio", { audio: Audio; pcm_b64: string }>;
   /** A kept add-on's mood for `lamp-mood` (#2530): a clock stamp, the add-on, energy within ±0.1, warmth from 0 to 0.1, and `until_us` at most 10 minutes after the stamp. */
   readonly mood_nudge: Topic<"mood/nudge", MoodNudge>;
-  /** The lamp's mood, from lamp-mood (mood.md), with the optional `familiar`, `breath` and `felt`. */
+  /** The lamp's mood, from lamp-mood (mood.md), with the optional `familiar`, `breath` and `felt`; `felt`, what the lamp felt, which a face read can start (a smile, someone low), never reaches a client:… */
   readonly mood_state: Topic<"mood/state", MoodState>;
   /** The lamp's name was heard in what its microphone hears: how sure the listener was, from 0 to 1, and how many milliseconds before this was sent the name began. */
   readonly name_heard: Topic<"name/heard", NameHeard>;
@@ -701,9 +699,6 @@ export type HumanFamiliar = { level?: FamiliarLevel | null };
 /** How the person has sat over the current window: the time it stands for, the share of its samples read as bad, and the region that was most often bad. */
 export type HumanPosture = { window_s: number; bad_share: number; region: PostureRegion };
 
-/** One read of the near face. */
-export type HumanSeems = { kind: SeemsKind; confidence: number; from?: SeemsReader };
-
 /** Where the camera's newest picture is (`camera/image`). */
 export type ImageRef = { path: string; width: number; height: number; encoding: string; stamp: number };
 
@@ -898,12 +893,6 @@ export type ScheduleDue = { stamp: ClockStamp; store_id: string; revision: numbe
 /** One pending occurrence, without the person's reminder text. */
 export type ScheduleNotice = { id: number; delivery: number; due_unix_ms: number; late_by_ms?: number | null; late: boolean };
 
-/** `positive` (happy), `negative` (low, cross, afraid), or `unsure`: no kind held most of the read. */
-export type SeemsKind = "positive" | "negative" | "unsure";
-
-/** Which reader said it: FER+ (`lamp-eyes --seems`, for the measure on our own lamps only) or Google's Blendshape V2 (`--seems-blendshapes`, the product's). */
-export type SeemsReader = "fer_plus" | "blendshapes";
-
 /** What showed someone at the lamp. */
 export type SeenBy = "face" | "voice";
 
@@ -1046,6 +1035,9 @@ export type Unprompted = { never: boolean; not_before_minute?: number | null; no
 /** A build, by its sequence on the channel and its commit. */
 export type UpdateBuild = { sequence: number; commit: string };
 
+/** Only these fixed decision codes may cross the update boundary. */
+export type UpdateCause = "skill_incompatible" | "part_unwell" | "cut_short" | "self_unconfirmed" | "other";
+
 /** The app's Check for update (`update/check`, #4153): lamp-cloud asks `lamp-update serve` for its next round now instead of after its wait. */
 export type UpdateCheck = { retry?: number | null; now?: boolean | null };
 
@@ -1053,13 +1045,16 @@ export type UpdateCheck = { retry?: number | null; now?: boolean | null };
 export type UpdateRefused = { sequence: number; reason: string; at_unix_ms: number };
 
 /** One round's end. */
-export type UpdateResult = { outcome: string; sequence?: number | null; at_unix_ms: number; reason?: string | null; started_at_unix_ms?: number | null };
+export type UpdateResult = { cause?: UpdateCause | null; outcome: string; sequence?: number | null; at_unix_ms: number; reason?: string | null; started_at_unix_ms?: number | null };
+
+/** Installation attempts for a target put back after a failed start. */
+export type UpdateRetry = { sequence: number; cause: string; attempts: number };
 
 /** A round under way (#5473): when it began (its `checking`), when the step `now` names began, and the build it is going to, once the round has read it from the channel and found it newer (absent befo… */
 export type UpdateRound = { started_at_unix_ms: number; step_started_at_unix_ms: number; target?: UpdateBuild | null; waiting?: string | null; asked?: string | null };
 
 /** What lamp-update is doing and last did (`update/status`, #2194), for the app's Lamp 2 page through lamp-cloud. */
-export type UpdateStatus = { running?: UpdateBuild | null; now: string; last?: UpdateResult | null; harness?: HarnessInstall | null; round?: UpdateRound | null; engines?: Record<string, EngineInstall> | null; refused?: UpdateRefused | null };
+export type UpdateStatus = { running?: UpdateBuild | null; now: string; last?: UpdateResult | null; harness?: HarnessInstall | null; round?: UpdateRound | null; engines?: Record<string, EngineInstall> | null; refused?: UpdateRefused | null; retry?: UpdateRetry | null };
 
 /** What the check found for one part. */
 export type Verdict = "pass" | "not_fitted" | "not_checked" | "fail";

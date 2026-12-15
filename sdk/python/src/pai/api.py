@@ -150,8 +150,6 @@ class topics:
     """Whether anyone wants a hand looked for: `true` while a paired computer's `look` at `hand` stands, `false` when it ends; the eyes look for a hand only while it is true"""
     humans_posture = Topic("humans/posture")
     """How the person at the desk has sat over the current window (#6543): `window_s`, the time the window stands for, in every value said, at most 3600 (lamp-seen's: the oldest kept sample's age plus 30…"""
-    humans_seems = Topic("humans/seems")
-    """How the near face seems: `kind` `positive`, `negative` or `unsure`, and a `confidence` from 0 to 1."""
     lamp_health = Topic("lamp/health")
     """How the whole lamp is: the worst level, one sentence, every part that has reported with its level, message and age, worst first, and the parts that are expected and never reported"""
     lamp_online = Topic("lamp/online")
@@ -199,7 +197,7 @@ class topics:
     mood_nudge = Topic("mood/nudge")
     """A kept add-on's mood for `lamp-mood` (#2530): a clock stamp, the add-on, energy within ±0.1, warmth from 0 to 0.1, and `until_us` at most 10 minutes after the stamp."""
     mood_state = Topic("mood/state")
-    """The lamp's mood, from lamp-mood (mood.md), with the optional `familiar`, `breath` and `felt`."""
+    """The lamp's mood, from lamp-mood (mood.md), with the optional `familiar`, `breath` and `felt`; `felt`, what the lamp felt, which a face read can start (a smile, someone low), never reaches a client:…"""
     name_heard = Topic("name/heard")
     """The lamp's name was heard in what its microphone hears: how sure the listener was, from 0 to 1, and how many milliseconds before this was sent the name began."""
     name_near = Topic("name/near")

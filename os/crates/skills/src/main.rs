@@ -1452,6 +1452,7 @@ fn serve(
         unplug: RefCell::default(),
         made: RefCell::default(),
         lively: RefCell::default(),
+        unsaid: RefCell::default(),
         energy: Cell::new(1),
         tasks: RefCell::new(Tasks {
             of: HashMap::new(),
@@ -1750,6 +1751,15 @@ fn serve(
                     .iter()
                     .filter(|skill| skill.triggers.iter().any(|trigger| trigger.lively))
                     .map(|skill| skill.name.clone())
+                    .collect();
+                *runner.unsaid.borrow_mut() = skills
+                    .iter()
+                    .map(|skill| {
+                        let triggers = skill.triggers.iter();
+                        let unsaid =
+                            triggers.map(pai_skills::Trigger::reads_what_stays_on_the_lamp);
+                        (skill.name.clone(), unsaid.collect())
+                    })
                     .collect();
                 // A pushed skill's folder is the developer folder's. A fixed
                 // write's too, when it runs through the lamp's agent.
@@ -2215,7 +2225,16 @@ impl Runs {
             match engine.still(&run, clock::now_us()) {
                 Some(calls) if !calls.is_empty() => {
                     let skill = run.skill.clone();
-                    let begun = start(run.skill, calls, run.held, &mut self.busy, out, runner);
+                    let unsaid = runner.unsaid(&run);
+                    let begun = start(
+                        run.skill,
+                        calls,
+                        run.held,
+                        unsaid,
+                        &mut self.busy,
+                        out,
+                        runner,
+                    );
                     self.begun.insert(skill, begun);
                     return;
                 }
@@ -2249,7 +2268,16 @@ fn start_or_queue(
         // say began is kept for when it is done ([`Runs::unsaid`]).
         let starts = !runs.busy.contains(&run.skill);
         let skill = run.skill.clone();
-        let begun = start(run.skill, calls, run.held, &mut runs.busy, out, runner);
+        let unsaid = runner.unsaid(&run);
+        let begun = start(
+            run.skill,
+            calls,
+            run.held,
+            unsaid,
+            &mut runs.busy,
+            out,
+            runner,
+        );
         if starts {
             runs.begun.insert(skill, begun);
         }
@@ -2309,6 +2337,11 @@ struct Runner {
     /// The skills with a `lively` trigger, as of the last load, and the
     /// energy level last read (#6893, the energy level; else 1).
     lively: RefCell<HashSet<String>>,
+    /// By skill, as of the last load, which of its triggers read what stays
+    /// on the lamp (#1671, `Trigger::reads_what_stays_on_the_lamp`): a run
+    /// one of them held says its moves with no name on `skills/events`
+    /// ([`pai_skills::unsaid_moves`]).
+    unsaid: RefCell<HashMap<String, Vec<bool>>>,
     energy: Cell<u8>,
     /// The skills with a `do.task` (#6305), as of the last load, and where
     /// their tasks are handed over.
@@ -2878,6 +2911,20 @@ fn mark_signs(watching: &mut Watching, out: &mut Publisher, now_us: u64) -> Outs
 }
 
 impl Runner {
+    /// Whether `run` was held by a trigger that reads what stays on the lamp
+    /// (#1671): its `Done` names no move. A run no trigger held (a tool's,
+    /// one its owner asked for by voice, an end) keeps its moves' names.
+    fn unsaid(&self, run: &Run) -> bool {
+        run.from.as_ref().is_some_and(|(at, _)| {
+            self.unsaid
+                .borrow()
+                .get(&run.skill)
+                .and_then(|triggers| triggers.get(*at))
+                .copied()
+                .unwrap_or(false)
+        })
+    }
+
     /// The sockets for a run of `skill`, held to what it may use.
     fn sockets_for(&self, skill: &str) -> Sockets {
         let mut sockets = self.sockets.clone();
@@ -2962,10 +3009,13 @@ fn unix_ms() -> u64 {
 /// Starts one run of `skill`, unless its last is still under way.
 /// Starts a run on its own thread: what it gives says when its body and
 /// light have been made (or the run is over), for a call's answer to wait on.
+/// With `unsaid` (its trigger reads what stays on the lamp, [`Runner::unsaid`])
+/// its `Done` names no move ([`pai_skills::unsaid_moves`]).
 fn start(
     skill: String,
     calls: Vec<Call>,
     held: Option<String>,
+    unsaid: bool,
     busy: &mut HashSet<String>,
     out: &mut Publisher,
     runner: &Runner,
@@ -3221,6 +3271,11 @@ fn start(
             (glows.as_ref(), asks_body),
             (made, end),
         );
+        let why = if unsaid {
+            pai_skills::unsaid_moves(&why, &calls)
+        } else {
+            why
+        };
         let _ = finished.send(SkillEvent {
             skill,
             stage: SkillStage::Done,
@@ -3646,6 +3701,7 @@ fn run_now_call(
         .iter()
         .any(|call| matches!(call, Call::Words(words) if words.exact));
     let _ = reply.send(json!({ "ran": skill, "says": says }));
+    let unsaid = runner.unsaid(&run);
     for event in run.events {
         publish(out, event);
     }
@@ -3653,7 +3709,15 @@ fn run_now_call(
     if asked_aloud {
         pai_skills::task::named_ask(&skill);
     }
-    let _ = start(run.skill, run.calls, run.held, &mut runs.busy, out, runner);
+    let _ = start(
+        run.skill,
+        run.calls,
+        run.held,
+        unsaid,
+        &mut runs.busy,
+        out,
+        runner,
+    );
     pai_skills::task::forget_named_ask(&skill);
 }
 
@@ -3989,6 +4053,7 @@ fn tool_call(
     if !looks {
         let _ = reply.send(told.clone());
     }
+    let unsaid = runner.unsaid(&run);
     for event in run.events {
         publish(out, event);
     }
@@ -4039,7 +4104,7 @@ fn tool_call(
         if asked_aloud {
             pai_skills::task::named_ask(&skill);
         }
-        let made = start(run.skill, made, None, busy, out, runner);
+        let made = start(run.skill, made, None, unsaid, busy, out, runner);
         // Taken by its task's hand-over as it began; one the start never
         // reached goes now, never left for a later run of the skill.
         pai_skills::task::forget_named_ask(&skill);
@@ -7991,6 +8056,7 @@ mod tests {
             }),
             proposals: None,
             lively: RefCell::default(),
+            unsaid: RefCell::default(),
             energy: Cell::new(1),
         };
         // A window from this minute, two long: a minute's turn stays in it.
@@ -9454,6 +9520,7 @@ mod tests {
             unplug: RefCell::default(),
             made: RefCell::default(),
             lively: RefCell::default(),
+            unsaid: RefCell::default(),
             energy: Cell::new(1),
             tasks: RefCell::default(),
             local_time: None,
@@ -9906,6 +9973,7 @@ mod tests {
                     unplug: RefCell::default(),
                     made: RefCell::default(),
                     lively: RefCell::default(),
+                    unsaid: RefCell::default(),
                     energy: Cell::new(1),
                     tasks: RefCell::default(),
                     local_time: None,
@@ -9955,6 +10023,7 @@ mod tests {
                         light("warm"),
                     ],
                     None,
+                    false,
                     &mut HashSet::new(),
                     &mut out,
                     &runner,
@@ -10096,6 +10165,7 @@ mod tests {
             unplug: RefCell::default(),
             made: RefCell::default(),
             lively: RefCell::default(),
+            unsaid: RefCell::default(),
             energy: Cell::new(1),
             tasks: RefCell::new(tasks),
             local_time: None,
@@ -10119,6 +10189,7 @@ mod tests {
             "study".into(),
             vec![task()],
             None,
+            false,
             &mut HashSet::new(),
             &mut out,
             &runner,
@@ -10157,6 +10228,7 @@ mod tests {
             unplug: RefCell::default(),
             made: RefCell::default(),
             lively: RefCell::default(),
+            unsaid: RefCell::default(),
             energy: Cell::new(1),
             tasks: RefCell::default(),
             local_time: None,
@@ -10207,6 +10279,7 @@ mod tests {
             unplug: RefCell::default(),
             made: RefCell::default(),
             lively: RefCell::default(),
+            unsaid: RefCell::default(),
             energy: Cell::new(1),
             tasks: RefCell::default(),
             local_time: None,
