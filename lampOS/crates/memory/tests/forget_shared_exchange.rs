@@ -1,4 +1,4 @@
-//! #3113 (the third reviewer's probe on #3127): with `LAMP_MEMORY_FORGET_ALL`'s
+//! #3113 (the third reviewer's probe on #3127): with forget-all's
 //! sources, a kept thing remembered in a conversation carries that
 //! conversation's exchanges, and an observation the tidy pass took from the
 //! same exchange cites it as evidence. Forgetting one of them takes the
@@ -50,7 +50,7 @@ impl Drop for Scratch {
 
 /// Twelve's conversation: the colour said, the wedding remembered with the
 /// conversation's exchange as `remember_from` gives it under
-/// `LAMP_MEMORY_FORGET_ALL`, then the colour noticed from that exchange.
+/// forget-all, then the colour noticed from that exchange.
 /// The ids of the exchange, the wedding and the colour.
 fn conversation(store: &mut Days, mai: &Person) -> (u64, u64, u64) {
     let said = store

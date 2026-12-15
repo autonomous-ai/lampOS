@@ -126,7 +126,7 @@ window.LampFeatures = {
       "title": "Forget everything",
       "source": "crates/voice/src/remember.rs",
       "line": 3989,
-      "availability": "LAMP_MEMORY_SOCKET (product: configured); LAMP_MEMORY_FORGET_ALL (product: on); registry conditions and runtime readiness also apply.",
+      "availability": "LAMP_MEMORY_SOCKET (product: configured); forget-all always on with the Days memory; registry conditions and runtime readiness also apply.",
       "trigger": "on_demand"
     },
     {

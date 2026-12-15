@@ -853,7 +853,7 @@ impl Days {
 
     /// [`Self::remember`], with the exchanges of the conversation it came up
     /// in (`from`, the person's own, at most 64): forgetting it then removes
-    /// them too (#1693, `LAMP_MEMORY_FORGET_ALL`).
+    /// them too (#1693).
     pub fn remember_from(
         &mut self,
         person: &Person,
@@ -4648,7 +4648,7 @@ fn forget_in(
     // scope beside theirs, is not evidence either.
     //
     // The evidence goes, but nothing goes because it derives from the
-    // evidence (#3113): with `LAMP_MEMORY_FORGET_ALL` a kept thing's
+    // evidence (#3113): with forget-all a kept thing's
     // sources are its conversation's exchanges, so one exchange can be
     // the evidence of the colour and a source of the wedding, and of
     // other things noticed in it. Forgetting the colour took the wedding;
@@ -5073,7 +5073,7 @@ pub(crate) fn descendants(db: &Connection, expiry: Option<&str>) -> Result<()> {
     } else {
         // A forget: a kept thing goes only when it is named (the doomed rows
         // this walk starts from, with their versions), never because it
-        // derives from a doomed row (#3113). With `LAMP_MEMORY_FORGET_ALL` a
+        // derives from a doomed row (#3113). With forget-all a
         // kept thing's sources are its conversation's exchanges, so a named
         // exchange would take every kept thing said in its conversation. Its
         // link to the exchange goes by the foreign key, as on expiry. Nor

@@ -1,6 +1,6 @@
 //! #1693: forgetting that reaches everything, through Voice's production
 //! Days client against the real socket and store, with
-//! `LAMP_MEMORY_FORGET_ALL` on for this test process. All content is
+//! forget-all on for this test process. All content is
 //! synthetic; no provider, credentials, hardware or network are involved.
 use lamp_gemini::ToolCall;
 use lamp_memory::{
@@ -419,7 +419,7 @@ fn listed(socket: &std::path::Path, person: &str) -> Vec<String> {
     texts
 }
 
-/// #3113, Twelve's c0a4 run with `LAMP_MEMORY_FORGET_ALL` on (the third reviewer's
+/// #3113, Twelve's c0a4 run with forget-all on (the third reviewer's
 /// P1 on #3127): in one conversation the colour is said, the wedding is
 /// kept (with that conversation's exchange as its source), and the observe
 /// pass notices the colour from the same exchange. "Forget my favourite

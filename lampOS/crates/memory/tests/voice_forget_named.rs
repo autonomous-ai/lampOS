@@ -1,7 +1,6 @@
 //! #3113: a `forget` that names a thing, through Voice's production Days
 //! client and its guard (`named_forget_with`) against the real socket and
-//! store, on the product's switches: `LAMP_MEMORY_FORGET_ABOUT` and
-//! `LAMP_MEMORY_FORGET_ALL` off in this test process. All content is
+//! store, as in the product, with forget-about and forget-all on. All content is
 //! synthetic; no provider, credentials, hardware or network are involved.
 use lamp_gemini::ToolCall;
 use lamp_memory::{
@@ -13,7 +12,7 @@ use lamp_memory::{
     tidy::{Category, Output, Proposal},
 };
 use lamp_voice::remember::{
-    Carry, DaysClient, FORGET, REMEMBER, forget_about_on, forget_all_on, named_forget_with,
+    Carry, DaysClient, FORGET, REMEMBER, named_forget_with, switch_forget_about, switch_forget_all,
 };
 use lamp_voice::{app_context::now_ms, local_time::system, remember::dates};
 use serde_json::{Value, json};
@@ -49,6 +48,7 @@ impl Fixture {
     /// scope and an observation kept of it by the observe pass's own
     /// `tidy_apply`, from one exchange of synthetic words.
     fn new(name: &str, noticed: &[(Option<&str>, &str)]) -> Self {
+        assert!(switch_forget_about(true) && switch_forget_all(true));
         let root = std::env::temp_dir().join(format!("lamp-mfn-{}-{name}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         DirBuilder::new().mode(0o700).create(&root).unwrap();
@@ -171,7 +171,6 @@ fn forget(client: &DaysClient, said: &str, person: Option<&str>, carry: &Carry) 
 /// removes that keep. In English and in Vietnamese.
 #[test]
 fn a_forget_that_names_a_thing_removes_only_it_and_never_the_newest_kept_line() {
-    assert!(!forget_about_on() && !forget_all_on());
     for (name, colour, wedding, said, after, gone) in [
         (
             "en",
