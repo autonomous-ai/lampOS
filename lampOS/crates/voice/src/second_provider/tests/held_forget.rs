@@ -1900,7 +1900,7 @@ async fn face_forget_context_held_yes_discards_the_entire_next_request() {
 }
 
 /// Cutting an admitted forget while its runner waits must not carry an
-/// earlier recall round into the empty line's resumed model request.
+/// earlier recall round into a fresh request after the cut.
 async fn cut_during_forget_discards_recalled_round(name: &'static str, held: bool) {
     let question = if held {
         "What do you know about me?"
@@ -1913,7 +1913,7 @@ async fn cut_during_forget_discards_recalled_round(name: &'static str, held: boo
     if held {
         heard.push(Ok("Yes.".to_owned()));
     }
-    heard.push(Ok(String::new()));
+    heard.push(Ok("What time is it now?".to_owned()));
     let mut chats = vec![
         vec![
             Ok(ChatEvent::ToolCalls(vec![call(
@@ -2035,7 +2035,7 @@ async fn cut_during_forget_discards_recalled_round(name: &'static str, held: boo
     loop {
         let event = tokio::time::timeout(Duration::from_secs(2), engine.next())
             .await
-            .expect("the empty line's resumed turn finishes");
+            .expect("the new spoken request finishes");
         if matches!(event, ProviderOutput::TurnComplete { request: done, .. } if done == resumed) {
             break;
         }

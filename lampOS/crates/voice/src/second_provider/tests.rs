@@ -9461,7 +9461,7 @@ async fn a_skills_note_for_its_picture_goes_once_with_its_look_turn() {
             [
                 Ok("Where are my keys?".to_owned()),
                 Ok("Where is my phone?".to_owned()),
-                Ok("Never mind.".to_owned()),
+                Ok("What time is it?".to_owned()),
             ]
             .into(),
         ),
@@ -9471,7 +9471,7 @@ async fn a_skills_note_for_its_picture_goes_once_with_its_look_turn() {
                 said("By the mug."),
                 said("A desk."),
                 looked(),
-                said("All right."),
+                said("Three o’clock."),
                 said("Nothing there."),
             ]
             .into(),
@@ -16177,12 +16177,7 @@ async fn a_mid_story_hold_on_with_an_ask_is_not_told_to_only_stop() {
         false,
     )
     .await;
-    assert_eq!(
-        stop[0][stop[0].len() - 2],
-        Message::system(crate::cut_in_told::NOTE),
-        "{:?}",
-        stop[0]
-    );
+    assert!(stop.is_empty(), "a bare interruption ends playback locally");
 }
 
 /// #7285 w2: the same cut-in ask over a story went with no call about 35
@@ -16227,7 +16222,7 @@ async fn a_line_begun_over_the_lamps_answer_is_told_it_cut_in() {
     let cut_in = Message::system(crate::cut_in_told::NOTE);
     let stopped = Message::system(crate::provider_worker::STOPPED_NOTE);
     let told = asked_with(
-        "Okay, that is enough",
+        "What happens next?",
         |engine| engine.telling_cut_ins(true),
         start_marked(1, true, false, false),
         false,
@@ -16235,9 +16230,9 @@ async fn a_line_begun_over_the_lamps_answer_is_told_it_cut_in() {
     )
     .await;
     assert_eq!(told[0][told[0].len() - 2], cut_in, "{:?}", told[0]);
-    assert_eq!(told[0].last(), Some(&Message::user("Okay, that is enough")));
+    assert_eq!(told[0].last(), Some(&Message::user("What happens next?")));
     let off = asked_with(
-        "Okay, that is enough",
+        "What happens next?",
         |engine| engine,
         start_marked(1, true, false, false),
         false,
@@ -16246,7 +16241,7 @@ async fn a_line_begun_over_the_lamps_answer_is_told_it_cut_in() {
     .await;
     assert!(!off[0].contains(&cut_in), "{:?}", off[0]);
     let quiet = asked_with(
-        "Okay, that is enough",
+        "What happens next?",
         |engine| engine.telling_cut_ins(true),
         start_marked(1, false, false, false),
         false,
@@ -16255,7 +16250,7 @@ async fn a_line_begun_over_the_lamps_answer_is_told_it_cut_in() {
     .await;
     assert!(!quiet[0].contains(&cut_in), "{:?}", quiet[0]);
     let after_stop = asked_with(
-        "Okay, that is enough",
+        "What happens next?",
         |engine| engine.telling_cut_ins(true),
         start_marked(1, true, true, false),
         false,
@@ -16308,15 +16303,6 @@ async fn a_stop_said_over_the_lamps_answer_is_answered_without_the_model() {
         .await;
         assert!(asked.is_empty(), "{stop}: {asked:?}");
     }
-    let off = asked_with(
-        "Stop them.",
-        |engine| engine.telling_cut_ins(true),
-        start_marked(1, true, false, false),
-        false,
-        false,
-    )
-    .await;
-    assert_eq!(off.len(), 1, "{off:?}");
     let quiet = asked_with(
         "Stop them.",
         |engine| engine,
@@ -16357,15 +16343,15 @@ async fn a_stop_said_over_the_lamps_answer_closes_the_conversation() {
     assert!(asked.is_empty(), "{asked:?}");
     assert!(crate::thread::THREAD.lock().unwrap().closed_at().is_some());
     *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
-    let off = asked_with(
-        "Stop them.",
+    let negated = asked_with(
+        "Don't stop.",
         |engine| engine.telling_cut_ins(true),
         start_marked(1, true, false, false),
         false,
         false,
     )
     .await;
-    assert_eq!(off.len(), 1, "{off:?}");
+    assert_eq!(negated.len(), 1, "{negated:?}");
     assert!(crate::thread::THREAD.lock().unwrap().closed_at().is_none());
     *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
 }
@@ -17044,9 +17030,10 @@ async fn a_stop_over_or_just_after_the_answer_gets_the_one_line() {
         assert!(!asked(stop, true, None).await, "{stop} over the answer");
         assert!(!asked(stop, false, second).await, "{stop} just after it");
     }
-    // No caller hold: these interruptions still go to the model (#4004).
+    // A bare interruption while speaking uses the local stop path.
     for words in ["Wait.", "Hold on.", "Quiet.", "Pause."] {
-        assert!(asked(words, true, None).await, "{words}");
+        assert!(!asked(words, true, None).await, "{words}");
+        assert!(asked(words, false, None).await, "{words} in quiet");
     }
     assert!(asked("Don't stop.", true, None).await);
     assert!(asked("Don't stop.", false, second).await);
@@ -17908,8 +17895,8 @@ async fn a_called_line_with_more_words_than_the_name_is_not_told_it_was_only_the
 async fn a_chat_begun_on_a_cut_ins_early_words_carries_its_note() {
     for (called, asked) in [(false, 1), (true, 2)] {
         let script = Arc::new(Script {
-            heard: Mutex::new([Ok("Okay, that is enough".to_owned())].into()),
-            early: Mutex::new([vec![net::Early::Words("okay that is enough".to_owned())]].into()),
+            heard: Mutex::new([Ok("What happens next?".to_owned())].into()),
+            early: Mutex::new([vec![net::Early::Words("what happens next".to_owned())]].into()),
             finish_after: Some(Duration::from_millis(400)),
             first_event_after: Some(Duration::from_millis(600)),
             chats: Mutex::new(
@@ -20038,10 +20025,9 @@ async fn prepared_music_calls_wait_for_final_admission_and_survive_only_matching
     }
 }
 
-/// Answering the old words for a held new line keeps ordinary tool behavior,
-/// but never lends that new request the old person's recording authority.
+/// A held request cannot continue a cancelled tool call or authorize a recording.
 #[tokio::test]
-async fn carried_words_answered_for_a_held_request_have_no_new_music_identity() {
+async fn a_held_request_never_restarts_a_music_call() {
     for (prefix_only, called) in [(false, false), (true, false), (true, true)] {
         let script = Arc::new(Script {
             heard: Mutex::new(
@@ -21350,7 +21336,7 @@ async fn misheard_hum_note_replaces_same_words_prepared_music_with_fresh_context
 /// A held successor can finish an older answer, but cannot inherit its
 /// pending Music capability or also ask the coordinator for a hum/retry.
 #[tokio::test]
-async fn carried_music_after_unclear_handoff_cancels_pending_call_without_another_unclear() {
+async fn unclear_music_handoff_cancels_the_pending_call_without_a_second_prompt() {
     use crate::not_speech::CUT_IN_FRAGMENT;
     struct Cancelled(Arc<tokio::sync::Notify>);
     impl Drop for Cancelled {
