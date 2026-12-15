@@ -2571,31 +2571,24 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 // A print due (a check, the sitter's print, someone being
                 // remembered) waits for a plain look, as a lifted look
                 // gives none (`dark::PrintDue`).
-                let due_at = Instant::now();
                 let look_us = pai_ipc::monotonic_us();
-                let due = match who.as_ref() {
-                    Some(who) if who.taking.is_some() => pai_eyes::dark::PrintDue::EveryLook,
-                    Some(who)
-                        if pai_eyes::who::recognise_due(who.looked_for, false, due_at)
-                            || who.new_face.due(who.looked_for, due_at)
-                            || pai_eyes::who::recognise_due_unsure(
-                                who.looked_for,
-                                who.held.unsure(),
-                                true,
-                                due_at,
-                            ) =>
-                    {
-                        pai_eyes::dark::PrintDue::Soon
-                    }
-                    _ if bus_out
+                let due = pai_eyes::dark::print_due(
+                    who.as_ref()
+                        .map(|who| pai_eyes::dark::Asking {
+                            taking: who.taking.is_some(),
+                            looked_for: who.looked_for,
+                            new_face: &who.new_face,
+                            unsure: who.held.unsure(),
+                            refound: who.refound,
+                            printed: &who.printed_ids,
+                        })
+                        .as_ref(),
+                    bus_out
                         .as_ref()
-                        .is_some_and(|bus| bus.activity_print_wanted(look_us)) =>
-                    {
-                        pai_eyes::dark::PrintDue::Soon
-                    }
-                    _ => pai_eyes::dark::PrintDue::No,
-                };
-                let (faces, lifted_look) = pai_eyes::dark::look(
+                        .is_some_and(|bus| bus.activity_print_wanted(look_us)),
+                    Instant::now(),
+                );
+                let (faces, made) = pai_eyes::dark::look(
                     &picture,
                     light,
                     due,
@@ -2607,6 +2600,15 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                         Some(npu) => npu.find(looked, |picture| detector.find(picture)),
                     },
                 );
+                // A plain try for a print that missed while the lift
+                // followed a face is passed over, as a frame not read: no
+                // "no face" for the gaze, no miss for the hold, no sitter
+                // lost (`dark::Made::PrintTryMissed`).
+                if made == pai_eyes::dark::Made::PrintTryMissed {
+                    quiet = true;
+                    return Ok(None);
+                }
+                let lifted_look = made == pai_eyes::dark::Made::Lifted;
                 faces
                     .map(|faces| {
                         // How open the largest face's mouth is (#720), how far apart

@@ -171,6 +171,9 @@ struct Recorded {
     path: Option<String>,
     #[serde(default)]
     taking: bool,
+    /// Made from the picture lifted (`dark::Made::Lifted`): no check.
+    #[serde(default)]
+    lifted: bool,
     #[serde(default)]
     dropped: u64,
 }
@@ -670,9 +673,7 @@ impl<'a> Replay<'a> {
             path: None,
             known: None,
             taking: recorded.taking,
-            // The replay looks at the frame as the camera made it, never
-            // lifted (`dark::Lift`).
-            lifted: false,
+            lifted: recorded.lifted,
             dropped: recorded.dropped,
         };
         // A frame that cannot be read is a look that made nothing.
@@ -727,10 +728,11 @@ impl<'a> Replay<'a> {
                 face.width,
             );
         }
-        if recorded.check.is_none() {
+        // A check, where the lamp made one; never on a lifted look, as the
+        // look loop makes none there (`dark::look`).
+        if recorded.check.is_none() || recorded.lifted {
             return;
         }
-        // A check, where the lamp made one.
         let followed = near_id
             .as_deref()
             .and_then(|id| id.strip_prefix('f')?.parse::<u32>().ok())
@@ -850,8 +852,18 @@ mod tests {
             check: None,
             path: None,
             taking,
+            lifted: false,
             dropped: 0,
         }
+    }
+
+    /// A recorded look says whether it was lifted; a recording made before
+    /// that reads as not.
+    #[test]
+    fn a_recorded_look_says_whether_it_was_lifted() {
+        let read = |line: &str| serde_json::from_str::<Recorded>(line).unwrap().lifted;
+        assert!(read(r#"{"look":1,"at_us":1,"at_unix_ms":1,"lifted":true}"#));
+        assert!(!read(r#"{"look":1,"at_us":1,"at_unix_ms":1}"#));
     }
 
     #[test]

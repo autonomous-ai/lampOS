@@ -849,13 +849,39 @@ mod tests {
         let mut at = from * S;
         while at < to * S {
             judge.looked(at, faces);
-            if judge.wants_print(at).is_some() {
+            // What the eyes ask before a look agrees with what is asked.
+            let wanted = judge.print_wanted(at);
+            if let Some(_index) = judge.wants_print(at) {
+                assert!(wanted, "at {at}");
                 lines.extend(judge.printed(at, print));
+            } else {
+                assert!(!wanted, "at {at}");
             }
             judge.now(at);
             at += S / 2;
         }
         lines
+    }
+
+    /// `print_wanted` asks nothing and says what `wants_print` would: the
+    /// sitter's print on the first look, none again for 20 s, none without
+    /// the recogniser.
+    #[test]
+    fn print_wanted_says_what_wants_print_would_and_asks_nothing() {
+        let mut judge = Judge::with_prints();
+        assert!(!judge.print_wanted(0), "no look yet");
+        judge.looked(0, &[SEATED]);
+        assert!(
+            judge.print_wanted(0) && judge.print_wanted(0),
+            "asking nothing"
+        );
+        assert!(judge.wants_print(0).is_some());
+        judge.printed(0, Some(&THEM));
+        judge.looked(S / 2, &[SEATED]);
+        assert!(!judge.print_wanted(S / 2));
+        assert_eq!(judge.wants_print(S / 2), None);
+        let plain = seated();
+        assert!(!plain.print_wanted(125 * S));
     }
 
     /// Sat 2 minutes, by face, as `SEATED`.

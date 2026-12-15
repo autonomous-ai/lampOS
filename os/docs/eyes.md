@@ -935,19 +935,30 @@ second row and column. In office light the camera holds it near 120.
     any face. No print is made from a lifted look: no recognition check, no
     remembering (`taking`) and no sitter's print. A lifted dark crop is not
     the face its person is known by, and "remember me" in the dark would
-    keep a dark print.
-  - **Recognition waits for a plain look, never for long** (`dark::PrintDue`).
-    While a check is due (each 2 s, a newly seen face, an unsure hold) or
-    the sitter's print is wanted, a plain look comes at least each half
-    second, lifted looks in between; while someone is being remembered,
-    every look is plain. A plain look that finds the face keeps the plain
-    picture, and the check runs on it; one that misses hands back to the
-    lift. So in a room dark enough that only the lift finds the face, the
-    face is followed but not named, as on the base, where it is not even
-    seen. The look loop's wiring is `dark::look`, tested with a fake
-    detector, and a `--record` look says `"lifted": true` when it was. Only faces at least 8% of the picture tall count
+    keep a dark print. Only faces at least 8% of the picture tall count
     from it: someone at the desk is about 20%, and the lift otherwise turns
     up specks of 4 to 5% in empty dark pictures.
+  - **Recognition waits for a plain look** (`dark::PrintDue`,
+    `dark::print_due`). A print is due for a check each 2 s, a newly seen
+    face, an unsure hold, a re-found id not yet printed
+    (`LAMP_FACE_REFOUND`), or the sitter's print. These are judged before
+    the look, from the last look's near face. While one is due and the lift
+    is on, a plain look is tried 2 s after the last plain look, and the
+    lifted looks follow the face in between, about eight in a row. While
+    someone is being remembered, every look is plain.
+  - A plain try that finds the face keeps the plain picture, and the check
+    runs on it.
+  - A plain try that misses while the lift was following a face is passed
+    over, as a frame not read (`dark::Made::PrintTryMissed`). Nothing is
+    told for it: no "no face" for the body's gaze, no miss for the hold, no
+    sitter lost. The next look is lifted again.
+  - So in a room dark enough that only the lift finds the face, the face
+    is followed, and a name already held stays held for as long as the
+    hold keeps it. No new check can name or confirm anyone there; on the
+    base the face is not even seen.
+  - The look loop's wiring is `dark::look`, tested with a fake detector. A
+    `--record` look says `"lifted": true` when it was lifted, and the
+    replay makes no check on one.
   - Each look is still one picture and one detector run, on the NPU or the
     CPU as before, in every `LAMP_EYES_NPU` mode. lamp-npu takes one
     `faces` run each 100 ms (more apart when warm), so asking it again for
@@ -1012,11 +1023,20 @@ second row and column. In office light the camera holds it near 120.
     than two looks with no face (each lets a held known person go) go from
     7, 19 and 12 to 6, 6 and 7. A lifted miss handing back to the plain
     picture drops no more sitters than the base.
-  - **Recognition** in the same runs, a check due each 2 s on a plain face
-    and the name lapsing 3 s after the last: the seconds the name had
-    lapsed, over 215 and 280 s at luma 25, 10 and 15, are 1/9, 11/15 and
-    5/15 against the base's 1/9, 8/16 and 5/16. Without the plain look a
-    print waits for, they were 152 to 272 s.
+  - **Recognition** in the same runs, with a check due each 2 s on a plain
+    face and the name lapsing 3 s after the last. Seconds the name had
+    lapsed, over 215 and 280 s:
+
+    | Mean luma | Branch | Base |
+    |---|---|---|
+    | 25 | 3 and 12 | 1 and 9 |
+    | 15, 3.5 times the noise | 10 and 19 | 5 and 16 |
+    | 10 | 13 and 25 | 8 and 16 |
+
+    The branch is worse than the base here, by 2 to 9 s. Where only the
+    lift finds the face, the base sees no face to name. Where the plain
+    picture still finds it, the 2 s between plain tries delays a check.
+    Without the plain try, the name lapsed for 152 to 272 s.
 
 ## Required face setup trial (#8971)
 

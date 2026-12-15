@@ -3198,6 +3198,13 @@ impl NewFace {
     pub fn checked(&mut self) {
         self.pending = false;
     }
+
+    /// The last look's near face, if it had one, with its passing id if it
+    /// had one: what the next look's asks are judged by before it is made
+    /// (`dark::print_due`).
+    pub fn last_near(&self) -> Option<Option<&str>> {
+        self.last.as_ref().map(|(id, _, _)| id.as_deref())
+    }
 }
 
 /// While the hold is unsure ([`Held::unsure`]) and a near face is seen, a
