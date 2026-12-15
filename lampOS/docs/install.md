@@ -3560,8 +3560,8 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      `XAI_API_KEY`, unset, so the forwarder answered it 401) and the
      title, turn-summary, recap and next-prompt calls (`title_refresh`,
      `turn_summary`, `session_recap`, `ui.prompt_suggestions` off;
-     `models.session_summary`, `prompt_suggestion`, `image_description`
-     name `lamp`), whose default is an xAI model the forwarder refuses 400.
+     `models.session_summary`, `prompt_suggestion`, `image_description`,
+     `web_search` name `lamp`; `image_gen` off), whose default is an xAI model the forwarder refuses 400.
      **The token is never put in
      `XAI_API_KEY`:** Grok sends that key to xAI (its global fallback and
      its model-list fetch), so the namespace unsets it and its old name
