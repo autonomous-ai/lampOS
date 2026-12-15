@@ -13,8 +13,8 @@ pub(crate) enum Speaker {
 }
 
 impl Speaker {
-    pub(crate) fn estimate(own_voice: bool, other_voice: bool, alone: bool) -> Self {
-        match (own_voice, other_voice, alone) {
+    pub(crate) fn estimate(own_voice: bool, other_voice: bool, in_view: bool) -> Self {
+        match (own_voice, other_voice, in_view) {
             (_, true, _) => Self::Room,
             (true, false, _) => Self::SeenSpeaking,
             (false, false, true) => Self::InView,

@@ -1700,6 +1700,7 @@ async fn cut_during_forget_discards_recalled_round(name: &'static str, held: boo
     let request = 5_878_100;
     engine.submit(start(request));
     engine.submit(audio(request, 1));
+    engine.submit(end(request));
     if name == crate::remember::FORGET {
         loop {
             let event = tokio::time::timeout(Duration::from_secs(2), engine.next())
@@ -1722,7 +1723,6 @@ async fn cut_during_forget_discards_recalled_round(name: &'static str, held: boo
         );
         return;
     }
-    engine.submit(end(request));
     let forgetting = if held {
         loop {
             let event = tokio::time::timeout(Duration::from_secs(2), engine.next())

@@ -23,6 +23,7 @@ pub(crate) const ASKS: &[&[&str]] = &[
     &["don't", "forget", "my"],
     &["do", "not", "forget", "that"],
     &["keep", "in", "mind", "that"],
+    &["keep", "that"],
     &["make", "a", "note", "that"],
     &["note", "that"],
 ];
@@ -155,6 +156,7 @@ mod tests {
             "Lamp. Remember that the plant by the window needs water on Fridays.",
             "Hey Lamp, please remember my sister's birthday is in May.",
             "Can you remember that I'm allergic to peanuts?",
+            "Can you keep that my car is in for service?",
             "Lamp, don't forget that I'm away on Monday.",
             "Okay, keep in mind that the cat is called Miso.",
             "Remember we're out of milk.",
@@ -177,6 +179,8 @@ mod tests {
             "I can't remember that song.",
             "Lamp, what do you remember?",
             "Remember that",
+            "Keep that",
+            "Can you keep that my car is in for service? Never mind.",
             // Taken back in the same line (reviewer-two's and Third's P2 on
             // #3463), in its own sentence or the same one.
             "Lamp, remember that I take my coffee black. Actually, do not save that.",

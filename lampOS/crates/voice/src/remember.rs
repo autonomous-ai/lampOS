@@ -2806,13 +2806,13 @@ pub fn tools_with(rules: bool) -> Vec<Tool> {
     }
     if role::on() {
         tools.extend(role::tools());
-        tools.retain(|tool| tool.name != FORGET_EVERYTHING);
-        for tool in &mut tools {
-            match tool.name.as_str() {
+    }
+    tools.retain(|tool| tool.name != FORGET_EVERYTHING);
+    for tool in &mut tools {
+        match tool.name.as_str() {
             REMEMBER => tool.description = "Save a fact only when the speaker explicitly asks. Use their words.".into(),
             FORGET => tool.description = "Identify one memory the speaker asks to forget. Use its recalled source_id or name the subject. Wait for confirmation before reporting deletion.".into(),
             _ => {}
-        }
         }
     }
     tools

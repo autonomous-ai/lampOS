@@ -9551,10 +9551,9 @@ async fn spoken(
                 estimate = Speaker::estimate(
                     crate::speaking_faces::seen_saying(&speakers, &person, pair.clone()),
                     someone_elses,
-                    one_face
-                        || (session_theirs
-                            && own_in_view
-                            && eyes.no_other_face_in_view(own_face, begun, finishing)),
+                    // A silent passerby does not displace the person being
+                    // tracked. Another speaker still takes the room path.
+                    one_face || (session_theirs && own_in_view),
                 );
                 one_face = estimate == Speaker::InView;
                 session_theirs &= estimate != Speaker::Room;

@@ -2040,8 +2040,8 @@ async fn an_off_camera_keep_just_after_her_face_left_is_carried_and_held_for_her
 /// alone, opens her conversation for a keep only: the car line's keep is
 /// carried, held, and written in her scope on her seen yes, while the line
 /// itself is told as the room's, never her context or thread. A second face in view
-/// at the opening (not named for her) or at the car line: no carry, the
-/// room's keep.
+/// at the opening or at the car line leaves the personal request unowned.
+/// A later yes cannot send it to either the room or her private memory.
 #[tokio::test]
 async fn a_keep_just_after_her_face_alone_opened_as_the_rooms_is_carried_for_her_yes() {
     let a = crate::remember::person_id("A");
@@ -2144,20 +2144,13 @@ async fn a_keep_just_after_her_face_alone_opened_as_the_rooms_is_carried_for_her
             .iter()
             .filter(|ask| ask["op"] == "remember")
             .collect();
-        assert_eq!(
-            kept.len(),
-            1,
-            "{what}: one keep reached the memory: {memory:?}"
-        );
-        assert!(
-            kept[0].to_string().contains("car is in for service"),
-            "{what}: the car line kept: {memory:?}"
-        );
-        assert_eq!(
-            kept[0]["person"] == json!(a),
-            expected == [Some(a.clone())],
-            "{what}: whose scope: {memory:?}"
-        );
+        if what == "s4-room-named" {
+            assert_eq!(kept.len(), 1, "{what}: one confirmed save: {memory:?}");
+            assert!(kept[0].to_string().contains("car is in for service"));
+            assert_eq!(kept[0]["person"], json!(a), "{what}: {memory:?}");
+        } else {
+            assert!(kept.is_empty(), "{what}: unowned personal save: {memory:?}");
+        }
         // Line 2's rounds (the keep and its ask) are never told A's context
         // or thread: a conversation opened only by a line named for her
         // carries the keep alone (Heron's P2 on #5448: her partner off
