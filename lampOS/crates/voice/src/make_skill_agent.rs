@@ -1962,12 +1962,8 @@ pub(crate) mod tests {
         let issues = "when I sit down at my desk, tell me how many open issues I have on Linear";
         let timer = "make a linear timer that dims the light over ten minutes";
         let none = || Some(Vec::new());
-        for on in [false, true] {
-            crate::make_no_cannot::set_on_here(Some(on));
-            assert_eq!(service_asked(issues, none), None);
-            assert_eq!(service_asked(timer, none), None);
-        }
-        crate::make_no_cannot::set_on_here(None);
+        assert_eq!(service_asked(issues, none), None);
+        assert_eq!(service_asked(timer, none), None);
         assert_eq!(service_hint(issues), Some("linear"));
         assert_eq!(service_hint("say my new issues at nine"), Some("github"));
         assert_eq!(service_hint(timer), Some("linear"));

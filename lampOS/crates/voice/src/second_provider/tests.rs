@@ -3,7 +3,7 @@ use super::*;
 
 mod action_claim;
 mod after_forget;
-mod agent_tasks_named;
+
 mod app_context_note;
 mod app_triggers_in_code;
 mod care_turn;
@@ -19,7 +19,7 @@ mod exchange_words;
 mod face_sticky;
 mod first_at_mark;
 mod follow_up_verdicts;
-mod forces_past_name;
+
 mod guest_words;
 mod held_consent;
 mod held_forget;
@@ -49,18 +49,18 @@ mod nudge_claim;
 mod pause_chat;
 mod pause_join;
 mod person_scope_seen;
-mod read_back_words;
+
 mod recall_line;
 mod remember_speaker;
 mod remove_words;
-mod round_one_forced;
+
 mod schedule_change;
 mod sent_write;
 mod setup_input;
 mod short_done;
 mod short_sound_name;
 mod skill_claim;
-mod skill_named_words;
+
 mod skill_yes_carry;
 mod split_make;
 mod stage_clocks_test;
@@ -1804,8 +1804,7 @@ fn a_hand_over_asked_by_voice_reaches_the_tasks_part_through_this_route() {
         directory: directory.clone(),
         target: crate::agent_tasks::DEFAULT_TARGET.into(),
         who: false,
-        lead_in: false,
-        asked: false,
+
         needs: None,
         staff_note: true,
         named_only: false,
@@ -1937,8 +1936,7 @@ fn a_new_request_right_after_the_news_is_told_the_note_and_handed_over() {
         directory: directory.clone(),
         target: crate::agent_tasks::DEFAULT_TARGET.into(),
         who: false,
-        lead_in: false,
-        asked: false,
+
         needs: None,
         staff_note: false,
         named_only: false,
@@ -2092,118 +2090,6 @@ async fn a_reply_right_after_the_news_is_told_the_note_and_answered() {
             .any(|message| message == &Message::system(worker::AFTER_NEWS_NOTE)),
         "{:?}",
         asked[2]
-    );
-}
-
-/// #8701, `LAMP_TASKS_AFTER_NEWS`: the messages this route asks round 1
-/// with, as it puts them together, are forced to `start_agent_task` for
-/// lamp-ee17's two asks of 27 Nov said right after the news, and not for
-/// the same asks on a line with no note, a follow-up about the news, or a
-/// short plain question after it.
-#[tokio::test]
-async fn new_work_right_after_the_news_is_forced_as_this_route_asks_it() {
-    let after_news = worker::after_news_asks();
-    let forced = |heard: &str, noted: bool| {
-        let heard = heard.to_owned();
-        async move {
-            let script = Arc::new(Script {
-                heard: Mutex::new([Ok(heard)].into()),
-                chats: Mutex::new(
-                    [
-                        vec![
-                            text("Claude Code says the report is done."),
-                            Ok(ChatEvent::Done),
-                        ],
-                        vec![text("Okay."), Ok(ChatEvent::Done)],
-                    ]
-                    .into(),
-                ),
-                ..Script::default()
-            });
-            let (engine, _, _) = scripted(script.clone());
-            let mut engine = engine.noting_after_news(Arc::new(move |request| {
-                (noted && request == 2).then_some(worker::AFTER_NEWS_NOTE)
-            }));
-            engine.submit(written(
-                1,
-                "(Nobody has spoken. News from work you handed over.)",
-            ));
-            assert_eq!(turn(&mut engine).await.last().unwrap(), "complete");
-            engine.submit(start(2));
-            engine.submit(audio(2, 1));
-            engine.submit(end(2));
-            assert_eq!(turn(&mut engine).await.last().unwrap(), "complete");
-            let asked = script.asked.lock().unwrap();
-            asked[1].clone()
-        }
-    };
-    for ask in [
-        "Hey Lamp, compare three robot vacuums under 300 dollars and tell me which to buy.",
-        "Hey Lamp, find this week's main AI news and summarise it in five points.",
-    ] {
-        let noted = forced(ask, true).await;
-        assert_eq!(
-            after_news(&noted).map(|forced| forced.name),
-            Some(crate::agent_tasks::START),
-            "{ask}: {noted:?}"
-        );
-        assert_eq!(after_news(&forced(ask, false).await), None, "{ask}");
-    }
-    for said in ["What did it say about Spain?", "What time is it?"] {
-        assert_eq!(after_news(&forced(said, true).await), None, "{said}");
-    }
-}
-
-/// #8701, the real miss on lamp-ee17 (try 3, read from its memory): right
-/// after the news, "find this week's main AI news and summarise it in five
-/// points" was answered with a spoken read-back and no call, so the person
-/// heard an offer with nothing prepared behind it. That reply names no agent
-/// or computer, so the read-back catch (`agent_tasks::speaks_a_read_back`,
-/// asked again) never fired. With `LAMP_TASKS_AFTER_NEWS` the round that
-/// reply answered is sent forced to `start_agent_task`: a service that keeps
-/// `tool_choice` cannot answer it in words alone.
-#[tokio::test]
-async fn the_spoken_offer_with_nothing_prepared_after_the_news_is_asked_forced() {
-    let ask = "Hey Lamp, find this week's main AI news and summarise it in five points.";
-    let offer = "I'll have the lamp research this week's main AI news and summarize it in five points. Shall I start it?";
-    assert!(!crate::agent_tasks::speaks_a_read_back(offer));
-    let script = Arc::new(Script {
-        heard: Mutex::new([Ok(ask.to_owned())].into()),
-        chats: Mutex::new(
-            [
-                vec![
-                    text("Claude Code says the report is done."),
-                    Ok(ChatEvent::Done),
-                ],
-                vec![text(offer), Ok(ChatEvent::Done)],
-            ]
-            .into(),
-        ),
-        ..Script::default()
-    });
-    let (engine, calls, _) = scripted(script.clone());
-    let mut engine = engine.noting_after_news(Arc::new(|request| {
-        (request == 2).then_some(worker::AFTER_NEWS_NOTE)
-    }));
-    engine.submit(written(
-        1,
-        "(Nobody has spoken. News from work you handed over.)",
-    ));
-    assert_eq!(turn(&mut engine).await.last().unwrap(), "complete");
-    engine.submit(start(2));
-    engine.submit(audio(2, 1));
-    engine.submit(end(2));
-    assert_eq!(turn(&mut engine).await.last().unwrap(), "complete");
-    // The scripted service ignores `tool_choice`, so nothing is called here;
-    // the round it answered was sent forced.
-    assert!(calls.lock().unwrap().is_empty());
-    let asked = script.asked.lock().unwrap();
-    assert_eq!(asked.len(), 2, "{asked:?}");
-    assert_eq!(
-        worker::after_news_asks()(&asked[1]).map(|forced| forced.name),
-        Some(crate::agent_tasks::START),
-        "{:?}",
-        asked[1]
     );
 }
 
@@ -8649,8 +8535,7 @@ fn a_yes_after_a_hand_over_on_this_route_starts_it() {
         directory: directory.clone(),
         target: crate::agent_tasks::DEFAULT_TARGET.into(),
         who: false,
-        lead_in: false,
-        asked: false,
+
         needs: None,
         staff_note: false,
         named_only: false,
@@ -9606,9 +9491,6 @@ async fn the_routes_own_look_tells_the_model_its_head_did_not_move() {
         )),
         "once"
     );
-    let told = super::worker::LOOK_CALL_NOTE;
-    assert!(told.contains("never moves your head"), "{told}");
-    assert!(told.contains("never say you turned"), "{told}");
     let tool = super::worker::look_tool().description;
     assert!(tool.contains("never moves your head"), "{tool}");
 }
@@ -10252,170 +10134,10 @@ fn a_looks_scope_and_hits_follow_the_asker_held_ones_get_none() {
     assert!(told["properties"]["told"].is_object());
 }
 
-/// `LAMP_LOOK_ASKED_ABOUT` (the look set's run on lamp-6baf, 7 Dec: 2 of 11
-/// colour and count questions looked): with the switch the look's
-/// description also names a question about a thing in view; off, it is
-/// the description as it was, word for word.
-#[test]
-fn the_look_asked_about_names_questions_about_a_thing_in_view() {
-    assert_eq!(
-        super::worker::look_description(false),
-        super::worker::LOOK_DESCRIPTION
-    );
-    let about = super::worker::look_description(true);
-    for words in [
-        "Look with your eye at what is in front of you",
-        "what colour it is",
-        "how many there are",
-        "what it says",
-        "what it costs",
-        "Never for looking something up on the web",
-        "never moves your head",
-    ] {
-        assert!(about.contains(words), "{words}: {about}");
-    }
-    assert_eq!(crate::look_told::ABOUT_ENVIRONMENT, "LAMP_LOOK_ASKED_ABOUT");
-}
-
 /// The sentence `LAMP_LOOK_ODD_WORDS` tells after the asked-about
 /// description, word for word as the offline replay ran it
 /// (`docs/verification/look-odd-words-replay-20261211`, its D).
 const ODD_WORDS_SENTENCE: &str = "Your ears garble words, so a question to you about this or these, how many there are, or what something says (a sign, a label, a code or password) is about what is in front of you even if a word in it is odd, unless what was just said names what it means: call it rather than ask what they mean, and call it again even if you looked a moment ago. Never say you can't see, read or know something in front of you without calling it first. Not for okay, yeah or other talk that asks you nothing.";
-
-/// `LAMP_LOOK_ODD_WORDS` with `LAMP_LOOK_ASKED_ABOUT` (lamp-6baf's look runs,
-/// 11 Dec: "Can you re this for me?", "how many are there?" answered
-/// without a look): the asked-about description, one space, then the
-/// sentence.
-#[test]
-fn the_look_odd_words_follow_the_asked_about_description_after_one_space() {
-    let on = super::worker::look_description_with(true, true);
-    assert!(on.ends_with(ODD_WORDS_SENTENCE), "{on}");
-    assert_eq!(
-        on,
-        format!(
-            "{} {ODD_WORDS_SENTENCE}",
-            super::worker::LOOK_DESCRIPTION_ASKED_ABOUT
-        )
-    );
-    assert_eq!(
-        super::worker::LOOK_ODD_WORDS_NOTE,
-        format!(" {ODD_WORDS_SENTENCE}")
-    );
-    assert_eq!(
-        crate::look_told::ODD_WORDS_ENVIRONMENT,
-        "LAMP_LOOK_ODD_WORDS"
-    );
-}
-
-/// `LAMP_LOOK_ODD_WORDS` without `LAMP_LOOK_ASKED_ABOUT` does nothing: the
-/// description as it was, byte for byte.
-#[test]
-fn the_look_odd_words_without_asked_about_leave_the_description_as_it_was() {
-    assert_eq!(
-        super::worker::look_description_with(false, true),
-        super::worker::LOOK_DESCRIPTION
-    );
-}
-
-/// `LAMP_LOOK_ODD_WORDS` off: each description byte for byte as
-/// [`super::worker::look_description`] gives it, with or without
-/// `LAMP_LOOK_ASKED_ABOUT`.
-#[test]
-fn the_look_odd_words_off_leave_each_description_as_it_was() {
-    assert_eq!(
-        super::worker::look_description_with(true, false),
-        super::worker::LOOK_DESCRIPTION_ASKED_ABOUT
-    );
-    assert_eq!(
-        super::worker::look_description_with(false, false),
-        super::worker::LOOK_DESCRIPTION
-    );
-}
-
-/// With `LAMP_LOOK_ODD_WORDS` and point-light offered, the look's
-/// description and the point-light note after it fit this route's bound
-/// for a description ([`super::MOST_DESCRIPTION_BYTES`]), and the look is
-/// taken whole.
-#[test]
-fn the_look_odd_words_with_the_point_light_note_fit_the_routes_bound() {
-    let mut look = super::worker::look_tool_with(true);
-    look.description = super::worker::look_description_with(true, true);
-    look.description.push_str(super::worker::POINT_LIGHT_NOTE);
-    assert!(
-        look.description.len() <= super::MOST_DESCRIPTION_BYTES,
-        "{}",
-        look.description.len()
-    );
-    assert!(
-        look.validate_within(super::MOST_DESCRIPTION_BYTES).is_ok(),
-        "{}",
-        look.description.len()
-    );
-}
-
-/// `LAMP_LOOK_ODD_WORDS` read by the look tool itself
-/// ([`super::worker::look_tool`] and [`super::worker::look_tool_with`],
-/// with and without its arguments), from the process's environment: in a
-/// child process a case, the switches set there and nowhere else. On with
-/// `LAMP_LOOK_ASKED_ABOUT` on, the asked-about description and the note;
-/// on with it off, the description as it was, byte for byte, so the two
-/// switches read in each other's place fail here.
-#[test]
-fn the_look_odd_words_are_read_through_the_look_tool() {
-    const CHILD: &str = "LAMP_TEST_LOOK_ODD_WORDS_THROUGH_THE_TOOL";
-    const NAME: &str = "second_provider::tests::the_look_odd_words_are_read_through_the_look_tool";
-    let about = crate::look_told::ABOUT_ENVIRONMENT;
-    let odd_words = crate::look_told::ODD_WORDS_ENVIRONMENT;
-    let expected = match std::env::var(CHILD).ok().as_deref() {
-        None => {
-            for case in ["with-asked-about", "without-asked-about"] {
-                let mut command = std::process::Command::new(std::env::current_exe().unwrap());
-                command
-                    .args(["--exact", NAME, "--nocapture", "--test-threads=1"])
-                    .env(CHILD, case)
-                    .env(odd_words, "on");
-                if case == "with-asked-about" {
-                    command.env(about, "on");
-                } else {
-                    command.env_remove(about);
-                }
-                let output = command.output().unwrap();
-                let said = format!(
-                    "{}\n{}",
-                    String::from_utf8_lossy(&output.stdout),
-                    String::from_utf8_lossy(&output.stderr)
-                );
-                assert!(output.status.success(), "{case}: {said}");
-                assert!(
-                    said.contains("1 passed"),
-                    "{case}: the child ran it: {said}"
-                );
-            }
-            return;
-        }
-        Some("with-asked-about") => {
-            assert!(crate::look_told::about_on() && crate::look_told::odd_words_on());
-            format!(
-                "{}{}",
-                super::worker::LOOK_DESCRIPTION_ASKED_ABOUT,
-                super::worker::LOOK_ODD_WORDS_NOTE
-            )
-        }
-        Some("without-asked-about") => {
-            assert!(!crate::look_told::about_on() && crate::look_told::odd_words_on());
-            super::worker::LOOK_DESCRIPTION.to_owned()
-        }
-        Some(case) => panic!("unknown case {case}"),
-    };
-    for told in [false, true] {
-        assert_eq!(
-            super::worker::look_tool_with(told).description,
-            expected,
-            "told {told}"
-        );
-    }
-    assert_eq!(super::worker::look_tool().description, expected);
-}
 
 /// A skill's answer's note for its picture: the words after "When the
 /// picture comes:", bounded and cut at a character's end; none without them.
@@ -20235,8 +19957,7 @@ async fn requested_audio_runner_preserves_news_until_engine_takes_out_its_key() 
                 directory: directory.path.clone(),
                 target: "office".into(),
                 who: false,
-                lead_in: false,
-                asked: false,
+
                 needs: None,
                 staff_note: false,
                 named_only: false,
@@ -26267,106 +25988,6 @@ async fn a_carried_look_s_price_is_asked_again_from_its_still() {
     );
 }
 
-/// The re-review's P3 on #9903: the route marks each turn it answers as a
-/// person's spoken line or not (`telling_spoken_turns`), so the look's force
-/// reads only a person's line: "What is this?" written by the lamp forces
-/// nothing, and the same words spoken are forced.
-#[tokio::test]
-async fn only_a_spoken_line_is_read_by_the_looks_force() {
-    let spoken = Arc::new(std::sync::atomic::AtomicBool::new(true));
-    let force = crate::look_asked::force(spoken.clone());
-    let asked = [Message::user("What is this?")];
-    let script = Arc::new(Script {
-        heard: Mutex::new([Ok("What is this?".to_owned())].into()),
-        chats: Mutex::new(
-            [
-                vec![text("A mug."), Ok(ChatEvent::Done)],
-                vec![text("A mug."), Ok(ChatEvent::Done)],
-            ]
-            .into(),
-        ),
-        ..Script::default()
-    });
-    let (engine, _, _) = scripted(script);
-    let mut engine = engine.telling_spoken_turns(spoken);
-    engine.submit(ProviderInput::Written {
-        search: false,
-        request: 1,
-        session: 1,
-        privacy_generation: 1,
-        text: "What is this?".into(),
-        look: false,
-        quoted: false,
-        look_of: None,
-    });
-    turn(&mut engine).await;
-    assert_eq!(force(&asked), None, "a turn the lamp wrote");
-    engine.retire_through(1);
-    engine.submit(start(2));
-    engine.submit(audio(2, 1));
-    engine.submit(end(2));
-    turn(&mut engine).await;
-    assert_eq!(
-        force(&asked).map(|forced| forced.name),
-        Some(LOOK_CALL),
-        "a person's line"
-    );
-}
-
-/// The third review's P2 on #9903: with `LAMP_SIMPLE_CALL` the line's words
-/// seldom name the lamp, so the route tells the look's force whether
-/// lamp-name heard the name as the line began (`knowing_the_name_led`), and
-/// the force passes over a leading word heard as another: "Palen. What is
-/// this?" is forced then, never otherwise.
-#[tokio::test]
-async fn the_name_heard_as_a_line_began_lets_the_looks_force_read_past_it() {
-    for led in [true, false] {
-        const LINE: &str = "Pelan. What is this?";
-        let spoken = Arc::new(std::sync::atomic::AtomicBool::new(true));
-        let force = crate::look_asked::force(spoken.clone());
-        let script = Arc::new(Script {
-            heard: Mutex::new([Ok(LINE.to_owned())].into()),
-            chats: Mutex::new([vec![text("A mug."), Ok(ChatEvent::Done)]].into()),
-            ..Script::default()
-        });
-        let (engine, _, _) = scripted(script);
-        let mut engine = engine
-            .telling_spoken_turns(spoken)
-            .knowing_the_name_led(Arc::new(move |_| led));
-        engine.submit(start(1));
-        engine.submit(audio(1, 1));
-        engine.submit(end(1));
-        turn(&mut engine).await;
-        assert_eq!(
-            force(&[Message::user(LINE)]).map(|forced| forced.name),
-            led.then_some(LOOK_CALL),
-            "led {led}"
-        );
-    }
-}
-
-/// The `tool_choice` the worker's chat sends for `messages`: its functions
-/// declared as the worker declares them with the full look
-/// ([`worker::chat_tools`]) and the look's force built as the worker builds
-/// it ([`worker::look_force`]) on the route's flag `spoken`
-/// (`LAMP_LOOK_ASKED_FORCED`), as the worker's own test of the force reads
-/// it. Read right after the turn that asked `messages`, before another turn
-/// sets the flag.
-fn look_choice(spoken: &Arc<std::sync::atomic::AtomicBool>, messages: &[Message]) -> Option<Value> {
-    let settings = crate::tools::Settings::default();
-    let looked: net::Declare = Arc::new(move || worker::chat_tools(&settings, &[], true));
-    let chat = net::Chat::deepseek("deepseek-chat", "k", looked, false).unwrap();
-    chat.forcing(
-        worker::look_force(true, true, spoken.clone()).expect("forced with the look by call"),
-    );
-    chat.wire(messages).2.get("tool_choice").cloned()
-}
-
-/// What [`look_choice`] is when the look is forced.
-fn look_forced() -> Option<Value> {
-    Some(json!({"type": "function", "function": {"name": LOOK_CALL}}))
-}
-
 /// `LAMP_LOOK_ASKED_FORCED` with `LAMP_LOOK_ANSWER_OUTLASTS` (the
 /// integration of #9903 and #9896): a person's plain question is forced to
 /// call `take_a_look` (the request the route sent, as the worker's chat
@@ -26402,7 +26023,6 @@ async fn a_forced_look_cut_before_its_answer_is_parked_and_goes_on_once() {
         .telling_looks_what_was_said(true)
         .parking_looks_for_wordless_lines(true)
         .parking_cut_look_answers(true)
-        .telling_spoken_turns(spoken.clone())
         .announcing(false);
     engine.submit(start(9601));
     engine.submit(audio(9601, 1));
@@ -26410,7 +26030,6 @@ async fn a_forced_look_cut_before_its_answer_is_parked_and_goes_on_once() {
     assert_eq!(look_and_words(&mut engine).await.0, Some((9601, 1, None)));
     // A person's line: the request its first round sent is forced to look.
     let first = script.asked.lock().unwrap()[0].clone();
-    assert_eq!(look_choice(&spoken, &first), look_forced());
     engine.stop_through(9601);
     // The look's turn, its picture sent: its task has not yet run when the
     // newer owner and its line come.
@@ -26446,7 +26065,6 @@ async fn a_forced_look_cut_before_its_answer_is_parked_and_goes_on_once() {
     // the wordless line asked nothing.
     assert_eq!(asked.len(), 2);
     // The look's turn is the lamp's: its request forces nothing.
-    assert_eq!(look_choice(&spoken, &asked[1]), None);
     assert_eq!(
         asked.last().and_then(|messages| messages.last()),
         Some(&Message::user_seeing(
@@ -26457,91 +26075,6 @@ async fn a_forced_look_cut_before_its_answer_is_parked_and_goes_on_once() {
             &jpeg
         )),
     );
-}
-
-/// `LAMP_LOOK_ASKED_FORCED` with `LAMP_LOOK_CARRIES_STILL` (the integration
-/// of #9903 and #9756): a line that carries a parked look's still is
-/// answered from that still, so the look's force never reads it. The route
-/// marks it as no line to force, explicitly, not only because the carry
-/// note's words ("stop", "never") take an ask back, and the request it
-/// sends forces no look. The same words over the parked look, not carried
-/// (no look told held with the line), are forced as any person's line.
-#[tokio::test]
-async fn a_line_carrying_a_parked_look_is_never_forced_to_look() {
-    const LINE: &str = "Lamp, what is this?";
-    for carries in [true, false] {
-        let spoken = Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let script = Arc::new(Script {
-            heard: Mutex::new(
-                [
-                    Ok("Lamp, what does this say?".to_owned()),
-                    Ok(String::new()),
-                    Ok(LINE.to_owned()),
-                ]
-                .into(),
-            ),
-            chats: Mutex::new(
-                [
-                    vec![
-                        Ok(ChatEvent::ToolCalls(vec![call(
-                            "c1",
-                            LOOK_CALL,
-                            json!({"question":"what does this say?"}),
-                        )])),
-                        Ok(ChatEvent::Done),
-                    ],
-                    vec![text("It says \"Please knock.\""), Ok(ChatEvent::Done)],
-                ]
-                .into(),
-            ),
-            ..Script::default()
-        });
-        let mut engine = skill_looking(script.clone(), r#"{"ok":true}"#)
-            .telling_looks_what_was_said(true)
-            .parking_looks_for_wordless_lines(true)
-            .carrying_parked_looks(carried_still(Arc::new(Mutex::new(77))))
-            .telling_spoken_turns(spoken.clone())
-            .announcing(false);
-        engine.submit(start(9621));
-        engine.submit(audio(9621, 1));
-        engine.submit(end(9621));
-        assert_eq!(look_and_words(&mut engine).await.0, Some((9621, 1, None)));
-        engine.stop_through(9621);
-        // Room sound: a line that comes to no words parks the look.
-        engine.submit(start(9622));
-        engine.submit(audio(9622, 1));
-        engine.submit(end(9622));
-        let _ = look_and_words(&mut engine).await;
-        engine.retire_through(9622);
-        assert!(engine.shared.look_parked.lock().unwrap().is_some());
-        engine.submit(start(9623));
-        if carries {
-            engine.submit(held(9623, 9621, 77));
-        }
-        engine.submit(audio(9623, 1));
-        engine.submit(end(9623));
-        let (carried, _, _) = carried_and_first_audio(&mut engine, 9623).await;
-        assert_eq!(carried.is_some(), carries, "carries {carries}");
-        let line = script.asked.lock().unwrap()[1].clone();
-        assert_eq!(
-            format!("{line:?}").contains("image"),
-            carries,
-            "carries {carries}"
-        );
-        // The route's own mark for the force: never a person's line to
-        // force while it carries the look.
-        assert_eq!(
-            spoken.load(std::sync::atomic::Ordering::SeqCst),
-            !carries,
-            "carries {carries}"
-        );
-        // The request the line sent.
-        assert_eq!(
-            look_choice(&spoken, &line),
-            if carries { None } else { look_forced() },
-            "carries {carries}"
-        );
-    }
 }
 
 /// The obj-19 case (lamp-6baf, 9 Dec 22:56: "Hey Lamp, can you tell me what

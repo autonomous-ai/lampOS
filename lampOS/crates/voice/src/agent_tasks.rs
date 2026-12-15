@@ -35,58 +35,6 @@
 //! the functions and everything sent to the tasks part are as without the
 //! switch.
 //!
-//! A lead-in (#799), always on with the tasks part (`--tasks-lead-in`):
-//! a turn with a function call is answered about a second later than a plain
-//! one, because the model makes the call in one generation and speaks in
-//! another, after the answer. With the switch the model is asked to say the
-//! start of its answer in the same breath, before the call: the read-back
-//! before `start_agent_task`, "giving that to …" before
-//! `confirm_agent_task`, "let me see" before `check_agent_task`; and the
-//! answers' `next` tell it the person has heard that, so it is not said
-//! twice. Words that carry the answer, not fillers. On lamp-4ace on
-//! 2026-10-16 (00:08 to 00:11), with the lead-in, work asked of the staff
-//! and two of them to choose from, nothing was called in either round, not
-//! even [`CHECK`], and the model made up what became of the work: [`START`]'s
-//! description was 1,036 bytes, over the 1,024 the link takes, and a list
-//! the link refused left the session with no function at all
-//! (`thread::equipped`; now only that one is left out, and the journal says
-//! so). Its lead-in sentence is now the shortest that says
-//! it, and a test holds every description under the limit for every
-//! combination of the switches. The read-back is a statement, and the
-//! question whether to start comes after the call, from its answer, while
-//! the read-back still plays: a question ends a spoken turn.
-//!
-//! Asked of the staff (#854), always on with the tasks part
-//! (`--tasks-asked`): on lamp-4ace on 2026-10-15 the person asked "can you
-//! ask Claude Code to write a short story …" twice and the lamp told the
-//! story itself, then went on with it when asked again; a name it could not
-//! make out ("your go") was taken for Codex. The persona asks for stories to
-//! be told gladly, and [`START`] was for "computer work … code, documents or
-//! files", which a story is easy to think is not. With the switch:
-//! [`START`] is called whenever the person asks to have one of the staff do
-//! something, whatever the work and even in the middle of a story; a new
-//! session is told so after the persona ([`session_note`]); and a name the
-//! model cannot quite make out is given as the one it thinks was meant,
-//! without a question first: the read-back names who will do it, and
-//! nothing starts without a yes, so the person can put it right. On
-//! lamp-4ace on 2026-10-15 (21:33) a "not sure" choice offered for such a
-//! name was never taken, in played scenes or in the model check, and the
-//! model asked about its guess before the read-back as well, so twice.
-//!
-//! A story asked of the lamp is the lamp's (#854, reopened 2026-10-16): with
-//! the switch, on lamp-4ace at 02:00 to 02:12, "tell me a story about a
-//! clever fox, at least eight sentences long", asked of the lamp, got
-//! "Claude Code can write that story. Should I start it?", and a session
-//! that began offering stories went on offering every one. The session note
-//! ([`session_note`]) now says, after its hand-over sentence, word for word
-//! as before, that what is asked of the lamp without naming the staff is
-//! the lamp's, however long, even after a hand-over. Only the note: two
-//! heads of #903 that changed [`START`] lost the hand-overs on lamp-4ace,
-//! one by beginning "call it only when …" ("I can't write code or use your
-//! office computer", 2 of 2), the other by giving it two more required
-//! arguments (no call at all, 0 of 2 named ones admitted, and twice "I've passed that along"
-//! said without one). [`START`] is as it was.
-//!
 //! The owner's rule for the second route (#7930): the model answers what it
 //! can in a few seconds and hands over what would take it more than about
 //! 10 s, research, and anything it has no function for or would say it
@@ -120,12 +68,6 @@ pub const FLAG: &str = "--tasks-dir";
 pub const TARGET_FLAG: &str = "--tasks-target";
 /// The person may name who gets the work: always with the tasks part.
 pub const WHO_FLAG: &str = "--tasks-who";
-/// The model says the start of its answer before a call (#799): always with
-/// the tasks part.
-pub const LEAD_IN_FLAG: &str = "--tasks-lead-in";
-/// Work asked of the staff is handed over every time (#854): always with
-/// the tasks part.
-pub const ASKED_FLAG: &str = "--tasks-asked";
 /// The file the tasks part needs to run at all (#811: on a home lamp, the
 /// Harness program its unit's condition names). While it is missing, a call
 /// that cannot reach the part is told it isn't set up; otherwise as a part
@@ -166,11 +108,7 @@ const CHECK_SESSION: &str = "Only when they ask how an earlier session of theirs
 const LOOK_WAIT: Duration = Duration::from_secs(16);
 /// How often a look under way is asked about again.
 const LOOK_AGAIN: Duration = Duration::from_millis(250);
-/// Where the second route reads whether the first line said after the
-/// lamp's own news (`attention::AFTER_NEWS`), when its words ask for new
-/// agent-shaped work ([`new_work_after_news`]), has its first chat round
-/// made to call [`START`] (#8701). `on` only.
-pub const AFTER_NEWS_ENVIRONMENT: &str = "LAMP_TASKS_AFTER_NEWS";
+
 /// Where the second route reads whether work handed over behind earlier
 /// work still under way is said so in the hand-over's own reply, and a
 /// repeat of the work still waiting is joined to it, never prepared again
@@ -914,6 +852,43 @@ struct Named {
 
 /// The words right before a name that ask it to do the work ("ask Hermes
 /// …", "have OpenClaw …").
+const WORK_VERBS: [&str; 34] = [
+    "write",
+    "make",
+    "create",
+    "build",
+    "fix",
+    "list",
+    "look",
+    "find",
+    "search",
+    "research",
+    "check",
+    "run",
+    "open",
+    "save",
+    "add",
+    "delete",
+    "remove",
+    "update",
+    "install",
+    "draft",
+    "summarize",
+    "summarise",
+    "plan",
+    "edit",
+    "change",
+    "rename",
+    "move",
+    "copy",
+    "generate",
+    "code",
+    "test",
+    "deploy",
+    "refactor",
+    "debug",
+];
+
 const DOER_ASKING: [&str; 5] = ["ask", "have", "tell", "get", "let"];
 /// The words right before a name that make it the tool the work is done
 /// with ("… with Hermes", "… using OpenClaw", "… via Codex", "use Pi to …").
@@ -1332,440 +1307,6 @@ pub(crate) fn heard_words(request: u64, heard: bool) -> Option<String> {
     }
 }
 
-/// The agent the person's own heard words name to do the work (#6547
-/// (1b)): as [`named_in`] reads them, the doer only ("ask Hermes to …",
-/// "Hermes, look up …"), never a mention ("what is Hermes?", "OpenClaw's
-/// update"); as the person calls it. The lamp's engines count only while
-/// the lamp has its own target (or the tools were declared with it), as
-/// for [`START`]; the staff as last read, or Claude Code with none read.
-/// `None` when the words name no agent for work, or disagree.
-pub fn named_for_work(place: &Place, heard: &str) -> Option<String> {
-    let engines = if lamp_there() || declared_with_the_lamp() {
-        lamp_engines()
-    } else {
-        Vec::new()
-    };
-    let staff = staff_now(place);
-    let mut staff_names: Vec<&str> = Vec::new();
-    for member in &staff {
-        if !staff_names.contains(&member.kind.name) {
-            staff_names.push(member.kind.name);
-        }
-    }
-    if staff_names.is_empty() {
-        staff_names.push(CLAUDE_CODE);
-    }
-    named_for_work_in(heard, &engines, &staff_names)
-}
-
-/// [`named_for_work`] with the lamp's engines and the staff's names given.
-pub fn named_for_work_in(
-    heard: &str,
-    lamp_engines: &[String],
-    staff_names: &[&str],
-) -> Option<String> {
-    let (named, rest) = named_in_with_rest(heard, lamp_engines, staff_names);
-    // Only called by name ("Hermes, what time is it?"): a hand-over only
-    // when the rest of the line asks for work (#6547 hold).
-    if rest.is_some_and(|rest| !asks_for_work(&rest)) {
-        return None;
-    }
-    named
-        .lamp_engine
-        .as_deref()
-        .map(|engine| display_name(engine).to_owned())
-        .or(named.computer_who)
-}
-
-/// The verbs that ask for work done ([`asks_for_work`]): "Hermes, write a
-/// poem …", "Hey OpenClaw, make a file …".
-const WORK_VERBS: [&str; 34] = [
-    "write",
-    "make",
-    "create",
-    "build",
-    "fix",
-    "list",
-    "look",
-    "find",
-    "search",
-    "research",
-    "check",
-    "run",
-    "open",
-    "save",
-    "add",
-    "delete",
-    "remove",
-    "update",
-    "install",
-    "draft",
-    "summarize",
-    "summarise",
-    "plan",
-    "edit",
-    "change",
-    "rename",
-    "move",
-    "copy",
-    "generate",
-    "code",
-    "test",
-    "deploy",
-    "refactor",
-    "debug",
-];
-
-/// Whether the words said after an agent's name, called first in a line,
-/// ask it for work (#6547 hold, Thirteen's P2 on #6572): a work verb
-/// ([`WORK_VERBS`]), or a whole ask, at least [`WHOLE_ASK_FEWEST`] ask
-/// words beside the words of consent, as [`new_ask`] counts them. "what
-/// time is it?", "how are you?", "tell me a joke" and "what can you do?"
-/// are none.
-fn asks_for_work(rest: &str) -> bool {
-    plain_words(rest)
-        .iter()
-        .any(|word| WORK_VERBS.contains(&word.as_str()))
-        || ask_words(rest, false)
-            .iter()
-            .filter(|(_, said)| !CONSENT_WORDS.contains(&said.as_str()))
-            .count()
-            >= WHOLE_ASK_FEWEST
-}
-
-/// The verbs that ask for agent-shaped work in a line said right after the
-/// lamp's news ([`new_work_after_news`]): research, compare, find and
-/// summarise, plan, write. Narrower than [`WORK_VERBS`]: "make the light
-/// warmer", "check the time" or "add a reminder" are the lamp's own.
-const AFTER_NEWS_VERBS: [&str; 15] = [
-    "research",
-    "compare",
-    "find",
-    "search",
-    "summarise",
-    "summarize",
-    "plan",
-    "write",
-    "draft",
-    "gather",
-    "investigate",
-    "analyse",
-    "analyze",
-    "outline",
-    "list",
-];
-
-/// Two-word asks for the same work ([`AFTER_NEWS_VERBS`]).
-const AFTER_NEWS_PHRASES: [[&str; 2]; 5] = [
-    ["look", "up"],
-    ["look", "into"],
-    ["dig", "into"],
-    ["put", "together"],
-    ["draw", "up"],
-];
-
-/// Verbs that ask for a thing to be made ("make me a four week study plan
-/// …", "create a budget sheet …", "build me a reading list …"): work only
-/// when a thing follows ([`makes_a_thing`]), so "make the light warmer"
-/// or "make it louder" stays the lamp's own.
-const AFTER_NEWS_MAKES: [&str; 3] = ["make", "create", "build"];
-
-/// Who a made thing may be for, between the make verb and its thing
-/// ("make me a …", "build us a …").
-const AFTER_NEWS_MAKE_FOR: [&str; 2] = ["me", "us"];
-
-/// Things the lamp makes itself, never handed over though made ("make me
-/// a reminder …", "create a timer …"), a joke the model tells, and what is
-/// no work for an agent at all ("make me a cup of coffee", "make an
-/// appointment with the dentist": the Reviewer-lead's P3 on #8809).
-const AFTER_NEWS_OWN_THINGS: [&str; 11] = [
-    "reminder",
-    "alarm",
-    "timer",
-    "note",
-    "light",
-    "scene",
-    "joke",
-    "cup",
-    "coffee",
-    "tea",
-    "appointment",
-];
-
-/// Words that ask a quick lookup the lamp answers itself in a few seconds
-/// (the Reviewer-lead's P2 on #8809): the weather, the time or the date, a
-/// headline, a quick fact. The same as the start tool's own list ("time,
-/// weather") and the prompt's ("a quick fact, … the time, the weather"):
-/// "can you look up the weather in Hanoi tomorrow morning?" or "find out
-/// what time it is in Tokyo" stays the model's though it opens with a work
-/// verb ([`own_lookup_after_news`]).
-const AFTER_NEWS_OWN_LOOKUPS: [&[&str]; 32] = [
-    &["weather"],
-    &["forecast"],
-    &["temperature"],
-    &["rain"],
-    &["raining"],
-    &["what", "time"],
-    &["time", "in"],
-    &["the", "time"],
-    &["what", "date"],
-    &["the", "date"],
-    &["what", "day"],
-    &["headline"],
-    &["headlines"],
-    &["the", "news"],
-    &["what", "is"],
-    &["what's"],
-    &["whats"],
-    &["who", "is"],
-    &["who's"],
-    &["how", "many"],
-    &["how", "far"],
-    &["how", "old"],
-    &["how", "tall"],
-    &["capital", "of"],
-    &["spell"],
-    &["spelling"],
-    &["define"],
-    &["definition"],
-    &["meaning", "of"],
-    &["convert"],
-    &["exchange", "rate"],
-    &["exchange", "rates"],
-];
-
-/// Words that ask for several steps or several things, research rather
-/// than a quick lookup: with one of them a line about the lamp's own
-/// lookups ([`AFTER_NEWS_OWN_LOOKUPS`]) is still work ("find this week's
-/// main AI news and summarise it in five points"). No "report": "the
-/// weather report" asks for the weather (Twelve's P2 on #8809).
-const AFTER_NEWS_SEVERAL_STEPS: [&str; 17] = [
-    "summarise",
-    "summarize",
-    "summary",
-    "compare",
-    "comparison",
-    "list",
-    "write",
-    "draft",
-    "plan",
-    "outline",
-    "research",
-    "analyse",
-    "analyze",
-    "investigate",
-    "gather",
-    "points",
-    "options",
-];
-
-/// Who says their own plan, not an ask: a several-steps word
-/// ([`AFTER_NEWS_SEVERAL_STEPS`]) right after one of these ("I plan to go
-/// hiking", "we're planning") does not count (Twelve's P2 on #8809).
-const AFTER_NEWS_FIRST_PERSON: [&str; 10] = [
-    "i", "we", "i'm", "we're", "im", "i'll", "we'll", "i'd", "we'd", "ill",
-];
-
-/// Things made up to enjoy, the lamp's own to say rather than an agent's
-/// work (Twelve's P3 on #8809, rule 8): a line naming one is never forced
-/// ("write me a short poem about autumn"). Plurals end in "s" or are listed.
-const AFTER_NEWS_CREATIVE: [&str; 11] = [
-    "poem",
-    "story",
-    "stories",
-    "song",
-    "lullaby",
-    "lullabies",
-    "joke",
-    "haiku",
-    "riddle",
-    "limerick",
-    "rhyme",
-];
-
-/// The fewest content words ([`ask_words`]) from the work verb on, so a
-/// short ask ("write it down", "find that part again") stays the model's.
-const AFTER_NEWS_FEWEST: usize = 5;
-
-/// What may stand right before the work verb in its sentence: the asking
-/// ("can you find …", "I want you to plan …", "please write …").
-const AFTER_NEWS_LEADS: [&[&str]; 8] = [
-    &["can", "you"],
-    &["could", "you"],
-    &["would", "you"],
-    &["will", "you"],
-    &["you", "to"],
-    &["help", "me"],
-    &["please"],
-    &["now"],
-];
-
-/// Words that may open the sentence before the work verb with no asking:
-/// a greeting, the lamp's name, a link word.
-const AFTER_NEWS_OPENERS: [&str; 14] = [
-    "hey", "hi", "hello", "lamp", "ok", "okay", "so", "and", "also", "then", "next", "alright",
-    "right", "please",
-];
-
-/// Words that tie a line back to the lamp's news, a follow-up about it
-/// ("summarise the report you just told me", "read me the rest", "what was
-/// the answer again?"), or take the work back ("don't look anything up"):
-/// never forced.
-const AFTER_NEWS_BACK: [&[&str]; 18] = [
-    &["again"],
-    &["rest"],
-    &["you", "just"],
-    &["just", "said"],
-    &["just", "told"],
-    &["you", "said"],
-    &["you", "told"],
-    &["it", "said"],
-    &["the", "report"],
-    &["that", "report"],
-    &["the", "result"],
-    &["that", "result"],
-    &["the", "answer"],
-    &["the", "news"],
-    &["don't"],
-    &["dont"],
-    &["not"],
-    &["never"],
-];
-
-/// Whether a line said right after the lamp's own news asks for new
-/// agent-shaped work, to be handed over with [`START`] (#8701,
-/// `LAMP_TASKS_AFTER_NEWS`): one of its sentences opens with a work verb
-/// ([`AFTER_NEWS_VERBS`], [`AFTER_NEWS_PHRASES`], or a make verb with a
-/// thing to make, [`AFTER_NEWS_MAKES`]), after only a greeting
-/// or the asking ([`AFTER_NEWS_OPENERS`], [`AFTER_NEWS_LEADS`]), with at
-/// least [`AFTER_NEWS_FEWEST`] content words from that verb on, and the
-/// line has no word that ties it back to the news or takes the work back
-/// ([`AFTER_NEWS_BACK`]) and is no quick lookup of the lamp's own
-/// ([`own_lookup_after_news`]). On lamp-ee17 on 27 Nov, "compare three robot
-/// vacuums under 300 dollars and tell me which to buy" and "find this
-/// week's main AI news and summarise it in five points", said after the
-/// news, were answered by the model, once with its own `web_search`. A
-/// thanks, "what time is it?", "what did it say about Spain?" or "did you
-/// find anything about Spain?" is none: the model answers it.
-pub fn new_work_after_news(said: &str) -> bool {
-    let words = plain_words(said);
-    if AFTER_NEWS_BACK
-        .iter()
-        .any(|back| words.windows(back.len()).any(|run| run == *back))
-    {
-        return false;
-    }
-    if own_lookup_after_news(&words)
-        || words.iter().any(|word| {
-            AFTER_NEWS_CREATIVE.contains(&word.as_str())
-                || AFTER_NEWS_CREATIVE.contains(&word.trim_end_matches('s'))
-        })
-    {
-        return false;
-    }
-    said.split(['.', '!', '?', ';', ':'])
-        .map(plain_words)
-        .any(|sentence| {
-            (0..sentence.len()).any(|at| {
-                let verb = AFTER_NEWS_VERBS.contains(&sentence[at].as_str())
-                    || AFTER_NEWS_PHRASES.iter().any(|phrase| {
-                        sentence
-                            .get(at..at + 2)
-                            .is_some_and(|run| run == &phrase[..])
-                    })
-                    || (AFTER_NEWS_MAKES.contains(&sentence[at].as_str())
-                        && makes_a_thing(&sentence[at + 1..]));
-                verb && led_in(&sentence[..at])
-                    && ask_words(&sentence[at..].join(" "), false).len() >= AFTER_NEWS_FEWEST
-            })
-        })
-}
-
-/// Whether `words`, a line's [`plain_words`], ask a quick lookup of the
-/// lamp's own ([`AFTER_NEWS_OWN_LOOKUPS`]) and nothing of several steps
-/// ([`AFTER_NEWS_SEVERAL_STEPS`], not right after "I" or "we",
-/// [`AFTER_NEWS_FIRST_PERSON`]): never forced by
-/// [`new_work_after_news`], so the model answers it with its own tools.
-fn own_lookup_after_news(words: &[String]) -> bool {
-    let words: Vec<String> = words.iter().map(|word| word.replace('’', "'")).collect();
-    AFTER_NEWS_OWN_LOOKUPS
-        .iter()
-        .any(|lookup| words.windows(lookup.len()).any(|run| run == *lookup))
-        && !words.iter().enumerate().any(|(at, word)| {
-            AFTER_NEWS_SEVERAL_STEPS.contains(&word.as_str())
-                && !at
-                    .checked_sub(1)
-                    .is_some_and(|before| AFTER_NEWS_FIRST_PERSON.contains(&words[before].as_str()))
-        })
-}
-
-/// Whether `after`, the words after a make verb ([`AFTER_NEWS_MAKES`]),
-/// name a thing to make: "me" or "us" at most, then "a" or "an", and no
-/// thing the lamp makes itself ([`AFTER_NEWS_OWN_THINGS`]).
-fn makes_a_thing(after: &[String]) -> bool {
-    let after = match after.first() {
-        Some(word) if AFTER_NEWS_MAKE_FOR.contains(&word.as_str()) => &after[1..],
-        _ => after,
-    };
-    matches!(after.first().map(String::as_str), Some("a" | "an"))
-        && !after
-            .iter()
-            .any(|word| AFTER_NEWS_OWN_THINGS.contains(&word.trim_end_matches('s')))
-}
-
-/// Whether `before`, the words of a sentence before its work verb
-/// ([`new_work_after_news`]), are only openers, or end with the asking.
-fn led_in(before: &[String]) -> bool {
-    AFTER_NEWS_LEADS.iter().any(|lead| {
-        before
-            .len()
-            .checked_sub(lead.len())
-            .is_some_and(|from| before[from..] == **lead)
-    }) || before
-        .iter()
-        .all(|word| AFTER_NEWS_OPENERS.contains(&word.as_str()))
-}
-
-/// What a turn is asked again with when the person's words name `agent`
-/// for the work ([`named_for_work`]) and the model's answer called no
-/// [`START`] (#6547 (1b)): its answer was not said.
-pub fn named_no_start_note(agent: &str) -> String {
-    format!(
-        "(For you to know, not to answer: the person asked {agent} to do this, and your reply \
-         did not hand it over, so it was not said. Call {START} now to hand the work to \
-         {agent}; never do it yourself, and never say you cannot.)"
-    )
-}
-
-/// How many requests [`AskedAgain`] keeps: one is in hand at a time; a few
-/// more cost nothing.
-const ASKED_AGAIN_KEPT: usize = 8;
-
-/// The requests a turn was asked again for because the words named an
-/// agent and no [`START`] was called (#6547 (1b)), the last
-/// [`ASKED_AGAIN_KEPT`] of them: each request is asked again once only,
-/// so a second answer with no call is said and nothing ever loops.
-#[derive(Default)]
-pub struct AskedAgain(Mutex<Vec<u64>>);
-
-impl AskedAgain {
-    /// Whether `request` may be asked again now: `true` the first time
-    /// only, and kept so.
-    pub fn first(&self, request: u64) -> bool {
-        let Ok(mut asked) = self.0.lock() else {
-            return false;
-        };
-        if asked.contains(&request) {
-            return false;
-        }
-        if asked.len() == ASKED_AGAIN_KEPT {
-            asked.remove(0);
-        }
-        asked.push(request);
-        true
-    }
-}
-
 /// `start_agent_task`'s `where` while the lamp has its own target (#5978),
 /// never naming the lamp's own engine (#7930); the computer only when
 /// one is paired (`computer`, #6547). While a remote default is set
@@ -1784,7 +1325,7 @@ fn where_description(computer: bool) -> String {
         " Leave it out and it goes into an earlier session of theirs that fits by its name or its work, the lamp's own first, else to a new one here on the lamp, done by the lamp's own agent."
     };
     format!(
-        "Where the work is done. Hand over what takes you over 10 s: research, code or files, several steps, or what you have no function for.{left_out}{computer} \"lamp\" when they say \"on the lamp\" or \"do it yourself\". The task is said back and starts on their yes, as always."
+        "Where the requested work is done.{left_out}{computer} \"lamp\" when they say \"on the lamp\" or \"do it yourself\". The task is said back and starts on their yes, as always."
     )
 }
 
@@ -1875,16 +1416,6 @@ fn staff_now(place: &Place) -> Vec<Member> {
     STAFF.lock().map(|staff| staff.clone()).unwrap_or_default()
 }
 
-/// Whether [`AFTER_NEWS_ENVIRONMENT`] is `on`.
-pub fn after_news_on() -> bool {
-    std::env::var(AFTER_NEWS_ENVIRONMENT).is_ok_and(|value| value == "on")
-}
-
-/// Named agents do not receive a spoken line automatically.
-pub fn named_agent_takes_line_on() -> bool {
-    false
-}
-
 /// The words before "you" that make it a question about what was done
 /// ("did you ask Claude Code to …").
 const DID_YOU: [&str; 6] = ["did", "didn", "have", "haven", "had", "has"];
@@ -1946,29 +1477,12 @@ fn named_not_set_up(who: &str) -> Value {
     )})
 }
 
-/// What `start_agent_task`'s description asks to be said, and when: after
-/// the call, as always, or with the lead-in before it, in the same turn, as
-/// a statement. The question comes after, from the answer's `next`
-/// ([`prepared_next`]), while the read-back is still being played: a
-/// question said before a call ends a spoken turn, and the call need not
-/// come. Kept short: with work asked of the staff ([`ASKED_FLAG`]) and
-/// three of them, the description has 165 bytes left for it of the 1,024
-/// the service takes.
-///
-/// With [`ONE_YES_FLAG`] (#5169), lead-in or not, the call comes first and
-/// the read-back only from its answer: on lamp-c0a4 on 4 Nov the model
-/// often said the task back in words without calling, so the person's yes
-/// had nothing to start and was asked for twice.
-fn read_back(lead_in: bool, with_who: &str, one_yes: bool) -> String {
+/// Ask for confirmation based on the prepared task.
+fn read_back(with_who: &str, one_yes: bool) -> String {
     if one_yes {
         format!(
             "Call it first: say the task back only from its answer, in one short \
              sentence{with_who}, and ask whether to start it."
-        )
-    } else if lead_in {
-        format!(
-            "Say the task back in one short sentence{with_who} as a statement, then call it \
-             at once; ask whether to start it only after it answers."
         )
     } else {
         format!(
@@ -2013,43 +1527,18 @@ fn declared_on(place: &Place, staff: &[Member], lamp: bool) -> Vec<Tool> {
         "type": "string",
         "description": if place.one_yes { TASK_SHORT } else { TASK_COMPLETE }
     });
-    let (start_description, start_parameters) = if choosing {
+    let (start_description, mut start_parameters) = if choosing {
         let all = names(staff, "and");
         let sounds: Vec<String> = staff
             .iter()
             .map(|member| format!("{} (they may say {})", member.kind.name, member.kind.sounds))
             .collect();
         let who: Vec<&str> = staff.iter().map(|member| member.kind.name).collect();
-        let unsure = if place.asked {
-            " If you could not quite make out the name they said, give the one you think they \
-             meant, and do not ask about it first: the task said back names who will do it, \
-             so they can put you right."
-        } else {
-            ""
-        };
         (
-            if place.asked {
-                format!(
-                    "Hand a piece of work to one of the person's agents on their {} \
-                     ({all}). {} {} \
-                     You can do this: if they ask you to start one of them, open a session or \
-                     give it something, without saying what it should do, never say you cannot; \
-                     ask in a few words what it should work on, and call this with their answer.",
-                    OFFICE_COMPUTER,
-                    asked_of(&all, &examples(staff), place.staff_note, OFFICE_COMPUTER),
-                    read_back(place.lead_in, ", with who will do it,", place.one_yes)
-                )
-            } else {
-                format!(
-                    "Prepare a piece of computer work for one of the person's agents on their office \
-                     computer ({all}): writing or changing code, documents or files there. Call it \
-                     only when the person asks for such work to be done there. {} \
-                     You can do this: if they ask you to start one of them, open a session or \
-                     give it something, without saying what it should do, never say you cannot; \
-                     ask in a few words what it should work on, and call this with their answer.",
-                    read_back(place.lead_in, ", with who will do it,", place.one_yes)
-                )
-            },
+            format!(
+                "Prepare the requested task for one of the person's agents ({all}). Supply the task and any named recipient. {}",
+                read_back(", with who will do it,", place.one_yes)
+            ),
             json!({
                 "type": "object",
                 "properties": {
@@ -2058,7 +1547,7 @@ fn declared_on(place: &Place, staff: &[Member], lamp: bool) -> Vec<Tool> {
                         "type": "string",
                         "enum": if place.named_only { agent_names().to_vec() } else { who },
                         "description": format!(
-                            "Who does it, if the person named one: {}.{} Leave it out if they named nobody: then {default} does it.{unsure}",
+                            "Who does it, if the person named one: {}.{} Leave it out if they named nobody: then {default} does it.",
                             sounds.join("; "),
                             if place.named_only {
                                 format!(
@@ -2077,32 +1566,10 @@ fn declared_on(place: &Place, staff: &[Member], lamp: bool) -> Vec<Tool> {
         )
     } else {
         (
-            if place.asked {
-                format!(
-                    "Hand a piece of work to {default} on the person's {}. {} {} \
-                     You can do this: if they ask you to start {default}, open a session or \
-                     give it something, without saying what it should do, never say you cannot; \
-                     ask in a few words what it should work on, and call this with their answer.",
-                    OFFICE_COMPUTER,
-                    asked_of(
-                        default,
-                        &examples_of(default),
-                        place.staff_note,
-                        OFFICE_COMPUTER
-                    ),
-                    read_back(place.lead_in, "", place.one_yes)
-                )
-            } else {
-                format!(
-                    "Prepare a piece of computer work for {default} on the person's office \
-                     computer: writing or changing code, documents or files there. Call it only \
-                     when the person asks for such work to be done there. {} \
-                     You can do this: if they ask you to start {default}, open a session or \
-                     give it something, without saying what it should do, never say you cannot; \
-                     ask in a few words what it should work on, and call this with their answer.",
-                    read_back(place.lead_in, "", place.one_yes)
-                )
-            },
+            format!(
+                "Prepare the requested task for {default}. Supply the work the person asked for. {}",
+                read_back("", place.one_yes)
+            ),
             json!({
                 "type": "object",
                 "properties": {"task": task},
@@ -2111,7 +1578,7 @@ fn declared_on(place: &Place, staff: &[Member], lamp: bool) -> Vec<Tool> {
         )
     };
     // With the switch (#5535), the session the person named, if any.
-    let mut start_parameters = start_parameters;
+
     if place.reply_named
         && let Some(properties) = start_parameters["properties"].as_object_mut()
     {
@@ -2169,6 +1636,13 @@ fn declared_on(place: &Place, staff: &[Member], lamp: bool) -> Vec<Tool> {
         }
         start_description = on_the_lamp_description(place, staff);
     }
+    if place.questions {
+        let description = &mut start_parameters["properties"]["task"]["description"];
+        *description = json!(format!(
+            "{} For a question to an agent, prefix the question with ‘{QUESTION}’.",
+            description.as_str().unwrap_or_default()
+        ));
+    }
     let mut tools = vec![
         Tool {
             name: START.into(),
@@ -2178,27 +1652,14 @@ fn declared_on(place: &Place, staff: &[Member], lamp: bool) -> Vec<Tool> {
         },
         Tool {
             name: CONFIRM.into(),
-            description: if place.lead_in {
-                format!(
-                    "Start the task you prepared with start_agent_task. Call it only right \
-                     after the person has said yes to the task you read back; never on your \
-                     own, and not if they said no or something else. In the same breath, \
-                     before you call it, say in a few natural words that you are giving it \
-                     to whoever will do it (\"Okay, giving that to {default}.\"), and nothing \
-                     more until it answers. With nothing prepared in this talk, call \
-                     start_agent_task first, never this.{}",
-                    if place.correct { NOT_A_YES } else { "" }
-                )
-            } else {
-                format!(
-                    "Start the task you prepared with start_agent_task. Call it only right \
+            description: format!(
+                "Start the task you prepared with start_agent_task. Call it only right \
                      after the person has said yes to the task you read back; never on your \
                      own, and not if they said no or something else. With nothing prepared in this talk, \
                      call start_agent_task first. Never say the work is given or started \
                      unless this call answered that it is.{}",
-                    if place.correct { NOT_A_YES } else { "" }
-                )
-            },
+                if place.correct { NOT_A_YES } else { "" }
+            ),
             parameters: None,
             silent: false,
         },
@@ -2208,19 +1669,13 @@ fn declared_on(place: &Place, staff: &[Member], lamp: bool) -> Vec<Tool> {
                 "How the latest work you handed over is going, and what the agent came \
                  back with if it has finished. Call it only when the person asks about that \
                  work (\"how's it going?\", \"what did {default} say?\"), never on your own: \
-                 you are told by yourself when it finishes.{}{}{}",
+                 you are told by yourself when it finishes.{}{}",
                 if place.reply_named {
                     " Or, with session, how an earlier session of theirs they name is going."
                 } else {
                     ""
                 },
                 if place.now { NOT_FOR_NOW } else { "" },
-                if place.lead_in {
-                    " In the same breath, before you call it, say in a few words that you are \
-                     looking (\"Let me see how it's going.\")."
-                } else {
-                    ""
-                }
             ),
             parameters: check_parameters(place, staff, choosing),
             silent: false,
@@ -2229,7 +1684,7 @@ fn declared_on(place: &Place, staff: &[Member], lamp: bool) -> Vec<Tool> {
     if place.now {
         tools.push(Tool {
             name: NOW.into(),
-            description: now_description(place.lead_in),
+            description: now_description(),
             parameters: None,
             silent: false,
         });
@@ -2241,7 +1696,7 @@ fn declared_on(place: &Place, staff: &[Member], lamp: bool) -> Vec<Tool> {
     if place.harness_status {
         tools.push(Tool {
             name: STATUS.into(),
-            description: status_description(place.lead_in),
+            description: status_description(),
             parameters: None,
             silent: false,
         });
@@ -2635,17 +2090,8 @@ fn on_the_lamp_description(place: &Place, staff: &[Member]) -> String {
     // says it hands work to a computer before the call is refused.
     let none_paired = if staff.is_empty() { NONE_PAIRED } else { "" };
     format!(
-        "Hand work over: the lamp's own{or_computer}.{none_paired} Call it for what takes \
-         you over 10 s (research, code, files, several steps), what is asked of an agent, and \
-         what you have no function for: hand it over, never say you can't. Never for a quick \
-         answer, a story or joke told aloud, or your functions (light, volume, timers, \
-         reminders, time, weather, memory, skills). {NO_AGENT_NAME_UNLESS_ASKED} For new work leave out \
-         `where` and `who`, even for code or a site; `where` only if they name a machine. \
-         More on earlier work (\"in the sea poem, add a line\") \
-         is a new call with `session`, made now, before you say it back: never a recall or \
-         words alone. Don't ask for details or who first. {} With no task, ask what for, \
-         then call this.",
-        read_back(place.lead_in, with_who, place.one_yes)
+        "Hand work over: the lamp's own{or_computer}.{none_paired} Prepare the requested task with the person's instructions. {NO_AGENT_NAME_UNLESS_ASKED} Supply `where` only if they name a machine. Use `session` for work in an earlier session. {}",
+        read_back(with_who, place.one_yes)
     )
 }
 
@@ -2675,22 +2121,15 @@ pub fn tell_make(tools: &mut [Tool], most: usize) {
 
 /// [`STATUS`]'s description: the one for "is Harness signed in?", "which
 /// computers do you have?" and "what can you hand work to?" (#6061 part B).
-fn status_description(lead_in: bool) -> String {
-    format!(
-        "How the lamp's Harness is now: whether it is signed in to the person's account, \
+fn status_description() -> String {
+    "How the lamp's Harness is now: whether it is signed in to the person's account, \
          which of their computers it can hand work to and which agents each has, and how \
          many pieces of work are under way. Call it when the person asks whether Harness is \
          signed in or working, which computers or agents the lamp can use, or whether it is \
          set up (\"is Harness signed in?\", \"which computers do you have?\", \"what can \
          you hand work to?\"), never on your own. It answers at once from what the lamp \
-         last saw.{}",
-        if lead_in {
-            " In the same breath, before you call it, say in a few words that you are looking \
-             (\"Let me check.\")."
-        } else {
-            ""
-        }
-    )
+         last saw."
+        .to_owned()
 }
 
 /// What [`CHECK`]'s description gains with [`NOW_FLAG`]: progress and work
@@ -2700,21 +2139,14 @@ const NOT_FOR_NOW: &str = " For how work is going, or work other than the latest
 
 /// [`NOW`]'s description: the one for "how's it going?", "is it done?",
 /// "what is Claude doing?" and a piece of work named by what it was (#4342).
-fn now_description(lead_in: bool) -> String {
-    format!(
-        "What each piece of work handed to the person's agents lately is doing now: who has \
+fn now_description() -> String {
+    "What each piece of work handed to the person's agents lately is doing now: who has \
          it, on which computer, what was asked, whether it is still working, finished, waiting \
          for them or stopped, since when, and the agent's last step. Call it when the person \
          asks how work is going, whether it is done, what an agent is doing, or about one piece \
          of work by what it was (\"how's it going?\", \"what is Claude doing?\", \"did the poem \
-         one finish?\"), never on your own. It answers at once from what was last seen.{}",
-        if lead_in {
-            " In the same breath, before you call it, say in a few words that you are looking \
-             (\"Let me see.\")."
-        } else {
-            ""
-        }
-    )
+         one finish?\"), never on your own. It answers at once from what was last seen."
+        .to_owned()
 }
 
 /// The names a read-back says as the task gives them to the agent, so a
@@ -2726,18 +2158,12 @@ const NAMES_BACK: &str = "naming each name it has as you wrote it for the agent 
                           place, program, file, project or person), so a misheard word shows";
 
 /// What the model is told after `start_agent_task` prepared the work.
-pub fn prepared_next(lead_in: bool, choosing: bool, who: &str) -> String {
-    match (lead_in, choosing) {
-        (true, false) => format!(
-            "If you already said the task back, {NAMES_BACK}, now only ask in a few words whether to start it (\"Shall I start it?\"). If you did not, say it back in one short sentence, {NAMES_BACK}, and ask. Start it only if the person says yes."
-        ),
-        (true, true) => format!(
-            "If you already said the task back, {NAMES_BACK}, now only ask in a few words whether to start it (\"Shall I start it?\"). If you did not, say it back in one short sentence, saying {who} will do it, {NAMES_BACK}, and ask. Start it only if the person says yes."
-        ),
-        (false, true) => format!(
+pub fn prepared_next(choosing: bool, who: &str) -> String {
+    match choosing {
+        true => format!(
             "Say the task back in one short sentence, saying {who} will do it, {NAMES_BACK}, and ask whether to start it. Start it only if the person says yes."
         ),
-        (false, false) => format!(
+        false => format!(
             "Say the task back in one short sentence, {NAMES_BACK}, and ask whether to start it. Start it only if the person says yes."
         ),
     }
@@ -2746,96 +2172,33 @@ pub fn prepared_next(lead_in: bool, choosing: bool, who: &str) -> String {
 /// What the model is told after `confirm_agent_task` handed the work over.
 /// The lamp's own work ([`OWN_ENGINE`]) is said in the first person, never
 /// as given to the lamp (#7930).
-pub fn handing_over_next(lead_in: bool, who: &str) -> String {
+pub fn handing_over_next(who: &str) -> String {
     if who == OWN_ENGINE {
-        return if lead_in {
-            "They have heard you say you will work on it. Add only, in a few words, that you will tell them when it is done, unless you said that already. It has not been started yet: do not say it has."
-        } else {
-            "Tell them in a few natural words that you will work on it now and will let them know when it is done, the way a chief of staff would (\"Sure, I'll work on that. I'll tell you when it's done.\"). It has not been started yet: do not say it has."
-        }
+        return "Tell them in a few natural words that you will work on it now and will let them know when it is done, the way a chief of staff would (\"Sure, I'll work on that. I'll tell you when it's done.\"). It has not been started yet: do not say it has."
         .to_owned();
     }
-    if lead_in {
-        format!(
-            "They have heard you say you are giving it to {who}. Add only, in a few words, that you will tell them when it is done, unless you said that already. It has not been taken up yet: do not say it has."
-        )
-    } else {
-        format!(
-            "Tell them in a few natural words that you are handing it to {who} now and will let them know when it is done, the way a chief of staff would (\"Sure, I'm giving that to {who}. I'll tell you when it's done.\"). It has not been taken up yet: do not say it has."
-        )
-    }
+
+    format!(
+        "Tell them in a few natural words that you are handing it to {who} now and will let them know when it is done, the way a chief of staff would (\"Sure, I'm giving that to {who}. I'll tell you when it's done.\"). It has not been taken up yet: do not say it has."
+    )
 }
 
 /// What the model is told after `confirm_agent_task` handed a question task
 /// over ([`QUESTIONS_FLAG`]): that it asked, that the answer takes a few
 /// minutes, and that it is told when it comes, never guessed now.
-pub fn asked_next(lead_in: bool, who: &str) -> String {
+pub fn asked_next(who: &str) -> String {
     // The lamp's own work in the first person (#7930).
     if who == OWN_ENGINE {
-        return if lead_in {
-            "They have heard you say you will look into it. Add only, in a few words, that it may take a few minutes and you will tell them what you find, unless you said that already. Nothing is found yet: never guess or give the answer yourself."
-        } else {
-            "Tell them in a few natural words that you are looking into it, that it may take a few minutes, and that you will tell them what you find (\"Sure, I'll look into that. It may take a few minutes; I'll tell you what I find.\"). Nothing is found yet: never guess or give the answer yourself."
-        }
+        return "Tell them in a few natural words that you are looking into it, that it may take a few minutes, and that you will tell them what you find (\"Sure, I'll look into that. It may take a few minutes; I'll tell you what I find.\"). Nothing is found yet: never guess or give the answer yourself."
         .to_owned();
     }
-    if lead_in {
-        format!(
-            "They have heard you say you are giving it to {who}. Add only, in a few words, that it may take a few minutes and you will tell them what {who} says, unless you said that already. {who} has not answered yet: never guess or give the answer yourself."
-        )
-    } else {
-        format!(
-            "Tell them in a few natural words that you have asked {who}, that it may take a few minutes, and that you will tell them what {who} says (\"Okay, I've asked {who}. It may take a few minutes; I'll tell you what it says.\"). {who} has not answered yet: never guess or give the answer yourself."
-        )
-    }
-}
 
-const OFFICE_COMPUTER: &str = "office computer";
-
-/// When `start_agent_task` is called with [`ASKED_FLAG`]: whenever the
-/// person asks to have `whom` do something, whatever the work (#854).
-fn asked_of(whom: &str, examples: &str, noted: bool, computer: &str) -> String {
     format!(
-        "Call it whenever the person asks to have {whom} do something ({examples}), \
-         whatever the work is: code, documents or files, and as much a story, a poem, a plan \
-         or anything you could do yourself; and even in the middle of something else, a story \
-         you are telling included. {} Call it too when they ask for work to be done on their \
-         {computer}.",
-        if noted { CHOSE_NOTED } else { CHOSE }
+        "Tell them in a few natural words that you have asked {who}, that it may take a few minutes, and that you will tell them what {who} says (\"Okay, I've asked {who}. It may take a few minutes; I'll tell you what it says.\"). {who} has not answered yet: never guess or give the answer yourself."
     )
 }
 
-/// Who does the work is the person's choice, and the model's never.
-const CHOSE: &str = "The person chose who does it: never do the work yourself instead, never begin it, and never offer to.";
-/// The same, saying that the staff's note ([`crate::staff_note`]) names who:
-/// 9 bytes more. The longest, three of the staff with the lead-in, is 1,014
-/// bytes with it, within Live's 1,024; CI holds these descriptions to the
-/// product route's own bound
-/// (`every_description_fits_the_service_whatever_the_switches`, #8756).
-const CHOSE_NOTED: &str = "The person chose who does it (a note may name them): never do the work yourself, never begin it, nor offer to.";
-
-/// "\"ask Claude Code to …\", \"get Codex to …\"" for the staff. With all
-/// four of them (Devin, #1854) only the first two: the list beside it names
-/// all four, and the description must stay inside the service's 1,024 bytes
-/// (it came to 1,048 with four examples, the lead-in and the staff's note).
-fn examples(staff: &[Member]) -> String {
-    let shown = if staff.len() > 3 { 2 } else { staff.len() };
-    let mut said: Vec<String> = Vec::new();
-    for (index, member) in staff.iter().take(shown).enumerate() {
-        let name = member.kind.name;
-        said.push(match index % 3 {
-            0 => format!("\"ask {name} to …\""),
-            1 => format!("\"get {name} to …\""),
-            _ => format!("\"have {name} …\""),
-        });
-    }
-    said.join(", ")
-}
-
-/// The same for one agent.
-fn examples_of(name: &str) -> String {
-    format!("\"ask {name} to …\", \"get {name} to …\", \"have {name} …\"")
-}
+const OFFICE_COMPUTER: &str = "office computer";
 
 /// Whether `task` is a question task: it begins as [`QUESTION`] does,
 /// whatever its case.
@@ -2846,91 +2209,8 @@ fn is_question(task: &str) -> bool {
         .is_some_and(|start| start.eq_ignore_ascii_case(opening))
 }
 
-/// What a new session is told after the persona with [`ASKED_FLAG`]: the
-/// persona asks for stories to be told gladly, and a story asked of one of
-/// the staff is theirs, but one asked of the lamp is its own (#854). `None`
-/// without the switch.
-pub fn session_note(place: &Place) -> Option<String> {
-    if !place.asked {
-        return None;
-    }
-    let staff = staff_now(place);
-    let whom = if choosing(place, &staff) {
-        names(&staff, "or")
-    } else if place.who {
-        default_member(&staff, &place.target)
-            .map_or(CLAUDE_CODE, |member| member.kind.name)
-            .to_owned()
-    } else {
-        CLAUDE_CODE.to_owned()
-    };
-    let computer = OFFICE_COMPUTER;
-    let questions = if place.questions {
-        let (first, last) = staff
-            .first()
-            .zip(staff.last())
-            .filter(|_| choosing(place, &staff))
-            .map_or((whom.as_str(), whom.as_str()), |(first, last)| {
-                (first.kind.name, last.kind.name)
-            });
-        format!(
-            " A question about {whom} or for them is theirs to answer too, not yours (\"what did \
-             {first} do last week?\", \"ask {last} what it's working on\"): never answer it \
-             yourself, never say you don't know and never ask what to do; hand it to them at \
-             once with start_agent_task, the task written as \"{QUESTION} \" and then their \
-             question in their own words, and say it back and start it on their yes as any task."
-        )
-    } else {
-        String::new()
-    };
-    // With the lamp's own target (#5978), work to be written, coded or
-    // researched is handed over even when nobody is named: to the lamp's
-    // own engine here (#6226, #6492).
-    let lamp_words;
-    let (yours, lamp) = if lamp_there() {
-        lamp_words = format!(
-            " Work to be written down, coded or looked into and written up (a file, a document, \
-         a script, a summary) is not told aloud: hand it over with start_agent_task even when \
-         they name nobody; {} here on the lamp does it unless they name their computer. Hand \
-         over too anything that would take you more than about 10 seconds (research, looking \
-         several things up, a job of several steps) and anything you have no function for, \
-         rather than say you can't or don't know. What you answer in a few seconds (a \
-         quick fact, small talk, your light, volume, timers, reminders, the time, the weather, \
-         memory, skills) stays yours.",
-            lamp_name()
-        );
-        (
-            "a story, a poem or an answer told aloud",
-            lamp_words.as_str(),
-        )
-    } else {
-        ("a story, a poem or anything else", "")
-    };
-    Some(format!(
-        "\nWhen the person asks to have {whom} do something, it is theirs to do, not yours: \
-         hand it over with start_agent_task every time, whatever it is, a story or a poem as \
-         much as code, even one you could tell yourself, and even in the middle of a story you \
-         are telling. Never do it yourself instead. A name that comes to you garbled, such as \
-         \"Claude Co\" for Claude Code, still names them. Work on their {computer} is \
-         theirs too, named or not.{questions} But {yours} they ask of you that \
-         names neither {whom} nor work on their {computer}, however long, is yours: tell \
-         it yourself, gladly, and never offer it to {whom} or ask whether {whom} should, even \
-         after you handed something over earlier in this conversation.{lamp}"
-    ))
-}
-
-/// What a new session is told after the persona, `told`, with
-/// [`session_note`] added when the switch is on.
+/// Add the available computers and default agent to the session.
 pub fn noted(told: Option<String>, place: Option<&Place>) -> Option<String> {
-    let told = match place.and_then(session_note) {
-        Some(note) => {
-            if place.is_some_and(|place| place.questions) {
-                journal_note(&note);
-            }
-            Some(told.unwrap_or_default() + &note)
-        }
-        None => told,
-    };
     // The person's computers and their agents (the owner, 25 Nov).
     let told = match place.and(computers_note()) {
         Some(line) => Some(told.unwrap_or_default() + &line),
@@ -2940,22 +2220,6 @@ pub fn noted(told: Option<String>, place: Option<&Place>) -> Option<String> {
     match place.and(remote_default_note()) {
         Some(line) => Some(told.unwrap_or_default() + &line),
         None => told,
-    }
-}
-
-/// The session note as the model is told it, journalled with
-/// [`QUESTIONS_FLAG`] whenever its words change (the staff read, a switch):
-/// so what a lamp's live context says can be read, not only the code. The
-/// note is the voice's own words and the staff's names, nothing a person
-/// said.
-fn journal_note(note: &str) {
-    static LAST: Mutex<Option<String>> = Mutex::new(None);
-    let Ok(mut last) = LAST.lock() else {
-        return;
-    };
-    if last.as_deref() != Some(note) {
-        eprintln!("lamp-voice: tasks: session note: {}", note.trim());
-        *last = Some(note.to_owned());
     }
 }
 
@@ -3799,11 +3063,6 @@ pub struct Place {
     pub target: String,
     /// The person may name who gets the work ([`WHO_FLAG`]).
     pub who: bool,
-    /// The model says the start of its answer before a call
-    /// ([`LEAD_IN_FLAG`]).
-    pub lead_in: bool,
-    /// Work asked of the staff is handed over every time ([`ASKED_FLAG`]).
-    pub asked: bool,
     /// The file the tasks part needs ([`NEEDS_FLAG`]).
     pub needs: Option<PathBuf>,
     /// A request whose words name one of the staff is told so
@@ -3901,13 +3160,6 @@ fn now(arguments: &[String], value: Option<&str>) -> bool {
     value == Some("on") && !arguments.is_empty()
 }
 
-/// Whether [`QUESTIONS_FLAG`] goes after `arguments`: `on`, and only with
-/// [`ASKED_FLAG`], whose session note carries what it says.
-#[cfg(test)]
-fn questions(arguments: &[String], value: Option<&str>) -> bool {
-    value == Some("on") && arguments.iter().any(|flag| flag == ASKED_FLAG)
-}
-
 // One value a switch, as the environment gives them, in their flags' order;
 // the flags that are always on with the tasks part among them.
 fn arguments(
@@ -3924,7 +3176,7 @@ fn arguments(
         arguments.push(TARGET_FLAG.to_owned());
         arguments.push(target.to_owned());
     }
-    arguments.extend([WHO_FLAG, LEAD_IN_FLAG, ASKED_FLAG].map(str::to_owned));
+    arguments.extend([WHO_FLAG].map(str::to_owned));
     if let Some(needs) = needs.filter(|path| Path::new(path).is_absolute()) {
         arguments.push(NEEDS_FLAG.to_owned());
         arguments.push(needs.to_owned());
@@ -3944,7 +3196,6 @@ fn alias(text: &str) -> bool {
 }
 
 /// Take a leading `--tasks-dir DIR [--tasks-target ALIAS] [--tasks-who]
-/// [--tasks-lead-in] [--tasks-asked]
 /// [--tasks-needs PATH] [--tasks-sign-in] [--tasks-named-only]
 /// [--tasks-correct] [--tasks-questions] [--tasks-sign-in-app]
 /// [--tasks-now] [--tasks-one-yes]` off the flags.
@@ -3974,14 +3225,6 @@ pub fn take(flags: &[String]) -> std::io::Result<(Option<Place>, &[String])> {
         [flag, rest @ ..] if flag == WHO_FLAG => (true, rest),
         _ => (false, rest),
     };
-    let (lead_in, rest) = match rest {
-        [flag, rest @ ..] if flag == LEAD_IN_FLAG => (true, rest),
-        _ => (false, rest),
-    };
-    let (asked, rest) = match rest {
-        [flag, rest @ ..] if flag == ASKED_FLAG => (true, rest),
-        _ => (false, rest),
-    };
     let (needs, rest) = match rest {
         [flag, path, rest @ ..] if flag == NEEDS_FLAG => {
             if !Path::new(path).is_absolute() {
@@ -4009,7 +3252,7 @@ pub fn take(flags: &[String]) -> std::io::Result<(Option<Place>, &[String])> {
         _ => (false, rest),
     };
     let (questions, rest) = match rest {
-        [flag, rest @ ..] if flag == QUESTIONS_FLAG && asked => (true, rest),
+        [flag, rest @ ..] if flag == QUESTIONS_FLAG => (true, rest),
         _ => (false, rest),
     };
     let (sign_in_app, rest) = match rest {
@@ -4041,8 +3284,6 @@ pub fn take(flags: &[String]) -> std::io::Result<(Option<Place>, &[String])> {
             directory: PathBuf::from(directory),
             target,
             who,
-            lead_in,
-            asked,
             needs,
             staff_note: false,
             named_only,
@@ -4363,9 +3604,9 @@ pub fn yes_taken(place: &Place, request: u64, words: &str, person: Option<&str>)
     );
     let who = pending.who;
     let next = if place.questions && is_question(&pending.text) {
-        asked_next(false, who)
+        asked_next(who)
     } else {
-        handing_over_next(false, who)
+        handing_over_next(who)
     };
     // Its id and label (#7930), for check_agent_task's task later.
     Some(format!(
@@ -5028,62 +4269,6 @@ pub(crate) fn new_ask(words: &str) -> bool {
             >= WHOLE_ASK_FEWEST
 }
 
-/// The words of a lamp's closing question that ask to start or hand over
-/// work ([`speaks_a_read_back`]).
-const READ_BACK_ASKS: [&str; 6] = ["start", "begin", "hand", "send", "go", "kick"];
-
-/// Whether the lamp's `answer` is a task read-back (#6547 C): it ends with
-/// a question that asks to start or hand over the work ([`READ_BACK_ASKS`]:
-/// "Shall I start it?", "Want me to hand it over?") and it names who does
-/// it, an agent the voice knows ([`KINDS`]) or "agent", or where, the
-/// person's computer ([`COMPUTER_WORDS`]). "Shall I start a timer?" names
-/// no one and is none. Read only for a round that called nothing: a
-/// read-back said with no [`START`] has nothing prepared behind it.
-pub fn speaks_a_read_back(answer: &str) -> bool {
-    if !asks(answer) {
-        return false;
-    }
-    let end = answer.trim_end();
-    let question = &end[before_the_question(end).len()..];
-    if !plain_words(question)
-        .iter()
-        .any(|word| READ_BACK_ASKS.contains(&word.as_str()))
-    {
-        return false;
-    }
-    let words = plain_words(answer);
-    let joined: String = words.concat();
-    words
-        .iter()
-        .any(|word| matches!(word.as_str(), "agent" | "agents"))
-        || words
-            .iter()
-            .any(|word| COMPUTER_WORDS.contains(&word.as_str()))
-        || KINDS.iter().any(|kind| {
-            std::iter::once(kind.name)
-                .chain(kind.heard.iter().copied())
-                .any(|name| {
-                    let name: String = plain_words(name).concat();
-                    !name.is_empty() && joined.contains(&name)
-                })
-        })
-}
-
-/// What a turn is asked again with when the lamp's answer read a task back
-/// with no [`START`] (#6547 C, [`speaks_a_read_back`]). `said`: the
-/// read-back was said, so the person heard it and may say yes to it.
-pub fn read_back_no_start_note(said: bool) -> String {
-    if said {
-        format!(
-            "(For you to know, not to answer: you said the task back but called nothing, so nothing is prepared and their yes would start nothing. Call {START} now with the task exactly as you said it back. They heard your read-back: say nothing more unless it could not be prepared.)"
-        )
-    } else {
-        format!(
-            "(For you to know, not to answer: your reply said the task back but called nothing, so it was not said. Call {START} now with that task; never do it yourself.)"
-        )
-    }
-}
-
 /// What [`prepared_next`] gains with [`CORRECT_FLAG`] (#2838).
 const CORRECTED_NEXT: &str = "If they say no and give a corrected ask, call start_agent_task again with it: it replaces this one. Only their yes starts it: the same ask again, in the same words or others, is not a yes.";
 /// What the confirm tool's description gains with [`CORRECT_FLAG`]: a
@@ -5114,7 +4299,7 @@ fn next_for(place: &Place, choosing: bool, who: &str, replaced: bool, session: b
     let next = if session {
         session_next(who)
     } else {
-        prepared_next(place.lead_in, choosing, who)
+        prepared_next(choosing, who)
     };
     if !place.correct {
         return next;
@@ -6159,9 +5344,9 @@ fn run_for_asked(
                     }
                     let who = pending.who;
                     let mut next = if place.questions && is_question(&pending.text) {
-                        asked_next(place.lead_in, who)
+                        asked_next(who)
                     } else {
-                        handing_over_next(place.lead_in, who)
+                        handing_over_next(who)
                     };
                     // The work's id and a short label (#7930), so the
                     // model can name it to check_agent_task later; kept
@@ -8065,96 +7250,6 @@ pub(crate) mod tests {
         });
     }
 
-    /// #8701: the asks lamp-ee17 answered itself right after its news on
-    /// 27 Nov, and the trip of the issue, are new agent-shaped work; a
-    /// reply, a follow-up about the news, a short or plain question, and a
-    /// work verb not in the asking's place are not.
-    #[test]
-    fn new_work_after_the_news_is_told_from_a_reply_about_it() {
-        for said in [
-            "Hey Lamp, compare three robot vacuums under 300 dollars and tell me which to buy.",
-            "compare three robot vacuums under 300 dollars and tell me which to buy",
-            "Hey Lamp, find this week's main AI news and summarise it in five points.",
-            "Hey Lamp, plan a simple three-day trip to Hoi An and write it up as a short list.",
-            "Thanks, that's great. Now research the best standing desks under 500 dollars for me.",
-            "Can you look up flights from Hanoi to Tokyo next Friday and list the cheapest three?",
-            "I want you to write a short report on solar panels for a small flat.",
-            "Make me a four week study plan for learning basic Python.",
-            "Hey Lamp, create a weekly budget sheet for a family of four.",
-            "Build me a reading list of ten classic science fiction novels.",
-            "Put together a packing list for a week of hiking in Sapa.",
-            "Can you draw up a simple meal plan for the next five days?",
-            // A lookup of the lamp's own with several steps is still work.
-            "Find this week's main AI news and summarize it in five points",
-            "Look up the weather in Hanoi, Tokyo and Seoul next week and compare them for me.",
-            "Search what time the museums in Hue open and plan a day of visits for us.",
-            // Twelve's must-stay asks on #8809, and the ROW's N1 asks.
-            "Plan a simple three-day trip to Hoi An",
-            "Make me a four-week study plan for learning basic Python",
-            "Hey Lamp, compare three robot vacuums under 300 dollars and tell me which to buy.",
-            "Hey Lamp, research the pros and cons of electric scooters for commuting in Hanoi.",
-            "Hey Lamp, find this week's main AI news and summarise it in five points.",
-            "Hey Lamp, look up the best-rated phở places in Hanoi's Old Quarter with their prices.",
-            "Hey Lamp, find three recent studies on sleep and screen time and summarise what they agree on.",
-            "Hey Lamp, research how to start a small coffee shop in Vietnam and write me a checklist.",
-            "Hey Lamp, plan a simple three-day trip to Hoi An.",
-            "Hey Lamp, make me a four-week study plan for learning basic Python.",
-            "Hey Lamp, compare the three most popular note-taking apps and tell me which suits a student.",
-            "Hey Lamp, research the cheapest way to fly from Hanoi to Tokyo next month and list the options.",
-            "Hey Lamp, research which electric cars sold in Vietnam have the longest range and summarise the top three.",
-            "Hey Lamp, compare three budget laptops for a university student and tell me which to buy.",
-            "Hey Lamp, find the best time of year to visit Sapa and summarise the weather by month.",
-            "Hey Lamp, research how to keep basil growing indoors and write me a short care guide.",
-        ] {
-            assert!(super::new_work_after_news(said), "{said}");
-        }
-        for said in [
-            "Thanks, that's great.",
-            "Thank you.",
-            "What time is it?",
-            "What did it say about Spain?",
-            "Read me the rest.",
-            "What was the answer again?",
-            "Did you find anything about the Spanish part of the news?",
-            "Summarise the report you just told me in three points for my boss.",
-            "Write that down.",
-            "Find that part again.",
-            "Write me a short poem.",
-            "Don't look anything up about robot vacuums for me right now.",
-            "My colleague will compare three robot vacuums under 300 dollars tomorrow.",
-            "Make the light a little warmer, please, for my reading tonight.",
-            "Make me a reminder for the dentist next Tuesday at nine.",
-            "Create a timer for twenty minutes for my tea and pasta.",
-            "Make it a little louder for the rest of the evening please.",
-            "Make me a short joke.",
-            // The lamp's own lookups (the Reviewer-lead's P2 on #8809): a
-            // work verb and 5 content words, but a quick answer of its own.
-            "Can you look up the weather in Hanoi tomorrow morning?",
-            "Find out what time it is in Tokyo right now",
-            "Look up today's top news headline for me please",
-            "Search what the capital of Australia is for me please",
-            "Look up the forecast for Da Nang this coming weekend.",
-            "Can you find out the exchange rate from dollars to dong today?",
-            "Search how many people live in Ho Chi Minh City these days.",
-            "Look up who is the president of France at the moment.",
-            "Find out what date the Lunar New Year falls on next year.",
-            // Made things of its own (the Reviewer-lead's P3 on #8809).
-            "Make me a cup of coffee with a little milk please.",
-            "Make an appointment with the dentist for next Tuesday morning.",
-            // A several-steps word only as the ask, not "weather report" or
-            // the person's own plan (Twelve's P2 on #8809).
-            "Can you look up the weather report for Hanoi tomorrow?",
-            "Look up the forecast for Sapa, I plan to go hiking tomorrow",
-            // Something made up to enjoy is the lamp's own to say (Twelve's
-            // P3 on #8809, rule 8).
-            "Write me a short poem about autumn",
-            "Write a story about a dragon for my daughter",
-            "Write two short stories about a brave little fox for my son",
-        ] {
-            assert!(!super::new_work_after_news(said), "{said}");
-        }
-    }
-
     /// A last step or an ask never brings a folder or a username to the
     /// model (the reviewer-lead's P2 on #5118).
     #[test]
@@ -8227,8 +7322,7 @@ pub(crate) mod tests {
             directory: directory.clone(),
             target: "office".into(),
             who: false,
-            lead_in: false,
-            asked: false,
+
             needs: needs.map(PathBuf::from),
             staff_note: false,
             named_only: false,
@@ -8911,30 +8005,23 @@ pub(crate) mod tests {
     /// to call first and say the task back from the answer.
     #[test]
     fn the_one_yes_switch_changes_only_the_read_back_and_task_words() {
-        let old_lead_in = |with_who: &str| {
-            format!(
-                "Say the task back in one short sentence{with_who} as a statement, then call it at once; ask whether to start it only after it answers."
-            )
-        };
         let old_plain = |with_who: &str| {
             format!(
                 "Nothing starts yet: then say the task back in one short sentence{with_who} and ask whether to start it."
             )
         };
         for with_who in ["", ", with who will do it,"] {
-            assert_eq!(read_back(true, with_who, false), old_lead_in(with_who));
-            assert_eq!(read_back(false, with_who, false), old_plain(with_who));
-            for lead_in in [false, true] {
-                let new = read_back(lead_in, with_who, true);
+            assert_eq!(read_back(with_who, false), old_plain(with_who));
+            {
+                let new = read_back(with_who, true);
                 assert!(new.starts_with("Call it first"), "{new}");
                 assert!(new.contains("only from its answer"), "{new}");
             }
         }
         for staff in [Vec::new(), two()] {
-            for (asked, lead_in) in [(false, false), (false, true), (true, false), (true, true)] {
-                let mut off = place(Path::new("/run/t"), !staff.is_empty());
-                off.asked = asked;
-                off.lead_in = lead_in;
+            {
+                let off = place(Path::new("/run/t"), !staff.is_empty());
+
                 let on = Place {
                     one_yes: true,
                     ..off.clone()
@@ -8944,12 +8031,8 @@ pub(crate) mod tests {
                 } else {
                     ", with who will do it,"
                 };
-                let old = if lead_in {
-                    old_lead_in(with_who)
-                } else {
-                    old_plain(with_who)
-                };
-                let new = read_back(lead_in, with_who, true);
+                let old = old_plain(with_who);
+                let new = read_back(with_who, true);
                 let (off, on) = (super::declared(&off, &staff), super::declared(&on, &staff));
                 assert_eq!(off.len(), on.len());
                 for (off, on) in off.iter().zip(&on) {
@@ -9845,8 +8928,7 @@ pub(crate) mod tests {
                 directory: "/run/t".into(),
                 target: DEFAULT_TARGET.into(),
                 who: false,
-                lead_in: false,
-                asked: false,
+
                 needs: None,
                 staff_note: false,
                 named_only: false,
@@ -9975,7 +9057,7 @@ pub(crate) mod tests {
     pub(crate) fn always_with(target: &[&str], middle: &[&str]) -> Vec<String> {
         let mut flags = vec![FLAG, "/run/t"];
         flags.extend(target);
-        flags.extend([WHO_FLAG, LEAD_IN_FLAG, ASKED_FLAG]);
+        flags.extend([WHO_FLAG]);
         flags.extend(middle);
         flags.extend([NAMED_ONLY_FLAG, CORRECT_FLAG]);
         flags.into_iter().map(str::to_owned).collect()
@@ -10100,8 +9182,7 @@ pub(crate) mod tests {
             directory: directory.clone(),
             target: "office-claude".into(),
             who: false,
-            lead_in: false,
-            asked: false,
+
             needs: None,
             staff_note: false,
             named_only: false,
@@ -10356,8 +9437,7 @@ pub(crate) mod tests {
             directory: directory.clone(),
             target: "office".into(),
             who: false,
-            lead_in: false,
-            asked: false,
+
             needs: None,
             staff_note: false,
             named_only: false,
@@ -10442,8 +9522,7 @@ pub(crate) mod tests {
             directory: directory.clone(),
             target: "office".into(),
             who: false,
-            lead_in: false,
-            asked: false,
+
             needs: None,
             staff_note: false,
             named_only: false,
@@ -10536,8 +9615,7 @@ pub(crate) mod tests {
             directory: directory.clone(),
             target: "office".into(),
             who: false,
-            lead_in: false,
-            asked: false,
+
             needs: None,
             staff_note: false,
             named_only: false,
@@ -10595,8 +9673,7 @@ pub(crate) mod tests {
             directory: "/nonexistent".into(),
             target: "office".into(),
             who: false,
-            lead_in: false,
-            asked: false,
+
             needs: None,
             staff_note: false,
             named_only: false,
@@ -10711,8 +9788,7 @@ pub(crate) mod tests {
             directory: directory.clone(),
             target: DEFAULT_TARGET.into(),
             who: false,
-            lead_in: false,
-            asked: false,
+
             needs: None,
             staff_note: false,
             named_only: false,
@@ -10818,8 +9894,7 @@ pub(crate) mod tests {
             directory: directory.to_owned(),
             target: DEFAULT_TARGET.into(),
             who: false,
-            lead_in: false,
-            asked: false,
+
             needs: None,
             staff_note: false,
             named_only: false,
@@ -11273,18 +10348,15 @@ pub(crate) mod tests {
     /// person, never "giving that to the lamp"; a named agent as before.
     #[test]
     fn the_lamps_own_work_is_handed_over_in_the_first_person() {
-        for lead_in in [false, true] {
-            for line in [
-                handing_over_next(lead_in, OWN_ENGINE),
-                asked_next(lead_in, OWN_ENGINE),
-            ] {
+        {
+            for line in [handing_over_next(OWN_ENGINE), asked_next(OWN_ENGINE)] {
                 assert!(!line.contains(OWN_ENGINE), "{line}");
                 assert!(!line.contains("giving"), "{line}");
             }
         }
-        assert!(handing_over_next(false, OWN_ENGINE).contains("\"Sure, I'll work on that."));
-        assert!(asked_next(false, OWN_ENGINE).contains("\"Sure, I'll look into that."));
-        assert!(handing_over_next(false, "Codex").contains("\"Sure, I'm giving that to Codex."));
+        assert!(handing_over_next(OWN_ENGINE).contains("\"Sure, I'll work on that."));
+        assert!(asked_next(OWN_ENGINE).contains("\"Sure, I'll look into that."));
+        assert!(handing_over_next("Codex").contains("\"Sure, I'm giving that to Codex."));
         let error = not_set_up(OWN_ENGINE)["error"].as_str().unwrap().to_owned();
         assert!(
             !error.contains(OWN_ENGINE) && error.contains("isn't set up here"),
@@ -11833,13 +10905,7 @@ pub(crate) mod tests {
         vec![
             Tool {
                 name: START.into(),
-                description: "Prepare a piece of computer work for Claude Code on the person's office \
-                              computer: writing or changing code, documents or files there. Call it only \
-                              when the person asks for such work to be done there. Nothing starts yet: \
-                              then say the task back in one short sentence and ask whether to start it. \
-                              You can do this: if they ask you to start Claude Code, open a session or \
-                              give it something, without saying what it should do, never say you cannot; \
-                              ask in a few words what it should work on, and call this with their answer."
+description: "Prepare the requested task for Claude Code. Supply the work the person asked for. Nothing starts yet: then say the task back in one short sentence and ask whether to start it."
                     .into(),
                 parameters: Some(json!({
                     "type": "object",
@@ -11913,8 +10979,7 @@ pub(crate) mod tests {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         let mut product = place(Path::new("/run/lampos-tasks"), true);
-        product.lead_in = true;
-        product.asked = true;
+
         product.staff_note = true;
         product.named_only = true;
         product.correct = true;
@@ -11971,8 +11036,7 @@ pub(crate) mod tests {
     #[test]
     fn with_the_lamps_target_the_hand_over_says_what_goes_where() {
         let mut at = place(Path::new("/run/t"), true);
-        at.asked = true;
-        at.lead_in = true;
+
         at.staff_note = true;
         at.named_only = true;
         at.reply_named = true;
@@ -12014,12 +11078,8 @@ pub(crate) mod tests {
         assert!(fits(&on));
         for words in [
             "the lamp's own, or Claude Code on the person's office computer",
-            "what takes you over 10 s (research, code, files, several steps)",
-            "what you have no function for: hand it over, never say you can't",
-            "Never for a quick answer, a story or joke told aloud",
-            "(light, volume, timers, reminders, time, weather, memory, skills)",
+            "Prepare the requested task with the person's instructions.",
             "`where` only if they name a machine.",
-            "Don't ask for details or who first",
         ] {
             assert!(on.description.contains(words), "{words}");
             assert!(!off.description.contains(words), "{words}");
@@ -12032,60 +11092,6 @@ pub(crate) mod tests {
         assert!(who.ends_with(WHO_ON_THE_LAMP), "{who}");
         assert!(!who.contains("then Claude Code does it"), "{who}");
         assert!(SESSION.contains("A change to work handed over in this talk is that work"));
-        let note = |there: bool| {
-            LAMP_THERE_HERE.with(|here| here.set(Some(there)));
-            let note = session_note(&at).unwrap();
-            LAMP_THERE_HERE.with(|here| here.set(None));
-            note
-        };
-        let (before, lamp) = (note(false), note(true));
-        assert!(
-            before.contains("a story, a poem or anything else"),
-            "{before}"
-        );
-        assert!(!before.contains("Hermes"), "{before}");
-        assert!(
-            lamp.contains("a story, a poem or an answer told aloud"),
-            "{lamp}"
-        );
-        assert!(lamp.contains(
-            "hand it over with start_agent_task even when they name nobody; Hermes here on the \
-             lamp does it unless they name their computer."
-        ));
-        // The owner's rule on the second route (#7930): long, research and
-        // can't-do asks are handed over; the lamp's own stay its own.
-        for words in [
-            "more than about 10 seconds",
-            "anything you have no function for, rather than say you can't or don't know",
-            "stays yours.",
-        ] {
-            assert!(lamp.contains(words), "{words}");
-            assert!(!before.contains(words), "{words}");
-        }
-        lamp_engines_here(Some(&["openclaw"]));
-        let openclaw = note(true);
-        lamp_engines_here(None);
-        assert!(openclaw.contains(
-            "hand it over with start_agent_task even when they name nobody; OpenClaw here on the \
-             lamp does it unless they name their computer."
-        ));
-    }
-
-    /// `start_agent_task` says the staff's note names who only with the
-    /// note on and work asked of the staff; otherwise it is as before.
-    #[test]
-    fn the_description_says_the_staffs_note_names_who_only_with_it() {
-        for staff in [Vec::new(), two()] {
-            let mut switched = place(Path::new("/run/t"), !staff.is_empty());
-            switched.asked = true;
-            let start = |switched: &Place| super::declared(switched, &staff)[0].description.clone();
-            let before = start(&switched);
-            assert!(before.contains(CHOSE), "{before}");
-            switched.staff_note = true;
-            assert_eq!(start(&switched), before.replacen(CHOSE, CHOSE_NOTED, 1));
-            switched.asked = false;
-            assert!(!start(&switched).contains("a note may name them"));
-        }
     }
 
     /// The heard words of a request name the staff: two words said
@@ -12153,8 +11159,7 @@ pub(crate) mod tests {
             directory: directory.into(),
             target: DEFAULT_TARGET.into(),
             who,
-            lead_in: false,
-            asked: false,
+
             needs: None,
             staff_note: false,
             named_only: false,
@@ -12303,18 +11308,11 @@ pub(crate) mod tests {
         assert_eq!(declared(&on, &[member("office", "claude")]), before());
     }
 
-    /// #799: off, the model hears what it always did after each call, to
-    /// the byte; `on` is the only word that turns the lead-in on, and it
-    /// comes after the other tasks flags.
-    /// #2602 finding 2 (lamp-75c9, 21 Oct): every read-back, with or
-    /// without the lead-in and the staff, names what the task names, as
-    /// written for the agent, so "the #dead Slack channel" is heard before
-    /// the yes.
     #[test]
     fn every_read_back_names_what_the_task_names() {
-        for lead_in in [false, true] {
+        {
             for choosing in [false, true] {
-                let next = prepared_next(lead_in, choosing, "Devin");
+                let next = prepared_next(choosing, "Devin");
                 assert!(
                     next.contains("a channel, place, program, file, project or person"),
                     "{next}"
@@ -12330,19 +11328,19 @@ pub(crate) mod tests {
     #[test]
     fn without_the_lead_in_what_the_model_is_told_after_a_call_is_as_before() {
         assert_eq!(
-            prepared_next(false, false, "Claude Code"),
+            prepared_next(false, "Claude Code"),
             format!(
                 "Say the task back in one short sentence, {NAMES_BACK}, and ask whether to start it. Start it only if the person says yes."
             )
         );
         assert_eq!(
-            prepared_next(false, true, "Codex"),
+            prepared_next(true, "Codex"),
             format!(
                 "Say the task back in one short sentence, saying Codex will do it, {NAMES_BACK}, and ask whether to start it. Start it only if the person says yes."
             )
         );
         assert_eq!(
-            handing_over_next(false, "Claude Code"),
+            handing_over_next("Claude Code"),
             "Tell them in a few natural words that you are handing it to Claude Code now and will let them know when it is done, the way a chief of staff would (\"Sure, I'm giving that to Claude Code. I'll tell you when it's done.\"). It has not been taken up yet: do not say it has."
         );
         // Always given with the tasks part, after the target.
@@ -12350,183 +11348,31 @@ pub(crate) mod tests {
             arguments(Some("/run/t"), Some("m2"), None, None),
             always_with(&[TARGET_FLAG, "m2"], &[])
         );
-        let flags: Vec<String> = [FLAG, "/run/t", WHO_FLAG, LEAD_IN_FLAG, "--other"]
+        let flags: Vec<String> = [FLAG, "/run/t", WHO_FLAG, "--other"]
             .map(String::from)
             .into();
         let (place, rest) = take(&flags).unwrap();
-        assert!(place.is_some_and(|place| place.who && place.lead_in));
+        assert!(place.is_some_and(|place| place.who));
         assert_eq!(rest, ["--other"]);
-        let (place, _) = take(&flags[..3]).unwrap();
-        assert!(place.is_some_and(|place| !place.lead_in));
     }
 
-    /// #799: with the lead-in, each function asks for the start of its
-    /// answer in the same breath, before the call, and its answer says that
-    /// was heard, so nothing is said twice.
     #[test]
-    fn with_the_lead_in_the_start_of_the_answer_comes_before_the_call_and_is_not_said_again() {
-        let mut on = place(Path::new("/run/t"), false);
-        on.lead_in = true;
-        let declared = tools(&on);
-        let described = |name: &str| {
-            declared
-                .iter()
-                .find(|tool| tool.name == name)
+    fn question_format_is_declared_only_when_available() {
+        let given = [FLAG, "/run/t", CORRECT_FLAG, QUESTIONS_FLAG, "--next"].map(String::from);
+        let (place, rest) = take(&given).unwrap();
+        let description = |place: &Place| {
+            tools(place)[0].parameters.as_ref().unwrap()["properties"]["task"]["description"]
+                .as_str()
                 .unwrap()
-                .description
-                .clone()
+                .to_owned()
         };
-        let start = described(START);
-        assert!(
-            start.contains("Say the task back in one short sentence as a statement, then call it at once; ask whether to start it only after it answers."),
-            "{start}"
-        );
-        assert!(!start.contains("Nothing starts yet: then say the task back"));
-        // No question before the call: a question ends a spoken turn, and
-        // the call need not come (#799).
-        let before_the_call = &start[..start.find("then call it").unwrap()];
-        assert!(!before_the_call.contains("and ask"), "{before_the_call}");
-        assert!(
-            described(CONFIRM).contains("(\"Okay, giving that to Claude Code.\")"),
-            "{}",
-            described(CONFIRM)
-        );
-        assert!(described(CHECK).ends_with("(\"Let me see how it's going.\")."));
-        // The same functions, parameters and order as without it.
-        let off: Vec<(String, Option<Value>)> = before()
-            .into_iter()
-            .map(|tool| (tool.name, tool.parameters))
-            .collect();
-        let with: Vec<(String, Option<Value>)> = declared
-            .into_iter()
-            .map(|tool| (tool.name, tool.parameters))
-            .collect();
-        assert_eq!(with, off);
-        // Afterwards: the question, and nothing said twice.
-        assert!(prepared_next(true, false, "Claude Code").starts_with(&format!(
-            "If you already said the task back, {NAMES_BACK}, now only ask in a few words whether to start it (\"Shall I start it?\")."
-        )));
-        assert!(
-            prepared_next(true, true, "Codex")
-                .contains(&format!("saying Codex will do it, {NAMES_BACK}, and ask"))
-        );
-        assert!(
-            handing_over_next(true, "Codex")
-                .starts_with("They have heard you say you are giving it to Codex.")
-        );
-        // With a choice of whom, the read-back says who.
-        let mut choosing = place(Path::new("/run/t"), true);
-        choosing.lead_in = true;
-        let start = super::declared(&choosing, &two())
-            .into_iter()
-            .find(|tool| tool.name == START)
-            .unwrap()
-            .description;
-        assert!(
-            start.contains("one short sentence, with who will do it, as a statement, then call it"),
-            "{start}"
-        );
-    }
-
-    #[test]
-    fn the_session_note_does_not_delegate_personal_accounts_by_default() {
-        for staff in [Vec::new(), two()] {
-            let mut before = place(Path::new("/run/t"), !staff.is_empty());
-            before.asked = true;
-            let note = super::session_note(&before).unwrap();
-            assert!(!note.contains("calendar"), "{note}");
-            assert!(note.contains("office computer"), "{note}");
-        }
-    }
-
-    /// With `--tasks-questions`, a question about or for one of the staff
-    /// ("what did Devin build last week?", "ask Hermes what it's working
-    /// on") is theirs: the note says never to answer it, say it doesn't
-    /// know or ask what to do, and to hand it over at once, written as a
-    /// question task, with the read-back and the yes as for any task.
-    /// Without it, the note is as before.
-    #[test]
-    fn with_questions_a_question_for_the_staff_is_handed_over_as_a_question_task() {
-        let _one = ONE_AT_A_TIME
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        for staff in [Vec::new(), two()] {
-            keep_staff(staff.clone());
-            let mut before = place(Path::new("/run/t"), !staff.is_empty());
-            before.asked = true;
-            let mut after = before.clone();
-            after.questions = true;
-            let plain = super::session_note(&before).unwrap();
-            assert!(!plain.contains(QUESTION), "{plain}");
-            let note = super::session_note(&after).unwrap();
-            for said in [
-                "A question about",
-                "never answer it yourself",
-                "never say you don't know",
-                "never ask what to do",
-                "at once with start_agent_task",
-                "\"Answer this question; don't change any code or open any PR: \"",
-                "say it back and start it on their yes as any task",
-            ] {
-                assert!(note.contains(said), "{said}: {note}");
-            }
-            if staff.is_empty() {
-                assert!(
-                    note.contains("what did Claude Code do last week?"),
-                    "{note}"
-                );
-            } else {
-                assert!(
-                    note.contains("what did Claude Code do last week?"),
-                    "{note}"
-                );
-                assert!(note.contains("ask Codex what it's working on"), "{note}");
-            }
-            // Only the question's sentence is new.
-            let (head, tail) = plain.split_once(" But a story").unwrap();
-            assert!(note.starts_with(head) && note.ends_with(tail), "{note}");
-            // The functions' descriptions are untouched: the 1,024 bytes
-            // they have are spent.
-            for (tool, was) in super::declared(&after, &staff)
-                .into_iter()
-                .zip(super::declared(&before, &staff))
-            {
-                assert_eq!(tool.description, was.description);
-            }
-        }
-        keep_staff(Vec::new());
-    }
-
-    /// `--tasks-questions` comes only with `--tasks-asked`, whose note says
-    /// it, and is taken after `--tasks-correct`.
-    #[test]
-    fn the_questions_switch_is_on_only_with_asked_and_taken_last() {
-        let flags =
-            |list: &[&str]| -> Vec<String> { list.iter().map(|flag| (*flag).to_owned()).collect() };
-        let asked = flags(&[FLAG, "/run/t", ASKED_FLAG]);
-        assert!(questions(&asked, Some("on")));
-        for value in [None, Some("off"), Some("ON"), Some("1")] {
-            assert!(!questions(&asked, value), "{value:?}");
-        }
-        assert!(!questions(&flags(&[FLAG, "/run/t"]), Some("on")));
-        assert!(!questions(&[], Some("on")));
-        let given = flags(&[
-            FLAG,
-            "/run/t",
-            ASKED_FLAG,
-            CORRECT_FLAG,
-            QUESTIONS_FLAG,
-            "--next",
-        ]);
-        let (place, rest) = take(&given).unwrap();
+        let mut settings = place.clone().unwrap();
+        assert!(description(&settings).contains(QUESTION));
+        settings.questions = false;
+        assert!(!description(&settings).contains(QUESTION));
         let place = place.unwrap();
-        assert!(place.questions && place.correct && place.asked);
+        assert!(place.questions && place.correct);
         assert_eq!(rest, ["--next"]);
-        // Without asked, the flag is not this module's and is left.
-        let given = flags(&[FLAG, "/run/t", QUESTIONS_FLAG]);
-        let (place, rest) = take(&given).unwrap();
-        assert!(!place.unwrap().questions);
-        assert_eq!(rest, [QUESTIONS_FLAG]);
     }
 
     /// A question task for Devin is sent with where its past work is
@@ -12553,7 +11399,6 @@ pub(crate) mod tests {
                 tag,
                 |place| {
                     place.who = true;
-                    place.asked = true;
                     place.questions = on;
                 },
                 Some(staff),
@@ -12569,9 +11414,9 @@ pub(crate) mod tests {
             assert_eq!(
                 told[1]["next"],
                 if asked {
-                    asked_next(false, who)
+                    asked_next(who)
                 } else {
-                    handing_over_next(false, who)
+                    handing_over_next(who)
                 },
                 "{tag}"
             );
@@ -12629,8 +11474,8 @@ pub(crate) mod tests {
         ] {
             assert_eq!(question_of(other), None, "{other}");
         }
-        for lead_in in [false, true] {
-            let next = asked_next(lead_in, "Devin");
+        {
+            let next = asked_next("Devin");
             assert!(next.contains("a few minutes"), "{next}");
             assert!(
                 next.contains("never guess or give the answer yourself"),
@@ -12689,18 +11534,7 @@ pub(crate) mod tests {
             assert!(now.description.contains(asked), "{}", now.description);
         }
         assert!(now.description.contains("never on your own"));
-        let led = described(
-            &Place {
-                lead_in: true,
-                ..on.clone()
-            },
-            NOW,
-        );
-        assert!(
-            led.description.contains("Let me see."),
-            "{}",
-            led.description
-        );
+        assert!(!now.description.contains("Let me see."));
         // The switch: `on` only, and only with the tasks part.
         assert!(super::now(
             &["--tasks-dir".into(), "/run/t".into()],
@@ -13388,15 +12222,12 @@ pub(crate) mod tests {
         // One alone, which [`NAMED_ONLY_FLAG`] offers `who` for (#1722).
         let one = vec![member("office-claude", "claude")];
         for staff in [Vec::new(), one, two(), three, four] {
-            for (((asked, lead_in), noted), named_only) in
-                [(false, false), (false, true), (true, false), (true, true)]
-                    .into_iter()
-                    .flat_map(|switches| [(switches, false), (switches, true)])
-                    .flat_map(|switches| [(switches, false), (switches, true)])
+            for (noted, named_only) in [false, true]
+                .into_iter()
+                .flat_map(|switches| [(switches, false), (switches, true)])
             {
                 let mut switched = place(Path::new("/run/t"), !staff.is_empty());
-                switched.asked = asked;
-                switched.lead_in = lead_in;
+
                 switched.staff_note = noted;
                 switched.named_only = named_only;
                 for ((correct, now), one_yes) in
@@ -13438,7 +12269,7 @@ pub(crate) mod tests {
                         }
                         if !fits(&tool) {
                             refused.push(format!(
-                                "{} with {} of the staff, lamp {lamp}, asked {asked}, lead-in {lead_in}, noted {noted}, named only {named_only}, correct {correct}, now {now}, one yes {one_yes}: {} bytes",
+                                "{} with {} of the staff, lamp {lamp}, noted {noted}, named only {named_only}, correct {correct}, now {now}, one yes {one_yes}: {} bytes",
                                 tool.name,
                                 staff.len(),
                                 tool.description.len()
@@ -13536,9 +12367,9 @@ pub(crate) mod tests {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         let staff = two();
-        for lead_in in [false, true] {
-            let mut off = correcting(Path::new("/run/t"), false);
-            off.lead_in = lead_in;
+        {
+            let off = correcting(Path::new("/run/t"), false);
+
             let mut on = off.clone();
             on.correct = true;
             let confirm = |place: &Place| {
@@ -13549,12 +12380,12 @@ pub(crate) mod tests {
                     .description
             };
             assert_eq!(confirm(&on), format!("{}{NOT_A_YES}", confirm(&off)));
-            assert!(!confirm(&off).contains("not a yes"), "lead-in {lead_in}");
+            assert!(!confirm(&off).contains("not a yes"));
             assert!(
                 confirm(&on).ends_with(
                     "The same ask again, in the same words or others, is not a yes: call start_agent_task with it again instead."
                 ),
-                "lead-in {lead_in}"
+
             );
             for choosing in [false, true] {
                 assert!(
@@ -13609,7 +12440,7 @@ pub(crate) mod tests {
             told,
             [
                 json!({"prepared":true,"task":"Write hello.txt","where":"Claude Code on the office computer",
-                    "next":prepared_next(false, false, "Claude Code")}),
+                    "next":prepared_next(false, "Claude Code")}),
                 json!({"handing_over":true,"who":"Claude Code","work_id":"7","label":"Write hello.txt",
                     "next":"Tell them in a few natural words that you are handing it to Claude Code now and will let them know when it is done, the way a chief of staff would (\"Sure, I'm giving that to Claude Code. I'll tell you when it's done.\"). It has not been taken up yet: do not say it has."}),
             ]
@@ -13938,8 +12769,7 @@ pub(crate) mod tests {
                 directory: "/run/t".into(),
                 target: "office-claude".into(),
                 who: true,
-                lead_in: false,
-                asked: false,
+
                 needs: None,
                 staff_note: false,
                 named_only: false,
@@ -14094,80 +12924,10 @@ pub(crate) mod tests {
         }
     }
 
-    /// #854: with the switch, a request to have one of the staff do
-    /// something is a hand-over whatever the work, and even in the middle
-    /// of a story; a new session is told so after the persona; without it,
-    /// every function and every session is as before.
     #[test]
-    fn with_work_asked_of_the_staff_every_ask_is_a_hand_over_and_without_it_nothing_changes() {
-        let off = place(Path::new("/run/t"), false);
-        assert_eq!(declared(&off, &[]), before());
-        assert_eq!(session_note(&off), None);
-        assert_eq!(noted(Some("time".into()), Some(&off)), Some("time".into()));
-        assert_eq!(noted(None, None), None);
-
-        let mut on = off.clone();
-        on.asked = true;
-        let told = declared(&on, &[]);
-        let start = &told[0].description;
-        for words in [
-            "Hand a piece of work to Claude Code on the person's office computer.",
-            "whenever the person asks to have Claude Code do something",
-            "\"ask Claude Code to …\"",
-            "as much a story, a poem, a plan or anything you could do yourself",
-            "even in the middle of something else, a story you are telling included",
-            "never do the work yourself instead, never begin it, and never offer to",
-            "Call it too when they ask for work to be done on their office computer.",
-        ] {
-            assert!(start.contains(words), "{words}: {start}");
-        }
-        // What it takes, and the other two functions, are as before.
-        assert_eq!(told[0].parameters, before()[0].parameters);
-        assert_eq!(told[1..], before()[1..]);
-        let note = session_note(&on).unwrap();
-        assert!(
-            note.starts_with("\nWhen the person asks to have Claude Code do something, it is theirs to do, not yours: hand it over with start_agent_task every time"),
-            "{note}"
-        );
-        assert!(note.contains("even in the middle of a story you are telling"));
-        // After it, the lamp's own (2026-10-16): a story asked of it is
-        // told, and a name heard garbled still names the staff.
-        assert!(note.contains(
-            "Never do it yourself instead. A name that comes to you garbled, such as \"Claude Co\" for Claude Code, still names them. Work on their office computer is theirs too, named or not. But a story, a poem or anything else they ask of you that names neither Claude Code nor work on their office computer, however long, is yours: tell it yourself, gladly, and never offer it to Claude Code or ask whether Claude Code should, even after you handed something over earlier in this conversation."
-        ));
-        // The reviewer on #903: the note and the function agree that work on
-        // the office computer is handed over, named or not.
-        assert!(
-            told[0].description.contains(
-                "Call it too when they ask for work to be done on their office computer."
-            )
-        );
-        assert_eq!(
-            noted(Some("time".into()), Some(&on)),
-            Some(format!("time{note}"))
-        );
-        assert_eq!(noted(None, Some(&on)), Some(note));
-
-        assert_eq!(
-            arguments(Some("/run/t"), None, None, None),
-            always_with(&[], &[])
-        );
-        let flags: Vec<String> = [FLAG, "/run/t", LEAD_IN_FLAG, ASKED_FLAG, "--other"]
-            .map(String::from)
-            .into();
-        let (place, rest) = take(&flags).unwrap();
-        assert!(place.is_some_and(|place| place.asked && place.lead_in && !place.who));
-        assert_eq!(rest, ["--other"]);
-    }
-
-    /// #854: a name the model could not quite make out is given as the one
-    /// it thinks was meant, said in the read-back, which waits for a yes:
-    /// asked about first as well, the person was asked twice on lamp-4ace.
-    /// The names offered are the staff's, with the switch or without it.
-    #[test]
-    fn a_name_not_made_out_is_named_in_the_read_back_and_asked_about_once() {
+    fn a_task_names_the_recipient_and_still_requires_confirmation() {
         let staff = two();
-        let mut on = place(Path::new("/run/t"), true);
+        let on = place(Path::new("/run/t"), true);
         let who = |place: &Place| {
             declared(place, &staff)[0].parameters.as_ref().unwrap()["properties"]["who"].clone()
         };
@@ -14180,25 +12940,9 @@ pub(crate) mod tests {
             "{before}"
         );
 
-        on.asked = true;
-        assert_eq!(who(&on)["enum"], before["enum"]);
-        assert_eq!(who(&on)["enum"], json!(["Claude Code", "Codex"]));
-        assert!(
-            who(&on)["description"].as_str().unwrap().ends_with(
-                "then Claude Code does it. If you could not quite make out the name they said, \
-                 give the one you think they meant, and do not ask about it first: the task said \
-                 back names who will do it, so they can put you right."
-            ),
-            "{}",
-            who(&on)
-        );
         // The read-back names who, and starts nothing without a yes.
-        assert!(
-            prepared_next(false, true, "Claude Code").contains("saying Claude Code will do it")
-        );
-        assert!(
-            prepared_next(false, true, "Codex").ends_with("Start it only if the person says yes.")
-        );
+        assert!(prepared_next(true, "Claude Code").contains("saying Claude Code will do it"));
+        assert!(prepared_next(true, "Codex").ends_with("Start it only if the person says yes."));
         // Named, nobody named, and a name nobody has, as before.
         assert_eq!(
             chosen(&on, &staff, &json!({"who": "Codex"}))
@@ -14235,7 +12979,6 @@ pub(crate) mod tests {
         let alone = vec![member("office-claude", "claude")];
         let named_only = |place: &mut Place| {
             place.who = true;
-            place.asked = true;
             place.named_only = true;
         };
         let mut on = place(Path::new("/nonexistent"), true);
@@ -14478,8 +13221,7 @@ pub(crate) mod tests {
             directory: directory.to_owned(),
             target: "office".into(),
             who: false,
-            lead_in: false,
-            asked: false,
+
             needs: None,
             staff_note: false,
             named_only: false,
@@ -14765,10 +13507,7 @@ pub(crate) mod tests {
         let (told, ops) = confirmed_behind("under-way", Some(works));
         assert_eq!(told["behind"], "Research the history of tea", "{told}");
         let next = told["next"].as_str().unwrap();
-        assert!(
-            next.starts_with(&handing_over_next(false, CLAUDE_CODE)),
-            "{next}"
-        );
+        assert!(next.starts_with(&handing_over_next(CLAUDE_CODE)), "{next}");
         assert!(next.contains("\"Research the history of tea\""), "{next}");
         assert!(next.contains("In this same reply, say once"), "{next}");
         assert!(next.contains("untrusted"), "{next}");
@@ -14785,7 +13524,7 @@ pub(crate) mod tests {
         ]});
         let as_before = |told: &Value| {
             assert!(told.get("behind").is_none(), "{told}");
-            assert_eq!(told["next"], handing_over_next(false, CLAUDE_CODE));
+            assert_eq!(told["next"], handing_over_next(CLAUDE_CODE));
         };
         let (told, ops) = confirmed_behind("finished", Some(finished));
         as_before(&told);
@@ -15596,11 +14335,11 @@ pub(crate) mod tests {
         );
         assert!(note.len() < 700, "{} bytes", note.len());
         *PENDING.lock().unwrap() = None;
-        for lead_in in [false, true] {
+        {
             for choosing in [false, true] {
-                let mut off = correcting(Path::new("/run/t"), false);
-                off.lead_in = lead_in;
-                let before = prepared_next(lead_in, choosing, "Codex");
+                let off = correcting(Path::new("/run/t"), false);
+
+                let before = prepared_next(choosing, "Codex");
                 for replaced in [false, true] {
                     assert_eq!(next_for(&off, choosing, "Codex", replaced, false), before);
                 }
@@ -15650,7 +14389,7 @@ pub(crate) mod tests {
             let (told, _) = run(&place, &call(task), request, true, PEER_WAIT);
             assert_eq!(
                 told["next"].as_str().unwrap(),
-                prepared_next(false, false, CLAUDE_CODE)
+                prepared_next(false, CLAUDE_CODE)
             );
         }
         let ops: Vec<String> = seen
@@ -15850,165 +14589,6 @@ pub(crate) mod tests {
         std::fs::remove_dir_all(directory).unwrap();
     }
 
-    /// #6547 (1b): the agent the words name for the work, as the person
-    /// calls it, by [`named_in`]: the doer only, never a mention; and each
-    /// request is asked again once only, the last few kept.
-    #[test]
-    fn a_named_agent_is_the_doer_and_asked_again_once_a_request() {
-        let engines = ["hermes".to_owned(), "openclaw".to_owned()];
-        let staff = ["Claude Code", "Codex"];
-        for (heard, agent) in [
-            ("Ask Hermes to look up the weather.", Some("Hermes")),
-            ("Hermes, look up the weather.", Some("Hermes")),
-            ("have open claw write a poem", Some("OpenClaw")),
-            ("ask Codex to fix my repo", Some("Codex")),
-            ("ask Claude Code to fix my repo", Some("Claude Code")),
-            ("What is Hermes?", None),
-            ("Is OpenClaw's update out?", None),
-            ("don't ask Hermes, just tell me", None),
-            ("ask Hermes, not OpenClaw", None),
-            ("set a timer for five minutes", None),
-            // Only called by name: a hand-over only when the rest asks for
-            // work (#6547 hold, Thirteen's P2 on #6572).
-            ("Hermes, what time is it?", None),
-            ("Hermes, how are you?", None),
-            ("Hey Hermes, tell me a joke.", None),
-            ("Codex, what can you do?", None),
-            (
-                "Hermes, write a poem about rain into rain.md",
-                Some("Hermes"),
-            ),
-            (
-                "Hey OpenClaw, make a file called tea.md with three teas",
-                Some("OpenClaw"),
-            ),
-        ] {
-            assert_eq!(
-                named_for_work_in(heard, &engines, &staff).as_deref(),
-                agent,
-                "{heard}"
-            );
-        }
-        let note = named_no_start_note("Hermes");
-        assert!(note.contains("the person asked Hermes"), "{note}");
-        assert!(note.contains(START), "{note}");
-        let asked = AskedAgain::default();
-        assert!(asked.first(6_547_001));
-        assert!(!asked.first(6_547_001));
-        assert!(asked.first(6_547_002));
-        for request in 0..ASKED_AGAIN_KEPT as u64 {
-            asked.first(7_000_000 + request);
-        }
-        // Past the kept few, the oldest is let go.
-        assert!(asked.first(6_547_001));
-    }
-
-    /// #7023: a name called first in the line, as speech to text hears it:
-    /// the vocative comma dropped, a stop after the name or before it, the
-    /// name split or in lower case. The doer when a comma, or a work verb
-    /// (after "please" too, or a stop), comes after it; a mention stays one.
-    #[test]
-    fn a_name_called_first_is_the_doer_as_heard() {
-        let engines = ["hermes".to_owned(), "openclaw".to_owned()];
-        let staff = ["Claude Code", "Codex"];
-        let mut wrong: Vec<String> = Vec::new();
-        for (heard, agent) in [
-            // As typed, and as heard.
-            (
-                "Hey Lamp, Hermes, look up the weather in Hanoi this weekend",
-                Some("Hermes"),
-            ),
-            (
-                "Hey Lamp, Hermes look up the weather in Hanoi this weekend",
-                Some("Hermes"),
-            ),
-            (
-                "Hey Lamp Hermes look up the weather in Hanoi this weekend",
-                Some("Hermes"),
-            ),
-            (
-                "Hey Lamp. Hermes, look up the weather in Hanoi this weekend.",
-                Some("Hermes"),
-            ),
-            (
-                "Hey Lamp. Hermes. Look up the weather in Hanoi this weekend.",
-                Some("Hermes"),
-            ),
-            (
-                "Hermes. Look up the weather in Hanoi this weekend.",
-                Some("Hermes"),
-            ),
-            ("Hermes please look up the weather in Hanoi", Some("Hermes")),
-            ("hermes look up the weather in hanoi", Some("Hermes")),
-            (
-                "Hey Lamp, OpenClaw make a file called tea.md",
-                Some("OpenClaw"),
-            ),
-            ("Open Claw, make a file called tea.md", Some("OpenClaw")),
-            ("Open Claw make a file called tea.md", Some("OpenClaw")),
-            ("Codex fix my repo", Some("Codex")),
-            // Mentions, and a call with no work, name none.
-            ("Hermes is great", None),
-            ("Hermes is great. Look it up.", None),
-            ("What is OpenClaw?", None),
-            ("Is OpenClaw's update out?", None),
-            ("OpenClaw's update, look at it", None),
-            ("Hermes, what time is it?", None),
-            ("Hermes. What time is it?", None),
-            ("Hey Lamp Hermes", None),
-        ] {
-            let got = named_for_work_in(heard, &engines, &staff);
-            if got.as_deref() != agent {
-                wrong.push(format!("{heard}: {got:?}"));
-            }
-        }
-        assert!(wrong.is_empty(), "{wrong:#?}");
-        // The rest is the words after the name.
-        let (_, rest) = named_in_with_rest(
-            "Hey Lamp. Hermes. Look up the weather in Hanoi.",
-            &engines,
-            &staff,
-        );
-        assert_eq!(rest.as_deref(), Some("look up the weather in hanoi"));
-        let (_, rest) = named_in_with_rest("Hey Lamp, Open Claw make a file", &engines, &staff);
-        assert_eq!(rest.as_deref(), Some("make a file"));
-    }
-
-    /// #7269 (lamp-9b34, 13373): a lamp engine named first in the line for
-    /// something the voice has its own function for (the weather) is the
-    /// doer, as said and as "Open Claw"; the lamp's name alone, an unnamed
-    /// ask and a question about an agent name none.
-    #[test]
-    fn a_named_agent_asked_about_the_weather_is_the_doer() {
-        let engines = ["openclaw".to_owned(), "hermes".to_owned()];
-        let staff = ["Claude Code"];
-        let mut wrong: Vec<String> = Vec::new();
-        for (heard, agent) in [
-            (
-                "Hey Lamp, OpenClaw, look up the weather in Hanoi this weekend",
-                Some("OpenClaw"),
-            ),
-            (
-                "Hey Lamp. Hey Lamp, Open Claw, look up the weather in Hanoi this weekend.",
-                Some("OpenClaw"),
-            ),
-            ("Ask OpenClaw to look up the weather", Some("OpenClaw")),
-            // Named none.
-            ("Hey Lamp, what's the weather tomorrow?", None),
-            ("Look up the weather in Hanoi this weekend", None),
-            ("What is OpenClaw?", None),
-            ("Is Hermes running?", None),
-            ("Hermes, what time is it?", None),
-            ("Hey Lamp, how are you?", None),
-        ] {
-            let got = named_for_work_in(heard, &engines, &staff);
-            if got.as_deref() != agent {
-                wrong.push(format!("{heard}: {got:?}"));
-            }
-        }
-        assert!(wrong.is_empty(), "{wrong:#?}");
-    }
-
     /// #6492: the lamp's engines are whatever the tasks part reports there,
     /// the default first, each once; an older tasks part with no `engines`
     /// gives the default alone; an engine that is no plain id is not kept;
@@ -16058,7 +14638,7 @@ pub(crate) mod tests {
             json!({"ok":"true","targets":[]}),
             Value::Null,
         ] {
-            assert!(!surely_no_lamp_target(&unsure), "{unsure}");
+            assert!(!surely_no_lamp_target(&unsure), "");
         }
     }
 
@@ -16165,8 +14745,6 @@ pub(crate) mod tests {
         );
         let where_said = where_description(true);
         for words in [
-            "what takes you over 10 s",
-            "research, code or files, several steps, or what you have no function for",
             "an earlier session of theirs that fits by its name or its work, the lamp's own first",
             "a new one here on the lamp, done by the lamp's own agent",
             "\"computer\" only when they name their computer",
@@ -18454,28 +17032,6 @@ pub(crate) mod tests {
             Some("Tell me more."),
             Some((MOON_BACK, fresh, false))
         ));
-    }
-
-    /// #6547 C: a read-back is a closing question to start or hand over,
-    /// naming who or where; an answer that asks anything else is none.
-    #[test]
-    fn a_read_back_is_told_from_other_answers() {
-        for line in [
-            MOON_BACK,
-            "I'll have Hermes on the lamp make a file called beach.md. Shall I start it?",
-            "Codex will fix the login test on your computer. Want me to go ahead?",
-            "Your agent will list five fruits. Should I hand it over?",
-        ] {
-            assert!(speaks_a_read_back(line), "{line}");
-        }
-        for line in [
-            "It's sunny today.",
-            "Shall I start a timer for ten minutes?",
-            "Hermes is a Greek god. Want to hear more?",
-            "I'll have Hermes on the lamp make a file called beach.md.",
-        ] {
-            assert!(!speaks_a_read_back(line), "{line}");
-        }
     }
 
     /// No task waiting, nor a yes or no taken in code on this thread: for

@@ -2,8 +2,7 @@
 //! first and seen failing with the switch-on branch disabled.
 use super::*;
 use crate::make_skill_local::tests::{
-    CODE_REQUEST, CODE_TOML, FOURTEEN, FOURTEEN_ASK, MOON_TIME, chat_at, code_answer_of, good,
-    keeping, service, service_sent, task_asks,
+    CODE_REQUEST, CODE_TOML, chat_at, code_answer_of, good, keeping, service, task_asks,
 };
 use crate::make_skill_local::{make_with, set_owner_here, set_tasks_here, take_said_line};
 use std::io::{BufRead, Write};
@@ -289,37 +288,6 @@ fn a_clash_replaces_and_its_undo_restores() {
     );
     set_state_here(None);
     set_owner_here(None);
-    set_here(None);
-    let _ = fs::remove_dir_all(&root);
-}
-
-/// An unsure line makes nothing and asks nothing: no "could you say it
-/// again?", nothing kept, no line left for a cut turn.
-#[test]
-fn an_unsure_line_makes_nothing_and_asks_nothing() {
-    set_here(Some(true));
-    made_skill::set_english_here(Some(true));
-    made_skill::set_asks_here(Some(true));
-    let (root, keeping) = keeping("no-asks-unsure");
-    let (url, served) = service_sent(vec![(200, MOON_TIME.to_owned()), (200, "No.".to_owned())]);
-    let told = make_with(
-        7,
-        Some(FOURTEEN),
-        FOURTEEN_ASK,
-        &keeping,
-        chat_at(url),
-        NOW,
-        || None,
-    );
-    assert_eq!(served.join().unwrap().len(), 2);
-    assert_eq!(told["error"], NOT_ACTED, "{told}");
-    assert_eq!(told["next"], NOT_ACTED_NEXT);
-    assert!(!told.to_string().contains('?'), "{told}");
-    assert!(!told.to_string().contains(made_skill::UNRELATED), "{told}");
-    assert_eq!(take_said_line(), None);
-    assert!(made_skill::entries(&keeping.directory).is_empty());
-    made_skill::set_asks_here(None);
-    made_skill::set_english_here(None);
     set_here(None);
     let _ = fs::remove_dir_all(&root);
 }

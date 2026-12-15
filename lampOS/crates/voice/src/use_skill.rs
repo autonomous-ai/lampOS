@@ -463,12 +463,6 @@ fn line(skill: &Tool) -> String {
     line.replace('\n', " ")
 }
 
-/// Whether `skill` takes neither a choice nor a yes-or-no: what a call
-/// with no arguments runs whole (`crate::skill_named`).
-pub(crate) fn takes_nothing(skill: &Tool) -> bool {
-    choice(skill).is_none() && flag(skill).is_none()
-}
-
 /// Whether `skill` is a `[stop]` function: its [`STOP_CHOICE`] says the
 /// [`STOP_WAYS`] first, then any `[stop.done]` ways (#7753's `just_drank`).
 fn is_stop(skill: &Tool) -> bool {
