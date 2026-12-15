@@ -67,8 +67,11 @@ robot. See [the capture contract](camera-runtime.md) for lifetime and faults.
   change detector and glance recorder are no longer command-line options.
   Offline tools can still read previously recorded scores.
 - It sends one datagram per look to the body's gaze socket and nothing else
-  anywhere. The one exception is a look passed over in the dark ("A dark
-  picture"), which sends none:
+  anywhere. Three kinds of look send none: a frame that cannot be read, a
+  look while the face being answered is out of view (with `LAMP_BUS` and
+  `LAMP_EYES_SPEAKING`, while the voice answers; #1810), and a look passed
+  over in the dark ("A dark picture"). The body keeps its last aim for
+  each:
 
   ```json
   {"face":{"x":0.05,"y":-0.43,"size":0.41,"turned":0.04}}
@@ -968,9 +971,9 @@ second row and column. In office light the camera holds it near 120.
   - A `--record` look says `"lifted": true` when it was lifted and
     `"passed_over": true` when it was passed over. The replay makes no
     check on a lifted look and nothing of a passed-over one.
-  - The 30 s journal line (`looked at N, a face in F, ...`) counts a
-    passed-over look apart, as `P passed over in the dark`, after the faces
-    and only when there was one.
+  - The 10 s journal line (`looked at N, a face in F, U unreadable, M ms a
+    look`) counts a passed-over look apart, as `, P passed over in the
+    dark` at its end, and only when there was one.
   - Each look is still one picture and one detector run, on the NPU or the
     CPU as before, in every `LAMP_EYES_NPU` mode. lamp-npu takes one
     `faces` run each 100 ms (more apart when warm), so asking it again for
@@ -4768,7 +4771,8 @@ under `deploy/` for the word.
   `rematched`, `held`, `carried`, `away`, `let_go`, `unprinted_sure`,
   `unprinted_unsure`, `cleared`), the name held after the look, whether
   someone was being remembered, `"lifted": true` for a look made from the
-  dark picture lifted ("A dark picture"; left out otherwise), and the count
+  dark picture lifted and `"passed_over": true` for a plain try passed over
+  in the dark ("A dark picture"; each left out otherwise), and the count
   dropped so far.
 - **Never waits:** a writer thread does the disk work behind a queue of 16;
   a frame or line it cannot take is dropped and counted, and the look goes

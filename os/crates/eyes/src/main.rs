@@ -3323,14 +3323,16 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             }
         }
         if reported_at.elapsed() >= REPORT_EVERY {
-            // A look passed over in the dark is no look with no face.
+            // A look passed over in the dark is no look with no face. Its
+            // count comes last, after `ms a look`, so readers of the line as
+            // it was still match it.
             let passed_line = if passed > 0 {
                 format!(", {passed} passed over in the dark")
             } else {
                 String::new()
             };
             eprintln!(
-                "lamp-eyes: {frames} frames, looked at {looks}, a face in {with_face}{passed_line}, {unreadable} unreadable, {:.0} ms a look",
+                "lamp-eyes: {frames} frames, looked at {looks}, a face in {with_face}, {unreadable} unreadable, {:.0} ms a look{passed_line}",
                 spent.as_secs_f32() * 1e3 / (looks + passed + unreadable).max(1) as f32,
             );
             (frames, looks, with_face, unreadable, passed) = (0, 0, 0, 0, 0);
