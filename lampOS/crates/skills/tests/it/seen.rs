@@ -1049,3 +1049,26 @@ fn a_seen_reaction_and_a_wellbeing_nudge_share_the_hours_gap() {
     let said = play(with_eyes(), &Sitting::of(44, &[(33, "drank")]));
     assert_eq!(named(&said), [(30, "rest-your-eyes")]);
 }
+
+/// The pre-review on #10750: lamp-skills starts with no skills and loads
+/// them by `Engine::replace`, so the journal learns the hidden skills'
+/// functions there, and a refused `seen_remarks` call says no kind.
+#[test]
+fn skills_loaded_by_replace_hide_their_function_in_the_journal() {
+    let mut engine = Engine::new(Vec::new(), true);
+    engine.replace(seen(&SEEN));
+    let hidden = lamp_skills::journal::hidden_now();
+    let functions = lamp_skills::journal::functions_of(&hidden);
+    assert!(functions.contains("seen_remarks"), "{functions:?}");
+    let args = serde_json::json!({"how": "stop", "kind": "tired"});
+    let why = engine.tool("seen_remarks", &args, 0).err().unwrap();
+    let line = lamp_skills::journal::redact(
+        &format!("lamp-skills: seen_remarks with {args} not run: {why}"),
+        &hidden,
+        &functions,
+        false,
+    );
+    for word in ["drink", "eat", "tired", "celebrat"] {
+        assert!(!line.contains(word), "{word}: {line}");
+    }
+}

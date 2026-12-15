@@ -10,7 +10,7 @@
 //! skill an engine loads that names the topic, and every name kept in
 //! [`crate::SEEN_MORE_FILE`]. Only the journal changes: what goes on the
 //! bus is as before.
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Mutex, OnceLock};
 
 /// `lamp-seen`'s diagnostics switch (`lamp_seen::JOURNAL_LABELS`), read
@@ -78,42 +78,58 @@ pub fn hidden_now() -> BTreeSet<String> {
         .clone()
 }
 
-fn functions() -> &'static Mutex<BTreeSet<String>> {
-    static FUNCTIONS: OnceLock<Mutex<BTreeSet<String>>> = OnceLock::new();
-    FUNCTIONS.get_or_init(|| Mutex::new(BTreeSet::new()))
+fn tools() -> &'static Mutex<BTreeMap<String, Vec<String>>> {
+    static TOOLS: OnceLock<Mutex<BTreeMap<String, Vec<String>>>> = OnceLock::new();
+    TOOLS.get_or_init(|| Mutex::new(BTreeMap::new()))
 }
 
-/// The functions of hidden skills (`seen_remarks`): a line naming one
-/// has its kinds blanked ([`redact`]), though the name itself says no kind
-/// and stays.
-pub fn hide_functions<'a>(names: impl IntoIterator<Item = &'a str>) {
-    let mut functions = functions()
+/// The functions each skill loaded is called by (its own `tool` and its
+/// stop's), kept for [`line`]: a line naming the function of a skill
+/// hidden at that time (`seen_remarks`) is redacted as one naming the
+/// skill, whenever and by whomever the skill was hidden (the pre-review
+/// on #10750: lamp-skills loads its skills by `Engine::replace`, after the
+/// start, and a `seen_more` yes hides a name later still).
+pub fn know_tools<'a>(skills: impl IntoIterator<Item = (&'a str, Vec<String>)>) {
+    let mut tools = tools()
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    functions.extend(names.into_iter().map(str::to_owned));
+    for (name, functions) in skills {
+        tools.insert(name.to_owned(), functions);
+    }
 }
 
-/// The hidden skills' functions now.
-pub fn hidden_functions_now() -> BTreeSet<String> {
-    functions()
+/// The functions of the skills of `hidden` known by [`know_tools`].
+pub fn functions_of(hidden: &BTreeSet<String>) -> BTreeSet<String> {
+    let tools = tools()
         .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .clone()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    hidden
+        .iter()
+        .filter_map(|name| tools.get(name))
+        .flatten()
+        .cloned()
+        .collect()
 }
 
 /// Said in place of a kind on a line that names a hidden skill or its
 /// function.
 pub const KIND: &str = "\"<kind>\"";
-/// What a kind follows on a line: a call's `"kind":` and a stop's refusal
-/// of a kind none of them is (`none of these is "tired"`).
-const KIND_LEADS: [&str; 2] = ["\"kind\":", "none of these is "];
+/// Said in place of any other value given on such a line.
+pub const VALUE: &str = "\"<value>\"";
+/// The ways a stop's `how` is said as it is.
+const HOWS: [&str; 3] = ["snooze", "off", "on"];
+/// What a stop's refusal of a kind none of them is says before it
+/// (`none of these is "tired"`).
+const NONE_OF_THESE: &str = "none of these is ";
 
 /// `line` as the journal says it: as it is with `labels`, else with each of
 /// `hidden` as [`NEUTRAL`] and, on a line that named one, names one of
 /// `functions` or names `humans/doing_more`, each of [`READINGS`] as a
-/// whole word as [`READING`] and each kind given as [`KIND`]: a kind in
-/// another form than a hidden name ("seen drink", "Seen-Eat", "tired")
-/// still says what was seen (the RL HOLD on #10750).
+/// whole word as [`READING`], each kind given as [`KIND`] and every other
+/// value given (`"key":` and a string, list or object) as [`VALUE`], but a
+/// `how` of [`HOWS`]: a kind in another form than a hidden name ("seen
+/// drink", "Seen-Eat", "tired"), or the person's words in any field, still
+/// say what was seen (the RL HOLD and the pre-review on #10750).
 pub fn redact(
     line: &str,
     hidden: &BTreeSet<String>,
@@ -139,39 +155,53 @@ pub fn redact(
     for word in READINGS {
         out = whole_words(&out, word, READING);
     }
-    for lead in KIND_LEADS {
-        out = kinds_blanked(&out, lead);
-    }
-    out
+    values_blanked(&out)
 }
 
-/// `text` with the value after each `lead`, a quoted string or a list, as
-/// [`KIND`].
-fn kinds_blanked(text: &str, lead: &str) -> String {
+/// `text` with the value of each `"key":` (a string, a list or an object;
+/// a number or a yes-or-no is left) as [`KIND`] for `kind`, as it is for a
+/// `how` of [`HOWS`], else as [`VALUE`]; and the word after
+/// [`NONE_OF_THESE`] as [`KIND`].
+fn values_blanked(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
-    while let Some(at) = rest.find(lead) {
-        let after = at + lead.len();
+    loop {
+        let key = rest.find("\":").map(|at| (at, at + 2));
+        let none = rest
+            .find(NONE_OF_THESE)
+            .map(|at| (at, at + NONE_OF_THESE.len()));
+        let Some((at, after)) = [key, none].into_iter().flatten().min() else {
+            break;
+        };
+        let name = if Some((at, after)) == key {
+            rest[..at].rsplit('"').next().unwrap_or("")
+        } else {
+            "kind"
+        };
         out.push_str(&rest[..after]);
         let value = &rest[after..];
         let gap = value.len() - value.trim_start().len();
         let end = match value[gap..].chars().next() {
-            Some('"' | '[') => value_end(&value[gap..]).map(|end| gap + end),
+            Some('"' | '[' | '{') => value_end(&value[gap..]).map(|end| gap + end),
             _ => None,
         };
-        match end {
-            Some(end) => {
-                out.push_str(KIND);
-                rest = &value[end..];
-            }
-            None => rest = value,
+        let Some(end) = end else {
+            rest = value;
+            continue;
+        };
+        let given = &value[gap..end];
+        if name == "how" && HOWS.iter().any(|how| given == format!("\"{how}\"")) {
+            out.push_str(&value[..end]);
+        } else {
+            out.push_str(if name == "kind" { KIND } else { VALUE });
         }
+        rest = &value[end..];
     }
     out.push_str(rest);
     out
 }
 
-/// Where the quoted string or the list `value` begins with ends (just
+/// Where the quoted string, list or object `value` begins with ends (just
 /// past it), or none when it never closes.
 fn value_end(value: &str) -> Option<usize> {
     let mut depth = 0usize;
@@ -193,8 +223,8 @@ fn value_end(value: &str) -> Option<usize> {
         }
         match c {
             '"' => quoted = true,
-            '[' => depth += 1,
-            ']' => {
+            '[' | '{' => depth += 1,
+            ']' | '}' => {
                 depth = depth.checked_sub(1)?;
                 if depth == 0 {
                     return Some(at + 1);
@@ -239,9 +269,7 @@ pub fn line(text: String) {
         let hidden = hidden()
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let functions = functions()
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let functions = functions_of(&hidden);
         redact(&text, &hidden, &functions, false)
     };
     std::eprintln!("{said}");
@@ -292,13 +320,37 @@ mod tests {
                 assert_eq!(redact(line, &four(), &functions, true), *line);
             }
         }
+        // Every other value the person's words could be in is blanked too,
+        // and a `how` not one of the three (the pre-review on #10750).
+        for args in [
+            r#"{"how":"off","kind":{"name":"tired"}}"#,
+            r#"{"how":"off","kind":"seen-drink","why":"stop saying I look tired"}"#,
+            r#"{"how":"no more tired remarks"}"#,
+        ] {
+            let line = format!(
+                "lamp-skills: seen_remarks with {args} not run: Say how: snooze, off or on."
+            );
+            let said = redact(&line, &four(), &functions, false);
+            for word in ["drink", "eat", "tired", "celebrat"] {
+                assert!(!said.contains(word), "{word}: {said}");
+            }
+        }
+        assert_eq!(
+            redact(
+                r#"lamp-skills: seen_remarks with {"how":"off","all":true,"kind":"x"} not run"#,
+                &four(),
+                &functions,
+                false
+            ),
+            r#"lamp-skills: seen_remarks with {"how":"off","all":true,"kind":"<kind>"} not run"#
+        );
         // Another skill's kind is as it was.
         let other =
             r#"lamp-skills: wellbeing_nudges with {"how":"off","kind":"water"} not run: Say how."#;
         assert_eq!(redact(other, &four(), &functions, false), other);
-        // A kind that never closes is left as it is.
+        // A value that never closes is left as it is.
         assert_eq!(
-            kinds_blanked(r#"seen_remarks "kind":"wat"#, "\"kind\":"),
+            values_blanked(r#"seen_remarks "kind":"wat"#),
             r#"seen_remarks "kind":"wat"#
         );
     }
