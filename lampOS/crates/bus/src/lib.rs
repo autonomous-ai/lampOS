@@ -75,6 +75,7 @@
 //! println!("{} refused", grant.refused());
 //! # Ok::<(), std::io::Error>(())
 //! ```
+pub mod action;
 pub mod caller;
 mod clock;
 mod declare;
