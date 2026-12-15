@@ -23,10 +23,10 @@ use std::time::Duration;
 use crate::clips::Clip;
 use crate::cog;
 
-/// The slowest and the quickest the old pose fades: slower than 4.8 s
-/// would hold the lamp in a pose that is no longer the clip's, quicker than
-/// 0.6 s is a jerk.
-pub const SLOWEST_FADE: f32 = 4.8;
+/// How long the old pose fades unless the sum with the new clip would pass
+/// the reach or the tip line (then it fades sooner, down to the quickest:
+/// quicker than 0.6 s is a jerk).
+pub const USUAL_FADE: f32 = 2.4;
 pub const QUICKEST_FADE: f32 = 0.6;
 /// A fade is chosen in steps of this many seconds.
 const FADE_STEP: f32 = 0.2;
@@ -85,13 +85,13 @@ impl Carry {
         let t = t.max(0.0);
         let cap = self.len;
         let mut out = [0.0; 5];
-        for joint in 0..5 {
+        for (joint, slot) in out.iter_mut().enumerate() {
             let (x0, v0) = (self.from[joint], self.speed[joint]);
             let delta = -x0;
             let c3 = (20.0 * delta - 12.0 * v0 * cap) / (2.0 * cap.powi(3));
             let c4 = (-30.0 * delta + 16.0 * v0 * cap) / (2.0 * cap.powi(4));
             let c5 = (12.0 * delta - 6.0 * v0 * cap) / (2.0 * cap.powi(5));
-            out[joint] = x0 + v0 * t + c3 * t.powi(3) + c4 * t.powi(4) + c5 * t.powi(5);
+            *slot = x0 + v0 * t + c3 * t.powi(3) + c4 * t.powi(4) + c5 * t.powi(5);
         }
         out
     }
@@ -105,8 +105,8 @@ fn summed(clip: &[[i16; 5]], step: f32, carry: &Carry) -> Vec<[i16; 5]> {
         .map(|(at, frame)| {
             let c = carry.at(at as f32 * step);
             let mut out = [0i16; 5];
-            for joint in 0..5 {
-                out[joint] = (f32::from(frame[joint]) + c[joint]).round() as i16;
+            for (slot, (own, over)) in out.iter_mut().zip(frame.iter().zip(c)) {
+                *slot = (f32::from(*own) + over).round() as i16;
             }
             out
         })
@@ -114,7 +114,7 @@ fn summed(clip: &[[i16; 5]], step: f32, carry: &Carry) -> Vec<[i16; 5]> {
 }
 
 /// Looks the whole blend up before it begins: the carry that fades the
-/// old pose as slowly as the 4.8 s cap allows, or quicker if the sum with
+/// old pose over 2.4 s (or the clip's length, if shorter), or quicker if the sum with
 /// `frames` (played at `step` seconds a frame) would pass the lamp's reach
 /// (`low` and `high`, counts either side per joint), take a joint faster
 /// than 80% of its limit or 6000 counts a second squared, or take the
@@ -131,18 +131,8 @@ pub fn fade_for(
     high: [f32; 5],
 ) -> Option<Carry> {
     // A fade that outlasted the clip would end in a jump to nothing.
-    let longest = SLOWEST_FADE.min(frames.len().saturating_sub(1) as f32 * step);
-    let mut len = QUICKEST_FADE.max(1.0);
-    while len <= longest + 1e-3 {
-        let carry = Carry { from, speed, len };
-        if inside(&carry, frames, step, base, low, high) {
-            return Some(carry);
-        }
-        len += FADE_STEP;
-    }
-    // The quickest fades are tried last: a jerk beats a tip, but not the
-    // old way, which has none.
-    let mut len = 1.0 - FADE_STEP;
+    let longest = USUAL_FADE.min(frames.len().saturating_sub(1) as f32 * step);
+    let mut len = longest;
     while len >= QUICKEST_FADE - 1e-3 {
         let carry = Carry { from, speed, len };
         if inside(&carry, frames, step, base, low, high) {
@@ -166,7 +156,11 @@ fn inside(
     for joint in 0..5 {
         for frame in &sum {
             let offset = f32::from(frame[joint]);
-            let side = if offset < 0.0 { low[joint] } else { high[joint] };
+            let side = if offset < 0.0 {
+                low[joint]
+            } else {
+                high[joint]
+            };
             if offset.abs() > side {
                 return false;
             }
@@ -183,10 +177,10 @@ fn inside(
         let j = (i + 1).min(frames.len() - 1);
         let w = x - i as f32;
         let mut out = [0.0; 5];
-        for joint in 0..5 {
+        for (joint, slot) in out.iter_mut().enumerate() {
             let a = f32::from(frames[i][joint]);
             let b = f32::from(frames[j][joint]);
-            out[joint] = a + (b - a) * w + c[joint];
+            *slot = a + (b - a) * w + c[joint];
         }
         out
     };
@@ -247,8 +241,8 @@ mod tests {
         };
         for k in 0..=120 {
             let at = carry.at(k as f32 * 0.02);
-            for joint in 0..5 {
-                assert!(at[joint].abs() <= carry.from[joint].abs() * 1.1 + 1.0);
+            for (here, from) in at.iter().zip(carry.from) {
+                assert!(here.abs() <= from.abs() * 1.1 + 1.0);
             }
         }
     }
@@ -264,12 +258,23 @@ mod tests {
                 [(60.0 * x) as i16, 0, 0, 0, 0]
             })
             .collect();
-        let reach = ([200.0, 200.0, 150.0, 350.0, 350.0], [200.0, 200.0, 150.0, 350.0, 350.0]);
+        let reach = (
+            [200.0, 200.0, 150.0, 350.0, 350.0],
+            [200.0, 200.0, 150.0, 350.0, 350.0],
+        );
         let held = [-60.0, 0.0, 30.0, 0.0, 0.0];
         let carry = fade_for(held, [0.0; 5], &nod, 0.05, base, reach.0, reach.1);
         assert!(carry.is_some());
-        // A carry that already sits at the reach with the nod on top passes it.
-        let wide = [190.0, 0.0, 0.0, 0.0, 0.0];
-        assert!(fade_for(wide, [0.0; 5], &nod, 0.05, base, reach.0, reach.1).is_none());
+        // The slowest fade that fits is taken: here the whole clip.
+        let slow = carry.unwrap();
+        assert!((slow.len - 2.0).abs() < 0.01, "{slow:?}");
+        // A tighter reach needs the old pose gone sooner.
+        let tight = [120.0, 200.0, 150.0, 350.0, 350.0];
+        let near = [100.0, 0.0, 0.0, 0.0, 0.0];
+        let quick = fade_for(near, [0.0; 5], &nod, 0.05, base, tight, tight).unwrap();
+        assert!(quick.len < slow.len, "{quick:?}");
+        // One already past the reach is not blended at all.
+        let beyond = [190.0, 0.0, 0.0, 0.0, 0.0];
+        assert!(fade_for(beyond, [0.0; 5], &nod, 0.05, base, tight, tight).is_none());
     }
 }

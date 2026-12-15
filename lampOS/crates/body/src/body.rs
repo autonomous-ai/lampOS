@@ -8481,8 +8481,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                                 .clamp(0.0, f32::from(u16::MAX)) as u16
                         });
                         let speed = gesture_moved.map(|moved| moved / TICK.as_secs_f32());
-                        let step = clip.step_within_us(0, stretch.unwrap_or(f32::MAX)) as f32
-                            / 1e6;
+                        let step = clip.step_within_us(0, stretch.unwrap_or(f32::MAX)) as f32 / 1e6;
                         blend_from = crate::blend::fade_for(
                             gesture_now,
                             speed,

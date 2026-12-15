@@ -19201,12 +19201,9 @@ fn win_run(
 fn assert_no_jump(seen: &[Won], from: Duration, why: &str) {
     for pair in seen.windows(2).filter(|pair| pair[1].0 >= from) {
         let (before, after) = (&pair[0], &pair[1]);
-        for joint in 0..3 {
+        for (joint, step) in GESTURE_STEP.iter().take(3).enumerate() {
             let by = f32::from(after.2[joint].abs_diff(before.2[joint]));
-            assert!(
-                by <= GESTURE_STEP[joint].ceil() + 2.0,
-                "{why} {joint} {pair:?}"
-            );
+            assert!(by <= step.ceil() + 2.0, "{why} {joint} {pair:?}");
         }
         for joint in 0..2 {
             let by = f32::from(after.3[joint].abs_diff(before.3[joint]));
@@ -23722,4 +23719,96 @@ fn a_fold_waits_only_under_a_far_head_and_a_safety_one_only_so_long() {
             "the fold has begun"
         );
     }
+}
+
+/// A move of 4 s, 100 ms a frame, whose pitch rises to `peak` in 1.5 s,
+/// stays 0.5 s and comes home in 2 s; its way home begins at 2 s.
+fn handed_clip(name: &'static str, peak: i16) -> &'static Clip {
+    let frames: Vec<[i16; 5]> = (0..=40)
+        .map(|k: i16| {
+            let x = match k {
+                0..=15 => f32::from(k) / 15.0,
+                16..=20 => 1.0,
+                _ => 1.0 - (f32::from(k) - 20.0) / 20.0,
+            };
+            let eased = x * x * (3.0 - 2.0 * x);
+            [(f32::from(peak) * eased) as i16, 0, 0, 0, 0]
+        })
+        .collect();
+    let clip: &'static Clip = Box::leak(Box::new(Clip {
+        name,
+        step_ms: 100,
+        frames: Box::leak(frames.into_boxed_slice()),
+    }));
+    crate::blend::register(clip, 2_000);
+    clip
+}
+
+/// A gesture asked once the one playing is on its way home (its
+/// `hand_over_at_ms` reached) is taken at once and laid over the pose the
+/// lamp has: the lamp does not ease home between them, no goal jumps, and
+/// the first is said to be handed on.
+#[test]
+fn a_gesture_asked_on_the_way_home_is_laid_over_the_pose_and_not_eased_to_home() {
+    let ms = Duration::from_millis;
+    let (first, second) = (handed_clip("hand-a", 100), handed_clip("hand-b", -60));
+    for arbitration in [true, false] {
+        let asks = vec![
+            (ms(8_000), first, Priority::Skill, None),
+            (ms(10_400), second, Priority::Skill, None),
+        ];
+        let (report, fates, seen, _) = replace_run(arbitration, asks, 18);
+        assert_eq!(report.gestures, 2, "{arbitration} {fates:?}");
+        assert_eq!(
+            fates,
+            [
+                ("hand-a", "taken: it plays"),
+                ("hand-a", crate::moves::HANDED_ON),
+                ("hand-b", "taken: it plays"),
+            ],
+            "{arbitration}"
+        );
+        let at = |t: Duration| seen.iter().find(|step| step.0 >= t).unwrap().2[0];
+        let (asked, soon) = (at(ms(10_400)), at(ms(10_700)));
+        // Eased to home it would be a third of the way there by now; laid
+        // over, it is still most of the way out.
+        let home = at(ms(7_900));
+        let (out, left) = (asked.abs_diff(home), soon.abs_diff(home));
+        assert!(
+            f32::from(left) > 0.75 * f32::from(out),
+            "{arbitration}: {home} then {asked} then {soon}"
+        );
+        let won: Vec<Won> = seen
+            .iter()
+            .map(|step| (step.0, step.1, step.2, step.3, 1.0))
+            .collect();
+        assert_no_jump(&won, ms(8_000), "blend");
+    }
+}
+
+/// A move that says no way home plays on as before: asked over without
+/// `replace`, a second one is dropped.
+#[test]
+fn a_gesture_without_a_hand_over_point_is_not_taken_while_another_plays() {
+    let ms = Duration::from_millis;
+    let frames: &'static [[i16; 5]] = Box::leak(
+        (0..=40)
+            .map(|k| [(k.min(40 - k) * 4) as i16, 0, 0, 0, 0])
+            .collect::<Vec<_>>()
+            .into_boxed_slice(),
+    );
+    let plain: &'static Clip = Box::leak(Box::new(Clip {
+        name: "plain-a",
+        step_ms: 100,
+        frames,
+    }));
+    let asks = vec![
+        (ms(8_000), plain, Priority::Skill, None),
+        (ms(10_400), handed_clip("hand-c", 60), Priority::Skill, None),
+    ];
+    let (_, fates, _, _) = replace_run(false, asks, 16);
+    assert!(
+        fates.contains(&("hand-c", "dropped: another gesture plays")),
+        "{fates:?}"
+    );
 }

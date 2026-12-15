@@ -621,9 +621,7 @@ pub fn check_reach(file: &Move, reach: &Reach) -> Result<(), String> {
         return Err("it does not begin and end at nothing".into());
     }
     if let Some(at) = file.hand_over_at_ms
-        && (at == 0
-            || u64::from(at) > duration_us / 1_000
-            || at % u32::from(file.step_ms) != 0)
+        && (at == 0 || u64::from(at) > duration_us / 1_000 || at % u32::from(file.step_ms) != 0)
     {
         return Err(format!(
             "hand_over_at_ms {at} is not a multiple of step_ms inside the move (1 to {})",
@@ -783,6 +781,28 @@ mod tests {
             "{{\"name\":\"{name}\",\"step_ms\":50,\"frames\":[{}]}}",
             frames.join(",")
         )
+    }
+
+    /// A move says where its way home begins in whole steps inside it; a
+    /// file without the field is as before.
+    #[test]
+    fn a_hand_over_point_is_a_whole_step_inside_the_move() {
+        let with = |at: &str| {
+            let text = good("hand").replace(
+                "\"frames\"",
+                &format!("\"hand_over_at_ms\":{at},\"frames\""),
+            );
+            let file: Move = serde_json::from_str(&text).unwrap();
+            check(&file)
+        };
+        assert!(with("1000").is_ok());
+        assert!(with("1975").is_err(), "not a multiple of step_ms");
+        assert!(with("0").is_err());
+        assert!(with("2050").is_err(), "past its end");
+        assert!(with("2000").is_ok(), "its end is allowed");
+        let plain: Move = serde_json::from_str(&good("plain")).unwrap();
+        assert_eq!(plain.hand_over_at_ms, None);
+        assert!(!serde_json::to_string(&plain).unwrap().contains("hand_over"));
     }
 
     /// The largest move a body takes, sent whole: 251 frames 40 ms apart
