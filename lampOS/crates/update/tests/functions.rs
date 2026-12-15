@@ -86,7 +86,7 @@ const SERVICES: &str = "services";
 /// `photo_face_yes` and `photo_face_no` since `LAMP_PHOTO_FACES` is on in
 /// the product, #5750, and Harness's `harness_status` since
 /// `LAMP_TASKS_HARNESS_STATUS` is on in the product, #6061, and the asked
-/// sleep's `go_to_sleep` since `LAMP_SLEEP_ASKED` is on in the product,
+/// sleep's `go_to_sleep` with head touch and a durable mute record,
 /// #6853, and `stop_agent_task` since stopping work by voice is always on
 /// with the tasks part, #8995), the
 /// actions part's 18 (`move_reminder` among them) and the skills' 1: `use_skill`, which reaches every
@@ -145,22 +145,37 @@ fn the_product_voice_s_functions_in_a_process_of_their_own() {
     }
     // The language asked out loud: declared on a set-up lamp, where the
     // change helper's socket is, which no build machine has. Passed where
-    // `take` reads it, right after the sleep's flag.
+    // `take` reads it, right after the requested audio flag.
     if !flags
         .iter()
         .any(|flag| flag == lamp_voice::language_asked::FLAG)
     {
         let at = flags
             .iter()
-            .position(|flag| flag == lamp_voice::sleep_asked::FLAG)
-            .expect("the product's sleep flag");
+            .position(|flag| flag == lamp_voice::requested_audio::FLAG)
+            .expect("the product's requested audio flag");
         flags.insert(at + 1, lamp_voice::language_asked::FLAG.to_owned());
         // The voice's beside it, as the product's chosen-voice switch says.
         if std::env::var(lamp_msgs::chosen_voice::ENVIRONMENT).as_deref() == Ok("on") {
             flags.insert(at + 2, lamp_voice::language_asked::VOICE_FLAG.to_owned());
         }
     }
-    let (settings, rest) = lamp_voice::tools::take(&flags).unwrap();
+    let (mut settings, rest) = lamp_voice::tools::take(&flags).unwrap();
+    // The coordinator passes head controls separately from the tools.
+    let controls = lamp_voice::hand_controls::ControlsOptions {
+        head_touch: lamp_voice::hand_controls::head_touch_from_environment(),
+        mute_record: VOICE
+            .lines()
+            .find_map(|line| line.trim().strip_prefix("ExecStart="))
+            .and_then(|line| {
+                let mut args = line.split_whitespace();
+                args.find(|arg| *arg == "--controls-mute")?;
+                args.next().map(Into::into)
+            }),
+        ..Default::default()
+    };
+    settings.head =
+        lamp_voice::without_a_tool::Head::of(controls.head_touch, controls.head_sleep());
     assert!(rest.is_empty(), "{rest:?}");
     if let Some(socket) = &settings.memory {
         lamp_voice::remember::start(socket.clone(), None);
@@ -593,8 +608,7 @@ fn a_product_chat_request_offers_dance_at_the_bound() {
 /// (22 Oct) its chat request leaves none of them out; a Live session still
 /// leaves out `reports_state`, and since the memory profile (#9933) its
 /// link refuses `recall` too, since `LAMP_NEXT_WEEKDAY_NEXT_WEEK` (#9674)
-/// `remember` as well, and since `LAMP_MAKE_STANDING_TOLD` (#10046)
-/// `make_skill`, each with the product unit's whole environment. Since #2826 Dance's is reached through
+/// `remember` as well with the product unit's whole environment. Since #2826 Dance's is reached through
 /// `use_skill`, which is a core name in both and never the one cut.
 #[test]
 fn with_reports_on_dance_stays_at_the_bound() {
@@ -647,30 +661,16 @@ fn with_reports_on_dance_stays_at_the_bound() {
     }
 
     assert!(left_out.is_empty(), "left out by the link: {left_out:?}");
-    // On a Live drop-in (not the product's route, #8785) Live's link refuses
-    // recall, remember and make_skill: with the product's memory profile
-    // recall's description is 1,056 bytes (`LAMP_MEMORY_HITS_TOLD`'s
-    // opening, `remember::recall_tool`, beside the span and `history`),
-    // remember's 1,097 (`LAMP_NEXT_WEEKDAY_NEXT_WEEK`'s
-    // `remember::on::NEXT_WEEK_DESCRIBED`, after `on::DESCRIBED`) and
-    // make_skill's 2,225. Restoring skill questions (#10529) removes the
-    // 93-byte immediate-action instruction and adds 23 bytes to explain
-    // script consent. The full unit environment includes `LAMP_MAKE_STANDING_TOLD`
-    // (#10046), which the Live provider worker never receives. See
-    // `a_standing_ask_told_make_skill_is_past_live_alone`.
-    // All three exceed Live's 1,024-byte limit. The product's
-    // route holds its own 16,384 (`second_provider::MOST_DESCRIPTION_BYTES`)
-    // and leaves none out (above), so a Live session has three fewer than
-    // its bound. Said here so a change on Live is seen.
+    // Only the memory descriptions exceed the Live limit. The shorter
+    // skill definition is available on both routes.
     assert_eq!(
         live_refused,
         [
             format!("{} (1097 bytes described)", lamp_voice::remember::REMEMBER),
             format!("{} (1056 bytes described)", lamp_voice::remember::RECALL),
-            format!("{} (2225 bytes described)", lamp_voice::made_skill::MAKE),
         ],
     );
-    assert_eq!(declared.len(), lamp_gemini::MAX_TOOLS - 3, "{declared:?}");
+    assert_eq!(declared.len(), lamp_gemini::MAX_TOOLS - 2, "{declared:?}");
     assert!(
         declared
             .iter()
@@ -696,30 +696,16 @@ fn with_reports_on_dance_stays_at_the_bound() {
     );
 }
 
-/// #10046: `LAMP_MAKE_STANDING_TOLD` (on in the product) tells `make_skill`
-/// a standing ask past Live's 1,024 bytes. With the product unit's whole
-/// environment, as for recall, Live's link refuses it and never declares
-/// it: counted as Live-refused, not a product failure (the provider worker,
-/// which declares a Live session, never gets the switch). The product's route keeps it
-/// within its own description bound (16,384, `MOST_DESCRIPTION_BYTES`),
-/// never left out.
 #[test]
-fn a_standing_ask_told_make_skill_is_past_live_alone() {
+fn the_product_offers_skill_creation_on_both_routes() {
     let Product {
         declared,
-        left_out,
-        live_refused,
         chat,
+        left_out,
         ..
     } = product_with(&[]);
     let make = lamp_voice::made_skill::MAKE;
-    assert!(
-        live_refused
-            .iter()
-            .any(|why| why.starts_with(&format!("{make} ("))),
-        "{live_refused:?}"
-    );
-    assert!(!declared.iter().any(|told| told == make), "{declared:?}");
+    assert!(declared.iter().any(|told| told == make), "{declared:?}");
     assert!(chat.iter().any(|told| told == make), "{chat:?}");
     assert!(left_out.is_empty(), "left out by the route: {left_out:?}");
 }

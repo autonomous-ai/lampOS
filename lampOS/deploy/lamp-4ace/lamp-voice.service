@@ -77,7 +77,6 @@ Environment=LAMP_STOP_WORDS_COUNTS=/run/lampos-voice/stop-words-counts.json
 # word said over the lamp along with the echo (crates/audio/src/duplex.rs).
 Environment=LAMP_STOP_WORDS_SOURCE=raw
 Environment=LAMP_SKILLS_DIR=/run/lampos-skills
-Environment=LAMP_CUT_IN_TOLD=on
 Environment=LAMP_TIME_PLACES=on
 Environment=LAMP_ROOM_FILE=/run/lampos-voice/room.json
 Environment=LAMP_SPOKEN_TO=on

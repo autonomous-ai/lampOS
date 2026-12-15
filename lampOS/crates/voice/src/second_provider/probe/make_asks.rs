@@ -272,10 +272,6 @@ pub const ASKS: [Ask; 60] = [
     asked("q03", "When I say space news, what happens?"),
 ];
 
-/// c01 and c02's words, for [`after_already_on`].
-const ASKS_C01: &str = "From now on, when I come home, say welcome.";
-const ASKS_C02: &str = "Greet me when I sit down.";
-
 /// How one ask went.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Outcome {
@@ -586,86 +582,6 @@ pub fn verdict(counts: &Counts) -> Vec<String> {
     lines
 }
 
-/// What a `make_skill` call is answered with in [`after_already_on`]: a
-/// stand-in for the product's answer, not the product's path. With the
-/// standing switch on, the core offer's
-/// [`crate::make_core_offer::already_on`] with its undo offered, every
-/// time: it assumes the judge always names Welcome back (on) and no other
-/// skill's undo is pending, so the variant with no undo is never fed, and
-/// no undo turn ("make my own instead") is asked. Off, a made skill's
-/// answer (`{"made", "on"}`, the shape the make's own tests keep), with
-/// its line.
-fn make_answer(standing: bool) -> String {
-    if standing {
-        crate::make_core_offer::already_on("welcome-back", true).to_string()
-    } else {
-        serde_json::json!({
-            "made": "greet-on-return",
-            "on": true,
-            "next": "Say exactly this line, nothing more: \"I made greet on return, and it's on.\""
-        })
-        .to_string()
-    }
-}
-
-/// #10046: c01 and c02 with Welcome back on, every `make_skill` call
-/// answered by the stand-in [`make_answer`], any other call
-/// `{"ok":true}`; at most [`ROUNDS`] rounds, so it never loops. Scored on
-/// the words after the first make: `pass` names Welcome back and the undo
-/// ("make my own") with no call after (switch on), or says the made line
-/// (switch off); the calls after it are shown.
-pub async fn after_already_on(
-    chat: &Chat,
-    system: &str,
-    said: &str,
-    standing: bool,
-) -> net::Result<String> {
-    let mut messages = opening(system, said);
-    let (mut made, mut after) = (false, Vec::new());
-    for _ in 0..ROUNDS {
-        let (text, calls) = round(chat, &messages).await?;
-        if calls.is_empty() {
-            if !made {
-                return Ok(format!(
-                    "MISS no make: {}",
-                    text.chars().take(80).collect::<String>()
-                ));
-            }
-            let lower = text.to_lowercase();
-            let pass = after.is_empty()
-                && if standing {
-                    lower.contains("welcome back") && lower.contains("make my own")
-                } else {
-                    lower.contains("made")
-                };
-            return Ok(format!(
-                "{} after the make: calls [{}], words: {}",
-                if pass { "pass" } else { "MISS" },
-                after.join(","),
-                text.chars().take(80).collect::<String>()
-            ));
-        }
-        if made {
-            after.extend(calls.iter().map(|call| call.name.clone()));
-        }
-        let words = (!text.is_empty()).then(|| text.clone());
-        messages.push(Message::assistant_calls(words, &calls));
-        for call in &calls {
-            let answer = if crate::make_skill_local::makes_a_skill(&call.name, &call.args) {
-                made = true;
-                make_answer(standing)
-            } else {
-                r#"{"ok":true}"#.to_owned()
-            };
-            messages.push(Message::tool(call.id.clone(), answer));
-        }
-    }
-    Ok(format!(
-        "MISS no end in {ROUNDS} rounds: calls [{}]",
-        after.join(",")
-    ))
-}
-
 /// The probe: the relay key from standard input, the rest as the module
 /// says.
 pub async fn run(provider_config: &Path, second_config: &Path, runs: u32) -> io::Result<()> {
@@ -765,33 +681,17 @@ pub async fn run(provider_config: &Path, second_config: &Path, runs: u32) -> io:
     let declare: net::Declare = Arc::new(move || declared.clone());
     let chat =
         Chat::deepseek_at(&base, model, key.expose(), declare, false).map_err(io::Error::other)?;
-    if crate::tools::make_skill_asked::on() {
-        chat.forcing(crate::tools::make_skill_asked::force());
-    }
+
+    let character = crate::tool_choice::instruction(&character);
     let system = format!("{character}{told}\n\n{}", super::cache::changing(0));
     println!(
-        "make: DeepSeek's {model} {}, thinking off, {count} functions, make_skill's description {} bytes, LAMP_MAKE_STANDING_TOLD {}, {} asks, {runs} runs each",
+        "make: DeepSeek's {model} {}, thinking off, {count} functions, make_skill's description {} bytes, {} asks, {runs} runs each",
         super::super::worker::deepseek_where(&config.hosted),
         described.map_or("absent".to_owned(), |n| n.to_string()),
-        if crate::skill_recurring::standing_on() {
-            "on"
-        } else {
-            "off"
-        },
         ASKS.len()
     );
     for line in verdict(&ask(&chat, &system, runs).await) {
         println!("{line}");
-    }
-    for said in [ASKS_C01, ASKS_C02] {
-        for _ in 0..runs {
-            match after_already_on(&chat, &system, said, crate::skill_recurring::standing_on())
-                .await
-            {
-                Ok(seen) => println!("make already-on \"{said}\": {seen}"),
-                Err(error) => println!("make already-on failed: {error}"),
-            }
-        }
     }
     Ok(())
 }

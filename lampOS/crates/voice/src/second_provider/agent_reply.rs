@@ -95,12 +95,12 @@ pub(super) async fn answer(
         ..TurnTools::default()
     });
     let (tx, rx) = mpsc::channel(SENTENCES_AHEAD);
-    let (_, waiting) = tokio::sync::watch::channel(false);
     let writing = stream_reply(&playback, scope.as_ref(), said, tx);
-    let ended = tokio::try_join!(writing, playback.say(rx, waiting));
+    let writing = response_policy::respond(&playback, tokio::time::Instant::now(), writing);
+    let ended = tokio::try_join!(writing, playback.say(rx));
     let ran = AtomicBool::new(false);
     report_reply(&playback, &ended, &ran, &tools).await;
-    finish_reply(&playback, ended, &ran, &ran, false).await;
+    finish_reply(&playback, ended, &ran, &ran).await;
 }
 
 async fn stream_reply(
@@ -266,10 +266,8 @@ mod tests {
             speech: Mutex::default(),
         });
         let tools: ToolRunner = Arc::new(|_, _, _, _| panic!("no local tools"));
-        let mut engine = Engine::new(adapter.clone(), Told::default, tools)
-            .holding_answers(true)
-            .speaking_tags(Some(true))
-            .checking_live_facts(true);
+        let mut engine =
+            Engine::new(adapter.clone(), Told::default, tools).speaking_tags(Some(true));
         engine.begin(7, 3);
         (adapter, engine)
     }

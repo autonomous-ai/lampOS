@@ -109,10 +109,6 @@ const NOT_PASSED: &[(&str, &str)] = &[
         "the coordinator's, given as an argument (--devices, #7470)",
     ),
     (
-        "LAMP_SLEEP_ASKED",
-        "the coordinator's, given as an argument (--sleep-asked, #3748)",
-    ),
-    (
         "LAMP_SEEN_POSTURE",
         "the coordinator's, given as an argument (--seen-posture, #6543)",
     ),

@@ -18,9 +18,6 @@ enum Lamp {
     /// A `remember` of this text with a line in the same round, then the
     /// line again.
     KeepsAsking(&'static str, &'static str),
-    /// A call, then a line, then another round's line: the round asked
-    /// again.
-    CallsAskedAgain(&'static str, &'static str, &'static str),
 }
 
 impl Lamp {
@@ -28,9 +25,7 @@ impl Lamp {
     fn name(&self) -> &'static str {
         match self {
             Lamp::Says(_) => "",
-            Lamp::Calls(name, _)
-            | Lamp::CallsWithStale(name, _)
-            | Lamp::CallsAskedAgain(name, ..) => name,
+            Lamp::Calls(name, _) | Lamp::CallsWithStale(name, _) => name,
             Lamp::Keeps(..) | Lamp::KeepsAsking(..) => crate::remember::REMEMBER,
         }
     }
@@ -62,8 +57,6 @@ struct Ran {
     /// For each `remember` run, the words its scope was marked as a yes to
     /// a held keep about ([`crate::memory_scope::ScopeLease::released_keep`]).
     released: Vec<Option<String>>,
-    /// What each turn's events were, as [`turn`] labels them ("said:…").
-    events: Vec<String>,
 }
 
 async fn run(turns: &[Turn]) -> Ran {
@@ -138,12 +131,6 @@ async fn run_full(
                 ]);
                 chats.push_back(vec![text(line), Ok(ChatEvent::Done)]);
             }
-            Lamp::CallsAskedAgain(name, line, again) => {
-                let calls = vec![call("c1", name, json!({"name": who}))];
-                chats.push_back(vec![Ok(ChatEvent::ToolCalls(calls)), Ok(ChatEvent::Done)]);
-                chats.push_back(vec![text(line), Ok(ChatEvent::Done)]);
-                chats.push_back(vec![text(again), Ok(ChatEvent::Done)]);
-            }
             Lamp::Calls(name, line) | Lamp::CallsWithStale(name, line) => {
                 let mut calls = vec![call("c1", name, json!({"name": who}))];
                 if matches!(lamp, Lamp::CallsWithStale(_, _)) {
@@ -211,7 +198,6 @@ async fn run_full(
     let cache = Arc::new(FaceCache::default());
     let (engine, _, now) = scripted(script.clone());
     let eyes = Arc::new(SpeakingFaces::default());
-    let carries = CARRIES.with(|on| on.replace(false));
     let mut engine = engine
         .with_memory_scope(
             lamp_turn_owner::BootId::new([12; 16]).unwrap(),
@@ -223,13 +209,9 @@ async fn run_full(
                 history: vec![Message::assistant("old private context")],
             })),
         )
-        .announcing(false)
-        .judging_call_words(CALL_WORDS.with(|on| on.replace(false)))
-        .checking_live_facts(LIVE.with(|on| on.replace(false)))
-        .carrying_the_name(carries);
+        .announcing(false);
     let called_at = CALLED_AT.with(|at| at.replace(None));
-    // A line begun with the name waits up to 2.5 s with the name's carry.
-    let each_event = Duration::from_secs(if carries { 4 } else { 2 });
+    let each_event = Duration::from_secs(2);
     if sight.is_some() {
         engine = engine.confirming_forgets_by_sight(eyes.clone(), path.clone());
     }
@@ -243,7 +225,6 @@ async fn run_full(
     // Strictly after it, beyond a coarse file clock's tick.
     std::thread::sleep(Duration::from_millis(20));
     let mut frame = 0u64;
-    let mut events: Vec<String> = Vec::new();
     for (at, (who, said, _, after)) in turns.iter().enumerate() {
         let request = at as u64 + first;
         *now.lock().unwrap() += Duration::from_secs(*after);
@@ -323,13 +304,13 @@ async fn run_full(
                 });
             }
             engine.submit(end(request));
-            events.extend(turn_within(&mut engine, each_event).await);
+            turn_within(&mut engine, each_event).await;
             done.store(true, Ordering::Release);
             frame = feeder.join().unwrap();
             engine.retire_through(request);
             continue;
         }
-        events.extend(turn(&mut engine).await);
+        turn(&mut engine).await;
         engine.retire_through(request);
     }
     let _ = std::fs::remove_file(known_face_of(&path));
@@ -358,24 +339,14 @@ async fn run_full(
         marked,
         calls,
         released,
-        events,
     }
 }
 
 thread_local! {
 
-    /// `LAMP_CALL_WORDS_OVER_WAIT` ([`Engine::judging_call_words`], #8073)
-    /// for the next [`run_full`] on this thread, once.
-    static CALL_WORDS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// `LAMP_SECOND_NAME_CARRIES` ([`Engine::carrying_the_name`]), on in
-    /// the product, for the next [`run_full`] on this thread, once.
-    static CARRIES: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// The turn, by its place in the next [`run_full`]'s turns, that the
     /// coordinator ends as only the lamp's name (`Called`), once.
     static CALLED_AT: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
-    /// `LAMP_LIVE_FACT_CHECKED` ([`Engine::checking_live_facts`], #7605)
-    /// for the next [`run_full`] on this thread, once.
-    static LIVE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 const FACE: &str = crate::known_faces::FORGET;
@@ -1729,7 +1700,6 @@ async fn cut_during_forget_discards_recalled_round(name: &'static str, held: boo
     let request = 5_878_100;
     engine.submit(start(request));
     engine.submit(audio(request, 1));
-    engine.submit(end(request));
     if name == crate::remember::FORGET {
         loop {
             let event = tokio::time::timeout(Duration::from_secs(2), engine.next())
@@ -1752,6 +1722,7 @@ async fn cut_during_forget_discards_recalled_round(name: &'static str, held: boo
         );
         return;
     }
+    engine.submit(end(request));
     let forgetting = if held {
         loop {
             let event = tokio::time::timeout(Duration::from_secs(2), engine.next())
@@ -1909,6 +1880,7 @@ fn taken_said(
             offered_alone: false,
             face_yes: false,
         });
+        crate::consent::exchange(1, 2, said);
     }
     take_held_forget(
         &engine.shared,
@@ -2153,81 +2125,28 @@ fn another_persons_yes_note_never_names_the_held_thing() {
     }
 }
 
-/// #8073: "Lamp, yes." while a held forget waits for its yes, its comma
-/// gap under the call's 200 ms pause, so the coordinator ends it as only
-/// the lamp's name (`Called`), with the name's carry on as in the product.
-/// With `LAMP_CALL_WORDS_OVER_WAIT` its words past the name are the
-/// answer: asked as they are, never told `CALLED_NOTE`; the yes runs the
-/// forget once, "Lamp, no." runs none. A bare "Lamp." is still a call.
-/// With the switch off, "Lamp, no." is told the model as a call (the fix's
-/// bite); "Lamp, yes." off still runs the forget in code, as a plain yes
-/// does, and the model is then told the forget's outcome, not the call.
+/// Only the name alone leaves the pending question open.
 #[tokio::test]
 async fn a_called_lines_words_past_the_name_answer_a_held_forget() {
     let called = Message::system(crate::provider_worker::CALLED_NOTE);
     let asks = Lamp::Calls(FACE, "Shall I forget your face?");
     let ask = ("A", "Who am I?", asks, 0);
-    for (said, on, told_a_call, runs) in [
-        ("Lamp, yes.", true, false, 1),
-        ("Lamp, no.", true, false, 0),
-        ("Lamp.", true, true, 0),
-        ("Lamp, no.", false, true, 0),
-        ("Lamp, yes.", false, false, 1),
+    for (said, told_a_call, runs) in [
+        ("Lamp, yes.", false, 1),
+        ("Lamp, no.", false, 0),
+        ("Lamp.", true, 0),
     ] {
-        CALL_WORDS.with(|switch| switch.set(on));
         CALLED_AT.with(|at| at.set(Some(1)));
-        CARRIES.with(|carries| carries.set(true));
         let ran = run(&[ask, ("A", said, Lamp::Says("Okay."), 5)]).await;
         let answer = ran.asked.last().unwrap();
         assert_eq!(
             answer.last(),
             Some(&Message::user(said)),
-            "{said} {on}: asked with its words"
+            "{said}: asked with its words"
         );
-        assert_eq!(
-            answer.contains(&called),
-            told_a_call,
-            "{said} {on}: {answer:?}"
-        );
-        assert_eq!(ran.forgets.len(), runs, "{said} {on}");
+        assert_eq!(answer.contains(&called), told_a_call, "{said}: {answer:?}");
+        assert_eq!(ran.forgets.len(), runs, "{said}");
     }
-}
-
-#[tokio::test]
-async fn a_live_figure_still_waits_without_undoing_a_save() {
-    let taken_back = crate::remember::doubted::TAKEN_BACK_LINE;
-    let again = "Sorry, I couldn't find the gold price.";
-    let lamp = Lamp::CallsAskedAgain(
-        crate::remember::REMEMBER,
-        "Was that 'rhinodulus' right? Gold is around $4,050 an ounce today.",
-        again,
-    );
-
-    LIVE.with(|on| on.set(true));
-    let ran = run_full(
-        &[("A", "My favorite flower is a rhinodulus.", lamp, 0)],
-        Some(&[(&["A"], true)]),
-        9951,
-        true,
-        json!({"remembered": true}),
-    )
-    .await;
-    let said: Vec<&str> = ran
-        .events
-        .iter()
-        .filter_map(|event| event.strip_prefix("said:"))
-        .map(str::trim)
-        .collect();
-    assert!(
-        !said.iter().any(|piece| piece.contains("4,050")),
-        "{said:?}"
-    );
-    assert!(!said.contains(&taken_back));
-    assert!(said.contains(&again));
-    assert!(
-        format!("{:?}", ran.asked).contains(crate::live_fact::NOTE_OPENS),
-        "asked again for the figure"
-    );
 }
 
 /// A single face never authorizes a forget in the product.

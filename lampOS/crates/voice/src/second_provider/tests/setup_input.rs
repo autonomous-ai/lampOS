@@ -90,7 +90,7 @@ async fn setup_words_have_the_original_capture_join_only_after_input_checks() {
                 .audio
                 .as_ref()
                 .unwrap()
-                .try_send(LinePart::Sound(vec![1; 160], false, 0))
+                .try_send(LinePart::Sound(vec![1; 160], 0))
                 .unwrap();
         }
         if mode != 1 {
@@ -283,7 +283,7 @@ async fn untrusted_said_quote_cannot_exempt_model_reply_from_walk_guards() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn walk_try_echo_reaches_tools_only_with_person_words_and_original_authority() {
+async fn walk_try_preserves_admitted_words_and_original_authority() {
     use crate::memory_scope::{FaceCache, ScopeLease};
     use crate::onboarding::{self, Step, walk_v2};
     let _one = crate::provider_worker::tests::one_thread();
@@ -298,58 +298,14 @@ async fn walk_try_echo_reaches_tools_only_with_person_words_and_original_authori
         "walk-echo-face-{}-required-face-v2",
         std::process::id()
     ));
-    // Exact named tail: yes_echo holds even a named line while a yes waits.
-    // Ordinary judge intentionally exempts "Hey Lamp" by name; do not
-    // mislabel that existing admission as a Held fixture.
-    for (note, words, waits, admits_owner, revoke, expect_tool) in [
-        (
-            walk_v2::TRY_FIRST,
-            "Hey Lamp, turn blue.",
-            true,
-            true,
-            false,
-            false,
-        ),
-        (
-            walk_v2::TRY_REMIND,
-            "Hey Lamp, turn blue.",
-            true,
-            true,
-            false,
-            false,
-        ),
-        (
-            walk_v2::TRY_REMIND,
-            "Lamp, turn blue.",
-            true,
-            true,
-            false,
-            false,
-        ),
-        (
-            walk_v2::TRY_FIRST,
-            "Hang on. Turn blue.",
-            false,
-            true,
-            false,
-            true,
-        ),
-        (
-            walk_v2::TRY_REMIND,
-            "Hang on. Turn blue.",
-            false,
-            false,
-            false,
-            true,
-        ),
-        (
-            walk_v2::TRY_REMIND,
-            "Hang on. Turn blue.",
-            false,
-            true,
-            true,
-            true,
-        ),
+    // Matching the prompt cannot erase any part of a signal-admitted command.
+    for (note, words, admits_owner, revoke) in [
+        (walk_v2::TRY_FIRST, "Hey Lamp, turn blue.", true, false),
+        (walk_v2::TRY_REMIND, "Hey Lamp, turn blue.", true, false),
+        (walk_v2::TRY_REMIND, "Lamp, turn blue.", true, false),
+        (walk_v2::TRY_FIRST, "Hang on. Turn blue.", true, false),
+        (walk_v2::TRY_REMIND, "Hang on. Turn blue.", false, false),
+        (walk_v2::TRY_REMIND, "Hang on. Turn blue.", true, true),
     ] {
         // Each engine starts a new fixture, but the conversation is process-wide.
         // line_of keeps the first words for request 2; neither another test nor
@@ -364,41 +320,6 @@ async fn walk_try_echo_reaches_tools_only_with_person_words_and_original_authori
             ..Default::default()
         }));
         let prompt = onboarding::fixed_words(note).unwrap();
-        let judged_line = own_echo::Line {
-            request: 2,
-            heard: words,
-            began_us: 1_010_000,
-            over_the_lamps_voice: false,
-            called: false,
-            cut_it: false,
-        };
-        let said = own_echo::Said {
-            request: 1,
-            words: prompt,
-            until_us: 1_000_000,
-            read_back: false,
-        };
-        if waits {
-            assert!(own_echo::yes_echo(&judged_line, Some(&said)).is_some());
-            crate::skill_write_yes::wait_for_yes(
-                crate::skill_write_yes::Asks {
-                    skill: "echo-fixture".into(),
-                    sha256: "ab".repeat(32),
-                    writes: Vec::new(),
-                    say_back: prompt.into(),
-                    grants: None,
-                    code: true,
-                    remove: false,
-                },
-                1,
-                Instant::now(),
-            );
-        } else {
-            assert!(matches!(
-                own_echo::judge(&judged_line, Some(&said)),
-                own_echo::Echo::Stripped(ref kept, _) if kept == "Hang on."
-            ));
-        }
         let script = Arc::new(Script {
             heard: Mutex::new([Ok(words.to_owned())].into()),
             chats: Mutex::new(
@@ -489,7 +410,7 @@ async fn walk_try_echo_reaches_tools_only_with_person_words_and_original_authori
         )
         .unwrap();
         let (engine, _, _) = scripted(script.clone());
-        let mut engine = engine.holding_own_echo(true).with_memory_scope(
+        let mut engine = engine.with_memory_scope(
             lamp_turn_owner::BootId::new([91; 16]).unwrap(),
             cache.clone(),
             runner,
@@ -513,16 +434,10 @@ async fn walk_try_echo_reaches_tools_only_with_person_words_and_original_authori
         engine.submit(end(2));
         let out = turn(&mut engine).await;
         let asked = script.asked.lock().unwrap();
-        assert_eq!(!asked.is_empty(), expect_tool, "{words}: {out:?}");
-        assert_eq!(
-            seen.lock().unwrap().len(),
-            usize::from(expect_tool),
-            "{words}"
-        );
-        if expect_tool {
-            assert_eq!(asked[0].last(), Some(&Message::user(words)));
-        }
-        let closes = expect_tool && admits_owner && !revoke;
+        assert!(!asked.is_empty(), "{words}: {out:?}");
+        assert_eq!(seen.lock().unwrap().len(), 1, "{words}");
+        assert_eq!(asked[0].last(), Some(&Message::user(words)));
+        let closes = admits_owner && !revoke;
         assert_eq!(
             completed.lock().unwrap().len(),
             usize::from(closes),

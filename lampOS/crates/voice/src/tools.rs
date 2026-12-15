@@ -44,18 +44,6 @@ use std::{
 #[path = "tools/schedule_integration_tests.rs"]
 mod schedule_integration_tests;
 
-#[path = "tools/schedule_asked.rs"]
-pub mod schedule_asked;
-
-#[path = "tools/reminders_asked.rs"]
-pub mod reminders_asked;
-
-#[path = "tools/skill_asked.rs"]
-pub mod skill_asked;
-
-#[path = "tools/make_skill_asked.rs"]
-pub mod make_skill_asked;
-
 #[path = "tools/walk_runtime.rs"]
 pub(crate) mod walk_runtime;
 
@@ -332,9 +320,6 @@ pub struct Settings {
     pub watch: bool,
     /// Typed local recording offers for an explicitly spoken request.
     pub requested_audio: bool,
-    /// The person may put the lamp to sleep by voice
-    /// ([`crate::sleep_asked`], `LAMP_SLEEP_ASKED=on`, #3748).
-    pub sleep_asked: bool,
     /// The person at the lamp may change its language (and, with
     /// [`Self::voice_asked`], its voice) by voice
     /// ([`crate::language_asked`]): on a lamp with root's change helper.
@@ -420,11 +405,6 @@ pub fn arguments_from_environment() -> Vec<String> {
             .as_deref(),
     ));
     flags.extend(crate::requested_audio::arguments_from_environment());
-    flags.extend(crate::sleep_asked::arguments(
-        std::env::var(crate::sleep_asked::ENVIRONMENT)
-            .ok()
-            .as_deref(),
-    ));
     flags.extend(crate::language_asked::arguments(
         Path::new(crate::language_asked::SOCKET),
         std::env::var(lamp_msgs::chosen_voice::ENVIRONMENT)
@@ -662,12 +642,6 @@ pub fn take(flags: &[String]) -> std::io::Result<(Settings, &[String])> {
         && flag == crate::requested_audio::FLAG
     {
         settings.requested_audio = true;
-        flags = rest;
-    }
-    if let [flag, rest @ ..] = flags
-        && flag == crate::sleep_asked::FLAG
-    {
-        settings.sleep_asked = true;
         flags = rest;
     }
     if let [flag, rest @ ..] = flags
@@ -1075,22 +1049,6 @@ fn core_tools_within(settings: &Settings, bound: usize, described: usize) -> Vec
         tools.push(crate::make_skill_local::tool());
         // A make is make_skill's, never a task's (#8022 case 2).
         crate::agent_tasks::tell_make(&mut tools, described);
-        // A standing ask is make_skill's, never a remember nor a kept rule
-        // (`LAMP_MAKE_STANDING_TOLD`, #10046).
-        if crate::skill_recurring::standing_on() {
-            crate::skill_recurring::tell(
-                &mut tools,
-                crate::remember::REMEMBER,
-                crate::skill_recurring::REMEMBER_TOLD,
-                described,
-            );
-            crate::skill_recurring::tell(
-                &mut tools,
-                crate::rules::KEEP_RULE,
-                crate::skill_recurring::RULE_TOLD,
-                described,
-            );
-        }
         // A change to a skill the person made, its own function beside it
         // (#8008, [`crate::made_change::FUNCTION`]).
         tools.push(crate::made_change::tool());
@@ -1128,7 +1086,7 @@ fn core_tools_within(settings: &Settings, bound: usize, described: usize) -> Vec
     if settings.watch {
         tools.extend(crate::watches::tools());
     }
-    if settings.sleep_asked {
+    if crate::barge_in::can_sleep(settings.head) {
         tools.push(crate::sleep_asked::tool());
     }
     // "Speak Spanish from now on", "use Brian's voice": the language or
@@ -1149,13 +1107,8 @@ fn core_tools_within(settings: &Settings, bound: usize, described: usize) -> Vec
     }
     // The connected services' functions, before the executive's: never the
     // ones the executive or a skill names (`voices_own`).
-    // A recurring thing for the lamp to do is a skill to make, told in the
-    // reminders' and the read's own words (`LAMP_SKILL_RECURRING_TOLD`),
-    // only while `make_skill` is declared.
-    let recurring = settings.make_skill && crate::skill_recurring::on();
     if let Some(folder) = &settings.services {
-        let read = recurring.then_some(crate::skill_recurring::READ_TOLD);
-        tools.extend(crate::services::tools_told(folder, read));
+        tools.extend(crate::services::tools(folder));
     }
     if let Some(directory) = &settings.exec {
         let room = bound.saturating_sub(tools.len());
@@ -1169,9 +1122,7 @@ fn core_tools_within(settings: &Settings, bound: usize, described: usize) -> Vec
                 .take(room),
         );
     }
-    if recurring {
-        crate::skill_recurring::tell_reminders(&mut tools, described);
-    }
+
     tools
 }
 
@@ -1458,12 +1409,8 @@ fn face_switches(settings: &Settings) -> crate::known_faces::FaceSwitches {
         checked: settings.names_checked,
         remember_speaker: settings.remember_speaker,
         at_setup: false,
-        // A rename's yes judged by its guards (`LAMP_NAMES_RENAME_YES`,
-        // #5485): only with names checked.
-        rename_yes: settings.names_checked && crate::known_faces::rename_yes_on(),
-        // A name the face paths lost on lamp-74ff kept (`LAMP_NAME_LEARN_FIX`,
-        // #7331): only with names checked.
-        name_learn_fix: settings.names_checked && crate::known_faces::name_learn_fix_on(),
+        rename_yes: settings.names_checked,
+        name_learn_fix: settings.names_checked,
         // A new face past setup kept with nothing asked (`LAMP_FACE_NO_ASK`,
         // the first builder 18:50): only with names checked.
         face_no_ask: settings.names_checked && crate::known_faces::face_no_ask_on(),
@@ -1568,7 +1515,7 @@ pub fn route(settings: &Settings, name: &str) -> Route {
         };
     }
     if crate::sleep_asked::is_tool(name) {
-        return if settings.sleep_asked {
+        return if crate::barge_in::can_sleep(settings.head) {
             Route::Sleep
         } else {
             Route::Nobody
@@ -3010,11 +2957,6 @@ fn run_call_routed(
             ("the lamp's own model", (told, true))
         }
         Route::Schedule(directory) => {
-            // A length or time the line did not give is asked for, never
-            // set as the model chose it (#8182, `LAMP_TIMER_ASKS_HOW_LONG`).
-            if let Some(told) = crate::reminders::when_not_heard(&call.name, request, heard) {
-                return ("the schedule through the executive", (told, false));
-            }
             let caller = schedule_whose::caller(lease, &call.name);
             let (mut told, answered) = ask_schedule_for(directory, call, deadline, Some(&caller));
             // A reminder its known creator set, or cancelled, is their
@@ -3405,25 +3347,8 @@ fn stop_as_heard(directory: &Path, call: &ToolCall, request: u64, heard: bool) -
     }
 }
 
-/// The voice marks whether the owner named the skill
-/// ([`spoken_ask`]). `lamp-skills` reads it from the voice's peer alone
-/// (its cgroup), never from the call's `args`, which are the model's.
+/// False for model calls, even if their arguments or ID claim otherwise.
 pub const SPOKEN_ASK: &str = "spoken_ask";
-
-/// Whether `call` is the owner's named ask (#8475): the very call the
-/// heard words named in full ([`crate::skill_named::CALL_ID`], in code),
-/// and no other. A model's call is never one, even of a skill the owner
-/// named a moment ago (the voice's record of spoken asks names a skill, not
-/// a call): a later turn's call, a half match's, or one the model made from
-/// text it was shown would otherwise send with no yes (Heron's P1 on #8550).
-pub fn spoken_ask(call: &ToolCall) -> bool {
-    call.id == crate::skill_named::CALL_ID
-}
-
-/// A skill call always carries the voice's own named-ask decision.
-pub fn spoken_ask_here(call: &ToolCall) -> Option<bool> {
-    Some(spoken_ask(call))
-}
 
 /// The key the voice adds, the make's name, to a call line to
 /// `lamp-skills` for a model's run of the owner's newest make here, taken as named though the
@@ -3471,10 +3396,8 @@ fn ask_with_context(
     // Whether the owner named this
     // skill, for `lamp-skills`, which runs a model's call of a skill's
     // task only then and can't read the voice's record itself.
-    let spoken_ask = spoken_ask_here(call);
-    if let Some(spoken_ask) = spoken_ask {
-        line[SPOKEN_ASK] = json!(spoken_ask);
-    }
+    let spoken_ask = Some(false);
+    line[SPOKEN_ASK] = json!(false);
     if let Some(made) = just_made_for(call, spoken_ask, asker) {
         line[JUST_MADE] = json!(made);
     }
@@ -4135,7 +4058,6 @@ mod tests {
     #[test]
     fn with_every_switch_on_the_voices_own_functions_are_a_list_the_link_takes() {
         let settings = Settings {
-            sleep_asked: false,
             language_asked: false,
             voice_asked: false,
             seen_activity: false,
@@ -4157,8 +4079,7 @@ mod tests {
                 directory: "/run/lampos-tasks".into(),
                 target: crate::agent_tasks::DEFAULT_TARGET.into(),
                 who: true,
-                lead_in: true,
-                asked: true,
+
                 needs: None,
                 staff_note: false,
                 named_only: false,
@@ -4476,8 +4397,7 @@ mod tests {
             directory: "/run/lampos-tasks".into(),
             target: "workstation".into(),
             who: false,
-            lead_in: false,
-            asked: false,
+
             needs: None,
             staff_note: false,
             named_only: false,
@@ -4494,7 +4414,6 @@ mod tests {
         assert_eq!(
             settings,
             Settings {
-                sleep_asked: false,
                 language_asked: false,
                 voice_asked: false,
                 seen_activity: false,
@@ -4878,244 +4797,6 @@ mod tests {
         }
     }
 
-    /// #8182 (gate 1126): with `LAMP_TIMER_ASKS_HOW_LONG`, a timer or
-    /// reminder whose heard line gave no length or time is never set from a
-    /// length the model chose: the model is told to ask, briefly, and the
-    /// schedule is never asked; the second route's at-once line never says
-    /// it is set. A line that gives one sets what the call says. Off, a
-    /// call goes as before.
-    #[test]
-    fn a_timer_whose_length_was_not_heard_asks_and_sets_nothing() {
-        let set = |name: &str, args: Value| ToolCall {
-            id: "1".into(),
-            name: name.into(),
-            args,
-        };
-        crate::reminders::set_asks_here(Some(true));
-        for (heard, call, ask) in [
-            (
-                "Set a timer for please.",
-                set("set_timer", json!({"text":"Timer","seconds":600})),
-                "For how long?",
-            ),
-            (
-                "Remind me tomorrow to call the bank.",
-                set(
-                    "set_reminder",
-                    json!({"text":"Call the bank","time":"09:00"}),
-                ),
-                "What time?",
-            ),
-        ] {
-            // No executive listens: a call that reached it would be told
-            // the executive is unavailable, never this refusal.
-            let dir = schedule_directory("how-long-refused");
-            crate::stop_scope::set_heard_here(Some(Some(heard)));
-            let (_, (told, answered)) =
-                run_call_with_scope(&Route::Schedule(dir.clone()), &call, 1, true, None);
-            crate::stop_scope::set_heard_here(None);
-            let error = told["error"].as_str().unwrap_or_default();
-            assert!(error.contains(ask), "{heard}: {told}");
-            assert!(error.starts_with("Nothing was set"), "{told}");
-            assert!(!answered);
-            assert_eq!(
-                crate::second_provider::timer_line(
-                    &[crate::second_provider::net::ToolCall {
-                        id: call.id.clone(),
-                        name: call.name.clone(),
-                        args: call.args.clone(),
-                        extra: None,
-                    }],
-                    &[told],
-                    false
-                ),
-                None
-            );
-            std::fs::remove_dir_all(dir).unwrap();
-        }
-        for (on, heard, seconds) in [
-            (true, "Set a timer for one minute.", 60),
-            (true, "Set a timer for ten minutes.", 600),
-            (true, "Set a timer for 5 minutes.", 300),
-            (true, "Remind me in an hour to stretch.", 3_600),
-            (false, "Set a timer for please.", 600),
-        ] {
-            let dir = schedule_directory("how-long-set");
-            let served = executive(
-                &dir,
-                b"{\"ok\":true,\"result\":{\"status\":\"committed\",\"clock\":\"04:00\"}}\n",
-                Duration::ZERO,
-            );
-            crate::reminders::set_asks_here(Some(on));
-            crate::stop_scope::set_heard_here(Some(Some(heard)));
-            let call = set("set_timer", json!({"text":"Timer","seconds":seconds}));
-            let (_, (told, answered)) =
-                run_call_with_scope(&Route::Schedule(dir.clone()), &call, 1, true, None);
-            crate::stop_scope::set_heard_here(None);
-            assert!(answered, "{heard}: {told}");
-            assert_eq!(told["status"], "committed");
-            let asked = served.join().unwrap();
-            assert_eq!(asked["name"], "set_timer");
-            assert_eq!(asked["args"]["seconds"], seconds, "{heard}");
-            std::fs::remove_dir_all(dir).unwrap();
-        }
-        crate::reminders::set_asks_here(None);
-    }
-
-    /// Sixth's HOLD on #8274: a reply to the lamp's own question ("What
-    /// should I remind you about?" → "Take my pills.") is set from the line
-    /// it answers, which gave the time; a reply whose asked line gave none
-    /// is still refused, and so is a fresh ask with no length.
-    #[test]
-    fn a_reply_to_the_lamps_question_is_set_from_the_line_that_gave_the_time() {
-        let set = |name: &str, args: Value| ToolCall {
-            id: "1".into(),
-            name: name.into(),
-            args,
-        };
-        crate::reminders::set_asks_here(Some(true));
-        let reminder = set(
-            "set_reminder",
-            json!({"text":"Take my pills","time":"19:00"}),
-        );
-        let timer = set("set_timer", json!({"text":"Pasta","seconds":600}));
-        let label = "What should I remind you about?";
-        let anything_else = "It rings at 4:09. Anything else?";
-        let sum = "Ten. Anything else?";
-        // The label questions below are the ones the catalog fixes with the
-        // switch on (the Reviewer-lead's P2 on #8274), so the lamp asks them
-        // in these words.
-        let on = lamp_actions::schedule::asking_how_long(
-            lamp_actions::schedule::catalog_with(false),
-            true,
-        );
-        let said = |name: &str| on.iter().find(|f| f.name == name).unwrap().description;
-        assert!(
-            said("set_reminder").contains(label),
-            "{}",
-            said("set_reminder")
-        );
-        assert!(
-            said("set_timer").contains("What's the timer for?"),
-            "{}",
-            said("set_timer")
-        );
-        for (heard, asked, call, sets) in [
-            (
-                "Take my pills.",
-                Some(("Remind me at seven.", label)),
-                &reminder,
-                true,
-            ),
-            // A reply that names the schedule itself still lends, when the
-            // lamp's question asked about the asked one (the Reviewer-lead's
-            // P2 on #8274): "remind", and "lamp" too.
-            (
-                "Remind me to take my pills.",
-                Some(("Remind me at seven.", label)),
-                &reminder,
-                true,
-            ),
-            (
-                "Charge the lamp.",
-                Some(("Remind me at seven.", label)),
-                &reminder,
-                true,
-            ),
-            (
-                "Pasta.",
-                Some(("Set a timer for ten minutes.", "What's the timer for?")),
-                &timer,
-                true,
-            ),
-            (
-                "Ten minutes.",
-                Some(("Set a timer.", "For how long?")),
-                &timer,
-                true,
-            ),
-            // A fresh ask carries its own length (Fifth's HOLD on #8274):
-            // "It rings at 4:09. Anything else?" lends the old one nothing,
-            // and only its last sentence is the question.
-            (
-                "Set another timer.",
-                Some(("Set a timer for ten minutes.", anything_else)),
-                &timer,
-                false,
-            ),
-            (
-                "Set another timer.",
-                Some((
-                    "Set a timer for ten minutes.",
-                    "Your timer rings at 4:09. Anything else?",
-                )),
-                &timer,
-                false,
-            ),
-            // A reply that is itself a fresh ask, naming a timer, reminder,
-            // alarm or countdown, carries its own length even when the
-            // question named the timer (Sixth's P3 on #8321).
-            (
-                "Set another timer.",
-                Some(("Set a timer for ten minutes.", "Want another timer?")),
-                &timer,
-                false,
-            ),
-            (
-                "Pasta.",
-                Some(("Set a timer for ten minutes.", anything_else)),
-                &timer,
-                false,
-            ),
-            (
-                "Set a timer for.",
-                Some(("What's five plus five?", sum)),
-                &timer,
-                false,
-            ),
-            // An unrelated question's number lends nothing either.
-            (
-                "Pasta.",
-                Some(("What's five plus five?", sum)),
-                &timer,
-                false,
-            ),
-            (
-                "Take my pills.",
-                Some(("Remind me tomorrow.", "What about?")),
-                &reminder,
-                false,
-            ),
-            ("Set a timer for please.", None, &timer, false),
-        ] {
-            let dir = schedule_directory("how-long-asked");
-            let served = sets.then(|| {
-                executive(
-                    &dir,
-                    b"{\"ok\":true,\"result\":{\"status\":\"committed\",\"clock\":\"19:00\"}}\n",
-                    Duration::ZERO,
-                )
-            });
-            crate::stop_scope::set_heard_here(Some(Some(heard)));
-            crate::reminders::set_asked_here(Some(asked));
-            let (_, (told, answered)) =
-                run_call_with_scope(&Route::Schedule(dir.clone()), call, 1, true, None);
-            crate::stop_scope::set_heard_here(None);
-            crate::reminders::set_asked_here(None);
-            if let Some(served) = served {
-                assert!(answered, "{heard} after {asked:?}: {told}");
-                assert_eq!(told["status"], "committed");
-                assert_eq!(served.join().unwrap()["name"], call.name.as_str());
-            } else {
-                let error = told["error"].as_str().unwrap_or_default();
-                assert!(error.starts_with("Nothing was set"), "{heard}: {told}");
-                assert!(!answered);
-            }
-            std::fs::remove_dir_all(dir).unwrap();
-        }
-        crate::reminders::set_asks_here(None);
-    }
-
     #[test]
     fn lost_or_unsendable_schedule_results_are_unknown_and_are_never_retried() {
         for (name, reply) in [
@@ -5155,46 +4836,11 @@ mod tests {
         served.join().unwrap();
         std::fs::remove_dir_all(dir).unwrap();
     }
-    /// #8475, Heron's P1 on #8550: only the heard words' own call is the
-    /// owner's named ask. A model's call is not, even of the very skill the
-    /// voice's record names a minute ago, by its tool or through
-    /// `use_skill`: its run goes unmarked, so lamp-services holds its send
-    /// for a yes. Fails on the old `spoken_ask`, which also took any call
-    /// of a skill the record named within five minutes.
-    #[test]
-    fn a_call_is_a_spoken_ask_only_when_it_is_the_heard_words_own() {
-        let call = |id: &str, name: &str, args: Value| ToolCall {
-            id: id.into(),
-            name: name.into(),
-            args,
-        };
-        assert!(spoken_ask(&call(
-            crate::skill_named::CALL_ID,
-            "photo_booth",
-            json!({})
-        )));
-        let dir = schedule_directory("task-no-yes-spoken");
-        let spoken = dir.join("spoken-asks.json");
-        let now = 10 * crate::told_when_asked::WITHIN_MS;
-        crate::told_when_asked::keep(&spoken, "photo-booth", now - 60_000).unwrap();
-        assert!(crate::told_when_asked::asked_within(
-            &spoken,
-            "photo_booth",
-            now
-        ));
-        assert!(!spoken_ask(&call("model-1", "photo_booth", json!({}))));
-        assert!(!spoken_ask(&call(
-            "model-2",
-            crate::use_skill::NAME,
-            json!({"skill": "photo_booth"})
-        )));
-        std::fs::remove_dir_all(dir).unwrap();
-    }
 
     #[test]
-    fn a_skills_call_line_says_whether_it_was_named() {
+    fn a_model_call_cannot_attest_to_a_spoken_request_even_with_the_old_call_id() {
         for (id, expected) in [
-            (crate::skill_named::CALL_ID, Some(true)),
+            ("skill_named_by_words", Some(false)),
             ("model-1", Some(false)),
         ] {
             let dir = schedule_directory("task-no-yes-line");
@@ -6435,8 +6081,7 @@ mod tests {
             directory: "/run/lampos-tasks".into(),
             target: "office".into(),
             who: false,
-            lead_in: false,
-            asked: false,
+
             needs: None,
             staff_note: false,
             named_only: false,
@@ -6830,63 +6475,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// #10046: with `LAMP_MAKE_STANDING_TOLD` on and `make_skill` declared,
-    /// `remember` is told a standing ask is `make_skill`'s and
-    /// `make_skill` says so, on the second route's bound; with no make, or
-    /// off, each is as before.
-    #[test]
-    fn a_standing_ask_is_told_make_skills_beside_remember_with_its_switch() {
-        let settings = |make_skill: bool| Settings {
-            memory: Some(PathBuf::from("/nonexistent")),
-            make_skill,
-            ..Settings::default()
-        };
-        let described = |make_skill: bool, name: &str| {
-            uncut_within(
-                &settings(make_skill),
-                crate::second_provider::MAX_TOOLS,
-                crate::second_provider::MOST_DESCRIPTION_BYTES,
-            )
-            .0
-            .into_iter()
-            .find(|tool| tool.name == name)
-            .map(|tool| tool.description)
-        };
-        let remember = crate::remember::REMEMBER;
-        let make = crate::made_skill::MAKE;
-        let rule = crate::rules::KEEP_RULE;
-        crate::rules::set_on_for_test(true);
-        crate::skill_recurring::set_standing_here(Some(false));
-        let (remember_off, make_off) = (described(true, remember), described(true, make));
-        let rule_off = described(true, rule);
-        crate::skill_recurring::set_standing_here(Some(true));
-        let (remember_on, make_on) = (described(true, remember), described(true, make));
-        let (rule_on, rule_unmade) = (described(true, rule), described(false, rule));
-        let unmade = described(false, remember);
-        crate::skill_recurring::set_standing_here(None);
-        crate::rules::set_on_for_test(false);
-        let rule_off = rule_off.unwrap();
-        assert_eq!(
-            rule_on.unwrap(),
-            format!("{rule_off}{}", crate::skill_recurring::RULE_TOLD)
-        );
-        assert_eq!(rule_unmade.unwrap(), rule_off);
-        let remember_off = remember_off.unwrap();
-        assert_eq!(
-            remember_on.unwrap(),
-            format!("{remember_off}{}", crate::skill_recurring::REMEMBER_TOLD)
-        );
-        assert_eq!(unmade.unwrap(), remember_off);
-        assert_eq!(
-            make_on.unwrap(),
-            format!(
-                "{}{}",
-                make_off.unwrap(),
-                crate::skill_recurring::STANDING_TOLD
-            )
-        );
-    }
-
     /// The first builder's condition on #7335: no new function. With
     /// `LAMP_SKILL_STATE_TOLD` a session's functions are the same by name
     /// and count, and its setup line is the same, as without it.
@@ -7258,13 +6846,11 @@ mod tests {
     fn go_to_sleep_is_the_voices_own_and_says_its_line_or_not_now() {
         let untouched = ["--session".to_owned(), "7".to_owned()];
         let mut flags = crate::requested_audio::arguments_from_environment();
-        flags.extend(crate::sleep_asked::arguments(Some("on")));
         flags.extend(untouched.clone());
-        let (on, rest) = take(&flags).unwrap();
-        assert!(on.sleep_asked);
+        let (mut on, rest) = take(&flags).unwrap();
+        on.head = crate::without_a_tool::Head::Sleep;
         assert_eq!(rest, untouched);
         let (off, _) = take(&untouched).unwrap();
-        assert!(!off.sleep_asked);
         let named = |settings: &Settings| {
             core_tools(settings)
                 .iter()
@@ -9971,8 +9557,7 @@ mod tests {
             directory: "/run/lampos-tasks".into(),
             target: "workstation".into(),
             who: false,
-            lead_in: false,
-            asked: false,
+
             needs: None,
             staff_note: false,
             named_only: false,

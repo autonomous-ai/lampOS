@@ -1,5 +1,5 @@
 //! Recognize an explicit request to save in the current line.
-//! The same check selects the tool and authorizes its write.
+//! Recognize withdrawals and validate memory requests after a tool is selected.
 use crate::known_faces::lower_words;
 
 /// What may stand before the ask at a sentence's start, past a greeting.
@@ -142,26 +142,6 @@ pub fn asks_to_keep(said: &str) -> bool {
     })
 }
 
-/// The force the second route's chat is given with the switch on
-/// (`second_provider::net::Chat::forcing`): a request whose last message is
-/// a person's line that asks to keep something must call `remember`, read
-/// past the lamp's name too (`second_provider::forced_past_the_name`).
-pub(crate) fn force() -> crate::second_provider::net::Force {
-    crate::second_provider::forced_past_the_name(as_said())
-}
-
-/// [`force`] on the line as said.
-fn as_said() -> crate::second_provider::net::Force {
-    std::sync::Arc::new(|messages: &[crate::second_provider::net::Message]| {
-        let last = messages.last().filter(|message| message.role == "user")?;
-        asks_to_keep(last.words()?).then_some(crate::second_provider::net::Forced {
-            name: super::REMEMBER,
-            only: None,
-            fields: None,
-        })
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -212,63 +192,6 @@ mod tests {
             "Remember that the spare key is under it, do not keep that.",
         ] {
             assert!(!asks_to_keep(said), "{said}");
-        }
-    }
-
-    /// The force names `remember` for such a line alone, and never for a
-    /// round that ends with a call's result.
-    #[test]
-    fn the_force_names_remember_for_an_ask_and_nothing_else() {
-        use crate::second_provider::net::Message;
-        let force = force();
-        let ask = [Message::user("Lamp, remember that I take my coffee black.")];
-        assert_eq!(
-            force(&ask).map(|forced| forced.name),
-            Some(super::super::REMEMBER)
-        );
-        assert_eq!(force(&[Message::user("What time is it?")]), None);
-        let answered = [
-            Message::user("Lamp, remember that I take my coffee black."),
-            Message::tool("c", "{\"remembered\":true}".to_owned()),
-        ];
-        assert_eq!(force(&answered), None);
-    }
-
-    /// The same P2 on the wire: the chat's first round carries a
-    /// `tool_choice` for `remember` for a plain ask, and none for the same
-    /// ask taken back in its line, nor without the force.
-    #[test]
-    fn a_keep_taken_back_in_its_line_sends_no_tool_choice() {
-        use crate::second_provider::net::{Chat, Declare, Message};
-        let declare: Declare = std::sync::Arc::new(|| super::super::tools_with(false));
-        let forcing = Chat::deepseek("deepseek-chat", "k", declare.clone(), false).unwrap();
-        forcing.forcing(force());
-        let plain = Chat::deepseek("deepseek-chat", "k", declare, false).unwrap();
-        let choice = |chat: &Chat, said: &str| {
-            chat.wire(&[Message::system("You are a lamp."), Message::user(said)])
-                .2
-                .get("tool_choice")
-                .cloned()
-        };
-        let remember =
-            Some(serde_json::json!({"type": "function", "function": {"name": "remember"}}));
-        let ask = "Lamp, remember that I take my coffee black.";
-        assert_eq!(choice(&forcing, ask), remember);
-        assert_eq!(choice(&plain, ask), None);
-        for said in [
-            "Lamp, remember that I take my coffee black. Actually, do not save that.",
-            "Remember that the plant needs water on Fridays, but do not save that.",
-            "Remember that I take my coffee without sugar in it. Don't save that.",
-            "Remember that I left the keys with you. Don't save that.",
-        ] {
-            assert_eq!(choice(&forcing, said), None, "{said}");
-        }
-        // Content negations and "don't forget" are still asks on the wire.
-        for said in [
-            "Remember that I don't keep cash at home.",
-            "Lamp, don't forget that I'm away on Monday.",
-        ] {
-            assert_eq!(choice(&forcing, said), remember, "{said}");
         }
     }
 }

@@ -45,7 +45,7 @@ UMask=0077
 # camera/image's folder (/run/lampos-eyes-image) is not hidden here, as it is from every other part but the eyes and
 # lamp-seen: take a look's picture is the frame camera/image names (#10152, the topic rule). The voice runs as root, so
 # this unit, its workers included, can read every frame while the camera is open; it subscribes only while a look waits.
-ExecStart=/opt/lampOS/voice/current/lamp-voice serve /etc/lampOS/voice/provider.json /var/lib/lampOS/voice/sessions/${INVOCATION_ID} --noise-suppression off --turn-taking duplex --microphone mic2 --reference-clock capture --reference-recovery bounded --provider-continuation kept-start --playout-start-ms 350 --ring-channel-ceiling 30 --end-silence-ms 600 --controls-stop --endpoint smart-turn-fast --call-wait-ms 2000 --controls-mute /var/lib/lampOS/voice/mute/record.json --failure-notice-dir /opt/lampOS/voice/notices --failure-notice-language en-US
+ExecStart=/opt/lampOS/voice/current/lamp-voice serve /etc/lampOS/voice/provider.json /var/lib/lampOS/voice/sessions/${INVOCATION_ID} --noise-suppression off --turn-taking duplex --microphone mic2 --reference-clock capture --reference-recovery bounded --provider-continuation kept-start --playout-start-ms 350 --ring-channel-ceiling 30 --controls-stop --controls-mute /var/lib/lampOS/voice/mute/record.json --failure-notice-dir /opt/lampOS/voice/notices --failure-notice-language en-US
 # The lines recorded in the lamp's own voice, loaded once at start (lampOS/docs/failure-notices.md): the offline line,
 # back online, the voice service's line and the Wi-Fi helper's no-Wi-Fi line, placed by lamp-update install from
 # deploy/product/models.json (#1844). With no directory or no manifest every notice stays silent, and
@@ -119,39 +119,16 @@ Environment=LAMP_SECOND_LOOK=on
 # A skill's look on this route (Look for things, in the Skills Store): without it the lamp says it will look and never
 # does. On lamp-9adf on 3 Nov "can you find my glasses?" looked five places and said what it saw at each (#4710).
 Environment=LAMP_SECOND_SKILL_LOOK=on
-# LAMP_SECOND_NAME_CARRIES: its why and rules are its row in docs/switches.md.
-Environment=LAMP_SECOND_NAME_CARRIES=on
 # LAMP_FIRST_SECONDS_QUIET: its why and rules are its row in docs/switches.md (#3711).
 Environment=LAMP_FIRST_SECONDS_QUIET=on
 # Off until each sensor is 95%+ on the body (owner, 26 Nov): LAMP_ROOM_HELD_TALK, LAMP_EYES_SPEAKING.
-# LAMP_SIMPLE_CALL accepts a detector wake or a direct "Hey Lamp" greeting.
-Environment=LAMP_SIMPLE_CALL=on
 Environment=LAMP_JOIN_CUT_WORDS=on
 # An ask cut short by a line let out that the model only declines is answered in its place (#5961).
 Environment=LAMP_CUT_ASK_ANSWERED=on
-# Its own voice heard back, a cut-in told as one, words said once, and a reply that is not for it.
-Environment=LAMP_SECOND_OWN_ECHO=on
-Environment=LAMP_CUT_IN_TOLD=on
-# A stop said over the lamp's answer, or within 3 s after it ended ("Stop", "Stop Lamp", "That's enough."), is
-# answered "Okay, I'll stop there." and kept in the thread, never asked of the model (#3985, #4710).
-Environment=LAMP_SPOKEN_STOP_ENDS=on
 # A short spoken stop over the answer stops it as the hand does (#5032, #5905; stop-word.md).
 # PARKED (#5905): off in the product; turning it on waits for the stop keyword spotted by lamp-name's on-mic
 # model (the first builder's ruling on #5905, 15 Nov). To turn it on, uncomment the next line.
 #Environment=LAMP_STOP_WORDS=heard-always
-# A wordless cut-in is asked "did anyone say something?" (#4710); known gap: the lamp's own echo (#4938).
-Environment=LAMP_CUT_IN_WORDLESS_ASKS=on
-# Each turn is told the light as light/state says it now: on lamp-52e6 at 9928 (4 Nov), "what colour is the light?"
-# was answered "White" three times while the light was warm at level 1, as the voice could not read it.
-Environment=LAMP_LIGHT_TOLD=on
-# #7730, docs/switches.md; first builder, 18 Nov ("Space facts is off." with no call on lamp-9adf)
-Environment=LAMP_SKILL_CLAIM_CHECKED=on
-# LAMP_LIVE_FACT_CHECKED: its why and rules are its row in docs/switches.md (#7605, #7719). A live figure (a price,
-# a rate, a score, the weather) said with no lookup in its turn is asked again with the lookup required.
-Environment=LAMP_LIVE_FACT_CHECKED=on
-# The owner's line is told which services are linked in the app, so "what can you do with my calendar?"
-# is answered from it, not as the app's job (#5523).
-Environment=LAMP_SERVICES_TOLD=on
 Environment=LAMP_NOT_FOR_ME_WORDS=on
 # LAMP_SECOND_MEMORY_HITS: its why and rules are its row in docs/switches.md (#2176, #3371).
 Environment=LAMP_SECOND_MEMORY_HITS=on
@@ -174,15 +151,6 @@ Environment=LAMP_TIME_PLACES=on
 # Tell the time only once the kernel says the clock is set: no battery clock (#811, #830).
 Environment=LAMP_KERNEL_CLOCK=on
 Environment=LAMP_SESSION_FACT=on
-# A heard request answered only "One moment." or "Let me check." with nothing called is asked once to go on
-# (holding-answer.md, #4711), on Live and the second route alike: the coordinator passes `--holding-answer` to its
-# provider and second workers. The safety net for the "Let me check." dead-end (#7458); on in the product (17 Nov).
-Environment=LAMP_HOLDING_ANSWER=on
-# A known face giving another name is asked before a rename, old name kept as alias (#5485, #6594, docs/eyes.md).
-Environment=LAMP_NAMES_RENAME_ASKED=on
-Environment=LAMP_NAMES_RENAME_YES=on
-# LAMP_NAME_LEARN_FIX: its why and rules are its row in docs/switches.md (#7331).
-Environment=LAMP_NAME_LEARN_FIX=on
 Environment=LAMP_TASK_NEWS_AT_PAUSE=on
 Environment=LAMP_MEMORY_RULES=on
 Environment=LAMP_LIGHT_REQUESTS=on
@@ -208,9 +176,6 @@ Environment=LAMP_HEAD_TOUCH=on
 # #6028): the speech cache's kept line at the hold's 2 s mark, the breath in the quiet hours (22:00 to 07:00) or
 # while the line is not kept yet. The mute comes once the cue has played, at most 6 s after the hold.
 Environment=LAMP_SLEEP_LINE=on
-# "Lamp, go to sleep" asks the same sleep the 3 s hold asks, with the same kept line (#3748, controls.md): played on
-# lamp-52e6 on 2 Nov 09:18-09:24, PASS, and the one-breath fix 4/4 there (#4886). On in the product for #6853.
-Environment=LAMP_SLEEP_ASKED=on
 # LAMP_DESK_TIME: its why and rules are its row in docs/switches.md (#7694). The same line in lamp-skills. On after
 # row-7694s on lamp-52e6, the first builder's DEFAULT-ON given on #7694.
 Environment=LAMP_DESK_TIME=on
@@ -247,16 +212,11 @@ Environment=LAMP_FOLLOW_UPS=on
 Environment=LAMP_SPEAKING_READ_LOOKS=on
 # LAMP_ONE_AS_LAMP: its why and rules are its row in docs/switches.md (#4710).
 Environment=LAMP_ONE_AS_LAMP=on
-Environment=LAMP_FIRST_WORDS=kept
-# LAMP_TASKS_AFTER_NEWS: new work asked right after the lamp's news is handed over in code, not left to the model (#8701).
-# Its why and rules are its row in docs/switches.md.
-Environment=LAMP_TASKS_AFTER_NEWS=on
 # LAMP_TASKS_SIGN_IN: its why and rules are its row in docs/switches.md (#5198, #1676).
 Environment=LAMP_TASKS_SIGN_IN=on
 Environment=LAMP_TASKS_SIGN_IN_APP=on
 # LAMP_TASKS_HARNESS_STATUS: its why and rules are its row in docs/switches.md (#6061, #6222).
 Environment=LAMP_TASKS_HARNESS_STATUS=on
-Environment=LAMP_CUT_KEEPS_NAME=on
 Environment=LAMP_SELFTEST_SPEAKER=on
 # Each stall of 50 ms or more in the voice's loops, with what held it, in /run/lampos-voice (#1179): cheap, and
 # what support reads first after a voice ends (#1178).
@@ -277,8 +237,6 @@ Environment=LAMP_SKILLS_DIR=/run/lampos-skills
 # installed skills no longer push the lamp's own past the chat route's 48 (lamp-9adf, 6 Nov, on 10441: the_time,
 # reports_state and fetch_page left out). Who was here and Guard mode answered through it there by drop-in (#1685).
 Environment=LAMP_USE_SKILL=on
-# #7335, docs/skills.md; owner, 16 Nov
-Environment=LAMP_SKILL_STATE_TOLD=on
 # #5207, with the line above; as in lamp-skills
 Environment=LAMP_NUDGES_PRESENT=on
 # Music to relax: a skill's checked recording plays on request (#1685, #5749, requested-audio.md); same line in lamp-skills, lamp-actions.
@@ -321,9 +279,6 @@ Environment=LAMP_SKILL_WRITES=on
 # A skill's keys given in the app (#6686, docs/skills.md "Its keys, given in the app"): an agent skill's tool says to add a
 # missing key in the app, never by voice; passed to the provider and second routes.
 Environment=LAMP_SKILL_SECRETS=on
-# A voice web make routed by meaning (#10046): a failed watch draft judged a watch is the middle form's
-# watch; on a net_code_by agent a lookup (shape, copied grant, a phrase's bare line, a web fixed say) is its net code.
-Environment=LAMP_MAKE_WEB_JUDGED=on
 # A made skill's code of its own (#6307, docs/skills.md "Made by voice"): the making model may write up to 4
 # scripts/ files run by one task step, said back with its grants; on only at the person's later yes to that package's
 # SHA-256, never at once; passed to both routes. The same line in lamp-skills and lamp-skills-manage@.
@@ -336,20 +291,8 @@ Environment=LAMP_AGENT_SERVICES=on
 Environment=LAMP_MADE_SKILL_LOOSE=on
 # #7233, docs/skills.md; also in lamp-skills, -manage@, -cloud, -control, -tasks
 Environment=LAMP_MADE_SKILL_ASKS=on
-# #6526, docs/skills.md; first builder, 17 Nov
-Environment=LAMP_MADE_SKILL_SAID=on
-# #7445, docs/skills.md "Turned off and on by voice": a turn-off by voice is never a remove
-Environment=LAMP_MADE_SKILL_OFF_SAID=on
-# The make flow's five switches (#7814, #7234, #8180; docs/switches.md); grants line also in lamp-control.
-Environment=LAMP_MAKE_NO_CANNOT=on
 Environment=LAMP_MADE_CODE_ON_AT_ONCE=on
-Environment=LAMP_MAKE_CORE_OFFER=on
 Environment=LAMP_SKILL_KEYTERM=on
-Environment=LAMP_SKILL_RECURRING_TOLD=on
-# #10046: a standing ask ("when I say X, …", "tell me if …") told a make in four functions' words; second worker only; no reply is read.
-Environment=LAMP_MAKE_STANDING_TOLD=on
-# #10266: a one-sentence standing ask ("when I say urgent, read urgent emails") forces make_skill; second worker only (docs/switches.md).
-Environment=LAMP_STANDING_MAKE_ASKED=on
 # A due reminder is timed by the Reminders skill (lampOS/skills/reminders): the voice keeps its words and
 # its acknowledgement, and says it itself when no ask has come within 10 s, so none is lost (#939).
 Environment=LAMP_SCHEDULE_SPEAK=skill
@@ -357,10 +300,6 @@ Environment=LAMP_SCHEDULE_SOCKET=/run/lampos-schedule/call.sock
 Environment=LAMP_SCHEDULE_DELIVERY_DIR=/var/lib/lampOS/voice/schedule-delivery
 Environment=LAMP_MEMORY_SOCKET=/run/lampos-memory/memory.sock
 Environment=LAMP_MEMORY_DAYS=on
-# A timer or reminder with no heard length or time is asked, never set (#8182); same line in lamp-actions.
-Environment=LAMP_TIMER_ASKS_HOW_LONG=on
-# An installed skill's name said plainly calls it as round 1, for a non-core skill with no choice or yes-or-no (#6772, #6782, docs/skills.md); second route only.
-Environment=LAMP_SKILL_NAMED=on
 # #7180, docs/skills.md; first builder, 16 Nov
 Environment=LAMP_TOLD_WHEN_ASKED=on
 # LAMP_ONE_FACE_REMINDERS: its why and rules are its row in docs/switches.md.
@@ -496,23 +435,10 @@ Environment=LAMP_PERSON_NAME_OWNER_ONLY=on
 Environment=LAMP_PRIVATE_ROOM=on
 # LAMP_FACES_AT_DESK_ONLY: its why and rules are its row in docs/switches.md.
 Environment=LAMP_FACES_AT_DESK_ONLY=on
-# Take a look (#9680, #10030): their rows in docs/switches.md. Its picture is the first camera/image frame after the
-# head settles, kept in /run/lampos-voice/look.jpg (#10152): no file of the eyes' is read, and with the eyes' socket
-# above nothing more is needed.
-Environment=LAMP_LOOK_ASKED_ABOUT=on
-Environment=LAMP_LOOK_ASKED_FORCED=on
 Environment=LAMP_LOOK_BEFORE_WORDS=on
 Environment=LAMP_LOOK_OUTLASTS_WORDLESS=on
 Environment=LAMP_LOOK_CARRIES_STILL=on
 Environment=LAMP_LOOK_ANSWER_OUTLASTS=on
-Environment=LAMP_LOOK_SAYS_CANT_TELL=on
-Environment=LAMP_LOOK_FIGURES_SEEN=on
-Environment=LAMP_LOOK_WAITS_LONGER=on
-# LAMP_LOOK_ODD_WORDS: a question about this or these that the ears garbled still calls the look. LAMP_LOOK_SAYS_AT_ONCE:
-# a line the look's force makes look hears "Let me look." as its round is asked, not after the call (#9680). Shown on
-# lamp-6baf's look runs of 11 Dec (04:37 with ODD_WORDS; 06:11 with both), in docs/verification/; their rows
-# in docs/switches.md.
-Environment=LAMP_LOOK_ODD_WORDS=on
 Environment=LAMP_LOOK_SAYS_AT_ONCE=on
 # Only the body opens the servo port. Defence in depth, not a mechanical stop.
 # With '-', a servo port that isn't there when the voice starts (a boot race: it comes up after the

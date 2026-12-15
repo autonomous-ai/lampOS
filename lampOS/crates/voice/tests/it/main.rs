@@ -1,7 +1,6 @@
 //! `lamp-voice`'s integration tests, one module a file, built as one binary so
 //! the crate is linked once for them, not once a file (#1806).
 mod admission;
-mod call_wait;
 mod camera_config;
 mod camera_runtime;
 mod capture_hold_worker;
@@ -31,7 +30,6 @@ mod soft_start;
 mod spawns;
 mod speaker_lapse_worker;
 mod typed_memory;
-mod unfinished_wait;
 mod visual_options;
 #[path = "core.rs"]
 mod voice_core;

@@ -1544,7 +1544,7 @@ const MOST_WAITING: usize = 300;
 /// kept while no stream is ready.
 const MOST_AGE_US: u64 = 3_000_000;
 /// The most commands queued for the thread: a yield's held audio (up to
-/// 1.6 s with `LAMP_FIRST_WORDS=kept`) and its 1.1 s, with room to spare.
+/// 1.6 s in duplex mode) and its 1.1 s, with room to spare.
 /// One that does not fit is dropped: the yield is then unheard.
 const MOST_QUEUED: usize = 512;
 /// How long dropping the ears waits for the thread to end.

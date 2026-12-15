@@ -880,7 +880,6 @@ async fn reminder_tools_are_denied_even_in_quiet_and_do_not_change_the_next_turn
     tasks_voice.set_nonblocking(true).unwrap();
     let mut chosen = options(true);
     chosen.tools = crate::tools::Settings {
-        sleep_asked: false,
         language_asked: false,
         voice_asked: false,
         seen_activity: false,
@@ -902,8 +901,7 @@ async fn reminder_tools_are_denied_even_in_quiet_and_do_not_change_the_next_turn
             directory: home.path.clone(),
             target: "office".into(),
             who: false,
-            lead_in: false,
-            asked: false,
+
             needs: None,
             staff_note: false,
             named_only: false,

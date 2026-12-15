@@ -8,7 +8,7 @@ python3 lampOS/tools/virtual-lamp/rebuild-proof.py
 
 Use a Unix build host with Python 3 and the workspace Rust toolchain. Cargo builds
 the checked-out sources with the lockfile. Use a clean checkout to reproduce the
-printed revision. Expect eight ordered JSON records and `PASS 8/8`. Any nonzero
+printed revision. Expect nine ordered JSON records and `PASS 9/9`. Any nonzero
 exit blocks the proof. Keep the first failing assertion and the revision.
 
 The headless virtual lamp starts Actions and Schedule with private sockets,
@@ -21,3 +21,10 @@ consent gate uses the observed read-back and yes without sending a message.
 The driver delivers the pending timer to Voice at its virtual deadline and checks
 the fixed timer wording, audio and completion. This covers neither live
 microphone and speaker timing nor the full device supervisor.
+
+Check nine, `name_pause_request`, feeds the detector 400 ms of “Lamp.”,
+900 ms of silence and a 1 s question with distinct audio markers. The
+scripted model waits 500 ms after receiving a line. The request must reach
+recognition without call audio and the model with only its own words as the
+current line. Only the request may produce an answer, with no audio during
+either speech interval. A failure leaves the first eight records visible.
