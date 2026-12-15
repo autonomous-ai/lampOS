@@ -30,14 +30,26 @@ each, with whitespace collapsed. Talk around the lamp that it did not answer
 is not kept: it is dropped when the next thing is heard, or when an answer
 begins more than 20 seconds later.
 
+The memory's journal (`Thread::finished`) is handed each side up to the
+memory's own bounds, not the excerpts a new session is told: what the person
+said up to 600 bytes (`heard`, `lamp_memory::store::HEARD_BYTES`), and what
+the lamp said up to 800 (`said`, `SAID_BYTES`). These copies are kept beside
+the excerpts in RAM only, never in the file. A cut answer hands on only what
+was played; an answer given up puts the person's whole line back for the next
+answer; a forget drops them with the rest. Until 15 December 2026 the journal
+got the 300- and 400-byte excerpts: on the 14-15 December corpus night 54 of 4,137 stored
+answers were exactly 400 bytes and none longer, and a "what do you know about
+me" answer lost its last facts mid-word, so a later recall never had them.
+
 ### The latest spoken turn in second-route chat (8 December 2026)
 
-The 300-byte excerpt is still the persisted and journalled form. For the second
+The 300-byte excerpt is still the persisted form. For the second
 route's next chat request, the worker also keeps one admitted user line and one
 latest answered line in memory, at most 4,096 UTF-8 bytes each. The answered line
 replaces only its own selected history message. This prevents a supplied passage
 from ending midway through a word before a follow-up question asks about its tail.
-The old excerpt still goes to the file, journal, summary and other thread readers.
+The old excerpt still goes to the file, summary and other thread readers; the
+journal gets its own copy, up to 600 bytes, never the chat's 4,096.
 
 The entry is keyed to the admitted request and, when answered, its exact exchange
 and person scope. Existing room-line and running-note selection still apply. A
