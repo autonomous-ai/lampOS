@@ -210,9 +210,6 @@ static HEARD: std::sync::Mutex<Option<(u64, Option<Confidence>)>> = std::sync::M
 
 /// Notes the service's confidence, if available, only with the one simple rule.
 pub fn heard_with(request: u64, confidence: Option<Confidence>) {
-    if !crate::second_provider::simple_call_on() {
-        return;
-    }
     if let Ok(mut heard) = HEARD.lock() {
         *heard = Some((request, confidence));
     }

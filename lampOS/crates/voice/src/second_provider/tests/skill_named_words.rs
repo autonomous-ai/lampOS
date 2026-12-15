@@ -329,7 +329,7 @@ fn a_wait_beside_a_skills_name_goes_to_the_model() {
 
 /// Thirteen's line 1 on #6782's row (lamp-c0a4, 13:18): "Hey, Lamp.
 /// Dance.", the speech to text's own full stop after the name, goes down
-/// the name's wait (`LAMP_SECOND_NAME_CARRIES`, "only the lamp's name: its
+/// the name's wait (the former name wait, "only the lamp's name: its
 /// answer waits … for the line after it", then "no line came after its
 /// name: answered as a call"). The words that wait answers are read for a
 /// skill's name all the same, so an installed skill that takes nothing
@@ -358,7 +358,6 @@ async fn a_skill_named_on_the_names_wait_runs_in_code() {
         let (engine, ran, now) = scripted(script.clone());
         let mut engine = engine
             .announcing(false)
-            .carrying_the_name(true)
             .calling_skills_named(Arc::new(|heard: &str| {
                 crate::skill_named::named(heard, &["dance", "photo_booth"])
                     .map(|function| crate::skill_named::call(true, function))
@@ -513,7 +512,7 @@ fn a_camera_question_is_not_an_ask() {
 }
 
 /// A skill's own ask said with the lamp's name, as the name's wait
-/// (`LAMP_SECOND_NAME_CARRIES`) answers it, as for its name (Thirteen's
+/// (the former name wait) answers it, as for its name (Thirteen's
 /// line 1 on #6782's row): in one line, the speech to text's full stop
 /// after the name, with the coordinator's `Called` or without it, and as
 /// the line after a bare "Hey, Lamp.". Each calls the pushed photo booth in
@@ -545,7 +544,6 @@ async fn a_skills_ask_on_the_names_wait_calls_it_in_code() {
         let (engine, ran, now) = scripted(script.clone());
         let mut engine = engine
             .announcing(false)
-            .carrying_the_name(true)
             .calling_skills_named(Arc::new(move |heard: &str| reads.heard(heard)));
         engine.submit(start(1));
         engine.submit(audio(1, 1));

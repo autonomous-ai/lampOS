@@ -34,7 +34,7 @@
 //! hold for this reply, and gives one example, and the second route tells
 //! it last among its notes, right before the person's words
 //! (`second_provider::spoken`). A plain "stop" or "enough" over the second
-//! route's answer never reaches the model with `LAMP_SPOKEN_STOP_ENDS`
+//! route's answer never reaches the model with `voice stop`
 //! (`crate::spoken_stop`); "wait", "pause" and "hold on" still do, so the
 //! note keeps the stop.
 //!

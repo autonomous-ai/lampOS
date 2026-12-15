@@ -274,7 +274,6 @@ struct Script {
     /// asks.
     open_name: bool,
     /// The call taking the next line in the rig.
-    call_takes_next: bool,
     /// The second route fails each turn before any audio, as its worker
     /// does when its speech to text or chat cannot be reached.
     second_fails: Option<Fault>,
@@ -394,7 +393,6 @@ impl Script {
             second_holds: false,
             second_waits_first: false,
             open_name: false,
-            call_takes_next: false,
             second_fails: None,
             second_fails_first: None,
             second_refuses_notes: 0,
@@ -2008,8 +2006,6 @@ fn run(script: Script) -> Run {
     let mut rig = Rig {
         expression_out: None,
         second: None,
-        call_wait_blocks: None,
-        cut_keeps_name: false,
         asker_first: crate::asker_first::Mode::Off,
         follows_on: false,
         paused: Box::new(|| false),
@@ -2018,7 +2014,6 @@ fn run(script: Script) -> Run {
         early_end_blocks: script.early_end_blocks,
         early_finalize: false,
         open_name: script.open_name,
-        call_takes_next: script.call_takes_next,
         unfinished_wait: false,
         faint_level: script.faint_level,
         speaker: spawn("speaker"),
@@ -6967,58 +6962,6 @@ fn a_name_said_just_after_a_line_that_ended_before_it_goes_on_from_it() {
     );
 }
 
-/// The call taking the next line (24 Oct): with the second route alone, a line
-/// that is only the lamp's name ("Lamp."), its answer held as the name's
-/// carry holds it, and speech again as soon as its End is sent. The new line
-/// takes the turn immediately. The second route joins the two itself.
-#[test]
-fn the_line_just_after_the_bare_name_takes_the_turn_at_once() {
-    let _one = super::pilot_faults::one_session();
-    for on in [false, true] {
-        let run = run(Script {
-            second: false,
-            only: true,
-            call_takes_next: on,
-            second_hears: Some("Lamp."),
-            second_waits_first: true,
-            speak_again: Some(When::Ended(1)),
-            turns: 2,
-            turn_taking: TurnTaking::VadOnly,
-            ..Script::question(Live::Answer(12))
-        });
-        run.assert_clean();
-        assert_eq!(
-            run.events("call_takes_next").len(),
-            usize::from(on),
-            "on {on}: {}",
-            run.summary()
-        );
-        let continues: Vec<(u64, bool)> = run
-            .seen
-            .second
-            .iter()
-            .filter_map(|input| match input {
-                ProviderInput::Start {
-                    request,
-                    continues_cut_off,
-                    ..
-                } => Some((*request, *continues_cut_off)),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(
-            continues,
-            [(1, false), (2, false)],
-            "on {on}: {}",
-            run.summary()
-        );
-        assert_eq!(run.finished(1)["outcome"], "user_interrupted", "on {on}");
-    }
-}
-
-/// The reviewer's P3s on #2355: in a room busy with other people's talk, a
-/// sound begun just after a line that ended before its name is still held
-/// by the busy-room floor, as the room's next voice is, never joined to the
 /// line as its name. The colleague's "…see you at lunch" never becomes the
 /// person's name.
 #[test]

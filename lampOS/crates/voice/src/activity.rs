@@ -23,22 +23,9 @@ pub const MAX_END_SILENCE_BLOCKS: u16 = 200;
 pub(crate) const SILENCE_PROBABILITY: f32 = 0.35;
 /// Conservative onset for playback overlap and echo recovery.
 pub(crate) const START_PROBABILITY: f32 = 0.80;
-/// An utterance with no more speech than this when the lamp's name is
-/// heard in it is only the call ("Hey Lamp," / "Lamp,"): `--call-wait-ms`
-/// holds its end for the rest (#782). "Hey Lamp," played at the office's
-/// rate is about 0.7 s.
-pub const CALL_SPEECH_BLOCKS: u16 = 120;
 /// A name heard this long before the utterance began is its own: the
 /// detector takes a moment to be sure someone is speaking.
 pub const CALL_BEFORE_US: u64 = 500_000;
-/// The longest a call may wait for the rest: 3 s.
-pub const MAX_CALL_WAIT_BLOCKS: u16 = 300;
-/// Quiet at least this long before speech, while a call waits, makes that
-/// speech the rest of what was said, which ends as any other utterance
-/// does. Shorter quiet is a gap between the call's own words: its first
-/// sign (`name/rising`) comes while the name is still being said, and the
-/// call goes on for a moment after it (#891).
-pub const CALL_PAUSE_BLOCKS: u16 = 20;
 
 /// Where the coordinator reads whether a person who speaks over the lamp
 /// keeps their first words (#828). `kept` only.
@@ -243,15 +230,10 @@ pub struct TurnDetector {
     /// After a capture gap cut someone's utterance (#784): what they still
     /// say of it is dropped until they pause, so it is not a new question.
     await_pause: bool,
-    /// How long an utterance that is only the lamp's name waits for the
-    /// rest (`--call-wait-ms`, #782); None, the default, waits as any other.
-    call_wait_blocks: Option<u16>,
     /// When the utterance in hand began, how much of it was speech, and
     /// whether its end waits for the rest of a call, or already did.
     began_us: u64,
     speech_blocks: u16,
-    waiting: bool,
-    waited: bool,
     /// The words so far end unfinished, as the second route last told
     /// ([`crate::unfinished_words`]).
     unfinished: Option<Trailing>,
@@ -300,11 +282,8 @@ impl Default for TurnDetector {
             abandoned: false,
             ignore_through_us: None,
             await_pause: false,
-            call_wait_blocks: None,
             began_us: 0,
             speech_blocks: 0,
-            waiting: false,
-            waited: false,
             unfinished: None,
             held_end: None,
             held_blocks: 0,
@@ -402,43 +381,6 @@ impl TurnDetector {
         self.next_lamp_silent = silent;
     }
 
-    /// Configured silence window; with confirmation it is the fallback.
-    /// An utterance that is only the lamp's name waits this many blocks of
-    /// quiet for the rest (#782): longer than the end-of-speech wait, and
-    /// [`MAX_CALL_WAIT_BLOCKS`] at most.
-    pub fn with_call_wait(mut self, blocks: u16) -> Result<Self, &'static str> {
-        if blocks <= self.end_silence_blocks || blocks > MAX_CALL_WAIT_BLOCKS {
-            return Err(
-                "a call's wait must be longer than the end-of-speech wait, and 3 s at most",
-            );
-        }
-        self.call_wait_blocks = Some(blocks);
-        Ok(self)
-    }
-
-    pub fn call_wait_blocks(&self) -> Option<u16> {
-        self.call_wait_blocks
-    }
-
-    /// The lamp's name was heard, beginning at `began_us` by the capture
-    /// clock. If the utterance in hand is only that call so far, its end
-    /// now waits for the rest, once, for the call wait: until more speech
-    /// comes, which is then ended as any other, or the wait runs out.
-    /// Whether it waits.
-    pub fn name_heard(&mut self, began_us: u64) -> bool {
-        let applies = self.call_wait_blocks.is_some()
-            && self.active
-            && !self.abandoned
-            && !self.waited
-            && began_us.saturating_add(CALL_BEFORE_US) >= self.began_us
-            && self.speech_blocks <= CALL_SPEECH_BLOCKS;
-        if applies {
-            self.waiting = true;
-            self.waited = true;
-        }
-        applies
-    }
-
     /// The words so far of the utterance in hand end on an unfinished word
     /// of `class`, or on none ([`crate::unfinished_words`]): while they do, an end that comes due is
     /// held for [`UNFINISHED_WAIT_BLOCKS`] more of quiet. Nothing with no
@@ -502,9 +444,7 @@ impl TurnDetector {
         match (decision, self.unfinished) {
             // A call's wait that ran out, or the model's incomplete wait,
             // has waited already.
-            (Some(due), Some(class))
-                if due.call_wait_ms.is_none() && due.basis != "model_incomplete" && most > 0 =>
-            {
+            (Some(due), Some(class)) if due.basis != "model_incomplete" && most > 0 => {
                 self.held_end = Some(HeldEnd {
                     from: self.silence_count,
                     most,
@@ -613,28 +553,6 @@ impl TurnDetector {
                 None => (self.silence_count >= self.end_silence_blocks)
                     .then(|| EndpointDecision::silence(self.silence_count)),
             };
-            // Only the lamp's name so far: nothing ends it until the rest
-            // comes or the call's wait runs out (#782).
-            if self.waiting
-                && let Some(wait) = self.call_wait_blocks
-            {
-                if speech {
-                    // The rest, after the call's pause, or more said than
-                    // a call: ended as any other utterance. The call's own
-                    // words, still being said, keep the wait.
-                    if quiet_before >= CALL_PAUSE_BLOCKS || self.speech_blocks > CALL_SPEECH_BLOCKS
-                    {
-                        self.waiting = false;
-                    }
-                } else if self.silence_count < wait {
-                    decision = None;
-                } else {
-                    let mut ran_out =
-                        decision.unwrap_or_else(|| EndpointDecision::silence(self.silence_count));
-                    ran_out.call_wait_ms = Some(u64::from(wait) * 10);
-                    decision = Some(ran_out);
-                }
-            }
             // Words so far that can't end a request: the end waits a little
             // longer (`crate::unfinished_words`).
             decision = self.hold_unfinished(decision, speech, quiet_before);
@@ -652,7 +570,6 @@ impl TurnDetector {
             }
             if let Some(decision) = decision {
                 self.active = false;
-                self.waiting = false;
                 self.unfinished = None;
                 self.opening_speech = 0;
                 self.start_count = 0;
@@ -715,11 +632,9 @@ impl TurnDetector {
             self.began_us = self.prefix.front().map_or(0, |first| first.captured_at_us);
             self.speech_blocks = self.start_count.max(opening);
             self.opening_speech = 0;
-            self.waiting = false;
             self.unfinished = None;
             self.held_end = None;
             self.held_blocks = 0;
-            self.waited = false;
             if let Some(confirmation) = self.confirmation.as_mut() {
                 confirmation.begin(&self.prefix, self.speech_blocks);
             }
@@ -862,7 +777,6 @@ impl TurnDetector {
         self.active_blocks = 0;
         self.active = false;
         self.abandoned = false;
-        self.waiting = false;
         self.unfinished = None;
         self.held_end = None;
         self.cancel_confirmation();
@@ -882,7 +796,6 @@ impl TurnDetector {
         self.abandoned = false;
         self.ignore_through_us = None;
         self.await_pause = false;
-        self.waiting = false;
         self.unfinished = None;
         self.held_end = None;
         self.cancel_confirmation();
@@ -928,13 +841,8 @@ impl TurnDetector {
         self.cancel_confirmation();
         self.abandoned = self.active;
         self.ignore_through_us = Some(at_us);
-        // A call's wait ends with it, and a sign of the name heard later
-        // cannot arm one for the same utterance (#891): only a new
-        // utterance can wait again.
-        self.waiting = false;
         self.unfinished = None;
         self.held_end = None;
-        self.waited = true;
     }
 }
 
@@ -1147,10 +1055,6 @@ pub struct EndpointDecision {
     pub fallback: Option<&'static str>,
     /// The verdict this decision used.
     pub verdict: Option<VerdictTrace>,
-    /// The call's wait that ran out first, when the utterance was only the
-    /// lamp's name (`--call-wait-ms`, #782). Absent otherwise.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub call_wait_ms: Option<u64>,
     /// How many times the line was sent to the model under the commit's
     /// floor (`ConfirmPolicy::short_verdict_blocks`): the inferences the
     /// switch adds, one a pause, so a line that pauses twice before the
@@ -1190,7 +1094,6 @@ impl EndpointDecision {
             probability: None,
             fallback: None,
             verdict: None,
-            call_wait_ms: None,
             short_asks: 0,
             speech_ms: None,
             rechecked_from: None,
@@ -1501,7 +1404,6 @@ impl Confirmation {
             probability: heard.map(|heard| heard.probability),
             fallback,
             verdict: heard.map(|heard| heard.trace),
-            call_wait_ms: None,
             short_asks,
             speech_ms,
             rechecked_from,
