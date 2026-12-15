@@ -2990,7 +2990,6 @@ fn second_route_worker_environment(
         crate::day_tally::SWITCH,
         // Listening asks for the stop words as key terms too (#5076).
         crate::stop_words::KEYTERM_ENVIRONMENT,
-        crate::second_provider::net::CHAT_GZIP_ENVIRONMENT,
         // A timer or reminder whose length or time was not heard is asked (#8182).
         lamp_actions::schedule::ASKS_HOW_LONG_SWITCH,
         // A claimed action no call made is never said as it is (#5215).
@@ -3079,7 +3078,6 @@ fn second_route_worker_environment(
         // Read by the second worker for the reply's owner-by-default (#3884).
         crate::person::BY_DEFAULT_ENVIRONMENT,
         crate::remember::FORGET_ASKED_ENVIRONMENT,
-        crate::second_provider::CHAT_WAIT_LONGER_ENVIRONMENT,
         // A look is told what was asked and told of it, and kept with its
         // question in the asker's scope.
         crate::look_told::TOLD_ENVIRONMENT,
@@ -3369,7 +3367,6 @@ mod tests {
             crate::second_provider::name_words::ENVIRONMENT,
             crate::attention::ONE_AS_LAMP_ENVIRONMENT,
             crate::second_config::OWN_KEYS_ENV,
-            crate::second_provider::net::CHAT_GZIP_ENVIRONMENT,
             lamp_actions::schedule::ASKS_HOW_LONG_SWITCH,
             crate::action_claim::ENVIRONMENT,
             crate::action_claim::WORDED_ENVIRONMENT,
@@ -3404,7 +3401,6 @@ mod tests {
             crate::second_provider::JOIN_CUT_WORDS_ENVIRONMENT,
             crate::second_provider::JOIN_SAME_VOICE_ENVIRONMENT,
             crate::unfinished_words::ENVIRONMENT,
-            crate::second_provider::CHAT_WAIT_LONGER_ENVIRONMENT,
             crate::second_provider::NAME_CARRIES_ENVIRONMENT,
             crate::second_provider::SHORT_LINE_TEXT_ENVIRONMENT,
             crate::second_provider::FIRST_SECONDS_QUIET_ENVIRONMENT,
@@ -4392,7 +4388,6 @@ mod tests {
                     || name == crate::attention::ONE_AS_LAMP_ENVIRONMENT
                     || name == crate::day_tally::SWITCH
                     || name == crate::stop_words::KEYTERM_ENVIRONMENT
-                    || name == crate::second_provider::net::CHAT_GZIP_ENVIRONMENT
                     || name == lamp_actions::schedule::ASKS_HOW_LONG_SWITCH
                     || name == crate::action_claim::ENVIRONMENT
                     || name == crate::action_claim::WORDED_ENVIRONMENT
@@ -4430,7 +4425,6 @@ mod tests {
                     || name == crate::second_provider::JOIN_CUT_WORDS_ENVIRONMENT
                     || name == crate::second_provider::JOIN_SAME_VOICE_ENVIRONMENT
                     || name == crate::unfinished_words::ENVIRONMENT
-                    || name == crate::second_provider::CHAT_WAIT_LONGER_ENVIRONMENT
                     || name == crate::second_provider::NAME_CARRIES_ENVIRONMENT
                     || name == crate::second_provider::SHORT_LINE_TEXT_ENVIRONMENT
                     || name == crate::second_provider::FIRST_SECONDS_QUIET_ENVIRONMENT
@@ -4694,8 +4688,6 @@ mod tests {
                     "LAMP_SCHEDULE_ASKED=on",
                     "LAMP_SCHEDULE_DELIVERY_DIR=/var/lib/lampOS/voice/delivery",
                     "LAMP_SECOND_AGENT_URL=http://127.0.0.1:8765/v1",
-                    "LAMP_SECOND_CHAT_GZIP=on",
-                    "LAMP_SECOND_CHAT_WAIT_LONGER=on",
                     "LAMP_SECOND_LISTENING_BASE_URL=https://near.example.invalid/ai",
                     "LAMP_SECOND_MEMORY_HITS=on",
                     "LAMP_SECOND_NAME_CARRIES=on",
