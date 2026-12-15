@@ -57,7 +57,7 @@ if installed.exists() and tomllib.loads(installed.read_text()).get('id') != 'rea
     sys.exit('another robot is installed')
 if r.get('id') != 'reachy-mini' or not isinstance(r.get('voice'), dict):
     sys.exit('expected Reachy Mini with voice')
-if set(r) - set('schema id name limits voice ears eyes body'.split()):
+if set(r) - set('schema id name limits agent voice ears eyes body'.split()):
     sys.exit('unsupported Reachy part')
 if 'eyes' in r and (r['eyes'].get('driver') != 'rpicam' or 'usb' in r['eyes']):
     sys.exit('expected rpicam eyes')
