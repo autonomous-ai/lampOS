@@ -1757,6 +1757,42 @@ fn asks_plainly(asks: &[String]) -> String {
     format!("you say {said}")
 }
 
+/// What [`asks_plainly`] begins its quoted asks with.
+const ASKS_SAID: &str = "you say “";
+
+/// The asks a made line quotes ([`asks_plainly`]: "… when you say “party
+/// time” or “dance mode”, …"), each as kept (#10680: "party time" for the
+/// person's "party"), and the byte where their quotes end; none and 0 when
+/// it quotes none.
+fn asks_quoted(line: &str) -> (Vec<String>, usize) {
+    let Some(at) = line.find(ASKS_SAID) else {
+        return (Vec::new(), 0);
+    };
+    let mut end = at + ASKS_SAID.len() - '“'.len_utf8();
+    let mut asks = Vec::new();
+    while let Some(after) = line[end..].strip_prefix('“') {
+        let Some(close) = after.find('”') else {
+            break;
+        };
+        asks.push(after[..close].to_owned());
+        end += '“'.len_utf8() + close + '”'.len_utf8();
+        match [", “", " or “"]
+            .iter()
+            .find(|next| line[end..].starts_with(**next))
+        {
+            Some(next) => end += next.len() - '“'.len_utf8(),
+            None => break,
+        }
+    }
+    (asks, end)
+}
+
+/// The asks a made line quotes, as kept ([`asks_quoted`]): what the voice's
+/// model is told to say whole (`make_skill_local::told`).
+pub fn asks_named(line: &str) -> Vec<String> {
+    asks_quoted(line).0
+}
+
 /// What is said of a made skill started by its words alone, in place of
 /// its manners ([`manners_plainly`]): it never starts by itself.
 pub const ASKS_ONLY_MANNERS: &str = " It starts only when you say it, never on its own.";
@@ -13650,7 +13686,7 @@ pub fn on_line(made: &Made) -> String {
 /// cut turn's as written, within the same 900 (Heron's and Twelve's P2 on
 /// #7977).
 pub fn most_line_bytes() -> usize {
-    crate::say::MOST_WORDS_BYTES - in_their_language("").len()
+    crate::say::MOST_WORDS_BYTES - in_their_language("").len() - ASKS_TOLD.len()
 }
 
 /// What a line ends a cut quote with.
@@ -13665,7 +13701,12 @@ pub fn quote_cut_to_fit(line: &str, most: usize) -> String {
     if line.len() <= most {
         return line.to_owned();
     }
-    let Some(start) = line.find('“').map(|open| open + '“'.len_utf8()) else {
+    // The asks it quotes are kept whole (#10680): a say after them is cut.
+    let asked = asks_quoted(line).1;
+    let Some(start) = line[asked..]
+        .find('“')
+        .map(|open| asked + open + '“'.len_utf8())
+    else {
         return line.to_owned();
     };
     let Some(close) = line[start..].find('”').map(|at| start + at) else {
@@ -13866,12 +13907,26 @@ const MANNERS_BEGIN: &str = " It starts on its own";
 /// (`crate::language::instruction`). Used by the voice's tool answer and
 /// by the say service's note for an app's or a file's skill.
 pub fn in_their_language(line: &str) -> String {
+    let asks = if asks_named(line).is_empty() {
+        ""
+    } else {
+        ASKS_TOLD
+    };
     format!(
         "{ALREADY_DONE}Tell the person this, in the language of the conversation, every part \
-         of it, leaving nothing out: what the skill does, when, and what it uses or reads. Keep \
-         the skill's name and any service's name as written, and add nothing else: \"{line}\""
+         of it, leaving nothing out: what the skill does, when, and what it uses or reads. \
+         {asks}Keep the skill's name and any service's name as written, and add nothing else: \
+         \"{line}\""
     )
 }
+
+/// What [`in_their_language`] adds for a line that quotes the words that
+/// start the skill ([`asks_named`]). On lamp-74ff, 15 Dec (build 20631,
+/// #10680), the voice's model said a made one-word skill back in 7 words
+/// naming only the person's "party", "ocean" or "candle", never the kept
+/// "party time": the person never heard the words that start it.
+pub const ASKS_TOLD: &str = "Say the words that start it exactly as quoted after “you say”, every \
+                             word, as written, never only the person's own word. ";
 
 /// What a note of a make's line begins with: it has happened already, so
 /// the model only speaks. On lamp-74ff, 10 Nov 17:43, the say service's
@@ -17632,6 +17687,80 @@ light = { colour = "green", level = 3, for = "20s" }
             one_word_asks_kept(&asks("\"sunrise\""), line, &no_other),
             asks("\"sunrise\"")
         );
+        set_asks_here(None);
+    }
+
+    /// #10680, lamp-74ff, 15 Dec: the made line the voice's model is told
+    /// names the asks as kept ("party time", "sunset now"), and the model
+    /// is told to say them whole; a multi-word ask, one ending in "time",
+    /// and two asks are named as they are kept; a long say is cut, never an
+    /// ask, within the note's cap; a line with no asks is told as before.
+    #[test]
+    fn the_made_line_told_names_the_kept_asks() {
+        set_asks_here(Some(true));
+        let asks = |given: &str, say: &str| {
+            format!(
+                "asks = [{given}]\nkind = \"installable\"\nversion = \"1.0.0\"\n\n\
+                 [permissions]\nlight = true\nspeak = true\n\n[[do]]\nsay = {{ text = \"{say}\" \
+                 }}\n"
+            )
+        };
+        let made = |toml: &str| Made {
+            name: "party".into(),
+            version: "1.0.0".into(),
+            sha256: "a".repeat(64),
+            description: plainly(toml).unwrap(),
+            uses: capped(toml).unwrap().1,
+            package: PathBuf::new(),
+        };
+        let taken = |ask: &str| ask == "sunset time";
+        for (line, given, want) in [
+            ("When I say party, say hi.", "\"party\"", vec!["party time"]),
+            (
+                "When I say sunset, say hi.",
+                "\"sunset\"",
+                vec!["sunset now"],
+            ),
+            (
+                "When I say dance mode, say hi.",
+                "\"dance mode\"",
+                vec!["dance mode"],
+            ),
+            (
+                "When I say reading time, say hi.",
+                "\"reading time\"",
+                vec!["reading time"],
+            ),
+            (
+                "When I say party, flash the light, and when I say dance mode, do the same.",
+                "\"party\", \"dance mode\"",
+                vec!["party time", "dance mode"],
+            ),
+        ] {
+            let kept = one_word_asks_kept(&asks(given, "hi"), line, &taken);
+            let said = on_line(&made(&kept));
+            assert_eq!(asks_named(&said), want, "{said}");
+            let told = in_their_language(&said);
+            assert!(told.contains(ASKS_TOLD), "{told}");
+            assert!(told.contains(&format!("“{}”", want[0])), "{told}");
+        }
+        // A long say is cut after the asks, each named whole, within the cap.
+        let long = "một ".repeat(75);
+        let kept = one_word_asks_kept(
+            &asks("\"party\", \"dance mode\"", long.trim()),
+            "When I say party, flash the light, and when I say dance mode, do the same.",
+            &taken,
+        );
+        let said = on_line(&made(&kept));
+        assert!(said.len() <= most_line_bytes(), "{}: {said}", said.len());
+        assert_eq!(asks_named(&said), ["party time", "dance mode"], "{said}");
+        assert!(said.contains("…”"), "{said}");
+        let note = crate::app_make::say_note(&said).expect("said as a note");
+        assert!(note.len() <= crate::say::MOST_WORDS_BYTES, "{}", note.len());
+        // No asks: told as before, with nothing of them.
+        let plain = "I made x, and it's on.";
+        assert!(asks_named(plain).is_empty());
+        assert!(!in_their_language(plain).contains(ASKS_TOLD));
         set_asks_here(None);
     }
 

@@ -6746,6 +6746,12 @@ fn told_with(
             if let Err(why) = on {
                 told["not_on"] = json!(why);
             }
+            // The words that start it, as kept (#10680: "party time" for
+            // the person's "party"), for the model to say whole.
+            let asks = made_skill::asks_named(&line);
+            if !asks.is_empty() {
+                told["asks"] = json!(asks);
+            }
             if let Some(needs) = needs.filter(|needs| !needs.is_empty()) {
                 told["needs_link"] = json!(needs);
             }
@@ -13622,6 +13628,35 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
             assert!(!make.description.contains("yes"), "{}", make.description);
             assert!(!make.description.contains("confirm_agent_task"));
         }
+    }
+
+    /// #10680, lamp-74ff, 15 Dec: a skill its words start is told with
+    /// its asks as kept ("party time" for the person's "party"), for the
+    /// model to say whole; one with none is told with no `asks`.
+    #[test]
+    fn a_made_skill_its_words_start_is_told_with_its_kept_asks() {
+        let made = |description: &str| Made {
+            name: "party".into(),
+            version: "1.0.0".into(),
+            sha256: "a".repeat(64),
+            description: description.into(),
+            uses: made_skill::Uses {
+                light: true,
+                ..Default::default()
+            },
+            package: PathBuf::from("party.tar"),
+        };
+        let answer = told(
+            Ok(made("When you say “party time”, it flashes the light.")),
+            Ok(()),
+            None,
+        );
+        assert_eq!(answer["asks"], json!(["party time"]), "{answer}");
+        let next = answer["next"].as_str().unwrap();
+        assert!(next.contains(made_skill::ASKS_TOLD), "{next}");
+        assert!(next.contains("when you say “party time”"), "{next}");
+        let answer = told(Ok(made("Flashes the light at eight.")), Ok(()), None);
+        assert!(answer.get("asks").is_none(), "{answer}");
     }
 
     /// Made by voice, a skill that reads Gmail not linked is told with

@@ -9954,6 +9954,18 @@ grants, its code, or the lamp's own steps (the light, the head, a say).
    more`; test
    `a_one_word_phrase_is_kept_as_the_lamps_two_word_one_and_said_back`,
    `a_one_word_phrase_taken_by_another_skill_falls_back_to_now`.
+   The voice's model says that line in its own words, and on lamp-74ff
+   (15 Dec, build 20631, #10680) it named only the person's "party",
+   "ocean" or "candle", never the kept "party time". So the note it is
+   told (`in_their_language`) adds, when the line quotes asks, that it
+   says them exactly as quoted after "you say", every word, never only
+   the person's one word (`ASKS_TOLD`), and the voice's `make_skill`
+   answer carries them as `asks` (["party time"]). A long say in the line
+   is cut after the asks, never one of them (`quote_cut_to_fit`), and
+   `most_line_bytes` holds room for `ASKS_TOLD`, so the note stays within
+   the say service's 900 bytes. Test
+   `the_made_line_told_names_the_kept_asks`,
+   `a_made_skill_its_words_start_is_told_with_its_kept_asks`.
    A skill's ask
    is matched only as the whole phrase (`skill_named`'s `named_among`), so
    "pebble" alone never starts it. The cap, the put-on's check

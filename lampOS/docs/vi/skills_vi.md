@@ -5846,6 +5846,17 @@ chính đèn (đèn, đầu, một câu nói). "When I say send my test note, em
    as ["party time"], the person's one word and one more`; test
    `a_one_word_phrase_is_kept_as_the_lamps_two_word_one_and_said_back`,
    `a_one_word_phrase_taken_by_another_skill_falls_back_to_now`.
+   Mô hình của giọng nói nói lại dòng đó bằng lời của nó, và trên lamp-74ff
+   (15 Dec, build 20631, #10680) nó chỉ nêu "party", "ocean" hay "candle"
+   của người dùng, không bao giờ nêu cụm được giữ "party time". Vì vậy lời
+   dặn mô hình (`in_their_language`), khi dòng có trích cụm, thêm rằng nó
+   nói đúng các cụm được trích sau "you say", đủ từng từ, không bao giờ chỉ
+   một từ của người dùng (`ASKS_TOLD`), và câu trả lời `make_skill` của
+   giọng nói mang chúng trong `asks` (["party time"]). Một câu nói dài trong
+   dòng bị cắt sau các cụm, không bao giờ cắt một cụm (`quote_cut_to_fit`),
+   và `most_line_bytes` chừa chỗ cho `ASKS_TOLD`, nên lời dặn vẫn trong 900
+   byte của say service. Test `the_made_line_told_names_the_kept_asks`,
+   `a_made_skill_its_words_start_is_told_with_its_kept_asks`.
    Cụm của một kỹ năng chỉ
    được khớp nguyên cả cụm (`named_among` của `skill_named`), nên chỉ
    "pebble" không bao giờ khởi động nó. Cap, bước kiểm tra khi bật
