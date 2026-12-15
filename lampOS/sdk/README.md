@@ -100,8 +100,8 @@ person); and a `look` on a resting lamp, which on 10579 and 10824 could end
 
 The camera's fast frame path reads the bus's `camera/image` (#10152): where
 lamp-control can see the eyes' folder for its file, `camera.stream` sends
-every frame the camera makes (`fast: true`), each camera frame halved at
-`640x480`, or the camera's own frame at `1280x720` (1280x960 on the product),
+every frame the camera makes (`fast: true`), the camera's own frame at
+either size asked (1280x960 on the product),
 each frame's header giving its own `width`, `height` and `age_ms`; elsewhere
 the stream is the working frames, about 1 to 2 a second. Before #10152 the
 path was the eyes' frames socket, on in the product (shown on 12587); the new

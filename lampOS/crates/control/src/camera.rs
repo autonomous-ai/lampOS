@@ -144,11 +144,11 @@ pub type Private = Arc<dyn Fn() -> bool + Send + Sync>;
 
 /// Where the fast stream's binary frames go, once the server has given it.
 pub type Sink = Arc<std::sync::OnceLock<crate::parts::Binary>>;
-/// The fast stream's sizes. The camera runs at one size whoever reads it
-/// (1280 by 960 on the product, #10152): `640x480`, the default, is each
-/// frame halved ([`crate::camera_topic::half`]), about a third of the
-/// bytes, for a link over a tunnel; `1280x720` is each frame as the camera made
-/// it, 1280 by 960. Each frame's header says its own size.
+/// The fast stream's sizes a computer may ask for. The camera runs at one
+/// size whoever reads it (1280 by 960 on the product, #10152), and either
+/// size gets each frame as the camera made it: halving to 640x480 in
+/// lamp-control cost 41.5% of a core on the lamp (#10547). Each frame's
+/// header says its own size.
 pub const SIZES: [&str; 2] = ["640x480", "1280x720"];
 /// A camera frame larger than this is not read or sent.
 pub const CAMERA_FRAME_MAX: usize = 512 * 1024;
@@ -436,16 +436,16 @@ impl Camera {
         let rate = self.rate.clone();
         let on_demand = self.on_demand;
         // The fast stream where `camera/image` is read: every frame the
-        // camera makes, at the size asked, subscribed only while this stream
+        // camera makes, as it made it, subscribed only while this stream
         // runs. Else the eyes' newest frame.
         let asked = size.unwrap_or(SIZES[0]);
         let fast = self.fast.as_ref().and_then(|(topic, sink)| {
             let sink = sink.get()?.clone();
-            let size = size_of(asked)?;
+            size_of(asked)?;
             let reading = topic.subscribe().ok()?;
-            Some((reading, sink, size))
+            Some((reading, sink))
         });
-        let fast_size = fast.as_ref().map(|(_, _, _)| asked.to_owned());
+        let fast_size = fast.as_ref().map(|_| asked.to_owned());
         std::thread::spawn(move || {
             let started = std::time::Instant::now();
             let marked = |at: &mut Option<std::time::Instant>| {
@@ -456,13 +456,12 @@ impl Camera {
                 shown(&drawn, &client, started)
             };
             match fast {
-                Some((reading, sink, size)) => {
+                Some((reading, sink)) => {
                     let send = |frame: &[u8]| {
                         sink(&client, crate::parts::Media::Camera, Some(turn), frame);
                     };
                     run_fast(
                         reading,
-                        size,
                         fps,
                         &running,
                         &private,
@@ -590,16 +589,14 @@ fn run(
 }
 
 /// One fast stream, on its own thread: the newest `camera/image` frame as
-/// it comes, at most `fps` a second, read, made the size asked
-/// ([`crate::camera_topic::for_size`]) and sent as a binary frame through
-/// `send`, the mark asked before each. A frame the pace passes over is never
+/// it comes, at most `fps` a second, read and sent as the camera made it,
+/// as a binary frame through `send`, the mark asked before each. A frame the pace passes over is never
 /// read. Ends when `running` is cleared, the lamp turns private, or no frame
 /// comes for [`GONE_AFTER`] (the camera closed); the subscription goes with
 /// it.
 #[allow(clippy::too_many_arguments)]
 fn run_fast(
     mut reading: crate::camera_topic::Reading,
-    asked: (u32, u32),
     fps: u8,
     running: &AtomicBool,
     private: &Private,
@@ -658,15 +655,8 @@ fn run_fast(
         let Ok(jpeg) = reading.read(&said, lamp_ipc::monotonic_us()) else {
             continue;
         };
-        let Ok((jpeg, (width, height))) =
-            crate::camera_topic::for_size(jpeg, (said.image.width, said.image.height), asked)
-        else {
-            continue;
-        };
-        if jpeg.len() > CAMERA_FRAME_MAX {
-            continue;
-        }
-        // Private or ended while it was read and made the size asked.
+        let (width, height) = (said.image.width, said.image.height);
+        // Private or ended while it was read.
         if private() {
             return ended("the lamp is private");
         }
@@ -1064,7 +1054,9 @@ mod tests {
     }
 
     #[test]
-    fn the_fast_stream_sends_each_camera_image_frame_halved_at_640x480() {
+    fn at_640x480_too_the_fast_stream_sends_the_cameras_own_frame_as_it_is() {
+        // Nothing is decoded or encoded here: halving each frame cost 41.5%
+        // of a core on the lamp (#10547), so the size asked is the camera's.
         let camera = crate::camera_topic::synthetic(1_280, 960);
         let (answer, got) = fast_stream(None, &camera);
         assert_eq!(
@@ -1080,11 +1072,11 @@ mod tests {
                     header["width"].as_u64(),
                     header["height"].as_u64()
                 ),
-                (Some("camera.frame"), Some(640), Some(480))
+                (Some("camera.frame"), Some(1_280), Some(960))
             );
             assert_eq!(header["bytes"].as_u64(), Some(jpeg.len() as u64));
             assert!(header["age_ms"].as_u64().is_some_and(|age| age < 1_000));
-            assert_eq!(crate::camera_topic::jpeg_size(jpeg), Some((640, 480)));
+            assert_eq!(jpeg, camera);
         }
     }
 

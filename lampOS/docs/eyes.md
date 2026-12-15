@@ -2649,9 +2649,8 @@ off nothing is declared, written or said. Code:
   camera's own size: 1280 by 960 in the product (`--full-look`; 320 by 240
   while it falls back after a failed open at that size), 320 by 240
   without a full look. No reader opens the camera at another size: a
-  computer's fast stream takes this file too, and lamp-control halves it
-  when the computer asks for 640 by 480 (control.md, "The camera";
-  #10152). Only a whole JPEG with its own Huffman tables
+  computer's fast stream takes this file too, as it is, whichever size
+  the computer asks for (control.md, "The camera"; #10152). Only a whole JPEG with its own Huffman tables
   (`kept::whole_jpeg`, the sight file's check) is kept; one that isn't is
   passed over and the journal says so once, until a frame goes again. The
   file always holds the newest frame: read it when the message comes.

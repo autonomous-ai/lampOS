@@ -1,5 +1,13 @@
 # The fast camera stream from camera/image, the Mac, 14 December 2026
 
+**The halving these figures measured is gone (15 Dec).** #10547's lamp check on lamp-6baf, at 24 frames a second,
+measured lamp-control at 41.5% of a core halving each 1280x960 frame to 640x480, against 4.4% for the eyes' frames
+socket and 7.0% passing the camera's frame through (lamp-vision-evals
+`data/next-npu-topic-20261212/measure/controltopic-1215-0815-summary.txt`). So every size asked now gets the camera's
+own frame, and `camera_topic::half` and its bench (`camera_half_bench.rs`, at `39c99ab3a3`) were removed. The files
+below stay as the record of what the halving cost and gave on the Mac. `half-bench.txt`, and `replay.txt`'s 640x480
+lines, are the removed code's.
+
 The figures behind "The fast stream" in `docs/control.md` and #10547's body. These are numbers only. No picture,
 crop or frame is kept here, and none was viewed. Nothing here ran on a lamp. The lamp check is the kit
 `scripts/controltopic/run.sh` in lamp-vision-evals.

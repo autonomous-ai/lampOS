@@ -21,9 +21,9 @@ without it, the calls are refused, or the `camera` grant can't be given.
 - **Two paths, and the lamp picks:** the answer says which.
   - **`fast: true`** (every frame the camera makes, from the lamp's
     `camera/image`, where lamp-control can see the eyes' folder for its
-    file; #10152): `size` `640x480` (the default when you give none) is
-    each camera frame halved, `1280x720` the camera's own frame as it made
-    it (1280x960 on the product). The JPEG comes as bytes in `data`; read
+    file; #10152): either `size`, `640x480` (the default when you give
+    none) or `1280x720`, gets the camera's own frame as it made it
+    (1280x960 on the product). The JPEG comes as bytes in `data`; read
     the frame's size from its own `width` and `height`, and `age_ms`, the
     time from its capture to its sending.
   - **Otherwise:** the eyes' newest frame, about 1 to 2 a second, the JPEG

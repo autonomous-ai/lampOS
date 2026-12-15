@@ -3699,7 +3699,7 @@
       "additionalProperties": false
     },
     "camera.stream": {
-      "description": "The camera's pictures as camera.frame events, each new frame once as it comes, at most fps a second (1 to 30, 2 if not given; today the eyes give about 1 to 2 new frames a second), until on is false, stop, the connection closes, or a camera.ended event (the lamp turned private, or the camera closed for 10 s). The answer's fps_now is the rate new frames came at lately, null before any was measured. Needs the camera grant; refused while the lamp is private. Where lamp-control reads camera/image (the answer's fast: true), each frame the camera makes comes as a binary WebSocket message: the header's length (4 bytes, big-endian), the header (JSON: ev camera.frame, bytes, width, height, fps_now, age_ms), then the JPEG, at most 512 KiB: at size 640x480 the camera's frame halved, at 1280x720 the camera's own frame as it made it.",
+      "description": "The camera's pictures as camera.frame events, each new frame once as it comes, at most fps a second (1 to 30, 2 if not given; today the eyes give about 1 to 2 new frames a second), until on is false, stop, the connection closes, or a camera.ended event (the lamp turned private, or the camera closed for 10 s). The answer's fps_now is the rate new frames came at lately, null before any was measured. Needs the camera grant; refused while the lamp is private. Where lamp-control reads camera/image (the answer's fast: true), each frame the camera makes comes as a binary WebSocket message: the header's length (4 bytes, big-endian), the header (JSON: ev camera.frame, bytes, width, height, fps_now, age_ms), then the JPEG, at most 512 KiB: the camera's own frame as it made it, at either size.",
       "type": "object",
       "properties": {
         "id": {
@@ -3721,7 +3721,7 @@
             "640x480",
             "1280x720"
           ],
-          "description": "The fast stream's size: 640x480 (the default) is each camera frame halved; 1280x720 is the camera's own frame as it made it (1280x960 on the product). Each frame's header says its own width and height."
+          "description": "The fast stream's size, 640x480 (the default) or 1280x720: either gets the camera's own frame as it made it (1280x960 on the product). Each frame's header says its own width and height."
         }
       },
       "required": [
