@@ -1,3 +1,0 @@
-#!/bin/bash
-# The mock's curl: the http code the scenario's tick says for /health.
-cat "$MOCK_STATE/health"
