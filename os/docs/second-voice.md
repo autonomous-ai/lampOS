@@ -5940,7 +5940,11 @@ after a take-over, but now for every turn:
       (PAI_SIMPLE_CALL, #10684)`). On lamp-4ace on 15 Dec a reminder said
       over a phone call, cut after 3 words, let 3 of the call's lines in.
       An own turn played to its end keeps its 20 s, and the cut reminder is
-      offered again as a repeat. A stop ends only the call's carry
+      offered again as a repeat. Trade-off, pending the product owner's
+      word since it narrows the 27 Nov ruling: a person's own answer said
+      over the reminder ("snooze it", "ok thanks") is held the same way
+      unless it carries "Hey Lamp"; said after the reminder ends, it is
+      answered as before. A stop ends only the call's carry
       (`called_at`), which covers a line said right after "Hey Lamp" before
       the lamp spoke. A line with no
       words in it (a sound, a cough, room noise) is never answered, but as a

@@ -1814,8 +1814,15 @@ fn simple_call_talk_begun_over_the_lamps_own_turn_opens_no_window() {
     let over = || Heard::Began {
         over_the_lamps_voice: true,
     };
+    // Puts the process-wide own-turn mark back even when an assert fails.
+    struct OwnMark(u64);
+    impl Drop for OwnMark {
+        fn drop(&mut self) {
+            crate::attention::own_request().store(self.0, std::sync::atomic::Ordering::Release);
+        }
+    }
     let owner = crate::attention::own_request();
-    let previous = owner.load(std::sync::atomic::Ordering::Acquire);
+    let _kept = OwnMark(owner.load(std::sync::atomic::Ordering::Acquire));
     let own_turn = |request: u64| owner.store(request, std::sync::atomic::Ordering::Release);
 
     // R06/R13: the lamp last spoke 116 s ago; its reminder (97) is sent 4 s
@@ -1878,5 +1885,19 @@ fn simple_call_talk_begun_over_the_lamps_own_turn_opens_no_window() {
     h.lamp_did(Did::Said(9, now + 4 * S));
     h.hear(10, over());
     assert_eq!(judged(&mut h, 10, now, "No, in Paris.", none()), None);
-    owner.store(previous, std::sync::atomic::Ordering::Release);
+
+    // The trade-off, pinned (pending the product owner's word): the
+    // person's own answer said over the reminder is held the same way,
+    // unless it carries "Hey Lamp"; said after the reminder, it is answered
+    // (the 5 s case above).
+    let mut h = heeding(true, None);
+    let now = monotonic_us();
+    own_turn(97);
+    h.lamp_did(Did::Said(97, now + 4 * S));
+    h.hear(98, over());
+    assert_eq!(
+        judged(&mut h, 98, now, "Snooze it.", none()),
+        Some(SIMPLE_HELD),
+        "an answer over the reminder"
+    );
 }
