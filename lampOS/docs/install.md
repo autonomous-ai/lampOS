@@ -3429,6 +3429,47 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      and the home fresh; only the folder a turn starts in writable, links
      and `..` resolved).
 
+   **Gemini CLI on the lamp** (#10676, step 1 of Gemini as the brain:
+   install on the app's tap; `crates/update/src/gemini_install.rs`, one
+   more `tap_install` engine). Installed, removed, recorded, refreshed and
+   namespaced exactly as Codex and Claude Code above; only what differs:
+   - **No switch** (the owner's no-new-flags rule, #10584;
+     `Engine::switch` empty, `tap_install::switched_on`): the person's tap
+     is its one gate, with OpenClaw on for its Node. Never installed by a
+     round on its own. With no switch to turn off, it is taken out only with
+     OpenClaw off (the same one-shot removal); an uninstall from the app
+     needs a new `engines.uninstall` (#9648), not built here. Its ROW
+     (install by tap on a test lamp) is owed before it ships. The app's `engines.install` for `gemini` (Harness's
+     engine id) marks it pending; lamp-cloud's `update::INSTALLABLE` and
+     `update::TAP_ONLY` name it.
+   - **Pinned:** `@google/gemini-cli` 0.73.0 (one bundled script,
+     `bundle/gemini.js`, 94 MiB unpacked by the registry's `unpackedSize`)
+     and `@lydell/node-pty-linux-arm64` 1.1.0, the prebuilt linux-arm64
+     build of its terminal library (no install script needed), from
+     `crates/update/gemini/`'s lockfile (its other optional packages,
+     `node-pty`, `@github/keytar` and the other platforms' builds, are
+     left unbuilt or skipped by `--ignore-scripts` and npm's platform
+     check; Gemini CLI runs without them). Run by OpenClaw's Node, shown
+     read-only, as Codex's. Same floors (2 GiB of disk: a floor, not yet
+     measured on a lamp).
+   - **Where:** `/var/lib/lampos-gemini` (`npm/`, `home/`, `work/`),
+     `/usr/local/bin/gemini`, `/usr/local/lib/lampos/gemini-ns`; records
+     `gemini-install.json`, `gemini-ask.json`, `gemini.lock`. It came with
+     its namespace, so it has no earlier wrapper to replace.
+   - **No forwarder token, no lamp route:** the forwarder has no Gemini
+     route, so its namespace reads no token (`Engine::token_env` empty) and
+     gives none; the person signs in with their own Google account or key.
+     Its system settings, `home/settings.json` (root's, written from the
+     script's own text into the fresh home and bound read-only, named by
+     `GEMINI_CLI_SYSTEM_SETTINGS_PATH`, which wins over anything in the
+     home), turn off auto-update and its notice, usage statistics and
+     telemetry; `GEMINI_TELEMETRY_ENABLED=false` too. As the home is a
+     fresh tmpfs each run, a sign-in made inside a run does not outlast it:
+     where the person's key or login is kept is step 2's (#10528).
+   - **Not yet:** running a turn or task on it (lamp-tasks' direct path,
+     the default engine choice) is step 2; an uninstall tap is #9648's, as
+     for Codex and Claude Code.
+
    **Undone by `lamp-update harness-off`** (as root, #811; the first
    builder's yes on #705, 18 Oct): with that record, as `lampos` with the
    same `HOME` and `XDG_RUNTIME_DIR`, the Harness CLI's own `harness service
