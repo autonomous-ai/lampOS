@@ -154,9 +154,10 @@ mod tests {
     }
 
     fn sample(tables: &str) -> RobotFile {
-        RobotFile::parse(&format!(
-            "id = \"sample\"\nname = \"Sample\"\ndescribe = \"A test robot.\"\n[voice]\n{tables}"
-        ))
+        RobotFile::parse(
+            &format!("id = \"sample\"\nname = \"Sample\"\n[voice]\n{tables}"),
+            "See robot.toml for my parts.",
+        )
         .unwrap()
     }
 
