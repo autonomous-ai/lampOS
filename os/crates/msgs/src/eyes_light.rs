@@ -1,10 +1,9 @@
 //! How light the camera's picture is (`eyes/light`): the eyes say it while
 //! they look, once each second of the clock and at once when it changes
-//! much, so the lamp
-//! knows the room's light without anyone reading a picture. One number: the
-//! mean luma of the picture each look is made from; no picture, no place, no
-//! person. The eyes use it themselves for their second look at a dark
-//! picture (docs/eyes.md, "A dark picture").
+//! much, so the lamp knows the room's light without anyone reading a
+//! picture. One number: the mean luma of the picture each look is made
+//! from; no picture, no place, no person. The eyes use it themselves: after a miss in a dark picture the
+//! next look is made from it lifted (docs/eyes.md, "A dark picture").
 use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;

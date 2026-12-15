@@ -931,8 +931,12 @@ second row and column. In office light the camera holds it near 120.
   the looks go on lifting; one that finds none hands back to the plain
   picture.
   - A face found in the lifted picture is the look's, in the same picture's
-    places, and all that follows (the mesh, the print, the body's aim)
-    takes it as any face. Only faces at least 8% of the picture tall count
+    places: the body's aim, `eyes/near`, the mesh and the hold take it as
+    any face. No print is made from a lifted look: no recognition check, no
+    remembering (`taking`) and no sitter's print. A lifted dark crop is not
+    the face its person is known by, and "remember me" in the dark would
+    keep a dark print. The look loop's wiring is `dark::look`, tested with a
+    fake detector. Only faces at least 8% of the picture tall count
     from it: someone at the desk is about 20%, and the lift otherwise turns
     up specks of 4 to 5% in empty dark pictures.
   - Each look is still one picture and one detector run, on the NPU or the

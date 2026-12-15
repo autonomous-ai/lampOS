@@ -137,6 +137,40 @@ impl Lift {
     }
 }
 
+/// One look, as the eyes make it (`main.rs`'s look loop): at the plain
+/// picture, or at it lifted when `lift` asks for it at this luma, through
+/// `find` (the NPU's detector or the CPU's, as for any look). Its faces (a
+/// lifted look's held to [`LIFTED_LEAST_TALL`]), and whether it was lifted:
+/// a lifted look's faces go to no print, no remembering and no sitter's
+/// print (a lifted crop is not the person's face as the prints know it).
+/// The order and the counts are kept.
+pub fn look<E>(
+    picture: &Picture,
+    luma: f32,
+    lift: &mut Lift,
+    counts: &mut Counts,
+    find: impl FnOnce(&Picture) -> Result<Vec<Face>, E>,
+) -> (Result<Vec<Face>, E>, bool) {
+    let lifted_picture = if lift.now(luma) {
+        lifted(picture, luma)
+    } else {
+        None
+    };
+    let was_lifted = lifted_picture.is_some();
+    let found = find(lifted_picture.as_ref().unwrap_or(picture)).map(|found| {
+        if was_lifted {
+            lifted_faces(found, picture.filled)
+        } else {
+            found
+        }
+    });
+    if let Ok(faces) = &found {
+        lift.looked(luma, was_lifted, !faces.is_empty());
+        counts.looked(luma, was_lifted, !faces.is_empty());
+    }
+    (found, was_lifted)
+}
+
 /// What the dark pictures came to, for the journal's minute line: numbers
 /// only.
 #[derive(Debug)]
@@ -450,6 +484,111 @@ mod tests {
         let dark = Some((1_000, 8.0));
         assert!(light_due(dark, 1_000, 11.0));
         assert!(!light_due(dark, 1_000, 10.0));
+    }
+
+    /// A fake detector for the look loop: it sees a face only in a picture
+    /// whose mean is at least `needs`, and says which picture it was given.
+    fn sees_from(
+        needs: f32,
+        given: &std::cell::RefCell<Vec<f32>>,
+    ) -> impl Fn(&Picture) -> Result<Vec<Face>, ()> + '_ {
+        move |picture: &Picture| {
+            let mean = luma(picture);
+            given.borrow_mut().push(mean);
+            Ok(if mean >= needs {
+                vec![face()]
+            } else {
+                Vec::new()
+            })
+        }
+    }
+
+    /// The look loop's wiring (`look`), with a fake detector: a dark sitter
+    /// the plain picture misses is found from the next look on, by the
+    /// lift, and kept; the plain picture is what a face found plain keeps;
+    /// normal light never asks for a lift; one detector run a look.
+    #[test]
+    fn the_look_loop_lifts_after_a_dark_miss_and_keeps_what_finds() {
+        let start = Instant::now();
+        let (mut lift, mut counts) = (Lift::default(), Counts::new(start));
+        let given = std::cell::RefCell::new(Vec::new());
+        let dark = grey(12.0);
+        let light = luma(&dark);
+        // A detector that needs a mean of 60: the plain dark picture is not
+        // enough, the lifted one (12 times 8, 96) is.
+        let find = sees_from(60.0, &given);
+        let (first, lifted_look) = look(&dark, light, &mut lift, &mut counts, &find);
+        assert_eq!(
+            (first.unwrap().len(), lifted_look),
+            (0, false),
+            "the first look is plain"
+        );
+        let (second, lifted_look) = look(&dark, light, &mut lift, &mut counts, &find);
+        assert_eq!(
+            (second.unwrap().len(), lifted_look),
+            (1, true),
+            "the next is lifted, and finds"
+        );
+        let (third, lifted_look) = look(&dark, light, &mut lift, &mut counts, &find);
+        assert_eq!(
+            (third.unwrap().len(), lifted_look),
+            (1, true),
+            "and stays lifted"
+        );
+        assert_eq!(given.borrow().len(), 3, "one detector run a look");
+        assert!(
+            given.borrow()[1] > 90.0,
+            "the lifted picture went to the detector"
+        );
+        // A screen-lit face the lift would burn: found plain, it stays plain.
+        let (mut lift, mut counts) = (Lift::default(), Counts::new(start));
+        let given = std::cell::RefCell::new(Vec::new());
+        let find = sees_from(10.0, &given);
+        for _ in 0..3 {
+            let (found, lifted_look) = look(&dark, light, &mut lift, &mut counts, &find);
+            assert_eq!((found.unwrap().len(), lifted_look), (1, false));
+        }
+        // Normal light: plain, whatever the detector finds.
+        let bright = grey(120.0);
+        let (mut lift, mut counts) = (Lift::default(), Counts::new(start));
+        let given = std::cell::RefCell::new(Vec::new());
+        let find = sees_from(255.0, &given);
+        for _ in 0..3 {
+            let (_, lifted_look) = look(&bright, 120.0, &mut lift, &mut counts, &find);
+            assert!(!lifted_look);
+        }
+        // A detector error leaves the order where it was.
+        let (mut lift, mut counts) = (Lift::default(), Counts::new(start));
+        let _ = look(&dark, light, &mut lift, &mut counts, |_| {
+            Ok::<_, ()>(Vec::new())
+        });
+        let (failed, lifted_look) = look(&dark, light, &mut lift, &mut counts, |_| {
+            Err::<Vec<Face>, _>(())
+        });
+        assert!(failed.is_err() && lifted_look);
+        assert!(lift.now(light), "still asking for the lift");
+    }
+
+    /// A lifted look's speck is no face for the look loop either.
+    #[test]
+    fn the_look_loop_drops_a_lifted_speck() {
+        let start = Instant::now();
+        let (mut lift, mut counts) = (Lift::default(), Counts::new(start));
+        let dark = grey(12.0);
+        let light = luma(&dark);
+        let _ = look(&dark, light, &mut lift, &mut counts, |_| {
+            Ok::<_, ()>(Vec::new())
+        });
+        let mut speck = face();
+        speck.height = 10.0;
+        let (found, lifted_look) = look(&dark, light, &mut lift, &mut counts, |_| {
+            Ok::<_, ()>(vec![speck])
+        });
+        assert!(lifted_look && found.unwrap().is_empty());
+        assert!(
+            !lift.now(light),
+            "a lifted look that found only a speck hands back"
+        );
     }
 
     #[test]

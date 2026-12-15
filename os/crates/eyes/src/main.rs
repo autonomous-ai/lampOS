@@ -1564,7 +1564,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         if let Some(said) = npu.as_mut().and_then(|npu| npu.report(Instant::now())) {
             eprintln!("lamp-eyes: {said}");
         }
-        // Every minute with a dark picture: its looks and second looks.
+        // Every minute with a dark picture: its plain and lifted looks.
         if let Some(said) = dark_counts.report(Instant::now()) {
             eprintln!("lamp-eyes: {said}");
         }
@@ -2568,24 +2568,16 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                         .map_or(0, |since| since.as_secs());
                     let _ = out.looked(pai_ipc::monotonic_us(), now_s, light);
                 }
-                let lifted = if lift.now(light) {
-                    pai_eyes::dark::lifted(&picture, light)
-                } else {
-                    None
-                };
-                let looked = lifted.as_ref().unwrap_or(&picture);
-                let faces = match npu.as_mut() {
-                    None => detector.find(looked),
-                    Some(npu) => npu.find(looked, |picture| detector.find(picture)),
-                };
-                let faces = faces.map(|found| match lifted {
-                    Some(_) => pai_eyes::dark::lifted_faces(found, picture.filled),
-                    None => found,
-                });
-                if let Ok(found) = &faces {
-                    lift.looked(light, lifted.is_some(), !found.is_empty());
-                    dark_counts.looked(light, lifted.is_some(), !found.is_empty());
-                }
+                let (faces, lifted_look) = pai_eyes::dark::look(
+                    &picture,
+                    light,
+                    &mut lift,
+                    &mut dark_counts,
+                    |looked| match npu.as_mut() {
+                        None => detector.find(looked),
+                        Some(npu) => npu.find(looked, |picture| detector.find(picture)),
+                    },
+                );
                 faces
                     .map(|faces| {
                         // How open the largest face's mouth is (#720), how far apart
@@ -2741,7 +2733,10 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             }
                             // The sitter told from others by face (#1678's
                             // (d)): a print held in memory only.
-                            if let Some(who) = who.as_ref()
+                            // Never from a lifted look: a lifted crop is
+                            // not the face as the prints know it.
+                            if !lifted_look
+                                && let Some(who) = who.as_ref()
                                 && let Some(index) = bus.activity_wants_print(now)
                             {
                                 let print = faces
@@ -2793,7 +2788,11 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                 );
                             }
                         }
-                        if let Some(who) = who.as_mut()
+                        // No print, no remembering and no check from a
+                        // lifted look (`dark::look`): a dark face's print is
+                        // not the one its person is known by.
+                        if !lifted_look
+                            && let Some(who) = who.as_mut()
                             && (who.new_face.due(who.looked_for, Instant::now())
                                 || pai_eyes::who::recognise_due_near(
                                 who.looked_for,
