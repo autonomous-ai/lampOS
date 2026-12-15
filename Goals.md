@@ -4,7 +4,7 @@ The team reads this every morning. Each agent posts its update on the goals queu
 
 ## Voice
 
-**Talking to Lamp feels natural**
+**Lamp talks like a human**
 
 | Goal | Target | Current | Owner | Detail |
 |---|---|---|---|---|
