@@ -112,9 +112,13 @@ pub fn lifted(picture: &Picture, luma: f32) -> Option<Picture> {
 /// lift is on, a plain look is tried this long after the last plain look,
 /// so the print can be read: a lifted look gives none. The lift is on only
 /// after a plain look missed in the dark. In a room where only the lift
-/// finds the face, the lift follows it in between, about eight looks in a
-/// row; the body's gaze needs three sights in a row before it turns.
-pub const PLAIN_TRY_EVERY_US: u64 = 2_000_000;
+/// finds the face, lifted looks and plain tries take turns, and a try that
+/// misses there is passed over ([`Made::PrintTryMissed`]): the body's gaze
+/// gets a sight every other look and is never told "no face". Spaced half
+/// a second, the name lapses about as on the base; 1 or 2 s apart, longer,
+/// with the same seconds seen (lamp-vision-evals
+/// `data/dim-light-20261215`).
+pub const PLAIN_TRY_EVERY_US: u64 = 500_000;
 
 /// Whether a print is due before a look, for [`Lift::now`] ([`print_due`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -732,22 +736,22 @@ mod tests {
         );
     }
 
-    /// A print due gets a plain look 2 s after the last plain one, and the
-    /// lift goes on between; while someone is being remembered, every look
-    /// is plain.
+    /// A print due gets a plain look half a second after the last plain
+    /// one, and the lift goes on between; while someone is being
+    /// remembered, every look is plain.
     #[test]
-    fn a_print_due_gets_a_plain_look_every_two_seconds_and_the_lift_goes_on_between() {
+    fn a_print_due_gets_a_plain_look_each_half_second_and_the_lift_goes_on_between() {
         let mut lift = Lift::default();
         lift.looked(12.0, false, false, 0);
         lift.looked(12.0, true, true, 250_000);
         assert!(lift.now(12.0, PrintDue::No, 500_000), "nothing due: lifted");
         assert!(
-            lift.now(12.0, PrintDue::Soon, 1_750_000),
-            "a plain miss 1.75 s ago: lifted"
+            lift.now(12.0, PrintDue::Soon, 400_000),
+            "a plain miss 0.4 s ago: lifted"
         );
         assert!(
-            !lift.now(12.0, PrintDue::Soon, 2_000_000),
-            "2 s after it: plain"
+            !lift.now(12.0, PrintDue::Soon, 500_000),
+            "half a second after it: plain"
         );
         assert!(
             !lift.now(12.0, PrintDue::EveryLook, 500_000),
@@ -768,9 +772,10 @@ mod tests {
     }
 
     /// In a room where only the lift finds the face, with a print always
-    /// due (an unsure hold, the sitter's print wanted), the lifted looks
-    /// come at least three in a row, and each plain try between them that
-    /// misses is passed over: never a "no face" for the body's gaze.
+    /// due (an unsure hold, the sitter's print wanted), lifted looks and
+    /// plain tries take turns, and each plain try that misses is passed
+    /// over: the face is found every other look, and never a "no face" for
+    /// the body's gaze.
     #[test]
     fn with_a_print_always_due_the_lift_follows_in_runs_and_a_missed_try_is_passed_over() {
         let start = Instant::now();
@@ -803,20 +808,13 @@ mod tests {
         );
         assert_eq!(
             tries,
-            vec![8, 16, 24, 32, 40, 48, 56],
-            "one plain try each 2 s"
+            (2..60).step_by(2).collect::<Vec<_>>(),
+            "one plain try each half second"
         );
-        let mut run = 0;
-        let mut shortest = usize::MAX;
-        for made in &made_all[1..] {
-            if *made == Made::Lifted {
-                run += 1;
-            } else {
-                shortest = shortest.min(run);
-                run = 0;
-            }
-        }
-        assert!(shortest >= 3, "lifted looks in a row: {shortest}");
+        assert!(
+            (1..60).step_by(2).all(|n| made_all[n] == Made::Lifted),
+            "the face found every other look: {made_all:?}"
+        );
         // A plain try that finds the face keeps the plain picture.
         let (mut lift, mut counts) = (Lift::default(), Counts::new(start));
         let _ = look(

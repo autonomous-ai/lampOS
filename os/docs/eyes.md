@@ -943,9 +943,10 @@ second row and column. In office light the camera holds it near 120.
     face, an unsure hold, a re-found id not yet printed
     (`LAMP_FACE_REFOUND`), or the sitter's print. These are judged before
     the look, from the last look's near face. While one is due and the lift
-    is on, a plain look is tried 2 s after the last plain look, and the
-    lifted looks follow the face in between, about eight in a row. While
-    someone is being remembered, every look is plain.
+    is on, a plain look is tried half a second after the last plain look,
+    and the lifted looks follow the face in between. In a room where only
+    the lift finds the face, they take turns: the face is found every other
+    look. While someone is being remembered, every look is plain.
   - A plain try that finds the face keeps the plain picture, and the check
     runs on it.
   - A plain try that misses while the lift was following a face is passed
@@ -1029,14 +1030,15 @@ second row and column. In office light the camera holds it near 120.
 
     | Mean luma | Branch | Base |
     |---|---|---|
-    | 25 | 3 and 12 | 1 and 9 |
-    | 15, 3.5 times the noise | 10 and 19 | 5 and 16 |
-    | 10 | 13 and 25 | 8 and 16 |
+    | 25 | 1 and 9 | 1 and 9 |
+    | 15, 3.5 times the noise | 5 and 15 | 5 and 16 |
+    | 10 | 11 and 15 | 8 and 16 |
 
-    The branch is worse than the base here, by 2 to 9 s. Where only the
-    lift finds the face, the base sees no face to name. Where the plain
-    picture still finds it, the 2 s between plain tries delays a check.
-    Without the plain try, the name lapsed for 152 to 272 s.
+    The branch is as the base at 25 and 15. At 10 it is 3 s worse in one
+    run and 1 s better in the other. Plain tries 1 s apart gave 2 and 9,
+    8 and 19, and 10 and 18; 2 s apart, 3 and 12, 10 and 19, and 13 and
+    25. The seconds seen were the same at every spacing. Without the plain
+    try, the name lapsed for 152 to 272 s.
 
 ## Required face setup trial (#8971)
 
