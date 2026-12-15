@@ -1937,18 +1937,6 @@ async fn a_name_note_told_with_a_request_ended_early_does_not_survive_it() {
     }
 }
 
-/// "Hey Lamp," ended by the 600 ms window, the question begun 100 ms after
-/// that end, and "stop" over the answer to it once it is heard, 700 ms
-/// after the question's end.
-fn name_window_question_then_over_the_answer(block: u64) -> f32 {
-    if (100..=150).contains(&block) || (221..=320).contains(&block) || (450..=480).contains(&block)
-    {
-        SPEECH
-    } else {
-        QUIET
-    }
-}
-
 fn question_then_one_twelve_seconds_on(block: u64) -> f32 {
     if (100..=200).contains(&block) || (1550..=1650).contains(&block) {
         SPEECH

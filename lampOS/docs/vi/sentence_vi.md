@@ -2,10 +2,16 @@
 
 `lamp-voice serve --turn-taking duplex` dùng chính sách trong
 `voice/src/sentence.rs` cho cả dịch vụ sản phẩm và cấu hình do keeper tạo.
+Trình mô phỏng và thiết bị đều dùng mốc im lặng dự phòng 600 ms của chế độ
+song công mà không truyền `--end-silence-ms`.
 Có thể đo các cấu hình khác khi phát lại trong thử nghiệm.
 
 Tiến trình thứ hai phát Ready và trạng thái kết nối ban đầu trước khi
 tạo âm thanh xác nhận dừng và hủy. Việc nghe không phải chờ hai âm này.
+
+Tiến trình vẫn ghi nhận có người khác nói trong cuộc trò chuyện để kiểm tra
+quyền riêng tư. Chỉ các bài kiểm thử lưu lịch sử phòng và người nói theo
+từng câu để ghép các lượt nói riêng biệt.
 
 Khi đã cấu hình tính năng quan sát bàn, yêu cầu “stop watching me” vẫn
 được chuyển đến công cụ quản lý sự đồng ý ngay cả khi đèn đang nói hoặc

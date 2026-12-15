@@ -2019,6 +2019,9 @@ mod tests {
         );
         let asked = manage_helper(&keeping.manage);
         let folder = "cd".repeat(32);
+        crate::consent::begin_worker();
+        crate::consent::skill_prompt(8, 1, None, now);
+        crate::consent::addressed(9, 1, None, "Yes.", now);
         let agreed = yes::approve(&id, 9, true, true, now, |asks| {
             assert!(asks.code, "{asks:?}");
             crate::make_skill_local::code_approve(
@@ -2129,6 +2132,9 @@ mod tests {
         yes::lamp_said(6, line);
         let asked = manage_helper(&keeping.manage);
         let folder = "cd".repeat(32);
+        crate::consent::begin_worker();
+        crate::consent::skill_prompt(6, 1, None, now);
+        crate::consent::addressed(7, 1, None, "Yes.", now);
         let agreed = yes::approve(&id, 7, true, true, now, |asks| {
             crate::make_skill_local::code_approve(
                 &keeping,

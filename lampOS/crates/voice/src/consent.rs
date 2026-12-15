@@ -22,6 +22,7 @@ pub(crate) enum Kind {
     Service,
     Task,
     Skill,
+    Activate,
     Remove,
     Forget,
     Keep,
@@ -30,6 +31,7 @@ pub(crate) enum Kind {
 
 struct Agreement {
     plain: bool,
+    activate: bool,
     send: bool,
     face: bool,
     keep: bool,
@@ -42,6 +44,7 @@ impl Agreement {
         let question = line.contains(['?', '？']);
         Self {
             plain: task_yes(line),
+            activate: plain_yes_with(line, &[], &[&["yes", "turn", "it", "on"]]),
             send: plain_yes(line),
             face: !question && face::agrees(line) && !face::takes_rename_back(line),
             keep: !question && (face::plain_agreement(line) || face::plain_agreement_to_keep(line)),
@@ -55,6 +58,7 @@ impl Agreement {
         match kind {
             Kind::Service => self.send,
             Kind::Task | Kind::Skill => self.plain,
+            Kind::Activate => self.activate,
             Kind::Remove => self.remove,
             Kind::Face => self.face,
             Kind::Keep => self.keep,
@@ -86,13 +90,14 @@ static VOICE: Mutex<Dialogue> = Mutex::new(Dialogue::new());
 // Each unit test models its own worker.
 #[cfg(test)]
 thread_local! {
-    static VOICE: Mutex<Dialogue> = const { Mutex::new(Dialogue::new()) };
+    static VOICE: std::cell::RefCell<std::sync::Arc<Mutex<Dialogue>>> =
+        std::cell::RefCell::new(std::sync::Arc::new(Mutex::new(Dialogue::new())));
 }
 
 fn with_voice<T>(apply: impl FnOnce(&mut Dialogue) -> T) -> Option<T> {
     #[cfg(test)]
     {
-        VOICE.with(|voice| Some(apply(&mut *voice.lock().ok()?)))
+        VOICE.with(|voice| Some(apply(&mut *voice.borrow().lock().ok()?)))
     }
     #[cfg(not(test))]
     {
@@ -100,9 +105,28 @@ fn with_voice<T>(apply: impl FnOnce(&mut Dialogue) -> T) -> Option<T> {
     }
 }
 
+/// Keep a test worker isolated while its blocking task shares the same
+/// single-use grants, just as the production process does.
+#[cfg(test)]
+pub(crate) fn in_worker<T>(work: impl FnOnce() -> T) -> impl FnOnce() -> T {
+    let voice = VOICE.with(|voice| voice.borrow().clone());
+    move || {
+        let prior = VOICE.replace(voice);
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(work));
+        VOICE.set(prior);
+        result.unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+    }
+}
+
 /// A replacement voice worker starts a new request number space.
 pub(crate) fn begin_worker() {
     with_voice(|voice| *voice = Dialogue::new());
+}
+
+#[cfg(test)]
+pub(crate) fn prompt(request: u64) {
+    begin_worker();
+    addressed(request, 1, None, "", Instant::now());
 }
 
 #[cfg(test)]
@@ -268,6 +292,19 @@ fn creation_question(
         return None;
     }
     thread.answered_request_but(request)
+}
+
+/// An app or scheduled skill may initiate its own read-back. Give the
+/// verified wait an origin, never an affirmative reply from the note.
+pub(crate) fn skill_prompt(
+    request: u64,
+    session: u64,
+    scope: Option<&crate::memory_scope::ScopeLease>,
+    now: Instant,
+) {
+    if crate::skill_write_yes::noted_in(request) {
+        addressed(request, session, scope, "", now);
+    }
 }
 
 pub(crate) fn addressed(
@@ -960,6 +997,40 @@ mod tests {
             let pending = Pending::new(kind, 1, now, MEMORY, ());
             assert_eq!(d.grant(pending, 2, now).is_some(), granted);
         }
+    }
+
+    #[test]
+    fn a_code_activation_cannot_grant_creation_or_another_tool() {
+        let at = Instant::now();
+        for (kind, allow) in [
+            (Kind::Activate, true),
+            (Kind::Skill, false),
+            (Kind::Service, false),
+            (Kind::Task, false),
+            (Kind::Remove, false),
+        ] {
+            let mut d = question(at);
+            d.admit(turn(2, 3, "owner", "Yes, turn it on.", at));
+            assert_eq!(
+                d.grant(Pending::new(kind, 1, at, WRITE, ()), 2, at)
+                    .is_some(),
+                allow
+            );
+        }
+    }
+
+    #[test]
+    fn an_unverified_written_note_cannot_create_a_grant() {
+        crate::skill_write_yes::clear_for_test();
+        begin_worker();
+        let at = Instant::now();
+        skill_prompt(1, 1, None, at);
+        addressed(2, 1, None, "Yes.", at);
+        assert!(
+            Pending::new(Kind::Activate, 1, at, WRITE, ())
+                .take(2, at)
+                .is_none()
+        );
     }
 
     #[test]

@@ -6314,23 +6314,11 @@ model is told changes: no words of the line are read. Then, in code
   and it is still off, with no undo; it is never run again in the turn. A
   turn off that fails leaves it on: `made_turn::not_run_left_on`, it
   didn't run, why, and the undo line.
-- **Said off or back on only after its turn** (#7562's row on lamp-9adf,
-  18 Nov 10:57: "Lamp, turn off my bitcoin price skill." found nothing
-  near btc price and offered theirs, and the model, with no second call,
-  said "Bitcoin price is already off" while it was on). On the second
-  route, after a `make_skill` turn's answer offers `candidates`
-  (`made_turn::unchosen_note`), the next round's words are held to its end
-  (`Queue::choice_held`). A round with a call says them as they came; a
-  round with no call is not said, and the model is asked once more with a
-  note opening `made_turn::UNCHOSEN_OPENS` ("(Not said: you answered with
-  no call ..."): nothing was turned off (or on), each in candidates is on
-  (or off) now, never say one is off or already off (on or back on), call
-  `make_skill` now with that turn and the name if one is the skill they
-  mean, else say none like that was found; the candidates are named again.
-  Its words are then said as they come; never a third round for it. A
-  turn that turned (`made_turn::turned`) holds nothing. Which of the
-  candidates, if any, stays the model's to judge. Costs one chat round,
-  only when such a round answered with no call.
+- **Choosing a skill by name** (#7562). When a name does not match,
+  `make_skill` can return `candidates` with their names and descriptions.
+  That result changes nothing. The model can call `turn_off` or `turn_on`
+  through `make_skill` with the matching name and report the result. If
+  none matches, it can say so. The voice does not force a retry.
 - **The one just made, or just turned** (#7660: on lamp-9adf, stock
   14060, 18 Nov, after a make of "water reminder", "Turn off the skill you
   just made." was answered "I found no skill of yours with a name like
