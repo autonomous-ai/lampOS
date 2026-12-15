@@ -4127,32 +4127,45 @@ fn keep_tools(
 /// back as another process is no voice); or, with
 /// `LAMP_SKILLS_ANY_ASKER=on` in this program's own environment, any peer,
 /// for the tests. Peer credentials are read on Linux only; elsewhere no
-/// peer is the voice.
-fn from_the_voice(stream: &UnixStream) -> bool {
+/// peer is the voice. With it, the system service its cgroup names
+/// (`pai_ipc::caller::unit_of`), from the same one read of its cgroup: a
+/// brain's call's receipt names its caller with it (#10724), at no second
+/// read.
+fn peer_unit(stream: &UnixStream) -> (bool, Option<String>) {
     if std::env::var(pai_skills::package::ANY_ASKER).as_deref() == Ok("on") {
-        return true;
+        return (true, None);
     }
     #[cfg(target_os = "linux")]
     {
-        rustix::net::sockopt::socket_peercred(stream).is_ok_and(|peer| {
-            let pid = peer.pid.as_raw_nonzero();
-            let start = || {
-                std::fs::read_to_string(format!("/proc/{pid}/stat"))
-                    .ok()
-                    .and_then(|stat| pai_skills::package::start_of_stat(&stat))
-            };
-            let Some(before) = start() else {
-                return false;
-            };
-            std::fs::read_to_string(format!("/proc/{pid}/cgroup"))
-                .is_ok_and(|cgroup| watch::from_the_voice(&cgroup))
-                && start() == Some(before)
-        })
+        let Ok(peer) = rustix::net::sockopt::socket_peercred(stream) else {
+            return (false, None);
+        };
+        let pid = peer.pid.as_raw_nonzero();
+        let start = || {
+            std::fs::read_to_string(format!("/proc/{pid}/stat"))
+                .ok()
+                .and_then(|stat| pai_skills::package::start_of_stat(&stat))
+        };
+        let Some(before) = start() else {
+            return (false, None);
+        };
+        let Ok(cgroup) = std::fs::read_to_string(format!("/proc/{pid}/cgroup")) else {
+            return (false, None);
+        };
+        // The same process throughout: a pid reused between the reads names
+        // nobody.
+        if start() != Some(before) {
+            return (false, None);
+        }
+        (
+            watch::from_the_voice(&cgroup),
+            pai_ipc::caller::unit_of(&cgroup),
+        )
     }
     #[cfg(not(target_os = "linux"))]
     {
         let _ = stream;
-        false
+        (false, None)
     }
 }
 
@@ -4175,12 +4188,11 @@ fn brain_calls(bus: &Bus) -> Option<pai_ipc::receipts::Receipts<pai_msgs::BrainC
 }
 
 /// One brain's skill call, said on `brain/calls` when its connection
-/// ends: who called (its unit, read once answered, off the call's path),
-/// how it went, the bytes, the time. Never the tool's name, its arguments
-/// or its result.
+/// ends: who called (by the unit [`peer_unit`] already read), how it went,
+/// the bytes, the time. Never the tool's name, its arguments or its result.
 struct CallReceipt<'a> {
     receipts: &'a pai_ipc::receipts::Receipts<pai_msgs::BrainCall>,
-    stream: &'a UnixStream,
+    caller: &'static str,
     began: Instant,
     bytes_in: usize,
     bytes_out: usize,
@@ -4190,12 +4202,12 @@ struct CallReceipt<'a> {
 impl<'a> CallReceipt<'a> {
     fn new(
         receipts: &'a pai_ipc::receipts::Receipts<pai_msgs::BrainCall>,
-        stream: &'a UnixStream,
+        unit: Option<&str>,
         bytes_in: usize,
     ) -> Self {
         Self {
             receipts,
-            stream,
+            caller: pai_msgs::brain_caller(unit),
             began: Instant::now(),
             bytes_in,
             bytes_out: 0,
@@ -4213,10 +4225,9 @@ impl<'a> CallReceipt<'a> {
 
 impl Drop for CallReceipt<'_> {
     fn drop(&mut self) {
-        let unit = pai_ipc::caller::of_stream(self.stream).and_then(|caller| caller.unit);
         self.receipts.tell(pai_msgs::BrainCall {
             kind: pai_msgs::BrainCallKind::SkillCall,
-            caller: pai_msgs::brain_caller(unit.as_deref()).into(),
+            caller: self.caller.into(),
             outcome: self.outcome.into(),
             bytes_in: self.bytes_in as u64,
             bytes_out: self.bytes_out as u64,
@@ -4233,7 +4244,7 @@ impl Drop for CallReceipt<'_> {
 /// answering.
 ///
 /// The caller is told apart (#6128): only lamp-voice's unit
-/// ([`from_the_voice`]) has its `requested_audio_context` taken and its
+/// ([`peer_unit`]) has its `requested_audio_context` taken and its
 /// `audio_authorize` and `audio_finish` served, as those are the voice's
 /// socket receipts. Any other peer (lamp-tasks' `skill call`, the lamp's
 /// Hermes) has its context dropped, so a requested sound answers as with
@@ -4261,13 +4272,13 @@ fn listen(
                 let mut line = String::new();
                 BufReader::new((&stream).take(8_192)).read_line(&mut line)?;
                 let call: serde_json::Value = serde_json::from_str(&line).unwrap_or_default();
-                let voice = from_the_voice(&stream);
+                let (voice, unit) = peer_unit(&stream);
                 // A brain's call (another program's `call`) said on
                 // `brain/calls` once answered (#10724 step 4).
                 let mut receipt = (!voice && call["op"].as_str() == Some("call"))
                     .then_some(())
                     .and(receipts.as_ref())
-                    .map(|receipts| CallReceipt::new(receipts, &stream, line.len()));
+                    .map(|receipts| CallReceipt::new(receipts, unit.as_deref(), line.len()));
                 if matches!(
                     call["op"].as_str(),
                     Some("audio_authorize" | "audio_finish")
