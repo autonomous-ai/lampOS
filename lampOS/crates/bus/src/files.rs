@@ -294,6 +294,49 @@ impl Held {
         })
     }
 
+    pub(crate) fn private_requests(&self) -> io::Result<bool> {
+        Ok(self.kind(".private")?.is_some())
+    }
+
+    /// Only the owner can register a listener. Group members can open the
+    /// folder through its handle and send to the well-known socket.
+    pub(crate) fn restrict_requests(&self) -> io::Result<()> {
+        let stat = rustix::fs::fstat(&self.fd)?;
+        if stat.st_uid != rustix::process::geteuid().as_raw() {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
+        let mode = Mode::from_bits_truncate(stat.st_mode) & Mode::SGID;
+        rustix::fs::fchmod(&self.fd, mode | Mode::from_bits_truncate(0o750))?;
+        if !self.private_requests()? {
+            create_new_at(&self.fd, ".private".as_ref(), 0o600)?;
+        }
+        Ok(())
+    }
+
+    /// Check the mode on the connected inode. Group write alone denotes a
+    /// private service, even during the interval before its folder is marked.
+    #[allow(clippy::unnecessary_cast)]
+    pub(crate) fn check_service(&self, id: (u64, u64), private: bool) -> io::Result<()> {
+        let socket = rustix::fs::statat(&self.fd, "service.sock", AtFlags::SYMLINK_NOFOLLOW)?;
+        let folder = rustix::fs::fstat(&self.fd)?;
+        if id != (socket.st_dev as u64, socket.st_ino as u64)
+            || private != self.private_requests()?
+            || private != (socket.st_mode & 0o040 == 0)
+            || (private && (socket.st_uid != folder.st_uid || folder.st_mode & 0o027 != 0))
+        {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
+        Ok(())
+    }
+
+    /// Check the owner of the socket just connected, including its identity
+    /// in case the caller has already replaced the name.
+    #[allow(clippy::unnecessary_cast)]
+    pub(crate) fn owned_by(&self, name: &str, id: (u64, u64), uid: u32) -> io::Result<bool> {
+        let stat = rustix::fs::statat(&self.fd, name, AtFlags::SYMLINK_NOFOLLOW)?;
+        Ok((stat.st_dev as u64, stat.st_ino as u64) == id && stat.st_uid == uid)
+    }
+
     /// Whether `other` is the same folder as this one.
     pub(crate) fn same(&self, other: &Self) -> bool {
         self.id == other.id

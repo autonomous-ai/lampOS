@@ -45,7 +45,7 @@ pub type Namer = Box<dyn Fn(Option<&Caller>) -> Option<Caller> + Send>;
 
 /// The uid of `user`: 0 for root, else `/etc/passwd`'s; none if unknown, and
 /// then nobody is that writer.
-fn uid_of(user: &str) -> Option<u32> {
+pub(crate) fn uid_of(user: &str) -> Option<u32> {
     if user == "root" {
         Some(0)
     } else {
