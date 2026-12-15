@@ -32,3 +32,5 @@ tạo âm thanh xác nhận dừng và hủy. Việc nghe không phải chờ ha
 Các bài thử `sentence`, `coordinator::tests::endpoint_session` và
 `coordinator::tests::duplex` đo theo khối âm thanh. Cần thử riêng tiếng vọng
 trong phòng, giọng vùng miền và độ trễ thiết bị.
+
+Sự kiện chỉ gọi tên chặn xác nhận ghi kỹ năng trong lượt đó ngay cả khi bản chép lời dùng ngôn ngữ khác. Người dùng vẫn có thể xác nhận rõ ràng ở lượt sau.
