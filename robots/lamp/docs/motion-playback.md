@@ -51,7 +51,7 @@ and is inert without either:
 | the ceiling | `SAFETY.md` `motion.max_cog_offset_mm` | 22 mm |
 | the geometry | `ROBOT.md` `urdf_ref` → a URDF in the device folder | `urdf/lamp.urdf` |
 
-Presence-driven like every other bound in `robots/contract/SAFETY-SPEC.md`: a
+Presence-driven like every other bound in [`robots/contract/SAFETY-SPEC.md`](https://github.com/autonomous-ai/lampOS/blob/v1-final/robots/contract/SAFETY-SPEC.md): a
 body that declares neither is unrestricted, and one that declares a ceiling but
 no usable `urdf_ref` logs that it cannot score a pose and passes through rather
 than failing closed. Reachy Mini declares neither today and is unaffected.
