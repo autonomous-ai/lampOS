@@ -207,7 +207,9 @@ function parse(text) {
       const lower = sign ? (sign === '≤' || sign === '<=') : tv === 0;
       const nv = isDate || current === '' || /^(—|-|not |no |unproven|none)/i.test(current) ? null : numOf(current);
       // For a date target: done (green), in progress (yellow), not started (red).
-      const status = !isDate ? null : /^(done|works|shipped|live|released)/i.test(current) ? 'met' : /^(in progress|started|draft|testing)/i.test(current) ? 'near' : /^not started/i.test(current) ? 'far' : 'none';
+      // A date target, or a goal with no number whose current is a status word (the Brain designs): done (green), in progress (yellow), not started (red).
+      const worded = tv == null && /^(done|works|shipped|live|released|in progress|started|draft|testing|not started)/i.test(current);
+      const status = !(isDate || worded) ? null : /^(done|works|shipped|live|released)/i.test(current) ? 'met' : /^(in progress|started|draft|testing)/i.test(current) ? 'near' : /^not started/i.test(current) ? 'far' : 'none';
       cur.krs.push({n: String(cur.krs.length + 1), goal, agent: owner, target, now: current, current, measured: '', next: '', due: deadline, detail, tv, nv, lower, status, done});
       continue;
     }
