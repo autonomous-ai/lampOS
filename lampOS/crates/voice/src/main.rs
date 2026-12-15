@@ -747,6 +747,25 @@ fn run() -> Result<()> {
                 lamp_voice::second_provider::probe::cut_in::run(Path::new(provider_config), Path::new(second_config), runs),
             )?;
         }
+        // The virtual lamp has no mixer. Declare the product functions for
+        // the non-dispatching tool-use probe without changing its live services.
+        #[cfg(feature = "sim-paths")]
+        [command] if command == "probe-tool-catalog" => {
+            let mut offered = lamp_actions::catalog(true, true);
+            offered.extend(lamp_actions::schedule::catalog());
+            println!("{}", lamp_actions::catalog_file(&offered));
+        }
+        #[cfg(feature = "sim-paths")]
+        [command, provider, second, output, mode @ ..] if command == "probe-tool-use" => {
+            let history = match mode {
+                [] => false,
+                [flag] if flag == "--history" => true,
+                _ => return Err(io::Error::other("expected only optional --history").into()),
+            };
+            tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(
+                lamp_voice::second_provider::probe::tool_use::run(Path::new(provider), Path::new(second), Path::new(output), history),
+            )?;
+        }
         // probe-tools PROVIDER_CONFIG SECOND_CONFIG [RUNS] [--recall | --when | --nightly | --keep [--keep-said] | --face]
         // probe-tools PROVIDER_CONFIG SECOND_CONFIG --doubt [--wording new|old|off] [--times N]
         // probe-tools PROVIDER_CONFIG SECOND_CONFIG --make [--times N] < RELAY.key

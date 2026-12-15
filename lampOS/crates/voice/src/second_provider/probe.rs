@@ -65,6 +65,8 @@ pub mod quality;
 pub mod recall_first;
 pub mod reminders;
 pub mod says_kept;
+#[cfg(feature = "sim-paths")]
+pub mod tool_use;
 pub mod tools;
 pub mod when_asked;
 pub mod wire;
