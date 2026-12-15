@@ -976,34 +976,15 @@ rằng nó có thể là thứ họ nói. Ảnh tĩnh được một câu mang t
 và trước ghi chú mang theo. Tắt thì lời gửi cho mô hình giữ nguyên từng chữ
 như trước. Chi tiết ở [danh mục tiếng Anh](../switches.md).
 
-## Con số đọc trên ảnh (#9900, `LAMP_LOOK_FIGURES_SEEN`, cùng `LAMP_LIVE_FACT_CHECKED`)
+## Lời xác nhận từ kết quả công cụ
 
-- `LAMP_LIVE_FACT_CHECKED`: tắt trừ khi đặt đúng `on`; chỉ truyền cho worker
-  của tuyến thứ hai. Mỗi câu trả lời được xét theo chính lời của nó: một câu
-  nói ra một con số "sống" (giá, tiền tệ, đơn vị vàng, nhiệt độ hay gió cạnh
-  một từ thời tiết, phần trăm hay điểm cạnh một từ thị trường, tỷ số…) mà
-  không có lần tra cứu nào trong lượt xác nhận thì không được nói ra. Nếu vòng
-  đó chưa gọi gì, mô hình được hỏi lại một lần với việc tra cứu bắt buộc
-  (`weather` hoặc `web_search`); không được nữa thì đèn nói "Sorry, I couldn't
-  look that up just now." (`live_fact::COULD_NOT_LINE`).
-- `LAMP_LOOK_FIGURES_SEEN`: tắt trừ khi đặt đúng `on`, và chỉ có tác dụng cùng
-  `LAMP_LIVE_FACT_CHECKED=on` (không có thì worker báo và không đổi gì); chỉ
-  truyền cho worker của tuyến thứ hai. Lời của câu trả lời không bao giờ tự
-  xác nhận một con số. Trong một lượt nhìn mà ảnh tĩnh của chính cái nhìn còn
-  trong cuộc trò chuyện (không bao giờ là ảnh của chủ đèn gửi từ ứng dụng, và
-  không còn sau khi ảnh bị từ chối, bị thay sau các lời gọi của vòng đầu, hay
-  bị quên), một con số bị giữ mà không cần tra cứu (`live_fact::needs_lookup`:
-  không có dấu hiệu "sống" như today, trừ "now", "current", "up", "down" của
-  chính tấm nhãn đứng ngay trước một giá ("now $9.99", "down to $9.99") hay
-  "now" ngay sau giá; trước một phần trăm hay điểm thì đó là biến động thị
-  trường và vẫn được tra cứu; không phải thời tiết, vàng, thị trường, hàng
-  hóa, cặp tiền tệ hay quy đổi giữa hai loại tiền) được hỏi lại một lần
-  với `live_fact::PICTURE_NOTE` thay cho tra cứu: chỉ nói những con số in rõ
-  trên ảnh, như "the tag says …", hoặc rằng không đọc được. Vòng đó có 5 s để
-  bắt đầu; không được thì đèn nói `live_fact::CANT_READ_LINE` thay vì im lặng.
-  Một con số vẫn cần tra cứu thì bị giữ và tra cứu như mọi vòng. Tắt thì con
-  số bị giữ được tra cứu như trước. Chi tiết ở
-  [danh mục tiếng Anh](../switches.md).
+Khi công cụ bắt đầu được gọi, giọng nói bỏ phần lời tiếp theo của mô hình
+trong vòng đó. Với tiếng Anh, `confirmation.rs` có thể đọc ngay lời do từng
+công cụ trả về hoặc giờ đã được bộ hẹn giờ xác nhận. Nếu thiếu kết quả,
+đang chờ hay bị từ chối, không xác nhận thành công. Các trường hợp khác và
+bản dịch dùng kết quả ở vòng sau. Sau khi quên, chỉ còn trạng thái đã lọc.
+Không kiểm tra lại từng câu. Lời đã phát trước khi gọi hoặc khi không có lời
+gọi vẫn có thể sai.
 
 ## Câu hỏi về vật trước mặt buộc phải nhìn (#9903, `LAMP_LOOK_ASKED_FORCED`)
 
@@ -1338,13 +1319,13 @@ Chi tiết ở [second-voice.md](../second-voice.md) ("A look's picture from
 
 ## Tính năng nhìn ("take a look") được bật trong sản phẩm (#9680, #10030)
 
-Unit giọng nói của sản phẩm (`deploy/product/lamp-voice.service`) bật chín
+Unit giọng nói của sản phẩm (`deploy/product/lamp-voice.service`) bật tám
 công tắc của tính năng nhìn: `LAMP_LOOK_ASKED_ABOUT`, `LAMP_LOOK_ASKED_FORCED`,
 `LAMP_LOOK_BEFORE_WORDS`, `LAMP_LOOK_OUTLASTS_WORDLESS`,
 `LAMP_LOOK_CARRIES_STILL`, `LAMP_LOOK_ANSWER_OUTLASTS`,
-`LAMP_LOOK_SAYS_CANT_TELL`, `LAMP_LOOK_FIGURES_SEEN` và
+`LAMP_LOOK_SAYS_CANT_TELL` và
 `LAMP_LOOK_WAITS_LONGER`.
-Khi chín công tắc cùng bật, bộ thử nhìn trên lamp-6baf (100 cảnh, 9 Dec
+Trong lần đo trước khi bỏ bộ kiểm tra con số trên ảnh, bộ thử nhìn trên lamp-6baf (100 cảnh, 9 Dec
 22:56, trên bản cũ) trả lời đúng 64
 trên 73 câu hỏi cần nhìn và chỉ 1 câu sai một cách tự tin; kết quả từng cảnh ở
 [verification/look-train-lamp-6baf-20261209](../verification/look-train-lamp-6baf-20261209/README.md).
@@ -1372,15 +1353,6 @@ thay đổi này (Queue #9075). Chỗ nào mã của phần khác vẫn gọi t�
 truyền của `process`, worker thứ hai), tên được giữ cùng một hàm đọc luôn trả
 về true, và không gì đọc biến đó nữa.
 
-- **Câu nói đèn đang làm một việc với ánh sáng được kiểm tra** (trước là
-  `LAMP_ACTION_CLAIM_DOING`, #7285): cùng phần kiểm tra lời nói đã làm (luôn
-  bật, công tắc cũng đã bỏ), câu trả lời mà câu đầu nói đang làm một việc với ánh sáng
-  ("Warming that up.") mà không có lời gọi thì bị giữ, hỏi lại một lần rồi nói
-  là chưa làm.
-- **Câu nói đã tắt lời nhắc sức khoẻ được kiểm tra** (trước là
-  `LAMP_NUDGE_CLAIM_CHECKED`, #7878): câu nói lời nhắc đã dừng, hoãn hoặc tắt
-  chỉ đứng được khi có `wellbeing_nudges` đã chạy trong lượt; nếu không, hỏi
-  lại một lần rồi nói là chưa làm.
 - **Tiếng chuông người dùng đã dừng thì dừng hẳn** (trước là
   `LAMP_RING_STOP_ENDS_IT`, #5258): chuông nhắc việc bị dừng bằng lời "stop",
   chạm đầu hoặc nút, sau khi đã phát một phần, được giữ lại, không reo lại

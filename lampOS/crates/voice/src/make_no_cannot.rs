@@ -1,104 +1,13 @@
-//! A make whose model answered `cannot:` made as one task for the lamp's
-//! agent (`LAMP_MAKE_NO_CANNOT`, off unless `on`; the owner, 16 Nov:
-//! "Change the design. Every task must be doable; no 'couldn't' here").
-//!
-//! With the switch on, a make (by voice or from the app) whose last answer
-//! was the model's own `cannot:` (the lamp's own model's, or the lamp's
-//! agent's when the make was handed to it, `LAMP_MAKE_SKILL_AGENT`) is not
-//! dropped:
-//! - **Its task is the person's request**, in their words, plain and at most
-//!   [`made_skill::MOST_TASK_CHARS`] ([`task_words`]). A request longer than
-//!   that is never cut short: its task is one plain sentence the model
-//!   writes in the same call (`task:`), kept only when every number, time,
-//!   threshold and named thing in the request survives in it
-//!   ([`task_kept`]), else asked again once with what it left out, then
-//!   refused as too long ([`Uncovered::TooLong`]). The lamp's agent (Hermes,
-//!   through lamp-tasks) does it itself each time the skill runs, with only
-//!   the skill's grants.
-//! - **When it runs and what it needs are asked of the lamp's own model in
-//!   one more short call** ([`system`], [`brief`]): a name, the fewest
-//!   grants, and either one `[trigger]` of the lamp's own (a time, someone
-//!   coming or leaving, ...) or the words the person will say to ask for it
-//!   (`asks:`). Nothing else the model writes is kept: the lamp writes the
-//!   skill around it. A make that came from its own draft held as a watch
-//!   on the web (#8079) is told it runs on its own ([`ON_ITS_OWN`]), and an
-//!   answer only asked for is asked again once ([`ASKED_ONLY`]).
-//! - **On a trigger**: the made agent task's form ([`skill_text`]): one
-//!   `do.task` step, its `run` the lamp's own [`RUN`], which only prints
-//!   [`SCRIPT`]; through the same checks, keeping and packing as any made
-//!   skill with code (`made_skill::keep_asked`); said back at once and
-//!   waiting for the spoken yes (`make_skill_local::code_approve`).
-//! - **Only when asked** (no time or moment named, or "when I say …"): the
-//!   form of an agent skill added from a file ([`asked_files`],
-//!   `crate::upload_agent`, with `LAMP_UPLOAD_TO_AGENT` on): a voice tool
-//!   whose note carries the words to say, one `do.task` that has the
-//!   lamp's agent follow [`crate::upload_agent::INSTRUCTIONS`], the
-//!   person's request in the lamp's own words; kept by
-//!   `made_skill::keep_agent_asked`, marked [`ASKED_MARK`], so its read-back
-//!   says it comes from [`FROM`]. It is on, its task not agreed: the first
-//!   time it is asked for, it is read back and waits for the spoken yes
-//!   (`crate::upload_agent::first_run`), then runs.
-//! - **Its grants are checked against the ones there are** ([`covered`]):
-//!   `crate::skill_task_yes::GRANTS` and, with `LAMP_AGENT_SERVICES` on, a
-//!   known service's `-read` or `-write`, linked or not (one not linked is
-//!   made all the same, and the make's link note asks for it to be linked).
-//!   One no grant covers (the internet while `LAMP_TASK_NET` is off; on,
-//!   `net` is kept whenever it runs, the owner's ruling of 17 Nov; one the
-//!   lamp doesn't know; anything else) is
-//!   told its reason in plain words ([`Uncovered::line`]), never the bare
-//!   "I couldn't make that one.", and only its reason's class is
-//!   journaled ([`Uncovered::class`]), never the person's words.
-//! - **Never said as made**: the lamp says what the agent will do and when
-//!   ("I can have the lamp's agent do that, as …: … hands one task to the
-//!   lamp's agent: “…”. … It runs only once you agree.",
-//!   `made_skill::agent_said`), and every run counts against the day's
-//!   task runs as any skill's does (lamp-skills' own count).
-//! - **Only when asked, with `LAMP_UPLOAD_TO_AGENT` off**, it is answered
-//!   with what to add ([`Uncovered::NoWhen`]). The spoken asks of a made
-//!   skill (`LAMP_MADE_SKILL_ASKS`, built on another branch) plug in at
-//!   [`no_when`].
-//!
-//! Off, the make is as before, but for a task for the lamp's agent made
-//! through [`net_by_agent`] (`LAMP_TASK_NET` on, whatever this switch): its
-//! [`RUN`] prints [`SCRIPT`] as #8079 changed it, never
-//! [`SCRIPT_BEFORE_8079`]. With [`net_by_agent`] off too, it is byte for
-//! byte as before.
+//! Build a network task when the maker explicitly returns an internet request.
+//! The model supplies the trigger and grants. Validate the package before
+//! it can run. A refusal does not enter this path.
 use crate::made_skill::{self, Made, Refused};
-
-/// The switch, in lamp-voice alone: `on` only.
-pub const ENVIRONMENT: &str = "LAMP_MAKE_NO_CANNOT";
-
-#[cfg(test)]
-thread_local! {
-    /// The switch as a test of this thread sets it.
-    static ON_HERE: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
-}
-
-/// Whether the switch is on in this process.
-pub fn on() -> bool {
-    #[cfg(test)]
-    if let Some(on) = ON_HERE.with(std::cell::Cell::get) {
-        return on;
-    }
-    on_with(std::env::var(ENVIRONMENT).ok().as_deref())
-}
-
-/// Whether `value` turns the switch on: `on`, and nothing else.
-pub fn on_with(value: Option<&str>) -> bool {
-    value == Some("on")
-}
-
-/// The switch for this test's thread alone.
-#[cfg(test)]
-pub(crate) fn set_on_here(on: Option<bool>) {
-    ON_HERE.with(|here| here.set(on));
-}
 
 /// How the make's answer begins for a request that needs the internet when
 /// it runs, with [`net_by_agent`] (the owner's Bitcoin price, lamp-9adf, 17
 /// Nov): one line, no blocks, then what it looks up. The model judges that
 /// a request needs the internet; the lamp makes it one task for its agent
-/// with [`made`], whatever the `LAMP_MAKE_NO_CANNOT` switch, so the one more
+/// with [`made`], so the one more
 /// call picks its grants (`net` among them) and when it runs, and
 /// [`covered`] gives it `net`, asked for by its words or on its own
 /// trigger (the owner's ruling, 17 Nov).
@@ -119,7 +28,7 @@ pub fn net_by_agent() -> bool {
 /// (`made_skill`): the switch on, or [`net_by_agent`], whose makes of what
 /// only the internet tells are such tasks.
 pub fn agent_tasks_made() -> bool {
-    on() || net_by_agent()
+    net_by_agent()
 }
 
 /// Whether `answer` is the model's [`NEEDS_NET`] line: it begins so, in any
@@ -362,7 +271,7 @@ impl Uncovered {
     fn refused(self) -> Refused {
         eprintln!(
             "lamp-voice: a skill made here: the model's cannot was not made a task for the lamp's \
-             agent: {} ({ENVIRONMENT})",
+             agent: {}",
             self.class()
         );
         Refused(self.line(), None)
@@ -429,7 +338,7 @@ during = { from = \"08:00\", to = \"08:01\" }
 const EXAMPLE_ASKED: &str = "every morning at eight, tell me a joke";
 
 /// A watch on outside data, told the one more call with
-/// `LAMP_MAKE_NO_CANNOT` on ([`watch_taught`]), after the reminder's
+/// `LAMP_MAKE_NO_CANNOT` on ([`net_by_agent`]), after the reminder's
 /// refusal when that is told (#8079, lamp-9adf, 20 Nov: "Lamp, if Bitcoin goes under ninety thousand
 /// dollars, tell me right away" was put on a topic `price/bitcoin` the lamp
 /// doesn't have, then answered as a reminder and refused as the lamp's own
@@ -463,7 +372,7 @@ const TELL_LINE: &str = "tell:";
 pub const TELL_ONCE: &str = "once_while_holding";
 
 /// One whole answer for a watch on outside data ([`WATCH`]), shown to the
-/// model with the watch taught ([`watch_taught`]): `net` alone, as a task
+/// model with the watch taught ([`net_by_agent`]): `net` alone, as a task
 /// a trigger starts speaks through the lamp's told answer, never a
 /// `speak` of its own (#8651; the second read's P3 on #8079).
 const WATCH_EXAMPLE: &str = "name: rain-watch
@@ -502,7 +411,7 @@ cooldown = \"2h\"
 /// The request [`REPORT_EXAMPLE`] is for.
 const REPORT_EXAMPLE_ASKED: &str = "every 2 hours, tell me the headlines";
 
-/// What a repair is told with the watch taught ([`watch_taught`]) when
+/// What a repair is told with the watch taught ([`net_by_agent`]) when
 /// the last answer's trigger was on a topic no part of the lamp carries
 /// (`made_skill::topic_lamp_lacks`), and again when a `cannot:` reminder
 /// follows such a trigger ([`made`], #8079): only if the internet alone
@@ -587,9 +496,9 @@ const ASKED_EXAMPLE_ASKED: &str =
 
 /// What the lamp's own model is told for the one more call: it picks the
 /// name, the fewest grants and when the task runs, never the task or code.
-/// With [`watch_taught`], include a clock watch on outside data.
+/// With [`net_by_agent`], include a clock watch on outside data.
 pub fn system() -> String {
-    let (watch, watch_example) = if watch_taught() {
+    let (watch, watch_example) = if net_by_agent() {
         (
             WATCH,
             format!(
@@ -1347,25 +1256,14 @@ pub fn skill_text_told(
     )
 }
 
-/// Whether the middle form teaches a watch on outside data ([`WATCH`],
-/// [`WATCH_REPAIR`], #8079): its own switch, `LAMP_MAKE_NO_CANNOT`
-/// ([`on`]), on in the product. Off, the form reached for what
-/// only the internet tells ([`net_by_agent`]) is byte for byte as before.
-/// The keep is the same switch's (`made_skill::watch_here`): a clock watch
-/// the model answers on that path alone is refused as any clock trigger
-/// that isn't a daily time, as before (the review's P2 on #8079).
-pub(crate) fn watch_taught() -> bool {
-    on()
-}
-
 /// Whether `block`'s `[trigger]` is on a topic no part of the lamp carries
 /// (`made_skill::topic_lamp_lacks`), with the watch taught
-/// ([`watch_taught`]): the model judged the request a condition on
+/// ([`net_by_agent`]): the model judged the request a condition on
 /// something only the internet tells, a watch ([`WATCH`], #8079). A
 /// structural read of the model's own answer, never of the person's words.
 /// Off, never.
 fn outside_trigger(block: &str) -> bool {
-    watch_taught()
+    net_by_agent()
         && toml::from_str::<toml::Table>(block).is_ok_and(|table| {
             table
                 .get("trigger")
@@ -1430,7 +1328,7 @@ pub fn asked_files(
 /// made: a reason no grant covers, in plain words ([`Uncovered::line`]).
 /// With `on_its_own` (the make came here from its own draft held as a
 /// watch on the web, `make_skill_local::web_watch`, #8079) and the watch
-/// taught ([`watch_taught`]), each brief carries [`ON_ITS_OWN`], and an
+/// taught ([`net_by_agent`]), each brief carries [`ON_ITS_OWN`], and an
 /// answer only asked for whose grants are covered is refused once and
 /// asked again with why ([`ASKED_ONLY`]) while a round and the time still
 /// fit; answered so again, or with none left, it is kept only asked for,
@@ -1453,7 +1351,7 @@ pub fn made(
     if words.is_empty() {
         return Err(Uncovered::Other.refused());
     }
-    let on_its_own = on_its_own && watch_taught();
+    let on_its_own = on_its_own && net_by_agent();
     if on_its_own {
         eprintln!(
             "lamp-voice: a skill made here: the one more call is told the request runs on its \
@@ -1704,21 +1602,6 @@ mod tests {
     }
 
     #[test]
-    fn the_switch_is_on_only_for_on() {
-        assert!(on_with(Some("on")));
-        for value in [
-            None,
-            Some(""),
-            Some("1"),
-            Some("ON"),
-            Some("true"),
-            Some("yes"),
-        ] {
-            assert!(!on_with(value), "{value:?}");
-        }
-    }
-
-    #[test]
     fn a_reminder_refusal_is_read_as_the_lamps_timer() {
         assert!(!system().contains(made_skill::REMINDER_IS_TIMER));
         let reminder = format!(
@@ -1920,7 +1803,6 @@ mod tests {
     /// is made with its words, its trailing stop alone trimmed.
     #[test]
     fn a_task_only_asked_for_carries_the_words_read_back_alone() {
-        set_on_here(Some(true));
         made_skill::set_scripts_here(Some(true));
         crate::upload_agent::set_on_here(Some(true));
         let tail = "and then email the whole summary to my accountant";
@@ -1983,7 +1865,6 @@ mod tests {
         );
         crate::upload_agent::set_on_here(None);
         made_skill::set_scripts_here(None);
-        set_on_here(None);
     }
 
     /// #7911 (Twelve's HOLD on #7926, item 2): a task only asked for takes
@@ -1993,7 +1874,6 @@ mod tests {
     /// stands, as before.
     #[test]
     fn a_task_only_asked_for_takes_the_name_the_person_gave() {
-        set_on_here(Some(true));
         made_skill::set_scripts_here(Some(true));
         crate::upload_agent::set_on_here(Some(true));
         let request = "when I ask for the dollar check, tell me the dollar to dong rate.";
@@ -2037,7 +1917,6 @@ mod tests {
         }
         crate::upload_agent::set_on_here(None);
         made_skill::set_scripts_here(None);
-        set_on_here(None);
     }
 
     /// A task only asked for is an agent skill as the lamp's cap takes it: a
@@ -2177,7 +2056,6 @@ mod tests {
             crate::skill_task_yes::set_net_here(on);
             made_skill::set_scripts_here(on);
             crate::upload_agent::set_on_here(on);
-            set_on_here(on.map(|_| false));
         };
         all(Some(true));
         let block = EXAMPLE.split_once("```skill.toml\n").unwrap().1;
@@ -2235,7 +2113,6 @@ mod tests {
             crate::skill_task_yes::set_net_here(on);
             made_skill::set_scripts_here(on);
             crate::upload_agent::set_on_here(on);
-            set_on_here(on.map(|_| false));
         };
         all(Some(true));
         let block = EXAMPLE.split_once("```skill.toml\n").unwrap().1;
@@ -2260,7 +2137,7 @@ mod tests {
         all(None);
         // The manage helper puts `script` on with `files`' skill.toml and
         // card, on its own thread with its unit's switches.
-        let put_on = |script: &str, no_cannot: bool, gateway: bool| {
+        let put_on = |script: &str, gateway: bool| {
             let package = [
                 ("skill.toml".to_owned(), files.toml.clone()),
                 ("SKILL.md".to_owned(), files.card.clone()),
@@ -2270,7 +2147,6 @@ mod tests {
                 crate::skill_task_yes::set_net_here(Some(true));
                 made_skill::set_scripts_here(Some(true));
                 crate::upload_agent::set_on_here(Some(true));
-                set_on_here(Some(no_cannot));
                 crate::skill_task_yes::set_gateway_net_here(Some(gateway));
                 let toml = &package[0].1;
                 made_skill::put_on_cap(toml)
@@ -2291,11 +2167,11 @@ mod tests {
         };
         // The net-only path: on, never code of its own.
         assert!(made_skill::agent_script_only(&files.scripts));
-        assert_eq!(put_on(SCRIPT_BEFORE_8079, false, false), Ok(()));
+        assert_eq!(put_on(SCRIPT_BEFORE_8079, false), Ok(()));
         // Both switches on: as before.
-        assert_eq!(put_on(SCRIPT_BEFORE_8079, true, true), Ok(()));
+        assert_eq!(put_on(SCRIPT_BEFORE_8079, true), Ok(()));
         // Today's text, as before.
-        assert_eq!(put_on(SCRIPT, false, false), Ok(()));
+        assert_eq!(put_on(SCRIPT, false), Ok(()));
         // One byte off either text: the model's own code, never `net`.
         for one_off in [
             SCRIPT_BEFORE_8079.replace("did.", "did!"),
@@ -2309,7 +2185,7 @@ mod tests {
                 RUN.to_owned(),
                 one_off.clone()
             )]));
-            let refused = put_on(&one_off, false, false).unwrap_err();
+            let refused = put_on(&one_off, false).unwrap_err();
             assert!(
                 refused.contains("the internet for code of its own"),
                 "{one_off:?}: {refused}"
@@ -2345,7 +2221,6 @@ mod tests {
             crate::upload_agent::set_on_here(on);
         };
         all(Some(true));
-        set_on_here(Some(false));
         assert!(net_by_agent() && agent_tasks_made());
         for off in 0..3 {
             all(Some(true));
@@ -2357,9 +2232,6 @@ mod tests {
             assert!(!net_by_agent(), "{off}");
             assert!(!agent_tasks_made(), "{off}");
         }
-        set_on_here(Some(true));
-        assert!(agent_tasks_made());
-        set_on_here(None);
         all(None);
     }
 
@@ -2400,7 +2272,7 @@ mod tests {
     /// Every switch a task for the lamp's agent needs, on (or back to its
     /// default with `None`).
     fn all_on(on: Option<bool>) {
-        set_on_here(on);
+        crate::skill_task_yes::set_net_here(on);
         made_skill::set_scripts_here(on);
         crate::upload_agent::set_on_here(on);
     }
@@ -2740,13 +2612,6 @@ equals = true
     #[test]
     fn a_watch_on_outside_data_is_told_on_the_clock() {
         middle_on(Some(true));
-        set_on_here(Some(false));
-        let before = system();
-        assert!(
-            !before.contains(WATCH) && !before.contains(WATCH_EXAMPLE),
-            "{before}"
-        );
-        set_on_here(Some(true));
         let told = system();
         middle_on(None);
         assert!(told.contains(WATCH));
@@ -2804,7 +2669,6 @@ equals = true
         assert_eq!(heard_with(&block, &["speak", "light"]), None);
         // No task for the lamp's agent made here: no watch either.
         middle_on(None);
-        set_on_here(Some(false));
         crate::skill_task_yes::set_net_here(Some(false));
         assert_eq!(heard(&block), None);
         middle_on(None);
@@ -2938,8 +2802,6 @@ equals = true
         for example in [WATCH_EXAMPLE, REPORT_EXAMPLE] {
             assert!(told.contains(example), "{example}");
         }
-        set_on_here(Some(false));
-        assert!(!system().contains(REPORT_EXAMPLE));
         middle_on(None);
     }
 
@@ -2987,40 +2849,6 @@ equals = true
         }
         assert_eq!(texts.len(), 2, "{texts:?}");
         assert!(texts[1].contains("topic = \"clock/local\""), "{}", texts[1]);
-        middle_on(None);
-    }
-
-    /// #8079: with `LAMP_MAKE_NO_CANNOT` off, the middle form reached for
-    /// what only the internet tells ([`net_by_agent`]) is byte for byte as
-    /// before: no watch in the prompt, no
-    /// watch's repair, and a `cannot:` reminder after a trigger on what no
-    /// topic carries is refused as the lamp's timer.
-    #[test]
-    fn with_the_switch_off_the_prompt_and_the_repair_carry_no_watch() {
-        middle_on(Some(true));
-        set_on_here(Some(false));
-        assert!(net_by_agent() && !on());
-        let told = system();
-        assert!(
-            !told.contains(WATCH) && !told.contains(WATCH_EXAMPLE),
-            "{told}"
-        );
-        let (result, briefs, texts) = watch_made(&[PRICED.to_owned(), price_reminder()]);
-        assert_eq!(result, Err(Refused(Uncovered::Reminder.line(), None)));
-        assert_eq!((briefs.len(), texts.len()), (2, 1), "{briefs:?}");
-        assert!(!briefs[1].contains(WATCH_REPAIR), "{}", briefs[1]);
-        // Nor is a clock watch the model answers on its own kept or
-        // said "Every …" on the net-only path (the review's P2 on
-        // #8079): the keep gate is the switch's too.
-        let Ok(Answer::Skill {
-            when: When::Trigger(block),
-            ..
-        }) = read(WATCH_EXAMPLE)
-        else {
-            panic!("{WATCH_EXAMPLE}")
-        };
-        let block = block_kept(&block).unwrap();
-        assert_eq!(heard(&block), None, "kept with the switch off");
         middle_on(None);
     }
 }

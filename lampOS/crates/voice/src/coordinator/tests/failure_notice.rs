@@ -1540,18 +1540,22 @@ fn a_lost_provider_turn_says_turn_lost_from_the_speech_cache_with_the_switch() {
         NoticeDelivery::Selected { recording, .. } => recording.first_sample(),
         _ => panic!("a sound is chosen"),
     };
-    // Not kept yet: the sigh stands in.
-    let unkept = FailureNotices::missing_with_sigh()
+    // Not kept yet: no substitute sound.
+    let unkept = FailureNotices::missing_directory()
         .line_again(true)
         .with_english(cache());
     let (reply, trace) = lost(&unkept);
     assert!(!selected(&reply, NoticeKind::TurnLost));
-    assert!(trace.iter().any(|e| e["fallback_for"] == "no_directory"));
+    assert!(trace.iter().all(|e| e.get("fallback_for").is_none()));
     // Kept: its words, under its kind, named as the cache's.
     let warmed = cache();
-    assert!(warmed.warm_lines().contains(&language::TURN_LOST));
+    assert!(
+        warmed
+            .warm_lines()
+            .contains(&crate::second_provider::DOWN_LINE)
+    );
     warmed.warm(&warmed.warm_lines()).unwrap();
-    let kept = FailureNotices::missing_with_sigh()
+    let kept = FailureNotices::missing_directory()
         .line_again(true)
         .with_english(warmed);
     let (reply, _) = lost(&kept);
@@ -1565,10 +1569,10 @@ fn a_lost_provider_turn_says_turn_lost_from_the_speech_cache_with_the_switch() {
             .starts_with("speech-cache:"),
         "{evidence}"
     );
-    // The switch off: the sigh, the kept line unread.
-    let off = FailureNotices::missing_with_sigh().with_english(cache());
+    // The switch off: the kept line unread.
+    let off = FailureNotices::missing_directory().with_english(cache());
     let (reply, trace) = lost(&off);
     assert!(!selected(&reply, NoticeKind::TurnLost));
-    assert!(trace.iter().any(|e| e["fallback_for"] == "no_directory"));
+    assert!(trace.iter().all(|e| e.get("fallback_for").is_none()));
     let _ = std::fs::remove_dir_all(&dir);
 }

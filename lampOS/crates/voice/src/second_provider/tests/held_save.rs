@@ -721,6 +721,7 @@ async fn a_held_setup_saves_yes_on_their_one_face_line_runs_with_the_switch() {
                 session: Some(1),
                 at: now,
             });
+            crate::consent::exchange(request - 1, request, "Yes.");
             let taken = take_held_save(&engine.shared, request, heard, Some(&lease), now);
             *engine.shared.held_save.lock().unwrap() = None;
             crate::keep_quietly::set_one_face_for_test(false);
@@ -759,4 +760,38 @@ async fn a_held_setup_saves_yes_on_their_one_face_line_runs_with_the_switch() {
         !take(true, Line::Gap, OTHER, &[], false, true),
         "a gap, another known person's one face"
     );
+}
+
+#[tokio::test]
+async fn a_spent_reply_drops_the_face_save_and_releases_setup_immediately() {
+    use crate::consent::{Kind, Pending, WRITE, exchange};
+
+    let (engine, _, _) = scripted(Arc::new(Script::default()));
+    let said = Said {
+        this: "Yes.".into(),
+        before: vec![
+            ("My name is Walter.".into(), READ_BACK.into()),
+            ("Yes, that's my name.".into(), FACE_QUESTION.into()),
+        ],
+    };
+    assert!(crate::known_faces::face_agreed("Walter", &said));
+    let engine = engine.reading_said_from(Arc::new(move || said.clone()));
+    let now = Instant::now();
+    let save = call("face", REMEMBER, json!({"name": "Walter"}));
+    hold_save(&engine.shared, 100, &save, None, now);
+    exchange(100, 101, "Yes.");
+    assert_eq!(
+        Pending::new(Kind::Task, 100, now, WRITE, 7).take(101, now),
+        Some(7)
+    );
+    let mut released = false;
+    let result = take_held_save_with(&engine.shared, 101, true, None, now, || released = true);
+    assert!(matches!(
+        result,
+        Some(SetupSave::Dropped(
+            "the reply did not confirm this face save"
+        ))
+    ));
+    assert!(engine.shared.held_save.lock().unwrap().is_none());
+    assert!(released);
 }
