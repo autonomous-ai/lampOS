@@ -1,0 +1,63 @@
+{
+    "Inputs": {
+        "planes_100_0": {
+            "name": "planes_0",
+            "shape": [
+                1,
+                224,
+                224,
+                3
+            ],
+            "format": "nchw",
+            "dtype": "uint8"
+        }
+    },
+    "Outputs": {
+        "attach_landmarks/out0_0": {
+            "name": "attach_landmarks/out0",
+            "shape": [
+                1,
+                63
+            ],
+            "format": "nchw",
+            "quantizer": "dynamic_fixed_point",
+            "quantize": {
+                "qtype": "i16",
+                "max_value": 205.9221649169922,
+                "min_value": -56.5261116027832,
+                "fl": 7
+            }
+        },
+        "attach_presence/out0_1": {
+            "name": "attach_presence/out0",
+            "shape": [
+                1,
+                1
+            ],
+            "format": "nchw",
+            "quantizer": "dynamic_fixed_point",
+            "quantize": {
+                "qtype": "i16",
+                "max_value": 0.9980563521385193,
+                "min_value": 0.0004939138889312744,
+                "fl": 15
+            }
+        },
+        "attach_handedness/out0_2": {
+            "name": "attach_handedness/out0",
+            "shape": [
+                1,
+                1
+            ],
+            "format": "nchw",
+            "quantizer": "dynamic_fixed_point",
+            "quantize": {
+                "qtype": "i16",
+                "max_value": 0.9979970455169678,
+                "min_value": 0.0015497207641601562,
+                "fl": 15
+            }
+        }
+    },
+    "Recurrent_connections": {}
+}

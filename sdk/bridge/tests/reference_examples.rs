@@ -53,6 +53,7 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::DoingSeen>(&mut failed, "topics.md humans/doing_seen", r#"{"what": "drinking", "confidence": 0.5}"#);
     check::<pai_msgs::Faces>(&mut failed, "topics.md humans/faces/tracked", r#"{"faces": [{"id": "example", "xmin": 0.5, "ymin": 0.5, "xmax": 0.5, "ymax": 0.5, "confidence": 0.5, "yaw": 0.5, "facing": true, "pitch": 0.5, "looking": true, "speaking": {"state": "yes", "score": 0.5, "from": "corners"}, "follows": "example"}]}"#);
     check::<pai_msgs::HumanFamiliar>(&mut failed, "topics.md humans/familiar", r#"{"level": "new"}"#);
+    check::<pai_msgs::HumanGesture>(&mut failed, "topics.md humans/gestures", r#"{"kind": "raised_hand", "x": 0.5, "y": 0.5, "size": 0.5, "confidence": 0.5, "from": "hand"}"#);
     check::<pai_msgs::HandTrack>(&mut failed, "topics.md humans/hands/tracked", r#"{"x": 0.5, "y": 0.5, "size": 0.5, "open": true, "confidence": 0.5}"#);
     check::<pai_msgs::HandsWanted>(&mut failed, "topics.md humans/hands/wanted", r#"{"wanted": true}"#);
     check::<pai_msgs::HumanPosture>(&mut failed, "topics.md humans/posture", r#"{"window_s": 1, "bad_share": 0.5, "region": "neck"}"#);

@@ -31,6 +31,11 @@
 //! face looks at the lamp, from the mesh's points on the frame's own crop and
 //! the gaze model's patch, on [`gaze_worker`]'s thread after each look, and
 //! the bus says it as that face's `looking`.
+//! With the NPU, [`hands_look`] finds the hands of a person near the lamp
+//! (pai-npu's `palm` and `hand` on the same socket, [`hands`]: crops cut
+//! from the look's frame, kept by neither side past the ask) and
+//! [`gestures`] judges a raised hand from them, said on `humans/gestures`;
+//! never a picture.
 pub mod activity;
 pub mod answered;
 pub mod asd;
@@ -47,6 +52,9 @@ pub mod facing;
 pub mod full_look;
 pub mod gaze;
 pub mod gaze_worker;
+pub mod gestures;
+pub mod hands;
+pub mod hands_look;
 pub mod identity;
 pub mod kept;
 pub mod latest;
