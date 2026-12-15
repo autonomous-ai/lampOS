@@ -263,6 +263,28 @@ class Contracts(unittest.TestCase):
             with self.assertRaises(subprocess.CalledProcessError):
                 selector.main(["--quick"])
 
+    def test_quick_voice_only_links_while_mixed_owners_still_run(self):
+        voice = ("M", ("lampOS/crates/voice/src/lib.rs",))
+        bus = ("M", ("lampOS/crates/bus/src/lib.rs",))
+        tool = ("M", (".github/tools/lampos-promote/tests/workflow.rs",))
+        owners = {"crates/voice": "lamp-voice", "crates/bus": "lamp-bus"}
+        with patch.object(selector, "changes") as changes, patch.object(
+                selector.subprocess, "check_output", return_value="{}"), patch.object(
+                selector, "workspace", return_value=(owners, {})), patch.object(
+                selector.subprocess, "run") as run:
+            changes.return_value = [voice]
+            self.assertEqual(list(selector.quick_tests([])),
+                             [("lampOS", ["-p", "lamp-voice", "--no-run"])])
+            changes.return_value = [voice, bus, tool]
+            selector.main(["--quick"])
+        self.assertEqual([c.args[0] for c in run.call_args_list], [
+            ["cargo", "clean", "--profile", "dev"],
+            ["cargo", "test", "--locked", "-p", "lamp-voice", "--no-run"],
+            ["cargo", "test", "--locked", "-p", "lamp-bus", "--", "--test-threads=1"],
+            ["cargo", "test", "--locked", "--manifest-path",
+             ".github/tools/lampos-promote/Cargo.toml", "--", "--test-threads=1"],
+        ])
+
     def test_quick_commands_keep_workspace_config_and_tool_manifest(self):
         tool = ["--manifest-path", ".github/tools/lampos-promote/Cargo.toml"]
         targets = [("lampOS", ["-p", "lamp-bus"]), (".", tool)]

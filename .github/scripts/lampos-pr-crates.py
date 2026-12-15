@@ -180,6 +180,11 @@ def quick_tests(argv):
         by_dir, _ = workspace(json.loads(raw))
         owners = sorted(name for directory, name in by_dir.items()
                         if any(path.startswith(f"lampOS/{directory}/") for path in paths))
+        # The serial voice suite can exhaust the hosted x86 job (#10894).
+        # Link its tests here and run them on ARM64. Other owners still run.
+        if "lamp-voice" in owners:
+            owners.remove("lamp-voice")
+            yield "lampOS", ["-p", "lamp-voice", "--no-run"]
         if owners:
             yield "lampOS", [arg for name in owners for arg in ("-p", name)]
     if any(path.startswith(".github/tools/lampos-promote/") for path in paths):
@@ -256,11 +261,13 @@ def main(argv):
         targets = list(quick_tests(argv[1:]))
         if not targets:
             print("No changed package. Shared inputs are tested on ARM64.")
+        if any(cwd == "lampOS" for cwd, _ in targets):
+            # Clean once so mixed changes share the same dependency build.
+            subprocess.run(["cargo", "clean", "--profile", "dev"], cwd="lampOS", check=True)
         for cwd, args in targets:
-            if cwd == "lampOS":
-                # Free the hosted runner's Clippy output before linking workspace tests.
-                subprocess.run(["cargo", "clean", "--profile", "dev"], cwd=cwd, check=True)
-            command = ["cargo", "test", "--locked", *args, "--", "--test-threads=1"]
+            command = ["cargo", "test", "--locked", *args]
+            if "--no-run" not in args:
+                command += ["--", "--test-threads=1"]
             print(cwd, *command, flush=True)
             subprocess.run(command, cwd=cwd, check=True)
         return
