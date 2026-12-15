@@ -2110,7 +2110,15 @@ impl Direct {
             }
             Err(error) => Some((End::Failed(error.to_string()), None)),
         };
-        // Its copy on the bus (`brain_bus`): a queue tried, never waited on.
+        // Its copy on the bus (`brain_bus`), told once the lock is let go: a
+        // queue tried, never waited on. Only an end its engine told is the
+        // brain's reply; an end the lamp makes itself (a cancel, an expiry,
+        // a switch) is not copied.
+        enum Told {
+            Reply(TurnKind, &'static str, usize, Duration, u32),
+            Run(TurnKind, Progress),
+        }
+        let mut told = None;
         if let Some(run) = inner.find_mut(agent) {
             let kind = run.kind;
             match ended {
@@ -2132,14 +2140,14 @@ impl Direct {
                         .progress
                         .as_ref()
                         .map_or(0, |progress| progress.tools_done);
-                    crate::brain_bus::reply(self.engine, agent, kind, outcome, bytes, took, tools);
+                    told = Some(Told::Reply(kind, outcome, bytes, took, tools));
                     // A cancel's end stays the one told.
                     run.end.get_or_insert(end);
                 }
                 None => {
                     if let Some(progress) = progress {
                         if crate::brain_bus::run_changed(run.progress.as_ref(), &progress) {
-                            crate::brain_bus::run(self.engine, agent, kind, &progress);
+                            told = Some(Told::Run(kind, progress.clone()));
                         }
                         run.progress = Some(progress);
                     }
@@ -2148,6 +2156,15 @@ impl Direct {
         }
         drop(inner);
         self.changed.notify_all();
+        match told {
+            Some(Told::Reply(kind, outcome, bytes, took, tools)) => {
+                crate::brain_bus::reply(self.engine, agent, kind, outcome, bytes, took, tools)
+            }
+            Some(Told::Run(kind, progress)) => {
+                crate::brain_bus::run(self.engine, agent, kind, &progress)
+            }
+            None => {}
+        }
     }
 
     /// Ends `agent`'s turn: dropped from the queue, or aborted on the

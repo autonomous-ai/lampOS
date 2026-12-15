@@ -5512,15 +5512,6 @@ fn error_code(value: &str) -> &str {
     }
 }
 
-/// One Harness call's journal line, whatever its outcome (proposal L1 and
-/// L2), so a slow or failed call can be found on a lamp and matched to
-/// Harness's own log: `tasks: harness VERB: [machine=M] [agent=A |
-/// agents=N] exit=CODE ms=T [out=B] [what stdout said]`. Ids are their
-/// first [`ID_CHARS`] only ([`short_id`]), and only from where the adapter
-/// put them, never from the ask (`--task` of a `new`, after `--` of a
-/// `reply`). From
-/// stdout only typed things ([`said_of_stdout`]). Never the ask, a
-/// question, an answer, a name or Harness's words.
 /// The call on the bus, after it answered ([`crate::brain_bus::harness_call`]).
 fn mirror_call(args: &[OsString], result: &Result<Reply, RunError>, took: Duration) {
     let (outcome, bytes) = match result {
@@ -5531,6 +5522,15 @@ fn mirror_call(args: &[OsString], result: &Result<Reply, RunError>, took: Durati
     crate::brain_bus::harness_call(args, outcome, bytes, took);
 }
 
+/// One Harness call's journal line, whatever its outcome (proposal L1 and
+/// L2), so a slow or failed call can be found on a lamp and matched to
+/// Harness's own log: `tasks: harness VERB: [machine=M] [agent=A |
+/// agents=N] exit=CODE ms=T [out=B] [what stdout said]`. Ids are their
+/// first [`ID_CHARS`] only ([`short_id`]), and only from where the adapter
+/// put them, never from the ask (`--task` of a `new`, after `--` of a
+/// `reply`). From
+/// stdout only typed things ([`said_of_stdout`]). Never the ask, a
+/// question, an answer, a name or Harness's words.
 fn call_line(args: &[OsString], result: &Result<Reply, RunError>, took: Duration) -> String {
     // Only what comes before `--`: after it are the person's words.
     let named = &args[..args

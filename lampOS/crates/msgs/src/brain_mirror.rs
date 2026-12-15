@@ -32,6 +32,9 @@ pub enum BrainHop {
     HarnessShow,
     HarnessWait,
     HarnessWatch,
+    /// `harness close`: the lamp ends the agent's session (told, or
+    /// cancelled).
+    HarnessClose,
 }
 
 /// A code from a fixed list: 1..32 lowercase letters, digits or underscores.
