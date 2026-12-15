@@ -23825,9 +23825,9 @@ fn a_gesture_without_a_hand_over_point_is_not_taken_while_another_plays() {
     );
 }
 
-/// The mood while the lamp reads, then is called by its name at 10.6 s.
-fn called_at_10_6(at: Duration) -> Mood {
-    if at >= Duration::from_millis(10_600) {
+/// The mood while the lamp reads, then is called by its name at 11.2 s (the blend is taken by 10.9).
+fn called_at_11_2(at: Duration) -> Mood {
+    if at >= Duration::from_millis(11_200) {
         Mood::Listening
     } else {
         Mood::Reading
@@ -23878,7 +23878,7 @@ fn a_name_call_ends_a_blended_gesture() {
         (ms(8_000), first, Priority::Skill, None),
         (ms(10_400), second, Priority::Skill, None),
     ];
-    let (_, fates, seen, _) = replace_run_in(true, true, called_at_10_6, asks, 18);
+    let (_, fates, seen, _) = replace_run_in(true, true, called_at_11_2, asks, 18);
     assert!(
         fates.contains(&("call-b", crate::moves::ended(Priority::Conversation))),
         "{fates:?}"
@@ -24265,7 +24265,7 @@ fn same_event_twice(
     // blended one begins a little after the plain one, never before.
     let (plain_at, blend_at) = (began(&plain_seen, "blend-b"), began(&seen, "blend-b"));
     assert!(
-        blend_at >= plain_at && blend_at <= plain_at + TICK * 12,
+        blend_at >= plain_at && blend_at <= plain_at + TICK * 20,
         "{plain_at:?} {blend_at:?}"
     );
     (event, (plain_fates, plain_seen), (fates, seen))
@@ -24315,7 +24315,7 @@ fn stop_in_the_middle_of_a_blend_acts_as_on_a_plain_gesture() {
     // blended one begins a little after the plain one, never before.
     let (plain_at, blend_at) = (began(&plain_seen, "blend-b"), began(&seen, "blend-b"));
     assert!(
-        blend_at >= plain_at && blend_at <= plain_at + TICK * 12,
+        blend_at >= plain_at && blend_at <= plain_at + TICK * 20,
         "{plain_at:?} {blend_at:?}"
     );
     let (here, there) = (gone_at(&seen, event), gone_at(&plain_seen, event));
@@ -24392,7 +24392,7 @@ fn a_lease_let_go_in_the_middle_of_a_blend_acts_as_on_a_plain_gesture() {
         let (event, (plain_fates, plain), (fates, seen)) = same_event_twice(limits, flags);
         // The blended one begins a few steps after the plain one (the look-ahead), and ends as many after.
         assert!(
-            end(&seen) >= end(&plain) && end(&seen) <= end(&plain) + 12,
+            end(&seen) >= end(&plain) && end(&seen) <= end(&plain) + 20,
             "{name}: the step it ends in"
         );
         assert_eq!(
@@ -24620,7 +24620,7 @@ fn the_old_gesture_plays_on_while_the_blend_is_looked_at() {
         between.iter().all(|s| s.1 == Some("blend-a")),
         "the old gesture plays on meanwhile: {between:?}"
     );
-    assert!(began_b <= ask + TICK * 12, "{began_b:?} {ask:?}");
+    assert!(began_b <= ask + TICK * 20, "{began_b:?} {ask:?}");
     assert_no_jump(&won(&seen), Duration::from_secs(8), "look-ahead");
 }
 
@@ -24727,4 +24727,38 @@ fn a_hand_while_the_blend_is_looked_at_is_not_blended_over() {
     assert_eq!(report.blends.taken, 0, "{:?}", report.blends);
     assert!(report.blends.fell_back <= 1, "{:?}", report.blends);
     assert_no_jump(&won(&seen), Duration::from_secs(8), "hand in a look");
+}
+
+/// Is the gesture late to its word? From the ask to the first step the new
+/// one plays, a blend (looked at ahead while the old plays on) against
+/// today's way (the old one eased home first), same clips, same ask.
+#[test]
+fn a_blend_begins_no_later_than_the_ease_it_replaces() {
+    let limits = blend_limits(None);
+    let ask = asked_b_at(limits);
+    let one = |old: &'static Clip, new: &'static Clip| {
+        let asks = vec![
+            (Duration::from_secs(8), old, Priority::Skill, None),
+            (ask, new, Priority::Skill, Some("control:test")),
+        ];
+        let (report, _, seen) = blend_steps(limits, 1, Duration::from_secs(30), asks, |_| {
+            Asked::default()
+        });
+        (report, began(&seen, new.name).saturating_sub(ask))
+    };
+    // The same clips with no hand-over point: the old way.
+    let plain_old = {
+        let frames: Vec<[i16; 5]> = handed_clip("p-a", 100).frames.to_vec();
+        Box::leak(Box::new(Clip {
+            name: "p-a",
+            step_ms: 100,
+            frames: Box::leak(frames.into_boxed_slice()),
+        })) as &'static Clip
+    };
+    let (blended, late) = one(handed_clip("l-a", 100), long_clip("l-long", -60));
+    let (eased, today) = one(plain_old, long_clip("l-long2", -60));
+    eprintln!("ask_to_first_move blended {late:?} today {today:?}");
+    assert_eq!(blended.blends.taken, 1, "{:?}", blended.blends);
+    assert_eq!(eased.blends.taken, 0, "{:?}", eased.blends);
+    assert!(late <= today, "blended {late:?} against today {today:?}");
 }

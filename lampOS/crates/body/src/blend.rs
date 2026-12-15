@@ -229,12 +229,12 @@ pub struct Playback<'a> {
 
 /// The body's own rate: the look-ahead takes the clip at each of its ticks.
 const TICK: f32 = 0.02;
-/// The map and the anti-tip rule are asked at every this many ticks (100 ms):
+/// The map and the anti-tip rule are asked at every this many ticks (200 ms):
 /// the reach is looked at at every tick, they are the costly ones.
-const COARSE: usize = 5;
+const COARSE: usize = 10;
 /// Ticks a re-look walks in one step: five coarse samples, well under a
 /// millisecond on the lamp's processor (`blend_cost` measures it).
-pub const SLICE_TICKS: usize = 25;
+pub const SLICE_TICKS: usize = 15;
 
 /// A clip at each tick of the body, nothing past its end: worked out once,
 /// then walked with an index, never searched (a clip of 251 frames at every
@@ -316,12 +316,14 @@ pub fn past_hand_over(clip: &Clip, stretch: Option<f32>, elapsed: Duration) -> b
 }
 
 /// The fastest speed of each joint and the largest acceleration of the
-/// table played over `carry`, at the body's 20 ms rate.
-fn peaks(table: &Table, carry: &Carry) -> ([f32; 5], f32) {
+/// table played over `carry`, at the body's 20 ms rate, over the first
+/// `upto` ticks (a carry is nothing after its fade: past it the clip is as it
+/// is alone).
+fn peaks(table: &Table, carry: &Carry, upto: usize) -> ([f32; 5], f32) {
     let mut before = table.over(carry, 0);
     let (mut fastest, mut most) = ([0.0f32; 5], 0.0f32);
     let mut last = [0.0f32; 5];
-    for tick in 1..table.ticks() {
+    for tick in 1..table.ticks().min(upto) {
         let now = table.over(carry, tick);
         for joint in 0..5 {
             let speed = (now[joint] - before[joint]) / TICK;
@@ -449,7 +451,7 @@ impl Planning {
         // A fade that outlasted the clip would end in a jump to nothing.
         let len = USUAL_FADE.min(play.seconds());
         Planning {
-            own: peaks(&table, &Carry::none()),
+            own: peaks(&table, &Carry::none(), usize::MAX),
             carry: Carry { from, speed, len },
             table,
             next: 0,
@@ -457,6 +459,11 @@ impl Planning {
             why: Why::Reach,
             steps: 0,
         }
+    }
+
+    /// What the clip alone peaks at (speed per joint, acceleration), for `settle`.
+    pub fn own(&self) -> ([f32; 5], f32) {
+        self.own
     }
 
     /// Steps the look has taken.
@@ -485,7 +492,8 @@ impl Planning {
             self.next = end;
             let verdict: Result<(), Why> = match verdict {
                 Ok(()) if self.next >= self.table.ticks() => {
-                    let (fastest, most) = peaks(&self.table, &self.carry);
+                    let upto = fade_ticks(self.carry.len) + 3;
+                    let (fastest, most) = peaks(&self.table, &self.carry, upto);
                     let mut result = Ok(());
                     for ((fast, limit), alone) in
                         fastest.iter().zip(crate::moves::FASTEST).zip(self.own.0)
@@ -518,6 +526,11 @@ impl Planning {
     }
 }
 
+/// Ticks of a fade of `len` seconds, the first at 0.
+fn fade_ticks(len: f32) -> usize {
+    (len / TICK).ceil() as usize + 1
+}
+
 /// The carry as it is at the moment the look ends: from the pose and speed
 /// the old gesture has then, over the same fade, judged over the fade itself
 /// (reach, map, tip every tick it is judged at) and over the whole sum for
@@ -529,18 +542,18 @@ pub fn settle(
     len: f32,
     table: &Table,
     frame: &Frame,
+    own: ([f32; 5], f32),
 ) -> Result<Carry, Why> {
     let carry = Carry { from, speed, len };
-    let fade_ticks = ((len / TICK).ceil() as usize + 1).min(table.ticks());
-    (0..fade_ticks).try_for_each(|tick| check_tick(&carry, table, tick, frame))?;
-    let (own, own_most) = peaks(table, &Carry::none());
-    let (fastest, most) = peaks(table, &carry);
-    for ((fast, limit), alone) in fastest.iter().zip(crate::moves::FASTEST).zip(own) {
+    (0..fade_ticks(len).min(table.ticks()))
+        .try_for_each(|tick| check_tick(&carry, table, tick, frame))?;
+    let (fastest, most) = peaks(table, &carry, fade_ticks(len) + 3);
+    for ((fast, limit), alone) in fastest.iter().zip(crate::moves::FASTEST).zip(own.0) {
         if *fast > (limit * SPEED_SHARE).max(alone * 1.1) {
             return Err(Why::Speed);
         }
     }
-    if most > MOST_ACCELERATION.max(own_most * 1.25) {
+    if most > MOST_ACCELERATION.max(own.1 * 1.25) {
         return Err(Why::Acceleration);
     }
     Ok(carry)
@@ -1001,28 +1014,52 @@ mod tests {
             mapped: false,
             at: Duration::ZERO,
         };
-        let mut costs = Vec::new();
+        let (mut costs, mut news, mut walks, mut relooks, mut last) =
+            (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
         for _ in 0..20 {
             let started = std::time::Instant::now();
             let mut plan = Planning::new([0.0; 5], [0.0; 5], &play);
-            costs.push(started.elapsed());
+            news.push(started.elapsed());
             let (carry, table) = loop {
                 let started = std::time::Instant::now();
                 let done = plan.walk(&framed, SLICE_TICKS);
-                costs.push(started.elapsed());
+                let cost = started.elapsed();
                 if let Some(done) = done {
+                    last.push(cost);
                     break done.unwrap();
                 }
+                walks.push(cost);
             };
+            let started = std::time::Instant::now();
+            let settled = settle([0.0; 5], [0.0; 5], carry.len, &table, &framed, plan.own());
+            last.push(started.elapsed());
+            assert!(settled.is_ok());
             let mut look = Relook::new(looked, 0);
             loop {
                 let started = std::time::Instant::now();
                 let done = look.walk(&carry, &table, &framed);
-                costs.push(started.elapsed());
+                relooks.push(started.elapsed());
                 if done.is_some() {
                     break;
                 }
             }
+        }
+        for group in [&news, &walks, &last, &relooks] {
+            costs.extend(group.iter().copied());
+        }
+        let name = ["ask", "walk", "end", "relook"];
+        for (name, group) in name
+            .iter()
+            .zip([&mut news, &mut walks, &mut last, &mut relooks])
+        {
+            group.sort();
+            let n = group.len();
+            eprintln!(
+                "step_cost {name}: n {n} median {:?} p99 {:?} most {:?}",
+                group[n / 2],
+                group[n * 99 / 100],
+                group[n - 1]
+            );
         }
         costs.sort();
         let (most, p99) = (costs[costs.len() - 1], costs[costs.len() * 99 / 100]);

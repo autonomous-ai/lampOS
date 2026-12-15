@@ -8680,6 +8680,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                                     fade.len,
                                     &table,
                                     &fresh,
+                                    plan.look.own(),
                                 ) {
                                     Ok(carry) => {
                                         report.blends.taken += 1;
