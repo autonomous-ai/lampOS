@@ -10,8 +10,9 @@
 # unit's own command line and environment and changes three things: --record on
 # is added; --people and --who-socket become the session's own
 # (/var/lib/pai-eyes/eval-people.json, /run/pai-eyes/eval-who.sock), so a
-# participant never enters the lamp's people; --known-file is left out, so the
-# voice is told no participant's name. It restarts the eyes and waits for the
+# participant never enters the lamp's people, and the voice, asking the lamp's own
+# who socket who is known (#10152), is told no participant's name; --known-file,
+# which units from before the known ask still pass, is left out. It restarts the eyes and waits for the
 # journal to say they are recording. stop removes the drop-in and restarts the
 # eyes on the product's build. status says which is running and the newest
 # recording's counts. The recordings themselves are copied off and deleted from
