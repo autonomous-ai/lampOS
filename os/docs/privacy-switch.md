@@ -615,9 +615,27 @@ without the yes: `pai-skills` takes both out of `humans/faces/tracked`
 before any skill sees it unless the yes file holds a yes (missing or
 unreadable is no; `Faces::for_skills`, the Reviewer-lead's P2 on #7450), and
 takes `felt`, what Mood felt, out of `mood/state` the same way
-(`MoodState::for_skills`, #1671): a smile or someone low starts it. Neither
-`humans/seems` nor `felt` leaves the lamp through the developer kit's bridge,
-yes or no (`pai_msgs::STAYS_ON_THE_LAMP`, `FIELDS_STAY_ON_THE_LAMP`).
+(`MoodState::for_skills`, #1671): a smile or someone low starts it, and no
+skill reads `humans/seems` at all (`NEVER_READ`). Neither `humans/seems` nor
+`felt` is sent to a client of the developer kit's bridge, yes or no
+(`pai_msgs::STAYS_ON_THE_LAMP`, `FIELDS_STAY_ON_THE_LAMP`). A skill that
+reads either, in a trigger or a `[[while]]`
+(`Skill::reads_what_stays_on_the_lamp`; today the feelings skill), says
+less on the topics the bridge serves too (#1671). On `skills/events` it
+never names a trigger, what held one back or why a watch was reset, and a
+run one of its triggers held says only `made: what it did stays on the
+lamp` when it is done; the run's whole line goes to the journal and
+`robot/did`, which stay on the lamp. That run's moves reach the body, and so
+`body/gesture`, as `unnamed`, and its light is asked on `light/request`, and
+said on `light/reached`, as `skill:unnamed`. Still told to a client: the
+skill's name on `skills/events` and its counts on `skills/holds`, and on
+`body/gesture` as a move's source with `PAI_BODY_REQUESTS=on`; the breath's
+period on `light/request`; and the timing (when a run's moves and light
+begin and end, and when it is done), which can tell one feeling from
+another. A
+program deployed through the bridge (`apps/deploy`) runs on the lamp as `lampos` with
+the bus folder, so it can still read either, as it can a person's body sounds
+and what the lamp did; hiding the bus from those programs is still to do.
 The lamp's own parts, such as the voice deciding whether a line was said
 to it, read them on the lamp. [Onboarding](onboarding.md) skips the face
 expression question. The lamp still reads the choice saved by an earlier

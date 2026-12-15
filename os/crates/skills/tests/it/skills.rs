@@ -862,6 +862,14 @@ fn a_skill_reads_and_does_only_what_its_permissions_declare() {
             "\"voice/state\", \"brain/calls\"]",
             "[permissions] topics: brain/calls is never a skill's to read",
         ),
+        // How the near face seems is read on the lamp for Mood and never
+        // sent out (#1671): a skill can send what it reads.
+        (
+            "welcome-back",
+            "\"voice/state\"]",
+            "\"voice/state\", \"humans/seems\"]",
+            "[permissions] topics: humans/seems is never a skill's to read",
+        ),
         (
             "welcome-back",
             "speak = true\n",

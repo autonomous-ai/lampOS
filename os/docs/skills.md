@@ -62,10 +62,12 @@ eyes' `PAI_PRESENCE=on`, [presence.md](presence.md)), `name/heard`,
 `controls/touch`, `controls/gesture`,
 `ears/level`, `ears/sudden`, `air/state`, `schedule/due`, `tasks/status`,
 `body/joint_states`, `body/hand`, `light/state`, `policy/decisions`,
-`robot/pause`, `mood/state` (its `felt`, what the lamp felt, only while the
-face-expressions yes is kept, since a smile or someone low starts it;
-without it `pai-skills` takes `felt` out and the skill gets the rest,
-`MoodState::for_skills`, #1671). A skill never reads `humans/seems`.
+`robot/pause`, `mood/state` (its `felt`, what the lamp felt, only with the
+face-expressions yes, by the same rule as `pitch` and `looking`: a kept yes,
+or no file on a lamp where noticing is on by default, as the product's is;
+a smile or someone low starts it, so without the yes `pai-skills` takes
+`felt` out and the skill gets the rest, `MoodState::for_skills`, #1671).
+A skill never reads `humans/seems` (`NEVER_READ`).
 
 Declared for #6543 (cloud perception), with no publisher yet:
 `humans/doing` (seconds since a drink, eating or a stretch was seen this
@@ -3402,7 +3404,7 @@ core = []       # a core skill's alone (kind = "core"): its core-only grants
   what it lacks: `pai-skills: not loaded: /var/lib/pai/skills/x: not
   permitted: a [[while]] reads voice/state, and voice/state is not in
   [permissions] topics`. A topic in `NEVER_READ` is no skill's to read,
-  whatever it lists (#7267). There are fourteen: `tasks/step`, an agent's
+  whatever it lists (#7267). There are fifteen: `tasks/step`, an agent's
   steps ([tasks.md](tasks.md), "An agent's steps"); `voice/decision`, the
   tools a turn called for what was said; `robot/did`, what the lamp did and
   why (#7757); `voice/exchange`, a turn's exchange with the model, its
@@ -3413,8 +3415,9 @@ core = []       # a core skill's alone (kind = "core"): its core-only grants
   `brain/run` (#10724), which a skill's own `do.task` makes, so a skill
   triggered by them would be triggered by its own runs; the receipts of what
   a skill's runs make, `brain/calls` (its start and its tool calls),
-  `cloud/model_calls`, `brain/cut` and `tasks/approvals`; and `brain/config`,
-  the brain's setup by its files. Since #9211 none of them
+  `cloud/model_calls`, `brain/cut` and `tasks/approvals`; `brain/config`,
+  the brain's setup by its files; and `humans/seems`, how the near face seems,
+  read on the lamp for Mood (#1671). Since #9211 none of them
   carries words on the bus: a step's and an exchange's words go only to
   pai-peek's own socket in monitor mode ([peek.md](peek.md)). The
   steps, decisions and exchanges are shown only on the owner's dev
@@ -10771,6 +10774,21 @@ A once-a-day trigger whose watch is reset after it had begun holding says once
 `<trigger> watch reset after N s: <why>`, where why is `stopped holding: <topic> <field> no longer <value>`
 (or `<field> no longer rising` for a rise), `went silent: nothing held it on <topic> for N s, past its N s`,
 `left its window HH:MM–HH:MM` or `no trusted local moment`. A watch that never held says nothing.
+A skill that reads what stays on the lamp, in a trigger or a `[[while]]`
+(`Skill::reads_what_stays_on_the_lamp`: `mood/state`'s `felt`, as the feelings skill's
+`glad`, `lively` and `low` do), says its triggers `trigger` in these lines, as one with no
+name, says `(held by a condition)` for what held one back, and `what it reads stays on
+the lamp` for a watch reset's why: `skills/events` leaves the lamp through the developer
+kit's bridge, and `low chance dropped` would tell a laptop the lamp felt low (#1671).
+A run one of its triggers held says only `made: what it did stays on the lamp`
+(`pai_skills::HIDDEN_DONE`) on `skills/events` when it is done, its whole line going to
+the journal and `robot/did`; its moves are sent to the body under `unnamed`
+(`pai_skills::UNNAMED`), which `body/gesture` then says, and its light is asked as
+`skill:unnamed`. The same skill's run no trigger held (its owner's by voice, a tool's)
+is said as ever. Its name on `skills/events`, a breath's period on `light/request` and
+the timing of a run are still told (`privacy-switch.md`). Tests:
+`crates/skills/tests/it/felt_unsaid.rs`, and `crates/skills/src/main.rs`'s
+`a_feelings_run_hides_what_it_did_and_a_voice_run_does_not`.
 A due chance any other gate drops or holds back, for every trigger kind,
 says one journal line naming the gate (#2602; on lamp-52e6 two Welcome
 back runs were lost with nothing said): `pai-skills: <skill> not run:
