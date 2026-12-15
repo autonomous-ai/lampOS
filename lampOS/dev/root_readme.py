@@ -31,9 +31,15 @@ ABOUT = """
 | Path | What lives here |
 | --- | --- |
 | [`lampOS/`](lampOS/) | The Rust workspace, runtime services, skills, [developer guide](lampOS/dev/README.md) and deployment files. |
-| [`robots/`](robots/) | Hardware files for each robot. The planned `robots/<id>/robot.toml` file names the robot and lists its parts. |
+| [`robots/`](robots/) | Hardware files and instructions for each robot. |
 | [`goals/`](goals/Goals.md) | Product goals and the measurements used to track them. |
 | [`scripts/imager/`](scripts/imager/) | The Orange Pi image builder. See the [installation guide](lampOS/docs/install.md). |
+
+The planned robot format requires two files per robot.
+
+- `robots/<id>/robot.toml` lists the parts, devices and limits that programs use.
+- `robots/<id>/ROBOT.md` tells the brain who the robot is and how it behaves.
+  It points to `robot.toml` for hardware details.
 
 Read the [architecture](lampOS/docs/architecture.md) to follow a signal from
 sensing to action. The [brain guide](lampOS/docs/brain.md) explains how the
