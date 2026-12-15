@@ -1,9 +1,9 @@
 # Bring lampOS to a new robot in a day
 
-Start with a valid voice profile. Add optional parts one at a time.
-Run commands from the repository root. Use a checkout and robot
-image with the [robot file](https://github.com/autonomous-ai/lampOS/pull/10755),
-[installer](https://github.com/autonomous-ai/lampOS/pull/10776) and checks below.
+Every robot needs two files in `robots/<id>/`. **`robot.toml` gives programs
+the facts. `ROBOT.md` gives the brain its words.** Start with voice and add
+one part at a time. Run commands from the repository root. Use a checkout
+and signed image with the [two-file reader and installer](https://github.com/autonomous-ai/lampOS/issues/10751#issuecomment-7735249433).
 
 ## 1. Check the robot
 
@@ -18,7 +18,7 @@ that the service user can use both at once. Keep the person's mute setting.
 A camera, motors and a light are optional. Voice needs
 live privacy permission for conversation. Add ears for separate listening.
 
-## 2. Describe the parts
+## 2. Write both files
 
 ```sh
 id=desk-bot
@@ -26,21 +26,32 @@ mkdir -p "robots/$id"
 cat > "robots/$id/robot.toml" <<'TOML'
 id = "desk-bot"
 name = "Desk Bot"
-describe = "You sit on a desk. You can listen and speak."
 [voice]
 TOML
+cat > "robots/$id/ROBOT.md" <<'WORDS'
+You are Desk Bot, a quiet desk companion. Listen until the person finishes speaking. Answer briefly and ask a question only when you need clarification.
+
+See robot.toml for my parts.
+WORDS
 ```
 
-Start in a new folder. Use at most 64 KiB of UTF-8. Put all
-top-level fields before the tables. A table declares a part even when empty. Leave
-absent parts out. Omitted device settings use defaults. Use the audio
-names from step 1 when the defaults don't fit.
+Start in a new folder. In **ROBOT.md**, say who the robot is, what it
+can do and how it should behave. Write plain UTF-8, up to 4,096 bytes
+including whitespace. End with the pointer shown above. Keep device
+settings, limits and parts lists out of the prose.
+
+Voice adds the parts list from the tables at startup. Agents get the
+same words and the path to the facts. For Lamp, keep the standalone copy
+at `lampOS/deploy/robots/lamp/ROBOT.md` byte-for-byte identical to `robots/lamp/ROBOT.md`.
+
+In **robot.toml**, put the top-level fields before any table. Use up to
+64 KiB of UTF-8. Each part table declares that part, even when empty.
+Omit absent parts. Use the names from step 1 to override audio defaults.
 
 | Field or table | What to put there |
 | --- | --- |
 | `id` | Match the folder. Start with a lowercase letter or digit. Use lowercase ASCII letters, digits, hyphens and underscores. |
 | `name` | The robot's display name. Keep “Hey Lamp” until its wake word is trained. |
-| `describe` | Tell the brain what this body can do in one or two sentences, 1–512 characters. |
 | `schema` | Optional. Defaults to `1`, the only supported version. |
 | `[voice]` | Required. `microphone` and `speaker` are ALSA names. |
 | `[ears]` | `device` selects the listening input. |
@@ -53,7 +64,7 @@ names from step 1 when the defaults don't fit.
 | `[limits]` | Named finite numbers. Define units and enforce each bound in the body program. This table adds no part. |
 
 Quote text values and keep them nonblank. Unknown fields fail validation.
-Skip separate parts lists and v1 persona files.
+Keep the description in `ROBOT.md`. Remove any old `describe` field.
 
 ## 3. Give motors one owner
 
@@ -94,12 +105,14 @@ ending in `/`. Set `id` to your robot folder name in the same shell.
 sudo lamp-update install --channel-url "${CHANNEL_URL:?set CHANNEL_URL}" \
   --robot "robots/$id/robot.toml"
 sudo cmp "robots/$id/robot.toml" /etc/lampOS/robot.toml
+sudo cmp "robots/$id/ROBOT.md" /etc/lampOS/ROBOT.md
 ls -1 /etc/lampOS/parts/
 ```
 
-Expect one empty marker per part, just `voice` for Desk Bot. Startup uses
-these markers. Reinstall with the same file to repair an interrupted install
-or remove stale markers. Without `--robot`, install keeps the current file
+The installer reads both files from the same folder. Expect one empty
+marker per part, just `voice` for Desk Bot. Startup uses these markers.
+Reinstall with the same pair to repair an interrupted install
+or remove stale markers. Without `--robot`, install keeps the current pair
 or defaults to Lamp on a new machine.
 
 A voice marker selects the service. It cannot grant microphone access.
@@ -121,7 +134,7 @@ starting the robot. Setting `program` alone launches nothing.
 
 Run this in the full checkout before installation. The
 [profile tests](https://github.com/autonomous-ai/lampOS/pull/10759) read
-every robot file. The [virtual robot check](https://github.com/autonomous-ai/lampOS/pull/10787)
+each pair. The [virtual robot check](https://github.com/autonomous-ai/lampOS/pull/10787)
 checks markers, health, skills and a reply offline in CI. It simulates
 voice and the microphone lease. Hardware and privacy still need live checks.
 
@@ -143,7 +156,9 @@ Confirm one audible answer.
 
 ## 6. Try the two examples
 
-**Reachy Mini Wireless.** Follow the [Reachy installer guide](https://github.com/autonomous-ai/lampOS/blob/313b72960ad4cde0812d1d96710502f35f5446dc/robots/reachy-mini/INSTALL.md)
+**Reachy Mini Wireless.** `ROBOT.md` tells Reachy how to express a reply
+with a nod or tilt. `robot.toml` selects the camera and body program.
+Follow the [Reachy installer guide](https://github.com/autonomous-ai/lampOS/blob/313b72960ad4cde0812d1d96710502f35f5446dc/robots/reachy-mini/INSTALL.md)
 on Pollen's Debian 13 arm64 image. Prepare its matching tools, wheels,
 signed channel and trusted key. Stop `lampos.target` before reinstalling.
 
@@ -157,13 +172,13 @@ the Pi camera wait for Pollen to release them. Complete setup before
 starting `lampos.target`. Expect `voice`, `ears`, `eyes` and `body`.
 Run step 5 and check that sleep interrupts a gesture.
 
-**Unitree Go2-W.** For now, stop after the profile test for
-`robots/unitree-go2w/robot.toml`. It declares just `[voice]`. Verify the developer
+**Unitree Go2-W.** In `robots/unitree-go2w/`, `ROBOT.md` tells the robot
+to stay put and help by talking. `robot.toml` declares just `[voice]`.
+Stop after validating both files for now. Verify the developer
 dock's Linux image and board. [Unitree](https://www.unitree.com/mobile/go2-w/) lists
 several options including the Jetson Orin NX. Prove simultaneous audio
 and live privacy handling on the dock, even with a USB speakerphone.
-Built-in audio access and Go2
-camera calls still need [Go2-W verification](https://github.com/autonomous-ai/lampOS/issues/10751#issuecomment-7731213557).
+Built-in audio access and Go2 camera calls still need [Go2-W verification](https://github.com/autonomous-ai/lampOS/issues/10751#issuecomment-7731213557).
 Leave motion disabled. Before adding a body, require an explicit request
 for every move, enforced speed and distance caps, obstacle protection,
 a stop on lost contact and an independent emergency stop that always wins.
