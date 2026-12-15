@@ -2772,25 +2772,11 @@ thay đổi: không đọc từ nào của câu nói. Sau đó, trong code
   không có câu hoàn tác; nó không bao giờ được chạy lại trong lượt. Nếu
   việc tắt lại thất bại thì nó vẫn bật: `made_turn::not_run_left_on`, nó đã
   không chạy, vì sao, và câu hoàn tác.
-- **Chỉ nói đã tắt hay đã bật lại sau lời gọi đã làm việc đó** (dòng thử
-  của #7562 trên lamp-9adf, 18/11 lúc 10:57: "Lamp, turn off my bitcoin
-  price skill." không tìm thấy gì gần btc price và đưa ra các kỹ năng của
-  họ, và mô hình, không gọi lần hai, nói "Bitcoin price is already off"
-  trong khi nó đang bật). Trên tuyến thứ hai, sau khi câu trả lời của một
-  lời gọi tắt/bật `make_skill` đưa ra `candidates`
-  (`made_turn::unchosen_note`), lời của vòng kế tiếp được giữ tới cuối vòng
-  (`Queue::choice_held`). Vòng có lời gọi thì nói lời đó như khi nó đến;
-  vòng không có lời gọi thì không nói, và mô hình được hỏi thêm một lần với
-  một ghi chú mở đầu bằng `made_turn::UNCHOSEN_OPENS` ("(Not said: you
-  answered with no call ..."): chưa có gì được tắt (hay bật), mỗi kỹ năng
-  trong candidates hiện đang bật (hay tắt), không bao giờ nói một kỹ năng
-  đã tắt hay đã tắt rồi (đã bật hay đã bật lại), gọi `make_skill` ngay với
-  cùng việc đó và tên nếu có kỹ năng là cái họ muốn, nếu không thì nói
-  không tìm thấy cái nào như vậy; các candidates được nêu lại. Lời của vòng
-  đó sau đó được nói như khi nó đến; không bao giờ có vòng thứ ba cho việc
-  này. Một lời gọi đã tắt/bật được (`made_turn::turned`) không giữ gì. Chọn
-  candidate nào, nếu có, vẫn do mô hình phán đoán. Chỉ tốn thêm một vòng
-  chat, và chỉ khi vòng như vậy trả lời mà không có lời gọi.
+- **Chọn kỹ năng theo tên** (#7562). Khi tên không khớp, `make_skill` có
+  thể trả về `candidates` gồm tên và mô tả từng kỹ năng. Kết quả này chưa
+  thay đổi trạng thái nào. Mô hình có thể gọi `make_skill` với `turn_off`
+  hoặc `turn_on` và tên phù hợp rồi báo kết quả. Nếu không có kỹ năng nào
+  phù hợp, mô hình có thể nói rõ điều đó. Hệ thống không bắt buộc thử lại.
 - **Kỹ năng vừa tạo, hoặc vừa tắt/bật** (#7660: trên lamp-9adf, bản
   stock 14060, 18/11, sau khi tạo "water reminder", câu "Turn off the skill
   you just made." được trả lời "I found no skill of yours with a name like
