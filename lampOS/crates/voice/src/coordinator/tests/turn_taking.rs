@@ -2066,7 +2066,6 @@ fn a_tail_after_a_confident_pause_is_let_in_and_cuts_the_line() {
             probability: Some(0.91),
             fallback: None,
             verdict: None,
-            call_wait_ms: None,
             short_asks: 0,
             speech_ms: None,
             rechecked_from: None,

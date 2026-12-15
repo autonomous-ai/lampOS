@@ -3381,7 +3381,7 @@ const TURNED_ROUND: &[&str] = &[
 /// make under way ([`declined_over_speech`]), in place of the stop's line.
 pub const WONT_MAKE_LINE: &str = "Okay, I won't make it.";
 
-/// A stop said over the lamp's answer (`LAMP_SPOKEN_STOP_ENDS`) in
+/// A stop said over the lamp's answer (`voice stop`) in
 /// `request` whose words decline the newest voice make under way
 /// ([`takes_back`]), by its asker or the owner: dropped as the model's no
 /// is ([`making_answered`]), never put on. Whether it was (#7912, First on

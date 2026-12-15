@@ -676,8 +676,6 @@ struct Setup {
     seconds: u64,
     script: Script,
     service: Service,
-    /// `LAMP_CUT_KEEPS_NAME=on` (#782).
-    cut_keeps_name: bool,
     /// follows on (#829).
     follows_on: bool,
     /// The speaker says what it played out and retires each answer's last
@@ -720,7 +718,6 @@ impl Setup {
             seconds,
             script,
             service,
-            cut_keeps_name: false,
             follows_on: false,
             retires: false,
         }
@@ -813,7 +810,6 @@ impl Setup {
             end_silence_blocks: self.end_silence_blocks,
             early_end_blocks: self.early_ms.map(|ms| ms / 10),
             early_finalize: false,
-            call_takes_next: false,
             faint_level: None,
             provider,
             capture,
@@ -833,8 +829,6 @@ impl Setup {
             playout_start: PlayoutStart::new(350).unwrap(),
             fixture_at_ms: None,
             endpoint: None,
-            call_wait_blocks: None,
-            cut_keeps_name: self.cut_keeps_name,
             asker_first: crate::asker_first::Mode::Off,
             follows_on: self.follows_on,
             paused: Box::new(|| false),
@@ -1206,7 +1200,6 @@ fn speech_resumed_at_three_tenths_under_the_lamps_duplex_policy() {
             seconds: 6,
             script: name_then_question,
             service: Service::answering_after(900),
-            cut_keeps_name: false,
             follows_on: false,
             retires: false,
         },
@@ -1956,56 +1949,6 @@ fn name_window_question_then_over_the_answer(block: u64) -> f32 {
     }
 }
 
-/// With `LAMP_CUT_KEEPS_NAME=on` and no end sent early, as lamp-4ace runs
-/// (the follow-up to #809): the question goes on with the name the window
-/// cut it from, and "stop" over the answer that is played is cutting in,
-/// and does not. Without the switch no admission says it goes on.
-#[test]
-fn a_question_after_the_window_ended_its_name_goes_on_and_cutting_in_does_not() {
-    let _one = one_session();
-    let run = |cut_keeps_name| {
-        Setup {
-            cut_keeps_name,
-            ..Setup::lamp(
-                None,
-                8,
-                name_window_question_then_over_the_answer,
-                Service::answering_after(300),
-            )
-        }
-        .run_with_privacy_tolerance()
-    };
-    let continues = |session: &Session| -> Vec<bool> {
-        session
-            .events("input_admitted")
-            .iter()
-            .map(|row| row.get("continues") == Some(&Value::Bool(true)))
-            .collect()
-    };
-    let on = run(true);
-    on.ok();
-    on.summary("with the switch: Hey Lamp, 0.7 s, the question, stop", 480);
-    assert_eq!(continues(&on), [false, true, false]);
-    // The answer to the question was being played when "stop" began.
-    let answered = on
-        .seen
-        .first_played(FIRST_ANSWER + 1)
-        .expect("the answer to the question");
-    assert!(answered < on.seen.block(450));
-    assert_eq!(on.outcomes()[..2], ["user_interrupted", "user_interrupted"]);
-
-    let off = run(false);
-    off.ok();
-    assert_eq!(continues(&off), [false, false, false]);
-    assert!(
-        off.events("input_admitted")
-            .iter()
-            .all(|row| row.get("continues").is_none())
-    );
-}
-
-/// A question from block 100 to 200, then another from 1550 to 1650: about
-/// 12 s after the answer to the first finishes playing.
 fn question_then_one_twelve_seconds_on(block: u64) -> f32 {
     if (100..=200).contains(&block) || (1550..=1650).contains(&block) {
         SPEECH

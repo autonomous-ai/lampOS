@@ -31,10 +31,7 @@ pub trait Services: Send + Sync + 'static {
     /// The answer to `messages`, as it is written; a failure to connect is
     /// the stream's first item.
     fn chat(&self, messages: Vec<Message>) -> BoxStream<'static, net::Result<ChatEvent>>;
-    /// [`Self::chat`], told only the lamp's functions named in `only`, for
-    /// a held line's calls done though its answer is held
-    /// ([`crate::attention::DONE_THOUGH_HELD`]); never narrowed further.
-    /// None, from services that cannot.
+    /// Chat with just the named tools. An empty list requests words only.
     fn chat_only(
         &self,
         messages: Vec<Message>,

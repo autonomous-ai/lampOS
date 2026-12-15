@@ -1672,7 +1672,6 @@ fn run_in(script: Script, trace: &mut SessionState) -> Run {
         end_silence_blocks: None,
         early_end_blocks: None,
         early_finalize: false,
-        call_takes_next: false,
         faint_level: None,
         speaker: spawn("speaker"),
         capture: spawn("capture"),
@@ -1691,8 +1690,6 @@ fn run_in(script: Script, trace: &mut SessionState) -> Run {
         playout_start: PlayoutStart::default(),
         fixture_at_ms: None,
         endpoint: None,
-        call_wait_blocks: None,
-        cut_keeps_name: false,
         asker_first: crate::asker_first::Mode::Off,
         follows_on: false,
         paused: Box::new({

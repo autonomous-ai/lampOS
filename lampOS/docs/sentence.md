@@ -12,7 +12,10 @@ Directed replay can still measure separate endpoint profiles.
   blocks. It includes a 300 ms base, up to 300 ms extra for a quiet opening
   and 200 ms before detected speech within that same buffer. A pause or
   missing evidence limits extension. A new request never replays audio from
-  a cut or unanswered request.
+  a cut or unanswered request.  Pre-roll begins after the last closed utterance.
+  A name alone is its own turn. The next request inherits no words, audio
+  or start time. Admission uses 15 seconds from an unanswered call or
+  20 seconds from the last audible reply.
 - PlaybackMask compares capture with the render reference. Matched playback
   becomes silence before recognition, preserving timing. Overlapping speech
   passes through. Unknown evidence cannot extend history. Confirmation uses

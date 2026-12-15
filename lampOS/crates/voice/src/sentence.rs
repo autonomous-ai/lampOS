@@ -10,7 +10,6 @@ pub(crate) fn configure(options: &mut DirectedOptions) {
         options.endpoint = Endpoint::SmartTurnFast;
         options.end_silence_blocks = Some(60);
         options.endpoint_commit_blocks = None;
-        options.call_wait_blocks = None;
     }
 }
 
@@ -136,11 +135,11 @@ mod tests {
     fn duplex_service_has_no_second_wait() {
         let mut options = DirectedOptions {
             turn_taking: TurnTaking::Duplex,
-            call_wait_blocks: Some(200),
+            endpoint_commit_blocks: Some(200),
             ..Default::default()
         };
         configure(&mut options);
-        assert_eq!(options.call_wait_blocks, None);
+        assert_eq!(options.endpoint_commit_blocks, None);
         assert_eq!(options.end_silence_blocks, Some(60));
         assert_eq!(options.endpoint, Endpoint::SmartTurnFast);
     }

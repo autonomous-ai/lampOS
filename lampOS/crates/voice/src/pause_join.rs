@@ -113,7 +113,6 @@ mod tests {
             probability: Some(0.98),
             fallback: None,
             verdict: None,
-            call_wait_ms: None,
             short_asks: 0,
             speech_ms: None,
             rechecked_from: None,

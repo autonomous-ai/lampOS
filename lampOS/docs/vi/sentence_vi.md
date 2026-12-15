@@ -12,6 +12,10 @@ Có thể đo các cấu hình khác khi phát lại trong thử nghiệm.
   300 ms cơ bản, tối đa 300 ms thêm cho lời mở đầu nhỏ và 200 ms trước
   tiếng nói. Khoảng lặng hoặc thiếu bằng chứng hạn chế việc lấy thêm âm thanh.
   Lượt mới không phát lại âm thanh của lượt bị cắt hoặc chưa được trả lời.
+  Bộ đệm chỉ lấy âm thanh sau khi lượt trước kết thúc. Lời gọi tên là một
+  lượt riêng. Yêu cầu sau có lời, âm thanh và mốc bắt đầu riêng. Hệ thống
+  nhận yêu cầu trong 15 giây từ lời gọi chưa được trả lời hoặc 20 giây từ
+  lời đáp gần nhất đã phát ra.
 - PlaybackMask so sánh âm thu với âm đang phát. Hệ thống thay tiếng vọng
   đã xác định bằng khoảng lặng trước khi nhận dạng, giữ nguyên thời gian và
   lời người nói xen vào. Khi xác nhận, hệ thống không xóa từ trong bản chép.

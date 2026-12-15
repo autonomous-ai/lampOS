@@ -332,9 +332,6 @@ pub struct Settings {
     pub watch: bool,
     /// Typed local recording offers for an explicitly spoken request.
     pub requested_audio: bool,
-    /// The person may put the lamp to sleep by voice
-    /// ([`crate::sleep_asked`], `LAMP_SLEEP_ASKED=on`, #3748).
-    pub sleep_asked: bool,
     /// The owner may turn seen activity on by voice, and anyone off
     /// ([`crate::seen_yes`], #6543).
     pub seen_activity: bool,
@@ -416,11 +413,6 @@ pub fn arguments_from_environment() -> Vec<String> {
             .as_deref(),
     ));
     flags.extend(crate::requested_audio::arguments_from_environment());
-    flags.extend(crate::sleep_asked::arguments(
-        std::env::var(crate::sleep_asked::ENVIRONMENT)
-            .ok()
-            .as_deref(),
-    ));
     flags.extend(crate::without_a_tool::arguments(
         std::env::var(lamp_msgs::SHUTDOWN_SWITCH).ok().as_deref(),
     ));
@@ -656,12 +648,6 @@ pub fn take(flags: &[String]) -> std::io::Result<(Settings, &[String])> {
         && flag == crate::requested_audio::FLAG
     {
         settings.requested_audio = true;
-        flags = rest;
-    }
-    if let [flag, rest @ ..] = flags
-        && flag == crate::sleep_asked::FLAG
-    {
-        settings.sleep_asked = true;
         flags = rest;
     }
     if let [flag, rest @ ..] = flags
@@ -1110,7 +1096,7 @@ fn core_tools_within(settings: &Settings, bound: usize, described: usize) -> Vec
     if settings.watch {
         tools.extend(crate::watches::tools());
     }
-    if settings.sleep_asked {
+    if crate::barge_in::can_sleep(settings.head) {
         tools.push(crate::sleep_asked::tool());
     }
     if settings.seen_activity {
@@ -1503,7 +1489,7 @@ pub fn route(settings: &Settings, name: &str) -> Route {
             .map_or(Route::Nobody, Route::Services);
     }
     if crate::sleep_asked::is_tool(name) {
-        return if settings.sleep_asked {
+        return if crate::barge_in::can_sleep(settings.head) {
             Route::Sleep
         } else {
             Route::Nobody
@@ -4085,7 +4071,6 @@ mod tests {
     #[test]
     fn with_every_switch_on_the_voices_own_functions_are_a_list_the_link_takes() {
         let settings = Settings {
-            sleep_asked: false,
             seen_activity: false,
             seen_posture: false,
             seen_voice_offer: false,
@@ -4442,7 +4427,6 @@ mod tests {
         assert_eq!(
             settings,
             Settings {
-                sleep_asked: false,
                 seen_activity: false,
                 seen_posture: false,
                 seen_voice_offer: false,
@@ -7195,13 +7179,11 @@ mod tests {
     fn go_to_sleep_is_the_voices_own_and_says_its_line_or_not_now() {
         let untouched = ["--session".to_owned(), "7".to_owned()];
         let mut flags = crate::requested_audio::arguments_from_environment();
-        flags.extend(crate::sleep_asked::arguments(Some("on")));
         flags.extend(untouched.clone());
-        let (on, rest) = take(&flags).unwrap();
-        assert!(on.sleep_asked);
+        let (mut on, rest) = take(&flags).unwrap();
+        on.head = crate::without_a_tool::Head::Sleep;
         assert_eq!(rest, untouched);
         let (off, _) = take(&untouched).unwrap();
-        assert!(!off.sleep_asked);
         let named = |settings: &Settings| {
             core_tools(settings)
                 .iter()
