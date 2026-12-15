@@ -18,5 +18,6 @@ Các bước gồm gọi đèn, đặt hẹn giờ, hỏi tiếp sau khi phát x
 trong phòng sau 21 giây, ngắt lời, yêu cầu dừng, xác nhận một lần và phát lời nhắc
 đúng mã hẹn giờ. Lệnh dừng dùng tình huống nói chồng riêng. Cổng xác nhận dùng
 lời đọc lại và câu đồng ý đã ghi nhận, không gửi tin nhắn. Trình kiểm thử chuyển
-lời nhắc đến hạn cho Voice. Phép thử không đo độ trễ của micrô và loa thật hay
+hẹn giờ cho Voice đúng hạn theo đồng hồ ảo, kiểm tra câu báo hết giờ, âm thanh
+và trạng thái hoàn tất. Phép thử không đo độ trễ của micrô và loa thật hay
 kiểm tra toàn bộ trình giám sát thiết bị.

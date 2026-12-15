@@ -18,5 +18,6 @@ a call, a timer tool, a follow-up 19 seconds after playback, room speech after
 21 seconds, an interrupted stream, a spoken stop, one-use consent and reminder
 audio for the same timer ID. The stop uses a separate overlap fixture. The
 consent gate uses the observed read-back and yes without sending a message.
-The driver delivers the pending reminder to Voice. This covers neither live
+The driver delivers the pending timer to Voice at its virtual deadline and checks
+the fixed timer wording, audio and completion. This covers neither live
 microphone and speaker timing nor the full device supervisor.

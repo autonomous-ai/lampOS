@@ -321,14 +321,31 @@ async fn rebuild_conversation() {
     let words = tokio::time::timeout(Duration::from_secs(10), due(&root, timer))
         .await
         .expect("no schedule/due");
-    engine.submit(reminder(10, &words));
+    // Deliver at the virtual deadline. Unknown lateness requires a model
+    // turn, whereas a single on-time timer uses the product's fixed line.
+    engine.submit(ProviderInput::Reminder {
+        request: 10,
+        session: 1,
+        privacy_generation: 1,
+        text: words.clone(),
+        late: false,
+        late_by_ms: Some(0),
+        also: Vec::new(),
+        again: false,
+        ids: Vec::new(),
+        timer: true,
+    });
     let ring = turn(&mut engine).await;
-    assert!(
-        ring.iter().any(|s| s.starts_with("audio:"))
-            && ring
-                .iter()
-                .any(|s| s.starts_with("said:") && s.contains(&words)),
-        "{ring:?}"
+    let line = format!("{} {words}", crate::language::ring_words(None, true));
+    assert_eq!(
+        ring,
+        [
+            "started:10".to_owned(),
+            format!("said:{line}"),
+            format!("audio:{}", line.len()),
+            "generated".into(),
+            "complete".into(),
+        ]
     );
     report(
         "reminder",
