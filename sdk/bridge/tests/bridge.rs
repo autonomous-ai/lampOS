@@ -909,6 +909,45 @@ async fn no_client_publishes_on_what_stays_on_the_lamp() {
     }
 }
 
+/// What Mood felt stays on the lamp though its state leaves it (#1671,
+/// `pai_msgs::FIELDS_STAY_ON_THE_LAMP`): a client subscribed to
+/// `mood/state` gets the kept value and a new one with every other field,
+/// and never `felt`.
+#[tokio::test]
+async fn what_mood_felt_never_reaches_a_client() {
+    let felt = |n: u64| json!({"energy": 0.4, "warmth": 0.6, "n": n, "felt": {"kind": "low", "until_us": 9}});
+    let lamp = Lamp::start(|bus, _| {
+        let mut state = bus
+            .publisher(pai_msgs::MoodState::TOPIC, Kind::Latest, "mood")
+            .unwrap();
+        state.publish_json(1, &felt(1)).unwrap();
+    })
+    .await;
+    let mut client = Client::connect(&lamp).await;
+    client.channel(pai_msgs::MoodState::TOPIC).await;
+    client.subscribe(1, pai_msgs::MoodState::TOPIC).await;
+    assert_eq!(
+        client.data(1).await,
+        json!({"energy": 0.4, "warmth": 0.6, "n": 1}),
+        "the kept value, without felt"
+    );
+    let mut state = lamp
+        .bus
+        .publisher(pai_msgs::MoodState::TOPIC, Kind::Latest, "mood")
+        .unwrap();
+    let until = Instant::now() + WAIT;
+    let mut seen = json!(null);
+    while seen["n"] != json!(2) && Instant::now() < until {
+        state.publish_json(2, &felt(2)).unwrap();
+        if let Ok(Event::Data { payload, .. }) =
+            tokio::time::timeout(Duration::from_millis(100), client.next()).await
+        {
+            seen = payload;
+        }
+    }
+    assert_eq!(seen, json!({"energy": 0.4, "warmth": 0.6, "n": 2}));
+}
+
 /// A topic of the lamp's own catalogue that isn't on the bus yet (after a
 /// boot, or a part that is off) is never declared for a client's ask:
 /// pai-bus has no undeclare, so the part's own publisher would be refused

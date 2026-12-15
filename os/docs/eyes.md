@@ -3811,7 +3811,9 @@ the lamp never says how anyone looks (#1671; the first builder's 14:04).
   measure).
 - **Said:** with `PAI_BUS=on`, each read on `humans/seems`
   (`pai_msgs::HumanSeems`, good for 5 s): a kind and a confidence only.
-  No name, print or picture is kept or said. With no face near, nothing is
+  No name, print or picture is kept or said. The topic stays on the lamp
+  (`pai_msgs::STAYS_ON_THE_LAMP`, #1671): the developer kit's bridge never
+  lists or forwards it, and no skill reads it. With no face near, nothing is
   said, and a reader treats no fresh value as not known.
 - **Only with the lamp's yes, for everyone it sees** (the reviewer-lead's
   P2 on #2872), kept
