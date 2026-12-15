@@ -95,9 +95,12 @@ the first yes and close it on a no or when no yes has come for 1.5 s. A mute
 (the switch, the button or a head put to sleep) tells the eyes no at once, as
 the voice's conversation ends and before anything is written about it, and so
 does any other end of that conversation (a fault, a stop): the camera closes
-on the mute, not 1.0 to 1.5 s after it (#1802). The no is one datagram to the
-eyes' subscriber that the voice never waits on, sent once; with no eyes
-listening it is nothing. The journal marks it with `lamp-voice: the eyes are
+on the mute, not 1.0 to 1.5 s after it (#1802). The no is a datagram to the
+eyes' subscriber that the voice never waits on, said at once and again twice,
+10 ms apart, from a thread of the voice's own, so one lost on a full queue
+still closes the camera at once; anything the voice says meanwhile (a yes, a
+receipt's ask) stops the repeats, so no no ever follows a newer yes. With no
+eyes listening it is nothing. The journal marks it with `lamp-voice: the eyes are
 told no at once: software mute` (or `head sleep`, `physical mute (privacy
 event)`, `physical mute (privacy gate)`), and the eyes' own `lamp-eyes:
 camera closed: not permitted` marks the camera shut. A voice service killed
@@ -4732,10 +4735,12 @@ published. A blocked open is not interrupted; it is closed when it returns.
 The voice's grant (`voice/camera_permit`) is heard all the while by a thread
 of its own (`crates/eyes/src/permit.rs`), whose subscriber passes over every
 datagram not from `lamp-voice.service` run as root ("When the camera is
-open"). Each yes counts from when it
-arrived, not from when the eyes read it: a renewal that came early in a long
-open and was the last one has run out by the time the open returns, and does
-not keep the camera open. Each open and each failed one is logged
+open"). Each yes counts from when the voice gave it, by its header's stamp
+on this boot's monotonic clock (`permit::given_at`; from its arrival for a
+header that names no such clock), not from when it arrived or the eyes read
+it: a yes that waited in a queue has aged all that while, and a renewal that
+came early in a long open and was the last one has run out by the time the
+open returns, and does not keep the camera open. Each open and each failed one is logged
 with how long it took: about 50 ms on lamp-52e6.
 
 To look at one JPEG file without a camera:

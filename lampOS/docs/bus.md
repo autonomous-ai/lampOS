@@ -376,14 +376,22 @@ features that carry the vision sockets onto topics, F1):
   group member can write.
 - **Linux only.** Elsewhere the kernel names no sender, so such a subscriber
   takes nothing. A test names each sender itself in the kernel's place
-  (`Bus::subscribe_from_naming`); a lamp's part never does.
+  (`Bus::subscribe_from_naming`, only with the bus's `test-seam` feature,
+  which only tests turn on); a lamp's part never can.
 - **What it can't stop**, as for any caller check (#10557): a child process
   in an allowed unit's cgroup, a same-user process that can trace an allowed
   one, and root. A sender that has exited before its datagram is read names
   no unit and is refused. The subscriber's unit must not set
   `ProtectProc=invisible`, or no sender is named. Any group member can still
-  delete a subscriber's socket file, which is a denial of service, not a
-  read, as before.
+  deny the topic to its subscriber, as on any topic: delete the subscriber's
+  socket file, or bind 64 live subscribers first, the most a publisher sends
+  to (`MOST_SUBSCRIBERS`; past them "the rest get nothing", said once in the
+  publisher's journal, as `lamp-voice: the camera's grant: …` for the
+  camera's). On `voice/camera_permit` either keeps the camera shut, never
+  open: a denial of service, not a grant or a read. Bounding it needs the
+  publisher to know who listens, which a datagram's connect doesn't say:
+  closed topics (F2, #10152's plan), whose publisher names each reader by
+  the kernel before it sends, are where it closes.
 - **The cost** is one small `/proc` read per datagram, on top of the
   `recvmsg`: `voice/camera_permit`'s two a second.
 
