@@ -9,3 +9,4 @@ c7672489157	/run/lampos-voice/look.jpg	own	the voice's still for a look, read on
 c7672489157	/run/lampos-voice/look.jpg.new	own	look.jpg's file written beside it at 0600 and renamed over it (the PM, 13 Dec 12:49Z)
 c7691466550	/run/lampos-memory/forget.sock	keep	Private deletion service for the owner and the lampos group (0660), with numeric call events in #10554 (PM ruling #10152 c7691466550)
 c7688637392	/run/lampos-npu/faces.sock	keep	a service, not a stream: lamp-npu's per-look ask for lamp-eyes alone (PM ruling #9075 c7688637392)
+c7722683408	/run/lampos-eyes/permit.sock	keep	a service with a caller check, the camera's privacy gate (#10556; PM ruling #9075 c7722683408)
