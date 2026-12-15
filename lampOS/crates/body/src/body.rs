@@ -7207,6 +7207,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // offsets it has the five joints at; and steps left of the allowance a
     // gesture is given.
     let mut playing: Option<(&'static Clip, Duration)> = None;
+    // The arm's lead while a move plays (`crate::lead`).
+    let mut arm_lead = crate::lead::Lead::default();
     let mut pending: Option<(&'static Clip, Duration)> = None;
     // Who asked for the gesture playing and the one waiting (weighed
     // against each other only under `Limits::arbitration`), each priority with the name its asker gave (the
@@ -8945,6 +8947,52 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             asleep = [false; 3];
             for (goal, offset) in arm_goals.iter_mut().zip(&gesture_now[3..]) {
                 *goal = (f32::from(*goal) + offset).round().clamp(0.0, 4_095.0) as u16;
+            }
+        }
+        // The lead (`crate::lead`): a clip asked for, over a standing arm nothing holds, leads the shoulder and the elbow by the sag a
+        // rise leaves, so it arrives; gone at once for a hand, a stop, a let-go, a fold or a rise, held for one missed reading (a
+        // drop of 40 counts in a 20 ms step would be a jerk of our own making), and eased out once the clip ends. "Up" is from the
+        // folded count toward the stand count, as `STAND_EASE` reads it, not always the larger one. Laid over the goals here, before
+        // the anti-tip rule and the reach map judge them, so both see the goal as it is written.
+        {
+            let cut = !(standing.is_some()
+                && !slumped
+                && !arm_rests
+                && stand >= 1.0
+                && stand_velocity == 0.0
+                && stalls[3..].iter().all(|stall| stall.hold.is_none()));
+            match standing.as_ref() {
+                Some(up) if !cut => {
+                    let way = [0, 1]
+                        .map(|index| crate::lead::direction(up.pose[3 + index], up.folded[index]));
+                    // Never past the clip's own reach, nor within `lead::EDGE` counts of the joint's own stored limit (our test lamp, 15 Dec:
+                    // with no such margin a fast rise ended with the goal on the servo's stop and the rise read as a jerk).
+                    let room = [0, 1].map(|index| {
+                        let (bottom, top) = bus.ranges[ARM[index].index()];
+                        crate::lead::room(
+                            way[index],
+                            gesture_now[3 + index],
+                            gesture_low[3 + index],
+                            gesture_high[3 + index],
+                            f32::from(arm_goals[index]),
+                            f32::from(bottom),
+                            f32::from(top),
+                        )
+                    });
+                    arm_lead.set_direction(way);
+                    let led = if blind {
+                        arm_lead.hold(room, step)
+                    } else {
+                        let asked = playing.is_some_and(|(clip, _)| crate::moves::is_move(clip))
+                            && easing_out.is_none();
+                        let offsets = [0, 1].map(|index| gesture_now[3 + index] * way[index]);
+                        arm_lead.step(asked, offsets, room, step)
+                    };
+                    for ((goal, lead), way) in arm_goals.iter_mut().zip(led).zip(way) {
+                        *goal = (f32::from(*goal) + lead * way).round().clamp(0.0, 4_095.0) as u16;
+                    }
+                }
+                _ => arm_lead.clear(),
             }
         }
         // Speaking or reading, standing up and doing nothing else with its

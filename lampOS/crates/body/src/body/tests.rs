@@ -6699,7 +6699,19 @@ fn a_skills_move_plays_as_a_kept_move_does_and_one_past_v1s_line_is_refused() {
     assert_eq!(skills.gestures, 1, "{skills:?}");
     assert_eq!(skills.tipping, Tipping::default());
     let goals = |steps: &[Step]| -> Vec<_> { steps.iter().map(|s| (s.0, s.2, s.3)).collect() };
-    assert_eq!(goals(&skills_steps), goals(&kept_steps));
+    // The head's goals are the same; a move's arm goals are the nod's led by the sag (`crate::lead`), at most its cap more.
+    assert_eq!(goals(&skills_steps).len(), goals(&kept_steps).len());
+    for (a, b) in skills_steps.iter().zip(&kept_steps) {
+        // The simulated servo's time moves a few microseconds with the arm's goals, so only the head's goals are held equal.
+        assert_eq!(a.2, b.2);
+        for (index, cap) in crate::lead::CAP.iter().enumerate() {
+            assert!(
+                f32::from(a.3[index]) >= f32::from(b.3[index])
+                    && f32::from(a.3[index]) - f32::from(b.3[index]) <= *cap,
+                "{a:?} {b:?}"
+            );
+        }
+    }
     assert_eq!(kept.gestures, 1);
     assert!(skills_steps.iter().any(|s| s.1 == Some("nod-again")));
     // Past the line: refused whole, named, and nothing of it played.
@@ -24382,4 +24394,185 @@ fn a_lease_let_go_in_the_middle_of_a_blend_acts_as_on_a_plain_gesture() {
         assert_eq!(of_b(&fates), of_b(&kept_fates), "{name}");
         assert_no_jump(&won(&seen), Duration::from_secs(8), name);
     }
+}
+/// A clip that raises the shoulder 40 and the elbow 80 counts over 1.5 s, holds 1 s and lowers them over 1.5 s.
+static ARM_RISE: crate::clips::Clip = crate::clips::Clip {
+    name: "arm-rise",
+    step_ms: 500,
+    frames: &[
+        [0, 0, 0, 0, 0],
+        [0, 0, 0, 20, 40],
+        [0, 0, 0, 40, 80],
+        [0, 0, 0, 40, 80],
+        [0, 0, 0, 20, 40],
+        [0, 0, 0, 0, 0],
+    ],
+};
+
+/// One step of `arm_rise_run`: (time, gesture, stand, arm goals, glimpse stalls of the elbow).
+type RiseStep = (Duration, Option<&'static str>, f32, [u16; 2], u16);
+
+/// `ARM_RISE` asked of a standing lamp at 10 s: every step's (time, gesture, stand, arm goals, glimpse stalls of the elbow).
+#[allow(clippy::type_complexity)]
+fn arm_rise_run(prepare: impl FnOnce(&mut Lamp)) -> Vec<RiseStep> {
+    // A move is a leaked clip kept by `moves`: the one asked here is made one.
+    let rise: &'static crate::clips::Clip = Box::leak(Box::new(ARM_RISE));
+    crate::moves::kept_for_test(rise);
+    let (mut lamp, mut clock) = folded(Duration::from_secs(20));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    prepare(&mut lamp);
+    let time = clock.time.clone();
+    let seen_at = clock.time.clone();
+    let mut asked = false;
+    let mut seen = Vec::new();
+    run_alive(
+        &mut lamp,
+        &mut clock,
+        Limits {
+            give_way: Some(GiveWay::Return),
+            ..gesture_limits()
+        },
+        Some(HOME),
+        Some(standing(100, 60)),
+        None,
+        || Some((Mood::Resting, 0)),
+        move || {
+            let due = !asked && time.get() >= Duration::from_secs(10);
+            asked |= due;
+            Asked {
+                gesture: due.then_some(rise),
+                ..Asked::default()
+            }
+        },
+        |glimpse| {
+            seen.push((
+                seen_at.get(),
+                glimpse.gesture,
+                glimpse.stand,
+                glimpse.arm_goals,
+                glimpse.stalls[4],
+            ))
+        },
+    );
+    seen
+}
+
+/// The lead (`crate::lead`): a rising clip's shoulder and elbow goals go past the clip by the sag, at most 25 and 40 counts, and
+/// are back on the stand's own goals once the clip is over.
+#[test]
+fn a_rising_arm_clip_is_led_by_the_sag_and_the_lead_eases_out_when_it_ends() {
+    let seen = arm_rise_run(|_| {});
+    let (shoulder, elbow) = (2_650u16, 2_600u16);
+    let played: Vec<_> = seen.iter().filter(|s| s.1 == Some("arm-rise")).collect();
+    assert!(!played.is_empty(), "the clip never played");
+    let most = |index: usize, rest: u16| {
+        played
+            .iter()
+            .map(|s| s.3[index].saturating_sub(rest))
+            .max()
+            .unwrap()
+    };
+    assert_eq!(most(0, shoulder), 40 + 25, "shoulder");
+    assert_eq!(most(1, elbow), 80 + 40, "elbow");
+    // Over: the first step after the clip, still standing and with the arm back, is on the stand's goals; later ones stay there.
+    let over = seen
+        .iter()
+        .skip_while(|s| s.1 != Some("arm-rise"))
+        .skip_while(|s| s.1 == Some("arm-rise"))
+        .find(|s| s.2 >= 1.0 && s.3[1] <= elbow + 2)
+        .expect("the arm never came back");
+    assert!(over.3[0] <= shoulder + 2, "{over:?}");
+    // Eased: no step moves an arm goal by more than the clip's own step plus the lead's.
+    let largest = seen
+        .windows(2)
+        .filter(|w| w[0].2 >= 1.0 && w[1].2 >= 1.0)
+        .map(|w| w[0].3[1].abs_diff(w[1].3[1]))
+        .max()
+        .unwrap();
+    assert!(largest <= ARM_GOAL_STEP, "{largest}");
+}
+
+/// One missed reading while the clip holds its peak: the lead is held, not dropped (40 counts in one 20 ms step would be a jerk).
+#[test]
+fn a_missed_reading_holds_the_lead_and_does_not_drop_it() {
+    let ms = Duration::from_millis;
+    let baseline = arm_rise_run(|_| {});
+    let first = baseline
+        .iter()
+        .find(|s| s.1 == Some("arm-rise"))
+        .expect("the clip never played")
+        .0;
+    // 1.2 s into the clip: the rise is over (peak from 1.0 s), the lead is at its cap, the clip holds.
+    let (from, until) = (first + ms(1_200), first + ms(1_240));
+    let seen = arm_rise_run(|lamp| {
+        lamp.silent_from = Some(from);
+        lamp.silent_until = Some(until);
+    });
+    let at =
+        |run: &[RiseStep], time: Duration| run.iter().find(|s| s.0 >= time).map(|s| s.3).unwrap();
+    for offset in [0u64, 20, 40, 60, 100, 200, 300] {
+        let time = from + ms(offset);
+        let (without, with) = (at(&baseline, time), at(&seen, time));
+        assert!(
+            with[1] + 3 >= without[1] && with[0] + 3 >= without[0],
+            "{offset} ms after the miss: {with:?} against {without:?} without it"
+        );
+    }
+    // And it is a miss that was read as one: the clip's own steps plus the lead's rate are all that moves a goal.
+    let step = |run: &[RiseStep]| {
+        run.windows(2)
+            .filter(|w| w[0].2 >= 1.0 && w[1].2 >= 1.0)
+            .map(|w| w[0].3[1].abs_diff(w[1].3[1]))
+            .max()
+            .unwrap()
+    };
+    assert!(
+        step(&seen) <= step(&baseline) + 1,
+        "{} against {}",
+        step(&seen),
+        step(&baseline)
+    );
+}
+
+/// A hand on the elbow while the clip rises: no lead is added after the hold begins, and no goal steps more than a step.
+#[test]
+fn a_hand_on_the_elbow_stops_the_lead_at_once() {
+    let ms = Duration::from_millis;
+    // 0.2 s into the clip, as the same run without a hand has it: where the elbow's goal is, and when.
+    let baseline = arm_rise_run(|_| {});
+    let first = baseline
+        .iter()
+        .find(|s| s.1 == Some("arm-rise"))
+        .expect("the clip never played")
+        .0;
+    let (from, until) = (first + ms(200), first + ms(3_500));
+    let at = baseline
+        .iter()
+        .find(|s| s.0 >= from)
+        .map(|s| f32::from(s.3[1]))
+        .unwrap();
+    let seen = arm_rise_run(|lamp| {
+        lamp.hand = Some((from, until, 2, at + 20.0));
+        lamp.strains = vec![(from, until, 2, 200)];
+    });
+    let begun = seen
+        .iter()
+        .position(|s| s.4 >= 1)
+        .expect("the hand was never taken as a hold");
+    let held = seen[begun].3[1];
+    assert!(
+        seen[begun..begun + 5].iter().all(|s| s.3[1] <= held),
+        "{:?}",
+        &seen[begun..begun + 5]
+    );
+    assert_eq!(
+        seen[begun].1,
+        Some("arm-rise"),
+        "the hold must begin while the clip plays"
+    );
+    assert!(
+        seen.windows(2)
+            .all(|w| w[0].3[1].abs_diff(w[1].3[1]) <= ARM_GOAL_STEP)
+    );
 }
