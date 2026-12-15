@@ -1,0 +1,42 @@
+# Calling a bus service
+
+[Tiếng Việt](vi/bus-services_vi.md)
+
+Use `lamp_bus::service` for a short request with one answer. For example,
+`memory/recall` with type stem `lamp_msgs/Recall` declares two version 1
+events, `memory/recall/request` of type `lamp_msgs/RecallRequest` and
+`memory/recall/reply` of type `lamp_msgs/RecallReply`. Each datagram,
+including the header, fits in 60,000 bytes. Refer to media by topic and seq.
+
+- Bind once with `Server::bind` and a list of `Writer::new(unit, user)`.
+  Linux supplies the sender's pid and uid on each request. The unit comes
+  from its cgroup. Both unit and uid must match before replay or dispatch.
+  Host tests can use `bind_for_test` with the dev-only `test-seam` feature.
+- Poll the server with `AsFd`. Each `recv(Duration::ZERO)` consumes at most
+  one datagram. A refusal, replay, expired or invalid request returns
+  `None`. Keep the request until `reply(request, result)` on the same server.
+- Create a `Client::new` and call `call(call_id, &body, limit)`. Use whole
+  milliseconds. A missing server returns `NotConnected`. A full queue gets
+  three retries after 1, 2 and 4 ms within the deadline, then `WouldBlock`.
+  A timeout leaves the outcome unknown. Retry a write with the same nonempty
+  id. The reply's `to` matches the request's source, boot and seq.
+- Each server retains the last 128 outcomes by unit, uid and call_id in
+  memory. Eviction or restart ends replay protection. Persistent writes
+  needing longer protection must store their ids. At most 64 calls may be
+  outstanding. The last four waiting addresses per call receive the answer.
+
+## Private data
+
+Use `Server::bind_private` and `Client::new_private` together for personal
+data. The server must own the request's `subs` directory. It sets mode
+0750, retaining setgid. The group can send to `service.sock`. Requests
+skip all observers. The server connects to the reply socket named by the
+kernel pid and request boot and checks the socket owner's uid. Only
+`<name>/done` broadcasts the service, unit, status, payload sizes and elapsed
+microseconds. Trust the bus directory administrators and processes sharing
+the service accounts. Ordinary services are observable.
+
+After a successful forget on any transport call `clear_replies()` on the
+recall server before accepting further work. This discards cached outcomes
+and invalidates pending handles. It cannot withdraw answers already sent.
+Leave write deduplication intact on remember and forget.

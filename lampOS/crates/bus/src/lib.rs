@@ -86,6 +86,7 @@ pub mod logging;
 mod name;
 mod publish;
 mod room;
+pub mod service;
 mod subscribe;
 mod wire;
 mod writers;
