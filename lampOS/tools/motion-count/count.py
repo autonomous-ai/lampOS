@@ -95,7 +95,10 @@ def main(directory):
     first = load(directory)["body/joint_states"][0][0]
     for moment in found:
         print(f"{(moment['from'] - first) / 1e6:9.1f} s  {', '.join(sorted(moment['what']))}")
-    print(f"{len(found)} jerk or stall moments in {seconds / 60:.1f} min: {len(found) * 3600 / seconds:.1f} an hour (noise not counted)")
+    # No rate per hour: minutes of a resting lamp do not make an hour at the desk.
+    stalls = sum(any(w.startswith("stall") for w in m["what"]) for m in found)
+    jerks = sum(any(w.startswith("jerk") for w in m["what"]) for m in found)
+    print(f"{stalls} moments with a stall, {jerks} with a jerk, in {seconds / 60:.1f} min, not checked by a person (noise not counted)")
 
 
 if __name__ == "__main__":
