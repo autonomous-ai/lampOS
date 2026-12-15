@@ -4614,7 +4614,7 @@ fn spoken_turn(engine: &mut Engine) {
 
 /// sixth-P3: a first round begun within 1.5 s makes no sound; one begun at
 /// 2 s makes one soft sound first, then the answer; one never begun makes
-/// the sound and ends silently at 4.5 s, not 3 s. A written turn never
+/// the sound and ends silently at 8.5 s. A written turn never
 /// makes it.
 #[tokio::test(start_paused = true)]
 async fn a_slow_first_round_makes_one_soft_sound_and_waits_longer() {
@@ -4654,32 +4654,23 @@ async fn a_slow_first_round_makes_one_soft_sound_and_waits_longer() {
     assert_eq!(before_words(&sent(&mut written).await), 0);
 }
 
-/// #10046: a first round that begins 6 s after the words, past the 4.5 s
-/// bound, ends the turn unanswered without `LAMP_SECOND_CHAT_WAIT_LONGER`
-/// and is answered with it; with it, one never begun still ends, at
-/// [`CUE_AFTER`] + [`BEGIN_WITHIN_AFTER_CUE_LONGER`].
+/// A first round that begins 6 s after the words is still answered (#10046).
 #[tokio::test(start_paused = true)]
-async fn a_slow_first_round_is_answered_only_with_the_longer_wait() {
+async fn a_slow_first_round_is_answered_within_the_cue_deadline() {
     let answer = || vec![vec![text("It is noon."), Ok(ChatEvent::Done)]];
     let late = Some(Duration::from_millis(6_000));
-    for (on, answered) in [(false, false), (true, true)] {
-        let mut engine = waiting(late, answer()).waiting_longer_after_cue(on);
-        spoken_turn(&mut engine);
-        let heard = sent(&mut engine).await;
-        assert_eq!(
-            heard.contains(&"said".to_owned()),
-            answered,
-            "{on}: {heard:?}"
-        );
-    }
+    let mut engine = waiting(late, answer());
+    spoken_turn(&mut engine);
+    let heard = sent(&mut engine).await;
+    assert!(heard.contains(&"said".to_owned()), "{heard:?}");
 
-    let mut never = waiting(None, vec![vec![]]).waiting_longer_after_cue(true);
+    let mut never = waiting(None, vec![vec![]]);
     let begun = tokio::time::Instant::now();
     spoken_turn(&mut never);
     let heard = sent(&mut never).await;
     assert!(!heard.contains(&"said".to_owned()), "{heard:?}");
     assert!(
-        begun.elapsed() >= CUE_AFTER + BEGIN_WITHIN_AFTER_CUE_LONGER,
+        begun.elapsed() >= CUE_AFTER + BEGIN_WITHIN_AFTER_CUE,
         "{:?}",
         begun.elapsed()
     );
@@ -5158,7 +5149,7 @@ fn wait_clip_ready(engine: &Engine, ready: bool) {
     }
 }
 
-/// With or without a ready clip, allow three seconds after the 1.5 s
+/// With or without a ready clip, allow seven seconds after the 1.5 s
 /// cue. A cold chat that begins at 4 s is still answered (#3755).
 /// All measurements start at the final words, on the paused runtime
 /// clock; neither cue rendering nor speech-to-text latency counts in them.
@@ -5187,7 +5178,7 @@ async fn the_wait_sound_preserves_the_answer_window() {
         let mut answer = None;
         let mut saying = false;
         loop {
-            match tokio::time::timeout(Duration::from_secs(8), engine.next())
+            match tokio::time::timeout(Duration::from_secs(10), engine.next())
                 .await
                 .expect("the turn ends within its bound")
             {
@@ -5233,11 +5224,11 @@ async fn the_wait_sound_preserves_the_answer_window() {
     let (cue, answer, ended) = timings(None, true).await;
     near(cue.expect("one ready cue"), cue_after);
     assert!(answer.is_none(), "a pending chat says nothing");
-    near(ended, cue_after + at(3_000));
+    near(ended, cue_after + at(7_000));
 
     let (cue, answer, ended) = timings(None, false).await;
     assert!(cue.is_none() && answer.is_none(), "no clip, no sound");
-    near(ended, cue_after + at(3_000));
+    near(ended, cue_after + at(7_000));
     // #3755's turn: no clip ready, a cold chat that begins at 4 s. Answered,
     // where it was given up at 3 s.
     let (cue, answer, ended) = timings(Some(at(4_000)), false).await;
@@ -19366,42 +19357,28 @@ async fn each_answer_asks_for_its_speech_socket_as_it_begins() {
     assert_eq!(*script.sockets_asked.lock().unwrap(), [1, 2]);
 }
 
-/// #6414: the region file says `CN`, and a spoken turn's first round may
-/// begin as late as 5 s, 4 s after the wait's sound; empty, missing or
-/// unreadable, 3 s and 3 s as before.
+/// Region affects only the deadline without a cue (#6414, #10046).
 #[test]
 fn a_lamp_in_china_waits_longer_for_the_first_round() {
     let secs = Duration::from_secs;
     for (region, limits) in [
-        (Some("CN\n"), (secs(5), secs(4))),
-        (Some(""), (secs(3), secs(3))),
-        (Some("US"), (secs(3), secs(3))),
-        (None, (secs(3), secs(3))),
+        (Some("CN\n"), (secs(5), secs(7))),
+        (Some(""), (secs(3), secs(7))),
+        (Some("US"), (secs(3), secs(7))),
+        (None, (secs(3), secs(7))),
     ] {
         assert_eq!(begin_limits(in_china(region)), limits, "{region:?}");
     }
 }
 
-/// #10046: `LAMP_SECOND_CHAT_WAIT_LONGER` after [`Engine::in_china`] keeps
-/// the longer of China's 4 s and its own 7 s after the wait's sound, and
-/// leaves the no-sound bound as it was; off, China's bounds stand.
 #[tokio::test]
-async fn the_longer_wait_after_china_keeps_the_longer_bound() {
-    let secs = Duration::from_secs;
-    for (china, on, limits) in [
-        (true, true, (CN_BEGIN_WITHIN, BEGIN_WITHIN_AFTER_CUE_LONGER)),
-        (true, false, (CN_BEGIN_WITHIN, CN_BEGIN_WITHIN_AFTER_CUE)),
-        (false, true, (BEGIN_WITHIN, BEGIN_WITHIN_AFTER_CUE_LONGER)),
-        (false, false, (BEGIN_WITHIN, BEGIN_WITHIN_AFTER_CUE)),
-    ] {
+async fn the_engine_keeps_the_seven_second_cue_wait_in_both_regions() {
+    for china in [true, false] {
         let (engine, _, _) = scripted(Arc::new(Script::default()));
-        let engine = engine.in_china(china).waiting_longer_after_cue(on);
-        assert_eq!(engine.shared.begin, limits, "china {china}, on {on}");
+        let engine = engine.in_china(china);
+        assert_eq!(engine.shared.begin, begin_limits(china));
+        assert_eq!(engine.shared.begin.1, Duration::from_secs(7));
     }
-    assert_eq!(
-        BEGIN_WITHIN_AFTER_CUE_LONGER.max(CN_BEGIN_WITHIN_AFTER_CUE),
-        secs(7)
-    );
 }
 
 /// A skill's search goes on in its own turns (look-for-things on the
