@@ -172,11 +172,17 @@ One baseline night run on a team lamp: scenes A-E on the installed build, nothin
 `--judge-answers`: the Mac's microphone is never opened, answer correctness stays unknown), played with `say` from the
 Mac beside the lamp at volume 70; with `EMPTY_ROOM=1` also `diagnostics.py`'s blocks (no microphone).
 
-`row-build-arms.sh` (#10671) compares two whole builds instead of a switch: before each block it puts the lamp on the
-arm's build (Fifth's `restore-stable-lamp.sh`) and pins its feed there (`feedhold.sh`), runs one plain `row-9784.sh`
-block of every scene, and at the end puts the lamp back on the build and feed it was found on. Each pair's order is
-drawn at random into `order.txt`; `PREP=1` draws it and makes only the first install (silent, before a nap). The blocks
-are scored by `ab_report.py` with `AB_BUILD_ARMS=1`, which accepts one build per arm.
+`row-build-arms.sh` (#10671) compares two whole builds instead of a switch, A below B, and refuses unless the stable
+feed names B. Before each block it puts the lamp on the arm's build and pins its feed there (`feedhold.sh`): a drop to
+A with Fifth's `restore-stable-lamp.sh` and `FIFTH_REFUSE_FROM=1` (B refused, so no climb back); a climb to B by the
+lamp's own updater, after Fifth's `unrefuse.sh` under the lamp lock, waited for up to 15 min. Then one plain
+`row-9784.sh` block of every scene with `RUN_CAP_MIN=60`. At the end the lamp goes back to the build it was found on,
+unpinned. `NOT_AFTER=HH:MM` is required: no move or block starts if its cap (+10 min) would end after it or inside
+12:30-13:30. It keeps -next line 1 as its own between blocks; a block that does not end DONE, a failed move or a stop
+mid-block leaves line 1 `HELD: row-build-arms put-back STOP` with no put-back. A block whose scene B has fewer than 5 of
+10 lines answered or late is VOID. Each pair's order is drawn at random into `order.txt`; `PREP=1` draws it and makes
+only the first move, `ONLY_PAIR=N` runs one pair, `PUTBACK=1` only puts back. The blocks are scored by `ab_report.py`
+with `AB_BUILD_ARMS=1`, which accepts one build per arm when the two differ. `dry-build-arms.sh` is its DRY.
 
 `AB=1` (the night of 8 Dec on Finn, lamp-b028, installed stable 18533; the Lead 18:04) runs the interleaved A/B
 instead: blocks A, B, A, B ... (`PAIRS`, default 2) of scenes A-E, one `run.py` run each, on one lamp in one session.

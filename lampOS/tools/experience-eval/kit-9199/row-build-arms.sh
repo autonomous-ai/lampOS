@@ -21,7 +21,10 @@
 # (row-9784's turn guard reads it as its own); a block that does not end DONE leaves line 1 "HELD: row-build-arms
 # put-back STOP" and no put-back (a failed put-back stays held for a look, the Lead 13 Dec).
 # Time (P2-2): no step starts inside 12:30-13:30 or if its cap would end after NOT_AFTER; HOLD_UNTIL is never in it.
-# Gap (P2-4): after each block, scene B answered 0 of its lines = VOID (the call and its line not taken as one).
+# Gap (P2-4): after each block, scene B answered or late below 5 of its lines = VOID (the call and its line not taken
+# as one).
+#   PUTBACK=1 (same OUT=, a resume): only the put-back, so a drop (PREP=1 AB_ORDER=AB) and the climb back can be tried
+#     on the lamp with no block.
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 : "${LAMP:?lamp-xxxx}" "${GW:?hermes|openclaw}" "${A_SEQ:?}" "${A_COMMIT:?}" "${B_SEQ:?}" "${B_COMMIT:?}" "${HOLD_UNTIL:?HH:MM}"
@@ -33,7 +36,7 @@ RESTORE=$FIFTH/kit-gate/restore-stable-lamp.sh FEED=$FIFTH/feedhold.sh UNREFUSE=
 HEX=${LAMP#lamp-} TURNF=${TURNF:-$HOME/lamp-rows/${LAMP#lamp-}-next}
 RESTORE_CAP_MIN=15 CLIMB_CAP_MIN=15   # a restore took under 10 min on Finn/Alex; the updater's own climb about as long
 export RUN_CAP_MIN=${RUN_CAP_MIN:-60}   # row-9784's hard cap for one block (a block of every scene ran ~37 min on Alex)
-BLOCK_CAP_MIN=$RUN_CAP_MIN
+BLOCK_CAP_MIN=$((RUN_CAP_MIN + 10))   # row-9784 checks its cap every 240 s, then puts back (RL P2-1, 15 Dec)
 [[ $PAIRS =~ ^[1-4]$ ]] || { echo "REFUSED: PAIRS=$PAIRS: 1..4"; exit 64; }
 [[ -z ${AB_ORDER:-} || $AB_ORDER == AB || $AB_ORDER == BA ]] || { echo "REFUSED: AB_ORDER is AB or BA"; exit 64; }
 for c in "$A_COMMIT" "$B_COMMIT"; do [[ $c =~ ^[0-9a-f]{40}$ ]] || { echo "REFUSED: a commit is 40 hex"; exit 64; }; done
@@ -138,6 +141,10 @@ putback() {   # back to the found build, unpinned, the turn line freed; never af
 LEAVE=putback
 trap '[[ $LEAVE == putback ]] && { LEAVE=; putback; }; [[ $LEAVE == held ]] && { LEAVE=; stop_held "the driver stopped during a block"; }' EXIT
 trap 'exit 130' INT TERM HUP
+if [[ -n ${PUTBACK:-} ]]; then
+  [[ -s $OUT/last.txt ]] || { LEAVE=; log "REFUSED: PUTBACK=1 is a resume (OUT/last.txt)"; exit 64; }
+  LEAVE=; putback; r=$?; log "PUTBACK: rc $r, $LAMP on $(installed)"; exit $r
+fi
 if [[ -n ${PREP:-} ]]; then
   a=$(head -n 1 "$OUT/order.txt" | cut -c8)
   if [[ $a == A ]]; then on_build "$A_SEQ" "$A_COMMIT"; else on_build "$B_SEQ" "$B_COMMIT"; fi; r=$?
