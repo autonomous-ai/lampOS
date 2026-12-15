@@ -76,13 +76,17 @@ pub const BINARY: Binary = Binary {
 /// environment, never in this file); auto-update and telemetry off.
 /// DeepSeek's context behind the forwarder is about 128K tokens, so Grok
 /// compacts by that rather than its 200K default for an unknown model.
-/// Everything else Grok would ask of another host or model is off or pinned
-/// to the one model, since the forwarder refuses it (Kai 15 Dec, #10768): the
-/// model-list fetch (`remote_fetch`, `model_list_refresh`: it carries only
-/// `XAI_API_KEY`, unset here, so it was a tokenless GET, 401) and the
-/// title, summary, recap and next-prompt calls (their own xAI model by
-/// default, not `deepseek-flash`, so 400): `session_summary`,
-/// `prompt_suggestion`, `image_description` and `web_search` name `lamp`, image generation is off,, the rest are off.
+///
+/// The rest of Grok's own calls would go to another path or ask for another
+/// model, and the forwarder refuses both (Kai 15 Dec, #10768: one 401 on
+/// "another path", two 400 "only the model deepseek-flash"). So, each key
+/// being in Grok 1.0.98's embedded config reference under the table shown:
+/// - `[features]` off: `remote_fetch`, `model_list_refresh` (model-catalog
+///   fetches), `title_refresh`, `turn_summary`, `session_recap`, `image_gen`;
+/// - `[ui]` off: `prompt_suggestions`;
+/// - `[models]` named `lamp`: `session_summary`, `prompt_suggestion`,
+///   `image_description`, `web_search` (each defaults to an xAI model).
+/// Which of these made the three refused requests is proven only by a ROW.
 pub const CONFIG_TEXT: &str = r#"# lampOS: Grok on the lamp's model route (#10734). Written by lamp-update. No key is in it: the forwarder's local
 # token is given by /usr/local/lib/lampos/grok-ns in LAMP_HERMES_TOKEN, named by env_key.
 [models]
