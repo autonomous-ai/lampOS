@@ -483,10 +483,14 @@ the answer, one line with `bytes` 0, the service's own `pose` answer
   `faces-pose` (`faces::serve_posing`), which reads its bytes and runs it.
   One more may wait for that thread (`faces::POSE_QUEUE`); past that it is
   `busy` at once (`retry_ms` 100), and `unavailable` if the thread has
-  stopped. A body can wait on the service (MoveNet's first load when
+  stopped. One that waited 300 ms for the thread (`faces::POSE_STALE`) is
+  dropped unread and unrun when its turn comes, unanswered: the eyes gave
+  up on it at 300 ms, and its run would spend their rate and apps' share
+  for nothing. A body can wait on the service (MoveNet's first load when
   someone comes, an app's run, a model swap): a look is never read or run
   behind it (`a_look_is_answered_at_once_while_a_slow_body_runs`: three
-  looks answered under 150 ms while a body takes 800 ms).
+  looks answered under 150 ms while a body takes 800 ms, and the body
+  waiting behind it dropped).
 - **The service's own `pose`:** it is no slot of this socket; the input
   goes to the service's `pose` path (`Service::pose_rgb`, no JPEG to
   decode): the same Store model, privacy check before and after the run,

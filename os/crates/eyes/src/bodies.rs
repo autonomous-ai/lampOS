@@ -16,12 +16,13 @@
 //!   Fitted into MoveNet's 192 by 192 on a thread of its own with room for
 //!   one picture (the look copies it, about a megabyte of floats): one the
 //!   thread has no room for is dropped, never waited for. After a refusal
-//!   nothing is offered for as long as lamp-npu asks (`retry_ms`), after a
-//!   failure for a wait doubled each time ([`back_off`]): with no model, no
-//!   NPU or no lamp-npu, at most one ask each [`MOST_BACK_OFF`]. A frame decoded for it alone would cost its whole entropy decode
-//!   ([`input`], `examples/body_cost.rs`): about 1.6 ms of the Mac's CPU at
-//!   74 KB, more for larger frames, so ten a second would be over the eyes'
-//!   3% budget on the lamp.
+//!   nothing is offered for as long as lamp-npu asks (`retry_ms`); after a
+//!   failure with no wait said, 1 s doubled with each such failure in a row
+//!   ([`back_off`]): with no model source, no NPU or no lamp-npu, about one
+//!   ask each 512 s. A frame decoded for it alone would cost its whole
+//!   entropy decode ([`input`], `examples/body_cost.rs`): about 1.6 ms of the
+//!   Mac's CPU at 74 KB, more for larger frames, so ten a second would be
+//!   over the eyes' 3% budget on the lamp.
 //! - **What is said**: per run, the frame's capture stamp, the person's 17
 //!   points as shares of the whole frame ([`Input::back`]) with their
 //!   scores, or no body, and the model's id. Never the picture.
@@ -194,7 +195,8 @@ pub const HOLD: Duration = Duration::from_secs(20);
 /// A sure body keeps them going at most this long after the last face or
 /// voice: a coat on a chair is not run on all night.
 pub const MOST_HELD: Duration = Duration::from_secs(600);
-/// The longest wait after failures in a row (or a refusal's `retry_ms`).
+/// The longest wait lamp-npu's `retry_ms` is taken for; failures with no
+/// wait said double only to 512 s ([`back_off`]).
 pub const MOST_BACK_OFF: Duration = Duration::from_secs(600);
 
 /// A body sure enough to keep the runs going with no face or voice ([`open`]):
@@ -222,12 +224,26 @@ pub fn open(someone: bool, at_us: u64, someone_us: Option<u64>, sure_us: Option<
 }
 
 /// How long nothing is offered after a run that failed, `in_a_row` failures
-/// so far: what lamp-npu asked (`retry_ms`), or with none 1 s, doubled with
-/// each failure in a row; at most [`MOST_BACK_OFF`].
+/// with no wait said so far ([`failed_in_a_row`]): what lamp-npu asked
+/// (`retry_ms`, at most [`MOST_BACK_OFF`]), or with none 1 s, doubled with
+/// each such failure in a row up to 512 s.
 pub fn back_off(retry: Option<Duration>, in_a_row: u32) -> Duration {
     retry
         .unwrap_or_else(|| Duration::from_secs(1 << in_a_row.clamp(1, 10).saturating_sub(1)))
         .min(MOST_BACK_OFF)
+}
+
+/// The count [`back_off`] doubles by, after a failure: one more for one with
+/// no wait said (a timeout, a socket gone, an `unavailable` with no retry);
+/// none for a refusal that says how long to wait (`preparing`, `rate`,
+/// `busy`): lamp-npu answered, so the failures after it start again from 1 s.
+/// Twelve `preparing` while MoveNet is fetched, then one slow first load,
+/// is 1 s, never 512 s.
+pub fn failed_in_a_row(in_a_row: u32, retry: Option<Duration>) -> u32 {
+    match retry {
+        Some(_) => 0,
+        None => in_a_row.saturating_add(1),
+    }
 }
 
 /// One look's picture for the body's thread, its frame's capture time on the
@@ -382,7 +398,7 @@ fn run(
                 }
             }
             Err((failure, retry)) => {
-                in_a_row = in_a_row.saturating_add(1);
+                in_a_row = failed_in_a_row(in_a_row, retry);
                 *failed.entry(failure.word().to_owned()).or_default() += 1;
                 let wait = back_off(retry, in_a_row);
                 shared.not_before_us.store(
@@ -552,6 +568,83 @@ mod tests {
         assert_eq!(back_off(None, 10), Duration::from_secs(512));
         assert_eq!(back_off(None, 40), Duration::from_secs(512));
         assert_eq!(back_off(None, 0), Duration::from_secs(1));
+        // Only failures with no wait said double: twelve `preparing` (2 s
+        // each) and then a timeout is 1 s, not 512 s.
+        let mut in_a_row = 0;
+        for _ in 0..12 {
+            in_a_row = failed_in_a_row(in_a_row, Some(ms(2_000)));
+            assert_eq!(back_off(Some(ms(2_000)), in_a_row), ms(2_000));
+        }
+        in_a_row = failed_in_a_row(in_a_row, None);
+        assert_eq!(back_off(None, in_a_row), Duration::from_secs(1));
+        in_a_row = failed_in_a_row(in_a_row, None);
+        assert_eq!(back_off(None, in_a_row), Duration::from_secs(2));
+    }
+
+    /// The reviewer's probe on #10739, on the thread itself with a stand-in
+    /// lamp-npu: twelve `preparing` (`retry_ms` 2000) while MoveNet is
+    /// fetched, then a first load slower than [`WAIT`] (about 760 ms on
+    /// lamp-6baf). The wait after it is 1 s, not 512 s: the body is not
+    /// silent for 8.5 minutes with a person there.
+    #[test]
+    fn twelve_preparing_then_a_slow_first_load_waits_a_second_not_eight_minutes() {
+        use std::io::{BufRead, BufReader, Read, Write};
+        let root = PathBuf::from(format!("/tmp/lbo-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
+        let out = bus
+            .publisher_declared(
+                Bodies::TOPIC,
+                &Bodies::declaration(),
+                crate::bus_out::SOURCE,
+            )
+            .unwrap();
+        let socket = root.join("faces.sock");
+        let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+        std::thread::spawn(move || {
+            for (n, stream) in listener.incoming().enumerate() {
+                let Ok(stream) = stream else { continue };
+                let mut reader = BufReader::new(&stream);
+                let mut line = String::new();
+                let mut input = vec![0u8; 3 * SIDE * SIDE];
+                if reader.read_line(&mut line).is_err() || reader.read_exact(&mut input).is_err() {
+                    continue;
+                }
+                let answer = if n < 12 {
+                    r#"{"ok":false,"code":"preparing","why":"the pose model is being fetched","retry_ms":2000}"#
+                } else {
+                    std::thread::sleep(WAIT + Duration::from_millis(200));
+                    r#"{"ok":true,"op":"pose","bytes":0,"model":"m","pose":null}"#
+                };
+                let _ = writeln!(&stream, "{answer}");
+            }
+        });
+        let shared = Arc::new(Shared::default());
+        let (jobs, taken) = mpsc::sync_channel::<Job>(1);
+        let (told, asked) = (shared.clone(), socket.clone());
+        let thread = std::thread::spawn(move || run(&asked, out, taken, &told));
+        let picture = Picture {
+            planes: vec![90.0; 3 * PICTURE_WIDTH * PICTURE_HEIGHT],
+            filled: (320, 240),
+        };
+        let s = 1_000_000u64;
+        for n in 1..=13u64 {
+            jobs.send(Job {
+                picture: picture.clone(),
+                stamp: 1.0,
+                at_us: n * 10 * s,
+            })
+            .unwrap();
+        }
+        drop(jobs);
+        thread.join().unwrap();
+        assert_eq!(
+            shared.not_before_us.load(Ordering::Relaxed),
+            130 * s + s,
+            "a second after the slow first load, never 512 s"
+        );
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
