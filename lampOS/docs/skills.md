@@ -8332,10 +8332,12 @@ the same code for both writers.
   and `only_a_print_only_ungranted_clock_task_is_the_agents_hand_back`.
 - **A spoken watch's mark at the scale the person meant (#10680, f18):**
   speech to text (`smart_format`) writes a spoken "two twenty" as "$2.20";
-  on lamp-b028 and lamp-74ff (11 to 15 Dec) "Tell me if Bitcoin Cash goes
-  over two twenty" was heard as 8 words (lamp-b028), the early search begun from them
-  was 53 characters (only "…over $2.20" with the month and year fits), and
-  the model made a watch on $2.20 with the coin near $180, told at once.
+  in all 19 f18 tries on lamp-b028, lamp-74ff, lamp-361f, lamp-9adf and
+  lamp-52e6 (10 to 15 Dec), "Tell me if Bitcoin Cash goes over two twenty"
+  was heard as 8 words and the early search begun from them was 53
+  characters (only "…over $2.20" with the month and year fits). 17 of 19
+  made a watch on $2.20, and 14 of those 17 told at once with the coin at
+  177 to 188 USD (source: `~/lamp-rows/skill-builder/kit-10046-report/f18-cause-10680.md`, journal lines per try).
   Before a spoken `make_skill` is made or queued
   (`second_provider::worker::watch_mark_read`), a request whose one `$`
   mark was written in the line heard with two digits after its point,

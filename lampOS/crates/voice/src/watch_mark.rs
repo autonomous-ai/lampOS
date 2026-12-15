@@ -1,11 +1,12 @@
 //! A spoken watch's mark at the scale the person meant (#10680, f18).
 //!
 //! Speech to text (Deepgram's `smart_format`) writes a spoken "two twenty"
-//! as "$2.20": on lamp-b028 and lamp-74ff (11 to 15 Dec) "Tell me if Bitcoin
-//! Cash goes over two twenty" was heard as 8 words (lamp-b028), and the early search
-//! begun from them was 53 characters, which only "…goes over $2.20" plus
-//! the month and year fits. The model then made a watch on $2.20 with the
-//! coin near $180, told at once. The words alone cannot say which scale was
+//! as "$2.20": in all 19 f18 tries (10 to 15 Dec, five lamps) "Tell me if
+//! Bitcoin Cash goes over two twenty" was heard as 8 words, and the early
+//! search begun from them was 53 characters, which only "…goes over $2.20"
+//! plus the month and year fits. 17 of 19 made a watch on $2.20, 14 of them
+//! told at once with the coin at 177 to 188 USD
+//! (~/lamp-rows/skill-builder/kit-10046-report/f18-cause-10680.md). The words alone cannot say which scale was
 //! meant ("XRP over two twenty" is $2.20), so the price a search of the
 //! same request found decides: the mark is read as 220 only when a figure
 //! in the results is near 220, none is near 2.20, and at 220 the watch

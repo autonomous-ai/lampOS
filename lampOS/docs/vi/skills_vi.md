@@ -4516,10 +4516,12 @@ cả hai người viết.
   và `with_the_switch_the_agents_own_web_watch_is_never_taken_as_an_internet_line`.
 - **Mốc của việc theo dõi nói bằng giọng theo đúng thang người nói muốn
   (#10680, f18):** speech to text (`smart_format`) viết "two twenty" nói ra
-  thành "$2.20"; trên lamp-b028 và lamp-74ff (11 đến 15/12) "Tell me if
-  Bitcoin Cash goes over two twenty" được nghe thành 8 từ (lamp-b028), tìm kiếm sớm bắt
-  đầu từ chúng dài 53 ký tự (chỉ "…over $2.20" cộng tháng và năm là khớp),
-  và mô hình tạo việc theo dõi ở $2.20 khi đồng coin gần $180, nên báo ngay.
+  thành "$2.20"; trong cả 19 lần thử f18 trên lamp-b028, lamp-74ff,
+  lamp-361f, lamp-9adf và lamp-52e6 (10 đến 15/12), "Tell me if Bitcoin Cash
+  goes over two twenty" được nghe thành 8 từ và tìm kiếm sớm bắt đầu từ chúng
+  dài 53 ký tự (chỉ "…over $2.20" cộng tháng và năm là khớp). 17 trên 19 lần
+  tạo việc theo dõi ở $2.20, và 14 trong 17 lần đó báo ngay khi đồng coin ở
+  177 đến 188 USD (nguồn: `~/lamp-rows/skill-builder/kit-10046-report/f18-cause-10680.md`, các dòng nhật ký của từng lần thử).
   Trước khi một `make_skill` nói bằng giọng được tạo hay xếp hàng
   (`second_provider::worker::watch_mark_read`), yêu cầu có đúng một mốc `$`
   được viết trong dòng nghe được với hai chữ số sau dấu chấm, ngay sau một
