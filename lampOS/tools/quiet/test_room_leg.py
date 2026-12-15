@@ -190,7 +190,7 @@ class Leg(unittest.TestCase):
                 side_effect=[([1], [], [])] + [([], [], [])] * 3,
             ),
             patch("room_watch.sys.stdin", **{"readline.return_value": "done\n"}),
-            patch("builtins.print"),
+            patch("room_watch.send_status"),
         ):
             return watch.collect("20876")
 
@@ -206,3 +206,9 @@ class Leg(unittest.TestCase):
 
     def test_report_before_player_exit_needs_another_report(self):
         self.assertEqual(self.drain(BEAT, finish=1906)["minutes_seen"], 32)
+
+    @patch("room_leg.os.read", side_effect=[b"wat", b"ch\nfa", b"ce\n"])
+    @patch("room_leg.select.select", return_value=([1], [], []))
+    def test_fragmented_watch(self, *_):
+        with self.assertRaisesRegex(watch.Invalid, "face"):
+            leg.play(Mock(), "unused", 70, {})

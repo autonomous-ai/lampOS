@@ -96,6 +96,7 @@ def play(link, path, volume, device):
     started = last = time.monotonic()
     monitoring = False
     checked = [0]
+    pending = b""
     sent = False
     try:
         while time.monotonic() - started < 2860:
@@ -114,11 +115,14 @@ def play(link, path, volume, device):
                 require(now - checked[0] < 5, "speaker probe stalled")
             if readable:
                 packet = os.read(link.stdout.fileno(), 4096)
-                require(packet.endswith(b"\n"), "watch disconnected")
-                lines = packet.splitlines()
+                require(packet, "watch disconnected")
+                *lines, pending = (pending + packet).split(b"\n")
+                require(len(pending) < 4096, "watch overflow")
+                if not lines:
+                    continue
                 require(all(v == b"watch" for v in lines[:-1]), "watch backlog")
                 line = lines[-1]
-                require(line, "watch disconnected")
+                require(line, "empty watch line")
                 last = now
                 if line == b"ready" and player is None:
                     require(

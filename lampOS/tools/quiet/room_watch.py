@@ -12,6 +12,13 @@ import time
 from pathlib import Path
 
 
+def send_status(text):
+    # Keep concurrent heartbeat and verdict lines intact even on unbuffered SSH.
+    data = (text + "\n").encode()
+    if os.write(1, data) != len(data):
+        os._exit(1)
+
+
 class Invalid(Exception):
     pass
 
@@ -162,7 +169,7 @@ def collect(build):
     )
     counts.minutes = 0
     cursor = rows[-1]["__CURSOR"]
-    print("ready")
+    send_status("ready")
     finished = None
     while True:
         readable = select.select([sys.stdin], [], [], 15 if finished is None else 5)[0]
@@ -207,13 +214,13 @@ def protective_watch():
             previous = guard(previous)
             now = time.monotonic()
             if now - last >= 0.2:
-                print("watch")
+                send_status("watch")
                 last = now
             if now - since >= 900 and not clear.is_set():
                 clear.set()
             time.sleep(0.02)
     except Exception as error:  # noqa: BLE001 - stop on any fault without exporting journal or bus data.
-        print(str(error) if isinstance(error, Invalid) else "guard-unavailable")
+        send_status(str(error) if isinstance(error, Invalid) else "guard-unavailable")
         os._exit(1)
 
 
@@ -226,8 +233,8 @@ if __name__ == "__main__":
             if select.select([sys.stdin], [], [], 0)[0]:
                 raise Invalid("interrupted")
         report = collect(sys.argv[2])
-        print(json.dumps(report))
+        send_status(json.dumps(report))
         os._exit(0)
     except Exception as error:  # noqa: BLE001 - stop on any fault without exporting journal or bus data.
-        print(str(error) if isinstance(error, Invalid) else "evidence-unavailable")
+        send_status(str(error) if isinstance(error, Invalid) else "evidence-unavailable")
         sys.exit(1)
