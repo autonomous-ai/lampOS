@@ -58,7 +58,13 @@ pub fn spoken_mark(request: &str, heard: &str) -> Option<Mark> {
         return None;
     };
     let (whole, cents) = written.split_once('.')?;
-    if cents.len() != 2 || whole.is_empty() || whole.len() > 2 || whole.contains(',') {
+    // "$0.45" has no other reading: a spoken "zero forty five" says its cents.
+    if cents.len() != 2
+        || whole.is_empty()
+        || whole.len() > 2
+        || whole == "0"
+        || whole.contains(',')
+    {
         return None;
     }
     if !dollar_amounts(heard)
@@ -98,12 +104,38 @@ pub fn spoken_mark(request: &str, heard: &str) -> Option<Mark> {
     })
 }
 
+/// The words of a request that begin its condition ("tell me if ...").
+const CONDITION: [&str; 4] = ["if", "when", "once", "whenever"];
+
+/// Words between the asset and its threshold, never the asset's.
+const NOT_ASSET: [&str; 14] = [
+    "goes", "go", "gets", "get", "is", "trades", "trade", "price", "the", "its", "drops", "falls",
+    "rises", "climbs",
+];
+
 /// What a search of the asset is asked when none was begun from the line:
-/// the request's words before its threshold word, and "price".
-pub fn query(request: &str, mark: &Mark) -> String {
-    let before = request[..mark.at].trim_end();
-    let before = before.rsplit_once(' ').map_or(before, |(rest, _)| rest);
-    format!("{} price", before.trim_end())
+/// the request's words after its condition's word and before its threshold
+/// ("Bitcoin Cash"), "price", and the month and year as the early search
+/// asks (`second_provider::worker::early_query`).
+pub fn query(request: &str, mark: &Mark, month_and_year: Option<String>) -> String {
+    let words: Vec<&str> = request[..mark.at]
+        .split(|c: char| !(c.is_alphanumeric() || c == '\''))
+        .filter(|word| !word.is_empty())
+        .collect();
+    let from = words
+        .iter()
+        .rposition(|word| CONDITION.contains(&word.to_lowercase().as_str()))
+        .map_or(0, |at| at + 1);
+    let asset: Vec<&str> = words[from..words.len().saturating_sub(1)]
+        .iter()
+        .copied()
+        .filter(|word| !NOT_ASSET.contains(&word.to_lowercase().as_str()))
+        .collect();
+    let mut query = format!("{} price", asset.join(" "));
+    if let Some(when) = month_and_year {
+        query = format!("{query} {when}");
+    }
+    query.trim().to_owned()
 }
 
 /// `request` with `mark` told at its other reading when the search's answer
@@ -270,6 +302,35 @@ mod tests {
     #[test]
     fn the_query_names_the_asset_before_its_mark() {
         let mark = spoken_mark(ASKED, HEARD).unwrap();
-        assert_eq!(query(ASKED, &mark), "Tell me if Bitcoin Cash goes price");
+        assert_eq!(
+            query(ASKED, &mark, Some("December 2026".into())),
+            "Bitcoin Cash price December 2026"
+        );
+        let alert = "Alert me when Solana drops below $1.20";
+        let mark = spoken_mark(alert, "Alert me when Solana drops below $1.20.").unwrap();
+        assert_eq!(query(alert, &mark, None), "Solana price");
+    }
+
+    #[test]
+    fn a_mark_not_written_as_dollars_and_cents_is_left_alone() {
+        let price = "BCH trades at $179.91.";
+        // The model's "$2.2", "2.20 USD", or a real cents mark "$0.45".
+        assert_eq!(
+            read("Tell me if Bitcoin Cash goes over $2.2", HEARD, price),
+            None
+        );
+        assert_eq!(
+            read("Tell me if Bitcoin Cash goes over 2.20 USD", HEARD, price),
+            None
+        );
+        let cents = "Tell me if Dogecoin goes over $0.45";
+        assert_eq!(
+            read(
+                cents,
+                "Tell me if Dogecoin goes over $0.45.",
+                "DOGE is $4.50."
+            ),
+            None
+        );
     }
 }

@@ -4527,15 +4527,19 @@ cả hai người viết.
   có từ chỉ thay đổi quanh nó ("by", "in a day"), được đọc theo giá mà một
   tìm kiếm đã thấy (`watch_mark::at_scale`): tìm kiếm bắt đầu từ dòng nghe
   được, chờ tối đa `search::WITHIN` (3 s) và vẫn để `web_search` của mô
-  hình lấy, hoặc một tìm kiếm riêng (`watch_mark::query`) khi không có tìm
-  kiếm nào đã bắt đầu. Mốc chỉ được đọc thành 220 khi trong kết quả có một
+  hình lấy (giữ một bản sao khi nó đã lấy, `Early::begun_for`), hoặc, chỉ
+  khi không có tìm kiếm nào đã bắt đầu cho yêu cầu đó, một tìm kiếm riêng
+  về giá của tài sản kèm tháng và năm (`watch_mark::query`, "Bitcoin Cash
+  price December 2026"), cũng giới hạn 3 s. Chỉ những lần tạo như vậy mới
+  có thể bắt đầu chậm tới 3 s, đèn im lặng trong lúc đó. Mốc chỉ được đọc thành 220 khi trong kết quả có một
   số `$` trong khoảng 10 lần quanh 220, không số nào trong khoảng 10 lần
   quanh 2.20, và ở 220 việc theo dõi không báo ngay; "XRP over two twenty"
-  khi XRP gần $2.10 vẫn là $2.20. Mọi lần tạo khác không chờ và không tìm
+  khi XRP gần $2.10 vẫn là $2.20; "$0.45", "$2.2" hay "2.20 USD" không bao
+  giờ bị đọc lại. Mọi lần tạo khác không chờ và không tìm
   kiếm. Nhật ký: `a watch mark speech to text wrote as cents is read at the
   price's scale (#10680)` hoặc `… is left as asked: <reason> (#10680)`, chữ
   cố định, không có lời của người nói. Test: `watch_mark::tests` và
-  `watch_mark_read_tests::f18_waits_for_the_early_search_and_reads_220`.
+  `watch_mark_read_tests`.
 - **Một `say` là dấu của chính lần tạo không bao giờ được giữ (lamp-9adf,
   18/11: `zorbo-coin-price`, đọc to "internet: current price of Zorbo
   coin").** Một `say` có lời bắt đầu, không phân biệt hoa thường sau khi bỏ

@@ -8343,16 +8343,21 @@ the same code for both writers.
   below) and with no change's word around it ("by", "in a day"), is read
   against the price a search found (`watch_mark::at_scale`): the search
   begun from the line, waited for up to `search::WITHIN` (3 s) and left
-  for the model's own `web_search` to take, or one search of its own
-  (`watch_mark::query`) when none was begun. The mark is read as 220 only
+  for the model's own `web_search` to take (a copy kept once it took it,
+  `Early::begun_for`), or, only when none was begun for the request, one
+  search of its own of the asset's price and the month and year
+  (`watch_mark::query`, "Bitcoin Cash price December 2026"), bound by the
+  same 3 s. Such a make alone may start up to 3 s later, the lamp silent
+  meanwhile. The mark is read as 220 only
   when a `$` figure in the results is within 10 times of 220, none is
   within 10 times of 2.20, and at 220 the watch would not tell at once;
-  "XRP over two twenty" with XRP near $2.10 stays $2.20. Any other make
+  "XRP over two twenty" with XRP near $2.10 stays $2.20; "$0.45", "$2.2"
+  or "2.20 USD" is never read again. Any other make
   never waits or searches. Journal: `a watch mark speech to text wrote as
   cents is read at the price's scale (#10680)` or `… is left as asked:
   <reason> (#10680)`, fixed words, none of the person's. Tests:
   `watch_mark::tests` and
-  `watch_mark_read_tests::f18_waits_for_the_early_search_and_reads_220`.
+  `watch_mark_read_tests`.
 - **A say of the make's own marker is never kept (lamp-9adf, 18 Nov:
   `zorbo-coin-price`, a say of "internet: current price of Zorbo coin"
   read aloud).** A `say` whose text begins, in any case after trimming,

@@ -2076,7 +2076,14 @@ pub(crate) fn with_look(tools: Vec<lamp_gemini::Tool>) -> Vec<lamp_gemini::Tool>
 #[derive(Default)]
 pub(crate) struct Early {
     begun: Mutex<Option<EarlySearch>>,
+    /// The last search [`Self::take`] took: its request and its answer, a
+    /// copy a spoken watch's mark still reads ([`Self::begun_for`], #10680).
+    taken: Mutex<Option<(u64, EarlyShared)>>,
 }
+
+/// An early search's answer to come, shared by all who await it.
+type EarlyShared =
+    futures_util::future::Shared<futures_util::future::BoxFuture<'static, serde_json::Value>>;
 
 /// One search begun early: its request, its query, when, and its answer to
 /// come.
@@ -2114,6 +2121,9 @@ impl Early {
         let mut begun = self.begun.lock().ok()?;
         match begun.take() {
             Some((of, query, at, answer)) if of == request => {
+                if let Ok(mut taken) = self.taken.lock() {
+                    *taken = Some((request, answer.clone()));
+                }
                 Some(match early_adds(&query, asked) {
                     0 => Ok((at, answer)),
                     added => Err(added),
@@ -2126,19 +2136,25 @@ impl Early {
         }
     }
 
-    /// The answer to come of the search begun for `request`, left for the
-    /// model's own `web_search` to take: a spoken watch's mark reads its
-    /// price ([`crate::watch_mark`], #10680).
-    fn begun_for(
-        &self,
-        request: u64,
-    ) -> Option<
-        futures_util::future::Shared<futures_util::future::BoxFuture<'static, serde_json::Value>>,
-    > {
-        match self.begun.lock().ok()?.as_ref() {
-            Some((of, _, _, answer)) if *of == request => Some(answer.clone()),
-            _ => None,
+    /// The answer to come of the search begun for `request`, whether or
+    /// not the model's own `web_search` took it: a spoken watch's mark
+    /// reads its price ([`crate::watch_mark`], #10680). Never takes it.
+    fn begun_for(&self, request: u64) -> Option<EarlyShared> {
+        if let Some((_, _, _, answer)) = self
+            .begun
+            .lock()
+            .ok()?
+            .as_ref()
+            .filter(|(of, ..)| *of == request)
+        {
+            return Some(answer.clone());
         }
+        self.taken
+            .lock()
+            .ok()?
+            .as_ref()
+            .filter(|(of, _)| *of == request)
+            .map(|(_, answer)| answer.clone())
     }
 }
 
@@ -2163,14 +2179,22 @@ async fn watch_mark_read(
             .await
             .ok(),
         None => match search {
-            Some(search) => Some(
-                search
-                    .answer(
+            Some(search) => {
+                let query = crate::watch_mark::query(
+                    asked,
+                    &mark,
+                    crate::local_time::month_and_year_here(),
+                );
+                tokio::time::timeout(
+                    crate::second_provider::net::search::WITHIN,
+                    search.answer(
                         crate::second_provider::net::search::NAME,
-                        &serde_json::json!({"query": crate::watch_mark::query(asked, &mark)}),
-                    )
-                    .await,
-            ),
+                        &serde_json::json!({ "query": query }),
+                    ),
+                )
+                .await
+                .ok()
+            }
             None => None,
         },
     };
@@ -2197,43 +2221,146 @@ async fn watch_mark_read(
 #[cfg(test)]
 mod watch_mark_read_tests {
     use super::{Early, watch_mark_read};
-    use serde_json::json;
+    use serde_json::{Value, json};
+    use std::time::Duration;
+
+    const HEARD: &str = "Tell me if Bitcoin Cash goes over $2.20.";
+
+    fn args() -> Value {
+        json!({"request": "Tell me if Bitcoin Cash goes over $2.20"})
+    }
+
+    /// An early search for request 7 that answers the f18 price after `wait`.
+    fn begun(wait: Duration) -> Early {
+        let early = Early::default();
+        early.begin(
+            7,
+            "Tell me if Bitcoin Cash goes over $2.20 December 2026".into(),
+            Box::pin(async move {
+                tokio::time::sleep(wait).await;
+                json!({"results": [{"title": "Bitcoin Cash (BCH) price", "text": "BCH is $179.91 today."}]})
+            }),
+        );
+        early
+    }
 
     /// f18 on lamp-b028 (15 Dec, build 20631): the line heard as "$2.20",
     /// the search begun from it still out when the model called the make
     /// (lamp-9adf, 14 Dec: "no search answer of the request yet").
     #[tokio::test]
     async fn f18_waits_for_the_early_search_and_reads_220() {
-        let early = Early::default();
-        early.begin(
-            7,
-            "Tell me if Bitcoin Cash goes over $2.20 December 2026".into(),
-            Box::pin(async {
-                tokio::time::sleep(std::time::Duration::from_millis(300)).await;
-                json!({"results": [{"title": "Bitcoin Cash (BCH) price", "text": "BCH is $179.91 today."}]})
-            }),
-        );
-        let args = json!({"request": "Tell me if Bitcoin Cash goes over $2.20"});
-        let heard = "Tell me if Bitcoin Cash goes over $2.20.";
+        let early = begun(Duration::from_millis(300));
         assert_eq!(
-            watch_mark_read(7, &args, Some(heard), Some(&early), None)
+            watch_mark_read(7, &args(), Some(HEARD), Some(&early), None)
                 .await
                 .as_deref(),
             Some("Tell me if Bitcoin Cash goes over $220")
         );
-        // Left for the model's own web_search to take.
-        assert!(early.take(7, "Bitcoin Cash price").is_some());
+        // Left for the model's own web_search to take, its query inside it.
+        assert!(matches!(
+            early.take(7, "Bitcoin Cash goes over"),
+            Some(Ok(_))
+        ));
         // Another request's line never reads it; a line with no such mark
         // never waits or searches.
         assert_eq!(
-            watch_mark_read(8, &args, Some(heard), Some(&early), None).await,
+            watch_mark_read(8, &args(), Some(HEARD), Some(&early), None).await,
             None
         );
         let said = "Tell me if Bitcoin Cash goes over 220.";
         assert_eq!(
-            watch_mark_read(7, &args, Some(said), Some(&early), None).await,
+            watch_mark_read(7, &args(), Some(said), Some(&early), None).await,
             None
         );
+    }
+
+    /// The model's own web_search took the early search before its make:
+    /// the make still reads that answer, with no search of its own (no
+    /// search service is given, so one would leave the mark).
+    #[tokio::test]
+    async fn a_search_the_model_took_is_still_read() {
+        let early = begun(Duration::from_millis(10));
+        assert!(matches!(
+            early.take(7, "Bitcoin Cash goes over"),
+            Some(Ok(_))
+        ));
+        assert_eq!(
+            watch_mark_read(7, &args(), Some(HEARD), Some(&early), None)
+                .await
+                .as_deref(),
+            Some("Tell me if Bitcoin Cash goes over $220")
+        );
+    }
+
+    /// An early search slower than `search::WITHIN` leaves the mark as asked.
+    #[tokio::test(start_paused = true)]
+    async fn an_early_search_slower_than_its_bound_leaves_the_mark() {
+        let early = begun(Duration::from_secs(10));
+        let began = tokio::time::Instant::now();
+        assert_eq!(
+            watch_mark_read(7, &args(), Some(HEARD), Some(&early), None).await,
+            None
+        );
+        assert_eq!(began.elapsed(), crate::second_provider::net::search::WITHIN);
+    }
+
+    /// With no search begun from the line, one search of its own, of the
+    /// asset's price, finds it.
+    #[tokio::test]
+    async fn with_none_begun_one_search_of_its_own_reads_220() {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let asked = std::thread::spawn(move || {
+            let (mut socket, _) = listener.accept().unwrap();
+            let mut read = Vec::new();
+            let mut piece = [0u8; 4096];
+            loop {
+                let n = socket.read(&mut piece).unwrap();
+                read.extend_from_slice(&piece[..n]);
+                let text = String::from_utf8_lossy(&read).to_lowercase();
+                let Some(end) = text.find("\r\n\r\n") else {
+                    continue;
+                };
+                let length = text
+                    .lines()
+                    .find_map(|line| line.strip_prefix("content-length:"))
+                    .and_then(|length| length.trim().parse::<usize>().ok())
+                    .unwrap_or(0);
+                if n == 0 || read.len() >= end + 4 + length {
+                    break;
+                }
+            }
+            let body =
+                json!({"results": [{"title": "Bitcoin Cash", "text": "BCH trades at $179.91."}]})
+                    .to_string();
+            write!(
+                socket,
+                "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                body.len()
+            )
+            .unwrap();
+            String::from_utf8_lossy(&read).into_owned()
+        });
+        let search = crate::second_provider::net::search::Search::exa(
+            &format!("http://{address}"),
+            "k",
+            serde_json::Map::new(),
+        )
+        .unwrap();
+        assert_eq!(
+            watch_mark_read(
+                7,
+                &args(),
+                Some(HEARD),
+                Some(&Early::default()),
+                Some(&search)
+            )
+            .await
+            .as_deref(),
+            Some("Tell me if Bitcoin Cash goes over $220")
+        );
+        assert!(asked.join().unwrap().contains("Bitcoin Cash price"));
     }
 }
 
