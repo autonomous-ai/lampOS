@@ -19134,6 +19134,254 @@ fn a_replace_ends_a_skill_motion_playing_and_the_hand_over_is_rate_limited() {
     }
 }
 
+/// One step of [`win_run`]: when, the gesture made, the head's goals, the
+/// arm's, and the stand (0 folded, 1 up).
+type Won = (Duration, Option<&'static str>, [u16; 3], [u16; 2], f32);
+
+/// A standing lamp that is stopped at `stop_at`, with `asks` over its
+/// gesture, and `flags` (held, limp, asleep) at each moment. Steps and
+/// fates are the run's.
+fn win_run(
+    stop_at: Duration,
+    asks: Vec<ReplaceAsk>,
+    flags: fn(Duration) -> Asked,
+) -> (BodyReport, Fated, Vec<Won>) {
+    let (mut lamp, mut clock) = folded(stop_at);
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    lamp.may_take_hold = true;
+    let time = clock.time.clone();
+    let seen_at = clock.time.clone();
+    let mut asks = VecDeque::from(asks);
+    let (mut fates, mut seen) = (Vec::new(), Vec::new());
+    let report = run_told(
+        &mut lamp,
+        &mut clock,
+        Limits {
+            arbitration: true,
+            ..gesture_limits()
+        },
+        Some(HOME),
+        Some(standing(100, 60)),
+        None,
+        || Some((Mood::Reading, 60)),
+        move || {
+            let base = flags(time.get());
+            match asks.front() {
+                Some((at, clip, by, replace)) if time.get() >= *at => {
+                    let asked = Asked {
+                        gesture: Some(*clip),
+                        replace: replace.is_some(),
+                        lively: false,
+                        ..base
+                    };
+                    let told = (asked, *by, replace.and_then(Source::new));
+                    asks.pop_front();
+                    told
+                }
+                _ => (base, Priority::Conversation, None),
+            }
+        },
+        |glimpse| {
+            fates.extend(glimpse.gesture_fates);
+            seen.push((
+                seen_at.get(),
+                glimpse.gesture,
+                glimpse.goals,
+                glimpse.arm_goals,
+                glimpse.stand,
+            ));
+        },
+    );
+    (report, fates, seen)
+}
+
+/// No goal of any joint moves more than a gesture's step (and two counts of
+/// the pose under it) in one step, from `from` on.
+fn assert_no_jump(seen: &[Won], from: Duration, why: &str) {
+    for pair in seen.windows(2).filter(|pair| pair[1].0 >= from) {
+        let (before, after) = (&pair[0], &pair[1]);
+        for joint in 0..3 {
+            let by = f32::from(after.2[joint].abs_diff(before.2[joint]));
+            assert!(
+                by <= GESTURE_STEP[joint].ceil() + 2.0,
+                "{why} {joint} {pair:?}"
+            );
+        }
+        for joint in 0..2 {
+            let by = f32::from(after.3[joint].abs_diff(before.3[joint]));
+            assert!(
+                by <= GESTURE_STEP[3 + joint].ceil() + 2.0,
+                "{why} arm {joint} {pair:?}"
+            );
+        }
+    }
+}
+
+/// Stop wins over a gesture playing and over a replace asked just before,
+/// at, or after it: the gesture ends in the step the stop is seen, its
+/// offsets ease out at the gesture's step (the arm's 21 counts a step, 300
+/// counts in under `EASE_OUT`'s 700 ms), a replace asked from then on is
+/// dropped "it is stopping" and none begins, and the lamp is home in
+/// `LEAVE` plus twice the stand's seconds. PASSES today.
+#[test]
+fn stop_wins_over_a_playing_and_a_just_replaced_gesture() {
+    let ms = Duration::from_millis;
+    let stop = ms(11_200);
+    // Stretching plays at its widest then; a replace 40 ms and 20 ms before
+    // the stop, in its step, 20 ms after and 400 ms after.
+    for replace in [None, Some(-40i64), Some(-20), Some(0), Some(20), Some(400)] {
+        let mut asks = vec![(ms(8_000), &crate::clips::STRETCHING, Priority::Skill, None)];
+        if let Some(by) = replace {
+            let at = ms(u64::try_from(11_200 + by).unwrap());
+            asks.push((at, &crate::clips::NOD, Priority::Skill, Some("control:c_1")));
+        }
+        let (report, fates, seen) = win_run(stop, asks, |_| Asked::default());
+        let why = format!("{replace:?}");
+        assert_eq!(report.stop, Stop::Cancelled, "{why} {report:?}");
+        assert_eq!(fates[0], ("stretching", "taken: it plays"), "{why}");
+        // Nothing plays two steps after the stop was seen, and nothing from
+        // outside begins after it.
+        let after = |from: Duration| seen.iter().filter(move |step| step.0 >= from);
+        assert!(after(stop + TICK * 2).all(|step| step.1.is_none()), "{why}");
+        if replace.is_none_or(|by| by >= 0) {
+            let dropped = replace.map(|_| ("nod", "dropped: it is stopping"));
+            assert_eq!(fates[1..], dropped.into_iter().collect::<Vec<_>>(), "{why}");
+        }
+        // Eased out at the gesture's step, never a jump.
+        assert_no_jump(&seen, ms(7_900), &why);
+        // The gesture's reach is gone within its ease (the arm's 300 counts at
+        // 21 a step, 15 steps) and a margin: the arm's goals are at the stand
+        // pose or below it, the fold under way.
+        let eased = after(stop + ms(700)).next().unwrap();
+        assert!(
+            eased.3[0] <= 2_605 + 8 && eased.3[1] <= 2_540 + 8,
+            "{why} {eased:?}"
+        );
+        // Home within the leave's bound.
+        let last = seen.last().unwrap();
+        assert!(last.4 < 0.01, "{why} {last:?}");
+        assert!(
+            last.0 <= stop + Duration::from_secs(3 + 8),
+            "{why} {last:?}"
+        );
+    }
+}
+
+/// Lease let-go (`held` going false) does NOT end a gesture playing: the
+/// body's map says the lease ends through `limp_base`, `awake_until` and a
+/// gesture asked being dropped, never a kill of `playing`, and that is what
+/// the code does. Stretching, begun under the lease, plays on to its own
+/// end (6.46 s after it began) as it does with the lease kept, through a
+/// let-go and through a limp base taken back; a replace asked after the
+/// let-go is taken as before (a paired computer's does not need the lease).
+/// No goal jumps. PASSES today, as a statement of what the code does; "the
+/// let-go ends it at once" is NOT what it does, and does not hold today.
+#[test]
+fn a_lease_let_go_wins_over_a_playing_and_a_just_replaced_gesture() {
+    let ms = Duration::from_millis;
+    let ends = |seen: &[Won]| {
+        seen.iter()
+            .rfind(|step| step.1 == Some("stretching"))
+            .unwrap()
+            .0
+    };
+    let stretching = || vec![(ms(8_000), &crate::clips::STRETCHING, Priority::Skill, None)];
+    let kept = |_| Asked {
+        held: true,
+        ..Asked::default()
+    };
+    let (_, _, seen) = win_run(ms(30_000), stretching(), kept);
+    let end = ends(&seen);
+    assert!(end > ms(14_000), "{end:?}");
+    // Let go at 10 s with the gesture at its widest; and the base let go limp
+    // from 10 s to 11.2 s under a lease kept: neither ends it.
+    let let_go: fn(Duration) -> Asked = |at| Asked {
+        held: at < Duration::from_millis(10_000),
+        ..Asked::default()
+    };
+    let limp: fn(Duration) -> Asked = |at| Asked {
+        held: true,
+        limp: (Duration::from_millis(10_000)..Duration::from_millis(11_200)).contains(&at),
+        ..Asked::default()
+    };
+    for (name, flag) in [("let go", let_go), ("limp", limp)] {
+        let (_, fates, seen) = win_run(ms(30_000), stretching(), flag);
+        assert_eq!(fates, [("stretching", "taken: it plays")], "{name}");
+        assert_eq!(ends(&seen), end, "{name}: it plays to its own end");
+        assert_no_jump(&seen, ms(7_900), name);
+    }
+    // A replace right after the let-go: the stretching ends, the nod plays.
+    let asks = vec![
+        (ms(8_000), &crate::clips::STRETCHING, Priority::Skill, None),
+        (
+            ms(10_040),
+            &crate::clips::NOD,
+            Priority::Skill,
+            Some("control:c_1"),
+        ),
+    ];
+    let (_, fates, seen) = win_run(ms(30_000), asks, let_go);
+    assert_eq!(
+        fates,
+        [
+            ("stretching", "taken: it plays"),
+            ("stretching", crate::moves::REPLACED),
+            ("nod", "taken: it plays"),
+        ]
+    );
+    assert!(ends(&seen) < ms(10_400), "{:?}", ends(&seen));
+    assert_no_jump(&seen, ms(7_900), "let go, replaced");
+}
+
+/// Sleep (`asleep`) over a gesture playing: the lamp does NOT fold at once;
+/// `awake_until` is held to the end of a gesture from outside that already
+/// plays ("once a gesture that already plays has ended"), so it folds only
+/// after the clip's own end, not before it (stretching, 6.46 s). A gesture
+/// asked over it, a replace too, is dropped "asleep" and the one playing
+/// goes on, not replaced. Once it has ended, the stand eases down with no
+/// jump. PASSES today as a statement of what the code does; "it folds
+/// without waiting out the clip" is NOT what it does.
+#[test]
+fn sleep_wins_over_a_playing_and_a_just_replaced_gesture() {
+    let ms = Duration::from_millis;
+    for replace in [false, true] {
+        let mut asks = vec![(ms(8_000), &crate::clips::STRETCHING, Priority::Skill, None)];
+        if replace {
+            let nod = (
+                ms(11_240),
+                &crate::clips::NOD,
+                Priority::Skill,
+                Some("control:c_1"),
+            );
+            asks.push(nod);
+        }
+        let flags = |at| Asked {
+            asleep: at >= Duration::from_millis(11_200),
+            ..Asked::default()
+        };
+        let (report, fates, seen) = win_run(ms(40_000), asks, flags);
+        assert_eq!(report.stop, Stop::Cancelled, "{replace} {report:?}");
+        let mut want = vec![("stretching", "taken: it plays")];
+        if replace {
+            want.push(("nod", "dropped: asleep"));
+        }
+        assert_eq!(fates, want, "{replace}");
+        let end = seen
+            .iter()
+            .rfind(|step| step.1 == Some("stretching"))
+            .unwrap()
+            .0;
+        assert!(end > ms(14_000), "{replace} {end:?}: it plays to its end");
+        // Up (1.0) while it plays, folded only after, and never nodding.
+        let playing = seen.iter().filter(|s| s.0 >= ms(8_000) && s.0 <= end);
+        assert!(playing.clone().all(|s| s.4 > 0.99), "{replace}");
+        assert!(seen.iter().all(|step| step.1 != Some("nod")), "{replace}");
+        assert!(seen.last().unwrap().4 < 0.01, "{replace}");
+        assert_no_jump(&seen, ms(7_900), "asleep");
+    }
+}
+
 /// A replace never ends the conversation's or the person's motion: it is
 /// refused with why "the person is using the lamp", with or without
 /// arbitration, and what plays plays on.
