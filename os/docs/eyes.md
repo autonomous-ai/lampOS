@@ -1934,8 +1934,9 @@ this room" until someone asks to be recognised.
   - **What the check can't stop.** It holds against a part that connects
     itself, not against one that controls an asker or reaches what the eyes
     keep another way:
-    - A `pai` process that can attach to `pai-cloud` or `pai-bridge`
-      (same user, with `kernel.yama.ptrace_scope` at 0) can make it ask,
+    - A `pai` process that can attach to `pai-cloud`, `pai-skills`
+      (who is known, #10152) or `pai-bridge` (same user, with
+      `kernel.yama.ptrace_scope` at 0) can make it ask,
       as [own-keys.md](own-keys.md) says of its own check.
     - The people file itself. The eyes run as `pai` and keep it in
       their own folder (`/var/lib/pai-eyes/people.json`, the folder
