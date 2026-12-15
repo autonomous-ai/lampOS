@@ -2256,6 +2256,12 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                     if let Some(full) = arguments.full_look {
                         upgrade.opened((mode.width, mode.height) == full, pai_ipc::monotonic_us());
                     }
+                    // The pace's interval is the mode's own (`pace`).
+                    pace.opened(mode.interval.map(|interval| {
+                        Duration::from_secs_f64(
+                            f64::from(interval.numerator()) / f64::from(interval.denominator()),
+                        )
+                    }));
                     port = Some(opening);
                     camera = pai_eyes::bus_out::Camera::Open;
                     // Open with seeing permitted: the read's ring takes the
@@ -2322,7 +2328,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                         let newest = got.bytes_used.min(frame.len());
                         latest = Some(newest);
                         latest_us = pai_eyes::photo::frame_us(got.timestamp);
-                        pace.framed(Instant::now());
+                        pace.framed(latest_us, pai_ipc::monotonic_us());
                         if latest_us > 0 && read_after_us.len() < 4_096 {
                             read_after_us.push(pai_ipc::monotonic_us().saturating_sub(latest_us));
                         }
@@ -3269,9 +3275,15 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             spent = Duration::ZERO;
             reported_at = Instant::now();
         }
-        // Until just before the next frame is due, or the voice's next word
-        // on voice/camera_permit (`pace`).
-        permit.wait(pace.wait(Instant::now()));
+        // Until just before the next frame can be read or, with a frame
+        // held, the next look is due; or the voice's next word on
+        // voice/camera_permit (`pace`).
+        let now_us = pai_ipc::monotonic_us();
+        let look_due_us = latest.map(|_| {
+            now_us
+                + u64::try_from(every.saturating_sub(looked_at.elapsed()).as_micros()).unwrap_or(0)
+        });
+        permit.wait(pace.wait(now_us, look_due_us));
     }
 }
 

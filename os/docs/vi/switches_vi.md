@@ -818,16 +818,29 @@ mỗi 5 ms bất kể có gì đến: 150 đến 170 vòng mỗi giây trên lam
 điểm của một lõi, có mặt người hay không. Một khung hình chỉ đến mỗi 40 ms, và
 một lần nhìn chỉ theo sau một khung hình.
 
-Nay sau mỗi khung hình đọc được, vòng lặp ngủ đến 4 ms trước khi khung kế tiếp
-đến hạn (`pace::EARLY`; tối đa 40 ms, `pace::MOST`), rồi quay mỗi 5 ms như trước
-cho đến khi khung đến. Khi không có khung hình trong một khoảng (camera trễ hay
-đứng), mọi vòng cách nhau 5 ms như trước. Ở 25 khung mỗi giây, vòng lặp quay 40
-đến 50 lần mỗi giây. Giấc ngủ là lúc chờ của chính quyền dùng camera
-(`permit::Permit::wait`): bất kỳ gói nào giọng nói gửi (có, không, hỏi biên
-nhận) đều đánh thức ngay, nên camera vẫn đóng ngay khi giọng nói rút lại. Cái
-giá: một khung đến sớm được đọc muộn tối đa 4 ms cộng 5 ms; một câu hỏi "ai" chờ
-lượt tối đa 40 ms thay vì 5. Dòng mười giây nói số vòng và khung hình được đọc
-bao lâu sau khi chụp (p50 và p95).
+Nay vòng lặp ngủ giữa những thời điểm có việc đến hạn (`pace`):
+
+- **Khung kế tiếp:** được chụp sau khung trước một khoảng bằng chu kỳ của
+  chế độ camera đã mở (40 ms ở 25 khung/giây), và đọc được sau đó bằng độ
+  trễ đọc nhỏ nhất của 50 khung gần nhất. Vòng lặp thức dậy 4 ms trước lúc
+  đó (`pace::EARLY`). Vì tính từ lúc chụp chứ không từ lúc đọc, một vòng dài
+  (một lần nhìn tốn 50 đến 90 ms trên đèn) không làm mọi khung sau đó bị trễ
+  theo.
+- **Một lần nhìn:** khi đang giữ một khung, vòng lặp thức dậy đúng lúc lần
+  nhìn đến hạn (250 ms khi đang theo dõi, 600 ms khi không có ai), nên các
+  lần nhìn giữ nhịp (bốn lần mỗi giây khi theo dõi) và dùng khung mới nhất
+  như trước.
+- **Cách nhau tối đa 40 ms** (`pace::MOST`). Khi có việc đã đến hạn hay trễ,
+  mọi vòng cách nhau 5 ms như trước.
+
+Ở 25 khung và bốn lần nhìn mỗi giây, vòng lặp quay 25 đến 70 lần mỗi giây.
+Giấc ngủ là lúc chờ của chính quyền dùng camera (`permit::Permit::wait`): bất
+kỳ gói nào giọng nói gửi (có, không, hỏi biên nhận) đều đánh thức ngay, nên
+camera vẫn đóng ngay khi giọng nói rút lại. Cái giá: một khung đúng giờ được
+đọc trong vòng 5 ms như trước, một khung đến sớm hơn các khung khác chờ thêm
+tối đa khoảng 9 ms; một câu hỏi "ai" chờ lượt tối đa 40 ms thay vì 5. Dòng
+mười giây nói số vòng và khung hình được đọc bao lâu sau khi chụp (p50 và
+p95).
 
 ## Camera, NPU và trang theo dõi (14/12/2026)
 

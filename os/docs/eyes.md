@@ -231,25 +231,43 @@ their real-time raise 1.36, the upkeep 0.88, the who socket 0.73, and the
 checks, joints, permit and the time between turns about 1.3 together. A
 frame comes only every 40 ms, and a look only follows one.
 
-So after each frame read the loop sleeps until 4 ms before the next is due
-(`pace::EARLY`): the camera's interval (`tap::FAST_FPS`, 25 a second) after
-the last frame was read, at most 40 ms (`pace::MOST`). From then it turns
-every 5 ms as before (`pace::POLL`) until the frame comes. With no frame for
-an interval (the camera late or stalled), or before the first, every turn
-is 5 ms apart as before. At 25 a second the loop turns 40 to 50 times a
-second (`pace::tests`).
+So the loop sleeps between the moments something is due (`pace`):
+
+- **The next frame.** Its capture is the last frame's capture plus the
+  camera's interval (the opened mode's own, 40 ms at 25 a second). It can be
+  read the smallest read delay of the last 50 frames after that. The loop
+  wakes 4 ms before then (`pace::EARLY`). Counting from the capture, not from
+  when the last frame was read, keeps a long turn from making every later
+  frame late too (a look takes 50 to 90 ms on the lamp, and the frames queued
+  behind it are all read at the next turn).
+- **A look.** While a frame is held, the loop wakes when the look is due
+  (`LOOK_EVERY`, 250 ms, while following; `GLANCE_EVERY`, 600 ms, with nobody
+  there). So the looks keep their cadence (four a second while following,
+  `pace::tests::the_looks_keep_their_cadence`) and take the newest frame, as
+  on the old pace.
+- **At most 40 ms apart** (`pace::MOST`). Once something is due or late,
+  every turn is 5 ms apart as before (`pace::POLL`), and the same with no
+  frame read yet.
+
+At 25 frames a second and four looks, the loop turns 25 to 70 times a second
+(`pace::tests`).
 
 **The camera still closes at once.** The sleep is the camera grant's own
-wait (`permit::Permit::wait`): any datagram the voice sends (a yes, a no, a
+wait (`permit::Permit::wait`). Any datagram the voice sends (a yes, a no, a
 receipt's ask) ends it, so a no is acted on as soon as it is heard, not at
-the sleep's end (`permit::tests::the_loops_sleep_ends_when_the_voice_takes_the_camera_back`).
+the sleep's end
+(`permit::tests::the_loops_sleep_ends_when_the_voice_takes_the_camera_back`).
 
-**What it costs.** A frame that comes early is read up to 4 ms plus 5 ms
-after it came; on time, within 5 ms, as before. The who socket and the
-bus's queued messages are read at each turn, so at most 40 ms apart instead
-of 5. A who ask waits up to 40 ms for its turn instead of 5. The ten-second line says
-the turns and how long after its capture each frame was read (p50 and p95):
-`N turns, each frame read p50 X p95 Y ms after its capture`.
+**What it costs:**
+
+- A frame on time is read within 5 ms of becoming readable, as before. One
+  that comes earlier than its fellows waits up to about 9 ms more.
+- The who socket and the bus's queued messages are read at each turn. A who
+  ask waits up to 40 ms for its turn instead of 5, well inside its callers'
+  300 ms.
+- The ten-second line says the turns and how long after its capture each
+  frame was read (p50 and p95): `N turns, each frame read p50 X p95 Y ms
+  after its capture`.
 
 ### The runtime folder (#10243)
 

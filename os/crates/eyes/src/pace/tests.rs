@@ -1,0 +1,170 @@
+use super::*;
+
+const FRAME_US: u64 = 40_000;
+
+/// The main loop as it paces itself, on a made-up clock: frames captured
+/// every `interval_us`, each readable `delivery_us` later; each turn reads
+/// every frame readable by then, makes a look when one is held and the
+/// look is due (`every_us` after the last, taking `look_us`), and sleeps
+/// as [`Pace::wait`] says, woken for the look while a frame is held.
+struct Run {
+    turns: u64,
+    looks: u64,
+    delays_us: Vec<u64>,
+}
+
+fn run(interval_us: u64, delivery_us: u64, every_us: u64, look_us: u64, seconds: u64) -> Run {
+    let mut pace = Pace::new(Duration::from_micros(interval_us));
+    let start = 1_000_000u64;
+    let end = start + seconds * 1_000_000;
+    let (mut now, mut frame, mut held, mut looked_at) = (start, 0u64, false, None::<u64>);
+    let mut out = Run {
+        turns: 0,
+        looks: 0,
+        delays_us: Vec::new(),
+    };
+    while now < end {
+        out.turns += 1;
+        while start + frame * interval_us + delivery_us <= now {
+            let captured = start + frame * interval_us;
+            pace.framed(captured, now);
+            out.delays_us.push(now - captured);
+            held = true;
+            frame += 1;
+        }
+        if held && looked_at.is_none_or(|at| now - at >= every_us) {
+            held = false;
+            looked_at = Some(now);
+            out.looks += 1;
+            now += look_us;
+        }
+        let due = looked_at.filter(|_| held).map(|at| at + every_us);
+        now += u64::try_from(pace.wait(now, due).as_micros()).unwrap();
+    }
+    out
+}
+
+fn p50(values: &mut [u64]) -> u64 {
+    values.sort_unstable();
+    values[values.len() / 2]
+}
+
+#[test]
+fn after_a_frame_the_loop_wakes_just_before_the_next_can_be_read() {
+    let mut pace = Pace::new(Duration::from_millis(40));
+    // No frame yet: the old pace.
+    assert_eq!(pace.wait(1_000_000, None), POLL);
+    // Captured at 1 s, read 3 ms later: the next can be read at 1.043 s.
+    pace.framed(1_000_000, 1_003_000);
+    assert_eq!(pace.next_frame_us(), Some(1_043_000));
+    assert_eq!(pace.wait(1_003_000, None), Duration::from_millis(36));
+    assert_eq!(pace.wait(1_020_000, None), Duration::from_millis(19));
+    // Due or late: every 5 ms, as before.
+    assert_eq!(pace.wait(1_039_000, None), POLL);
+    assert_eq!(pace.wait(1_200_000, None), POLL);
+}
+
+#[test]
+fn a_look_due_on_a_frame_held_wakes_the_loop_for_it() {
+    let mut pace = Pace::new(Duration::from_millis(40));
+    pace.framed(1_000_000, 1_003_000);
+    // The look is due 10 ms from now, before the next frame: then.
+    assert_eq!(
+        pace.wait(1_003_000, Some(1_013_000)),
+        Duration::from_millis(10)
+    );
+    // Due already (a look waiting for Light-ASD's read): the old pace.
+    assert_eq!(pace.wait(1_003_000, Some(1_000_000)), POLL);
+    // Due after the next frame: the frame first.
+    assert_eq!(
+        pace.wait(1_003_000, Some(1_100_000)),
+        Duration::from_millis(36)
+    );
+}
+
+/// The looks keep their cadence: four a second while following
+/// (`LOOK_EVERY`, 250 ms), at a look's lamp time of 57 ms, against the
+/// review's 3.58 to 3.82 when looks waited for a frame's turn.
+#[test]
+fn the_looks_keep_their_cadence() {
+    for look_us in [10_000, 57_000, 86_000] {
+        let out = run(FRAME_US, 3_000, 250_000, look_us, 20);
+        let rate = out.looks as f64 / 20.0;
+        assert!(
+            (3.95..=4.05).contains(&rate),
+            "{rate} looks a second at {look_us} us a look"
+        );
+        let turns = out.turns as f64 / 20.0;
+        assert!((25.0..=70.0).contains(&turns), "{turns} turns a second");
+    }
+    // Nobody there (`GLANCE_EVERY`, 600 ms): five every three seconds.
+    let out = run(FRAME_US, 3_000, 600_000, 40_000, 30);
+    let rate = out.looks as f64 / 30.0;
+    assert!((1.6..=1.7).contains(&rate), "{rate} glances a second");
+}
+
+/// A long turn (a look of 60 to 90 ms) does not make the frames after it
+/// late: the pace counts from each frame's capture, so the frames queued
+/// behind the look are read together and the next on time. Counted from
+/// the read, as first written, they stayed late and the median read delay
+/// rose from about 4 to 19 ms (the review).
+#[test]
+fn a_long_turn_does_not_make_the_frames_after_it_late() {
+    for look_us in [60_000, 90_000] {
+        let mut out = run(FRAME_US, 3_000, 250_000, look_us, 20);
+        let median = p50(&mut out.delays_us);
+        assert!(
+            median <= 8_000,
+            "read p50 {median} us at {look_us} us a look"
+        );
+    }
+}
+
+/// The who socket and the bus wait for a turn at most [`MOST`], whatever
+/// the camera's rate or the looks' cadence: never more.
+#[test]
+fn the_loop_never_sleeps_past_the_most() {
+    for interval in [10u64, 33, 40, 100, 1_000] {
+        let mut pace = Pace::new(Duration::from_millis(interval));
+        pace.framed(1_000_000, 1_000_500);
+        for now in [1_000_500u64, 1_010_000, 1_500_000] {
+            for due in [None, Some(now + 5_000_000)] {
+                let wait = pace.wait(now, due);
+                assert!(wait <= MOST && wait >= POLL, "{wait:?} at {interval} ms");
+            }
+        }
+    }
+    let out = run(1_000_000, 3_000, 250_000, 10_000, 10);
+    assert!(
+        out.turns >= 10 * 25 - 5,
+        "{} turns in 10 s with a frame a second",
+        out.turns
+    );
+}
+
+#[test]
+fn a_frame_with_no_capture_time_is_timed_by_its_read() {
+    let mut pace = Pace::new(Duration::from_millis(40));
+    pace.framed(0, 2_000_000);
+    assert_eq!(pace.next_frame_us(), Some(2_040_000));
+}
+
+/// The interval is the camera's own mode's: at 30 a second the next frame
+/// is 33.3 ms on, not 40 (which drifted reads up to 36 ms late).
+#[test]
+fn an_opening_takes_its_modes_interval_and_forgets_the_last() {
+    let mut pace = Pace::new(Duration::from_millis(40));
+    pace.framed(1_000_000, 1_003_000);
+    pace.opened(Some(Duration::from_nanos(33_333_333)));
+    assert_eq!(pace.next_frame_us(), None);
+    assert_eq!(pace.wait(1_003_000, None), POLL);
+    pace.framed(2_000_000, 2_002_000);
+    assert_eq!(pace.next_frame_us(), Some(2_035_333));
+    // At 30 a second, read as the loop reads: on time.
+    let mut out_30 = run(33_333, 3_000, 250_000, 57_000, 10);
+    assert!(p50(&mut out_30.delays_us) <= 8_000);
+    // No interval said: the one before stands.
+    pace.opened(None);
+    pace.framed(3_000_000, 3_002_000);
+    assert_eq!(pace.next_frame_us(), Some(3_035_333));
+}

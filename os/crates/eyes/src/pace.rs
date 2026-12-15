@@ -4,135 +4,116 @@
 //! The loop turned every 5 ms whatever came, 150 to 170 times a second on
 //! lamp-6baf. Each turn asks the camera for a frame (with its real-time
 //! raise), reads the bus and the who socket, renews the eyes' entries and
-//! the like, and on the looptimers diagnostic (15 Dec 19:32) those turns
-//! took about 4 points of a core with or without a face: the reads 1.36,
-//! the upkeep 0.88, the who socket 0.73 and the rest about 1.3. A frame
-//! comes only every 40 ms (25 a second), and a look only follows one.
+//! the like. On the looptimers diagnostic (15 Dec 19:32) those turns took
+//! about 4 points of a core with or without a face: the reads 1.36, the
+//! upkeep 0.88, the who socket 0.73, the rest about 1.3. A frame comes only
+//! every 40 ms (25 a second), and a look only follows one.
 //!
-//! So after each frame read the loop sleeps until [`EARLY`] before the
-//! next is due (the camera's interval after the last frame was read), at
-//! most [`MOST`], then turns every [`POLL`] as before until it comes. With
-//! no frame for an interval (the camera late or stalled) every turn is
-//! [`POLL`] apart, as before. The sleep is the permission's wait
-//! (`permit::Permit::wait`): a permission heard, given or taken back, wakes
-//! the loop at once, so the camera still closes the moment it is taken
-//! back.
+//! So the loop sleeps between the moments something is due:
 //!
-//! What it costs: a frame is read up to [`EARLY`] plus [`POLL`] after it
-//! came if it came early, and the who socket and the bus are read at each
-//! turn, at most [`MOST`] apart instead of 5 ms (eyes.md, "The loop's
-//! pace").
+//! - **The next frame:** its capture is the last frame's capture plus the
+//!   camera's interval (its negotiated mode's), and it can be read the
+//!   smallest read delay seen lately after that ([`DELAYS`] frames). The
+//!   loop wakes [`EARLY`] before then. Counting from the capture, not from
+//!   when the last frame was read, keeps a long turn (a look takes 50 to
+//!   90 ms on the lamp) from making every later frame late as well.
+//! - **A look:** while a frame is held, the loop wakes when the look is due
+//!   (`LOOK_EVERY` or `GLANCE_EVERY` after the last), so the looks keep
+//!   their cadence and take the newest frame, as on the old pace.
+//! - **At most [`MOST`] apart**, so the who socket and the bus wait at most
+//!   that long for a turn. Once something is due or late, every turn is
+//!   [`POLL`] apart, as before; with no frame read yet, the same.
+//!
+//! The sleep is the permission's wait (`permit::Permit::wait`): any datagram
+//! from the voice (a yes, a no, a receipt's ask) wakes the loop at once, so
+//! the camera still closes the moment it is taken back.
 
-use std::time::{Duration, Instant};
+use std::{collections::VecDeque, time::Duration};
 
-/// How long before the next frame is due the loop wakes for it.
-/// Under [`POLL`], so a frame on time is read at the turn after the wake.
+/// How long before the next frame can be read the loop wakes for it: under
+/// [`POLL`], so a frame on time is read at that turn or the one after.
 pub const EARLY: Duration = Duration::from_millis(4);
-/// A turn's sleep while a frame is due or late: the loop's old pace.
+/// A turn's sleep while something is due or late: the loop's old pace.
 pub const POLL: Duration = Duration::from_millis(5);
 /// The longest sleep between turns while the camera is open.
 pub const MOST: Duration = Duration::from_millis(40);
+/// Frames whose read delay (read less capture) the smallest is taken of.
+pub const DELAYS: usize = 50;
 
-/// When the loop turns next, from when its last frame was read.
+/// When the loop turns next, all times in microseconds of the monotonic
+/// clock (`pai_ipc::monotonic_us`).
 #[derive(Debug)]
 pub struct Pace {
-    interval: Duration,
-    last: Option<Instant>,
+    interval_us: u64,
+    /// The newest frame read: its capture, or when it was read if the
+    /// driver gave no capture time.
+    last_us: Option<u64>,
+    /// The read delays of the last [`DELAYS`] frames with a capture time.
+    delays: VecDeque<u64>,
 }
 
 impl Pace {
     /// For a camera giving a frame every `interval`.
     pub fn new(interval: Duration) -> Self {
         Self {
-            interval,
-            last: None,
+            interval_us: micros(interval),
+            last_us: None,
+            delays: VecDeque::with_capacity(DELAYS),
         }
     }
 
-    /// A frame was read at `at`.
-    pub fn framed(&mut self, at: Instant) {
-        self.last = Some(at);
+    /// The camera opened in a mode giving a frame every `interval` (its
+    /// negotiated frame interval; none: as before). The last frame and the
+    /// delays are the last opening's: forgotten.
+    pub fn opened(&mut self, interval: Option<Duration>) {
+        if let Some(interval) = interval.filter(|interval| !interval.is_zero()) {
+            self.interval_us = micros(interval);
+        }
+        self.last_us = None;
+        self.delays.clear();
     }
 
-    /// The camera closed: the next frame is not expected at any time.
-    pub fn closed(&mut self) {
-        self.last = None;
+    /// A frame captured at `captured_us` (0: the driver gave no time) was
+    /// read at `read_us`.
+    pub fn framed(&mut self, captured_us: u64, read_us: u64) {
+        if captured_us == 0 || captured_us > read_us {
+            self.last_us = Some(read_us);
+            return;
+        }
+        if self.delays.len() == DELAYS {
+            self.delays.pop_front();
+        }
+        self.delays.push_back(read_us - captured_us);
+        self.last_us = Some(captured_us);
     }
 
-    /// How long to sleep from `now` before the next turn: until [`EARLY`]
-    /// before the next frame is due, at most [`MOST`]; [`POLL`] once it is
-    /// due or late, or with no frame read yet.
-    pub fn wait(&self, now: Instant) -> Duration {
-        let Some(last) = self.last else {
-            return POLL;
+    /// When the next frame can be read: the last capture plus the interval
+    /// plus the smallest read delay of late (none: the last frame was timed
+    /// by its read).
+    pub fn next_frame_us(&self) -> Option<u64> {
+        let last = self.last_us?;
+        let delay = self.delays.iter().min().copied().unwrap_or(0);
+        Some(last + self.interval_us + delay)
+    }
+
+    /// How long to sleep from `now_us` before the next turn: until
+    /// [`EARLY`] before the next frame can be read and no later than
+    /// `look_due_us` (a look due on a frame already held), at least
+    /// [`POLL`] and at most [`MOST`]; [`POLL`] once either is due or late,
+    /// or with no frame read yet.
+    pub fn wait(&self, now_us: u64, look_due_us: Option<u64>) -> Duration {
+        let frame = match self.next_frame_us() {
+            Some(next) => next.saturating_sub(micros(EARLY)).saturating_sub(now_us),
+            None => 0,
         };
-        match (last + self.interval).checked_sub(EARLY) {
-            Some(wake) if wake > now => (wake - now).clamp(POLL, MOST),
-            _ => POLL,
-        }
+        let look = look_due_us.map_or(u64::MAX, |due| due.saturating_sub(now_us));
+        Duration::from_micros(frame.min(look)).clamp(POLL, MOST)
     }
+}
+
+fn micros(duration: Duration) -> u64 {
+    u64::try_from(duration.as_micros()).unwrap_or(u64::MAX)
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    const FRAME: Duration = Duration::from_millis(40);
-
-    #[test]
-    fn after_a_frame_the_loop_sleeps_until_just_before_the_next() {
-        let t0 = Instant::now();
-        let mut pace = Pace::new(FRAME);
-        // No frame yet: the old pace.
-        assert_eq!(pace.wait(t0), POLL);
-        pace.framed(t0);
-        // Just read: 40 ms less 4.
-        assert_eq!(pace.wait(t0), Duration::from_millis(36));
-        assert_eq!(
-            pace.wait(t0 + Duration::from_millis(20)),
-            Duration::from_millis(16)
-        );
-        // Within the old pace of the wake: one old turn, no shorter.
-        assert_eq!(pace.wait(t0 + Duration::from_millis(34)), POLL);
-        // Due, then late: every 5 ms as before, until a frame comes.
-        assert_eq!(pace.wait(t0 + Duration::from_millis(36)), POLL);
-        assert_eq!(pace.wait(t0 + Duration::from_millis(200)), POLL);
-    }
-
-    #[test]
-    fn a_slow_camera_never_sleeps_the_loop_past_the_most() {
-        let t0 = Instant::now();
-        let mut pace = Pace::new(Duration::from_millis(200));
-        pace.framed(t0);
-        assert_eq!(pace.wait(t0), MOST);
-    }
-
-    #[test]
-    fn a_closed_camera_takes_the_old_pace_until_its_first_frame() {
-        let t0 = Instant::now();
-        let mut pace = Pace::new(FRAME);
-        pace.framed(t0);
-        pace.closed();
-        assert_eq!(pace.wait(t0), POLL);
-    }
-
-    /// At 25 frames a second, each on time, the loop turns at most twice a
-    /// frame: the wake just before it, then the turn that reads it (or the
-    /// wake reads it, when the last frame was read late): 40 to 50 a second
-    /// against the 150 to 200 of the old pace.
-    #[test]
-    fn at_25_a_second_the_loop_turns_at_most_twice_a_frame() {
-        let t0 = Instant::now();
-        let mut pace = Pace::new(FRAME);
-        let (mut now, mut turns, mut next_frame) = (t0, 0u32, t0);
-        while now < t0 + Duration::from_secs(1) {
-            turns += 1;
-            if now >= next_frame {
-                pace.framed(now);
-                next_frame += FRAME;
-            }
-            now += pace.wait(now);
-        }
-        assert!((40..=50).contains(&turns), "{turns} turns a second");
-    }
-}
+mod tests;

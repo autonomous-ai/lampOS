@@ -401,8 +401,8 @@ mod tests {
     }
 
     /// The loop's sleep (`pace`) ends the moment the voice takes the camera
-    /// back, not at its end: a 10 s sleep ends within the 100 ms this test
-    /// allows, with the permission already gone. With nothing heard it
+    /// back, not at its end: a 10 s sleep ends within the second this test
+    /// allows (about 20 ms on the Mac), with the permission already gone. With nothing heard it
     /// sleeps its whole time and says so.
     #[test]
     fn the_loops_sleep_ends_when_the_voice_takes_the_camera_back() {
