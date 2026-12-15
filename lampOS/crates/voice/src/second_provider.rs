@@ -15259,9 +15259,8 @@ fn a_yes_held(shared: &Shared) -> bool {
         || crate::services::write_waits(now)
 }
 
-/// How an answer to the one-face forget question is read (#8165), only
-/// ever toward keeping: the model judges what it means (the owner's rule),
-/// and the words here only stop a forget.
+/// Classify the reply before checking consent for the held forget (#8165).
+/// A matching model call alone cannot authorize a deletion.
 #[derive(Debug, PartialEq)]
 enum OneFaceAnswer {
     /// A plain yes and nothing else (`agent_tasks::plain_yes_with`: "Yes.",
@@ -15269,8 +15268,8 @@ enum OneFaceAnswer {
     /// round 1, as a one-face yes did before the model judged it
     /// ([`Taken::Runs`]), so it runs though the model calls no forget.
     PlainYes,
-    /// Any other yes, or anything else: the model's forget call on the
-    /// line, naming nothing else, runs it ([`Taken::Agrees`]).
+    /// A matching model call may proceed only with a plain yes and a
+    /// grant for this forget ([`Taken::Agrees`]).
     ModelsCall,
     /// A no with no forget word, or with every forget word negated ("No,
     /// don't forget it.", `known_faces::refuses`): kept, whatever the model
@@ -15466,23 +15465,22 @@ fn take_held_forget(
                     "their face the one face in view"
                 };
                 match one_face_answer(said, held.offered_alone) {
-                    OneFaceAnswer::ModelsCall
-                        if !crate::agent_tasks::plain_yes_with(said, &[], &[]) =>
-                    {
-                        Taken::Nothing
-                    }
                     answer @ (OneFaceAnswer::PlainYes | OneFaceAnswer::ModelsCall) => {
                         // A rejected reply must also intercept a matching model
                         // call. Otherwise an empty forget can reach the runner.
-                        if crate::consent::Pending::new(
-                            crate::consent::Kind::Forget,
-                            held.request,
-                            held.at,
-                            crate::remember::ONE_FACE_FORGET_YES_FOR,
-                            &held.call,
-                        )
-                        .take(request, now)
-                        .is_none()
+                        // The multilingual yes check includes “Có”. The grant
+                        // also requires agreement to forget, so “send it” fails.
+                        if (matches!(answer, OneFaceAnswer::ModelsCall)
+                            && !crate::consent::plain_yes(said))
+                            || crate::consent::Pending::new(
+                                crate::consent::Kind::Forget,
+                                held.request,
+                                held.at,
+                                crate::remember::ONE_FACE_FORGET_YES_FOR,
+                                &held.call,
+                            )
+                            .take(request, now)
+                            .is_none()
                         {
                             let note =
                                 crate::remember::still_unclear_told(kept_subject(&held.call));

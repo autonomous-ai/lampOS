@@ -2141,18 +2141,19 @@ fn another_persons_yes_note_never_names_the_held_thing() {
     }
 }
 
-/// Only the name alone leaves the pending question open.
+/// A name-only event cannot authorize a forget, even if the transcript includes yes.
 #[tokio::test]
 async fn a_called_lines_words_past_the_name_answer_a_held_forget() {
     let called = Message::system(crate::provider_worker::CALLED_NOTE);
     let asks = Lamp::Calls(FACE, "Shall I forget your face?");
     let ask = ("A", "Who am I?", asks, 0);
-    for (said, told_a_call, runs) in [
-        ("Lamp, yes.", false, 1),
-        ("Lamp, no.", false, 0),
-        ("Lamp.", true, 0),
+    for (said, marked, told_a_call, runs) in [
+        ("Lamp, yes.", false, false, 1),
+        ("Lamp, yes.", true, false, 0),
+        ("Lamp, no.", true, false, 0),
+        ("Lamp.", true, true, 0),
     ] {
-        CALLED_AT.with(|at| at.set(Some(1)));
+        CALLED_AT.with(|at| at.set(marked.then_some(1)));
         let ran = run(&[ask, ("A", said, Lamp::Says("Okay."), 5)]).await;
         let answer = ran.asked.last().unwrap();
         assert_eq!(
