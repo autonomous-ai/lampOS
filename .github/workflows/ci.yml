@@ -5,9 +5,9 @@ on:
   # lampos-arm64.yml and lampos-clippy.yml check those, with their scripts
   # (.github/scripts/lampos-*.py). A change touching anything else still runs them.
   push:
-    paths-ignore: ['lampOS/**', '.github/workflows/lampos-arm64.yml', '.github/workflows/lampos-clippy.yml', '.github/scripts/lampos-*.py']
+    paths-ignore: ['goals/**', 'docs/**/*.md', 'lampOS/**', '.github/workflows/lampos-arm64.yml', '.github/workflows/lampos-clippy.yml', '.github/scripts/lampos-*.py']
   pull_request:
-    paths-ignore: ['lampOS/**', '.github/workflows/lampos-arm64.yml', '.github/workflows/lampos-clippy.yml', '.github/scripts/lampos-*.py']
+    paths-ignore: ['goals/**', 'docs/**/*.md', 'lampOS/**', '.github/workflows/lampos-arm64.yml', '.github/workflows/lampos-clippy.yml', '.github/scripts/lampos-*.py']
 
 jobs:
   imager:

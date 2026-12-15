@@ -7,6 +7,7 @@ Tests in pending rows are acceptance cases. No real-person runs are claimed here
 
 | Component | Decision and reason | Limits | Source under lampOS | Test |
 |---|---|---|---|---|
+| `language_asked` | Change the spoken language or voice on request and report the helper's result | Three changes per ten minutes, voice requires chosen voice | `crates/voice/src/language_asked.rs` | `a_refusal_or_no_helper_is_never_told_as_done` |
 | `for_me` | Admit a call, follow-up or touch using the speech start time | 20 s after words, 15 s after an unanswered call | `crates/voice/src/for_me.rs` | `only_an_answer_renews_the_twenty_seconds` |
 | `barge_in` | Interrupt playback and active work together. Stop clears the unanswered call. Audible words renew the 20 s window and sleep mutes | One path, no reply to an empty interruption | `crates/voice/src/barge_in.rs` | `stop_checks_for_work_once_over_playback_or_in_quiet` |
 | `sentence` | Keep first words, end a sentence and reject playback echo using the signal | Score after 200 ms quiet, confident end 400 ms, fallback 600 ms, bound 1,200 ms, pre-roll ≤1,600 ms | `crates/voice/src/sentence.rs` | `matched_playback_is_silent_and_overlap_survives` |

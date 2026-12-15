@@ -1,7 +1,9 @@
 """A camera frame's brightness without an image library: the lamp's Python has no Pillow or numpy,
 and a program deployed on it can bring no compiled ones. In a baseline JPEG each 8x8 block's DC
 coefficient is that block's average, so decoding those alone (and skipping the rest) gives a small
-grey picture: 40 x 30 for the lamp's 320 x 240 frames. All in memory: nothing is saved or shown.
+grey picture: 40 x 30 from a 320 x 240 frame's blocks, or averaged down from a larger frame's (the
+camera's own 1280 x 960, which camera/jpeg sends since #10152). All in memory: nothing is saved or
+shown.
 
 From a hackathon team's decoder (3 Dec), which matched Pillow within 3 grey levels; about 35 ms
 a frame on the lamp. Every segment, table and size is checked against the data there is, as
@@ -22,7 +24,7 @@ _BITS = [format(value, "08b") for value in range(256)]
 # The start-of-frame markers of every JPEG that isn't baseline (or extended sequential Huffman).
 _NOT_BASELINE = frozenset({0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF})
 # The most pixels decoded: 16 megapixels (4096 x 4096), some seconds of pure Python on the lamp;
-# a camera frame is 76,800. A frame header asking for more is refused before anything is made.
+# a camera frame is 1,228,800 (1280 x 960). A frame header asking for more is refused before anything is made.
 _MOST_PIXELS = 4096 * 4096
 
 # A Huffman table as the standard decodes one (F.2.2.3): each length's largest code, its first
@@ -38,8 +40,10 @@ _Part = tuple[bool, int, int, _Table, _Table]
 def thumbnail(jpeg: bytes | bytearray | str | Mapping[str, Any], w: int = 40, h: int = 30) -> list[list[int]]:
     """A grey picture of a JPEG: ``h`` rows of ``w`` brightness values, 0 (black) to 255, each the
     average of its part of the picture. Pure Python, for the lamp: ``camera/jpeg``'s frames are
-    320 x 240 baseline JPEGs, whose 8 x 8 blocks give 40 x 30 values directly; another size is
-    averaged to ``w`` x ``h`` from its blocks, so it is as fine as they are, and no finer.
+    the camera's own baseline JPEGs (1280 x 960 on the product, since #10152), whose 8 x 8 blocks
+    are averaged to ``w`` x ``h``; a 320 x 240 one's give 40 x 30 values directly. Every block's
+    data is read, so a frame of more blocks takes longer. A picture is as fine as its blocks, and
+    no finer.
 
         frame = lamp.latest("camera/jpeg") or next(lamp.listen("camera/jpeg", timeout=3))
         rows = lamp.thumbnail(frame)              # the frame as it comes, its base64 text, or its bytes

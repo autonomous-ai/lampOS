@@ -4,7 +4,7 @@
 //! lamp-control serve [--state-dir DIR] [--listen ADDR] [--admin-socket PATH] [--name NAME]
 //!                    [--mood-socket PATH] [--say-socket PATH] [--actions-socket PATH]
 //!                    [--bus-root DIR] [--boot-id ID]
-//!                    [--sight-file PATH|off] [--frames-socket PATH|off] [--remote on|off]
+//!                    [--camera-image-folder PATH|off] [--remote on|off]
 //!                    [--camera-opens-on-demand]
 //!                    [--microphone on|off] [--speaker on|off]
 //!                    [--run-socket PATH] [--run-socket-user USER]
@@ -24,10 +24,13 @@
 //! lamp-actions' `--actions-socket` (`/run/lampos-actions/call.sock`) and the
 //! ring's light requests
 //! on the bus at `--bus-root` (docs/control.md, "Routing"); a part not given
-//! is refused with a why. The `camera` grant's pictures are the eyes' newest
-//! frame in `--sight-file` (`/run/lampos-eyes/sight.jpg`, the eyes' own; `off`
-//! for none), read only with `--bus-root`, which says when the lamp is
-//! private (docs/control.md, "The camera"). The `microphone` grant's sound is
+//! is refused with a why. The `camera` grant's pictures are the frames the
+//! eyes say on the bus's `camera/image` (#10152), read from their folder for
+//! its file, `--camera-image-folder` (`/run/lampos-eyes-image`; `off` for no
+//! camera), only with `--bus-root`, which says when the lamp is private, and
+//! only where this process can see that folder (docs/control.md, "The
+//! camera"): a snapshot reads the newest one, a stream each one while it
+//! runs. The `microphone` grant's sound is
 //! the ears' `mic1/audio` on that bus, which they publish only with
 //! `LAMP_BUS_AUDIO=on`, and only with `--microphone on` (or
 //! `LAMP_CONTROL_MICROPHONE=on`; off unless given) (docs/control.md, "The
@@ -46,11 +49,6 @@ use std::sync::{Arc, Mutex};
 const STATE_DIR: &str = "/var/lib/lampos-control";
 const LISTEN: &str = "0.0.0.0:7731";
 const ADMIN: &str = "/run/lampos-control/admin.sock";
-/// Where the eyes keep their newest frame (`lamp-eyes --sight-file`).
-const SIGHT: &str = "/run/lampos-eyes/sight.jpg";
-/// Where the eyes serve every frame to one reader (`lamp-eyes
-/// --frames-socket`): the camera's fast stream.
-const FRAMES: &str = "/run/lampos-eyes/frames.sock";
 /// `--remote on` from the environment, when the flag isn't given.
 const REMOTE_ENVIRONMENT: &str = "LAMP_CONTROL_REMOTE";
 /// The owner's switch for `microphone.stream`, off unless `on`.
@@ -291,13 +289,37 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
         })
         .unwrap_or_default();
     let watching = watch.clone();
-    // The camera only where the bus can say the lamp is private.
-    let sight = match option(arguments, "--sight-file").as_deref() {
+    // The camera from `camera/image` (#10152), only where the bus can say
+    // the lamp is private and this process can see the eyes' folder for its
+    // file (the unit hides it otherwise; lamp-sim names its own).
+    let camera_folder = match option(arguments, "--camera-image-folder").as_deref() {
         Some("off") => None,
         Some(path) => Some(PathBuf::from(path)),
-        None => Some(PathBuf::from(SIGHT)),
+        // A line from before #10152 that said `--sight-file off` still means
+        // no camera; any other `--sight-file` is not read.
+        None if option(arguments, "--sight-file").as_deref() == Some("off") => None,
+        None => Some(PathBuf::from(lamp_control::camera_topic::FOLDER)),
+    };
+    let camera = bus
+        .clone()
+        .zip(camera_folder.clone())
+        .and_then(|(bus, folder)| lamp_control::camera_topic::Topic::at(bus, &folder));
+    if let Some(folder) = camera_folder.filter(|_| bus.is_some()) {
+        eprintln!(
+            "lamp-control: {}",
+            match &camera {
+                Some(topic) => format!(
+                    "the camera is {} (the file {}): a snapshot reads its newest frame, a stream subscribes only while it runs",
+                    lamp_msgs::ImageRef::TOPIC,
+                    topic.file().display()
+                ),
+                None => format!(
+                    "no camera: {} is not seen here, so the camera is not given",
+                    folder.display()
+                ),
+            }
+        );
     }
-    .filter(|_| bus.is_some());
     // The camera and the microphone are never seen or heard without the
     // ring's mark (`light/mark`): no mark on the bus, neither.
     let ring_mark = match &bus {
@@ -342,20 +364,15 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
         },
         _ => None,
     };
-    let sight = sight.zip(marked(lamp_msgs::MarkKind::Camera).zip(drawn.clone()));
+    let camera = camera.zip(marked(lamp_msgs::MarkKind::Camera).zip(drawn.clone()));
     // The microphone: the ears' `mic1/audio`, subscribed only while a
     // stream is on; shared only where they publish it (`LAMP_BUS_AUDIO=on`).
     let hearing = bus
         .clone()
         .zip(marked(lamp_msgs::MarkKind::Microphone).zip(drawn.clone()))
         .map(|(bus, marking)| (lamp_control::microphone::on_bus(bus), marking));
-    // The fast stream from the eyes' frames socket, when they serve one; its
-    // frames go out once the server below has a way to send them.
-    let frames = match option(arguments, "--frames-socket").as_deref() {
-        Some("off") => None,
-        Some(path) => Some(PathBuf::from(path)),
-        None => Some(PathBuf::from(FRAMES)),
-    };
+    // The fast stream's frames go out once the server below has a way to
+    // send them.
     let sink: lamp_control::camera::Sink = Arc::default();
     let sink_for_lamp = sink.clone();
     // The body's own lease, with `--lease-socket` only (lamp-body
@@ -490,7 +507,7 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
     // What the app's grants screen may offer: wired streams (and the microphone's
     // and the speaker's switches).
     let features = server::Features {
-        camera: sight.is_some(),
+        camera: camera.is_some(),
         microphone: hearing.is_some() && microphone,
         speaker: speaker_for_door.is_some() && speaker_switch,
     };
@@ -514,14 +531,11 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
         }
         lamp = lamp.posing(npu);
         let on_demand = arguments.iter().any(|a| a == "--camera-opens-on-demand");
-        let lamp = match sight {
-            Some((sight, mark)) => match frames {
-                Some(frames) => lamp
-                    .seeing(sight, mark)
-                    .camera_on_demand(on_demand)
-                    .fast_frames(frames, sink_for_lamp),
-                None => lamp.seeing(sight, mark).camera_on_demand(on_demand),
-            },
+        let lamp = match camera {
+            Some((topic, mark)) => lamp
+                .seeing(topic, mark)
+                .camera_on_demand(on_demand)
+                .fast_frames(sink_for_lamp),
             None => lamp,
         };
         Box::new(match on_lease {

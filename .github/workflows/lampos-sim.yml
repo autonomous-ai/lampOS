@@ -27,6 +27,7 @@ on:
       - 'lampOS/docs/lamp.model.json'
       - 'lampOS/tools/lamp-sim-check.sh'
       - 'lampOS/tools/lamp-sim-conformance.sh'
+      - '!lampOS/docs/**/*.md'
       - '.github/workflows/lampos-sim.yml'
   push:
     branches: [lamp-voice]
@@ -43,6 +44,7 @@ on:
       - 'lampOS/docs/lamp.model.json'
       - 'lampOS/tools/lamp-sim-check.sh'
       - 'lampOS/tools/lamp-sim-conformance.sh'
+      - '!lampOS/docs/**/*.md'
       - '.github/workflows/lampos-sim.yml'
   workflow_dispatch:
 

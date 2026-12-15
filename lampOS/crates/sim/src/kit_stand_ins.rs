@@ -6,7 +6,9 @@
 //!   plan, so the real bridge publishes its own `think/slow/events`. Not with `--tasks` or `--tasks-outside`, which own `request.sock`.
 //! - who is there: `RUN/lampos-eyes/who.sock` answers as eyes that know nobody (tools/virtual-lamp/who-standin.mjs). Not while
 //!   `--faces=who` recognises: this lamp then keeps faces, and the kit's door, which asks no pairing, is not led to them.
-//! - the camera: with none asked for, the kit reads `lm sim`'s still test picture. The host's camera is not opened.
+//! - the camera: with none asked for, `lm sim`'s still test picture ([`test_card`]), which lamp-sim's stand-in eyes say on `camera/image` while
+//!   the kit asks for the camera (eyes.rs `Frames::with_card`), so the kit's `camera/jpeg` shows it, and every other reader of the lamp's camera
+//!   (lamp-control's snapshot and stream, the voice's look) gets it too while the kit watches. The host's camera is not opened.
 use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
@@ -17,7 +19,7 @@ use std::{
         net::{UnixListener, UnixStream},
     },
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, PoisonError},
+    sync::{Arc, Mutex},
     thread,
     time::{Duration, Instant},
 };
@@ -30,8 +32,6 @@ const ANSWER: &str = "Here is a stand-in plan, as no agent runs here. Tomorrow l
 const FAST: Duration = Duration::from_millis(800);
 /// `lm sim`'s test picture, read from the kit's own file so that there is one copy.
 const SENSES: &str = include_str!("../../../dev/python/src/lamp/sim_senses.py");
-/// How often the picture is written again: the bridge sends a frame only while its file is fresh.
-const EVERY: Duration = Duration::from_millis(500);
 /// The newest tasks kept.
 const KEPT: u64 = 64;
 
@@ -256,69 +256,13 @@ fn card() -> Option<Vec<u8>> {
     Some(bytes)
 }
 
-/// The kit's own sight file (`RUN/lampos-eyes/sight.jpg`, a link to the lamp's until now) becomes the test picture, written again while the
-/// lamp runs. Only the kit reads it: the lamp's `DIR/sight.jpg` stays unwritten, as with its camera off. With `--page` it holds the
-/// browser's picture while there is one, so the file is 0600 and goes when the returned guard does, at the lamp's end.
-pub fn picture(run: &Path) -> io::Result<KitPicture> {
-    let card = card().ok_or_else(|| io::Error::other("the test picture is not readable"))?;
-    let folder = run.join("lampos-eyes");
-    let (at, next) = (folder.join("sight.jpg"), folder.join("sight.next"));
-    // Held over each write, so none lands after the guard removed the file.
-    let ended = Arc::new(Mutex::new(false));
-    let guard = KitPicture {
-        folder,
-        ended: Arc::clone(&ended),
-    };
-    // False once the lamp ended.
-    let write = move || -> io::Result<bool> {
-        let ended = ended.lock().unwrap_or_else(PoisonError::into_inner);
-        if *ended {
-            return Ok(false);
-        }
-        // `--page`: the browser's picture once its camera is on, else the test picture.
-        match crate::page::kit_sees() {
-            crate::page::KitSees::Picture(seen) => crate::camera::put_private(&next, &at, &seen)?,
-            crate::page::KitSees::TestPicture => crate::camera::put_private(&next, &at, &card)?,
-            crate::page::KitSees::Nothing => {
-                let _ = fs::remove_file(&at);
-            }
-        }
-        Ok(true)
-    };
-    write()?;
-    thread::Builder::new()
-        .name("kit test picture".into())
-        .spawn(move || {
-            // Ends with the lamp, or when the folder is gone or cannot be written: the kit then says no frame.
-            while matches!(write(), Ok(true)) {
-                // A page's camera is passed on about as often as the bridge looks (200 ms).
-                thread::sleep(match crate::page::kit_sees() {
-                    crate::page::KitSees::TestPicture => EVERY,
-                    _ => Duration::from_millis(200),
-                });
-            }
-        })?;
-    Ok(guard)
-}
-
-/// Removes the kit's sight file at the lamp's end, and stops its writer.
-pub struct KitPicture {
-    folder: PathBuf,
-    ended: Arc<Mutex<bool>>,
-}
-
-impl Drop for KitPicture {
-    fn drop(&mut self) {
-        let mut ended = self.ended.lock().unwrap_or_else(PoisonError::into_inner);
-        *ended = true;
-        forget_kit_picture(&self.folder);
-    }
-}
-
-/// The kit's sight file in `folder` (`RUN/lampos-eyes`), and the one being written.
-pub(crate) fn forget_kit_picture(folder: &Path) {
-    let _ = fs::remove_file(folder.join("sight.jpg"));
-    let _ = fs::remove_file(folder.join("sight.next"));
+/// The test picture's bytes, for lamp-sim's stand-in eyes (eyes.rs `start`): with `--kit` and no camera asked for (no `--camera`,
+/// `--camera=always` or MuJoCo head camera; with `--page`, while no page holds a camera), they say it on `camera/image` as their own frame
+/// while the kit asks for the camera, and remove it the moment it stops asking. It is then the simulated lamp's camera picture for every
+/// reader of `camera/image`, lamp-control's snapshot and stream and the voice's look as much as the kit's `camera/jpeg`, while the kit
+/// watches; the lamp's own picture file (`DIR/sight.jpg`) stays unwritten, as with its camera off.
+pub fn test_card() -> io::Result<Vec<u8>> {
+    card().ok_or_else(|| io::Error::other("the test picture is not readable"))
 }
 
 #[cfg(test)]
@@ -398,36 +342,26 @@ mod tests {
         assert!(joined.contains(ANSWER));
     }
 
+    /// The card is a frame every reader of `camera/image` takes: a whole JPEG with its size in a baseline frame
+    /// header (lamp-control takes only a sequential one, as a camera's), small enough for any.
     #[test]
-    fn the_test_picture_is_a_whole_jpeg_in_the_kits_folder_only() {
-        let run = folder("picture");
-        fs::create_dir_all(run.join("lampos-eyes")).unwrap();
-        std::os::unix::fs::symlink("/nonexistent/sight.jpg", run.join("lampos-eyes/sight.jpg"))
-            .unwrap();
-        let _lamp = picture(&run).unwrap();
-        let bytes = fs::read(run.join("lampos-eyes/sight.jpg")).unwrap();
-        assert!(bytes.starts_with(&[0xff, 0xd8]) && bytes.ends_with(&[0xff, 0xd9]));
-        // The writer may be between its write and its rename: gone on a later try, and then the thread ends.
-        assert!((0..100).any(|_| fs::remove_dir_all(&run).is_ok()));
-    }
-
-    #[test]
-    fn the_kits_picture_is_private_and_gone_at_the_end() {
-        let run = std::env::temp_dir().join(format!("sim-kit-picture-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&run);
-        let folder = run.join("lampos-eyes");
-        fs::create_dir_all(&folder).unwrap();
-        let guard = picture(&run).unwrap();
-        let at = folder.join("sight.jpg");
-        let mode =
-            std::os::unix::fs::PermissionsExt::mode(&fs::metadata(&at).unwrap().permissions());
-        assert_eq!(mode & 0o777, 0o600);
-        fs::write(folder.join("sight.next"), b"half").unwrap();
-        drop(guard);
-        assert!(!at.exists() && !folder.join("sight.next").exists());
-        // The writer wrote on while the lamp ran; it writes nothing now.
-        thread::sleep(EVERY * 2);
-        assert!(!at.exists());
-        let _ = fs::remove_dir_all(&run);
+    fn the_test_card_is_a_whole_baseline_jpeg_with_its_size() {
+        let card = test_card().unwrap();
+        assert!(card.starts_with(&[0xff, 0xd8]) && card.ends_with(&[0xff, 0xd9]));
+        assert!(card.len() < 64 * 1024);
+        assert_eq!(lamp_eyes::camera_image::jpeg_size(&card), Some((320, 240)));
+        // The frame header's marker, as lamp-control reads it (`camera_topic::sequential`): SOF0 or SOF1.
+        let mut at = 2usize;
+        let marker = loop {
+            let &[0xff, marker, high, low] = &card[at..at + 4] else {
+                panic!("not a segment at {at}");
+            };
+            if (0xc0..=0xcf).contains(&marker) && !matches!(marker, 0xc4 | 0xc8 | 0xcc) {
+                break marker;
+            }
+            assert_ne!(marker, 0xda, "no frame header before the scan");
+            at += 2 + usize::from(u16::from_be_bytes([high, low]));
+        };
+        assert!(matches!(marker, 0xc0 | 0xc1), "{marker:x}");
     }
 }

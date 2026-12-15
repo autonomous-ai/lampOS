@@ -1159,7 +1159,7 @@ impl Heard {
     fn stamps(&self) -> Vec<Stamp> {
         let mut files: Vec<std::path::PathBuf> = Vec::new();
         for folder in crate::tools::every_skills_folder(&self.settings) {
-            files.push(folder.join(crate::tools::CATALOG_FILE));
+            files.push(crate::tools::skills_catalog(&folder));
             files.push(folder.join(crate::tools::CALL_SOCKET));
         }
         if let Some(exec) = &self.settings.exec {

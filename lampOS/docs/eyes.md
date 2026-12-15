@@ -4,9 +4,11 @@
 `src/sight.rs`, `src/kept.rs`, `src/camera_image.rs`, `src/main.rs`) owns the camera in the lamp's
 head, finds a face in what it sees and tells the body where in the picture
 that face is. The body (`lamp-body`, [body.md](body.md), "Looking at a face")
-turns the head toward it while the lamp listens or speaks. Started with
-`--sight-file` it also keeps its newest frame for the voice service to show
-the model, so that the lamp can say what it sees.
+turns the head toward it while the lamp listens or speaks. With the bus on
+it also says each frame the camera makes on `camera/image`, and that topic
+is the one way any other program on the lamp takes a picture (#10152): take
+a look's picture, which lets the lamp say what it sees, is one of its
+frames. The eyes keep no sight file since #10152 ("What the model sees").
 
 Status on 2026-10-13: running on lamp-4ace since that morning. With a
 photograph of a face on a screen in front of the lamp it reported the face in
@@ -14,8 +16,8 @@ photograph of a face on a screen in front of the lamp it reported the face in
 seven minutes it reported a face in 580 of 2,732 looks, and the body turned
 toward one as far as its yaw reach goes (250 counts) with the face still at
 0.44 to 0.75 of the half-picture off centre: they stood further round than
-the head turns. The picture for the model is described under "What the model
-sees" with what has and has not been shown of it.
+the head turns. How the model gets a picture is under "What the model
+sees".
 
 ## What it does and does not do
 
@@ -51,34 +53,29 @@ sees" with what has and has not been shown of it.
   share of the picture's. `turned` is how far its nose is from the point
   between its eyes, in eye distances: about 0 for a face turned to the
   camera.
-- Without `--sight-file`, no frame is written anywhere other than the
-  camera stream's file ("The camera stream" below), kept between looks
-  or sent anywhere, but for one: with `LAMP_EYES_NPU=shadow` or `on`, each
+- No frame is written anywhere other than the camera stream's file ("The
+  camera stream" below), kept between looks or sent anywhere, but for one:
+  with `LAMP_EYES_NPU=shadow` or `on`, each
   look's 320 by 256 picture goes to lamp-npu's `faces` socket for the
   detector's run (with `,mesh` a meshed face's crop, with `,print` a
   checked face's aligned crop) and is kept by neither side past the ask
-  ("YuNet on the NPU", below). With it, the newest frame and no other is kept in that
-  one file ("What the model sees", below). A line in the journal every ten
+  ("YuNet on the NPU", below). The sight file the eyes kept until #10152
+  is gone ("What the model sees", below). A line in the journal every ten
   seconds says how many frames came, how many were looked at, in how many
-  there was a face and the mean time per look. **With
-  `--sight-from-look on`** (with `--full-look` and `--sight-file`, off unless
-  given), the working frame is encoded from the look's own picture, decoded
-  and shrunk to 320 across for the detector already
-  (`full_look::working_from_picture`). That's an encode alone: on an x86
-  laptop, 0.72 ms against the shrink's 5.9 ms for a 1280 by 960 frame (Ten
-  on #2602, 22 Oct 05:4x). It's the same file and size, and no reader
-  changes. It's kept just after the decode, so a frame that doesn't decode
-  leaves the one before it.
-  The product passes `--full-look 1280x960` with `--sight-from-look on`
-  since #2791's product half: on lamp-75c9 a look went from about 125 ms
-  at 320 by 240 to 137.5 ms (an empty desk, 4 minutes each), for a
-  "what do you see" still 1024 across instead of 320 (the eyes' still then;
-  since #10242 the camera's own 1280 by 960 frame). Since 8 Dec it is
-  one encode a look (`full_look::encode_best_first`): the best quality
-  (85) first, which a 320-across frame fits within 64 KiB, where the
-  lowest quality's probe (50) made it two. A frame that does not fit at
-  85 goes on as before, so the file's bytes are the same; on an M-series
-  Mac the two encodes took 1.1 ms of a look's 4.4 ms of picture work.
+  there was a face and the mean time per look. The product passes
+  `--full-look 1280x960` since #2791's product half: on lamp-75c9 a look
+  went from about 125 ms at 320 by 240 to 137.5 ms (an empty desk, 4
+  minutes each, the sight file still written then), for a "what do you
+  see" still 1024 across instead of 320 (the eyes' still then; since
+  #10242 the camera's own 1280 by 960 frame). Until #10152 each look also
+  wrote a 320-across working frame to the sight file: with
+  `--sight-from-look on`, the product's since #2791's product half,
+  encoded from the look's own picture (`full_look::working_from_picture`:
+  0.72 ms on an x86 laptop against the 5.9 ms a decode and shrink of the
+  1280 by 960 frame took, Ten on #2602, 22 Oct; one encode a look since 8
+  Dec). Every reader takes `camera/image` now ("What the model sees",
+  below), so the eyes no longer encode and write that frame, and
+  `--sight-file` and `--sight-from-look` are taken once and ignored.
 - It never moves anything and decides nothing about the conversation. It
   recognises a face only for someone who asked the lamp to remember them
   ("Who is there", below), and nobody else.
@@ -163,8 +160,8 @@ frame link. Joining the two is still to do.
 ### The runtime folder (#10243)
 
 `/run/lampos-eyes` holds what the eyes write while they run: `permit.sock`,
-`who.sock`, `frames.sock`, the sight file (`sight.jpg`), the full look
-(`look.jpg`), `known` and `tellable`. lamp-seen and lamp-npu
+`who.sock` (no `frames.sock` since #10547), `known` and `tellable` (no
+sight file, `sight.jpg`, and no full look, `look.jpg`, since #10152). lamp-seen and lamp-npu
 run as the same user (`lampos`) and must not read it, so they hide it
 (`InaccessiblePaths=-/run/lampos-eyes`); lamp-cloud and lamp-skills read
 `known` there by design. A `-` path is skipped when it
@@ -196,80 +193,72 @@ not yet shown on a lamp.
 People standing at lamp-4ace on 2026-10-13 asked it "What you see in front of
 you?" within their first minutes, and it answered that it could not see.
 
-With `--sight-file PATH`, each frame the eyes look at (about six a second)
-also replaces the file at `PATH`: written beside it and renamed over it, so a
-reader gets one whole frame or the one before, mode 0600. The camera's frames
-are complete JPEGs of 12 to 17 KiB at 320 by 240 (checked on lamp-4ace: each
-carries its own Huffman tables); a frame that is not whole, or is over
-64 KiB, is not kept and the last good one stays. The file is removed when the
-camera closes, for whatever reason, and when the program ends. On lamp-4ace
-`PATH` is in the service's runtime directory, which is memory, not disk.
-There is never more than that one frame, and no history.
+The model sees a picture only when the lamp takes a look. Take a look's
+picture is a `camera/image` frame that the voice takes itself, 1280 by 960
+on the product ("A full look" and "The voice's look from `camera/image`",
+below; [second-voice.md](second-voice.md), "A look's picture from
+`camera/image`"). The eyes keep no frame of their own for it, nor for any
+other program: by the topic rule (#10152) every reader takes its picture
+from `camera/image` ("The camera stream", below). The camera's frames are
+complete JPEGs: checked on lamp-4ace at 320 by 240, 12 to 17 KiB, each
+carries its own Huffman tables.
 
-The voice service reads it (`crates/voice/src/sight.rs`). When
-`LAMP_EYES_SIGHT_FILE` is set in the service's environment, the provider
-worker is started with `--eyes-sight PATH`, and while a person is speaking
-it offers the file's frame to the model through `Supervisor::try_image`
-([gemini-visual-input.md](gemini-visual-input.md)) as a person begins to
-speak, at most once every thirty seconds. A file last written
-more than a second ago is not offered, so closed eyes show the model nothing
-rather than something stale. The offer has the limits that call already
-has: only for the request whose input is open, 64 KiB, never sent again on a
-later request or another connection. The worker's line in the journal says
-for each look whether a picture went and how old it was, or why none did.
+**The sight file, gone (#10152).** Until #10152, with `--sight-file PATH`
+(`/run/lampos-eyes/sight.jpg` on a lamp), the eyes kept the frame each look
+was made from in that one file, 320 across, mode 0600, at most 64 KiB,
+replaced whole at each look and removed when the camera closed. Its
+readers have each moved to `camera/image` or gone:
 
-What a picture costs. The service counts a picture as tokens of the
-conversation, and bills the whole conversation again with every turn. In the
-first run on lamp-4ace the worker looked twice with every request, and over
-a request with two pictures the prompt outside audio grew by 506 tokens. In
-an office where the lamp hears something every few seconds that adds up
-quickly, which is one reason looks are spaced out, and why
-`"small_pictures": true` in the provider configuration asks the service to
-read pictures at its low resolution (`mediaResolution` in the setup). What
-that saves on this service is not measured yet.
+- the voice's picture offered as a person begins to speak
+  (`LAMP_EYES_SIGHT_FILE`, the worker's `--eyes-sight`; off in the
+  product): removed;
+- lamp-policy's picture with each attention question, in shadow
+  (`--images`, `--sight-file`): removed;
+- lamp-control's `camera.snapshot`, and a camera stream with no binary
+  frames: `camera/image`'s newest frame, as the camera made it (1280 by
+  960, where the sight file was 320 across; [control.md](control.md), "The
+  camera");
+- lamp-bridge's `camera/jpeg`: `camera/image`'s frame, as the camera made
+  it (#10152).
 
-The other reason is time. A picture in a question makes its answer later.
-Measured on lamp-4ace on 2026-10-13 with `sight_cost.sh`: seven ordinary
-played questions in each of six fresh sessions, three with the eyes shut
-(no picture) and three with a picture in every question, in the order shut,
-open, open, shut, shut, open. First sound came a median 1.32 s after the
-end-of-speech decision without pictures (19 replies; the three sessions'
-medians 1.29, 1.24 and 1.61 s) and 1.78 s with them (20 replies; 1.75, 1.86
-and 1.75 s). So looks were moved from four seconds apart to thirty.
+So the eyes keep no sight file, and no longer encode and write a
+320-across frame each look. `--sight-file PATH` and `--sight-from-look
+on|off`, which units from before #10152 pass, are each taken once and
+ignored, their values never read, with one journal line at start:
 
-That did not bring the speed back, and the reason is worse than a picture
-costing its own answer. In a fresh session, one question with a picture
-(answered after 1.39 s) and then thirteen without any: medians of 1.73 and
-1.83 s in two runs of the seven questions. Once a session's history holds a
-picture, every later answer in that session is about as slow as if each
-carried one. The first answer, the one the picture came with, is not.
+```text
+lamp-eyes: --sight-file is no longer used: the eyes keep no sight file, and every reader takes the camera's frame from camera/image (#10152)
+lamp-eyes: --sight-from-look is no longer used: the eyes keep no sight file (#10152)
+```
 
-So on lamp-4ace the model's sight is switched off again (13:38 on
-2026-10-13): `LAMP_EYES_SIGHT_FILE` is commented out in the voice unit, the
-eyes run without `--sight-file`, and the character file says it cannot see
-yet. Afterwards the provider's first audio came a median 1.21 s after the
-end-of-speech decision and the speaker's first write 0.21 s later, over
-nine answers. The code stays. What it needs before it is turned on again
-is a way to look only when looking was asked for, and a session without
-the picture afterwards (a renewal carries the conversation across, see
-[conversation-thread.md](conversation-thread.md)). Neither is built.
+Either one given twice is refused, as any option is ("unknown or duplicate
+option"). The product unit (`deploy/product/lamp-eyes.service`) and the
+template (`deploy/units/lamp-eyes.service`) pass neither. lamp-4ace's and
+lamp-52e6's units pin eyes builds from before #10152 and still pass
+`--sight-file /run/lampos-eyes/sight.jpg`, so those builds still write it.
 
-On lamp-4ace, 2026-10-13, first run: a picture of 13.7 to 17.7 KiB, 18 to
-157 ms old, went with each of six requests. A played "Hey Lamp, what do you
-see in front of you right now?" was answered "I see a desk including an iMac
-and another display, along with a keyboard, mouse, and some personal items
-like a mug and a picture frame", which is what a frame copied by hand a
-minute earlier showed (and a man standing beside the desk, whom it did not
-mention and was not asked about). That is one question, played. Not shown:
-a person asking about themselves or something they hold up, how it does in
-poor light, and whether seeing changes what it says when nobody asked.
+An update switches the parts one at a time, so old and new builds meet. A
+new lamp-control with old eyes works: old eyes say `camera/image` too. An
+old lamp-control with new eyes refuses every snapshot, and every stream
+without binary frames, as "the camera is closed" until it is updated too:
+it read the sight file. Old eyes keep writing `sight.jpg` until they are
+updated.
 
-What this changes about privacy, plainly: with the option on, a picture of
-whoever is in front of the lamp goes to the provider with what they say, as
-their voice already does; with `LAMP_VOICE_SECOND_CONFIG` set and Gemini
-away, a look's picture goes to the second voice's `llm_base_url` instead. Nothing but the one newest frame is on the lamp.
-The camera is still open only while the microphone is permitted. Without the
-option, and without the environment variable, everything is as it was.
+Why the picture as a person begins to speak stayed off: a picture is
+counted as tokens of the conversation and billed again with every turn
+(over a request with two pictures the prompt outside audio grew by 506
+tokens, lamp-4ace's first run), and it makes answers later. Measured on
+lamp-4ace on 2026-10-13 with `sight_cost.sh`, first sound came a median
+1.32 s after the end-of-speech decision without pictures (19 replies) and
+1.78 s with one in every question (20 replies), and once a session's
+history held one picture, every later answer in it was about as slow. So
+it was switched off on lamp-4ace that day, and it stayed off in the
+product: the model gets a picture only with a look.
+
+A look's picture goes to the provider with what was said; with
+`LAMP_VOICE_SECOND_CONFIG` set and Gemini away, it goes to the second
+voice's `llm_base_url` instead. The camera is still open only while the
+microphone is permitted.
 
 The character file has to say the lamp can see
 ([character.md](character.md)); without that the model has the picture and
@@ -285,14 +274,12 @@ was held up. The answer was wrong.
 With `--full-look WIDTHxHEIGHT` the eyes' stream is opened at that size
 instead of 320 by 240, and nothing else about the faces changes: the
 detector shrinks every frame to its own 320 by 256, as it always could, and
-every face size is a share of the picture. The working frame is kept in
-`--sight-file` as before, at each look, 320 across: the full-size frame is
-shrunk by averaging and encoded again (decoded a second time after the
-detector's decode), so `lamp-policy --images` (#873) and anything else
-reading the sight file still finds a picture under a second old at any
-time; a stream fallen back to 320 by 240 is kept as it comes. That size is
-the size of `camera/image`'s frame ("The camera stream", below), which is
-take a look's picture: the product passes `--full-look 1280x960`.
+every face size is a share of the picture. That size is the size of
+`camera/image`'s frame ("The camera stream", below), which is take a
+look's picture: the product passes `--full-look 1280x960`. Until #10152
+the eyes also kept a working frame at 320 across in the sight file at each
+look, for `lamp-policy --images` (#873) and its other readers; they keep
+none now ("What the model sees", above).
 
 The eyes make no still of their own for a look (#10152). Take a look's
 picture is a `camera/image` frame that the voice keeps itself ("The voice's
@@ -323,8 +310,8 @@ KiB at an asked side), marked it with the ask's id and kept it in
   `/run/lampos-eyes/full-look.jpg`, and the full look's journal lines ("a
   full look: W by H, N bytes, the head waited for N ms, made in N ms", "no
   full look: ...", "a full look asked for with the camera shut") are gone.
-  The sight file (`/run/lampos-eyes/sight.jpg`) stays: lamp-control, the
-  dev bridge, lamp-4ace's lamp-policy and the simulator read it.
+  The sight file (`/run/lampos-eyes/sight.jpg`) went after them, once its
+  readers had moved to `camera/image` ("What the model sees", above).
 
 **The head's settling** (`lamp_msgs::head_settle`, re-exported in
 `lamp_eyes::full_look`, where its tests and
@@ -436,9 +423,9 @@ its checks on each frame and its timing are in
 [second-voice.md](second-voice.md) ("A look's picture from
 `camera/image`"). The virtual lamp's stand-in eyes say `camera/image`
 frames for its voice's looks as the eyes do
-([simulator-lamp.md](simulator-lamp.md), "Take a look"). Taking the sight
-file out once its last readers move is a follow-up of the topic rule
-(#10152).
+([simulator-lamp.md](simulator-lamp.md), "Take a look"). The sight file
+is out too, since its last readers moved (#10152; "What the model sees",
+above).
 
 The stream is not switched to a larger mode for a look and back. On UVC a
 mode switch is a stop and a start, and lamp-52e6's camera often fails to
@@ -2644,13 +2631,15 @@ off nothing is declared, written or said. Code:
   in a folder of its own (`/run/lampos-eyes-image`, 0700, made by
   `lampos.conf`) that only the units reading the camera see: every other
   product unit has it in `InaccessiblePaths`, and a unit that moves onto
-  `camera/image` is given it by its own change (#10152): lamp-seen's, and
-  the voice's for take a look since #10242. It is the
+  `camera/image` is given it by its own change (#10152): lamp-seen's, the
+  voice's for take a look since #10242, and lamp-control's for a
+  computer's camera (#10547). It is the
   camera's own size: 1280 by 960 in the product (`--full-look`; 320 by 240
   while it falls back after a failed open at that size), 320 by 240
-  without a full look, 640 by 480 or 1280 by 720 while a computer's fast
-  stream runs. Only a whole JPEG with its own Huffman tables
-  (`kept::whole_jpeg`, the sight file's check) is kept; one that isn't is
+  without a full look. No reader opens the camera at another size: a
+  computer's fast stream takes this file too, as it is, whichever size
+  the computer asks for (control.md, "The camera"; #10152). Only a whole JPEG with its own Huffman tables
+  (`kept::whole_jpeg`) is kept; one that isn't is
   passed over and the journal says so once, until a frame goes again. The
   file always holds the newest frame: read it when the message comes.
 - **The topic.** After each new frame, `camera/image` says
@@ -2661,9 +2650,12 @@ off nothing is declared, written or said. Code:
   in seconds since 1970). Each message is good for 2 s, as the faces' are.
   Every frame the camera makes, at its one rate of 25 a second (#10152:
   for the app's live view and Mirror, and so a reader gets every frame the
-  eyes read). The camera opens at 25 whoever reads it: the eyes, Light-ASD,
-  a frames reader and this topic alike. Until 12 Dec it ran at 10 unless
-  Light-ASD or a frames reader asked for 25, and the topic was gated at
+  eyes read). The camera opens at 25 whoever reads it
+  (`lamp_eyes::CAMERA_FPS`): the eyes, Light-ASD and this topic alike, and
+  every other program takes its frames from this topic, lamp-control's fast
+  stream among them since the eyes' frames socket went (#10152). Until
+  12 Dec it ran at 10 unless Light-ASD or a reader of that socket asked
+  for 25, and the topic was gated at
   66 ms, which gave it 12.5 a second at 25. Only a frame captured no later
   than the last one said is refused, so a capture stamp's jitter never
   costs a frame. Each is the camera's
@@ -2673,8 +2665,8 @@ off nothing is declared, written or said. Code:
   publisher is kept alive while the camera is shut, so a subscriber sees
   the topic late, not its source gone.
 - **The camera closed** (not permitted, failed, reopened at another size):
-  the file, and anything left beside it, is removed at once, with the sight
-  file, and nothing is said until the next frame, which goes as soon as it
+  the file, and anything left beside it, is removed at once, and nothing
+  is said until the next frame, which goes as soon as it
   comes. A removal that fails is tried again at every turn of the eyes
   until it works. The folder is not the eyes' runtime folder, so
   `lamp-eyes.service` empties it itself after every stop, a crash or a
@@ -2703,7 +2695,7 @@ off nothing is declared, written or said. Code:
   hold ends or changes.
 - **Its cost.** No decode and no encode: a header read, one write of the
   frame into memory (tmpfs), a mode set, a rename, and one small message,
-  25 times a second, every frame the camera makes. The sight file and the looks are
+  25 times a second, every frame the camera makes. The looks are
   unchanged.
 - **Who reads it.** lamp-seen (#10393), and the voice (#10242): subscribed
   as `voice_look` only while a look waits for its frame (the eyes then keep
@@ -2711,27 +2703,28 @@ off nothing is declared, written or said. Code:
   from the eyes ("A full look", above; [second-voice.md](second-voice.md)).
   It reads only `/run/lampos-eyes-image/camera.jpg` from a message whose
   source is `eyes`; it runs as root, so the folder's 0700 and the file's
-  0640 are no bar to it. Every product unit that runs as a part hides that
-  folder (`InaccessiblePaths=-/run/lampos-eyes-image`, #10303; as `lampos`
-  or `lampos-memory`) but the eyes', which write it, and lamp-seen's and
-  the voice's, which read it (lamp-update's install test holds it); root
+  0640 are no bar to it. lamp-control (#10547, #10152) subscribes only
+  while a computer's camera stream runs, and a `camera.snapshot` reads the
+  one newest frame the bus keeps, with no subscription (control.md, "The
+  camera"). lamp-bridge's `camera/jpeg` reads `camera/image` too and sends
+  each frame as the camera made it (#10152). Every product unit that runs as
+  a part hides that folder (`InaccessiblePaths=-/run/lampos-eyes-image`,
+  #10303; as `lampos` or `lampos-memory`) but the eyes', which write it, and
+  lamp-seen's, the voice's, lamp-control's and lamp-bridge's, which read it
+  (lamp-update's install test holds it); root
   helpers such as lamp-update and lamp-setup don't hide it. Under the hide
   the file is never there and a look has no picture, so the voice's unit
   does not hide it (a host test holds it). The privacy cost: the whole voice
   unit, its workers included, can read every frame while the camera is
   open, as root; it subscribes only while a look waits, and only the
   look's thread reads the file.
-- **Where the sight file comes from, for comparison.** `--sight-file`
-  (`/run/lampos-eyes/sight.jpg` in the product) is written at each look
-  (every 250 ms with a face in view,
-  600 ms with nobody there), mode 0600, at most 64 KiB:
-  in the product a 320-across JPEG encoded from the look's own picture
-  (`--sight-from-look on`); without a full look the camera's own 320 by 240
-  frame; with a full look and without that flag, the frame decoded, shrunk
-  and encoded again (`full_look::working`).
-  With nobody there it comes 600 ms apart, more than the topic's 500 ms,
-  and it is the voice's private file, so the stream keeps a file of its
-  own rather than share it.
+- **The sight file, gone (#10152).** Until #10152 the eyes also wrote
+  `--sight-file` (`/run/lampos-eyes/sight.jpg`) at each look (every 250 ms
+  with a face in view, 600 ms with nobody there), 320 across, mode 0600,
+  at most 64 KiB. It came further apart than the topic's 500 ms and was
+  the voice's private file, so the stream kept a file of its own rather
+  than share it. Every reader takes this topic now, and the eyes write no
+  sight file ("What the model sees").
 - **Not shown on a lamp yet:** host tests only
   (`camera_image::tests`: a frame said on a temporary bus root with its file
   renamed into place at 0640 and decodable, the next held for 250 ms, a cut
@@ -3299,8 +3292,8 @@ said, the eyes keep the sitting in `/run/lampos-eyes-kept/sitting.json`
 folder is `lampos`'s, 0700, made at boot by the product's tmpfiles
 (install.md), on tmpfs, so a reboot empties it. It is not the eyes'
 runtime folder `/run/lampos-eyes`, which each start and stop still
-empty, the folder itself kept ("The runtime folder"), so no sight frame
-or known file outlives the run that wrote it. The
+empty, the folder itself kept ("The runtime folder"), so no known file
+or socket outlives the run that wrote it. The
 file holds the boot id, when it was written, when the sitting began, when
 and where the sitter's face was last seen (its box and pitch), the
 sitting's baseline and the state said, on the bus's monotonic clock. Never
@@ -3996,9 +3989,11 @@ with the known face's id the eyes keep beside the known file
   set, only with `LAMP_EYES_SPEAKING_HEARD` and `LAMP_EYES_SPEECH_OWN` in
   force, whose thread makes its sound; on in the product since #9157's
   switch-on, its head named at the path `models.json` places it).** An audio-visual speaker
-  model: whether a face's lips move in time with the sound heard. With it on,
-  the camera opens at 25 frames a second with 4 buffers (`tap::FAST_FPS`,
-  `FAST_BUFFERS`; about 21 a second arrive, sdk/GUIDE.md); a frame that comes
+  model: whether a face's lips move in time with the sound heard. The camera
+  runs at 25 frames a second with 4 buffers whoever reads it
+  (`lamp_eyes::CAMERA_FPS`, `CAMERA_BUFFERS`, #10152; about 21 a second
+  reached lamp-control through the eyes' frames socket before #10152,
+  sdk/GUIDE.md). With it on, a frame that comes
   while no line is heard is only taken from the camera, never decoded for
   this. While the voice hears a line and one or two faces are near, every
   frame gives each a 112 x 112 grey crop, cut as Light-ASD's own
@@ -4663,7 +4658,7 @@ hold as before, so the eyes decide exactly as they did.
 lamp-eyes --lock-directory /home/WORKER/private-camera-locks --usb 01da:5875@3-1.1.4 --model /opt/lampOS/eyes/face_detection_yunet_2023mar.onnx --permit-socket /run/lampos-eyes/permit.sock --body-socket /run/lampos-body/gaze.sock
 ```
 
-Optional inputs here include `--sight-file ABSOLUTE_PATH`, `--full-look 1280x960` (up to `3264x2448`) and `--mouth-model ABSOLUTE_PATH`. `--mouth-diagnostics on` observes the enabled speaking judge.
+Optional inputs here include `--full-look 1280x960` (up to `3264x2448`) and `--mouth-model ABSOLUTE_PATH` (`--sight-file` and `--sight-from-look`, from units before #10152, are taken once and ignored, "What the model sees" above). `--mouth-diagnostics on` observes the enabled speaking judge.
 `--usb` is `VENDOR:PRODUCT@TOPOLOGY`, the two numbers as four hex digits; or
 `VENDOR:PRODUCT` alone (#2190). `--device` is given only with a port, and
 may be left out. Without it, at each open the eyes take the one camera with
