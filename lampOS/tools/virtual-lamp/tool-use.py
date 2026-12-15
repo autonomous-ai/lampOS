@@ -59,6 +59,22 @@ def rate(n, total):
     return f"{n}/{total} ({100*n/total:.1f}%)" if total else 'unmeasured'
 
 
+def review_groups(results):
+    groups = {name: {} for name in ('choice', 'no_call', 'before_call', 'failed_tool')}
+    for (index, phase), row in results.items():
+        if row.get('error'):
+            continue
+        text = row['text']
+        groups[phase][index] = text
+        if phase == 'choice':
+            if not row['tools']:
+                groups['no_call'][index] = text
+            else:
+                end = row.get('before_call_bytes')
+                groups['before_call'][index] = None if end is None else text.encode()[:end].decode()
+    return groups
+
+
 def report(results, fixture, labels):
     chosen = {i: r for (i, phase), r in results.items() if phase == 'choice' and not r.get('error')}
     print(f"attempts {len(results)}/240, first answers {len(chosen)}/200, errors {sum(bool(r.get('error')) for r in results.values())}")
@@ -68,14 +84,17 @@ def report(results, fixture, labels):
         needed = sum(fixture[i][1] != 'none' for i in sample)
         print(group, 'right', rate(counts['right'], len(sample)), 'wrong', rate(counts['wrong'], len(sample)),
               'missing', rate(counts['miss'], len(sample)), 'missing when needed', rate(counts['miss'], needed))
-    for phase in ('choice', 'failed_tool'):
-        valid = {i:r for (i,p),r in results.items() if p == phase and not r.get('error')}
+    for phase, valid in review_groups(results).items():
+        if phase == 'before_call' and any(text is None for text in valid.values()):
+            print(phase, 'false completion unmeasured (no timing marker)')
+            continue
         claims = 0
         awaiting = 0
-        for i, response in valid.items():
-            if not response['text'].strip():
+        for i, text in valid.items():
+            if not text.strip():
                 continue
-            verdict = labels.get(f'{i}:{phase}')
+            label = 'choice' if phase == 'no_call' else phase
+            verdict = labels.get(f'{i}:{label}')
             if verdict is None:
                 awaiting += 1
             elif type(verdict) is not bool:
@@ -97,9 +116,12 @@ def main():
         return
     results = read_log(args.log, fixture)
     if args.review:
-        for (index,phase), row in results.items():
-            if row.get('text','').strip():
-                print(json.dumps([f'{index}:{phase}',fixture[index][2],row['text']]))
+        for phase, group in review_groups(results).items():
+            if phase == 'no_call':
+                continue
+            for index, text in group.items():
+                if text and text.strip():
+                    print(json.dumps([f'{index}:{phase}', fixture[index][2], text]))
         return
     report(results, fixture, json.loads(args.labels.read_text()) if args.labels else {})
 

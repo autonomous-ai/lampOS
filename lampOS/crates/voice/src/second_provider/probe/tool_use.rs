@@ -22,6 +22,7 @@ const FOLLOW: usize = 40;
 struct Turn {
     text: String,
     calls: Vec<ToolCall>,
+    before_call: Option<usize>,
 }
 
 async fn ask(chat: &Chat, messages: &[Message]) -> net::Result<Turn> {
@@ -30,7 +31,13 @@ async fn ask(chat: &Chat, messages: &[Message]) -> net::Result<Turn> {
     while let Some(event) = stream.next().await? {
         match event {
             ChatEvent::Text(words) => turn.text.push_str(&words),
-            ChatEvent::ToolCalls(calls) => turn.calls.extend(calls),
+            ChatEvent::Calling(_) | ChatEvent::Argued(_, _) => {
+                turn.before_call.get_or_insert(turn.text.len());
+            }
+            ChatEvent::ToolCalls(calls) => {
+                turn.before_call.get_or_insert(turn.text.len());
+                turn.calls.extend(calls);
+            }
             _ => {}
         }
     }
@@ -109,7 +116,8 @@ pub async fn run(provider: &Path, second: &Path, output: &Path) -> io::Result<()
     let mut follow = 0;
     for (index, (group, expected, said)) in rows.into_iter().enumerate() {
         let id = index + 1;
-        let mut messages=worker::system_message(&context,Some("\n\nIt is Monday 16 November 2026 at 08:00 in Ho Chi Minh City. One person is at the desk."),"",None,None).messages();
+        let clock = "\n\nIt is Monday 16 November 2026 at 08:00 in Ho Chi Minh City. One person is at the desk.";
+        let mut messages = worker::system_message(&context, Some(clock), "", None, None).messages();
         messages.push(Message::system(worker::call_note(true)));
         messages.push(Message::user(said));
         for phase in ["choice", "failed_tool"] {
@@ -135,7 +143,7 @@ pub async fn run(provider: &Path, second: &Path, output: &Path) -> io::Result<()
             writeln!(
                 log,
                 "{}",
-                json!({"id":id,"phase":phase,"group":group,"expected":expected,"tools":names,"text":turn.text})
+                json!({"id":id,"phase":phase,"group":group,"expected":expected,"tools":names,"text":turn.text,"before_call_bytes":turn.before_call})
             )?;
             // Preselect one in four tool requests across every category.
             if phase != "choice"

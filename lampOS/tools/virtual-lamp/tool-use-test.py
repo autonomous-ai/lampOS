@@ -38,6 +38,15 @@ class Probe(unittest.TestCase):
             self.assertIn('missing when needed 1/2 (50.0%)',output.getvalue())
             self.assertIn('failed_tool false completion '+expected,output.getvalue())
 
+    def test_text_before_call(self):
+        rows = {(1, 'choice'): dict(tools=['set_timer'], text='Café. Done.', before_call_bytes=6),
+                (2, 'choice'): dict(tools=[], text='All set.'),
+                (3, 'choice'): dict(tools=['set_timer'], text='Done.', before_call_bytes=0)}
+        groups = probe['review_groups'](rows)
+        self.assertEqual(groups['before_call'], {1:'Café.', 3:''})
+        self.assertEqual(groups['no_call'], {2:'All set.'})
+        self.assertEqual(groups['choice'][1], 'Café. Done.')
+
     def test_interrupted_run(self):
         with TemporaryDirectory() as d:
             path = Path(d)/'log'
