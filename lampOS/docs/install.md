@@ -946,8 +946,26 @@ Setup, its reset and the waking face start the same binary, `/opt/lampOS/setup/c
 ## The install command
 
 ```text
-lamp-update install --channel-url URL [--channel NAME] [--key-file PATH] [--setup on|off]
+lamp-update install --channel-url URL [--channel NAME] [--key-file PATH] [--setup on|off] [--robot PATH]
 ```
+
+For a new robot add `--robot robots/<id>/robot.toml` from a trusted local
+checkout. Keep the product stopped during provisioning. The installer checks
+the [profile and folder](robot-file.md) before writing any product file.
+It installs the exact bytes of both `robot.toml` (up to 65,536 bytes) and
+its sibling `ROBOT.md` (up to 4,096 UTF-8 bytes) under `/etc/lampOS/`.
+A bare install preserves the installed pair. A machine with neither file
+defaults to the standalone Lamp pair. If either file alone is missing,
+supply both files again with `--robot`. The installer never fills in the
+missing half from a different robot. Provision a robot's body program
+separately.
+
+The installer removes stale known markers and writes one empty file per
+declared part in `/etc/lampOS/parts/` before writing units. Lamp gets all
+eight. A reinstall repairs missing markers. Files are replaced individually
+under the install lock. If interrupted, repeat the same command with the
+same source before starting services. Ordinary channel updates keep the
+local selection. Hardware conditions and health take effect on startup.
 
 The product unit it writes follows the CDN feed,
 `https://cdn.autonomous.ai/lampos/stable/` (#6589). A lamp installed before
@@ -1911,7 +1929,9 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
           (its `store`, Harness's own files) is shown;
        3. an empty tmpfs over `/run`, `/var/lib` and `/etc/lampOS` (when
           there), the mount points made in it and the staged mounts moved
-          back; the skills and `resolv.conf` remounted read-only (with the
+          back. Only the installed `robot.toml` and `ROBOT.md` pair is
+          visible under `/etc/lampOS`. The pair, skills and `resolv.conf`
+          are remounted read-only (with the
           flags they had, as a user namespace may only add flags); then
           the three overlays remounted read-only;
        4. `/dev/null` bound over every character device matching

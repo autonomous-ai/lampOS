@@ -257,7 +257,7 @@ pub(crate) const NEAR_FALLBACK: &str = "(Say only this, nothing before or after 
 /// Only the bare bounded exercise call counts as practice. Commands after
 /// "Hey Lamp", including pause/stop, remain available to their real handler.
 pub(crate) fn hey_lamp_first(text: &str) -> bool {
-    on() && text.len() <= MAX_COMMAND_BYTES && plain(text).trim() == "hey lamp"
+    on() && text.len() <= MAX_COMMAND_BYTES && crate::call_name::practice_call(text)
 }
 
 /// The model's note for a turn while the walk waits for its step (#8871
@@ -874,7 +874,12 @@ pub(crate) fn model_turn_misses(
         return Some("claimed setup done or skipped");
     }
     let keys = ask_keys(step);
-    if !keys.is_empty() && !keys.iter().any(|key| text.contains(key)) {
+    let missed = if step == Step::HowYouSound && crate::call_name::robot().is_some() {
+        !text.contains(&format!("hey {}", crate::call_name::name().to_lowercase()))
+    } else {
+        !keys.is_empty() && !keys.iter().any(|key| text.contains(key))
+    };
+    if missed {
         return Some("missed the ask");
     }
     if let Some((at, of)) = first {
@@ -973,19 +978,6 @@ impl StateLines {
     }
 }
 
-/// Lowercased words with no punctuation, joined by one space, padded so a
-/// phrase matches only whole words.
-fn plain(text: &str) -> String {
-    let words: Vec<String> = text
-        .to_lowercase()
-        .replace(['\u{2019}', '`'], "'")
-        .split(|c: char| c.is_whitespace() || (c.is_ascii_punctuation() && c != '\''))
-        .filter(|word| !word.is_empty())
-        .map(str::to_owned)
-        .collect();
-    format!(" {} ", words.join(" "))
-}
-
 const MAX_COMMAND_BYTES: usize = 256;
 
 /// Bounded complete utterance with only a few explicit address/politeness
@@ -995,11 +987,8 @@ pub(super) fn command_words(text: &str) -> Option<String> {
     {
         return None;
     }
-    let normalized = plain(text);
-    let mut text = normalized.trim();
-    if let Some(rest) = text.strip_prefix("hey lamp ") {
-        text = rest;
-    }
+    let normalized = crate::call_name::setup_words(text);
+    let mut text = normalized.as_str();
     if let Some(rest) = text.strip_prefix("please ") {
         text = rest;
     }

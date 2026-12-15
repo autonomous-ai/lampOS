@@ -2,17 +2,25 @@
 
 ## Voice on a robot
 
-When loading the provider, `lamp-voice` reads `/etc/lampOS/robot.toml`. If
-the file is absent or its `id` is `lamp`, voice keeps the compiled instruction
-for its camera mode or the provider's explicit `instruction_file`.
+At startup, `lamp-voice` reads [the robot profile](robot-file.md) from
+`/etc/lampOS/robot.toml` and `/etc/lampOS/ROBOT.md`. Install both files
+together. A missing partner or invalid file stops configuration loading.
 
-For any other robot, voice starts with the built-in v2 instruction for
-that camera mode. It puts `name` in the opening identity and `describe`
-in place of the desk lamp's body description. These values take precedence
-over a provider instruction file. Both routes retain the same tool, camera
-and conversation rules. Language and personal settings still apply. After
-a forget the voice rebuilds the same robot character without the owner's
-name. The wake phrase is independent of this identity.
+`ROBOT.md` supplies the robot's words. On both voice routes the model
+receives a list generated from the part tables in `robot.toml`, in the
+reader's order. Voice replaces the final paragraph “See robot.toml for
+my parts.” with that list. With a different reference it appends the
+list. Device paths and numeric limits stay out of the voice instruction.
+
+The shipped Lamp paragraph and full set of parts select the existing
+instruction for each camera mode, byte for byte. An existing lamp with
+neither file follows the same path. Both keep the provider's private
+`instruction_file` override. Changing the words or the set of parts
+selects the generated instruction even if the ID is still `lamp`.
+
+Language, personal settings and the care line still apply. After a forget
+the voice rebuilds the instruction without the owner's name. The robot's
+[call name](attention.md) comes from `robot.toml` independently.
 
 [Tiếng Việt](vi/character_vi.md)
 

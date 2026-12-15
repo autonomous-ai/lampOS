@@ -21,7 +21,7 @@ use lamp_health::{
 };
 use std::{
     io::{self, Write},
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::ExitCode,
     sync::atomic::AtomicBool,
     time::Duration,
@@ -34,7 +34,7 @@ serve: listens to every part's report on the bus (diagnostics), reads the board,
 publishes how the whole lamp is (lamp/health) and the board's numbers (board/state).
   --bus-root  the bus's directory (default LAMP_BUS_ROOT, or /run/lampos-bus)
   --expect    a part that should be reporting; may be given more than once. One that
-              never reports is listed as missing
+              never reports is listed as missing. Installed part markers narrow this list
   --needs     NAME=PATH: the part NAME runs only where the file PATH is, so while it is
               not there the part is listed as off, never missing (tasks needs Harness)
   --stale-ms  after how long without a report a part is stale, from 100 to 600000
@@ -283,16 +283,42 @@ fn log(line: &str) {
     let _ = writeln!(io::stderr(), "lamp-health: {line}");
 }
 
+/// Match the product units at startup. Older lamps have no robot file.
+/// A failed lookup must not silently excuse a missing service.
+fn expected_here(expected: &[String], config: &Path) -> io::Result<Vec<String>> {
+    if !config.join("robot.toml").try_exists()? {
+        return Ok(expected.to_vec());
+    }
+    let markers = config.join("parts");
+    let mut here = Vec::new();
+    for name in expected {
+        let installed = match name.as_str() {
+            // The name listener reads the voice's microphone stream.
+            "name" | "voice" => markers.join("voice").try_exists()?,
+            "ears" | "eyes" | "body" | "light" | "air" | "expression" | "controls" => {
+                markers.join(name).try_exists()?
+            }
+            _ => true,
+        };
+        if installed {
+            here.push(name.clone());
+        }
+    }
+    Ok(here)
+}
+
 fn serve(arguments: &ServeArguments) -> io::Result<()> {
+    let expected = expected_here(&arguments.expected, Path::new("/etc/lampOS"))
+        .map_err(|error| io::Error::new(error.kind(), format!("installed parts: {error}")))?;
     let bus = bus(arguments.bus.as_ref())?;
     let places = &arguments.places;
     log(&format!(
         "started bus_root={} expect={} stale_ms={} proc={} sys={} run={} disk={}",
         bus.root().display(),
-        if arguments.expected.is_empty() {
+        if expected.is_empty() {
             "none".to_owned()
         } else {
-            arguments.expected.join(",")
+            expected.join(",")
         },
         arguments.stale_after.as_millis(),
         places.proc.display(),
@@ -301,7 +327,7 @@ fn serve(arguments: &ServeArguments) -> io::Result<()> {
         places.disk.display(),
     ));
     let options = Options {
-        expected: arguments.expected.clone(),
+        expected,
         stale_after: arguments.stale_after,
         times: Times::with_stale_after(arguments.stale_after),
         online: arguments.online,
@@ -381,6 +407,48 @@ mod tests {
             Ok(Command::Serve(arguments)) => arguments,
             other => panic!("{text:?}: {other:?}"),
         }
+    }
+
+    #[test]
+    fn installed_parts_narrow_the_product_expectations() {
+        use std::fs;
+        let command = include_str!("../../../deploy/product/lamp-health.service")
+            .lines()
+            .find(|line| line.starts_with("ExecStart="))
+            .unwrap();
+        let expected = serving(command.split_once(' ').unwrap().1).expected;
+        let config = std::env::temp_dir().join(format!("lamp-health-parts-{}", std::process::id()));
+        let markers = config.join("parts");
+        let here = || expected_here(&expected, &config).unwrap();
+
+        // Legacy, no hardware, a voice with no camera or motors, and a full lamp.
+        fs::create_dir(&config).unwrap();
+        assert_eq!(here(), expected);
+        fs::write(config.join("robot.toml"), []).unwrap();
+        let core = ["board", "policy", "actions", "memory", "schedule", "tasks"];
+        assert_eq!(here(), core);
+        fs::create_dir(&markers).unwrap();
+        assert_eq!(here(), core);
+        fs::write(markers.join("voice"), []).unwrap();
+        assert_eq!(
+            here(),
+            [
+                "board", "voice", "policy", "name", "actions", "memory", "schedule", "tasks"
+            ]
+        );
+        for part in [
+            "eyes",
+            "body",
+            "controls",
+            "expression",
+            "ears",
+            "air",
+            "light",
+        ] {
+            fs::write(markers.join(part), []).unwrap();
+        }
+        assert_eq!(here(), expected);
+        fs::remove_dir_all(&config).unwrap();
     }
 
     #[test]

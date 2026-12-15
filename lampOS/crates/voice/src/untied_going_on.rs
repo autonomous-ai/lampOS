@@ -198,6 +198,7 @@ const ASK_LEADS: &[&str] = &[
 /// [`ASKS_OF_A_KNOWER`] in a question, or [`LAMP_ASKS`] after any of
 /// [`ASK_LEADS`]; and it shows no desk talk ([`desk_talk`]).
 pub fn asks_the_lamp(heard: &str) -> bool {
+    let heard = crate::call_name::without_call(heard);
     let question = heard.contains('?');
     let asks = |part: &str| {
         let words = plain_words(part);
@@ -247,6 +248,7 @@ fn opens_with_a_set_off_name(heard: &str) -> bool {
 /// someone at its start, sets off a name before a comma at its start
 /// ("Sam, should I bring an umbrella?"), or tells or asks someone by name.
 pub fn desk_talk(heard: &str) -> bool {
+    let heard = crate::call_name::without_call(heard);
     let words = plain_words(heard);
     // "Anh Minh", "Chị Lan": a title, then a name; "Em muốn …" is the
     // speaker's own "I".

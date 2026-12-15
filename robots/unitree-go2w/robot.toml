@@ -1,5 +1,4 @@
 id = "unitree-go2w"
 name = "Unitree Go2-W"
-describe = "You are a wheeled quadruped. This configuration supports voice only, so do not claim to see or move."
 
 [voice]

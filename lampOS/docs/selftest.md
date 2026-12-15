@@ -169,8 +169,9 @@ lamp-selftest --check-parts --bus-root /run/lampos-bus
 This mode prints one result. It never moves the robot, plays sound, writes
 a report or publishes on `lamp/selftest`. The normal self-test is unchanged.
 
-- The [robot reader](robot-file.md) reads `/etc/lampOS/robot.toml`. The latest
-  unexpired `lamp/health` from `health` must contain each declared part.
+- The [robot reader](robot-file.md) requires both `/etc/lampOS/robot.toml`
+  and `/etc/lampOS/ROBOT.md`. The latest unexpired `lamp/health` from
+  `health` must contain each declared part.
   A missing or stale diagnostic, or one already five seconds old at the
   time of that snapshot, fails. A fresh warning or error counts as a
   report. Use `lamp-health show` to assess the fault itself.
@@ -187,10 +188,13 @@ unavailable bus, and 3 means the check lacked usable input, including a
 legacy installation without a robot file.
 
 From the full repository's `lampOS` directory, run
+`cargo test --locked -p lamp-robot-file` and
 `cargo test --locked -p lamp-selftest --test robots --bin lamp-selftest`.
-CI reads each `robots/*/robot.toml` with the product reader and compares
-the standalone lamp copy byte for byte. Each file names its folder in
-`id`, supplies `name` and `describe`, and declares a part by including its
-table. Every robot needs `[voice]`. The lamp has all eight parts, Reachy
+CI reads each `robots/*/robot.toml` and its sibling `ROBOT.md` with the
+product reader and compares both standalone lamp files byte for byte.
+The instructions in `ROBOT.md` must mention `robot.toml` and fit in 4096
+UTF-8 bytes including whitespace. The TOML file names its folder in
+`id`, supplies `name` and declares a part by including its table.
+Every robot needs `[voice]`. The lamp has all eight parts, Reachy
 Mini has voice, ears, eyes and body, and Unitree Go2-W has voice only
 pending hardware design.

@@ -26,6 +26,7 @@ path = "tests/self_cli_exec.rs"
 harness = false
 
 [dependencies]
+lamp-robot-file = { path = "../robot-file" }
 serde.workspace = true
 serde_json.workspace = true
 lamp-bus = { path = "../bus" }
