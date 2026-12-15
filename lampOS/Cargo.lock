@@ -2694,6 +2694,7 @@ dependencies = [
  "base64 0.22.1",
  "jpeg-encoder",
  "lamp-bus",
+ "lamp-eyes",
  "lamp-ipc",
  "lamp-msgs",
  "lamp-skills",

@@ -2681,7 +2681,8 @@ off nothing is declared, written or said. Code:
   `lampos.conf`) that only the units reading the camera see: every other
   product unit has it in `InaccessiblePaths`, and a unit that moves onto
   `camera/image` is given it by its own change (#10152): lamp-seen's, and
-  the voice's for take a look since #10242. It is the
+  the voice's for take a look since #10242. The NPU also has read-only
+  access for [inference services](eyes-npu-services.md). It is the
   camera's own size: 1280 by 960 in the product (`--full-look`; 320 by 240
   while it falls back after a failed open at that size), 320 by 240
   without a full look, 640 by 480 or 1280 by 720 while a computer's fast
@@ -2749,8 +2750,8 @@ off nothing is declared, written or said. Code:
   source is `eyes`; it runs as root, so the folder's 0700 and the file's
   0640 are no bar to it. Every product unit that runs as a part hides that
   folder (`InaccessiblePaths=-/run/lampos-eyes-image`, #10303; as `lampos`
-  or `lampos-memory`) but the eyes', which write it, and lamp-seen's and
-  the voice's, which read it (lamp-update's install test holds it); root
+  or `lampos-memory`) except the eyes, which write it, and the NPU, lamp-seen and
+  the voice, which read it (lamp-update's install test holds it). Root
   helpers such as lamp-update and lamp-setup don't hide it. Under the hide
   the file is never there and a look has no picture, so the voice's unit
   does not hide it (a host test holds it). The privacy cost: the whole voice

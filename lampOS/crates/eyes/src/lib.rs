@@ -55,6 +55,7 @@ pub mod repair_writer;
 pub mod required_face;
 pub mod seems;
 pub mod seems_log;
+pub mod services;
 pub mod sight;
 pub mod sitting;
 pub mod speaking;

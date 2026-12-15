@@ -31,6 +31,16 @@
 use crate::kept::Kept;
 use lamp_bus::{Bus, Publisher};
 use lamp_msgs::ImageRef;
+use sha2::{Digest, Sha256};
+
+/// A reader can detect replacement between the atomic rename and publication.
+/// Existing ImageRef readers ignore the extra field.
+#[derive(serde::Serialize, serde::Deserialize)]
+pub struct PublishedFrame {
+    #[serde(flatten)]
+    pub image: ImageRef,
+    pub sha256: String,
+}
 use std::{
     io,
     path::Path,
@@ -207,6 +217,7 @@ impl CameraImage {
             ));
             return false;
         };
+        let sha256 = format!("{:x}", Sha256::digest(jpeg));
         let still = || held() == Some(hold);
         // From the write on, whatever it leaves on the disk is this hold's,
         // put in place or not: a failed write that could not remove its
@@ -242,7 +253,11 @@ impl CameraImage {
             encoding: "jpeg".into(),
             stamp: stamp(captured_us, now_us, now_unix_us),
         };
-        if let Err(error) = self.out.publish_json(now_us, &image) {
+        let published = PublishedFrame {
+            image: image.clone(),
+            sha256,
+        };
+        if let Err(error) = self.out.publish_json(now_us, &published) {
             self.tell(&error);
             return false;
         }

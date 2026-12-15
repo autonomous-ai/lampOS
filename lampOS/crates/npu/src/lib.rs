@@ -15,6 +15,7 @@ pub mod model;
 pub mod print_check;
 pub mod serve;
 pub mod service;
+pub mod services;
 // The vendor's C library, opened at run time: the crate's only unsafe code.
 #[allow(unsafe_code)]
 pub mod vip;

@@ -3914,7 +3914,8 @@ fn the_product_takes_a_face_from_the_apps_photo_in_all_three_parts() {
 /// folder of its own the product's tmpfiles make, `lampos`'s, 0700, and every
 /// product unit that runs as a part but the eyes, which write it, has that
 /// folder inaccessible: only a unit that reads the camera is given it, by its
-/// own change. Two do: lamp-seen (#10152), and the voice, whose take a look
+/// own change. The NPU sees it read-only for referenced inference. The
+/// other readers are lamp-seen (#10152) and the voice, whose take a look
 /// takes its picture from the frame `camera/image` names (#10242; root, so
 /// its whole unit can read every frame while the camera is open, and it
 /// subscribes only while a look waits). A reader's unit names the folder in
@@ -4027,8 +4028,16 @@ fn only_the_eyes_see_camera_images_folder() {
         assert_eq!(hides(text), hides_it, "{text}");
     }
     let mut seen = Vec::new();
+    let mut npu_reads = false;
     let mut readers = Vec::new();
     for (unit, text) in install::PRODUCT.iter() {
+        // The inference worker can only read the current frame.
+        if *unit == "lamp-npu.service" {
+            assert!(!hides(text));
+            assert!(text.contains("ReadOnlyPaths=-/run/lampos-eyes-image\n"));
+            npu_reads = true;
+            continue;
+        }
         let user = text
             .lines()
             .find_map(|line| line.strip_prefix("User="))
@@ -4058,6 +4067,7 @@ fn only_the_eyes_see_camera_images_folder() {
     readers.sort_unstable();
     assert_eq!(readers, ["lamp-seen.service", "lamp-voice.service"]);
     assert!(seen.len() >= 20, "{seen:?}");
+    assert!(npu_reads);
 }
 
 /// The eyes keep a sitting across a short restart of lamp-eyes
