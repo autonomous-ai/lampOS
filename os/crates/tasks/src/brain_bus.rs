@@ -7,8 +7,9 @@
 //! Never on the turn's path: a hop only tries a bounded queue
 //! ([`QUEUE`], `try_send`) after it happened, and one worker thread owns the
 //! publishers and does every write. A full queue, a slow bus or none at all
-//! (`serve` never started the worker: the crate's tests) drops the copy,
-//! counted, and never waits. Numbers, ids and codes only (the Lead's ruling
+//! (`serve` never started the worker: the crate's tests) drops the copy
+//! and never waits; the worker says the dropped count in the journal when
+//! it changes. Numbers, ids and codes only (the Lead's ruling
 //! 2 on #10724): never the words handed over or answered, nor a tool's
 //! arguments.
 use crate::harness::{EngineKind, WatchEvent};
@@ -35,6 +36,21 @@ pub enum Mirror {
 pub struct Mirrors {
     send: SyncSender<Mirror>,
     dropped: AtomicU64,
+    /// Each copy told, by topic and agent: what a test reads of a queue held
+    /// full.
+    #[cfg(test)]
+    pub(crate) told: std::sync::Mutex<Vec<(&'static str, Option<String>)>>,
+}
+
+#[cfg(test)]
+impl Mirror {
+    fn topic_and_agent(&self) -> (&'static str, Option<&str>) {
+        match self {
+            Mirror::Turn(turn) => (BrainTurn::TOPIC, turn.agent.as_deref()),
+            Mirror::Reply(reply) => (BrainReply::TOPIC, reply.agent.as_deref()),
+            Mirror::Run(run) => (TaskRun::TOPIC, Some(run.agent.as_str())),
+        }
+    }
 }
 
 impl Mirrors {
@@ -42,11 +58,22 @@ impl Mirrors {
         Self {
             send,
             dropped: AtomicU64::new(0),
+            #[cfg(test)]
+            told: std::sync::Mutex::default(),
         }
     }
 
     /// Queues `mirror`, never waiting: full, or its worker gone, it is dropped.
     pub fn tell(&self, mirror: Mirror) {
+        #[cfg(test)]
+        {
+            let (topic, agent) = mirror.topic_and_agent();
+            let entry = (topic, agent.map(str::to_string));
+            self.told
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .push(entry);
+        }
         if self.send.try_send(mirror).is_err() {
             self.dropped.fetch_add(1, Ordering::Relaxed);
         }
@@ -93,6 +120,7 @@ fn publish_loop(
     mut run: Publisher,
 ) {
     let mut errors = 0u64;
+    let mut said = (0u64, 0u64);
     loop {
         match receive.recv_timeout(Duration::from_secs(1)) {
             Ok(Mirror::Turn(value)) if value.check().is_ok() => {
@@ -107,6 +135,15 @@ fn publish_loop(
             Ok(_) => errors = errors.saturating_add(1),
             Err(RecvTimeoutError::Timeout) => {
                 let _ = (turn.alive(), reply.alive(), run.alive());
+                // Copies lost, said once a change: a full queue or a write
+                // that failed.
+                let dropped = MIRRORS.get().map_or(0, Mirrors::dropped);
+                if (dropped, errors) != said {
+                    said = (dropped, errors);
+                    eprintln!(
+                        "tasks: brain mirrors: {dropped} dropped (queue full), {errors} not published"
+                    );
+                }
             }
             Err(RecvTimeoutError::Disconnected) => return,
         }
@@ -222,8 +259,9 @@ pub fn run(engine: EngineKind, agent: &str, kind: TurnKind, progress: &Progress)
     }));
 }
 
-/// One of lamp-tasks' Harness calls, once it answered: `new` and `reply`
-/// hand a turn over, `show` and `wait` read a result back; others are not
+/// One of lamp-tasks' Harness calls, once it answered: `new`, `reply` and
+/// `close` go to the agent (`brain/turn`), `show` and `wait` read a result
+/// back (`brain/reply`); others (`ps`, `machines`, `login` …) are not
 /// mirrored (`watch`'s events are, one by one: [`harness_watch`]).
 pub fn harness_call(args: &[OsString], outcome: &str, out_bytes: usize, took: Duration) {
     if let Some(mirror) = harness_mirror(args, outcome, out_bytes, took) {
@@ -243,10 +281,12 @@ fn harness_mirror(
         Some("reply") => BrainHop::HarnessReply,
         Some("show") => BrainHop::HarnessShow,
         Some("wait") => BrainHop::HarnessWait,
+        Some("close") => BrainHop::HarnessClose,
         _ => return None,
     };
-    // The agent follows `--machine ID`; `wait`'s is a list, `new`'s not yet
-    // named: none.
+    // The agent follows `--machine ID` (a `wait` on several names a list,
+    // which is no id); `new`'s is not named yet, and a kept session's
+    // `close` names it by its name: none.
     let agent = args
         .iter()
         .position(|arg| arg == "--machine")
@@ -254,20 +294,22 @@ fn harness_mirror(
         .and_then(|arg| arg.to_str())
         .filter(|agent| crate::harness::agent_id(agent))
         .map(str::to_string)
-        .filter(|_| matches!(hop, BrainHop::HarnessReply | BrainHop::HarnessShow));
+        .filter(|_| hop != BrainHop::HarnessNew);
     let engine = "harness".to_string();
     let at_unix_ms = crate::works::unix_ms();
     let outcome = outcome.to_string();
     Some(match hop {
-        BrainHop::HarnessNew | BrainHop::HarnessReply => Mirror::Turn(BrainTurn {
-            engine,
-            agent,
-            hop,
-            outcome,
-            bytes: args.iter().map(|arg| arg.len() as u64).sum(),
-            ms: ms(took),
-            at_unix_ms,
-        }),
+        BrainHop::HarnessNew | BrainHop::HarnessReply | BrainHop::HarnessClose => {
+            Mirror::Turn(BrainTurn {
+                engine,
+                agent,
+                hop,
+                outcome,
+                bytes: args.iter().map(|arg| arg.len() as u64).sum(),
+                ms: ms(took),
+                at_unix_ms,
+            })
+        }
         _ => Mirror::Reply(BrainReply {
             engine,
             agent,
@@ -421,7 +463,7 @@ mod tests {
             harness_mirror(&args("ps"), "ok", 10, took).is_none(),
             "ps is not mirrored"
         );
-        assert!(harness_mirror(&args("close"), "ok", 10, took).is_none());
+        assert!(harness_mirror(&args("machines"), "ok", 10, took).is_none());
         let Some(Mirror::Turn(turn)) = harness_mirror(&args("reply"), "ok", 10, took) else {
             panic!("a reply is a turn handed over");
         };
@@ -443,6 +485,21 @@ mod tests {
         let Some(Mirror::Reply(wait)) = harness_mirror(&args("wait"), "ok", 5, took) else {
             panic!("a wait is a result read back");
         };
-        assert_eq!(wait.agent, None, "wait names a list, never one agent");
+        assert!(wait.agent.is_some(), "a wait on one agent names it");
+        let mut several = args("wait");
+        several[3] =
+            "5f0c2a8e-1b2d-4c3e-8f4a-0123456789ab,6f0c2a8e-1b2d-4c3e-8f4a-0123456789ab".into();
+        let Some(Mirror::Reply(wait)) = harness_mirror(&several, "ok", 5, took) else {
+            panic!("a wait is a result read back");
+        };
+        assert_eq!(wait.agent, None, "a list is no one agent");
+        let Some(Mirror::Turn(close)) = harness_mirror(&args("close"), "ok", 0, took) else {
+            panic!("a close goes to the agent");
+        };
+        assert_eq!(close.hop, BrainHop::HarnessClose);
+        let Some(Mirror::Turn(new)) = harness_mirror(&args("new"), "ok", 0, took) else {
+            panic!("a new is a turn handed over");
+        };
+        assert_eq!(new.agent, None);
     }
 }

@@ -6731,11 +6731,13 @@ giữ nguyên (`crates/tasks/src/brain_bus.rs`):
 
 - `brain/turn`: mỗi lượt một engine trực tiếp nhận (OpenClaw, Hermes, Codex,
   Claude Code: việc nói, `do.task` của kỹ năng, một lần make; sau khi
-  `Direct::hand_over` gửi xong), và mỗi lần lamp-tasks chạy `harness new`
-  hoặc `harness reply`.
+  `Direct::hand_over` gửi xong), và mỗi lần lamp-tasks chạy `harness new`,
+  `harness reply` hoặc `harness close`.
 - `brain/reply`: kết thúc của mỗi lượt trực tiếp như engine báo
-  (`Direct::after_wait`: answered, failed, aborted, stopped, lost), và mỗi
-  lần đọc `harness show` hoặc `harness wait`.
+  (`Direct::after_wait`: answered, failed, aborted, stopped, lost; kết thúc
+  do chính lamp-tasks tạo ra, như huỷ, hết hạn hay đổi agent, không phải lời
+  trả lời của brain nên không được chép), và mỗi lần đọc `harness show` hoặc
+  `harness wait` (kèm id agent khi lệnh nêu một agent).
 - `tasks/run`: mỗi bước của một lượt trực tiếp (pha mới, công cụ bắt đầu
   hoặc xong, số công cụ đã xong; chỉ có chữ mới thì không tính là bước), và
   mỗi sự kiện `harness watch`.
@@ -6749,8 +6751,8 @@ của Lead trên #10724).
 **Không bao giờ nằm trên đường của lượt.** Mỗi bước chỉ thử đưa vào một
 hàng đợi 64 bản (`try_send`) sau khi bước đã xảy ra; một luồng worker, khởi
 động khi `serve` bắt đầu, giữ ba publisher và làm mọi lần ghi. Hàng đợi đầy,
-bus chậm hoặc không có bus (worker chưa chạy) thì bản chép bị bỏ, có đếm, và
-không bao giờ chờ: lượt vẫn được giao và trả lời như trước
+bus chậm hoặc không có bus (worker chưa chạy) thì bản chép bị bỏ và không bao
+giờ chờ (worker ghi số bản bị bỏ vào journal mỗi khi số đó đổi): lượt vẫn được giao và trả lời như trước
 (`a_stalled_bus_never_holds_a_turn`, `a_stalled_or_gone_worker_never_blocks_a_hop`).
 Khai báo topic lỗi lúc khởi động thì tắt các bản chép, phần vẫn chạy.
 

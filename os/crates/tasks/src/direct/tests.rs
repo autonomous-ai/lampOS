@@ -787,11 +787,27 @@ fn a_stalled_bus_never_holds_a_turn(engine: Engine) {
         lamp.direct.observe(&agent).unwrap().state == "idle"
     });
     assert!(began.elapsed() < Duration::from_secs(5));
-    // The turn, the run's step and the reply: each tried, each dropped.
+    // This turn's own copies (other tests share the queue): its turn, its
+    // run's step and its reply, each tried and dropped.
     assert!(
         mirrors.dropped() >= before + 3,
         "{} after {before}",
         mirrors.dropped()
+    );
+    let told: Vec<&'static str> = mirrors
+        .told
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(_, of)| of.as_deref() == Some(agent.as_str()))
+        .map(|(topic, _)| *topic)
+        .collect();
+    assert_eq!(told.first(), Some(&"brain/turn"), "{told:?}");
+    assert!(told.contains(&"tasks/run"), "{told:?}");
+    assert_eq!(told.last(), Some(&"brain/reply"), "{told:?}");
+    assert_eq!(
+        told.iter().filter(|topic| **topic == "brain/reply").count(),
+        1
     );
 }
 
