@@ -349,9 +349,8 @@ CREATE TABLE IF NOT EXISTS history_unsent (
 -- (`nightly::NIGHT_READS`): a forgotten ask never comes back through its
 -- news. A forget of a hand-off (`forget_in`) takes the news line and what
 -- was made from it; nothing else. Read only by
--- the nightly pass, never told: the words an episode's task line may take
--- from the news (`nightly::Apply`), where the rest of the news (the
--- agent's answer) is the lamp's words. Its rows go with the news entry.
+-- the nightly pass, never told: `nightly_prepare` gives the asks as the news
+-- record's `asked`. Its rows go with the news entry.
 -- Older builds pass this table over; `user_version` stays 1.
 CREATE TABLE IF NOT EXISTS agent_asks (
     rid INTEGER NOT NULL REFERENCES entries(rid) ON DELETE CASCADE,

@@ -35,8 +35,8 @@
 //! [`MOST_PENDING`] of them, at most [`DAYS_BACK`] days back; held in
 //! memory only, so a restart loses that day's list. Days itself gives only
 //! the person's own records: their own words, and the lamp's news of what
-//! became of work they handed to their agent (#10672, `heard` empty, kept
-//! only as a task line: Days drops any item taking the agent's answer).
+//! became of work they handed to their agent (#10672, `heard` empty, with
+//! what they asked it for; the prompt keeps it only as a task line).
 //!
 //! A call is bounded by [`CALL_TIMEOUT`] and stops at once, the call in
 //! flight dropped and nothing applied, when anyone speaks, a line is
