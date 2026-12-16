@@ -86,6 +86,31 @@ fn generated(mut check: impl FnMut(&str, &[u8])) {
 
 const STABLE: &str = "tests/fixtures/21233";
 
+/// Deliberate, reviewed edits to installed units since 21233 (docs/updates.md):
+/// the fixture, the exact 21233 text after the installed-name replay, and what
+/// replaces it, applied in order after the compatibility edits below.
+/// Each 21233 text must be there once, so the rest of the file is held to its
+/// shipped bytes.
+const CHANGED: &[(&str, &str, &str)] = &[
+    // #10152: pai-control asks `pose` and `status` on the bus's npu/infer, so
+    // pai-npu takes no --socket and serves no npu.sock.
+    (
+        "product/pai-npu.service",
+        "ExecStart=/opt/pai/npu/current/pai-npu serve --socket /run/pai-npu/npu.sock --state",
+        "# pai-control asks `pose` and `status` on the bus's private call npu/infer, an app's JPEG attached (#10152,\n\
+         # docs/npu.md): no socket of its own.\n\
+         ExecStart=/opt/pai/npu/current/pai-npu serve --state",
+    ),
+    (
+        "product/pai-control.service",
+        "# `pose` (#7415, docs/npu.md): forwarded to pai-npu's /run/pai-npu/npu.sock (lampos's, 0700).\n\
+         # Connecting needs no\n\
+         # ReadWritePaths= (as the body's and the voice's sockets).\n",
+        "# `pose` (#7415, docs/npu.md): asked of pai-npu on the bus's private call npu/infer (#10152), the app's JPEG\n\
+         # attached as a sealed memory file; the bus root is already writable here (--bus-root).\n",
+    ),
+];
+
 // Replay the reviewed name map on the historical inputs only. The updater
 // switches and recovery slices stay literal. Build all six agent layouts once.
 fn expected_files() -> &'static BTreeMap<String, String> {
@@ -402,6 +427,16 @@ fn difference(name: &str, actual: &[u8]) -> Option<String> {
             &format!("{comment}Environment=PAI_EYES_NPU=on,mesh,print,asd,gaze\n"),
             1,
         );
+    }
+    for (unit, from, to) in CHANGED {
+        if name == *unit {
+            assert_eq!(
+                expected.matches(from).count(),
+                1,
+                "{name}: a reviewed edit's 21233 text"
+            );
+            expected = expected.replacen(from, to, 1);
+        }
     }
     let expected = expected.into_bytes();
     (actual != expected).then(|| {
