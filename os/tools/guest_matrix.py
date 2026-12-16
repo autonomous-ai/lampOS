@@ -19,7 +19,7 @@ import guest_retry
 from guest_migration import require
 
 STAGES = ("cut", "recover", "audit", "retry")
-MODULES = ("guest_cuts", "guest_faults", "guest_inventory", "guest_matrix",
+MODULES = ("guest_cuts", "guest_faults", "guest_held", "guest_inventory", "guest_matrix",
            "guest_migration", "guest_retry")
 
 
@@ -57,8 +57,13 @@ def recovered(pin, prior, step):
     return dict(ok=True, product=cuts.product(), kept=kept)
 
 
+def stages(case):
+    return ("cut",) if dict(cuts.cases())[case][1] == "held" else STAGES
+
+
 def inside(stage, case, pin, nonce):
     fields = key(case, pin, nonce)
+    require(stage in stages(case), "invalid stage")
     baseline, _, step, _ = dict(cuts.cases())[case]
     if stage == "audit":
         # This observer boots from a third disk. It sees both powered-down
@@ -84,7 +89,7 @@ def inside(stage, case, pin, nonce):
 
 def seed(folder, stage, case, pin, nonce):
     key(case, pin, nonce)
-    require(stage in STAGES, "unknown stage")
+    require(stage in stages(case), "unknown stage")
     folder.mkdir(mode=0o700)
     for name in MODULES:
         shutil.copyfile(Path(__file__).with_name(name + ".py"), folder / (name + ".py"))
@@ -127,7 +132,7 @@ def run_row(case, pin, folder, driver, seen):
     sequence = None
     matched = False
     snapshot = None
-    for stage in STAGES:
+    for stage in stages(case):
         iso = folder / stage
         seed(iso, stage, case, pin, nonce)
         # The Mac bench owns the hypervisor and ISO tools. Their adapter
@@ -138,6 +143,8 @@ def run_row(case, pin, folder, driver, seen):
         names = [stage]
         if stage == "cut":
             names = ["boundary"] if fault == "power" else ["boundary", "injected"]
+        if route == "held":
+            names = ["boundary", "held"]
         rows = events(output, fields, names + ["host"])
         host = rows.pop()
         require(host["stage"] == stage and host["offline"] is True, "guest still running")
@@ -157,6 +164,12 @@ def run_row(case, pin, folder, driver, seen):
                         "no job failure observed")
                 sample = rows[-1]["product"]
                 check_product(sample, "legacy")
+                if route == "held":
+                    require(sample["pending"] is False and rows[-1]["automatic_retry"] is False
+                            and all(rows[-1][k] is True for k in
+                                    ("reported", "stopped", "preserved", "forgotten")),
+                            "missing held evidence")
+                    return dict(**fields, disk=disk, sequence=sequence, retry=False, held=True, ok=True)
                 if route == "incomplete":
                     require(sample["pending"] is True, "incomplete undo not exercised")
         require(host["disk"] == disk, "guest replaced")

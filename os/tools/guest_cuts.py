@@ -52,6 +52,10 @@ def cases(unsupported=False):
                         continue
                     name = f"{baseline}-{route}-{step}-{fault}"
                     yield name, (baseline, route, step, fault)
+        if not unsupported:
+            for fault in ("unreadable", "changed", "space"):
+                step = "copyback" if fault == "changed" else "republished"
+                yield f"{baseline}-held-{step}-{fault}", (baseline, "held", step, fault)
 
 
 def classify(name, obj, pin, prior, target, back):
@@ -217,6 +221,10 @@ def attempt(case, pin, nonce):
     require(entry.digest(entry.RECORDS / STATE) == before, "admission changed state")
     entry.check_scope(manifest, host, pin)
     command = [str(entry.UPDATER), "migrate", *args]
+    fields = dict(case=case, nonce=nonce, envelope_sha256=pin, sequence=target["sequence"])
+    if route == "held":
+        import guest_held
+        return guest_held.attempt(command, identity, manifest, fields, fault)
     prefix, sequence = ROUTES[route]
     if prefix:
         if route == "back":
@@ -229,7 +237,6 @@ def attempt(case, pin, nonce):
         command = [str(entry.UPDATER), "migrate-back", "--release-sha256", pin]
     with child(command) as (proc, fd):
         stop_at(proc, fd, sequence[:sequence.index(step) + 1], identity, bool(prefix))
-        fields = dict(case=case, nonce=nonce, envelope_sha256=pin, sequence=target["sequence"])
         event("boundary", **fields)
         if fault == "power":
             # The host must cut VM power, never substitute a process kill.

@@ -63,7 +63,7 @@ inventory alone does not prove the fault occurred or that the retry completed.
 
 After both S1 passes, use only disposable, isolated ARM64 VMs with the signed
 bench media above. Never run these faults on a lamp. In `os/tools` run
-`python3 guest_cuts.py plan` for 270 cases. Each baseline has 12 forward
+`python3 guest_cuts.py plan` for 276 cases. Each baseline has 12 forward
 and 26 undo publications crossed with four faults. Across both baselines
 `python3 guest_cuts.py unsupported` lists 36 excluded cells with no remaining
 operation after kept or outcome. Only power cuts apply there. Distinguish
@@ -108,6 +108,18 @@ For manual ISO preparation, use
 4. `retry` boots the audited working disk with the same signed release.
    The installed updater must admit and complete the switch again. A
    successful retry never clears an inventory difference.
+
+The six `held` cases run **cut only**. Each baseline exercises an unreadable
+live database, a source changed after CopyBack sealing and insufficient
+copy-back space (about 6 MiB available, below the 8 MiB journal minimum).
+A synthetic people row is inserted before switching and deleted on the live
+side. After failure the fenced old copy must still contain it and the live
+copy must lack it. Compare every file in both memory trees byte for byte
+against the fault-time snapshots. Require only lampos.target active, both
+memory services stopped and lamp-memory.service named with a reason and
+`automatic_retry=false` in both `migration-held.json` and `migration-health`
+(exit 1). Relay only `boundary`, `held` and the host attestation. Keep the
+reason and private receipt local. Preserve the disk without a retry boot.
 
 Relay only complete `PAI-CUT ` JSON lines to stdout. After shutdown append
 one such line with `event=host`, `case`, `nonce`, `envelope_sha256`, `stage`,

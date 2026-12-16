@@ -12,6 +12,7 @@ from unittest.mock import patch
 import guest_cuts as c
 import guest_faults as faults
 import guest_matrix as matrix
+import guest_held as held
 
 PIN = c.entry.sha(b"release")
 OLD = dict(sequence=21233, commit="b" * 40)
@@ -25,7 +26,7 @@ class Cuts(unittest.TestCase):
     def test_cross_product_and_distinct_recovery_orders(self):
         rows = dict(c.cases())
         excluded = dict(c.cases(unsupported=True))
-        self.assertEqual((len(rows), len(excluded)), (270, 36))
+        self.assertEqual((len(rows), len(excluded)), (276, 36))
         self.assertFalse(rows.keys() & excluded.keys())
         for base in c.BASELINES:
             self.assertIn(f"{base}-incomplete-old-state-full", rows)
@@ -90,6 +91,71 @@ class Cuts(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, reason):
                     matrix.run_row(case, PIN, path, "driver", set())
                 self.assertEqual(json.loads((path / "cut.json").read_text())[1]["product"], sample)
+
+    def test_held_no_retry_and_required_evidence(self):
+        cases = [name for name, (_, route, _, _) in c.cases() if route == "held"]
+        self.assertEqual(len(cases), 6)
+        for case in cases:
+            self.assertEqual(matrix.stages(case), ("cut",))
+            with self.assertRaises(ValueError):
+                matrix.seed(Path("unused"), "retry", case, PIN, NONCE)
+
+        def run(args, **kwargs):
+            _, stage, name, pin, nonce, _ = args
+            self.assertEqual(stage, "cut")
+            row = dict(event="held", sequence=21609, status=1, reported=True,
+                       stopped=True, preserved=True, forgotten=True, automatic_retry=False,
+                       product=dict(legacy="active", candidate="inactive", pending=False))
+            if bad:
+                row[bad] = not row[bad]
+            records = [dict(event="boundary", sequence=21609), row,
+                       dict(event="host", stage=stage, disk=DISK, offline=True,
+                            fresh=True, power_cut=False)]
+            data = "".join("PAI-CUT " + json.dumps(dict(item, **matrix.key(name, pin, nonce)))
+                           + "\n" for item in records)
+            return subprocess.CompletedProcess(args, 0, data.encode())
+
+        for bad in ("reported", "stopped", "preserved", "forgotten", "automatic_retry", None):
+            with tempfile.TemporaryDirectory() as tmp, patch.object(matrix.subprocess, "run", run):
+                path = Path(tmp) / "case"
+                if bad:
+                    with self.assertRaisesRegex(ValueError, "missing held"):
+                        matrix.run_row(cases[0], PIN, path, "driver", set())
+                else:
+                    result = matrix.run_row(cases[0], PIN, path, "driver", set())
+                    self.assertTrue(result["held"])
+                    self.assertFalse(result["retry"])
+
+    def test_held_fixture_and_byte_drift(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            with held.closing(held.sqlite3.connect(root / held.DB)) as db:
+                db.execute("create table people(person text primary key)")
+            held.fixture(root, "synthetic", True)
+            self.assertTrue(held.present(root, "synthetic", tmp))
+            before = held.snapshot(root)
+            held.fixture(root, "synthetic", False)
+            self.assertFalse(held.present(root, "synthetic", tmp))
+            self.assertNotEqual(before, held.snapshot(root))
+            with self.assertRaises(ValueError):
+                held.fixture(root, "synthetic", False)
+
+    def test_held_requires_health_and_stopped_writers(self):
+        receipt = dict(failure="failure", automatic_retry=False, held_units=[held.UNIT])
+        stopped = subprocess.CompletedProcess([], 3, b"inactive")
+        active = subprocess.CompletedProcess([], 0, b"active")
+        for bad in (None, "receipt", "health", "old", "new"):
+            report = dict(receipt, status="held", automatic_retry=bad == "health")
+            health = subprocess.CompletedProcess([], 1, json.dumps(report).encode())
+            replies = [health, active if bad == "old" else stopped, active if bad == "new" else stopped]
+            with patch.object(held.guest, "read", return_value=dict(receipt, failure="" if bad == "receipt" else "x")), \
+                    patch.object(held.os.path, "lexists", return_value=False), \
+                    patch.object(held.subprocess, "run", side_effect=replies):
+                if bad:
+                    with self.assertRaises(ValueError):
+                        held.reported()
+                else:
+                    held.reported()
 
     def test_verified_seals_pin_and_prior(self):
         def classify(name, obj, back=False):

@@ -65,7 +65,7 @@ mã băm. Kết quả khớp chưa chứng minh lỗi đã xảy ra hay lần th
 
 Sau khi cả hai lượt S1 đạt, chỉ dùng máy ảo ARM64 cách ly, có thể bỏ đi,
 với bộ thử đã ký. Không gây lỗi trên đèn. Trong `os/tools`, chạy
-`python3 guest_cuts.py plan` để liệt kê 270 trường hợp. Mỗi bản gốc có
+`python3 guest_cuts.py plan` để liệt kê 276 trường hợp. Mỗi bản gốc có
 12 lần ghi khi chuyển và 26 lần ghi khi quay lại, mỗi lần xét bốn loại lỗi.
 `python3 guest_cuts.py unsupported` liệt kê riêng 36 trường hợp không còn
 thao tác để gây lỗi sau kept hoặc outcome. Chỉ ngắt điện tại hai mốc này.
@@ -106,6 +106,17 @@ Gắn SEED chỉ đọc tại `/media/seed`, chạy `check.sh` bằng root mỗi
    Giữ ảnh đĩa đã khôi phục trước khi thử lại.
 4. `retry` dùng chính đĩa vừa kiểm tra và cùng bản đã ký. Trình cập nhật phải
    chấp nhận và chuyển thành công. Mọi khác biệt đã ghi vẫn cần xem xét.
+
+Riêng sáu trường hợp `held` chỉ chạy bước `cut`. Mỗi bản gốc thử cơ sở dữ
+liệu đang dùng không đọc được, thay đổi nguồn sau khi ghi CopyBack và thiếu
+chỗ sao chép lại (để trống khoảng 6 MiB, dưới mức tối thiểu 8 MiB). Chèn
+một người giả vào bảng people trước khi chuyển rồi xóa ở bản mới. Sau lỗi,
+bản cũ vẫn có hàng đó nhưng bị cách ly, bản mới không có. So sánh từng byte
+của hai cây bộ nhớ với thời điểm gây lỗi. Yêu cầu chỉ lampos.target chạy,
+cả hai dịch vụ bộ nhớ dừng, `migration-held.json` và `migration-health`
+(mã 1) cùng báo lamp-memory.service, lý do và `automatic_retry=false`.
+Chỉ chuyển `boundary`, `held` và xác nhận của máy chủ. Không gửi lý do
+hay biên nhận riêng. Giữ đĩa, không khởi động lại để thử lại.
 
 Chỉ chuyển các dòng JSON `PAI-CUT ` đầy đủ ra stdout. Sau khi tắt máy thêm
 một dòng có `event=host`, `case`, `nonce`, `envelope_sha256`, `stage`,
