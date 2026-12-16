@@ -432,6 +432,14 @@ trước khi dừng sản phẩm cũ. Nếu có mục không tương thích tạ
 `/run/lampos-agent/agent.sock`, tác vụ từ chối chuyển đổi ngay cả khi tác
 nhân tùy chọn đang tắt và giữ nguyên nội dung tại đó.
 
+Lần chuyển đầu tải từng chương trình và gói kỹ năng vào tệp vô danh trên
+phân vùng của trình cập nhật. Linux phải hỗ trợ `O_TMPFILE` trên phân vùng
+này. Trình cập nhật đối chiếu kích thước và mã băm đã ký trước và trong khi
+cài đặt. Khi tiến trình thoát hoặc máy khởi động lại, các tệp tải xuống
+được giải phóng kể cả trước biên nhận Programs đầu tiên. Lần thử lại giữ
+nguyên các thư mục `.gate-*` khác. Nếu không thể tạo tệp vô danh, tác vụ
+dừng trước khi chặn ghi.
+
 Trước khi gỡ rào chắn ghi, tác vụ chỉ áp dụng các quy tắc thư mục đã duyệt
 trong `/run`. Tác vụ đặt `/run/lampos-bus` thành `root:pai` với quyền
 2770, tạo liên kết `/run/pai-bus` tới đó và trỏ tên socket tác nhân cũ tới
