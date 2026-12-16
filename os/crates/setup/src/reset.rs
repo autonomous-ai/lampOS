@@ -104,6 +104,7 @@ pub fn wifi_restore_allowed(journal: &Path) -> io::Result<bool> {
 /// and the system itself.
 const PROTECTED: [&str; 12] = [
     "/opt/pai",
+    // The rollback updater still verifies releases with the key here.
     "/etc/lampOS/update",
     "/usr",
     "/bin",
@@ -116,6 +117,26 @@ const PROTECTED: [&str; 12] = [
     "/root",
     "/home",
 ];
+
+const UPDATER: &str = "/opt/lampOS/update/current/lamp-update";
+
+#[test]
+fn reset_calls_the_installed_updater_and_cannot_wipe_its_key() {
+    let exec = include_str!("../../../deploy/product/lamp-update.service")
+        .lines()
+        .find_map(|line| line.strip_prefix("ExecStart="))
+        .unwrap();
+    let mut words = exec.split_whitespace();
+    assert_eq!(words.next(), Some(UPDATER));
+    let key = words
+        .skip_while(|word| *word != "--key-file")
+        .nth(1)
+        .unwrap();
+    let (mut plan, _) = read(include_bytes!("../fixtures/reset-plan-product.json")).unwrap();
+    plan.wipe.push(key.into());
+    let why = plan.check().unwrap_err();
+    assert!(why.contains(key) && why.contains("never wiped"), "{why}");
+}
 
 /// The written reset plan. Paths are absolute and plain (no `.` or `..`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1546,7 +1567,7 @@ impl Effects for System {
     fn retire_rename(&mut self) -> io::Result<()> {
         // This fixed path survives the rename. Only the updater knows which
         // generations are recoverable. Wait for its decision, never detach it.
-        let status = Command::new(under_system_root("/opt/lampOS/update/current/lamp-update"))
+        let status = Command::new(under_system_root(UPDATER))
             .arg("retire-rename")
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())

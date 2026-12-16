@@ -1093,9 +1093,12 @@ fn resolve(account: &mut Account, result: Result<(), Resolved>) {
     }
 }
 
+// The updater keeps its StateDirectory across upgrades and rollback.
+const UPDATE_STATE: &str = "/var/lib/lampos-update/state.json";
+
 /// `lamp-update`'s `state.json`, read once by the publishing thread.
 fn read_state() -> String {
-    std::fs::read_to_string("/var/lib/lampos-update/state.json").unwrap_or_default()
+    std::fs::read_to_string(UPDATE_STATE).unwrap_or_default()
 }
 
 /// The build number and id `state` names (`{"installed":{"sequence":N,
@@ -1652,6 +1655,15 @@ mod tests {
         let (epoch, seq) = spent.next_key();
         assert!(epoch != 9 && epoch != 0);
         assert_eq!((seq, spent.admitted, spent.unfinished), (1, 2, 2));
+    }
+
+    #[test]
+    fn the_ledger_reads_the_installed_updaters_state_directory() {
+        let directory = include_str!("../../../deploy/product/lamp-update.service")
+            .lines()
+            .find_map(|line| line.strip_prefix("StateDirectory="))
+            .unwrap();
+        assert_eq!(UPDATE_STATE, format!("/var/lib/{directory}/state.json"));
     }
 
     #[test]

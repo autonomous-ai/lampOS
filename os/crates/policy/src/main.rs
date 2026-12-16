@@ -563,14 +563,14 @@ mod tests {
 
     #[test]
     fn the_options_are_read_and_the_rest_have_their_defaults() {
-        let all = of("--key-file /etc/pai/decisions.key --log-dir /var/lib/lampos/decisions --endpoint http://127.0.0.1:8080/decisions --model typesafe/jev-2 --deadline-ms 1500 --bus-root /run/pai-bus")
+        let all = of("--key-file /etc/pai/decisions.key --log-dir /var/lib/pai-policy --endpoint http://127.0.0.1:8080/decisions --model typesafe/jev-2 --deadline-ms 1500 --bus-root /run/pai-bus")
             .unwrap()
             .unwrap();
         assert_eq!(
             all,
             Arguments {
                 key_file: "/etc/pai/decisions.key".into(),
-                log_dir: "/var/lib/lampos/decisions".into(),
+                log_dir: "/var/lib/pai-policy".into(),
                 endpoint: "http://127.0.0.1:8080/decisions".into(),
                 model: "typesafe/jev-2".into(),
                 deadline: Duration::from_millis(1_500),
