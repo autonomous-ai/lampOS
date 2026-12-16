@@ -33,7 +33,7 @@ use std::{
     path::PathBuf,
     sync::{
         Arc,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc::{self, SyncSender, TrySendError},
     },
     time::{Duration, Instant},
@@ -263,6 +263,9 @@ struct Shared {
     /// No frame captured before this is offered: a refusal's or a failure's
     /// wait ([`back_off`]).
     not_before_us: AtomicU64,
+    /// A job waits for the thread (the channel's one slot is taken): the
+    /// next look's picture is not copied, as it would be dropped.
+    busy: AtomicBool,
 }
 
 /// The body's thread, and what was last offered to it.
@@ -342,6 +345,11 @@ impl Worker {
             return false;
         }
         self.offered_us = Some(at_us);
+        // The picture (about 1 MB) is copied only for an empty slot. Set
+        // before the send, so the thread's taking it clears it after.
+        if self.shared.busy.swap(true, Ordering::Relaxed) {
+            return false;
+        }
         match self.jobs.try_send(Job {
             picture: picture.clone(),
             stamp,
@@ -351,6 +359,14 @@ impl Worker {
             Err(TrySendError::Full(_) | TrySendError::Disconnected(_)) => false,
         }
     }
+}
+
+/// Whether a job that waited in the slot while a run failed is let go unrun:
+/// its frame was captured before the wait that failure set (`not_before_us`,
+/// 0 for none) ends, and not before the frame of the run before it
+/// (`last_us`: a clock gone back, a new camera, ends a wait, as in [`due`]).
+pub fn waits(at_us: u64, last_us: Option<u64>, not_before_us: u64) -> bool {
+    at_us < not_before_us && last_us.is_some_and(|last| at_us >= last)
 }
 
 /// The thread: each frame made MoveNet's input, asked of pai-npu and said;
@@ -366,7 +382,18 @@ fn run(
     let mut in_a_row = 0u32;
     let mut worked = Duration::ZERO;
     let mut since = Instant::now();
+    let mut last_us = None;
     for job in jobs {
+        shared.busy.store(false, Ordering::Relaxed);
+        // Offered before a run failed, it waits out that run's back-off too.
+        if waits(
+            job.at_us,
+            last_us,
+            shared.not_before_us.load(Ordering::Relaxed),
+        ) {
+            continue;
+        }
+        last_us = Some(job.at_us);
         let began = Instant::now();
         runs += 1;
         let made = from_picture(&job.picture);
@@ -645,6 +672,121 @@ mod tests {
             "a second after the slow first load, never 512 s"
         );
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_job_offered_before_a_run_failed_waits_out_its_back_off() {
+        let s = 1_000_000u64;
+        // The run of the frame at 10 s failed and set a wait to 11 s.
+        assert!(
+            waits(10 * s + 100_000, Some(10 * s), 11 * s),
+            "offered during it"
+        );
+        assert!(!waits(11 * s, Some(10 * s), 11 * s), "its wait over");
+        assert!(!waits(10 * s + 100_000, Some(10 * s), 0), "no wait");
+        assert!(!waits(5 * s, Some(10 * s), 11 * s), "a clock gone back");
+        assert!(!waits(10 * s, None, 11 * s), "the first run");
+    }
+
+    /// The reviewer's case on #10739: two looks offered during a slow first
+    /// load. The one that waited in the slot while that run failed (a
+    /// timeout, 1 s's back-off) is let go unrun; the next past the wait is
+    /// asked. And while a job waits, the next look's picture is not copied.
+    #[test]
+    fn a_look_offered_during_a_slow_first_load_is_not_asked_before_its_wait() {
+        use std::io::{BufRead, BufReader, Read, Write};
+        use std::sync::atomic::AtomicUsize;
+        let root = PathBuf::from(format!("/tmp/lbw-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
+        let out = bus
+            .publisher_declared(
+                Bodies::TOPIC,
+                &Bodies::declaration(),
+                crate::bus_out::SOURCE,
+            )
+            .unwrap();
+        let socket = root.join("faces.sock");
+        let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+        let asks = Arc::new(AtomicUsize::new(0));
+        let counted = asks.clone();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(stream) = stream else { continue };
+                let n = counted.fetch_add(1, Ordering::SeqCst);
+                std::thread::spawn(move || {
+                    let mut reader = BufReader::new(&stream);
+                    let mut line = String::new();
+                    let mut input = vec![0u8; 3 * SIDE * SIDE];
+                    if reader.read_line(&mut line).is_err()
+                        || reader.read_exact(&mut input).is_err()
+                    {
+                        return;
+                    }
+                    if n == 0 {
+                        // MoveNet's first load, slower than the eyes wait.
+                        std::thread::sleep(WAIT + Duration::from_millis(200));
+                    }
+                    let answer = r#"{"ok":true,"op":"pose","bytes":0,"model":"m","pose":null}"#;
+                    let _ = writeln!(&stream, "{answer}");
+                });
+            }
+        });
+        let shared = Arc::new(Shared::default());
+        let (jobs, taken) = mpsc::sync_channel::<Job>(1);
+        let (told, asked) = (shared.clone(), socket.clone());
+        let thread = std::thread::spawn(move || run(&asked, out, taken, &told));
+        let picture = Picture {
+            planes: vec![90.0; 3 * PICTURE_WIDTH * PICTURE_HEIGHT],
+            filled: (320, 240),
+        };
+        let s = 1_000_000u64;
+        let job = |at_us| Job {
+            picture: picture.clone(),
+            stamp: 1.0,
+            at_us,
+        };
+        // The first load, then a look 100 ms on, which waits in the slot.
+        jobs.send(job(10 * s)).unwrap();
+        jobs.send(job(10 * s + 100_000)).unwrap();
+        // A look past the failure's wait (11 s): sent once the slot is free.
+        jobs.send(job(12 * s)).unwrap();
+        drop(jobs);
+        thread.join().unwrap();
+        assert_eq!(asks.load(Ordering::SeqCst), 2, "the first load and 12 s");
+        assert_eq!(
+            shared.not_before_us.load(Ordering::Relaxed),
+            0,
+            "12 s answered"
+        );
+        assert!(!shared.busy.load(Ordering::Relaxed));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_look_is_not_copied_while_a_job_waits_for_the_thread() {
+        let (jobs, taken) = mpsc::sync_channel::<Job>(1);
+        let mut worker = Worker {
+            jobs,
+            offered_us: None,
+            someone_us: None,
+            shared: Arc::new(Shared::default()),
+        };
+        let picture = Picture {
+            planes: vec![90.0; 3 * PICTURE_WIDTH * PICTURE_HEIGHT],
+            filled: (320, 240),
+        };
+        let s = 1_000_000u64;
+        assert!(worker.offer(true, 10 * s, 1.0, &picture));
+        assert!(worker.shared.busy.load(Ordering::Relaxed));
+        // A period on, the first job still waiting: dropped, not copied.
+        assert!(!worker.offer(true, 11 * s, 1.0, &picture));
+        assert_eq!(worker.offered_us, Some(11 * s));
+        // The thread takes the job and clears the flag: the next is offered.
+        assert_eq!(taken.recv().unwrap().at_us, 10 * s);
+        worker.shared.busy.store(false, Ordering::Relaxed);
+        assert!(worker.offer(true, 12 * s, 1.0, &picture));
     }
 
     #[test]
