@@ -4,7 +4,7 @@ https://github.com/user-attachments/assets/c3d3083c-ef1f-4012-be53-89b2b9959f87
 
 PhysicalAI is an open-source OS that joins AI agents and robots. Agents have a mind but no body. Robots have a body but no mind. With PhysicalAI, Claude Code, Codex, OpenClaw or Hermes gets eyes, ears, a voice and joints it can move, and any robot gets a mind that sees, hears, talks and gets things done.
 
-People are starting to call this agentic robotics. PhysicalAI makes it simple, and every part is open for you to change.
+Welcome to the age of agentic robotics.
 
 <p><b>Works with these agents</b> · <a href="agents">Bring your own agent</a></p>
 <p>
