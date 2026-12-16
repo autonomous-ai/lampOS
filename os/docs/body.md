@@ -1590,12 +1590,15 @@ the voice, Expression and pai-skills (each with `energy_in::EnergyIn`, the body'
   surprised 1.27 and dance_groove 1.59 (its lean back), found on the clips as cut; sleepy (1.44)
   and excited (1.27) were held too until V1's swing held them under it at level 5, and still are at
   levels 2 to 4, which play as before #8201 (`energy::UNDER_FIVE_CAP`, "Clip length" below). On the host at level 5,
-  at the length played ("Clip length" below), the clips' worst frame is 3.9 to 21.46 mm off the
-  axis (greeting 21.46, scanning 21.40, excited 20.13; level 1: 3.1 to 17.99), so seven clips
+  at the length played ("Clip length" below), the clips' worst frame is 2.70 to 21.46 mm off the
+  axis (greeting 21.46, scanning 21.40, excited 20.13; level 1: 2.70 to 17.99; the lowest is
+  `thinking`, head only, 24 clips), so seven clips
   come within 85% of 22 mm and are said in the journal as V1 said them (`tipping.close`), and the
-  farthest back is 13.40 mm (laugh). The fastest joint of 13 of the 21 clips as cut reaches the
-  servo's 1,000 counts a second (#8183's count; level 1: headshake alone). The eight clips not cut
-  from a longer recording take 0.68 to 0.76 of their level-1 time (headshake 1.02, below); the
+  farthest back is 13.40 mm (laugh). The fastest joint of 13 of the first 21 clips as cut reaches the
+  servo's 1,000 counts a second (#8183's count, not made again for `listening`, `scared` and
+  `thinking`; level 1: headshake alone). The ten clips not cut
+  from a longer recording (the eight, `listening` and `thinking`) take 0.67 to 0.70 of their
+  level-1 time as the step lengths give it (headshake 1.00 by its step, 1.02 as played, below); the
   others play all of their recording at level 5 ("Clip length" below).
 
   The base (base yaw) carries the lamp's weight, so a level never asks it to change speed from one
@@ -1604,8 +1607,8 @@ the voice, Expression and pai-skills (each with `energy_in::EnergyIn`, the body'
   x1.5 asked the base for about 11,200 and the base rang for half a second (row-8155b, 21 Nov).
   `energy::sized` first plays such a clip at a slower step, never slower than its own, and where even
   its own pace would ask more, keeps the base at the clip's own size while the head and arm still
-  grow (headshake, dance_chill). At level 5, 15 clips play at the full x1.5 step; headshake,
-  acknowledge, curious, dance_chill, dance_hype and dance_waltz at a slower one, headshake and
+  grow (headshake, dance_chill). At level 5, 17 clips play at the full x1.5 step; headshake,
+  acknowledge, curious, dance_chill, dance_hype, dance_waltz and listening at a slower one, headshake and
   dance_hype at their own (headshake 1.02 of its level-1 time, the larger head stretched under the
   servo's speed; dance_hype all of its recording, 15.97 s). The bend is measured as the clip is played, each step at its
   own time once the servo's speed has stretched it, so a step stretched next to one that is not
@@ -1677,10 +1680,11 @@ the voice, Expression and pai-skills (each with `energy_in::EnergyIn`, the body'
   | dance_hype | head pitch: 2, 3, 4; shoulder: 2, 3, 4; base yaw: 3, 4; elbow: 4 |
   | dance_waltz | base yaw: 4 |
   | dance_jazz | head pitch: 2, 3, 4; base yaw: 2, 3, 4; elbow: 3, 4 |
+  | listening | shoulder: 4 |
 
   Four more joints are capped to exactly level 1's own, so nothing changes there: confused's
   head pitch at 4, sleepy's base yaw at 2 to 4, dance_chill's base yaw at 2 and dance_jazz's head
-  pitch at 2 to 4.
+  pitch at 2 to 4. So is scared's base yaw at 2 to 4 (its turn is V1's head roll).
 
   **The floor** (V2 and the first builder on #8307, 22 Nov 20:2x; `energy::FLOOR`): where the cap
   alone would take a joint more than 10% under level 1's swing, levels 2 to 4 play level 1's own
@@ -2433,6 +2437,17 @@ all of it ("Clip length (#8153)" above, `clips::WHOLE`).
 | `dance_hype` | `music_hype` | 7.0 s | the whole lamp, fastest of the five (reworked) |
 | `dance_waltz` | `music_waltz` | 9.6 s | a slow lean on the elbow, 276 (reworked) |
 | `dance_jazz` | `music_jazz` | 9.1 s | a head bob, 191 (reworked) |
+
+Added on 2026-12-15 for the 30 feelings and signals (`crates/body/tests/body_language.rs` holds the list):
+
+| Clip | From | Lasts | Mostly |
+| --- | --- | --- | --- |
+| `listening` | `listening` | 4.0 s | the head comes up and turns a little, the arm leans (reworked) |
+| `scared` | `fear` | 4.0 s | the arm pulls back 200, the recording's head roll shaken on the base (reworked) |
+| `thinking` | drawn (the generator's `DRAWN`) | 4.8 s | the head looks up and aside, searches, comes back |
+
+A drawn clip has no recording, so it has no `V1_SWING` to be held to: the levels size it as any
+clip, inside the reach and the tip rule (`clips::DRAWN`).
 
 Reworked on 2026-10-16 after a person judged every clip on lamp-06c1 (#995): `curious`, `happy`,
 `confused`, `excited` and the five dances are not scaled as a whole. Each joint has its own gain, as large as

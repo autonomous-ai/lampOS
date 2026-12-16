@@ -485,6 +485,9 @@ mod tests {
     /// docs/control.md's gestures are the body's clips but `idle`, the
     /// lamp's own life, and `scanning`, a sweep rule 8 keeps for a person's
     /// ask: a clip added here is either named there or left out on purpose.
+    /// `listening`, `scared` and `thinking` (15 Dec, goal 2) are left out on
+    /// purpose for now: the kit's gesture list and its schema copies take them
+    /// in their own change, after the SDK's release, and this line goes then.
     #[test]
     fn the_control_schemas_gestures_are_the_clips_but_idle_and_scanning() {
         let schema: serde_json::Value =
@@ -498,7 +501,7 @@ mod tests {
         let offered: Vec<&str> = ALL
             .iter()
             .map(|clip| clip.name)
-            .filter(|name| !["idle", "scanning"].contains(name))
+            .filter(|name| !["idle", "scanning", "listening", "scared", "thinking"].contains(name))
             .collect();
         assert_eq!(named, offered);
     }
