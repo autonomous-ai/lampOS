@@ -136,7 +136,9 @@ ways (`faces::Settings`):
   its frame. A run longer than 2 s has hung, and the watchdog ends the
   process as for `pose`. The model is loaded when the service starts and
   kept while it runs, so VIPLite's `vip_init` and `vip_destroy` pair on that
-  one thread.
+  one thread. Light-ASD's asks and the eyes' body (`pose`, below) are
+  handed to threads of their own, so a look is never read or run behind
+  them.
 
 One ask per connection:
 
@@ -465,6 +467,57 @@ and its journal lines). The table gives pai-npu's side of each failure.
 | an op it does not serve (no `--faces-mesh-model`, `--faces-print-model` or `--faces-asd-visual-model`, or its token not in the switch) | refuses `bad_request` ("not served here") | CPU; the breaker opens after 3; for Light-ASD, the speaking read without it (#9796's rule) | nothing |
 | Light-ASD's own thread stopped (it panicked) | refuses its asks `unavailable` at once, with no `retry_ms`, never `busy`; the journal says `[pai-npu] faces: Light-ASD's thread has stopped: N of its ask(s) answered unavailable` at the first and each hundredth (`crates/npu/src/faces.rs`); looks, meshes and prints are served as before | a failed read, counted toward the op's breaker (open after 3); the speaking read without Light-ASD (#9796's rule); with `PAI_EYES_SPEAKING_SPAN`, its reads lost after 30 s | until pai-npu restarts |
 
+### `pose` on the faces socket (the eyes' body in view)
+
+The eyes' faces socket also answers `pose` (`faces::POSE_OP`), for their
+`humans/bodies/tracked` ([eyes.md](eyes.md), "The body in view"): the ask
+line `{"op":"pose","width":192,"height":192,"layout":"rgb_interleaved",
+"bytes":110592}` and then MoveNet's input as the eyes fit it from a frame;
+the answer, one line with `bytes` 0, the service's own `pose` answer
+(`pose`: the person's `score` and 17 `keypoints` in the input's pixels, or
+`null`; `model`; `ms`).
+
+- **Never on the socket's thread:** its line is checked there (another
+  shape is `bad_request`, a socket served without the service's `pose` is
+  `unavailable`), then the ask is handed to a thread of its own,
+  `faces-pose` (`faces::serve_posing`), which reads its bytes and runs it.
+  One more may wait for that thread (`faces::POSE_QUEUE`); past that it is
+  `busy` at once (`retry_ms` 100), and `unavailable` if the thread has
+  stopped. One that waited 300 ms for the thread (`faces::POSE_STALE`) is
+  dropped unread and unrun when its turn comes, unanswered: the eyes gave
+  up on it at 300 ms, and its run would spend their rate and apps' share
+  for nothing. A body can wait on the service (MoveNet's first load when
+  someone comes, an app's run, a model swap): a look is never read or run
+  behind it (`a_look_is_answered_at_once_while_a_slow_body_runs`: three
+  looks answered under 150 ms while a body takes 800 ms, and the body
+  waiting behind it dropped).
+- **The service's own `pose`:** it is no slot of this socket; the input
+  goes to the service's `pose` path (`Service::pose_rgb`, no JPEG to
+  decode): the same Store model, privacy check before and after the run,
+  watchdog and heat budget as an app's `pose`, as the client `eyes`, so at
+  `ok` 15 a second at most, 5 at `warm` and 1 at `hot` (`rate` past that);
+  the eyes ask with each look, 2 to 4 a second. Its runs share apps' `all`
+  budget, 20 a second at `ok`, 6 at `warm` and 2 at `hot` among every
+  client: an app asking often makes some of the eyes' runs `busy`, and the
+  eyes' runs some of an app's (`the_eyes_fitted_picture_keeps_the_apps_rules`).
+- **MoveNet on every lamp:** the eyes ask whenever someone may be at the
+  lamp, so every lamp with the NPU's faces on fetches the Store's `pose`
+  model at the first presence after it starts, not only one with a
+  pose-using app; it is loaded at the first ask and let go 3 minutes after
+  the last, then loaded again at the next (on the body's thread: no look
+  waits for it).
+- **Cost** on pai-npu's CPU, apart from MoveNet's run on the NPU (about
+  6 ms): 0.54 ms a run on the Mac (`examples/pose_rgb_cost.rs`, the median
+  of 2,000: the input copied, cut to MoveNet's input and its four maps
+  decoded), so about 0.9 ms on the lamp at its 1.66 times the Mac's, 0.2 to
+  0.4% of a core at the eyes' 2 to 4 a second. On lamp-6baf it was more:
+  pai-npu's CPU over the presence kit's block went from 1.7% of a core to
+  3.8% at the eyes' 2.0 a second (15 Dec, 18:37), about 10 ms of CPU a run,
+  so most of it is outside what the example times (the NPU's run and its
+  wait, the socket and the answer); not yet split.
+
+Only pai-eyes may ask, as for every op of the socket.
+
 ## Models and heads
 
 A model is a network binary graph (`.nb`) converted for the NPU with its
@@ -488,7 +541,9 @@ model is let go. A head reads the outputs (`crates/npu/src/head.rs`, the
 - `movenet`: MoveNet SinglePose (Lightning, 192x192; Thunder, 256x256),
   Apache-2.0, the model the lamp ships (the owner, 19 Nov). Converted for the
   NPU with int16 dynamic fixed point outputs (`movenet_lightning_i16.nb`,
-  192x192 RGB bytes fed as they are, interleaved), it stops before MoveNet's
+  192x192 RGB bytes fed as they are, interleaved; its record, with the
+  Store file's size and SHA-256, is
+  `models/training/npu-yunet/movenet/README.md`), it stops before MoveNet's
   own decode and gives four maps on a 48x48 grid, channels last: the
   person's centre (1), the keypoints' heat (17), their offsets in the cell
   (34) and their distance from the centre (34), each `q / 2^fl` (fl 15, 15,

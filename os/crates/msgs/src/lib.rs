@@ -145,6 +145,8 @@ mod eyes_near;
 pub use eyes_near::*;
 mod eyes_light;
 pub use eyes_light::*;
+mod bodies;
+pub use bodies::*;
 mod energy;
 pub use energy::*;
 mod reports;
@@ -3023,6 +3025,7 @@ pub fn declaration_of(topic: &str) -> Option<Declaration> {
         .chain(peek_monitor_topics())
         .chain(eyes_near_topics())
         .chain(eyes_light_topics())
+        .chain(bodies_topics())
         .chain(energy_topics())
         .chain(familiar_topics())
         .chain(activity_topics())
