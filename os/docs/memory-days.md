@@ -324,8 +324,15 @@ and "them", so even the person's own habit with someone in it ("Calls their
 mum on Sundays") is left out. So is one with a capitalised word after the
 first, read as a name (`sensitive::names_someone`): "Calls Linh every
 Sunday" is never told, and a place or a day ("Saltmarsh", "Sunday") goes
-with it. Safety over recall, since a habit is told at every open. Every known person gets their own habits, not only the owner;
-the room and a guest never do. Not facts: not in `source_ids`,
+with it. Safety over recall, since a habit is told at every open. Owner
+first (#9425): the voice sends `habits:true` only on the open of the lamp's
+owner (`person::owner_ids`, `remember::habits_field`), so another known
+person, a guest and the room never get habits, and a lamp with no owner
+tells none; Days itself answers any known person who asks. A habit whose
+newest day is more than 28 days before today (`HABIT_QUIET_DAYS`) is not
+told; it is told again once a night grows it on a new day (memory.md,
+"Habits over nights"), and the 90-day fade (`nightly::FADE_DAYS`) still
+deletes one left unused. Not facts: not in `source_ids`,
 never marked used. A forget of any cite takes the pattern
 (`nightly::with_doomed`) and invalidates frozen notes, so the next open no
 longer has it. The room's, a rules scope's and a guest's note never has the
@@ -338,9 +345,11 @@ without the field, the note is the one before it, byte for byte. An older
 memory refuses the field (`bad_request`), so the voice and the memory go
 together. Profile lines (`behaviour` among them) are already told as plain
 preferences and are not repeated here. Tests:
-`nightly::tests::a_note_tells_the_persons_own_habits_only_with_the_field`;
+`nightly::tests::a_note_tells_the_persons_own_habits_only_with_the_field`,
+`nightly::tests::a_quiet_habit_is_not_told_and_comes_back_when_seen_again`;
 the voice's
-`remember::tests::habits_are_told_apart_from_the_snapshot_and_only_when_given`.
+`remember::tests::habits_are_told_apart_from_the_snapshot_and_only_when_given`
+and `remember::tests::only_the_owners_open_asks_for_their_habits`.
 
 With `role:true` on `session_open` (the voice's `LAMP_MEMORY_ROLE`, off by
 default, on in the product since the memory owner's call of 9 Nov; their
@@ -2506,8 +2515,8 @@ operation; the model's `proposal` inside `nightly_apply` is lenient.
 
 | Request | Successful response and rules |
 |---|---|
-| `nightly_prepare {person, day, after_id?}` | `{ok:true,input:{job,person,day,generation,records,existing,profile_lines,profile_changes_left,profile_adds_left,more}}`, or `{ok:true,reason:"nothing"}` when the day has no eligible record after `after_id` (no job kept). Only a known person (`p-` and 16 hex digits): the room, a rules scope or anyone else is `bad_person`. `day` is a local `YYYY-MM-DD` not after today (`bad_day`). Records: the person's own active exchanges of that day with nonblank `heard`, but for those said before a forget of theirs that day or within a minute after it (below, **Forget marks**), and kept things kept that day, by id after `after_id`, at most 128 and 64 KiB of the encoded input (`more:true` when some are left: ask again with the last id). `existing`: every current profile line, then the newest 32 facts, episodes and ahead items, each `{id,kind,day,text,…}` without quotes. The job keeps ids only, never text. A batch (`day`, `after_id`) prepared again while pending is the same job; applied, it is `done`. At most 8 pending per person (`busy`); a job lasts a day. |
-| `nightly_apply {person, job, proposal, patterns?, feelings?}` | `{ok:true,accepted:{episode,fact,profile,pattern,ahead,feeling},dropped:{…},reasons:{…},ids:[…]}`. Each item of `proposal` (`episodes`, `facts`, `profile`, `patterns`, `ahead`, `feelings`; at most 32 of each; unknown fields and arrays ignored; not an object, nothing) is checked alone, in that order; the good ones are written in one transaction and the job is `done`, so a repeat returns the same answer. `patterns` and `feelings` default false: their items are dropped `off`, and an episode's `feeling` is not kept. Another person's job, or one gone, is `stale`. The log line has counts only. |
+| `nightly_prepare {person, day, after_id?, settle?, knowledge?}` | `{ok:true,input:{job,person,day,generation,records,existing,profile_lines,profile_changes_left,profile_adds_left,more}}`, or `{ok:true,reason:"nothing"}` when the day has no eligible record after `after_id` (no job kept). Only a known person (`p-` and 16 hex digits): the room, a rules scope or anyone else is `bad_person`. `day` is a local `YYYY-MM-DD` not after today (`bad_day`). Records: the person's own active exchanges of that day with nonblank `heard`, but for those said before a forget of theirs that day or within a minute after it (below, **Forget marks**), and kept things kept that day, by id after `after_id`, at most 128 and 64 KiB of the encoded input (`more:true` when some are left: ask again with the last id). `existing`: every current profile line, then the newest 32 facts, episodes and ahead items, each `{id,kind,day,text,…}` without quotes. The job keeps ids only, never text. A batch (`day`, `after_id`) prepared again while pending is the same job; applied, it is `done`. At most 8 pending per person (`busy`); a job lasts a day. With `knowledge:true` (#9425, sent by the voice with `LAMP_MEMORY_NIGHTLY_PATTERNS` on for the owner's days only), `existing` also lists up to 16 of the person's live patterns (`nightly::KNOWN_PATTERNS`, most recently used first), each with its `days`; an older memory answers `bad_request`. |
+| `nightly_apply {person, job, proposal, patterns?, feelings?}` | `{ok:true,accepted:{episode,fact,profile,pattern,ahead,feeling},dropped:{…},reasons:{…},ids:[…]}`. Each item of `proposal` (`episodes`, `facts`, `profile`, `patterns`, `ahead`, `feelings`; at most 32 of each; unknown fields and arrays ignored; not an object, nothing) is checked alone, in that order; the good ones are written in one transaction and the job is `done`, so a repeat returns the same answer. `patterns` and `feelings` default false: their items are dropped `off`, and an episode's `feeling` is not kept. Another person's job, or one gone, is `stale`. The log line has counts only. A pattern that cites one of the live patterns its prepare listed is that pattern seen again, never a new row: it grows when every other cite is one of the job's own records said or kept by the person, and the pattern's text names no health, money or other person; each record becomes its source and the day joins its `days` (memory.md, "Habits over nights"); refused, it is dropped `days`, `unknown_source`, `forgotten`, `lamp_words` or `private_kind`; its day already there, `restates`. |
 | `nightly_pending {days_back}` | `{ok:true,pending:[{person,day},…]}`: the known persons (`p-` and 16 hex digits) with active exchanges of nonblank `heard` on today or the `days_back` days before it (at most 3), whose day no `nightly_apply` has reached yet (no `nightly_nights` row), newest day first, at most 32. Ids and days only, never words. Read-only. The voice asks it from the night thread's first look with `LAMP_NIGHTLY_ANY_QUIET=on` (#9396), again at each look while no answer comes, so a restart loses no day; an older lamp-memory answers `unknown_op`. Only ids that are a known person's (`p-` and 16 hex) take one of the 32 places. A day applied in part (a `more:true` batch left) is not named again. |
 | `search {…, nightly?}`, `recall {…, nightly?}` | With `nightly:true` the answer adds `nightly:[{id,kind,day,text,…}]`: the person's current items matching the query (the same FTS rules), or the newest with no query, within the request's day or span by the item's day, at most 8 and 4,096 bytes. A plain `search` also lists items among its observations, each with `nightly:{kind,day}`. Without `nightly`, or `false`, the answer is byte for byte as before. |
 

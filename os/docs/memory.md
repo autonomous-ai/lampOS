@@ -1928,6 +1928,51 @@ op is sent and the night runs as before; with the note switch off, every
 note is byte for byte as before. Rules and limits:
 [memory-days.md](memory-days.md), "Nightly summaries".
 
+### Habits over nights (knowledge)
+
+#9425, no switch of its own: it rides on `LAMP_MEMORY_NIGHTLY_PATTERNS`
+(on in the product), for the lamp's owner only (`person::owner_ids`; no
+owner, none). A habit's evidence builds up night after night, in the same
+nightly call (no call or token added). The owner's day prepare is sent
+`knowledge:true`, so `existing` also lists up to 16 of their live
+patterns (`nightly::KNOWN_PATTERNS`, most recently used first, each with
+its `days`), and the prompt adds `nightly_prompt::KNOWLEDGE_RULE`: a
+pattern shown again is given again citing its id and this day's record ids.
+
+The grow check in `nightly_apply` is structural only, with no word
+matching (`nightly::Apply::grow`): exactly one cite is a live pattern of
+the person's that this job's `existing` listed; every other cite is one of
+the job's own records (that day's, still there, not forget marked) said or
+kept as the person, not a guest's line in their record (`lamp_words`); and
+the pattern's own text, re-checked at each grow, names no health,
+medicine or money (`nightly::private`, unless every record is a kept
+thing) and no other person (`sensitive::sensitive_text`), else
+`private_kind`. Then each cited record becomes the pattern's source
+(`INSERT OR IGNORE`), the day joins its `detail.days`, and it is used now;
+it counts as an accepted pattern with its own id. Its day already there, or
+past 16 sources (`nightly::GROWN_CITES`), it is only used now (`restates`).
+It is never written again as a new row, and a cite of another person's
+pattern is an `unknown_source`. A forget of any record it gained takes it
+(`nightly::with_doomed`), as for its first cites; a record forgotten
+before the apply adds no day (`forgotten`). Exchanges expire at 30 days
+and their `sources` links with them, so without this a habit older than a
+month fell under the note's two-source bar.
+
+Told at session open as before (memory-days.md, "Habits in a person's
+note"), owner only, never spoken, listed or treated as an order. A habit
+whose newest day is more than 28 days old (`days::HABIT_QUIET_DAYS`) is
+not told; grown on a new day it is told again; unused for 90 days it is
+deleted (`nightly::FADE_DAYS`). Patterns off: no `knowledge` is sent and the
+prepare, the prompt and the apply are as before, byte for byte. An older
+lamp-memory refuses the field (`bad_request`), so the voice and the memory
+ship together. Tests: `nightly::tests::a_live_pattern_grows_only_from_a_cited_record_of_the_day`,
+`a_restart_mid_night_grows_a_pattern_once`, `a_private_pattern_never_grows`,
+`a_pattern_grows_only_from_its_own_persons_lines`,
+`a_forgotten_record_adds_no_day`,
+`a_quiet_habit_is_not_told_and_comes_back_when_seen_again`,
+`with_patterns_off_nothing_is_listed_or_grows`; the voice's
+`nightly_tests::knowledge_goes_only_to_the_owners_day_with_patterns_on`.
+
 ### Nightly settle
 
 #9682, off unless set, in no product unit until Reviewer-three's two post-merge P2s on #9772 are fixed. With the
@@ -4918,7 +4963,9 @@ night away).
   someone sits quietly at the desk (a marked hook in `nightly.rs`), and
   this switch is on in the product (#9674) with that gate unwired. Off,
   byte for byte as before.
-- **What is sent:** `nightly_prepare {person, day, after_id}`; the
+- **What is sent:** `nightly_prepare {person, day, after_id}` (with
+  `knowledge:true` for the owner's days while patterns are on, "Habits over
+  nights"); the
   prepared `input` goes to the relay's DeepSeek (thinking off, the client
   the voice's replies use) as quoted data after the prompt in
   `nightly_prompt.rs` (the contract's lenient schema; only what the person

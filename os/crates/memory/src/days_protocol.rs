@@ -359,6 +359,10 @@ enum Extra {
         /// Settle (#9682): the similar older items given too; off unless sent.
         #[serde(default)]
         settle: bool,
+        /// Knowledge (#9425): the person's live patterns given too, so the
+        /// apply may grow one; off unless sent.
+        #[serde(default)]
+        knowledge: bool,
     },
     /// Nightly pass B: the model's proposal, each item checked alone
     /// (`Days::nightly_apply`). `patterns`, `feelings` and `settle` are off
@@ -1573,7 +1577,8 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             day,
             after_id,
             settle,
-        } => match store.nightly_prepare(&one(person)?, &day, after_id, settle)? {
+            knowledge,
+        } => match store.nightly_prepare(&one(person)?, &day, after_id, settle, knowledge)? {
             Some(input) => json!({"ok":true,"input":input}),
             None => json!({"ok":true,"reason":"nothing"}),
         },

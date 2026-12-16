@@ -42,6 +42,11 @@ const PATTERNS_RULE: &str = " A pattern is something the person does again and a
 
 const SETTLE_RULE: &str = " \"similar\" holds the person's older items whose words match this day's records. Give each fact and profile line a \"settle\": \"add\" (nothing similar says it), \"update\" (it replaces the item whose id is in \"supersedes\"), \"retire\" (the item in \"supersedes\" is no longer true and nothing replaces it; the claim says so, citing the record) or \"skip\" (an item already says it). When unsure, \"add\".";
 
+/// Knowledge (#9425): added to [`system`] only when the prepare was sent
+/// `knowledge:true` (`nightly::prepare_line`), so `existing` lists the
+/// person's live patterns.
+pub const KNOWLEDGE_RULE: &str = " A \"pattern\" in \"existing\" is a habit the lamp already holds: when this day's records show the person doing it again, give it again in \"patterns\", citing that pattern's id and this day's record ids only; the lamp adds this day to it. Never cite a pattern's id for anything else.";
+
 const FEELINGS_RULE: &str = " A feeling is one the person said they had, in their words' sense, never your guess at a mood.";
 
 const CHAPTER: &str = "You read what a lamp kept about one person over one week (Monday to Sunday) and write that week's chapter: a short summary, in plain words, of what the week held for them. Reply with one JSON object only, no other text.
