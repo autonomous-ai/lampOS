@@ -242,10 +242,10 @@ fn wave(path: &std::path::Path, samples: &[f32]) {
 }
 
 /// The count, printed: each tune at three levels, and the speech. With
-/// `LAMP_MUSIC_TURNS_WAVS=DIR` each tune is written there as a WAV too.
+/// `PAI_MUSIC_TURNS_WAVS=DIR` each tune is written there as a WAV too.
 #[test]
 fn made_up_music_opens_turns_and_speech_still_does() {
-    if let Some(dir) = std::env::var_os("LAMP_MUSIC_TURNS_WAVS") {
+    if let Some(dir) = std::env::var_os("PAI_MUSIC_TURNS_WAVS") {
         for (k, (_, samples)) in tunes().iter().enumerate() {
             wave(
                 &std::path::Path::new(&dir).join(format!("tune{k}.wav")),

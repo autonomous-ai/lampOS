@@ -1,4 +1,4 @@
-//! `LAMP_SECOND_NAME_CARRIES`: a line that is only the lamp's name waits for
+//! `PAI_SECOND_NAME_CARRIES`: a line that is only the lamp's name waits for
 //! the line after it, which is then said by it. In a played round on
 //! lamp-4ace on 22 Oct, "Lamp, I need a gift for my sister … What should I
 //! get her?" with a pause after "Lamp," came as pieces: the name's piece
@@ -8,7 +8,7 @@
 use super::*;
 
 /// When the first sound of the name's line was read, by this process's
-/// clock, and when the name was heard in it, as `lamp-name` dates it.
+/// clock, and when the name was heard in it, as `pai-name` dates it.
 const NAME_READ_US: u64 = 1_000_000;
 const NAME_HEARD_US: u64 = 1_100_000;
 
@@ -665,7 +665,7 @@ async fn with_the_switch_off_nothing_changes() {
     }
 }
 
-/// `LAMP_REST_THROUGH_SOUNDS=on`, asleep for the night (#4285): B on
+/// `PAI_REST_THROUGH_SOUNDS=on`, asleep for the night (#4285): B on
 /// lamp-06c1 at 03:20 on 4 Nov, "Lamp." alone, was answered as a call once
 /// its wait was over, and the answer woke the lamp fully, where a bare name
 /// should only stir it. Held back now, with the name carried and without;
@@ -807,7 +807,7 @@ async fn asleep_for_the_night_a_held_name_carries_for_the_stirs_hold() {
     );
 }
 
-/// `LAMP_NAME_ALONE_LOOKS=on` (#9784): by day, the lamp's name alone is
+/// `PAI_NAME_ALONE_LOOKS=on` (#9784): by day, the lamp's name alone is
 /// held back as at night, so its reply never lands on the question said
 /// after a pause (Finn, 9 Dec: 10 of B-9820's 102 known bad moments in
 /// 2.792 scene-hours, #9784 c7537861290). The lamp
@@ -870,7 +870,7 @@ async fn looking_at_its_name_the_lamps_name_alone_is_held_and_the_question_after
     assert!(asked[0].contains(&called), "{:?}", asked[0]);
 }
 
-/// The Reviewer-lead's HOLD on #9941: with `LAMP_NAME_ALONE_LOOKS=on`, the
+/// The Reviewer-lead's HOLD on #9941: with `PAI_NAME_ALONE_LOOKS=on`, the
 /// name said again 2 s into the held name's wait ("Lamp?") waits again, a
 /// look and no reply, and the question 3 s after it is said by it: one
 /// answer, to the question. Off, the name said again is answered, as before.
@@ -919,7 +919,7 @@ async fn looking_at_its_name_a_name_said_again_waits_again() {
 }
 
 /// The Reviewer-lead's HOLD at 59add16cf5: the name said again as a call
-/// lamp-name heard ("Life.", `Called`), not the bare name, also waits
+/// pai-name heard ("Life.", `Called`), not the bare name, also waits
 /// again, so the question 3 s after it is said by it: one answer, to the
 /// question. Off, the repeat is answered, as before.
 #[tokio::test(start_paused = true)]
@@ -966,10 +966,10 @@ async fn looking_at_its_name_a_called_repeat_waits_again() {
 }
 
 /// #9995 (Finn, 9-10 Dec: 5 of B-9941's 11 talk-overs on a misheard name came
-/// through the 20 s window): with `LAMP_SIMPLE_CALL`, a line begun within
+/// through the 20 s window): with `PAI_SIMPLE_CALL`, a line begun within
 /// 20 s of the lamp's words is let out as the conversation going on, with no
 /// call. The rule here lets every line with words out, as that window does.
-/// A bare "Lamp." lamp-name did not call still only gets the look, and the
+/// A bare "Lamp." pai-name did not call still only gets the look, and the
 /// question 3.5 s after it is said by it: one answer, to the question. A
 /// one-word reply that is not the name ("Yes.") is still answered.
 #[tokio::test(start_paused = true)]
@@ -1007,14 +1007,14 @@ async fn looking_at_its_name_a_bare_name_let_out_by_the_window_is_held() {
 }
 
 /// Finn, 10 Dec (#9941 + #10037 on 19145, scene B): with
-/// `LAMP_SIMPLE_CALL`, the rule carries the line after a call only from a
+/// `PAI_SIMPLE_CALL`, the rule carries the line after a call only from a
 /// call it let out, and the name held with the look is never let out, so
 /// the question 2 s after "Hey Lamp" was held as no call (30 of 40 calls
 /// not answered, against 13 without the switch). The rule here holds every
 /// line as no call. With the switch, a question said by a called name is
-/// the call's, let out and asked; said by a name lamp-name never called, it
+/// the call's, let out and asked; said by a name pai-name never called, it
 /// stays held. With the switch off, nothing changes: the rule's hold stands,
-/// by day and at night with `LAMP_REST_THROUGH_SOUNDS`, whose stir also
+/// by day and at night with `PAI_REST_THROUGH_SOUNDS`, whose stir also
 /// holds the name (the Reviewer-lead's P2-1 on #9941).
 #[tokio::test(start_paused = true)]
 async fn looking_at_its_name_with_simple_call_the_line_after_a_held_call_is_the_calls() {
@@ -1058,9 +1058,9 @@ async fn looking_at_its_name_with_simple_call_the_line_after_a_held_call_is_the_
 }
 
 /// The Reviewer-lead's P2-3 on #9941 (8d2d34ec3f): "Hey Lamp" called and
-/// held with the look, then "Lamp?" at 2 s that lamp-name did not hear,
+/// held with the look, then "Lamp?" at 2 s that pai-name did not hear,
 /// then the question: the repeat keeps the first call, so the question is
-/// still the call's under `LAMP_SIMPLE_CALL` and asked once.
+/// still the call's under `PAI_SIMPLE_CALL` and asked once.
 #[tokio::test(start_paused = true)]
 async fn looking_at_its_name_with_simple_call_an_uncalled_repeat_keeps_the_call() {
     let played = script(&["Lamp.", "Lamp?", "What time is it?"]);
@@ -1097,7 +1097,7 @@ async fn looking_at_its_name_with_simple_call_an_uncalled_repeat_keeps_the_call(
 /// begun inside the wait; its Start came only after the wait. With the
 /// switch, a held name is kept [`LATE_START_GRACE`] past its wait: a line
 /// whose Start comes then, its first sound inside the wait, is said by the
-/// name and, called under `LAMP_SIMPLE_CALL`, let out and asked once. Its
+/// name and, called under `PAI_SIMPLE_CALL`, let out and asked once. Its
 /// first sound past the wait, it is not said by the name: asked as its own
 /// line, through the held call's carry. With the
 /// switch off, the name is answered at its wait's end and nothing is kept.
@@ -1140,7 +1140,7 @@ async fn looking_at_its_name_a_question_begun_in_the_wait_whose_start_comes_late
 /// without the switch the question after "Hey Lamp" is answered through the
 /// call let out at the name's wait's end. With the switch the held call
 /// keeps that carry: a line 10 s after a called name held with the look,
-/// not joined to it, is let out under `LAMP_SIMPLE_CALL` and asked. After
+/// not joined to it, is let out under `PAI_SIMPLE_CALL` and asked. After
 /// an uncalled name, or past the call's 15 s, it stays held. A stop ends
 /// the carry, and at night a stirred call keeps none (the Reviewer-lead's
 /// P2s (F) and (G)).
@@ -1209,7 +1209,7 @@ async fn looking_at_its_name_a_held_call_keeps_its_carry_for_a_line_not_joined()
     }
 }
 
-/// Nova, 11 Dec 13:1x (scene B, `LAMP_NAME_ALONE_LOOKS` on): "Hey Lamp."
+/// Nova, 11 Dec 13:1x (scene B, `PAI_NAME_ALONE_LOOKS` on): "Hey Lamp."
 /// was called and held with the look, and the question began 2.6 s into
 /// its 4.6 s wait. Not shown said by the name (no voice check, no face),
 /// it found no carry yet, since the carry was set only at the wait's end,
@@ -1261,7 +1261,7 @@ async fn looking_at_its_name_a_line_begun_in_a_held_calls_wait_not_joined_is_the
 /// The Reviewer-lead's P2 on #10141: a spoken stop ("Stop.", said just
 /// after the lamp's answer) ends a held call's carry as a hand's does. The
 /// question 3 s after it, still inside the call's 15 s, stays held under
-/// `LAMP_SIMPLE_CALL`; the one before the stop was the call's and asked.
+/// `PAI_SIMPLE_CALL`; the one before the stop was the call's and asked.
 #[tokio::test(start_paused = true)]
 async fn looking_at_its_name_a_spoken_stop_ends_a_held_calls_carry() {
     let played = script(&["Lamp.", "What time is it?", "Stop.", "And the date?"]);
@@ -1306,7 +1306,7 @@ async fn looking_at_its_name_a_spoken_stop_ends_a_held_calls_carry() {
 }
 
 /// The voice's window for a name held back at night is the stir's hold in
-/// `lamp-expression`, which this crate does not depend on outside tests.
+/// `pai-expression`, which this crate does not depend on outside tests.
 #[test]
 fn a_held_names_window_is_the_stirs_hold() {
     assert_eq!(
@@ -1501,7 +1501,7 @@ async fn a_refused_names_words_are_never_joined_to_the_line() {
     }
 }
 
-/// With `LAMP_JOIN_CUT_WORDS` too: a chain goes on across a carried name.
+/// With `PAI_JOIN_CUT_WORDS` too: a chain goes on across a carried name.
 /// "Lamp." alone, then "I've been tired lately." said by it, then "Like,
 /// every afternoon," and "why?", each begun while the one before was still
 /// being answered, are asked as one named line, the name's words first.
@@ -1839,7 +1839,7 @@ async fn the_line_after_a_bare_call_hears_the_calls_sound_first() {
 
 /// #8073, nothing waiting for an answer: a line the coordinator ended as
 /// only the lamp's name (`Called`) with words past the name is judged by
-/// its words with `LAMP_CALL_WORDS_OVER_WAIT`, as the same line with no
+/// its words with `PAI_CALL_WORDS_OVER_WAIT`, as the same line with no
 /// `Called` is: "Lamp, thanks." and "Lamp, yes." wait for the line after
 /// them and are asked as they are, never told `CALLED_NOTE`; "Lamp, stop."
 /// is asked at once. A bare "Lamp." and a name misheard ("Life.") are
@@ -1938,7 +1938,7 @@ async fn a_wordless_calls_put_in_name_never_carries_to_the_rule() {
     }
 }
 
-/// `LAMP_NAME_ALONE_GREETED=on` (#9995). The code's own behaviour, shown
+/// `PAI_NAME_ALONE_GREETED=on` (#9995). The code's own behaviour, shown
 /// here, not what was heard on a lamp: a line in the 20 s window gets no
 /// `Called` (no call's wait ends it), so a greeted name alone is answered at
 /// once. Played with no `Called`, "Hi Lamp.", "Hello, Lamp.", "Oh hi Lamp"
@@ -2071,8 +2071,8 @@ fn a_greeted_name_is_the_name_alone_and_nothing_more_is() {
 }
 
 /// Seventh's ROW FAIL on Finn (#9784, 10 Dec 15:35: scene B answered 6 of 40
-/// with `LAMP_NAME_ALONE_LOOKS` against 20 of 40 without). `LAMP_SIMPLE_CALL`,
-/// "Hey Lamp." heard by lamp-name, the question 2 s after it, and nothing
+/// with `PAI_NAME_ALONE_LOOKS` against 20 of 40 without). `PAI_SIMPLE_CALL`,
+/// "Hey Lamp." heard by pai-name, the question 2 s after it, and nothing
 /// shows one person said both (a voice from a speaker, no face): the
 /// question is judged as its own and held, and the name is answered in its
 /// place, as with the switch off; the look holds only a name nothing came
@@ -2117,8 +2117,8 @@ async fn looking_at_its_name_a_heard_call_is_still_answered_in_a_held_lines_plac
     }
 }
 
-/// `LAMP_CALLED_NAME_JOINS` (#9784, the PM 16:38): under `LAMP_SIMPLE_CALL`,
-/// "Hey Lamp." lamp-name heard, the question 2 s after it, and nothing
+/// `PAI_CALLED_NAME_JOINS` (#9784, the PM 16:38): under `PAI_SIMPLE_CALL`,
+/// "Hey Lamp." pai-name heard, the question 2 s after it, and nothing
 /// shows one person said both (a voice from a speaker, no face seen): on,
 /// the question is said by the name and asked; off, only the name is
 /// answered in its place (Finn, 10 Dec, scene B: the question lost). Two
@@ -2217,8 +2217,8 @@ async fn with_simple_call_a_called_names_line_takes_a_question_nothing_tells_apa
     }
 }
 
-/// `LAMP_NAME_ALONE_LOOKS` with `LAMP_CALLED_NAME_JOINS` (#10173, Core Loop):
-/// under `LAMP_SIMPLE_CALL`, a called "Hey Lamp." alone gets the look and no
+/// `PAI_NAME_ALONE_LOOKS` with `PAI_CALLED_NAME_JOINS` (#10173, Core Loop):
+/// under `PAI_SIMPLE_CALL`, a called "Hey Lamp." alone gets the look and no
 /// reply, and the question said after it, with nothing that shows a second
 /// person (a voice from a speaker, no face seen), is said by it and asked
 /// once, as one line. At 2 s, inside the carry, and at 3.5 s, past the 2.5 s
@@ -2344,7 +2344,7 @@ async fn looking_and_joining_a_wordless_sound_after_the_call_keeps_it_for_the_qu
     );
 }
 
-/// `LAMP_NAME_WORDS` (#9697; lamp-dbda, 11 Dec, DAY yw play 398, requests
+/// `PAI_NAME_WORDS` (#9697; lamp-dbda, 11 Dec, DAY yw play 398, requests
 /// 158 and 159: the name heard at 0.987 in the name's line, the line said
 /// by it ruled no call on its own empty words). The line said by the name
 /// is ruled with the name's own words before its own, as its window
@@ -2490,7 +2490,7 @@ async fn a_misheard_name_waits_for_the_question_and_the_question_is_said_by_it()
     assert_eq!(words(&asked[0]), "Okay, ma'am.");
 }
 
-/// `LAMP_SHORT_LINE_TEXT` (#9784) journals only a line of 1 to 3 words, cut
+/// `PAI_SHORT_LINE_TEXT` (#9784) journals only a line of 1 to 3 words, cut
 /// to 80 characters: a call misheard ("Hey, Lamb.", "A lamp.") is kept, and
 /// a question or anything longer never is.
 #[test]
@@ -2517,7 +2517,7 @@ fn a_short_lines_text_is_kept_and_a_longer_lines_never_is() {
     );
 }
 
-/// The Reviewer-lead's P2 on #10482 (db3a7efac0): `LAMP_SHORT_LINE_TEXT`
+/// The Reviewer-lead's P2 on #10482 (db3a7efac0): `PAI_SHORT_LINE_TEXT`
 /// journals a short line only once it is answered, past the holds: a short
 /// line the rule holds as not said to the lamp ("Okay then.") journals
 /// nothing, and one it lets out ("Lamp, the time.") journals its words.

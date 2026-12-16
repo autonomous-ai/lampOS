@@ -222,7 +222,7 @@ or live gaze. Passing arbitrary samples to `check_movement` only establishes
 its declared joint-linear interpolation, not an unsampled composed curve.
 
 Today's [Body adapter](../crates/body/src/expression_in.rs) accepts only yaw,
-head roll and head pitch under `LAMP_EXPRESSION_BODY=on`, ignoring shoulder,
+head roll and head pitch under `PAI_EXPRESSION_BODY=on`, ignoring shoulder,
 elbow and requested gaze. An abstract five-joint catalogue check is separate
 from that applied mask. Body's older recorded clips and `Standing.pose` use
 `[head_pitch, head_roll, base_yaw, shoulder, elbow]`: reorder to

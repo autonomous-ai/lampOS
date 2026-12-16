@@ -11,14 +11,14 @@ publish.workspace = true
 # nothing: being called is one sign among several for the part that does.
 # Its own process: with it gone the lamp talks on as before (docs/name.md).
 [[bin]]
-name = "lamp-name"
+name = "pai-name"
 path = "src/main.rs"
 
 [dependencies]
 pai-ipc = { path = "../ipc" }
 pai-bus = { path = "../bus" }
 pai-msgs = { path = "../msgs" }
-# Pure Rust ONNX inference, pinned as in lamp-turn-end and lamp-eyes.
+# Pure Rust ONNX inference, pinned as in pai-turn-end and pai-eyes.
 # Default features pull an unused transformer layer.
 tract-onnx = { version = "=0.23.8", default-features = false }
 # The stop model's pinned SHA-256, checked as it loads (`hear::STOP_SHA256`).

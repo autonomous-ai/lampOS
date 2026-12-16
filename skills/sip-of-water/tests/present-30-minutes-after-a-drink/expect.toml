@@ -1,5 +1,5 @@
-# LAMP_NUDGES_PRESENT=on (#5207): 10:00, 100 minutes at the desk, and
-# lamp-seen saw a drink at 20 minutes (#6543): the sip waits 30 minutes from
+# PAI_NUDGES_PRESENT=on (#5207): 10:00, 100 minutes at the desk, and
+# pai-seen saw a drink at 20 minutes (#6543): the sip waits 30 minutes from
 # the drink, at 50, not at 30; not at 80, within the wellbeing lines' hour
 # (#9053), and the sitting ends at 100.
 clock = "10:00"

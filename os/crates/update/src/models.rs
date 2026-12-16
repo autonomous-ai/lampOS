@@ -144,6 +144,29 @@ pub fn name_in<'m>(model: &'m Model, builds: &str) -> Option<&'m str> {
         .filter(|name| !name.contains('/'))
 }
 
+const OLD_ROOT: &str = "/opt/lampOS/";
+const OLD_STORE: &str = "/opt/lampOS/models/";
+
+pub(crate) fn store_for(path: &str) -> &'static str {
+    if path.starts_with(OLD_ROOT) {
+        OLD_STORE
+    } else {
+        STORE
+    }
+}
+
+pub(crate) fn entry_path(path: &str, sha: &str) -> String {
+    format!("{}{sha}", store_for(path))
+}
+
+fn active_root(config: &Config) -> &'static str {
+    if config.on(&config.units).join("pai.target").is_file() {
+        MODELS_ROOT
+    } else {
+        OLD_ROOT
+    }
+}
+
 /// A store entry, as the lamp names it.
 pub fn store_path(sha256: &str) -> String {
     format!("{STORE}{sha256}")
@@ -152,7 +175,10 @@ pub fn store_path(sha256: &str) -> String {
 /// The link's target for a model's path: relative, so it is the same under
 /// any root (`../../models/<sha256>`).
 pub fn target(path: &str, sha256: &str) -> String {
-    let below = path.strip_prefix(MODELS_ROOT).unwrap_or(path);
+    let below = path
+        .strip_prefix(MODELS_ROOT)
+        .or_else(|| path.strip_prefix(OLD_ROOT))
+        .unwrap_or(path);
     let depth = below.matches('/').count();
     format!("{}models/{sha256}", "../".repeat(depth))
 }
@@ -217,7 +243,11 @@ pub fn need(config: &Config, model: &Model, placed: Option<&String>) -> Need {
 
 /// Whether a store entry of this SHA-256 is there and whole.
 pub fn stored(config: &Config, sha256: &str) -> bool {
-    file_sha256(&config.on(&store_path(sha256))).is_ok_and(|sha| sha == sha256)
+    stored_for(config, active_root(config), sha256)
+}
+
+pub(crate) fn stored_for(config: &Config, path: &str, sha256: &str) -> bool {
+    file_sha256(&config.on(&entry_path(path, sha256))).is_ok_and(|sha| sha == sha256)
 }
 
 /// Each model path linked into the store that names another SHA-256 than
@@ -240,7 +270,7 @@ pub fn follow<'p>(
             continue;
         }
         let (now, pin) = (&now[..12], &sha[..sha.len().min(12)]);
-        if !stored(config, sha) {
+        if !stored_for(config, path, sha) {
             say(&format!(
                 "{path} left at {now}: its pin {pin} is not whole in the store"
             ));
@@ -278,9 +308,9 @@ pub fn switch(config: &Config, placing: &Placing) -> io::Result<()> {
     if placing.back.file
         && let Some(sha) = &placing.back.sha256
     {
-        let keep = config.on(&store_path(sha));
+        let keep = config.on(&entry_path(&placing.model.path, sha));
         if !keep.exists() {
-            make_store(config)?;
+            make_store_for(config, &placing.model.path)?;
             fs::hard_link(&at, &keep).or_else(|_| fs::copy(&at, &keep).map(|_| ()))?;
             sync_parent(&keep)?;
         }
@@ -310,7 +340,7 @@ pub fn put_back(config: &Config, back: &ModelBack) -> io::Result<()> {
                 .unwrap_or_default();
             let beside = at.with_file_name(format!(".{name}.lamp-update"));
             let _ = fs::remove_file(&beside);
-            let kept = config.on(&store_path(sha));
+            let kept = config.on(&entry_path(&back.path, sha));
             fs::hard_link(&kept, &beside).or_else(|_| fs::copy(&kept, &beside).map(|_| ()))?;
             fs::rename(&beside, &at)?;
             sync_parent(&at)
@@ -336,6 +366,10 @@ pub fn is_back(config: &Config, back: &ModelBack) -> bool {
 /// whatever `state.json` says: prune keeps them, so no live link is left
 /// pointing at nothing. The store and links to folders are not walked.
 pub fn linked_now(config: &Config) -> BTreeSet<String> {
+    linked_under(config, active_root(config))
+}
+
+fn linked_under(config: &Config, root: &str) -> BTreeSet<String> {
     fn walk(config: &Config, lamp: &str, found: &mut BTreeSet<String>, depth: usize) {
         let Ok(entries) = fs::read_dir(config.on(lamp)) else {
             return;
@@ -350,7 +384,7 @@ pub fn linked_now(config: &Config) -> BTreeSet<String> {
                 if let Some(sha) = linked_sha(config, &path) {
                     found.insert(sha);
                 }
-            } else if kind.is_dir() && depth > 0 && format!("{path}/") != STORE {
+            } else if kind.is_dir() && depth > 0 && format!("{path}/") != store_for(&path) {
                 walk(config, &format!("{path}/"), found, depth - 1);
             }
         }
@@ -358,22 +392,32 @@ pub fn linked_now(config: &Config) -> BTreeSet<String> {
     let mut found = BTreeSet::new();
     // A model's path is short (manifest::is_model_path): a bound, so a
     // deep tree beside the builds is never all read.
-    walk(config, MODELS_ROOT, &mut found, 16);
+    walk(config, root, &mut found, 16);
     found
 }
 
 pub fn make_store(config: &Config) -> io::Result<()> {
+    make_store_for(config, active_root(config))
+}
+pub(crate) fn make_store_for(config: &Config, path: &str) -> io::Result<()> {
     use std::os::unix::fs::DirBuilderExt;
     fs::DirBuilder::new()
         .recursive(true)
         .mode(0o755)
-        .create(config.on(STORE))
+        .create(config.on(store_for(path)))
 }
 
 /// Every store entry not in `kept`, and anything a fetch left, removed.
 /// What is removed, as the lamp names it.
 pub fn prune(config: &Config, kept: &BTreeSet<String>) -> Vec<Result<String, String>> {
-    let store: PathBuf = config.on(STORE);
+    let root = active_root(config);
+    // Never fall back to pruning the retained original on a missing
+    // product target. Resolve the root once for both link scan and removal.
+    if root == OLD_ROOT && config.on(STORE).try_exists().unwrap_or(true) {
+        return Vec::new();
+    }
+    let live = linked_under(config, root);
+    let store: PathBuf = config.on(store_for(root));
     let Ok(entries) = fs::read_dir(&store) else {
         return Vec::new();
     };
@@ -383,10 +427,10 @@ pub fn prune(config: &Config, kept: &BTreeSet<String>) -> Vec<Result<String, Str
         let ours = (name.len() == 64 && crate::manifest::is_lower_hex(&name))
             || (name.starts_with('.')
                 && (name.ends_with(".fetching") || name.ends_with(".archive")));
-        if !ours || kept.contains(&name) {
+        if !ours || kept.contains(&name) || live.contains(&name) {
             continue;
         }
-        let path = store_path(&name);
+        let path = entry_path(root, &name);
         done.push(match fs::remove_file(entry.path()) {
             Ok(()) => Ok(path),
             Err(error) => Err(format!("{path} cannot be removed: {error}")),
@@ -408,6 +452,11 @@ mod tests {
             "../../models/ab"
         );
         assert_eq!(target("/opt/lampOS/face.onnx", "ab"), "models/ab");
+        for root in [OLD_ROOT, MODELS_ROOT] {
+            let path = format!("{root}eyes/models/face.onnx");
+            assert_eq!(target(&path, "ab"), "../../models/ab");
+            assert_eq!(entry_path(&path, "ab"), format!("{root}models/ab"));
+        }
         let name = "ExecStart=/opt/lampOS/name/current/lamp-name --models /opt/lampOS/name/models --least 0.9";
         assert!(reads(name, "/opt/lampOS/name/models/name.onnx"));
         assert!(!reads(name, "/opt/lampOS/name/models-old/name.onnx"));

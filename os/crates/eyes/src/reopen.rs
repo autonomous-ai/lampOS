@@ -1,8 +1,8 @@
 //! How often a camera that did not open is tried again (#1941, Fifth's row 17
 //! on lamp-52e6): after a mute its opens failed with `DeadlineExceeded` at
 //! `StreamOn`, `SetInterval`, `RequestBuffers` or `Controls` every 5 s until a
-//! reboot, a restart of lamp-eyes included. Each ioctl returned, only late, so
-//! lamp-eyes was not hung: the device was. Such a refusal can also end by
+//! reboot, a restart of pai-eyes included. Each ioctl returned, only late, so
+//! pai-eyes was not hung: the device was. Such a refusal can also end by
 //! itself after minutes (#763), so the camera keeps being tried, but after
 //! half a minute of tries every 15 s instead of every 5, said once, to keep
 //! its USB and the journal quieter. A stuck camera's USB device is reset, as
@@ -48,7 +48,7 @@ pub fn reset_now(failed: u32) -> bool {
 }
 
 /// The open-retry state of one camera: how many opens in a row did not open
-/// and how often its USB device was reset. lamp-eyes asks it after each
+/// and how often its USB device was reset. pai-eyes asks it after each
 /// open and does what it says.
 #[derive(Debug, Default)]
 pub struct Reopen {
@@ -115,7 +115,7 @@ mod tests {
 
     /// A fake camera that refuses `StreamOn` for its first `refusals` opens,
     /// or until its USB device is reset when `reset_cures`; driven as
-    /// lamp-eyes drives the real one, on a clock of its own. Gives when it
+    /// pai-eyes drives the real one, on a clock of its own. Gives when it
     /// opened, the opens tried, what was said and the resets.
     fn drive(refusals: u32, reset_cures: bool) -> (Duration, u32, Vec<String>, u32) {
         drive_muted(refusals, reset_cures, &[])

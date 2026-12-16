@@ -95,7 +95,7 @@ pub struct TouchPinsConfig {
     /// voice and Expression do not read `controls/touch` yet, the product's
     /// (the reviewer on #1167). Nothing else reads it: the voice only counts
     /// pets for its trace, and nothing reads `head_active`. Only beside
-    /// neither `LAMP_HEAD_TOUCH=on` nor Expression's `--head-touch`, which
+    /// neither `PAI_HEAD_TOUCH=on` nor Expression's `--head-touch`, which
     /// read the head from `controls/touch`; and `--head-touch` only with the
     /// voice's sleep mute, or a hand held 3 s puts the face to sleep with
     /// the microphones open (the reviewer on #1176). Install's tests hold
@@ -113,7 +113,7 @@ impl TouchPinsConfig {
     pub fn load(path: &Path) -> io::Result<Self> {
         let (wiring, unread) = Self::read(path)?;
         if let Some(line) = unread {
-            eprintln!("lamp-controls: {line}");
+            eprintln!("pai-controls: {line}");
         }
         Ok(wiring)
     }

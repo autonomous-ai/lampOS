@@ -9,7 +9,7 @@
 //! (`twi->freqency = N`, the kernel's spelling). The device tree's
 //! `clock-frequency` is only the rate it booted with. V1's HAL does the same
 //! (`hal/drivers/environment/i2c.py`, `limit_sunxi_bus_clock`). Run as root,
-//! by `lamp-air-clock.service`, before the air and the controls start; a
+//! by `pai-air-clock.service`, before the air and the controls start; a
 //! reboot puts the bus back at its device tree's rate. See `docs/air.md`.
 use std::{fs, path::Path};
 

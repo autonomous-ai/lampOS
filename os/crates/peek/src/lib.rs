@@ -1,4 +1,4 @@
-//! `lamp-peek`: a read-only page on an office lamp, for builders and
+//! `pai-peek`: a read-only page on an office lamp, for builders and
 //! testers to see what the lamp sees and is doing (#2141, docs/peek.md).
 //! It came out of `where_you_sit` failing twice on lamp-52e6 on 20 Oct
 //! 2026: the person sat to the side, which only a Mac's camera pointed at
@@ -16,7 +16,7 @@
 //! - `/status`: each unit, its running build against its release, and its
 //!   last error line ([`units`]).
 //!
-//! In monitor mode (`LAMP_PEEK=monitor`, [`monitor`]) the same views open
+//! In monitor mode (`PAI_PEEK=monitor`, [`monitor`]) the same views open
 //! to the local network by a one-time code from the app, not a token, and
 //! the page's Timeline ([`timeline`]) shows the words heard and said: in
 //! that mode only, never on `/bus`. Its turns are kept 7 days across a
@@ -39,12 +39,12 @@ pub mod watch;
 pub mod words;
 
 /// Only the app's monitor setting opens the page.
-pub const SWITCH: &str = "LAMP_PEEK";
+pub const SWITCH: &str = "PAI_PEEK";
 /// Where it answers, as `address:port`.
-pub const LISTEN: &str = "LAMP_PEEK_LISTEN";
+pub const LISTEN: &str = "PAI_PEEK_LISTEN";
 /// Where the voice keeps its sessions, for the end-of-speech worker's state.
-pub const SESSIONS: &str = "LAMP_PEEK_SESSIONS";
-pub const DEFAULT_SESSIONS: &str = "/var/lib/lampOS/voice/sessions";
+pub const SESSIONS: &str = "PAI_PEEK_SESSIONS";
+pub const DEFAULT_SESSIONS: &str = "/var/lib/pai/voice/sessions";
 
 /// Whether the switch asks for monitor mode ([`monitor`]): `monitor` and
 /// nothing else.
@@ -71,21 +71,21 @@ mod tests {
     /// (the reviewer on #2259).
     #[test]
     fn the_unit_takes_port_80_only_once_setup_is_done() {
-        let unit = include_str!("../lamp-peek.service");
+        let unit = include_str!("../pai-peek.service");
         let lines: Vec<&str> = unit
             .lines()
             .map(str::trim)
             .filter(|line| !line.starts_with('#'))
             .collect();
         for wanted in [
-            "ConditionPathExists=/var/lib/lampos-setup/done",
-            "After=local-fs.target lamp-setup.service",
+            "ConditionPathExists=/var/lib/pai-setup/done",
+            "After=local-fs.target pai-setup.service",
             "AmbientCapabilities=CAP_NET_BIND_SERVICE",
             "CapabilityBoundingSet=CAP_NET_BIND_SERVICE",
             "NoNewPrivileges=yes",
             "ProtectSystem=strict",
             // Monitor mode's kept turns, this user and root only (#9211).
-            "StateDirectory=lampos-peek",
+            "StateDirectory=pai-peek",
             "StateDirectoryMode=0700",
         ] {
             assert!(lines.contains(&wanted), "{wanted}");
@@ -101,25 +101,25 @@ mod tests {
         assert!(
             !lines
                 .iter()
-                .any(|line| line.starts_with("Environment=LAMP_PEEK"))
+                .any(|line| line.starts_with("Environment=PAI_PEEK"))
         );
     }
 
     /// #9211 (the first builder's condition): both units remove the kept
-    /// turns before any start but monitor mode's, whatever lamp-peek then
+    /// turns before any start but monitor mode's, whatever pai-peek then
     /// does, and a failed removal never blocks the start. The line's own
     /// shell is run here, as systemd runs it (`$$` is a `$`).
     #[test]
     fn the_units_remove_the_kept_turns_before_any_start_but_monitor_modes() {
         for (name, unit) in [
-            ("office", include_str!("../lamp-peek.service")),
+            ("office", include_str!("../pai-peek.service")),
             (
                 "product",
-                include_str!("../../../deploy/product/lamp-peek.service"),
+                include_str!("../../../deploy/product/pai-peek.service"),
             ),
         ] {
             let lines: Vec<&str> = unit.lines().filter(|line| !line.starts_with('#')).collect();
-            assert!(lines.contains(&"StateDirectory=lampos-peek"), "{name}");
+            assert!(lines.contains(&"StateDirectory=pai-peek"), "{name}");
             assert!(lines.contains(&"StateDirectoryMode=0700"), "{name}");
             let pre: Vec<&str> = lines
                 .iter()
@@ -135,11 +135,15 @@ mod tests {
                 std::env::temp_dir().join(format!("lamp-peek-unit-{name}-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&folder);
             std::fs::create_dir_all(&folder).unwrap();
-            for (switch, kept) in [
-                (None, false),
-                (Some("on"), false),
-                (Some("monitor "), false),
-                (Some("monitor"), true),
+            for (current, legacy, kept) in [
+                (None, None, false),
+                (None, Some("on"), false),
+                (None, Some("monitor "), false),
+                (None, Some("monitor"), true),
+                (Some("monitor"), None, true),
+                (Some("monitor"), Some("off"), true),
+                (Some(""), Some("monitor"), false),
+                (Some("off"), Some("monitor"), false),
             ] {
                 for file in [history::FILE, "turns.jsonl.new"] {
                     std::fs::write(folder.join(file), "{}\n").unwrap();
@@ -150,12 +154,22 @@ mod tests {
                     .arg(&script)
                     .env_clear()
                     .env(history::STATE_DIRECTORY, &folder);
-                if let Some(switch) = switch {
-                    command.env(SWITCH, switch);
+                if let Some(value) = current {
+                    command.env("PAI_PEEK", value);
                 }
-                assert!(command.status().unwrap().success(), "{name} {switch:?}");
+                if let Some(value) = legacy {
+                    command.env(concat!("LAMP_", "PEEK"), value);
+                }
+                assert!(
+                    command.status().unwrap().success(),
+                    "{name} {current:?} {legacy:?}"
+                );
                 for file in [history::FILE, "turns.jsonl.new"] {
-                    assert_eq!(folder.join(file).exists(), kept, "{name} {switch:?} {file}");
+                    assert_eq!(
+                        folder.join(file).exists(),
+                        kept,
+                        "{name} {current:?} {legacy:?} {file}"
+                    );
                 }
             }
             std::fs::remove_dir_all(&folder).unwrap();

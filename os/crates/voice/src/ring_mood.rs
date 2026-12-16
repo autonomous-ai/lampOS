@@ -1,6 +1,6 @@
 //! The lamp's one breath, from its inner state, for the eye at rest (#1670,
 //! `docs/creature.md` "Its inner state": "mood shows only as pace and
-//! warmth"). Mood (`lamp-mood`, `mood/state`) keeps the breath, its phase and
+//! warmth"). Mood (`pai-mood`, `mood/state`) keeps the breath, its phase and
 //! its pace: a little quicker with energy, slower as the lamp dozes, the
 //! slowest asleep, and the plain 5.2 s when calm and awake. The ring's resting
 //! breath and Expression's head (`alive.rs`) both take their phase from it
@@ -101,7 +101,7 @@ fn taken_line(
         return None;
     };
     said.due(pace, now_us)
-        .then(|| format!("lamp-voice ring: the ring breathes with Mood: pace {pace:.2}"))
+        .then(|| format!("pai-voice ring: the ring breathes with Mood: pace {pace:.2}"))
 }
 
 impl Drop for RingMood {
@@ -150,7 +150,7 @@ mod tests {
         }
         assert_eq!(
             taken_line(&mut said, Some((0.4, 0.81)), 1).as_deref(),
-            Some("lamp-voice ring: the ring breathes with Mood: pace 0.81")
+            Some("pai-voice ring: the ring breathes with Mood: pace 0.81")
         );
         assert_eq!(taken_line(&mut said, Some((0.5, 0.81)), 120_000_000), None);
         assert!(taken_line(&mut said, Some((0.5, 1.1)), 120_000_000).is_some());

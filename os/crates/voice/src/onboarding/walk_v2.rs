@@ -1,5 +1,5 @@
 //! The walk Lamp leads by voice (#8871), off unless
-//! `LAMP_ONBOARDING_WALK_V2=on`: after "how you sound", the person tries one
+//! `PAI_ONBOARDING_WALK_V2=on`: after "how you sound", the person tries one
 //! skill by voice ("turn blue") and makes one ("remind me to drink water
 //! every 30 minutes"). The public six-step order stays fixed; update is a
 //! prelude and required face collection is part of "who you are". The
@@ -319,7 +319,7 @@ pub(crate) fn remind(step: Step) -> Option<&'static str> {
 }
 
 /// The light functions whose call from the person's line tries a skill:
-/// lamp-actions' (`light_colour`, `light_on`, ...) and the light scenes.
+/// pai-actions' (`light_colour`, `light_on`, ...) and the light scenes.
 pub(crate) fn is_light_call(name: &str) -> bool {
     name.starts_with("light_")
 }
@@ -1615,7 +1615,7 @@ pub(crate) fn carry_on_offer(step: Step, language: Option<Language>) -> String {
 }
 
 /// [`talk_words`] in the worker's process, posting to the runner's
-/// mailbox (`LAMP_ONBOARDING_FILE`).
+/// mailbox (`PAI_ONBOARDING_FILE`).
 pub(crate) fn talk_words_posted(said: &str) -> Option<String> {
     talk_words(said, |line| {
         if let Some(file) = super::file_from_environment() {
@@ -1785,7 +1785,7 @@ pub(crate) fn tool_ran(
         }
         let line = json!({"step": TRY_SKILL, "outcome": "done", "by": name, "walk_id":walk_id,"evidence_generation":evidence_generation,"face_target":exercise.face_target});
         if let Err(error) = super::post(file, &line) {
-            eprintln!("lamp-voice: onboarding: light evidence not noted: {error}");
+            eprintln!("pai-voice: onboarding: light evidence not noted: {error}");
         }
         return;
     }
@@ -1809,7 +1809,7 @@ pub(crate) fn tool_ran(
     line["face_target"] = json!(exercise.face_target);
     match super::post(file, &line) {
         Ok(()) => told["next"] = json!(MAKE_READ_BACK_NEXT),
-        Err(error) => eprintln!("lamp-voice: onboarding: make evidence not noted: {error}"),
+        Err(error) => eprintln!("pai-voice: onboarding: make evidence not noted: {error}"),
     }
 }
 

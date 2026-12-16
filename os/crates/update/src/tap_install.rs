@@ -32,23 +32,23 @@
 //!   pins ([`Binary`], our own hash: none is published), else taken out
 //!   (`pin_mismatch`); it needs no Node.
 //! - **Its own namespace, as Hermes's gateway's** (#9646 #9647).
-//!   [`Engine::wrapper`] in `/usr/local/bin` (so Harness and lamp-tasks
+//!   [`Engine::wrapper`] in `/usr/local/bin` (so Harness and pai-tasks
 //!   find it) runs only [`Engine::ns`] in its own user, mount and PID
 //!   namespace, as Hermes's wrapper does, with no skill run's token or
 //!   socket in its environment. [`ns_text`] is Hermes's gateway's starting
-//!   text ([`hermes_gateway::base_text`], so lamp-skills' and
-//!   lamp-control's sockets are shown by the same switches as there) with
-//!   [`ns_edits`]: lamp-cloud's forwarder token read before `/var/lib` is
+//!   text ([`hermes_gateway::base_text`], so pai-skills' and
+//!   pai-control's sockets are shown by the same switches as there) with
+//!   [`ns_edits`]: pai-cloud's forwarder token read before `/var/lib` is
 //!   hidden and given in the agent's environment only
 //!   ([`Engine::token_env`]), never in a file the install writes; the
 //!   agent's folder ([`Engine::place`]: its npm tree, home and work root)
-//!   and lamp-tasks' work folder shown read-only, with one read-write
+//!   and pai-tasks' work folder shown read-only, with one read-write
 //!   folder only, the one the agent was started in when its parent is
-//!   exactly the work root (a turn), lamp-tasks' work folder (a `skill-*`
+//!   exactly the work root (a turn), pai-tasks' work folder (a `skill-*`
 //!   run) or its `lamp` folder (`make-` or a `make-*`: a make or live ask);
 //!   the home a fresh tmpfs
 //!   each run with the agent's config pinned read-only; the skills and
-//!   [`Engine::reads`] read-only; lamp-tasks' skill-start socket folder
+//!   [`Engine::reads`] read-only; pai-tasks' skill-start socket folder
 //!   ([`START_DIR`]) shown read-only and the launcher first on `PATH` as
 //!   `skill-start`; `/run` read-only. Codex's, Claude Code's and Grok's
 //!   config names the forwarder, `http://127.0.0.1:7741/v1/deepseek`, and no key;
@@ -144,7 +144,7 @@ pub struct Engine {
     /// (crate::switches::update_switches): [`TAP`] exactly, else off. `""`
     /// for none (Gemini CLI, #10676; Grok, #10734): always on ([`switched_on`]), so only
     /// the person's tap installs it, and it is taken out only on a `serve`
-    /// with no Harness (`LAMP_HARNESS_AT_ONBOARDING` off), which is what
+    /// with no Harness (`PAI_HARNESS_AT_ONBOARDING` off), which is what
     /// turns OpenClaw off there.
     pub switch: &'static str,
     /// Where the install is, in lamp-update's records (0600).
@@ -164,9 +164,9 @@ pub struct Engine {
     /// [`Engine::ns`] a fresh tmpfs over it each run, its files written
     /// from [`Engine::config`] and [`Engine::seeds`] ([`fresh_home_lines`]).
     pub home: &'static str,
-    /// The work root, `lampos`'s, 0700: lamp-tasks makes each spoken turn's
+    /// The work root, `lampos`'s, 0700: pai-tasks makes each spoken turn's
     /// fresh folder in it, the one folder of it [`Engine::ns`] shows
-    /// read-write, for that turn (a skill run's or make's is lamp-tasks').
+    /// read-write, for that turn (a skill run's or make's is pai-tasks').
     pub work: &'static str,
     /// The npm package (`""` for a [`Binary`], as the four after
     /// [`Engine::version`]).
@@ -198,7 +198,7 @@ pub struct Engine {
     pub ns: &'static str,
     /// The variable the agent reads the forwarder's token from (Gemini
     /// CLI's `GEMINI_API_KEY`, the forwarder's route #10688; Grok's
-    /// `LAMP_HERMES_TOKEN`, never `XAI_API_KEY`, #10734).
+    /// `PAI_HERMES_TOKEN`, never `XAI_API_KEY`, #10734).
     pub token_env: &'static str,
     /// A folder shown read-only beside the agent's own, `""` for none:
     /// Codex's and Gemini CLI's Node, OpenClaw's.
@@ -341,7 +341,7 @@ impl Ask {
     }
 }
 
-/// lamp-tasks' skill-start socket folder, shown read-only in each
+/// pai-tasks' skill-start socket folder, shown read-only in each
 /// [`Engine::ns`]: the one Hermes's and OpenClaw's gateways show.
 pub const START_DIR: &str = hermes_gateway::START_SOCKET_DIR;
 /// The folder each [`Engine::ns`] makes on its read-only `/run`, first on
@@ -357,28 +357,28 @@ pub const LAUNCHER_DIR: &str = hermes_gateway::LAUNCHER_DIR;
 /// alone may run neither OpenClaw's nor Hermes's gateway, whose units are
 /// otherwise the folder's only makers. Written by a round (its sandbox
 /// writes `/etc/systemd/system`, never `/run`), enabled by [`START_WANTS`].
-pub const START_UNIT: &str = "lamp-skill-start-dir.service";
+pub const START_UNIT: &str = "pai-skill-start-dir.service";
 /// What `systemctl enable` makes of [`START_UNIT`]'s `WantedBy`.
 pub const START_WANTS: &str =
-    "/etc/systemd/system/multi-user.target.wants/lamp-skill-start-dir.service";
+    "/etc/systemd/system/multi-user.target.wants/pai-skill-start-dir.service";
 /// [`START_UNIT`]'s text: the folder as the gateways' units make it
 /// (`lampos`'s, 0755, kept past a stop), and nothing run.
 pub const START_UNIT_TEXT: &str = "\
-# lamp-skill-start-dir: the folder of lamp-tasks' socket for /usr/local/lib/lampos/skill-start, /run/lampos-skill-start, made
+# lamp-skill-start-dir: the folder of pai-tasks' socket for /usr/local/lib/pai/skill-start, /run/pai-skill-start, made
 # at each boot while Codex or Claude Code from the app's tap is there (#9646 #9647; lampOS/docs/install.md, \"Codex and
 # Claude Code on the lamp\"), as OpenClaw's and Hermes's gateway units make it. Written by a round of lamp-update; taken
 # out once neither is there (the folder then stays, empty, until the next boot).
 [Unit]
 Description=lampOS skill-start socket folder (lamp-skill-start-dir)
-Before=lamp-tasks.service
+Before=pai-tasks.service
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-User=lampos
-Group=lampos
+User=pai
+Group=pai
 ExecStart=/bin/true
-RuntimeDirectory=lampos-skill-start
+RuntimeDirectory=pai-skill-start
 RuntimeDirectoryMode=0755
 RuntimeDirectoryPreserve=yes
 
@@ -452,18 +452,18 @@ fn drop_start_dir(root: &Path, systemd: &mut dyn Systemd, say: &mut dyn FnMut(&s
 
 /// The folder the agent starts in (`$D`) read-write alone, the rest of the
 /// agent's folder (`$H`, its tree, its home and its work root) and
-/// lamp-tasks' work folder (`$W`) read-only (RL's P3-1 on #9671): nothing a
+/// pai-tasks' work folder (`$W`) read-only (RL's P3-1 on #9671): nothing a
 /// turn, a make or a skill's run writes is loaded by a later turn as config
 /// or instructions (Claude Code reads `CLAUDE.md` in every parent of its
 /// folder, Codex `AGENTS.md` up to its project's root). `$D` is shown only
 /// when its parent is exactly the work root (a turn's folder), `$W` (a
-/// skill's run, `skill-*`) or `$W/lamp` (a make: lamp-tasks' one
+/// skill's run, `skill-*`) or `$W/lamp` (a make: pai-tasks' one
 /// `make-`, or a `make-*`); any other has
 /// no folder read-write but its fresh home and `/tmp`. Bound before its
 /// parent is made read-only, so it stays read-write.
 pub const PIN_LINES: &str = "\
 # Nothing a turn writes is loaded by a later turn (#9671): the folder it starts in alone read-write, the agent's folder and
-# lamp-tasks' work folder read-only, its home a fresh tmpfs with its config written from this script, read-only.
+# pai-tasks' work folder read-only, its home a fresh tmpfs with its config written from this script, read-only.
 E=
 case ${D%/*}:${D##*/} in \"$H/work\":?*|\"${W:-/-}\":skill-?*|\"${W:-/-}/lamp\":make-*) E=$D ;; esac
 if [ -n \"$E\" ] && [ -d \"$E\" ]; then mount --bind \"$E\" \"$E\" || fail \"$E not shown\"; fi
@@ -477,7 +477,7 @@ unset E
 pub const TEXT_END: &str = "LAMPOS_TEXT_END";
 
 /// Shared by project guidance and the fresh per-turn homes.
-pub const ROBOT_POINTER: &str = "Read /etc/lampOS/robot.toml for this robot’s parts and limits.";
+pub const ROBOT_POINTER: &str = "Read /etc/pai/robot.toml for this robot’s parts and limits.";
 
 /// The lines that make [`Engine::home`] fresh for each run: a tmpfs over
 /// it (the agent's, as the namespace's root is `lampos`), then each of
@@ -507,8 +507,8 @@ pub fn fresh_home_lines(engine: &Engine) -> String {
     // instruction file in its fresh config directory, never in a past run.
     let file = engine.guidance;
     lines += &format!(
-        r#"if [ -f /etc/lampOS/ROBOT.md ] && [ -f /etc/lampOS/robot.toml ]; then
-  cat /etc/lampOS/ROBOT.md > {home}/{file} && printf '\n%s\n' '{ROBOT_POINTER}' >> {home}/{file} || fail "no {file}"
+        r#"if [ -f /etc/pai/ROBOT.md ] && [ -f /etc/pai/robot.toml ]; then
+  cat /etc/pai/ROBOT.md > {home}/{file} && printf '\n%s\n' '{ROBOT_POINTER}' >> {home}/{file} || fail "no {file}"
   mount --bind {home}/{file} {home}/{file} && ro {home}/{file} || fail "{file} not read-only"
 fi
 "#
@@ -530,22 +530,22 @@ pub fn ns_edits(engine: &Engine) -> [(String, String); 11] {
         (
             "# lampOS: Hermes on the lamp, inside the namespace /usr/local/bin/hermes makes (#5978; lampOS/docs/install.md,\n".to_owned(),
             format!(
-                "# lampOS: {name}-ns, {title} for lamp-tasks' direct runs (#9646 #9647), as Hermes's gateway's namespace. It reads\n\
-                 # the forwarder token before /var/lib is hidden, shows {place} and lamp-tasks' work folder, lamp-tasks'\n\
-                 # skill-start socket folder /run/lampos-skill-start read-only and puts skill-start first on PATH; the rest as\n\
+                "# lampOS: {name}-ns, {title} for pai-tasks' direct runs (#9646 #9647), as Hermes's gateway's namespace. It reads\n\
+                 # the forwarder token before /var/lib is hidden, shows {place} and pai-tasks' work folder, pai-tasks'\n\
+                 # skill-start socket folder /run/pai-skill-start read-only and puts skill-start first on PATH; the rest as\n\
                  # Hermes's own, inside the namespace /usr/local/bin/{name} makes (#5978; lampOS/docs/install.md,\n",
                 title = engine.title
             ),
         ),
         (
-            "[ -n \"${LAMP_NS_UID-}\" ] && [ -n \"${LAMP_NS_GID-}\" ] || exit 1\n".to_owned(),
-            "read -r _ LAMP_NS_UID _ < /proc/self/uid_map && read -r _ LAMP_NS_GID _ < /proc/self/gid_map || exit 1\n\
-             unset HERMES_YOLO_MODE LAMP_NS_HOME LAMP_NS_NET LAMP_NS_EGRESS LAMP_CONTROL_TOKEN LAMP_CONTROL_SOCKET\n\
-             [ -n \"${LAMP_NS_UID-}\" ] && [ -n \"${LAMP_NS_GID-}\" ] || exit 1\n"
+            "[ -n \"${PAI_NS_UID-}\" ] && [ -n \"${PAI_NS_GID-}\" ] || exit 1\n".to_owned(),
+            "read -r _ PAI_NS_UID _ < /proc/self/uid_map && read -r _ PAI_NS_GID _ < /proc/self/gid_map || exit 1\n\
+             unset HERMES_YOLO_MODE PAI_NS_HOME PAI_NS_NET PAI_NS_EGRESS PAI_CONTROL_TOKEN PAI_CONTROL_SOCKET\n\
+             [ -n \"${PAI_NS_UID-}\" ] && [ -n \"${PAI_NS_GID-}\" ] || exit 1\n"
                 .to_owned(),
         ),
         (
-            "H=/var/lib/lampos-hermes W=".to_owned(),
+            "H=/var/lib/pai-hermes W=".to_owned(),
             format!("H={place} W="),
         ),
         (
@@ -591,8 +591,8 @@ pub fn ns_edits(engine: &Engine) -> [(String, String); 11] {
             ),
         ),
         (
-            "U=$LAMP_NS_UID G=$LAMP_NS_GID HOME=$H\n".to_owned(),
-            format!("U=$LAMP_NS_UID G=$LAMP_NS_GID HOME={home}\n"),
+            "U=$PAI_NS_UID G=$PAI_NS_GID HOME=$H\n".to_owned(),
+            format!("U=$PAI_NS_UID G=$PAI_NS_GID HOME={home}\n"),
         ),
         (
             hermes_gateway::RUN_LINE.to_owned(),

@@ -118,7 +118,7 @@ fn a_build_published_as_ci_does_is_climbed_by_7071s_updater() {
     let stage = dir.path().join("build");
     fs::create_dir(&stage).unwrap();
     // The binaries' bytes don't matter here, only that they are carried.
-    for name in ["lamp-update", "lamp-voice"] {
+    for name in ["lamp-update", "pai-voice"] {
         fs::write(stage.join(name), format!("{name}, built for this test\n")).unwrap();
     }
     published_and_climbed(dir.path(), &stage, FILES_URL, &[]);
@@ -222,7 +222,7 @@ fn published_and_climbed(dir: &Path, stage: &Path, files_url: &str, more: &[&str
 
 /// The far jump (#5012): a lamp still on the 7071 image, its settings
 /// writer that image's updater, meets first a build published as CI does
-/// that needs updater 10 and writes `store.env` (the lamp's is install's,
+/// that needs at least updater 10 and writes `store.env` (the lamp's is install's,
 /// off). 7071 climbs to the `lamp-update` the build carries; that one
 /// confirms itself by a dry round, the same round `check` runs, and it must
 /// end without waiting for the writer, which only a round that applies
@@ -235,11 +235,7 @@ fn the_updater_7071_climbs_to_for_a_build_writing_store_env_is_not_held_for_the_
     fs::create_dir(&stage).unwrap();
     let binary = fs::read(env!("CARGO_BIN_EXE_lamp-update")).unwrap();
     fs::write(stage.join("lamp-update"), &binary).unwrap();
-    fs::write(
-        stage.join("lamp-voice"),
-        "lamp-voice, built for this test\n",
-    )
-    .unwrap();
+    fs::write(stage.join("pai-voice"), "pai-voice, built for this test\n").unwrap();
     let files_url = format!("file://{}/", stage.display());
     let public = published_and_climbed(dir.path(), &stage, &files_url, &["--min-updater", "10"]);
     let manifest: serde_json::Value = serde_json::from_slice(
@@ -252,15 +248,23 @@ fn the_updater_7071_climbs_to_for_a_build_writing_store_env_is_not_held_for_the_
             .unwrap(),
     )
     .unwrap();
-    const STORE_ENV: &str = "/etc/lampOS/skills/store.env";
+    const STORE_ENV: &str = "/etc/pai/skills/store.env";
     let carried = manifest["settings"]
         .as_array()
         .unwrap()
         .iter()
         .find(|setting| setting["path"] == STORE_ENV)
         .expect("the build carries store.env");
+    assert!(
+        carried["text"]
+            .as_str()
+            .unwrap()
+            .lines()
+            .any(|line| line == "PAI_SKILLS_STORE=on")
+    );
+    // The pre-upgrade lamp still has the old writer and store setting.
+    const OLD_STORE: &str = "/etc/lampOS/skills/store.env";
     let off = "LAMP_SKILLS_STORE=off\n";
-    assert_ne!(carried["text"], off);
 
     // The lamp: the climbed lamp-update in its folder, the older writer,
     // and install's store.env, recorded.
@@ -282,14 +286,14 @@ fn the_updater_7071_climbs_to_for_a_build_writing_store_env_is_not_held_for_the_
         "/usr/local/lib/lampos/lamp-update-back",
         b"lamp-update of the 7071 image",
     );
-    put(STORE_ENV, off.as_bytes());
+    put(OLD_STORE, off.as_bytes());
     fs::create_dir_all(root.join("etc/systemd/system")).unwrap();
     let state = serde_json::json!({
         "installed": {"sequence": 1, "commit": format!("{:040}", 1)},
         "previous": null,
         "refused": [],
         "made": [],
-        "settings": {STORE_ENV: sha256_hex(off.as_bytes())},
+        "settings": {OLD_STORE: sha256_hex(off.as_bytes())},
     });
     put(
         "/var/lib/lampos-update/state.json",

@@ -140,7 +140,7 @@ fn exchange(
 ) -> Option<Vec<u8>> {
     // The production identity check is identical to required-face maintenance.
     let uid = authenticate
-        .then(|| pai_ipc::caller::uid_named("lampos"))
+        .then(|| pai_ipc::caller::uid_named("pai"))
         .flatten();
     RUNTIME.with(|runtime| {
         runtime.as_ref()?.block_on(async {
@@ -150,7 +150,7 @@ fn exchange(
                     let standard = stream.into_std().ok()?;
                     let peer = pai_ipc::caller::of_stream(&standard);
                     let trusted =
-                        pai_ipc::caller::is_unit_as(peer.as_ref(), uid, "lamp-eyes.service");
+                        pai_ipc::caller::is_unit_as(peer.as_ref(), uid, "pai-eyes.service");
                     #[cfg(test)]
                     let trusted = trusted || TRUST_TEST_PEER.with(std::cell::Cell::get);
                     if !trusted {

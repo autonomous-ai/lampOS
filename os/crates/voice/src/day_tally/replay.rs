@@ -2,12 +2,12 @@
 //! (#7664, done-when 1: a busy-desk day against the allowance).
 //!
 //! Every chat answer that ends has one journal line, switch or no switch:
-//! `lamp-voice second: chat answer: … after it was asked; P prompt tokens,
+//! `pai-voice second: chat answer: … after it was asked; P prompt tokens,
 //! H from the cache, M not; C completion tokens` (`net::chat`'s
 //! `answer_told`). Its tokens are read back into the service's `usage` and
 //! counted by [`super::one_answer`], the live tally's own rule, into the
 //! UTC day of the line's time. Read on another machine from journal pulls
-//! (`journalctl -u lamp-voice -o short-iso`, or `short-iso-precise`): the
+//! (`journalctl -u pai-voice -o short-iso`, or `short-iso-precise`): the
 //! lamp keeps minutes to hours of journal, so a day is many pulls, and a
 //! line in two overlapping pulls is counted once.
 //!
@@ -33,7 +33,7 @@ use std::collections::HashSet;
 /// The name every replayed answer is counted under.
 pub const MODEL: &str = "journal";
 /// What begins a chat answer's journal line, after the journal's own part.
-const ANSWER: &str = "lamp-voice second: chat answer: ";
+const ANSWER: &str = "pai-voice second: chat answer: ";
 /// What comes just before its tokens.
 const TOKENS: &str = " after it was asked; ";
 
@@ -225,7 +225,7 @@ mod tests {
     /// A journal line as `short-iso` gives it, with a chat answer's tokens.
     fn answer(at: &str, pid: u32, prompt: u64, cached: u64, completion: u64) -> String {
         format!(
-            "{at} lamp-52e6 lamp-voice[{pid}]: lamp-voice second: chat answer: its first words \
+            "{at} lamp-52e6 pai-voice[{pid}]: pai-voice second: chat answer: its first words \
              or call 900 ms and its end 1200 ms after it was asked; {prompt} prompt tokens, \
              {cached} from the cache, {} not; {completion} completion tokens",
             prompt - cached
@@ -302,8 +302,8 @@ mod tests {
         let day = day_named("2026-11-18").unwrap();
         let pull = [
             answer("2026-11-18T10:00:00+0700", 7, 500, 400, 5),
-            "2026-11-18T10:00:30+0700 lamp-52e6 systemd[1]: Stopped lamp-voice.service.".to_owned(),
-            "2026-11-18T10:00:31+0700 lamp-52e6 systemd[1]: Started lamp-voice.service.".to_owned(),
+            "2026-11-18T10:00:30+0700 lamp-52e6 systemd[1]: Stopped pai-voice.service.".to_owned(),
+            "2026-11-18T10:00:31+0700 lamp-52e6 systemd[1]: Started pai-voice.service.".to_owned(),
             answer("2026-11-18T10:01:00+0700", 9, 600, 0, 6),
         ]
         .join("\n");
@@ -320,9 +320,9 @@ mod tests {
     fn words_are_never_printed() {
         let day = day_named("2026-11-18").unwrap();
         let pull = [
-            "2026-11-18T10:00:00+0700 lamp-52e6 lamp-voice[7]: lamp-voice second: heard \"buy oat milk for Jay\"".to_owned(),
+            "2026-11-18T10:00:00+0700 lamp-52e6 pai-voice[7]: pai-voice second: heard \"buy oat milk for Jay\"".to_owned(),
             format!("{} buy oat milk", answer("2026-11-18T10:00:01+0700", 7, 10, 0, 1)),
-            "2026-11-18T10:00:02+0700 lamp-52e6 lamp-voice[7]: lamp-voice second: chat answer: no words or call and its end 9 ms after it was asked; no usage given".to_owned(),
+            "2026-11-18T10:00:02+0700 lamp-52e6 pai-voice[7]: pai-voice second: chat answer: no words or call and its end 9 ms after it was asked; no usage given".to_owned(),
         ]
         .join("\n");
         let counted = replayed([pull.as_str()], day);

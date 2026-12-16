@@ -27,9 +27,9 @@ const REPORT_EVERY: Duration = Duration::from_millis(950);
 
 /// What the report says while a sensor nobody has heard from is looked
 /// for, in its first [`QUICK_LOOKS`]. The self-test reads these words
-/// (`lamp-selftest`'s `air_silent`), so they are kept here, once.
+/// (`pai-selftest`'s `air_silent`), so they are kept here, once.
 pub const LOOKING: &str = "the sensor does not answer";
-/// What it says once a sensor that never answered since `lamp-air` started
+/// What it says once a sensor that never answered since `pai-air` started
 /// counts as absent: on a lamp without one fitted (lamp-06c1, lamp-cb94).
 pub const ABSENT: &str = "no air sensor answers";
 /// What it says instead once the sensor has answered since start, by name
@@ -39,7 +39,7 @@ pub const ABSENT: &str = "no air sensor answers";
 pub const NO_READING: &str = "the air sensor answered but gives no reading";
 /// What the health report says, at `ok`, for a sensor counted [`ABSENT`]:
 /// the sensor is optional, and a part a lamp does not have is no warning,
-/// so `lamp-health` says the lamp is well (the first builder on #705, 17 Oct
+/// so `pai-health` says the lamp is well (the first builder on #705, 17 Oct
 /// 15:36). The journal keeps the [`ABSENT`] line with the bus and error. A
 /// fitted sensor that fails ([`NO_READING`], or a reading that failed)
 /// stays a warning.
@@ -142,7 +142,7 @@ pub fn run(
 }
 
 /// [`run`], told whether the sensor already answered this boot, before
-/// this `lamp-air` started: a restart (a crash, an update, a replugged
+/// this `pai-air` started: a restart (a crash, an update, a replugged
 /// sensor) must not take a fitted sensor that only refuses for an absent
 /// one (the reviewer on #1324). `main` knows it by a reading already kept
 /// on `air/state`, which lives under `/run` and so clears at each boot.

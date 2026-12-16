@@ -13,8 +13,8 @@ pub(super) fn is_memory_forget(name: &str) -> bool {
 /// Only outcome fields, never a tool's arbitrary strings, arguments or ids.
 /// Earlier actions remain accounted for without retaining what they read.
 pub(super) fn status(name: &str, result: &Value) -> Value {
-    // A make that waited its turn (`LAMP_MAKE_QUEUE`, #7679): kept by its
-    // name and `queued`, so `LAMP_ACTION_CLAIM_CHECKED` never takes it as a
+    // A make that waited its turn (`PAI_MAKE_QUEUE`, #7679): kept by its
+    // name and `queued`, so `PAI_ACTION_CLAIM_CHECKED` never takes it as a
     // skill made (`action_claim::stands_on`). Only with the switch on can a
     // result say `queued`, so off every status is as before.
     let queued = name == crate::made_skill::MAKE && result["queued"] == true;
@@ -61,7 +61,7 @@ pub(super) fn status(name: &str, result: &Value) -> Value {
     if is_memory_forget(name) && result[crate::remember::ASK_WHICH] == true {
         outcome.insert("asked_which".into(), json!(true));
     }
-    // A forget of a keep refused earlier (`LAMP_MEMORY_FORGET_NEVER_KEPT`,
+    // A forget of a keep refused earlier (`PAI_MEMORY_FORGET_NEVER_KEPT`,
     // #9695): its flag, never its note's words. Only with the switch on can
     // a result carry it.
     if is_memory_forget(name) && result[crate::remember::never_kept::FLAG] == true {
@@ -89,7 +89,7 @@ pub(super) fn status(name: &str, result: &Value) -> Value {
     // claim is bound to its own skill and kind
     // (`action_claim::skill_stands`).
     if name == crate::made_skill::MAKE {
-        // A skill's name as lamp-skills writes one, nothing else.
+        // A skill's name as pai-skills writes one, nothing else.
         fn made(value: &Value) -> Option<&str> {
             value.as_str().filter(|made| {
                 !made.is_empty()
@@ -241,7 +241,7 @@ pub(super) fn status(name: &str, result: &Value) -> Value {
 }
 
 /// The status a done forget told on a yes adds to the turn's calls
-/// (`LAMP_MEMORY_DONE_YES_AGAIN`, #8570): it backs the turn's "Forgotten."
+/// (`PAI_MEMORY_DONE_YES_AGAIN`, #8570): it backs the turn's "Forgotten."
 /// in the claim check (`action_claim::forgot_in`), and `already` marks it as
 /// no call of this turn, so [`context`] leaves it out.
 pub(super) fn done_already() -> Value {
@@ -273,7 +273,7 @@ pub(super) fn context(
         "memory"
     };
     // What a forget told "never kept" means, only when one was
-    // (`LAMP_MEMORY_FORGET_NEVER_KEPT`): with none, the chat is as before.
+    // (`PAI_MEMORY_FORGET_NEVER_KEPT`): with none, the chat is as before.
     let never_kept = if calls
         .iter()
         .any(|call| call["outcome"][crate::remember::never_kept::FLAG] == true)
@@ -410,7 +410,7 @@ mod tests {
         assert!(!said.contains("graduation date"), "{said}");
     }
 
-    /// `LAMP_MEMORY_FORGET_NEVER_KEPT` (#9695): a forget told "never kept"
+    /// `PAI_MEMORY_FORGET_NEVER_KEPT` (#9695): a forget told "never kept"
     /// keeps that flag, never its note, past the reset, and only then is the
     /// chat told what it means. Without it the chat is as before.
     #[test]

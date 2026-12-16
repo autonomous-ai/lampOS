@@ -80,10 +80,10 @@ pub fn listed(
     owner_hears: impl FnOnce() -> bool,
 ) -> Value {
     if !heard {
-        eprintln!("lamp-voice: request {request}: made skills not listed: no one asked aloud");
+        eprintln!("pai-voice: request {request}: made skills not listed: no one asked aloud");
         return json!({ "error": NOT_ASKED_ALOUD });
     }
-    // With `LAMP_MAKE_MAY_RUN_ON` (#6811): "is my skill ready?" told the
+    // With `PAI_MAKE_MAY_RUN_ON` (#6811): "is my skill ready?" told the
     // truth of the long make too, its name to the owner alone.
     if crate::long_make::on() {
         let owner = owner_hears();
@@ -106,7 +106,7 @@ fn listed_by(keeping: &Keeping, request: u64, owner_hears: impl FnOnce() -> bool
     let (made, added) = on(keeping);
     // Counts only: the journal holds no skill's name.
     eprintln!(
-        "lamp-voice: request {request}: made skills listed: {} made, {} added from a file",
+        "pai-voice: request {request}: made skills listed: {} made, {} added from a file",
         made.len(),
         added.len()
     );
@@ -137,7 +137,7 @@ fn listed_by(keeping: &Keeping, request: u64, owner_hears: impl FnOnce() -> bool
 }
 
 /// [`listed`] on the lamp, by `make_skill`'s call: the made skills' own
-/// folder (`LAMP_MAKE_SKILL`), the owner's hearing as a read-back's
+/// folder (`PAI_MAKE_SKILL`), the owner's hearing as a read-back's
 /// (`services::owner_hears`).
 pub fn listed_here(
     request: u64,
@@ -211,7 +211,7 @@ mod tests {
                 ("taken-off", true, false),
             ],
         );
-        // `lamp-skills remove taken-off`.
+        // `pai-skills remove taken-off`.
         std::fs::remove_dir_all(keeping.installed.join("taken-off")).unwrap();
         let told = listed(&keeping, 1, true, || true);
         assert_eq!(told["made_count"], 4, "{told}");

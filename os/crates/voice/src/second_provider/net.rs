@@ -140,7 +140,7 @@ fn http_client() -> Result<reqwest::Client> {
 }
 
 /// Whether `base_url` is a plain local address of a speech service that
-/// `LAMP_VOICE_LOOPBACK_SERVICES=on` lets the real voice reach: its parsed host
+/// `PAI_VOICE_LOOPBACK_SERVICES=on` lets the real voice reach: its parsed host
 /// the literal `127.0.0.1` or `::1`, and the switch on (off in every product
 /// unit). Only the speech-to-text and text-to-speech clients ask; the language
 /// model's, Gemini's and the search's never do.
@@ -307,12 +307,12 @@ pub(crate) async fn post_chat(
         {
             refused.store(true, std::sync::atomic::Ordering::Relaxed);
             eprintln!(
-                "lamp-voice second: the chat service refused a compressed request (HTTP {first}) and took it plain, so every one after goes plain"
+                "pai-voice second: the chat service refused a compressed request (HTTP {first}) and took it plain, so every one after goes plain"
             );
         }
     }
     // The share of the lamp's day used, on every answer, with
-    // `LAMP_VOICE_DAY_SHED` (#7664): absent on a 2xx answer, not limited.
+    // `PAI_VOICE_DAY_SHED` (#7664): absent on a 2xx answer, not limited.
     crate::day_shed::heard(
         response
             .headers()
@@ -333,10 +333,10 @@ pub(crate) async fn post_chat(
         let head = refusal_head(response).await;
         let codes = refusal_codes(&head);
         if codes.is_empty() {
-            eprintln!("lamp-voice second: a service answered HTTP {status}, naming no code");
+            eprintln!("pai-voice second: a service answered HTTP {status}, naming no code");
         } else {
             eprintln!(
-                "lamp-voice second: a service answered HTTP {status} ({})",
+                "pai-voice second: a service answered HTTP {status} ({})",
                 codes.join(", ")
             );
         }
@@ -346,11 +346,11 @@ pub(crate) async fn post_chat(
         if let Some(reset) = usage_limit(status, &head, retry_after, now) {
             match reset {
                 Some(reset) => eprintln!(
-                    "lamp-voice second: the service's usage limit (HTTP {status}, usage_limit) resets at {reset} (in {} s)",
+                    "pai-voice second: the service's usage limit (HTTP {status}, usage_limit) resets at {reset} (in {} s)",
                     reset - now
                 ),
                 None => eprintln!(
-                    "lamp-voice second: the service's usage limit (HTTP {status}, usage_limit), no reset said"
+                    "pai-voice second: the service's usage limit (HTTP {status}, usage_limit), no reset said"
                 ),
             }
             return Err(Error::UsageLimit(reset));

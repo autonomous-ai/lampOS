@@ -29,7 +29,7 @@ pub struct VoiceArrival {
 }
 
 impl VoiceArrival {
-    pub const TYPE: &str = "lamp_msgs/VoiceArrival";
+    pub const TYPE: &str = "pai_msgs/VoiceArrival";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "voice/arrival";
 

@@ -1,5 +1,5 @@
-//! `record_source` against the real Days store (`lamp-memory`) and a fake
-//! lamp-tasks that logs every request it is sent.
+//! `record_source` against the real Days store (`pai-memory`) and a fake
+//! pai-tasks that logs every request it is sent.
 use super::*;
 use pai_memory::{
     days::Days,
@@ -21,7 +21,7 @@ impl Drop for Scratch {
     }
 }
 
-/// The real memory store, and a fake lamp-tasks holding `tasks` (id,
+/// The real memory store, and a fake pai-tasks holding `tasks` (id,
 /// asked, answer) under [`STORE`]; every request either is sent is logged.
 struct Fake {
     days: Days,
@@ -90,7 +90,7 @@ impl Fake {
             key,
             "task",
             summary,
-            json!({"service":"lamp-tasks","id":format!("{STORE}:{id}")}),
+            json!({"service":"pai-tasks","id":format!("{STORE}:{id}")}),
         );
     }
 
@@ -174,7 +174,7 @@ fn a_task_record_fetches_its_source() {
     let told = fake.ask(1, "t-s1-7");
     assert_eq!(told["found"], true, "{told}");
     assert_eq!(told["kind"], "task");
-    assert_eq!(told["from"], "lamp-tasks");
+    assert_eq!(told["from"], "pai-tasks");
     assert_eq!(told["summary"], "Book the dentist");
     let text = told["detail"]["text"].as_str().unwrap();
     assert!(text.contains("Booked for Friday 10:00"), "{text}");
@@ -263,7 +263,7 @@ fn a_fetched_source_marks_the_request_as_a_read() {
 
 /// Forget everything leaves no linked row: `record_source` finds nothing
 /// for any key of theirs, and the sources were sent no delete or write
-/// (lamp-tasks was sent nothing at all).
+/// (pai-tasks was sent nothing at all).
 #[test]
 fn forget_all_leaves_no_linked_row_and_the_sources_untouched() {
     let mut fake = Fake::new("forget-all");
@@ -273,7 +273,7 @@ fn forget_all_leaves_no_linked_row_and_the_sources_untouched() {
         "r-4-set",
         "reminder",
         "Take the pills at 9",
-        json!({"service":"lamp-schedule","id":"4"}),
+        json!({"service":"pai-schedule","id":"4"}),
     );
     let forgot = fake.send(json!({"op":"forget_all","person":OWNER}), NOW + 1_000);
     assert_eq!(forgot["ok"], true, "{forgot}");
@@ -289,7 +289,7 @@ fn forget_all_leaves_no_linked_row_and_the_sources_untouched() {
     }
     reads_only(&fake.sent);
     assert!(fake.sent.iter().all(|line| line["op"] == "service_records"));
-    // The task is still held by lamp-tasks.
+    // The task is still held by pai-tasks.
     assert!(fake.tasks.iter().any(|(id, ..)| *id == 7));
 }
 
@@ -388,7 +388,7 @@ fn timeouts_are_bounded() {
         "{:?}",
         fake.waits
     );
-    // The memory's read took 3.5 s: 0.5 s is left for lamp-tasks.
+    // The memory's read took 3.5 s: 0.5 s is left for pai-tasks.
     fake.tasks_silent = false;
     fake.waits.clear();
     fake.clock.set(Duration::ZERO);
@@ -437,14 +437,14 @@ fn an_agent_session_stays_in_the_agent_and_a_reminder_is_told_from_its_record() 
         "a-run1-0",
         "agent",
         "Read the inbox",
-        json!({"service":"lamp-services","id":"run1","session":"sess-9"}),
+        json!({"service":"pai-services","id":"run1","session":"sess-9"}),
     );
     fake.put(
         OWNER,
         "r-4-set",
         "reminder",
         "Take the pills at 9",
-        json!({"service":"lamp-schedule","id":"4"}),
+        json!({"service":"pai-schedule","id":"4"}),
     );
     assert_eq!(
         fake.ask(1, "a-run1-0"),

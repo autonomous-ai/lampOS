@@ -6,13 +6,14 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+pai-env = { path = "../pai-env" }
 pai-robot-file = { path = "../robot-file" }
 pai-ipc = { path = "../ipc" }
 # The one checked replace of a settings file, shared with lamp-update and
-# lamp-setup (#7868): openclaw.json checked by OpenClaw before the rename.
+# pai-setup (#7868): openclaw.json checked by OpenClaw before the rename.
 pai-checked-replace = { path = "../checked-replace" }
 # OpenClaw's own-namespace check and its gateway's MainPID, as lamp-update
-# and lamp-setup run them (#8060): one command, never a copy.
+# and pai-setup run them (#8060): one command, never a copy.
 pai-update = { path = "../update" }
 # OpenClaw's gateway spoken to directly (`direct`).
 pai-agent-gateway = { path = "../agent-gateway" }
@@ -44,7 +45,7 @@ tokio = { version = "=1.53.1", features = ["rt", "time", "macros", "net", "sync"
 
 [features]
 # The simulator's native bundle only: the OpenClaw gateway's token file may be
-# named (LAMP_SIM_OPENCLAW_TOKEN), and then lamp-tasks writes no OpenClaw
+# named (PAI_SIM_OPENCLAW_TOKEN), and then pai-tasks writes no OpenClaw
 # settings. A lamp's build leaves it off.
 sim-paths = ["pai-agent-gateway/sim-paths"]
 
@@ -56,7 +57,7 @@ tempfile = "3"
 pai-agent-gateway = { path = "../agent-gateway", features = ["test-fake"] }
 
 [[bin]]
-name = "lamp-tasks-harness-fixture"
+name = "pai-tasks-harness-fixture"
 path = "tests/fixtures/harness_cli.rs"
 test = false
 bench = false
@@ -69,5 +70,5 @@ test = true
 workspace = true
 
 [[bin]]
-name = "lamp-tasks"
+name = "pai-tasks"
 path = "src/main.rs"

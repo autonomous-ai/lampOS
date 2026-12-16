@@ -3,8 +3,12 @@
 // publish) and every service (call), as the Python library's pai.client gives them.
 // Node 22 or newer, or a browser: the platform's own WebSocket, no packages.
 
+import { topics as installedNames } from "./bridge_names.js";
 import * as wire from "./wire.js";
 import { RobotError, NotConnected, ServiceError, Timeout, UnknownService, UnknownTopic } from "./errors.js";
+
+const legacyNames = new Map([...installedNames].map(([old, current]) => [current, old]));
+const currentName = (name) => installedNames.get(name) ?? name;
 
 export const DEFAULT_PORT = 8765;
 
@@ -104,6 +108,7 @@ export class Robot {
    */
   async latest(topic, { timeout = 1 } = {}) {
     checkTopic(topic);
+    topic = currentName(topic);
     this._checkOpen();
     const deadline = Date.now() + timeout * 1000;
     const kind = this._kind(topic);
@@ -134,6 +139,7 @@ export class Robot {
    */
   listen(topic, { seconds, timeout, queueSize = 100 } = {}) {
     checkTopic(topic);
+    topic = currentName(topic);
     this._checkOpen();
     const until = seconds === undefined ? undefined : Date.now() + seconds * 1000;
     if (timeout === undefined) this._warnNear(topic);
@@ -166,6 +172,7 @@ export class Robot {
   publish(topic, msg, { latest = false } = {}) {
     const why = topicProblem(topic);
     if (why !== null) throw new RangeError(why);
+    topic = currentName(topic);
     const payload = encode(msg, "the message");
     this._checkOpen();
     this._require("clientPublish", "takes no messages from clients");
@@ -180,7 +187,7 @@ export class Robot {
       this._send({
         op: "advertise",
         channels: [{
-          id: mine.channel, topic, encoding: "json", schemaName: String(known?.schemaName || "json"),
+          id: mine.channel, topic: known?.wireTopic ?? legacyNames.get(topic) ?? topic, encoding: "json", schemaName: String(known?.schemaName || "json"),
           schemaEncoding: "jsonschema", schema: "{}", ...(latest ? { lamp_kind: "latest" } : {}),
         }],
       });
@@ -205,7 +212,7 @@ export class Robot {
     } catch (error) {
       return Promise.reject(error);
     }
-    const serviceId = this._serviceOf.get(service);
+    const serviceId = this._serviceOf.get(currentName(service));
     if (serviceId === undefined) {
       return Promise.reject(new UnknownService(unknown("service", service, [...this._serviceOf.keys()], "robot.services()")));
     }
@@ -320,7 +327,8 @@ export class Robot {
         this._readyIfAll();
         break;
       case "advertise":
-        for (const channel of message.channels ?? []) {
+        for (const raw of message.channels ?? []) {
+          const channel = { ...raw, wireTopic: raw.topic, topic: currentName(raw.topic) };
           const old = this._channelOf.get(channel.topic);
           if (old !== undefined && old !== channel.id) this._channels.delete(old);
           this._channels.set(channel.id, channel);
@@ -344,7 +352,8 @@ export class Robot {
         }
         break;
       case "advertiseServices":
-        for (const service of message.services ?? []) {
+        for (const raw of message.services ?? []) {
+          const service = { ...raw, name: currentName(raw.name) };
           this._services.set(service.id, service);
           this._serviceOf.set(service.name, service.id);
         }

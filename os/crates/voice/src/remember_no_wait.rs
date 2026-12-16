@@ -8,8 +8,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-const CHILD: &str = "LAMP_MEMORY_NO_WAIT_TEST_CHILD";
-const ROOT: &str = "LAMP_MEMORY_NO_WAIT_TEST_ROOT";
+const CHILD: &str = "PAI_MEMORY_NO_WAIT_TEST_CHILD";
+const ROOT: &str = "PAI_MEMORY_NO_WAIT_TEST_ROOT";
 const WATCHDOG: Duration = Duration::from_secs(15);
 
 struct Probe {
@@ -71,7 +71,7 @@ fn output(path: &Path) -> String {
 
 pub(super) fn run(name: &str, scenario: impl FnOnce(&Path)) {
     if std::env::var(CHILD).ok().as_deref() == Some(name) {
-        let root = std::env::var_os(ROOT).expect("memory scenario root");
+        let root = pai_env::var_os(ROOT).expect("memory scenario root");
         scenario(Path::new(&root));
         return;
     }

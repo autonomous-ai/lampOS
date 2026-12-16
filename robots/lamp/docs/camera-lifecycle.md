@@ -1,5 +1,7 @@
 # Camera Lifecycle — Reactive On/Off
 
+> This page preserves v1 names and paths. For the current lamp, see the [lamp profile](../robot.toml) and [installation guide](../../../os/docs/install.md).
+
 Camera should be **reactive**: on when needed, off when idle. Saves CPU/RAM, respects privacy.
 
 ## Current State

@@ -213,7 +213,7 @@ fn payload(message: &Message) -> Option<Privacy> {
         || h.kind != Kind::Latest
         || h.enc != "json"
         || h.expires_ms != Some(50)
-        || h.type_name.as_deref() != Some("lamp_msgs/MicrophonePrivacy")
+        || h.type_name.as_deref() != Some("pai_msgs/MicrophonePrivacy")
     {
         return None;
     }

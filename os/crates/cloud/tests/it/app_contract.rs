@@ -1,9 +1,9 @@
-//! The fields of `lamp-cloud`'s replies that the Autonomous app's device page
+//! The fields of `pai-cloud`'s replies that the Autonomous app's device page
 //! reads, by name and type (Fourth on #1396, 09:44 and 10:10). The app reads each one
 //! leniently, so a renamed or retyped field would go blank on its page with
-//! nothing failing there: it fails here instead. Each reply is `lamp-cloud`'s
+//! nothing failing there: it fails here instead. Each reply is `pai-cloud`'s
 //! own answer from the real lamp (`Real`, on a lamp of files, a stand-in
-//! `lamp-actions` and a bus with the ring's light on it), in V1's envelope,
+//! `pai-actions` and a bus with the ring's light on it), in V1's envelope,
 //! through JSON as the broker carries it.
 use pai_bus::Bus;
 use pai_cloud::answer::answer;
@@ -128,7 +128,7 @@ fn lamp(root: &PathBuf) -> Places {
     }
 }
 
-/// A stand-in `lamp-actions` answering `calls` volume calls in its own line
+/// A stand-in `pai-actions` answering `calls` volume calls in its own line
 /// protocol, with the level it says.
 fn actions(places: &Places, calls: usize) -> std::thread::JoinHandle<()> {
     let listener = UnixListener::bind(&places.actions).unwrap();
@@ -258,7 +258,7 @@ fn each_field_the_apps_page_reads_is_there_with_the_type_it_takes() {
         let value = field(&replies[kind], path);
         assert!(
             value.is_some_and(|value| is(value, *kind_of_value)),
-            "{kind} {path}: the app takes {kind_of_value:?}, lamp-cloud said {value:?}"
+            "{kind} {path}: the app takes {kind_of_value:?}, pai-cloud said {value:?}"
         );
     }
     // The version and the lamp's name are shown as they are: never blank.
@@ -283,7 +283,7 @@ fn each_field_the_apps_page_reads_is_there_with_the_type_it_takes() {
 }
 
 /// The Lamp 2 page's faces (#2192, `face.list` and `face.remove`): what it
-/// reads of each, by name and type, from `lamp-cloud`'s own answer to a
+/// reads of each, by name and type, from `pai-cloud`'s own answer to a
 /// stand-in for the eyes' request socket, in V1's envelope. Without
 /// that socket the kinds aren't on this lamp, and the page shows no
 /// row.
@@ -370,7 +370,7 @@ fn the_faces_page_reads_names_and_removes_one() {
     assert!(is(&removed["data"]["removed"], Type::Text), "{removed}");
     // Whether memory went too, and why not when it didn't (the first
     // builder on #2199, 13:08): `memory` text, and `reason` with `kept`.
-    // This lamp gives lamp-cloud no memory socket.
+    // This lamp gives pai-cloud no memory socket.
     assert_eq!(removed["data"]["memory"], "kept", "{removed}");
     assert!(is(&removed["data"]["reason"], Type::Text), "{removed}");
     // The face only (`"entirely": false`): memory is not asked, and says so.
@@ -406,7 +406,7 @@ fn the_faces_page_reads_names_and_removes_one() {
     let _ = std::fs::remove_dir_all(root);
 }
 
-/// A stand-in lamp-schedule answering each request with `replies[op]`, in
+/// A stand-in pai-schedule answering each request with `replies[op]`, in
 /// its own one-line protocol, for as many requests as `replies` holds.
 fn schedule(socket: &PathBuf, replies: Vec<(&'static str, Value)>) -> std::thread::JoinHandle<()> {
     let listener = UnixListener::bind(socket).unwrap();
@@ -426,7 +426,7 @@ fn schedule(socket: &PathBuf, replies: Vec<(&'static str, Value)>) -> std::threa
 
 /// #2195 (Mobile on #1396): with the schedule's socket, the app's Lamp 2
 /// page reads the lamp's timers and reminders, each as the lamp keeps it,
-/// and cancels one, through lamp-schedule (a stand-in here) and the client
+/// and cancels one, through pai-schedule (a stand-in here) and the client
 /// the voice's own reminder functions use. Its refusals are its fixed
 /// sentences. Without the switch, neither kind is here.
 #[test]
@@ -537,7 +537,7 @@ fn schedule_list_and_cancel_answer_with_the_switch_and_are_not_here_without() {
         let value = field(within, path);
         assert!(
             value.is_some_and(|value| is(value, kind_of_value)),
-            "schedule.list {path}: the app takes {kind_of_value:?}, lamp-cloud said {value:?}"
+            "schedule.list {path}: the app takes {kind_of_value:?}, pai-cloud said {value:?}"
         );
     }
     assert_eq!(page["items"][0]["text"], "stretch");
@@ -554,7 +554,7 @@ fn schedule_list_and_cancel_answer_with_the_switch_and_are_not_here_without() {
         "{refused}"
     );
     serving.join().unwrap();
-    // A bad id is refused before lamp-schedule is asked.
+    // A bad id is refused before pai-schedule is asked.
     assert!(answer(&mut real, "schedule.cancel", &json!({"id": 0})).is_err());
     assert!(answer(&mut real, "schedule.list", &json!({"after_id": "x"})).is_err());
     // Without the switch, neither kind is here.
@@ -570,7 +570,7 @@ fn schedule_list_and_cancel_answer_with_the_switch_and_are_not_here_without() {
 
 /// #4527's P2: the app removing a person entirely cancels every reminder
 /// they set, by the memory id it forgets, and says how many; the face only
-/// leaves them, and a lamp that gives lamp-cloud no schedule answers as
+/// leaves them, and a lamp that gives pai-cloud no schedule answers as
 /// before.
 #[test]
 fn face_remove_entirely_cancels_the_persons_reminders() {
@@ -780,7 +780,7 @@ fn the_software_update_is_answered_from_lamp_updates_status() {
         let value = field(data, path);
         assert!(
             value.is_some_and(|value| is(value, kind_of_value)),
-            "update.status {path}: the app takes {kind_of_value:?}, lamp-cloud said {value:?}"
+            "update.status {path}: the app takes {kind_of_value:?}, pai-cloud said {value:?}"
         );
     }
     assert_eq!(data["now"], "fetching");
@@ -1019,13 +1019,13 @@ fn the_lamps_agents_are_answered_and_a_missing_one_installed() {
         let value = field(&told["data"], path);
         assert!(
             value.is_some_and(|value| is(value, kind_of_value)),
-            "update.status {path}: the app takes {kind_of_value:?}, lamp-cloud said {value:?}"
+            "update.status {path}: the app takes {kind_of_value:?}, pai-cloud said {value:?}"
         );
     }
     let refused = sent(&mut real, "engines.install", json!({"engine": "hermes"}));
     assert_eq!(refused["status"], "failure", "{refused}");
     assert_eq!(refused["error"], pai_cloud::update::NOT_MISSING);
-    // #6492: the default agent, an empty name refused before lamp-tasks is
+    // #6492: the default agent, an empty name refused before pai-tasks is
     // asked; the reply the app reads carries the refusal's code.
     let unknown = sent(&mut real, "engines.default", json!({"engine": ""}));
     assert_eq!(unknown["status"], "failure", "{unknown}");
@@ -1103,7 +1103,7 @@ fn helper(
     })
 }
 
-/// `system.reboot` (#2193, Mobile's restart button): lamp-cloud asks
+/// `system.reboot` (#2193, Mobile's restart button): pai-cloud asks
 /// setup's change helper and answers with what it said, before the lamp
 /// goes down; under an update it is refused in plain words. Without the
 /// switch it is a kind this lamp lacks.
@@ -1479,7 +1479,7 @@ fn system_info_and_health_omit_account_even_while_the_bus_reports_sign_out() {
     assert!(said(&mut real, "lamp.health").get("account").is_none());
 }
 
-/// #7447: `lamp.health` passes `lamp/health`'s `items` and `missing`
+/// #7447: `lamp.health` passes `robot/health`'s `items` and `missing`
 /// through, beside its `level`, `message` and `stale` as before, for the
 /// app's page that lists every part.
 #[test]

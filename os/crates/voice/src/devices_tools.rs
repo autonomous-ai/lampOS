@@ -1,15 +1,15 @@
 //! The owner's desk and Hydrate bottles, read by voice (#7470 S2): "what
 //! height is my desk", "how much have I drunk today". Two functions the
-//! model calls with no arguments, declared only with `LAMP_DEVICES=on` in the
+//! model calls with no arguments, declared only with `PAI_DEVICES=on` in the
 //! voice's unit; never a skill. Reads only: nothing here moves a desk (the
 //! move is S3, behind the same switch).
 //!
-//! The voice asks `lamp-cloud` on the bus (`devices/ask`, a list and then a
+//! The voice asks `pai-cloud` on the bus (`devices/ask`, a list and then a
 //! state of each device it needs) and waits for the answers on
 //! `devices/answer`, matched by `req_id`, within [`ANSWER_WITHIN`] for the
 //! whole call, one deadline shared by every round. The list is kept
 //! [`LIST_KEPT`] so a repeated read is one round trip, and dropped when
-//! `lamp-cloud` says a device is not one its list gave (it restarted). The
+//! `pai-cloud` says a device is not one its list gave (it restarted). The
 //! lamp acts only on a device the cloud's list gave, never one taken from
 //! speech: these functions take no argument.
 //!
@@ -27,7 +27,7 @@ use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 
 /// `on` for the functions to be declared. Anything else: never.
-pub const ENVIRONMENT: &str = "LAMP_DEVICES";
+pub const ENVIRONMENT: &str = "PAI_DEVICES";
 /// The provider worker's flag for it.
 pub const FLAG: &str = "--devices";
 /// The desk's height.
@@ -43,14 +43,14 @@ pub const STOP_WITHIN: Duration = Duration::from_secs(3);
 pub const GUARD_FOR: Duration = Duration::from_secs(60);
 /// How long a whole call waits for the cloud, every round together (the
 /// list, then the state): the cloud usually answers in about a second, and
-/// `lamp-cloud` itself gives it 8 s, so the person is never made to wait
+/// `pai-cloud` itself gives it 8 s, so the person is never made to wait
 /// that long; a late answer is dropped by its `req_id`.
 pub const ANSWER_WITHIN: Duration = Duration::from_secs(5);
 /// How long the cloud's list is kept.
 pub const LIST_KEPT: Duration = Duration::from_secs(600);
 /// The most bottles read at once (the cloud may list several).
 const MOST_BOTTLES: usize = 4;
-/// The voice's name on the bus for its asks (`lamp-cloud` takes only it).
+/// The voice's name on the bus for its asks (`pai-cloud` takes only it).
 const SOURCE: &str = "voice";
 
 /// What the person hears, in English words the model says in their language.
@@ -145,7 +145,7 @@ pub trait Link {
 pub struct Bus(pub Option<pai_bus::Bus>);
 
 impl Bus {
-    /// The lamp's bus (`LAMP_BUS_ROOT`, or its default), the call's own.
+    /// The lamp's bus (`PAI_BUS_ROOT`, or its default), the call's own.
     pub fn of_the_lamp() -> Self {
         Self(pai_bus::Bus::from_environment().ok())
     }
@@ -156,7 +156,7 @@ impl Link for Bus {
         let Some(bus) = self.0.as_ref() else {
             return Vec::new();
         };
-        // Nobody listening for asks (lamp-cloud is down or not started) is
+        // Nobody listening for asks (pai-cloud is down or not started) is
         // answered at once as away, never waited for: a stop must not cost
         // its whole wait to say so (El's and the Reviewer-lead's P2 on #7697).
         let listening = bus
@@ -252,7 +252,7 @@ pub fn run(link: &mut impl Link, cache: &mut Cache, read: Read, within: Duration
     // One deadline for the whole call, every round in it.
     let deadline = Instant::now() + within;
     let left = || deadline.saturating_duration_since(Instant::now());
-    // The kept list is tried first; a device `lamp-cloud` does not know
+    // The kept list is tried first; a device `pai-cloud` does not know
     // (it restarted), or a kept list with nothing of the wanted kind (the
     // desk may have been paired since), drops it and the read goes again
     // from a fresh list.
@@ -565,9 +565,9 @@ pub fn arm_guard_on(
             };
             set_moving(None);
             if out.publish_json(pai_ipc::monotonic_us(), &stop).is_err() {
-                eprintln!("lamp-voice devices: a touch could not stop the desk on the bus");
+                eprintln!("pai-voice devices: a touch could not stop the desk on the bus");
             } else {
-                eprintln!("lamp-voice devices: a touch stopped the desk");
+                eprintln!("pai-voice devices: a touch stopped the desk");
             }
             return;
         }

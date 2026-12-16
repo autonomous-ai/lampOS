@@ -47,7 +47,7 @@ impl CloudAvailability {
     }
 
     /// The last session the link had, ready or not: a ring played from its
-    /// clip with no link is proved under it (`LAMP_OFFLINE_RINGS`, #8632).
+    /// clip with no link is proved under it (`PAI_OFFLINE_RINGS`, #8632).
     /// None before any link was seen.
     pub(super) fn last_session(&self) -> Option<u64> {
         self.latest.map(|link| link.session)
@@ -221,9 +221,9 @@ impl CloudRequest {
     pub(super) fn submitted(&mut self, command: &ProviderInput) -> io::Result<()> {
         self.validate_submission(command)?;
         // A line handed on stops the memory's nightly pass
-        // (`LAMP_MEMORY_NIGHTLY`); off, one load.
+        // (`PAI_MEMORY_NIGHTLY`); off, one load.
         crate::nightly::stir();
-        // A line handed on stops the memory's night (`LAMP_MEMORY_TIERS`).
+        // A line handed on stops the memory's night (`PAI_MEMORY_TIERS`).
         crate::tiers_night::stir();
         match command {
             ProviderInput::Start { .. } => self.start_submitted = true,

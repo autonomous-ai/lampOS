@@ -14,7 +14,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-const BINARY: &str = env!("CARGO_BIN_EXE_lamp-bus");
+const BINARY: &str = env!("CARGO_BIN_EXE_pai-bus");
 const WAIT: Duration = Duration::from_secs(20);
 
 struct Root(PathBuf);
@@ -36,7 +36,7 @@ impl Root {
             .arg("--root")
             .arg(&self.0)
             .args(arguments)
-            .env_remove("LAMP_BUS_ROOT")
+            .env_remove("PAI_BUS_ROOT")
             .stdin(Stdio::null());
         command
     }
@@ -189,7 +189,7 @@ fn follower_refuses_wrong_type_encoding_kind_and_payload_before_counting() {
         (
             "event",
             "json",
-            "lamp_msgs/Other",
+            "pai_msgs/Other",
             serde_json::to_vec(&valid).unwrap(),
         ),
         ("event", "json", Log::TYPE, b"{broken".to_vec()),
@@ -271,13 +271,13 @@ fn finite_empty_follow_and_wrong_declaration_have_truthful_status() {
         .bus()
         .publisher_declared(
             Log::TOPIC,
-            &Declaration::new("lamp_msgs/Other", 1, Kind::Event),
+            &Declaration::new("pai_msgs/Other", 1, Kind::Event),
             "other",
         )
         .unwrap();
     let refused = root.command(&["logs", "--seconds", "0"]).output().unwrap();
     assert!(!refused.status.success());
-    assert!(String::from_utf8_lossy(&refused.stderr).contains("lamp_msgs/Other"));
+    assert!(String::from_utf8_lossy(&refused.stderr).contains("pai_msgs/Other"));
 }
 
 #[test]

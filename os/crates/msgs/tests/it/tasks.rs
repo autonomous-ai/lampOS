@@ -221,7 +221,7 @@ fn a_task_let_go_because_it_settled_is_said_apart_with_its_state() {
 #[test]
 fn the_topic_is_kept_latest_apart_from_the_first_topics() {
     let declared = TaskStatus::declaration();
-    assert_eq!(declared.type_name, "lamp_msgs/TaskStatus");
+    assert_eq!(declared.type_name, "pai_msgs/TaskStatus");
     assert_eq!((declared.kind, declared.period()), (Kind::Latest, None));
     assert_eq!(tasks_topics()[0], (TaskStatus::TOPIC, declared.clone()));
     assert_eq!(declaration_of("tasks/status"), Some(declared));
@@ -341,7 +341,7 @@ fn a_step_names_its_task_tool_and_a_short_result() {
     assert!(refused(&|s| s.engine = "Open Claw".into()));
     assert!(refused(&|s| s.store_id = Some("0123".into())));
     // The Reviewer's P2 on #9130: a step names its store; one from a
-    // lamp-tasks before it has none and still reads, and this one reads
+    // pai-tasks before it has none and still reads, and this one reads
     // there (an unknown field is passed over).
     let old: TaskStep = serde_json::from_str(
         r#"{"task":2,"engine":"openclaw","n":1,"at_unix_ms":1,"kind":"call","tool":"t","args":"","result":""}"#,
@@ -369,7 +369,7 @@ fn a_step_names_its_task_tool_and_a_short_result() {
         assert_eq!(serde_json::to_value(kind).unwrap(), word);
     }
     let declared = TaskStep::declaration();
-    assert_eq!(declared.type_name, "lamp_msgs/TaskStep");
+    assert_eq!(declared.type_name, "pai_msgs/TaskStep");
     assert_eq!(declared.kind, Kind::Event);
     assert!(tasks_topics().contains(&(TaskStep::TOPIC, declared.clone())));
     assert_eq!(declaration_of("tasks/step"), Some(declared));

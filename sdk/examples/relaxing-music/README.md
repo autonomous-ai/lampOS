@@ -55,7 +55,7 @@ Its second `[[do]]` step has `after = "say"` and
 `requested_audio = "relaxing.wav"` after the first step's short confirmation.
 
 ```sh
-cargo run -p pai-skills --bin lamp-skills -- pack \
+cargo run -p pai-skills --bin pai-skills -- pack \
   --out artifacts/skills/relaxing-music/packages \
   artifacts/skills/relaxing-music/staged/relaxing-music
 ```
@@ -70,15 +70,15 @@ For a host-only installation check, use a disposable directory:
 
 ```sh
 mkdir -p artifacts/skills/relaxing-music/installed
-cargo run -p pai-skills --bin lamp-skills -- install \
+cargo run -p pai-skills --bin pai-skills -- install \
   --dir artifacts/skills/relaxing-music/installed \
   artifacts/skills/relaxing-music/packages/relaxing-music-1.0.0.tar
 ```
 
-On an authorized lamp, `lamp-skills install PACKAGE.tar` installs through the
+On an authorized lamp, `pai-skills install PACKAGE.tar` installs through the
 existing service's skill folder; nothing in this example deploys to a device.
 
-`LAMP_REQUESTED_AUDIO` enables playback only when its value is exactly `on`.
+`PAI_REQUESTED_AUDIO` enables playback only when its value is exactly `on`.
 It is off unless set; the product's voice, skills and actions units set it
 (#5749). Packaging and installation do not change the switch.
 The person must request music aloud. Voice waits for the confirmation's final

@@ -8,9 +8,9 @@
 //! - Ready: `GET /health` 200, `GET /v1/capabilities` (the key accepted,
 //!   the Runs features there), and the kept session there
 //!   (`GET /api/sessions/{id}`, else `POST /api/sessions {id}`).
-//! - One kept session: its id is lamp-tasks' own (`lamp-main-<ms>`), kept
+//! - One kept session: its id is pai-tasks' own (`lamp-main-<ms>`), kept
 //!   in a 0600 file ([`Config::state_path`]) so it survives restarts of
-//!   lamp-tasks, of the gateway, and reboots; rotated by [`reset`] and
+//!   pai-tasks, of the gateway, and reboots; rotated by [`reset`] and
 //!   after a drop.
 //!   Hermes compresses the context itself and follows its own compression
 //!   chain from that id.
@@ -32,7 +32,7 @@ mod http;
 pub(crate) mod runs;
 
 /// A scripted Hermes API server for tests, here and (feature `test-fake`)
-/// in lamp-tasks' tests of its direct path against this adapter.
+/// in pai-tasks' tests of its direct path against this adapter.
 #[cfg(any(test, feature = "test-fake"))]
 #[doc(hidden)]
 pub mod fake;
@@ -55,9 +55,9 @@ use crate::{AgentSession, Engine, Error, Outcome, Progress, RunId, Turn};
 /// The API server's loopback address (`API_SERVER_HOST`/`PORT` defaults).
 pub const SERVER_URL: &str = "http://127.0.0.1:8642";
 /// Where the product keeps the API server's key (`API_SERVER_KEY`), 0600.
-pub const KEY_PATH: &str = "/var/lib/lampos-hermes-gateway/api-key";
-/// Where lamp-tasks keeps the kept session's id and counts.
-pub const STATE_PATH: &str = "/var/lib/lampos-tasks/hermes-direct.json";
+pub const KEY_PATH: &str = "/var/lib/pai-hermes-gateway/api-key";
+/// Where pai-tasks keeps the kept session's id and counts.
+pub const STATE_PATH: &str = "/var/lib/pai-tasks/hermes-direct.json";
 /// The skill-start fence: the only command an approval may run.
 pub const SKILL_START: &str = crate::openclaw::SKILL_START;
 /// How long after a drop the same turn handed over again gets its ended
@@ -214,7 +214,7 @@ pub fn fence_policy(fence: PathBuf) -> ApprovalPolicy {
 }
 
 fn house_log() -> Logger {
-    Arc::new(|line: &str| eprintln!("lamp-tasks: hermes gateway: {line}"))
+    Arc::new(|line: &str| eprintln!("pai-tasks: hermes gateway: {line}"))
 }
 
 /// The kept session as the state file holds it.
@@ -290,7 +290,7 @@ pub struct Session {
     log: Logger,
     backoff: Backoff,
     /// The longest a failed check grows the backoff to: [`BACKOFF_MAX`]
-    /// until lamp-tasks sets it ([`AgentSession::set_backoff_most`]).
+    /// until pai-tasks sets it ([`AgentSession::set_backoff_most`]).
     backoff_most: Duration,
     last_why: String,
     /// The API key, read at each full check.
@@ -305,7 +305,7 @@ pub struct Session {
     kept: Kept,
     server_version: Option<String>,
     /// The `<n>` of the next `lamp-<task_id>-<n>`: seeded from the clock so
-    /// a restarted lamp-tasks never repeats an idempotency key.
+    /// a restarted pai-tasks never repeats an idempotency key.
     next_n: u64,
     /// Hand-overs whose reply never came, by task and words: sent again
     /// with the same key, so the server replays instead of running twice.

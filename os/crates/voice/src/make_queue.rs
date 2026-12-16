@@ -1,11 +1,11 @@
 //! A voice make asked while another is made waits its turn (#7679,
-//! `LAMP_MAKE_QUEUE`, exactly `on`; off, a second make is refused as
+//! `PAI_MAKE_QUEUE`, exactly `on`; off, a second make is refused as
 //! before, byte for byte).
 //!
 //! On lamp-9adf (stock 14083, Fourteen's run) a person made one skill, then
 //! 47 s later asked for another ("check the gold price every evening at
 //! six"), and heard "The lamp's agent is busy; ask me again in a minute."
-//! (`made_skill::AGENT_BUSY_TRY`, lamp-tasks' `busy`). The lamp handed its
+//! (`made_skill::AGENT_BUSY_TRY`, pai-tasks' `busy`). The lamp handed its
 //! own queue to the person, and the second ask was lost unless they
 //! remembered it.
 //!
@@ -38,7 +38,7 @@
 //!   only the labels are kept ([`QUEUE_FILE`]), read once at start, said
 //!   and removed ([`told_after_restart`]).
 //!
-//! lamp-tasks stays one at a time (`skill_make`'s `busy`) as the backstop.
+//! pai-tasks stays one at a time (`skill_make`'s `busy`) as the backstop.
 //! A make behind a Harness or one-session task is #7595's, not this one's.
 use serde_json::{Value, json};
 use std::collections::VecDeque;
@@ -52,10 +52,10 @@ pub const WAITS_AT_MOST: Duration = Duration::from_secs(6 * 60);
 /// that never ended (a thread lost) never holds the queue for good.
 pub const RUNS_AT_MOST: Duration = Duration::from_secs(10 * 60);
 /// Where the labels of the makes still waiting are kept for a voice
-/// restart: the voice's own runtime folder (`RuntimeDirectory=lampos-voice`,
+/// restart: the voice's own runtime folder (`RuntimeDirectory=pai-voice`,
 /// 0700, `RuntimeDirectoryPreserve=yes`), as `skill_write_yes`'s
 /// `CODE_AWAITED_FILE`. Labels only, never a request's words.
-pub const QUEUE_FILE: &str = "/run/lampos-voice/make-queue.json";
+pub const QUEUE_FILE: &str = "/run/pai-voice/make-queue.json";
 /// The `make_skill` argument that drops a waiting make, by its id. Not
 /// `cancel`: a clash's `choice` already takes the value `"cancel"`
 /// (`made_clash::CHOICES`), and one word for two things misleads the model.
@@ -116,7 +116,7 @@ pub struct Asker {
     /// The lamp's owner whose line it was (`services::owner_of`), none for
     /// anyone else's: a make with code of its own is put on, or replaces
     /// the owner's skill it clashes with, only on the owner's ask
-    /// (`LAMP_MAKE_NO_ASKS`), and by the time it runs its scope is gone
+    /// (`PAI_MAKE_NO_ASKS`), and by the time it runs its scope is gone
     /// (`make_skill_local::with_asker_kept`).
     pub owner: Option<String>,
     /// The line heard for it (`Thread::heard_in_own_line`, else
@@ -128,7 +128,7 @@ pub struct Asker {
 impl Entry {
     /// The make run now, on this thread, with the line heard and the owner
     /// read at its ask. One that failed with no line of its own to say (a
-    /// brief refused, an unclear ask with `LAMP_MAKE_NO_ASKS`, the part not
+    /// brief refused, an unclear ask with `PAI_MAKE_NO_ASKS`, the part not
     /// running) leaves its [`failed_line`] to be said: no turn tells the
     /// model of it, and the person was told it comes next.
     pub(crate) fn run(self) -> crate::tools::ToolAnswer {
@@ -424,7 +424,7 @@ pub fn cancel(id: &str, speaker: Option<&str>, owner: bool) -> Value {
     match found {
         Some(Ok((request, label))) => {
             eprintln!(
-                "lamp-voice: request {request}: a waiting make was dropped by the person's line: never made"
+                "pai-voice: request {request}: a waiting make was dropped by the person's line: never made"
             );
             json!({
                 "ok": true,
@@ -437,7 +437,7 @@ pub fn cancel(id: &str, speaker: Option<&str>, owner: bool) -> Value {
         }
         Some(Err(label)) => {
             eprintln!(
-                "lamp-voice: a waiting make wasn't dropped: the line isn't its asker's or the owner's"
+                "pai-voice: a waiting make wasn't dropped: the line isn't its asker's or the owner's"
             );
             json!({
                 "ok": false,
@@ -495,7 +495,7 @@ pub fn forget_if(told: &(Value, bool), admitted: Option<&str>) -> usize {
     });
     if dropped > 0 {
         eprintln!(
-            "lamp-voice: {dropped} waiting make(s) dropped with everything about the person who asked: never made"
+            "pai-voice: {dropped} waiting make(s) dropped with everything about the person who asked: never made"
         );
     }
     dropped
@@ -559,7 +559,7 @@ pub fn step(now: Instant, awaited: bool, quiet_began: bool) -> Stepped {
             let keep = !quiet_began && now.saturating_duration_since(entry.at) <= WAITS_AT_MOST;
             if !keep {
                 eprintln!(
-                    "lamp-voice: request {}: a waiting make was dropped ({}): told as not made, never made later",
+                    "pai-voice: request {}: a waiting make was dropped ({}): told as not made, never made later",
                     entry.request,
                     if quiet_began {
                         "the quiet hours began"
@@ -575,7 +575,7 @@ pub fn step(now: Instant, awaited: bool, quiet_began: bool) -> Stepped {
             let overrun = now.saturating_duration_since(slot.at) > RUNS_AT_MOST;
             if overrun {
                 eprintln!(
-                    "lamp-voice: request {}: the make under way held the queue past {} s: let go",
+                    "pai-voice: request {}: the make under way held the queue past {} s: let go",
                     slot.request,
                     RUNS_AT_MOST.as_secs()
                 );
@@ -636,7 +636,7 @@ pub fn keep_labels(path: &std::path::Path, labels: &[String]) {
     }
     let kept = json!({ "labels": labels }).to_string();
     if let Err(error) = crate::thread::write_file(path, &kept) {
-        eprintln!("lamp-voice: the waiting makes' labels aren't kept for a restart: {error}");
+        eprintln!("pai-voice: the waiting makes' labels aren't kept for a restart: {error}");
     }
 }
 
@@ -674,28 +674,28 @@ pub fn told_after_restart(say: fn(String), ready: fn() -> bool) {
         return;
     }
     eprintln!(
-        "lamp-voice: {} make(s) waiting when the voice stopped were never made: told as not made",
+        "pai-voice: {} make(s) waiting when the voice stopped were never made: told as not made",
         left.len()
     );
     let told = std::thread::Builder::new()
-        .name("lamp-voice-make-queue-told".into())
+        .name("pai-voice-make-queue-told".into())
         .spawn(move || {
             let began = Instant::now();
             if ready_within(ready, SAY_READY_WITHIN, SAY_READY_EVERY) {
                 eprintln!(
-                    "lamp-voice: the say service answered {} ms after the start: the makes not made are told",
+                    "pai-voice: the say service answered {} ms after the start: the makes not made are told",
                     began.elapsed().as_millis()
                 );
             } else {
                 eprintln!(
-                    "lamp-voice: the say service didn't answer within {} s of the start: the makes not made are told all the same",
+                    "pai-voice: the say service didn't answer within {} s of the start: the makes not made are told all the same",
                     SAY_READY_WITHIN.as_secs()
                 );
             }
             say(dropped_line(&left));
         });
     if told.is_err() {
-        eprintln!("lamp-voice: the makes not made at the restart couldn't be told: no thread");
+        eprintln!("pai-voice: the makes not made at the restart couldn't be told: no thread");
     }
 }
 
@@ -723,10 +723,10 @@ pub fn start(run: fn(Entry), say: fn(String)) {
         return;
     }
     eprintln!(
-        "lamp-voice: a make asked while another is made waits its turn (at most {MOST_WAITING})"
+        "pai-voice: a make asked while another is made waits its turn (at most {MOST_WAITING})"
     );
     let started = std::thread::Builder::new()
-        .name("lamp-voice-make-queue".into())
+        .name("pai-voice-make-queue".into())
         .spawn(move || {
             let mut was_quiet: Option<bool> = None;
             loop {
@@ -747,10 +747,10 @@ pub fn start(run: fn(Entry), say: fn(String)) {
                 if !stepped.dropped.is_empty() {
                     let line = dropped_line(&stepped.dropped);
                     let told = std::thread::Builder::new()
-                        .name("lamp-voice-make-queue-told".into())
+                        .name("pai-voice-make-queue-told".into())
                         .spawn(move || say(line));
                     if told.is_err() {
-                        eprintln!("lamp-voice: the makes dropped couldn't be told: no thread");
+                        eprintln!("pai-voice: the makes dropped couldn't be told: no thread");
                     }
                 }
                 if let Some(labels) = stepped.keep {
@@ -758,7 +758,7 @@ pub fn start(run: fn(Entry), say: fn(String)) {
                 }
                 if let Some(entry) = stepped.run {
                     eprintln!(
-                        "lamp-voice: request {}: a waiting make begins: the one before it is done",
+                        "pai-voice: request {}: a waiting make begins: the one before it is done",
                         entry.request
                     );
                     run(entry);
@@ -766,7 +766,7 @@ pub fn start(run: fn(Entry), say: fn(String)) {
             }
         });
     if started.is_err() {
-        eprintln!("lamp-voice: the make queue couldn't start: no thread");
+        eprintln!("pai-voice: the make queue couldn't start: no thread");
     }
 }
 

@@ -255,7 +255,7 @@ fn sent_ms(line: &str) -> Option<u64> {
 /// A request's summary of its voice's pieces, `request N VOICE: X of Y
 /// pieces began, … C chars;`: the voice and its characters.
 fn voice_characters(line: &str) -> Option<(String, u64)> {
-    let summary = line.split("lamp-voice second: request ").nth(1)?;
+    let summary = line.split("pai-voice second: request ").nth(1)?;
     if !summary.contains(" pieces began, ") {
         return None;
     }
@@ -458,30 +458,30 @@ mod tests {
         .unwrap()
     }
 
-    /// The journal's own lines, in `journalctl -u lamp-voice -o short-iso`'s
+    /// The journal's own lines, in `journalctl -u pai-voice -o short-iso`'s
     /// shape, two requests on the second route with Nova-3 and one on Flux,
     /// and two of Live's, one held back.
     const JOURNAL: &str = "\
-2026-10-19T20:00:05+0700 lamp-4ace lamp-voice[100]: lamp-voice second: request 1 heard 6 words, the last 210 ms after the line ended
-2026-10-19T20:00:05+0700 lamp-4ace lamp-voice[100]: lamp-voice second: settled=true, speech_final=true, finals cover 1800 of 2400 ms sent, pending=none
-2026-10-19T20:00:06+0700 lamp-4ace lamp-voice[100]: lamp-voice second: request 1 chat round 1 called web_search, the_time
-2026-10-19T20:00:06+0700 lamp-4ace lamp-voice[100]: lamp-voice second: chat answer: its first words or call 812 ms and its end 1430 ms after it was asked; 8000 prompt tokens, 6000 from the cache, 2000 not; 100 completion tokens
-2026-10-19T20:00:07+0700 lamp-4ace lamp-voice[100]: lamp-voice second: request 1 first answer audio 900 ms after its words
-2026-10-19T20:00:08+0700 lamp-4ace lamp-voice[100]: lamp-voice second: request 1 ElevenLabs: 2 of 2 pieces began, 1 on a reused connection, 400 chars; the first piece's first audio byte 300 ms after it went, the slowest 350 ms
-2026-10-19T20:01:00+0700 lamp-4ace lamp-voice[100]: lamp-voice second: request 2 heard 0 words, the last 0 ms after the line ended
-2026-10-19T20:01:00+0700 lamp-4ace lamp-voice[100]: lamp-voice second: settled=false, speech_final=false, finals cover none of 1200 ms sent, pending=none
-2026-10-19T20:30:00+0700 lamp-4ace lamp-voice[200]: lamp-voice second: request 1 heard 4 words, the last 150 ms after the line ended
-2026-10-19T20:30:00+0700 lamp-4ace lamp-voice[200]: lamp-voice second: flux: turns=1, the latest turn ended by EndOfTurn, flux-general-en, settled=true, heard to 2900 of 3000 ms sent
-2026-10-19T20:30:01+0700 lamp-4ace lamp-voice[200]: lamp-voice second: request 1 chat round 1 searched the web in 640 ms
-2026-10-19T20:30:01+0700 lamp-4ace lamp-voice[200]: lamp-voice second: chat answer: its first words or call 700 ms and its end 1200 ms after it was asked; 4000 prompt tokens, 4000 from the cache, 0 not; 50 completion tokens
-2026-10-19T20:30:02+0700 lamp-4ace lamp-voice[200]: lamp-voice second: request 1 first answer audio 800 ms after its words
-2026-10-19T20:30:03+0700 lamp-4ace lamp-voice[200]: lamp-voice second: request 1 ElevenLabs: 1 of 1 pieces began, 0 on a reused connection, 100 chars; the first piece's first audio byte 280 ms after it went, the slowest 280 ms
-2026-10-19T21:00:02+0700 lamp-4ace lamp-voice[300]: lamp-voice provider: request 1: first sound 640 ms after the model said it heard its name
-2026-10-19T21:00:03+0700 lamp-4ace lamp-voice[300]: lamp-voice provider: usage total=Some(1500) prompt=Some(1000) prompt_audio=Some(400) response=Some(500) response_audio=Some(300) thoughts=None cached=None
-2026-10-19T21:00:30+0700 lamp-4ace lamp-voice[300]: lamp-voice provider: request 2: first sound, and the model has not said it heard its name
-2026-10-19T21:00:31+0700 lamp-4ace lamp-voice[300]: lamp-voice provider: request 2: its answer is held back: a busy room, and nothing shows it was called or that anyone is turned to the lamp
-2026-10-19T21:00:31+0700 lamp-4ace lamp-voice[300]: lamp-voice provider: usage total=Some(200) prompt=Some(200) prompt_audio=None response=None response_audio=None thoughts=None cached=None
-2026-10-19T22:00:00+0700 lamp-4ace lamp-voice[300]: lamp-voice provider: request 3 got no answer in 4000 ms; closed as unanswered, connection kept
+2026-10-19T20:00:05+0700 lamp-4ace pai-voice[100]: pai-voice second: request 1 heard 6 words, the last 210 ms after the line ended
+2026-10-19T20:00:05+0700 lamp-4ace pai-voice[100]: pai-voice second: settled=true, speech_final=true, finals cover 1800 of 2400 ms sent, pending=none
+2026-10-19T20:00:06+0700 lamp-4ace pai-voice[100]: pai-voice second: request 1 chat round 1 called web_search, the_time
+2026-10-19T20:00:06+0700 lamp-4ace pai-voice[100]: pai-voice second: chat answer: its first words or call 812 ms and its end 1430 ms after it was asked; 8000 prompt tokens, 6000 from the cache, 2000 not; 100 completion tokens
+2026-10-19T20:00:07+0700 lamp-4ace pai-voice[100]: pai-voice second: request 1 first answer audio 900 ms after its words
+2026-10-19T20:00:08+0700 lamp-4ace pai-voice[100]: pai-voice second: request 1 ElevenLabs: 2 of 2 pieces began, 1 on a reused connection, 400 chars; the first piece's first audio byte 300 ms after it went, the slowest 350 ms
+2026-10-19T20:01:00+0700 lamp-4ace pai-voice[100]: pai-voice second: request 2 heard 0 words, the last 0 ms after the line ended
+2026-10-19T20:01:00+0700 lamp-4ace pai-voice[100]: pai-voice second: settled=false, speech_final=false, finals cover none of 1200 ms sent, pending=none
+2026-10-19T20:30:00+0700 lamp-4ace pai-voice[200]: pai-voice second: request 1 heard 4 words, the last 150 ms after the line ended
+2026-10-19T20:30:00+0700 lamp-4ace pai-voice[200]: pai-voice second: flux: turns=1, the latest turn ended by EndOfTurn, flux-general-en, settled=true, heard to 2900 of 3000 ms sent
+2026-10-19T20:30:01+0700 lamp-4ace pai-voice[200]: pai-voice second: request 1 chat round 1 searched the web in 640 ms
+2026-10-19T20:30:01+0700 lamp-4ace pai-voice[200]: pai-voice second: chat answer: its first words or call 700 ms and its end 1200 ms after it was asked; 4000 prompt tokens, 4000 from the cache, 0 not; 50 completion tokens
+2026-10-19T20:30:02+0700 lamp-4ace pai-voice[200]: pai-voice second: request 1 first answer audio 800 ms after its words
+2026-10-19T20:30:03+0700 lamp-4ace pai-voice[200]: pai-voice second: request 1 ElevenLabs: 1 of 1 pieces began, 0 on a reused connection, 100 chars; the first piece's first audio byte 280 ms after it went, the slowest 280 ms
+2026-10-19T21:00:02+0700 lamp-4ace pai-voice[300]: pai-voice provider: request 1: first sound 640 ms after the model said it heard its name
+2026-10-19T21:00:03+0700 lamp-4ace pai-voice[300]: pai-voice provider: usage total=Some(1500) prompt=Some(1000) prompt_audio=Some(400) response=Some(500) response_audio=Some(300) thoughts=None cached=None
+2026-10-19T21:00:30+0700 lamp-4ace pai-voice[300]: pai-voice provider: request 2: first sound, and the model has not said it heard its name
+2026-10-19T21:00:31+0700 lamp-4ace pai-voice[300]: pai-voice provider: request 2: its answer is held back: a busy room, and nothing shows it was called or that anyone is turned to the lamp
+2026-10-19T21:00:31+0700 lamp-4ace pai-voice[300]: pai-voice provider: usage total=Some(200) prompt=Some(200) prompt_audio=None response=None response_audio=None thoughts=None cached=None
+2026-10-19T22:00:00+0700 lamp-4ace pai-voice[300]: pai-voice provider: request 3 got no answer in 4000 ms; closed as unanswered, connection kept
 ";
 
     fn arms() -> Vec<Arm> {
@@ -551,18 +551,18 @@ mod tests {
     }
 
     /// Tonight's Live arm (19 Oct) had no first-sound lines: Live says them
-    /// only with `LAMP_NAME_SIGNAL`. Its answers judged played count, less
+    /// only with `PAI_NAME_SIGNAL`. Its answers judged played count, less
     /// those held back, and a first sound and a played verdict for one
     /// request count it once.
     #[test]
     fn live_answers_count_from_a_played_verdict_without_the_name_signal() {
         let journal = "\
-2026-10-19T21:00:01+0700 lamp-4ace lamp-voice[300]: lamp-voice provider: request 1: its answer is played: its name was heard close to the lamp
-2026-10-19T21:00:30+0700 lamp-4ace lamp-voice[300]: lamp-voice provider: request 2: its answer is played: a conversation with the lamp is going on
-2026-10-19T21:01:00+0700 lamp-4ace lamp-voice[300]: lamp-voice provider: request 3: its answer is held back: a busy room, and nothing shows it was called or that anyone is turned to the lamp
-2026-10-19T21:01:30+0700 lamp-4ace lamp-voice[300]: lamp-voice provider: request 4: first sound, and the model has not said it heard its name
-2026-10-19T21:01:31+0700 lamp-4ace lamp-voice[300]: lamp-voice provider: request 4: its answer is played: its name was heard close to the lamp
-2026-10-19T21:01:32+0700 lamp-4ace lamp-voice[300]: lamp-voice provider: usage total=Some(100) prompt=Some(100) prompt_audio=None response=None response_audio=None thoughts=None cached=None
+2026-10-19T21:00:01+0700 lamp-4ace pai-voice[300]: pai-voice provider: request 1: its answer is played: its name was heard close to the lamp
+2026-10-19T21:00:30+0700 lamp-4ace pai-voice[300]: pai-voice provider: request 2: its answer is played: a conversation with the lamp is going on
+2026-10-19T21:01:00+0700 lamp-4ace pai-voice[300]: pai-voice provider: request 3: its answer is held back: a busy room, and nothing shows it was called or that anyone is turned to the lamp
+2026-10-19T21:01:30+0700 lamp-4ace pai-voice[300]: pai-voice provider: request 4: first sound, and the model has not said it heard its name
+2026-10-19T21:01:31+0700 lamp-4ace pai-voice[300]: pai-voice provider: request 4: its answer is played: its name was heard close to the lamp
+2026-10-19T21:01:32+0700 lamp-4ace pai-voice[300]: pai-voice provider: usage total=Some(100) prompt=Some(100) prompt_audio=None response=None response_audio=None thoughts=None cached=None
 ";
         let arm = [Arm::parse("live", "21:00", "21:15").unwrap()];
         let table = cost(journal, &arm, &prices(), None).unwrap();
@@ -600,7 +600,7 @@ mod tests {
         let mut journal = String::new();
         let mut line = |second: u32, said: String| {
             journal.push_str(&format!(
-                "2026-10-19T21:{:02}:{:02}+0700 lamp-4ace lamp-voice[300]: lamp-voice provider: {said}\n",
+                "2026-10-19T21:{:02}:{:02}+0700 lamp-4ace pai-voice[300]: pai-voice provider: {said}\n",
                 second / 60,
                 second % 60
             ));
@@ -715,12 +715,12 @@ mod tests {
     #[test]
     fn an_answered_line_with_no_voice_line_is_refused_or_estimated() {
         let journal = "\
-2026-10-19T20:00:05+0700 lamp-4ace lamp-voice[100]: lamp-voice second: request 1 heard 6 words, the last 210 ms after the line ended
-2026-10-19T20:00:06+0700 lamp-4ace lamp-voice[100]: lamp-voice second: chat answer: its first words or call 812 ms and its end 1430 ms after it was asked; 1000 prompt tokens, 0 from the cache, 1000 not; 100 completion tokens
-2026-10-19T20:00:07+0700 lamp-4ace lamp-voice[100]: lamp-voice second: request 1 first answer audio 900 ms after its words
-2026-10-19T20:01:05+0700 lamp-4ace lamp-voice[100]: lamp-voice second: request 2 heard 3 words, the last 200 ms after the line ended
-2026-10-19T20:01:06+0700 lamp-4ace lamp-voice[100]: lamp-voice second: chat answer: its first words or call 700 ms and its end 1100 ms after it was asked; 1000 prompt tokens, 0 from the cache, 1000 not; 100 completion tokens
-2026-10-19T20:01:07+0700 lamp-4ace lamp-voice[100]: lamp-voice second: request 2 first answer audio 850 ms after its words
+2026-10-19T20:00:05+0700 lamp-4ace pai-voice[100]: pai-voice second: request 1 heard 6 words, the last 210 ms after the line ended
+2026-10-19T20:00:06+0700 lamp-4ace pai-voice[100]: pai-voice second: chat answer: its first words or call 812 ms and its end 1430 ms after it was asked; 1000 prompt tokens, 0 from the cache, 1000 not; 100 completion tokens
+2026-10-19T20:00:07+0700 lamp-4ace pai-voice[100]: pai-voice second: request 1 first answer audio 900 ms after its words
+2026-10-19T20:01:05+0700 lamp-4ace pai-voice[100]: pai-voice second: request 2 heard 3 words, the last 200 ms after the line ended
+2026-10-19T20:01:06+0700 lamp-4ace pai-voice[100]: pai-voice second: chat answer: its first words or call 700 ms and its end 1100 ms after it was asked; 1000 prompt tokens, 0 from the cache, 1000 not; 100 completion tokens
+2026-10-19T20:01:07+0700 lamp-4ace pai-voice[100]: pai-voice second: request 2 first answer audio 850 ms after its words
 ";
         let arm = [Arm::parse("deepgram", "20:00", "20:15").unwrap()];
         let refused = cost(journal, &arm, &prices(), None).unwrap_err();
@@ -743,7 +743,7 @@ mod tests {
         // One line with its own summary: only the other's share is estimated.
         let half = journal.replace(
             "request 2 first answer audio 850 ms after its words\n",
-            "request 2 first answer audio 850 ms after its words\n2026-10-19T20:01:08+0700 lamp-4ace lamp-voice[100]: lamp-voice second: request 2 ElevenLabs: 1 of 1 pieces began, 0 on a reused connection, 300 chars; the first piece's first audio byte 280 ms after it went, the slowest 280 ms\n",
+            "request 2 first answer audio 850 ms after its words\n2026-10-19T20:01:08+0700 lamp-4ace pai-voice[100]: pai-voice second: request 2 ElevenLabs: 1 of 1 pieces began, 0 on a reused connection, 300 chars; the first piece's first audio byte 280 ms after it went, the slowest 280 ms\n",
         );
         let table = cost(&half, &arm, &prices(), Some(&four)).unwrap();
         let peak = row(&table, "deepgram", "peak");

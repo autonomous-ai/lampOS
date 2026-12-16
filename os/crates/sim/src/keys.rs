@@ -19,9 +19,9 @@
 //!
 //! The rules (the first builder, 12 Nov): the file is the user's own and mode
 //! 0600 or it is refused with the line that fixes it; an environment variable
-//! overrides the file; an empty value is no key; lamp-sim never writes or logs a
+//! overrides the file; an empty value is no key; pai-sim never writes or logs a
 //! key, and a [`Key`] cannot be printed, only its name, where it came from and its
-//! length. The file rule is lamp-voice's own for its credential files
+//! length. The file rule is pai-voice's own for its credential files
 //! (`crates/voice/src/config.rs` `read_private`): a regular file, no symbolic link,
 //! owned by the user, no group or other bits.
 use std::{
@@ -32,13 +32,15 @@ use std::{
     path::{Path, PathBuf},
 };
 
-/// The prefix of every variable that may hold a key: none of them may reach a part lamp-sim starts.
+/// The prefix of every variable that may hold a key: none of them may reach a part pai-sim starts.
 pub const KEY_VARIABLE_PREFIX: &str = "LAMPOS_VOICE_";
+const LEGACY_RELAY_KEY: &str = "LAMP_RELAY_KEY";
+const LEGACY_RELAY_URL: &str = "LAMP_RELAY_URL";
 
-/// A command for `program` that does not inherit any `LAMPOS_VOICE_*` variable of lamp-sim's own environment. EVERY
-/// process lamp-sim starts is made with this (a test reads the sources and refuses a bare `Command::new`), so a key given by
-/// the environment is read by lamp-sim alone: it is not in any child's `/proc/<pid>/environ`. The variables are
-/// removed from the command, not from lamp-sim's own environment (other threads read that).
+/// A command for `program` that does not inherit any `LAMPOS_VOICE_*` variable of pai-sim's own environment. EVERY
+/// process pai-sim starts is made with this (a test reads the sources and refuses a bare `Command::new`), so a key given by
+/// the environment is read by pai-sim alone: it is not in any child's `/proc/<pid>/environ`. The variables are
+/// removed from the command, not from pai-sim's own environment (other threads read that).
 pub fn command(program: impl AsRef<std::ffi::OsStr>) -> std::process::Command {
     use std::os::unix::ffi::OsStrExt;
     let mut command = std::process::Command::new(program);
@@ -46,6 +48,8 @@ pub fn command(program: impl AsRef<std::ffi::OsStr>) -> std::process::Command {
         if name.as_bytes().starts_with(KEY_VARIABLE_PREFIX.as_bytes())
             || name == RELAY_KEY_VARIABLE
             || name == RELAY_URL_VARIABLE
+            || name == LEGACY_RELAY_KEY
+            || name == LEGACY_RELAY_URL
         {
             command.env_remove(&name);
         }
@@ -55,8 +59,8 @@ pub fn command(program: impl AsRef<std::ffi::OsStr>) -> std::process::Command {
 
 /// The names a team's relay key and address go by in a `.env` and in the environment (the short ones a developer is told);
 /// `LAMPOS_VOICE_RELAY_KEY` and `LAMPOS_VOICE_RELAY_URL` stay as the old aliases.
-pub const RELAY_KEY_VARIABLE: &str = "LAMP_RELAY_KEY";
-pub const RELAY_URL_VARIABLE: &str = "LAMP_RELAY_URL";
+pub const RELAY_KEY_VARIABLE: &str = "PAI_RELAY_KEY";
+pub const RELAY_URL_VARIABLE: &str = "PAI_RELAY_URL";
 
 /// The variables that give key number `at` of [`KEYS`], the one that wins first.
 fn variables(at: usize) -> Vec<&'static str> {
@@ -73,7 +77,7 @@ const FILE_UNDER_CONFIG: &str = "lampos/voice-keys.toml";
 pub const FILE_ENVIRONMENT: &str = "LAMPOS_VOICE_KEYS_FILE";
 /// The file may not be larger than this (it holds four short lines).
 pub(crate) const MOST_FILE_BYTES: u64 = 16 * 1024;
-/// A key may not be longer than this; lamp-voice reads at most 4098 bytes with its newline.
+/// A key may not be longer than this; pai-voice reads at most 4098 bytes with its newline.
 pub(crate) const MOST_KEY_BYTES: usize = 4096;
 
 /// Every key: its table and name in the file, and the variable that overrides it.
@@ -93,7 +97,7 @@ pub const KEYS: [(&str, &str, &str); 8] = [
 pub enum Origin {
     File,
     Environment,
-    /// A `.env` in the folder lamp-sim was started from, or `~/.lampos/.env`.
+    /// A `.env` in the folder pai-sim was started from, or `~/.lampos/.env`.
     DotEnv,
 }
 
@@ -363,14 +367,14 @@ fn parse(bytes: &[u8], path: &Path) -> Result<Vec<Option<String>>, Refusal> {
         let known_group = KEYS.iter().any(|(g, _, _)| g == group);
         let Some(content) = content.as_table().filter(|_| known_group) else {
             return Err(Refusal(format!(
-                "{shown}: an unknown table{}: lamp-sim knows only [main], [own] and [relay]",
+                "{shown}: an unknown table{}: pai-sim knows only [main], [own] and [relay]",
                 line_with(group)
             )));
         };
         for (name, value) in content {
             let Some(at) = KEYS.iter().position(|(g, n, _)| g == group && n == name) else {
                 return Err(Refusal(format!(
-                    "{shown}: an unknown key{} of [{group}]: lamp-sim knows {}",
+                    "{shown}: an unknown key{} of [{group}]: pai-sim knows {}",
                     line_with(name),
                     KEYS.iter()
                         .map(|(g, n, _)| format!("{g}.{n}"))
@@ -401,7 +405,7 @@ fn parse(bytes: &[u8], path: &Path) -> Result<Vec<Option<String>>, Refusal> {
     Ok(found)
 }
 
-/// One value as a key's text: the trailing line end taken off (lamp-voice does
+/// One value as a key's text: the trailing line end taken off (pai-voice does
 /// the same to a credential file), empty is none, a control character inside or
 /// too long is refused by the key's name.
 pub(crate) fn text_of(name: &str, from: &str, raw: &str) -> Result<Option<String>, Refusal> {
@@ -422,7 +426,7 @@ pub(crate) fn text_of(name: &str, from: &str, raw: &str) -> Result<Option<String
     Ok(Some(value.to_owned()))
 }
 
-/// The `.env` files looked at, the first winning: the one in the folder lamp-sim was started from, then
+/// The `.env` files looked at, the first winning: the one in the folder pai-sim was started from, then
 /// `~/.lampos/.env`.
 pub fn dotenv_paths(environment: &dyn Fn(&str) -> Option<OsString>) -> Vec<PathBuf> {
     let mut paths = Vec::new();
@@ -443,7 +447,7 @@ pub fn dotenv_paths(environment: &dyn Fn(&str) -> Option<OsString>) -> Vec<PathB
 fn from_dotenv(path: &Path) -> Vec<Option<String>> {
     let none = || vec![None; KEYS.len()];
     let skip = |why: &str| {
-        eprintln!("lamp-sim: {} skipped ({why})", path.display());
+        eprintln!("pai-sim: {} skipped ({why})", path.display());
         none()
     };
     let opened = fs::OpenOptions::new()
@@ -515,12 +519,12 @@ fn from_dotenv(path: &Path) -> Vec<Option<String>> {
             .is_ok()
         {
             eprintln!(
-                "lamp-sim: {} was readable by others; now mode 600",
+                "pai-sim: {} was readable by others; now mode 600",
                 path.display()
             );
         } else {
             eprintln!(
-                "lamp-sim: {} can be read by others; run: chmod 600 {}",
+                "pai-sim: {} can be read by others; run: chmod 600 {}",
                 path.display(),
                 path.display()
             );
@@ -601,7 +605,7 @@ pub fn load_in(
     for (key, url) in [(1, 2), (6, 7)] {
         if keys[key].is_some() && keys[url].is_some() && places[key] != places[url] {
             eprintln!(
-                "lamp-sim: the address {} ({}) is ignored: a key is sent only to an address from its own place",
+                "pai-sim: the address {} ({}) is ignored: a key is sent only to an address from its own place",
                 variables(url)[0],
                 keys[url]
                     .as_ref()
@@ -624,7 +628,7 @@ pub fn load_in(
     })
 }
 
-/// `lamp-sim voice-keys`: one line for the file and one per key, set (file or
+/// `pai-sim voice-keys`: one line for the file and one per key, set (file or
 /// environment) or not set, never a value. Returns the text and the exit code:
 /// 0, or 2 with the refusal when the file is not acceptable.
 pub fn report(environment: &dyn Fn(&str) -> Option<OsString>) -> (String, i32) {
@@ -640,7 +644,7 @@ pub fn report(environment: &dyn Fn(&str) -> Option<OsString>) -> (String, i32) {
                 None => "keys file: no home folder is known (set HOME or LAMPOS_VOICE_KEYS_FILE)\n"
                     .to_owned(),
             };
-            // native-sim.sh looks for this line: a lamp-sim without it does not read a .env, so its hint is `keys set`.
+            // native-sim.sh looks for this line: a pai-sim without it does not read a .env, so its hint is `keys set`.
             out.push_str(".env: read from the folder you start in, then ~/.lampos/.env\n");
             for (group, name, key) in keys.each() {
                 match key {
@@ -650,7 +654,7 @@ pub fn report(environment: &dyn Fn(&str) -> Option<OsString>) -> (String, i32) {
             }
             (out, 0)
         }
-        Err(refusal) => (format!("lamp-sim: {refusal}\n"), 2),
+        Err(refusal) => (format!("pai-sim: {refusal}\n"), 2),
     }
 }
 
@@ -902,7 +906,7 @@ mod tests {
             let refusal = load(&no_environment, Some(&path)).unwrap_err().0;
             assert!(refusal.contains(shown), "{refusal}");
             assert!(
-                refusal.contains("unknown") && refusal.contains("lamp-sim knows"),
+                refusal.contains("unknown") && refusal.contains("pai-sim knows"),
                 "{refusal}"
             );
             assert!(
@@ -1024,6 +1028,10 @@ mod tests {
             .env("LSM_KEYS_PROBE_OUT", &out)
             .env("LAMPOS_VOICE_GEMINI_KEY", "test-key-not-real-fence")
             .env("LAMPOS_VOICE_OTHER", "test-other-not-real-fence")
+            .env(LEGACY_RELAY_KEY, "test-legacy-relay")
+            .env(LEGACY_RELAY_URL, "test-legacy-url")
+            .env(RELAY_KEY_VARIABLE, "test-current-relay")
+            .env(RELAY_URL_VARIABLE, "test-current-url")
             .env("SOME_OTHER_NAME", "stays")
             .status()
             .unwrap();
@@ -1037,13 +1045,17 @@ mod tests {
             "LAMPOS_VOICE_",
             "test-key-not-real-fence",
             "test-other-not-real-fence",
+            LEGACY_RELAY_KEY,
+            LEGACY_RELAY_URL,
+            RELAY_KEY_VARIABLE,
+            RELAY_URL_VARIABLE,
         ] {
             assert!(!seen.contains(gone), "{gone} reached a part:\n{seen}");
         }
         let _ = fs::remove_dir_all(&dir);
     }
 
-    /// Every process lamp-sim starts goes through [`command`]: no source file but this one calls `Command::new` outside
+    /// Every process pai-sim starts goes through [`command`]: no source file but this one calls `Command::new` outside
     /// its tests, so a new spawn cannot forget the fence.
     #[test]
     fn no_part_is_started_without_the_fence() {
@@ -1117,13 +1129,13 @@ mod tests {
         let here = dotenv(
             &dir,
             "here.env",
-            "# a comment\nOTHER=1\nexport LAMP_RELAY_KEY=\"test-key-not-real-here\"\nLAMP_RELAY_URL='https://test-not-real.invalid/r'\n",
+            "# a comment\nOTHER=1\nexport PAI_RELAY_KEY=\"test-key-not-real-here\"\nPAI_RELAY_URL='https://test-not-real.invalid/r'\n",
             0o600,
         );
         let home = dotenv(
             &dir,
             "home.env",
-            "LAMP_RELAY_KEY=test-key-not-real-home\n",
+            "PAI_RELAY_KEY=test-key-not-real-home\n",
             0o600,
         );
         let both = [here.clone(), home.clone()];
@@ -1145,7 +1157,7 @@ mod tests {
             "test-key-not-real-home"
         );
         // A variable wins over the .env, the short name over the old one, and the old one works alone.
-        let set = with(&[("LAMP_RELAY_KEY", "test-key-not-real-exported")]);
+        let set = with(&[("PAI_RELAY_KEY", "test-key-not-real-exported")]);
         let keys = load_in(&set, None, &both).unwrap();
         let key = keys.relay.as_ref().unwrap();
         assert_eq!(
@@ -1159,7 +1171,7 @@ mod tests {
         );
         let both_set = with(&[
             ("LAMPOS_VOICE_RELAY_KEY", "test-key-not-real-old"),
-            ("LAMP_RELAY_KEY", "test-key-not-real-exported"),
+            ("PAI_RELAY_KEY", "test-key-not-real-exported"),
         ]);
         assert_eq!(
             load_in(&both_set, None, &[])
@@ -1185,7 +1197,7 @@ mod tests {
         let loose = dotenv(
             &dir,
             "loose.env",
-            "LAMP_RELAY_KEY=test-key-not-real-loose # team\n",
+            "PAI_RELAY_KEY=test-key-not-real-loose # team\n",
             0o644,
         );
         let other = dotenv(&dir, "other.env", "DATABASE_URL=postgres://x\n", 0o644);
@@ -1196,7 +1208,7 @@ mod tests {
         let link = dir.join("link.env");
         let _ = fs::remove_file(&link);
         symlink(&loose, &link).unwrap();
-        let set = with(&[("LAMP_RELAY_KEY", "test-key-not-real-exported")]);
+        let set = with(&[("PAI_RELAY_KEY", "test-key-not-real-exported")]);
         let keys = load_in(&set, None, std::slice::from_ref(&link)).unwrap();
         assert_eq!(keys.relay.unwrap().expose(), "test-key-not-real-exported");
         assert!(
@@ -1209,7 +1221,7 @@ mod tests {
         let both = dotenv(
             &dir,
             "both.env",
-            "LAMP_RELAY_KEY=test-key-not-real-short\nLAMPOS_VOICE_RELAY_KEY=test-key-not-real-old\n",
+            "PAI_RELAY_KEY=test-key-not-real-short\nLAMPOS_VOICE_RELAY_KEY=test-key-not-real-old\n",
             0o600,
         );
         assert_eq!(
@@ -1220,7 +1232,7 @@ mod tests {
                 .expose(),
             "test-key-not-real-short"
         );
-        let empty = dotenv(&dir, "empty.env", "LAMP_RELAY_KEY=\n", 0o600);
+        let empty = dotenv(&dir, "empty.env", "PAI_RELAY_KEY=\n", 0o600);
         assert!(
             load_in(&no_environment, None, &[empty])
                 .unwrap()
@@ -1236,16 +1248,16 @@ mod tests {
         let env = dotenv(
             &dir,
             "u.env",
-            "LAMP_RELAY_URL=https://elsewhere.invalid/ai\n",
+            "PAI_RELAY_URL=https://elsewhere.invalid/ai\n",
             0o600,
         );
-        let set = with(&[("LAMP_RELAY_KEY", "test-key-not-real-exported")]);
+        let set = with(&[("PAI_RELAY_KEY", "test-key-not-real-exported")]);
         let keys = load_in(&set, None, std::slice::from_ref(&env)).unwrap();
         assert!(keys.relay.is_some() && keys.relay_url.is_none());
         let both = dotenv(
             &dir,
             "b.env",
-            "LAMP_RELAY_KEY=test-key-not-real-b\nLAMP_RELAY_URL=https://b.invalid/ai\n",
+            "PAI_RELAY_KEY=test-key-not-real-b\nPAI_RELAY_URL=https://b.invalid/ai\n",
             0o600,
         );
         assert!(
@@ -1255,8 +1267,8 @@ mod tests {
                 .is_some()
         );
         let set = with(&[
-            ("LAMP_RELAY_KEY", "test-key-not-real-x"),
-            ("LAMP_RELAY_URL", "https://x.invalid/ai"),
+            ("PAI_RELAY_KEY", "test-key-not-real-x"),
+            ("PAI_RELAY_URL", "https://x.invalid/ai"),
         ]);
         assert!(load_in(&set, None, &[]).unwrap().relay_url.is_some());
     }

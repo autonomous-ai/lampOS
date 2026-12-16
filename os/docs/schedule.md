@@ -3,7 +3,7 @@
 ## Calling Schedule
 
 When enabled, Schedule answers both `call.sock` and the private bus service
-`schedule/call` (`lamp_msgs/ScheduleCall`). Actions and cloud (lampos) and
+`schedule/call` (`pai_msgs/ScheduleCall`). Actions and cloud (pai) and
 voice (root) send the same JSON object on either path. The reply body keeps
 the socket's exact answer, including refusals and uncertain outcomes. Both
 paths share one store queue, the same guards and the same size bounds.
@@ -238,15 +238,15 @@ required integration limit, not a measured device result.
 
 ## What exists and what we take
 
-`lamp-schedule` owns a private, durable list of timers and reminders. It resolves
+`pai-schedule` owns a private, durable list of timers and reminders. It resolves
 times, retains due occurrences, and serves guarded local requests. The executable
 does nothing unless started with `--enable`. Actions exposes its seven tools only
-with `LAMP_SCHEDULE_TOOLS=on`; Voice declares/routes them with the same exact
-switch. Voice's separate `LAMP_SCHEDULE_SPEAK=on` consumer (or `skill`;
+with `PAI_SCHEDULE_TOOLS=on`; Voice declares/routes them with the same exact
+switch. Voice's separate `PAI_SCHEDULE_SPEAK=on` consumer (or `skill`;
 `reminders::speaks`) may speak due work under the final Voice owner. Both
 additions are off unless explicitly set; the product's units set both
-(`LAMP_SCHEDULE_TOOLS=on` in lamp-actions' and lamp-voice's,
-`LAMP_SCHEDULE_SPEAK=skill` in lamp-voice's).
+(`PAI_SCHEDULE_TOOLS=on` in pai-actions' and pai-voice's,
+`PAI_SCHEDULE_SPEAK=skill` in pai-voice's).
 
 The product references were reviewed on 2026-10-14. Apple's
 [HomePod guide](https://support.apple.com/en-nz/guide/homepod/apd82db5cb0d/homepod)
@@ -292,26 +292,26 @@ The disabled command returns an `enabled:false` JSON line and exits without
 opening a store, socket, bus publisher, or worker:
 
 ```sh
-lamp-schedule serve
+pai-schedule serve
 ```
 
 An enabled Linux example is below, with example paths for a service user. The
-product's unit (`deploy/product/lamp-schedule.service`) runs it as `lampos`
-with `--enable --dir /var/lib/lampos-schedule/store --socket
-/run/lampos-schedule/call.sock --zone ${LAMP_ZONE} --bus-root /run/lampos-bus
+product's unit (`deploy/product/pai-schedule.service`) runs it as `pai`
+with `--enable --dir /var/lib/pai-schedule/store --socket
+/run/pai-schedule/call.sock --zone ${PAI_ZONE} --bus-root /run/pai-bus
 --kernel-clock`, both folders made 0700 by systemd (`StateDirectory`,
 `RuntimeDirectory`). All paths supplied here are absolute.
 
 ```sh
-lamp-schedule serve --enable \
+pai-schedule serve --enable \
   --dir /home/lamp/.local/state/lampOS/schedule \
   --socket /home/lamp/.local/state/lampOS/schedule-socket/call.sock \
-  --bus-root /run/user/1000/lamp-bus \
+  --bus-root /run/user/1000/pai-bus \
   --zone Asia/Ho_Chi_Minh
 ```
 
 `--zone` takes an IANA name or `system` (#820): the zone the lamp's setup
-last pointed `/etc/localtime` at, read through `lamp-local-time` as the other
+last pointed `/etc/localtime` at, read through `pai-local-time` as the other
 parts read it, and named again at each request, so a re-setup to another zone
 is followed without a restart (one line says the change). A later system zone
 that names none keeps the last that did.
@@ -321,7 +321,7 @@ A zone this build's bundled time zone rules don't know (a newer tzdb's name in
 system's zone when it names one it knows, followed as with `--zone system`.
 Setup links `/etc/localtime` to the same name it writes to `zone.env`, so the
 system's zone is usually unknown too, and the fallback is then the fixed
-offset `zone.env` also holds, `LAMP_UTC_OFFSET_MINUTES` (read from the unit's
+offset `zone.env` also holds, `PAI_UTC_OFFSET_MINUTES` (read from the unit's
 environment): `Etc/GMT+3` for -180, so "remind me at 7" rings at 07:00 at the
 lamp. It is the offset when setup ran, so it can be an hour off across summer
 time, never more. With no offset stored, or one that is not whole hours (no
@@ -341,7 +341,7 @@ this build doesn't know, or whose offset newer zone rules gave, is kept unread
 (`tests/it/runtime.rs`).
 
 `--dir`, `--socket`, and `--zone` are required when enabled. `--bus-root` defaults
-to `/run/lampos-bus` if omitted; supplying it explicitly
+to `/run/pai-bus` if omitted; supplying it explicitly
 makes the intended bus clear. The store and socket each need an existing parent;
 the service can create their final private directory. The socket path is at
 most 103 bytes. The store directory must be owned by the effective service user
@@ -355,7 +355,7 @@ On Linux, the default boot identity comes from
 `/run/systemd/timesync/synchronized` is a file, or when the operator explicitly
 passes `--trust-clock`. With `--kernel-clock` it is also trusted when the
 kernel says a time client has set it (`adjtimex`, as `timedatectl`'s
-`NTPSynchronized` and `lamp-health --clock kernel`): the real board keeps its
+`NTPSynchronized` and `pai-health --clock kernel`): the real board keeps its
 clock with chrony and has no timesyncd marker (lamp-75c9, 2026-10-16), so
 without it a lamp needs `--trust-clock`, which also trusts a clock never set
 (#830, [offline.md](offline.md)). This is evidence compatible with the existing Health
@@ -366,7 +366,7 @@ Other development hosts require `--boot-id`. A host-only example, using fresh
 test directories, is:
 
 ```sh
-lamp-schedule serve --enable \
+pai-schedule serve --enable \
   --dir /tmp/lamp-schedule-host-state \
   --socket /tmp/lamp-schedule-host-socket/call.sock \
   --bus-root /tmp/lamp-schedule-host-bus \
@@ -391,8 +391,8 @@ Reminder text and the most recent request are private plaintext in this store;
 they are not encrypted. File permissions do not defend against another hostile
 process with the same UID.
 
-The product's reset plan lists this store (`/var/lib/lampos-schedule/store`)
-and Voice's delivery folder (`/var/lib/lampOS/voice/schedule-delivery`)
+The product's reset plan lists this store (`/var/lib/pai-schedule/store`)
+and Voice's delivery folder (`/var/lib/pai/voice/schedule-delivery`)
 (`crates/setup/fixtures/reset-plan-product.json`, embedded by install), so a
 factory reset wipes them. The store contains personal reminder text, each
 person's own: every item keeps who set it, and a voice line hears only its
@@ -455,7 +455,7 @@ engine's stored items; they do not change a shared digest or wire shape.
 A numeric JSON `schema` newer than `1` is recognized before decoding its items.
 The owner closes SQLite, renames the complete database without replacing any
 existing file to `schedule.sqlite3.newer-<schema>-<unix seconds>` (as
-lamp-tasks names its own, so a reader can tell the newest), and syncs the
+pai-tasks names its own, so a reader can tell the newest), and syncs the
 directory before creating the replacement database. It holds the directory
 lock throughout. It then commits an empty schema-1 state and writes one journal
 line naming the newer schema and retained file. The empty state **keeps the
@@ -483,7 +483,7 @@ start, and a crash between the rename and that line leaves none. So health
 says it too, from the file itself: while a `schedule.sqlite3.newer-*` file is
 in Schedule's folder, its `schedule` diagnostic is a warning, "Schedule set
 aside a store from a newer build; its reminders will not sound", with
-`set_aside` naming the newest one (by its trailing seconds), as lamp-tasks'
+`set_aside` naming the newest one (by its trailing seconds), as pai-tasks'
 health does for its own (#1554). The folder is listed each time the diagnostic is
 published: once a second (`REPORT_EVERY`), and again at each change of
 revision or readiness, and a folder that can't be listed says nothing rather
@@ -615,7 +615,7 @@ time off, only the newest missed one is due, marked late, as for daily ones.
 was taken for the wellbeing nudges and turned them off, and "cancel my
 drink water reminder" got words and no call): `cancel_reminder`'s
 description names those phrases and says a reminder the person set is never
-`wellbeing_nudges`. It takes `text` when no id is known: lamp-actions reads
+`wellbeing_nudges`. It takes `text` when no id is known: pai-actions reads
 the line's own list (`list_set`, every page up to eight) and cancels the one
 item whose text holds the words by its id, the same guarded `Cancel`. Two or
 more that match are named back (`"cancelled": false`, `matches`) for the
@@ -773,7 +773,7 @@ are now dropped, never said, above.) So:
   so no `schema` bump: a store from before it loads with none, an entry this
   build can't read is dropped (not the store), and an older build drops the
   record on its next save. Factory reset wipes it with the store
-  (`/var/lib/lampos-schedule/store` in the reset plan).
+  (`/var/lib/pai-schedule/store` in the reset plan).
 - **A late one waits to be noticed.** One said later than `SAID_LATE_MS`
   (10 min) after it was due, or late by an unknown amount, is kept as
   `waiting_for_answer` until someone answers a line after it, or
@@ -944,7 +944,7 @@ end-to-end audio, or a person hearing the reminder.
 
 ## Bus and diagnostics
 
-`schedule/due` is `lamp_msgs/ScheduleDue` version 1, **Latest**, with a 1-second
+`schedule/due` is `pai_msgs/ScheduleDue` version 1, **Latest**, with a 1-second
 period and a 3-second lifespan. The owner also publishes on revision and
 readiness changes. The period is `runtime::REPORT_EVERY`, given as
 `Config::report_every`; tests give 50 ms, so a test that reads the report
@@ -971,8 +971,8 @@ is no bus acknowledgement topic: completion is a guarded private `ack` request.
 ## Proposed model tools
 
 The six proposals, and `move_reminder` (#8840), are now implemented in Actions' optional adapter and Voice's
-declaration/routing gate. Enable `LAMP_SCHEDULE_TOOLS=on` in both processes and
-provide Voice's existing `LAMP_ACTIONS_DIR`. The executable provider declarations
+declaration/routing gate. Enable `PAI_SCHEDULE_TOOLS=on` in both processes and
+provide Voice's existing `PAI_ACTIONS_DIR`. The executable provider declarations
 are in [`actions/src/schedule.rs`](../crates/actions/src/schedule.rs):
 
 | Tool | Required arguments | Optional arguments | Schedule operation |
@@ -983,7 +983,7 @@ are in [`actions/src/schedule.rs`](../crates/actions/src/schedule.rs):
 | `list_reminders` | none (empty object allowed) | `pending_only` (default false), `after_id` (default 0) | `ListSet` with the line's `asker`, at most eight source items per page, only the line's own, and the room's (set by no one) |
 | `cancel_reminder` | `id`, or `text` | none | `Cancel` of the selected whole item/series, only the line's own or the room's; by `text`, the one item whose text holds the words (case and edge spaces aside), resolved from the line's own list, else the matches named and nothing cancelled |
 | `snooze_reminder` | `id`, `seconds` | none | `Get` then `Snooze` of the exact pending delivery, or of a one-time one said within two minutes (its said delivery, from `ListSet`'s `said`), only the line's own or the room's |
-| `move_reminder` (#8840) | `time`, and `id` or `text` | `day` (a one-time reminder only) | The one reminder named, resolved from the line's own list as a cancel by `text` is: `Set` again with its words at `time`, keeping how it repeats (daily stays `Daily`, weekly keeps its weekday, once stays `At`), its zone, and for a one-time one moved with no `day` its own date; as the mover's, or as the room's when the old one was the room's (`list_set`'s `set_by_room`); then `Cancel` of the old one. Never neither: a failed `Set` changes nothing. A failed `Cancel` leaves both, told as not moved with `old_kept`, `old_id` and the new `id`. A `Set` whose reply is lost (`uncertain`) is told as uncertain with no `old_id`, so both may then be set, as when lamp-actions stops between the two. Several or none matching: named, nothing moves. A timer, or an `every` series, is not moved by clock: told so, nothing changes. A new id, not the old one: there is no edit op in lamp-schedule, so a store an older build reads is the same |
+| `move_reminder` (#8840) | `time`, and `id` or `text` | `day` (a one-time reminder only) | The one reminder named, resolved from the line's own list as a cancel by `text` is: `Set` again with its words at `time`, keeping how it repeats (daily stays `Daily`, weekly keeps its weekday, once stays `At`), its zone, and for a one-time one moved with no `day` its own date; as the mover's, or as the room's when the old one was the room's (`list_set`'s `set_by_room`); then `Cancel` of the old one. Never neither: a failed `Set` changes nothing. A failed `Cancel` leaves both, told as not moved with `old_kept`, `old_id` and the new `id`. A `Set` whose reply is lost (`uncertain`) is told as uncertain with no `old_id`, so both may then be set, as when pai-actions stops between the two. Several or none matching: named, nothing moves. A timer, or an `every` series, is not moved by clock: told so, nothing changes. A new id, not the old one: there is no edit op in pai-schedule, so a store an older build reads is the same |
 
 Text is 1–300 UTF-8 bytes, nonblank and without controls. Seconds are whole
 integers from 1 through 31,536,000. `time` is exact `HH:MM`; `day` is `today`,
@@ -1007,21 +1007,21 @@ at 16714 (Fifth's gate, 29 Nov 07:01) "Actually, make it ten." listed the
 timers, cancelled the five-minute one, and had its `set_timer` held, so
 no timer was left. A cancel or a move after a held set of the same
 request is held too, so a change runs whole or not at all. A freed set
-still goes to the Policy's gate (`LAMP_POLICY_HOLDS_ACTIONS`), and a held
+still goes to the Policy's gate (`PAI_POLICY_HOLDS_ACTIONS`), and a held
 schedule call ends its request with no reply of the model's: in silence
 when nothing changed, or with "I cancelled the old one, but didn't set
 the new one." when a set was held after its cancel ran and nothing
 replaced it (#9003). A move that moved is its own replacement, so a set
-held after one ends the request in silence. `move_reminder` does both halves in lamp-actions, in
+held after one ends the request in silence. `move_reminder` does both halves in pai-actions, in
 that order, so a move never depends on the model chaining a cancel and a
-set. With `LAMP_POLICY_HOLDS_ACTIONS=on` (off in the product), the Policy
+set. With `PAI_POLICY_HOLDS_ACTIONS=on` (off in the product), the Policy
 holds it as a set: it runs on a reply to the lamp ("4:30" to the lamp's
 "What time?"). So does `cancel_reminder` now ("cancel it", said back to
 the lamp): the first builder's ruling on #8840, from the product owner's
 base that every line in the 20 s after the lamp's words is answered,
-replaces Fourth's on #1054. With `LAMP_TIMER_ASKS_HOW_LONG`, a move whose words give no time is
+replaces Fourth's on #1054. With `PAI_TIMER_ASKS_HOW_LONG`, a move whose words give no time is
 asked "What time?", as a set is. The creator's linked record
-(`LAMP_SERVICE_RECORDS_REMINDERS`) follows it: the old one dismissed, the
+(`PAI_SERVICE_RECORDS_REMINDERS`) follows it: the old one dismissed, the
 new one set. Tests: `move_by_text_keeps_the_repeat_and_changes_only_the_time`,
 `a_one_time_reminder_moved_with_no_day_stays_on_its_date`,
 `a_weekly_reminder_moved_by_id_keeps_its_weekday_and_zone`,
@@ -1138,7 +1138,7 @@ and `kept::each_kept_state_reads_with_its_items` (`crates/schedule/tests/it`),
 `an_older_schedule_is_listed_without_set_times` and
 `list_reminders_is_described_for_questions_about_reminders`
 (`crates/actions/tests/it/schedule.rs`). The wording is measured with
-`lamp-voice probe-reminders` ([second-voice.md](second-voice.md)).
+`pai-voice probe-reminders` ([second-voice.md](second-voice.md)).
 
 **Reminders already said are answered from the list too (29e7, 2 Nov).**
 `list_reminders` returns `said_recently` beside `items`: the line's said
@@ -1217,7 +1217,7 @@ dropping the field (its items then are no one's: the room's, heard on every line
 - **The reader** is the line's person as memory's reads take it
   (`ScopeLease::scope`): a one-face line reads the room's, so it is not
   "theirs" for listing; a held gap reads nothing of theirs. With
-  `LAMP_ONE_FACE_REMINDERS=on` (on in the product, the memory owner's call
+  `PAI_ONE_FACE_REMINDERS=on` (on in the product, the memory owner's call
   on 4 Nov), a one-face line's `list_reminders`, `cancel_reminder` and
   `snooze_reminder` read as the person its keep goes to
   (`ScopeLease::kept_by_one_face`, `schedule_whose::one_face_reader`): their
@@ -1277,14 +1277,14 @@ dropping the field (its items then are no one's: the room's, heard on every line
 - **The app is the owner's view.** `schedule.list` and `schedule.cancel`
   (`Adapter::call_plain`, `Adapter::call`) send no asker and see every
   item, as before: the app is the owner's, over the lamp's own account
-  channel. That route is lamp-cloud's, always open (#6851).
+  channel. That route is pai-cloud's, always open (#6851).
 - **A forget takes them too.** A person's "forget everything about me"
   that emptied their memory cancels every reminder they set
   (`Request::Forget`, the executive's own `schedule_forget` op, which no
   model call can name), and the answer says `reminders: {"cancelled": n}`,
   or that they could not go. The app's `face.remove` with `entirely`
   cancels them for each of the memory ids it forgets, with the schedule
-  given to lamp-cloud; without it they stay and
+  given to pai-cloud; without it they stay and
   the answer is as before, with no `reminders`. The reminders are cancelled, not kept as no
   one's: kept, they would turn up on every line, as the room's. A factory reset
   already wipes the store.
@@ -1355,8 +1355,8 @@ delivery. The owner resolves the date and returns the
 actual local deadline. If Schedule cannot commit, the lamp must say it cannot
 set the reminder just now; it must not give a success confirmation anyway.
 
-Actions uses `LAMP_SCHEDULE_SOCKET` (default
-`/run/lampos-schedule/call.sock` when enabled). One tool call has one absolute
+Actions uses `PAI_SCHEDULE_SOCKET` (default
+`/run/pai-schedule/call.sock` when enabled). One tool call has one absolute
 1,250 ms deadline across every Status/Get/mutation hop. Voice gives its new
 Schedule-only call 1,500 ms; ordinary tool transport keeps its old behavior.
 The healthy local target is 250 ms, measured separately from model/audio delay.
@@ -1376,7 +1376,7 @@ published by Actions. The schemas, service timing, gates and deadlines stay
 the same. It adds no network or storage operation; the healthy local tool-call
 target remains 250 ms, separate from provider and audio latency.
 
-First installs the follow-up's native CI `lamp-actions` binary while retaining
+First installs the follow-up's native CI `pai-actions` binary while retaining
 the current lamp-owned settings, character, Schedule store and Voice delivery
 ledger. Use the existing Task 31 off-minute procedure. After restoring the
 enabled settings, restart Actions before Voice so its next provider session
@@ -1434,12 +1434,12 @@ Nov the gates' timer asks said `calls=none`): its own name set off by a stop
 the lamp, its name heard as another word ("Hey, Lynn, remind me …"). A line
 said to a person ("Hey, Anna, remind me …") is read as said.
 
-### A length or time not heard is asked (`LAMP_TIMER_ASKS_HOW_LONG`)
+### A length or time not heard is asked (`PAI_TIMER_ASKS_HOW_LONG`)
 
 In gate 1126 (lamp-52e6, 21 Nov, #8182) the core timer line asked for one
 minute; speech to text kept its words but lost the number and the unit, the
 model set a ten-minute timer on its own, and the lamp said when it would
-ring. lamp-actions' descriptions always ask. The voice's refusal is behind `LAMP_TIMER_ASKS_HOW_LONG=on` (`pai_actions::schedule::ASKS_HOW_LONG_SWITCH`, off unless set; on in the product's lamp-voice unit):
+ring. pai-actions' descriptions always ask. The voice's refusal is behind `PAI_TIMER_ASKS_HOW_LONG=on` (`pai_actions::schedule::ASKS_HOW_LONG_SWITCH`, off unless set; on in the product's pai-voice unit):
 
 - **The descriptions say so.** `set_timer` says that when the person's words
   give no length it sets nothing and asks only "For how long?", then sets it
@@ -1485,19 +1485,19 @@ ring. lamp-actions' descriptions always ask. The voice's refusal is behind `LAMP
   either, even when the question named one: "Want another timer?" → "Set
   another timer." asks "For how long?" (Sixth's P3 on #8321). A typed text, a line whose words are
   not known, and an owner's language other than English check nothing.
-  Because the refusal is an error, `LAMP_SECOND_SAY_WITH_CALL`'s at-once line
+  Because the refusal is an error, `PAI_SECOND_SAY_WITH_CALL`'s at-once line
   never says "Timer set." for it (`second_provider::timer_line` needs a
   committed answer). The schedule ask forces a call only on a line with
   its time, which passes.
 
 Test: `a_timer_whose_length_was_not_heard_asks_and_sets_nothing`
-(lamp-voice `tools.rs`: no length asks and sets nothing, "one minute" sets
+(pai-voice `tools.rs`: no length asks and sets nothing, "one minute" sets
 60 s, "ten minutes" 600 s),
 `a_reply_to_the_lamps_question_is_set_from_the_line_that_gave_the_time`
-(lamp-voice `tools.rs`),
+(pai-voice `tools.rs`),
 `the_lines_the_lamps_questions_answered_are_the_run_back_within_its_bound`
-(lamp-voice `thread.rs`) and
-`set_timer_and_set_reminder_say_to_ask_only_with_the_switch` (lamp-actions).
+(pai-voice `thread.rs`) and
+`set_timer_and_set_reminder_say_to_ask_only_with_the_switch` (pai-actions).
 Lamp check owed: 10 timer lines with the length cut from the clip all ask,
 10 whole ones set what was said, and a reply to the lamp's own question
 (its label, or morning or evening) is set, from the journal.
@@ -1547,11 +1547,11 @@ receipts, interruption, process restart, privacy changes, and the chosen
 consumer's persistent deduplication. The implementation below adds Voice and
 Actions only; installation and on-lamp qualification remain First's work.
 
-### Reminder rows in the person's memory (`LAMP_SERVICE_RECORDS_REMINDERS`)
+### Reminder rows in the person's memory (`PAI_SERVICE_RECORDS_REMINDERS`)
 
 The linked-service memory plan, slice 6, on in the product (the product
 owner's rule of 18 Nov, everything on by default). Off unless
-`LAMP_SERVICE_RECORDS_REMINDERS=on` beside `LAMP_SERVICE_RECORDS=on`, on the
+`PAI_SERVICE_RECORDS_REMINDERS=on` beside `PAI_SERVICE_RECORDS=on`, on the
 second route only (`voice/src/service_records/reminder_rows.rs`). The
 Schedule itself is unchanged: the voice writes the rows, through its linked
 outbox ([memory-days.md](memory-days.md)), and no Schedule request is added.
@@ -1564,14 +1564,14 @@ outbox ([memory-days.md](memory-days.md)), and no Schedule request is added.
 
 - **No creator, nothing.** Outside the private room, a reminder set as the
   room's (nobody sure, an unknown face, the room's line) is never written,
-  nor its ring or cancel. In the private room (`LAMP_PRIVATE_ROOM`, on in
+  nor its ring or cancel. In the private room (`PAI_PRIVATE_ROOM`, on in
   the product) the Schedule's item stays everyone's, but its record is kept
   for the person a keep in the line would go to, else the owner, so it is
   never dropped while the lamp knows its owner (#7960's ROW on lamp-06c1:
   every voice reminder there kept no row). A ring or cancel of an id the voice did
   not see set (another route, before a restart) gives nothing.
 - **Each row:** service `schedule`, status `done`, `source_kind`
-  `reminder`, `source_ref` `{service:"lamp-schedule", id:"<id>"}`, the
+  `reminder`, `source_ref` `{service:"pai-schedule", id:"<id>"}`, the
   summary the reminder's own text (one line, at most 160 bytes), and the
   set's time as its deed time, so a forget after the set wins over a later
   ring.
@@ -1622,19 +1622,19 @@ completed one is acknowledged. Tests:
 (`reminders/tests.rs`) and `late_ones_joined_are_one_note_that_fits`
 (`provider_worker/reminder_policy.rs`).
 
-Voice requires exact `LAMP_SCHEDULE_SPEAK=on` (or `skill`, where a due
+Voice requires exact `PAI_SCHEDULE_SPEAK=on` (or `skill`, where a due
 reminder also waits up to 10 s for the Reminders skill to ask for it through
 the say service, then is said by Voice itself; the skill asks only while
 `voice/state` rests, so a reminder due during a talk is asked for when the
 talk ends, as Voice says it, #1667: [speaking-first.md](speaking-first.md#asked-by-another-part-the-say-service-939);
-with `LAMP_REMINDER_WAITS_FOR_POLICY=on`, while the Policy's last answer to
+with `PAI_REMINDER_WAITS_FOR_POLICY=on`, while the Policy's last answer to
 the skill's ask is a fresh `wait`, it waits for the skill's say up to 120 s,
 then is said by Voice at the next quiet second, [switches.md](switches.md))
 (both values give the provider worker its `--schedule-speak`, by one rule,
 `reminders::speaks`: until 17 Oct `skill` gave the worker none, so it
 refused every reminder and none was said, the reviewer on #1038)
 and an explicit absolute
-`LAMP_SCHEDULE_DELIVERY_DIR` on persistent storage. Provision its parent for the
+`PAI_SCHEDULE_DELIVERY_DIR` on persistent storage. Provision its parent for the
 Voice service user; the final directory/database are private 0700/0600. This is
 a separate tagged ledger, never Schedule's item database or an audio session
 directory. It retains no reminder text. A changed store identity, wrong ledger
@@ -1701,7 +1701,7 @@ or I/O to Voice's audio path.
 One child, started by Voice's internal `schedule-consumer` entry, owns all Bus,
 Schedule socket and ledger work. It survives mute/unmute audio cycles. A fixed
 per-UID claim `lampos-schedule-consumer-<uid>.lock` lives in Voice's own runtime
-folder (`$RUNTIME_DIRECTORY`, `/run/lampos-voice`: `RuntimeDirectory=lampos-voice`,
+folder (`$RUNTIME_DIRECTORY`, `/run/pai-voice`: `RuntimeDirectory=pai-voice`,
 root's, 0700), never the world-writable `/run/lock`, so no other user can take
 its name first or put a link there. The folder is checked to be the service's
 alone (a folder, its owner, no group or other write); the claim is opened
@@ -1761,7 +1761,7 @@ local reminder rule, with no model request. Pure skill replays count planned cal
 motion; physical time-to-first-audio still requires the lamp replay.
 
 The child journals (stderr, so the voice's journal) one line,
-`lamp-voice schedule-consumer: ...`, each time what it does with a due item
+`pai-voice schedule-consumer: ...`, each time what it does with a due item
 changes, and never one per tick. At start it says `started`, then
 `due reminders available` at its first good read. Per item:
 `due, offered to the voice (attempt N[, late])` (each attempt is its own
@@ -1781,7 +1781,7 @@ any audio), and `resolved (<resolution>), not offered`. When the due notice itse
 `due reminders unavailable: <why>` once, and `due reminders available` once
 it can again. It remembers the last line of 64 items; past that, the item
 written longest ago is forgotten first. The parent says
-`lamp-voice: Schedule consumer failed (<why>); due reminders wait for a
+`pai-voice: Schedule consumer failed (<why>); due reminders wait for a
 restart` when the child is lost.
 
 How it is said: the provider is asked for one short natural sentence with the
@@ -1803,7 +1803,7 @@ no skill's ask. It is then said once, gently, as something asked for
 earlier ("You'd asked me to remind you to stretch, earlier."), with no delay
 named, and acknowledged as any other. While it waits the voice says once
 for each attempt (again after a withdraw and retry),
-`lamp-voice: a reminder due over an hour ago, or by an unknown amount, waits for someone at the lamp`.
+`pai-voice: a reminder due over an hour ago, or by an unknown amount, waits for someone at the lamp`.
 The consumer offers its oldest due item first, so newer due work waits
 behind it until someone comes. A timer or reminder set by voice is not held
 by this: asking for it is speech, which opens the two-minute window, so the
@@ -1819,7 +1819,7 @@ then: saying it would open a session while the person has said "don't
 listen" (the first builder's call on #1545). It waits, still offered by the
 consumer, and the muted wait says it is owed. The journal says once for
 each attempt
-`lamp-voice: a reminder is due while the microphones are off: it waits until they open`,
+`pai-voice: a reminder is due while the microphones are off: it waits until they open`,
 the session's trace gets `reminder_owed_while_muted`, and the voice's
 health while it waits adds "a reminder is owed, to be said when they open"
 and `reminder` `owed` to why the microphones are off (`bus_out::OWED`).
@@ -1869,7 +1869,7 @@ provider session for unanswered speech. The existing short-sound rule remains:
 an unanswered sound is not talk, while an ordinary unanswered speech request
 still counts. A deferral is silent and leaves intake usable.
 Reminder completions stay out of automatic Memory journalling, including
-`LAMP_MEMORY_DAYS=on`. The Days regression runs in an isolated process with
+`PAI_MEMORY_DAYS=on`. The Days regression runs in an isolated process with
 the real Voice memory queue and a local socket peer: a kept-out reminder is
 followed by an ordinary exchange and a FIFO conversation-end barrier. The
 peer must receive only the ordinary exchange, with its snapshot provenance.
@@ -1900,7 +1900,7 @@ end; a listening gap's zeros held at a sentence's end, #828, count only once
 they ran past its hold, as the gap itself does). Since a reply heard through
 wrote all its audio, only the gaps' silence can bring it under 80%. Under it
 the play is given up as before and offered once more. The voice says
-`lamp-voice: the reminder played through N gap(s), its words W of T frames
+`pai-voice: the reminder played through N gap(s), its words W of T frames
 written: counted as said (#5258)`, and a skill's say on it is `spoken`. A cut,
 failed or reset play is unchanged. Tests
 (`coordinator/tests/reminders.rs`):
@@ -1977,7 +1977,7 @@ least `MOSTLY_PLAYED_PERCENT` (80%) of its whole answer plus the zeros of its
 gaps (`Reply::mostly_heard_at_cut`), completes its receipt on the cut's own
 cursor (`Receipt::heard_before_the_cut`: its playback occurrence and the
 frames handed, the cut counting as the generation that ended it). The voice
-says `lamp-voice: the reminder was cut after H of its W samples had played:
+says `pai-voice: the reminder was cut after H of its W samples had played:
 counted as said, not offered again`, and the consumer acknowledges it as for
 any completion. A joined late-reminder line cannot use this partial-cut
 completion: the unplayed tail may contain an entire final reminder, and
@@ -2039,7 +2039,7 @@ outlives the cut-off for one too late to mean anything: Schedule drops it
 then finds the item gone.
 
 **A ring the person stopped is held (always on; its switch,
-`LAMP_RING_STOP_ENDS_IT`, was removed on 11 Dec 2026).** "Stop"
+`PAI_RING_STOP_ENDS_IT`, was removed on 11 Dec 2026).** "Stop"
 said over a timer's ring, the head or the button cuts the reply as talk does
 (`hand::cancel`), so its receipt drops as an abandon with audio and, under the
 rule above, it rang once more 5 s later (Seventh's P3 on #5258). The person
@@ -2053,7 +2053,7 @@ person over its ring`), never offered again in that voice:
 - **"Stop." said on a product lamp** (the Reviewer-lead's P2 on #5351): it is
   a cut-in, which settles the ring as a fenced `Retire` for the 5 s retry,
   before its words are known. When the second route then answers the line as
-  a stop (`LAMP_SPOKEN_STOP_ENDS`, "Okay, I'll stop there") it emits
+  a stop (`PAI_SPOKEN_STOP_ENDS`, "Okay, I'll stop there") it emits
   `ProviderOutput::StopAnswered`. `Reminders::stop_said` sends
   `ToWorker::RingStopped` for the ring last cut by a line (a fenced `Retire`
   or an abandon with audio), if within `STOP_FOR_THE_CUT_US` (5 s), once. A
@@ -2118,8 +2118,8 @@ reminder's line. Tests: `an_offer_without_timer_is_a_reminders_and_sent_as_befor
 named for a due timer (the third pins that a run of plain 429s rings none:
 only the relay's `usage_limit` 429 does).
 
-With no link (`LAMP_OFFLINE_RINGS`, #8632, off unless exactly `on`; on in
-the product's lamp-voice since #8708's switch-on), a due
+With no link (`PAI_OFFLINE_RINGS`, #8632, off unless exactly `on`; on in
+the product's pai-voice since #8708's switch-on), a due
 timer or reminder rings on time. Before, a ring was only ever a model turn,
 and its gate needs a ready cloud session (`unasked_session`), so with the
 link down nothing passed it: on lamp-06c1 on 25 Nov a 4-minute timer set
@@ -2168,7 +2168,7 @@ and its text, through the second route's speech service
 `tts_cache::built_from_environment`). Its packets to the voice keep carrying
 ids and times only, never words: the pipe's test from #8687 stands
 unchanged. A clip is kept at `ring_clips::DIR`,
-`/var/lib/lampOS/voice/schedule-delivery/ring-clips/<store_id>-<id>.wav`
+`/var/lib/pai/voice/schedule-delivery/ring-clips/<store_id>-<id>.wav`
 (0700, inside the delivery folder, so a reset wipes it with it), with a
 sidecar `<store_id>-<id>.json` of its words' SHA-256 and the
 `voice|model|language` it was rendered in; a change in either renders it
@@ -2209,8 +2209,8 @@ factory reset wipes the folder (`reset-plan-product.json`). Tests:
 (`reminders/consumer/tests.rs`),
 `a_generic_offline_ring_played_whole_is_settled_rung_not_told`
 (`coordinator/tests/reminders.rs`), `rung_not_told_survives_a_restart`
-(lamp-schedule's `tests/it/delivery_ledger.rs`) and
-`a_product_reset_leaves_no_ring_clips` (lamp-setup's `tests/it/reset.rs`).
+(pai-schedule's `tests/it/delivery_ledger.rs`) and
+`a_product_reset_leaves_no_ring_clips` (pai-setup's `tests/it/reset.rs`).
 
 The link is checked once before a ring (the first builder's call 2). On the
 second route as the only voice, the link read down only once a turn failed
@@ -2441,7 +2441,7 @@ The temporary directory was removed after its owners stopped.
 **First: build and run.** In the usual ARM64 build environment:
 
 ```sh
-cargo build --release --locked -p pai-schedule --bin lamp-schedule --example schedule_check
+cargo build --release --locked -p pai-schedule --bin pai-schedule --example schedule_check
 ```
 
 Copy the example binary through the usual review/deployment process. On the
@@ -2491,32 +2491,32 @@ is the version pinned in `rust-toolchain.toml`.
 First installs the reviewed exact-head ARM64 artifact through the lamp's usual
 process. Keep both new switches absent for the first minute and check ordinary
 conversation, interruptions, privacy, light and volume. Then enable
-`LAMP_SCHEDULE_TOOLS=on` in both Actions and Voice, with their
-`LAMP_SCHEDULE_SOCKET` pointing at the installed service. Voice also needs its
-existing `LAMP_ACTIONS_DIR`, `LAMP_SCHEDULE_SPEAK=on`, and an explicitly
-provisioned private persistent `LAMP_SCHEDULE_DELIVERY_DIR`, separate from
+`PAI_SCHEDULE_TOOLS=on` in both Actions and Voice, with their
+`PAI_SCHEDULE_SOCKET` pointing at the installed service. Voice also needs its
+existing `PAI_ACTIONS_DIR`, `PAI_SCHEDULE_SPEAK=on`, and an explicitly
+provisioned private persistent `PAI_SCHEDULE_DELIVERY_DIR`, separate from
 Schedule's store and from temporary audio sessions. Register that personal
 state with reset. Never delete the ledger to repair uncertain delivery.
 
 For the checked-in lamp-4ace Voice unit at `d5d765862`, Voice runs as root and
-expects Actions at `/run/lampos-actions`. After the off-state minute, First can
-provision `/var/lib/lampOS/voice/schedule-delivery` as root-owned 0700 and add
+expects Actions at `/run/pai-actions`. After the off-state minute, First can
+provision `/var/lib/pai/voice/schedule-delivery` as root-owned 0700 and add
 these lines to each unit's `[Service]` drop-in, retaining its existing binary
 arguments and provider settings:
 
 ```ini
-# lamp-actions.service
-Environment=LAMP_SCHEDULE_TOOLS=on
-Environment=LAMP_SCHEDULE_SOCKET=/run/lampos-schedule/call.sock
+# pai-actions.service
+Environment=PAI_SCHEDULE_TOOLS=on
+Environment=PAI_SCHEDULE_SOCKET=/run/pai-schedule/call.sock
 ```
 
 ```ini
-# lamp-voice.service
-Environment=LAMP_SCHEDULE_TOOLS=on
-Environment=LAMP_SCHEDULE_SOCKET=/run/lampos-schedule/call.sock
-Environment=LAMP_ACTIONS_DIR=/run/lampos-actions
-Environment=LAMP_SCHEDULE_SPEAK=on
-Environment=LAMP_SCHEDULE_DELIVERY_DIR=/var/lib/lampOS/voice/schedule-delivery
+# pai-voice.service
+Environment=PAI_SCHEDULE_TOOLS=on
+Environment=PAI_SCHEDULE_SOCKET=/run/pai-schedule/call.sock
+Environment=PAI_ACTIONS_DIR=/run/pai-actions
+Environment=PAI_SCHEDULE_SPEAK=on
+Environment=PAI_SCHEDULE_DELIVERY_DIR=/var/lib/pai/voice/schedule-delivery
 ```
 
 First reloads the units and restarts Actions before Voice. If the installed
@@ -2530,7 +2530,7 @@ enabling. These commands read scheduling metadata without printing provider
 arguments or environment values:
 
 ```sh
-voice_pid=$(systemctl show -p MainPID --value lamp-voice.service)
+voice_pid=$(systemctl show -p MainPID --value pai-voice.service)
 chrt -p "$voice_pid"
 schedule_pid=$(pgrep -P "$voice_pid" -f ' schedule-consumer$')
 chrt -p "$schedule_pid"

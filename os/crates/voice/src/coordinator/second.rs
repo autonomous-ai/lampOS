@@ -1,6 +1,6 @@
 //! The second voice route beside the Live one (lampOS#754).
 //!
-//! With `LAMP_VOICE_SECOND_CONFIG` set, the service starts the `second`
+//! With `PAI_VOICE_SECOND_CONFIG` set, the service starts the `second`
 //! worker as a standby next to Gemini's. Both speak the same provider wire,
 //! so a switch is a swap of the worker, its link register and its output
 //! credit with the active ones: every path written for `rig.provider` and
@@ -163,7 +163,7 @@ pub(super) fn configured(value: Option<OsString>) -> Option<PathBuf> {
 /// it is configured, as before. `second`: the second route alone, from the
 /// first turn (the owner, 19 Oct: Gemini Live costs more; an A/B of the
 /// two on lamp-4ace). Anything else is refused at start.
-pub(super) const ROUTE_ENV: &str = "LAMP_VOICE_ROUTE";
+pub(super) const ROUTE_ENV: &str = "PAI_VOICE_ROUTE";
 
 /// The voice routes a run starts.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -171,7 +171,7 @@ pub(super) enum Routes {
     /// Gemini's worker is `rig.provider`; the second route, when it is
     /// configured, stands by in `Rig::second`.
     Live { standby: Option<PathBuf> },
-    /// `LAMP_VOICE_ROUTE=second`, with the second route's configuration:
+    /// `PAI_VOICE_ROUTE=second`, with the second route's configuration:
     /// its worker is `rig.provider` from the start, as after a take-over,
     /// and nothing stands by. No Gemini worker is started, so no Gemini
     /// session is opened, and every path written for `rig.provider` runs
@@ -236,7 +236,7 @@ impl Routes {
 }
 
 /// The routes [`ROUTE_ENV`] asks for, with the second route's
-/// configuration (`LAMP_VOICE_SECOND_CONFIG`), or why the voice does not
+/// configuration (`PAI_VOICE_SECOND_CONFIG`), or why the voice does not
 /// start. Both are the service's (`serving`: continuous, with Gemini's
 /// configuration): a bounded run never has a second route, and refuses to
 /// be asked for one alone rather than run Gemini in its place.
@@ -252,7 +252,7 @@ pub(super) fn routes(
             standby: second_config,
         }),
         Some(Some("second")) if !serving => Err(format!(
-            "{ROUTE_ENV}=second is for the service (`lamp-voice serve`) only: this run does not start"
+            "{ROUTE_ENV}=second is for the service (`pai-voice serve`) only: this run does not start"
         )),
         Some(Some("second")) => second_config.map(Routes::SecondOnly).ok_or_else(|| {
             format!(
@@ -267,13 +267,13 @@ pub(super) fn routes(
 }
 
 /// Exactly `on`: a bounded `directed` run (Gemini's configuration) takes
-/// `LAMP_VOICE_ROUTE=second` as the service does, so a test kit records
+/// `PAI_VOICE_ROUTE=second` as the service does, so a test kit records
 /// its `--diagnostics` on the product's route. Off unless set; the service
 /// and every other run are unchanged by it.
-pub(super) const DIRECTED_SECOND_ENV: &str = "LAMP_VOICE_DIRECTED_SECOND";
+pub(super) const DIRECTED_SECOND_ENV: &str = "PAI_VOICE_DIRECTED_SECOND";
 
 /// What the journal says at a `directed` run's start on the second route.
-pub(super) const DIRECTED_SECOND_LINE: &str = "lamp-voice: diagnostic run (LAMP_VOICE_DIRECTED_SECOND=on): a bounded directed run on the second route, which records audio with --diagnostics; not the service";
+pub(super) const DIRECTED_SECOND_LINE: &str = "pai-voice: diagnostic run (PAI_VOICE_DIRECTED_SECOND=on): a bounded directed run on the second route, which records audio with --diagnostics; not the service";
 
 /// [`routes`], from this process's environment: the service's routes for a
 /// continuous run with Gemini's configuration, and for a bounded one asked
@@ -308,7 +308,7 @@ fn in_china(routes: Routes, in_china: bool) -> Routes {
             standby: Some(config),
         } if in_china => {
             eprintln!(
-                "lamp-voice: region CN: Gemini Live is refused, the voice route is second ({ROUTE_ENV})"
+                "pai-voice: region CN: Gemini Live is refused, the voice route is second ({ROUTE_ENV})"
             );
             Routes::SecondOnly(config)
         }
@@ -316,7 +316,7 @@ fn in_china(routes: Routes, in_china: bool) -> Routes {
     }
 }
 
-/// The second route's own switches (`LAMP_SECOND_*`), from this process's
+/// The second route's own switches (`PAI_SECOND_*`), from this process's
 /// environment; a wrong value refused.
 pub(super) fn route_flags_from_environment() -> io::Result<RouteFlags> {
     RouteFlags::from_values(var_os).map_err(|why| io::Error::new(io::ErrorKind::InvalidInput, why))
@@ -339,7 +339,7 @@ fn var_os(name: &str) -> Option<OsString> {
             .find(|(key, _)| *key == name)
             .map(|(_, value)| value);
     }
-    std::env::var_os(name)
+    pai_env::var_os(name)
 }
 
 impl Routes {
@@ -354,13 +354,13 @@ impl Routes {
 }
 
 /// What the journal says at the service's start, for the second route alone.
-pub(super) const SECOND_ONLY_LINE: &str = "lamp-voice: the voice route is second only (LAMP_VOICE_ROUTE=second): speech to text, a text model and speech answer every turn; Gemini Live is not used";
+pub(super) const SECOND_ONLY_LINE: &str = "pai-voice: the voice route is second only (PAI_VOICE_ROUTE=second): speech to text, a text model and speech answer every turn; Gemini Live is not used";
 
 /// The `worker second` arguments: the Live worker's, its configuration
 /// first, then the second route's, then the route's own flags (`--wait-cue`
-/// and `--down-line` always, `--only-voice` with `LAMP_VOICE_ROUTE=second`,
-/// `--gemini-chat` and `--gemini-speech` with `LAMP_SECOND_CHAT=gemini` and
-/// `LAMP_SECOND_SPEECH=gemini`, `RouteFlags`), then its flags but
+/// and `--down-line` always, `--only-voice` with `PAI_VOICE_ROUTE=second`,
+/// `--gemini-chat` and `--gemini-speech` with `PAI_SECOND_CHAT=gemini` and
+/// `PAI_SECOND_SPEECH=gemini`, `RouteFlags`), then its flags but
 /// `--keep-link` and `--wait-for-room`, which are for Gemini's link.
 pub(super) fn arguments(
     provider: &[String],
@@ -640,14 +640,14 @@ pub(super) fn dropped_if_gone(
     if active {
         swap(provider, cloud, flow, route);
     }
-    eprintln!("lamp-voice: the second voice route's worker exited ({status}); going on without it");
+    eprintln!("pai-voice: the second voice route's worker exited ({status}); going on without it");
     record(
         trace,
         json!({"kind":"voice_route_dropped","at_us":monotonic_us(),"route":"second",
         "status":status.to_string(),"active":active}),
     )?;
     *second = None;
-    // The worker's `voice-keys` part went with it, on purpose: lamp-health
+    // The worker's `voice-keys` part went with it, on purpose: pai-health
     // forgets it rather than count it quiet (#2415's P3).
     crate::second_provider::worker::own_key_dropped_from_environment();
     Ok(active)
@@ -1172,7 +1172,7 @@ mod tests {
         );
     }
 
-    /// `LAMP_VOICE_ROUTE` unset, empty or `gemini` is the voice as before:
+    /// `PAI_VOICE_ROUTE` unset, empty or `gemini` is the voice as before:
     /// Gemini's worker answers, the second route standing by only when it
     /// is configured, and only in the service.
     #[test]
@@ -1253,7 +1253,7 @@ mod tests {
         for config in [None, Some(OsString::new())] {
             let why = routes(Some("second".into()), config, true).unwrap_err();
             assert!(
-                why.contains("LAMP_VOICE_ROUTE=second needs LAMP_VOICE_SECOND_CONFIG")
+                why.contains("PAI_VOICE_ROUTE=second needs PAI_VOICE_SECOND_CONFIG")
                     && why.contains("does not fall back to Gemini Live"),
                 "{why}"
             );
@@ -1264,7 +1264,7 @@ mod tests {
             assert_eq!(
                 why,
                 format!(
-                    "LAMP_VOICE_ROUTE is gemini or second, not {route:?}: the voice does not start"
+                    "PAI_VOICE_ROUTE is gemini or second, not {route:?}: the voice does not start"
                 )
             );
         }
@@ -1277,8 +1277,8 @@ mod tests {
         assert!(why.contains("for the service"), "{why}");
     }
 
-    /// `LAMP_VOICE_DIRECTED_SECOND=on` lets a bounded run with Gemini's
-    /// configuration take `LAMP_VOICE_ROUTE=second`; unset or any other
+    /// `PAI_VOICE_DIRECTED_SECOND=on` lets a bounded run with Gemini's
+    /// configuration take `PAI_VOICE_ROUTE=second`; unset or any other
     /// value refuses it as before, and it never adds a standby to a bounded
     /// Gemini run, nor touches the service or a fixture's run.
     #[test]
@@ -1302,7 +1302,7 @@ mod tests {
             set.extend(switch.map(|value| (DIRECTED_SECOND_ENV, value)));
             assert_eq!(
                 with(&set, false, true).unwrap_err(),
-                "LAMP_VOICE_ROUTE=second is for the service (`lamp-voice serve`) only: this run does not start"
+                "PAI_VOICE_ROUTE=second is for the service (`pai-voice serve`) only: this run does not start"
             );
             assert_eq!(with(&set, true, true), Ok(alone.clone()));
         }
@@ -1424,7 +1424,7 @@ mod tests {
         };
         assert_eq!(flags(&[]), Ok(always));
         assert_eq!(
-            flags(&[("LAMP_SECOND_CHAT", "gemini")]),
+            flags(&[("PAI_SECOND_CHAT", "gemini")]),
             Ok(RouteFlags {
                 chat: Some(ChatRoute::Gemini),
                 ..always
@@ -1432,8 +1432,8 @@ mod tests {
         );
         assert_eq!(
             flags(&[
-                ("LAMP_SECOND_CHAT", "openrouter"),
-                ("LAMP_SECOND_SEARCH", "openrouter"),
+                ("PAI_SECOND_CHAT", "openrouter"),
+                ("PAI_SECOND_SEARCH", "openrouter"),
             ]),
             Ok(RouteFlags {
                 chat: Some(ChatRoute::OpenRouter),
@@ -1443,8 +1443,8 @@ mod tests {
         );
         assert_eq!(
             flags(&[
-                ("LAMP_SECOND_CHAT", "deepseek"),
-                ("LAMP_SECOND_SEARCH", "deepseek"),
+                ("PAI_SECOND_CHAT", "deepseek"),
+                ("PAI_SECOND_SEARCH", "deepseek"),
             ]),
             Ok(RouteFlags {
                 chat: Some(ChatRoute::DeepSeek),
@@ -1453,21 +1453,21 @@ mod tests {
             })
         );
         assert_eq!(
-            flags(&[("LAMP_SECOND_SEARCH", "exa")]).map(|f| f.search),
+            flags(&[("PAI_SECOND_SEARCH", "exa")]).map(|f| f.search),
             Ok(Some(SearchRoute::Exa))
         );
         for (name, value, words) in [
             (
-                "LAMP_SECOND_CHAT",
+                "PAI_SECOND_CHAT",
                 "on",
                 "gemini, openrouter, deepseek, agent",
             ),
             (
-                "LAMP_SECOND_CHAT",
+                "PAI_SECOND_CHAT",
                 "DeepSeek",
                 "gemini, openrouter, deepseek, agent",
             ),
-            ("LAMP_SECOND_SEARCH", "google", "deepseek, openrouter, exa"),
+            ("PAI_SECOND_SEARCH", "google", "deepseek, openrouter, exa"),
         ] {
             let why =
                 RouteFlags::from_values(|asked| (asked == name).then(|| OsString::from(value)))
@@ -1479,11 +1479,11 @@ mod tests {
         }
         // OpenRouter's web plugin rides on OpenRouter's chat alone.
         let why = flags(&[
-            ("LAMP_SECOND_CHAT", "deepseek"),
-            ("LAMP_SECOND_SEARCH", "openrouter"),
+            ("PAI_SECOND_CHAT", "deepseek"),
+            ("PAI_SECOND_SEARCH", "openrouter"),
         ])
         .unwrap_err();
-        assert!(why.contains("needs LAMP_SECOND_CHAT=openrouter"), "{why}");
+        assert!(why.contains("needs PAI_SECOND_CHAT=openrouter"), "{why}");
     }
 
     /// Mute, privacy and cancellation all publish an authority without

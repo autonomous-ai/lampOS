@@ -15,7 +15,7 @@ are never called held-back results.
 ## Scope and reuse
 
 The implementation belongs in `crates/memory-bench` (binary
-`lamp-memory-bench`) and `fixtures/memory-bench`. Rust only. Existing product
+`pai-memory-bench`) and `fixtures/memory-bench`. Rust only. Existing product
 memory, voice, and deployment are read-only.
 
 Reuse or adapt the existing memory store, server, and socket contract, the

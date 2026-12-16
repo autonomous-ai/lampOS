@@ -1,6 +1,6 @@
 # Lamp tools for MCP agents
 
-Run `lamp-mcp` on the computer that hosts your agent. It opens one connection to the robot’s [developer bridge](../reference/services.md) using [physical-ai-sdk](../python/README.md). This package supplies the familiar 37 `lamp_*` names. The kit’s separate `pai mcp` command exposes the general topic and service catalog.
+Run `pai-mcp` on the computer that hosts your agent. It opens one connection to the robot’s [developer bridge](../reference/services.md) using [physical-ai-sdk](../python/README.md). It lists 37 `robot_*` tools. For one release, `lamp-mcp`, `lamp_*` calls and `lamp://` resource reads still work. The kit’s separate `pai mcp` command exposes the general topic and service catalog.
 
 ## Connect
 
@@ -11,7 +11,7 @@ python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install ../python .
 pai doctor --robot lamp-xxxx.local
-lamp-mcp --robot lamp-xxxx.local
+pai-mcp --robot lamp-xxxx.local
 ```
 
 Replace the host with the name or address of your robot. Enable developer access on the robot and use a trusted network. The server speaks MCP over standard input and output and waits for a client. You can also set `ROBOT` to the host or host:port. Restart the server to reconnect after a disconnect. Use a separate environment for the internal paired simulator, which installs the same command name.
@@ -22,14 +22,14 @@ For a client with an `mcpServers` configuration, start with read-only access.
 {
   "mcpServers": {
     "lamp": {
-      "command": "/absolute/path/to/.venv/bin/lamp-mcp",
+      "command": "/absolute/path/to/.venv/bin/pai-mcp",
       "args": ["--robot", "lamp-xxxx.local"]
     }
   }
 }
 ```
 
-Ask the agent to call `lamp_state` with `{"which":["light","air"]}`. A missing reading is null. A failed connection or rejected request is an error.
+Ask the agent to call `robot_state` with `{"which":["light","air"]}`. A missing reading is null. A failed connection or rejected request is an error.
 
 ## Choose access
 
@@ -41,7 +41,7 @@ These switches limit this MCP server only. They do not enable the bridge or chan
 
 ## Tools and limits
 
-Names below omit `lamp_`. An unsupported call returns an MCP error containing **not available on the kit yet** and names the missing capability. The server never falls back to the internal control protocol.
+Names below omit `robot_`. An unsupported call returns an MCP error containing **not available on the kit yet** and names the missing capability. The server never falls back to the internal control protocol.
 
 |Tools|Behavior|
 |---|---|
@@ -61,7 +61,7 @@ Names below omit `lamp_`. An unsupported call returns an MCP error containing **
 |`app_push`, `apps`, `app_remove`|Missing Store package management. Kit program deployment has different ownership.|
 |`start_turn`, `end_turn`, `set_listening`|Missing caller-owned voice turns and mute.|
 
-Read or subscribe to `lamp://state/<group>`, `lamp://events` and `lamp://events/recent`. The latter keeps the latest 20. `lamp://lease` reports the absence of caller-owned leases.
+Read or subscribe to `robot://state/<group>`, `robot://events` and `robot://events/recent`. The latter keeps the latest 20. `robot://lease` reports the absence of caller-owned leases.
 
 ## Test
 

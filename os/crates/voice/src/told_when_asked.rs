@@ -4,11 +4,11 @@
 //! agent's answer waited behind the read gate's quiet hours, and was
 //! skipped an hour later. Quiet hours stop the lamp speaking up unasked;
 //! an answer the owner asked for just then is not unasked. Off unless
-//! [`ENVIRONMENT`] is `on`, in `lamp-skills` and `lamp-voice` alike.
+//! [`ENVIRONMENT`] is `on`, in `pai-skills` and `pai-voice` alike.
 //!
-//! Only a run started by the owner's own spoken ask: in `lamp-skills`, a
+//! Only a run started by the owner's own spoken ask: in `pai-skills`, a
 //! run now (`made_run`, the voice's alone, which asked whose line it was);
-//! in `lamp-voice`, a skill the heard words named, the owner heard saying
+//! in `pai-voice`, a skill the heard words named, the owner heard saying
 //! it ([`keep`]). A trigger, the app or a schedule keeps the quiet as
 //! before. Only within [`WITHIN_MS`]: an answer ready later than that
 //! after the ask waits, or is skipped, as before ([`lifted_until`]), and
@@ -22,23 +22,23 @@ use serde_json::Value;
 use std::path::Path;
 
 /// Only the exact value `on`; off unless set.
-pub const ENVIRONMENT: &str = "LAMP_TOLD_WHEN_ASKED";
+pub const ENVIRONMENT: &str = "PAI_TOLD_WHEN_ASKED";
 
 /// Whether the switch is on.
 pub fn on() -> bool {
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// How long after the owner's spoken ask its run's answer, or its task's
 /// first yes asked, still lifts the quiet: five minutes. And where the
 /// voice keeps the skills the owner asked for by voice lately, each with
 /// when ([`keep`]), for the say service's task ask
-/// ([`crate::skill_task_yes::asked_aloud_here`]), `lamp-services`' send of
-/// a run asked aloud just now and the voice's word to `lamp-skills` on a
+/// ([`crate::skill_task_yes::asked_aloud_here`]), `pai-services`' send of
+/// a run asked aloud just now and the voice's word to `pai-skills` on a
 /// named ask (#8475): in the voice's own runtime folder
-/// (`RuntimeDirectory=lampos-voice`, 0700), so no skill or add-on can stand
-/// for an ask. One reader of it, `lamp-services`' (`task_no_yes`), for the
-/// voice and `lamp-services` alike; its times on the boot clock
+/// (`RuntimeDirectory=pai-voice`, 0700), so no skill or add-on can stand
+/// for an ask. One reader of it, `pai-services`' (`task_no_yes`), for the
+/// voice and `pai-services` alike; its times on the boot clock
 /// (`task_no_yes::boot_ms`, #8475), never the wall clock.
 pub use pai_services::task_no_yes::{SPOKEN_ASKS_FILE, WITHIN_MS, asked_within};
 
@@ -79,7 +79,7 @@ pub fn keep(path: &Path, skill: &str, at_ms: u64) -> Result<(), String> {
 /// the boot clock (`pai_services::task_no_yes::boot_ms`), kept in `path`
 /// under the function and under the skill's own name beside it, the skill
 /// the lamp's skills folders `skills` name for that tool ([`skill_of`]):
-/// `lamp-services` looks the record up by the run's skill, which is often
+/// `pai-services` looks the record up by the run's skill, which is often
 /// not its tool (#8437 again, the first builder's P2 on #8550: ee17's
 /// `pear-probe`, tool `fruit_check`), and the quiet hours' readers by
 /// either (`skill_task_yes::asked_aloud_in`). One no skill names is kept
@@ -94,7 +94,7 @@ pub fn keep_asked(path: &Path, skills: &[&Path], function: &str, at_ms: u64) -> 
 
 /// The skill whose tool is `function`, by its folder's name, in the first
 /// of the skills folders `skills` that has one (each `<skill>/skill.toml`'s
-/// `tool`, as lamp-skills loads it); or a folder named `function` itself
+/// `tool`, as pai-skills loads it); or a folder named `function` itself
 /// (a made skill, which a heard line names by its own name). None for no
 /// such skill, or one whose file can't be read. At most [`SKILLS_READ`]
 /// folders a place, each file at most 64 KiB: read on the keep's own
@@ -139,7 +139,7 @@ pub const SKILLS_READ: usize = 512;
 
 /// The lamp's skills folders [`skill_of`] reads: the installed skills
 /// ([`crate::skill_words::INSTALLED`]) and those the owner's computer
-/// pushed ([`crate::upload_skill::PUSHED_FOLDER`]), as lamp-skills loads
+/// pushed ([`crate::upload_skill::PUSHED_FOLDER`]), as pai-skills loads
 /// them, its own first.
 pub const SKILLS_FOLDERS: [&str; 2] = [
     crate::skill_words::INSTALLED,
@@ -238,7 +238,7 @@ mod tests {
 
     /// #8475 (the first builder's P2 on #8550): an ask of a skill by its
     /// tool is kept under the tool and under the skill's own name, so
-    /// lamp-services finds it by the run's skill (ee17's `pear-probe`, tool
+    /// pai-services finds it by the run's skill (ee17's `pear-probe`, tool
     /// `fruit_check`) and the quiet hours' readers by either; a made
     /// skill's own name is kept once; a function no skill names, under
     /// itself alone. Fails on the old keep, which kept the tool alone.

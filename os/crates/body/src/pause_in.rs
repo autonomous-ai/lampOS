@@ -1,4 +1,4 @@
-//! Whether the lamp is paused (`lamp/pause`, `docs/keeper.md`, "Named
+//! Whether the lamp is paused (`robot/pause`, `docs/keeper.md`, "Named
 //! states and the pause"). A paused body goes to rest, folding if it
 //! stands, takes no mood, gesture, look, call or request, and holds there
 //! until resumed. Read from the topic's kept value at most once a second:
@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 const LOOK_EVERY: Duration = Duration::from_secs(1);
 
-/// The body's end of `lamp/pause`.
+/// The body's end of `robot/pause`.
 pub struct PauseIn {
     bus: Bus,
     looked: Option<Instant>,

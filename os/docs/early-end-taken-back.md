@@ -197,7 +197,7 @@ the person goes on to say, as it always did, and the note says it is the
 rest. `rest-labelled` tries exactly that on the service; lamp-4ace has not
 run it yet.
 
-**Tested here** (`lamp-voice`, M2 Max):
+**Tested here** (`pai-voice`, M2 Max):
 - The early-end session tests, against the scripted service: when speech
   resumes 0.3 s after the end ("Hey Lamp," then the question), the
   successor's wire is its sound and then the note, just before its end.
@@ -242,7 +242,7 @@ The first builder, on lamp-4ace, smallest first:
       (check that it is not a few milliseconds long).
    2. Build: `cargo build --locked --release -p pai-gemini --example early_end_probe`.
    3. As the voice's user, with the voice's own provider file:
-      `early_end_probe /etc/lampOS/voice/provider.json DIR --dry-run`, then
+      `early_end_probe /etc/pai/voice/provider.json DIR --dry-run`, then
       the same without `--dry-run`.
    4. Read `rest-labelled`. It holds if its answer is Tokyo and "the
       capital of" was not answered as a question of its own. If it does

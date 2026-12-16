@@ -21,7 +21,7 @@
 
 /// `on` for the lamp to take a second look. Anything else: nothing here
 /// is ever due.
-pub const ENVIRONMENT: &str = "LAMP_SECOND_LOOK";
+pub const ENVIRONMENT: &str = "PAI_SECOND_LOOK";
 
 /// What the model is given in place of something heard.
 pub const NOTE: &str = "(Your own ears caught your name, Lamp, at the start of what was just said to you, so you were being called. If it is something a lamp on a desk could answer or chat about, answer it now in your usual way, as if you had not waited, and do not mention the wait or your name. If it is other people's own business, say nothing.)";
@@ -53,7 +53,7 @@ const MOST_RECENT: usize = 8;
 
 /// Whether the environment switches it on.
 pub fn on() -> bool {
-    crate::second_provider::unless_simple(std::env::var(ENVIRONMENT).ok()).as_deref() == Some("on")
+    crate::second_provider::unless_simple(pai_env::var(ENVIRONMENT).ok()).as_deref() == Some("on")
 }
 
 #[derive(Debug, Default)]

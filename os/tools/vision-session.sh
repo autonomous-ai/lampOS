@@ -2,14 +2,14 @@
 # An identity recording session on this lamp (docs/vision-eval.md, "Running a
 # session on a lamp"; scholes-P1). Run it on the lamp, as root:
 #
-#   os/tools/vision-session.sh start /opt/lampOS/eyes/<sha256>/lamp-eyes
+#   os/tools/vision-session.sh start /opt/pai/eyes/<sha256>/pai-eyes
 #   os/tools/vision-session.sh status
 #   os/tools/vision-session.sh stop
 #
-# start points lamp-eyes.service at a test build with a drop-in that keeps the
+# start points pai-eyes.service at a test build with a drop-in that keeps the
 # unit's own command line and environment and changes three things: --record on
 # is added; --people and --who-socket become the session's own
-# (/var/lib/lampos-eyes/eval-people.json, /run/lampos-eyes/eval-who.sock), so a
+# (/var/lib/pai-eyes/eval-people.json, /run/pai-eyes/eval-who.sock), so a
 # participant never enters the lamp's people; --known-file is left out, so the
 # voice is told no participant's name. It restarts the eyes and waits for the
 # journal to say they are recording. stop removes the drop-in and restarts the
@@ -23,15 +23,15 @@ set -euo pipefail
 
 SYSTEMCTL=${SYSTEMCTL:-systemctl}
 JOURNALCTL=${JOURNALCTL:-journalctl}
-DROPIN_DIR=${DROPIN_DIR:-/etc/systemd/system/lamp-eyes.service.d}
+DROPIN_DIR=${DROPIN_DIR:-/etc/systemd/system/pai-eyes.service.d}
 DROPIN=$DROPIN_DIR/zz-vision-record.conf
-RECORDS=${RECORDS:-/var/lib/lampos-eyes/record}
-EVAL_PEOPLE=${EVAL_PEOPLE:-/var/lib/lampos-eyes/eval-people.json}
-EVAL_WHO=/run/lampos-eyes/eval-who.sock
+RECORDS=${RECORDS:-/var/lib/pai-eyes/record}
+EVAL_PEOPLE=${EVAL_PEOPLE:-/var/lib/pai-eyes/eval-people.json}
+EVAL_WHO=/run/pai-eyes/eval-who.sock
 
 # The unit's own command line: its last non-empty ExecStart=.
 unit_command() {
-  $SYSTEMCTL cat lamp-eyes.service | sed -n 's/^ExecStart=\(..*\)$/\1/p' | tail -n 1
+  $SYSTEMCTL cat pai-eyes.service | sed -n 's/^ExecStart=\(..*\)$/\1/p' | tail -n 1
 }
 
 # The session's command line, made from the unit's on stdin and the test build.
@@ -53,7 +53,7 @@ session_command() { # session_command BINARY
 
 case ${1:-} in
   start)
-    binary=${2:?start needs the test build of lamp-eyes}
+    binary=${2:?start needs the test build of pai-eyes}
     [[ -x $binary ]] || { echo "$binary is not an executable" >&2; exit 2; }
     [[ ! -e $DROPIN ]] || { echo "a session is set up already: stop it first" >&2; exit 2; }
     command=$(unit_command | session_command "$binary")
@@ -61,22 +61,22 @@ case ${1:-} in
     printf '[Service]\nExecStart=\nExecStart=%s\n' "$command" >"$DROPIN"
     $SYSTEMCTL daemon-reload
     since=$(date '+%Y-%m-%d %H:%M:%S')
-    $SYSTEMCTL restart lamp-eyes.service
+    $SYSTEMCTL restart pai-eyes.service
     for _ in $(seq 1 20); do
-      if $JOURNALCTL -u lamp-eyes.service --since "$since" --no-pager -q | grep -q 'lamp-eyes: recording each look in'; then
-        $JOURNALCTL -u lamp-eyes.service --since "$since" --no-pager -q | grep 'recording each look in' | tail -n 1
+      if $JOURNALCTL -u pai-eyes.service --since "$since" --no-pager -q | grep -q 'pai-eyes: recording each look in'; then
+        $JOURNALCTL -u pai-eyes.service --since "$since" --no-pager -q | grep 'recording each look in' | tail -n 1
         exit 0
       fi
       sleep 0.5
     done
-    echo "the eyes did not say they are recording: see journalctl -u lamp-eyes" >&2
+    echo "the eyes did not say they are recording: see journalctl -u pai-eyes" >&2
     exit 1
     ;;
   stop)
     rm -f "$DROPIN"
     $SYSTEMCTL daemon-reload
-    $SYSTEMCTL restart lamp-eyes.service
-    echo "the product's eyes: $($SYSTEMCTL is-active lamp-eyes.service)"
+    $SYSTEMCTL restart pai-eyes.service
+    echo "the product's eyes: $($SYSTEMCTL is-active pai-eyes.service)"
     # What stays on the lamp after a session is people's faces: say so.
     kept=$(find "$RECORDS" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l | tr -d " ")
     if [[ $kept -gt 0 ]]; then

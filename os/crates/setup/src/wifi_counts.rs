@@ -1,7 +1,7 @@
 //! The Wi-Fi joins of setup, counted for the health report (#6256 F8,
 //! Backend's B10 `wifi_setup`; `docs/cloud.md`, "Report counters").
 //! Running totals since the last factory reset, in [`FILE`] (0644, in the
-//! reset plan), which `lamp-cloud` reads at a health report and never sends
+//! reset plan), which `pai-cloud` reads at a health report and never sends
 //! after the person's no: they wait here until the lamp's first report goes
 //! through, so a lamp that joined after some failures still tells of them.
 //! Numbers only: no network name, password or reason text. Disabled in setup.
@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use std::path::Path;
 
 /// Where the totals are, beside setup's record of the reports answer.
-pub const FILE: &str = "/etc/lampOS/setup/wifi-setup.json";
+pub const FILE: &str = "/etc/pai/setup/wifi-setup.json";
 
 /// The totals, by B10's names. A field a later build adds is dropped on
 /// read; one missing is 0.
@@ -71,7 +71,7 @@ pub fn read(path: &Path) -> Totals {
 }
 
 /// `joined` added to the totals in `path`, written whole (temporary file,
-/// sync, rename), 0644 so `lamp-cloud` reads it.
+/// sync, rename), 0644 so `pai-cloud` reads it.
 pub fn count(path: &Path, joined: &Joined) -> std::io::Result<()> {
     let mut totals = read(path);
     totals.add(joined);

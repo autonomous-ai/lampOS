@@ -1,5 +1,5 @@
 //! Offline: the words rule's own `Steps` and `decide` over kept scores and
-//! kept reads (`LAMP_NAME_WORDS`, #9697), to put the product's verdicts
+//! kept reads (`PAI_NAME_WORDS`, #9697), to put the product's verdicts
 //! beside the bench's. It opens no device and no connection.
 //!
 //! ```text
@@ -8,7 +8,7 @@
 //!
 //! A line of `CASES.tsv` a hearing's window, tab-separated:
 //! `ID  FROM_S  TO_S  STEPS  LINE  SEGMENT`. `STEPS` is `T_S:SCORE` joined by
-//! commas, in the order lamp-name gave them (`-` for none). `LINE` and
+//! commas, in the order pai-name gave them (`-` for none). `LINE` and
 //! `SEGMENT` are a read as the probe's row holds it,
 //! `CLASS,WORDS,GREETING_FIRST,NAME_IN_FIRST_3,SK1,SK2`, or `-` for none. No
 //! read holds a word.

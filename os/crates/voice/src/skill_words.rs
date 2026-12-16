@@ -8,14 +8,14 @@
 //! The voice reads them from the installed skill's `skill.toml` each time
 //! it tells a piece of news or a reminder, whether the skill asked or not
 //! (with no ask in 10 s it tells it itself, `docs/install.md`), so both
-//! ways say the same words. lamp-skills holds the same lines to the same
+//! ways say the same words. pai-skills holds the same lines to the same
 //! check at load ([`checked_words`]), and refuses a skill whose words fail.
 use serde::Deserialize;
 use std::path::Path;
 
-/// Where the lamp's skills are installed (`lamp-skills --dir` in the
+/// Where the lamp's skills are installed (`pai-skills --dir` in the
 /// product's unit), each in a folder of its name.
-pub const INSTALLED: &str = "/var/lib/lampOS/skills";
+pub const INSTALLED: &str = "/var/lib/pai/skills";
 
 /// Each line of a skill's own words (`section`, #940) is words of 1 to
 /// [`crate::say::MOST_WORDS_BYTES`] bytes with no control characters, with
@@ -162,7 +162,7 @@ fn or_built_in<W: serde::de::DeserializeOwned>(
         // FALLBACK (#940): the words the voice said before they were the
         // skill's, for this release only; the next removes them.
         eprintln!(
-            "lamp-voice: {skill}'s [{section}.words] can't be read ({why}): the built-in ones are said, for this release only (#940)"
+            "pai-voice: {skill}'s [{section}.words] can't be read ({why}): the built-in ones are said, for this release only (#940)"
         );
         built_in()
     })
@@ -197,7 +197,7 @@ pub struct NewsWords {
     #[serde(default = "stopped_as_asked")]
     pub stopped_as_asked: String,
     /// A task whose stop the tasks part could not resolve in time, ended
-    /// `failed` with lamp-tasks' lost-track words (`direct::LOST_TRACK`):
+    /// `failed` with pai-tasks' lost-track words (`direct::LOST_TRACK`):
     /// said whole, once, with `{asked}` and `{who}`; never a stop told, and
     /// never those words quoted as the agent's. A skill without it says the
     /// built-in words.
@@ -223,61 +223,61 @@ pub struct NewsWords {
     /// ...or may not have.
     pub failed_unsure: String,
     /// ...or did not, as the folder it works in isn't on `{computer}`
-    /// (lamp-tasks' `serve --folder-missing`, #2840). A skill without it
+    /// (pai-tasks' `serve --folder-missing`, #2840). A skill without it
     /// says the built-in words, so one written before it still passes.
     #[serde(default = "failed_folder")]
     pub failed_folder: String,
     /// ...or did not, as `{who}` isn't signed in on `{computer}`
-    /// (lamp-tasks' `serve --engines-ready`, openharness#1788). A skill
+    /// (pai-tasks' `serve --engines-ready`, openharness#1788). A skill
     /// without it says the built-in words, so one written before it still
     /// passes.
     #[serde(default = "failed_signed_out")]
     pub failed_signed_out: String,
     /// ...or did not, as Harness on `{computer}` can't hand `{who}` a first
-    /// prompt (lamp-tasks' `engine_no_prompt`): no retry helps until it is
+    /// prompt (pai-tasks' `engine_no_prompt`): no retry helps until it is
     /// updated there. A skill without it says the built-in words.
     #[serde(default = "failed_no_prompt")]
     pub failed_no_prompt: String,
     /// ...or did not, as the session the router chose for it on
-    /// `{computer}` is busy (lamp-tasks' `agent_busy`):
+    /// `{computer}` is busy (pai-tasks' `agent_busy`):
     /// nothing was typed into it, and no new one was started. A skill
     /// without it says the built-in words.
     #[serde(default = "failed_busy")]
     pub failed_busy: String,
     /// ...or did not, as the earlier session the person named is closed
-    /// (lamp-tasks' `session_closed`, Harness's `NOT_RUNNING`, or
+    /// (pai-tasks' `session_closed`, Harness's `NOT_RUNNING`, or
     /// `session_stopped`, `serve --reply-named`, #5535): nothing was typed
     /// and nothing new started, and the person is told how to open it
     /// again or to ask for a new one. A skill without it says the built-in
     /// words.
     #[serde(default = "failed_closed")]
     pub failed_closed: String,
-    /// ...or as reopening it could not be confirmed yet (lamp-tasks'
+    /// ...or as reopening it could not be confirmed yet (pai-tasks'
     /// `session_resume_unconfirmed`): the same,
     /// and that they may try again in a moment. A skill without it says
     /// the built-in words.
     #[serde(default = "failed_closed_soon")]
     pub failed_closed_soon: String,
-    /// ...or was not sent, as the lamp is still getting ready (lamp-tasks'
+    /// ...or was not sent, as the lamp is still getting ready (pai-tasks'
     /// `openclaw_gateway_not_ready`, or `harness_not_running`, #7282):
     /// told at once in [`NOT_READY_LINE`]'s words, not as a plain
     /// failure. A skill without it says the built-in words.
     #[serde(default = "failed_not_ready")]
     pub failed_not_ready: String,
     /// ...or was ended as the lamp's kept session got stuck and was
-    /// restarted under it (lamp-tasks' `one_session_stuck`, #7906 sign 5):
+    /// restarted under it (pai-tasks' `one_session_stuck`, #7906 sign 5):
     /// told at once in [`STUCK_LINE`]'s words. A skill without it says the
     /// built-in words.
     #[serde(default = "failed_stuck")]
     pub failed_stuck: String,
     /// ...or was not sent, as the agent it was for (OpenClaw) is not the
-    /// lamp's agent now (lamp-tasks' `agent_not_lamp_default`,
+    /// lamp's agent now (pai-tasks' `agent_not_lamp_default`,
     /// `direct::NOT_DEFAULT`): told at once in [`NOT_DEFAULT_LINE`]'s
     /// words, not as a plain failure. A skill without it says the built-in
     /// words.
     #[serde(default = "failed_not_default")]
     pub failed_not_default: String,
-    /// A new start that timed out, being checked (lamp-tasks'
+    /// A new start that timed out, being checked (pai-tasks'
     /// `start_checking`, #8170): `{asked}` and `{who}`. Never said as
     /// failed, and no retry offered. A skill without it says the built-in
     /// words.
@@ -293,7 +293,7 @@ pub struct NewsWords {
     #[serde(default = "start_unsure")]
     pub start_unsure: String,
     /// A hand-over that went into an earlier session of the person's, by
-    /// its name (lamp-tasks' `serve --reply-named`, #5535): `{asked}`,
+    /// its name (pai-tasks' `serve --reply-named`, #5535): `{asked}`,
     /// `{who}` and `{session}`, so a wrong one is heard at once. A skill
     /// without it says the built-in words.
     #[serde(default = "joined")]
@@ -303,7 +303,7 @@ pub struct NewsWords {
     #[serde(default = "joined_asked")]
     pub joined_asked: String,
     /// Said after [`Self::joined`] or [`Self::joined_asked`] for a session
-    /// that was closed and reopened for the work (lamp-tasks'
+    /// that was closed and reopened for the work (pai-tasks'
     /// `dispatch.joined.resumed`): with its earlier
     /// conversation...
     #[serde(default = "joined_reopened")]
@@ -405,11 +405,11 @@ fn failed_closed_soon() -> String {
 
 /// What the person hears when the lamp is still getting ready. The same
 /// sentence as #7278's `made_skill::NOT_READY_LINE`; merge the two into
-/// one constant once both are on lamp-voice.
+/// one constant once both are on pai-voice.
 pub const NOT_READY_LINE: &str = "I'm still getting ready. Give me a minute and ask me again.";
 
 /// How long after the lamp starts a not-ready refusal is told as
-/// [`NOT_READY_LINE`] (El's P2 on #7351): lamp-tasks' own most for a lamp
+/// [`NOT_READY_LINE`] (El's P2 on #7351): pai-tasks' own most for a lamp
 /// said to be starting (`STARTING_AT_MOST`, 180 s). Past it, a Gateway or
 /// Harness still not up is broken, not starting, and is told as a plain
 /// failure, as before, never "give me a minute" for good.
@@ -450,7 +450,7 @@ fn failed_stuck() -> String {
 }
 
 /// What the person hears when work they asked of OpenClaw was refused at
-/// once because OpenClaw is not the lamp's agent now (lamp-tasks'
+/// once because OpenClaw is not the lamp's agent now (pai-tasks'
 /// `agent_not_lamp_default`): only OpenClaw is refused so.
 pub const NOT_DEFAULT_LINE: &str = "OpenClaw isn't the lamp's agent right now.";
 
@@ -462,7 +462,7 @@ fn failed_not_default() -> String {
 }
 
 /// What the person hears when their work stopped because the lamp
-/// switched to another agent (lamp-tasks' `direct::SWITCHED`).
+/// switched to another agent (pai-tasks' `direct::SWITCHED`).
 pub const SWITCHED_LINE: &str =
     "That stopped because I switched to another agent. Please ask me again.";
 

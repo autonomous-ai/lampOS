@@ -332,7 +332,7 @@ mandatory = true
 what = "temperature after moves"
 "#;
 
-    /// Every part `lamp-selftest` reports today, in its order
+    /// Every part `pai-selftest` reports today, in its order
     /// (`crates/selftest/src/main.rs`, `listen::checks`, `listen::JOINTS`,
     /// `head::PART`; `touch_by_hand` at the factory only).
     const SELFTEST_PARTS: [&str; 16] = [

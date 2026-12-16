@@ -1,17 +1,17 @@
-//! The manage helper's socket (`lamp-skills-manage.socket` on a lamp): what a
+//! The manage helper's socket (`pai-skills-manage.socket` on a lamp): what a
 //! paired computer's `skill.push`, `skill.list` and `skill.remove` reach
-//! through lamp-control's `--manage-socket`. systemd starts `lamp-skills
+//! through pai-control's `--manage-socket`. systemd starts `pai-skills
 //! asked` for each connection, the connection its standard input and output;
-//! lamp-sim does the same, so the REAL helper makes every check (the package's
+//! pai-sim does the same, so the REAL helper makes every check (the package's
 //! hash and size, the skill's own load, the grants, the cap of 16, another
 //! computer's names) and none is written again here.
 //!
 //! Differences from a lamp, all said: the helper runs as the developer, not
 //! root; its pushed folders are the lamp folder's own (`asked --push-dir`,
-//! `--dev-dir`); any peer may ask (`LAMP_SKILLS_ANY_ASKER=on`, as in the
-//! helper's tests, since there is no systemd cgroup to name lamp-control);
+//! `--dev-dir`); any peer may ask (`PAI_SKILLS_ANY_ASKER=on`, as in the
+//! helper's tests, since there is no systemd cgroup to name pai-control);
 //! the Store is off (no network install). Only push, list and remove here:
-//! what runs a pushed skill is lamp-skills beside `--kit` (`kit_skills.rs`).
+//! what runs a pushed skill is pai-skills beside `--kit` (`kit_skills.rs`).
 use std::{
     io,
     os::{fd::OwnedFd, unix::net::UnixListener},
@@ -36,8 +36,8 @@ pub struct Folders {
     pub skills: PathBuf,
     /// The helper's own state (`asked --state-dir`).
     pub state: PathBuf,
-    /// Where lamp-control keeps a pushed package (`asked --push-dir`): the
-    /// `push` folder of lamp-control's state folder.
+    /// Where pai-control keeps a pushed package (`asked --push-dir`): the
+    /// `push` folder of pai-control's state folder.
     pub push: PathBuf,
     /// Where a pushed skill is kept (`asked --dev-dir`).
     pub dev: PathBuf,
@@ -59,7 +59,7 @@ impl Folders {
     }
 }
 
-/// The helper's command: the real `lamp-skills asked` on `folders`.
+/// The helper's command: the real `pai-skills asked` on `folders`.
 fn helper(bin: &Path, folders: &Folders) -> Command {
     let mut command = crate::keys::command(bin);
     command
@@ -73,7 +73,7 @@ fn helper(bin: &Path, folders: &Folders) -> Command {
         .arg(&folders.dev)
         .arg("--key-file")
         .arg(folders.state.join("no-store-key.pub"))
-        .env("LAMP_SKILLS_ANY_ASKER", "on");
+        .env("PAI_SKILLS_ANY_ASKER", "on");
     if let Some((stage, flag)) = &folders.kit {
         command
             .arg("--kit-dir")
@@ -167,10 +167,10 @@ mod tests {
             .lock()
             .unwrap_or_else(|e| e.into_inner());
         let dir = scratch("helper");
-        let bin = dir.join("lamp-skills");
+        let bin = dir.join("pai-skills");
         std::fs::write(
             &bin,
-            "#!/bin/sh\nread line\necho \"{\\\"done\\\":\\\"$line|$*|$LAMP_SKILLS_ANY_ASKER\\\"}\"\n",
+            "#!/bin/sh\nread line\necho \"{\\\"done\\\":\\\"$line|$*|$PAI_SKILLS_ANY_ASKER\\\"}\"\n",
         )
         .unwrap();
         std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o700)).unwrap();

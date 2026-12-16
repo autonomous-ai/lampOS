@@ -1,0 +1,25 @@
+# lamp-52e6: deploy/lamp-4ace/pai-air.service as lamp-4ace runs it, with this
+# lamp's name and build, as a part of pai.target (docs/keeper.md).
+[Unit]
+PartOf=pai.target
+Description=lampOS air (pai-air)
+After=local-fs.target
+
+[Service]
+Type=simple
+User=orangepi
+Group=orangepi
+ExecStart=/opt/pai/air/bc5668c25cefbca493254b245808025481e24d5c27ba2e0ef331ed52d850852a/pai-air --bus-number 0 --bus-root /run/pai-bus
+Restart=on-failure
+RestartSec=10s
+SyslogIdentifier=pai-air
+Nice=10
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/run/pai-bus
+ProtectHome=yes
+PrivateTmp=yes
+DeviceAllow=/dev/i2c-0 rw
+
+[Install]
+WantedBy=pai.target

@@ -1,4 +1,4 @@
-//! Who is at the lamp's desk (`LAMP_DESK_OWNER_HOLD`, #9372): V1's
+//! Who is at the lamp's desk (`PAI_DESK_OWNER_HOLD`, #9372): V1's
 //! `current_user` (`hal/.../faceid/perception.py` `current_user_with_age`)
 //! rebuilt for a personal lamp, the owner first.
 //!
@@ -20,7 +20,7 @@
 //! owner when they were named within [`DESK_HOLD`] and no other face, known
 //! or not, was seen since: a faceless line's keep is then theirs
 //! (`memory_scope::ScopeLease::keep_for_owner_away`). Only a fresh match
-//! names anyone: a name the eyes hold (`LAMP_FACE_STICKY`) is a face named
+//! names anyone: a name the eyes hold (`PAI_FACE_STICKY`) is a face named
 //! nobody, so any face in view not freshly the owner's ends it (S5), and so
 //! does a look with the faces in view not known.
 use std::{
@@ -29,7 +29,7 @@ use std::{
 };
 
 /// Only the exact value `on`.
-pub const ENVIRONMENT: &str = "LAMP_DESK_OWNER_HOLD";
+pub const ENVIRONMENT: &str = "PAI_DESK_OWNER_HOLD";
 
 /// How long a person stays at the desk after their face was last named
 /// (the lead's 5 min, #9372).
@@ -57,7 +57,7 @@ pub fn on() -> bool {
     if ON_FOR_TEST.with(std::cell::Cell::get) {
         return true;
     }
-    *ON.get_or_init(|| std::env::var(ENVIRONMENT).ok().as_deref() == Some("on"))
+    *ON.get_or_init(|| pai_env::var(ENVIRONMENT).ok().as_deref() == Some("on"))
 }
 
 /// Held by a test that reads or feeds the process-wide desk.
@@ -133,7 +133,7 @@ impl Desk {
     }
 
     /// [`Self::saw`], told whether `known` is a name the eyes hold rather
-    /// than match (`held`: `LAMP_FACE_STICKY`'s held mark, S5 on #9374). A
+    /// than match (`held`: `PAI_FACE_STICKY`'s held mark, S5 on #9374). A
     /// held name is never a naming at the desk: its face in view counts as
     /// one the eyes named nobody for, so it ends [`Self::owner_away`].
     pub fn saw_marked(
@@ -425,7 +425,7 @@ mod tests {
         assert_eq!(at(&desk, base, 60), AtDesk::Owner(OWNER.into()));
     }
 
-    /// #9374: `LAMP_OWNER_AWAY_KEEP` off, or on without the desk's own
+    /// #9374: `PAI_OWNER_AWAY_KEEP` off, or on without the desk's own
     /// switch, keeps no line for the owner.
     #[test]
     fn off_no_line_is_kept_for_the_owner() {
@@ -438,7 +438,7 @@ mod tests {
         set_owner_away_for_test(false);
     }
 
-    /// S5 (#9374): a name the eyes hold (`LAMP_FACE_STICKY`'s held mark), not
+    /// S5 (#9374): a name the eyes hold (`PAI_FACE_STICKY`'s held mark), not
     /// one they match, is never a naming at the desk: its face in view is a
     /// face the eyes named nobody for. A guest's face swapped in where the
     /// owner's was, the owner's name held on it, never keeps the owner at

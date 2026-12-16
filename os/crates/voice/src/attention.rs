@@ -47,7 +47,7 @@ use crate::room_told::Room;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Where the coordinator reads whether the rule is applied. `on` only.
-pub const ENVIRONMENT: &str = "LAMP_ATTENTION";
+pub const ENVIRONMENT: &str = "PAI_ATTENTION";
 /// The provider worker's flag for it.
 pub const FLAG: &str = "--attention";
 
@@ -64,12 +64,12 @@ pub const FLAG: &str = "--attention";
 /// rest was held as not said to the lamp (as on 2026-10-14 at 13:32, four
 /// times). With this, the continuation keeps the first part's name, its
 /// surest score, the text heard so far and whether it was close.
-pub const CUT_KEEPS_NAME_ENVIRONMENT: &str = "LAMP_CUT_KEEPS_NAME";
+pub const CUT_KEEPS_NAME_ENVIRONMENT: &str = "PAI_CUT_KEEPS_NAME";
 
-/// Whether the voice's environment says `LAMP_CUT_KEEPS_NAME=on`, read once.
+/// Whether the voice's environment says `PAI_CUT_KEEPS_NAME=on`, read once.
 pub fn cut_keeps_name() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| keeps_name(std::env::var(CUT_KEEPS_NAME_ENVIRONMENT).ok().as_deref()))
+    *ON.get_or_init(|| keeps_name(pai_env::var(CUT_KEEPS_NAME_ENVIRONMENT).ok().as_deref()))
 }
 
 fn keeps_name(value: Option<&str>) -> bool {
@@ -84,7 +84,7 @@ worker_global! {
 
 /// The provider worker's argument for the switch in the environment.
 pub fn arguments_from_environment() -> Vec<String> {
-    arguments(std::env::var(ENVIRONMENT).ok().as_deref())
+    arguments(pai_env::var(ENVIRONMENT).ok().as_deref())
 }
 
 pub(crate) fn arguments(value: Option<&str>) -> Vec<String> {
@@ -97,7 +97,7 @@ pub(crate) fn arguments(value: Option<&str>) -> Vec<String> {
 }
 
 /// The provider worker's flag, right after [`FLAG`], for the rule's busy
-/// form (`LAMP_ATTENTION=busy`): in a room the lamp knows to be busy, every
+/// form (`PAI_ATTENTION=busy`): in a room the lamp knows to be busy, every
 /// answer is held unless something shows it was meant for the lamp, and a
 /// name heard in the sound counts only with someone turned to the lamp.
 ///
@@ -120,7 +120,7 @@ pub fn take_busy(flags: &[String]) -> (bool, &[String]) {
 }
 
 /// The provider worker's flag, right after [`BUSY_FLAG`], for a name heard
-/// close to the lamp counting as a call (`LAMP_ATTENTION=busy-near`): in a
+/// close to the lamp counting as a call (`PAI_ATTENTION=busy-near`): in a
 /// busy room, a hearing of the name at [`NEAR_SCORE`] or more, while the
 /// room microphone rose [`NEAR_RISE_DB`] or more over the room's quiet
 /// during the request, is let out though nobody is seen turned to the lamp.
@@ -190,7 +190,7 @@ impl NearBar {
         let bar = read.unwrap_or(NEAR_RISE_DB);
         if first || bar != self.bar {
             eprintln!(
-                "lamp-voice: the near rule's bar is {bar:.1} dB over the room's quiet ({})",
+                "pai-voice: the near rule's bar is {bar:.1} dB over the room's quiet ({})",
                 if read.is_some() {
                     "this home's, measured at setup"
                 } else {
@@ -225,13 +225,13 @@ pub fn take_near(flags: &[String]) -> (bool, &[String]) {
 /// on 14 and 15 October, and both times the model declined it of its own
 /// accord. With this, the name counts only when it is said to the lamp, not
 /// about it ([`called_by_name`]).
-pub const PASSING_ENVIRONMENT: &str = "LAMP_NAME_IN_PASSING";
+pub const PASSING_ENVIRONMENT: &str = "PAI_NAME_IN_PASSING";
 /// The provider worker's flag for it, right after [`NEAR_FLAG`].
 pub const PASSING_FLAG: &str = "--name-in-passing-ignored";
 
 /// The provider worker's argument for that switch in the environment.
 pub fn passing_arguments_from_environment() -> Vec<String> {
-    passing_arguments(std::env::var(PASSING_ENVIRONMENT).ok().as_deref())
+    passing_arguments(pai_env::var(PASSING_ENVIRONMENT).ok().as_deref())
 }
 
 pub(crate) fn passing_arguments(value: Option<&str>) -> Vec<String> {
@@ -269,10 +269,10 @@ pub fn take_passing(flags: &[String]) -> (bool, &[String]) {
 /// [`about_its_work`]).
 /// And only talk between people makes the room busy
 /// (`crate::room_told::RoomTold::count_only_talk`).
-pub const SPOKEN_TO_ENVIRONMENT: &str = "LAMP_SPOKEN_TO";
+pub const SPOKEN_TO_ENVIRONMENT: &str = "PAI_SPOKEN_TO";
 /// The provider worker's flag for it, right after [`PASSING_FLAG`].
 pub const SPOKEN_TO_FLAG: &str = "--spoken-to";
-/// The provider worker's flag for `LAMP_SPOKEN_TO=day-and-night`, right
+/// The provider worker's flag for `PAI_SPOKEN_TO=day-and-night`, right
 /// after [`SPOKEN_TO_FLAG`]: the switch, and by day, in a busy room with
 /// nobody turned to the lamp, the name counts only heard surely, and close
 /// to the lamp only with a face turned to it or its words calling it by
@@ -283,7 +283,7 @@ pub const BY_DAY_FLAG: &str = "--spoken-to-by-day";
 
 /// The provider worker's argument for that switch in the environment.
 pub fn spoken_to_arguments_from_environment() -> Vec<String> {
-    spoken_to_arguments(std::env::var(SPOKEN_TO_ENVIRONMENT).ok().as_deref())
+    spoken_to_arguments(pai_env::var(SPOKEN_TO_ENVIRONMENT).ok().as_deref())
 }
 
 pub(crate) fn spoken_to_arguments(value: Option<&str>) -> Vec<String> {
@@ -360,13 +360,13 @@ pub(crate) fn noise_after_news(heard: &str) -> bool {
 /// it started a task, a timer or a reminder.
 pub const WORK_ASKED_US: u64 = 600_000_000;
 
-/// With `LAMP_ONE_REPLY_WINDOW` ([`Attention::one_reply_window`]): the lamp's
+/// With `PAI_ONE_REPLY_WINDOW` ([`Attention::one_reply_window`]): the lamp's
 /// own news is replied to as any answer is, within the conversation's 20 s
-/// (`LAMP_FOLLOW_UPS`' window after the lamp's words), not [`NEWS_REPLY_US`];
+/// (`PAI_FOLLOW_UPS`' window after the lamp's words), not [`NEWS_REPLY_US`];
 /// and a line about its work opens nothing of its own ([`WORK_ASKED_US`]).
 pub const ONE_REPLY_WINDOW_US: u64 = 20_000_000;
 
-/// With `LAMP_ONE_REPLY_WINDOW`, the longest the lamp's own news may play
+/// With `PAI_ONE_REPLY_WINDOW`, the longest the lamp's own news may play
 /// and still move its reply window to its end ([`Attention::lamp_words_until`]).
 pub const NEWS_LONGEST_US: u64 = 60_000_000;
 pub(crate) const ABOUT_ITS_WORK: &str = "a question about the lamp's own task, reminder or timer";
@@ -396,7 +396,7 @@ const AFTER_QUESTION: &str =
 
 /// Whether a line held for `why` was said to someone else by name, or in
 /// reply to someone the room had just called by name: people talking to
-/// each other. With `LAMP_NAME_OR_FOLLOW_UP`, in a room not known to be
+/// each other. With `PAI_NAME_OR_FOLLOW_UP`, in a room not known to be
 /// busy, it is talk (`room_told::RoomTold::count_held_talk`); a line held
 /// only as said to nobody ([`NOT_SPOKEN_TO`]) is talk only with someone in
 /// view and not turned to the lamp (`room_told::RoomTold::seen_talking`). The
@@ -590,7 +590,7 @@ pub fn about_its_work(heard: &str) -> bool {
         .any(|word| WORK.iter().any(|work| word.eq_ignore_ascii_case(work)))
 }
 
-/// The name signal (`LAMP_NAME_SIGNAL`, a measurement switch: the model
+/// The name signal (`PAI_NAME_SIGNAL`, a measurement switch: the model
 /// asked to say when it hears the lamp's name) was removed as measured
 /// worse (attention.md, 13 Oct: heard 6 of 7 calls, answered 1). Its flag,
 /// still taken off a worker's flags so a worker started with it starts.
@@ -698,12 +698,12 @@ const STAND_INS: &[&str] = &[
 /// lines on lamp-4ace from 22 to 25 October, every one said as "Lamp" or
 /// "Hey Lamp". 15 of them were held, 11 as said to someone it calls by
 /// name ("Louvre, what did I just ask you?" five times of five). Nobody's
-/// name, and lamp-name heard none of those five, so the near rule
-/// (`LAMP_NAME_NEAR`) could not take it. "Lampy" too: on lamp-4ace on 26 Oct
+/// name, and pai-name heard none of those five, so the near rule
+/// (`PAI_NAME_NEAR`) could not take it. "Lampy" too: on lamp-4ace on 26 Oct
 /// (6999, 14:1x) "Lamp, what did I just ask you?" came back as "Lampy, …"
 /// and was held as said to someone it calls by name.
 ///
-/// "One" is not among them: with `LAMP_ONE_AS_LAMP=on` only, and read
+/// "One" is not among them: with `PAI_ONE_AS_LAMP=on` only, and read
 /// more narrowly, as [`opens_with_one`] reads it (#4710).
 const STAND_ALONE_INS: &[&str] = &[
     "lynn", "len", "lin", "lump", "land", "line", "palin", "palan", "louvre", "lampy",
@@ -713,9 +713,9 @@ const STAND_ALONE_INS: &[&str] = &[
 /// lamp's name, "Wang," and "Lung," with a second sign, and a line that
 /// mostly repeats a held one is no reply to the one it named (`on`, and
 /// nothing else; [`Attention::count_one_as_the_lamp`], #4710).
-pub const ONE_AS_LAMP_ENVIRONMENT: &str = "LAMP_ONE_AS_LAMP";
+pub const ONE_AS_LAMP_ENVIRONMENT: &str = "PAI_ONE_AS_LAMP";
 
-/// With `LAMP_ONE_AS_LAMP=on`, Deepgram's most frequent word for "Lamp," on
+/// With `PAI_ONE_AS_LAMP=on`, Deepgram's most frequent word for "Lamp," on
 /// lamp-3e83 on 2 Nov: a tester's "Lamp, …" came back mostly as "One, …"
 /// ("One, how do I make a pour over coffee?", "One, what should I eat for
 /// lunch?") and each was held as said to someone it calls by name (#4710).
@@ -766,7 +766,7 @@ const ONE_REPLY_OPENERS: &[&str] = &[
 /// off.", "One, yes go ahead and play it.") is missed.
 const ONE_CALL_LEAST_WORDS: usize = 3;
 
-/// With `LAMP_ONE_AS_LAMP=on`, whether `heard` calls the lamp as "One,"
+/// With `PAI_ONE_AS_LAMP=on`, whether `heard` calls the lamp as "One,"
 /// ([`ONE_STAND_INS`]): the line's first word past any greeting, set off by
 /// a comma, with at least [`ONE_CALL_LEAST_WORDS`] words after it ("One,
 /// what time is it?", "Hey, one, dim the light."), none of the first three
@@ -817,7 +817,7 @@ pub(crate) fn opens_with_one(heard: &str) -> bool {
             .all(|word| ONE_REPLY_WORDS.contains(&word.as_str()))
 }
 
-/// With `LAMP_ONE_AS_LAMP=on`, what Deepgram also wrote for "Lamp," on
+/// With `PAI_ONE_AS_LAMP=on`, what Deepgram also wrote for "Lamp," on
 /// lamp-3e83 on 2 Nov ("Wang, what did I ask you a minute ago?", "Lung,
 /// …"). They are people's names, so they stand in for the lamp's only
 /// with a second sign: the one that lets a name that is also a word go
@@ -845,7 +845,7 @@ pub(crate) fn opens_with_a_name_needing_a_sign(heard: &str) -> bool {
         })
 }
 
-/// With `LAMP_ONE_AS_LAMP=on`, a line that follows one held as said to
+/// With `PAI_ONE_AS_LAMP=on`, a line that follows one held as said to
 /// someone it calls by name is no reply to that someone when it mostly
 /// repeats it: at least this share of the held line's words (in tenths)
 /// and at least [`RETRY_LEAST_WORDS`] of them are in it (#4710: "One, how
@@ -902,7 +902,7 @@ pub(crate) fn retries(held: &str, line: &str) -> bool {
 }
 
 /// Words a line opens with, set off, when it is said to a person, not to
-/// the lamp (`LAMP_NAME_SAID_TO_A_PERSON=on`, #3945): "Ma'am, could you
+/// the lamp (`PAI_NAME_SAID_TO_A_PERSON=on`, #3945): "Ma'am, could you
 /// pass me the salt please?" was heard as the lamp's name at 0.95 to 0.99
 /// at its start and answered. None is the lamp's name, a word written for
 /// it ([`STAND_INS`], [`STAND_ALONE_INS`]; "man" remains a stand-in, and
@@ -1022,12 +1022,12 @@ fn stand_alone(counted: bool) -> &'static [&'static str] {
 pub(crate) const GREETINGS: &[&str] = &["hey", "hi", "ok", "okay", "oh", "hello"];
 
 /// The greetings "Hey Lamp" opens with as speech to text writes it ("Hey,
-/// Lamp.", "Hey man", "Hi, Lynn", "Hello?"), for `LAMP_NAME_HEY_ONLY`. Not
+/// Lamp.", "Hey man", "Hi, Lynn", "Hello?"), for `PAI_NAME_HEY_ONLY`. Not
 /// "ok" or "okay": said all day, and not the call the product owner named.
 pub(crate) const HEY_GREETINGS: &[&str] = &["hey", "hi", "hello"];
 
 /// How far into a line a hearing of the name may begin and still be "Hey
-/// Lamp" at its start, with `LAMP_NAME_HEY_ONLY`, when the word after the
+/// Lamp" at its start, with `PAI_NAME_HEY_ONLY`, when the word after the
 /// greeting is the name or like it: the greeting, a pause of up to about a
 /// second, and the name, with the soft lead. Wider than
 /// [`NAME_AT_THE_START_US`] (1.3 s), which needs no such word: on lamp-74ff
@@ -1309,7 +1309,7 @@ pub(crate) fn written_for_the_name(word: &str) -> bool {
 }
 
 /// [`called`], with the name counted only where it is said to the lamp
-/// (`LAMP_NAME_IN_PASSING=ignored`, #829): opening a sentence, after any
+/// (`PAI_NAME_IN_PASSING=ignored`, #829): opening a sentence, after any
 /// greeting ("Lamp, ...", "Hey Lamp, ...", "Okay. Lamp, ..."), or right
 /// after a comma ("..., Lamp?", "Can you, lamp, ..."). "I left the lamp
 /// on", "a new lamp", "her desk lamp" are not calls. What the service
@@ -1401,7 +1401,7 @@ fn name_said_to(heard: &str, alone: &[&str], stand_ins: bool) -> bool {
 
 /// Whether `heard` is a line of one or two words, not a question, none of
 /// them the lamp's name or a word written for it ([`written_for_the_name`]):
-/// "Yeah.", "Okay.", "Thanks." said across a meeting, which lamp-name heard
+/// "Yeah.", "Okay.", "Thanks." said across a meeting, which pai-name heard
 /// as its name at 0.939 and 0.973 on lamp-74ff on 19 Nov, where real calls
 /// score 0.90 to 1.00 (#7891). Such a line is not answered on a hearing of
 /// the name in the room's sound ([`Attention::weigh_the_name`]); "Lamp?",
@@ -1773,7 +1773,7 @@ pub fn answers(function: &str) -> bool {
 /// nobody is told at the time. If it were
 /// not done, a person who asks to stop sharing and is held would have to
 /// ask twice. Asked again at this cost (Third's read of #1880), the first
-/// builder kept it and made it visible (#1722, 18:44): `lamp-cloud` keeps
+/// builder kept it and made it visible (#1722, 18:44): `pai-cloud` keeps
 /// the stop as the voice's, held, and when, for the app to show, and the
 /// voice tells it only when asked about reports
 /// ([`crate::reports_stop::STATE_NAME`]). A call that adds to what
@@ -1832,7 +1832,7 @@ pub fn hearing_counts_for_line(at_us: u64, began_us: u64, ended_us: u64) -> bool
 
 /// How soon after the line before ended a line must begin for its opening
 /// words to be read as that line's last words repeated
-/// (`LAMP_NAME_REPEAT_NOT_A_CALL=on`, [`Attention::not_calling_on_a_repeat`],
+/// (`PAI_NAME_REPEAT_NOT_A_CALL=on`, [`Attention::not_calling_on_a_repeat`],
 /// #3923). The second route puts the last 1.5 s of an unanswered line's
 /// sound ([`crate::second_provider::KEPT_SAMPLES`]) in front of the next
 /// line's speech to text when that line begins within
@@ -1845,7 +1845,7 @@ pub fn hearing_counts_for_line(at_us: u64, began_us: u64, ended_us: u64) -> bool
 /// with it, so a carried line reads sooner here than the carry's own clock.
 pub const REPEAT_WITHIN_US: u64 = crate::second_provider::KEEP_AFTER_END.as_micros() as u64;
 
-/// With `LAMP_NAME_REPEAT_NOT_A_CALL=on`, the fewest of a line's opening
+/// With `PAI_NAME_REPEAT_NOT_A_CALL=on`, the fewest of a line's opening
 /// words, the lamp's name first, that must repeat the line before's closing
 /// words for the name there not to call the lamp by its text. Two, never
 /// the name alone: "…by the lamp." then "Lamp, turn the light on." is a
@@ -1868,16 +1868,16 @@ const SAID_LINES_KEPT: usize = 4;
 const SAID_LINE_KEPT_US: u64 = 30_000_000;
 const NAMED: &str = "its name was heard in the room's sound";
 
-/// With `LAMP_NAME_SECOND_SIGN=on`, a hearing of the name that began no
+/// With `PAI_NAME_SECOND_SIGN=on`, a hearing of the name that began no
 /// later than this into the line's sound (from [`NAME_BEFORE_US`] before
 /// it) is the name at the line's start, a call ("Hey Lamp, …", "Lamp, …"),
 /// and is its own second sign ([`Attention::weigh_the_name`]). Both times
 /// are the voice's: the line's sound opens with its first block, the
 /// detector's pre-roll (`activity::PRE_ROLL_BLOCKS`, 0.3 s, dated when each
 /// block was read), and a hearing is dated from when it began, the time
-/// `lamp-name` said it less its `ago_ms`, never from when it was said
-/// (`lamp-name` says one once its score falls, up to 0.8 s on). But
-/// `lamp-name`'s "began" is when its score reached the bar, which is as the
+/// `pai-name` said it less its `ago_ms`, never from when it was said
+/// (`pai-name` says one once its score falls, up to 0.8 s on). But
+/// `pai-name`'s "began" is when its score reached the bar, which is as the
 /// name ends and a little after, not as the name is first said. On
 /// lamp-4ace on 2026-10-21 at 08:06 (b0802) "Hey Lamp, good morning!",
 /// played at 08:06:33.988, was heard from about 08:06:35.05, about 1.06 s
@@ -1903,7 +1903,7 @@ pub const NAME_AT_THE_START_US: u64 = 1_300_000;
 /// A request that begins inside it keeps it however long it goes on.
 pub const TAPPED_BEFORE_US: u64 = 8_000_000;
 const TAPPED: &str = "someone tapped its head to talk to it";
-/// A computer opened a turn through lamp-control (`docs/control.md`,
+/// A computer opened a turn through pai-control (`docs/control.md`,
 /// "Turns and listening"), and the line began in its window: a call, as a
 /// tap is. The voice decides the window ([`ONE_REPLY_WINDOW_US`]);
 /// this worker is told only which request began in it.
@@ -1916,8 +1916,8 @@ pub const AFTER_CALL_US: u64 = 3_000_000;
 const AFTER_CALL: &str = "it follows the lamp's name said alone";
 
 /// The provider worker's flag for taking the head's taps (#711), given
-/// with `LAMP_HEAD_TOUCH=on`. The worker reads them from the bus, so they
-/// count only when it has one (`LAMP_BUS=on`), as the name heard does.
+/// with `PAI_HEAD_TOUCH=on`. The worker reads them from the bus, so they
+/// count only when it has one (`PAI_BUS=on`), as the name heard does.
 pub const HEAD_TOUCH_FLAG: &str = "--head-touch";
 
 /// The provider worker's arguments for the head's taps.
@@ -1964,7 +1964,7 @@ pub(crate) const BUSY_NAMED_UNTURNED: &str =
     "a busy room: its name was heard in the sound, and nobody is turned to the lamp";
 pub(crate) const BUSY_UNCALLED: &str =
     "a busy room, and nothing shows it was called or that anyone is turned to the lamp";
-/// With `LAMP_NAME_OR_FOLLOW_UP` ([`Attention::face_shows`]): the strict
+/// With `PAI_NAME_OR_FOLLOW_UP` ([`Attention::face_shows`]): the strict
 /// busy rule's hold of a line whose only sign is a face turned to the lamp.
 pub(crate) const BUSY_TURNED_ALONE: &str =
     "a busy room: someone is turned to the lamp, but nothing else shows it was called";
@@ -1978,7 +1978,7 @@ const SOUND_TURNED: &str = "a short sound, with someone turned to the lamp";
 const SOUND_ANSWERS: &str = "a short sound with a word in it, right after the lamp's own question, in a conversation going on";
 const SOUND_HELD: &str = "a short sound, and nothing shows it was said to the lamp: not a short word, not close, nobody turned to it";
 /// The same for a short sound with someone turned to the lamp, with
-/// `LAMP_NAME_OR_FOLLOW_UP` ([`Attention::face_shows`]).
+/// `PAI_NAME_OR_FOLLOW_UP` ([`Attention::face_shows`]).
 const SOUND_TURNED_ALONE: &str = "a short sound, with someone turned to the lamp, but nothing else shows it was said to the lamp: not a short word, not close, not its name";
 const NAMED_PLAINLY: &str = "its name was heard plainly in the room's sound";
 
@@ -2021,7 +2021,7 @@ pub fn decide_busy(
 
 /// [`decide_busy`] with whether the text shows a call already read, and
 /// whether a face turned to the lamp lets a line out alone
-/// (`turned_alone`): it does unless `LAMP_NAME_OR_FOLLOW_UP`
+/// (`turned_alone`): it does unless `PAI_NAME_OR_FOLLOW_UP`
 /// ([`Attention::face_shows`]), and then it only confirms the name heard.
 #[allow(clippy::too_many_arguments)]
 fn decide_called(
@@ -2067,7 +2067,7 @@ pub struct Attention {
     /// call ([`STAND_ALONE_INS`]): the second route's rule only.
     stand_alone_ins: bool,
     /// "One," is the lamp's name, "Wang," and "Lung," with a second sign,
-    /// and a retry of a held line is no reply (`LAMP_ONE_AS_LAMP=on`,
+    /// and a retry of a held line is no reply (`PAI_ONE_AS_LAMP=on`,
     /// [`Self::count_one_as_the_lamp`], #4710); and whether the request in
     /// hand has that sign ([`STAND_INS_WITH_A_SIGN`]), judged with it.
     one_as_lamp: bool,
@@ -2094,12 +2094,12 @@ pub struct Attention {
     ended_us: Option<u64>,
     /// When the request's usual start was: [`Self::began_at_led`]'s time
     /// with the soft start's lead after it, the start the name at the line's
-    /// start is dated from with `LAMP_NAME_START_USUAL=on`
+    /// start is dated from with `PAI_NAME_START_USUAL=on`
     /// ([`Self::date_the_start_from_the_usual_start`], #4226).
     usual_began_us: Option<u64>,
     /// When the lamp's name last began to be heard in the room's sound.
     named_us: Option<u64>,
-    /// The score lamp-name gave the hearing at `named_us`.
+    /// The score pai-name gave the hearing at `named_us`.
     named_score: f32,
     /// The name was heard for the request in hand: as it began, or in its
     /// sound.
@@ -2111,7 +2111,7 @@ pub struct Attention {
     /// Whether a hearing that counts for the request in hand began at the
     /// line's start ([`NAME_AT_THE_START_US`]).
     named_at_start: bool,
-    /// `LAMP_NAME_SURE_OVER_A_PERSON_WORD`
+    /// `PAI_NAME_SURE_OVER_A_PERSON_WORD`
     /// ([`Attention::keep_a_sure_start_past_a_person_word`]).
     sure_past_a_person_word: bool,
     /// When the lamp's head was last tapped, and whether that counts for the
@@ -2137,11 +2137,11 @@ pub struct Attention {
     /// [`crate::addressed::judge`] found.
     addressed: bool,
     /// A short sound let through in a quiet room is held unless something
-    /// shows it was said to the lamp (`LAMP_SHORT_SOUNDS=quiet-room-checked`,
+    /// shows it was said to the lamp (`PAI_SHORT_SOUNDS=quiet-room-checked`,
     /// #800), and whether the request in hand ended as such a sound.
     sounds_checked: bool,
     /// Ask again rather than answer what makes no sense in a conversation
-    /// (#926, `LAMP_OTHER_LANGUAGE=sorry`), and whether the lamp's last line
+    /// (#926, `PAI_OTHER_LANGUAGE=sorry`), and whether the lamp's last line
     /// was a question.
     ask_unclear: bool,
     lamp_asked: bool,
@@ -2154,10 +2154,10 @@ pub struct Attention {
     /// judging read it, for the record ([`Attention::baseline`]).
     judged_own: bool,
     /// "The lamp" said in passing is no call ([`called_by_name`],
-    /// `LAMP_NAME_IN_PASSING=ignored`).
+    /// `PAI_NAME_IN_PASSING=ignored`).
     name_in_passing_ignored: bool,
     /// An answer is played only when the lamp was spoken to
-    /// (`LAMP_SPOKEN_TO=on`, #829).
+    /// (`PAI_SPOKEN_TO=on`, #829).
     spoken_to: bool,
     /// When the lamp's own news was last heard to begin, until something
     /// said after it has been judged; and when it last did work of its own:
@@ -2187,7 +2187,7 @@ pub struct Attention {
     /// that line, not the lamp's own last words (#1054). Whatever the
     /// switch.
     after_unanswered: bool,
-    /// The day's own bars (`LAMP_SPOKEN_TO=day-and-night`, [`BY_DAY_FLAG`]).
+    /// The day's own bars (`PAI_SPOKEN_TO=day-and-night`, [`BY_DAY_FLAG`]).
     /// With `spoken_to` only.
     by_day: bool,
     /// It is night where the lamp stands ([`crate::local_time::night_here`]),
@@ -2213,11 +2213,11 @@ pub struct Attention {
     /// the line after it is no reply to that someone either (#3945).
     name_taken_as_a_word: bool,
     /// The name heard only in the room's sound counts only with a second
-    /// sign (`LAMP_NAME_SECOND_SIGN=on`, [`Self::weigh_the_name`]).
+    /// sign (`PAI_NAME_SECOND_SIGN=on`, [`Self::weigh_the_name`]).
     name_second_sign: bool,
     /// With `name_second_sign`, a hearing at the line's start is no second
     /// sign of its own when the line's first word, set off, is one said to
-    /// a person ([`SAID_TO_A_PERSON`], `LAMP_NAME_SAID_TO_A_PERSON=on`,
+    /// a person ([`SAID_TO_A_PERSON`], `PAI_NAME_SAID_TO_A_PERSON=on`,
     /// [`Self::hold_a_start_said_to_a_person`]).
     name_said_to_a_person: bool,
     /// With `name_said_to_a_person`, the word said to a person that the
@@ -2227,15 +2227,15 @@ pub struct Attention {
     /// #3945).
     cut_said_to_a_person: Option<&'static str>,
     /// A face turned to the lamp lets no line out alone in a busy room
-    /// (`LAMP_NAME_OR_FOLLOW_UP=on`, [`Self::face_shows`]), and the room the
+    /// (`PAI_NAME_OR_FOLLOW_UP=on`, [`Self::face_shows`]), and the room the
     /// request in hand was judged in, for [`Self::sign`].
     name_or_follow_up: bool,
     judged_room: Option<Room>,
     /// A hearing of the name inside a line's sound counts for that line
-    /// only (`LAMP_NAME_STAYS_IN_ITS_LINE=on`, [`Self::keep_the_name_in_its_line`]).
+    /// only (`PAI_NAME_STAYS_IN_ITS_LINE=on`, [`Self::keep_the_name_in_its_line`]).
     name_stays: bool,
     /// The name opening a line is no call by its text when its words repeat
-    /// the line before's last ones (`LAMP_NAME_REPEAT_NOT_A_CALL=on`,
+    /// the line before's last ones (`PAI_NAME_REPEAT_NOT_A_CALL=on`,
     /// [`Self::not_calling_on_a_repeat`]). With it: the last
     /// [`SAID_LINES_KEPT`] spoken lines' words, each with its request and
     /// when its sound ended, newest last, kept as soon as they are written
@@ -2247,7 +2247,7 @@ pub struct Attention {
     said_lines: std::collections::VecDeque<(u64, u64, String)>,
     line_before: Option<(String, usize, u64)>,
     /// The name at the line's start is dated from the line's usual start,
-    /// not its soft start's lead (`LAMP_NAME_START_USUAL=on`,
+    /// not its soft start's lead (`PAI_NAME_START_USUAL=on`,
     /// [`Self::date_the_start_from_the_usual_start`]).
     name_start_usual: bool,
     /// The second signs that let the name heard in the room's sound count
@@ -2259,9 +2259,9 @@ pub struct Attention {
     /// ([`short_line_without_the_name`], #7891), for the journal.
     name_short_dropped: bool,
     /// A second sign must belong to the hearing it counts for
-    /// (`LAMP_NAME_SIGN_TIED=on`, [`Self::tie_the_second_sign`], #8092).
+    /// (`PAI_NAME_SIGN_TIED=on`, [`Self::tie_the_second_sign`], #8092).
     sign_tied: bool,
-    /// The request whose line `LAMP_NAME_NEAR` ruled not the name: a near
+    /// The request whose line `PAI_NAME_NEAR` ruled not the name: a near
     /// hearing at its start, its first word, set off, not the name
     /// ([`Self::near_not_the_name`]).
     near_not_the_name_of: Option<(u64, f32)>,
@@ -2269,7 +2269,7 @@ pub struct Attention {
     /// ([`Self::set_room_busy`]).
     room_busy: bool,
     /// A line `said_to_me` held as not said to the lamp is no reply to the
-    /// lamp's news (`LAMP_NEWS_REPLY_HEEDS_HELD=on`,
+    /// lamp's news (`PAI_NEWS_REPLY_HEEDS_HELD=on`,
     /// [`Self::heed_held_in_news_reply`], #8383).
     news_reply_heeds_held: bool,
     /// The request whose line `said_to_me` held ([`Self::said_held`]).
@@ -2281,7 +2281,7 @@ pub struct Attention {
     /// [`NEAR_SCORE`] or more was said ([`Self::set_near_at_the_name`]).
     near_at_the_name: bool,
     /// The name heard in the room's sound was dropped for the line last
-    /// weighed because `LAMP_NAME_NEAR` ruled it not the name, for the
+    /// weighed because `PAI_NAME_NEAR` ruled it not the name, for the
     /// journal (#8092).
     name_near_dropped: bool,
     /// Under a sure hearing, the name heard only in the room's sound counts
@@ -2293,7 +2293,7 @@ pub struct Attention {
     /// weighed as under a sure hearing with no face turned and no words
     /// calling the lamp, for the journal (#8136).
     name_unsure_dropped: bool,
-    /// `LAMP_NAME_HEY_ONLY` ([`Attention::only_hey_lamp`]): a call is "Hey
+    /// `PAI_NAME_HEY_ONLY` ([`Attention::only_hey_lamp`]): a call is "Hey
     /// Lamp" at a line's start; and, for the line last weighed, whether its
     /// hearing was kept as one, or dropped for want of it.
     hey_only: bool,
@@ -2303,16 +2303,16 @@ pub struct Attention {
     /// [`HEY_AT_THE_START_US`] of the line's start.
     named_near_the_start: bool,
     /// The best score of the hearings that began within
-    /// [`HEY_AT_THE_START_US`] of the line's start: what `LAMP_NAME_HEY_ONLY`
+    /// [`HEY_AT_THE_START_US`] of the line's start: what `PAI_NAME_HEY_ONLY`
     /// weighs against [`NEAR_SCORE`], never a later hearing's (Reviewer-three's
     /// P2 on #8781: a 0.905 hearing at the start and a 0.99 one 5 s in made a
     /// room line "Hey Lamp").
     start_score: f32,
-    /// `LAMP_ONE_REPLY_WINDOW` ([`Attention::one_reply_window`]).
+    /// `PAI_ONE_REPLY_WINDOW` ([`Attention::one_reply_window`]).
     one_reply_window: bool,
-    /// `LAMP_NAME_NOT_ANOTHERS=on` (#8114, [`Self::hold_anothers_name`]).
+    /// `PAI_NAME_NOT_ANOTHERS=on` (#8114, [`Self::hold_anothers_name`]).
     not_anothers: bool,
-    /// `LAMP_NAME_GREETED_STAND_IN=on` ([`Self::keep_greeted_stand_ins`]).
+    /// `PAI_NAME_GREETED_STAND_IN=on` ([`Self::keep_greeted_stand_ins`]).
     greeted_stand_ins: bool,
     /// The name heard was dropped for the line last weighed because its
     /// call word is another person's name and no face is turned (#8114).
@@ -2321,7 +2321,7 @@ pub struct Attention {
     /// is still told it was heard: the line's words call the lamp
     /// ([`Self::name_note_kept`], #8136).
     name_note_kept: bool,
-    /// The name heard for the line last weighed outlived `LAMP_NAME_NEAR`'s
+    /// The name heard for the line last weighed outlived `PAI_NAME_NEAR`'s
     /// "not the name" as a sure hearing at the line's start, for the
     /// journal (#8092).
     name_sure_kept: bool,
@@ -2341,7 +2341,7 @@ impl Attention {
     /// at the line's start is no second sign of its own when the line's
     /// first word, set off, is said to a person ([`SAID_TO_A_PERSON`]:
     /// "Ma'am, could you pass me the salt please?", heard at 0.95 to 0.99
-    /// at its start, #3945); `LAMP_NAME_SAID_TO_A_PERSON=on`.
+    /// at its start, #3945); `PAI_NAME_SAID_TO_A_PERSON=on`.
     pub fn hold_a_start_said_to_a_person(&mut self, on: bool) {
         self.name_said_to_a_person = on;
     }
@@ -2350,7 +2350,7 @@ impl Attention {
     /// name's second signs ([`Self::hold_a_start_said_to_a_person`]): only
     /// with both switches on and the name heard at the line's start. None
     /// when a sure hearing began at the start and
-    /// `LAMP_NAME_SURE_OVER_A_PERSON_WORD` keeps it
+    /// `PAI_NAME_SURE_OVER_A_PERSON_WORD` keeps it
     /// ([`Self::keep_a_sure_start_past_a_person_word`]).
     pub fn start_said_to_a_person(&self) -> Option<&'static str> {
         if !(self.name_second_sign && self.name_said_to_a_person && self.named_at_start) {
@@ -2362,7 +2362,7 @@ impl Attention {
         said_to_a_person(&self.heard).or(self.cut_said_to_a_person)
     }
 
-    /// `LAMP_NAME_SURE_OVER_A_PERSON_WORD`, the product owner's first rule (25
+    /// `PAI_NAME_SURE_OVER_A_PERSON_WORD`, the product owner's first rule (25
     /// Nov 2026: a clear "Hey Lamp" counts, face or no face): a hearing at
     /// [`SURE_SCORE`] or more that began at the line's start stays its second
     /// sign though the line's first word, set off, is said to a person. On
@@ -2416,7 +2416,7 @@ impl Attention {
     /// The lamp's name opening a line is no call by its text when the line's
     /// opening words, the name first and [`REPEAT_LEAST_WORDS`] or more,
     /// repeat the closing words of the line before, begun within
-    /// [`REPEAT_WITHIN_US`] of its end (`LAMP_NAME_REPEAT_NOT_A_CALL=on`,
+    /// [`REPEAT_WITHIN_US`] of its end (`PAI_NAME_REPEAT_NOT_A_CALL=on`,
     /// #3923). On lamp-4ace on 30 Oct (build 8999, a busy room) "That lamp
     /// is cute, where did you get it?", said between two colleagues, came
     /// as two lines, the second written "Lamp is cute. Where did you get
@@ -2567,7 +2567,7 @@ impl Attention {
     /// A hearing of the name is at the line's start ([`NAME_AT_THE_START_US`])
     /// when it began within that of the line's usual start, the detector's
     /// 300 ms pre-roll, not of the soft start's lead before it
-    /// (`LAMP_NAME_START_USUAL=on`, #4226). The bound was measured before
+    /// (`PAI_NAME_START_USUAL=on`, #4226). The bound was measured before
     /// soft starts were kept, and on a lamp every hearing then came 0.29 s
     /// later into the line (939 to 1023 ms with soft starts, 654 to 723 ms
     /// without). Only the name at the line's start is dated so; every other
@@ -2612,7 +2612,7 @@ impl Attention {
 
     /// From now on, in a busy room, a face turned to the lamp lets no line
     /// out alone; it only confirms the lamp's name heard
-    /// (`LAMP_NAME_OR_FOLLOW_UP=on`, [`crate::name_or_follow_up`]).
+    /// (`PAI_NAME_OR_FOLLOW_UP=on`, [`crate::name_or_follow_up`]).
     pub fn need_name_or_follow_up(&mut self, on: bool) {
         self.name_or_follow_up = on;
     }
@@ -2665,7 +2665,7 @@ impl Attention {
         // Reviewer-lead's P3 on #4082).
         let in_conversation = going_on;
         let going_on = going_on && said_to_a_person;
-        // `LAMP_NAME_SIGN_TIED`: close only while a sure hearing was said,
+        // `PAI_NAME_SIGN_TIED`: close only while a sure hearing was said,
         // not anywhere in the line (#8092: a 21 s line, its hearing 15 s in).
         let near = self.near && (!self.sign_tied || self.near_at_the_name);
         let signs: Vec<&'static str> = [
@@ -2690,7 +2690,7 @@ impl Attention {
             && !self.lamp_asked
             && !text_calls
             && short_line_without_the_name(&self.heard);
-        // `LAMP_NAME_SIGN_TIED`: a line `LAMP_NAME_NEAR` ruled not the name
+        // `PAI_NAME_SIGN_TIED`: a line `PAI_NAME_NEAR` ruled not the name
         // counts the hearing by no second sign, unless its words call the
         // lamp by name (#8092: "not the name", then "counts by: the name
         // said close to it", on the same line).
@@ -2711,7 +2711,7 @@ impl Attention {
         let ruled = self
             .near_not_the_name_of
             .filter(|(of, _)| *of == self.request);
-        // `LAMP_NAME_GREETED_STAND_IN`: in a busy room too, when the line
+        // `PAI_NAME_GREETED_STAND_IN`: in a busy room too, when the line
         // opens "Hey, Lynn. …", speech to text's way of writing "Hey Lamp".
         let greeted = self.greeted_stand_ins && greeted_stand_in(&self.heard);
         let sure_kept = ruled.is_some_and(|(_, score)| score >= SURE_SCORE)
@@ -2732,14 +2732,14 @@ impl Attention {
             && turned != Some(true)
             && !text_calls
             && !signs.is_empty();
-        // `LAMP_NAME_NOT_ANOTHERS`: a call word that is another person's
+        // `PAI_NAME_NOT_ANOTHERS`: a call word that is another person's
         // name is theirs, at any score, unless a face is turned to the lamp
         // (#8114: "Hey, Lance. Can you come here?" at 1.000, answered).
         self.name_anothers_dropped = weighed
             && self.not_anothers
             && turned != Some(true)
             && called_by_another_name(&self.heard);
-        // `LAMP_NAME_HEY_ONLY` (the product owner, 26 Nov 2026): out of a
+        // `PAI_NAME_HEY_ONLY` (the product owner, 26 Nov 2026): out of a
         // conversation a call is "Hey Lamp" at the line's start, nothing
         // else. A hearing at the line's start in a line that opens with a
         // greeting is the call, whatever the rules above ruled of its word:
@@ -2760,7 +2760,7 @@ impl Attention {
         // text wrote "Hey Lamp, how far is it …" as "Lamp, how far …"
         // (request 14, 0.99999), and a bare "Hey Lamp." answered as a call
         // after its wait is judged as `CALLED_WORDS`, "Lamp." (request 11,
-        // 0.996), so its next line went unanswered. lamp-name is trained on
+        // 0.996), so its next line went unanswered. pai-name is trained on
         // "Hey Lamp" and heard nothing of a bare "Lamp, what time is it?"
         // that night. A bare "Lamp" heard under it stays out.
         let greeting_lost = self.named_near_the_start
@@ -2830,9 +2830,9 @@ impl Attention {
         &self.name_signs
     }
 
-    /// `LAMP_NAME_SIGN_TIED=on` (#8092), with
+    /// `PAI_NAME_SIGN_TIED=on` (#8092), with
     /// [`Self::ask_a_second_sign_of_the_name`]: a second sign must belong
-    /// to the hearing. A line whose first word `LAMP_NAME_NEAR` ruled not
+    /// to the hearing. A line whose first word `PAI_NAME_NEAR` ruled not
     /// the name ([`Self::near_not_the_name`]) counts the name heard in the
     /// room's sound for nothing, whatever its second sign, unless its words
     /// call the lamp by name; and "the name said close to it" counts only
@@ -2848,14 +2848,14 @@ impl Attention {
         self.sign_tied
     }
 
-    /// `LAMP_NAME_NEAR` ruled `request`'s line not the name: lamp-name heard
+    /// `PAI_NAME_NEAR` ruled `request`'s line not the name: pai-name heard
     /// the name near by its start, at `score`, but its first word, set off,
     /// is not the name (`second_provider::named_near`).
     pub fn near_not_the_name(&mut self, request: u64, score: f32) {
         self.near_not_the_name_of = Some((request, score));
     }
 
-    /// Whether `LAMP_NAME_NEAR` ruled the request in hand's line not the
+    /// Whether `PAI_NAME_NEAR` ruled the request in hand's line not the
     /// name ([`Self::near_not_the_name`]) and its words don't call the lamp
     /// by its real name: a stand-in in its place ("Hey Man, …") did not call
     /// it (#8555's band rule).
@@ -2871,7 +2871,7 @@ impl Attention {
         self.room_busy = busy;
     }
 
-    /// `LAMP_NEWS_REPLY_HEEDS_HELD=on` (#8383): a line `said_to_me` held
+    /// `PAI_NEWS_REPLY_HEEDS_HELD=on` (#8383): a line `said_to_me` held
     /// ([`Self::said_held`]) is not let out as [`AFTER_NEWS`]; it is judged
     /// by the rules after it as any other line. On lamp-74ff on 23 Nov at
     /// 08:40:35 a 2-word line, 0 looks, held by `said_to_me`, was answered
@@ -2902,7 +2902,7 @@ impl Attention {
     }
 
     /// The line in hand, let out by a rule other than [`Self::first_output`]'s
-    /// (`LAMP_SIMPLE_CALL`'s one rule lets a line begun within 20 s of the
+    /// (`PAI_SIMPLE_CALL`'s one rule lets a line begun within 20 s of the
     /// lamp's words out as the conversation going on, #8892), takes the
     /// lamp's news's one reply as [`AFTER_NEWS`] would: begun after the news
     /// and within its reply window, not the lamp's own turn, and not a noise
@@ -2945,14 +2945,14 @@ impl Attention {
     }
 
     /// Whether the name heard for the line last weighed outlived
-    /// `LAMP_NAME_NEAR`'s "not the name" as a sure hearing at the line's
+    /// `PAI_NAME_NEAR`'s "not the name" as a sure hearing at the line's
     /// start, the room not busy or a face turned to the lamp (#8092).
     pub fn name_kept_as_sure(&self) -> bool {
         self.name_sure_kept
     }
 
     /// Whether the name heard for the line last weighed was dropped because
-    /// `LAMP_NAME_NEAR` ruled the line not the name (#8092).
+    /// `PAI_NAME_NEAR` ruled the line not the name (#8092).
     pub fn name_dropped_by_near(&self) -> bool {
         self.name_near_dropped
     }
@@ -2974,7 +2974,7 @@ impl Attention {
         self.face_or_words = on;
     }
 
-    /// `LAMP_NAME_NOT_ANOTHERS=on` (#8114), with
+    /// `PAI_NAME_NOT_ANOTHERS=on` (#8114), with
     /// [`Self::ask_a_second_sign_of_the_name`]: a hearing of the name only
     /// in the room's sound counts for nothing, sure or not, when the line's
     /// call word is another person's name ([`called_by_another_name`]) and
@@ -2983,9 +2983,9 @@ impl Attention {
         self.not_anothers = on;
     }
 
-    /// `LAMP_NAME_GREETED_STAND_IN=on`, the product owner's first rule of
+    /// `PAI_NAME_GREETED_STAND_IN=on`, the product owner's first rule of
     /// 25 Nov 2026 (a clear "Hey Lamp" counts, face or no face): in a busy
-    /// room a sure hearing ([`SURE_SCORE`]) that `LAMP_NAME_NEAR` ruled not
+    /// room a sure hearing ([`SURE_SCORE`]) that `PAI_NAME_NEAR` ruled not
     /// the name is kept when the line opens with a greeting and a word written
     /// for the name, set off ([`greeted_stand_in`]: "Hey, Lynn. …"), as it is
     /// in a room not busy or with a face turned to the lamp. Without a
@@ -3007,7 +3007,7 @@ impl Attention {
         self.name_unsure_dropped
     }
 
-    /// With `LAMP_NAME_HEY_ONLY` (`second_provider::NAME_HEY_ONLY_ENVIRONMENT`,
+    /// With `PAI_NAME_HEY_ONLY` (`second_provider::NAME_HEY_ONLY_ENVIRONMENT`,
     /// the product owner on 26 Nov 2026: "remove 'Lamp'. must say 'Hey
     /// Lamp'. 'Lamp' alone creates so many issues."), from now on: out of a
     /// conversation, a hearing of the name is a call only as "Hey Lamp" at
@@ -3019,34 +3019,34 @@ impl Attention {
     }
 
     /// Whether the name heard for the line last weighed counted for nothing
-    /// with `LAMP_NAME_HEY_ONLY`: not "Hey Lamp" at the line's start.
+    /// with `PAI_NAME_HEY_ONLY`: not "Hey Lamp" at the line's start.
     pub fn name_dropped_without_hey(&self) -> bool {
         self.name_unhey_dropped
     }
 
     /// Whether the name heard for the line last weighed was kept as "Hey
-    /// Lamp" at the line's start, with `LAMP_NAME_HEY_ONLY`.
+    /// Lamp" at the line's start, with `PAI_NAME_HEY_ONLY`.
     pub fn name_kept_as_hey(&self) -> bool {
         self.hey_kept
     }
 
-    /// The score of lamp-name's hearing of the name for the line last
+    /// The score of pai-name's hearing of the name for the line last
     /// judged, if one counted and began within [`HEY_AT_THE_START_US`] of
     /// its start: the hearing [`Self::simple_called`] takes as the call.
-    /// Read by the words shadow (`LAMP_NAME_WORDS_SHADOW`, #9697).
+    /// Read by the words shadow (`PAI_NAME_WORDS_SHADOW`, #9697).
     pub fn heard_at_the_start(&self) -> Option<f32> {
         self.named_near_the_start.then_some(self.start_score)
     }
 
-    /// `LAMP_NAME_WORDS` (#9697): the words rule made the hearing in the
+    /// `PAI_NAME_WORDS` (#9697): the words rule made the hearing in the
     /// line's window, of `score`, a call: the line is named at its start
-    /// for [`Self::simple_called`], as when lamp-name heard it at its bar.
+    /// for [`Self::simple_called`], as when pai-name heard it at its bar.
     pub fn named_by_the_words_rule(&mut self, score: f32) {
         self.named_near_the_start = true;
         self.start_score = self.start_score.max(score);
     }
 
-    /// `LAMP_NAME_WORDS` (#9697): the words rule made lamp-name's hearing at
+    /// `PAI_NAME_WORDS` (#9697): the words rule made pai-name's hearing at
     /// the line's start no call. A tap or a computer's turn still calls it
     /// ([`Self::simple_called`]).
     pub fn name_turned_down_by_the_words_rule(&mut self) {
@@ -3063,7 +3063,7 @@ impl Attention {
         self.judged_own
     }
 
-    /// With `LAMP_ONE_REPLY_WINDOW` (`second_provider::ONE_REPLY_WINDOW_ENVIRONMENT`,
+    /// With `PAI_ONE_REPLY_WINDOW` (`second_provider::ONE_REPLY_WINDOW_ENVIRONMENT`,
     /// the product owner on 26 Nov 2026: "ok 20s make sense"), from now on: a
     /// reply to the lamp's own news counts within [`ONE_REPLY_WINDOW_US`],
     /// the 20 s any answer keeps a conversation going, not [`NEWS_REPLY_US`];
@@ -3076,7 +3076,7 @@ impl Attention {
     }
 
     /// The lamp's words sent so far will have played by `until_us`. With
-    /// `LAMP_ONE_REPLY_WINDOW` the reply window of its news runs from the
+    /// `PAI_ONE_REPLY_WINDOW` the reply window of its news runs from the
     /// news's end, not its first audio (the Reviewer-lead's P2 on #8781: a
     /// 15 s summary left about 5 s, news past 20 s none): words that end
     /// within [`NEWS_LONGEST_US`] of the news's start move it there.
@@ -3098,7 +3098,7 @@ impl Attention {
     }
 
     /// Read the text's call with [`called_by_name`] from now on
-    /// (`LAMP_NAME_IN_PASSING=ignored`, #829).
+    /// (`PAI_NAME_IN_PASSING=ignored`, #829).
     pub fn ignore_name_in_passing(&mut self, ignored: bool) {
         self.name_in_passing_ignored = ignored;
     }
@@ -3113,7 +3113,7 @@ impl Attention {
     }
 
     /// Play an answer only when something shows the lamp was spoken to,
-    /// in every room, from now on (`LAMP_SPOKEN_TO=on`, #829).
+    /// in every room, from now on (`PAI_SPOKEN_TO=on`, #829).
     pub fn speak_when_spoken_to(&mut self, on: bool) {
         self.spoken_to = on;
     }
@@ -3198,7 +3198,7 @@ impl Attention {
                 .is_some_and(|end| end.saturating_add(ANOTHER_REPLY_US) >= now_us)
             && self.addresses_another(&self.heard)
             && !self.name_taken_as_a_word;
-        // With `LAMP_ONE_AS_LAMP`, that line's words, for a retry of it.
+        // With `PAI_ONE_AS_LAMP`, that line's words, for a retry of it.
         let another_line = (self.one_as_lamp && after_another).then(|| self.heard.clone());
         // The line before, if it was a question the lamp left unanswered
         // and ended just now (#829, 15:40).
@@ -3238,7 +3238,7 @@ impl Attention {
         // a call, by its words or as a bare call. A hearing at its start is
         // a call however its words were written ("Lamp." heard as "Ramp.",
         // the reviewer-lead's P2 on `da9a597de`), and goes on too. That is
-        // the 1.3 s check, so with `LAMP_NAME_START_USUAL` it is dated from
+        // the 1.3 s check, so with `PAI_NAME_START_USUAL` it is dated from
         // the line before's usual start as the others are; a hearing in its
         // soft lead is at its start either way (Fourth's P3 on #4286).
         let line_before = (self.name_stays
@@ -3280,7 +3280,7 @@ impl Attention {
             })
             .flatten();
         // The line in hand's words, judged, are kept for a repeat of their
-        // end at a later line's start (`LAMP_NAME_REPEAT_NOT_A_CALL`, #3923),
+        // end at a later line's start (`PAI_NAME_REPEAT_NOT_A_CALL`, #3923),
         // if none came back for it before (`words_back`): only someone's.
         if self.repeat_not_a_call
             && self.request != request
@@ -3388,7 +3388,7 @@ impl Attention {
         let hearings = (self.named_us, self.named_sure_us);
         let continuing = before.is_some();
         // When the first part ended, for a repeat of its end at this part's
-        // start (`LAMP_NAME_REPEAT_NOT_A_CALL`).
+        // start (`PAI_NAME_REPEAT_NOT_A_CALL`).
         let first_part_ended = self.ended_us;
         self.began_at_led(request, session, now_us, lead_us);
         if continuing {
@@ -3431,7 +3431,7 @@ impl Attention {
             self.after_unanswered = after_unanswered;
             // Its words go on from the first part's, which may end with
             // the words this part's sound wrote again: the first part is the
-            // line before it (`LAMP_NAME_REPEAT_NOT_A_CALL`).
+            // line before it (`PAI_NAME_REPEAT_NOT_A_CALL`).
             self.line_before = first_part_ended
                 .filter(|end| {
                     self.repeat_not_a_call && end.saturating_add(REPEAT_WITHIN_US) >= now_us
@@ -3582,7 +3582,7 @@ impl Attention {
     /// ([`ONE_STAND_INS`]), "Wang," and "Lung," with a second sign
     /// ([`STAND_INS_WITH_A_SIGN`]), and judge a line that mostly repeats one
     /// held as said to someone it calls by name on its own, not as that
-    /// someone's reply ([`retries`]): `LAMP_ONE_AS_LAMP=on`, #4710. Off,
+    /// someone's reply ([`retries`]): `PAI_ONE_AS_LAMP=on`, #4710. Off,
     /// as before.
     pub fn count_one_as_the_lamp(&mut self, on: bool) {
         self.one_as_lamp = on;
@@ -3687,7 +3687,7 @@ impl Attention {
 
     /// Whether it is night where the lamp stands, for the next judgement:
     /// with the day's own bars, at night the name heard in a busy room
-    /// needs no face (#829), as with `LAMP_SPOKEN_TO=on` at any hour.
+    /// needs no face (#829), as with `PAI_SPOKEN_TO=on` at any hour.
     pub fn set_night(&mut self, night: bool) {
         self.night = night;
     }
@@ -3761,7 +3761,7 @@ impl Attention {
         self.news_reply_held = false;
         let fresh = self.begun <= FRESH_REQUESTS;
         self.name_taken_as_a_word = false;
-        // `LAMP_ONE_AS_LAMP`: "Wang," and "Lung," are the lamp's name only
+        // `PAI_ONE_AS_LAMP`: "Wang," and "Lung," are the lamp's name only
         // with the sign a name that is also a word needs (#4710), and "One,"
         // only in a room not known to be busy (Seventh's P2 on #4953).
         self.names_with_a_sign =
@@ -3837,7 +3837,7 @@ impl Attention {
             } else if self.near {
                 Verdict::Play(SOUND_NEAR)
             } else if self.face_shows(room, turned) || turned == Some(true) && self.named {
-                // With `LAMP_NAME_OR_FOLLOW_UP`, the face counts only with
+                // With `PAI_NAME_OR_FOLLOW_UP`, the face counts only with
                 // the name heard in the sound.
                 Verdict::Play(SOUND_TURNED)
             } else if self.lamp_asked && going_on && self.heard.chars().any(char::is_alphanumeric) {
@@ -3895,7 +3895,7 @@ impl Attention {
                 NEWS_REPLY_US
             };
             let news_reply = news_ago.is_some_and(|ago| ago <= news_window) && room != Room::Busy;
-            // `LAMP_NEWS_REPLY_HEEDS_HELD` (#8383): a line `said_to_me`
+            // `PAI_NEWS_REPLY_HEEDS_HELD` (#8383): a line `said_to_me`
             // held is no reply; its words may still ask about the work.
             self.news_reply_held =
                 news_reply && self.news_reply_heeds_held && self.said_held_of == Some(self.request);
@@ -3981,7 +3981,7 @@ impl Attention {
                 Verdict::Hold(if let Some(why) = another {
                     why
                 } else if turned == Some(true) {
-                    // Only with `LAMP_NAME_OR_FOLLOW_UP`: else the face
+                    // Only with `PAI_NAME_OR_FOLLOW_UP`: else the face
                     // showed it was spoken to.
                     TURNED_NOT_SPOKEN_TO
                 } else {
@@ -4124,7 +4124,7 @@ impl Attention {
     }
 
     /// Whether the text shows the lamp was called, as the rule reads it
-    /// ([`called_by_name_on`] with `LAMP_NAME_IN_PASSING=ignored`, else
+    /// ([`called_by_name_on`] with `PAI_NAME_IN_PASSING=ignored`, else
     /// [`called`]).
     /// With [`Self::not_calling_on_a_repeat`], the words read are
     /// [`Self::heard_as_a_call`]'s.
@@ -4139,7 +4139,7 @@ impl Attention {
         } else {
             called(heard)
         };
-        // `LAMP_NAME_HEY_ONLY`: words call the lamp only as "Hey Lamp".
+        // `PAI_NAME_HEY_ONLY`: words call the lamp only as "Hey Lamp".
         read && (!self.hey_only || opens_with_hey(heard))
     }
 
@@ -4165,7 +4165,7 @@ impl Attention {
         if !self.spoken_to || own {
             None
         } else if self.after_another && !self.retries_the_held_line() {
-            // With `LAMP_ONE_AS_LAMP`, a line that mostly repeats the held
+            // With `PAI_ONE_AS_LAMP`, a line that mostly repeats the held
             // one is its speaker trying again, judged on its own (#4710).
             Some(ANSWERING_ANOTHER)
         } else if self.addresses_another(&self.heard)
@@ -4196,7 +4196,7 @@ impl Attention {
     }
 
     /// The second sign a set-off name that is also a word needs, and
-    /// "Wang," or "Lung," with `LAMP_ONE_AS_LAMP` ([`NAMES_ALSO_WORDS`],
+    /// "Wang," or "Lung," with `PAI_ONE_AS_LAMP` ([`NAMES_ALSO_WORDS`],
     /// [`STAND_INS_WITH_A_SIGN`]): a conversation going on, in a room not
     /// known to be busy, with only one person at the lamp
     /// ([`Self::one_person_present`]).
@@ -4777,11 +4777,11 @@ mod tests {
     #[test]
     fn the_head_touch_flag_is_taken_only_first() {
         let flags = |list: &[&str]| list.iter().map(|flag| flag.to_string()).collect::<Vec<_>>();
-        let given = flags(&[HEAD_TOUCH_FLAG, "--bus-root", "/run/lampos-bus"]);
+        let given = flags(&[HEAD_TOUCH_FLAG, "--bus-root", "/run/pai-bus"]);
         let (on, rest) = take_head_touch(&given);
         assert!(on);
         assert_eq!(rest, &given[1..]);
-        let without = flags(&["--bus-root", "/run/lampos-bus"]);
+        let without = flags(&["--bus-root", "/run/pai-bus"]);
         assert_eq!(take_head_touch(&without), (false, &without[..]));
     }
 
@@ -5553,7 +5553,7 @@ mod tests {
 
     /// The first builder's battery on lamp-4ace on 17 October at 19:02
     /// (#828, 19:22; the lines on #1378 at 20:41), with
-    /// `LAMP_ATTENTION=busy-near`, a busy room and nobody's face seen (the
+    /// `PAI_ATTENTION=busy-near`, a busy room and nobody's face seen (the
     /// camera saw the floor). The news began at 153.46 s and ended at
     /// 165.00 s. "How is that task going?" came 46.8 s after it began, just
     /// past the 45 s a conversation lasts, and was held; so was every line
@@ -5613,10 +5613,10 @@ mod tests {
     /// #8383 (lamp-74ff, 23 Nov 08:40:35, request 22): a 2-word line in the
     /// window, `said_to_me` held, 13 s after the lamp's news in a quiet
     /// room, was answered as the news's reply. With
-    /// `LAMP_NEWS_REPLY_HEEDS_HELD` the hold keeps it from `AFTER_NEWS`;
+    /// `PAI_NEWS_REPLY_HEEDS_HELD` the hold keeps it from `AFTER_NEWS`;
     /// off, or not held (or held for another request), as before. A held
     /// line asking about the lamp's work is still taken so.
-    /// `LAMP_ONE_REPLY_WINDOW` (the product owner, 26 Nov 2026): the lamp's
+    /// `PAI_ONE_REPLY_WINDOW` (the product owner, 26 Nov 2026): the lamp's
     /// own news is replied to within the conversation's 20 s, as any answer
     /// is. lamp-74ff that day: a goodbye to colleagues 2 min 53 s after the
     /// stuffy-air skill's remark was answered as its reply. Off, 3 min as
@@ -5652,7 +5652,7 @@ mod tests {
         assert_eq!(super::ONE_REPLY_WINDOW_US, 20 * S);
     }
 
-    /// The Reviewer-lead's P2 on #8781: with `LAMP_ONE_REPLY_WINDOW` the
+    /// The Reviewer-lead's P2 on #8781: with `PAI_ONE_REPLY_WINDOW` the
     /// reply window runs from the news's end. A 15 s news line (100 s to
     /// 115 s): a reply 15 s after its end is taken, 25 s after it not; off,
     /// the 3 min from its first audio as before.
@@ -5686,7 +5686,7 @@ mod tests {
         );
     }
 
-    /// `LAMP_ONE_REPLY_WINDOW`: a line about the lamp's work opens no window
+    /// `PAI_ONE_REPLY_WINDOW`: a line about the lamp's work opens no window
     /// of its own; past the reply's 20 s it is "Hey Lamp", as any line is.
     /// Off, "How is that task going?" 46.8 s after a task began is let out as
     /// before (#1378).
@@ -5794,7 +5794,7 @@ mod tests {
     /// takes its one reply whatever rule let it out. A line a computer's turn
     /// opened (as a tap, or a wake by the name, it returns as a call before
     /// the news is weighed) is let out as [`OPENED`], not [`AFTER_NEWS`]; and
-    /// #8892's `LAMP_SIMPLE_CALL` lets out a line by its own rule. Either way
+    /// #8892's `PAI_SIMPLE_CALL` lets out a line by its own rule. Either way
     /// [`Attention::let_out_after_news`] marks it after the news: the next
     /// line is not, nor a noise, nor a line begun past the news's window.
     #[test]
@@ -6419,8 +6419,8 @@ mod tests {
     }
 
     /// The lines of a run on the second route as the product unit runs it
-    /// (`LAMP_SPOKEN_TO=on`, `LAMP_NAME_IN_PASSING=ignored`), with
-    /// `LAMP_ONE_AS_LAMP` as `one`: each `(heard, one person at the lamp)`
+    /// (`PAI_SPOKEN_TO=on`, `PAI_NAME_IN_PASSING=ignored`), with
+    /// `PAI_ONE_AS_LAMP` as `one`: each `(heard, one person at the lamp)`
     /// begun 3 s after the one before, said for 2 s, in `room`. A
     /// conversation is going on from the first line the lamp answered.
     fn judged_run(one: bool, room: Room, lines: &[(&str, bool)]) -> Vec<Verdict> {
@@ -6502,7 +6502,7 @@ mod tests {
     /// #4710: on lamp-3e83 on 2 Nov a tester's "Lamp, …" was written
     /// "One, …" (and "Wang, …"), held as said to someone it calls by name,
     /// and her retries and a bare "Hello?" held as that someone's replies.
-    /// With `LAMP_ONE_AS_LAMP=on` every one of them is answered in a room
+    /// With `PAI_ONE_AS_LAMP=on` every one of them is answered in a room
     /// not known to be busy; in a busy room "One," shows no call, as a
     /// stand-in never does there (Seventh's P2 on #4953).
     #[test]
@@ -6614,7 +6614,7 @@ mod tests {
     }
 
     /// Seventh's P2 on #4953: "One" is an everyday reply word, so with
-    /// `LAMP_ONE_AS_LAMP=on` it calls the lamp only as the line's first word
+    /// `PAI_ONE_AS_LAMP=on` it calls the lamp only as the line's first word
     /// past greetings, set off by a comma, with at least three words after
     /// it, none of the first three nor the last a number, the first not a
     /// reply opener ("maybe", "if", ...; Seventh's P2-1 on #4968), and not
@@ -6751,7 +6751,7 @@ mod tests {
         assert!(!retries("Wang、今何時ですか。", "今何時ですか。"));
     }
 
-    /// #4710, the first builder's second change: with `LAMP_ONE_AS_LAMP=on`
+    /// #4710, the first builder's second change: with `PAI_ONE_AS_LAMP=on`
     /// a line that mostly repeats one held as said to someone by name is
     /// that speaker trying again, judged on its own; a different reply
     /// within [`ANOTHER_REPLY_US`] is still that someone's.
@@ -6835,7 +6835,7 @@ mod tests {
         }
     }
 
-    /// #4710: with `LAMP_ONE_AS_LAMP` off, every line of lamp-3e83's run is
+    /// #4710: with `PAI_ONE_AS_LAMP` off, every line of lamp-3e83's run is
     /// judged as before: "One," and "Wang," are names, and what follows
     /// within [`ANOTHER_REPLY_US`] their replies.
     #[test]
@@ -7037,7 +7037,7 @@ mod tests {
 
     /// #829, the first builder at 15:23: lamp-4ace in the busy office by
     /// day, nobody turned to the lamp, with the switch. Every answer let out
-    /// that day for the name heard in the room's sound, by lamp-name's
+    /// that day for the name heard in the room's sound, by pai-name's
     /// score: four played calls and three hearings in office talk. With the
     /// day's own bars the name alone counts by day only heard surely
     /// (0.999), close to the lamp or not (the 17:09 sign). Which of the
@@ -7544,7 +7544,7 @@ mod tests {
         );
     }
 
-    /// `LAMP_NAME_STAYS_IN_ITS_LINE=on`: on lamp-4ace on 2026-10-26 at 06:21
+    /// `PAI_NAME_STAYS_IN_ITS_LINE=on`: on lamp-4ace on 2026-10-26 at 06:21
     /// (build 6919) a hearing at 0.92 near the end of "Can you pass me the
     /// charger? The white one." counted for "Here you go. Is your phone dying
     /// again?", begun 0.7 s after it. With the switch it stays with its own
@@ -7598,7 +7598,7 @@ mod tests {
         }
     }
 
-    /// `LAMP_NAME_REPEAT_NOT_A_CALL=on` (#3923): on lamp-4ace on 30 Oct
+    /// `PAI_NAME_REPEAT_NOT_A_CALL=on` (#3923): on lamp-4ace on 30 Oct
     /// (build 8999, a busy room) d09's "That lamp is cute, where did you get
     /// it?", said between colleagues, came as two lines, the second written
     /// "Lamp is cute. Where did you get it?", and that one was let out as
@@ -7679,7 +7679,7 @@ mod tests {
     /// it calls by its text as before. Only a line whose last words are the
     /// name and what follows it ("Just ask the lamp, what time is it.")
     /// takes the text's call from "Lamp, what time is it?"; the name heard
-    /// in its sound by `lamp-name` still calls it.
+    /// in its sound by `pai-name` still calls it.
     #[test]
     fn a_call_right_after_a_line_ending_in_the_name_still_calls() {
         const S: u64 = 1_000_000;
@@ -7837,7 +7837,7 @@ mod tests {
         assert!(matches!(judged(true), Some(Verdict::Hold(_))));
     }
 
-    /// `LAMP_NAME_STAYS_IN_ITS_LINE` with `LAMP_NAME_START_USUAL` (Fourth's
+    /// `PAI_NAME_STAYS_IN_ITS_LINE` with `PAI_NAME_START_USUAL` (Fourth's
     /// P3 on #4286): whether a hearing in the line before stays there is the
     /// 1.3 s check, so it is dated from that line's usual start. A hearing
     /// in its soft lead is at its start either way and goes on; one 1.45 s
@@ -8102,7 +8102,7 @@ mod tests {
         }
     }
 
-    /// `LAMP_NAME_SECOND_SIGN=on`: a hearing at the line's start
+    /// `PAI_NAME_SECOND_SIGN=on`: a hearing at the line's start
     /// ([`NAME_AT_THE_START_US`]) is its own second sign, whether it was
     /// heard before the line began or in it, and it stays one for the line
     /// going on after the lamp ended it early; a later one is dropped.
@@ -8152,8 +8152,8 @@ mod tests {
     /// "Lamp's here." is "lamp's" to that list. The owner's language is read
     /// once per process (`language::at_start`), so English stands in for it
     /// here; the same `text_calls` passes its forms. "Okay." is still dropped.
-    /// `LAMP_NAME_HEY_ONLY` (the product owner, 26 Nov 2026): out of a
-    /// conversation a call is "Hey Lamp" at the line's start. `lamp-name` is
+    /// `PAI_NAME_HEY_ONLY` (the product owner, 26 Nov 2026): out of a
+    /// conversation a call is "Hey Lamp" at the line's start. `pai-name` is
     /// trained on "Hey Lamp", not on a bare "Lamp", so its hearing within
     /// `HEY_AT_THE_START_US` of the start is the call, however speech to text
     /// wrote the words ("Galam. …", "Hang …", "What is one plus one?", lamp-74ff
@@ -8290,13 +8290,13 @@ mod tests {
         );
     }
 
-    /// `LAMP_NAME_HEY_ONLY` with lamp-74ff's switches (26 Nov, the rule pass
-    /// at 803ab07fbb: `LAMP_NAME_SIGN_TIED` and the greeted stand-ins on,
+    /// `PAI_NAME_HEY_ONLY` with lamp-74ff's switches (26 Nov, the rule pass
+    /// at 803ab07fbb: `PAI_NAME_SIGN_TIED` and the greeted stand-ins on,
     /// a face or its words not needed). Two plain "Hey Lamp" calls were
     /// dropped there as no call: request 11, "Hey Lamp." written "Hey, man.",
-    /// lamp-name at 0.996 1.28 s in, `LAMP_NAME_NEAR` ruling its first word
+    /// pai-name at 0.996 1.28 s in, `PAI_NAME_NEAR` ruling its first word
     /// not the name; and request 14, "Hey Lamp, how far is it from London to
-    /// Paris?" written without its "Hey", at 0.99999 1.20 s in. lamp-name is
+    /// Paris?" written without its "Hey", at 0.99999 1.20 s in. pai-name is
     /// trained on "Hey Lamp" and heard nothing of the bare "Lamp, what time
     /// is it?" that night, so a line opening with the name itself and heard
     /// at the near score or more by its start is "Hey Lamp" with its greeting
@@ -8373,7 +8373,7 @@ mod tests {
         );
     }
 
-    /// `LAMP_NAME_HEY_ONLY`'s near score is a start hearing's
+    /// `PAI_NAME_HEY_ONLY`'s near score is a start hearing's
     /// (`Attention::start_score`, Reviewer-three's P2 on #8781), with the
     /// product's switches: in "Hey man, could you move the lamp on that
     /// table?", a 0.905 hearing 210 ms in and a 0.99 one 5 s in make no "Hey
@@ -8440,7 +8440,7 @@ mod tests {
         );
     }
 
-    /// `LAMP_NAME_HEY_ONLY`: a line's words call the lamp only when they
+    /// `PAI_NAME_HEY_ONLY`: a line's words call the lamp only when they
     /// open with a greeting ("Hey Lamp, …"), not "Lamp, …" or "the lamp".
     #[test]
     fn with_hey_only_words_call_the_lamp_only_after_a_greeting() {
@@ -8478,23 +8478,23 @@ mod tests {
 
     /// #8092 (lamp-74ff, build 14967, 20 Nov, a meeting; the journal's
     /// fixed lines, no words kept). Request 4: a 21 s line of one word,
-    /// out of the window, lamp-name near at 0.86 by its start and
-    /// `LAMP_NAME_NEAR` ruling its first word not the name; its hearing
+    /// out of the window, pai-name near at 0.86 by its start and
+    /// `PAI_NAME_NEAR` ruling its first word not the name; its hearing
     /// began 15194 ms in and counted by "the name said close to it" alone.
     /// Request 5: three words, the lamp's question open, near at 1.00 and
     /// ruled not the name again, its hearing at the start; counted by
     /// closeness and the start. Its words are not kept, so a one-word
     /// question stands in for request 4's: the form #7918's short-line rule
-    /// lets by. With `LAMP_NAME_SIGN_TIED=on` a hearing ruled not the name
+    /// lets by. With `PAI_NAME_SIGN_TIED=on` a hearing ruled not the name
     /// counts by no second sign, and closeness counts only at a hearing of
     /// [`NEAR_SCORE`] or more. Off, both count as before; a real call at
     /// the line's start, said close, counts on; a ruling on another
     /// request's line changes nothing here.
-    /// `LAMP_NAME_GREETED_STAND_IN`, the product owner's first rule (25 Nov
+    /// `PAI_NAME_GREETED_STAND_IN`, the product owner's first rule (25 Nov
     /// 2026: a clear "Hey Lamp" counts, face or no face). On lamp-74ff that
     /// evening, request 34: "Hey Lamp, what is twenty four times three?"
-    /// written "Hey, Lynn. What is 24 times three?", lamp-name at 1.00 by
-    /// its start, `LAMP_NAME_NEAR` ruling "Lynn" not the name. In a room not
+    /// written "Hey, Lynn. What is 24 times three?", pai-name at 1.00 by
+    /// its start, `PAI_NAME_NEAR` ruling "Lynn" not the name. In a room not
     /// busy the sure hearing was kept; in a busy room the ruling drops it
     /// whatever the score. With the switch, a greeting and a word written for
     /// the name, set off, keep a sure hearing in a busy room too; with no
@@ -8616,7 +8616,7 @@ mod tests {
         );
         // The first builder's ruling 1 (12:45): a one-word line, '?' or
         // not, with no face turned, is the name only when its word sounds
-        // like it, whatever else shows, with no ruling of `LAMP_NAME_NEAR`.
+        // like it, whatever else shows, with no ruling of `PAI_NAME_NEAR`.
         for word in ["Yeah?", "Okay?", "Really?", "Yeah."] {
             assert_eq!(
                 weighed(true, None, (word, 200_000, true), true),
@@ -8661,7 +8661,7 @@ mod tests {
 
     /// #8136, from #8114's shape 5 (lamp-74ff, build 15146, 20 Nov 17:26:23,
     /// two people talking to each other with their backs to the lamp; the
-    /// journal's fixed lines, no words kept): seven words, lamp-name at
+    /// journal's fixed lines, no words kept): seven words, pai-name at
     /// 0.921 by 210 ms into the line, a busy room, nobody turned to the
     /// lamp, counted by "its hearing at the line's start" alone and
     /// answered. Needing a face or its words, a hearing under
@@ -8754,7 +8754,7 @@ mod tests {
         assert!(called_by_another_name("Thank you, Lin."), "Thank you, …");
     }
 
-    /// #8114: with `LAMP_NAME_NOT_ANOTHERS=on`, a hearing of the name in the
+    /// #8114: with `PAI_NAME_NOT_ANOTHERS=on`, a hearing of the name in the
     /// sound counts for nothing on a line whose call word is another
     /// person's name, sure or not, unless a face is turned to the lamp; a
     /// real call and the stand-ins count as before; off, as before.
@@ -8873,7 +8873,7 @@ mod tests {
 
     /// The P0 of 25 Nov (lamp-74ff, stable 16031, 16:43-17:04; lamp-52e6
     /// speed5, 17:43): "Hey Lamp, …" said plainly, its words written
-    /// without the name and no face turned, lamp-name at 0.948 to 0.997,
+    /// without the name and no face turned, pai-name at 0.948 to 0.997,
     /// at the line's start (52e6 request 6: 0.997, 1.03 s in) or close to
     /// it 2.5 to 2.9 s in (74ff requests 31, 53 and 64: 0.990, 0.980,
     /// 0.997), was held as unsure by needing a face or its words. A hearing
@@ -8933,7 +8933,7 @@ mod tests {
         }
     }
 
-    /// #4226, `LAMP_NAME_START_USUAL=on`: a line whose sound began 0.3 s
+    /// #4226, `PAI_NAME_START_USUAL=on`: a line whose sound began 0.3 s
     /// before its usual start by the soft start's lead, the name heard 1.5 s
     /// after its sound began (1.2 s after its usual start), has the name at
     /// its start: its own second sign. Without the switch the hearing is
@@ -8988,7 +8988,7 @@ mod tests {
         }
     }
 
-    /// #3945, `LAMP_NAME_SAID_TO_A_PERSON=on`: "Ma'am, could you pass me
+    /// #3945, `PAI_NAME_SAID_TO_A_PERSON=on`: "Ma'am, could you pass me
     /// the salt please?", said to a person, heard as the lamp's name at
     /// 0.996 at the line's start, is no call of its own: its first word,
     /// set off, is said to a person. A face turned to the lamp, a
@@ -9120,9 +9120,9 @@ mod tests {
         assert_eq!(said_to_a_person("Sir Paul sang it."), None);
     }
 
-    /// `LAMP_NAME_SURE_OVER_A_PERSON_WORD`, the product owner's first rule:
+    /// `PAI_NAME_SURE_OVER_A_PERSON_WORD`, the product owner's first rule:
     /// on lamp-74ff on 25 Nov at 23:44 (request 1) "Hey Lamp, good morning!"
-    /// came back "Hey, ma'am. Good morning.", lamp-name heard the name at its
+    /// came back "Hey, ma'am. Good morning.", pai-name heard the name at its
     /// start, and the start was not counted. With the switch a sure start
     /// stays the second sign, and the journal names the word it was kept
     /// past. #3945's "Ma'am, could you pass me the salt please?" at 0.996 is
@@ -9161,7 +9161,7 @@ mod tests {
         );
     }
 
-    /// #3945, `LAMP_NAME_SAID_TO_A_PERSON=on`: "Ma'am, could you pass me the
+    /// #3945, `PAI_NAME_SAID_TO_A_PERSON=on`: "Ma'am, could you pass me the
     /// salt, please? Sir, what time is this?" came as two lines, the first
     /// "Ma'am, could", cut short, the second begun inside its sound with
     /// only the rest of the words. The hearing at the first line's start
@@ -9223,7 +9223,7 @@ mod tests {
         (attention.weigh_the_name(None, false), held)
     }
 
-    /// #3945, `LAMP_NAME_SAID_TO_A_PERSON=on`: the cut line's two words
+    /// #3945, `PAI_NAME_SAID_TO_A_PERSON=on`: the cut line's two words
     /// came as speech to text's first try, "Ma'am could", with no comma
     /// (request 12 on the lamp run was let out too). A cut line of two words
     /// or fewer opens with a word said to a person bare; one of three or more
@@ -9249,7 +9249,7 @@ mod tests {
         assert_eq!(said_to_a_person("Ma'am could"), None);
     }
 
-    /// #3945: with `LAMP_NAME_SAID_TO_A_PERSON` off nothing changes: the
+    /// #3945: with `PAI_NAME_SAID_TO_A_PERSON` off nothing changes: the
     /// start hearing a cut "Ma'am, could" line held goes on to count for the
     /// line after it. A real call cut short ("Lamp, what") still counts
     /// for the line after it with the switch on.
@@ -9295,7 +9295,7 @@ mod tests {
     }
 
     /// The verdict on `heard`, said as `line` says, with `turned` from the
-    /// eyes, and `LAMP_NAME_OR_FOLLOW_UP` `on` or not; and the sign the
+    /// eyes, and `PAI_NAME_OR_FOLLOW_UP` `on` or not; and the sign the
     /// journal gives it.
     fn judged_at_the_desk(
         on: bool,
@@ -9335,7 +9335,7 @@ mod tests {
         (verdict, attention.sign(turned))
     }
 
-    /// `LAMP_NAME_OR_FOLLOW_UP`: at the owner's desk on lamp-4ace on 22
+    /// `PAI_NAME_OR_FOLLOW_UP`: at the owner's desk on lamp-4ace on 22
     /// October, the owner talked to a colleague facing the lamp's way, and 8
     /// of the lamp's 18 answers were let out as "someone is turned to the
     /// lamp". With the switch, in a busy room, a face turned to the lamp

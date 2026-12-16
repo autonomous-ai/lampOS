@@ -1,19 +1,19 @@
-//! What the lamp's cloud tells `lamp-control` about one play (#7415: the lamp
+//! What the lamp's cloud tells `pai-control` about one play (#7415: the lamp
 //! plays a URL): which asker may play which cloud answer, and every host the
-//! play may touch, redirect hops and tracker hosts included. lamp-cloud makes
+//! play may touch, redirect hops and tracker hosts included. pai-cloud makes
 //! the cloud call for an app, and before it gives the app the answer (an
-//! episode's URL) it sends this to lamp-control, which accepts a
+//! episode's URL) it sends this to pai-control, which accepts a
 //! `speaker.play_url` only for that asker, that `play_id` and a URL whose host
-//! is in the set (`lamp-play` checks every hop again).
+//! is in the set (`pai-play` checks every hop again).
 //!
 //! **It is not a bus message, on purpose.** A bus topic's `source` is a name
 //! the publisher writes into its own header, and every `lampos` unit (22 of
 //! them, among them the ones that start skill and agent code) may publish to
 //! any topic (the bus's directories are 0770 and its sockets 0660, one
 //! group), so a subscriber cannot know who published and the bus cannot keep
-//! a grant to one publisher. It goes instead as a request on lamp-control's
-//! own socket, `{"play_allow": <this>}`, which lamp-control accepts from
-//! lamp-cloud's cgroup alone (`SO_PEERCRED`'s pid, `/proc/<pid>/cgroup`, as
+//! a grant to one publisher. It goes instead as a request on pai-control's
+//! own socket, `{"play_allow": <this>}`, which pai-control accepts from
+//! pai-cloud's cgroup alone (`SO_PEERCRED`'s pid, `/proc/<pid>/cgroup`, as
 //! it does for `app_state` and the apps' yes). This type is only the checked
 //! payload, shared by the two parts. It holds no audio and no personal data,
 //! and the sets are kept in memory only.
@@ -72,7 +72,7 @@ pub struct PlayAllow {
     /// Every host the play may touch (exact names), redirect hops included.
     /// Empty withdraws that `play_id`.
     pub hosts: Vec<String>,
-    /// How long the set holds, from the message's receipt on lamp-control's
+    /// How long the set holds, from the message's receipt on pai-control's
     /// own monotonic clock: 1 to [`PlayAllow::MAX_TTL_MS`]. Ignored when
     /// `hosts` is empty.
     pub ttl_ms: u32,

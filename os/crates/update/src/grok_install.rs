@@ -13,8 +13,8 @@
 //! runs only inside its namespace ([`NS`], built as Hermes's gateway's:
 //! [`crate::tap_install::ns_text`]) and signs in through the lamp's
 //! forwarder as Codex does, with no personal key and no xAI key: its
-//! namespace reads lamp-cloud's forwarder token before `/var/lib` is hidden
-//! and gives it as `LAMP_HERMES_TOKEN` alone
+//! namespace reads pai-cloud's forwarder token before `/var/lib` is hidden
+//! and gives it as `PAI_HERMES_TOKEN` alone
 //! ([`crate::tap_install::Engine::token_env`]), which its config's one
 //! model names (`env_key`, [`CONFIG_TEXT`]). It is never put in
 //! `XAI_API_KEY`: Grok sends that key to xAI (its global fallback and its
@@ -33,18 +33,18 @@ pub const NAME: &str = "grok";
 /// channel was at 1.0.112 on 15 Dec, with releases almost daily).
 pub const VERSION: &str = "1.0.98";
 /// Grok's folder, `lampos`'s, 0700.
-pub const PLACE: &str = "/var/lib/lampos-grok";
+pub const PLACE: &str = "/var/lib/pai-grok";
 /// The folder its binary is kept in.
-pub const BIN: &str = "/var/lib/lampos-grok/bin";
+pub const BIN: &str = "/var/lib/pai-grok/bin";
 /// The work root: each spoken turn's fresh folder in it, the one folder of
 /// it the namespace shows read-write, for that turn
 /// ([`crate::tap_install::Engine::work`]).
-pub const WORK: &str = "/var/lib/lampos-grok/work";
+pub const WORK: &str = "/var/lib/pai-grok/work";
 /// Its `HOME` and `GROK_HOME` (a fresh tmpfs each run).
-pub const HOME: &str = "/var/lib/lampos-grok/home";
+pub const HOME: &str = "/var/lib/pai-grok/home";
 /// Its config, root's, 0644.
-pub const CONFIG: &str = "/var/lib/lampos-grok/home/config.toml";
-/// The `grok` lamp-tasks and Harness find on `lampos`'s login `PATH`.
+pub const CONFIG: &str = "/var/lib/pai-grok/home/config.toml";
+/// The `grok` pai-tasks and Harness find on `lampos`'s login `PATH`.
 pub const WRAPPER: &str = "/usr/local/bin/grok";
 /// Where the binary is fetched: xAI's own, as its installer
 /// (`https://x.ai/cli/install.sh`) fetches it.
@@ -61,7 +61,7 @@ pub const SHA256: &str = "3b8c74a2131245730738765e2a15699f594f067e74cfd412135206
 /// [`URL`]'s size in bytes.
 pub const BYTES: u64 = 179_488_168;
 /// The binary as it is kept, 0755: the program [`NS`] runs.
-pub const FILE: &str = "/var/lib/lampos-grok/bin/grok-1.0.98-linux-aarch64";
+pub const FILE: &str = "/var/lib/pai-grok/bin/grok-1.0.98-linux-aarch64";
 /// The pinned binary ([`crate::tap_install::Binary`]).
 pub const BINARY: Binary = Binary {
     url: URL,
@@ -89,7 +89,7 @@ pub const BINARY: Binary = Binary {
 ///
 /// Which of these made the three refused requests is proven only by a ROW.
 pub const CONFIG_TEXT: &str = r#"# lampOS: Grok on the lamp's model route (#10734). Written by lamp-update. No key is in it: the forwarder's local
-# token is given by /usr/local/lib/lampos/grok-ns in LAMP_HERMES_TOKEN, named by env_key.
+# token is given by /usr/local/lib/pai/grok-ns in PAI_HERMES_TOKEN, named by env_key.
 [models]
 default = "lamp"
 session_summary = "lamp"
@@ -102,7 +102,7 @@ model = "deepseek-flash"
 name = "DeepSeek (the lamp's forwarder)"
 base_url = "http://127.0.0.1:7741/v1/deepseek"
 api_backend = "chat_completions"
-env_key = "LAMP_HERMES_TOKEN"
+env_key = "PAI_HERMES_TOKEN"
 context_window = 128000
 
 [cli]
@@ -123,25 +123,25 @@ prompt_suggestions = false
 
 /// [`NS`], the namespace script [`WRAPPER`] runs
 /// ([`crate::tap_install::ns_text`]), root's, 0755.
-pub const NS: &str = "/usr/local/lib/lampos/grok-ns";
+pub const NS: &str = "/usr/local/lib/pai/grok-ns";
 /// [`WRAPPER`]: [`NS`] in its own user, mount and PID namespace, as
 /// Hermes's wrapper runs Hermes's, with no skill run's token or socket.
-/// Its second line is lamp-tasks' `direct::FENCED_MARK`, as Codex's,
+/// Its second line is pai-tasks' `direct::FENCED_MARK`, as Codex's,
 /// Claude Code's and Gemini CLI's.
 pub const WRAPPER_TEXT: &str = r#"#!/bin/sh
-# lampOS: grok in its own namespace for lamp-tasks' direct runs (#9646 #9647). Written by lamp-update.
+# lampOS: grok in its own namespace for pai-tasks' direct runs (#9646 #9647). Written by lamp-update.
 # Installed on the app's tap only (#10734; os/docs/install.md, "Grok on the lamp"). Grok runs as its caller (lampos)
-# only inside /usr/local/lib/lampos/grok-ns, its own user, mount and PID namespace, as Hermes's: it sees its own folder,
-# lamp-tasks' work folder and the skills, and reaches the lamp only through skill-start and the sockets Hermes's gateway
+# only inside /usr/local/lib/pai/grok-ns, its own user, mount and PID namespace, as Hermes's: it sees its own folder,
+# pai-tasks' work folder and the skills, and reaches the lamp only through skill-start and the sockets Hermes's gateway
 # shows. It signs in through the lamp's forwarder with the token its namespace gives it, never an xAI key.
-unset LAMP_CONTROL_TOKEN LAMP_CONTROL_SOCKET LAMP_NS_NET
-exec /usr/bin/unshare --map-root-user --mount --pid --kill-child --mount-proc --propagation private /usr/local/lib/lampos/grok-ns "$@"
+unset PAI_CONTROL_TOKEN PAI_CONTROL_SOCKET PAI_NS_NET
+exec /usr/bin/unshare --map-root-user --mount --pid --kill-child --mount-proc --propagation private /usr/local/lib/pai/grok-ns "$@"
 "#;
 /// What [`NS`] runs Grok with: [`HOME`] as `GROK_HOME` (so [`CONFIG`] is
 /// its config), telemetry, auto-update and its cross-session memory off,
 /// and no xAI key: `XAI_API_KEY` (and its old name `GROK_CODE_XAI_API_KEY`)
 /// unset, as Grok would send it to xAI.
-pub const RUN_LINES: &str = "export GROK_HOME=/var/lib/lampos-grok/home GROK_TELEMETRY_ENABLED=false GROK_DISABLE_AUTOUPDATER=1 GROK_MEMORY=0\nunset XAI_API_KEY GROK_CODE_XAI_API_KEY\n";
+pub const RUN_LINES: &str = "export GROK_HOME=/var/lib/pai-grok/home GROK_TELEMETRY_ENABLED=false GROK_DISABLE_AUTOUPDATER=1 GROK_MEMORY=0\nunset XAI_API_KEY GROK_CODE_XAI_API_KEY\n";
 
 /// Grok, as [`crate::tap_install`] installs it.
 pub const ENGINE: Engine = Engine {

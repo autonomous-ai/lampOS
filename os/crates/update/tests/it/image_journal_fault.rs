@@ -1,7 +1,7 @@
 //! A fault's last lines, kept on the eMMC past a power cut (#8713): a lamp
 //! is unplugged and never shut down, so the kept boots (`keep`, at a clean
 //! shutdown only) miss the boot a part crashed in. The voice's drop-in
-//! `lamp-fault-keep.conf` runs `lamp-journal-keep fault UNIT` at each stop;
+//! `pai-fault-keep.conf` runs `pai-journal-keep fault UNIT` at each stop;
 //! these run it on folders shaped as the lamp's, with a `journalctl` that
 //! prints a part's lines, and pin the drop-in.
 use std::{
@@ -10,7 +10,7 @@ use std::{
     process::Command,
 };
 
-const UNIT: &str = "lamp-voice.service";
+const UNIT: &str = "pai-voice.service";
 
 fn rootfs() -> PathBuf {
     crate::repo_file::root().join("robots/lamp/rootfs")
@@ -36,7 +36,7 @@ impl Lamp {
         let root = tempfile::tempdir().unwrap();
         let at = |relative: &str| root.path().join(relative);
         let lamp = Self {
-            keep: at("var/lib/lamp-journal"),
+            keep: at("var/lib/pai-journal"),
             run: at("run/log/journal"),
             boot: at("boot_id"),
             bin: at("bin"),
@@ -86,17 +86,17 @@ impl Lamp {
     fn step(&self, args: &[&str], result: Option<&str>) -> String {
         let mut command = Command::new("bash");
         command
-            .arg(rootfs().join("usr/local/libexec/lamp-journal-keep"))
+            .arg(rootfs().join("usr/local/libexec/pai-journal-keep"))
             .args(args)
             .env(
                 "PATH",
                 format!("{}:{}", self.bin.display(), std::env::var("PATH").unwrap()),
             )
-            .env("LAMP_JOURNAL_KEEP", &self.keep)
-            .env("LAMP_JOURNAL_RUN", &self.run)
-            .env("LAMP_JOURNAL_BOOT_ID", &self.boot)
-            .env("LAMP_JOURNAL_FROM", self.keep.join("no-journal"))
-            .env("LAMP_JOURNAL_SETUP_DONE", self.keep.join("no-setup-done"))
+            .env("PAI_JOURNAL_KEEP", &self.keep)
+            .env("PAI_JOURNAL_RUN", &self.run)
+            .env("PAI_JOURNAL_BOOT_ID", &self.boot)
+            .env("PAI_JOURNAL_FROM", self.keep.join("no-journal"))
+            .env("PAI_JOURNAL_SETUP_DONE", self.keep.join("no-setup-done"))
             .env_remove("SERVICE_RESULT");
         if let Some(result) = result {
             command.env("SERVICE_RESULT", result);
@@ -152,7 +152,7 @@ fn the_voice_runs_the_fault_keep_at_its_stop_from_a_drop_in_of_its_own() {
         return;
     }
     let text = fs::read_to_string(
-        rootfs().join("etc/systemd/system/lamp-voice.service.d/lamp-fault-keep.conf"),
+        rootfs().join("etc/systemd/system/pai-voice.service.d/pai-fault-keep.conf"),
     )
     .unwrap();
     let lines: Vec<&str> = text
@@ -164,7 +164,7 @@ fn the_voice_runs_the_fault_keep_at_its_stop_from_a_drop_in_of_its_own() {
         lines,
         [
             "[Service]",
-            "ExecStopPost=-+/bin/bash /usr/local/libexec/lamp-journal-keep fault %n",
+            "ExecStopPost=-+/bin/bash /usr/local/libexec/pai-journal-keep fault %n",
         ]
     );
     let product =
@@ -172,7 +172,7 @@ fn the_voice_runs_the_fault_keep_at_its_stop_from_a_drop_in_of_its_own() {
     assert!(
         !fs::read_to_string(product)
             .unwrap()
-            .contains("lamp-journal-keep")
+            .contains("pai-journal-keep")
     );
 }
 

@@ -793,7 +793,7 @@ pub fn items(body: &str) -> Vec<Value> {
 }
 
 /// Who asks a read: the owner, through the voice, or a made skill
-/// (`lamp-skills`, #5288).
+/// (`pai-skills`, #5288).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Asker {
     Owner,

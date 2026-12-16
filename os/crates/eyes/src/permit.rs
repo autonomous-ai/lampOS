@@ -5,7 +5,7 @@
 //! ([`Permit::receipts_asked`]).
 //!
 //! Only the voice service says any of it: the eyes subscribe with the
-//! topic's one writer, `lamp-voice.service` run as root
+//! topic's one writer, `pai-voice.service` run as root
 //! ([`pai_msgs::CameraPermit::WRITERS`], `pai_bus::Bus::subscribe_from`).
 //! Each datagram's sender is named by the kernel (`SO_PASSCRED` and
 //! `SCM_CREDENTIALS`, its pid's cgroup read then, `pai_bus::caller`), and
@@ -33,8 +33,8 @@ use pai_msgs::CameraPermit;
 pub const STALE: Duration = CameraPermit::LIFESPAN;
 
 /// The one unit the eyes take a grant from, run as root
-/// (`deploy/product/lamp-voice.service`; [`CameraPermit::WRITERS`]).
-pub const VOICE_UNIT: &str = "lamp-voice.service";
+/// (`deploy/product/pai-voice.service`; [`CameraPermit::WRITERS`]).
+pub const VOICE_UNIT: &str = "pai-voice.service";
 
 /// The eyes' subscriber's name on `voice/camera_permit`.
 pub const SUBSCRIBER: &str = "eyes_permit";
@@ -153,7 +153,7 @@ impl Permit {
                         Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
                         Err(error) => {
                             eprintln!(
-                                "lamp-eyes: the camera's grant can't be read any more ({error}): nothing renews it, and the camera closes once the last one runs out"
+                                "pai-eyes: the camera's grant can't be read any more ({error}): nothing renews it, and the camera closes once the last one runs out"
                             );
                             break;
                         }
@@ -521,7 +521,7 @@ mod tests {
         assert_eq!(asked[0], 3);
     }
 
-    /// The product's check: this test is not lamp-voice.service run as root
+    /// The product's check: this test is not pai-voice.service run as root
     /// (off Linux the kernel names no sender at all), so nothing it says is
     /// taken: the camera stays closed and nothing is asked. A kept value it
     /// wrote is never read in place of a datagram.
@@ -561,7 +561,7 @@ mod tests {
         until("closed", || !permit.holds());
         assert_eq!(permit.receipts_asked(), [7]);
         assert_eq!(permit.refused(), 0);
-        for (uid, unit) in [(0, "lamp-skills.service"), (990, VOICE_UNIT)] {
+        for (uid, unit) in [(0, "pai-skills.service"), (990, VOICE_UNIT)] {
             let root = Root::new();
             let permit = eyes_hearing(&root, uid, unit);
             let mut other = root.voice();
@@ -582,7 +582,7 @@ mod tests {
     fn while_private_only_the_voices_next_yes_opens_the_camera() {
         let root = Root::new();
         // Which sender the kernel names, in turn: the voice's service as
-        // root, or, while `other` is set, lamp-skills as root.
+        // root, or, while `other` is set, pai-skills as root.
         let other = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let naming = Arc::clone(&other);
         let voice_named = named_as(0, VOICE_UNIT);
@@ -598,7 +598,7 @@ mod tests {
                     if naming.load(Ordering::SeqCst)
                         && let Some(named) = named.as_mut()
                     {
-                        named.unit = Some("lamp-skills.service".into());
+                        named.unit = Some("pai-skills.service".into());
                     }
                     named
                 }),
@@ -632,7 +632,7 @@ mod tests {
 
     /// The grant's latency over the topic, from the voice's publish to the
     /// eyes' permit changing (a yes: it holds; a no: it does not), `N` pairs
-    /// (`LAMP_GRANT_BENCH_N`, 500 unless set) after one to warm up: p50, p95
+    /// (`PAI_GRANT_BENCH_N`, 500 unless set) after one to warm up: p50, p95
     /// and the most, in microseconds. The publisher reads `subs/` with every
     /// message, as the voice's does at its two a second, and the eyes'
     /// subscriber checks each sender as a lamp's does (on Linux the kernel's
@@ -642,7 +642,7 @@ mod tests {
     #[test]
     #[ignore = "a bench: run by hand or by the lamp kit"]
     fn grant_latency() {
-        let pairs: usize = std::env::var("LAMP_GRANT_BENCH_N")
+        let pairs: usize = pai_env::var("PAI_GRANT_BENCH_N")
             .ok()
             .and_then(|n| n.parse().ok())
             .unwrap_or(500);

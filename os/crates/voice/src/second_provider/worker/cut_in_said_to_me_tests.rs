@@ -8,7 +8,7 @@
 //! line had cut the lamp's own answer: `request 2: 9 of its answer's 99
 //! words were played, 3720 ms of it, before it was cut; request 3 is
 //! asked with only those`. Played as the product runs it there:
-//! `LAMP_SAID_TO_ME` and `LAMP_NAME_SIGN_TIED` on, the eyes on with no face
+//! `PAI_SAID_TO_ME` and `PAI_NAME_SIGN_TIED` on, the eyes on with no face
 //! in view.
 use super::Signs;
 use crate::second_provider::Heard;
@@ -23,7 +23,7 @@ const CUT_IN: &str = "wait, what was the dragon's name again?";
 /// begun over the lamp's own answer (`over_the_lamps_voice`, which cuts
 /// it) or not, in the conversation's window, with no name heard, no face
 /// turned and no look. With `news`, the lamp's own news began 3 s before
-/// the first such line, with `LAMP_NEWS_REPLY_HEEDS_HELD` on or off
+/// the first such line, with `PAI_NEWS_REPLY_HEEDS_HELD` on or off
 /// (#8383).
 fn scene(over: &[bool], news: Option<bool>) -> Vec<Option<&'static str>> {
     let _one = crate::provider_worker::tests::one_thread();
@@ -105,7 +105,7 @@ fn the_same_line_said_while_the_lamp_is_silent_is_held_as_before() {
 
 /// A second cut-in with no name and no look, after the first was answered
 /// so, is held: the exception is used once, until a line with a look or
-/// the name is played (as `LAMP_NAME_SIGN_TIED`'s answer to the lamp's
+/// the name is played (as `PAI_NAME_SIGN_TIED`'s answer to the lamp's
 /// waiting question, #8092), so the room's talk over the lamp's answers
 /// carries no conversation.
 #[test]
@@ -117,7 +117,7 @@ fn a_second_cut_in_with_no_look_or_name_is_held() {
 
 /// #8383 (lamp-74ff, 23 Nov 08:40:35, request 22): a line `said_to_me`
 /// held, said just after the lamp's own news, was answered as the news's
-/// reply. With `LAMP_NEWS_REPLY_HEEDS_HELD` it stays held; off, the news
+/// reply. With `PAI_NEWS_REPLY_HEEDS_HELD` it stays held; off, the news
 /// lets it out as before.
 #[test]
 fn a_held_line_after_the_lamps_news_is_no_reply_with_the_switch() {

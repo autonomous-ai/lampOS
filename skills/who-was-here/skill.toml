@@ -2,7 +2,7 @@
 # tool alone: no trigger and no [ask], since a person asked. Its answer is
 # the model's, from the lamp's record of the room ([history]): when someone
 # was at the lamp and for how long, from the eyes' room/presence (#1721),
-# times only, kept in lamp-skills' memory for a day at most and never a
+# times only, kept in pai-skills' memory for a day at most and never a
 # picture, a face or who.
 needs = ["eyes", "ears", "voice"]
 # Its owner puts it on and takes it off (docs/skills.md, "Core and

@@ -50,7 +50,7 @@ pub struct Addressed {
 }
 
 impl Addressed {
-    pub const TYPE: &str = "lamp_msgs/Addressed";
+    pub const TYPE: &str = "pai_msgs/Addressed";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "attention/addressed";
 

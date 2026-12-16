@@ -19,7 +19,7 @@
 //!   Only in English: when the owner's language is another
 //!   ([`LANGUAGE_FILE`]), the lamp says [`ASK_TOUCH_ONLY`] and the touch is
 //!   the only yes (Fourth's finding on #4710).
-//! - **The stand.** The factory's: lamp-body stopped, a rest read, the arm
+//! - **The stand.** The factory's: pai-body stopped, a rest read, the arm
 //!   stood at 30% and then 100% by a body run by hand, and this arm's stand
 //!   written into `lamp.env` as `deploy/factory/steps.sh` writes it. A second
 //!   touch while it moves stops it where it is: the body is sent SIGTERM,
@@ -153,7 +153,7 @@ pub fn is_echo(heard: &str, asked: &str) -> bool {
 
 /// The unit's switch for the spoken yes: `off` makes every ask the
 /// touch-only one (El on #2893).
-pub const SPOKEN_SWITCH: &str = "LAMP_FIRST_STAND_SPOKEN";
+pub const SPOKEN_SWITCH: &str = "PAI_FIRST_STAND_SPOKEN";
 
 /// Whether [`SPOKEN_SWITCH`]'s value turns the spoken yes off.
 pub fn spoken_is_off(value: Option<&str>) -> bool {
@@ -162,7 +162,7 @@ pub fn spoken_is_off(value: Option<&str>) -> bool {
 
 /// The variable naming the owner's language file, the voice's own
 /// (`pai_voice::language::FILE_ENVIRONMENT`, #4473).
-pub const LANGUAGE_FILE: &str = "LAMP_LANGUAGE_FILE";
+pub const LANGUAGE_FILE: &str = "PAI_LANGUAGE_FILE";
 
 /// Whether the language file's text is a language the lamp speaks other
 /// than English (vi, ja, zh, ko, fr, da, es). Missing, empty, `en` or unknown is
@@ -183,7 +183,7 @@ pub fn takes_touch_alone(busy: bool, spoken_switch: Option<&str>, language: Opti
 /// absolute path or the file can't be read.
 pub fn language_text() -> Option<String> {
     use std::io::Read;
-    let path = PathBuf::from(std::env::var_os(LANGUAGE_FILE)?);
+    let path = PathBuf::from(pai_env::var_os(LANGUAGE_FILE)?);
     if !path.is_absolute() {
         return None;
     }
@@ -329,7 +329,7 @@ pub const STAND_WAIT: Duration = Duration::from_secs(34);
 /// never meets the body stopped for a stand.
 pub const SETTLE: Duration = Duration::from_secs(120);
 /// After its SIGTERM, a body run by hand is given this long to ease back,
-/// fold and let go before it is killed: it folds in about 6 s (lamp-body's
+/// fold and let go before it is killed: it folds in about 6 s (pai-body's
 /// "folded in 6.0 s"), and nothing must cut that short (Jarvis on #2541).
 pub const FOLD_WAIT: Duration = Duration::from_secs(20);
 /// A hand still on the head after the yes is waited off this long before
@@ -615,7 +615,7 @@ pub struct Options {
     pub say_socket: PathBuf,
     pub lamp_env: PathBuf,
     pub record: PathBuf,
-    /// lamp-body and lamp-body-measure, in the body's folder.
+    /// pai-body and pai-body-measure, in the body's folder.
     pub body: PathBuf,
     pub measure: PathBuf,
 }
@@ -743,7 +743,7 @@ mod run {
         // What the voice hears, from before the ask: only a line begun
         // after the ask was spoken whole, and its echo's tail, can be its
         // yes, so the lamp's own words never count. Without the bus's \`voice/heard\` (the voice
-        // with \`LAMP_BUS=on\`), the touch alone is the yes.
+        // with \`PAI_BUS=on\`), the touch alone is the yes.
         let mut heard = bus
             .subscribe_typed(pai_msgs::Speech::TOPICS[0], SKILL, pai_msgs::Speech::TYPE)
             .map_err(|error| {
@@ -767,11 +767,11 @@ mod run {
             heard = None;
         }
         // In a busy room only the touch counts, and the ask says so; and
-        // with `LAMP_FIRST_STAND_SPOKEN=off`, or an owner's language other
+        // with `PAI_FIRST_STAND_SPOKEN=off`, or an owner's language other
         // than English, always.
         let touch_alone = takes_touch_alone(
             busy_now(bus),
-            std::env::var(SPOKEN_SWITCH).ok().as_deref(),
+            pai_env::var(SPOKEN_SWITCH).ok().as_deref(),
             language_text().as_deref(),
         );
         let mut spoken_yes = SpokenYes::new(touch_alone || heard.is_none());
@@ -1108,14 +1108,14 @@ mod run {
         let mut stop = Touches::armed(0);
         if !read_ok {
             if !said.contains("has torque on") {
-                return Err(io::Error::other("lamp-body-measure refused the rest read"));
+                return Err(io::Error::other("pai-body-measure refused the rest read"));
             }
             say("the lamp is held, torque on: letting it go where it lies");
             body_once(options, bus, &dir, None, &mut stop)?;
             let _ = fs::remove_file(&read);
             if !rest_read(options, &read)?.0 {
                 return Err(io::Error::other(
-                    "lamp-body-measure still refused after the lamp was let go",
+                    "pai-body-measure still refused after the lamp was let go",
                 ));
             }
         }
@@ -1223,7 +1223,7 @@ mod run {
                 }
             }
         }
-        if let Err(error) = systemctl("stop", "lamp-body.service") {
+        if let Err(error) = systemctl("stop", "pai-body.service") {
             finish(
                 options,
                 &mut record,
@@ -1240,8 +1240,8 @@ mod run {
             }
         };
         finish(options, &mut record, outcome, why);
-        if let Err(error) = systemctl("start", "lamp-body.service") {
-            say(&format!("could not start lamp-body again: {error}"));
+        if let Err(error) = systemctl("start", "pai-body.service") {
+            say(&format!("could not start pai-body again: {error}"));
         }
         Ok(())
     }
@@ -1710,14 +1710,14 @@ mod tests {
     #[test]
     fn the_stand_is_read_from_the_last_full_stand_line() {
         let log = "\
-lamp-body: stand 0.50 arm goals [2400, 2400] positions [2300, 2310]
-lamp-body: stand 1.00 arm goals [2633, 2603] positions [2630, 2601]
-lamp-body: stand 0.97 arm goals [2633, 2603] positions [2629, 2600]
-lamp-body: stand 0.80 arm goals [2500, 2500] positions [2490, 2495]
+pai-body: stand 0.50 arm goals [2400, 2400] positions [2300, 2310]
+pai-body: stand 1.00 arm goals [2633, 2603] positions [2630, 2601]
+pai-body: stand 0.97 arm goals [2633, 2603] positions [2629, 2600]
+pai-body: stand 0.80 arm goals [2500, 2500] positions [2490, 2495]
 ";
         assert_eq!(stood_at(log), Some((2629, 2600)));
         assert_eq!(
-            stood_at("lamp-body: stand 0.90 arm goals [1, 2] positions [3, 4]"),
+            stood_at("pai-body: stand 0.90 arm goals [1, 2] positions [3, 4]"),
             None
         );
     }

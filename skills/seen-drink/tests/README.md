@@ -1,26 +1,26 @@
 # Seen: a drink's tests
 
 **How they were made.** Not on a lamp, and not recorded: each case's
-`.jsonl` files were written by a script in the format `lamp-bus record`
+`.jsonl` files were written by a script in the format `pai-bus record`
 writes (#6543, #7401, #7668): every 30 s while someone sits at the desk, the face
 (a fifth of the picture to one side and back each time, or still where a
-case says so) and Expression's state just before lamp-seen's
+case says so) and Expression's state just before pai-seen's
 `humans/doing_more`, whose counts and timers are the sitting's; an empty
 face list while they are away, and the voice resting unless a case says it
 talks or speaks, and the privacy slide open (`voice/privacy`'s
-`permitted`, said once at the start, as lamp-skills tells it on a change). Each case's local time is its `expect.toml`'s `clock`.
+`permitted`, said once at the start, as pai-skills tells it on a change). Each case's local time is its `expect.toml`'s `clock`.
 Re-recording a case on a lamp, with its owner's yes, replaces the written
 one.
 
-**Run** with `lamp-skills test skills/seen-drink` (or `cargo test -p
-lamp-skills`, which runs every skill's cases). What a case of one skill
+**Run** with `pai-skills test skills/seen-drink` (or `cargo test -p
+pai-skills`, which runs every skill's cases). What a case of one skill
 cannot show, the four seen reactions together (each kind's line in its
 turn, a different kind sooner than the per-kind rest, one function to stop
 them, a line never heard costing nothing, the privacy slide dropping a
 kept rise), is
 `crates/skills/tests/it/seen.rs`.
 
-| Case | What it holds | Result (`lamp-skills test`) |
+| Case | What it holds | Result (`pai-skills test`) |
 |---|---|---|
 | `a-late-rise-is-dropped` | 10:00, a drink seen at 10 in a talk from 9 to 11, and at 36 in a talk from 35 to 40: one line at 12, a minute after the voice rests (#9053); the one at 36 is kept 3 minutes from the sighting, dropped at 39 while they still talk, and never said after the turn. | Pass |
 | `a-line-at-drank` | 10:00, a drink seen at 10 minutes: it turns to them and says one line. | Pass |

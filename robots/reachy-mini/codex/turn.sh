@@ -6,26 +6,26 @@ test -f /run/.containerenv || test -f /.dockerenv
 test "$(uname -m)" = aarch64
 test "$(cat /sys/fs/cgroup/memory.max)" = 805306368
 test "$(cat /sys/fs/cgroup/memory.swap.max)" = 0
-root=/var/lib/lampos-codex
-export HOME=$root/home CODEX_HOME=$root/home LAMP_HERMES_TOKEN=fixture
-export PATH=/var/lib/lampos-openclaw/node/bin:/usr/bin:/bin
+root=/var/lib/pai-codex
+export HOME=$root/home CODEX_HOME=$root/home PAI_HERMES_TOKEN=fixture
+export PATH=/var/lib/pai-openclaw/node/bin:/usr/bin:/bin
 if [ "$(id -u)" = 0 ]; then
-    /usr/sbin/useradd --system --user-group --home-dir /var/lib/lampos-tasks --shell /usr/sbin/nologin lampos
-    install -d -m700 -o lampos -g lampos "$root" "$HOME" "$root/work" "$root/work/test"
+    /usr/sbin/useradd --system --user-group --home-dir /var/lib/pai-tasks --shell /usr/sbin/nologin pai
+    install -d -m700 -o pai -g pai "$root" "$HOME" "$root/work" "$root/work/test"
     npm=$root/npm/node_modules/@openai
-    mkdir -p "$npm/codex" "$npm/codex-linux-arm64" /var/lib/lampos-openclaw/node /etc/lampOS
-    tar xzf node.tgz --strip-components=1 -C /var/lib/lampos-openclaw/node node-v24.22.2-linux-arm64/bin/node
+    mkdir -p "$npm/codex" "$npm/codex-linux-arm64" /var/lib/pai-openclaw/node /etc/pai
+    tar xzf node.tgz --strip-components=1 -C /var/lib/pai-openclaw/node node-v24.22.2-linux-arm64/bin/node
     tar xzf codex.tgz --strip-components=1 -C "$npm/codex"
     tar xzf arm.tgz --strip-components=1 -C "$npm/codex-linux-arm64"
     rm node.tgz codex.tgz arm.tgz
-    printf 'id="reachy-mini"\nname="Test Mini"\n[voice]\n' >/etc/lampOS/robot.toml
-    echo 'I am Test Mini. See robot.toml for my parts.' >/etc/lampOS/ROBOT.md
+    printf 'id="reachy-mini"\nname="Test Mini"\n[voice]\n' >/etc/pai/robot.toml
+    echo 'I am Test Mini. See robot.toml for my parts.' >/etc/pai/ROBOT.md
     cp config.toml "$HOME/"
-    cp /etc/lampOS/ROBOT.md "$HOME/AGENTS.md"
-    echo "Read /etc/lampOS/robot.toml for this robot’s parts and limits." >>"$HOME/AGENTS.md"
-    exec setpriv --reuid=lampos --regid=lampos --clear-groups sh /fixture/turn.sh "$@"
+    cp /etc/pai/ROBOT.md "$HOME/AGENTS.md"
+    echo "Read /etc/pai/robot.toml for this robot’s parts and limits." >>"$HOME/AGENTS.md"
+    exec setpriv --reuid=pai --regid=pai --clear-groups sh /fixture/turn.sh "$@"
 fi
-test "$(id -un)" = lampos
+test "$(id -un)" = pai
 cd "$root/work/test"
 node /fixture/model.mjs &
 model=$!

@@ -91,7 +91,7 @@ pub(super) struct Harness {
     /// block was read, by its sequence.
     gap_us: u64,
     reads: Vec<u64>,
-    /// A yield's words, with `LAMP_STOP_WORDS=heard` (#828).
+    /// A yield's words, with `PAI_STOP_WORDS=heard` (#828).
     stop_words: Option<crate::stop_words::StopWords>,
     /// The yield's listener is told each block's score, as the session
     /// loop tells it, so `heard-always` also asks at the detector's own
@@ -112,7 +112,7 @@ pub(super) struct Harness {
 
 impl Harness {
     /// The duplex harness with a yield's first words kept, or not, as the
-    /// session loop sets them up with `LAMP_FIRST_WORDS=kept` (#828).
+    /// session loop sets them up with `PAI_FIRST_WORDS=kept` (#828).
     pub(super) fn keeping_first_words(kept: bool, blocks: usize) -> Self {
         let mut harness = Self::new(TurnTaking::Duplex, blocks);
         harness.first_words = kept;
@@ -893,7 +893,7 @@ fn committed_sequence(h: &Harness) -> u64 {
         .unwrap()
 }
 
-/// #828, step 2: with `LAMP_FIRST_WORDS=kept`, a person who begins under
+/// #828, step 2: with `PAI_FIRST_WORDS=kept`, a person who begins under
 /// the lamp's voice keeps their first words. The duplex rule takes them for
 /// the lamp's own sound until they speak plainly over it, and without the
 /// switch the request begins 300 ms before that onset, as "Lamp, stop.
@@ -1285,7 +1285,7 @@ enum Word {
 }
 
 /// #828, step 2, through the production hearing, yield and commit, with
-/// `LAMP_STOP_WORDS=heard`: a short word over the lamp yields and is over
+/// `PAI_STOP_WORDS=heard`: a short word over the lamp yields and is over
 /// before the lamp is silent, as on lamp-4ace at 05:39. Its words a stop
 /// phrase, the yield commits and the reply ends, with the word as the new
 /// request. Other words resume it as stillness did before. No words resume
@@ -1297,7 +1297,7 @@ fn a_short_word_with(words: Option<&'static str>) -> (u64, usize, bool) {
 }
 
 /// [`a_short_word_with`], ending as `word` says, with
-/// `LAMP_BACKCHANNEL_HOLDS=on` as `holds` says (#2939) and the
+/// `PAI_BACKCHANNEL_HOLDS=on` as `holds` says (#2939) and the
 /// speech-to-text told Vietnamese or not. Also the commit or resume
 /// recorded.
 fn a_short_word(
@@ -1401,7 +1401,7 @@ fn a_short_word_heard_by(
 }
 
 /// #5076, from lamp-52e6 on 4 November (14:16 and 18:31), with
-/// `LAMP_STOP_WORDS=heard` and `LAMP_STOP_WORDS_COMMIT_WAITS` as `on` says:
+/// `PAI_STOP_WORDS=heard` and `PAI_STOP_WORDS_COMMIT_WAITS` as `on` says:
 /// "Stop, Lamp." over the story yields, and the speech goes on and commits
 /// the yield before the stop stream, still connecting, has any words. Its
 /// words (`words`) come `after` blocks of 2 ms after the commit. Then 1.2 s
@@ -1556,7 +1556,7 @@ fn a_cut_ins_end_waits_with_its_commit_and_follows_its_words() {
     assert!(queue.is_empty() && held.is_none());
 }
 
-/// What `LAMP_STOP_WORDS=heard-always` hears (#828): one stream for the
+/// What `PAI_STOP_WORDS=heard-always` hears (#828): one stream for the
 /// whole reply, never forgotten; each pause asks for its words with a
 /// flush, and they come once, at the flush.
 struct AlwaysEars {
@@ -1584,7 +1584,7 @@ impl crate::stop_words::Ears for AlwaysEars {
 }
 
 /// A short word over the lamp, heard with `heard-always`, and
-/// `LAMP_BACKCHANNEL_HOLDS=on` as `holds` says.
+/// `PAI_BACKCHANNEL_HOLDS=on` as `holds` says.
 fn a_short_word_heard_always(words: &'static str, word: Word, holds: bool) -> (u64, bool, Value) {
     let stop_words = crate::stop_words::StopWords::always_counted(
         Box::new(AlwaysEars {
@@ -2018,7 +2018,7 @@ fn a_stop_word_heard_in_a_yield_commits_it_and_other_words_resume_it() {
 }
 
 /// The product's voice unit, for what it sets of the stop words.
-const PRODUCT_UNIT: &str = include_str!("../../../../../deploy/product/lamp-voice.service");
+const PRODUCT_UNIT: &str = include_str!("../../../../../deploy/product/pai-voice.service");
 
 /// "Stop. Please stop talking.", 16 kHz mono s16le (`activity`'s fixture).
 fn stop_recording() -> Vec<i16> {
@@ -2056,7 +2056,7 @@ impl crate::stop_words::Ears for KeptEars {
 }
 
 /// What one line said over a reply led to, with
-/// `LAMP_STOP_WORDS=heard-always`.
+/// `PAI_STOP_WORDS=heard-always`.
 struct OverTheReply {
     h: Harness,
     old: TurnOwner,
@@ -2185,7 +2185,7 @@ fn heard_always_hears_a_stop_in_a_late_yield_over_its_own_tail() {
 /// the provider, so nothing of it reaches the model, the thread, memory or
 /// a note, which only a request is given; the trace holds none of its
 /// words. And the product unit keeps no words or audio of the stop words
-/// anywhere (`LAMP_STOP_WORDS_AUDIO`, `LAMP_STOP_WORDS_COUNTS`,
+/// anywhere (`PAI_STOP_WORDS_AUDIO`, `PAI_STOP_WORDS_COUNTS`,
 /// backchannel logging unset).
 #[test]
 fn heard_always_uses_a_lines_words_only_to_judge_a_stop() {
@@ -2220,21 +2220,21 @@ fn heard_always_uses_a_lines_words_only_to_judge_a_stop() {
 
 /// #5905: the product leaves its stop words off, so none of the tests above
 /// is the product's; turning `heard-always` on waits for the stop keyword
-/// spotted by lamp-name's on-mic model (the first builder's ruling on
+/// spotted by pai-name's on-mic model (the first builder's ruling on
 /// #5905, 15 November).
 #[test]
 fn the_product_leaves_its_stop_words_off() {
     let value = PRODUCT_UNIT
         .lines()
-        .find_map(|line| line.trim().strip_prefix("Environment=LAMP_STOP_WORDS="));
+        .find_map(|line| line.trim().strip_prefix("Environment=PAI_STOP_WORDS="));
     assert_eq!(
         crate::stop_words::listen_for(value),
         crate::stop_words::Listen::Off,
-        "the product sets LAMP_STOP_WORDS={value:?}"
+        "the product sets PAI_STOP_WORDS={value:?}"
     );
 }
 
-/// #2939, `LAMP_BACKCHANNEL_HOLDS=on`: a backchannel that would commit
+/// #2939, `PAI_BACKCHANNEL_HOLDS=on`: a backchannel that would commit
 /// today, on the quiet after a plain word or on speech after the lamp's
 /// sound, is held for its words and resumes the reply, with no turn. The
 /// words are given as soon as they are asked for, at the tenth still block.
@@ -2882,12 +2882,12 @@ fn a_short_word_heard_plainly_stops_the_reply_though_nothing_follows_it() {
 
 #[test]
 fn a_stop_heard_by_the_listener_ends_the_reply_though_only_quiet_follows() {
-    // `lamp-name` hears "Stop" over the lamp and says so on `stop/heard`
+    // `pai-name` hears "Stop" over the lamp and says so on `stop/heard`
     // (#828), on a real bus in a temporary directory. The session loop's
     // own pieces are taken in its order: the hearing forces a yield while
     // the reply sounds, the quiet after it commits the yield, and the
     // committed stop cancels the reply as the hand's Stop does. The loop
-    // itself reads `LAMP_BUS` and `LAMP_STOP_HEARD` from the environment,
+    // itself reads `PAI_BUS` and `PAI_STOP_HEARD` from the environment,
     // which a test cannot set safely beside others running.
     let root = std::path::PathBuf::from(format!("/tmp/lvc-stop-heard-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);

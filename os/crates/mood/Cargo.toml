@@ -22,5 +22,5 @@ tempfile = "3"
 workspace = true
 
 [[bin]]
-name = "lamp-mood"
+name = "pai-mood"
 path = "src/main.rs"

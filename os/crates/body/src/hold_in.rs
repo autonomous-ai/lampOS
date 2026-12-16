@@ -1,4 +1,4 @@
-//! A hand on the head from a test input (`lamp-body --hold-from FILE`,
+//! A hand on the head from a test input (`pai-body --hold-from FILE`,
 //! #2668): for tests on a lamp only, so a row that needs the head held by a
 //! hand, once proven by hand, runs again with no person there. No product
 //! unit passes the flag (a test checks every unit under `deploy/`).
@@ -53,8 +53,8 @@ impl HoldIn {
     }
 }
 
-/// The lamp put to sleep from a test input (`lamp-body --sleep-from FILE`): for a lamp's ROW of a fold for safety with no person
-/// there, as a hand held on the head puts it to sleep (`sleep_in`, `LAMP_HEAD_TOUCH`). The file's first word `asleep` is asleep;
+/// The lamp put to sleep from a test input (`pai-body --sleep-from FILE`): for a lamp's ROW of a fold for safety with no person
+/// there, as a hand held on the head puts it to sleep (`sleep_in`, `PAI_HEAD_TOUCH`). The file's first word `asleep` is asleep;
 /// any other, an empty file or none is not. Read at most every [`LOOK_EVERY`]. No product unit passes the flag.
 pub struct SleepTestIn {
     path: PathBuf,

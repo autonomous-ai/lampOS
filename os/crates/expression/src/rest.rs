@@ -11,7 +11,7 @@ use pai_msgs::{
 const MAX_SOURCES: usize = 32;
 
 /// How long the night's sleep is held after its lease lapses (#940): long
-/// enough for lamp-skills to restart, so a new session's first rest, or a
+/// enough for pai-skills to restart, so a new session's first rest, or a
 /// newer episode, takes it over with the head still down.
 pub(crate) const SLEEP_HOLD_US: u64 = 10_000_000;
 

@@ -2,7 +2,7 @@
 //!
 //! Cleanup writes its bounded result separately. A persistent caller reads that
 //! result and calls this module once a second: a one-shot diagnostics publisher
-//! would become stale in lamp-health after five seconds. Neither this mapping
+//! would become stale in pai-health after five seconds. Neither this mapping
 //! nor publication scans records or takes ownership of an active writer.
 
 use crate::{Disk, REPORT_SCHEMA_VERSION as SCHEMA_VERSION, RunReport};
@@ -102,7 +102,7 @@ fn free_percent(disk: &Disk) -> String {
 
 /// What the reporter says while `records.json` is a schema newer than this
 /// build's (#1680): `check` prunes nothing with it, so a lamp left rolled
-/// back shows in lamp-health why its disk grows, as "records: a newer
+/// back shows in pai-health why its disk grows, as "records: a newer
 /// schema, cleanup paused". A warning: the lamp runs, and the records are
 /// kept, never lost.
 pub const PAUSED: &str = "a newer schema, cleanup paused";

@@ -1,5 +1,7 @@
 # Ghi Chú Runtime Reachy Mini
 
+> Trang này ghi lại quy trình v1. Để cài bản hiện tại, xem [hướng dẫn cài pai](../../INSTALL_vi.md).
+
 Đây là runbook riêng cho `robots/reachy-mini`. Tài liệu này chỉ ghi những phần
 khác với nền tảng Autonomous chung và thiết bị tham chiếu Lamp.
 
@@ -11,9 +13,9 @@ Phần nào giống thì tham chiếu, không chép lại:
 |--------|----------|
 | Schema `ROBOT.md`, capability mounting, ngữ nghĩa `driver:` | [`robots/contract/ROBOT-SPEC.md`](https://github.com/autonomous-ai/physical-ai/blob/v1-final/robots/contract/ROBOT-SPEC.md) |
 | Từ vựng capability | [`robots/contract/capabilities.md`](https://github.com/autonomous-ai/physical-ai/blob/v1-final/robots/contract/capabilities.md) |
-| Layer capability/route/driver của HAL | [`docs/architecture/hal.md`](../../../../docs/architecture/hal.md) |
-| Safety engine | [`docs/vi/safety_vi.md`](../../../../docs/vi/safety_vi.md) |
-| Setup / AP mode / provisioning | [`docs/vi/setup-flow_vi.md`](../../../../docs/vi/setup-flow_vi.md) |
+| Layer capability/route/driver của HAL | [`docs/architecture/hal.md`](https://github.com/autonomous-ai/physical-ai/blob/b9ab0c33880948893484a12a09043ee6b3a6d13d/docs/architecture/hal.md) |
+| Safety engine | [`docs/vi/safety_vi.md`](https://github.com/autonomous-ai/physical-ai/blob/b9ab0c33880948893484a12a09043ee6b3a6d13d/docs/vi/safety_vi.md) |
+| Setup / AP mode / provisioning | [`docs/vi/setup-flow_vi.md`](https://github.com/autonomous-ai/physical-ai/blob/b9ab0c33880948893484a12a09043ee6b3a6d13d/docs/vi/setup-flow_vi.md) |
 | Vision tracking của Lamp, hiện vẫn là reference cho phần tracking internals | [`robots/lamp/docs/vi/vision-tracking_vi.md`](../../../lamp/docs/vi/vision-tracking_vi.md) |
 
 Nguồn hardware đã kiểm tra ngày 2026-07-21:

@@ -12,7 +12,7 @@
 //! 27%.
 //!
 //! Numbers only: no word, name or request is kept. Always on: its switch,
-//! `LAMP_VOICE_DAY_TALLY`, was removed on 11 Dec 2026 (the owner: features
+//! `PAI_VOICE_DAY_TALLY`, was removed on 11 Dec 2026 (the owner: features
 //! ship on).
 //!
 //! - An answer is counted where it ends ([`answered`]), a declined turn
@@ -58,9 +58,9 @@ use std::{
 
 /// The removed switch's name, kept only as the name `process`'s pass list
 /// still gives the second worker; nothing reads it. Both processes count.
-pub const SWITCH: &str = "LAMP_VOICE_DAY_TALLY";
+pub const SWITCH: &str = "PAI_VOICE_DAY_TALLY";
 /// Where the counts are kept: the voice's own folder, root's.
-pub const DIRECTORY: &str = "/var/lib/lampOS/voice/day-tally";
+pub const DIRECTORY: &str = "/var/lib/pai/voice/day-tally";
 /// Today's counts and yesterday's.
 pub const FILE: &str = "tally.json";
 /// What every writer of [`FILE`] holds across its read and write.
@@ -281,7 +281,7 @@ pub fn start(directory: &Path) {
     let directory = directory.to_path_buf();
     let shown = directory.clone();
     let spawned = std::thread::Builder::new()
-        .name("lamp-voice-day-tally".into())
+        .name("pai-voice-day-tally".into())
         .spawn(move || {
             let mut told_hour = None;
             let mut told_waiting = false;
@@ -289,25 +289,25 @@ pub fn start(directory: &Path) {
                 std::thread::sleep(FLUSH_EVERY);
                 let now_s = unix_s();
                 if !clock_is_set(now_s) && !std::mem::replace(&mut told_waiting, true) {
-                    eprintln!("lamp-voice: the day's tally waits for the clock to be set");
+                    eprintln!("pai-voice: the day's tally waits for the clock to be set");
                 }
                 match flush(&directory, now_s) {
                     Ok(Some(tally)) if told_hour != Some(now_s / 3_600) => {
                         told_hour = Some(now_s / 3_600);
-                        eprintln!("lamp-voice: thinking today (UTC): {}", told(&tally.today));
+                        eprintln!("pai-voice: thinking today (UTC): {}", told(&tally.today));
                     }
                     Ok(_) => {}
-                    Err(error) => eprintln!("lamp-voice: the day's tally not kept: {error}"),
+                    Err(error) => eprintln!("pai-voice: the day's tally not kept: {error}"),
                 }
             }
         });
     match spawned {
         Ok(_) => eprintln!(
-            "lamp-voice: the day's thinking, listening and speaking are counted, numbers only, in {}",
+            "pai-voice: the day's thinking, listening and speaking are counted, numbers only, in {}",
             shown.join(FILE).display()
         ),
         Err(error) => {
-            eprintln!("lamp-voice: the day's tally not begun: {error}");
+            eprintln!("pai-voice: the day's tally not begun: {error}");
             COUNTING.store(false, Ordering::Relaxed);
             pending().directory = None;
         }
@@ -468,7 +468,7 @@ fn add(directory: &Path, now_s: u64, counts: &Day) -> io::Result<Option<Tally>> 
             // Said, so a lost day is not a silent one (Heron on #7355). The
             // next write makes the file whole again, so it is said once.
             eprintln!(
-                "lamp-voice: the day's tally in {} is not one this build reads: begun again",
+                "pai-voice: the day's tally in {} is not one this build reads: begun again",
                 path.display()
             );
             Tally::default()

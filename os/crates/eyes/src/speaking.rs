@@ -25,18 +25,18 @@ use serde::Serialize;
 use std::collections::{HashMap, VecDeque};
 
 /// Where the eyes read whether to judge speaking. `on` only; with
-/// `LAMP_BUS=on`, since it is published there.
-pub const ENVIRONMENT: &str = "LAMP_EYES_SPEAKING";
+/// `PAI_BUS=on`, since it is published there.
+pub const ENVIRONMENT: &str = "PAI_EYES_SPEAKING";
 /// A look whose eye distance is this share or more off the window's median
 /// is an outlier.
 pub const OUTLIER_SHARE: f32 = 0.3;
 /// The outliers a window may drop; one more and it is `unknown`.
 pub const MOST_OUTLIERS: usize = 1;
-/// With `LAMP_EYES_SPEAKING=on` too, `on` leaves out of the mesh's score every
+/// With `PAI_EYES_SPEAKING=on` too, `on` leaves out of the mesh's score every
 /// look-to-look pair across which the lamp's head moved ([`Mouths::set_head_moved`])
 /// or the eye distance jumped ([`MOST_EYES_STEP`]), and holds a window meshed on every look to [`LEAST_MESHED_EYES_PX`]
 /// instead of [`LEAST_EYES_PX`] (#4558). Off: as before.
-pub const STEADY_ENVIRONMENT: &str = "LAMP_EYES_SPEAKING_STEADY";
+pub const STEADY_ENVIRONMENT: &str = "PAI_EYES_SPEAKING_STEADY";
 /// The camera's aim turning faster than this, in radians a second
 /// (`full_look::aim_speeds`), is the head moving for the mesh's score. It is
 /// the full look's own bar for a still head (25 counts a second, about 2
@@ -93,7 +93,7 @@ pub const LIPS_LEAST_OPEN: usize = 2;
 /// For [`lips`], the share of the window's widest eye distance a
 /// look's must reach to be fit.
 pub const LIPS_EYES_SHARE: f32 = 0.8;
-/// With `LAMP_EYES_SPEAKING=on` too, `on` reads a face speaking only while
+/// With `PAI_EYES_SPEAKING=on` too, `on` reads a face speaking only while
 /// the voice hears a line (`voice/heard`, from its first words until
 /// [`crate::mesh::AFTER_LINE_US`] after it is finished; the eyes are told by
 /// [`Mouths::set_line_heard`]): with no line heard, a `yes` is `no`
@@ -111,27 +111,27 @@ pub const LIPS_EYES_SHARE: f32 = 0.8;
 /// does not tell a listener's nods from talking while someone else speaks:
 /// on AMI's held-out meetings silent stretches read speaking 334 of 3687
 /// (9.1%) today, 595 (16.1%) with this. Off: as before.
-pub const HEARD_ENVIRONMENT: &str = "LAMP_EYES_SPEAKING_HEARD";
+pub const HEARD_ENVIRONMENT: &str = "PAI_EYES_SPEAKING_HEARD";
 /// `on` exactly, with [`HEARD_ENVIRONMENT`] (development, the live attention
 /// check, #9157): the climb's best rule so far, HEARD_SPAN exact with the
 /// Light-ASD running-mean veto, live. While its line is open
 /// ([`Mouths::set_span`], `mesh::Heard::span`: the voice's own line by its
 /// speech marks, joined with the eyes' own spans with
-/// `LAMP_EYES_SPEECH_OWN`), the one face
+/// `PAI_EYES_SPEECH_OWN`), the one face
 /// near enough to be at the lamp ([`Mouths::set_alone`]) is read speaking
 /// (`from: heard`); with two or more, [`HEARD_ENVIRONMENT`]'s reading; with
 /// no line open, `no`. A `yes` is `no` when that face's Light-ASD reads since
 /// the line began average under [`SPAN_ASD_VETO`] (a face with no read yet is
 /// not vetoed). It replaces Light-ASD's own verdict while on; the reads need
-/// `LAMP_EYES_SPEAKING_ASD`'s parts all the same. With
-/// `LAMP_EYES_SPEAKING_ASD=on` and no read to veto by, nothing would stop a
+/// `PAI_EYES_SPEAKING_ASD`'s parts all the same. With
+/// `PAI_EYES_SPEAKING_ASD=on` and no read to veto by, nothing would stop a
 /// TV or a call reading as the one face: with no Light-ASD read started (no
 /// head, a part missing), or its reads lost (`crate::asd::READS_LOST_AFTER_US`
-/// of failing ones, none landing: lamp-npu without `asd_visual` or
+/// of failing ones, none landing: pai-npu without `asd_visual` or
 /// `asd_audio`, or no sound for them), a look is read as without SPAN,
 /// [`HEARD_ENVIRONMENT`]'s reading, and counted on the read's minute line;
 /// SPAN reads again from the next read that lands.
-pub const SPAN_ENVIRONMENT: &str = "LAMP_EYES_SPEAKING_SPAN";
+pub const SPAN_ENVIRONMENT: &str = "PAI_EYES_SPEAKING_SPAN";
 /// [`SPAN_ENVIRONMENT`]'s veto: lossAV's logit for "speaking", the mean over
 /// every frame of a face's reads since the line began. -1.75 is the bar the
 /// climb picked on AMI's validation meetings (lamp-vision-evals
@@ -160,10 +160,10 @@ pub const SPAN_ASD_VETO: f32 = -1.75;
 /// 16 of 187 and 15 of 178 against 22 and 17, talk caught 169 and 189 of 222
 /// against 169 and 190; on 10 Dec's quiet run, held out, others' talk 5 of 196 against
 /// 11, talk caught 208 of 228 against 209. Off: as before.
-pub const CARRY_ENVIRONMENT: &str = "LAMP_EYES_ASD_CARRY";
+pub const CARRY_ENVIRONMENT: &str = "PAI_EYES_ASD_CARRY";
 /// [`CARRY_ENVIRONMENT`]: how long after the end of the newest read behind
 /// the face's evidence it still stands for a line with none; reads that
-/// stop (lamp-npu gone) let it lapse, however many looks are made.
+/// stop (pai-npu gone) let it lapse, however many looks are made.
 pub const CARRY_US: u64 = 8_000_000;
 /// [`CARRY_ENVIRONMENT`]: how much of the face's sound the carried evidence
 /// must have read: two seconds, the union of its reads' seconds; a short
@@ -217,12 +217,12 @@ const FORGET_US: u64 = 3_000_000;
 
 /// Whether the environment asks for it.
 pub fn from_environment() -> Option<Mouths> {
-    (std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")).then(|| Mouths {
-        steady: std::env::var(STEADY_ENVIRONMENT).ok().as_deref() == Some("on"),
-        heard: std::env::var(HEARD_ENVIRONMENT).ok().as_deref() == Some("on"),
-        span: std::env::var(HEARD_ENVIRONMENT).ok().as_deref() == Some("on")
-            && std::env::var(SPAN_ENVIRONMENT).ok().as_deref() == Some("on"),
-        carry: std::env::var(CARRY_ENVIRONMENT).ok().as_deref() == Some("on"),
+    (pai_env::var(ENVIRONMENT).ok().as_deref() == Some("on")).then(|| Mouths {
+        steady: pai_env::var(STEADY_ENVIRONMENT).ok().as_deref() == Some("on"),
+        heard: pai_env::var(HEARD_ENVIRONMENT).ok().as_deref() == Some("on"),
+        span: pai_env::var(HEARD_ENVIRONMENT).ok().as_deref() == Some("on")
+            && pai_env::var(SPAN_ENVIRONMENT).ok().as_deref() == Some("on"),
+        carry: pai_env::var(CARRY_ENVIRONMENT).ok().as_deref() == Some("on"),
         span_needs_asd: crate::asd::on(),
         ..Mouths::default()
     })
@@ -409,12 +409,12 @@ pub struct Mouths {
     /// [`Mouths::set_alone`]: the one face near enough to be someone at the
     /// lamp at this look, if exactly one is.
     alone: Option<u32>,
-    /// [`Mouths::set_asd`]: Light-ASD's verdicts (`LAMP_EYES_SPEAKING_ASD`,
+    /// [`Mouths::set_asd`]: Light-ASD's verdicts (`PAI_EYES_SPEAKING_ASD`,
     /// [`crate::asd`]), read only with `heard` while a line is heard.
     asd: Option<std::sync::Arc<crate::asd::Verdicts>>,
     /// [`SPAN_ENVIRONMENT`], only with `heard`.
     span: bool,
-    /// `LAMP_EYES_SPEAKING_ASD=on`: SPAN needs Light-ASD's reads, and is
+    /// `PAI_EYES_SPEAKING_ASD=on`: SPAN needs Light-ASD's reads, and is
     /// read as without it with none ([`Mouths::span_reads_lost`]).
     span_needs_asd: bool,
     /// [`CARRY_ENVIRONMENT`], read only with `span`.
@@ -462,25 +462,25 @@ pub enum Reason {
     Outliers,
     TooFewLooks,
     Jitter,
-    /// With `LAMP_EYES_SPEAKING_STEADY`: too few steady pairs left in a
+    /// With `PAI_EYES_SPEAKING_STEADY`: too few steady pairs left in a
     /// window with pairs left out to judge it, or to say `yes`
     /// ([`LEAST_HELD_PAIRS`]).
     FewSteadyPairs,
     Mesh,
     Corners,
-    /// With `LAMP_EYES_SPEAKING_HEARD`: the window read `yes`, but the voice
+    /// With `PAI_EYES_SPEAKING_HEARD`: the window read `yes`, but the voice
     /// heard no line ([`HEARD_ENVIRONMENT`]), so it is `no`.
     NotHeard,
-    /// With `LAMP_EYES_SPEAKING_ASD`: while a line is heard, Light-ASD's
+    /// With `PAI_EYES_SPEAKING_ASD`: while a line is heard, Light-ASD's
     /// verdict for this face's last second decides ([`crate::asd`]).
     Asd,
-    /// With `LAMP_EYES_SPEAKING_SPAN`: the one face near enough to be at the
+    /// With `PAI_EYES_SPEAKING_SPAN`: the one face near enough to be at the
     /// lamp while the voice's line is open is read `yes` ([`SPAN_ENVIRONMENT`]).
     Span,
-    /// With `LAMP_EYES_SPEAKING_SPAN`: a `yes` the face's Light-ASD reads since
+    /// With `PAI_EYES_SPEAKING_SPAN`: a `yes` the face's Light-ASD reads since
     /// the line began vetoed ([`SPAN_ASD_VETO`]).
     AsdVeto,
-    /// With `LAMP_EYES_ASD_CARRY` too: a `yes` in a line with no read of its
+    /// With `PAI_EYES_ASD_CARRY` too: a `yes` in a line with no read of its
     /// own yet that the one near face's mean at its last look judged on
     /// reads vetoed ([`CARRY_ENVIRONMENT`]).
     AsdCarriedVeto,
@@ -603,7 +603,7 @@ impl Mouths {
         self.alone = id;
     }
 
-    /// `LAMP_EYES_SPEAKING_ASD`: Light-ASD's verdicts, which decide a face
+    /// `PAI_EYES_SPEAKING_ASD`: Light-ASD's verdicts, which decide a face
     /// while a line is heard and its last second's verdict stands
     /// ([`crate::asd::FRESH_US`]); with none, [`HEARD_ENVIRONMENT`]'s
     /// reading as without it. Read only with [`HEARD_ENVIRONMENT`] on.
@@ -708,7 +708,7 @@ impl Mouths {
     }
 
     /// Whether SPAN has no Light-ASD read to veto by, with
-    /// `LAMP_EYES_SPEAKING_ASD=on`: none started (no head, a part missing)
+    /// `PAI_EYES_SPEAKING_ASD=on`: none started (no head, a part missing)
     /// or its reads lost (`crate::asd::Verdicts::reads_lost`).
     fn span_reads_lost(&self) -> bool {
         match self.asd.as_ref() {
@@ -1890,7 +1890,7 @@ mod third_review_outlier {
 
 #[cfg(test)]
 mod steady_tests {
-    //! `LAMP_EYES_SPEAKING_STEADY` (#4558): a still face whose mouth reads
+    //! `PAI_EYES_SPEAKING_STEADY` (#4558): a still face whose mouth reads
     //! open only while the lamp's head moves, and faces 18 px between the eyes.
     use super::*;
 
@@ -2569,7 +2569,7 @@ mod steady_tests {
 #[cfg(test)]
 mod lips_tests {
     //! The lips opening and shutting over a window's fit looks ([`lips`]),
-    //! read with `LAMP_EYES_SPEAKING_HEARD` while a line is heard; the
+    //! read with `PAI_EYES_SPEAKING_HEARD` while a line is heard; the
     //! look-to-look score reads a window they don't.
     use super::*;
 
@@ -2869,7 +2869,7 @@ mod lips_tests {
 
 #[cfg(test)]
 mod heard_tests {
-    //! `LAMP_EYES_SPEAKING_HEARD` (#9157): a face is read speaking only while
+    //! `PAI_EYES_SPEAKING_HEARD` (#9157): a face is read speaking only while
     //! the voice hears a line, and while one is, by the score or the lips.
     use super::*;
 
@@ -3008,7 +3008,7 @@ mod heard_tests {
 
 #[cfg(test)]
 mod span_tests {
-    //! `LAMP_EYES_SPEAKING_SPAN` (#9157): HEARD_SPAN exact with the Light-ASD
+    //! `PAI_EYES_SPEAKING_SPAN` (#9157): HEARD_SPAN exact with the Light-ASD
     //! running-mean veto, live.
     use super::*;
 
@@ -3057,7 +3057,7 @@ mod span_tests {
             .collect()
     }
 
-    /// [`each`] with `LAMP_EYES_SPEAKING_ASD=on` asked, and these verdicts if
+    /// [`each`] with `PAI_EYES_SPEAKING_ASD=on` asked, and these verdicts if
     /// the read started.
     fn each_asd_asked(
         began: Option<u64>,
@@ -3184,7 +3184,7 @@ mod span_tests {
         );
     }
 
-    /// lamp-npu without `asd_visual` or `asd_audio`, or no sound for the reads:
+    /// pai-npu without `asd_visual` or `asd_audio`, or no sound for the reads:
     /// failing for half a minute, the reads are lost and SPAN reads as without
     /// it, each such look counted; until then, SPAN as before.
     #[test]
@@ -3360,7 +3360,7 @@ mod span_tests {
 
     /// With Light-ASD's reads lost, SPAN reads as without it, so the carry has
     /// nothing to act on: the new line that would keep the face's last veto
-    /// reads as LAMP_EYES_SPEAKING_HEARD does.
+    /// reads as PAI_EYES_SPEAKING_HEARD does.
     #[test]
     fn with_light_asds_reads_lost_the_carry_cannot_act() {
         let (mut mouths, verdicts) = vetoed_once();
@@ -3442,7 +3442,7 @@ mod span_tests {
     }
 
     /// Review P3 1: the carry lapses CARRY_US after its newest read's second
-    /// ended, however many looks judge the line meanwhile (lamp-npu gone).
+    /// ended, however many looks judge the line meanwhile (pai-npu gone).
     #[test]
     fn a_carry_lapses_after_its_newest_read_however_many_looks_are_made() {
         let (mut mouths, _verdicts) = vetoed_once();
@@ -3594,7 +3594,7 @@ mod span_tests {
 
 #[cfg(test)]
 mod asd_tests {
-    //! `LAMP_EYES_SPEAKING_ASD` (#9157; #9827's HOLD P2-2): with HEARD on and
+    //! `PAI_EYES_SPEAKING_ASD` (#9157; #9827's HOLD P2-2): with HEARD on and
     //! a line heard, Light-ASD's verdict for the face's last read decides
     //! while it stands (`asd::FRESH_US`); stale, missing or with no line
     //! heard, HEARD's reading, and with HEARD off nothing

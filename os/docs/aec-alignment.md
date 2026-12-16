@@ -34,7 +34,7 @@ wire contract and admission policy are unchanged. No extra DSP pass, optional
 echo detector, device operation or cloud call is added. The getter's host target
 is below 10 microseconds; native capture deadlines still need a regression run.
 
-`lamp-audio replay-aec` preserves an original value, when present, in each
+`pai-audio replay-aec` preserves an original value, when present, in each
 `capture_pair.meta.aec_internal_alignment_ms`. Older recordings keep the field
 absent. A sibling `replayed_internal_alignment_ms` object contains separately
 computed `aec_only` and `aec_ns` values from that replay. These are not original
@@ -82,8 +82,8 @@ on disk. Host checks do not qualify the Linux worker, physical AEC, quiet overla
 recall or speech-end-to-first-word latency.
 
 The source-only macOS x86_64 candidate passed 559 tests (zero failed/ignored),
-formatting, strict workspace/all-target Clippy and release builds of `lamp-audio`
-and `lamp-voice`, using pinned Rust 1.96.0. Rust/Cargo source identity:
+formatting, strict workspace/all-target Clippy and release builds of `pai-audio`
+and `pai-voice`, using pinned Rust 1.96.0. Rust/Cargo source identity:
 `173d1793fe09b229a75b29d8c9e7c3446baf8ff3e3a938b86834cc84ac1f3219`.
 Commands were `cargo fmt --all -- --check`,
 `cargo clippy --locked --offline --workspace --all-targets -- -D warnings`,

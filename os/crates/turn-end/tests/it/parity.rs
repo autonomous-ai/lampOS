@@ -1,7 +1,7 @@
 //! Rust features and tract inference versus Pipecat's pinned reference, and
-//! the real `lamp-turn-end` process behind the core's client.
+//! the real `pai-turn-end` process behind the core's client.
 //! Model tests are ignored by default: install the pinned model under
-//! `.cache/endpoint/` (or set `LAMP_SMART_TURN_MODEL`), then run
+//! `.cache/endpoint/` (or set `PAI_SMART_TURN_MODEL`), then run
 //! `cargo test -p pai-turn-end -- --include-ignored`.
 use pai_turn_end::{FeatureExtractor, SMART_TURN_V3_2, SmartTurn, WINDOW_SAMPLES, reference};
 use pai_turn_end_wire::{
@@ -62,7 +62,7 @@ fn reference() -> Value {
 }
 
 fn model_path() -> PathBuf {
-    std::env::var_os("LAMP_SMART_TURN_MODEL").map_or_else(
+    std::env::var_os("PAI_SMART_TURN_MODEL").map_or_else(
         || {
             PathBuf::from(env!("CARGO_MANIFEST_DIR"))
                 .join("../../.cache/endpoint")
@@ -142,7 +142,7 @@ fn model_load_refuses_wrong_bytes_before_parsing() {
 
 fn worker(model: &Path) -> ProcessClassifier {
     ProcessClassifier::spawn(
-        WorkerCommand::smart_turn(env!("CARGO_BIN_EXE_lamp-turn-end").into(), model.into()),
+        WorkerCommand::smart_turn(env!("CARGO_BIN_EXE_pai-turn-end").into(), model.into()),
         Limits::default(),
     )
 }
@@ -192,7 +192,7 @@ fn worker_process_refuses_missing_or_wrong_models_without_blocking() {
     std::fs::remove_dir_all(dir).unwrap();
 }
 
-const MODEL_OPEN_ROOT: &str = "LAMP_ENDPOINT_MODEL_OPEN_TEST_ROOT";
+const MODEL_OPEN_ROOT: &str = "PAI_ENDPOINT_MODEL_OPEN_TEST_ROOT";
 const MODEL_OPEN_TEST: &str = "parity::spawn_returns_while_model_open_is_held";
 // This must expire before the unchanged ten-second worker startup deadline,
 // so waiting synchronously for that deadline cannot rescue a broken spawn.
@@ -487,7 +487,7 @@ fn damaged_models(dir: &Path) -> [(PathBuf, &'static str); 2] {
 #[ignore = "requires the pinned model; see docs/endpoint-detection.md"]
 fn check_model_verifies_the_installed_model_and_refuses_damaged_copies() {
     let check = |path: &Path| {
-        Command::new(env!("CARGO_BIN_EXE_lamp-turn-end"))
+        Command::new(env!("CARGO_BIN_EXE_pai-turn-end"))
             .arg("--check-model")
             .arg(path)
             .output()
@@ -584,12 +584,12 @@ fn classify_reference(classifier: &mut ProcessClassifier, check: u8) -> f32 {
     }
 }
 
-/// `LAMP_ENDPOINT_IDLE_SECS` (default 5) sets the quiet period; the pilot
+/// `PAI_ENDPOINT_IDLE_SECS` (default 5) sets the quiet period; the pilot
 /// evidence uses 600.
 #[test]
 #[ignore = "requires the pinned model; see docs/endpoint-detection.md"]
 fn worker_process_stays_ready_and_bounded_across_idle_and_repeated_checks() {
-    let idle = std::env::var("LAMP_ENDPOINT_IDLE_SECS")
+    let idle = std::env::var("PAI_ENDPOINT_IDLE_SECS")
         .ok()
         .and_then(|value| value.parse().ok())
         .unwrap_or(5u64);
@@ -636,7 +636,7 @@ fn worker_process_stays_ready_and_bounded_across_idle_and_repeated_checks() {
 }
 
 /// Child mode of `inherited_lower_address_space_limits_are_kept`. With
-/// `LAMP_INHERITED_AS_SOFT` set, this process lowers only its own soft
+/// `PAI_INHERITED_AS_SOFT` set, this process lowers only its own soft
 /// address-space limit and becomes the worker's self-check, which inherits
 /// both limits as it would from a service manager. Without it, nothing runs.
 #[cfg(target_os = "linux")]
@@ -644,7 +644,7 @@ fn worker_process_stays_ready_and_bounded_across_idle_and_repeated_checks() {
 fn exec_check_model_under_inherited_limit() {
     use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
     use std::os::unix::process::CommandExt;
-    let Some(soft) = std::env::var("LAMP_INHERITED_AS_SOFT")
+    let Some(soft) = std::env::var("PAI_INHERITED_AS_SOFT")
         .ok()
         .and_then(|value| value.parse().ok())
     else {
@@ -659,7 +659,7 @@ fn exec_check_model_under_inherited_limit() {
         },
     )
     .unwrap();
-    let error = Command::new(env!("CARGO_BIN_EXE_lamp-turn-end"))
+    let error = Command::new(env!("CARGO_BIN_EXE_pai-turn-end"))
         .arg("--check-model")
         .arg(model_path())
         .exec();
@@ -680,7 +680,7 @@ fn inherited_lower_address_space_limits_are_kept() {
                 "--nocapture",
                 "--test-threads=1",
             ])
-            .env("LAMP_INHERITED_AS_SOFT", (soft_mib << 20).to_string())
+            .env("PAI_INHERITED_AS_SOFT", (soft_mib << 20).to_string())
             .output()
             .unwrap()
     };

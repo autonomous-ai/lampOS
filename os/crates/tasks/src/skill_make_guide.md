@@ -208,7 +208,7 @@ letters, digits and hyphens. Write in it, as rules.md says:
   check needs it), then a few plain lines on what it does and when, and,
   for a skill with scripts, these three sections, each a `## ` heading with
   lines under it, as the examples show:
-  - `## Uses`: each script and lamp-services tool it uses, and its
+  - `## Uses`: each script and pai-services tool it uses, and its
     arguments;
   - `## Result`: where each script's result is (what it prints, a file);
   - `## Answer`: what is said aloud, in one to three plain sentences:
@@ -233,7 +233,7 @@ outside draft/NAME and answer.md.
 
 From this folder run, with NAME the draft's name, this and no other command:
 
-    /opt/lampOS/skills/current/lamp-skills pack --out /tmp/lamp-check draft/NAME
+    /opt/pai/skills/current/pai-skills pack --out /tmp/lamp-check draft/NAME
 
 "packed" means the lamp's check passed. Anything else is its refusal: read its
 words, fix the draft and run the check again. Fix it at most twice, then answer

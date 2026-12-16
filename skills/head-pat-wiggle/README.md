@@ -7,7 +7,7 @@ See `SKILL.md` for what it does and `tests/README.md` for its cases.
 - **Goes with Head pat**, which says the line (at most once in 10 s). Its own
   skill because a skill's `[[while]]` conditions hold for all its triggers:
   the line waits for a quiet voice, the wiggle does not.
-- **Needs** head pads: `lamp-controls` says `controls/pet` (docs/controls.md,
+- **Needs** head pads: `pai-controls` says `controls/pet` (docs/controls.md,
   "A pet") only on a lamp that has them.
 - **Core, in the product** (`install::PRODUCT_SKILLS`) with Head pat since
   #4133's design owner's yes (29 Oct).
@@ -30,7 +30,7 @@ See `SKILL.md` for what it does and `tests/README.md` for its cases.
   the lift (2 s free and the body's 280–350 ms, the design owner's choice at
   the lamp, #4133), is turning as the line's first sound comes. At most
   64 counts (about 5.6°, at 11.4 counts a degree), under half of
-  `lamp_body::moves::FARTHEST`'s 150 for the base, and at most about 370
+  `pai_body::moves::FARTHEST`'s 150 for the base, and at most about 370
   counts a second, under `FASTEST`'s 1,000. Checked at load by the body's own
   `moves::check` (test `head_pat_wiggle_is_small_quick_and_the_bases_alone`).
   The body's `happy` clip is not used: 4 s of the whole lamp near every cap.
@@ -39,7 +39,7 @@ See `SKILL.md` for what it does and `tests/README.md` for its cases.
   pushing the body (`body/hand`). The body plays it as a gesture: only
   standing, and not while held, paused, leased or busy with another.
 - **Tune** the size in the move file (the test holds it to half the caps) and
-  how often in `cooldown`; `lamp-skills test` on this folder runs its cases.
+  how often in `cooldown`; `pai-skills test` on this folder runs its cases.
 - **Latency:** sent to the body's `mood.sock` 2 s after the `ended` message
   (the pads free that long, read from `controls/state` every 100 ms); the
   body began a clip 280–350 ms after a send on a standing lamp (#1199): about

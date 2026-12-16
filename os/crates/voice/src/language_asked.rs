@@ -6,13 +6,13 @@
 //! the second function here, [`VOICE_NAME`], the same way: the app's
 //! `voice.set` line, `{"voice": name}`, a name in the lamp's voices.
 //!
-//! The change goes to the same root helper the app's does, `lamp-setup
+//! The change goes to the same root helper the app's does, `pai-setup
 //! change` on [`SOCKET`], as the app's own line, `{"language": code}`, and
 //! the helper checks it again, writes it with setup's own writers and
 //! restarts the voice once it rests. The voice reads the language at start
 //! and says its changed line in the new language, as after the app's change.
 //!
-//! Each change restarts the voice, and `lamp-voice.service` allows 10 starts
+//! Each change restarts the voice, and `pai-voice.service` allows 10 starts
 //! in 10 minutes. So at most [`MOST_SENT`] changes are sent in
 //! [`SENT_WITHIN`], counted in [`SENT_FILE`] since the restart clears the
 //! process; past that the person is told to wait or use the app.
@@ -29,8 +29,8 @@ use std::time::Duration;
 pub const NAME: &str = "change_language";
 /// The function the model calls for the voice.
 pub const VOICE_NAME: &str = "change_voice";
-/// Root's change helper (`deploy/product/lamp-setup-change.socket`).
-pub const SOCKET: &str = "/run/lampos-setup-change/change.sock";
+/// Root's change helper (`deploy/product/pai-setup-change.socket`).
+pub const SOCKET: &str = "/run/pai-setup-change/change.sock";
 /// How long the helper is waited on: it answers once the file is written,
 /// before the voice restarts, after waiting up to its own 8 s for
 /// lamp-update's lock (`pai_setup::change::CLOSE_LOCK_MOST`). Well past
@@ -38,19 +38,19 @@ pub const SOCKET: &str = "/run/lampos-setup-change/change.sock";
 /// a reply lost even so is told as unconfirmed, never as nothing changed.
 pub const ANSWER_WITHIN: Duration = Duration::from_secs(15);
 /// The changes sent at most in [`SENT_WITHIN`]: each restarts the voice,
-/// well under `lamp-voice.service`'s `StartLimitBurst=10` in 600 s.
+/// well under `pai-voice.service`'s `StartLimitBurst=10` in 600 s.
 pub const MOST_SENT: usize = 3;
 /// The window [`MOST_SENT`] is counted in, in seconds.
 pub const SENT_WITHIN: u64 = 600;
 /// When each change was sent, unix seconds, one a line: kept across the
 /// restart each change makes.
-pub const SENT_FILE: &str = "/var/lib/lampOS/voice/language-asked";
+pub const SENT_FILE: &str = "/var/lib/pai/voice/language-asked";
 
 /// The provider worker's flag: the functions are declared with it.
 pub const FLAG: &str = "--language-asked";
 /// The provider worker's flag for the voice's function, right after
 /// [`FLAG`]: only with the chosen voice's switch on
-/// (`LAMP_CHOSEN_VOICE=on`), as the app's `voice.set` is, since without it
+/// (`PAI_CHOSEN_VOICE=on`), as the app's `voice.set` is, since without it
 /// the voice never reads the file a change writes.
 pub const VOICE_FLAG: &str = "--voice-asked";
 
@@ -205,7 +205,7 @@ pub fn answer(name: &str, args: &Value, heard: bool, onboarding: bool, socket: &
         reply
     };
     let (told, line) = if name == VOICE_NAME {
-        let now = crate::chosen_voice::voice(|key| std::env::var_os(key)).unwrap_or_else(|| {
+        let now = crate::chosen_voice::voice(|key| pai_env::var_os(key)).unwrap_or_else(|| {
             crate::language::at_start()
                 .map_or(pai_msgs::chosen_voice::ELEVENLABS_VOICES[0].0, |language| {
                     language.voice()
@@ -239,7 +239,7 @@ pub fn voice_journal_line(args: &Value, heard: bool, onboarding: bool, helper: H
         .and_then(known_voice)
         .unwrap_or("other");
     format!(
-        "lamp-voice: {VOICE_NAME} asked {asked} heard={heard} onboarding={onboarding}: the change helper {}",
+        "pai-voice: {VOICE_NAME} asked {asked} heard={heard} onboarding={onboarding}: the change helper {}",
         helper.label()
     )
 }
@@ -368,7 +368,7 @@ pub fn journal_line(args: &Value, heard: bool, onboarding: bool, helper: Helper)
         .and_then(code_of)
         .unwrap_or("other");
     format!(
-        "lamp-voice: {NAME} asked {asked} heard={heard} onboarding={onboarding}: the change helper {}",
+        "pai-voice: {NAME} asked {asked} heard={heard} onboarding={onboarding}: the change helper {}",
         helper.label()
     )
 }
@@ -522,7 +522,7 @@ pub fn record_sent(path: &Path, now: u64) {
     let text: String = kept.iter().map(|at| format!("{at}\n")).collect();
     if let Err(error) = std::fs::write(path, text) {
         eprintln!(
-            "lamp-voice: {NAME}: the send times were not kept: {}",
+            "pai-voice: {NAME}: the send times were not kept: {}",
             error.kind()
         );
     }
@@ -652,17 +652,17 @@ mod tests {
     /// starts in 600 s.
     #[test]
     fn at_most_three_changes_in_ten_minutes_kept_across_a_restart() {
-        let unit = include_str!("../../../deploy/product/lamp-voice.service");
+        let unit = include_str!("../../../deploy/product/pai-voice.service");
         let burst: usize = unit
             .lines()
             .find_map(|line| line.strip_prefix("StartLimitBurst="))
             .and_then(|value| value.trim().parse().ok())
-            .expect("lamp-voice's StartLimitBurst");
+            .expect("pai-voice's StartLimitBurst");
         let interval: u64 = unit
             .lines()
             .find_map(|line| line.strip_prefix("StartLimitIntervalSec="))
             .and_then(|value| value.trim().parse().ok())
-            .expect("lamp-voice's StartLimitIntervalSec");
+            .expect("pai-voice's StartLimitIntervalSec");
         assert!(MOST_SENT * 2 < burst, "{burst}");
         assert!(SENT_WITHIN >= interval, "{interval}");
 

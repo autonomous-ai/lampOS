@@ -3,7 +3,7 @@
 //! missing on 1 Nov 2026 (#4809). A name in prose alone is no row.
 use std::{fs, path::Path};
 
-/// Every `lamp_msgs/<Name>` a `const TYPE` in `src/` declares, by name.
+/// Every `pai_msgs/<Name>` a `const TYPE` in `src/` declares, by name.
 fn declared(dir: &Path, names: &mut Vec<String>) {
     for entry in fs::read_dir(dir).unwrap() {
         let path = entry.unwrap().path();
@@ -14,7 +14,7 @@ fn declared(dir: &Path, names: &mut Vec<String>) {
                 let Some((_, after)) = line.split_once("const TYPE:") else {
                     continue;
                 };
-                let Some((_, name)) = after.split_once("\"lamp_msgs/") else {
+                let Some((_, name)) = after.split_once("\"pai_msgs/") else {
                     continue;
                 };
                 let name = name.split('"').next().unwrap().to_owned();

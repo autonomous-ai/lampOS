@@ -31,7 +31,7 @@ mod tests {
     #[test]
     fn a_panic_line_names_the_place_and_never_the_message() {
         const MARKER: &str = "my sister Lan's new phone number is 0912 345 678";
-        if std::env::var_os("LAMP_MEMORY_PANIC_CHILD").is_some() {
+        if pai_env::var_os("PAI_MEMORY_PANIC_CHILD").is_some() {
             quiet_panics();
             panic!("{MARKER}");
         }
@@ -41,14 +41,14 @@ mod tests {
                 "tests::a_panic_line_names_the_place_and_never_the_message",
                 "--nocapture",
             ])
-            .env("LAMP_MEMORY_PANIC_CHILD", "1")
+            .env("PAI_MEMORY_PANIC_CHILD", "1")
             .output()
             .unwrap();
         let stderr = String::from_utf8_lossy(&output.stderr);
         let stdout = String::from_utf8_lossy(&output.stdout);
         assert!(!output.status.success(), "{stdout}");
         assert!(
-            stderr.contains(&format!("lamp-memory: panicked at {}:", file!())),
+            stderr.contains(&format!("pai-memory: panicked at {}:", file!())),
             "{stderr}"
         );
         assert!(!stderr.contains(MARKER), "{stderr}");
@@ -57,14 +57,14 @@ mod tests {
         assert_eq!(
             panic_line(Some(here), Some("embed")),
             format!(
-                "lamp-memory: panicked at {}:{} (thread embed)",
+                "pai-memory: panicked at {}:{} (thread embed)",
                 here.file(),
                 here.line()
             )
         );
         assert_eq!(
             panic_line(None, None),
-            "lamp-memory: panicked at an unknown place (thread <unnamed>)"
+            "pai-memory: panicked at an unknown place (thread <unnamed>)"
         );
     }
 
@@ -264,11 +264,11 @@ mod tests {
     }
 
     /// A8 (#6852): the product unit opens the app's narrow socket in memory's
-    /// own runtime folder, for `lampos`, lamp-cloud's group, which memory's
+    /// own runtime folder, for `lampos`, pai-cloud's group, which memory's
     /// user is in, so it may give the socket that group.
     #[test]
     fn the_product_unit_opens_the_forget_socket_for_lamp_clouds_group() {
-        let unit = include_str!("../../../deploy/product/lamp-memory.service");
+        let unit = include_str!("../../../deploy/product/pai-memory.service");
         let start = unit
             .lines()
             .find_map(|line| line.strip_prefix("ExecStart="))
@@ -278,11 +278,11 @@ mod tests {
             .unwrap();
         assert_eq!(
             parsed.forget,
-            Some(("/run/lampos-memory/forget.sock".into(), "lampos".into()))
+            Some(("/run/pai-memory/forget.sock".into(), "pai".into()))
         );
-        assert!(unit.contains("\nRuntimeDirectory=lampos-memory\n"));
+        assert!(unit.contains("\nRuntimeDirectory=pai-memory\n"));
         assert!(unit.contains("\nRuntimeDirectoryMode=0755\n"));
-        assert!(unit.contains("\nSupplementaryGroups=lampos\n"));
+        assert!(unit.contains("\nSupplementaryGroups=pai\n"));
     }
 
     #[test]

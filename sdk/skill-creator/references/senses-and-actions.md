@@ -13,7 +13,7 @@ they disagree with this file, they are right.
 | `voice/heard`, `voice/said` | What a person said, what the lamp said (text) | Rarely: a trigger matches the whole text exactly, so it cannot hear a request in someone's own words or a number in it. For "when I ask, do X", use a `tool` (skill-folder.md); a spoken timer or reminder ("focus for 25 minutes") is the voice's own (`set_timer`), not a skill's |
 | `voice/state` | Resting, listening, thinking, speaking | Keeping out of a conversation |
 | `room/state` | Unknown, quiet, busy | Doing nothing in a busy room |
-| `room/presence` | Whether anyone is at the lamp: `someone` (a face seen or a voice heard within 20 s) and `nobody_s`, how long nobody has been there. Once a second while the eyes look (`LAMP_PRESENCE=on`), nothing while they don't: no value is not known, never nobody | Something for when nobody has been there a while (`nobody_s` above a line), as Light out does |
+| `room/presence` | Whether anyone is at the lamp: `someone` (a face seen or a voice heard within 20 s) and `nobody_s`, how long nobody has been there. Once a second while the eyes look (`PAI_PRESENCE=on`), nothing while they don't: no value is not known, never nobody | Something for when nobody has been there a while (`nobody_s` above a line), as Light out does |
 | `name/heard` | The lamp's name was heard, how sure | |
 | `controls/gesture`, `controls/state` | A touch gesture on the head or base; button holds | Answering a touch |
 | `ears/level`, `ears/sudden` | The room's loudness every 100 ms; a sudden sound | Quiet hours, a bang |
@@ -23,14 +23,14 @@ they disagree with this file, they are right.
 | `body/joint_states`, `body/hand` | Where each joint is; a hand pushing the lamp | Not moving against a hand |
 | `light/state` | The light the person asked for | |
 | `mood/state` | The lamp's mood | |
-| `lamp/pause` | The lamp is paused: do nothing. Said only when it is paused or resumed, so after a restart there is no value | Not usable in a `[[while]]` yet: with no value the condition fails and the skill never acts. The pause waits for the Policy's gate (#939) |
+| `robot/pause` | The lamp is paused: do nothing. Said only when it is paused or resumed, so after a restart there is no value | Not usable in a `[[while]]` yet: with no value the condition fails and the skill never acts. The pause waits for the Policy's gate (#939) |
 | `policy/decisions` | What the Policy decided about speaking first | |
 
 ## Actions (services)
 
 | Service | What it does |
 |---|---|
-| **say** (the voice) | The lamp says something, as a written turn through the voice's own gates (the say service, #954; the voice runs it with `LAMP_SAY=on`). Give it a note for the model ("They are back. Greet them in one short line."), not a script |
+| **say** (the voice) | The lamp says something, as a written turn through the voice's own gates (the say service, #954; the voice runs it with `PAI_SAY=on`). Give it a note for the model ("They are back. Greet them in one short line."), not a script |
 | **light** (the actions part) | A colour for a while, or dimmer by a step: a short change on top of the person's own light, which is given back after (skill-folder.md). Its level is not set yet |
 | **look** (the voice) | Only in a skill with a `tool` and no trigger: the voice's full look at what is in front of the lamp, for the model's answer |
 | **body: gaze** | Look at a face, or a direction |

@@ -1,0 +1,25 @@
+# lampOS air: reads the SEN63C air sensor (I2C bus 0, 0x6B) every five seconds and says on air/state what the air is
+# like: particles, humidity and temperature at the sensor, carbon dioxide, and how stuffy (lampOS/docs/air.md).
+# It decides nothing. Its own process and unit: with it stopped the lamp runs on as before.
+[Unit]
+Description=lampOS air (pai-air)
+After=local-fs.target
+
+[Service]
+Type=simple
+User=orangepi
+Group=orangepi
+ExecStart=/opt/pai/air/42f93235192364e637076d29ec26926bc98e51f49b75c1ddc573717a0a5bd811/pai-air --bus-number 0 --bus-root /run/pai-bus
+Restart=on-failure
+RestartSec=10s
+SyslogIdentifier=pai-air
+Nice=10
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/run/pai-bus
+ProtectHome=yes
+PrivateTmp=yes
+DeviceAllow=/dev/i2c-0 rw
+
+[Install]
+WantedBy=multi-user.target

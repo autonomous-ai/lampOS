@@ -1,7 +1,7 @@
 //! The camera stream for any program on the lamp, published on one topic
 //! (`camera/image`, #9416): always, whenever the eyes' bus is on
-//! (`LAMP_BUS=on`, as every product lamp has it). It had a switch of its own,
-//! `LAMP_EYES_CAMERA_IMAGE`, off by default; the owner had it taken out
+//! (`PAI_BUS=on`, as every product lamp has it). It had a switch of its own,
+//! `PAI_EYES_CAMERA_IMAGE`, off by default; the owner had it taken out
 //! (11 Dec: "It should always be on"), so every camera picture is a topic.
 //!
 //! The eyes own the camera, and a frame is too large for a bus message
@@ -48,12 +48,12 @@ use std::{
 };
 
 /// The file `camera/image` names: in a folder of its own on tmpfs (memory),
-/// made by the product's tmpfiles (`lampos.conf`), 0700 `lampos`, and seen
+/// made by the product's tmpfiles (`pai.conf`), 0700 `lampos`, and seen
 /// only by the units that read the camera; every other unit has it
 /// inaccessible. The eyes remove the file when the camera closes and when
 /// they end, and their unit removes it after any stop, a crash or a kill
 /// included (`ExecStopPost=`), and again before a start.
-pub const PATH: &str = "/run/lampos-eyes-image/camera.jpg";
+pub const PATH: &str = "/run/pai-eyes-image/camera.jpg";
 /// How long a message means the camera's picture now, as the faces' do
 /// (`bus_out::LASTS`): with the camera shut nothing is said, and the last
 /// one runs out.
@@ -92,7 +92,7 @@ impl CameraImage {
     /// The stream, whenever the eyes' bus is on ([`Self::when`]).
     pub fn from_environment() -> Option<Self> {
         Self::when(
-            std::env::var(crate::bus_out::ENVIRONMENT).ok().as_deref(),
+            pai_env::var(crate::bus_out::ENVIRONMENT).ok().as_deref(),
             Bus::from_environment,
             Path::new(PATH),
         )
@@ -113,14 +113,14 @@ impl CameraImage {
         match bus().and_then(|bus| Self::new(&bus, path)) {
             Ok(image) => {
                 eprintln!(
-                    "lamp-eyes: {} said on the bus: every frame the camera makes, in {} (0640), while the camera is open",
+                    "pai-eyes: {} said on the bus: every frame the camera makes, in {} (0640), while the camera is open",
                     ImageRef::TOPIC,
                     path.display(),
                 );
                 Some(image)
             }
             Err(error) => {
-                eprintln!("lamp-eyes: {} is not said: {error}", ImageRef::TOPIC);
+                eprintln!("pai-eyes: {} is not said: {error}", ImageRef::TOPIC);
                 None
             }
         }
@@ -263,7 +263,7 @@ impl CameraImage {
         }
         if self.said_at_us.is_none() {
             eprintln!(
-                "lamp-eyes: {}: the first frame since the camera opened, {} by {}, {} KB",
+                "pai-eyes: {}: the first frame since the camera opened, {} by {}, {} KB",
                 ImageRef::TOPIC,
                 image.width,
                 image.height,
@@ -277,7 +277,7 @@ impl CameraImage {
     /// Why a frame was not said, in the journal: once until one is.
     fn tell(&mut self, error: &io::Error) {
         if !std::mem::replace(&mut self.told, true) {
-            eprintln!("lamp-eyes: {}: a frame not said: {error}", ImageRef::TOPIC);
+            eprintln!("pai-eyes: {}: a frame not said: {error}", ImageRef::TOPIC);
         }
     }
 

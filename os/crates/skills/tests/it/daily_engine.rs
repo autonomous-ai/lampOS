@@ -1391,7 +1391,7 @@ fn welcome_backs_hello_after_a_dropped_morning_claims_the_morning() {
     assert!(crate::journal(&path).claimed("bedtime-morning", "morning", TODAY));
 }
 
-/// The restart question on #2757: lamp-skills restarts after the morning's
+/// The restart question on #2757: pai-skills restarts after the morning's
 /// hum. The fresh Engine reads the same journal, with the morning's day
 /// claimed, and the night rested as the rest manager reads it back
 /// (`routine::RESTED_FILE`). The face there at the start is no news to
@@ -1570,7 +1570,7 @@ fn a_claimed_day_and_a_spoken_window_say_why_not_run() {
 }
 
 /// The installed greeting stays short even with the legacy present setting
-/// (`LAMP_NUDGES_PRESENT=on`, #5207).
+/// (`PAI_NUDGES_PRESENT=on`, #5207).
 fn welcome_back_present(_root: &Path) -> Skill {
     let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills/welcome-back");
     let greeting = pai_skills::load_with(&from, true).unwrap();

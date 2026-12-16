@@ -12,7 +12,7 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-const USAGE: &str = "lamp-records defaults | check CONFIG [--apply] [--report RESULT] | report CONFIG RESULT [--seconds N]\ncheck is a dry run unless --apply is present; apply also requires enabled=true in CONFIG.\nDry runs write only stdout. The independent report process publishes the last result every second.";
+const USAGE: &str = "pai-records defaults | check CONFIG [--apply] [--report RESULT] | report CONFIG RESULT [--seconds N]\ncheck is a dry run unless --apply is present; apply also requires enabled=true in CONFIG.\nDry runs write only stdout. The independent report process publishes the last result every second.";
 
 #[derive(Debug, PartialEq, Eq)]
 enum Command {
@@ -127,7 +127,7 @@ fn persist(config: &Config, path: &Path, result: &mut RunReport) {
             Some("cannot persist full cleanup result; see cleanup stdout".into()),
         );
         if json_file::write_report(path, &failure).is_err() {
-            eprintln!("lamp-records: cannot persist even the failure receipt");
+            eprintln!("pai-records: cannot persist even the failure receipt");
         }
     }
 }
@@ -199,7 +199,7 @@ fn reporting_with(
                 Ok(()) => {
                     // Once each change: a refused one is read again.
                     if let Some(line) = unread {
-                        eprintln!("lamp-records: {line}");
+                        eprintln!("pai-records: {line}");
                     }
                     if next.bus_root != config.bus_root {
                         publisher = None;
@@ -249,7 +249,7 @@ fn reporting_with(
             publisher = None;
             if last_error.is_none_or(|time: Instant| time.elapsed() >= Duration::from_secs(60)) {
                 eprintln!(
-                    "lamp-records: diagnostics unavailable; will retry, cleanup is independent"
+                    "pai-records: diagnostics unavailable; will retry, cleanup is independent"
                 );
                 last_error = Some(Instant::now());
             }
@@ -337,13 +337,13 @@ fn check_with(
     let config = match json_file::read_config(&config_path, None)? {
         Some((ConfigRead::Current(config, unread), _)) => {
             if let Some(line) = unread {
-                eprintln!("lamp-records: {line}");
+                eprintln!("pai-records: {line}");
             }
             config
         }
         Some((ConfigRead::Newer { schema, .. }, _)) => {
             eprintln!(
-                "lamp-records: {}: schema {schema} is newer than this build's {SCHEMA}: nothing is pruned and no result is written until a build that reads it runs",
+                "pai-records: {}: schema {schema} is newer than this build's {SCHEMA}: nothing is pruned and no result is written until a build that reads it runs",
                 config_path.display()
             );
             return Ok(0);
@@ -425,7 +425,7 @@ fn entrypoint(run_command: impl FnOnce(Command) -> io::Result<u8>) -> ExitCode {
     match arguments(&args).and_then(run_command) {
         Ok(code) => ExitCode::from(code),
         Err(error) => {
-            eprintln!("lamp-records: {error}");
+            eprintln!("pai-records: {error}");
             ExitCode::from(64)
         }
     }

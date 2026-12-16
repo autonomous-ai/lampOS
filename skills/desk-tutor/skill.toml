@@ -5,7 +5,7 @@
 needs = ["eyes", "voice", "light", "body"]
 # Installable until the full look is in the product (docs/skills.md, "Core
 # and installable skills"): it reads handwriting from the full look's still
-# (LAMP_LOOK_FULL=on with lamp-eyes --full-look), which a product lamp does
+# (PAI_LOOK_FULL=on with pai-eyes --full-look), which a product lamp does
 # not take, and its working frame cannot read a page.
 kind = "installable"
 version = "1.0.0"

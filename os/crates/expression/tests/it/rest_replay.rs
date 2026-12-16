@@ -470,7 +470,7 @@ fn runtime_adapts_additive_topics_without_replacing_shared_stamps_or_generation(
             serde_json::from_value::<Input>(value.clone()).unwrap()
         );
         let mut bad = item.clone();
-        bad.header.type_name = Some("lamp_msgs/VoiceTiming".into());
+        bad.header.type_name = Some("pai_msgs/VoiceTiming".into());
         assert!(runtime::input_from_message(&bad, 200_000, 1_020, CLOCK, 9999).is_err());
         bad = item.clone();
         bad.expired = true;
@@ -729,7 +729,7 @@ fn built_cli_uses_explicit_catalogue_and_default_shadow_for_the_new_fixtures() {
     let input = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("fixtures/held-resumed.jsonl");
     let catalogue = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("rest-behaviours.json");
     let output = root.0.join("plan.jsonl");
-    let result = Command::new(env!("CARGO_BIN_EXE_lamp-expression"))
+    let result = Command::new(env!("CARGO_BIN_EXE_pai-expression"))
         .args(["replay", "--clock-id", CLOCK, "--input"])
         .arg(input)
         .arg("--catalogue")

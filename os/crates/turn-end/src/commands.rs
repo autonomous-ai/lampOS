@@ -1,4 +1,4 @@
-//! `lamp-turn-end bench` and `lamp-turn-end agree`: measurements that need
+//! `pai-turn-end bench` and `pai-turn-end agree`: measurements that need
 //! only the worker, the model file and, for the fast model, its library.
 use crate::{Speed, bound_resources, bounds, cpu_us, keep_on_fast_cores, load, memory_kib, ms};
 use pai_turn_end::{FAST_THREADS, FastTurn, FeatureExtractor, SMART_TURN_V3_2, SmartTurn};
@@ -21,7 +21,7 @@ pub fn json_cores(cores: Option<Vec<usize>>) -> String {
 }
 
 fn fail(reason: impl std::fmt::Display) -> ExitCode {
-    eprintln!("lamp-turn-end: {reason}");
+    eprintln!("pai-turn-end: {reason}");
     ExitCode::from(2)
 }
 
@@ -44,7 +44,7 @@ struct Bench {
     priority: Option<u8>,
 }
 
-const BENCH_USAGE: &str = "usage: lamp-turn-end bench PATH [RUNS] [--fast] [--threads N] \
+const BENCH_USAGE: &str = "usage: pai-turn-end bench PATH [RUNS] [--fast] [--threads N] \
                            [--cores fast|all|LIST] [--runtime LIBRARY] [--no-spin] \
                            [--realtime-priority N]";
 
@@ -255,7 +255,7 @@ fn cpu_description() -> Value {
 }
 
 const AGREE_USAGE: &str =
-    "usage: lamp-turn-end agree PATH DIRECTORY... [--runtime LIBRARY] [--csv FILE]";
+    "usage: pai-turn-end agree PATH DIRECTORY... [--runtime LIBRARY] [--csv FILE]";
 
 /// How each clip is put to the model: as recorded, and as the voice asks
 /// 200 ms into a pause.

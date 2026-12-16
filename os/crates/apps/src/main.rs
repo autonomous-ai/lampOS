@@ -1,6 +1,6 @@
-//! `lamp-apps-manage asked`: one request line on standard input (the connection
+//! `pai-apps-manage asked`: one request line on standard input (the connection
 //! systemd hands over), one answer line on standard output.
-//! `lamp-apps-manage start-all`: the boot start. Both run only with `LAMP_STORE_APPS=on`
+//! `pai-apps-manage start-all`: the boot start. Both run only with `PAI_STORE_APPS=on`
 //! in their own environment (a list excepted).
 use pai_apps::{
     ask::{MOST_LINE, Parts, answer, answer_door, build_sequence},
@@ -18,13 +18,13 @@ use pai_apps::{
 use serde_json::json;
 use std::{io::BufRead, io::Read, process::ExitCode, time::Duration};
 
-const SWITCH: &str = "LAMP_STORE_APPS";
-const SKILLS: &str = "/var/lib/lampOS/skills";
-/// lamp-update's state, where lamp-cloud reads the build from too.
+const SWITCH: &str = "PAI_STORE_APPS";
+const SKILLS: &str = "/var/lib/pai/skills";
+/// lamp-update's state, where pai-cloud reads the build from too.
 const BUILD: &str = "/var/lib/lampos-update/state.json";
 
 fn on() -> bool {
-    std::env::var(SWITCH).as_deref() == Ok("on")
+    pai_env::var(SWITCH).as_deref() == Ok("on")
 }
 
 fn main() -> ExitCode {
@@ -35,12 +35,12 @@ fn main() -> ExitCode {
     };
     match args.first().map(String::as_str) {
         Some("asked") => {
-            // Only lamp-cloud and the voice, always, and lamp-control for a paired computer's
+            // Only pai-cloud and the voice, always, and pai-control for a paired computer's
             // pushed apps alone: by their cgroup and their user, before a byte is read. There is
             // no switch, flag or variable that skips this.
             let owner = std::fs::read_to_string("/etc/passwd")
                 .ok()
-                .and_then(|p| uid_in(&p, "lampos"))
+                .and_then(|p| uid_in(&p, "pai"))
                 .unwrap_or(u32::MAX);
             let peer = peer_of(std::io::stdin());
             let asker = peer
@@ -100,7 +100,7 @@ fn main() -> ExitCode {
                 println!("{}", json!({"refused": format!("the launcher: {why}")}));
                 return ExitCode::FAILURE;
             }
-            // lamp-control asks only the door's verbs, and they are asked by nobody else.
+            // pai-control asks only the door's verbs, and they are asked by nobody else.
             let said = if door {
                 answer_door(on(), &line, &mut parts)
             } else {
@@ -110,21 +110,21 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Some("folders") => {
-            // The apps' three folders, empty (lamp-apps-folders.service): no argument, no file, no environment, no
+            // The apps' three folders, empty (pai-apps-folders.service): no argument, no file, no environment, no
             // socket and no switch. Anything after the name is refused before a thing is made.
             if args.len() != 1 {
-                eprintln!("lamp-apps-manage: folders takes no argument");
+                eprintln!("pai-apps-manage: folders takes no argument");
                 return ExitCode::from(2);
             }
             match pai_apps::folders::make(&layout, pai_apps::folders::give_to_lampos) {
                 Ok(said) => {
                     for line in said {
-                        eprintln!("lamp-apps-manage: folders: {line}");
+                        eprintln!("pai-apps-manage: folders: {line}");
                     }
                     ExitCode::SUCCESS
                 }
                 Err(why) => {
-                    eprintln!("lamp-apps-manage: folders: {why}");
+                    eprintln!("pai-apps-manage: folders: {why}");
                     ExitCode::FAILURE
                 }
             }
@@ -133,31 +133,31 @@ fn main() -> ExitCode {
             // What an app's unit starts: the name checked, then the fixed launcher (exec: this program is gone).
             use std::os::unix::process::CommandExt as _;
             let [_, name] = args.as_slice() else {
-                eprintln!("lamp-apps-manage: run takes exactly an app's name");
+                eprintln!("pai-apps-manage: run takes exactly an app's name");
                 return ExitCode::from(78);
             };
             let argv = match pai_apps::run::argv(&layout, name) {
                 Ok(argv) => argv,
                 Err(why) => {
-                    eprintln!("lamp-apps-manage: run: {why}");
+                    eprintln!("pai-apps-manage: run: {why}");
                     return ExitCode::from(78);
                 }
             };
             let error = std::process::Command::new(&argv[0]).args(&argv[1..]).exec();
-            eprintln!("lamp-apps-manage: run: {}: {error}", argv[0]);
+            eprintln!("pai-apps-manage: run: {}: {error}", argv[0]);
             ExitCode::from(78)
         }
         Some("start-all") => {
             if !on() {
-                eprintln!("lamp-apps-manage: start-all: {SWITCH} is off");
+                eprintln!("pai-apps-manage: start-all: {SWITCH} is off");
                 return ExitCode::SUCCESS;
             }
             if let Err(why) = launcher::ensure(&layout) {
-                eprintln!("lamp-apps-manage: the launcher: {why}");
+                eprintln!("pai-apps-manage: the launcher: {why}");
                 return ExitCode::FAILURE;
             }
             let mut fx = RealEffects;
-            // A cut remove ends with a word to lamp-control, which `Type=simple` may not have
+            // A cut remove ends with a word to pai-control, which `Type=simple` may not have
             // bound yet at boot: wait for its socket (30 s at most) only when one is waiting.
             if pai_apps::state::marked(&layout.state)
                 .iter()
@@ -169,7 +169,7 @@ fn main() -> ExitCode {
                 )
             {
                 eprintln!(
-                    "lamp-apps-manage: start-all: lamp-control's admin socket did not appear in 30 s; a cut remove stays cut"
+                    "pai-apps-manage: start-all: pai-control's admin socket did not appear in 30 s; a cut remove stays cut"
                 );
             }
             // The sweep only with no other instance alive, and the lock is let go before the
@@ -180,19 +180,19 @@ fn main() -> ExitCode {
                     drop(alone);
                     for error in &report.errors {
                         eprintln!(
-                            "lamp-apps-manage: sweep: {error} (a cut remove not finished here is resumed at the next boot, or when the owner asks for it again)"
+                            "pai-apps-manage: sweep: {error} (a cut remove not finished here is resumed at the next boot, or when the owner asks for it again)"
                         );
                     }
                 }
                 Ok(None) => eprintln!(
-                    "lamp-apps-manage: the sweep is skipped: another instance is alive (a cut install's mark stays until a later start)"
+                    "pai-apps-manage: the sweep is skipped: another instance is alive (a cut install's mark stays until a later start)"
                 ),
-                Err(why) => eprintln!("lamp-apps-manage: the sweep is skipped: {why}"),
+                Err(why) => eprintln!("pai-apps-manage: the sweep is skipped: {why}"),
             }
             let (started, errors) = start_all(&layout, &mut fx);
-            eprintln!("lamp-apps-manage: started {started:?}");
+            eprintln!("pai-apps-manage: started {started:?}");
             for error in &errors {
-                eprintln!("lamp-apps-manage: start-all: {error}");
+                eprintln!("pai-apps-manage: start-all: {error}");
             }
             // An app that will not start is logged and never fails this unit: a round that restarts it judges the
             // OS's own units, and one app (a template not yet placed, a crashing app) must not put an update back
@@ -200,7 +200,7 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         _ => {
-            eprintln!("usage: lamp-apps-manage asked | start-all | folders | run NAME");
+            eprintln!("usage: pai-apps-manage asked | start-all | folders | run NAME");
             ExitCode::from(2)
         }
     }

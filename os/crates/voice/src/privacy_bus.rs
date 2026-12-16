@@ -24,7 +24,7 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-pub const ENVIRONMENT: &str = "LAMP_PRIVACY_CONTROLS";
+pub const ENVIRONMENT: &str = "PAI_PRIVACY_CONTROLS";
 pub const ROOT_FLAG: &str = "--controls-root";
 /// The privacy worker's argument for a lamp with no slide. Its environment
 /// is cleared (`worker_command`), so the route reaches it only this way.
@@ -48,7 +48,7 @@ fn invalid(why: impl Into<String>) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, why.into())
 }
 
-/// Which privacy route `LAMP_PRIVACY_CONTROLS` selects. Controls, Voice and
+/// Which privacy route `PAI_PRIVACY_CONTROLS` selects. Controls, Voice and
 /// Ears read the same value; any other is off, as builds before `no-slide`
 /// read that value, so a rollback is the route off.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -77,7 +77,7 @@ pub fn selected(switch: Option<&str>, root: Option<&str>) -> io::Result<Option<(
     let Some(route) = Route::from_value(switch) else {
         return Ok(None);
     };
-    let root = PathBuf::from(root.unwrap_or("/run/lampos-bus"));
+    let root = PathBuf::from(root.unwrap_or("/run/pai-bus"));
     if !root.is_absolute() {
         return Err(invalid("privacy Bus root must be absolute"));
     }
@@ -90,8 +90,8 @@ pub fn selected_root(switch: Option<&str>, root: Option<&str>) -> io::Result<Opt
 
 pub fn from_environment() -> io::Result<Option<(PathBuf, Route)>> {
     selected(
-        std::env::var(ENVIRONMENT).ok().as_deref(),
-        std::env::var("LAMP_BUS_ROOT").ok().as_deref(),
+        pai_env::var(ENVIRONMENT).ok().as_deref(),
+        pai_env::var("PAI_BUS_ROOT").ok().as_deref(),
     )
 }
 
@@ -103,7 +103,7 @@ pub fn refuse_no_slide_without_mute(route: Option<Route>, mute_record: bool) -> 
     if route == Some(Route::NoSlide) && !mute_record {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            "LAMP_PRIVACY_CONTROLS=no-slide needs --controls-mute: with no slide the software mute alone closes the microphones, and without its record a restart would forget it",
+            "PAI_PRIVACY_CONTROLS=no-slide needs --controls-mute: with no slide the software mute alone closes the microphones, and without its record a restart would forget it",
         ));
     }
     Ok(())
@@ -262,7 +262,7 @@ pub struct SwitchFence {
 /// so is open to a step of the wall clock again; it is said, not refused.
 pub fn unclocked_line(boot: &str) -> String {
     format!(
-        "lamp-voice: privacy: the Controls state of publisher {boot} says no clock; \
+        "pai-voice: privacy: the Controls state of publisher {boot} says no clock; \
          it is judged by the wall clock, as before Controls stamped its monotonic one"
     )
 }
@@ -411,7 +411,7 @@ impl SwitchFence {
         let (h, state, aged) = self.publication(message, now_us, unix_ms, ride)?;
         if state.no_privacy_slide {
             return Err(invalid(
-                "Controls says no slide is wired, but LAMP_PRIVACY_CONTROLS=on reads one",
+                "Controls says no slide is wired, but PAI_PRIVACY_CONTROLS=on reads one",
             ));
         }
         // Ridden, a state stale by its age alone (#8466) is a lapsed
@@ -513,7 +513,7 @@ impl SwitchFence {
         let (h, state, aged) = self.publication(message, now_us, unix_ms, ride)?;
         if !state.no_privacy_slide || state.privacy.is_some() {
             return Err(invalid(
-                "Controls does not say this lamp has no slide (LAMP_PRIVACY_CONTROLS=no-slide)",
+                "Controls does not say this lamp has no slide (PAI_PRIVACY_CONTROLS=no-slide)",
             ));
         }
         self.note_clock(&message.header);
@@ -692,7 +692,7 @@ fn drain_authority(
                     // Queued while the board was held up, it lapsed in the
                     // queue (#4332): a Denied-only one is skipped, as the
                     // provider workers skip theirs; with
-                    // `LAMP_PRIVACY_RIDES_STALL=on` a granting one too
+                    // `PAI_PRIVACY_RIDES_STALL=on` a granting one too
                     // (#5611); any other still ends. The lease held, older
                     // still, lapsed first.
                     Err(pai_turn_owner::Error::ExpiredState)
@@ -773,7 +773,7 @@ pub(crate) enum Held {
 #[derive(Debug, Default)]
 pub(crate) struct DeniedLapse {
     since_us: Option<u64>,
-    /// `LAMP_PRIVACY_RIDES_STALL=on` (#5611): a lapse of a lease that
+    /// `PAI_PRIVACY_RIDES_STALL=on` (#5611): a lapse of a lease that
     /// grants is ridden too, the same way, under the same bound.
     granting: bool,
     /// The lapse ridden now is of a lease that granted, for its line.
@@ -900,7 +900,7 @@ fn publishing(
 /// starts being ridden (#4332).
 pub(crate) fn first_authority_line() -> String {
     format!(
-        "lamp-voice: privacy worker has had no authority {} ms after its start, riding it up to {} ms (microphones and camera stay closed)",
+        "pai-voice: privacy worker has had no authority {} ms after its start, riding it up to {} ms (microphones and camera stay closed)",
         FIRST_AUTHORITY_US / 1_000,
         DENIED_LAPSE_MOST_US / 1_000
     )
@@ -909,14 +909,14 @@ pub(crate) fn first_authority_line() -> String {
 /// The journal's line for a ridden lapse of a lease that granted (#5611).
 pub(crate) fn rearmed_granting_line(lapsed_ms: u64) -> String {
     format!(
-        "lamp-voice: privacy worker re-armed its lease after {lapsed_ms} ms lapsed in a stall (nothing was published meanwhile; microphones and camera stayed closed)"
+        "pai-voice: privacy worker re-armed its lease after {lapsed_ms} ms lapsed in a stall (nothing was published meanwhile; microphones and camera stayed closed)"
     )
 }
 
 /// The journal's line for a ridden lapse, once a fresh authority came.
 pub(crate) fn rearmed_line(lapsed_ms: u64) -> String {
     format!(
-        "lamp-voice: privacy worker re-armed its denied lease after {lapsed_ms} ms lapsed (microphones and camera stayed closed)"
+        "pai-voice: privacy worker re-armed its denied lease after {lapsed_ms} ms lapsed (microphones and camera stayed closed)"
     )
 }
 
@@ -1692,7 +1692,7 @@ pub(crate) mod tests {
         assert_eq!(
             lines,
             [
-                "lamp-voice: privacy worker re-armed its denied lease after 650 ms lapsed (microphones and camera stayed closed)"
+                "pai-voice: privacy worker re-armed its denied lease after 650 ms lapsed (microphones and camera stayed closed)"
             ]
         );
         assert!(!gate.permitted(guard.state().unwrap(), after + 2_000));
@@ -2000,7 +2000,7 @@ pub(crate) mod tests {
     /// 120-132 ms together during an SD log flush, the worker's lease, which
     /// grants the microphones during playback, lapsed, and the worker ended
     /// on "privacy controller lease expired", exit 1. With
-    /// `LAMP_PRIVACY_RIDES_STALL=on` the lapse is ridden as a Denied one is:
+    /// `PAI_PRIVACY_RIDES_STALL=on` the lapse is ridden as a Denied one is:
     /// nothing published, nothing granted, and the next authority re-arms
     /// it. Off, it still ends the worker at once, as before.
     #[test]
@@ -2068,7 +2068,7 @@ pub(crate) mod tests {
         );
         assert_eq!(
             rearmed_granting_line(301),
-            "lamp-voice: privacy worker re-armed its lease after 301 ms lapsed in a stall (nothing was published meanwhile; microphones and camera stayed closed)"
+            "pai-voice: privacy worker re-armed its lease after 301 ms lapsed in a stall (nothing was published meanwhile; microphones and camera stayed closed)"
         );
     }
 
@@ -3344,7 +3344,7 @@ pub(crate) mod tests {
             }
             let mut state = slide_state(controls.boot(), &clock, at, sequence, physical);
             // With no slide Controls says so in each state and carries no
-            // slide evidence (`LAMP_PRIVACY_CONTROLS=no-slide`).
+            // slide evidence (`PAI_PRIVACY_CONTROLS=no-slide`).
             if route == Route::NoSlide {
                 state.privacy = None;
                 state.no_privacy_slide = true;
@@ -3686,7 +3686,7 @@ pub(crate) mod tests {
         );
     }
 
-    /// #9142 P2, under the product's ride (`LAMP_PRIVACY_RIDES_STALL=on`):
+    /// #9142 P2, under the product's ride (`PAI_PRIVACY_RIDES_STALL=on`):
     /// a granting lease's lapse is ridden closed up to 1.5 s, as today.
     /// Once that bound is reached the worker reports privacy_late.
     /// It publishes nothing from the expired lease. The voice closes the

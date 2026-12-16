@@ -52,10 +52,10 @@ async def test_cursor_wait_and_resources(bridge):
         async with session(build(lamp), message_handler=handle) as client:
             resources = {str(r.uri) for r in (await client.list_resources()).resources}
             assert {
-                "lamp://events",
-                "lamp://events/recent",
-                "lamp://lease",
-                "lamp://state/air",
+                "robot://events",
+                "robot://events/recent",
+                "robot://lease",
+                "robot://state/air",
             } <= resources
             air = await client.read_resource(AnyUrl("lamp://state/air"))
             assert json.loads(air.contents[0].text)["co2_ppm"] == 500

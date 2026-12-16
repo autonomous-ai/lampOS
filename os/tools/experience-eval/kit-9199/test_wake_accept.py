@@ -139,7 +139,7 @@ class Pipeline(unittest.TestCase):
         role = (Path(command[2]) / 'name.onnx').read_text()
         self.invocations.append(role)
         self.assertEqual(command[3:7], ['--step-ms', '10', '--wake', '0.03'])
-        self.assertEqual({k:v for k,v in env.items() if k.startswith('LAMP_')}, {'LAMP_NAME_INPUT_GAIN':'off'})
+        self.assertEqual({k:v for k,v in env.items() if k.startswith(('LAMP_', 'PAI_'))}, {'LAMP_NAME_INPUT_GAIN':'off'})
         files = list(map(Path, command[7:]))
         if role == 'candidate' and self.mode == 'failed':
             return subprocess.CompletedProcess(command, 7)
@@ -160,7 +160,7 @@ class Pipeline(unittest.TestCase):
 
     def execute(self, args):
         with patch.object(w.subprocess, 'run', side_effect=self.detector), \
-             patch.dict(os.environ, {'LAMP_NAME_NEAR': 'on', 'LAMP_NAME_INPUT_GAIN': 'plus6'}), \
+             patch.dict(os.environ, {'PAI_NAME_NEAR': 'on', 'PAI_NAME_INPUT_GAIN': 'plus6', 'LAMP_NAME_NEAR': 'on', 'LAMP_NAME_INPUT_GAIN': 'plus6'}), \
              contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             return w.execute(args)
 

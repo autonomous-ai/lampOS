@@ -6,8 +6,8 @@ use std::{
     thread,
 };
 const NAME: &str = "memory/recall";
-const TY: &str = "lamp_msgs/Recall";
-const UNIT: &str = "lamp-voice.service";
+const TY: &str = "pai_msgs/Recall";
+const UNIT: &str = "pai-voice.service";
 const ALLOWED: &[Writer] = &[Writer::new(UNIT, "root")];
 const WAIT: Duration = Duration::from_secs(2);
 const POLL: Duration = Duration::ZERO;
@@ -319,9 +319,9 @@ fn oversized_request_never_reaches_the_server_and_production_fails_closed() {
 fn only_discoverable_service_pairs_are_declared() {
     let root = Root::new();
     for (name, ty) in [
-        ("ping", "lamp_msgs/Ping"),
+        ("ping", "pai_msgs/Ping"),
         ("demo/ping", "other/Ping"),
-        ("demo/ping", "lamp_msgs/other/Ping"),
+        ("demo/ping", "pai_msgs/other/Ping"),
     ] {
         assert_eq!(
             Server::bind(&root.0, name, ty, "server", ALLOWED)
@@ -340,7 +340,7 @@ fn only_discoverable_service_pairs_are_declared() {
         assert!(!root.0.root().join(name).exists());
     }
     let name = "voice/say/goal";
-    let ty = "lamp_msgs/SayGoal";
+    let ty = "pai_msgs/SayGoal";
     let _server = Server::bind_private(&root.0, name, ty, "server", ALLOWED).unwrap();
     let _client = Client::new_private(&root.0, name, ty, "client").unwrap();
     for (topic, suffix) in [("request", "Request"), ("reply", "Reply")] {
@@ -348,5 +348,41 @@ fn only_discoverable_service_pairs_are_declared() {
             root.0.declaration(&format!("{name}/{topic}")).unwrap(),
             Some(Declaration::new(&format!("{ty}{suffix}"), 1, Kind::Event))
         );
+    }
+}
+
+#[test]
+fn legacy_private_service_stems_share_the_native_declarations() {
+    let legacy = "lamp_msgs/Recall";
+    for (server, client) in [(legacy, TY), (TY, legacy)] {
+        let root = Root::new();
+        let client = Client::new_private(&root.0, NAME, client, "voice").unwrap();
+        let mut server = Server::bind_private_for_test(
+            &root.0,
+            NAME,
+            server,
+            "memory",
+            ALLOWED,
+            Caller {
+                uid: 0,
+                pid: 1,
+                unit: Some(UNIT.into()),
+            },
+        )
+        .unwrap();
+        let task = call(client, "mixed");
+        let req = server.recv(WAIT).unwrap().unwrap();
+        server.reply(req, Ok(json!("answer"))).unwrap();
+        assert_eq!(task.join().unwrap().unwrap(), json!("answer"));
+        for (topic, ty) in [
+            ("request", "pai_msgs/RecallRequest"),
+            ("reply", "pai_msgs/RecallReply"),
+            ("done", "pai_msgs/ServiceDone"),
+        ] {
+            assert_eq!(
+                root.0.declaration(&format!("{NAME}/{topic}")).unwrap(),
+                Some(Declaration::new(ty, 1, Kind::Event))
+            );
+        }
     }
 }

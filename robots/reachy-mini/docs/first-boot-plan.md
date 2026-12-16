@@ -1,5 +1,7 @@
 # Reachy Mini First-Boot Plan
 
+> This page records the v1 procedure. For the current installation, see [Install pai](../INSTALL.md).
+
 Step-by-step plan for the first real-device session. Run once when the Wireless
 unit arrives, then update `runtime.md`, `.env`, and `setup.sh` with the findings.
 
@@ -643,5 +645,5 @@ worth building when shipping multiple Reachy units; for a single dev unit,
 - [Hardware datasheet](https://huggingface.co/docs/reachy_mini/platforms/reachy_mini/hardware)
 - [Reflash guide](https://huggingface.co/docs/reachy_mini/platforms/reachy_mini/reflash_the_rpi_ISO)
 - [BLE reset](https://wiki.seeedstudio.com/reachymini_platforms_reachy_mini_reset/)
-- [Autonomous setup.sh](../../../scripts/provision/setup.sh)
+- [Autonomous setup.sh](https://github.com/autonomous-ai/physical-ai/blob/b9ab0c33880948893484a12a09043ee6b3a6d13d/scripts/provision/setup.sh)
 - [Autonomous imager](../../../robots/lamp/imager/README.md)

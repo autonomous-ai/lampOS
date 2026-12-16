@@ -1,8 +1,8 @@
 # Directed conversation scheduling cues
 
 `lamp-session` creates a fresh private work directory and binds its same-user
-Unix datagram socket before starting either `lamp-voice directed` or
-`lamp-voice directed-fixture`. Both commands receive `--cue-socket ABS_PATH`.
+Unix datagram socket before starting either `pai-voice directed` or
+`pai-voice directed-fixture`. Both commands receive `--cue-socket ABS_PATH`.
 Directed cues do not enable PCM diagnostics; that remains a separate explicit
 option. A runtime without this CLI capability fails instead of silently using
 fixed delays. Provider-kind, fault-injection, verified cached-source and
@@ -100,7 +100,7 @@ freshness bound. Its cue therefore uses the record's
 `coordinator_observed_at_us`, when the coordinator learned it. The runner
 orders by cue sequence, not by timestamp. A `turn_taking_availability` record
 without `prospective_input_available` latches the usual cue fault; it is never
-guessed. lamp-voice already records availability and the link before
+guessed. pai-voice already records availability and the link before
 `listening_ready`, so a runtime that sends these cues is recognized from the
 start of every attempt. Deploy the producer and the runner together, as for
 the other schema-1 kinds.
@@ -111,7 +111,7 @@ Root reproduced a defect in the first proposal. A valid provider Ready is
 retained while later workers start (`StartupEvents`) and recorded only at
 conversation entry. If that startup takes longer than 100 ms, the Ready is too
 old to send. The sink then latched `cue_invalid_or_unavailable` and published
-nothing more, not even `listening_ready`. Two separate lamp-voice proposal
+nothing more, not even `listening_ready`. Two separate pai-voice proposal
 commits correct this without weakening packet freshness or identity checks.
 
 1. **Startup history.** Before a boot's own listening readiness, a

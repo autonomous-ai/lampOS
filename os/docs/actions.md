@@ -1,6 +1,6 @@
 # Actions: doing what the lamp is asked
 
-`lamp-actions` (`crates/actions`) carries out what the lamp is asked to do
+`pai-actions` (`crates/actions`) carries out what the lamp is asked to do
 to itself. On Codex's design page it is the "executive"; in the loop
 drawing it is the arrow from the lamp to its actions. It is step 3 of
 [brain-build.md](brain-build.md). What the voice expects of it, and the
@@ -27,24 +27,24 @@ about the provider: a call is one line on a local socket.
 
 ## The process
 
-    lamp-actions --dir ABSOLUTE_DIR [--mixer-card NAME --mixer-control NAME [--volume-ceiling 1..100]] [--bus-root ABSOLUTE_DIR] [--caps-dir ABSOLUTE_PERSISTENT_DIR]
+    pai-actions --dir ABSOLUTE_DIR [--mixer-card NAME --mixer-control NAME [--volume-ceiling 1..100]] [--bus-root ABSOLUTE_DIR] [--caps-dir ABSOLUTE_PERSISTENT_DIR]
 
 In `--dir` it keeps `tools.json` (what it can do now), `call.sock` and
 `ready`. Calls are taken one at a time, and two changes to one control
 must not cross. A caller has
-one second to send its line. A second `lamp-actions` on the same directory
+one second to send its line. A second `pai-actions` on the same directory
 is refused while the first answers. It cannot catch a signal; killed, it
 leaves the call it was in unanswered, and the voice tells its model so.
 
 With `--bus-root`, the same executive also answers the private bus service
-`actions/call` (`lamp_msgs/ActionsCall`). Voice (root), control, skills and
-cloud (lampos) can send the JSON object they would write to `call.sock`.
+`actions/call` (`pai_msgs/ActionsCall`). Voice (root), control, skills and
+cloud (pai) can send the JSON object they would write to `call.sock`.
 The reply body is the same object, including `ok: false` on refusal. Both
 paths take turns on one executive, with one mixer and the same output caps.
 Reuse the same `call_id` when retrying a bus call. Only the receipt on
 `actions/call/done` is public. Existing callers still use the socket.
 
-The units keep its folder, `/run/lampos-actions`, across a restart: a
+The units keep its folder, `/run/pai-actions`, across a restart: a
 crash's, an update's or `systemctl restart`
 (`RuntimeDirectoryPreserve=restart`, El on #1588). Since it cannot catch
 SIGTERM, a restart leaves `tools.json` where it is. The new process finds
@@ -74,20 +74,20 @@ rest of the sleep: on the Intel Mac, the median `list_reminders` took 64 to
 
 ## Optional reminders and timers
 
-With the exact environment value `LAMP_SCHEDULE_TOOLS=on`, Actions appends
+With the exact environment value `PAI_SCHEDULE_TOOLS=on`, Actions appends
 seven Schedule tools to its ordinary catalog. Other values, including `ON`,
 leave its original catalog and dispatch unchanged. Voice separately gates
 the same declarations and routing; enabling Actions alone is insufficient.
-`LAMP_SCHEDULE_SOCKET` selects the absolute Schedule socket, defaulting to
-`/run/lampos-schedule/call.sock` only when enabled. A disabled configuration
+`PAI_SCHEDULE_SOCKET` selects the absolute Schedule socket, defaulting to
+`/run/pai-schedule/call.sock` only when enabled. A disabled configuration
 does not inspect that setting or connect to Schedule. The product's
-`lamp-actions.service` and `lamp-voice.service` both set
-`LAMP_SCHEDULE_TOOLS=on`.
+`pai-actions.service` and `pai-voice.service` both set
+`PAI_SCHEDULE_TOOLS=on`.
 
 ```sh
-LAMP_SCHEDULE_TOOLS=on \
-LAMP_SCHEDULE_SOCKET=/run/lampos-schedule/call.sock \
-lamp-actions --dir /run/lampos-actions
+PAI_SCHEDULE_TOOLS=on \
+PAI_SCHEDULE_SOCKET=/run/pai-schedule/call.sock \
+pai-actions --dir /run/pai-actions
 ```
 
 Schedule must already be configured with its own private store, trusted clock
@@ -128,7 +128,7 @@ no length it sets nothing and asks only "For how long?", and `set_reminder`'s
 the same with "What time?" (`schedule::asking_how_long`), and that a question
 about what it is for is asked only as "What's the timer for?" or "What should
 I remind you about?"; the voice's second
-route refuses such a call by the heard line ([schedule.md](schedule.md#a-length-or-time-not-heard-is-asked-lamp_timer_asks_how_long)).
+route refuses such a call by the heard line ([schedule.md](schedule.md#a-length-or-time-not-heard-is-asked-pai_timer_asks_how_long)).
 
 Labels contain 1–300 UTF-8 bytes, nonblank, with no control characters.
 Durations are 1–31,536,000 seconds. Time is exactly `00:00` through `23:59`.
@@ -233,7 +233,7 @@ words and not the same each time. Answer anything else they asked as you
 would."` (`pai_actions::SHORT_NEXT`), and the call's own words, `"say"`
 (`pai_actions::short_say`: "Brighter.", "Dimmer.", "Warmer.", "Cooler.",
 "Louder.", "Quieter.", else "Done."; at most two words, #2877). With
-`LAMP_SECOND_SAY_WITH_CALL`, the voice's second route says that line itself
+`PAI_SECOND_SAY_WITH_CALL`, the voice's second route says that line itself
 at once when every call of the turn is so answered (second-voice.md). The change itself is the answer: on
 lamp-4ace on 17–18 October a light turn's model reached its call at a median
 0.88 s and our part took 0.06 s, so the change lands at about 0.94 s, while
@@ -270,7 +270,7 @@ faces; at worst it asks once more for the light that is already theirs
 The speaker's volume is one ALSA control (on lamp-4ace, `Speaker` on the
 card `allwinnerhdmi`: a hundred points over 30 dB). This program is its
 only writer. The light is not written here: the wanted light is published
-on the bus (`light/command`, `lamp_msgs/Light`: on or off, a colour by
+on the bus (`light/command`, `pai_msgs/Light`: on or off, a colour by
 name, a level from 1 to 5) and what the ring's owner reports
 (`light/state`) is read back for up to 0.6 s. The ring's owner is the
 voice's ring worker ([ring-choreography.md](ring-choreography.md), "The
@@ -292,7 +292,7 @@ softvol `Speaker` control came back at 100 % at every boot, whatever the
 person had chosen. So this program keeps the level itself
 (`kept_volume.rs`): after each change a person asks for (louder, quieter,
 unmute, the app's slider), once changes stop for 1.5 s, the level is
-written to `kept-volume` in `LAMP_OUTPUT_CAPS_DIR` (synced, then renamed in
+written to `kept-volume` in `PAI_OUTPUT_CAPS_DIR` (synced, then renamed in
 place; the product reset wipes the folder). At its start, before it serves,
 it sets the control back to that level, within the ceiling, trying for up to
 5 s while the speaker's first open makes the control. A mute is never kept,
@@ -307,12 +307,12 @@ looks at what is asked on every pass of its 2 ms loop and says it at once,
 and the executive reads that every 2 ms. So a call takes a few milliseconds:
 about 3 ms at the median on the Intel Mac, against about 55 ms before 19 Oct,
 when the ring looked every 50 ms and the executive every 15 ms (#1806;
-`lamp-voice`'s `light_call` test).
+`pai-voice`'s `light_call` test).
 
-## The app's calls (#1396), and lamp-control's
+## The app's calls (#1396), and pai-control's
 
 The Autonomous app's volume slider is answered through the executive too, so
-it stays the speaker's only writer: `lamp-cloud` asks on the same socket for
+it stays the speaker's only writer: `pai-cloud` asks on the same socket for
 `volume_level`, and `volume_to` with `{"volume": 0..100}`, a share of the
 allowed range. They answer in numbers, `{"ok": true, "level": {"volume",
 "raw", "max_volume"}}`, as V1's `volume.*` has them, and a set is read back
@@ -321,10 +321,10 @@ never in `tools.json`, so the voice's model is never offered them, and
 one it names anyway the voice runs by nobody (`route` in
 `crates/voice/src/tools.rs`, on `pai_actions::APP_CALLS`), so it never
 reaches the executive (the reviewer on #1418). The executive itself answers
-them for any caller on its socket, which only `lampos` may open. The journal
+them for any caller on its socket, which only `pai` may open. The journal
 says their names and whether they were done, as for every call.
 
-A paired computer's `volume` op (lamp-control, [control.md](control.md))
+A paired computer's `volume` op (pai-control, [control.md](control.md))
 uses two more on the same socket, also in `APP_CALLS` on both sides:
 `volume_step` with `{"step": "up" | "down"}` and `volume_muted` with
 `{"muted": true | false}`. Each is the voice's own change (`volume_up`,
@@ -336,7 +336,7 @@ left in the same numbers. Their speaker intents are the voice's too.
 volume on the bus (`pai_msgs::SpeakerVolume`, `{volume, muted}`, latest)
 once it starts, from one read, and after any call or check that read a
 different level: the voice's, the app's or a computer's (`volume_out.rs`).
-Nothing is read for it; it says what the last call read. lamp-control makes
+Nothing is read for it; it says what the last call read. pai-control makes
 `volume.changed` from it, so a computer hears the person's own changes.
 
 ## What was taken from V1, and what was not
@@ -360,8 +360,8 @@ is judged before anything is carried over. For V1's intent component
 
 ## Optional output ceilings (#1672)
 
-With exact `LAMP_OUTPUT_CAPS=on`, Actions also requires a caps directory,
-`LAMP_OUTPUT_CAPS_DIR=ABS` (as the product unit gives it) or `--caps-dir ABS`,
+With exact `PAI_OUTPUT_CAPS=on`, Actions also requires a caps directory,
+`PAI_OUTPUT_CAPS_DIR=ABS` (as the product unit gives it) or `--caps-dir ABS`,
 which wins when both are given, and `--bus-root ABS`. The cap directory is durable and private, separate
 from the runtime socket directory. With the switch absent, it is not opened.
 The strict private socket operations are `caps_get`, `caps_put` with a `cap`

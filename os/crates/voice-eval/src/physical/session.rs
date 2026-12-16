@@ -1,8 +1,8 @@
-//! Lamp-side relay for one lamp-voice session: a finite `directed` or
+//! Lamp-side relay for one pai-voice session: a finite `directed` or
 //! `directed-fixture` run, or one long-lived `serve` runtime.
 //!
 //! It creates a fresh private work directory, binds the cue socket that
-//! lamp-voice's `--cue-socket` connects to, starts the runtime, and relays
+//! pai-voice's `--cue-socket` connects to, starts the runtime, and relays
 //! cues, stdout lines and ping replies as JSON lines. After a finite runtime
 //! exits (or is killed at the hard deadline) it streams the final
 //! `events.jsonl`. A serve runtime runs until the runner's `stop` line, the
@@ -10,7 +10,7 @@
 //! (SIGTERM, a bounded grace, then a forced group kill), and the relay then
 //! streams the rolling `metadata/events-*.jsonl` in generation order. It
 //! never stops or starts services and never touches mixers or motors;
-//! lamp-voice itself refuses to run while legacy owners are active.
+//! pai-voice itself refuses to run while legacy owners are active.
 //!
 //! Every relayed stream is framed with a fixed per-line bound; oversized,
 //! non-UTF-8 or cut-off lines are explicit failures in `session_end`, never
@@ -64,14 +64,14 @@ pub enum SessionMode {
     Directed {
         provider_config: PathBuf,
     },
-    /// One long-lived `lamp-voice serve` runtime; `seconds` bounds it.
+    /// One long-lived `pai-voice serve` runtime; `seconds` bounds it.
     Serve {
         provider_config: PathBuf,
     },
 }
 
 /// Which voice route a `directed` or `serve` runtime starts on, as
-/// `LAMP_VOICE_ROUTE` in its environment. The second route (Deepgram,
+/// `PAI_VOICE_ROUTE` in its environment. The second route (Deepgram,
 /// DeepSeek, ElevenLabs) unless a run names Gemini Live: the owner, 19 Oct
 /// 19:3x, every voice test runs on the second route, and Live only for a
 /// comparison the first builder names on #1712.
@@ -92,7 +92,7 @@ impl VoiceRoute {
         }
     }
 
-    /// The value lamp-voice reads (`coordinator/second.rs`, `ROUTE_ENV`).
+    /// The value pai-voice reads (`coordinator/second.rs`, `ROUTE_ENV`).
     pub fn environment_value(self) -> &'static str {
         match self {
             Self::Second => "second",
@@ -112,16 +112,16 @@ impl std::str::FromStr for VoiceRoute {
     }
 }
 
-/// The environment variable lamp-voice reads its route from.
-pub const ROUTE_ENVIRONMENT: &str = "LAMP_VOICE_ROUTE";
-/// The second route's configuration, which lamp-voice needs with
-/// `LAMP_VOICE_ROUTE=second`.
-pub const SECOND_CONFIG_ENVIRONMENT: &str = "LAMP_VOICE_SECOND_CONFIG";
+/// The environment variable pai-voice reads its route from.
+pub const ROUTE_ENVIRONMENT: &str = "PAI_VOICE_ROUTE";
+/// The second route's configuration, which pai-voice needs with
+/// `PAI_VOICE_ROUTE=second`.
+pub const SECOND_CONFIG_ENVIRONMENT: &str = "PAI_VOICE_SECOND_CONFIG";
 
-/// lamp-voice runtime policy the relay forwards to `directed` and `serve`,
-/// typed with lamp-voice's own option types. An omitted flag is not passed,
+/// pai-voice runtime policy the relay forwards to `directed` and `serve`,
+/// typed with pai-voice's own option types. An omitted flag is not passed,
 /// so the runtime keeps its own default and the child argv is unchanged.
-/// The route and the `LAMP_*` settings go in the runtime's environment, not
+/// The route and the `PAI_*` settings go in the runtime's environment, not
 /// its argv.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct RuntimeFlags {
@@ -131,11 +131,11 @@ pub struct RuntimeFlags {
     pub reference_recovery: Option<ReferenceRecovery>,
     pub playout_start_ms: Option<u16>,
     pub provider_continuation: Option<Continuation>,
-    /// Opt-in end-of-turn experiment; absent keeps lamp-voice's default.
+    /// Opt-in end-of-turn experiment; absent keeps pai-voice's default.
     pub endpoint: Option<Endpoint>,
     /// The voice route; absent is the second route.
     pub voice_route: Option<VoiceRoute>,
-    /// `LAMP_*` settings for the runtime's environment, as the lamp's voice
+    /// `PAI_*` settings for the runtime's environment, as the lamp's voice
     /// unit sets them (the second route's configuration and its switches),
     /// in the order given, each name once.
     pub environment: Vec<(String, String)>,
@@ -143,7 +143,7 @@ pub struct RuntimeFlags {
 
 impl RuntimeFlags {
     /// Take one runtime flag and its value; false when `flag` is not one.
-    /// Values use lamp-voice's own parsers; a repeated flag is refused.
+    /// Values use pai-voice's own parsers; a repeated flag is refused.
     pub fn take(&mut self, flag: &str, value: &str) -> Result<bool> {
         fn set<T>(slot: &mut Option<T>, value: T, flag: &str) -> Result<()> {
             if slot.replace(value).is_some() {
@@ -198,14 +198,14 @@ impl RuntimeFlags {
                 let (name, setting) = value
                     .split_once('=')
                     .ok_or_else(|| invalid(&format!("{flag} is NAME=VALUE, not {value:?}")))?;
-                let named = name.len() > "LAMP_".len()
-                    && name.starts_with("LAMP_")
+                let named = name.len() > "PAI_".len()
+                    && name.starts_with("PAI_")
                     && name.bytes().all(|byte| {
                         byte.is_ascii_uppercase() || byte.is_ascii_digit() || byte == b'_'
                     });
                 if !named {
                     return Err(invalid(&format!(
-                        "{flag} sets only LAMP_ settings in capitals, not {name:?}"
+                        "{flag} sets only PAI_ settings in capitals, not {name:?}"
                     )));
                 }
                 // The values travel on the relay's command line, which a
@@ -260,7 +260,7 @@ impl RuntimeFlags {
     }
 
     /// These as `lamp-session`'s own options, for the runner to pass to the
-    /// relay: lamp-voice's flags, then the route and the settings.
+    /// relay: pai-voice's flags, then the route and the settings.
     pub fn relay_argv(&self) -> Vec<String> {
         let mut argv = self.argv();
         if let Some(route) = self.voice_route {
@@ -272,8 +272,8 @@ impl RuntimeFlags {
         argv
     }
 
-    /// The second route without its configuration: lamp-voice would refuse
-    /// to start (`LAMP_VOICE_ROUTE=second needs LAMP_VOICE_SECOND_CONFIG`),
+    /// The second route without its configuration: pai-voice would refuse
+    /// to start (`PAI_VOICE_ROUTE=second needs PAI_VOICE_SECOND_CONFIG`),
     /// so a run's config says so before anything starts on the lamp.
     pub fn validate_route(&self) -> Result<()> {
         let configured = self
@@ -284,7 +284,7 @@ impl RuntimeFlags {
             return Err(invalid(&format!(
                 "the voice runs on the second route unless a run names live, and the second \
                  route needs its configuration: give runtime_env {SECOND_CONFIG_ENVIRONMENT} \
-                 (and the lamp voice unit's LAMP_SECOND_ settings), or voice_route \"live\" \
+                 (and the lamp voice unit's PAI_SECOND_ settings), or voice_route \"live\" \
                  for a comparison named on #1712"
             )));
         }
@@ -333,7 +333,7 @@ impl RuntimeFlags {
         argv
     }
 
-    /// Refuse what lamp-voice would refuse, with its own parser and rules
+    /// Refuse what pai-voice would refuse, with its own parser and rules
     /// (for example bounded reference recovery without a masking policy).
     pub fn validate(
         &self,
@@ -354,7 +354,7 @@ impl RuntimeFlags {
         }
         DirectedOptions::parse(&flags).map_err(|error| {
             invalid(&format!(
-                "lamp-voice would refuse runtime options {flags:?}: {error}"
+                "pai-voice would refuse runtime options {flags:?}: {error}"
             ))
         })?;
         Ok(())
@@ -362,10 +362,10 @@ impl RuntimeFlags {
 }
 
 /// Grace between a serve runtime's SIGTERM and the forced kill of its group.
-/// lamp-voice records its end and finishes its bounded metadata wait well
+/// pai-voice records its end and finishes its bounded metadata wait well
 /// inside it; a runtime that outlives it is a failure, never a retry.
 pub const SERVE_STOP_GRACE_US: u64 = 10_000_000;
-/// lamp-voice serve's rolling metadata files and its health record bound.
+/// pai-voice serve's rolling metadata files and its health record bound.
 const SERVE_SEGMENTS: usize = 4;
 const MAX_HEALTH_BYTES: u64 = 64 * 1024;
 
@@ -380,7 +380,7 @@ pub struct SessionOptions {
     pub noise_suppression: String,
     pub diagnostics: bool,
     /// Startup before readiness plus shutdown; added to `seconds` for the
-    /// hard kill deadline. lamp-voice's own startup bound is 25 s.
+    /// hard kill deadline. pai-voice's own startup bound is 25 s.
     pub allowance_seconds: u16,
     /// Passed as `--ring-channel-ceiling`; without it no ring device opens.
     pub ring_channel_ceiling: Option<u16>,
@@ -438,7 +438,7 @@ impl SessionOptions {
             }
         };
         if diagnostics && matches!(mode, SessionMode::Serve { .. }) {
-            // lamp-voice serve refuses unbounded raw audio diagnostics.
+            // pai-voice serve refuses unbounded raw audio diagnostics.
             return Err(invalid("--diagnostics needs a finite session, not serve"));
         }
         if !matches!(noise_suppression.as_str(), "on" | "off") {
@@ -488,7 +488,7 @@ impl SessionOptions {
         let output = text(&self.runtime_output());
         match &self.mode {
             SessionMode::Fixture { reply, sha256 } => {
-                // lamp-voice requires --diagnostics for fixture experiments.
+                // pai-voice requires --diagnostics for fixture experiments.
                 argv.extend([
                     "directed-fixture".into(),
                     text(reply),
@@ -537,7 +537,7 @@ impl SessionOptions {
 }
 
 /// The runtime's command: its argv, and for `directed` and `serve` its route
-/// and the run's `LAMP_*` settings in its environment, over the relay's own.
+/// and the run's `PAI_*` settings in its environment, over the relay's own.
 /// A fixture has no provider, so no route.
 fn runtime_command(options: &SessionOptions, argv: &[String]) -> Command {
     let mut command = Command::new(&argv[0]);
@@ -942,7 +942,7 @@ fn group_gone(child: &Child, within_us: u64) -> bool {
     }
 }
 
-/// Stream lamp-voice serve's rolling metadata as `trace` lines, oldest
+/// Stream pai-voice serve's rolling metadata as `trace` lines, oldest
 /// generation first. Headers are checked and summarized, not relayed. A
 /// missing, overwritten, malformed or gapped history is reported, never
 /// repaired: the relay pushes it as an error so the attempt is not scored.
@@ -1746,7 +1746,7 @@ mod runtime_flag_tests {
     fn parse(extra: &[&str]) -> Result<SessionOptions> {
         let mut arguments: Vec<String> = [
             "--runtime",
-            "/opt/lamp-voice",
+            "/opt/pai-voice",
             "--work",
             "/w/a1",
             "--seconds",
@@ -1801,7 +1801,7 @@ mod runtime_flag_tests {
         assert_eq!(
             argv(&["--serve-config", "/p.json", "--ring-channel-ceiling", "12"]),
             [
-                "/opt/lamp-voice",
+                "/opt/pai-voice",
                 "serve",
                 "/p.json",
                 "/w/a1/runtime",
@@ -1816,7 +1816,7 @@ mod runtime_flag_tests {
         assert_eq!(
             argv(&["--provider-config", "/p.json", "--diagnostics"]),
             [
-                "/opt/lamp-voice",
+                "/opt/pai-voice",
                 "directed",
                 "/p.json",
                 "300",
@@ -1831,7 +1831,7 @@ mod runtime_flag_tests {
         assert_eq!(
             argv(&["--fixture-reply", "/r.wav", "--fixture-sha256", "ab"]),
             [
-                "/opt/lamp-voice",
+                "/opt/pai-voice",
                 "directed-fixture",
                 "/r.wav",
                 "ab",
@@ -1853,7 +1853,7 @@ mod runtime_flag_tests {
         assert_eq!(
             argv(&serve),
             [
-                "/opt/lamp-voice",
+                "/opt/pai-voice",
                 "serve",
                 "/p.json",
                 "/w/a1/runtime",
@@ -1886,7 +1886,7 @@ mod runtime_flag_tests {
         assert_eq!(
             directed,
             [
-                "/opt/lamp-voice",
+                "/opt/pai-voice",
                 "directed",
                 "/p.json",
                 "300",
@@ -1901,13 +1901,13 @@ mod runtime_flag_tests {
                 "/w/a1/cue.sock",
             ]
         );
-        // What the relay forwards is exactly what lamp-voice accepts.
+        // What the relay forwards is exactly what pai-voice accepts.
         let forwarded = &directed[5..directed.len() - 2];
         assert!(pai_voice::options::DirectedOptions::parse(forwarded).is_ok());
     }
 
     /// The opt-in endpoint trial: the pilot's settings plus `--endpoint
-    /// smart-turn`, forwarded last and accepted by lamp-voice's own parser.
+    /// smart-turn`, forwarded last and accepted by pai-voice's own parser.
     #[test]
     fn the_endpoint_trial_reaches_serve_after_the_pilot_settings() {
         let mut serve = vec!["--serve-config", "/p.json"];
@@ -2018,8 +2018,8 @@ mod runtime_flag_tests {
 
     /// The owner, 19 Oct 19:3x: every voice test runs on the second route,
     /// and Live only for a comparison named on #1712. So a `serve` or
-    /// `directed` runtime starts with `LAMP_VOICE_ROUTE=second` unless the
-    /// run names live, with the run's `LAMP_*` settings beside it; a fixture
+    /// `directed` runtime starts with `PAI_VOICE_ROUTE=second` unless the
+    /// run names live, with the run's `PAI_*` settings beside it; a fixture
     /// has no provider and no route.
     #[test]
     fn the_runtime_starts_on_the_second_route_unless_live_is_named() {
@@ -2039,23 +2039,23 @@ mod runtime_flag_tests {
             "--serve-config",
             "/p.json",
             "--runtime-env",
-            "LAMP_VOICE_SECOND_CONFIG=/etc/lampOS/voice/second.json",
+            "PAI_VOICE_SECOND_CONFIG=/etc/pai/voice/second.json",
             "--runtime-env",
-            "LAMP_SECOND_CHAT=deepseek",
+            "PAI_SECOND_CHAT=deepseek",
         ];
         // `Command` keeps its environment sorted by name.
         assert_eq!(
             environment(&configured),
             [
-                ("LAMP_SECOND_CHAT".to_owned(), "deepseek".to_owned()),
+                ("PAI_SECOND_CHAT".to_owned(), "deepseek".to_owned()),
                 (ROUTE_ENVIRONMENT.to_owned(), "second".to_owned()),
                 (
                     SECOND_CONFIG_ENVIRONMENT.to_owned(),
-                    "/etc/lampOS/voice/second.json".to_owned()
+                    "/etc/pai/voice/second.json".to_owned()
                 ),
             ]
         );
-        // Not lamp-voice's options: its argv is the same either way.
+        // Not pai-voice's options: its argv is the same either way.
         assert_eq!(argv(&configured), argv(&serve));
         let fixture = ["--fixture-reply", "/r.wav", "--fixture-sha256", "abc"];
         assert!(environment(&fixture).is_empty());
@@ -2065,23 +2065,23 @@ mod runtime_flag_tests {
     fn a_route_or_setting_lamp_voice_would_not_take_is_refused() {
         for (extra, expected) in [
             (&["--voice-route", "gemini"][..], "second or live"),
-            (&["--runtime-env", "PATH=/tmp"][..], "only LAMP_ settings"),
+            (&["--runtime-env", "PATH=/tmp"][..], "only PAI_ settings"),
             (
                 &["--runtime-env", "lamp_second_chat=deepseek"][..],
-                "only LAMP_ settings",
+                "only PAI_ settings",
             ),
-            (&["--runtime-env", "LAMP_="][..], "only LAMP_ settings"),
-            (&["--runtime-env", "LAMP_SECOND_CHAT"][..], "NAME=VALUE"),
+            (&["--runtime-env", "PAI_="][..], "only PAI_ settings"),
+            (&["--runtime-env", "PAI_SECOND_CHAT"][..], "NAME=VALUE"),
             (
-                &["--runtime-env", "LAMP_VOICE_ROUTE=second"][..],
+                &["--runtime-env", "PAI_VOICE_ROUTE=second"][..],
                 "set by --voice-route",
             ),
             (
                 &[
                     "--runtime-env",
-                    "LAMP_SECOND_CHAT=a",
+                    "PAI_SECOND_CHAT=a",
                     "--runtime-env",
-                    "LAMP_SECOND_CHAT=b",
+                    "PAI_SECOND_CHAT=b",
                 ][..],
                 "more than once",
             ),
@@ -2090,19 +2090,19 @@ mod runtime_flag_tests {
                 "more than once",
             ),
             (
-                &["--runtime-env", "LAMP_DEEPSEEK_KEY=x"][..],
+                &["--runtime-env", "PAI_DEEPSEEK_KEY=x"][..],
                 "names a secret",
             ),
             (
-                &["--runtime-env", "LAMP_SECOND_TOKEN=x"][..],
+                &["--runtime-env", "PAI_SECOND_TOKEN=x"][..],
                 "names a secret",
             ),
             (
-                &["--runtime-env", "LAMP_RELAY_SECRET=x"][..],
+                &["--runtime-env", "PAI_RELAY_SECRET=x"][..],
                 "names a secret",
             ),
             (
-                &["--runtime-env", "LAMP_WIFI_PASSWORD=x"][..],
+                &["--runtime-env", "PAI_WIFI_PASSWORD=x"][..],
                 "names a secret",
             ),
         ] {
@@ -2116,7 +2116,7 @@ mod runtime_flag_tests {
             "--serve-config",
             "/p.json",
             "--runtime-env",
-            "LAMP_SKILL_KEYTERM=on",
+            "PAI_SKILL_KEYTERM=on",
         ])
         .unwrap();
         // A fixture has no provider: a route or setting for it is refused.
@@ -2134,7 +2134,7 @@ mod runtime_flag_tests {
     }
 
     /// What the runner passes to the relay is what the relay takes back:
-    /// the route and the settings survive the hop, and lamp-voice's own
+    /// the route and the settings survive the hop, and pai-voice's own
     /// argv carries neither.
     #[test]
     fn the_route_and_settings_cross_from_runner_to_relay_unchanged() {
@@ -2144,12 +2144,9 @@ mod runtime_flag_tests {
             (VoiceRoute::FLAG, "live"),
             (
                 "--runtime-env",
-                "LAMP_VOICE_SECOND_CONFIG=/etc/lampOS/voice/second.json",
+                "PAI_VOICE_SECOND_CONFIG=/etc/pai/voice/second.json",
             ),
-            (
-                "--runtime-env",
-                "LAMP_SECOND_SPEECH_MODEL=eleven_flash_v2_5",
-            ),
+            ("--runtime-env", "PAI_SECOND_SPEECH_MODEL=eleven_flash_v2_5"),
         ] {
             assert!(flags.take(flag, value).unwrap());
         }
@@ -2171,7 +2168,7 @@ mod runtime_flag_tests {
         flags
             .take(
                 "--runtime-env",
-                "LAMP_VOICE_SECOND_CONFIG=/etc/lampOS/voice/second.json",
+                "PAI_VOICE_SECOND_CONFIG=/etc/pai/voice/second.json",
             )
             .unwrap();
         flags.validate_route().unwrap();

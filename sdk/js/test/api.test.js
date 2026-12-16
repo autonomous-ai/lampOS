@@ -16,7 +16,7 @@ after(async () => { await sim?.stop(); });
 
 test("every name of the catalog has its entry in api, and nothing else is there", () => {
   for (const kind of ["topics", "services"]) {
-    const made = Object.values(pai.api[kind]).map((entry) => entry.name).sort();
+    const made = [...new Set(Object.values(pai.api[kind]).map((entry) => entry.name))].sort();
     assert.deepEqual(made, Object.keys(CATALOG[kind]).sort());
     for (const name of Object.keys(CATALOG[kind])) assert.equal(pai.api[kind][apiName(name)].name, name);
   }
@@ -43,4 +43,19 @@ test("an entry acts on the connection last made", async () => {
     conn.close();
   }
   assert.throws(() => pai.api.topics.room_presence.publish({}), pai.NotConnected);
+});
+
+test("both spellings reach one SDK entry and one service", async () => {
+  assert.equal(pai.api.services.robot_socket, pai.api.services.lamp_socket);
+  assert.equal(pai.api.topics.robot_health, pai.api.topics.lamp_health);
+  const conn = await pai.connect(sim.at);
+  try {
+    assert.deepEqual(conn.services().filter((s) => s.endsWith("/socket")), ["robot/socket"]);
+    for (const name of ["lamp/socket", "robot/socket"]) {
+      await assert.rejects(conn.call(name, { path: "/run/other.sock", line: "x" }), /reaches only the kit's sockets/);
+    }
+    assert.deepEqual(await conn.latest("robot/health"), await conn.latest("lamp/health"));
+  } finally {
+    conn.close();
+  }
 });

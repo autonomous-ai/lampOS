@@ -2,7 +2,7 @@
 //! #1722): a package fetched from a URL by root's manage helper and
 //! installed only when it is signed with the Store's key. Every
 //! request here goes straight to the helper's own code (`package::asked`),
-//! or to the real `lamp-skills asked` binary, with no `lamp-cloud` before
+//! or to the real `pai-skills asked` binary, with no `pai-cloud` before
 //! it: the helper refuses a bad package on its own.
 //!
 //! The Store is a local server speaking plain HTTP, reached through
@@ -48,7 +48,7 @@ fn key(which: u8) -> Ed25519KeyPair {
 }
 
 /// The Store's public key written as a lamp keeps it
-/// (`/etc/lampOS/skills/store-key.pub`): 32 bytes in base64 on one line.
+/// (`/etc/pai/skills/store-key.pub`): 32 bytes in base64 on one line.
 fn key_file(dir: &Path, key: &Ed25519KeyPair) -> PathBuf {
     use base64::Engine;
     let path = dir.join("key.pub");
@@ -65,7 +65,7 @@ fn key_file(dir: &Path, key: &Ed25519KeyPair) -> PathBuf {
 
 #[test]
 fn store_readiness_requires_its_own_key_and_an_explicit_on() {
-    assert_eq!(package::STORE_KEY, "/etc/lampOS/skills/store-key.pub");
+    assert_eq!(package::STORE_KEY, "/etc/pai/skills/store-key.pub");
     let dir = tempfile::tempdir().unwrap();
     let update = dir.path().join("update");
     let store = dir.path().join("skills/store-key.pub");
@@ -205,11 +205,11 @@ fn by_hand(
     tar_of(&all)
 }
 
-/// A Store on a free local port, giving each of lamp-skills' requests the
+/// A Store on a free local port, giving each of pai-skills' requests the
 /// next answer as written, and how many it took. Another program on the host
 /// can connect to the port too, a client of whatever server had it before: a
 /// `node` agent's `GET /v1/models` once counted as a second fetch (#1569 row
-/// 61). So only a request from lamp-skills' fetch (`User-Agent:
+/// 61). So only a request from pai-skills' fetch (`User-Agent:
 /// lamp-update`) is answered and counted.
 ///
 /// It stops after 3 s with nothing more asked, or at [`Served::join`]: the
@@ -278,7 +278,7 @@ impl Served {
 /// A server on a free local port that answers `answer` to whatever
 /// connects, at once and without reading: plain HTTP where TLS is spoken.
 /// It answers everyone for 3 s, so a stranger first (#1569 row 61) still
-/// leaves one for lamp-skills.
+/// leaves one for pai-skills.
 fn answers_at_once(answer: Vec<u8>) -> u16 {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
@@ -1038,7 +1038,7 @@ fn only_an_https_url_is_fetched_and_a_redirect_only_to_https() {
     assert_eq!(store.join().unwrap(), 0);
 }
 
-/// The real `lamp-skills asked`, as systemd starts it for a connection,
+/// The real `pai-skills asked`, as systemd starts it for a connection,
 /// asked straight with nobody before it: a URL that is not https, and an
 /// https one whose server speaks no TLS, are refused and nothing is
 /// written; with no Store's key on the lamp, nothing is fetched.
@@ -1051,9 +1051,9 @@ fn the_real_helper_refuses_on_its_own() {
     let key_file = key_file(dir.path(), &key(1));
     let ask_binary = |line: String, store: Option<&str>| {
         let (mut ours, theirs) = UnixStream::pair().unwrap();
-        let mut command = Command::new(env!("CARGO_BIN_EXE_lamp-skills"));
-        // The tests' stand-in for lamp-voice's cgroup: their calls are the voice's.
-        command.env("LAMP_SKILLS_ANY_ASKER", "on");
+        let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
+        // The tests' stand-in for pai-voice's cgroup: their calls are the voice's.
+        command.env("PAI_SKILLS_ANY_ASKER", "on");
         command.env_remove(package::STORE_SWITCH);
         command.env(package::ANY_ASKER, "on");
         if let Some(store) = store {
@@ -1136,7 +1136,7 @@ fn the_real_helper_refuses_on_its_own() {
     assert_eq!(left(&skills), ["dance"]);
     fs::write(&key_file, saved_key).unwrap();
     // The Store's switch off in the helper's own environment (unset, or
-    // anything but `on`): an install is refused as `lamp-cloud` refuses
+    // anything but `on`): an install is refused as `pai-cloud` refuses
     // it, whoever reached the socket, and nothing is fetched; a remove
     // still runs (the reviewer-lead on #1983).
     let (port, served) = serve(vec![ok(b"never asked for")]);
@@ -1459,7 +1459,7 @@ fn a_catalogue_entry_installs_only_the_package_it_names() {
 /// waits for it at most its wait (the lamp's `ASKED_LOCK_WAIT`, here a
 /// short one) once the package is fetched and checked, then refuses busy
 /// with nothing written, as a remove does; with the fetch's own bound that
-/// is under `lamp-cloud`'s 40 s for an install. A hold given back within the
+/// is under `pai-cloud`'s 40 s for an install. A hold given back within the
 /// wait lets the install go on.
 #[test]
 fn an_install_waits_for_a_held_folder_only_so_long_then_writes_nothing() {

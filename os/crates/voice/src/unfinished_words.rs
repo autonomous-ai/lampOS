@@ -42,7 +42,7 @@ use unicode_normalization::UnicodeNormalization;
 /// The name the switch had, now always on. Kept only because the worker's
 /// journal line and its pass list (`second_provider/worker.rs`,
 /// `process.rs`) still name it; nothing reads it.
-pub const ENVIRONMENT: &str = "LAMP_SECOND_UNFINISHED_WAIT";
+pub const ENVIRONMENT: &str = "PAI_SECOND_UNFINISHED_WAIT";
 
 /// Whether an unfinished line waits longer: always (its switch was removed,
 /// on in the product).
@@ -241,7 +241,7 @@ impl Waited {
     pub fn told(&self, request: Option<u64>) -> String {
         let request = request.map_or("none".to_owned(), |request| request.to_string());
         format!(
-            "lamp-voice: request {request}: unfinished words ({}) held its end {} ms, more speech came: {}",
+            "pai-voice: request {request}: unfinished words ({}) held its end {} ms, more speech came: {}",
             self.class.name(),
             self.waited_ms,
             if self.went_on { "yes" } else { "no" }
@@ -462,7 +462,7 @@ mod tests {
         .told(Some(7));
         assert_eq!(
             told,
-            "lamp-voice: request 7: unfinished words (filler) held its end 1300 ms, more speech came: no"
+            "pai-voice: request 7: unfinished words (filler) held its end 1300 ms, more speech came: no"
         );
     }
 }

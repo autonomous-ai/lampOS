@@ -19,15 +19,15 @@
 //! answer about work that is no longer as it was asked about (another
 //! store, the task gone or no longer at work, or its line changed again) is
 //! a `wait` too, and changes nothing kept for the work there now. With
-//! `lamp-policy --rules` a third hard rule holds a question as the other
+//! `pai-policy --rules` a third hard rule holds a question as the other
 //! two do: a rule the person at the lamp kept about it speaking first
 //! ([`crate::rules`], #813).
 //!
 //! Shadow first: decisions are published on `policy/decisions` and written
 //! down with the state they were made from, and nothing acts on them.
-//! With `lamp-policy --act progress` (#752) they are published with
+//! With `pai-policy --act progress` (#752) they are published with
 //! `shadow: false`, and the voice tells a `say_now` (`task_news`, with
-//! `LAMP_PROGRESS_NEWS=on`); every other question stays shadow, and the log
+//! `PAI_PROGRESS_NEWS=on`); every other question stays shadow, and the log
 //! is written either way.
 use crate::{
     attention::Room,
@@ -66,7 +66,7 @@ const HOUR: Duration = Duration::from_secs(3_600);
 pub const RULE_YES: f32 = 0.6;
 pub const RULE_NO: f32 = 0.1;
 
-/// How the progress question is asked (`lamp-policy --progress`).
+/// How the progress question is asked (`pai-policy --progress`).
 #[derive(Clone, Debug)]
 pub struct Options {
     /// How long the decision model has for one asking.
@@ -80,12 +80,12 @@ pub struct Options {
     /// a test.
     pub note_every: Duration,
     pub quiet_for: Duration,
-    /// The decisions act (`lamp-policy --act progress`): they are published
+    /// The decisions act (`pai-policy --act progress`): they are published
     /// with `shadow: false`, and the voice tells a `say_now`. Off unless
     /// set: shadow, as every other question.
     pub act: bool,
     /// It obeys what the people at the lamp asked about speaking first
-    /// (`memory/rules`, `lamp-policy --rules`, [`crate::rules`], #813).
+    /// (`memory/rules`, `pai-policy --rules`, [`crate::rules`], #813).
     /// Off unless set: the topic is not listened to.
     pub rules: bool,
 }

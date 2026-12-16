@@ -1,11 +1,11 @@
 //! The desk noticing's state on the second route (#7767): on lamp-06c1's
-//! re-row of #8674 (26 Nov), with `LAMP_NOTICING_BY_DEFAULT=on` and no kept
+//! re-row of #8674 (26 Nov), with `PAI_NOTICING_BY_DEFAULT=on` and no kept
 //! record, the model answered "are you watching my desk?" with "not right
 //! now" while bursts ran, said "nothing was on, so there's nothing to stop"
 //! with no call, and "I've stopped watching you" with `calls=none`: it was
 //! never told the state, so it answered from earlier turns. A line naming
 //! the looking is now told the state read just then (kept record, else the
-//! default, as lamp-seen reads it: `seen_yes::state_note_at`), so a change
+//! default, as pai-seen reads it: `seen_yes::state_note_at`), so a change
 //! to the files between turns reaches the next one. A line that doesn't
 //! name it, or the route without the switch, is told nothing.
 use super::*;

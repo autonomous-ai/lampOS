@@ -7,17 +7,17 @@ use std::{
 
 #[derive(Clone, Debug)]
 pub struct Layout {
-    /// `/opt/lampOS/apps`: `<name>/<version>/`, and `<name>/current`.
+    /// `/opt/pai/apps`: `<name>/<version>/`, and `<name>/current`.
     pub code: PathBuf,
-    /// `/var/lib`: where systemd makes the link `lampapp-<name>` for the unit's
-    /// `StateDirectory=lampapp-<name>` (one path component, so it is a link
+    /// `/var/lib`: where systemd makes the link `paiapp-<name>` for the unit's
+    /// `StateDirectory=paiapp-<name>` (one path component, so it is a link
     /// and never a folder shared with other parts' state).
     pub data: PathBuf,
     /// `/var/lib/private`: where the data really is, behind that link.
     pub private: PathBuf,
-    /// `/var/lib/lampos-apps-state`: the marks, root's.
+    /// `/var/lib/pai-apps-state`: the marks, root's.
     pub state: PathBuf,
-    /// `/var/lib/lampos-apps-staging`: the folder lamp-cloud puts a package in (lampos's).
+    /// `/var/lib/pai-apps-staging`: the folder pai-cloud puts a package in (lampos's).
     pub staging: PathBuf,
     /// How long a second asker waits for the apps lock before it is told busy.
     pub lock_wait: Duration,
@@ -26,12 +26,12 @@ pub struct Layout {
 impl Layout {
     /// The link systemd makes for an app's data folder.
     pub fn data_link(&self, name: &str) -> PathBuf {
-        self.data.join(format!("lampapp-{name}"))
+        self.data.join(format!("paiapp-{name}"))
     }
 
     /// Where an app's data really is.
     pub fn data_real(&self, name: &str) -> PathBuf {
-        self.private.join(format!("lampapp-{name}"))
+        self.private.join(format!("paiapp-{name}"))
     }
 
     /// The fixed launcher the units run: root's, written by the helper.
@@ -46,11 +46,11 @@ impl Layout {
 
     pub fn product() -> Self {
         Self {
-            code: "/opt/lampOS/apps".into(),
+            code: "/opt/pai/apps".into(),
             data: "/var/lib".into(),
             private: "/var/lib/private".into(),
-            state: "/var/lib/lampos-apps-state".into(),
-            staging: "/var/lib/lampos-apps-staging".into(),
+            state: "/var/lib/pai-apps-state".into(),
+            staging: "/var/lib/pai-apps-staging".into(),
             lock_wait: Duration::from_secs(4),
         }
     }

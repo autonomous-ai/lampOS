@@ -116,7 +116,7 @@ pub fn clear_unsure(known: &Path) {
 /// The name of the one known at the lamp (`--known-file`), replaced whole,
 /// or no file; and while speaking is judged, their face's passing id in
 /// [`known_face_of`], which goes with the name. With
-/// `LAMP_MEMORY_STABLE_ID=on` ([`People::id_of`] gives `id`), their memory
+/// `PAI_MEMORY_STABLE_ID=on` ([`People::id_of`] gives `id`), their memory
 /// id on the line after the name ([`pai_msgs::known::known_text`]);
 /// without it, the name alone, as before.
 pub fn keep_known(path: &Path, name: Option<&str>, id: Option<&str>, face: Option<&str>) {
@@ -149,7 +149,7 @@ pub fn keep_known(path: &Path, name: Option<&str>, id: Option<&str>, face: Optio
     clear_held(path);
 }
 
-/// [`keep_known`] for a name kept by a hold (`LAMP_FACE_STICKY`): the held
+/// [`keep_known`] for a name kept by a hold (`PAI_FACE_STICKY`): the held
 /// mark first ([`mark_held`]), then the write, the mark left in place.
 pub fn keep_known_held(path: &Path, name: &str, id: Option<&str>, face: Option<&str>) {
     mark_held(path);
@@ -394,7 +394,7 @@ pub fn likeness(a: &[f32], b: &[f32]) -> f32 {
 /// Every likeness a recognition check reads from its print to decide a
 /// name: to each person kept ([`People::likeness_to`]) and, after a gap,
 /// to the held face's last print ([`Held::gap_likeness`]). With
-/// `LAMP_EYES_NPU`'s `,print` on, the CPU prints the check when any of them
+/// `PAI_EYES_NPU`'s `,print` on, the CPU prints the check when any of them
 /// is near a bar (`npu::print::PRINT_BORDER`). A face from a photo is read
 /// against the print too (`photo::Unconfirmeds::here`), but the NPU is never
 /// asked while one waits (`npu::print::may_ask`).
@@ -487,7 +487,7 @@ pub struct Person {
     /// save drops it, which only ever narrows what is told.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tell_visits: Option<bool>,
-    /// Their memory id (#2176, `LAMP_MEMORY_STABLE_ID=on`): given when they
+    /// Their memory id (#2176, `PAI_MEMORY_STABLE_ID=on`): given when they
     /// are first remembered, and to someone remembered before it was on as
     /// `person_id` of their name, so nobody's memory moves; kept through
     /// every later remembering and a rename, never another's. An optional
@@ -555,7 +555,7 @@ pub fn plain_name(name: &str) -> Option<String> {
 }
 
 /// Whether two names are the same person's name, as the people file
-/// compares them, for the eyes' own loop (`LAMP_FACE_STICKY`'s takeover).
+/// compares them, for the eyes' own loop (`PAI_FACE_STICKY`'s takeover).
 pub fn is_same_name(a: &str, b: &str) -> bool {
     same_name(a, b)
 }
@@ -682,7 +682,7 @@ pub struct People {
     /// the file nor its time says when anyone came (the reviewer on #1763).
     /// A restart before then loses them.
     unscored: Vec<String>,
-    /// With `LAMP_MEMORY_STABLE_ID=on`: each person keeps one memory id
+    /// With `PAI_MEMORY_STABLE_ID=on`: each person keeps one memory id
     /// ([`Person::id`]), told beside their name in the known file.
     stable_ids: bool,
     /// Process-local store identity and save revision. Any visible write
@@ -729,7 +729,7 @@ impl People {
         let whole = |why: &str| -> Result<Self> {
             let kept = set_aside_whole(&path, why, &bytes)?;
             eprintln!(
-                "lamp-eyes: {} could not be read ({why}); moved whole to {}, and the eyes start knowing nobody",
+                "pai-eyes: {} could not be read ({why}); moved whole to {}, and the eyes start knowing nobody",
                 path.display(),
                 kept.display()
             );
@@ -795,7 +795,7 @@ impl People {
             )?;
             opened.save(&opened.people)?;
             eprintln!(
-                "lamp-eyes: {} people's records in {} could not be read; set aside in {}, and {} people are known",
+                "pai-eyes: {} people's records in {} could not be read; set aside in {}, and {} people are known",
                 aside.len(),
                 opened.path.display(),
                 kept.display(),
@@ -805,13 +805,13 @@ impl People {
         // A forget that waited may be finished now (#1586): never a reason
         // not to start.
         if let Err(error) = opened.finish_pending() {
-            eprintln!("lamp-eyes: the forgets that wait could not be finished now: {error}");
+            eprintln!("pai-eyes: the forgets that wait could not be finished now: {error}");
         }
         Ok(opened.with_stable_ids(pai_msgs::known::stable_ids()))
     }
 
     /// The same people, each keeping one memory id or not
-    /// (`LAMP_MEMORY_STABLE_ID`, read by [`Self::open`]). On, everyone
+    /// (`PAI_MEMORY_STABLE_ID`, read by [`Self::open`]). On, everyone
     /// without one is given `person_id` of their name now, in memory, so
     /// their memory stays where it is; it reaches the file with its next
     /// write. Ids already held go first, in file order, so a record from an
@@ -844,7 +844,7 @@ impl People {
     }
 
     /// The memory id told beside this person's name in the known file:
-    /// only with `LAMP_MEMORY_STABLE_ID=on`, else `None`, as before.
+    /// only with `PAI_MEMORY_STABLE_ID=on`, else `None`, as before.
     pub fn id_of(&self, name: &str) -> Option<String> {
         if !self.stable_ids {
             return None;
@@ -857,7 +857,7 @@ impl People {
 
     /// Whether memory's by-name id for `name` (`person_id` of it, the voice's
     /// key without the stable id) is nobody else's: false only with
-    /// `LAMP_MEMORY_STABLE_ID=on` when a record not called `name` holds it,
+    /// `PAI_MEMORY_STABLE_ID=on` when a record not called `name` holds it,
     /// a person renamed from `name` who kept its memory (the reviewer-lead's
     /// P2 on #2330). Asked after a forget, so the app's remove never forgets
     /// a renamed person's memory with the name they no longer have.
@@ -1208,7 +1208,7 @@ impl People {
         Ok(())
     }
 
-    /// The same, keeping one name for one face (`LAMP_NAMES=checked`, #829's
+    /// The same, keeping one name for one face (`PAI_NAMES=checked`, #829's
     /// names, the first builder at 13:24 on 16 October): prints that are
     /// already someone's under another name are refused with that name, so
     /// that a name misheard never sits beside the right one with the same
@@ -1622,7 +1622,7 @@ impl People {
         if next.len() != self.people.len() || aliases_gone {
             self.save(&next)?;
             eprintln!(
-                "lamp-eyes: {} people asked to be forgotten were back in {}; forgotten again",
+                "pai-eyes: {} people asked to be forgotten were back in {}; forgotten again",
                 self.people.len() - next.len(),
                 self.path.display()
             );
@@ -1632,7 +1632,7 @@ impl People {
         if unsearched == 0 {
             keep_pending(&self.path, &[])?;
             eprintln!(
-                "lamp-eyes: {} forgets that waited for set-aside files are finished",
+                "pai-eyes: {} forgets that waited for set-aside files are finished",
                 waiting.len()
             );
         }
@@ -1775,7 +1775,7 @@ fn repair_file(path: &Path) -> io::Result<(PathBuf, File)> {
 /// What the voice service asks of the eyes on their request socket: one
 /// line of JSON, `{"remember":"A"}`, `{"forget":"A"}`,
 /// `{"list":true}` or `{"who":true}`. With one name for one face
-/// (`LAMP_NAMES=checked`), `{"remember":"A","one_face":true}`, and
+/// (`PAI_NAMES=checked`), `{"remember":"A","one_face":true}`, and
 /// `"replace":true` once the person said yes to the new name, or
 /// `"apart":true` once they said they are not the near one, or
 /// `"known_only":true` when the voice skipped its face question only
@@ -1814,7 +1814,7 @@ pub enum Ask {
     Forget(String),
     List,
     /// The names, and with `--photo-dir` the faces from photos that wait
-    /// for their person's yes: only lamp-cloud asks this, for the owner's
+    /// for their person's yes: only pai-cloud asks this, for the owner's
     /// page (`face.list`, #2192). The plain list never names those.
     ListWaiting,
     Who,
@@ -2054,15 +2054,15 @@ pub const NOBODY_FOR_US: u64 = 1_500_000;
 /// file and its face is twice it ([`pai_msgs::known::FRESH`]).
 pub const RECOGNISE_EVERY: Duration = pai_msgs::known::RECOGNISE_EVERY;
 
-/// Off unless `LAMP_FACE_KNOWN_HOLD=on` on lamp-eyes: the known person is held
+/// Off unless `PAI_FACE_KNOWN_HOLD=on` on pai-eyes: the known person is held
 /// through a short miss ([`Held`]) and the print uses the full frame ([`align_full`]).
-pub const KNOWN_HOLD_ENVIRONMENT: &str = "LAMP_FACE_KNOWN_HOLD";
+pub const KNOWN_HOLD_ENVIRONMENT: &str = "PAI_FACE_KNOWN_HOLD";
 
 pub fn known_hold_on() -> bool {
-    std::env::var(KNOWN_HOLD_ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(KNOWN_HOLD_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
-/// Off unless `LAMP_FACE_KNOWN_ON_ID=on` on lamp-eyes, and only with the
+/// Off unless `PAI_FACE_KNOWN_ON_ID=on` on pai-eyes, and only with the
 /// hold on: within [`KNOWN_HOLD`], a print of the near face that matched
 /// nobody and is under [`HOLD_LIKENESS`] still keeps the one known while it
 /// is on their passing id, unbroken in every look since the match
@@ -2070,23 +2070,23 @@ pub fn known_hold_on() -> bool {
 /// id does ([`Held::keeps_unprinted`]). A seated person's print from the
 /// working picture scored 0.71 then 0.12 within seconds (#7331, lamp-74ff,
 /// 16 Nov), and each low one let go of a face never out of view (#7424).
-pub const KNOWN_ON_ID_ENVIRONMENT: &str = "LAMP_FACE_KNOWN_ON_ID";
+pub const KNOWN_ON_ID_ENVIRONMENT: &str = "PAI_FACE_KNOWN_ON_ID";
 
 pub fn known_on_id_on() -> bool {
-    std::env::var(KNOWN_ON_ID_ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(KNOWN_ON_ID_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
-/// Off unless `LAMP_FACE_REFOUND=on` on lamp-eyes: a near face whose passing
+/// Off unless `PAI_FACE_REFOUND=on` on pai-eyes: a near face whose passing
 /// id has no print read for it yet is recognised at once, and again at most
 /// every [`REFOUND_RETRY`] while its alignment or print fails
 /// ([`recognise_due_near`], #4486).
-pub const REFOUND_ENVIRONMENT: &str = "LAMP_FACE_REFOUND";
+pub const REFOUND_ENVIRONMENT: &str = "PAI_FACE_REFOUND";
 
 pub fn refound_on() -> bool {
-    std::env::var(REFOUND_ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(REFOUND_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
-/// Off unless `LAMP_FACE_STICKY=on` on lamp-eyes (and the hold on): the
+/// Off unless `PAI_FACE_STICKY=on` on pai-eyes (and the hold on): the
 /// sticky identity plan's eyes part (`docs/face-recognition-sticky-identity-plan.md`,
 /// T3, T4, T7), as the plan's owner set it on #7933 (20 Nov, 01:55,
 /// overruling the 19 Nov 20:00, 21:14 and 22:14 rulings). Once someone is
@@ -2102,13 +2102,13 @@ pub fn refound_on() -> bool {
 /// known file ([`known_held_of`]): the voice reads and keeps such a name as
 /// theirs, but never for a forget, a correction, a rule, a yes, or the
 /// owner present or alone.
-pub const STICKY_ENVIRONMENT: &str = "LAMP_FACE_STICKY";
+pub const STICKY_ENVIRONMENT: &str = "PAI_FACE_STICKY";
 
 pub fn sticky_on() -> bool {
-    std::env::var(STICKY_ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(STICKY_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
-/// Off unless `LAMP_FACE_FOLLOW_NEAR_NEW_ID=on` on lamp-eyes (and
+/// Off unless `PAI_FACE_FOLLOW_NEAR_NEW_ID=on` on pai-eyes (and
 /// [`STICKY_ENVIRONMENT`] on): a new passing id whose box centre is within
 /// [`JUMP_SHARE`] of the held face's last box width from it, the only near
 /// face, while the sitter check says the sitter is not standing up, becomes
@@ -2118,25 +2118,22 @@ pub fn sticky_on() -> bool {
 /// H). On in the product by the owner's call on #7933 (20 Nov). With
 /// [`SESSION_PERSON_ENVIRONMENT`] on, it follows only within [`FOLLOW_GAP`]
 /// of the held face's last sighting.
-pub const FOLLOW_NEAR_NEW_ID_ENVIRONMENT: &str = "LAMP_FACE_FOLLOW_NEAR_NEW_ID";
+pub const FOLLOW_NEAR_NEW_ID_ENVIRONMENT: &str = "PAI_FACE_FOLLOW_NEAR_NEW_ID";
 
 pub fn follow_near_new_id_on() -> bool {
-    std::env::var(FOLLOW_NEAR_NEW_ID_ENVIRONMENT)
-        .ok()
-        .as_deref()
-        == Some("on")
+    pai_env::var(FOLLOW_NEAR_NEW_ID_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
-/// Off unless `LAMP_SESSION_PERSON=on` on lamp-eyes (the voice reads the
+/// Off unless `PAI_SESSION_PERSON=on` on pai-eyes (the voice reads the
 /// same switch for its session person): a new near id follows the held face
 /// ([`Held::follow_near`]) only within [`FOLLOW_GAP`] of its last sighting,
 /// so a new face sitting down in the held person's place later is not taken
 /// for them (the memory owner's choice "B with 5s", 23 Nov). Off, any gap
 /// within the sticky hold follows, as before.
-pub const SESSION_PERSON_ENVIRONMENT: &str = "LAMP_SESSION_PERSON";
+pub const SESSION_PERSON_ENVIRONMENT: &str = "PAI_SESSION_PERSON";
 
 pub fn session_person_on() -> bool {
-    std::env::var(SESSION_PERSON_ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(SESSION_PERSON_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// With [`SESSION_PERSON_ENVIRONMENT`], the longest gap since the last look
@@ -2147,17 +2144,17 @@ pub fn session_person_on() -> bool {
 /// is that and a margin (the memory owner's choice "B with 5s", 23 Nov).
 pub const FOLLOW_GAP: Duration = Duration::from_secs(5);
 
-/// Off unless `LAMP_FACE_TAKEOVER_SCORE=on` on lamp-eyes (and
+/// Off unless `PAI_FACE_TAKEOVER_SCORE=on` on pai-eyes (and
 /// [`STICKY_ENVIRONMENT`] on): another enrolled person's look on the held
 /// face counts toward T4's two only when the near face's detector score is
 /// at least [`TAKEOVER_SCORE`] ([`takeover_uncounted`]). Row 5 on lamp-06c1
 /// (20 Nov): a covered face scored 0.60 to 0.81 and matched another enrolled
 /// person at 0.34 to 0.50; a real swap (leg F) scored 0.85 to 0.89. A new
-/// cap, on in the product's `lamp-eyes.service` (#7933).
-pub const TAKEOVER_SCORE_ENVIRONMENT: &str = "LAMP_FACE_TAKEOVER_SCORE";
+/// cap, on in the product's `pai-eyes.service` (#7933).
+pub const TAKEOVER_SCORE_ENVIRONMENT: &str = "PAI_FACE_TAKEOVER_SCORE";
 
 pub fn takeover_score_on() -> bool {
-    std::env::var(TAKEOVER_SCORE_ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(TAKEOVER_SCORE_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// With [`TAKEOVER_SCORE_ENVIRONMENT`], the detector score a takeover look
@@ -2212,8 +2209,8 @@ pub struct Held {
     /// The near face's passing id at that match, while speaking is judged.
     matched_id: Option<String>,
     /// A new passing id that follows the matched one carries the hold
-    /// ([`Held::follow`]): with `LAMP_FACE_KNOWN_HOLD=on` and
-    /// `LAMP_FACE_REFOUND=on` only (#4885).
+    /// ([`Held::follow`]): with `PAI_FACE_KNOWN_HOLD=on` and
+    /// `PAI_FACE_REFOUND=on` only (#4885).
     follows: bool,
     /// The new passing id this check found following the match's, until a
     /// print of it passes [`HOLD_LIKENESS`] ([`Held::carry`]).
@@ -2240,17 +2237,17 @@ pub struct Held {
     /// Reviewer-lead's P2 on #5546). In memory only, gone with
     /// [`Held::let_go`].
     last_print: Option<Vec<f32>>,
-    /// `LAMP_FACE_KNOWN_ON_ID=on` ([`Held::holds_on_id`]).
+    /// `PAI_FACE_KNOWN_ON_ID=on` ([`Held::holds_on_id`]).
     on_id: bool,
     /// Held unsure since a check with no print ([`Unprinted::Unsure`]),
     /// until a print decides: a match, a held print, or a let-go.
     unsure: bool,
-    /// `LAMP_FACE_STICKY=on` ([`Held::sticky`]).
+    /// `PAI_FACE_STICKY=on` ([`Held::sticky`]).
     sticky: bool,
     /// When a print last read the held face as theirs: the last match. With
     /// [`Held::sticky`], [`STICKY_HOLD`] is counted from it.
     kept_at: Option<Instant>,
-    /// `LAMP_FACE_FOLLOW_NEAR_NEW_ID=on` ([`Held::follows_near`]).
+    /// `PAI_FACE_FOLLOW_NEAR_NEW_ID=on` ([`Held::follows_near`]).
     near_follow: bool,
     /// [`Held::follows_within_gap`]: a follow only within [`FOLLOW_GAP`].
     follow_gap: bool,
@@ -2327,7 +2324,7 @@ impl Held {
         self
     }
 
-    /// With `on` (`LAMP_FACE_FOLLOW_NEAR_NEW_ID`) and [`Held::sticky`], a
+    /// With `on` (`PAI_FACE_FOLLOW_NEAR_NEW_ID`) and [`Held::sticky`], a
     /// new id near the held face's last box may follow it
     /// ([`Held::follow_near`]).
     pub fn follows_near(mut self, on: bool) -> Self {
@@ -2335,7 +2332,7 @@ impl Held {
         self
     }
 
-    /// With `on` (`LAMP_SESSION_PERSON`), [`Held::follow_near`] follows a new
+    /// With `on` (`PAI_SESSION_PERSON`), [`Held::follow_near`] follows a new
     /// id only within [`FOLLOW_GAP`] of the held face's last sighting.
     pub fn follows_within_gap(mut self, on: bool) -> Self {
         self.follow_gap = on;
@@ -2417,7 +2414,7 @@ impl Held {
         follows
     }
 
-    /// With `on` (`LAMP_FACE_STICKY`), the name holds through any print or
+    /// With `on` (`PAI_FACE_STICKY`), the name holds through any print or
     /// none on the held face's own or followed id, and through nobody near
     /// up to [`STICKY_HOLD`] ([`Held::keeps_print`], [`Held::keeps_unprinted`]).
     pub fn sticky(mut self, on: bool) -> Self {
@@ -2460,7 +2457,7 @@ impl Held {
         }
     }
 
-    /// With `on` (`LAMP_FACE_KNOWN_ON_ID`), a print under [`HOLD_LIKENESS`]
+    /// With `on` (`PAI_FACE_KNOWN_ON_ID`), a print under [`HOLD_LIKENESS`]
     /// on the match's unbroken passing id keeps the hold
     /// ([`Held::keeps_print`], #7424).
     pub fn holds_on_id(mut self, on: bool) -> Self {
@@ -2620,7 +2617,7 @@ impl Held {
             }
             (true, Some(_)) => self.pending = id.map(str::to_owned),
             (true, None) => {}
-            // With `LAMP_FACE_STICKY`, an unknown print on the held face's
+            // With `PAI_FACE_STICKY`, an unknown print on the held face's
             // own or followed id never drops them (the plan's T3): only a new
             // id does.
             (false, _) if self.is_sticky() => {}
@@ -2725,7 +2722,7 @@ impl Held {
             .held_box
             .map_or_else(|| "none".to_owned(), |(held_x, _)| format!("{held_x:.0}"));
         format!(
-            "lamp-eyes: a new unknown face away from the one held (across {x:.0} px, the one held last at {held_x} px): not at their place, the one held stays (sticky T3) until {} s from their last sighting",
+            "pai-eyes: a new unknown face away from the one held (across {x:.0} px, the one held last at {held_x} px): not at their place, the one held stays (sticky T3) until {} s from their last sighting",
             self.sticky_hold.as_secs()
         )
     }
@@ -2779,7 +2776,7 @@ impl Held {
     }
 }
 
-/// With `LAMP_FACE_STICKY`, the first of two looks another enrolled person
+/// With `PAI_FACE_STICKY`, the first of two looks another enrolled person
 /// needs to take the name from the one held (T4): kept in memory only, gone
 /// with [`Takeover::reset`]. The first look keeps the one held
 /// ([`sticky_look`]).
@@ -2836,7 +2833,7 @@ impl Takeover {
     }
 }
 
-/// With `LAMP_FACE_STICKY`, what a check's match does while a name is held
+/// With `PAI_FACE_STICKY`, what a check's match does while a name is held
 /// ([`sticky_look`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StickyLook {
@@ -2866,7 +2863,7 @@ pub enum Uncounted {
 }
 
 /// Whether a takeover look does not count: a T7 rematch never does
-/// (`rematched`); with `score_on` (`LAMP_FACE_TAKEOVER_SCORE`), neither does
+/// (`rematched`); with `score_on` (`PAI_FACE_TAKEOVER_SCORE`), neither does
 /// one whose near face's detector score is under [`TAKEOVER_SCORE`] or
 /// unknown.
 pub fn takeover_uncounted(
@@ -2908,7 +2905,7 @@ pub fn gap_told(same: bool, held: bool, followed: bool, matched: bool, away: boo
     }
 }
 
-/// With `LAMP_FACE_STICKY` (the plan's T4, the owner's call on #7933, 20 Nov
+/// With `PAI_FACE_STICKY` (the plan's T4, the owner's call on #7933, 20 Nov
 /// 01:55, overruling the 22:14 ruling that dropped the held name on the
 /// first look), a check's match `found` (name, likeness) at `now`, on the
 /// near face's passing id `id`, while `held_name` is held. Another enrolled
@@ -2950,7 +2947,7 @@ pub fn sticky_look(
     }
 }
 
-/// With `LAMP_FACE_STICKY`, who was last matched over [`SAME_PERSON`] and
+/// With `PAI_FACE_STICKY`, who was last matched over [`SAME_PERSON`] and
 /// when (the plan's T7): kept in memory only, never written. A print that
 /// matches nobody is matched to them again at [`REMATCH_LIKENESS`] within
 /// [`REMATCH_WITHIN`], when nobody else scores higher ([`Recent::rematch`]).
@@ -3032,7 +3029,7 @@ pub fn held_rematch(rematch: Option<(String, f32)>, held_name: Option<&str>) -> 
 /// whether the check kept the one held. No name.
 pub fn rematch_refused_told(likeness: f32, held: bool) -> String {
     format!(
-        "lamp-eyes: matched again at {likeness:.3} to another than the one held: not taken (sticky T7), {}",
+        "pai-eyes: matched again at {likeness:.3} to another than the one held: not taken (sticky T7), {}",
         if held {
             "the one held stays"
         } else {
@@ -3069,7 +3066,7 @@ pub fn recognition_told(measures: &RecognitionMeasures) -> String {
         value.map_or_else(|| "none".to_owned(), |value| format!("{value:.places$}"))
     };
     format!(
-        "lamp-eyes: recognition best {} height {:.3} (near at {NEAR_ENOUGH}, same at {SAME_PERSON}) second {} eyes {} px turned {} deg score {} print {} ms path {}",
+        "pai-eyes: recognition best {} height {:.3} (near at {NEAR_ENOUGH}, same at {SAME_PERSON}) second {} eyes {} px turned {} deg score {} print {} ms path {}",
         number(measures.best, 3),
         measures.tallest,
         number(measures.second, 3),
@@ -3085,7 +3082,7 @@ pub fn recognition_told(measures: &RecognitionMeasures) -> String {
 
 /// Beside the known file (`--known-file`): `-held`, an empty mark the eyes
 /// renew while the one known is kept by a hold and not matched at this
-/// check (`LAMP_FACE_STICKY=on` only). Fresh for as long as the known file
+/// check (`PAI_FACE_STICKY=on` only). Fresh for as long as the known file
 /// is (3 s), written before the known file is renewed and removed after a
 /// match's write ([`keep_known`]), so a reader never takes a held name for
 /// a fresh match. The voice reads the name with it for memory only: no
@@ -3122,7 +3119,7 @@ pub fn recognise_due(looked_for: Option<Instant>, taking: bool, now: Instant) ->
     taking || looked_for.is_none_or(|at| now.saturating_duration_since(at) >= RECOGNISE_EVERY)
 }
 
-/// With `LAMP_FACE_REFOUND` on, the gap a forced check keeps from the last
+/// With `PAI_FACE_REFOUND` on, the gap a forced check keeps from the last
 /// check: an id whose alignment or print fails is tried again at most this
 /// often, not every look (a print is 152 ms on a lamp).
 pub const REFOUND_RETRY: Duration = Duration::from_millis(500);
@@ -3150,12 +3147,12 @@ pub fn recognise_due_near(
             && looked_for.is_none_or(|at| now.saturating_duration_since(at) >= REFOUND_RETRY))
 }
 
-/// With `LAMP_FACE_STICKY`, how far the near face's box centre may move
+/// With `PAI_FACE_STICKY`, how far the near face's box centre may move
 /// between two looks, as a share of its width, before it is a newly seen
 /// face ([`NewFace`]).
 pub const JUMP_SHARE: f32 = 1.0 / 3.0;
 
-/// With `LAMP_FACE_STICKY`, while a name is held, a newly seen near face is
+/// With `PAI_FACE_STICKY`, while a name is held, a newly seen near face is
 /// recognised at once, outside [`RECOGNISE_EVERY`] (the first builder on
 /// #7933, 19 Nov 22:14: in row 4 a swapped-in face carried the held name
 /// 3.35 s before its first print). Newly seen: a near face after none, a
@@ -3172,7 +3169,7 @@ pub struct NewFace {
 impl NewFace {
     /// A look's near face: its passing id, its box's centre across and its
     /// width, in pixels (`None`: no near face). `holding`: a name is held
-    /// under `LAMP_FACE_STICKY`; otherwise nothing is asked.
+    /// under `PAI_FACE_STICKY`; otherwise nothing is asked.
     pub fn looked(&mut self, near: Option<(Option<&str>, f32, f32)>, holding: bool) {
         let new = match (&self.last, near) {
             (_, None) => false,
@@ -3273,7 +3270,7 @@ pub struct Remembered {
     /// The name was kept before this remembering and the face matched as
     /// theirs as a whole (`SAME_PERSON`), not on a `replace`: their prints
     /// kept in place, no new person. Said as `"already": true`; a voice that
-    /// doesn't read it ignores it (`LAMP_FACE_QUESTION_NOT_ASK`, lamp-74ff).
+    /// doesn't read it ignores it (`PAI_FACE_QUESTION_NOT_ASK`, lamp-74ff).
     pub already: bool,
 }
 
@@ -3515,7 +3512,7 @@ fn pending(path: &Path) -> io::Result<Vec<Waiting>> {
             std::fs::remove_file(file)?;
         }
         eprintln!(
-            "lamp-eyes: {} set-aside lists of the forgets that wait could be read now; their forgets wait again",
+            "pai-eyes: {} set-aside lists of the forgets that wait could be read now; their forgets wait again",
             merged.len()
         );
     }
@@ -3548,7 +3545,7 @@ fn set_pending_aside(file: &Path, bytes: usize) -> io::Result<()> {
     }
     std::fs::rename(file, &aside)?;
     eprintln!(
-        "lamp-eyes: the forgets that wait could not be read ({bytes} bytes); set aside as {}, and forgetting goes on",
+        "pai-eyes: the forgets that wait could not be read ({bytes} bytes); set aside as {}, and forgetting goes on",
         aside.display()
     );
     Ok(())
@@ -3840,7 +3837,7 @@ mod tests {
         ids.iter().map(|id| id.to_string()).collect()
     }
 
-    /// #4486: with `LAMP_FACE_REFOUND` on, a new near id is asked at once,
+    /// #4486: with `PAI_FACE_REFOUND` on, a new near id is asked at once,
     /// inside the two seconds.
     #[test]
     fn a_refound_near_id_is_recognised_at_once() {
@@ -3949,7 +3946,7 @@ mod tests {
         assert_eq!(printed.front().map(String::as_str), Some("f1"));
     }
 
-    /// #4486: with `LAMP_FACE_REFOUND` off, a new near id waits the two
+    /// #4486: with `PAI_FACE_REFOUND` off, a new near id waits the two
     /// seconds as before.
     #[test]
     fn with_refound_off_a_new_near_id_waits_the_two_seconds() {
@@ -4163,7 +4160,7 @@ mod tests {
 
     /// #7424: a seated person's print flickers under `HOLD_LIKENESS` (0.12
     /// after 0.71, lamp-74ff 16 Nov) on their own unbroken passing id. With
-    /// `LAMP_FACE_KNOWN_ON_ID` on, held; off, let go as before. Another id, a
+    /// `PAI_FACE_KNOWN_ON_ID` on, held; off, let go as before. Another id, a
     /// broken id, a person no longer kept or the hold's end still let go.
     #[test]
     fn a_low_print_on_their_unbroken_id_keeps_the_held_name_with_the_switch() {
@@ -4218,7 +4215,7 @@ mod tests {
         assert!(!held.keeps_print(then, Some(0.12), Some("f3")));
     }
 
-    /// The Reviewer-lead's P2 on #9622: with `LAMP_EYES_NPU`'s `,print` on,
+    /// The Reviewer-lead's P2 on #9622: with `PAI_EYES_NPU`'s `,print` on,
     /// the border guards every likeness a check decides by: each person's,
     /// and after a gap the held face's last print's too.
     #[test]
@@ -4401,7 +4398,7 @@ mod tests {
         assert!(printed.keeps_unprinted(then, true, Some("f4")));
     }
 
-    /// LAMP_FACE_REFOUND on in the product beside the known hold: a followed
+    /// PAI_FACE_REFOUND on in the product beside the known hold: a followed
     /// id always comes after a look with a near face but not the match's id,
     /// so main.rs's order (`looked`, `follow`, `printed`, `keeps_print`,
     /// `carry`) has the gap's print decide first (#5546). Someone else on
@@ -4949,7 +4946,7 @@ mod tests {
         assert!(!held.keeps(start + RECOGNISE_EVERY));
     }
 
-    /// #4493: `LAMP_FACE_KNOWN_HOLD=on` holds the known person through one
+    /// #4493: `PAI_FACE_KNOWN_HOLD=on` holds the known person through one
     /// missed check. With the hold off the match expires at once.
     #[test]
     fn a_known_hold_keeps_one_missed_check() {
@@ -5905,7 +5902,7 @@ mod tests {
             let path = file(&format!("kept-{day}"));
             std::fs::write(&path, text).unwrap();
             std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
-            // With memory's stable ids on, as `LAMP_MEMORY_STABLE_ID=on` has it.
+            // With memory's stable ids on, as `PAI_MEMORY_STABLE_ID=on` has it.
             let people = People::open(path)
                 .unwrap_or_else(|error| panic!("{day}: {error:?}"))
                 .with_stable_ids(true);
@@ -5948,13 +5945,12 @@ mod tests {
 
     /// Writes this build's people file, with two people (one with two
     /// prints), one's yes to being named to others, their memory ids and a
-    /// day of familiarity scored, to the path in `LAMP_EYES_PEOPLE_FIXTURE`.
+    /// day of familiarity scored, to the path in `PAI_EYES_PEOPLE_FIXTURE`.
     /// Run by hand when the file's shape changes, keeping the ones kept.
     #[test]
-    #[ignore = "writes a people fixture: run by hand with LAMP_EYES_PEOPLE_FIXTURE set"]
+    #[ignore = "writes a people fixture: run by hand with PAI_EYES_PEOPLE_FIXTURE set"]
     fn write_a_people_fixture() {
-        let target =
-            std::env::var_os("LAMP_EYES_PEOPLE_FIXTURE").expect("LAMP_EYES_PEOPLE_FIXTURE");
+        let target = pai_env::var_os("PAI_EYES_PEOPLE_FIXTURE").expect("PAI_EYES_PEOPLE_FIXTURE");
         let path = file("fixture");
         let mut people = People::open(path.clone()).unwrap().with_stable_ids(true);
         people
@@ -7289,7 +7285,7 @@ mod tests {
         assert_eq!(std::fs::read_dir(&elsewhere).unwrap().count(), 0);
     }
 
-    /// #2176 row 3: with `LAMP_MEMORY_STABLE_ID=on`, a person keeps one
+    /// #2176 row 3: with `PAI_MEMORY_STABLE_ID=on`, a person keeps one
     /// memory id from their first remembering, through a later one and a
     /// rename (A to B carries A's id), and the known file has it on the line
     /// after the name.
@@ -7604,7 +7600,7 @@ mod tests {
     }
 
     /// The plan's T3 (the owner's call on #7933, 20 Nov 01:55): with
-    /// `LAMP_FACE_STICKY`, a match, misses, a print under 0.30 on the same
+    /// `PAI_FACE_STICKY`, a match, misses, a print under 0.30 on the same
     /// id, then 10 s with no face, then a match: the name holds throughout.
     /// No face for 31 s clears it; so does a print on a new id. Off, today's
     /// hold: a print under 0.30 lets go.
@@ -7695,7 +7691,7 @@ mod tests {
 
     /// lamp-74ff, 19 Nov at lunch: its one enrolled user ate with his hands
     /// over his face, a face on his id the whole time and matched in none of
-    /// about 230 looks. With `LAMP_FACE_STICKY` each look of his face on its
+    /// about 230 looks. With `PAI_FACE_STICKY` each look of his face on its
     /// id renews the hold, so the name stays all meal; only nobody near for
     /// [`STICKY_HOLD`] ends it.
     #[test]
@@ -7824,7 +7820,7 @@ mod tests {
         );
     }
 
-    /// With a name held under `LAMP_FACE_STICKY`, a newly seen near face (a
+    /// With a name held under `PAI_FACE_STICKY`, a newly seen near face (a
     /// new id, or a box jump over a third of its width) is checked on the
     /// next look, outside the 2 s cadence; a steady box asks for no extra
     /// print. It only speeds recognition and agrees with T3: the print on a
@@ -7957,7 +7953,7 @@ mod tests {
         });
         assert_eq!(
             line,
-            "lamp-eyes: recognition best 0.341 height 0.200 (near at 0.1, same at 0.363) second 0.120 eyes 14.2 px turned -12 deg score 0.91 print 152 ms path held"
+            "pai-eyes: recognition best 0.341 height 0.200 (near at 0.1, same at 0.363) second 0.120 eyes 14.2 px turned -12 deg score 0.91 print 152 ms path held"
         );
         let none = recognition_told(&RecognitionMeasures::default());
         assert!(
@@ -7969,7 +7965,7 @@ mod tests {
             assert!(
                 word.parse::<f32>().is_ok()
                     || [
-                        "lamp-eyes:",
+                        "pai-eyes:",
                         "recognition",
                         "best",
                         "height",
@@ -8062,11 +8058,11 @@ mod tests {
         std::fs::remove_dir_all(known.parent().unwrap()).unwrap();
     }
 
-    /// One check with a print, as lamp-eyes' loop runs it while `held_name`
-    /// is held under `LAMP_FACE_STICKY`: the near face (passing id, box
+    /// One check with a print, as pai-eyes' loop runs it while `held_name`
+    /// is held under `PAI_FACE_STICKY`: the near face (passing id, box
     /// centre, width) and its detector `score`, the match `found`, the held
     /// person's likeness, whether it was a T7 rematch, `score_on`
-    /// (`LAMP_FACE_TAKEOVER_SCORE`) and the sitter check. The name it names
+    /// (`PAI_FACE_TAKEOVER_SCORE`) and the sitter check. The name it names
     /// ("" for nobody).
     #[allow(clippy::too_many_arguments)]
     fn row5_check(
@@ -8122,7 +8118,7 @@ mod tests {
     /// on f42, her lower face covered, the detector losing it and finding it
     /// again in the same place as f43, f44, f46, each print matching Bea at
     /// 0.36 to 0.50 with a detector score of 0.60 to 0.72. With
-    /// LAMP_FACE_FOLLOW_NEAR_NEW_ID and LAMP_FACE_TAKEOVER_SCORE on, Ann
+    /// PAI_FACE_FOLLOW_NEAR_NEW_ID and PAI_FACE_TAKEOVER_SCORE on, Ann
     /// stays named throughout, past 30 s; with both off (the product today), Bea is
     /// named on the first print, on its new id; with only the follow on, Bea
     /// takes the name on two looks within 4 s.
@@ -8226,7 +8222,7 @@ mod tests {
     }
 
     /// A T7 rematch of another enrolled person on the held face never counts
-    /// toward T4's two looks, whatever LAMP_FACE_TAKEOVER_SCORE; with it on,
+    /// toward T4's two looks, whatever PAI_FACE_TAKEOVER_SCORE; with it on,
     /// a look under `TAKEOVER_SCORE` or with no score doesn't either.
     #[test]
     fn a_rematch_never_counts_as_a_takeover_look() {
@@ -8310,7 +8306,7 @@ mod tests {
         );
         assert_eq!(
             rematch_refused_told(0.356, true),
-            "lamp-eyes: matched again at 0.356 to another than the one held: not taken (sticky T7), the one held stays"
+            "pai-eyes: matched again at 0.356 to another than the one held: not taken (sticky T7), the one held stays"
         );
         assert!(rematch_refused_told(0.356, false).ends_with("the hold lets go"));
         assert!(!rematch_refused_told(0.356, true).contains("Bea"));
@@ -8385,7 +8381,7 @@ mod tests {
         );
     }
 
-    /// LAMP_FACE_FOLLOW_NEAR_NEW_ID follows a new id only near the held
+    /// PAI_FACE_FOLLOW_NEAR_NEW_ID follows a new id only near the held
     /// face's last box, as the only near face, with the sitter not standing
     /// up, within the sticky hold; off, never.
     #[test]
@@ -8432,7 +8428,7 @@ mod tests {
         );
     }
 
-    /// `LAMP_SESSION_PERSON` (the memory owner's choice "B with 5s", 23 Nov):
+    /// `PAI_SESSION_PERSON` (the memory owner's choice "B with 5s", 23 Nov):
     /// a new near id follows only within [`FOLLOW_GAP`] of the held face's
     /// last sighting: 0.2, 1, 3 and 5 s follow; 5.1 and 10 s don't. Off, any
     /// gap within the sticky hold follows, as before.

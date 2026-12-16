@@ -1,5 +1,7 @@
 # Local operator kit for the setup walk
 
+> The updater `lamp-update` keeps its original program name, paths and settings.
+
 `tools/setup-walk-trial.sh` prepares the pinned Eyes/Cloud/Voice build for the
 owner-approved, default-off trial described in
 [setup-required-face-trial.md](setup-required-face-trial.md). It is run by the
@@ -13,8 +15,8 @@ Use an absolute bundle directory containing exactly the required inputs:
 | File | Required contents |
 | --- | --- |
 | `BUILD_HEAD` | The actual authorized source commit, 40 lowercase hex characters. |
-| `SHA256SUMS` | Exactly three ordinary `sha256sum` lines, for `lamp-voice`, `lamp-eyes` and `lamp-cloud`. |
-| `lamp-voice`, `lamp-eyes`, `lamp-cloud` | The gate-passing Linux binaries, with source provenance as below. |
+| `SHA256SUMS` | Exactly three ordinary `sha256sum` lines, for `pai-voice`, `pai-eyes` and `pai-cloud`. |
+| `pai-voice`, `pai-eyes`, `pai-cloud` | The gate-passing Linux binaries, with source provenance as below. |
 
 The operator verifies the build provenance, passing gates and authorization
 before supplying the bundle. For this trial, the first builder's 29 November
@@ -42,7 +44,7 @@ The only accepted `ExecStopPost` is the product's single exit-note hook on each
 of Eyes, Cloud and Voice, installed by `lamp-update` in `exit-note.conf`:
 
 ```ini
-ExecStopPost=-+/opt/lampOS/cloud/current/lamp-cloud exit-note %n
+ExecStopPost=-+/opt/pai/cloud/current/pai-cloud exit-note %n
 ```
 
 Preflight requires `NeedDaemonReload=no` before using unit text. It checks that
@@ -56,7 +58,7 @@ Other paths, arguments, unit names, prefixes, resets, extra commands or mismatch
 loaded/file views are refused before a stop or `PREPARED`/`BACKUP_COMPLETE` marker.
 The catalog retains `.stop-post`, `.stop-post-ex` and `.need-daemon-reload` for
 each unit, alongside its disk definition. This deadline is not measured service
-startup or interaction latency. An existing environment-only `LAMP_SIMPLE_CALL=on` drop-in is
+startup or interaction latency. An existing environment-only `PAI_SIMPLE_CALL=on` drop-in is
 accepted and preserved; it does not replace the required onboarding/camera gates.
 
 Voice also needs one flag-free typed `ExecStartEx` command, one disk `ExecStart`,
@@ -67,14 +69,14 @@ controls. Missing, `VadOnly`, unknown, duplicate or conflicting policies fail
 preflight, as do unavailable typed evidence and unreviewed complex arguments.
 The only accepted expansion is `${INVOCATION_ID}` in the product session path.
 These refusals precede `PREPARED`, service stops and `BACKUP_COMPLETE`. The
-catalog keeps the raw `lamp-voice.service.exec-start-ex` and selected
-`lamp-voice.service.turn-taking`. The extra read has a five-second deadline;
+catalog keeps the raw `pai-voice.service.exec-start-ex` and selected
+`pai-voice.service.turn-taking`. The extra read has a five-second deadline;
 this is not a measured device latency result and changes no runtime default.
 
 The existing product setup must be
-complete (`/var/lib/lampos-setup/done`). Voice must already have its usual
+complete (`/var/lib/pai-setup/done`). Voice must already have its usual
 onboarding and camera-permission gates. Cloud needs its existing
-`LAMP_CLOUD=on` and `StateDirectory=lampos-cloud`.
+`PAI_CLOUD=on` and `StateDirectory=pai-cloud`.
 The updated Cloud adapter advertises the six steps and forwards their asked and
 ended events; retaining an old Cloud binary would omit that part of the walk.
 Models, camera configuration, service
@@ -89,18 +91,18 @@ For example, after creating the private parent and placing the reviewed bundle:
 ```sh
 sudo bash /absolute/reviewed/setup-walk-trial.sh apply \
   --bundle /absolute/reviewed-bundle \
-  --state /var/lib/lampos-trials/setup-walk-unique
+  --state /var/lib/pai-trials/setup-walk-unique
 ```
 
 The script records all three prior active states and effective unit definitions,
 stops Voice, Cloud and then Eyes, and copies these quiescent paths before any switch,
 binary binding or restart:
 
-- `/var/lib/lampos-setup` — the installed setup service's actual durable state;
-- `/var/lib/lampos-eyes` — legacy gallery, v2 sidecar and other persistent Eyes state;
-- `/var/lib/lampOS/voice/onboarding` — progress, mailboxes and required-face checkpoint;
-- `/etc/lampOS/person` and `/etc/lampOS/setup` — optional name and setup configuration.
-- `/var/lib/lampos-cloud/onboarding-done` and `/var/lib/lampos-cloud/onboarding-step` — only Cloud's two setup delivery markers.
+- `/var/lib/pai-setup` — the installed setup service's actual durable state;
+- `/var/lib/pai-eyes` — legacy gallery, v2 sidecar and other persistent Eyes state;
+- `/var/lib/pai/voice/onboarding` — progress, mailboxes and required-face checkpoint;
+- `/etc/pai/person` and `/etc/pai/setup` — optional name and setup configuration.
+- `/var/lib/pai-cloud/onboarding-done` and `/var/lib/pai-cloud/onboarding-step` — only Cloud's two setup delivery markers.
 
 An absent directory or marker file is recorded as absent. Cloud's other state,
 including a rotated broker credential, remains in place. The backup, copied kit, supplied
@@ -110,7 +112,7 @@ copies of the initial state plus a 256 MiB reserve; monitor additional trial
 logs separately.
 
 Only three uniquely named `zz-setup-walk-<run-id>.conf` files are added under
-`/run/systemd/system/<service>.d/`. Eyes and Voice enable `LAMP_ONBOARDING_WALK_V2=on`;
+`/run/systemd/system/<service>.d/`. Eyes and Voice enable `PAI_ONBOARDING_WALK_V2=on`;
 Cloud reads the resulting Voice heartbeat and needs no additional walk switch.
 Each binds its pinned binary over the existing executable **inside that
 service's mount namespace**. No `ExecStart` override is used, so its arguments,
@@ -129,8 +131,8 @@ trial protocol for consent, cases and observations.
 The exact one-command restore is printed on apply:
 
 ```sh
-sudo bash /var/lib/lampos-trials/setup-walk-unique/kit.sh restore \
-  --state /var/lib/lampos-trials/setup-walk-unique
+sudo bash /var/lib/pai-trials/setup-walk-unique/kit.sh restore \
+  --state /var/lib/pai-trials/setup-walk-unique
 ```
 
 Restore uses the exact retained kit version, stops all three writers, retains

@@ -31,7 +31,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args().skip(1);
     let command = args
         .next()
-        .ok_or("usage: lamp-tasks serve [--enable ...] | request --socket ABS | skill list | skill call NAME [JSON]")?;
+        .ok_or("usage: pai-tasks serve [--enable ...] | request --socket ABS | skill list | skill call NAME [JSON]")?;
     if command == "request" {
         if args.next().as_deref() != Some("--socket") {
             return Err("request requires --socket ABS".into());
@@ -266,10 +266,10 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
 
 fn main() {
     // The skill-start launcher (#7133): lamp-update's root-owned copy of
-    // this binary at `skill_start::LAUNCHER`, or `lamp-tasks skill-start`.
-    // It asks lamp-tasks for a gateway run's start and becomes its fence.
+    // this binary at `skill_start::LAUNCHER`, or `pai-tasks skill-start`.
+    // It asks pai-tasks for a gateway run's start and becomes its fence.
     // First, before any argument is read: from the launcher's own program
-    // it is the launcher whatever argv says, never lamp-tasks' commands.
+    // it is the launcher whatever argv says, never pai-tasks' commands.
     let argv: Vec<std::ffi::OsString> = std::env::args_os().collect();
     if let Some(args) =
         pai_tasks::skill_start::launcher_args(pai_tasks::skill_start::exe_is_launcher(), &argv)
@@ -278,7 +278,7 @@ fn main() {
         eprintln!("skill-start: {why}");
         std::process::exit(status);
     }
-    // `lamp-tasks skill ...` (#5978): the lamp's own Hermes calling the
+    // `pai-tasks skill ...` (#5978): the lamp's own Hermes calling the
     // lamp's skill tools. A short client, one JSON line out, no service.
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.first().map(String::as_str) == Some("skill") {
@@ -289,19 +289,19 @@ fn main() {
         println!("{line}");
         std::process::exit(status);
     }
-    // `lamp-tasks make-try-fence` (#8157): a made skill's tried run,
-    // started by lamp-tasks itself; the grant on stdin, then the fence.
+    // `pai-tasks make-try-fence` (#8157): a made skill's tried run,
+    // started by pai-tasks itself; the grant on stdin, then the fence.
     if args.first().map(String::as_str) == Some(pai_tasks::make_try::FENCE_ARG) {
         let (status, why) = pai_tasks::make_try::fence_main();
-        eprintln!("lamp-tasks make-try-fence: {why}");
+        eprintln!("pai-tasks make-try-fence: {why}");
         std::process::exit(status);
     }
-    // `lamp-tasks net-relay ...` (#6306): inside a skill run's own network
+    // `pai-tasks net-relay ...` (#6306): inside a skill run's own network
     // namespace, started by its namespace script before Hermes; the run's
-    // model calls on 127.0.0.1:7741 piped to lamp-tasks' bridge socket.
+    // model calls on 127.0.0.1:7741 piped to pai-tasks' bridge socket.
     if args.first().map(String::as_str) == Some("net-relay") {
         if let Err(error) = pai_tasks::net_bridge::relay_main(&args[1..]) {
-            eprintln!("lamp-tasks net-relay: {error}");
+            eprintln!("pai-tasks net-relay: {error}");
             std::process::exit(1);
         }
         std::process::exit(0);
@@ -323,7 +323,7 @@ fn main() {
             .spawn(move || {
                 // Test seam (debug builds only): a writer that is slow to run.
                 #[cfg(debug_assertions)]
-                if let Some(ms) = std::env::var("LAMP_TASKS_TEST_SLOW_EXIT_REPORT_MS")
+                if let Some(ms) = pai_env::var("PAI_TASKS_TEST_SLOW_EXIT_REPORT_MS")
                     .ok()
                     .and_then(|ms| ms.parse().ok())
                 {

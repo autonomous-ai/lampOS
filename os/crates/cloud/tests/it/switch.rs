@@ -1,4 +1,4 @@
-//! `lamp-cloud` is off unless `LAMP_CLOUD=on` (the reviewer on #1418): the
+//! `pai-cloud` is off unless `PAI_CLOUD=on` (the reviewer on #1418): the
 //! binary itself, with a complete account aimed at a local listener, says
 //! it is off and connects nowhere without the switch, and connects with it.
 //! The product's unit turns it on (#1815), and stops V1's `os-server` only as
@@ -9,9 +9,9 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
-const BIN: &str = env!("CARGO_BIN_EXE_lamp-cloud");
-const UNIT: &str = include_str!("../../../../deploy/product/lamp-cloud.service");
-const TMPFILES: &str = include_str!("../../../../deploy/product/lampos.conf");
+const BIN: &str = env!("CARGO_BIN_EXE_pai-cloud");
+const UNIT: &str = include_str!("../../../../deploy/product/pai-cloud.service");
+const TMPFILES: &str = include_str!("../../../../deploy/product/pai.conf");
 
 /// A `CREDENTIALS_DIRECTORY` as the unit's `LoadCredential=` makes it, with
 /// the broker at `port` on this host. No backend base, so no ping is made.
@@ -35,13 +35,13 @@ fn spawn(credentials: &Path, switch: Option<&str>) -> Child {
     command
         .env("CREDENTIALS_DIRECTORY", credentials)
         .env_remove("STATE_DIRECTORY")
-        .env_remove("LAMP_CLOUD")
-        .env_remove("LAMP_BUS_ROOT")
+        .env_remove("PAI_CLOUD")
+        .env_remove("PAI_BUS_ROOT")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::piped());
     if let Some(value) = switch {
-        command.env("LAMP_CLOUD", value);
+        command.env("PAI_CLOUD", value);
     }
     command.spawn().unwrap()
 }
@@ -94,10 +94,7 @@ fn without_the_switch_it_says_so_and_connects_nowhere() {
         let status =
             status.unwrap_or_else(|| panic!("{switch:?}: still running after 10 s: {said}"));
         assert!(status.success(), "{switch:?}: {status:?}");
-        assert_eq!(
-            said, "lamp-cloud: off: LAMP_CLOUD is not on\n",
-            "{switch:?}"
-        );
+        assert_eq!(said, "pai-cloud: off: PAI_CLOUD is not on\n", "{switch:?}");
     }
     assert!(!connected(&listener, Duration::from_millis(300)));
     let _ = std::fs::remove_dir_all(dir);
@@ -132,11 +129,11 @@ fn the_product_unit_is_on_and_stops_v1s_os_server_only_as_it_really_starts() {
         .filter(|line| !line.starts_with('#'))
         .collect();
     for line in [
-        "Environment=LAMP_CLOUD=on",
-        "PartOf=lampos.target",
-        "WantedBy=lampos.target",
-        "ConditionPathExists=/var/lib/lampos-setup/done",
-        "ConditionPathExists=/etc/lampOS/setup/backend.json",
+        "Environment=PAI_CLOUD=on",
+        "PartOf=pai.target",
+        "WantedBy=pai.target",
+        "ConditionPathExists=/var/lib/pai-setup/done",
+        "ConditionPathExists=/etc/pai/setup/backend.json",
         // V1's os-server holds the same client id: stopped as root, only
         // once the conditions have held, and a lamp without it goes on.
         "ExecStartPre=-+/usr/bin/systemctl stop os-server.service",
@@ -144,13 +141,13 @@ fn the_product_unit_is_on_and_stops_v1s_os_server_only_as_it_really_starts() {
         assert!(lines.contains(&line), "{line}");
     }
     // Never Conflicts=: its stop is queued before the conditions are
-    // checked, so a lamp-cloud skipped for want of setup's account would
+    // checked, so a pai-cloud skipped for want of setup's account would
     // still stop os-server (the reviewer on #1909; the rule of #1418).
     assert!(
         !lines.iter().any(|line| line.starts_with("Conflicts=")),
-        "a skipped lamp-cloud would stop os-server"
+        "a skipped pai-cloud would stop os-server"
     );
-    assert!(UNIT.contains("systemctl mask lamp-cloud"));
+    assert!(UNIT.contains("systemctl mask pai-cloud"));
 }
 
 #[test]
@@ -164,13 +161,13 @@ fn lamp_4aces_cloud_on_writes_the_units_whole_drop_in() {
         .expect("cloud-on.sh writes the drop-in");
     assert!(
         line.contains(
-            r"[Unit]\nConflicts=os-server.service\n[Service]\nEnvironment=LAMP_CLOUD=on\n"
+            r"[Unit]\nConflicts=os-server.service\n[Service]\nEnvironment=PAI_CLOUD=on\n"
         ),
         "{line}"
     );
 }
 
-/// Reviewer-lead's P3 on #2273: the photo folder lamp-cloud's unit may
+/// Reviewer-lead's P3 on #2273: the photo folder pai-cloud's unit may
 /// write is the one the product's tmpfiles makes at boot, `lampos`'s at
 /// 0700 as the eyes require, and no unit's own runtime folder.
 #[test]
@@ -180,20 +177,17 @@ fn the_photo_folder_the_unit_may_write_is_the_one_made_at_boot() {
         .filter_map(|line| line.strip_prefix("ReadWritePaths="))
         .flat_map(str::split_whitespace)
         .collect();
-    assert!(writable.contains(&"-/run/lampos-photos"), "{writable:?}");
+    assert!(writable.contains(&"-/run/pai-photos"), "{writable:?}");
     let made: Vec<Vec<&str>> = TMPFILES
         .lines()
         .map(|line| line.split_whitespace().collect::<Vec<_>>())
-        .filter(|fields| fields.get(1) == Some(&"/run/lampos-photos"))
+        .filter(|fields| fields.get(1) == Some(&"/run/pai-photos"))
         .collect();
-    assert_eq!(
-        made,
-        [["d", "/run/lampos-photos", "0700", "lampos", "lampos", "-"]]
-    );
-    assert!(!UNIT.contains("RuntimeDirectory=lampos-photos"));
+    assert_eq!(made, [["d", "/run/pai-photos", "0700", "pai", "pai", "-"]]);
+    assert!(!UNIT.contains("RuntimeDirectory=pai-photos"));
 }
 
-/// #7659: the attachments folder lamp-cloud's unit may write is the one the
+/// #7659: the attachments folder pai-cloud's unit may write is the one the
 /// product's tmpfiles makes at boot (tmpfs, `lampos`'s at 0700), the one
 /// `pai_msgs::AttachRef::DIR` names, and no unit's own runtime folder.
 #[test]
@@ -203,50 +197,40 @@ fn the_attachments_folder_the_unit_may_write_is_the_one_made_at_boot() {
         .filter_map(|line| line.strip_prefix("ReadWritePaths="))
         .flat_map(str::split_whitespace)
         .collect();
-    assert_eq!(pai_msgs::AttachRef::DIR, "/run/lampos-attachments");
-    assert!(
-        writable.contains(&"-/run/lampos-attachments"),
-        "{writable:?}"
-    );
+    assert_eq!(pai_msgs::AttachRef::DIR, "/run/pai-attachments");
+    assert!(writable.contains(&"-/run/pai-attachments"), "{writable:?}");
     let made: Vec<Vec<&str>> = TMPFILES
         .lines()
         .map(|line| line.split_whitespace().collect::<Vec<_>>())
-        .filter(|fields| fields.get(1) == Some(&"/run/lampos-attachments"))
+        .filter(|fields| fields.get(1) == Some(&"/run/pai-attachments"))
         .collect();
     assert_eq!(
         made,
-        [[
-            "d",
-            "/run/lampos-attachments",
-            "0700",
-            "lampos",
-            "lampos",
-            "-"
-        ]]
+        [["d", "/run/pai-attachments", "0700", "pai", "pai", "-"]]
     );
-    assert!(!UNIT.contains("RuntimeDirectory=lampos-attachments"));
+    assert!(!UNIT.contains("RuntimeDirectory=pai-attachments"));
     // Off unless set: the product's unit doesn't turn it on.
-    assert!(!UNIT.contains("LAMP_ATTACHMENTS"));
+    assert!(!UNIT.contains("PAI_ATTACHMENTS"));
 }
 
 /// The product unit may reach the skills runtime directory.
-/// mode from the app, where lamp-skills' unit makes it (its runtime folder,
+/// mode from the app, where pai-skills' unit makes it (its runtime folder,
 /// given as its `--tools-dir`); a lamp without it still starts (`-`).
 #[test]
 fn the_unit_may_reach_lamp_skills_call_socket_where_lamp_skills_makes_it() {
-    const SKILLS: &str = include_str!("../../../../deploy/product/lamp-skills.service");
+    const SKILLS: &str = include_str!("../../../../deploy/product/pai-skills.service");
     let writable: Vec<&str> = UNIT
         .lines()
         .filter_map(|line| line.strip_prefix("ReadWritePaths="))
         .flat_map(str::split_whitespace)
         .collect();
-    assert!(writable.contains(&"-/run/lampos-skills"), "{writable:?}");
-    assert!(SKILLS.contains("RuntimeDirectory=lampos-skills\n"));
-    assert!(SKILLS.contains("--tools-dir /run/lampos-skills "));
+    assert!(writable.contains(&"-/run/pai-skills"), "{writable:?}");
+    assert!(SKILLS.contains("RuntimeDirectory=pai-skills\n"));
+    assert!(SKILLS.contains("--tools-dir /run/pai-skills "));
 }
 
-/// #2813: lamp-cloud's unit may reach lamp-voice's app-make socket, in the
-/// folder lamp-voice makes for it; a lamp without it still starts (`-`).
+/// #2813: pai-cloud's unit may reach pai-voice's app-make socket, in the
+/// folder pai-voice makes for it; a lamp without it still starts (`-`).
 #[test]
 fn the_unit_may_reach_lamp_voices_app_make_socket() {
     let writable: Vec<&str> = UNIT
@@ -254,14 +238,14 @@ fn the_unit_may_reach_lamp_voices_app_make_socket() {
         .filter_map(|line| line.strip_prefix("ReadWritePaths="))
         .flat_map(str::split_whitespace)
         .collect();
-    assert!(writable.contains(&"-/run/lampos-app-make"), "{writable:?}");
+    assert!(writable.contains(&"-/run/pai-app-make"), "{writable:?}");
     assert_eq!(
         std::path::Path::new(pai_cloud::make_skill::SOCKET).parent(),
-        Some(std::path::Path::new("/run/lampos-app-make"))
+        Some(std::path::Path::new("/run/pai-app-make"))
     );
 }
 
-/// Reviewer-lead's P3 on #6132: lamp-cloud's unit may reach lamp-voice's say
+/// Reviewer-lead's P3 on #6132: pai-cloud's unit may reach pai-voice's say
 /// socket for the onboarding pages' line; a lamp without it still starts (`-`).
 #[test]
 fn the_unit_may_reach_lamp_voices_say_socket() {
@@ -270,10 +254,10 @@ fn the_unit_may_reach_lamp_voices_say_socket() {
         .filter_map(|line| line.strip_prefix("ReadWritePaths="))
         .flat_map(str::split_whitespace)
         .collect();
-    assert!(writable.contains(&"-/run/lampos-say"), "{writable:?}");
+    assert!(writable.contains(&"-/run/pai-say"), "{writable:?}");
 }
 
-/// #7956 (the first builder, 17:35): lamp-cloud puts an install's package in the apps' staging folder, which
+/// #7956 (the first builder, 17:35): pai-cloud puts an install's package in the apps' staging folder, which
 /// `ProtectSystem=strict` made read-only for it (os error 30); the entry is optional (`-`), so a lamp without
 /// the folder still starts.
 #[test]
@@ -284,21 +268,21 @@ fn the_unit_may_write_the_apps_staging_folder_and_starts_without_it() {
         .flat_map(str::split_whitespace)
         .collect();
     assert!(
-        writable.contains(&"-/var/lib/lampos-apps-staging"),
+        writable.contains(&"-/var/lib/pai-apps-staging"),
         "{writable:?}"
     );
     assert!(
-        !writable.contains(&"/var/lib/lampos-apps-staging"),
+        !writable.contains(&"/var/lib/pai-apps-staging"),
         "a plain entry fails the unit's namespace where the folder is missing"
     );
 }
 
-/// A8 (#6852): the app's removal reaches memory. lamp-cloud's unit names
-/// memory's narrow socket where memory's unit opens it, for lamp-cloud's own
+/// A8 (#6852): the app's removal reaches memory. pai-cloud's unit names
+/// memory's narrow socket where memory's unit opens it, for pai-cloud's own
 /// group.
 #[test]
 fn the_unit_names_memorys_forget_socket_for_its_own_group() {
-    const MEMORY: &str = include_str!("../../../../deploy/product/lamp-memory.service");
+    const MEMORY: &str = include_str!("../../../../deploy/product/pai-memory.service");
     let flag = |name: &str| {
         let start = MEMORY
             .lines()
@@ -317,8 +301,8 @@ fn the_unit_names_memorys_forget_socket_for_its_own_group() {
     let group = flag("--forget-group").unwrap();
     assert!(UNIT.lines().any(|line| line == format!("Group={group}")));
     let eyes = pai_cloud::faces::Eyes::from(|name| match name {
-        "LAMP_EYES_WHO_SOCKET" => Some("/run/lampos-eyes/who.sock".to_owned()),
-        "LAMP_MEMORY_FORGET_SOCKET" => Some(socket.clone()),
+        "PAI_EYES_WHO_SOCKET" => Some("/run/pai-eyes/who.sock".to_owned()),
+        "PAI_MEMORY_FORGET_SOCKET" => Some(socket.clone()),
         _ => None,
     })
     .unwrap();

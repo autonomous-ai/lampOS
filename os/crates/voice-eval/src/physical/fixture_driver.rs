@@ -143,11 +143,11 @@ impl ClockedFixture {
             .ok_or_else(|| invalid("missing local evaluator command"))?;
         let executable_path = Path::new(executable);
         if !executable_path.is_absolute()
-            || executable_path.file_name().and_then(|name| name.to_str()) != Some("lamp-voice-eval")
+            || executable_path.file_name().and_then(|name| name.to_str()) != Some("pai-voice-eval")
             || command.get(1).map(String::as_str) != Some("lamp-session")
         {
             return Err(invalid(
-                "fixture stepping requires a direct local lamp-voice-eval lamp-session command",
+                "fixture stepping requires a direct local pai-voice-eval lamp-session command",
             ));
         }
         let mut runtime = None;
@@ -553,10 +553,10 @@ mod tests {
     fn config() -> PhysicalConfig {
         PhysicalConfig {
             lamp_command: [
-                "/unused/lamp-voice-eval",
+                "/unused/pai-voice-eval",
                 "lamp-session",
                 "--runtime",
-                "/unused/lamp-voice-eval",
+                "/unused/pai-voice-eval",
                 "--runtime-prefix-arg",
                 "fake-lamp-voice",
                 "--runtime-prefix-arg",
@@ -649,7 +649,7 @@ mod tests {
         recorded.room_recorder = Some(vec!["/unused/recorder".into()]);
         assert!(fixture.configure(&mut recorded).is_err());
         let mut mismatched = config();
-        mismatched.lamp_command[3] = "/unused/lamp-voice".into();
+        mismatched.lamp_command[3] = "/unused/pai-voice".into();
         assert!(fixture.configure(&mut mismatched).is_err());
         assert!(!fixture.configured);
     }

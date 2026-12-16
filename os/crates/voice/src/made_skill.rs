@@ -1,5 +1,5 @@
 //! A skill made by voice (#1685, "An owner makes their own skill"), off
-//! unless `LAMP_MAKE_SKILL=on`: "Lamp, make me a skill that dims the light
+//! unless `PAI_MAKE_SKILL=on`: "Lamp, make me a skill that dims the light
 //! at 10 pm". The model calls [`MAKE`] with the person's request, and the
 //! lamp's own model writes it ([`crate::make_skill_local`]): the [`brief`],
 //! fixed words that carry the skill format and what a made skill may use,
@@ -9,13 +9,13 @@
 //! When the model's answer comes back, its two files are taken from it ([`files`]), held to
 //! what a made skill may use ([`capped`]), marked `made: here` and by its
 //! [`Maker`] (`made_by: voice` or `made_by: app`), and checked
-//! and packed by `lamp-skills pack` (#1698), the checker an install uses.
+//! and packed by `pai-skills pack` (#1698), the checker an install uses.
 //! The package is kept in the voice's own folder ([`DIRECTORY`], 0700, at
 //! most [`KEPT_MOST`]), with its SHA-256 and what it asks to use. Once
 //! kept, it goes on at once, with no spoken yes (the owner, 10 Nov: a made
 //! skill goes on with no spoken yes; the app's MAKE IT and the voice ask
 //! are the ask, #5977): [`put_on`] marks it to go on ([`goes_on`]) and asks
-//! `lamp-skills`' manage helper for that hash alone, which installs only
+//! `pai-skills`' manage helper for that hash alone, which installs only
 //! those bytes, held again to the cap, and only for a hash marked so
 //! within [`GOES_ON_WITHIN`]. The lamp then says [`on_line`], or
 //! [`not_on_line`] with why it isn't on.
@@ -37,7 +37,7 @@ use std::{
 };
 
 /// Where the coordinator reads the switch. `on` only.
-pub const ENVIRONMENT: &str = "LAMP_MAKE_SKILL";
+pub const ENVIRONMENT: &str = "PAI_MAKE_SKILL";
 /// The function the model calls for a skill to be made.
 pub const MAKE: &str = "make_skill";
 /// The most of the person's request carried in the brief, in characters
@@ -59,7 +59,7 @@ pub const MAKE: &str = "make_skill";
 /// rules, room for the system prompt to grow, 500 of it pinned
 /// (`make_skill_local::tests::the_longest_repair_and_system_prompt_fit_the_agents_make_rules`
 /// holds it). The app's MAKE IT (`crate::app_make`, held to it by
-/// lamp-cloud's own `make_skill::MOST_WORDS_CHARS`, equal by its test,
+/// pai-cloud's own `make_skill::MOST_WORDS_CHARS`, equal by its test,
 /// which `system.info` tells the app, so the app follows it with no cap of
 /// its own) and the voice's own make share it: a spoken request is far
 /// shorter.
@@ -68,7 +68,7 @@ pub const MOST_REQUEST_CHARS: usize = 7_500;
 /// never passes (a Vietnamese letter is three at most): what sizes
 /// [`MOST_BRIEF_BYTES`] and so the agent's make rules, no check of its own.
 /// Every other wire of the request is far larger: the app-make socket's
-/// line is 64 KiB, lamp-cloud's MQTT packet over 1 MiB, and the make
+/// line is 64 KiB, pai-cloud's MQTT packet over 1 MiB, and the make
 /// model's context 128k tokens, a make's session rotated fresh at 60 % of
 /// it (`pai_tasks::one_session::MAKE_FRESH_TOKENS`).
 pub const MOST_REQUEST_BYTES: usize = 4 * MOST_REQUEST_CHARS;
@@ -83,17 +83,17 @@ pub const REQUEST_TOO_LONG: &str =
 /// and one on never is.
 pub const KEPT_MOST: usize = 5;
 /// Where the product keeps them: the voice's own, 0700.
-pub const DIRECTORY: &str = "/var/lib/lampOS/voice/made-skills";
-/// The program that checks and packs them: `lamp-skills`, as the product
+pub const DIRECTORY: &str = "/var/lib/pai/voice/made-skills";
+/// The program that checks and packs them: `pai-skills`, as the product
 /// installs it.
-pub const PROGRAM: &str = "/opt/lampOS/skills/current/lamp-skills";
+pub const PROGRAM: &str = "/opt/pai/skills/current/pai-skills";
 /// The topics a made skill's first triggers read: whether the voice is
 /// talking, whether someone is at the lamp, whether a face is in view and
 /// someone stood up from the desk (`pai_skills::PRESENCE_TOPICS`,
 /// presence alone: its trigger reads no field of the faces, so never who),
-/// and the local clock (`pai_skills::LOCAL_CLOCK_TOPIC`, which lamp-skills
+/// and the local clock (`pai_skills::LOCAL_CLOCK_TOPIC`, which pai-skills
 /// makes itself). No longer a cap (#6066): a made skill may read any topic
-/// lamp-skills takes, and [`plainly`] says the triggers it knows
+/// pai-skills takes, and [`plainly`] says the triggers it knows
 /// (`SAYABLE_TOPICS`).
 pub const TOPICS: [&str; 5] = [
     pai_msgs::VoiceState::TOPIC,
@@ -106,9 +106,9 @@ pub const TOPICS: [&str; 5] = [
 const FACES_TOPIC: &str = pai_msgs::Faces::TOPIC;
 /// The eyes' word that the person at the desk stood up to leave.
 const STOOD_UP_TOPIC: &str = pai_msgs::StoodUp::TOPIC;
-/// lamp-skills' own local clock, `pai_skills::LOCAL_CLOCK_TOPIC` written
-/// out: this crate can't name it, lamp-skills depends on this one. Held
-/// equal to it by lamp-skills' own test (`tests/it/made.rs`).
+/// pai-skills' own local clock, `pai_skills::LOCAL_CLOCK_TOPIC` written
+/// out: this crate can't name it, pai-skills depends on this one. Held
+/// equal to it by pai-skills' own test (`tests/it/made.rs`).
 pub const CLOCK_TOPIC: &str = "clock/local";
 /// How long after a kept skill is marked to go on ([`goes_on`]) the manage
 /// helper still puts it on, by its own clock: the voice asks the helper
@@ -116,9 +116,9 @@ pub const CLOCK_TOPIC: &str = "clock/local";
 /// path. No person's yes is waited for (the owner, 10 Nov).
 pub const GOES_ON_WITHIN: Duration = Duration::from_secs(30);
 /// The manage helper's socket, `pai_skills::package::MANAGE_SOCKET`
-/// (lamp-skills' tests hold the two the same): root's, which puts a made
+/// (pai-skills' tests hold the two the same): root's, which puts a made
 /// skill on by its SHA-256 alone.
-pub const MANAGE_SOCKET: &str = "/run/lampos-skills-manage/manage.sock";
+pub const MANAGE_SOCKET: &str = "/run/pai-skills-manage/manage.sock";
 /// The longest the helper is waited for: its own 4 s for the skills
 /// folder, and the install, while the person waits for the answer.
 pub(crate) const PUT_ON_WAIT: Duration = Duration::from_secs(8);
@@ -130,7 +130,7 @@ pub const NOT_REACHED: &str = "the lamp's skills couldn't be reached";
 /// on, until its mark lapses and its lock wait ends
 /// (`crate::upload_skill::taken` holds the name that long).
 pub const NOT_SAID_IN_TIME: &str = "the lamp didn't say in time whether it is on";
-/// The longest `lamp-skills pack` may take.
+/// The longest `pai-skills pack` may take.
 const PACK_WITHIN: Duration = Duration::from_secs(20);
 /// The most of either file taken from an answer.
 const MOST_FILE_BYTES: usize = 8 * 1024;
@@ -159,25 +159,25 @@ pub const LEFT_OUT: &str = "left out:";
 pub const INDEX: &str = "made.json";
 
 /// The brief's first words: a task that begins with them is a skill to make.
-pub const BRIEF_HEAD: &str = "Write one lamp skill (lampOS lamp-skills)";
+pub const BRIEF_HEAD: &str = "Write one lamp skill (pai pai-skills)";
 /// What comes before the person's request in the brief.
 const REQUEST_MARK: &str = "Request: ";
 
 /// The switch for a made skill that reads a linked service to its owner
 /// alone (#5288, the first builder's ruling there, 4 Nov 20:5x): here, in
-/// `lamp-skills`, its manage helper and `lamp-services`. `on` only; off,
+/// `pai-skills`, its manage helper and `pai-services`. `on` only; off,
 /// the making model is told a skill can't use a service at all
 /// (`make_skill_local`'s system prompt) and the cap refuses one.
-pub const READS_ENVIRONMENT: &str = "LAMP_SKILL_READS";
+pub const READS_ENVIRONMENT: &str = "PAI_SKILL_READS";
 
 /// Whether a made skill may read a linked service in this process.
 pub fn reads_on() -> bool {
-    std::env::var(READS_ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(READS_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// The switch for a made skill that sends or writes on its own (#6066, the
-/// owner's lift of rule (b), 10 Nov): here, in `lamp-skills`, its manage
-/// helper and `lamp-services`. `on` only; off, the making model is told a
+/// owner's lift of rule (b), 10 Nov): here, in `pai-skills`, its manage
+/// helper and `pai-services`. `on` only; off, the making model is told a
 /// skill can't send or write, and the cap says so ([`SENDS_ON_ITS_OWN`]).
 pub const WRITES_ENVIRONMENT: &str = pai_services::skill_writes::ENVIRONMENT;
 
@@ -193,7 +193,7 @@ pub fn writes_on() -> bool {
     if let Some(on) = WRITES_HERE.with(std::cell::Cell::get) {
         return on;
     }
-    std::env::var(WRITES_ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(WRITES_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// [`writes_on`] for this test's thread alone.
@@ -204,11 +204,11 @@ pub(crate) fn set_writes_here(on: Option<bool>) {
 
 /// The switch that loosens a skill made here (the owner's ask on the Queue,
 /// #6059, 11 Nov: a made skill is the person's own): here and in
-/// `lamp-skills`' manage helper (which holds it again to [`capped`]). `on`
+/// `pai-skills`' manage helper (which holds it again to [`capped`]). `on`
 /// only; off unless set, on in the product units. On, for a skill made here alone
 /// (never one added from a file, from the Store or installed):
 ///
-/// - a `[[do]]` step, or a key of a step, `lamp-skills pack` refuses is left
+/// - a `[[do]]` step, or a key of a step, `pai-skills pack` refuses is left
 ///   out, not refused, and told ([`loosened`]); never a trigger's key;
 /// - no `most_a_day` or shared `[budget]` is added unless the request asks
 ///   for limits ([`limits_asked`]), its `[rest]` stays, and `[quiet]` only
@@ -223,10 +223,10 @@ pub(crate) fn set_writes_here(on: Option<bool>) {
 /// - a step [`plainly`] can't say is said in general words, never a send,
 ///   the camera or the microphone ([`named_exactly`]).
 ///
-/// A write's read-back and yes, the sends' bounds (`lamp-services`'
+/// A write's read-back and yes, the sends' bounds (`pai-services`'
 /// `skill_writes::PER_SKILL`, `PER_SKILL_HOUR` and `ALL_SKILLS`), privacy
 /// refusals and the code grants stay as they are.
-pub const LOOSE_ENVIRONMENT: &str = "LAMP_MADE_SKILL_LOOSE";
+pub const LOOSE_ENVIRONMENT: &str = "PAI_MADE_SKILL_LOOSE";
 
 thread_local! {
     /// [`LOOSE_ENVIRONMENT`] as a test of this thread sets it.
@@ -238,11 +238,11 @@ pub fn loose_on() -> bool {
     if let Some(on) = LOOSE_HERE.with(std::cell::Cell::get) {
         return on;
     }
-    std::env::var(LOOSE_ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(LOOSE_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// [`loose_on`] for the calling thread alone, for tests (this crate's and
-/// `lamp-skills`' own against the real check); `None` reads the
+/// `pai-skills`' own against the real check); `None` reads the
 /// environment again. The product never calls it.
 #[doc(hidden)]
 pub fn set_loose_here(on: Option<bool>) {
@@ -300,8 +300,8 @@ fn least_say_cooldown_secs() -> u64 {
 /// matched and no words kept. A trigger on `voice/heard` or `name/heard`
 /// is refused as before, switch on or off. Read by the two routes, the
 /// app's make and the manage helper ([`put_on_cap`]): set it alike in
-/// `lamp-voice` and `lamp-skills-manage@`, as the product does.
-pub const SAID_ENVIRONMENT: &str = "LAMP_MADE_SKILL_SAID";
+/// `pai-voice` and `lamp-skills-manage@`, as the product does.
+pub const SAID_ENVIRONMENT: &str = "PAI_MADE_SKILL_SAID";
 
 thread_local! {
     /// [`SAID_ENVIRONMENT`] as a test of this thread sets it.
@@ -314,11 +314,11 @@ pub fn said_on() -> bool {
     if let Some(on) = SAID_HERE.with(std::cell::Cell::get) {
         return on;
     }
-    std::env::var(SAID_ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(SAID_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// [`said_on`] for the calling thread alone, for tests (this crate's and
-/// `lamp-skills`' own against the real check); `None` reads the
+/// `pai-skills`' own against the real check); `None` reads the
 /// environment again. The product never calls it.
 #[doc(hidden)]
 pub fn set_said_here(on: Option<bool>) {
@@ -332,18 +332,18 @@ pub fn set_said_here(on: Option<bool>) {
 /// `asks = [...]`, those words, beside any step a made skill may have (a
 /// fixed write, a `do.task` for the lamp's agent, its code, the light...);
 /// [`held`] takes them ([`made_asks`]), the say-back names them, and
-/// lamp-skills loads such a skill with no trigger and no tool and lists its
+/// pai-skills loads such a skill with no trigger and no tool and lists its
 /// asks in its tools file, so the voice's heard-words path
-/// (`LAMP_SKILL_NAMED`, `crate::skill_named`) runs it by them through the
+/// (`PAI_SKILL_NAMED`, `crate::skill_named`) runs it by them through the
 /// run-now path (`crate::made_run`), every bound of its steps held. A bare
 /// `SKILL.md` uploaded from the app has its trigger phrases as its tool's
 /// `asks` too (`crate::upload_agent::files`). Off, a made skill never gives
 /// `asks` (tidied out or refused [`MADE_ASKS`]) and everything is as
 /// before. Read by both routes, the app's make, the manage helper,
-/// lamp-skills, lamp-cloud and lamp-control (each loads such a skill):
-/// set it alike in `lamp-voice`, `lamp-skills`, `lamp-skills-manage@`,
-/// `lamp-cloud` and `lamp-control`, as the product does.
-pub const ASKS_ENVIRONMENT: &str = "LAMP_MADE_SKILL_ASKS";
+/// pai-skills, pai-cloud and pai-control (each loads such a skill):
+/// set it alike in `pai-voice`, `pai-skills`, `lamp-skills-manage@`,
+/// `pai-cloud` and `pai-control`, as the product does.
+pub const ASKS_ENVIRONMENT: &str = "PAI_MADE_SKILL_ASKS";
 
 thread_local! {
     /// [`ASKS_ENVIRONMENT`] as a test of this thread sets it.
@@ -355,11 +355,11 @@ pub fn asks_on() -> bool {
     if let Some(on) = ASKS_HERE.with(std::cell::Cell::get) {
         return on;
     }
-    std::env::var(ASKS_ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(ASKS_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// [`asks_on`] for the calling thread alone, for tests (this crate's and
-/// `lamp-skills`' own against the real check); `None` reads the
+/// `pai-skills`' own against the real check); `None` reads the
 /// environment again. The product never calls it.
 #[doc(hidden)]
 pub fn set_asks_here(on: Option<bool>) {
@@ -369,15 +369,15 @@ pub fn set_asks_here(on: Option<bool>) {
 /// The switch for a made skill turned off and back on by voice (#7445: on
 /// lamp-9adf "turn off the coffee time skill" was asked "Remove coffee
 /// time?", since `make_skill` had only a remove for it): `on` only, off
-/// unless set, on in the product's `lamp-voice.service`. On, `make_skill` takes `turn_off` or
+/// unless set, on in the product's `pai-voice.service`. On, `make_skill` takes `turn_off` or
 /// `turn_on`, the name as heard, given alone, and its description tells a
 /// turn-off, a pause or a stop from a remove, so the model never reaches
 /// for the remove to turn one off (`crate::made_turn`): the owner's alone,
 /// set as the app's switch sets it, through the manage helper's own
 /// `{"off": NAME}` and `{"on": NAME}`. Off, the function's description and
 /// parameters, and every answer, are byte for byte as before. Read by the
-/// voice alone: set it in `lamp-voice`.
-pub const OFF_SAID_ENVIRONMENT: &str = "LAMP_MADE_SKILL_OFF_SAID";
+/// voice alone: set it in `pai-voice`.
+pub const OFF_SAID_ENVIRONMENT: &str = "PAI_MADE_SKILL_OFF_SAID";
 
 thread_local! {
     /// [`OFF_SAID_ENVIRONMENT`] as a test of this thread sets it.
@@ -389,7 +389,7 @@ pub fn off_said_on() -> bool {
     if let Some(on) = OFF_SAID_HERE.with(std::cell::Cell::get) {
         return on;
     }
-    std::env::var(OFF_SAID_ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(OFF_SAID_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// [`off_said_on`] for the calling thread alone, for tests; `None` reads
@@ -414,7 +414,7 @@ pub fn set_off_said_here(on: Option<bool>) {
 /// runs only when asked and never moves the body, asked again otherwise.
 /// Kept only as the name `process`'s pass list still gives the workers;
 /// nothing reads it.
-pub const UNRELATED_ENVIRONMENT: &str = "LAMP_MADE_UNRELATED_REFUSED";
+pub const UNRELATED_ENVIRONMENT: &str = "PAI_MADE_UNRELATED_REFUSED";
 
 /// Once the removed switch for the calling thread alone; the check is
 /// always on now and this does nothing. Kept for `second_provider/worker/made_line.rs`'s
@@ -518,7 +518,7 @@ fn unrelated_held() -> bool {
         .unwrap_or_else(|| crate::language::at_start().is_none());
     if !english {
         eprintln!(
-            "lamp-voice: a made skill's words were not held to the heard line: the lamp's \
+            "pai-voice: a made skill's words were not held to the heard line: the lamp's \
              language is not English"
         );
     }
@@ -762,7 +762,7 @@ fn unrelated_words(files: &Files, line: &str, request: &str) -> Option<String> {
         return None;
     }
     eprintln!(
-        "lamp-voice: a made skill's {} content words share none of the ask's {}: judged",
+        "pai-voice: a made skill's {} content words share none of the ask's {}: judged",
         words.len(),
         asked.len()
     );
@@ -907,7 +907,7 @@ fn judged_unrelated(files: &Files, request: &Asked<'_>) -> bool {
     let judged = (judge.ask)(&judge_ask(judge.line, &made));
     let refused = judged.refuses(on_judge_lost(&files.toml));
     eprintln!(
-        "lamp-voice: a made skill with no word of the ask: judge={}{}",
+        "pai-voice: a made skill with no word of the ask: judge={}{}",
         judged.journaled(),
         match refused {
             true => ": asked again, nothing kept or put on",
@@ -924,7 +924,7 @@ pub const MOST_MADE_ASKS: usize = 3;
 /// The most characters of one of a made skill's ask phrases.
 pub const MOST_MADE_ASK_CHARS: usize = 60;
 
-/// The fewest and the most words of an ask phrase, as lamp-skills takes
+/// The fewest and the most words of an ask phrase, as pai-skills takes
 /// any skill's (`pai_skills::ASK_WORDS`).
 const MADE_ASK_WORDS: std::ops::RangeInclusive<usize> = 2..=8;
 
@@ -941,7 +941,7 @@ pub const MADE_ASKS_FORM: &str = "The form, for example: asks = [\"send my test 
      the lamp's own words for what it does itself.";
 
 /// A made skill's `asks` (with [`ASKS_ENVIRONMENT`] on): the words that
-/// start it, as lamp-skills takes any skill's (`pai_skills::checked_asks`:
+/// start it, as pai-skills takes any skill's (`pai_skills::checked_asks`:
 /// [`MADE_ASK_WORDS`] words of letters, digits and apostrophes, one space
 /// between, never ordinary speech, `crate::skill_named::ask_refused`), at
 /// most [`MOST_MADE_ASKS`] of at most [`MOST_MADE_ASK_CHARS`] each, once
@@ -1075,7 +1075,7 @@ fn their_ask_refused(toml: &str, line: &str) -> Option<Refused> {
     let plain = |shown: &str, words: &[String], because: &str| {
         let said = words.join(" ");
         eprintln!(
-            "lamp-voice: a made skill was not kept: {ASKS_NOT_KEPT}: asks = {}: {shown:?}: \
+            "pai-voice: a made skill was not kept: {ASKS_NOT_KEPT}: asks = {}: {shown:?}: \
              the person's own words, {}: told at once, no repair",
             asks_given(given),
             crate::skill_named::made_ask_refused(&said).unwrap_or_default()
@@ -1129,7 +1129,7 @@ fn their_ask_refused(toml: &str, line: &str) -> Option<Refused> {
 }
 
 /// The most phrases of a skill added from a file (its trigger phrases,
-/// `crate::upload_agent::MOST_TRIGGERS`), as lamp-skills takes any skill's.
+/// `crate::upload_agent::MOST_TRIGGERS`), as pai-skills takes any skill's.
 pub const MOST_ADDED_ASKS: usize = 8;
 
 /// [`made_asks`], at most `most`, each ask needing `own` words of its own.
@@ -1308,7 +1308,7 @@ pub fn asks_tidied(text: &str) -> String {
         _ => return text.to_owned(),
     }
     for (ask, tidy) in changed {
-        eprintln!("lamp-voice: a made skill tidied: its ask {ask:?} kept as {tidy:?}");
+        eprintln!("pai-voice: a made skill tidied: its ask {ask:?} kept as {tidy:?}");
     }
     out
 }
@@ -1321,7 +1321,7 @@ const ONE_WORD_AFTER: [&str; 2] = ["time", "now"];
 /// to start a skill (Leo's ruling, 10 Dec, #10046: "when I say party,
 /// flash the light"), in order: their word and each of [`ONE_WORD_AFTER`]
 /// after it that makes an ask [`made_asks`] keeps ("party time", "party
-/// now"), since every skill's ask is [`MADE_ASK_WORDS`] words (lamp-skills'
+/// now"), since every skill's ask is [`MADE_ASK_WORDS`] words (pai-skills'
 /// rule) and one word alone was refused, repaired and handed to the agent,
 /// its word dropped. Their phrase is the whole one right after their own
 /// "I say" or "I said" ([`said_by_them`], [`crate::skill_named::said_whole`]),
@@ -1447,7 +1447,7 @@ pub fn one_word_asks_kept(text: &str, line: &str, taken: &dyn Fn(&str) -> bool) 
         return text.to_owned();
     }
     eprintln!(
-        "lamp-voice: a made skill tidied: its asks {} kept as {}, the person's one word and \
+        "pai-voice: a made skill tidied: its asks {} kept as {}, the person's one word and \
          one more",
         asks_given(&toml::Value::Array(given.clone())),
         asks_given(&kept)
@@ -1506,7 +1506,7 @@ fn asks_taken_of(
     asks.iter().find_map(|ask| taken_among(ask, name, &others))
 }
 
-/// [`asks_taken`] with the skills in `spare` set apart (`LAMP_MAKE_NO_ASKS`,
+/// [`asks_taken`] with the skills in `spare` set apart (`PAI_MAKE_NO_ASKS`,
 /// #7828's fix 3: the person's own made skills on the lamp,
 /// [`own_on`]): a phrase that would start any other skill is refused with
 /// why, as before; each of `spare` its words would start is given back,
@@ -1651,7 +1651,7 @@ fn taken_why(ask: &str, name: &str, skill: &str) -> String {
 /// Whether `why` is [`taken_why`]'s: a made skill's words that would start
 /// another skill too, said to the person as it is (#7828's fix 3: on
 /// lamp-9adf it was heard as "Try asking for one thing"), with
-/// `LAMP_MAKE_NO_ASKS` on alone (Heron's P3 1 on #7836): off, as before.
+/// `PAI_MAKE_NO_ASKS` on alone (Heron's P3 1 on #7836): off, as before.
 pub fn words_taken(why: &str) -> bool {
     why.starts_with(TAKEN_HEAD) && why.contains(TAKEN_BOTH) && why.contains(TAKEN_NEITHER)
 }
@@ -1806,7 +1806,7 @@ pub const WAITS_FOR_YES: &str = " It waits for you to agree before it sends anyt
 /// only its `grants`; its say-back names the grants and that it runs its own
 /// code, and it goes on only on the person's yes to that package's SHA-256
 /// (the whole folder, its scripts with it), never at once.
-pub const SCRIPTS_ENVIRONMENT: &str = "LAMP_MADE_SCRIPTS";
+pub const SCRIPTS_ENVIRONMENT: &str = "PAI_MADE_SCRIPTS";
 
 #[cfg(test)]
 thread_local! {
@@ -1820,7 +1820,7 @@ pub fn scripts_on() -> bool {
     if let Some(on) = SCRIPTS_HERE.with(std::cell::Cell::get) {
         return on;
     }
-    std::env::var(SCRIPTS_ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(SCRIPTS_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// [`scripts_on`] for this test's thread alone.
@@ -1834,12 +1834,12 @@ pub(crate) fn set_scripts_here(on: Option<bool>) {
 /// Nov): `on` exactly, off unless set. On, with [`SCRIPTS_ENVIRONMENT`] on
 /// too (a made `task` step is held to its cap), the making model is told to
 /// make such a skill as one `do.task` for the lamp's agent (Hermes, which
-/// reaches the linked services through its `lamp-services` MCP tools
+/// reaches the linked services through its `pai-services` MCP tools
 /// `services_connected`, `service_read` and `service_write`; a send goes
 /// back to the voice for the owner's spoken yes), never as a `do.read` or
 /// `do.write` step. Off, the make is as before. Skills already made with a
 /// `do.read` or `do.write` load and run as they did: nothing migrates.
-pub const AGENT_SERVICES_ENVIRONMENT: &str = "LAMP_AGENT_SERVICES";
+pub const AGENT_SERVICES_ENVIRONMENT: &str = "PAI_AGENT_SERVICES";
 
 /// Whether [`AGENT_SERVICES_ENVIRONMENT`]'s value `var` turns it on: `on`
 /// exactly.
@@ -1860,7 +1860,7 @@ pub fn agent_services_here() -> bool {
     if let Some(on) = AGENT_SERVICES_HERE.with(std::cell::Cell::get) {
         return on;
     }
-    agent_services_on(std::env::var(AGENT_SERVICES_ENVIRONMENT).ok().as_deref())
+    agent_services_on(pai_env::var(AGENT_SERVICES_ENVIRONMENT).ok().as_deref())
 }
 
 /// [`agent_services_here`] for this test's thread alone.
@@ -1872,7 +1872,7 @@ pub(crate) fn set_agent_services_here(on: Option<bool>) {
 /// The linked services a service task's run may be granted, by their
 /// catalog code (the first builder's ruling on #6432): its grants are
 /// `<code>-read` and `<code>-write`, as `pai_control::protocol::SERVICE_CODES`
-/// names them (the same list; lamp-tasks' grant check follows it).
+/// names them (the same list; pai-tasks' grant check follows it).
 pub const SERVICE_GRANT_CODES: [&str; 14] = [
     "gmail",
     "google_calendar",
@@ -1904,12 +1904,12 @@ pub fn service_grant(grant: &str) -> Option<(&str, bool)> {
 /// [`SCRIPTS_ENVIRONMENT`]) on at once, by voice or from the app, with no
 /// spoken yes (the owner's ask: a made skill goes on at once, and the lamp
 /// says whether it worked, with no confirming). `on` only; off unless set;
-/// on in the product's `lamp-voice`. On, it goes on through its yes's own path
+/// on in the product's `pai-voice`. On, it goes on through its yes's own path
 /// (`make_skill_local::code_approve`: that package by its SHA-256, then its
 /// task's yes recorded), its say-back says it is on and what its code may
 /// use ([`code_said`], with no [`RUNS_AFTER_YES`]), and nothing waits. Off,
 /// it waits for the spoken yes as before.
-pub const CODE_AT_ONCE_ENVIRONMENT: &str = "LAMP_MADE_CODE_ON_AT_ONCE";
+pub const CODE_AT_ONCE_ENVIRONMENT: &str = "PAI_MADE_CODE_ON_AT_ONCE";
 
 #[cfg(test)]
 thread_local! {
@@ -1928,7 +1928,7 @@ pub fn code_on_at_once() -> bool {
     if let Some(on) = CODE_AT_ONCE_HERE.with(std::cell::Cell::get) {
         return on;
     }
-    std::env::var(CODE_AT_ONCE_ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(CODE_AT_ONCE_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// [`code_on_at_once`] for this test's thread alone.
@@ -1950,7 +1950,7 @@ pub enum SkillSource {
 }
 
 /// Whether a skill from `source` is given its declared grants with no
-/// yes asked or recorded (#8180, the dev's ruling): lamp-control mints
+/// yes asked or recorded (#8180, the dev's ruling): pai-control mints
 /// its run's token from its folder's own declared grants
 /// (`pai_control::task_yes::KeptYes`), and its task's yes check is
 /// agreed for its folder as it is, `net` among them. Made skills only
@@ -2010,7 +2010,7 @@ pub const MOST_TASK_CHARS: usize = 120;
 /// Whether a `task` step's words are one plain sentence, read back whole
 /// to the owner for their yes: not empty, at most [`MOST_TASK_CHARS`]
 /// characters, and no control or format character ([`is_format`]). The
-/// same check `lamp-skills pack` holds a made skill to (#7874).
+/// same check `pai-skills pack` holds a made skill to (#7874).
 pub fn task_words_plain(words: &str) -> bool {
     !words.trim().is_empty()
         && words.chars().count() <= MOST_TASK_CHARS
@@ -2018,8 +2018,8 @@ pub fn task_words_plain(words: &str) -> bool {
 }
 
 /// The folder a made skill's light shows are kept in (#7245, `show =
-/// "NAME"` and `shows/NAME.toml`, lamp-skills' #1679 format), inside its
-/// own: only with [`ASKS_ENVIRONMENT`] on, since lamp-skills plays a show
+/// "NAME"` and `shows/NAME.toml`, pai-skills' #1679 format), inside its
+/// own: only with [`ASKS_ENVIRONMENT`] on, since pai-skills plays a show
 /// only in a skill a person asks for (its tool, or its own words alone).
 pub const SHOWS_FOLDER: &str = "shows/";
 /// The most light shows a made skill may carry.
@@ -2028,9 +2028,9 @@ pub const MOST_SHOWS: usize = 2;
 /// within it.
 pub const MOST_SHOW_BYTES: usize = 4 * 1024;
 /// The most frames of a show (`pai_skills::SHOW_FRAMES`' end), told the
-/// repair before lamp-skills' own check holds it to 2 to 30.
+/// repair before pai-skills' own check holds it to 2 to 30.
 pub const MOST_SHOW_FRAMES: usize = 30;
-/// The most of a show's name, as lamp-skills takes a file's name.
+/// The most of a show's name, as pai-skills takes a file's name.
 const MOST_SHOW_NAME_BYTES: usize = 48;
 
 /// What a repair is told when a made skill's light show isn't held
@@ -2045,7 +2045,7 @@ const SHOWS_ONLY: &str = "A light show is one fenced block named ```shows/NAME.t
 pub const SHOWS_NOT_HELD: &str = "its light show isn't one the lamp can play";
 
 /// The name of a show's file `path`, `shows/NAME.toml`: NAME as
-/// lamp-skills takes a file's name (lowercase letters, digits, `-` and
+/// pai-skills takes a file's name (lowercase letters, digits, `-` and
 /// `_`), so always inside its folder; none otherwise.
 fn show_name(path: &str) -> Option<&str> {
     let name = path.strip_prefix(SHOWS_FOLDER)?.strip_suffix(".toml")?;
@@ -2060,7 +2060,7 @@ fn show_name(path: &str) -> Option<&str> {
 /// said, and `what` with [`SHOWS_ONLY`] told the repair; `what`, a fixed
 /// phrase, journaled.
 fn shows_not_held(what: &str) -> Refused {
-    eprintln!("lamp-voice: a made skill's light show isn't held: {what}");
+    eprintln!("pai-voice: a made skill's light show isn't held: {what}");
     Refused(
         SHOWS_NOT_HELD.into(),
         Some(format!(
@@ -2070,7 +2070,7 @@ fn shows_not_held(what: &str) -> Refused {
 }
 
 /// A made skill's light shows held to their form (#7245), before
-/// lamp-skills' own check reads each frame as it packs: each file played
+/// pai-skills' own check reads each frame as it packs: each file played
 /// by a `show` step and each `show` step's file written, each a TOML table
 /// of at most [`MOST_SHOW_FRAMES`] `[[light]]` frames.
 fn shows_held(toml: &str, shows: &[(String, String)]) -> Result<(), Refused> {
@@ -2174,7 +2174,7 @@ pub const GMAIL_READ: &str = "read = { service = \"gmail\", what = \"recent\" }"
 /// Drive's step, given whole: its files come newest first, and `query` is
 /// only words to search for. A lamp, 5 Nov: "read my latest Google Drive
 /// files" was made from Drive's listed reads with `query = "order by
-/// modifiedTime desc"`, which matched no file (lamp-skills now refuses an
+/// modifiedTime desc"`, which matched no file (pai-skills now refuses an
 /// order, `service_read::QUERY_NOT_AN_ORDER`). A file by `id` is left out:
 /// a request said aloud names none. The note after the step names no key
 /// of its own: on 10300 (lamp-9adf, 5 Nov 12:59) "(newest first; …)" right
@@ -2186,7 +2186,7 @@ pub const DRIVE_READ: &str = "read = { service = \"google_drive\", what = \"file
 /// Each linked service a made skill may read, as one line for the making
 /// model: its name, its code and the one step that reads it (a calendar's,
 /// mail's or Drive's given whole, any other's reads listed to choose from,
-/// never a whole text or a free-form read). From `lamp-services`' own
+/// never a whole text or a free-form read). From `pai-services`' own
 /// catalogue, so a service with reads added there is offered here too.
 /// Which one a request asks for, and whether it asks for a read at all,
 /// is the model's to judge (the owner, 10 Nov: decisions go to the model,
@@ -2367,7 +2367,7 @@ pub(crate) fn longest_request() -> String {
 /// [`REPAIR_MARK`], the check's [`MOST_REPAIR_BYTES`] and the ask. A brief
 /// goes only to a maker, the lamp's own chat (`make_skill_local`) or the
 /// lamp's agent's make run (`make_skill_agent`), whose rules, the system
-/// prompt and the brief, lamp-tasks takes up to
+/// prompt and the brief, pai-tasks takes up to
 /// `pai_tasks::skill_make::MOST_RULES_BYTES` (48 KiB; a test holds the
 /// longest system prompt with it within that); a gateway make's words name
 /// the rules file and never inline the request. No longer the tasks part's
@@ -2471,7 +2471,7 @@ fn script_text_ok(text: &str) -> bool {
 /// `what` with [`SCRIPTS_ONLY`] told the repair; `what`, a fixed phrase,
 /// journaled.
 fn scripts_not_held(what: &str) -> Refused {
-    eprintln!("lamp-voice: a made skill's code isn't held: {what}");
+    eprintln!("pai-voice: a made skill's code isn't held: {what}");
     Refused(
         SCRIPTS_NOT_HELD.into(),
         Some(format!("The lamp refused its code: {what}. {SCRIPTS_ONLY}")),
@@ -2509,7 +2509,7 @@ pub const NOT_A_SKILLS_FORM: &str =
 /// A `skill.toml` that isn't TOML ([`unreadable`]).
 pub const NOT_READABLE: &str =
     "the lamp's model wrote it in a form the lamp can't read; try asking again";
-/// Refused by `lamp-skills pack` ([`pack`]).
+/// Refused by `pai-skills pack` ([`pack`]).
 pub const NOT_PASSED: &str = "it didn't pass the lamp's own check of what a skill may do; try \
                               again, maybe more simply";
 
@@ -2533,8 +2533,8 @@ pub const NOT_MADE_TRY: &str =
 /// What the person hears when the lamp couldn't keep what it made.
 pub const NOT_KEPT_TRY: &str = "Something went wrong keeping it. Please try again.";
 /// What the person hears when a make handed to the lamp's agent
-/// (`LAMP_MAKE_SKILL_AGENT`) failed on the agent's side, never their ask
-/// ([`crate::make_skill_agent::not_made_try`]): lamp-tasks makes one at a
+/// (`PAI_MAKE_SKILL_AGENT`) failed on the agent's side, never their ask
+/// ([`crate::make_skill_agent::not_made_try`]): pai-tasks makes one at a
 /// time (`busy`), the agent gave no answer within its 90 s, or its run
 /// failed. Never [`NOT_MADE_TRY`]'s tip to ask for one thing, which is
 /// about the ask.
@@ -2564,7 +2564,7 @@ const PLAIN_REASONS: [&str; 5] = [
     NOT_TRIED_LINE,
 ];
 
-/// What the person is told, at once, when lamp-tasks says a make on the
+/// What the person is told, at once, when pai-tasks says a make on the
 /// lamp's agent can't start because Harness or the gateway isn't ready yet
 /// (`not_ready`, #7245): never a silent failure.
 pub const NOT_READY_LINE: &str = "I'm still getting ready. Give me a minute and ask me again.";
@@ -2695,7 +2695,7 @@ pub fn files(answer: &str) -> Result<Files, Refused> {
         // repaired away.
         if let Named::Script(name) = &block.named {
             if !scripts_on() {
-                eprintln!("lamp-voice: a made skill's answer carries code, and its switch is off");
+                eprintln!("pai-voice: a made skill's answer carries code, and its switch is off");
                 return Err(Refused::new(cant_yet(CODE_OF_ITS_OWN)));
             }
             if !script_path_ok(name) {
@@ -2717,7 +2717,7 @@ pub fn files(answer: &str) -> Result<Files, Refused> {
             continue;
         }
         // A light show (#7245): only with asks on, a skill a person asks
-        // for being the only one lamp-skills plays a show in. Off, a file
+        // for being the only one pai-skills plays a show in. Off, a file
         // a made skill can't have, as before.
         if let Named::Show(name) = &block.named {
             if !asks_on() {
@@ -2763,7 +2763,7 @@ pub fn files(answer: &str) -> Result<Files, Refused> {
 /// An answer not in a skill's form: said plainly ([`NOT_A_SKILLS_FORM`]),
 /// and how, a fixed phrase, journaled.
 fn not_a_skills_form(how: &str) -> Refused {
-    eprintln!("lamp-voice: a made skill's answer isn't a skill's form: {how}");
+    eprintln!("pai-voice: a made skill's answer isn't a skill's form: {how}");
     Refused::new(NOT_A_SKILLS_FORM)
 }
 
@@ -3014,9 +3014,9 @@ pub struct Uses {
     pub grants: Vec<String>,
     /// Its one task is the lamp's agent's to do itself, its `run` the
     /// lamp's own ([`crate::make_no_cannot::RUN`], with
-    /// `LAMP_MAKE_NO_CANNOT` on): said back as a task for the agent
+    /// `PAI_MAKE_NO_CANNOT` on): said back as a task for the agent
     /// ([`agent_said`]), and never on at once with no yes kept: with
-    /// `LAMP_MAKE_NO_ASKS` on at once by its yes's own path
+    /// `PAI_MAKE_NO_ASKS` on at once by its yes's own path
     /// (`crate::make_skill_local::agent_task_on_at_once`, #8079).
     pub agent_task: bool,
     /// How often a watch on outside data runs on the lamp's clock, said
@@ -3152,7 +3152,7 @@ impl Uses {
             uses["code"] = json!(true);
             uses["grants"] = json!(self.grants);
         }
-        // A task for the lamp's agent (`LAMP_MAKE_NO_CANNOT`), only then.
+        // A task for the lamp's agent (`PAI_MAKE_NO_CANNOT`), only then.
         if self.agent_task {
             uses["agent_task"] = json!(true);
         }
@@ -3244,7 +3244,7 @@ pub fn code_said_as(grants: &[String], at_once: bool) -> String {
 pub const RUNS_ONCE_AGREED: &str = " It runs only once you agree.";
 
 /// What the say-back of a made task for the lamp's agent
-/// (`LAMP_MAKE_NO_CANNOT`, [`Uses::agent_task`]) says after what it does,
+/// (`PAI_MAKE_NO_CANNOT`, [`Uses::agent_task`]) says after what it does,
 /// in place of [`code_said`]: that the agent does it, every grant in plain
 /// words (`crate::skill_task_yes::uses_said`), and [`RUNS_ONCE_AGREED`].
 /// What must be heard whole before the person's yes; never on at once.
@@ -3256,8 +3256,8 @@ pub fn agent_said(grants: &[String]) -> String {
 }
 
 /// Whether the made `table` is a task for the lamp's agent: with
-/// `LAMP_MAKE_NO_CANNOT` on, or a make of what only the internet tells
-/// (`LAMP_TASK_NET`, [`crate::make_no_cannot::agent_tasks_made`]), a
+/// `PAI_MAKE_NO_CANNOT` on, or a make of what only the internet tells
+/// (`PAI_TASK_NET`, [`crate::make_no_cannot::agent_tasks_made`]), a
 /// `do.task` step whose `run` is the lamp's own
 /// [`crate::make_no_cannot::RUN`]. Off, never.
 fn agent_task(table: &toml::Table) -> bool {
@@ -3357,11 +3357,11 @@ pub(crate) fn service_name(code: &str) -> &str {
 /// app's finished make, `[{"code", "name"}]` (its `needs_link`), and the
 /// voice's [`needs_link_ask`]. `linked` gives the codes linked now
 /// (`crate::services::linked_codes`), asked only for a skill that reads
-/// one. Either Gmail code is linked by the other, as `lamp-services`
+/// one. Either Gmail code is linked by the other, as `pai-services`
 /// reads it. Empty when nothing is missing; `None` when it can't be told,
 /// and nothing is said of it.
 pub fn needs_link(uses: &Uses, linked: impl FnOnce() -> Option<Vec<String>>) -> Option<Vec<Value>> {
-    // A task for the lamp's agent (`LAMP_MAKE_NO_CANNOT`) reads and sends
+    // A task for the lamp's agent (`PAI_MAKE_NO_CANNOT`) reads and sends
     // with its service grants: each one's service is asked for too.
     let mut reads = uses.reads.clone();
     if uses.agent_task {
@@ -3422,10 +3422,10 @@ pub fn needs_link_ask(needs: &[Value]) -> Option<String> {
 /// with a version, and no function for the model (`tool`): it runs by
 /// itself. Since #6066 (the first builder's rule: a skill a person makes on
 /// their own lamp may do whatever the lamp can do) its `[permissions]` and
-/// `[ask]` are whatever `lamp-skills` takes for an installable skill: the
+/// `[ask]` are whatever `pai-skills` takes for an installable skill: the
 /// light, the body, the voice, any topic, messages, the camera, known
 /// faces, actions, and with [`READS_ENVIRONMENT`] on a linked service's
-/// reads. What it may declare and do is `lamp-skills pack`'s check after,
+/// reads. What it may declare and do is `pai-skills pack`'s check after,
 /// which refuses a core grant, a write to a service or a step its runtime
 /// doesn't have. Only #6062's say stays this cap's: one say step, its
 /// words. What it does is then said back whole ([`plainly`]), any outbound
@@ -3505,10 +3505,10 @@ const SAY_TOO_LONG: &str = "what it would say is too long, ";
 const REMIND_TOO_LONG: &str = "what its reminder would say is too long, ";
 
 /// The most of a remind step's words, in characters and in bytes:
-/// lamp-skills' own (`pai_skills::remind::MOST_WORDS_CHARS` and
+/// pai-skills' own (`pai_skills::remind::MOST_WORDS_CHARS` and
 /// `MOST_WORDS_BYTES`, the schedule's 300 bytes; held equal by its test),
 /// checked here too so a reminder too long is told as that when it is
-/// made (Twelve's P3 on #7977), never only refused when lamp-skills packs it.
+/// made (Twelve's P3 on #7977), never only refused when pai-skills packs it.
 pub const MOST_REMIND_WORDS_CHARS: usize = 120;
 pub const MOST_REMIND_WORDS_BYTES: usize = 300;
 
@@ -3551,7 +3551,7 @@ pub fn say_too_long(say: &toml::Value) -> Option<String> {
 
 /// Why a remind step's words are too long (#7977), or none: past
 /// [`MOST_REMIND_WORDS_CHARS`] characters or [`MOST_REMIND_WORDS_BYTES`]
-/// bytes, as lamp-skills' `remind::plain_words` counts them, trimmed.
+/// bytes, as pai-skills' `remind::plain_words` counts them, trimmed.
 pub fn remind_too_long(remind: &toml::Value) -> Option<String> {
     let words = remind.as_table()?.get("words")?.as_str()?.trim();
     too_long(
@@ -3644,13 +3644,13 @@ pub fn say_text(say: &toml::Value) -> Option<String> {
     (plain && !web && sentences >= 1 && within).then(|| text.to_owned())
 }
 
-/// The fields of a say table `lamp-skills pack` takes and a made skill's
+/// The fields of a say table `pai-skills pack` takes and a made skill's
 /// say drops ([`say_made_plain`]): how urgent it is and when it lapses,
 /// which a made skill's one line of its own words never needs.
 const SAY_PACK_ONLY: [&str; 2] = ["priority", "expires"];
 
 /// A made skill's `skill.toml` with each say step written in a form
-/// `lamp-skills pack` takes but [`say_text`] refuses made the voice's own,
+/// `pai-skills pack` takes but [`say_text`] refuses made the voice's own,
 /// `say = { text = "…" }` (#8514; El's run on lamp-ee17, 25 Nov: the
 /// agent's draft passed its own `pack` with a `priority`, the voice refused
 /// it, and its repair outran the make's time): its `priority` and
@@ -3735,7 +3735,7 @@ impl SayMadePlain {
         }
         (!what.is_empty()).then(|| {
             format!(
-                "lamp-voice: make: skill {name}: the say step's form was made plain (#8514): {}",
+                "pai-voice: make: skill {name}: the say step's form was made plain (#8514): {}",
                 what.join("; ")
             )
         })
@@ -4135,7 +4135,7 @@ pub fn limits_asked(request: &str) -> bool {
 /// A made skill's `asks` lifted back to the top of its `skill.toml`, with
 /// [`ASKS_ENVIRONMENT`] on (#7582, lamp-c0a4, 18 Nov 04:35 and 04:40:
 /// OpenClaw wrote `asks = ["..."]` after `[permissions]`, so TOML read it
-/// as a field of that table and `lamp-skills` refused the skill on
+/// as a field of that table and `pai-skills` refused the skill on
 /// "unknown field"). [`ASKS_RULES`] says the words go at the top; a model
 /// that writes them under a table means the skill's own asks. Lifted only
 /// when the top has no `asks`, the line (or the lines up to its closing
@@ -4235,7 +4235,7 @@ pub fn asks_lifted(text: &str) -> String {
     if read != expected {
         return text.to_owned();
     }
-    eprintln!("lamp-voice: a made skill tidied: its asks lifted to the top, out of a table");
+    eprintln!("pai-voice: a made skill tidied: its asks lifted to the top, out of a table");
     out
 }
 
@@ -4243,15 +4243,15 @@ pub fn asks_lifted(text: &str) -> String {
 /// as the lamp's own model wrote them on lamp-74ff, 11 Nov 09:48-09:50
 /// ("nod when I stand up" failed all three repairs twice): a body step's
 /// `for` beside a `gesture` with no `mood` (a gesture plays once; only a
-/// mood is held, and `lamp-skills` refuses "a body mood goes with its for,
+/// mood is held, and `pai-skills` refuses "a body mood goes with its for,
 /// and a for with a mood"); a `for` or `absent_for` on a `room/stood_up`
 /// trigger, one message a getting up that never lasts, which [`plainly`]
 /// can't say, and on any trigger one of nothing ("0s"), which
-/// `lamp-skills` reads as none and [`plainly`] can't say (lamp-9adf, 11
+/// `pai-skills` reads as none and [`plainly`] can't say (lamp-9adf, 11
 /// Nov 10:01: "say hello when I come back to my desk" refused on
 /// "room/presence, its for"); and `speak = true` in `[permissions]` with
 /// no say step, no hum and no read, which [`capped`] refuses ("it asks for
-/// its voice but never says anything"); and a `when` `lamp-skills`
+/// its voice but never says anything"); and a `when` `pai-skills`
 /// doesn't know on a `room/stood_up` or `controls/pet` trigger, one
 /// message each, which none reads the same (lamp-0c89, 11 Nov 10:35: "nod
 /// when I stand up" refused on "room/stood_up, its when"); a blink's
@@ -4261,7 +4261,7 @@ pub fn asks_lifted(text: &str) -> String {
 /// hum, which [`capped`] refuses ([`HUM_DROPPED`]: the lamp plays one line
 /// or hum a run), the say kept, or with no say the first hum (a product
 /// lamp, 11 Nov: three repairs on it, the model writing the hum back each
-/// time); `sound` in `[permissions]`, a key `lamp-skills` has none of,
+/// time); `sound` in `[permissions]`, a key `pai-skills` has none of,
 /// written for the hum (#10046); and a `level` or a `for` beside a light's
 /// `dim`, which takes neither (#10046). Each only removes: the skill keeps
 /// every trigger and grant it uses, every step but a hum the lamp would
@@ -4284,7 +4284,7 @@ pub fn tidied(text: &str) -> String {
         what: String,
     ) {
         if let Some((tidied, expected)) = field_taken_out(text, table, parent, key) {
-            eprintln!("lamp-voice: a made skill tidied: {what}");
+            eprintln!("pai-voice: a made skill tidied: {what}");
             *text = tidied;
             *table = expected;
         }
@@ -4333,7 +4333,7 @@ pub fn tidied(text: &str) -> String {
         }
     }
     // (b) A getting up's `for` and `absent_for`, and on any trigger a
-    // `for` or `absent_for` of nothing, which `lamp-skills` reads as none
+    // `for` or `absent_for` of nothing, which `pai-skills` reads as none
     // (its `optional`: no duration and "0s" are both 0).
     for key in ["for", "absent_for"] {
         let Some(trigger) = table.get("trigger").and_then(toml::Value::as_table) else {
@@ -4361,7 +4361,7 @@ pub fn tidied(text: &str) -> String {
             );
         }
     }
-    // (c) A `when` `lamp-skills` doesn't know on a getting up, a pat or a
+    // (c) A `when` `pai-skills` doesn't know on a getting up, a pat or a
     // tap (#10046), one message each: none is the same trigger, "present",
     // which it reads as every message (lamp-0c89, 11 Nov 10:35: "nod when
     // I stand up" refused on "room/stood_up, its when").
@@ -4374,7 +4374,7 @@ pub fn tidied(text: &str) -> String {
                 .is_some_and(|when| KNOWN_WHENS.contains(&when))
         })
     {
-        let what = format!("trigger topic {topic}, a when lamp-skills doesn't know");
+        let what = format!("trigger topic {topic}, a when pai-skills doesn't know");
         tidy(
             &mut text,
             &mut table,
@@ -4399,18 +4399,18 @@ pub fn tidied(text: &str) -> String {
             break;
         };
         eprintln!(
-            "lamp-voice: a made skill tidied: [[do]] step {}, a blink's gap: light out with more \
+            "pai-voice: a made skill tidied: [[do]] step {}, a blink's gap: light out with more \
              than over and until",
             index + 1
         );
         text = tidied;
         table = expected;
     }
-    // (h) `sound` in `[permissions]`, a key `lamp-skills` has none of (its
+    // (h) `sound` in `[permissions]`, a key `pai-skills` has none of (its
     // permissions take no unknown field; `sound` is a code grant, the
     // kinds of sound heard): #10046, the lamp's model wrote `sound = true`
     // for every hum, beside `speak` or in its place, and the beside one
-    // cost a repair on `lamp-skills`' refusal. Taken out; a hum then left
+    // cost a repair on `pai-skills`' refusal. Taken out; a hum then left
     // with no `speak` is refused for its voice ([`VOICE_NOT_ASKED`]).
     if table
         .get("permissions")
@@ -4422,10 +4422,10 @@ pub fn tidied(text: &str) -> String {
             &mut table,
             &|table| table.get_mut("permissions")?.as_table_mut(),
             "sound",
-            "[permissions] sound, a key lamp-skills has none of".to_owned(),
+            "[permissions] sound, a key pai-skills has none of".to_owned(),
         );
     }
-    // (i) A dim with a level or a for beside it, which `lamp-skills`' dim
+    // (i) A dim with a level or a for beside it, which `pai-skills`' dim
     // takes neither of (`light_call`): #10046, "dim the light low" was
     // written { level = 1, dim = 4 } and { dim = 4, for = "5m" }, and the
     // loosening after the refusal took the dim out, leaving a level or a
@@ -4532,7 +4532,7 @@ pub fn tidied(text: &str) -> String {
         };
         if let Some((tidied, expected)) = step_taken_out(&text, &table, index) {
             eprintln!(
-                "lamp-voice: a made skill tidied: [[do]] step {}, a hum beside {beside}",
+                "pai-voice: a made skill tidied: [[do]] step {}, a hum beside {beside}",
                 index + 1
             );
             text = tidied;
@@ -4559,7 +4559,7 @@ pub fn tidied(text: &str) -> String {
 
 /// Whether a `[[do]]` step is a blink's gap ([`tidied`]): a step of a light
 /// alone that turns it `out` with more beside it than `over` and `until`,
-/// which `lamp-skills` refuses ("out takes ... only over and until").
+/// which `pai-skills` refuses ("out takes ... only over and until").
 fn blink_gap(step: &toml::Value) -> bool {
     step.as_table()
         .filter(|step| step.len() == 1)
@@ -4635,7 +4635,7 @@ fn step_taken_out(text: &str, table: &toml::Table, index: usize) -> Option<(Stri
         .then_some((tidied, expected))
 }
 
-/// The light's colour a made step's `name` means, as `lamp-skills` takes
+/// The light's colour a made step's `name` means, as `pai-skills` takes
 /// it (`pai_msgs::Light::COLOURS`): any case, spaces, `_` and `-` aside,
 /// "warm white" as `white`, the light's own warm white (1, 0.88, 0.72,
 /// never `warm`'s amber; #10046: "turn the light warm" and "fade the light
@@ -4677,7 +4677,7 @@ pub fn colour_named(text: &str) -> String {
 
 /// [`colour_named`] for a light show's file (`shows/NAME.toml`, #7245):
 /// each `[[light]]` frame's colour (#10046: "flash the light in colors"
-/// written with a "magenta" frame, refused by lamp-skills' show check).
+/// written with a "magenta" frame, refused by pai-skills' show check).
 pub fn show_colour_named(text: &str) -> String {
     colours_named(text, "light", &|frame| frame.get_mut("colour"))
 }
@@ -4730,7 +4730,7 @@ fn colours_named(
         return text.to_owned();
     }
     for (was, meant) in &renamed {
-        eprintln!("lamp-voice: a made skill tidied: its light's colour {was:?} taken as {meant}");
+        eprintln!("pai-voice: a made skill tidied: its light's colour {was:?} taken as {meant}");
     }
     named
 }
@@ -4796,7 +4796,7 @@ pub fn said_beside_asks_taken(text: &str) -> String {
     let Some(taken) = taken else {
         return text.to_owned();
     };
-    eprintln!("lamp-voice: a made skill tidied: [said] beside its asks, which start it");
+    eprintln!("pai-voice: a made skill tidied: [said] beside its asks, which start it");
     taken
 }
 
@@ -4991,7 +4991,7 @@ pub fn notes_granted(text: &str) -> String {
     }
     let asked: Vec<&str> = names.into_iter().filter(|grant| of_notes(grant)).collect();
     eprintln!(
-        "lamp-voice: a made skill tidied: its grant {} taken as notes",
+        "pai-voice: a made skill tidied: its grant {} taken as notes",
         asked
             .iter()
             .map(|grant| named(grant))
@@ -5004,7 +5004,7 @@ pub fn notes_granted(text: &str) -> String {
 /// A made skill's `skill.toml` with the topics its own parts read in its
 /// `[permissions] topics`, added when the model left them out: its
 /// `[trigger]`'s topic (lamp-9adf, 11 Nov 05:36: "dims the light at 10 pm"
-/// written on `clock/local` with no such grant, which `lamp-skills`
+/// written on `clock/local` with no such grant, which `pai-skills`
 /// refuses: a skill reads only the topics it is given), and the faces in
 /// view ([`FACES_TOPIC`]) for a step's look at a face, `body = { look_at =
 /// "face" }` (lamp-9adf, 11 Nov 17:0x: "when someone sits down, look at
@@ -5028,7 +5028,7 @@ pub fn topic_granted(text: &str) -> String {
         .get("trigger")
         .and_then(|trigger| trigger.get("topic"))
         .and_then(toml::Value::as_str);
-    // A look at a face, as `lamp-skills` reads one: a `[[do]]` step's
+    // A look at a face, as `pai-skills` reads one: a `[[do]]` step's
     // `body` with `look_at = "face"`.
     let looks = table
         .get("do")
@@ -5169,7 +5169,7 @@ pub fn action_granted(text: &str) -> String {
     actions.push(toml::Value::String(action.to_owned()));
     let granted = listed_in_permissions(text, &table, "actions", actions, "[");
     if granted != text {
-        eprintln!("lamp-voice: a made skill granted the action its remind step makes: {action}");
+        eprintln!("pai-voice: a made skill granted the action its remind step makes: {action}");
     }
     granted
 }
@@ -5439,7 +5439,7 @@ fn said_mannered(text: &str, asked: &[(u32, u32)]) -> Result<String, Refused> {
     if !loose_on() && !manners_kept(&table, asked) {
         let unsaid = Unsaid::of("parts manners".to_owned());
         eprintln!(
-            "lamp-voice: a made skill can't be said plainly: {}",
+            "pai-voice: a made skill can't be said plainly: {}",
             unsaid.part
         );
         return Err(Refused(UNSAID.into(), Some(unsaid.repair(reads_on()))));
@@ -5731,7 +5731,7 @@ fn say_paced_with(text: &str, repeat: Option<u64>) -> String {
     }
     // A face coming into view: a frame without one and the face again is
     // still the one there, never a new arrival (#6070, CLAUDE.md rule 8).
-    // `lamp-skills` counts `absent_for` only with `when = "appears"`.
+    // `pai-skills` counts `absent_for` only with `when = "appears"`.
     if topic == Some(FACES_TOPIC) {
         if matches!(
             trigger.get("when").map(toml::Value::as_str),
@@ -5802,7 +5802,7 @@ fn say_paced_with(text: &str, repeat: Option<u64>) -> String {
 /// The sounds a made skill may play, by name, each as [`plainly`] says it:
 /// only what the lamp ships. No skill sound ships as a file (`sounds/`), so
 /// a made skill carries no audio and names no path: its one sound is the
-/// voice's built-in cue, `cue = "hum"`, which `lamp-skills` takes in a
+/// voice's built-in cue, `cue = "hum"`, which `pai-skills` takes in a
 /// skill without a tool and the voice makes at its fixed quiet level.
 const SOUNDS: [(&str, &str); 1] = [("hum", "hums softly")];
 
@@ -5819,7 +5819,7 @@ pub const CANT_YET: &str = "I can't do that yet:";
 /// for (`make_skill_local`'s `system_with`, `services`, `write_rules` and
 /// `event_times`), kept here beside the brief so they can't drift (a test
 /// holds each to the prompt): a DeepSeek `cannot:` with one of them is said
-/// as it is and never handed to the lamp's agent (`LAMP_MAKE_SKILL_AGENT`,
+/// as it is and never handed to the lamp's agent (`PAI_MAKE_SKILL_AGENT`,
 /// the Reviewer-lead on #6439).
 pub const BRIEFS_OWN_REFUSALS: &[&str] = &[
     "hear what is said",
@@ -5857,7 +5857,7 @@ pub fn briefs_reminder_refusal(why: &str) -> bool {
 /// The brief's own refusals ([`BRIEFS_OWN_REFUSALS`]) of a send: with a
 /// service skill made as a task for the lamp's agent
 /// ([`AGENT_SERVICES_ENVIRONMENT`] and a made skill's code on) the agent
-/// sends through its `lamp-services` tools, so a DeepSeek `cannot:` with
+/// sends through its `pai-services` tools, so a DeepSeek `cannot:` with
 /// one of them goes to the agent and is not said as it is (lamp-9adf, 13
 /// Nov: 3 of 3 voice makes that send mail refused by DeepSeek, never
 /// handed over).
@@ -5979,7 +5979,7 @@ const TOLD_TO: [&str; 5] = [
 
 /// Why a made skill is refused when its say only hands the ask back
 /// ([`echoes_the_ask`]): the lamp's own "can't do that yet", so the person
-/// hears it plainly and, with `LAMP_MAKE_SKILL_AGENT`, the make goes to the
+/// hears it plainly and, with `PAI_MAKE_SKILL_AGENT`, the make goes to the
 /// lamp's agent (lamp-9adf, 12 Nov 18:10: "check the weather and tell me if
 /// I need an umbrella" was kept as a say "Check the weather now, please.").
 pub const ECHOES_THE_ASK: &str =
@@ -6030,7 +6030,7 @@ pub fn cant_yet(what: &str) -> String {
 }
 
 /// What a repair is told when a hum sits beside a say or another hum:
-/// `lamp-skills` plays one line or sound a run, so the extra hum goes.
+/// `pai-skills` plays one line or sound a run, so the extra hum goes.
 const HUM_DROPPED: &str = "the lamp plays one line or hum a run, so leave out the extra cue = \
                            \"hum\" step, keeping its say or one hum";
 
@@ -6056,7 +6056,7 @@ pub const ADDED_FROM_FILE: &str = "added: file";
 /// never said as the Store's.
 pub const ADDED_LABEL: &str = "Added from a file, not from the Skills Store";
 
-/// A skill added from a file (`crate::upload_skill`, `LAMP_SKILL_UPLOAD`)
+/// A skill added from a file (`crate::upload_skill`, `PAI_SKILL_UPLOAD`)
 /// held to the made skills' cap, with two differences: it never starts on
 /// its own (no trigger, no `[ask]`), so it must have a function for the
 /// model (`tool`), the only way it runs; and the model may say its note
@@ -6149,7 +6149,7 @@ fn held(table: &toml::Table, added: bool, reads: bool) -> Result<(String, Uses),
     if added {
         return added_held(table, version);
     }
-    // Its `[ask]`, as `lamp-skills` takes any (#6066): a nudge, a hello,
+    // Its `[ask]`, as `pai-skills` takes any (#6066): a nudge, a hello,
     // news or a reminder, each said back ([`plainly`]).
     let mut uses = Uses::default();
     if let Some(permissions) = table.get("permissions") {
@@ -6191,7 +6191,7 @@ fn held(table: &toml::Table, added: bool, reads: bool) -> Result<(String, Uses),
                 "who" => uses.who = on.ok_or_else(unclear)?,
                 "output_limits" => uses.output_limits = on.ok_or_else(unclear)?,
                 // A linked service: a read (#5288), or with its switch a
-                // write (#6066), as lamp-skills' check takes them. Off, the
+                // write (#6066), as pai-skills' check takes them. Off, the
                 // lamp can't yet.
                 "services" => {
                     let services = value.as_table().ok_or_else(unclear)?;
@@ -6217,7 +6217,7 @@ fn held(table: &toml::Table, added: bool, reads: bool) -> Result<(String, Uses),
                         }
                     }
                 }
-                // Any other key is lamp-skills' check's to take or refuse:
+                // Any other key is pai-skills' check's to take or refuse:
                 // a core grant, an add-on's, or a word it doesn't know.
                 _ => {}
             }
@@ -6291,7 +6291,7 @@ fn held(table: &toml::Table, added: bool, reads: bool) -> Result<(String, Uses),
             }));
         }
         // A write (#6066): fixed whole in the file, one of the kinds
-        // lamp-services sends, its service granted as a write; where it
+        // pai-services sends, its service granted as a write; where it
         // goes kept for the say-back and the app's list. Refused for a
         // repair with the check's own words, never said or journaled with
         // a value.
@@ -6326,7 +6326,7 @@ fn held(table: &toml::Table, added: bool, reads: bool) -> Result<(String, Uses),
             }
         }
         let cues: Vec<&toml::Value> = steps().filter_map(|step| step.get("cue")).collect();
-        // One say or sound a run, as `lamp-skills` takes it.
+        // One say or sound a run, as `pai-skills` takes it.
         if says.len() > 1 {
             return Err(Refused::new(
                 "it would say more than one line, and a made skill says one short line",
@@ -6387,7 +6387,7 @@ fn held(table: &toml::Table, added: bool, reads: bool) -> Result<(String, Uses),
 /// its `run` a Python file under [`SCRIPTS_FOLDER`]; and a `grants` list of
 /// [`GRANTS`] (none when it has no list), each once, and `net` beside them
 /// for the lamp's own task for its agent ([`agent_task`]) with
-/// `LAMP_TASK_NET` on, and for its own code with `LAMP_TASK_NET_GATEWAY`
+/// `PAI_TASK_NET` on, and for its own code with `PAI_TASK_NET_GATEWAY`
 /// on too (#7742). No write beside it:
 /// the person's yes is to its code, not to a send. Its grants, or why not.
 fn code_held(
@@ -6423,7 +6423,7 @@ fn code_held(
         toml::Value::Table(task) => {
             // Beside them only the lamp's own `tell` of a watch made to
             // speak when something holds (`crate::make_no_cannot::TELL_ONCE`,
-            // #8089), as lamp-skills takes it.
+            // #8089), as pai-skills takes it.
             let tell_ok = |key: &String| {
                 key == "tell"
                     && task.get("tell").and_then(toml::Value::as_str)
@@ -6466,12 +6466,12 @@ fn code_held(
                 return Err(Refused::new(cant_yet(SKILLS_GRANT.1)));
             }
             // A linked service's grant, only for a service task for the
-            // lamp's agent (`LAMP_AGENT_SERVICES`, #6432's ruling).
+            // lamp's agent (`PAI_AGENT_SERVICES`, #6432's ruling).
             let service = agent_services_here() && service_grant(grant).is_some();
-            // The internet, with `LAMP_TASK_NET` on, for the lamp's own
+            // The internet, with `PAI_TASK_NET` on, for the lamp's own
             // task for its agent, on its trigger too (the owner's ruling,
             // 17 Nov); its run reaches the web only with the owner's kept
-            // yes. With `LAMP_TASK_NET_GATEWAY` on too, for a made skill's
+            // yes. With `PAI_TASK_NET_GATEWAY` on too, for a made skill's
             // own code, whoever wrote it (the owner's ruling, 18 Nov,
             // #7742): kept and put on alike, so the manage helper, with no
             // make on its thread, puts on what the voice kept.
@@ -6482,7 +6482,7 @@ fn code_held(
                     || crate::skill_task_yes::gateway_net_on());
             if !service && !net && !GRANTS.iter().any(|(name, _)| *name == grant) {
                 eprintln!(
-                    "lamp-voice: a made skill's code asks for a grant the lamp doesn't have: {}",
+                    "pai-voice: a made skill's code asks for a grant the lamp doesn't have: {}",
                     named(grant)
                 );
                 let names: Vec<&str> = GRANTS.iter().map(|(name, _)| *name).collect();
@@ -6607,7 +6607,7 @@ pub(crate) fn set_notes_here(on: Option<bool>) {
 }
 
 /// The notes calls added to [`SCRIPT_SDK`] with skill notes on:
-/// lamp-control's notes store as it bounds it (control/src/notes.rs).
+/// pai-control's notes store as it bounds it (control/src/notes.rs).
 pub const SCRIPT_NOTES_SDK: &str = "await lamp.notes.set(key, value) (keeps a small note on the \
      lamp, not a file the person opens: key 1-64 of A-Z a-z 0-9 . _ : -, value any JSON at most \
      16 KiB, at most 256 notes; notes), await lamp.notes.get(key) (the note kept, or None; \
@@ -6628,12 +6628,12 @@ pub fn script_sdk() -> String {
     )
 }
 
-/// lamp-control's answer to "forget everything" (#7245): every made
+/// pai-control's answer to "forget everything" (#7245): every made
 /// skill's notes deleted (`{"notes_forget_skills": true}` on its owner's
 /// socket, [`crate::skill_task_yes::CONTROL_SOCKET`]).
 pub const NOTES_FORGET_SKILLS: &str = "notes_forget_skills";
 
-/// Every made skill's notes forgotten by lamp-control at `control`
+/// Every made skill's notes forgotten by pai-control at `control`
 /// (#7245's "forget everything").
 pub fn forget_all_notes_by(control: &Path) -> Result<(), String> {
     let answer = crate::tools::reached(
@@ -6641,8 +6641,8 @@ pub fn forget_all_notes_by(control: &Path) -> Result<(), String> {
         &serde_json::json!({ NOTES_FORGET_SKILLS: true }),
         Duration::from_secs(2),
     )
-    .ok_or("lamp-control couldn't be reached")?
-    .ok_or("lamp-control didn't answer in time")?;
+    .ok_or("pai-control couldn't be reached")?
+    .ok_or("pai-control didn't answer in time")?;
     match answer.get("error").and_then(serde_json::Value::as_str) {
         Some(why) => Err(why.to_owned()),
         None => Ok(()),
@@ -6658,19 +6658,19 @@ pub fn forget_all_notes_soon() {
     let control = control_socket();
     std::thread::spawn(move || {
         if let Err(why) = forget_all_notes_by(&control) {
-            eprintln!("lamp-voice: made skills' notes were not forgotten: {why}");
+            eprintln!("pai-voice: made skills' notes were not forgotten: {why}");
         }
     });
 }
 
 #[cfg(test)]
 thread_local! {
-    /// lamp-control's socket as a test of this thread sets it.
+    /// pai-control's socket as a test of this thread sets it.
     static CONTROL_HERE: std::cell::RefCell<Option<std::path::PathBuf>> =
         const { std::cell::RefCell::new(None) };
 }
 
-/// lamp-control's socket [`forget_all_notes_soon`] asks: its own, or a
+/// pai-control's socket [`forget_all_notes_soon`] asks: its own, or a
 /// test's fake.
 fn control_socket() -> std::path::PathBuf {
     #[cfg(test)]
@@ -6897,14 +6897,14 @@ fn scripts_parse(scripts: &[(String, String)]) -> Result<(), Refused> {
         match parsed(&python, text, within) {
             Parse::Parses => {}
             Parse::Unchecked(why) => {
-                eprintln!("lamp-voice: a made skill's {path} was not parsed: {why}");
+                eprintln!("pai-voice: a made skill's {path} was not parsed: {why}");
             }
             Parse::Not { line, error } => {
                 let kind = error
                     .split_once(':')
                     .map_or(error.as_str(), |(kind, _)| kind);
                 let at = line.map_or(String::new(), |line| format!(" at line {line}"));
-                eprintln!("lamp-voice: a made skill's code doesn't parse: {path}{at} ({kind})");
+                eprintln!("pai-voice: a made skill's code doesn't parse: {path}{at} ({kind})");
                 let shown = line
                     .and_then(|line| text.lines().nth(line.checked_sub(1)?))
                     .map(str::trim)
@@ -6988,7 +6988,7 @@ fn unreadable(error: toml::de::Error) -> Refused {
     // The journal has where and what, never the quoted line: that is the
     // model's own text, which only the repair carries (as `check_reason`).
     eprintln!(
-        "lamp-voice: a made skill's skill.toml can't be read: {}",
+        "pai-voice: a made skill's skill.toml can't be read: {}",
         match lines.as_slice() {
             [] => String::new(),
             [only] => only.clone(),
@@ -7032,13 +7032,13 @@ pub fn plainly_as(text: &str, reads: bool, general: bool) -> Result<String, Refu
     // A read of a topic or a field the lamp doesn't have (#7357): refused
     // first, loosened or not, and repaired with the ones it has.
     if let Some((part, lines)) = unread(&table) {
-        eprintln!("lamp-voice: a made skill reads what the lamp doesn't have: {part}");
+        eprintln!("pai-voice: a made skill reads what the lamp doesn't have: {part}");
         return Err(Refused(NOTHING_READS.into(), Some(lines)));
     }
     said_plainly(&table, reads, general).map_err(|unsaid| {
         // The part's keys and topic, never a value nor the model's words.
         eprintln!(
-            "lamp-voice: a made skill can't be said plainly: {}",
+            "pai-voice: a made skill can't be said plainly: {}",
             unsaid.part
         );
         // What the lamp can't do yet is said so, with no repair (#6066).
@@ -7123,7 +7123,7 @@ pub const UNSAID: &str = "when it would run and what it would do didn't come out
 
 /// Why [`capped`] refuses a say or the hum with no `speak = true`: the hum
 /// named, and the permission the lamp's model wrote for it, `sound = true`,
-/// which `lamp-skills` has no such key for (#10046: every "hum at noon"
+/// which `pai-skills` has no such key for (#10046: every "hum at noon"
 /// was refused on "say something", its repairs keeping `sound`).
 const VOICE_NOT_ASKED: &str = "it would say something or hum without asking for its voice: \
                                speak = true in [permissions], for the hum too (no permission \
@@ -7144,8 +7144,8 @@ const LIGHT_PART: &str = ": relative = { dimmer = 1 }, for = \"10m\" takes only 
                           10m; dim = 1 to 4 takes only until = \"ends\"";
 
 /// What a repair is told after a body step [`plainly`] couldn't say: each
-/// as `lamp-skills` takes it (lamp-74ff, 11 Nov 09:48: a nod written with a
-/// `for` failed all three repairs, twice, and `lamp-skills` refused it: "a
+/// as `pai-skills` takes it (lamp-74ff, 11 Nov 09:48: a nod written with a
+/// `for` failed all three repairs, twice, and `pai-skills` refused it: "a
 /// body mood goes with its for, and a for with a mood").
 const BODY_PART: &str = ": body = { gesture = \"nod\" } takes no for; only mood = \"reading\" \
                          takes for, at most 2m";
@@ -7158,7 +7158,7 @@ const ONE_KIND_PART: &str = ": one kind a [[do]] step: a light, a body and a say
                              of its own";
 
 /// What a repair is told after a light step whose colour isn't one the
-/// light has (`pai_msgs::Light::COLOURS`, the list `lamp-skills`' check
+/// light has (`pai_msgs::Light::COLOURS`, the list `pai-skills`' check
 /// holds it to).
 fn colour_part() -> String {
     format!(": colour is one of {}", pai_msgs::Light::COLOURS.join(", "))
@@ -7233,7 +7233,7 @@ fn light_hint(light: &toml::Value) -> String {
     }
 }
 
-/// Whether a repair's `lines` carry a step's hint for what `lamp-skills`'
+/// Whether a repair's `lines` carry a step's hint for what `pai-skills`'
 /// check would refuse alike: a dim or `relative`, a body or a colour, with
 /// any other hint of the same step beside it (a step of more than one
 /// kind, lamp-9adf, 11 Nov 10:01), so one repair is told all of it. Then
@@ -7515,7 +7515,7 @@ fn said_plainly(table: &toml::Table, reads: bool, general: bool) -> Result<Strin
     {
         return Err(Unsaid::cant(what));
     }
-    // A face by whose it is: `lamp-skills`' trigger sees only that a face
+    // A face by whose it is: `pai-skills`' trigger sees only that a face
     // is in view (`pai_msgs::Faces` carries no name), so starting on one
     // person is what the lamp can't do yet (#6066), said so.
     if let Some(trigger) = table.get("trigger").and_then(toml::Value::as_table)
@@ -7556,7 +7556,7 @@ fn said_plainly(table: &toml::Table, reads: bool, general: bool) -> Result<Strin
                     .get("trigger")
                     .is_some_and(|trigger| named_exactly(trigger) || on_touch(trigger)) =>
         {
-            eprintln!("lamp-voice: a made skill said in general words: {part}");
+            eprintln!("pai-voice: a made skill said in general words: {part}");
             (
                 GENERAL_TRIGGER.to_owned(),
                 table
@@ -7583,7 +7583,7 @@ fn said_plainly(table: &toml::Table, reads: bool, general: bool) -> Result<Strin
         if !general || exact {
             return Err(Unsaid::of(extras));
         }
-        eprintln!("lamp-voice: a made skill said in general words: {extras}");
+        eprintln!("pai-voice: a made skill said in general words: {extras}");
         conditions = GENERAL_CONDITIONS;
     }
     let steps = steps_of(table)?;
@@ -7620,7 +7620,7 @@ fn said_plainly(table: &toml::Table, reads: bool, general: bool) -> Result<Strin
                             let words =
                                 general_step(step).ok_or_else(|| unsaid_step(index, step))?;
                             eprintln!(
-                                "lamp-voice: a made skill said in general words: {}",
+                                "pai-voice: a made skill said in general words: {}",
                                 unsaid.part
                             );
                             Ok(words)
@@ -7684,7 +7684,7 @@ fn said_plainly(table: &toml::Table, reads: bool, general: bool) -> Result<Strin
         if !general || writes || reading || runs_code || steps.iter().any(named_exactly) {
             return Err(too_long());
         }
-        eprintln!("lamp-voice: a made skill said in general words: what it does, too long");
+        eprintln!("pai-voice: a made skill said in general words: what it does, too long");
         said = general_said(table, &steps);
     }
     // That it starts on its own, and how often (#6066 (a)): a sentence of
@@ -7719,7 +7719,7 @@ fn said_plainly(table: &toml::Table, reads: bool, general: bool) -> Result<Strin
         // Its wait said unless it goes on at once (#8180: whatever it
         // declares or reaches, with the switch on).
         let at_once = grants_go_on_at_once(&grants);
-        // A task for the lamp's agent (`LAMP_MAKE_NO_CANNOT`): said as one,
+        // A task for the lamp's agent (`PAI_MAKE_NO_CANNOT`): said as one,
         // and it always waits for the yes.
         if agent_task(table) {
             said.push_str(&agent_said(&grants));
@@ -7747,7 +7747,7 @@ fn task_plainly(step: &toml::Value) -> Option<String> {
     let words = task.get("task")?.as_str()?.trim();
     task.get("run")?.as_str()?;
     let words = words.trim_end_matches(['.', '!', '?']);
-    // A task for the lamp's agent (`LAMP_MAKE_NO_CANNOT`), as a skill's
+    // A task for the lamp's agent (`PAI_MAKE_NO_CANNOT`), as a skill's
     // `do.task` is read back.
     let agents = crate::make_no_cannot::agent_tasks_made()
         && task.get("run").and_then(toml::Value::as_str) == Some(crate::make_no_cannot::RUN);
@@ -7776,7 +7776,7 @@ const MOST_MANNERS_CHARS: usize = 220;
 /// times a day, one an hour with the lamp's other nudges, never from 22:00
 /// to 08:00, and rests till morning if ignored twice." Each of
 /// `most_a_day`, `[active]`, `[quiet]`, `[budget]` and `[rest]` it has is
-/// said, as `lamp-skills` takes it; one in another shape is unsaid.
+/// said, as `pai-skills` takes it; one in another shape is unsaid.
 fn manners_plainly(table: &toml::Table) -> Result<String, Unsaid> {
     let unsaid = |part: &str| Unsaid::of(format!("parts {part}"));
     let mut parts = Vec::new();
@@ -7858,11 +7858,11 @@ fn manners_plainly(table: &toml::Table) -> Result<String, Unsaid> {
 
 /// The topics a made skill may read, in its `[trigger]`, a trigger's
 /// `sooner` or a `[[while]]`, each with the fields its message carries
-/// (#7357): every topic is its `lamp_msgs` declaration's own `TOPIC` (and
-/// lamp-skills' own clock, [`CLOCK_TOPIC`]), and every field a field of
+/// (#7357): every topic is its `pai_msgs` declaration's own `TOPIC` (and
+/// pai-skills' own clock, [`CLOCK_TOPIC`]), and every field a field of
 /// that message as it is serialized, held to it by
 /// `the_readable_fields_are_the_messages_own`. The clock's are what
-/// lamp-skills makes it (`known`, `day`, `minute`). A touch's is its one
+/// pai-skills makes it (`known`, `day`, `minute`). A touch's is its one
 /// field a made skill tests, the head tap's ([`TAP_TEST`], #10046), so the
 /// list and the tap the making model is told agree.
 const READABLE: [(&str, &[&str]); 9] = [
@@ -7951,10 +7951,10 @@ pub const NOTHING_READS: &str = "the lamp has nothing that reads that";
 /// 16 Nov: "over 28 degrees turn the light blue" was made on a
 /// `device/temperature` trigger, field `max_c`, that nothing on the lamp
 /// sends, and kept in general words though it could never start): a
-/// topic no `lamp_msgs` declares, or a field its message doesn't carry (its
+/// topic no `pai_msgs` declares, or a field its message doesn't carry (its
 /// first part, for a dotted one), in its `[trigger]` (a table or a list),
 /// a trigger's `sooner` or a `[[while]]`. A topic is one the lamp has
-/// when `lamp_msgs` declares it ([`lamp_has`]); a field is checked only on
+/// when `pai_msgs` declares it ([`lamp_has`]); a field is checked only on
 /// [`READABLE`]'s topics, and a declared topic not among them is none here
 /// (it keeps its loosened path in [`plainly`]). The part, for the journal,
 /// and the repair's lines, naming it and the topics there are with their
@@ -8017,11 +8017,11 @@ fn unread(table: &toml::Table) -> Option<(String, String)> {
     Some((part, lines))
 }
 
-/// Whether the lamp has `topic` (#7357): one `lamp_msgs` declares
+/// Whether the lamp has `topic` (#7357): one `pai_msgs` declares
 /// ([`pai_msgs::declaration_of`], or [`DECLARED_BESIDE`]), or
-/// lamp-skills' own clock ([`CLOCK_TOPIC`]). Not only [`READABLE`]'s: a
+/// pai-skills' own clock ([`CLOCK_TOPIC`]). Not only [`READABLE`]'s: a
 /// hand on the lamp (`body/hand`) is one it has, though no saying here
-/// knows it. Held to every topic `lamp_msgs` names by
+/// knows it. Held to every topic `pai_msgs` names by
 /// `every_topic_lamp_msgs_names_is_one_the_lamp_has`.
 fn lamp_has(topic: &str) -> bool {
     topic == CLOCK_TOPIC
@@ -8029,7 +8029,7 @@ fn lamp_has(topic: &str) -> bool {
         || pai_msgs::declaration_of(topic).is_some()
 }
 
-/// The topics `lamp_msgs` declares a type for that
+/// The topics `pai_msgs` declares a type for that
 /// [`pai_msgs::declaration_of`] doesn't list, each by its own `TOPIC`.
 const DECLARED_BESIDE: [&str; 14] = [
     pai_msgs::AirState::TOPIC,
@@ -8056,7 +8056,7 @@ const PET_TOPIC: &str = pai_msgs::HeadPet::TOPIC;
 /// A touch on the lamp, a tap on its head among them (`controls/touch`).
 const TOUCH_TOPIC: &str = pai_msgs::TouchEvent::TOPIC;
 /// The one test of [`TOUCH_TOPIC`] a made skill's trigger has (#10046): a
-/// head tap, the one touch lamp-controls says with `when_speaking =
+/// head tap, the one touch pai-controls says with `when_speaking =
 /// "attend"` (`TouchEngine`); the button's Stop tap says "stop" (it starts
 /// no run, #8651), a strip touch or a head contact before it is a tap
 /// "stop" too.
@@ -8081,8 +8081,8 @@ fn topic_cant_yet(topic: &str) -> Option<&'static str> {
         "tasks/status" => "starting on the news of your work",
         "controls/state" => "starting on a touch",
         "mood/state" => "starting on its own mood",
-        "lamp/health" => "starting on how its parts are",
-        "lamp/pause" => "starting on a pause",
+        "robot/health" => "starting on how its parts are",
+        "robot/pause" => "starting on a pause",
         _ => return None,
     })
 }
@@ -8187,10 +8187,10 @@ fn trigger_named(trigger: &toml::Table) -> String {
 /// When a skill's one `[trigger]` runs, in plain words, and the trigger;
 /// or the part that can't be said, by its topic and keys ([`Unsaid`]).
 /// What a repair is told of a `when` [`trigger_plainly`] can't say: the
-/// ones `lamp-skills` knows that it says, or none.
+/// ones `pai-skills` knows that it says, or none.
 const WHEN_PART: &str = "when, which is \"appears\", \"present\" or left out";
 
-/// The `when`s `lamp-skills` knows on a trigger (`pai_skills::When`):
+/// The `when`s `pai-skills` knows on a trigger (`pai_skills::When`):
 /// any other is refused by its check.
 const KNOWN_WHENS: [&str; 3] = ["appears", "present", "changes"];
 
@@ -8199,7 +8199,7 @@ const KNOWN_WHENS: [&str; 3] = ["appears", "present", "changes"];
 /// comes into view (after none, or none for a while), someone at the desk
 /// gets up, and a time of day, each day or on named days of the week; each
 /// with its `for`, `rearm`, `during` and `cooldown` (said after the steps)
-/// as lamp-skills counts them for that topic. A clock trigger every while
+/// as pai-skills counts them for that topic. A clock trigger every while
 /// is a watch on outside data only with `watch` ([`watch_said`], #8079).
 fn trigger_plainly(
     trigger: Option<&toml::Value>,
@@ -8259,7 +8259,7 @@ fn trigger_plainly(
     };
     // `when = "appears"`: once each time it comes to hold, as
     // `rearm = "ends"` runs it, so said in the same words; and only with
-    // it does `lamp-skills` count `absent_for`, the while it didn't hold
+    // it does `pai-skills` count `absent_for`, the while it didn't hold
     // before (`pai_skills::Trigger::absent_for_us`).
     let appears = match trigger.get("when").map(toml::Value::as_str) {
         None | Some(Some("present")) => false,
@@ -8311,11 +8311,11 @@ fn trigger_plainly(
         _ => None,
     });
     let mut said = match (lasting, absent) {
-        // Each day at a time (lamp-skills' own clock, `clock/local`): the
+        // Each day at a time (pai-skills' own clock, `clock/local`): the
         // built-in daily triggers' shape, known local time held once
         // (`rearm`) in a window of one minute, so it runs once at that
         // minute; on its `days` alone when it names them (#6066, as
-        // lamp-skills reads them, [`weekdays`]); never a window's while.
+        // pai-skills reads them, [`weekdays`]); never a window's while.
         (lasting, absent) if topic.0 == Some(CLOCK_TOPIC) => {
             // A watch on outside data, polled on the clock ([`clock_watch`],
             // #8079): every while, for the lamp's agent's task granted
@@ -8345,7 +8345,7 @@ fn trigger_plainly(
         // A face comes into view (`humans/faces/tracked` with no field
         // test: any face, never whose), once each time (`appears`, or
         // `rearm`), after none, or none for `absent_for`, which
-        // lamp-skills counts only with `appears`.
+        // pai-skills counts only with `appears`.
         (lasting, absent) if topic.0 == Some(FACES_TOPIC) => {
             if topic.1.is_some() || topic.2.is_some() {
                 return Err(its(
@@ -8464,24 +8464,24 @@ fn trigger_plainly(
 }
 
 /// The least while a clock watch ([`clock_watch`]) runs again: 90 minutes,
-/// so a watch runs at most 16 times a day and stays under lamp-skills' cap
+/// so a watch runs at most 16 times a day and stays under pai-skills' cap
 /// of 20 task runs per skill in any 24 hours (`pai_skills::task::PER_SKILL`,
 /// which this crate can't see; its floor is 72 minutes). A 15-minute watch
 /// would hand over its 20 in five hours and then stop for the day unsaid.
 pub const LEAST_WATCH_SECS: u64 = 90 * 60;
 
-/// lamp-skills' most task runs per skill in any 24 hours
-/// (`pai_skills::task::PER_SKILL`), written here since lamp-skills depends
+/// pai-skills' most task runs per skill in any 24 hours
+/// (`pai_skills::task::PER_SKILL`), written here since pai-skills depends
 /// on this crate; its own test holds [`LEAST_WATCH_SECS`] to the real one.
 #[cfg(test)]
 const TASK_RUNS_A_DAY: u64 = 20;
 
-/// A watch on outside data on lamp-skills' own clock (#8079, lamp-9adf, 20
+/// A watch on outside data on pai-skills' own clock (#8079, lamp-9adf, 20
 /// Nov: "if Bitcoin goes under ninety thousand dollars, tell me right away"
 /// was put on a topic `price/bitcoin` the lamp doesn't have, then refused
 /// as a reminder): known local time held, `cooldown` its every while of at
 /// least [`LEAST_WATCH_SECS`], no `rearm`, `during`, `days`, `for`, `when`
-/// or `absent_for`, so lamp-skills runs it again each time its cooldown
+/// or `absent_for`, so pai-skills runs it again each time its cooldown
 /// ends; its one task (the lamp's agent's, granted `net`) checks the
 /// condition and speaks only when it holds. The while said after "Every"
 /// ("90 minutes", "2 hours"); none for any other trigger.
@@ -8545,7 +8545,7 @@ pub fn watch_raised_to_least(text: &str) -> Option<String> {
 /// Whether the skill whose `skill.toml` is `text` is a clock watch
 /// ([`clock_watch`]), whatever this process's switches: the middle form's
 /// own read of a model's block (`crate::make_no_cannot::told_once`, which
-/// keeps the `tell` for a clock watch alone). lamp-skills never reads this:
+/// keeps the `tell` for a clock watch alone). pai-skills never reads this:
 /// it tells a watch once by the task's own `tell`
 /// (`pai_skills::task::TaskStep::tell_once`, `watch_tells`, #8089).
 pub fn is_clock_watch(text: &str) -> bool {
@@ -8559,7 +8559,7 @@ pub fn is_clock_watch(text: &str) -> bool {
 }
 
 /// Whether a clock watch ([`clock_watch`]) may be said here: only with the
-/// middle form's own switch, `LAMP_MAKE_NO_CANNOT`
+/// middle form's own switch, `PAI_MAKE_NO_CANNOT`
 /// ([`crate::make_no_cannot::watch_taught`], the same gate as its prompt
 /// and repairs; never the net-only path's, the review's P2 on #8079), and,
 /// while a model's answer is kept, only when its code is the lamp's own
@@ -8637,7 +8637,7 @@ pub(crate) fn topic_lamp_lacks(topic: &str) -> bool {
 }
 
 /// A `during` of one minute, `{ from = "22:00", to = "22:01" }`: its
-/// `from`, as lamp-skills reads a time of day (`HH:MM`, 00:00 to 23:59).
+/// `from`, as pai-skills reads a time of day (`HH:MM`, 00:00 to 23:59).
 fn one_minute(during: &toml::Value) -> Option<String> {
     let during = during.as_table().filter(|during| during.len() == 2)?;
     let minute = |key: &str| {
@@ -8654,7 +8654,7 @@ fn one_minute(during: &toml::Value) -> Option<String> {
     (end == (start + 1) % (24 * 60)).then(|| from.to_owned())
 }
 
-/// The names a clock trigger's `days` takes, Monday first, as lamp-skills
+/// The names a clock trigger's `days` takes, Monday first, as pai-skills
 /// reads them (`pai_skills::daily::Weekdays`, #6066), and each day said.
 const DAY_NAMES: [(&str, &str); 7] = [
     ("mon", "Monday"),
@@ -8667,7 +8667,7 @@ const DAY_NAMES: [(&str, &str); 7] = [
 ];
 
 /// A trigger's `days`, a bit a day, Monday the lowest, held as
-/// lamp-skills holds them (`Weekdays::parse`, #6066): one name or a list
+/// pai-skills holds them (`Weekdays::parse`, #6066): one name or a list
 /// of `mon` to `sun`, `weekdays` (Monday to Friday) and `weekend`
 /// (Saturday and Sunday); a day named twice is the same day; an empty
 /// list, any other name or a value that isn't one is refused, in words a
@@ -8877,7 +8877,7 @@ fn note_plainly(step: &toml::Value) -> Option<String> {
 }
 
 /// A read step (#5288) in plain words: the service, what it reads and what
-/// is said of it, as `lamp-skills` takes the step
+/// is said of it, as `pai-skills` takes the step
 /// (`pai_skills::service_read`). Any other shape is none, so unsaid.
 fn read_plainly(step: &toml::Value) -> Option<String> {
     let step = step.as_table().filter(|step| step.len() == 1)?;
@@ -8924,7 +8924,7 @@ const WRITE_FROM_REQUEST: &str = "Every subject, text and title is the request's
                                   cc and attendee an address the request says, or the person's \
                                   own";
 
-/// A `write = { … }` table as the content `lamp-services` checks and
+/// A `write = { … }` table as the content `pai-services` checks and
 /// hashes: its keys, `service` and `action` among them, as JSON.
 fn write_content(write: &toml::Value) -> Option<Value> {
     write.as_table()?;
@@ -8980,7 +8980,7 @@ fn and_list(items: &[String]) -> String {
 pub const SEEN_WITH_THE_REPO: &str = "anyone who can see that repo can see it";
 
 /// A write step (#6066) in plain words, whole: where it goes, every
-/// recipient, and every text quoted in full, as `lamp-skills` sends it
+/// recipient, and every text quoted in full, as `pai-skills` sends it
 /// (`pai_skills::service_write`). None for a write the lamp can't send.
 fn write_plainly(step: &toml::Value) -> Option<String> {
     let step = step.as_table().filter(|step| step.len() == 1)?;
@@ -9124,7 +9124,7 @@ pub fn write_from_request(
     };
     let heard = words_of(request);
     let refused = |what: &str| {
-        eprintln!("lamp-voice: a made skill's write isn't the request's own: its {what}");
+        eprintln!("pai-voice: a made skill's write isn't the request's own: its {what}");
         let mine: Vec<&str> = own
             .iter()
             .map(|(_, account)| account.as_str())
@@ -9200,7 +9200,7 @@ fn step_plainly(step: &toml::Value) -> Option<String> {
         return sound_plainly(cue).map(str::to_owned);
     }
     // The camera's look and a stand (#6066): said, and left to
-    // lamp-skills' check, which takes either only in a skill a person asks
+    // pai-skills' check, which takes either only in a skill a person asks
     // for by its function.
     if let Some(look) = step.get("look") {
         return look
@@ -9217,7 +9217,7 @@ fn step_plainly(step: &toml::Value) -> Option<String> {
         return light_plainly(light);
     }
     // A light show (#7245): its frames held by [`shows_held`] and by
-    // lamp-skills' check, which plays one only in a skill a person asks
+    // pai-skills' check, which plays one only in a skill a person asks
     // for.
     if let Some(show) = step.get("show") {
         return show.as_str().map(|_| "plays a light show".to_owned());
@@ -9237,7 +9237,7 @@ fn until_plainly(light: &toml::Table) -> Option<&'static str> {
 
 /// A `light` step in plain words: a colour at a level for a while, how it
 /// moves, a dim, the light out, or a shade warmer or dimmer than the
-/// person's own (#6066), each as `lamp-skills` makes it. Any other key is
+/// person's own (#6066), each as `pai-skills` makes it. Any other key is
 /// none, so unsaid.
 fn light_plainly(light: &toml::Table) -> Option<String> {
     let until = until_plainly(light)?;
@@ -9395,7 +9395,7 @@ fn whole_ms(text: &str) -> Option<u64> {
 
 /// A `body` step in plain words: a gesture by name ([`GESTURES`]), a turn
 /// to the face in view, and the reading pose held a while (#6066), each as
-/// `lamp-skills` makes them, in its order. Any other key is none.
+/// `pai-skills` makes them, in its order. Any other key is none.
 fn body_plainly(body: &toml::Table) -> Option<String> {
     if body
         .keys()
@@ -9411,7 +9411,7 @@ fn body_plainly(body: &toml::Table) -> Option<String> {
     if let Some(gesture) = body.get("gesture") {
         parts.push(gesture_said(gesture.as_str()?)?.to_owned());
     }
-    // As `lamp-skills` takes them: a mood with its for, more than 0 and at
+    // As `pai-skills` takes them: a mood with its for, more than 0 and at
     // most 2m, and a for only with a mood (lamp-74ff, 11 Nov 09:48: a nod
     // with a for, which it refuses).
     match (body.get("mood"), body.get("for")) {
@@ -9428,7 +9428,7 @@ fn body_plainly(body: &toml::Table) -> Option<String> {
     (!parts.is_empty()).then(|| parts.join(" and "))
 }
 
-/// The longest a mood is held: `lamp-skills`' "a mood's for is more than 0
+/// The longest a mood is held: `pai-skills`' "a mood's for is more than 0
 /// and at most 2m".
 const MOOD_MOST_MS: u64 = 2 * 60 * 1_000;
 
@@ -9463,7 +9463,7 @@ const GESTURES: [(&str, &str); 20] = [
 
 /// A gesture as the person hears it, if a made skill may name it: one of
 /// the body's clips but `idle` (`pai_skills::gesture_known`, which this
-/// crate can't call: lamp-skills depends on it), with a saying.
+/// crate can't call: pai-skills depends on it), with a saying.
 fn gesture_said(name: &str) -> Option<&'static str> {
     if name == "idle" || pai_body::clips::named(name).is_none() {
         return None;
@@ -9515,7 +9515,7 @@ fn one(unit: &str) -> &'static str {
 }
 
 /// Who asked for a made skill, written on its card as `made_by: <key>`
-/// beside `made: here` ([`MADE_BY`]), so `lamp-skills` counts its runs by
+/// beside `made: here` ([`MADE_BY`]), so `pai-skills` counts its runs by
 /// maker from the card alone (`pai_skills::usage`, the opt-in health
 /// report). An enum only: never a person's name or a word of the ask.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -9550,7 +9550,7 @@ impl Maker {
     }
 }
 
-/// A `SKILL.md`'s name, and the card marked `made: here` (`lamp-cloud`'s
+/// A `SKILL.md`'s name, and the card marked `made: here` (`pai-cloud`'s
 /// "Made on this lamp" group) and `made_by: <maker>` ([`Maker`]) with
 /// `description` ([`plainly`]'s) in place of the one written. A `made` or
 /// `made_by` line the model wrote is dropped: only the lamp says them.
@@ -9560,7 +9560,7 @@ fn card(text: &str, description: &str, maker: Maker) -> Result<(String, String),
 
 /// The front matter line, after `made_by`, of a made skill whose request
 /// asked for limits ([`limits_asked`]): with [`LOOSE_ENVIRONMENT`] on,
-/// `lamp-skills` never ignores the lamp's default limits on it as it
+/// `pai-skills` never ignores the lamp's default limits on it as it
 /// loads, since the person asked for them (`pai_skills::made_by_ask`).
 pub const LIMITS_ASKED: &str = "limits: asked";
 
@@ -9643,7 +9643,7 @@ fn card_marked(text: &str, description: &str, marks: &str) -> Result<(String, St
 /// for `-`: never one of the lamp's own functions or a core skill's.
 pub const WRITTEN_TOOL_PREFIX: &str = "written_";
 /// The most of a written skill's name: its function's name, with
-/// [`WRITTEN_TOOL_PREFIX`], is within lamp-skills' 48 bytes.
+/// [`WRITTEN_TOOL_PREFIX`], is within pai-skills' 48 bytes.
 pub const MOST_WRITTEN_NAME_BYTES: usize = 40;
 /// The most of "when to use it", one line, in characters (bytes until
 /// #7245, 19 Nov: a Vietnamese line was a third as long as an English
@@ -9654,7 +9654,7 @@ pub const MOST_WRITTEN_NAME_BYTES: usize = 40;
 pub const MOST_WHEN_CHARS: usize = 200;
 /// The most of what to do, a few lines, in characters (bytes until
 /// #7245): the note the model is told at each call, a plain string
-/// lamp-skills never cuts. 2,000 on purpose, as a make's request was
+/// pai-skills never cuts. 2,000 on purpose, as a make's request was
 /// until #8630 raised [`MOST_REQUEST_CHARS`] to 7,500: a written skill's
 /// instructions go to the model whole at every call, within its call
 /// answer's bytes ([`MOST_WRITTEN_NOTE_BYTES`]), where a request is read
@@ -9664,7 +9664,7 @@ pub const MOST_INSTRUCTIONS_CHARS: usize = 2_000;
 /// JSON ([`Written::note`]): what the link carries back to the model
 /// (`pai_gemini::MAX_TOOL_JSON_BYTES`, 4,096, less the 16
 /// `tools::sendable` keeps), with room for the note `use_skill` adds, as
-/// lamp-skills' `knowledge::TOLD_MOST_BYTES`. Past it every call would be
+/// pai-skills' `knowledge::TOLD_MOST_BYTES`. Past it every call would be
 /// answered `unavailable` (Heron's P2 on #7977), so it is refused when
 /// written, in plain words.
 pub const MOST_WRITTEN_NOTE_BYTES: usize = 3_700;
@@ -9811,7 +9811,7 @@ fn toml_string(text: &str) -> String {
 /// through `use_skill`, which the model picks on a request it already
 /// hears after the name. It has no trigger, so nothing the room says
 /// starts it. Its one step is a colour, kept as the person's light
-/// (`keep = true`, as Light scenes' are), set by lamp-skills as the call
+/// (`keep = true`, as Light scenes' are), set by pai-skills as the call
 /// runs, never given back.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Said {
@@ -9951,7 +9951,7 @@ fn said_asked(text: &str) -> Result<Option<Said>, Refused> {
         return Ok(None);
     };
     let refused = |why: &str| {
-        eprintln!("lamp-voice: {SAID_NOT_HELD}: {why}");
+        eprintln!("pai-voice: {SAID_NOT_HELD}: {why}");
         Refused(
             SAID_NOT_HELD.into(),
             Some(format!(
@@ -10099,7 +10099,7 @@ fn said_of(table: &toml::Table) -> Option<String> {
 /// Keep the said start `said` (#6526) the model wrote for the ask `from`,
 /// with its `files`' card for its name: its `skill.toml` written here
 /// ([`Said::toml`]), held to [`written_capped`], checked and packed by
-/// `lamp-skills pack`, and kept as a made skill is, said back as
+/// `pai-skills pack`, and kept as a made skill is, said back as
 /// [`Said::said_back`]. Called by [`keep_asked`] once it has looked for one
 /// kept already.
 fn keep_said(
@@ -10118,7 +10118,7 @@ fn keep_said(
         Some(made_with),
     )?;
     let (name, marked) = named_as_given(name, marked, named, MOST_WRITTEN_NAME_BYTES);
-    // Its function's name within lamp-skills' 48 bytes, as a written one's.
+    // Its function's name within pai-skills' 48 bytes, as a written one's.
     if name.len() > MOST_WRITTEN_NAME_BYTES
         || !name.starts_with(|first: char| first.is_ascii_lowercase())
     {
@@ -10229,7 +10229,7 @@ pub fn written_capped(text: &str) -> Result<(String, Uses), Refused> {
     ))
 }
 
-/// The cap a made skill is held to again as it is put on (lamp-skills'
+/// The cap a made skill is held to again as it is put on (pai-skills'
 /// manage helper, `install_made`): a written skill's ([`written_capped`])
 /// when it gives the model a function, else a made one's ([`capped`]).
 pub fn put_on_cap(text: &str) -> Result<(String, Uses), Refused> {
@@ -10242,7 +10242,7 @@ pub fn put_on_cap(text: &str) -> Result<(String, Uses), Refused> {
     }
 }
 
-/// A made package's other files held again as it is put on (lamp-skills'
+/// A made package's other files held again as it is put on (pai-skills'
 /// manage helper, `install_made`; the Reviewer-lead's P3 on #6355), beside
 /// [`put_on_cap`]'s `uses` for its `skill.toml`: every file but its two is
 /// its code, as [`files`] took it (a script's name and ending, plain text,
@@ -10301,7 +10301,7 @@ pub fn put_on_scripts<'a>(
     }
     // The internet only for the lamp's own task for its agent: its one
     // script the lamp's own, byte for byte, never code a model wrote at
-    // that path ([`agent_script_only`]); with `LAMP_TASK_NET_GATEWAY` on,
+    // that path ([`agent_script_only`]); with `PAI_TASK_NET_GATEWAY` on,
     // for a made skill's own code too (#7742).
     if uses
         .grants
@@ -10341,7 +10341,7 @@ fn written_plainly(table: &toml::Table) -> Option<String> {
     ))
 }
 
-/// Where pushed skills are, beside `installed` (lamp-skills' `PUSHED_DIR`).
+/// Where pushed skills are, beside `installed` (pai-skills' `PUSHED_DIR`).
 pub(crate) fn pushed(installed: &Path) -> PathBuf {
     installed.with_file_name("skills-dev")
 }
@@ -10356,7 +10356,7 @@ pub fn pushed_folder(installed: &Path) -> PathBuf {
 /// its package with it, so it is never told as on again.
 pub fn forget_named(directory: &Path, name: &str) {
     if let Err(error) = forget_named_checked(directory, name) {
-        eprintln!("lamp-voice: a replaced made skill wasn't dropped from the index: {error}");
+        eprintln!("pai-voice: a replaced made skill wasn't dropped from the index: {error}");
     }
 }
 
@@ -10385,7 +10385,7 @@ pub(crate) fn went_on_as(keeping: &Keeping, name: &str) -> Result<Option<String>
 
 /// The kept skills marked on whose folder is no longer on the lamp
 /// ([`went_on_as`]), dropped from the index with their packages
-/// ([`forget_named_checked`]): `lamp-skills remove` takes a made skill off
+/// ([`forget_named_checked`]): `pai-skills remove` takes a made skill off
 /// and says nothing here, so its name was taken for good and it was still
 /// told as on (#7100). One whose folder holds another package is left: its
 /// read-back says it changed ([`crate::make_skill_local::changed_since_made`]).
@@ -10399,10 +10399,10 @@ pub fn drop_gone(keeping: &Keeping) {
         }
         match forget_named_checked(&keeping.directory, name) {
             Ok(()) => eprintln!(
-                "lamp-voice: a made skill is no longer on the lamp: dropped from the made skills: {name}"
+                "pai-voice: a made skill is no longer on the lamp: dropped from the made skills: {name}"
             ),
             Err(error) => eprintln!(
-                "lamp-voice: a made skill no longer on the lamp is still listed among the made skills: {error}"
+                "pai-voice: a made skill no longer on the lamp is still listed among the made skills: {error}"
             ),
         }
     }
@@ -10420,7 +10420,7 @@ pub fn forget_unput(directory: &Path, sha256: &str) {
             return;
         }
         if let Err(error) = write_index(directory, &entries) {
-            eprintln!("lamp-voice: a made skill not put on wasn't dropped from the index: {error}");
+            eprintln!("pai-voice: a made skill not put on wasn't dropped from the index: {error}");
             return;
         }
         drop_packages(directory, gone, &entries);
@@ -10485,7 +10485,7 @@ pub struct Keeping {
 /// coordinator's, which systemd gives it, and the second worker's, which
 /// is given it (`process::worker_command`).
 pub fn from_environment() -> bool {
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 impl Keeping {
@@ -10521,7 +10521,7 @@ pub struct Made {
 
 /// Take a made skill from the model's `answer` (`cut`: the answer was cut
 /// before it came here), hold it to the cap, check and pack it with
-/// `lamp-skills pack`, and keep the package, at most [`KEPT_MOST`]. The
+/// `pai-skills pack`, and keep the package, at most [`KEPT_MOST`]. The
 /// answer made as `from` (`local:…`) is kept once: asked again,
 /// the kept one is given back.
 pub fn keep(answer: &str, cut: bool, from: &str, keeping: &Keeping) -> Result<Made, Refused> {
@@ -10566,7 +10566,7 @@ pub fn keep_asked(
 ) -> Result<Made, Refused> {
     let asked = &asked_windows(request.request)[..];
     let unkept = |why: io::Error| {
-        eprintln!("lamp-voice: a made skill was not kept: {why}");
+        eprintln!("pai-voice: a made skill was not kept: {why}");
         Refused::new(NOT_KEPT_HERE)
     };
     ensure_private(&keeping.directory).map_err(unkept)?;
@@ -10666,7 +10666,7 @@ pub fn keep_asked(
         None => request.request.to_owned(),
     };
     if let Some((text, verb)) = echoes_the_ask(&files.toml, &words) {
-        eprintln!("lamp-voice: a made skill was not kept: its say tells the person to {verb}");
+        eprintln!("pai-voice: a made skill was not kept: its say tells the person to {verb}");
         return Err(Refused(
             ECHOES_THE_ASK.into(),
             Some(format!(
@@ -10696,7 +10696,7 @@ pub fn keep_asked(
         && let Some(note) = value_left_out_of(&files, &words)
     {
         eprintln!(
-            "lamp-voice: a made skill was not kept: the agent's fixed say has what it says left \
+            "pai-voice: a made skill was not kept: the agent's fixed say has what it says left \
              out"
         );
         return Err(Refused(
@@ -10722,7 +10722,7 @@ pub fn keep_asked(
     if notes_on()
         && let Some(text) = promises_a_file_to_open(&files.toml)
     {
-        eprintln!("lamp-voice: a made skill was not kept: it promises a file to open");
+        eprintln!("pai-voice: a made skill was not kept: it promises a file to open");
         return Err(Refused(
             CLAIMS_A_FILE.into(),
             Some(format!(
@@ -10734,7 +10734,7 @@ pub fn keep_asked(
     if notes_on()
         && let Some(text) = claims_a_file(&files.toml, &files.scripts)
     {
-        eprintln!("lamp-voice: a made skill was not kept: its say claims a file no step writes");
+        eprintln!("pai-voice: a made skill was not kept: its say claims a file no step writes");
         return Err(Refused(
             CLAIMS_A_FILE.into(),
             Some(format!(
@@ -10863,9 +10863,9 @@ impl Ending<'_> {
             &made_words(toml, &[&files.scripts[..], &files.shows[..]].concat()),
             MOST_NAME_BYTES,
         )?;
-        // Its own words, never another skill's (`LAMP_MADE_SKILL_ASKS`):
+        // Its own words, never another skill's (`PAI_MADE_SKILL_ASKS`):
         // said to the person, never repaired, the words being theirs. With
-        // `LAMP_MAKE_NO_ASKS`, a plain voice make's words that would start
+        // `PAI_MAKE_NO_ASKS`, a plain voice make's words that would start
         // the person's own made skills on the lamp are kept, for the make
         // to replace those on the owner's ask or refuse as before
         // (`make_skill_local::made_no_asks`, #7828's fix 3).
@@ -10882,11 +10882,11 @@ impl Ending<'_> {
         };
         match asks_taken_sparing(&keeping.installed, &keeping.directory, &free, toml, &spare) {
             Err(why) => {
-                eprintln!("lamp-voice: a made skill was not made: its words start another skill");
+                eprintln!("pai-voice: a made skill was not made: its words start another skill");
                 return Err(Refused::new(why));
             }
             Ok(spared) if !spared.is_empty() => eprintln!(
-                "lamp-voice: a made skill's words start {} skill(s) the person made: kept, to replace them on the owner's ask (LAMP_MAKE_NO_ASKS)",
+                "pai-voice: a made skill's words start {} skill(s) the person made: kept, to replace them on the owner's ask (PAI_MAKE_NO_ASKS)",
                 spared.len()
             ),
             Ok(_) => {}
@@ -11163,7 +11163,7 @@ fn check_words(words: &str, folder: &Path) -> String {
 
 /// A made skill's `skill.toml` the check refused, with what it refuses left
 /// out (the owner's ask on the Queue, #6059, with [`LOOSE_ENVIRONMENT`]
-/// on): driven by `lamp-skills pack`'s own refusal, as #6425 takes out a
+/// on): driven by `pai-skills pack`'s own refusal, as #6425 takes out a
 /// blink's gap. Each part that may go ([`Loose::of`]: a key of a step, then
 /// a whole step; never a trigger's key) is tried out of the skill, those the
 /// check's words name first. One the check then passes is taken, and the
@@ -11241,7 +11241,7 @@ fn loosened(
                     continue;
                 }
                 eprintln!(
-                    "lamp-voice: a made skill loosened: left out {}",
+                    "pai-voice: a made skill loosened: left out {}",
                     part.journaled()
                 );
                 left.push(part.said(&table));
@@ -11262,7 +11262,7 @@ fn loosened(
     loosened
 }
 
-/// The most of a made skill's name, as `lamp-skills` holds a skill's.
+/// The most of a made skill's name, as `pai-skills` holds a skill's.
 const MOST_NAME_BYTES: usize = 64;
 
 /// A made skill's words as [`free_name`] and [`remember`] know them: its
@@ -11344,7 +11344,7 @@ fn free_name(
         return Ok(name.to_owned());
     }
     if same_made_on(keeping, installed, name, toml) {
-        eprintln!("lamp-voice: a made skill is the person's own {name}, on already");
+        eprintln!("pai-voice: a made skill is the person's own {name}, on already");
         return Err(Refused::new(already_have_line(name)));
     }
     for number in 2..=MOST_NAME_TRIES {
@@ -11355,12 +11355,12 @@ fn free_name(
         }
         let free = format!("{stem}{suffix}");
         if !name_taken(keeping, installed, &free) {
-            eprintln!("lamp-voice: a made skill's name {name} is taken: made as {free}");
+            eprintln!("pai-voice: a made skill's name {name} is taken: made as {free}");
             return Ok(free);
         }
         // One made before under a number, of the same words.
         if same_made_on(keeping, installed, &free, toml) {
-            eprintln!("lamp-voice: a made skill is the person's own {free}, on already");
+            eprintln!("pai-voice: a made skill is the person's own {free}, on already");
             return Err(Refused::new(already_have_line(&free)));
         }
     }
@@ -11480,17 +11480,17 @@ struct Card<'a> {
     shows: &'a [(String, String)],
 }
 
-/// A skill added from a file (`crate::upload_skill`, `LAMP_SKILL_UPLOAD`):
+/// A skill added from a file (`crate::upload_skill`, `PAI_SKILL_UPLOAD`):
 /// its two `files` (a bare `SKILL.md` already shaped as a written skill)
 /// held to [`capped_added`], said by [`plainly`], marked `made: here` and
-/// [`ADDED_FROM_FILE`], checked and packed by `lamp-skills pack` and kept
+/// [`ADDED_FROM_FILE`], checked and packed by `pai-skills pack` and kept
 /// beside the made skills from `from`, with them at most [`KEPT_MOST`].
 /// Its card's description is what [`plainly`] says, the label, and when to
 /// ask for it in the file's own words, so the model knows when to call it;
 /// what the lamp says aloud is [`plainly`]'s alone.
 pub fn keep_added(files: &Files, from: &str, keeping: &Keeping) -> Result<Made, Refused> {
     let unkept = |why: io::Error| {
-        eprintln!("lamp-voice: a skill added from a file was not kept: {why}");
+        eprintln!("pai-voice: a skill added from a file was not kept: {why}");
         Refused::new(NOT_KEPT_HERE)
     };
     ensure_private(&keeping.directory).map_err(unkept)?;
@@ -11535,15 +11535,15 @@ pub fn keep_added(files: &Files, from: &str, keeping: &Keeping) -> Result<Made, 
 }
 
 /// An agent skill added from a file (`crate::upload_agent`,
-/// `LAMP_UPLOAD_TO_AGENT`): its `skill.toml` held to
+/// `PAI_UPLOAD_TO_AGENT`): its `skill.toml` held to
 /// [`crate::upload_agent::capped`], its card (the lamp's own words, its
 /// description the tool's note) marked `made: here`, [`ADDED_FROM_FILE`]
 /// and [`crate::upload_agent::MARK`], the file kept whole as its
-/// instructions beside them, checked and packed by `lamp-skills pack` and
+/// instructions beside them, checked and packed by `pai-skills pack` and
 /// kept from `from` as an added skill, its index entry marked `agent`.
 pub fn keep_agent(files: &Files, from: &str, keeping: &Keeping) -> Result<Made, Refused> {
     let unkept = |why: io::Error| {
-        eprintln!("lamp-voice: an agent skill added from a file was not kept: {why}");
+        eprintln!("pai-voice: an agent skill added from a file was not kept: {why}");
         Refused::new(NOT_KEPT_HERE)
     };
     ensure_private(&keeping.directory).map_err(unkept)?;
@@ -11588,7 +11588,7 @@ pub fn keep_agent(files: &Files, from: &str, keeping: &Keeping) -> Result<Made, 
             if entry["sha256"] == made.sha256.as_str() {
                 entry["agent"] = json!(true);
                 entry["grants"] = json!(grants);
-                // Its keys' names, for the app (`LAMP_SKILL_SECRETS`).
+                // Its keys' names, for the app (`PAI_SKILL_SECRETS`).
                 if crate::upload_agent::secrets_on() {
                     entry["secrets"] = json!(crate::upload_agent::secrets_of_toml(&files.toml));
                 }
@@ -11600,7 +11600,7 @@ pub fn keep_agent(files: &Files, from: &str, keeping: &Keeping) -> Result<Made, 
     Ok(made)
 }
 
-/// A task for the lamp's agent only asked for (`LAMP_MAKE_NO_CANNOT`,
+/// A task for the lamp's agent only asked for (`PAI_MAKE_NO_CANNOT`,
 /// `crate::make_no_cannot::asked_files`): kept as an agent skill added from
 /// a file is ([`keep_agent`]: its cap, its card's marks, so the manage
 /// helper holds it to the same cap), its card also marked
@@ -11616,7 +11616,7 @@ pub fn keep_agent_asked(
     words: &str,
 ) -> Result<Made, Refused> {
     let unkept = |why: io::Error| {
-        eprintln!("lamp-voice: a task for the lamp's agent was not kept: {why}");
+        eprintln!("pai-voice: a task for the lamp's agent was not kept: {why}");
         Refused::new(NOT_KEPT_HERE)
     };
     ensure_private(&keeping.directory).map_err(unkept)?;
@@ -11698,7 +11698,7 @@ pub fn agent_grants(directory: &Path, sha256: &str) -> Option<Vec<String>> {
 }
 
 /// The keys' names the kept agent skill `sha256` in `directory` needs, as
-/// [`keep_agent`] marked its index entry with `LAMP_SKILL_SECRETS` on;
+/// [`keep_agent`] marked its index entry with `PAI_SKILL_SECRETS` on;
 /// none for another skill or with it off then.
 pub fn agent_secrets(directory: &Path, sha256: &str) -> Option<Vec<String>> {
     index(directory)
@@ -11715,7 +11715,7 @@ pub fn agent_secrets(directory: &Path, sha256: &str) -> Option<Vec<String>> {
 }
 
 /// The most of an added skill's card description: a tool's is at most
-/// 1,024 bytes (`lamp-skills`' check), with room for its quotes.
+/// 1,024 bytes (`pai-skills`' check), with room for its quotes.
 const MOST_ADDED_DESCRIPTION_BYTES: usize = 900;
 
 /// The value of a card's front matter line `key: value` ([`MADE_WITH`]):
@@ -11764,7 +11764,7 @@ pub fn kept_names(directory: &Path) -> Vec<String> {
 }
 
 /// `card` written to a folder of this call's own, checked and packed by
-/// `lamp-skills pack`, and kept from `from` once `said` is; `added` is kept
+/// `pai-skills pack`, and kept from `from` once `said` is; `added` is kept
 /// in the index as `"added": "file"`. Shared by [`keep`] and [`keep_added`].
 fn packed_and_kept(
     keeping: &Keeping,
@@ -11774,7 +11774,7 @@ fn packed_and_kept(
     added: bool,
 ) -> Result<Made, Refused> {
     let unkept = |why: io::Error| {
-        eprintln!("lamp-voice: a made skill was not kept: {why}");
+        eprintln!("pai-voice: a made skill was not kept: {why}");
         Refused::new(NOT_KEPT_HERE)
     };
     let Card {
@@ -11819,7 +11819,7 @@ fn packed_and_kept(
         }
         // Its light shows beside them (#7245), each name held to
         // [`show_name`], so always inside its folder: packed, so read by
-        // lamp-skills' own check frame by frame, and covered by its SHA-256.
+        // pai-skills' own check frame by frame, and covered by its SHA-256.
         for (path, text) in shows {
             if show_name(path).is_none() {
                 return Err(io::Error::other("a show's path outside its folder"));
@@ -11832,7 +11832,7 @@ fn packed_and_kept(
     .map_err(unkept);
     let packed = made.and_then(|()| pack(&keeping.program, &folder, &out, &name));
     // #8157: once its check has passed, a made skill with code is tried
-    // once by lamp-tasks, whichever agent made it, before it is kept; a
+    // once by pai-tasks, whichever agent made it, before it is kept; a
     // failed try goes to a repair with its words, a passed one is told in
     // its read-back.
     let tried = packed.and_then(|()| {
@@ -11920,7 +11920,7 @@ fn packed_and_kept(
             crate::made_clash::signature(toml),
         )
         .map_err(unkept)?;
-        // Its own words (`LAMP_MADE_SKILL_ASKS`), for a later make's check
+        // Its own words (`PAI_MADE_SKILL_ASKS`), for a later make's check
         // while it is kept and not on ([`asks_taken`]).
         note_asks(&keeping.directory, &made.sha256, toml).map_err(unkept)?;
         fs::rename(&new, &made.package).map_err(unkept)?;
@@ -11942,7 +11942,7 @@ pub const SPEAKS_ON_ITS_OWN: &str =
 pub const TOLD_ONLY_TRY: &str = "That one would speak on its own; I can only keep it if it tells \
      me and I say it when you're here.";
 
-/// The told answer's form, as `lamp-skills pack` tells it
+/// The told answer's form, as `pai-skills pack` tells it
 /// ([`TOLD_ONLY_SHAPE`]); a repair's own words are [`TOLD_ONLY_REPAIR`]'s,
 /// which say the same rules.
 macro_rules! told_only_shape {
@@ -11956,7 +11956,7 @@ macro_rules! told_only_shape {
     };
 }
 
-/// The told answer's form (#8610), as `lamp-skills pack` tells the agent's
+/// The told answer's form (#8610), as `pai-skills pack` tells the agent's
 /// own check mid-make, after [`SPEAKS_ON_ITS_OWN`].
 pub const TOLD_ONLY_SHAPE: &str = told_only_shape!();
 
@@ -12135,7 +12135,7 @@ fn says_what_changes(say: &toml::Value) -> bool {
 /// a pet or a long press of the button, the base or a head pad
 /// (`controls/gesture`). Not `controls/state` or `controls/touch_state`,
 /// the controls' standing state, said with no hand at all. A Stop or mute
-/// press starts no skill run (lamp-skills, #8651): a person who presses to
+/// press starts no skill run (pai-skills, #8651): a person who presses to
 /// quiet the lamp gets quiet, so a `controls/gesture` skill runs only from
 /// a pet.
 const HAND_TOPICS: [&str; 3] = [
@@ -12171,7 +12171,7 @@ pub(crate) fn trigger_starts(table: &toml::Table) -> bool {
         .is_some_and(|trigger| !started_by_a_hand_alone(trigger))
 }
 
-/// The grants that let a skill's code speak through lamp-control: `say`,
+/// The grants that let a skill's code speak through pai-control: `say`,
 /// `sound` and `turn.start` need `speak`, a speaker stream `speaker`.
 const SPEAKING_GRANTS: [&str; 2] = ["speak", "speaker"];
 
@@ -12180,7 +12180,7 @@ const SPEAKING_GRANTS: [&str; 2] = ["speak", "speaker"];
 /// answer, which waits for the owner alone in view and a quiet minute. Refused for a repair
 /// ([`SPEAKS_ON_ITS_OWN`], [`TOLD_ONLY_REPAIR`]) when such a skill has a
 /// `run` step (which succeeds only by speaking) or a code step whose
-/// `grants` name `speak` or `speaker` (lamp-control's grants for every op
+/// `grants` name `speak` or `speaker` (pai-control's grants for every op
 /// that sounds, so the rule holds at each run too), or a fixed `say` step
 /// whose words hold a number or a date (#8651, [`CHANGING_SAY_REPAIR`]):
 /// worked out at the make, it would be wrong the next day. A skill only
@@ -12189,10 +12189,10 @@ const SPEAKING_GRANTS: [&str; 2] = ["speak", "speaker"];
 /// builder's ruling on #8651): every one of its triggers is a touch, a pat
 /// or a press, the person at the lamp asking, whom the told answer's quiet
 /// minute would answer a minute late. A Stop or mute press starts no skill
-/// run at all (lamp-skills), so of a press only a pet ever runs one.
+/// run at all (pai-skills), so of a press only a pet ever runs one.
 /// `volume` is not a speaking grant: a trigger's skill that only sets the
 /// volume is kept (El's P2.2 on #8651). The one rule for the voice's keep
-/// and for `lamp-skills pack`, the agent's own check mid-make.
+/// and for `pai-skills pack`, the agent's own check mid-make.
 pub fn told_only(toml: &str) -> Result<(), Refused> {
     let Some(how) = speaks_on_its_own(toml) else {
         return Ok(());
@@ -12200,7 +12200,7 @@ pub fn told_only(toml: &str) -> Result<(), Refused> {
     // The journal names which it was (El's P3 on #8688); the refusal's
     // words, and so the repair's and the person's, are the same for both.
     eprintln!(
-        "lamp-voice: a skill is refused: a trigger starts it and its code would speak on its \
+        "pai-voice: a skill is refused: a trigger starts it and its code would speak on its \
          own ({how})"
     );
     let repair = if how == A_CHANGING_SAY {
@@ -12487,7 +12487,7 @@ const A_CHANGING_SAY: &str = "a say with a number or a date";
 /// stay as they are.
 fn speaks_on_its_own(toml: &str) -> Option<&'static str> {
     // A skill.toml that doesn't parse is let through here only because the
-    // pack refuses it later (`lamp-skills pack`), before any try or keep.
+    // pack refuses it later (`pai-skills pack`), before any try or keep.
     let Ok(table) = toml::from_str::<toml::Table>(toml) else {
         return None;
     };
@@ -12526,7 +12526,7 @@ fn speaks_on_its_own(toml: &str) -> Option<&'static str> {
 }
 
 /// The sections a `SKILL.md` the lamp's agent made with code has (#8157),
-/// each a `## ` heading: what it uses (each script or lamp-services tool
+/// each a `## ` heading: what it uses (each script or pai-services tool
 /// and its arguments), where each result is, and what is said aloud.
 pub const MADE_SECTIONS: [&str; 3] = ["Uses", "Result", "Answer"];
 
@@ -12557,12 +12557,12 @@ fn sections_held(card: &str) -> Result<(), Refused> {
     if missing.is_empty() {
         return Ok(());
     }
-    eprintln!("lamp-voice: a made skill was not kept: its SKILL.md lacks {missing:?}");
+    eprintln!("pai-voice: a made skill was not kept: its SKILL.md lacks {missing:?}");
     Err(Refused(
         NO_SECTIONS.into(),
         Some(format!(
             "SKILL.md needs these sections, each a heading with lines under it: {}. ## Uses: \
-             each script and lamp-services tool it uses, with its arguments. ## Result: where \
+             each script and pai-services tool it uses, with its arguments. ## Result: where \
              each script's result is (what it prints, a file). ## Answer: what is said aloud, \
              in one to three plain sentences: the agent's final answer is only the spoken \
              summary, or, only in a skill the person's words start, a script says it with \
@@ -12580,8 +12580,8 @@ fn sections_held(card: &str) -> Result<(), Refused> {
 /// (#8157) after its repairs.
 pub const NOT_TRIED_PASSED: &str = "it didn't work when the lamp tried it";
 /// What the person is told of a made skill whose tried run couldn't be
-/// made at all (#8180: lamp-tasks busy, no token, its fence, an older
-/// lamp-tasks): nothing is kept untried, and why is said plainly.
+/// made at all (#8180: pai-tasks busy, no token, its fence, an older
+/// pai-tasks): nothing is kept untried, and why is said plainly.
 pub const NOT_TRIED_LINE: &str = "I made it, but the lamp couldn't try it out, so I didn't keep it. Please ask me again in a minute.";
 /// What a made skill's read-back adds after its tried run passed (#8157).
 pub const TRIED_SAID: &str = "I tried it once and it worked.";
@@ -12647,7 +12647,7 @@ pub fn tried_line(made: &Made, extra: &str) -> Option<String> {
 /// named what the skill uses, never its words.
 fn tried_journal(line: &str, uses_named: bool) -> String {
     format!(
-        "lamp-voice: a made skill is said on with its try ({} chars, {})",
+        "pai-voice: a made skill is said on with its try ({} chars, {})",
         line.chars().count(),
         if uses_named {
             "uses named"
@@ -12714,7 +12714,7 @@ pub(crate) fn note_tried_here(sha256: &str, first: Option<String>) {
 }
 
 /// A made skill's tried run (#8157) as its keep takes it: passed, what it
-/// said first (#8180, for [`tried_line`]); failed, refused with lamp-tasks'
+/// said first (#8180, for [`tried_line`]); failed, refused with pai-tasks'
 /// words for a repair; nothing to try, kept as before; a try that couldn't
 /// be made (journaled) fails closed: nothing kept, [`NOT_TRIED_LINE`] said
 /// (#8180).
@@ -12722,12 +12722,12 @@ fn tried_said(tried: crate::make_skill_agent::Tried) -> Result<Option<Option<Str
     use crate::make_skill_agent::Tried;
     match tried {
         Tried::Passed { said, said_first } => {
-            eprintln!("lamp-voice: a made skill passed its tried run ({said} line(s) said)");
+            eprintln!("pai-voice: a made skill passed its tried run ({said} line(s) said)");
             Ok(Some(said_first))
         }
         Tried::Nothing => Ok(None),
         Tried::Failed(why) => {
-            eprintln!("lamp-voice: a made skill failed its tried run: not kept");
+            eprintln!("pai-voice: a made skill failed its tried run: not kept");
             Err(Refused(
                 NOT_TRIED_PASSED.into(),
                 Some(format!(
@@ -12739,13 +12739,13 @@ fn tried_said(tried: crate::make_skill_agent::Tried) -> Result<Option<Option<Str
             ))
         }
         Tried::NotTried(why) => {
-            eprintln!("lamp-voice: a made skill was not tried ({why}): not kept");
+            eprintln!("pai-voice: a made skill was not tried ({why}): not kept");
             Err(Refused(NOT_TRIED_LINE.into(), None))
         }
     }
 }
 
-/// `lamp-skills pack --out OUT FOLDER`: the checks a load makes, its
+/// `pai-skills pack --out OUT FOLDER`: the checks a load makes, its
 /// permissions among them, and the package read back as an install would.
 /// Its words go to a file beside OUT, in the private folder, so a long
 /// answer never blocks it.
@@ -12754,7 +12754,7 @@ fn pack(program: &Path, folder: &Path, out: &Path, name: &str) -> Result<(), Ref
         return Ok(());
     };
     eprintln!(
-        "lamp-voice: a made skill did not pass lamp-skills' check (exit {}): {}",
+        "pai-voice: a made skill did not pass pai-skills' check (exit {}): {}",
         code.map_or("none".to_owned(), |code| code.to_string()),
         check_reason(&words, folder, name)
     );
@@ -12774,7 +12774,7 @@ fn run_pack(
 ) -> Result<Option<(Option<i32>, String)>, Refused> {
     let said = out.with_file_name("check.err");
     let stderr = fs::File::create(&said).map_err(|why| {
-        eprintln!("lamp-voice: a made skill was not checked: {why}");
+        eprintln!("pai-voice: a made skill was not checked: {why}");
         Refused::new(NOT_CHECKED)
     })?;
     let mut command = Command::new(program);
@@ -12787,7 +12787,7 @@ fn run_pack(
         .stdout(Stdio::null())
         .stderr(stderr);
     let mut child = crate::process::spawn_named(&mut command).map_err(|why| {
-        eprintln!("lamp-voice: a made skill was not checked: {why}");
+        eprintln!("pai-voice: a made skill was not checked: {why}");
         Refused::new(NOT_CHECKED)
     })?;
     let began = Instant::now();
@@ -12837,7 +12837,7 @@ const MOST_CHECK_BYTES: u64 = 8 * 1024;
 const MOST_REASON_CHARS: usize = 200;
 
 /// The check's first line, for the journal (Mobile's #2813 rerun on
-/// lamp-0c89, 23 Oct, gave only `exit 1`). lamp-skills' words can quote the
+/// lamp-0c89, 23 Oct, gave only `exit 1`). pai-skills' words can quote the
 /// skill's, which come from the model and the person's request (the
 /// reviewer on #2011), so anything in quotes, the skill's own name and its
 /// folder are left out, and the line is cut short.
@@ -12846,7 +12846,7 @@ fn check_reason(said: &str, folder: &Path, name: &str) -> String {
     let Some(line) = lines.next() else {
         return "it said nothing".into();
     };
-    let line = line.strip_prefix("lamp-skills: ").unwrap_or(line);
+    let line = line.strip_prefix("pai-skills: ").unwrap_or(line);
     // A TOML parse error says where on its first line and why after the
     // quoted source ("unknown field `name`", Mobile's #2813 rerun): the
     // first line that is not the source or its marks is added.
@@ -13016,7 +13016,7 @@ fn mark_in(directory: &Path, sha256: &str, key: &str, value: Option<Value>) {
         }
     }
     if found && let Err(error) = write_index(directory, &entries) {
-        eprintln!("lamp-voice: a made skill's {key} was not kept: {error}");
+        eprintln!("pai-voice: a made skill's {key} was not kept: {error}");
     }
 }
 
@@ -13136,14 +13136,14 @@ fn named_as_given(
     match given_name(said, most) {
         Some(given) if given != name => {
             eprintln!(
-                "lamp-voice: a made skill takes the name its person gave: {given}, not {name}"
+                "pai-voice: a made skill takes the name its person gave: {given}, not {name}"
             );
             let marked = renamed_card(&marked, &given);
             (given, marked)
         }
         Some(_) => (name, marked),
         None => {
-            eprintln!("lamp-voice: a made skill's given name is no skill's name: {name} stands");
+            eprintln!("pai-voice: a made skill's given name is no skill's name: {name} stands");
             (name, marked)
         }
     }
@@ -13328,8 +13328,8 @@ fn remember_in(
     write_index(directory, &entries)
 }
 
-/// The write steps' exact contents of a `skill.toml`, as `lamp-skills`
-/// sends them and `lamp-services` hashes them (#6066).
+/// The write steps' exact contents of a `skill.toml`, as `pai-skills`
+/// sends them and `pai-services` hashes them (#6066).
 pub fn writes_in(toml: &str) -> Vec<Value> {
     let Ok(table) = toml::from_str::<toml::Table>(toml) else {
         return Vec::new();
@@ -13513,7 +13513,7 @@ fn goes_on_in(directory: &Path, sha256: &str, now_unix_ms: u64) -> io::Result<bo
 
 /// The name of the kept skill `sha256` if it was marked to go on
 /// ([`goes_on`]) within [`GOES_ON_WITHIN`] before `now_unix_ms` and is not
-/// on yet: what lamp-skills' manage helper holds `install_made` to, by its
+/// on yet: what pai-skills' manage helper holds `install_made` to, by its
 /// own clock. A kept SHA-256 never marked, marked too long ago, marked
 /// after `now_unix_ms` (a clock gone back) or on already is none.
 pub fn going_on(directory: &Path, sha256: &str, now_unix_ms: u64) -> Option<String> {
@@ -13566,7 +13566,7 @@ fn not_on_said_in(directory: &Path, sha256: &str, why: &str, said: Option<&str>)
         }
     }
     if found && let Err(error) = write_index(directory, &entries) {
-        eprintln!("lamp-voice: a made skill not on, and why not kept: {error}");
+        eprintln!("pai-voice: a made skill not on, and why not kept: {error}");
     }
 }
 
@@ -13600,10 +13600,10 @@ fn check_said(said: &str) -> Option<String> {
 /// removes it in the app when they want).
 pub fn on_line(made: &Made) -> String {
     let name = spoken_name(&made.name);
-    // A task for the lamp's agent (`LAMP_MAKE_NO_CANNOT`, #7234): what the
+    // A task for the lamp's agent (`PAI_MAKE_NO_CANNOT`, #7234): what the
     // agent will do and when, never said as made, its description whole.
     let does = lowered_first(made.description.trim().trim_end_matches(['.', '!', '?']));
-    // A task for the lamp's agent (`LAMP_MAKE_NO_CANNOT`, #7234): what the
+    // A task for the lamp's agent (`PAI_MAKE_NO_CANNOT`, #7234): what the
     // agent will do and when, never said as made.
     if made.uses.agent_task {
         return format!("I can have the lamp's agent do that, as {name}: {does}.");
@@ -13730,7 +13730,7 @@ pub const CUT_WRITE_UNSAID: &str =
 /// say-back never reached the person with its `approve_id`, so no yes can
 /// put it on. Its name, [`RUNS_AFTER_YES`], then [`CUT_CODE_UNSAID`].
 ///
-/// With `LAMP_MAKE_NO_CANNOT` on (lamp-9adf, 16 Nov: "I couldn't tell you
+/// With `PAI_MAKE_NO_CANNOT` on (lamp-9adf, 16 Nov: "I couldn't tell you
 /// just now what its code may use, so it isn't on." was a dead end, the
 /// grants known all along): what its code may use, or what the lamp's agent
 /// does, every grant said, then [`CUT_ASK_AGAIN`] (asked again, the make's
@@ -13756,7 +13756,7 @@ pub fn cut_code_line(made: &Made, needs: Option<&[Value]>) -> String {
     format!("I made {name}.{RUNS_AFTER_YES} {CUT_CODE_UNSAID}")
 }
 
-/// How [`cut_code_line`] ends with `LAMP_MAKE_NO_CANNOT` on, before any
+/// How [`cut_code_line`] ends with `PAI_MAKE_NO_CANNOT` on, before any
 /// service to link.
 pub const CUT_ASK_AGAIN: &str =
     "It isn't on yet: ask me for it again, and I'll read it back for your yes.";
@@ -13810,7 +13810,7 @@ fn code_asked_locked(directory: &Path, sha256: &str, now_unix_ms: u64) {
         }
     }
     if found && let Err(error) = write_index(directory, &entries) {
-        eprintln!("lamp-voice: a made skill with code of its own: its ask not kept: {error}");
+        eprintln!("pai-voice: a made skill with code of its own: its ask not kept: {error}");
     }
 }
 
@@ -13907,7 +13907,7 @@ const NOT_MADE_TOLD: &str = "Tell the person this, in the language of the conver
 
 /// Whether `note` is the lamp's note of a skill made: it opens on
 /// [`ALREADY_DONE`] and isn't [`not_made_in_their_language`]'s note of
-/// one not made. `LAMP_ACTION_CLAIM_CHECKED` counts only these as the
+/// one not made. `PAI_ACTION_CLAIM_CHECKED` counts only these as the
 /// turn's make (#7128).
 pub fn tells_made(note: &str) -> bool {
     note.strip_prefix(ALREADY_DONE)
@@ -13920,7 +13920,7 @@ pub fn not_on_line(why: &str) -> String {
     format!("I made it but couldn't put it on: {why}.")
 }
 
-/// [`not_on_line`] for a task for the lamp's agent (`LAMP_MAKE_NO_CANNOT`,
+/// [`not_on_line`] for a task for the lamp's agent (`PAI_MAKE_NO_CANNOT`,
 /// #7234), never said as made.
 pub fn agent_not_on_line(why: &str) -> String {
     format!("I couldn't set that up for the lamp's agent: {why}.")
@@ -13956,7 +13956,7 @@ pub fn put_on(keeping: &Keeping, made: &Made) -> Result<(), String> {
     // yes is (the app's MAKE IT), it is left off and why kept beside it.
     if made.uses.code {
         eprintln!(
-            "lamp-voice: a made skill with code of its own was not put on at once: {}",
+            "pai-voice: a made skill with code of its own was not put on at once: {}",
             made.name
         );
         not_on(&keeping.directory, &made.sha256, CODE_BY_VOICE);
@@ -13999,13 +13999,13 @@ pub fn put_on_within(
     // Why, and the helper's own words when its check refused it, kept in
     // one write, so nobody reads the one without the other.
     let refused_said = |why: String, said: Option<&str>| {
-        eprintln!("lamp-voice: a made skill was not put on: {name}: {why}");
+        eprintln!("pai-voice: a made skill was not put on: {name}: {why}");
         not_on_said(directory, sha256, &why, said);
         Err(why)
     };
     let refused = |why: String| refused_said(why, None);
     if let Err(error) = goes_on(directory, sha256, now_unix_ms) {
-        eprintln!("lamp-voice: a made skill: its mark to go on not kept: {error}");
+        eprintln!("pai-voice: a made skill: its mark to go on not kept: {error}");
         return refused("the lamp couldn't keep it".into());
     }
     // A helper not there (no socket, or nobody listening) never puts it on:
@@ -14037,9 +14037,9 @@ pub fn put_on_within(
                 Ok::<(), io::Error>(())
             });
             if let Err(error) = written {
-                eprintln!("lamp-voice: a made skill is on, but not marked so: {error}");
+                eprintln!("pai-voice: a made skill is on, but not marked so: {error}");
             }
-            eprintln!("lamp-voice: a made skill is on the lamp: {name}, sha256 {sha256}");
+            eprintln!("pai-voice: a made skill is on the lamp: {name}, sha256 {sha256}");
             Ok(name)
         }
         Some(false) => {
@@ -14055,7 +14055,7 @@ pub fn put_on_within(
                     spoken_name(&name)
                 ));
             }
-            eprintln!("lamp-voice: the skills helper refused a made skill: {why}");
+            eprintln!("pai-voice: the skills helper refused a made skill: {why}");
             refused_said("the lamp's check didn't let it on".into(), Some(why))
         }
     }
@@ -14162,7 +14162,7 @@ mod tests {
     /// A say that hands the ask back as an instruction (lamp-9adf, 12 Nov
     /// 18:10) is caught; a reminder the person asked to be told, or words
     /// they gave to say, is not.
-    // #7245: "forget everything" sends lamp-control one line, only with
+    // #7245: "forget everything" sends pai-control one line, only with
     // the notes switch on.
     #[test]
     fn forget_all_notes_sends_its_one_line() {
@@ -14186,8 +14186,8 @@ mod tests {
         let _ = std::fs::remove_file(&socket);
     }
 
-    // #7245: "forget everything" heard asks lamp-control once to forget
-    // every made skill's notes with LAMP_MADE_NOTES on, and never with it
+    // #7245: "forget everything" heard asks pai-control once to forget
+    // every made skill's notes with PAI_MADE_NOTES on, and never with it
     // off.
     #[test]
     fn forget_everything_asks_control_once_only_with_notes_on() {
@@ -14198,7 +14198,7 @@ mod tests {
         let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
         listener.set_nonblocking(true).unwrap();
         CONTROL_HERE.with(|here| *here.borrow_mut() = Some(socket.clone()));
-        // Every line the fake lamp-control reads within `wait`.
+        // Every line the fake pai-control reads within `wait`.
         let read_for = |wait: Duration| {
             let until = std::time::Instant::now() + wait;
             let mut lines = Vec::new();
@@ -14251,7 +14251,7 @@ mod tests {
 
     // #7245: c0a4, 18 Nov 01:00, OpenClaw's notes skill asked for
     // `notes-write`, refused as a grant the lamp doesn't have; with
-    // LAMP_MADE_NOTES on, a notes grant under another name is `notes`.
+    // PAI_MADE_NOTES on, a notes grant under another name is `notes`.
     #[test]
     fn a_notes_grant_under_another_name_is_taken_as_notes() {
         let asked = "name = \"fruit-notes\"\ngrants = [\"speak\", \"notes-write\", \"notes_read\"]\n\
@@ -14461,14 +14461,14 @@ light = { dim = 1 }
         assert!(unasked.contains("only steps asked"), "{unasked}");
         assert!(!asked.contains("from its end to its start"), "{asked}");
         // The name is SKILL.md's alone: a `name =` in skill.toml fails
-        // lamp-skills' check as an unknown field (Mobile on lamp-0c89, #2813).
+        // pai-skills' check as an unknown field (Mobile on lamp-0c89, #2813).
         assert!(asked.contains("no name key"), "{asked}");
         assert!(brief(&"x".repeat(MOST_REQUEST_CHARS + 1)).is_err());
         assert!(brief("  ").is_err());
         assert!(!is_brief("Write a poem about lamps"));
     }
 
-    /// `LAMP_AGENT_SERVICES` (the owner's ask, 12 Nov): on, the brief of a
+    /// `PAI_AGENT_SERVICES` (the owner's ask, 12 Nov): on, the brief of a
     /// read or a send points to a service task for the lamp's agent in place
     /// of a read or a write; off, as before; the longest fits either way.
     #[test]
@@ -14503,7 +14503,7 @@ light = { dim = 1 }
         set_writes_here(None);
     }
 
-    /// The service grant codes are lamp-services' catalog codes, a
+    /// The service grant codes are pai-services' catalog codes, a
     /// service's second code (`gmail-app`, `figma-api`) folded to its
     /// first, in the catalog's order.
     #[test]
@@ -14526,7 +14526,7 @@ light = { dim = 1 }
 
     /// #6432's ruling: a service task's grants are `<code>-read` and
     /// `<code>-write` of the catalog's codes, kept by the cap only with
-    /// `LAMP_AGENT_SERVICES` on, and said back in plain words.
+    /// `PAI_AGENT_SERVICES` on, and said back in plain words.
     #[test]
     fn a_service_tasks_grants_are_held_only_with_its_switch_and_said_back() {
         assert_eq!(service_grant("gmail-read"), Some(("gmail", false)));
@@ -14607,7 +14607,7 @@ light = { dim = 1 }
     }
 
     /// #5288: the making model is shown each readable service's one step,
-    /// from `lamp-services`' catalogue: a calendar's, mail's and Drive's
+    /// from `pai-services`' catalogue: a calendar's, mail's and Drive's
     /// whole, any other's fixed reads (never a query, a path or a whole
     /// text); a service with nothing a skill reads is only named, for its
     /// `cannot:`.
@@ -14690,9 +14690,9 @@ light = { dim = 1 }
         );
         assert_eq!(uses.json()["reads"], "google_calendar");
         assert!(capped_with(READ_TOML, false).is_err());
-        // A write, with LAMP_SKILL_WRITES off, is what the lamp can't do
+        // A write, with PAI_SKILL_WRITES off, is what the lamp can't do
         // yet (#6066); a second read, a service with nothing to read or
-        // none listed is lamp-skills' check's to refuse
+        // none listed is pai-skills' check's to refuse
         // (`tests/it/made.rs`), no longer this cap's.
         set_writes_here(Some(false));
         let write = READ_TOML.replace("google_calendar = \"read\"", "google_calendar = \"write\"");
@@ -14886,7 +14886,7 @@ light = { dim = 1 }
     }
 
     /// The coordinator's cap (19 Oct) lifted on #6066: whatever a skill can
-    /// declare is kept, and lamp-skills' check judges it; only a function
+    /// declare is kept, and pai-skills' check judges it; only a function
     /// for the model, a core kind and a missing version are refused here,
     /// and a write to a service is what the lamp can't do yet.
     #[test]
@@ -14925,7 +14925,7 @@ light = { dim = 1 }
             .replace("light = true\n", "light = true\nlook = true\n")
             .replace("version = \"1.0.0\"\n", "version = \"1.0.0\"\nformat = 2\n");
         assert!(!capped(&presence_look).unwrap().1.camera);
-        // A key no skill has, or a core grant, is lamp-skills' check's.
+        // A key no skill has, or a core grant, is pai-skills' check's.
         let frobs = TOML.replace("light = true\n", "light = true\nfrobs = true\n");
         assert!(capped(&frobs).is_ok());
         let unclear = TOML.replace("light = true\n", "light = \"yes\"\n");
@@ -14946,7 +14946,7 @@ light = { dim = 1 }
             let (_, uses) = capped(&text).unwrap_or_else(|why| panic!("{wider}: {why:?}"));
             assert_eq!(uses.listens(), wider != "air/state", "{wider}");
         }
-        // A write to a service, with LAMP_SKILL_WRITES off, is what the
+        // A write to a service, with PAI_SKILL_WRITES off, is what the
         // lamp can't do yet, never repaired away.
         set_writes_here(Some(false));
         let write = TOML.replace(
@@ -15182,7 +15182,7 @@ say = { text = "Welcome back!" }
         );
     }
 
-    /// Twelve's P3 on #7977: a remind step's words past lamp-skills' 120
+    /// Twelve's P3 on #7977: a remind step's words past pai-skills' 120
     /// characters or the schedule's 300 bytes are told as too long when it
     /// is made, with the numbers, never only refused when it is packed.
     #[test]
@@ -15254,7 +15254,7 @@ say = { text = "Welcome back!" }
     }
 
     /// #8514, El's run 1816 on lamp-ee17 (25 Nov): the agent's draft passed
-    /// its own `lamp-skills pack` with a say in a form pack takes, and the
+    /// its own `pai-skills pack` with a say in a form pack takes, and the
     /// voice refused it. A `priority` or `expires` is dropped and a list of
     /// one line made that line, the words as written, before the check, so
     /// it is kept on the first answer; the one journal line names the skill
@@ -15598,7 +15598,7 @@ say = { text = "Welcome back!" }
 
     /// A sound the lamp doesn't ship, by name, path or file, is what it
     /// can't do yet (#6066), said so with no repair; one sound and no say
-    /// beside it, as `lamp-skills` takes it, and its voice asked for.
+    /// beside it, as `pai-skills` takes it, and its voice asked for.
     #[test]
     fn a_sound_the_lamp_doesnt_ship_is_refused() {
         assert_eq!(SOUND_NOT_SHIPPED, cant_yet(OTHER_SOUND));
@@ -15611,7 +15611,7 @@ say = { text = "Welcome back!" }
             "cue = \"Hum\"",
             "cue = \"hum.wav\"",
             "cue = \"sounds/hum.wav\"",
-            "cue = \"/opt/lampOS/voice/notices/wifi-lost.en-US.wav\"",
+            "cue = \"/opt/pai/voice/notices/wifi-lost.en-US.wav\"",
             "cue = { name = \"hum\" }",
             "sound = \"hum\"",
             "sound = \"../hum.wav\"",
@@ -15648,7 +15648,7 @@ say = { text = "Welcome back!" }
         let sounded = hum.replace("speak = true\n", "sound = true\n");
         assert_eq!(capped(&sounded).unwrap_err().0, VOICE_NOT_ASKED);
         // Tidied, `sound` is taken out, beside `speak` or in its place:
-        // `lamp-skills` has no such permission.
+        // `pai-skills` has no such permission.
         let both = hum.replace("speak = true\n", "speak = true\nsound = true\n");
         assert_eq!(tidied(&both), hum);
         assert_eq!(tidied(&sounded), hum.replace("speak = true\n", ""));
@@ -16205,7 +16205,7 @@ light = { colour = "green", level = 3, for = "20s" }
     }
 
     /// #7357, Seventh's HOLD at d76106fea2: a topic the lamp has is one
-    /// `lamp_msgs` declares (or lamp-skills' clock), not only [`READABLE`]'s.
+    /// `pai_msgs` declares (or pai-skills' clock), not only [`READABLE`]'s.
     /// A loosened make on a hand pushing the lamp (`body/hand`, which
     /// built-in skills trigger on) is kept in general words, as before
     /// #7357, never refused as a read the lamp doesn't have; an invented
@@ -16242,7 +16242,7 @@ light = { colour = "green", level = 3, for = "20s" }
                 other => panic!("phone/battery, reads {reads}, general {general}: {other:?}"),
             }
         }
-        // Every sayable topic is a declared one (the clock is lamp-skills').
+        // Every sayable topic is a declared one (the clock is pai-skills').
         for (topic, _) in READABLE {
             assert!(lamp_has(topic), "{topic}");
         }
@@ -16251,7 +16251,7 @@ light = { colour = "green", level = 3, for = "20s" }
     }
 
     /// #8079: a clock watch every [`LEAST_WATCH_SECS`] runs fewer times a
-    /// day than lamp-skills' task runs per skill ([`TASK_RUNS_A_DAY`],
+    /// day than pai-skills' task runs per skill ([`TASK_RUNS_A_DAY`],
     /// `pai_skills::task::PER_SKILL`), so it never stops for the day; one
     /// more often than that is no watch.
     #[test]
@@ -16278,7 +16278,7 @@ light = { colour = "green", level = 3, for = "20s" }
     /// limits or holds it (`during`, `days`, `rearm`, `for`, `when`,
     /// `absent_for`, `wait`) is no watch, so it is never said "Every 90
     /// minutes" while it runs only some hours or days, and the middle form
-    /// keeps no `tell` for it ([`is_clock_watch`]; lamp-skills tells once by
+    /// keeps no `tell` for it ([`is_clock_watch`]; pai-skills tells once by
     /// the task's `tell` alone).
     #[test]
     fn a_clock_trigger_limited_or_held_is_no_watch() {
@@ -16375,7 +16375,7 @@ light = { colour = "green", level = 3, for = "20s" }
         }
     }
 
-    /// #7357: every topic `lamp_msgs` names (each `TOPIC` const and
+    /// #7357: every topic `pai_msgs` names (each `TOPIC` const and
     /// `TOPICS` list in its source, a census of the declarations) is one
     /// the lamp has ([`lamp_has`]): a topic declared and left out of
     /// [`pai_msgs::declaration_of`] fails here until it is named.
@@ -16503,7 +16503,7 @@ light = { colour = "green", level = 3, for = "20s" }
         for (topic, message) in messages {
             assert_eq!(readable(topic), fields(message), "{topic}");
         }
-        // The clock is lamp-skills' own, held to it there.
+        // The clock is pai-skills' own, held to it there.
         assert_eq!(readable(CLOCK_TOPIC), ["day", "known", "minute"]);
         // A touch's one field a made skill tests, the head tap's (#10046),
         // one its message carries (`a_tap_is_a_touch_trigger_never_a_pat`).
@@ -16900,7 +16900,7 @@ light = { colour = "green", level = 3, for = "20s" }
     }
 
     /// A face coming into view (never whose), someone at the desk getting
-    /// up, and a time each day are said as lamp-skills runs them, and kept.
+    /// up, and a time each day are said as pai-skills runs them, and kept.
     #[test]
     fn a_face_a_getting_up_and_a_time_each_day_are_said() {
         let kept_and_said = |trigger: &str, step: &str, said: &str| {
@@ -16944,7 +16944,7 @@ light = { colour = "green", level = 3, for = "20s" }
         );
     }
 
-    /// #6066: a time on named days of the week, as lamp-skills reads
+    /// #6066: a time on named days of the week, as pai-skills reads
     /// `days`, is kept and said with its days ("every Wednesday and Friday
     /// at 3:17 in the morning", refused on lamp-9adf staging 11625).
     #[test]
@@ -17057,7 +17057,7 @@ light = { colour = "green", level = 3, for = "20s" }
     /// face coming into view, a gesture or a light alone, runs only after
     /// seeing none for a minute, set and never refused: missing or shorter
     /// is set to `"1m"`, a longer one kept; `rearm` alone or `"present"`
-    /// becomes `when = "appears"`, which `absent_for` needs in lamp-skills.
+    /// becomes `when = "appears"`, which `absent_for` needs in pai-skills.
     /// One on someone getting up has a cooldown of a minute or more; one
     /// that speaks keeps its hour.
     #[test]
@@ -17150,10 +17150,10 @@ light = { colour = "green", level = 3, for = "20s" }
         assert!(paced(&clock).contains("[quiet]"));
     }
 
-    /// What lamp-skills would run otherwise than said, or that reads who
+    /// What pai-skills would run otherwise than said, or that reads who
     /// someone is, is refused: a face by a field or a list (a name, a known
     /// face), a face held while in view, a getting up held a while, a time
-    /// over a window, a day of the week lamp-skills doesn't name, or days
+    /// over a window, a day of the week pai-skills doesn't name, or days
     /// on anything but a time.
     #[test]
     fn a_face_by_who_a_window_or_an_unknown_day_is_refused() {
@@ -17206,7 +17206,7 @@ light = { colour = "green", level = 3, for = "20s" }
                 "{trigger}"
             );
         }
-        // `days` as lamp-skills reads them (#6066), and only on a time.
+        // `days` as pai-skills reads them (#6066), and only on a time.
         for (days, why) in [
             (
                 "[\"wednesday\"]",
@@ -17236,7 +17236,7 @@ light = { colour = "green", level = 3, for = "20s" }
         );
     }
 
-    /// Every gesture lamp-skills plays for a skill (the body's clips but
+    /// Every gesture pai-skills plays for a skill (the body's clips but
     /// `idle`) has a saying, one a step; a name the body hasn't, `idle`, or
     /// a table of clips is refused.
     #[test]
@@ -17284,7 +17284,7 @@ light = { colour = "green", level = 3, for = "20s" }
         assert!(plainly_with(&table, false).is_err());
     }
 
-    /// `lamp-skills` counts a trigger's `absent_for` only with
+    /// `pai-skills` counts a trigger's `absent_for` only with
     /// `when = "appears"`: on someone coming to the desk it is said as
     /// coming back; anywhere else, or without "appears", it is unsaid.
     #[test]
@@ -17353,7 +17353,7 @@ light = { colour = "green", level = 3, for = "20s" }
     }
 
     /// #10046: "dim the light low" was written with a level or a for
-    /// beside its dim, which `lamp-skills`' dim takes neither of, and the
+    /// beside its dim, which `pai-skills`' dim takes neither of, and the
     /// loosening took the dim out. Tidied, they are taken out and the dim
     /// kept; a colour's level and for stay.
     #[test]
@@ -17379,7 +17379,7 @@ light = { colour = "green", level = 3, for = "20s" }
 
     /// #10046: "turn the light warm" and "fade the light up slowly" were
     /// written "warm white", "warmwhite" and "warm_white" (41 drafts in two
-    /// eval runs), refused by lamp-skills and their colour loosened out.
+    /// eval runs), refused by pai-skills and their colour loosened out.
     /// Each name of a colour the light has is written as it, in the text,
     /// by its meaning: a warm white is the light's `white` (a warm white
     /// already), never `warm`'s amber;
@@ -17683,12 +17683,12 @@ light = { colour = "green", level = 3, for = "20s" }
         let _ = fs::remove_dir_all(&installed);
     }
 
-    /// #10046's review, P1: with the product's switches (`LAMP_MADE_SKILL_LOOSE`
+    /// #10046's review, P1: with the product's switches (`PAI_MADE_SKILL_LOOSE`
     /// among them), a touch that isn't the head's tap ([`TAP_TEST`]) is
     /// never kept in general words ("When its moment comes"): the button's
     /// Stop tap, a stroke and a strip slide are touches too. Each is
     /// refused with the tap's repair, in every mode; the tap is said
-    /// plainly. A `when` lamp-skills doesn't know on the tap is tidied out,
+    /// plainly. A `when` pai-skills doesn't know on the tap is tidied out,
     /// as on a pat. The making model's topic list names the touch with the
     /// tap's one field, so it and the tap agree.
     #[test]
@@ -17741,7 +17741,7 @@ light = { colour = "green", level = 3, for = "20s" }
     /// #10046: "when I tap you, turn the light blue" was made on a pat
     /// (`controls/pet`), the one hand trigger the making model was told. A
     /// head tap is said on `controls/touch`, the one touch with
-    /// `when_speaking = "attend"` (lamp-controls' `TouchEngine`); the
+    /// `when_speaking = "attend"` (pai-controls' `TouchEngine`); the
     /// button's Stop tap and a strip touch say "stop". The tap is told,
     /// kept and said, a hand's alone; any other test of the touch is
     /// repaired to it, never "can't yet".
@@ -17843,7 +17843,7 @@ light = { colour = "green", level = 3, for = "20s" }
             for jargon in [
                 "skill.toml",
                 "SKILL.md",
-                "lamp-skills",
+                "pai-skills",
                 "[trigger]",
                 "plainly",
             ] {
@@ -18122,7 +18122,7 @@ light = { colour = "green", level = 3, for = "20s" }
         let program = dir.join("pack");
         fs::write(
             &program,
-            "#!/bin/sh\necho \"lamp-skills: not packed: $4/skill.toml: TOML parse error at line 3\" >&2\necho '  |' >&2\necho 'unknown field `name`' >&2\nexit 1\n",
+            "#!/bin/sh\necho \"pai-skills: not packed: $4/skill.toml: TOML parse error at line 3\" >&2\necho '  |' >&2\necho 'unknown field `name`' >&2\nexit 1\n",
         )
         .unwrap();
         fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
@@ -18137,7 +18137,7 @@ light = { colour = "green", level = 3, for = "20s" }
         let lines = refused.1.expect("the check's lines");
         assert_eq!(
             lines,
-            "lamp-skills: not packed: <folder>/skill.toml: TOML parse error at line 3 / | / unknown field `name`"
+            "pai-skills: not packed: <folder>/skill.toml: TOML parse error at line 3 / | / unknown field `name`"
         );
         assert!(!lines.contains(".making-"), "{lines}");
         assert_eq!(
@@ -18158,7 +18158,7 @@ light = { colour = "green", level = 3, for = "20s" }
         let reason = |said: &str| check_reason(said, folder, "evening-dim");
         assert_eq!(
             reason(
-                "lamp-skills: not packed: /var/lib/made/.making-7/skill/evening-dim/skill.toml: \
+                "pai-skills: not packed: /var/lib/made/.making-7/skill/evening-dim/skill.toml: \
                  [[do]] light: unknown key \"glow\" (expected colour, level, for or dim)\n\
                  more lines\n"
             ),
@@ -18180,7 +18180,7 @@ light = { colour = "green", level = 3, for = "20s" }
         // left out.
         assert_eq!(
             reason(
-                "lamp-skills: not packed: skill.toml: TOML parse error at line 1, column 1\n  |\n\
+                "pai-skills: not packed: skill.toml: TOML parse error at line 1, column 1\n  |\n\
                  1 | name = \"evening-dim\"\n  | ^^^^\nunknown field `name`, expected one of `kind`\n"
             ),
             "not packed: skill.toml: TOML parse error at line 1, column 1: unknown field `…`, expected one of `…`"
@@ -18204,7 +18204,7 @@ light = { colour = "green", level = 3, for = "20s" }
     fn a_check_that_says_a_lot_still_ends() {
         use std::os::unix::fs::PermissionsExt;
         let dir = scratch("made-loud");
-        let program = dir.join("lamp-skills");
+        let program = dir.join("pai-skills");
         fs::write(
             &program,
             "#!/bin/sh\nhead -c 200000 /dev/zero | tr '\\0' x >&2\nexit 1\n",
@@ -19036,7 +19036,7 @@ light = { colour = "green", level = 3, for = "20s" }
         subject Leaving, saying \"I'm leaving now.\" when I get up from my desk";
 
     /// Item 1 (#6066): one write step, its service granted as a write, for
-    /// the kinds lamp-services sends, only with LAMP_SKILL_WRITES on; off,
+    /// the kinds pai-services sends, only with PAI_SKILL_WRITES on; off,
     /// "I can't do that yet: sending or writing on its own", never repaired.
     #[test]
     fn a_write_is_carried_only_with_its_switch() {
@@ -19245,7 +19245,7 @@ light = { colour = "green", level = 3, for = "20s" }
 
     /// lamp-9adf, 11 Nov 05:34: "every night at ten, dim the light a step"
     /// was written as a `relative` with `until`, which `plainly` said and
-    /// `lamp-skills` refused three times with its own words. A dim or a
+    /// `pai-skills` refused three times with its own words. A dim or a
     /// `relative` light is now said only as `pai_skills::light_call` takes
     /// it, and refused otherwise with a plain hint for the repair.
     #[test]
@@ -19341,7 +19341,7 @@ light = { colour = "green", level = 3, for = "20s" }
     }
 
     /// lamp-9adf, 11 Nov 05:36: a made skill on the clock written with no
-    /// `clock/local` in its topics, which `lamp-skills` refuses: its
+    /// `clock/local` in its topics, which `pai-skills` refuses: its
     /// trigger's topic is put in its topics, in whatever form the grant
     /// has, and a skill written otherwise is given back as it came.
     #[test]
@@ -19466,7 +19466,7 @@ light = { colour = "green", level = 3, for = "20s" }
 
     /// lamp-9adf, 11 Nov 17:0x: "when someone sits down, look at them and
     /// say hi" failed all three repairs, its look at a face written with no
-    /// `humans/faces/tracked` in its topics, which `lamp-skills` refuses:
+    /// `humans/faces/tracked` in its topics, which `pai-skills` refuses:
     /// that topic, the one its look reads, is put in its topics, beside its
     /// trigger's when that is left out too; no other grant is added, and a
     /// skill written otherwise is given back as it came.
@@ -19588,16 +19588,16 @@ light = { colour = "green", level = 3, for = "20s" }
         subject = \"Test note\", text = \"This is my test note.\" }\n";
 
     /// The owner, 16 Nov ("Every task must be doable; no 'couldn't'
-    /// here"), with `LAMP_MADE_SKILL_ASKS` on: a made skill may give the
+    /// here"), with `PAI_MADE_SKILL_ASKS` on: a made skill may give the
     /// words that start it, beside a write and no trigger, kept by the
     /// tidy and the cap, said back with the words, that it never starts on
-    /// its own, and that it waits for the yes; asks not as lamp-skills
+    /// its own, and that it waits for the yes; asks not as pai-skills
     /// takes them go back for a repair; off, they are taken out or refused
     /// exactly as before.
     /// #7582, lamp-c0a4, 18 Nov 04:35 and 04:40: OpenClaw wrote the
     /// skill's `asks` after `[permissions]`, so TOML read it as a field of
-    /// that table and `lamp-skills` refused it ("unknown field"). With
-    /// `LAMP_MADE_SKILL_ASKS` on it is lifted to the top and the skill is
+    /// that table and `pai-skills` refused it ("unknown field"). With
+    /// `PAI_MADE_SKILL_ASKS` on it is lifted to the top and the skill is
     /// kept as written there; off, or when it can't be lifted cleanly, the
     /// text is byte for byte as it came.
     #[test]
@@ -20227,7 +20227,7 @@ light = { colour = "green", level = 3, for = "20s" }
 
     /// lamp-9adf, 11 Nov 20:5x: "blink the light green twice when I
     /// arrive" was written as a pulse and an `out` step with a `for`, the
-    /// blink's gap, which `lamp-skills` refuses; all three repairs failed.
+    /// blink's gap, which `pai-skills` refuses; all three repairs failed.
     /// The gap is taken out whole and the pulse kept; an `out` alone, or
     /// with only `over` and `until`, is kept, and so is a gap with no lit
     /// step beside it, for the check to say why.
@@ -20328,7 +20328,7 @@ light = { colour = "green", level = 3, for = "20s" }
     }
 
     /// A body step [`plainly`] can't say is refused with how to write one,
-    /// as `lamp-skills` takes it: a gesture with no for, a mood's for more
+    /// as `pai-skills` takes it: a gesture with no for, a mood's for more
     /// than 0 and at most 2m.
     #[test]
     fn a_body_step_is_said_only_as_lamp_skills_takes_it() {
@@ -20431,7 +20431,7 @@ light = { colour = "green", level = 3, for = "20s" }
     }
 
     /// The same make's trigger, on the desk's presence: a `for` of nothing
-    /// is taken out, on any trigger, as `lamp-skills` reads it as none; a
+    /// is taken out, on any trigger, as `pai-skills` reads it as none; a
     /// `for` that holds is kept; one in words is refused with its form.
     #[test]
     fn a_triggers_for_of_nothing_is_tidied_and_one_that_holds_kept() {
@@ -20463,7 +20463,7 @@ light = { colour = "green", level = 3, for = "20s" }
     }
 
     /// lamp-0c89, 11 Nov 10:35: "nod when I stand up" written with a
-    /// `when` lamp-skills doesn't know on its `room/stood_up` trigger. It
+    /// `when` pai-skills doesn't know on its `room/stood_up` trigger. It
     /// is taken out, so the nod is said; a known one stays, and on a topic
     /// whose `when` means something the repair is told the ones it may be.
     #[test]
@@ -20675,7 +20675,7 @@ light = { colour = "green", level = 3, for = "20s" }
         let _ = fs::remove_dir_all(&dir);
     }
 
-    /// #7100: `lamp-skills remove` takes a made skill's folder off the
+    /// #7100: `pai-skills remove` takes a made skill's folder off the
     /// lamp and says nothing to the index. A new make of its name keeps
     /// the name, and read-back no longer names it; one still in its folder
     /// as it went on stays on, its name taken.
@@ -20703,7 +20703,7 @@ light = { colour = "green", level = 3, for = "20s" }
         went_on("light-out", &out);
         let free = |name: &str| free_name(&keeping, installed, name, TOML, 64).unwrap();
         assert_eq!(free("evening-dim"), "evening-dim-2");
-        // `lamp-skills remove evening-dim`.
+        // `pai-skills remove evening-dim`.
         fs::remove_dir_all(installed.join("evening-dim")).unwrap();
         assert_eq!(free("evening-dim"), "evening-dim");
         assert_eq!(free("light-out"), "light-out-2");
@@ -20737,7 +20737,7 @@ light = { colour = "green", level = 3, for = "20s" }
             VOICE_NOT_ASKED.to_owned(),
             "Can't be said plainly: [[do]] step 1, body (gesture, for)".to_owned(),
             "trigger topic room/stood_up, its when".to_owned(),
-            "not packed: lamp-skills refused skill.toml".to_owned(),
+            "not packed: pai-skills refused skill.toml".to_owned(),
         ];
         let forbidden = [
             "[[",
@@ -20745,7 +20745,7 @@ light = { colour = "green", level = 3, for = "20s" }
             "plainly",
             "packed",
             "kept",
-            "lamp-skills",
+            "pai-skills",
             "room/",
             "/",
             "=",
@@ -20877,7 +20877,7 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
         assert!(checked > 50, "{checked}");
     }
 
-    /// #7901, the settled design: with `LAMP_TASK_NET_GATEWAY` on, a made
+    /// #7901, the settled design: with `PAI_TASK_NET_GATEWAY` on, a made
     /// skill's own code granted `net` beside the camera, `look`, the
     /// microphone or the skill's own notes is kept at the check, as `net`
     /// alone or beside `speak` is: a made skill's declared grants are all
@@ -21223,7 +21223,7 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
             "I made photo booth. It waits for you to agree before it runs any code. I couldn't \
              tell you just now what its code may use, so it isn't on."
         );
-        // LAMP_MAKE_NO_CANNOT (lamp-9adf, 16 Nov): never a dead end. What
+        // PAI_MAKE_NO_CANNOT (lamp-9adf, 16 Nov): never a dead end. What
         // its code may use, asked again for the yes, and a service to link.
         crate::make_no_cannot::set_on_here(Some(true));
         let needs = [json!({"code": "linear", "name": "Linear"})];
@@ -21884,7 +21884,7 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
 
     /// The Reviewer-lead's P2 on #6600: loosened, a make whose request asks
     /// for limits ("not too often") is written with the lamp's default ones
-    /// and `limits: asked` on its card, so `lamp-skills` keeps them as it
+    /// and `limits: asked` on its card, so `pai-skills` keeps them as it
     /// loads; one that asks for none has neither.
     #[test]
     fn loosened_a_make_with_limits_asked_is_marked_limits_asked() {
@@ -22864,7 +22864,7 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
         answer
     }
 
-    /// A keeping whose stand-in for `lamp-skills pack` packs the folder's
+    /// A keeping whose stand-in for `pai-skills pack` packs the folder's
     /// skill.toml and every show file as its package's bytes.
     fn show_keeping(name: &str) -> (PathBuf, Keeping) {
         use std::os::unix::fs::PermissionsExt;
@@ -23205,7 +23205,7 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
         );
         assert_eq!(
             journal,
-            "lamp-voice: a made skill is said on with its try (55 chars, uses named)"
+            "pai-voice: a made skill is said on with its try (55 chars, uses named)"
         );
         assert!(!journal.contains("mail"), "{journal}");
         // The rest named, short: the microphone, notes, a service it sends
@@ -23231,7 +23231,7 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
     }
 
     /// #8157: a passed try is told in the read-back; a failed one is
-    /// refused with lamp-tasks' words, which go to a repair; nothing to
+    /// refused with pai-tasks' words, which go to a repair; nothing to
     /// try keeps it as before; a try that couldn't be made keeps nothing.
     #[test]
     fn a_tried_run_is_told_or_goes_to_a_repair() {
@@ -23251,7 +23251,7 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
             "not_tried",
             "busy",
             "bad_request",
-            "lamp-tasks can't be reached",
+            "pai-tasks can't be reached",
         ] {
             assert_eq!(
                 tried_said(Tried::NotTried(why.into())),

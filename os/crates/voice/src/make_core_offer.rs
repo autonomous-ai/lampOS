@@ -1,6 +1,6 @@
 //! A make that asks for what a skill on the lamp already does, turned off,
 //! answered by turning that skill on instead of making a second one
-//! (#7747, `LAMP_MAKE_CORE_OFFER`, off unless `on`). On lamp-9adf three
+//! (#7747, `PAI_MAKE_CORE_OFFER`, off unless `on`). On lamp-9adf three
 //! water reminders made by voice sat beside the core `sip-of-water`, none
 //! with its guards: the person asked for a better water reminder and got a
 //! second, worse one. Turned on, never offered: the first builder's rule of
@@ -25,7 +25,7 @@
 //!   undo ([`turned_on_line`]).
 //! - **It matches but can't be turned on** (already on, off in its files,
 //!   or the helper refused): the make goes on as asked, and nothing is said
-//!   of that skill. The one exception, with `LAMP_MAKE_STANDING_TOLD`
+//!   of that skill. The one exception, with `PAI_MAKE_STANDING_TOLD`
 //!   (#10046): one of the core [`GREETERS`], on, is never made a second
 //!   time (#2825's one hello); nothing is made, one line names it with its
 //!   undo ([`already_on`]).
@@ -42,8 +42,8 @@ use std::path::Path;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-/// The switch, in lamp-voice alone: `on` only.
-pub const ENVIRONMENT: &str = "LAMP_MAKE_CORE_OFFER";
+/// The switch, in pai-voice alone: `on` only.
+pub const ENVIRONMENT: &str = "PAI_MAKE_CORE_OFFER";
 
 #[cfg(test)]
 thread_local! {
@@ -57,7 +57,7 @@ pub fn on() -> bool {
     if let Some(on) = ON_HERE.with(std::cell::Cell::get) {
         return on;
     }
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// The switch for this test's thread alone.
@@ -212,7 +212,7 @@ pub fn turned_on_line(name: &str) -> String {
 pub const GREETERS: [&str; 1] = ["welcome-back"];
 
 /// What the model is told for a make that one of the [`GREETERS`], on,
-/// already does (#10046, with `LAMP_MAKE_STANDING_TOLD`): nothing made, a
+/// already does (#10046, with `PAI_MAKE_STANDING_TOLD`): nothing made, a
 /// second greeter would break #2825's one hello; one line naming it, with
 /// the undo that makes their own when `undo` (its undo was kept). Without
 /// it (another skill's turn-on undo still pending, kept), it is named
@@ -245,7 +245,7 @@ pub fn already_on(name: &str, undo: bool) -> Value {
 /// `turned` for its undo). Else none, to make as asked: the skills not
 /// read, no candidate (the judge not asked), the judge's "none", another
 /// answer, a timeout or an error, or a match that is on, off in its files,
-/// or not turned on. With `LAMP_MAKE_STANDING_TOLD`, one of the core
+/// or not turned on. With `PAI_MAKE_STANDING_TOLD`, one of the core
 /// [`GREETERS`] on is the exception: [`already_on`], its undo kept.
 pub fn before_make(
     args: &Value,
@@ -264,7 +264,7 @@ pub fn before_make(
         Ok(skills) => skills,
         Err(why) => {
             eprintln!(
-                "lamp-voice: request {request}: the lamp's skills couldn't be read before a make, made as asked: {why}"
+                "pai-voice: request {request}: the lamp's skills couldn't be read before a make, made as asked: {why}"
             );
             return None;
         }
@@ -275,18 +275,18 @@ pub fn before_make(
     }
     let Some(answer) = judge(&question(asked, &candidates)) else {
         eprintln!(
-            "lamp-voice: request {request}: the judge of the skills on the lamp didn't answer in time, made as asked (#7747)"
+            "pai-voice: request {request}: the judge of the skills on the lamp didn't answer in time, made as asked (#7747)"
         );
         return None;
     };
     let Some(skill) = judged(&answer, &candidates) else {
         eprintln!(
-            "lamp-voice: request {request}: no skill of {} on the lamp does it, made as asked (#7747)",
+            "pai-voice: request {request}: no skill of {} on the lamp does it, made as asked (#7747)",
             candidates.len()
         );
         return None;
     };
-    // One of the core [`GREETERS`] already on, with `LAMP_MAKE_STANDING_TOLD`
+    // One of the core [`GREETERS`] already on, with `PAI_MAKE_STANDING_TOLD`
     // (#10046): never made a second time (a second greeter beside Welcome
     // back would break #2825's one hello). The lamp names it with its undo
     // and suggests nothing more. A pending turn-on's undo is never
@@ -306,11 +306,11 @@ pub fn before_make(
         });
         if pending {
             eprintln!(
-                "lamp-voice: request {request}: the lamp's one greeter does it and is on: nothing made; another skill's undo is pending, so none offered (#2825, #10046)"
+                "pai-voice: request {request}: the lamp's one greeter does it and is on: nothing made; another skill's undo is pending, so none offered (#2825, #10046)"
             );
         } else {
             eprintln!(
-                "lamp-voice: request {request}: the lamp's one greeter does it and is on: nothing made, its undo kept and offered (#2825, #10046)"
+                "pai-voice: request {request}: the lamp's one greeter does it and is on: nothing made, its undo kept and offered (#2825, #10046)"
             );
             *kept = Some(Turned {
                 name: skill.name.clone(),
@@ -326,18 +326,18 @@ pub fn before_make(
     }
     if skill.state != State::TurnedOff {
         eprintln!(
-            "lamp-voice: request {request}: a skill on the lamp does it but can't be turned on here, made as asked (#7747)"
+            "pai-voice: request {request}: a skill on the lamp does it but can't be turned on here, made as asked (#7747)"
         );
         return None;
     }
     if let Err(why) = turn(&skill.name) {
         eprintln!(
-            "lamp-voice: request {request}: a skill on the lamp does it but wasn't turned on, made as asked: {why}"
+            "pai-voice: request {request}: a skill on the lamp does it but wasn't turned on, made as asked: {why}"
         );
         return None;
     }
     eprintln!(
-        "lamp-voice: request {request}: a skill on the lamp does it: turned on, nothing made (#7747)"
+        "pai-voice: request {request}: a skill on the lamp does it: turned on, nothing made (#7747)"
     );
     *slot(turned) = Some(Turned {
         name: skill.name.clone(),
@@ -361,7 +361,7 @@ pub fn before_make(
 /// [`before_make`] on the lamp: the product's places, the make's own chat
 /// as the judge, the manage helper's socket.
 pub fn before_make_here(args: &Value, request: u64) -> Option<Value> {
-    let present = std::env::var(skill_about::PRESENT_ENVIRONMENT)
+    let present = pai_env::var(skill_about::PRESENT_ENVIRONMENT)
         .ok()
         .as_deref()
         == Some("on");
@@ -391,7 +391,7 @@ fn judge_here(question: &str) -> Option<String> {
     let (sent, answered) = std::sync::mpsc::sync_channel(1);
     let question = question.to_owned();
     std::thread::Builder::new()
-        .name("lamp-voice-core-offer".into())
+        .name("pai-voice-core-offer".into())
         .spawn(move || {
             let _ = sent.send(judge_once(&question));
         })
@@ -448,7 +448,7 @@ pub fn undo(
         .filter(|done| now.saturating_duration_since(done.at) <= UNDO_WITHIN)
     else {
         *kept = None;
-        eprintln!("lamp-voice: request {request}: an undo with nothing to undo (#7747)");
+        eprintln!("pai-voice: request {request}: an undo with nothing to undo (#7747)");
         return Err(json!({
             "error": NOTHING_TO_UNDO,
             "next": "Say plainly, in a few words, that there's nothing to undo, and ask what skill \
@@ -462,7 +462,7 @@ pub fn undo(
     };
     if let Err(why) = turned_back {
         let spoken = crate::made_skill::spoken_name(&done.name);
-        eprintln!("lamp-voice: request {request}: an undo didn't turn the skill back off: {why}");
+        eprintln!("pai-voice: request {request}: an undo didn't turn the skill back off: {why}");
         return Err(json!({
             "error": why,
             "next": format!(
@@ -474,11 +474,11 @@ pub fn undo(
     *kept = None;
     if done.was_on {
         eprintln!(
-            "lamp-voice: request {request}: a make the lamp's greeter already does, undone: nothing turned off, it stays on; the first ask is made (#10046)"
+            "pai-voice: request {request}: a make the lamp's greeter already does, undone: nothing turned off, it stays on; the first ask is made (#10046)"
         );
     } else {
         eprintln!(
-            "lamp-voice: request {request}: a skill turned on in place of a make turned back off; the first ask is made (#7747)"
+            "pai-voice: request {request}: a skill turned on in place of a make turned back off; the first ask is made (#7747)"
         );
     }
     Ok(done)

@@ -565,6 +565,11 @@ pub fn round_with_result(
         *result = Some(run.record(&outcome));
         return outcome;
     }
+    if let Err(why) = crate::migration::admission::settled(&config.root) {
+        let outcome = Outcome::Refused(why.into());
+        *result = Some(run.record(&outcome));
+        return outcome;
+    }
     let developer = crate::developer::Paths::under(&config.root);
     if developer.installed() && developer.pending.exists() {
         let mut act = |args: &[&str]| match args {
@@ -818,6 +823,8 @@ impl Run<'_, '_> {
             // before, is put there by the same unit when it differs (#7415).
             Ok(false) => {
                 if crate::writer_swap::holds(&self.config.root, running.bytes())
+                    && (crate::sdk_tree::standalone(&self.config.root)
+                        || crate::sdk_tree::admitted(&self.config.root))
                     && !crate::sdk_tree::present(&self.config.root)
                 {
                     self.writer_op(crate::writer_swap::Op::Sdk, "it differs from this build's");
@@ -859,7 +866,14 @@ impl Run<'_, '_> {
         };
         let folder = self.records.folder().to_owned();
         let ran = crate::writer_swap::request(held, running.bytes(), op, records::unix_ms())
-            .and_then(|()| crate::writer_unit::run(&self.config.root, self.world.systemd));
+            .and_then(|()| {
+                if op == crate::writer_swap::Op::Sdk && crate::sdk_tree::admitted(&self.config.root)
+                {
+                    crate::sdk_unit::run(&self.config.root, self.world.systemd)
+                } else {
+                    crate::writer_unit::run(&self.config.root, self.world.systemd)
+                }
+            });
         let line = match (op, ran) {
             (crate::writer_swap::Op::PutBack, Ok(())) => {
                 format!(
@@ -881,13 +895,17 @@ impl Run<'_, '_> {
             {
                 format!(
                     "the build's lampos SDK is written at {} ({why})",
-                    crate::sdk_tree::DIR
+                    crate::sdk_tree::directory(&self.config.root)
                 )
             }
             (crate::writer_swap::Op::Sdk, Ok(())) => format!(
                 "{} ran, and the build's lampos SDK is still not at {}",
-                crate::writer_unit::UNIT,
-                crate::sdk_tree::DIR
+                if crate::sdk_tree::admitted(&self.config.root) {
+                    crate::sdk_unit::UNIT
+                } else {
+                    crate::writer_unit::UNIT
+                },
+                crate::sdk_tree::directory(&self.config.root)
             ),
             (crate::writer_swap::Op::Sdk, Err(error)) => {
                 crate::writer_swap::forget(&folder);
@@ -909,8 +927,8 @@ impl Run<'_, '_> {
             &back.unit,
             &back.text,
             after,
-        ) && self.world.systemd.setup_unit_properties()
-            .as_deref().is_some_and(crate::setup_lifecycle::manager_matches)
+        ) && self.world.systemd.setup_unit_properties(&back.unit)
+            .as_deref().is_some_and(|text| crate::setup_lifecycle::manager_matches(&self.config.root, &back.unit, text))
             // The bounded manager query can take time; reset may have removed
             // completion meanwhile. This last observation is not a reset lock.
             && crate::setup_lifecycle::done(&self.config.root)
@@ -1063,10 +1081,10 @@ impl Run<'_, '_> {
         // A reset of the lamp may be under way, or the lamp has only just
         // booted: no switch yet, and not refused either (crate::reset_hold,
         // #6266).
-        if crate::reset_hold::stale_beside_marker(self.config) {
+        if let Some(journal) = crate::reset_hold::stale_beside_marker(self.config) {
             self.say(&format!(
                 "{} is beside the setup marker and is not new: a failed unlink or a restore left it, not a reset, so it holds nothing",
-                crate::reset_hold::JOURNAL
+                journal
             ));
         }
         if let Some(why) = crate::reset_hold::hold(self.config, self.forced()) {
@@ -1098,11 +1116,27 @@ impl Run<'_, '_> {
         }
         self.phase("switching");
         if changes.is_empty() && self.placings.is_empty() && self.setting_writes.is_empty() {
+            if manifest.rollout_bps.is_some()
+                && let Err(why) = crate::rollout::authorize(
+                    self.config,
+                    self.records.folder(),
+                    self.world.channel,
+                    &self.envelope,
+                )
+            {
+                return Outcome::Refused(why.into());
+            }
             // Only the product skills change: lamp-skills reloads its
             // folder by itself, so nothing is restarted.
             return self.place_alone(&mut state, build, placing);
         }
-        self.switch(&mut state, build, changes, placing)
+        self.switch(
+            &mut state,
+            build,
+            changes,
+            placing,
+            manifest.rollout_bps.is_some(),
+        )
     }
 
     /// Each core skill's file put back over what the lamp did to it, said
@@ -1207,6 +1241,13 @@ impl Run<'_, '_> {
                 manifest.channel, self.config.channel
             )));
         }
+        if self.config.apply {
+            crate::migration::admission::ordinary(
+                &self.config.on(&self.config.units),
+                crate::rollout::renamed(&manifest),
+            )
+            .map_err(|why| Outcome::Refused(why.into()))?;
+        }
         self.verified = Some(manifest.sequence);
         self.seen = Some(manifest.clone());
         if let Some(installed) = &state.installed {
@@ -1219,6 +1260,23 @@ impl Run<'_, '_> {
                     manifest.sequence, installed.sequence
                 )));
             }
+        }
+        if manifest.rollout_bps.is_some() {
+            if !self.config.apply {
+                // A waiting lamp must be able to confirm the signed updater
+                // even before its own product wave or a writer refresh.
+                return Err(Outcome::Would(vec![
+                    "signed staged release, requires a rollout grant".into(),
+                ]));
+            }
+            crate::rollout::authorize(
+                self.config,
+                self.records.folder(),
+                self.world.channel,
+                &envelope,
+            )
+            .map_err(|why| Outcome::Refused(why.into()))?;
+            self.envelope.clone_from(&envelope);
         }
         // A build put back while a part was held by a passing local state is no
         // fault of its own: one more try after 24 hours or a reboot (#6266).
@@ -1311,7 +1369,9 @@ impl Run<'_, '_> {
             .chain(
                 self.setting_writes
                     .iter()
-                    .filter(|path| *path != manifest::RESET_PLAN)
+                    .filter(|path| {
+                        *path != manifest::RESET_PLAN && *path != crate::apply::OLD_RESET
+                    })
                     .cloned(),
             )
             .collect();
@@ -1321,7 +1381,7 @@ impl Run<'_, '_> {
         let forced: Vec<String> = self
             .image_writes
             .iter()
-            .filter_map(|path| image::restarts(path))
+            .filter_map(|path| self.image_restart(path))
             .map(str::to_owned)
             .collect();
         let (changes, rollback_order) = plan(
@@ -1348,7 +1408,7 @@ impl Run<'_, '_> {
         if self
             .setting_writes
             .iter()
-            .any(|path| path == crate::head_touch::PINS)
+            .any(|path| crate::head_touch::is_pins(path))
             && crate::head_touch::active_pins(
                 &self.config.root,
                 &self.config.on(&self.config.units),
@@ -1356,10 +1416,14 @@ impl Run<'_, '_> {
             )
             .map_err(Outcome::Refused)?
             .as_deref()
-                == Some(crate::head_touch::PINS)
+            .is_some_and(crate::head_touch::is_pins)
             && !changes.iter().any(|change| {
-                change.unit == "lamp-controls.service"
-                    && models::reads(&change.after, crate::head_touch::PINS)
+                matches!(
+                    change.unit.as_str(),
+                    "lamp-controls.service" | "pai-controls.service"
+                ) && [crate::head_touch::PINS, crate::head_touch::NEW_PINS]
+                    .iter()
+                    .any(|path| models::reads(&change.after, path))
             })
         {
             return Err(Outcome::Refused(
@@ -1428,14 +1492,16 @@ impl Run<'_, '_> {
         installed: &[Installed],
         carried: &BTreeMap<String, String>,
     ) -> Result<Option<Placing>, Outcome> {
-        let Some(part) = installed
-            .iter()
-            .find(|part| part.program.binary == SKILLS_BINARY)
-        else {
+        let Some(part) = installed.iter().find(|part| {
+            matches!(
+                part.program.binary.as_str(),
+                SKILLS_BINARY | PRODUCT_SKILLS_BINARY
+            )
+        }) else {
             return Ok(None);
         };
         let unit = carried.get(&part.unit).unwrap_or(&part.text);
-        if skills_dir(unit) != product_skills::FOLDER {
+        if skills_dir(unit, &part.program.builds) != product_skills::FOLDER {
             return Ok(None);
         }
         let Some(file) = manifest
@@ -1806,6 +1872,7 @@ impl Run<'_, '_> {
                     && !these.is_empty()
                     && let Some(newer) = manifest.settings.iter().find(|setting| {
                         setting.path == manifest::STORE_ENV
+                            || setting.path == "/etc/lampOS/skills/store.env"
                             || setting.path == manifest::MODELS_ENV
                             || setting.path == manifest::UPDATE_ENV
                     })
@@ -1844,11 +1911,11 @@ impl Run<'_, '_> {
             && manifest
                 .image
                 .iter()
-                .any(|file| manifest::JOURNAL_FILES.contains(&file.path.as_str()));
+                .any(|file| manifest::journal_file(&file.path));
         let others = manifest
             .image
             .iter()
-            .any(|file| !manifest::JOURNAL_FILES.contains(&file.path.as_str()));
+            .any(|file| !manifest::journal_file(&file.path));
         if !manifest.image.is_empty() && !self.config.image && (!journal_only || others) {
             self.say(&format!(
                 "build {}'s image files {}are not written: {}=on is not set",
@@ -1866,7 +1933,7 @@ impl Run<'_, '_> {
                 Ok(Some(variant)) => {
                     let (mut files, shipped) = image::for_variant(&manifest.image, &variant);
                     if journal_only {
-                        files.retain(|file| manifest::JOURNAL_FILES.contains(&file.path.as_str()));
+                        files.retain(|file| manifest::journal_file(&file.path));
                     }
                     apply::plan(
                         &self.config.root,
@@ -1966,16 +2033,22 @@ impl Run<'_, '_> {
             .as_ref()
             .and_then(|seen| seen.reset_plan.as_ref())
             .and_then(|plan| plan.sha256.clone());
-        if self
-            .setting_writes
-            .iter()
-            .any(|path| path == manifest::RESET_PLAN)
-            && state.settings.get(manifest::RESET_PLAN) != plan.as_ref()
-        {
+        if let Some(path) = self.setting_writes.iter().find(|path| {
+            matches!(
+                path.as_str(),
+                manifest::RESET_PLAN | crate::apply::OLD_RESET
+            ) && state.settings.get(*path) != plan.as_ref()
+        }) {
             self.say(&format!(
-                "{} was not written: this lamp's lamp-update-back is older than it, so install again",
-                manifest::RESET_PLAN
+                "{path} was not written: this lamp's lamp-update-back is older than it, so install again"
             ));
+        }
+    }
+
+    fn image_restart(&self, path: &str) -> Option<&'static str> {
+        match image::restarts(path) {
+            Some("pai-voice.service") => Some(self.installed_name(VOICE_UNIT, "pai-voice.service")),
+            other => other,
         }
     }
 
@@ -1999,10 +2072,10 @@ impl Run<'_, '_> {
                     && change.link.as_ref().is_none_or(|link| link.old == link.new)
                     && missing
                         .iter()
-                        .any(|path| image::restarts(path) == Some(change.unit.as_str()))
+                        .any(|path| self.image_restart(path) == Some(change.unit.as_str()))
                     && !written.iter().any(|path| {
                         models::reads(&change.before, path)
-                            || image::restarts(path) == Some(change.unit.as_str())
+                            || self.image_restart(path) == Some(change.unit.as_str())
                     })
             })
             .map(|change| change.unit.clone())
@@ -2017,20 +2090,21 @@ impl Run<'_, '_> {
         let wrote = op == apply::Op::Apply && !self.image_writes.is_empty();
         let image = wrote && self.config.image;
         let journal = wrote && !self.config.image;
+        let writer = apply::writer(&self.config.root, self.world.systemd)?;
         apply::stage_journal(&records, op, sequence, envelope, image, journal)
             .map_err(|error| format!("the settings cannot be staged: {error}"))?;
         self.world
             .systemd
-            .restart(apply::UNIT)
-            .map_err(|why| format!("{}: {why}", apply::UNIT))?;
+            .restart(writer)
+            .map_err(|why| format!("{}: {why}", writer))?;
         let mut state = self
             .records
             .state(self.world.say)
             .map_err(|error| format!("the state cannot be read: {error}"))?;
         let done = apply::merge_for(&records, &mut state, op, sequence)
-            .map_err(|error| format!("what {} did cannot be read: {error}", apply::UNIT))?;
+            .map_err(|error| format!("what {} did cannot be read: {error}", writer))?;
         if !done {
-            return Err(format!("{} did nothing (is it installed?)", apply::UNIT));
+            return Err(format!("{} did nothing (is it installed?)", writer));
         }
         self.records
             .save_state(&state)
@@ -2255,17 +2329,28 @@ impl Run<'_, '_> {
         if self.fetching.is_empty() {
             return Ok(());
         }
-        models::make_store(self.config)
-            .map_err(|error| Outcome::Failed(format!("{}: {error}", manifest::STORE)))?;
+        let path = &self.fetching[0].path;
+        let store = models::store_for(path);
+        if self
+            .fetching
+            .iter()
+            .any(|m| models::store_for(&m.path) != store)
+        {
+            return Err(Outcome::Refused("mixed model stores".into()));
+        }
+        models::make_store_for(self.config, path)
+            .map_err(|error| Outcome::Failed(format!("{store}: {error}")))?;
         let mut fetched = Vec::new();
         for model in self.fetching.clone() {
-            let at = self.config.on(&models::store_path(&model.sha256));
+            let at = self
+                .config
+                .on(&models::entry_path(&model.path, &model.sha256));
             match crate::install::fetch_model(self.world.channel, &model, &at) {
                 Ok(()) => {
                     self.say(&format!(
                         "fetched {} into {}",
                         model.path,
-                        models::store_path(&model.sha256)
+                        models::entry_path(&model.path, &model.sha256)
                     ));
                     fetched.push(at);
                 }
@@ -2274,7 +2359,7 @@ impl Run<'_, '_> {
                         let _ = fs::remove_file(at);
                     }
                     // Made for this round and empty: gone too.
-                    let _ = fs::remove_dir(self.config.on(manifest::STORE));
+                    let _ = fs::remove_dir(self.config.on(store));
                     return Err(match why {
                         Fetch::Unreachable(why) => Outcome::Unreachable(why),
                         why => Outcome::Refused(format!("{}: {why}", model.path)),
@@ -2337,9 +2422,10 @@ impl Run<'_, '_> {
                         .map_err(failed)?;
                 }
                 Source::Model { model, from } => {
-                    let from = from
-                        .clone()
-                        .unwrap_or_else(|| self.config.on(&models::store_path(&model.sha256)));
+                    let from = from.clone().unwrap_or_else(|| {
+                        self.config
+                            .on(&models::entry_path(&model.path, &model.sha256))
+                    });
                     if fs::hard_link(&from, &path).is_err() {
                         fs::copy(&from, &path).map_err(failed)?;
                         fs::File::open(&path)
@@ -2392,17 +2478,19 @@ impl Run<'_, '_> {
                 let installed = installed_units(self.config).map_err(|error| {
                     Outcome::Failed(format!("the units cannot be read: {error}"))
                 })?;
-                let Some(part) = installed
-                    .into_iter()
-                    .find(|part| part.program.binary == SKILLS_BINARY)
-                else {
+                let Some(part) = installed.into_iter().find(|part| {
+                    matches!(
+                        part.program.binary.as_str(),
+                        SKILLS_BINARY | PRODUCT_SKILLS_BINARY
+                    )
+                }) else {
                     return Ok(());
                 };
                 (part.program.folder(), part.program.folder(), part.text)
             }
             None => return Ok(()),
         };
-        let dir = skills_dir(&unit);
+        let dir = skills_dir(&unit, &new_folder);
         let folder = self.config.on(&dir);
         let staged = self.records.folder().join(STAGED);
         let judged = match placing {
@@ -2436,7 +2524,7 @@ impl Run<'_, '_> {
         old_folder: &str,
         new_folder: &str,
     ) -> Result<(), Outcome> {
-        let binary = |build: &str| self.config.on(build).join(SKILLS_BINARY);
+        let binary = |build: &str| self.config.on(build).join(skills_binary(build));
         let after = match list_skills(&binary(new_folder), judged) {
             Ok(Some(refused)) => refused,
             // Older than `list`, so older than its checks (both came with
@@ -2444,8 +2532,9 @@ impl Run<'_, '_> {
             Ok(None) => return Ok(()),
             Err(why) => {
                 return Err(Outcome::Failed(format!(
-                    "build {}'s lamp-skills cannot list {dir}: {why}; nothing is switched",
-                    manifest.sequence
+                    "build {}'s {} cannot list {dir}: {why}; nothing is switched",
+                    manifest.sequence,
+                    skills_binary(new_folder)
                 )));
             }
         };
@@ -2572,15 +2661,29 @@ impl Run<'_, '_> {
         self.tell_waiting(None);
     }
 
+    fn installed_name(&self, old: &'static str, new: &'static str) -> &'static str {
+        if self
+            .config
+            .on(&self.config.units)
+            .join("pai.target")
+            .is_file()
+        {
+            new
+        } else {
+            old
+        }
+    }
+
     /// Whether the voice runs here: one that does not hears nobody. Not
     /// known counts as running.
     fn voice_running(&mut self) -> bool {
+        let voice = self.installed_name(VOICE_UNIT, "pai-voice.service");
         self.world
             .systemd
-            .states(&[VOICE_UNIT.to_owned()])
+            .states(&[voice.to_owned()])
             .map(|states| {
                 states.iter().any(|state| {
-                    state.unit == VOICE_UNIT
+                    state.unit == voice
                         && !matches!(state.active.as_str(), "inactive" | "failed" | "")
                 })
             })
@@ -2649,7 +2752,7 @@ impl Run<'_, '_> {
     /// names that file.
     fn place_second(&mut self, state: &mut State, changes: &[Change]) -> Result<(), String> {
         let named = changes.iter().any(|change| {
-            change.unit == VOICE_UNIT
+            matches!(change.unit.as_str(), VOICE_UNIT | "pai-voice.service")
                 && unit::environment(&change.after, crate::install::SECOND_CONFIG_ENV).as_deref()
                     == Some(crate::install::SECOND_PATH)
         });
@@ -2884,12 +2987,15 @@ impl Run<'_, '_> {
     /// at the servo's own cap, so the drop-in is no longer needed, and its
     /// old command line would run over the build's unit.
     fn acceleration_drop_ins(&self, changes: &[Change]) -> Vec<crate::records::SetAside> {
-        if !changes.iter().any(|change| change.unit == BODY_UNIT) {
+        let Some(body) = changes
+            .iter()
+            .map(|c| c.unit.as_str())
+            .find(|n| matches!(*n, BODY_UNIT | "pai-body.service"))
+        else {
             return Vec::new();
-        }
-        let folder = format!("/etc/systemd/system/{BODY_UNIT}.d");
-        let Ok(unit) =
-            fs::read_to_string(self.config.on(&format!("/etc/systemd/system/{BODY_UNIT}")))
+        };
+        let folder = format!("/etc/systemd/system/{body}.d");
+        let Ok(unit) = fs::read_to_string(self.config.on(&format!("/etc/systemd/system/{body}")))
         else {
             return Vec::new();
         };
@@ -2930,7 +3036,7 @@ impl Run<'_, '_> {
                 .and_then(|()| fs::remove_file(&path))
                 .map_err(|error| format!("{} cannot be moved aside: {error}", aside.path))?;
             self.say(&format!(
-                "{} is moved aside to {}, the build's lamp-body taking the servo's own acceleration cap (#7946)",
+                "{} is moved aside to {}, the build's pai-body taking the servo's own acceleration cap (#7946)",
                 aside.path,
                 kept.join(&name).display()
             ));
@@ -3068,6 +3174,7 @@ impl Run<'_, '_> {
         build: Build,
         changes: Vec<Change>,
         placing: Option<Placing>,
+        staged: bool,
     ) -> Outcome {
         // A walk begun while this round fetched or waited holds it too, at
         // any look of the wait, before anything is written (crate::walk).
@@ -3103,6 +3210,17 @@ impl Run<'_, '_> {
         };
         if let Err(why) = waited {
             return Outcome::NotQuiet(why);
+        }
+        // A pause or expiry during the quiet wait overrides earlier admission.
+        if staged
+            && let Err(why) = crate::rollout::authorize(
+                self.config,
+                self.records.folder(),
+                self.world.channel,
+                &self.envelope,
+            )
+        {
+            return Outcome::Refused(why.into());
         }
         // A reset that began while the round fetched or waited holds it too,
         // before anything is written (crate::reset_hold, #6266).
@@ -3237,12 +3355,16 @@ impl Run<'_, '_> {
         // Head pins depend on the candidate units; other settings retain
         // their established apply-before-units ordering.
         let head_pins = changes.iter().any(|change| {
-            change.unit == "lamp-controls.service"
-                && models::reads(&change.after, crate::head_touch::PINS)
+            matches!(
+                change.unit.as_str(),
+                "lamp-controls.service" | "pai-controls.service"
+            ) && [crate::head_touch::PINS, crate::head_touch::NEW_PINS]
+                .iter()
+                .any(|path| models::reads(&change.after, path))
         }) && self
             .setting_writes
             .iter()
-            .any(|path| path == crate::head_touch::PINS);
+            .any(|path| crate::head_touch::is_pins(path));
         if head_pins && let Err(why) = self.write_changes(&changes) {
             return self.put_back(state, &build, &backs, None, why, String::new());
         }
@@ -3321,7 +3443,9 @@ impl Run<'_, '_> {
         // a build without it (the 7071 lamps, #3689; 06c1 on 8474), and a
         // climb makes this updater the one that runs their round.
         let voice_at = backs.iter().position(|back| {
-            back.unit == VOICE_UNIT && back.was_active && !unrestarted.contains(&back.unit)
+            matches!(back.unit.as_str(), VOICE_UNIT | "pai-voice.service")
+                && back.was_active
+                && !unrestarted.contains(&back.unit)
         });
         let voice_stopped = match voice_at {
             Some(voice_at)
@@ -3336,9 +3460,10 @@ impl Run<'_, '_> {
                     return self.put_back(state, &build, &backs, None, why, String::new());
                 }
                 backs[voice_at].restarted = true;
-                if let Err(why) = self.world.systemd.stop(VOICE_UNIT) {
-                    let told = self.told(VOICE_UNIT);
-                    return self.put_back(state, &build, &backs, Some(VOICE_UNIT), why, told);
+                let voice = backs[voice_at].unit.as_str();
+                if let Err(why) = self.world.systemd.stop(voice) {
+                    let told = self.told(voice);
+                    return self.put_back(state, &build, &backs, Some(voice), why, told);
                 }
                 self.say("the voice is stopped before the parts it reads restart");
                 true
@@ -3371,7 +3496,8 @@ impl Run<'_, '_> {
                 );
                 continue;
             }
-            if backs[at].unit == VOICE_UNIT && !voice_stopped {
+            if matches!(backs[at].unit.as_str(), VOICE_UNIT | "pai-voice.service") && !voice_stopped
+            {
                 // A prerequisite's restart can take time. Drain speech
                 // queued during it and judge quiet at Voice's own boundary,
                 // before marking it restarted or stopping its old process.
@@ -3530,11 +3656,12 @@ impl Run<'_, '_> {
     /// refused restart, or lamp-body's second, puts the build back as before.
     fn restart_part(&mut self, unit: &str) -> Result<(), String> {
         let why = match self.world.systemd.restart(unit) {
-            Err(why) if unit == BODY_UNIT => why,
+            Err(why) if matches!(unit, BODY_UNIT | "pai-body.service") => why,
             done => return done,
         };
+        let body = unit.trim_end_matches(".service");
         self.say(&format!(
-            "lamp-body's restart was refused ({why}); tried once more after {} s, its let-go",
+            "{body}'s restart was refused ({why}); tried once more after {} s, its let-go",
             BODY_LET_GO.as_secs()
         ));
         self.listen(BODY_LET_GO);
@@ -3544,16 +3671,16 @@ impl Run<'_, '_> {
         // body down at start-limit-hit (Twelve's P1 on #7073). Cleared first,
         // the retry spends no more of it than a refused restart did before.
         if let Err(why) = self.world.systemd.reset_failed(unit) {
-            self.say(&format!("lamp-body's start count is not reset: {why}"));
+            self.say(&format!("{body}'s start count is not reset: {why}"));
         }
         match self.world.systemd.restart(unit) {
             Ok(()) => {
-                self.say("lamp-body's restart tried once more: it stands");
+                self.say(&format!("{body}'s restart tried once more: it stands"));
                 Ok(())
             }
             Err(again) => {
                 self.say(&format!(
-                    "lamp-body's restart tried once more: refused again ({again})"
+                    "{body}'s restart tried once more: refused again ({again})"
                 ));
                 Err(format!("{why}; tried once more: {again}"))
             }
@@ -3568,11 +3695,12 @@ impl Run<'_, '_> {
     /// start. Starting it when it already runs does nothing; a start that
     /// fails is said and the round stays switched.
     fn start_recover_if_enabled(&mut self) {
-        let path = format!("{}{RECOVER_UNIT}", crate::install::UNITS);
+        let recover = self.installed_name(RECOVER_UNIT, "pai-setup-recover.service");
+        let path = format!("{}{recover}", crate::install::UNITS);
         let Ok(text) = fs::read_to_string(self.config.on(&path)) else {
             return;
         };
-        let enabled = crate::added::wants(RECOVER_UNIT, &text).is_ok_and(|links| {
+        let enabled = crate::added::wants(recover, &text).is_ok_and(|links| {
             !links.is_empty()
                 && links
                     .iter()
@@ -3581,10 +3709,10 @@ impl Run<'_, '_> {
         if !enabled {
             return;
         }
-        match self.world.systemd.start_unit(RECOVER_UNIT) {
-            Ok(()) => self.say(&format!("started {RECOVER_UNIT}")),
+        match self.world.systemd.start_unit(recover) {
+            Ok(()) => self.say(&format!("started {recover}")),
             Err(why) => self.say(&format!(
-                "{RECOVER_UNIT} could not be started ({why}); it starts at the next boot"
+                "{recover} could not be started ({why}); it starts at the next boot"
             )),
         }
     }
@@ -3593,8 +3721,10 @@ impl Run<'_, '_> {
     /// enabled into `lampos.target`. It always serves the owner's side and a
     /// skill's runs, so one that ended cleanly is started again.
     fn control_kept_up(&self) -> bool {
-        let path = format!("{}{CONTROL_UNIT}", crate::install::UNITS);
-        let link = format!("{}/{}.wants/{CONTROL_UNIT}", added::UNITS, added::LAMP);
+        let control_unit = self.installed_name(CONTROL_UNIT, "pai-control.service");
+        let target = self.installed_name(added::LAMP, "pai.target");
+        let path = format!("{}{control_unit}", crate::install::UNITS);
+        let link = format!("{}/{}.wants/{control_unit}", added::UNITS, target);
         fs::metadata(self.config.on(&path)).is_ok()
             && fs::symlink_metadata(self.config.on(&link)).is_ok()
     }
@@ -3616,6 +3746,8 @@ impl Run<'_, '_> {
     /// until the lamp's next start, through any number of updates. Started
     /// once, on the same terms; one still off by its own switch exits again.
     fn start_added(&mut self, backs: &[Back], sequence: u64) {
+        let control_unit = self.installed_name(CONTROL_UNIT, "pai-control.service");
+        let target = self.installed_name(added::LAMP, "pai.target");
         let read = |back: &Back| {
             let path = format!("{}/{}", added::UNITS, back.unit);
             let text = fs::read_to_string(self.config.on(&path)).ok()?;
@@ -3632,7 +3764,7 @@ impl Run<'_, '_> {
             .filter_map(read)
             .collect();
         let enabled = |unit: &str| {
-            let link = format!("{}/{}.wants/{unit}", added::UNITS, added::LAMP);
+            let link = format!("{}/{}.wants/{unit}", added::UNITS, target);
             fs::symlink_metadata(self.config.on(&link)).is_ok()
         };
         let picked = added::to_start(&added, enabled);
@@ -3641,16 +3773,16 @@ impl Run<'_, '_> {
             .filter(|unit| !picked.contains(unit))
             .collect();
         let control =
-            !picked.iter().chain(&ended).any(|unit| unit == CONTROL_UNIT) && self.control_kept_up();
+            !picked.iter().chain(&ended).any(|unit| unit == control_unit) && self.control_kept_up();
         if picked.is_empty() && ended.is_empty() && !control {
             return;
         }
         let mut asked = picked.clone();
         asked.extend(ended.iter().cloned());
         if control {
-            asked.push(CONTROL_UNIT.to_owned());
+            asked.push(control_unit.to_owned());
         }
-        asked.push(added::LAMP.to_owned());
+        asked.push(target.to_owned());
         let states = match self.world.systemd.states(&asked) {
             Ok(states) => states,
             Err(why) => {
@@ -3661,10 +3793,10 @@ impl Run<'_, '_> {
             }
         };
         let state = |unit: &str| states.iter().find(|state| state.unit == unit).cloned();
-        if state(added::LAMP).is_none_or(|state| state.active != "active") {
+        if state(target).is_none_or(|state| state.active != "active") {
             self.say(&format!(
                 "the parts build {sequence} added or changed start with {}, which is not running",
-                added::LAMP
+                target
             ));
             return;
         }
@@ -3691,13 +3823,13 @@ impl Run<'_, '_> {
                 control
                     .then_some(())
                     .filter(|_| {
-                        state(CONTROL_UNIT).is_some_and(|state| {
+                        state(control_unit).is_some_and(|state| {
                             state.ended_cleanly() && !state.skipped_by_condition()
                         })
                     })
                     .map(|()| {
                         (
-                            CONTROL_UNIT.to_owned(),
+                            control_unit.to_owned(),
                             "ended cleanly, and lamp-control is always kept up".to_owned(),
                         )
                     }),
@@ -3980,7 +4112,9 @@ impl Run<'_, '_> {
                 self.say("setup is complete; restoring its files needs no restart");
                 continue;
             }
-            if back.unit == VOICE_UNIT && failed != Some(VOICE_UNIT) {
+            if matches!(back.unit.as_str(), VOICE_UNIT | "pai-voice.service")
+                && failed != Some(back.unit.as_str())
+            {
                 // A voice that is well is not cut off mid-sentence.
                 self.listen(Duration::ZERO);
                 let within = self.config.quiet_wait;
@@ -4123,7 +4257,9 @@ impl Run<'_, '_> {
             // Controls may have read the candidate pins after a reboot even
             // when its binary and unit never changed. Reload restored pins.
             let head_pins_to_restore = journal.settings
-                && models::reads(&text, crate::head_touch::PINS)
+                && [crate::head_touch::PINS, crate::head_touch::NEW_PINS]
+                    .iter()
+                    .any(|path| models::reads(&text, path))
                 && apply::wrote(self.records.folder(), journal.build.sequence);
             if now.is_ok_and(|now| now == text)
                 && link_as_was
@@ -4134,11 +4270,7 @@ impl Run<'_, '_> {
             }
             backs.push(Back {
                 unit: switching.unit.clone(),
-                part: switching
-                    .unit
-                    .trim_start_matches("lamp-")
-                    .trim_end_matches(".service")
-                    .to_owned(),
+                part: part_of(switching.unit.trim_end_matches(".service")).to_owned(),
                 text,
                 was_active: switching.was_active,
                 restarted: switching.was_active,
@@ -4228,6 +4360,7 @@ impl Run<'_, '_> {
             files: vec![carried],
             units: Vec::new(),
             min_updater: None,
+            rollout_bps: None,
             models: Vec::new(),
             settings: Vec::new(),
             image: Vec::new(),
@@ -4438,13 +4571,12 @@ impl Run<'_, '_> {
         state.made = left;
         // And whatever a model path links to now: state.json set aside as
         // unreadable names nothing, and a live link is never left dangling.
-        let mut kept: BTreeSet<String> = state
+        let kept: BTreeSet<String> = state
             .models
             .values()
             .chain(state.models_before.values())
             .cloned()
             .collect();
-        kept.extend(models::linked_now(self.config));
         for removed in models::prune(self.config, &kept) {
             match removed {
                 Ok(path) => self.say(&format!("removed {path}, which no kept build names")),
@@ -4549,7 +4681,7 @@ fn describe(
         lines.push(format!(
             "{}: -> {} (model)",
             placing.model.path,
-            models::store_path(&placing.model.sha256)
+            models::entry_path(&placing.model.path, &placing.model.sha256)
         ));
     }
     for model in fetching {
@@ -4713,14 +4845,24 @@ fn wants_of(
     // The tools install puts beside this binary, when the build carries
     // them: a folder made before one shipped gets it at the next round, not
     // only at an install (lamp-same-voice on lamp-06c1, 10 Nov).
+    // The install tables use current names. An updater running ahead of
+    // the product switch must still select tools in the installed family.
+    let installed = |name: &str| {
+        if program.binary.starts_with("lamp-")
+            && let Some(part) = name.strip_prefix("pai-")
+        {
+            return format!("lamp-{part}");
+        }
+        name.to_owned()
+    };
     names.extend(
         crate::install::BESIDE
             .iter()
             .chain(crate::install::BESIDE_IF_CARRIED)
-            .filter(|(owner, _)| *owner == program.binary)
+            .filter(|(owner, _)| installed(owner) == program.binary)
             .flat_map(|(_, tools)| tools.iter())
-            .filter(|tool| files.contains_key(**tool))
-            .map(|tool| (*tool).to_owned()),
+            .map(|tool| installed(tool))
+            .filter(|tool| files.contains_key(tool.as_str())),
     );
     if let Ok(entries) = fs::read_dir(config.on(&old_folder)) {
         for entry in entries {
@@ -5159,6 +5301,18 @@ fn add_units(
 /// The skills part, and its binary.
 const SKILLS_PART: &str = "skills";
 const SKILLS_BINARY: &str = "lamp-skills";
+const PRODUCT_SKILLS_BINARY: &str = "pai-skills";
+
+// unit::command validates the binary prefix against the install root.
+// Never fall back to the other generation when the signed file is absent.
+fn skills_binary(folder: &str) -> &'static str {
+    if folder.starts_with(unit::RENAMED) {
+        PRODUCT_SKILLS_BINARY
+    } else {
+        SKILLS_BINARY
+    }
+}
+
 /// Where lamp-skills reads its skills when its unit gives no `--dir`.
 const SKILLS_DIR: &str = "/var/lib/lampOS/skills";
 /// The skills folder as a round would leave it, judged before anything is
@@ -5168,7 +5322,7 @@ const STAGED: &str = "skills-staged";
 const LIST_WITHIN: Duration = Duration::from_secs(30);
 
 /// The folder a lamp-skills unit reads: its `ExecStart=`'s `--dir`.
-fn skills_dir(unit: &str) -> String {
+fn skills_dir(unit: &str, builds: &str) -> String {
     unit.lines()
         .find_map(|line| line.trim().strip_prefix("ExecStart="))
         .and_then(|exec| {
@@ -5176,7 +5330,14 @@ fn skills_dir(unit: &str) -> String {
             words.find(|word| *word == "--dir")?;
             words.next().map(str::to_owned)
         })
-        .unwrap_or_else(|| SKILLS_DIR.to_owned())
+        .unwrap_or_else(|| {
+            if builds.starts_with(unit::RENAMED) {
+                product_skills::FOLDER
+            } else {
+                SKILLS_DIR
+            }
+            .to_owned()
+        })
 }
 
 /// Shared with lamp-skills list --refusals. Free text never exempts a skill.
@@ -5314,7 +5475,7 @@ fn to_fetch(config: &Config, changes: &[Change], placings: &[models::Placing]) -
         .iter()
         .map(|placing| &placing.model)
         .chain(folder_models)
-        .filter(|model| !models::stored(config, &model.sha256))
+        .filter(|model| !models::stored_for(config, &model.path, &model.sha256))
         .filter(|model| seen.insert(model.sha256.clone()))
         .cloned()
         .collect()
@@ -5375,6 +5536,37 @@ mod tests {
         }
     }
 
+    #[test]
+    fn reset_holds_follow_both_journals_without_crossing_markers() {
+        for (current, other) in [("pai-setup", "lampos-setup"), ("lampos-setup", "pai-setup")] {
+            let tmp = tempfile::tempdir().unwrap();
+            let root = tmp.path().canonicalize().unwrap();
+            let config = config(&root);
+            let dir = root.join("var/lib").join(current);
+            let backup = root.join("var/lib").join(other);
+            fs::create_dir_all(&dir).unwrap();
+            fs::create_dir_all(&backup).unwrap();
+            fs::write(backup.join("done"), b"").unwrap();
+            let journal = fs::File::create(dir.join("reset.json")).unwrap();
+            assert!(
+                crate::reset_hold::hold(&config, true)
+                    .unwrap()
+                    .contains(current)
+            );
+            journal
+                .set_modified(std::time::SystemTime::UNIX_EPOCH)
+                .unwrap();
+            assert!(crate::reset_hold::hold(&config, true).is_some());
+            fs::write(dir.join("done"), b"").unwrap();
+            assert!(crate::reset_hold::hold(&config, true).is_none());
+            assert!(
+                crate::reset_hold::stale_beside_marker(&config)
+                    .unwrap()
+                    .contains(current)
+            );
+        }
+    }
+
     fn file(name: &str) -> manifest::File {
         manifest::File {
             name: name.into(),
@@ -5390,31 +5582,61 @@ mod tests {
     /// as install does.
     #[test]
     fn a_round_puts_a_carried_tool_beside_its_part() {
+        check_carried_tools(
+            "/opt/lampOS/voice/",
+            "lamp-voice",
+            "lamp-turn-end",
+            "lamp-same-voice",
+            "lamp-body-measure",
+            "pai-same-voice",
+        );
+        check_carried_tools(
+            "/opt/pai/voice/",
+            "pai-voice",
+            "pai-turn-end",
+            "pai-same-voice",
+            "pai-body-measure",
+            "lamp-same-voice",
+        );
+    }
+
+    fn check_carried_tools(
+        builds: &str,
+        voice: &str,
+        turn: &str,
+        same: &str,
+        unrelated: &str,
+        other_family: &str,
+    ) {
         let folder = tempfile::tempdir().unwrap();
         let build = "a".repeat(64);
-        let old = folder.path().join(format!("opt/lampOS/voice/{build}"));
+        let old = folder
+            .path()
+            .join(builds.trim_start_matches('/'))
+            .join(&build);
         fs::create_dir_all(&old).unwrap();
-        fs::write(old.join("lamp-voice"), "voice 1").unwrap();
-        fs::write(old.join("lamp-turn-end"), "turn-end 1").unwrap();
+        fs::write(old.join(voice), "voice 1").unwrap();
+        fs::write(old.join(turn), "turn-end 1").unwrap();
         let carried = [
-            file("lamp-voice"),
-            file("lamp-turn-end"),
-            file("lamp-same-voice"),
-            file("lamp-body-measure"),
+            file(voice),
+            file(turn),
+            file(same),
+            file(unrelated),
+            file(other_family),
         ];
         let files: BTreeMap<&str, &manifest::File> = carried
             .iter()
             .map(|file| (file.name.as_str(), file))
             .collect();
         let program = Program {
-            builds: "/opt/lampOS/voice/".into(),
+            builds: builds.into(),
             build,
-            binary: "lamp-voice".into(),
+            binary: voice.into(),
             linked: true,
         };
         let wants = wants_of(&config(folder.path()), &files, &BTreeMap::new(), &program).unwrap();
         let names: Vec<&str> = wants.iter().map(|want| want.name.as_str()).collect();
-        assert_eq!(names, ["lamp-same-voice", "lamp-turn-end", "lamp-voice"]);
+        assert_eq!(names, [same, turn, voice]);
         assert!(
             wants
                 .iter()
@@ -5424,11 +5646,11 @@ mod tests {
         // A build without it still makes the folder, without it.
         let older: BTreeMap<&str, &manifest::File> = files
             .iter()
-            .filter(|(name, _)| **name != "lamp-same-voice")
+            .filter(|(name, _)| **name != same)
             .map(|(name, file)| (*name, *file))
             .collect();
         let wants = wants_of(&config(folder.path()), &older, &BTreeMap::new(), &program).unwrap();
         let names: Vec<&str> = wants.iter().map(|want| want.name.as_str()).collect();
-        assert_eq!(names, ["lamp-turn-end", "lamp-voice"]);
+        assert_eq!(names, [turn, voice]);
     }
 }

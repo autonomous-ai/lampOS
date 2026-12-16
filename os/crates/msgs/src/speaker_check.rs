@@ -1,4 +1,4 @@
-//! The self-test's speaker check (#812): `lamp-selftest` asks the voice
+//! The self-test's speaker check (#812): `pai-selftest` asks the voice
 //! (`selftest/speaker/request`) and the voice answers what its microphone
 //! made of the lamp's own last speaking turn (`selftest/speaker`); nothing
 //! is played. See `docs/speaker-check.md`.
@@ -17,7 +17,7 @@ pub struct SpeakerCheckRequest {
 }
 
 impl SpeakerCheckRequest {
-    pub const TYPE: &str = "lamp_msgs/SpeakerCheckRequest";
+    pub const TYPE: &str = "pai_msgs/SpeakerCheckRequest";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "selftest/speaker/request";
     /// The occasions it is answered for.
@@ -80,7 +80,7 @@ pub struct SpeakerCheck {
 }
 
 impl SpeakerCheck {
-    pub const TYPE: &str = "lamp_msgs/SpeakerCheck";
+    pub const TYPE: &str = "pai_msgs/SpeakerCheck";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "selftest/speaker";
     pub const VERDICTS: [&str; 3] = ["pass", "fail", "not_checked"];

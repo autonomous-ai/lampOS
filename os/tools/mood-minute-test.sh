@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tests for mood-minute.sh with no lamp: stand-ins for systemctl, systemd-run
-# and lamp-bus, whose taps give a minute of made-up messages at once.
+# and pai-bus, whose taps give a minute of made-up messages at once.
 # Run: os/tools/mood-minute-test.sh
 set -uo pipefail
 
@@ -10,15 +10,15 @@ trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/cg/system.slice"
 printf 'usage_usec 1000000\n' >"$T/cg/system.slice/cpu.stat"
 
-# systemctl: the voice and Expression are active; lamp-mood-check while the
-# systemd-run stand-in has started it; lamp-mood never (FAKE_MOOD_RUNS: it is).
+# systemctl: the voice and Expression are active; pai-mood-check while the
+# systemd-run stand-in has started it; pai-mood never (FAKE_MOOD_RUNS: it is).
 cat >"$T/systemctl" <<'EOF'
 #!/usr/bin/env bash
 case "$1 ${*: -1}" in
-  "is-active lamp-voice.service" | "is-active lamp-expression.service") [[ -z ${FAKE_DOWN:-} ]] ;;
-  "is-active lamp-mood-check.service") [[ -e $FAKE_DIR/mood-running ]] ;;
-  "is-active lamp-mood.service") [[ -n ${FAKE_MOOD_RUNS:-} ]] ;;
-  "stop lamp-mood-check.service") rm -f "$FAKE_DIR/mood-running"; echo stop >>"$FAKE_DIR/stops" ;;
+  "is-active pai-voice.service" | "is-active pai-expression.service") [[ -z ${FAKE_DOWN:-} ]] ;;
+  "is-active pai-mood-check.service") [[ -e $FAKE_DIR/mood-running ]] ;;
+  "is-active pai-mood.service") [[ -n ${FAKE_MOOD_RUNS:-} ]] ;;
+  "stop pai-mood-check.service") rm -f "$FAKE_DIR/mood-running"; echo stop >>"$FAKE_DIR/stops" ;;
   show*) echo /system.slice ;;
   *) exit 1 ;;
 esac
@@ -28,11 +28,11 @@ cat >"$T/systemd-run" <<'EOF'
 echo "$*" >"$FAKE_DIR/run-args"
 touch "$FAKE_DIR/mood-running"
 EOF
-# lamp-bus tap TOPIC ...: a minute of messages, 50 a second for the head and
+# pai-bus tap TOPIC ...: a minute of messages, 50 a second for the head and
 # one a second for Mood. Off, the head breathes the plain 5.2 s. On, Mood's
 # pace is FAKE_PACE, and the head follows Mood (FAKE_HEAD=mood) or stays
 # plain (FAKE_HEAD=plain).
-cat >"$T/lamp-bus" <<'EOF'
+cat >"$T/pai-bus" <<'EOF'
 #!/usr/bin/env bash
 topic=$2
 on=0; [[ -e $FAKE_DIR/mood-running ]] && on=1
@@ -59,16 +59,16 @@ awk -v topic="$topic" -v on="$on" -v pace="${FAKE_PACE:-1.0}" -v head="${FAKE_HE
   }
 }'
 EOF
-chmod +x "$T/systemctl" "$T/systemd-run" "$T/lamp-bus"
-printf '#!/bin/sh\nexit 0\n' >"$T/lamp-mood"
-chmod +x "$T/lamp-mood"
-export FAKE_DIR=$T SYSTEMCTL=$T/systemctl SYSTEMD_RUN=$T/systemd-run BUS=$T/lamp-bus
-export MOOD_BIN=$T/lamp-mood CGROUP_ROOT=$T/cg SECONDS_EACH=2 SETTLE=0
-# The numbers are lamp-voice-eval's: this workspace's build of it.
+chmod +x "$T/systemctl" "$T/systemd-run" "$T/pai-bus"
+printf '#!/bin/sh\nexit 0\n' >"$T/pai-mood"
+chmod +x "$T/pai-mood"
+export FAKE_DIR=$T SYSTEMCTL=$T/systemctl SYSTEMD_RUN=$T/systemd-run BUS=$T/pai-bus
+export MOOD_BIN=$T/pai-mood CGROUP_ROOT=$T/cg SECONDS_EACH=2 SETTLE=0
+# The numbers are pai-voice-eval's: this workspace's build of it.
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 if [[ -z ${EVAL:-} ]]; then
   (cd "$ROOT" && cargo build -q -p pai-voice-eval) || exit 1
-  EVAL=${CARGO_TARGET_DIR:-$ROOT/target}/debug/lamp-voice-eval
+  EVAL=${CARGO_TARGET_DIR:-$ROOT/target}/debug/pai-voice-eval
 fi
 export EVAL
 
@@ -88,8 +88,8 @@ has "Mood's state is checked" "$T/said" "sessions=1 sequences_rising=true pace_m
 has "the head is in step with Mood" "$T/said" "fit_to_mood_breath=1.00 in_step=true"
 has "on's period is Mood's" "$T/said" "period_s=4.34"
 has "CPU is said for each part" "$T/said" "on cpu_ms voice=0 expression=0 mood=0"
-has "Mood runs as the bus's user" "$T/run-args" "--unit=lamp-mood-check --uid=orangepi --gid=orangepi"
-has "with the lamp's zone" "$T/run-args" "serve --zone system --bus-root /run/lampos-bus"
+has "Mood runs as the bus's user" "$T/run-args" "--unit=pai-mood-check --uid=orangepi --gid=orangepi"
+has "with the lamp's zone" "$T/run-args" "serve --zone system --bus-root /run/pai-bus"
 has "Mood is stopped after" "$T/stops" "stop"
 [[ ! -e $T/mood-running ]]; check "nothing left running" 0 $?
 
@@ -102,7 +102,7 @@ FAKE_DOWN=1 M down; check "a part down is refused" 3 $?
 [[ ! -e $T/run-args ]]; check "nothing started for a part down" 0 $?
 FAKE_MOOD_RUNS=1 M runs; check "Mood already running is refused" 3 $?
 MOOD_BIN=/nonexistent M nobin; check "no Mood binary is refused" 2 $?
-EVAL=/nonexistent M noeval; check "no lamp-voice-eval is refused" 2 $?
+EVAL=/nonexistent M noeval; check "no pai-voice-eval is refused" 2 $?
 M badstop --stop-at 5; check "a stop past the minute is refused" 2 $?
 M badflag --loud; check "an unknown option is refused" 2 $?
 

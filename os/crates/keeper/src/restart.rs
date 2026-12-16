@@ -1,16 +1,16 @@
 //! The lamp restarted or turned off from outside it (#2193, #3697): the
 //! requests, their answers and the update lock they are refused under, one
-//! copy for every root helper that takes them. `lamp-setup change` (the
-//! change helper every lamp has) takes both from `lamp-cloud`; `lamp-keeper
+//! copy for every root helper that takes them. `pai-setup change` (the
+//! change helper every lamp has) takes both from `pai-cloud`; `pai-keeper
 //! restart-asked`, root's helper on [`SOCKET`] where a keeper runs, takes
 //! the restart. Refused while an update installs; otherwise answered first
-//! and then acted on: `lampos.target` restarted once the lamp is quiet
-//! (never the machine), or `lamp-setup shutdown` started.
+//! and then acted on: `pai.target` restarted once the lamp is quiet
+//! (never the machine), or `pai-setup shutdown` started.
 //! `docs/keeper.md`, "A restart asked from the app"; `docs/cloud.md`.
 use serde_json::{Value, json};
 
-/// The keeper's helper socket (`deploy/product/lamp-keeper-restart.socket`).
-pub const SOCKET: &str = "/run/lampos-keeper-restart/restart.sock";
+/// The keeper's helper socket (`deploy/product/pai-keeper-restart.socket`).
+pub const SOCKET: &str = "/run/pai-keeper-restart/restart.sock";
 
 /// The restart request, as one line.
 pub const REQUEST: &str = r#"{"restart":"lamp"}"#;
@@ -24,9 +24,9 @@ pub const INSTALLING: &str = "an update is being installed: try again once it is
 /// What is asked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Power {
-    /// `lampos.target` restarted (`system.reboot`).
+    /// `pai.target` restarted (`system.reboot`).
     Restart,
-    /// `lamp-setup shutdown` (`system.shutdown`).
+    /// `pai-setup shutdown` (`system.shutdown`).
     Shutdown,
 }
 
@@ -74,7 +74,7 @@ pub fn answer(line: &str, update: Result<(), String>) -> (String, bool) {
 /// lamp-update's lock in `records`, taken without waiting, for the caller
 /// to hold while it acts. Refused with [`INSTALLING`] while another holder
 /// has it, and refused too when it can't be checked. Only with `prepare`:
-/// lamp-cloud takes the library without lamp-update.
+/// pai-cloud takes the library without lamp-update.
 #[cfg(feature = "prepare")]
 pub fn update_lock(
     records: &pai_update::records::Records,

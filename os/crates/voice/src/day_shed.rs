@@ -8,9 +8,9 @@
 //! The provider worker reads it (`second_provider::net::post`, every HTTP
 //! answer) and writes it to [`FILE`]; the coordinator, which begins the
 //! turns nobody asked for, reads that file at most once a second. Off
-//! unless `LAMP_VOICE_DAY_SHED=on`: then the header is not even read.
+//! unless `PAI_VOICE_DAY_SHED=on`: then the header is not even read.
 //!
-//! The same rule as lamp-cloud's forwarder (`pai_skills::relay_share`):
+//! The same rule as pai-cloud's forwarder (`pai_skills::relay_share`):
 //! only a value from 0 to 1 is kept; a 2xx answer without the header says
 //! the lamp has no day limit; a refusal without it changes nothing; the
 //! reading is for one UTC day, the relay's.
@@ -26,8 +26,8 @@ pub const FLAG: &str = "--day-shed";
 /// The relay's header: the share of the lamp's day used.
 pub const HEADER: &str = "x-usage-day-used";
 /// Where the worker keeps the reading for the coordinator: the voice's own
-/// runtime folder (`RuntimeDirectory=lampos-voice`), gone at a reboot.
-pub const FILE: &str = "/run/lampos-voice/day-used.json";
+/// runtime folder (`RuntimeDirectory=pai-voice`), gone at a reboot.
+pub const FILE: &str = "/run/pai-voice/day-used.json";
 /// From this share, what nobody asked for is shed.
 pub const NEAR: f64 = 0.8;
 /// At this share, the day is spent.
@@ -197,7 +197,7 @@ impl Worker {
             .map_err(std::io::Error::other)
             .and_then(|text| crate::thread::write_file(&self.path, &text));
         if let Err(error) = kept {
-            eprintln!("lamp-voice second: the lamp's day is not kept for the coordinator: {error}");
+            eprintln!("pai-voice second: the lamp's day is not kept for the coordinator: {error}");
         }
         self.journal(&reading, now_ms);
     }
@@ -227,7 +227,7 @@ impl Worker {
             Level::Near => "what nobody asked for is shed",
             Level::Spent => "what nobody asked for is shed, and a refusal is the usage limit",
         };
-        eprintln!("lamp-voice second: the lamp's day is {used}: {what}");
+        eprintln!("pai-voice second: the lamp's day is {used}: {what}");
     }
 }
 

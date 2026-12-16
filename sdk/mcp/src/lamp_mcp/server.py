@@ -26,7 +26,12 @@ class Server(FastMCP):
             tool.inputSchema["additionalProperties"] = False
         return tools
 
+    async def read_resource(self, uri):
+        return await super().read_resource(events.resource_name(str(uri)))
+
     async def call_tool(self, name, arguments):
+        if name.startswith("lamp_"):
+            name = "robot_" + name[5:]
         tool = next((tool for tool in await self.list_tools() if tool.name == name), None)
         if tool and set(arguments or {}) - tool.inputSchema["properties"].keys():
             raise ToolError(f"unexpected arguments for {name}")
@@ -56,7 +61,7 @@ def build(lamp, *, actions=False, private=False, jobs=False, skill_root=None):
         "lamp-mcp",
         lifespan=lifespan,
         instructions=(
-            "Use lamp_state for readings. A missing reading is unknown. "
+            "Use robot_state for readings. A missing reading is unknown. "
             "A request is not proof of playback. Never retry an uncertain action automatically. "
             "Tools marked unavailable report which kit feature is missing."
         ),
@@ -72,19 +77,19 @@ def build(lamp, *, actions=False, private=False, jobs=False, skill_root=None):
             raise ToolError("requires --allow-actions")
 
     @server.tool()
-    async def lamp_gesture(name: str) -> dict:
+    async def robot_gesture(name: str) -> dict:
         """Play a named body gesture such as nod and wait for its end."""
         action()
         return await asyncio.to_thread(lamp.gesture, name)
 
     @server.tool()
-    async def lamp_move(step_ms: StrictInt, frames: list[list[StrictInt]]) -> dict:
+    async def robot_move(step_ms: StrictInt, frames: list[list[StrictInt]]) -> dict:
         """Play five encoder offsets per frame (pitch, roll, yaw, shoulder, elbow). Start and end at zero."""
         action()
         return await asyncio.to_thread(lamp.move, motion.degrees(frames), step_ms, name="lamp-mcp")
 
     @server.tool()
-    async def lamp_move_poses(poses: list[dict[str, float]], hold_ms: StrictInt = 400) -> dict:
+    async def robot_move_poses(poses: list[dict[str, float]], hold_ms: StrictInt = 400) -> dict:
         """Ease through poses in degrees from standing and back. Name pitch, roll, yaw, shoulder or elbow."""
         action()
         return await asyncio.to_thread(
@@ -92,20 +97,20 @@ def build(lamp, *, actions=False, private=False, jobs=False, skill_root=None):
         )
 
     @server.tool()
-    async def lamp_express(feeling: Literal["glad", "lively", "low"], strength: float = 0.5) -> dict:
+    async def robot_express(feeling: Literal["glad", "lively", "low"], strength: float = 0.5) -> dict:
         """Ask for a feeling with its own move and light. Reports dispatch, not completion."""
         action()
         return await asyncio.to_thread(feelings.express, lamp, lights, feeling, strength)
 
     @server.tool()
-    async def lamp_play(name: str, skill: str | None = None) -> dict:
+    async def robot_play(name: str, skill: str | None = None) -> dict:
         """Play a named move from a skill pushed in this session. Checks the installed digest first."""
         action()
         async with packages:
             return await asyncio.to_thread(recordings.play, lamp, name, skill)
 
     @server.tool()
-    async def lamp_light(
+    async def robot_light(
         colour: str,
         level: StrictInt = 3,
         for_ms: StrictInt = 10000,
@@ -117,7 +122,7 @@ def build(lamp, *, actions=False, private=False, jobs=False, skill_root=None):
         return await asyncio.to_thread(lights.show, colour, level, for_ms, pattern, keep_for_s)
 
     @server.tool()
-    async def lamp_ring(
+    async def robot_ring(
         pixels: list[str] | None = None,
         rgb: str | None = None,
         brightness: StrictInt = 100,
@@ -131,13 +136,13 @@ def build(lamp, *, actions=False, private=False, jobs=False, skill_root=None):
         if rgb is not None and not rgb.startswith("#"):
             if brightness != 100 or fade_ms is not None:
                 raise ToolError("use #rrggbb for brightness or fade")
-            return await lamp_light(rgb, 3, for_ms)
+            return await robot_light(rgb, 3, for_ms)
         request = pixels_request(pixels if pixels is not None else [rgb] * 32, brightness, fade_ms)
         result = await asyncio.to_thread(lights.show, "white", 3, for_ms, request=request)
         return {**result, "ring_pixels": 32}
 
     @server.tool()
-    async def lamp_stop() -> str:
+    async def robot_stop() -> str:
         """Release this session's light. The kit cannot stop this caller's motion or speech yet."""
         action()
         await asyncio.to_thread(lights.release)
@@ -150,7 +155,7 @@ def build(lamp, *, actions=False, private=False, jobs=False, skill_root=None):
         return "said"
 
     @server.tool()
-    async def lamp_say(text: str, rephrase: bool = False, wait: bool = False) -> str:
+    async def robot_say(text: str, rephrase: bool = False, wait: bool = False) -> str:
         """Speak a line, optionally rephrased. The bridge returns a terminal outcome for both wait values."""
         action()
         if (
@@ -162,7 +167,7 @@ def build(lamp, *, actions=False, private=False, jobs=False, skill_root=None):
         return await say({"text": text, "exact": not rephrase})
 
     @server.tool()
-    async def lamp_sound(name: str) -> str:
+    async def robot_sound(name: str) -> str:
         """Play the built-in hum. Other clips need a per-computer sound store."""
         if name != "hum":
             gaps.unavailable("playback of stored clips")
@@ -170,7 +175,7 @@ def build(lamp, *, actions=False, private=False, jobs=False, skill_root=None):
         return await say({"cue": "hum"})
 
     @server.tool()
-    async def lamp_volume(
+    async def robot_volume(
         to: StrictInt | None = None,
         step: Literal["up", "down"] | None = None,
         mute: bool | None = None,
@@ -191,7 +196,7 @@ def build(lamp, *, actions=False, private=False, jobs=False, skill_root=None):
         return answer
 
     @server.tool()
-    async def lamp_camera_snapshot() -> Image:
+    async def robot_camera_snapshot() -> Image:
         """Return one JPEG from camera/jpeg while the camera is open and marked."""
         if not private:
             raise ToolError("requires --allow-private")
@@ -209,12 +214,12 @@ def build(lamp, *, actions=False, private=False, jobs=False, skill_root=None):
         return await asyncio.to_thread(frame)
 
     @server.tool()
-    async def lamp_skills() -> list[dict]:
+    async def robot_skills() -> list[dict]:
         """List skills installed from the developer kit."""
         return await asyncio.to_thread(skills.list_skills, lamp=lamp)
 
     @server.tool()
-    async def lamp_skill_push(folder: str) -> dict:
+    async def robot_skill_push(folder: str) -> dict:
         """Install a skill from one direct child of the configured --skill-root."""
         action()
         if root is None:
@@ -226,7 +231,7 @@ def build(lamp, *, actions=False, private=False, jobs=False, skill_root=None):
             return await asyncio.to_thread(recordings.push, lamp, path)
 
     @server.tool()
-    async def lamp_skill_remove(name: str) -> str:
+    async def robot_skill_remove(name: str) -> str:
         """Remove a skill installed by the developer kit."""
         action()
         async with packages:
@@ -235,8 +240,8 @@ def build(lamp, *, actions=False, private=False, jobs=False, skill_root=None):
             return answer
 
     @server.tool()
-    async def lamp_agent_task(text: str) -> dict:
-        """Submit a REAL task. Follow task.progress and task.done with lamp_events. Requires --allow-jobs."""
+    async def robot_agent_task(text: str) -> dict:
+        """Submit a REAL task. Follow task.progress and task.done with robot_events. Requires --allow-jobs."""
         if not jobs:
             raise ToolError("requires --allow-jobs for real work, the kit has no simulated-only task")
         if not text.strip() or len(text) > 2000:

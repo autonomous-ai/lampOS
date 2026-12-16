@@ -703,7 +703,7 @@ ExecStart=/opt/x
     #[test]
     fn the_product_as_install_writes_it_passes() {
         let units = embedded();
-        assert!(units.contains_key("lamp-voice.service") && units.contains_key("lampos.target"));
+        assert!(units.contains_key("pai-voice.service") && units.contains_key("pai.target"));
         assert!(units.keys().all(|name| !name.starts_with('/')));
         let printed: String = units
             .iter()
@@ -717,7 +717,7 @@ ExecStart=/opt/x
     /// finding, by name and value; one that sets other variables does not,
     /// and a later drop-in that sets the switch back on leaves it on, so
     /// nothing is said (the Reviewer-lead's P3 on #3728). The real
-    /// product's lamp-cloud, and a template's instance, too.
+    /// product's pai-cloud, and a template's instance, too.
     #[test]
     fn a_drop_in_that_turns_a_product_switch_off_says_so() {
         let units = product();
@@ -763,13 +763,13 @@ ExecStart=/opt/x
 
         let units = embedded();
         let printed = "\
-# /etc/systemd/system/lamp-cloud.service.d/old.conf
+# /etc/systemd/system/pai-cloud.service.d/old.conf
 [Service]
-Environment=LAMP_CLOUD=off
+Environment=PAI_CLOUD=off
 ";
         let said = check(&units, &parse(printed)).said();
         assert!(
-            said.contains("drop-in /etc/systemd/system/lamp-cloud.service.d/old.conf turns LAMP_CLOUD off (\"off\"); the product sets it on\n"),
+            said.contains("drop-in /etc/systemd/system/pai-cloud.service.d/old.conf turns PAI_CLOUD off (\"off\"); the product sets it on\n"),
             "{said}"
         );
 
@@ -790,23 +790,22 @@ Environment=LAMP_CLOUD=off
         );
     }
 
-    /// lamp-c0a4 after an install to stable (#3733): its base
-    /// lamp-cloud.service was 19 Oct's, which sets no `LAMP_CLOUD=on`, with
-    /// no drop-in. It differs, the check fails, and the switch is named.
+    /// Replay #3733 under the current unit name with the original 19 Oct
+    /// contents. The check must name the missing switch even without a drop-in.
     #[test]
     fn a_base_unit_of_19_oct_that_leaves_lamp_cloud_off_is_named() {
         let units = embedded();
         let old = include_str!("../tests/fixtures/units-19-oct/lamp-cloud.service");
-        let printed = format!("# /etc/systemd/system/lamp-cloud.service\n{old}");
+        let printed = format!("# /etc/systemd/system/pai-cloud.service\n{old}");
         let report = check(&units, &parse(&printed));
         assert!(matches!(
-            report.units["lamp-cloud.service"],
+            report.units["pai-cloud.service"],
             Verdict::Differs(_)
         ));
         assert!(!report.passes());
         assert!(report.drop_ins.is_empty());
         let said = report.said();
-        let line = "unit /etc/systemd/system/lamp-cloud.service leaves LAMP_CLOUD off; the product sets it on";
+        let line = "unit /etc/systemd/system/pai-cloud.service leaves PAI_CLOUD off; the product sets it on";
         assert_eq!(
             said.lines().filter(|said| *said == line).count(),
             1,
@@ -815,20 +814,20 @@ Environment=LAMP_CLOUD=off
         // The build's own text names nothing.
         let (_, now) = install::PRODUCT
             .iter()
-            .find(|(name, _)| *name == "lamp-cloud.service")
+            .find(|(name, _)| *name == "pai-cloud.service")
             .unwrap();
-        let printed = format!("# /etc/systemd/system/lamp-cloud.service\n{now}");
+        let printed = format!("# /etc/systemd/system/pai-cloud.service\n{now}");
         let report = check(&units, &parse(&printed));
-        assert_eq!(report.units["lamp-cloud.service"], Verdict::Same);
+        assert_eq!(report.units["pai-cloud.service"], Verdict::Same);
         assert!(report.switches_off.is_empty());
     }
 
     const SPEAKER_PRINTED: &str = "\
-# /etc/systemd/system/lamp-cmedia-speaker.service
+# /etc/systemd/system/pai-cmedia-speaker.service
 [Service]
 ExecStart=/usr/bin/amixer -q -c device_cmedia sset Speaker 9
 
-# /etc/systemd/system/lamp-cmedia-speaker.service.d/30-local-gain.conf
+# /etc/systemd/system/pai-cmedia-speaker.service.d/30-local-gain.conf
 [Service]
 ExecStart=
 ";
@@ -898,39 +897,39 @@ ExecStart=
         let parsed = parse(SPEAKER_PRINTED);
         let report = check(&BTreeMap::new(), &parsed);
         assert!(report.extra.is_empty(), "{report:?}");
-        assert_eq!(report.image["lamp-cmedia-speaker.service"], None);
+        assert_eq!(report.image["pai-cmedia-speaker.service"], None);
         assert!(
             report
                 .said()
-                .contains("the image's: lamp-cmedia-speaker.service (carried")
+                .contains("the image's: pai-cmedia-speaker.service (carried")
         );
         // The drop-in a person made is still said.
         assert_eq!(report.drop_ins.len(), 1);
         let standard = BTreeMap::from([(
-            "lamp-cmedia-speaker.service".to_owned(),
+            "pai-cmedia-speaker.service".to_owned(),
             "[Service]\nExecStart=/usr/bin/amixer -q -c device_cmedia sset Speaker 9\n".to_owned(),
         )]);
         let report = check_with_image(&BTreeMap::new(), Some(&standard), &parsed);
         assert_eq!(
-            report.image["lamp-cmedia-speaker.service"],
+            report.image["pai-cmedia-speaker.service"],
             Some(Verdict::Same)
         );
         let pro = BTreeMap::from([(
-            "lamp-cmedia-speaker.service".to_owned(),
+            "pai-cmedia-speaker.service".to_owned(),
             "[Service]\nExecStart=/usr/bin/amixer -q -c device_cmedia sset Speaker 6\n".to_owned(),
         )]);
         let report = check_with_image(&BTreeMap::new(), Some(&pro), &parsed);
         assert!(matches!(
-            &report.image["lamp-cmedia-speaker.service"],
+            &report.image["pai-cmedia-speaker.service"],
             Some(Verdict::Differs(lines)) if lines.len() == 2
         ));
         assert!(!report.passes());
         assert_eq!(
             image_unit_names(),
             [
-                "lamp-cmedia-speaker.service",
-                "lamp-journal-setup.service",
-                "lamp-journal-setup.timer",
+                "pai-cmedia-speaker.service",
+                "pai-journal-setup.service",
+                "pai-journal-setup.timer",
                 "respeaker-lite-softvol.service"
             ]
         );

@@ -166,13 +166,13 @@ pub async fn run(
     let provider = crate::config::ProviderConfig::load(provider_config)?;
     let character = provider.instruction(false)?;
     let config = crate::second_config::load_from_path(second_config)?
-        .with_environment(|name| std::env::var_os(name))?;
-    let credentials = std::env::var_os(crate::second_config::CREDENTIALS_ENV);
+        .with_environment(|name| pai_env::var_os(name))?;
+    let credentials = pai_env::var_os(crate::second_config::CREDENTIALS_ENV);
     let (base, key) = super::tools::deepseek_route(&config, credentials.as_deref())?;
     let model = &config.hosted.deepseek_model;
-    let actions = std::env::var_os(crate::tools::ACTIONS_ENVIRONMENT)
+    let actions = pai_env::var_os(crate::tools::ACTIONS_ENVIRONMENT)
         .filter(|dir| !dir.is_empty())
-        .map_or_else(|| "/run/lampos-actions".into(), std::path::PathBuf::from);
+        .map_or_else(|| "/run/pai-actions".into(), std::path::PathBuf::from);
     let tools = super::tools::functions(Some(actions));
     let count = tools.len();
     let declare: net::Declare = Arc::new(move || tools.clone());

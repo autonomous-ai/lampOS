@@ -2,8 +2,8 @@
 //! S16LE given to the microphone feed (`mic_feed.rs`), which puts them on `mic1/audio`
 //! as `pai_msgs::Audio` carries them. The host's
 //! microphone is opened by `ffmpeg` (PulseAudio on Linux, AVFoundation
-//! on macOS; `LAMP_SIM_MIC` names another device), under a shell that closes
-//! it when lamp-sim ends, even killed.
+//! on macOS; `PAI_SIM_MIC` names another device), under a shell that closes
+//! it when pai-sim ends, even killed.
 use crate::mic_feed::Feed;
 use std::{
     io::{self, BufRead, Read},
@@ -17,13 +17,13 @@ const BLOCK_BYTES: usize = 320 * 2;
 /// Publishes the host microphone until it ends. Returns why it did.
 pub fn run(feed: &Feed) -> io::Result<()> {
     // Format and device reach the shell as environment values, never as text
-    // of the script. `LAMP_SIM_MIC` names the device.
+    // of the script. `PAI_SIM_MIC` names the device.
     let (host, default) = if cfg!(target_os = "macos") {
         ("avfoundation", ":0")
     } else {
         ("pulse", "default")
     };
-    let given = std::env::var("LAMP_SIM_MIC").unwrap_or_else(|_| default.to_owned());
+    let given = pai_env::var("PAI_SIM_MIC").unwrap_or_else(|_| default.to_owned());
     let (format, device, pace) = input_of(host, &given);
     run_input(feed, format, &device, pace)
 }
@@ -81,17 +81,17 @@ fn untagged(line: &str) -> &str {
 /// The one line said when the host's microphone cannot be read: why, what the lamp does without it, and how to get it back.
 pub fn lost(error: &io::Error) -> String {
     format!(
-        "lamp-sim: the host's microphone is not read ({error}). The lamp goes on with a silent microphone (nothing is heard, no room sounds or name): check that a microphone is there and this terminal may use it (or name one with LAMP_SIM_MIC), then start again"
+        "pai-sim: the host's microphone is not read ({error}). The lamp goes on with a silent microphone (nothing is heard, no room sounds or name): check that a microphone is there and this terminal may use it (or name one with PAI_SIM_MIC), then start again"
     )
 }
 
-/// What ffmpeg opens for `LAMP_SIM_MIC`: the host's microphone (`host` is its
+/// What ffmpeg opens for `PAI_SIM_MIC`: the host's microphone (`host` is its
 /// input format), or, when the value starts with `lavfi:`, a sound ffmpeg makes
 /// itself (`lavfi:sine=frequency=440`), read at its own pace (`-re`: a made
 /// source would otherwise come faster than real time and flood the bus), with
 /// no host device opened: a machine with no microphone, or a test that must
-/// hear the same sound every time. As with `LAMP_SIM_CAMERA`, a lavfi source
-/// can read local files (`amovie=...`), so `LAMP_SIM_MIC` is the developer's own
+/// hear the same sound every time. As with `PAI_SIM_CAMERA`, a lavfi source
+/// can read local files (`amovie=...`), so `PAI_SIM_MIC` is the developer's own
 /// setting, never taken from a request.
 fn input_of(host: &'static str, given: &str) -> (&'static str, String, &'static str) {
     match given.strip_prefix("lavfi:") {

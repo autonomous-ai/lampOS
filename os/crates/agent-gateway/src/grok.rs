@@ -28,7 +28,7 @@ pub const LAUNCHER: &str = crate::claude::LAUNCHER;
 /// with the launcher alone allowed (`--allow Bash(<launcher>:*)`, which
 /// Grok matches against every segment of a chained command); a make edits
 /// its folder and runs its shell (`bypassPermissions`), in the namespace
-/// its program makes (only then does lamp-tasks hand it one,
+/// its program makes (only then does pai-tasks hand it one,
 /// `pai_tasks::direct::takes_runs`). The words come after `-p`, the
 /// output flags last.
 pub fn args(words: &str, kind: TurnKind) -> Vec<String> {
@@ -52,9 +52,9 @@ pub fn args(words: &str, kind: TurnKind) -> Vec<String> {
 }
 
 /// The lamp's Grok session ([`Config::lamp`]). Its sign-in is not
-/// lamp-tasks' to give: the program's namespace (lamp-update's `grok-ns`)
+/// pai-tasks' to give: the program's namespace (lamp-update's `grok-ns`)
 /// reads the lamp's forwarder token, as Codex's does, and gives it as
-/// `LAMP_HERMES_TOKEN`, which Grok's config names for its one model on the
+/// `PAI_HERMES_TOKEN`, which Grok's config names for its one model on the
 /// forwarder's route; never as `XAI_API_KEY`, which Grok would send to xAI.
 pub fn session(cfg: Config) -> process::Session {
     process::Session::new(Engine::Grok, cfg, args, crate::claude::translate)
@@ -135,7 +135,7 @@ mod tests {
                     "--permission-mode",
                     "dontAsk",
                     "--allow",
-                    "Bash(/usr/local/lib/lampos/skill-start:*)"
+                    "Bash(/usr/local/lib/pai/skill-start:*)"
                 ][..],
                 &tail[..]
             ]

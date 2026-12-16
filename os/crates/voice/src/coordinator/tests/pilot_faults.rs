@@ -147,7 +147,7 @@ enum Act {
     /// The optional camera stops reporting progress, as a stalled or
     /// unplugged sensor does, while its process keeps serving Stop.
     CameraSilent,
-    /// The keeper pauses the lamp (`lamp/pause` says paused).
+    /// The keeper pauses the lamp (`robot/pause` says paused).
     Pause,
     /// The keeper resumes it.
     Resume,
@@ -2117,7 +2117,7 @@ fn a_half_second_capture_stall_is_a_gap_and_the_voice_goes_on() {
     let gaps = run.events("capture_gap");
     assert_eq!(gaps.len(), 1, "{gaps:?}");
     assert!(
-        // The harness's capture schedule (lamp-voice's own since #835's
+        // The harness's capture schedule (pai-voice's own since #835's
         // base) resumes on its 10 ms grid, a little inside the 500 ms hold.
         gaps[0]["stalled_us"].as_u64().unwrap() >= 400_000,
         "{gaps:?}"
@@ -3351,7 +3351,7 @@ fn duplex_stalled_speaker_is_bounded() {
 }
 
 /// The control run's question, with the lamp paused by the keeper
-/// (`lamp/pause`) from the start.
+/// (`robot/pause`) from the start.
 fn paused_question() -> Script {
     Script {
         paused: true,

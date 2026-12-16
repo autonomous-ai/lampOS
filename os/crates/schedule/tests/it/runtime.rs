@@ -48,7 +48,7 @@ fn sample(ms: u64) -> ClockSample {
 /// letting go of a store shares it ([`Running::stop`], and the finite
 /// service in `a_finite_service_stops_and_releases_its_owner`): no child
 /// spawned before can still hold what was let go. It was shown in
-/// lamp-tasks' `tests/runtime.rs`; here it failed so in two workspace
+/// pai-tasks' `tests/runtime.rs`; here it failed so in two workspace
 /// sweeps on this Mac, and this file runs too briefly for a rate to show
 /// alone. nextest, a process for each test, is not affected.
 static SPAWNS: RwLock<()> = RwLock::new(());
@@ -401,7 +401,7 @@ fn diagnostics_name_the_owner_and_do_not_include_personal_text() {
     }
 }
 /// #1562's follow-up: while a store set aside from a newer build is still
-/// in Schedule's folder, its health warns and names it, as lamp-tasks' does
+/// in Schedule's folder, its health warns and names it, as pai-tasks' does
 /// (#1554); removed, the warning goes.
 #[test]
 fn a_store_set_aside_is_said_in_health_until_it_is_gone() {
@@ -532,7 +532,7 @@ fn a_newer_schedule_database_is_set_aside_and_the_part_serves() {
     assert!(s.config.dir.join(&kept).exists());
 }
 
-/// #1680: a zone this build doesn't know (`LAMP_ZONE` from a newer tzdb)
+/// #1680: a zone this build doesn't know (`PAI_ZONE` from a newer tzdb)
 /// doesn't stop the part: it serves in a fallback zone, and health warns
 /// and names both.
 #[test]
@@ -617,10 +617,53 @@ fn a_finite_service_stops_and_releases_its_owner() {
     assert_eq!(s.ask(json!({"op":"status"}))["items"], 0);
 }
 #[test]
+fn installed_zone_prefers_the_current_key_and_accepts_an_old_file() {
+    for (current, legacy, fallback) in [
+        (None, "Bad/Zone", true),
+        (Some("Etc/UTC"), "Bad/Zone", false),
+        (Some("Bad/Zone"), "Etc/UTC", true),
+    ] {
+        let root = tempfile::tempdir_in("/tmp").unwrap();
+        let mut command = Command::new(env!("CARGO_BIN_EXE_pai-schedule"));
+        command.env_clear().env(concat!("LAMP_", "ZONE"), legacy);
+        if let Some(zone) = current {
+            command.env("PAI_ZONE", zone);
+        }
+        let output = output_of(
+            command
+                .args([
+                    "serve",
+                    "--enable",
+                    "--trust-clock",
+                    "--boot-id",
+                    "zone-test",
+                    "--zone",
+                    "environment",
+                    "--run-for-ms",
+                    "30",
+                    "--dir",
+                ])
+                .arg(root.path().join("data"))
+                .arg("--socket")
+                .arg(root.path().join("run/s.sock"))
+                .arg("--bus-root")
+                .arg(root.path().join("b")),
+        );
+        assert!(output.status.success(), "{current:?}: {output:?}");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(
+            stderr.contains("Bad/Zone is not a zone"),
+            fallback,
+            "{stderr}"
+        );
+    }
+}
+
+#[test]
 fn cli_default_off_does_not_require_a_clock_or_touch_paths() {
     let root = tempfile::tempdir().unwrap();
     let output = output_of(
-        Command::new(env!("CARGO_BIN_EXE_lamp-schedule"))
+        Command::new(env!("CARGO_BIN_EXE_pai-schedule"))
             .args(["serve", "--zone", "Bad/Zone", "--dir"])
             .arg(root.path().join("data")),
     );
@@ -638,7 +681,7 @@ fn cli_rejects_unknown_and_repeated_options() {
         vec!["serve", "--enable", "--enable"],
         vec!["serve", "--run-for-ms", "0"],
     ] {
-        let output = output_of(Command::new(env!("CARGO_BIN_EXE_lamp-schedule")).args(args));
+        let output = output_of(Command::new(env!("CARGO_BIN_EXE_pai-schedule")).args(args));
         assert!(!output.status.success());
     }
 }
@@ -677,7 +720,7 @@ impl Drop for ChildGuard {
 }
 fn cli(config: &Config) -> ChildGuard {
     ChildGuard(spawned(
-        Command::new(env!("CARGO_BIN_EXE_lamp-schedule"))
+        Command::new(env!("CARGO_BIN_EXE_pai-schedule"))
             .args([
                 "serve",
                 "--enable",

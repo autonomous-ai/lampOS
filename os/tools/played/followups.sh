@@ -16,7 +16,7 @@ until ./quiet_gate.sh 45 >/dev/null 2>&1; do sleep 10; done
   "Samantha|Thanks. Now turn yourself back up a little, please.|14" \
   "Samantha|Hey Lamp, make your light a little brighter.|10" 2>&1 | grep -E " PLAY | LAMP " | cut -c1-110
 sleep 3
-"${S[@]}" "journalctl -u lamp-voice --since '$T0' --no-pager -o cat" </dev/null | /usr/bin/awk '
+"${S[@]}" "journalctl -u pai-voice --since '$T0' --no-pager -o cat" </dev/null | /usr/bin/awk '
   / asked for [a-z_]+; run after/ {run++}
   / asked for [a-z_]+; not done:/ {refused++}
   match($0, /request [0-9]+ asked for [a-z_]+; waiting/) {k = substr($0, RSTART, RLENGTH); n[k]++; if (n[k] > most) most = n[k]}

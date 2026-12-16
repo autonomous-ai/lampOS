@@ -1,5 +1,5 @@
 //! #8022: the first round's forces read a line past the lamp's name, as
-//! `LAMP_MAKE_SKILL_ASKED`'s does ([`past_the_name_heard_as`]): its own
+//! `PAI_MAKE_SKILL_ASKED`'s does ([`past_the_name_heard_as`]): its own
 //! name set off by a stop ("Hey Lamp. Remind me …") and, on a line that
 //! names the lamp, its name heard as another word ("Hey, Lynn, remind me
 //! …"). On lamp-52e6 on 20 Nov the gates' timer and reminder asks said
@@ -18,31 +18,31 @@ fn forced(force: &Force, said: &str) -> Option<&'static str> {
 fn forces() -> Vec<(&'static str, Force, &'static str, &'static str)> {
     vec![
         (
-            "LAMP_MEMORY_KEEP_ASKED",
+            "PAI_MEMORY_KEEP_ASKED",
             crate::remember::asked::force(),
             "remember that I take my coffee black.",
             crate::remember::REMEMBER,
         ),
         (
-            "LAMP_SCHEDULE_ASKED",
+            "PAI_SCHEDULE_ASKED",
             crate::tools::schedule_asked::force(),
             "remind me in ten minutes to stretch.",
             crate::tools::schedule_asked::TIMER,
         ),
         (
-            "LAMP_REMINDERS_ASKED",
+            "PAI_REMINDERS_ASKED",
             crate::tools::reminders_asked::force(),
             "what reminders do I have?",
             crate::tools::reminders_asked::LIST,
         ),
         (
-            "LAMP_SKILL_ASKED",
+            "PAI_SKILL_ASKED",
             crate::tools::skill_asked::force(None),
             "movie light, please.",
             crate::tools::skill_asked::SCENE,
         ),
         (
-            "LAMP_LOOK_ASKED_FORCED",
+            "PAI_LOOK_ASKED_FORCED",
             crate::look_asked::force(Arc::new(std::sync::atomic::AtomicBool::new(true))),
             "what colour is this?",
             crate::second_provider::LOOK_CALL,

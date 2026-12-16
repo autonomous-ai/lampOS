@@ -21,8 +21,8 @@ function checkout(npm) {
   for (const dir of ['tools', 'target/release', 'tools/sim-control']) mkdirSync(join(lampOS, dir), { recursive: true });
   mkdirSync(bin);
   copyFileSync(script, join(lampOS, 'tools/virtual-lamp-voice.sh'));
-  for (const part of ['lamp-body', 'lamp-control', 'lamp-skills', 'lamp-voice', 'lamp-controls']) command(join(lampOS, 'target/release', part), ':');
-  command(join(lampOS, 'target/release/lamp-sim'), 'echo "relay.key: set (a stand-in)"');
+  for (const part of ['pai-body', 'pai-control', 'pai-skills', 'pai-voice', 'pai-controls']) command(join(lampOS, 'target/release', part), ':');
+  command(join(lampOS, 'target/release/pai-sim'), 'echo "relay.key: set (a stand-in)"');
   symlinkSync('/usr/bin/dirname', join(bin, 'dirname'));
   symlinkSync('/usr/bin/grep', join(bin, 'grep'));
   command(join(bin, 'uname'), 'echo Linux');

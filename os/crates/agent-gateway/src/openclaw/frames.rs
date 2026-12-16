@@ -1,4 +1,4 @@
-//! Every frame lamp-tasks writes to OpenClaw's gateway, and every frame it
+//! Every frame pai-tasks writes to OpenClaw's gateway, and every frame it
 //! reads back, in one place: the shapes of the pinned `openclaw@2026.11.2`
 //! (protocol 4, `docs/gateway/protocol/*.md`). A correction to the protocol
 //! is a change here only.
@@ -230,7 +230,7 @@ fn rpc_error(e: &Value) -> RpcError {
     }
 }
 
-/// What `hello-ok` says that lamp-tasks uses.
+/// What `hello-ok` says that pai-tasks uses.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Hello {
     pub server_version: String,

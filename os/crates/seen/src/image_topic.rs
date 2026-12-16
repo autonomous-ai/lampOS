@@ -1,7 +1,7 @@
 //! `camera/image` as this part's frame source (#10152, "everything over
 //! topics"): the frame is the file the eyes' newest `camera/image` message names
 //! (`pai_msgs::ImageRef`), in the eyes' folder for it
-//! (`/run/lampos-eyes-image`, which only the camera's readers see).
+//! (`/run/pai-eyes-image`, which only the camera's readers see).
 //!
 //! The camera's rules ([`crate::frames`]) are kept:
 //!
@@ -39,7 +39,7 @@ use std::{
 use zeroize::Zeroize;
 
 /// The eyes' folder for `camera/image`'s file in the product.
-pub const FOLDER: &str = "/run/lampos-eyes-image";
+pub const FOLDER: &str = "/run/pai-eyes-image";
 /// This part's subscriber name on `camera/image`.
 const NAME: &str = "seen";
 

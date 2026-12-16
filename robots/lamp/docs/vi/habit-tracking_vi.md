@@ -1,5 +1,7 @@
 # Theo dõi thói quen (Habit Tracking)
 
+> Các tên và đường dẫn của v1 trên trang này chỉ dùng để tham khảo. Xem [cấu hình đèn hiện tại](../../robot.toml) và [hướng dẫn cài đặt](../../../../os/docs/install.md).
+
 Habit tracking thêm **hành vi dự đoán** cho hệ thống wellbeing và music của Lamp. Thay vì chỉ phản ứng khi có sự kiện (nhắc theo threshold, nhạc theo mood), Lamp học thói quen cá nhân theo thời gian và hành động chủ động.
 
 ## Cách hoạt động

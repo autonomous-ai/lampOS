@@ -3,14 +3,14 @@
 //!
 //! The door never opens the camera. The eyes own it, and say each frame the
 //! camera makes on `camera/image`, the eyes' topic for any program on the
-//! lamp, while it is open (`lamp-eyes`, #10152). The door takes its pictures
+//! lamp, while it is open (`pai-eyes`, #10152). The door takes its pictures
 //! from that topic and no other way ([`crate::camera_topic`]), each frame as
 //! the camera made it (1280 by 960 on the product; nothing here decodes or
 //! encodes a picture): a snapshot is the newest frame the bus keeps, if it
 //! is fresh; a stream subscribes only while it runs and sends each new
 //! frame as a binary frame (the fast stream), or, with no binary sink, as a
 //! `camera.frame` event, [`FPS_MOST`] a second at most. So nothing here
-//! holds the device. The eyes' sight file it read before (`lamp-eyes
+//! holds the device. The eyes' sight file it read before (`pai-eyes
 //! --sight-file`, 320 across) is gone.
 //!
 //! Never while the lamp is private: the privacy switch ends every stream at
@@ -142,7 +142,7 @@ pub type Sink = Arc<std::sync::OnceLock<crate::parts::Binary>>;
 /// The fast stream's sizes a computer may ask for. The camera runs at one
 /// size whoever reads it (1280 by 960 on the product, #10152), and either
 /// size gets each frame as the camera made it: halving to 640x480 in
-/// lamp-control cost 41.5% of a core on the lamp (#10547). Each frame's
+/// pai-control cost 41.5% of a core on the lamp (#10547). Each frame's
 /// header says its own size.
 pub const SIZES: [&str; 2] = ["640x480", "1280x720"];
 /// A camera frame larger than this is not read or sent.
@@ -1263,7 +1263,7 @@ mod tests {
         assert_eq!(jpeg, camera);
     }
 
-    /// The PM's condition on lifting lamp-control's hide of the eyes'
+    /// The PM's condition on lifting pai-control's hide of the eyes'
     /// folder (Queue c7688637392, ruling 1): `camera/image` is subscribed
     /// to only while a stream runs, and a frame's file read only while a
     /// stream runs or for a snapshot, one frame (each the session lets in

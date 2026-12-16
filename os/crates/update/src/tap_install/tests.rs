@@ -61,7 +61,7 @@ impl Lamp {
             "usr/local/bin",
             "etc/systemd/system",
             "proc",
-            "var/lib/lampos-openclaw/node/bin",
+            "var/lib/pai-openclaw/node/bin",
         ] {
             fs::create_dir_all(root.path().join(folder)).unwrap();
         }
@@ -300,7 +300,7 @@ fn the_switch_is_tap_exactly_and_off_by_default() {
     use std::ffi::OsStr;
     let root = tempfile::tempdir().unwrap();
     let on = |value: Option<&str>| {
-        crate::switches::update_switch_is(root.path(), "LAMP_X", value.map(OsStr::new), TAP)
+        crate::switches::update_switch_is(root.path(), "PAI_X", value.map(OsStr::new), TAP)
     };
     assert!(on(Some("tap")));
     for value in [None, Some("on"), Some("off"), Some("TAP"), Some("")] {
@@ -522,7 +522,7 @@ fn the_agents_run_on_the_forwarder_with_no_key_in_a_file() {
         "model_provider = \"lampos\"",
         &format!("base_url = \"{base}\""),
         "wire_api = \"responses\"",
-        "env_key = \"LAMP_HERMES_TOKEN\"",
+        "env_key = \"PAI_HERMES_TOKEN\"",
         "check_for_update_on_startup = false",
         "[analytics]\nenabled = false",
     ] {
@@ -530,7 +530,7 @@ fn the_agents_run_on_the_forwarder_with_no_key_in_a_file() {
     }
     assert!(
         ns_text(&codex_install::ENGINE, Shown::default())
-            .contains("\nLAMP_HERMES_TOKEN=$T\nexport LAMP_HERMES_TOKEN\nunset T\n")
+            .contains("\nPAI_HERMES_TOKEN=$T\nexport PAI_HERMES_TOKEN\nunset T\n")
     );
     let claude = ns_text(&claude_install::ENGINE, Shown::default());
     for word in [
@@ -552,7 +552,7 @@ fn the_agents_run_on_the_forwarder_with_no_key_in_a_file() {
     let gemini = ns_text(&gemini_install::ENGINE, Shown::default());
     assert_eq!(gemini_install::ENGINE.token_env, "GEMINI_API_KEY");
     for word in [
-        "fail \"no forwarder token at /var/lib/lampos-cloud/hermes-token\"",
+        "fail \"no forwarder token at /var/lib/pai-cloud/hermes-token\"",
         "\nGEMINI_API_KEY=$T\nexport GEMINI_API_KEY\nunset T\n",
         &format!("export GOOGLE_GEMINI_BASE_URL={base} "),
         "\nunset GOOGLE_API_KEY GOOGLE_CLOUD_PROJECT GOOGLE_GENAI_USE_VERTEXAI\n",
@@ -869,7 +869,7 @@ fn each_namespace_edit_is_found_exactly_once() {
 }
 
 /// #9646 #9647: the wrapper runs only the agent's namespace, in the lines
-/// lamp-tasks' content check reads (#9947), and the namespace is as strong
+/// pai-tasks' content check reads (#9947), and the namespace is as strong
 /// as Hermes's gateway's: the token read before `/var/lib` is hidden, no
 /// skill run's token or socket, the skill-start folder shown read-only and
 /// the launcher on `PATH`, `/run` read-only, the agent's home its `HOME`.
@@ -882,21 +882,21 @@ fn the_wrapper_execs_only_the_agents_namespace() {
         assert_eq!(
             lines[1],
             format!(
-                "# lampOS: {name} in its own namespace for lamp-tasks' direct runs (#9646 #9647). Written by lamp-update."
+                "# lampOS: {name} in its own namespace for pai-tasks' direct runs (#9646 #9647). Written by lamp-update."
             )
         );
-        assert!(lines.contains(&"unset LAMP_CONTROL_TOKEN LAMP_CONTROL_SOCKET LAMP_NS_NET"));
+        assert!(lines.contains(&"unset PAI_CONTROL_TOKEN PAI_CONTROL_SOCKET PAI_NS_NET"));
         let last = format!(
-            "exec /usr/bin/unshare --map-root-user --mount --pid --kill-child --mount-proc --propagation private /usr/local/lib/lampos/{name}-ns \"$@\"\n"
+            "exec /usr/bin/unshare --map-root-user --mount --pid --kill-child --mount-proc --propagation private /usr/local/lib/pai/{name}-ns \"$@\"\n"
         );
         assert!(
             engine.wrapper_text.ends_with(&format!("\n{last}")),
             "{name}"
         );
-        assert_eq!(engine.ns, format!("/usr/local/lib/lampos/{name}-ns"));
+        assert_eq!(engine.ns, format!("/usr/local/lib/pai/{name}-ns"));
         // The same namespace flags as Hermes's own wrapper.
         assert!(hermes_install::WRAPPER_TEXT.contains(
-            "exec /usr/bin/unshare --map-root-user --mount --pid --kill-child --mount-proc --propagation private /usr/local/lib/lampos/hermes-ns \"$@\"\n"
+            "exec /usr/bin/unshare --map-root-user --mount --pid --kill-child --mount-proc --propagation private /usr/local/lib/pai/hermes-ns \"$@\"\n"
         ));
         for shown in every_shown() {
             let text = ns_text(engine, shown);
@@ -905,15 +905,15 @@ fn the_wrapper_execs_only_the_agents_namespace() {
                     .unwrap_or_else(|| panic!("{name} {shown:?}: no {needle}"))
             };
             assert!(text.starts_with(&format!("#!/bin/sh\n# lampOS: {name}-ns, ")));
-            assert!(text.lines().any(|line| line == "Q=/run/lampos-skill-start"));
+            assert!(text.lines().any(|line| line == "Q=/run/pai-skill-start"));
             assert!(text.contains(&format!(
-                "\nH={} W=/var/lib/lampos-tasks/harnesses/lamp-tasks ",
+                "\nH={} W=/var/lib/pai-tasks/harnesses/pai-tasks ",
                 engine.place
             )));
-            assert!(at("cat /var/lib/lampos-cloud/hermes-token") < at("none /var/lib ||"));
+            assert!(at("cat /var/lib/pai-cloud/hermes-token") < at("none /var/lib ||"));
             assert!(
                 at(
-                    "unset HERMES_YOLO_MODE LAMP_NS_HOME LAMP_NS_NET LAMP_NS_EGRESS LAMP_CONTROL_TOKEN LAMP_CONTROL_SOCKET\n"
+                    "unset HERMES_YOLO_MODE PAI_NS_HOME PAI_NS_NET PAI_NS_EGRESS PAI_CONTROL_TOKEN PAI_CONTROL_SOCKET\n"
                 ) < at("none /run ||")
             );
             assert!(
@@ -921,29 +921,29 @@ fn the_wrapper_execs_only_the_agents_namespace() {
                     < at("remount,bind,ro,nosuid,nodev,noexec /run ||")
             );
             assert!(
-                at("ln -s /usr/local/lib/lampos/skill-start /run/lampos-gateway-bin/skill-start")
+                at("ln -s /usr/local/lib/pai/skill-start /run/pai-gateway-bin/skill-start")
                     < at("remount,bind,ro,nosuid,nodev,noexec /run ||")
             );
             assert!(text.contains(&format!("HOME={}\n", engine.home)));
-            assert!(text.contains("\nPATH=/run/lampos-gateway-bin:$PATH\nexport PATH\n"));
+            assert!(text.contains("\nPATH=/run/pai-gateway-bin:$PATH\nexport PATH\n"));
             assert!(text.ends_with(&format!(
                 "exec /usr/bin/unshare --user --map-user=\"$U\" --map-group=\"$G\" {} \"$@\"\n",
                 engine.program
             )));
             assert!(!text.contains(hermes_gateway::RUN_LINE));
             assert!(!text.contains("hermes-ns: "));
-            assert!(!text.contains("LAMP_NS_HOME%/home"), "no make home");
-            assert!(!text.contains("/var/lib/lampos-hermes "));
+            assert!(!text.contains("PAI_NS_HOME%/home"), "no make home");
+            assert!(!text.contains("/var/lib/pai-hermes "));
         }
     }
     // Codex's Node shown read-only; Claude Code's native program needs none.
     let codex = ns_text(&codex_install::ENGINE, Shown::default());
-    assert!(codex.contains("\nN=/var/lib/lampos-openclaw/node\n"));
+    assert!(codex.contains("\nN=/var/lib/pai-openclaw/node\n"));
     assert!(codex.contains("mount --move \"$S/n\" \"$N\" && ro \"$N\""));
     assert!(ns_text(&claude_install::ENGINE, Shown::default()).contains("\nN=\n"));
     // Gemini CLI's bundled script runs on the same Node, shown read-only.
     let gemini = ns_text(&gemini_install::ENGINE, Shown::default());
-    assert!(gemini.contains("\nN=/var/lib/lampos-openclaw/node\n"));
+    assert!(gemini.contains("\nN=/var/lib/pai-openclaw/node\n"));
     assert!(gemini.contains("mount --move \"$S/n\" \"$N\" && ro \"$N\""));
     // Claude Code's Bash commands bounded past a make's ten minutes.
     let claude = ns_text(&claude_install::ENGINE, Shown::default());
@@ -954,7 +954,7 @@ fn the_wrapper_execs_only_the_agents_namespace() {
     )));
 }
 
-/// #9646 #9647: lamp-skills' socket folder and lamp-control's socket are
+/// #9646 #9647: pai-skills' socket folder and pai-control's socket are
 /// shown by the same switches as in Hermes's gateway's namespace: on,
 /// shown; off, not.
 #[test]
@@ -964,8 +964,8 @@ fn the_lamps_sockets_are_shown_by_hermes_gateways_switches() {
             let text = ns_text(engine, shown);
             let gateway = hermes_gateway::ns_text(shown);
             for (on, needle) in [
-                (shown.skills, " C=/run/lampos-skills "),
-                (shown.tasks, " L=/run/lampos-control/control.sock "),
+                (shown.skills, " C=/run/pai-skills "),
+                (shown.tasks, " L=/run/pai-control/control.sock "),
             ] {
                 assert_eq!(
                     text.contains(needle),
@@ -1036,7 +1036,7 @@ fn the_install_writes_the_namespace_and_the_work_folder() {
 /// These hashes are from the two WRAPPER_TEXT literals at 6b7e209d35.
 /// A changed path in a comment must neither strand a tap nor authorize edits.
 #[test]
-fn a_21365_tap_refreshes_to_21233_but_an_edited_wrapper_stays_foreign() {
+fn a_21365_tap_refreshes_to_the_current_wrapper_but_an_edited_wrapper_stays_foreign() {
     for (engine, shipped, stable, digest) in [
         (
             &codex_install::ENGINE,
@@ -1057,18 +1057,20 @@ fn a_21365_tap_refreshes_to_21233_but_an_edited_wrapper_stays_foreign() {
         round(&lamp, engine, true, &mut systemd);
         one_shot(&lamp, engine, PLENTY, Some("pinned"));
         let path = lamp.at(engine.wrapper);
-        fs::write(&path, shipped).unwrap();
-        assert!(wrapper_ours(lamp.root(), engine));
-        assert!(!present(lamp.root(), engine, Shown::default()));
+        for previous in [stable, shipped] {
+            fs::write(&path, previous).unwrap();
+            assert!(wrapper_ours(lamp.root(), engine));
+            assert!(!present(lamp.root(), engine, Shown::default()));
 
-        let said = round(&lamp, engine, false, &mut systemd).unwrap();
-        assert_eq!(said.install, "installing");
-        let (said, ran) = one_shot(&lamp, engine, PLENTY, Some("pinned"));
-        assert_eq!(said.unwrap().install, "installed");
-        assert!(!ran.contains(&npm_ci_argv(engine)));
-        assert_eq!(fs::read_to_string(&path).unwrap(), stable);
-        assert!(wrapper_ours(lamp.root(), engine));
-        assert!(present(lamp.root(), engine, Shown::default()));
+            let said = round(&lamp, engine, false, &mut systemd).unwrap();
+            assert_eq!(said.install, "installing");
+            let (said, ran) = one_shot(&lamp, engine, PLENTY, Some("pinned"));
+            assert_eq!(said.unwrap().install, "installed");
+            assert!(!ran.contains(&npm_ci_argv(engine)));
+            assert_eq!(fs::read_to_string(&path).unwrap(), engine.wrapper_text);
+            assert!(wrapper_ours(lamp.root(), engine));
+            assert!(present(lamp.root(), engine, Shown::default()));
+        }
 
         let edited = shipped.replace("os/docs/install.md", "local/docs/install.md");
         fs::write(&path, &edited).unwrap();
@@ -1122,7 +1124,7 @@ fn a_plain_old_wrapper_is_replaced_on_the_next_round() {
 }
 
 /// #9646 #9647: on a lamp with only a tap's agent, a round keeps
-/// lamp-tasks' skill-start folder made at each boot by its own unit
+/// pai-tasks' skill-start folder made at each boot by its own unit
 /// (written, enabled, started while the folder is missing); with no agent
 /// of the tap's left, the unit is taken out and the folder left.
 #[test]
@@ -1134,7 +1136,7 @@ fn the_skill_start_folder_is_kept_on_a_tap_only_lamp() {
     round(&lamp, engine, false, &mut systemd);
     assert!(
         !lamp
-            .at("/etc/systemd/system/lamp-skill-start-dir.service")
+            .at("/etc/systemd/system/pai-skill-start-dir.service")
             .exists()
     );
     round(&lamp, engine, true, &mut systemd);
@@ -1142,28 +1144,28 @@ fn the_skill_start_folder_is_kept_on_a_tap_only_lamp() {
     systemd.units.clear();
     round(&lamp, engine, false, &mut systemd);
     assert_eq!(
-        fs::read_to_string(lamp.at("/etc/systemd/system/lamp-skill-start-dir.service")).unwrap(),
+        fs::read_to_string(lamp.at("/etc/systemd/system/pai-skill-start-dir.service")).unwrap(),
         START_UNIT_TEXT
     );
     assert_eq!(
         fs::read_link(lamp.at(START_WANTS)).unwrap(),
-        Path::new("/etc/systemd/system/lamp-skill-start-dir.service")
+        Path::new("/etc/systemd/system/pai-skill-start-dir.service")
     );
     assert_eq!(
         systemd.units,
-        ["reload", "start lamp-skill-start-dir.service"]
+        ["reload", "start pai-skill-start-dir.service"]
     );
     for line in [
-        "RuntimeDirectory=lampos-skill-start",
+        "RuntimeDirectory=pai-skill-start",
         "RuntimeDirectoryMode=0755",
         "RuntimeDirectoryPreserve=yes",
-        "User=lampos",
+        "User=pai",
         "WantedBy=multi-user.target",
-        "Before=lamp-tasks.service",
+        "Before=pai-tasks.service",
     ] {
         assert!(START_UNIT_TEXT.lines().any(|l| l == line), "{line}");
     }
-    assert_eq!(format!("/run/{}", "lampos-skill-start"), START_DIR);
+    assert_eq!(format!("/run/{}", "pai-skill-start"), START_DIR);
     // The folder there: nothing reloaded or started.
     fs::create_dir_all(lamp.at(START_DIR)).unwrap();
     systemd.units.clear();
@@ -1189,7 +1191,7 @@ fn the_skill_start_folder_is_kept_on_a_tap_only_lamp() {
     assert!(lamp.at(START_WANTS).symlink_metadata().is_err());
     assert!(
         !lamp
-            .at("/etc/systemd/system/lamp-skill-start-dir.service")
+            .at("/etc/systemd/system/pai-skill-start-dir.service")
             .exists()
     );
     assert!(
@@ -1199,7 +1201,7 @@ fn the_skill_start_folder_is_kept_on_a_tap_only_lamp() {
 }
 
 /// RL's P3-1 on #9671: nothing a turn, a make or a skill's run writes is
-/// loaded by a later turn. The agent's folder and lamp-tasks' work folder
+/// loaded by a later turn. The agent's folder and pai-tasks' work folder
 /// are made read-only after the one folder the agent starts in is bound
 /// read-write; its home is a fresh tmpfs each run, its config written from
 /// the script's own text and bound read-only before the agent runs, its
@@ -1301,13 +1303,13 @@ fn gemini_reads_its_settings_from_its_home() {
     // Codex's config is in its home itself: no folder made for it.
     assert!(
         !ns_text(&codex_install::ENGINE, Shown::default())
-            .contains("mkdir -p /var/lib/lampos-codex/home")
+            .contains("mkdir -p /var/lib/pai-codex/home")
     );
 }
 
 /// RL's P3-1 on #9671: the folder the agent starts in is shown read-write
 /// only when its parent, after `pwd -P` (no link, no `..`), is exactly the
-/// work root (a turn), lamp-tasks' work folder (a `skill-*` run) or its
+/// work root (a turn), pai-tasks' work folder (a `skill-*` run) or its
 /// `lamp` (a `make-*`): never the work root, the home, the work folder or
 /// `lamp` themselves, nor a folder deeper, nor one reached by a link.
 #[test]
@@ -1348,7 +1350,7 @@ fn only_the_folder_a_turn_starts_in_is_writable() {
         ("agent/work/t1", true),
         ("tasks/skill-1", true),
         ("tasks/lamp/make-1", true),
-        // lamp-tasks' one make folder, named `make-` alone (#9947).
+        // pai-tasks' one make folder, named `make-` alone (#9947).
         ("tasks/lamp/make-", true),
         ("agent/work", false),
         ("agent/work/t1/deeper", false),
@@ -1399,10 +1401,10 @@ fn robot_guidance_in_fresh_homes_only_with_installed_files() {
         )
         .replace(engine.home, home.to_str().unwrap())
         .replace(
-            "/etc/lampOS/ROBOT.md",
+            "/etc/pai/ROBOT.md",
             dir.path().join("ROBOT.md").to_str().unwrap(),
         )
-        .replace("-f /etc/lampOS", &format!("-f {}", dir.path().display()));
+        .replace("-f /etc/pai", &format!("-f {}", dir.path().display()));
         let run = || {
             let output = std::process::Command::new("/bin/sh")
                 .args(["-ec", &script])
@@ -1429,17 +1431,17 @@ fn robot_guidance_in_fresh_homes_only_with_installed_files() {
 /// #10676: adding Gemini CLI leaves Codex's and Claude Code's namespace
 /// scripts byte for byte as on main before it, under every `Shown`:
 /// SHA-256 of the eight texts joined, as computed on origin/main at
-/// 64f4a6417b.
+/// a43540fc24.
 #[test]
 fn codex_and_claude_namespaces_are_unchanged_by_gemini() {
     for (engine, sha) in [
         (
             &codex_install::ENGINE,
-            "b2314cf4563d01038dfb69cf9626d8e11a6a73e4efde482577dc32f51f8c94aa",
+            "99910e8aab3c94e6155cf7985c8435229639d541fcbcffca67c8c6dd980cfba9",
         ),
         (
             &claude_install::ENGINE,
-            "0b20e7a7b71d983a3a554985f197b069b0d68ae2500910846f6912c8c9deb6dc",
+            "2ee36cb484449e81a6c170ede14462760e416d15d5e1d5fbe0802d922bdc7e64",
         ),
     ] {
         let mut all = String::new();
@@ -1587,21 +1589,21 @@ fn grok_config_keys_sit_in_the_tables_grok_reads() {
 
 /// #10734 (the Lead's ruling): Grok signs in through the lamp's forwarder
 /// on its existing Chat Completions route, with the forwarder token given
-/// only in its namespace's environment as `LAMP_HERMES_TOKEN`, named by its
+/// only in its namespace's environment as `PAI_HERMES_TOKEN`, named by its
 /// one model's `env_key`; never in `XAI_API_KEY` (Grok sends that to xAI),
 /// which is unset, nor in its config. Telemetry and auto-update off, its
 /// config in `GROK_HOME`, no Node shown.
 #[test]
 fn grok_signs_in_through_the_forwarder_never_with_an_xai_key() {
     let engine = &grok_install::ENGINE;
-    assert_eq!(engine.token_env, "LAMP_HERMES_TOKEN");
+    assert_eq!(engine.token_env, "PAI_HERMES_TOKEN");
     let config = grok_install::CONFIG_TEXT;
     for line in [
         "[models]\ndefault = \"lamp\"\n",
         "[model.lamp]\n",
         "base_url = \"http://127.0.0.1:7741/v1/deepseek\"\n",
         "api_backend = \"chat_completions\"\n",
-        "env_key = \"LAMP_HERMES_TOKEN\"\n",
+        "env_key = \"PAI_HERMES_TOKEN\"\n",
         "[cli]\nauto_update = false\n",
         "[features]\ntelemetry = false\n",
     ] {
@@ -1620,9 +1622,9 @@ fn grok_signs_in_through_the_forwarder_never_with_an_xai_key() {
     for shown in every_shown() {
         let text = ns_text(engine, shown);
         for word in [
-            "fail \"no forwarder token at /var/lib/lampos-cloud/hermes-token\"",
-            "\nLAMP_HERMES_TOKEN=$T\nexport LAMP_HERMES_TOKEN\nunset T\n",
-            "\nexport GROK_HOME=/var/lib/lampos-grok/home GROK_TELEMETRY_ENABLED=false GROK_DISABLE_AUTOUPDATER=1 GROK_MEMORY=0\n",
+            "fail \"no forwarder token at /var/lib/pai-cloud/hermes-token\"",
+            "\nPAI_HERMES_TOKEN=$T\nexport PAI_HERMES_TOKEN\nunset T\n",
+            "\nexport GROK_HOME=/var/lib/pai-grok/home GROK_TELEMETRY_ENABLED=false GROK_DISABLE_AUTOUPDATER=1 GROK_MEMORY=0\n",
             "\nunset XAI_API_KEY GROK_CODE_XAI_API_KEY\n",
             "\nN=\n",
         ] {
@@ -1631,8 +1633,7 @@ fn grok_signs_in_through_the_forwarder_never_with_an_xai_key() {
         assert!(!text.contains("XAI_API_KEY="), "{shown:?}");
         // Unset after the token is given and right before Grok runs.
         assert!(
-            text.find("unset XAI_API_KEY").unwrap()
-                > text.find("export LAMP_HERMES_TOKEN").unwrap()
+            text.find("unset XAI_API_KEY").unwrap() > text.find("export PAI_HERMES_TOKEN").unwrap()
         );
     }
     assert!(!engine.wrapper_text.contains("XAI_API_KEY"));

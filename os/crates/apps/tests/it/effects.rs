@@ -10,7 +10,7 @@ fn a_failed_show_is_an_error_never_empty() {
     let ok = events("populated 0\nfrozen 0\n");
     // Even when it printed a cgroup that reads empty, or nothing at all.
     for stdout in [
-        "/lampos.slice/lampos-apps.slice/lamp-app@x.service\n",
+        "/pai.slice/pai-apps.slice/pai-app@x.service\n",
         "",
         "garbage",
     ] {
@@ -30,7 +30,7 @@ fn no_cgroup_is_empty_and_a_gone_events_file_is_empty() {
 
 #[test]
 fn populated_decides_and_covers_children() {
-    let group = "/lampos.slice/lampos-apps.slice/lamp-app@x.service\n";
+    let group = "/pai.slice/pai-apps.slice/pai-app@x.service\n";
     assert_eq!(
         judge_unit_empty(true, group, &events("populated 0\nfrozen 0\n")),
         Ok(true)

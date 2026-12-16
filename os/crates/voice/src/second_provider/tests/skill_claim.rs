@@ -2,7 +2,7 @@
 //! did it (#7683, lamp-9adf, 18 Nov 14:38): "Lamp, remove planet fact." was
 //! answered "planet fact" with `calls=none`, and "Yes." "planet fact is
 //! removed." with `calls=none`; nothing was removed. With
-//! `LAMP_ACTION_CLAIM_CHECKED` and the made skills' names read
+//! `PAI_ACTION_CLAIM_CHECKED` and the made skills' names read
 //! ([`Engine::reading_made_names`]), such a reply is not said: the model is
 //! asked again once with [`crate::action_claim::SKILL_NOTE`], and a second
 //! miss is said as [`crate::action_claim::NOT_DONE_LINE`]. A real remove or
@@ -38,7 +38,7 @@ fn lamp(test: &str) -> (std::path::PathBuf, crate::made_skill::Keeping) {
 }
 
 /// A lamp whose made skills are `made` (each on the lamp or not) and whose
-/// lamp-skills `off` file names `off` ([`state_of`]).
+/// pai-skills `off` file names `off` ([`state_of`]).
 fn lamp_with(
     test: &str,
     made: &[(&str, bool)],
@@ -54,7 +54,7 @@ fn lamp_with(
     (root, keeping)
 }
 
-/// lamp-skills' state folder beside the made skills', in a test.
+/// pai-skills' state folder beside the made skills', in a test.
 fn state_of(keeping: &crate::made_skill::Keeping) -> std::path::PathBuf {
     keeping.directory.parent().unwrap().join("skills-state")
 }
@@ -862,7 +862,7 @@ fn a_one_word_skill_said_removed_is_held() {
 
 /// Heron's P3 on #7830: the turn off that acts at once (#7562, a skill
 /// started only by its words too, `made_turn::TURN_OFF_AT_ONCE`) is backed
-/// under `LAMP_SKILL_CLAIM_CHECKED`: "Lamp, turn off my space facts skill."
+/// under `PAI_SKILL_CLAIM_CHECKED`: "Lamp, turn off my space facts skill."
 /// is `make_skill`'s `turn_off` in round 1, and "Space facts is off." with
 /// its undo is said as it is, backed by the call's `turned_off`; no note,
 /// nothing asked, and the call is kept for the next turn's history.

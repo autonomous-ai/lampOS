@@ -216,7 +216,7 @@ impl Reply {
             // and the gap between them cancelled a real ask. Dropping the
             // ticket releases the grant without I/O on this loop.
             eprintln!(
-                "lamp-voice: request {}: requested audio cancelled: {why}",
+                "pai-voice: request {}: requested audio cancelled: {why}",
                 self.owner.turn()
             );
             self.media.ticket = None;

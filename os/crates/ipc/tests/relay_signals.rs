@@ -5,7 +5,7 @@
 use nix::sys::signal::{SigSet, Signal, kill};
 use std::process::Command;
 
-const CHILD: &str = "LAMP_IPC_RELAY_SIGNALS_CHILD";
+const CHILD: &str = "PAI_IPC_RELAY_SIGNALS_CHILD";
 
 fn main() {
     if std::env::var_os(CHILD).is_some() {

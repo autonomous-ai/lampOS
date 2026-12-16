@@ -1389,16 +1389,16 @@ impl Service {
         Self::spawn(root, switch, limits, true)
     }
 
-    /// Served as to a peer that is not lamp-voice's unit (#6128): no
-    /// `LAMP_SKILLS_ANY_ASKER`, so the test's own process, in no lamp
-    /// unit's cgroup, is another program (lamp-tasks' `skill call`, the
+    /// Served as to a peer that is not pai-voice's unit (#6128): no
+    /// `PAI_SKILLS_ANY_ASKER`, so the test's own process, in no lamp
+    /// unit's cgroup, is another program (pai-tasks' `skill call`, the
     /// lamp's Hermes).
     fn not_the_voice(root: &Path, switch: &str) -> Self {
         Self::spawn(root, switch, false, false)
     }
 
-    /// `voice`: the call socket takes any peer as lamp-voice
-    /// (`LAMP_SKILLS_ANY_ASKER=on`, the tests' stand-in for its cgroup).
+    /// `voice`: the call socket takes any peer as pai-voice
+    /// (`PAI_SKILLS_ANY_ASKER=on`, the tests' stand-in for its cgroup).
     fn spawn(root: &Path, switch: &str, limits: bool, voice: bool) -> Self {
         let plain = root.join("plain-fixture");
         fs::create_dir(&plain).unwrap();
@@ -1418,7 +1418,7 @@ impl Service {
         let bus = runtime.path().join("b");
         let actions = runtime.path().join("a");
         let stderr = runtime.path().join("stderr");
-        let child = Command::new(env!("CARGO_BIN_EXE_lamp-skills"))
+        let child = Command::new(env!("CARGO_BIN_EXE_pai-skills"))
             .args([
                 "--dir",
                 root.to_str().unwrap(),
@@ -1436,10 +1436,10 @@ impl Service {
                 "audio-service-host",
             ])
             .env_clear()
-            .env("LAMP_REQUESTED_AUDIO", switch)
-            .env("LAMP_SKILL_ROUTINES", if limits { "on" } else { "off" })
-            .env("LAMP_OUTPUT_CAPS", if limits { "on" } else { "off" })
-            .env("LAMP_SKILLS_ASK", "skip")
+            .env("PAI_REQUESTED_AUDIO", switch)
+            .env("PAI_SKILL_ROUTINES", if limits { "on" } else { "off" })
+            .env("PAI_OUTPUT_CAPS", if limits { "on" } else { "off" })
+            .env("PAI_SKILLS_ASK", "skip")
             .env(package::ANY_ASKER, if voice { "on" } else { "" })
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -1784,8 +1784,8 @@ impl Drop for OpenLease {
     }
 }
 
-/// #6128: a peer that is not lamp-voice's unit (the lamp's Hermes through
-/// `lamp-tasks skill call`) is told apart. Its `requested_audio_context` is
+/// #6128: a peer that is not pai-voice's unit (the lamp's Hermes through
+/// `pai-tasks skill call`) is told apart. Its `requested_audio_context` is
 /// dropped, so a requested sound answers as with none, while the voice's
 /// same context is taken; its `audio_authorize` and `audio_finish` are
 /// refused, even with an offer the voice was given. A plain call is served.

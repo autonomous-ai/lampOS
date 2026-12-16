@@ -1,4 +1,4 @@
-//! The asleep face while the lamp cannot hear (#712, `LAMP_RING_ASLEEP=on`).
+//! The asleep face while the lamp cannot hear (#712, `PAI_RING_ASLEEP=on`).
 //!
 //! The ring worker lives and dies with each active cycle, and a muted lamp
 //! has none, so its ring was dark: to a person that reads as off, or broken.
@@ -22,8 +22,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// The switch: the asleep face is shown only with `LAMP_RING_ASLEEP=on`.
-pub const SWITCH: &str = "LAMP_RING_ASLEEP";
+/// The switch: the asleep face is shown only with `PAI_RING_ASLEEP=on`.
+pub const SWITCH: &str = "PAI_RING_ASLEEP";
 /// How long a wait lasts before the face shows. The wait at every cycle's
 /// start, which only checks the privacy switch on the way to listening, is
 /// over long before this, so a lamp that is not muted never shows it.
@@ -122,7 +122,7 @@ pub fn guard_pixels(breath: f32, around: f32) -> [pai_ring::Rgb; pai_ring::PIXEL
 
 /// Whether the switch is on in this process's environment.
 pub fn enabled_from_environment() -> bool {
-    enabled(std::env::var(SWITCH).ok().as_deref())
+    enabled(pai_env::var(SWITCH).ok().as_deref())
 }
 
 /// Whether the switch's value turns the face on: only `on`.
@@ -315,7 +315,7 @@ impl Asleep {
             .name("ring-asleep".into())
             .spawn(move || {
                 if let Err(error) = paint(&flag, &owing) {
-                    eprintln!("lamp-voice ring: the asleep face stopped: {error}");
+                    eprintln!("pai-voice ring: the asleep face stopped: {error}");
                 }
                 let _ = finished.send(());
             })
@@ -364,7 +364,7 @@ impl Asleep {
             let _ = thread.join();
         } else {
             eprintln!(
-                "lamp-voice ring: the asleep face did not stop within {} ms (a ring write is stuck); going on without it",
+                "pai-voice ring: the asleep face did not stop within {} ms (a ring write is stuck); going on without it",
                 self.stop_deadline.as_millis()
             );
         }
@@ -501,7 +501,7 @@ pub fn persons_light(bus: &pai_bus::Bus) -> Option<crate::ring_face::Lit> {
 /// light on while resting" switch is their light being on): the ring's
 /// last `light/state`, else the light last asked for on the bus, else the
 /// one kept on disk at `kept` ([`crate::ring_light::KEEP_PATH`], with
-/// `LAMP_LIGHT_KEEP=on`), so a restart, which empties the bus, keeps the
+/// `PAI_LIGHT_KEEP=on`), so a restart, which empties the bus, keeps the
 /// choice. Never said anywhere: not off, and the asleep face shows as
 /// before.
 pub fn persons_light_off(bus: Option<&pai_bus::Bus>, kept: &std::path::Path) -> bool {

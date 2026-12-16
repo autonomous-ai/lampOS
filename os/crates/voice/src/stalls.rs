@@ -1,4 +1,4 @@
-//! What holds a loop that has a deadline (#1178), with `LAMP_STALLS=on`.
+//! What holds a loop that has a deadline (#1178), with `PAI_STALLS=on`.
 //!
 //! On lamp-4ace on 2026-10-17 the voice ended at 00:00:06, five seconds after
 //! the lamp's daily log jobs began, on an "authority snapshot has expired".
@@ -34,9 +34,9 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub const ENVIRONMENT: &str = "LAMP_STALLS";
-pub const DIR_ENVIRONMENT: &str = "LAMP_STALLS_DIR";
-pub const DEFAULT_DIR: &str = "/run/lampos-voice";
+pub const ENVIRONMENT: &str = "PAI_STALLS";
+pub const DIR_ENVIRONMENT: &str = "PAI_STALLS_DIR";
+pub const DEFAULT_DIR: &str = "/run/pai-voice";
 /// A pass or a gap this long is recorded: half the lease during a turn.
 pub const OVER: Duration = Duration::from_millis(50);
 /// A role's file starts over past this, the one before kept as
@@ -89,7 +89,7 @@ fn wait_for(recorders: Vec<JoinHandle<()>>, longest: Duration) {
 pub fn passed_on() -> Vec<(&'static str, std::ffi::OsString)> {
     [ENVIRONMENT, DIR_ENVIRONMENT]
         .into_iter()
-        .filter_map(|name| Some((name, std::env::var_os(name)?)))
+        .filter_map(|name| Some((name, pai_env::var_os(name)?)))
         .collect()
 }
 
@@ -230,13 +230,13 @@ struct On<C: Counters> {
 }
 
 impl Stalls {
-    /// On with `LAMP_STALLS=on`, in `LAMP_STALLS_DIR` or [`DEFAULT_DIR`].
+    /// On with `PAI_STALLS=on`, in `PAI_STALLS_DIR` or [`DEFAULT_DIR`].
     pub fn from_environment(role: &'static str) -> Self {
-        let dir = std::env::var_os(DIR_ENVIRONMENT)
+        let dir = pai_env::var_os(DIR_ENVIRONMENT)
             .map_or_else(|| PathBuf::from(DEFAULT_DIR), PathBuf::from);
         Self::from_value(
             role,
-            std::env::var(ENVIRONMENT).ok().as_deref(),
+            pai_env::var(ENVIRONMENT).ok().as_deref(),
             &dir,
             Kernel,
             Kernel,
@@ -259,7 +259,7 @@ impl<C: Counters> Stalls<C> {
         let (sender, receiver) = mpsc::sync_channel(QUEUE);
         let path = dir.join(format!("stalls-{role}.log"));
         let recorder = std::thread::Builder::new()
-            .name("lamp-stalls".into())
+            .name("pai-stalls".into())
             .spawn(move || record(role, &path, receiver, system));
         match recorder {
             Ok(recorder) => Self {
@@ -273,7 +273,7 @@ impl<C: Counters> Stalls<C> {
                 }),
             },
             Err(error) => {
-                eprintln!("lamp-voice: stalls of {role} not recorded: {error}");
+                eprintln!("pai-voice: stalls of {role} not recorded: {error}");
                 Self { on: None }
             }
         }
@@ -464,7 +464,7 @@ fn record(role: &'static str, path: &Path, records: Receiver<Record>, mut system
             None if !said_unopened => {
                 said_unopened = true;
                 eprintln!(
-                    "lamp-voice: stalls of {role} cannot be written to {}",
+                    "pai-voice: stalls of {role} cannot be written to {}",
                     path.display()
                 );
             }
@@ -885,7 +885,7 @@ impl Read {
 /// `.old.log`) begun within `within_us` before `now_us` (the same clock as
 /// `at_us`, so on the lamp the line was written on): per role, how many
 /// and the longest first, each with what held it. For the first builder's
-/// read after a night like 17 Oct's (#1178): `lamp-voice stalls`.
+/// read after a night like 17 Oct's (#1178): `pai-voice stalls`.
 pub fn summary(dir: &Path, now_us: u64, within_us: u64) -> std::io::Result<String> {
     use std::fmt::Write as _;
     let mut lines: Vec<Read> = Vec::new();
@@ -925,7 +925,7 @@ pub fn summary(dir: &Path, now_us: u64, within_us: u64) -> std::io::Result<Strin
     if files == 0 {
         let _ = writeln!(
             out,
-            "no stall files in {} (is LAMP_STALLS=on in the voice's environment?)",
+            "no stall files in {} (is PAI_STALLS=on in the voice's environment?)",
             dir.display()
         );
         return Ok(out);
@@ -1090,7 +1090,7 @@ mod summary_tests {
         assert!(
             summary(&empty, now, minute)
                 .unwrap()
-                .contains("is LAMP_STALLS=on")
+                .contains("is PAI_STALLS=on")
         );
         assert!(
             summary(&dir, now + 60 * minute, minute)

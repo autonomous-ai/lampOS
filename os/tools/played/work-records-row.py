@@ -12,9 +12,9 @@ Legs (docs/tasks.md "Work records" and "The voice asks about its work"; only sta
 work, kind task, keeps a record), each with a verdict file under
 $PLAYED_OUT/scenarios/work-records-LABEL/ (PLAYED_OUT defaults to ~/lamp-played):
 
-  L0  setup: the installed builds and the units' environment; refused unless lamp-tasks' lamp target is on
-      OpenClaw (chosen in the app); our lamp-tasks and lamp-voice staged with a
-      backup of the installed ones; only lamp-tasks and lamp-voice restarted, then waited for until ready.
+  L0  setup: the installed builds and the units' environment; refused unless pai-tasks' lamp target is on
+      OpenClaw (chosen in the app); our pai-tasks and pai-voice staged with a
+      backup of the installed ones; only pai-tasks and pai-voice restarted, then waited for until ready.
   L1  a task, no voice: status, prepare (request.sock) and confirm (voice.sock), the voice's own ops, then
       {"op":"work","id":…} every --poll s (2) up to --cap s (240): states, elapsed_s, tools, step, session, answer.
   L2  the list: work_list while L1 runs and after it: L1's record newest both times.
@@ -22,7 +22,7 @@ $PLAYED_OUT/scenarios/work-records-LABEL/ (PLAYED_OUT defaults to ~/lamp-played)
       working (a tool if it comes, up to 90 s), then only the how clip (--clips DIR from work-records-clips.sh:
       en-how, then vi-how; -what with --how-clip what), played here at the Mac's own output of at most 70%
       (read, never changed; the lamp's volume is never touched). PASS: check_agent_task on that turn, the reply
-      naming the state, and the record's id, state and step. Each turn's lamp-voice lines are kept by request.
+      naming the state, and the record's id, state and step. Each turn's pai-voice lines are kept by request.
   L4s (--l4-spoken; never blocks) the old spoken flow: ask, yes, then how (en-ask, en-yes, … too).
   HW  (only when --only names it; en only) "how far is it?" while a long do-task runs (en-long-do, en-yes:
       start_agent_task); its record polled until working with a tool (--running-cap 150 s), then en-how.
@@ -52,27 +52,27 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.environ.get('WORK_ROOT', '')
-RUN = f'{ROOT}/run/lampos-tasks'
+RUN = f'{ROOT}/run/pai-tasks'
 REQUEST, VOICE = f'{RUN}/request.sock', f'{RUN}/voice.sock'
 STATE_DIR = f'{ROOT}/var/tmp/work-records-7930'
 STATE = f'{STATE_DIR}/state.json'
 # The drop-in lives under /run, as the other kits' do: a reboot drops it, so the engine goes back with it. The binaries swapped over the installed release files do survive a reboot: after one, run
 # --put-back (its state is in /var/tmp, which a reboot keeps).
-DROP_IN_DIR = f'{ROOT}/run/systemd/system/lamp-tasks.service.d'
+DROP_IN_DIR = f'{ROOT}/run/systemd/system/pai-tasks.service.d'
 DROP_IN = f'{DROP_IN_DIR}/zz-7930-row-engine.conf'
-# A lamp-voice hard-asks drop-in an older kit run wrote (this kit writes none): the put-back removes it.
-VOICE_DROP_IN_DIR = f'{ROOT}/run/systemd/system/lamp-voice.service.d'
+# A pai-voice hard-asks drop-in an older kit run wrote (this kit writes none): the put-back removes it.
+VOICE_DROP_IN_DIR = f'{ROOT}/run/systemd/system/pai-voice.service.d'
 VOICE_DROP_IN = f'{VOICE_DROP_IN_DIR}/zz-7930-row-hard-asks.conf'
 # Where an older kit wrote them: the put-back removes these too.
-OLD_DROP_IN_DIR = f'{ROOT}/etc/systemd/system/lamp-tasks.service.d'
+OLD_DROP_IN_DIR = f'{ROOT}/etc/systemd/system/pai-tasks.service.d'
 OLD_DROP_IN = f'{OLD_DROP_IN_DIR}/zz-7930-row-engine.conf'
-OLD_VOICE_DROP_IN_DIR = f'{ROOT}/etc/systemd/system/lamp-voice.service.d'
+OLD_VOICE_DROP_IN_DIR = f'{ROOT}/etc/systemd/system/pai-voice.service.d'
 OLD_VOICE_DROP_IN = f'{OLD_VOICE_DROP_IN_DIR}/zz-7930-row-hard-asks.conf'
 CHANGES = f'{ROOT}/home/orangepi/changes.txt'
-SESSIONS = f'{ROOT}/var/lib/lampOS/voice/sessions'
+SESSIONS = f'{ROOT}/var/lib/pai/voice/sessions'
 TMP = f'{ROOT}/tmp'
 HELPER = f'{TMP}/work-records-ask.py'
-UNITS = ('lamp-tasks', 'lamp-voice')
+UNITS = ('pai-tasks', 'pai-voice')
 # Short research: a few tool calls, done within L1's cap on c0a4 (the slot's whole run is 18 min).
 TASK = ('Look up the weather forecast for Hanoi tomorrow on two different websites and tell me in two short '
         'lines whether they agree.')
@@ -83,11 +83,12 @@ STATE_WORDS = re.compile(r'\b(working|still|in progress|searching|looking|readin
                          re.IGNORECASE)
 # lamp-update's journal when a round installs or switches a build (it is never stopped or touched here).
 # Only these: lamp-update's routine "OpenClaw may be installed now: …" is not a round (c0a4-5).
-ROUND_LINE = re.compile(r'switched to build|installed /opt/lampOS/')
-# lamp-tasks' journal once its kept session stands.
+# The fixed updater may report a switch from either installation tree.
+ROUND_LINE = re.compile(r'switched to build|installed /opt/(?:pai|lampOS)/')
+# pai-tasks' journal once its kept session stands.
 KEPT_LINE = re.compile(r'kept session.*\b(idle|working)\b')
-TOOLS_LINE = re.compile(r'lamp-voice second: request (\d+): tools: \S+ calls=(\S+)')
-# Any lamp-voice line naming its request: the read-back, a yes taken in code, the calls.
+TOOLS_LINE = re.compile(r'pai-voice second: request (\d+): tools: \S+ calls=(\S+)')
+# Any pai-voice line naming its request: the read-back, a yes taken in code, the calls.
 REQUEST_LINE = re.compile(r'\brequest (\d+)\b')
 
 # Runs on the lamp: one line to a socket, each answer line printed with the lamp's time as it comes.
@@ -308,7 +309,7 @@ RUNNING_WORDS = re.compile(r"\b(working|still|looking|checking|searching|going|u
 
 
 def record_checks(record, steps_on):
-    """What a record must carry for a leg: with lamp-tasks' LAMP_TASKS_STEPS=on its id, state and step
+    """What a record must carry for a leg: with pai-tasks' PAI_TASKS_STEPS=on its id, state and step
     (strict); off (the product), the steps reader never runs and `step` stays null (c0a4-16), so its id,
     state, a tool counted and its session instead."""
     if steps_on:
@@ -357,11 +358,11 @@ class Row:
         self.steps = None
 
     def steps_on(self):
-        """Whether lamp-tasks runs with LAMP_TASKS_STEPS=on (its units' environment, read once): only then
+        """Whether pai-tasks runs with PAI_TASKS_STEPS=on (its units' environment, read once): only then
         is a record's `step` required."""
         if self.steps is None:
-            self.steps = self.lamp.environment('lamp-tasks').get('LAMP_TASKS_STEPS', '') == 'on'
-            self.log(f'LAMP_TASKS_STEPS={"on" if self.steps else "off"}: a record\'s step is '
+            self.steps = self.lamp.environment('pai-tasks').get('PAI_TASKS_STEPS', '') == 'on'
+            self.log(f'PAI_TASKS_STEPS={"on" if self.steps else "off"}: a record\'s step is '
                      f'{"required" if self.steps else "not required (state, tools and session are)"}')
         return self.steps
 
@@ -402,7 +403,7 @@ class Row:
             self.remove_helper()
             raise Refused(f"the lamp's tasks are on {engine or 'no engine'}: choose OpenClaw in the app, then run "
                           "again (the engine is the app's choice, #10185); nothing staged")
-        staged = {'lamp-tasks': o['tasks_bin'], 'lamp-voice': o['voice_bin']}
+        staged = {'pai-tasks': o['tasks_bin'], 'pai-voice': o['voice_bin']}
         state = {'label': self.label, 'units': {}, 'since': self.since}
         for unit, local in staged.items():
             with open(local, 'rb') as f:
@@ -432,7 +433,7 @@ class Row:
                                    'why': '' if ok else 'not ready or not our build'})
 
     def lamp_engine(self):
-        """The engine of lamp-tasks' `lamp` target; '' when it says none or does not answer."""
+        """The engine of pai-tasks' `lamp` target; '' when it says none or does not answer."""
         try:
             targets = self.lamp.ask_one(REQUEST, {'op': 'targets'}, 5)
         except (RuntimeError, subprocess.TimeoutExpired, ValueError):
@@ -440,10 +441,10 @@ class Row:
         return next((t.get('engine') or '' for t in (targets or {}).get('targets', []) if t.get('alias') == 'lamp'), '')
 
     def restart(self, engine='openclaw', within=120):
-        """lamp-tasks then lamp-voice restarted, and waited for: tasks answers status, its lamp target on
-        `engine` (any when None), lamp-voice active for 5 s."""
+        """pai-tasks then pai-voice restarted, and waited for: tasks answers status, its lamp target on
+        `engine` (any when None), pai-voice active for 5 s."""
         lamp = self.lamp
-        lamp.run('sudo -n systemctl restart lamp-tasks lamp-voice', timeout=120)
+        lamp.run('sudo -n systemctl restart pai-tasks pai-voice', timeout=120)
         began, seen = time.time(), {}
         while time.time() - began < within:
             time.sleep(2)
@@ -456,10 +457,10 @@ class Row:
             seen = {'status_ok': bool(status and status.get('ok')), 'lamp_target': mine}
             if not seen['status_ok'] or not mine or (engine and mine[0].get('engine') != engine):
                 continue
-            if lamp.run('systemctl is-active lamp-voice', check=False).strip() != 'active':
+            if lamp.run('systemctl is-active pai-voice', check=False).strip() != 'active':
                 continue
             time.sleep(5)
-            if lamp.run('systemctl is-active lamp-voice', check=False).strip() == 'active':
+            if lamp.run('systemctl is-active pai-voice', check=False).strip() == 'active':
                 return dict(seen, ok=True, seconds=round(time.time() - began))
         return dict(seen, ok=False, seconds=round(time.time() - began))
 
@@ -510,7 +511,7 @@ class Row:
                 answer = {'ok': False, 'error': f'not asked: {error}'[:200]}
             record = (answer or {}).get('work')
             if not record and self.state:
-                # No socket or no record: a lamp-update round restarts lamp-tasks, which forgets its records.
+                # No socket or no record: a lamp-update round restarts pai-tasks, which forgets its records.
                 self.no_round()
             polls.append({'t': round(time.time() - began, 1), 'answer': answer})
             if record:
@@ -580,7 +581,7 @@ class Row:
         began, sock, kept = time.time(), False, False
         while time.time() - began < within:
             sock = self.lamp.run(f'sudo -n test -S {REQUEST} && echo there || true').strip() == 'there'
-            text = self.lamp.run(f'sudo -n journalctl -u lamp-tasks -o cat --no-pager --since @{int(self.since)}',
+            text = self.lamp.run(f'sudo -n journalctl -u pai-tasks -o cat --no-pager --since @{int(self.since)}',
                                  timeout=60, check=False)
             kept = any(KEPT_LINE.search(line) for line in text.splitlines())
             if sock and kept:
@@ -786,9 +787,9 @@ class Row:
                                       journal_by_request=scored['journal_by_request']))
 
     def voice_score(self, marker, how_at, how_us, record, spoken=False):
-        """The how turn scored from the journal and the session; every lamp-voice line naming a request
+        """The how turn scored from the journal and the session; every pai-voice line naming a request
         since `marker` is kept, by request (the read-back, a yes taken in code, the calls)."""
-        journal = self.lamp.run(f'sudo -n journalctl -u lamp-voice -o short-unix --no-pager --since @{int(marker)}', timeout=60)
+        journal = self.lamp.run(f'sudo -n journalctl -u pai-voice -o short-unix --no-pager --since @{int(marker)}', timeout=60)
         calls, by_request = [], {}
         for line in journal.splitlines():
             at = float(line.split(' ', 1)[0]) if re.match(r'^\d+(\.\d+)?\s', line) else 0.0
@@ -833,13 +834,13 @@ class Row:
                 'record': {k: record.get(k) for k in ('id', 'kind', 'state', 'step', 'tools', 'elapsed_s', 'answer')}}
 
     def drop_in_left(self):
-        """Whether any of the kit's drop-ins is there: lamp-tasks' engine one or an older run's lamp-voice
+        """Whether any of the kit's drop-ins is there: pai-tasks' engine one or an older run's pai-voice
         hard-asks one, under /run or /etc."""
         return self.lamp.run(f'test -e {DROP_IN} -o -e {VOICE_DROP_IN} -o -e {OLD_DROP_IN} -o -e {OLD_VOICE_DROP_IN} '
                              '&& echo there || true').strip() == 'there'
 
     def remove_drop_ins(self, state, label, stamp):
-        """The engine drop-in and an older kit run's lamp-voice hard-asks drop-in removed, in both places (/run
+        """The engine drop-in and an older kit run's pai-voice hard-asks drop-in removed, in both places (/run
         and an older kit's /etc), whatever the state says; logged. Whether any was removed."""
         lamp, removed = self.lamp, False
         there = lambda *paths: lamp.run(f'test -e {" -o -e ".join(paths)} && echo there || true').strip() == 'there'
@@ -851,7 +852,7 @@ class Row:
         if state.get('voice_drop_in') or there(VOICE_DROP_IN, OLD_VOICE_DROP_IN):
             lamp.run(f'sudo -n sh -c "rm -f {VOICE_DROP_IN} {OLD_VOICE_DROP_IN}; rmdir {VOICE_DROP_IN_DIR} {OLD_VOICE_DROP_IN_DIR} '
                      f'2>/dev/null; systemctl daemon-reload && '
-                     f'echo \'{stamp} #7930 work-records ROW {label}: lamp-voice drop-in removed\' >> {CHANGES}"')
+                     f'echo \'{stamp} #7930 work-records ROW {label}: pai-voice drop-in removed\' >> {CHANGES}"')
             removed = True
         return removed
 

@@ -62,7 +62,7 @@ pub fn server_info(session: &str, bus_root: &str, versions: Map<String, Value>) 
     metadata.insert("bus_root".into(), bus_root.into());
     json!({
         "op": "serverInfo",
-        "name": "lamp-bridge",
+        "name": pai_bus::compat::LEGACY_BRIDGE,
         "capabilities": CAPABILITIES,
         "supportedEncodings": [JSON],
         "metadata": metadata,
@@ -70,15 +70,15 @@ pub fn server_info(session: &str, bus_root: &str, versions: Map<String, Value>) 
     })
 }
 
-pub fn advertise(channels: &[Advertised<'_>]) -> Value {
+pub fn advertise(channels: &[Advertised<'_>], robot: bool) -> Value {
     let channels: Vec<Value> = channels
         .iter()
         .map(|channel| {
             json!({
                 "id": channel.id,
-                "topic": channel.topic,
+                "topic": pai_bus::compat::topic_for(channel.topic, robot),
                 "encoding": JSON,
-                "schemaName": channel.schema_name,
+                "schemaName": pai_bus::compat::schema_for(channel.schema_name, robot),
                 "schemaEncoding": JSON_SCHEMA,
                 "schema": channel.schema,
                 "lamp_kind": channel.kind,

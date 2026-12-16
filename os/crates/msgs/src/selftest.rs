@@ -1,4 +1,4 @@
-//! The lamp's self-test (`lamp-selftest`, `docs/selftest.md`): whether each
+//! The lamp's self-test (`pai-selftest`, `docs/selftest.md`): whether each
 //! part works, checked at the factory, at the first boot after setup and when
 //! asked, with one plain reason for each part.
 use crate::{Invalid, KeyValue};
@@ -95,7 +95,7 @@ impl PartResult {
     }
 }
 
-/// One whole run (`lamp/selftest`).
+/// One whole run (`robot/selftest`).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SelfTest {
     pub occasion: Occasion,
@@ -109,7 +109,7 @@ pub struct SelfTest {
     /// Every part checked, in the order they ran.
     pub parts: Vec<PartResult>,
     /// The self-test build that ran it (its program's folder under
-    /// `/opt/lampOS/selftest/`), so `lamp-health` can tell a fail written by
+    /// `/opt/pai/selftest/`), so `pai-health` can tell a fail written by
     /// an older rule from one this build would still give (#1399). Absent
     /// from runs before it, and from a program run outside an install.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -117,8 +117,8 @@ pub struct SelfTest {
     /// The lamp that ran it: its host name as the kernel has it
     /// (`/proc/sys/kernel/hostname`), `lamp-` and the last four of its serial
     /// or Ethernet address, given by the image's hotspot script at the first
-    /// boot, and the name `lamp-cloud`'s `info` answers as `hostname`. A test
-    /// station matches it to the lamp it identified (`lamp-station`,
+    /// boot, and the name `pai-cloud`'s `info` answers as `hostname`. A test
+    /// station matches it to the lamp it identified (`pai-station`,
     /// docs/production-testing.md). Absent from runs before it, and where the
     /// name cannot be read or is not one lamp's own ([`SelfTest::is_own_name`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -126,9 +126,9 @@ pub struct SelfTest {
 }
 
 impl SelfTest {
-    pub const TYPE: &str = "lamp_msgs/SelfTest";
+    pub const TYPE: &str = "pai_msgs/SelfTest";
     pub const VERSION: u32 = 1;
-    pub const TOPIC: &str = "lamp/selftest";
+    pub const TOPIC: &str = "robot/selftest";
 
     /// The newest run replaces the one before. A run is rare and its result
     /// holds until the next, so the topic promises no period.
