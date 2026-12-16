@@ -8,6 +8,7 @@ import json
 import re
 import socket
 import subprocess
+import sys
 import threading
 import time
 from types import SimpleNamespace
@@ -29,6 +30,23 @@ from lamp.testing import (
     lamp_bridge,
 )
 from lamp import cli
+
+
+@pytest.mark.parametrize("name", ["pai", "lm", "lampctl"])
+def test_invoked_name_in_help_and_errors(name, monkeypatch, capsys):
+    monkeypatch.setattr(sys, "argv", [f"/bin/{name}"])
+    with pytest.raises(SystemExit) as help_exit:
+        cli.main(["--help"])
+    assert help_exit.value.code == 0
+    help_text = capsys.readouterr().out
+    assert help_text.startswith(f"usage: {name} ")
+    assert f"{name} doctor" in " ".join(help_text.split())
+    with pytest.raises(SystemExit) as error_exit:
+        cli.main(["light"])
+    assert error_exit.value.code == 2
+    assert f"{name}: error: no command 'light'; use {name} pub" in capsys.readouterr().err
+    assert cli.main(["slow", ""]) == 2
+    assert capsys.readouterr().err.startswith(f"{name}: ")
 
 
 def test_doctor_checks_each_step_on_the_way_to_the_lamp(capsys, bridge, at):
