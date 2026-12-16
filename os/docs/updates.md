@@ -2460,6 +2460,10 @@ an optional `archive` for a file inside a pinned `.tgz`).
 raises `min_updater` to 2 (`manifest::MODELS_UPDATER`), so an updater from
 before the field climbs first. The current `UPDATER` is 17; a build with the product's units raises the floor to 16 (`manifest::SKILL_PARTS_UPDATER`, so older updaters take the new skill check first), past the HAT v2 privacy drop-in (15, `manifest::HATV2_DEV_PRIVACY_UPDATER`, #9865), the factory's acceleration drop-in (13, `manifest::ACCELERATION_UPDATER`, #7946), the switch in the build's own order (9), their service units (6), a part's templates, sockets and timers (7) and the units it adds (8): see "Every lamp switches in its build's order". A manifest
 without models doesn't write the field and is byte for byte what it was.
+Product model and voice notice destinations in `deploy/product/models.json`
+are under `/opt/pai/`. Their download URLs, sizes, archive members and digests
+are unchanged.
+
 The publish (`.github/scripts/lampos-publish.py`) passes `--models` with
 the product's `deploy/product/models.json`, so every published build
 carries its pinned models; a lamp fetches them only where
