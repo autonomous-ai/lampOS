@@ -85,8 +85,6 @@ robot.close();
 
 </details>
 
-`pai sim stop` ends the simulator.
-
 ## Have a robot? Connect it
 
 On the same network:
