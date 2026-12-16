@@ -4850,6 +4850,15 @@ mod tests {
         }
     }
 
+    #[test]
+    fn every_installed_model_and_notice_uses_the_product_root() {
+        let pins = models().unwrap();
+        assert!(!pins.is_empty());
+        for pin in pins {
+            assert!(crate::manifest::is_model_path(&pin.path), "{}", pin.path);
+        }
+    }
+
     /// #7709: every model and notice the product pins is asked at the CDN
     /// first, quickly, then at its GitHub release as before.
     #[test]

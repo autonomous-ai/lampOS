@@ -1,5 +1,8 @@
 # Cập nhật mô hình qua CDN
 
+Các đường dẫn cài mô hình và thông báo giọng nói trong `deploy/product/models.json`
+nằm dưới `/opt/pai/`. URL tải, kích thước, tên tệp trong gói và mã băm giữ nguyên.
+
 Trên bản đã đổi tên, dịch vụ giọng nói là `pai-voice.service`.
 Kênh phát hành đã ký vẫn là `lamp-voice`. Trình cập nhật giữ tên
 `lamp-update.service` và các đường dẫn `/opt/lampOS/update/`,
