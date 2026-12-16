@@ -26,7 +26,8 @@
 //!   jaw still, the eyes open and the face calm.
 //!
 //! A sitting ends with no read for [`GAP_US`], or a face more than a face's
-//! height from the last one (someone else): everything seen is dropped. Only
+//! height from the last one (someone else): the next read drops everything
+//! seen (reads come only with the face-expressions yes and a near face). Only
 //! these numbers are kept, in memory, for that sitting: no face, picture or
 //! mood is written, and nothing leaves the eyes but the mood said on
 //! `humans/seems`. Set offline at desk size, held out by person (lamp-vision-
