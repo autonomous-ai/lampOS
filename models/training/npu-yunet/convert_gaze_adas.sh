@@ -19,7 +19,7 @@
 #
 # Usage: [VARIANTS="eyes 3in"] [TYPES="u8 i16"] convert_gaze_adas.sh <SN> <onnx dir> <sets dir>
 #   <onnx dir>: gaze_adas_onnx.py's output (gaze_adas_eyes.onnx, gaze_adas_3in.onnx, gaze_adas_tail.npz)
-# Results: <SN>/work/run/gaze_adas/out/: per variant and type the .nb, its .nbg_meta.json and .quantize, the
+# Results: <SN>/work/run/$WORK/out/ (gaze_adas/out/ by default): per variant and type the .nb, its .nbg_meta.json and .quantize, the
 # simulation's check against the float model (<variant>_<type>_compare.txt, from compare_gaze_adas.py), SHA256SUMS,
 # and gaze_adas_tail.npz (the CPU tail the eyes .nb needs).
 set -euo pipefail
@@ -35,7 +35,10 @@ PY="$SN/venv/bin/python -I"
 ACU="$SN/acu.sh"
 PEG='python3 $ACUITY_PATH/pegasus.py'
 R=$SN/work/run
-M=$R/gaze_adas
+# WORK names the work folder under work/run (gaze_adas unless set): one per set of crops, so a run on new sets never
+# reuses another's quantisation.
+W=${WORK:-gaze_adas}
+M=$R/$W
 log() { printf '\n== %s %s\n' "$(date -u +%H:%M:%S)" "$*"; }
 mkdir -p "$M/out"
 for V in $VARIANTS; do test -s "$IN/gaze_adas_$V.onnx" || { echo "missing $IN/gaze_adas_$V.onnx"; exit 1; }; done
@@ -157,7 +160,7 @@ one() {  # variant: import, then per type quantise, simulate the held-out inputs
   if [ ! -f "$B/$N.data" ]; then
     log "import $V"
     cp "$IN/$N.onnx" "$B/$N.onnx"
-    $ACU "cd gaze_adas/$V/base && $PEG import onnx --model $N.onnx --output-model $N.json --output-data $N.data > import.log 2>&1 && $PEG generate inputmeta --model $N.json --input-meta-output generated_inputmeta.yml >> import.log 2>&1" || true
+    $ACU "cd $W/$V/base && $PEG import onnx --model $N.onnx --output-model $N.json --output-data $N.data > import.log 2>&1 && $PEG generate inputmeta --model $N.json --input-meta-output generated_inputmeta.yml >> import.log 2>&1" || true
     if ! grep -q "Error(0)" "$B/import.log"; then echo "IMPORT FAILED: $V"; grep -iE 'error|not support|unsupport' "$B/import.log" | tail -8; return 1; fi
   fi
   LIDS=$(sed -n 's/^ *- lid: *//p' "$B/generated_inputmeta.yml")
@@ -165,7 +168,7 @@ one() {  # variant: import, then per type quantise, simulate the held-out inputs
   for lid in $LIDS; do COLS="$COLS $(port_of "$lid")" || return 1; done
   echo "$V ports: $(echo $LIDS) (sample columns$COLS)"
   for s in calib heldout; do
-    awk -v cols="$COLS" -v pre="/work/gaze_adas/sets/$s/" 'BEGIN { n = split(cols, c, " ") }
+    awk -v cols="$COLS" -v pre="/work/$W/sets/$s/" 'BEGIN { n = split(cols, c, " ") }
       { l = ""; for (i = 1; i <= n; i++) l = l (i > 1 ? " " : "") pre $(c[i]); print l }' \
       "$M/sets/$s/samples_$V.txt" > "$M/$V/$s.txt"
   done
@@ -174,17 +177,17 @@ one() {  # variant: import, then per type quantise, simulate the held-out inputs
     D=$M/$V/$T
     mkdir -p "$D"
     cp -n "$B/$N.json" "$B/$N.data" "$D/" || true
-    meta "$LIDS" "/work/gaze_adas/$V/calib.txt" "$D/calib.yml"
-    meta "$LIDS" "/work/gaze_adas/$V/heldout.txt" "$D/heldout.yml"
+    meta "$LIDS" "/work/$W/$V/calib.txt" "$D/calib.yml"
+    meta "$LIDS" "/work/$W/$V/heldout.txt" "$D/heldout.yml"
     if [ "$T" = i16 ]; then Q="--quantizer dynamic_fixed_point --qtype int16"; else Q="--quantizer asymmetric_affine --qtype uint8"; fi
     if [ ! -f "$D/${N}_$T.quantize" ]; then
       log "quantize $V $T ($CAL_N samples)"
-      $ACU "cd gaze_adas/$V/$T && $PEG quantize --model $N.json --model-data $N.data --device CPU --with-input-meta calib.yml --rebuild --model-quantize ${N}_$T.quantize $Q --algorithm normal --batch-size 1 --iterations $CAL_N > quantize.log 2>&1" || true
+      $ACU "cd $W/$V/$T && $PEG quantize --model $N.json --model-data $N.data --device CPU --with-input-meta calib.yml --rebuild --model-quantize ${N}_$T.quantize $Q --algorithm normal --batch-size 1 --iterations $CAL_N > quantize.log 2>&1" || true
       grep -q "Error(0)" "$D/quantize.log" || { echo "QUANTIZE FAILED: $V $T"; grep -iE 'error' "$D/quantize.log" | tail -8; return 1; }
     fi
     if [ ! -f "$M/${V}_${T}_sim.npy" ]; then
       log "simulate $V $T in ACUITY ($HO_N held-out samples)"
-      $ACU "cd gaze_adas/$V/$T && rm -rf inf && $PEG inference --model $N.json --model-data $N.data --model-quantize ${N}_$T.quantize --dtype quantized --device CPU --with-input-meta heldout.yml --postprocess dump_results --iterations $HO_N --batch-size 1 --output-dir inf > inference.log 2>&1" || true
+      $ACU "cd $W/$V/$T && rm -rf inf && $PEG inference --model $N.json --model-data $N.data --model-quantize ${N}_$T.quantize --dtype quantized --device CPU --with-input-meta heldout.yml --postprocess dump_results --iterations $HO_N --batch-size 1 --output-dir inf > inference.log 2>&1" || true
       # Each iteration's output (iter_<i>_attach_*_<shape>.tensor), and each input's dump checked equal to the
       # .npy that line fed, so a port fed the wrong file (left for right, a misread line) is caught.
       $PY - "$D/inf" "$M/$V/heldout.txt" "$M/sets/heldout" "$LIDS" "$V" "$M/${V}_${T}_sim.npy" <<'P' || return 1
@@ -221,7 +224,7 @@ P
     $PY "$TOOLS/compare_gaze_adas.py" "$V" "$M/${V}_${T}_sim.npy" "$M/sets/heldout" "$M/out/gaze_adas_tail.npz" | tee "$M/out/${V}_${T}_compare.txt"
     if [ ! -f "$D/wksp/${N}_${T}_nbg_unify/network_binary.nb" ]; then
       log "export $V $T for $TARGET"
-      $ACU "cd gaze_adas/$V/$T && rm -rf wksp && $PEG export ovxlib --model $N.json --model-data $N.data --dtype quantized --model-quantize ${N}_$T.quantize --target-ide-project linux64 --with-input-meta calib.yml --output-path wksp/${N}_$T/${N}_$T --save-fused-graph --pack-nbg-unify --optimize $TARGET --viv-sdk \$VIV_SDK > export.log 2>&1" || true
+      $ACU "cd $W/$V/$T && rm -rf wksp && $PEG export ovxlib --model $N.json --model-data $N.data --dtype quantized --model-quantize ${N}_$T.quantize --target-ide-project linux64 --with-input-meta calib.yml --output-path wksp/${N}_$T/${N}_$T --save-fused-graph --pack-nbg-unify --optimize $TARGET --viv-sdk \$VIV_SDK > export.log 2>&1" || true
       test -s "$D/wksp/${N}_${T}_nbg_unify/network_binary.nb" || { echo "EXPORT FAILED: $V $T"; grep -iE 'error|fatal' "$D/export.log" | tail -8; return 1; }
     fi
     name=$N$([ "$V" = eyes ] && echo _60x120 || true)$([ "$V" = one ] && echo _60x121 || true)_$([ "$T" = i16 ] && echo int16 || echo uint8)

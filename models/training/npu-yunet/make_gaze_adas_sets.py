@@ -41,7 +41,10 @@ from lampface import Face  # noqa: E402
 from gaze_adas_common import IntelGaze  # noqa: E402
 
 face = Face(models)
-gaze = IntelGaze(os.path.join(onnx_dir, 'gaze-estimation-adas-0002.onnx'))
+# The eye squares' side as the eyes cut them (SCALE times the corners' distance; 1.6, chosen held out by person on
+# lamp-9e5f's re-record; the demo's 1.8 before).
+SCALE = float(os.environ.get('SCALE', '1.6'))
+gaze = IntelGaze(os.path.join(onnx_dir, 'gaze-estimation-adas-0002.onnx'), scale=SCALE)
 eyes_net = ort.InferenceSession(os.path.join(onnx_dir, 'gaze_adas_eyes.onnx'), providers=['CPUExecutionProvider'])
 rng = np.random.default_rng(20261216)
 SIZES = (('a', 420), ('b', 290))

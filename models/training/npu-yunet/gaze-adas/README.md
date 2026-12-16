@@ -32,6 +32,20 @@ ETH-XGaze and MPIIFaceGaze training data are CC BY-NC-SA (non-commercial).
 - **Why int16.** It is about float and 3.3 MB. uint8 is half the size, but its error (about 1.3° at p95) moved 2
   samples in 140 across the line.
 
+**At the eyes' 1.6 squares.** The eyes cut each square 1.6 times the corners' distance across, not the demo's
+1.8. All 15 folds chose 1.6, held out by person, on lamp-9e5f's re-record; with the vote it read 86.4% against
+81.6%. The pinned int16 `one` was calibrated on 1.8 crops, so it was checked again on 140 held-out 1.6 crops
+(`SCALE=1.6 make_gaze_adas_sets.py`, `WORK=` a fresh folder):
+
+| Check | Gaze against float | Crossed the 15° line |
+|---|---|---|
+| The pinned int16, 1.8 calibration | p50 0.011°, p95 0.023°, max 0.042° | 0 of 140 |
+| A new int16, 1.6 calibration | p95 0.022° | 0 of 140 |
+| uint8, 1.6 calibration | p95 1.89° | 3 of 140 |
+
+The pinned int16 did not drift, so its pin stands. uint8 is further off at 1.6, which is one more reason to pin
+int16.
+
 **`eyes`** gives the eye features alone, with the rest of the network on the CPU from `gaze_adas_tail.npz`. It is
 kept for comparison.
 
