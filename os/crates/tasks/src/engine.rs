@@ -333,6 +333,22 @@ fn machine_of(task: &Task) -> &str {
         .map_or(&task.launch.target.machine_id, |on| &on.machine_id)
 }
 
+/// A dispatch state as `brain/events` names it.
+fn hand_over_of(state: DispatchState) -> pai_msgs::HandOver {
+    use pai_msgs::HandOver;
+    match state {
+        DispatchState::Prepared => HandOver::Prepared,
+        DispatchState::Queued => HandOver::Queued,
+        DispatchState::Attempting => HandOver::Attempting,
+        DispatchState::Accepted => HandOver::Accepted,
+        DispatchState::Pending => HandOver::Pending,
+        DispatchState::NotSent => HandOver::NotSent,
+        DispatchState::Uncertain => HandOver::Uncertain,
+        DispatchState::Cancelled => HandOver::Cancelled,
+        DispatchState::Invalidated => HandOver::Invalidated,
+    }
+}
+
 /// The engine a task is told as: its joined machine's target's (#5978),
 /// else its launch's.
 fn engine_of(task: &Task) -> EngineKind {
@@ -2116,6 +2132,28 @@ impl<P: Persistence> Engine<P> {
                     _ => "failed",
                 };
                 (task.id, (state, latest.map(|o| o.id)))
+            })
+            .collect()
+    }
+
+    /// Each task's hand-over and newest result kept, without a word, for
+    /// `brain/events` (#10724 step 2): pai-tasks publishes one whose
+    /// revision changed.
+    pub fn brain_events(&self) -> Vec<pai_msgs::BrainEvent> {
+        self.state
+            .tasks
+            .iter()
+            .map(|task| pai_msgs::BrainEvent {
+                store_id: self.state.store_id.clone(),
+                task: task.id,
+                engine: engine_of(task).bus_name(),
+                revision: task.updated.revision,
+                hand_over: hand_over_of(task.dispatch.state),
+                result: task.observations.last().map(|kept| pai_msgs::TaskResult {
+                    observation: kept.id,
+                    state: crate::progress::agent_state(&kept.data.state),
+                    answer_bytes: u32::try_from(kept.data.answer.len()).unwrap_or(u32::MAX),
+                }),
             })
             .collect()
     }

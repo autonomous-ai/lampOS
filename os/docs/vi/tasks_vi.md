@@ -6887,6 +6887,50 @@ mỗi dòng là một `event_json`, mọi chữ đều là chữ bịa ra. Test 
 database SQLite có các bảng của OpenClaw. Đây là bản tạm (placeholder) cho
 tới khi có dòng thật đã lược bớt. Chưa thử trên đèn.
 
+## Dữ liệu của brain trên bus (#10724, bước 1-2)
+
+Với `pai-tasks serve --progress` (bật trong unit sản phẩm), như
+`tasks/status`, có thêm hai topic mang dữ liệu của brain, chỉ có id, số và
+tên trong danh sách cố định, không bao giờ có lời của việc, của câu trả lời
+hay của lỗi gateway (quyết định của Lead trên #10724: không có lời trên
+topic của brain):
+
+- **`tasks/engines`** (`TaskEngines`, latest, bước 1): engine được chọn
+  (`default`, agent mặc định của đèn lúc này: lựa chọn của chủ trong app,
+  nếu không thì của bản build, như lần đọc gần nhất; vắng cho đến khi đọc được) và, với mỗi engine có
+  phiên trực tiếp trong pai-tasks (OpenClaw, Hermes, Codex, Claude Code,
+  theo thứ tự đó, chỉ những engine đã dựng phiên), sức khoẻ và độ sẵn sàng:
+  `ready`, và khi chưa sẵn sàng thì `why` (`not_ready`, `refused`, `lost`,
+  `timed_out`, `busy`, `resetting`, `other`: `pai_agent_gateway::Error`
+  của phiên thành một mã, `direct::not_ready_code`) và `since_unix_ms` (lúc bắt
+  đầu đổi agent, lúc thấy chưa sẵn sàng, hoặc lúc bắt đầu reset); cả hai
+  vắng trước lần nhìn đầu tiên. Đang đổi agent thì đọc là chưa sẵn sàng. Vòng
+  chính của pai-tasks đọc mỗi 250 ms (`ENGINES_LOOK_EVERY`,
+  `direct::engines_now`: trạng thái phiên trong bộ nhớ, và agent mặc định
+  như lần nhìn đổi agent đọc gần nhất, mỗi giây; không đọc file nào) và chỉ publish khi có thay đổi: một giá trị lúc
+  khởi động, rồi một cho mỗi thay đổi.
+- **`brain/events`** (`BrainEvent`, event, bước 2): với mỗi việc trong
+  store có revision thay đổi (trạng thái giao việc đổi, một kết quả được
+  giữ, hoặc bất cứ gì khác của nó đổi), một message: store, số của việc,
+  engine, revision của store lúc nó đổi, trạng thái giao việc (`prepared`
+  … `invalidated`) và kết quả mới nhất được giữ (`observation`,
+  `AgentState` của agent trong đó, và kích thước câu trả lời theo byte).
+  Mọi việc lúc pai-tasks khởi động, rồi một lần cho mỗi thay đổi
+  (`publish_brain_events`; cái publish lỗi được thử lại sau ít nhất 250 ms,
+  `ENGINES_LOOK_EVERY`). Giọng
+  nói đọc tin của nó ngay khi nhận mỗi message, thay cho lần đọc mỗi 10 giây
+  khi topic đang live (có publisher sống và subscription của giọng nói đang
+  đọc, nhìn mỗi giây); sau một lần đọc như vậy (hoặc lần đọc đầu tiên), nó còn đọc ở mỗi lượt 10 giây
+  trong 30 giây (`EVENT_FOLLOW`), để đọc lại một lần đọc bị lỗi hoặc một
+  thay đổi chạy đua với nó. Không có việc nào thay đổi thì không đọc gì.
+  Một message bus làm rơi của subscription này cũng đánh thức lần đọc.
+  Publisher mất (pai-tasks dừng hoặc đang khởi động lại) thì giọng nói đọc
+  ngay và quay lại đọc mỗi 10 giây. Lời vẫn nằm trên socket của phần tasks.
+- **Không kỹ năng nào được đọc:** cả hai topic nằm trong `NEVER_READ` của
+  `pai-skills` ([skills_vi.md](skills_vi.md)). Các engine và việc giao cho
+  chúng là trạng thái brain của chủ, và kỹ năng nào có lần chạy giao việc cho
+  brain sẽ bị chính lần giao việc và kết quả của nó trên `brain/events` đánh thức.
+
 ## Việc từ kit và lời báo của sản phẩm (#9419, TEAM-2)
 
 Bridge nhận `say` kiểu boolean JSON, mặc định false, cho `think/slow` và gửi
