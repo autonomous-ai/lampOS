@@ -13,6 +13,7 @@ use std::time::Duration;
 /// eyes not running.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct EyesNear {
+    /// Height of the near face divided by image height, from 0 to 1.
     pub size: f32,
 }
 

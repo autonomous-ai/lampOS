@@ -71,6 +71,8 @@ export declare const topics: {
   readonly body_unplug_request: Topic<"body/unplug_request", unknown>;
   /** body/unplug_state */
   readonly body_unplug_state: Topic<"body/unplug_state", unknown>;
+  /** A task handed to a brain changed (#10724 step 2, tasks.md): `store_id`, `task`, `engine`, the store's `revision` at its change, its `hand_over` (`HandOver`: `prepared`, `queued`, `attempting`, `acc`… */
+  readonly brain_events: Topic<"brain/events", BrainEvent>;
   /** The absolute path of the newest frame's file, its width, height and encoding, and when it was captured. */
   readonly camera_image: Topic<"camera/image", ImageRef>;
   /** The eyes' newest frame as a JPEG, made by the bridge from the eyes' frame file (never put on the bus). */
@@ -262,6 +264,8 @@ export declare const topics: {
   readonly speaker1_play: Topic<"speaker1/play", { audio: Audio; pcm_b64: string }>;
   /** Reserved. */
   readonly stop_heard: Topic<"stop/heard", StopHeard>;
+  /** The lamp's own engines' health and readiness and the engine choice (#10724 step 1, tasks.md): `default`, the lamp's default agent as last read (absent until one is read), and for each engine with a… */
+  readonly tasks_engines: Topic<"tasks/engines", TaskEngines>;
   /** How each piece of work handed over is going (tasks.md): the store, the run of the tasks part that counted the changes (counts begin again at each run), and for each task its engine, `AgentState`, s… */
   readonly tasks_status: Topic<"tasks/status", TaskStatus>;
   /** One step an agent took on a task handed over (#7267): the task's number (as `tasks/status` and `voice/decision` give it), its engine, the step's number from 1, or 0 for the task's prompt (#9211), w… */
@@ -502,6 +506,9 @@ export type BodyLimits = { joints: Array<JointLimits>; speed: number; accelerati
 /** Offsets in radians, not servo counts or absolute readback positions. */
 export type BodyOffsets = { base_yaw: number; shoulder: number; elbow: number; head_roll: number; head_pitch: number };
 
+/** A task handed to a brain changed (`brain/events`, #10724 step 2): its store revision moved (its hand-over, a new result kept, or anything else of it). */
+export type BrainEvent = { store_id: string; task: number; engine: string; revision: number; hand_over: HandOver; result?: TaskResult | null };
+
 export type ButtonControlState = { name: string; pressed: boolean; armed: boolean; held_us?: number | null; tier: HoldTier };
 
 /** What a call was to. */
@@ -598,6 +605,12 @@ export type EngineInstall = { state: string; version?: string | null; reason?: s
 /** The app's install of a missing agent (`update/engine_install`, #6240): pai-cloud asks `lamp-update serve` to install `engine` at its next round, past the install's own quiet-stretch and clock windo… */
 export type EngineInstallAsk = { engine: string };
 
+/** Why an engine's kept session is not ready, from a fixed list (pai-tasks' `pai_agent_gateway::Error`, #10724). */
+export type EngineNotReady = "not_ready" | "refused" | "lost" | "timed_out" | "busy" | "resetting" | "other";
+
+/** One engine of the lamp's own, as pai-tasks last looked at it. */
+export type EngineReadiness = { engine: string; ready: boolean; why?: EngineNotReady | null; since_unix_ms?: number | null };
+
 /** Evidence the voice has or lacks: `unknown` when nothing it saw says either way, never read as `no` or as a success (#8830). */
 export type Evidence = "yes" | "no" | "unknown";
 
@@ -681,6 +694,9 @@ export type Goals = { quiet_hours?: GoalWindow | null; focus?: Array<GoalWindow>
 
 /** Whether a hand is pushing the lamp now (`body/hand`), as the body feels it: a head or base joint that met resistance and is held where it gave way, for as long as it is held. */
 export type Hand = { pushed: boolean; since_us: number };
+
+/** Where a task's hand-over stands (pai-tasks' dispatch states). */
+export type HandOver = "prepared" | "queued" | "attempting" | "accepted" | "pending" | "not_sent" | "uncertain" | "cancelled" | "invalidated";
 
 /** Where a hand-over stands (`VoiceDecision::stage`). */
 export type HandStage = "prepared" | "started" | "declined";
@@ -1025,8 +1041,14 @@ export type SuddenSound = { peak_db: number; floor_db: number; loud_ms: number; 
 /** To whom the talking near the lamp is, as the voice's verdicts on its lines show it. */
 export type TalkingTo = "lamp" | "each_other" | "unknown";
 
+/** The lamp's own engines' health and readiness and the engine choice (`tasks/engines`, #10724 step 1): the lamp's default agent now and, for each engine with a session in pai-tasks, whether it is rea… */
+export type TaskEngines = { default?: string | null; engines: Array<EngineReadiness> };
+
 /** One task handed over, as its agent was last read. */
 export type TaskProgress = { task: number; engine: string; state: AgentState; working_s?: number | null; last_active_unix_ms?: number | null; read_unix_ms: number; changes: number; changed: boolean; new_share: number; signs: Array<Sign>; signs_seen: Array<Sign> };
+
+/** A task's newest result kept (an observation), without its words. */
+export type TaskResult = { observation: number; state: AgentState; answer_bytes: number };
 
 /** One task whose agent settled (`TaskStatus::settled`). */
 export type TaskSettled = { task: number; engine: string; state: AgentState; settled: boolean; at_unix_ms: number };
