@@ -8,14 +8,19 @@ its bridge which topics you can listen to and which services you can call.
 
 ## Set up
 
-In your project directory, install the release candidate from npm.
+The npm package is not published yet. Until it is, install from a clone of this repository.
+In your project directory:
 
 ```sh
-npm install @autonomous-ai/physical-ai@0.1.113-rc.3
+npm install /path/to/physical-ai/sdk/js
 ```
 
-To try a local checkout before publication, run
-`npm install /path/to/physical-ai/sdk/js` in your project directory.
+Import it as `@autonomous-ai/physical-ai`, as the examples below do. Once the package is
+published, this line does the same (today it answers 404):
+
+```sh
+npm install @autonomous-ai/physical-ai@0.1.113-rc.4
+```
 
 **With a robot**, enable its bridge. On the lamp, turn on **Connect SDK** in
 the app. Use the name on its label in place of the example address.
@@ -24,7 +29,8 @@ the app. Use the name on its label in place of the example address.
 export ROBOT=lamp-1a2b.local
 ```
 
-**With the simulator**, install the [Python kit](../README.md)
+**With the simulator**, which is a Python program, install the [Python kit](../README.md)
+(Python 3.10 or newer, `pip install physical-ai-sdk==0.1.113rc2`)
 and run `pai sim` in a separate terminal. Copy its `export ROBOT=…` line into
 the terminal where you run Node. Run `pai doctor` to check the connection or
 `pai mirror` to see the simulated lamp.

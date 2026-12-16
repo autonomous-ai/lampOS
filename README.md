@@ -40,10 +40,12 @@ Another Python package also installs a module named `pai`, so use separate envir
 command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh
 . "$HOME/.local/bin/env" 2>/dev/null || true
 uv venv --seed --python 3.12 .venv && . .venv/bin/activate
-pip install physical-ai-sdk==0.1.113rc3
+pip install physical-ai-sdk==0.1.113rc4
 ```
 
 This installs release candidate 3 from PyPI. To test an unreleased checkout, use `pip install ./sdk/python` from the repository root.
+
+**JavaScript?** The npm package is not published yet: from a clone, run `npm install /path/to/physical-ai/sdk/js` in your project, and see [JavaScript setup](sdk/js/README.md#set-up). Its simulator needs the Python kit above.
 
 Other ways to get Python 3.10+: [Python setup](sdk/guide/python-setup.md).
 
