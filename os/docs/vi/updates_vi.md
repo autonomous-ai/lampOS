@@ -343,3 +343,9 @@ mục tìm kiếm và cài đặt chung. Vẫn kiểm tra sự hiện diện và
 của cơ sở dữ liệu, dữ liệu từng người, các tầng, liên kết khuôn mặt và
 tình trạng thực của sản phẩm. Bản sao lưu, bước sao chép, xác nhận và
 khôi phục vẫn phải khớp từng byte.
+
+Với 8474 (mức 8, 42 tệp unit tĩnh) và 9980 (mức 10, 43 tệp), cũng chạy
+`preflight` trước khi tự nâng cấp. Máy thử xác định unit thiếu từ danh sách
+đã chốt, chỉ thêm liên kết kích hoạt cho unit mới mà trình cài đặt bật,
+từ chối xung đột và giữ trạng thái bật trước đó. Slice cha vẫn là tệp
+thật. Ghi riêng kết quả tự nâng cấp và kết quả chuyển bản sản phẩm.

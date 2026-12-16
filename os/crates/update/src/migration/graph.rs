@@ -131,26 +131,30 @@ impl<'a> Graph<'a> {
         })
     }
 
-    /// A verified older baseline predates this whole service. There is no
+    /// A verified older baseline predates this whole unit. There is no
     /// original to retire. Publish the alias and WantedBy link only into
     /// vacant slots, and withdraw both on restore. Never infer this from a
     /// missing file alone: replay needs the same baseline decision.
-    pub fn adding_service(mut self, old: &str) -> Result<Self, String> {
+    pub fn adding_unit(mut self, old: &str) -> Result<Self, String> {
         let new = self
             .actions
             .iter()
             .find_map(|(name, action)| match action {
-                Action::Link(target) if name == old && name.ends_with(".service") => {
-                    Some(target.clone())
-                }
+                Action::Link(target) if name == old => Some(target.clone()),
                 _ => None,
             })
             .ok_or(BAD)?;
-        if !self.actions.iter().any(|(name,action)| matches!(action,Action::File(text) if name==&new && text.lines().any(|s|s=="WantedBy=pai.target"))) {
-            return Err(BAD.into())
-        }
-        let wanted = format!("pai.target.wants/{new}");
-        if self.actions.iter().any(|(name, _)| name == &wanted) {
+        let text = self
+            .actions
+            .iter()
+            .find_map(|(name, action)| match action {
+                Action::File(text) if name == &new => Some(*text),
+                _ => None,
+            })
+            .ok_or(BAD)?;
+        if self.actions.iter().any(|(path, action)| {
+            matches!(action, Action::Save) && path.ends_with(&format!("/{old}"))
+        }) {
             return Err(BAD.into());
         }
         let index = self
@@ -159,10 +163,26 @@ impl<'a> Graph<'a> {
             .position(|(name, a)| name == old && matches!(a, Action::Save))
             .ok_or(BAD)?;
         self.actions.remove(index);
-        self.actions.insert(
-            self.actions.len() - 1,
-            (wanted, Action::Link(format!("../{new}"))),
-        );
+        if crate::install::enabled().contains(&new) {
+            // Graph::new validated each WantedBy component. Never activate
+            // a template or a dependency-only service.
+            let mut targets = text
+                .lines()
+                .filter_map(|s| s.trim().strip_prefix("WantedBy="))
+                .flat_map(str::split_whitespace)
+                .peekable();
+            targets.peek().ok_or(BAD)?;
+            for target in targets {
+                let wanted = format!("{target}.wants/{new}");
+                if self.actions.iter().any(|(name, _)| name == &wanted) {
+                    return Err(BAD.into());
+                }
+                self.actions.insert(
+                    self.actions.len() - 1,
+                    (wanted, Action::Link(format!("../{new}"))),
+                );
+            }
+        }
         Ok(self)
     }
 
@@ -481,7 +501,7 @@ mod tests {
         for absent in [true, false] {
             let (_tmp, graph, mut approved, dir) = fixture();
             let old = "lamp-control.service";
-            let graph = graph.adding_service(old).unwrap();
+            let graph = graph.adding_unit(old).unwrap();
             approved.remove(old);
             let mut manager = Manager::default();
             if !absent {

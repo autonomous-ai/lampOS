@@ -72,14 +72,15 @@ fn baseline_graph(
     root: &Path,
     old: &Baseline,
 ) -> Result<pai_update::migration::graph::Graph<'static>, String> {
-    let graph = catalog::graph(root, old.candidate.sequence, &old.enabled, &[])?;
-    if old
-        .state
-        .installed
-        .as_ref()
-        .is_some_and(|b| b.sequence == 17946)
-    {
-        return graph.adding_service("lamp-phonon.service");
+    let mut graph = catalog::graph(root, old.candidate.sequence, &old.enabled, &[])?;
+    for unit in settings::additions(
+        old.state
+            .installed
+            .as_ref()
+            .ok_or("missing baseline")?
+            .sequence,
+    ) {
+        graph = graph.adding_unit(unit)?;
     }
     Ok(graph)
 }

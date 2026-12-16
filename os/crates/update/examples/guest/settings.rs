@@ -83,7 +83,7 @@ pub fn install(
     if state
         .previous
         .as_ref()
-        .is_some_and(|b| matches!(b.sequence, 17946 | 20631))
+        .is_some_and(|b| matches!(b.sequence, 8474 | 9980 | 17946 | 20631))
     {
         legacy_profile(root)?;
     }
@@ -173,6 +173,16 @@ pub fn originals(
 ) -> Result<std::collections::BTreeMap<String, String>, String> {
     let build = state.installed.as_ref().ok_or("missing baseline")?;
     let (pins, commit, digest) = match build.sequence {
+        8474 => (
+            include_str!("8474.txt"),
+            "2fc9e6a82452a9c27b89d0b97ddd386512fbddb9",
+            "b935019babe8244897ffa99a41b77288b84ecd3785594d18284d9198c1c3d549",
+        ),
+        9980 => (
+            include_str!("9980.txt"),
+            "2e6f1a8f0532a1dbeb52cc6aa3597241dbd324fb",
+            "7ce3fd117eac635bcf9b51d41baf337ef88a7fc83889d57f536c614ddeb4266d",
+        ),
         17946 => (
             include_str!("17946.txt"),
             "c3f1ad57a64e26f056f921209cc11ee6d87ab156",
@@ -251,4 +261,33 @@ fn team_image_requires_a_complete_pinned_inventory_and_no_partial_profile() {
     put(partial.path(), "/etc/lampOS/ROBOT.md", b"old").unwrap();
     assert!(legacy_profile(partial.path()).is_err());
     assert!(!partial.path().join("etc/pai").exists());
+}
+
+// Compute the gap from the compiled release inventories, never from the
+// presence or absence of files on the guest. Slice parents stay real.
+pub fn additions(sequence: u64) -> Vec<&'static str> {
+    let pins = match sequence {
+        8474 => include_str!("8474.txt"),
+        9980 => include_str!("9980.txt"),
+        17946 => include_str!("17946.txt"),
+        _ => return Vec::new(),
+    };
+    let names = |text: &'static str| text.lines().map(|line| line.split_once(' ').unwrap().0);
+    let old: std::collections::BTreeSet<_> = names(pins).collect();
+    names(include_str!("20631.txt"))
+        .filter(|name| !name.ends_with(".slice") && !old.contains(name))
+        .collect()
+}
+
+#[test]
+fn only_the_pinned_gap_gets_new_activation_links() {
+    for (sequence, count) in [(8474, 18), (9980, 17), (17946, 1), (20631, 0)] {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut graph = pai_update::migration::catalog::graph(tmp.path(), 21436, &[], &[]).unwrap();
+        let missing = additions(sequence);
+        assert_eq!(missing.len(), count);
+        for unit in missing {
+            graph = graph.adding_unit(unit).unwrap();
+        }
+    }
 }
