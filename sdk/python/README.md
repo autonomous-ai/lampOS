@@ -1,6 +1,6 @@
 # The Python library
 
-`import pai`: [Set up](../README.md#1-set-up), with a lamp or a simulated one.
+`import pai`: [Set up](https://github.com/autonomous-ai/physical-ai/blob/main/sdk/README.md#1-set-up), with a lamp or a simulated one.
 
 ## A first program
 

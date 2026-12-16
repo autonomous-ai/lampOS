@@ -159,9 +159,9 @@ def test_a_frame_past_a_joints_reach_is_a_warning(bridge, conn, caplog):
         assert conn.move([[0, 0, 0, 0, 0], [20, 0, 15, 0, 0], [-3, 0, -50, 40, 0], [0, 0, 0, 0, 0]], wait=False) == {"sent": True}
     said = [record.getMessage() for record in caplog.records]
     assert said == [
-        "lamp: frame 1 asks head_pitch for 20.0° up, past its reach on this robot (1.3° down to 13.2° up from standing): it goes only as far as it reaches",
-        "lamp: frame 2 asks base_yaw for 50.0° left, past its reach on this robot (42.2° left to 42.2° right from standing): it goes only as far as it reaches",
-        "lamp: frame 2 asks shoulder for +40.0°, past its reach on this robot (-89.0° to +36.9° from standing): it goes only as far as it reaches",
+        "pai: frame 1 asks head_pitch for 20.0° up, past its reach on this robot (1.3° down to 13.2° up from standing): it goes only as far as it reaches",
+        "pai: frame 2 asks base_yaw for 50.0° left, past its reach on this robot (42.2° left to 42.2° right from standing): it goes only as far as it reaches",
+        "pai: frame 2 asks shoulder for +40.0°, past its reach on this robot (-89.0° to +36.9° from standing): it goes only as far as it reaches",
     ]
     caplog.clear()
     with caplog.at_level(logging.WARNING, logger="pai"):
@@ -209,7 +209,7 @@ def test_a_program_sending_many_move_names_is_told(bridge, conn, caplog):
             conn.move(LOOK, name="look-0", wait=False)  # a name again is no new one
     said = [record.getMessage() for record in caplog.records]
     assert said == [
-        "lamp: this program has sent moves of 9 names; the body keeps 64 at most, each until it restarts, and drops a "
+        "pai: this program has sent moves of 9 names; the body keeps 64 at most, each until it restarts, and drops a "
         "new one past that: a move's name is like a file name: reuse it; changing the frames under the same name "
         "replaces the move"
     ]
@@ -565,7 +565,7 @@ def test_a_frame_past_a_joints_move_reach_is_refused_before_it_is_sent(bridge, c
     with caplog.at_level(logging.WARNING, logger="pai"):
         assert conn.move([[0] * 5, [15, 0, 20, 0, 0], [0] * 5], step_ms=750) == {"name": "move", "state": "over"}
     assert [record.getMessage() for record in caplog.records] == [
-        "lamp: frame 1 asks head_pitch for 15.0° up, past its reach on this robot (1.3° down to 13.2° up from standing): "
+        "pai: frame 1 asks head_pitch for 15.0° up, past its reach on this robot (1.3° down to 13.2° up from standing): "
         "it goes only as far as it reaches"
     ]
 

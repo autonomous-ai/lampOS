@@ -130,10 +130,7 @@ def test_doctor_compares_this_library_with_the_lamps_and_says_how_to_upgrade(cap
         older.close()
     assert code == 1
     assert f"FAIL  physical-ai-sdk {pai.__version__} here is older than your robot's 0.1.999" in out
-    assert (  # the robot's own version, from GitHub's release of it: the one install line
-        "      fix: pip install https://github.com/autonomous-ai/physical-ai/releases/download/physical-ai-sdk-0.1.999/"
-        "physical_ai_sdk-0.1.999-py3-none-any.whl"
-    ) in out
+    assert "      fix: pip install physical-ai-sdk==0.1.999" in out
     page = '<a href="/pip/physical_ai_sdk-0.1.1-py3-none-any.whl#sha256=00">physical_ai_sdk-0.1.1-py3-none-any.whl</a>'
     serving = FakeBridge(fast=True, pip_page=page)
     try:
@@ -1310,3 +1307,12 @@ def test_lm_with_no_command_lists_them(capsys, given):
         cli.main(given)
     err = capsys.readouterr().err
     assert raised.value.code == 2 and "\n    hello " in err and "pai: name a command from the list" in err, err
+
+
+def test_virtual_lamp_program_refusal_points_to_the_kit_simulator():
+    for service in ("apps/deploy", "apps/stop"):
+        message = cli._in_lm_words(
+            f"{service} failed: /dev/null/off: this virtual lamp deploys no programs; run yours with LAMP set"
+        )
+        assert "pai sim" in message and "export ROBOT" in message
+        assert "/dev/null" not in message and "LAMP" not in message

@@ -26,6 +26,12 @@ kit needs: see [Publish your app](../os/crates/tasks/script-helper/README.md#pub
 | `say` for think fast and think slow | 0.1.48 |
 | `pai deploy` takes the library along to an older lamp | 0.1.46 |
 
+## 0.1.113rc3 · release candidate 3
+
+- `pai skill push` explains how to check readiness. The kit simulator says when a pushed skill is stored but cannot run.
+- The CLI explains how to deploy programs when using the older full virtual lamp. Topic warnings use `pai`, and `pai doctor` suggests the pinned PyPI install.
+- The Python package includes its project description and the updated robot catalog.
+
 ## 0.1.113rc2 · release candidate 2
 
 - Install `physical-ai-sdk`. The command and Python import both stay `pai`.
