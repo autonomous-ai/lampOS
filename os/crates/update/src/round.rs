@@ -1492,14 +1492,16 @@ impl Run<'_, '_> {
         installed: &[Installed],
         carried: &BTreeMap<String, String>,
     ) -> Result<Option<Placing>, Outcome> {
-        let Some(part) = installed
-            .iter()
-            .find(|part| part.program.binary == SKILLS_BINARY)
-        else {
+        let Some(part) = installed.iter().find(|part| {
+            matches!(
+                part.program.binary.as_str(),
+                SKILLS_BINARY | PRODUCT_SKILLS_BINARY
+            )
+        }) else {
             return Ok(None);
         };
         let unit = carried.get(&part.unit).unwrap_or(&part.text);
-        if skills_dir(unit) != product_skills::FOLDER {
+        if skills_dir(unit, &part.program.builds) != product_skills::FOLDER {
             return Ok(None);
         }
         let Some(file) = manifest
@@ -2476,17 +2478,19 @@ impl Run<'_, '_> {
                 let installed = installed_units(self.config).map_err(|error| {
                     Outcome::Failed(format!("the units cannot be read: {error}"))
                 })?;
-                let Some(part) = installed
-                    .into_iter()
-                    .find(|part| part.program.binary == SKILLS_BINARY)
-                else {
+                let Some(part) = installed.into_iter().find(|part| {
+                    matches!(
+                        part.program.binary.as_str(),
+                        SKILLS_BINARY | PRODUCT_SKILLS_BINARY
+                    )
+                }) else {
                     return Ok(());
                 };
                 (part.program.folder(), part.program.folder(), part.text)
             }
             None => return Ok(()),
         };
-        let dir = skills_dir(&unit);
+        let dir = skills_dir(&unit, &new_folder);
         let folder = self.config.on(&dir);
         let staged = self.records.folder().join(STAGED);
         let judged = match placing {
@@ -2520,7 +2524,7 @@ impl Run<'_, '_> {
         old_folder: &str,
         new_folder: &str,
     ) -> Result<(), Outcome> {
-        let binary = |build: &str| self.config.on(build).join(SKILLS_BINARY);
+        let binary = |build: &str| self.config.on(build).join(skills_binary(build));
         let after = match list_skills(&binary(new_folder), judged) {
             Ok(Some(refused)) => refused,
             // Older than `list`, so older than its checks (both came with
@@ -2528,8 +2532,9 @@ impl Run<'_, '_> {
             Ok(None) => return Ok(()),
             Err(why) => {
                 return Err(Outcome::Failed(format!(
-                    "build {}'s lamp-skills cannot list {dir}: {why}; nothing is switched",
-                    manifest.sequence
+                    "build {}'s {} cannot list {dir}: {why}; nothing is switched",
+                    manifest.sequence,
+                    skills_binary(new_folder)
                 )));
             }
         };
@@ -5282,6 +5287,18 @@ fn add_units(
 /// The skills part, and its binary.
 const SKILLS_PART: &str = "skills";
 const SKILLS_BINARY: &str = "lamp-skills";
+const PRODUCT_SKILLS_BINARY: &str = "pai-skills";
+
+// unit::command validates the binary prefix against the install root.
+// Never fall back to the other generation when the signed file is absent.
+fn skills_binary(folder: &str) -> &'static str {
+    if folder.starts_with(unit::RENAMED) {
+        PRODUCT_SKILLS_BINARY
+    } else {
+        SKILLS_BINARY
+    }
+}
+
 /// Where lamp-skills reads its skills when its unit gives no `--dir`.
 const SKILLS_DIR: &str = "/var/lib/lampOS/skills";
 /// The skills folder as a round would leave it, judged before anything is
@@ -5291,7 +5308,7 @@ const STAGED: &str = "skills-staged";
 const LIST_WITHIN: Duration = Duration::from_secs(30);
 
 /// The folder a lamp-skills unit reads: its `ExecStart=`'s `--dir`.
-fn skills_dir(unit: &str) -> String {
+fn skills_dir(unit: &str, builds: &str) -> String {
     unit.lines()
         .find_map(|line| line.trim().strip_prefix("ExecStart="))
         .and_then(|exec| {
@@ -5299,7 +5316,14 @@ fn skills_dir(unit: &str) -> String {
             words.find(|word| *word == "--dir")?;
             words.next().map(str::to_owned)
         })
-        .unwrap_or_else(|| SKILLS_DIR.to_owned())
+        .unwrap_or_else(|| {
+            if builds.starts_with(unit::RENAMED) {
+                product_skills::FOLDER
+            } else {
+                SKILLS_DIR
+            }
+            .to_owned()
+        })
 }
 
 /// Shared with lamp-skills list --refusals. Free text never exempts a skill.
