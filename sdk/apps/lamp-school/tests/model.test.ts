@@ -46,7 +46,7 @@ test('the model the page was built against is named by its size and SHA-256', ()
   assert.match(MODEL.sha256, /^[0-9a-f]{64}$/);
   assert.ok(MODEL.bytes > 1_000_000);
   // (a fixed commit, never a branch: what is fetched cannot change under the page)
-  assert.match(MODEL.url, /^https:\/\/media\.githubusercontent\.com\/media\/autonomous-ai\/lampOS\/[0-9a-f]{40}\/robots\/lamp\/hardware\/cad\/glb\/lamp\.glb$/);
+  assert.match(MODEL.url, /^https:\/\/media\.githubusercontent\.com\/media\/autonomous-ai\/physical-ai\/[0-9a-f]{40}\/robots\/lamp\/hardware\/cad\/glb\/lamp\.glb$/);
 });
 
 test('a file is the model only with its size and its SHA-256', async () => {

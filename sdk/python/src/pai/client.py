@@ -2625,7 +2625,8 @@ def app_files(path: str | os.PathLike[str], entry: str | None = None) -> tuple[d
         if "app.json" in found and any(each.startswith("src/") for each in found):
             raise ValueError(
                 f"{str(path)!r} is an app's folder (app.json and src/), and deploy takes programs. "
-                f"An app goes on your robot with the SDK's command: lamp app push {path}"
+                f"The simulator (pai sim) runs no apps. An app goes on your robot with the SDK's command: lamp app push {path}; "
+                "to try it with no robot, run it against lampos.testing.FakeLamp (the apps guide)"
             )
         raise ValueError(f"{entry!r} isn't among the program's files: say which to run (entry=, or pai deploy --entry)")
     files: dict[str, str] = {}
