@@ -73,9 +73,8 @@ pub const SETTLE_BYTES: usize = MAX_INPUT_BYTES / 4;
 /// `LAMP_MEMORY_NIGHTLY_PATTERNS` on, for the owner): a prepare's
 /// `existing` also lists this many of the person's live patterns at most,
 /// most recently used first, so a later night can cite one; and a pattern
-/// seen again grows to this many sources at most ([`Apply::grow`]).
+/// seen again grows ([`Apply::grow`]).
 pub const KNOWN_PATTERNS: usize = 16;
-pub const GROWN_CITES: u64 = 16;
 /// The kinds that fade: an episode, a feeling or a pattern is a day's
 /// detail, not a lasting fact, so it ages out unused and gives way at
 /// [`MAX_ITEMS`] (the Reviewer-lead's P2 on #5097). Facts, profile lines
@@ -749,11 +748,11 @@ impl Apply<'_> {
     /// `lamp_words`); and the pattern's own text, re-checked now, names no
     /// health, medicine or money ([`private`], unless every record is a
     /// kept thing) and no other person ([`sensitive_text`]), else
-    /// `private_kind`. Then the records' day joins its `detail.days`, it is
-    /// used `now`, and each record becomes its source while that keeps it
-    /// within [`GROWN_CITES`]; past it the day is still added (so the quiet
-    /// clock moves while the habit goes on), with no new source. Its day
-    /// already there, it is only used now (`restates`). The cites are not
+    /// `private_kind`. Then each record becomes its source, always (no cap:
+    /// live sources are bounded by the cited records of the person's own
+    /// days, which expire at 30 days), it is used `now`, and the records'
+    /// day joins its `detail.days`; that day already there, the answer is
+    /// `restates`. The cites are not
     /// checked for relatedness (no word matching, #10529): an unrelated own
     /// record cited with it still adds its day.
     /// A forget of any record it gained takes it ([`with_doomed`]). `None`:
@@ -803,10 +802,10 @@ impl Apply<'_> {
             return Ok(Some(Err(reason)));
         }
         let rid = self.sources[&pattern].rid;
-        let (detail, held): (String, u64) = tx.query_row(
-            "SELECT detail,(SELECT count(*) FROM sources WHERE child=?1) FROM nightly_items WHERE rid=?1",
+        let detail: String = tx.query_row(
+            "SELECT detail FROM nightly_items WHERE rid=?1",
             [rid],
-            |r| Ok((r.get(0)?, r.get(1)?)),
+            |r| r.get(0),
         )?;
         tx.execute(
             "UPDATE entries SET used_unix_ms=max(used_unix_ms,?2) WHERE rid=?1",
@@ -819,20 +818,18 @@ impl Apply<'_> {
             .flatten()
             .filter_map(|day| day.as_str().map(str::to_owned))
             .collect();
+        // Every cited record is linked, always, so a forget of any of them
+        // takes the pattern; a replay of the same night adds nothing twice.
+        for record in &records {
+            tx.execute(
+                "INSERT OR IGNORE INTO sources(child,parent) VALUES(?1,?2)",
+                params![rid, self.sources[record].rid],
+            )?;
+        }
         let day = &self.sources[&records[0]].day;
-        if days.contains(day) {
+        if !days.insert(day.clone()) {
             return Ok(Some(Err("restates")));
         }
-        if held + records.len() as u64 <= GROWN_CITES {
-            for record in &records {
-                // A replay of the same night adds nothing twice.
-                tx.execute(
-                    "INSERT OR IGNORE INTO sources(child,parent) VALUES(?1,?2)",
-                    params![rid, self.sources[record].rid],
-                )?;
-            }
-        }
-        days.insert(day.clone());
         detail["days"] = json!(days);
         tx.execute(
             "UPDATE nightly_items SET detail=?2 WHERE rid=?1",
@@ -1003,7 +1000,9 @@ fn overlaps_existing(
 /// The person's current profile lines and newest facts, episodes and
 /// ahead items, for a prepare.
 /// With `knowledge` (#9425), then their live patterns, at most
-/// [`KNOWN_PATTERNS`], each with its `days`.
+/// [`KNOWN_PATTERNS`], each with its `days` as a count and its newest day
+/// as `last`: a habit seen every night for a year would otherwise list
+/// some 365 days and crowd the day's records out of [`MAX_INPUT_BYTES`].
 fn existing(db: &rusqlite::Connection, person: &Person, knowledge: bool) -> Result<Vec<Value>> {
     let mut statement = db.prepare(
         "SELECT e.id,n.kind,e.day,e.text,n.detail FROM entries e JOIN nightly_items n ON n.rid=e.rid WHERE e.person=?1 AND e.active=1 AND ((n.kind='profile') OR (n.kind IN ('fact','episode','ahead') AND e.rid IN (SELECT e2.rid FROM entries e2 JOIN nightly_items n2 ON n2.rid=e2.rid WHERE e2.person=?1 AND e2.active=1 AND n2.kind IN ('fact','episode','ahead') ORDER BY e2.at_unix_ms DESC,e2.id DESC LIMIT ?2))) ORDER BY CASE n.kind WHEN 'profile' THEN 0 ELSE 1 END,e.id",
@@ -1031,7 +1030,22 @@ fn existing(db: &rusqlite::Connection, person: &Person, knowledge: bool) -> Resu
     }
     Ok(rows
         .into_iter()
-        .map(|(id, kind, day, text, detail)| told(id, &kind, &day, &text, &detail))
+        .map(|(id, kind, day, text, detail)| {
+            let mut item = told(id, &kind, &day, &text, &detail);
+            if kind == "pattern"
+                && let Some(days) = item["days"].as_array()
+            {
+                let last = days
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .max()
+                    .map(str::to_owned);
+                let count = days.len();
+                item["days"] = json!(count);
+                item["last"] = json!(last);
+            }
+            item
+        })
         .collect())
 }
 
@@ -3578,7 +3592,8 @@ mod tests {
         let fifth = s.say(at + 1, "Jazz again tonight.", "Sure.");
         let on = kprepare(&mut s, MAI, at, true);
         let told = listed(&on, pattern).expect("listed");
-        assert_eq!(told["days"], json!(start), "{told}");
+        assert_eq!(told["days"], 2, "{told}");
+        assert_eq!(told["last"], json!(day_of(NOW - 14 * DAY_MS)), "{told}");
         assert!(told.get("quotes").is_none(), "{told}");
         // Only a cite of the pattern plus records of this job grows it: no
         // record, an item (the fact), another day's record are refused;
@@ -3811,20 +3826,21 @@ mod tests {
         opened["snapshot"]["note"].as_str().unwrap().contains(JAZZ)
     }
 
-    /// Past `GROWN_CITES` a night that sees the habit still adds its day,
-    /// with no new source, so the quiet clock keeps moving and a habit
-    /// that goes on is still told 28 days after its last night.
+    /// No cap: every night's cited records are linked past 16 sources, and
+    /// a forget of one record of the latest night takes the habit.
     #[test]
-    fn past_sixteen_sources_a_seen_day_still_counts_and_the_habit_stays_told() {
-        let mut s = Scratch::new("grow-cap");
+    fn a_habit_past_sixteen_sources_keeps_linking_and_a_late_forget_takes_it() {
+        let mut s = Scratch::new("grow-many");
         let (_, _, pattern) = habit(&mut s, MAI);
         let mut days = vec![day_of(NOW - 21 * DAY_MS), day_of(NOW - 14 * DAY_MS)];
         let mut sources = 2;
+        let mut last = 0;
         for back in [10, 9, 8] {
             let at = NOW - back * DAY_MS;
             let mut cites: Vec<u64> = (0..7)
                 .map(|i| s.say(at + i, "Home now, jazz please.", "Sure."))
                 .collect();
+            last = cites[3];
             cites.push(pattern);
             let input = kprepare(&mut s, MAI, at, true);
             let got = papply(
@@ -3836,15 +3852,12 @@ mod tests {
             );
             assert_eq!(got["accepted"]["pattern"], 1, "{got}");
             days.push(day_of(at));
-            if sources + 7 <= GROWN_CITES {
-                sources += 7;
-            }
+            sources += 7;
             assert_eq!(grown(&s, MAI, pattern), (sources, days.clone()), "{back}");
         }
-        assert_eq!(sources, GROWN_CITES, "the third night reached the cap");
-        let quiet = u64::from(crate::days::HABIT_QUIET_DAYS);
-        assert!(tells(&mut s, MAI, NOW + (quiet - 8) * DAY_MS));
-        assert!(!tells(&mut s, MAI, NOW + (quiet - 7) * DAY_MS));
+        assert!(sources > 16, "{sources}");
+        s.ask(json!({"op":"forget","person":MAI,"id":last}), NOW);
+        assert_ne!(s.active(pattern), Some(true));
     }
 
     /// The reason for growing: a pattern's first exchanges expire at 30

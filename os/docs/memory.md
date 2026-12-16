@@ -1936,7 +1936,8 @@ owner, none). A habit's evidence builds up night after night, in the same
 nightly call (no call or token added). The owner's day prepare is sent
 `knowledge:true`, so `existing` also lists up to 16 of their live
 patterns (`nightly::KNOWN_PATTERNS`, most recently used first, each with
-its `days`), and the prompt adds `nightly_prompt::KNOWLEDGE_RULE`: a
+its `days` as a count and its newest day as `last`, so a long habit's day
+list never crowds the records out of the 64 KiB input), and the prompt adds `nightly_prompt::KNOWLEDGE_RULE`: a
 pattern shown again is given again citing its id and this day's record ids.
 
 The grow check in `nightly_apply` is structural only, with no word
@@ -1948,15 +1949,20 @@ the pattern's own text, re-checked at each grow, names no health,
 medicine or money (`nightly::private`, unless every record is a kept
 thing) and no other person (`sensitive::sensitive_text`), else
 `private_kind`; two live patterns cited in one item is `shape`, and with
-patterns off every item is `off`. Then the day joins its `detail.days`, it
-is used now, and each cited record becomes the pattern's source
-(`INSERT OR IGNORE`) while it stays within 16 sources
-(`nightly::GROWN_CITES`); past that the day is still added with no new
-source, so the 28-day quiet clock keeps moving while the habit goes on (a
-forget of that day's records then does not take the pattern, since no link
-was made; one of an earlier linked day still does). It
-counts as an accepted pattern with its own id. Its day already there, it is
-only used now (`restates`). Known limit: the cites are not checked for
+patterns off every item is `off`. Then every cited record becomes the
+pattern's source (`INSERT OR IGNORE`), always, with no cap, so a forget of
+any record of any day it counted takes it; it is used now and the day joins
+its `detail.days`. It counts as an accepted pattern with its own id. Its
+day already there, the records are still linked and the answer is
+`restates`. What bounds the sources is what already bounds the records:
+only the person's own records of the job's day are linked (7 an item, at
+most a batch's 128), and exchanges expire at 30 days with their links, so
+a habit holds at most the cited records of its last 30 days (about 210 at
+one item of 7 a night; kept things, which never expire, are the person's
+own and few). The queries that read a pattern's sources go by
+`sources`' primary key (`child`) or its `sources_parent` index: the note's
+count (`days::note_habits`), the forget walk (`nightly::with_doomed`) and
+the fade check; a prepare's `existing` reads none. Known limit: the cites are not checked for
 relatedness (no word matching, #10529), so an unrelated own record of the
 day cited with the pattern adds that day and keeps the habit told.
 It is never written again as a new row, and a cite of another person's
@@ -1978,7 +1984,7 @@ ship together. Tests: `nightly::tests::a_live_pattern_grows_only_from_a_cited_re
 `a_pattern_grows_only_from_its_own_persons_lines`,
 `a_forgotten_record_adds_no_day`,
 `a_quiet_habit_is_not_told_and_comes_back_when_seen_again`,
-`past_sixteen_sources_a_seen_day_still_counts_and_the_habit_stays_told`,
+`a_habit_past_sixteen_sources_keeps_linking_and_a_late_forget_takes_it`,
 `grown_sources_keep_a_habit_told_after_its_first_exchanges_expire`,
 `with_patterns_off_nothing_is_listed_or_grows`; the voice's
 `nightly_tests::knowledge_goes_only_to_the_owners_day_with_patterns_on`.

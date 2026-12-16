@@ -2673,7 +2673,7 @@ bị bỏ và đếm theo lý do, mục tốt được ghi.
   vi quy tắc là `bad_person`. Công việc chỉ giữ id, không giữ chữ. Với
   `knowledge:true` (#9425, voice gửi khi bật `LAMP_MEMORY_NIGHTLY_PATTERNS`,
   chỉ cho ngày của chủ nhân), `existing` có thêm tối đa 16 mẫu lặp lại còn
-  hiệu lực của người đó (`nightly::KNOWN_PATTERNS`), mỗi mẫu kèm `days`;
+  hiệu lực của người đó (`nightly::KNOWN_PATTERNS`), mỗi mẫu kèm `days` là số ngày và `last` là ngày gần nhất;
   memory cũ trả `bad_request`.
 - `nightly_apply {person, job, proposal, patterns?, feelings?}`: từng mục
   được kiểm tra riêng; câu trả lời đếm `accepted`, `dropped` theo loại và
@@ -2685,8 +2685,9 @@ bị bỏ và đếm theo lý do, mục tốt được ghi.
   người khác; mỗi bản ghi thành nguồn của nó và ngày đó vào `days`. Bị từ
   chối thì bỏ với `shape` (dẫn hai mẫu), `days`, `unknown_source`,
   `forgotten`, `lamp_words` hoặc `private_kind` (tắt patterns: `off`); ngày
-  đã có rồi thì `restates`. Quá 16 nguồn thì ngày vẫn được thêm, không thêm
-  nguồn. Trích dẫn không được kiểm tra có liên quan hay không (không so từ,
+  đã có rồi thì `restates`. Mọi bản ghi được dẫn luôn được nối làm nguồn
+  (không giới hạn), nên quên bất kỳ bản ghi nào trong số đó thì mẫu đi theo.
+  Trích dẫn không được kiểm tra có liên quan hay không (không so từ,
   #10529): một bản ghi không liên quan của chính người đó dẫn cùng mẫu vẫn
   giữ cho thói quen được kể.
 - `nightly_pending {days_back}` (#9396): chỉ đọc; trả `pending:[{person,day}]`,
