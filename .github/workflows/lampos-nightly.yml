@@ -14,6 +14,9 @@ on:
 permissions:
   actions: write
 
+env:
+  LAMPOS_BASE_BRANCH: ${{ github.event.repository.default_branch }}
+
 jobs:
   start:
     runs-on: ubuntu-latest
@@ -22,4 +25,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh workflow run lampos-arm64.yml --ref lamp-voice -f full=true
+        run: gh workflow run lampos-arm64.yml --ref "$LAMPOS_BASE_BRANCH" -f full=true

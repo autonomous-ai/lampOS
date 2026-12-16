@@ -1506,7 +1506,7 @@ skills:
         ] {
             let merged = merge_config(text, 7741).unwrap();
             assert!(merged.starts_with(text), "{merged}");
-            assert_eq!(merged.matches("os/skills").count(), 1, "{merged}");
+            assert_eq!(merged.matches("lampOS/skills").count(), 1, "{merged}");
         }
     }
 

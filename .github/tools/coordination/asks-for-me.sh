@@ -21,7 +21,7 @@ fi
 now=$(date +%s)
 print "asks since $since"
 for i in 3997 $COORD_QUEUE_ISSUES 1711; do
-  gh api "repos/autonomous-ai/lampOS/issues/$i/comments?since=$since&per_page=100" --paginate \
+  gh api "repos/$REPO/issues/$i/comments?since=$since&per_page=100" --paginate \
     --jq '.[]|select(.body|test("first builder|^First[ ,]";"i"))|select(.body|test("^First builder")|not)|"== #'$i' \(.created_at[11:16])Z \(.html_url)\n\(.body)\n"' || exit 1
 done
 print $now > $last

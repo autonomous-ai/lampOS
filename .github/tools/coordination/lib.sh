@@ -2,7 +2,22 @@
 # by both (zsh). Every fetch writes a file and returns non-zero on an error, so a caller can fail closed: a PR whose
 # comments or body can't be read is not eligible, and nothing is eligible while the Queue or the writers can't be read.
 # Needs TOOLS_DIR; sets defaults for SP ($LAMP_COORD_STATE), REPO and PYTHON.
-SP="${SP:-${LAMP_COORD_STATE:-$HOME/.lamp-coordination}}"; REPO="${REPO:-autonomous-ai/lampOS}"; PYTHON="${PYTHON:-python3}"
+SP="${SP:-${LAMP_COORD_STATE:-$HOME/.lamp-coordination}}"; PYTHON="${PYTHON:-python3}"
+
+# Keep local tools on the canonical repository, even when run outside Actions.
+# Local tools run in the checkout they manage. Ignore a parent workflow's
+# GITHUB_REPOSITORY when operating on an isolated test repository.
+REPO=${REPO:-autonomous-ai/lampOS}
+COORD_BASE=${LAMPOS_BASE_BRANCH:-lamp-voice}
+case $(git -C "${REPO_DIR:-$PWD}" remote get-url origin 2>/dev/null) in
+  *[/:]autonomous-ai/(physical-ai|lampOS)(.git|))
+    identity=$(gh api repos/autonomous-ai/physical-ai --jq 'select(.id == 1259624583 and .owner.id == 98006261) | [.full_name,.default_branch] | @tsv') || exit 1
+    REPO=${identity%%$'\t'*}
+    COORD_BASE=${identity#*$'\t'}
+    ;;
+esac
+[[ $REPO == autonomous-ai/lampOS || $REPO == autonomous-ai/physical-ai ]] || exit 1
+[[ $COORD_BASE == lamp-voice || $COORD_BASE == main ]] || exit 1
 
 # coord_writers: prints the path of the allowed-logins file ($SP/writers-allowed.txt) for markers.py, reads2.py and
 # qholds.py. It holds the repo's collaborators with push access, cached in $SP/writers.txt for an hour (its first line
@@ -80,7 +95,7 @@ coord_body() {
 # (`Environment=FOO=1 LAMP_X=on`, `Environment="A=1" "LAMP_X=on"`), up to a `#` word.
 coord_switch_on() {
   local d
-  d=$(git diff --no-color --no-ext-diff -U0 origin/lamp-voice...$1 -- 'os/deploy/product/*.service' 'os/deploy/product/*.conf' \
+  d=$(git diff --no-color --no-ext-diff -U0 origin/${COORD_BASE}...$1 -- 'os/deploy/product/*.service' 'os/deploy/product/*.conf' \
     'os/deploy/product/settings/*.env' 2>/dev/null) || return 1
   awk -v q="'" '
     BEGIN { trim = "^[ \t\"" q "]+|[ \t\"" q "]+$"; on = 0 }
@@ -98,7 +113,7 @@ coord_switch_on() {
 # patch_of COMMIT: the commit's patch-id from its merge base with origin/lamp-voice. 31 Oct 04:0x (Fourth, 03:23): with
 # no context lines (-U0), so lamp-voice's own edits beside a hunk don't change the id; #4562 sat out trains 425-433 as
 # the same patch by range-diff.
-patch_of() { local b; b=$(git merge-base origin/lamp-voice $1 2>/dev/null) || return 1; git diff -U0 $b $1 -- . | git patch-id --stable | cut -d' ' -f1; }
+patch_of() { local b; b=$(git merge-base origin/${COORD_BASE} $1 2>/dev/null) || return 1; git diff -U0 $b $1 -- . | git patch-id --stable | cut -d' ' -f1; }
 
 # code_patch_of COMMIT: patch_of with the docs left out (Markdown files under a `docs/` folder), "none" for a change of
 # docs alone. 18 Nov (Jarvis's ask on #6543): a rebase that merges a PR's own docs rows with rows another train touched
@@ -109,7 +124,7 @@ patch_of() { local b; b=$(git merge-base origin/lamp-voice $1 2>/dev/null) || re
 # `include_str!` guide, the realtime prompts, and whatever else lives in docs/ (the model the sim ships, the protocol
 # schemas the SDKs copy, test fixtures).
 code_patch_of() {
-  local b p; b=$(git merge-base origin/lamp-voice $1 2>/dev/null) || return 1
+  local b p; b=$(git merge-base origin/${COORD_BASE} $1 2>/dev/null) || return 1
   p=$(git diff -U0 $b $1 -- . ':(exclude,glob)**/docs/**/*.md' | git patch-id --stable | cut -d' ' -f1) || return 1
   print -r -- ${p:-none}
 }
@@ -153,7 +168,7 @@ coord_cached_code_patch() {
 coord_same_patch() {
   local hp hc s lv full; local -a seen reads
   print -r -- $1
-  lv=$(git rev-parse -q --verify origin/lamp-voice 2>/dev/null) || return 0
+  lv=$(git rev-parse -q --verify origin/${COORD_BASE} 2>/dev/null) || return 0
   coord_cached_patch $1 $lv && hp=${REPLY#* } || return 0
   seen=(${REPLY%% *})
   reads=(${(f)"$( grep -oE 'READ-OK[*]{0,2}[[:space:]]+`?[0-9a-f]{7,40}' $2 2>/dev/null | grep -oE '[0-9a-f]{7,40}$' )"})
@@ -208,7 +223,7 @@ coord_arm64_green_jq='[(.statusCheckRollup // [])[] | select((.name // "") | sta
 # reads them. Fails closed (true) when the files or the paths can't be read. Leaves the caller's coord_*_pats alone.
 coord_arm_takes() {
   local b files f; local -a coord_arm_pats coord_sdk_pats
-  b=$(git merge-base ${2:-origin/lamp-voice} $1 2>/dev/null) && files=$(git diff --no-renames --name-only $b $1 2>/dev/null) && [[ -n $files ]] || return 0
+  b=$(git merge-base ${2:-origin/${COORD_BASE}} $1 2>/dev/null) && files=$(git diff --no-renames --name-only $b $1 2>/dev/null) && [[ -n $files ]] || return 0
   coord_inputs_init $1; (( ${#coord_arm_pats} )) || return 0
   for f in ${(f)files}; do coord_takes $f coord_arm_pats && return 0; done
   return 1
@@ -441,7 +456,7 @@ coord_input() {
 # "crates: <the first input> (<why>)". Files that can't be read, or none, go to the crate lane (fail closed: that lane
 # runs every check). Read-only; the caller runs coord_inputs_init first (once for many PRs).
 coord_lane() {
-  local lv=${2:-origin/lamp-voice} b files f k
+  local lv=${2:-origin/${COORD_BASE}} b files f k
   b=$(git merge-base $lv $1 2>/dev/null) || { print -r -- "crates: its files can't be read"; return 0; }
   files=$(git diff --no-renames --name-only $b $1 2>/dev/null) || { print -r -- "crates: its files can't be read"; return 0; }
   [[ -n $files ]] || { print -r -- "crates: it changes no file"; return 0; }

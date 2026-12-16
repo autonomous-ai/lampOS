@@ -22,18 +22,18 @@
 source ${0:A:h}/lib.sh
 nc=0; [[ $1 == --no-crates ]] && { nc=1; shift; }
 cd "${REPO_DIR:-$(git -C ${0:A:h} rev-parse --show-toplevel)}" || { echo "rebuild: no repository"; exit 1; }
-h=${1:?TRAIN_HEAD}; lv=${2:-origin/lamp-voice}
+h=${1:?TRAIN_HEAD}; lv=${2:-origin/${COORD_BASE}}
 p=""; [[ ${DRY:-0} == 1 ]] && p="dry: "
 say() { print -r -- "$p$*"; }
 # first3 ITEM...: the first three, comma-separated, then ", ..." when there are more.
 first3() { local a; a=("$@"); print -rn -- "${(j:, :)a[1,3]}"; (( $# > 3 )) && print -rn -- ", ..."; return 0; }
 git rev-parse -q --verify "$h^{commit}" >/dev/null || { say "rebuild: train head $h can't be read"; exit 1; }
-git rev-parse -q --verify "$lv^{commit}" >/dev/null || { say "rebuild: lamp-voice $lv can't be read"; exit 1; }
-base=$(git merge-base $lv $h) || { say "rebuild: no merge base of the train and lamp-voice"; exit 1; }
-if git merge-base --is-ancestor $lv $h; then say "rebuild: not behind lamp-voice (nothing to decide)"; exit 1; fi
-gained=$(git diff --no-renames --name-only $base $lv) || { say "rebuild: lamp-voice's gain since ${base:0:9} can't be read"; exit 1; }
+git rev-parse -q --verify "$lv^{commit}" >/dev/null || { say "rebuild: ${COORD_BASE} $lv can't be read"; exit 1; }
+base=$(git merge-base $lv $h) || { say "rebuild: no merge base of the train and ${COORD_BASE}"; exit 1; }
+if git merge-base --is-ancestor $lv $h; then say "rebuild: not behind ${COORD_BASE} (nothing to decide)"; exit 1; fi
+gained=$(git diff --no-renames --name-only $base $lv) || { say "rebuild: ${COORD_BASE}'s gain since ${base:0:9} can't be read"; exit 1; }
 own=$(git diff --no-renames --name-only $base $h) || { say "rebuild: the train's files can't be read"; exit 1; }
-[[ -n $gained ]] || { say "rebuild: lamp-voice moved but gained no file (a merge commit?)"; exit 1; }
+[[ -n $gained ]] || { say "rebuild: ${COORD_BASE} moved but gained no file (a merge commit?)"; exit 1; }
 [[ -n $own ]] || { say "rebuild: the train changes no file"; exit 1; }
 g=(${(f)gained}); o=(${(f)own})
 # The inputs as lamp-voice's own workflows name them (lib.sh; unread workflows: every lampOS doc is an input).
@@ -41,7 +41,7 @@ coord_inputs_init $lv
 input() { coord_input $1; }
 both=(${g:*o})
 if (( ${#both} )); then
-  say "rebuild: lamp-voice gained ${#g} files since ${base:0:9}, ${#both} also in the train: $(first3 $both)"
+  say "rebuild: ${COORD_BASE} gained ${#g} files since ${base:0:9}, ${#both} also in the train: $(first3 $both)"
   exit 1
 fi
 if (( nc )); then
@@ -51,13 +51,13 @@ if (( nc )); then
   else
     bad=(); for f in $g; do [[ $f == .github/workflows/* ]] && bad+="$f (workflows)"; done
     if (( ${#bad} )); then
-      say "rebuild: lamp-voice gained ${#g} files since ${base:0:9}, ${#bad} under .github/workflows (the checks changed): $(first3 $bad)"
+      say "rebuild: ${COORD_BASE} gained ${#g} files since ${base:0:9}, ${#bad} under .github/workflows (the checks changed): $(first3 $bad)"
       exit 1
     fi
     if (( ${o[(I)os/docs/*]} )); then
       bad=(); for f in $g; do [[ $f == os/docs/* ]] && bad+=$f; done
       if (( ${#bad} )); then
-        say "rebuild: the no-crates train changes lampOS docs and lamp-voice gained ${#bad} more (the doc-links check reads them all): $(first3 $bad)"
+        say "rebuild: the no-crates train changes lampOS docs and ${COORD_BASE} gained ${#bad} more (the doc-links check reads them all): $(first3 $bad)"
         exit 1
       fi
     fi
@@ -67,7 +67,7 @@ if (( nc )); then
 fi
 bad=(); for f in $g; do k=$(input $f); [[ -n $k ]] && bad+="$f ($k)"; done
 if (( ${#bad} )); then
-  say "rebuild: lamp-voice gained ${#g} files since ${base:0:9}, ${#bad} in crates/Cargo/workflows or another ARM64 input: $(first3 $bad)"
+  say "rebuild: ${COORD_BASE} gained ${#g} files since ${base:0:9}, ${#bad} in crates/Cargo/workflows or another ARM64 input: $(first3 $bad)"
   exit 1
 fi
 say "merge as is: gained ${#g} files since ${base:0:9} ($(first3 $g)), none overlapping the train's ${#o}, none in crates/Cargo/workflows or another ARM64 input"

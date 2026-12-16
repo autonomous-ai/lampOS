@@ -15,7 +15,7 @@ NEW = "os"
 SELF = ".github/scripts/workspace-paths.py"
 # Installed files, user state, systemd relative directories and old Git objects.
 PROTECTED = re.compile(
-    r"(?:\b(?:etc|opt|var/lib|run|opt/lampos|\.local/state|@ETC@)/"
+    r"(?:\b(?:etc|opt|var/lib|run|opt/lampos)/|\.local/state/|@ETC@/"
     r"|(?:Configuration|State|Runtime|Cache|Logs)Directory="
     r"|\b[a-fA-F0-9]{7,40}[:/]"
     r"|github\.com/[^/\s]+/|autonomous-ai/)$"
@@ -43,10 +43,15 @@ def rewrite(path, line):
             # Relative paths resolved against /etc or a systemd directory.
             if left.endswith('etc.join("') or "configuration_directories," in left:
                 return OLD
+            # Device test fixtures use a suffix and a relative spelling of the store.
+            if path.name == "hermes_config.rs" and left.endswith('merged.matches("'):
+                return OLD
+            if path.as_posix().endswith("/audio/tests/it/notice.rs") and left.endswith("../../../"):
+                return OLD
             if (right.startswith('/"') and
                     ("USER_AGENT" in left or path.as_posix().endswith("/weather-skill/src/lib.rs"))):
                 return OLD
-            if left.endswith('replace("/') and right.startswith('/", "/physical-ai/'):
+            if left.endswith(('replace("/', 'sub("/')) and right.startswith('/"'):
                 return OLD
             if right.startswith("/lelamp "):  # two product names
                 return OLD
@@ -54,6 +59,8 @@ def rewrite(path, line):
         if ARG.search(left) and "git clone" not in left:
             if left.endswith("../") and "git -C " in left:
                 return OLD
+            return NEW
+        if re.search(r"""(?:\bcwd\s*=\s*|\bPath\(|\bPath::new\()["']$""", left):
             return NEW
         if path.name in PATH_LITERALS and left.endswith(("'", '"')) and right.startswith(("'", '"')):
             return NEW
@@ -113,7 +120,7 @@ def kit_version():
     test.write_text(recorded.replace(f'BUILD = ("{version}", "{previous}")',
                                      f'BUILD = ("{following}", "{digest.hexdigest()[:16]}")'))
     log = dev / "CHANGELOG.md"
-    entry = f"## {following} · not released\n\n- Update source links for the move to \x60os/\x60.\n\n"
+    entry = f"## {following} · not released\n\n- Update source links for the move to `os/`.\n\n"
     log.write_text(log.read_text().replace(f"## {version} ", entry + f"## {version} ", 1))
     return changes + [str(test), str(log)]
 
@@ -150,7 +157,7 @@ def main():
                 for number in edits:
                     print(f"{path}:{number}: old workspace path")
     if apply and moving and any(p.startswith("os/dev/python/") for p in changed):
-        changed.extend(kit_version())
+        changed = sorted(set(changed + kit_version()))
     if apply and changed:
         git("add", "--", *changed)
     print(f"{len(changed)} files with workspace path changes")

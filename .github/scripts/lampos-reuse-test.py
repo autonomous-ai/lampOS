@@ -20,7 +20,7 @@ def world():
     job = lambda name: {"name": name, "conclusion": "success"}  # noqa: E731
     return {
         f"commits/{PUSH}/pulls": [{"number": 900, "merged_at": "2026-11-12T00:00:00Z", "merge_commit_sha": PUSH,
-                                   "base": {"ref": "lamp-voice"},
+                                   "base": {"ref": reuse.BRANCH},
                                    "head": {"sha": HEAD, "ref": "first/train-900", "repo": {"full_name": REPO}}}],
         f"actions/workflows/lampos-arm64.yml/runs?event=pull_request&head_sha={HEAD}&per_page=30": {"workflow_runs": [run]},
         "actions/runs/7/attempts/1/jobs?per_page=100": {"jobs": [job(reuse.BUILD), job(reuse.RELEASE)] + [job(f"{reuse.ARM64}{i}/3)") for i in (1, 2, 3)]},
@@ -31,7 +31,7 @@ def world():
             {"name": f"lampos-arm64-cache-key-build-{KEY}", "expired": False},
             {"name": "lampos-arm64-cache-key-release-none", "expired": False}]},
         f"actions/caches?key={KEY}&per_page=100": {"actions_caches": [
-            {"key": KEY, "ref": "refs/heads/lamp-voice"},
+            {"key": KEY, "ref": f"refs/heads/{reuse.BRANCH}"},
             {"key": KEY + "0", "ref": "refs/pull/900/merge"}]},  # another key: a prefix match
         f"git/commits/{TESTED}": {"tree": {"sha": TREE}, "parents": [{"sha": BASE}, {"sha": HEAD}]},
         f"git/commits/{PUSH}": {"tree": {"sha": TREE}, "parents": [{"sha": BASE}, {"sha": HEAD}]},
@@ -45,7 +45,7 @@ def queued():
     w = world()
     job = lambda name: {"name": name, "conclusion": "success"}  # noqa: E731
     w[f"actions/workflows/lampos-arm64.yml/runs?event=merge_group&head_sha={PUSH}&per_page=30"] = {"workflow_runs": [
-        {"id": 8, "run_attempt": 1, "head_sha": PUSH, "head_branch": f"gh-readonly-queue/lamp-voice/pr-901-{BASE}",
+        {"id": 8, "run_attempt": 1, "head_sha": PUSH, "head_branch": f"gh-readonly-queue/{reuse.BRANCH}/pr-901-{BASE}",
          "event": "merge_group", "path": reuse.WORKFLOW, "repository": {"full_name": REPO},
          "status": "completed", "conclusion": "success"}]}
     w["actions/runs/8/attempts/1/jobs?per_page=100"] = {"jobs": [job(reuse.BUILD), job(reuse.RELEASE)] + [
@@ -172,7 +172,7 @@ w = queued()
 w["actions/runs/8/artifacts?per_page=100"]["artifacts"][0]["expired"] = True
 refused(w, "absent or expired")
 w = queued()
-w[f"actions/caches?key={KEY}&per_page=100"] = {"actions_caches": [{"key": KEY, "ref": "refs/heads/gh-readonly-queue/lamp-voice/pr-901"}]}
+w[f"actions/caches?key={KEY}&per_page=100"] = {"actions_caches": [{"key": KEY, "ref": f"refs/heads/gh-readonly-queue/{reuse.BRANCH}/pr-901"}]}
 refused(w, "not lamp-voice's alone")
 
 # A run on another branch (not the queue's) is no merge group's: the train path decides.

@@ -40,7 +40,7 @@ import sys
 import urllib.request
 
 WORKFLOW = ".github/workflows/lampos-arm64.yml"
-BRANCH = "lamp-voice"
+BRANCH = "main" if os.environ.get("GITHUB_REF") == "refs/heads/main" else "lamp-voice"
 TRAIN = "first/train-"
 ARM64 = "lampOS — build and test on Linux ARM64 ("
 BUILD = ARM64 + "build)"

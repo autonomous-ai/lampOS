@@ -40,7 +40,7 @@ class Request(unittest.TestCase):
         workflow = (Path(__file__).resolve().parents[1] / "workflows/lampos-arm64.yml").read_text()
         self.assertIn("first/voice-cascade-gemini", workflow)
         condition = workflow.split("  ask:\n    if: ", 1)[1].splitlines()[0]
-        self.assertEqual(condition, "github.event_name == 'pull_request' && github.base_ref == 'lamp-voice' "
+        self.assertEqual(condition, "github.event_name == 'pull_request' && github.base_ref == github.event.repository.default_branch "
                                     "&& !startsWith(github.head_ref, 'first/train-')")
         for job in ("arm64", "arm64-release"):
             block = workflow.split(f"\n  {job}:\n", 1)[1].split("    runs-on:", 1)[0]

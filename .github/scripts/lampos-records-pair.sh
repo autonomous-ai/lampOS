@@ -49,15 +49,16 @@ fetch() {
   mkdir -m 700 -- "$ARTIFACTS"
   "${JQ[@]}" -n "${SCHEMA}pins" > "$EVIDENCE/pins.json"
   : > "$EVIDENCE/verified-assets.jsonl"
-  local release part asset size sha url folder metadata decoded
+  local release part asset size sha url folder metadata decoded repo=autonomous-ai/lampOS
+  if [[ ${GITHUB_REPOSITORY:-} == autonomous-ai/physical-ai ]]; then repo=autonomous-ai/physical-ai; fi
   for release in 6408 6449; do
     folder="$ARTIFACTS/$release"; mkdir -m 700 -- "$folder"
     metadata="$EVIDENCE/release-$release.json"
-    download "https://api.github.com/repos/autonomous-ai/lampOS/releases/tags/lampos-lamp-voice-$release" "$metadata" 524288
+    download "https://api.github.com/repos/$repo/releases/tags/lampos-lamp-voice-$release" "$metadata" 524288
     jq -e --arg r "$release" '.tag_name==("lampos-lamp-voice-"+$r) and .draft==false' "$metadata" >/dev/null
     for part in lampos-manifest.json lamp-records lamp-voice; do
       IFS=$'\t' read -r asset size sha < <("${JQ[@]}" -nr --arg r "$release" --arg p "$part" "${SCHEMA}pins[\$r][\$p]|[.asset,.size,.sha256]|@tsv")
-      url="https://github.com/autonomous-ai/lampOS/releases/download/lampos-lamp-voice-$release/$part"
+      url="https://github.com/$repo/releases/download/lampos-lamp-voice-$release/$part"
       jq -e --argjson id "$asset" --arg n "$part" --argjson size "$size" --arg sha "$sha" --arg url "$url" \
         '[.assets[]|select(.id==$id or .name==$n)]|length==1 and .[0].id==$id and .[0].name==$n and .[0].size==$size and .[0].digest==("sha256:"+$sha) and .[0].browser_download_url==$url' "$metadata" >/dev/null
       download "$url" "$folder/$part" "$size"

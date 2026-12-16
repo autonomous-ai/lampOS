@@ -18,7 +18,7 @@ from lamp import _version
 
 HERE = Path(__file__).resolve().parents[1]
 # This build: its version, and the digest of its files.
-BUILD = ("0.1.111", "a0118f6d17f7a820")
+BUILD = ("0.1.112", "c1ea4b4d69502705")
 
 
 def build_files() -> list[Path]:
@@ -109,3 +109,9 @@ def test_every_install_line_and_the_start_script_name_one_kit():
     assert all(found.values()), found
     versions = {v for hits in found.values() for hit in hits for v in ([hit] if isinstance(hit, str) else hit) if v}
     assert len(versions) == 1, found
+
+
+def test_all_three_console_scripts_start_the_same_cli():
+    scripts = (HERE / "pyproject.toml").read_text().split("[project.scripts]", 1)[1].split("\n[", 1)[0]
+    for name in ("pai", "lm", "lampctl"):
+        assert f'{name} = "lamp.cli:main"' in scripts.splitlines()

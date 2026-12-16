@@ -385,7 +385,7 @@ call light_show {"show":"calm"}'
       ABOUT="settings changed after setup: root's helper sets the person's name and the zone, both put back (#1982)"
       NOTE="the checkout's os/deploy/product beside its skills folder (the two units are copied from it), a build with #1982's lamp-setup at /opt/lampOS/setup/current/lamp-setup, /etc/lampOS/setup/serve.json, setup done (/var/lib/lampos-setup/done, the socket's condition), and socat. Neither the saved name nor a reply is printed. For a minute the person's name is \"Trial\" and the zone Asia/Bangkok (the same offset), then both are as they were. No Wi-Fi"
       SETUP="! systemctl cat lamp-setup-change.socket >/dev/null 2>&1 || { echo 'lamp-setup-change.socket is already on this lamp: not touched'; exit 1; }
-zone=\$(cat @ETC@/timezone 2>/dev/null || readlink @ETC@/localtime | sed 's|.*/zoneinfo/||'); [ -n \"\$zone\" ] || { echo 'the zone now is not known: nothing changed'; exit 1; }; name=\$(sed 's/[\\\\\"]/\\\\&/g' @ETC@/os/person/name 2>/dev/null); printf '{\"person_name\":\"%s\"}\n{\"timezone\":\"%s\"}\n' \"\$name\" \"\$zone\" >@ASIDE@/settings.back
+zone=\$(cat @ETC@/timezone 2>/dev/null || readlink @ETC@/localtime | sed 's|.*/zoneinfo/||'); [ -n \"\$zone\" ] || { echo 'the zone now is not known: nothing changed'; exit 1; }; name=\$(sed 's/[\\\\\"]/\\\\&/g' @ETC@/lampOS/person/name 2>/dev/null); printf '{\"person_name\":\"%s\"}\n{\"timezone\":\"%s\"}\n' \"\$name\" \"\$zone\" >@ASIDE@/settings.back
 sed 's/^SocketGroup=lampos/SocketGroup=root/' @SRC@/../deploy/product/lamp-setup-change.socket >@UNIT_DIR@/lamp-setup-change.socket
 cp @SRC@/../deploy/product/lamp-setup-change@.service @UNIT_DIR@/lamp-setup-change@.service
 systemctl daemon-reload && systemctl start lamp-setup-change.socket"

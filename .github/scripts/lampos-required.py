@@ -115,10 +115,10 @@ def target(event, data):
         if run["event"] != "pull_request":
             return
         prs = run["pull_requests"] or api(f"repos/{REPO}/commits/{sha}/pulls")
-        numbers = [pr["number"] for pr in prs if pr["base"]["ref"] == "lamp-voice"]
+        numbers = [pr["number"] for pr in prs if pr["base"]["ref"] in ("lamp-voice", "main")]
     for number in numbers:
         pr = api(f"repos/{REPO}/pulls/{number}")
-        if pr["state"] == "open" and pr["base"]["ref"] == "lamp-voice" and pr["head"]["sha"] == sha:
+        if pr["state"] == "open" and pr["base"]["ref"] in ("lamp-voice", "main") and pr["head"]["sha"] == sha:
             return sha, number
 
 

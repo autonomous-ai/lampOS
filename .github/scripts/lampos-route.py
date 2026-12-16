@@ -45,7 +45,7 @@ from datetime import datetime
 HOSTED = "ubuntu-22.04-arm"
 STUDIO = {"group": "lampos-studio", "labels": ["self-hosted", "linux", "arm64", "studio-trusted"]}
 LABEL = "studio-trusted"
-BRANCH = "refs/heads/lamp-voice"
+BRANCHES = ("refs/heads/lamp-voice", "refs/heads/main")
 WORKFLOW = "lampos-arm64.yml"
 ROUTE_JOB = "lampOS — choose the ARM64 runner"
 
@@ -121,7 +121,7 @@ def stuck(jobs):
 
 
 def eligible(env, switch):
-    if env.get("FULL") == "true" or env.get("PROMOTE") or env.get("GITHUB_REF") != BRANCH:
+    if env.get("FULL") == "true" or env.get("PROMOTE") or env.get("GITHUB_REF") not in BRANCHES:
         return False
     event = env.get("GITHUB_EVENT_NAME")
     return event == "workflow_dispatch" or (event == "push" and switch != "canary")

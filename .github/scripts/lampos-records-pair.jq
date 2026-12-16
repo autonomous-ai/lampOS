@@ -60,7 +60,8 @@ def empty_v2_group: must(.controllers==true; "unified cgroup v2 required")
     end;
 def manifest($release): pins[$release] as $pin
   | must(.schema==1 and .channel=="lamp-voice" and .sequence==($release|tonumber)
-      and .commit==$pin.source and .files_url==("https://github.com/autonomous-ai/lampOS/releases/download/lampos-lamp-voice-"+$release+"/");
+      and .commit==$pin.source and (.files_url as $url | any("lampOS", "physical-ai";
+        $url==("https://github.com/autonomous-ai/"+.+"/releases/download/lampos-lamp-voice-"+$release+"/")));
       "decoded manifest source/release mismatch")
   | must((.files|type)=="array" and (.files|length)<128; "unbounded manifest inventory")
   | must(([.files[]|select(.name=="lamp-records")])==[{name:"lamp-records",sha256:$pin["lamp-records"].sha256,size:$pin["lamp-records"].size}]

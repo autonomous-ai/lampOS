@@ -42,7 +42,7 @@ def asked(number, sha):
 def start(number, data):
     pr = api(f"pulls/{number}")
     sha = pr["head"]["sha"]
-    if pr["state"] != "open" or pr["base"]["ref"] != "lamp-voice" or pr["head"]["ref"].startswith("first/train-"):
+    if pr["state"] != "open" or pr["base"]["ref"] not in ("lamp-voice", "main") or pr["head"]["ref"].startswith("first/train-"):
         return
     if "comment" in data and not matches(data["comment"], sha):
         return

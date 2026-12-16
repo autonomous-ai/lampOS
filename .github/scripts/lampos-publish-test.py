@@ -638,6 +638,14 @@ class PublicationTests(unittest.TestCase):
                 self.assertEqual(self.fake.key_paths, [])
                 self.assertEqual(self.env, original)
 
+    def test_main_push_keeps_the_update_channel_and_tags(self):
+        self.env["GITHUB_REF"] = "refs/heads/main"
+        self.assertEqual(self.publish()["published"], "lampos-lamp-voice-10")
+        self.assertIn("lampos-lamp-voice", self.fake.release_map)
+        made = next(call for call in self.fake.updater_calls if call[1] == "manifest")
+        self.assertEqual(made[made.index("--channel") + 1], "lamp-voice")
+        self.assertIn(f"https://github.com/{P.REPO}/releases/download/lampos-lamp-voice-10/", made)
+
     def test_existing_channel_advances_only_after_verified_build_and_stage(self):
         original = P.tree_info(self.artifact)
         result = self.publish()

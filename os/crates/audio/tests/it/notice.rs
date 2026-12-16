@@ -516,7 +516,7 @@ fn a_link_other_than_a_store_link_is_still_refused() {
         format!("../elsewhere/{id}"),
         format!("../../elsewhere/{id}"),
         format!("../models/{id}"),
-        format!("../../../os/models/{id}"),
+        format!("../../../lampOS/models/{id}"),
         format!("../../models/./{id}"),
         format!("../../models//{id}"),
         // Not a SHA-256 name.

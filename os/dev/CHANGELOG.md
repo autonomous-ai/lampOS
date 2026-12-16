@@ -26,9 +26,13 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 | `say` for think fast and think slow | 0.1.48 |
 | `lm deploy` takes the library along to an older lamp | 0.1.46 |
 
-## 0.1.111 · not released
+## 0.1.112 · not released
 
 - Update source links for the move to `os/`.
+
+## 0.1.111 · not released
+
+- Run the kit with `pai`. The existing `lm` and `lampctl` commands still work.
 
 ## 0.1.110 · not released
 

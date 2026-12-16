@@ -28,7 +28,7 @@ fn promotion_is_manual_separate_and_branch_protected() {
         .next()
         .unwrap();
     // Built and tested here, or the train's tested build of this same tree (#6556).
-    assert!(publish.contains("if: ${{ !cancelled() && ((needs.arm64.result == 'success' && needs.arm64-release.result == 'success' && needs.arm64-test.result == 'success') || needs.reuse.outputs.run_id != '') && github.event_name == 'push' && github.ref == 'refs/heads/lamp-voice'"));
+    assert!(publish.contains("if: ${{ !cancelled() && ((needs.arm64.result == 'success' && needs.arm64-release.result == 'success' && needs.arm64-test.result == 'success') || needs.reuse.outputs.run_id != '') && github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)"));
     // The Studio may build lamp-voice's artifact; the signing key stays on GitHub-hosted.
     assert!(publish.contains("    runs-on: ubuntu-22.04-arm\n"));
     let promotion = workflow
@@ -41,8 +41,8 @@ fn promotion_is_manual_separate_and_branch_protected() {
     for boundary in [
         "github.event_name == 'workflow_dispatch'",
         "inputs.promote_sequence != ''",
-        "github.ref == 'refs/heads/lamp-voice'",
-        "github.repository == 'autonomous-ai/lampOS'",
+        "github.ref == format('refs/heads/{0}', github.event.repository.default_branch)",
+        "github.repository_id == '1259624583' && github.repository_owner_id == '98006261'",
         "vars.LAMPOS_STABLE_PROMOTION == 'on'",
         "environment: lampos-update-publish",
         "group: lampos-promote-stable",
@@ -197,4 +197,22 @@ fn the_notes_are_read_at_the_promoted_builds_commit() {
             && entered < run,
         "{notes}"
     );
+}
+
+#[test]
+fn privileged_jobs_follow_the_repository_and_owner_ids_across_a_rename() {
+    let identity =
+        "github.repository_id == '1259624583' && github.repository_owner_id == '98006261'";
+    for (workflow, count) in [
+        (include_str!("../../../workflows/lampos-arm64.yml"), 5),
+        (include_str!("../../../workflows/lampos-cdn-probe.yml"), 1),
+        (include_str!("../../../workflows/lampos-harness-pin.yml"), 1),
+        (
+            include_str!("../../../workflows/lampos-studio-watchdog.yml"),
+            1,
+        ),
+    ] {
+        assert_eq!(workflow.matches(identity).count(), count);
+        assert!(!workflow.contains("github.repository == 'autonomous-ai/lampOS'"));
+    }
 }

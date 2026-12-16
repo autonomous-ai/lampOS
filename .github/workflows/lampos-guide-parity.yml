@@ -9,13 +9,13 @@ name: lampOS guide parity
 # with a real lamp's recording. Its only pytest is the tool's own.
 on:
   pull_request:
-    branches: [lamp-voice]
+    branches: [lamp-voice, main]
     paths:
       - 'os/dev/**'
       - 'os/tools/guide-parity/**'
       - '.github/workflows/lampos-guide-parity.yml'
   push:
-    branches: [lamp-voice]
+    branches: [lamp-voice, main]
     paths:
       - 'os/dev/**'
       - 'os/tools/guide-parity/**'
@@ -27,7 +27,7 @@ permissions:
 
 concurrency:
   group: lampos-guide-parity-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/lamp-voice' }}
+  cancel-in-progress: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
 
 jobs:
   parity:

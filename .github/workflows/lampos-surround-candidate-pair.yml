@@ -4,7 +4,7 @@ name: lampOS published Surround candidate readers
 # runtime executes it and the two pinned published Surround artifacts.
 on:
   pull_request:
-    branches: ['lamp-voice']
+    branches: ['lamp-voice', 'main']
     paths:
       - 'os/crates/surround/tests/release_pair*'
       - 'os/crates/surround/tests/release_pair/**'
@@ -119,7 +119,7 @@ jobs:
               timeout --kill-after=5s 150s curl --fail --location \
                 --proto '=https' --proto-redir '=https' --connect-timeout 10 \
                 --max-time 90 --retry 2 --retry-max-time 120 --max-filesize "$bytes" \
-                "https://github.com/autonomous-ai/lampOS/releases/download/lampos-lamp-voice-$release/lamp-$part" \
+                "https://github.com/${{ github.repository == 'autonomous-ai/physical-ai' && 'autonomous-ai/physical-ai' || 'autonomous-ai/lampOS' }}/releases/download/lampos-lamp-voice-$release/lamp-$part" \
                 --output "$artifact"
             )
             test "$(stat -c '%s' "$artifact")" = "$bytes"

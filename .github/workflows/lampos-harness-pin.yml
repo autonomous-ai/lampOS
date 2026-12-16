@@ -61,16 +61,19 @@ permissions:
   contents: write
   pull-requests: write
 
+env:
+  LAMPOS_BASE_BRANCH: ${{ github.event.repository.default_branch }}
+
 jobs:
   pin:
-    if: github.repository == 'autonomous-ai/lampOS'
+    if: github.repository_id == '1259624583' && github.repository_owner_id == '98006261'
     name: lampOS — move the Harness pin to Harness's newest
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: lamp-voice
+          ref: ${{ github.event.repository.default_branch }}
           # The push uses the pin App's token, never this run's GITHUB_TOKEN.
           persist-credentials: false
 
@@ -416,7 +419,7 @@ jobs:
           Part of #5957
           EOF
           )
-          gh pr create --base lamp-voice --head "$branch" \
+          gh pr create --base "$LAMPOS_BASE_BRANCH" --head "$branch" \
             --title "lampOS: the Harness pin moves to $NEWEST, copied by CI (#5957)" --body "$body"
           # An older pin PR from this workflow is superseded.
           gh pr list --state open --search 'head:ci/harness-pin-' --json number,headRefName \
@@ -443,6 +446,6 @@ jobs:
           git add "$note"
           git commit -q -m "lampOS CI: a proof that the pin App's PR starts its own checks (#5957)"
           git push -q "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" "$branch"
-          gh pr create --draft --base lamp-voice --head "$branch" \
+          gh pr create --draft --base "$LAMPOS_BASE_BRANCH" --head "$branch" \
             --title "[proof] lampOS: the Harness pin PR opens with the pin App's token (#5957)" \
             --body "Opened by $RUN with the pin App's token. PASS: its checks (the doc links check) start with no push by a person. Close it, with its branch, once they have. Part of #5957"

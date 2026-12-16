@@ -24,10 +24,10 @@ name: lampOS clippy
 # found none.
 on:
   push:
-    branches: ['lamp-voice']
+    branches: ['lamp-voice', 'main']
     paths: ['os/**', '!os/docs/**/*.md', '.github/workflows/lampos-clippy.yml', '.github/scripts/lampos-pr-crates.py', '.github/scripts/lampos-pr-crates-test.py', '.github/scripts/lampos-source-times.py', '.github/tools/lampos-promote/**']
   pull_request:
-    branches: ['lamp-voice', 'first/voice-cascade-gemini']
+    branches: ['lamp-voice', 'main', 'first/voice-cascade-gemini']
     paths:
       - 'os/**'
       - '!os/docs/**/*.md'
@@ -49,7 +49,7 @@ on:
 concurrency:
   group: lampos-clippy-${{ github.event.pull_request.number || github.ref }}
   # A newer push to a pull request makes the running one moot.
-  cancel-in-progress: ${{ github.ref != 'refs/heads/lamp-voice' }}
+  cancel-in-progress: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
 
 jobs:
   clippy:
@@ -131,7 +131,7 @@ jobs:
         working-directory: os
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - name: test affected crates on ordinary pull requests
-        if: github.event_name == 'pull_request' && github.base_ref == 'lamp-voice' && !startsWith(github.head_ref, 'first/train-')
+        if: github.event_name == 'pull_request' && github.base_ref == github.event.repository.default_branch && !startsWith(github.head_ref, 'first/train-')
         # Only direct owners here. ARM64 covers reverse users and shared inputs.
         env:
           CARGO_INCREMENTAL: '0'
@@ -139,7 +139,7 @@ jobs:
         run: python3 -B -I .github/scripts/lampos-pr-crates.py --quick
       - name: save the cache
         if: >-
-          ${{ !cancelled() && steps.cache.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/lamp-voice'
+          ${{ !cancelled() && steps.cache.outputs.cache-hit != 'true' && (github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
           || (github.base_ref == 'first/voice-cascade-gemini' && steps.cache.outputs.cache-matched-key == '')) }}
         uses: actions/cache/save@v4
         with:

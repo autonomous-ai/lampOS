@@ -7,6 +7,7 @@
 # a command with arguments. It used to be `eval "$PRECHECK"`, so a PRECHECK left in the caller's environment ran as code;
 # that variable is ignored now.
 TOOLS_DIR="${TOOLS_DIR:-${0:A:h}}"; R="${REPO_DIR:-$(git -C $TOOLS_DIR rev-parse --show-toplevel)}"; P=${1:?PR}; cd $R || exit 1
+source $TOOLS_DIR/lib.sh || exit 1
 unset PRECHECK; typeset -a pre; pre=()
 # MWG_POLL: seconds between looks (default 30; the tests set 0).
 poll=${MWG_POLL:-30}
@@ -22,7 +23,7 @@ done
 [[ $2 == --precheck ]] && pre=("${@[3,-1]}")
 # DRY=1 (#5212): wait and decide as usual but change nothing: no lv-quiet wait, no merge; print what it would do. LV_AT
 # (dry only) stands in for lamp-voice's tip in the behind decision, to replay a past case.
-lvat=origin/lamp-voice; [[ ${DRY:-0} == 1 && -n $LV_AT ]] && lvat=$LV_AT
+lvat=origin/${COORD_BASE}; [[ ${DRY:-0} == 1 && -n $LV_AT ]] && lvat=$LV_AT
 # merge_once: the merge, pinned to the head. 5 Nov (the PM, train 662): GitHub answered a green train's merge with a 502
 # and the bot stopped. On GitHub's 5xx the PR is looked at first (a 5xx may come after the merge went through, and the
 # next try's refusal too), then after MWG_RETRY_S (default 30; the tests set 0) merge_ready decides again, as lamp-voice
@@ -32,10 +33,10 @@ server=0; tries=0
 merge_once() {
   local out five
   for tries in 1 2 3; do
-    out=$(gh pr merge $P -R autonomous-ai/lampOS --rebase --match-head-commit $head 2>&1) && return 0
+    out=$(gh pr merge $P -R "$REPO" --rebase --match-head-commit $head 2>&1) && return 0
     [[ -n $out ]] && print -r -- "$out"
     five=0; grep -qE 'HTTP 5[0-9][0-9]' <<< "$out" && five=1
-    (( five || server )) && [[ $(gh pr view $P -R autonomous-ai/lampOS --json state --jq .state 2>/dev/null) == MERGED ]] && { server=0; return 0; }
+    (( five || server )) && [[ $(gh pr view $P -R "$REPO" --json state --jq .state 2>/dev/null) == MERGED ]] && { server=0; return 0; }
     server=$five; (( server )) || return 1
     echo "$(date +%T) #$P merge answered with GitHub's 5xx (try $tries of 3)"
     (( tries < 3 )) && { sleep ${MWG_RETRY_S:-30}; merge_ready; }
@@ -46,18 +47,18 @@ merge_once() {
 # (rebuild). And every carried PR is still eligible; else exit 6. Before the first try and before each one after a 5xx
 # (the first read's P2 on this retry: lamp-voice has no branch protection, so GitHub refuses no merge onto a newer tip).
 merge_ready() {
-  git fetch -q origin lamp-voice "+refs/pull/$P/head:refs/remotes/pr/$P"
+  git fetch -q origin ${COORD_BASE} "+refs/pull/$P/head:refs/remotes/pr/$P"
   asis=0
   if ! git merge-base --is-ancestor $lvat refs/remotes/pr/$P; then
     # 4 Nov (#5212): train 597 (#5201) was green and thrown away for a factory script alone. Behind only by unrelated
     # files, it merges as it is: by rebase, pinned to its head, after the same precheck.
     if behind_ok; then asis=1
-    else echo "$(date +%T) #$P green but behind lamp-voice; not merged"; exit 3; fi
+    else echo "$(date +%T) #$P green but behind ${COORD_BASE}; not merged"; exit 3; fi
   fi
   if (( ${#pre} )) && ! $TOOLS_DIR/still-eligible.sh "${pre[@]}"; then echo "$(date +%T) #$P precheck failed: not merged"; exit 6; fi
 }
 # behind_ok: behind-unrelated.sh's decision on this PR's head, printed; true only with --behind-unrelated and "merge as is".
-behind_ok() { local d; (( unrelated )) || return 1; d=$($TOOLS_DIR/behind-unrelated.sh ${${nocrates:#0}:+--no-crates} refs/remotes/pr/$P $lvat); local rc=$?; echo "$(date +%T) #$P behind lamp-voice: $d"; return $rc; }
+behind_ok() { local d; (( unrelated )) || return 1; d=$($TOOLS_DIR/behind-unrelated.sh ${${nocrates:#0}:+--no-crates} refs/remotes/pr/$P $lvat); local rc=$?; echo "$(date +%T) #$P behind ${COORD_BASE}: $d"; return $rc; }
 # A PR whose every file the lampOS workflows skip (the docs' Markdown no workflow takes back in, and os/builders/**)
 # gets no checks at all, so waiting for them timed out trains 41 and 44 (23 Oct): it merges on the same current-base
 # and precheck rules, with nothing to wait for.
@@ -68,10 +69,9 @@ behind_ok() { local d; (( unrelated )) || return 1; d=$($TOOLS_DIR/behind-unrela
 # coord_takes) from the PR's head, not a list kept here: the seven docs written here had fallen behind the workflow's
 # twelve, so a setup.md-only PR merged without waiting for the ARM64 run it starts. Paths that can't be read: the ARM64
 # run is waited for (fail closed).
-source $TOOLS_DIR/lib.sh
-files=$(gh pr diff $P -R autonomous-ai/lampOS --name-only)
+files=$(gh pr diff $P -R "$REPO" --name-only)
 git fetch -q origin "+refs/pull/$P/head:refs/remotes/pr/$P" 2>/dev/null
-wref=refs/remotes/pr/$P; git rev-parse -q --verify "$wref^{commit}" >/dev/null || wref=origin/lamp-voice
+wref=refs/remotes/pr/$P; git rev-parse -q --verify "$wref^{commit}" >/dev/null || wref=origin/${COORD_BASE}
 coord_inputs_init $wref
 nochecks=1; armless=1
 for f in ${(f)files}; do
@@ -93,7 +93,7 @@ done
 # "build and test" and "clippy" checks, a skipped one failed too. MODE every: all checks but those that never ran by
 # design (SKIPPED, NEUTRAL: the promote, publish and cache jobs a PR run skips). A gh error prints nothing: not green.
 checks() {
-  gh pr view $P -R autonomous-ai/lampOS --json statusCheckRollup 2>/dev/null | jq -r --arg mode $1 '
+  gh pr view $P -R "$REPO" --json statusCheckRollup 2>/dev/null | jq -r --arg mode $1 '
     [.statusCheckRollup[]
      | {n: (.name // .context // "?"),
         s: (if .__typename == "StatusContext" then (if .state == "PENDING" or .state == "EXPECTED" then "PENDING" else "COMPLETED" end) else (.status // "") end),
@@ -110,17 +110,17 @@ waiting() { [[ ", $1" == *": "(QUEUED|WAITING|REQUESTED)" "* ]]; }
 ran=0 i=0
 while (( ran < 90 && i < 270 )); do
   (( ++i ))
-  head=$(gh pr view $P -R autonomous-ai/lampOS --json headRefOid -q .headRefOid)
+  head=$(gh pr view $P -R "$REPO" --json headRefOid -q .headRefOid)
   # 27 Oct 15:5x (the reviewer-lead: trains kept running on a tip that had moved): every other look, a lamp-voice that
   # moved past this PR's base ends the wait at once, rather than after a full green run that can't merge.
   if (( i % 2 == 0 )); then
-    git fetch -q origin lamp-voice "+refs/pull/$P/head:refs/remotes/pr/$P"
-    if ! git merge-base --is-ancestor origin/lamp-voice refs/remotes/pr/$P; then
+    git fetch -q origin ${COORD_BASE} "+refs/pull/$P/head:refs/remotes/pr/$P"
+    if ! git merge-base --is-ancestor origin/${COORD_BASE} refs/remotes/pr/$P; then
       # 4 Nov (#5212): behind only by unrelated files, the wait goes on (said once per lamp-voice head).
-      lvh=$(git rev-parse origin/lamp-voice)
+      lvh=$(git rev-parse origin/${COORD_BASE})
       if [[ $lvh == $ok_lv ]]; then :
       elif behind_ok; then ok_lv=$lvh
-      else echo "$(date +%T) #$P behind lamp-voice while its checks ran; not merged"; exit 3; fi
+      else echo "$(date +%T) #$P behind ${COORD_BASE} while its checks ran; not merged"; exit 3; fi
     fi
   fi
   green=0
@@ -159,17 +159,17 @@ while (( ran < 90 && i < 270 )); do
     # ancestry check below runs after the wait, on the lamp-voice the merge will meet.
     [[ ${DRY:-0} == 1 ]] || $TOOLS_DIR/lv-quiet.sh
     merge_ready
-    if [[ ${DRY:-0} == 1 ]]; then echo "$(date +%T) dry: #$P would merge by rebase at ${head:0:9}$( (( asis )) && echo ', as it is, behind lamp-voice')"; exit 0; fi
-    merge_once && echo "$(date +%T) #$P merged at ${head:0:9}$( (( asis )) && echo ', as it is, behind lamp-voice')" && exit 0
+    if [[ ${DRY:-0} == 1 ]]; then echo "$(date +%T) dry: #$P would merge by rebase at ${head:0:9}$( (( asis )) && echo ", as it is, behind ${COORD_BASE}")"; exit 0; fi
+    merge_once && echo "$(date +%T) #$P merged at ${head:0:9}$( (( asis )) && echo ", as it is, behind ${COORD_BASE}")" && exit 0
     # 5 Nov (the PM, train 662): a merge GitHub answered with 5xx three times is GitHub's, not the train's: exit 7, the same
     # PRs go again, never the failed-run path that stops the bot at once.
     (( server )) && { echo "$(date +%T) #$P merge answered with GitHub's 5xx $tries times; rebuilding"; exit 7; }
     # A refused merge as is goes back to the old path (exit 3, rebuild), never the failed-run path.
-    (( asis )) && { echo "$(date +%T) #$P merge as is refused; rebuilding as behind lamp-voice"; exit 3; }
+    (( asis )) && { echo "$(date +%T) #$P merge as is refused; rebuilding as behind ${COORD_BASE}"; exit 3; }
     # 4 Nov (#5212 part 3): with two lanes, the other lane can move lamp-voice between the check above and the merge.
     # A merge refused because lamp-voice moved is a rebuild (exit 3), not a failure that stops the bot.
-    git fetch -q origin lamp-voice
-    if ! git merge-base --is-ancestor origin/lamp-voice refs/remotes/pr/$P; then echo "$(date +%T) #$P merge refused; lamp-voice moved meanwhile: rebuilding"; exit 3; fi
+    git fetch -q origin ${COORD_BASE}
+    if ! git merge-base --is-ancestor origin/${COORD_BASE} refs/remotes/pr/$P; then echo "$(date +%T) #$P merge refused; ${COORD_BASE} moved meanwhile: rebuilding"; exit 3; fi
     echo "$(date +%T) #$P merge refused"; exit 4
   fi
   waiting "$erest" || (( ++ran ))

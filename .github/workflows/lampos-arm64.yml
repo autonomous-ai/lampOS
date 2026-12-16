@@ -83,12 +83,12 @@ name: lampOS on ARM64
 # pushed to, or by hand (Actions, "Run workflow", on its branch).
 on:
   push:
-    branches: ['lamp-voice']
+    branches: ['lamp-voice', 'main']
     paths: ['os/**', '!os/docs/**/*.md', '.github/workflows/lampos-arm64.yml', '.github/scripts/lampos-pr-crates.py', '.github/scripts/lampos-pr-crates-test.py', '.github/scripts/lampos-source-times.py', '.github/scripts/lampos-route*.py', '.github/scripts/lampos-publish*.py', '.github/scripts/lampos-reuse*.py', '.github/scripts/lampos-stable-notes*.py', '.github/tools/lampos-promote/**']
   # Docs Markdown skips builds. Embedded docs still require a reader
   # (READ_DOCS) and force full coverage in a mixed change. Skills still build.
   pull_request:
-    branches: ['lamp-voice', 'first/voice-cascade-gemini']
+    branches: ['lamp-voice', 'main', 'first/voice-cascade-gemini']
     paths:
       - 'os/**'
       - '!os/docs/**/*.md'
@@ -133,15 +133,18 @@ concurrency:
   # commit with no binaries for the lamps and the cache not renewed
   # (devops007-P2 on #1806). Runs of commits close together now run side by
   # side, one runner each.
-  group: lampos-arm64-${{ inputs.promote_sequence && 'promotion-' || '' }}${{ inputs.full && 'full-' || '' }}${{ github.event.pull_request.number || (github.ref == 'refs/heads/lamp-voice' && github.sha) || github.ref }}
+  group: lampos-arm64-${{ inputs.promote_sequence && 'promotion-' || '' }}${{ inputs.full && 'full-' || '' }}${{ github.event.pull_request.number || (github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && github.sha) || github.ref }}
   # A newer push to a pull request makes the running one moot: it is cancelled.
-  cancel-in-progress: ${{ github.ref != 'refs/heads/lamp-voice' }}
+  cancel-in-progress: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
+
+env:
+  LAMPOS_BASE_BRANCH: ${{ github.event.repository.default_branch }}
 
 jobs:
   # PR event and merge ref are retained, including on a re-run.
   # The rerun hook serves only lamp-voice. All other bases build immediately.
   ask:
-    if: github.event_name == 'pull_request' && github.base_ref == 'lamp-voice' && !startsWith(github.head_ref, 'first/train-')
+    if: github.event_name == 'pull_request' && github.base_ref == github.event.repository.default_branch && !startsWith(github.head_ref, 'first/train-')
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -152,7 +155,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: lamp-voice
+          ref: ${{ github.event.repository.default_branch }}
           sparse-checkout: .github/scripts
           persist-credentials: false
       - id: ask
@@ -182,7 +185,7 @@ jobs:
   # this one has another and never fails.
   route:
     if: >-
-      ${{ github.ref == 'refs/heads/lamp-voice' && github.repository == 'autonomous-ai/lampOS'
+      ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && github.repository_id == '1259624583' && github.repository_owner_id == '98006261'
       && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && !inputs.full && !inputs.promote_sequence)) }}
     name: lampOS — choose the ARM64 runner
     runs-on: ubuntu-latest
@@ -231,7 +234,7 @@ jobs:
   # run_id, or both ARM64 jobs green) is the guard on what gets signed.
   reuse:
     needs: route
-    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/lamp-voice' && github.repository == 'autonomous-ai/lampOS' }}
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && github.repository_id == '1259624583' && github.repository_owner_id == '98006261' }}
     name: lampOS — reuse the train's tested ARM64 build
     runs-on: ubuntu-latest
     timeout-minutes: 3
@@ -351,8 +354,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PREFIX: lampos-arm64-u2204-${{ hashFiles('os/Cargo.lock') }}-
         run: |
-          key=$(gh api "repos/$GITHUB_REPOSITORY/actions/caches?ref=refs/heads/lamp-voice&key=$PREFIX&sort=created_at&direction=desc&per_page=100" \
-            --jq '[.actions_caches[] | select(.ref == "refs/heads/lamp-voice")][0].key // ""') || key=''
+          key=$(gh api "repos/$GITHUB_REPOSITORY/actions/caches?ref=refs/heads/$LAMPOS_BASE_BRANCH&key=$PREFIX&sort=created_at&direction=desc&per_page=100" \
+            --jq '[.actions_caches[] | select(.ref == ("refs/heads/" + env.LAMPOS_BASE_BRANCH))][0].key // ""') || key=''
           [[ "$key" =~ ^lampos-arm64-u2204-[0-9a-f]+-[0-9a-f]{40}$ ]] || key=''
           echo "lamp-voice's cache: ${key:-none, cold}"
           echo "key=$key" >> "$GITHUB_OUTPUT"
@@ -437,7 +440,7 @@ jobs:
       # there, and hosted runs would restore a target built on another host.
       - name: save the cache
         if: >-
-          ${{ !cancelled() && runner.environment == 'github-hosted' && (github.ref == 'refs/heads/lamp-voice'
+          ${{ !cancelled() && runner.environment == 'github-hosted' && (github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
           || (github.base_ref == 'first/voice-cascade-gemini' && steps.cache.outputs.cache-matched-key == '')) }}
         timeout-minutes: 10
         uses: actions/cache/save@v4
@@ -531,8 +534,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PREFIX: lampos-arm64-u2204-${{ hashFiles('os/Cargo.lock') }}-
         run: |
-          key=$(gh api "repos/$GITHUB_REPOSITORY/actions/caches?ref=refs/heads/lamp-voice&key=$PREFIX&sort=created_at&direction=desc&per_page=100" \
-            --jq '[.actions_caches[] | select(.ref == "refs/heads/lamp-voice")][0].key // ""') || key=''
+          key=$(gh api "repos/$GITHUB_REPOSITORY/actions/caches?ref=refs/heads/$LAMPOS_BASE_BRANCH&key=$PREFIX&sort=created_at&direction=desc&per_page=100" \
+            --jq '[.actions_caches[] | select(.ref == ("refs/heads/" + env.LAMPOS_BASE_BRANCH))][0].key // ""') || key=''
           [[ "$key" =~ ^lampos-arm64-u2204-[0-9a-f]+-[0-9a-f]{40}$ ]] || key=''
           echo "lamp-voice's cache: ${key:-none, cold}"
           echo "key=$key" >> "$GITHUB_OUTPUT"
@@ -796,8 +799,8 @@ jobs:
           PREFIX: lampos-arm64-u2204-${{ hashFiles('os/Cargo.lock') }}-
           MAX_AGE_HOURS: '2'
         run: |
-          row=$(gh api "repos/$GITHUB_REPOSITORY/actions/caches?ref=refs/heads/lamp-voice&key=$PREFIX&sort=created_at&direction=desc&per_page=100" \
-            --jq '[.actions_caches[] | select(.ref == "refs/heads/lamp-voice")][0] | "\(.key) \(.created_at | sub("\\.[0-9]+Z$"; "Z") | fromdate)"' 2>/dev/null) || row=''
+          row=$(gh api "repos/$GITHUB_REPOSITORY/actions/caches?ref=refs/heads/$LAMPOS_BASE_BRANCH&key=$PREFIX&sort=created_at&direction=desc&per_page=100" \
+            --jq '[.actions_caches[] | select(.ref == ("refs/heads/" + env.LAMPOS_BASE_BRANCH))][0] | "\(.key) \(.created_at | sub("\\.[0-9]+Z$"; "Z") | fromdate)"' 2>/dev/null) || row=''
           read -r key created <<< "$row" || true
           [[ "$key" =~ ^lampos-arm64-u2204-[0-9a-f]+-[0-9a-f]{40}$ && "$created" =~ ^[0-9]+$ ]] || key=''
           if [ -n "$key" ]; then
@@ -873,7 +876,7 @@ jobs:
     # anywhere upstream (route, on other branches) skips this one too (probed on
     # devops007/needs-probe, run 40358296675). Or, with the build and test jobs
     # skipped, the train's tested build of this same tree (#6556, reuse above).
-    if: ${{ !cancelled() && ((needs.arm64.result == 'success' && needs.arm64-release.result == 'success' && needs.arm64-test.result == 'success') || needs.reuse.outputs.run_id != '') && github.event_name == 'push' && github.ref == 'refs/heads/lamp-voice' && github.repository == 'autonomous-ai/lampOS' && vars.LAMPOS_UPDATE_PUBLISH == 'on' }}
+    if: ${{ !cancelled() && ((needs.arm64.result == 'success' && needs.arm64-release.result == 'success' && needs.arm64-test.result == 'success') || needs.reuse.outputs.run_id != '') && github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && github.repository_id == '1259624583' && github.repository_owner_id == '98006261' && vars.LAMPOS_UPDATE_PUBLISH == 'on' }}
     # The owner must configure branch-only lamp-voice protection before storing
     # the signing key here; naming an environment does not create its rules.
     environment: lampos-update-publish
@@ -926,7 +929,7 @@ jobs:
     name: lampOS — promote a tested release to the stable feed
     if: >-
       github.event_name == 'workflow_dispatch' && inputs.promote_sequence != ''
-      && github.ref == 'refs/heads/lamp-voice' && github.repository == 'autonomous-ai/lampOS'
+      && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && github.repository_id == '1259624583' && github.repository_owner_id == '98006261'
       && vars.LAMPOS_STABLE_PROMOTION == 'on'
     # Reuse the already branch-restricted publication environment. This job
     # receives only its trusted PUBLIC key variable, never the signing secret.
@@ -1028,7 +1031,7 @@ jobs:
     needs: promote-stable
     if: >-
       ${{ !cancelled() && needs.promote-stable.result == 'success' && github.event_name == 'workflow_dispatch'
-      && inputs.promote_sequence != '' && github.ref == 'refs/heads/lamp-voice' && github.repository == 'autonomous-ai/lampOS'
+      && inputs.promote_sequence != '' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && github.repository_id == '1259624583' && github.repository_owner_id == '98006261'
       && vars.LAMPOS_CDN_MIRROR == 'on' }}
     continue-on-error: true
     # The branch-restricted environment holds the signing key and the three

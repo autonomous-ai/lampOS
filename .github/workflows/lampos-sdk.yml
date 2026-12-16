@@ -11,7 +11,7 @@ name: lampOS SDKs
 # (`test_every_skill_in_the_repo_passes`) on its own pull request (#7862).
 on:
   pull_request:
-    branches: [lamp-voice]
+    branches: [lamp-voice, main]
     paths:
       - 'os/sdk/**'
       - 'os/docs/control*'
@@ -20,7 +20,7 @@ on:
       - '!os/docs/**/*.md'
       - '.github/workflows/lampos-sdk.yml'
   push:
-    branches: [lamp-voice]
+    branches: [lamp-voice, main]
     paths:
       - 'os/sdk/**'
       - 'os/docs/control*'

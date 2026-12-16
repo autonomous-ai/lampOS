@@ -4,7 +4,7 @@ name: lampOS published state compatibility
 # substitutes. The ordinary ARM64 and Clippy gates remain separate requirements.
 on:
   pull_request:
-    branches: ['lamp-voice']
+    branches: ['lamp-voice', 'main']
     paths:
       - 'os/crates/schedule/tests/release_pair*'
       - 'os/crates/schedule/tests/release_pair/**'
@@ -69,7 +69,7 @@ jobs:
             for part in schedule tasks voice; do
               curl --fail --location --proto '=https' --proto-redir '=https' \
                 --retry 3 --connect-timeout 20 --max-time 180 \
-                "https://github.com/autonomous-ai/lampOS/releases/download/lampos-lamp-voice-$release/lamp-$part" \
+                "https://github.com/${{ github.repository == 'autonomous-ai/physical-ai' && 'autonomous-ai/physical-ai' || 'autonomous-ai/lampOS' }}/releases/download/lampos-lamp-voice-$release/lamp-$part" \
                 --output "/tmp/pair-artifacts/$release/lamp-$part"
             done
           done

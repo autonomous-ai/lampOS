@@ -304,8 +304,8 @@ with `--enable --dir /var/lib/lampos-schedule/store --socket
 
 ```sh
 lamp-schedule serve --enable \
-  --dir /home/lamp/.local/state/os/schedule \
-  --socket /home/lamp/.local/state/os/schedule-socket/call.sock \
+  --dir /home/lamp/.local/state/lampOS/schedule \
+  --socket /home/lamp/.local/state/lampOS/schedule-socket/call.sock \
   --bus-root /run/user/1000/lamp-bus \
   --zone Asia/Ho_Chi_Minh
 ```
@@ -851,7 +851,7 @@ one status line. This is an operator convenience, not a runtime dependency:
 
 ```sh
 printf '%s\n' '{"op":"status"}' | \
-  nc -w 2 -U /home/lamp/.local/state/os/schedule-socket/call.sock
+  nc -w 2 -U /home/lamp/.local/state/lampOS/schedule-socket/call.sock
 ```
 
 Every mutation needs a `Guard` containing the current `store_id`, its current

@@ -25,7 +25,7 @@ for p in "$@"; do
   # be listed, as every fetch here does.
   coord_same_patch $head $tmp/c $tmp/q > $tmp/heads
   heads=(${(f)"$(<$tmp/heads)"})
-  git rev-list origin/lamp-voice..$head > $tmp/commits 2>/dev/null || { echo "#$p: its commits can't be listed"; exit 1; }
+  git rev-list origin/${COORD_BASE}..$head > $tmp/commits 2>/dev/null || { echo "#$p: its commits can't be listed"; exit 1; }
   two=$(cat $tmp/b $tmp/c | $PYTHON -I $TOOLS_DIR/reads2.py --always --writers $wf --queue $tmp/q --pr $p --pr-commits $tmp/commits $heads)
   [[ $two == none || $two == met* ]] || { echo "#$p: TWO READS ${two:-unread}"; exit 1; }
   # 14 Nov (the lead): its lamp row, as train-bot.sh asks it (rows.py): a ROW line or a reader's "no row needed" on this head.

@@ -281,7 +281,7 @@ class SamePatch(unittest.TestCase):
         }
 
         def api(path, raw=False):
-            if "/compare/lamp-voice..." in path:
+            if f"/compare/{G.BASE_BRANCH}..." in path:
                 ref = path.rsplit("...", 1)[1]
                 listed = self.commits[ref]
                 return {"commits": [{"sha": c} for c in listed], "total_commits": len(listed)}

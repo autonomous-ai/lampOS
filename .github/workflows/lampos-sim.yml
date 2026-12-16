@@ -13,7 +13,7 @@ name: lampOS virtual lamp
 # no ffmpeg: lamp-sim opens neither unless asked.
 on:
   pull_request:
-    branches: [lamp-voice]
+    branches: [lamp-voice, main]
     paths:
       - 'os/crates/sim/**'
       - 'os/crates/body/**'
@@ -30,7 +30,7 @@ on:
       - '!os/docs/**/*.md'
       - '.github/workflows/lampos-sim.yml'
   push:
-    branches: [lamp-voice]
+    branches: [lamp-voice, main]
     paths:
       - 'os/crates/sim/**'
       - 'os/crates/body/**'
@@ -53,7 +53,7 @@ permissions:
 
 concurrency:
   group: lampos-sim-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/lamp-voice' }}
+  cancel-in-progress: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
 
 jobs:
   sim:
