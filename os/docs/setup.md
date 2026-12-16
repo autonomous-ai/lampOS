@@ -285,7 +285,16 @@ pai-setup reset-now`). That unit, in this order:
    #3579). Only units whose LOAD column says `loaded` are named: systemd
    refuses to stop a unit it does not have. Parts that cannot be read, a part not stopped, or one that
    joined during the stop are as a stop that fails;
-4. it wipes each path in the plan: a file is removed, a directory keeps itself
+4. Before the first wipe, both the detached reset and its resume require
+   `/opt/lampOS/update/current/lamp-update retire-rename` to exit successfully.
+   The setup marker is absent and the reset journal remains present. The
+   updater owns the lock and retires the prior owner's retained, withdrawn
+   and staged copies and recovery keys, or confirms there was no migration.
+   Setup waits for the command. Failure or an unavailable updater leaves the
+   journal for retry and blocks enrolment. A rollback to setup without this
+   check requires the updater to retire the copies before handing back control.
+
+   It wipes each path in the plan: a file is removed, a directory keeps itself
    (systemd units name some of them and would not start without them) and
    loses everything in it. It walks by handle, one component at a time from
    `/`, following no link anywhere: a part that swaps a directory for a link

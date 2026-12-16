@@ -261,6 +261,9 @@ impl Effects for Fake {
         self.calls.borrow_mut().push("apps".into());
         Ok(self.apps)
     }
+    fn retire_rename(&mut self) -> io::Result<()> {
+        Ok(())
+    }
     fn forget_agents(&mut self) -> io::Result<usize> {
         self.calls.borrow_mut().push("agents".into());
         self.token_at_forget = self.token.as_ref().map(|token| token.exists());
@@ -2324,6 +2327,12 @@ fn ahead(plan: &Plan, more: serde_json::Value) -> serde_json::Value {
 
 /// Run `command --plan … --enable` on `plan`, as the lamp does.
 fn act_on(root: &Root, command: &str, plan: &serde_json::Value) -> std::process::Output {
+    // Existing command fixtures model a device that never migrated.
+    updater(root, "exit 0");
+    run_reset(root, command, plan)
+}
+
+fn run_reset(root: &Root, command: &str, plan: &serde_json::Value) -> std::process::Output {
     let file = root.path("plan.json");
     fs::write(&file, serde_json::to_vec(plan).unwrap()).unwrap();
     // The program's code steps under the test's root, never the host's
@@ -5255,4 +5264,139 @@ fn reset_clears_the_independent_kit_flag_debt_and_temporary_files() {
             assert!(!kit.join(name).exists());
         }
     }
+}
+
+fn updater(root: &Root, script: &str) {
+    let file = root.path("opt/lampOS/update/current/lamp-update");
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    fs::write(&file, format!("#!/bin/sh\nset -eu\n[ \"$#\" = 1 ] && [ \"$1\" = retire-rename ] || exit 64\n{script}\n")).unwrap();
+    fs::set_permissions(file, fs::Permissions::from_mode(0o700)).unwrap();
+}
+
+// Only the synthetic updater can retire the previous generation. The actual
+// reset program runs with the product wipe list rooted in this fixture.
+fn retirement_fixture(root: &Root) -> Plan {
+    let mut plan: Plan =
+        serde_json::from_str(include_str!("../../fixtures/reset-plan-product.json")).unwrap();
+    for path in plan
+        .wipe
+        .iter_mut()
+        .chain([&mut plan.marker, &mut plan.journal])
+    {
+        *path = root.0.join(path.strip_prefix("/").unwrap());
+    }
+    plan.stop = vec![
+        "/usr/bin/touch".into(),
+        root.path("stopped").display().to_string(),
+    ];
+    plan.reboot = vec!["/bin/sh".into(), "-c".into(), "exit 0".into()];
+    plan.detach.clear();
+    for file in LIVE
+        .iter()
+        .chain(RETAINED.iter())
+        .chain(["var/lib/pai-setup/done", "etc/lampOS/update/key.pub"].iter())
+    {
+        let path = root.path(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, b"fixture").unwrap();
+    }
+    plan
+}
+
+const LIVE: &[&str] = &[
+    "var/lib/pai-memory/a/item",
+    "var/lib/pai-memory/b/item",
+    "var/lib/pai-eyes/people.json",
+    "var/lib/pai-schedule/store/schedule.sqlite3",
+    "etc/pai/voice/credential",
+    "var/lib/pai/voice/mute/record.json",
+];
+const RETAINED: &[&str] = &[
+    "var/lib/lampos-memory/a/item",
+    "var/lib/lampos-memory/b/item",
+    "retained/withdrawn",
+    "retained/staged",
+    "retained/recovery-key",
+];
+
+const RETIRE: &str = r#"
+cd "${PAI_SETUP_RESET_ROOT:?}"
+test -f stopped
+test -f var/lib/pai-setup/reset.json
+test ! -e var/lib/pai-setup/done
+test -f var/lib/pai-memory/a/item
+test -f etc/pai/voice/credential
+test ! -f fenced || exit 75
+rm -f var/lib/lampos-memory/a/item var/lib/lampos-memory/b/item
+test ! -f interrupted || exit 1
+rm -f retained/withdrawn retained/staged retained/recovery-key
+touch confirmed
+"#;
+
+#[test]
+fn rename_retirement_precedes_live_wipe_and_survives_a_cut() {
+    for cut in [false, true] {
+        let root = Root::new();
+        let plan = retirement_fixture(&root);
+        let value = serde_json::to_value(&plan).unwrap();
+        updater(&root, RETIRE);
+        if cut {
+            fs::write(root.path("interrupted"), b"").unwrap();
+        }
+        let out = run_reset(&root, "reset-now", &value);
+        if cut {
+            assert!(!out.status.success());
+            assert!(plan.journal.exists() && !plan.marker.exists());
+            assert!(!root.path(RETAINED[0]).exists());
+            assert!(root.path("retained/withdrawn").exists());
+            assert!(LIVE.iter().all(|p| root.path(p).exists()));
+            fs::remove_file(root.path("interrupted")).unwrap();
+            let retry = run_reset(&root, "resume-reset", &value);
+            assert!(retry.status.success(), "{retry:?}");
+        } else {
+            assert!(out.status.success(), "{out:?}");
+        }
+        assert!(root.path("confirmed").exists());
+        assert!(!plan.journal.exists() && !plan.marker.exists());
+        assert!(
+            LIVE.iter()
+                .chain(RETAINED.iter())
+                .all(|p| !root.path(p).exists())
+        );
+        assert!(root.path("etc/lampOS/update/key.pub").exists());
+    }
+}
+
+#[test]
+fn rename_retirement_blocks_resume_while_fenced_or_updater_missing() {
+    let root = Root::new();
+    let plan = retirement_fixture(&root);
+    let value = serde_json::to_value(&plan).unwrap();
+    // Power failed before the marker was removed.
+    fs::write(&plan.journal, b"{}").unwrap();
+    fs::write(root.path("stopped"), b"").unwrap();
+    for fenced in [false, true] {
+        if fenced {
+            updater(&root, RETIRE);
+            fs::write(root.path("fenced"), b"").unwrap();
+        }
+        let out = run_reset(&root, "resume-reset", &value);
+        assert!(!out.status.success());
+        assert!(plan.journal.exists() && !plan.marker.exists());
+        assert!(
+            LIVE.iter()
+                .chain(RETAINED.iter())
+                .all(|p| root.path(p).exists())
+        );
+        assert!(!root.path("confirmed").exists());
+    }
+    fs::remove_file(root.path("fenced")).unwrap();
+    let out = run_reset(&root, "resume-reset", &value);
+    assert!(out.status.success(), "{out:?}");
+    assert!(root.path("confirmed").exists() && !plan.journal.exists());
+    assert!(
+        LIVE.iter()
+            .chain(RETAINED.iter())
+            .all(|p| !root.path(p).exists())
+    );
 }

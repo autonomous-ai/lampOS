@@ -357,6 +357,9 @@ mod tests {
             fn remove_installed_apps(&mut self) -> io::Result<usize> {
                 panic!("no wipe after a stop that failed");
             }
+            fn retire_rename(&mut self) -> io::Result<()> {
+                panic!("no retirement after a failed stop")
+            }
             fn forget_agents(&mut self) -> io::Result<usize> {
                 panic!("no wipe after a stop that failed");
             }
