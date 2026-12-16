@@ -441,6 +441,10 @@ fn faces(inv: &mut Inventory, path: &Path) -> Check<String> {
                 person["tell_visits"],
                 serde_json::Value::Null | serde_json::Value::Bool(_)
             )
+            // Eyes decodes this optional score as f32. A malformed score
+            // would cause the first open to repair the gallery without this face.
+            || serde_json::from_value::<Option<f32>>(person["familiar"].clone())
+                .map_or(true, |score| score.is_some_and(|v| !v.is_finite()))
             || person.get("aliases").is_some_and(|v| {
                 v.as_array()
                     .is_none_or(|names| names.iter().any(|name| !name.is_string()))

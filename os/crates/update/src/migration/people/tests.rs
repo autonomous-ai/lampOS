@@ -186,3 +186,26 @@ fn ambiguous_faces_pending_recovery_and_foreign_links_are_refused_without_data()
     std::os::unix::fs::symlink(root, &link).unwrap();
     assert_eq!(inspect(&link, root, SECRET).unwrap_err(), why);
 }
+
+#[test]
+fn the_eyes_optional_familiar_score_is_checked_without_repair() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    gallery(root, FIRST, SECOND);
+    let path = root.join("people.json");
+    let mut data: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    assert!(inspect(root, root, SECRET).is_ok());
+    for (value, valid) in [
+        (json!(null), true),
+        (json!(0.75), true),
+        (json!("invalid"), false),
+        (json!(false), false),
+    ] {
+        data["people"][0]["familiar"] = value;
+        let bytes = serde_json::to_vec(&data).unwrap();
+        fs::write(&path, &bytes).unwrap();
+        assert_eq!(inspect(root, root, SECRET).is_ok(), valid);
+        assert_eq!(fs::read(&path).unwrap(), bytes);
+        assert_eq!(fs::read_dir(root).unwrap().count(), 1);
+    }
+}
